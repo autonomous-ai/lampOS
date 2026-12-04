@@ -1063,3 +1063,116 @@ async fn a_chat_past_the_drain_is_cut_and_said() {
         cut[1]
     );
 }
+
+fn fast_chat(body: &str) -> Vec<u8> {
+    let raw = String::from_utf8(chat(Some(TOKEN), body)).unwrap();
+    raw.replacen("\r\n", "\r\nx-lamp-think-fast: 1\r\n", 1)
+        .into_bytes()
+}
+
+#[test]
+fn fast_thinking_recognizes_only_deepseek_routes() {
+    for (model, base, name, expected) in [
+        (Model::DeepSeek, "https://custom.example/v1", "custom", true),
+        (
+            Model::OpenAiCompatible,
+            "https://custom.example/v1",
+            "DeepSeek-flash",
+            true,
+        ),
+        (
+            Model::OpenAiCompatible,
+            "https://api.deepseek.com/v1",
+            "custom",
+            true,
+        ),
+        (Model::OpenAiCompatible, COMPANY_DEEPSEEK, "custom", true),
+        (
+            Model::OpenAiCompatible,
+            "https://api.deepseek.com.example/v1",
+            "custom",
+            false,
+        ),
+        (
+            Model::OpenAiCompatible,
+            "https://custom.example/v1",
+            "their-model",
+            false,
+        ),
+    ] {
+        let route = OwnRoute {
+            model,
+            chat_base: base.into(),
+            name: name.into(),
+            key: OWN_KEY.into(),
+        };
+        assert_eq!(route.is_deepseek(COMPANY_DEEPSEEK), expected);
+    }
+}
+
+#[tokio::test]
+async fn fast_intent_disables_relay_thinking_and_stays_a_local_header() {
+    let (base, mut seen) = endpoint(vec![(200, WHOLE), (200, WHOLE)]).await;
+    let address = forwarder(&base).await;
+    for fast in [false, true] {
+        let raw = if fast {
+            fast_chat(ASKED)
+        } else {
+            chat(Some(TOKEN), ASKED)
+        };
+        assert_eq!(ask(address, &raw).await.0, 200);
+        let sent = seen.recv().await.unwrap();
+        let (head, body) = sent.split_once("\r\n\r\n").unwrap();
+        assert!(!head.to_ascii_lowercase().contains("x-lamp-think-fast"));
+        let mut expected: Value = serde_json::from_str(ASKED).unwrap();
+        if fast {
+            expected["thinking"] = serde_json::json!({"type":"disabled"});
+        }
+        assert_eq!(serde_json::from_str::<Value>(body).unwrap(), expected);
+        if !fast {
+            assert_eq!(body, ASKED, "ordinary agent body unchanged");
+        }
+    }
+}
+
+#[tokio::test]
+async fn fast_intent_respects_own_routes_and_reapplies_on_auth_fallback() {
+    for (name, fast, status) in [
+        ("their-model-1", false, 200),
+        ("deepseek-flash", false, 200),
+        ("their-model-1", true, 200),
+        ("deepseek-flash", true, 200),
+        ("their-model-1", true, 401),
+    ] {
+        let own = tempfile::tempdir().unwrap();
+        let (url, mut asked) = endpoint(vec![(status, WHOLE)]).await;
+        let (relay_base, mut relayed) = endpoint(vec![(200, WHOLE)]).await;
+        keep_compatible(own.path(), &url, name, "tools");
+        let address = own_forwarder(&relay_base, own.path(), None).await;
+        let raw = if fast {
+            fast_chat(ASKED)
+        } else {
+            chat(Some(TOKEN), ASKED)
+        };
+        assert_eq!(ask(address, &raw).await.0, 200);
+        let upstream = asked.recv().await.unwrap();
+        let (head, body) = upstream.split_once("\r\n\r\n").unwrap();
+        assert!(!head.to_ascii_lowercase().contains("x-lamp-think-fast"));
+        let mut expected: Value = serde_json::from_str(ASKED).unwrap();
+        expected["model"] = name.into();
+        if fast && name.starts_with("deepseek") {
+            expected["thinking"] = serde_json::json!({"type":"disabled"});
+        }
+        assert_eq!(serde_json::from_str::<Value>(body).unwrap(), expected);
+        if status == 401 {
+            let sent = relayed.recv().await.unwrap();
+            let (head, body) = sent.split_once("\r\n\r\n").unwrap();
+            assert!(!head.to_ascii_lowercase().contains("x-lamp-think-fast"));
+            let mut expected: Value = serde_json::from_str(ASKED).unwrap();
+            expected["thinking"] = serde_json::json!({"type":"disabled"});
+            assert_eq!(serde_json::from_str::<Value>(body).unwrap(), expected);
+        } else {
+            assert!(relayed.try_recv().is_err());
+        }
+    }
+}

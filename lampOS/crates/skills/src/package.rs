@@ -513,6 +513,43 @@ fn append(builder: &mut tar::Builder<Vec<u8>>, path: &str, bytes: &[u8]) -> Resu
         .map_err(|error| format!("{path}: {error}"))
 }
 
+/// The package of `files`, the skill `name` at `version`: its manifest, the
+/// signature `sign` gives for the manifest's bytes if any, then each file
+/// under `name/`, each written as [`append`] writes it, so the same skill
+/// packs to the same bytes. The manifest's bytes and the package's.
+fn package_bytes(
+    name: &str,
+    version: &str,
+    files: &Files,
+    sign: impl FnOnce(&[u8]) -> Result<Option<Vec<u8>>, String>,
+) -> Result<(Vec<u8>, Vec<u8>), String> {
+    let manifest = Manifest {
+        format: FORMAT,
+        name: name.to_owned(),
+        version: version.to_owned(),
+        files: files
+            .iter()
+            .map(|(path, bytes)| Entry {
+                path: path.clone(),
+                size: bytes.len() as u64,
+                sha256: sha256_hex(bytes),
+            })
+            .collect(),
+    };
+    let mut json = serde_json::to_vec_pretty(&manifest).map_err(|error| error.to_string())?;
+    json.push(b'\n');
+    let mut builder = tar::Builder::new(Vec::new());
+    append(&mut builder, MANIFEST, &json)?;
+    if let Some(signature) = sign(&json)? {
+        append(&mut builder, SIGNATURE, &signature)?;
+    }
+    for (path, bytes) in files {
+        append(&mut builder, &format!("{name}/{path}"), bytes)?;
+    }
+    let bytes = builder.into_inner().map_err(|error| error.to_string())?;
+    Ok((json, bytes))
+}
+
 /// Packs the installable skill folder `dir` as `NAME-VERSION.tar` in `out`,
 /// for the Store: the skill must load, say its version, and be installable
 /// (a core skill comes with the lamp, never as a package). The package is
@@ -591,35 +628,16 @@ pub fn pack_signed_by(
         ));
     };
     let files = read_folder(dir)?;
-    let manifest = Manifest {
-        format: FORMAT,
-        name: skill.name.clone(),
-        version: version.clone(),
-        files: files
-            .iter()
-            .map(|(path, bytes)| Entry {
-                path: path.clone(),
-                size: bytes.len() as u64,
-                sha256: sha256_hex(bytes),
-            })
-            .collect(),
-    };
-    let mut json = serde_json::to_vec_pretty(&manifest).map_err(|error| error.to_string())?;
-    json.push(b'\n');
-    let mut builder = tar::Builder::new(Vec::new());
-    append(&mut builder, MANIFEST, &json)?;
-    if let Some(key) = key {
-        let signature = if author {
-            author_signature_for(&json, key)?
-        } else {
-            signature_for(&json, key)?
-        };
-        append(&mut builder, SIGNATURE, &signature)?;
-    }
-    for (path, bytes) in &files {
-        append(&mut builder, &format!("{}/{path}", skill.name), bytes)?;
-    }
-    let bytes = builder.into_inner().map_err(|error| error.to_string())?;
+    let (json, bytes) = package_bytes(&skill.name, &version, &files, |json| {
+        key.map(|key| {
+            if author {
+                author_signature_for(json, key)
+            } else {
+                signature_for(json, key)
+            }
+        })
+        .transpose()
+    })?;
     fs::create_dir_all(out).map_err(|error| format!("{}: {error}", out.display()))?;
     let path = out.join(format!("{}-{version}.tar", skill.name));
     // Whole or not at all.
@@ -1367,6 +1385,19 @@ pub const PUSH_WITHIN_MS: u64 = 60_000;
 /// The most bytes of a pushed package (#3869): 1 MiB.
 pub const MOST_PUSHED_BYTES: u64 = 1024 * 1024;
 
+/// Why the developer kit's package of `len` bytes is past what the manage
+/// helper takes ([`MOST_PUSHED_BYTES`], of the package, never of its files
+/// alone: a file in it takes a header and is padded), or none. The one
+/// limit and the one sentence of both `lamp-skills check` ([`kit_check`])
+/// and the helper's install ([`install_kit_at`]).
+pub fn kit_package_too_big(len: u64) -> Option<String> {
+    (len > MOST_PUSHED_BYTES).then(|| {
+        format!(
+            "packed, it is {len} bytes, over the {MOST_PUSHED_BYTES} a push from the kit may be: make its folder smaller"
+        )
+    })
+}
+
 /// [`PUSH_INDEX`], as `lamp-control` writes it.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -2053,6 +2084,10 @@ pub struct Pushes<'a> {
     /// The Store's public key, which a shared package may not carry
     /// ([`store_keys`], with the build's beside the skills folder first).
     pub key_file: &'a Path,
+    /// The developer kit's staged packages ([`KIT_DIR`]): given only while
+    /// the kit is on ([`kit_folder`]) and to the bridge (or any peer in the
+    /// tests); without it the kit's requests are refused with [`KIT_OFF`].
+    pub kit: Option<&'a Path>,
 }
 
 /// Which part asked the manage helper, by its unit ([`asker_of`]).
@@ -2066,12 +2101,57 @@ pub enum Asker {
     Voice,
     /// `lamp-control`, a paired computer's door: the pushed requests only.
     Control,
+    /// `lamp-bridge`, the developer kit (`docs/developer-kit-product.md`):
+    /// the kit's requests only ([`KIT_REQUESTS`]), and only while the kit is
+    /// on (`lamp_msgs::kit::on`).
+    Bridge,
     /// Any peer, with [`ANY_ASKER`] on, as in the tests.
     Any,
 }
 
 /// `lamp-control`, where the system's manager puts it.
 pub const CONTROL: &str = "/lampos.slice/lampos-parts.slice/lamp-control.service";
+/// `lamp-bridge`, the developer kit's bridge, where the system's manager
+/// puts it (`deploy/product/lamp-bridge.service`'s `Slice=`).
+pub const BRIDGE: &str = "/lampos.slice/lampos-parts.slice/lamp-bridge.service";
+
+/// Where the developer kit's bridge stages a skill's package for the
+/// helper: its own state folder's `skills/`, one file a push,
+/// `<SHA-256>.tar` (`dev/bridge/src/skills.rs`). The helper only reads it.
+pub const KIT_DIR: &str = "/var/lib/lampos-bridge/skills";
+/// Who a skill the developer kit pushed says pushed it, in its
+/// [`super::PUSHED_FROM`].
+pub const KIT_COMPUTER: &str = "developer kit";
+/// The `client` of a skill the developer kit pushed: never a paired
+/// computer's id (`c_…`, [`client_ok`]), so no request of lamp-control's
+/// names a kit skill, and the kit names no computer's.
+pub const KIT_CLIENT: &str = "kit";
+/// The developer kit's requests, each one key: `{"install_kit": SHA256}`,
+/// `{"list_kit": {}}` and `{"remove_kit": NAME}`.
+pub const KIT_REQUESTS: [&str; 3] = ["install_kit", "list_kit", "remove_kit"];
+/// The answer to the kit's requests while the kit is off.
+pub const KIT_OFF: &str =
+    "the developer kit is off on this lamp: turn on Connect SDK in the app, then try again";
+
+/// The kit's staged packages to give `asker` ([`Pushes::kit`]): `kit_dir`
+/// to the bridge (or any peer in the tests) while the kit is on (`kit_on`:
+/// the app's Connect SDK on, as `lamp_msgs::kit::on` reads it), none to any
+/// other asker; the bridge with the kit off is
+/// refused, `Err(`[`KIT_OFF`]`)`, before its line is read.
+pub fn kit_folder(
+    asker: Asker,
+    kit_on: bool,
+    kit_dir: &Path,
+) -> Result<Option<&Path>, &'static str> {
+    match asker {
+        Asker::Bridge | Asker::Any if kit_on => Ok(Some(kit_dir)),
+        Asker::Bridge => Err(KIT_OFF),
+        _ => Ok(None),
+    }
+}
+/// The answer to the bridge's asking anything else, and anyone else's
+/// asking the kit's requests.
+pub const NOT_THE_KITS: &str = "only the developer kit asks for its own skills (install_kit, list_kit, remove_kit), and it asks for nothing else";
 
 /// Why a request isn't taken from the part that asked it.
 pub const NOT_ITS_REQUEST: &str =
@@ -2288,6 +2368,557 @@ fn pushed_request(
                 Some(_) => Err("not removed: another computer pushed that skill".into()),
                 None => Err(format!("no skill {name} pushed from this computer")),
             }
+        }
+        _ => Err(NOT_A_REQUEST.to_owned()),
+    }
+}
+
+/// Whether the pushed skill in `folder` is the developer kit's: its
+/// [`super::PUSHED_FROM`], which only root's manage helper writes, names
+/// [`KIT_CLIENT`].
+pub fn kit_pushed(folder: &Path) -> bool {
+    pushed_from(folder).is_some_and(|from| from.client == KIT_CLIENT)
+}
+
+/// Why a push of `name` would take the place of a skill in `skills`, the
+/// lamp's own folder (core, from the Store, made here or put on by hand),
+/// in plain words; none when nothing there has the name.
+fn lamp_holds(skills: &Path, name: &str) -> Option<String> {
+    if !super::task::lamp_has_skill_named(skills, name) {
+        return None;
+    }
+    let folder = skills.join(name);
+    let card = fs::read_to_string(folder.join("SKILL.md")).unwrap_or_default();
+    let what = if kind_of(&folder) == SkillKind::Core {
+        "a core skill, which comes with the lamp"
+    } else if installed_from(&folder).is_some_and(|installed| installed.from_store) {
+        "a skill from the Skills Store"
+    } else if made_here(&card) {
+        "a skill made on this lamp"
+    } else {
+        "a skill on this lamp"
+    };
+    Some(format!(
+        "{name} is {what}: a pushed skill never takes its place, so give yours another name"
+    ))
+}
+
+/// A kit skill's [`super::PUSHED_FROM`], whole, as the helper writes it.
+fn kit_from(sha256: &str, at_unix_ms: u64) -> Result<Vec<u8>, String> {
+    let from = PushedFrom {
+        computer: KIT_COMPUTER.to_owned(),
+        client: KIT_CLIENT.to_owned(),
+        sha256: sha256.to_owned(),
+        at_unix_ms,
+        author: None,
+        author_fingerprint: None,
+    };
+    let mut json = serde_json::to_vec_pretty(&from).map_err(|error| error.to_string())?;
+    json.push(b'\n');
+    Ok(json)
+}
+
+/// Why a kit skill `name` may not go into the developer folder `dev`, or
+/// none: a computer's push of that name stays that computer's, and a folder
+/// there that is no push is left as it is. The kit's own is replaced.
+fn kit_name_refuses(dev: &Path, name: &str) -> Option<String> {
+    match pushed_from(&dev.join(name)) {
+        Some(from) if from.client == KIT_CLIENT => None,
+        Some(from) => Some(format!(
+            "the computer {} pushed a skill called {name} to this lamp: \
+             the kit never takes its place; remove it there first, or give yours another name",
+            from.computer
+        )),
+        None if fs::symlink_metadata(dev.join(name)).is_ok() => Some(format!(
+            "{} is there and is no push: left as it is",
+            dev.join(name).display()
+        )),
+        None => None,
+    }
+}
+
+/// The functions the model may call of `skill`: its tool and its `[stop]`.
+fn functions_of(skill: &Skill) -> Vec<&str> {
+    skill
+        .tool
+        .iter()
+        .map(String::as_str)
+        .chain(skill.stop.as_ref().map(|stop| stop.tool.as_str()))
+        .collect()
+}
+
+/// The skill of `files` named `name`, loaded as the running program would
+/// load it once it is a kit skill in the developer folder `dev`, beside the
+/// skills folder `skills`: put in a hidden place in `beside` with its kit
+/// [`super::PUSHED_FROM`], and loaded with every skill on the lamp, the
+/// developer folder's in the running program's order with it among them in
+/// place of the kit's own of its name ([`super::load_each_among`]). So
+/// every load check holds (a name, a tool or a group a skill there has
+/// refuses it) but the protocol's grant limit ([`super::kit_refuses`]),
+/// then [`Skill::made_refuses`]; and a skill that loads now and would not
+/// beside it, its function taken (a pushed skill earlier by name than it),
+/// refuses it too, so a push never turns another skill off. With no
+/// developer folder (`lamp-skills check` on a computer of one's own), the
+/// skills folder alone. The place is deleted whatever the result.
+fn kit_loaded(
+    skills: &Path,
+    dev: Option<&Path>,
+    beside: &Path,
+    name: &str,
+    files: &Files,
+    from_json: &[u8],
+) -> Result<Skill, String> {
+    let checking = hidden_place(beside, "check", name);
+    let checked = (|| -> Result<Skill, String> {
+        let failed = |error: io::Error| format!("{}: {error}", checking.display());
+        if checking.exists() {
+            fs::remove_dir_all(&checking).map_err(failed)?;
+        }
+        let folder = checking.join(name);
+        fs::create_dir_all(&folder).map_err(failed)?;
+        for (path, bytes) in files {
+            let at = folder.join(path);
+            if let Some(parent) = at.parent() {
+                fs::create_dir_all(parent).map_err(failed)?;
+            }
+            fs::write(&at, bytes).map_err(failed)?;
+        }
+        fs::write(folder.join(super::PUSHED_FROM), from_json).map_err(failed)?;
+        let (now, yes) = match dev {
+            Some(dev) => (super::folders_in(dev), picture_yes(dev)),
+            None => (Vec::new(), BTreeSet::new()),
+        };
+        let mut among: Vec<PathBuf> = now
+            .iter()
+            .filter(|other| other.file_name() != Some(std::ffi::OsStr::new(name)))
+            .cloned()
+            .collect();
+        among.push(folder.clone());
+        among.sort_by(|one, other| one.file_name().cmp(&other.file_name()));
+        let mut after: BTreeMap<PathBuf, Result<Skill, String>> =
+            super::load_each_among(skills, Some((&among, &yes)))
+                .into_iter()
+                .collect();
+        let skill = after
+            .remove(&folder)
+            .unwrap_or_else(|| Err("it was not found where it was put".into()))
+            .and_then(|skill| match skill.made_refuses() {
+                Some(why) => Err(why.to_owned()),
+                None => Ok(skill),
+            })?;
+        let before = super::load_each_among(skills, Some((&now, &yes)));
+        for (other, loads) in before {
+            let (Ok(had), Some(Err(_))) = (loads, after.get(&other)) else {
+                continue;
+            };
+            let mine = functions_of(&skill);
+            let tool = functions_of(&had)
+                .into_iter()
+                .find(|tool| mine.contains(tool))
+                .unwrap_or_default()
+                .to_owned();
+            return Err(format!(
+                "its tool {tool:?} is the installable skill {}'s: a function the model calls is one skill's, \
+                 and {} was on the lamp first",
+                had.name, had.name
+            ));
+        }
+        Ok(skill)
+    })();
+    let _ = fs::remove_dir_all(&checking);
+    checked
+}
+
+/// `lamp-skills check`: the skill folder `dir` held to every check a push
+/// from the developer kit meets on this lamp ([`install_kit_at`]), beside
+/// the skills folder `skills` (none there on a computer of one's own), with
+/// nothing installed and no package written: its files plain and within
+/// bounds ([`read_folder`]), every rule of its `skill.toml` and `SKILL.md`
+/// as the running program loads a kit skill, the rules a package is held
+/// to ([`pack`]'s: a version, a new skill's bounds, a skill a trigger starts
+/// telling only through the lamp's answer), and never a name of the lamp's
+/// own skills; and the package a push sends held to the helper's limit
+/// ([`kit_package_too_big`]). The skill, or why not, in plain words.
+pub fn kit_check(skills: &Path, dir: &Path) -> Result<Skill, String> {
+    kit_check_in(skills, None, dir)
+}
+
+/// [`kit_check`], and with the developer folder `dev` (the running
+/// program's, `LAMP_SKILLS_DEV_DIR` on a lamp) every rule of the folder the
+/// helper's install holds too: never a computer's push of its name, and
+/// never a function a skill there has, nor one that would turn a skill
+/// there off ([`kit_loaded`]).
+pub fn kit_check_in(skills: &Path, dev: Option<&Path>, dir: &Path) -> Result<Skill, String> {
+    let dir = fs::canonicalize(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
+    let name = dir
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or_default()
+        .to_owned();
+    if !skill_name_ok(&name) {
+        return Err(format!(
+            "the folder's name is the skill's: 1 to 64 lowercase letters, digits and hyphens, not {name:?}"
+        ));
+    }
+    let files = read_folder(&dir)?;
+    if let Some(why) = lamp_holds(skills, &name) {
+        return Err(why);
+    }
+    if let Some(why) = dev.and_then(|dev| kit_name_refuses(dev, &name)) {
+        return Err(why);
+    }
+    let toml = files
+        .get("skill.toml")
+        .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
+        .ok_or("it has no skill.toml")?;
+    if let Err(refused) = lamp_voice::made_skill::told_only(&toml) {
+        return Err(format!(
+            "told_only: {}: {}",
+            refused.0,
+            match refused.1.as_deref() {
+                Some(repair) if repair == lamp_voice::made_skill::CHANGING_SAY_REPAIR => repair,
+                _ => lamp_voice::made_skill::TOLD_ONLY_SHAPE,
+            }
+        ));
+    }
+    // A hidden place of this check's own, in the system's temporary folder:
+    // two checks in one process (a test's threads) never share one.
+    static CHECKS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let beside = std::env::temp_dir().join(format!(
+        ".lamp-skills-check-{}-{}",
+        std::process::id(),
+        CHECKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    ));
+    let _ = fs::remove_dir_all(&beside);
+    fs::create_dir_all(&beside).map_err(|error| format!("{}: {error}", beside.display()))?;
+    let from_json = kit_from(&"0".repeat(64), 0)?;
+    let loaded = kit_loaded(skills, dev, &beside, &name, &files, &from_json);
+    let _ = fs::remove_dir_all(&beside);
+    let skill = loaded?;
+    let Some(version) = skill.version.as_deref() else {
+        return Err(format!(
+            "{name}'s skill.toml says no version: a push carries one, as version = \"1.0.0\""
+        ));
+    };
+    // The package a push sends, held to the helper's own limit.
+    let (_, package) = package_bytes(&skill.name, version, &files, |_| Ok(None))?;
+    if let Some(why) = kit_package_too_big(package.len() as u64) {
+        return Err(why);
+    }
+    Ok(skill)
+}
+
+/// [`kit_check`]'s answer as `lamp-skills check` prints it: the skill, what
+/// it may use and how it starts, in plain words.
+pub fn kit_said(skill: &Skill) -> String {
+    let start = match (&skill.tool, skill.triggers.is_empty()) {
+        (Some(tool), true) => {
+            format!("The voice's model may call it in a conversation, as its function {tool}.")
+        }
+        (Some(tool), false) => format!(
+            "Its triggers start it, and the voice's model may call it in a conversation, as its function {tool}."
+        ),
+        (None, _) => "Its triggers start it: the voice's model has no function for it.".to_owned(),
+    };
+    // Whether the owner's yes is asked first is the lamp's switch
+    // (`LAMP_TASK_NO_YES`, on in the product: then only the person naming
+    // the skill runs it), never said here.
+    let task = skill.task_step().map_or(String::new(), |step| {
+        format!(
+            " It hands one task to the lamp's agent, \"{}\", running {}, and the lamp tells the agent's answer when it is ready.",
+            step.task, step.run
+        )
+    });
+    format!(
+        "{} {}: ready to push. It may use: {}. {start}{task}",
+        skill.name,
+        skill.version.as_deref().unwrap_or("with no version"),
+        skill.permissions.said(),
+    )
+}
+
+/// The owner's yes to the kit skill `name` seeing the picture, for the
+/// bytes `sha256` now there, kept in the developer folder's
+/// [`PICTURE_YES`] beside the computers' (the kit turned on is the yes):
+/// so the app's page says it may. With the folder's lock held by the
+/// caller.
+fn keep_kit_yes(dev: &Path, name: &str, sha256: &str) -> Result<(), String> {
+    let mut kept: Vec<Yes> = yeses(dev)
+        .into_iter()
+        .filter(|yes| yes.name != name && dev.join(&yes.name).exists())
+        .collect();
+    kept.push(Yes {
+        name: name.to_owned(),
+        client: KIT_CLIENT.to_owned(),
+        sha256: sha256.to_owned(),
+        author: None,
+    });
+    let mut json = serde_json::to_vec_pretty(&kept).map_err(|error| error.to_string())?;
+    json.push(b'\n');
+    let path = dev.join(PICTURE_YES);
+    lamp_update::records::write_whole(&path, &json, 0o644)
+        .map_err(|error| format!("{}: {error}", path.display()))
+}
+
+/// The skill the developer kit's bridge staged in `kit` as
+/// `<sha256>.tar`, put into the developer folder `dev` (`docs/skills.md`,
+/// "Skills pushed from the developer kit"), shaped as [`install_pushed_at`]:
+/// only a package staged within [`PUSH_WITHIN_MS`], unsigned, its bytes
+/// read once and hashed, loaded with every check but the protocol's grant
+/// limit (the kit turned on is the owner's yes to what it asks, the camera
+/// included: its yes is kept), never in the place of a skill in `skills`
+/// or of a computer's push, and replacing only the kit's own.
+pub fn install_kit_at(
+    skills: &Path,
+    dev: &Path,
+    kit: &Path,
+    state: &Path,
+    sha256: &str,
+    wait: Duration,
+    now_unix_ms: u64,
+) -> Result<PushedDone, String> {
+    if !sha256_ok(sha256) {
+        return Err(
+            "not installed: the developer kit asks for a package by its SHA-256, 64 lowercase hex"
+                .into(),
+        );
+    }
+    let path = kit.join(format!("{sha256}.tar"));
+    let meta = fs::symlink_metadata(&path)
+        .map_err(|_| "not installed: the developer kit staged no such package".to_owned())?;
+    let staged_ms = meta
+        .modified()
+        .ok()
+        .and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|since| since.as_millis() as u64);
+    // Staged and asked at once: an old file is never put on later. A clock
+    // a few seconds apart is the same time.
+    if !staged_ms.is_some_and(|at| {
+        at <= now_unix_ms.saturating_add(5_000) && now_unix_ms.saturating_sub(at) <= PUSH_WITHIN_MS
+    }) {
+        return Err(format!(
+            "not installed: that package was not staged within the last {} s",
+            PUSH_WITHIN_MS / 1000
+        ));
+    }
+    if let Some(why) = kit_package_too_big(meta.len()) {
+        return Err(format!("not installed: {why}"));
+    }
+    let bytes =
+        read_small(&path, MOST_PUSHED_BYTES).map_err(|why| format!("not installed: {why}"))?;
+    if sha256_hex(&bytes) != sha256 {
+        return Err("not installed: the staged package's SHA-256 is not the one asked for".into());
+    }
+    let mut package =
+        read_package_bytes(&bytes, None).map_err(|why| format!("not installed: {why}"))?;
+    if package.signature.is_some() {
+        return Err(
+            "not installed: the developer kit puts on unsigned packages only; a signed one comes from the Store or a paired computer"
+                .into(),
+        );
+    }
+    let name = package.manifest.name.clone();
+    if !skill_name_ok(&name) {
+        return Err(format!("not installed: {name:?} is not a skill's name"));
+    }
+    if !fs::metadata(dev).is_ok_and(|meta| meta.is_dir()) {
+        return Err(format!("no developer folder at {}", dev.display()));
+    }
+    if let Some(why) = lamp_holds(skills, &name) {
+        return Err(format!("not installed: {why}"));
+    }
+    let held = locked_within(dev, wait)?;
+    if let Some(why) = kit_name_refuses(dev, &name) {
+        return Err(format!("not installed: {why}"));
+    }
+    let files = std::mem::take(&mut package.files);
+    let from_json = kit_from(sha256, now_unix_ms).map_err(|why| format!("not installed: {why}"))?;
+    let skill = kit_loaded(skills, Some(dev), dev, &name, &files, &from_json)
+        .map_err(|why| format!("not installed: {why}"))?;
+    let asks = grants_asked(&skill);
+    let swept = swept(dev);
+    // No camera record here: the yes is kept after, under the skills
+    // folder's own lock ([`camera`]).
+    put_in(
+        dev,
+        &swept,
+        &name,
+        &files,
+        Some(&package),
+        None,
+        false,
+        &[(super::PUSHED_FROM, from_json)],
+    )?;
+    let sees = skill.permissions.sees_picture();
+    let mut waits = Vec::new();
+    if sees && let Err(why) = keep_kit_yes(dev, &name, sha256) {
+        waits.push(why);
+    }
+    drop(held);
+    // The kit turned on is the owner's yes to the picture: kept as the
+    // app's yes is, read at each call (`Engine::picture_refused`).
+    if sees && let Err(why) = camera(skills, state, &name, true, wait) {
+        waits.push(why);
+    }
+    let held = (!waits.is_empty()).then(|| {
+        format!(
+            "its picture waits: the kit's yes could not be kept: {}",
+            waits.join("; ")
+        )
+    });
+    Ok(PushedDone {
+        name,
+        version: skill.version.clone(),
+        sha256: sha256.to_owned(),
+        on: skill.enabled && held.is_none(),
+        held,
+        asks: asks.iter().map(|(grant, _)| (*grant).to_owned()).collect(),
+        shown: asks.iter().map(|(_, words)| (*words).to_owned()).collect(),
+        author: None,
+    })
+}
+
+/// The kit skill `name` taken off the developer folder `dev`, as the
+/// kit's `remove_kit` or the app's `remove` asks it. First the owner's yes
+/// to its picture and to its seen_more, kept by name in `state` under the
+/// skills folder's lock, are taken back (unless a skill in `skills` has
+/// the name by now: then they are that skill's); only then is the folder
+/// removed. Either step refused (the lock not had within `wait`, a record
+/// not written), it says why and the kit's folder stays, so the same
+/// remove can be asked again: a folder deleted first left a yes by name
+/// that a Store skill of that name inherited (Tests' P2 on #9515). Another
+/// computer's push is refused.
+pub fn remove_kit_at(
+    skills: &Path,
+    dev: &Path,
+    state: &Path,
+    name: &str,
+    wait: Duration,
+) -> Result<String, String> {
+    if !skill_name_ok(name) {
+        return Err(NOT_A_NAME.to_owned());
+    }
+    match pushed_from(&dev.join(name)) {
+        Some(from) if from.client == KIT_CLIENT => {}
+        Some(from) => {
+            return Err(format!(
+                "not removed: the computer {} pushed {name}, not the developer kit",
+                from.computer
+            ));
+        }
+        None => return Err(format!("no skill {name} pushed from the developer kit")),
+    }
+    {
+        let _held = locked_within(skills, wait)?;
+        if !super::task::lamp_has_skill_named(skills, name) {
+            let file = state.join(super::CAMERA_FILE);
+            let failed = |error: io::Error| format!("not removed: {}: {error}", file.display());
+            let mut yes = super::read_names(&file).map_err(failed)?;
+            if yes.remove(name) {
+                super::keep_names(&file, &yes).map_err(failed)?;
+            }
+            forget_seen_more(state, name).map_err(|why| format!("not removed: {why}"))?;
+        }
+    }
+    let left = taken_off(dev, None, name, Some(wait), Some(KIT_CLIENT))?;
+    if let Some(left) = left {
+        eprintln!("lamp-skills: asked: removed {name}, but {left}");
+    }
+    Ok(removed_said(name))
+}
+
+/// The developer kit's request `asked`, answered for whoever asked: only
+/// the bridge (or any peer in a test), and only with `kit`, given only
+/// while the kit is on ([`kit_folder`]).
+fn kit_answer(
+    skills: &Path,
+    state: &Path,
+    pushes: Option<Pushes<'_>>,
+    asked: Option<(&str, &serde_json::Value)>,
+    wait: Duration,
+) -> Result<serde_json::Value, String> {
+    let Some((key, value)) = asked else {
+        return Err(NOT_A_REQUEST.to_owned());
+    };
+    match pushes {
+        Some(pushes) if matches!(pushes.asker, Asker::Bridge | Asker::Any) => match pushes.kit {
+            Some(kit) => kit_request(skills, state, pushes.dev, kit, key, value, wait),
+            None => Err(KIT_OFF.to_owned()),
+        },
+        Some(_) => Err(NOT_THE_KITS.to_owned()),
+        None => Err(PUSH_OFF.to_owned()),
+    }
+}
+
+/// The developer kit's requests ([`KIT_REQUESTS`]), asked by the bridge
+/// while the kit is on, `kit` its staged packages.
+fn kit_request(
+    skills: &Path,
+    state: &Path,
+    dev: &Path,
+    kit: &Path,
+    key: &str,
+    value: &serde_json::Value,
+    wait: Duration,
+) -> Result<serde_json::Value, String> {
+    match key {
+        "install_kit" => {
+            let sha256 = value
+                .as_str()
+                .ok_or("a kit skill is asked for as {\"install_kit\": SHA256}")?;
+            install_kit_at(skills, dev, kit, state, sha256, wait, now_unix_ms())
+                .and_then(|done| serde_json::to_value(done).map_err(|error| error.to_string()))
+        }
+        "list_kit" => {
+            let offs = super::read_names(&state.join(super::OFF_FILE)).unwrap_or_default();
+            // Each as the running program loads it with every other skill on
+            // the lamp: one whose function another took first is not on, and
+            // says why.
+            let yes = picture_yes(dev);
+            let mut loaded: BTreeMap<PathBuf, Result<Skill, String>> = super::load_each_with(
+                skills,
+                Some(super::Pushed {
+                    dir: dev,
+                    picture_yes: &yes,
+                }),
+            )
+            .into_iter()
+            .collect();
+            let listed: Vec<serde_json::Value> = pushed_by_client(dev, KIT_CLIENT)
+                .into_iter()
+                .map(|(name, from)| {
+                    let folder = dev.join(&name);
+                    let loads = loaded
+                        .remove(&folder)
+                        .unwrap_or_else(|| super::load(&folder));
+                    // What it is, said even when it does not load now.
+                    let alone = loads
+                        .as_ref()
+                        .is_err()
+                        .then(|| super::load(&folder).ok())
+                        .flatten();
+                    let shown = loads.as_ref().ok().or(alone.as_ref());
+                    let on =
+                        loads.as_ref().is_ok_and(|skill| skill.enabled) && !offs.contains(&name);
+                    serde_json::json!({
+                        "name": name,
+                        "version": shown.and_then(|skill| skill.version.clone()),
+                        "tool": shown.and_then(|skill| skill.tool.clone()),
+                        "sha256": from.sha256,
+                        "on": on,
+                        "loads": loads.as_ref().err(),
+                        "pushed_at": utc_text(from.at_unix_ms),
+                        "pushed_at_unix_ms": from.at_unix_ms,
+                    })
+                })
+                .collect();
+            Ok(serde_json::Value::Array(listed))
+        }
+        "remove_kit" => {
+            let name = value
+                .as_str()
+                .ok_or("a kit skill is removed as {\"remove_kit\": NAME}")?;
+            remove_kit_at(skills, dev, state, name, wait).map(serde_json::Value::from)
         }
         _ => Err(NOT_A_REQUEST.to_owned()),
     }
@@ -3195,6 +3826,9 @@ pub fn from_an_asker(cgroup: &str) -> bool {
 pub fn asker_of(cgroup: &str) -> Option<Asker> {
     if from_one_of(cgroup, &[CONTROL]) {
         Some(Asker::Control)
+    } else if from_one_of(cgroup, &[BRIDGE]) {
+        // Asked only while the kit is on: the caller checks it (`kit_folder`).
+        Some(Asker::Bridge)
     } else if from_one_of(cgroup, &[VOICE_LINK]) {
         Some(Asker::Voice)
     } else {
@@ -3333,6 +3967,9 @@ pub fn task_asks(
     let sha256 = crate::task::folder_sha256(&folder)?;
     let from = if skill.via_agent {
         crate::core_agent::FROM.to_owned()
+    } else if pushed && kit_pushed(&folder) {
+        // Pushed from the developer kit, never a paired computer's.
+        "the developer kit".to_owned()
     } else if pushed {
         // "your computer NAME", or "your computer" when no name came with
         // the push: never "your computer a computer", which no read-back
@@ -3455,7 +4092,16 @@ pub fn asked(
     let pushed_asked = PUSHED_REQUESTS
         .iter()
         .find_map(|key| only(key).map(|value| (*key, value)));
+    let kit_asked = KIT_REQUESTS
+        .iter()
+        .find_map(|key| only(key).map(|value| (*key, value)));
+    let bridge = pushes.is_some_and(|pushes| pushes.asker == Asker::Bridge);
     let done: Result<serde_json::Value, String> = match pushed_asked {
+        // The developer kit's own skills (lamp-bridge), only in developer
+        // mode: the caller gives `kit` then alone.
+        _ if kit_asked.is_some() => kit_answer(skills, state, pushes, kit_asked, lock_wait),
+        // The bridge asks for nothing else.
+        _ if bridge => Err(NOT_THE_KITS.to_owned()),
         // Skills pushed from a computer (#3869), asked by lamp-control.
         Some((key, value)) => match pushes {
             Some(pushes) if matches!(pushes.asker, Asker::App | Asker::Voice) => {
@@ -3525,6 +4171,19 @@ pub fn asked(
                         seen_more(skills, state, name, false, lock_wait)
                     }
                     _ => Err(NOT_A_REQUEST.to_owned()),
+                }
+            }
+            // A skill the developer kit pushed is removed from the
+            // developer folder, as the app's skills page asks it: never
+            // while the skills folder holds the name.
+            (Some(serde_json::Value::String(name)), _)
+                if skill_name_ok(name)
+                    && !super::task::lamp_has_skill_named(skills, name)
+                    && pushes.is_some_and(|pushes| kit_pushed(&pushes.dev.join(name))) =>
+            {
+                match pushes {
+                    Some(pushes) => remove_kit_at(skills, pushes.dev, state, name, lock_wait),
+                    None => Err(PUSH_OFF.to_owned()),
                 }
             }
             // Renamed aside is removed: where it was set aside, and why it

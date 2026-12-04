@@ -25,6 +25,9 @@
 //! of this store and about the newest change on `tasks/status` is fetched
 //! (`get_progress`) and offered here like any other news, under the same
 //! gates.
+//!
+//! Tasks marked `no_news` stay available to explicit task reads and their
+//! delivery bridge, but never become unsolicited news here, including progress.
 use crate::skill_words::{NewsWords, fill};
 use lamp_bus::{Bus, Subscriber};
 use lamp_msgs::{AgentState, Decision, Sign, TaskStatus};
@@ -306,11 +309,104 @@ pub fn someone_there(
         said_at_us,
     )
 }
-/// Progress news is told only with this set to `on`, read at start (#752).
+/// Progress news is told only with this set to `on` (the policy's),
+/// `still` (the beats, [`Still`]) or `on,still`, read at start (#752).
 /// Off unless set: without it no decision is subscribed to and no progress
 /// is asked for or kept. `tasks/status` is listened to either way, only for
 /// a task newly settled (#560).
 pub const PROGRESS_ENVIRONMENT: &str = "LAMP_PROGRESS_NEWS";
+/// With `still`: the first beat, seconds after the hand-over (60); then
+/// the gap to the next, in seconds (90), each later gap a third of it
+/// longer ([`beat_after`]); at most this many a task (2).
+pub const STILL_FIRST_ENVIRONMENT: &str = "LAMP_PROGRESS_STILL_FIRST_S";
+pub const STILL_EVERY_ENVIRONMENT: &str = "LAMP_PROGRESS_STILL_EVERY_S";
+pub const STILL_MOST_ENVIRONMENT: &str = "LAMP_PROGRESS_STILL_MOST";
+
+/// The still-working beats (`still`): while a task's agent works, a fixed
+/// line ([`note_beat`]) at `first` after the hand-over, then at gaps that
+/// begin at `every` and grow ([`beat_after`]), at most `most`, with no
+/// policy decision and the strict [`QUIET_US`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Still {
+    pub first: Duration,
+    pub every: Duration,
+    pub most: u32,
+}
+
+impl Still {
+    fn from_environment() -> Self {
+        let read = |name| std::env::var(name).ok();
+        Self::of(
+            read(STILL_FIRST_ENVIRONMENT).as_deref(),
+            read(STILL_EVERY_ENVIRONMENT).as_deref(),
+            read(STILL_MOST_ENVIRONMENT).as_deref(),
+        )
+    }
+
+    /// From the settings' values, each unset at its default: the product
+    /// owner chose "quieter" (#9308), so the first beat at 60 s and at most
+    /// 2 a task.
+    fn of(first: Option<&str>, every: Option<&str>, most: Option<&str>) -> Self {
+        Self {
+            first: Duration::from_secs(setting(STILL_FIRST_ENVIRONMENT, first, 1..=3_600, 60)),
+            every: still_every(every),
+            most: u32::try_from(setting(STILL_MOST_ENVIRONMENT, most, 1..=20, 2)).unwrap_or(2),
+        }
+    }
+}
+
+/// The least `EVERY` (#8977 review): at 10 s the gap from one beat to the
+/// next was the 10 s a beat waits after talk ([`TALK_OVER_US`]); over the
+/// quiet window ([`QUIET_US`]) always.
+const EVERY_LEAST_S: u64 = 20;
+const _: () = assert!(EVERY_LEAST_S * 1_000_000 > QUIET_US);
+
+/// `EVERY` ([`STILL_EVERY_ENVIRONMENT`]): seconds 1 to 3600, else 90; one
+/// under [`EVERY_LEAST_S`] is that, with a journal line.
+fn still_every(value: Option<&str>) -> Duration {
+    let every = setting(STILL_EVERY_ENVIRONMENT, value, 1..=3_600, 90);
+    if every < EVERY_LEAST_S {
+        eprintln!(
+            "lamp-voice: {STILL_EVERY_ENVIRONMENT} is under {EVERY_LEAST_S}: {EVERY_LEAST_S} instead"
+        );
+    }
+    Duration::from_secs(every.max(EVERY_LEAST_S))
+}
+
+/// A setting's `value`: a whole number in `range`, else `default`, with a
+/// journal line when it was set to something else.
+fn setting(
+    name: &str,
+    value: Option<&str>,
+    range: std::ops::RangeInclusive<u64>,
+    default: u64,
+) -> u64 {
+    match value.map(|value| value.trim().parse::<u64>()) {
+        None => default,
+        Some(Ok(read)) if range.contains(&read) => read,
+        Some(_) => {
+            eprintln!("lamp-voice: {name} is not a whole number in {range:?}: {default} instead");
+            default
+        }
+    }
+}
+
+/// What progress news tells: the policy's, and the beats. `true` is the
+/// policy's alone, as before the beats.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Progress {
+    pub policy: bool,
+    pub still: Option<Still>,
+}
+
+impl From<bool> for Progress {
+    fn from(policy: bool) -> Self {
+        Self {
+            policy,
+            still: None,
+        }
+    }
+}
 /// A decision to say progress is let go this long after it was made: told
 /// later, it would be old news.
 pub const PROGRESS_FRESH_MS: u64 = 60_000;
@@ -389,6 +485,30 @@ impl News {
         Self::task_of(&self.key)
     }
 
+    /// The still-working beat it is ([`Still`]), if one.
+    fn beat(&self) -> Option<u32> {
+        self.progress.as_ref().and_then(|of| of.beat)
+    }
+
+    /// One journal line on a still-working beat, never its words:
+    /// `task news still beat <what>: task <id> b<n><more>`.
+    fn journal_beat(&self, what: &str, more: &str) {
+        if let Some(beat) = self.beat() {
+            eprintln!(
+                "lamp-voice: task news still beat {what}: task {} b{beat}{more}",
+                self.task().map_or("?".into(), |task| task.to_string())
+            );
+        }
+    }
+
+    /// `keep`, with a beat not kept journaled as dropped, and `why`.
+    fn kept(&self, keep: bool, why: &str) -> bool {
+        if !keep {
+            self.journal_beat("dropped", &format!(", {why}"));
+        }
+        keep
+    }
+
     /// [`Self::task`], of a key.
     fn task_of(key: &str) -> Option<u64> {
         let mut fields = key.rsplitn(3, ':');
@@ -420,10 +540,19 @@ pub struct ProgressOf {
     pub task: u64,
     pub change: u32,
     pub run: u64,
+    /// A still-working beat's number: current while its task works,
+    /// whatever its progress line does.
+    pub beat: Option<u32>,
+}
+
+/// Whether `status` shows `task`'s agent at work.
+fn still_working(status: &TaskStatus, task: u64) -> bool {
+    (status.tasks.iter()).any(|entry| entry.task == task && entry.state == AgentState::Working)
 }
 
 /// Whether `of` is still the newest change of a task whose agent works,
 /// as the newest `tasks/status` says: what a progress note may still say.
+/// A beat needs only the task at work.
 fn still_current(status: Option<&TaskStatus>, of: &ProgressOf) -> bool {
     status.is_some_and(|status| {
         status.store_id == of.store
@@ -431,7 +560,7 @@ fn still_current(status: Option<&TaskStatus>, of: &ProgressOf) -> bool {
             && status.tasks.iter().any(|entry| {
                 entry.task == of.task
                     && entry.state == AgentState::Working
-                    && entry.changes == of.change
+                    && (of.beat.is_some() || entry.changes == of.change)
             })
     })
 }
@@ -505,7 +634,23 @@ pub struct TaskNews {
     /// with when (the voice's clock, µs): its whole news waits for the
     /// person to answer or ask ([`Self::overdue`], #8240).
     short_said: BTreeMap<String, u64>,
+    /// When a line of each task's progress was last told, by store and
+    /// task, for [`QUIET_US`], and whether it was a beat: a beat waiting
+    /// then after a policy note, or a policy note after a beat, is let go,
+    /// so the two are never said back to back. Two policy notes, or two
+    /// beats (spaced by [`beat_after`]), are as before.
+    progress_told: BTreeMap<(String, u64), (Instant, bool)>,
+    /// When each still beat was told, across all tasks, for
+    /// [`LAMP_BEATS_WITHIN`]: at most [`LAMP_BEATS_MOST`] in it.
+    beats_told: VecDeque<Instant>,
 }
+
+/// At most this many still beats told in any [`LAMP_BEATS_WITHIN`] across
+/// all tasks (#8977 review): one beat a quiet window is a rate, and five
+/// tasks at work would give up to twenty in six and a half minutes. A beat
+/// due past it is dropped (`lamp cap`).
+const LAMP_BEATS_MOST: usize = 4;
+const LAMP_BEATS_WITHIN: Duration = Duration::from_secs(300);
 
 /// How news first in line that has waited [`WAITS_AT_MOST`] is told
 /// (#8240).
@@ -568,9 +713,24 @@ impl Drop for TaskNews {
     }
 }
 
-/// Whether progress news is on: `on`, and nothing else.
+/// Whether the policy's progress news is on: `on` or `on,still`.
 pub fn progress_on(value: Option<&str>) -> bool {
-    value == Some("on")
+    progress_words(value).is_some_and(|words| words.contains(&"on"))
+}
+
+/// Whether the still-working beats are on: `still` or `on,still`.
+pub fn still_on(value: Option<&str>) -> bool {
+    progress_words(value).is_some_and(|words| words.contains(&"still"))
+}
+
+/// The words of [`PROGRESS_ENVIRONMENT`], if each is `on` or `still`: a
+/// value with any other word turns nothing on.
+fn progress_words(value: Option<&str>) -> Option<Vec<&str>> {
+    let words: Vec<&str> = value?.split(',').map(str::trim).collect();
+    words
+        .iter()
+        .all(|word| matches!(*word, "on" | "still"))
+        .then_some(words)
 }
 
 /// The file of what was told.
@@ -903,14 +1063,18 @@ impl TaskNews {
         let directory = std::env::var_os(crate::agent_tasks::ENVIRONMENT)
             .map(PathBuf::from)
             .filter(|path| path.is_absolute())?;
-        let progress = progress_on(std::env::var(PROGRESS_ENVIRONMENT).ok().as_deref());
+        let switch = std::env::var(PROGRESS_ENVIRONMENT).ok();
+        let progress = Progress {
+            policy: progress_on(switch.as_deref()),
+            still: still_on(switch.as_deref()).then(Still::from_environment),
+        };
         let bus = match Bus::from_environment() {
             Ok(bus) => Some(bus),
             Err(error) => {
                 eprintln!(
                     "lamp-voice: task news cannot use the bus, so it reads every {} s{}: {error}",
                     READ_EVERY.as_secs(),
-                    if progress {
+                    if progress.policy || progress.still.is_some() {
                         " and tells no progress"
                     } else {
                         ""
@@ -925,14 +1089,14 @@ impl TaskNews {
     /// Read the tasks part in `directory` and keep what is told in
     /// `told_file`. With a `bus`, a task newly settled on `tasks/status`
     /// has it read at once (#560); with `progress` as well, progress
-    /// decisions are taken from it too. Without a bus nothing is
-    /// subscribed to, it is read every [`READ_EVERY`], and no progress is
-    /// asked for.
+    /// decisions and beats are taken from it too. Without a bus
+    /// nothing is subscribed to, it is read every [`READ_EVERY`], and no
+    /// progress is asked for.
     pub fn start(
         directory: &Path,
         told_file: PathBuf,
         bus: Option<&Bus>,
-        progress: bool,
+        progress: impl Into<Progress>,
     ) -> Option<Self> {
         Self::start_with_clock(directory, told_file, bus, progress, boot_clock)
     }
@@ -943,9 +1107,10 @@ impl TaskNews {
         directory: &Path,
         told_file: PathBuf,
         bus: Option<&Bus>,
-        progress: bool,
+        progress: impl Into<Progress>,
         clock: fn() -> Option<BootClock>,
     ) -> Option<Self> {
+        let progress = progress.into();
         let directory = directory.to_path_buf();
         // A sign-in by voice is followed only with its switch (#1676).
         let sign_in = SignInFollow {
@@ -985,11 +1150,14 @@ impl TaskNews {
                 ),
             }
         }
-        if let Some(bus) = bus.filter(|_| progress) {
+        if let Some(bus) = bus.filter(|_| progress.policy || progress.still.is_some()) {
             // Subscribed before this returns: nothing published after it is
-            // missed, and `tasks/status`'s kept value comes first.
-            let made = bus
-                .subscribe_typed(Decision::TOPIC, "voice", Decision::TYPE)
+            // missed, and `tasks/status`'s kept value comes first. The
+            // beats alone take no decision.
+            let made = progress
+                .policy
+                .then(|| bus.subscribe_typed(Decision::TOPIC, "voice", Decision::TYPE))
+                .transpose()
                 .and_then(|decisions| {
                     Ok((
                         decisions,
@@ -1004,6 +1172,7 @@ impl TaskNews {
                         told: told_already.clone(),
                         stopping: stopping.clone(),
                         status: status.clone(),
+                        still: progress.still,
                     };
                     std::thread::Builder::new()
                         .name("lamp-voice-progress-news".into())
@@ -1057,6 +1226,8 @@ impl TaskNews {
             begun: VecDeque::new(),
             held_said: None,
             short_said: BTreeMap::new(),
+            progress_told: BTreeMap::new(),
+            beats_told: VecDeque::new(),
         })
     }
 
@@ -1171,6 +1342,13 @@ impl TaskNews {
             .is_some_and(|news| matches!(self.retelling.get(&news.key), Some(Retelling::Due(_))))
     }
 
+    /// Whether the news first in line is a beat ([`Still`]): told only
+    /// once the talk is over ([`talk_over`]), never at a pause, whatever
+    /// [`AT_PAUSE_ENVIRONMENT`] says.
+    pub fn beat_first(&self) -> bool {
+        self.waiting.front().and_then(News::beat).is_some()
+    }
+
     /// Whether the news `key` was taken to tell a second time
     /// ([`Self::not_heard`]).
     pub fn retold(&self, key: &str) -> bool {
@@ -1226,16 +1404,55 @@ impl TaskNews {
         // Progress not told in time is old news, and progress whose task
         // has finished, gone or moved on would say what is no longer so:
         // let go. The status is looked at only if it is free this tick.
+        // A beat is let go, too, once its task's own news waits.
         let now = Instant::now();
+        let settled: BTreeSet<_> = (self.waiting.iter())
+            .filter(|news| news.progress.is_none())
+            .filter_map(News::task)
+            .collect();
+        self.waiting.retain(|news| {
+            news.kept(news.until.is_none_or(|until| now < until), "slot passed")
+                && news.kept(
+                    news.beat().is_none()
+                        || !news.task().is_some_and(|task| settled.contains(&task)),
+                    "task settled",
+                )
+        });
+        // With `LAMP_PROGRESS_NEWS=on,still`, a task's policy note and
+        // its beat are never said back to back: one a quiet window.
+        let window = Duration::from_micros(QUIET_US);
+        self.progress_told
+            .retain(|_, (at, _)| now.saturating_duration_since(*at) < window);
+        // Nor two tasks' beats: one "still on it" a quiet window, not one
+        // for each task, now that a beat waits only 10 s after talk.
+        let told = &self.progress_told;
+        let beat_told = told.iter().map(|((_, task), (_, beat))| (*task, *beat));
+        let other_beat = |task: u64| beat_told.clone().any(|(at, beat)| beat && at != task);
+        self.waiting.retain(|news| {
+            news.kept(
+                news.progress.as_ref().is_none_or(|of| {
+                    told.get(&(of.store.clone(), of.task))
+                        .is_none_or(|(_, beat)| *beat == of.beat.is_some())
+                        && (of.beat.is_none() || !other_beat(of.task))
+                }),
+                "just told",
+            )
+        });
+        // Nor more than a few beats in all, however many tasks work.
+        self.beats_told
+            .retain(|at| now.saturating_duration_since(*at) < LAMP_BEATS_WITHIN);
+        let capped = self.beats_told.len() >= LAMP_BEATS_MOST;
         self.waiting
-            .retain(|news| news.until.is_none_or(|until| now < until));
+            .retain(|news| news.kept(!capped || news.beat().is_none(), "lamp cap"));
         if self.waiting.iter().any(|news| news.progress.is_some())
             && let Ok(status) = self.status.try_lock()
         {
             self.waiting.retain(|news| {
-                news.progress
-                    .as_ref()
-                    .is_none_or(|of| still_current(status.as_ref(), of))
+                let current = news.progress.as_ref();
+                news.kept(
+                    current.is_none_or(|of| still_current(status.as_ref(), of)),
+                    "task settled",
+                )
             });
         }
         // Only what still waits keeps when it came in, and whether its
@@ -1328,8 +1545,20 @@ impl TaskNews {
             begun: VecDeque::new(),
             held_said: None,
             short_said: BTreeMap::new(),
+            progress_told: BTreeMap::new(),
+            beats_told: VecDeque::new(),
         };
         (news, heard_out)
+    }
+
+    /// For a test of the voice's turn: `status` as the newest
+    /// `tasks/status`, for progress waiting.
+    #[cfg(test)]
+    pub(crate) fn status_for_test(self, status: TaskStatus) -> Self {
+        if let Ok(mut newest) = self.status.lock() {
+            *newest = Some(status);
+        }
+        self
     }
 
     /// For a test of the voice's turn: [`RETELL_ENVIRONMENT`] on, and the
@@ -1367,7 +1596,18 @@ impl TaskNews {
         self.taken(&news.key);
         self.held_said = None;
         if past || moved_on {
+            news.kept(false, if past { "slot passed" } else { "task settled" });
             return None;
+        }
+        news.journal_beat("told", "");
+        if news.beat().is_some() {
+            self.beats_told.push_back(Instant::now());
+        }
+        if let Some(of) = news.progress.as_ref() {
+            self.progress_told.insert(
+                (of.store.clone(), of.task),
+                (Instant::now(), of.beat.is_some()),
+            );
         }
         // One line a telling (#8240): its task and how long it waited since
         // it came in, never what it says.
@@ -1461,6 +1701,7 @@ impl TaskNews {
         {
             return;
         }
+        front.journal_beat("held", &format!(", {why}"));
         eprintln!(
             "lamp-voice: task news held: task {}, {why}, {} ms since it landed",
             front.task().map_or("?".into(), |task| task.to_string()),
@@ -1751,6 +1992,12 @@ fn ask(socket: &Path, line: &Value) -> Option<Value> {
     .filter(|answer| answer["ok"] == json!(true))
 }
 
+/// Immutable task metadata, either a list item or a `get_task` answer.
+/// Older Tasks builds omit it; only an explicit boolean true opts out.
+fn no_news(task: &Value) -> bool {
+    task["no_news"].as_bool() == Some(true) || task["task"]["no_news"].as_bool() == Some(true)
+}
+
 /// Every piece of news there is now that has not been told or offered.
 fn read_once(
     socket: &Path,
@@ -1790,6 +2037,9 @@ fn read_once_with(
         };
         let store = page["store_id"].as_str().unwrap_or_default().to_owned();
         for item in page["items"].as_array().into_iter().flatten() {
+            if no_news(item) {
+                continue;
+            }
             let Some(id) = item["id"].as_u64() else {
                 continue;
             };
@@ -1812,6 +2062,7 @@ fn read_once_with(
                     && !told.contains(&key)
                     && !offered.contains(&key)
                     && let Some(task) = ask(socket, &json!({"op":"get_task","id":id}))
+                    && !no_news(&task)
                     && let Some(note) = note_joined(&words, &task, session)
                 {
                     news.push(News {
@@ -1834,6 +2085,7 @@ fn read_once_with(
                     && !told.contains(&key)
                     && !offered.contains(&key)
                     && let Some(task) = ask(socket, &json!({"op":"get_task","id":id}))
+                    && !no_news(&task)
                     && !crate::made_skill::is_brief(task["text"].as_str().unwrap_or_default())
                     && let Some(note) = note_checking(&words, &task)
                 {
@@ -1852,6 +2104,11 @@ fn read_once_with(
             // Work the person said yes to that never reached its agent is
             // news too: the lamp said it was handing it over.
             if let Some(failed) = failed_hand_over(item, now) {
+                // A hand-over the person stopped (`crate::task_stop`): its
+                // stop line was said, so it is never told as one that failed.
+                if crate::task_stop::hand_over_ended_quietly(&store, item) {
+                    continue;
+                }
                 let key = format!("{store}:{id}:hand-over");
                 // The computer has no such folder, or the engine isn't
                 // signed in on it: lamp-tasks says so only with `serve
@@ -1877,6 +2134,7 @@ fn read_once_with(
                 if !told.contains(&key)
                     && !offered.contains(&key)
                     && let Some(task) = ask(socket, &json!({"op":"get_task","id":id}))
+                    && !no_news(&task)
                     // A make handed to the lamp's agent
                     // (`LAMP_MAKE_SKILL_AGENT`): the voice says what became
                     // of it, never this news.
@@ -1901,6 +2159,9 @@ fn read_once_with(
             let Some(task) = ask(socket, &json!({"op":"get_task","id":id})) else {
                 continue;
             };
+            if no_news(&task) {
+                continue;
+            }
             let Some((observation_id, age_ms)) = newest_settled(&task, now) else {
                 continue;
             };
@@ -1928,6 +2189,32 @@ fn read_once_with(
                 continue;
             };
             let mut data = observation["data"].clone();
+            // Work the person stopped ends quietly: its stop line was
+            // said already (`crate::task_stop`).
+            let end = crate::task_stop::EndSeen {
+                observation: observation_id,
+                at: std::time::Instant::now()
+                    .checked_sub(Duration::from_millis(age_ms))
+                    .unwrap_or_else(std::time::Instant::now),
+            };
+            if crate::task_stop::ended_quietly(&store, id, &data, Some(end)) {
+                continue;
+            }
+            // Its stop was told "not confirmed yet", and is confirmed now
+            // (`task_stop::TOLD_AGAIN_WITHIN`, the lamp row on #8996): that
+            // one line only, never a stopped report.
+            if crate::task_stop::says_stopped_by_person(&data) {
+                news.push(News {
+                    key,
+                    note: unprompted(&crate::task_stop::say(&words.stopped_as_asked)),
+                    until,
+                    progress: None,
+                    finished: None,
+                    also: Vec::new(),
+                    short: None,
+                });
+                continue;
+            }
             // The watch follows an idle answer and keeps the end the agent
             // went on to; Harness gives that answer with the earlier one at
             // its front (lamp-75c9, 2026-10-16, "…once it finishes.done"),
@@ -2166,6 +2453,10 @@ const NOT_DEFAULT_CODE: &str = "agent_not_lamp_default";
 /// (`lamp_tasks::direct::SWITCHED`, held the same by a test).
 const SWITCHED_WORDS: &str =
     "This task ended because the lamp switched to another agent. Please ask again.";
+/// lamp-tasks' last words for a task whose stop it could not resolve in
+/// time, ended `failed` with its end unknown (`lamp_tasks::direct::LOST_TRACK`,
+/// the exact text: lamp-tasks gives no code for it).
+const LOST_TRACK_WORDS: &str = "I lost track of this task after you asked me to stop it, so it may still be running. Please check on it.";
 
 /// The refusal code a failed hand-over is told by: Harness not running
 /// only when it was refused within
@@ -2273,6 +2564,10 @@ pub fn someone_since(
 /// for the agent's state; none when the news fits one short line already
 /// (an answer of at most [`SHORT_FITS_CHARS`], whole).
 pub(crate) fn short_note(data: &Value) -> Option<String> {
+    // Lost track of: one short line already, never "has stopped".
+    if lost_track(data) {
+        return None;
+    }
     let answer = data["answer"].as_str().unwrap_or_default().trim();
     let line = match data["state"].as_str()? {
         "idle"
@@ -2408,6 +2703,14 @@ pub(crate) fn quoted(text: &str, most: usize) -> (String, bool) {
     (flat.chars().take(most).collect(), cut)
 }
 
+/// Whether settled look `data` is a task lamp-tasks lost track of after
+/// the person's stop: `failed` (or `stopped`) with [`LOST_TRACK_WORDS`] as
+/// its last words.
+fn lost_track(data: &Value) -> bool {
+    matches!(data["state"].as_str(), Some("failed" | "stopped"))
+        && data["answer"].as_str().map(str::trim) == Some(LOST_TRACK_WORDS)
+}
+
 /// What the model is told, for the agent's state; none when there is
 /// nothing to tell.
 fn note(words: &NewsWords, task: &Value, data: &Value, age_ms: u64) -> Option<String> {
@@ -2454,6 +2757,14 @@ fn note(words: &NewsWords, task: &Value, data: &Value, age_ms: u64) -> Option<St
     // lines are.
     if switched {
         return crate::agent_switch_told::ended_note(crate::language::at_start());
+    }
+    // Its stop was never resolved, so its end is unknown (lamp-tasks'
+    // `direct::LOST_TRACK`, the Reviewer's P2 1 on #8996): Task news'
+    // `lost_track` line, said whole. Never a stop told, and never the
+    // lamp's own words quoted as the agent's.
+    if lost_track(data) {
+        let line = fill(&words.lost_track, &[("asked", &asked), ("who", who)]);
+        return Some(unprompted(&crate::task_stop::say(&line)));
     }
     let say = |asked: &str, answer: &str, more: &str| {
         let said = format!("{answer}{more}");
@@ -2781,6 +3092,274 @@ struct ProgressReader {
     stopping: Arc<AtomicBool>,
     /// Where the newest status is kept for [`TaskNews`].
     status: Arc<Mutex<Option<TaskStatus>>>,
+    /// The still-working beats, when on.
+    still: Option<Still>,
+}
+
+/// Each task seen at work, by store, run and task, for as long as
+/// `tasks/status` lists it: its hand-over (when it was first seen at work;
+/// its `working_s` counts from the ask, before the yes, lamp-ee17 27 Nov)
+/// and its next beat, kept while it asks the person or reads as not at
+/// work for a tick, so its beats stay at most `most` in all (#752 review).
+/// Also the change count at its last beat (at first sight, before one).
+type Beats = BTreeMap<(String, u64, u64), (Instant, u32, u32)>;
+
+/// When beat `n` of `task` is due after the hand-over: `first`, then gaps
+/// that grow, `every`, then a third longer each time (90, 120, 150 s by
+/// default), each after the first a few seconds on by the task (0, 1 or 2
+/// thirtieths of `every`), so two tasks' beats seldom fall together and
+/// none comes like a clock.
+fn beat_after(still: &Still, task: u64, n: u32) -> Duration {
+    if n == 0 {
+        return still.first;
+    }
+    let jitter = u32::try_from((task + u64::from(n)) % 3).unwrap_or_default();
+    still.first + still.every * (n * (n + 5)) / 6 + still.every * jitter / 30
+}
+
+/// The beats due `now`, with when each is let go, the time since the
+/// hand-over, and whether the progress line changed since the last beat:
+/// beat `n` is due [`beat_after`] the hand-over and let go [`BEAT_LATE`]
+/// after, never told late or twice; only while the task is at work, as a
+/// status published within [`STATUS_STALE`] (`status_age`) says.
+fn beats_due(
+    still: &Still,
+    status: Option<&TaskStatus>,
+    status_age: Duration,
+    beats: &mut Beats,
+    now: Instant,
+) -> Vec<(ProgressOf, Instant, Duration, bool)> {
+    let Some(status) = status else {
+        beats.clear();
+        return Vec::new();
+    };
+    beats.retain(|(store, run, task), _| {
+        *store == status.store_id
+            && *run == status.run
+            && status.tasks.iter().any(|entry| entry.task == *task)
+    });
+    let mut due = Vec::new();
+    for entry in (status.tasks.iter()).filter(|entry| still_working(status, entry.task)) {
+        let (handed, next, last) = beats
+            .entry((status.store_id.clone(), status.run, entry.task))
+            .or_insert((now, 0, entry.changes));
+        let since = now.saturating_duration_since(*handed);
+        // The newest beat whose time has come.
+        let Some(slot) = (0..still.most)
+            .take_while(|n| beat_after(still, entry.task, *n) <= since)
+            .last()
+        else {
+            continue;
+        };
+        if slot < *next {
+            continue;
+        }
+        // Slots past before they were looked at: never told late.
+        for skipped in *next..slot {
+            eprintln!(
+                "lamp-voice: task news still beat dropped: task {} b{skipped}, slot passed",
+                entry.task
+            );
+        }
+        *next = slot + 1;
+        if status_age > STATUS_STALE {
+            eprintln!(
+                "lamp-voice: task news still beat dropped: task {} b{slot}, status stale",
+                entry.task
+            );
+            continue;
+        }
+        let until = *handed + beat_after(still, entry.task, slot) + BEAT_LATE.min(still.every);
+        if now >= until {
+            eprintln!(
+                "lamp-voice: task news still beat dropped: task {} b{slot}, slot passed",
+                entry.task
+            );
+            continue;
+        }
+        let rose = entry.changes > *last;
+        *last = entry.changes;
+        due.push((
+            ProgressOf {
+                store: status.store_id.clone(),
+                task: entry.task,
+                change: entry.changes,
+                run: status.run,
+                beat: Some(slot),
+            },
+            until,
+            since,
+            rose,
+        ));
+    }
+    due
+}
+
+/// A beat falls due only while the newest `tasks/status` was published
+/// within this (#8977 review): lamp-tasks quiet, the task it last showed
+/// at work may have settled since. It publishes after each read, every
+/// 30 s in a machine's first ten minutes of a task, then every two
+/// minutes (`lamp_tasks::engine::WATCH_LATER_MS`, 120 s; checked above it
+/// in `no_beat_once_the_task_settles_or_its_news_waits_or_its_slot_passed`):
+/// above its slowest read, with room for the read itself, so a status on
+/// time is never stale.
+const STATUS_STALE: Duration = Duration::from_secs(150);
+
+/// A beat not said within this of its time is dropped, not said late: on
+/// lamp-ee17 (27 Nov) a beat held 12 s was said 4 s before its task's
+/// result, and cut. Past the 10 s a beat waits after talk
+/// ([`TALK_OVER_US`]), with room to spare (lamp-ee17, 28 Nov: at 10 s,
+/// all three beats of a long task were dropped).
+const BEAT_LATE: Duration = Duration::from_secs(15);
+const _: () = assert!(BEAT_LATE.as_micros() > TALK_OVER_US as u128);
+
+/// Whether an agent's line reads as what it is doing, not the tail of its
+/// answer (OpenClaw on lamp-ee17, 27 Nov: "se:** Rewrite the frequency
+/// counter to return `Result<(), MyError>` …", or plain prose such as
+/// "Here are the three laptops I found …") nor a tool's line ("running
+/// exec: command=…", never spoken). Only a narrow shape of doing is taken
+/// (#8977 review: "Let me know if you'd like me to book …" and "I'm happy
+/// to report …" are an answer's last sentence): the `-ing` of a verb of
+/// [`DOING`] first ("Searching …", "Reading …") or after "I'm" or "I am",
+/// or "I'll", "I will" or "Let me" and a verb of [`DOING`]; any other
+/// `-ing` opens an answer too (#9308: "Having compared them all, …", "I'm
+/// going to recommend …"). One clause: an answer's verdict follows a comma
+/// ("Comparing them all, the MacBook Air wins …"). Never with a digit or
+/// money, an apology or failure, or markdown, code, tool or path marks.
+fn reads_as_progress(about: &str) -> bool {
+    // An apology or a failure reads as the answer ("I'm sorry, I couldn't
+    // find …"), never as what the agent is doing.
+    const FAILS: [&str; 7] = [
+        "sorry",
+        "couldn't",
+        "could not",
+        "can't",
+        "cannot",
+        "unable",
+        "failed",
+    ];
+    // A price or an amount is the answer ("book it for 999 dollars").
+    const MONEY: [&str; 9] = [
+        "dollar", "dollars", "euro", "euros", "pound", "pounds", "yen", "dong", "usd",
+    ];
+    let plain = about.replace('\u{2019}', "'");
+    let lower = plain.to_lowercase();
+    // The `-ing` of a verb of DOING: "comparing", "putting", "running".
+    let doing_ing = |word: &str| {
+        let word = word
+            .trim_end_matches(|c: char| !c.is_alphabetic())
+            .to_lowercase();
+        DOING.iter().any(|verb| {
+            let stem = match *verb {
+                "put" | "run" => format!("{verb}{}", &verb[verb.len() - 1..]),
+                _ => verb.strip_suffix('e').unwrap_or(verb).to_owned(),
+            };
+            word == format!("{stem}ing")
+        })
+    };
+    let after = |lead: &str| {
+        (plain.strip_prefix(lead))
+            .and_then(|rest| rest.split_whitespace().next())
+            .map(|word| {
+                word.trim_end_matches(|c: char| !c.is_alphabetic())
+                    .to_owned()
+            })
+    };
+    // An `-ing` first with "is" in the line is its subject, a verdict
+    // ("Reading reviews is the best way to decide.").
+    let verdict =
+        (lower.split_whitespace()).any(|word| ["is", "are", "was", "were"].contains(&word));
+    let first = plain.split_whitespace().next().unwrap_or_default();
+    let doing =
+        (first.chars().next().is_some_and(char::is_uppercase) && doing_ing(first) && !verdict)
+            || ["I'm ", "I am "]
+                .iter()
+                .any(|lead| after(lead).is_some_and(|word| doing_ing(&word)))
+            || ["I'll ", "I will ", "Let me "]
+                .iter()
+                .any(|lead| after(lead).is_some_and(|verb| DOING.contains(&verb.as_str())));
+    doing
+        && !FAILS.iter().any(|fail| lower.contains(fail))
+        && !plain.chars().any(|c| c.is_numeric() || "$€£¥".contains(c))
+        && !(lower.split(|c: char| !c.is_alphanumeric())).any(|word| MONEY.contains(&word))
+        && !plain.trim_end().trim_end_matches('.').contains('.')
+        && ![
+            "`", "**", "#", "](", "\n", ":", "=", "/", "\\", "{", "exec", ",", ";", "?", "!",
+        ]
+        .iter()
+        .any(|mark| about.contains(mark))
+}
+
+/// The verbs of doing a beat tells, and their `-ing` ([`reads_as_progress`]):
+/// "Let me know …" is not one, nor "go" ("I'll go with the MacBook Air",
+/// "I'm going to recommend …").
+const DOING: [&str; 20] = [
+    "search",
+    "look",
+    "check",
+    "read",
+    "compare",
+    "pull",
+    "write",
+    "gather",
+    "find",
+    "fetch",
+    "open",
+    "draft",
+    "summarise",
+    "summarize",
+    "review",
+    "collect",
+    "run",
+    "start",
+    "put",
+    "make",
+];
+
+/// Added to the progress note for a beat that tells the agent's line.
+const BEAT_ABOUT: &str = "Say it in one short sentence: what it is doing now. Do not read URLs, raw arguments or file paths, and do not say it is finished.";
+
+/// The one place a beat's words are chosen, and the length of the agent's
+/// line they tell: with a `task` and its agent's `about` line not empty,
+/// the progress note ([`note_progress`]) asked for in one short sentence
+/// ([`BEAT_ABOUT`]); otherwise the fixed line ([`note_beat`]).
+fn beat_words(
+    words: &NewsWords,
+    beat: u32,
+    most: u32,
+    told: Option<(&Value, &str)>,
+    at: Duration,
+) -> (String, Option<usize>) {
+    if let Some((task, about)) = told.map(|(task, about)| (task, about.trim()))
+        && reads_as_progress(about)
+        && let Some(note) = note_progress(
+            &NewsWords {
+                progress: format!("{} {BEAT_ABOUT}", words.progress),
+                ..words.clone()
+            },
+            task,
+            about,
+            &BTreeSet::new(),
+            Some(at.as_secs()),
+        )
+    {
+        return (note, Some(about.chars().count()));
+    }
+    (note_beat(words, beat, most), None)
+}
+
+/// Beat `beat` of `most`'s fixed line: `still_0`, then `still_1` and
+/// `still_2` in turn, `still_3` last.
+fn note_beat(words: &NewsWords, beat: u32, most: u32) -> String {
+    let line = match beat {
+        0 => &words.still_0,
+        last if last + 1 >= most => &words.still_3,
+        n if n % 2 == 1 => &words.still_1,
+        _ => &words.still_2,
+    };
+    unprompted(&format!(
+        "Work you handed over for the person is still going. Say only these words, once, and nothing more: \"{line}\""
+    ))
 }
 
 fn unix_ms() -> u64 {
@@ -2792,13 +3371,23 @@ fn unix_ms() -> u64 {
 }
 
 impl ProgressReader {
-    fn run(self, mut decisions: Subscriber, mut statuses: Subscriber) {
+    fn run(self, mut decisions: Option<Subscriber>, mut statuses: Subscriber) {
         let mut status: Option<TaskStatus> = None;
         // The signs already put in a note, for each store and task: a note
         // names only those not told yet.
         let mut mentioned: BTreeMap<(String, u64), BTreeSet<Sign>> = BTreeMap::new();
+        let mut beats = Beats::new();
+        // When the newest status was published, by the bus's wall clock.
+        let mut status_at_ms = 0;
         while !self.stopping.load(Ordering::Relaxed) {
-            let received = decisions.recv(PROGRESS_WAIT);
+            // Without the policy's decisions, the beats look as often.
+            let received = match decisions.as_mut() {
+                Some(decisions) => decisions.recv(PROGRESS_WAIT),
+                None => {
+                    std::thread::sleep(PROGRESS_WAIT);
+                    Ok(None)
+                }
+            };
             // The newest status, taken after the wait: a decision is made
             // after the status it is about was published.
             while let Ok(Some(message)) = statuses.recv(Duration::ZERO) {
@@ -2811,7 +3400,14 @@ impl ProgressReader {
                         *shared = Some(newer.clone());
                     }
                     status = Some(newer);
+                    status_at_ms = message.header.at_unix_ms;
                 }
+            }
+            let status_age = Duration::from_millis(unix_ms().saturating_sub(status_at_ms));
+            if let Some(still) = self.still
+                && !self.beat(&still, status.as_ref(), status_age, &mut beats)
+            {
+                return;
             }
             let message = match received {
                 Ok(Some(message)) => message,
@@ -2860,6 +3456,73 @@ impl ProgressReader {
         }
     }
 
+    /// Offer each beat due now and not told, the agent's line and task
+    /// fetched only when the line changed since the last beat (`rose`). Task
+    /// metadata is checked for every beat, including fixed words: a kit task
+    /// never produces unsolicited speech. False once nobody takes news.
+    fn beat(
+        &self,
+        still: &Still,
+        status: Option<&TaskStatus>,
+        status_age: Duration,
+        beats: &mut Beats,
+    ) -> bool {
+        for (of, until, at, rose) in beats_due(still, status, status_age, beats, Instant::now()) {
+            let (task, beat) = (of.task, of.beat.unwrap_or_default());
+            let key = format!(
+                "{}:{task}:progress-{}-{}-b{beat}",
+                of.store, of.run, of.change
+            );
+            if self.told.lock().is_ok_and(|told| told.contains(&key)) {
+                continue;
+            }
+            // Both replies of the store, and the progress of the run, the
+            // beat is of, as `news` checks them: lamp-tasks restarted, or
+            // another store, between the status and these asks may answer a
+            // reused task id with another task's words (#8977 review).
+            let of_store = |reply: &Value| reply["store_id"].as_str() == Some(of.store.as_str());
+            let ask_for = |op| ask(&self.socket, &json!({"op":op,"id":task})).filter(of_store);
+            let progress = rose
+                .then(|| ask_for("get_progress"))
+                .flatten()
+                .filter(|progress| {
+                    progress["progress"]["run"].as_u64() == Some(of.run)
+                        && progress["progress"]["state"].as_str() == Some("working")
+                });
+            let about = progress
+                .as_ref()
+                .and_then(|progress| progress["progress"]["about"].as_str());
+            // Even a fixed beat must prove this task allows product news.
+            // An unreadable task or a different store cannot establish that.
+            let Some(task) = ask_for("get_task").filter(|task| !no_news(task)) else {
+                continue;
+            };
+            let words = NewsWords::installed();
+            let (note, about) = beat_words(
+                &words,
+                beat,
+                still.most,
+                about.map(|about| (&task, about)),
+                at,
+            );
+            let news = News {
+                key,
+                note,
+                until: Some(until),
+                progress: Some(of),
+                finished: None,
+                also: Vec::new(),
+                short: None,
+            };
+            let kind = about.map_or("fixed".into(), |chars| format!("about {chars} chars"));
+            news.journal_beat("offered", &format!(" at {} s, {kind}", at.as_secs()));
+            if self.offer.send(news).is_err() {
+                return false;
+            }
+        }
+        true
+    }
+
     /// The words, fetched now that the lamp will say them: the progress
     /// line (`get_progress`) and the task (`get_task`), both of the store
     /// decided about, the agent still at work, and exactly the change
@@ -2880,6 +3543,9 @@ impl ProgressReader {
             || task["store_id"].as_str() != Some(wanted.store.as_str())
         {
             return Err("other_store");
+        }
+        if no_news(&task) {
+            return Err("no_news");
         }
         if Instant::now() >= expires {
             return Err("stale");
@@ -2915,6 +3581,7 @@ impl ProgressReader {
                 task: wanted.task,
                 change: wanted.change,
                 run: wanted.run,
+                beat: None,
             }),
             finished: None,
             also: Vec::new(),
@@ -3766,6 +4433,299 @@ mod tests {
         assert!(!asking.contains("gist"), "{asking}");
     }
 
+    /// A local Tasks stand-in with recorded reads and a joined worker on drop.
+    struct NoNewsSocket {
+        socket: PathBuf,
+        requests: Arc<Mutex<Vec<Value>>>,
+        worker: Option<std::thread::JoinHandle<()>>,
+    }
+
+    impl NoNewsSocket {
+        fn new(name: &str, reply: impl Fn(&Value) -> Value + Send + 'static) -> Self {
+            // Keep the Unix socket path short on macOS as well as Linux.
+            let socket = PathBuf::from(format!(
+                "/tmp/lv-no-news-{name}-{}.sock",
+                std::process::id()
+            ));
+            let _ = std::fs::remove_file(&socket);
+            let listener = UnixListener::bind(&socket).unwrap();
+            let requests = Arc::new(Mutex::new(Vec::new()));
+            let recorded = requests.clone();
+            let worker = std::thread::spawn(move || {
+                for stream in listener.incoming() {
+                    let mut stream = stream.unwrap();
+                    let mut line = String::new();
+                    BufReader::new(&stream).read_line(&mut line).unwrap();
+                    let request: Value = serde_json::from_str(&line).unwrap();
+                    if request["op"] == "fixture_stop" {
+                        writeln!(stream, "{{\"ok\":true}}").unwrap();
+                        return;
+                    }
+                    recorded.lock().unwrap().push(request.clone());
+                    writeln!(stream, "{}", reply(&request)).unwrap();
+                }
+            });
+            Self {
+                socket,
+                requests,
+                worker: Some(worker),
+            }
+        }
+    }
+
+    impl Drop for NoNewsSocket {
+        fn drop(&mut self) {
+            let _ = ask(&self.socket, &json!({"op":"fixture_stop"}));
+            let _ = self.worker.take().unwrap().join();
+            let _ = std::fs::remove_file(&self.socket);
+        }
+    }
+
+    #[test]
+    fn no_news_suppresses_every_kind_and_keeps_pagination_and_ordinary_news() {
+        // Each group contains joined + final, checking, failed hand-over,
+        // and each settled state. The first page is entirely suppressed;
+        // the following pages contain false and absent ordinary controls.
+        for list_marks_it in [true, false] {
+            let fixture = NoNewsSocket::new(
+                if list_marks_it { "list" } else { "detail" },
+                move |request| {
+                    let kind = |id: u64| (id - 1) % 7;
+                    let state = |id: u64| match kind(id) {
+                        4 => "needs-input",
+                        5 => "stopped",
+                        6 => "failed",
+                        _ => "idle",
+                    };
+                    let metadata = |id: u64| {
+                        let mut item = json!({"id":id,"observations":1,"dispatch":{
+                            "state":"accepted", "confirmed":{"boot_id":"boot-a"},
+                            "finished":{"boot_id":"boot-a","monotonic_ms":NOW - 1_000}}});
+                        match kind(id) {
+                            0 => item["dispatch"]["joined"] = json!({"name":"Docs"}),
+                            1 => {
+                                item["dispatch"]["state"] = json!("uncertain");
+                                item["dispatch"]["code"] = json!("start_checking");
+                            }
+                            2 => item["dispatch"]["state"] = json!("not_sent"),
+                            _ => {}
+                        }
+                        if id <= 7 {
+                            item["no_news"] = json!(true);
+                        } else if id <= 14 {
+                            item["no_news"] = json!(false);
+                        }
+                        item
+                    };
+                    match request["op"].as_str().unwrap() {
+                        "list" => {
+                            let after = request["after_id"].as_u64().unwrap();
+                            let ids = (after + 1)..=(after + 7);
+                            let items: Vec<_> = ids
+                                .map(|id| {
+                                    let mut item = metadata(id);
+                                    if !list_marks_it {
+                                        item.as_object_mut().unwrap().remove("no_news");
+                                    }
+                                    item
+                                })
+                                .collect();
+                            json!({"ok":true,"store_id":"s1","items":items,
+                                "next_after_id":if after < 14 { json!(after + 7) } else { Value::Null }})
+                        }
+                        "get_task" => {
+                            let id = request["id"].as_u64().unwrap();
+                            let mut task =
+                                task("claude", json!([seen(1, state(id), "boot-a", NOW - 1_000)]));
+                            task["task"] = metadata(id);
+                            task
+                        }
+                        "get_observation" => {
+                            let id = request["id"].as_u64().unwrap();
+                            json!({"ok":true,"data":{"state":state(id),
+                                "answer":"Lumi, Sunny and Archie.","truncated":false}})
+                        }
+                        _ => panic!("unexpected request: {request}"),
+                    }
+                },
+            );
+            let news = read_once(&fixture.socket, &now(), &BTreeSet::new(), &BTreeSet::new());
+            let keys: Vec<_> = news.iter().map(|news| news.key.as_str()).collect();
+            assert_eq!(
+                keys,
+                [
+                    "s1:8:joined",
+                    "s1:8:1",
+                    "s1:9:checking",
+                    "s1:10:hand-over",
+                    "s1:11:1",
+                    "s1:12:1",
+                    "s1:13:1",
+                    "s1:14:1",
+                    "s1:15:joined",
+                    "s1:15:1",
+                    "s1:16:checking",
+                    "s1:17:hand-over",
+                    "s1:18:1",
+                    "s1:19:1",
+                    "s1:20:1",
+                    "s1:21:1"
+                ],
+                "list_marks_it={list_marks_it}"
+            );
+            let requests = fixture.requests.lock().unwrap().clone();
+            let pages: Vec<_> = requests
+                .iter()
+                .filter(|request| request["op"] == "list")
+                .map(|request| request["after_id"].as_u64().unwrap())
+                .collect();
+            assert_eq!(pages, [0, 7, 14]);
+            assert!(!requests.iter().any(|request| {
+                request["id"].as_u64().is_some_and(|id| id <= 7)
+                    && (list_marks_it || request["op"] == "get_observation")
+            }));
+            // Suppression belongs to news, not the read protocol: the task
+            // and its answer remain available to explicit reads/the bridge.
+            let task = ask(&fixture.socket, &json!({"op":"get_task","id":1})).unwrap();
+            assert_eq!(task["task"]["no_news"], true);
+            assert!(task["text"].is_string());
+            let observation = ask(
+                &fixture.socket,
+                &json!({"op":"get_observation","id":1,"observation_id":1}),
+            )
+            .unwrap();
+            assert_eq!(observation["data"]["answer"], "Lumi, Sunny and Archie.");
+        }
+    }
+
+    #[test]
+    fn no_news_suppresses_changed_and_fixed_still_beats() {
+        for mode in ["silent", "ordinary", "legacy", "missing", "other-store"] {
+            for changes in [0, 1] {
+                let fixture =
+                    NoNewsSocket::new(&format!("beat-{mode}-{changes}"), move |request| {
+                        match request["op"].as_str().unwrap() {
+                            "get_progress" => json!({"ok":true,"store_id":"s1",
+                            "progress":{"state":"working","run":1,"changes":changes,
+                                "about":"Comparing the other laptops","signs_seen":[]}}),
+                            "get_task" => {
+                                let mut answer = json!({"ok":mode != "missing",
+                                "store_id":if mode == "other-store" { "s2" } else { "s1" },
+                                "task":{"id":2},"text":"Find a laptop",
+                                "target":{"engine":"openclaw"}});
+                                if mode == "silent" || mode == "ordinary" {
+                                    answer["task"]["no_news"] = json!(mode == "silent");
+                                }
+                                answer
+                            }
+                            _ => panic!("unexpected request: {request}"),
+                        }
+                    });
+                let (offer, offered) = mpsc::channel();
+                let reader = ProgressReader {
+                    socket: fixture.socket.clone(),
+                    offer,
+                    told: Arc::new(Mutex::new(BTreeSet::new())),
+                    stopping: Arc::new(AtomicBool::new(false)),
+                    status: Arc::new(Mutex::new(None)),
+                    still: Some(still()),
+                };
+                let status = status_of(AgentState::Working, changes, Some(0));
+                let mut beats = Beats::new();
+                beats.insert(
+                    ("s1".into(), 1, 2),
+                    (Instant::now() - Duration::from_secs(31), 0, 0),
+                );
+                assert!(reader.beat(&still(), Some(&status), Duration::ZERO, &mut beats));
+                assert_eq!(
+                    offered.try_recv().is_ok(),
+                    mode == "ordinary" || mode == "legacy",
+                    "{mode}, changes={changes}"
+                );
+                assert_eq!(
+                    fixture
+                        .requests
+                        .lock()
+                        .unwrap()
+                        .iter()
+                        .filter(|request| request["op"] == "get_task")
+                        .count(),
+                    1,
+                    "fixed beats also check task metadata"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn no_news_suppresses_progress_without_consuming_signs_and_keeps_ordinary_progress() {
+        let fixture = NoNewsSocket::new("progress", |request| {
+            let id = request["id"].as_u64().unwrap();
+            match request["op"].as_str().unwrap() {
+                "get_progress" => json!({"ok":true,"store_id":STORE,
+                    "progress":{"state":"working","run":RUN,"changes":4,
+                        "about":"All tests pass","signs_seen":["tests_pass"]}}),
+                "get_task" => {
+                    let mut task = task("claude", json!([]));
+                    task["store_id"] = json!(STORE);
+                    task["task"] = json!({"id":id});
+                    match id {
+                        1 => task["task"]["no_news"] = json!(true),
+                        2 => task["task"]["no_news"] = json!(false),
+                        _ => {}
+                    }
+                    task
+                }
+                _ => panic!("unexpected request: {request}"),
+            }
+        });
+        let (offer, _offered) = mpsc::channel();
+        let reader = ProgressReader {
+            socket: fixture.socket.clone(),
+            offer,
+            told: Arc::new(Mutex::new(BTreeSet::new())),
+            stopping: Arc::new(AtomicBool::new(false)),
+            status: Arc::new(Mutex::new(None)),
+            still: None,
+        };
+        for id in 1..=3 {
+            let wanted = Wanted {
+                store: STORE.into(),
+                task: id,
+                change: 4,
+                run: RUN,
+                working_s: Some(600),
+            };
+            let mut said = BTreeSet::new();
+            let news = reader.news(&wanted, &mut said, Instant::now() + Duration::from_secs(60));
+            if id == 1 {
+                assert_eq!(news.unwrap_err(), "no_news");
+                assert!(said.is_empty());
+            } else {
+                let news = news.unwrap();
+                assert_eq!(news.key, wanted.key());
+                assert!(news.note.contains("All tests pass"));
+                assert_eq!(said, BTreeSet::from([Sign::TestsPass]));
+            }
+        }
+        let requests = fixture.requests.lock().unwrap();
+        let ops: Vec<_> = requests
+            .iter()
+            .map(|request| request["op"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            ops,
+            [
+                "get_progress",
+                "get_task",
+                "get_progress",
+                "get_task",
+                "get_progress",
+                "get_task"
+            ]
+        );
+    }
+
     #[test]
     fn each_piece_of_news_is_offered_once_and_told_news_is_kept() {
         let root = std::env::temp_dir().join(format!("task-news-{}", std::process::id()));
@@ -4168,6 +5128,35 @@ mod tests {
             "OpenClaw isn't the lamp's agent right now."
         );
         assert_ne!(Some(told), note_failed(&own(), &task, false, None));
+    }
+
+    /// A task whose stop the tasks part lost track of (failed, its last words
+    /// lamp-tasks' `direct::LOST_TRACK`, the Reviewer's P2 1 on #8996) is
+    /// told Task news' `lost_track` line, said whole: never a stop told and
+    /// never those words quoted as the agent's; nor its short line "has
+    /// stopped". Another failure keeps the plain words.
+    #[test]
+    fn a_task_whose_stop_was_lost_track_of_is_told_so() {
+        // The words are the tasks part's own: a change there must fail here.
+        assert_eq!(LOST_TRACK_WORDS, lamp_tasks::direct::LOST_TRACK);
+        let task = task("hermes", json!([]));
+        let data = json!({"state":"failed","answer":LOST_TRACK_WORDS,"truncated":false});
+        let told = super::note(&own(), &task, &data, 0).unwrap();
+        let asked = quoted(asked_text(&task).unwrap(), MOST_TASK_CHARS).0;
+        let line = own()
+            .lost_track
+            .replace("{asked}", &asked)
+            .replace("{who}", who(&task));
+        assert!(told.contains(&line), "{told}");
+        assert!(told.contains("Say only this, once"), "{told}");
+        assert!(!told.contains("stopped without finishing"), "{told}");
+        assert!(!told.contains("What it last said"), "{told}");
+        assert!(!told.contains(LOST_TRACK_WORDS), "{told}");
+        assert_eq!(short_note(&data), None);
+        let other = json!({"state":"failed","answer":"I could not reach the repository."});
+        let told = super::note(&own(), &task, &other, 0).unwrap();
+        assert!(told.contains("What it last said"), "{told}");
+        assert!(short_note(&other).is_some());
     }
 
     /// A task ended by the lamp's agent switch (its last words lamp-tasks'
@@ -4790,6 +5779,7 @@ mod tests {
             told: Arc::new(Mutex::new(BTreeSet::new())),
             stopping: Arc::new(AtomicBool::new(false)),
             status: Arc::new(Mutex::new(None)),
+            still: None,
         };
         let wanted = Wanted {
             store: STORE.into(),
@@ -4813,6 +5803,7 @@ mod tests {
                 task: 3,
                 change: 4,
                 run: RUN,
+                beat: None,
             })
         );
         std::fs::remove_dir_all(root).unwrap();
@@ -4836,6 +5827,8 @@ mod tests {
             begun: VecDeque::new(),
             held_said: None,
             short_said: BTreeMap::new(),
+            progress_told: BTreeMap::new(),
+            beats_told: VecDeque::new(),
         };
         let soon = News {
             key: "s:3:progress-1".into(),
@@ -4871,6 +5864,8 @@ mod tests {
             begun: VecDeque::new(),
             held_said: None,
             short_said: BTreeMap::new(),
+            progress_told: BTreeMap::new(),
+            beats_told: VecDeque::new(),
         };
         let waiting = |key: &str| News {
             key: key.into(),
@@ -4912,6 +5907,8 @@ mod tests {
             begun: VecDeque::new(),
             held_said: None,
             short_said: BTreeMap::new(),
+            progress_told: BTreeMap::new(),
+            beats_told: VecDeque::new(),
         };
         assert!(news.waiting().is_none());
         let one = News {
@@ -5018,6 +6015,8 @@ mod tests {
             begun: VecDeque::new(),
             held_said: None,
             short_said: BTreeMap::new(),
+            progress_told: BTreeMap::new(),
+            beats_told: VecDeque::new(),
         };
         (news, offer, heard)
     }
@@ -6097,6 +7096,7 @@ mod tests {
             task: 2,
             change: 1,
             run: 1,
+            beat: None,
         });
         assert_eq!(
             TaskNews::waiting_for_test(progress, WAITS_AT_MOST + Duration::from_secs(1))
@@ -6227,5 +7227,992 @@ mod tests {
         // Nothing heard since the voice began is nobody, early on too.
         assert!(!someone_there(5_000_000, false, 0, None));
         assert!(someone_there(5_000_000, false, 4_000_000, None));
+    }
+
+    /// "Stop that task" (`crate::task_stop`): a task that ended
+    /// `stopped_by_person` is never told as stopped or failed, nor its
+    /// hand-over as one that failed: its stop line was said already. An
+    /// ordinary stop beside it is still told.
+    #[test]
+    fn stop_news_never_tells_a_task_the_person_stopped() {
+        let root = std::env::temp_dir().join(format!("task-news-stop-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let socket = root.join("request.sock");
+        let listener = UnixListener::bind(&socket).unwrap();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut line = String::new();
+                BufReader::new(&stream).read_line(&mut line).unwrap();
+                let asked: Value = serde_json::from_str(&line).unwrap();
+                let answer = match (asked["op"].as_str().unwrap(), asked["id"].as_u64()) {
+                    ("list", _) => json!({"ok":true,"store_id":"s-news-stop","items":[
+                        {"id":1,"observations":1},
+                        {"id":2,"observations":1},
+                        {"id":3,"observations":0,"dispatch":{"state":"not_sent",
+                            "code":crate::task_stop::STOPPED_BY_PERSON,"confirmed":{"monotonic_ms":NOW - 2_000},
+                            "finished":{"boot_id":"boot-a","monotonic_ms":NOW - 1_000}}}]}),
+                    ("get_task", Some(1)) => {
+                        task("claude", json!([seen(1, "stopped", "boot-a", NOW - 1_000)]))
+                    }
+                    ("get_task", Some(2)) => {
+                        task("codex", json!([seen(2, "stopped", "boot-a", NOW - 1_000)]))
+                    }
+                    ("get_task", Some(3)) => task("claude", json!([])),
+                    ("get_observation", Some(1)) => json!({"ok":true,"data":{"state":"stopped",
+                        "answer":"","code":crate::task_stop::STOPPED_BY_PERSON,"truncated":false}}),
+                    ("get_observation", Some(2)) => json!({"ok":true,"data":{"state":"stopped",
+                        "answer":"I could not reach the repository.","truncated":false}}),
+                    _ => json!({"ok":false}),
+                };
+                writeln!(stream, "{answer}").unwrap();
+            }
+        });
+        let news = read_once(&socket, &now(), &BTreeSet::new(), &BTreeSet::new());
+        let keys: Vec<&str> = news.iter().map(|news| news.key.as_str()).collect();
+        assert_eq!(keys, ["s-news-stop:2:2"], "{news:?}");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A stop the lamp told "not confirmed yet", then confirmed within
+    /// `task_stop::TOLD_AGAIN_WITHIN` (the lamp row on #8996): told once,
+    /// as "It's stopped now." only, never a stopped report; past it, or
+    /// confirmed in the budget, quiet; one that failed is told as failed.
+    /// Counted to the end's own time (one 25 s after its mark read at 35 s
+    /// is told), and offered again until its key is told.
+    #[test]
+    fn stop_news_tells_a_late_confirmed_stop_once() {
+        let root = std::env::temp_dir().join(format!("task-news-stop-late-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let store = "s-news-late";
+        let long_ago = std::time::Instant::now()
+            .checked_sub(crate::task_stop::TOLD_AGAIN_WITHIN + Duration::from_secs(1))
+            .unwrap();
+        crate::task_stop::keep_told_unconfirmed(store, 1, std::time::Instant::now());
+        crate::task_stop::keep_told_unconfirmed(store, 2, long_ago);
+        crate::task_stop::keep_told_unconfirmed(store, 4, std::time::Instant::now());
+        // Ended 25 s after its mark, read 35 s after it: told.
+        let marked_35_s_ago = std::time::Instant::now()
+            .checked_sub(Duration::from_secs(35))
+            .unwrap();
+        crate::task_stop::keep_told_unconfirmed(store, 5, marked_35_s_ago);
+        let socket = root.join("request.sock");
+        let listener = UnixListener::bind(&socket).unwrap();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut line = String::new();
+                BufReader::new(&stream).read_line(&mut line).unwrap();
+                let asked: Value = serde_json::from_str(&line).unwrap();
+                let by_person = json!({"ok":true,"data":{"state":"stopped",
+                    "answer":"","code":crate::task_stop::STOPPED_BY_PERSON,"truncated":false}});
+                let answer = match (asked["op"].as_str().unwrap(), asked["id"].as_u64()) {
+                    ("list", _) => json!({"ok":true,"store_id":"s-news-late","items":[
+                        {"id":1,"observations":1},
+                        {"id":2,"observations":1},
+                        {"id":3,"observations":1},
+                        {"id":4,"observations":1},
+                        {"id":5,"observations":1}]}),
+                    ("get_task", Some(5)) => task(
+                        "hermes",
+                        json!([seen(1, "stopped", "boot-a", NOW - 10_000)]),
+                    ),
+                    ("get_task", Some(4)) => {
+                        task("hermes", json!([seen(1, "failed", "boot-a", NOW - 1_000)]))
+                    }
+                    ("get_task", Some(_)) => {
+                        task("hermes", json!([seen(1, "stopped", "boot-a", NOW - 1_000)]))
+                    }
+                    ("get_observation", Some(4)) => json!({"ok":true,"data":{"state":"failed",
+                        "answer":"I could not reach the repository.","truncated":false}}),
+                    ("get_observation", Some(_)) => by_person,
+                    _ => json!({"ok":false}),
+                };
+                writeln!(stream, "{answer}").unwrap();
+            }
+        });
+        let news = read_once(&socket, &now(), &BTreeSet::new(), &BTreeSet::new());
+        let keys: Vec<&str> = news.iter().map(|news| news.key.as_str()).collect();
+        assert_eq!(
+            keys,
+            ["s-news-late:1:1", "s-news-late:4:1", "s-news-late:5:1"],
+            "{news:?}"
+        );
+        let late = &news[0];
+        assert!(late.note.contains("\"It's stopped now.\""), "{}", late.note);
+        assert!(late.note.contains("Say only this, once"), "{}", late.note);
+        assert!(
+            !late.note.contains("stopped without finishing"),
+            "{}",
+            late.note
+        );
+        assert!(late.finished.is_none() && late.short.is_none(), "{late:?}");
+        assert!(
+            !news[1].note.contains("It's stopped now."),
+            "{}",
+            news[1].note
+        );
+        assert!(
+            news[2].note.contains("It's stopped now."),
+            "{}",
+            news[2].note
+        );
+        // Not said yet (someone talking, a gate): read again, still there.
+        let again = read_once(&socket, &now(), &BTreeSet::new(), &BTreeSet::new());
+        let keys: Vec<&str> = again.iter().map(|news| news.key.as_str()).collect();
+        assert!(keys.contains(&"s-news-late:1:1"), "{again:?}");
+        // Told: never again.
+        let told: BTreeSet<String> = ["s-news-late:1:1", "s-news-late:5:1"]
+            .map(str::to_owned)
+            .into();
+        let again = read_once(&socket, &now(), &told, &BTreeSet::new());
+        let keys: Vec<&str> = again.iter().map(|news| news.key.as_str()).collect();
+        assert_eq!(keys, ["s-news-late:4:1"], "{again:?}");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A hand-over that failed for a task this voice asked to stop (kept by
+    /// `task_stop`, no code of its own) is dropped end to end through
+    /// `read_once` (`task_stop::hand_over_ended_quietly`); the same failure
+    /// of a task never stopped is still told.
+    #[test]
+    fn stop_news_drops_a_hand_over_failure_of_work_asked_to_stop() {
+        let root = std::env::temp_dir().join(format!("task-news-stop-hand-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        crate::task_stop::keep_stopped("s-news-hand", 4);
+        let socket = root.join("request.sock");
+        let listener = UnixListener::bind(&socket).unwrap();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut line = String::new();
+                BufReader::new(&stream).read_line(&mut line).unwrap();
+                let asked: Value = serde_json::from_str(&line).unwrap();
+                let failed = json!({"state":"not_sent","code":"harness_refused",
+                    "confirmed":{"monotonic_ms":NOW - 2_000},
+                    "finished":{"boot_id":"boot-a","monotonic_ms":NOW - 1_000}});
+                let answer = match (asked["op"].as_str().unwrap(), asked["id"].as_u64()) {
+                    ("list", _) => json!({"ok":true,"store_id":"s-news-hand","items":[
+                        {"id":4,"observations":0,"dispatch":failed},
+                        {"id":5,"observations":0,"dispatch":failed}]}),
+                    ("get_task", Some(4 | 5)) => task("claude", json!([])),
+                    _ => json!({"ok":false}),
+                };
+                writeln!(stream, "{answer}").unwrap();
+            }
+        });
+        let news = read_once(&socket, &now(), &BTreeSet::new(), &BTreeSet::new());
+        let keys: Vec<&str> = news.iter().map(|news| news.key.as_str()).collect();
+        assert_eq!(keys, ["s-news-hand:5:hand-over"], "{news:?}");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A stop this voice asked for and never saw confirmed (kept by
+    /// `task_stop`), then the task really failed: end to end through
+    /// `read_once`, that failure is told; and so is the same kept task that
+    /// ended stopped with no `stopped_by_person` (the Reviewer's P2 3 on
+    /// #8996).
+    #[test]
+    fn stop_news_tells_a_failure_after_an_unconfirmed_stop() {
+        let root =
+            std::env::temp_dir().join(format!("task-news-stop-failed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        crate::task_stop::keep_stopped("s-news-unconfirmed", 6);
+        crate::task_stop::keep_stopped("s-news-unconfirmed", 7);
+        let socket = root.join("request.sock");
+        let listener = UnixListener::bind(&socket).unwrap();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut line = String::new();
+                BufReader::new(&stream).read_line(&mut line).unwrap();
+                let asked: Value = serde_json::from_str(&line).unwrap();
+                let answer = match (asked["op"].as_str().unwrap(), asked["id"].as_u64()) {
+                    ("list", _) => json!({"ok":true,"store_id":"s-news-unconfirmed","items":[
+                        {"id":6,"observations":1},
+                        {"id":7,"observations":1}]}),
+                    ("get_task", Some(6)) => {
+                        task("claude", json!([seen(6, "failed", "boot-a", NOW - 1_000)]))
+                    }
+                    ("get_task", Some(7)) => {
+                        task("codex", json!([seen(7, "stopped", "boot-a", NOW - 1_000)]))
+                    }
+                    ("get_observation", Some(6)) => json!({"ok":true,"data":{"state":"failed",
+                        "answer":"I could not reach the repository.","truncated":false}}),
+                    ("get_observation", Some(7)) => json!({"ok":true,"data":{"state":"stopped",
+                        "answer":"","truncated":false}}),
+                    _ => json!({"ok":false}),
+                };
+                writeln!(stream, "{answer}").unwrap();
+            }
+        });
+        let news = read_once(&socket, &now(), &BTreeSet::new(), &BTreeSet::new());
+        let keys: Vec<&str> = news.iter().map(|news| news.key.as_str()).collect();
+        assert_eq!(
+            keys,
+            ["s-news-unconfirmed:6:6", "s-news-unconfirmed:7:7"],
+            "{news:?}"
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A `tasks/status` of store `s1`, run 1, with task 2 `state` at
+    /// `changes`, at it for `working_s`.
+    fn status_of(state: AgentState, changes: u32, working_s: Option<u64>) -> TaskStatus {
+        TaskStatus {
+            store_id: "s1".into(),
+            run: 1,
+            unread: vec![],
+            settled: Vec::new(),
+            tasks: vec![lamp_msgs::TaskProgress {
+                task: 2,
+                engine: "openclaw".into(),
+                state,
+                working_s,
+                last_active_unix_ms: None,
+                read_unix_ms: 0,
+                changes,
+                changed: false,
+                new_share: 0.0,
+                signs: Vec::new(),
+                signs_seen: Vec::new(),
+            }],
+        }
+    }
+
+    /// The still-working beats: the first at `first` after the hand-over,
+    /// then one each `every`, each let go at the next one's time, at most
+    /// `most`, each in other words than the one before; a slot past when
+    /// looked at is skipped, never told late.
+    #[test]
+    fn beats_come_at_first_then_every_at_most_most_in_other_words() {
+        let still = still();
+        let status = status_of(AgentState::Working, 1, None);
+        let mut beats = Beats::new();
+        let handed = Instant::now();
+        let at = |s: u64| handed + Duration::from_secs(s);
+        let due = |s: u64, beats: &mut Beats| {
+            beats_due(&still, Some(&status), Duration::ZERO, beats, at(s))
+                .into_iter()
+                .map(|(of, until, _, _)| (of.beat.unwrap(), until))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(due(0, &mut beats), []);
+        assert_eq!(due(29, &mut beats), []);
+        assert_eq!(due(30, &mut beats), [(0, at(45))]);
+        assert_eq!(due(31, &mut beats), [], "once");
+        // Gaps of 90 s, then 120 s, then 150 s, task 2's beats 3 s and
+        // 6 s on (`beat_after`).
+        assert_eq!(due(119, &mut beats), []);
+        assert_eq!(due(120, &mut beats), [(1, at(135))]);
+        assert_eq!(due(242, &mut beats), []);
+        assert_eq!(due(243, &mut beats), [(2, at(258))]);
+        assert_eq!(due(395, &mut beats), []);
+        assert_eq!(due(396, &mut beats), [(3, at(411))]);
+        assert_eq!(due(600, &mut beats), [], "at most four");
+        assert_eq!(due(2_000, &mut beats), []);
+        // Looked at late: beat 1's slot is past, so beat 2 comes in it.
+        let mut late = Beats::new();
+        assert_eq!(due(0, &mut late), []);
+        assert_eq!(due(30, &mut late), [(0, at(45))]);
+        assert_eq!(due(245, &mut late), [(2, at(258))]);
+        // Another task's beats are on by other seconds.
+        let gaps = |task: u64| {
+            (1..4)
+                .map(|n| (beat_after(&still, task, n) - beat_after(&still, task, n - 1)).as_secs())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(gaps(2), [90, 123, 153]);
+        assert_eq!(gaps(3), [93, 123, 144]);
+        assert!(!retellable("s1:2:progress-1-1-b0"));
+        // Each line other than the one before; the last one last.
+        let words = own();
+        let lines: Vec<String> = (0..4).map(|n| note_beat(&words, n, 4)).collect();
+        for (line, said) in lines.iter().zip([
+            &words.still_0,
+            &words.still_1,
+            &words.still_2,
+            &words.still_3,
+        ]) {
+            assert!(line.contains(said.as_str()), "{line}");
+            assert!(line.contains("Say only these words, once"), "{line}");
+        }
+        let six: Vec<String> = (0..6).map(|n| note_beat(&words, n, 6)).collect();
+        assert!(six.windows(2).all(|pair| pair[0] != pair[1]), "{six:?}");
+        assert!(six[..5].iter().all(|line| !line.contains(&words.still_3)));
+        assert!(six[5].contains(&words.still_3));
+    }
+
+    /// The hand-over is when the task is first seen at work, whatever its
+    /// `working_s` (counted from the ask, before the yes): its first beat
+    /// is `first` later.
+    #[test]
+    fn a_beat_counts_from_when_the_task_is_first_seen_at_work() {
+        let still = still();
+        let seen = Instant::now();
+        for working_s in [None, Some(10), Some(35), Some(600)] {
+            let status = status_of(AgentState::Working, 0, working_s);
+            let mut beats = Beats::new();
+            let due = |s: u64, beats: &mut Beats| {
+                beats_due(
+                    &still,
+                    Some(&status),
+                    Duration::ZERO,
+                    beats,
+                    seen + Duration::from_secs(s),
+                )
+                .into_iter()
+                .map(|(of, _, at, _)| (of.beat, at.as_secs()))
+                .collect::<Vec<_>>()
+            };
+            assert_eq!(due(0, &mut beats), [], "{working_s:?}");
+            assert_eq!(due(29, &mut beats), [], "{working_s:?}");
+            assert_eq!(due(30, &mut beats), [(Some(0), 30)], "{working_s:?}");
+        }
+    }
+
+    /// A task that stops to ask the person, or reads as not at work for a
+    /// tick, keeps its hand-over and its count: back at work it is not
+    /// handed over again, and its beats stay at most `most` in all.
+    #[test]
+    fn a_task_back_at_work_after_asking_keeps_its_count_and_clock() {
+        let still = still();
+        let handed = Instant::now();
+        let mut beats = Beats::new();
+        let mut told = Vec::new();
+        for s in 0..=1_200u64 {
+            // Asking 35-60 s and 250-300 s, one tick idle at 500 s.
+            let state = match s {
+                35..=60 | 250..=300 => AgentState::NeedsInput,
+                500 => AgentState::Idle,
+                _ => AgentState::Working,
+            };
+            let status = status_of(state, 1, None);
+            let at = handed + Duration::from_secs(s);
+            for (of, _, since, _) in
+                beats_due(&still, Some(&status), Duration::ZERO, &mut beats, at)
+            {
+                told.push((of.beat.unwrap(), since.as_secs()));
+            }
+        }
+        assert!(told.len() <= still.most as usize, "{told:?}");
+        assert_eq!(told.first(), Some(&(0, 30)), "{told:?}");
+        assert!(
+            told.windows(2).all(|pair| pair[0].0 < pair[1].0),
+            "{told:?}"
+        );
+        // Gone from `tasks/status`: forgotten.
+        let mut gone = status_of(AgentState::Working, 1, None);
+        gone.tasks.clear();
+        assert!(beats_due(&still, Some(&gone), Duration::ZERO, &mut beats, handed).is_empty());
+        assert!(beats.is_empty());
+    }
+
+    /// No beat once the task is not at work, or once its own news waits;
+    /// one queued is let go then, and when its slot is past; a change of
+    /// its progress line does not let it go.
+    #[test]
+    fn no_beat_once_the_task_settles_or_its_news_waits_or_its_slot_passed() {
+        let still = still();
+        let mut beats = Beats::new();
+        let now = Instant::now();
+        let working = status_of(AgentState::Working, 1, Some(0));
+        assert!(beats_due(&still, Some(&working), Duration::ZERO, &mut beats, now).is_empty());
+        let idle = status_of(AgentState::Idle, 1, Some(0));
+        let later = now + Duration::from_secs(40);
+        assert!(beats_due(&still, Some(&idle), Duration::ZERO, &mut beats, later).is_empty());
+        // #8977 review: lamp-tasks quiet past [`STATUS_STALE`] while the
+        // task reads at work: its beat due is dropped, not told later.
+        let mut stale = Beats::new();
+        let mut stale_at = |age: u64, at: u64| {
+            beats_due(
+                &still,
+                Some(&working),
+                Duration::from_secs(age),
+                &mut stale,
+                now + Duration::from_secs(at),
+            )
+        };
+        assert!(stale_at(0, 0).is_empty());
+        assert!(
+            STATUS_STALE.as_millis() > u128::from(lamp_tasks::engine::WATCH_LATER_MS),
+            "above lamp-tasks' slowest publish"
+        );
+        assert!(stale_at(151, 31).is_empty(), "b0 dropped, status stale");
+        assert!(stale_at(0, 32).is_empty(), "b0 never told late");
+        assert_eq!(stale_at(149, 121).len(), 1, "b1, the status 149 s old");
+        assert_eq!(beats.len(), 1, "kept while the task is listed");
+        let beat = |until: Instant| News {
+            key: "s1:2:progress-1-1-b0".into(),
+            note: "(beat)".into(),
+            until: Some(until),
+            progress: Some(ProgressOf {
+                store: "s1".into(),
+                task: 2,
+                change: 1,
+                run: 1,
+                beat: Some(0),
+            }),
+            finished: None,
+            also: Vec::new(),
+            short: None,
+        };
+        let queued = |news: Vec<News>, status: TaskStatus| {
+            let (queued, _) = TaskNews::all_waiting_for_test(news, Duration::ZERO);
+            *queued.status.lock().unwrap() = Some(status);
+            queued
+        };
+        let soon = Instant::now() + Duration::from_secs(60);
+        // At work, its line changed since: kept, and first in line.
+        let mut news = queued(vec![beat(soon)], status_of(AgentState::Working, 3, Some(0)));
+        assert!(news.waiting().is_some());
+        assert!(news.beat_first());
+        // Settled: let go.
+        let mut news = queued(vec![beat(soon)], idle.clone());
+        assert!(news.waiting().is_none());
+        // Its slot past: let go.
+        let mut news = queued(vec![beat(Instant::now())], working.clone());
+        assert!(news.waiting().is_none());
+        // The task's own news waits: the beat is let go, the news kept.
+        let mut settled = settled_news(None);
+        settled.key = "s1:2:idle-1".into();
+        let mut news = queued(vec![beat(soon), settled], working);
+        assert_eq!(
+            news.waiting().map(|news| news.key.clone()),
+            Some("s1:2:idle-1".into())
+        );
+        assert!(!news.beat_first());
+    }
+
+    /// With `on,still`, a task's policy progress note and its beat are
+    /// never said back to back: once a beat of a task is told, a policy
+    /// note of that task waiting is let go for [`QUIET_US`], and once a
+    /// note is told, a beat of it; and once a beat is told, another task's
+    /// beat. A second note, another task's note, or a line after that
+    /// while is kept.
+    #[test]
+    fn a_tasks_progress_is_told_once_a_quiet_window() {
+        let line = |task: u64, beat: Option<u32>| News {
+            key: format!(
+                "s1:{task}:progress-1-1{}",
+                beat.map_or(String::new(), |beat| format!("-b{beat}"))
+            ),
+            note: "(progress)".into(),
+            until: Some(Instant::now() + Duration::from_secs(60)),
+            progress: Some(ProgressOf {
+                store: "s1".into(),
+                task,
+                change: 1,
+                run: 1,
+                beat,
+            }),
+            finished: None,
+            also: Vec::new(),
+            short: None,
+        };
+        let mut working = status_of(AgentState::Working, 1, Some(0));
+        let mut other = working.tasks[0].clone();
+        other.task = 3;
+        working.tasks.push(other);
+        let queued = |news: Vec<News>| {
+            let (queued, _) = TaskNews::all_waiting_for_test(news, Duration::ZERO);
+            *queued.status.lock().unwrap() = Some(working.clone());
+            queued
+        };
+        // A beat told, then the policy's note of the same task: let go.
+        for (first, then) in [(Some(0), None), (None, Some(0))] {
+            let mut news = queued(vec![line(2, first), line(2, then), line(3, then)]);
+            assert!(news.waiting().is_some());
+            assert_eq!(news.tell().map(|told| told.key), Some(line(2, first).key));
+            assert_eq!(
+                news.waiting().map(|news| news.key.clone()),
+                Some(line(3, then).key),
+                "{first:?} then {then:?}"
+            );
+        }
+        // Two policy notes of a task: as before, the second kept.
+        let mut news = queued(vec![line(2, None), line(2, Some(0))]);
+        news.waiting();
+        news.tell();
+        let mut second = line(2, None);
+        second.key = "s1:2:progress-1-2".into();
+        news.waiting.push_back(second.clone());
+        assert_eq!(
+            news.waiting().map(|news| news.key.clone()),
+            Some(second.key),
+            "the beat let go, the note kept"
+        );
+        // Two tasks' beats: one a window, the other's let go.
+        let mut news = queued(vec![line(2, Some(0)), line(3, Some(0)), line(3, None)]);
+        news.waiting();
+        assert_eq!(news.tell().map(|told| told.key), Some(line(2, Some(0)).key));
+        assert_eq!(
+            news.waiting().map(|news| news.key.clone()),
+            Some(line(3, None).key),
+            "task 3's beat let go, its note kept"
+        );
+        // Once the window is over, the task's next line is kept.
+        let mut news = queued(vec![line(2, Some(0)), line(2, None)]);
+        news.waiting();
+        news.tell();
+        for (told, _) in news.progress_told.values_mut() {
+            *told -= Duration::from_micros(QUIET_US);
+        }
+        assert_eq!(
+            news.waiting().map(|news| news.key.clone()),
+            Some(line(2, None).key)
+        );
+    }
+
+    /// #8977 review: at most [`LAMP_BEATS_MOST`] beats told in any
+    /// [`LAMP_BEATS_WITHIN`] across all tasks; one more due is dropped
+    /// (`lamp cap`), a policy note kept; once the oldest is past the
+    /// window, a beat is told again.
+    #[test]
+    fn beats_are_capped_a_lamp_in_five_minutes_across_tasks() {
+        let line = |task: u64, beat: Option<u32>| News {
+            key: format!(
+                "s1:{task}:progress-1-1{}",
+                beat.map_or(String::new(), |beat| format!("-b{beat}"))
+            ),
+            note: "(progress)".into(),
+            until: Some(Instant::now() + Duration::from_secs(60)),
+            progress: Some(ProgressOf {
+                store: "s1".into(),
+                task,
+                change: 1,
+                run: 1,
+                beat,
+            }),
+            finished: None,
+            also: Vec::new(),
+            short: None,
+        };
+        let mut working = status_of(AgentState::Working, 1, Some(0));
+        let entry = working.tasks[0].clone();
+        working.tasks = (2..=7)
+            .map(|task| lamp_msgs::TaskProgress {
+                task,
+                ..entry.clone()
+            })
+            .collect();
+        let beats: Vec<News> = (2..=6).map(|task| line(task, Some(0))).collect();
+        let (mut news, _) = TaskNews::all_waiting_for_test(beats, Duration::ZERO);
+        *news.status.lock().unwrap() = Some(working);
+        // Each told a quiet window apart: the cross-task window is over.
+        let mut told = Vec::new();
+        while news.waiting().is_some() {
+            told.extend(news.tell().map(|news| news.task().unwrap()));
+            for (at, _) in news.progress_told.values_mut() {
+                *at -= Duration::from_micros(QUIET_US);
+            }
+        }
+        assert_eq!(told, [2, 3, 4, 5], "task 6's beat dropped, lamp cap");
+        // A policy note is no beat: kept.
+        news.waiting.push_back(line(7, None));
+        assert_eq!(news.waiting().and_then(News::task), Some(7));
+        news.waiting.clear();
+        // The oldest past the window: a beat is told again.
+        news.beats_told[0] -= LAMP_BEATS_WITHIN;
+        news.waiting.push_back(line(7, Some(1)));
+        assert_eq!(news.waiting().and_then(News::task), Some(7));
+    }
+
+    /// A beat waits for the talk to be over (`talk_over`, 10 s), as the
+    /// coordinator asks it, then for someone there (#8783): with no face
+    /// in view, that is the speakers, heard within 15 s. Told 10 s after
+    /// their talk; held, nobody there, once nobody was heard for longer,
+    /// as after a long answer of the lamp's own (lamp-ee17, 28 Nov: at the
+    /// 15 s quiet before, it never met them there).
+    #[test]
+    fn a_beat_after_talk_meets_the_speakers_there_or_is_held() {
+        let s = |seconds: u64| seconds * 1_000_000;
+        let (spoke, face) = (s(100), false);
+        let gate = |now: u64, turn: u64| {
+            (
+                talk_over(now, turn, spoke),
+                someone_there(now, face, spoke, Some(spoke)),
+            )
+        };
+        assert_eq!(gate(s(109), spoke), (false, true), "the talk not over");
+        assert_eq!(gate(s(110), spoke), (true, true), "told");
+        // The lamp answered for 7 s: over at 117 s, past the 115 s the
+        // speakers count as there until.
+        assert_eq!(gate(s(117), s(107)), (true, false), "held, nobody there");
+        assert!(!quiet_for_news(false, s(110), spoke, None, spoke, true));
+    }
+
+    /// A longer schedule than the product's (30 s, 4 a task), to step
+    /// through every beat's line and gap.
+    fn still() -> Still {
+        Still {
+            first: Duration::from_secs(30),
+            every: Duration::from_secs(90),
+            most: 4,
+        }
+    }
+
+    /// A setting: a value of the person's own; one out of range or not a
+    /// whole number is its default; unset, the default.
+    #[test]
+    fn the_beats_settings_parse_and_bad_values_fall_back() {
+        let first = |value| setting(STILL_FIRST_ENVIRONMENT, value, 1..=3_600, 30);
+        assert_eq!(first(None), 30);
+        assert_eq!(first(Some(" 20 ")), 20);
+        for bad in ["0", "x", "-1", "", "3601", "1.5"] {
+            assert_eq!(first(Some(bad)), 30, "{bad}");
+        }
+        // `EVERY` above the quiet window (#8977 review): under 20 s is 20.
+        let every = |value| still_every(value).as_secs();
+        assert_eq!(
+            (every(None), every(Some("45")), every(Some("x"))),
+            (90, 45, 90)
+        );
+        for under in ["1", "10", "15", "19", "20"] {
+            assert_eq!(every(Some(under)), 20, "{under}");
+        }
+        assert_eq!(setting(STILL_MOST_ENVIRONMENT, Some("6"), 1..=20, 4), 6);
+        assert_eq!(setting(STILL_MOST_ENVIRONMENT, Some("21"), 1..=20, 4), 4);
+        assert_eq!(
+            Progress::from(true),
+            Progress {
+                policy: true,
+                still: None
+            }
+        );
+    }
+
+    /// #9308, the product owner's "quieter": unset, the first beat at 60 s
+    /// and at most 2 a task, the second at 150 s; none after, however long
+    /// the task works.
+    #[test]
+    fn the_product_beats_first_at_60_s_and_at_most_2_a_task() {
+        let still = Still::of(None, None, None);
+        assert_eq!(
+            still,
+            Still {
+                first: Duration::from_secs(60),
+                every: Duration::from_secs(90),
+                most: 2,
+            }
+        );
+        let status = status_of(AgentState::Working, 0, Some(0));
+        let (base, mut beats, mut offered) = (Instant::now(), Beats::new(), Vec::new());
+        for t in 0..=900u64 {
+            let now = base + Duration::from_secs(t);
+            for (of, ..) in beats_due(&still, Some(&status), Duration::ZERO, &mut beats, now) {
+                offered.push((of.beat.unwrap(), t));
+            }
+        }
+        assert_eq!(offered, [(0, 60), (1, 150)]);
+    }
+
+    /// The beats' timelines, second by second, through the beats' own code
+    /// (`beats_due`, `beat_words`, `still_current`) and the coordinator's
+    /// wait for a beat (`talk_over`, 10 s), the other gates open: run with
+    /// `--nocapture` to read them. Each scenario: talk (from, to) in
+    /// seconds, when the task settles, and when its line changes.
+    #[test]
+    fn beat_timelines() {
+        struct Scene {
+            name: &'static str,
+            talk: &'static [(u64, u64)],
+            settles: Option<u64>,
+            changes: &'static [u64],
+        }
+        let scene = |name, talk, settles, changes| Scene {
+            name,
+            talk,
+            settles,
+            changes,
+        };
+        let scenes = [
+            scene("7-min task, no talk, line unchanged", &[], Some(420), &[]),
+            scene("person talking 110-125 s", &[(110, 125)], Some(420), &[]),
+            scene("person talking 115-250 s", &[(115, 250)], Some(420), &[]),
+            scene("task settles at 200 s", &[], Some(200), &[]),
+            scene("line changes between beats", &[], Some(420), &[20, 60, 300]),
+        ];
+        let (still, words) = (still(), own());
+        let task = json!({"text":"Research three good laptops under $1000","target":{"engine":"openclaw"}});
+        let mut told_all = Vec::new();
+        for scene in scenes {
+            println!("\n== {}", scene.name);
+            println!("   0 s  hand-over");
+            let base = Instant::now();
+            let (mut beats, mut queue) = (Beats::new(), VecDeque::new());
+            let (mut last_turn_s, mut held, mut told) = (0u64, None, Vec::new());
+            let mut result_told = false;
+            for t in 0..=425u64 {
+                let settled = scene.settles.is_some_and(|at| t >= at);
+                let changes =
+                    u32::try_from(scene.changes.iter().filter(|at| **at <= t).count()).unwrap();
+                let about = format!(
+                    "Comparing the {} laptop for battery and weight",
+                    ["first", "second", "third", "fourth"][usize::try_from(changes).unwrap()]
+                );
+                let status = status_of(
+                    if settled {
+                        AgentState::Idle
+                    } else {
+                        AgentState::Working
+                    },
+                    changes,
+                    Some(0),
+                );
+                if scene.settles == Some(t) {
+                    println!("{t:>4} s  task settled");
+                }
+                for (of, until, at, rose) in beats_due(
+                    &still,
+                    Some(&status),
+                    Duration::ZERO,
+                    &mut beats,
+                    base + Duration::from_secs(t),
+                ) {
+                    let beat = of.beat.unwrap();
+                    let (note, length) = beat_words(
+                        &words,
+                        beat,
+                        still.most,
+                        rose.then_some((&task, about.as_str())),
+                        at,
+                    );
+                    let kind =
+                        length.map_or("fixed".to_owned(), |chars| format!("about {chars} chars"));
+                    println!(
+                        "{t:>4} s  task {} b{beat} offered at {} s, {kind}",
+                        of.task,
+                        at.as_secs()
+                    );
+                    let until_s = until.duration_since(base).as_secs();
+                    queue.push_back((of, until_s, note, kind));
+                }
+                if scene
+                    .talk
+                    .iter()
+                    .any(|(from, to)| (*from..=*to).contains(&t))
+                {
+                    last_turn_s = t;
+                }
+                let mut quiet = talk_over(
+                    t * 1_000_000,
+                    last_turn_s * 1_000_000,
+                    last_turn_s * 1_000_000,
+                );
+                if settled && !result_told && quiet {
+                    println!("{t:>4} s  result told");
+                    result_told = true;
+                }
+                while let Some((of, until_s, note, kind)) = queue.front().cloned() {
+                    let (task, beat) = (of.task, of.beat.unwrap());
+                    if t >= until_s {
+                        println!("{t:>4} s  task {task} b{beat} dropped, slot passed");
+                    } else if !still_current(Some(&status), &of) {
+                        println!("{t:>4} s  task {task} b{beat} dropped, task settled");
+                    } else if quiet {
+                        let line = note
+                            .split('"')
+                            .nth(1)
+                            .filter(|_| kind == "fixed")
+                            .unwrap_or(&kind)
+                            .to_owned();
+                        println!("{t:>4} s  task {task} b{beat} told: {line}");
+                        told.push((task, beat, t, note, kind.starts_with("about")));
+                        // Its own words are a turn: the next waits 10 s.
+                        last_turn_s = t;
+                        quiet = false;
+                    } else {
+                        if held != Some((task, beat)) {
+                            println!("{t:>4} s  task {task} b{beat} held, speech_not_paused");
+                            held = Some((task, beat));
+                        }
+                        break;
+                    }
+                    queue.pop_front();
+                }
+            }
+            told_all.push((scene.name, told));
+        }
+        let beats_of = |name: &str, of: u64| {
+            told_all
+                .iter()
+                .find(|(scene, _)| *scene == name)
+                .unwrap()
+                .1
+                .iter()
+                .filter(|(task, ..)| *task == of)
+                .map(|(_, beat, t, _, _)| (*beat, *t))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            beats_of("7-min task, no talk, line unchanged", 2),
+            [(0, 30), (1, 120), (2, 243), (3, 396)]
+        );
+        assert_eq!(
+            beats_of("person talking 110-125 s", 2),
+            [(0, 30), (2, 243), (3, 396)]
+        );
+        assert_eq!(beats_of("person talking 115-250 s", 2), [(0, 30), (3, 396)]);
+        assert_eq!(beats_of("task settles at 200 s", 2), [(0, 30), (1, 120)]);
+        let changing = &told_all
+            .iter()
+            .find(|(scene, _)| scene.starts_with("line changes"))
+            .unwrap()
+            .1;
+        let kinds: Vec<bool> = changing.iter().map(|(.., about)| *about).collect();
+        assert_eq!(
+            kinds,
+            [true, true, false, true],
+            "about, about, fixed, about"
+        );
+        let notes: Vec<&String> = changing.iter().map(|(_, _, _, note, _)| note).collect();
+        assert!(notes.windows(2).all(|pair| pair[0] != pair[1]), "{notes:?}");
+    }
+
+    /// OpenClaw gives no line while it works, then the tail of its answer
+    /// (lamp-ee17, 27 Nov): a line that reads as answer text is no news,
+    /// and the beat is its fixed line; a line of what it is doing is told.
+    #[test]
+    fn an_agent_line_like_answer_text_is_no_news() {
+        let words = own();
+        let task = json!({"text":"Fix the frequency counter","target":{"engine":"openclaw"}});
+        let kind =
+            |about: &str| beat_words(&words, 1, 4, Some((&task, about)), Duration::from_secs(90)).1;
+        for answer in [
+            "se:** Rewrite the frequency counter to return `Result<(), MyError>` with an enum error type",
+            "k OpenClaw, or `openclaw configure --section web`) and ask me again",
+            "## Summary",
+            "",
+            // Answer prose, capitalised and plain (#752 review).
+            "Here are the three laptops I found under $1000",
+            "The best pick is the MacBook Air M3 for its battery",
+            "Something went wrong while fetching the reviews",
+            // An apology or a failure is the answer, not progress.
+            "I'm sorry, I couldn't find any reviews for that model",
+            "I couldn't reach the store's page",
+            "I'm unable to open that link",
+            // A tool's line: never spoken.
+            "running exec: command=ls -la ~/Documents",
+            "Running exec: command=curl https://example.com/reviews",
+            "Ran exec with command=grep -r laptop",
+            "Reading /home/orangepi/notes.txt",
+            // An answer's last sentence (#8977 review): only a narrow
+            // shape of doing, never a digit or money.
+            "Let me know if you'd like me to book the Dell XPS 13 for 999 dollars.",
+            "I'm happy to report the MacBook Air is the best pick.",
+            "I hope this helps you choose between them.",
+            "I've found three laptops that fit the budget.",
+            "I recommend the MacBook Air for its battery.",
+            "I'm glad I could help with that.",
+            "I'll be happy to book it for you.",
+            "Searching for the cheapest one at 999",
+            "Comparing prices in euros across the shops",
+            "Checking which one costs \u{a3}800",
+            // An answer's tail opened by an `-ing` word or "I'm …ing"
+            // (#9308, the Reviewer-lead's HOLD at 59ec4be57e): only the
+            // `-ing` of a verb of [`DOING`], in one clause, is doing.
+            "According to the reviews, the MacBook Air is the best pick.",
+            "Having compared them all, the MacBook Air wins on battery.",
+            "Considering weight and battery, I'd go with the MacBook Air.",
+            "Being the lightest, the MacBook Air is my pick.",
+            "I'm going to recommend the MacBook Air.",
+            "I'm leaning towards the MacBook Air.",
+            "Comparing them all, the MacBook Air wins on battery.",
+            "Looking at the reviews the MacBook Air is the best pick",
+            "Reading reviews is the best way to decide.",
+            "I'll go with the MacBook Air.",
+        ] {
+            assert_eq!(kind(answer), None, "{answer:?}");
+        }
+        for doing in [
+            "Running the tests after fixing the parser",
+            "I'll write this as a file so it is easy to read",
+            "I'll pull from reviewer roundups and manufacturer specs",
+            // Without money now (#8977 review): "under a thousand dollars"
+            // is an answer's shape.
+            "Searching reviews of budget laptops",
+            "I'm comparing battery life across the three",
+            "I am reading the manufacturer specs",
+            "Let me check the latest reviews first",
+        ] {
+            assert_eq!(kind(doing), Some(doing.chars().count()), "{doing:?}");
+        }
+    }
+
+    /// #8977 review: a still beat fetched over the real request socket
+    /// tells a reply's words only when its store and run are the task's
+    /// (`of`); lamp-tasks restarted, or another store, between the status
+    /// and these replies may hand back a reused task id's words. Through
+    /// `beat`, `waiting` and `tell`, as the lamp takes them.
+    fn reviewer_8977_told(case: &str, task_store: &str, progress_run: u64) -> Option<String> {
+        let root = std::env::temp_dir().join(format!("tn-8977-{case}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let socket = root.join("request.sock");
+        let listener = UnixListener::bind(&socket).unwrap();
+        let task_store = task_store.to_owned();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut line = String::new();
+                BufReader::new(&stream).read_line(&mut line).unwrap();
+                let asked: Value = serde_json::from_str(&line).unwrap();
+                let answer = match asked["op"].as_str() {
+                    Some("get_progress") => json!({"ok":true,"store_id":"s1",
+                        "progress":{"state":"working","run":progress_run,"changes":1,
+                        "about":"Comparing the other laptops for battery","signs_seen":[]}}),
+                    _ => json!({"ok":true,"store_id":task_store,
+                        "text":"Book the dentist for Tuesday","target":{"engine":"openclaw"}}),
+                };
+                writeln!(stream, "{answer}").unwrap();
+            }
+        });
+        let (offer, offered) = mpsc::channel();
+        let reader = ProgressReader {
+            socket,
+            offer,
+            told: Arc::new(Mutex::new(BTreeSet::new())),
+            stopping: Arc::new(AtomicBool::new(false)),
+            status: Arc::new(Mutex::new(None)),
+            still: Some(still()),
+        };
+        let status = status_of(AgentState::Working, 1, Some(0));
+        let mut beats = Beats::new();
+        let handed = Instant::now() - Duration::from_secs(31);
+        beats.insert(("s1".into(), 1, 2), (handed, 0, 0));
+        assert!(reader.beat(&still(), Some(&status), Duration::ZERO, &mut beats));
+        let told = offered.try_recv().ok().map(|beat| {
+            let (mut news, _) = TaskNews::all_waiting_for_test(vec![beat], Duration::ZERO);
+            *news.status.lock().unwrap() = Some(status);
+            assert!(news.waiting().is_some());
+            news.tell().expect("beat 0 told").note
+        });
+        std::fs::remove_dir_all(root).unwrap();
+        told
+    }
+
+    #[test]
+    fn reviewer_8977_identity_matching_store_and_run_tells_the_agents_line() {
+        let told = reviewer_8977_told("same", "s1", 1).expect("ordinary beat");
+        assert!(told.contains("Comparing the other laptops"), "{told}");
+        assert!(told.contains("Book the dentist"), "{told}");
+    }
+
+    #[test]
+    fn reviewer_8977_identity_task_of_another_store_is_no_words() {
+        assert!(reviewer_8977_told("store", "s2", 1).is_none());
+    }
+
+    #[test]
+    fn reviewer_8977_identity_progress_of_another_run_is_no_words() {
+        let told = reviewer_8977_told("run", "s1", 2).expect("ordinary fixed beat");
+        assert!(!told.contains("Comparing the other laptops"), "{told}");
+        assert!(!told.contains("Book the dentist"), "{told}");
+        assert!(told.contains("Say only these words, once"), "{told}");
     }
 }

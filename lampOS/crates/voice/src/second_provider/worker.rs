@@ -3192,7 +3192,7 @@ pub fn serve(
     }
     // The names the lamp knows, listened for beside the unit's words, with
     // `LAMP_SECOND_KNOWN_NAMES=on` (#753): read beside the turns.
-    crate::second_provider::net::key_terms::start_from_environment(files.tools.tasks.is_some());
+    crate::second_provider::net::key_terms::start_from_environment(&files.tools);
     // The owner's place's names too, with LAMP_OWNER_PLACE=on (#4333).
     crate::owner_place::start_terms();
     // Each chat answer's tokens and each declined turn counted for the day,
@@ -3585,6 +3585,19 @@ pub fn serve(
         );
         crate::skill_write_yes::approve_force()
     });
+    // A line that takes a voice make under way back ("Stop. Don't make
+    // it.") must call make_skill, the call that drops it (#7912). Wherever
+    // make_skill is, as a make's note is.
+    let task_yes = first_force(
+        tools.make_skill.then(|| {
+            eprintln!(
+                "lamp-voice second: a line that takes a make under way back must call {} in its first round (#7912)",
+                crate::made_skill::MAKE
+            );
+            crate::make_skill_local::making_force()
+        }),
+        task_yes,
+    );
     // The round after a live figure was held must call the lookup its note
     // names (`LAMP_LIVE_FACT_CHECKED`, #7605).
     let task_yes = first_force(
@@ -4215,6 +4228,9 @@ pub fn serve(
         });
     // Whether work can be handed over: the after-news note's wiring reads it (#8701).
     let has_tasks = tools.tasks.is_some();
+    // Whether the model is offered `stop_agent_task` (`LAMP_TASKS_NOW`): a
+    // spoken stop naming the agent's work is its only then (#8996).
+    let task_stops = tools.tasks.as_ref().is_some_and(|place| place.now);
     let waiting_place = tools.tasks.clone();
     // The tasks part, for a heard plain no to a task read back (#6582), and
     // a heard plain yes to it (#7027).
@@ -4326,6 +4342,7 @@ pub fn serve(
     .checking_sounds(checked)
     .telling_cut_ins(files.cut_in_told)
     .ending_spoken_stops(files.spoken_stop_ends)
+    .offering_task_stops(task_stops)
     .holding_hand_on(files.said_as_heard)
     .waiting_with_a_sound(route.wait_cue)
     .sounding_after(cue_after)
@@ -15778,11 +15795,18 @@ fn memory_context_carried(
         // second ask (its prepared chat, then its rounds) is never quiet.
         let quiet = sessions.quiet_long_enough(now);
         let (opened, person) = sessions.open(who.as_deref(), now);
-        let (changed, person) = match scope {
-            None => (opened, person),
+        // The note is the turn's own scope's, the room's for a name the eyes
+        // hold with `LAMP_PRIVATE_ROOM` off (`ScopeSnapshot::note_person`,
+        // S5); its exchanges stay its person's.
+        let (changed, person, whose) = match scope {
+            None => (opened, person.clone(), person),
             Some(scope) => {
-                let person = scope.person().map(str::to_owned);
-                (sessions.told_for(&person), person)
+                let whose = scope.note_person().map(str::to_owned);
+                (
+                    sessions.told_for(&whose),
+                    scope.person().map(str::to_owned),
+                    whose,
+                )
             }
         };
         // A line held only by a known face's gap is told no one's memory
@@ -15804,9 +15828,9 @@ fn memory_context_carried(
             Some(_) if days => {
                 let kept = crate::remember::kept_since_note_peek();
                 let fresh = crate::remember::wants_fresh_session();
-                sessions.taken(changed || quiet || kept, fresh, person.as_deref())
+                sessions.taken(changed || quiet || kept, fresh, whose.as_deref())
             }
-            Some(socket) => crate::remember::told_for_session(socket, 0, person.as_deref()),
+            Some(socket) => crate::remember::told_for_session(socket, 0, whose.as_deref()),
             None => crate::remember::told(),
         };
         tell(now, person, line, memory, carried, named)
@@ -16124,7 +16148,7 @@ impl Sessions {
         match lease {
             Some(lease) => {
                 let scope = lease.scope().filter(|scope| !scope.held())?;
-                let person = scope.person().map(str::to_owned);
+                let person = scope.note_person().map(str::to_owned);
                 let changed = self.scoped.as_ref() != Some(&person);
                 Some((person, changed))
             }
@@ -16543,7 +16567,7 @@ impl Ahead {
             let Some(scope) = lease.scope().filter(|scope| !scope.held()) else {
                 return;
             };
-            if scope.person() != answered.as_deref() {
+            if scope.note_person() != answered.as_deref() {
                 return;
             }
         }
@@ -16881,6 +16905,28 @@ fn thread_and_history_told(
     )
 }
 
+/// With a rich session note (`LAMP_MEMORY_NOTE_RICH`, #9389), the most the
+/// second route tells in its system message and after it (the memory note,
+/// the running summary, the thread and the history): its own budget, not
+/// Gemini's instruction cap, so a person's 16 KB note still leaves the
+/// thread room. DeepSeek's context is far larger.
+pub(crate) const SECOND_TOLD_BYTES: usize = 65_536;
+
+/// The second route's budget for what it tells ([`thread_and_history`]):
+/// [`SECOND_TOLD_BYTES`] with a rich note, else, as before,
+/// `lamp_gemini::MAX_INSTRUCTION_BYTES`.
+pub(crate) fn told_budget() -> usize {
+    told_budget_for(crate::remember::note_rich_on())
+}
+
+fn told_budget_for(rich: bool) -> usize {
+    if rich {
+        SECOND_TOLD_BYTES
+    } else {
+        lamp_gemini::MAX_INSTRUCTION_BYTES
+    }
+}
+
 /// [`thread_and_history_told`] with the scope's running summary and the
 /// lineage of its note from `summary` (as
 /// `crate::conversation_summary::told_with_lineage`, or a test's).
@@ -16893,7 +16939,27 @@ fn thread_and_history_summed(
     said_once: bool,
     summary: impl FnOnce(Option<&str>, Instant, usize) -> (String, Option<crate::thread::NoteVersion>),
 ) -> (String, Vec<Message>) {
-    let room = lamp_gemini::MAX_INSTRUCTION_BYTES.saturating_sub(used);
+    thread_and_history_in(
+        told_budget().saturating_sub(used),
+        file,
+        whose,
+        withheld,
+        room_lines,
+        said_once,
+        summary,
+    )
+}
+
+/// [`thread_and_history_summed`] in `room` bytes, what the budget leaves.
+fn thread_and_history_in(
+    room: usize,
+    file: Option<&Path>,
+    whose: Option<&str>,
+    withheld: Option<&str>,
+    room_lines: bool,
+    said_once: bool,
+    summary: impl FnOnce(Option<&str>, Instant, usize) -> (String, Option<crate::thread::NoteVersion>),
+) -> (String, Vec<Message>) {
     let now = Instant::now();
     // The scope's own running summary first, within the room, never
     // another scope's (`LAMP_CONVERSATION_SUMMARY`); a name withheld is
@@ -27659,6 +27725,41 @@ mod tests {
         let told = history_text(&history);
         assert!(told.contains(crate::agent_tasks::CONFIRM), "{told}");
         assert!(told.contains("handed over then"), "{told}");
+        crate::thread::THREAD.lock().unwrap().forget();
+    }
+
+    /// #9389: off, the second route's budget is Gemini's instruction cap,
+    /// as before; with a rich note, its own 64 KB, so a person's 16 KB note
+    /// still leaves the thread room, where today it leaves none.
+    #[test]
+    fn with_a_rich_note_a_16_kb_note_still_leaves_the_thread_room() {
+        assert_eq!(told_budget(), lamp_gemini::MAX_INSTRUCTION_BYTES);
+        assert_eq!(told_budget_for(false), lamp_gemini::MAX_INSTRUCTION_BYTES);
+        assert_eq!(told_budget_for(true), SECOND_TOLD_BYTES);
+        let _one = crate::provider_worker::tests::one_thread();
+        let a = crate::remember::person_id("A");
+        said_once_thread(&a);
+        let note = 16_384 + 2_000;
+        let told = |rich: bool| {
+            thread_and_history_in(
+                told_budget_for(rich).saturating_sub(note),
+                None,
+                Some(&a),
+                None,
+                false,
+                false,
+                no_summary,
+            )
+            .0
+        };
+        assert_eq!(told(false), "");
+        let expected = crate::thread::THREAD
+            .lock()
+            .unwrap()
+            .recall_for(Some(&a), Instant::now(), SECOND_TOLD_BYTES)
+            .unwrap();
+        assert_eq!(told(true), expected);
+        assert!(expected.contains("Question 8 from A?"));
         crate::thread::THREAD.lock().unwrap().forget();
     }
 

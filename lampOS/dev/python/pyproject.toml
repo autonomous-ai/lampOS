@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+# Imported as `lamp`. Not PyPI's `lamp`, another project: installs come from the lamp itself
+# (its bridge serves this as a wheel at /pip/) or from GitHub, never from PyPI by that name.
+name = "lampos-kit"
+# 0.1.<n>: each change to the library takes the next n, here and in src/lamp/_version.py (the
+# lamp's bridge reads it here; tests/test_version.py checks the two agree, and that it moves).
+version = "0.1.46"
+description = "Develop for your lamp from your laptop: list, listen, publish and call over the lamp's bridge (Foxglove WebSocket protocol v1, JSON)"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+# One runtime dependency. 15.0 is the first websockets whose sync client takes proxy=None (the lamp
+# is on this network); 17.x needs Python 3.11. Tested on 15.0.1 and 16.1.1. Its sync server also
+# serves the tests' fake bridge.
+dependencies = ["websockets>=15,<17"]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+# The command, short like ls and cd; lampctl is the same by a longer name. Never `lamp`: the old
+# SDK (lampOS/sdk/python) installs a command of that name.
+[project.scripts]
+lm = "lamp.cli:main"
+lampctl = "lamp.cli:main"
+
+[project.urls]
+Source = "https://github.com/autonomous-ai/lampOS/tree/lamp-voice/lampOS/dev/python"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+lamp = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

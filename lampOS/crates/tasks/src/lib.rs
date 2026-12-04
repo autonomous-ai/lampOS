@@ -32,5 +32,6 @@ pub mod skill_task;
 pub mod start_check;
 pub mod steps;
 pub mod store;
+pub mod think;
 pub mod voice_ask;
 pub mod works;
