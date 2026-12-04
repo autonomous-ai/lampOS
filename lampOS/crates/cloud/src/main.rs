@@ -306,6 +306,7 @@ fn main() -> ExitCode {
         // A person's own keys only with LAMP_OWN_KEYS=on (#2094).
         // The owner's place only with LAMP_OWNER_PLACE=on (#4333).
         // The chosen voice and character only with LAMP_CHOSEN_VOICE=on (#5394).
+        // The Loudness boost and its test sound only with LAMP_SPEAKER_BOOST=on.
         changes: lamp_cloud::settings::on_from_environment().then(|| {
             lamp_cloud::settings::Changes::product(
                 lamp_cloud::settings::wifi_on_from_environment(),
@@ -313,6 +314,7 @@ fn main() -> ExitCode {
             )
             .taking_the_place(lamp_cloud::settings::place_on_from_environment())
             .taking_the_voice(lamp_cloud::settings::voice_on_from_environment())
+            .taking_the_speaker(lamp_cloud::settings::speaker_on_from_environment())
         }),
         // A face from the app's photo (#1968): only with LAMP_PHOTO_FACES=on.
         photos: lamp_cloud::photos::Place::from_environment(),

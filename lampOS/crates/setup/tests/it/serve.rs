@@ -75,6 +75,9 @@ impl Root {
             monitor_dropin: self.0.join("etc/lamp-peek.service.d/monitor.conf"),
             monitor_kept: self.0.join("var/lib/lampos-peek/turns.jsonl"),
             auto_update_off: self.0.join("etc/auto-update-off"),
+            speaker_boost_dropin: self
+                .0
+                .join("etc/lamp-cmedia-speaker.service.d/zzz-loudness-boost.conf"),
             consent: self.0.join("var/consent"),
             privacy_light: self.0.join("var/light/privacy.json"),
             web_start: vec![],

@@ -69,6 +69,7 @@
     "/etc/systemd/system/lamp-control.service.d/agent.conf",
     "/etc/systemd/system/lamp-peek.service.d/monitor.conf",
     "/etc/lampOS/setup/auto-update-off",
+    "/etc/systemd/system/lamp-cmedia-speaker.service.d/zzz-loudness-boost.conf",
     "/etc/wpa_supplicant/wpa_supplicant-wlan0.conf"
   ],
   "stop": [
