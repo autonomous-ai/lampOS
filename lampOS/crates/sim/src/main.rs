@@ -393,8 +393,8 @@ impl VoicePlan {
                 .gemini
                 .as_ref()
                 .ok_or_else(|| std::io::Error::other("no Gemini key"))?;
-            lamp_sim::real_voice::prepare(&setup, key)
-        }?;
+            lamp_sim::real_voice::prepare(&setup, key)?
+        };
         // lamp-memory beside the lamp (the container's entrypoint starts the product's service and says where its socket is): the voice is told as the
         // product unit tells it, and its conversation thread is kept in the same folder, so a restart finds both.
         if let Some(socket) = std::env::var_os("LAMP_SIM_MEMORY_SOCKET").filter(|s| !s.is_empty()) {
