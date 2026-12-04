@@ -454,6 +454,91 @@ fn a_kit_remove_takes_its_yeses_back_first_and_a_held_lamp_removes_nothing() {
     assert!(!named(lamp_skills::SEEN_MORE_FILE));
 }
 
+/// #9521, the other way: a kit push never takes the name of a skill the
+/// Store put on, nor its camera yes. Refused, nothing is put in the
+/// developer folder.
+#[test]
+fn a_kit_push_never_takes_a_store_skills_name() {
+    let lamp = lamp();
+    let store = skill(
+        &lamp.skills,
+        "desk-look",
+        "version = \"1.0.0\"\n[permissions]\ncamera = true\n",
+    );
+    let record = serde_json::json!({
+        "sha256": "a".repeat(64),
+        "manifest": {"format": 1, "name": "desk-look", "version": "1.0.0", "files": []},
+        "from_store": true,
+    });
+    fs::write(store.join(package::INSTALLED_FROM), record.to_string()).unwrap();
+    let sha = staged(&lamp, "desk-look", LOOK);
+    let refused = install(&lamp, &sha);
+    assert_eq!(
+        refused["refused"],
+        "not installed: desk-look is a skill from the Skills Store: a pushed skill never takes \
+         its place, so give yours another name",
+        "{refused}"
+    );
+    assert!(!lamp.dev.join("desk-look").exists());
+    assert!(!package::picture_yes(&lamp.dev).contains("desk-look"));
+}
+
+/// #9521: a kit remove and a kit push of the same name, run at once, never
+/// leave the owner's camera yes behind with no kit skill: the remove holds
+/// the developer folder, then the skills folder, across the yes taken back
+/// and the folder removed, and the push holds them in that order across the
+/// folder put in and the yes kept. Whatever the order they ran in, the yes
+/// is kept exactly when the kit skill is there.
+#[test]
+fn a_kit_remove_racing_a_push_never_leaves_the_yes_behind() {
+    let lamp = lamp();
+    let sha = staged(&lamp, "desk-look", LOOK);
+    let wait = Duration::from_secs(10);
+    let named = || {
+        fs::read_to_string(lamp.state.join(lamp_skills::CAMERA_FILE))
+            .unwrap_or_default()
+            .lines()
+            .any(|line| line == "desk-look")
+    };
+    for _ in 0..20 {
+        std::thread::scope(|scope| {
+            for thread in 0..4 {
+                let (lamp, sha) = (&lamp, &sha);
+                scope.spawn(move || {
+                    if thread % 2 == 0 {
+                        let now = SystemTime::now()
+                            .duration_since(SystemTime::UNIX_EPOCH)
+                            .unwrap()
+                            .as_millis() as u64;
+                        let _ = package::install_kit_at(
+                            &lamp.skills,
+                            &lamp.dev,
+                            &lamp.kit,
+                            &lamp.state,
+                            sha,
+                            wait,
+                            now,
+                        );
+                    } else {
+                        let _ = package::remove_kit_at(
+                            &lamp.skills,
+                            &lamp.dev,
+                            &lamp.state,
+                            "desk-look",
+                            wait,
+                        );
+                    }
+                });
+            }
+        });
+        assert_eq!(
+            named(),
+            lamp.dev.join("desk-look").exists(),
+            "the camera yes and the kit skill disagree"
+        );
+    }
+}
+
 #[test]
 fn only_a_fresh_whole_unsigned_package_is_put_on() {
     let lamp = lamp();

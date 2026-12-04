@@ -8070,3 +8070,30 @@ trống đặt ở đầu). Hàm `desk_time` của giọng nói đi cùng công 
 
 Kiểm thử (`crates/skills/src/lib.rs`):
 `a_wellbeing_note_says_the_sitting_only_with_the_switch`.
+
+## Tên của kỹ năng đẩy từ developer kit và kỹ năng Skills Store (#9521)
+
+Đồng ý của chủ cho camera được giữ theo tên kỹ năng (`--state-dir`, tệp
+`camera`). Khi developer kit đẩy một kỹ năng dùng camera, việc cài nó giữ
+đồng ý đó theo tên. Vì vậy:
+
+- **Skills Store không nhận tên mà thư mục developer đang giữ.** Cài từ
+  Store một kỹ năng trùng tên với kỹ năng của developer kit hoặc của một máy
+  tính đã đẩy lên thì bị từ chối dưới khóa của thư mục kỹ năng, không ghi gì
+  ("not installed: a skill called desk-look was pushed to this lamp from the
+  developer kit: remove it first to add this one"; `package::install_from_url`).
+  Nếu không, đồng ý mà kit đã giữ sẽ đi sang code của kỹ năng Store.
+- **Chiều ngược lại vẫn như trước:** một lần đẩy từ kit không lấy tên của kỹ
+  năng có trong thư mục kỹ năng, kể cả kỹ năng từ Store ("desk-look is a skill
+  from the Skills Store: a pushed skill never takes its place, so give yours
+  another name").
+- **Một thứ tự khóa:** gỡ kỹ năng kit (`remove_kit` hoặc `remove` của ứng
+  dụng) giữ khóa thư mục developer rồi khóa thư mục kỹ năng suốt cả hai bước:
+  lấy lại đồng ý camera và xóa thư mục. Lần đẩy từ kit giữ hai khóa theo đúng
+  thứ tự đó khi đặt thư mục vào và giữ đồng ý. Một lần đẩy cùng tên không còn
+  chen vào giữa và để lại đồng ý sau khi gỡ.
+
+Test: `crates/skills/tests/it/store.rs`
+(`a_store_package_never_takes_a_name_the_developer_kit_pushed`),
+`crates/skills/tests/it/kit.rs` (`a_kit_push_never_takes_a_store_skills_name`,
+`a_kit_remove_racing_a_push_never_leaves_the_yes_behind`).
