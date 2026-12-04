@@ -115,7 +115,9 @@ def _no_answer(host: str, port: int, error: BaseException) -> str:
     reason = str(error) or type(error).__name__
     line = (
         f"no answer from {host}:{port} ({reason}): check the lamp's address, that the owner "
-        "turned developer access on in the app, and that this computer is on the lamp's network"
+        "turned developer access on in the app, and that this computer is on the lamp's network; "
+        "for a `lamp fake`, it ends when you stop it and a new run has a new address, so start it again and "
+        "`lamp pair` again (or use the LAMPOS_HOME it printed)"
     )
     if sys.platform == "darwin" and getattr(error, "errno", None) == _MAC_NO_ROUTE:
         line += (
@@ -1367,7 +1369,11 @@ class Lamp:
         # ends a following too (parts.rs `joints`).
         return await self._act("joints", wait, taken=self._another_look, lease=lease.id, targets=targets, within_ms=within_ms)
 
-    async def light(self, colour: str, level: int, for_ms: int, pattern: str | None = None) -> dict:
+    async def light(self, colour: str, level: int = 3, for_ms: int = 5_000, pattern: str | None = None) -> dict:
+        """Light the ring in a named colour (`yellow`, `red`, `green`, `blue`,
+        `cyan`, `purple`, `orange`, `pink`, `white`, `warm`) at `level` 1-5
+        (3 by default) for `for_ms` (5 s by default, 30 s at most), steady or
+        with a `pattern`. Under the person's own light and the conversation."""
         return await self._act("light", False, colour=colour, level=level, pattern=pattern, for_ms=for_ms)
 
 
@@ -1405,15 +1411,23 @@ class Lamp:
         self,
         pixels: list,
         *,
-        for_ms: int,
+        for_ms: int = 5_000,
         brightness: int | None = None,
         fade_ms: int | None = None,
     ) -> dict:
-        """Light the ring pixel by pixel for `for_ms` (30 s at most): one colour
+        """Light the ring pixel by pixel for `for_ms` (5 s by default, 30 s at most): one colour
         per pixel, from pixel 0 around the ring, each `"#rrggbb"` or `(r, g, b)`
         from 0 to 255, exactly `ring_pixels` of them, at `brightness` 0-100
         (100 by default). Under the person's own light and the conversation,
-        as `light` is."""
+        as `light` is. One colour alone fills the whole ring: `"#rrggbb"` or
+        `(r, g, b)` as `light_rgb`, or one of `light`'s names (`"red"`) as `light` at level 3."""
+        if isinstance(pixels, str) and not pixels.startswith("#"):
+            # A named colour (`light`'s own names), as a newcomer's first guess.
+            return await self.light(pixels, 3, for_ms)
+        if isinstance(pixels, str) or (
+            isinstance(pixels, (tuple, list)) and len(pixels) == 3 and all(isinstance(part, int) for part in pixels)
+        ):
+            return await self.light_rgb(pixels, for_ms=for_ms, brightness=brightness, fade_ms=fade_ms)
         if self.ring_pixels is not None and len(pixels) != self.ring_pixels:
             raise LampError(f"pixels: {self.ring_pixels} of them, one per pixel of the ring", code="bad_request")
         return await self._act(
@@ -1444,6 +1458,8 @@ class Lamp:
         words instead, as before. `wait=True` returns its `done` once it has
         been said (`finished`), or `dropped`/`cut_short` with the voice's why."""
         return await self._act("say", wait, text=text, rephrase=True if rephrase else None)
+
+    speak = say  # the grant is `speak`, the op is `say`: both names work
 
     # The camera (the `camera` grant): the eyes' own newest picture, never
     # while the lamp is private.
@@ -1687,6 +1703,25 @@ class Lamp:
         `cut_short`, "a hand on the head", names the request that held it
         (`lamp.on("done", ...)`). A `stop` doesn't lift it. Needs hear."""
         return await self._act("listen.set", False, on=on)
+
+    # A task for the lamp's own agent (docs/control.md, "A task for the lamp's agent").
+
+    async def agent_task(self, text: str) -> dict:
+        """Start a task on the lamp's own agent (OpenClaw only), in `text`'s
+        words (1 to 2000 characters). The reply is `{"task": <number>,
+        "engine": "openclaw"}` once the task has started; its steps come as
+        `task.progress` and its end as `task.done`, to this computer alone
+        (`lamp.on("task.done", ...)`). Needs agent, which only the owner
+        gives in the app. Refused `off` unless the lamp's
+        LAMP_TASKS_COMPUTER_TASKS is on; at most one a minute and 20 a day.
+        `task.done` carries `result`, the agent's last reply (untrusted),
+        when one was seen. The real agent runs only on a lamp with
+        LAMP_TASKS_COMPUTER_TASKS=on in lamp-tasks and OpenClaw as its agent;
+        the virtual lamp (`lamp-sim --tasks`) runs a stand-in brain that only
+        shows the event shape, and its answers say "stand-in brain on the
+        virtual lamp: no real agent ran"."""
+        reply = await self._act("agent.task", False, text=text)
+        return {"task": reply.get("task"), "engine": reply.get("engine")}
 
     async def stop(self) -> dict:
         reply = await self._act("stop", False)

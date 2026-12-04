@@ -216,6 +216,7 @@ pub(super) fn commit_sound_turn(
         generation_done: true,
         provider_idle: true,
         input_sequence: 0,
+        setup_input: None,
         had_audio: false,
         voice_level: 0,
         told_stop: None,

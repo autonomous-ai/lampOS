@@ -12,7 +12,7 @@
 //! - **Words heard** go out only as [`Out::Heard`], for the server to match
 //!   against each connection's own phrases: the words themselves never
 //!   leave the lamp.
-//! - **Lease signals:** talking suspends every lease, resting holds them
+//! - **Lease signals:** thinking or speaking suspends every lease (a bare listening does not), resting holds them
 //!   again; a hand pushing the body, a stop from the head, a pause, the
 //!   privacy switch or sleep loses them.
 //! - **State,** for `get`: presence (counts, never who), the light, the
@@ -243,6 +243,8 @@ pub struct Watch {
     seen_us: Option<u64>,
     present: bool,
     talking: bool,
+    /// Whether a conversation holds the leases now (the voice thinks or speaks; a bare listening does not).
+    suspending: bool,
     paused: bool,
     private: bool,
     /// When the privacy lease was last heard; none before the first.
@@ -382,11 +384,15 @@ impl Watch {
                 payload["muted"] == true && payload["reason"] == "sleep",
                 payload["muted"] == true && payload["muted_by"] == "restart_guard"
             ])),
-            "voice/state" => Some(json!(
-                payload["state"]
-                    .as_str()
-                    .is_some_and(|state| state != "resting")
-            )),
+            // `[talking, suspends]`: a listening and a thinking are different keys, so a thinking right after a
+            // listening is never passed over for being "the same" (REPEAT_EVERY_US) and the leases are suspended on time.
+            "voice/state" => {
+                let state = payload["state"].as_str();
+                Some(json!([
+                    state.is_some_and(|state| state != "resting"),
+                    matches!(state, Some("thinking" | "speaking"))
+                ]))
+            }
             "light/state" | "light/drawn" => Some(
                 json!({"on": payload["on"], "colour": payload["colour"], "level": payload["level"]}),
             ),
@@ -548,17 +554,27 @@ impl Watch {
                 vec![Out::Lose(Some(Part::Body), LeaseWhy::Hand)]
             }
             "voice/state" => {
-                let talking = Self::kept_of(topic, payload) == Some(json!(true));
-                if talking == self.talking {
-                    return Vec::new();
+                let kept = Self::kept_of(topic, payload);
+                let talking =
+                    kept == Some(json!([true, true])) || kept == Some(json!([true, false]));
+                // A conversation takes the leases once the lamp thinks or speaks, not on a bare `listening`: a turn
+                // opened by room noise (0 words heard) listens and goes back to resting, and must not cost a program
+                // its body lease every few seconds (lamp-75c9, 27 Nov: 12 stops in 25 minutes).
+                let suspends = kept == Some(json!([true, true]));
+                let mut out = Vec::new();
+                if suspends != self.suspending {
+                    self.suspending = suspends;
+                    out.push(if suspends {
+                        Out::Suspend(None, LeaseWhy::Conversation)
+                    } else {
+                        Out::Resume
+                    });
                 }
-                self.talking = talking;
-                let signal = if talking {
-                    Out::Suspend(None, LeaseWhy::Conversation)
-                } else {
-                    Out::Resume
-                };
-                vec![signal, self.lamp_changed()]
+                if talking != self.talking {
+                    self.talking = talking;
+                    out.push(self.lamp_changed());
+                }
+                out
             }
             "lamp/pause" => self.flag(
                 Self::kept_of(topic, payload) == Some(json!(true)),
@@ -759,6 +775,17 @@ impl Watch {
     /// for [`FACES_STALE_US`] ([`Self::lapse`]), or none yet.
     pub fn room(&self) -> Option<usize> {
         self.seen.then_some(self.count)
+    }
+
+    /// What a computer that subscribes to `person.arrived` now is told about
+    /// the people already there: the `count` and `near` of the newest faces
+    /// message, only while that is fresh ([`Self::room`]) and someone is in
+    /// it. A camera that stopped with a face in view leaves `count` as it
+    /// was, and no arrival is told for it.
+    pub fn arrival_now(&self) -> Option<Value> {
+        self.room()
+            .filter(|count| *count > 0)
+            .map(|count| json!({"count": count, "near": self.near}))
     }
 
     pub fn state(&self, kind: crate::protocol::StateKind) -> Value {
@@ -1042,6 +1069,26 @@ mod tests {
     /// good as its last message. Unseen before the first, its count while
     /// fresh, and unseen again once none has come for [`FACES_STALE_US`],
     /// whatever it last said.
+    /// Eighth's P2 on #9221: a new subscriber is told of who is there only
+    /// while the faces are fresh; a camera that stopped leaves a stale 1.
+    #[test]
+    fn a_new_subscriber_is_told_of_nobody_once_the_face_count_goes_stale() {
+        let mut watch = Watch::new();
+        assert_eq!(watch.arrival_now(), None, "nothing seen yet");
+        let face = json!({"ymin": 0.2, "ymax": 0.5});
+        watch.take("humans/faces/tracked", &json!({"faces": [face]}), 2 * S);
+        assert_eq!(watch.arrival_now(), Some(json!({"count": 1, "near": 0.3})));
+        watch.lapse(2 * S + FACES_STALE_US - 1);
+        assert!(watch.arrival_now().is_some(), "still fresh");
+        watch.lapse(2 * S + FACES_STALE_US);
+        assert_eq!(watch.arrival_now(), None, "the camera stopped: a frozen 1");
+        // Back, and then nobody in a fresh message.
+        watch.take("humans/faces/tracked", &json!({"faces": [face]}), 6 * S);
+        assert!(watch.arrival_now().is_some());
+        watch.take("humans/faces/tracked", &json!({"faces": []}), 7 * S);
+        assert_eq!(watch.arrival_now(), None, "nobody, seen");
+    }
+
     #[test]
     fn the_room_is_unseen_once_the_face_count_goes_stale() {
         let mut watch = Watch::new();
@@ -1157,7 +1204,7 @@ mod tests {
             ),
             (
                 "voice/state",
-                json!({"state": "listening"}),
+                json!({"state": "thinking"}),
                 json!({"state": "speaking"}),
                 json!({"state": "resting"}),
             ),
@@ -1446,7 +1493,14 @@ mod tests {
     #[test]
     fn talking_suspends_leases_and_the_lamps_own_flags_lose_them() {
         let mut watch = Watch::new();
+        // A bare listening (a turn opened by noise, 0 words) is talking for the lamp's own state but keeps every lease.
         let out = watch.take("voice/state", &json!({"state": "listening"}), S);
+        assert!(
+            !out.contains(&Out::Suspend(None, LeaseWhy::Conversation)),
+            "{out:?}"
+        );
+        assert_eq!(out.len(), 1, "only lamp.changed: {out:?}");
+        let out = watch.take("voice/state", &json!({"state": "thinking"}), S);
         assert_eq!(out[0], Out::Suspend(None, LeaseWhy::Conversation));
         assert!(
             watch
@@ -1456,6 +1510,35 @@ mod tests {
         assert_eq!(
             watch.take("voice/state", &json!({"state": "resting"}), S)[0],
             Out::Resume
+        );
+        // A thinking 100 ms after a listening is a different key: the proxy's repeat filter never passes it over, and it suspends.
+        let listening = Watch::kept_of("voice/state", &json!({"state": "listening"})).unwrap();
+        let thinking = Watch::kept_of("voice/state", &json!({"state": "thinking"})).unwrap();
+        assert_ne!(listening, thinking);
+        assert!(!Watch::passes_over(
+            Some(&(listening.clone(), S)),
+            &thinking,
+            S + 100_000
+        ));
+        assert!(Watch::passes_over(
+            Some(&(listening, S)),
+            &Watch::kept_of("voice/state", &json!({"state": "listening"})).unwrap(),
+            S + 100_000
+        ));
+        // Speaking, then a follow-up listening: the leases come back briefly (resumed), only lamp.changed is not told again.
+        let mut follow = Watch::new();
+        follow.take("voice/state", &json!({"state": "speaking"}), S);
+        let out = follow.take("voice/state", &json!({"state": "listening"}), S);
+        assert_eq!(out, [Out::Resume], "{out:?}");
+        let out = follow.take("voice/state", &json!({"state": "thinking"}), S);
+        assert_eq!(out, [Out::Suspend(None, LeaseWhy::Conversation)], "{out:?}");
+        // Listening and straight back to resting: no suspension, no resume, a program's lease is never touched.
+        let mut quiet = Watch::new();
+        quiet.take("voice/state", &json!({"state": "listening"}), S);
+        let out = quiet.take("voice/state", &json!({"state": "resting"}), S);
+        assert!(
+            !out.contains(&Out::Resume) && !out.iter().any(|o| matches!(o, Out::Suspend(..))),
+            "{out:?}"
         );
         assert_eq!(
             watch.take("body/hand", &json!({"pushed": true, "since_us": 1}), S),

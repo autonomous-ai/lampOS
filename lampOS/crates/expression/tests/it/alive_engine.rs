@@ -797,7 +797,7 @@ fn a_tap_a_stroke_a_reminder_or_its_own_answer_wake_it() {
     )));
     assert!(wakes(&|lamp| lamp.due(7)));
     assert!(wakes(&|lamp| lamp.voice(Voice::Speaking)));
-    // A held base is the mute today and Sleep once #711 says so; a touch
+    // A held base is Sleep (#9036), and it does not wake the lamp; a touch
     // read in shadow is no touch at all.
     assert!(!wakes(&|lamp| lamp.touch(
         ControlSource::Base,

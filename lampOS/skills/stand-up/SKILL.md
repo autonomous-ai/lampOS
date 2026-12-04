@@ -15,13 +15,15 @@ What it says and when:
 
 - It says one short, friendly line, worded by the voice the way a friend
   would, and never anything about how you sit.
-- Once a sitting, and not again within 75 minutes, with no daily most;
+- Once a sitting, and not again within 75 minutes;
   never while you read or write head down (with the eyes' activity on), and
   never in the middle of a conversation.
 - With the eyes' activity on, the sitting is yours: someone else sitting down in
   your chair begins it again, so it is never theirs at your 70 minutes.
-- No shared limit with the other wellbeing nudges, but never within a
-  minute of another one's line: it waits that minute, then speaks.
+- At most one wellbeing line an hour, shared with the others and its own
+  last one included, whichever kind (a seen remark and posture too), at
+  most 6 wellbeing lines a day between them, and never within a minute
+  after you talk with the lamp: it waits, then speaks.
 - "Not today" or "stop the stand-up reminders" to the lamp (one function
   for the wellbeing nudges: the one that came last, or all of them) snoozes it until
   tomorrow morning or turns it off until you ask for it again.

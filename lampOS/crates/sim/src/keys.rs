@@ -12,6 +12,9 @@
 //! deepgram = "..."
 //! elevenlabs = "..."         # what speaks on the second route: an ElevenLabs key, or
 //! openai = "..."             # an OpenAI one (ElevenLabs when both are set)
+//! [relay]                    # a team's key for the company's relay: one key for a product lamp's whole voice
+//! key = "..."
+//! url = "https://..."        # optional: the relay's address when it is not the product's
 //! ```
 //!
 //! The rules (the first builder, 12 Nov): the file is the user's own and mode
@@ -52,18 +55,20 @@ const FILE_UNDER_CONFIG: &str = "lampos/voice-keys.toml";
 /// One environment variable names another file.
 pub const FILE_ENVIRONMENT: &str = "LAMPOS_VOICE_KEYS_FILE";
 /// The file may not be larger than this (it holds four short lines).
-const MOST_FILE_BYTES: u64 = 16 * 1024;
+pub(crate) const MOST_FILE_BYTES: u64 = 16 * 1024;
 /// A key may not be longer than this; lamp-voice reads at most 4098 bytes with its newline.
-const MOST_KEY_BYTES: usize = 4096;
+pub(crate) const MOST_KEY_BYTES: usize = 4096;
 
 /// Every key: its table and name in the file, and the variable that overrides it.
-pub const KEYS: [(&str, &str, &str); 6] = [
+pub const KEYS: [(&str, &str, &str); 8] = [
     ("main", "gemini", "LAMPOS_VOICE_GEMINI_KEY"),
     ("own", "deepseek", "LAMPOS_VOICE_DEEPSEEK_KEY"),
     ("own", "deepseek_url", "LAMPOS_VOICE_DEEPSEEK_URL"),
     ("own", "deepgram", "LAMPOS_VOICE_DEEPGRAM_KEY"),
     ("own", "elevenlabs", "LAMPOS_VOICE_ELEVENLABS_KEY"),
     ("own", "openai", "LAMPOS_VOICE_OPENAI_KEY"),
+    ("relay", "key", "LAMPOS_VOICE_RELAY_KEY"),
+    ("relay", "url", "LAMPOS_VOICE_RELAY_URL"),
 ];
 
 /// Where a key came from.
@@ -143,7 +148,13 @@ impl Drop for Filed {
 }
 
 /// Overwrites a text with zeros and empties it (a key's copy that is no longer needed).
-fn wipe(text: &mut String) {
+/// Overwrites bytes with zeros (sound a person said is as private as a key until it has been used).
+pub(crate) fn wipe_bytes(bytes: &mut [u8]) {
+    bytes.iter_mut().for_each(|byte| *byte = 0);
+    std::hint::black_box(&bytes);
+}
+
+pub(crate) fn wipe(text: &mut String) {
     let mut bytes = std::mem::take(text).into_bytes();
     bytes.iter_mut().for_each(|byte| *byte = 0);
     std::hint::black_box(&bytes);
@@ -164,11 +175,15 @@ pub struct Keys {
     pub deepgram: Option<Key>,
     pub elevenlabs: Option<Key>,
     pub openai: Option<Key>,
+    /// A team's key for the company's relay, the one key a product lamp's voice runs on (`[relay] key`), and the relay's
+    /// address when it is not the product's (`[relay] url`, https only).
+    pub relay: Option<Key>,
+    pub relay_url: Option<Key>,
 }
 
 impl Keys {
     /// Each key in [`KEYS`]' order, with its name.
-    pub fn each(&self) -> [(&'static str, &'static str, Option<&Key>); 6] {
+    pub fn each(&self) -> [(&'static str, &'static str, Option<&Key>); 8] {
         [
             (KEYS[0].0, KEYS[0].1, self.gemini.as_ref()),
             (KEYS[1].0, KEYS[1].1, self.deepseek.as_ref()),
@@ -176,6 +191,8 @@ impl Keys {
             (KEYS[3].0, KEYS[3].1, self.deepgram.as_ref()),
             (KEYS[4].0, KEYS[4].1, self.elevenlabs.as_ref()),
             (KEYS[5].0, KEYS[5].1, self.openai.as_ref()),
+            (KEYS[6].0, KEYS[6].1, self.relay.as_ref()),
+            (KEYS[7].0, KEYS[7].1, self.relay_url.as_ref()),
         ]
     }
 }
@@ -209,7 +226,7 @@ pub fn path_from(environment: &dyn Fn(&str) -> Option<OsString>) -> Option<PathB
 
 /// What the file holds for each key (`None`: not in it, or empty), after it has
 /// been checked. A missing file is no keys, not an error.
-fn from_file(path: &Path) -> Result<Vec<Option<String>>, Refusal> {
+pub(crate) fn from_file(path: &Path) -> Result<Vec<Option<String>>, Refusal> {
     let none = || vec![None; KEYS.len()];
     let opened = fs::OpenOptions::new()
         .read(true)
@@ -326,7 +343,7 @@ fn parse(bytes: &[u8], path: &Path) -> Result<Vec<Option<String>>, Refusal> {
         let known_group = KEYS.iter().any(|(g, _, _)| g == group);
         let Some(content) = content.as_table().filter(|_| known_group) else {
             return Err(Refusal(format!(
-                "{shown}: an unknown table{}: lamp-sim knows only [main] and [own]",
+                "{shown}: an unknown table{}: lamp-sim knows only [main], [own] and [relay]",
                 line_with(group)
             )));
         };
@@ -367,7 +384,7 @@ fn parse(bytes: &[u8], path: &Path) -> Result<Vec<Option<String>>, Refusal> {
 /// One value as a key's text: the trailing line end taken off (lamp-voice does
 /// the same to a credential file), empty is none, a control character inside or
 /// too long is refused by the key's name.
-fn text_of(name: &str, from: &str, raw: &str) -> Result<Option<String>, Refusal> {
+pub(crate) fn text_of(name: &str, from: &str, raw: &str) -> Result<Option<String>, Refusal> {
     let value = raw.trim_end_matches(['\r', '\n']);
     if value.is_empty() {
         return Ok(None);
@@ -431,6 +448,8 @@ pub fn load(
         deepgram: next(),
         elevenlabs: next(),
         openai: next(),
+        relay: next(),
+        relay_url: next(),
     })
 }
 
@@ -471,7 +490,7 @@ mod tests {
     const DEEPSEEK: &str = "test-key-not-real-deepseek";
     const URL: &str = "https://test-not-real.invalid/v1";
     const DEEPGRAM: &str = "test-key-not-real-deepgram";
-    const FILE: &str = "[main]\ngemini = \"test-key-not-real-gemini\"\n[own]\ndeepseek = \"test-key-not-real-deepseek\"\ndeepseek_url = \"https://test-not-real.invalid/v1\"\ndeepgram = \"test-key-not-real-deepgram\"\nelevenlabs = \"test-key-not-real-eleven\"\nopenai = \"test-key-not-real-openai\"\n";
+    const FILE: &str = "[main]\ngemini = \"test-key-not-real-gemini\"\n[own]\ndeepseek = \"test-key-not-real-deepseek\"\ndeepseek_url = \"https://test-not-real.invalid/v1\"\ndeepgram = \"test-key-not-real-deepgram\"\nelevenlabs = \"test-key-not-real-eleven\"\nopenai = \"test-key-not-real-openai\"\n[relay]\nkey = \"test-key-not-real-relay\"\nurl = \"https://test-not-real.invalid/relay\"\n";
 
     fn folder(name: &str) -> PathBuf {
         let dir = crate::test_root().join(format!("lsm-keys-{name}-{}", std::process::id()));
@@ -777,7 +796,7 @@ mod tests {
             dir.join("nothing").to_str().unwrap(),
         )]));
         assert_eq!(code, 0);
-        assert_eq!(none.matches("not set").count(), 6, "{none}");
+        assert_eq!(none.matches("not set").count(), 8, "{none}");
         let _ = fs::remove_dir_all(&dir);
     }
 

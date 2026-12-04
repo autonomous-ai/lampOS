@@ -1393,7 +1393,10 @@ Voice requires exact `LAMP_SCHEDULE_SPEAK=on` (or `skill`, where a due
 reminder also waits up to 10 s for the Reminders skill to ask for it through
 the say service, then is said by Voice itself; the skill asks only while
 `voice/state` rests, so a reminder due during a talk is asked for when the
-talk ends, as Voice says it, #1667: [speaking-first.md](speaking-first.md#asked-by-another-part-the-say-service-939))
+talk ends, as Voice says it, #1667: [speaking-first.md](speaking-first.md#asked-by-another-part-the-say-service-939);
+with `LAMP_REMINDER_WAITS_FOR_POLICY=on`, while the Policy's last answer to
+the skill's ask is a fresh `wait`, it waits for the skill's say up to 120 s,
+then is said by Voice at the next quiet second, [switches.md](switches.md))
 (both values give the provider worker its `--schedule-speak`, by one rule,
 `reminders::speaks`: until 17 Oct `skill` gave the worker none, so it
 refused every reminder and none was said, the reviewer on #1038)
@@ -1936,7 +1939,8 @@ and its text, through the second route's speech service
 `tts_cache::built_from_environment`). Its packets to the voice keep carrying
 ids and times only, never words: the pipe's test from #8687 stands
 unchanged. A clip is kept at `ring_clips::DIR`,
-`/var/lib/lampOS/voice/ring-clips/<store_id>-<id>.wav` (0700), with a
+`/var/lib/lampOS/voice/schedule-delivery/ring-clips/<store_id>-<id>.wav`
+(0700, inside the delivery folder, so a reset wipes it with it), with a
 sidecar `<store_id>-<id>.json` of its words' SHA-256 and the
 `voice|model|language` it was rendered in; a change in either renders it
 again. It is keyed by id, so a repeat or a snooze keeps it. At each walk's

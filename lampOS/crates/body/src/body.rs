@@ -1750,8 +1750,9 @@ pub struct Glimpse {
     pub mood: Mood,
     pub goals: [u16; 3],
     /// Where the pose wants each joint this step, before it is eased there
-    /// or a rest writes its goal where it stopped: what a holder's look is
-    /// judged against (lamp-75c9, 7 Nov: a resting head stopped 17 short).
+    /// or a rest writes its goal where it stopped (the pitch where the reach
+    /// map keeps it, while the map holds): what a holder's look is judged
+    /// against (lamp-75c9, 7 Nov: a resting head stopped 17 short).
     pub wanted: [u16; 3],
     pub positions: [u16; 3],
     pub loads: [u16; 3],
@@ -1882,6 +1883,9 @@ pub struct Glimpse {
     /// frame a computer's degrees are counted from (`body/limits`). `None`
     /// before it is found.
     pub home: Option<[u16; 3]>,
+    /// The app's reach a computer's move and hold take (`app_reach_mapped`, #8983), for `body/limits`; `None` with it off.
+    #[serde(skip)]
+    pub app_reach: Option<crate::moves::Reach>,
 }
 
 /// The gestures asked from outside that were taken or dropped on one step,
@@ -8934,8 +8938,17 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 .clamp(-roll_reach, roll_reach);
             for index in 0..2 {
                 let (folded, stood) = (f32::from(up.folded[index]), f32::from(up.pose[3 + index]));
-                let target = (folded + pose[1 + index] * lease::COUNTS_PER_DEGREE)
-                    .clamp(folded.min(stood), folded.max(stood));
+                // On the app's reach (#8983) a holder's pose takes the arm as far as a computer's move may: the
+                // app's window around the stand (`app_reach_mapped`), the lamp's reach map still holding the goal
+                // below. Off, between the fold and the stand, as before.
+                let (low, high) = match app {
+                    Some(reach) => (
+                        (stood - f32::from(reach.low[3 + index])).max(0.0),
+                        (stood + f32::from(reach.high[3 + index])).min(4_095.0),
+                    ),
+                    None => (folded.min(stood), folded.max(stood)),
+                };
+                let target = (folded + pose[1 + index] * lease::COUNTS_PER_DEGREE).clamp(low, high);
                 gesture_wanted[3 + index] = target - f32::from(arm_goals[index]);
             }
         }
@@ -9210,19 +9223,46 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             _ => (0.0, None),
         };
         // A long thinking's wander around its deep pose (#7418, rule 8), in
-        // degrees: none while kept still for someone (#7689). The reach and
-        // the speed bounds below hold it as they hold the rest.
-        let wander = gestures
-            .wander(now_us, asked_now.quiet)
+        // degrees: none while kept still for someone (#7689), nor while
+        // kept down (tired, a heat or tracking rest, unable to lift, seated,
+        // a rest that ends folded): a lamp resting from load or heat drives
+        // no joint for it and keeps none awake. The reach and the speed
+        // bounds below hold it as they hold the rest. Its steps lead only on
+        // an axis the bounds leave room to move (the first builder's answer
+        // on #8678, 1 Dec: never still past `WANDER_STILL_MOST_S`, at every
+        // energy level): one whose bounds cut its wander, around the pose it
+        // is laid on, to less than its least move has none (the head's roll
+        // at levels 1 and 2, a count of reach at the product's `--reach`; a
+        // pitch at its bound), and a step it led would be a hold.
+        let pose = [
+            head_pitch,
+            roll * roll_reach + extra[1],
+            yaw * limits.yaw + look[0] + extra[2] + aim,
+        ];
+        let wandering = gestures.wander_with_room(now_us, asked_now.quiet || kept_down, || {
+            std::array::from_fn(|index| {
+                let at = home_now[index] + kept[index] + pose[index];
+                let reach = crate::gesture::WANDER_DEGREES[index] * lease::COUNTS_PER_DEGREE;
+                (at + reach).clamp(low[index], high[index])
+                    - (at - reach).clamp(low[index], high[index])
+                    >= crate::gesture::WANDER_LEAST_MOVE_DEGREES * lease::COUNTS_PER_DEGREE
+            })
+        });
+        let wander = wandering
+            .degrees
             .map(|degrees| degrees * lease::COUNTS_PER_DEGREE);
+        // A joint the wander moves far enough to start it is kept awake
+        // through the move (#7418, #8432's row on lamp-06c1, 25 Nov): left
+        // to rest, a slow move put it to rest at every step under
+        // `ARRIVED_SPEED` and woke it only 20 counts behind, so the head
+        // all but kept still and the base moved in starts.
+        let mut wander_awake = wandering
+            .moving
+            .map(|degrees| degrees * lease::COUNTS_PER_DEGREE >= WAKE_COUNTS);
         let offsets = if unplug_latched {
             [0.0; 3]
         } else {
-            [
-                head_pitch + wander[0],
-                roll * roll_reach + extra[1] + wander[1],
-                yaw * limits.yaw + look[0] + extra[2] + aim + wander[2],
-            ]
+            std::array::from_fn(|index| pose[index] + wander[index])
         };
         // A joint that met resistance is asked nothing for now, at rest or not.
         let held = easing.map(|left| left > 0);
@@ -9292,7 +9332,21 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // base is asked as if no glance were under way. Run 5 on lamp-75c9 (10 Nov): every move
             // after the first was taken, the gesture layer wanted 683 counts of yaw, and the base's
             // goal stayed where the look had it; with this, run 6 played them (to 88.9 degrees).
+            // On the app's reach (#8983) a holder's look pitches the head of a lamp at its full height as far as a
+            // computer's move may (`app_reach_mapped`'s pitch, from the pose; never under the floor), the lamp's reach
+            // map still holding the goal below. Otherwise the pose's own bounds.
+            let (low_bound, high_bound) = match (index, app, aimed.is_some()) {
+                (0, Some(reach), true) if stand >= 1.0 => (
+                    low[0].min(
+                        (home_now[0] - f32::from(reach.low[0])).max(f32::from(limits.pitch_floor)),
+                    ),
+                    high[0].max((home_now[0] + f32::from(reach.high[0])).min(4_095.0)),
+                ),
+                _ => (low[index], high[index]),
+            };
             let glancing = glance_from.filter(|_| !(index == 2 && gesturing));
+            // A glance does not take the wander, nor the unplugged body.
+            wander_awake[index] &= glancing.is_none() && !unplug_latched;
             let wanted = match glancing {
                 // The base is not turned for a glance.
                 Some(_) if index == 2 => continue,
@@ -9307,7 +9361,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 None => {
                     commanded[index] += carried[index];
                     let unbounded = home_now[index] + kept[index] + offset;
-                    let wanted = unbounded.clamp(low[index], high[index]);
+                    let wanted = unbounded.clamp(low_bound, high_bound);
+                    // At its bound the wander moves nothing: the joint
+                    // rests as before (a head roll of one count's reach).
+                    wander_awake[index] &= wanted == unbounded;
                     // The base's yaw and the head's pitch carry the holder's
                     // look: what the bounds cut is cut from the look.
                     if let Some(aimed) = aimed.as_mut() {
@@ -9322,7 +9379,14 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             };
             wanted_of[index] = wanted;
             if asleep[index] {
-                if (wanted - commanded[index]).abs() < WAKE_COUNTS && leaving.is_none() {
+                // Woken by the wander as soon as its move is a few counts
+                // on: a move it is kept awake through.
+                let wake = if wander_awake[index] {
+                    ARRIVED_COUNTS
+                } else {
+                    WAKE_COUNTS
+                };
+                if (wanted - commanded[index]).abs() < wake && leaving.is_none() {
                     continue;
                 }
                 asleep[index] = false;
@@ -9341,8 +9405,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 step,
             );
             let (floor, ceiling) = (
-                low[index].min(commanded[index]),
-                high[index].max(commanded[index]),
+                low_bound.min(commanded[index]),
+                high_bound.max(commanded[index]),
             );
             commanded[index] = (commanded[index] + velocity[index] * step).clamp(floor, ceiling);
             let least = if index == 0 {
@@ -9654,6 +9718,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             || test_held;
         // Whether the map holds the pose on this step (a goal it put back).
         let mut reach_holds = false;
+        // Where the map keeps the pitch while it holds: what the joint arrives at, kept apart from `wanted_of`, which stays the
+        // request as asked so a stall's hold and a hand's are judged against the same target at both stages (the Reviewer's P2
+        // on #9088: overwriting it let the next step's unchanged request clear a new stall hold).
+        let mut arrive_pitch: Option<f32> = None;
         if let Some(map) = limits.reach_map
             && slump_again.is_none()
             && standing.is_some()
@@ -9701,6 +9769,19 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     refused.elbow as u16,
                 ];
                 reach_holds = put_back != [goals[0], arm_goals[0], arm_goals[1]];
+                // A holder's look the map holds (the Reviewer-lead's P2 on #9088): what the map cut of the pitch comes off the
+                // look as applied, and the look waits on the goal the map kept, so it is answered `there` and `clamped`, as a
+                // held pose is, never `cut_short` as if a hand held the head. Only when the map holds (Seventh's P2 on #9088):
+                // inside the map the goal is the pose's wanted plus a gesture's offset, and writing it to the wanted moved the
+                // goal a hand's hold and the arrival judge against at every gesture step.
+                if reach_holds {
+                    // Cut from the look's whole target (the wanted, after the bounds), not from this step's eased command: the
+                    // look reports the pitch the map keeps, wherever the follower is on its way (the Reviewer's P2 on #9088).
+                    if let Some(aimed) = aimed.as_mut() {
+                        aimed[1] -= wanted_of[0] - f32::from(put_back[0]);
+                    }
+                    arrive_pitch = Some(f32::from(put_back[0]));
+                }
                 goals[0] = put_back[0];
                 arm_goals = [put_back[1], put_back[2]];
             }
@@ -9852,11 +9933,15 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         let mut arrived: [Option<f32>; 3] = [None; 3];
         for index in 0..3 {
             let there = !asleep[index]
+                && !wander_awake[index]
                 && !held[index]
                 && !relaxed
                 && gesture_cooling == 0
                 && leaving.is_none()
-                && (wanted_of[index] - commanded[index]).abs() < ARRIVED_COUNTS
+                && (if index == 0 { arrive_pitch } else { None }.unwrap_or(wanted_of[index])
+                    - commanded[index])
+                    .abs()
+                    < ARRIVED_COUNTS
                 && velocity[index].abs() < ARRIVED_SPEED;
             arriving[index] = if there {
                 arriving[index].saturating_add(1)
@@ -9948,7 +10033,14 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             step: report.steps,
             mood,
             goals: written,
-            wanted: wanted_of.map(|wanted| wanted.round().clamp(0.0, 4_095.0) as u16),
+            // The look is judged where the map keeps the pitch while it holds; the stall and hand judges keep the request.
+            wanted: {
+                let mut wanted = wanted_of;
+                if let Some(kept) = arrive_pitch {
+                    wanted[0] = kept;
+                }
+                wanted.map(|wanted| wanted.round().clamp(0.0, 4_095.0) as u16)
+            },
             positions: COMMANDED.map(|joint| samples[joint.index()].position),
             loads: COMMANDED.map(|joint| samples[joint.index()].load),
             temperatures: COMMANDED.map(|joint| samples[joint.index()].temperature),
@@ -10040,6 +10132,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             rest_waits: rest_waits.map(|(joint, hot)| (joint, hot.is_some() && !rest_cooled)),
             waiting: None,
             home: Some(home),
+            app_reach: app,
         };
         if !unplug_latched {
             watch(&glimpse);

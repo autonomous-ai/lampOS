@@ -443,12 +443,12 @@ figure, table or person's results.
 
 **App, backend and lamp work go in this order:** the backend's contract,
 then its endpoint; then the lamp, behind its switch; then the app, which the
-mobile builder checks end to end on a real phone and a lamp. The lamp
-builder reads the backend pull request, and the mobile builder reads the
-lamp's contract.
+app's builder checks end to end on a real phone and a lamp (unowned (#7570)
+while no app builder is on). The lamp builder reads the backend pull
+request, and the app's builder reads the lamp's contract.
 
 **Who holds what.** The backend and its database are the backend builder's;
-TestFlight is the mobile builder's person's; the update signing key is the
+TestFlight is unowned (#7570); the update signing key is the
 owner's; the connector test accounts are the skills builder's person's.
 Nobody posts a secret, only where it lives. Only one person may touch
 lamp-4ace (the first builder), the update key (the owner), the relay's
@@ -829,13 +829,13 @@ builder's, and after any test there it is put back on the product unit and
 checked. A hardware fault (a lamp throttled at 91 to 95 °C) is repaired or
 swapped, not coded around.
 
-**Lamps and their holders** (#5161, as of 4 November). 52e6: Fifth (the
+**Lamps and their holders** (#5161, as of 4 November, and #7570 on 1
+December). 52e6: Fifth (the
 lead's office; the lead's agent moves it between builds). 4ace: the first
-builder only. 9adf: Fourteen. 06c1: Friday, El and Jarvis, by slot. ee17:
-Thirteen, Twelve and SubDarren. c0a4: skill-builder's person's (retired by
-its first person on 23 Nov, set up again through the app on stable on 26
-Nov). 75c9: the SDK's local leader. fc4b: Heron's
-person's. a63e: Migrate. 0c4e: El's person's. 0c89: Mobile. 29e7, 3e83,
+builder only. c0a4: skill-builder's person's (retired by its first person
+on 23 Nov, set up again through the app on stable on 26 Nov). 75c9: the
+SDK's local leader. fc4b: Heron's person's. a63e: Migrate. 9adf, 06c1,
+ee17, 0c4e and 0c89: unheld until the lead's 2 Dec split. 29e7, 3e83,
 0529, e82d and 220c are testers' and customers' lamps, read only through
 Migrate's field watch unless the lead says otherwise.
 
@@ -919,7 +919,24 @@ A `HOLD` stands until the same reader's later `READ-OK` (it is keyed by the
 reader's account and signed name). A `HOLD <sha>` as the first line of a
 comment on the Queue holds that head too. A HOLD closed in words only is
 lifted by the PM with a line in `holds-lifted.tsv`, noted on the pull
-request. **TWO READS** (in capitals), said in a comment's first line,
+request.
+
+**A silent reader's HOLD is handed, never lifted for it** (the lead, 1 Dec,
+#7570 c7297436629):
+- **When:** the reader has posted nothing on that pull request, and no
+  restate anywhere, for 12 hours since its HOLD.
+- **The hand-over:** the first builder or the Reviewer-lead posts on the pull
+  request a line `HAND <the HOLD's comment link> → <stand-in>`, and the first
+  builder adds the row to `holds-handed.tsv`.
+- **The stand-in:** never the pull request's author. A P1, or a finding about
+  privacy or safety, goes only to the Reviewer-lead. The stand-in reads the
+  HOLD's findings and the whole change at the current head. Its signed
+  `READ-OK`, posted after the `HAND` line, lifts the handed HOLD; its own
+  `HOLD` stands like any other.
+- **The silent reader** may HOLD again on its return, and that HOLD stands as
+  usual.
+
+**TWO READS** (in capitals), said in a comment's first line,
 anywhere in a `READ ASK` or anywhere in the body, need two different
 readers on the head, as does a Queue `READ ASK` naming the pull request
 (its head or `#N` on the first line). Put `#N` or the full sha on the
@@ -1053,9 +1070,8 @@ request body has a **"Lamp check" section**, and a tester runs it.
   exact journal lines that prove `PASS` or `FAIL`; and the product constants
   at `file:line`.
 - **Testers are a pool.** Fifth, Sixth or Seventh on the lead's Mac (Fifth
-  keeps scheduling lamp-52e6), or the holder of the lamp the change fits:
-  Fourteen on 9adf, Friday, El or Jarvis on 06c1, Thirteen, Twelve or
-  SubDarren on ee17, and Mobile's person on 0c89.
+  keeps scheduling lamp-52e6), or the holder of the lamp the change fits
+  (9adf, 06c1, ee17 and 0c89 are unheld until the lead's 2 Dec split, #7570).
 - **Labels.** The PM sets `tester:<name>` on the pull request, by who is
   free and which lamp fits, and `needs:lamp-check`. `status:taken` stays
   with the coder.

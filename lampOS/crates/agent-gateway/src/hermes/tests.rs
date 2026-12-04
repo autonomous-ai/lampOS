@@ -201,6 +201,51 @@ fn a_dead_server_is_not_ready_and_backs_off() {
     s.ready(5 * SECOND).expect("ready after the revive");
 }
 
+/// The agent switch: a back-off grown to 30 s while the server was down
+/// is forgotten when the lamp's default is switched to Hermes, so the
+/// server, up now, is checked at once, not 30 s on.
+#[test]
+fn a_reset_backoff_checks_the_server_at_once() {
+    let f = Fake::start();
+    let mut s = session(&f);
+    s.backoff.fails = 6;
+    s.backoff.next_at = Some(Instant::now() + 30 * SECOND);
+    s.reset_backoff();
+    let started = Instant::now();
+    s.ready(2 * SECOND)
+        .expect("checked at once after the reset");
+    assert!(started.elapsed() < SECOND, "{:?}", started.elapsed());
+}
+
+/// The lamp's default (2 s from lamp-tasks): a dead server never pushes
+/// the next check past 2 s; 30 s stays the bound until told.
+#[test]
+fn a_capped_backoff_never_waits_past_its_most() {
+    let f = Fake::start();
+    f.kill();
+    let mut s = session(&f);
+    let mut waits = Vec::new();
+    for most in [None, Some(2 * SECOND)] {
+        s.backoff.reset();
+        if let Some(most) = most {
+            s.set_backoff_most(most);
+        }
+        let mut longest = Duration::ZERO;
+        for _ in 0..8 {
+            s.backoff.next_at = None;
+            assert!(matches!(
+                s.ready(Duration::from_millis(50)),
+                Err(Error::NotReady(_))
+            ));
+            let next = s.backoff.next_at.expect("a failed check backs off");
+            longest = longest.max(next.saturating_duration_since(Instant::now()));
+        }
+        waits.push(longest);
+    }
+    assert!(waits[0] > 16 * SECOND, "uncapped: {:?}", waits[0]);
+    assert!(waits[1] <= 2 * SECOND, "capped: {:?}", waits[1]);
+}
+
 // ---- hand-over, progress, done -------------------------------------------
 
 #[test]
@@ -633,9 +678,13 @@ fn abort_stops_the_run() {
     following(&f, &run, 1);
     s.abort(&run).expect("abort");
     assert_eq!(f.reqs("POST", &format!("/v1/runs/{}/stop", run.0)).len(), 1);
+    // The server's own `cancelled`: a confirmed end.
     assert!(matches!(
         s.wait(&run, SECOND).unwrap(),
-        Outcome::Aborted { .. }
+        Outcome::Aborted {
+            confirmed: true,
+            ..
+        }
     ));
     // Again: nothing to do.
     s.abort(&run).expect("abort again");
@@ -681,7 +730,7 @@ fn a_stuck_run_is_aborted_and_the_next_task_runs() {
 }
 
 #[test]
-fn abort_ends_the_run_here_when_its_stop_never_lands() {
+fn an_abort_whose_stop_never_lands_keeps_following_the_run() {
     let f = Fake::start();
     let mut s = Session::new(Config {
         call_timeout: Duration::from_millis(500),
@@ -693,9 +742,24 @@ fn abort_ends_the_run_here_when_its_stop_never_lands() {
     following(&f, &run, 1);
     f.knobs(|k| k.stop_ignored = true);
     s.abort(&run).expect("abort");
+    // No end made up here while the server still says `stopping` (the
+    // Reviewer's P2 3 on #8996): the run is still open and followed.
+    assert_eq!(
+        s.wait(&run, Duration::from_millis(300)),
+        Err(Error::TimedOut)
+    );
+    assert_eq!(s.running().len(), 1);
+    // A second abort asks the server again.
+    s.abort(&run).expect("abort again");
+    assert_eq!(f.reqs("POST", &format!("/v1/runs/{}/stop", run.0)).len(), 2);
+    // Its later end is still read: here, the server's own `cancelled`.
+    f.push(&run.0, "run.cancelled", json!({}));
     assert!(matches!(
-        s.wait(&run, SECOND).unwrap(),
-        Outcome::Aborted { .. }
+        s.wait(&run, 5 * SECOND).unwrap(),
+        Outcome::Aborted {
+            confirmed: true,
+            ..
+        }
     ));
 }
 

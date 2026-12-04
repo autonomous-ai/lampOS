@@ -50,6 +50,9 @@ use std::{collections::BTreeMap, fmt, io, time::Duration};
 // this crate. The canonical schema is defined once in lamp_bus::logging.
 pub use lamp_bus::logging::{Log, LogLevel};
 
+/// The independent root-controlled kit choice, shared by runtime readers.
+pub mod kit;
+
 mod expression;
 pub use expression::*;
 mod controls;
@@ -73,6 +76,12 @@ pub mod doctor;
 pub use body_sound::*;
 mod lamp_did;
 pub use lamp_did::*;
+
+/// The topics whose messages never leave the lamp: a person's body sounds
+/// (#7685) and what the lamp did and why (#7757). A part that carries the
+/// bus off the lamp, the developer kit's bridge to laptops, never lists or
+/// forwards one, whether or not it is switched on.
+pub const STAYS_ON_THE_LAMP: &[&str] = &[BodySound::TOPIC, LampDid::TOPIC];
 mod sound_classes;
 pub use sound_classes::*;
 mod air;
@@ -87,6 +96,8 @@ mod speaker_check;
 mod tasks;
 pub use speaker_check::*;
 pub use tasks::*;
+mod exchange;
+pub use exchange::*;
 mod selftest;
 pub use selftest::*;
 mod skills;
@@ -101,6 +112,9 @@ mod attachments;
 pub use attachments::*;
 mod skill_ask;
 pub use skill_ask::*;
+// The core loop's goals (#9152): quiet hours, focus windows, the nudge budget.
+mod goals;
+pub use goals::*;
 mod addon;
 pub use addon::*;
 mod arbitration;
@@ -132,13 +146,22 @@ pub use devices::*;
 
 mod activity;
 pub use activity::*;
+mod action_done;
+pub use action_done::*;
+mod action_evidence;
+pub use action_evidence::*;
 mod requested_audio;
 pub use requested_audio::*;
 mod speaker_state;
 pub use speaker_state::*;
+mod world;
+pub use world::*;
 
 /// The memory's id for a person the eyes know, and the `known` file (#2176).
 pub mod known;
+
+/// Strict local required-face IPC and verification proof; no bus topic.
+pub mod required_face;
 
 /// What a Store app or a paired computer tells Lamp's memory: a kept fact
 /// marked with its source, and a live context line never kept (#7415).
@@ -151,6 +174,9 @@ pub mod owner_place;
 /// The voice and character the owner chose in the app (#5394,
 /// `docs/chosen-voice.md`).
 pub mod chosen_voice;
+
+/// Lamp's shared persona and setup wording, without file I/O.
+pub mod persona;
 
 /// Where a person's own ElevenLabs key and voice go: ElevenLabs' own API, or
 /// a test lamp's `LAMP_OWN_ELEVENLABS_URL` (#8367, `docs/own-keys.md`).
@@ -200,6 +226,12 @@ pub const RESET_STARTING: &str = "Factory reset starting.";
 /// (rendered at start in the product voice), and by the `go_to_sleep`
 /// function. The cache is keyed by these exact words.
 pub const SLEEP_LINE: &str = "Going to sleep. Tap my head to wake me.";
+
+/// The line a replugged lamp says once (#9036, `docs/controls.md`), only
+/// when the power cut ended a sleep, never on an ordinary boot,
+/// played from the voice's speech cache (rendered at start). The cache is
+/// keyed by these exact words.
+pub const BACK_LINE: &str = "I'm back and listening.";
 
 /// Why a message is not one its type allows, in words.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -449,6 +481,11 @@ pub struct BodyLimits {
     pub heat_stop: u8,
     /// Whether the lamp may stand: the shoulder and the elbow are driven.
     pub stands: bool,
+    /// Whether a computer's hold takes the app's reach (`LAMP_BODY_APP_REACH` with the reach map read and holding,
+    /// #8983): the shoulder's, the elbow's and the head's pitch's `min` and `max` are then that reach around the stand,
+    /// not the fold to the stand. Absent (false) from a body that says nothing of it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub app_reach: bool,
 }
 
 impl BodyLimits {
@@ -1198,12 +1235,13 @@ pub fn hand_topics() -> Vec<(&'static str, Declaration)> {
     ]
 }
 
-/// The voice's turns' verdicts (#1155) and decisions (#7267), apart from
-/// the first topics.
+/// The voice's turns' verdicts (#1155), decisions (#7267) and exchanges
+/// (#9211), apart from the first topics.
 pub fn turn_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (VoiceTurn::TOPIC, VoiceTurn::declaration()),
         (VoiceDecision::TOPIC, VoiceDecision::declaration()),
+        (VoiceExchange::TOPIC, VoiceExchange::declaration()),
     ]
 }
 
@@ -2419,6 +2457,11 @@ pub struct BodyGesture {
     /// skill or the conversation, never a hand.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by: Option<String>,
+    /// For a move refused as it was read, its datagram's mark
+    /// (`lamp_body::moves::mark`), so its sender knows which send it was
+    /// (#8999).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mark: Option<String>,
 }
 
 impl BodyGesture {
@@ -2433,7 +2476,7 @@ impl BodyGesture {
 }
 
 /// Why the voice switched its microphones off (#711). None is the mute as it
-/// always was: a person's privacy, cleared only by a fresh hold.
+/// always was: the restart guard's, or an older build's hold; a short press, a tap or a replug clears it (#9036).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MuteReason {
@@ -2450,9 +2493,12 @@ pub enum MuteReason {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MutedBy {
-    /// A hand held on the head put the lamp to sleep ([`MuteReason::Sleep`]).
+    /// A hold (the head's, the button's or the base's, #9036) or a spoken
+    /// "go to sleep" put the lamp to sleep ([`MuteReason::Sleep`]).
     Sleep,
-    /// The person's own hold of the button or the base.
+    /// A mute with no reason that is not the restart guard's: an older
+    /// build's hold of the button or the base, kept in its record. Since
+    /// #9036 no hold mutes; a press, a tap or a replug clears it.
     Button,
     /// The restart guard, after a fault (#960): not the person's choice.
     RestartGuard,
@@ -2815,6 +2861,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(mute_topics())
         .chain(tasks_topics())
         .chain(logging_topics())
+        .chain(action_done_topics())
         .chain(memory_topics())
         .chain(skills_topics())
         .chain(onboarding_topics())
@@ -2826,6 +2873,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(tone_topics())
         .chain(line_topics())
         .chain(skill_ask_topics())
+        .chain(goals_topics())
         .chain(addon_topics())
         .chain(privacy_topics())
         .chain(sound_class_topics())
@@ -2848,6 +2896,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(devices_topics())
         .chain(attachments_topics())
         .chain(speaker_state_topics())
+        .chain(world_topics())
         .find_map(|(name, declaration)| (name == topic).then_some(declaration))
 }
 
@@ -2858,6 +2907,14 @@ pub fn logging_topics() -> Vec<(&'static str, Declaration)> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn what_stays_on_the_lamp_is_the_body_sounds_and_what_the_lamp_did() {
+        assert_eq!(
+            super::STAYS_ON_THE_LAMP,
+            [super::BodySound::TOPIC, super::LampDid::TOPIC]
+        );
+    }
+
     use super::*;
     use serde::de::DeserializeOwned;
     use serde_json::{Value, json};
@@ -4070,6 +4127,7 @@ mod tests {
                     source: None,
                     why: None,
                     by: None,
+                    mark: None,
                 },
                 &format!("{{\"name\":\"nod\",\"state\":\"{word}\"}}"),
             );
@@ -4083,6 +4141,7 @@ mod tests {
                 source: Some("skill:dance".into()),
                 why: Some("dropped: busy, skill".into()),
                 by: Some("skill:stretch-break".into()),
+                mark: None,
             },
             "{\"name\":\"dance_groove\",\"state\":\"dropped\",\"source\":\"skill:dance\",\
              \"why\":\"dropped: busy, skill\",\"by\":\"skill:stretch-break\"}",

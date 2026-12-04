@@ -335,14 +335,25 @@ người dùng nghe được:
 Một lời từ chối chỉ tính khi nó chi phối từ đăng nhập (P2 của Twelve trên
 #8808): một từ từ chối (`sign_in::refusal_word`: "no", "not", "never",
 "don't", "dont", "cancel", "stop", mọi từ "…n't", "không", "đừng", "chưa")
-nằm tối đa hai từ trước từ đăng nhập, trong cùng mệnh đề (tách ở `,` `.` `?`
-`!` `;` `:` và gạch ngang; `sign_in::free_sign_in_words`), hoặc cả câu trả
-lời là lời từ chối hay hoãn (`sign_in::refuses_whole`: bắt đầu bằng "no",
-"nope", "nah", "không", "chưa" hoặc "đừng", hoặc có "not now", "not yet",
-"later" hay "để sau"). Vì vậy "No, don't sign it in", "Yes, but not now",
-"Sign it in later" và "I'd rather you didn't sign it in" bị từ chối; còn
-"It's not signed in, can you sign it in?", "Don't forget to sign me in to my
-computer" và "Sign me in, I can't wait" thì không.
+nằm tối đa hai từ trước từ đăng nhập, hoặc đứng ngay trước "want" hay "need"
+ở bất kỳ đâu trước từ đó, trong cùng mệnh đề (tách ở `,` `.` `?` `!` `;` `:`
+và gạch ngang; `sign_in::free_sign_in_words`), hoặc cả câu trả lời là lời từ
+chối hay hoãn (`sign_in::refuses_whole`: bắt đầu bằng "no", "nope", "nah",
+"không", "chưa" hoặc "đừng"; có "not now", "not yet" hay "để sau" ở bất kỳ
+đâu; có một mệnh đề chỉ gồm lời từ chối hoặc "later", kèm "please", "maybe",
+"do it" và các từ tương tự (`sign_in::bare_refusal`: "Don't.", "Maybe
+later", "Do it later"); hoặc có "later" trong một mệnh đề có từ đăng nhập mà
+không có "now"). Một câu hỏi dạng phủ định là lời nhờ, không phải lời từ
+chối (P3 của Twelve trên #8808 ở deab5769dc,
+`sign_in::asks_with_a_negative`): "can't", "couldn't", "won't", "wouldn't",
+hoặc "don't" sau "why", theo sau là "you" hoặc trong mệnh đề kết thúc bằng
+"?". Vì vậy "No, don't sign it in", "Don't sign me in", "I don't want you to
+sign me in", "You shouldn't sign me in", "Why would you sign me in? Don't.",
+"Yes, but not now", "Sign it in later", "Maybe later" và "I'd rather you
+didn't sign it in" bị từ chối; còn "It's not signed in, can you sign it
+in?", "Don't forget to sign me in to my computer", "Sign me in, I can't
+wait", "Can't you sign me in?", "Why don't you sign me in?" và "Sign me in
+now, I'll check it later" thì không.
 
 Bộ từ, dùng chung cho cả hai phía (`sign_in::sign_in_word`): từ đăng nhập là
 "sign … in/into/onto" hoặc "signed … in/into/onto" (trong vòng ba từ),
@@ -356,12 +367,41 @@ isn't available, offer to sign it in, and call this only on their yes."
 Nhật ký ghi `lamp-voice: sign-in: request N: sign_in_computer refused: the
 person did not ask to sign in, nor say yes to the lamp's offer (#8700)`.
 "Ask Codex to sign in to GitHub" là việc của agent, không phải đăng nhập
-đèn. Lời chỉ được đọc bằng tiếng Anh, như các cổng chỉ-tiếng-Anh khác: khi
-ngôn ngữ của chủ là ngôn ngữ khác (`crates/voice/src/language.rs`) thì không
-kiểm tra, và khi không biết lời của request thì cũng không từ chối (từ chối
-nhầm lời nhờ của chính người dùng tệ hơn là không kiểm tra, như #6537). Vì
-vậy với chủ dùng tiếng Việt, không lần gọi nào bị từ chối: phép thử "có" của
-bước xác nhận cũng chưa có từ tiếng Việt.
+đèn. Lời được đọc bằng tiếng Anh với chủ dùng tiếng Anh, và bằng tiếng Việt
+với chủ có ngôn ngữ là "vi" (`crates/voice/src/language.rs`,
+`sign_in::allowed`); với mọi ngôn ngữ khác thì không kiểm tra. Khi không biết
+lời của request thì cũng không từ chối (từ chối nhầm lời nhờ của chính người
+dùng tệ hơn là không kiểm tra, như #6537).
+
+Với chủ dùng tiếng Việt (`sign_in::vi_may_start`), cùng các quy tắc trên,
+bằng từ tiếng Việt (tách riêng khỏi bộ từ tiếng Anh, trong các hàm và bảng
+`vi_*`):
+
+- từ đăng nhập: "đăng nhập" (`VI_SIGN_IN`), và các từ tiếng Anh ("log in",
+  "sign in" …) nói trong câu tiếng Việt; từ ghép đôi, chỉ tính khi kèm một
+  từ chỉ máy tính: "kết nối", "ghép", "liên kết", "cài đặt" (`VI_PAIRING`;
+  "kết nối wifi" hay "cài đặt báo thức" không phải đăng nhập);
+- từ chỉ máy tính: "máy" (cả "máy tính", `VI_PLACES`), cùng laptop, Mac,
+  Harness …;
+- từ từ chối (`VI_REFUSALS`): "không", "đừng", "chưa", "thôi", "khỏi", cùng
+  các từ tiếng Anh, với cùng quy tắc tối đa hai từ trước, trong cùng mệnh đề
+  ("đừng đăng nhập", "không cần đăng nhập"); cả câu bị từ chối khi bắt đầu
+  bằng một từ từ chối, hoặc có "để sau" ở bất kỳ đâu
+  (`sign_in::vi_refuses_whole`);
+- đồng ý với lời đề nghị của đèn (`sign_in::vi_plain_yes`): chỉ gồm "ừ",
+  "ừm", "có", "vâng", "dạ", "được", "ok", "làm đi", "đăng nhập đi", "đồng
+  ý", với "ạ", "nhé", "giúp", "tôi" … bên cạnh, tối đa tám tiếng, không phải
+  câu hỏi; hoặc câu trả lời có một từ đăng nhập không bị từ chối;
+- lời đề nghị của đèn được nhận ra bằng cùng bộ từ ("Máy tính chưa đăng
+  nhập. Tôi đăng nhập giúp nhé?", `sign_in::vi_offers_sign_in`);
+- hỏi lại mã ("nói lại mã đi", "đọc lại số") luôn chạy khi mã còn được giữ,
+  như mọi START.
+
+Speech-to-text có thể giữ hoặc bỏ dấu. Mỗi từ được viết có dấu; một từ nghe
+được khớp khi giống hệt, hoặc khi nó không có dấu nào thì khớp với dạng bỏ
+dấu ("dang nhap may tinh" là "đăng nhập máy tính"; `sign_in::vi_is`). Một từ
+có dấu chỉ khớp với chính nó, nên "dùng" không bao giờ là "đừng". Chữ ở dạng
+tách dấu (NFD) được ghép lại (NFC) trước (`sign_in::vi_words`).
 
 Test: `a_sign_in_starts_only_on_the_persons_ask_or_yes_to_the_offer`,
 `a_start_the_person_did_not_ask_for_is_refused_before_any_sign_in`,
@@ -371,10 +411,24 @@ Test: `a_sign_in_starts_only_on_the_persons_ask_or_yes_to_the_offer`,
 `a_sign_in_said_with_into_or_signed_starts`,
 `a_yes_with_the_offers_verb_starts_and_a_no_never`,
 `a_refusal_counts_only_where_it_governs_the_sign_in`,
-`the_blind_table_of_asks_yeses_and_refusals` (39 dòng viết chỉ từ đặc tả;
-một ngoại lệ có tên: "đừng đăng nhập" từ chủ dùng tiếng Việt được cho qua
-trong lúc phép kiểm tra tắt với tiếng Việt),
+`the_blind_table_of_asks_yeses_and_refusals` (39 dòng viết chỉ từ đặc tả và
+22 dòng tiếng Việt thêm sau, gồm cả không dấu và NFD; không còn ngoại lệ:
+"đừng đăng nhập" bị từ chối như mọi dòng khác),
 `a_vietnamese_owners_ask_code_again_and_yes_are_never_refused`.
+
+**Câu hỏi đăng nhập được kể.** Voice gửi `sign_in_asked` với `id` của lần
+đăng nhập và số request của lượt đã nói câu hỏi, khi lượt đó được nghe
+trọn. Chỉ riêng khoảng trống khi phát không chặn điều đó (#8700): một lượt
+được nghe hết (mọi từ đã phát, không ai giành lượt, mic được cho phép) và
+phần lớn đã phát (lời của nó ít nhất `MOSTLY_PLAYED_PERCENT` của những gì
+loa đã ghi, như bằng chứng của lời nhắc, #5258) thì câu hỏi tính là đã nghe,
+vì một lần thiếu dữ liệu 10-50 ms ở đầu luồng ElevenLabs đã khiến cả ba lần
+kể là "not heard whole (audio_written_with_playback_gaps_unscored)" trên
+lamp-ee17 và lần đăng nhập không bao giờ trả lời được. Chỉ câu hỏi đăng nhập
+(`sign-in-<id>-asking`) được tính như vậy; tin khác trong lượt đó vẫn là
+chưa nghe trọn, và journal ghi `the sign-in's question played through N
+gap(s), its words H of W frames written: heard (#8700)`. Test:
+`coordinator::tests::a_sign_in_question_heard_through_a_short_gap_is_heard`.
 
 ### Giữ trong bộ nhớ của người dùng (bản ghi liên kết, lát 3, `LAMP_SERVICE_RECORDS_TASKS`, bật trong sản phẩm)
 
@@ -1206,8 +1260,9 @@ lamp-tasks tự chạy script: không agent, không Harness, không prompt
   trên lamp-tasks.service): không file core (`ulimit -c 0`), 768 MiB không
   gian địa chỉ (`ulimit -v`, `SCRIPT_MEMORY_KB`, giới hạn mỗi script mà #7520
   cho script của agent gateway), 30 s thời gian CPU (`ulimit -t`,
-  `SCRIPT_CPU_SECS`: trung bình tối đa một nhân trong lần chạy, như
-  `CPUQuota=100%` của agent gateway) và độ nice 10 (`nice -n`,
+  `SCRIPT_CPU_SECS`: trung bình tối đa một nhân trong lần chạy, bằng
+  `CPUQuota=100%` mà unit của agent gateway có đến 30/11; nay gateway chỉ
+  giữ độ ưu tiên thấp) và độ nice 10 (`nice -n`,
   `SCRIPT_NICE`, như `Nice=10` của agent gateway), cho mỗi tiến trình. Cả
   lần chạy giữ tối đa 64 tiến trình và luồng (`SCRIPT_PROCESSES`, #8180),
   tính cả relay: `prlimit --nproc=64:64 --pid $$`, đặt trong user namespace
@@ -2330,14 +2385,50 @@ skill-start (`crates/tasks/src/skill_start.rs`), không bao giờ qua một file
   tối đa 240 s (`gateway::SERVING_WITHIN`, trong 14 phút của lần chạy)
   cho đến khi cổng trả lời và rồi lệnh đọc approvals của chính gateway
   thành công (`openclaw approvals get --gateway --json`, `#@fence-get` của
-  lamp-update, `gateway::Serving`), mỗi lần giới hạn 20 s. Toàn bộ
+  lamp-update, `gateway::Serving`), mỗi lần giới hạn 45 s
+  (`gateway::SERVING_READ_WITHIN`: CLI Node mất khoảng 18,4 s mỗi lần đọc
+  trên lamp-ee17, 30/11, và với giới hạn 20 s trước đây hai lần đọc liên
+  tiếp bị giết trước khi lần thứ ba phục vụ, tổng cộng 67 s); lần xem của
+  một lần giao việc bị giữ (#8105) giới hạn 50 s (`SERVING_LOOK_WITHIN`),
+  nên giữ trọn một lần đọc. Toàn bộ
   lamp-tasks chỉ có một lần đọc đang chạy: lần chạy nào thấy lần đọc của
   lần chạy khác đang chạy thì chờ nó và dùng kết quả của nó, và sau một
   lần đọc thất bại thì lần sau chờ 3 s, rồi 6, 12 và tối đa 15 s
   (`gateway::READ_EVERY`, `READ_MOST`, không bao giờ quá hạn chót của lần
   chạy), để CLI Node mà mỗi lần đọc khởi động không làm chậm chính quá
   trình khởi động của gateway trên lamp (#7174); một lần đọc thành
-  công đưa thời gian chờ về không. **Được báo trong lúc chờ (#7354):** một
+  công đưa thời gian chờ về không. Mỗi lần đọc được thử ghi journal kèm
+  kết quả và thời gian chạy ("tasks: the OpenClaw Gateway's approvals
+  read: served in 14000 ms", hoặc "not served in 45000 ms (killed at its
+  45 s bound)"); một lần xem trên lần khởi động đã được giữ, hoặc bị giữ
+  bởi khoảng cách giữa các lần đọc, không đọc và không ghi dòng nào, nên
+  gateway đã ấm thì im lặng (lamp-ee17, 30/11: một lần giao việc bị giữ
+  chờ 67 s mà không có dòng nào). **Đọc qua RPC trước (`gateway::RpcFirst`):**
+  mỗi lần đọc hỏi RPC của chính Gateway trước (`exec.approvals.get` trên một
+  phiên loopback được giữ cho lần xem sau), giới hạn 15 s và không bao giờ
+  quá hạn của lần xem (`gateway::RPC_READ_WITHIN`), tính cả lúc kết nối (mức
+  sàn 30 s cho một lần kết nối của phiên bị tắt cho lần đọc này, nên một
+  Gateway nhận kết nối mà không bao giờ chào chỉ giữ một lần xem 15 s chứ
+  không phải 30 s, phần còn lại dành cho lần đọc qua CLI). 15 s chứ không
+  phải 3 s: lần kết nối đầu sau khi khởi động chậm trên Gateway bị giới hạn
+  CPU, và 3 s đã hết giờ hai lần trên lamp-ee17 (1/12, giới hạn CPU mặc
+  định), đẩy task đầu tiên sang lần đọc qua CLI (giữ ~70 s);
+  khi Gateway đã phục vụ thì nó trả lời trong vài mili giây. Phiên đọc này
+  không nhận lời hỏi phê duyệt: phiên của chính task trả lời chúng. Một lần đọc nó phục vụ được ghi một dòng "tasks: the
+  OpenClaw Gateway's approvals read over RPC: served in 206 ms" (lamp-ee17,
+  30/11; 2505 ms khi gateway bị giới hạn CPU 1 s). Chỉ khi nó thất bại mới
+  chạy lần đọc qua Node CLI ở trên, kèm một dòng "tasks: the OpenClaw
+  Gateway's approvals read over RPC: <why>; the CLI read". Một lệnh dừng
+  trong lúc đọc qua RPC kết thúc lần xem ngay (HOLD của #9197, 1/12: trước
+  đó lần xem chờ hết lần đọc, 14,9 s sau lệnh dừng): lần đọc chạy trên
+  thread riêng (`tasks-rpc-read`, giữ phiên loopback), còn lần xem chờ câu
+  trả lời và kiểm tra lệnh dừng mỗi 20 ms (`gateway::RPC_CANCEL_EVERY`, như
+  lần đọc qua CLI kiểm tra tiến trình con). Lần xem bị dừng không chạy lần
+  đọc qua CLI và không bao giờ được tính là sẵn sàng; nó ghi "tasks: the
+  OpenClaw Gateway's approvals read over RPC: stopped after <ms> ms". Lần
+  đọc bị bỏ lại chỉ chạy tiếp tới giới hạn của chính nó, và câu trả lời
+  của nó không bao giờ được dùng cho lần xem sau. Thread kết thúc cùng
+  probe, sau lần đọc đang chạy. **Được báo trong lúc chờ (#7354):** một
   lần chạy người dùng vừa hỏi bằng giọng nói được giao kèm
   `"tell_getting_ready": true` (lamp-skills, `task::asking_getting_ready`;
   lamp-tasks bỏ trường này khỏi dòng trước khi đọc,
@@ -2434,36 +2525,53 @@ skill-start (`crates/tasks/src/skill_start.rs`), không bao giờ qua một file
   vòng có gateway đang chạy, lamp-update thêm lại mục của `main` (mục đã
   có thì không bị ghi lại), nên một lần khôi phục cài đặt gốc xoá exec
   approvals của OpenClaw sẽ có lại mục này. Một lần gateway (khởi động
-  lại) không chờ vòng đó (#7280): ngay sau lần đọc approvals xác nhận một
-  lần khởi động gateway mới (`gateway::Serving`, ở trên), trước khi giao
-  việc của lần chạy đầu tiên, lamp-tasks chạy đúng lệnh thêm đó
-  (`openclaw approvals allowlist add --gateway --agent main
-  /usr/local/lib/lampos/skill-start`, `gateway::ALLOWLIST_ADD`, dưới
-  quyền `lampos` với môi trường của lần đọc, giới hạn 60 s: trên
-  lamp-c0a4 một gateway vừa khởi động lại trả lời các RPC approvals mất
-  tới 12 s mỗi lần và một lệnh thêm đã vượt giới hạn 20 s trước đây). Lần khởi
-  động mà danh sách đã có mục thì không ghi gì, và các lần chạy sau trên
-  cùng lần khởi động không chạy lệnh thêm. Mỗi lệnh thêm được ghi journal
-  kèm kết quả và thời gian chạy ("tasks: the OpenClaw Gateway's allow-list
-  add for /usr/local/lib/lampos/skill-start succeeded in 840 ms"). Lệnh thêm thất bại hoặc chạm
-  giới hạn được thử lại một lần ngay, trên cùng lần khởi động, với cùng
-  giới hạn; lần thử thứ hai thành công được ghi journal ("tasks: the
-  OpenClaw Gateway's allow-list add for /usr/local/lib/lampos/skill-start
-  succeeded on its second try in 61200 ms (the first: exit 1)", hoặc "killed at its
-  60 s bound") và lần khởi động được giữ. Cả hai lần kết thúc trước mốc
-  muộn hơn giữa giới hạn chờ gateway của chính lần chạy và 60 s kể từ khi
-  lệnh thêm bắt đầu: lần xem của một lần giao việc bị giữ (25 s) đã dùng
-  13 đến 18 s cho lần đọc trên lamp-ee17 (27/11), và riêng phần còn lại
-  đã giết mọi lệnh thêm ("the first: stopped, the second: past the run's
-  bound"), nên lần khởi động không bao giờ được giữ và mọi lần giao việc
-  đều bị giữ trọn một lần xem. Lệnh thêm gồm một lần khởi động CLI Node,
-  một `exec.approvals.get`, và một `exec.approvals.set` khi chưa có mục
-  (mỗi RPC theo timeout mặc định 30 s của CLI); trên lamp-c0a4 lệnh thêm
-  mất 10,5 đến 19,3 s. Lệnh thêm thất bại cả hai lần được ghi
-  journal ("tasks: the OpenClaw Gateway's allow-list add for
-  /usr/local/lib/lampos/skill-start did not succeed in 120000 ms (the
-  first: …, the second: …); the next run tries again") và không giữ lần chạy lại, nhưng lần khởi động không được giữ,
-  nên lần chạy sau đọc và thêm lại. Với
+  lại) không chờ vòng đó (#7280): khi lần đọc approvals xác nhận một lần
+  khởi động gateway mới (`gateway::Serving`, ở trên), lamp-tasks chạy
+  đúng lệnh thêm đó (`openclaw approvals allowlist add --gateway --agent
+  main /usr/local/lib/lampos/skill-start`, `gateway::ALLOWLIST_ADD`, dưới
+  quyền `lampos` với môi trường của lần đọc) trên một luồng riêng
+  (`gateway::Adds`). Lần xem không chờ nó: lần khởi động được giữ ngay,
+  nên một tác vụ thường (một lần giao việc bị giữ, #8105, hoặc một tác vụ
+  nói) đi ngay khi lần đọc phục vụ; trên lamp-ee17 (30/11) một tác vụ
+  thường bị giữ 82 s, 15 s cuối cho một lệnh thêm mà chỉ lần khởi động
+  kỹ năng cần. Toàn bộ lamp-tasks có tối đa một lệnh thêm đang chạy, và
+  nó chạy một lần cho mỗi lần khởi động gateway (inode của socket đang
+  lắng nghe): lần khởi động đã thêm thành công thì không thêm lại, còn
+  gateway khởi động lại (socket mới) thì thêm lại. **Lần khởi động kỹ
+  năng chờ nó:** trước khi giao lần chạy của một kỹ năng OpenClaw (sau
+  lần chờ gateway, `skill_task`; và trong lượt kỹ năng của phiên trực
+  tiếp, `direct::skill_turn`), lệnh thêm đang chạy được chờ, tối đa 60 s
+  và không bao giờ quá hạn chót hay lệnh dừng của lần chạy
+  (`gateway::skill_start_add_wait`), nên kỹ năng đầu tiên khởi động ngay
+  sau một lần khởi động gateway không gặp danh sách còn thiếu mục; lần
+  chờ được ghi journal ("tasks: a skill's start waited 9000 ms for the
+  OpenClaw Gateway's allow-list add for /usr/local/lib/lampos/skill-start",
+  kèm ", and goes on before it ended" khi chạm giới hạn). Một lần make
+  không chạy launcher và không chờ. Lệnh thêm giới hạn 60 s
+  (`gateway::ADD_WITHIN`) kể từ khi bắt đầu, tính chung cả hai lần thử:
+  trên lamp-c0a4 một gateway vừa khởi động lại trả lời các RPC approvals
+  mất tới 12 s mỗi lần và một lệnh thêm đã vượt giới hạn 20 s trước đây.
+  Lần khởi động mà danh sách đã có mục thì không ghi gì. Mỗi lệnh thêm
+  được ghi journal kèm kết quả và thời gian chạy ("tasks: the OpenClaw
+  Gateway's allow-list add for /usr/local/lib/lampos/skill-start
+  succeeded in 840 ms"). Lệnh thêm thất bại hoặc chạm giới hạn được thử
+  lại một lần ngay, trong cùng 60 s đó; lần thử thứ hai thành công được
+  ghi journal ("tasks: the OpenClaw Gateway's allow-list add for
+  /usr/local/lib/lampos/skill-start succeeded on its second try in
+  31200 ms (the first: exit 1)", hoặc "killed at its 60 s bound"). Lệnh
+  thêm gồm một lần khởi động CLI Node, một `exec.approvals.get`, và một
+  `exec.approvals.set` khi chưa có mục (mỗi RPC theo timeout mặc định
+  30 s của CLI); lệnh thêm mất 10,5 đến 19,3 s trên lamp-c0a4 và khoảng
+  15 s trên lamp-ee17. Lệnh thêm thất bại cả hai lần được ghi journal
+  ("tasks: the OpenClaw Gateway's allow-list add for
+  /usr/local/lib/lampos/skill-start did not succeed in 60000 ms (the
+  first: …, the second: …); the next look tries again") và không giữ gì;
+  lần xem gateway tiếp theo (của một lần giao việc bị giữ, hay lần chờ
+  của bất kỳ lần chạy nào) bắt đầu lại nó, nhưng không trong vòng 30 s
+  sau lần thất bại trên cùng lần khởi động gateway
+  (`gateway::ADD_RETRY_AFTER`), nên các lần giao việc bị giữ được xem mỗi
+  giây không chạy lệnh thêm nối tiếp nhau; gateway khởi động lại được thêm
+  ngay, và một lần thành công xoá khoảng cách này. Với
   `tools.exec.mode: "ask"` mặc định của OpenClaw (quyền công cụ của V1
   tắt), nếu không có mục này thì exec của một lượt không giao diện bị từ
   chối. Khi quyền công cụ của V1 bật (#7245, `security: "full"`, `ask:
@@ -3410,7 +3518,14 @@ Khi công tắc bật và đã có phiên:
   một lượt đang chạy) hoặc khi engine của nó là mặc định của đèn, nên agent
   của chính đèn sẵn sàng trong khoảng 2 s sau khi gateway của nó lên. Một lần
   khởi chạy bắt đầu chờ sẽ đánh thức luồng bơm đang nghỉ giữa các lần thử, và
-  nó nhìn ngay. Khi đã sẵn sàng và rảnh, nó nhìn lại mỗi 30 s. Pane của một phiên
+  nó nhìn ngay. Backoff kết nối lại của chính phiên (1, 2, 4 ... 30 s sau mỗi
+  lần kết nối bị từ chối, trong `lamp_agent_gateway`) bị giữ trong cùng giới
+  hạn: trước mỗi lần nhìn, luồng bơm báo cho nó `direct::retry_most`
+  (`AgentSession::set_backoff_most`), nên khi engine của nó là mặc định của
+  đèn, hoặc có việc đang chờ, một lần kết nối bị từ chối không bao giờ đẩy lần
+  quay số kế tiếp xa hơn 2 s; của agent kia vẫn là 30 s. "Retry after" của
+  chính gateway và lần thử lại 1 s sau một lần bắt tay chậm không bị giới hạn
+  này. Khi đã sẵn sàng và rảnh, nó nhìn lại mỗi 30 s. Pane của một phiên
   (`LAMP_TASKS_ONE_SESSION`) không được mở, vì nó chỉ nhận lượt của OpenClaw.
 - **Việc nói ra.** Một việc OpenClaw cho chính máy của đèn, không nêu tên phiên,
   được xếp hàng trong phiên trực tiếp và trả lời `joined` với agent id riêng:
@@ -3573,6 +3688,55 @@ Khi công tắc bật và đã có phiên:
   nhắn và 127k token mà không xoay vòng với ngưỡng cũ 150k token). Không có
   đồng bộ lại hay nhận lại nào sau một lần đặt lại hoặc lamp-tasks khởi động
   lại.
+- **Xoay vòng khi đèn rảnh.** Xoay vòng (một cuộc trò chuyện mới cho agent;
+  bộ nhớ của agent và dữ liệu của đèn được giữ nguyên) trước đây chỉ diễn ra
+  lúc bắt đầu việc tiếp theo, và việc đó phải chờ nó. Giờ luồng bơm còn kiểm
+  ở lần nhìn khi rảnh, mỗi 30 s (`IDLE_READY_EVERY`): khi gateway sẵn sàng,
+  không có lượt nào đang chạy, không có lượt nào trong hàng chờ, không có lần
+  `reset()` nào đang chạy và không có khoảng dừng nào của một lần thất bại
+  còn chờ, và phiên giữ lại đã chạm ngưỡng của engine cho một việc
+  (`direct::near_limit`, như lúc bắt đầu một lượt: kích thước do chính gateway
+  đếm ở 85 % ngữ cảnh, 108.800 token của 128k, hoặc hơn 150 tin nhắn; với
+  Hermes còn thêm mốc chặn 40 lượt), nó xoay vòng ngay, trên luồng riêng của
+  lần đặt lại (`rotate_if_full_while_idle`). Lần kiểm lúc bắt đầu lượt vẫn ở
+  lại làm chốt chặn. Một lần bận, hết giờ hay gateway chưa lên chờ hết khoảng
+  dừng 1 s (`BUSY_RETRY`) rồi được xem lại ở một lần nhìn khi rảnh sau đó,
+  không bao giờ lặp liên tục; lần bị gateway từ chối thì không thử lại khi
+  rảnh cho đến khi một lần đặt lại trả lời. Một lần đã trả lời thì không
+  chạy lại cho đến khi một lượt được gửi, nên kích thước vẫn đọc là đầy sau
+  đó không bao giờ làm xoay vòng ở mỗi lần nhìn khi rảnh. Journal: `tasks: direct: <engine>: the kept session is full while the
+  lamp is idle: rotated now, not at the next task`, rồi `tasks: direct: a
+  fresh conversation for an idle rotation (a full conversation), about N
+  tokens and M turns in the last`, hoặc khi thất bại `tasks: direct: the kept
+  session not reset for an idle rotation (a full conversation): <error>;
+  nothing sent until a reset answers`.
+- **Đặt lại chậm.** OpenClaw lưu trữ bản ghi cũ trước khi trả lời
+  `sessions.reset`: 20,4 s cho một bản ghi lớn trên lamp-ee17 (30/11 16:29).
+  Client chờ câu trả lời đó 60 s (`openclaw::RESET_WITHIN`), không phải giới
+  hạn lời gọi 10 s. Lần đặt lại (của xoay vòng hay của phiên hỏng) chạy trên
+  luồng riêng, không phải luồng bơm, và không gửi gì cho đến khi nó trả lời:
+  một lần gửi khi nó còn chạy đã bị từ chối, và việc không bao giờ được trả
+  lời. Trong lúc nó chạy, việc mới vẫn được nhận ngay, tiến độ vẫn đọc được
+  ngay, và quá 5 s mà có lượt đang chờ thì hook getting-ready được báo một lần
+  cho mỗi lần thử đặt lại ("the agent is starting a fresh conversation");
+  trong sản phẩm hook đó chỉ ghi một dòng journal (#8237), nên người dùng
+  không nghe thấy gì trong lúc đặt lại. Lần đặt lại bị gateway từ
+  chối (không bận, không hết giờ, gateway đang lên) không bao giờ làm lượt
+  thất bại: lượt được gửi vào phiên được giữ như hiện có, như trước khi lần
+  đặt lại chạy ngoài luồng bơm. Lần đặt lại bận hoặc hết giờ thì không gửi gì
+  trong lượt bơm đó: lượt chờ 1 s (`BUSY_RETRY`) rồi
+  xoay vòng được thử lại; với xoay vòng, mỗi lần thất bại tính là một trong 4
+  lần gửi của lượt. Vì vậy một lần đặt lại bỏ cuộc ở 60 s, rồi ba câu trả lời
+  bận, làm lượt kết thúc `failed` khoảng 63 s sau khi xoay vòng bắt đầu.
+  Gateway chưa lên thì chờ như một lần gửi.
+- **Gateway bận.** Hai câu trả lời của gateway khi một lần đặt lại đang chạy
+  nghĩa là "thử lại", không phải phiên hỏng: `UNAVAILABLE ... another
+  lifecycle mutation in progress; try again`, và `INVALID_REQUEST
+  SessionMutationAuthorizationChangedError: session changed before chat.send;
+  retry`. Client trả chúng về là `Error::Busy`, chỉ khớp theo đúng các chữ đó.
+  Lần gửi hay đặt lại bị bận được thử lại sau 1 s (`BUSY_RETRY`), tối đa 4 lần
+  gửi cho lượt. Nó không đặt lại phiên, không tính vào phiên hỏng, và không
+  bao giờ bắt đầu một lần nhìn sẵn sàng, nên backoff kết nối lại giữ nguyên.
 - **Đóng.** Khi kho đóng một lượt trực tiếp còn đang chạy, lượt đó được hủy trên
   gateway (`chat.abort`); lượt đã kết thúc thì không còn gì.
 - **`ps` của Harness thất bại.** Các dòng trực tiếp vẫn được đưa ra, nên tracker
@@ -3583,7 +3747,8 @@ Journal: `tasks: direct: OpenClaw's gateway is ready, the kept session open`
 `tasks: direct: <why>` khi chưa sẵn sàng, `tasks: direct: run <run> had no
 event in <s> s and is stuck; ended, the next turn goes on`, và `tasks: direct:
 a fresh conversation for <id> (a full conversation | a broken session), about
-<n> tokens and <m> turns in the last`.
+<n> tokens and <m> turns in the last`, hoặc `tasks: direct: the kept session
+not reset for <id> (...): <error>; nothing sent until a reset answers`.
 
 #### Nói thẳng với Hermes (`LAMP_TASKS_HERMES_DIRECT=on`, bật trong sản phẩm)
 
@@ -3627,8 +3792,10 @@ agent. Please ask again."), mang trong câu trả lời của lần quan sát (t
 `failed`) như lời của một lần gateway rớt, nên tin việc bị dừng của voice nói
 nó; một lượt chạy kỹ năng thất bại với lời đó. Lượt đang chạy cũng được huỷ
 trên gateway của nó, cố gắng hết mức, trên một luồng riêng. Phiên của mặc định
-mới thôi tin lần "sẵn sàng" cuối, được đánh thức và nhìn gateway của nó ngay,
-rồi tối đa mỗi 2 s; lần đọc mặc định của các engine nói
+mới thôi tin lần "sẵn sàng" cuối, quên backoff kết nối lại mà các lần kết nối
+bị từ chối đã làm tăng khi gateway còn tắt (`AgentSession::reset_backoff`; tới
+30 s, nên một gateway sẵn sàng lúc 15:40:01 chỉ được thấy sẵn sàng lúc
+15:40:12), được đánh thức và nhìn gateway của nó ngay, rồi tối đa mỗi 2 s; lần đọc mặc định của các engine nói
 `"gateway":"switching"` cho tới khi nó trả lời, rồi `"ready"`. Nhật ký ghi
 `tasks: direct: agent switch started: <cũ> to <mới>; ...` và `tasks: direct:
 agent switch: <mới> is ready, <ms> ms after the switch`. Một việc không còn giữ
@@ -3805,6 +3972,248 @@ một phiên giả (`<kịch bản>::openclaw`, `<kịch bản>::hermes`): giao 
 ngưỡng ngữ cảnh và ngưỡng dự phòng theo lượt, lời giao launcher, bước chờ
 phiên của chính nó sẵn sàng. Chưa chạy trên đèn: toàn bộ đường này (chưa có
 hàng kiểm tra trên đèn Hermes).
+
+#### Người dùng dừng một việc đang chạy (`stop`)
+
+Câu "dừng việc đó" của giọng nói là op `stop` của phần tasks:
+`{"op":"stop","guard":<guard>,"id":<id của việc>}`, được bảo vệ như `cancel`
+(id của kho, một revision, một request id mới), chỉ trên socket của giọng
+nói (xem bên dưới). Khác mọi thay đổi khác, revision của nó có thể đã cũ:
+các lần xem và tiến độ của một việc trực tiếp đang chạy đẩy revision lên vài
+giây một lần, nên guard giọng nói vừa đọc thường đã cũ khi nó dừng việc. Một
+lần dừng gọi việc bằng id và có cùng ý nghĩa dù giữa chừng có gì thay đổi, và
+mỗi kết quả bên dưới được đọc từ việc như nó đang là, nên không bao giờ bị từ
+chối `conflict`. Id của kho và request id vẫn được kiểm: guard của kho khác là
+`bad_guard`, và đúng request đó gửi lại nhận receipt của nó (giữ ở revision
+mà nó có hiệu lực), không bao giờ là thay đổi thứ hai. Câu trả lời là phong bì `ok` thông thường
+với `{"id":<id>,"stop":<kết quả>}`, có cả ở cấp ngoài cùng và trong `data`:
+
+| `stop` | Khi nào | Điều đã xảy ra |
+|---|---|---|
+| `stopped` | Một việc trực tiếp (OpenClaw hoặc Hermes của chính đèn, mục này) đang chạy, hoặc còn xếp hàng an toàn trong phiên trực tiếp | Bị hủy trên gateway của nó (`chat.abort` của OpenClaw, `POST /v1/runs/{id}/stop` của Hermes) và engine đã xác nhận: lần chạy kết thúc ở trạng thái đã hủy (`Outcome::Aborted { confirmed: true }`). Việc còn xếp hàng an toàn ở đây (không có lần gửi nào đang diễn ra, không có lần gửi nào có thể đã tới gateway) thì bị bỏ và không bao giờ được gửi. Việc kết thúc ở `stopped` |
+| `unconfirmed` | Lệnh hủy đã được gửi, nhưng không có kết thúc được xác nhận nào trong `direct::STOP_CONFIRM_MOST` (30 s); hoặc adapter thôi theo dõi lần chạy mà engine không báo kết thúc (`Outcome::Aborted { confirmed: false }`) | Không có kết thúc được xác nhận thì không đánh dấu gì: việc vẫn đang chạy (`working`, không bao giờ `stopped`), lần chạy vẫn được theo dõi, và một lần dừng sau sẽ thử lại. Journal: `tasks: <id>: the person's stop was sent; no confirmation in <s> s, left to its engine`. Chỉ khi adapter thôi theo dõi thì việc mới kết thúc, ở `stopped` mà không có `stopped_by_person` (bên dưới) |
+| `unresolved` | Một việc trực tiếp mà lần gửi có thể đã tới gateway, và không biết lần chạy nào của nó để hủy (Hermes, bên dưới) | Không gửi gì tới engine. Việc vẫn đang chạy (`working`), phiên không gửi lượt nào khác cho tới khi nó được giải quyết hoặc hết hạn, và hỏi dừng lại thì trả lời `unresolved` ngay |
+| `not_started` | Đã chuẩn bị, hoặc đang xếp hàng chờ giao | Bị bỏ như `cancel` bỏ (`cancelled`), không bao giờ được giao; cùng request đó gửi lại nhận cùng câu trả lời |
+| `remote` | Harness đang giữ nó trên máy tính khác (máy tính đã ghép đôi, hoặc một lần giao tới máy đó còn đang được tạo) | Không gửi gì: đèn không thể dừng nó từ đây |
+| `cannot_stop` | Agent của chính đèn mà không có phiên trực tiếp nào sở hữu công việc của nó (công tắc trực tiếp tắt, một phiên có tên, vốn đi qua Harness và không bao giờ qua đường trực tiếp, hoặc lần chạy trực tiếp của nó không còn ở đây, đã bị dọn hoặc từ trước một lần khởi động lại), và chưa đọc được kết thúc nào; hoặc còn đang được tạo | Không gửi gì: đèn không dừng được nó, và không bao giờ nói nó ở trên máy tính hay đã xong. Chỉ thiếu mục trực tiếp thì không bao giờ được coi là đã kết thúc (P2 6 của Reviewer trên #8996) |
+| `not_running` | Không có việc đó, hoặc nó đã kết thúc (đã trả lời, thất bại, đã dừng, đã chuyển tiếp) | Không thay đổi gì |
+
+Một việc đang được giao ngay lúc đó (`attempting`, hoặc một lần bắt đầu đang
+được kiểm tra) bị từ chối với `busy`: hỏi lại một lát sau, nó sẽ có một trong
+các kết quả ở trên.
+
+Thời gian chờ engine xác nhận bị giới hạn bởi `direct::STOP_CONFIRM_MOST`
+(30 s). Nếu gateway từ chối lệnh hủy (kết nối bị đứt), lần dừng trả lời
+`unconfirmed` ngay và lượt đó không còn là việc người dùng dừng: một lần hủy
+tự nó về sau kết thúc là `direct::End::Aborted`, được kể như mọi kết thúc
+khác, không bao giờ như lần dừng của người dùng. Một lần chờ chỉ hết giờ thì
+lệnh hủy vẫn là của người dùng. Xác nhận đến muộn, hoặc đến khi một lần dừng
+khác của cùng lượt đó vẫn đang chờ, kết thúc lượt là `direct::End::Stopped`
+(`stopped_by_person`), không bao giờ là `Aborted` (P3 2 của Reviewer-lead trên
+#8996). Một lần dừng sau mà lệnh hủy bị gateway từ chối không lấy lại điều
+đó: khi lệnh hủy của một lần dừng đã được nhận (`stop_taken`), kết thúc của
+lượt vẫn là của người dùng (P3 của Reviewer trên #8996). Lệnh hủy mà câu trả
+lời bị mất hoặc hết giờ (`Error::Lost`, `Error::TimedOut`) không phải là từ
+chối: nó có thể đã tới, nên được tính là đã nhận và lần dừng tiếp tục chờ kết
+thúc của lần chạy; kết thúc đã xác nhận sau đó là `stopped_by_person` (P3 của
+Reviewer tại fd437915c4). Chỉ lỗi khác (`Refused`, `NotReady`, `UnknownRun`, …)
+mới là từ chối.
+
+**Đã xác nhận, chưa, hay bị bỏ.** Adapter cho biết chính engine có kết thúc
+lần chạy bị hủy hay không: `Outcome::Aborted { confirmed }`. OpenClaw chỉ đóng
+một lần chạy là đã hủy khi gateway của nó nói vậy (`confirmed: true`). Lệnh
+hủy của Hermes là `POST /v1/runs/{id}/stop` rồi một lần settle
+(`hermes::Config::settle`, 30 s): `run.cancelled`, trạng thái `cancelled`,
+hoặc lần chạy không còn trên server (`404`) là đã xác nhận. Settle hết giờ khi
+server vẫn nói `stopping` thì không phải là kết thúc: lần chạy vẫn mở và vẫn
+được theo dõi, nên kết thúc sau này của nó (bị hủy, trả lời hay thất bại) vẫn
+được đọc, và một lệnh hủy sau sẽ hỏi lại server (P2 3 của Reviewer trên
+#8996). Lần dừng trả lời `unconfirmed` và lượt vẫn đang chạy (`working`), nên
+lần dừng thứ hai là một lần thử nữa, không bao giờ là `not_running`, và tin
+của nó trên giọng nói vẫn được kể. Chỉ kết thúc tại chỗ của một lần reset là
+bị bỏ (`confirmed: false`): adapter thôi theo dõi lần chạy, mà có thể vẫn
+đang chạy ở đó. Lần dừng của người dùng với một lần chạy mà adapter đã bỏ trả
+lời `unconfirmed`, và lượt kết thúc là `direct::End::Aborted`: trạng thái
+`stopped` không có `stopped_by_person`, nên tin của nó được kể như mọi việc đã
+dừng khác, không bao giờ như lần dừng đã xác nhận của người dùng (P2 2 của
+Reviewer trên #8996).
+
+**Lần dừng trong lúc lượt đang được giao.** Một lượt chỉ xếp hàng an toàn
+khi không có lần `send` nào của nó đang diễn ra (`sending`) và không có lần
+gửi nào trước đó có thể đã tới gateway (`maybe_taken`: lần gửi hết giờ hoặc
+kết nối bị đứt). Lần dừng một lượt không xếp hàng an toàn không bao giờ bỏ
+nó đi mà không kiểm (P2 3 của Reviewer trên #8996): nó được đánh dấu là của
+người dùng (`stop_asked`) và pump xử lý nó, không bao giờ gửi lại nó. Lần gửi
+đang diễn ra mà sau đó bắt đầu một lần chạy: lần chạy đó bị hủy cho lần dừng.
+Lần gửi thất bại mà có thể đã được nhận: lần giao tiếp theo
+(`Direct::hand_over_stopped`) lấy lần chạy mà phiên đang theo dõi cho nó
+(`AgentSession::known`, đã kết thúc hay chưa, một lần tra không bao giờ gửi) và
+hủy nó. Lần chạy mà phiên đã có kết thúc (một câu trả lời OpenClaw tới qua
+event link trước, không còn trong `running`) chỉ được nhận lại và giữ kết thúc
+đó: câu trả lời được kể, lần hủy là lần dừng của người dùng (P2 2 của Reviewer
+tại fd437915c4). OpenClaw đăng ký mỗi lần chạy dưới khóa
+riêng của nó (`idempotencyKey`) trước khi gửi, nên lần chạy có câu trả lời hết
+giờ vẫn được theo dõi và bị hủy bằng khóa đó (`chat.abort`, không bao giờ bắt
+đầu lần chạy nào). Hermes chỉ theo dõi lần chạy mà `POST /v1/runs` đã được trả
+lời, và không có cách tra theo `Idempotency-Key` mà không tạo lần chạy: một
+POST thứ hai với khóa đó sẽ bắt đầu chính lần chạy người dùng đã dừng nếu lần
+đầu chưa từng tới server (idempotency chặn lần chạy thứ hai, không chặn lần
+đầu; P2 2 của Reviewer trên #8996). Vì vậy, khi không theo dõi lần chạy nào sau
+một lần gửi có thể đã được nhận, lần dừng được để ở trạng thái chưa giải quyết
+(`Run::unresolved_since`): không gửi gì, lần dừng trả lời `unresolved`
+(`direct::Stop::Unresolved`: không có gì tới engine), lượt đọc là `working`
+(không xếp hàng, cũng không kết thúc), và hỏi dừng lần nữa thì trả lời
+`unresolved` ngay. Lần chạy có thể vẫn đang diễn ra trong cuộc hội thoại được
+giữ mà không được theo dõi, nên trong lúc đó phiên không gửi lượt nào khác
+(mỗi lần một lượt). Quá giới hạn kẹt (`STUCK_AFTER`, 5 phút) mà không nghe gì
+về lần chạy, nó không còn được theo dõi: `direct::End::Abandoned`, không rõ
+kết thúc, không bao giờ là đã dừng hay đã xong (P2 1 của Reviewer tại
+fd437915c4). Nó đọc là `failed` với lời cuối `direct::LOST_TRACK` ("I lost
+track of this task after you asked me to stop it, so it may still be
+running. Please check on it."), tin của nó kể lời đó, và hỏi dừng lại thì trả
+lời `unresolved`, không bao giờ là `not_running`; lượt tiếp theo được gửi. Lần chạy mà server đã tạo (nếu có) có thể vẫn chạy ở đó mà không ai theo
+dõi, và kết quả của nó bị mất: adapter không dùng route Hermes nào liệt kê
+các lần chạy hay tìm lần chạy theo phiên (các route v0.22.2 đã ghim mà
+`hermes::fake` mô phỏng chỉ theo id lần chạy), nên không có gì tìm ra nó.
+Trong `direct::UNRESOLVED_GRACE` (60 s) sau lần hết hạn đó, một lần gửi bị từ
+chối được giữ lại và thử lại mỗi `direct::REFUSED_HELD_FOR` (2 s), không bao
+giờ tính là phiên hỏng và không bao giờ reset cuộc hội thoại được giữ, vì lần
+chạy không được theo dõi có thể vẫn đang kết thúc (phiên được giữ là trên
+hết). Lần gửi mà gateway
+chưa sẵn sàng nhận, hoặc từ chối, khi không có lần gửi nào trước đó có thể đã
+được nhận: kết thúc `stopped` ngay. Phiên được giữ không bao giờ bị reset vì
+các lần gửi bị từ chối của một lượt đã dừng. Lần dừng chờ việc đó trong chính
+giới hạn của nó: lệnh hủy được xác nhận là `stopped`; quá giới hạn thì
+`unconfirmed`, và lệnh hủy đến sau vẫn kết thúc lượt là của người dùng.
+
+**Lần dừng giữa lúc pump chọn lượt và lúc gửi.** Pump chọn lượt xếp hàng tiếp
+theo khi giữ khóa của các lượt, nhả khóa, rồi mới giao nó. Lần giao nhận lượt
+(`sending`) trong cùng khóa với việc kiểm rằng lượt vẫn đang xếp hàng và chưa
+kết thúc, nên một lần dừng xen giữa đã bỏ nó và trả lời `stopped` không bao
+giờ bị theo sau bởi một lần gửi, còn lần dừng sau khi đã nhận lượt thì chờ lần
+gửi như trên (P2 1 của Reviewer trên #8996). Lượt đã nhận mà rốt cuộc không
+được gửi thì vẫn xếp hàng và được nhả ra (xóa `sending`): lượt chờ lần reset
+của một cuộc hội thoại đầy (lần xoay vòng, trên luồng riêng) và lượt bị gateway
+trả lời bận (thử lại sau `BUSY_RETRY`). Một lần dừng trong lúc nó chờ ở đó bỏ
+nó ngay, `stopped`, và nó không bao giờ được gửi
+(`a_stop_while_its_turn_waits_on_a_rotation_drops_it_at_once`).
+Lượt mà người dùng đã dừng không bao giờ bị kết thúc như một lỗi của chính nó
+(P3 1 của Fifth trên #9385). Lần gửi cuối của nó bị trả lời bận thì nó chờ
+`BUSY_RETRY` rồi pump xử lý như trên, `stopped`
+(`a_stop_during_the_last_busy_send_is_the_persons`). Quá `QUEUED_MOST` mà
+gateway chưa sẵn sàng thì nó kết thúc `stopped` khi chưa lần gửi nào có thể
+đã tới gateway, ngược lại lệnh dừng của nó để ở trạng thái chưa rõ
+(`a_stop_of_a_maybe_taken_turn_past_the_queued_bound_is_unresolved`); lần gửi
+của nó còn đang chạy thì chính lần gửi đó xử lý. Trước đây cả hai trường hợp
+kết thúc nó là failed và lệnh dừng trả lời `not_running`.
+
+**Lệnh hủy của lần dừng đi trước lần chờ tiếp theo của pump.** Pump giữ phiên
+trong mỗi lát chờ và lấy lại nó ngay sau đó; khóa của phiên không công bằng,
+nên lệnh hủy của một lần dừng có thể phải chờ sau nó nhiều giây (ARM64 CI trên
+#8996: 5 s). Lệnh hủy của lần dừng đang chờ phiên (`stops_waiting`) được cho
+vào trước lần chờ tiếp theo của pump (tối đa 1 s).
+
+Kho trả lời ngay rằng việc thuộc phiên trực tiếp (`stopping`, giọng
+nói không bao giờ thấy); sau đó owner của service giao lần dừng cho một luồng
+riêng (`direct::stop_finish`), nên kho và pump của phiên trực tiếp không bao
+giờ phải chờ. Mỗi việc chỉ có một lần dừng đang chạy: một lần dừng khác của
+cùng việc đó trong lúc ấy trả lời `unconfirmed` ngay, không có luồng hay lệnh
+hủy riêng. `Direct::stop` cũng gửi lệnh hủy trên
+một luồng riêng và chờ kết thúc của lần chạy trên danh sách lượt của phiên mà
+không giữ phiên hay bất kỳ khóa nào, tối đa bằng giới hạn đó. Socket cho một
+`stop` tới `runtime::STOP_REQUEST_DEADLINE` (32 s) thay vì 1,1 s thông thường,
+nên client gọi `stop` phải chờ được lâu như vậy. Lần chờ đó không bao giờ giữ
+một trong các `runtime::WORKERS` (4) của socket: câu trả lời của lần dừng được
+chờ và ghi trên một luồng riêng, nên worker phục vụ client kế tiếp ngay, và
+các request khác (`tasks_now`, `status`, `confirm`, `claim_speech`) không bao
+giờ phải chờ sau một lần dừng. Tối đa `runtime::MOST_STOP_REPLIES` (4) câu trả
+lời dừng được chờ cùng lúc; quá số đó lần dừng bị từ chối `busy` ngay (P2 của
+Reviewer-lead trên #8996).
+
+`stop` là op tin cậy: chỉ socket của giọng nói (`voice.sock`) nhận nó. Socket
+request từ chối nó với `untrusted`, nên không client nào khác ở đó, kể cả
+Actions của model, hủy được việc đang chạy (P3 3 của Reviewer-lead trên
+#8996).
+
+Lần dừng một việc mà lần dừng của người dùng đã kết thúc trả lời `stopped`.
+Nhờ vậy cùng lần dừng đó hỏi lại sau khi câu trả lời hết giờ (giọng nói hỏi
+lại khi kho chưa chắc chắn) được báo đúng điều nó đã làm, không bao giờ là
+`not_running` (P3 1 của Reviewer-lead trên #8996). Câu trả lời của một lần
+dừng trực tiếp đến từ luồng riêng của nó và không bao giờ được giữ làm receipt
+của kho, nên nó được đọc từ việc: kết thúc của nó trong phiên trực tiếp
+(`direct::End::Stopped`), hoặc observation `stopped` với `stopped_by_person`.
+
+Một lần dừng chạy đua với kết thúc tự nhiên của lần chạy chỉ để lại một kết
+thúc: kết thúc đầu tiên lần chạy nhận được là kết thúc được giữ (`run.end`
+chỉ được đặt một lần). Khi lệnh hủy được xác nhận trước, lượt kết thúc là
+`direct::End::Stopped`; khi lần chạy đã trả lời hoặc thất bại trước, kết thúc
+đó được giữ và lần dừng trả lời `not_running`; một câu trả lời đến muộn sau
+khi dừng không thay đổi gì.
+
+Lần chạy do người dùng dừng được đọc vào kho thành một observation có trạng
+thái `stopped` và câu trả lời `stopped_by_person` (`direct::STOPPED_BY_PERSON`,
+một mã, không bao giờ là lời để nói). "Tasks now" ghi nó là `state:"stopped"`
+với `"reason":"stopped_by_person"`, và bản ghi công việc của nó là
+`state:"stopped"`, `done:true`, `"reason":"stopped_by_person"` và không có câu
+trả lời. Nhờ vậy tin tức về việc của giọng nói có thể nói đó là việc người
+dùng đã kết thúc, không bao giờ là thất bại. Không việc nào khác có `reason`.
+
+Một việc đã được xác nhận và còn chờ trong hàng đợi giao của kho (gateway
+khởi động lạnh) có trong "Tasks now" (`Engine::recent`, `Now::body`) với
+`"state":"queued"`, dù được xác nhận trong lần khởi động nào (nó vẫn sẽ được
+giao), nên lần dừng của người dùng tìm được nó; lần dừng đó trả lời
+`not_started` và nó không bao giờ được giao (P2 5 của Reviewer trên #8996).
+Việc đang chạy giữ nguyên trạng thái của agent, không thêm trường nào: người
+đọc coi mọi trạng thái nó không biết là vẫn đang chạy.
+
+Phiên được giữ không bao giờ bị reset hay thay thế vì một lần dừng: chỉ lần
+chạy đó bị hủy, và lượt tiếp theo vào cùng cuộc hội thoại đó
+(`a_person_stops_a_running_turn_and_the_kept_session_stays`). Đường pane của
+một phiên (`one_session.rs`) không bị động tới.
+
+Kiểm thử: `direct::tests::{a_person_stops_a_running_turn_and_the_kept_session_stays,
+a_stop_the_engine_never_confirms_is_unconfirmed_after_the_bound,
+a_stop_racing_the_runs_own_end_leaves_one_end,
+a_turn_stopped_before_it_is_handed_over_is_never_sent,
+a_stop_the_gateway_refuses_leaves_a_later_abort_its_engines,
+a_late_confirmation_after_a_stop_that_timed_out_is_the_persons,
+a_stop_its_adapter_only_abandoned_is_unconfirmed,
+a_stop_during_an_unresolved_send_aborts_the_run_it_started,
+a_refused_second_stop_keeps_the_first_stops_abort_the_persons,
+a_stop_during_a_send_the_gateway_refuses_ends_it_without_a_reset,
+a_stop_between_the_pumps_pick_and_its_send_never_sends_it,
+a_stop_while_its_turn_waits_on_a_rotation_drops_it_at_once,
+a_stop_during_the_last_busy_send_is_the_persons,
+a_stop_of_a_maybe_taken_turn_past_the_queued_bound_is_unresolved,
+a_stop_left_unresolved_holds_the_next_turn_and_never_resets_the_session}` (mỗi cái cho cả
+OpenClaw và Hermes), và
+`direct::tests::{a_stop_after_a_hermes_send_lost_before_the_server_took_it_sends_nothing_again,
+a_stop_after_a_hermes_send_timed_out_is_unresolved_and_never_sent_again,
+a_hermes_stop_never_confirmed_can_be_asked_again,
+an_unresolved_hermes_stop_that_expires_never_says_the_work_ended,
+a_stopped_turn_whose_run_already_ended_keeps_that_end,
+a_stop_whose_abort_reply_is_lost_stays_the_persons}`
+(adapter Hermes thật với server giả lập của nó, `hermes::fake`, mà kiểm thử của
+lamp-tasks dùng qua feature `test-fake` của `lamp-agent-gateway`);
+`hermes::tests::{abort_stops_the_run,
+an_abort_whose_stop_never_lands_keeps_following_the_run}` của `lamp-agent-gateway`;
+`engine::tests::{a_stop_before_the_task_began_is_not_started,
+a_stop_of_a_harness_task_is_remote_and_of_an_ended_one_not_running,
+a_stop_of_a_running_direct_task_is_stopped_by_the_person,
+a_stop_never_confirmed_is_unconfirmed_and_the_task_runs_on,
+a_stop_with_a_stale_revision_still_stops_a_running_direct_task,
+a_stale_stop_before_the_task_began_is_not_started_once,
+a_stop_finish_of_an_unknown_agent_is_not_running,
+a_stop_while_the_hand_over_is_under_way_is_busy,
+a_stop_of_a_lamp_task_without_its_direct_session_cannot_stop,
+a_stop_of_a_lamp_task_in_a_named_session_cannot_stop,
+a_confirmed_queued_task_is_in_tasks_now_and_its_stop_prevents_the_launch}`;
+`runtime::tests::{only_a_stop_waits_past_the_usual_request_deadline,
+stops_awaiting_their_engines_never_hold_a_worker, one_stop_per_task_is_under_way}`;
+`now::tests::{a_task_the_person_stopped_says_why,
+a_queued_task_says_queued_until_it_is_handed_over}`;
+`works::tests::a_task_the_person_stopped_is_over_with_its_reason`;
+`tests/runtime.rs::stop_over_the_socket_says_how_it_went`.
 
 ### Giới hạn được chấp nhận cho thứ Hai: grant của kỹ năng đang chạy trong gateway
 
@@ -4050,7 +4459,8 @@ chạy thì không có câu này: lamp-tasks chạy từng việc một (OpenCla
 "waiting for the task before it to end", `LAMP_TASKS_OPENCLAW_DIRECT=on`;
 hàng đợi của phiên duy nhất sau lượt đang chạy, `LAMP_TASKS_ONE_SESSION=on`),
 nên agent đang bận chứ không phải đang khởi động, và câu đó sẽ sai (P2 của
-Jarvis trên #8510). Các id được giữ để không nói lần hai chỉ là 8 id mới
+Jarvis trên #8510); với `LAMP_TASKS_BEHIND=on`, việc đó được nói ngay trong
+câu trả lời của lần giao (mục #8966 bên dưới). Các id được giữ để không nói lần hai chỉ là 8 id mới
 nhất (`hand_wait::SAID_KEPT`). OpenClaw direct đưa lượt vào hàng đợi ngay
 lúc giao, nên bản ghi đọc `working` ngay, trong khi gateway khởi động lạnh
 chưa nhận lượt (watch đọc `starting`); trường `waiting` của bản ghi
@@ -4073,6 +4483,74 @@ socket của nó) ghi `lamp-voice: tasks: work N: no line: no say service`. Mộ
 câu bị dịch vụ say từ chối ghi `lamp-voice: tasks: work N after 20 s: no
 line: the say service refused: <why>`, và một câu đã bắt đầu mà không nói
 xong, hoặc bị bỏ, ghi `... the line not said: <outcome>`.
+
+## Việc chờ sau việc trước, và cùng một lời nhờ lần nữa (#8966, tắt trừ khi `LAMP_TASKS_BEHIND=on`)
+
+Trên lamp-52e6, việc 85 chạy 695 s; việc 86, được giao trong lúc đó, chờ
+sau nó mà không có câu nào (`work 86 after 20 s: no line: behind earlier
+work`), và cùng lời nhờ nói lại tạo ra việc 87. Với `LAMP_TASKS_BEHIND=on`
+(bật trong `lamp-voice.service` của sản phẩm, chỉ chuyển cho worker của
+tuyến thứ hai):
+
+- **Nói ngay trong hơi của lần giao.** Sau câu "có", `confirm_agent_task`
+  đọc `{"op":"work_list","limit":10}` một lần trên socket request, giới hạn
+  bởi `agent_tasks::OPEN_WORK_DEADLINE` (300 ms). Nếu trong bản ghi có việc
+  khác chưa xong và bắt đầu cùng lúc hoặc trước việc này (cùng quy tắc câu
+  20 s dùng cho `behind earlier work`), câu trả lời có `behind`, nhãn của
+  việc sớm nhất như vậy (lời của chính người dùng, được trích và không tin
+  cậy), và `next` thêm rằng model nói một lần, trong cùng câu trả lời, là
+  sẽ làm việc này sau việc kia ("I'll get to that after the research I'm
+  doing."). Không có việc nào phía trước, lần đọc bị từ chối hoặc không có
+  trả lời, hoặc là brief của một skill được làm: câu trả lời như trước.
+  Journal ghi `lamp-voice: tasks: request N: work A behind work B: told in
+  the hand-over (#8966)`. Câu 20 s ở trên vẫn im lặng cho việc như vậy.
+- **Lời nhờ lặp lại nhập vào việc đang chờ.** Một `start_agent_task` trong
+  lúc việc giọng nói giao gần nhất vẫn chờ (`queued`, `working` với
+  `waiting`, hoặc chưa xong và đứng sau việc trước chưa xong: lamp-tasks
+  chạy từng việc một, và lượt OpenClaw direct đang xếp hàng đọc `working`
+  với `waiting` false cho tới khi watch đọc nó là `starting`), đọc một lần
+  từ cùng `work_list` và giới hạn đó, cho cùng agent và session
+  (`agent_tasks::asked_to`, giữ cùng việc giao gần nhất; tên agent không
+  phải từ nhờ, nên "ask Codex to ..." khi việc của Claude Code đang chờ là
+  việc mới, có ghi journal và không đọc gì), mà là cùng một lời nhờ
+  (`agent_tasks::same_line`) thì không chuẩn bị gì. Cùng một lời nhờ là cùng
+  các từ theo đúng thứ tự, bỏ qua chữ hoa thường và dấu câu quanh từ, không
+  bỏ từ nào và giữ nguyên phần bên trong từ (`alpha.txt`, `report/txt`) cùng
+  dấu chấm đầu từ (`.env` khác `env`):
+  giữa lời người dùng nghe được của request này và lời nghe được giữ lúc
+  giao (của request đã chuẩn bị việc đó), hoặc giữa task mới và `words`
+  trong bản ghi của việc. Vì vậy đảo thứ tự tham số ("flights from Hanoi to
+  Tokyo" và "from Tokyo to Hanoi", "copy alpha.txt to beta.txt" và "beta.txt
+  to alpha.txt"), đổi đối tượng ("the history of the computer" và "of the
+  lamp"), đổi dấu phân cách, hay lệch một từ ("the best hotels in Paris" và
+  "the best restaurants in Paris") là lời nhờ khác: không bao giờ nhập, mà
+  được chuẩn bị thành việc mới. Lặp lại bằng lời khác cũng xếp hàng lần
+  nữa: lời nhờ khác không bao giờ bị mất, chỉ đúng những từ đó nói lại mới
+  nhập (P2 của Reviewer trên #8974; trước đó là cùng các từ nội dung đã lấy
+  gốc, theo thứ tự bất kỳ, nên những cặp trên bị nhập). Trên lamp-52e6, task
+  lần hai của model vẫn 81 byte nhưng đổi một từ trong mười lăm, còn lời
+  người dùng là cùng một clip: nhập theo lời nghe được. Journal ghi kênh nào
+  trùng (`heard same|other, task same|other`). Câu trả lời là
+  `already_waiting` cùng `work_id`, `label` của việc và `behind` nếu có, và
+  một `next` bảo model nói là việc đã đang chờ và không gọi
+  `confirm_agent_task`. Journal ghi `lamp-voice: tasks: request N: the same
+  ask as waiting work A: nothing prepared (#8966)`. Mỗi lần start không nhập
+  trong lúc có việc đã giao đều ghi lý do, không bao giờ ghi lời:
+  `lamp-voice: tasks: request N: not the same agent or session as waiting
+  work A (#8966)`, `lamp-voice: tasks: request N: not the same ask as waiting work A (heard
+  0.40, task 0.20)`, `lamp-voice: tasks: request N: work A not waiting
+  (working)` (đã được nhận, hoặc một trạng thái lần đọc này không tính là
+  chờ), hoặc `lamp-voice: tasks: request N: no records of work A` (lần đọc
+  bị từ chối hoặc không có trả lời, hoặc việc không có trong danh sách).
+  Start như vậy là việc mới, như trước. Chưa giao gì: không đọc gì.
+
+Khi tắt, cả hai câu trả lời như trước và không đọc gì thêm. Test:
+`agent_tasks::tests::work_handed_over_behind_earlier_work_is_said_so_in_the_hand_over`,
+`agent_tasks::tests::the_hand_over_is_as_before_with_nothing_ahead_unread_or_the_switch_off`,
+`agent_tasks::tests::a_repeat_of_waiting_work_joins_it_and_is_not_queued_twice`,
+`agent_tasks::tests::a_start_that_does_not_join_says_why`,
+`agent_tasks::tests::the_same_words_for_another_agent_or_session_do_not_join`,
+`agent_tasks::tests::the_same_ask_is_the_same_words_in_order`, `agent_tasks::tests::a_different_ask_behind_waiting_work_is_prepared_through_start`.
 
 ## Harness của đèn đang thế nào (#6061 phần B, tắt trừ khi `LAMP_TASKS_HARNESS_STATUS=on`)
 
@@ -4110,6 +4588,230 @@ cho mô hình thêm hàm `harness_status`. Hàm này trả lời "Harness đăng
   `harness_status_says_the_sign_in_the_computers_and_the_work_as_counts`,
   `harness_status_refused_says_it_lightly`,
   `harness_status_signed_out_with_the_lamps_own_target_says_computers_need_the_sign_in`.
+
+## Dừng việc đó (`stop_agent_task`, khi `LAMP_TASKS_NOW=on`)
+
+Người dùng có thể bảo đèn dừng một việc đã giao mà vẫn đang chạy ("dừng việc
+đó", "hủy cái bài thơ"). Đây là nửa của giọng nói (`voice/src/task_stop.rs`).
+Nửa của phần tasks là op `stop`. Giọng nói khai báo `stop_agent_task` bên
+cạnh `tasks_now`, vì nó tìm việc đang chạy trong cùng bản ghi đó. Không có
+công tắc thì hàm không được khai báo và không bao giờ chạy. Một tiếng "Không"
+hay "Thôi" cho việc còn chờ chữ "có" vẫn như cũ: việc đó bị bỏ, và model không
+được gọi.
+
+- **Lời dừng nói đè lên câu trả lời của đèn, hoặc ngay sau đó.** Khi
+  `LAMP_SPOKEN_STOP_ENDS=on`, một lời dừng ngắn nói lúc đó ("Stop.", "Stop
+  it.") được đáp "Okay, I'll stop there." mà không hỏi model (not-speech.md).
+  Lời dừng có nêu việc của agent thì được đưa tới model, nên "Stop that
+  task." nói ngay sau "I'm still getting ready; I'll start in a moment." sẽ
+  gọi `stop_agent_task`, không bao giờ báo đã dừng khi việc chưa dừng. Điều
+  đó chỉ đúng khi công tắc này bật và việc giọng nói này đã giao có thể vẫn
+  đang chạy (`agent_tasks::work_handed`, giữ trong bộ nhớ, nên lần kiểm tra
+  không đọc gì). Nêu việc (`spoken_stop::names_agent_work`) nghĩa là "the",
+  "that", "this", "my" hoặc "your", rồi tối đa ba từ gọi tên việc, rồi
+  "task", "tasks", "job", "research", "agent" hoặc "work" (hoặc "the agent's
+  work"), ở cuối câu, sau đó chỉ có thể là "now", "please" hoặc "for me".
+  Vì vậy "Stop the solar battery task." có nêu việc (P2 4 của Reviewer trên
+  #8996). "One" chỉ nêu việc khi có từ ở giữa: "Stop the solar battery one."
+  có, còn "Stop that one." thì không, vì "that one" cũng dễ là câu chuyện
+  của chính đèn. Một từ như "about", "at", "me" hay "telling" ở giữa nghĩa là
+  cụm đó không phải đối tượng của lời dừng. "Stop, I need to work", "Stop
+  talking about work", "Stop the job talk" và "Stop the task talk now" là
+  lời dừng lời nói của đèn. Khi `LAMP_TASKS_NOW` tắt thì không kiểm tra điều
+  này, nên câu cố định vẫn như cũ.
+  Khi công tắc tắt, hoặc không có việc nào đang chạy, lời dừng nhận câu cố
+  định, cuộc hội thoại được đóng và lời nhờ đang gửi agent bị quên (P2 của
+  Reviewer-lead trên #8996).
+
+- **Tham số.** `which` là lời của người dùng gọi việc đó ("cái bài thơ").
+  `task` là `work_id` mà lần giao việc đã trả về. Cả hai đều không bắt buộc.
+- **Việc nào.** Giọng nói đọc `tasks_now`, rồi gọi `get_task` cho mọi việc
+  đang chạy (`state` là `working`, `starting`, `installing`, `needs_input`,
+  `unknown`, hoặc `queued`: việc đã xác nhận còn nằm
+  trong hàng đợi giao việc của phần tasks, P2 5 của Reviewer trên #8996),
+  cùng lúc, không lần lượt từng cái. Mọi trạng thái khác, kể cả trạng thái
+  giọng nói không biết, không phải đang chạy. Việc `queued` nhận cùng lệnh
+  `stop`, và câu trả lời `not_started` của nó là "Okay, I won't start it."
+  Các chỗ đọc `tasks_now` khác của giọng nói coi `queued` là chưa làm và
+  chưa xong: `tasks_now` kể nó là "waiting its turn, not handed over yet",
+  không có `told` hay `quiet_for`, và `harness_status` chỉ đếm việc
+  `working`. Bản brief tạo kỹ năng không
+  bao giờ được tính. Việc mà `get_task` đọc lỗi cũng không được tính, vì nó
+  có thể là một brief tạo kỹ năng: nó không bao giờ được đưa ra hay bị dừng.
+  Nếu chỉ có việc đó đang chạy, đèn nói "I couldn't stop it just now.", không
+  bao giờ nói "Nothing is running right now." Nếu có hơn một việc đang chạy
+  và một trong số đó không đọc được, lời dừng chọn chỉ bằng lời ("stop that
+  task", "the parser one") không được hiểu là việc đọc được, vì nó có thể
+  nói việc kia. Model được bảo hỏi người dùng có phải ý họ là việc đọc được
+  không. Id `task` của nó vẫn dừng nó (P3 3 của Reviewer-lead và P2 1 của
+  Reviewer trên #8996). Một `task` chỉ được tính khi nó là một trong các
+  việc đang chạy đó. Id của một brief tạo kỹ năng, của việc đã xong, hay
+  không của việc nào, không dừng gì cả, và không bao giờ dừng một việc khác
+  thay cho nó, dù `which` khớp với gì. Model được bảo hỏi về việc đang chạy.
+  Cũng vậy với một `task` có đưa nhưng không phải work id ("not-a-work-id",
+  -7, 7.5, `true`; P2 4 của Reviewer trên #8996), và một `which` không phải
+  lời nói (`{"which":7}`): không cái nào được hiểu là bỏ trống, nên không cái
+  nào dừng việc duy nhất đang chạy. Một `task` bỏ trống, null hoặc chỉ có
+  khoảng trắng thì không phải id.
+  "Cái đó", hoặc không có từ nội dung nào, nghĩa là việc duy nhất đang chạy.
+  Lời nói chọn ra việc có lời nhờ chứa mọi từ của nó, một từ được tính ở
+  cả hai dạng biến tố tiếng Anh thường gặp: số nhiều -s, -es hoặc -ies/-y,
+  -ing, -ed, hoặc sở hữu 's ("the solar battery one" với "solar batteries",
+  "fixing" với "Fix", từ lần chạy trên đèn ở #8996). Gốc từ chỉ khớp với
+  một từ có cùng gốc, không bao giờ như tiền tố: "the planning one" không
+  phải "Planet facts for my kid". Lời chỉ khớp một phần
+  ("the Paris trip" với "Plan the London trip") thì được hỏi lại, không bao
+  giờ lấy việc khớp nhiều nhất. Tên agent không bao giờ được tính là một từ
+  như vậy. Khi nhiều việc đang chạy mà lời nói không chọn ra được một việc,
+  model nhận `{"which":[…],"work_ids":[…],"next":…}`: nó hỏi người dùng muốn
+  dừng việc nào, gọi mỗi việc bằng lời nhờ của chính nó (nhãn, tối đa 60 ký
+  tự), không bao giờ bằng tên agent, rồi gọi lại với id `task` của việc được
+  chọn. Khi không có việc nào đang
+  chạy, đèn nói "Nothing is running right now."
+- **Lệnh dừng.** Giọng nói gửi `{"op":"stop","guard":<guard>,"id":<id>}`
+  trên `voice.sock` tin cậy của phần tasks, socket duy nhất nhận lệnh dừng,
+  trên một luồng riêng, guard lấy từ chính câu trả lời của `tasks_now`
+  (`store_id` và `revision` của nó): lệnh dừng không cần revision mới, nên
+  không đọc `status` trước. Một phần tasks đời trước trả lời guard cũ là
+  `conflict`; khi đó giọng nói đọc `status` và hỏi thêm đúng một lần với
+  guard và request id mới. Luồng
+  đó đọc câu trả lời tối đa `STOP_READ` (33 s), lâu hơn 32 s mà phần tasks
+  có thể mất (`STOP_REQUEST_DEADLINE`: tối đa 30 s chờ engine xác nhận,
+  `STOP_CONFIRM_MOST`, cộng lời trả lời),
+  và chỉ hỏi lại khi kho dữ liệu chưa chắc chắn. Lần gọi có một ngân sách
+  tiền cảnh là `STOP_WAIT` (3 s), hoặc ít hơn nếu deadline của nó ngắn hơn,
+  cho cả các lần đọc lẫn lần chờ. Câu trả lời của lệnh dừng chỉ được chờ
+  phần thời gian các lần đọc còn để lại (P2 7 của Reviewer trên #8996), nên
+  lượt nói không bao giờ bị giữ để chờ engine. Nếu đến lúc đó chưa có câu
+  trả lời, lệnh dừng vẫn đã được gửi, nên đèn nói là chưa xác nhận được.
+  Các lần đọc (`tasks_now` và mọi `get_task`) dùng chung ngân sách 3 s đó,
+  nên một lần đọc chậm hơn thế kết thúc là chưa đọc được: không có bản ghi
+  nghĩa là không tới được phần tasks, và lời nhờ không đọc kịp thì không
+  bao giờ được đưa ra hay bị dừng. Socket được kết nối trên chính luồng của
+  lệnh dừng, không bao giờ trên luồng gọi (trên Linux, kết nối tới một
+  socket có hàng đợi listen đã đầy bị chặn mà không có timeout), và luồng
+  báo trước là đã kết nối được hay chưa. Nếu `voice.sock` không có hoặc
+  không ai nghe trên đó, không gì được gửi: kết quả là `unsent`, đèn nói "I
+  couldn't stop it just now.", không bao giờ "I asked it to stop", và việc
+  được bỏ giữ (P3 của Reviewer trên #8996). Nếu kết nối chưa xong trong
+  ngân sách, lệnh dừng có thể vẫn sẽ được gửi: kết quả là `unsure`, đèn nói
+  "I tried to stop it, but I can't tell yet whether it worked.", và việc
+  vẫn được giữ là đã yêu cầu dừng cho tới khi luồng thấy kết nối thất bại. Câu trả lời đến muộn vẫn được đọc và ghi
+  vào journal, nhưng không bao giờ được nói ra. `stop` được đọc ở cấp trên
+  cùng của câu trả lời, nếu không có thì trong `data`.
+- **Mỗi lần một.** Mỗi việc chỉ có một lần dừng đang chạy
+  (`task_stop::InFlight`). Một lần dừng khác của cùng việc đó trong lúc ấy
+  trả lời `unconfirmed` ngay, vì lần đầu đã được yêu cầu và chưa được xác
+  nhận. Nó không có luồng hay lần trao đổi riêng. Tối đa
+  `task_stop::MOST_IN_FLIGHT` (4) lần dừng của các việc khác nhau chạy cùng
+  lúc; quá số đó lần dừng bị từ chối ngay ("I couldn't stop it just now.").
+  Không có gì join các luồng này khi tắt: mỗi luồng chỉ giữ một lần đọc
+  socket giới hạn bởi `STOP_READ`, và phần tasks vẫn hoàn tất lệnh dừng đã
+  nhận dù câu trả lời có được đọc hay không.
+- **Đèn nói gì** (`skill_words::STOP_*_LINE`). Model được bảo nói đúng một
+  câu, một lần, và không thêm gì:
+
+  | Câu trả lời `stop` | Câu nói |
+  |---|---|
+  | `stopped` | "Okay, I stopped it." |
+  | `unconfirmed`, hoặc không trả lời kịp | "I asked it to stop, but I couldn't confirm it yet." |
+  | `unsure` (socket tin cậy chưa kết nối kịp) | "I tried to stop it, but I can't tell yet whether it worked." |
+  | `unresolved` (phần tasks đã nhận lệnh dừng nhưng chưa gửi gì tới engine) | "I tried to stop it, but I can't tell yet whether it worked." Được giữ như đã nhờ, giống `unsure` |
+  | `not_started` | "Okay, I won't start it." |
+  | `remote` | "That one is running on your computer, and I can't stop it from here yet." |
+  | `cannot_stop` | "Sorry, I can't stop that one right now. It'll keep going until it's done." |
+  | `not_running` | "That one had already finished." |
+  | lỗi `busy` (việc đang được giao ngay lúc đó, hoặc số lệnh dừng của phần tasks đã đến giới hạn; chưa yêu cầu gì) | "I can't stop it just this second. Ask me again in a moment." |
+  | bị từ chối, phần tasks không biết op này, hoặc `unsent` (không tới được `voice.sock`) | "I couldn't stop it just now." |
+
+  Không câu nào nêu tên agent, engine hay mã lỗi.
+- **Tin về việc giữ im lặng.** Một việc kết thúc với `stopped_by_person` (là
+  `code` hoặc `reason` của lần quan sát, hoặc lời cuối của nó, hoặc `code` của
+  dispatch) không bao giờ được kể là đã dừng hay thất bại, và không bao giờ
+  được kể lại (`task_stop::ended_quietly`). Cũng vậy với lần giao thất bại
+  của việc mà giọng nói này đã yêu cầu dừng (`hand_over_ended_quietly`). Việc
+  mà giọng nói này đã yêu cầu dừng rồi kết thúc `stopped` mà không có
+  `stopped_by_person` (lần dừng của nó chưa từng được xác nhận) được kể là đã
+  dừng (P2 3 của Reviewer trên #8996); nếu nó vẫn thất bại, thất bại được kể
+  như mọi thất bại khác; nếu nó vẫn làm xong, nó được kể là đã xong. Việc được giữ là đã yêu cầu
+  dừng trước khi lệnh dừng được gửi, nên phần tasks không bao giờ ghi nó là
+  đã dừng trong lúc câu trả lời còn đang chờ mà tin tức lại kể ra. Nó được
+  bỏ giữ khi câu trả lời cho biết không dừng được gì (`not_running`,
+  `cannot_stop`, `remote`, `busy`, `unsent` hoặc bị từ chối); nó được giữ với
+  `stopped`, `unconfirmed`, `unsure` và `not_started` (P3 2 của Reviewer-lead trên
+  #8996).
+- **Lệnh dừng bị mất dấu được kể đúng như vậy.** Một việc có lệnh dừng
+  chưa giải quyết đã hết hạn kết thúc `failed` với lời cuối là
+  `direct::LOST_TRACK` của lamp-tasks (khớp theo đúng văn bản đó,
+  `task_news::LOST_TRACK_WORDS`: không có mã nào đánh dấu nó). Tin tức kể nó
+  bằng câu `lost_track` của Task news, nói nguyên văn: "I lost track of
+  '{asked}' after you asked me to stop it, so it may still be running on
+  {who}. Please check on it there." (có sẵn cho kỹ năng không có nó), không
+  bao giờ bằng lời `stopped`, không bao giờ "What it last said", và không
+  bao giờ câu ngắn "has stopped" (P2 1 của Reviewer trên #8996). Kiểm thử:
+  `task_news::tests::a_task_whose_stop_was_lost_track_of_is_told_so`.
+- **Xác nhận đến muộn được kể một lần.** Trên đèn, Hermes xác nhận một lệnh
+  dừng 3,74 s sau lần gọi, quá ngân sách 3 s: đèn đã nói "I asked it to
+  stop, but I couldn't confirm it yet." rồi không nói gì nữa. Giờ một lệnh
+  dừng được trả lời `unconfirmed`, `unsure` hoặc `unresolved` được đánh dấu,
+  kèm thời điểm, sau câu trả lời (không bao giờ trước, nên lệnh dừng được
+  xác nhận trong ngân sách, "Okay, I stopped it.", vẫn im lặng). Mọi câu
+  trả lời khác cho một lệnh dừng sau đó của việc này đều bỏ dấu, nên lệnh
+  dừng thứ hai được xác nhận trong ngân sách không bao giờ bị kể hai lần.
+  Nếu kết thúc `stopped_by_person` của việc đó xảy ra trong vòng
+  `task_stop::TOLD_AGAIN_WITHIN` (30 s) kể từ lúc đánh dấu, tính theo thời
+  điểm của chính kết thúc (thời điểm đọc trừ tuổi của nó), không phải lúc
+  đọc, `ended_quietly` trả về false cho đúng kết thúc đó: kết thúc đầu tiên
+  được thấy giữ dấu, và một lần đọc không dùng hết dấu, nên tin đã đọc mà
+  chưa nói vẫn được kể sau; khoá của nó (`<store>:<id>:<observation>`, được
+  giữ là đã đưa ra và đã kể) khiến nó chỉ được kể một lần. Tin tức nói `stopped_as_asked` của
+  Task news ("It's stopped now.", có sẵn cho kỹ năng không có nó) đúng một
+  câu đó, qua các cổng tin tức thường lệ, không bao giờ như một bản tin đã
+  dừng. Quá 30 s thì vẫn im lặng. Kết thúc kiểu khác (xong, thất bại) vẫn là
+  tin tức như trước. Chỉ khi `LAMP_TASKS_NOW` bật, lúc `stop_agent_task`
+  được đưa ra. Kiểm thử:
+  `task_stop::tests::stop_told_unconfirmed_then_confirmed_is_told_once_within_30_s`,
+  `task_stop::tests::stop_past_the_budget_is_marked_and_one_in_it_is_not`,
+  `task_stop::tests::stop_a_second_stop_confirmed_in_budget_drops_the_mark`,
+  `task_news::tests::stop_news_tells_a_late_confirmed_stop_once`.
+- **Độ trễ.** Từ lúc gọi tới lúc lệnh dừng được gửi: `tasks_now`, rồi các
+  lời nhờ cùng lúc, rồi lệnh dừng: ba lần trao đổi cục bộ nối tiếp, dù có
+  bao nhiêu việc đang chạy (trước đây: `tasks_now`, mỗi việc một `get_task`,
+  `status`, rồi lệnh dừng, lần lượt). Mỗi lần chỉ vài mili giây trên socket
+  request của đèn. Xác nhận của engine sau đó là một vòng tới gateway
+  (`chat.abort` của OpenClaw, lệnh dừng run của Hermes), và cả lần gọi, kể
+  cả các lần đọc, mất tối đa `STOP_WAIT` (3 s): một `get_task` 1 s và câu
+  trả lời dừng 4 s được nói ở khoảng 3,0 s. Ở lần chạy 6 trên đèn, cả câu trả lời, gồm câu nói,
+  mất 1,6 s, nên đèn không nói "đang dừng" trước: một câu, nói một lần, là
+  câu trả lời tự nhiên, và một câu đệm trước đó chỉ thêm lời.
+- **Chưa kiểm chứng:** chưa thử dừng bằng giọng nói trên một đèn có op `stop`
+  của phần tasks. Giống `tasks_now`, bất kỳ ai hỏi cũng dừng được mọi việc
+  gần đây.
+- **Test:** `task_stop::tests::stop_one_running_task_is_that_task`,
+  `stop_several_running_asks_which_by_their_words`,
+  `stop_each_outcome_maps_to_its_one_line`, `stop_no_line_names_an_engine`,
+  `stop_against_the_tasks_part_sends_stop_for_the_one_going`,
+  `stop_news_stays_silent_on_stopped_by_person`,
+  `stop_answer_reads_the_top_level_then_data_and_busy_is_never_stopped`,
+  `stop_never_holds_the_turn_for_a_slow_engine`,
+  `stop_a_failure_after_an_unconfirmed_stop_is_told`,
+  `stop_a_named_id_only_among_the_work_going`,
+  `stop_reads_the_asks_of_the_work_going_at_once`,
+  `stop_a_conflict_is_asked_again_once_with_a_fresh_guard`;
+  `task_news::tests::stop_news_never_tells_a_task_the_person_stopped`,
+  `stop_news_drops_a_hand_over_failure_of_work_asked_to_stop`;
+  `agent_tasks::tests::stop_tool_is_declared_with_tasks_now`;
+  `spoken_stop::tests::a_stop_that_names_the_agents_work_is_the_models`,
+  `second_provider::tests::a_stop_that_names_the_agents_work_just_after_the_answer_reaches_the_model`;
+  `task_stop::tests::stop_one_at_a_time_per_task_and_kept_before_it_is_sent`,
+  `stop_that_stopped_nothing_is_let_go`, `stop_in_flight_is_bounded`,
+  `stop_a_task_whose_ask_cannot_be_read_is_never_offered`,
+  `stop_an_unavailable_id_or_unmatched_words_never_stop_another_task`,
+  `stop_a_queued_task_is_stoppable_and_never_started`,
+  `stop_reads_and_wait_share_one_foreground_budget`,
+  `stop_never_says_it_asked_when_the_trusted_socket_is_missing`;
+  `task_stop::tests::stop_a_connect_that_hangs_never_holds_the_turn`;
+  `agent_tasks::tests::tasks_now_tells_a_queued_task_as_waiting_its_turn`.
 
 ## Chính đèn, với OpenClaw (#6226)
 
@@ -4261,7 +4963,12 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   `direct::gateway_said`: `switching` từ lúc mặc định đổi cho tới khi phiên
   nói thẳng của mặc định mới thấy gateway của nó sẵn sàng, rồi `ready`; cũng
   là `ready` khi mặc định không có phiên nói thẳng). Lần đọc của lamp-update
-  (`app_engine_default_state` trên route của nó) có cùng trường này.
+  (`app_engine_default_state` trên route của nó, mở cho root trong
+  `lamp-update.service` và trong `lamp-update-harness.service`, nơi bước
+  chuẩn bị gói của OpenClaw đọc mặc định trước khi thay gói dưới một gateway
+  đang chạy; trước 30/11 chỉ unit đầu, nên bước đó hoãn ở mọi vòng và cây gói
+  ghim mới, plugin SearXNG của #8976, không bao giờ được cài) có cùng trường
+  này.
   `update.status` không được dựng ở đây: lamp-cloud trả lời nó từ
   `update/status` của lamp-update (`crates/update/src/status.rs`). File được đọc khi khởi động; thiếu, không hợp lệ, hoặc
   nêu một engine Harness khởi động không kèm việc thì là chưa chọn. Một lựa
@@ -4290,6 +4997,125 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   `runtime::tests::the_lamp_is_kept_only_with_hermes_chosen_for_it`,
   `readiness::tests::the_lamps_installed_engines_keep_harness_s_order`,
   `protocol::tests::a_prepare_may_name_an_engine_and_the_app_sets_the_default`.
+- **Agent mặc định trên một máy tính đã ghép (#8697, luôn bật).** Người
+  dùng có thể đặt một agent trên một máy tính của họ đã ghép qua Harness
+  (ví dụ Hermes trên "my Mac") làm agent mặc định của đèn cho việc của họ,
+  và quay lại agent riêng của đèn, mỗi việc bằng một bước nói. Chỉ qua
+  Harness: không thêm kết nối riêng cho từng agent.
+  - **Cài đặt.** lamp-tasks giữ trong `remote-default.json` ở thư mục tasks
+    (`--dir`), cạnh `engine-default.json`, dạng
+    `{"version":1,"computer":"office","agent":"hermes"}`
+    (`runtime::REMOTE_DEFAULT_FILE`, ghi bên cạnh rồi đổi tên đè), đọc lúc
+    khởi động. Đây là một cài đặt riêng: engine mặc định của chính đèn
+    (`app_engine_default` của app, `engine-default.json`), thứ tự engine,
+    target `lamp` và gateway của đèn không bao giờ bị nó đụng tới. Chỉ trên
+    đường của giọng nói (`voice.sock`, trusted):
+    `{"op":"remote_default","computer":"office","agent":"hermes"}` đặt nó khi
+    máy tính đó là một target khác `lamp` và hiện được biết là có agent đó
+    (engine target của chính máy đó, hoặc một trong `agents` của nó; máy
+    đang được biết là offline vẫn chọn được), nếu không thì
+    `computer_unknown` hoặc `agent_not_there`, không giữ gì;
+    `remote_default_unsaved` khi không ghi được file.
+    `{"op":"remote_default_clear"}` xóa nó (không có gì để xóa cũng được).
+    Cả hai trả `{"ok":true,"remote_default":{"computer":"office","agent":"hermes"}}`
+    (`null` sau khi xóa); trên socket công khai thì `untrusted`. Câu trả lời
+    `targets` nói nó là `remote_default` khi đang đặt. Lúc khởi động không
+    kiểm lại máy tính (có thể chưa đọc targets): máy không còn ghép thì ở
+    lần hỏi sau bị nói là không liên lạc được, không bao giờ chuyển sang
+    nơi khác. Reset đèn xóa nó cùng thư mục tasks.
+  - **Đặt và xóa bằng giọng nói** với `default_agent`
+    (`agent_tasks::DEFAULT_AGENT`), chỉ khai báo khi đèn có target riêng và
+    đã biết một máy tính (hoặc đang đặt mặc định, để luôn xóa được):
+    `agent` (mọi tên agent, như `who`), `computer` (alias các máy tính như
+    lần đọc gần nhất; bỏ trống thì lấy máy được biết là có agent đó, máy
+    online trước, máy dùng gần nhất nếu có nhiều), và `own` (true: quay lại
+    agent riêng của đèn). Chỉ theo lời chính chủ đèn nói và được nghe, như
+    một phiên được nêu tên: câu không ai nói, hoặc người mà đèn không nhận
+    ra là chủ, không đổi gì và không gửi gì. Việc đặt do lời nói quyết
+    định, không chỉ do model: agent phải được nêu trong chính câu chủ đèn
+    nói và được nghe, bằng id, tên hoặc một dạng voice nghe ra ("open claw"
+    cũng được, `says_agent`), nếu không thì `DEFAULT_NOT_SAID` ("Not
+    changed: I make an agent their default only when they name it
+    themselves...") và không gửi gì. Một ngoại lệ, cho tên bị nghe nhầm
+    (lamp-ee17: "Make clog code on my computer your default" được hỏi lại
+    "I'll set Claude Code on your Mac as the default … which one do you
+    mean?", và "Yes, please" bị từ chối): một câu đồng ý trơn (tiếng Anh
+    hoặc tiếng Việt) ngay câu kế tiếp, trả lời câu hỏi lại của chính đèn,
+    được tính là nêu agent mà câu hỏi lại đó đã nêu (`yes_to_the_ask_back`).
+    Câu hỏi lại phải là câu hỏi trong `CONFIRM_WITHIN`, không bị cắt, nói
+    về agent mặc định (có chữ "default", hoặc "mặc định" có dấu hay không
+    dấu, `about_the_default`), nêu đúng agent đó và không agent nào khác,
+    và nhiều nhất một máy; đồng ý với một câu hỏi khác có nêu một agent
+    (câu đọc lại việc: "Codex on your Mac will tidy the desktop. Shall I
+    start it?") không đặt gì. Khi câu hỏi lại nêu một máy, máy được đặt là
+    chính máy đó (`computer` của model bỏ trống thì lấy máy đó); một máy
+    khác là `DEFAULT_NOT_SAID`. Bất cứ gì không phải đồng ý, hoặc agent mà
+    nó không nêu, vẫn là `DEFAULT_NOT_SAID`. "clog code" là một dạng nghe
+    ra của Claude Code. Test:
+    `a_yes_to_the_lamps_ask_back_naming_one_agent_sets_it_as_the_default`,
+    `a_yes_sets_the_default_only_to_an_ask_back_about_it_on_the_computer_it_named`.
+    Quay lại agent riêng của đèn cần câu
+    chủ đèn nói và được nghe nhưng không cần nêu tên, vì đó là đường lui an
+    toàn. Đặt xong, model nhận
+    `{"default":"Hermes on the office computer","next":...}`; xóa xong,
+    `{"default":"the lamp",...}`. Voice giữ cài đặt mới ngay (theo câu trả
+    lời của phần tasks) và đọc lại từ mỗi câu trả lời `targets`; một lần
+    đọc `targets` bắt đầu trước khi chủ đèn đổi không bao giờ hoàn tác thay
+    đổi đó (`Kept`: voice đếm các lần chính nó đổi, và lần đọc lấy ở số đếm
+    cũ bị bỏ; lần đọc kế tiếp sau 30 s mang thay đổi đó). Khi đang đặt, ghi chú phiên thêm "Their
+    default agent for work: Hermes on office. Work they ask for naming no
+    agent or place goes there, said back first as always." và mô tả của
+    `where` bỏ câu "Leave it out and it goes … done by the lamp's own agent"
+    (`where_description`, P3 của reviewer; test
+    `the_where_description_leaves_the_lamps_own_agent_out_while_a_default_is_set`).
+    Có máy tính ghép
+    thì số hàm của sản phẩm thêm một (57, trong giới hạn 64).
+  - **Đường đi** (`START`, do code quyết định sau các quy tắc nêu tên ở
+    trên): một lần giao việc không nêu gì, không `who`, không `where`, không
+    phiên (`names_nothing`), lẽ ra đi tới agent riêng của đèn thì đi tới
+    agent mặc định ở xa: chuẩn bị trên máy đó với `"engine"` đó, qua
+    Harness, y như agent được nêu tên ở quy tắc 2a; câu đọc lại ("Hermes on
+    the office computer"), lời đồng ý và tin báo không đổi. Agent hoặc nơi
+    được nêu tên giữ đường đi riêng: nêu engine mặc định của đèn, "on the
+    lamp" hoặc "do it yourself" (`where` `"lamp"`, cũng do lời nghe được
+    đặt) và `who` là đèn thì là việc của đèn; nêu agent khác thì đi tới máy
+    có agent đó hoặc bị nói là không có (quy tắc 2a, 2b); "my computer" và
+    phiên được nêu tên như cũ.
+  - **Không liên lạc được** (`remote_reachable`): đèn đã đăng xuất Harness
+    (`harness_signed_out`), máy không còn trong targets (`computer_gone`),
+    được biết là offline (`computer_offline`), hoặc không còn được biết là
+    có agent đó (`agent_gone`): `{"error":"Nothing was handed over: Hermes
+    on the office computer can't be reached now (<why>). Say so plainly in
+    one short line, and do not give the work to anyone else unless the
+    person asks you to.","code":"default_unreachable","reason":<reason>}`
+    (`default_unreachable`), lý do "the computer is off or asleep", "the
+    lamp is signed out of Harness", "that computer is no longer paired"
+    hoặc "it isn't on that computer now". Không chuẩn bị gì, và việc không
+    bao giờ bị chuyển sang agent riêng của đèn khi chưa được hỏi (quy tắc
+    của đường 3 trong #8665); người dùng có thể nói "do it yourself" cho
+    riêng việc đó, hoặc xóa mặc định. Trạng thái offline mà voice chưa đọc
+    thì lamp-tasks từ chối ở bước prepare (`computer_offline`, nói rõ như
+    trước, `refused_early`).
+  - **Gateway của đèn khi mặc định ở xa.** Không đổi: mỗi đèn một agent
+    (đường 5 của #8665, #8660) vẫn giữ, vì agent mặc định ở xa không phải
+    agent của đèn. lamp-update vẫn chạy gateway của engine mặc định của
+    đèn; agent riêng của đèn vẫn phục vụ skill, việc "on the lamp", phiên
+    giữ lại và mọi thứ không phải giao việc không nêu tên, và có ngay khi
+    xóa mặc định, không cần chuyển và không có trạng thái `switching`.
+  - **Lệch một bản build.** lamp-tasks cũ từ chối các op mới là
+    `bad_request`: voice không đổi gì và nói không giữ được lúc này
+    (`DEFAULT_NOT_CHANGED`), và vì câu trả lời targets không có
+    `remote_default` nên mọi việc không nêu tên vẫn là của đèn. Voice cũ bỏ
+    qua `remote_default` và không bao giờ khai báo `default_agent`.
+  - Test: `engine::tests::a_remote_default_is_kept_apart_from_the_lamps_own_default_and_cleared_in_one_step`,
+    `engine::tests::a_remote_default_is_refused_for_the_lamp_an_unknown_computer_or_an_agent_not_there`,
+    `a_remote_default_is_set_on_the_voices_route_kept_across_a_restart_and_cleared`
+    (`tests/runtime.rs`, Harness giả),
+    `agent_tasks::tests::a_plain_ask_goes_to_the_default_agent_on_a_computer_said_back_as_if_named`,
+    `agent_tasks::tests::with_a_default_agent_on_a_computer_named_agents_and_places_keep_their_routes`,
+    `agent_tasks::tests::a_default_agent_unreachable_says_one_line_and_starts_nothing`,
+    `agent_tasks::tests::the_default_agent_is_set_and_cleared_by_voice_on_the_owners_words_only`,
+    `agent_tasks::tests::a_targets_read_from_before_the_owners_change_never_undoes_it`.
 - **Nêu trong lời nghe được, do code đặt (#6492, V2 của lead):** khi đèn
   có target riêng, voice đọc câu chính người nói trong request đó (câu do
   đèn viết thì không) và tự đặt `where`/`who` (và bỏ mọi `engine`), để model bỏ sót
@@ -4801,7 +5627,21 @@ và OpenClaw được ghi ngay trên một luồng bên cạnh lúc khởi độ
 có token, nên không phần nào khác trong đó phải chờ nó; khi chưa có, lamp-tasks
 tìm nó tối đa 120 s (`runtime::SEARCH_TOKEN_WAIT`, nhìn lại mỗi 2 s,
 `runtime::write_settings`) và ghi lại cả hai một lần, có tìm kiếm web, nếu
-token xuất hiện. Mỗi gateway đọc thiết lập của nó khi chính nó khởi động.
+token xuất hiện. Khi Hermes bật mà lần ghi cuối chưa có token của bộ chuyển
+tiếp (vẫn chưa có, hoặc có trong lúc chờ đó mà sau nó không có token tìm
+kiếm; sau khi khôi phục cài đặt gốc, lamp-cloud có thể khởi động muộn hơn vì
+unit của nó chờ các file của setup, #9083), lamp-tasks tiếp tục tìm token đó
+mỗi 30 s (`runtime::FORWARDER_TOKEN_LOOK`) cho tới khi có, rồi ghi lại cả hai
+một lần, nên Hermes có provider mà không cần khởi động lại lamp-tasks (test
+`hermes_gets_its_provider_from_a_forwarder_token_made_after_the_wait`, và
+`…_made_inside_the_wait`);
+nếu token tìm kiếm chưa có thì cũng được chờ 120 s như lúc khởi động. API
+gateway của Hermes không cần khởi động lại: nó tạo agent mới cho mỗi lần
+chạy và đọc lại `config.yaml` (provider) và `.env` mỗi lần (hermes-agent
+v0.22.2, commit được ghim: `_create_agent` trong `api_server.py` gọi
+`_resolve_runtime_agent_kwargs` trong `run.py`, hàm này đọc
+`_load_gateway_config()`, và `_current_max_iterations`, hàm này nạp lại
+`.env`). Gateway của OpenClaw đọc thiết lập của nó khi chính nó khởi động.
 Lỗi "Could not reach SearXNG at <url>"
 của Hermes có ghi URL, nên model có thể thấy token khi lamp-cloud không
 chạy: token chỉ dùng để tìm kiếm và đường đó chỉ trả lời trên loopback.
@@ -4828,7 +5668,7 @@ là phần của một coder khác trong #6226; thiết kế:
 - `agents.defaults.workspace`: thư mục làm việc riêng của đèn
   (`/var/lib/lampos-tasks/harnesses/lamp-tasks/lamp`, `LAMP_PROJECT` trong
   home của `lampos`), nơi các khóa skill của đèn trỏ tới và hướng dẫn
-  (`AGENTS.md`) được ghi, như với Hermes. Các quy tắc của nó bảo agent tìm
+  (`AGENTS.md`) được ghi, như với Hermes. Khi bật tìm kiếm web, các quy tắc của nó bảo agent trả lời mọi thông tin hiện tại bằng `web_search` và tìm
   thông tin trên web bằng `web_search`, rồi `web_fetch` để đọc một trang nó
   tìm được, không bao giờ qua `exec`, `curl` hay trang của một công cụ tìm
   kiếm (trên lamp-ee17 OpenClaw tìm bằng `exec` + `curl` dù đã có
@@ -4916,6 +5756,24 @@ là phần của một coder khác trong #6226; thiết kế:
   Chromium. Bản thân `web_fetch` bật sẵn và không cần khóa. Cả hai plugin
   web chỉ nạp khi dùng lần đầu, không nạp lúc Gateway khởi động
   (`activation.onStartup: false`).
+- **`lamp-web-policy` (khi bật tìm kiếm).** Plugin OpenClaw riêng của lampOS,
+  được lamp-tasks ghi vào `/var/lib/lampos-openclaw/state/lamp-web-policy`
+  và thêm vào `plugins.allow` cùng `plugins.load.paths` chỉ khi bật tìm kiếm
+  web (`openclaw_config::WEB_POLICY`, `openclaw_web_policy.js`). Hook
+  `before_tool_call` của nó chặn một `exec` có lệnh tới URL của một host tìm
+  kiếm, tin tức hay giá cả có trong danh sách (hoặc một trang tìm kiếm hay
+  một feed), với lý do đưa agent sang `web_search`, rồi `web_fetch`. Nó lái
+  hướng chứ không cấm: một host không có trong danh sách, hay một script có
+  URL bên trong, vẫn chạy; nó đưa agent tới trả lời thông tin hiện tại bằng
+  `web_search` (trên lamp-ee17, 29/11, OpenClaw trả lời một
+  câu hỏi tin tức bằng khoảng 30 bước `exec` và không gọi `web_search` lần
+  nào). OpenClaw không có danh sách cấm lệnh `exec` hay cách ghi đè mô tả
+  công cụ, nên hook của plugin là cách duy nhất để chặn. Khi tắt tìm kiếm,
+  nó bị bỏ khỏi cả hai danh sách và không được nạp. Hướng dẫn theo cùng công
+  tắc đó: chỉ khi bật tìm kiếm, `AGENTS.md` của OpenClaw mới bảo trả lời mọi
+  thông tin hiện tại (tin tức, giá cả, thời tiết, tỉ số) bằng `web_search`
+  trước, không bao giờ từ trí nhớ, và không bao giờ tìm qua `exec` hay
+  `curl`; khi tắt tìm kiếm, nó không nêu công cụ web nào.
 - **Tìm kiếm web qua lamp-cloud.** OpenClaw bỏ `web_search` khỏi công cụ
   của agent khi chưa đặt nhà cung cấp; đó là trạng thái của đèn trước thay
   đổi này (kiểm bằng `tools.effective` của OpenClaw 2026.11.2 trên bản sao
@@ -5535,6 +6393,134 @@ do là cổng đầu tiên đóng: `reminder_waiting`, `agent_wording`,
 `turn_open`, `not_ready`); tin được kể (`task news told: task N, X ms after
 it landed`); và một câu ngắn được kể.
 
+### Nhịp "vẫn đang làm" (`LAMP_PROGRESS_NEWS=still`)
+
+Với `LAMP_PROGRESS_NEWS=still` (bật trong unit sản phẩm) hoặc `on,still`, khi
+một việc chạy lâu, đèn nói một câu ngắn rằng nó vẫn đang làm: kể việc agent
+đang làm khi có một dòng tiến độ phù hợp, nếu không thì một câu cố định. Không
+hỏi Policy: cùng luồng tiến độ đọc `tasks/status` (không có `on` thì không
+đăng ký `policy/decisions`). Giá trị được đọc chính xác: một từ khác `on` và
+`still` (`on,off`) thì không bật gì.
+
+- **Khi nào.** Mỗi việc đang `working` được tính từ lúc giao: lúc giọng nói
+  thấy nó đang làm lần đầu. Không dùng `working_s` của nó, vì số đó tính từ
+  lúc hỏi, trước câu đồng ý (lamp-ee17 ngày 27/11: nhịp 0 đến khoảng 20 s sau
+  lúc giao, không phải 30 s). Nhịp 0 đến hạn sau `FIRST`; rồi các khoảng cách
+  dài dần, `EVERY`, rồi mỗi lần dài thêm một phần ba `EVERY` (`beat_after`:
+  60 s, rồi khoảng 90, 120 và 150 s, các nhịp ở 60 và 150 s theo mặc định,
+  và 270 và 420 s với `MOST` cao hơn), để đèn không gõ đều như đồng hồ. Mỗi nhịp sau nhịp đầu đến muộn
+  thêm 0, 1 hoặc 2 phần ba mươi `EVERY` theo số của việc (0, 3 hoặc 6 s theo
+  mặc định), nên nhịp của hai việc ít khi trùng nhau. Nhiều nhất `MOST` nhịp
+  mỗi việc: `LAMP_PROGRESS_STILL_FIRST_S` (60, 1 đến 3600; 30 cho đến
+  #9308, khi chủ sản phẩm chọn "yên hơn"),
+  `LAMP_PROGRESS_STILL_EVERY_S` (90, 1 đến 3600, và ít nhất 20:
+  `EVERY_LEAST_S`, giá trị dưới đó thành 20 kèm một dòng nhật ký, để khoảng
+  cách luôn dài hơn cửa sổ yên lặng 15 s và không bao giờ bằng 10 s một nhịp
+  chờ sau khi nói chuyện; review #8977), `LAMP_PROGRESS_STILL_MOST`
+  (2, 1 đến 20; 4 cho đến #9308); giá trị ngoài khoảng hay không phải số nguyên thì dùng mặc
+  định, có một dòng nhật ký. Nhịp không được nói trong 15 s sau thời điểm của
+  nó (`BEAT_LATE`, hoặc `EVERY` nếu ngắn hơn; 10 s cho đến 28/11, khi trên
+  lamp-ee17 cả ba nhịp của một việc dài bị bỏ) thì bị bỏ, không bao giờ nói
+  muộn hay nói hai lần: trên lamp-ee17 (27/11) một nhịp bị giữ 12 s đã được
+  nói 4 s trước kết quả của việc, và bị cắt. Một chỗ đã qua khi được xem thì
+  bị bỏ qua.
+- **Một bộ đếm mỗi việc.** Lúc giao, nhịp kế tiếp và số lần đổi của một việc
+  được giữ chừng nào `tasks/status` còn liệt kê nó (cùng store và run), cả
+  khi nó hỏi người dùng hay trông như không làm trong một tick: khi làm lại,
+  nó không được tính là giao lại, và tổng số nhịp vẫn nhiều nhất `MOST`; các
+  chỗ đã qua trong lúc đó bị bỏ qua. Khi không còn trên `tasks/status`, hay
+  sang run mới, nó bị quên.
+- **Nói gì.** Nếu số lần đổi của việc tăng từ nhịp trước (từ lúc thấy lần
+  đầu, với nhịp 0), `get_progress` cho một dòng của agent vẫn đang làm, của
+  đúng store và run của status, và `get_task` cho việc của store đó (review
+  #8977: một câu trả lời của store hay run khác, một id việc dùng lại sau khi
+  lamp-tasks khởi động lại, không cho lời nào), và dòng đó đọc như việc nó
+  đang làm (`reads_as_progress`, chỉ một dạng hẹp từ review #8977: một danh
+  sách động từ đóng, `DOING`: search, look, check, read, compare, pull,
+  write, gather, find, fetch, open, draft, summarise, summarize, review,
+  collect, run, start, put, make. Dòng bắt đầu bằng dạng `-ing` của một
+  động từ đó, viết hoa ("Searching …", "Reading …"), bằng "I'm" hay "I am"
+  và dạng `-ing` đó ("I'm comparing …"), hoặc bằng "I'll", "I will" hay
+  "Let me" và một động từ đó; nên "Let me know …", "I'm happy …", "I hope
+  …", "I've found …" và "I recommend …" thì không, mọi từ `-ing` khác cũng
+  không ("According to …", "Having compared them all, …", "I'm going to
+  recommend …", "I'm leaning towards …", #9308: đuôi một câu trả lời), và
+  "go" cũng không ("I'll go with …"). Dòng chỉ là một mệnh đề: không có
+  `,`, `;`, `?`, `!` hay `.` trừ dấu cuối, vì kết luận của câu trả lời đứng
+  sau dấu phẩy ("Comparing them all, the MacBook Air wins …"), và một từ
+  `-ing` đứng đầu thì không bao giờ đi với "is", "are", "was" hay "were",
+  vì khi đó nó là chủ ngữ ("Reading reviews is the best way to decide.")),
+  không có
+  chữ số và không có tiền
+  ("$", "€", "£", "¥", "dollar(s)", "euro(s)", "pound(s)", "yen", "dong",
+  "usd": "Let me know if you'd like me to book the Dell XPS 13 for 999
+  dollars." là câu cuối của một câu trả lời), không xin lỗi hay báo thất bại
+  ("sorry", "couldn't", "could not", "can't", "cannot", "unable",
+  "failed"), và không có backtick, `**`, `#`,
+  liên kết, xuống dòng, `:`, `=`, `/`, `\`, `{` hay "exec"), nhịp là ghi chú
+  tiến độ (`note_progress`, lời `progress` của Task news, không có dấu hiệu,
+  thời gian từ lúc giao) thêm một yêu cầu: một câu ngắn nói agent đang làm
+  gì, không đọc URL, tham số thô hay đường dẫn tệp, không bao giờ nói đã
+  xong. Văn câu trả lời ("Here are the three laptops I found …") và dòng của
+  một công cụ ("running exec: command=…") không bao giờ được nói: OpenClaw
+  không cho dòng nào khi đang làm, rồi đuôi câu trả lời. Nếu không, lời là
+  một trong `still_0` đến `still_3` của Task news (sẵn trong mã và trong
+  `skills/task-news/skill.toml`), nói đúng nguyên văn ("Say only these
+  words, once"): câu đầu, rồi câu thứ hai và thứ ba lần lượt, câu cuối chỉ
+  ở cuối (với `MOST` mặc định là 2: câu đầu và câu cuối). Nơi chọn là
+  `beat_words`.
+- **Không bao giờ nói đè lên ai.** Theo các cổng của tin tiến độ (có người ở
+  đó: một khuôn mặt, hay tiếng nói nghe trong 15 s; phòng không bận, không
+  có câu trả lời hay lượt nào đang mở), không bao giờ ở một quãng nghỉ, kể
+  cả với `LAMP_TASK_NEWS_AT_PAUSE=on`, mà khi cuộc nói chuyện đã xong: 10 s
+  không nghe ai và không có lượt nào (`talk_over`, `TALK_OVER_US`), nên nó
+  đến khi người nói vẫn được tính là có ở đó. Cho đến 28/11 nó chờ đủ 15 s
+  yên lặng (`QUIET_US`), và khi không thấy khuôn mặt nào thì không bao giờ
+  gặp người ở đó: trên lamp-ee17 cả ba nhịp của một việc dài bị bỏ. Không có
+  ai ở đó thì nhịp vẫn bị giữ (quyết định của chủ sản phẩm, cổng hiện diện
+  của #8783) và bị bỏ khi quá `BEAT_LATE`: sau một câu trả lời dài của chính
+  đèn (hơn 5 s), 10 s sau đó lời của người đã cũ hơn 15 s. Như mọi tin tiến độ, không qua kỹ năng, không có
+  câu "Excuse me", không bao giờ kể lại.
+- **Ghi chú và nhịp không bao giờ liền nhau.** Khi một nhịp của một việc đã
+  được nói, ghi chú của Policy về cùng việc đang chờ bị bỏ trong 15 s
+  (`QUIET_US`), và khi một ghi chú của Policy về việc đó đã được nói, một
+  nhịp của nó bị bỏ (nhật ký ghi `dropped: ..., just told`): với `on,still`
+  hai dòng không bao giờ nói liền nhau. Ghi chú thứ hai của Policy, như
+  trước, nhịp kế tiếp của việc (cách nhau theo `beat_after`) và dòng của
+  việc khác không bị bỏ vì nó.
+- **Hai việc cùng làm.** Khi một nhịp đã được nói, nhịp của việc khác đang
+  chờ cũng bị bỏ trong 15 s (`dropped: ..., just told`), không nói lại cùng
+  lời 10 s sau. Mỗi cửa sổ một câu "vẫn đang làm" là đủ cho một chiếc đèn
+  trông như vật sống, không báo cáo từng việc; các nhịp sau của việc kia
+  vẫn đến khi chúng cách xa nhau.
+- **Nhiều nhất 4 nhịp mỗi đèn trong 5 phút.** Một nhịp mỗi cửa sổ yên lặng
+  là một tốc độ, không phải một giới hạn số: năm việc cùng làm có thể cho
+  tới hai mươi nhịp trong sáu phút rưỡi. Nên nhiều nhất `LAMP_BEATS_MOST`
+  (4) nhịp được nói trong bất kỳ `LAMP_BEATS_WITHIN` (300 s) nào, tính mọi
+  việc; nhịp đang chờ vượt quá thì bị bỏ (`dropped: ..., lamp cap`). Ghi chú
+  của Policy không được tính, và không bị bỏ vì nó (review #8977).
+- **Không theo một status cũ.** Một nhịp chỉ đến hạn khi `tasks/status` mới
+  nhất được đăng (`at_unix_ms` của bus) trong vòng 150 s (`STATUS_STALE`):
+  lamp-tasks im lặng trong khi một việc trông như đang làm thì việc đó có
+  thể đã xong, nên nhịp đến hạn bị bỏ (`dropped: ..., status stale`), chỗ
+  của nó đã dùng, không bao giờ nói muộn (review #8977). lamp-tasks đăng sau
+  mỗi lần đọc: mỗi 30 s trong mười phút đầu của một việc trên một máy, mỗi
+  hai phút sau đó (`WATCH_LATER_MS`); 150 s dài hơn khoảng chậm nhất đó, có
+  chỗ cho chính lần đọc, được kiểm tra trong một unit test, nên một status đúng
+  hạn không bao giờ bị coi là cũ.
+- **Dừng** khi việc không còn `working` trên `tasks/status` (xong, dừng,
+  đang hỏi, mất) hoặc tin của chính nó đang chờ: nhịp đã xếp hàng khi đó bị
+  rút lại. Dòng tiến độ đổi không rút lại một nhịp.
+- **Khoá** `<store>:<task>:progress-<run>-<change>-b<n>`, được giữ là đã kể.
+- **Nhật ký**, không bao giờ lời nói: `lamp-voice: task news still beat
+  offered: task N bK at S s, fixed` (hoặc `, about C chars`), `... held: task
+  N bK, REASON`, `... told: task N bK`, `... dropped: task N bK, slot
+  passed`, `, task settled`, `, just told`, `, lamp cap` (đã nói 4 nhịp
+  trong 5 phút qua) hoặc `, status stale` (`tasks/status` mới nhất cũ hơn
+  150 s).
+
+Test và chi tiết: [tasks.md](../tasks.md#still-working-beats).
+
 ## Đóng harness của chính đèn khi việc xong, chờ kể tin tối đa một phút (#6530)
 
 Với `serve --close-told` (bật trong unit của sản phẩm), lamp-tasks đóng
@@ -5710,11 +6696,12 @@ cuối, không bao giờ là lời `about`). Một tác vụ có mặt trong b�
 đã được xác nhận: khi đang xếp hàng, khi đang được watch, hoặc khi đã ổn
 định, bị huỷ hay không gửi được trong lần boot này.
 
-**Các bước, chỉ với `LAMP_TASKS_STEPS=on`.** Trình đọc transcript
-(`steps.rs`, mục "Các bước của agent" bên dưới) chỉ chạy khi công tắc bật,
-như trước #7930 (`steps::switched`, `no_steps_reader_with_the_switch_off`).
-Khi tắt, `step` của bản ghi để trống và `tools` chỉ lấy từ `harness show`.
-Khi bật, mỗi lần gọi tool của OpenClaw đọc được cũng vào bản ghi của tác
+**Các bước, khi được đọc.** Trình đọc transcript (`steps.rs`, mục "Các
+bước của agent" bên dưới) đọc khi cờ monitor của lamp-peek đang có hoặc với
+`LAMP_TASKS_STEPS=on` (#9211; trước đó chỉ với công tắc, #7930:
+`steps::switched`, `no_steps_read_with_the_switch_off_and_no_peek_flag`).
+Khi không đọc, `step` của bản ghi để trống và `tools` chỉ lấy từ `harness
+show`. Khi đọc, mỗi lần gọi tool của OpenClaw đọc được cũng vào bản ghi của tác
 vụ đó (`steps::deliver`): chỉ số thứ tự của lần gọi và tên tool, không bao
 giờ là đối số, kết quả hay lời trả lời; bước đầy đủ vẫn lên `tasks/step`.
 Một bước đọc lại (kết quả của nó) hoặc một bước cũ hơn không đổi gì.
@@ -5740,8 +6727,8 @@ Một bước đọc lại (kết quả của nó) hoặc một bước cũ hơn
 | `updated_ms` | Lúc bản ghi đổi lần cuối, theo Unix ms |
 | `elapsed_s` | Từ `started_ms` đến giờ, hoặc đến lúc lần đầu thấy nó kết thúc |
 | `last_active_ms` | Lúc Harness thấy agent hoạt động lần cuối, theo Unix ms (từ `ps`); null khi không biết |
-| `tools` | Số tool agent đã dùng: số lớn hơn giữa số đếm của `harness show` và số lần gọi tool đọc từ transcript (chỉ với `LAMP_TASKS_STEPS=on`) |
-| `step` | Lần gọi tool mới nhất, `{"n","tool"}`: chỉ số bước và tên tool, không bao giờ là đối số hay kết quả; null khi chưa đọc được (luôn null khi `LAMP_TASKS_STEPS` tắt) |
+| `tools` | Số tool agent đã dùng: số lớn hơn giữa số đếm của `harness show` và số lần gọi tool đọc từ transcript (chỉ khi các bước được đọc: có cờ monitor của lamp-peek, hoặc `LAMP_TASKS_STEPS=on`) |
+| `step` | Lần gọi tool mới nhất, `{"n","tool"}`: chỉ số bước và tên tool, không bao giờ là đối số hay kết quả; null khi chưa đọc được (luôn null khi các bước không được đọc) |
 | `done` | Việc đã kết thúc chưa (`stopped`, `failed`, `done`, `timed_out`, `cancelled`) |
 | `waiting` | Chưa được giao cho agent dù `state` đọc `working`: true khi lần đọc của watch là `starting` hoặc `installing` (lượt OpenClaw direct xếp hàng trên một gateway khởi động lạnh; agent Harness trên máy tính còn đang khởi động, `ps` của nó được đọc ngay sau lần giao) và store không có trạng thái riêng; nếu không thì false (#8510). Trường này không làm đổi `state` |
 | `answer` | Câu trả lời, nhiều nhất 1.200 ký tự, cắt ở ký tự trọn vẹn; chỉ khi `done` là true, nếu không thì null |
@@ -5825,7 +6812,7 @@ Kiểm thử: `a_task_record_is_opened_updated_then_overwritten_by_a_later_obser
 `an_unknown_id_has_no_record` (`works.rs`);
 `a_task_handed_over_is_on_the_work_records_queued_working_then_done`
 (`engine.rs`); `a_work_record_gets_its_step_and_the_bus_the_whole_step`
-(`steps/tests.rs`); `no_steps_reader_with_the_switch_off` (`runtime.rs`);
+(`steps/tests.rs`); `no_steps_read_with_the_switch_off_and_no_peek_flag` (`runtime.rs`);
 `the_work_operations_take_an_id_or_a_limit_and_nothing_else`
 (`protocol.rs`). Bộ kit ROW bản ghi công việc (các chặng L0, L1, L2, L4,
 L4s, HW và bước put-back; drop-in nằm dưới `/run`, nên reboot sẽ bỏ chúng
@@ -5834,17 +6821,23 @@ trong khi các binary test đã thay vào file cài đặt vẫn còn, nên hãy
 `--lock-session`, hoặc `LAMP_LOCK_HOLDER` và `LAMP_LOCK_SESSION`):
 [tools/played/README.md](../../tools/played/README.md#the-work-records-row-7930-part-1).
 
-## Các bước của agent (`tasks/step`, #7267, tắt trừ khi `LAMP_TASKS_STEPS=on`)
+## Các bước của agent (`tasks/step`, #7267, khi có cờ monitor của lamp-peek hoặc `LAMP_TASKS_STEPS=on`)
 
 Khi một việc do lamp-tasks giao cho OpenClaw của chính đèn đang được theo
 dõi, lamp-tasks đọc transcript của phiên đó mỗi giây một lần và đưa từng
 bước lên bus thành `tasks/step` (`TaskStep`, `crates/tasks/src/steps.rs`).
 
-- **Công tắc:** `LAMP_TASKS_STEPS`, đúng chữ `on`. Tắt nếu không đặt, và
-  tắt trong unit sản phẩm (dòng trong `deploy/product/lamp-tasks.service`
-  để ở dạng comment). Khi tắt, không đọc gì, topic không được khai báo, và
-  phần lưu trữ không chuyển danh sách việc đang theo dõi sang; `step` của
-  bản ghi công việc để trống (mục "Bản ghi công việc" ở trên, #7930).
+- **Khi nào đọc (#9211):** khi cờ monitor `/run/lampos-peek/monitor` của
+  lamp-peek đang có (`steps::wanted`, `lamp_ipc::monitor::on`), xem lại ở
+  mỗi vòng của phần lưu trữ và mỗi 100 ms của luồng các bước (một `lstat`,
+  không giữ lại), vì lời của bước chỉ đi tới socket của peek ở chế độ
+  monitor. Công tắc `LAMP_TASKS_STEPS`, đúng chữ `on`, đọc bất kể cờ: bật
+  cưỡng bức cho dev. Tắt nếu không đặt, và tắt trong unit sản phẩm (dòng
+  trong `deploy/product/lamp-tasks.service` để ở dạng comment). Không có cả
+  hai thì không đọc gì, phần lưu trữ không chuyển danh sách việc đang theo
+  dõi sang, luồng các bước buông mọi việc, và `step` của bản ghi công việc
+  để trống (mục "Bản ghi công việc" ở trên, #7930). Topic được khai báo ở bước
+  đầu tiên, nên đèn không bao giờ đọc bước thì không bao giờ tạo topic.
 - **Transcript ở đâu:** OpenClaw 2026.11 lưu transcript trong SQLite, không
   phải trong file (đã đọc trên 52e6 ngày 16/11).
   - Database là `<state>/agents/<agent>/agent/openclaw-agent.sqlite`.
@@ -5857,6 +6850,40 @@ bước lên bus thành `tasks/step` (`TaskStep`, `crates/tasks/src/steps.rs`).
   `:harness-<agentId>`. Trên 52e6, key có đúng dạng
   `agent:main:harness-<uuid>`. Các sự kiện là những dòng `transcript_events`
   có `current_session_id` của dòng đó, đọc theo `seq`.
+- **Việc giao thẳng cho gateway (#9211, `LAMP_TASKS_OPENCLAW_DIRECT`):**
+  việc này không có phiên Harness. Mọi việc như vậy chạy trong phiên giữ
+  lại duy nhất của lamp-tasks, dòng `session_nodes` có key
+  `agent:main:lamp` (`lamp_agent_gateway::openclaw::SESSION_KEY`, không
+  phân biệt hoa thường, `steps::kept`), mỗi việc là một run riêng,
+  `lamp-<tên lần giao>-<n>` ("handed over as ..." trong journal). Trên
+  lamp-52e6 ngày 1/12, việc 107 đi đường này và không bước nào được đăng,
+  vì chỉ tìm key `:harness-<agentId>`. Một việc thuộc đường giao thẳng khi
+  phiên OpenClaw giao thẳng của lamp-tasks giữ agent id của nó
+  (`Direct::run_seen`: run id khi đã giao, lúc bắt đầu giao, đã kết thúc
+  chưa). Khi đó:
+  - không đọc gì cho nó tới khi run của nó được giao;
+  - sự kiện có ghi run chỉ là của nó khi ghi đúng run của nó. Run được tìm
+    trong sự kiện và trong message của nó, ở các JSON pointer trong
+    `steps::RUN_ID_KEYS`: `/__openclaw/runId` (của assistant hay tool
+    result), `/runId`, và `/idempotencyKey` (của tin user, lưu dạng
+    `<runId>:user`, bỏ `:user`). Các key này chọn từ tin `chat.history` của
+    OpenClaw 2026.11.2 đã ghi trong
+    `crates/agent-gateway/tests/fixtures/openclaw-2026.11.2/`, chưa từ dòng
+    `transcript_events` của một đèn;
+  - sự kiện không ghi run là của nó khi đến từ lúc giao trở đi và không
+    muộn hơn lúc nó kết thúc: sự kiện cuối của run như gateway báo
+    (`Progress::updated_at`, `RunSeen::ended_unix_ms`); khi phiên giao
+    thẳng báo đã kết thúc, cũng không đọc gì quá sự kiện cuối của phiên lúc
+    đó. Phiên giao thẳng giao từng lượt một; nếu có lúc hai run của nó cùng
+    đang chạy, từ đó không việc nào lấy sự kiện không ghi run. Hai run nối
+    nhau mà lúc giao và lúc kết thúc chạm nhau (run sau được giao trước khi
+    run trước kết thúc, hoặc trong vòng một lần đọc, 1 s) thì sự kiện không
+    ghi run, có thời gian từ lúc giao run sau tới một lần đọc sau khi run
+    trước kết thúc, không thuộc việc nào (P2 của Reviewer-lead trên #9254:
+    sự kiện của việc sau, ghi trước khi đọc thấy việc trước kết thúc, đã vào
+    việc trước). Journal ghi một lần;
+  - nếu phiên giữ lại được làm mới (reset), phiên mới được đọc từ sự kiện
+    đầu, vì run tự lọc ra sự kiện của chính việc.
 - **Khi không đọc được database:** nếu database bị khóa, không có, hoặc
   thiếu bảng hay cột cần đọc, thì không đăng gì, và journal ghi một dòng.
   Một lần đọc lỗi không bao giờ được hiểu là "không có phiên". Nếu không
@@ -5876,7 +6903,10 @@ bước lên bus thành `tasks/step` (`TaskStep`, `crates/tasks/src/steps.rs`).
     chạy). `args` là `arguments.command`, hoặc JSON gọn của các tham số.
   - Khi đọc thấy `toolResult`, cùng số bước đó được đăng lại với `result`
     và `ok`. Bản mới nhất của mỗi `(task, n)` là bản có hiệu lực.
-  - Lời trả lời của agent thành `reply`, với `tool` trống.
+  - Lời trả lời của agent thành `reply`, với `tool` trống. Từ #9211
+    `result` của `reply` (câu trả lời của agent) được giữ trọn tới 4.096
+    byte (trước là 120); `result` của `call` hay `error` và `args` vẫn cắt
+    ở 120 byte, đúng ranh giới ký tự.
   - `stopReason: "error"` hoặc `errorMessage` thành `error`.
   - Lời nhờ của người dùng (role `user`) không bao giờ được đăng.
   - Bỏ qua các loại sự kiện khác.
@@ -5889,6 +6919,26 @@ bước lên bus thành `tasks/step` (`TaskStep`, `crates/tasks/src/steps.rs`).
   nén thêm. Dòng giải nén ra quá 64 KiB, bị hỏng, hoặc có frame đòi window
   lớn hơn 1 MiB (đọc header trước, vì bộ giải nén sẽ giữ trước cả window,
   tới 100 MiB), thì bị bỏ qua và được đếm.
+- **Lời nhờ, bước 0 (#9211):** lời nhờ của mỗi việc OpenClaw đang theo
+  dõi, đúng như lamp-tasks đã giao (`prompt` của lần giao, không phải tin
+  nhắn user trong transcript, vì tin đó có thể có trước lúc bắt đầu theo
+  dõi), là bước 0, kiểu `prompt`, một lần mỗi lần chạy lamp-tasks, mang
+  thời điểm giao nếu việc giao trong lần khởi động này. Nó được ẩn bí mật
+  như `result` và cắt ở 4.096 byte, đúng ranh giới ký tự.
+- **Không có lời trên bus (#9211):** bus là thư mục mà phần nào của đèn
+  cũng subscribe được, nên mỗi bước lên `tasks/step` với `args` và
+  `result` để trống (`TaskStep::without_words`). Bước đầy đủ, kèm lời, chỉ
+  đi tới socket lời của lamp-peek, `/run/lampos-peek/words.sock`, và chỉ
+  khi cờ monitor `/run/lampos-peek/monitor` của lamp-peek đang có (xem lại
+  trước mỗi bước, `lamp_ipc::monitor::send_words`). Nó chỉ được trao cho
+  bên nghe mà kernel gọi là `lamp-peek.service` chạy dưới `lampos`
+  (`SO_PEERCRED` và cgroup), và lamp-peek chỉ nhận từ `lamp-tasks.service`
+  dưới `lampos` hoặc `lamp-voice.service` dưới root, giống cách mắt chỉ
+  trao khung hình cho lamp-control. Bên gọi không bao giờ chờ: nó chỉ đặt
+  dòng vào một hàng đợi 8 chỗ; một luồng riêng, `monitor-words`, kết nối và
+  ghi (mỗi lần ghi chờ tối đa 50 ms), nên lamp-peek bị treo hay backlog đầy
+  không giữ lượt nói hay bước nào. Dòng gặp hàng đợi đầy thì bị bỏ, và
+  journal ghi một lần (`lamp_ipc::monitor::Handover`).
 - **Không kỹ năng nào được đọc:** `tasks/step` (cùng `voice/decision`) nằm trong `NEVER_READ` của
   `lamp-skills`.
 - **Giới hạn:**
@@ -5899,7 +6949,7 @@ bước lên bus thành `tasks/step` (`TaskStep`, `crates/tasks/src/steps.rs`).
   ghi. Vị trí chỉ nằm trong bộ nhớ; sự kiện trên bus là bản duy nhất.
 - **Luồng riêng:** việc đọc, giải nén và parse chạy trên luồng riêng
   `tasks-steps`, không bao giờ trên vòng lặp nhận socket của voice.
-- **Ẩn bí mật:** trước khi cắt ở 40/120 byte, `args`, `result`, lời trả
+- **Ẩn bí mật:** trước khi cắt ở 40/120/4.096 byte, `args`, `result`, lời trả
   lời và lỗi được thay bằng `***` ở các chỗ sau: chữ sau `Bearer` hoặc
   `Basic`; giá trị của `NAME=value` có tên giống bí mật (KEY, TOKEN,
   SECRET, PASSWORD, AUTH, COOKIE), kể cả trong JSON tham số; và từ trông
@@ -5909,10 +6959,37 @@ bước lên bus thành `tasks/step` (`TaskStep`, `crates/tasks/src/steps.rs`).
   chờ kết quả). Thư mục state được resolve trước (`fs::canonicalize`), nên
   chỉ phần nằm dưới nó không được là link.
 - **Độ trễ:** bước lên bus trong vòng 1 s, và lên trang peek trong khoảng
-  2 s. Peek hiện bước ở mọi chế độ; chỉ tham số và kết quả của bước mới cần
-  chế độ monitor.
+  2 s. Peek hiện bước ở mọi chế độ; tham số, kết quả, lời trả lời và lời
+  nhờ chỉ hiện ở chế độ monitor, lấy từ socket lời của nó (#9211). Ở mục
+  Tasks của peek, thẻ của mỗi việc có link tới các thẻ Timeline có quyết
+  định ghi số việc đó (#9211).
 
 Fixture `crates/tasks/tests/fixtures/openclaw-session-research.jsonl` có
 mỗi dòng là một `event_json`, mọi chữ đều là chữ bịa ra. Test nạp nó vào một
 database SQLite có các bảng của OpenClaw. Đây là bản tạm (placeholder) cho
 tới khi có dòng thật đã lược bớt. Chưa thử trên đèn.
+
+## Việc từ kit và lời báo của sản phẩm (#9419, TEAM-2)
+
+Bridge nhận `say` kiểu boolean JSON, mặc định false, cho `think/slow` và gửi
+`no_news: !say` khi prepare việc mới. Null hoặc kiểu khác bị từ chối trước khi
+nhận việc. Tasks lưu cờ bất biến; `list` và `get_task.task` chỉ có trường này khi
+true. Thiếu/false giữ nguyên lời báo thông thường và cách đọc kho cũ. Cờ tồn tại
+qua lần khởi động lại và được so sánh khi thử lại cùng request-id. Nó không đổi
+lời giao việc, prepared digest, lựa chọn agent, quyền, quan sát hay đọc theo yêu
+cầu. Việc `no_news` đã lưu quan sát cuối có thể trả lại pane ngay, không phải chờ
+60 giây báo câu trả lời; câu trả lời vẫn đọc được sau khi việc tiếp theo dùng
+pane. Việc đang chạy hoặc cần thông tin không được trả pane sớm.
+
+Voice bỏ qua mọi lời báo tự phát của việc `no_news`, kể cả tiến độ và nhịp báo
+đang làm. Nhịp báo kiểm tra metadata; thiếu hoặc không khớp thì không nói.
+Chương trình tự trình bày câu trả lời. `say:true` cho phép lời báo Task thông
+thường, vẫn qua các điều kiện yên tĩnh/hiện diện và điều kiện khác; không gọi
+thẳng `voice/say` và không bảo đảm lời nói sẽ phát. Tư thế và đèn khi làm việc
+không đổi. Xem [hợp đồng slow](../../dev/think-slow.md).
+
+Không chuyển đổi việc cũ thiếu cờ. Chỉ `say:true` cho phép bridge gửi lại một lần
+không có cờ khi parser cũ trả đúng phản hồi từ chối, giữ guard/request ID và ghi
+log rằng lời báo đã xin có thể lặp. Với `say` thiếu/false, bridge từ chối nhận
+việc, không gửi lại hoặc confirm. Cần cập nhật cả Tasks và Voice để dùng hợp
+đồng kit chỉ trả chữ; không tự hạ cấp thành việc có lời nói.

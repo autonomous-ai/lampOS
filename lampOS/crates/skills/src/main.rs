@@ -50,11 +50,14 @@ const USAGE: &str = "usage: lamp-skills [--dir DIR] [--bus-root DIR] [--gaze-soc
                      [--dev-dir DIR] (or LAMP_SKILLS_DEV_DIR) [--tasks-socket PATH] (or LAMP_SKILLS_TASKS_SOCKET)\n       \
                      [--zone system|NAME | --utc-offset-minutes N] [--trust-clock]\n       \
                      lamp-skills test SKILL_DIR...\n       \
+                     lamp-skills check [--dir DIR] [--dev-dir DIR] (or LAMP_SKILLS_DEV_DIR) SKILL_DIR...\n       \
+                     lamp-skills environment [--units DIR]\n       \
                      lamp-skills install [--dir DIR] [--state-dir DIR] SKILL_DIR|PACKAGE.tar\n       \
                      lamp-skills remove [--dir DIR] [--state-dir DIR] NAME\n       \
                      lamp-skills list [--dir DIR]\n       \
                      lamp-skills pack [--out DIR] [--key-file PRIVATE [--author]] SKILL_DIR\n       \
-                     lamp-skills asked [--dir DIR] [--state-dir DIR] [--key-file PATH] [--push-dir DIR] [--dev-dir DIR]";
+                     lamp-skills asked [--dir DIR] [--state-dir DIR] [--key-file PATH] [--push-dir DIR] [--dev-dir DIR] \
+                     [--kit-dir DIR] [--kit-flag FILE]";
 /// The daily journal's file, as the product unit passes it; `--daily-state`
 /// wins when both are given.
 const DAILY_ENVIRONMENT: &str = "LAMP_SKILLS_DAILY_FILE";
@@ -74,8 +77,19 @@ const SKILLS_DIR: &str = "/var/lib/lampOS/skills";
 /// How often the folder is looked at for a change.
 const RELOAD_EVERY: Duration = Duration::from_secs(2);
 const ACTIONS_TIMEOUT: Duration = Duration::from_secs(2);
-/// The longest the voice may take between two lines of an answer.
+/// The longest the voice may take between two lines of an answer, once it
+/// has begun the say; before, [`SAY_BEGUN_WITHIN`].
 const SAY_TIMEOUT: Duration = Duration::from_secs(180);
+/// The longest a say waits for the voice's first line, its `begun` or its
+/// outcome. The voice answers an ask it has not begun by itself, at the
+/// ask's own expiry; a skill's say held while a person talks with the lamp
+/// (`LAMP_SKILL_SAY_WAITS`, #8773) has its life paused meanwhile, so up to
+/// an hour after it was asked (`lamp_skills::MOST_SAY_EXPIRES_MS`, the
+/// voice's `LONGEST_EXPIRY_MS`); [`SAY_TIMEOUT`] more for its line. Given
+/// up sooner, its run would count it unsaid while the voice, which a closed
+/// connection does not stop, still says it.
+const SAY_BEGUN_WITHIN: Duration =
+    Duration::from_millis(lamp_skills::MOST_SAY_EXPIRES_MS).saturating_add(SAY_TIMEOUT);
 /// The longest a tool call waits for the main loop, and for the voice's
 /// line: the voice gives up on a call after 1.5 s.
 const TOOL_TIMEOUT: Duration = Duration::from_secs(1);
@@ -119,6 +133,18 @@ fn end_hold(skill: &str) {
 /// How long an ask waits for the Policy: its own 2 s from the receipt
 /// (#958), and a little for the bus each way.
 const ASK_WAIT: Duration = Duration::from_millis(2_500);
+/// `LAMP_REMINDER_WAITS_FOR_POLICY=on` (the first builder, 1 Dec 2026): a
+/// reminder the person set that the Policy holds (`wait`, someone talking)
+/// is kept and asked again, never let go. Off unless set: a `wait` leaves it
+/// undone, and the voice says it itself after its 10 s.
+const REMINDER_WAITS_ENVIRONMENT: &str = "LAMP_REMINDER_WAITS_FOR_POLICY";
+/// How often a reminder the Policy holds is asked again: well inside the
+/// voice's `reminder_waits::HOLD_LIVES_US` (6 s), so its wait stays.
+const ASK_AGAIN: Duration = Duration::from_secs(2);
+/// The longest a held reminder is asked again, from its first ask: the
+/// voice's own cap (`reminder_waits::POLICY_WAITS_AT_MOST_US`), after which
+/// it says the reminder itself.
+const HELD_AT_MOST: Duration = Duration::from_secs(120);
 /// The longest a tool's run waits for the voice to begin the model's line,
 /// for steps after the say.
 const SPEAK_BEGIN: Duration = Duration::from_secs(5);
@@ -191,6 +217,8 @@ fn main() -> ExitCode {
     let given: Vec<String> = std::env::args().skip(1).collect();
     match given.first().map(String::as_str) {
         Some("test") => return test(&given[1..]),
+        Some("check") => return check(&given[1..]),
+        Some("environment") => return environment(&given[1..]),
         Some(command @ ("install" | "remove" | "list" | "pack" | "asked")) => {
             return manage(command, &given[1..]);
         }
@@ -358,6 +386,99 @@ fn test(dirs: &[String]) -> ExitCode {
     }
 }
 
+/// `check [--dir DIR] SKILL_DIR...`: each skill folder held to every check
+/// a push from the developer kit meets on this lamp (`package::kit_check`:
+/// its files, every load rule, a package's rules, never a name of the
+/// lamp's own skills in `--dir`, the product's folder by default), with
+/// nothing installed and no package written. Each answer is a line in
+/// plain words on the standard output: ready to push, what it may use and
+/// how it starts; or why not. Exit 1 when one is not ready, 2 for usage.
+fn check(given: &[String]) -> ExitCode {
+    let mut dir = PathBuf::from(SKILLS_DIR);
+    // The developer folder, as the running program is given it: a push is
+    // held to the skills there too (`package::kit_check_in`). Run with the
+    // product unit's environment, as the developer kit's bridge runs it,
+    // the product's.
+    let mut dev: Option<PathBuf> = std::env::var_os(DEV_DIR_ENVIRONMENT).map(PathBuf::from);
+    let mut folders = Vec::new();
+    let mut given = given.iter();
+    while let Some(word) = given.next() {
+        match word.as_str() {
+            "--dir" => match given.next() {
+                Some(value) => dir = value.into(),
+                None => {
+                    eprintln!("{USAGE}");
+                    return ExitCode::from(2);
+                }
+            },
+            "--dev-dir" => match given.next() {
+                Some(value) => dev = Some(value.into()),
+                None => {
+                    eprintln!("{USAGE}");
+                    return ExitCode::from(2);
+                }
+            },
+            flag if flag.starts_with("--") => {
+                eprintln!("{USAGE}");
+                return ExitCode::from(2);
+            }
+            folder => folders.push(PathBuf::from(folder)),
+        }
+    }
+    if folders.is_empty() {
+        eprintln!("{USAGE}");
+        return ExitCode::from(2);
+    }
+    let mut ready = true;
+    for folder in &folders {
+        match package::kit_check_in(&dir, dev.as_deref(), folder) {
+            Ok(skill) => println!("{}", package::kit_said(&skill)),
+            Err(why) => {
+                println!("{}: not ready: {why}", folder.display());
+                ready = false;
+            }
+        }
+    }
+    if ready {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
+}
+
+/// `environment [--units DIR]`: what the product's `lamp-skills.service`
+/// under `DIR` (the lamp's units by default) gives the running program, as
+/// one JSON object of name to value on the standard output
+/// (`lamp_skills::product_env`). The developer kit's bridge checks and packs
+/// a skill with exactly it. Exit 1 with no unit there, 2 for usage.
+fn environment(given: &[String]) -> ExitCode {
+    let mut units = PathBuf::from(lamp_skills::product_env::UNITS);
+    let mut given = given.iter();
+    while let Some(word) = given.next() {
+        match (word.as_str(), given.next()) {
+            ("--units", Some(value)) => units = value.into(),
+            _ => {
+                eprintln!("{USAGE}");
+                return ExitCode::from(2);
+            }
+        }
+    }
+    match lamp_skills::product_env::of_unit(&units) {
+        Ok(set) => {
+            let object: serde_json::Map<String, serde_json::Value> = set
+                .into_iter()
+                .map(|(name, value)| (name, serde_json::Value::String(value)))
+                .collect();
+            println!("{}", serde_json::Value::Object(object));
+            ExitCode::SUCCESS
+        }
+        Err(why) => {
+            eprintln!("lamp-skills: environment: {why}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 /// `install`, `remove`, `list` and `pack`: an installable skill put on or
 /// taken off this lamp's skills folder (`--dir`, the product's by default),
 /// which the running program loads or lets go within 2 s, with nothing
@@ -379,6 +500,12 @@ fn manage(command: &str, given: &[String]) -> ExitCode {
     // `/var/lib` folder, so it names its own; the product unit never passes
     // them, and with none they are the constants.
     let (mut push_dir, mut dev_dir): (Option<PathBuf>, Option<PathBuf>) = (None, None);
+    // `asked`: where the developer kit's bridge stages its packages, and the
+    // kit's switch (the app's Connect SDK, its `developer.conf`, as
+    // `lamp_msgs::kit` reads it), each the product's unless a test or a
+    // desktop lamp names its own; no unit passes them.
+    let mut kit_dir = PathBuf::from(package::KIT_DIR);
+    let mut kit_flag: Option<PathBuf> = None;
     // `pack --author`: the signature carries the author's public key, for a
     // package they share (`package::author_signature_for`).
     let mut author = false;
@@ -389,6 +516,15 @@ fn manage(command: &str, given: &[String]) -> ExitCode {
             "--dir" if command != "pack" => &mut dir,
             "--out" if command == "pack" => &mut out,
             "--state-dir" if matches!(command, "asked" | "remove" | "install") => &mut state,
+            "--kit-dir" if command == "asked" => &mut kit_dir,
+            "--kit-flag" if command == "asked" => {
+                let Some(value) = given.next() else {
+                    eprintln!("{USAGE}");
+                    return ExitCode::from(2);
+                };
+                kit_flag = Some(value.into());
+                continue;
+            }
             "--push-dir" if command == "asked" => {
                 let Some(value) = given.next() else {
                     eprintln!("{USAGE}");
@@ -464,13 +600,32 @@ fn manage(command: &str, given: &[String]) -> ExitCode {
             };
             let Some(asker) = asker else {
                 eprintln!(
-                    "lamp-skills: asked: refused a peer that is not lamp-cloud, the voice or lamp-control"
+                    "lamp-skills: asked: refused a peer that is not lamp-cloud, the voice, lamp-control or the developer kit"
                 );
                 println!(
                     "{}",
                     serde_json::json!({ "refused": package::NOT_AN_ASKER })
                 );
                 return ExitCode::FAILURE;
+            };
+            // The developer kit's bridge is an asker only while the kit is
+            // on: the app's Connect SDK on, read now with the one reader every
+            // part of the kit reads it with (`lamp_msgs::kit`, #9438: root's
+            // lamp-control `developer.conf` on a lamp; a named file is read
+            // for this helper's own user).
+            let kit_on = match &kit_flag {
+                None => lamp_msgs::kit::on(),
+                Some(flag) => {
+                    lamp_msgs::kit::read(flag, rustix::process::geteuid().as_raw()).unwrap_or(false)
+                }
+            };
+            let kit = match package::kit_folder(asker, kit_on, &kit_dir) {
+                Ok(kit) => kit,
+                Err(why) => {
+                    eprintln!("lamp-skills: asked: refused the developer kit: the kit is off");
+                    println!("{}", serde_json::json!({ "refused": why }));
+                    return ExitCode::FAILURE;
+                }
             };
             let key_file = key_file.unwrap_or_else(|| package::STORE_KEY.into());
             let store_key_file = key_file.clone();
@@ -511,6 +666,7 @@ fn manage(command: &str, given: &[String]) -> ExitCode {
                     push: &pushes_push,
                     asker,
                     key_file: &store_key_file,
+                    kit,
                 }),
                 std::io::stdin(),
                 std::io::stdout(),
@@ -984,15 +1140,11 @@ fn take_skips(
                 observe(&message, engine, runs, out, runner, asking);
             }
         }
-        if let Some((_, answers)) = &mut asking.gate {
-            answer_asks(answers, &mut asking.waiting, engine, runs, out, runner);
-        }
+        answer_asks(asking, engine, runs, out, runner);
         let skipped = clock::skip(by);
         // The asks now late are given up before any answer that came since.
         give_up_late(&mut asking.waiting, out);
-        if let Some((_, answers)) = &mut asking.gate {
-            answer_asks(answers, &mut asking.waiting, engine, runs, out, runner);
-        }
+        answer_asks(asking, engine, runs, out, runner);
         let _ = done.send(skipped);
     }
 }
@@ -1299,7 +1451,18 @@ fn serve(
         gate,
         waiting: HashMap::new(),
         last: 0,
+        holding: Holding {
+            on: std::env::var(REMINDER_WAITS_ENVIRONMENT).is_ok_and(|value| value == "on"),
+            ..Holding::default()
+        },
     };
+    if asking.holding.on && asking.gate.is_some() {
+        eprintln!(
+            "lamp-skills: a reminder the Policy holds is asked again every {} s, for at most {} s ({REMINDER_WAITS_ENVIRONMENT})",
+            ASK_AGAIN.as_secs(),
+            HELD_AT_MOST.as_secs()
+        );
+    }
     // A told answer a restart dropped while it waited to be said:
     // said once, at this start (#7180).
     if let Some(state) = &options.state {
@@ -1455,9 +1618,16 @@ fn serve(
             // A trigger's run that said nothing gives its place in its
             // group's hour back, where the group says so (#5207). One whose
             // note the voice let go as its moment passed (#6543) gives back
-            // all its start spent, as an unsent write does.
+            // all its start spent, as an unsent write does. Behind the
+            // privacy slide or a mute, a wellbeing line is let pass instead:
+            // nothing given back, never tried again (#9053).
             if runs.unsaid(&skill) {
-                if ended_unsaid && engine.unwritten(&skill) {
+                let lease = said_lately::<serde_json::Value>(&runner.bus, watch::PRIVACY);
+                if lets_pass(&mut engine, &skill, lease.as_ref()) {
+                    eprintln!(
+                        "lamp-skills: {skill}'s line went unheard behind the privacy slide or a mute: let pass, its cooldown spent, not tried again"
+                    );
+                } else if ended_unsaid && engine.unwritten(&skill) {
                     eprintln!(
                         "lamp-skills: {skill}'s note ended unsaid: its group's hour, cooldown, day's count and rest are given back"
                     );
@@ -1485,16 +1655,8 @@ fn serve(
             &runner,
             &mut asking,
         );
-        if let Some((_, answers)) = &mut asking.gate {
-            answer_asks(
-                answers,
-                &mut asking.waiting,
-                &mut engine,
-                &mut runs,
-                &mut out,
-                &runner,
-            );
-        }
+        answer_asks(&mut asking, &mut engine, &mut runs, &mut out, &runner);
+        ask_again(&mut asking, &engine, &runner, &mut out);
         if looked.is_none_or(|at| clock::now().saturating_duration_since(at) >= RELOAD_EVERY) {
             looked = Some(clock::now());
             // The app's off and on (#2815), written by the manage helper.
@@ -1805,7 +1967,10 @@ fn serve(
         // (#1806). While the Policy is asked, its answers are looked for
         // every 5 ms, so a late one is given up on time.
         let wait = if asking.waiting.is_empty() {
-            WAIT_AT_MOST
+            asking.holding.next().map_or(WAIT_AT_MOST, |next| {
+                next.saturating_duration_since(clock::now())
+                    .clamp(Duration::from_millis(5), WAIT_AT_MOST)
+            })
         } else {
             Duration::from_millis(5)
         };
@@ -1848,16 +2013,8 @@ fn serve(
                 tool_call(call, &mut engine, &mut runs.busy, &mut out, &runner, &audio);
             }
         }
-        if let Some((_, answers)) = &mut asking.gate {
-            answer_asks(
-                answers,
-                &mut asking.waiting,
-                &mut engine,
-                &mut runs,
-                &mut out,
-                &runner,
-            );
-        }
+        answer_asks(&mut asking, &mut engine, &mut runs, &mut out, &runner);
+        ask_again(&mut asking, &engine, &runner, &mut out);
         // A message a topic, as its turn did; one waiting still makes the
         // next wait end at once.
         for subscriber in &mut subscribers {
@@ -1889,6 +2046,42 @@ struct Asking {
     gate: Option<(Publisher, Subscriber)>,
     waiting: HashMap<u64, (lamp_skills::Run, Instant)>,
     last: u64,
+    /// `LAMP_REMINDER_WAITS_FOR_POLICY`: the reminders the Policy holds.
+    holding: Holding,
+}
+
+/// With `LAMP_REMINDER_WAITS_FOR_POLICY`, a reminder's questions to the
+/// Policy, by ask number, and the runs it holds, to be asked again.
+#[derive(Default)]
+struct Holding {
+    on: bool,
+    /// A reminder ask's question, when the reminder was first asked, and how
+    /// many times it was asked again.
+    questions: HashMap<u64, (serde_json::Value, Instant, u32)>,
+    held: Vec<Held>,
+}
+
+/// A reminder the Policy answered `wait`: its question, its run, when it was
+/// first asked, and when it is asked again.
+struct Held {
+    question: serde_json::Value,
+    run: lamp_skills::Run,
+    first: Instant,
+    again: Instant,
+    /// How many times it was asked again: only the first `wait` is said.
+    asked: u32,
+}
+
+impl Holding {
+    /// Whether `question` is a reminder's, kept to be asked again.
+    fn keeps(&self, question: &serde_json::Value) -> bool {
+        self.on && question["act"] == "reminder"
+    }
+
+    /// When the next held reminder is asked again, if any.
+    fn next(&self) -> Option<Instant> {
+        self.held.iter().map(|held| held.again).min()
+    }
 }
 
 /// The next message of one subscriber, within `wait`.
@@ -1991,6 +2184,15 @@ fn dispatch(
             {
                 question["person"] = json!(person);
             }
+            let kept = asking.holding.keeps(&question).then(|| question.clone());
+            if kept.is_some() {
+                // A new ask for the skill's reminder takes the place of one
+                // held: the newest due is the one asked about.
+                asking
+                    .holding
+                    .held
+                    .retain(|held| held.run.skill != run.skill);
+            }
             ask_policy_for(
                 question,
                 run,
@@ -2000,6 +2202,14 @@ fn dispatch(
                 &mut asking.waiting,
                 out,
             );
+            if let Some(question) = kept
+                && asking.waiting.contains_key(&asking.last)
+            {
+                asking
+                    .holding
+                    .questions
+                    .insert(asking.last, (question, clock::now(), 0));
+            }
         } else {
             handle(run, runs, out, runner);
         }
@@ -2582,6 +2792,15 @@ fn closed_for_skills(lease: Option<&serde_json::Value>) -> bool {
     lease.is_none_or(|privacy| privacy["permitted"] != json!(true))
 }
 
+/// Whether `skill`'s line, never heard, is let pass (#9053): the privacy
+/// slide closed or the lamp muted, read as the seen reactions' `drops_kept`
+/// is ([`closed_for_skills`]: closed unless `permitted`, none said within
+/// 3 s closed), and `skill` in an `apart` group ([`Engine::let_pass`]).
+/// Otherwise its line is told unsaid as before, and may be tried again.
+fn lets_pass(engine: &mut Engine, skill: &str, lease: Option<&serde_json::Value>) -> bool {
+    closed_for_skills(lease) && engine.let_pass(skill)
+}
+
 /// The privacy switch told to the skills that read it (`drops_kept`,
 /// #7668), on a change only, before a message is judged and at each turn
 /// of the loop.
@@ -3023,9 +3242,10 @@ fn start(
         });
         return made_rx;
     }
-    // A run waits on the voice for as long as the say takes (at most
-    // SAY_TIMEOUT a line) or a light's for (at most 10 min): its own
-    // thread, one a skill, so the skills go on listening.
+    // A run waits on the voice for as long as the say takes (until the
+    // voice begins it, at most SAY_BEGUN_WITHIN, then at most SAY_TIMEOUT
+    // a line) or a light's for (at most 10 min): its own thread, one a
+    // skill, so the skills go on listening.
     // ponytail: a skill removed meanwhile still finishes its run.
     let (sockets, finished, bus, glows, asks_body, rest_client) = (
         runner.sockets_for(&skill),
@@ -3219,24 +3439,66 @@ fn ask_policy_for(
 /// starts the run, made again now, if its trigger still holds. Anything
 /// else, or nothing within `ASK_WAIT`, leaves it undone.
 fn answer_asks(
-    answers: &mut Subscriber,
-    waiting: &mut HashMap<u64, (lamp_skills::Run, Instant)>,
+    asking: &mut Asking,
     engine: &mut Engine,
     runs: &mut Runs,
     out: &mut Publisher,
     runner: &Runner,
 ) {
+    let Asking {
+        gate,
+        waiting,
+        holding,
+        ..
+    } = asking;
+    let Some((_, answers)) = gate.as_mut() else {
+        return;
+    };
     while let Ok(Some(message)) = answers.recv(Duration::ZERO) {
         let Ok(decision) = serde_json::from_slice::<serde_json::Value>(&message.payload) else {
             continue;
         };
-        let Some((run, _)) = decision["ask"]
+        let Some((number, (run, _))) = decision["ask"]
             .as_u64()
-            .and_then(|number| waiting.remove(&number))
+            .and_then(|number| waiting.remove(&number).map(|waiting| (number, waiting)))
         else {
             continue;
         };
         let choice = decision["choice"].as_str().unwrap_or("");
+        // `LAMP_REMINDER_WAITS_FOR_POLICY`: a reminder the Policy holds is
+        // kept and asked again, within `HELD_AT_MOST` of its first ask.
+        let kept = holding.questions.remove(&number);
+        if choice == "wait"
+            && let Some((question, first, asked)) = kept
+            && clock::now().saturating_duration_since(first) < HELD_AT_MOST
+        {
+            // Said once, at its first `wait`; the asks again are quiet until
+            // the Policy lets it go or it is let go (Seventh's P3 on #9186).
+            if asked == 0 {
+                publish(
+                    out,
+                    SkillEvent {
+                        skill: run.skill.clone(),
+                        stage: SkillStage::Answered,
+                        why: format!(
+                            "the Policy answered wait ({}, by {}): a reminder the person set, asked again every {} s while it holds it ({REMINDER_WAITS_ENVIRONMENT})",
+                            decision["about"].as_str().unwrap_or("?"),
+                            decision["by"].as_str().unwrap_or("?"),
+                            ASK_AGAIN.as_secs()
+                        ),
+                        allowed: Some(false),
+                    },
+                );
+            }
+            holding.held.push(Held {
+                question,
+                run,
+                first,
+                again: clock::now() + ASK_AGAIN,
+                asked,
+            });
+            continue;
+        }
         // A decision without `shadow` counts as one in shadow: "would say".
         let shadow = decision["shadow"].as_bool() != Some(false);
         let mut why = format!(
@@ -3269,6 +3531,69 @@ fn answer_asks(
         }
     }
     give_up_late(waiting, out);
+    // An ask given up on drops its kept question too.
+    holding
+        .questions
+        .retain(|number, _| waiting.contains_key(number));
+}
+
+/// `LAMP_REMINDER_WAITS_FOR_POLICY`: each reminder the Policy holds whose
+/// time has come is asked again, while its trigger still holds; one whose
+/// trigger does not hold now waits for the next time. Past `HELD_AT_MOST`
+/// from its first ask it is let go: the voice says it itself then.
+fn ask_again(asking: &mut Asking, engine: &Engine, runner: &Runner, out: &mut Publisher) {
+    let Asking {
+        gate,
+        waiting,
+        last,
+        holding,
+    } = asking;
+    let Some((asks, _)) = gate.as_mut() else {
+        holding.held.clear();
+        return;
+    };
+    let now = clock::now();
+    let (due, rest): (Vec<Held>, Vec<Held>) = std::mem::take(&mut holding.held)
+        .into_iter()
+        .partition(|held| held.again <= now);
+    holding.held = rest;
+    for mut held in due {
+        if now.saturating_duration_since(held.first) >= HELD_AT_MOST {
+            publish(
+                out,
+                SkillEvent {
+                    skill: held.run.skill,
+                    stage: SkillStage::Answered,
+                    why: format!(
+                        "the Policy held the reminder {} s, asked {} times: let go, the voice says it ({REMINDER_WAITS_ENVIRONMENT})",
+                        HELD_AT_MOST.as_secs(),
+                        held.asked + 1
+                    ),
+                    allowed: Some(false),
+                },
+            );
+            continue;
+        }
+        if engine.still(&held.run, clock::now_us()).is_none() {
+            held.again = now + ASK_AGAIN;
+            holding.held.push(held);
+            continue;
+        }
+        ask_policy_for(
+            held.question.clone(),
+            held.run,
+            asks,
+            &runner.bus,
+            last,
+            waiting,
+            out,
+        );
+        if waiting.contains_key(last) {
+            holding
+                .questions
+                .insert(*last, (held.question, held.first, held.asked + 1));
+        }
+    }
 }
 
 /// The asks waiting past their `ASK_WAIT`, given up: nothing is done.
@@ -5924,7 +6249,7 @@ fn say_with(
         } else {
             UnixStream::connect(path)?
         };
-        stream.set_read_timeout(Some(SAY_TIMEOUT))?;
+        stream.set_read_timeout(Some(say_reads_within(false)))?;
         stream.set_write_timeout(Some(ACTIONS_TIMEOUT))?;
         let mut ask = asking.clone();
         ask["skill"] = json!(skill);
@@ -5957,6 +6282,14 @@ fn say_with(
             let answer: serde_json::Value = serde_json::from_str(&line)
                 .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
             if answer["event"] == "begun" {
+                // Begun: the rest of its answer comes a line at a time. A
+                // voice that has written it all and closed already makes
+                // macOS refuse the change (EINVAL): what is left is read at
+                // once then, so the refusal is no failure.
+                let _ = lines
+                    .get_ref()
+                    .get_ref()
+                    .set_read_timeout(Some(say_reads_within(true)));
                 if let Some(handle) = handle {
                     handle.begun();
                 }
@@ -5973,6 +6306,26 @@ fn say_with(
         Ok(outcome) => format!("{what}: {outcome}"),
         Err(error) => format!("{what}: the voice's say service was not reached ({error})"),
     }
+}
+
+/// How long a say's answer is read for before its next line: until the
+/// voice has begun it, as long as the voice may keep it waiting
+/// ([`SAY_BEGUN_WITHIN`]), so the run waits for the voice's own answer,
+/// which always comes; then [`SAY_TIMEOUT`] a line.
+fn say_reads_within(begun: bool) -> Duration {
+    #[cfg(test)]
+    if let Some((before, after)) = SAY_READS_FOR_TEST.with(std::cell::Cell::get) {
+        return if begun { after } else { before };
+    }
+    if begun { SAY_TIMEOUT } else { SAY_BEGUN_WITHIN }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// A test's reads in place of [`say_reads_within`]'s, on its own
+    /// thread: before the voice began the say, and after.
+    static SAY_READS_FOR_TEST: std::cell::Cell<Option<(Duration, Duration)>> =
+        const { std::cell::Cell::new(None) };
 }
 
 /// `lamp-services`' tools socket, which takes `lamp-skills.service` for a
@@ -7600,6 +7953,108 @@ mod tests {
         assert!(!closed_for_skills(Some(
             &json!({"permitted": true, "physical_muted": false})
         )));
+    }
+
+    /// Our person (30 Nov, #9053): "if it pass because of privacy slide or
+    /// anything, let it pass"; "we dont need to ask user to stand up, after
+    /// the privacy slide". Rest your eyes is due at 30 minutes and its first
+    /// line goes unheard. Behind the slide, a mute or no lease within 3 s,
+    /// it is let pass: not tried again once the slide opens, and its own
+    /// 45-minute cooldown stays spent, held to the wellbeing lines' hour
+    /// from that try, its own included (#9053, Seventh's P2 on #9062), so it
+    /// comes next at 90 minutes. With
+    /// the slide open (the voice busy), it still tries again at 30 s.
+    #[test]
+    fn a_wellbeing_line_unheard_behind_the_slide_is_let_pass_and_with_it_open_retries_at_30_s() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills");
+        let face = br#"{"faces":[{"id":"a1","xmin":0.3,"ymin":0.2,"xmax":0.6,"ymax":0.6,"confidence":0.9}]}"#;
+        for (lease, closed) in [
+            (
+                Some(json!({"permitted": false, "physical_muted": true})),
+                true,
+            ),
+            (
+                Some(json!({"permitted": false, "physical_muted": false})),
+                true,
+            ),
+            (None, true),
+            (
+                Some(json!({"permitted": true, "physical_muted": false})),
+                false,
+            ),
+        ] {
+            let skill = lamp_skills::load_with(&root.join("rest-your-eyes"), true).unwrap();
+            let mut engine = Engine::new(vec![skill], true);
+            engine.clock(0, 0, 36_000_000);
+            let mut tries: Vec<u64> = Vec::new();
+            for second in 0..=95 * 60u64 {
+                let now = second * 1_000_000;
+                engine.observe("voice/state", now, br#"{"state":"resting"}"#, None);
+                for run in engine.observe("humans/faces/tracked", now, face, None) {
+                    if run.calls.iter().any(|call| matches!(call, Call::Say(_))) {
+                        tries.push(second);
+                        // Only the first line goes unheard.
+                        if tries.len() == 1 {
+                            let passed = lets_pass(&mut engine, &run.skill, lease.as_ref());
+                            assert_eq!(passed, closed, "{lease:?}");
+                            if !passed {
+                                engine.unsaid(&run.skill, now);
+                            }
+                        }
+                    }
+                }
+            }
+            if closed {
+                assert_eq!(tries, [30 * 60, 90 * 60], "{lease:?}: let pass");
+            } else {
+                assert_eq!(tries.first(), Some(&(30 * 60)), "{tries:?}");
+                assert!(
+                    (1830..=1831).contains(&tries[1]),
+                    "{tries:?}: retried at 30 s"
+                );
+                assert!(
+                    tries.len() == 2 || tries[2] >= tries[1] + 45 * 60,
+                    "{tries:?}"
+                );
+            }
+        }
+    }
+
+    /// The 14 wellbeing lines of #9053's gap are let pass behind the slide;
+    /// a skill in no `apart` group is not, and with the slide open none is.
+    #[test]
+    fn the_wellbeing_lines_and_no_other_are_let_pass() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills");
+        let members = [
+            "comfort-break",
+            "meal-check",
+            "quiet-focus",
+            "rest-your-eyes",
+            "sip-of-water",
+            "sit-back",
+            "stand-up",
+            "stretch-break",
+            "wind-down",
+            "posture",
+            "seen-celebrate",
+            "seen-drink",
+            "seen-eat",
+            "seen-tired",
+        ];
+        let skills = members
+            .iter()
+            .chain(&["stuffy-air"])
+            .map(|name| lamp_skills::load_with(&root.join(name), true).unwrap())
+            .collect();
+        let mut engine = Engine::new(skills, true);
+        let closed = json!({"permitted": false});
+        let open = json!({"permitted": true});
+        for name in members {
+            assert!(!lets_pass(&mut engine, name, Some(&open)), "{name}");
+            assert!(lets_pass(&mut engine, name, Some(&closed)), "{name}");
+        }
+        // Stuffy air is outside the wellbeing lines (the owner, 30 Nov).
+        assert!(!lets_pass(&mut engine, "stuffy-air", Some(&closed)));
     }
 
     /// A told answer is text from the open web or the agent: the lamp asks
@@ -9474,6 +9929,7 @@ mod tests {
                             source: None,
                             why: None,
                             by: None,
+                            mark: None,
                         },
                     )
                     .unwrap();
@@ -10033,6 +10489,7 @@ mod tests {
             gate: None,
             waiting: HashMap::new(),
             last: 0,
+            holding: Holding::default(),
         };
         dispatch(
             vec![fired("room/activity has held for 2820 s")],
@@ -10342,6 +10799,73 @@ mod tests {
         );
         assert!(outcome.starts_with("say: dropped (taken back"), "{outcome}");
         assert_eq!(heard.join().unwrap(), "", "nothing was written");
+    }
+
+    /// #8773, the P1 on #9078: the voice tells a skill's say nothing while
+    /// a person's talk with the lamp holds it, a minute after the talk at
+    /// least, its life paused, up to an hour from the ask. The run waits
+    /// for the voice's own answer that long ([`SAY_BEGUN_WITHIN`]), and
+    /// never gives up at the gap allowed between two lines of an answer
+    /// ([`SAY_TIMEOUT`]): it would count the say unsaid, and its run be
+    /// tried again, while the voice, which a closed connection does not
+    /// stop, still says it. Begun, each line comes within that gap, as
+    /// before. Here both are shortened: 2 s before `begun`, 300 ms after.
+    #[test]
+    fn a_say_waits_for_the_voice_to_begin_it_past_the_gap_between_lines() {
+        assert!(
+            SAY_BEGUN_WITHIN
+                >= Duration::from_millis(lamp_skills::MOST_SAY_EXPIRES_MS) + SAY_TIMEOUT
+        );
+        let dir = tempfile::Builder::new()
+            .prefix("held")
+            .tempdir_in("/tmp")
+            .unwrap();
+        // The voice: `begun` after `held`, its outcome `then` after that.
+        let voice = |name: &str, held: Duration, then: Duration| {
+            let socket = dir.path().join(name);
+            let listener = UnixListener::bind(&socket).unwrap();
+            let voice = std::thread::spawn(move || {
+                let (stream, _) = listener.accept().unwrap();
+                let mut line = String::new();
+                BufReader::new(&stream).read_line(&mut line).unwrap();
+                std::thread::sleep(held);
+                // Its asker may have gone: nothing to tell then.
+                let _ = writeln!(&stream, "{}", json!({"event": "begun", "at_us": 1}));
+                std::thread::sleep(then);
+                let _ = writeln!(&stream, "{}", json!({"outcome": "spoken"}));
+            });
+            (socket, voice)
+        };
+        let ask = || json!({"note": "Suggest letting some fresh air in.", "priority": 5});
+        SAY_READS_FOR_TEST.with(|reads| {
+            reads.set(Some((Duration::from_secs(2), Duration::from_millis(300))));
+        });
+        // Held a second, past a line's gap: begun, then spoken.
+        let (socket, held) = voice(
+            "held.sock",
+            Duration::from_secs(1),
+            Duration::from_millis(50),
+        );
+        let mut was_begun = false;
+        let outcome = say(&socket, "say", "stuffy-air", ask(), &[], || {
+            was_begun = true
+        });
+        assert_eq!(outcome, "say: spoken");
+        assert!(was_begun);
+        held.join().unwrap();
+        // Begun, a line later than the gap is given up, as before.
+        let (socket, slow) = voice(
+            "slow.sock",
+            Duration::from_millis(50),
+            Duration::from_secs(1),
+        );
+        let outcome = say(&socket, "say", "stuffy-air", ask(), &[], || {});
+        SAY_READS_FOR_TEST.with(|reads| reads.set(None));
+        assert!(
+            outcome.starts_with("say: the voice's say service was not reached"),
+            "{outcome}"
+        );
+        slow.join().unwrap();
     }
 
     /// A fake lamp-tasks hand-over socket at `path` answering one line with

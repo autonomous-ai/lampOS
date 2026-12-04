@@ -10,7 +10,7 @@
 //!   head lifts it, as it lifts the restart guard's mute. So a computer gone
 //!   never leaves the lamp deaf.
 //! - **Its own.** A `listen: true` lifts only its own connection's mute:
-//!   never another computer's, nor the person's switch, the button's mute,
+//!   never another computer's, nor the person's switch,
 //!   sleep or the restart guard's. While several hold one, the lamp stays
 //!   muted until every one is lifted.
 //! - **The voice's software mute.** The hand controls take it at each poll
@@ -87,6 +87,9 @@ struct Shared {
     /// mute record.
     served: AtomicBool,
     held: Mutex<Held>,
+    /// The app's `mic.set` asked the voice's software mute cleared (#9036):
+    /// taken at the hand controls' next poll.
+    clear_asked: AtomicBool,
 }
 
 /// The computers' mutes held now, shared by the say socket's connections
@@ -168,6 +171,23 @@ impl ControlMutes {
             );
         }
         lifted.len()
+    }
+
+    /// The app's `mic.set` (#9036, `{"skill":"app","listen":true}`): the
+    /// owner's own control may end a sleep or a software mute, as a tap
+    /// does; never the privacy switch, which no software clear opens.
+    /// Whether this lamp has a software mute to clear.
+    pub fn ask_clear(&self) -> bool {
+        let served = self.0.served.load(Ordering::Acquire);
+        if served {
+            self.0.clear_asked.store(true, Ordering::Release);
+        }
+        served
+    }
+
+    /// Whether the app asked a clear since the last poll: taken once.
+    pub fn take_clear(&self) -> bool {
+        self.0.clear_asked.swap(false, Ordering::AcqRel)
     }
 
     /// How many are held now.

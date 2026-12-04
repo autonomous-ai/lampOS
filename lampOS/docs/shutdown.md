@@ -65,7 +65,7 @@ For the button it is set on three units: Controls
 its ring worker, and to its provider worker so a model with no
 `prepare_to_unplug` says to turn it off from the app first, #4595, unplug.md) and setup's watcher (`lamp-setup-reset.service`).
 The product leaves it off in all four, those three and `lamp-cloud.service`,
-until the button's 5 to 15 s hold, beside the 2 to 5 s mute on the same
+until the button's 5 to 15 s hold, beside the 2 to 5 s sleep on the same
 button, is checked on a product lamp (#3697). The app's Turn off was shown
 on lamp-0c89 (#3698) and was on with it in #4633; it comes back with the
 switch. Setup's
@@ -103,20 +103,29 @@ root) is the only privileged part that runs, so it is the one that listens.
 
 ## The button held
 
-The primary button (the one whose short press is Stop and whose 2 s hold is
-the mute), released by hold time (HAL-5.7):
+The primary button (the one whose short press is Stop, or wakes a sleeping
+lamp as a head tap does (#9036, controls.md), and whose 2 s hold
+puts the lamp to sleep, as in V1), released by hold time (HAL-5.7):
 
 | Held, then released | `LAMP_SHUTDOWN` off | `LAMP_SHUTDOWN=on` |
 |---|---|---|
-| under 2 s | Stop | Stop |
-| 2 s to under 5 s | software mute | software mute |
-| 5 s to 15 s | software mute | **turn off**: no mute; one `lamp/shutdown_request` from `button` |
-| over 15 s | software mute | nothing (cancelled, V1's 5 to 10 s window, widened) |
+| under 2 s | Stop; on a sleeping lamp, a wake | Stop; on a sleeping lamp, a wake |
+| 2 s to under 5 s | sleep | sleep |
+| 5 s to 15 s | sleep | **turn off**: no sleep; one `lamp/shutdown_request` from `button` |
+| over 15 s | sleep | nothing (cancelled, V1's 5 to 10 s window, widened) |
+
+**Touch it, press it, or replug it, and it's back; the privacy switch is the
+only thing that stays** (#9036, controls.md). A head tap or a short press
+ends a sleep, the app's `mic.set` may end it, and pulling the plug ends it
+too: a replugged lamp comes back listening and
+says "I'm back and listening." once, only when the cut ended a sleep. The
+privacy switch keeps its closed state across a replug. Use the privacy
+switch to keep me from listening, even across a power cut.
 
 Nothing happens before the release. Controls' touch path publishes the hold
 on `controls/touch` as `TouchIntent::Shutdown` (not retained in
 `controls/touch_state`'s `latest`) and, from an enabled Controls, the request.
-Its legacy engine, which gives the voice its mute in touch mode, asks no mute
+Its legacy engine, which gives the voice its hold (a sleep, #9036) in touch mode, asks no sleep
 for a hold of 5 s or more with the switch on.
 
 While the button is held from 5 s to 15 s, the ring shows the warning: the
@@ -126,6 +135,9 @@ held time from `controls/touch_state` (`held_us`, as for the head's
 countdown) and draws through its usual authority: a resting frame only while
 the lamp may listen, so a lamp that is muted shows no warning. Past 15 s the
 warning goes, as the hold no longer asks anything.
+Before 5 s, from 2 s, the ring shows the sleep hold's cue instead: a steady
+soft blue (#9208, ring-choreography.md "The button's sleep cue"). The ring
+reads the button for that cue with the switch off too.
 
 `lamp-setup-reset.service` needs its reset plan to start
 (`ConditionPathExists=/etc/lampOS/setup/reset-plan.json`); without it the

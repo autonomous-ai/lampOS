@@ -1007,6 +1007,7 @@ pub fn told(
                 let _ = take(directory, asked, now_ms);
                 return "(Nobody has spoken. Say nothing, and call nothing.)".to_owned();
             };
+            crate::tools::walk_runtime::news_started(request, &sha256);
             let link = crate::made_skill::needs_link(&made.uses, linked)
                 .as_deref()
                 .and_then(crate::made_skill::needs_link_ask)
@@ -1037,6 +1038,7 @@ pub fn told(
                     request,
                     now,
                 );
+                crate::tools::walk_runtime::long_approval(&made.sha256, &id);
                 eprintln!(
                     "lamp-voice: request {request}: a long make's skill with code that keeps its yes is told ready and said back; its yes is awaited"
                 );

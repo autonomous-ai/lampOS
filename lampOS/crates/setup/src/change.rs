@@ -29,13 +29,10 @@
 //!   it changed the voice is restarted when it rests between turns (5 s, at
 //!   most [`REST_MOST`]), as the app's restart waits ([`when_rested`]);
 //! - the owner's developer setting (`control.set`, `docs/control.md`):
-//!   lamp-control's drop-in ([`CONTROL_DROPIN`], `LAMP_CONTROL=on`). On:
-//!   written and answered, then, once no update is at work (no quiet: its
-//!   restart makes no sound), `systemctl daemon-reload` and a restart of
-//!   [`CONTROL_UNIT`] ([`restart_control_when_unlocked`]). Off: the door is
-//!   closed before the answer ([`close_before_answer`]): the drop-in goes and
-//!   lamp-control is restarted, not stopped, so it comes back with the door
-//!   shut and still serves the voice's yes records, skill runs and apps;
+//!   with the kit installed, apply its shared switch and reader restarts
+//!   under the updater lock before replying. Older installations keep their
+//!   existing Control-only path. Control is restarted so
+//!   its local product sockets remain available with the network door shut;
 //! - the owner's dev monitor (`monitor.set`, #5883, `docs/peek.md`):
 //!   lamp-peek's drop-in ([`MONITOR_DROPIN`], `LAMP_PEEK=monitor`), as
 //!   developer access: on is written, answered, then [`PEEK_UNIT`] is
@@ -131,14 +128,22 @@ pub const EARS_UNIT: &str = "lamp-ears.service";
 pub const CONTROL_UNIT: &str = "lamp-control.service";
 /// lamp-control's drop-in while developer access is on.
 pub const CONTROL_DROPIN: &str = "/etc/systemd/system/lamp-control.service.d/developer.conf";
-/// What the drop-in holds, exactly.
-pub const CONTROL_DROPIN_TEXT: &str = "[Service]\nEnvironment=LAMP_CONTROL=on\n";
+/// One authoritative setting for Connect SDK and the kit.
+pub const CONTROL_DROPIN_TEXT: &str = lamp_msgs::kit::ON;
 /// The unit started and stopped with the owner's dev monitor (#5883).
 pub const PEEK_UNIT: &str = "lamp-peek.service";
 /// lamp-peek's drop-in while the dev monitor is on.
 pub const MONITOR_DROPIN: &str = "/etc/systemd/system/lamp-peek.service.d/monitor.conf";
 /// What it holds, exactly.
 pub const MONITOR_DROPIN_TEXT: &str = "[Service]\nEnvironment=LAMP_PEEK=monitor\n";
+/// lamp-peek's kept turns, with the words heard and said, kept only in
+/// monitor mode (#9211, docs/peek.md): removed at the owner's Off, once
+/// lamp-peek has stopped, with the `.new` a rewrite may leave beside it.
+pub const MONITOR_KEPT: &str = "/var/lib/lampos-peek/turns.jsonl";
+/// Said when lamp-peek stopped but its kept turns could not be removed:
+/// lamp-peek removes them at its next start without the drop-in.
+pub const MONITOR_KEPT_STAYS: &str =
+    "the dev monitor is off, but its kept turns stay until lamp-peek next starts";
 
 /// lamp-control's second drop-in, while the owner's local agent switch is on:
 /// the one user the lamp's coding agents run as, and the group and folder its
@@ -1415,12 +1420,30 @@ pub const MONITOR_MAY_STAY_OPEN: &str =
 pub trait Systemd {
     /// `systemctl` with `args`; why not, when it failed.
     fn systemctl(&mut self, args: &[&str]) -> Result<(), String>;
+    /// Whether a reader needs restoration if this transition stops it.
+    fn active(&mut self, _unit: &str) -> Result<bool, String> {
+        Err("service state query is unavailable".into())
+    }
 }
 
 /// The real one: `/usr/bin/systemctl`.
 pub struct Systemctl;
 
 impl Systemd for Systemctl {
+    fn active(&mut self, unit: &str) -> Result<bool, String> {
+        let output = std::process::Command::new("/usr/bin/systemctl")
+            .args(["show", "--property=ActiveState", "--value", unit])
+            .output()
+            .map_err(|e| e.to_string())?;
+        if !output.status.success() {
+            return Err(format!("cannot read {unit} state: {}", output.status));
+        }
+        match String::from_utf8_lossy(&output.stdout).trim() {
+            "active" | "reloading" | "activating" => Ok(true),
+            "inactive" | "failed" | "deactivating" => Ok(false),
+            _ => Err(format!("unknown active state for {unit}")),
+        }
+    }
     fn systemctl(&mut self, args: &[&str]) -> Result<(), String> {
         match std::process::Command::new("/usr/bin/systemctl")
             .args(args)
@@ -1452,7 +1475,8 @@ impl Ears for Clock {
     }
 }
 
-/// Developer access turned off while lamp-control's drop-in is there, the
+/// Developer access changed (installed-versus-legacy chosen under the updater
+/// lock), or developer access turned off while lamp-control's drop-in is there, the
 /// local agent turned off while its drop-in is there, or the dev monitor
 /// (#5883) turned off while lamp-peek's drop-in is there: the door is closed
 /// before the app is told. lamp-update's lock first, at most
@@ -1461,9 +1485,12 @@ impl Ears for Clock {
 /// `restart` of its unit (lamp-control: with the drop-in gone it starts with
 /// the door shut and serves only the owner's side, so no computer can reach
 /// the lamp and the voice's yes records, skill runs and apps keep working;
-/// lamp-peek, for the dev monitor, is stopped), and only then the reply,
+/// lamp-peek, for the dev monitor, is stopped, and only once it stopped its
+/// kept turns removed, [`MONITOR_KEPT`], #9211: never before, since its stop
+/// writes the turns over since its last look), and only then the reply,
 /// which this returns for the caller to write. A restart or stop that failed
-/// is said, never claimed closed. `None` when `line` is not such
+/// is said, never claimed closed; kept turns that could not be removed are
+/// said too ([`MONITOR_KEPT_STAYS`]). `None` when `line` is not such
 /// a request: it is answered by [`answer`] as any other.
 pub fn close_before_answer(
     line: &str,
@@ -1476,6 +1503,50 @@ pub fn close_before_answer(
     if !enabled {
         return None;
     }
+    let parsed = parse(line.trim_end_matches(['\n', '\r']), config);
+    // Installation can add the Bridge unit while this request waits. Choose
+    // the implementation only under the updater lock, and retain that lock
+    // through legacy writes/restarts as well as the kit transition.
+    let control_lock = if matches!(parsed, Ok(Change::Control(_))) {
+        match unlocked(ears, records, CLOSE_LOCK_EVERY, CLOSE_LOCK_MOST) {
+            Ok(lock) => Some(lock),
+            Err(_) => return Some((json!({"refused": CLOSE_INSTALLING}), None)),
+        }
+    } else {
+        None
+    };
+    if let Ok(Change::Control(on)) = &parsed {
+        let developer = lamp_update::developer::Paths::new(&config.control_dropin);
+        if developer.installed() {
+            return Some(
+                match developer.change(*on, &mut |args| match args {
+                    ["active", unit] => systemd.active(unit),
+                    _ => systemd.systemctl(args).map(|()| true),
+                }) {
+                    Ok(()) => (json!({"done": {"on": on, "closed": !on}}), None),
+                    Err(why) => (json!({"refused": why}), None),
+                },
+            );
+        }
+        if *on
+            || (fs::symlink_metadata(&config.control_dropin).is_err()
+                && fs::symlink_metadata(&config.agent_dropin).is_err())
+        {
+            let (reply, mut done) = answer(line, config, enabled);
+            if let Some(done) = &mut done
+                && done.restart_control
+            {
+                if let Err(why) = systemd
+                    .systemctl(&["daemon-reload"])
+                    .and_then(|()| systemd.systemctl(&["restart", CONTROL_UNIT]))
+                {
+                    return Some((json!({"refused": why}), None));
+                }
+                done.restart_control = false;
+            }
+            return Some((reply, done));
+        }
+    }
     let there = |path: &Path| fs::symlink_metadata(path).is_ok();
     // Developer access off removes the agent's drop-in too: its socket is
     // the developer door's, and a later developer yes must not reopen the
@@ -1483,7 +1554,7 @@ pub fn close_before_answer(
     // drop-in and keeps the developer door, so the unit is restarted then
     // (a stop only when developer access is off as well).
     let (files, what, unit, part, note, restart): (Vec<&Path>, &str, &str, &str, &str, bool) =
-        match parse(line.trim_end_matches(['\n', '\r']), config) {
+        match parsed {
             // The agent's drop-in first, the developer's last: a removal that
             // fails then leaves the retry on this path. An agent drop-in left
             // with no developer one beside it is cleared too.
@@ -1527,9 +1598,20 @@ pub fn close_before_answer(
             ),
             _ => return None,
         };
-    let _held = match unlocked(ears, records, CLOSE_LOCK_EVERY, CLOSE_LOCK_MOST) {
-        Ok(lock) => lock,
-        Err(_) => return Some((json!({ "refused": CLOSE_INSTALLING }), None)),
+    // The dev monitor's kept turns (#9211): removed only once lamp-peek
+    // stopped.
+    let kept_new = config.monitor_kept.with_extension("jsonl.new");
+    let after: Vec<&Path> = if unit == PEEK_UNIT {
+        vec![config.monitor_kept.as_path(), kept_new.as_path()]
+    } else {
+        Vec::new()
+    };
+    let _held = match control_lock {
+        Some(lock) => lock,
+        None => match unlocked(ears, records, CLOSE_LOCK_EVERY, CLOSE_LOCK_MOST) {
+            Ok(lock) => lock,
+            Err(_) => return Some((json!({ "refused": CLOSE_INSTALLING }), None)),
+        },
     };
     // A removal that fails does not stop the rest: the unit is still reloaded
     // and stopped (or restarted), so the door is not left open with its drop-in
@@ -1569,12 +1651,28 @@ pub fn close_before_answer(
             None,
         ));
     }
-    let (data, said) = match stopped {
-        Ok(()) => (
+    // Never before the stop: lamp-peek writes the turns over since its last
+    // look as it stops. A stop that failed leaves them to its next start.
+    let mut kept_failed = None;
+    if stopped.is_ok() {
+        for file in after {
+            if there(file)
+                && let Err(error) = remove(file)
+            {
+                kept_failed.get_or_insert(error.kind());
+            }
+        }
+    }
+    let (data, said) = match (stopped, kept_failed) {
+        (Ok(()), Some(kind)) => (
+            json!({"on": false, "closed": true, "note": MONITOR_KEPT_STAYS}),
+            format!("{what} is off; {part} {did}; its kept turns could not be removed: {kind}"),
+        ),
+        (Ok(()), None) => (
             json!({"on": false, "closed": true}),
             format!("{what} is off; {part} {did}"),
         ),
-        Err(why) => (
+        (Err(why), _) => (
             json!({"on": false, "closed": false, "note": note}),
             format!("{what} is off; {part} did not {verb} ({why})"),
         ),

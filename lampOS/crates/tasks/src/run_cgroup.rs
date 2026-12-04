@@ -45,7 +45,8 @@ pub const RUN_MEMORY_MAX_MB: u64 = 512;
 /// own pages) before it is killed.
 pub const RUN_MEMORY_HIGH_MB: u64 = 448;
 /// A run's CPU (`cpu.max`): 100 ms in every 100 ms, one core of the A733's
-/// eight, as a gateway agent's turn has (`CPUQuota=100%`); the unit's
+/// eight, the cap a gateway agent's unit had (`CPUQuota=100%`, dropped on
+/// 30 Nov; a run keeps it); the unit's
 /// `CPUQuota=360%` keeps 2.6 cores for `serve` and an agent's task.
 pub const RUN_CPU_MAX: &str = "100000 100000";
 /// The most tasks (processes and threads) a run's cgroup holds

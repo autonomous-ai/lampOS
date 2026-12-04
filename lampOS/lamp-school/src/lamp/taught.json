@@ -1,0 +1,1810 @@
+[
+ {
+  "name": "big_sneeze",
+  "label": "Big sneeze",
+  "title": "Three gulps of air, a big ACHOO forward, then a quick shake off",
+  "mark": "shock",
+  "draft": {
+   "parts": [
+    {
+     "keys": [
+      {
+       "at": 0.6,
+       "pitch": 7.3,
+       "shoulder": 3.8,
+       "elbow": 9.4,
+       "ease": "out"
+      },
+      {
+       "at": 0.9,
+       "elbow": 7
+      },
+      {
+       "at": 1.5,
+       "pitch": 12,
+       "shoulder": 8.6,
+       "elbow": 20.1,
+       "ease": "out"
+      },
+      {
+       "at": 1.8,
+       "elbow": 17.7
+      },
+      {
+       "at": 2.5,
+       "pitch": 16.6,
+       "roll": -3.2,
+       "shoulder": 14.5,
+       "elbow": 31.9,
+       "ease": "out"
+      }
+     ]
+    },
+    {
+     "hold": 0.5
+    },
+    {
+     "keys": [
+      {
+       "at": 0.5,
+       "pitch": -8.5,
+       "shoulder": 21.6,
+       "elbow": -15.6,
+       "ease": "in"
+      },
+      {
+       "at": 0.8,
+       "pitch": -5.7,
+       "shoulder": 18.1,
+       "elbow": -10.8,
+       "ease": "spring"
+      }
+     ]
+    },
+    {
+     "hold": 0.3
+    },
+    {
+     "clip": "headshake",
+     "from": 1.12,
+     "to": 2.75,
+     "speed": 1.63,
+     "size": 1.13
+    }
+   ],
+   "light": [
+    {
+     "at": 0,
+     "color": "#ffb347",
+     "effect": "breathing",
+     "speed": 1.5
+    },
+    {
+     "at": 3,
+     "color": "#ffffff",
+     "effect": "flash",
+     "speed": 1
+    },
+    {
+     "at": 4.2,
+     "color": "#ffb347",
+     "effect": "solid"
+    }
+   ],
+   "sounds": [
+    {
+     "at": 2.2,
+     "sound": "gasp"
+    },
+    {
+     "at": 3.1,
+     "sound": "whee"
+    },
+    {
+     "at": 4.5,
+     "sound": "giggle"
+    }
+   ]
+  }
+ },
+ {
+  "name": "spy_peek",
+  "label": "Spy peek",
+  "title": "Creeps round to spy, gasps, ducks low in the dark, then pops back up",
+  "mark": "peek",
+  "draft": {
+   "parts": [
+    {
+     "keys": [
+      {
+       "at": 0.35,
+       "pitch": 2.6,
+       "elbow": 7
+      },
+      {
+       "at": 1,
+       "pitch": 8.3,
+       "shoulder": 11.2,
+       "elbow": -23.6
+      },
+      {
+       "at": 1.5,
+       "roll": -30.3
+      },
+      {
+       "at": 3.2,
+       "roll": -44.2,
+       "yaw": -42.3
+      }
+     ]
+    },
+    {
+     "hold": 0.8
+    },
+    {
+     "keys": [
+      {
+       "at": 0.3,
+       "pitch": 12.5,
+       "yaw": -47.6,
+       "ease": "out"
+      },
+      {
+       "at": 0.6,
+       "yaw": -47.6
+      }
+     ]
+    },
+    {
+     "hold": 0.3
+    },
+    {
+     "keys": [
+      {
+       "at": 0.6,
+       "pitch": -25.6,
+       "roll": 0,
+       "yaw": -2.8,
+       "shoulder": 22,
+       "elbow": -59.6,
+       "ease": "out"
+      }
+     ]
+    },
+    {
+     "hold": 1.4
+    },
+    {
+     "keys": [
+      {
+       "at": 1.2,
+       "pitch": 2.6,
+       "shoulder": 0.4,
+       "elbow": -0.2,
+       "ease": "spring"
+      }
+     ]
+    },
+    {
+     "hold": 0.4
+    }
+   ],
+   "light": [
+    {
+     "at": 0,
+     "color": "#3db4ff",
+     "effect": "candle",
+     "speed": 0.3
+    },
+    {
+     "at": 5,
+     "color": "#ffffff",
+     "effect": "flash",
+     "speed": 1
+    },
+    {
+     "at": 5.6,
+     "color": "#0a1420",
+     "effect": "solid"
+    },
+    {
+     "at": 7.1,
+     "color": "#ffb347",
+     "effect": "breathing",
+     "speed": 0.8
+    }
+   ],
+   "sounds": [
+    {
+     "at": 3.6,
+     "sound": "hmm"
+    },
+    {
+     "at": 5.1,
+     "sound": "gasp"
+    }
+   ]
+  }
+ },
+ {
+  "name": "double_take",
+  "label": "Double take",
+  "title": "Glances left, looks away like it's nothing, then snaps back in shock and leans in to stare",
+  "mark": "shock",
+  "draft": {
+   "parts": [
+    {
+     "keys": [
+      {
+       "at": 0.2,
+       "roll": -5.7
+      },
+      {
+       "at": 0.6,
+       "pitch": 2.1,
+       "roll": -12.1,
+       "yaw": -27.5
+      }
+     ]
+    },
+    {
+     "hold": 0.3
+    },
+    {
+     "keys": [
+      {
+       "at": 0.25,
+       "roll": 3.5
+      },
+      {
+       "at": 0.7,
+       "pitch": 0.9,
+       "roll": 1.6,
+       "yaw": 6.2
+      }
+     ]
+    },
+    {
+     "hold": 1.3
+    },
+    {
+     "keys": [
+      {
+       "at": 0.15,
+       "pitch": 10.4,
+       "roll": -21.2,
+       "ease": "out"
+      },
+      {
+       "at": 0.45,
+       "pitch": 19.9,
+       "yaw": -31.7,
+       "shoulder": 14.5,
+       "elbow": 32.6,
+       "ease": "out"
+      },
+      {
+       "at": 0.65,
+       "yaw": -29.2,
+       "elbow": 28.3,
+       "ease": "spring"
+      }
+     ]
+    },
+    {
+     "hold": 0.4
+    },
+    {
+     "keys": [
+      {
+       "at": 0.8,
+       "pitch": 13.2,
+       "roll": -25.8,
+       "shoulder": 28.7,
+       "elbow": 15.5
+      }
+     ]
+    },
+    {
+     "hold": 0.8
+    },
+    {
+     "keys": [
+      {
+       "at": 0.8,
+       "pitch": 5.4,
+       "roll": -14.8,
+       "shoulder": 8.8,
+       "elbow": 7
+      }
+     ]
+    },
+    {
+     "hold": 0.5
+    }
+   ],
+   "light": [
+    {
+     "at": 0,
+     "color": "#3de0ff",
+     "effect": "solid"
+    },
+    {
+     "at": 3.3,
+     "color": "#ffffff",
+     "effect": "flash",
+     "speed": 2
+    },
+    {
+     "at": 5,
+     "color": "#3de0ff",
+     "effect": "breathing",
+     "speed": 1
+    }
+   ],
+   "sounds": [
+    {
+     "at": 3.3,
+     "sound": "gasp"
+    },
+    {
+     "at": 5.2,
+     "sound": "hmm"
+    }
+   ]
+  }
+ },
+ {
+  "name": "big_idea",
+  "label": "Big idea",
+  "title": "Ponders with a slow head tilt, then pops up bright with a happy wiggle",
+  "mark": "light",
+  "draft": {
+   "parts": [
+    {
+     "keys": [
+      {
+       "at": 0.7,
+       "pitch": -10.5,
+       "roll": -23.4,
+       "elbow": -8.4
+      },
+      {
+       "at": 1,
+       "yaw": -7.4
+      }
+     ]
+    },
+    {
+     "keys": [
+      {
+       "at": 1.3,
+       "pitch": -11.8,
+       "roll": 18.7
+      }
+     ]
+    },
+    {
+     "keys": [
+      {
+       "at": 1.3,
+       "pitch": -9.2,
+       "roll": -23.4
+      }
+     ]
+    },
+    {
+     "keys": [
+      {
+       "at": 0.25,
+       "pitch": -14.3,
+       "elbow": -14.9
+      },
+      {
+       "at": 0.6,
+       "pitch": 18.4,
+       "roll": 12.4,
+       "yaw": 0.4,
+       "shoulder": 10.2,
+       "elbow": 31,
+       "ease": "spring"
+      }
+     ]
+    },
+    {
+     "hold": 0.4
+    },
+    {
+     "keys": [
+      {
+       "at": 0.3,
+       "roll": -6.5,
+       "yaw": -9.3
+      },
+      {
+       "at": 0.6,
+       "roll": 16.6,
+       "yaw": 10.1
+      },
+      {
+       "at": 0.9,
+       "roll": -4.4,
+       "yaw": -7.4
+      },
+      {
+       "at": 1.2,
+       "roll": 10.3,
+       "yaw": 0.4,
+       "ease": "spring"
+      }
+     ]
+    },
+    {
+     "hold": 0.5
+    }
+   ],
+   "light": [
+    {
+     "at": 0,
+     "color": "#5a2a80",
+     "effect": "breathing",
+     "speed": 0.4
+    },
+    {
+     "at": 4.2,
+     "color": "#fff2a0",
+     "effect": "flash",
+     "speed": 1.5
+    }
+   ],
+   "sounds": [
+    {
+     "at": 2.2,
+     "sound": "hmm"
+    },
+    {
+     "at": 4.3,
+     "sound": "chirp-up"
+    }
+   ]
+  }
+ },
+ {
+  "name": "peekaboo",
+  "label": "Peekaboo",
+  "title": "Hides low in the dark, pops up, then hides again and pops up bigger",
+  "mark": "peek",
+  "draft": {
+   "parts": [
+    {
+     "keys": [
+      {
+       "at": 0.25,
+       "pitch": 1.7,
+       "elbow": 3.7
+      },
+      {
+       "at": 0.8,
+       "pitch": -19.7,
+       "roll": -0.1,
+       "shoulder": 11.5,
+       "elbow": -16.7
+      }
+     ]
+    },
+    {
+     "hold": 1.2
+    },
+    {
+     "keys": [
+      {
+       "at": 0.4,
+       "pitch": 7,
+       "roll": 4.8,
+       "shoulder": 3.9,
+       "elbow": 17.3,
+       "ease": "spring"
+      }
+     ]
+    },
+    {
+     "hold": 0.7
+    },
+    {
+     "keys": [
+      {
+       "at": 0.8,
+       "pitch": -19.7,
+       "roll": -0.1,
+       "shoulder": 11.5,
+       "elbow": -16.7
+      }
+     ]
+    },
+    {
+     "hold": 1.5
+    },
+    {
+     "keys": [
+      {
+       "at": 0.6,
+       "pitch": 10.6,
+       "roll": -9.8,
+       "shoulder": 16.8,
+       "elbow": 30.9,
+       "ease": "spring"
+      }
+     ]
+    },
+    {
+     "hold": 0.9
+    }
+   ],
+   "light": [
+    {
+     "at": 0.6,
+     "color": "#000000",
+     "effect": "off"
+    },
+    {
+     "at": 2,
+     "color": "#ffe14d",
+     "effect": "flash"
+    },
+    {
+     "at": 3.7,
+     "color": "#000000",
+     "effect": "off"
+    },
+    {
+     "at": 5.4,
+     "color": "#ffffff",
+     "effect": "flash"
+    },
+    {
+     "at": 5.9,
+     "color": "#ffe14d",
+     "effect": "rainbow",
+     "speed": 1.5
+    }
+   ],
+   "sounds": [
+    {
+     "at": 2.1,
+     "sound": "chirp-up"
+    },
+    {
+     "at": 5.5,
+     "sound": "whee"
+    }
+   ]
+  }
+ },
+ {
+  "name": "read_book",
+  "label": "Read book",
+  "title": "Leans out over the book, reads two lines, then nods because it's good",
+  "mark": "look",
+  "draft": {
+   "parts": [
+    {
+     "keys": [
+      {
+       "at": 0.25,
+       "pitch": 2.1,
+       "elbow": 5.7
+      },
+      {
+       "at": 1.2,
+       "pitch": -15,
+       "roll": -3.9,
+       "yaw": -10,
+       "shoulder": 23.6,
+       "elbow": 4.2
+      }
+     ]
+    },
+    {
+     "hold": 0.3
+    },
+    {
+     "keys": [
+      {
+       "at": 1.3,
+       "roll": 3.6,
+       "yaw": 12.4,
+       "ease": "linear"
+      },
+      {
+       "at": 1.7,
+       "pitch": -17.3,
+       "roll": -3.9,
+       "yaw": -10,
+       "ease": "out"
+      },
+      {
+       "at": 3,
+       "roll": 3.6,
+       "yaw": 12.4,
+       "ease": "linear"
+      }
+     ]
+    },
+    {
+     "hold": 0.3
+    },
+    {
+     "keys": [
+      {
+       "at": 0.9,
+       "pitch": 2.1,
+       "roll": 0,
+       "yaw": 0,
+       "shoulder": 0.3,
+       "elbow": 4.2,
+       "ease": "spring"
+      }
+     ]
+    },
+    {
+     "clip": "nod",
+     "size": 2.43
+    }
+   ],
+   "light": [
+    {
+     "at": 0,
+     "color": "#ffb347",
+     "effect": "solid"
+    },
+    {
+     "at": 5.7,
+     "color": "#b4ff5c",
+     "effect": "breathing",
+     "speed": 0.8
+    }
+   ],
+   "sounds": [
+    {
+     "at": 4.3,
+     "sound": "hmm"
+    },
+    {
+     "at": 6.7,
+     "sound": "chirp-up"
+    }
+   ]
+  }
+ },
+ {
+  "name": "lighthouse",
+  "label": "Lighthouse",
+  "title": "Stands tall and sweeps a bright white beam across the room and back, winking as it passes the front",
+  "mark": "light",
+  "draft": {
+   "parts": [
+    {
+     "keys": [
+      {
+       "at": 0.3,
+       "elbow": -3.4
+      },
+      {
+       "at": 1.4,
+       "pitch": -2.7,
+       "roll": -0.1,
+       "shoulder": 22.2,
+       "elbow": 31.7,
+       "ease": "spring"
+      }
+     ]
+    },
+    {
+     "hold": 0.3
+    },
+    {
+     "keys": [
+      {
+       "at": 1.5,
+       "yaw": -57,
+       "shoulder": 17.8
+      },
+      {
+       "at": 5,
+       "yaw": 60.1,
+       "ease": "linear"
+      },
+      {
+       "at": 6.8,
+       "yaw": 0,
+       "shoulder": 22.2,
+       "ease": "out"
+      }
+     ]
+    },
+    {
+     "hold": 0.5
+    }
+   ],
+   "light": [
+    {
+     "at": 0,
+     "color": "#ffffff",
+     "effect": "breathing",
+     "speed": 1
+    },
+    {
+     "at": 1.4,
+     "color": "#ffffff",
+     "effect": "solid"
+    },
+    {
+     "at": 4.85,
+     "color": "#ffffff",
+     "effect": "off"
+    },
+    {
+     "at": 5,
+     "color": "#ffffff",
+     "effect": "solid"
+    },
+    {
+     "at": 8.3,
+     "color": "#ffffff",
+     "effect": "off"
+    },
+    {
+     "at": 8.45,
+     "color": "#ffffff",
+     "effect": "solid"
+    }
+   ],
+   "sounds": [
+    {
+     "at": 1.4,
+     "sound": "chirp-up"
+    }
+   ]
+  }
+ },
+ {
+  "name": "disco",
+  "label": "Disco",
+  "title": "Points up high to one side, down low to the other, four times, then strikes a pose",
+  "mark": "dance",
+  "draft": {
+   "parts": [
+    {
+     "keys": [
+      {
+       "at": 0.25,
+       "pitch": -2.2,
+       "elbow": -4.5
+      },
+      {
+       "at": 0.7,
+       "pitch": 6.5,
+       "roll": 11.2,
+       "yaw": 12.8,
+       "shoulder": 12.5,
+       "elbow": 24.6,
+       "ease": "spring"
+      },
+      {
+       "at": 1.3,
+       "pitch": -10.8,
+       "roll": -10.3,
+       "yaw": -10.2,
+       "shoulder": 9,
+       "elbow": -13.3,
+       "ease": "in"
+      },
+      {
+       "at": 1.9,
+       "pitch": 6.5,
+       "roll": 11.2,
+       "yaw": 12.8,
+       "shoulder": 12.5,
+       "elbow": 24.6,
+       "ease": "spring"
+      },
+      {
+       "at": 2.5,
+       "pitch": -10.8,
+       "roll": -10.3,
+       "yaw": -10.2,
+       "shoulder": 9,
+       "elbow": -13.3,
+       "ease": "in"
+      },
+      {
+       "at": 3.1,
+       "pitch": 6.5,
+       "roll": 11.2,
+       "yaw": 12.8,
+       "shoulder": 12.5,
+       "elbow": 24.6,
+       "ease": "spring"
+      },
+      {
+       "at": 3.7,
+       "pitch": -10.8,
+       "roll": -10.3,
+       "yaw": -10.2,
+       "shoulder": 9,
+       "elbow": -13.3,
+       "ease": "in"
+      },
+      {
+       "at": 4.3,
+       "pitch": 6.5,
+       "roll": 11.2,
+       "yaw": 12.8,
+       "shoulder": 12.5,
+       "elbow": 24.6,
+       "ease": "spring"
+      },
+      {
+       "at": 4.9,
+       "pitch": -10.8,
+       "roll": -10.3,
+       "yaw": -10.2,
+       "shoulder": 9,
+       "elbow": -13.3,
+       "ease": "in"
+      },
+      {
+       "at": 5.7,
+       "pitch": 11.7,
+       "roll": 15.2,
+       "yaw": 16.9,
+       "shoulder": 24.9,
+       "elbow": 30.8,
+       "ease": "spring"
+      }
+     ]
+    },
+    {
+     "hold": 1.2
+    }
+   ],
+   "light": [
+    {
+     "at": 0,
+     "color": "#ff00ff",
+     "effect": "rainbow",
+     "speed": 2
+    },
+    {
+     "at": 5.6,
+     "color": "#ffffff",
+     "effect": "flash"
+    },
+    {
+     "at": 6.2,
+     "color": "#ff00ff",
+     "effect": "rainbow",
+     "speed": 1
+    }
+   ],
+   "sounds": [
+    {
+     "at": 5.7,
+     "sound": "whee"
+    }
+   ]
+  }
+ },
+ {
+  "name": "sulk",
+  "label": "Sulk",
+  "title": "Huffs away, peeks back to check, then turns away again drooping",
+  "mark": "sad",
+  "draft": {
+   "parts": [
+    {
+     "keys": [
+      {
+       "at": 0.2,
+       "pitch": 3.4,
+       "yaw": -6.9
+      },
+      {
+       "at": 0.35,
+       "roll": 13.6
+      },
+      {
+       "at": 1.1,
+       "yaw": 70.2,
+       "shoulder": 9.5,
+       "elbow": -10.9,
+       "ease": "spring"
+      },
+      {
+       "at": 2,
+       "pitch": -27.8,
+       "roll": 19.5
+      }
+     ]
+    },
+    {
+     "hold": 1
+    },
+    {
+     "keys": [
+      {
+       "at": 0.5,
+       "pitch": -6.8,
+       "roll": -17.9
+      },
+      {
+       "at": 1.4,
+       "pitch": 5.2,
+       "yaw": 47.5
+      }
+     ]
+    },
+    {
+     "hold": 0.8
+    },
+    {
+     "keys": [
+      {
+       "at": 0.5,
+       "roll": 19.5,
+       "yaw": 74.7,
+       "ease": "out"
+      },
+      {
+       "at": 1.6,
+       "pitch": -29
+      }
+     ]
+    },
+    {
+     "hold": 1.2
+    }
+   ],
+   "light": [
+    {
+     "at": 0,
+     "color": "#ffb347"
+    },
+    {
+     "at": 0.4,
+     "color": "#2a5cff",
+     "effect": "breathing",
+     "speed": 0.3
+    }
+   ],
+   "sounds": [
+    {
+     "at": 0.3,
+     "sound": "sigh"
+    },
+    {
+     "at": 4,
+     "sound": "hmm"
+    }
+   ]
+  }
+ },
+ {
+  "name": "dizzy",
+  "label": "Dizzy",
+  "title": "Rolls its head in three faster circles, wobbles side to side, then shakes it off",
+  "mark": "wiggle",
+  "draft": {
+   "parts": [
+    {
+     "keys": [
+      {
+       "at": 0.5,
+       "pitch": 2.3,
+       "roll": 35.4
+      },
+      {
+       "at": 0.9,
+       "pitch": -10.1,
+       "roll": -0.2
+      },
+      {
+       "at": 1.3,
+       "pitch": 2.3,
+       "roll": -35.8
+      },
+      {
+       "at": 1.7,
+       "pitch": 14.7,
+       "roll": -0.2
+      },
+      {
+       "at": 2,
+       "pitch": 2.3,
+       "roll": 35.4
+      },
+      {
+       "at": 2.3,
+       "pitch": -10.1,
+       "roll": -0.2
+      },
+      {
+       "at": 2.6,
+       "pitch": 2.3,
+       "roll": -35.8
+      },
+      {
+       "at": 2.9,
+       "pitch": 14.7,
+       "roll": -0.2
+      },
+      {
+       "at": 3.15,
+       "pitch": 2.3,
+       "roll": 35.4
+      },
+      {
+       "at": 3.4,
+       "pitch": -10.1,
+       "roll": -0.2
+      },
+      {
+       "at": 3.65,
+       "pitch": 2.3,
+       "roll": -35.8
+      },
+      {
+       "at": 3.9,
+       "pitch": 14.7,
+       "roll": -0.2
+      }
+     ]
+    },
+    {
+     "keys": [
+      {
+       "at": 0.45,
+       "pitch": -3.9,
+       "roll": -36.9,
+       "yaw": 24.8,
+       "shoulder": 16.2
+      },
+      {
+       "at": 1,
+       "pitch": 5.4,
+       "roll": 36.5,
+       "yaw": -22.2,
+       "shoulder": -2.9,
+       "ease": "spring"
+      },
+      {
+       "at": 1.6,
+       "pitch": -0.2,
+       "roll": -0.2,
+       "yaw": 0,
+       "shoulder": 0,
+       "ease": "spring"
+      }
+     ]
+    },
+    {
+     "clip": "headshake",
+     "from": 1.12,
+     "to": 4.39,
+     "speed": 2.04,
+     "size": 2.51
+    }
+   ],
+   "light": [
+    {
+     "at": 0,
+     "color": "#ffb347",
+     "effect": "pulse",
+     "speed": 1.5
+    },
+    {
+     "at": 2.9,
+     "color": "#c77dff",
+     "effect": "pulse",
+     "speed": 2.5
+    },
+    {
+     "at": 4.2,
+     "color": "#c77dff",
+     "effect": "candle",
+     "speed": 1.5
+    },
+    {
+     "at": 5.9,
+     "color": "#ffd84a",
+     "effect": "flash",
+     "speed": 1
+    }
+   ],
+   "sounds": [
+    {
+     "at": 3,
+     "sound": "whee"
+    },
+    {
+     "at": 4.6,
+     "sound": "uh-oh"
+    },
+    {
+     "at": 6,
+     "sound": "beeps"
+    }
+   ]
+  }
+ },
+ {
+  "name": "cobra",
+  "label": "Cobra",
+  "title": "Rises from the basket swaying to the pipe, hoods up, then strikes",
+  "mark": "dance",
+  "draft": {
+   "parts": [
+    {
+     "keys": [
+      {
+       "at": 0.9,
+       "pitch": -19,
+       "roll": -0.1,
+       "shoulder": 12,
+       "elbow": -19.9
+      }
+     ]
+    },
+    {
+     "hold": 0.4
+    },
+    {
+     "keys": [
+      {
+       "at": 0.9,
+       "pitch": -14.4,
+       "roll": -10.3,
+       "yaw": -12,
+       "shoulder": 11.2,
+       "elbow": -9.6
+      },
+      {
+       "at": 1.8,
+       "pitch": -9.7,
+       "roll": 10.1,
+       "yaw": 13.3,
+       "shoulder": 12.8,
+       "elbow": 0.7
+      },
+      {
+       "at": 2.7,
+       "pitch": -5.1,
+       "roll": -10.3,
+       "yaw": -11.1,
+       "shoulder": 13.6,
+       "elbow": 10.2
+      },
+      {
+       "at": 3.6,
+       "pitch": -0.4,
+       "roll": 9.1,
+       "yaw": 11.5,
+       "shoulder": 15.2,
+       "elbow": 19.7
+      },
+      {
+       "at": 4.4,
+       "pitch": 3,
+       "roll": -0.1,
+       "yaw": 0.2,
+       "shoulder": 16,
+       "elbow": 26.1,
+       "ease": "spring"
+      }
+     ]
+    },
+    {
+     "hold": 0.7
+    },
+    {
+     "keys": [
+      {
+       "at": 0.25,
+       "pitch": 4.3,
+       "shoulder": 12.8,
+       "elbow": 29.2
+      },
+      {
+       "at": 0.6,
+       "pitch": 1.1,
+       "shoulder": 25.5,
+       "elbow": 8.6,
+       "ease": "in"
+      },
+      {
+       "at": 0.9,
+       "shoulder": 23.1,
+       "elbow": 11.8,
+       "ease": "out"
+      }
+     ]
+    },
+    {
+     "hold": 0.4
+    }
+   ],
+   "light": [
+    {
+     "at": 0,
+     "color": "#3cff6a",
+     "effect": "candle",
+     "speed": 0.4
+    },
+    {
+     "at": 5.7,
+     "color": "#ffcc00",
+     "effect": "breathing",
+     "speed": 1.5
+    },
+    {
+     "at": 6.6,
+     "color": "#ff2020",
+     "effect": "flash",
+     "speed": 1
+    }
+   ],
+   "sounds": [
+    {
+     "at": 5.8,
+     "sound": "hmm"
+    },
+    {
+     "at": 6.7,
+     "sound": "gasp"
+    }
+   ]
+  }
+ },
+ {
+  "name": "fly_snap",
+  "label": "Fly snap",
+  "title": "Follows a buzzing fly with quick looks, freezes, then snaps at it",
+  "mark": "look",
+  "draft": {
+   "parts": [
+    {
+     "keys": [
+      {
+       "at": 0.25,
+       "pitch": 12.4,
+       "roll": -14.3
+      },
+      {
+       "at": 0.5,
+       "yaw": -16.7,
+       "shoulder": 2.4,
+       "elbow": 7.6,
+       "ease": "out"
+      },
+      {
+       "at": 0.75,
+       "pitch": 15.4,
+       "roll": -18.5
+      }
+     ]
+    },
+    {
+     "hold": 0.25
+    },
+    {
+     "keys": [
+      {
+       "at": 0.2,
+       "pitch": 9.3,
+       "roll": 11.2
+      },
+      {
+       "at": 0.7,
+       "yaw": 22.4,
+       "ease": "out"
+      },
+      {
+       "at": 0.9,
+       "pitch": 11.1
+      }
+     ]
+    },
+    {
+     "hold": 0.2
+    },
+    {
+     "keys": [
+      {
+       "at": 0.15,
+       "pitch": -0.6,
+       "roll": 4.8
+      },
+      {
+       "at": 0.6,
+       "pitch": -13.5,
+       "yaw": 6.8,
+       "shoulder": 6.8,
+       "elbow": -3.4,
+       "ease": "out"
+      }
+     ]
+    },
+    {
+     "hold": 0.25
+    },
+    {
+     "keys": [
+      {
+       "at": 0.5,
+       "pitch": -15.6,
+       "roll": -0.1,
+       "yaw": 1.6,
+       "shoulder": 4.6,
+       "elbow": -0.1,
+       "ease": "smooth"
+      }
+     ]
+    },
+    {
+     "hold": 1.1
+    },
+    {
+     "keys": [
+      {
+       "at": 0.1,
+       "pitch": -13.1,
+       "shoulder": 1.3
+      },
+      {
+       "at": 0.3,
+       "pitch": -23.4,
+       "shoulder": 22.2,
+       "elbow": -5.6,
+       "ease": "in"
+      }
+     ]
+    },
+    {
+     "hold": 0.4
+    },
+    {
+     "keys": [
+      {
+       "at": 0.6,
+       "pitch": 1.6,
+       "roll": 4.1,
+       "shoulder": 0.2,
+       "elbow": 3.2,
+       "ease": "spring"
+      }
+     ]
+    },
+    {
+     "hold": 0.5
+    }
+   ],
+   "light": [
+    {
+     "at": 0,
+     "color": "#3dffe0",
+     "effect": "pulse",
+     "speed": 2
+    },
+    {
+     "at": 3.8,
+     "color": "#3dffe0",
+     "effect": "solid"
+    },
+    {
+     "at": 5.3,
+     "color": "#ffffff",
+     "effect": "flash",
+     "speed": 1
+    },
+    {
+     "at": 6,
+     "color": "#ffd23d",
+     "effect": "solid"
+    }
+   ],
+   "sounds": [
+    {
+     "at": 5,
+     "sound": "hmm"
+    },
+    {
+     "at": 5.6,
+     "sound": "gasp"
+    },
+    {
+     "at": 6.4,
+     "sound": "giggle"
+    }
+   ]
+  }
+ },
+ {
+  "name": "smitten",
+  "label": "Smitten",
+  "title": "Looks up, leans in, tilts with a sigh glowing pink, then looks away shy",
+  "mark": "heart",
+  "draft": {
+   "parts": [
+    {
+     "keys": [
+      {
+       "at": 0.3,
+       "pitch": -4.4
+      },
+      {
+       "at": 1,
+       "pitch": 22.4,
+       "ease": "out"
+      }
+     ]
+    },
+    {
+     "hold": 0.5
+    },
+    {
+     "keys": [
+      {
+       "at": 1.6,
+       "pitch": 28,
+       "shoulder": 22,
+       "elbow": 7
+      },
+      {
+       "at": 2.4,
+       "roll": 27.5,
+       "ease": "spring"
+      }
+     ]
+    },
+    {
+     "hold": 1.2
+    },
+    {
+     "keys": [
+      {
+       "at": 0.4,
+       "pitch": -11.5,
+       "roll": -9.5
+      },
+      {
+       "at": 1.4,
+       "pitch": -22.1,
+       "roll": -16.4,
+       "yaw": -27.3,
+       "shoulder": 11.2,
+       "elbow": -12.8,
+       "ease": "out"
+      }
+     ]
+    },
+    {
+     "hold": 1
+    }
+   ],
+   "light": [
+    {
+     "at": 0,
+     "color": "#ffb347",
+     "effect": "solid"
+    },
+    {
+     "at": 1.5,
+     "color": "#ff4f9a",
+     "effect": "breathing",
+     "speed": 2.5
+    }
+   ],
+   "sounds": [
+    {
+     "at": 4.2,
+     "sound": "sigh"
+    }
+   ]
+  }
+ },
+ {
+  "name": "robot_dance",
+  "label": "Robot dance",
+  "title": "Stiff, jerky moves one at a time, with a dead stop and a beep after each",
+  "mark": "dance",
+  "draft": {
+   "parts": [
+    {
+     "keys": [
+      {
+       "at": 0.25,
+       "yaw": -29.4,
+       "ease": "linear"
+      }
+     ]
+    },
+    {
+     "hold": 0.4
+    },
+    {
+     "keys": [
+      {
+       "at": 0.2,
+       "pitch": 16.7,
+       "ease": "linear"
+      }
+     ]
+    },
+    {
+     "hold": 0.4
+    },
+    {
+     "keys": [
+      {
+       "at": 0.25,
+       "elbow": 32.2,
+       "ease": "linear"
+      }
+     ]
+    },
+    {
+     "hold": 0.4
+    },
+    {
+     "keys": [
+      {
+       "at": 0.2,
+       "roll": -26.8,
+       "ease": "linear"
+      }
+     ]
+    },
+    {
+     "hold": 0.4
+    },
+    {
+     "keys": [
+      {
+       "at": 0.5,
+       "yaw": 34.6,
+       "ease": "linear"
+      }
+     ]
+    },
+    {
+     "hold": 0.4
+    },
+    {
+     "keys": [
+      {
+       "at": 0.3,
+       "roll": 25.2,
+       "ease": "linear"
+      }
+     ]
+    },
+    {
+     "hold": 0.4
+    },
+    {
+     "keys": [
+      {
+       "at": 0.25,
+       "elbow": -12.8,
+       "ease": "linear"
+      }
+     ]
+    },
+    {
+     "hold": 0.4
+    },
+    {
+     "keys": [
+      {
+       "at": 0.2,
+       "pitch": -4.4,
+       "ease": "linear"
+      }
+     ]
+    },
+    {
+     "hold": 0.4
+    },
+    {
+     "keys": [
+      {
+       "at": 0.25,
+       "yaw": 0,
+       "ease": "linear"
+      }
+     ]
+    },
+    {
+     "hold": 0.4
+    },
+    {
+     "keys": [
+      {
+       "at": 0.2,
+       "roll": 0,
+       "ease": "linear"
+      }
+     ]
+    },
+    {
+     "hold": 0.5
+    }
+   ],
+   "light": [
+    {
+     "at": 0,
+     "color": "#00e5ff",
+     "effect": "solid"
+    }
+   ],
+   "sounds": [
+    {
+     "at": 0.25,
+     "sound": "beeps"
+    },
+    {
+     "at": 1.3,
+     "sound": "beeps"
+    },
+    {
+     "at": 2.3,
+     "sound": "beeps"
+    },
+    {
+     "at": 3.1,
+     "sound": "beeps"
+    },
+    {
+     "at": 4.3,
+     "sound": "beeps"
+    },
+    {
+     "at": 5,
+     "sound": "beeps"
+    },
+    {
+     "at": 5.95,
+     "sound": "beeps"
+    },
+    {
+     "at": 7.4,
+     "sound": "beeps"
+    }
+   ]
+  }
+ },
+ {
+  "name": "champion",
+  "label": "Champion",
+  "title": "Puffs up proud, glances at the crowd left and right, then takes a slow deep bow",
+  "mark": "bow",
+  "draft": {
+   "parts": [
+    {
+     "keys": [
+      {
+       "at": 0.3,
+       "pitch": -2.1,
+       "elbow": -4.4
+      },
+      {
+       "at": 1.2,
+       "pitch": 0.6,
+       "shoulder": 19.2,
+       "elbow": 30.1,
+       "ease": "spring"
+      }
+     ]
+    },
+    {
+     "hold": 0.4
+    },
+    {
+     "keys": [
+      {
+       "at": 0.15,
+       "roll": -7.3
+      },
+      {
+       "at": 0.55,
+       "roll": -9,
+       "yaw": -17.2,
+       "ease": "out"
+      },
+      {
+       "at": 0.85,
+       "yaw": -17.2
+      },
+      {
+       "at": 1.5,
+       "roll": 7.7,
+       "yaw": 18.6,
+       "ease": "out"
+      },
+      {
+       "at": 1.8,
+       "yaw": 18.6
+      },
+      {
+       "at": 2.3,
+       "roll": 0,
+       "yaw": 0
+      }
+     ]
+    },
+    {
+     "hold": 0.1
+    },
+    {
+     "keys": [
+      {
+       "at": 0.3,
+       "pitch": 2.6,
+       "elbow": 33.6
+      },
+      {
+       "at": 2.3,
+       "pitch": -17.4,
+       "shoulder": 15.7,
+       "elbow": -13,
+       "ease": "smooth"
+      }
+     ]
+    },
+    {
+     "hold": 0.8
+    },
+    {
+     "keys": [
+      {
+       "at": 0.9,
+       "pitch": 1.3,
+       "shoulder": 0.2,
+       "elbow": 2.5,
+       "ease": "out"
+      }
+     ]
+    }
+   ],
+   "light": [
+    {
+     "at": 0,
+     "color": "#ffd23d",
+     "effect": "flash"
+    },
+    {
+     "at": 1.5,
+     "color": "#ffc23d",
+     "effect": "breathing",
+     "speed": 0.8
+    },
+    {
+     "at": 4.5,
+     "color": "#ffb347",
+     "effect": "breathing",
+     "speed": 0.4
+    }
+   ],
+   "sounds": [
+    {
+     "at": 1,
+     "sound": "whee"
+    },
+    {
+     "at": 7.6,
+     "sound": "chirp-up"
+    }
+   ]
+  }
+ }
+]

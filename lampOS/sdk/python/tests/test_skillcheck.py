@@ -496,3 +496,27 @@ def test_a_stop_apart_goes_with_a_group_and_is_1s_to_1h_as_the_loader_holds(tmp_
         assert "skill.toml: [stop] apart is 1s to 1h" in check(skill(tmp_path / f"bad{at}", rules=rules)).errors, apart
     alone = STOP.replace('group = "quiet-ones"', 'apart = "1m"')
     assert "skill.toml: [stop] apart goes with [stop] group" in check(skill(tmp_path / "alone", rules='version = "1.0.0"\n' + alone)).errors
+
+
+def test_an_apart_joins_a_groups_gap_and_is_refused_as_the_loader_refuses_it(tmp_path):
+    """#9053 (`[apart]`): the seen reactions join the wellbeing nudges'
+    gap from outside their [stop] (Stuffy air does not)."""
+    apart = '[apart]\ngroup = "quiet-ones"\nfor = "10m"\n'
+    assert check(skill(tmp_path / "fine", rules='version = "1.0.0"\n' + apart)).errors == []
+    budgeted = check(skill(tmp_path / "budgeted", rules='version = "1.0.0"\n[budget]\ngroup = "quiet"\n' + apart))
+    assert "skill.toml: [apart] is for a skill in no [budget] group" in budgeted.errors
+    both = 'version = "1.0.0"\n' + apart + STOP.replace("group =", 'apart = "1m"\ngroup =')
+    assert "skill.toml: [apart] or [stop] apart, not both" in check(skill(tmp_path / "both", rules=both)).errors
+    long = check(skill(tmp_path / "long", rules='version = "1.0.0"\n' + apart.replace("10m", "2h")))
+    assert "skill.toml: [apart] for is 1s to 1h" in long.errors
+
+
+def test_a_days_most_for_an_apart_group_is_checked_as_the_loader_checks_it(tmp_path):
+    """#9053 (the owner, 30 Nov: one wellbeing line an hour, at most 6 a
+    day): `per_day` beside an `apart`, 1 to 48, in `[apart]` or `[stop]`."""
+    apart = '[apart]\ngroup = "quiet-ones"\nfor = "60m"\nper_day = 6\n'
+    assert check(skill(tmp_path / "fine", rules='version = "1.0.0"\n' + apart)).errors == []
+    many = check(skill(tmp_path / "many", rules='version = "1.0.0"\n' + apart.replace("= 6", "= 49")))
+    assert many.errors != []
+    alone = 'version = "1.0.0"\n' + STOP + "per_day = 6\n"
+    assert "skill.toml: [stop] per_day goes with [stop] apart" in check(skill(tmp_path / "alone", rules=alone)).errors

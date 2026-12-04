@@ -9,6 +9,8 @@ and rollout limitations are recorded with each PR.
 
 > **The walk, 9 Nov (#4080, the lead's call):** `order` in `skills/onboarding/skill.toml` is `where_you_sit`, `who_you_are`, `touch`, `how_you_sound`, about 2-3 minutes. Touch and how you sound come back after who you are (no step assumes an earlier place: each is measured on its own), touch first since a pet is quick and needs no quiet. Touch is taught as petting; how you sound only teaches the call: one accepted "Hey Lamp" ends it, a miss gets one reminder and the walk moves on, with no bar and no sentence. **PARKED (#4080):** the three-call bar and the sentence part stay in `crates/voice/src/onboarding/near.rs` behind `THREE_CALLS` (false); set it to true, with the old lines, to bring them back. The other steps stay out of `order` (#5499).
 
+> **The walk Lamp leads by voice (#8871, `LAMP_ONBOARDING_WALK_V2`, off unless set):** try a skill and make a skill after how you sound, Wi-Fi counted as step one ("Step 2 of 7: ..."), short lines, the walk's own answers to "which step are we on?", and a short done line with the Store. See "The walk Lamp leads by voice" below.
+
 > **The lead's lines, 9 Nov (#4080):** the walk opens "Hi! I'm your lamp. Let's get to know each other. Four quick steps, just a few minutes.", and each step's first ask opens with its step word: "Step one:", "Step two:", "Step three:", and "Last step:" for the last step offered. The count and the words come from the skill's `order` with each step's availability (`Onboarding::step_count`), so a step that is not available (no touch pads, no ears) is left out and the rest renumbered; a redo of one step (`redo_step`) says that step alone, with no step word. They are put in by the walk (`in_language::Counter`, `with_counter`) and said in the owner's language with the line. The walk ends "All done! You can add more skills in the Autonomous app. Now, ask me anything." (`skill::PREFERENCES_DONE`), "All done, {Name}!" when it kept the owner's name (`in_language::with_name`). A skip of the last step says its skip line and then that closing line (the Reviewer-lead's P2 on #5809). Steps and lines: where you sit, "Sit where you usually sit, and look at me." (`sit_done` "There you are. I can see you.", `sit_no_face` "I can't see you yet. Look at me for a moment.", `sit_failed` "No problem. You can turn me toward you any time."); who you are, "What should I call you?" with its read-back and face question as before; touch, "Pet the top of my head." (`touch_done` "Mmm, that feels nice.", `touch_remind` "Gently, on top of my head.", `touch_failed` "That's okay. You can pet my head any time."); how you sound, "When you want me, start with 'Hey Lamp'. When I stop talking, give it a try." (`near_done` "That's me! Say 'Hey Lamp' whenever you need me.", `near_missed` "I didn't catch that. Try once more when I stop talking.", `near_failed` "No worries. Just say 'Hey Lamp' whenever you need me."). These replace the lines quoted for these steps further down where they differ.
 
 > **A step word in the model's own reply (#5890, a #5809 follow-up):** on lamp-52e6 with 11091 (9 Nov, 21:46) the face-yes reply said "I'll know you now, Walter. Step three: tell me one thing you'd like me to keep in mind for you.", a made-up ask, 12 s before the walk said its own "Step three: pet the top of my head." While the walk is under way, `onboarding::model_words` (the clause check in `onboarding/in_language.rs`) keeps a step word the turn's line says only when the clause it opens is that line's ask, meaning at least half the clause's words are the ask's words, so the model's own wording of the real ask stays. Any other clause is dropped together with its step word, so that reply says only "I'll know you now, Walter." A step word the line doesn't say is dropped as before (`without_step_words`). Replies outside the walk and the walk's own lines are unchanged.
@@ -886,6 +888,377 @@ privacy or preferences. Only the giving-way step asks the body for one move, a `
 it is done, after the hand has let go. The step itself asks the body for
 nothing: the body gives way to a hand by its own rule (`--give-way`,
 [body.md](body.md)); ordinary safety and physical controls keep their reactions.
+
+## The walk Lamp leads by voice (#8971, `LAMP_ONBOARDING_WALK_V2`)
+
+This is the one existing, default-off walk from Mobile's #8911 and #8929,
+reconciled to the owner's 29 November required-face decisions and 30 November
+line updates. Enable only with
+`LAMP_ONBOARDING_WALK_V2=on` and `LAMP_ONBOARDING=on`. There is no second setup
+switch or walkthrough. The installed legacy skill file is unchanged; Voice
+snapshots the approved definition in memory. Switch-off behavior remains the
+legacy walk described elsewhere in this document. The trial and its unqualified
+boundaries are in [setup-required-face-trial.md](setup-required-face-trial.md).
+With the switch off, `try_skill` and `make_skill` are neither recognized nor
+available to model reports. The v2 retry delay does not delay completion of the
+legacy call lesson; its existing cooldown still applies to new prompts.
+
+On an already configured lamp (`/var/lib/lampos-setup/done` present), a face,
+old progress or a service restart cannot start this walk. A person must ask to
+start or redo setup and confirm the current request. The complete phrase
+"Hey Lamp, redo the setup" uses that same proved-input path: it asks for
+confirmation, and only a fresh "yes" bound to that request posts the start.
+Negated or embedded mentions of the phrase do not arm confirmation.
+A bounded startup worker
+checks the fixed marker path; only an authoritative absence permits automatic
+first-run setup. Pending, unreadable or otherwise unknown marker state stays
+quiet. The interaction loop only polls the result. Each voice cycle publishes
+a fresh durable control generation while idle, with no invitation, face work
+or answer window; a previously queued confirmation cannot arm that cycle.
+The process's explicit-start permission is not restored after restart.
+Camera or microphone privacy changes also revoke a pending confirmation;
+a later "yes" requires a fresh start/redo request.
+If an old face capture still needs cancellation, its ring hold survives this
+idle gate until cleanup is checked; it does not authorize a new face attempt.
+
+The public order always contains these six IDs, including when hardware is
+unavailable. Each step records its own truthful incomplete outcome:
+
+| Public step | Approved behavior |
+|---|---|
+| `where_you_sit` | Ask the person to sit at their usual desk position and look at Lamp. Actual framing ends the step. |
+| `who_you_are` | Optional name and readback, then required face learning; these are local phases of one public step. Declining a name continues anonymously. |
+| `touch` | Ask for a pet on the head. Only Controls' actual head-touch event completes it. |
+| `how_you_sound` | Teach strict product `Hey Lamp`: the first accepted call completes it; three completed misses or the three-minute opportunity end `later`. Incomplete playback retries, never `not_available`. |
+| `try_skill` | The requested blue light must actually succeed in the person's current request. A tool name or a model's `done` is insufficient. |
+| `make_skill` | The skill must actually be installed and ready under its original attributed request, including any required approval, activation and dependency checks. |
+
+Update is a prelude, not a numbered step: “Just a moment, I'm getting my
+latest update.” then “My software update is finished.” The opener names
+completed Wi-Fi: “Hi! I'm your lamp. Let's get to know each other. Step one, Wi-Fi, is already done. It takes about five minutes. Sit where you usually sit, and look at me.” Success is “There you are. I can see you.” The following asks have no spoken step counters. There is no privacy or room-sounds lesson in this walk;
+existing permissions, calibration and physical privacy controls remain authoritative.
+
+### Required face phase
+
+“What should I call you?” is optional. A supplied name is read back as
+“{Name}, did I get that right?” A direct name decline continues with no display
+name; it does not pause setup. A plain “no” to a readback corrects the name.
+An unanswered prompt or readback continues anonymously after 30 seconds from
+its actual whole playback and three seconds of quiet. It adds no spoken
+reminder and counts neither a decline nor a failed attempt. A cut or unheard
+prompt cannot start that timer.
+Names are not identity keys. Both named and anonymous people receive opaque
+stable IDs from Eyes' authoritative gallery writer.
+
+The face phase uses these exact lines:
+
+- “I'll learn your face so I know you and keep your memories yours.”
+- “Could you scoot a little closer? I'd love a good look at you.” — at most once per attempt.
+- “Now turn your head a little to the left… and to the right. Perfect!” — one combined cue, at most once per attempt.
+- “Take your time. Just look my way, like we're chatting.” — only when progress is slow.
+- “Got it, {Name}! I'll know you from now on.”, or “Got it! I'll know you from now on.”
+- “I couldn't finish learning your face just now. Let's try again.” — only a real fault.
+
+The operator may set `LAMP_ONBOARDING_FACE_FAULT_WORDS` on Voice to replace only
+the last sentence without rebuilding, then restart Voice. It is a wording
+setting, not a second setup switch. It is read only when v2 is constructed;
+unset, invalid or empty values retain the approved default. After trimming,
+the value must fit 240 UTF-8 bytes, contain no control characters and parse as
+one literal fixed-speech line. It cannot change a fault, completion, retry or
+privacy decision. The shared installed skill schema remains unchanged.
+
+The ring writer blanks before the notice, acknowledges the completed write, and
+holds ordinary ring/light frames throughout this phase, including pauses and
+faults. Queue admission is not readiness. The hold/release acknowledgement has a
+one-second hard wait; stale tokens, a failed write and a missing acknowledgement
+cannot enable capture. Stop and privacy authority remain live.
+With v2 enabled, every ring process startup or replacement begins behind a
+blank barrier. Ordinary output waits for the explicit hold/release handshake;
+the worker's initial `Ready` event alone grants neither painting nor capture.
+
+The trial gate is explicitly `trial_cue`: **challenge response observed**, with
+no liveness or spoof-resistance claim. Native eye separation must be at least
+48 pixels; YuNet confidence at least 0.85; front yaw within 15 degrees and side
+yaw 15–40 degrees. These are trial choices, not qualified operating points.
+One raw detected face, valid unclipped native geometry, fresh original capture
+sequence/time and the same candidate lineage are required. Upsampling cannot
+meet the size bar. No calibrated blur pass or speaking-face pass is claimed.
+
+The collector keeps 8–10 immutable enrollment anchors: two seated/front, two to
+four closer/front, two left and two right. Closer anchors need at least 1.4 times
+the first seated eye separation. Each cue must finish playing wholly before
+its samples count. Away/back are observed internally, without extra spoken
+instructions, followed by three distinct fresh verification frames. Each must
+match at least 0.50 and exceed every other known person's best score by at least
+0.15; only an empty competing gallery waives the margin. Comparisons promote
+stored f32 values separately, without optimistic boundary rounding.
+
+After setup, recognition against the complete v2 gallery, including imported
+identities, uses the frozen 0.395 trial threshold. It is separate from these
+0.50/0.15 enrollment verification bars; the switch-off legacy reader keeps 0.363.
+
+`who_you_are` becomes done only after the gallery's durable receipt, Voice's
+durable checkpoint and whole playback of the success line. Generic tool reports,
+legacy five-print saves, name-only timeouts and old progress cannot substitute.
+Missing, ambiguous, interrupted, stale or unavailable evidence stays incomplete.
+A once-only cue that may have started is not replayed within that attempt.
+An interrupted cue offers the approved fault line once when speech is eligible
+again, including after a pause or privacy fence. Current permission, the ring
+blank acknowledgement and the existing three-second quiet gate still apply.
+Fault playback never requests a retry, including whole or gapped delivery of
+the lamp's own "Let's try again." The failed face transaction is fenced.
+Every fault-line offer spends a durable allowance before speech is returned,
+including when binding fails or playback is never acknowledged. There are at
+most two offers per attempt across restarts; exhaustion pauses the face step
+quietly. The second allowance and pause are saved together before its offer;
+only that process's reserved final sentence may finish. Only a new proved person
+retry or confirmed redo resets that allowance.
+The person can say "try again", "let's try again" or "retry", with the same
+bounded "Hey Lamp" and politeness wrappers as other walk commands. After the
+current fault line has played whole (including a completed gapped delivery),
+"okay", "sure", "yes" and "alright" also request one fresh attempt. Their
+first microphone-read completion in the original capture proof must follow
+that playback receipt; later transcript delivery alone is insufficient. The receipt is local to this process and the
+current walk generation, face attempt and spent allowance. Cut/unsaid playback,
+a new fault offer, restart, decline, privacy or face-loss fencing revoke it.
+These input gates still revoke the receipt after the second fault has paused
+further offers, including when ring readiness is lost. A later face or reopened
+privacy gate cannot revive the old receipt; an explicit new retry request
+still needs the existing capture proof and durable allowance reset.
+Silence leaves the required step waiting with its ring held; the lamp never
+treats its own promised retry as person input. This follows the first builder's
+[13:43 ruling](https://github.com/autonomous-ai/lampOS/pull/9013#issuecomment-7270897055)
+and [16:20 reaffirmation](https://github.com/autonomous-ai/lampOS/pull/9013#issuecomment-7274007721)
+on 30 November, confirmed on 1 December; they replace the earlier automatic
+retry proposal. Every accepted retry still waits for the durable allowance
+reset and cancellation of the old attempt. These words must come from the
+current correlated input, with its original capture intervals
+entirely outside lamp playback and the echo tail. Raw, delayed, carried or mixed
+transcripts cannot authorize setup or retry. The Second route supplies this
+proof after its echo/admission checks under `--turn-taking duplex` or
+`v1-baseline`; uncorrelated Live and untracked `vad-only` input fail closed.
+The proof covers every queued microphone block, including the final block
+carried by the normal endpoint. Its first and last read timestamps must match
+the speech worker's input exactly; an omitted endpoint block cannot authorize
+even an otherwise valid start/redo phrase or its confirmation.
+One pending proved retry survives a busy driver lock; the interaction loop
+never waits on it.
+An explicit retry supersedes any retained old playback receipt. A decline stays
+in force through cancellation faults, privacy fences and a first-run restart
+until an explicit retry or a confirmed redo. Negative stop/decline input may fence work without granting
+permission to restart it.
+The old attempt is cancelled before a fresh attempt starts; neither the recovery line
+nor the retry marks face learning done. The ring stays blank through recovery.
+No face transaction starts or continues without the existing fresh face view.
+Presence is checked before capture polling, speech dispatch and completion;
+loss, unreadable evidence or expiry fences the face turn and rejects a late
+success receipt. This uses the existing 700 ms bus-age check with a 250 ms
+read cache, not a new physical-presence or speaker classifier.
+The turn ledger records `onboarding_face_absent` as `cancelled_other`, never
+as completed playback or a person-requested stop.
+Fully delivered playback that resumed after a gap counts as whole, including
+the success line; cut or unsaid playback does not. The generated recovery test
+targets a line offer within four host seconds after a cut with continuous
+eligibility, including the quiet gate. Its clock follows elapsed host time so
+the real I/O worker's deadlines are not advanced artificially. The person-retry
+test targets fresh-notice availability within two host seconds after the proved
+input handler returns, with continuous eligibility. Neither
+measurement is audible latency or a physical readiness measurement.
+Confirmed whole-walk redo first journals `ReleasePending`, releases the exact
+old reservation, and persists `RedoReady` before the next attempt. The progress
+file's `walk_v2_face_redo` and `walk_v2_face_existing_required` bits preserve this
+handoff across a restart. An existing identity must be freshly resolved and
+verified against its original anchor bank; redo neither replaces those anchors
+nor silently allocates another person when the known-face record is unavailable.
+For an imported identity this bank is its original 1–5 v1 prints at identity
+revision zero, including its first v2 setup. New coverage never replaces that
+bank; each verification still needs 0.50 similarity and the 0.15 competitor
+margin. A sidecar previously written with replaced imported anchors is refused
+without automatic migration. Corrected Voice cancels an older Eyes reservation
+for an existing person if it omits the original bank or names a different target.
+Use the corrected Eyes and Voice together for the next attended run.
+
+Eyes owns a bounded sidecar gallery and authority epochs, with one off-thread
+writer. Voice owns one service-lifetime I/O worker, reused across runtime cycles.
+Each local RPC has a 500 ms total deadline; at most one job and one result wait,
+with no more than two polls a second. Writes use private, no-symlink paths,
+atomic replacement and directory fsync; an uncertain acknowledgement reconciles
+the same original operation. No vectors cross IPC. See [eyes.md](eyes.md) and
+[msgs.md](msgs.md) for the storage, validation and erasure boundaries.
+
+### Required-face checkpoint erasure
+
+The default-off walk reconciles retained setup identity against Eyes' complete
+durable inventory, including named/anonymous completion, idle service, restart
+and closed-camera maintenance. A private `inspect_target` request is correlated
+by fresh query token and exact saved target. Voice authenticates the connected
+peer as `lamp-eyes.service` with the provisioned `lampos` UID before sending it.
+Unknown peers and older servers refuse safely; there is no name-list fallback.
+Authority/revision cannot regress. A result may clear setup only while its
+captured walk, cancellation generation, receipt, checkpoint and storage epoch
+still agree with committed and desired setup. The legacy mailbox guard and
+live spoken-forget admission remain intact.
+
+The existing service worker checks on a 10-second cadence with one outstanding
+query and the existing 500 ms socket deadline. Scheduling and polling stay on
+the interaction path; socket and storage work stay off it. App erasure success
+is an Eyes durability acknowledgement, not acknowledgement of this later Voice
+cleanup. A timeout, missing name, absent reservation or changed authority is
+never substituted for an authenticated `present: false` inventory result.
+
+Cleanup holds the idle setup writer and revokes pending face presentation.
+It removes face-derived owner/names, target, receipt and WhoYouAre completion
+and pauses setup. A transient schema-2 checkpoint marker holds exact before/
+after setup digests so restart can finish the same transaction. After durable
+cleanup, those digests and the setup token are retired; the final marker holds
+no face target, receipt, proof, name or setup digest. Owned temporary copies
+are checked and cleaned; ambiguous copies, stale state and storage failures
+keep the hold. Older checkpoint readers refuse the marker. Independent typed
+name, owner voice print, pre-trial unconfirmed photos and external trial copies
+remain subject to the broader approved erasure procedure.
+An inventory query failure can retry on the next maintenance cadence. Once a
+scrub, fresh-setup activation or final acknowledgement fails, this process
+keeps the setup lease held until Voice restarts. Restart retries durable
+recovery; it does not waive an unresolved storage conflict or authorize redo.
+
+A later setup requires the existing confirmed-redo path. Its durable redo
+state authorizes a CAS transition from the erased marker to a non-identifying
+schema-3 fresh-setup marker before new name/enrollment work. Restart in that
+interval keeps the new setup separate from recovery of the old erasure; it
+cannot restore the erased receipt or silently erase a newly confirmed name.
+Older checkpoint readers refuse both marker schemas without falling back to
+automatic enrollment.
+Each reply process refreshes its own read-only owner cache on the existing
+background thread. Bound v2 setup requires a matching checkpoint and an
+authenticated present-target reply; captured progress/checkpoint, forget and
+rename state must still match. Unbound older setup may use the legacy name
+list for presence, including a missing or legacy checkpoint. That path never
+writes setup, posts a forget or supplies erasure authority. It cannot detect
+erase-and-readd under the same legacy alias between polls.
+
+Face-derived consumers retain the owner name and memory ID in one cache
+snapshot. A bound owner needs an observed stable ID matching its target; a cold
+or conflicting alias cannot fall back to a name-derived ID. Unknown owner
+state also cannot authorize the no-kept-face attachment fallback. Independent
+typed-name identity retains its existing rules. Reply reads perform no disk
+or socket I/O. Presence runs first on the background thread, with a 500 ms
+authenticated RPC deadline or a 3 s legacy-list deadline. The thread sleeps
+10 s after its queries; two existing auxiliary name-list queries can add up to
+6 s, so the socket-only cycle can reach 16.5 s bound or 19 s unbound. Filesystem
+stalls remain outside these deadlines. These are host software bounds, not
+device freshness or end-to-end response measurements.
+
+Mailbox producers validate their final forget ticket under the same lock as cleanup,
+so a delayed producer cannot append erased identity data after completion.
+Lock acquisition uses nonblocking attempts for at most 500 ms of contention;
+a timeout refuses the append or cleanup rather than bypassing the lock.
+This is a lock-wait budget, not a bound on filesystem open or fsync stalls.
+Owner-link and rename producers also capture the exact setup before their
+work, then require the same private progress digest when appending under that
+lock. V2 consumers require the current target, receipt, walk and generation;
+an old association cannot attach its name to a later setup.
+
+An explicit mailbox target takes precedence over display names: another
+target's link, rename or forget row survives even when names match. Every
+unbound identity row, including an earlier alias or receipt-only row, holds
+cleanup; a different current name or anonymous setup cannot prove another
+person owns it. Nonblank malformed rows, including interrupted appends,
+also remain intact and withhold completion on disk and in RAM.
+Pending-marker recovery repeats mailbox cleanup while
+the old progress remains hash-bound; once that attribution is gone, retained
+identity-bearing rows withhold completion. Producers also reject the pending
+marker, including the interval before old progress has been replaced.
+While an erased marker awaits confirmed redo, setup also refuses a typed
+forget notification about a different person. That conservative mailbox fence
+does not undo Eyes' erase or the separate memory forget; the notification has
+no authority to change this setup's target.
+
+The trial remains draft/default-off. This correction needs its own two
+exact-head privacy reads. Mac source tests and scheduling measurements do not
+establish lamp timing or authorize recording, installation or switch-on.
+
+### Benchmark carry-over, 1 December 2026
+
+The [carry-over record](setup-benchmark-carryover.md) maps Mobile's ten items
+to this required-face walk. The product owner's 28 November rule, reaffirmed
+by the first builder on 1 December, keeps face enrollment required: no
+name-only close or two-ask escape. The optional-face policy in item 5 is
+deliberately not carried.
+
+The app receives `asked` only after the current ask reaches accepted speaker
+playback. Queueing or binding the ask is insufficient; closed steps and stale
+playback cannot move the phone. A cut or dropped fixed first ask is repeated
+in full within its existing retry cap, even when the person spoke. Trusted
+walk lines bypass reply substitution; model replies cannot re-ask closed
+steps, add step numbers, announce an unproved face save, or claim setup done.
+No legacy face-save acknowledgement cache exists in the reply worker.
+
+### Calls, skills and cancellation
+
+Touch says “Pet my head. A tap wakes me up or gets my attention, and a touch while I talk hushes me.” then “Mmm, that feels nice.” The call
+step says “Whenever you want me, start with 'Hey Lamp'. Give it a try when I
+stop talking.” A second prompt is “Almost! Say 'Hey Lamp' one more time, a little
+louder.” First accepted call: “That's me! Say 'Hey Lamp' whenever you need me.”
+After three completed misses or the three-minute opportunity: “No worries. Just say 'Hey Lamp' whenever you need me.” Cut, gapped or unheard prompts return their reservation and retry after one second, then five seconds after repeated incomplete delivery. They never end `not_available`. The original wall-clock start is persisted across restart; a local monotonic bound also prevents a stalled wall clock extending the opportunity. A backwards persisted clock or an unusable fresh zero clock ends `later`, never success; restart cannot renew an unknown opportunity. A forward wall-clock jump may conservatively end the opportunity early as `later`, never as success. Missing call-source availability waits for that bound. Only whole playback opens an answer window; retries do not retune or manufacture accepted calls.
+Detector-only events, echo, cut invitations and old acoustic samples cannot
+supply acceptance. This step does not retune the product's call/window decision.
+
+Try says “Want to see something fun? Say 'Hey Lamp, turn blue.'” Actual success
+says “Ta-da! That's a skill. I can learn lots of them.” Make says “Now let's make
+one together. Tell me something you'd like, like 'Hey Lamp, remind me to drink
+water every 30 minutes.'” The completed skill is read back as “I made {skill}.
+You can change it any time in the app.” An actual refused make changes subsequent examples to “tell me to stand up every hour”; pending approval or links are not refusal. The closing is “All done, {Name}! Thanks for your patience. There are lots of skills in the Store, in the app. Now it's your turn: say 'Hey Lamp' and ask me anything. Talk to me often, the more we chat, the better I get to know you. Have fun!” Missing
+names use the nameless form. The five existing translations preserve these
+lines and their dynamic slots.
+
+Skill completion binds the current walk ID and cancellation generation, original
+request/person and exact installed package SHA. The admitted person's target
+digest must match the completed face step's durable target in the same bounded
+walk snapshot; another known person cannot complete this walk's exercises.
+The final mailbox check repeats the target and generation checks. Pending approvals, missing links,
+refusals, background staging and unrelated light colors do not complete a step.
+A long make activates only after its own news plays wholly; Voice keeps current
+authority until the worker's acknowledgement or a ten-second timeout. The worker
+acknowledgement itself is not success; only a validated completion row is. Privacy,
+redo and changed attribution still revoke immediately. A native make success proved at its original current owner boundary may still report that completed action after its spoken reply is cut: the receipt binds the exact ready package, face, walk and generation, which are checked again at publication. Cancellation before that boundary cannot produce this receipt; an unproved late `on:true` remains refused. This never authorizes new work after cancellation. A current
+visible face cannot invent a speaker for an unattributed request.
+
+Only a whole current invitation opens the bounded 20-second answer window. Its
+original timestamp does not renew when state is republished. Control phrases
+must be bounded complete utterances; ordinary questions containing “start over”
+are chat. Restarting the walk needs a fresh, attributable confirmation for that
+walk. Pause and redo fence delayed evidence. Non-face failures are bounded,
+with one coaching reminder and at most two failed attempts; exhausted or missing
+hardware steps exit truthfully. Required face cannot be skipped as success.
+Silence and off-topic speech are not failed attempts. Skill failures carry a
+durably deduplicated call hash, so retransmitting one failure cannot spend both
+attempts.
+Pause, resume, name-decline and confirmed-redo mailbox controls carry the
+current durable walk ID and cancellation generation. Old controls cannot
+resume a later pause or reset a newer walk; changing that generation also
+invalidates an unanswered confirmation.
+The idle `explicit_start_required` state permits only a fresh start/redo request
+and its bound yes/no confirmation. It does not reopen ordinary resume, name or
+skip controls. The worker must also join the unchanged words to the proved
+captured input; typed setup controls cannot bypass that provenance check.
+Completed legacy progress needs no manual reset: the idle runner durably
+allocates a missing or zero walk ID and advances its cancellation generation
+before publishing this control state. This creates no invitation or start
+authority. "Hey Lamp, redo the setup." asks for confirmation; only a current,
+proved "Yes." to that question starts the walk.
+
+A v2 face-forget acknowledgement retains the erased stable identity and
+authority transition outside the model's answer. Its private setup notification
+also binds the original walk, generation and receipt. The runner compares that
+identity with the receipt's saved target digest before clearing the name or
+face outcome. A delayed notification for another identity or an older walk is
+refused. Legacy unbound forget packets cannot change v2 setup state.
+
+The app receives all six IDs and actual step outcomes. `how_you_sound` reports
+attempts separately from accepted calls, `tries_ok` 0 or 1 and `tries_need` 1.
+The first spoken prompt waits for the local durable asked mark and its existing
+1.5-second app lead; a storage failure cannot claim the step is ready. No face,
+name, embedding or individual recognition score is sent in these app events.
 
 ## A step that was not ready, offered later
 

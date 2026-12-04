@@ -3464,7 +3464,8 @@ lamp-memory has no network, so the tiered store's nightly sleep
 ([memory.md](memory.md), "The tiered store beside Days") is asked of a
 model by the voice (`tiers_night.rs`; the memory owner's option A, 3 Nov;
 the first builder's bounds on #4710). Off unless `LAMP_MEMORY_TIERS` is
-`shadow` or `on` in the voice's own unit, with `LAMP_MEMORY_SOCKET`, the
+`shadow` or `on` in the voice's own unit (the product's sets `shadow`, the
+owner's call of 27 Nov), with `LAMP_MEMORY_SOCKET`, the
 second route's file (`LAMP_VOICE_SECOND_CONFIG`) and its relay
 (`deepseek_base_url`, or `LAMP_SECOND_DEEPSEEK_BASE_URL`). Then the
 coordinator starts one thread, `lamp-voice-tiers-night`, and says
@@ -3489,8 +3490,9 @@ set). It runs whether or not the second route is the lamp's voice.
   only). They are this pass's own: the memory's `nightly` pass
   (`LAMP_MEMORY_NIGHTLY`) keeps its own, so with both switches set a night
   may ask the relay up to twice the calls, bytes and tokens, both through
-  memory's one-at-a-time socket. Which pass runs is the memory owner's call
-  before `LAMP_MEMORY_TIERS` goes on. Each call's line logs them: `tiers night: <what
+  memory's one-at-a-time socket. The product sets both
+  (`LAMP_MEMORY_NIGHTLY=on` and `LAMP_MEMORY_TIERS=shadow`, the owner's call
+  of 27 Nov), so both passes run. Each call's line logs them: `tiers night: <what
   happened>; tonight N of 16 calls, B of 1048576 bytes, T of 200000
   tokens`. No words of the job are ever logged; the chat client's own
   lines are sizes and times only.
@@ -3634,6 +3636,45 @@ s after the words.
     its words and cue times (`ProviderOutput::Stages`).
   - `decided_at_us` is the end-of-speech decision's time on the
     coordinator's clock, to line the two records up.
+
+### The exchange on the bus (`voice/exchange`, #9211)
+
+The session's trace is root's. So that a product lamp's dev monitor shows
+each turn in → out, as V1's Flow Monitor did, the route also says each
+turn's exchange with its model as `voice/exchange`
+([`VoiceExchange`](msgs.md), `bus_out::ExchangeOut`, `TurnTools` in
+`second_provider.rs`). It goes once a turn, beside the turn's
+`voice/decision`, for a turn the lamp answered (or declined after a tool
+ran, as `voice/decision` counts it) or that failed (`error`, `gave_up`).
+A line held back or declined before any call has none.
+
+- **On the bus, never words:** the request; each tool it called, in the
+  order called, at most 16, names only; and the stages above
+  (`words_ms`, `cue_ms`, `chat_first_ms`, `first_answer_audio_ms`), read
+  from the same times as `answer_stages`.
+- **Its words go only to lamp-peek, in monitor mode:** the person's line
+  as round 1 sent it to the model (`sent`), the model's whole reply
+  (`reply`), and each call's arguments and the result the next round gave
+  back (`args`, `result`; none when no round came after, as when a
+  hand-over ended the turn). Each piece is at most 2,048 bytes, cut on a
+  whole character, and says when it was cut (`cut: true`).
+  - The route keeps them only when lamp-peek's monitor flag,
+    `/run/lampos-peek/monitor`, is there as the turn begins (one `lstat`,
+    nothing kept between turns), and only for an answered turn.
+  - At the turn's end they go to lamp-peek's words socket,
+    `/run/lampos-peek/words.sock`, only if the flag is still there, looked
+    at again, and only to a listener the kernel names `lamp-peek.service`
+    as `lampos` (`lamp_ipc::monitor`). A flag removed mid-turn stops them.
+  - Never waiting: the caller only puts the line in a queue of 8; a thread of its own, `monitor-words`, connects and writes (a write waits at most 50 ms), so a hung lamp-peek or a full backlog never holds a turn or a step. A line that finds the queue full is dropped, and the journal says so once (`lamp_ipc::monitor::Handover`).
+- **The Gemini Live route** has no exchange: it asks no chat model the
+  lamp can read. Its words heard and said are on `voice/heard` and
+  `voice/said`, as before.
+
+Tests: `an_exchange_has_words_only_when_they_were_kept`,
+`an_exchanges_calls_and_words_are_bounded`
+(`second_provider/tests/exchange_words.rs`);
+`an_exchange_is_on_the_bus_without_words_and_its_words_go_only_to_peek`
+(`bus_out.rs`).
 
 The battery's tool counter reads the journal. Without
 `LAMP_POLICY_HOLDS_ACTIONS`, a call the Live route would hold for the
@@ -4308,6 +4349,54 @@ after a take-over, but now for every turn:
   light's setters, so the model guessed. The worker's journal says once at
   start that each turn is told the light. Off, or with no bus, the system
   message is as before, byte for byte.
+- **What the lamp knows of the room** (`LAMP_VOICE_WORLD_CONTEXT=on`, off
+  unless set; `world_told`, the core loop's step 2, #9152): each turn's
+  system message carries, after the light's line, one line made from
+  `lamp-world`'s kept `world/state` (#9154): "What you know of the room
+  now: 1 person is in view, known to you, facing you; you last spoke 8 s
+  ago, an answer; 1 task of yours is running." It says how many people
+  are in view and how many are known, whether someone faces the lamp or is
+  talking (to it, or to each other), when the lamp last spoke and what that
+  was, the tasks running, the slide when it is closed, quiet hours and a
+  busy room. At most 120 words (`MOST_WORDS`), and only counts and states,
+  each said in the voice's own words from a value it knows: no name (the
+  known person's name keeps its own line, `LAMP_SECOND_FACE_NAME`), no face
+  id, no picture, nobody's words; a value it doesn't know is not told, and
+  an unknown slide is never told open. Read from the bus's kept latest
+  value as the message is made, never a wait. `lamp-world` declares the
+  snapshot good for 3 s and says it once a second (#9161): one the bus
+  calls expired (past its lifetime, or stamped in another boot), one kept
+  with no lifetime by another producer and said more than 3 s ago
+  (`FRESH_FOR_MS`), or none at all tells nothing. The line is 31 words (142
+  bytes) for one known person at the desk and 44 (211 bytes) for two
+  people talking to each other after a reminder: about 40 to 60 tokens more
+  in each turn's request. Off, or with no bus, the message is as before,
+  byte for byte.
+- **Goals set by voice** (`LAMP_VOICE_GOALS=on`, off unless set;
+  `policy_goals`, the core loop's step 6, #9152): the model gets one
+  function more, `lamp_goal`, for what the person wants of the lamp from
+  now on: quiet hours ("be quiet after 10 pm"), a focus window ("help me
+  focus from 9 to 12") or fewer nudges ("fewer reminders": one an hour and
+  three a day when no number is said). The voice sends it as a `GoalSet` on
+  `goals/set` by `person`. The policy writes the goals to its file, only
+  then puts them on `goals/state`, and holds what the lamp would start
+  itself by them (`lamp-policy --gate --gate-by-rule`,
+  [policy.md](policy.md)); a reminder the person set still comes. A goal
+  is kept only when `goals/state` holds it, and only goals a live policy
+  is saying count (`live_goals`): there, readable, not expired, and said
+  by a publisher still alive on the bus, the same instance. Missing,
+  unreadable, expired, or from a publisher gone or restarted, they are
+  never "already". A goal live goals hold already is said so and asked of
+  nobody. Otherwise the voice asks and waits at most 500 ms
+  (`CONFIRM_WITHIN`) for live goals said after the ask that hold it, and
+  the model is told it is kept, with the goals as they are. With none (no
+  policy, a refusal, no word in time) it is told it asked but can't
+  confirm it, and promises nothing. Only a key left out is none: a budget
+  there but no whole number from 0 to 255, or a window's end there but no
+  time (a number, null, empty), is refused, so a malformed clear never
+  becomes "clear every focus window". Times and counts only. Off,
+  the model is offered nothing more, and the name `lamp_goal` is any
+  skill's.
 - **A line let out only as the conversation going on** (with
   `LAMP_SPOKEN_TO` and `not_for_me` offered, `LAMP_TOOLS=on`): no name,
   nobody turned to the lamp, not said close to it, no answer to its own
@@ -6377,6 +6466,49 @@ after a take-over, but now for every turn:
       (#8892, Reviewer-three's P2).
     - **Anything else** is held, `not "Hey Lamp", and no conversation going
       on (LAMP_SIMPLE_CALL)`, and never answered.
+    - **A call heard that no line took, with
+      `LAMP_HEARD_CALL_TAKES_NEXT_LINE=on`** (off unless set; only with
+      `LAMP_SIMPLE_CALL`): the first line with words begun within 15 s
+      (`CALL_CARRIES_FOR`) of such a call is that call's question. It is let
+      out where the rule would hold it, with
+      `lamp-name heard "Hey Lamp" just before it, with no line of its own:
+      the call's question` (`HeardCalls`). Such a call is a
+      hearing that counts for no line's start. Either it began more than
+      1.5 s (`attention::NAME_BEFORE_US`) before a line or after its end, so
+      it had no line of its own, or it began past a line's first 2.5 s and
+      within 2.5 s of that line's end (`CALL_ENDS_ITS_LINE_US`). "OK Lamp"
+      ending that line opens nothing (`ok_lamp_last`), and a name said
+      further from a line's end calls nothing. A line with words begun after
+      the call spends it, taken or not; a sound with no words does not. A
+      hearing whose event comes late is placed against the line it belongs
+      to, among the last 8 judged, so it never revives a call a judged line
+      used or ruled out. One begun by the end of a line let go from those 8
+      is no call: lost history is no proof it had no line (Reviewer-three
+      on #9166). A stop or a privacy change clears all of it, as it ends the
+      call's own carry (Reviewer-four's P2s on #9166).
+      - Why: in the experience eval on lamp-dbda (build 16977, 30 Nov
+        23:04–23:40), "Hey Lamp", a pause of about 2 s and a question was
+        answered 7 times in 10. In 2 of the 3 misses lamp-name heard the call
+        and the question was held by this rule. B4's "Hey Lamp." opened no
+        line, and its question began 3.25 s after the hearing, past the
+        1.5 s a hearing may lead a line by (`hearing_counts_for_line`).
+        B6's "Hi Lamp." ended a line that began with the scene's last
+        question, 4.4 s into it, past `HEY_AT_THE_START_US`, and its own
+        question began 2.7 s after the hearing.
+      - Why no other rule took it: the rule's carry, `after_the_call`, starts
+        only from a call some line was let out by. `LAMP_CALL_TAKES_NEXT_LINE`
+        and `LAMP_SECOND_NAME_CARRIES` need a line of the bare name. The ring
+        had shown both questions as listening: `coordinator::quiet_line` takes
+        a rising up to 15 s before a line as its sign.
+      - The journal says `request N: begun M ms after a call lamp-name heard
+        that no line took, the first line with words since: the call's
+        question (LAMP_HEARD_CALL_TAKES_NEXT_LINE)`.
+      - Tests: `simple_call_a_call_heard_with_no_line_of_its_own_takes_the_question_after_its_pause`
+        (the eval's timing, on against off),
+        `simple_call_a_heard_call_carries_to_the_first_line_with_words_within_fifteen_seconds`,
+        `simple_call_a_stop_or_a_privacy_change_ends_a_heard_calls_carry`,
+        `simple_call_a_late_hearing_never_makes_a_call_of_what_a_judged_line_used`
+        and `simple_call_a_line_let_go_from_memory_never_revives_its_hearing`.
     - **In a held line's place**: words cut short are answered in the place
       of a held line that cut them (#1712) only when the one rule let out
       the line that said them (`Shared::words_let_out`, by `said_by`). A
@@ -6394,6 +6526,46 @@ after a take-over, but now for every turn:
       number alone: one worker runs per service cycle, whose turn owner
       numbers every turn and never starts again (a cycle that does, after a
       mute, a head sleep or a privacy switch, spawns a new worker).
+    - **What the ring and `voice/state` show of a line** (#8875): the voice detector
+      opens a turn on any sound over its floor, and the verdict comes only
+      once the line's words are in, so room noise was told to every reader
+      of `voice/state` as listening, then thinking (12 empty turns in 25
+      minutes on lamp-75c9). The coordinator says a person's line there
+      only once one of the rule's own signs covers it: the name heard
+      beginning (`name/rising`, lamp-name's first sign of every hearing)
+      from 15 s before it (`CALL_CARRIES_FOR`) to 2.5 s into it
+      (`attention::HEY_AT_THE_START_US`), the lamp's words ended within
+      20 s of it (`follows_on::WITHIN_US`), a head tap within 2 s before it
+      (`attention::TAPPED_BEFORE_US`), a turn a computer opened, or a
+      call so shown within 15 s before it (the rule's `after_the_call`). Words
+      alone are no sign, as under the rule: room talk with no call stays
+      resting. Until a sign it is said resting (`coordinator::quiet_line`);
+      once said, it stays said. The journal says `request N: a line with no
+      call yet: not said on voice/state (LAMP_SIMPLE_CALL, #8875)` once a
+      line, and `… a call came M ms into the line: said on voice/state` if
+      the name comes later. It decides no line. The body keeps the
+      turn's own phase; Expression acts on `voice/timing`, and its
+      `voice/state` reading only warns "legacy voice state differs" while a
+      line is held. A call's listening on `voice/state` now begins at the
+      rising, not at the detector's start: its delay is the ROW's measure.
+      A call whose rising comes after its turn has passed listening (the
+      line already ended) says listening first for 300 ms
+      (`quiet_line::LATE_LISTEN_US`), on the ring's face and on
+      `voice/state` alike, then its phase, so no call is answered unshown
+      (the first builder on #9042, 30 Nov).
+      Readers that take resting as a moment to cut in (`lamp-keeper`'s
+      restart, `lamp-cloud`'s reports, an add-on's `resting_since`) see a
+      real call as resting for that delay only: a line with no rising is no
+      call under the rule either (lamp-name's rising comes before every
+      hearing it makes), and inside the window a line is said at once.
+      Readers of speaking (lamp-name, ears, eyes) see no change: a held
+      line that the lamp answers is said at its first words, as the lamp's
+      speaking renews the window. The ring is held the same way (the first
+      builder on #8875, 30 Nov: room noise lights no ring either): no frame
+      is asked for a held line, so a call outside the window lights the
+      ring at the rising, not at the detector's start, and inside the window
+      at once. The body keeps the turn's own phase.
+      The speech to text is still asked for such a line.
     - **Set aside**: `said_to_me` and the turned-silent rules
       (`silence_turned` is not read), every hold and let-out in
       `judged_verdict` (the face as a sign, lone words, untied and others'
@@ -6416,6 +6588,32 @@ after a take-over, but now for every turn:
     - **Unchanged**: endpointing, the echo strip, a spoken stop while the lamp
       speaks, privacy and mute, quiet hours, the tools, memory, the body and
       `lamp-name` itself.
+    - **Beside the policy's decision** (`LAMP_VOICE_ASK_POLICY=on`, off
+      unless set; `policy_ask`, the core loop's step 4, #9152): the rule's
+      verdict on each line is put beside `lamp-policy`'s own decision on the
+      same line, which it already makes from `voice/heard` and says on
+      `policy/decisions` (`about` `attention`: `answer`, `look_up` or
+      `stay_quiet`, with the line's request). That is the lamp's one way of
+      asking the policy and hearing its decision, so answers get no topic of
+      their own (#9160). The voice never waits for the decision: whenever it
+      comes, before the verdict or after, the journal says `request N: the
+      policy chose stay_quiet (by rule, 0.50, in 2 ms) 140 ms after the
+      voice's own verdict, answer (…): they differ; the voice's verdict
+      stands (LAMP_VOICE_ASK_POLICY)`, or after 30 s that no decision came.
+      A shadow: the verdict is the rule's, whatever the policy chose, so
+      nothing the person hears changes and no line is slower. The verdict
+      is handed to the observer's own thread through a queue of 16
+      (`HANDOFF`) with no lock taken; with the observer behind and the
+      queue full it is dropped and counted, and the journal says how many.
+      What waited past 30 s is let go before anything is matched, and a
+      verdict and a decision more than 30 s apart are never put side by
+      side. What it gives is how often the two agree, which the policy has to
+      show before it decides answers itself. Requests and choices only; at
+      most 32 of each wait for the other. Tests: `policy_ask`'s
+      (`a_verdict_never_waits_on_the_observer` among them), and
+      `simple_call_the_policy_beside_it_changes_no_verdict` (a call, lines
+      in the window, a wordless line and a line past it, each with the
+      policy's opposite decision come first).
     Journal at start: `a conversation opens only with "Hey Lamp" at a line's
     start, a tap or the lamp's own turn; …(LAMP_SIMPLE_CALL)`. A line let out
     says `its answer is played: "Hey Lamp", or a tap, called it` or `begun

@@ -1,0 +1,90 @@
+# Acoustic response time on the experience-eval host
+
+The interval starts at the direct arrival of the last word of the scored synthetic ask and ends at the direct arrival of the first audible lamp answer. Both endpoints are samples on the same 16 kHz Mac microphone track. A negative interval records the lamp speaking over the end of the ask. The existing `latency_s` measures play-process end to speaker handoff.
+
+## Use with the interleave runner
+
+On the eval Mac, put this directory on the host runner's Python import path. The report uses only the standard library. Capture analysis requires Python 3.10+, NumPy and SciPy with the `cg(rtol=...)` interface. The fixture renderer also requires macOS `say` and its named voices.
+
+1. In the play scheduler, retain the synthetic text and actual voice by utterance ID in RAM. Render one reference per distinct pair with `render_ask(text, voice)` and index it as `references[uid] = (pcm, 16000)`. Rendering can take place before capture or after recording stops. Use the live scheduler's default speech rate. If rendering fails, omit the reference. In scene B the scored question and the call have different IDs.
+2. In the stopped-recorder scoring path, build `owned_windows` for scored, direct turns in the authorized empty room. Check each turn against the raw journal before passing its window to `annotate`:
+
+   - Match the request epoch and ID to one start, one heard event and one streamed first-answer event. Duplicate start or heard events make the lifecycle ambiguous. Omit windows with preserved voice reminder offers, recovery speech, other plays, unrelated lamp lines, tones or media that could account for the audio. The scored ask itself may overlap its answer.
+   - Anchor the window to the **journal timestamp** of the unique raw `first_audio` event whose complete message ends in `request N first answer audio M ms after the words were heard`. The streamed path writes it after the first successful answer Audio emit. The fixed-line variant appends `: its fixed line, …` and logs while constructing its packet, so a prefix match is insufficient. [Streamed first packet](../../crates/voice/src/second_provider.rs#L25542) · [Fixed-line variant](../../crates/voice/src/second_provider.rs#L4785)
+   - Require evidence of answer piece **1** for that same lifecycle. The provider increments the piece counter and logs completion after the packet loop. This corroborates ownership. Using the earliest piece timestamp (`min(q.audio)`) can start the search after the answer is already audible. Omit the window if either the first-packet event or corroboration is missing. [Piece completion](../../crates/voice/src/second_provider.rs#L25572)
+   - Subtract the run's `clock_offset_s` from the raw first-packet journal timestamp to obtain `handoff_mac_s`. Call `search_window(handoff_mac_s, uncertainty_s)`. It allows 200 ms before and 1.5 s after handoff plus mapping uncertainty. An uncertainty above 100 ms or missing input gives an unknown result.
+
+3. After the scorer has created the raw lines, before the final JSON write and the recorder's RAM clear, attach the measurements. In `architecture_report.snapshot`, copy the raw line's acoustic record onto the normalized row **while constructing that same row**. This preserves the raw run's ID join even when two blocks reuse IDs.
+
+```python
+from acoustic_capture import annotate
+
+annotate(RECORDER.buffer, plays, result["lines"], references, owned_windows)
+# Inside snapshot's existing per-line construction:
+normalized_row["acoustic"] = raw_line.get("acoustic")
+```
+
+From this directory, add the per-turn acoustic column to a view of a saved interleave report:
+
+```sh
+python3 acoustic_report.py interleave.json > interleave-acoustic.tsv
+```
+
+The first table keeps block, pair, arm, scene, index, role, outcome, proxy seconds, acoustic seconds and reason. The second gives descriptive p50/p90 seconds with linear interpolation, measured/unknown/excluded counts and the number of signed overlaps per arm. Arm names come from the input. Build and arm verification stay with the original report. An old snapshot gives an empty acoustic cell with `unavailable` on answered rows. No historical waveform survives to rescore.
+
+## Measurement and retained fields
+
+The detector correlates the independently rendered synthetic ask against the mic and rejects a weak or nonunique match. It fits the room impulse response from the part of the ask before the answer search, locates the direct ask end and subtracts the predicted ask and its reflections. A sustained residual above the local room floor and echo budget supplies the answer onset. Extra checks reject weak overlap evidence and delayed copies of earlier room speech. The broad handoff window bounds the search. Neither measured endpoint comes from the journal.
+
+The scorer accepts continuous ADC-stamped chunks, checking lengths and accumulated offsets within half a 16 kHz sample. A capture error, gap, missing coverage, mismatched ask or uncertain answer produces an explicit reason. The processed turn window is at most 25 seconds. Raw audio, decoded words and synthetic references do not enter the report.
+
+Measured rows have exactly `version="kr3-acoustic/1"`, `reason="measured"`, `origin_mac_s`, `rate=16000`, `ask_end` (exclusive) and `answer_start` (inclusive). Both indices are integers relative to the first selected mic sample. The signed seconds are `(answer_start - ask_end) / rate`. An unavailable row has only the version and a fixed reason. The report validates the schema and leaves corrupt measurements blank.
+
+## Reproduce host checks
+
+```sh
+OPENBLAS_NUM_THREADS=1 python3 -B -m unittest discover -v
+OPENBLAS_NUM_THREADS=1 python3 -B qualify_acoustic.py --split held-out \
+  --seed 390181 --per-condition 64 --out /tmp/kr3-boundary-errors.json
+```
+
+The qualification uses independently rendered synthetic speech, random gains, noise and room responses. Known boundaries are set when the dry sources are mixed. The source definition trims the isolated word waveform at 1 ms resolution at 0.003 of peak amplitude. Last-word end excludes synthetic trailing silence and reverberation. The detector receives the full separately rendered ask, the mixed track and a broad simulated handoff window. It receives neither the answer waveform nor the boundary labels. Each condition reuses six utterance pairs across 64 room/noise draws. These counts describe fixtures. Real microphones, loudspeakers, other speech sources, clock drift and the product voice can change both error and coverage.
+
+## Held-out qualification, December 1, 2026
+
+The frozen detector ran on ARM64 macOS 26.6.2, Python 3.14.7, NumPy 2.4.6 and SciPy 1.18.0. Six fresh ask/answer pairs used Fred, Moira and Ralph. Each cell gives absolute error in milliseconds, p50 / p90, on accepted turns. Engineering targets selected before this run were 100 ms or less at p90 for each boundary, at least 80% coverage in each positive condition, and zero accepted echo-only controls.
+
+| Fixture | Measured / total | Ask end | Answer onset | Signed interval error, absolute |
+|---|---:|---:|---:|---:|
+| Quiet speech in noise | 64 / 64 | 4.0 / 8.2 | 22.4 / 56.6 | 20.9 / 60.6 |
+| Reverberant ask and answer | 64 / 64 | 4.0 / 8.1 | 5.2 / 13.2 | 8.6 / 16.5 |
+| Answer begins 120–420 ms before ask ends | 56 / 64 | 4.0 / 8.2 | 12.2 / 39.4 | 14.7 / 39.7 |
+
+Seven overlaps lacked enough independent answer energy and one started at the search edge. Four quiet fixtures had an interval error above 100 ms. The worst was 460 ms. Dropping unknowns can bias the latency distribution, especially on overlaps. Always report coverage beside quantiles.
+
+| No new answer on the track | False answers / controls |
+|---|---:|
+| Ask and its room echo only, including windows during speech | 0 / 64 |
+| Earlier lamp speech repeats at lower level through another room response | 0 / 64 |
+| Lamp's own short reflection, 110–190 ms after the direct phrase | 0 / 64 |
+
+An earlier challenge run produced four false answers on 128 echo-only clips. That run informed the overlap and repeat checks and is excluded from the figures above. The fresh held-out run met the host fixture targets. The sample clock and source attribution still need validation with the actual room, playback voice and host runner. The scorecard proxy is 2.96 s p50 / 3.59 s p90 on 32 turns until there are usable field measurements.
+
+## Delayed-copy regression and requalification
+
+On a separate x86_64 Mac, one fresh render at seed 390181 made the original detector report a 2161.75 ms answer for a delayed copy of prior lamp speech. Its five probes selected different pitch-cycle peaks. The revised detector also checks whether two disjoint 80 ms probes support the same earlier onset anywhere above the correlation threshold, including secondary peaks. The source-only regression recreates the original false sample indices (50452 and 85040 at 16 kHz) with a generated vowel and filtered echo. Removing the earlier vowel provides a positive control. The Reviewer's frozen input has SHA-256 `0d5fe010385e7b493c21f03771ae0590dbb984c22f8968924954b06c4b858984` and stays on the review host.
+
+Fresh ARM64 qualification used six new prompt pairs, independent file-only TTS renders and seed 1559831. Errors below are absolute milliseconds on accepted measurements. The last column includes every attempted positive fixture in the denominator.
+
+| Fixture | Measured | Ask end p50 / p90 | Answer onset p50 / p90 | Interval p50 / p90 | Measured within 100 ms interval error |
+|---|---:|---:|---:|---:|---:|
+| Quiet | 61/64 | 3.0 / 8.2 | 12.4 / 48.5 | 13.9 / 56.4 | 61/64 |
+| Reverberant | 59/64 | 3.0 / 8.0 | 5.5 / 9.2 | 6.9 / 15.7 | 59/64 |
+| Overlapping | 58/64 | 3.0 / 8.3 | 8.4 / 28.0 | 8.7 / 36.4 | 58/64 |
+
+Each of the three echo-only conditions had 0 false answers out of 64. Earlier held-out renders had larger individual errors, including 460 ms on a quiet fixture and 293 ms on the Reviewer's overlap fixtures. Report coverage and tail errors when interpreting these host measurements. The qualification command writes its results and exits unsuccessfully if any condition misses the stated targets.
+
+```sh
+OPENBLAS_NUM_THREADS=1 python3 -B qualify_acoustic.py --split requalification \
+  --seed 1559831 --per-condition 64 --out /tmp/kr3-requalification.json
+```

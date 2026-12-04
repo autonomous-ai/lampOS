@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { WebSocket } from 'ws';
 import { CONTROLS, checked } from '../examples/twin/controls.js';
-import { countsOf, distance, forUnit, isSafe, limits, loadReachMap, mapCountsOf, rangesDeg, restrict, restrictAll } from '../examples/twin/reach-guard.js';
+import { countsOf, DEG_A_COUNT, distance, forUnit, isSafe, limits, loadReachMap, mapCountsOf, rangesDeg, restrict, restrictAll, turnLimits, turnOutside } from '../examples/twin/reach-guard.js';
 import { startTwin } from './twin-start.js';
 
 // The page's own clamp, taken out of index.html between its markers (as try-panel-load.test.js does for the loader).
@@ -315,4 +315,110 @@ test('the guard gives the shared table\'s restrict answers: sent as asked, held 
   // The 48-count margin changes an answer: a pose that is safe is not safe with it (the table's edge pose).
   const edge = table.cases.find((c) => c.name === 'stand_head_at_edge');
   assert.ok(edge.safe && !edge.safe_with_margin_48);
+});
+
+// PR 2 of #7513: a version 2 map's `turn` block gives the base's yaw and the head's roll per pose (each with the other at home).
+const v2 = (() => {
+  const good = JSON.parse(readFileSync(mapFile, 'utf8'));
+  const cell = (k) => (k === 2 ? [[1500, 1980], [2120, 2500]] : [[1500, 2500]]);
+  const grid = (f) => [0, 1, 2].map(() => [0, 1, 2].map(() => [0, 1, 2].map(f)));
+  const dir = mkdtempSync(join(tmpdir(), 'reach-v2-'));
+  const p = join(dir, 'v2.json');
+  writeFileSync(p, JSON.stringify({ ...good, version: 2, turn: {
+    axes: { shoulder: [2400, 2656, 2912], elbow: [2400, 2592, 2784], pitch: [1500, 1772, 2044], yaw: [1500, 1564, 1628], roll: [1800, 1864, 1928] },
+    home: { yaw: 2015, roll: 2043 }, safe_yaw_runs: grid(cell), safe_roll_runs: grid(() => [[1800, 2300]]),
+    note: 'yaw with the roll at home, roll with the yaw at home: their coupling is not in the map' } }));
+  return { path: p, dir, good };
+})();
+
+test('a version 1 map holds no turn; a version 2 map gives the yaw and the roll per pose, the margin off each end, and is refused when its runs do not fit', () => {
+  const stand = { shoulder: 2657, elbow: 2602, pitch: 1772 };
+  const turn = { yaw: 2015, roll: 2043 };
+  assert.equal(map.turn, undefined);
+  assert.equal(turnLimits(map, stand, turn, 'yaw', 0), null);
+  assert.equal(turnOutside(map, stand, turn, 48), false);
+  const two = loadReachMap(v2.path);
+  assert.deepEqual(turnLimits(two, stand, turn, 'yaw', 0), [1500, 2500]);
+  assert.deepEqual(turnLimits(two, stand, turn, 'yaw', 48), [1548, 2452]);
+  assert.deepEqual(turnLimits(two, stand, turn, 'roll', 48), [1848, 2252]);
+  assert.equal(turnOutside(two, stand, turn, 48), false);
+  assert.equal(turnOutside(two, stand, { ...turn, yaw: 2600 }, 48), true);
+  assert.equal(turnLimits(two, stand, { ...turn, yaw: 2600 }, 'yaw', 0), null);
+  assert.deepEqual(turnLimits(two, stand, { ...turn, yaw: 2600 }, 'roll', 0), [1800, 2300]);
+  const high = { ...stand, pitch: 2044 };
+  assert.equal(turnLimits(two, high, turn, 'yaw', 0), null, '2015 lies in the gap 1980..2120');
+  assert.equal(turnOutside(two, high, turn, 0), true);
+  assert.deepEqual(turnLimits(two, high, { ...turn, yaw: 2300 }, 'yaw', 0), [2120, 2500]);
+  assert.deepEqual(turnLimits(two, high, { ...turn, yaw: 1700 }, 'yaw', 0), [1500, 1980]);
+  assert.equal(turnOutside(two, stand, { ...turn, yaw: 1520 }, 48), true);
+  assert.equal(turnOutside(two, stand, { ...turn, yaw: 1520 }, 0), false);
+  const folded = { shoulder: 2048, elbow: 2047, pitch: 1950 };
+  assert.equal(turnLimits(two, folded, turn, 'yaw', 0), null);
+  assert.equal(turnOutside(two, folded, turn, 0), true);
+  const broken = JSON.parse(readFileSync(v2.path, 'utf8'));
+  broken.turn.safe_yaw_runs.pop();
+  const bad = join(v2.dir, 'bad.json');
+  writeFileSync(bad, JSON.stringify(broken));
+  assert.throws(() => loadReachMap(bad), /turn/);
+});
+
+test('with a version 2 map the guard holds a yaw or a roll at the edge of its run, in words; a version 1 map passes them as they are', () => {
+  const two = loadReachMap(v2.path);
+  const joints = { ...standing, roll: { deg: 0 }, yaw: { deg: 0 } };
+  // The stand's cell: yaw 1500..2500 (home 2015, 48 off each end: -467 .. +437 counts = -41.0 .. +38.4 deg).
+  assert.deepEqual(restrict(two, joints, 'yaw', 30), { deg: 30 });
+  const held = restrict(two, joints, 'yaw', 60);
+  assert.equal(held.deg, 38.4);
+  assert.match(held.note, /yaw 60 is past what the other joints allow here/);
+  // The roll 1800..2300 round its home 2043: -243 .. +257 counts, 48 off: -17.1 .. +18.4 deg.
+  assert.equal(restrict(two, joints, 'roll', -40).deg, -17.1);
+  assert.deepEqual(restrict(map, joints, 'yaw', 60), { deg: 60 });
+  assert.deepEqual(restrict(map, joints, 'roll', -40), { deg: -40 });
+});
+
+test('the guard gives the shared table\'s turn answers (version 2): the yaw and the roll outside or not, and their runs, at 0 and 48 counts of margin', () => {
+  const map = loadReachMap(fileURLToPath(new URL('../examples/twin/reach-map-4ace-v2.json', import.meta.url)));
+  assert.ok(map.turn, 'reach-map-4ace-v2.json is a version 2 map (query5.py --export)');
+  assert.ok(Array.isArray(table.turn_cases) && table.turn_cases.length >= 20, 'pose-table.json has its turn_cases (turn_table.py)');
+  for (const c of table.turn_cases) {
+    assert.equal(turnOutside(map, c.pose, c.turn, 0), c.outside_0, `${c.name}: outside at 0`);
+    assert.equal(turnOutside(map, c.pose, c.turn, 48), c.outside_48, `${c.name}: outside at 48`);
+    for (const joint of ['yaw', 'roll']) for (const s of [0, 48]) assert.deepEqual(turnLimits(map, c.pose, c.turn, joint, s), c[`${joint}_${s}`], `${c.name}: ${joint} at ${s}`);
+  }
+  assert.ok(table.turn_cases.some((c) => c.outside_48) && table.turn_cases.some((c) => !c.outside_48), 'the cases hold both answers');
+});
+
+test('the turn clamp rounds inward: the goal it returns is inside its run on the real version 2 map (the Reviewer\'s P3 on #8997)', () => {
+  const v2 = loadReachMap(fileURLToPath(new URL('../examples/twin/reach-map-4ace-v2.json', import.meta.url)));
+  const joints = { ...standing, roll: { deg: 0 }, yaw: { deg: 0 } };
+  const stand = countsOf({ shoulder: 49.5, elbow: 46.1, pitch: 0 });
+  for (const [joint, asks] of [['yaw', [200, -200, 150]], ['roll', [200, -200]]]) {
+    for (const shrink of [0, 48]) {
+      for (const ask of asks) {
+        const r = restrict(v2, joints, joint, ask, { shrink });
+        const counts = v2.turn.home[joint] + r.deg / DEG_A_COUNT;
+        const run = turnLimits(v2, stand, { yaw: v2.turn.home.yaw, roll: v2.turn.home.roll }, joint, shrink);
+        assert.ok(run, `${joint}: a run at the stand`);
+        assert.ok(counts >= run[0] && counts <= run[1], `${joint} ${ask} at ${shrink}: returned ${r.deg} (${counts.toFixed(3)} counts) is outside its run ${run}`);
+      }
+    }
+  }
+});
+
+test('on a version 2 map the page also shows the yaw and the roll its turn runs allow at the pose; without the turn joints said, only the three', () => {
+  const two = loadReachMap(v2.path);
+  const r = rangesDeg(two, { ...standing, yaw: { deg: 0 }, roll: { deg: 0 } });
+  assert.deepEqual(Object.keys(r), ['shoulder', 'elbow', 'pitch', 'yaw', 'roll']);
+  const deg = (joint, counts) => (counts - two.turn.home[joint]) * DEG_A_COUNT;
+  // The default margin of 48 counts off each end of the run, rounded inward to a tenth.
+  assert.deepEqual(r.yaw, [Math.ceil(deg('yaw', 1548) * 10) / 10, Math.floor(deg('yaw', 2452) * 10) / 10]);
+  assert.deepEqual(r.roll, [Math.ceil(deg('roll', 1848) * 10) / 10, Math.floor(deg('roll', 2252) * 10) / 10]);
+  // A yaw outside every run here: none, as the guard holds it (only moves toward safe go).
+  assert.equal(rangesDeg(two, { ...standing, yaw: { deg: (2600 - 2015) * DEG_A_COUNT }, roll: { deg: 0 } }).yaw, null);
+  // No yaw or roll said: the three mapped joints only, as before.
+  assert.deepEqual(Object.keys(rangesDeg(two, standing)), ['shoulder', 'elbow', 'pitch']);
+  // Folded (outside the map, the head resting on its arm): the three say none, and the turns are left out, as the guard lets them go.
+  const folded2 = { shoulder: { deg: 0 }, elbow: { deg: 0 }, pitch: { deg: 0 }, yaw: { deg: -25.4 }, roll: { deg: 0 } };
+  assert.deepEqual(rangesDeg(two, folded2), { shoulder: null, elbow: null, pitch: null });
+  assert.equal(restrict(two, folded2, 'yaw', -40).deg, -40);
 });

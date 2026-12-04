@@ -32,6 +32,7 @@ import { checked, cleanScratch, cleanScratchNotes, cleanScratchSkill, describe, 
 import { endHandler, watchParent } from './twin-end.js';
 import { chooseLan, hostOk, newToken, originOk, parseUrl, tokenOk } from './guard.js';
 import { loadReachMap, rangesDeg, restrict, restrictAll } from './reach-guard.js';
+import { createBridge } from './page-audio-bridge.js';
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const options = parse(process.argv.slice(2));
@@ -81,6 +82,8 @@ const { lamp, sim, fakeLamp } = options.fake ? await fakeBody() : real
 const runFlags = real ? { camera: Boolean(options.camera), microphone: Boolean(options.microphone) } : undefined;
 const realHost = real ? realKeyring.pairing()?.host ?? '' : '';
 const pages = new Set();
+// `--page-audio-sock PATH` (try.js with --page-audio): the browser is the lamp's microphone and speaker (page-audio-bridge.js).
+const audioBridge = options['page-audio-sock'] ? createBridge({ socketPath: options['page-audio-sock'], log: (line) => console.error(`try-it: ${line}`) }) : null;
 const tell = (message) => {
   const text = JSON.stringify(message);
   for (const page of pages) page.send(text);
@@ -354,6 +357,9 @@ const files = {
   '/lamp.glb': ['model/gltf-binary', () => readFileSync(glbPath)],
   '/model.json': ['application/json', () => JSON.stringify(model)],
   '/reach.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./reach.js'))],
+  '/scene.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./scene.js'))],
+  '/pick.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./pick.js'))],
+  ...(audioBridge ? { '/audio.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./audio.js'))] } : {}),
   // `lamp` and `mode` name the checklist's key: the lamp's own id and name from hello, and what this page is driving; `grants`
   // are hello's; each row says if it is `disabled` (describe). `camera`/`microphone` say the picture or the sound may show.
   ...(tryPanel ? { '/try.json': ['application/json', () => JSON.stringify({
@@ -469,15 +475,19 @@ wss.on('connection', (page) => {
   readLimits();
   // A frame over the cap (or a broken one) closes that page's socket; it must not end the twin.
   page.on('error', () => page.terminate());
+  if (audioBridge) page.send(JSON.stringify({ type: 'page_audio', available: true }));
   if (last) page.send(JSON.stringify({ type: 'state', state: last }));
   if (limits) page.send(JSON.stringify({ type: 'limits', joints: limits }));
-  page.on('message', (data) => {
+  page.on('message', (data, isBinary) => {
+    // The page's microphone: raw samples, only from the page that is the lamp's audio (page-audio-bridge.js).
+    if (isBinary) { audioBridge?.onBinary(page, data); return; }
     let message;
     try {
       message = JSON.parse(data);
     } catch {
       return;
     }
+    if (audioBridge ? audioBridge.onJson(page, message) : message?.type === 'page_audio' && page.send(JSON.stringify({ type: 'page_audio', on: false, why: 'this page was not started with --page-audio' }))) return;
     // On a real lamp the sliders move the real body only after the page said yes to "this moves the real lamp", and with the grant.
     if (message.type === 'moves_ok' && real) page.movesOk = true;
     // The page's choice among the loaded reach maps (which masses the limits are judged with): for every page, the next state carries it.
@@ -499,7 +509,7 @@ wss.on('connection', (page) => {
     if (tryPanel && (message.type === 'call' || message.type === 'stim') && typeof message.name === 'string') press(message, page);
   });
   // The endless rainbow goes with the last page: nobody is left to switch it off.
-  page.on('close', () => { pages.delete(page); if (pages.size === 0) stopRainbow().catch(() => {}); });
+  page.on('close', () => { audioBridge?.drop(page); pages.delete(page); if (pages.size === 0) stopRainbow().catch(() => {}); });
 });
 // The end of a real run: this run's scratch clip and notes come off the lamp (nothing else is touched), then the connection
 // closes. try.js sends SIGTERM; a second signal ends it at once.

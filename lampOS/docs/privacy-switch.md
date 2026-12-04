@@ -387,6 +387,60 @@ the second worker on its heartbeat, the coordinator on the freshness lost,
 the cleanup as failed, and the voice exits for the restart guard to count.
 Not yet run on a lamp.
 
+A ridden gap's reopen followed by a capture stall or a re-prime is not this
+switch's to keep (#9069): on lamp-c0a4 at 11:50:52 on 30 Nov a 65 ms stall
+with the privacy readings lapsed in it was ridden and the switch read open
+again after 89 ms, then the microphone stalled 158 ms and, inside the
+reopened epoch, the reopen hold dropped a block for the sleep cue's
+re-prime, with no gap told; the voice ended on `capture discontinuity`, and
+the restart guard muted the next start. With `LAMP_VOICE_STALL_KEEPS_VOICE=on`
+(off unless set, only exactly `on`, in no product unit;
+[pilot-faults.md](pilot-faults.md)) that hole is a capture gap, and so is a
+speaker whose re-prime capture could not answer in a stall. The ride above,
+its 1.5 s bound and its fail-closed are unchanged: a lapse still stops
+listening and grants nothing until a fresh, steady open reading, and a fault
+that does end the voice still leaves the restart guard's mute, as before.
+
+### A reading only late (`LAMP_PRIVACY_LATE_TOLD`)
+
+With `LAMP_PRIVACY_LATE_TOLD=on` (#9142; off unless set, only exactly `on`,
+in no unit yet, passed to the privacy worker alone in its cleared
+environment), a privacy reading that is only late, its publisher, clock,
+session and order all intact, is told as the switch unreadable with why
+`privacy_late`, not as a crashed worker. The worker says
+`privacy switch unreadable: privacy_late: <what was late>` and ends cleanly.
+The voice then closes the microphones, records the cycle's `reason` as
+`privacy_late` (`coordinator/service.rs`), and reads the switch again with a
+fresh worker, as for any unreadable switch. Three cases are only late:
+
+- **A granting authority lapsed in the worker's queue** that the rides leave
+  (`LAMP_PRIVACY_RIDES_STALL` off): before, `authority snapshot has expired`,
+  a plain error, and the voice exited. Now
+  `privacy_late: authority snapshot has expired`. The lapsed authority is
+  never installed.
+- **A lease lapse the worker does not ride, or one past its 1.5 s bound**
+  (`DENIED_LAPSE_MOST_US`): before, `privacy controller lease expired`, the
+  worker's exit 1 and the voice's. Now
+  `privacy_late: privacy controller lease expired`. Nothing is published
+  from the lapsed lease either way.
+- **On the no-slide route, with `LAMP_PRIVACY_GAP_RIDE=on` and capture
+  granted, a Controls state that is 50 ms old or more when the worker reads
+  it:** before, the first one ended the worker on
+  `privacy Controls publisher/clock/order changed`, since the no-slide fence
+  never rode. Now it is ridden as the slide's aged state is (#8466): its
+  envelope kept so the order goes on, the publication not taken, the
+  worker says unavailable once, and capture's gate closes. Nothing grants
+  once the last fresh publication is 50 ms old, until a fresh one, steady
+  for the gate's 60 ms. The ride's 1 s bound (`RIDE_US`) is unchanged.
+
+Everything else is as before: a closed reading in an aged state
+(`AGED_CLOSED`), a publisher restart, another clock, a broken or
+discontinuous envelope, and a state past its 300 ms header life. Off, the
+worker's errors and the service's `privacy_unreadable` are as before, byte
+for byte. On a machine too busy for the voice (h3's sim under load, #9142),
+the late reading ends the conversation with the microphones closed, not
+the voice. Not yet run on a lamp or in the sim.
+
 The coordinator keeps renewing every worker's authority through its startup
 prologue too, from its last start-up pulse to its loop's first publish, at
 least every 50 ms between its setup steps (#4332); the lease and its expiry

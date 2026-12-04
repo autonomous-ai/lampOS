@@ -10,8 +10,9 @@
 //! - **The socket** ([`SOCKET_ENVIRONMENT`], [`DEFAULT_SOCKET`] if unset),
 //!   for `lamp-cloud`: one JSON line in, one out, then closed.
 //!   - `{"make": {"words", "request_id"}}`: the words become the voice's
-//!     own brief ([`crate::made_skill::brief`], at most 2,000 characters,
-//!     [`crate::made_skill::MOST_REQUEST_CHARS`]) and are
+//!     own brief ([`crate::made_skill::brief`], at most 7,500 characters,
+//!     [`crate::made_skill::MOST_REQUEST_CHARS`], the lamp's one safety
+//!     bound, which `system.info` tells the app) and are
 //!     made at once on a thread of their own: typing them in the app is the
 //!     person's ask. The answer is `{"making": true}` once the ask is
 //!     recorded, before it is made, or `{"refused": WHY}` in plain words.
@@ -1711,15 +1712,16 @@ mod tests {
         let _ = fs::remove_dir_all(path.parent().unwrap());
     }
 
-    /// The app's MAKE IT with 2,000 letters of Vietnamese, about 2,750
+    /// The app's MAKE IT with 5,000 letters of Vietnamese, about 6,900
     /// bytes (18 Nov: at 480 bytes a Vietnamese ask was cut at 160 to 240
-    /// letters; #7245, 19 Nov: counted in letters, not bytes): through the
-    /// socket, as lamp-cloud's `skills.make` sends it, the words reach the
-    /// lamp's own model whole in its brief, and the skill it writes is kept
-    /// and put on at once, the app told `on`. One letter more is refused at
-    /// once, the bound named, the model never asked.
+    /// letters; #7245, 19 Nov: counted in letters, not bytes; #8630: no
+    /// bound a person meets in normal use): through the socket, as
+    /// lamp-cloud's `skills.make` sends it, the words reach the lamp's own
+    /// model whole in its brief, and the skill it writes is kept and put
+    /// on at once, the app told `on`. One letter past the lamp's one safety
+    /// bound is refused at once, told plainly, the model never asked.
     #[test]
-    fn through_the_socket_two_thousand_letters_of_vietnamese_make_a_kept_skill() {
+    fn through_the_socket_five_thousand_letters_of_vietnamese_make_a_kept_skill() {
         use crate::make_skill_local::tests::{chat_at, good, keeping, manage_helper, service_sent};
         static URL: std::sync::OnceLock<String> = std::sync::OnceLock::new();
         fn scripted() -> Result<Chat, String> {
@@ -1749,14 +1751,14 @@ mod tests {
             BufReader::new(stream).read_line(&mut told).unwrap();
             serde_json::from_str::<Value>(&told).unwrap()
         };
-        let words = vietnamese(2_000);
-        assert_eq!(words.chars().count(), 2_000);
-        assert!(words.len() > 2_700, "{}", words.len());
-        let over = format!("{words}a");
+        let over = format!("{}a", vietnamese(made_skill::MOST_REQUEST_CHARS));
         assert_eq!(
             ask(&json!({"make": {"words": over, "request_id": "r0"}})),
-            json!({"refused": "That is too long to ask for as one skill, past 2,000 characters: say it more shortly."})
+            json!({"refused": "That is too long for me to make as one skill: please say it more shortly."})
         );
+        let words = vietnamese(5_000);
+        assert_eq!(words.chars().count(), 5_000);
+        assert!(words.len() > 6_500, "{}", words.len());
         assert_eq!(
             ask(&json!({"make": {"words": words, "request_id": "r1"}})),
             json!({"making": true})
@@ -1974,7 +1976,8 @@ mod tests {
     /// agent (no make socket, an older lamp-tasks; `no_namespace`; or no
     /// answer from its run), the app's MAKE IT keeps DeepSeek's repairs, as
     /// without the agent: DeepSeek's refused answer is repaired and goes
-    /// on. A voice make's agent keeps today's order: its one answer stands.
+    /// on. A voice make's agent keeps today's order: DeepSeek's answer after
+    /// its repairs before the agent (#9052) stands.
     #[test]
     fn an_app_make_the_agent_does_not_take_keeps_deepseeks_repairs() {
         use crate::make_skill_agent::{Agent, tests::stub};
@@ -1994,7 +1997,12 @@ mod tests {
             };
             let at = now_unix_ms();
             let brief = begin(&keeping.directory, words, "r1", at).unwrap();
-            let (url, served) = service(vec![(200, faces()), (200, good())]);
+            // Refused past DeepSeek's repairs before the agent (#9052), so
+            // the make is handed over; its next repair is kept.
+            let before = 1 + crate::make_skill_local::REPAIRS_BEFORE_AGENT;
+            let mut replies = vec![(200, faces()); before];
+            replies.push((200, good()));
+            let (url, served) = service(replies);
             let asked = manage_helper(&keeping.manage);
             let mut said = Vec::new();
             make_here_with(
@@ -2007,8 +2015,9 @@ mod tests {
                 || None,
                 Some(&agent),
             );
-            // DeepSeek's answer and its own repair, after the hand-over.
-            assert_eq!(served.join().unwrap(), 2, "{engine}");
+            // DeepSeek's answer and its repairs, then one more after the
+            // hand-over.
+            assert_eq!(served.join().unwrap(), before + 1, "{engine}");
             assert_eq!(tasks.hand_overs(), handed, "{engine}");
             let told = status(&keeping.directory, Some("r1"), at);
             assert_eq!(told["state"], "on", "{engine}: {told}");
@@ -2020,14 +2029,16 @@ mod tests {
             );
             let _ = fs::remove_dir_all(&root);
         }
-        // The voice's agent, not taken: DeepSeek's one answer stands.
+        // The voice's agent, not taken: DeepSeek's answer after its repairs
+        // before the agent stands.
         let (root, keeping) = keeping("app-untaken-voice-order");
         let tasks = stub(Some("old"), std::sync::Arc::new(|_: &str| Some(good())));
         let agent = tasks.agent();
         assert!(!agent.repairs_if_untaken);
         let at = now_unix_ms();
         let brief = begin(&keeping.directory, words, "r1", at).unwrap();
-        let (url, served) = service(vec![(200, faces())]);
+        let before = 1 + crate::make_skill_local::REPAIRS_BEFORE_AGENT;
+        let (url, served) = service(vec![(200, faces()); before]);
         make_here_with(
             &keeping,
             &brief,
@@ -2038,7 +2049,7 @@ mod tests {
             || None,
             Some(&agent),
         );
-        assert_eq!(served.join().unwrap(), 1);
+        assert_eq!(served.join().unwrap(), before);
         let told = status(&keeping.directory, Some("r1"), at);
         assert_eq!(told["state"], "not_kept", "{told}");
         let _ = fs::remove_dir_all(&root);

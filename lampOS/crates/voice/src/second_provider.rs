@@ -858,8 +858,27 @@ struct SpokenTurn {
     session: u64,
     privacy_generation: u64,
     captured: bool,
+    setup_words: Option<[u8; 32]>,
     enrollment_generation: crate::remember_speaker::Generation,
     confirmation_generation: Option<u64>,
+}
+
+fn setup_words_digest(words: &str) -> [u8; 32] {
+    use sha2::Digest;
+    sha2::Sha256::digest(words.as_bytes()).into()
+}
+
+fn setup_authorized(shared: &Shared, turn: SpokenTurn) -> bool {
+    crate::onboarding::walk_v2::on()
+        && !shared.private_now.load(Ordering::SeqCst)
+        && shared
+            .setup_authority
+            .lock()
+            .is_ok_and(|authority| *authority == Some((turn.request, turn.privacy_generation)))
+        && shared
+            .begun
+            .lock()
+            .is_ok_and(|begun| *begun == Some((turn.request, turn.session)))
 }
 
 // The background room-speaker publish must use the request's existing proof;
@@ -1147,6 +1166,20 @@ pub(crate) const SIMPLE_NO_WORDS: &str = "no words heard in it (LAMP_SIMPLE_CALL
 pub fn simple_call_on() -> bool {
     std::env::var(SIMPLE_CALL_ENVIRONMENT).is_ok_and(|value| value == "on")
 }
+
+/// `on` exactly, off unless set; only with [`SIMPLE_CALL_ENVIRONMENT`] on
+/// (the first builder, 1 Dec 2026: "Hey Lamp", a pause of about 2 s, then a
+/// question, was answered 7 times in 10 on lamp-dbda at build 16977, and in
+/// 2 of the 3 misses lamp-name had heard the call). A call lamp-name heard
+/// that no line took makes the first line with words begun after it, within
+/// [`worker::CALL_CARRIES_FOR`] (15 s) of the hearing's start, that call's
+/// question, where the one rule would hold it
+/// ([`worker::Heeding::taking_the_line_after_a_heard_call`]). Such a call
+/// was heard with no line of its own (the turn detector opened none for a
+/// short "Hey Lamp."), or in the last 2.5 s of a line past that line's
+/// start. The one rule's own carry, `after_the_call`, starts only from a
+/// call some line was let out by, so neither set it.
+pub const HEARD_CALL_TAKES_NEXT_ENVIRONMENT: &str = "LAMP_HEARD_CALL_TAKES_NEXT_LINE";
 
 /// A switch's value as read from the environment, or none when
 /// [`SIMPLE_CALL_ENVIRONMENT`] is on: with the one simple rule, each switch
@@ -1956,6 +1989,10 @@ pub type Verdicts = Arc<dyn Fn(u64, lamp_msgs::TurnVerdict) + Send + Sync>;
 /// Where a turn's decision is said (`voice/decision`, #7267): names and
 /// numbers only.
 pub type Decisions = Arc<dyn Fn(lamp_msgs::VoiceDecision) + Send + Sync>;
+/// Where a turn's exchange with the model is said (`voice/exchange`,
+/// #9211): the exchange, its words in it when they were kept, and whether
+/// the lamp answered the turn, the only turn whose words may go anywhere.
+pub type Exchanges = Arc<dyn Fn(lamp_msgs::VoiceExchange, bool) + Send + Sync>;
 /// Told that `request` ended as a cut-in over the lamp's answer
 /// (`ProviderInput::End { cut_in: true }`), before the rule judges it.
 pub type CutIn = Arc<dyn Fn(u64) + Send + Sync>;
@@ -2213,6 +2250,8 @@ struct Shared {
     verdicts: Option<Verdicts>,
     /// Where each answered turn's decision is said, with its tools.
     decisions: Option<Decisions>,
+    /// Where each answered or failed turn's exchange is said (#9211).
+    exchanges: Option<Exchanges>,
     /// The newest line that goes on from an earlier one, folded into it or
     /// chained after it, and that earlier request: `(request, host)`, for
     /// its decision's `host_request`.
@@ -2362,6 +2401,11 @@ struct Shared {
     /// with [`crate::spoken_stop::LINE`], not asked of the model
     /// (`LAMP_SPOKEN_STOP_ENDS`, #3985).
     spoken_stop_ends: bool,
+    /// The model is offered `stop_agent_task` (`LAMP_TASKS_NOW`, the tasks
+    /// part's `place.now`, [`Engine::offering_task_stops`]): only then may
+    /// a stop that names the agent's work skip [`Self::spoken_stop_ends`]'s
+    /// line, and only while work handed over may be going.
+    task_stops: bool,
     /// A cut-in that ended the lamp's answer with no words is answered
     /// [`crate::cut_in_wordless::LINE`] (`LAMP_CUT_IN_WORDLESS_ASKS`).
     wordless_asks: bool,
@@ -2388,6 +2432,7 @@ struct Shared {
     /// authority last said ([`Engine::privacy`]; so too before any): no
     /// prompt's words are journaled ([`Self::prompt_log`]).
     private_now: AtomicBool,
+    setup_authority: Mutex<Option<(u64, u64)>>,
     /// The newest request whose turn called [`crate::made_skill::MAKE`],
     /// and when, by the engine's clock: while that make is under way, or its
     /// line is still to be said ([`crate::make_skill_local::pending`]), and
@@ -2546,6 +2591,9 @@ struct Shared {
     /// With `LAMP_AIR_FACTS=on`: the air's note, when it is due, and what
     /// is told once that request's answer begins to be heard.
     air: Option<(TaskNote, AirHeard)>,
+    /// With `LAMP_AIR_FACTS=on`: what marks the air's note told when the
+    /// Stuffy air skill's own line was said whole (#8773), with when.
+    air_said: Option<Arc<dyn Fn(u64) + Send + Sync>>,
     /// With `LAMP_SECOND_SEEMS=on`: how a known person in view seems from
     /// their face, when it is due, and what is told once that request's
     /// answer begins to be heard.
@@ -5468,6 +5516,7 @@ struct Marks {
     /// Begun while onboarding waits for a call (#3504): only the lamp's
     /// name is the step's call, not a turn ([`ProviderInput::StepCall`]).
     step_call: AtomicBool,
+    setup_input: Mutex<Option<crate::provider_worker::SetupCapture>>,
     /// A cut-in's stop phrase, heard by the stop words while its commit
     /// waited for them ([`ProviderInput::StopWords`], #5076).
     stop_words: Mutex<Option<String>>,
@@ -5737,6 +5786,7 @@ impl Engine {
                 opened: None,
                 verdicts: None,
                 decisions: None,
+                exchanges: None,
                 hosted: Mutex::new(None),
                 ask_again: None,
                 misheard_at_us: Mutex::new(None),
@@ -5791,6 +5841,7 @@ impl Engine {
                 limit_local: false,
                 language: crate::language::at_start(),
                 spoken_stop_ends: false,
+                task_stops: false,
                 wordless_asks: false,
                 wordless_eyes: None,
                 wordless_asked_at: Mutex::new(None),
@@ -5799,6 +5850,7 @@ impl Engine {
                 prompt_log: false,
                 begun_over: Mutex::default(),
                 private_now: AtomicBool::new(true),
+                setup_authority: Mutex::new(None),
                 made_by: Mutex::new(None),
                 heard_of_cut: Mutex::new(None),
                 wordless_said: Mutex::new(None),
@@ -5854,6 +5906,7 @@ impl Engine {
                 app_line: None,
                 spelled_name: None,
                 air: None,
+                air_said: None,
                 seems: None,
                 doing: None,
                 did: None,
@@ -6016,6 +6069,12 @@ impl Engine {
             self.let_go_look(u64::MAX, "a privacy close or a mute");
         }
         if self.privacy.replace(now).is_some_and(|was| was != now) {
+            if let Ok(mut proof) = self.shared.setup_authority.lock() {
+                *proof = None;
+            }
+            if crate::onboarding::walk_v2::on() {
+                crate::onboarding::walk_v2::clear_confirmation();
+            }
             // A write read back and waiting for its send goes too
             // (Thirteen's P2 on #5968).
             crate::services::forget_waiting();
@@ -6281,6 +6340,44 @@ impl Engine {
             hits,
             held,
         })
+    }
+
+    /// Carry only the exact long make's original spoken scope into its own
+    /// whole-news turn. Presence confirms continuity; it does not identify a
+    /// new speaker or widen a room request. Unknown continuity stays Room.
+    fn long_make_scope(
+        &self,
+        request: u64,
+        session: u64,
+    ) -> Option<crate::memory_scope::RequestScope> {
+        let asker = crate::tools::walk_runtime::news_asker(request)?;
+        let now = Instant::now();
+        let seen_now = match &self.memory {
+            Some((_, cache)) if self.memory_camera_allowed => cache.snapshot(now),
+            _ => crate::memory_scope::ScopeSnapshot::room(),
+        };
+        let eyes = self.shared.speaking.as_ref().map(|(eyes, known)| {
+            let face = eyes.known_with_boot(known).map(|(_, face)| face);
+            (eyes.clone(), face)
+        });
+        let from = now
+            .checked_sub(crate::speaking_faces::IN_VIEW_BEFORE)
+            .unwrap_or(now);
+        let continuous = asker_still_alone(
+            &asker,
+            &seen_now,
+            eyes.as_ref()
+                .map(|(eyes, face)| (eyes.as_ref(), face.as_deref())),
+            from,
+            now,
+        ) || look_in_session(
+            self.shared.session_person.as_deref(),
+            &asker,
+            (self.shared.clock)(),
+        );
+        continuous
+            .then(|| self.scope_of(request, session, asker))
+            .flatten()
     }
 
     fn memory_scope(
@@ -7875,6 +7972,17 @@ impl Engine {
         self
     }
 
+    /// The model is offered `stop_agent_task` (`LAMP_TASKS_NOW`): a stop
+    /// that names the agent's work ([`crate::spoken_stop::names_agent_work`])
+    /// said while work handed over may be going is asked of the model, not
+    /// answered with [`crate::spoken_stop::LINE`]. Before any turn only.
+    pub fn offering_task_stops(mut self, on: bool) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.task_stops = on;
+        }
+        self
+    }
+
     /// Each chat request of a turn begun over the lamp's audible answer
     /// writes its prompt's journal block: its counts, then each message's
     /// role and first 80 characters (`LAMP_CUT_IN_PROMPT_LOG=on`, a debug
@@ -8557,6 +8665,19 @@ impl Engine {
         self
     }
 
+    /// Each answered or failed turn's exchange with the model is said with
+    /// `told` (`voice/exchange`, #9211): its calls in order and its stages'
+    /// times; its words (the line sent, the reply, each call's arguments
+    /// and result) only when lamp-peek's monitor flag was there as the
+    /// turn's rounds were asked (`lamp_ipc::monitor`). Before any turn
+    /// only.
+    pub fn telling_exchanges(mut self, told: Exchanges) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.exchanges = Some(told);
+        }
+        self
+    }
+
     /// A spoken request is told, beside its words, that the air has been
     /// stuffy a while, when `note` says so (`LAMP_AIR_FACTS=on`,
     /// `crate::air_told`, as the Live route tells it), and `heard` is told
@@ -8568,6 +8689,25 @@ impl Engine {
             shared.air = Some((note, heard));
         }
         self
+    }
+
+    /// The Stuffy air skill's own line said whole (`Control::AirSaid`,
+    /// #8773) is told `said`, with when, which marks the air's note told
+    /// then ([`Self::noting_the_air`]'s): the model is not told again for
+    /// three hours that it may suggest a window. Before any turn only.
+    pub fn marking_the_air_said(mut self, said: Arc<dyn Fn(u64) + Send + Sync>) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.air_said = Some(said);
+        }
+        self
+    }
+
+    /// The Stuffy air skill's own line was said whole at `at_us`
+    /// ([`Self::marking_the_air_said`]); nothing without the air's note.
+    pub fn air_said(&self, at_us: u64) {
+        if let Some(said) = &self.shared.air_said {
+            said(at_us);
+        }
     }
 
     /// A spoken request from a known person in view, not one held only by
@@ -8744,6 +8884,10 @@ impl Engine {
         let shared = &self.shared;
         let lines: Vec<&'static str> = [
             (shared.spoken_stop_ends, crate::spoken_stop::LINE),
+            (
+                shared.spoken_stop_ends,
+                crate::make_skill_local::WONT_MAKE_LINE,
+            ),
             (shared.wordless_asks, crate::cut_in_wordless::LINE),
             (shared.wordless_resumes, crate::cut_in_wordless::BRIDGE),
             (shared.wordless_resumes, crate::cut_in_wordless::AGAIN),
@@ -9126,6 +9270,7 @@ impl Engine {
                     privacy: privacy_generation,
                     count_only: AtomicBool::new(false),
                     step_call: AtomicBool::new(false),
+                    setup_input: Mutex::new(None),
                     stop_words: Mutex::new(None),
                     after_end: link,
                     folded,
@@ -9235,6 +9380,7 @@ impl Engine {
                             session,
                             privacy_generation,
                             captured: false,
+                            setup_words: None,
                             enrollment_generation: crate::remember_speaker::generation(),
                             confirmation_generation,
                         },
@@ -9358,6 +9504,34 @@ impl Engine {
                     turn.marks.called.store(true, Ordering::Release);
                 }
             }
+            // Setup controls require the exact capture span and both current
+            // privacy generations, before the actual input End.
+            ProviderInput::SetupInput {
+                request,
+                privacy_generation,
+                camera_generation,
+                capture,
+            } => {
+                if crate::onboarding::walk_v2::on()
+                    && capture.valid()
+                    && !self.shared.private_now.load(Ordering::SeqCst)
+                    && self.privacy == Some((true, camera_generation, true, privacy_generation))
+                    && let Some(turn) = self.turn.as_ref().filter(|turn| {
+                        turn.request == request && turn.marks.privacy == privacy_generation
+                    })
+                    && turn
+                        .said
+                        .lock()
+                        .is_ok_and(|said| *said == (capture.first_read_us, capture.last_read_us))
+                    && let (Ok(mut proof), Ok(mut authority)) = (
+                        turn.marks.setup_input.lock(),
+                        self.shared.setup_authority.lock(),
+                    )
+                {
+                    *proof = Some(capture);
+                    *authority = Some((request, privacy_generation));
+                }
+            }
             // Onboarding's sentence (#1803): set before the line's end, read
             // by the turn's task once its words are in. Its sound is not kept,
             // so no later line's speech to text hears it (the reviewer-lead
@@ -9376,10 +9550,44 @@ impl Engine {
             }
             // The walk under way or not (#5931): this process's own, read
             // as the model's words are said ([`crate::onboarding::model_words`]).
-            ProviderInput::WalkUnderWay { on, updating, .. } => {
+            ProviderInput::WalkUnderWay {
+                on,
+                updating,
+                state,
+                ..
+            } => {
                 crate::onboarding::set_under_way(on);
                 // The first update's waiting line (#6284): this process's own.
                 crate::onboarding::set_updating(updating);
+                // Where the walk stands (#8871): this process's own.
+                crate::onboarding::walk_v2::set_state(
+                    state
+                        .filter(|lines| on || lines.explicit_start_required)
+                        .map(|lines| *lines),
+                );
+            }
+            ProviderInput::LongMakeHeard { request, key, .. } => {
+                if key.len() <= 160 {
+                    let lease = self
+                        .memory_lease()
+                        .filter(|lease| lease.key().request == request);
+                    let out = self.shared.out.clone();
+                    let sent_key = key.clone();
+                    if !crate::tools::walk_runtime::long_heard(
+                        request,
+                        key.clone(),
+                        lease,
+                        move || {
+                            let _ = out.blocking_send(ProviderOutput::LongMakeFinished {
+                                request,
+                                key: sent_key,
+                            });
+                        },
+                    ) {
+                        self.urgent
+                            .push_back(ProviderOutput::LongMakeFinished { request, key });
+                    }
+                }
             }
             // Begun in a computer's turn: the rule takes its line as a call,
             // as a tap's, whenever its words are judged.
@@ -9586,7 +9794,8 @@ impl Engine {
                     );
                     Some(scope)
                 } else {
-                    self.memory_scope(request, session, false)
+                    self.long_make_scope(request, session)
+                        .or_else(|| self.memory_scope(request, session, false))
                 };
                 let lease = memory_scope.as_ref().map(|scope| scope.lease());
                 // What was said of the look goes beside the picture, before
@@ -9735,6 +9944,9 @@ impl Engine {
         if request <= self.retired_through {
             return false;
         }
+        if let Ok(mut proof) = self.shared.setup_authority.lock() {
+            *proof = None;
+        }
         self.cut_short(request - 1);
         self.turn = None;
         // The relay's routes this turn's chat and speech keep to its end are
@@ -9788,6 +10000,11 @@ impl Engine {
     /// abandoned): their task stops and their unsent output is dropped.
     pub fn retire_through(&mut self, through: u64) {
         self.retired_through = self.retired_through.max(through);
+        if let Ok(mut proof) = self.shared.setup_authority.lock()
+            && proof.is_some_and(|(request, _)| request <= through)
+        {
+            *proof = None;
+        }
         self.cut_short(self.retired_through);
         if self
             .turn
@@ -10202,6 +10419,7 @@ pub(crate) fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::MadeRunNow { .. }
         // The makes under way, tied to no request (#7418).
         | ProviderOutput::MakesUnderWay { .. }
+        | ProviderOutput::LongMakeFinished { .. }
         | ProviderOutput::Ended { .. } => None,
         ProviderOutput::Started { request, .. }
         | ProviderOutput::Audio { request, .. }
@@ -10220,6 +10438,7 @@ pub(crate) fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::SleepAsked { request }
         | ProviderOutput::ServiceCalled { request }
         | ProviderOutput::StepCallHeard { request }
+        | ProviderOutput::PersonTranscript { request, .. }
         | ProviderOutput::OwnWordsSaid { request }
         | ProviderOutput::DownLineSaid { request }
         | ProviderOutput::MakeWaiting { request } => Some(*request),
@@ -10957,6 +11176,10 @@ async fn spoken(
     let mut line_words: Vec<String> = Vec::new();
     let mut enrollment_audio = None;
     let mut enrollment_audio_valid = true;
+    let mut setup_capture_valid = crate::onboarding::walk_v2::on()
+        && before.as_ref().is_none_or(|words| words.trim().is_empty())
+        && continues_from.is_none()
+        && !marks.folded;
     loop {
         tokio::select! {
             Some(words) = next_said(&mut words_said) => {
@@ -10976,6 +11199,7 @@ async fn spoken(
                 None => break,
                 Some(LinePart::Sound(samples, fresh, read_completed_at_us)) => {
                     turn.captured |= fresh && !samples.is_empty();
+                    setup_capture_valid &= fresh && !samples.is_empty() && read_completed_at_us != 0;
                     if shared.remember_speaker {
                         // The microphone clock, not STT's delayed queue:
                         // 16 kHz samples, timestamped when the read ended.
@@ -11154,6 +11378,11 @@ async fn spoken(
                 .await;
         }
     };
+    let setup_words = (setup_capture_valid
+        && !text.trim().is_empty()
+        && text.len() <= 4_096
+        && !text.contains('\0'))
+    .then(|| text.clone());
     // A cut-in over the lamp's answer whose final words came back empty,
     // though speech to text had words for it on the way (#4938's replay 2,
     // lamp-06c1 on 3 Nov at 02:34: "Stop Lamp." over a story committed with
@@ -11960,11 +12189,20 @@ async fn spoken(
     // a turn: no chat is asked, nothing is answered, and it carries to no
     // later line. On lamp-52e6 each such "Lamp" was answered, and the answer
     // cut the walk's next prompt. Any other words go on as a turn.
+    // V2 teaches the strict current product phrase. Bare names and a detector
+    // hit without words remain only the legacy route's call evidence.
+    let walk_v2_call = crate::onboarding::walk_v2::on();
+    let worded = if walk_v2_call {
+        crate::onboarding::walk_v2::hey_lamp_first(&text)
+    } else {
+        name_alone(&text)
+    };
     if marks.step_call.load(Ordering::Acquire)
         && before
             .as_ref()
             .is_none_or(|before| before.trim().is_empty())
-        && (name_alone(&text) || (text.trim().is_empty() && marks.called.load(Ordering::Acquire)))
+        && (worded
+            || (!walk_v2_call && text.trim().is_empty() && marks.called.load(Ordering::Acquire)))
     {
         drop(prepared.take());
         eprintln!(
@@ -11973,7 +12211,8 @@ async fn spoken(
         // Its words were the name (#3923): the step counts it as a call
         // when the detector missed it. A line with no words, which only the
         // detector's call made one, is not told: the detector heard it.
-        let worded = name_alone(&text);
+        // V2's helper accepts only the current strict "Hey Lamp" phrase;
+        // commands such as stop/pause keep their normal handler.
         if !worded || shared.emit(ProviderOutput::StepCallHeard { request }).await {
             shared
                 .emit(ProviderOutput::TurnComplete {
@@ -12433,6 +12672,19 @@ async fn spoken(
     } else {
         own_echo::Echo::Answered(None)
     };
+    // The walk's "try a skill": keep a mixed line's blue command whole
+    // when Stripped leaves the person's own words (#8871, run 17: "Hang
+    // on. Turn blue." lost its command). Held has no residual person words
+    // and must never gain tool or completion authority from this exemption.
+    let echo = match echo {
+        own_echo::Echo::Stripped(..) if crate::onboarding::walk_v2::try_words(&text) => {
+            eprintln!(
+                "lamp-voice second: request {request}: holds the walk's try words: kept whole, not taken as the lamp's echo"
+            );
+            own_echo::Echo::Answered(None)
+        }
+        echo => echo,
+    };
     let (echoed, stripped) = match echo {
         own_echo::Echo::Answered(line) => {
             if let Some(line) = line {
@@ -12649,6 +12901,13 @@ async fn spoken(
     // (the Reviewer-lead's P2 on #4004).
     // Or just after the answer ended (Sixth's item 6 on #4710): a stop
     // always gets the same short line.
+    // Never a stop that names the agent's work ("Stop that task.") while
+    // the model can stop it: with `stop_agent_task` offered
+    // (`LAMP_TASKS_NOW`) and work handed over that may be going
+    // (`agent_tasks::work_handed`, memory only, no I/O), the model hears it
+    // and stops it (`spoken_stop::names_agent_work`). Otherwise it is a
+    // stop as any (the Reviewer-lead's P2 on #8996): the line, the close,
+    // the agent ask forgotten.
     let just_after = !marks.over_the_lamps_voice
         && crate::spoken_stop::just_after(
             said.lock().map_or(0, |said| said.0),
@@ -12679,6 +12938,8 @@ async fn spoken(
             );
         })
         .is_some();
+    // The request whose answer the line cut or followed (#7912).
+    let over = shared.lamp_said.lock().map_or(0, |said| said.0);
     if (shared.spoken_stop_ends
         && !echoed
         && !held
@@ -12686,6 +12947,13 @@ async fn spoken(
         && (marks.over_the_lamps_voice || just_after)
         && !went_on
         && crate::spoken_stop::is_stop_request(&text)
+        // A take-back with more in it over the make's own answer ("Never
+        // mind, make it blue.") is a change: the model is asked, its round
+        // forced to make_skill (#7912, the Reviewer-lead's HOLD on #9405).
+        && !crate::make_skill_local::more_than_a_take_back(request, &text, over)
+        && !(shared.task_stops
+            && crate::agent_tasks::work_handed()
+            && crate::spoken_stop::names_agent_work(&text))
         && !shared
             .lamp_said
             .lock()
@@ -12716,6 +12984,16 @@ async fn spoken(
                 .is_some_and(crate::memory_scope::ScopeLease::by_one_face),
             (shared.clock)(),
         );
+        // A stop whose words decline the make under way ends it too, by
+        // the model's no's path, and says so (#7912, First on #7570); a
+        // bare stop ends the speech only.
+        let line = if !quiet_run_stop
+            && crate::make_skill_local::declined_over_speech(request, &text, scope.as_ref(), over)
+        {
+            crate::make_skill_local::WONT_MAKE_LINE
+        } else {
+            crate::spoken_stop::LINE
+        };
         // In the owner's language, as its other fixed lines (#4473).
         eprintln!(
             "lamp-voice second: request {request}: a stop said {}: answered \"{}\", the model not asked ({})",
@@ -12726,7 +13004,7 @@ async fn spoken(
             } else {
                 "over the lamp's answer"
             },
-            shared.fixed(crate::spoken_stop::LINE),
+            shared.fixed(line),
             if quiet_run_stop {
                 "#8475"
             } else {
@@ -12758,7 +13036,7 @@ async fn spoken(
         say_fixed(
             &shared,
             request,
-            crate::spoken_stop::LINE,
+            line,
             if quiet_run_stop {
                 "#8475"
             } else {
@@ -13207,6 +13485,37 @@ async fn spoken(
                 .await;
         }
         return;
+    }
+    // This route's speech checks are necessary but do not prove capture was
+    // outside playback. Join the coordinator's exact original read span too.
+    let setup_capture = setup_words.as_ref().and_then(|_| {
+        marks
+            .setup_input
+            .lock()
+            .ok()
+            .and_then(|proof| *proof)
+            .filter(|capture| {
+                turn.captured
+                    && began_clear
+                    && said
+                        .lock()
+                        .is_ok_and(|said| *said == (capture.first_read_us, capture.last_read_us))
+                    && setup_authorized(&shared, turn)
+            })
+    });
+    if let (Some(capture), Some(setup_words)) = (setup_capture, setup_words) {
+        turn.setup_words = Some(setup_words_digest(&setup_words));
+        if !shared
+            .emit(ProviderOutput::PersonTranscript {
+                request,
+                privacy_generation: turn.privacy_generation,
+                capture,
+                text: setup_words,
+            })
+            .await
+        {
+            return;
+        }
     }
     // The person spoke, with words, and is answered: a run of wordless cuts
     // starts again (`LAMP_CUT_IN_WORDLESS_RESUMES`; the Reviewer-lead's P2 on
@@ -13794,6 +14103,13 @@ async fn spoken(
         // and ids, so "never mind the gold one" can drop one. None waiting
         // (always, with the switch off), nothing.
         .chain(crate::make_queue::note())
+        // The walk Lamp leads by voice not finished (#8871 phase 2): its
+        // answer to anything else brings the person back to the step, told
+        // only that, never a step list.
+        .chain(
+            crate::onboarding::walk_v2::steer_note()
+                .map(crate::onboarding::walk_v2::make_refused_note),
+        )
         // An app's live context lines (`LAMP_APP_MEMORY`, #7415), each a
         // quoted note with its source, by #7900's short-lived note: told
         // for this turn only, never kept; nothing while Lamp is private.
@@ -16186,6 +16502,15 @@ struct TurnTools {
     calls: std::collections::BTreeMap<String, usize>,
     /// The chat begun on the early words stood for round 1.
     prepared: bool,
+    /// Whether the turn's words are kept for its exchange (#9211): with
+    /// exchanges said and lamp-peek's monitor flag there when it began.
+    words: bool,
+    /// Round 1's person's line as sent, kept with [`TurnTools::words`].
+    sent: Option<lamp_msgs::ExchangeWords>,
+    /// Each call in the order called, at most
+    /// [`lamp_msgs::EXCHANGE_MOST_CALLS`]: its id, and the call as the
+    /// exchange says it, its words only with [`TurnTools::words`].
+    called: Vec<(String, lamp_msgs::ExchangeCall)>,
 }
 
 impl TurnTools {
@@ -16213,6 +16538,83 @@ impl TurnTools {
         }
         for call in calls {
             *self.calls.entry(function_name(&call.name)).or_default() += 1;
+        }
+        self.exchanged(messages, calls);
+    }
+
+    /// The exchange's part of a round (#9211): every call's name in the
+    /// order called; with words kept, round 1's person's line, each call's
+    /// arguments, and the results the round's messages give back for
+    /// calls of earlier rounds.
+    fn exchanged(&mut self, messages: &[Message], calls: &[net::ToolCall]) {
+        if self.words {
+            if self.sent.is_none() {
+                self.sent = messages
+                    .iter()
+                    .rev()
+                    .find(|message| message.role == "user")
+                    .and_then(Message::words)
+                    .map(lamp_msgs::ExchangeWords::of);
+            }
+            for message in messages.iter().filter(|message| message.role == "tool") {
+                let Some(id) = message.tool_call_id.as_deref() else {
+                    continue;
+                };
+                if let Some((_, call)) = self
+                    .called
+                    .iter_mut()
+                    .find(|(called, call)| called == id && call.result.is_none())
+                {
+                    call.result = Some(lamp_msgs::ExchangeWords::of(
+                        message.words().unwrap_or_default(),
+                    ));
+                }
+            }
+        }
+        for call in calls {
+            if self.called.len() >= lamp_msgs::EXCHANGE_MOST_CALLS {
+                break;
+            }
+            let name = function_name(&call.name);
+            self.called.push((
+                call.id.clone(),
+                lamp_msgs::ExchangeCall {
+                    name: lamp_msgs::cut_whole_chars(&name, lamp_msgs::DECISION_MOST_TOOL_BYTES)
+                        .to_owned(),
+                    args: self
+                        .words
+                        .then(|| lamp_msgs::ExchangeWords::of(&call.args.to_string())),
+                    result: None,
+                },
+            ));
+        }
+    }
+
+    /// The turn's exchange (#9211): its calls, `reply` (the model's whole
+    /// answer) and the line sent only with words kept, and its stages'
+    /// times (`words`, `cue`, `chat`, `audio`, in ms).
+    fn exchange(
+        &self,
+        request: u64,
+        reply: Option<&str>,
+        (words_ms, cue_ms, chat_first_ms, first_answer_audio_ms): (
+            Option<u64>,
+            Option<u64>,
+            Option<u64>,
+            Option<u64>,
+        ),
+    ) -> lamp_msgs::VoiceExchange {
+        lamp_msgs::VoiceExchange {
+            request,
+            calls: self.called.iter().map(|(_, call)| call.clone()).collect(),
+            words_ms,
+            cue_ms,
+            chat_first_ms,
+            first_answer_audio_ms,
+            sent: self.sent.clone().filter(|_| self.words),
+            reply: reply
+                .filter(|_| self.words)
+                .map(lamp_msgs::ExchangeWords::of),
         }
     }
 
@@ -20041,6 +20443,7 @@ async fn answer(
         line: std::iter::once(&said)
             .chain(&notes)
             .fold(String::new(), |all, part| all + part),
+        walk_notes: notes.join("\n"),
         made_not_on: crate::made_not_on::Guard::for_turn(
             shared.made_not_on,
             heard,
@@ -20050,6 +20453,8 @@ async fn answer(
         choice_held: None,
         heard_line: heard.then(|| said.clone()),
         claimed_stop: crate::seen_yes::ClaimWatch::default(),
+        after_its_step: false,
+        own_words: false,
     };
     let began = Instant::now();
     // The bounds below are on the runtime's clock, which a test can step.
@@ -20378,6 +20783,27 @@ async fn answer(
             (heard && !said.trim().is_empty())
                 .then(crate::onboarding::updating_words)
                 .flatten()
+        })
+        // A person who asks where the walk Lamp leads stands (#8871: "which
+        // step are we on?") hears the walk's own line from its real state,
+        // with the step's ask in it, and no chat.
+        .or_else(|| {
+            heard
+                .then(|| crate::onboarding::walk_v2::state_words(&said))
+                .flatten()
+        })
+        // What the person says to the walk itself (#8871 phase 2): their
+        // impatience, "what do I do?", a skip, a pause, carrying on or
+        // starting over, answered with the walk's own line and its ask.
+        .or_else(|| {
+            (heard
+                && spoken.is_some_and(|turn| {
+                    turn.setup_words
+                        .is_some_and(|digest| digest == setup_words_digest(&said))
+                        && setup_authorized(shared, turn)
+                }))
+            .then(|| crate::onboarding::walk_v2::talk_words_posted(&said))
+            .flatten()
         });
     // A chat begun on the early words was asked without the held forget's
     // result, or that its yes did not count, so it does not stand for
@@ -20427,12 +20853,20 @@ async fn answer(
     let called_any = AtomicBool::new(false);
     let called = &called_any;
     // The turn's tools, for its journal line (`LAMP_MEMORY_REPLACES`).
-    let turn_tools = Mutex::new(TurnTools::default());
+    // Its words, for its exchange, only with lamp-peek's monitor flag there
+    // now (#9211): looked at once as the turn begins, and again before they
+    // go anywhere (`lamp_ipc::monitor::send_words`).
+    let turn_tools = Mutex::new(TurnTools {
+        words: shared.exchanges.is_some() && lamp_ipc::monitor::on(),
+        ..TurnTools::default()
+    });
     // Its first answer audio after the words were heard, in ms, for its
     // decision (`voice/decision`, #7267).
     let first_reply_ms = Mutex::new(None::<u32>);
     // Its tools' names for its decision too (`voice/decision`, #7267).
-    let tools_noted = (shared.note_tools || shared.decisions.is_some()).then_some(&turn_tools);
+    let tools_noted =
+        (shared.note_tools || shared.decisions.is_some() || shared.exchanges.is_some())
+            .then_some(&turn_tools);
     // `LAMP_NOT_FOR_ME_WORDS`: on a line told it may be people's talk, the
     // reply's text is held until its opening is known: "not for me" written
     // as words is the decline itself (lamp-4ace, r06, request 131). On any
@@ -20488,6 +20922,7 @@ async fn answer(
                 "lamp-voice second: request {request} is {whose}; its words are said, no chat asked"
             );
             shared.emit(ProviderOutput::OwnWordsSaid { request }).await;
+            queue.own_words = true;
             queue.push(words).await?;
             return Ok(());
         }
@@ -25696,6 +26131,27 @@ async fn answer(
             told(decision);
         }
     }
+    // The turn's exchange with the model (`voice/exchange`, #9211), once a
+    // turn the lamp answered or that failed on its way, as its decision
+    // is: its calls and stages' times, its words if they were kept. A line
+    // declined or held has none, so its words go nowhere; only an answered
+    // turn's words may (the first builder's condition 3 on #9211).
+    if let Some(told) = shared.exchanges.as_ref() {
+        let answered_here =
+            ended.is_ok() || (matches!(ended, Err(Stop::Declined)) && ran.load(Ordering::Relaxed));
+        let failed = matches!(ended, Err(Stop::Failed(_) | Stop::GaveUp));
+        if (answered_here || failed)
+            && let Ok(noted) = turn_tools.lock()
+        {
+            let stages = times
+                .lock()
+                .ok()
+                .map(|times| (times.words, times.cue, times.chat, times.audio))
+                .unwrap_or_default();
+            let reply = ended.as_ref().ok().map(|(_, whole)| whole.as_str());
+            told(noted.exchange(request, reply, stages), answered_here);
+        }
+    }
     // A forget held in this turn stands only on its answer said whole.
     settle_held_forget(
         shared,
@@ -25894,6 +26350,42 @@ fn start_speech(
     queued
 }
 
+/// The new bypass belongs only to the enabled walk. Direct skill speech
+/// keeps its preexisting guards and rewriting when that switch is off.
+fn walk_owns_reply(notes: &str, text: &str, own: bool) -> bool {
+    crate::onboarding::walk_v2::on()
+        && (own || crate::onboarding::walk_v2::walk_quote_holds(notes, text))
+}
+
+/// Apply setup guards to model pieces only. Judge the original text before
+/// model_words removes step prefixes, and never rewrite an exact own ask.
+fn walk_reply_piece(
+    text: String,
+    line: &str,
+    notes: &str,
+    own: bool,
+    closed_reply: &mut bool,
+) -> Option<String> {
+    if walk_owns_reply(notes, &text, own) {
+        return Some(text);
+    }
+    if crate::onboarding::walk_v2::on() && *closed_reply {
+        return None;
+    }
+    if let Some(instead) = crate::onboarding::walk_v2::after_its_step(&text) {
+        *closed_reply = true;
+        return instead;
+    }
+    if crate::onboarding::walk_v2::face_announced(&text) {
+        return None;
+    }
+    Some(crate::onboarding::model_words(
+        text,
+        line,
+        crate::onboarding::under_way_now(),
+    ))
+}
+
 /// Sentences on their way to being said, each with its speech started.
 struct Queue<'a> {
     shared: &'a Shared,
@@ -25919,6 +26411,9 @@ struct Queue<'a> {
     /// The turn's line and notes: while the walk is under way, the step
     /// words they do not say are not said ([`crate::onboarding::model_words`]).
     line: String,
+    /// Trusted context alone may authorize an exact walk quote. The
+    /// person's spoken or typed words in `line` never grant that exemption.
+    walk_notes: String,
     /// A made skill with code not on, whose claim to be on is never said
     /// (`LAMP_MADE_NOT_ON_TOLD`, #7270).
     made_not_on: Option<crate::made_not_on::Guard>,
@@ -25934,6 +26429,11 @@ struct Queue<'a> {
     /// runs: nothing is watched (the Reviewer-lead's must-fix 2 on #8674).
     heard_line: Option<String>,
     claimed_stop: crate::seen_yes::ClaimWatch,
+    /// Once a closed setup step or premature completion is suppressed, its
+    /// remaining streamed pieces cannot reintroduce the same claim.
+    after_its_step: bool,
+    /// Code-owned walk and skill lines bypass model-only reply guards.
+    own_words: bool,
 }
 impl Drop for Queue<'_> {
     /// The reply's end: its last piece judged for a claimed stop, and its
@@ -25976,19 +26476,28 @@ impl Queue<'_> {
     async fn push_ending(&mut self, text: String, ends: bool) -> Result<(), Stop> {
         // `LAMP_MADE_SKILL_OFF_SAID` (#7562): a round after a turn's
         // candidates waits for its end, when its calls say whether it chose.
-        if let Some(held) = self.choice_held.as_mut() {
+        let walks_own = walk_owns_reply(&self.walk_notes, &text, self.own_words);
+        if !walks_own && let Some(held) = self.choice_held.as_mut() {
             held.push(text);
             return Ok(());
         }
         // `LAMP_MADE_NOT_ON_TOLD` (#7270): a claim that a made skill not on
         // is on, and the rest of its round, wait for the round's end.
-        if let Some(guard) = self.made_not_on.as_mut()
+        if !walks_own
+            && let Some(guard) = self.made_not_on.as_mut()
             && guard.judge(&text, Instant::now()) == crate::made_not_on::Judged::Held
         {
             return Ok(());
         }
-        let text =
-            crate::onboarding::model_words(text, &self.line, crate::onboarding::under_way_now());
+        let Some(text) = walk_reply_piece(
+            text,
+            &self.line,
+            &self.walk_notes,
+            self.own_words,
+            &mut self.after_its_step,
+        ) else {
+            return Ok(());
+        };
         // With tags (`LAMP_SECOND_SPEECH_TAGS`), the voice is given `spoken`
         // and everything else the lamp's words, which carry none.
         let (spoken, text) = match &mut self.tags {
@@ -26735,5 +27244,117 @@ mod requested_audio_tests {
         engine.shared.out.try_send(event()).unwrap();
         engine.retire_through(7);
         assert!(engine.try_output().is_none());
+    }
+}
+
+#[cfg(test)]
+mod carryover_reply_tests {
+    use super::walk_reply_piece;
+    use crate::onboarding::{
+        Step,
+        walk_v2::{self, StateLines},
+    };
+
+    #[test]
+    fn default_off_own_speech_keeps_existing_guards_and_model_rewriting() {
+        walk_v2::set_on_for_test(false);
+        crate::onboarding::set_under_way(true);
+        let text = "Lovely, Walter. Step three: I'd like to remember your face.";
+        let line = "Walter.";
+        assert!(!super::walk_owns_reply(line, text, true));
+        let expected = crate::onboarding::model_words(text.into(), line, true);
+        assert_ne!(expected, text, "the existing rewrite is exercised");
+        let mut closed = false;
+        assert_eq!(
+            walk_reply_piece(text.into(), line, "", true, &mut closed),
+            Some(expected.clone())
+        );
+        // The disabled path also ignores any residual new suppression flag.
+        closed = true;
+        assert_eq!(
+            walk_reply_piece(text.into(), line, "", true, &mut closed),
+            Some(expected)
+        );
+        crate::onboarding::set_under_way(false);
+        assert_eq!(
+            walk_reply_piece(text.into(), line, "", true, &mut closed),
+            Some(text.into())
+        );
+    }
+
+    #[test]
+    fn run_11_closed_number_stops_remaining_reply_but_own_ask_is_unchanged() {
+        walk_v2::set_on_for_test(true);
+        walk_v2::set_state(Some(StateLines {
+            step: Step::TrySkill.name().into(),
+            step_closed: true,
+            ..Default::default()
+        }));
+        let mut closed = false;
+        assert_eq!(
+            walk_reply_piece(
+                "Step 6 of 7: try a skill — say 'Hey Lamp, turn blue.'".into(),
+                "Turn blue.",
+                "",
+                false,
+                &mut closed
+            ),
+            None
+        );
+        assert!(closed);
+        assert_eq!(
+            walk_reply_piece(
+                "Blue, as asked.".into(),
+                "Turn blue.",
+                "",
+                false,
+                &mut closed
+            ),
+            None
+        );
+        let own = "Want to see something fun? Say 'Hey Lamp, turn blue.'";
+        assert_eq!(
+            walk_reply_piece(own.into(), "", "", true, &mut closed),
+            Some(own.into())
+        );
+        assert_eq!(
+            walk_reply_piece(own.into(), "", walk_v2::TRY_FIRST, false, &mut closed),
+            Some(own.into())
+        );
+        walk_v2::set_state(None);
+        walk_v2::set_on_for_test(false);
+    }
+
+    #[test]
+    fn runs_21_22_required_face_own_success_never_substitutes_next_ask() {
+        walk_v2::set_on_for_test(true);
+        let mut closed = false;
+        walk_v2::set_state(Some(StateLines {
+            step: Step::WhoYouAre.name().into(),
+            ..Default::default()
+        }));
+        let ack = "Got it, I'll know you now.";
+        assert_eq!(
+            walk_reply_piece(ack.into(), "", "", true, &mut closed),
+            Some(ack.into())
+        );
+        for (step, note) in [
+            (Step::Touch, walk_v2::TOUCH_FIRST),
+            (Step::HowYouSound, walk_v2::NEAR_FIRST),
+            (Step::TrySkill, walk_v2::TRY_FIRST),
+        ] {
+            walk_v2::set_state(Some(StateLines {
+                step: step.name().into(),
+                ..Default::default()
+            }));
+            let marked = crate::onboarding::own_line(note.to_owned());
+            let own = crate::onboarding::own_words(&marked).unwrap();
+            assert_eq!(
+                walk_reply_piece(own.into(), "", note, false, &mut closed),
+                Some(own.into())
+            );
+        }
+        walk_v2::set_state(None);
+        walk_v2::set_on_for_test(false);
     }
 }

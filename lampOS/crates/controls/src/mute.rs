@@ -34,9 +34,9 @@ pub struct MuteRecord {
     /// An explicit clear advances this watermark so retained requests do not
     /// undo it after an owner restart.
     pub through_us: u64,
-    /// Why, while muted (#711): `sleep` when a hand held on the head asked
-    /// for it, and a head tap may then clear it. Absent is the mute's
-    /// original meaning, and a record without it reads as before.
+    /// Why, while muted (#711): `sleep` when a hold (the head's, the
+    /// button's or the base's, #9036) or a spoken "go to sleep" asked for it.
+    /// Absent is the restart guard's mute or an older build's record.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<MuteReason>,
 }
@@ -83,8 +83,9 @@ impl MuteRecord {
 
     /// A one-way request, with its original observation time. Call only after
     /// validating the Controls publisher, session and enclosing fresh state.
-    /// A hold's mute is a person's privacy: it takes over a sleep, so a head
-    /// tap can no longer clear it.
+    /// A mute with no reason: what an older build's button hold saved, and
+    /// what the voice's restart guard arms. Since #9036 no hold asks it (a
+    /// hold asks sleep), and a press, a tap or a replug clears it.
     pub fn request_mute(&mut self, at_us: u64) -> bool {
         if at_us <= self.through_us {
             return false;
@@ -159,9 +160,9 @@ impl MuteRecord {
     /// newer build (#1505, harm 1): a mute record with a `version` that this
     /// build cannot read, a field it does not know or a `reason` it does not
     /// know. Such a record never stops the voice starting and never reads as
-    /// unmuted: it reads as muted for privacy, the mute only a fresh hold of
-    /// the button or the base clears (a hold on the head asks for sleep,
-    /// which a muted lamp ignores), whatever it said. What is not a mute record at all (not JSON,
+    /// unmuted: it reads as muted for privacy, the mute a short press or a
+    /// head tap clears (a hold asks for sleep, which a muted lamp ignores),
+    /// whatever it said. What is not a mute record at all (not JSON,
     /// no `version`) is still an error.
     pub fn load_noting(
         path: &Path,
@@ -204,7 +205,7 @@ impl MuteRecord {
                 return Ok((
                     muted,
                     Some(format!(
-                        "the mute record at {} was written by a newer build, or is one this build cannot read ({why}): read as muted, until a fresh hold of the button or the base clears it",
+                        "the mute record at {} was written by a newer build, or is one this build cannot read ({why}): read as muted, until a short press or a head tap clears it",
                         path.display()
                     )),
                 ));
@@ -324,7 +325,7 @@ impl MuteRecord {
         }
         directory.sync_all()?;
         let note = format!(
-            "the mute record at {} had an unfinished write: read as muted, until a fresh hold of the button or the base clears it (kept as {})",
+            "the mute record at {} had an unfinished write: read as muted, until a short press or a head tap clears it (kept as {})",
             path.display(),
             kept.join(", ")
         );

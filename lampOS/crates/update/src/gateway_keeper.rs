@@ -80,10 +80,13 @@ impl Keeper {
     }
 
     /// One look, every [`openclaw_install::KEEP_EVERY`] between rounds,
-    /// with lamp-tasks' answer `said` read once by the caller.
+    /// with lamp-tasks' answer `said` read once by the caller. `records`:
+    /// lamp-update's records folder, where Hermes's install says it is
+    /// under way ([`hermes_gateway::keep_between_rounds`]).
     pub fn look(
         &mut self,
         root: &Path,
+        records: &Path,
         systemd: &mut dyn Systemd,
         said: Option<Said>,
         run: &mut Runner,
@@ -103,7 +106,14 @@ impl Keeper {
             openclaw_install::keep_between_rounds(root, systemd, Gateway::NotWanted, one_path, say);
         }
         if hermes == Some(Gateway::NotWanted) {
-            hermes_gateway::keep_between_rounds(root, systemd, Gateway::NotWanted, say);
+            hermes_gateway::keep_between_rounds(
+                root,
+                records,
+                systemd,
+                Gateway::NotWanted,
+                crate::records::unix_ms(),
+                say,
+            );
         }
         if openclaw != Some(Gateway::Wanted) {
             self.entry_owed = false;
@@ -174,7 +184,14 @@ impl Keeper {
             ) {
                 return;
             }
-            hermes_gateway::keep_between_rounds(root, systemd, Gateway::Wanted, say);
+            hermes_gateway::keep_between_rounds(
+                root,
+                records,
+                systemd,
+                Gateway::Wanted,
+                crate::records::unix_ms(),
+                say,
+            );
         } else {
             self.held = false;
         }

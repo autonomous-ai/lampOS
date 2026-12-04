@@ -1147,6 +1147,7 @@ enum Clocking {
 }
 
 thread_local! {
+    static RIG_ACTION_EVIDENCE: RefCell<Option<crate::action_evidence::Evidence>> = const { RefCell::new(None) };
     /// Until when, on the scenario clock, the stepped privacy worker says
     /// the switch is open every 5 ms, so a loop runs past the privacy
     /// freshness that otherwise ends it at 50 ms. Unset, it says nothing,
@@ -1217,6 +1218,7 @@ struct SteppedCapture {
 
 fn silent_capture_frame(at: u64, privacy_generation: u64, frame_sequence: u64) -> MicrophoneFrame {
     MicrophoneFrame {
+        held_back: 0,
         raw: None,
         linear: None,
         epoch: 1,
@@ -1868,6 +1870,7 @@ fn run_loop_ringed(
             .collect::<Vec<_>>();
     }
     let mut trace = SessionState::default();
+    trace.action_evidence = RIG_ACTION_EVIDENCE.with(|slot| slot.borrow_mut().take());
     if let Some((storage, file)) = RIG_ONBOARDING.with(|walk| walk.borrow_mut().take()) {
         trace.onboarding_storage = Some(storage);
         trace.onboarding_test_file = Some(file);
@@ -3999,6 +4002,85 @@ fn with_the_sleep_line_in_the_quiet_hours_the_breath_plays_not_the_line() {
     assert!(slept_owed(&ran) > holds_at, "it still sleeps");
 }
 
+/// A run whose button is let go after a 3 s hold 300 ms in (#9036), with
+/// the sleep line kept and `LAMP_SLEEP_LINE=on`, in the quiet hours or not.
+fn button_hold_run(quiet: bool) -> Ran {
+    use std::os::unix::fs::PermissionsExt;
+    RIG_SPEAKER_PLAYS.with(|plays| plays.set(true));
+    static RUNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let run = RUNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let directory =
+        std::env::temp_dir().join(format!("lv-button-sleep-{}-{run}", std::process::id()));
+    fs::create_dir(&directory).unwrap();
+    fs::set_permissions(&directory, fs::Permissions::from_mode(0o700)).unwrap();
+    let rendered = sleep_line(2);
+    let cache = crate::say::tts_cache::TtsCache::new(
+        directory.join("tts-cache"),
+        "Rachel",
+        "eleven_v4_turbo",
+        "en",
+        Box::new(move |_: &str| Ok(rendered.clone())),
+    );
+    cache.warm(&[lamp_msgs::SLEEP_LINE]).unwrap();
+    TEST_SPEECH_CACHE.with(|given| *given.borrow_mut() = Some(std::sync::Arc::new(cache)));
+    TEST_QUIET_HOURS.with(|hours| hours.set(quiet));
+    let record = directory.join("mute.json");
+    let ran = run_loop_with(
+        || {
+            let now = monotonic_us();
+            PRIVACY_FRESH_UNTIL.with(|until| until.set(Some(now + 4_000_000)));
+            WAKE_CAPTURE_FROM.with(|from| from.set(Some(now)));
+            let mut controls =
+                HandControls::with_test_button_hold("test-hand-clock", now, 300_000, &record)
+                    .unwrap();
+            controls.set_sleep_line(true);
+            controls
+        },
+        || (quiet_owner(), None),
+        false,
+        Clocking::Stepped,
+    );
+    TEST_QUIET_HOURS.with(|hours| hours.set(false));
+    PRIVACY_FRESH_UNTIL.with(|until| until.set(None));
+    RIG_SPEAKER_PLAYS.with(|plays| plays.set(false));
+    WAKE_CAPTURE_FROM.with(|from| from.set(None));
+    TEST_SPEECH_CACHE.with(|given| given.borrow_mut().take());
+    let _ = fs::remove_dir_all(&directory);
+    ran
+}
+
+/// #9036 by day: the button's 2 to 5 s hold says the sleep line, as a
+/// turn of its own, and the lamp sleeps once it has played.
+#[test]
+fn by_day_the_buttons_hold_says_the_sleep_line_and_sleeps() {
+    let ran = button_hold_run(false);
+    let admitted = ran
+        .trace
+        .iter()
+        .find(|row| row["kind"] == "input_admitted")
+        .expect("its own turn");
+    assert_eq!(admitted["admission_basis"], "button_sleep_line");
+    assert_eq!(played(&ran), sleep_line(2), "the whole line");
+    slept_owed(&ran);
+}
+
+/// #9036 in the quiet hours (#6028, the reviewer's P2 on #9049): the
+/// button's hold plays the breath, as a hand's hold does, never the line,
+/// and still sleeps.
+#[test]
+fn in_the_quiet_hours_the_buttons_hold_breathes_and_still_sleeps() {
+    let ran = button_hold_run(true);
+    let admitted = ran
+        .trace
+        .iter()
+        .find(|row| row["kind"] == "input_admitted")
+        .expect("its own turn");
+    assert_eq!(admitted["admission_basis"], "button_sleep_breath");
+    let breath = crate::head_cue::breath(crate::head_cue::DBFS);
+    assert_eq!(played(&ran), breath, "the breath, not the line");
+    slept_owed(&ran);
+}
+
 /// #6028: a short touch, let go at 1.5 s (a pet's or a tap's length), is no
 /// sleep: with the line kept, nothing is said and nothing sleeps.
 #[test]
@@ -4825,4 +4907,67 @@ fn a_boot_session_stall_under_the_product_unit_is_ridden_not_an_exit() {
         ran.error
     );
     assert_eq!(gap_marks(&ran, "began").len(), 1, "{}", ran.error);
+}
+
+#[test]
+fn action_evidence_real_bus_coordinator_head_stop_is_one_acceptance_and_off_is_empty() {
+    use lamp_msgs::{
+        ActionDone, ActionDoneV2, ActionEffectKind, ActionServer, ActionSpeechContext,
+        ActionStopPhase,
+    };
+    for enabled in [false, true] {
+        let directory = SessionDirectory::create().unwrap();
+        let bus = lamp_bus::Bus::new(directory.path.join("observations")).unwrap();
+        let mut hears = bus
+            .subscribe_typed(ActionDone::TOPIC, "test", ActionDone::TYPE)
+            .unwrap();
+        if enabled {
+            let reporter = lamp_ipc::action_evidence::Reporter::new(
+                &bus,
+                ActionServer::Voice,
+                crate::action_evidence::CAPABILITIES,
+            )
+            .unwrap();
+            RIG_ACTION_EVIDENCE.with(|slot| {
+                *slot.borrow_mut() = Some(crate::action_evidence::Evidence {
+                    reporter,
+                    ledger: crate::action_evidence::Ledger::default(),
+                })
+            });
+        }
+        let (trace, left, told) = run_until_fault(head_controls, || {
+            let (owner, reply, _) = active_reply();
+            (owner, Some(reply))
+        });
+        assert!(left.is_none());
+        assert!(told.last().unwrap().owner().is_none());
+        assert!(trace.iter().any(|row| row["kind"] == "hand_control_cancel"));
+        if enabled {
+            let message = hears.recv(Duration::from_secs(2)).unwrap().unwrap();
+            let ActionDoneV2::Observation(row) = ActionDoneV2::from_message(&message).unwrap()
+            else {
+                panic!("observation");
+            };
+            assert_eq!(row.v2.effect.effect_kind, ActionEffectKind::Stop);
+            assert_eq!(
+                row.v2.effect.stop_phase,
+                ActionStopPhase::CancellationAccepted
+            );
+            // The fixture's had_audio/playback flag is no accepted-PCM proof.
+            assert_eq!(row.v2.effect.speech_context, ActionSpeechContext::Unknown);
+            assert_eq!(
+                trace
+                    .action_evidence
+                    .as_ref()
+                    .unwrap()
+                    .reporter
+                    .totals()
+                    .reserved,
+                1
+            );
+        } else {
+            assert!(trace.action_evidence.is_none());
+        }
+        assert!(hears.recv(Duration::from_millis(40)).unwrap().is_none());
+    }
 }

@@ -406,7 +406,9 @@ impl State {
                 | Control::ConnectReference { .. }
                 | Control::ProviderOutputCapacity { .. }
                 | Control::NameGrant { .. }
-                | Control::CheckLink => {
+                | Control::CheckLink
+                | Control::AirSaid { .. }
+                | Control::RingHold { .. } => {
                     return Err(io::Error::other("invalid privacy ring control command"));
                 }
             }

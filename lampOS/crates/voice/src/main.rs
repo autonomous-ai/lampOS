@@ -1038,8 +1038,10 @@ fn probe(mut channels: WorkerChannels) -> Result<()> {
                 Control::StartCapture
                 | Control::ConnectReference { .. }
                 | Control::ProviderOutputCapacity { .. }
+                | Control::RingHold { .. }
                 | Control::NameGrant { .. }
-                | Control::CheckLink,
+                | Control::CheckLink
+                | Control::AirSaid { .. },
             ) => {
                 return Err(io::Error::other("invalid probe command").into());
             }

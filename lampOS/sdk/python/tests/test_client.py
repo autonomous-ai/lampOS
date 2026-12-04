@@ -2441,6 +2441,42 @@ def test_a_turn_starts_with_its_prompt_ends_by_its_computer_and_needs_speak_and_
     run(go())
 
 
+def test_an_agent_task_needs_the_agent_grant_answers_its_number_and_tells_its_steps_to_its_computer(tmp_path):
+    async def go():
+        async with FakeLamp(grants=("agent",)) as fake:
+            ring = await paired(fake, tmp_path)
+            async with await Lamp.connect(keyring=ring) as lamp:
+                progress: asyncio.Queue = asyncio.Queue()
+                done: asyncio.Queue = asyncio.Queue()
+                await lamp.on("task.progress", progress.put_nowait)
+                await lamp.on("task.done", done.put_nowait)
+                answer = await lamp.agent_task("Tidy my downloads folder")
+                assert answer == {"task": 1, "engine": "openclaw"}
+                step = await progress.get()
+                assert (step["task"], step["n"], step["kind"], step["result"]) == (1, 1, "reply", "done in the fake")
+                finished = await done.get()
+                assert (finished["state"], finished["result"]) == ("finished", "done in the fake")
+                assert (await lamp.agent_task("And the desktop"))["task"] == 2
+                with pytest.raises(errors.BY_CODE["bad_request"], match="1 to 2000"):
+                    await lamp.agent_task("   ")
+                # Too long is refused here, against the schema, before it is sent.
+                with pytest.raises(errors.BY_CODE["bad_request"]):
+                    await lamp.agent_task("x" * 2001)
+                fake.refuse_next("agent.task", "off", "Starting tasks from a computer is off on this lamp.")
+                with pytest.raises(LampError, match="off"):
+                    await lamp.agent_task("Anything")
+            assert fake.asked("agent.task")[:2] == [{"text": "Tidy my downloads folder"}, {"text": "And the desktop"}]
+        async with FakeLamp(grants=("speak", "hear")) as fake:
+            ring = await paired(fake, tmp_path / "none")
+            async with await Lamp.connect(keyring=ring) as lamp:
+                with pytest.raises(errors.BY_CODE["no_grant"], match="agent"):
+                    await lamp.agent_task("Tidy my downloads folder")
+                with pytest.raises(errors.BY_CODE["no_grant"], match="agent"):
+                    await lamp.on("task.done", lambda event: None)
+
+    run(go())
+
+
 def test_the_camera_stream_asks_up_to_30_a_second_and_31_is_refused_before_sending(tmp_path):
     async def go():
         async with FakeLamp(grants=("light", "camera")) as fake:
@@ -3470,5 +3506,28 @@ def test_a_token_on_the_tls_door_is_refused_as_the_lamp_does():
             reply = json.loads(await ws.recv())
             assert (reply["error"]["code"], reply["error"]["why"]) == ("bad_request", "token: only on a skill run's socket"), reply
             await ws.close()
+
+    run(go())
+
+
+def test_a_newcomers_first_guesses_work_speak_is_say_light_has_defaults_and_ring_takes_one_colour(tmp_path):
+    async def go():
+        async with FakeLamp(grants=("light", "speak")) as fake:
+            ring = await paired(fake, tmp_path)
+            async with await Lamp.connect(keyring=ring) as lamp:
+                assert (await lamp.speak("hi"))["to"] == "voice"
+                await lamp.light("warm")
+                await lamp.ring("#ff0000")
+                await lamp.ring((0, 0, 255), for_ms=1_000)
+                await lamp.ring("red", for_ms=2_000)
+                named, whole, tuple_, red = fake.asked("light")
+                assert (red["colour"], red["level"], red["for_ms"]) == ("red", 3, 2_000)
+                assert (named["colour"], named["level"], named["for_ms"]) == ("warm", 3, 5_000)
+                assert (whole["rgb"], whole["for_ms"]) == ("#ff0000", 5_000)
+                assert (tuple_["rgb"], tuple_["for_ms"]) == ("#0000ff", 1_000)
+                assert fake.asked("say")[0]["text"] == "hi"
+                # Pixels still need one per pixel of the ring.
+                with pytest.raises(LampError):
+                    await lamp.ring(["#000000"] * 31)
 
     run(go())

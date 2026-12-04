@@ -733,6 +733,36 @@ worst). Not behind a switch: wherever the voice runs with a bus. With no voice
 there is no red, and the reset still runs (setup.md). Tests:
 `reset_warning_tests` (`ring_worker.rs`). Not shown on a lamp.
 
+### The button's sleep cue (#9208)
+
+A release of the primary button from 2 s to 5 s puts the lamp to sleep (#9036).
+While the button is held in that window, the whole ring shows a clear blue,
+`SLEEP_CUE` `(8, 24, 64)`, steady, in place of the face
+(`ring_worker::sleep_cue`). It is drawn under the ring's hard cap only (120 on
+lamp-52e6), past the ambient ceiling (30 there), so it can be seen in room
+light. Leo tried the earlier versions on lamp-52e6 (1 Dec):
+- a dimmed face was too faint to see;
+- `(15, 45, 120)` was seen, but was too bright;
+- the cue is now half of that.
+- **Let go in the window:** the lamp sleeps, as before.
+- **Past 5 s:** the blue goes, because the hold no longer sleeps. With
+  `LAMP_SHUTDOWN=on`, the shutdown's amber shows from 5 s to 15 s
+  (shutdown.md).
+- **Priority:** the reset's red still wins over it.
+
+The ring worker reads the button's held time from Controls'
+`controls/touch_state` whether or not `LAMP_SHUTDOWN` is on, because the sleep
+hold has no switch. It carries that time on from Controls' stamp to the frame
+(`RingHead::tick_now`), so the blue starts within a frame of 2 s. The journal
+says each mark once per hold (`button_cue_line`):
+- `lamp-voice ring: the button's sleep cue: blue, held N ms`
+- past 5 s, `... the button's sleep cue ends, held N ms: the hold no longer
+  sleeps`
+
+Tests, both in `ring_worker.rs`:
+- `the_button_sleep_cue_is_blue_from_two_seconds_to_five_and_under_the_reset`
+- `the_button_sleep_cue_is_said_once_at_each_mark_per_hold`
+
 ### The setup light (#806)
 
 While a lamp is not set up, no voice runs, so the ring belongs to
@@ -997,7 +1027,9 @@ a burst written a second after the one before), and begins with it after
 a restart when the bus has none: a light asked for since always comes
 first, and a file that is not a light the ring has is passed over for
 the first light. Only the person's light is kept, never a test's colour,
-a request or a turn's face. That holds with `LAMP_LIGHT_REQUESTS=on` in
+a request or a turn's face. Sleep reads the same file too, when neither
+the ring nor the bus says the light, to know whether the person turned
+it off (`ring_asleep.rs`, #8634). That holds with `LAMP_LIGHT_REQUESTS=on` in
 both the voice's unit and `lamp-skills`', as the product has them:
 without it a skill's light goes through the actions part on
 `light/command` ([skills.md](skills.md)), and a light a skill dims and
@@ -1061,8 +1093,9 @@ request the lamp has acted on ([tools.md](tools.md)).
 Not shown: a person asking. How the levels look to someone in the room,
 and whether level 5 is a useful light under a ceiling of 24, a camera
 cannot say: it saturates on the ring. The light is not restored after the
-board restarts, unless `LAMP_LIGHT_KEEP=on` (above; not yet seen on a
-lamp).
+board restarts, unless `LAMP_LIGHT_KEEP=on` (above; on in the product
+since #8634; #8747 leg C showed the light kept over a voice restart, and
+a set colour over a board restart is not shown yet).
 
 Seen through the office iMac's camera on lamp-4ace on 2026-10-12 with a
 ceiling of 40: across eight stills of the resting face the dark centre of

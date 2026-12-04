@@ -18,12 +18,14 @@ What it asks and when:
   19:45 at dinner. Time at the desk stands in for not having eaten: if you
   went out to eat, it doesn't ask, but if you ate at the desk, it can.
 - Whether or not someone else is in view.
-- Once at lunch and once at dinner, by its windows, with no daily most;
+- Once at lunch and once at dinner, by its windows, within the 6 a day below;
   never in the middle of a conversation (it waits for it to end, for up to
   half an hour while the window lasts) or while you read or write head down
   (with the eyes' activity on).
-- No shared limit with the other wellbeing nudges, but never within a
-  minute of another one's line: it waits that minute, then asks.
+- At most one wellbeing line an hour, shared with the others and its own
+  last one included, whichever kind (a seen remark and posture too), at
+  most 6 wellbeing lines a day between them, and never within a minute
+  after you talk with the lamp: it waits, then asks.
 - "Not today" or "stop the meal check" to the lamp snoozes it until tomorrow
   morning or turns it off until you ask for it again. The wellbeing nudges
   share that one function: it stops the one that came last, unless you ask

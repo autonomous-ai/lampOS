@@ -27,10 +27,6 @@ Type=simple
 Environment=LAMP_CLOUD=on
 # LAMP_SEEN_ACTIVITY: its why and rules are its row in docs/switches.md (#6543).
 Environment=LAMP_SEEN_ACTIVITY=on
-# LAMP_SEEN_POSTURE: its why and rules are its row in docs/switches.md (#6543, #7551).
-Environment=LAMP_SEEN_POSTURE=on
-# LAMP_SEEN_MORE_DOINGS: its why and rules are its row in docs/switches.md (#6543, #7529).
-Environment=LAMP_SEEN_MORE_DOINGS=on
 # LAMP_NOTICING_BY_DEFAULT: its why and rules are its row in docs/switches.md (#7767). The same line in lamp-seen,
 # lamp-eyes, lamp-ears, lamp-skills, lamp-cloud, lamp-setup, lamp-setup-change@ and lamp-voice.
 Environment=LAMP_NOTICING_BY_DEFAULT=on

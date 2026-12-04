@@ -262,6 +262,9 @@ pub struct Lamp {
     /// The installed app the request in hand came from, its id and title
     /// (`Parts::asking_app`), for an exact `say`'s `app`.
     asking_app: Option<(String, String)>,
+    /// `agent.task`'s way to lamp-tasks, and the tasks it started
+    /// ([`Lamp::telling_tasks`]).
+    agent_tasks: Option<crate::agent_tasks::AgentTasks>,
 }
 
 /// What each computer has going on the voice.
@@ -368,7 +371,43 @@ impl Lamp {
             motions: None,
             asking: None,
             asking_app: None,
+            agent_tasks: None,
         }
+    }
+
+    /// `agent.task` through lamp-tasks' sockets in `dir`, and each task's
+    /// steps (`tasks/step`) and end (`tasks/status`) told as `task.progress`
+    /// and `task.done` to the computer that started it, by a thread of its
+    /// own for each of `subscribers`.
+    pub fn telling_tasks(
+        mut self,
+        dir: PathBuf,
+        subscribers: Vec<(&'static str, lamp_bus::Subscriber)>,
+    ) -> Self {
+        let tasks = crate::agent_tasks::AgentTasks::new(dir);
+        let events = self.events.clone();
+        for (topic, mut subscriber) in subscribers {
+            let (kept, events) = (tasks.clone(), events.clone());
+            std::thread::spawn(move || {
+                loop {
+                    match subscriber.recv(std::time::Duration::from_secs(1)) {
+                        Ok(Some(message)) => {
+                            let Ok(payload) = message.json() else {
+                                continue;
+                            };
+                            let at = crate::server::rfc3339_utc(std::time::SystemTime::now());
+                            for (client, event) in kept.told(topic, &payload, &at) {
+                                events(&client, event);
+                            }
+                        }
+                        Ok(None) => {}
+                        Err(_) => std::thread::sleep(std::time::Duration::from_millis(200)),
+                    }
+                }
+            });
+        }
+        self.agent_tasks = Some(tasks);
+        self
     }
 
     /// Each `gesture`, `move` and feeling's move told with a `done` once
@@ -403,18 +442,19 @@ impl Lamp {
         self
     }
 
-    /// `client`'s request `re`, a motion named `name`, sent to the body
-    /// with `send`: kept for its `done` **before** it is sent, so the
+    /// `client`'s request `re`, a motion named `name`, `ask` sent to the
+    /// body as a replace: kept for its `done` **before** it is sent, so the
     /// body's `began` can never come first and be missed (Second's on
-    /// #5835), and taken back if the body didn't take it.
+    /// #5835), with its datagram's mark, which the body tells a refusal by
+    /// (#8999), and taken back if the body didn't take it.
     fn motion_sending(
         &mut self,
         client: &str,
         re: u64,
         name: &str,
-        send: impl FnOnce(&mut Self) -> Result<Value, Error>,
+        ask: Value,
     ) -> Result<Value, Error> {
-        self.motion_sending_as(client, re, name, false, send)
+        self.motion_sending_as(client, re, name, false, ask)
     }
 
     /// As [`Self::motion_sending`], for a move that may wait for this
@@ -426,22 +466,24 @@ impl Lamp {
         re: u64,
         name: &str,
         queued: bool,
-        send: impl FnOnce(&mut Self) -> Result<Value, Error>,
+        mut ask: Value,
     ) -> Result<Value, Error> {
+        ask["replace"] = json!(true);
+        ask["source"] = json!(source(client));
+        ask["priority"] = json!(Priority::Skill);
+        let datagram = ask.to_string();
         if let Some(motions) = &self.motions {
-            let told = motions.lock().expect("motions").sent_as(
-                client,
-                self.asking,
-                re,
-                name,
-                queued,
-                (self.clock)(),
-            );
+            let told = {
+                let mut motions = motions.lock().expect("motions");
+                let told = motions.sent_as(client, self.asking, re, name, queued, (self.clock)());
+                motions.marked(client, re, lamp_body::moves::mark(datagram.as_bytes()));
+                told
+            };
             for (client, done) in told {
                 (self.events)(&client, done);
             }
         }
-        let sent = send(self);
+        let sent = self.to_body(datagram.as_bytes());
         if sent.is_err()
             && let Some(motions) = &self.motions
         {
@@ -630,22 +672,18 @@ impl Lamp {
         self
     }
 
-    fn to_body(&self, mut ask: Value, client: &str) -> Result<Value, Error> {
+    fn to_body(&self, datagram: &[u8]) -> Result<Value, Error> {
         let (Some(path), Some(socket)) = (&self.body, &self.datagram) else {
             return Err(not_here("the body"));
         };
-        ask["source"] = json!(source(client));
-        ask["priority"] = json!(Priority::Skill);
-        socket
-            .send_to(ask.to_string().as_bytes(), path)
-            .map_err(|error| {
-                let why = if error.kind() == std::io::ErrorKind::WouldBlock {
-                    "the body is busy: its queue is full".to_owned()
-                } else {
-                    format!("the body did not take it: {error}")
-                };
-                Error::new(ErrorCode::Refused, why)
-            })?;
+        socket.send_to(datagram, path).map_err(|error| {
+            let why = if error.kind() == std::io::ErrorKind::WouldBlock {
+                "the body is busy: its queue is full".to_owned()
+            } else {
+                format!("the body did not take it: {error}")
+            };
+            Error::new(ErrorCode::Refused, why)
+        })?;
         Ok(json!({"to": "body"}))
     }
 
@@ -713,11 +751,6 @@ impl Lamp {
     /// Sends a motion to the body marked to replace the one playing: the
     /// body ends that and eases out of it, unless the person is using the
     /// lamp, which it refuses with why.
-    fn motion(&mut self, mut ask: Value, client: &str) -> Result<Value, Error> {
-        ask["replace"] = json!(true);
-        self.to_body(ask, client)
-    }
-
     fn express(
         &mut self,
         client: &str,
@@ -735,9 +768,7 @@ impl Lamp {
             Some(scaled) => {
                 answer["move"] = json!(scaled.name);
                 let name = scaled.name.clone();
-                self.motion_sending(client, re, &name, |lamp| {
-                    lamp.motion(json!({"move": scaled}), client)
-                })?;
+                self.motion_sending(client, re, &name, json!({"move": scaled}))?;
             }
             None => answer["move"] = Value::Null,
         }
@@ -1592,14 +1623,12 @@ fn waits_for(what: &str) -> Error {
 impl Parts for Lamp {
     fn act(&mut self, client: &str, re: u64, op: &Op, _now_us: u64) -> Result<Value, Error> {
         match op {
-            Op::Gesture { name } => self.motion_sending(client, re, name, |lamp| {
-                lamp.motion(json!({"gesture": name}), client)
-            }),
+            Op::Gesture { name } => self.motion_sending(client, re, name, json!({"gesture": name})),
             Op::Move {
                 step_ms,
                 frames,
                 queue,
-            } => self.motion_sending_as(client, re, MOVE_NAME, *queue, |lamp| {
+            } => {
                 let mut ask =
                     json!({"move": {"name": MOVE_NAME, "step_ms": step_ms, "frames": frames}});
                 // Waits for this computer's own move playing, under the
@@ -1607,8 +1636,8 @@ impl Parts for Lamp {
                 if *queue {
                     ask["queue"] = json!(true);
                 }
-                lamp.motion(ask, client)
-            }),
+                self.motion_sending_as(client, re, MOVE_NAME, *queue, ask)
+            }
             Op::Light {
                 colour: Some(colour),
                 level,
@@ -1693,6 +1722,11 @@ impl Parts for Lamp {
             // The door sends a recorded move as a `move` (session.rs).
             Op::Play { .. } => Err(waits_for("the door's recorded moves")),
             Op::TurnStart { prompt } => self.turn_start(client, re, prompt.as_deref()),
+            // Answered later, off the door's lock ([`Parts::reply`]): never here.
+            Op::AgentTask { .. } => Err(Error::new(
+                ErrorCode::BadRequest,
+                "agent.task is answered off the door's lock",
+            )),
             _ => Err(Error::new(ErrorCode::BadRequest, "not an action")),
         }
     }
@@ -1702,6 +1736,21 @@ impl Parts for Lamp {
             Op::TurnEnd {} => self.turn_end(client),
             Op::ListenSet { on } => self.listen(client, re, *on),
             Op::Pose { jpeg } => self.pose(client, jpeg),
+            // Up to five round trips to lamp-tasks: run off the door's and
+            // the parts' locks, its answer to the asking connection (Seventh's
+            // P2 on #9130), so no other computer waits on it. The grant, the
+            // switch's absence here and the rate were checked under the lock.
+            Op::AgentTask { text } => {
+                let tasks = self
+                    .agent_tasks
+                    .clone()
+                    .ok_or_else(|| Error::new(ErrorCode::Off, crate::agent_tasks::OFF))?;
+                // Its ticket is taken here, with the grant just checked: a
+                // revoke or the grant taken away before its confirm is sent
+                // keeps it from starting (the Reviewer's P2 on #9130).
+                let (ticket, text) = (tasks.ticket(client), text.clone());
+                Ok(Reply::Later(Box::new(move || tasks.start(&ticket, &text))))
+            }
             _ => self.act(client, re, op, now_us).map(Reply::Now),
         }
     }
@@ -1711,7 +1760,14 @@ impl Parts for Lamp {
     /// shut, which drops it there: no cue and no window for a computer
     /// gone or revoked. A begun turn is left to its `turn.end` and the
     /// person, as before. Shut off the lock: a shutdown never waits.
+    fn agent_taken(&mut self, client: &str) {
+        if let Some(tasks) = &self.agent_tasks {
+            tasks.cut(client);
+        }
+    }
+
     fn gone(&mut self, client: &str, now_us: u64) {
+        self.agent_taken(client);
         self.stop(client, now_us);
         if let Some(motions) = &self.motions {
             motions.lock().expect("motions").gone(client);
@@ -1780,6 +1836,12 @@ impl Parts for Lamp {
             .as_ref()
             .and_then(|watch| watch.lock().ok().map(|watch| watch.state(kind)))
             .unwrap_or(Value::Null)
+    }
+
+    fn arrival_now(&self) -> Option<Value> {
+        self.watch
+            .as_ref()
+            .and_then(|watch| watch.lock().ok().and_then(|watch| watch.arrival_now()))
     }
 
     fn streaming(&self, client: &str, media: Media, turn: Option<u64>) -> bool {

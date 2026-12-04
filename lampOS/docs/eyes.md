@@ -1,7 +1,7 @@
 # The lamp's eyes
 
 `lamp-eyes` (crate `lamp-eyes`: `src/picture.rs`, `src/faces.rs`,
-`src/sight.rs`, `src/kept.rs`, `src/main.rs`) owns the camera in the lamp's
+`src/sight.rs`, `src/kept.rs`, `src/camera_image.rs`, `src/main.rs`) owns the camera in the lamp's
 head, finds a face in what it sees and tells the body where in the picture
 that face is. The body (`lamp-body`, [body.md](body.md), "Looking at a face")
 turns the head toward it while the lamp listens or speaks. Started with
@@ -240,7 +240,8 @@ sees" with what has and has not been shown of it.
   share of the picture's. `turned` is how far its nose is from the point
   between its eyes, in eye distances: about 0 for a face turned to the
   camera.
-- Without `--sight-file` no frame is written anywhere, kept between looks
+- Without `--sight-file` (and without `LAMP_EYES_CAMERA_IMAGE=on`, "The
+  camera stream" below) no frame is written anywhere, kept between looks
   or sent anywhere. With it, the newest frame and no other is kept in that
   one file ("What the model sees", below). A line in the journal every ten
   seconds says how many frames came, how many were looked at, in how many
@@ -745,6 +746,255 @@ at the desk.
 
 Not shown yet: the day's recording replayed through it, with the counts
 before and after, and whether raising the 0.6 score would do the same.
+
+## Required face setup trial (#8971)
+
+`LAMP_ONBOARDING_WALK_V2=on` selects the required-face runtime in
+`src/required_face.rs`, `src/required_face/{trial,runtime,gallery}.rs` and
+the existing `--who-socket` caller. It is off by default; this change enables
+no product unit. The trial reuses YuNet, SFace and native-frame alignment.
+It introduces no trained model and has not been qualified on a lamp.
+The older recognition and enrollment paths described under "Who is there"
+remain the behavior with this switch off.
+
+**What a trial observation means.** The authorized profile is
+`Gate::TrialCueFitAlone`: a single face with suitable geometry responded to
+the ordered cues. It is not `ConfirmedFitAlone`, a proof of a live person,
+or resistance to a screen or replay. Fourth's shared quality helper has no
+calibrated default blur threshold or confirmed-person verdict. The trial
+deliberately applies no blur gate; its narrower geometry reuse and source
+pins are in [reuse-decisions.md](reuse-decisions.md#required-face-setup-reuses-the-walk-and-native-geometry-8971-2026-11-29).
+
+The runtime sees the complete YuNet detection list before stationary-face
+suppression, and binds it to the original acquisition sequence, timestamp,
+camera boot/epoch and one passing candidate. The detector's working canvas
+is still 320 by 256, padded with black after a nearest-sampled reduction
+that never enlarges a frame. This is not the camera's native resolution.
+The trial retains that frame's decoded native RGB and checks its dimensions,
+filled canvas and exact scale before measuring native eye distance or using
+`who::align_full` for the 112 by 112 SFace input. A resized crop cannot be
+substituted for native pixels.
+
+The tracked product unit requests 1280 by 960: its filled detector image is
+320 by 240, so 48 native eye pixels equals 12 working pixels. First confirmed
+this capture mode on the trial lamp on 29 November; a smaller capture or the
+existing 320 by 240 camera fallback has a different conversion. No upsampling
+can restore missing native detail. The local journal records the first accepted
+`Seat` and `Closer` anchors once per attempt as `required-face size`, with
+`native_eye_pixels`, original `capture_us` and the decoded `native=WIDTHxHEIGHT`.
+These two bounded records contain no identity, descriptor or image. They are
+observed image sizes, not inferred distances in metres; a phase with no accepted
+anchor has no size record. Cancellation clears any undrained records.
+
+| Trial requirement | Exact rule |
+|---|---|
+| Face count | Exactly one in the complete current detector result |
+| YuNet confidence | At least `0.85` |
+| Native eye distance | At least `48` pixels, measured before model alignment |
+| Geometry | Finite, positive box wholly inside the filled image; all five marks inside that box; matching native frame |
+| Yaw bins | Existing five-mark estimate: front `abs(yaw) <= 15` degrees; left and right `15 < abs(yaw) <= 40`, signed by the same eye-line/nose projection |
+| Closer | A front observation with eye distance at least `1.4` times the first accepted front-seat observation; that reference never changes |
+| Capture freshness | Original capture at most `1.2` seconds old, checked again after inference; strictly increasing capture sequence and time |
+
+Yaw is an uncalibrated landmark proxy, not a physical head-angle
+measurement. Turning the head cannot establish the closer distance.
+An unavailable measurement is never an accepted observation.
+
+**One bounded recipe.** Eyes reserves the exact attempt first. Voice must
+finish the entire approved notice and receive the matching cue acknowledgement
+before `Begin`. A queued `Begin` reports `admission_pending`; the first
+eligible observation records the actual admission timestamp separately.
+The current runtime asks for nine immutable 128-value unit prints, in order:
+
+1. Two front-seat anchors after the notice.
+2. The single closer cue, completed in playback, then three front-closer
+   anchors satisfying the fixed size change.
+3. The single complete turn line, "Now turn your head a little to the left…
+   and to the right. Perfect!", then two left and two right anchors. These
+   belong to the already established closer phase; side eye distance does
+   not establish another distance.
+4. A new in-view side observation and a later front observation, the
+   look-away and look-back evidence. They are observations without additional
+   spoken cue tickets. Losing the camera/candidate does not count as looking
+   away and back. Motion wholly during a cue's playback does not count and
+   can leave the trial waiting.
+5. Exactly three new front verification prints against the frozen anchors:
+   the new bank for a new identity, or the original stored bank for an
+   existing identity, including its first setup after v1 import.
+   Each one's maximum anchor cosine must be at least `0.50` and at least
+   `0.15` above the best print of every other known identity. The target's
+   own old prints are excluded from that competitor calculation. A complete
+   gallery with no other identity has no margin comparator; an unavailable
+   gallery does not get that exception.
+
+Print acquisitions are at least `0.5` seconds apart. Held prints, repeated
+frames and a best-three selection are refused. Each score is checked using
+the stored float32 values promoted separately to float64, without rounding
+or an epsilon at the margin. The shared proof accepts only 8–10 anchors
+covering all three yaw bins and both distances; it does not require six
+yaw-by-distance cells. A failed verification does not silently restart the
+triple. After three minutes without progress the journal records a typed
+stall reason; no timer can complete the setup.
+
+**One durable owner.** Voice supplies an attempt, never a new person's ID.
+Eyes returns the authoritative binding and allocates a stable ID for a new
+person. `display_name` is optional: declining a name does not block face
+setup and an ID is never substituted for a human name. Existing IDs survive
+re-enrollment. All v2 mutations run on one bounded writer thread with eight
+queued work slots and at most four pending socket callers.
+
+For every existing identity, Eyes binds `verification_bank` to a digest of
+its stored ordered anchors and identity revision. An imported v1 identity
+keeps its original 1–5 prints and revision `0`; a v2-created identity keeps
+its first 8–10-print setup bank. All three new
+verification prints must match that bank; the newly observed coverage prints
+cannot substitute for it. First setup of an import and every redo keep the
+stable ID, identity revision, anchors, spares and metadata unchanged. A face
+recognized at the trial's `0.395` bar must still pass the separate `0.50`/`0.15`
+verification rules. Previously overwritten imported banks or receipts without
+the original bank are refused, without automatic migration or rewriting.
+The canonical v1 file remains untouched.
+
+Corrected Voice rejects an Existing reservation without a matching target and
+original bank before checkpointing or capture, and retains the returned ticket
+for cancellation, including uncertain acknowledgements. Older Voice rejects
+the revision-0 bank binding. Imported setup therefore needs corrected Eyes and
+Voice; neither compatibility path falls back to enrollment without the bank.
+
+The version-2 gallery is `<people path>.required-face-v2`, capped at 2 MiB,
+with at most 20 people, ten anchors and ten spares per person, and 128 retained
+attempt receipts. Each receipt keeps its own fresh coverage coefficients
+separately from the recognition bank. Both receipt count and byte capacity
+fail closed; no earlier receipt or bank is evicted to make room. On first use
+it validates/imports the v1 gallery, capped at 256 KiB, and pins its source
+bytes. Ordinary operations leave that canonical v1 file unchanged; durable
+forget is the journaled exception below. During the entire v2 runtime,
+legacy enrollment, photo, visit and periodic gallery writes are
+fenced; they cannot race the sidecar owner or overwrite its stable IDs.
+
+`Release` accepts only the exact completed binding and durable receipt ID.
+Its acknowledgement frees that completion reservation for a later explicit
+`Existing` attempt; it deletes neither the identity nor its proof history.
+An exact retry is idempotent, including after an uncertain same-authority
+write. A stale binding, wrong receipt ID or old authority is refused. Local
+pause/recovery queries the same attempt instead of releasing it. A new
+verification attempt still requires the complete notice, cues and fresh
+evidence.
+
+The sidecar owns durable privacy/reset generations. Startup advances its
+privacy generation before publishing `State`; this is distinct from a
+microphone hold number and from the Voice attempt's boot. Privacy revocation
+immediately suppresses capture and stale replies. Each write checks its
+current generation and permission immediately before rename, holding that
+permit through directory sync. A write already holding the permit precedes
+revocation; a queued write is not a completed write. Counter exhaustion
+fails closed.
+
+An uncertain ordinary commit withholds readiness. `Query` can reconcile
+only the known original or attempted digest under the same authority. If
+the original reservation survived, the writer retries its retained staged
+proof and original receipt ID; if the new file survived, it returns that
+receipt. Unknown file drift is refused. An uncertain authority transition
+instead requires reopening the sidecar and a fresh durable advance; it must
+not republish an assumed old generation. Only the writer's durable receipt
+can produce `Verified`.
+
+Typed Voice forget keeps its kernel-qualified `required_face_v1` endpoint.
+The app's existing legacy forget request is also accepted, only from
+`lamp-cloud.service` running as `lampos`. It resolves a unique name, alias or
+stable ID in the current inventory and uses the same off-thread writer. No
+fresh face or camera grant is needed for this authenticated app erasure.
+Other legacy mutations stay refused. Immediate revocation clears capture and
+known projections; only the matching durable writer reply can report success.
+Unavailable inventory, ambiguous lookup, full queue and storage failure are
+refusals. The app retains the stable identity and `name_id_free` metadata needed
+for its existing memory-removal flow.
+
+Forget removes the target's sidecar row, templates, spares, receipts and
+reservation, its canonical v1 identity, and matching searchable set-aside
+records. Unrelated identities, their IDs and verification banks remain.
+A transient erasure journal records the sanitized surviving canonical state
+and hashed matching obligations before the canonical write. Pending erasure
+withholds recognition and ordinary writes, including after restart. Recovery
+accepts only the recorded before/after source states and completes the durable
+writes before readiness. Each rename reacquires its authority fence; storage
+work does not hold the foreground revocation lock throughout the operation.
+Unsearchable records or failed cleanup leave erasure pending and unavailable.
+
+Completion advances the pinned canonical source digest and removes the
+transient erasure hashes; it retains no per-person tombstone. Surviving
+canonical identities receive their existing explicit IDs so name-based ID
+allocation cannot shift after a deletion. The reset generation contributes to
+the namespace for newly generated identities. Older strict readers refuse a
+pending erasure field. Old per-person tombstone sidecars remain refused without
+automatic migration. Unrelated source drift is still refused.
+
+The private typed `inspect_target` operation reads the full durable inventory
+by the saved target digest. It runs on the existing writer, with no camera
+grant or face observation, and includes pending reservations and retained
+receipts as well as live identities. The reply echoes a fresh query token and
+target with current authority, revision and presence. A released reservation
+does not imply an erased identity. Canonical/sidecar drift, a pending erasure,
+uncertain storage, stale generation or exhausted queue returns unavailable,
+never absence. A fresh generation permit follows storage inspection and the
+foreground checks it again before delivery. This uses the same authenticated
+Voice endpoint and four-pending-socket limit; it adds no public event, model
+tool, camera access or deletion ledger.
+
+Voice uses the authenticated target read to reconcile its retained v2 setup
+owner/receipt checkpoint. Its receipt-bound notification guard stays intact;
+neither a legacy mailbox message nor a name lookup can authorize cleanup.
+The [checkpoint transaction](onboarding.md#required-face-checkpoint-erasure)
+has its own crash recovery and two exact-head privacy reads. The trial stays
+off pending those reads and the existing run approval.
+
+External retained copies and opaque identifying root metadata are outside the
+store's scoped erasure. Under the [owner-confirmed trial erasure policy](https://github.com/autonomous-ai/lampOS/pull/9013#issuecomment-7267794462),
+the lamp holder must erase the participant's identifying records from every
+retained trial copy as well. Keep only aggregates and a non-identifying erasure
+record; never restore an erased snapshot or its old legacy data. The product
+operation preserves opaque root additive metadata rather than guessing which
+person it belongs to. See [the trial erasure procedure](setup-required-face-trial.md#retention-decision-and-rollback).
+This is scoped logical erasure, not forensic storage erasure.
+
+**Recognition after setup.** The runtime recognizes against the complete
+imported-v1 plus v2 snapshot, using a frozen `0.395` maximum-print threshold
+for this trial. This is First's [29 November trial setting](https://github.com/autonomous-ai/lampOS/issues/8971#issuecomment-7254559663),
+applied to the complete v2 snapshot, including imported identities. The legacy
+reader retains `SAME_PERSON = 0.363` when the switch is off. The stricter
+`0.50`/`0.15` rules above remain setup verification rules. A new print uses the
+same trial geometry/native path.
+Each retained required-face frame carries the unchanged permission hold sampled
+around its camera dequeue; later processing cannot assign a newly granted hold.
+This additional binding is exclusive to the trial runtime. Existing face readers
+keep their original processing-time permission checks with the trial on or off.
+Recognition requires the driver's original host-monotonic capture time to
+be after the runtime's most recent observed permission/generation change,
+not in the future, and at most 1.2 seconds old. Unknown timestamp domains
+are unavailable. These checks run before and after inference. A result that
+ages out with unchanged authority cancels that capture attempt and clears
+its observation while preserving the durable gallery for later fresh looks.
+Permission/generation changes still revoke the foreground snapshot.
+Fresh `Who` exposes a stable ID with an optional display name. Legacy List
+and ListWaiting expose only actual names, never an anonymous ID inventory.
+Beside `--known-file`, `-required-face-v2` contains a strict
+`required_face_known_v2` observation with the actual kernel clock ID,
+camera lineage and original capture time. A short same-candidate hold never
+renews that timestamp. Its projection also requires the original runtime
+generation and permission hold: revoke-and-regrant, a changed camera epoch
+or unavailable storage clears the file even if the camera is permitted
+again. Main checks this after polling and before returning Who/list.
+A missing name stays absent; this observation says
+neither who is speaking nor that the person is live. See the exact
+[local wire contract](msgs.md#required-face-local-contract-8971-not-a-bus-topic).
+
+Disk sync is off the camera loop, but the inherited socket reader can wait
+up to 200 ms per accepted caller, and alignment/SFace inference still runs
+in the frame path. These are not measured feedback/readiness latencies.
+Generated fixtures cover the recipe, numerical boundaries, source continuity,
+revocation and recovery; their execution status belongs to the change's
+validation record. No first-use, repeated-use, slow-storage or ARM64 lamp
+timing is claimed by this documentation.
 
 ## Who is there
 
@@ -2610,6 +2860,98 @@ sends it. With the yes, the read is
 the full seems read as before. With the switch off and no yes, no read
 runs, as before. Every other face, or no read, leaves it out: unknown,
 not away.
+
+### The camera stream: `camera/image` (`LAMP_EYES_CAMERA_IMAGE=on`, #9416)
+
+So that any program on the lamp can follow what the camera sees, the way a
+ROS program follows an image topic, without opening the camera the eyes
+own: a new vision program, a recorder, or the developer kit's bridge (to
+come), which streams the file to a laptop as `camera/jpeg`. Off unless set, and no
+product unit sets it: a developer turns it on with a drop-in on the eyes'
+unit. It needs `LAMP_BUS=on` too (every eyes unit sets it); without the
+bus the journal says so once and nothing is written. Code:
+`crates/eyes/src/camera_image.rs`.
+
+- **The file.** While the camera is open, its newest frame, as the camera
+  made it (MJPEG, never decoded or encoded for this), replaces
+  `/run/lampos-eyes/camera.jpg` at most every 250 ms: written beside it
+  (`camera.jpg.new`) and renamed over it, so a reader gets one whole frame
+  or the one before, never part of one. Mode 0640, set whatever the umask:
+  the eyes' user and the `lampos` group may read it, nobody else. It is the
+  camera's own size: 1280 by 960 in the product (`--full-look`; 320 by 240
+  while it falls back after a failed open at that size), 320 by 240
+  without a full look, 640 by 480 or 1280 by 720 while a computer's fast
+  stream runs. Only a whole JPEG with its own Huffman tables
+  (`kept::whole_jpeg`, the sight file's check) is kept; one that isn't is
+  passed over and the journal says so once, until a frame goes again. The
+  file always holds the newest frame: read it when the message comes.
+- **The topic.** After each new frame, `camera/image` says
+  `lamp_msgs::ImageRef`, declared as lamp-msgs declares it (latest, every
+  500 ms): `path` (the file's absolute path), `width` and `height` (from
+  the frame's own header), `encoding` `jpeg`, and `stamp` (when the camera
+  captured it: the driver's monotonic timestamp taken onto the wall clock,
+  in seconds since 1970). Each message is good for 2 s, as the faces' are.
+  At most four a second: with the camera's ten frames a second, one comes
+  within the declared 500 ms unless a look between two reads runs past
+  about 250 ms (the frames are read on the look's thread; not measured on a
+  lamp). The
+  publisher is kept alive while the camera is shut, so a subscriber sees
+  the topic late, not its source gone.
+- **The camera closed** (not permitted, failed, reopened at another size):
+  the file, and anything left beside it, is removed at once, with the sight
+  file, and nothing is said until the next frame, which goes as soon as it
+  comes. A removal that fails is tried again at every turn of the eyes
+  until it works. The eyes' runtime folder is emptied when they stop. So
+  the stream follows the camera's own rule ("When the camera is open"): it
+  runs while the microphone may listen, and a mute ends it.
+- **Only under the permission it was read under** (#9426). Each frame
+  carries the permission's hold from its read (the same on both sides of
+  its dequeue, as the frame link's; a frame read across a change carries
+  none and is passed over). The hold is asked again before the write,
+  before the rename and before the message: a hold that has ended, or been
+  given again as another, at any of them leaves nothing of that frame, nor
+  of the one before it, beside the file or in place, and nothing is said.
+  At every turn the eyes also remove a frame kept under a hold that has
+  since ended or changed. What this can't undo: a reader that opened the
+  file before its removal keeps what it read, and a hold that ends between
+  the last ask and the message itself lets that one message out, naming a
+  file the next turn removes.
+- **A failed write.** A frame written in part, or not put in place (a full
+  memory folder, a rename that fails), is removed from beside the file at
+  once; the frame before it stays in place while the camera is open. If
+  that removal fails too, it is tried again at every turn, and whatever
+  was written under a hold, in place or beside, said or not, even before
+  the stream's first frame was said, goes at the first turn after that
+  hold ends or changes.
+- **Its cost.** No decode and no encode: a header read, one write of the
+  frame into memory (tmpfs), a mode set, a rename, and one small message,
+  at most four times a second. The sight file and the looks are unchanged.
+- **Where the sight file comes from, for comparison.** `--sight-file`
+  (`/run/lampos-eyes/sight.jpg` in the product) is written at each look
+  (every 250 ms with a face in view, 500 ms while one sits still with
+  `--steady-rate on`, 600 ms with nobody there), mode 0600, at most 64 KiB:
+  in the product a 320-across JPEG encoded from the look's own picture
+  (`--sight-from-look on`); without a full look the camera's own 320 by 240
+  frame; with a full look and without that flag, the frame decoded, shrunk
+  and encoded again (`full_look::working`).
+  With nobody there it comes 600 ms apart, more than the topic's 500 ms,
+  and it is the voice's private file, so the stream keeps a file of its
+  own rather than share it.
+- **Not shown on a lamp yet:** host tests only
+  (`camera_image::tests`: a frame said on a temporary bus root with its file
+  renamed into place at 0640 and decodable, the next held for 250 ms, a cut
+  frame not said, the file gone at a close; with the switch off or the bus
+  off, nothing declared, written or said; a failed rename leaving nothing
+  beside the file, at once and after the close; a failed removal tried
+  again each turn; a first write whose rename and removal both fail, its
+  frame gone at the first turn after the permission is taken back and
+  given again (a real permission socket), and a leftover beside a frame in
+  place gone at the next turn under one hold; the hold ended or changed before the write, before the
+  rename or before the message, and at a turn, leaving nothing and saying
+  nothing; and `kept::tests` for the same at the file's level). On a lamp, `lamp-bus tap
+  camera/image` should show a message at least every 500 ms, the file at its
+  path should decode as a JPEG of that moment, and the eyes' ten-second line
+  should show no change in their time a look.
 
 ### Who counts as someone at the lamp (`LAMP_FACES_AT_DESK_ONLY=on`)
 

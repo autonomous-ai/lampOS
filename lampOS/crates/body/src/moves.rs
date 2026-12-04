@@ -369,19 +369,39 @@ fn asked(datagram: &[u8]) -> Option<(serde_json::Value, Asker)> {
     Some((message.sent, asker))
 }
 
-/// At most this many times a run a sent move takes the place of one of the
-/// same name; past it, a changed move is refused until the body restarts.
-pub const MOST_REPLACED: usize = 64;
+/// At most this many bytes a run the sent moves replaced by changed ones of
+/// the same name leave in memory ([`left`]; #8999: about 1,650 changes of
+/// the largest move, 251 frames); past it, a changed move is refused until
+/// the body restarts.
+pub const MOST_REPLACED_BYTES: usize = 4 * 1024 * 1024;
+
+/// How lamp-body begins the journal line and the `body/gesture` why of a
+/// move it refused as it read it (#8999): lamp-control knows the refusal
+/// by it, the newest of that name sent.
+pub const REFUSED: &str = "a move this body cannot play";
+
+/// A datagram's mark, told with its refusal on `body/gesture` (`mark`) so
+/// its sender knows which of its sends of that name was refused, not only
+/// the name (Reviewer-three's P2 on #9044): FNV-1a over its bytes, as hex.
+pub fn mark(datagram: &[u8]) -> String {
+    let hash = datagram
+        .iter()
+        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+            (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3)
+        });
+    format!("{hash:016x}")
+}
 
 /// Moves a skill sent whole on the mood socket, one a name: the same move
 /// sent again plays what was kept, and a changed one of the same name (a
-/// skill edited and reloaded) takes its place, at most [`MOST_REPLACED`]
-/// times a run (a replaced move stays in memory, as it may still be
-/// playing). A name a `--moves` file holds is refused ([`Sent::besides`]).
+/// skill edited and reloaded) takes its place, while the replaced ones hold
+/// at most [`MOST_REPLACED_BYTES`] a run (a replaced move stays in memory, as
+/// it may still be playing). A name a `--moves` file holds is refused
+/// ([`Sent::besides`]).
 #[derive(Debug, Default)]
 pub struct Sent {
     kept: Vec<&'static Clip>,
-    replaced: usize,
+    replaced_bytes: usize,
     files: Vec<&'static str>,
     /// The base's yaw reach a move is held to; none is [`YAW_REACH_DEFAULT`].
     yaw_reach: Option<u16>,
@@ -478,20 +498,24 @@ impl Sent {
                 sent.name
             ));
         }
-        if same_name.is_some() && self.replaced >= MOST_REPLACED {
+        if let Some(at) = same_name
+            && self.replaced_bytes + left(self.kept[at]) > MOST_REPLACED_BYTES
+        {
             return Err(format!(
-                "move {:?}: sent moves were changed {MOST_REPLACED} times already, none changed again until the body restarts",
-                sent.name
+                "move {:?}: sent moves changed already hold {} KB, none changed again until the body restarts",
+                sent.name,
+                MOST_REPLACED_BYTES / 1024
             ));
         }
         // ponytail: a replaced move stays in memory (it may still be
-        // playing; at most 7 KB each, 64 a run); own the frames (`Arc`)
-        // if skills must be edited more than that in one run.
+        // playing; at most about 2.5 KB each, 251 frames, and 4 MiB of
+        // replaced moves a run); own the frames (`Arc<Clip>`) if skills
+        // must be edited more than that in one run.
         let clip = keep(sent);
         match same_name {
             Some(at) => {
+                self.replaced_bytes += left(self.kept[at]);
                 self.kept[at] = clip;
-                self.replaced += 1;
             }
             None => self.kept.push(clip),
         }
@@ -675,6 +699,12 @@ pub fn check_reach(file: &Move, reach: &Reach) -> Result<(), String> {
     Ok(())
 }
 
+/// What a replaced clip leaves in memory, counted against
+/// [`MOST_REPLACED_BYTES`]: its frames and its name.
+fn left(clip: &Clip) -> usize {
+    size_of_val(clip.frames) + clip.name.len()
+}
+
 /// A checked move as a clip that lasts as long as the body.
 fn keep(file: Move) -> &'static Clip {
     Box::leak(Box::new(Clip {
@@ -687,6 +717,15 @@ fn keep(file: Move) -> &'static Clip {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A refusal's mark is FNV-1a 64 of the datagram's bytes (#8999): the
+    /// published vectors, so lamp-control and a kit's own hash agree.
+    #[test]
+    fn a_datagrams_mark_is_its_fnv_1a_hash() {
+        assert_eq!(mark(b""), "cbf29ce484222325");
+        assert_eq!(mark(b"a"), "af63dc4c8601ec8c");
+        assert_eq!(mark(b"foobar"), "85944171f73967e8");
+    }
 
     /// Twelve's P1 on #8983: with the switch on and no map (every product lamp until its file ships) an app's far move (a yaw
     /// sway of 600) is refused at the door and as it is taken, with the reach in the words, as before the switch; with the map
@@ -807,6 +846,32 @@ mod tests {
             "{{\"name\":\"{name}\",\"step_ms\":50,\"frames\":[{}]}}",
             frames.join(",")
         )
+    }
+
+    /// The largest move a body takes, sent whole: 251 frames 40 ms apart
+    /// (10 s), all at nothing but the middle one, 10 or 11 counts of head
+    /// pitch by `n`, so that each `n` after another is a change.
+    fn largest(name: &str, n: usize) -> String {
+        let peak = format!("[{},0,0,0,0]", 10 + n % 2);
+        let mut frames = vec!["[0,0,0,0,0]"; 251];
+        frames[125] = &peak;
+        format!(
+            "{{\"move\":{{\"name\":\"{name}\",\"step_ms\":40,\"frames\":[{}]}}}}",
+            frames.join(",")
+        )
+    }
+
+    /// #8999's done-when: a skill's move edited and sent again 1,000 times
+    /// in one run is taken each time, even the largest move a body takes.
+    #[test]
+    fn a_thousand_changes_of_the_largest_move_are_taken() {
+        let mut sent = Sent::default();
+        sent.take(largest("edited", 0).as_bytes()).unwrap().unwrap();
+        for n in 1..=1_000 {
+            let taken = sent.take(largest("edited", n).as_bytes()).unwrap();
+            assert!(taken.is_ok(), "{n}: {taken:?}");
+        }
+        assert_eq!(sent.replaced_bytes, 1_000 * (251 * 10 + "edited".len()));
     }
 
     #[test]
@@ -1172,20 +1237,28 @@ mod tests {
         assert!(why.contains("64 moves of other names"), "{why}");
         assert!(sent.take(datagram.as_bytes()).unwrap().is_ok());
         assert_eq!(sent.kept.len(), MOST_MOVES);
-        // Changed again and again, a move is changed 64 times a run and then
-        // refused with why; what was kept last still plays.
-        let changed =
-            |n: i16| datagram.replace("[40,0,0,0,0]", &format!("[{},0,0,0,0]", 30 + n % 2));
+        // Changed again and again, a move is changed until the moves it
+        // replaced would hold more than 4 MiB, then refused with why; what was
+        // kept last still plays. The first change replaces the small wiggle
+        // kept now, each after it the largest move.
+        let held = sent.replaced_bytes;
+        let small = left(sent.take(datagram.as_bytes()).unwrap().unwrap());
         let mut n = 0;
         let why = loop {
-            match sent.take(changed(n).as_bytes()).unwrap() {
+            match sent.take(largest("wiggle", n).as_bytes()).unwrap() {
                 Ok(_) => n += 1,
                 Err(why) => break why,
             }
         };
-        assert!(why.contains("changed 64 times"), "{why}");
-        assert_eq!(sent.replaced, MOST_REPLACED);
-        assert!(sent.take(changed(n - 1).as_bytes()).unwrap().is_ok());
+        assert!(why.contains("4096 KB"), "{why}");
+        let big = 251 * 10 + "wiggle".len();
+        assert_eq!(n, 1 + (MOST_REPLACED_BYTES - held - small) / big);
+        assert!(sent.replaced_bytes <= MOST_REPLACED_BYTES);
+        assert!(
+            sent.take(largest("wiggle", n - 1).as_bytes())
+                .unwrap()
+                .is_ok()
+        );
         // A name a --moves file holds is refused with why.
         const WIGGLE: Clip = Clip {
             name: "wiggle",

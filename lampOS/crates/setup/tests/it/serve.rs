@@ -73,6 +73,7 @@ impl Root {
             agent_group_file: self.0.join("etc/group"),
             agent_folder: self.0.join("run/lampos-agent"),
             monitor_dropin: self.0.join("etc/lamp-peek.service.d/monitor.conf"),
+            monitor_kept: self.0.join("var/lib/lampos-peek/turns.jsonl"),
             auto_update_off: self.0.join("etc/auto-update-off"),
             consent: self.0.join("var/consent"),
             privacy_light: self.0.join("var/light/privacy.json"),
@@ -1928,6 +1929,7 @@ fn setup_starts_with_both_files_one_version_ahead() {
         .arg(&config)
         .arg("--plan")
         .arg(&plan_file)
+        .env(lamp_setup::reset::ROOT_ENV, &root.0)
         .output()
         .unwrap();
     assert!(out.status.success(), "{out:?}");

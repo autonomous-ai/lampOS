@@ -285,6 +285,10 @@ struct Units<'a> {
 }
 
 impl change::Systemd for Units<'_> {
+    fn active(&mut self, _unit: &str) -> Result<bool, String> {
+        Ok(true)
+    }
+
     fn systemctl(&mut self, args: &[&str]) -> Result<(), String> {
         let held = self.records.lock().is_err();
         self.calls.push((args.join(" "), held));
@@ -345,22 +349,23 @@ fn off_holds_the_update_lock_and_restarts_before_the_reply() {
         at: Box::new(|_| Vec::new()),
     };
     let off = r#"{"control": false}"#;
-    // None there: not this path.
+    // None there: still selected under the lock, but no service work.
     let mut units = Units {
         records: &records,
         calls: Vec::new(),
         stop_fails: false,
     };
-    assert!(
-        change::close_before_answer(off, &config, true, &records, &mut ears, &mut units).is_none()
-    );
+    let (reply, done) =
+        change::close_before_answer(off, &config, true, &records, &mut ears, &mut units).unwrap();
+    assert_eq!(reply, json!({"done": {"on": false}}));
+    assert!(!done.unwrap().restart_control);
     assert!(units.calls.is_empty());
     answer(r#"{"control": true}"#, &config, true);
     // Without --enable, not this path either.
     assert!(
         change::close_before_answer(off, &config, false, &records, &mut ears, &mut units).is_none()
     );
-    // On isn't this path.
+    // An unchanged On is handled here too, without restarting.
     assert!(
         change::close_before_answer(
             r#"{"control": true}"#,
@@ -370,7 +375,7 @@ fn off_holds_the_update_lock_and_restarts_before_the_reply() {
             &mut ears,
             &mut units
         )
-        .is_none()
+        .is_some()
     );
     let (reply, done) =
         change::close_before_answer(off, &config, true, &records, &mut ears, &mut units).unwrap();
@@ -471,7 +476,7 @@ fn the_agent_off_is_closed_before_the_reply_and_developer_off_takes_it_too() {
         calls: Vec::new(),
         stop_fails: false,
     };
-    // None there: not this path. On is not this path.
+    // None there: still selected under the lock, but no service work. On is not this path.
     assert!(
         change::close_before_answer(off, &config, true, &records, &mut ears, &mut units).is_none()
     );
@@ -937,6 +942,127 @@ fn the_dev_monitor_starts_once_unlocked_and_stops_before_the_reply() {
     let _ = fs::remove_dir_all(folder);
 }
 
+/// systemd as the dev monitor's Off drives it, noting at each call
+/// whether lamp-peek's kept turns were still there.
+struct Watching<'a> {
+    kept: &'a std::path::Path,
+    calls: Vec<(String, bool)>,
+    stop_fails: bool,
+}
+
+impl change::Systemd for Watching<'_> {
+    fn systemctl(&mut self, args: &[&str]) -> Result<(), String> {
+        self.calls.push((args.join(" "), self.kept.exists()));
+        if self.stop_fails && args[0] == "stop" {
+            return Err("exit status: 1".into());
+        }
+        Ok(())
+    }
+}
+
+/// #9211, the first builder's condition: the owner's Off removes
+/// lamp-peek's kept turns, and the `.new` beside them, at once, but only
+/// once lamp-peek stopped (its stop writes the turns over since its last
+/// look). A stop that fails leaves them to lamp-peek's next start; a
+/// removal that fails is said, never claimed. Root's unit may write the
+/// folder, and the product's path is lamp-peek's.
+#[test]
+fn the_dev_monitor_off_removes_the_kept_turns_after_lamp_peek_stopped() {
+    let root = Root::new();
+    let config = root.config();
+    let (folder, records) = records_folder("peek-kept");
+    let kept = config.monitor_kept.clone();
+    let kept_new = kept.with_extension("jsonl.new");
+    let keep = || {
+        fs::create_dir_all(kept.parent().unwrap()).unwrap();
+        fs::write(&kept, "{}\n").unwrap();
+        fs::write(&kept_new, "{}\n").unwrap();
+    };
+    let mut ears = Script {
+        now: 0,
+        at: Box::new(|_| Vec::new()),
+    };
+    let off = r#"{"monitor": false}"#;
+    answer(r#"{"monitor": true}"#, &config, true);
+    keep();
+    let mut units = Watching {
+        kept: &kept,
+        calls: Vec::new(),
+        stop_fails: false,
+    };
+    let (reply, done) =
+        change::close_before_answer(off, &config, true, &records, &mut ears, &mut units).unwrap();
+    // Still there at the stop, gone after it.
+    assert_eq!(
+        units.calls,
+        vec![
+            ("daemon-reload".to_owned(), true),
+            ("stop lamp-peek.service".to_owned(), true)
+        ]
+    );
+    assert!(!kept.exists() && !kept_new.exists());
+    assert_eq!(reply, json!({"done": {"on": false, "closed": true}}));
+    assert_eq!(
+        done.unwrap().said,
+        "the dev monitor is off; lamp-peek stopped"
+    );
+    // A stop that fails: lamp-peek may still write them, so they stay.
+    answer(r#"{"monitor": true}"#, &config, true);
+    keep();
+    let mut failing = Watching {
+        kept: &kept,
+        calls: Vec::new(),
+        stop_fails: true,
+    };
+    let (reply, _) =
+        change::close_before_answer(off, &config, true, &records, &mut ears, &mut failing).unwrap();
+    assert_eq!(
+        reply,
+        json!({"done": {"on": false, "closed": false, "note": change::MONITOR_MAY_STAY_OPEN}})
+    );
+    assert!(kept.exists());
+    // A removal that fails (a folder where the file is) is said.
+    fs::remove_file(&kept).unwrap();
+    fs::create_dir_all(kept.join("in-the-way")).unwrap();
+    answer(r#"{"monitor": true}"#, &config, true);
+    let mut units = Watching {
+        kept: &kept,
+        calls: Vec::new(),
+        stop_fails: false,
+    };
+    let (reply, done) =
+        change::close_before_answer(off, &config, true, &records, &mut ears, &mut units).unwrap();
+    assert_eq!(
+        reply,
+        json!({"done": {"on": false, "closed": true, "note": change::MONITOR_KEPT_STAYS}})
+    );
+    assert!(done.unwrap().said.starts_with(
+        "the dev monitor is off; lamp-peek stopped; its kept turns could not be removed"
+    ));
+    assert!(!kept_new.exists());
+    // The product's: lamp-peek's file, in a folder root's unit may write
+    // and the reset wipes.
+    let own: lamp_setup::serve::Config =
+        serde_json::from_str(include_str!("../fixtures/serve-own-page.json")).unwrap();
+    assert_eq!(own.monitor_kept, std::path::Path::new(change::MONITOR_KEPT));
+    let unit = include_str!("../../../deploy/product/lamp-setup-change@.service");
+    assert!(
+        unit.lines()
+            .any(|line| line.starts_with("ReadWritePaths=")
+                && line.contains(" -/var/lib/lampos-peek"))
+    );
+    let plan: serde_json::Value =
+        serde_json::from_str(include_str!("../fixtures/reset-plan-product.json")).unwrap();
+    assert!(
+        plan["wipe"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|wiped| wiped == "/var/lib/lampos-peek")
+    );
+    let _ = fs::remove_dir_all(folder);
+}
+
 /// A person's key saved or removed (#8710, the lead's call, 26 Nov): the
 /// voice restarts to take it after 1 s of quiet, not an update's 45 s, so
 /// the next words already go the new way; never in a turn. At rest: the
@@ -1228,4 +1354,285 @@ fn a_phonon_choice_restarts_lamp_phonon_then_the_voice_once_quiet() {
         vec![("try-restart lamp-voice.service".to_owned(), true)]
     );
     let _ = fs::remove_dir_all(folder);
+}
+
+#[test]
+fn developer_kit_change_holds_lock_through_all_parts_and_never_reports_partial_success() {
+    let root = Root::new();
+    let config = root.config();
+    let paths = lamp_update::developer::Paths::new(&config.control_dropin);
+    fs::create_dir_all(&paths.units).unwrap();
+    fs::write(paths.units.join(lamp_update::developer::BRIDGE), "unit").unwrap();
+    let (folder, records) = records_folder("kit");
+    let mut units = Units {
+        records: &records,
+        calls: Vec::new(),
+        stop_fails: false,
+    };
+    let mut ears = idle();
+    let held = records.lock().unwrap();
+    let refused = change::close_before_answer(
+        "{\"control\":true}",
+        &config,
+        true,
+        &records,
+        &mut ears,
+        &mut units,
+    )
+    .unwrap()
+    .0;
+    assert_eq!(refused, json!({"refused": change::CLOSE_INSTALLING}));
+    assert!(!config.control_dropin.exists());
+    assert!(units.calls.is_empty());
+    drop(held);
+    let reply = change::close_before_answer(
+        "{\"control\":true}",
+        &config,
+        true,
+        &records,
+        &mut ears,
+        &mut units,
+    )
+    .unwrap()
+    .0;
+    assert!(reply.get("done").is_some(), "{reply}");
+    assert!(units.calls.iter().all(|(_, locked)| *locked));
+    assert_eq!(
+        units
+            .calls
+            .iter()
+            .filter(|(c, _)| c == "restart lamp-tasks.service")
+            .count(),
+        1
+    );
+    units.stop_fails = true;
+    let reply = change::close_before_answer(
+        "{\"control\":false}",
+        &config,
+        true,
+        &records,
+        &mut ears,
+        &mut units,
+    )
+    .unwrap()
+    .0;
+    assert!(reply.get("refused").is_some(), "{reply}");
+    assert!(paths.pending.exists());
+    let _ = fs::remove_dir_all(folder);
+}
+
+#[test]
+fn connect_sdk_on_off_toggles_the_running_bridge_and_the_same_choice_as_organisers() {
+    use std::collections::BTreeMap;
+    struct Running<'a> {
+        records: &'a lamp_update::records::Records,
+        states: BTreeMap<String, bool>,
+        calls: Vec<String>,
+    }
+    impl change::Systemd for Running<'_> {
+        fn active(&mut self, unit: &str) -> Result<bool, String> {
+            assert!(self.records.lock().is_err());
+            Ok(self.states[unit])
+        }
+        fn systemctl(&mut self, args: &[&str]) -> Result<(), String> {
+            assert!(self.records.lock().is_err());
+            self.calls.push(args.join(" "));
+            match args {
+                ["stop", unit] => {
+                    self.states.insert((*unit).into(), false);
+                }
+                ["restart", unit] => {
+                    self.states.insert((*unit).into(), true);
+                }
+                ["try-restart", _] | ["daemon-reload"] => {}
+                _ => panic!("unexpected {args:?}"),
+            }
+            Ok(())
+        }
+    }
+    let root = Root::new();
+    let config = root.config();
+    let paths = lamp_update::developer::Paths::new(&config.control_dropin);
+    fs::create_dir_all(&paths.units).unwrap();
+    fs::write(paths.units.join(lamp_update::developer::BRIDGE), "unit").unwrap();
+    // The former independent flag cannot keep the kit on after the app says Off.
+    let obsolete = root.0.join("etc/lampOS/kit/on");
+    fs::create_dir_all(obsolete.parent().unwrap()).unwrap();
+    fs::write(&obsolete, "on\n").unwrap();
+    let (folder, records) = records_folder("connect-kit-live");
+    let mut units = Running {
+        records: &records,
+        states: BTreeMap::from([
+            ("lamp-bridge.service".into(), false),
+            ("lamp-eyes.service".into(), true),
+            ("lamp-tasks.service".into(), true),
+            ("lamp-control.service".into(), true),
+        ]),
+        calls: Vec::new(),
+    };
+    let mut ears = idle();
+    let began = std::time::Instant::now();
+    for on in [true, false, true, false] {
+        units.calls.clear();
+        let line = json!({"control": on}).to_string();
+        let reply =
+            change::close_before_answer(&line, &config, true, &records, &mut ears, &mut units)
+                .unwrap()
+                .0;
+        assert!(reply.get("done").is_some(), "{reply}");
+        let paths = lamp_update::developer::Paths::new(&config.control_dropin);
+        assert_eq!(paths.enabled().unwrap(), on);
+        assert_eq!(units.states[lamp_update::developer::BRIDGE], on);
+        assert_eq!(units.calls.first().unwrap(), "stop lamp-bridge.service");
+        assert!(units.calls.contains(&"restart lamp-tasks.service".into()));
+        assert!(units.calls.contains(&"restart lamp-control.service".into()));
+        if on {
+            assert_eq!(units.calls.last().unwrap(), "restart lamp-bridge.service");
+            assert_eq!(
+                fs::read_to_string(&config.control_dropin).unwrap(),
+                change::CONTROL_DROPIN_TEXT
+            );
+        }
+    }
+    eprintln!(
+        "four Connect SDK toggles, synthetic systemd, request-to-done: {} us",
+        began.elapsed().as_micros()
+    );
+    fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn connect_sdk_on_without_a_bridge_unit_refuses_while_installation_holds_the_lock() {
+    let root = Root::new();
+    let config = root.config();
+    let records = lamp_update::records::Records::new(root.0.join("update"));
+    let paths = lamp_update::developer::Paths::new(&config.control_dropin);
+    assert!(!paths.installed());
+    let _installer = records.lock().unwrap();
+    let mut ears = idle();
+    let mut units = Units {
+        records: &records,
+        calls: Vec::new(),
+        stop_fails: false,
+    };
+    let (reply, done) = change::close_before_answer(
+        r#"{"control":true}"#,
+        &config,
+        true,
+        &records,
+        &mut ears,
+        &mut units,
+    )
+    .unwrap();
+    assert_eq!(reply, json!({"refused": change::CLOSE_INSTALLING}));
+    assert!(done.is_none());
+    assert_eq!(ears.now, 8 * S);
+    assert!(!config.control_dropin.exists());
+    assert!(!paths.pending.exists());
+    assert!(units.calls.is_empty());
+}
+
+#[test]
+fn connect_sdk_rechecks_installation_after_waiting_for_both_on_and_off() {
+    use std::{cell::RefCell, rc::Rc};
+    for on in [true, false] {
+        let root = Root::new();
+        let config = root.config();
+        if !on {
+            assert!(answer(r#"{"control":true}"#, &config, true).1.is_some());
+        }
+        let records = lamp_update::records::Records::new(root.0.join("update"));
+        let paths = lamp_update::developer::Paths::new(&config.control_dropin);
+        assert!(!paths.installed());
+        let installer = Rc::new(RefCell::new(Some(records.lock().unwrap())));
+        let letting = installer.clone();
+        let units_path = paths.units.clone();
+        let choice = config.control_dropin.clone();
+        let mut ears = Script {
+            now: 0,
+            at: Box::new(move |now| {
+                if now >= 3 * S && letting.borrow().is_some() {
+                    // The request must not change the choice during installation.
+                    assert_eq!(choice.exists(), !on);
+                    fs::create_dir_all(&units_path).unwrap();
+                    fs::write(units_path.join(lamp_update::developer::BRIDGE), "unit").unwrap();
+                    letting.borrow_mut().take();
+                }
+                Vec::new()
+            }),
+        };
+        // All services, including a just-started Bridge on Off, report active.
+        let mut units = Units {
+            records: &records,
+            calls: Vec::new(),
+            stop_fails: false,
+        };
+        let (reply, _) = change::close_before_answer(
+            &json!({"control": on}).to_string(),
+            &config,
+            true,
+            &records,
+            &mut ears,
+            &mut units,
+        )
+        .unwrap();
+        assert_eq!(ears.now, 3 * S);
+        assert!(installer.borrow().is_none());
+        assert_eq!(reply, json!({"done": {"on": on, "closed": !on}}));
+        let paths = lamp_update::developer::Paths::new(&config.control_dropin);
+        assert_eq!(paths.enabled().unwrap(), on);
+        assert_eq!(units.calls.first().unwrap().0, "stop lamp-bridge.service");
+        assert!(units.calls.iter().all(|(_, locked)| *locked));
+        assert!(
+            units
+                .calls
+                .iter()
+                .any(|(call, _)| call == "restart lamp-tasks.service")
+        );
+        assert_eq!(
+            units
+                .calls
+                .iter()
+                .any(|(call, _)| call == "restart lamp-bridge.service"),
+            on
+        );
+        assert!(!paths.pending.exists());
+        assert!(records.lock().is_ok());
+    }
+}
+
+#[test]
+fn legacy_connect_sdk_on_writes_and_restarts_under_one_lock_before_reply() {
+    let root = Root::new();
+    let config = root.config();
+    let records = lamp_update::records::Records::new(root.0.join("update"));
+    let mut units = Units {
+        records: &records,
+        calls: Vec::new(),
+        stop_fails: false,
+    };
+    let mut ears = idle();
+    let (reply, done) = change::close_before_answer(
+        r#"{"control":true}"#,
+        &config,
+        true,
+        &records,
+        &mut ears,
+        &mut units,
+    )
+    .unwrap();
+    assert_eq!(reply, json!({"done": {"on": true}}));
+    assert!(!done.unwrap().restart_control);
+    assert_eq!(
+        units.calls,
+        vec![
+            ("daemon-reload".into(), true),
+            ("restart lamp-control.service".into(), true)
+        ]
+    );
+    assert_eq!(
+        fs::read_to_string(&config.control_dropin).unwrap(),
+        change::CONTROL_DROPIN_TEXT
+    );
+    assert!(records.lock().is_ok());
 }

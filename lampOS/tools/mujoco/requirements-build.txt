@@ -1,0 +1,6 @@
+# Build the lamp model from the CAD (lamp/build_assets.py, once per image build) and run its tests: the run set plus the mesh tools.
+-r requirements.txt
+trimesh
+scipy
+fast-simplification
+networkx

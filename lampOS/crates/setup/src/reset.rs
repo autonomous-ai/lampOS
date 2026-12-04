@@ -24,10 +24,39 @@ use std::{
     process::Command,
 };
 
+mod engine_homes;
+mod logs;
 pub(crate) mod query;
 #[cfg(test)]
 mod skill_reset_tests;
 mod skill_staging;
+
+pub use engine_homes::{ENGINE_HOMES, forget_engine_homes, plan_engine_homes};
+pub use logs::{
+    COPY_JOURNAL, LOG_FOLDERS, LogStep, LogsForgotten, TEXT_LOGS, forget_logs, forget_logs_saying,
+    plan_logs,
+};
+
+/// Where every one of [`System`]'s code steps that removes files finds `/`
+/// (the agents', the engines' homes, the logs, the Store apps, the skills
+/// put on from a package and `/run`'s folders), for the tests that run the
+/// reset through the program (#8671's ARM64 run: with none, a test's reset
+/// emptied the CI host's own `/var/log`; Reviewer-four's P2 on #8671: the
+/// agents' step still took the host's `/`). Never set on a lamp: unset or
+/// empty, it is `/`.
+pub const ROOT_ENV: &str = "LAMP_SETUP_RESET_ROOT";
+
+/// [`ROOT_ENV`]'s folder, `/` when it is unset or empty.
+pub fn system_root() -> PathBuf {
+    std::env::var_os(ROOT_ENV)
+        .filter(|root| !root.is_empty())
+        .map_or_else(|| PathBuf::from("/"), PathBuf::from)
+}
+
+/// `path`, absolute on a lamp, under [`system_root`].
+fn under_system_root(path: &str) -> PathBuf {
+    system_root().join(path.trim_start_matches('/'))
+}
 
 /// The product plan's journal, read by Wi-Fi's restore of an old network
 /// ([`wifi_restore_allowed`]).
@@ -226,13 +255,17 @@ fn command(argv: &[String]) -> bool {
         && argv.iter().all(|arg| !arg.is_empty() && arg.len() <= 256)
 }
 
+/// The most paths a plan wipes: a bound on a mistaken plan, not a budget. 64 until lamp-peek's kept
+/// turns (#9211) made the product plan's 65th; 96 leaves room without letting a plan run away.
+pub const MOST_WIPES: usize = 96;
+
 impl Plan {
     pub fn check(&self) -> Result<(), String> {
         if !plain(&self.marker) || !plain(&self.journal) {
             return Err("the marker and the journal are absolute, plain paths".into());
         }
-        if self.wipe.is_empty() || self.wipe.len() > 64 {
-            return Err("a plan wipes 1 to 64 paths".into());
+        if self.wipe.is_empty() || self.wipe.len() > MOST_WIPES {
+            return Err(format!("a plan wipes 1 to {MOST_WIPES} paths"));
         }
         for path in &self.wipe {
             if !plain(path) || path.components().count() < 4 {
@@ -318,6 +351,13 @@ pub trait Effects {
     /// Hermes's and OpenClaw's per-person files removed and both programs
     /// kept, [`forget_agents`] in [`AGENT_FOLDERS`] (#6343); how many.
     fn forget_agents(&mut self) -> io::Result<usize>;
+    /// Every other engine's home emptied, [`forget_engine_homes`] in
+    /// [`ENGINE_HOMES`] (#7771); how many.
+    fn forget_engine_homes(&mut self) -> io::Result<usize>;
+    /// The text logs and the eMMC log copy emptied, files only,
+    /// [`forget_logs`] (#7771); how many. Best effort: an error here is
+    /// said and the reset goes on.
+    fn forget_logs(&mut self) -> io::Result<usize>;
     /// [`AGENT_USER`]'s own systemd manager, `user@<uid>.service`, its uid
     /// read from [`PASSWD`] at the reset ([`agent_manager_unit`]); none when
     /// there is no such user or the file can't be read (#6343).
@@ -470,7 +510,8 @@ pub struct AgentFolder {
 ///   servers: `hermes_install::CONFIG`) and Harness's own `hooks:` items
 ///   ([`cut_hermes_config`]): a person's hooks, `mcp_servers`, skill folders,
 ///   personality and the rest go; lamp-tasks merges the lamp's provider
-///   back in at its next start. Its key file `.env` is removed, and
+///   back in at its next start, or once lamp-cloud's forwarder token is
+///   there again if that comes later (#9083). Its key file `.env` is removed, and
 ///   written again by lamp-tasks with the forwarder's new token;
 /// - emptied in `HERMES_HOME`: the folders the installer makes
 ///   (`stage_config`), the bundled skills among them, which Hermes copies
@@ -486,7 +527,9 @@ pub struct AgentFolder {
 ///
 /// Beside them, the Hermes a pin change moved aside
 /// (`hermes_install::ASIDE`, kept until a new Hermes runs) is removed
-/// whole: it holds the old Hermes's sessions, memories and keys.
+/// whole: it holds the old Hermes's sessions, memories and keys; so is the
+/// one a pin bump cut off before its rename left staged
+/// (`hermes_install::STAGE`), with the person's state carried into it.
 pub const AGENT_FOLDERS: [AgentFolder; 8] = [
     AgentFolder {
         folder: "/var/lib/lampos-hermes",
@@ -840,12 +883,19 @@ fn walk_agents(
             rustix::fs::fsync(&dir)?;
         }
     }
-    removed += usize::from(remove_whole(
-        root,
-        Path::new(lamp_update::hermes_install::ASIDE),
-        act,
-        steps,
-    )?);
+    // The Hermes moved aside, and the one a cut-off pin bump staged with
+    // the person's state carried into it (#9305), each removed whole.
+    for hermes in [
+        lamp_update::hermes_install::ASIDE,
+        lamp_update::hermes_install::STAGE,
+    ] {
+        removed += usize::from(remove_whole(root, Path::new(hermes), act, steps)?);
+    }
+    // OpenClaw's staged trees, whole OpenClaw homes, and the receipt
+    // beside them, each only when there (#7771).
+    for staged in [OPENCLAW_NEXT, OPENCLAW_INTERRUPTED, OPENCLAW_INTERRUPTED_ID] {
+        removed += usize::from(remove_whole(root, Path::new(staged), act, steps)?);
+    }
     let kept = Kept { root, act };
     removed += usize::from(kept.cut(
         lamp_update::hermes_install::HERMES_HOME,
@@ -890,6 +940,14 @@ pub const HERMES_SHELL_TEXT: &str = "\n# Hermes Agent command\ncase \":$PATH:\" 
 /// The `hermes` command's name in `.local/bin`, the file name of
 /// [`lamp_update::hermes_install::HERMES`] (a test checks they agree).
 pub const HERMES_COMMAND: &str = "hermes";
+
+/// OpenClaw's staged trees beside its live home, lamp-update's names
+/// (`openclaw_install/staged.rs`, private there; a test checks they agree):
+/// the next install's whole home, an interrupted switch's home and its
+/// receipt. Each is removed whole by [`forget_agents`] when there (#7771).
+pub const OPENCLAW_NEXT: &str = "/var/lib/lampos-openclaw.next";
+pub const OPENCLAW_INTERRUPTED: &str = "/var/lib/lampos-openclaw.interrupted";
+pub const OPENCLAW_INTERRUPTED_ID: &str = "/var/lib/lampos-openclaw.interrupted-id";
 
 /// OpenClaw's state folder (`lamp_update::openclaw_install::STATE`).
 const OPENCLAW_STATE: &str = "/var/lib/lampos-openclaw/state";
@@ -1114,7 +1172,7 @@ impl Kept<'_> {
 /// ([`harness_hooks`]). Everything else, a
 /// person's `mcp_servers`, `skills.external_dirs`, personality and the
 /// rest, goes; lamp-tasks merges the lamp's provider back in at its next
-/// start, and with `LAMP_AGENT_SERVICES=on` the lamp's own
+/// start (or as lamp-cloud's forwarder token comes, #9083), and with `LAMP_AGENT_SERVICES=on` the lamp's own
 /// `mcp_servers.lamp-services` entry too (cut here with the person's, so
 /// nothing a person wrote beside it or into it survives). The workspace has no YAML crate, so it is read line by line, as
 /// lamp-tasks's `hermes_config` reads it, over the block style Hermes and
@@ -1387,7 +1445,7 @@ impl Effects for System {
     }
     fn clear_volatile(&mut self) -> io::Result<()> {
         for folder in VOLATILE {
-            wipe(Path::new(folder))?;
+            wipe(&under_system_root(folder))?;
         }
         Ok(())
     }
@@ -1395,13 +1453,19 @@ impl Effects for System {
         run_within(argv, crate::wifi::QUERY_TIMEOUT)
     }
     fn remove_installed_skills(&mut self) -> io::Result<usize> {
-        remove_installed_skills(Path::new(SKILLS)).map(|removed| removed.len())
+        remove_installed_skills(&under_system_root(SKILLS)).map(|removed| removed.len())
     }
     fn remove_installed_apps(&mut self) -> io::Result<usize> {
-        remove_installed_apps(Path::new("/")).map(|removed| removed.len())
+        remove_installed_apps(&system_root()).map(|removed| removed.len())
     }
     fn forget_agents(&mut self) -> io::Result<usize> {
-        forget_agents(Path::new("/"))
+        forget_agents(&system_root())
+    }
+    fn forget_engine_homes(&mut self) -> io::Result<usize> {
+        forget_engine_homes(&system_root())
+    }
+    fn forget_logs(&mut self) -> io::Result<usize> {
+        forget_logs(&system_root())
     }
     fn forget_history(&mut self, resumed: bool) {
         use crate::history_forget as history;
@@ -1461,6 +1525,12 @@ pub enum Step {
     /// Hermes's and OpenClaw's per-person files removed, [`forget_agents`]
     /// (#6343): by count, never by name.
     AgentsForgotten,
+    /// Every other engine's home emptied, [`forget_engine_homes`] (#7771):
+    /// by count, never by name.
+    EngineHomesEmptied,
+    /// The text logs and the eMMC log copy emptied, [`forget_logs`]
+    /// (#7771): by count.
+    LogsForgotten,
     /// Setup and what a boot starts, started in place of a reboot (#4500).
     Started,
     Rebooting,
@@ -2176,6 +2246,25 @@ fn finish(
             "lamp-setup: reset: removed {forgotten} of Hermes's and OpenClaw's per-person files"
         );
         steps.push(Step::AgentsForgotten);
+    }
+    // Right after (#7771): Claude Code's, Codex's and any other engine's
+    // home, which the step above does not reach.
+    let homes = effects.forget_engine_homes()?;
+    if homes > 0 {
+        eprintln!("lamp-setup: reset: emptied {homes} entries of the engines' homes");
+        steps.push(Step::EngineHomesEmptied);
+    }
+    // The text logs and the eMMC log copy (#7771), files only: no log
+    // service is restarted. Best effort (#8671): a log that can't be
+    // emptied never stops the wipe of the person's data below; the
+    // engines' homes above hold the person's memory, so they fail the reset.
+    let logs = effects.forget_logs().unwrap_or_else(|error| {
+        eprintln!("lamp-setup: reset: the logs could not be emptied: {error}");
+        0
+    });
+    if logs > 0 {
+        eprintln!("lamp-setup: reset: emptied {logs} log entries");
+        steps.push(Step::LogsForgotten);
     }
     for path in &plan.wipe {
         if path.file_name() == Some(WIFI_FILE.as_ref()) {

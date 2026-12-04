@@ -5,7 +5,7 @@ use crate::{
         Closed, EngineKind, JoinedOn, JoinedSession, Launch, LaunchOutcome, Observation, Target,
         prompt_fits,
     },
-    protocol::{MAX_PAGE_SIZE, MAX_REPLY_BYTES, Request},
+    protocol::{Guard, MAX_PAGE_SIZE, MAX_REPLY_BYTES, Request},
     store::{MAX_STATE_BYTES, Store},
 };
 use serde::{Deserialize, Serialize};
@@ -444,6 +444,9 @@ struct Close {
 struct Task {
     id: u64,
     target_alias: String,
+    /// Immutable presentation choice from prepare; absent in legacy stores.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    no_news: bool,
     launch: Launch,
     prepared_digest: String,
     prepare_request_id: String,
@@ -915,12 +918,14 @@ fn close_uncounted(task: &Task, result: &Result<Closed, String>, now: &Clock) ->
 /// the same session meanwhile (Twelve's read on #6536). The news is the
 /// kept answer's, told by the voice from the store, so the close cannot
 /// cut it. A computer's harness still waits for its telling: the person
-/// may be at that screen.
+/// may be at that screen. A kit program's task (`no_news`, #9461's HOLD)
+/// is never told by the voice, so it is closed as soon as it is done.
 fn closes_untold(task: &Task, now: &Clock) -> bool {
     task.dispatch.joined_on.is_none()
         && task.target_alias == crate::runtime::LAMP_TARGET
         && task.observations.last().is_some_and(|newest| {
-            newest.observed.boot_id != now.boot_id
+            task.no_news
+                || newest.observed.boot_id != now.boot_id
                 || now
                     .monotonic_ms
                     .saturating_sub(newest.observed.monotonic_ms)
@@ -1446,6 +1451,9 @@ pub struct Watched {
     pub engine: String,
     /// How long ago it was handed over, if that was in this boot.
     pub accepted_ago_ms: Option<u64>,
+    /// Its store's id (empty where no store names it): a store made again
+    /// counts its tasks from 1 again (the Reviewer's P2 on #9130).
+    pub store_id: String,
 }
 
 /// A task whose agent settled ([`Engine::settled_within`]), as the watch's
@@ -1485,6 +1493,14 @@ pub struct Recent {
     /// How long ago it was told, when that was in this boot; else how long
     /// ago it settled, the earliest the telling can have been.
     pub told_ago_ms: Option<u64>,
+    /// Why its settled answer ended it, when the lamp knows: the person
+    /// stopped it ([`crate::direct::STOPPED_BY_PERSON`]).
+    pub reason: Option<String>,
+    /// Confirmed and waiting in the store's dispatch queue (a cold
+    /// gateway's wait): not handed over yet, so no agent and no reading.
+    /// "Tasks now" gives it as `"state":"queued"`, so the person's stop can
+    /// find it (the Reviewer's P2 5 on #8996).
+    pub queued: bool,
 }
 
 /// One harness to close ([`Engine::begin_close`]): closed only if a read just
@@ -1577,8 +1593,74 @@ pub struct Engine<P: Persistence> {
     /// (#7019: [`crate::runtime::lamp_default`] is the build's order's
     /// first before a look, never the file's).
     lamp_default: Option<EngineKind>,
+    /// The person's default agent on a paired computer (#8697,
+    /// [`crate::runtime::REMOTE_DEFAULT_FILE`]): kept apart from the lamp's
+    /// own default engine, which it never changes. The targets answer says
+    /// it, and the voice hands a plain ask there through Harness.
+    remote_default: Option<RemoteDefault>,
 }
+
+/// An agent on a computer paired through Harness that the person made the
+/// lamp's default for work (#8697): the computer's alias among the targets
+/// and the engine there. The lamp's own default engine is untouched.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RemoteDefault {
+    pub computer: String,
+    pub agent: EngineKind,
+}
+
+/// A remote default refused (#8697): the computer is the lamp itself or
+/// not among the targets.
+pub const COMPUTER_UNKNOWN: &str = "computer_unknown";
+/// A remote default refused (#8697): the agent named is not one that
+/// computer is known to have now (its own engine or its engines look's).
+pub const AGENT_NOT_THERE: &str = "agent_not_there";
+
 impl<P: Persistence> Engine<P> {
+    /// The person's default agent on a computer (#8697), as kept: set at
+    /// start from its file and after each change by voice.
+    pub fn set_remote_default(&mut self, remote: Option<RemoteDefault>) {
+        self.remote_default = remote;
+    }
+
+    /// The person's default agent on a computer now (#8697).
+    pub fn remote_default(&self) -> Option<&RemoteDefault> {
+        self.remote_default.as_ref()
+    }
+
+    /// `agent` (any name Harness gives an engine) on `computer` as a remote
+    /// default (#8697), when that computer is one of the targets other than
+    /// the lamp's own and is known to have it now: its own engine, or one
+    /// of its agents ([`Self::computer_agents`]; offline still counts, so a
+    /// computer asleep can be chosen). Else refused, with why.
+    pub fn remote_default_for(&self, computer: &str, agent: &str) -> Result<RemoteDefault, Error> {
+        let computer = computer.trim();
+        let target = self
+            .targets
+            .get(computer)
+            .filter(|_| computer != crate::runtime::LAMP_TARGET)
+            .ok_or_else(|| {
+                err(
+                    COMPUTER_UNKNOWN,
+                    "That computer is not one paired with the lamp through Harness.",
+                )
+            })?;
+        let agent = crate::runtime::engine_named(&agent.trim().to_ascii_lowercase())
+            .filter(|engine| {
+                *engine == target.engine || self.computer_agents(computer).contains(engine)
+            })
+            .ok_or_else(|| {
+                err(
+                    AGENT_NOT_THERE,
+                    "That agent is not known on that computer now.",
+                )
+            })?;
+        Ok(RemoteDefault {
+            computer: computer.to_owned(),
+            agent,
+        })
+    }
+
     /// The lamp's own engines now and its default (#6492), set by the part
     /// before each request: the default is kept only while it is in the
     /// order.
@@ -1833,6 +1915,7 @@ impl<P: Persistence> Engine<P> {
             starting: false,
             lamp_order: Vec::new(),
             lamp_default: None,
+            remote_default: None,
             kept_aside,
             set_aside,
             targets_newer: None,
@@ -1893,6 +1976,16 @@ impl<P: Persistence> Engine<P> {
     /// opened, if it was (#1505).
     pub fn set_aside(&self) -> Option<&str> {
         self.set_aside.as_deref()
+    }
+
+    /// Whether `request` is the last mutation's exact retry, answered from
+    /// its receipt and not done again: whoever asks it gets that receipt,
+    /// whoever asked first (the Reviewer's P3 on #9130).
+    pub fn replays(&self, request: &Request) -> bool {
+        self.state
+            .last_receipt
+            .as_ref()
+            .is_some_and(|receipt| receipt.request == *request)
     }
 
     pub fn store_id(&self) -> &str {
@@ -2117,6 +2210,13 @@ impl<P: Persistence> Engine<P> {
                 // voice's "<Agent> is ready." line in a conversation: the
                 // voice's route reads this op, not the app's default read.
                 told["gateway"] = crate::direct::gateway_said().into();
+                // The person's default agent on a computer (#8697), so the
+                // voice hands a plain ask there; the lamp's own target and
+                // its engine above are unchanged by it.
+                if let Some(remote) = &self.remote_default {
+                    told["remote_default"] =
+                        json!({"computer":remote.computer,"agent":remote.agent.argument()});
+                }
                 Some(told)
             }
             Request::List { after_id, limit } => {
@@ -2221,7 +2321,7 @@ impl<P: Persistence> Engine<P> {
             return self.reply(json!({"id":id,"observation_id":observation_id,"told":false}));
         }
         if let Some(receipt) = &self.state.last_receipt {
-            if receipt.request == *request {
+            if same_request(&receipt.request, request) {
                 if matches!(request, Request::ClaimSpeech { .. }) {
                     return Err(err(
                         "claim_uncertain",
@@ -2237,11 +2337,24 @@ impl<P: Persistence> Engine<P> {
                 ));
             }
         }
-        if guard.revision != self.revision() {
+        // A person's stop needs no fresh revision: it names its task by id
+        // and means the same whatever changed meanwhile (a running direct
+        // task's looks move the revision on every few seconds), and every
+        // outcome is read from the task as it is now. Its request id and
+        // receipt above still hold, so a retry is never a second change.
+        if guard.revision != self.revision() && !matches!(request, Request::Stop { .. }) {
             return Err(err(
                 "conflict",
                 "Tasks changed; inspect current state without silently retrying a mutation.",
             ));
+        }
+        // The person's stop of a task already handed over, or one not
+        // here: answered from what is known, the store unchanged. One not
+        // yet begun is dropped below, as `cancel` drops it.
+        if let Request::Stop { id, .. } = request
+            && let Some(said) = self.stop_without_change(*id)
+        {
+            return self.reply(said?);
         }
         let mut next = self.state.clone();
         let at = next_audit(&mut next, now)?;
@@ -2251,6 +2364,7 @@ impl<P: Persistence> Engine<P> {
                 target,
                 session,
                 engine: named,
+                no_news,
                 ..
             } => {
                 // Targets written for a newer build: nothing is handed over
@@ -2361,6 +2475,7 @@ impl<P: Persistence> Engine<P> {
                 next.tasks.push(Task {
                     id,
                     target_alias: target.clone(),
+                    no_news: *no_news,
                     launch,
                     prepared_digest,
                     prepare_request_id: guard.request_id.clone(),
@@ -2397,7 +2512,7 @@ impl<P: Persistence> Engine<P> {
                 task.dispatch.confirmed = Some(at.clone());
                 task.updated = at.clone();
             }
-            Request::Cancel { id, .. } => {
+            Request::Cancel { id, .. } | Request::Stop { id, .. } => {
                 let task = &mut next.tasks[find(&self.state, *id)?];
                 if !matches!(
                     task.dispatch.state,
@@ -2533,7 +2648,7 @@ impl<P: Persistence> Engine<P> {
             return Err(err("too_long", "The response exceeds the protocol bound."));
         }
         next.last_receipt = Some(Receipt {
-            request: request.clone(),
+            request: as_kept(request, self.revision()),
             response: response.clone(),
             at,
         });
@@ -2544,6 +2659,91 @@ impl<P: Persistence> Engine<P> {
     /// A read's reply with this store's identity, as every reply has it.
     pub fn identified(&self, body: Value) -> Result<Value, Error> {
         self.reply(body)
+    }
+    /// The person's `stop` of task `id` where the store does not change:
+    /// none for one not yet begun (dropped as `cancel` drops it). A direct
+    /// task at work is the direct session's to stop (`stopping`, with its
+    /// agent, finished by the service with [`crate::direct::stop_finish`]);
+    /// one Harness has on another computer is `remote`, and on the lamp's
+    /// own agent with no direct session owning it (its direct switch off,
+    /// a named session, or its direct run gone here) `cannot_stop` unless
+    /// an end was read, nothing sent; one over or unknown, `not_running`; one being handed over now, refused
+    /// `busy`. One the person's stop ended is `stopped`, so the same stop
+    /// asked again after its answer timed out (the voice's retry) is told
+    /// what it did, never that the task had already finished (the
+    /// Reviewer-lead's P3 1 on #8996): a direct stop's answer comes from its
+    /// own thread, never kept as this store's receipt.
+    fn stop_without_change(&self, id: u64) -> Option<Result<Value, Error>> {
+        let Some(task) = self.state.tasks.iter().find(|task| task.id == id) else {
+            return Some(Ok(stop_body(id, "not_running")));
+        };
+        let by_person = task
+            .observations
+            .iter()
+            .any(|seen| stopped_by_person(&seen.data))
+            || task.dispatch.agent_id.as_deref().is_some_and(|agent| {
+                crate::direct::lamp_owns(agent)
+                    .is_some_and(|direct| direct.stopped_by_person(agent))
+            });
+        if by_person {
+            return Some(Ok(stop_body(id, "stopped")));
+        }
+        let said = match task.dispatch.state {
+            DispatchState::Prepared | DispatchState::Queued => return None,
+            DispatchState::Attempting | DispatchState::Uncertain => {
+                return Some(Err(err(
+                    "busy",
+                    "The task is being handed over now; ask again in a moment.",
+                )));
+            }
+            // Still being created by Harness: on the lamp's own agent,
+            // never "on your computer".
+            DispatchState::Pending if task.target_alias == crate::runtime::LAMP_TARGET => {
+                "cannot_stop"
+            }
+            DispatchState::Pending => "remote",
+            DispatchState::NotSent | DispatchState::Cancelled | DispatchState::Invalidated => {
+                "not_running"
+            }
+            DispatchState::Accepted => {
+                // Settled (a question is not: its agent waits, at work).
+                let over = given_on(task)
+                    || task.observations.last().is_some_and(|seen| {
+                        settled(&seen.data) && seen.data.state != "needs-input"
+                    });
+                let agent = task.dispatch.agent_id.as_deref();
+                // No longer followed, its end unknown (`direct::End::Abandoned`,
+                // its words `direct::LOST_TRACK`): never "already finished".
+                let lost = task
+                    .observations
+                    .last()
+                    .is_some_and(|seen| seen.data.answer == crate::direct::LOST_TRACK);
+                match agent
+                    .and_then(|agent| crate::direct::lamp_owns(agent).map(|direct| (agent, direct)))
+                {
+                    _ if lost => "unresolved",
+                    Some((agent, direct)) if direct.abandoned(agent) => "unresolved",
+                    Some((agent, direct)) if !over && !direct.ended(agent) => {
+                        let mut body = stop_body(id, crate::direct::STOPPING);
+                        body["agent"] = agent.into();
+                        return Some(Ok(body));
+                    }
+                    Some(_) => "not_running",
+                    None if over => "not_running",
+                    // The lamp's own agent, its work owned by no direct
+                    // session here: Harness has it on the lamp (its direct
+                    // switch off, or a named session, which bypasses the
+                    // direct path), or the direct run is gone here (pruned,
+                    // from before a restart). With no end read it may be at
+                    // work, and the lamp cannot stop it: never "on your
+                    // computer", never "finished" (the Reviewer's P2 6 on
+                    // #8996: a missing direct entry alone is no end).
+                    None if task.target_alias == crate::runtime::LAMP_TARGET => "cannot_stop",
+                    None => "remote",
+                }
+            }
+        };
+        Some(Ok(stop_body(id, said)))
     }
     fn reply(&self, body: Value) -> Result<Value, Error> {
         let response = identity(body, self.store_id(), self.revision());
@@ -2603,7 +2803,9 @@ impl<P: Persistence> Engine<P> {
     /// earlier boot) and still untold. #7258's P1-a: the next turn joined
     /// to the pane takes over its agent id, and the store keeps one task an
     /// agent, so a pane given on as soon as the answer was read lost that
-    /// answer before it was told.
+    /// answer before it was told. A kit program's task (`no_news`, #9461's
+    /// HOLD) is never told by the voice: it gives the pane on as soon as it
+    /// is spent, its answer kept for the program at the join (#7600).
     pub fn launch_told(&self, name: &str, now: &Clock) -> bool {
         let Some(task) = self
             .state
@@ -2623,7 +2825,8 @@ impl<P: Persistence> Engine<P> {
             return false;
         }
         task.observations.last().is_none_or(|newest| {
-            newest.observed.boot_id != now.boot_id
+            task.no_news
+                || newest.observed.boot_id != now.boot_id
                 || now
                     .monotonic_ms
                     .saturating_sub(newest.observed.monotonic_ms)
@@ -3204,7 +3407,26 @@ impl<P: Persistence> Engine<P> {
                     // As the target file names it; the same words as `new`.
                     engine: engine_of(task).bus_name(),
                     accepted_ago_ms: age,
+                    store_id: self.state.store_id.clone(),
                 })
+            })
+            .collect()
+    }
+
+    /// The words each of `watched` was handed over with (its launch's
+    /// prompt), by task number, each cut to `most` bytes on a whole
+    /// character: its step 0 on `tasks/step` (#9211, [`crate::steps`]).
+    /// Reads nothing and changes nothing.
+    pub fn prompts(&self, watched: &[Watched], most: usize) -> BTreeMap<u64, String> {
+        self.state
+            .tasks
+            .iter()
+            .filter(|task| watched.iter().any(|seen| seen.task_id == task.id))
+            .map(|task| {
+                (
+                    task.id,
+                    lamp_msgs::cut_whole_chars(&task.launch.prompt, most).to_owned(),
+                )
             })
             .collect()
     }
@@ -3270,7 +3492,9 @@ impl<P: Persistence> Engine<P> {
                     words: cut(&task.launch.prompt, MOST_WORDS_CHARS),
                     state,
                     tools: newest.map_or(0, |seen| seen.data.tools),
+                    // A person's stop has no answer: its reason says it.
                     answer: settled_seen
+                        .filter(|seen| !stopped_by_person(&seen.data))
                         .map(|seen| seen.data.answer.as_str())
                         .filter(|answer| !answer.trim().is_empty())
                         .map(|answer| cut(answer, MOST_ANSWER_CHARS)),
@@ -3290,6 +3514,9 @@ impl<P: Persistence> Engine<P> {
                         .map(|at| now.monotonic_ms.saturating_sub(at.monotonic_ms)),
                     // When the store first saw it over, if in this boot:
                     // its settled observation, else its dispatch's end.
+                    reason: settled_seen
+                        .filter(|seen| stopped_by_person(&seen.data))
+                        .map(|_| crate::direct::STOPPED_BY_PERSON.to_owned()),
                     ended_ago_ms: state.filter(|state| state.over()).and_then(|_| {
                         settled_seen.map_or_else(|| ago(&task.updated), |seen| ago(&seen.observed))
                     }),
@@ -3307,10 +3534,27 @@ impl<P: Persistence> Engine<P> {
         self.state
             .tasks
             .iter()
-            .filter(|task| {
-                task.dispatch.state == DispatchState::Accepted && task.dispatch.agent_id.is_some()
-            })
             .filter_map(|task| {
+                // Confirmed, waiting for its hand-over: going, not begun.
+                if task.dispatch.state == DispatchState::Queued {
+                    return Some(Recent {
+                        task_id: task.id,
+                        engine: engine_of(task).bus_name(),
+                        target: alias_of(task).to_owned(),
+                        watched: false,
+                        settled: None,
+                        settled_ago_ms: None,
+                        told: false,
+                        told_ago_ms: None,
+                        reason: None,
+                        queued: true,
+                    });
+                }
+                if task.dispatch.state != DispatchState::Accepted
+                    || task.dispatch.agent_id.is_none()
+                {
+                    return None;
+                }
                 let watched = watched_age(task, now).is_some();
                 let newest = task.observations.last().filter(|seen| settled(&seen.data));
                 let settled_ago_ms = newest.and_then(|seen| ago(&seen.observed));
@@ -3345,6 +3589,10 @@ impl<P: Persistence> Engine<P> {
                     // A telling that cannot be dated (an earlier boot) is
                     // taken as at the settle time: the earliest it can be.
                     told_ago_ms: told_at.and_then(|at| ago(at).or(settled_ago_ms)),
+                    reason: newest
+                        .filter(|seen| stopped_by_person(&seen.data))
+                        .map(|_| crate::direct::STOPPED_BY_PERSON.to_owned()),
+                    queued: false,
                 })
             })
             .collect()
@@ -3741,6 +3989,9 @@ fn identity(mut body: Value, store_id: &str, revision: u64) -> Value {
 fn task_metadata(task: &Task) -> Value {
     let mut metadata = json!({"id":task.id,"target_alias":task.target_alias,"prepare_request_id":task.prepare_request_id,"dispatch":task.dispatch,
         "created":task.created,"updated":task.updated,"observations":task.observations.len(),"read":task.read,"close":task.close,"completion":"unverified"});
+    if task.no_news {
+        metadata["no_news"] = true.into();
+    }
     // Waiting for the lamp's one session (#7246): its place, 1 the next,
     // so the voice can say the earlier task is being finished.
     if task.dispatch.state == DispatchState::Queued
@@ -3758,6 +4009,41 @@ fn observation_metadata(observed: &Observed) -> Value {
         "speech":observed.speech.as_ref().map(|s|json!({"claim_id":s.claim_id,"text_digest":s.text_digest,"state":s.state,"claimed":s.claimed,"finished":s.finished})),"told":observed.told,"completion":"unverified"})
 }
 
+/// `request` as its receipt keeps it, taking effect at `revision`: a
+/// stop's guard may be stale (it needs no fresh revision), so it is kept at
+/// the revision it took effect on, as every receipt's guard is.
+fn as_kept(request: &Request, revision: u64) -> Request {
+    match request {
+        Request::Stop { guard, id } => Request::Stop {
+            guard: Guard {
+                revision,
+                ..guard.clone()
+            },
+            id: *id,
+        },
+        request => request.clone(),
+    }
+}
+/// Whether `request` is the exact request `kept` was the receipt of: a
+/// stop's whatever its guard's revision ([`as_kept`]).
+fn same_request(kept: &Request, request: &Request) -> bool {
+    match (kept, request) {
+        (Request::Stop { guard: a, id: x }, Request::Stop { guard: b, id: y }) => {
+            x == y && a.store_id == b.store_id && a.request_id == b.request_id
+        }
+        _ => kept == request,
+    }
+}
+/// The `stop` op's answer for task `id`: `stop` the outcome, given at the
+/// top level and as `data` (the voice reads `data.stop`).
+fn stop_body(id: u64, stop: &str) -> Value {
+    json!({"id":id,"stop":stop,"data":{"id":id,"stop":stop}})
+}
+/// Whether an observation is a run the person stopped (`stop`): state
+/// `stopped`, its answer [`crate::direct::STOPPED_BY_PERSON`].
+fn stopped_by_person(value: &Observation) -> bool {
+    value.state == "stopped" && value.answer == crate::direct::STOPPED_BY_PERSON
+}
 fn receipt_effect<'a>(state: &'a State, request: &Request) -> Result<&'a Audit, Error> {
     let task = match request {
         Request::Prepare { guard, .. } => state
@@ -3766,6 +4052,7 @@ fn receipt_effect<'a>(state: &'a State, request: &Request) -> Result<&'a Audit, 
             .find(|task| task.prepare_request_id == guard.request_id),
         Request::Confirm { id, .. }
         | Request::Cancel { id, .. }
+        | Request::Stop { id, .. }
         | Request::Observe { id, .. }
         | Request::ClaimSpeech { id, .. }
         | Request::AckSpeech { id, .. }
@@ -3776,7 +4063,9 @@ fn receipt_effect<'a>(state: &'a State, request: &Request) -> Result<&'a Audit, 
     match request {
         Request::Prepare { .. } => Ok(&task.created),
         Request::Confirm { .. } => task.dispatch.confirmed.as_ref().ok_or_else(storage),
-        Request::Cancel { .. } => task.dispatch.finished.as_ref().ok_or_else(storage),
+        Request::Cancel { .. } | Request::Stop { .. } => {
+            task.dispatch.finished.as_ref().ok_or_else(storage)
+        }
         Request::Observe { .. } => Ok(&task.read.as_ref().ok_or_else(storage)?.requested),
         Request::ClaimSpeech { observation_id, .. } | Request::AckSpeech { observation_id, .. } => {
             let observed = &task.observations
@@ -3802,6 +4091,7 @@ fn receipt_body(state: &State, request: &Request) -> Result<Value, Error> {
             guard,
             text,
             target,
+            no_news,
             ..
         } => {
             let task = state
@@ -3809,7 +4099,10 @@ fn receipt_body(state: &State, request: &Request) -> Result<Value, Error> {
                 .iter()
                 .find(|t| t.prepare_request_id == guard.request_id)
                 .ok_or_else(storage)?;
-            if task.launch.prompt != *text || task.target_alias != *target {
+            if task.launch.prompt != *text
+                || task.target_alias != *target
+                || task.no_news != *no_news
+            {
                 return Err(storage());
             }
             Ok(
@@ -3843,6 +4136,16 @@ fn receipt_body(state: &State, request: &Request) -> Result<Value, Error> {
                 return Err(storage());
             }
             Ok(json!({"id":id,"cancelled":true,"remote_cancelled":false}))
+        }
+        Request::Stop { id, .. } => {
+            if state.tasks[find(state, *id).map_err(|_| storage())?]
+                .dispatch
+                .state
+                != DispatchState::Cancelled
+            {
+                return Err(storage());
+            }
+            Ok(stop_body(*id, "not_started"))
         }
         Request::Observe { id, .. } => {
             let task = &state.tasks[find(state, *id).map_err(|_| storage())?];
@@ -3911,7 +4214,6 @@ fn receipt_body(state: &State, request: &Request) -> Result<Value, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::protocol::Guard;
     use std::{cell::RefCell, rc::Rc};
 
     const STORE: &str = "11111111111111111111111111111111";
@@ -3993,6 +4295,7 @@ mod tests {
             text: text.into(),
             target: "desk".into(),
             session: None,
+            no_news: false,
             engine: None,
         }
     }
@@ -4098,6 +4401,90 @@ mod tests {
     }
     fn stored(memory: &Memory) -> State {
         serde_json::from_slice(memory.0.borrow().bytes.as_ref().unwrap()).unwrap()
+    }
+
+    #[test]
+    fn no_news_is_immutable_survives_restart_and_keeps_the_answer_readable() {
+        for choice in [None, Some(false), Some(true)] {
+            let (mut engine, memory) = opened();
+            let mut wire = serde_json::to_value(preparation(&engine, "Plan my evening.")).unwrap();
+            assert!(
+                wire.get("no_news").is_none(),
+                "legacy request stays unchanged"
+            );
+            if let Some(value) = choice {
+                wire["no_news"] = value.into();
+            }
+            let request = Request::parse(&serde_json::to_vec(&wire).unwrap()).unwrap();
+            let reply = engine.handle(&request, &clock(1), true).unwrap();
+            assert_eq!(engine.handle(&request, &clock(2), true).unwrap(), reply);
+            let id = reply["id"].as_u64().unwrap();
+            let mut changed = request.clone();
+            if let Request::Prepare { no_news, .. } = &mut changed {
+                *no_news = !*no_news;
+            }
+            assert_eq!(
+                engine.handle(&changed, &clock(2), true).unwrap_err().code,
+                "request_conflict"
+            );
+            engine
+                .handle(&confirmation(&engine, id), &clock(3), true)
+                .unwrap();
+            let launch = engine.begin_launch(&clock(4)).unwrap().unwrap();
+            assert_eq!(launch.launch.prompt, "Plan my evening.");
+            engine
+                .finish_launch(
+                    id,
+                    LaunchOutcome::Created {
+                        agent_id: AGENT.into(),
+                    },
+                    &clock(5),
+                )
+                .unwrap();
+            let observation = observe(&mut engine, id, "Dinner, then a walk.", 6);
+            let wanted = choice == Some(true);
+            assert_eq!(stored(&memory).tasks[0].no_news, wanted);
+            let raw: Value =
+                serde_json::from_slice(memory.0.borrow().bytes.as_ref().unwrap()).unwrap();
+            assert_eq!(
+                raw["tasks"][0].get("no_news"),
+                wanted.then_some(&Value::Bool(true))
+            );
+            let mut recovered =
+                Engine::open(memory, targets(), STORE, RESTART, &clock(10)).unwrap();
+            let task = recovered
+                .handle(&Request::GetTask { id }, &clock(11), false)
+                .unwrap();
+            assert_eq!(
+                task["task"].get("no_news"),
+                wanted.then_some(&Value::Bool(true))
+            );
+            let list = recovered
+                .handle(
+                    &Request::List {
+                        after_id: 0,
+                        limit: 8,
+                    },
+                    &clock(11),
+                    false,
+                )
+                .unwrap();
+            assert_eq!(
+                list["items"][0].get("no_news"),
+                wanted.then_some(&Value::Bool(true))
+            );
+            let answer = recovered
+                .handle(
+                    &Request::GetObservation {
+                        id,
+                        observation_id: observation,
+                    },
+                    &clock(11),
+                    false,
+                )
+                .unwrap();
+            assert_eq!(answer["data"]["answer"], "Dinner, then a walk.");
+        }
     }
 
     #[test]
@@ -4720,6 +5107,381 @@ mod tests {
         }
     }
 
+    fn stop(engine: &mut Engine<Memory>, id: u64, at: u64) -> Result<Value, Error> {
+        let request = Request::Stop {
+            guard: guard(engine, "stop"),
+            id,
+        };
+        engine.handle(&request, &clock(at), true)
+    }
+
+    /// The `stop` op's reply word, as the voice reads it (`data.stop`).
+    fn stop_word(reply: &Value) -> &str {
+        assert_eq!(reply["data"]["id"], reply["id"], "{reply}");
+        assert_eq!(reply["data"]["stop"], reply["stop"], "{reply}");
+        reply["data"]["stop"].as_str().unwrap()
+    }
+
+    /// The person's "stop that task" before it began (prepared, or queued
+    /// for its yes's hand-over): dropped as `cancel` drops it, `not_started`,
+    /// the same answer to the same request again, never handed over.
+    #[test]
+    fn a_stop_before_the_task_began_is_not_started() {
+        let parsed = Request::parse(
+            br#"{"op":"stop","guard":{"store_id":"s","revision":0,"request_id":"r"},"id":1}"#,
+        )
+        .unwrap();
+        assert_eq!(parsed.name(), "stop");
+        assert!(parsed.trusted() && parsed.guard().is_some());
+        for confirm in [false, true] {
+            let (mut engine, _) = opened();
+            let id = if confirm {
+                queued(&mut engine, 0)
+            } else {
+                prepare(&mut engine, 0)
+            };
+            let request = Request::Stop {
+                guard: guard(&engine, "stop"),
+                id,
+            };
+            let reply = engine.handle(&request, &clock(1), true).unwrap();
+            assert_eq!(stop_word(&reply), "not_started");
+            assert_eq!(reply["id"], id);
+            assert_eq!(dispatch(&engine, id), DispatchState::Cancelled);
+            assert_eq!(engine.handle(&request, &clock(2), true).unwrap(), reply);
+            assert!(engine.begin_launch(&clock(2)).unwrap().is_none());
+        }
+    }
+
+    /// A stop of a task Harness has on another computer: `remote`, nothing
+    /// sent anywhere, the
+    /// store as it was. One unknown or already over: `not_running`.
+    #[test]
+    fn a_stop_of_a_harness_task_is_remote_and_of_an_ended_one_not_running() {
+        let (mut engine, _) = opened();
+        let id = accepted(&mut engine, 10);
+        // A lamp session that does not own the task's agent.
+        let (lamp, _turn) =
+            crate::direct::tests::lamp_running(lamp_agent_gateway::Engine::Openclaw);
+        crate::direct::set_test_lamp(Some(lamp.direct.clone()));
+        let revision = engine.revision();
+        let reply = stop(&mut engine, id, 20);
+        let unknown = stop(&mut engine, 999, 20);
+        crate::direct::set_test_lamp(None);
+        let reply = reply.unwrap();
+        assert_eq!(stop_word(&reply), "remote");
+        assert_eq!(engine.revision(), revision);
+        assert!(lamp.fake.aborted().is_empty());
+        assert_eq!(dispatch(&engine, id), DispatchState::Accepted);
+        assert_eq!(stop_word(&unknown.unwrap()), "not_running");
+        // Finished with an answer: over.
+        observe(&mut engine, id, "Lumi, Sunny and Archie.", 30);
+        assert_eq!(
+            stop_word(&stop(&mut engine, id, 40).unwrap()),
+            "not_running"
+        );
+    }
+
+    /// A task handed to the lamp's own OpenClaw or Hermes directly, at
+    /// work: the store's `stop` says it is the direct session's
+    /// (`stopping`, its agent), and the service finishes it there
+    /// (`direct::stop_finish`, as `runtime`'s owner does on a thread of
+    /// its own): aborted, confirmed, `stopped`. Its end is read into the
+    /// store as `stopped` with `stopped_by_person`, which "tasks now" and
+    /// the work record give as its `reason`: over, never failed. The
+    /// kept session is never reset.
+    #[test]
+    fn a_stop_of_a_running_direct_task_is_stopped_by_the_person() {
+        for engine_kind in [
+            lamp_agent_gateway::Engine::Openclaw,
+            lamp_agent_gateway::Engine::Hermes,
+        ] {
+            let (mut engine, _) = opened();
+            let (lamp, agent) = crate::direct::tests::lamp_running(engine_kind);
+            let id = queued(&mut engine, 10);
+            engine.begin_launch(&clock(10)).unwrap().unwrap();
+            engine
+                .finish_launch(
+                    id,
+                    LaunchOutcome::Joined {
+                        agent_id: agent.clone(),
+                        session: None,
+                    },
+                    &clock(10),
+                )
+                .unwrap();
+            crate::direct::set_test_lamp(Some(lamp.direct.clone()));
+            let reply = stop(&mut engine, id, 20).unwrap();
+            assert_eq!(reply["stop"], crate::direct::STOPPING, "{reply}");
+            let reply = crate::direct::stop_finish(reply, std::time::Duration::from_secs(5));
+            assert_eq!(stop_word(&reply), "stopped", "{engine_kind:?}");
+            assert!(reply.get("agent").is_none(), "{reply}");
+            assert_eq!(lamp.fake.aborted().len(), 1);
+            assert_eq!(lamp.fake.resets(), 0);
+            // The store reads the end at once, as the service's turn does.
+            let mut pushed = std::collections::BTreeSet::new();
+            engine.push_direct_ended(&clock(30), &mut pushed).unwrap();
+            let job = engine.begin_observation(&clock(30)).unwrap().unwrap();
+            let seen = lamp.direct.observe(&agent).unwrap();
+            engine.finish_observation(&job, seen, &clock(31)).unwrap();
+            // Asked again (the voice's retry after a timeout, the
+            // Reviewer-lead's P3 1 on #8996): the person's stop ended it,
+            // so `stopped`, never `not_running`; before its end is read
+            // into the store too.
+            let again = stop(&mut engine, id, 32);
+            crate::direct::set_test_lamp(None);
+            assert_eq!(stop_word(&again.unwrap()), "stopped");
+            let task = &engine.state.tasks[find(&engine.state, id).unwrap()];
+            let newest = &task.observations.last().unwrap().data;
+            assert_eq!(newest.state, "stopped");
+            assert_eq!(newest.answer, crate::direct::STOPPED_BY_PERSON);
+            assert_eq!(task.observations.len(), 1, "one end");
+            let recent = engine.recent(&clock(33));
+            assert_eq!(recent[0].settled.as_deref(), Some("stopped"));
+            assert_eq!(
+                recent[0].reason.as_deref(),
+                Some(crate::direct::STOPPED_BY_PERSON)
+            );
+            let works = engine.works(&clock(33), None);
+            assert_eq!(works[0].state, Some(crate::works::State::Stopped));
+            assert_eq!(
+                works[0].reason.as_deref(),
+                Some(crate::direct::STOPPED_BY_PERSON)
+            );
+            assert_eq!(works[0].answer, None);
+        }
+    }
+
+    /// A stop the engine never confirms: `unconfirmed` at the bound, the
+    /// task not marked stopped (its agent still at work).
+    #[test]
+    fn a_stop_never_confirmed_is_unconfirmed_and_the_task_runs_on() {
+        let (mut engine, _) = opened();
+        let (lamp, agent) =
+            crate::direct::tests::lamp_running(lamp_agent_gateway::Engine::Openclaw);
+        lamp.fake.ignore_aborts();
+        let id = queued(&mut engine, 10);
+        engine.begin_launch(&clock(10)).unwrap().unwrap();
+        engine
+            .finish_launch(
+                id,
+                LaunchOutcome::Joined {
+                    agent_id: agent.clone(),
+                    session: None,
+                },
+                &clock(10),
+            )
+            .unwrap();
+        crate::direct::set_test_lamp(Some(lamp.direct.clone()));
+        let reply = stop(&mut engine, id, 20).unwrap();
+        let reply = crate::direct::stop_finish(reply, std::time::Duration::from_millis(200));
+        crate::direct::set_test_lamp(None);
+        assert_eq!(stop_word(&reply), "unconfirmed");
+        assert_eq!(lamp.direct.observe(&agent).unwrap().state, "working");
+    }
+
+    /// While a direct task runs, its looks move the store's revision on, so
+    /// the guard the voice read a moment before is stale. The person's stop
+    /// still takes: a stop names its task by id and is the same whatever
+    /// changed meanwhile, so it never needs a fresh revision. Its request
+    /// id and receipt still hold: the same request again is the same answer.
+    #[test]
+    fn a_stop_with_a_stale_revision_still_stops_a_running_direct_task() {
+        let (mut engine, _) = opened();
+        let (lamp, agent) =
+            crate::direct::tests::lamp_running(lamp_agent_gateway::Engine::Openclaw);
+        let id = queued(&mut engine, 10);
+        engine.begin_launch(&clock(10)).unwrap().unwrap();
+        engine
+            .finish_launch(
+                id,
+                LaunchOutcome::Joined {
+                    agent_id: agent.clone(),
+                    session: None,
+                },
+                &clock(10),
+            )
+            .unwrap();
+        let stale = guard(&engine, "stop");
+        // A look at the running task: the revision moves on.
+        let job = request_read(&mut engine, id, 12);
+        let seen = lamp.direct.observe(&agent).unwrap();
+        assert_eq!(seen.state, "working");
+        engine.finish_observation(&job, seen, &clock(13)).unwrap();
+        assert_ne!(engine.revision(), stale.revision);
+        crate::direct::set_test_lamp(Some(lamp.direct.clone()));
+        let request = Request::Stop { guard: stale, id };
+        let reply = engine.handle(&request, &clock(20), true);
+        crate::direct::set_test_lamp(None);
+        let reply = reply.unwrap();
+        assert_eq!(reply["stop"], crate::direct::STOPPING, "{reply}");
+        // Another store's guard is still refused.
+        let mut other = guard(&engine, "stop-other");
+        other.store_id = "ffffffffffffffffffffffffffffffff".into();
+        assert_eq!(
+            engine
+                .handle(&Request::Stop { guard: other, id }, &clock(21), true)
+                .unwrap_err()
+                .code,
+            "bad_guard"
+        );
+    }
+
+    /// A stale stop of a task not yet begun drops it as a fresh one does,
+    /// and the same request again is the same receipt, never a second drop.
+    #[test]
+    fn a_stale_stop_before_the_task_began_is_not_started_once() {
+        let (mut engine, _) = opened();
+        let id = queued(&mut engine, 0);
+        let stale = guard(&engine, "stop");
+        prepare(&mut engine, 1);
+        assert_ne!(engine.revision(), stale.revision);
+        let request = Request::Stop { guard: stale, id };
+        let reply = engine.handle(&request, &clock(2), true).unwrap();
+        assert_eq!(stop_word(&reply), "not_started");
+        assert_eq!(dispatch(&engine, id), DispatchState::Cancelled);
+        assert_eq!(engine.handle(&request, &clock(3), true).unwrap(), reply);
+    }
+
+    /// The service's finish of a stop whose agent no turn here owns (its
+    /// run pruned, or another session's): `not_running`, the agent gone
+    /// from the reply.
+    #[test]
+    fn a_stop_finish_of_an_unknown_agent_is_not_running() {
+        crate::direct::set_test_lamp(None);
+        let mut body = stop_body(5, crate::direct::STOPPING);
+        body["agent"] = "lamp-nobody".into();
+        let reply = crate::direct::stop_finish(body, std::time::Duration::from_millis(50));
+        assert_eq!(stop_word(&reply), "not_running");
+        assert!(reply.get("agent").is_none(), "{reply}");
+    }
+
+    /// A stop while the task is being handed over (`attempting`), or its
+    /// hand-over is being checked (`uncertain`): `busy`, the store as it
+    /// was.
+    #[test]
+    fn a_stop_while_the_hand_over_is_under_way_is_busy() {
+        let (mut engine, memory) = opened();
+        let id = queued(&mut engine, 0);
+        engine.begin_launch(&clock(1)).unwrap().unwrap();
+        assert_eq!(dispatch(&engine, id), DispatchState::Attempting);
+        let revision = engine.revision();
+        assert_eq!(stop(&mut engine, id, 2).unwrap_err().code, "busy");
+        assert_eq!(engine.revision(), revision);
+        let mut recovered = Engine::open(memory, targets(), STORE, RESTART, &clock(3)).unwrap();
+        assert_eq!(dispatch(&recovered, id), DispatchState::Uncertain);
+        assert_eq!(stop(&mut recovered, id, 4).unwrap_err().code, "busy");
+        assert_eq!(dispatch(&recovered, id), DispatchState::Uncertain);
+    }
+
+    /// A task on the lamp's own agent with no direct session here (its
+    /// switch off, so Harness has it on the lamp): never "on your
+    /// computer", and never "finished" while it may be at work. It is
+    /// `cannot_stop`, nothing sent. With the direct session on and the run
+    /// gone here (from before a restart), still `cannot_stop`: no end was
+    /// read, so it may be at work (the Reviewer's P2 6 on #8996); once its
+    /// end is read, `not_running`.
+    #[test]
+    fn a_stop_of_a_lamp_task_without_its_direct_session_cannot_stop() {
+        let (mut engine, id) = lamp_accepted(EngineKind::Openclaw, 10);
+        crate::direct::set_test_lamp(None);
+        let revision = engine.revision();
+        assert_eq!(
+            stop_word(&stop(&mut engine, id, 20).unwrap()),
+            "cannot_stop"
+        );
+        assert_eq!(engine.revision(), revision);
+        assert_eq!(dispatch(&engine, id), DispatchState::Accepted);
+        let (lamp, _turn) =
+            crate::direct::tests::lamp_running(lamp_agent_gateway::Engine::Openclaw);
+        crate::direct::set_test_lamp(Some(lamp.direct.clone()));
+        let reply = stop(&mut engine, id, 21);
+        assert_eq!(stop_word(&reply.unwrap()), "cannot_stop");
+        assert!(lamp.fake.aborted().is_empty());
+        observe(&mut engine, id, "Apples, bananas.", 30);
+        let reply = stop(&mut engine, id, 40);
+        crate::direct::set_test_lamp(None);
+        assert_eq!(stop_word(&reply.unwrap()), "not_running");
+    }
+
+    /// The Reviewer's P2 6 on #8996: a lamp task in a named session
+    /// (`docs`), which bypasses the direct path for Harness, accepted with
+    /// Harness's agent id and nothing read yet, while the direct session is
+    /// on: `cannot_stop`, never `not_running`; nothing aborted.
+    #[test]
+    fn a_stop_of_a_lamp_task_in_a_named_session_cannot_stop() {
+        let (mut engine, id) = lamp_launched_in(
+            EngineKind::Openclaw,
+            10,
+            Some("docs"),
+            LaunchOutcome::Created {
+                agent_id: AGENT.into(),
+            },
+        );
+        assert_eq!(dispatch(&engine, id), DispatchState::Accepted);
+        let (lamp, _turn) =
+            crate::direct::tests::lamp_running(lamp_agent_gateway::Engine::Openclaw);
+        crate::direct::set_test_lamp(Some(lamp.direct.clone()));
+        let revision = engine.revision();
+        let reply = stop(&mut engine, id, 20);
+        crate::direct::set_test_lamp(None);
+        assert_eq!(stop_word(&reply.unwrap()), "cannot_stop");
+        assert_eq!(engine.revision(), revision);
+        assert!(lamp.fake.aborted().is_empty());
+    }
+
+    /// The Reviewer's P2 5 on #8996: a confirmed task waiting in the
+    /// dispatch queue (a cold gateway) is in "tasks now" through
+    /// `Engine::recent` and `Now::body`, as `"state":"queued"`, so the
+    /// person's stop finds it; that stop says `not_started` and it is
+    /// never launched; then it leaves the record. One only prepared is not
+    /// in it.
+    #[test]
+    fn a_confirmed_queued_task_is_in_tasks_now_and_its_stop_prevents_the_launch() {
+        let (mut engine, _) = opened();
+        let prepared = prepare(&mut engine, 0);
+        let id = queued(&mut engine, 1);
+        assert_eq!(dispatch(&engine, id), DispatchState::Queued);
+        let tracker = crate::progress::Tracker::started(1);
+        let mut now = crate::now::Now::new();
+        now.refresh(&engine.recent(&clock(2)), &tracker, 1_000);
+        let body = now.body(1_000);
+        let tasks = body["tasks"].as_array().unwrap();
+        assert_eq!(tasks.len(), 1, "{body}");
+        assert_eq!(tasks[0]["task"], id);
+        assert_eq!(tasks[0]["state"], "queued", "{body}");
+        assert_ne!(tasks[0]["task"], prepared);
+        let reply = stop(&mut engine, id, 3).unwrap();
+        assert_eq!(stop_word(&reply), "not_started");
+        assert!(engine.begin_launch(&clock(4)).unwrap().is_none());
+        now.refresh(&engine.recent(&clock(5)), &tracker, 2_000);
+        assert!(now.body(2_000)["tasks"].as_array().unwrap().is_empty());
+    }
+
+    /// A task for the lamp's own agent still being created by Harness
+    /// (`Pending`, no direct session yet): never "on your computer", and
+    /// never "finished". It is `cannot_stop`, nothing sent, the store as it
+    /// was.
+    #[test]
+    fn a_stop_of_a_pending_lamp_task_cannot_stop() {
+        let (mut engine, id) = lamp_launched(
+            EngineKind::Openclaw,
+            10,
+            LaunchOutcome::Pending {
+                creation_id: "creation-key-00000001".into(),
+            },
+        );
+        assert_eq!(dispatch(&engine, id), DispatchState::Pending);
+        crate::direct::set_test_lamp(None);
+        let revision = engine.revision();
+        assert_eq!(
+            stop_word(&stop(&mut engine, id, 20).unwrap()),
+            "cannot_stop"
+        );
+        assert_eq!(engine.revision(), revision);
+        assert_eq!(dispatch(&engine, id), DispatchState::Pending);
+    }
+
     #[test]
     fn pending_creation_is_unresolved_and_cannot_be_observed_by_name() {
         let (mut engine, _) = opened();
@@ -4784,6 +5546,31 @@ mod tests {
 
     /// #6577: a task handed to the lamp's own `engine`, accepted at `at`.
     fn lamp_accepted(engine_kind: EngineKind, at: u64) -> (Engine<Memory>, u64) {
+        lamp_launched(
+            engine_kind,
+            at,
+            LaunchOutcome::Created {
+                agent_id: AGENT.into(),
+            },
+        )
+    }
+
+    /// A task for the lamp's own agent, its launch finished with `outcome`.
+    fn lamp_launched(
+        engine_kind: EngineKind,
+        at: u64,
+        outcome: LaunchOutcome,
+    ) -> (Engine<Memory>, u64) {
+        lamp_launched_in(engine_kind, at, None, outcome)
+    }
+
+    /// [`lamp_launched`] in the named `session`, if any.
+    fn lamp_launched_in(
+        engine_kind: EngineKind,
+        at: u64,
+        session: Option<&str>,
+        outcome: LaunchOutcome,
+    ) -> (Engine<Memory>, u64) {
         let targets = BTreeMap::from([(
             crate::runtime::LAMP_TARGET.to_owned(),
             Target {
@@ -4799,7 +5586,8 @@ mod tests {
             guard: guard(&engine, "prepare"),
             text: "List five fruits that are good when you're sick.".into(),
             target: crate::runtime::LAMP_TARGET.into(),
-            session: None,
+            session: session.map(str::to_owned),
+            no_news: false,
             engine: None,
         };
         let id = engine.handle(&request, &clock(at), false).unwrap()["id"]
@@ -4812,15 +5600,7 @@ mod tests {
             engine.begin_launch(&clock(at)).unwrap().unwrap().task_id,
             id
         );
-        engine
-            .finish_launch(
-                id,
-                LaunchOutcome::Created {
-                    agent_id: AGENT.into(),
-                },
-                &clock(at),
-            )
-            .unwrap();
+        engine.finish_launch(id, outcome, &clock(at)).unwrap();
         (engine, id)
     }
 
@@ -4958,6 +5738,8 @@ mod tests {
                 settled_ago_ms: None,
                 told: false,
                 told_ago_ms: None,
+                reason: None,
+                queued: false,
             }]
         );
         assert_eq!(engine.revision(), revision);
@@ -5965,6 +6747,30 @@ mod tests {
         );
     }
 
+    /// #9461's HOLD: a kit program's task (`no_news`) is never told by the
+    /// voice, so on the lamp's own agent it lets the agent go as soon as
+    /// its turn is done, not [`UNTOLD_CLOSE_MS`] after: its pane is given
+    /// on ([`Engine::launch_told`]) and its harness closed at once, the
+    /// close not taken as a telling. An ordinary task still waits.
+    #[test]
+    fn a_kit_task_on_the_lamp_lets_its_agent_go_once_done() {
+        for no_news in [false, true] {
+            let (mut engine, id) = lamp_accepted(EngineKind::Openclaw, 0);
+            engine.state.tasks[0].no_news = no_news;
+            let name = engine.state.tasks[0].launch.name.clone();
+            observe(&mut engine, id, "Sunny, 24 degrees.", 10);
+            assert_eq!(engine.launch_told(&name, &clock(11)), no_news);
+            let job = engine.begin_close(&clock(11)).unwrap();
+            assert_eq!(job.is_some(), no_news);
+            if let Some(job) = job {
+                engine
+                    .finish_close(&job, Ok(Closed::Closed), &clock(12))
+                    .unwrap();
+                assert!(!engine.recent(&clock(13))[0].told);
+            }
+        }
+    }
+
     /// One that waits for the person is left to them, however long; one the
     /// person went on with (the read before the close found another turn) is
     /// never asked again; and a task from a store before this version is
@@ -6723,6 +7529,7 @@ mod tests {
             text: "Sort the photos from yesterday.".into(),
             target: target.into(),
             session: None,
+            no_news: false,
             engine: named.map(str::to_owned),
         }
     }
@@ -6907,6 +7714,140 @@ mod tests {
                 crate::readiness::COMPUTER_OFFLINE
             );
         }
+    }
+
+    /// #8697: the person's default agent on a computer is kept in its own
+    /// file, said in the targets answer as `remote_default`, and cleared in
+    /// one step; the lamp's own target and default engine are untouched by
+    /// it (one agent per lamp, #8665 route 5), and a prepare for the lamp
+    /// still runs there on its default.
+    #[test]
+    fn a_remote_default_is_kept_apart_from_the_lamps_own_default_and_cleared_in_one_step() {
+        use crate::readiness::{Computer, EngineKnown, Reading};
+        use EngineKind::{Hermes, Openclaw};
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join(crate::runtime::REMOTE_DEFAULT_FILE);
+        let mut engine = lamp_engine_rig(vec![Openclaw, Hermes], Some(Openclaw));
+        engine.set_readiness(BTreeMap::from([(
+            "desk".to_owned(),
+            Computer {
+                engines: BTreeMap::from([(
+                    "hermes".to_owned(),
+                    EngineKnown {
+                        installed: Some(Reading {
+                            value: true,
+                            read_ms: 0,
+                        }),
+                        ..EngineKnown::default()
+                    },
+                )]),
+                ..Computer::default()
+            },
+        )]));
+        let lamp_before = engine
+            .handle(&Request::Targets {}, &clock(0), false)
+            .unwrap()["targets"]
+            .clone();
+        let set = Request::RemoteDefault {
+            computer: "desk".into(),
+            agent: "Hermes".into(),
+        };
+        let told = crate::runtime::remote_default_operation(&set, &mut engine, &file).unwrap();
+        assert_eq!(
+            told["remote_default"],
+            json!({"computer":"desk","agent":"hermes"})
+        );
+        assert_eq!(
+            serde_json::from_slice::<Value>(&std::fs::read(&file).unwrap()).unwrap(),
+            json!({"version":1,"computer":"desk","agent":"hermes"})
+        );
+        assert_eq!(
+            crate::runtime::read_remote_default(&file),
+            Some(RemoteDefault {
+                computer: "desk".into(),
+                agent: Hermes,
+            })
+        );
+        let targets = engine
+            .handle(&Request::Targets {}, &clock(0), false)
+            .unwrap();
+        assert_eq!(
+            targets["remote_default"],
+            json!({"computer":"desk","agent":"hermes"})
+        );
+        // The lamp's own entry, its engine and order, unchanged.
+        assert_eq!(targets["targets"], lamp_before);
+        let request = lamp_prepare(&engine, "lamp", None);
+        engine.handle(&request, &clock(0), false).unwrap();
+        assert_eq!(launched_engine(&engine), Openclaw);
+        // Cleared: the file gone, nothing said, the lamp's own again.
+        let cleared = crate::runtime::remote_default_operation(
+            &Request::RemoteDefaultClear {},
+            &mut engine,
+            &file,
+        )
+        .unwrap();
+        assert_eq!(cleared["remote_default"], Value::Null);
+        assert!(!file.exists());
+        assert_eq!(engine.remote_default(), None);
+        let targets = engine
+            .handle(&Request::Targets {}, &clock(0), false)
+            .unwrap();
+        assert_eq!(targets.get("remote_default"), None, "{targets}");
+        // Cleared again: still fine, nothing to remove.
+        crate::runtime::remote_default_operation(
+            &Request::RemoteDefaultClear {},
+            &mut engine,
+            &file,
+        )
+        .unwrap();
+        // Never on an untrusted route.
+        assert_eq!(
+            engine.handle(&set, &clock(0), false).unwrap_err().code,
+            "untrusted"
+        );
+    }
+
+    /// #8697: a remote default is refused for the lamp's own target, a
+    /// computer not among the targets, or an agent that computer is not
+    /// known to have; nothing is kept. The computer's own engine (Codex on
+    /// the desk) is always among its agents.
+    #[test]
+    fn a_remote_default_is_refused_for_the_lamp_an_unknown_computer_or_an_agent_not_there() {
+        use EngineKind::Openclaw;
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join(crate::runtime::REMOTE_DEFAULT_FILE);
+        let mut engine = lamp_engine_rig(vec![Openclaw], Some(Openclaw));
+        for (computer, agent, code) in [
+            ("lamp", "openclaw", COMPUTER_UNKNOWN),
+            ("nowhere", "hermes", COMPUTER_UNKNOWN),
+            ("", "hermes", COMPUTER_UNKNOWN),
+            ("desk", "hermes", AGENT_NOT_THERE),
+            ("desk", "cursor", AGENT_NOT_THERE),
+            ("desk", "", AGENT_NOT_THERE),
+        ] {
+            let set = Request::RemoteDefault {
+                computer: computer.into(),
+                agent: agent.into(),
+            };
+            let refused =
+                crate::runtime::remote_default_operation(&set, &mut engine, &file).unwrap_err();
+            assert_eq!(refused.code, code, "{computer} {agent}");
+            assert!(!file.exists());
+            assert_eq!(engine.remote_default(), None);
+        }
+        let own = Request::RemoteDefault {
+            computer: "desk".into(),
+            agent: "codex".into(),
+        };
+        crate::runtime::remote_default_operation(&own, &mut engine, &file).unwrap();
+        assert_eq!(
+            engine.remote_default(),
+            Some(&RemoteDefault {
+                computer: "desk".into(),
+                agent: EngineKind::Codex,
+            })
+        );
     }
 
     /// #7019 (a): no app choice and no look yet after a start, the targets
@@ -8817,6 +9758,7 @@ mod tests {
                 agent_id: AGENT.into(),
                 engine: "codex".into(),
                 accepted_ago_ms: Some(70_000),
+                store_id: engine.store_id().into(),
             }]
         );
         // Listing changes nothing.

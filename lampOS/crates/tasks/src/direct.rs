@@ -68,6 +68,15 @@
 //!    with no event for [`STUCK_AFTER`] (V1's busyTTL) is stuck: aborted and
 //!    ended failed, and the next turn goes on. A refused send, or [`BROKEN_SENDS`] failed in a row, is a
 //!    broken session: [`AgentSession::reset`] and the turn tried once more.
+//!    A reset (that one, or the context rotation's) runs off the pump on
+//!    its own thread ([`Direct::rotate`]) and may take OpenClaw tens of
+//!    seconds on a large transcript: no turn is sent until its reply, the
+//!    pump keeps answering (the getting-ready hook after
+//!    [`GETTING_READY_AFTER`], launches, progress reads), and a reset that
+//!    fails sends nothing in that pass: the turn is tried after
+//!    [`BUSY_RETRY`]. A send or reset the gateway answers busy
+//!    ([`Error::Busy`]) is tried again after [`BUSY_RETRY`], never a broken
+//!    session nor a readiness look.
 //!    The context rotation is `reset()` too, at the engine's bounds
 //!    ([`near_limit`]: 85% of the engine's context ([`context_tokens`]) or
 //!    150 messages for a task, 60% or 100 for a make; for Hermes also V1's
@@ -95,8 +104,10 @@
 //!    default changes (the app's `app_engine_default`, or any other change
 //!    of the lamp's order, [`switch_check`]) the old agent's turns, queued
 //!    or running, are ended with [`SWITCHED`], told as a stopped task, and
-//!    the new default's session looks at its gateway at once and every
-//!    [`RETRY_WAITING_MOST`] until it answers. Until then the engines'
+//!    the new default's session forgets its reconnect back-off
+//!    ([`AgentSession::reset_backoff`]) and looks at its gateway at once and
+//!    every [`RETRY_WAITING_MOST`] until it answers, its back-off held to
+//!    the same bound ([`AgentSession::set_backoff_most`]). Until then the engines'
 //!    default read says `"gateway":"switching"`, then `"ready"`
 //!    ([`gateway_said`]).
 use crate::engine::{MAX_ANSWER_BYTES, MAX_ASK_BYTES, Watched};
@@ -244,6 +255,20 @@ pub const KEPT_FILE: &str = lamp_agent_gateway::hermes::STATE_PATH;
 /// read by lamp-tasks at each check.
 pub const HERMES_KEY_PATH: &str = "/var/lib/lampos-hermes-gateway/api-key";
 
+/// A virtual lamp's OpenClaw gateway (lamp-sim `--tasks`): `ws://127.0.0.1:PORT` only, never another host.
+pub const DESK_GATEWAY_URL: &str = "LAMP_TASKS_DESK_GATEWAY_URL";
+/// A virtual lamp's gateway token file, in place of `/var/lib/lampos-openclaw/gateway-token`.
+pub const DESK_GATEWAY_TOKEN: &str = "LAMP_TASKS_DESK_GATEWAY_TOKEN";
+
+/// [`DESK_GATEWAY_URL`]'s value when it names a loopback gateway: `ws://127.0.0.1:` and a port.
+pub fn desk_gateway(value: Option<&str>) -> Option<String> {
+    let port = value?.strip_prefix("ws://127.0.0.1:")?;
+    port.parse::<u16>()
+        .ok()
+        .filter(|port| *port > 0)
+        .map(|port| format!("ws://127.0.0.1:{port}"))
+}
+
 /// The lamp's real session for `engine`:
 /// - OpenClaw: its gateway on loopback ([`crate::gateway::PORT`]), its
 ///   token from the product's file, the one kept session `agent:main:lamp`,
@@ -257,11 +282,19 @@ pub const HERMES_KEY_PATH: &str = "/var/lib/lampos-hermes-gateway/api-key";
 pub fn lamp_session(engine: EngineKind) -> Option<Box<dyn DirectSession>> {
     match engine {
         EngineKind::Openclaw => {
-            let cfg = lamp_agent_gateway::openclaw::Config {
+            let mut cfg = lamp_agent_gateway::openclaw::Config {
                 url: format!("ws://127.0.0.1:{}", crate::gateway::PORT),
                 fence: crate::skill_start::LAUNCHER.into(),
                 ..lamp_agent_gateway::openclaw::Config::default()
             };
+            // A virtual lamp on a developer's desk (lamp-sim's `--tasks`): its own gateway on loopback and its token
+            // file. The product's unit sets neither.
+            if let Some(url) = desk_gateway(std::env::var(DESK_GATEWAY_URL).ok().as_deref()) {
+                cfg.url = url;
+            }
+            if let Ok(path) = std::env::var(DESK_GATEWAY_TOKEN) {
+                cfg.token_path = path.into();
+            }
             Some(Box::new(lamp_agent_gateway::openclaw::Session::new(cfg)))
         }
         EngineKind::Hermes => {
@@ -306,9 +339,19 @@ pub fn retry_most(waited_on: bool, default: bool) -> Duration {
         RETRY_MOST
     }
 }
+
+/// The longest back-off the pump tells `engine`'s session
+/// ([`AgentSession::set_backoff_most`]): [`retry_most`] with `waiting` and
+/// whether `engine` is the lamp's default now.
+fn backoff_most_for(engine: EngineKind, waiting: bool) -> Duration {
+    retry_most(waiting, default_is(engine))
+}
 /// While ready and idle, readiness is looked at again this often, so a
 /// gateway gone between tasks is known before the next ask.
 pub const IDLE_READY_EVERY: Duration = Duration::from_secs(30);
+/// Why a rotation run at the idle look says it was run
+/// ([`Direct::rotate_if_full_while_idle`]).
+pub const IDLE_ROTATION: &str = "an idle rotation (a full conversation)";
 /// The most characters of a progress line (`about`), as `now`'s step.
 pub const ABOUT_MOST: usize = crate::now::MOST_STEP_CHARS;
 /// Ended runs kept for the store's reads, the oldest dropped past it.
@@ -370,11 +413,39 @@ pub const SWITCHED: &str =
 /// with at once ([`not_default_for`]): its gateway is not run, so waiting
 /// for it would only end in "not ready" minutes later.
 pub const NOT_DEFAULT: &str = "agent_not_lamp_default";
+/// Why a turn ended when the person stopped it (the tasks part's `stop`,
+/// [`Direct::stop`]): its observation's `answer` (state `stopped`), and the
+/// `reason` of its "tasks now" line and work record. A code, never words to
+/// say: the voice tells it as a task the person ended, never as a failure.
+pub const STOPPED_BY_PERSON: &str = "stopped_by_person";
+/// The longest a person's `stop` waits for the engine to confirm the abort
+/// (OpenClaw's `chat.abort`, Hermes's run `cancelled`) before it answers
+/// `unconfirmed` ([`Direct::stop`]).
+pub const STOP_CONFIRM_MOST: Duration = Duration::from_secs(30);
+/// The `stop` reply's word for a running direct turn while its stop is
+/// under way: the engine's answer to the service ([`stop_finish`] replaces
+/// it), never the voice's.
+pub const STOPPING: &str = "stopping";
+/// After a stop left unresolved expires, this long a refused send is held
+/// and tried again, never a broken session (no reset of the kept
+/// conversation): the untracked run may still be ending on the gateway.
+pub const UNRESOLVED_GRACE: Duration = Duration::from_secs(60);
+/// How long a refused send held ([`UNRESOLVED_GRACE`]) waits before it is
+/// tried again.
+pub const REFUSED_HELD_FOR: Duration = Duration::from_secs(2);
 /// Sends failed in a row that make the session broken: reset, then the
 /// waiting turn tried once more.
 pub const BROKEN_SENDS: u32 = 2;
-/// Sends of one turn before it ends failed.
+/// Sends of one turn before it ends failed (a failed rotation reset
+/// counts as one).
 pub const SEND_TRIES_MOST: u32 = 4;
+/// The pause before a turn is tried again after the gateway answered busy
+/// ([`Error::Busy`]: a reset still running) or the rotation's reset
+/// failed. Its own pause: the session's reconnect back-off and the pump's
+/// readiness back-off are left as they are.
+pub const BUSY_RETRY: Duration = Duration::from_secs(1);
+/// The getting-ready hook's words while a reset of the kept session runs.
+pub const RESETTING_WHY: &str = "the agent is starting a fresh conversation";
 
 /// The context of the lamp's Hermes model (`hermes_config::MODEL`, the
 /// voice's DeepSeek through lamp-cloud's forwarder), in tokens. Not read
@@ -445,6 +516,70 @@ pub enum End {
     Answered(String),
     Failed(String),
     Aborted,
+    /// Aborted because the person asked, and the engine confirmed it
+    /// ([`Direct::stop`], [`STOPPED_BY_PERSON`]).
+    Stopped,
+    /// No longer followed, its end unknown: a stop left unresolved past
+    /// the stuck limit ([`Direct::expire_unresolved`]). Never a stop or a
+    /// finish: state `failed` with [`LOST_TRACK`] as its words, and a
+    /// later stop of it answers `unresolved` (the Reviewer's P2 1 at
+    /// fd437915c4).
+    Abandoned,
+}
+
+/// What a turn no longer followed ([`End::Abandoned`]) says as its last
+/// words: its end was never seen, so it may still be running on the agent.
+pub const LOST_TRACK: &str = "I lost track of this task after you asked me to stop it, so it may still be running. Please check on it.";
+
+/// Whether an abort's answer says the gateway did not take it. A reply
+/// lost or timed out (`Lost`, `TimedOut`) is no such word: the abort may
+/// have landed, so the stop stays the person's until the run's end says
+/// otherwise (the Reviewer's P3 at fd437915c4).
+fn refused(aborted: &Result<(), Error>) -> bool {
+    !matches!(aborted, Ok(()) | Err(Error::Lost(_) | Error::TimedOut))
+}
+
+/// How a person's stop of a turn went ([`Direct::stop`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stop {
+    /// Ended by the stop: dropped from the queue, or aborted on the gateway
+    /// and confirmed there ([`End::Stopped`]).
+    Stopped,
+    /// The abort was sent; no confirmation came within the bound. The turn is left at work, not ended, for its engine's own
+    /// end, and a later stop tries again.
+    Unconfirmed,
+    /// Already ended (on its own, first, when they race), or not here.
+    NotRunning,
+    /// Nothing was sent to the engine: a send the gateway may have taken,
+    /// and no run of it known to abort ([`Run::unresolved_since`]). The
+    /// turn is left at work, and the session sends nothing else until it
+    /// resolves or expires.
+    Unresolved,
+}
+
+impl Stop {
+    /// The `stop` reply's word.
+    pub fn word(self) -> &'static str {
+        match self {
+            Stop::Stopped => "stopped",
+            Stop::Unconfirmed => "unconfirmed",
+            Stop::NotRunning => "not_running",
+            Stop::Unresolved => "unresolved",
+        }
+    }
+}
+
+/// A direct turn as the steps' reader sees it (#9211, `steps.rs`): its run
+/// id once handed over (lamp-tasks' own key, `lamp-<name>-<n>`, which the
+/// gateway keeps as the run's id), when its hand-over began (ms since
+/// 1970), whether it ended, and when: its run's last event as the gateway
+/// told it (`Progress::updated_at`), when known.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RunSeen {
+    pub run: Option<String>,
+    pub sent_unix_ms: Option<u64>,
+    pub ended: bool,
+    pub ended_unix_ms: Option<u64>,
 }
 
 #[derive(Clone, Debug)]
@@ -464,9 +599,37 @@ struct Run {
     /// Sends tried, and whether a reset was spent on it.
     tries: u32,
     reset_spent: bool,
+    /// A rotation's reset answered for it: not rotated again, so a session
+    /// whose count is still high after its reset never loops on resets.
+    rotated: bool,
     run: Option<RunId>,
+    /// When its hand-over began, the first one tried (#9211: the steps'
+    /// window in the kept session, [`Direct::run_seen`]).
+    sent_at: Option<SystemTime>,
     progress: Option<Progress>,
     end: Option<End>,
+    /// The person asked to stop it and the abort is out ([`Direct::stop`]):
+    /// its engine's abort is then their stop ([`End::Stopped`]).
+    stop_asked: bool,
+    /// An abort for the person's stop was taken by the gateway: a later
+    /// stop's refused abort never clears `stop_asked` then.
+    stop_taken: bool,
+    /// Its `send` is under way ([`Direct::hand_over`]): neither queued
+    /// safely nor handed over yet.
+    sending: bool,
+    /// A send of it failed in a way the gateway may still have taken
+    /// (timed out, the link lost): not safely queued; a retry adopts the
+    /// gateway's run first.
+    maybe_taken: bool,
+    /// The person stopped it after a send the gateway may have taken, and
+    /// the session follows no run of it to abort (Hermes keeps only the
+    /// send's key, and only a send creates a run there): never sent again,
+    /// since a send with that key would start the run if the first never
+    /// reached the server (the Reviewer's P2 2 on #8996). Since then its
+    /// stop is unresolved (`Stop::Unresolved`) and it reads `working`, neither queued nor
+    /// ended; past the stuck limit with no word of it, ended `Aborted`
+    /// ([`Direct::expire_unresolved`]).
+    unresolved_since: Option<Instant>,
 }
 
 impl Run {
@@ -474,7 +637,12 @@ impl Run {
         self.run.is_some() && self.end.is_none()
     }
     fn queued(&self) -> bool {
-        self.run.is_none() && self.end.is_none()
+        self.run.is_none() && self.end.is_none() && self.unresolved_since.is_none()
+    }
+    /// Queued here with no send that may have reached the gateway: a stop
+    /// can drop it and nothing runs it anywhere.
+    fn safely_queued(&self) -> bool {
+        self.queued() && !self.sending && !self.maybe_taken
     }
 }
 
@@ -501,9 +669,63 @@ struct Inner {
     /// engine ([`Direct::look_again_for_switch`]), until its gateway next
     /// answers ready: the switch is under way ([`gateway_said`]).
     switch_since: Option<Instant>,
+    /// Set by [`Direct::look_again_for_switch`]: the pump forgets the
+    /// session's reconnect back-off before its next look
+    /// ([`AgentSession::reset_backoff`]), never the caller, which must not
+    /// wait behind the session.
+    backoff_reset_due: bool,
+    /// Set while a reset of the kept session runs on its own thread
+    /// ([`Direct::rotate`]): the pump sends nothing and never takes the
+    /// session until it ends.
+    resetting_since: Option<Instant>,
+    /// No turn is handed over before this ([`BUSY_RETRY`]).
+    retry_at: Option<Instant>,
+    /// The gateway refused an idle rotation's reset (not busy, not timed
+    /// out): no idle look tries it again until a reset answers; the
+    /// turn-start check still rotates or sends as it is.
+    idle_rotation_refused: bool,
+    /// An idle rotation answered: none again until a turn is sent, so a
+    /// size that still reads full after it never resets at every idle look.
+    idle_rotated: bool,
+    /// A person's stop's aborts waiting for the session now
+    /// ([`Direct::stop_abort`]): the pump lets them in before its next wait
+    /// ([`Direct::let_stops_in`]). The session's lock is not fair, and the
+    /// pump takes it again a moment after each wait slice, so a stop's
+    /// abort could wait behind it for seconds (ARM64 CI on #8996, 5 s).
+    stops_waiting: u32,
+    /// Until then a refused send is held and tried again, never a broken
+    /// session: set when a stop left unresolved expires
+    /// ([`UNRESOLVED_GRACE`] after it), since its untracked run may still
+    /// hold the kept conversation on the gateway.
+    refused_held_until: Option<Instant>,
+    /// No send before then (a refused send held, [`Self::refused_held_until`]).
+    sends_held_until: Option<Instant>,
 }
 
 impl Inner {
+    /// A turn whose stop is unresolved and not yet expired: its run may be
+    /// going in the kept conversation, untracked.
+    fn unresolved(&self) -> bool {
+        self.runs
+            .iter()
+            .any(|run| run.end.is_none() && run.unresolved_since.is_some())
+    }
+    /// Whether the pump sends nothing now: a stop unresolved (the
+    /// independent read's Q1 on 2254a9879d: one turn at a time holds for a
+    /// run it cannot see), or a refused send held.
+    fn sends_held(&self) -> bool {
+        self.unresolved()
+            || self
+                .sends_held_until
+                .is_some_and(|until| Instant::now() < until)
+    }
+    /// Whether a refused send now is held, never a broken session.
+    fn refused_is_held(&self) -> bool {
+        self.unresolved()
+            || self
+                .refused_held_until
+                .is_some_and(|until| Instant::now() < until)
+    }
     fn find(&self, agent: &str) -> Option<&Run> {
         self.runs.iter().find(|run| run.agent == agent)
     }
@@ -530,6 +752,10 @@ pub type GettingReady = Box<dyn Fn(&str) + Send + Sync>;
 /// Reads the lamp's own machine id.
 type MachineOf = Box<dyn Fn() -> Option<String> + Send + Sync>;
 
+/// A test's step on the pump between its pick of a turn and its hand-over.
+#[cfg(test)]
+type Picked = Box<dyn Fn(&str) + Send>;
+
 /// The lamp's one direct session for one engine, and its turns.
 pub struct Direct {
     /// The session's engine ([`AgentSession::engine`]).
@@ -546,9 +772,15 @@ pub struct Direct {
     retry_first: Duration,
     stuck_after: Duration,
     queued_most: Duration,
+    /// How often the pump looks at a ready, idle gateway ([`IDLE_READY_EVERY`]).
+    idle_every: Duration,
     /// The lamp's own machine id, read at each spoken launch.
     lamp_machine: Mutex<Option<MachineOf>>,
     stop: Arc<AtomicBool>,
+    /// Called on the pump with the turn it picked, before its hand-over:
+    /// a test's step between the two.
+    #[cfg(test)]
+    picked: Mutex<Option<Picked>>,
 }
 
 impl Direct {
@@ -570,8 +802,11 @@ impl Direct {
             retry_first: RETRY_FIRST,
             stuck_after: STUCK_AFTER,
             queued_most: QUEUED_MOST,
+            idle_every: IDLE_READY_EVERY,
             lamp_machine: Mutex::new(None),
             stop,
+            #[cfg(test)]
+            picked: Mutex::new(None),
         }
     }
 
@@ -605,6 +840,12 @@ impl Direct {
     pub fn with_limits(mut self, stuck_after: Duration, queued_most: Duration) -> Self {
         self.stuck_after = stuck_after;
         self.queued_most = queued_most;
+        self
+    }
+
+    /// With the ready, idle gateway looked at every `every`.
+    pub fn with_idle_every(mut self, every: Duration) -> Self {
+        self.idle_every = every;
         self
     }
 
@@ -671,7 +912,7 @@ impl Direct {
     }
 
     /// Whether `agent` is one of this session's turns and has ended.
-    fn ended(&self, agent: &str) -> bool {
+    pub(crate) fn ended(&self, agent: &str) -> bool {
         self.lock().find(agent).is_some_and(|run| run.end.is_some())
     }
 
@@ -683,11 +924,13 @@ impl Direct {
 
     /// The lamp's default agent was switched to this session's engine: its
     /// gateway is looked at again at once (the pump woken, the last "ready"
-    /// it found no longer trusted: lamp-update is starting it now), and
-    /// the switch is under way until it answers ([`Self::became_ready`]).
+    /// it found no longer trusted: lamp-update is starting it now, and the
+    /// reconnect back-off its refused connects grew, up to 30 s, forgotten),
+    /// and the switch is under way until it answers ([`Self::became_ready`]).
     fn look_again_for_switch(&self) {
         let mut inner = self.lock();
         inner.ready = false;
+        inner.backoff_reset_due = true;
         inner.not_ready_since = Some(Instant::now());
         inner.told_getting_ready = false;
         inner.not_ready_why = format!(
@@ -764,6 +1007,25 @@ impl Direct {
         self.lock().find(agent).is_some()
     }
 
+    /// `agent`'s turn as the steps' reader follows it in the kept session
+    /// (#9211); `None` for one not here.
+    pub fn run_seen(&self, agent: &str) -> Option<RunSeen> {
+        let ms = |at: SystemTime| {
+            let since = at.duration_since(std::time::UNIX_EPOCH).ok()?;
+            u64::try_from(since.as_millis()).ok()
+        };
+        self.lock().find(agent).map(|run| RunSeen {
+            run: run.run.as_ref().map(|id| id.0.clone()),
+            sent_unix_ms: run.sent_at.and_then(ms),
+            ended: run.end.is_some(),
+            ended_unix_ms: run
+                .end
+                .as_ref()
+                .and(run.progress.as_ref())
+                .and_then(|progress| ms(progress.updated_at)),
+        })
+    }
+
     /// A turn with agent id `agent`, answered `answer`, for the crate's
     /// tests of the store.
     #[cfg(test)]
@@ -786,26 +1048,76 @@ impl Direct {
             queued_since: Instant::now(),
             tries: 0,
             reset_spent: false,
+            rotated: false,
             run: Some(RunId("run-test".into())),
+            sent_at: None,
             progress: None,
             end: Some(end),
+            stop_asked: false,
+            stop_taken: false,
+            sending: false,
+            maybe_taken: false,
+            unresolved_since: None,
         });
     }
 
-    fn pump(&self) {
+    fn pump(self: &Arc<Self>) {
         let mut backoff = self.retry_first;
         let mut ready_at = Instant::now();
         while !self.stop.load(Ordering::Acquire) {
+            // A reset runs on its own thread with the session: nothing is
+            // sent into it, and the session is not taken (a readiness look
+            // or a wait would hold the pump behind it). The getting-ready
+            // hook is told past its bound; the reset's end wakes the pump.
+            let mut inner = self.lock();
+            if inner.resetting_since.is_some() {
+                let tell = self.tell_due(&mut inner);
+                if tell.is_none() {
+                    let _ = self
+                        .changed
+                        .wait_timeout(inner, Duration::from_millis(100))
+                        .unwrap_or_else(PoisonError::into_inner);
+                } else {
+                    drop(inner);
+                }
+                self.tell(tell);
+                continue;
+            }
+            drop(inner);
             let ready = self.lock().ready;
-            let idle_look_due = ready && ready_at.elapsed() >= IDLE_READY_EVERY;
+            let idle_look_due = ready && ready_at.elapsed() >= self.idle_every;
             let busy = self.lock().runs.iter().any(|run| run.end.is_none());
             if !ready || (idle_look_due && !busy) {
-                let result = self.session().ready(self.ready_look);
+                let (reset_due, waited) = {
+                    let mut inner = self.lock();
+                    (
+                        std::mem::take(&mut inner.backoff_reset_due),
+                        inner.waiting(),
+                    )
+                };
+                if reset_due {
+                    backoff = self.retry_first;
+                }
+                // The session's own reconnect back-off is held to this
+                // look's bound too, else a refused connect while the
+                // gateway boots puts its next dial up to 30 s away.
+                let most = backoff_most_for(self.engine, waited || busy);
+                let result = {
+                    let mut session = self.session();
+                    if reset_due {
+                        session.reset_backoff();
+                    }
+                    session.set_backoff_most(most);
+                    session.ready(self.ready_look)
+                };
                 ready_at = Instant::now();
                 match result {
                     Ok(()) => {
                         self.became_ready();
                         backoff = self.retry_first;
+                        if idle_look_due && !busy {
+                            self.rotate_if_full_while_idle();
+                        }
                     }
                     Err(error) => {
                         let waiting = self.not_ready(&error);
@@ -813,7 +1125,7 @@ impl Direct {
                         // A run in flight waits too: never a long retry
                         // while its end is owed; nor while this is the
                         // lamp's own agent, whose gateway lamp-update runs.
-                        let most = retry_most(waiting || busy, default_is(self.engine));
+                        let most = backoff_most_for(self.engine, waiting || busy);
                         self.rest(backoff.min(most));
                         backoff = backoff.saturating_mul(2).min(most);
                         continue;
@@ -832,6 +1144,7 @@ impl Direct {
                     )
                 });
             if let Some((agent, run)) = in_flight {
+                self.let_stops_in();
                 let (waited, progress, stuck) = {
                     let mut session = self.session();
                     let waited = session.wait(&run, self.wait_slice);
@@ -869,6 +1182,11 @@ impl Direct {
                 }
                 continue;
             }
+            self.expire_unresolved();
+            if self.lock().sends_held() {
+                self.rest(Duration::from_millis(200));
+                continue;
+            }
             let next = {
                 let inner = self.lock();
                 // Spoken tasks go ahead of skill runs and makes, as in the
@@ -881,11 +1199,76 @@ impl Direct {
                     .map(|run| run.agent.clone())
             };
             if let Some(agent) = next {
-                self.hand_over(&agent);
+                let pause = self
+                    .lock()
+                    .retry_at
+                    .and_then(|at| at.checked_duration_since(Instant::now()));
+                match pause {
+                    Some(pause) => self.rest(pause),
+                    None => {
+                        #[cfg(test)]
+                        if let Some(hook) = self
+                            .picked
+                            .lock()
+                            .unwrap_or_else(PoisonError::into_inner)
+                            .as_ref()
+                        {
+                            hook(&agent);
+                        }
+                        self.hand_over(&agent);
+                    }
+                }
                 continue;
             }
             self.rest(Duration::from_secs(1));
         }
+    }
+
+    /// Waits, at most a second, while a person's stop's abort waits for the
+    /// session ([`Inner::stops_waiting`]), so the pump's next wait never
+    /// takes the session ahead of it.
+    fn let_stops_in(&self) {
+        let by = Instant::now() + Duration::from_secs(1);
+        let mut inner = self.lock();
+        while inner.stops_waiting > 0 && Instant::now() < by && !self.stop.load(Ordering::Acquire) {
+            inner = self
+                .changed
+                .wait_timeout(inner, Duration::from_millis(10))
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
+    }
+
+    /// Turns whose stop stayed unresolved ([`Run::unresolved_since`]) past
+    /// the stuck limit with no word of a run: no longer followed,
+    /// [`End::Abandoned`], never a stop or a finish (its run may go on).
+    fn expire_unresolved(&self) {
+        let mut inner = self.lock();
+        let most = self.stuck_after;
+        let mut ended = Vec::new();
+        for run in inner.runs.iter_mut().filter(|run| run.end.is_none()) {
+            if run
+                .unresolved_since
+                .is_some_and(|since| since.elapsed() >= most)
+            {
+                run.end = Some(End::Abandoned);
+                ended.push(run.name.clone());
+            }
+        }
+        if !ended.is_empty() {
+            inner.refused_held_until = Some(Instant::now() + UNRESOLVED_GRACE);
+        }
+        drop(inner);
+        if ended.is_empty() {
+            return;
+        }
+        for name in ended {
+            eprintln!(
+                "tasks: {name}: its stop stayed unresolved and no run of it was heard of in {} s; ended",
+                most.as_secs()
+            );
+        }
+        self.changed.notify_all();
     }
 
     /// Waits up to `pause` for a change (a turn queued, a launch waiting
@@ -894,6 +1277,11 @@ impl Direct {
     /// counted the waiters, before it rests, whose wake-up it missed).
     fn rest(&self, pause: Duration) {
         let inner = self.lock();
+        // A switch to this engine came while the pump looked: look again
+        // at once, its wake-up was missed.
+        if inner.backoff_reset_due {
+            return;
+        }
         let pause = if inner.waiting() {
             pause.min(RETRY_WAITING_MOST)
         } else {
@@ -914,6 +1302,10 @@ impl Direct {
             );
         }
         inner.ready = true;
+        // A switch that landed during this look: ready now, its back-off
+        // reset is moot, and a flag left set would make every `rest` return
+        // at once until the next look (#9121 read: a core pegged up to 30 s).
+        inner.backoff_reset_due = false;
         inner.not_ready_since = None;
         inner.told_getting_ready = false;
         // The agent switch's end: the new default's gateway answers. This
@@ -949,16 +1341,20 @@ impl Direct {
 
     /// Whether the getting-ready hook is due: once a not-ready stretch,
     /// past its bound while waited on. Told by [`Self::tell`], unlocked.
+    /// A reset of the kept session running counts as not ready here
+    /// ([`RESETTING_WHY`]), though the gateway is up.
     fn tell_due(&self, inner: &mut Inner) -> Option<String> {
-        if !inner.ready
-            && !inner.told_getting_ready
+        let (since, why) = if inner.ready {
+            (inner.resetting_since, RESETTING_WHY.to_owned())
+        } else {
+            (inner.not_ready_since, inner.not_ready_why.clone())
+        };
+        if !inner.told_getting_ready
             && inner.waiting()
-            && inner
-                .not_ready_since
-                .is_some_and(|since| since.elapsed() >= self.getting_ready_after)
+            && since.is_some_and(|since| since.elapsed() >= self.getting_ready_after)
         {
             inner.told_getting_ready = true;
-            return Some(inner.not_ready_why.clone());
+            return Some(why);
         }
         None
     }
@@ -984,10 +1380,26 @@ impl Direct {
             } else {
                 since
             };
-            if from.elapsed() >= most {
-                run.end = Some(End::Failed(QUEUED_NOT_READY.into()));
-                ended.push(run.name.clone());
+            if from.elapsed() < most {
+                continue;
             }
+            // Stopped by the person: never a failure of its own (Fifth's
+            // P3 1 on #9385). Its send under way settles it; one the
+            // gateway may have taken leaves the stop unresolved, as
+            // `hand_over_stopped` does; else nothing runs it.
+            if run.stop_asked {
+                if run.sending {
+                    continue;
+                }
+                if run.maybe_taken {
+                    run.unresolved_since = Some(Instant::now());
+                } else {
+                    run.end = Some(End::Stopped);
+                }
+                continue;
+            }
+            run.end = Some(End::Failed(QUEUED_NOT_READY.into()));
+            ended.push(run.name.clone());
         }
         drop(inner);
         for name in ended {
@@ -1052,14 +1464,29 @@ impl Direct {
             queued_since: Instant::now(),
             tries: 0,
             reset_spent: false,
+            rotated: false,
             run: None,
+            sent_at: None,
             progress: None,
             end: None,
+            stop_asked: false,
+            stop_taken: false,
+            sending: false,
+            maybe_taken: false,
+            unresolved_since: None,
         });
         inner.prune();
         drop(inner);
         self.changed.notify_all();
         Ok(agent)
+    }
+
+    /// `agent`'s turn, claimed by [`Self::hand_over`], is not being sent
+    /// after all: queued again, a stop drops it ([`Run::safely_queued`]).
+    fn unclaim(&self, agent: &str) {
+        if let Some(run) = self.lock().find_mut(agent) {
+            run.sending = false;
+        }
     }
 
     fn end(&self, agent: &str, end: End) {
@@ -1073,19 +1500,39 @@ impl Direct {
         self.changed.notify_all();
     }
 
-    fn hand_over(&self, agent: &str) {
-        let Some((turn, make)) = self.lock().find(agent).map(|run| {
-            (
-                Turn {
-                    task_id: run.name.clone(),
-                    message: run.message.clone(),
-                    kind: run.kind,
-                },
-                run.kind == TurnKind::Make,
-            )
-        }) else {
+    fn hand_over(self: &Arc<Self>, agent: &str) {
+        // Claimed under the same lock as the check that it is still queued
+        // (the Reviewer's P2 1 on #8996): the pump picks a turn, lets the
+        // turns go, then comes here, and a stop between the two may have
+        // dropped it, answered `stopped`. Ended meanwhile, it is never
+        // sent; claimed (`sending`), a stop from now on waits for the send.
+        let Some((turn, make, rotated, stop_asked)) = self
+            .lock()
+            .find_mut(agent)
+            .filter(|run| run.queued())
+            .map(|run| {
+                run.sending = true;
+                (
+                    Turn {
+                        task_id: run.name.clone(),
+                        message: run.message.clone(),
+                        kind: run.kind,
+                    },
+                    run.kind == TurnKind::Make,
+                    run.rotated,
+                    run.stop_asked,
+                )
+            })
+        else {
             return;
         };
+        // The person stopped it after a send the gateway may have taken
+        // (`maybe_taken`): never sent again; the gateway's run, if it has
+        // one, is adopted and aborted for their stop, else nothing runs it.
+        if stop_asked {
+            self.hand_over_stopped(agent, &turn);
+            return;
+        }
         let mut session = self.session();
         // The skill-start fence's allow-list, read over the session before
         // each skill run (a restarted gateway may have lost it, #7280) and
@@ -1130,12 +1577,20 @@ impl Direct {
         };
         let size = session.session_size();
         let counts = session.rotation_counts().unwrap_or((turns, estimate));
-        let full = near_limit(self.engine, size, estimate, counts, make);
+        let full = !rotated && near_limit(self.engine, size, estimate, counts, make);
         if full {
-            self.reset_session(
-                &mut **session,
-                &format!("{} (a full conversation)", turn.task_id),
+            // Off the pump; the turn stays queued and goes once the reset
+            // answered (ee17, 30 Nov: a send into a reset still running is
+            // refused, and the task was never answered). Not being sent
+            // while it waits, so a stop meanwhile drops it at once.
+            drop(session);
+            self.unclaim(agent);
+            self.rotate(
+                agent,
+                true,
+                format!("{} (a full conversation)", turn.task_id),
             );
+            return;
         }
         // Tried before and maybe taken (a send that timed out or broke):
         // the run the gateway already has for this turn, never a second.
@@ -1150,6 +1605,7 @@ impl Direct {
             None
         };
         let began = Instant::now();
+        let sent_at = SystemTime::now();
         let sent = match adopted {
             Some(run) => {
                 eprintln!(
@@ -1167,16 +1623,23 @@ impl Direct {
                 let mut inner = self.lock();
                 inner.tokens = inner.tokens.saturating_add(tokens_in(&turn.message));
                 inner.session_turns += 1;
+                inner.idle_rotated = false;
                 inner.turns += 1;
                 inner.failed_sends = 0;
                 let turns = inner.turns;
-                // Cancelled while it was being handed over: aborted at once.
+                // Cancelled while it was being handed over: aborted at once;
+                // stopped by the person meanwhile: aborted for their stop.
                 let mut cancelled = None;
+                let mut stopped = None;
                 if let Some(entry) = inner.find_mut(agent) {
                     if entry.end.is_some() {
                         cancelled = Some(run.clone());
+                    } else if entry.stop_asked {
+                        stopped = Some(run.clone());
                     }
+                    entry.sending = false;
                     entry.run = Some(run);
+                    entry.sent_at.get_or_insert(sent_at);
                     entry.progress = progress;
                 }
                 drop(inner);
@@ -1184,6 +1647,14 @@ impl Direct {
                     && let Err(error) = self.session().abort(&run)
                 {
                     eprintln!("tasks: direct: run {} not aborted: {error}", run.0);
+                }
+                if let Some(run) = stopped
+                    && let Err(error) = self.stop_abort(agent, &run)
+                {
+                    eprintln!(
+                        "tasks: {}: the person's stop of run {} not taken by the gateway: {error}",
+                        turn.task_id, run.0
+                    );
                 }
                 eprintln!(
                     "tasks: {}: turn accepted in {} ms ({})",
@@ -1202,10 +1673,49 @@ impl Direct {
     /// session broken (refused, or [`BROKEN_SENDS`] failed in a row): a
     /// fresh session, and the turn tried once more. Past
     /// [`SEND_TRIES_MOST`], or broken again after its reset: failed.
-    fn send_failed(&self, agent: &str, task: &str, error: Error) {
+    fn send_failed(self: &Arc<Self>, agent: &str, task: &str, error: Error) {
         eprintln!("tasks: direct: {task}: not handed over: {error}");
-        let (broken, reset_spent, tries) = {
+        // The gateway busy with a reset of the session: tried again after
+        // its own short pause, never a broken session nor a readiness look.
+        if matches!(error, Error::Busy(_)) {
             let mut inner = self.lock();
+            let Some(run) = inner.find_mut(agent) else {
+                return;
+            };
+            run.tries += 1;
+            // Not taken, and not being sent while it waits: a stop
+            // meanwhile drops it at once.
+            run.sending = false;
+            // Stopped by the person: never failed for busy (Fifth's P3 1
+            // on #9385); the pump settles it after the pause
+            // ([`Self::hand_over_stopped`]).
+            if run.tries < SEND_TRIES_MOST || run.stop_asked {
+                inner.retry_at = Some(Instant::now() + BUSY_RETRY);
+                return;
+            }
+            drop(inner);
+            self.end(agent, End::Failed(error.to_string()));
+            return;
+        }
+        let (broken, reset_spent, tries, stop_asked) = {
+            let mut inner = self.lock();
+            // Refused while a stop is unresolved or just after it expired
+            // (the manager's rule on #8996: the kept session first): the
+            // untracked run may still hold the conversation, so the turn
+            // is held and tried again, never counted, never a reset. A
+            // turn the person stopped is settled below as ever.
+            let stopped = inner.find(agent).is_some_and(|run| run.stop_asked);
+            if matches!(error, Error::Refused(_)) && !stopped && inner.refused_is_held() {
+                inner.sends_held_until = Some(Instant::now() + REFUSED_HELD_FOR);
+                if let Some(run) = inner.find_mut(agent) {
+                    run.sending = false;
+                }
+                drop(inner);
+                eprintln!(
+                    "tasks: direct: {task}: refused just after an unresolved stop; held and tried again, the kept session kept"
+                );
+                return;
+            }
             // A gateway not up is not a broken session.
             if !matches!(error, Error::NotReady(_)) {
                 inner.failed_sends += 1;
@@ -1214,21 +1724,44 @@ impl Direct {
             match inner.find_mut(agent) {
                 Some(run) => {
                     run.tries += 1;
-                    (broken, run.reset_spent, run.tries)
+                    run.sending = false;
+                    // A reply that timed out or a link that broke after
+                    // the gateway took it: maybe taken.
+                    if matches!(error, Error::TimedOut | Error::Lost(_)) {
+                        run.maybe_taken = true;
+                    }
+                    // Stopped by the person while this send was under way,
+                    // and the gateway was not up to take it or refused it,
+                    // with no earlier send it may have taken: nothing runs
+                    // it.
+                    if run.stop_asked
+                        && !run.maybe_taken
+                        && matches!(error, Error::NotReady(_) | Error::Refused(_))
+                    {
+                        run.end.get_or_insert(End::Stopped);
+                        return;
+                    }
+                    // The kept session is never reset for a stop.
+                    (
+                        broken && !run.stop_asked,
+                        run.reset_spent,
+                        run.tries,
+                        run.stop_asked,
+                    )
                 }
                 None => return,
             }
         };
         if broken && !reset_spent {
             {
-                let mut session = self.session();
-                self.reset_session(&mut **session, &format!("{task} (a broken session)"));
+                let mut inner = self.lock();
+                inner.failed_sends = 0;
+                if let Some(run) = inner.find_mut(agent) {
+                    run.reset_spent = true;
+                }
             }
-            let mut inner = self.lock();
-            inner.failed_sends = 0;
-            if let Some(run) = inner.find_mut(agent) {
-                run.reset_spent = true;
-            }
+            // The turn is tried again once the reset answered (or failed).
+            self.rotate(agent, false, format!("{task} (a broken session)"));
             return;
         }
         let again = matches!(error, Error::NotReady(_) | Error::Lost(_) | Error::TimedOut)
@@ -1240,11 +1773,149 @@ impl Direct {
             }
             return;
         }
+        // Stopped by the person, its send maybe taken and never resolved:
+        // never sent again, never their confirmed stop and never a failure
+        // of its own; the pump settles it ([`Self::hand_over_stopped`]:
+        // the gateway's run aborted, or the stop left unresolved).
+        if stop_asked {
+            return;
+        }
         self.end(agent, End::Failed(error.to_string()));
     }
 
+    /// A fresh conversation in place of the kept one (`why`), on its own
+    /// thread so a slow reset never holds the pump: until it ends the pump
+    /// sends nothing and the getting-ready hook is told past its bound.
+    /// Failed, the turn (`agent`) waits [`BUSY_RETRY`] and is tried again;
+    /// for a rotation (`charge`) the failure counts as one of its
+    /// [`SEND_TRIES_MOST`], and the gateway not up waits as a send would.
+    fn rotate(self: &Arc<Self>, agent: &str, charge: bool, why: String) {
+        {
+            let mut inner = self.lock();
+            if inner.resetting_since.is_some() {
+                return;
+            }
+            inner.resetting_since = Some(Instant::now());
+        }
+        let me = self.clone();
+        let owner = agent.to_owned();
+        let spawned = std::thread::Builder::new()
+            .name(format!("{}-reset", self.engine.argument()))
+            .spawn(move || {
+                let result = {
+                    let mut session = me.session();
+                    me.reset_session(&mut **session, &why)
+                };
+                me.reset_ended(&owner, charge, result);
+            });
+        if let Err(error) = spawned {
+            // Nothing reset: the turn is tried again after the pause.
+            eprintln!("tasks: direct: the reset's thread not started: {error}");
+            let mut inner = self.lock();
+            inner.resetting_since = None;
+            inner.retry_at = Some(Instant::now() + BUSY_RETRY);
+        }
+    }
+
+    /// The context rotation while the lamp is idle (owner, 30 Nov): at the
+    /// idle look, ready with no run in flight, none queued and no reset
+    /// running or pausing, a kept session at the engine's bounds
+    /// ([`near_limit`], a task's) is reset now on its own thread
+    /// ([`Self::rotate`]), so the next task never waits on it. The turn's own
+    /// check in `hand_over` stays the backstop. A failed one is looked at
+    /// again at the next idle look ([`IDLE_READY_EVERY`]), never in a loop.
+    fn rotate_if_full_while_idle(self: &Arc<Self>) {
+        let (estimate, turns) = {
+            let inner = self.lock();
+            let paused = inner.retry_at.is_some_and(|at| Instant::now() < at);
+            if inner.waiting()
+                || inner.runs.iter().any(|run| run.end.is_none())
+                || inner.resetting_since.is_some()
+                || inner.idle_rotation_refused
+                || inner.idle_rotated
+                || paused
+            {
+                return;
+            }
+            (inner.tokens, inner.session_turns)
+        };
+        let full = {
+            let mut session = self.session();
+            let size = session.session_size();
+            let counts = session.rotation_counts().unwrap_or((turns, estimate));
+            near_limit(self.engine, size, estimate, counts, false)
+        };
+        if full {
+            eprintln!(
+                "tasks: direct: {}: the kept session is full while the lamp is idle: rotated now, not at the next task",
+                self.engine.argument()
+            );
+            self.rotate("", false, IDLE_ROTATION.to_owned());
+        }
+    }
+
+    /// A reset from [`Self::rotate`] ended with `result`.
+    fn reset_ended(&self, agent: &str, charge: bool, result: Result<(), Error>) {
+        let mut inner = self.lock();
+        let told = inner.resetting_since.take().is_some() && inner.ready;
+        if told {
+            // Its getting-ready stretch is over; a not-ready one keeps its own.
+            inner.told_getting_ready = false;
+        }
+        let mut failed = None;
+        if result.is_ok() {
+            inner.idle_rotation_refused = false;
+            if agent.is_empty() {
+                inner.idle_rotated = true;
+            }
+            if let Some(run) = inner.find_mut(agent) {
+                run.rotated = true;
+            }
+        }
+        if let Err(error) = result {
+            if !matches!(
+                error,
+                Error::NotReady(_) | Error::Lost(_) | Error::Busy(_) | Error::TimedOut
+            ) {
+                // Refused (a gateway that won't take the reset): as before
+                // the reset ran off the pump, the turn goes into the kept
+                // session as it is, never failed for a rotation the
+                // gateway won't do; an idle one is not tried again.
+                if let Some(run) = inner.find_mut(agent) {
+                    run.rotated = true;
+                }
+                if agent.is_empty() {
+                    inner.idle_rotation_refused = true;
+                }
+                drop(inner);
+                self.changed.notify_all();
+                return;
+            }
+            inner.retry_at = Some(Instant::now() + BUSY_RETRY);
+            if matches!(error, Error::NotReady(_) | Error::Lost(_)) {
+                // The gateway not up: the turn waits for it as a send's
+                // would (its expiry, [`QUEUED_MOST`]).
+                drop(inner);
+                self.not_ready(&error);
+                self.changed.notify_all();
+                return;
+            }
+            if charge && let Some(run) = inner.find_mut(agent) {
+                run.tries += 1;
+                if run.tries >= SEND_TRIES_MOST {
+                    failed = Some(error);
+                }
+            }
+        }
+        drop(inner);
+        if let Some(error) = failed {
+            self.end(agent, End::Failed(error.to_string()));
+        }
+        self.changed.notify_all();
+    }
+
     /// A fresh conversation in place of the kept one, said why.
-    fn reset_session(&self, session: &mut dyn DirectSession, why: &str) {
+    fn reset_session(&self, session: &mut dyn DirectSession, why: &str) -> Result<(), Error> {
         match session.reset() {
             Ok(()) => {
                 let mut inner = self.lock();
@@ -1255,8 +1926,14 @@ impl Direct {
                 inner.tokens = 0;
                 inner.session_turns = 0;
                 inner.resets += 1;
+                Ok(())
             }
-            Err(error) => eprintln!("tasks: direct: the kept session not reset: {error}"),
+            Err(error) => {
+                eprintln!(
+                    "tasks: direct: the kept session not reset for {why}: {error}; nothing sent until a reset answers"
+                );
+                Err(error)
+            }
         }
     }
 
@@ -1284,7 +1961,27 @@ impl Direct {
                 }
                 Some((End::Failed(why), Some(progress)))
             }
-            Ok(Outcome::Aborted { progress }) => Some((End::Aborted, Some(progress))),
+            // Aborted for the person's stop, and the engine said it ended:
+            // their end ([`Direct::stop`]). An abort its engine has not yet
+            // confirmed is no outcome: the adapter keeps following the run
+            // (Hermes's stop still `stopping` past its settle), so it reads
+            // `working` and a later stop aborts it again (the Reviewer's
+            // P2 3 on #8996). One its adapter stopped following with no
+            // word from the engine (Hermes's session replaced under it) may
+            // still run there: `Aborted`, never their confirmed stop, so
+            // its news is told.
+            Ok(Outcome::Aborted {
+                progress,
+                confirmed,
+            }) => {
+                let asked = inner.find(agent).is_some_and(|run| run.stop_asked);
+                let end = if asked && confirmed {
+                    End::Stopped
+                } else {
+                    End::Aborted
+                };
+                Some((end, Some(progress)))
+            }
             Err(Error::TimedOut) => None,
             Err(error @ (Error::Lost(_) | Error::NotReady(_))) => {
                 drop(inner);
@@ -1341,6 +2038,296 @@ impl Direct {
             );
         }
         self.end(agent, End::Aborted);
+    }
+
+    /// The person's stop of `agent`'s turn (the tasks part's `stop`). One
+    /// safely queued here (no send that may have reached the gateway) is
+    /// dropped at once ([`End::Stopped`]). One handed over is aborted on
+    /// its gateway, on a thread of its own, and its end waited for, at most
+    /// `within`, on the turns' condition: neither the session nor the turns
+    /// are held while it waits, so the pump goes on and reads the run's
+    /// end; its engine's confirmed abort is then the person's stop
+    /// (`stop_asked`, [`Self::after_wait`]). One whose send is under way, or
+    /// whose send failed in a way the gateway may still have taken (the
+    /// Reviewer's P2 3 on #8996), is marked `stop_asked` and never dropped
+    /// unseen: the pump aborts the run that send started, or adopts and
+    /// aborts the gateway's run, or ends it stopped when no send may have
+    /// reached the gateway, or leaves the stop unresolved when one may have
+    /// and no run of it is known ([`Self::hand_over_stopped`]: never sent
+    /// again); the stop waits for that within the same bound. Its own end
+    /// first (answered, failed) is the one kept, never a second:
+    /// `NotRunning`. The stop unresolved: `Unresolved` (nothing was sent to
+    /// the engine), at once. No confirmed end within `within`, the abort
+    /// refused, or an abort its adapter gave up following
+    /// (`Outcome::Aborted { confirmed: false }`, ended [`End::Aborted`]):
+    /// `Unconfirmed`. Only that last one is ended; any other unconfirmed
+    /// turn stays at work (`working`, not `stopped`), its run followed, so
+    /// a later stop aborts it again; past `within` the abort is still the
+    /// person's, so a late confirmation ends it [`End::Stopped`]. The kept
+    /// session is never reset for a stop.
+    pub fn stop(self: &Arc<Self>, agent: &str, within: Duration) -> Stop {
+        let until = Instant::now() + within;
+        let (name, run) = {
+            let mut inner = self.lock();
+            let Some(entry) = inner.find_mut(agent) else {
+                return Stop::NotRunning;
+            };
+            // No longer followed, its end unknown: never "already ended".
+            if entry.end == Some(End::Abandoned) {
+                return Stop::Unresolved;
+            }
+            if entry.end.is_some() {
+                return Stop::NotRunning;
+            }
+            let name = entry.name.clone();
+            // Its stop already unresolved: no run to abort and nothing to
+            // send, so asked again it is still `unresolved`, at once.
+            if entry.unresolved_since.is_some() {
+                drop(inner);
+                eprintln!(
+                    "tasks: {name}: the person's stop is still unresolved; no run of it to abort"
+                );
+                return Stop::Unresolved;
+            }
+            if entry.safely_queued() {
+                entry.end = Some(End::Stopped);
+                drop(inner);
+                self.changed.notify_all();
+                eprintln!("tasks: {name}: stopped by the person before it was handed over");
+                return Stop::Stopped;
+            }
+            entry.stop_asked = true;
+            (name, entry.run.clone())
+        };
+        let heard = match run.clone() {
+            // Being handed over, or maybe taken: the pump settles it.
+            None => {
+                self.changed.notify_all();
+                eprintln!(
+                    "tasks: {name}: the person's stop waits for its hand-over to the gateway"
+                );
+                None
+            }
+            Some(id) => {
+                let (said, heard) = std::sync::mpsc::channel();
+                let me = self.clone();
+                let who = agent.to_owned();
+                let spawned = std::thread::Builder::new()
+                    .name(format!("{}-stop", self.engine.argument()))
+                    .spawn(move || {
+                        let _ = said.send(me.stop_abort(&who, &id));
+                    });
+                if let Err(error) = spawned {
+                    self.stop_answered(agent, false);
+                    eprintln!("tasks: {name}: the person's stop not started: {error}");
+                    return Stop::Unconfirmed;
+                }
+                Some(heard)
+            }
+        };
+        let ran = |inner: &Inner| {
+            inner
+                .find(agent)
+                .and_then(|entry| entry.run.clone())
+                .map_or_else(|| "none".to_owned(), |run| run.0)
+        };
+        let mut inner = self.lock();
+        let refused = loop {
+            match inner.find(agent).map(|entry| entry.end.clone()) {
+                None => return Stop::NotRunning,
+                Some(Some(End::Stopped)) => {
+                    let run = ran(&inner);
+                    drop(inner);
+                    eprintln!("tasks: {name}: stopped by the person; run {run} aborted");
+                    return Stop::Stopped;
+                }
+                // Aborted with no confirmation from its engine: it may
+                // still run there.
+                Some(Some(End::Aborted)) => {
+                    drop(inner);
+                    eprintln!(
+                        "tasks: {name}: the person's stop was sent; its engine never confirmed the run ended"
+                    );
+                    return Stop::Unconfirmed;
+                }
+                // Left unresolved by the pump: no run of it to abort.
+                Some(None)
+                    if inner
+                        .find(agent)
+                        .is_some_and(|entry| entry.unresolved_since.is_some()) =>
+                {
+                    drop(inner);
+                    eprintln!(
+                        "tasks: {name}: the gateway may have it and no run of it is known; the person's stop is unresolved"
+                    );
+                    return Stop::Unresolved;
+                }
+                Some(Some(_)) => {
+                    drop(inner);
+                    eprintln!("tasks: {name}: ended on its own before the person's stop took");
+                    return Stop::NotRunning;
+                }
+                Some(None) => {}
+            }
+            if let Some(Ok(Err(error))) = heard.as_ref().map(|heard| heard.try_recv())
+                && !matches!(error, Error::Lost(_) | Error::TimedOut)
+            {
+                break Some(error);
+            }
+            if Instant::now() >= until {
+                break None;
+            }
+            inner = self
+                .changed
+                .wait_timeout(inner, Duration::from_millis(50))
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        };
+        // A wait that ends keeps `stop_asked` (the Reviewer-lead's P3 2 on
+        // #8996): the abort is out, so a confirmation that lands later, or
+        // while another stop of the same turn still waits, is the person's
+        // stop. Only a refused abort with none taken before clears it
+        // ([`Self::stop_answered`]).
+        drop(inner);
+        match refused {
+            Some(error) => eprintln!(
+                "tasks: {name}: the person's stop was not taken by the gateway ({error}); left to its engine"
+            ),
+            None => eprintln!(
+                "tasks: {name}: the person's stop was sent; no confirmation in {} s, left to its engine",
+                within.as_secs()
+            ),
+        }
+        Stop::Unconfirmed
+    }
+
+    /// The abort of `run` for the person's stop of `agent`'s turn, on the
+    /// session: whether the gateway took it is kept before the session is
+    /// let go, so the pump (waiting on the session) reads the run's end
+    /// with it ([`Self::stop_answered`]).
+    fn stop_abort(&self, agent: &str, run: &RunId) -> Result<(), Error> {
+        // Let in ahead of the pump's next wait ([`Inner::stops_waiting`]).
+        self.lock().stops_waiting += 1;
+        let mut session = self.session();
+        self.lock().stops_waiting -= 1;
+        self.changed.notify_all();
+        let aborted = session.abort(run);
+        self.stop_answered(agent, !refused(&aborted));
+        drop(session);
+        self.changed.notify_all();
+        aborted
+    }
+
+    /// A stop's abort of `agent`'s run was `taken` by the gateway (or
+    /// maybe taken: its reply lost or timed out, [`refused`]), or
+    /// refused. Refused with none taken before: the run's own end is its
+    /// engine's again. Refused after an earlier stop's abort was taken
+    /// (the Reviewer's P3 on #8996): that abort is still out, so its end
+    /// stays the person's.
+    fn stop_answered(&self, agent: &str, taken: bool) {
+        if let Some(entry) = self.lock().find_mut(agent) {
+            if taken {
+                entry.stop_taken = true;
+            } else if !entry.stop_taken {
+                entry.stop_asked = false;
+            }
+        }
+    }
+
+    /// The pump's hand-over of a turn the person stopped while it was not
+    /// safely queued (its send under way then, or maybe taken): never sent
+    /// again. The gateway's run for it (`turn`'s task), when the session
+    /// knows one ([`AgentSession::known`], ended or not: OpenClaw registers
+    /// each run under its own key before the send, so one whose reply timed
+    /// out is known too), is aborted for their stop, or, already ended,
+    /// kept with its own end. None followed and no send that may have been taken:
+    /// nothing runs it, and it ends [`End::Stopped`]. None followed after a
+    /// send that may have been taken (Hermes keeps only that send's
+    /// `Idempotency-Key`, and has no lookup by it that never creates a
+    /// run): the stop is left unresolved ([`Run::unresolved_since`]), never
+    /// a second send, which would start the run the person stopped if the
+    /// first never reached the server (the Reviewer's P2 2 on #8996).
+    fn hand_over_stopped(&self, agent: &str, turn: &Turn) {
+        let task = turn.task_id.as_str();
+        let maybe_taken = self
+            .lock()
+            .find(agent)
+            .is_some_and(|entry| entry.maybe_taken);
+        // Its run as the session knows it, ended or not (the Reviewer's
+        // P2 2 at fd437915c4: an OpenClaw run whose answer came before this
+        // is no longer `running()`), never sent for: one already ended is
+        // only adopted, and the pump reads that end (an answer told, an
+        // abort the person's stop).
+        let (run, ended) = {
+            let mut session = self.session();
+            let run = session.known(task);
+            let ended = run
+                .as_ref()
+                .is_some_and(|run| session.wait(run, Duration::ZERO).is_ok());
+            (run, ended)
+        };
+        let mut inner = self.lock();
+        let Some(entry) = inner.find_mut(agent) else {
+            return;
+        };
+        entry.sending = false;
+        match run {
+            Some(run) if ended => {
+                entry.run = Some(run.clone());
+                drop(inner);
+                self.changed.notify_all();
+                eprintln!(
+                    "tasks: {task}: the gateway's run {} for it had already ended; its end is kept",
+                    run.0
+                );
+            }
+            Some(run) => {
+                entry.run = Some(run.clone());
+                drop(inner);
+                self.changed.notify_all();
+                eprintln!(
+                    "tasks: {task}: the gateway has it as {}; aborted for the person's stop",
+                    run.0
+                );
+                if let Err(error) = self.stop_abort(agent, &run) {
+                    eprintln!(
+                        "tasks: {task}: the person's stop of run {} not taken by the gateway: {error}",
+                        run.0
+                    );
+                }
+            }
+            None if maybe_taken => {
+                if entry.end.is_none() {
+                    entry.unresolved_since = Some(Instant::now());
+                }
+                drop(inner);
+                self.changed.notify_all();
+                eprintln!(
+                    "tasks: {task}: the gateway may have it, and no run of it is known to abort; never sent again, the person's stop unresolved"
+                );
+            }
+            None => {
+                entry.end.get_or_insert(End::Stopped);
+                drop(inner);
+                self.changed.notify_all();
+                eprintln!("tasks: {task}: stopped by the person; never handed to the gateway");
+            }
+        }
+    }
+
+    /// Whether `agent`'s turn is no longer followed, its end unknown
+    /// ([`End::Abandoned`]).
+    pub(crate) fn abandoned(&self, agent: &str) -> bool {
+        self.lock()
+            .find(agent)
+            .is_some_and(|run| run.end == Some(End::Abandoned))
+    }
+
+    /// Whether `agent`'s turn ended for the person's stop ([`End::Stopped`]).
+    pub(crate) fn stopped_by_person(&self, agent: &str) -> bool {
+        self.lock()
+            .find(agent)
+            .is_some_and(|run| matches!(run.end, Some(End::Stopped)))
     }
 
     /// Waits for `agent`'s end until `until` or `cancelled` (then aborted,
@@ -1627,6 +2614,11 @@ pub fn skill_turn(
             crate::gateway::NOT_READY
         ));
     }
+    // A skill's start (its launcher's grant) on OpenClaw waits for an
+    // allow-list add in flight after a Gateway start (`gateway::Adds`).
+    if live.is_some() && direct.engine == EngineKind::Openclaw {
+        crate::gateway::skill_start_add_wait(until, stopped);
+    }
     if stopped() || Instant::now() >= until {
         return Err("the skill run ended before hand-over".into());
     }
@@ -1675,7 +2667,8 @@ pub fn skill_turn(
             ran.map(|()| 0)
         }
         Some(End::Failed(why)) => Err(why),
-        Some(End::Aborted) | None => {
+        Some(End::Abandoned) => Err(LOST_TRACK.into()),
+        Some(End::Aborted | End::Stopped) | None => {
             if began.elapsed() >= run.deadline || Instant::now() >= until {
                 Err(format!(
                     "the run was ended at its deadline, {} s",
@@ -2019,7 +3012,9 @@ pub fn state_of(queued: bool, phase: Option<&Phase>, end: Option<&End>) -> &'sta
         // An end with no answer is no answer to tell: failed, never an idle
         // agent the store would wait on for ever.
         (Some(End::Answered(_) | End::Failed(_)), _) => "failed",
-        (Some(End::Aborted), _) => "stopped",
+        (Some(End::Aborted | End::Stopped), _) => "stopped",
+        // Its end unknown: never a stop or a finish.
+        (Some(End::Abandoned), _) => "failed",
         // Not yet handed over: starting. Handed over, the gateway has it:
         // working from then on, its first event or not (ee17, 13:58:48: the
         // bus read `starting` while `get_progress` read `working`).
@@ -2157,9 +3152,16 @@ pub fn listed_of(
         queued_since: Instant::now(),
         tries: 0,
         reset_spent: false,
+        rotated: false,
         run: progress.map(|p| p.run.clone()),
+        sent_at: None,
         progress: progress.cloned(),
         end: end.cloned(),
+        stop_asked: false,
+        stop_taken: false,
+        sending: false,
+        maybe_taken: false,
+        unresolved_since: None,
     })
 }
 
@@ -2172,6 +3174,9 @@ fn observation_of_run(run: &Run) -> Observation {
         Some(End::Failed(why)) if why == lamp_agent_gateway::DROPPED || why == SWITCHED => {
             (why.clone(), false)
         }
+        // Stopped by the person: the code the store and the voice read.
+        Some(End::Stopped) => (STOPPED_BY_PERSON.to_owned(), false),
+        Some(End::Abandoned) => (LOST_TRACK.to_owned(), false),
         _ => (String::new(), false),
     };
     Observation {
@@ -2202,10 +3207,38 @@ pub fn observation_of(agent: &str, progress: Option<&Progress>, end: Option<&End
         queued_since: Instant::now(),
         tries: 0,
         reset_spent: false,
+        rotated: false,
         run: progress.map(|p| p.run.clone()),
+        sent_at: None,
         progress: progress.cloned(),
         end: end.cloned(),
+        stop_asked: false,
+        stop_taken: false,
+        sending: false,
+        maybe_taken: false,
+        unresolved_since: None,
     })
+}
+
+/// The engine's `stop` reply `body` for a running direct turn
+/// ([`STOPPING`], with its `agent`) finished: the turn stopped
+/// ([`Direct::stop`], within `within`) and the reply's `stop` the outcome.
+/// Any other body is given back as it is.
+pub fn stop_finish(mut body: serde_json::Value, within: Duration) -> serde_json::Value {
+    if body["stop"] != STOPPING {
+        return body;
+    }
+    let agent = body
+        .as_object_mut()
+        .and_then(|object| object.remove("agent"))
+        .and_then(|agent| agent.as_str().map(str::to_owned));
+    let said = agent
+        .as_deref()
+        .and_then(|agent| lamp_owns(agent).map(|direct| direct.stop(agent, within)))
+        .unwrap_or(Stop::NotRunning);
+    body["stop"] = said.word().into();
+    body["data"]["stop"] = said.word().into();
+    body
 }
 
 #[cfg(test)]

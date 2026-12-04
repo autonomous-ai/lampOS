@@ -41,6 +41,15 @@
 //! The model may only skip it. Every file operation runs on the onboarding
 //! storage worker; the interaction loop only buffers bounded evidence and
 //! submits.
+//!
+//! V2 teaches one strict product "Hey Lamp" call in at most three persisted
+//! invitation attempts. It does not calibrate loudness, collect a sentence, or
+//! touch an existing near-call file. A whole prompt and the current coordinator
+//! request's speech interval authorize the call; detector hits and room levels
+//! do not. The first accepted call is persisted immediately, and only its
+//! committed progress may finish the step. Cut/gapped/unheard prompts return
+//! their reservation and retry, bounded by a persisted three-minute opportunity.
+//! A timeout ends later, never unavailable or a fabricated accepted call.
 #[cfg(test)]
 pub use super::legacy_words::{
     NEAR_DONE, NEAR_FAILED, SENTENCE_AGAIN, SENTENCE_CLOSER, SENTENCE_DONE, SENTENCE_FAILED,
@@ -118,6 +127,11 @@ const SLOW: &str = "the provider was slow";
 pub(super) const THREE_CALLS: bool = false;
 /// Teaching the call: its prompts, the first and one reminder (#4080).
 const TEACH_PROMPTS: u8 = 2;
+/// V2 spends a persisted invitation reservation before offering each window.
+/// A restart may conservatively spend a partly played reservation, but cannot
+/// reset the budget. One never-heard reservation may be returned by Progress.
+const V2_PROMPTS: u8 = 3;
+const V2_LET_THROUGH_US: u64 = 180_000_000;
 
 /// Why a gapped prompt with nothing said after it is given back.
 const GAPPED: &str = "the prompt was played with a gap";
@@ -284,7 +298,7 @@ pub(crate) struct NearFlow {
     pub(super) generation: u64,
     offer: Option<Offer>,
     listening: Option<Listening>,
-    retry_after_us: u64,
+    pub(super) retry_after_us: u64,
     /// Decided: the bar to keep, or none. Waits for idle storage.
     finishing: Option<Option<Calibrated>>,
     flight: Option<(storage::Tag, Outcome)>,
@@ -319,6 +333,15 @@ pub(crate) struct NearFlow {
     /// PARKED (#4080): the three-call bar and the sentence part, as
     /// [`THREE_CALLS`] says; off, the step only teaches the call.
     pub(super) three_calls: bool,
+    /// V2 teaches one strict product call, without acoustic calibration or a
+    /// sentence. Its three-attempt budget is the persisted prompt count.
+    pub(super) v2: bool,
+    /// Monotonic bound within this process, alongside the persisted wall start.
+    pub(super) v2_started_us: Option<u64>,
+    /// The calls missed in this step, memory only ([`walk_v2::near_coach`]).
+    pub(super) missed: u8,
+    /// Why the last call try was missed.
+    pub(super) miss: Option<super::walk_v2::Miss>,
 }
 
 impl NearFlow {
@@ -414,6 +437,71 @@ impl NearFlow {
             ended_ms: line_ended_ms,
         }));
         Ok(began_ms)
+    }
+
+    /// V2 receives only strict StepCallHeard requests. The coordinator consumes
+    /// that request's captured speech interval once; this check binds it to the
+    /// current whole-prompt window. No level, detector score or echo-tail delay
+    /// is required after the prompt actually ended.
+    fn v2_text_call(
+        &self,
+        began_us: u64,
+        ended_us: u64,
+        now_ms: u64,
+    ) -> Result<(u64, u8), &'static str> {
+        let listening = self
+            .listening
+            .as_ref()
+            .filter(|window| !window.sentence && !window.gapped)
+            .ok_or("no whole call prompt is listening")?;
+        if began_us < listening.ended_us || ended_us <= began_us {
+            return Err("the line began before the whole prompt ended or has invalid bounds");
+        }
+        if ended_us > listening.ended_us.saturating_add(WINDOW_MS * 1_000) {
+            return Err("the line is outside the current call window");
+        }
+        let began_ms = listening
+            .ended_ms
+            .saturating_add((began_us - listening.ended_us) / 1_000);
+        let ended_ms = listening
+            .ended_ms
+            .saturating_add((ended_us - listening.ended_us) / 1_000);
+        if now_ms.saturating_add(CLOCK_SLACK_MS) < ended_ms
+            || now_ms
+                > listening
+                    .ended_ms
+                    .saturating_add(COLLECT_MS + (DELIVERY_GRACE_US + TEXT_WAIT_US) / 1_000)
+        {
+            return Err("the current call's delivery time is outside its window");
+        }
+        // Whole playback is the authoritative end of the prompt itself. Only
+        // later actual speaking can overlap the response; a room level's
+        // own_voice tail or a detector/source reset cannot veto product words.
+        let mut speaking: Vec<_> = self
+            .seen
+            .iter()
+            .filter_map(|seen| match seen {
+                Seen::Speaking { at_ms, speaking }
+                    if *at_ms > listening.ended_ms && *at_ms < ended_ms =>
+                {
+                    Some((*at_ms, *speaking))
+                }
+                _ => None,
+            })
+            .collect();
+        speaking.sort_by_key(|(at, _)| *at);
+        let mut lamp_speaking = false;
+        for (at, state) in speaking {
+            if at <= began_ms {
+                lamp_speaking = state;
+            } else if lamp_speaking || state {
+                return Err("the lamp spoke during the current call");
+            }
+        }
+        if lamp_speaking {
+            return Err("the lamp spoke during the current call");
+        }
+        Ok((began_ms, listening.prompt))
     }
 
     /// The call's line begun at `began_us` ended its turn with words more
@@ -770,7 +858,9 @@ impl Onboarding {
     }
 
     /// Memory only: what a storage fence or failure leaves of this step. The
-    /// kept prompts and tries come back from storage.
+    /// kept prompts and tries come back from storage. Keep the opportunity's
+    /// monotonic start: pause and storage fences must not renew its deadline.
+    /// An explicit redo resets that start at its own boundary.
     pub(super) fn forget_near(&mut self) {
         self.near.offer = None;
         self.near.listening = None;
@@ -823,6 +913,14 @@ impl Onboarding {
         offer.ready = false;
         let (sentence, prompt) = (offer.sentence, offer.prompt);
         self.near.answers = false;
+        if self.near.v2 && !sentence {
+            let words = if prompt == 1 {
+                super::walk_v2::NEAR_FIRST
+            } else {
+                super::walk_v2::NEAR_RETRY
+            };
+            return Some(super::own_line(words.to_owned()));
+        }
         let note = Some(
             match (sentence, prompt, self.near.short) {
                 // Each call prompt answers the last try (#3702).
@@ -889,8 +987,13 @@ impl Onboarding {
             .as_ref()
             .is_some_and(|offer| offer.token == token && offer.bound.is_none())
         {
+            let prompt = self.near.offer.as_ref().expect("matched offer").prompt;
             // The prompt was committed to the budget: it counts.
             self.near.offer = None;
+            if self.near.v2 {
+                self.v2_incomplete_prompt(prompt, "the invitation was not delivered", now_us);
+                return;
+            }
             self.near.retry_after_us = now_us.saturating_add(1_000_000);
         }
     }
@@ -934,6 +1037,21 @@ impl Onboarding {
             },
             if offer.sentence { "sentence" } else { "call" }
         );
+        if self.near.v2 && delivery != Delivery::Whole {
+            if delivery != Delivery::Unsaid {
+                self.prompt_heard(false);
+            }
+            self.v2_incomplete_prompt(
+                offer.prompt,
+                match delivery {
+                    Delivery::Cut => "the prompt was cut",
+                    Delivery::Gapped => "the prompt was gapped",
+                    _ => "the prompt was not said",
+                },
+                now_us,
+            );
+            return;
+        }
         if delivery == Delivery::Unsaid {
             // Never said, never asked: its prompt is given back, and none of
             // the cut prompts' budget is spent (#3754).
@@ -1021,6 +1139,39 @@ impl Onboarding {
     ) -> Result<u64, &'static str> {
         if !self.collecting() {
             return Err("the step is not led");
+        }
+        if self.near.v2 {
+            if self.desired.walk_v2_call_accepted
+                || self.desired.walk_v2_paused
+                || self.storage_failed
+                || !self.near.available
+            {
+                return Err("the current call cannot be accepted");
+            }
+            let (began_ms, prompt) =
+                self.near
+                    .v2_text_call(began_us, ended_us, (self.unix_clock)())?;
+            if prompt == 0
+                || prompt > V2_PROMPTS
+                || prompt != self.desired.near_call_prompts
+                || self.committed.near_call_prompts < prompt
+            {
+                return Err("the current invitation budget is not committed");
+            }
+            self.near.listening = None;
+            self.near.awaited = None;
+            self.near.seen.clear();
+            self.near.spoiled = None;
+            self.near.last = Some(true);
+            self.near.answers = true;
+            self.desired.walk_v2_call_accepted = true;
+            self.asked_told = Some((Step::HowYouSound, super::unix_ms()));
+            self.mark_tried(Step::HowYouSound);
+            self.save();
+            self.note_try(json!({"kind":"onboarding_near_try","prompt":prompt,
+                "accepted":true,"heard_by":"product_call","rise_db":null,"score":null,
+                "at_us":ended_us}));
+            return Ok(began_ms);
         }
         self.near.text_call(began_us, ended_us)
     }
@@ -1199,6 +1350,32 @@ impl Onboarding {
     /// Judge the try being listened for, once its evidence is all in. Pure
     /// computation on bounded buffers; never waits for storage.
     pub(super) fn near_judge(&mut self, now_us: u64) {
+        if self.near.v2 {
+            let due = self.near.listening.as_ref().is_some_and(|window| {
+                now_us
+                    >= window.ended_us.saturating_add(
+                        COLLECT_MS * 1_000
+                            + DELIVERY_GRACE_US
+                            + if self.near.awaited.is_some() {
+                                TEXT_WAIT_US
+                            } else {
+                                0
+                            },
+                    )
+            });
+            if due {
+                let window = self.near.listening.take().expect("due");
+                self.near.awaited = None;
+                self.near.seen.clear();
+                self.near.spoiled = None;
+                self.near.last = Some(false);
+                self.near.answers = true;
+                self.note_try(json!({"kind":"onboarding_near_try","prompt":window.prompt,
+                    "accepted":false,"completed_window":true,"why":"no current strict product call",
+                    "rise_db":null,"score":null,"at_us":now_us}));
+            }
+            return;
+        }
         if self
             .near
             .listening
@@ -1307,6 +1484,7 @@ impl Onboarding {
         // Whether the call was heard surely and refused only for what the
         // person can't help (#5563, `MOST_HEARD_ASKS`).
         let mut heard_refused = false;
+        let mut miss = super::walk_v2::Miss::Other;
         let judged = if (self.unix_clock)().abs_diff(expected_ms) > CLOCK_SLACK_MS {
             Err("the clock jumped".to_owned())
         } else if let Some(why) = spoiled {
@@ -1314,6 +1492,8 @@ impl Onboarding {
         } else if early && !slow {
             self.near.heard_refused = self.near.heard_refused.saturating_add(1);
             self.near.last = Some(false);
+            self.near.miss = Some(super::walk_v2::Miss::Over);
+            self.near.missed = self.near.missed.saturating_add(1);
             let again = self.offer_again(false, listening.prompt);
             self.note_try(json!({"kind":"onboarding_near_try",
                 "prompt":listening.prompt,"accepted":false,"why":"answered_early",
@@ -1326,6 +1506,7 @@ impl Onboarding {
                         why,
                         Rejected::TwoHearings | Rejected::LampSpoke | Rejected::NoLevel
                     );
+                    miss = super::walk_v2::Miss::of(&why);
                     why.to_string()
                 },
             )
@@ -1346,9 +1527,18 @@ impl Onboarding {
             .map(|span| (from_end(span.began_ms), span.ended_ms.map(from_end)))
             .collect();
         self.near.last = Some(judged.is_ok());
+        if judged.is_err() {
+            self.near.miss = Some(miss);
+            self.near.missed = self.near.missed.saturating_add(1);
+        }
         match judged {
             Ok(done) => {
                 self.desired.near_call_tries.push(done);
+                // Each call counted is told to the app (#8871 phase 2):
+                // a new `at` with the count.
+                if self.near.v2 {
+                    self.asked_told = Some((Step::HowYouSound, super::unix_ms()));
+                }
                 self.save();
                 self.note_try(
                     json!({"kind":"onboarding_near_try","prompt":listening.prompt,
@@ -1407,6 +1597,68 @@ impl Onboarding {
         self.owed_after = self.owed.replace(line);
     }
 
+    fn v2_near_finished(&mut self, outcome: Outcome, now_us: u64) {
+        self.near.offer = None;
+        self.near.listening = None;
+        self.near.awaited = None;
+        self.near.seen.clear();
+        let line = if outcome == Outcome::Done {
+            super::walk_v2::NEAR_DONE
+        } else {
+            super::walk_v2::NEAR_FALLBACK
+        };
+        self.finish(Step::HowYouSound, outcome, None, now_us);
+        self.owed_after = self.owed.replace(super::own_line(line.to_owned()));
+    }
+
+    /// Run 22: an incomplete prompt did not ask anything. Return its
+    /// reservation, retry with bounded spacing, and retain the first start
+    /// across restart. Only a completed listening window spends an attempt.
+    fn v2_incomplete_prompt(&mut self, prompt: u8, why: &'static str, now_us: u64) {
+        let again = self.desired.near_call_prompts == prompt && prompt != 0;
+        self.desired.near_call_unheard = 0;
+        if again {
+            self.desired.near_call_given_back = true;
+            self.desired.near_call_prompts = prompt.saturating_sub(1);
+            self.near.unsaid = self.near.unsaid.saturating_add(1);
+            let gap = if self.near.unsaid > MOST_UNSAID {
+                5_000_000
+            } else {
+                1_000_000
+            };
+            self.near.retry_after_us = now_us.saturating_add(gap);
+        }
+        self.save();
+        self.note_try(json!({"kind":"onboarding_near_try","prompt":prompt,
+            "accepted":false,"completed_window":false,"why":why,
+            "offered_again":again,"at_us":now_us}));
+        if !again {
+            self.v2_near_finished(Outcome::Later, now_us);
+        }
+    }
+
+    /// Neither missing playback nor a restart may keep Call Lamp indefinitely.
+    /// A backwards wall clock makes the old opportunity unknown, never success.
+    fn v2_call_expired(&mut self, now_us: u64) -> bool {
+        let started_us = *self.near.v2_started_us.get_or_insert(now_us);
+        let wall_ms = (self.unix_clock)();
+        // Without a usable persisted clock, a restart could renew the local
+        // bound indefinitely. End incomplete instead of inventing a start.
+        if wall_ms == 0 {
+            return true;
+        }
+        let started_ms = self.desired.walk_v2_call_started_unix_ms;
+        if started_ms == 0 {
+            self.desired.walk_v2_call_started_unix_ms = wall_ms;
+            self.save();
+        }
+        now_us < started_us
+            || now_us.saturating_sub(started_us) >= V2_LET_THROUGH_US
+            || (started_ms != 0
+                && (wall_ms < started_ms
+                    || wall_ms.saturating_sub(started_ms) >= V2_LET_THROUGH_US / 1_000))
+    }
+
     /// The step being led, with storage idle.
     pub(super) fn near_tick(&mut self, now_us: u64, quiet_us: u64, can_speak: bool, present: bool) {
         if self
@@ -1422,15 +1674,47 @@ impl Onboarding {
             self.drop_led();
             return;
         }
+        if self.near.v2 && !self.desired.walk_v2_call_accepted && self.v2_call_expired(now_us) {
+            if self.storage_idle() {
+                self.note_try(json!({"kind":"onboarding_near_try","accepted":false,
+                    "completed_window":false,"why":"three minute opportunity ended","at_us":now_us}));
+                self.v2_near_finished(Outcome::Later, now_us);
+            }
+            return;
+        }
+        if self.near.v2 && !self.near.available {
+            return;
+        }
         if self.near.flight.is_some() || self.near.listening.is_some() {
             return;
         }
-        let sentence = self.near.named.is_some();
+        if self.near.v2 {
+            // Only the matching committed progress can complete the exercise.
+            // No path in v2 submits a near-call bar write or removal.
+            if !self.storage_idle() {
+                return;
+            }
+            if self.desired.walk_v2_call_accepted {
+                if self.committed.walk_v2_call_accepted {
+                    self.v2_near_finished(Outcome::Done, now_us);
+                }
+                return;
+            }
+            if self.near.offer.is_none() && self.desired.near_call_prompts >= V2_PROMPTS {
+                self.v2_near_finished(Outcome::Later, now_us);
+                return;
+            }
+        }
+        let sentence = !self.near.v2 && self.near.named.is_some();
         let prompts = *self.prompts(sentence);
         if sentence && !self.near.three_calls {
             self.teach_finished(now_us);
             return;
         }
+        if self.near.v2 && now_us < self.near.retry_after_us {
+            return;
+        }
+        let v2 = self.near.v2;
         let again = |prompts: u8, accepted: usize, three: bool| {
             if three {
                 asks_again(usize::from(prompts), accepted)
@@ -1445,7 +1729,8 @@ impl Onboarding {
                 self.sentence_finished(Outcome::Failed, now_us);
                 return;
             }
-        } else if self.near.offer.is_none()
+        } else if !v2
+            && self.near.offer.is_none()
             && self.near.finishing.is_none()
             && (!again(
                 prompts,
@@ -1459,7 +1744,7 @@ impl Onboarding {
                 at_unix_s,
             ));
         }
-        if let Some(calibrated) = self.near.finishing.clone() {
+        if let Some(calibrated) = self.near.finishing.clone().filter(|_| !v2) {
             // Teaching, one accepted call is done; no bar is kept, so the
             // near rule keeps its default (#4080).
             let called = !self.near.three_calls && !self.desired.near_call_tries.is_empty();

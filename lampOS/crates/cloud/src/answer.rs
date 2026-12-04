@@ -50,6 +50,9 @@ pub trait Lamp {
     /// Sets the volume to `volume` of 100 of the allowed range.
     fn set_volume(&mut self, volume: u8) -> Result<Volume, String>;
     fn mic(&mut self) -> Result<Mic, String>;
+    /// Asks the voice to clear its software mute or sleep (#9036, `mic.set`
+    /// with `muted: false`): never the privacy switch.
+    fn clear_mute(&mut self) -> Result<(), String>;
     /// `lamp/health`'s level and message.
     fn health(&mut self) -> Result<Value, String>;
     /// The person's own light as the ring shows it (`light/state`).
@@ -200,6 +203,19 @@ pub trait Lamp {
     /// The setup walk's id and its steps ended, from the voice's
     /// `onboarding/pending` heartbeat (#5979): none without an id.
     fn onboarding_steps(&self) -> Option<(u64, Vec<lamp_msgs::OnboardingStepEnded>)> {
+        None
+    }
+
+    /// The walk Lamp leads by voice (#8871): its steps after Wi-Fi, from the
+    /// voice's heartbeat, while the voice's `LAMP_ONBOARDING_WALK_V2` is on;
+    /// empty otherwise.
+    fn onboarding_walk_steps(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// The walk step Lamp asks now (#8871), from the voice's heartbeat,
+    /// with [`Self::onboarding_walk_steps`] only.
+    fn onboarding_asking(&self) -> Option<lamp_msgs::OnboardingStepAsked> {
         None
     }
 
@@ -434,7 +450,7 @@ const ALWAYS: Switch = |_| true;
 
 /// Every kind the app may ask that this lamp can answer, with its switch,
 /// in the order `system.info`'s `can` lists them (#2864).
-pub const KINDS: [(&str, Switch); 93] = [
+pub const KINDS: [(&str, Switch); 94] = [
     ("system.info", ALWAYS),
     ("system.version", ALWAYS),
     ("system.network", ALWAYS),
@@ -467,6 +483,9 @@ pub const KINDS: [(&str, Switch); 93] = [
     ("skills.off", |lamp| lamp.skills().is_some()),
     ("skills.on", |lamp| lamp.skills().is_some()),
     ("skills.camera", |lamp| lamp.skills().is_some()),
+    // A skill's files read from its page (#8629): with the page, no
+    // switch of its own, since it reads what the page already shows.
+    (crate::skill_files::KIND, |lamp| lamp.skills().is_some()),
     // The owner's yes to tiredness, desk work and celebrating (#6543):
     // named only while the lamp says them (`LAMP_SEEN_MORE_DOINGS=on`).
     ("skills.seen_more", |lamp| {
@@ -620,9 +639,11 @@ pub const PREVIEW_HOLDS: std::time::Duration = std::time::Duration::from_secs(10
 /// five times a second, and a reply to each would flood `fd_channel`.
 pub const QUIET_WHEN_DONE: [&str; 1] = ["led.resting.preview"];
 
-/// Why `mic.set` is refused: only the person at the lamp may unmute it.
+/// Why `mic.set` is refused for anything but `muted: false` (#9036): the
+/// app may clear the voice's software mute or sleep, never mute it, and
+/// never open the privacy switch, which only a hand moves.
 pub const MIC_SET_REFUSED: &str =
-    "on this lamp the microphones are muted and unmuted with the button or the switch";
+    "the app can only unmute this lamp; its privacy switch is moved by hand";
 
 /// The answer to `kind` with `data`: its reply's `data`, or why not.
 pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<Value>, String> {
@@ -683,6 +704,13 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
                 info["onboarding_page_supported"] = json!(true);
                 // Which page contract (#6366): 2 is per-tap Add and `done`.
                 info["onboarding_page_version"] = json!(crate::onboarding_page::VERSION);
+                // The walk Lamp leads by voice (#8871): only while the
+                // voice's switch is on, with its steps after Wi-Fi.
+                let walk = lamp.onboarding_walk_steps();
+                if !walk.is_empty() {
+                    info["onboarding_walk_version"] = json!(crate::onboarding_done::WALK_VERSION);
+                    info["onboarding_walk_steps"] = json!(walk);
+                }
             }
             // `update_events_supported` (#6284): this lamp sends
             // `update.started` and `update.ended`, so the app may show
@@ -702,10 +730,11 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
                 info["character"] = json!({"energy_alone": true});
             }
             // `make_skill_most_chars` (#7245, 19 Nov): the most characters
-            // of words `skills.make` takes, 2,000, and
-            // `make_skill_most_bytes` (18 Nov), those in bytes at most,
-            // 8,000, only while `can` names it, so the app holds a lamp
-            // that says neither, an older one, to 480 bytes.
+            // of words `skills.make` takes, the lamp's one safety bound
+            // (7,500, #8630), which the app follows with no cap of its
+            // own, and `make_skill_most_bytes` (18 Nov), those in bytes at
+            // most, four a letter, only while `can` names it, so the app
+            // holds a lamp that says neither, an older one, to 480 bytes.
             if on(lamp, "skills.make") {
                 info[crate::make_skill::MOST_CHARS_FIELD] =
                     json!(crate::make_skill::MOST_WORDS_CHARS);
@@ -732,7 +761,16 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
                 .map(|volume| Some(json!(volume)))
         }
         "mic.get" => lamp.mic().map(|mic| Some(json!(mic))),
-        "mic.set" => Err(MIC_SET_REFUSED.to_owned()),
+        // The app may clear a sleep or the software mute (#9036, the first
+        // builder's 09:20), never open the privacy switch: the voice's clear
+        // changes only its own record. Answered once asked, not once open.
+        "mic.set" => {
+            if data.get("muted").and_then(Value::as_bool) != Some(false) {
+                return Err(MIC_SET_REFUSED.to_owned());
+            }
+            lamp.clear_mute()?;
+            some(json!({"asked": true}))
+        }
         "lamp.health" => lamp.health().map(|mut health| {
             if let Some(account) = lamp.account() {
                 health["account"] = json!(account);
@@ -822,6 +860,12 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
         "skills.list" if on(lamp, kind) => {
             let places = lamp.skills().ok_or_else(|| not_here(kind))?;
             crate::skills::list(&places).map(Some)
+        }
+        // A skill's files, listed or one read, whatever its group (#8629).
+        // Read only, with the page.
+        crate::skill_files::KIND if on(lamp, kind) => {
+            let places = lamp.skills().ok_or_else(|| not_here(kind))?;
+            crate::skill_files::files(&places, data).map(Some)
         }
         // Names and the time zone after setup (#1959): handed to root's
         // helper, answered `starting` now and its result later.
@@ -1258,12 +1302,15 @@ pub mod tests {
         /// What `onboarding` says, and the switch's file (#5812).
         pub onboarding: Option<u64>,
         pub onboarding_done: Option<std::path::PathBuf>,
+        pub onboarding_walk: Vec<String>,
         /// What `onboarding_steps` says (#5979).
         pub onboarding_steps: Option<(u64, Vec<lamp_msgs::OnboardingStepEnded>)>,
         /// The switch's file for the update's events (#6284), and the
         /// `update/status` they read in place of the bus's.
         pub update_events: Option<std::path::PathBuf>,
         pub update_now: Option<lamp_msgs::UpdateStatus>,
+        /// The `mic.set` clears asked (#9036).
+        pub cleared: u32,
     }
 
     impl Lamp for Fake {
@@ -1296,6 +1343,10 @@ pub mod tests {
             self.set.push(volume);
             self.raw = (u16::from(volume) * u16::from(self.ceiling) / 100) as u8;
             self.volume()
+        }
+        fn clear_mute(&mut self) -> Result<(), String> {
+            self.cleared += 1;
+            Ok(())
         }
         fn mic(&mut self) -> Result<Mic, String> {
             Ok(Mic {
@@ -1364,6 +1415,9 @@ pub mod tests {
         }
         fn onboarding_steps(&self) -> Option<(u64, Vec<lamp_msgs::OnboardingStepEnded>)> {
             self.onboarding_steps.clone()
+        }
+        fn onboarding_walk_steps(&self) -> Vec<String> {
+            self.onboarding_walk.clone()
         }
         fn make_skill(&self) -> Option<std::path::PathBuf> {
             self.make_skill.clone()
@@ -1960,6 +2014,49 @@ pub mod tests {
         }
     }
 
+    /// The voice heartbeat is the walk switch's authority: app support
+    /// alone does not advertise v2, and the fields vanish when it turns off.
+    #[test]
+    fn system_info_walk_contract_follows_the_voice_walk_switch() {
+        let mut lamp = Fake {
+            onboarding_done: Some("/nonexistent/onboarding-done".into()),
+            ..Fake::default()
+        };
+        let off = answer(&mut lamp, "system.info", &Value::Null)
+            .unwrap()
+            .unwrap();
+        assert!(off.get("onboarding_walk_version").is_none());
+        assert!(off.get("onboarding_walk_steps").is_none());
+        lamp.onboarding_walk = [
+            "where_you_sit",
+            "who_you_are",
+            "touch",
+            "how_you_sound",
+            "try_skill",
+            "make_skill",
+        ]
+        .map(String::from)
+        .to_vec();
+        let mut on = answer(&mut lamp, "system.info", &Value::Null)
+            .unwrap()
+            .unwrap();
+        assert_eq!(on["onboarding_walk_version"], 2);
+        assert_eq!(on["onboarding_walk_steps"], json!(lamp.onboarding_walk));
+        on.as_object_mut()
+            .unwrap()
+            .remove("onboarding_walk_version");
+        on.as_object_mut().unwrap().remove("onboarding_walk_steps");
+        assert_eq!(on, off, "only the public walk fields are added");
+        lamp.onboarding_walk.clear();
+        assert_eq!(
+            answer(&mut lamp, "system.info", &Value::Null)
+                .unwrap()
+                .unwrap(),
+            off,
+            "switch off restores the old system.info shape"
+        );
+    }
+
     #[test]
     fn the_kinds_this_lamp_has_are_answered_by_its_parts() {
         let mut lamp = lamp();
@@ -2022,6 +2119,23 @@ pub mod tests {
         // #6366: the page contract's version beside it, same switch.
         assert_eq!(told["onboarding_page_version"], 2);
         assert!(info.get("onboarding_page_version").is_none(), "{info}");
+        // #8871: the walk Lamp leads by voice only while the voice says it,
+        // its steps beside it.
+        assert!(told.get("onboarding_walk_version").is_none(), "{told}");
+        assert!(told.get("onboarding_walk_steps").is_none(), "{told}");
+        let mut walking = Fake {
+            onboarding_done: Some("/nonexistent/onboarding-done".into()),
+            onboarding_walk: vec!["where_you_sit".into(), "make_skill".into()],
+            ..Fake::default()
+        };
+        let told = answer(&mut walking, "system.info", &Value::Null)
+            .unwrap()
+            .unwrap();
+        assert_eq!(told["onboarding_walk_version"], 2);
+        assert_eq!(
+            told["onboarding_walk_steps"],
+            json!(["where_you_sit", "make_skill"])
+        );
         // #6284: `update_events_supported` only with its own switch.
         assert!(info.get("update_events_supported").is_none(), "{info}");
         assert!(told.get("update_events_supported").is_none(), "{told}");
@@ -2366,12 +2480,21 @@ pub mod tests {
     }
 
     #[test]
-    fn unmuting_from_the_app_and_what_this_lamp_lacks_are_refused_plainly() {
+    fn muting_from_the_app_and_what_this_lamp_lacks_are_refused_plainly() {
         let mut lamp = lamp();
+        // The app may clear a sleep or the software mute (#9036), never mute.
         assert_eq!(
             answer(&mut lamp, "mic.set", &json!({"muted": false})),
-            Err(MIC_SET_REFUSED.to_owned())
+            Ok(Some(json!({"asked": true})))
         );
+        assert_eq!(lamp.cleared, 1);
+        for data in [json!({"muted": true}), json!({}), Value::Null] {
+            assert_eq!(
+                answer(&mut lamp, "mic.set", &data),
+                Err(MIC_SET_REFUSED.to_owned())
+            );
+        }
+        assert_eq!(lamp.cleared, 1);
         for kind in [
             "device.soft_reset",
             "device.rename",
@@ -2430,9 +2553,10 @@ pub mod tests {
         assert!(can.contains(&"skills.make".to_owned()) && can.contains(&"skills.made".to_owned()));
     }
 
-    /// 18 Nov: `system.info` says how many bytes of words `skills.make`
-    /// takes, 2,000, only while `can` names it; so the app holds a lamp
-    /// that says nothing, an older one, to its old 480.
+    /// 18 Nov: `system.info` says how many characters (and bytes) of words
+    /// `skills.make` takes, the lamp's one safety bound (#8630), only while
+    /// `can` names it; so the app holds a lamp that says nothing, an older
+    /// one, to its old 480.
     #[test]
     fn system_info_says_the_words_bound_only_while_make_skill_is_named() {
         let bound = |lamp: &mut Fake| {
@@ -2451,7 +2575,9 @@ pub mod tests {
             "not ready: not named, not said"
         );
         lamp.make_skill_ready = true;
-        assert_eq!(bound(&mut lamp), (Some(json!(2_000)), Some(json!(8_000))));
+        // #8630: the one large safety bound both paths hold, which the app
+        // follows in place of a cap of its own.
+        assert_eq!(bound(&mut lamp), (Some(json!(7_500)), Some(json!(30_000))));
         assert_eq!(crate::make_skill::MOST_WORDS_FIELD, "make_skill_most_bytes");
         assert_eq!(crate::make_skill::MOST_CHARS_FIELD, "make_skill_most_chars");
     }
@@ -2506,6 +2632,7 @@ pub mod tests {
                     "skills.off",
                     "skills.on",
                     "skills.camera",
+                    "skills.files",
                 ],
             ),
             (
@@ -2517,6 +2644,7 @@ pub mod tests {
                     "skills.off",
                     "skills.on",
                     "skills.camera",
+                    "skills.files",
                     "skills.install",
                 ],
             ),
@@ -2648,6 +2776,7 @@ pub mod tests {
                     "skills.off",
                     "skills.on",
                     "skills.camera",
+                    "skills.files",
                     "skills.share",
                     "skills.shared",
                     "skills.unshare",
@@ -3345,5 +3474,300 @@ pub mod tests {
             )
             .is_err()
         );
+    }
+
+    /// A skills folder with one skill of each group (#8629): a core one, a
+    /// Store one, a made one and a pushed one, each a tool with its
+    /// `SKILL.md` and `skill.toml`. The places, and each skill's name, where
+    /// it came from as `skills.files` says it, and its folder.
+    fn every_group(
+        name: &str,
+    ) -> (
+        crate::skills::Places,
+        Vec<(&'static str, &'static str, std::path::PathBuf)>,
+    ) {
+        let places = crate::skills::tests::places(name);
+        const INSTALLABLE: &str =
+            "kind = \"installable\"\nversion = \"1.0.0\"\n[permissions]\nbody = true";
+        crate::skills::tests::skill(
+            &places,
+            "dance",
+            "Dance",
+            "",
+            "kind = \"core\"\n[permissions]\nbody = true",
+        );
+        crate::skills::tests::skill(&places, "sip", "Sip", "", INSTALLABLE);
+        crate::skills::tests::skill(&places, "water", "Water", "made: here\n", INSTALLABLE);
+        let dev = places.folder.with_file_name("skills-dev");
+        std::fs::create_dir_all(&dev).unwrap();
+        crate::skills::tests::skill(
+            &crate::skills::Places {
+                folder: dev.clone(),
+                ..places.clone()
+            },
+            "wave",
+            "Wave",
+            "",
+            INSTALLABLE,
+        );
+        std::fs::write(
+            dev.join("wave").join(".pushed.json"),
+            r#"{"computer":"laptop","client":"c_1","sha256":"ab","at_unix_ms":1}"#,
+        )
+        .unwrap();
+        let skills = vec![
+            ("dance", "built-in", places.folder.join("dance")),
+            ("sip", "store", places.folder.join("sip")),
+            ("water", "made", places.folder.join("water")),
+            ("wave", "pushed", dev.join("wave")),
+        ];
+        (places, skills)
+    }
+
+    /// `skills.files {"name"}`'s `files`, as the app reads it.
+    fn files_of(lamp: &mut Fake, name: &str) -> Value {
+        answer(lamp, "skills.files", &json!({"name": name}))
+            .unwrap()
+            .unwrap()["files"]
+            .clone()
+    }
+
+    /// `skills.files {"name", "path"}`: the file, or the refusal.
+    fn file_of(lamp: &mut Fake, name: &str, path: &str) -> Result<Value, String> {
+        answer(lamp, "skills.files", &json!({"name": name, "path": path}))
+            .map(|answer| answer.unwrap()["file"].clone())
+    }
+
+    /// #8629 (the owner: every skill's files readable from its page, the
+    /// first builder's three conditions): `skills.files {"name"}` lists a
+    /// skill's plain files whatever its group, with where it came from,
+    /// sorted by path, subfolders walked, dot files and `lamp-skill.sig`
+    /// left out, a link shown as one and never read through; `{"name",
+    /// "path"}` reads one UTF-8 text file; `..`, a dot part, an absolute
+    /// path, a link and a path under one are refused in the same words, and
+    /// a binary, an unknown skill and an unknown path each in their own.
+    #[test]
+    fn the_skills_files_list_and_read_every_group_never_through_a_link() {
+        let mut lamp = lamp();
+        assert_eq!(
+            answer(&mut lamp, "skills.files", &json!({"name": "dance"})),
+            Err(not_here("skills.files"))
+        );
+        let (places, skills) = every_group("files");
+        lamp.skills = Some(places.clone());
+        let size = |path: &std::path::Path| std::fs::metadata(path).unwrap().len();
+        for (name, source, folder) in &skills {
+            let listed = files_of(&mut lamp, name);
+            assert_eq!(listed["name"], *name, "{name}");
+            assert_eq!(listed["source"], *source, "{name}");
+            assert_eq!(
+                listed["files"],
+                json!([
+                    {"path": "SKILL.md", "size": size(&folder.join("SKILL.md"))},
+                    {"path": "skill.toml", "size": size(&folder.join("skill.toml"))},
+                ]),
+                "{name}"
+            );
+            assert!(listed.get("cut").is_none(), "{name}");
+            assert_eq!(
+                file_of(&mut lamp, name, "skill.toml").unwrap(),
+                json!({"path": "skill.toml", "text": std::fs::read_to_string(folder.join("skill.toml")).unwrap()}),
+                "{name}"
+            );
+        }
+        // A subfolder, a binary, a dot file, the signature, a link to a
+        // file outside the skill and a link to a folder outside it.
+        let dance = places.folder.join("dance");
+        std::fs::create_dir_all(dance.join("moves")).unwrap();
+        std::fs::write(dance.join("moves/wave.json"), "{\"frames\": []}\n").unwrap();
+        std::fs::create_dir_all(dance.join("sounds")).unwrap();
+        std::fs::write(dance.join("sounds/hello.wav"), [0xff, 0xfe, 0x00, 0x01]).unwrap();
+        std::fs::write(dance.join(".package.json"), "{}").unwrap();
+        std::fs::write(dance.join("lamp-skill.sig"), "sig").unwrap();
+        let outside = places.off.parent().unwrap().to_path_buf();
+        std::fs::write(outside.join("secret.txt"), "the lamp's own").unwrap();
+        std::os::unix::fs::symlink(outside.join("secret.txt"), dance.join("link.txt")).unwrap();
+        std::os::unix::fs::symlink(&outside, dance.join("elsewhere")).unwrap();
+        let listed = files_of(&mut lamp, "dance");
+        let files = listed["files"].as_array().unwrap();
+        let paths: Vec<&str> = files
+            .iter()
+            .map(|file| file["path"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            paths,
+            [
+                "SKILL.md",
+                "elsewhere",
+                "link.txt",
+                "moves/wave.json",
+                "skill.toml",
+                "sounds/hello.wav"
+            ]
+        );
+        assert_eq!(files[1], json!({"path": "elsewhere", "link": true}));
+        assert_eq!(files[2], json!({"path": "link.txt", "link": true}));
+        assert_eq!(files[5], json!({"path": "sounds/hello.wav", "size": 4}));
+        // One file read, as it is.
+        assert_eq!(
+            file_of(&mut lamp, "dance", "moves/wave.json"),
+            Ok(json!({"path": "moves/wave.json", "text": "{\"frames\": []}\n"}))
+        );
+        // The refusals, each in its own words.
+        assert_eq!(
+            file_of(&mut lamp, "dance", "sounds/hello.wav"),
+            Err("not a text file: sounds/hello.wav".to_owned())
+        );
+        for tricky in [
+            "link.txt",
+            "elsewhere/secret.txt",
+            "../sip/skill.toml",
+            "moves/../../sip/skill.toml",
+            "/etc/hostname",
+            ".package.json",
+            "./SKILL.md",
+            "",
+        ] {
+            assert_eq!(
+                file_of(&mut lamp, "dance", tricky),
+                Err("not a path in the skill".to_owned()),
+                "{tricky}"
+            );
+        }
+        assert_eq!(
+            file_of(&mut lamp, "dance", "lamp-skill.sig"),
+            Err("no file lamp-skill.sig in dance".to_owned())
+        );
+        assert_eq!(
+            file_of(&mut lamp, "dance", "moves"),
+            Err("no file moves in dance".to_owned())
+        );
+        assert_eq!(
+            file_of(&mut lamp, "dance", "nothing.txt"),
+            Err("no file nothing.txt in dance".to_owned())
+        );
+        assert_eq!(
+            answer(&mut lamp, "skills.files", &json!({"name": "nobody"})),
+            Err("no skill named nobody on this lamp".to_owned())
+        );
+        assert_eq!(
+            answer(&mut lamp, "skills.files", &json!({"name": "../sip"})),
+            Err(crate::skills::NOT_A_NAME.to_owned())
+        );
+        assert_eq!(
+            answer(&mut lamp, "skills.files", &json!({})),
+            Err(crate::skills::NOT_A_NAME.to_owned())
+        );
+    }
+
+    /// #8629, the first builder's second and third conditions: a list stops
+    /// at 500 entries with `"cut": true`, and a text over 65,536 characters
+    /// comes back cut at the cap with `"cut": true`, never refused; one at
+    /// the cap is whole.
+    #[test]
+    fn the_skills_files_are_cut_at_500_entries_and_64_kb_of_text() {
+        let mut lamp = lamp();
+        let (places, _) = every_group("files-cut");
+        lamp.skills = Some(places.clone());
+        let dance = places.folder.join("dance");
+        std::fs::create_dir_all(dance.join("tests")).unwrap();
+        std::fs::write(
+            dance.join("tests/long.txt"),
+            "é".repeat(crate::share::PREVIEW_MOST + 1),
+        )
+        .unwrap();
+        std::fs::write(
+            dance.join("tests/whole.txt"),
+            "é".repeat(crate::share::PREVIEW_MOST),
+        )
+        .unwrap();
+        let long = file_of(&mut lamp, "dance", "tests/long.txt").unwrap();
+        assert_eq!(
+            long["text"].as_str().unwrap().chars().count(),
+            crate::share::PREVIEW_MOST
+        );
+        assert_eq!(long["cut"], true);
+        let whole = file_of(&mut lamp, "dance", "tests/whole.txt").unwrap();
+        assert_eq!(
+            whole["text"].as_str().unwrap().chars().count(),
+            crate::share::PREVIEW_MOST
+        );
+        assert!(whole.get("cut").is_none());
+        // 503 entries in the skill: 500 listed, then cut.
+        let many = places.folder.join("sip").join("many");
+        std::fs::create_dir_all(&many).unwrap();
+        for n in 0..501 {
+            std::fs::write(many.join(format!("{n:03}.txt")), "x").unwrap();
+        }
+        let listed = files_of(&mut lamp, "sip");
+        assert_eq!(listed["files"].as_array().unwrap().len(), 500);
+        assert_eq!(listed["cut"], true);
+        assert!(files_of(&mut lamp, "dance").get("cut").is_none());
+    }
+
+    /// #8629: `skills.files` is named in `can` with the skills page and
+    /// with nothing more, as `skills.list` is.
+    #[test]
+    fn skills_files_is_named_in_can_only_with_the_skills_page() {
+        let mut lamp = lamp();
+        assert!(!can(&lamp).contains(&"skills.files"));
+        assert!(!on(&lamp, "skills.files"));
+        lamp.skills = Some(places_of(false));
+        assert!(can(&lamp).contains(&"skills.files"));
+        assert!(on(&lamp, "skills.files"));
+        assert_eq!(
+            can(&lamp)
+                .iter()
+                .filter(|kind| **kind == "skills.files")
+                .count(),
+            1
+        );
+    }
+
+    /// #8629, round 2: a skill whose folder is itself a link in the lamp's
+    /// folder is no skill for `skills.files`, listing or reading, as a
+    /// pushed row is no row; nothing is read through it.
+    #[test]
+    fn a_skill_whose_folder_is_a_link_is_no_skill_for_skills_files() {
+        let mut lamp = lamp();
+        let (places, _) = every_group("files-link");
+        std::os::unix::fs::symlink(places.folder.join("dance"), places.folder.join("ghost"))
+            .unwrap();
+        lamp.skills = Some(places.clone());
+        assert_eq!(
+            answer(&mut lamp, "skills.files", &json!({"name": "ghost"})),
+            Err("no skill named ghost on this lamp".to_owned())
+        );
+        assert_eq!(
+            file_of(&mut lamp, "ghost", "SKILL.md"),
+            Err("no skill named ghost on this lamp".to_owned())
+        );
+        // The real folder is still a skill.
+        assert_eq!(files_of(&mut lamp, "dance")["source"], "built-in");
+    }
+
+    /// #8629, round 2: the walk itself is bounded, not only the entries: 600
+    /// empty subfolders stop it at 500 with `"cut": true`, so a file in a
+    /// folder sorted after them is never reached.
+    #[test]
+    fn the_skills_files_walk_stops_at_500_folders() {
+        let mut lamp = lamp();
+        let (places, _) = every_group("files-folders");
+        lamp.skills = Some(places.clone());
+        let water = places.folder.join("water");
+        for n in 0..600 {
+            std::fs::create_dir_all(water.join(format!("empty-{n:03}"))).unwrap();
+        }
+        std::fs::create_dir_all(water.join("zzz")).unwrap();
+        std::fs::write(water.join("zzz/last.txt"), "x").unwrap();
+        let listed = files_of(&mut lamp, "water");
+        assert_eq!(listed["cut"], true);
+        let paths: Vec<&str> = listed["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|file| file["path"].as_str().unwrap())
+            .collect();
+        assert_eq!(paths, ["SKILL.md", "skill.toml"]);
     }
 }

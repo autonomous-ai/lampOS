@@ -35,7 +35,7 @@ struct Fake {
 /// The gateway's unit loaded as written, the gateway stopped.
 const LOADED_AS_WRITTEN: &str = "DropInPaths=\n\
     NeedDaemonReload=no\n\
-    CPUQuotaPerSecUSec=1s\n\
+    CPUQuotaPerSecUSec=infinity\n\
     ActiveState=inactive\n";
 
 impl Systemd for Fake {
@@ -1206,9 +1206,16 @@ fn an_install_check_killed_or_timed_out_takes_nothing_out_and_a_refusal_still_fa
             theirs,
             "{error}"
         );
-        for path in [WRAPPER, NS, SKILL_START] {
+        for path in [WRAPPER, NS] {
             assert!(lamp.at(path).exists(), "{path} taken out on {error}");
         }
+        // The ask has the one run path off, so skill-start goes by the
+        // launcher's own rule, now first in every one-shot (#9041), never
+        // by the check.
+        assert!(
+            lines.contains(&format!("{SKILL_START} taken out: the one run path is off")),
+            "{error}: {lines:#?}"
+        );
         assert!(
             !runs
                 .lines()
@@ -1286,8 +1293,9 @@ fn the_switch_off_stops_the_gateway_and_takes_everything_out() {
 }
 
 /// The gateway's unit: through the wrapper as `lampos`, from OpenClaw's
-/// state, started again whenever it exits, below the lamp's services with
-/// caps.
+/// state, started again whenever it exits, below the lamp's services
+/// (`Nice`, `CPUWeight`) with no CPU cap (lamp-ee17, 30 Nov: capped at one
+/// core its boot to ready took about twice as long).
 #[test]
 fn the_gateway_unit_runs_through_the_wrapper_as_lampos_with_caps() {
     let lines: Vec<&str> = UNIT_TEXT.lines().collect();
@@ -1301,7 +1309,7 @@ fn the_gateway_unit_runs_through_the_wrapper_as_lampos_with_caps() {
         // (#8320) room for a first-start drain (~80 s) before a SIGKILL
         "TimeoutStopSec=150",
         "Nice=10",
-        "CPUQuota=100%",
+        "CPUWeight=20",
         "Environment=HOME=/var/lib/lampos-openclaw OPENCLAW_STATE_DIR=/var/lib/lampos-openclaw/state LAMP_OPENCLAW_GATEWAY=on",
         "MemoryMax=2500M",
         "[Install]",
@@ -1314,6 +1322,8 @@ fn the_gateway_unit_runs_through_the_wrapper_as_lampos_with_caps() {
     assert!(!UNIT_TEXT.contains("NODE_OPTIONS") && UNIT_TEXT.contains("(#6226: RAM floor)"));
     // (the owner on #6226) always on: no memory throttle, only the guard.
     assert!(!UNIT_TEXT.contains("MemoryHigh"));
+    // (lamp-ee17, 30 Nov) low priority, but no CPU cap: idle cores are its.
+    assert!(!lines.iter().any(|line| line.starts_with("CPUQuota")));
     assert_eq!(
         WANTS,
         format!("/etc/systemd/system/multi-user.target.wants/{UNIT}")
@@ -2168,7 +2178,11 @@ fn installed_openclaw() -> Lamp {
 /// Model 16605/16714's installed package set: the same Node and OpenClaw
 /// versions, before the SearXNG dependency was added to the npm project.
 fn earlier_openclaw() -> Lamp {
-    let lamp = installed_openclaw();
+    earlier(installed_openclaw())
+}
+
+/// `lamp`'s installed OpenClaw made [`earlier_openclaw`]'s package set.
+fn earlier(lamp: Lamp) -> Lamp {
     let mut lock: serde_json::Value = serde_json::from_str(LOCKFILE).unwrap();
     let packages = lock["packages"].as_object_mut().unwrap();
     packages
@@ -2511,6 +2525,91 @@ fn an_interrupted_switch_is_reclaimed_only_after_the_current_gateway_serves() {
     assert!(round_with(&lamp, &mut systemd, sk(true), &runs).is_none());
 }
 
+/// What failed or rolled-back tries of an earlier build left (c0a4, #9007):
+/// a switched-out tree at the staging name, its marker gone, and an older
+/// one kept at the interrupted name; each `node` and `npm` saying which.
+fn leftover_trees(lamp: &Lamp) -> [PathBuf; 2] {
+    let next = lamp.at(staged::STAGE);
+    let interrupted = next.with_extension("interrupted");
+    for (dir, which) in [(&next, "newer"), (&interrupted, "older")] {
+        for name in ["node", "npm"] {
+            fs::create_dir_all(dir.join(name)).unwrap();
+            fs::write(dir.join(name).join("left"), which).unwrap();
+        }
+    }
+    [next, interrupted]
+}
+
+/// c0a4, #9007: the staging name and the interrupted name both taken by
+/// earlier tries no longer fail every later Install as "already
+/// occupied": the newer generation supersedes the older, the install goes
+/// on, and once its gateway serves both are reclaimed.
+#[test]
+fn leftover_staging_trees_from_failed_tries_never_block_the_next_install() {
+    let lamp = earlier_openclaw();
+    let [next, interrupted] = leftover_trees(&lamp);
+    ask_install(&lamp.records(), sk(true)).unwrap();
+    let runs = Runs::new(&lamp);
+    let mut lines = Vec::new();
+    let result = install_with(
+        lamp.root(),
+        &lamp.records(),
+        &mut runs.runner(),
+        &mut || 40,
+        &mut |line| lines.push(line.to_owned()),
+        &kit(),
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(result.install, "installed", "{lines:#?}");
+    assert!(holds(lamp.root(), LOCKFILE_AT, LOCKFILE));
+    assert!(!next.exists() && !interrupted.exists(), "{lines:#?}");
+}
+
+/// A try whose recovery fails only after every directory exchange was
+/// reversed (#9007: the old gateway's `reset-failed` refused) keeps no
+/// staging tree: it held only the candidate, and kept it filled the
+/// interrupted name, then the staging name, for every later try.
+#[test]
+fn a_rolled_back_try_keeps_no_staging_tree_and_the_next_try_installs() {
+    let lamp = earlier_openclaw();
+    let next = lamp.at(staged::STAGE);
+    let interrupted = next.with_extension("interrupted");
+    for _ in 0..2 {
+        ask_install(&lamp.records(), sk(true)).unwrap();
+        let runs = Runs::new(&lamp);
+        let mut inner = runs.runner();
+        let mut run = |argv: &[String]| {
+            let candidate = holds(lamp.root(), LOCKFILE_AT, LOCKFILE);
+            if candidate && gateway_job(argv, "start") {
+                return Err("start job failed".into());
+            }
+            if !candidate && gateway_job(argv, "reset-failed") {
+                return Err(format!("systemctl reset-failed {UNIT}: Access denied"));
+            }
+            inner(argv)
+        };
+        let mut lines = Vec::new();
+        let result = install_with(
+            lamp.root(),
+            &lamp.records(),
+            &mut run,
+            &mut || 40,
+            &mut |line| lines.push(line.to_owned()),
+            &kit(),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(result.install, "failed", "{lines:#?}");
+        check_earlier_tree(&lamp);
+        assert!(!next.exists() && !interrupted.exists(), "{lines:#?}");
+    }
+    ask_install(&lamp.records(), sk(true)).unwrap();
+    let runs = Runs::new(&lamp);
+    assert_eq!(install(&lamp, &runs, 50).unwrap().install, "installed");
+    assert!(holds(lamp.root(), LOCKFILE_AT, LOCKFILE));
+}
+
 #[test]
 fn a_current_lock_with_a_missing_plugin_repairs_once() {
     let lamp = installed_openclaw();
@@ -2610,6 +2709,192 @@ fn an_unknown_selection_defers_the_running_old_gateway_until_selection_returns()
         assert_eq!(gateway_starts(&runs), [format!("systemctl start {UNIT}")]);
         assert!(cutover::listening(&mut runs.runner()));
     }
+}
+
+/// #9041: a package prep deferred for an unconfirmed selection still
+/// refreshes [`SKILL_START`] to the installed lamp-tasks, so the agent's
+/// launcher never stays at an earlier build while the prep waits.
+#[test]
+fn a_deferred_package_prep_still_refreshes_skill_start() {
+    let lamp = Lamp::new();
+    lamp.harness_there();
+    tasks_there(&lamp, b"\x7fELF an earlier lamp-tasks");
+    round_shown(&lamp, &mut Fake::default(), one_path());
+    let runs = Runs::new(&lamp);
+    assert_eq!(install(&lamp, &runs, 2).unwrap().install, "installed");
+    round_shown(&lamp, &mut Fake::default(), one_path());
+    let lamp = earlier(lamp);
+    tasks_there(&lamp, TASKS_BYTES);
+    assert_ne!(fs::read(lamp.at(SKILL_START)).unwrap(), TASKS_BYTES);
+    assert!(package_due(lamp.root(), &kit()).is_some());
+    ask_with(&lamp.records(), false, one_path(), true).unwrap();
+    let runs = Runs::new(&lamp);
+    assert!(runs.running.get());
+    let mut lines = Vec::new();
+    let result = install_said(
+        lamp.root(),
+        &lamp.records(),
+        &mut runs.runner(),
+        &mut || 40,
+        &mut |line: &str| lines.push(line.to_owned()),
+        &kit(),
+        &mut || None,
+    )
+    .unwrap()
+    .unwrap();
+    assert!(result.error.is_none(), "{result:?}");
+    assert!(
+        lines.iter().any(|line| line
+            == "OpenClaw's package preparation deferred: the gateway is running and lamp-tasks has not confirmed the selection"),
+        "{lines:#?}"
+    );
+    check_earlier_tree(&lamp);
+    assert_eq!(fs::read(lamp.at(SKILL_START)).unwrap(), TASKS_BYTES);
+    assert!(
+        fs::symlink_metadata(lamp.at(SKILL_START))
+            .unwrap()
+            .is_file()
+    );
+    assert_eq!(mode(&lamp.at(SKILL_START)), 0o755);
+}
+
+/// c0a4's whole case (#9007, #9041): a Hermes lamp (OpenClaw's gateway
+/// down) with an earlier OpenClaw tree, both staging names left by failed
+/// tries, systemd answering every `reset-failed` with "Unit … not
+/// loaded.", and lamp-tasks answering OpenClaw or not answering. The
+/// install ends `installed` with the candidate kept (nothing rolled back),
+/// no staging tree left, and skill-start the installed lamp-tasks.
+/// Unanswered, nothing serves, so the one generation kept at the
+/// interrupted name waits for a serving gateway before it is reclaimed.
+#[test]
+fn a_hermes_lamp_with_leftovers_and_an_unloaded_gateway_installs_openclaw() {
+    for default in [Some("openclaw"), None] {
+        let lamp = Lamp::new();
+        lamp.harness_there();
+        tasks_there(&lamp, b"\x7fELF an earlier lamp-tasks");
+        round_shown(&lamp, &mut Fake::default(), one_path());
+        assert_eq!(
+            install(&lamp, &Runs::new(&lamp), 2).unwrap().install,
+            "installed"
+        );
+        round_shown(&lamp, &mut Fake::default(), one_path());
+        let lamp = earlier(lamp);
+        tasks_there(&lamp, TASKS_BYTES);
+        let [next, interrupted] = leftover_trees(&lamp);
+        ask_with(&lamp.records(), false, one_path(), true).unwrap();
+        let runs = Runs::new(&lamp);
+        runs.running.set(false); // Hermes's lamp: OpenClaw's gateway is down.
+        let mut inner = runs.runner();
+        let mut run = |argv: &[String]| {
+            if gateway_job(argv, "reset-failed") {
+                return Err(format!(
+                    "systemctl reset-failed {UNIT}: Failed to reset failed state of unit {UNIT}: Unit {UNIT} not loaded."
+                ));
+            }
+            inner(argv)
+        };
+        let mut lines = Vec::new();
+        let said = install_said(
+            lamp.root(),
+            &lamp.records(),
+            &mut run,
+            &mut || 40,
+            &mut |line: &str| lines.push(line.to_owned()),
+            &kit(),
+            &mut || default.and_then(said_is),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(said.error, None, "{default:?}: {lines:#?}");
+        assert_eq!(said.install, "installed", "{default:?}: {lines:#?}");
+        assert!(
+            holds(lamp.root(), LOCKFILE_AT, LOCKFILE),
+            "{default:?}: rolled back"
+        );
+        assert!(
+            !lines.iter().any(|line| line.contains("previous runtime")),
+            "{default:?}: {lines:#?}"
+        );
+        assert!(!next.exists(), "{default:?}: {lines:#?}");
+        if default.is_some() {
+            assert!(!interrupted.exists(), "{lines:#?}");
+            assert_eq!(gateway_starts(&runs), [format!("systemctl start {UNIT}")]);
+        } else {
+            assert!(gateway_starts(&runs).is_empty(), "{lines:#?}");
+        }
+        assert_eq!(fs::read(lamp.at(SKILL_START)).unwrap(), TASKS_BYTES);
+        assert_eq!(mode(&lamp.at(SKILL_START)), 0o755);
+    }
+}
+
+/// The first install after a switch from Hermes that fails at the gateway
+/// start (#9007, #9077): the cutover rolls back, and the restore's
+/// `reset-failed` of the never-loaded gateway gets "Unit … not loaded.",
+/// which is nothing to reset. The restore completes: the earlier tree is
+/// back, no staging tree is kept, the old gateway starts, and the error
+/// is the start failure, not the reset.
+#[test]
+fn a_rollback_whose_gateway_reset_finds_the_unit_not_loaded_still_restores_the_old_tree() {
+    let lamp = earlier_openclaw();
+    let next = lamp.at(staged::STAGE);
+    let interrupted = next.with_extension("interrupted");
+    ask_install(&lamp.records(), sk(true)).unwrap();
+    let runs = Runs::new(&lamp);
+    runs.running.set(false); // Hermes's lamp: OpenClaw's gateway is down.
+    let mut inner = runs.runner();
+    let mut restore_resets = 0;
+    let mut run = |argv: &[String]| {
+        let candidate = holds(lamp.root(), LOCKFILE_AT, LOCKFILE);
+        if candidate && gateway_job(argv, "start") {
+            return Err("start job failed".into());
+        }
+        if gateway_job(argv, "reset-failed") {
+            restore_resets += usize::from(!candidate);
+            return Err(format!(
+                "systemctl reset-failed {UNIT}: Failed to reset failed state of unit {UNIT}: Unit {UNIT} not loaded."
+            ));
+        }
+        inner(argv)
+    };
+    let mut lines = Vec::new();
+    let said = install_said(
+        lamp.root(),
+        &lamp.records(),
+        &mut run,
+        &mut || 40,
+        &mut |line: &str| lines.push(line.to_owned()),
+        &kit(),
+        &mut || said_is("openclaw"),
+    )
+    .unwrap()
+    .unwrap();
+    assert!(restore_resets > 0, "{lines:#?}");
+    assert_eq!(said.install, "failed", "{lines:#?}");
+    assert_eq!(said.error.as_deref(), Some("gateway"), "{lines:#?}");
+    let why = lines
+        .iter()
+        .filter(|line| line.starts_with("OpenClaw is not installed: "))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        why,
+        [&format!(
+            "OpenClaw is not installed: systemctl start {UNIT}: start job failed"
+        )],
+        "{lines:#?}"
+    );
+    assert!(
+        !lines
+            .iter()
+            .any(|line| line.contains("reset-failed") || line.contains("recovery incomplete")),
+        "{lines:#?}"
+    );
+    check_earlier_tree(&lamp);
+    assert!(!next.exists() && !interrupted.exists(), "{lines:#?}");
+    assert_eq!(
+        gateway_starts(&runs),
+        [format!("systemctl start {UNIT}")],
+        "{lines:#?}"
+    );
 }
 
 #[test]
@@ -5138,8 +5423,7 @@ fn not_loaded(said: &[String]) -> Vec<&String> {
 #[test]
 fn a_failed_reload_after_the_write_is_tried_again_next_round() {
     let lamp = Lamp::new();
-    let owed =
-        "DropInPaths=\nNeedDaemonReload=yes\nCPUQuotaPerSecUSec=infinity\nActiveState=inactive\n";
+    let owed = "DropInPaths=\nNeedDaemonReload=yes\nCPUQuotaPerSecUSec=1s\nActiveState=inactive\n";
     let mut systemd = Fake {
         loaded: Some(owed),
         reloads_fail: 2,
@@ -5179,7 +5463,7 @@ fn a_drop_in_at_the_gateway_is_said_and_left_as_it_is() {
     let mut systemd = Fake {
         loaded: Some(
             "DropInPaths=/etc/systemd/system/lamp-openclaw-gateway.service.d/cap.conf\n\
-             NeedDaemonReload=no\nCPUQuotaPerSecUSec=infinity\nActiveState=active\n",
+             NeedDaemonReload=no\nCPUQuotaPerSecUSec=1s\nActiveState=active\n",
         ),
         ..Fake::default()
     };
@@ -5195,15 +5479,16 @@ fn a_drop_in_at_the_gateway_is_said_and_left_as_it_is() {
     assert!(folder.join("cap.conf").exists(), "never deleted");
 }
 
-/// #7879: the CPU cap read back as `infinity` with the gateway running:
-/// systemd reloaded and the gateway try-restarted, so the cap applies.
+/// #7879: a CPU cap read back (`1s`, an older unit's `CPUQuota=100%`) with
+/// the gateway running: systemd reloaded and the gateway try-restarted, so
+/// the cap is gone.
 #[test]
-fn a_cap_read_back_as_infinity_reloads_and_restarts_a_running_gateway() {
+fn a_cap_read_back_as_one_second_reloads_and_restarts_a_running_gateway() {
     let lamp = Lamp::new();
     fs::write(lamp.unit(), UNIT_TEXT).unwrap();
     let mut systemd = Fake {
         loaded: Some(
-            "DropInPaths=\nNeedDaemonReload=no\nCPUQuotaPerSecUSec=infinity\nActiveState=active\n",
+            "DropInPaths=\nNeedDaemonReload=no\nCPUQuotaPerSecUSec=1s\nActiveState=active\n",
         ),
         ..Fake::default()
     };
@@ -5212,7 +5497,7 @@ fn a_cap_read_back_as_infinity_reloads_and_restarts_a_running_gateway() {
     let lines = not_loaded(&said);
     assert_eq!(lines.len(), 1, "{said:?}");
     assert!(
-        lines[0].contains("CPU cap") && lines[0].contains("infinity"),
+        lines[0].contains("CPU cap") && lines[0].contains("\"1s\""),
         "{}",
         lines[0]
     );
@@ -5225,7 +5510,7 @@ fn a_gateway_unit_loaded_as_written_is_left_alone() {
     fs::write(lamp.unit(), UNIT_TEXT).unwrap();
     let mut systemd = Fake {
         loaded: Some(
-            "DropInPaths=\nNeedDaemonReload=no\nCPUQuotaPerSecUSec=1s\nActiveState=active\n",
+            "DropInPaths=\nNeedDaemonReload=no\nCPUQuotaPerSecUSec=infinity\nActiveState=active\n",
         ),
         ..Fake::default()
     };
@@ -5340,7 +5625,8 @@ fn a_gateway_unit_written_anew_with_the_control_socket_restarts_it_once() {
     assert!(shown.tasks && shown.one_path);
     let before = unit_text_for(shown).replacen("PartOf=lamp-control.service\n", "", 1);
     fs::write(lamp.unit(), before).unwrap();
-    let running = "DropInPaths=\nNeedDaemonReload=no\nCPUQuotaPerSecUSec=1s\nActiveState=active\n";
+    let running =
+        "DropInPaths=\nNeedDaemonReload=no\nCPUQuotaPerSecUSec=infinity\nActiveState=active\n";
     let round = |systemd: &mut Fake| {
         let runs = Runs::new(&lamp);
         let mut said = Vec::new();
@@ -5843,6 +6129,64 @@ fn an_install_starts_the_gateway_only_while_openclaw_is_wanted() {
             "{by_default}/{default:?}: {:#?}",
             runs.lines()
         );
+    }
+}
+
+/// The first install after a switch from Hermes (c0a4, #9007): OpenClaw's
+/// gateway was never loaded, so systemd answers its `reset-failed` with
+/// "Unit … not loaded.". That is nothing to reset: the install goes on and
+/// starts the gateway, with no rollback. Also with lamp-tasks not answering
+/// yet (unknown). Any other `reset-failed` refusal still fails it.
+#[test]
+fn a_not_loaded_gateway_has_nothing_to_reset_on_a_first_install() {
+    for default in [Some("openclaw"), None] {
+        let lamp = Lamp::new();
+        lamp.harness_there();
+        let runs = Runs::new(&lamp);
+        runs.running.set(false); // First install: there was no gateway.
+        let mut systemd = Fake::default();
+        after_round_with(
+            lamp.root(),
+            &lamp.records(),
+            sk(true),
+            gateway_wanted(true, default.and_then(said_is)),
+            true,
+            &mut systemd,
+            &mut runs.runner(),
+            1,
+            Ok(crate::hermes_schedule::Window::Reached),
+            &mut quiet(),
+        );
+        let mut inner = runs.runner();
+        let mut asked_reset = false;
+        let mut run = |argv: &[String]| {
+            if gateway_job(argv, "reset-failed") {
+                asked_reset = true;
+                // What output_of says for systemd's refusal (its stderr).
+                return Err(format!(
+                    "systemctl reset-failed {UNIT}: Failed to reset failed state of unit {UNIT}: Unit {UNIT} not loaded."
+                ));
+            }
+            inner(argv)
+        };
+        let said = install_said(
+            lamp.root(),
+            &lamp.records(),
+            &mut run,
+            &mut || 2,
+            &mut quiet(),
+            &kit(),
+            &mut || default.and_then(said_is),
+        )
+        .unwrap()
+        .unwrap();
+        assert!(asked_reset, "{default:?}");
+        assert_eq!(said.error, None, "{default:?}: {:#?}", runs.lines());
+        assert_eq!(said.install, "installed", "{default:?}");
+        assert!(present(lamp.root(), sk(true)));
+        if default.is_some() {
+            assert_eq!(gateway_starts(&runs), [format!("systemctl start {UNIT}")]);
+        }
     }
 }
 

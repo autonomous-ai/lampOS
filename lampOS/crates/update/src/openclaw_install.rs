@@ -617,9 +617,13 @@ pub fn wrapper_text_for(shown: Shown) -> String {
 /// with the switch off. Its memory (#6226: RAM floor): no `MemoryHigh`
 /// (at 700M on lamp-c0a4 it throttled the gateway into 18 s stalls and no
 /// turn finished), only `MemoryMax=2500M` as a guard, and Node's own heap
-/// limit left as it is. Its CPU caps are sane values, not measured yet:
-/// below the lamp's services (`Nice`, `CPUWeight`, `CPUQuota`), started
-/// again whenever it exits, given up on after five starts in ten minutes.
+/// limit left as it is. Its CPU: below the lamp's services (`Nice`,
+/// `CPUWeight`), so the voice wins the CPU when both want it, but no
+/// `CPUQuota`: on lamp-ee17 (30 Nov, gateway restarts) a restart took
+/// 161 to 185 s to ready with 8 or 9 stalls (up to 14.7 s) at
+/// `CPUQuota=100%`, and 87 s with 4 (up to 5.2 s) without it, the voice's
+/// first audio no slower (1.28 s against 1.68 s). Started again whenever
+/// it exits, given up on after five starts in ten minutes.
 /// `Restart=always`, not `on-failure` (#8238): OpenClaw answers a change of
 /// its `gateway` keys with a "full process restart (supervisor restart)"
 /// that exits 0, and leaves the start to its supervisor; `on-failure` took
@@ -659,7 +663,6 @@ StandardInput=null
 SyslogIdentifier=lamp-openclaw-gateway
 Nice=10
 CPUWeight=20
-CPUQuota=100%
 # (#6226: RAM floor) on lamp-c0a4 a memory throttle stalled the gateway (about 780k throttles, 18 s stalls, no turn
 # finished), so none is set: only a hard guard, and Node's own heap limit left as it is.
 MemoryMax=2500M
@@ -1592,8 +1595,10 @@ fn gateway_state(systemd: &mut dyn Systemd) -> Option<String> {
 /// show`'s form.
 pub const LOADED: &str = "DropInPaths,NeedDaemonReload,CPUQuotaPerSecUSec,ActiveState";
 
-/// What [`UNIT_TEXT`]'s `CPUQuota=100%` reads back as in `systemctl show`.
-pub const QUOTA_READ_BACK: &str = "1s";
+/// What [`UNIT_TEXT`]'s CPU cap reads back as in `systemctl show`: none
+/// (no `CPUQuota`), so `infinity`; an older unit's `CPUQuota=100%` read
+/// `1s`.
+pub const QUOTA_READ_BACK: &str = "infinity";
 
 /// After the gateway's unit is written or found as written, each round
 /// (#7879): the unit systemd loaded is checked against its text. A failed
@@ -1601,7 +1606,8 @@ pub const QUOTA_READ_BACK: &str = "1s";
 /// round found the same bytes; so a reload still owed
 /// (`NeedDaemonReload=yes`) or a CPU cap not read back as
 /// [`QUOTA_READ_BACK`] reloads systemd again and, with the gateway running,
-/// `try-restart`s it so the cap applies, one line naming the check. A
+/// `try-restart`s it so the unit's CPU settings apply, one line naming the
+/// check. A
 /// drop-in is not lamp-update's: it is said and left as it is, with no
 /// reload or restart, as neither would take it out. Any check still failing
 /// is found again by the next round. No switch of its own: it only makes
@@ -1975,11 +1981,14 @@ fn steps(
     // What the record says of agent main's entry before this run: kept
     // when no edit runs (no gateway), so a switch-off's removes stay due.
     let had = record(records).is_some_and(|said| said.exec_allowlist);
+    // First, before any wait or deferral below (#9041): the agent's
+    // launcher never stays an earlier build's lamp-tasks while its
+    // package preparation waits for a selection or a round's unit.
+    sync_launcher(root, shown, say);
     if present(root, shown) && kit.built() {
         say(&format!(
             "OpenClaw {VERSION} is already at {OPENCLAW}: nothing installed"
         ));
-        sync_launcher(root, shown, say);
         sync_socket_dir(root, run, shown, say);
         gateway_block(root, run, say, &mut || cutover.selection());
         let before = record(records).filter(|said| said.install == "installed");
@@ -2148,7 +2157,6 @@ fn steps(
     if let Err(why) = write_entry_points(root, shown) {
         return fail("entry", why, say);
     }
-    sync_launcher(root, shown, say);
     sync_socket_dir(root, run, shown, say);
     if !fs::read(unit_path(root)).is_ok_and(|bytes| bytes == unit_text_for(shown).as_bytes()) {
         return fail(
@@ -2199,7 +2207,7 @@ fn steps(
         }
     }
     if selected != Gateway::NotWanted
-        && let Err(why) = run(&["systemctl", "reset-failed", UNIT].map(str::to_owned))
+        && let Err(why) = reset_failed(run)
     {
         return fail(
             "gateway",
@@ -2454,6 +2462,19 @@ const GATEWAY_WAITS: [Duration; 8] = if cfg!(test) {
 } else {
     lamp_checked_replace::GATEWAY_WAITS
 };
+
+/// `systemctl reset-failed` of the gateway's unit through `run`. A unit
+/// systemd has not loaded (disabled and never started, or its file new:
+/// a Hermes lamp's, or the first install after a switch from Hermes) has
+/// no failed state to reset: systemd says "Unit … not loaded." and exits
+/// 1, which is nothing to reset, not a failed install (c0a4, #9007). Any
+/// other refusal is the caller's to judge.
+fn reset_failed(run: &mut Runner) -> Result<(), String> {
+    match run(&["systemctl", "reset-failed", UNIT].map(str::to_owned)) {
+        Err(why) if why.contains(&format!("Unit {UNIT} not loaded")) => Ok(()),
+        other => other.map(drop),
+    }
+}
 
 /// Whether Hermes's gateway is down, as [`hermes_gateway::gateway_down`]
 /// says it, read through `run`: a state not read is not down.

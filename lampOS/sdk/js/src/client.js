@@ -12,7 +12,7 @@ import { hostname } from 'node:os';
 import { WebSocket } from './ws.js';
 import * as debug from './debug.js';
 import * as schema from './schema.js';
-import { LampError, NotPaired, WrongLamp, byCode, fromReply } from './errors.js';
+import { LampError, NotPaired, Unreachable, WrongLamp, byCode, fromReply } from './errors.js';
 import { Keyring, b64, isPin, pinOf, proof, unb64 } from './keys.js';
 import { POSES_STEP_MS, posesToFrames } from './moves.js';
 
@@ -93,6 +93,8 @@ function agentSocket() {
 // frame is sent.
 // With `socketPath`: a unix socket, no TLS and no pin. The agent socket's own check (the kernel's word on
 // who connects) is what lets this program in; the control socket's is its owner check and the run's token.
+const UNREACHABLE = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EHOSTUNREACH', 'ENETUNREACH', 'ETIMEDOUT', 'ECONNRESET', 'EAI_AGAIN']);
+
 function open(host, port, pin, socketPath) {
   return new Promise((resolve, reject) => {
     if (!socketPath && !isPin(pin)) {
@@ -124,7 +126,12 @@ function open(host, port, pin, socketPath) {
       wake?.();
     });
     ws.on('close', () => wake?.());
-    ws.on('error', reject);
+    ws.on('error', (error) => {
+      // Nothing answered at the address: say where, why, and what to check (as the Python SDK does), not a bare errno.
+      if (!socketPath && UNREACHABLE.has(error.code)) {
+        reject(new Unreachable(`no answer from ${host}:${port} (${error.code}): check the lamp's address, that the owner turned developer access on in the app, and that this computer is on the lamp's network; for a \`lamp fake\`, it ends when you stop it and a new run has a new address, so start it again and \`lamp pair\` again (or use the LAMPOS_HOME it printed)`));
+      } else reject(error);
+    });
     const next = async (ms = 10_000) => {
       const until = Date.now() + ms;
       while (!frames.length) {
@@ -1027,7 +1034,9 @@ export class Lamp {
   // lamp-control sends yaw and pitch as the holder's look, so taking it ends a
   // following too (parts.rs `joints`).
   joints(lease, withinMs, targets, { wait = false } = {}) { return this.act('joints', { lease: lease.id, targets, within_ms: withinMs }, wait, () => this.#anotherLook()); }
-  light(colour, level, forMs, pattern) { return this.act('light', { colour, level, pattern, for_ms: forMs }); }
+  // A named colour ('yellow', 'red', 'green', 'blue', 'cyan', 'purple', 'orange', 'pink', 'white', 'warm') at `level` 1-5
+  // (3 by default) for `forMs` (5 s by default, 30 s at most).
+  light(colour, level = 3, forMs = 5_000, pattern) { return this.act('light', { colour, level, pattern, for_ms: forMs }); }
   // Keep a light on past the 30 s a single ask lasts: asks it now and again at half of the lamp's hold limit
   // (`limits.hold_max_ms`) until `stop()`. `ask` is one of light()'s argument lists: `holdLight('warm', 3, 'breathe')`.
   // A later ask that the lamp refuses ends the holding and is passed to `onError` (else logged), as a lease's loss.
@@ -1054,7 +1063,12 @@ export class Lamp {
   get ringPixels() { return this.limits.ring?.pixels; }
   // Light the ring pixel by pixel for `forMs` (30 s at most): one colour per pixel, from pixel 0 around the ring,
   // each '#rrggbb' or [r, g, b] from 0 to 255, exactly `ringPixels` of them, at `brightness` 0-100 (100 by default).
-  ring(pixels, { forMs, brightness, fadeMs } = {}) {
+  // One colour alone fills the whole ring: '#rrggbb' or [r, g, b] as `lightRgb`, or one of `light`'s names ('red') as `light` at level 3; `forMs` is 5 s by default.
+  ring(pixels, { forMs = 5_000, brightness, fadeMs } = {}) {
+    if (typeof pixels === 'string' && !pixels.startsWith('#')) return this.light(pixels, 3, forMs); // a named colour, as `light`
+    if (typeof pixels === 'string' || (Array.isArray(pixels) && pixels.length === 3 && pixels.every(Number.isInteger))) {
+      return this.lightRgb(pixels, { forMs, brightness, fadeMs });
+    }
     if (this.ringPixels !== undefined && pixels.length !== this.ringPixels) {
       return Promise.reject(new LampError(`pixels: ${this.ringPixels} of them, one per pixel of the ring`, { code: 'bad_request' }));
     }
@@ -1080,6 +1094,8 @@ export class Lamp {
   // Say `text` in the lamp's voice, exactly as written, once the person isn't talking; `{ rephrase: true }` lets the
   // lamp's model say it in its own words instead, as before.
   say(text, { rephrase, wait = false } = {}) { return this.act('say', { text, rephrase: rephrase ? true : undefined }, wait); }
+  // The grant is `speak`, the op is `say`: both names work.
+  speak(text, options) { return this.say(text, options); }
   // The speaker's volume, the person's own: one of `to` (0-100), `step` ('up' or 'down'), or `mute` (true or
   // false). Resolves to the level it left, `{ level, muted }`.
   async volume({ to, step, mute } = {}) {
@@ -1242,6 +1258,18 @@ export class Lamp {
   // "a hand on the head", names the request that held it
   // (`lamp.on('done', ...)`). A `stop` doesn't lift it. Needs hear.
   setListening(on) { return this.act('listen.set', { on }); }
+  // A task for the lamp's own agent (docs/control.md, "A task for the lamp's agent"): starts it, in `text`'s words
+  // (1 to 2000 characters), on the lamp's own agent (OpenClaw only). Resolves `{ task, engine: 'openclaw' }` once the
+  // task has started; its steps come as `task.progress` and its end as `task.done`, to this computer alone
+  // (`lamp.on('task.done', ...)`). Needs agent, which only the owner gives in the app. Refused `off` unless the
+  // lamp's LAMP_TASKS_COMPUTER_TASKS is on; at most one a minute and 20 a day. `task.done` carries `result`, the agent's
+  // last reply (untrusted), when one was seen. The real agent runs only on a lamp with LAMP_TASKS_COMPUTER_TASKS=on in
+  // lamp-tasks and OpenClaw as its agent; the virtual lamp (`lamp-sim --tasks`) runs a stand-in brain that only shows
+  // the event shape, and its answers say "stand-in brain on the virtual lamp: no real agent ran".
+  async agentTask(text) {
+    const { task, engine } = await this.act('agent.task', { text });
+    return { task, engine };
+  }
   async stop() {
     const reply = await this.act('stop', {});
     const following = this.following;

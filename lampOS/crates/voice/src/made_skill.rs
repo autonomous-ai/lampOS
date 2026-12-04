@@ -46,25 +46,39 @@ pub const MAKE: &str = "make_skill";
 /// part's 1,000-byte task with the brief, no longer handed there since 3
 /// Nov), 480 bytes since the owner found 180 too short in the app (6 Nov),
 /// 2,000 bytes since a Vietnamese request, 2 or 3 bytes a letter, was still
-/// cut at 160 to 240 letters (18 Nov), and 2,000 characters since 19 Nov.
-/// Why a bound at all: the whole request goes to the making model with its
-/// system prompt, and the lamp's own model reads it all before it writes a
-/// word, so a far longer one makes the person wait longer for a skill that
-/// does one thing. The app's MAKE IT (`crate::app_make`, held to it by
-/// lamp-cloud's own `make_skill::MOST_WORDS_CHARS`, which `system.info`
-/// tells the app) and the voice's own make share it: a spoken request is
-/// far shorter.
-pub const MOST_REQUEST_CHARS: usize = 2_000;
+/// cut at 160 to 240 letters (18 Nov), 2,000 characters from 19 Nov, and
+/// 7,500 since 25 Nov (#8630, the owner: no visible limit for the person;
+/// the lamp keeps one large safety bound no one meets in normal use). Why
+/// 7,500: the one wire the request must fit is the agent's make rules
+/// (`lamp_tasks::skill_make::MOST_RULES_BYTES`, 48 KiB, 49,152 bytes),
+/// which carry the longest system prompt (15,708 bytes with every switch
+/// that adds to it on, five linked accounts and today's date; 15,270 with
+/// none), a repair's own words (1,488 bytes), three newlines and the
+/// request at four bytes a letter at most ([`MOST_REQUEST_BYTES`],
+/// 30,000): 15,708 + 1,488 + 3 + 30,000 = 47,199, 1,953 bytes short of the
+/// rules, room for the system prompt to grow, 500 of it pinned
+/// (`make_skill_local::tests::the_longest_repair_and_system_prompt_fit_the_agents_make_rules`
+/// holds it). The app's MAKE IT (`crate::app_make`, held to it by
+/// lamp-cloud's own `make_skill::MOST_WORDS_CHARS`, equal by its test,
+/// which `system.info` tells the app, so the app follows it with no cap of
+/// its own) and the voice's own make share it: a spoken request is far
+/// shorter.
+pub const MOST_REQUEST_CHARS: usize = 7_500;
 /// [`MOST_REQUEST_CHARS`] in bytes at most, four a letter, which UTF-8
-/// never passes: no wire or file of the request needs a smaller bound (the
-/// app-make socket's line is 64 KiB, lamp-cloud's MQTT packet over 1 MiB,
-/// and the agent's make rules 48 KiB), so it is no check of its own, only
-/// what [`MOST_BRIEF_BYTES`] is sized for.
+/// never passes (a Vietnamese letter is three at most): what sizes
+/// [`MOST_BRIEF_BYTES`] and so the agent's make rules, no check of its own.
+/// Every other wire of the request is far larger: the app-make socket's
+/// line is 64 KiB, lamp-cloud's MQTT packet over 1 MiB, and the make
+/// model's context 128k tokens, a make's session rotated fresh at 60 % of
+/// it (`lamp_tasks::one_session::MAKE_FRESH_TOKENS`).
 pub const MOST_REQUEST_BYTES: usize = 4 * MOST_REQUEST_CHARS;
-/// What the person is told of a request past [`MOST_REQUEST_CHARS`]: the
-/// bound, so they know why and by how much to shorten it.
+/// What the person is told of a request past [`MOST_REQUEST_CHARS`]:
+/// plainly, with no number (#8630: the person meets no visible limit), and
+/// never in silence. The model is told to say it in the conversation's
+/// language, as the make's other refusals are (`make_skill_local::make`'s
+/// "Tell them that in a few words.").
 pub const REQUEST_TOO_LONG: &str =
-    "That is too long to ask for as one skill, past 2,000 characters: say it more shortly.";
+    "That is too long for me to make as one skill: please say it more shortly.";
 /// At most this many made skills are kept; the oldest not on is let go,
 /// and one on never is.
 pub const KEPT_MOST: usize = 5;
@@ -2517,7 +2531,7 @@ pub const MOST_REPAIR_BYTES: usize = 735;
 /// request's [`MOST_REQUEST_BYTES`]. 1,160 with a 480-byte request; 1,440
 /// since the brief tells the remind step, `every` with it (#7245); 2,960
 /// with a 2,000-byte request (18 Nov); 8,960 with 2,000 characters, four
-/// bytes each at most (19 Nov).
+/// bytes each at most (19 Nov); 30,960 with 7,500 (#8630, 25 Nov).
 pub const MOST_BRIEF_BYTES: usize = 960 + MOST_REQUEST_BYTES;
 
 /// The longest request a [`brief`] takes, in bytes too, for tests:
@@ -4140,7 +4154,9 @@ pub fn paced_with(text: &str, asked: &[(u32, u32)], limits: bool) -> String {
 pub fn paced_for(text: &str, asked: &[(u32, u32)], limits: bool, repeat: Option<u64>) -> String {
     mannered_with(
         &say_paced_with(
-            &topic_granted(&notes_granted(&tidied(&asks_tidied(&asks_lifted(text))))),
+            &action_granted(&topic_granted(&notes_granted(&tidied(&asks_tidied(
+                &asks_lifted(text),
+            ))))),
             repeat,
         ),
         asked,
@@ -4996,16 +5012,31 @@ pub fn topic_granted(text: &str) -> String {
     if !added {
         return text.to_owned();
     }
+    listed_in_permissions(text, &table, "topics", topics, "[trigger]")
+}
+
+/// `text` with `[permissions]`' `key` written as `list` on one line: in
+/// place of its line, or a line of its own in `[permissions]`, or with no
+/// `[permissions]` one before the line `before` ("[trigger]"; "[" for
+/// the first table). Only the same skill (`table`) with that one list
+/// written is taken; else `text` as it came, for the check to say why.
+fn listed_in_permissions(
+    text: &str,
+    table: &toml::Table,
+    key: &str,
+    list: Vec<toml::Value>,
+    before: &str,
+) -> String {
     // Each a basic string, as JSON writes one: the round trip below holds
-    // the text to the same topics.
-    let Some(quoted) = topics
+    // the text to the same list.
+    let Some(quoted) = list
         .iter()
-        .map(|topic| topic.as_str().map(|topic| Value::from(topic).to_string()))
+        .map(|item| item.as_str().map(|item| Value::from(item).to_string()))
         .collect::<Option<Vec<_>>>()
     else {
         return text.to_owned();
     };
-    let line = format!("topics = [{}]", quoted.join(", "));
+    let line = format!("{key} = [{}]", quoted.join(", "));
     let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
     match lines.iter().position(|line| line.trim() == "[permissions]") {
         Some(head) => {
@@ -5014,16 +5045,19 @@ pub fn topic_granted(text: &str) -> String {
                 .position(|line| line.trim_start().starts_with('['))
                 .map_or(lines.len(), |at| head + 1 + at);
             let key_of = |line: &str| line.split_once('=').map(|(key, _)| key.trim().to_owned());
-            match (head + 1..end).find(|&at| key_of(&lines[at]).as_deref() == Some("topics")) {
+            match (head + 1..end).find(|&at| key_of(&lines[at]).as_deref() == Some(key)) {
                 Some(at) => lines[at] = line,
                 None => lines.insert(head + 1, line),
             }
         }
-        None if permissions.is_none() => {
-            let Some(trigger) = lines.iter().position(|line| line.trim() == "[trigger]") else {
+        None if table.get("permissions").is_none() => {
+            let Some(at) = lines
+                .iter()
+                .position(|line| line.trim_start().starts_with(before))
+            else {
                 return text.to_owned();
             };
-            lines.splice(trigger..trigger, [format!("[permissions]\n{line}\n")]);
+            lines.splice(at..at, [format!("[permissions]\n{line}\n")]);
         }
         None => return text.to_owned(),
     }
@@ -5031,18 +5065,67 @@ pub fn topic_granted(text: &str) -> String {
     if text.ends_with('\n') {
         granted_text.push('\n');
     }
-    // Only the same skill with that one topic more is taken.
     let mut expected = table.clone();
     if let toml::Value::Table(permissions) = expected
         .entry("permissions")
         .or_insert_with(|| toml::Value::Table(toml::Table::new()))
     {
-        permissions.insert("topics".to_owned(), toml::Value::Array(topics));
+        permissions.insert(key.to_owned(), toml::Value::Array(list));
     }
     match toml::from_str::<toml::Table>(&granted_text) {
         Ok(granted) if granted == expected => granted_text,
         _ => text.to_owned(),
     }
+}
+
+/// The actions part's call a made skill's step may make, and so be granted
+/// ([`action_granted`]): the repeating reminder (`remind = { every }`,
+/// `repeat_reminder`), the one remind step the brief teaches (#7245). A
+/// one-off (`in`, `at`) stays the lamp's Schedule and is never granted.
+pub const MADE_ACTIONS: [&str; 1] = ["repeat_reminder"];
+
+/// A made skill's `skill.toml` with the actions part's call its own steps
+/// make in its `[permissions] actions` ([`MADE_ACTIONS`]), added when the
+/// model left it out (#9052, lamp-9adf 30 Nov: "remind me to drink water
+/// every 30 minutes" refused on "repeat_reminder is not in [permissions]
+/// actions", and the loosening then left the reminder out, a 30-minute
+/// reminder made a skill that did nothing it was asked). As
+/// [`topic_granted`]: the step makes that call whatever the grant says, so
+/// adding it gives the skill nothing its step didn't name, and the
+/// say-back says it. Any other action is never added: the check refuses
+/// it, and the loosening leaves the step out and says so.
+pub fn action_granted(text: &str) -> String {
+    let Ok(table) = toml::from_str::<toml::Table>(text) else {
+        return text.to_owned();
+    };
+    let every = table
+        .get("do")
+        .and_then(toml::Value::as_array)
+        .is_some_and(|steps| {
+            steps.iter().any(|step| {
+                step.get("remind")
+                    .and_then(|remind| remind.get("every"))
+                    .is_some()
+            })
+        });
+    let mut actions = match table
+        .get("permissions")
+        .map(|granted| granted.get("actions"))
+    {
+        None | Some(None) => Vec::new(),
+        Some(Some(toml::Value::Array(actions))) => actions.clone(),
+        Some(Some(_)) => return text.to_owned(),
+    };
+    let [action] = MADE_ACTIONS;
+    if !every || actions.iter().any(|given| given.as_str() == Some(action)) {
+        return text.to_owned();
+    }
+    actions.push(toml::Value::String(action.to_owned()));
+    let granted = listed_in_permissions(text, &table, "actions", actions, "[");
+    if granted != text {
+        eprintln!("lamp-voice: a made skill granted the action its remind step makes: {action}");
+    }
+    granted
 }
 
 /// The manners a made skill that starts itself is given by the lamp, never
@@ -9285,8 +9368,12 @@ pub const MOST_WRITTEN_NAME_BYTES: usize = 40;
 /// it.
 pub const MOST_WHEN_CHARS: usize = 200;
 /// The most of what to do, a few lines, in characters (bytes until
-/// #7245), as the request is ([`MOST_REQUEST_CHARS`]): the note the model
-/// is told at each call, a plain string lamp-skills never cuts.
+/// #7245): the note the model is told at each call, a plain string
+/// lamp-skills never cuts. 2,000 on purpose, as a make's request was
+/// until #8630 raised [`MOST_REQUEST_CHARS`] to 7,500: a written skill's
+/// instructions go to the model whole at every call, within its call
+/// answer's bytes ([`MOST_WRITTEN_NOTE_BYTES`]), where a request is read
+/// once by the making model.
 pub const MOST_INSTRUCTIONS_CHARS: usize = 2_000;
 /// The most bytes of a written skill's call answer, `{"next": NOTE}` as
 /// JSON ([`Written::note`]): what the link carries back to the model
@@ -13286,16 +13373,7 @@ pub fn on_line(made: &Made) -> String {
     let name = spoken_name(&made.name);
     // A task for the lamp's agent (`LAMP_MAKE_NO_CANNOT`, #7234): what the
     // agent will do and when, never said as made, its description whole.
-    let does = made.description.trim().trim_end_matches(['.', '!', '?']);
-    let mut letters = does.chars();
-    let does: String = match (letters.next(), letters.clone().next()) {
-        // "Dims the light" said after a colon as "dims the light", never
-        // a word all in capitals ("LED").
-        (Some(first), second) if !second.is_some_and(char::is_uppercase) => {
-            first.to_lowercase().chain(letters).collect()
-        }
-        _ => does.to_owned(),
-    };
+    let does = lowered_first(made.description.trim().trim_end_matches(['.', '!', '?']));
     // A task for the lamp's agent (`LAMP_MAKE_NO_CANNOT`, #7234): what the
     // agent will do and when, never said as made.
     if made.uses.agent_task {
@@ -13617,6 +13695,18 @@ pub fn not_on_line(why: &str) -> String {
 /// #7234), never said as made.
 pub fn agent_not_on_line(why: &str) -> String {
     format!("I couldn't set that up for the lamp's agent: {why}.")
+}
+
+/// What a skill does, said after a colon: "Dims the light" as "dims the
+/// light", never a word all in capitals ("LED").
+pub fn lowered_first(does: &str) -> String {
+    let mut letters = does.chars();
+    match (letters.next(), letters.clone().next()) {
+        (Some(first), second) if !second.is_some_and(char::is_uppercase) => {
+            first.to_lowercase().chain(letters).collect()
+        }
+        _ => does.to_owned(),
+    }
 }
 
 /// A skill's name as it is said: its dashes as spaces.
@@ -14899,8 +14989,10 @@ say = { text = "Welcome back!" }
     /// #7245: the request is counted in characters, so a Vietnamese one
     /// past the old 2,000-byte bound is briefed whole: 1,500 letters as
     /// written, about 2,100 bytes, or 1,000 of its widest letters, 3,000
-    /// bytes; as are [`MOST_REQUEST_CHARS`] of them; one more is refused
-    /// with the bound named.
+    /// bytes; so is one of 5,000 letters, about 7,000 bytes (#8630: the
+    /// person meets no bound in normal use), as are [`MOST_REQUEST_CHARS`]
+    /// of them; one more is refused with the plain line, which names no
+    /// number.
     #[test]
     fn a_vietnamese_request_is_counted_in_letters() {
         let letters = |count: usize| -> String {
@@ -14917,14 +15009,21 @@ say = { text = "Welcome back!" }
         let widest = "ộ".repeat(1_000);
         assert_eq!(widest.len(), 3_000);
         assert_eq!(request_of(&brief(&widest).unwrap()), widest);
+        let long = letters(5_000);
+        assert!(long.len() > 6_500, "{}", long.len());
+        assert_eq!(request_of(&brief(&long).unwrap()), long);
         let most = letters(MOST_REQUEST_CHARS);
         assert_eq!(request_of(&brief(&most).unwrap()), most);
         assert_eq!(
             brief(&letters(MOST_REQUEST_CHARS + 1)),
             Err(REQUEST_TOO_LONG)
         );
-        assert!(REQUEST_TOO_LONG.contains("2,000 characters"));
-        assert_eq!(MOST_REQUEST_CHARS, 2_000);
+        assert_eq!(
+            REQUEST_TOO_LONG,
+            "That is too long for me to make as one skill: please say it more shortly."
+        );
+        assert!(!REQUEST_TOO_LONG.chars().any(|c| c.is_ascii_digit()));
+        assert_eq!(MOST_REQUEST_CHARS, 7_500);
     }
 
     /// #8514, El's run 1816 on lamp-ee17 (25 Nov): the agent's draft passed
@@ -18580,6 +18679,53 @@ light = { colour = "green", level = 3, for = "20s" }
             topic_granted(&TOML.replace("[trigger]", "[when]")),
             TOML.replace("[trigger]", "[when]")
         );
+    }
+
+    /// #9052 (lamp-9adf, 30 Nov): a repeating reminder written with no
+    /// `repeat_reminder` in its actions is granted it, in whatever form the
+    /// grant has, rather than left out by the loosening; a one-off, or a
+    /// call no made skill may hold, is never added.
+    #[test]
+    fn a_made_reminders_repeat_is_granted() {
+        let actions = |text: &str| -> Vec<String> {
+            let table: toml::Table = toml::from_str(text).unwrap();
+            table["permissions"]["actions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|action| action.as_str().unwrap().to_owned())
+                .collect()
+        };
+        let water = "asks = [\"start my water breaks\"]\nkind = \"installable\"\n\
+                     version = \"1.0.0\"\n\n[ask]\npolicy = \"nudge\"\n\n[[do]]\n\
+                     remind = { every = \"30m\", words = \"Time for a glass of water.\" }\n";
+        // No [permissions]: one, before the first table.
+        let granted = action_granted(water);
+        assert_eq!(actions(&granted), ["repeat_reminder"]);
+        assert!(
+            granted.contains("[permissions]\nactions = [\"repeat_reminder\"]\n\n[ask]"),
+            "{granted}"
+        );
+        // Granted already: as it came.
+        assert_eq!(action_granted(&granted), granted);
+        // Beside other grants: a line of its own, or added last.
+        let spoken = water.replace("[ask]", "[permissions]\nspeak = true\n\n[ask]");
+        assert_eq!(actions(&action_granted(&spoken)), ["repeat_reminder"]);
+        let other = water.replace(
+            "[ask]",
+            "[permissions]\nactions = [\"list_reminders\"]\n\n[ask]",
+        );
+        assert_eq!(
+            actions(&action_granted(&other)),
+            ["list_reminders", "repeat_reminder"]
+        );
+        // A one-off reminder, or no reminder at all: as it came.
+        let once = water.replace("every = \"30m\"", "in = \"30m\"");
+        assert_eq!(action_granted(&once), once);
+        assert_eq!(action_granted(TOML), TOML);
+        assert_eq!(action_granted("not = toml = at all"), "not = toml = at all");
+        // Paced, and so kept and said, with it.
+        assert_eq!(actions(&paced(water)), ["repeat_reminder"]);
     }
 
     /// lamp-9adf, 11 Nov 17:0x: "when someone sits down, look at them and

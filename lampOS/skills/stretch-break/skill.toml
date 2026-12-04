@@ -26,12 +26,8 @@ near = 0.14               # at the desk, not across the room: a face at least th
 for = "50m"
 gap = "2m"                # looking away or leaning out of view does not end the sitting
 rearm = "leaves"          # once per sitting; again only after they have left
-# A yawn seen in this sitting brings the stretch forward, to 30 minutes, as
-# V1's yawn rule did (#3709): still once a sitting. The yawn is a guess at
-# tiredness, met with the same kind invitation, never a claim: the line
-# below never mentions it. Only with LAMP_YAWN_SOONER=on and the eyes
-# counting yawns (LAMP_EYES_YAWN=on).
-sooner = { topic = "room/activity", field = "yawns", above = 0, for = "30m" }
+# No yawn sooner (#9053, the owner, 30 Nov, "drop it": yawns were seen
+# while they talked): a yawn no longer brings the stretch to 30 minutes.
 cooldown = "75m"          # the owner, 27 Nov: "all 90m cooldown, set back to 75m cooldown"
 wait = "10m"              # talking when the 50 minutes come: it stretches once the talk ends, within ten minutes (#1021)
 
@@ -56,19 +52,20 @@ unknown = "holds"
 topic = "humans/doing"    # holds the nudge, never a word of its own). lamp-seen counts break_s_ago
 field = "break_s_ago"     # from the desk arrival when it saw nothing, so it holds as the sitting
 above = 1799              # does. Without lamp-seen, or with it gone quiet, the topic is never said
-unknown = "holds_stale"   # or has run out, and it runs as before. 30 minutes, not 50: a yawn
-                          # brings the stretch to 30 (the sooner above), and this keeps it.
+unknown = "holds_stale"   # or has run out, and it runs as before. 30 minutes, as when a yawn
+                          # brought the stretch to 30 (dropped, #9053); kept unchanged.
                           # With LAMP_SEEN_BREAK_IS_STANDING=on a break is a stand-up, not a
                           # stretch: break_s_ago counts from their return (#6543 step 2).
 
 # The wellbeing nudges' one function (#1685), shared by `[stop] group`
 # (the owner, 27 Nov: Stretch break is one of the nine wellbeing nudges,
-# never within a minute of another's line): "stop the stretch" or "stop the
-# nudges" stops it too.
+# never within an hour of any wellbeing line, its own included, #9053):
+# "stop the stretch" or "stop the nudges" stops it too.
 [stop]
 tool = "wellbeing_nudges"
 group = "wellbeing"
-apart = "1m"
+apart = "60m"             # one wellbeing line an hour, whichever kind (#9053, the owner, 30 Nov: "yes both please")
+per_day = 6               # and at most 6 a day between them (#9053, the owner, 30 Nov)
 kind = "stretch"
 about = "When someone asks you to stop a wellbeing nudge, the lamp's short hints after a long sitting (a slow blue glow for water, a tilt to rest the eyes, a turn to stand up, a word for a short break, a mealtime question, a word to sit back, an evening droop): snooze it until tomorrow morning, turn it off until they ask again, or on again. all = true for 'the nudges' with no kind named; leave both out for 'that one', the last. Never a reminder they set ('stop reminding me to drink water'): that is cancel_reminder."
 when = "When asked to snooze, turn off or on again the lamp's wellbeing nudges (water, eyes, stand up, a break, a meal, sit back, wind down), or told they just had a drink. Not for reminders: cancel_reminder."

@@ -28,8 +28,9 @@
 # once, and a yawn while stretching in one burst as the surer of the two
 # only. Two triggers, one a count, each with its own line (`do.on`), so a
 # note never has to choose: one skill, so its off, its stop kind and its
-# place in the product are as before. Each trigger keeps its own rest, so a
-# stretch may follow a yawn sooner, as another kind may. Tiredness that
+# place in the product are as before. Each trigger keeps its own rest; the
+# wellbeing lines' hour (`[apart]`, #9053) holds both, and every other
+# kind, within an hour of any wellbeing line. Tiredness that
 # lamp-seen counted only from the two together (`tired_seen` up, neither
 # count) is said as neither: no line. A note is fixed words with no slot
 # for a reading, so the line carries no number. No "say nothing" outcome
@@ -103,6 +104,14 @@ tool = "seen_remarks"
 group = "seen-remarks"
 about = "Remarks: snooze, off or on."
 when = "Its remarks only; the looking: stop_looking_at_my_desk."
+
+# One wellbeing line an hour, whichever kind (#9053: the boss, "the lamp
+# speaks too much"; the owner, 30 Nov, "yes both please"): the wellbeing
+# nudges' gap, joined from outside their [stop].
+[apart]
+group = "wellbeing"
+for = "60m"
+per_day = 6               # at most 6 wellbeing lines a day between them (#9053)
 
 [ask]
 policy = "nudge"

@@ -14,7 +14,8 @@
 //! asked for again. OpenClaw's gateway unit, the round's to write, is
 //! written first ([`write_units`]): its install checks it is this build's.
 //! Nothing is started: there is no systemd in an image being built, so
-//! every `systemctl` the installs run is skipped ([`on_image`]), and a
+//! every `systemctl` the installs run is skipped ([`on_image`]; a read of
+//! OpenClaw's gateway's `ActiveState` alone answers `inactive`), and a
 //! lamp's first round after its setup records the parts as installed,
 //! writes again anything its switches show differently, and enables and
 //! starts OpenClaw's gateway (whose allow-list edit, done through the
@@ -150,7 +151,12 @@ pub fn write_units(root: &Path, wanted: &Wanted) -> Result<bool, String> {
 
 /// `run` for an image being built: a `systemctl` command (a gateway's
 /// start, lamp-tasks' restart) is said and skipped as done, as there is no
-/// systemd to run it; any other runs through `run`.
+/// systemd to run it; any other runs through `run`. A read of OpenClaw's
+/// gateway's `ActiveState` answers `inactive`, as it is on an image:
+/// OpenClaw's staged switch reads it before its stop and refuses an empty
+/// answer, so stable 16813's image had no OpenClaw (#9106). Every other
+/// read stays empty: Hermes's gateway's state read empty is not down, so
+/// OpenClaw's one-shot still starts nothing and waits for no listener.
 pub fn on_image<'a>(
     run: &'a mut crate::install::Runner<'a>,
     said: &'a mut Vec<String>,
@@ -158,7 +164,11 @@ pub fn on_image<'a>(
     move |args: &[String]| {
         if args.first().map(String::as_str) == Some("systemctl") {
             said.push(args.join(" "));
-            return Ok(String::new());
+            let state = args
+                .windows(2)
+                .any(|pair| pair[0] == "-p" && pair[1] == "ActiveState");
+            let openclaw = args.last().map(String::as_str) == Some(openclaw_install::UNIT);
+            return Ok(if state && openclaw { "inactive\n" } else { "" }.to_owned());
         }
         run(args)
     }

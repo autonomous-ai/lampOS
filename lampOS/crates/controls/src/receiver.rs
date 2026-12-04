@@ -15,14 +15,21 @@ static NEXT_INSTANCE: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Effects {
-    /// Combined legacy effect: a fresh Stop or a newly accepted one-way mute.
+    /// Combined legacy effect: a fresh Stop.
     pub stop: bool,
     /// Only a fresh, deduplicated Stop, for owners with an independent switch.
     pub stop_requested: bool,
-    /// Revoke immediately, then persist the record before acknowledging mute.
-    pub mute_changed: bool,
-    /// A separate fresh hold requested clear. The live latch remains muted.
-    pub clear_requested: bool,
+    /// A fresh 2 to 5 s hold of the button or the base asks the lamp to
+    /// sleep (#9036, the first builder's 09:36), as a hand's 3 s hold on the
+    /// head does: when its contact began and when it was let go. The record
+    /// is unchanged here; the owner asks the sleep ([`Receiver::request_sleep`]),
+    /// at once or once its sleep line has played. Never a mute, and a second
+    /// hold never clears anything.
+    pub sleep_asked: Option<(u64, u64)>,
+    /// A fresh short press on a muted lamp asked to wake it (#9036), as a
+    /// head tap does ([`Receiver::request_wake_after_fault`]): the clear is
+    /// pending, and the live latch remains muted until it is committed.
+    pub wake_requested: bool,
     pub software_muted: bool,
 }
 
@@ -87,9 +94,10 @@ impl Receiver {
         })
     }
 
-    /// Explicit owner opt-in. `new()` remains one-way. A retained hold or a
-    /// contact already in progress at restore/start can never request clear.
-    pub fn with_hold_clear(record: MuteRecord, started_us: u64) -> io::Result<Self> {
+    /// Explicit owner opt-in to clears: a press's, a tap's or the app's
+    /// wake. `new()` remains one-way. A retained press or a contact already
+    /// in progress at restore/start can never request clear.
+    pub fn with_wake_clear(record: MuteRecord, started_us: u64) -> io::Result<Self> {
         if record.through_us > started_us {
             return Err(invalid("mute watermark is after the receiver start"));
         }
@@ -108,9 +116,9 @@ impl Receiver {
         self.pending_clear_release_us.is_some()
     }
 
-    /// On entry into a quiescent owner phase, require a new local hold. This
+    /// On entry into a quiescent owner phase, require a new local wake. This
     /// does not enable clearing for a receiver created with `new()`.
-    pub fn fence_hold_clear(&mut self, now_us: u64) -> io::Result<()> {
+    pub fn fence_wake_clear(&mut self, now_us: u64) -> io::Result<()> {
         self.clock(now_us)?;
         self.fence_clear(now_us)
     }
@@ -122,13 +130,13 @@ impl Receiver {
         let released_us = self
             .pending_clear_release_us
             .take()
-            .ok_or_else(|| invalid("no eligible local hold requested clear"))?;
+            .ok_or_else(|| invalid("no eligible local wake requested clear"))?;
         if !self.record.muted
             || now_us
                 .checked_sub(released_us)
                 .is_none_or(|age| age >= CONTROL_EVENT_TTL_US)
         {
-            return Err(invalid("local hold clear expired or mute is no longer set"));
+            return Err(invalid("local wake clear expired or mute is no longer set"));
         }
         // Reserve the next generation before allowing a caller to save a clear.
         self.generation
@@ -163,13 +171,14 @@ impl Receiver {
         Ok(())
     }
 
-    /// A hand kept three seconds on the head asks for sleep (#711): the same
-    /// one-way mute, with the reason `sleep`. Call only with a head hold that
-    /// `TouchReceiver` accepted, and persist it as any newly accepted mute.
+    /// A hand kept three seconds on the head asks for sleep (#711), and so
+    /// does a 2 to 5 s hold of the button or the base ([`Effects::sleep_asked`],
+    /// #9036): the software latch, with the reason `sleep`. Call only with a
+    /// hold that `TouchReceiver` or [`Self::observe`] accepted, and persist it.
     /// The lamp is awake or asleep as it was when that hand arrived: a
     /// contact begun before the last mute change or clear asks nothing, so a
     /// hand that woke it cannot send it back. A muted lamp keeps its mute and
-    /// its reason: sleep never takes over a person's privacy mute.
+    /// its reason (the restart guard's, an untrusted record).
     pub fn request_sleep(&mut self, now_us: u64, began_us: u64, at_us: u64) -> io::Result<bool> {
         self.clock(now_us)?;
         if began_us <= self.record.through_us || at_us > now_us || !self.record.request_sleep(at_us)
@@ -180,14 +189,14 @@ impl Receiver {
         Ok(true)
     }
 
-    /// A tap on the head wakes a lamp put to sleep (#711): an explicit local
-    /// clear, as a fresh hold is, but only of a mute whose reason is `sleep`;
-    /// a person's privacy mute stays until their hold. Call only with a head
-    /// tap that `TouchReceiver` accepted. As for a hold, the tap must begin
-    /// after this owner's clear fence and the sleep, and have been released
-    /// within the event lifetime. It only makes the clear pending: the
-    /// quiescent owner prepares, saves and commits it as for a hold. Without
-    /// `with_hold_clear`, nothing clears.
+    /// A hand kept a second on the head wakes a lamp put to sleep (#711): an
+    /// explicit local clear, as a short press is ([`Effects::wake_requested`],
+    /// #9036), but only of a mute whose reason is `sleep`. Call only with a
+    /// head contact that `TouchReceiver` accepted. It must begin after this
+    /// owner's clear fence and the sleep, and have been released within the
+    /// event lifetime. It only makes the clear pending: the quiescent owner
+    /// prepares, saves and commits it. Without `with_wake_clear`, nothing
+    /// clears.
     pub fn request_wake(
         &mut self,
         now_us: u64,
@@ -221,17 +230,24 @@ impl Receiver {
         clearable: bool,
     ) -> io::Result<bool> {
         self.clock(now_us)?;
-        let eligible = clearable
+        let eligible = self.wake_eligible(now_us, began_us, released_us, clearable);
+        if eligible {
+            self.pending_clear_release_us = Some(released_us);
+        }
+        Ok(eligible)
+    }
+
+    /// The one rule for a hand's wake, a head tap's and a short press's
+    /// alike: fresh, begun after this owner's clear fence and the mute, and
+    /// released within the event lifetime. Without `with_wake_clear`, never.
+    fn wake_eligible(&self, now_us: u64, began_us: u64, released_us: u64, clearable: bool) -> bool {
+        clearable
             && began_us <= released_us
             && released_us <= now_us
             && now_us - released_us < CONTROL_EVENT_TTL_US
             && self
                 .clear_after_us
-                .is_some_and(|fence| began_us > fence.max(self.record.through_us));
-        if eligible {
-            self.pending_clear_release_us = Some(released_us);
-        }
-        Ok(eligible)
+                .is_some_and(|fence| began_us > fence.max(self.record.through_us))
     }
 
     /// Must only be invoked for a separate explicit user request. This does
@@ -365,41 +381,56 @@ impl Receiver {
         }
         self.state_sequence = Some(state.stamp.sequence);
         self.state_at_us = Some(state.stamp.at_us);
-        if let Some(mute) = &state.latest_mute {
-            let clear = self.record.muted
-                && state.ready
-                && mute.stamp.sequence > self.event_sequence
-                && mute.fresh_at(&self.record.clock_id, now_us)
-                && now_us - mute.released_us < CONTROL_EVENT_TTL_US
-                && self.clear_after_us.is_some_and(|fence| {
-                    mute.released_us - mute.duration_us > fence.max(self.record.through_us)
-                });
-            if self.record.request_mute(mute.released_us) {
-                self.fence_clear(now_us)?;
-                effects.mute_changed = true;
-                effects.stop = true;
-                if clear {
-                    self.pending_clear_release_us = Some(mute.released_us);
-                    effects.clear_requested = true;
-                }
-            }
+        // The hold (`ControlIntent::SoftwareMute` on the wire, its name kept
+        // for older readers) asks sleep, fresh and once (#9036).
+        if let Some(hold) = &state.latest_mute
+            && hold.stamp.sequence > self.event_sequence
+            && hold.fresh_at(&self.record.clock_id, now_us)
+            && now_us - hold.released_us < CONTROL_EVENT_TTL_US
+        {
+            effects.sleep_asked = Some((
+                hold.released_us.saturating_sub(hold.duration_us),
+                hold.released_us,
+            ));
         }
         if let Some(stop) = &state.latest_stop
             && stop.stamp.sequence > self.event_sequence
             && stop.fresh_at(&self.record.clock_id, now_us)
         {
+            // A short press on a muted or sleeping lamp wakes it, as a head
+            // tap does (#9036), by the same rule ([`Self::wake_eligible`]),
+            // judged before this Stop's own fence below. Never while the
+            // privacy switch is read closed or unknown: the press then gets
+            // the switch's own cue and nothing more. A state with no privacy
+            // evidence at all (`privacy: None`: the route off, or no slide)
+            // counts as open: this record is then the only mute.
+            let switch_open = state
+                .privacy
+                .as_ref()
+                .is_none_or(|privacy| privacy.muted == Some(false));
+            let wakes = switch_open
+                && self.wake_eligible(
+                    now_us,
+                    stop.released_us.saturating_sub(stop.duration_us),
+                    stop.released_us,
+                    self.record.muted,
+                );
             effects.stop = true;
             effects.stop_requested = true;
-            // A later panic tap must not be followed by a pending clear. An
-            // older retained Stop in the same snapshot does not cancel a later
-            // qualifying hold that has already superseded it.
+            // A later press cancels a hold's sleep in the same snapshot, and
+            // fences any pending clear. An older retained Stop in the same
+            // snapshot does not cancel a later hold that superseded it.
             if state
                 .latest_mute
                 .as_ref()
-                .is_none_or(|mute| stop.stamp.sequence > mute.stamp.sequence)
+                .is_none_or(|hold| stop.stamp.sequence > hold.stamp.sequence)
             {
                 self.fence_clear(now_us)?;
-                effects.clear_requested = false;
+                effects.sleep_asked = None;
+            }
+            if wakes {
+                self.pending_clear_release_us = Some(stop.released_us);
+                effects.wake_requested = true;
             }
         }
         // State is cumulative. Advancing across a missing event prevents a

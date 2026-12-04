@@ -19,8 +19,13 @@ use crate::{
     store::Store,
 };
 use lamp_bus::{Bus, Publisher};
-use lamp_ipc::caller::Caller;
-use lamp_msgs::{Diagnostic, Level, TaskStatus, TaskStep};
+use lamp_ipc::{
+    actions_done::{Call, Reporter},
+    caller::Caller,
+};
+use lamp_msgs::{
+    ActionOutcome, ActionReason, ActionServer, Diagnostic, Level, TaskStatus, TaskStep,
+};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -35,7 +40,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
         mpsc::{self, Receiver, SyncSender, TrySendError},
     },
     thread,
@@ -45,6 +50,50 @@ use std::{
 pub const READ_DEADLINE: Duration = Duration::from_millis(300);
 pub const REQUEST_DEADLINE: Duration = Duration::from_millis(1100);
 pub const CLIENT_DEADLINE: Duration = Duration::from_millis(1200);
+/// A `stop`'s bound on the request socket, in place of [`REQUEST_DEADLINE`]:
+/// it waits up to [`crate::direct::STOP_CONFIRM_MOST`] for the engine's
+/// confirmation, and a little more for its reply.
+pub const STOP_REQUEST_DEADLINE: Duration =
+    Duration::from_secs(crate::direct::STOP_CONFIRM_MOST.as_secs() + 2);
+/// The most `stop` replies awaited at once, each on a thread of its own
+/// ([`serve_client`]): a stop never holds one of the [`WORKERS`] for its
+/// wait (the Reviewer-lead's P2 on #8996), and past this a stop is refused
+/// `busy` at once, so the threads stay few.
+pub const MOST_STOP_REPLIES: usize = 4;
+/// The `stop` replies awaited now ([`MOST_STOP_REPLIES`]).
+static STOP_REPLIES: AtomicUsize = AtomicUsize::new(0);
+
+/// One of the [`MOST_STOP_REPLIES`], let go when its reply is written (or
+/// its thread never started).
+struct StopReply;
+
+impl StopReply {
+    fn take() -> Option<Self> {
+        STOP_REPLIES
+            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |now| {
+                (now < MOST_STOP_REPLIES).then_some(now + 1)
+            })
+            .ok()
+            .map(|_| Self)
+    }
+}
+
+impl Drop for StopReply {
+    fn drop(&mut self) {
+        STOP_REPLIES.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+/// How long the request socket waits on the owner for `request`'s answer:
+/// a person's stop waits for its engine's confirmation
+/// ([`STOP_REQUEST_DEADLINE`]); every other op its usual
+/// [`REQUEST_DEADLINE`].
+fn request_bound(request: &Request) -> Duration {
+    if matches!(request, Request::Stop { .. }) {
+        STOP_REQUEST_DEADLINE
+    } else {
+        REQUEST_DEADLINE
+    }
+}
 pub const STALE_AFTER: Duration = Duration::from_millis(1500);
 /// How often the part says how it is on `diagnostics` while nothing changes
 /// ([`Config::report_every`] on a lamp).
@@ -711,6 +760,97 @@ pub fn app_engine_default_operation(
         "default": default.map(EngineKind::argument),
         "chosen_in_app": chosen_in_app,
         "gateway": crate::direct::gateway_said(),
+    }))
+}
+
+/// The person's default agent on a computer paired through Harness
+/// (#8697), kept in the tasks folder beside [`ENGINE_DEFAULT_FILE`] as
+/// `{"version":1,"computer":"office","agent":"hermes"}`, apart from the
+/// lamp's own default engine, which it never changes.
+pub const REMOTE_DEFAULT_FILE: &str = "remote-default.json";
+
+/// Most bytes of a computer's alias kept as a remote default (#8697).
+const MOST_REMOTE_ALIAS_BYTES: usize = 64;
+
+/// The remote default kept in `file` (#8697): None when it is missing, not
+/// valid, or names an engine Harness doesn't know. The computer is not
+/// checked against the targets here (they may not be read yet): one no
+/// longer paired is said unreachable by the voice, never moved elsewhere.
+pub fn read_remote_default(file: &Path) -> Option<crate::engine::RemoteDefault> {
+    let value: Value = serde_json::from_slice(&fs::read(file).ok()?).ok()?;
+    if value.get("version").and_then(Value::as_u64) != Some(1) {
+        return None;
+    }
+    let computer = value.get("computer")?.as_str()?.trim();
+    if computer.is_empty() || computer.len() > MOST_REMOTE_ALIAS_BYTES || computer == LAMP_TARGET {
+        return None;
+    }
+    Some(crate::engine::RemoteDefault {
+        computer: computer.to_owned(),
+        agent: engine_named(value.get("agent")?.as_str()?)?,
+    })
+}
+
+fn remote_default_unsaved() -> EngineError {
+    EngineError {
+        code: "remote_default_unsaved",
+        message: "The default agent on that computer could not be kept.",
+    }
+}
+
+/// The voice's remote-default operations (#8697), on its route only:
+/// `remote_default` keeps an agent on a paired computer as the person's
+/// default for work, `remote_default_clear` goes back to the lamp's own
+/// agent. Either answers `{"remote_default":{"computer":..,"agent":..}}`,
+/// null once cleared. The lamp's own default engine
+/// ([`ENGINE_DEFAULT_FILE`]), its gateway and its order are never touched.
+pub fn remote_default_operation<P: crate::engine::Persistence>(
+    request: &Request,
+    engine: &mut Engine<P>,
+    file: &Path,
+) -> Result<Value, EngineError> {
+    match request {
+        Request::RemoteDefault { computer, agent } => {
+            let remote = engine.remote_default_for(computer, agent)?;
+            let body = serde_json::to_vec(&json!({
+                "version": 1,
+                "computer": remote.computer,
+                "agent": remote.agent.argument(),
+            }))
+            .map_err(|_| remote_default_unsaved())?;
+            write_atomically(file, &body).map_err(|error| {
+                eprintln!(
+                    "tasks: the default agent on a computer could not be kept: {}",
+                    error.kind()
+                );
+                remote_default_unsaved()
+            })?;
+            eprintln!(
+                "tasks: the default agent is {} on a computer paired through Harness (#8697)",
+                remote.agent.argument()
+            );
+            engine.set_remote_default(Some(remote));
+        }
+        Request::RemoteDefaultClear {} => {
+            match fs::remove_file(file) {
+                Ok(()) => eprintln!("tasks: the default agent is the lamp's own again (#8697)"),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => {
+                    eprintln!(
+                        "tasks: the default agent on a computer could not be cleared: {}",
+                        error.kind()
+                    );
+                    return Err(remote_default_unsaved());
+                }
+            }
+            engine.set_remote_default(None);
+        }
+        _ => {}
+    }
+    Ok(json!({
+        "remote_default": engine.remote_default().map(|remote| {
+            json!({"computer": remote.computer, "agent": remote.agent.argument()})
+        }),
     }))
 }
 
@@ -1857,18 +1997,127 @@ pub fn app_caller_may(caller: Option<&Caller>, own_uid: u32) -> bool {
     })
 }
 
-/// The one unit that may read the lamp's default engine on the app's
-/// socket besides lamp-cloud (#8105): lamp-update, which keeps OpenClaw's
-/// gateway to the lamp's agent.
-pub const UPDATE_CALLER_UNIT: &str = "lamp-update.service";
+/// The units that may read the lamp's default engine on the app's socket
+/// besides lamp-cloud (#8105): lamp-update, which keeps OpenClaw's gateway
+/// to the lamp's agent, and its install one-shot (lamp-update-harness),
+/// whose OpenClaw cutover asks the same before it swaps the package tree
+/// under a running gateway.
+pub const UPDATE_CALLER_UNITS: [&str; 2] = ["lamp-update.service", "lamp-update-harness.service"];
 
-/// Whether a caller the kernel named is lamp-update (#8105): root, and
-/// [`UPDATE_CALLER_UNIT`]. Such a caller gets only the read of the lamp's
-/// default engine (`app_engine_default_state`), never the app's sign-in or
-/// its choice; any other caller stays refused.
+/// The switch that lets a paired computer start a task on the lamp's own
+/// agent through lamp-control (`agent.task`, the hackathon's brain op):
+/// `on` exactly; anything else, unset too, is off and the route is not
+/// there.
+pub const COMPUTER_TASKS: &str = "LAMP_TASKS_COMPUTER_TASKS";
+
+/// Whether a value of [`COMPUTER_TASKS`] turns it on.
+pub fn computer_tasks_on(value: Option<&str>) -> bool {
+    value == Some("on")
+}
+
+/// A virtual lamp on a developer's desk (lamp-sim's `--tasks`): lamp-control runs there as the developer, in no
+/// systemd unit of its own, so `same-user` takes any caller run as lamp-tasks' own user. The product's unit never sets it.
+pub const COMPUTER_CALLER: &str = "LAMP_TASKS_COMPUTER_CALLER";
+
+/// The one unit that may start a computer's task (`agent.task`).
+pub const COMPUTER_CALLER_UNIT: &str = "lamp-control.service";
+
+/// Whether a caller the kernel named is lamp-control's door: run as
+/// `own_uid` (lamp-tasks' own user, `lampos`) and [`COMPUTER_CALLER_UNIT`].
+/// lamp-control checks the computer's `agent` grant before it asks.
+pub fn computer_caller_may(caller: Option<&Caller>, own_uid: u32) -> bool {
+    caller.is_some_and(|caller| {
+        caller.uid == own_uid && caller.unit.as_deref() == Some(COMPUTER_CALLER_UNIT)
+    })
+}
+
+/// What lamp-control's route may ask: the reads a start needs, `prepare`,
+/// and `confirm` of what it prepared (the engine's own checks: the exact
+/// digest, this session, not expired). Nothing of the voice's or the app's.
+pub fn computer_may(request: &Request) -> bool {
+    matches!(
+        request,
+        Request::Status {}
+            | Request::Targets {}
+            | Request::GetTask { .. }
+            | Request::GetObservation { .. }
+            | Request::GetProgress { .. }
+            | Request::Prepare { .. }
+            | Request::Confirm { .. }
+    )
+}
+
+/// The most tasks lamp-control's route prepared and may still confirm.
+const COMPUTER_PREPARED_MOST: usize = 64;
+/// The most tasks it confirmed whose observations it may still read.
+const COMPUTER_STARTED_MOST: usize = 256;
+
+/// The tasks lamp-control's route prepared and has not confirmed, the
+/// newest [`COMPUTER_PREPARED_MOST`]: its trusted `confirm` is taken only
+/// for one of them, never for a spoken task or a skill's awaiting the
+/// person's yes (Seventh's P3 on #9130). The tasks it confirmed are kept
+/// too, the newest [`COMPUTER_STARTED_MOST`]: it reads an observation (the
+/// agent's final reply, for the computer's `task.done`) only of those,
+/// never of a spoken task's or a skill's.
+#[derive(Default)]
+pub struct ComputerPrepared(
+    std::collections::VecDeque<u64>,
+    std::collections::VecDeque<u64>,
+);
+
+impl ComputerPrepared {
+    /// Whether lamp-control's route may ask `request`: a `confirm` only of
+    /// a task it prepared, an observation only of one it confirmed.
+    pub fn may(&self, request: &Request) -> bool {
+        match request {
+            Request::Confirm { id, .. } => self.0.contains(id),
+            Request::GetObservation { id, .. } => self.1.contains(id),
+            _ => true,
+        }
+    }
+
+    /// The engine's answer to lamp-control's `request`: a task it prepared
+    /// is kept, a confirmed one let go. A `replayed` request (the last
+    /// mutation's exact retry, [`crate::engine::Engine::replays`]) prepared
+    /// nothing here: its receipt may be the voice's prepare, which this
+    /// route never confirms (the Reviewer's P3 on #9130).
+    pub fn answered<E>(&mut self, request: &Request, answer: &Result<Value, E>, replayed: bool) {
+        match (request, answer) {
+            (Request::Prepare { .. }, Ok(_)) if replayed => {}
+            (Request::Prepare { .. }, Ok(with)) => {
+                if let Some(id) = with["id"].as_u64() {
+                    self.0.push_back(id);
+                    while self.0.len() > COMPUTER_PREPARED_MOST {
+                        self.0.pop_front();
+                    }
+                }
+            }
+            (Request::Confirm { id, .. }, Ok(_)) => {
+                self.0.retain(|kept| kept != id);
+                if !self.1.contains(id) {
+                    self.1.push_back(*id);
+                    while self.1.len() > COMPUTER_STARTED_MOST {
+                        self.1.pop_front();
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Whether a caller the kernel named is lamp-update (#8105): root, and one
+/// of [`UPDATE_CALLER_UNITS`]. Such a caller gets only the read of the
+/// lamp's default engine (`app_engine_default_state`), never the app's
+/// sign-in or its choice; any other caller stays refused.
 pub fn update_caller_may(caller: Option<&Caller>) -> bool {
-    caller
-        .is_some_and(|caller| caller.uid == 0 && caller.unit.as_deref() == Some(UPDATE_CALLER_UNIT))
+    caller.is_some_and(|caller| {
+        caller.uid == 0
+            && caller
+                .unit
+                .as_deref()
+                .is_some_and(|unit| UPDATE_CALLER_UNITS.contains(&unit))
+    })
 }
 
 /// What a request on the read-only route may be (#8105): the lamp's
@@ -1908,6 +2157,12 @@ enum Route {
     /// lamp-update's read of the lamp's default engine on the app's socket
     /// (#8105, [`update_caller_may`]): `app_engine_default_state` alone.
     UpdateRead,
+    /// lamp-control's door on the app's socket, for a paired computer the
+    /// owner granted `agent` (`LAMP_TASKS_COMPUTER_TASKS=on`,
+    /// [`computer_caller_may`]): a task prepared on it may be confirmed
+    /// there, the owner's grant standing for the spoken yes; nothing else
+    /// trusted ([`computer_may`]).
+    Computer,
 }
 
 struct Work {
@@ -1928,9 +2183,12 @@ struct Report {
     reads: Option<Reads>,
     /// With `serve --set-up-later`: what was last found.
     set_up: Option<SetUp>,
-    /// The tasks watched now, for their steps (`LAMP_TASKS_STEPS`,
-    /// [`crate::steps`]).
+    /// The tasks watched now, for their steps ([`crate::steps::wanted`]:
+    /// lamp-peek's monitor flag there, or `LAMP_TASKS_STEPS=on`).
     watched: Vec<Watched>,
+    /// Their prompts as handed over, by task number, for each one's step 0
+    /// (#9211); empty while steps are not read.
+    prompts: BTreeMap<u64, String>,
 }
 /// What `serve --set-up-later` last found.
 #[derive(Clone, Copy, Default)]
@@ -2334,10 +2592,23 @@ fn owner<C: Clock>(
     ): Switches,
 ) -> io::Result<()> {
     let mut looks = Looks::new(session_lane);
+    // The direct tasks whose person's stop is under way, by task id: one
+    // stop per task in flight (the Reviewer-lead's P2 on #8996).
+    let stopping: Arc<Mutex<BTreeSet<u64>>> = Arc::new(Mutex::new(BTreeSet::new()));
     // The owner's last "forget everything" (#7930), kept beside the store:
     // the tasks it held are never on the work records again.
     let forgotten_file = session_index.with_file_name(crate::works::FORGOTTEN_FILE);
     let mut forgotten = crate::works::Forgotten::load(&forgotten_file);
+    // The person's default agent on a computer (#8697), as kept beside the
+    // app's choice of the lamp's own default engine, which it never changes.
+    let remote_default_file = engine_default.with_file_name(REMOTE_DEFAULT_FILE);
+    if let Some(remote) = read_remote_default(&remote_default_file) {
+        eprintln!(
+            "tasks: the default agent is {} on a computer paired through Harness",
+            remote.agent.argument()
+        );
+        engine.set_remote_default(Some(remote));
+    }
     // The app's choice of the lamp's default engine (#6492), as kept.
     let lamp = set_up_later.as_ref().and_then(|later| later.lamp.clone());
     // A direct session other than OpenClaw's takes work only while its
@@ -2365,6 +2636,7 @@ fn owner<C: Clock>(
         lamp_target_defaulted(&later.targets, side);
     }
     let mut requests = 0u64;
+    let mut computer_prepared = ComputerPrepared::default();
     let mut busy = false;
     // The spoken task for the lamp's pane handed to the worker (#7246):
     // its id and launch name, until its launch is answered.
@@ -3030,6 +3302,23 @@ fn owner<C: Clock>(
                         code: "not_on_this_route",
                         message: "lamp-update's route reads only the lamp's default engine.",
                     }));
+                } else if work.route == Route::Computer && !computer_may(&work.request) {
+                    // lamp-control's route starts a computer's task alone.
+                    let _ = work.response.try_send(Err(EngineError {
+                        code: "not_on_this_route",
+                        message: "lamp-control's route only starts a computer's task.",
+                    }));
+                } else if work.route == Route::Computer && !computer_prepared.may(&work.request) {
+                    // Its trusted confirm: only of a task it prepared itself;
+                    // an observation: only of a task it confirmed itself.
+                    let _ = work.response.try_send(Err(EngineError {
+                        code: "not_on_this_route",
+                        message: if matches!(work.request, Request::GetObservation { .. }) {
+                            "lamp-control's route reads an observation only of a task it confirmed."
+                        } else {
+                            "lamp-control's route confirms only a task it prepared."
+                        },
+                    }));
                 } else if work.route == Route::App && !work.request.app() {
                     // The app's route takes the app's sign-in alone: never a
                     // hand-over's confirm, nor the voice's sign-in.
@@ -3192,6 +3481,24 @@ fn owner<C: Clock>(
                     };
                     requests = requests.saturating_add(1);
                     let _ = work.response.try_send(answer);
+                } else if matches!(
+                    work.request,
+                    Request::RemoteDefault { .. } | Request::RemoteDefaultClear {}
+                ) {
+                    // On the voice's route only (#8697): the person's
+                    // default agent on a computer, apart from the lamp's
+                    // own default engine.
+                    let answer = if work.route == Route::Voice {
+                        remote_default_operation(&work.request, &mut engine, &remote_default_file)
+                            .and_then(|body| engine.identified(body))
+                    } else {
+                        Err(EngineError {
+                            code: "untrusted",
+                            message: "This operation requires the trusted Voice route.",
+                        })
+                    };
+                    requests = requests.saturating_add(1);
+                    let _ = work.response.try_send(answer);
                 } else if let Request::ForgetSessions {} = &work.request {
                     // On the voice's route only: the owner's "forget
                     // everything" (#6274).
@@ -3263,8 +3570,26 @@ fn owner<C: Clock>(
                     if let Some(side) = lamp.as_ref() {
                         engine.set_lamp_engines(lamp_order(side), lamp_default(side));
                     }
-                    let answer =
-                        engine.handle(&work.request, &clock.sample()?, work.route == Route::Voice);
+                    // Whether it is the last mutation's retry, read before
+                    // the engine answers it from that receipt.
+                    let replayed = engine.replays(&work.request);
+                    let answer = engine.handle(
+                        &work.request,
+                        &clock.sample()?,
+                        work.route == Route::Voice
+                            || (work.route == Route::Computer
+                                && matches!(work.request, Request::Confirm { .. })),
+                    );
+                    if work.route == Route::Computer {
+                        computer_prepared.answered(&work.request, &answer, replayed);
+                    }
+                    if work.route == Route::Computer
+                        && let (Request::Confirm { id, .. }, Ok(_)) = (&work.request, &answer)
+                    {
+                        eprintln!(
+                            "tasks: task {id} confirmed by a paired computer through lamp-control (the owner's agent grant, no spoken yes)"
+                        );
+                    }
                     let answer = with_sign_in(
                         &work.request,
                         answer,
@@ -3292,7 +3617,48 @@ fn owner<C: Clock>(
                         machines_due = Instant::now();
                     }
                     requests = requests.saturating_add(1);
-                    let _ = work.response.try_send(answer);
+                    match answer {
+                        // A person's stop of a direct task at work: the
+                        // wait for its engine's confirmation (up to
+                        // `direct::STOP_CONFIRM_MOST`) runs on a thread of
+                        // its own, never on this loop.
+                        // One stop per task in flight: another of the same
+                        // task meanwhile answers `unconfirmed` at once (its
+                        // stop was asked and is not confirmed yet), with no
+                        // thread or abort of its own.
+                        Ok(body)
+                            if body["stop"] == crate::direct::STOPPING
+                                && !begin_stop(&stopping, &body) =>
+                        {
+                            let _ = work.response.try_send(Ok(stop_in_flight(body)));
+                        }
+                        Ok(body) if body["stop"] == crate::direct::STOPPING => {
+                            let response = work.response.clone();
+                            let id = body["id"].as_u64();
+                            let flying = stopping.clone();
+                            let spawned =
+                                thread::Builder::new()
+                                    .name("tasks-stop".into())
+                                    .spawn(move || {
+                                        let _ = response.try_send(Ok(crate::direct::stop_finish(
+                                            body,
+                                            crate::direct::STOP_CONFIRM_MOST,
+                                        )));
+                                        end_stop(&flying, id);
+                                    });
+                            if let Err(error) = spawned {
+                                end_stop(&stopping, work_stop_id(&work.request));
+                                eprintln!("tasks: the person's stop not started: {error}");
+                                let _ = work.response.try_send(Err(EngineError {
+                                    code: "busy",
+                                    message: "The stop could not be started; ask again.",
+                                }));
+                            }
+                        }
+                        answer => {
+                            let _ = work.response.try_send(answer);
+                        }
+                    }
                     if engine.failed() {
                         return Err(io::Error::other("Tasks storage failed; restart required"));
                     }
@@ -3600,6 +3966,15 @@ fn owner<C: Clock>(
             let number = status.as_ref().map_or(1, |(number, _)| number + 1);
             status = Some((number, Arc::new(fresh)));
         }
+        // For the steps' reader, while lamp-peek's monitor flag is there
+        // (one `lstat` a pass) or with `LAMP_TASKS_STEPS=on` (#9211): else
+        // nothing is read. Their prompts too.
+        let watched = if crate::steps::wanted() {
+            engine.watched(&clock.sample()?)
+        } else {
+            Vec::new()
+        };
+        let prompts = engine.prompts(&watched, lamp_msgs::TASK_STEP_MOST_ANSWER_BYTES);
         *current
             .lock()
             .map_err(|_| io::Error::other("Tasks report lock poisoned"))? = Report {
@@ -3610,13 +3985,8 @@ fn owner<C: Clock>(
             status: status.clone(),
             reads: tracker.as_ref().map(Tracker::reads),
             set_up,
-            // For the steps' reader, with `LAMP_TASKS_STEPS` on only, as
-            // before #7930: off, nothing is read.
-            watched: if crate::steps::on() {
-                engine.watched(&clock.sample()?)
-            } else {
-                Vec::new()
-            },
+            watched,
+            prompts,
         };
     }
     Ok(())
@@ -4049,8 +4419,20 @@ fn from_machines(
 /// Hermes or OpenClaw, its `AGENTS.md`
 /// ([`crate::hermes_config::write_guidance`],
 /// [`crate::openclaw_config::write_guidance`]), is written in it when what
-/// is there differs, with one journal line.
+/// is there differs, with one journal line. OpenClaw's names `web_search`
+/// only while its search is on ([`openclaw_search_off`]).
 fn make_lamp_folder(home: &Path, engine: EngineKind) {
+    make_lamp_folder_with(
+        home,
+        engine,
+        Path::new(crate::hermes_config::SEARCH_TOKEN_PATH),
+        Path::new(lamp_update::openclaw_install::SEARXNG_DIR),
+    );
+}
+
+/// [`make_lamp_folder`] with OpenClaw's search read from `search_token`
+/// and `searxng_dir`, as [`set_up_openclaw`] reads them.
+fn make_lamp_folder_with(home: &Path, engine: EngineKind, search_token: &Path, searxng_dir: &Path) {
     let folder = lamp_folder(home);
     if !folder.is_dir() {
         let made = fs::DirBuilder::new()
@@ -4063,7 +4445,13 @@ fn make_lamp_folder(home: &Path, engine: EngineKind) {
         }
     }
     let (name, written) = match engine {
-        EngineKind::Openclaw => ("OpenClaw", crate::openclaw_config::write_guidance(&folder)),
+        EngineKind::Openclaw => (
+            "OpenClaw",
+            crate::openclaw_config::write_guidance(
+                &folder,
+                openclaw_search_off(search_token, searxng_dir).is_none(),
+            ),
+        ),
         EngineKind::Hermes => ("Hermes", crate::hermes_config::write_guidance(&folder)),
         // Another engine Harness runs on the lamp (#6492): the folder only.
         // The guidance files are Hermes's and OpenClaw's own settings
@@ -4152,6 +4540,11 @@ fn openclaw_search_off(search_token: &Path, searxng_dir: &Path) -> Option<&'stat
 pub const SEARCH_TOKEN_WAIT: Duration = Duration::from_secs(120);
 /// How often that wait looks.
 pub const SEARCH_TOKEN_LOOK: Duration = Duration::from_secs(2);
+/// How often, past that wait, lamp-tasks still looks for lamp-cloud's
+/// forwarder token while Hermes' settings are unwritten for want of it
+/// ([`write_settings`], #9083): after a factory reset lamp-cloud may come up
+/// later than the wait, and Hermes has no provider until they are written.
+pub const FORWARDER_TOKEN_LOOK: Duration = Duration::from_secs(30);
 
 /// Whether `search_token` is there and not empty.
 fn search_token_there(search_token: &Path) -> bool {
@@ -4176,20 +4569,53 @@ pub fn wait_for_search_token(search_token: &Path, wait: Duration, every: Duratio
 /// The agents' settings written by `write` at once, with or without
 /// lamp-cloud's search token, so nothing else in them waits for it; with
 /// none there yet, written once more if it comes within `wait` (looked at
-/// every `every`), then with web search. How many writes ran.
+/// every `every`), then with web search. With `owed`, lamp-cloud's forwarder
+/// token Hermes' settings need, not there at the last write (still missing,
+/// or come during the wait with no search token after it: Seventh's P2 on
+/// #9089): looked for every `late` for as long as it takes and written once
+/// more as it comes, then,
+/// its search token not there yet, once more if it comes within `wait`
+/// (#9083: after a factory reset,
+/// lamp-cloud's forwarder may start past `wait`, and Hermes would have no
+/// provider until lamp-tasks restarted). How many writes ran.
 pub fn write_settings(
     search_token: &Path,
+    owed: Option<&Path>,
     wait: Duration,
     every: Duration,
+    late: Duration,
     mut write: impl FnMut(),
 ) -> usize {
+    // Whether the last write had the forwarder token: looked at before it,
+    // so one that comes during a write is written again, never missed.
+    let mut owed_in = owed.is_none_or(search_token_there);
     let had = search_token_there(search_token);
     write();
+    let mut writes = 1;
     if !had && wait_for_search_token(search_token, wait, every) {
+        owed_in = owed.is_none_or(search_token_there);
         write();
-        return 2;
+        writes += 1;
     }
-    1
+    // ponytail: one file looked at every `late` until it comes, forever on a
+    // lamp whose lamp-cloud never makes it; a stat a look.
+    if let Some(owed) = owed
+        && !owed_in
+    {
+        while !search_token_there(owed) {
+            std::thread::sleep(late);
+        }
+        write();
+        writes += 1;
+        // Its search token comes a moment after it, as at the start: the
+        // same wait, then once more with web search (the Reviewer-lead's P3
+        // on #9089).
+        if !search_token_there(search_token) && wait_for_search_token(search_token, wait, every) {
+            write();
+            writes += 1;
+        }
+    }
+    writes
 }
 
 /// `LAMP_HERMES_ON_LAMP` (#5978): Hermes' settings written at the part's
@@ -5093,9 +5519,10 @@ fn works_refresh(
 }
 
 /// The steps' reader for [`crate::steps::SWITCH`]'s value and
-/// [`crate::steps::STATE_SETTING`]'s: one only with the switch `on`, as
-/// before #7930; off, nothing is read, for the records neither.
-fn steps_reader(switch: Option<&str>, state: Option<&str>) -> Option<crate::steps::Steps> {
+/// [`crate::steps::STATE_SETTING`]'s: forced on with the switch `on`; else
+/// it reads only while lamp-peek's monitor flag is there (#9211), and
+/// otherwise nothing, for the records neither.
+fn steps_reader(switch: Option<&str>, state: Option<&str>) -> crate::steps::Steps {
     crate::steps::switched(switch, crate::steps::roots(state))
 }
 
@@ -5209,39 +5636,149 @@ fn write_bytes(stream: &mut UnixStream, bytes: &[u8], deadline: Instant) -> io::
     Ok(())
 }
 
-fn serve_client(mut stream: UnixStream, accepted: Instant, route: Route, owner: &SyncSender<Work>) {
+/// Classify only fixed protocol codes. Neither the reply body nor an error's
+/// text goes onto the observation bus.
+fn action_result(reply: &Value) -> (ActionOutcome, Option<ActionReason>) {
+    if reply["ok"] == true {
+        return (ActionOutcome::Done, None);
+    }
+    let (outcome, reason) = match reply["error"].as_str() {
+        Some("bad_request" | "incomplete") => (ActionOutcome::Refused, ActionReason::BadRequest),
+        Some("busy") => (ActionOutcome::Refused, ActionReason::Busy),
+        Some("unavailable" | "configuration" | "unsupported") => {
+            (ActionOutcome::Refused, ActionReason::Unavailable)
+        }
+        Some("full" | "too_long" | "reply_bound") => (ActionOutcome::Refused, ActionReason::Limit),
+        Some("stale_claim" | "stale_job") => (ActionOutcome::Refused, ActionReason::Expired),
+        // A storage error can follow a commit; it cannot prove no change was made.
+        Some("uncertain" | "storage") => (ActionOutcome::Failed, ActionReason::Uncertain),
+        Some("clock") => (ActionOutcome::Failed, ActionReason::Internal),
+        Some(
+            "not_allowed" | "untrusted" | "not_on_this_route" | "started_in_app"
+            | "started_by_voice",
+        ) => (ActionOutcome::Refused, ActionReason::NotAllowed),
+        // Unclassified fixed codes and future errors do not establish a denial.
+        _ => (ActionOutcome::Refused, ActionReason::Uncertain),
+    };
+    (outcome, Some(reason))
+}
+
+/// #9145 observes request.sock only. Trusted Voice and app routes keep their
+/// existing protocol and remain outside this observation boundary.
+fn request_call(reporter: &Reporter, route: Route, stream: &UnixStream) -> Call {
+    if route == Route::Public {
+        reporter.begin_stream(stream, "unknown")
+    } else {
+        Reporter::default().begin_stream(stream, "unknown")
+    }
+}
+
+/// Whether the person's stop `body` ([`crate::direct::STOPPING`]) of its
+/// task may go: none of that task is under way in `stopping`, which now
+/// holds it.
+fn begin_stop(stopping: &Mutex<BTreeSet<u64>>, body: &Value) -> bool {
+    let Some(id) = body["id"].as_u64() else {
+        return true;
+    };
+    stopping
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert(id)
+}
+
+/// Task `id`'s stop is no longer under way.
+fn end_stop(stopping: &Mutex<BTreeSet<u64>>, id: Option<u64>) {
+    if let Some(id) = id {
+        stopping
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(&id);
+    }
+}
+
+/// The task id a `stop` request names.
+fn work_stop_id(request: &Request) -> Option<u64> {
+    match request {
+        Request::Stop { id, .. } => Some(*id),
+        _ => None,
+    }
+}
+
+/// The reply to a stop of a task whose stop is already under way: the
+/// first's outcome is not known yet, so `unconfirmed`, never `busy` (which
+/// the voice says as a task being handed over).
+fn stop_in_flight(mut body: Value) -> Value {
+    if let Some(object) = body.as_object_mut() {
+        object.remove("agent");
+    }
+    body["stop"] = "unconfirmed".into();
+    body["data"]["stop"] = "unconfirmed".into();
+    body
+}
+
+fn serve_client(
+    mut stream: UnixStream,
+    accepted: Instant,
+    route: Route,
+    owner: &SyncSender<Work>,
+    mut call: Call,
+) {
     if stream.set_nonblocking(true).is_err() {
+        drop(stream);
+        call.finish(ActionOutcome::Failed, Some(ActionReason::Io));
         return;
     }
+    // The reply's write bound: past a `stop`'s longer wait too.
+    let mut write_by = accepted + CLIENT_DEADLINE;
     let reply = match read_line(&mut stream, MAX_LINE_BYTES, accepted + READ_DEADLINE) {
         Ok(line) => match Request::parse(&line) {
             Ok(request) => {
+                call.operation(request.name());
+                // A person's stop may wait 32 s for its engine: its reply
+                // is awaited on a thread of its own, so this worker serves
+                // the next client at once (the Reviewer-lead's P2 on #8996).
+                let stop = matches!(request, Request::Stop { .. });
+                let slot = if stop { StopReply::take() } else { None };
                 let (tx, rx) = mpsc::sync_channel(1);
-                let deadline = accepted + REQUEST_DEADLINE;
-                match owner.try_send(Work {
-                    request,
-                    route,
-                    deadline,
-                    response: tx,
-                }) {
-                    Ok(()) => match remaining(deadline)
-                        .and_then(|left| rx.recv_timeout(left).map_err(io::Error::other))
-                    {
-                        Ok(Ok(value)) => value,
-                        Ok(Err(error)) => refusal(error.code, error.message),
-                        Err(_) => refusal(
-                            "uncertain",
-                            "No receipt arrived. Read status; retry only the exact guarded request because it may have committed.",
-                        ),
-                    },
-                    Err(TrySendError::Full(_)) => refusal(
+                let deadline = accepted + request_bound(&request);
+                write_by = deadline + (CLIENT_DEADLINE - REQUEST_DEADLINE);
+                if stop && slot.is_none() {
+                    refusal(
                         "busy",
-                        "Tasks request queue is full; this request did not start.",
-                    ),
-                    Err(TrySendError::Disconnected(_)) => refusal(
-                        "unavailable",
-                        "Tasks owner is unavailable; this request did not start.",
-                    ),
+                        "Too many stops are awaiting their engines; this one did not start.",
+                    )
+                } else {
+                    match owner.try_send(Work {
+                        request,
+                        route,
+                        deadline,
+                        response: tx,
+                    }) {
+                        Ok(()) => {
+                            if let Some(slot) = slot {
+                                // A thread that cannot start drops the
+                                // stream: the client reads no answer, which
+                                // it takes as a stop not confirmed.
+                                let _ = thread::Builder::new()
+                                    .name("tasks-stop-reply".into())
+                                    .spawn(move || {
+                                        let reply = awaited(&rx, deadline);
+                                        write_reply(&mut stream, &reply, write_by, call);
+                                        drop(slot);
+                                    });
+                                return;
+                            }
+                            awaited(&rx, deadline)
+                        }
+                        Err(TrySendError::Full(_)) => refusal(
+                            "busy",
+                            "Tasks request queue is full; this request did not start.",
+                        ),
+                        Err(TrySendError::Disconnected(_)) => refusal(
+                            "unavailable",
+                            "Tasks owner is unavailable; this request did not start.",
+                        ),
+                    }
                 }
             }
             Err(_) => refusal(
@@ -5257,13 +5794,41 @@ fn serve_client(mut stream: UnixStream, accepted: Instant, route: Route, owner: 
             "A complete request did not arrive within 300 ms.",
         ),
     };
-    if let Ok(mut bytes) = serde_json::to_vec(&reply) {
+    write_reply(&mut stream, &reply, write_by, call);
+}
+
+/// The owner's answer on `rx`, waited for until `deadline`.
+fn awaited(rx: &mpsc::Receiver<Result<Value, EngineError>>, deadline: Instant) -> Value {
+    match remaining(deadline).and_then(|left| rx.recv_timeout(left).map_err(io::Error::other)) {
+        Ok(Ok(value)) => value,
+        Ok(Err(error)) => refusal(error.code, error.message),
+        Err(_) => refusal(
+            "uncertain",
+            "No receipt arrived. Read status; retry only the exact guarded request because it may have committed.",
+        ),
+    }
+}
+
+/// Writes `reply` on `stream` as one bounded line, by `write_by`, and
+/// finishes `call` with its outcome.
+fn write_reply(stream: &mut UnixStream, reply: &Value, write_by: Instant, call: Call) {
+    let (mut outcome, mut reason) = action_result(reply);
+    if let Ok(mut bytes) = serde_json::to_vec(reply) {
         if bytes.len() > MAX_REPLY_BYTES {
             bytes = b"{\"ok\":false,\"error\":\"reply_bound\"}".to_vec();
+            outcome = ActionOutcome::Failed;
+            reason = Some(ActionReason::Limit);
         }
         bytes.push(b'\n');
-        let _ = write_bytes(&mut stream, &bytes, accepted + CLIENT_DEADLINE);
+        if write_bytes(stream, &bytes, write_by).is_err() {
+            outcome = ActionOutcome::Failed;
+            reason = Some(ActionReason::Io);
+        }
+    } else {
+        outcome = ActionOutcome::Failed;
+        reason = Some(ActionReason::Internal);
     }
+    call.finish(outcome, reason);
 }
 
 /// Bounded reference client used by host checks and trusted local consumers.
@@ -5525,6 +6090,14 @@ pub fn serve<C: Clock>(
     switches: HarnessSwitches,
     stop: Arc<AtomicBool>,
 ) -> io::Result<()> {
+    // A separate bounded lane; its guard joins on every exit, including errors.
+    let _think = match crate::think::start_lamp(config.enabled, stop.clone()) {
+        Ok(running) => running,
+        Err(_) => {
+            eprintln!("tasks: think unavailable");
+            None
+        }
+    };
     let cancelled = stop.clone();
     // A skill's `do.task` (#6306), off unless `LAMP_SKILL_TASKS=on`: off,
     // nothing is bound. A socket that can't be bound or no home leaves
@@ -5743,7 +6316,9 @@ pub fn serve<C: Clock>(
     if hermes_on || openclaw.is_some() {
         std::thread::spawn(move || {
             let search = Path::new(crate::hermes_config::SEARCH_TOKEN_PATH);
-            write_settings(search, SEARCH_TOKEN_WAIT, SEARCH_TOKEN_LOOK, || {
+            let owed = hermes_on.then(|| Path::new(crate::hermes_config::TOKEN_PATH));
+            let (wait, every, late) = (SEARCH_TOKEN_WAIT, SEARCH_TOKEN_LOOK, FORWARDER_TOKEN_LOOK);
+            write_settings(search, owed, wait, every, late, || {
                 if hermes_on {
                     eprintln!(
                         "{}",
@@ -6060,6 +6635,7 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
         reads: None,
         set_up: None,
         watched: Vec::new(),
+        prompts: BTreeMap::new(),
     }));
     let (public, _public_binding) = bind(&config.socket)?;
     let (trusted, _trusted_binding) = bind(&config.voice_socket)?;
@@ -6092,42 +6668,68 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
         None
     };
     let mut status_published = 0u64;
-    // An OpenClaw task's own steps (#7267): with `LAMP_TASKS_STEPS=on` only,
-    // on a thread of their own, never on this accept loop; off, no reader
-    // and the topic is not touched, and a work record's step stays empty,
-    // its tools from `harness show` alone. With it on, each tool call's
-    // number and name also go to its task's work record (#7930).
-    let _steps = match steps_reader(
+    // An OpenClaw task's own steps (#7267), on a thread of their own, never
+    // on this accept loop: read while lamp-peek's monitor flag is there or
+    // with `LAMP_TASKS_STEPS=on` (#9211); else nothing is read and a work
+    // record's step stays empty, its tools from `harness show` alone. While
+    // read, each tool call's number and name also go to its task's work
+    // record (#7930).
+    let reader = steps_reader(
         std::env::var(crate::steps::SWITCH).ok().as_deref(),
         std::env::var(crate::steps::STATE_SETTING).ok().as_deref(),
-    ) {
-        Some(reader) => {
-            let mut out =
-                bus.publisher_declared(TaskStep::TOPIC, &TaskStep::declaration(), "tasks")?;
-            let report = current.clone();
-            let mut errors = 0u64;
-            Some(crate::steps::spawn(
-                reader,
-                move || {
-                    report
-                        .lock()
-                        .map(|report| report.watched.clone())
-                        .unwrap_or_default()
+    );
+    // `tasks/step` is declared at its first step, so a lamp whose steps are
+    // never read (no peek flag, no switch) never makes the topic.
+    let step_bus = bus.clone();
+    let mut out: Option<Publisher> = None;
+    let report = current.clone();
+    let prompted = current.clone();
+    let mut errors = 0u64;
+    let _steps = crate::steps::spawn(
+        reader,
+        move || {
+            report
+                .lock()
+                .map(|report| report.watched.clone())
+                .unwrap_or_default()
+        },
+        move |task| {
+            prompted
+                .lock()
+                .ok()
+                .and_then(|report| report.prompts.get(&task).cloned())
+        },
+        move |step| {
+            let mut record = |task: u64, n: u64, tool: &str| {
+                let at = unix_ms();
+                crate::works::with(|board| board.step(task, n, tool, at));
+            };
+            // The bus gets the step with no words; its words go
+            // only to lamp-peek's words socket, while its monitor
+            // flag is there (#9211).
+            crate::steps::deliver(
+                step,
+                &mut record,
+                &mut |step: &TaskStep| {
+                    if out.is_none() {
+                        out = step_bus
+                            .publisher_declared(TaskStep::TOPIC, &TaskStep::declaration(), "tasks")
+                            .ok();
+                    }
+                    match out.as_mut() {
+                        Some(out) => publish(out, step, &mut errors),
+                        None => errors = errors.saturating_add(1),
+                    }
                 },
-                move |step| {
-                    let mut record = |task: u64, n: u64, tool: &str| {
-                        let at = unix_ms();
-                        crate::works::with(|board| board.step(task, n, tool, at));
-                    };
-                    crate::steps::deliver(step, &mut record, &mut |step: &TaskStep| {
-                        publish(&mut out, step, &mut errors);
+                &mut |step: &TaskStep| {
+                    lamp_ipc::monitor::send_words(TaskStep::TOPIC, || {
+                        serde_json::to_value(step).ok()
                     });
                 },
-                stop.clone(),
-            )?)
-        }
-        None => None,
-    };
+            );
+        },
+        stop.clone(),
+    )?;
     let _stopping = StopOnDrop(stop.clone());
     let (jobs_tx, jobs_rx) = mpsc::sync_channel(1);
     let (outcomes_tx, outcomes_rx) = mpsc::sync_channel(1);
@@ -6264,7 +6866,9 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
                 ),
             )
         })?;
-    let (clients_tx, clients_rx) = mpsc::sync_channel::<(UnixStream, Instant, Route)>(CLIENT_QUEUE);
+    let actions_done = Reporter::from_environment(ActionServer::Tasks);
+    let (clients_tx, clients_rx) =
+        mpsc::sync_channel::<(UnixStream, Instant, Route, Call)>(CLIENT_QUEUE);
     let clients_rx = Arc::new(Mutex::new(clients_rx));
     let rejected = Arc::new(AtomicU64::new(0));
     let mut workers = Vec::new();
@@ -6277,10 +6881,10 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
                 .name(format!("tasks-client-{number}"))
                 .spawn(move || {
                     while !stopped.load(Ordering::Acquire) {
-                        if let Some((client, accepted, route)) =
+                        if let Some((client, accepted, route, call)) =
                             incoming.lock().ok().and_then(|r| r.try_recv().ok())
                         {
-                            serve_client(client, accepted, route, &writer);
+                            serve_client(client, accepted, route, &writer, call);
                         } else {
                             thread::sleep(Duration::from_millis(5));
                         }
@@ -6295,6 +6899,8 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
     while !stop.load(Ordering::Acquire)
         && config.run_for.is_none_or(|limit| began.elapsed() < limit)
     {
+        let computer_tasks = computer_tasks_on(std::env::var(COMPUTER_TASKS).ok().as_deref());
+        let desk_caller = std::env::var(COMPUTER_CALLER).as_deref() == Ok("same-user");
         let listeners = [
             Some((&public, Route::Public)),
             Some((&trusted, Route::Voice)),
@@ -6304,6 +6910,7 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
             for _ in 0..WORKERS + CLIENT_QUEUE {
                 match listener.accept() {
                     Ok((stream, _)) => {
+                        let call = request_call(&actions_done, route, &stream);
                         // The app's route is lamp-cloud's only (#5379): any
                         // other caller is closed with no answer.
                         // lamp-update may read the lamp's default engine
@@ -6313,6 +6920,16 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
                             let caller = lamp_ipc::caller::of_stream(&stream);
                             if update_caller_may(caller.as_ref()) {
                                 route = Route::UpdateRead;
+                            } else if computer_tasks
+                                && (computer_caller_may(
+                                    caller.as_ref(),
+                                    rustix::process::geteuid().as_raw(),
+                                ) || (desk_caller
+                                    && caller.as_ref().is_some_and(|caller| {
+                                        caller.uid == rustix::process::geteuid().as_raw()
+                                    })))
+                            {
+                                route = Route::Computer;
                             } else if !(config.app_caller)(caller.as_ref()) {
                                 eprintln!(
                                     "tasks: the app's route refused {}",
@@ -6321,11 +6938,19 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
                                 continue;
                             }
                         }
-                        if clients_tx
-                            .try_send((stream, Instant::now(), route))
-                            .is_err()
+                        if let Err(error) =
+                            clients_tx.try_send((stream, Instant::now(), route, call))
                         {
                             rejected.fetch_add(1, Ordering::Relaxed);
+                            let (reason, (stream, _, _, call)) = match error {
+                                TrySendError::Full(client) => (ActionReason::Busy, client),
+                                TrySendError::Disconnected(client) => {
+                                    (ActionReason::Unavailable, client)
+                                }
+                            };
+                            // The existing overload protocol closes without a reply.
+                            drop(stream);
+                            call.finish(ActionOutcome::Refused, Some(reason));
                         }
                     }
                     Err(e) if e.kind() == io::ErrorKind::WouldBlock => break,
@@ -6549,6 +7174,10 @@ fn with_sign_in(
 }
 
 #[cfg(test)]
+#[path = "runtime_actions_done_tests.rs"]
+mod actions_done_tests;
+
+#[cfg(test)]
 mod tests {
     use super::code_handed;
 
@@ -6641,15 +7270,17 @@ mod tests {
         }
     }
 
-    /// #7930: the steps' reader is made only with `LAMP_TASKS_STEPS` exactly
-    /// `on`, as before: off, unset or anything else, nothing is read, for
-    /// the work records neither.
+    /// #7930, #9211: the steps' reader reads with `LAMP_TASKS_STEPS` exactly
+    /// `on` whatever lamp-peek's flag; off, unset or anything else, only
+    /// while the flag is there (never here), so nothing is read, for the
+    /// work records neither.
     #[test]
-    fn no_steps_reader_with_the_switch_off() {
+    fn no_steps_read_with_the_switch_off_and_no_peek_flag() {
+        assert!(!lamp_ipc::monitor::on(), "a test machine has no peek flag");
         for off in [None, Some("off"), Some(""), Some("1"), Some("ON")] {
-            assert!(super::steps_reader(off, None).is_none(), "{off:?}");
+            assert!(!super::steps_reader(off, None).wanted(), "{off:?}");
         }
-        assert!(super::steps_reader(Some("on"), None).is_some());
+        assert!(super::steps_reader(Some("on"), None).wanted());
     }
 
     /// #5488: `status` says Harness's sign-in once it was read, and nothing
@@ -6770,6 +7401,132 @@ mod tests {
     }
 
     use super::*;
+
+    /// A person's stop waits on the owner up to its own bound; every other
+    /// op keeps the usual 1.1 s, so no slow op holds a client 32 s.
+    #[test]
+    fn only_a_stop_waits_past_the_usual_request_deadline() {
+        assert_eq!(REQUEST_DEADLINE, Duration::from_millis(1100));
+        assert!(STOP_REQUEST_DEADLINE > crate::direct::STOP_CONFIRM_MOST);
+        let guard = crate::protocol::Guard {
+            store_id: "s".into(),
+            revision: 0,
+            request_id: "r".into(),
+        };
+        let stop = Request::Stop {
+            guard: guard.clone(),
+            id: 1,
+        };
+        assert_eq!(request_bound(&stop), STOP_REQUEST_DEADLINE);
+        for other in [
+            Request::Cancel { guard, id: 1 },
+            Request::TasksNow {},
+            Request::parse(br#"{"op":"status"}"#).unwrap(),
+        ] {
+            assert_eq!(request_bound(&other), REQUEST_DEADLINE, "{}", other.name());
+        }
+    }
+    /// The Reviewer-lead's P2 on #8996: a stop awaiting its engine never
+    /// holds a worker. One worker serves more stops than may be awaited
+    /// at once, none answered by the owner, and then a `status` and a
+    /// `tasks_now`: each is served at once. The stop past
+    /// [`MOST_STOP_REPLIES`] is refused `busy` at once; the others are
+    /// answered on their own threads when the owner answers.
+    #[test]
+    fn stops_awaiting_their_engines_never_hold_a_worker() {
+        use std::io::{BufRead, BufReader};
+        let (owner_tx, owner_rx) = mpsc::sync_channel::<Work>(REQUEST_QUEUE);
+        let held = Arc::new(Mutex::new(Vec::new()));
+        let keep = held.clone();
+        let owner = thread::spawn(move || {
+            for work in owner_rx {
+                if matches!(work.request, Request::Stop { .. }) {
+                    keep.lock().unwrap().push(work.response);
+                } else {
+                    let _ = work
+                        .response
+                        .try_send(Ok(json!({"ok":true,"op":work.request.name()})));
+                }
+            }
+        });
+        let line = |client: &UnixStream| -> Value {
+            let mut text = String::new();
+            BufReader::new(client).read_line(&mut text).unwrap();
+            serde_json::from_str(&text).unwrap()
+        };
+        let ask = |text: &str| -> UnixStream {
+            let (mut client, server) = UnixStream::pair().unwrap();
+            // Set before the reply: macOS refuses it once the peer closed.
+            client
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            client.write_all(text.as_bytes()).unwrap();
+            client.write_all(b"\n").unwrap();
+            let served = Instant::now();
+            let call = Reporter::default().begin_stream(&server, "unknown");
+            serve_client(server, served, Route::Voice, &owner_tx, call);
+            // Never held for the owner's answer.
+            assert!(
+                served.elapsed() < Duration::from_millis(500),
+                "{text}: held {:?}",
+                served.elapsed()
+            );
+            client
+        };
+        let began = Instant::now();
+        let mut stops: Vec<UnixStream> = (0..=MOST_STOP_REPLIES)
+            .map(|id| {
+                ask(&format!(
+                    r#"{{"op":"stop","guard":{{"store_id":"s","revision":0,"request_id":"r{id}"}},"id":{id}}}"#
+                ))
+            })
+            .collect();
+        for op in ["status", "tasks_now"] {
+            let client = ask(&format!(r#"{{"op":"{op}"}}"#));
+            assert_eq!(line(&client)["op"], op);
+        }
+        assert!(
+            began.elapsed() < Duration::from_secs(1),
+            "{:?}",
+            began.elapsed()
+        );
+        let over = stops.pop().unwrap();
+        assert_eq!(line(&over)["error"], "busy");
+        let waiting: Vec<_> = held.lock().unwrap().drain(..).collect();
+        assert_eq!(waiting.len(), MOST_STOP_REPLIES);
+        for response in waiting {
+            response
+                .try_send(Ok(json!({"ok":true,"stop":"stopped"})))
+                .unwrap();
+        }
+        for client in &stops {
+            assert_eq!(line(client)["stop"], "stopped");
+        }
+        drop(owner_tx);
+        owner.join().unwrap();
+    }
+
+    /// One person's stop per task under way: another of the same task
+    /// meanwhile is `unconfirmed` at once, never `busy` and never a second
+    /// abort; another task's goes; once ended, the task's goes again.
+    #[test]
+    fn one_stop_per_task_is_under_way() {
+        let stopping = Mutex::new(BTreeSet::new());
+        let body = |id: u64| {
+            json!({"ok":true,"id":id,"stop":crate::direct::STOPPING,"agent":"a",
+                "data":{"id":id,"stop":crate::direct::STOPPING}})
+        };
+        assert!(begin_stop(&stopping, &body(7)));
+        assert!(!begin_stop(&stopping, &body(7)));
+        assert!(begin_stop(&stopping, &body(8)));
+        let again = stop_in_flight(body(7));
+        assert_eq!(again["stop"], "unconfirmed");
+        assert_eq!(again["data"]["stop"], "unconfirmed");
+        assert!(again.get("agent").is_none(), "{again}");
+        end_stop(&stopping, Some(7));
+        assert!(begin_stop(&stopping, &body(7)));
+    }
+
     use std::os::unix::fs::symlink;
 
     /// #8105: lamp-update, root in its own unit, may read the lamp's
@@ -6811,6 +7568,246 @@ mod tests {
         ] {
             assert!(!update_read_may(&Request::parse(refused).unwrap()));
         }
+    }
+
+    /// lamp-update's install one-shot (lamp-update-harness.service) runs
+    /// OpenClaw's package cutover, which asks the lamp's default engine
+    /// before it swaps the tree under a running gateway. Refused here, its
+    /// selection stayed unknown and a running OpenClaw lamp never took a new
+    /// pinned tree (the searxng plugin, #8976). Root in that unit gets the
+    /// same read and nothing more; the unit as another user does not.
+    /// `agent.task` (the hackathon's brain op): only lamp-control's door, run as lamp-tasks' own user, may start a computer's
+    /// task, only with `LAMP_TASKS_COMPUTER_TASKS=on` exactly, and its route asks only the reads, `prepare` and `confirm`.
+    #[test]
+    fn only_lamp_controls_door_may_start_a_computers_task_with_the_switch_on() {
+        let caller = |unit: Option<&str>, uid| Caller {
+            pid: 7,
+            uid,
+            unit: unit.map(str::to_owned),
+        };
+        assert!(computer_caller_may(
+            Some(&caller(Some("lamp-control.service"), 990)),
+            990
+        ));
+        assert!(!computer_caller_may(
+            Some(&caller(Some("lamp-control.service"), 0)),
+            990
+        ));
+        assert!(!computer_caller_may(
+            Some(&caller(Some("lamp-cloud.service"), 990)),
+            990
+        ));
+        assert!(!computer_caller_may(Some(&caller(None, 990)), 990));
+        assert!(!computer_caller_may(None, 990));
+        assert!(computer_tasks_on(Some("on")));
+        for off in [None, Some(""), Some("1"), Some("ON"), Some("true")] {
+            assert!(!computer_tasks_on(off), "{off:?}");
+        }
+        let request = |line: &str| serde_json::from_str::<Request>(line).unwrap();
+        let guard = r#""guard":{"store_id":"0123456789abcdef0123456789abcdef","revision":1,"request_id":"c-1"}"#;
+        for may in [
+            r#"{"op":"status"}"#.to_owned(),
+            r#"{"op":"targets"}"#.to_owned(),
+            format!(r#"{{"op":"prepare",{guard},"text":"tidy my notes","target":"lamp"}}"#),
+            format!(r#"{{"op":"confirm",{guard},"id":3,"prepared_digest":"d","session_id":"s"}}"#),
+        ] {
+            assert!(computer_may(&request(&may)), "{may}");
+        }
+        for may_not in [
+            format!(r#"{{"op":"cancel",{guard},"id":3}}"#),
+            format!(
+                r#"{{"op":"claim_speech",{guard},"id":3,"observation_id":1,"text":"x","session_id":"s"}}"#
+            ),
+            r#"{"op":"forget_sessions"}"#.to_owned(),
+        ] {
+            assert!(!computer_may(&request(&may_not)), "{may_not}");
+        }
+    }
+
+    /// Seventh's P3 on #9130: lamp-control's trusted confirm is only of a
+    /// task its own route prepared, never a spoken task's waiting for the
+    /// person's yes, and each prepared task is confirmed once.
+    #[test]
+    fn lamp_controls_route_confirms_only_a_task_it_prepared() {
+        let request = |line: &str| serde_json::from_str::<Request>(line).unwrap();
+        let guard = r#""guard":{"store_id":"0123456789abcdef0123456789abcdef","revision":1,"request_id":"c-1"}"#;
+        let confirm = |id: u64| {
+            request(&format!(
+                r#"{{"op":"confirm",{guard},"id":{id},"prepared_digest":"d","session_id":"s"}}"#
+            ))
+        };
+        let prepare = request(&format!(
+            r#"{{"op":"prepare",{guard},"text":"tidy my notes","target":"lamp"}}"#
+        ));
+        let mut prepared = ComputerPrepared::default();
+        // A task the voice prepared (3): not this route's to confirm.
+        assert!(!prepared.may(&confirm(3)));
+        assert!(prepared.may(&prepare));
+        assert!(prepared.may(&request(r#"{"op":"status"}"#)));
+        prepared.answered(
+            &prepare,
+            &Ok::<_, ()>(json!({"id": 4, "prepared_digest": "d"})),
+            false,
+        );
+        assert!(prepared.may(&confirm(4)));
+        assert!(!prepared.may(&confirm(3)));
+        // A refused confirm keeps it; a confirmed one is let go.
+        prepared.answered(&confirm(4), &Err::<Value, _>(()), false);
+        assert!(prepared.may(&confirm(4)));
+        prepared.answered(
+            &confirm(4),
+            &Ok::<_, ()>(json!({"id": 4, "queued": true})),
+            false,
+        );
+        assert!(!prepared.may(&confirm(4)));
+        // Only the newest are kept.
+        for id in 10..10 + COMPUTER_PREPARED_MOST as u64 + 1 {
+            prepared.answered(&prepare, &Ok::<_, ()>(json!({"id": id})), false);
+        }
+        assert!(!prepared.may(&confirm(10)));
+        assert!(prepared.may(&confirm(11)));
+    }
+
+    /// The agent's final reply, for a computer's `task.done`: lamp-control's
+    /// route reads an observation only of a task it confirmed itself, never
+    /// of a spoken task's or one it only prepared.
+    #[test]
+    fn lamp_controls_route_reads_an_observation_only_of_a_task_it_confirmed() {
+        let request = |line: &str| serde_json::from_str::<Request>(line).unwrap();
+        let guard = r#""guard":{"store_id":"0123456789abcdef0123456789abcdef","revision":1,"request_id":"c-1"}"#;
+        let confirm = request(&format!(
+            r#"{{"op":"confirm",{guard},"id":4,"prepared_digest":"d","session_id":"s"}}"#
+        ));
+        let prepare = request(&format!(
+            r#"{{"op":"prepare",{guard},"text":"tidy my notes","target":"lamp"}}"#
+        ));
+        let observation = |id: u64| {
+            request(&format!(
+                r#"{{"op":"get_observation","id":{id},"observation_id":1}}"#
+            ))
+        };
+        assert!(computer_may(&observation(4)), "the route may ask it at all");
+        let mut prepared = ComputerPrepared::default();
+        assert!(!prepared.may(&observation(4)), "nothing confirmed yet");
+        prepared.answered(&prepare, &Ok::<_, ()>(json!({"id": 4})), false);
+        assert!(!prepared.may(&observation(4)), "prepared is not confirmed");
+        prepared.answered(&confirm, &Err::<Value, _>(()), false);
+        assert!(
+            !prepared.may(&observation(4)),
+            "a refused confirm is not a start"
+        );
+        prepared.answered(
+            &confirm,
+            &Ok::<_, ()>(json!({"id": 4, "queued": true})),
+            false,
+        );
+        assert!(prepared.may(&observation(4)));
+        assert!(
+            !prepared.may(&observation(3)),
+            "a spoken task's observation is never read here"
+        );
+    }
+
+    /// The Reviewer's P3 on #9130: the voice's prepare is the engine's last
+    /// receipt; the same request asked again on lamp-control's route gets
+    /// that receipt back, the voice's task's id with it, and its route still
+    /// may not confirm that task. As the loop does: `replays` read before
+    /// `handle`, then `answered`.
+    #[test]
+    fn a_voice_prepare_replayed_on_lamp_controls_route_is_not_its_to_confirm() {
+        use crate::protocol::Guard;
+        let root = tempfile::tempdir().unwrap();
+        let clock = |monotonic_ms| ClockSample {
+            boot_id: "test-boot".into(),
+            monotonic_ms,
+        };
+        let targets = BTreeMap::from([(
+            LAMP_TARGET.to_owned(),
+            Target {
+                machine_id: PANE_MACHINE.into(),
+                project: "lamp".into(),
+                engine: EngineKind::Openclaw,
+            },
+        )]);
+        let mut engine = Engine::open(
+            Store::open(&root.path().join("private")).unwrap(),
+            targets,
+            &"1".repeat(32),
+            &"2".repeat(32),
+            &clock(0),
+        )
+        .unwrap();
+        let guard = |engine: &Engine<Store>, what: &str| Guard {
+            store_id: engine.store_id().into(),
+            revision: engine.revision(),
+            request_id: format!("{what}-{}", engine.revision()),
+        };
+        let spoken = Request::Prepare {
+            guard: guard(&engine, "voice-prepare"),
+            text: "What's on my calendar?".into(),
+            target: LAMP_TARGET.into(),
+            session: None,
+            no_news: false,
+            engine: None,
+        };
+        let voice = engine.handle(&spoken, &clock(0), true).unwrap();
+        let id = voice["id"].as_u64().unwrap();
+        // The same request on lamp-control's route.
+        let mut prepared = ComputerPrepared::default();
+        let replayed = engine.replays(&spoken);
+        let answer = engine.handle(&spoken, &clock(1), false);
+        assert_eq!(answer.as_ref().ok(), Some(&voice), "the receipt again");
+        prepared.answered(&spoken, &answer, replayed);
+        let confirm = Request::Confirm {
+            guard: guard(&engine, "confirm"),
+            id,
+            prepared_digest: voice["prepared_digest"].as_str().unwrap().into(),
+            session_id: engine.session_id().into(),
+        };
+        assert!(
+            !prepared.may(&confirm),
+            "the voice's task became lamp-control's to confirm"
+        );
+        // Its own fresh prepare is its own.
+        let own = Request::Prepare {
+            guard: guard(&engine, "control-prepare"),
+            text: "Tidy my notes.".into(),
+            target: LAMP_TARGET.into(),
+            session: None,
+            no_news: false,
+            engine: None,
+        };
+        let replayed = engine.replays(&own);
+        let answer = engine.handle(&own, &clock(2), false);
+        prepared.answered(&own, &answer, replayed);
+        let own_id = answer.unwrap()["id"].as_u64().unwrap();
+        assert!(prepared.may(&Request::Confirm {
+            guard: guard(&engine, "confirm"),
+            id: own_id,
+            prepared_digest: String::new(),
+            session_id: String::new(),
+        }));
+    }
+
+    #[test]
+    fn lamp_update_harness_may_read_the_lamps_default_engine_too() {
+        let caller = |unit: Option<&str>, uid| Caller {
+            pid: 7,
+            uid,
+            unit: unit.map(str::to_owned),
+        };
+        assert!(update_caller_may(Some(&caller(
+            Some("lamp-update-harness.service"),
+            0
+        ))));
+        assert!(!update_caller_may(Some(&caller(
+            Some("lamp-update-harness.service"),
+            990
+        ))));
+        assert!(!update_caller_may(Some(&caller(
+            Some("lamp-update-harness-1.service"),
+            0
+        ))));
     }
 
     /// #5379: only lamp-cloud's unit, run as the part's own user, may use
@@ -7008,6 +8005,7 @@ mod tests {
                 agent_id: (*agent).into(),
                 engine: "claude".into(),
                 accepted_ago_ms: Some(0),
+                store_id: String::new(),
             })
             .collect()
     }
@@ -7661,7 +8659,9 @@ mod tests {
         let mut first = None;
         let writes = write_settings(
             &search,
+            None,
             Duration::from_millis(400),
+            Duration::from_millis(20),
             Duration::from_millis(20),
             || {
                 first.get_or_insert(started.elapsed());
@@ -7677,7 +8677,9 @@ mod tests {
         let mut seen = Vec::new();
         let writes = write_settings(
             &search,
+            None,
             Duration::from_secs(10),
+            Duration::from_millis(20),
             Duration::from_millis(20),
             || {
                 seen.push(search_token_there(&search));
@@ -7688,12 +8690,118 @@ mod tests {
         assert_eq!(
             write_settings(
                 &search,
+                None,
                 Duration::from_secs(10),
+                Duration::from_millis(20),
                 Duration::from_millis(20),
                 || {}
             ),
             1
         );
+    }
+
+    /// #9083: a factory reset, then setup: lamp-tasks starts with Hermes'
+    /// settings cut to the install's keys and neither of lamp-cloud's tokens,
+    /// and lamp-cloud's forwarder comes up past the search token's wait. The
+    /// settings are still written as its token comes, provider and web search
+    /// in, with no restart; a token there all along writes nothing more.
+    #[test]
+    fn hermes_gets_its_provider_from_a_forwarder_token_made_after_the_wait() {
+        let dir = tempfile::tempdir().unwrap();
+        let hermes = dir.path().join(".hermes");
+        let token = dir.path().join("hermes-token");
+        let search = dir.path().join("search-token");
+        fs::create_dir_all(&hermes).unwrap();
+        fs::write(
+            hermes.join("config.yaml"),
+            "hooks:\n  on_session_start: harness\n",
+        )
+        .unwrap();
+        let (home, owed, look) = (hermes.clone(), token.clone(), search.clone());
+        let tasks = std::thread::spawn(move || {
+            let mut said = Vec::new();
+            let writes = write_settings(
+                &look,
+                Some(&owed),
+                Duration::from_millis(300),
+                Duration::from_millis(10),
+                Duration::from_millis(20),
+                || said.push(set_up_hermes(&home, &owed, &look)),
+            );
+            (writes, said)
+        });
+        // lamp-cloud past the wait: its forwarder token, then its search
+        // token a little later (inside the wait that follows).
+        std::thread::sleep(Duration::from_millis(500));
+        fs::write(&token, "0123456789abcdef".repeat(4)).unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+        fs::write(&search, "fedcba9876543210".repeat(4)).unwrap();
+        let (writes, said) = tasks.join().unwrap();
+        assert_eq!(writes, 3, "{said:?}");
+        assert_eq!(
+            said[0],
+            "tasks: Hermes' settings not written: no forwarder token yet"
+        );
+        assert!(said[1].contains("config written"), "{said:?}");
+        assert!(
+            said[2].ends_with("web search through the lamp first"),
+            "{said:?}"
+        );
+        let config = fs::read_to_string(hermes.join("config.yaml")).unwrap();
+        assert!(config.contains("provider: \"custom:lamp\""), "{config}");
+        assert!(
+            config.contains("hooks:\n  on_session_start: harness"),
+            "{config}"
+        );
+        assert!(hermes.join(".env").exists());
+        let none = || {};
+        assert_eq!(
+            write_settings(
+                &search,
+                Some(&token),
+                Duration::from_secs(10),
+                Duration::from_millis(10),
+                Duration::from_millis(20),
+                none
+            ),
+            1
+        );
+    }
+
+    /// Seventh's P2 on #9089: the forwarder token comes inside the search
+    /// token's wait and the search token never does. The wait ends with no
+    /// write, and the late look still writes the provider in, with no restart.
+    #[test]
+    fn hermes_gets_its_provider_from_a_forwarder_token_made_inside_the_wait() {
+        let dir = tempfile::tempdir().unwrap();
+        let hermes = dir.path().join(".hermes");
+        let token = dir.path().join("hermes-token");
+        let search = dir.path().join("search-token");
+        fs::create_dir_all(&hermes).unwrap();
+        let (home, owed, look) = (hermes.clone(), token.clone(), search.clone());
+        let tasks = std::thread::spawn(move || {
+            let mut said = Vec::new();
+            let writes = write_settings(
+                &look,
+                Some(&owed),
+                Duration::from_millis(300),
+                Duration::from_millis(10),
+                Duration::from_millis(20),
+                || said.push(set_up_hermes(&home, &owed, &look)),
+            );
+            (writes, said)
+        });
+        std::thread::sleep(Duration::from_millis(150));
+        fs::write(&token, "0123456789abcdef".repeat(4)).unwrap();
+        let (writes, said) = tasks.join().unwrap();
+        assert_eq!(writes, 2, "{said:?}");
+        assert_eq!(
+            said[0],
+            "tasks: Hermes' settings not written: no forwarder token yet"
+        );
+        assert!(said[1].contains("config written"), "{said:?}");
+        let config = fs::read_to_string(hermes.join("config.yaml")).unwrap();
+        assert!(config.contains("provider: \"custom:lamp\""), "{config}");
     }
 
     /// lamp-cloud's search token made a moment after lamp-tasks' start: the
@@ -7818,11 +8926,44 @@ mod tests {
         assert_eq!(fs::read_to_string(&guidance).unwrap(), written);
         assert!(!crate::hermes_config::write_guidance(&folder).unwrap());
         // #6226: the lamp's engine OpenClaw, its own guidance in its place.
-        make_lamp_folder(home.path(), EngineKind::Openclaw);
+        let none = home.path().join("none");
+        make_lamp_folder_with(home.path(), EngineKind::Openclaw, &none, &none);
         assert_eq!(
             fs::read_to_string(&guidance).unwrap(),
-            crate::openclaw_config::guidance()
+            crate::openclaw_config::guidance(false)
         );
+    }
+
+    /// OpenClaw's guidance says to search with `web_search` only while its
+    /// search is on: lamp-cloud's search token there and not empty, and the
+    /// SearXNG plugin's folder there; with either missing, no web tool.
+    #[test]
+    fn openclaws_guidance_names_web_search_only_with_the_token_and_the_plugin() {
+        let home = tempfile::tempdir().unwrap();
+        let token = home.path().join("search-token");
+        let plugin = home.path().join("searxng-plugin");
+        let guidance = home
+            .path()
+            .join("harnesses/lamp-tasks/lamp")
+            .join(crate::hermes_config::GUIDANCE_FILE);
+        let written = |token: &Path, plugin: &Path| {
+            make_lamp_folder_with(home.path(), EngineKind::Openclaw, token, plugin);
+            fs::read_to_string(&guidance).unwrap()
+        };
+        let off = crate::openclaw_config::guidance(false);
+        assert!(!off.contains("web_search"));
+        assert_eq!(written(&token, &plugin), off, "neither");
+        fs::write(&token, "").unwrap();
+        fs::create_dir(&plugin).unwrap();
+        assert_eq!(written(&token, &plugin), off, "an empty token");
+        fs::write(&token, "abc\n").unwrap();
+        assert_eq!(written(&token, &home.path().join("gone")), off, "no plugin");
+        let on = written(&token, &plugin);
+        assert_eq!(on, crate::openclaw_config::guidance(true));
+        assert!(on.contains("For anything current (news, prices, weather, scores"));
+        // The token gone again, the guidance goes back without it.
+        fs::remove_file(&token).unwrap();
+        assert_eq!(written(&token, &plugin), off);
     }
 
     /// #6498 (#6226's order turned back): the lamp's engines in order:
@@ -8825,6 +9966,7 @@ mod tests {
                     text: "What's on my calendar?".into(),
                     target: LAMP_TARGET.into(),
                     session: None,
+                    no_news: false,
                     engine: None,
                 },
                 &clock(0),
@@ -8897,6 +10039,149 @@ mod tests {
         assert_eq!(pane.closes.load(Ordering::Acquire), 1);
         assert_eq!(deleted.load(Ordering::Acquire), 1);
         assert_eq!(one.spoken_holder(), None);
+    }
+
+    /// #9461's HOLD (P2): a kit program's task (`no_news`) is never told by
+    /// the voice, so the pane it holds is let go as soon as its answer is
+    /// read, not [`crate::engine::UNTOLD_CLOSE_MS`] after: a person's spoken
+    /// task asked right after a kit answer is not held. Once it joins the
+    /// pane, the kit answer is still kept for the program to read. An
+    /// ordinary spoken task still holds the pane until its answer is told.
+    #[test]
+    fn a_spoken_task_right_after_a_kit_answer_is_not_held_for_a_telling() {
+        use crate::protocol::Guard;
+        const AGENT: &str = "00000001-1111-4111-8111-111111111111";
+        let clock = |monotonic_ms| ClockSample {
+            boot_id: "test-boot".into(),
+            monotonic_ms,
+        };
+        let guard = |engine: &Engine<Store>, what: &str| Guard {
+            store_id: engine.store_id().into(),
+            revision: engine.revision(),
+            request_id: format!("{what}-{}", engine.revision()),
+        };
+        // A task for the lamp prepared and confirmed at `at`: queued.
+        let queue = |engine: &mut Engine<Store>, text: &str, no_news: bool, at: u64| {
+            let prepared = engine
+                .handle(
+                    &Request::Prepare {
+                        guard: guard(engine, "prepare"),
+                        text: text.into(),
+                        target: LAMP_TARGET.into(),
+                        session: None,
+                        no_news,
+                        engine: None,
+                    },
+                    &clock(at),
+                    false,
+                )
+                .unwrap();
+            let id = prepared["id"].as_u64().unwrap();
+            let confirm = Request::Confirm {
+                guard: guard(engine, "confirm"),
+                id,
+                prepared_digest: prepared["prepared_digest"].as_str().unwrap().into(),
+                session_id: engine.session_id().into(),
+            };
+            engine.handle(&confirm, &clock(at), true).unwrap();
+            id
+        };
+        let joined = || LaunchOutcome::Joined {
+            agent_id: AGENT.into(),
+            session: None,
+        };
+        for no_news in [true, false] {
+            let root = tempfile::tempdir().unwrap();
+            let targets = BTreeMap::from([(
+                LAMP_TARGET.to_owned(),
+                Target {
+                    machine_id: PANE_MACHINE.into(),
+                    project: "lamp".into(),
+                    engine: EngineKind::Openclaw,
+                },
+            )]);
+            let mut engine = Engine::open(
+                Store::open(&root.path().join("private")).unwrap(),
+                targets,
+                &"1".repeat(32),
+                &"2".repeat(32),
+                &clock(0),
+            )
+            .unwrap();
+            // As `serve` runs on the lamp: `--close-told`, one session.
+            engine.close_told(true);
+            engine.keep_untold(true);
+            let first = queue(&mut engine, "Check tomorrow's weather.", no_news, 0);
+            let job = engine.begin_launch(&clock(0)).unwrap().unwrap();
+            let one = lamp_one();
+            let pane = Pane::default();
+            one.open_if_due(&pane, &pane_place());
+            let outcome = crate::one_session::spoken_launch(&one, &pane, &job.launch).unwrap();
+            assert!(
+                matches!(outcome, LaunchOutcome::Joined { .. }),
+                "{outcome:?}"
+            );
+            engine.finish_launch(first, joined(), &clock(1)).unwrap();
+            assert_eq!(
+                one.spoken_holder().as_deref(),
+                Some(job.launch.name.as_str())
+            );
+            // Its answer is read at 10 s, and the person asks next.
+            let observe = Request::Observe {
+                guard: guard(&engine, "observe"),
+                id: first,
+            };
+            engine.handle(&observe, &clock(10_000), false).unwrap();
+            let read = engine.begin_observation(&clock(10_000)).unwrap().unwrap();
+            let answer = Observation {
+                agent_id: AGENT.into(),
+                state: "idle".into(),
+                ask: None,
+                answer: "Sunny, 24 degrees.".into(),
+                truncated: false,
+                tools: 1,
+            };
+            engine
+                .finish_observation(&read, answer, &clock(10_000))
+                .unwrap();
+            let next = queue(&mut engine, "What's on my calendar?", false, 10_001);
+            let held = one_session_holds(&one, &engine, None, false, &clock(10_002));
+            if !no_news {
+                assert!(held, "an ordinary answer still waits for its telling");
+                assert!(one.spoken_holder().is_some());
+                continue;
+            }
+            assert!(!held, "the spoken task after a kit answer is not held");
+            assert_eq!(one.spoken_holder(), None);
+            let job = engine.begin_launch(&clock(10_002)).unwrap().unwrap();
+            assert_eq!(job.task_id, next);
+            let outcome = crate::one_session::spoken_launch(&one, &pane, &job.launch).unwrap();
+            assert!(
+                matches!(outcome, LaunchOutcome::Joined { .. }),
+                "{outcome:?}"
+            );
+            engine
+                .finish_launch(next, joined(), &clock(10_003))
+                .unwrap();
+            // The kit answer is kept, still readable as the bridge reads it
+            // (an idle observation with its words), after that join.
+            let kept = engine
+                .handle(&Request::GetTask { id: first }, &clock(10_004), false)
+                .unwrap();
+            let observation_id = kept["observations"][0]["id"].as_u64().unwrap();
+            let read = engine
+                .handle(
+                    &Request::GetObservation {
+                        id: first,
+                        observation_id,
+                    },
+                    &clock(10_004),
+                    false,
+                )
+                .unwrap();
+            assert_eq!(read["data"]["state"], "idle");
+            assert_eq!(read["data"]["answer"], "Sunny, 24 degrees.");
+        }
     }
 
     /// The Reviewer-lead's #3 on #7258 (#7246): with no pane open, a spoken
@@ -9378,6 +10663,7 @@ mod tests {
                         text,
                         target: LAMP_TARGET.into(),
                         session: None,
+                        no_news: false,
                         engine: None,
                     },
                     &boot(0),

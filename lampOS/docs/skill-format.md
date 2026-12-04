@@ -157,7 +157,8 @@ outside ASCII can pass the schema and still be too long on the lamp.
 | `[budget]` | `{ group, per_hour 1–6, gap, give_back_unsaid }` | runs an hour shared by every skill of the group; `gap` (1 m to 1 h), the least time between two of them; `give_back_unsaid`, a run that said nothing gives its place back (#5207) |
 | `[rest]` | `{ after_ignored 1–5, within }` | rests until the next morning after runs nobody noticed |
 | `[present]` | `enabled`, `trigger`, `while`, `most_a_day`, `active`, `quiet`, `budget`, `rest`, `ask`, `do` | with `LAMP_NUDGES_PRESENT=on`, each key stands in for the file's own, whole; read, checked and ignored without it (#5207) |
-| `[stop]` | `{ tool, about, when?, group?, apart?, kind? }` | a function the model calls to snooze it or turn it off; `when`, at most 200 bytes, as `SKILL.md`'s (#6218); `group`, in a skill with no `[budget]`, shares the function with the skills under the skills folder naming the same group, and with a `[budget]` group of the same name, with no limit (#7401; the wellbeing nudges, the owner, 27 Nov); `apart`, only with `group`, 1 s to 1 h: a member never starts within the largest `apart` any member names of another member's start, held back with its chance kept and taken once it has passed, if its trigger still holds, with no count an hour or a day; a line never heard takes its mark away (the owner, 27 Nov: the nine wellbeing nudges, `1m`); `kind`, a lowercase letter then lowercase letters, digits and single hyphens between them, at most 32 bytes: the word a shared stop function's `kind` names this skill by, beside its name (#6543) |
+| `[stop]` | `{ tool, about, when?, group?, apart?, per_day?, kind? }` | a function the model calls to snooze it or turn it off; `when`, at most 200 bytes, as `SKILL.md`'s (#6218); `group`, in a skill with no `[budget]`, shares the function with the skills under the skills folder naming the same group, and with a `[budget]` group of the same name, with no limit (#7401; the wellbeing nudges, the owner, 27 Nov); `apart`, only with `group`, 1 s to 1 h: a member never starts within the largest `apart` any member names of any member's start, its own included (#9053), save the 30 s retry of its own line never heard (a line let pass behind the slide or a mute counts as heard), held back with its chance kept and taken once it has passed, if its trigger still holds, with no count an hour; a line never heard keeps its mark; the mark is kept across a restart; nor within a minute after the person talked with the lamp (#9053: the ten wellbeing nudges, `60m`); `per_day`, only with `apart`, 1 to 48: the most lines a local day the members of the `apart` group start between them, by the least any member names, the next due line dropped once reached; a line never heard gives its place back; the day's count is kept across a restart, and it and the `apart` mark begin again at a reboot or when the local day moves (#9053: the ten wellbeing nudges, `6`); `kind`, a lowercase letter then lowercase letters, digits and single hyphens between them, at most 32 bytes: the word a shared stop function's `kind` names this skill by, beside its name (#6543) |
+| `[apart]` | `{ group, for, per_day? }` | in a skill with no `[budget]` and no `[stop] apart` (#9053): joins the `[stop] apart` of `group` from outside its `[stop] group`, `for` 1 s to 1 h: held by and holding its members as one of them, a minute after a talk too; `per_day`, 1 to 48, as `[stop] per_day` (the four seen reactions: `wellbeing`, `60m`, `6`) |
 | `[search]` | `{ looks 1–8, give_up, found, note, walk, looked }` | a search a person asked for, its looks and what the model is told past the last (look-for-things) |
 | `[history]` | `{ topic = "room/presence", within, words }` | the room's presence over the last hours, for the model (who-was-here) |
 | `[watch]` | `{ every, asked_within, if_heard, most, mark, words }` | a watch the skill's tool turns on and off, with a faint `mark` light while on (guard-mode). Needs `light`, `messages` and `known_faces`; no trigger and no steps |
@@ -175,6 +176,14 @@ need a core grant (`prepare_unplug`, `onboarding`, `startle`), so only a
 only by the lamp's own skills today. Each is checked by the part that reads
 it, and the schema doesn't look inside them. They aren't part of the public
 format.
+
+On the second voice route, the lamp sends the loaded skills’ declared ask phrases as speech-to-text
+key terms on each new connection. Its existing terms have priority within the provider budget.
+A short line can start a skill by a near match to a whole declared ask. A leading address such as
+“Hey Lamp” or “A lamp” can drop away. Only the opening word can differ in spelling. Every following ask word must match exactly and
+in order, with at most one extra internal filler and an exact identifying word. For example, “play in my evening” can
+match “plan my evening”. If two skills fit, neither starts by this rule. Names keep their existing
+matching rules. Set `LAMP_SKILL_ASK_SPEECH=off` to use the earlier exact matcher and STT terms.
 
 ### Triggers: the events
 
@@ -453,10 +462,16 @@ gap's code change is its own follow-up PR.
 6. **`net`** is for script skills, a later format.
 7. ~~**No `format` key.**~~ Done in format 2: `format = 2` is read, and a
    format a lamp doesn't read is refused by name.
-8. **No check without installing.** `lamp-skills install` loads a skill
-   before it installs it. A `lamp-skills check DIR` that loads and says
-   why, and changes nothing, is what the SDKs' `lamp skill check` would
-   call on a lamp.
+8. ~~**No check without installing.**~~ Done: `lamp-skills check [--dir
+   DIR] SKILL_DIR...` holds each folder to every check a push from the
+   developer kit meets, and installs nothing and writes no package: its
+   files plain and within bounds, every `skill.toml` and `SKILL.md` rule as
+   a kit skill is loaded, a package's rules (a `version`, a new skill's
+   bounds, a skill a trigger starts telling only through the lamp's
+   answer), and never a name of the lamp's own skills in `--dir` (the
+   product's skills folder unless given). It says one plain line a folder,
+   ready to push or why not, and exits 1 if one is not ready. The kit's
+   `lm skill check` runs it on the lamp ([the kit's guide](../dev/tutorials/skills/02-first-skill.md)).
 
 ## Checking a skill
 
@@ -468,5 +483,11 @@ the rest:
 - the moves' bounds and the sounds' form.
 
 On a lamp, `lamp-skills install DIR` runs the same load before it
-installs, and refuses with why a skill wouldn't load. There's no check
-that doesn't install yet: that's gap 8.
+installs, and refuses with why a skill wouldn't load. `lamp-skills check
+DIR` runs it with nothing installed (gap 8, done): every check a push from
+the developer kit meets, a `version` and the lamp's own skills' names among
+them, one plain line a folder, such as `pep-talk 1.0.0: ready to push. It
+may use: speak, light, body. The voice's model may call it in a
+conversation, as its function pep_talk.`, and exit 1 if one is not ready.
+The developer kit's `lm skill check FOLDER` sends the folder to the lamp's
+bridge, which runs it there.

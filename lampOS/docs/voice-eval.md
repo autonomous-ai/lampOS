@@ -685,6 +685,9 @@ The unplug topics `body/unplug_request`, `body/unplug_state`,
 `expression/unplug_state` and `ring/unplug_state` are counted by name in
 `left-out.json`, within the chosen window only. Their payloads, including
 request identifiers and failure explanations, are never exported or replayed.
+The same omission rule counts `actions/done` by its fixed topic name without
+exporting any receipt fields or adding a receipt replay. Extra payload fields
+in a recording remain excluded too.
 
 `voice/state` is the recorded one when `--bus` has it, else built from the
 trace as `bus_out::state` publishes it (the voice does not write the state
@@ -719,6 +722,8 @@ said, would be exported: add a field only when its values come from code.
 A left-out bus message is counted under its topic only when the topic is one
 of lampOS's (`BUS_TOPICS`, held to every `TOPIC` in `crates/msgs` by a test),
 else as `other`; anything beside a payload's `faces` is left out and counted.
+The goal topics `goals/set` and `goals/state` are counted by name in
+`left-out.json`; their payloads are not exported into events or replay cases.
 
 ## What a played test's arms cost: `cost`
 

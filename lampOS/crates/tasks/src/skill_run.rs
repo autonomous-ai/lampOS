@@ -142,9 +142,9 @@ pub const RELAY_EDITS: [(&str, &str); 2] = [
 /// run fails; nothing else of the lamp is touched.
 pub const SCRIPT_MEMORY_KB: u64 = 768 * 1024;
 /// The script's own CPU time cap, in seconds (`ulimit -t`): [`RUN_WITHIN`]'s,
-/// so over its run it has at most one core's worth on average, as a
-/// gateway agent's turns have (`CPUQuota=100%` on its unit); past it the
-/// kernel ends it.
+/// so over its run it has at most one core's worth on average, the cap a
+/// gateway agent's unit had (`CPUQuota=100%`, dropped on 30 Nov: the
+/// gateways keep only their low priority); past it the kernel ends it.
 pub const SCRIPT_CPU_SECS: u64 = 30;
 /// The script's niceness (`nice -n`): a gateway agent's unit's `Nice=10`,
 /// so a busy script yields the CPU to the voice and lamp-tasks' own work.

@@ -32,7 +32,7 @@ use std::{
     time::Duration,
 };
 
-const USAGE: &str = "usage: lamp-policy --key-file ABSOLUTE_PATH --log-dir ABSOLUTE_DIR [--endpoint URL] [--model NAME] [--deadline-ms N] [--hedge-after-ms N] [--bus-root ABSOLUTE_DIR] [--progress] [--hello] [--utc-offset-minutes N | --zone system|NAME] [--act progress] [--act hello] [--hello-by-rule] [--hello-quiet to-the-lamp] [--rules] [--act attention] [--attention-next] [--rule-decides KIND[;KIND...]] [--gate] [--addons] [--act addon] [--images MODEL [--sight-file ABSOLUTE_PATH]]";
+const USAGE: &str = "usage: lamp-policy --key-file ABSOLUTE_PATH --log-dir ABSOLUTE_DIR [--endpoint URL] [--model NAME] [--deadline-ms N] [--hedge-after-ms N] [--bus-root ABSOLUTE_DIR] [--progress] [--hello] [--utc-offset-minutes N | --zone system|NAME] [--act progress] [--act hello] [--hello-by-rule] [--hello-quiet to-the-lamp] [--rules] [--act attention] [--attention-next] [--rule-decides KIND[;KIND...]] [--gate] [--gate-by-rule] [--addons] [--act addon] [--images MODEL [--sight-file ABSOLUTE_PATH]]";
 const HELP: &str = "The lamp's policy, in shadow mode: judges whether each thing the voice hears was said to\n\
 the lamp, publishes the decision on the bus (policy/decisions) and writes it down. Nothing\n\
 acts on it. See docs/policy.md.\n\
@@ -95,6 +95,12 @@ acts on it. See docs/policy.md.\n\
   --gate         also answer a skill that asks (skills/ask) whether the lamp may say hello, tell\n\
                  news or start something itself, with the hello question or a moment question\n\
                  of its own: the decision names the ask. Needs --hello and --act hello\n\
+  --gate-by-rule  decide every skill's ask by the rules alone, with no model asked (the core
+                 loop, #9152): never while anyone talks, the person's quiet hours and focus windows
+                 (goals/state) for anything but a reminder they set, the nudge budget (1 an hour and
+                 6 a day unless goals/set changes it, every source counted), the kept rules with
+                 --rules, then the rule. The goals are kept in --log-dir and changed on goals/set.
+                 Needs --gate. Off unless set\n\
   --images       also ask MODEL (typesafe/jev-1.14 takes pictures) each attention question twice at once,\n\
                  without the eyes' newest frame and with it and six questions about it, and write both\n\
                  to pictures-YYYY-MM-DD.jsonl. Shadow; the decision never waits for it. A frame is sent\n\
@@ -137,6 +143,9 @@ struct Arguments {
     rules: bool,
     /// Skills' asks are answered (`--gate`, #939): off unless set.
     gate: bool,
+    /// Skills' asks are decided by the rules alone (`--gate-by-rule`,
+    /// #9152): off unless set.
+    gate_by_rule: bool,
     /// Add-ons' says are answered (`--addons`, #2530 part 2), and act
     /// (`--act addon`): off unless set.
     addons: bool,
@@ -167,6 +176,7 @@ fn parse(arguments: impl Iterator<Item = String>) -> Result<Option<Arguments>, S
     let mut hello_by_rule = false;
     let mut zone = None;
     let mut gate = false;
+    let mut gate_by_rule = false;
     let (mut addons, mut act_addon) = (false, false);
     let mut attention_next = false;
     let mut rule_decides: Option<Vec<lamp_policy::replay::Kind>> = None;
@@ -185,6 +195,7 @@ fn parse(arguments: impl Iterator<Item = String>) -> Result<Option<Arguments>, S
             || option == "--addons"
             || option == "--attention-next"
             || option == "--hello-by-rule"
+            || option == "--gate-by-rule"
         {
             let flag = match option.as_str() {
                 "--progress" => &mut progress,
@@ -193,6 +204,7 @@ fn parse(arguments: impl Iterator<Item = String>) -> Result<Option<Arguments>, S
                 "--attention-next" => &mut attention_next,
                 "--addons" => &mut addons,
                 "--hello-by-rule" => &mut hello_by_rule,
+                "--gate-by-rule" => &mut gate_by_rule,
                 _ => &mut gate,
             };
             if std::mem::replace(flag, true) {
@@ -324,6 +336,9 @@ fn parse(arguments: impl Iterator<Item = String>) -> Result<Option<Arguments>, S
     if hello_by_rule && !hello {
         return Err("--hello-by-rule needs --hello".into());
     }
+    if gate_by_rule && !gate {
+        return Err("--gate-by-rule needs --gate".into());
+    }
     if hello_quiet.is_some() && !hello {
         return Err("--hello-quiet needs --hello".into());
     }
@@ -364,6 +379,7 @@ fn parse(arguments: impl Iterator<Item = String>) -> Result<Option<Arguments>, S
         act_attention,
         rules,
         gate,
+        gate_by_rule,
         addons,
         act_addon,
         attention_next,
@@ -401,6 +417,9 @@ fn questions(arguments: &Arguments) -> String {
     }
     if arguments.gate {
         said.push_str(" gate=true");
+    }
+    if arguments.gate_by_rule {
+        said.push_str(" gate_by_rule=true");
     }
     if arguments.addons {
         said.push_str(" addons=true");
@@ -517,8 +536,21 @@ fn run(arguments: &Arguments) -> io::Result<()> {
         // Answering skills, the moment question too, with a judge of its
         // own (#939).
         Some(if arguments.gate {
+            // `LAMP_REMINDER_WAITS_FOR_POLICY=on`: a reminder the person set
+            // is held only until a natural pause (`moment::REMINDER_QUIET`).
+            let reminder_at_a_pause = std::env::var(moment::REMINDER_AT_A_PAUSE_ENVIRONMENT)
+                .is_ok_and(|value| value == "on");
+            if reminder_at_a_pause {
+                eprintln!(
+                    "lamp-policy: a reminder the person set is held only while the voice listens, thinks or speaks, or within {} s after it stopped or a line was heard; what the lamp starts itself waits for its 15 s of quiet ({})",
+                    moment::REMINDER_QUIET.as_secs(),
+                    moment::REMINDER_AT_A_PAUSE_ENVIRONMENT
+                );
+            }
             let options = moment::Options {
                 act_addon: arguments.act_addon,
+                by_rule: arguments.gate_by_rule,
+                reminder_at_a_pause,
                 ..moment::Options::new(arguments.deadline, local)
             };
             hello.with_moment(Moment::start(judge()?, options)?)
@@ -613,6 +645,7 @@ mod tests {
                 act_attention: false,
                 rules: false,
                 gate: false,
+                gate_by_rule: false,
                 addons: false,
                 act_addon: false,
                 attention_next: false,
@@ -643,6 +676,7 @@ mod tests {
                 act_attention: false,
                 rules: false,
                 gate: false,
+                gate_by_rule: false,
                 addons: false,
                 act_addon: false,
                 attention_next: false,

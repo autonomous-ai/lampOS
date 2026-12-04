@@ -40,6 +40,10 @@ use std::{
 /// commit this program was built from.
 pub const PRODUCT: &[(&str, &str)] = &[
     (
+        "lamp-bridge.service",
+        include_str!("../../../deploy/product/lamp-bridge.service"),
+    ),
+    (
         "lampos.target",
         include_str!("../../../deploy/product/lampos.target"),
     ),
@@ -141,6 +145,12 @@ pub const PRODUCT: &[(&str, &str)] = &[
     (
         "lamp-mood.service",
         include_str!("../../../deploy/product/lamp-mood.service"),
+    ),
+    // One snapshot of the moment for the other parts (#9154, docs/world.md);
+    // off unless set.
+    (
+        "lamp-world.service",
+        include_str!("../../../deploy/product/lamp-world.service"),
     ),
     // What the lamp sees for its skills (#6543, docs/seen.md); off unless
     // LAMP_SEEN_ACTIVITY=on. Before the eyes, whose frame link it keeps.
@@ -352,6 +362,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "lamp-apps-start.service",
     "lamp-body-port.service",
     "lamp-body.service",
+    "lamp-bridge.service",
     "lamp-cloud.service",
     "lamp-control.service",
     "lamp-controls.service",
@@ -389,6 +400,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "lamp-update.service",
     "lamp-voice.service",
     "lamp-waking.service",
+    "lamp-world.service",
 ];
 /// The existing recorder command: local bounded notes, never a cloud send.
 pub const EXIT_NOTE: &str = include_str!("../../../deploy/product/exit-note.conf");
@@ -457,13 +469,15 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     "sit-back",
     // Posture (#6543, the owner's call of 23 Nov, split from Sit back): V1's
     // posture reminder from the cloud's posture reading (`humans/posture`,
-    // lamp-seen's with `LAMP_SEEN_POSTURE=on`), a word naming the region.
+    // lamp-seen's with `LAMP_SEEN_POSTURE=on`, off in the product units since
+    // 30 Nov, the owner, so it is quiet), a word naming the region.
     // It shares the wellbeing nudges' function, not their hour (#8377).
     "posture",
     // The seen reactions (#6543): a line at a drink, eating, tiredness or
     // celebrating that lamp-seen saw, product skills by the owner's call
     // (c6957458843). Silent without the owner's yes: they read only
-    // `humans/doing_more`, said with `LAMP_SEEN_MORE_DOINGS=on`, and hear it
+    // `humans/doing_more`, said with `LAMP_SEEN_MORE_DOINGS=on` (off in the
+    // product units since 30 Nov, the owner and the boss, so they are quiet), and hear it
     // under the owner's desk-noticing yes, which covers them (the owner's
     // call, 23 Nov on #7668; `lamp_skills::SEEN_PRODUCT`). Their one function, `seen_remarks` (their
     // `[stop]`), is reached through `use_skill`.
@@ -813,6 +827,12 @@ pub const RESET_PLAN: &str = include_str!("../../setup/fixtures/reset-plan-produ
 /// build's is written over it. Add the new one first whenever the fixture
 /// changes; never remove one.
 pub const RESET_PLAN_SHIPPED: &[&str] = &[
+    "98cca37832887e063da6d23e7d5eb13fb761c22296759084f6f3dcb16fa5f96c", // #9438 + #9332: kit cleanup with the whole-person and voice-mark reset
+    "e44d3fb30c4903720e9d5a6a7e5bee940060e963b39411bf6de12aff5a173a2b", // #9438: independent kit flag and recovery debt
+    "a9ff85b4eccc9d7f4847f20b87061f674b506323eca876f6f85674d8b3968751", // #9418: developer-deployed apps
+    "91e48461f45bdabb369f074c4dfe2d0b7e35fa84e55f20da6686c38ecdf5e4d7", // #9418: incomplete developer change debt
+    "e59e2ebe2b6ff4559a240ef071dd4edb61010ed96a87d744c80a9f6722170461", // #7771: the voice's "that was weird" copies and sent turns' ids, the person's folder emptied whole
+    "708712a9ff9cdd238a5f9fb1b26c9a72778a4c2abcb3563e8dbde54def846fed", // #9211: lamp-peek's kept turns (monitor mode's words)
     "a8fe501bf0a9893b41378e47cbc8bccb76536b63a6f73237464276cfdbbf8285", // #8769: the owner's Auto update off mark
     "2b668599daeadaaf20562188b169326221e950b0e7da42e173c5866eaa5b787c", // #8708: the offline ring clips, each reminder's words as sound
     "f36f4b63210494cc8848061509c7b085996bfbf3154f2059c58111e0ad623d3c", // #7415: lamp-npu's state folder, its fetched models
@@ -1000,10 +1020,32 @@ pub const NAME_SERVERS_IMAGE: &str = r#"name_servers="1.1.1.1 8.8.8.8""#;
 /// gone, or `line` last when there is none; every other line kept. A file
 /// that holds it already comes back unchanged.
 pub fn resolvconf_fixed(now: Option<&str>, line: &str) -> String {
+    setting_fixed(now, "name_servers", line)
+}
+
+/// glibc's resolver options on every lamp, in any region: one second on a
+/// name server before the next (glibc's own is 5 s), two rounds, and each
+/// lookup starting at the next server. A dead first server, as a home
+/// router may hand out, then costs a lookup about a second, never the
+/// voice's 5 s first round (lamp-7271 on 3 Dec: 29 of 44 lines unanswered,
+/// each new connection about 6 s; none after). It names no server, so it
+/// sends no lookup anywhere it would not go already.
+pub const RESOLV_OPTIONS: &str = r#"resolv_conf_options="timeout:1 attempts:2 rotate""#;
+
+/// `/etc/resolvconf.conf` as [`resolvconf_fixed`] makes it, for
+/// [`RESOLV_OPTIONS`]'s `resolv_conf_options` line.
+pub fn resolvconf_options(now: Option<&str>) -> String {
+    setting_fixed(now, "resolv_conf_options", RESOLV_OPTIONS)
+}
+
+/// `now` with `line` in place of the first line that sets `key` (a
+/// `key`-prefixed one, so `name_servers` takes `name_servers_append` too)
+/// and any other one gone, or `line` last when there is none.
+fn setting_fixed(now: Option<&str>, key: &str, line: &str) -> String {
     let mut fixed = String::new();
     let mut placed = false;
     for kept in now.unwrap_or_default().lines() {
-        if kept.trim_start().starts_with("name_servers") {
+        if kept.trim_start().starts_with(key) {
             if !placed {
                 fixed.push_str(line);
                 fixed.push('\n');
@@ -1023,11 +1065,15 @@ pub fn resolvconf_fixed(now: Option<&str>, line: &str) -> String {
 
 /// systemd-timesyncd's drop-in, on a lamp the backend places in China only
 /// (#6256, #6414): Debian's pool, then servers that answer in China.
-/// `FallbackNTP`, never `NTP=`, so a server the network gives still comes
-/// first; timesyncd moves on in seconds from one that does not answer.
+/// `FallbackNTP`, never `NTP=`, so an `NTP=` set elsewhere still comes
+/// first; timesyncd moves on in seconds from one that does not answer. Its
+/// first `FallbackNTP=` is empty, a reset: timesyncd adds each drop-in's
+/// names to the list before it (#8874's [`FAST_TIME_PATH`] sorts first), so
+/// without it a lamp in China would wait on the anycast servers first.
 pub const TIMESYNCD_PATH: &str = "/etc/systemd/timesyncd.conf.d/lampos.conf";
 pub const TIMESYNCD: &str = "# lamp-update region (#6256): time servers that answer in China, on a lamp placed there.\n\
 [Time]\n\
+FallbackNTP=\n\
 FallbackNTP=0.debian.pool.ntp.org 1.debian.pool.ntp.org ntp.aliyun.com ntp.tencent.com cn.pool.ntp.org\n";
 
 /// The region file lamp-cloud keeps from the ping's reply (#6414), `CN` or
@@ -1079,7 +1125,8 @@ pub fn body_port(
 /// in [`RESOLVCONF_PATH`] and [`TIMESYNCD`] written. Anything else, or a
 /// missing or unreadable file: the lamp's fallback is left as it is, but
 /// a [`NAME_SERVERS`] line goes back to [`NAME_SERVERS_IMAGE`] and the
-/// drop-in is removed. `resolvconf -u` and `systemctl try-restart
+/// drop-in is removed. In every region, [`RESOLV_OPTIONS`] is kept in
+/// [`RESOLVCONF_PATH`] too. `resolvconf -u` and `systemctl try-restart
 /// systemd-timesyncd` run only after a change; one that fails is said.
 /// Run by install and by `lamp-region.service` (at boot, and on each
 /// change of the region file through `lamp-region.path`).
@@ -1105,8 +1152,10 @@ pub fn region_servers(
             } else {
                 ours.then_some(NAME_SERVERS_IMAGE)
             };
-            let fixed = line.map(|line| resolvconf_fixed(now.as_deref(), line));
-            if let Some(fixed) = fixed.filter(|fixed| now.as_deref() != Some(fixed)) {
+            let servers = line.map(|line| resolvconf_fixed(now.as_deref(), line));
+            // The options on every lamp, whatever its region.
+            let fixed = resolvconf_options(servers.as_deref().or(now.as_deref()));
+            if now.as_deref() != Some(fixed.as_str()) {
                 put(root, RESOLVCONF_PATH, fixed.as_bytes(), 0o644, changed)?;
                 if let Err(why) = host.refresh(&["resolvconf", "-u"]) {
                     say(&format!("resolvconf -u: {why}"));
@@ -1174,6 +1223,69 @@ pub fn sysstat_quiet(
         && let Err(why) = host.refresh(&["systemctl", "daemon-reload"])
     {
         say(&format!("systemctl daemon-reload: {why}"));
+    }
+    Ok(())
+}
+
+/// The first time sync (#8874): timesyncd's fallback servers and its retry,
+/// a drop-in that sorts before the region's ([`TIMESYNCD_PATH`]), whose
+/// empty `FallbackNTP=` resets the list, so a lamp placed in China takes
+/// that one's servers alone and keeps this retry. Anycast servers
+/// first, which answered every query on lamp-e82d where Debian's pool
+/// missed some (each miss a 10 s wait), Debian's pool after them; `FallbackNTP`,
+/// never `NTP=`, so an `NTP=` set elsewhere still comes first. A retry of
+/// 5 s, not timesyncd's 30, while no server is reached: a lamp without
+/// systemd-networkd is not told when its link comes up.
+pub const FAST_TIME_PATH: &str = "/etc/systemd/timesyncd.conf.d/00-lampos-time.conf";
+pub const FAST_TIME: &str = "# lamp-update (#8874): a fast first time sync: anycast servers first, Debian's pool after, and a short retry.\n\
+[Time]\n\
+FallbackNTP=time.cloudflare.com time.windows.com time.google.com 0.debian.pool.ntp.org 1.debian.pool.ntp.org\n\
+ConnectionRetrySec=5\n";
+
+/// dhcpcd's exit hook (#8874), sourced by `dhcpcd-run-hooks` after its own:
+/// a lease while the clock is not yet synchronized restarts timesyncd, which
+/// then asks at once instead of at its next retry. Debian's own timesyncd
+/// hook restarts it only when the lease names NTP servers, which a home's
+/// router seldom does.
+pub const LEASE_HOOK_PATH: &str = "/etc/dhcpcd.exit-hook";
+pub const LEASE_HOOK: &str = "# lamp-update (#8874): a lease before the first time sync asks for the time at once.\n\
+case \"$reason\" in\n\
+BOUND|REBOOT|RENEW|REBIND|BOUND6|REBOOT6)\n\
+\t[ -e /run/systemd/timesync/synchronized ] || systemctl try-restart --no-block systemd-timesyncd.service || :\n\
+\t;;\n\
+esac\n";
+/// The first line that marks [`LEASE_HOOK_PATH`] as this program's.
+const LEASE_HOOK_MARK: &str = "# lamp-update (#8874)";
+
+/// [`FAST_TIME`] and [`LEASE_HOOK`] written (#8874), 0644. An exit hook that
+/// is not this program's is left as it is and said, never replaced. After a
+/// change of the drop-in, `systemctl try-restart systemd-timesyncd` (one that
+/// fails is said; one not running is left so). Run by install and by
+/// `lamp-region.service` at boot, as [`sysstat_quiet`] is, so a lamp in a
+/// home gets them on its first boot after a round.
+pub fn fast_time_sync(
+    root: &Path,
+    host: &mut dyn Host,
+    changed: &mut Vec<String>,
+    say: &mut dyn FnMut(&str),
+) -> Result<(), String> {
+    let wrote = changed.len();
+    put(root, FAST_TIME_PATH, FAST_TIME.as_bytes(), 0o644, changed)?;
+    if changed.len() > wrote
+        && let Err(why) = host.refresh(&["systemctl", "try-restart", "systemd-timesyncd"])
+    {
+        say(&format!("systemctl try-restart systemd-timesyncd: {why}"));
+    }
+    match fs::read_to_string(on(root, LEASE_HOOK_PATH)) {
+        Ok(text) if !text.starts_with(LEASE_HOOK_MARK) => {
+            say(&format!(
+                "{LEASE_HOOK_PATH} is not lamp-update's: left as it is, so a lease does not hurry the first time sync"
+            ));
+        }
+        Err(error) if error.kind() != io::ErrorKind::NotFound => {
+            return Err(format!("{LEASE_HOOK_PATH}: {error}"));
+        }
+        _ => put(root, LEASE_HOOK_PATH, LEASE_HOOK.as_bytes(), 0o644, changed)?,
     }
     Ok(())
 }
@@ -2170,9 +2282,10 @@ pub fn install(
         .chain([(TMPFILES_PATH.to_owned(), TMPFILES.as_bytes())])
         .collect();
     if !state.systemd_owed
-        && for_systemd
-            .iter()
-            .any(|(path, bytes)| fs::read(config.on(path)).map_or(true, |now| now != *bytes))
+        && (crate::developer::Paths::under(&config.root).needs_reconcile()
+            || for_systemd
+                .iter()
+                .any(|(path, bytes)| fs::read(config.on(path)).map_or(true, |now| now != *bytes)))
     {
         state.systemd_owed = true;
         save(&records, &state).map_err(|why| format!("{UNITS_NOT_WRITTEN}: {why}"))?;
@@ -2183,6 +2296,9 @@ pub fn install(
         put(&config.root, path, bytes, 0o644, &mut changed)
             .map_err(|why| format!("units not all written: {why}"))?;
     }
+    crate::developer::Paths::under(&config.root)
+        .reconcile()
+        .map_err(|error| format!("developer wiring: {error}"))?;
     // The tmpfiles are install's, recorded as the settings are, so a
     // build's newer tmpfiles reach this lamp (#1680, crate::apply).
     state.settings.insert(
@@ -2370,6 +2486,9 @@ pub fn install(
     }
     if let Err(why) = sysstat_quiet(&config.root, host, &mut changed, say) {
         say(&format!("sysstat's drop-ins: {why}"));
+    }
+    if let Err(why) = fast_time_sync(&config.root, host, &mut changed, say) {
+        say(&format!("the first time sync's files: {why}"));
     }
     // What sysstat already kept (#7254), as the boot run and a round
     // remove it; each file is said as it goes, and none left runs nothing.

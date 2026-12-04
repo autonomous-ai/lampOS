@@ -35,8 +35,9 @@ ProtectSystem=strict
 # restart and shutdown (#3697), which then run systemctl and systemd-run; the owner's face expressions
 # and room sounds yeses from the app (#5500, root:lampos 0640 in the 0750 folder lampos.conf makes),
 # and after a new room sounds yes lamp-ears' try-restart under the same lock; the privacy light's look
-# from the app (#8696, root's 0600 in the 0700 light folder lampos.conf makes), only from lamp-cloud.
-ReadWritePaths=/etc /run/lampos-bus -/var/lib/lampos-update -/var/lib/lampOS/consent -/var/lib/lampOS/light
+# from the app (#8696, root's 0600 in the 0700 light folder lampos.conf makes), only from lamp-cloud; the
+# dev monitor's kept turns (#9211, lamp-peek's StateDirectory), removed at the owner's Off once lamp-peek stopped.
+ReadWritePaths=/etc /run/lampos-bus -/var/lib/lampos-update -/var/lib/lampOS/consent -/var/lib/lampOS/light -/var/lib/lampos-peek
 ProtectHome=yes
 PrivateTmp=yes
 PrivateNetwork=yes

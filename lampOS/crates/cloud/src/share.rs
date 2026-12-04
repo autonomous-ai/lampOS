@@ -355,6 +355,134 @@ fn plain(why: String) -> String {
     }
 }
 
+/// The packer's refusals (`lamp_skills::package::pack`, as a preview's copy
+/// meets them) that have words of the packer's own, in those words and in
+/// Vietnamese (Twelve's P3 on #8670); the first that fits is taken. `{}`
+/// stands for what a line names, kept as the packer said it: a skill's
+/// name, a path, or words that are not the packer's (the loader's reason,
+/// the system's error, the reader's reason). The loader's reasons keep
+/// their own words, but for the two a copy meets because a shared skill is
+/// made here no more (`made: here` taken out): a skill started by its own
+/// words. The four made rules are `lamp_skills::Skill::made_refuses`'s. The
+/// told-only refusal is not here: it refuses the preview itself
+/// ([`SPEAKS_ON_ITS_OWN_VI`]).
+const PACK_REFUSED_VI: [(&str, &str); 16] = [
+    (
+        "not packed: skill.toml needs a trigger or a tool, and at least one [[do]]",
+        "chưa đóng gói được: skill.toml cần một trigger hoặc một tool, và ít nhất một [[do]]",
+    ),
+    (
+        "not packed: asks are the phrases that call the skill's tool with nothing: a skill with a tool and no choice or flag",
+        "chưa đóng gói được: asks là những câu gọi tool của kỹ năng mà không kèm gì: chỉ dành cho kỹ năng có tool, không có choice hay flag",
+    ),
+    (
+        "not packed: read: query is only words to search for, never an order or \"latest\": files and mail come newest first, so leave query out to read the latest",
+        "chưa đóng gói được: read: query chỉ là những từ để tìm, không bao giờ là một yêu cầu sắp xếp hay \"latest\": tệp và thư luôn đến theo thứ tự mới nhất trước, nên hãy bỏ query để đọc những mục mới nhất",
+    ),
+    (
+        "not packed: a {field} is filled in a note only: say = { note = \"... {field} ...\" }",
+        "chưa đóng gói được: một {field} chỉ được điền trong note: say = { note = \"... {field} ...\" }",
+    ),
+    (
+        "not packed: a note's braces are one {field} that every trigger running it tests as a number with above, below or rise; any other brace is said as written",
+        "chưa đóng gói được: dấu ngoặc nhọn trong note chỉ là một {field} mà mọi trigger chạy nó đều kiểm tra như một số bằng above, below hoặc rise; mọi dấu ngoặc nhọn khác được nói nguyên văn",
+    ),
+    (
+        "not packed: a task's words: one plain sentence of at most 120 characters, read back whole to the owner for their yes",
+        "chưa đóng gói được: lời của một task: một câu đơn giản, tối đa 120 ký tự, được đọc lại trọn vẹn cho chủ đèn để họ đồng ý",
+    ),
+    (
+        "not packed: {} is a core skill: it comes with the lamp (lamp-update install), never as a package",
+        "chưa đóng gói được: {} là kỹ năng lõi: nó đi kèm với đèn (lamp-update install), không bao giờ là một gói",
+    ),
+    (
+        "not packed: {}'s skill.toml says no version: a package carries one, as version = \"1.0.0\"",
+        "chưa đóng gói được: skill.toml của {} không ghi phiên bản: một gói phải có phiên bản, như version = \"1.0.0\"",
+    ),
+    // The loader's other reasons, and skill.toml unread: their words kept.
+    ("not packed: {}", "chưa đóng gói được: {}"),
+    // Before the lines that end as a path's do: the reader's reason after
+    // it may end the same way.
+    (
+        "{}: packed, then not read back: {}",
+        "{}: đã đóng gói, rồi không đọc lại được: {}",
+    ),
+    ("{}: a name that is not UTF-8", "{}: tên không phải UTF-8"),
+    (
+        "{}: a link: a skill is plain files and folders",
+        "{}: là một liên kết: kỹ năng chỉ gồm tệp và thư mục thường",
+    ),
+    (
+        "{}: a skill's paths are at most 4 parts of letters, digits, -, _ and ., none beginning with a dot",
+        "{}: đường dẫn trong kỹ năng có tối đa 4 phần, gồm chữ cái, chữ số, -, _ và ., không phần nào bắt đầu bằng dấu chấm",
+    ),
+    ("{}: not a plain file", "{}: không phải tệp thường"),
+    (
+        "{}: changed while it was read: not the file its folder listed",
+        "{}: đã thay đổi trong lúc đọc: không còn là tệp mà thư mục của nó đã liệt kê",
+    ),
+    (
+        "more than 512 files or 16777216 bytes: too big for a skill",
+        "hơn 512 tệp hoặc 16777216 byte: quá lớn cho một kỹ năng",
+    ),
+];
+
+/// `line` in Vietnamese when it is in the words of `english`: each `{}`
+/// there stands for what the line names, put in the same place of
+/// `vietnamese`. None when the line is in other words.
+fn reworded(line: &str, english: &str, vietnamese: &str) -> Option<String> {
+    let mut words = english.split("{}");
+    let mut rest = line.strip_prefix(words.next()?)?;
+    let mut named = Vec::new();
+    let mut words = words.peekable();
+    while let Some(fixed) = words.next() {
+        if words.peek().is_some() {
+            let (part, after) = rest.split_once(fixed)?;
+            named.push(part);
+            rest = after;
+        } else {
+            named.push(rest.strip_suffix(fixed)?);
+            rest = "";
+        }
+    }
+    if !rest.is_empty() {
+        return None;
+    }
+    let mut said = vietnamese.split("{}");
+    let mut line = said.next()?.to_owned();
+    for (part, fixed) in named.into_iter().zip(said) {
+        line.push_str(part);
+        line.push_str(fixed);
+    }
+    Some(line)
+}
+
+/// A preview's `pack_refused` in the owner's `language`, as [`in_language`]
+/// gives share's own lines: for `vi`, the packer's refusal in Vietnamese
+/// ([`PACK_REFUSED_VI`]); for any other language, or a line in none of its
+/// words, as the packer said it.
+fn pack_refused_in(why: String, language: &str) -> String {
+    if language != "vi" {
+        return why;
+    }
+    PACK_REFUSED_VI
+        .iter()
+        .find_map(|(english, vietnamese)| reworded(&why, english, vietnamese))
+        .unwrap_or(why)
+}
+
+/// The package `pack` wrote at `tar`, read whole, or why not: an error of
+/// its own on Send and in a preview alike, never the packer's refusal (the
+/// Reviewer-lead on #8670).
+fn packed_bytes(tar: &Path) -> Result<Vec<u8>, String> {
+    // A test's seam (`tests::TAR_GONE`): the package gone before it is read.
+    #[cfg(test)]
+    if tests::TAR_GONE.with(std::cell::Cell::get) {
+        let _ = fs::remove_file(tar);
+    }
+    fs::read(tar).map_err(|error| format!("the package: {error}"))
+}
+
 /// The package of the skill in `folder`, as the Store takes it: its own
 /// files, `made: here` taken out, packed unsigned in a fresh folder under
 /// `scratch` that is removed after, whatever happens. Its file name and
@@ -365,7 +493,7 @@ pub fn pack(folder: &Path, scratch: &Path) -> Result<(String, Vec<u8>), String> 
     let packed = (|| {
         let copy = prepared(folder, &work)?;
         let tar = lamp_skills::package::pack(&copy, &work.join("out")).map_err(plain)?;
-        let bytes = fs::read(&tar).map_err(|error| format!("the package: {error}"))?;
+        let bytes = packed_bytes(&tar)?;
         let file_name = tar
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
@@ -446,20 +574,28 @@ fn shown(copy: &Path) -> Result<Vec<Value>, String> {
 /// one copy of `folder` taken once: a skill made again while they are read
 /// can't pair one skill's text with another's package (Mobile's P2 on
 /// #4965). `copied` runs right after the copy is taken (a test's seam).
+/// The files are read as they are, before the package is tried (#8629): a
+/// skill the Store's packer refuses (a made skill started only by its own
+/// words, with no trigger or tool) still shows its files, and the refusal
+/// comes back in the SHA-256's place, for the preview to say. Only the
+/// packer's refusal does: a package it wrote that can't be read back is
+/// this read's own error, as it is the send's ([`packed_bytes`]).
 pub(crate) fn seen(
     folder: &Path,
     scratch: &Path,
     copied: impl FnOnce(),
-) -> Result<(String, Vec<Value>), String> {
+) -> Result<(Result<String, String>, Vec<Value>), String> {
     let work = scratch.join(format!("lamp-seen-{}", std::process::id()));
     let _ = fs::remove_dir_all(&work);
     let read = (|| {
         let copy = prepared(folder, &work)?;
         copied();
         let files = shown(&copy)?;
-        let tar = lamp_skills::package::pack(&copy, &work.join("out")).map_err(plain)?;
-        let bytes = fs::read(&tar).map_err(|error| format!("the package: {error}"))?;
-        Ok((lamp_skills::package::sha256_hex(&bytes), files))
+        let packed = match lamp_skills::package::pack(&copy, &work.join("out")) {
+            Ok(tar) => Ok(lamp_skills::package::sha256_hex(&packed_bytes(&tar)?)),
+            Err(why) => Err(plain(why)),
+        };
+        Ok((packed, files))
     })();
     let _ = fs::remove_dir_all(&work);
     read
@@ -698,7 +834,11 @@ pub const CHANGED: &str = "the skill changed since you looked: look again before
 /// nothing is sent: `{"preview": {"name", "sha256", "files": [{"path",
 /// "text"}]}}`, the text exactly as it would leave and the SHA-256 of the
 /// package it would be, both from one copy of the skill, for the app to
-/// show before Send. A send must name
+/// show before Send. The files are read as they are (#8629): a skill the
+/// Store's packer refuses still shows them, with `"sha256": null` and the
+/// refusal in `pack_refused`, in the owner's language
+/// ([`pack_refused_in`]); a package it wrote that can't be read back fails
+/// the preview, as it fails a send. A send must name
 /// that same SHA-256, so the lamp sends only the bytes the owner saw: none,
 /// [`NOT_SEEN`]; another, as when the skill was made again since,
 /// [`CHANGED`] (the Reviewer-lead's P2 on #4948). The package carries no
@@ -716,9 +856,22 @@ pub fn share(
     let visibility = visibility(data)?;
     let folder = shareable(places, &name)?;
     if data.get("preview").and_then(Value::as_bool) == Some(true) {
-        let (sha256, files) =
+        let (packed, files) =
             seen(&folder, scratch, || {}).map_err(|why| in_language(why, language))?;
-        let mut preview = json!({"name": name, "sha256": sha256, "files": files});
+        let mut preview = json!({"name": name, "files": files});
+        // The files as they are, whatever the Store's packer says of them
+        // (#8629): refused, the preview still shows them, says why, and
+        // names no package, so a send is refused as before. The told-only
+        // refusal is the owner's own rule, not the packer's shape (#8610):
+        // it refuses the preview too, in the owner's plain line.
+        match packed {
+            Ok(sha256) => preview["sha256"] = json!(sha256),
+            Err(why) if why == SPEAKS_ON_ITS_OWN => return Err(in_language(why, language)),
+            Err(why) => {
+                preview["sha256"] = Value::Null;
+                preview["pack_refused"] = json!(pack_refused_in(why, language));
+            }
+        }
         // The mode the owner named, and the lamp's line for it in the
         // owner's language, to be read before the yes; none named, none
         // said and none picked for the owner (#5209).

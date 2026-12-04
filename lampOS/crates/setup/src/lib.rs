@@ -5,6 +5,7 @@ pub mod first_volume;
 pub mod history_forget;
 pub mod http;
 pub mod keys;
+pub mod kit;
 pub mod light;
 pub mod parts;
 pub mod recover;

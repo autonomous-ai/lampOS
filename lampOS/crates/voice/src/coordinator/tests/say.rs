@@ -37,6 +37,8 @@ struct Test {
     answered: mpsc::Receiver<Answer>,
     /// The news the last turn ended with as heard (#1390).
     heard: Vec<String>,
+    /// The skill of the say the last turn answered `spoken` (#8773).
+    spoken: Option<String>,
 }
 
 impl Test {
@@ -48,6 +50,11 @@ impl Test {
 
     /// As [`Self::new`], the written turn saying `written`.
     fn writing(written: &str) -> Self {
+        Self::writing_for("reminders", written)
+    }
+
+    /// As [`Self::writing`], the say asked by `skill`.
+    fn writing_for(skill: &str, written: &str) -> Self {
         let directory = SessionDirectory::create().unwrap();
         let (channels, peer) = pair(&directory, "speaker");
         let (mut provider, mut provider_peer) = pair(&directory, "provider");
@@ -63,7 +70,7 @@ impl Test {
         owner
             .set_admission(now(), AdmissionState::OpenUntil(until))
             .unwrap();
-        let (ticket, answered) = crate::say::ticket_for_test("reminders");
+        let (ticket, answered) = crate::say::ticket_for_test(skill);
         let mut reply = None;
         let mut queue = VecDeque::new();
         let mut trace = SessionState::default();
@@ -117,6 +124,7 @@ impl Test {
             cursor: 0,
             answered,
             heard: Vec::new(),
+            spoken: None,
         }
     }
 
@@ -253,11 +261,61 @@ impl Test {
         self.speaker
             .publish_speaker_snapshot(self.snapshot)
             .unwrap();
-        current.answer_say(&self.pending, self.snapshot);
+        self.spoken = current.answer_say(&self.pending, self.snapshot);
         self.heard = current.heard_news(&self.pending, self.snapshot);
         self.reply = None;
         true
     }
+}
+
+/// #8773 (`LAMP_AIR_FACTS` with `LAMP_SKILL_SAY_WAITS`): a say answered
+/// `spoken` names its skill as its turn ends; the Stuffy air skill's tells
+/// the provider workers the air's note is told, with both switches on, and
+/// no other skill's does, nor one cut short. With either switch off it tells
+/// nothing: `LAMP_AIR_FACTS` alone, on in the product, is today's.
+#[test]
+fn only_the_stuffy_air_skills_line_said_whole_tells_the_air_told() {
+    for (skill, tells) in [
+        (crate::air_told::SKILL, true),
+        ("posture", false),
+        ("reminders", false),
+    ] {
+        let mut test = Test::writing_for(skill, "Suggest a window.");
+        let first = test.generation(17);
+        test.provider_complete();
+        test.accept(&first, 240);
+        test.retire(&first);
+        assert!(test.finish_if_settled());
+        assert_eq!(test.answered.try_recv(), Ok(Answer::Done(Outcome::Spoken)));
+        assert_eq!(test.spoken.as_deref(), Some(skill));
+        assert_eq!(
+            tells_air_said(true, true, test.spoken.as_deref()),
+            tells,
+            "{skill}"
+        );
+        for (air_facts, skill_say_waits) in [(true, false), (false, true), (false, false)] {
+            assert!(
+                !tells_air_said(air_facts, skill_say_waits, test.spoken.as_deref()),
+                "{skill}: {air_facts} {skill_say_waits}"
+            );
+        }
+    }
+    let mut cut = Test::writing_for(crate::air_told::SKILL, "Suggest a window.");
+    let first = cut.generation(17);
+    cut.accept(&first, 120);
+    cancel_reply(
+        &mut cut.owner,
+        &mut cut.reply,
+        &mut cut.trace,
+        "user_interrupted",
+    )
+    .unwrap();
+    assert!(matches!(
+        cut.answered.try_recv(),
+        Ok(Answer::Done(Outcome::Dropped(_)))
+    ));
+    assert_eq!(cut.spoken, None, "cut short: nothing to tell");
+    assert!(!tells_air_said(true, true, None));
 }
 
 /// Two generations, each accepted and retired, then the provider's
@@ -1903,7 +1961,7 @@ fn the_ring_prepares_no_frame_for_a_skill_sound() {
     let origin = reply.as_ref().unwrap().notice.origin();
     assert_eq!(origin, SpeechOrigin::SkillSound);
     let mut ring = crate::choreography::RingChoreographer::new(40).unwrap();
-    tell_ring_of_turn(&mut ring, Some(origin));
+    tell_ring_of_turn(&mut ring, Some(origin), false, false);
     assert!(ring.prepare(&mut owner, now()).unwrap().is_none());
     assert!(ring.prepare(&mut owner, now()).unwrap().is_none());
 }
@@ -1943,6 +2001,8 @@ fn an_exact_line_is_shown_speaking_with_its_own_level() {
         &mut out,
         owner.snapshot(now()).unwrap(),
         Some(origin),
+        false,
+        false,
         monotonic_us(),
     );
     let message = bus.latest(lamp_msgs::VoiceState::TOPIC).unwrap().unwrap();
@@ -1953,11 +2013,120 @@ fn an_exact_line_is_shown_speaking_with_its_own_level() {
     let _ = std::fs::remove_dir_all(&folder);
     // Told as the loop tells it: a frame, and another later in the line.
     let mut ring = crate::choreography::RingChoreographer::new(40).unwrap();
-    tell_ring_of_turn(&mut ring, Some(origin));
+    tell_ring_of_turn(&mut ring, Some(origin), false, false);
     assert!(ring.prepare(&mut owner, now()).unwrap().is_some());
     // Played, the line's own level is what the speaking face follows.
     let _played = play_sound(&mut owner, &mut reply, &mut pending, &mut trace, 2);
     assert!(reply.as_ref().unwrap().voice_level > 0);
+}
+
+/// #8875: a line the detector opened, as the loop tells `voice/state` of
+/// it with `LAMP_SIMPLE_CALL`: resting while it has no call, listening from
+/// the tick lamp-name's rising comes, and never back to resting for that
+/// line; the ring shows no frame while it is held. Off, listening at once.
+#[test]
+fn a_detector_line_is_said_on_voice_state_only_from_its_call() {
+    let folder = std::env::temp_dir().join(format!("lamp-voice-quiet-line-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let bus = lamp_bus::Bus::new(&folder).unwrap();
+    let mut out = crate::bus_out::BusOut::on(&bus).unwrap();
+    let mut owner = resting_owner();
+    let turn = owner.admit(now(), AdmittedInput::NewTurn).unwrap().turn();
+    let began = monotonic_us();
+    let mut quiet = quiet_line::QuietLine::default();
+    quiet.began(turn, began, false);
+    let mut said = |quiet: &mut quiet_line::QuietLine,
+                    simple: bool,
+                    signs: quiet_line::Signs,
+                    snapshot: Snapshot| {
+        let held = quiet.holds(simple, Some(turn), signs, monotonic_us());
+        tell_voice_of_turn(&mut out, snapshot, None, held, false, monotonic_us());
+        bus.latest(lamp_msgs::VoiceState::TOPIC)
+            .unwrap()
+            .unwrap()
+            .parse::<lamp_msgs::VoiceState>()
+            .unwrap()
+            .state
+    };
+    let listening = owner.snapshot(now()).unwrap();
+    assert!(listening.input_active());
+    let none = quiet_line::Signs::default();
+    assert_eq!(
+        said(&mut quiet, false, none, listening),
+        lamp_msgs::Voice::Listening
+    );
+    assert_eq!(
+        said(&mut quiet, true, none, listening),
+        lamp_msgs::Voice::Resting
+    );
+    assert_eq!(
+        said(&mut quiet, true, none, listening),
+        lamp_msgs::Voice::Resting
+    );
+    let named = quiet_line::Signs {
+        name_began_us: Some(began + 300_000),
+        ..none
+    };
+    assert_eq!(
+        said(&mut quiet, true, named, listening),
+        lamp_msgs::Voice::Listening
+    );
+    assert_eq!(
+        said(&mut quiet, true, none, listening),
+        lamp_msgs::Voice::Listening
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+    // The ring as the loop tells it: no frame for a held line, the
+    // listening face once it is shown.
+    let mut ring = crate::choreography::RingChoreographer::new(40).unwrap();
+    tell_ring_of_turn(&mut ring, None, true, false);
+    assert!(ring.prepare(&mut owner, now()).unwrap().is_none());
+    tell_ring_of_turn(&mut ring, None, false, false);
+    let frame = ring.prepare(&mut owner, now()).unwrap().unwrap();
+    assert_eq!(frame.phase, crate::ring_wire::RingPhase::Listening);
+    assert!(!frame.listening);
+    // A call shown late (the first builder on #9042): the ring's face is
+    // the listening one, as for the head tap's "hm?", by the same gate.
+    let mut late = crate::choreography::RingChoreographer::new(40).unwrap();
+    tell_ring_of_turn(&mut late, None, false, true);
+    let frame = late.prepare(&mut owner, now()).unwrap().unwrap();
+    assert!(frame.listening);
+}
+
+/// #8773 beside #8875: the talk a skill's say waits out
+/// (`LAMP_SKILL_SAY_WAITS`) reads the phase the loop tells `voice/state`,
+/// the same pass (`voice_phase`). A line the detector opened, held by
+/// `LAMP_SIMPLE_CALL` until a call, is said resting there, so it opens no
+/// talk though the microphone takes it in; its call shows it, and the talk
+/// opens.
+#[test]
+fn a_held_line_opens_no_talk_until_its_call() {
+    let mut owner = resting_owner();
+    let turn = owner.admit(now(), AdmittedInput::NewTurn).unwrap().turn();
+    let began = monotonic_us();
+    let mut quiet = quiet_line::QuietLine::default();
+    quiet.began(turn, began, false);
+    let listening = owner.snapshot(now()).unwrap();
+    assert!(persons_turn(listening, None));
+    let mut talk = crate::say::Talk::default();
+    let mut open = |quiet: &mut quiet_line::QuietLine, signs: quiet_line::Signs| {
+        let held = quiet.holds(true, Some(turn), signs, monotonic_us());
+        talk.voice(
+            crate::bus_out::voice_of(voice_phase(listening, None, held, false)),
+            persons_turn(listening, None),
+            monotonic_us(),
+        );
+        talk.open()
+    };
+    let none = quiet_line::Signs::default();
+    assert!(!open(&mut quiet, none));
+    assert!(!open(&mut quiet, none));
+    let named = quiet_line::Signs {
+        name_began_us: Some(began + 300_000),
+        ..none
+    };
+    assert!(open(&mut quiet, named));
+    assert!(open(&mut quiet, none));
 }
 
 /// #2530 part 2, the first builder's 22:25: an add-on's quoted say is the
@@ -2335,4 +2504,106 @@ fn a_sleep_asked_aloud_over_queued_audio_cuts_it_and_the_person_may_speak_over_i
                 && row["owner"] == json!(line)
                 && row["superseded_by"] == json!(newer))
     );
+}
+
+/// `LAMP_REMINDER_WAITS_FOR_POLICY` (the first builder, 1 Dec 2026): while
+/// the Policy holds a due reminder (someone talking), it waits for its
+/// skill's say past the voice's 10 s.
+/// - Let go at a pause, the hold's start stands for a moment (Seventh on
+///   #9186: `Holds::held_since` keeps it through `GRANT_GRACE_US`), and the
+///   skill's ask, sent since, is taken.
+/// - With no ask by the end of the grace, the voice says it.
+/// - An ask read before the hold began, another reminder's, is never taken.
+/// - Talk that never pauses has it said by the voice at the 120 s cap.
+/// - With no live Policy, the voice's own 10 s, as before.
+/// - News never waits on the hold, and other says wait behind a held
+///   reminder only its own 10 s.
+#[test]
+fn a_reminder_the_policy_holds_waits_for_its_say_at_most_two_minutes() {
+    use crate::reminder_waits::POLICY_WAITS_AT_MOST_US;
+    use crate::say::{SKILL_WAITS_US, Says, Source};
+    let wait = |says: &mut Says, at: u64, policy: Option<u64>, held: &mut Option<(String, u64)>| {
+        for_skill_held(
+            Some(says),
+            Source::Schedule,
+            true,
+            "s/1/1",
+            None,
+            held,
+            (at, policy),
+        )
+    };
+    let mut idle = Says::idle_for_test();
+    let hold = Some(1_000);
+    // Held while someone talks: no fallback at 10 s, nor at a minute.
+    let mut held = None;
+    assert!(wait(&mut idle, 1_000, hold, &mut held).is_none());
+    assert!(wait(&mut idle, 1_000 + SKILL_WAITS_US, hold, &mut held).is_none());
+    assert!(wait(&mut idle, 60_000_000, hold, &mut held).is_none());
+    // Let go at 61 s: in the grace the hold's start stands, and the skill's
+    // ask, read since (at 140 s here), is taken.
+    let (mut says, answered) = Says::asking_for_test(Source::Schedule, "reminders", 200_000_000);
+    let ticket = wait(&mut says, 61_000_000, hold, &mut held)
+        .flatten()
+        .expect("the skill's say, taken");
+    ticket.answer(Outcome::Spoken);
+    assert_eq!(answered.try_recv(), Ok(Answer::Done(Outcome::Spoken)));
+    assert_eq!(held, None);
+    // Let go, and no ask by the end of the grace: the voice says it.
+    let mut held = None;
+    assert!(wait(&mut idle, 1_000, hold, &mut held).is_none());
+    assert!(matches!(
+        wait(&mut idle, 66_000_001, None, &mut held),
+        Some(None)
+    ));
+    // An ask read at 0, before the hold began at 0.5 s: another reminder's,
+    // never taken for this one.
+    let mut held = None;
+    let (mut older, _) = Says::asking_for_test(Source::Schedule, "reminders", 60_000_000);
+    assert!(
+        wait(&mut older, 1_000_000, Some(500_000), &mut held).is_none(),
+        "an ask from before the hold"
+    );
+    // Talk that never pauses: said by the voice at the cap.
+    let mut held = None;
+    assert!(wait(&mut idle, 1_000, hold, &mut held).is_none());
+    assert!(
+        wait(&mut idle, POLICY_WAITS_AT_MOST_US, hold, &mut held).is_none(),
+        "just under the cap"
+    );
+    assert!(matches!(
+        wait(&mut idle, 1_000 + POLICY_WAITS_AT_MOST_US, hold, &mut held),
+        Some(None)
+    ));
+    assert_eq!(held, None);
+    // No live Policy: the voice's own 10 s, as before.
+    assert!(wait(&mut idle, 1_000, None, &mut held).is_none());
+    assert!(matches!(
+        wait(&mut idle, 1_000 + SKILL_WAITS_US, None, &mut held),
+        Some(None)
+    ));
+    // News never waits on the Policy's hold.
+    let mut held = None;
+    let mut news = |at: u64, held: &mut Option<(String, u64)>| {
+        for_skill_held(
+            Some(&mut idle),
+            Source::Tasks,
+            true,
+            "t/1",
+            None,
+            held,
+            (at, hold),
+        )
+    };
+    assert!(news(1_000, &mut held).is_none());
+    assert!(matches!(
+        news(1_000 + SKILL_WAITS_US, &mut held),
+        Some(None)
+    ));
+    // Other says wait behind a held reminder only its own 10 s.
+    let held = Some(("s/1/1".to_owned(), 1_000));
+    assert!(!held_past_its_wait(&held, hold, SKILL_WAITS_US));
+    assert!(held_past_its_wait(&held, hold, 1_000 + SKILL_WAITS_US));
+    assert!(!held_past_its_wait(&held, None, 1_000 + SKILL_WAITS_US));
+    assert!(!held_past_its_wait(&None, hold, 1_000 + SKILL_WAITS_US));
 }

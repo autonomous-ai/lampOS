@@ -13,15 +13,19 @@ No frame and no voice ever reaches a skill, the bus or the model.
 
 It is behind `LAMP_SEEN_ACTIVITY` ([switches.md](switches.md)), off unless
 set. Its product unit is installed on every lamp and sets it on, with
-posture, the held sitting, the stand-up break and the more doings
-(#6543's switch-on; [The product unit](#the-product-unit)); nothing is
+the held sitting and the stand-up break (#6543's switch-on; [The product
+unit](#the-product-unit)); posture and the more doings are off there
+since 30 Nov, so the held sitting does nothing in the product until
+posture is on again (#9080, [The held sitting](#the-held-sitting)); nothing is
 sent before the owner's yes. Phase 1 and 1b make no server call. Phase 2
 (activity, below) sends frames only when the launcher also gives it the
 account (`--account`, `--key`); without them, **no frame leaves the
 lamp**.
 Phase 3, posture, sends a frame every 30 s only with its own sub-switch
-`LAMP_SEEN_POSTURE` on too, also off unless set and on in the product
-units ([Phase 3: posture](#phase-3-posture)).
+`LAMP_SEEN_POSTURE` on too, also off unless set, and off in the product
+units since 30 Nov (the product owner's call, 30 Nov: "take it off until we
+solve it")
+([Phase 3: posture](#phase-3-posture)).
 
 ## Phase 0: the rules
 
@@ -990,7 +994,12 @@ No new switch: it is in memory only, sends nothing, and runs only with
 
 The owner's rule (#6543, c6908160252), behind its own switch,
 `LAMP_SEEN_HOLDS_SITTING` (`on` exactly, off unless set, on in the product
-unit; [switches.md](switches.md)). In run 3 the face left
+unit; [switches.md](switches.md)). **In the product it does nothing
+since 30 Nov (#9079):** it needs posture's answers, and
+`LAMP_SEEN_POSTURE` is off there, so a sitting ends when the face is lost
+past the 120 s keep, as without it (the owner's option (a) on the
+Reviewer-lead's HOLD on #9079). lamp-seen says so at start; the hold
+comes back when posture is on again (#9080). In run 3 the face left
 view while the owner slumped, so posture was said once in seven and a half
 minutes. Held, the sitting goes on without the face while the pose
 model sees a close person (`hold.rs`):
@@ -1054,7 +1063,9 @@ model sees a close person (`hold.rs`):
   shows after an answer with no close person.
 - **Without posture** (`LAMP_SEEN_POSTURE` off) no pose answer ever comes,
   so a hold ends as soon as the face is lost, with no 45 s wait: nothing
-  changes.
+  changes. This is the product since 30 Nov (#9079); lamp-seen logs
+  `LAMP_SEEN_HOLDS_SITTING=on does nothing without LAMP_SEEN_POSTURE=on:
+  the sitting ends when the face is lost past the 120 s keep` at start.
 - **The journal:** `held sitting began: the gate open on a face`;
   `held sitting goes on (close person, shoulders 23% of width)` when it
   first holds the gate open and with each close answer then; `held sitting
@@ -1164,10 +1175,14 @@ read on these sockets.
 `lamp-update install` and carried by each build (`install::PRODUCT`; the
 binary is in `optional` in `deploy/package-binaries.json`, beside the
 other parts with a unit). It sets `LAMP_SEEN_ACTIVITY`,
-`LAMP_SEEN_POSTURE`, `LAMP_SEEN_HOLDS_SITTING`,
-`LAMP_SEEN_BREAK_IS_STANDING` and `LAMP_SEEN_MORE_DOINGS` on (#6543's
-switch-on; the voice's unit sets the first two, lamp-cloud's the first,
-for the owner's yes); `LAMP_SEEN_JOURNAL_LABELS` is in no unit. With
+`LAMP_SEEN_HOLDS_SITTING` and `LAMP_SEEN_BREAK_IS_STANDING` on (#6543's
+switch-on; the voice's unit and lamp-cloud's set the first, for the
+owner's yes); `LAMP_SEEN_POSTURE` is in no product unit since 30 Nov (the
+product owner's call, 30 Nov: "take it off until we solve it"), so no frame goes to the pose model, `humans/posture`
+is not said, and the held sitting does nothing (no pose answer shows a
+close person; it comes back with posture, #9080); `LAMP_SEEN_MORE_DOINGS` is in no product unit since 30 Nov (the owner and
+the boss: the four seen reactions made the lamp chatty, with false
+eat/yawn readings while talking), so `humans/doing_more` is not said; `LAMP_SEEN_JOURNAL_LABELS` is in no unit. With
 `LAMP_SEEN_ACTIVITY` unset (a drop-in, or another unit), it idles and
 touches nothing, and the eyes serve no link.
 

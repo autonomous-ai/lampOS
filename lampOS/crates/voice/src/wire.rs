@@ -27,6 +27,12 @@ pub enum Control {
     Authority {
         snapshot: Snapshot,
     },
+    /// Private boot-scoped ring hold for required-face capture. The worker
+    /// acknowledges the completed blank before capture may begin.
+    RingHold {
+        token: u64,
+        held: bool,
+    },
     ConnectReference {
         peer: BootId,
     },
@@ -46,6 +52,15 @@ pub enum Control {
     /// (`second_provider::link::Watch::ask`). Every other provider takes
     /// nothing from it. Never sent with the switch off.
     CheckLink,
+    /// The Stuffy air skill's own line about the air was said whole at
+    /// `at_us` (`LAMP_AIR_FACTS=on` with `LAMP_SKILL_SAY_WAITS=on`, #8773): a
+    /// provider worker counts the air's note as told then
+    /// (`air_told::AirTold::told`), so the model is not told for three hours
+    /// that it may suggest a window. Sent to the provider workers alone;
+    /// never with either switch off.
+    AirSaid {
+        at_us: u64,
+    },
     Stop,
 }
 
@@ -65,15 +80,18 @@ impl<'de> Deserialize<'de> for Control {
         #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
         enum StrictControl {
             Authority { snapshot: Snapshot },
+            RingHold { token: u64, held: bool },
             ConnectReference { peer: BootId },
             StartCapture {},
             ProviderOutputCapacity { through: u64 },
             NameGrant { grant: NameGrant },
             CheckLink {},
+            AirSaid { at_us: u64 },
             Stop {},
         }
         Ok(match StrictControl::deserialize(deserializer)? {
             StrictControl::Authority { snapshot } => Self::Authority { snapshot },
+            StrictControl::RingHold { token, held } => Self::RingHold { token, held },
             StrictControl::ConnectReference { peer } => Self::ConnectReference { peer },
             StrictControl::StartCapture {} => Self::StartCapture,
             StrictControl::ProviderOutputCapacity { through } => {
@@ -81,6 +99,7 @@ impl<'de> Deserialize<'de> for Control {
             }
             StrictControl::NameGrant { grant } => Self::NameGrant { grant },
             StrictControl::CheckLink {} => Self::CheckLink,
+            StrictControl::AirSaid { at_us } => Self::AirSaid { at_us },
             StrictControl::Stop {} => Self::Stop,
         })
     }
@@ -191,6 +210,11 @@ pub enum WorkerEvent {
     Ring {
         report: crate::ring_wire::RingFeedback,
     },
+    RingHeld {
+        token: u64,
+        held: bool,
+        finished_at_us: u64,
+    },
     DiagnosticsStarted {
         started: DiagnosticStarted,
     },
@@ -275,8 +299,9 @@ pub enum WorkerEvent {
         accepted_frames: usize,
         observed_at_us: u64,
     },
-    /// Successful physical drop/reset, including an empty old speech queue.
-    /// This never certifies playback completion or grants output authority.
+    /// Playback ledger epoch invalidated, including device loss without a
+    /// hardware discard. This does not prove physical stop, acoustic silence,
+    /// or playback completion, and grants no output authority.
     PlaybackClockReset {
         previous: QueuedRange,
         next_epoch: u64,
@@ -437,6 +462,12 @@ impl From<InteractionError> for PlaybackDiscardReason {
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MicrophoneFrame {
+    /// Blocks of this microphone epoch the capture worker's reopen hold
+    /// dropped since the frame before this one, with
+    /// `LAMP_VOICE_STALL_KEEPS_VOICE=on` (#9069): the coordinator counts them
+    /// as a gap's. Zero, and absent on the wire, otherwise.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub held_back: u64,
     pub epoch: u64,
     /// Changes on AEC reset; planned playback cancellation preserves frame sequence.
     pub dsp_epoch: u64,
@@ -1035,4 +1066,9 @@ mod privacy_receipt_tests {
                 .is_err()
         );
     }
+}
+
+/// Serde's skip for a count that is zero.
+fn is_zero(value: &u64) -> bool {
+    *value == 0
 }

@@ -62,6 +62,9 @@ struct Harness {
     told: Vec<WordsTold>,
     /// The answer was asked to stop by a waited sound's words.
     stopped: bool,
+    /// The turn whose line a confident verdict ended, and when its speech
+    /// ended, as the loop keeps it (`pause_turn`, `LAMP_ENDPOINT_PAUSE_JOIN`).
+    pause_turn: Option<(u64, u64)>,
     _clock: Rc<crate::scenario_clock::Scope>,
 }
 impl Harness {
@@ -133,6 +136,7 @@ impl Harness {
             generation_done: false,
             provider_idle: false,
             input_sequence: 1,
+            setup_input: None,
             had_audio: false,
             voice_level: 0,
             told_stop: None,
@@ -177,11 +181,40 @@ impl Harness {
             words: None,
             told: Vec::new(),
             stopped: false,
+            pause_turn: None,
             _clock: clock,
         }
     }
     fn old(&self) -> TurnOwner {
         self.reply.as_ref().unwrap().owner
+    }
+    /// The line in hand was ended at the base time by a confident verdict
+    /// at the 400 ms commit; with the pause join (`on`) its answer is kept
+    /// back for the grace, as the loop keeps it (`pause_join_note`).
+    fn ended_confidently(&mut self, on: bool) {
+        let decision = crate::activity::EndpointDecision {
+            basis: crate::pause_join::CONFIDENT,
+            silence_ms: 400,
+            probability: Some(0.91),
+            fallback: None,
+            verdict: None,
+            call_wait_ms: None,
+            short_asks: 0,
+            speech_ms: None,
+            rechecked_from: None,
+            unfinished_wait_ms: None,
+        };
+        let turn = self.old().turn();
+        self.pause_turn = pause_join_note(
+            on,
+            Some(&decision),
+            turn,
+            false,
+            1,
+            (self.base, self.base),
+            (0, 64),
+        )
+        .map(|(_, speech_end_us)| (turn, speech_end_us));
     }
     fn dispatch(&mut self, offset: u64) {
         self.mask
@@ -337,6 +370,20 @@ impl Harness {
                 self.detector.pause_blocks(),
                 at_us,
             );
+            // As the loop does: speech set off in a confident end's grace
+            // is decided by the grace's end (`LAMP_ENDPOINT_PAUSE_JOIN`).
+            let after_the_pause = crate::pause_join::goes_on(
+                self.pause_turn,
+                self.reply
+                    .as_ref()
+                    .map(|current| (current.owner.turn(), answer_unheard(current))),
+                c.trigger_read_at_us,
+            )
+            .then(|| self.pause_turn.map(|(_, speech_end_us)| speech_end_us))
+            .flatten();
+            if let Some(speech_end_us) = after_the_pause {
+                waits = in_the_grace(waits, speech_end_us, self.detector.pause_blocks(), at_us);
+            }
             if let Some(words) = self.words.as_mut() {
                 let told;
                 (waits, told) = with_waited_words(
@@ -3116,5 +3163,100 @@ fn a_sign_in_question_cut_by_privacy_or_a_stop_is_not_talked_over() {
         }
         cancel_reply(&mut h.owner, &mut h.reply, &mut h.trace, reason).unwrap();
         assert_eq!(cuts.try_iter().count() == 1, cut, "{reason}");
+    }
+}
+
+/// #9070 (lamp-c0a4, 30 Nov, skill-builder's played record): "Hey Lamp,
+/// make a skill: / when I say desk check / say all good here", said with
+/// pauses of about 1 s, each piece ended by a confident verdict at the
+/// 400 ms commit (p 0.95 at 3.02 s, p 0.91 at 4.58 s). The harness's base
+/// is the second piece's end, 4.58 s, its speech ended 400 ms before
+/// (4.18 s) and its answer unheard; `pause_join` is whether that end set a
+/// grace (`LAMP_ENDPOINT_PAUSE_JOIN`). The tail is set off `pause_ms` after
+/// that speech end and lasts 0.56 s (on the lamp 5.2 to 5.76 s), then
+/// quiet. The harness's clock is `lag` back ([`Harness::duplex`]). The
+/// harness, the time fed, and the input taken, if any.
+fn desk_check_tail(pause_join: bool, pause_ms: u64, lag: u64) -> (Harness, u64, Option<Accepted>) {
+    let mut h = Harness::duplex(lag);
+    h.ended_confidently(pause_join);
+    let (mut t, mut accepted) = (0, None);
+    let quiet = u32::try_from((pause_ms - 400) / 10).unwrap();
+    sound(&mut h, &mut t, quiet, 0.0, true, &mut accepted);
+    sound(&mut h, &mut t, 56, 0.99, true, &mut accepted);
+    sound(&mut h, &mut t, 150, 0.0, true, &mut accepted);
+    (h, t, accepted)
+}
+
+/// The candidates rejected as `policy`, as the lamp's record says them.
+fn rejected_as_policy(h: &Harness) -> usize {
+    h.trace
+        .iter()
+        .filter(|e| e["kind"] == "input_candidate_rejected" && e["reason"] == "policy")
+        .count()
+}
+
+/// #9070: the tail "say all good here", set off 1.02 s after the second
+/// piece's speech ended, is let in: it is decided by the grace's end
+/// (1.4 s), still talking, and cuts the second piece short before any of
+/// its answer was heard, so the second route asks the pieces as one line
+/// (`second_provider::tests::pause_join`). That takes
+/// `LAMP_ENDPOINT_PAUSE_JOIN=on`: off, as the product unit runs today, the
+/// tail waits its 1 s (`LAMP_WAIT_KEEPS_ANSWER`), is quiet for 300 ms by
+/// then, and is let go and rejected as `policy`, as on the lamp.
+#[test]
+fn a_tail_after_a_confident_pause_is_let_in_and_cuts_the_line() {
+    // A commit reads the real clock: after the last block (2.68 s in) and
+    // within its 0.9 s lease.
+    let lag = 3_000_000;
+    let (off, _, accepted) = desk_check_tail(false, 1_020, lag);
+    assert!(accepted.is_none(), "off: the tail was taken");
+    assert_eq!(off.let_go, ["quiet"], "off");
+    assert_eq!(rejected_as_policy(&off), 1, "off: rejected as policy");
+
+    let (mut h, _, accepted) = desk_check_tail(true, 1_020, lag);
+    let old = h.old();
+    let accepted = accepted.unwrap_or_else(|| {
+        panic!(
+            "the tail was let go: {:?}, {} rejected as policy",
+            h.let_go,
+            rejected_as_policy(&h)
+        )
+    });
+    assert!(h.let_go.is_empty(), "{:?}", h.let_go);
+    assert_eq!(rejected_as_policy(&h), 0);
+    let queue = h.commit(accepted);
+    assert_ne!(h.old(), old, "the tail cuts the second piece short");
+    assert!(matches!(queue.front(), Some(ProviderInput::Start { .. })));
+}
+
+/// The first builder's 13:08 yes on #9070: a pause past the grace (2.0 s,
+/// set off after 1.4 s) still splits, and the short tail is let go as
+/// before (quiet for 300 ms at its wait's end, `policy` in the record),
+/// with the switch or without it. The lamp then asks its own
+/// follow-up ("What should desk check do?"), and the person's answer to
+/// it, 0.56 s with no name, is let in: once the lamp's answer has sounded
+/// the answer-wait rule (`LAMP_WAIT_KEEPS_ANSWER`, `while_answer_waits`)
+/// no longer holds a sound. A long pause costs one exchange, never the
+/// skill.
+#[test]
+fn after_a_long_pause_the_answer_to_the_lamps_question_is_let_in() {
+    for pause_join in [false, true] {
+        let (mut h, mut t, accepted) = desk_check_tail(pause_join, 2_000, 10_000_000);
+        assert!(accepted.is_none(), "{pause_join}: the tail was taken");
+        assert_eq!(h.let_go.len(), 1, "{pause_join}: {:?}", h.let_go);
+        assert_eq!(rejected_as_policy(&h), 1, "{pause_join}");
+        let tail = h.let_go.clone();
+        // The lamp's question has sounded and is over.
+        h.reply.as_mut().unwrap().had_audio = true;
+        let mut answer = None;
+        sound(&mut h, &mut t, 150, 0.0, true, &mut answer);
+        sound(&mut h, &mut t, 56, 0.99, true, &mut answer);
+        sound(&mut h, &mut t, 150, 0.0, true, &mut answer);
+        assert!(
+            answer.is_some(),
+            "{pause_join}: the answer to the lamp's question was let go: {:?}",
+            h.let_go
+        );
+        assert_eq!(h.let_go, tail, "{pause_join}: only the tail was let go");
     }
 }

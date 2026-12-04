@@ -10,6 +10,7 @@
 // --bin-dir DIR     where lamp-body and lamp-control are (default: beside lamp-sim)
 // --dir DIR         the lamp's folder, short and private (default ~/.lampsim/virtual)
 // --port N          the lamp's door, on 127.0.0.1 (default 7731)
+// --door-host ADDR  the address the door listens on (default 127.0.0.1; the container gives 0.0.0.0 and publishes the port on the host's loopback only)
 // --twin-port N     the twin's page (default 8737)
 // --glb PATH        the rigged CAD for the twin (default: the repository's, which needs `git lfs pull`)
 // --try             the try-it app (see try.js): the page on the LAN too, with a control panel, stimuli and
@@ -33,17 +34,19 @@ const GRANTS = 'body,light,speak,look,hear,sound,air,device,notes,camera,microph
 // a picture of the room would sit on the LAN page. It has `speech`, so the log shows each line the lamp says
 // (lamp.said).
 export const TRY_GRANTS = 'body,light,speak,look,hear,sound,air,device,notes,skills,speech';
+// The try-it app's lamp also takes a computer's own sound (`speaker.stream`, played on this computer) unless `--no-speaker`: it is
+// what an app that plays sound needs, and it plays only on this computer's own speakers.
 export function grantsFor(flags, tryApp) {
   if (!tryApp) return GRANTS;
   const camera = flags.some((f) => f === '--camera' || f.startsWith('--camera='));
-  return [TRY_GRANTS, ...(camera ? ['camera'] : []), ...(flags.includes('--microphone') ? ['microphone'] : [])].join(',');
+  return [TRY_GRANTS, ...(flags.includes('--no-speaker') ? [] : ['speaker']), ...(camera ? ['camera'] : []), ...(flags.includes('--microphone') ? ['microphone'] : [])].join(',');
 }
 
 export function parseArguments(args) {
   const out = { flags: [] };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg === '--no-open' || arg === '--browser' || arg === '--try' || arg === '--microphone' || arg === '--camera' || arg.startsWith('--camera=')) out.flags.push(arg);
+    if (arg === '--no-open' || arg === '--browser' || arg === '--try' || arg === '--microphone' || arg === '--page-audio' || arg === '--controls' || arg === '--real-voice' || arg === '--real-voice=second' || arg === '--no-speaker' || arg === '--camera' || arg.startsWith('--camera=')) out.flags.push(arg);
     else if (arg.startsWith('--') && args[i + 1] !== undefined) out[arg.slice(2)] = args[++i];
     else throw new Error(`unknown argument ${arg}`);
   }
@@ -143,7 +146,7 @@ export async function start(options, log = console.log) {
   const children = [];
   const stop = () => { for (const child of children) child.kill('SIGTERM'); };
   try {
-    const lamp = spawn(lampSim, ['run', dir, ...binDir, '--listen', `127.0.0.1:${port}`, ...options.flags.filter((f) => f !== '--no-open' && f !== '--browser' && f !== '--try')], { stdio: ['ignore', 'inherit', 'inherit'] });
+    const lamp = spawn(lampSim, ['run', dir, ...binDir, '--listen', `${options['door-host'] ?? '127.0.0.1'}:${port}`, ...options.flags.filter((f) => f !== '--no-open' && f !== '--browser' && f !== '--try' && f !== '--no-speaker')], { stdio: ['ignore', 'inherit', 'inherit'], env: tryApp && !options.flags.includes('--no-speaker') ? { LAMP_CONTROL_SPEAKER: 'on', ...process.env } : process.env });
     children.push(lamp);
     const ended = new Promise((_, reject) => lamp.on('close', (code) => reject(new Error(`lamp-sim ended (${code})`))));
     ended.catch(() => {});
@@ -155,7 +158,10 @@ export async function start(options, log = console.log) {
     const pairing = await Lamp.pair(given.code, '127.0.0.1', { pin: given.pin, port, name: 'virtual lamp viewer', keyring: new Keyring(home) });
     log(`paired with ${pairing.name} as ${pairing.client}; your own programs: LAMPOS_HOME=${home}`);
     const twin = spawn(process.execPath, [fileURLToPath(new URL('server.js', import.meta.url)), '--port', String(options['twin-port'] ?? 8737), ...(options.glb ? ['--glb', options.glb] : []),
-      ...(tryApp ? ['--lan', ...(options['lan-address'] ? ['--lan-address', options['lan-address']] : []), '--stim-dir', dir, '--lamp-sim', lampSim, '--ring-file', join(dir, 'ring.json')] : [])], {
+      // The lamp's own reach map, the file lamp-sim wrote for its body (crates/sim/src/reach.rs): the panel shows what the map allows each joint at
+      // the pose the lamp is in (the pitch at this arm, the yaw and the roll from its turn runs), not only the body's widest bounds.
+      ...(tryApp && existsSync(join(dir, 'reach-map.json')) ? ['--reach-map', join(dir, 'reach-map.json')] : []),
+      ...(tryApp ? ['--lan', ...(options['lan-address'] ? ['--lan-address', options['lan-address']] : []), '--stim-dir', dir, ...(options.flags.includes('--page-audio') ? ['--page-audio-sock', join(dir, 'page-audio.sock')] : []), '--lamp-sim', lampSim, '--ring-file', join(dir, 'ring.json')] : [])], {
       env: { ...process.env, LAMPOS_HOME: home }, stdio: ['ignore', 'pipe', 'inherit'],
     });
     children.push(twin);

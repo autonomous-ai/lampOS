@@ -16,12 +16,26 @@ export const DEG_A_COUNT = 360 / 4096;
 const FOLDED = { shoulder: 2048, elbow: 2047 };
 const HEAD_HOME = 1772;
 export const MAPPED = ['shoulder', 'elbow', 'pitch'];
+/** The two joints a version 2 map's `turn` block holds per pose (PR 2 of #7513). */
+export const TURNED = ['yaw', 'roll'];
 
 export function loadReachMap(path) {
   const map = JSON.parse(readFileSync(path, 'utf8'));
   const { shoulder, elbow, pitch } = map.axes ?? {};
   if (![shoulder, elbow, pitch].every((axis) => Array.isArray(axis) && axis.length > 1) || !Array.isArray(map.safe_pitch_runs)) throw new Error(`${path}: not a reach map`);
   if (map.safe_pitch_runs.length !== shoulder.length || map.safe_pitch_runs.some((row) => row.length !== elbow.length)) throw new Error(`${path}: the runs do not fit the axes`);
+  if (map.turn !== undefined) {
+    // A version 2 file's turn block (tools/reach query5.py --export): its own grid, and the yaw's and the roll's runs per cell.
+    const t = map.turn;
+    const names = [...MAPPED, ...TURNED];
+    if (!t?.axes || !names.every((n) => Array.isArray(t.axes[n]) && t.axes[n].length > 1)) throw new Error(`${path}: the turn block has no axes`);
+    if (!Number.isFinite(t.home?.yaw) || !Number.isFinite(t.home?.roll)) throw new Error(`${path}: the turn block has no home`);
+    for (const name of ['safe_yaw_runs', 'safe_roll_runs']) {
+      const fits = Array.isArray(t[name]) && t[name].length === t.axes.shoulder.length
+        && t[name].every((row) => Array.isArray(row) && row.length === t.axes.elbow.length && row.every((cells) => Array.isArray(cells) && cells.length === t.axes.pitch.length));
+      if (!fits) throw new Error(`${path}: the turn's ${name} do not fit its axes`);
+    }
+  }
   return map;
 }
 
@@ -106,7 +120,9 @@ export function limits(map, pose, joint, shrink = 0) {
  * `joints` is body.state's `joints` (each `{ deg, goal_deg? }`); the other joints are taken at their goal, else where they are.
  */
 export function restrict(map, joints, joint, deg, { shrink = 48 } = {}) {
-  if (!MAPPED.includes(joint) || !Number.isFinite(deg)) return { deg };
+  if (!Number.isFinite(deg)) return { deg };
+  if (TURNED.includes(joint)) return restrictTurn(map, joints, joint, deg, shrink);
+  if (!MAPPED.includes(joint)) return { deg };
   const here = {};
   const goals = {};
   for (const name of MAPPED) {
@@ -169,5 +185,72 @@ export function rangesDeg(map, joints, { shrink = 48 } = {}) {
     const [a, b] = [degOf(joint, range[0]), degOf(joint, range[1])].sort((x, y) => x - y);
     out[joint] = [Math.ceil(a * 10) / 10, Math.floor(b * 10) / 10];
   }
+  // A version 2 map's turn runs: what the yaw and the roll may take at this pose, as `restrictTurn` holds them (from where each is now;
+  // degrees from the turn block's home). A version 1 map leaves them out: "not in the map". So does a pose outside the map (the
+  // folded rest is one: the head rests on its arm), where the guard lets a turn go as asked: the map judges a turn with the arm up.
+  if (map.turn && isSafe(map, pose, 0)) {
+    const turnNow = {};
+    for (const name of TURNED) {
+      const j = joints?.[name];
+      if (!j || !Number.isFinite(j.deg)) return out;
+      turnNow[name] = map.turn.home[name] + j.deg / DEG_A_COUNT;
+    }
+    for (const joint of TURNED) {
+      const range = turnLimits(map, pose, turnNow, joint, shrink);
+      if (!range) { out[joint] = null; continue; }
+      const [a, b] = range.map((c) => (c - map.turn.home[joint]) * DEG_A_COUNT).sort((x, y) => x - y);
+      out[joint] = [Math.ceil(a * 10) / 10, Math.floor(b * 10) / 10];
+    }
+  }
   return out;
+}
+
+/** The counts `joint` (`yaw` or `roll`) may go to at the pose (map counts) on a version 2 map, `shrink` counts in from each end of the run that holds it and never past it; null on a version 1 map, an unsafe pose or a turn outside every run. */
+const turnRuns = (map, pose, joint) => {
+  const t = map.turn;
+  const runs = joint === 'yaw' ? t.safe_yaw_runs : t.safe_roll_runs;
+  return runs[nearest(t.axes.shoulder, pose.shoulder)][nearest(t.axes.elbow, pose.elbow)][nearest(t.axes.pitch, pose.pitch)];
+};
+export function turnLimits(map, pose, turn, joint, shrink = 0) {
+  if (!map.turn || !TURNED.includes(joint) || !isSafe(map, pose, 0)) return null;
+  const at = turn[joint];
+  const run = turnRuns(map, pose, joint).find(([low, high]) => at >= low && at <= high);
+  return run ? [Math.min(at, run[0] + shrink), Math.max(at, run[1] - shrink)] : null;
+}
+/** Whether the yaw or the roll is outside the map's runs at the pose, `shrink` counts in; false on a version 1 map, true on a pose outside the map itself. */
+export function turnOutside(map, pose, turn, shrink = 0) {
+  if (!map.turn) return false;
+  if (!isSafe(map, pose, 0)) return true;
+  return !TURNED.every((joint) => turnRuns(map, pose, joint).some(([low, high]) => turn[joint] >= low + shrink && turn[joint] <= high - shrink));
+}
+
+/**
+ * `restrict` for the base's yaw or the head's roll on a version 2 map: the goal is held to the run that holds the joint now at the
+ * mapped joints' goals, `shrink` counts off each end. Degrees count from the turn block's home (more counts, more degrees). A version 1
+ * map, a lamp that has not said its pose, an unsafe pose or a joint outside every run: the goal goes as it is (the guard never traps a
+ * lamp; the body's own rule for these two joints is PR 2b of #7513).
+ */
+function restrictTurn(map, joints, joint, deg, shrink) {
+  if (!map.turn) return { deg };
+  const goals = {};
+  for (const name of MAPPED) {
+    const j = joints?.[name];
+    if (!j || !Number.isFinite(j.deg)) return { deg };
+    goals[name] = Number.isFinite(j.goal_deg) ? j.goal_deg : j.deg;
+  }
+  const turnNow = {};
+  for (const name of TURNED) {
+    const j = joints?.[name];
+    if (!j || !Number.isFinite(j.deg)) return { deg };
+    turnNow[name] = map.turn.home[name] + j.deg / DEG_A_COUNT;
+  }
+  const range = turnLimits(map, countsOf(goals), turnNow, joint, shrink);
+  if (!range) return { deg };
+  const [a, b] = range.map((c) => (c - map.turn.home[joint]) * DEG_A_COUNT).sort((x, y) => x - y);
+  if (deg >= a && deg <= b) return { deg };
+  // Rounded to a tenth INWARD (the Reviewer's P3 on #8997: Math.round could land a tenth past the run's end), then checked.
+  const clamped = deg > b ? Math.floor(b * 10) / 10 : Math.ceil(a * 10) / 10;
+  const counts = map.turn.home[joint] + clamped / DEG_A_COUNT;
+  if (counts < range[0] || counts > range[1]) return { deg: Math.round((turnNow[joint] - map.turn.home[joint]) * DEG_A_COUNT * 10) / 10, note: `${joint} ${deg} is past what the other joints allow here: not sent` };
+  return { deg: clamped, note: `${joint} ${deg} is past what the other joints allow here: held at ${clamped}` };
 }

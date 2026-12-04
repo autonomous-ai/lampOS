@@ -64,6 +64,7 @@ owner's rules for this part:
 | `--act attention` | "Is this said to the lamp?" is published with `shadow: false`, for the voice to hold the lamp's actions by ([below](#acting-on-the-lamps-actions---act-attention-800)) | shadow |
 | `--rules` | The progress and hello questions, and with `--gate` the moment question, obey what the people at the lamp asked about it speaking first (`memory/rules`, [above](#a-persons-rules-about-speaking-first-813)). Needs `--progress` or `--hello` | not listened to |
 | `--gate` | Also answer a skill that asks (`skills/ask`) whether the lamp may say hello, tell news or start something itself ([below](#hello-on-arrival-say-hello-now-752)). Needs `--hello` and `--act hello` | not listened to |
+| `--gate-by-rule` | Every skill's ask (and add-on say) is decided by the rules alone, with no model asked (the core loop, #9152, [below](#the-core-loops-goals-and-nudge-budget-9152)): never while anyone talks to the lamp; with the lamp's local time known, nothing the lamp would start itself inside the person's quiet hours or a focus window (`goals/state`), a greeting included and a reminder they set aside; a nudge (`unprompted`, every skill and add-on counted) past the budget, 1 an hour and 6 a day unless `goals/set` changes it; the kept rules with `--rules`; then the rule. Needs `--gate` | the model is asked; no goals are read, kept, published or obeyed, and no nudge is counted |
 | `--addons` | Also answer an add-on's say past its judge (`addon/ask`, [addons.md](addons.md), #2530 part 2) by the moment question ([below](#hello-on-arrival-say-hello-now-752)), `about` `addon`. Needs `--gate` | not listened to |
 | `--act addon` | An add-on's say decisions act (`shadow` false). Needs `--addons` | shadow |
 
@@ -1247,6 +1248,68 @@ fixture's timing sensitivity: a preceding detection can still lie inside
 the next utterance's one-second pre-roll window. That existing behavior
 and test were not changed by this task.
 
+## The core loop's goals and nudge budget (#9152)
+
+The core loop (#9152; its terms and target are `core-loop.md`, #9156) makes the
+policy the one chooser for everything the lamp starts itself. The skills already
+propose on `skills/ask` and wait for the decision that names their ask
+(`LAMP_SKILLS_ASK=policy`, [skills.md](skills.md)). With `--gate-by-rule` the
+moment question decides those asks by rules, in milliseconds, with no model asked.
+It reads the person's goals and keeps a budget of nudges, and the hello question
+holds a greeting by the same goals.
+
+- **Goals** (`lamp_msgs::Goals` on `goals/state`, latest) are the quiet hours, the
+  focus windows and the nudge budget. They are kept in `goals.json` in `--log-dir`,
+  written whole (a new file renamed over the old) before anything obeys them, and
+  read back at the start; a file that cannot be used gives the defaults, said once
+  in the journal (`the goals file could not be used at the start`). A change is
+  asked on `goals/set` (`lamp_msgs::GoalSet`: `set` or `clear` of `quiet_hours`,
+  `focus` or `nudge_budget`, by `person`, `app` or `agent`); one that fails its
+  check, or cannot be written, is refused (`a goals/set was refused`) and the goals
+  stay. Who set them last is one of those or `default`, never free text: a saved
+  file with anything else is not used. Each change is a journal line with counts
+  only: `goals kept by=person focus=1 quiet_hours=false nudges=1/h 6/day`. Between
+  changes the `goals/state` source is kept alive on the bus, so it is never taken
+  for gone while the policy runs. Subscribed, published, read and written with
+  `--gate-by-rule` only.
+- **The holds** of a skill's ask (`news`, `unprompted`, `reminder`) or an add-on's
+  say, in this order, each a `wait` with its guard on the decision's line:
+  1. `talking`: someone is talking to the lamp, as before;
+  2. none for a `reminder` the person set: the reminder is said, whatever the goals
+     (the person asked for it at that time);
+  3. `goal`: the lamp's local time falls inside the quiet hours or a focus window.
+     With no local time known (`--zone` or `--utc-offset-minutes`), no goal holds;
+  4. `nudge_budget`: an `unprompted` ask (a skill's nudge or an add-on's say, every
+     source counted) when as many as the budget allows were said in the last hour,
+     or the last day;
+  5. `kept_rule`: with `--rules`, as before.
+
+  Then the rule ([`fallback`](../crates/policy/src/moment.rs)) decides. A nudge
+  spends the budget only when it is said for real (`say_now`, not shadow), so one
+  held while someone talked and said after the pause counts once, and an add-on's
+  say decided in shadow (without `--act addon`) spends nothing. Only the nudges
+  said in the last day are remembered, at most 255 (the largest budget a day).
+- **A greeting** (a skill's `hello`, such as welcome-back) is the lamp's own
+  initiative too: after the hello question's own holds (`talking`,
+  `greeted_recently`, `greeted_person`), the quiet hours and focus windows hold it,
+  `goal`, before `kept_rule`. A greeting is not a nudge: it spends no budget. With
+  `--gate-by-rule` it is decided at once by these holds, `say_now` by the rule when
+  none holds, and no model is asked, not even in shadow, whatever
+  `--hello-by-rule` says. It is taken ahead of a question out about a voice's
+  arrival, which is asked as before.
+- **The counts:** `moment_held_goal`, `moment_held_budget` and `hello_held_goal` in
+  the diagnostics, with `--gate-by-rule` only.
+
+Without `--gate-by-rule` nothing here starts: no goals file is read or written, nothing listens on `goals/set` or publishes on `goals/state`, nothing holds
+by a goal or the budget, and no nudge is counted. Tests:
+`crates/policy/tests/it/hello.rs`, `the_goals_start_only_with_gate_by_rule`;
+`crates/policy/src/moment.rs`, `a_shadow_add_on_never_spends_the_live_nudge_budget`
+and `the_budgets_history_is_kept_only_by_rule_and_bounded_by_count`;
+`crates/policy/src/hello.rs`, `a_focus_window_holds_a_real_welcome_back_as_it_holds_a_nudge`
+and `with_gate_by_rule_a_skills_greeting_is_decided_at_once_with_no_model_asked`;
+`crates/policy/src/goals.rs`, `between_changes_the_goals_source_stays_alive_on_the_bus`
+and `a_saved_file_with_words_in_set_by_is_not_used`.
+
 ## Another model, asked the same questions again (#871)
 
 `lamp-policy-replay` asks the attention decisions in the decisions log
@@ -1777,7 +1840,9 @@ when the lamp speaks first, and until now it decided nothing. **Off unless
   ([tasks.md](tasks.md#the-voices-side-of-progress-news-752)): a `say_now`
   at most 60 s old, of the store and about the newest change `tasks/status`
   shows, is fetched and told under the voice's own gates. A `wait` does
-  nothing. Neither side acts without its own switch.
+  nothing. Neither side acts without its own switch. The voice's
+  still-working beats (`LAMP_PROGRESS_NEWS=still`) never go through the
+  policy ([tasks.md](tasks.md#still-working-beats)).
 - **The hard rules** are unchanged and hold before the voice's gates: no
   question while anyone is talking to the lamp, at most one note per task in
   15 minutes. Acting, the notes chosen are no longer added to the turns the
@@ -2103,6 +2168,24 @@ and for a hello its minutes away and seconds there), and is answered by a
   other asks wait before it, so it is never let go late behind them (the
   reviewer on #1099). Tests: `moment::tests::a_reminder_is_said_by_the_rule_alone_and_held_only_while_someone_talks`,
   `moment::tests::a_reminder_is_decided_at_once_behind_a_question_out_and_another_ask`.
+  With `LAMP_REMINDER_WAITS_FOR_POLICY=on` (an environment variable, read at
+  the start; off unless set), "talking" for a reminder is a natural pause.
+  It is held only while the voice listens, thinks or speaks, or within 3 s
+  after it stopped or a line was heard (`moment::REMINDER_QUIET`), so a
+  one-person desk hears it at the first real pause. News and anything
+  unprompted still wait for the 15 s of quiet (`hello::QUIET_FOR`).
+  lamp-skills asks again about a reminder held so, and the voice waits for
+  its say (`docs/switches.md`).
+  Test: `moment::tests::with_the_switch_a_reminder_is_said_at_a_three_second_pause_and_a_nudge_is_not`.
+- **Each moment decision is one journal line**, with its act and its hold:
+  `moment decision ask=N about=moment act=reminder choice=wait hold=talking by=rule shadow=false`
+  (`Note::MomentDecided`). It holds names and numbers only, never the
+  skill's words. Alike decisions in a row (the same about, act, choice and
+  hold) are folded, with at least one line every 30 s, and the next line says
+  `after N alike` (`MomentLines`): a reminder asked again every 2 s while
+  held would fill the journal. The first builder asked for it on 1 Dec 2026: an A/B could
+  not see what the gate decided. Test:
+  `moment_journal_tests::a_moment_decision_is_one_journal_line_with_its_act_and_hold`.
 - An ask that fails its check (a skill's name, a known act, a hello
   without its minutes and seconds) is passed over.
 - **An add-on's say** (`--addons`, #2530 part 2): the add-ons' judge

@@ -1681,6 +1681,14 @@ fn worker_command(
             role,
             var(crate::remember::PROFILE_ENVIRONMENT).as_deref(),
         ))
+        .envs(memory_note_rich_worker_environment(
+            role,
+            var(crate::remember::NOTE_RICH_ENVIRONMENT).as_deref(),
+        ))
+        .envs(memory_note_bytes_worker_environment(
+            role,
+            var(crate::remember::NOTE_BYTES_ENVIRONMENT).as_deref(),
+        ))
         .envs(memory_role_worker_environment(
             role,
             var(crate::remember::role::ENVIRONMENT).as_deref(),
@@ -1829,6 +1837,10 @@ fn worker_command(
             role,
             var(crate::remember::OBSERVE_ENVIRONMENT).as_deref(),
         ))
+        .envs(memory_observe_folds_worker_environment(
+            role,
+            var(crate::remember::OBSERVE_FOLDS_ENVIRONMENT).as_deref(),
+        ))
         .envs(conversation_summary_worker_environment(
             role,
             var(crate::conversation_summary::ENVIRONMENT).as_deref(),
@@ -1866,6 +1878,10 @@ fn worker_command(
             role,
             var(crate::remember::FORGET_ASKS_ENVIRONMENT).as_deref(),
         ))
+        .envs(keep_dates_worker_environment(
+            role,
+            var(crate::remember::dates::ENVIRONMENT).as_deref(),
+        ))
         .envs(memory_stable_id_worker_environment(
             role,
             var(lamp_msgs::known::ENVIRONMENT).as_deref(),
@@ -1881,6 +1897,10 @@ fn worker_command(
         .envs(face_gap_worker_environment(
             role,
             var(crate::memory_scope::GAP_ENVIRONMENT).as_deref(),
+        ))
+        .envs(desk_owner_hold_worker_environment(
+            role,
+            var(crate::at_desk::ENVIRONMENT).as_deref(),
         ))
         .envs(face_no_face_hold_worker_environment(
             role,
@@ -1909,6 +1929,10 @@ fn worker_command(
         .envs(unstarted_frame_drop_worker_environment(
             role,
             var(crate::unstarted_frames::ENVIRONMENT).as_deref(),
+        ))
+        .envs(stall_keeps_voice_worker_environment(
+            role,
+            var(crate::stall_keeps_voice::ENVIRONMENT).as_deref(),
         ))
         .envs(vad_input_worker_environment(
             role,
@@ -1974,6 +1998,10 @@ fn worker_command(
         .envs(ring_update_worker_environment(
             role,
             var(crate::ring_update::ENVIRONMENT).as_deref(),
+        ))
+        .envs(ring_capture_barrier_worker_environment(
+            role,
+            var(crate::onboarding::walk_v2::ENVIRONMENT).as_deref(),
         ))
         .envs(rest_through_sounds_worker_environment(
             role,
@@ -2080,6 +2108,10 @@ fn worker_command(
             role,
             var(crate::privacy_gap::STALL_SWITCH).as_deref(),
         ))
+        .envs(late_told_worker_environment(
+            role,
+            var(crate::privacy_gap::LATE_TOLD_SWITCH).as_deref(),
+        ))
         .envs(noticing_by_default_worker_environment(
             role,
             var(lamp_msgs::consent::NOTICING_BY_DEFAULT).as_deref(),
@@ -2129,6 +2161,17 @@ fn rides_stall_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (matches!(role, "privacy" | "second") && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::privacy_gap::STALL_SWITCH, "on"))
+}
+
+// Telling a privacy reading only late (#9142, `LAMP_PRIVACY_LATE_TOLD`): the
+// exact `on`, to the privacy worker alone, which reads it itself; no other
+// gets it.
+fn late_told_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (role == "privacy" && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::privacy_gap::LATE_TOLD_SWITCH, "on"))
 }
 
 // Each worker's own scheduling (#1608, `LAMP_WORKER_SCHEDULING`): the exact
@@ -2464,6 +2507,33 @@ fn memory_profile_worker_environment(
         .then_some((crate::remember::PROFILE_ENVIRONMENT, "on"))
 }
 
+// A rich session note (#9389), passed the same narrow way: the exact `on`,
+// to the two routes that open a session note through the Days client.
+fn memory_note_rich_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::remember::NOTE_RICH_ENVIRONMENT, "on"))
+}
+
+// A rich note's cap (#9389), to the second route alone, only as a whole
+// number of bytes: the worker clamps it (`remember::rich_note_bytes`). The
+// Live route keeps today's 1,200 bytes (`remember::on_the_live_route`).
+fn memory_note_bytes_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, std::ffi::OsString)> {
+    value
+        .filter(|value| {
+            role == "second"
+                && value.to_str().is_some_and(|value| {
+                    !value.is_empty() && value.bytes().all(|b| b.is_ascii_digit())
+                })
+        })
+        .map(|value| (crate::remember::NOTE_BYTES_ENVIRONMENT, value.to_owned()))
+}
+
 // A person's role (the memory owner's design, 6 Nov), passed the same
 // narrow way: the exact `on`, to the second route alone, the one that tells
 // each turn its role line (`remember::role`).
@@ -2643,6 +2713,17 @@ fn memory_observe_worker_environment(
         .then_some((crate::remember::OBSERVE_ENVIRONMENT, "on"))
 }
 
+// Each fold of the running summary observed too (#9399), passed the same
+// narrow way: the exact `on`, to the second route alone, the one with the
+// observation pass and the summary.
+fn memory_observe_folds_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (role == "second" && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::remember::OBSERVE_FOLDS_ENVIRONMENT, "on"))
+}
+
 // The conversation's running summary (#1693's long-conversation plan, step
 // 3), passed the same narrow way: the exact `on`, to the second route
 // alone, the one with the chat's model to ask.
@@ -2771,6 +2852,17 @@ fn memory_forget_asks_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::remember::FORGET_ASKS_ENVIRONMENT, "on"))
+}
+
+// A keep's relative day words dated (#9377), passed the same narrow way:
+// the exact `on`, to the two routes that run `remember` (each reads it in
+// `remember::start`).
+fn keep_dates_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::remember::dates::ENVIRONMENT, "on"))
 }
 
 // Memory keyed on the eyes' stable id (#2176), passed the same narrow way:
@@ -3098,6 +3190,16 @@ fn face_gap_worker_environment(
         .then_some((crate::memory_scope::GAP_ENVIRONMENT, "on"))
 }
 
+// Who is at the desk (#9372), to the one route whose face cache feeds it
+// (`at_desk::saw`, from `FaceCache::replace_marked`): the exact `on`.
+fn desk_owner_hold_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (role == "second" && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::at_desk::ENVIRONMENT, "on"))
+}
+
 // The sticky plan's no-face hold (T1), to the one route whose memory scope
 // holds it: the second's, the exact `on`.
 fn face_no_face_hold_worker_environment(
@@ -3169,6 +3271,16 @@ fn unstarted_frame_drop_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (role == "capture" && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::unstarted_frames::ENVIRONMENT, "on"))
+}
+
+// A capture stall after a cut keeps the voice (#9069), to the capture and
+// speaker workers only.
+fn stall_keeps_voice_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (matches!(role, "capture" | "speaker") && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::stall_keeps_voice::ENVIRONMENT, "on"))
 }
 
 // The per-stage minute line, to the one worker it times: capture.
@@ -3340,6 +3452,8 @@ fn second_route_worker_environment(
         // One simple rule: "Hey Lamp" and 20 s renewing (the product owner,
         // 27 Nov).
         crate::second_provider::SIMPLE_CALL_ENVIRONMENT,
+        // A call heard that no line took: the next line is its question.
+        crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT,
         // The lamp's own news gets the conversation's 20 s (the same day).
         crate::second_provider::ONE_REPLY_WINDOW_ENVIRONMENT,
         // Short replies carry in a conversation (#8772).
@@ -3474,9 +3588,13 @@ fn second_route_worker_environment(
         // A skill made by this worker's own chat (Fourteen's proposal on #4710),
         // the only maker since 3 Nov.
         crate::made_skill::ENVIRONMENT,
+        // The walk Lamp leads by voice (#8871): its order and its try and
+        // make evidence are the worker's too.
+        crate::onboarding::walk_v2::ENVIRONMENT,
         // A recurring thing for the lamp to do told a skill, and listening
         // for a make's words (lamp-9adf, 17 Nov).
         crate::skill_recurring::ENVIRONMENT,
+        crate::skill_named::SPEECH_ENVIRONMENT,
         crate::second_provider::net::key_terms::SKILL_ENVIRONMENT,
         // A make it didn't make handed to the lamp's agent (#6059's proposal).
         crate::make_skill_agent::ENVIRONMENT,
@@ -3583,6 +3701,9 @@ fn second_route_worker_environment(
         crate::agent_tasks::NAMED_ASK_ENVIRONMENT,
         // New work asked right after the lamp's news is handed over (#8701).
         crate::agent_tasks::AFTER_NEWS_ENVIRONMENT,
+        // Work behind earlier work said so at its hand-over, and a repeat
+        // of it joined, never queued twice (#8966).
+        crate::agent_tasks::BEHIND_ENVIRONMENT,
         // A line asking to remember the person's face, with their name,
         // calls remember_my_face (the owner's try on lamp-4ace, 23 Oct).
         crate::known_faces::ASKED_ENVIRONMENT,
@@ -3628,6 +3749,12 @@ fn second_route_worker_environment(
         crate::light_told::ENVIRONMENT,
         // A photo from the owner's app carried to their next line (#7659).
         crate::attachments::ENVIRONMENT,
+        // The core loop (#9152): each line's verdict beside the policy's
+        // decision on it, each turn told the room from `world/state`, and
+        // goals set by voice on `goals/set`.
+        crate::policy_ask::ENVIRONMENT,
+        crate::world_told::ENVIRONMENT,
+        crate::policy_goals::ENVIRONMENT,
     ]
     .into_iter()
     .filter(|_| role == "second")
@@ -3673,6 +3800,17 @@ fn ring_update_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (role == "ring" && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::ring_update::ENVIRONMENT, "on"))
+}
+
+// The same default-off walk switch reaches the ring as exact `on` only.
+// A fresh or restarted physical writer then stays blank until the owner's
+// first explicit hold/release handshake, before ordinary authority can paint.
+fn ring_capture_barrier_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (role == "ring" && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::onboarding::walk_v2::ENVIRONMENT, "on"))
 }
 
 // Resting through sounds at night (#1672, #4285), the same narrow way: the
@@ -3863,6 +4001,7 @@ mod tests {
             crate::second_provider::NAME_FACE_OR_WORDS_ENVIRONMENT,
             crate::second_provider::NAME_HEY_ONLY_ENVIRONMENT,
             crate::second_provider::SIMPLE_CALL_ENVIRONMENT,
+            crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT,
             crate::second_provider::ONE_REPLY_WINDOW_ENVIRONMENT,
             crate::second_provider::SHORT_REPLIES_CARRY_ENVIRONMENT,
             crate::second_provider::NAME_NOT_ANOTHERS_ENVIRONMENT,
@@ -3915,7 +4054,9 @@ mod tests {
             crate::untied_going_on::GRACE_ENVIRONMENT,
             crate::untied_going_on::CALLER_SPEAKING_ENVIRONMENT,
             crate::made_skill::ENVIRONMENT,
+            crate::onboarding::walk_v2::ENVIRONMENT,
             crate::skill_recurring::ENVIRONMENT,
+            crate::skill_named::SPEECH_ENVIRONMENT,
             crate::second_provider::net::key_terms::SKILL_ENVIRONMENT,
             crate::make_skill_agent::ENVIRONMENT,
             crate::make_skill_agent::GUIDE_ENVIRONMENT,
@@ -3995,6 +4136,7 @@ mod tests {
             crate::said_to_me::FOLLOW_UPS_AFTER_THE_ANSWER,
             crate::agent_tasks::NAMED_ASK_ENVIRONMENT,
             crate::agent_tasks::AFTER_NEWS_ENVIRONMENT,
+            crate::agent_tasks::BEHIND_ENVIRONMENT,
             crate::known_faces::ASKED_ENVIRONMENT,
             crate::known_faces::RECORD_TOLD_ENVIRONMENT,
             crate::known_faces::RENAME_ASKED_ENVIRONMENT,
@@ -4010,6 +4152,9 @@ mod tests {
             crate::light_told::ENVIRONMENT,
             crate::history_forget::ENVIRONMENT,
             crate::attachments::ENVIRONMENT,
+            crate::policy_ask::ENVIRONMENT,
+            crate::world_told::ENVIRONMENT,
+            crate::policy_goals::ENVIRONMENT,
         ] {
             let var = |asked: &str| (asked == name).then(|| std::ffi::OsString::from("on"));
             assert_eq!(
@@ -4085,6 +4230,10 @@ mod tests {
             ),
             (
                 crate::remember::FORGET_ASKS_ENVIRONMENT,
+                ["provider", "second"].as_slice(),
+            ),
+            (
+                crate::remember::dates::ENVIRONMENT,
                 ["provider", "second"].as_slice(),
             ),
             (
@@ -4284,6 +4433,28 @@ mod tests {
         }
     }
 
+    /// #9389: a rich note's cap reaches the second route alone, only as a
+    /// whole number; the worker clamps it. The Live route keeps 1,200.
+    #[test]
+    fn a_rich_notes_cap_reaches_the_second_route_only_as_a_number() {
+        let given = |role: &str, value: &str| {
+            memory_note_bytes_worker_environment(role, Some(std::ffi::OsStr::new(value)))
+        };
+        assert_eq!(
+            given("second", "16384"),
+            Some((crate::remember::NOTE_BYTES_ENVIRONMENT, "16384".into()))
+        );
+        assert_eq!(memory_note_bytes_worker_environment("second", None), None);
+        for unfit in ["", "16 KB", "+4096", "-1", "4k"] {
+            assert_eq!(given("second", unfit), None, "{unfit:?}");
+        }
+        for role in [
+            "provider", "capture", "speaker", "ring", "camera", "privacy",
+        ] {
+            assert_eq!(given(role, "16384"), None, "{role}");
+        }
+    }
+
     /// #753: this home's near bar reaches the two routes' workers, which
     /// judge a call with it, and only as the exact `on`.
     #[test]
@@ -4378,6 +4549,89 @@ mod tests {
                     output.stdout,
                     expected.as_bytes(),
                     "role {role}, value {value:?}"
+                );
+            }
+        }
+    }
+
+    /// #9142: telling a late reading reaches the privacy worker only, and
+    /// only as the exact `on`, in a real child's cleared environment.
+    #[test]
+    fn the_late_told_switch_reaches_only_the_privacy_worker() {
+        use std::ffi::OsStr;
+        for role in [
+            "privacy", "second", "provider", "capture", "speaker", "ring", "camera", "unknown",
+        ] {
+            for value in [
+                None,
+                Some(OsStr::new("on")),
+                Some(OsStr::new("ON")),
+                Some(OsStr::new("on ")),
+                Some(OsStr::new("1")),
+                Some(OsStr::new("")),
+            ] {
+                let output = Command::new("/usr/bin/env")
+                    .env("LAMP_TEST_UNRELATED", "synthetic")
+                    .env_clear()
+                    .envs(late_told_worker_environment(role, value))
+                    .output()
+                    .unwrap();
+                assert!(output.status.success());
+                let expected = if role == "privacy" && value == Some(OsStr::new("on")) {
+                    "LAMP_PRIVACY_LATE_TOLD=on\n"
+                } else {
+                    ""
+                };
+                assert_eq!(
+                    output.stdout,
+                    expected.as_bytes(),
+                    "role {role}, value {value:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn ring_capture_barrier_passes_only_exact_on_to_the_actual_worker_command() {
+        use std::{ffi::OsString, os::unix::ffi::OsStringExt};
+
+        let boot = new_boot().unwrap();
+        let name = crate::onboarding::walk_v2::ENVIRONMENT;
+        for value in [
+            None,
+            Some(OsString::from("on")),
+            Some(OsString::from("off")),
+            Some(OsString::from("ON")),
+            Some(OsString::from("true")),
+            Some(OsString::from("1")),
+            Some(OsString::from("on ")),
+            Some(OsString::from("")),
+            Some(OsString::from_vec(vec![0xff])),
+        ] {
+            let expected = (value.as_deref() == Some(std::ffi::OsStr::new("on")))
+                .then_some(std::ffi::OsStr::new("on"));
+            let command = worker_command(
+                Path::new("/bin/true"),
+                Path::new("/run/lampos-voice"),
+                "ring",
+                (boot, boot),
+                &[],
+                |asked| (asked == name).then(|| value.clone()).flatten(),
+            );
+            let got = command
+                .get_envs()
+                .find(|(key, _)| *key == name)
+                .and_then(|(_, value)| value);
+            assert_eq!(got, expected);
+            for role in [
+                "provider", "second", "capture", "speaker", "denoise", "echo", "camera", "privacy",
+                "unknown",
+            ] {
+                // Existing provider/second propagation is independently
+                // unchanged; this new helper grants no additional role.
+                assert_eq!(
+                    ring_capture_barrier_worker_environment(role, value.as_deref()),
+                    None
                 );
             }
         }
@@ -4479,6 +4733,12 @@ mod tests {
                     (
                         memory_profile_worker_environment,
                         "LAMP_MEMORY_PROFILE",
+                        ["provider", "second"].as_slice(),
+                    ),
+                    // A rich session note (#9389): both routes.
+                    (
+                        memory_note_rich_worker_environment,
+                        "LAMP_MEMORY_NOTE_RICH",
                         ["provider", "second"].as_slice(),
                     ),
                     // A person's role: the second route alone.
@@ -4761,6 +5021,12 @@ mod tests {
                         "LAMP_MEMORY_OBSERVE",
                         ["second"].as_slice(),
                     ),
+                    // Each fold of the running summary observed too (#9399).
+                    (
+                        memory_observe_folds_worker_environment,
+                        "LAMP_MEMORY_OBSERVE_FOLDS",
+                        ["second"].as_slice(),
+                    ),
                     // The conversation's running summary, the route with a
                     // model (#1693's long-conversation plan, step 3).
                     (
@@ -4798,6 +5064,13 @@ mod tests {
                         unstarted_frame_drop_worker_environment,
                         "LAMP_VOICE_UNSTARTED_FRAME_DROP",
                         ["capture"].as_slice(),
+                    ),
+                    // A stall after a cut keeps the voice (#9069), the
+                    // capture and speaker workers'.
+                    (
+                        stall_keeps_voice_worker_environment,
+                        "LAMP_VOICE_STALL_KEEPS_VOICE",
+                        ["capture", "speaker"].as_slice(),
                     ),
                     // The per-stage line, the capture worker's.
                     (
@@ -5078,6 +5351,7 @@ mod tests {
                     crate::remember::THREADS_ENVIRONMENT,
                     crate::remember::EVENTS_ENVIRONMENT,
                     crate::remember::OBSERVE_ENVIRONMENT,
+                    crate::remember::OBSERVE_FOLDS_ENVIRONMENT,
                     crate::conversation_summary::ENVIRONMENT,
                     crate::second_provider::worker::REOPEN_QUIET_ENVIRONMENT,
                     crate::nightly::ENVIRONMENT,
@@ -5086,6 +5360,7 @@ mod tests {
                     crate::remember::NEWER_FIRST_ENVIRONMENT,
                     crate::remember::STRENGTH_ENVIRONMENT,
                     crate::remember::PROFILE_ENVIRONMENT,
+                    crate::remember::NOTE_RICH_ENVIRONMENT,
                     crate::remember::role::ENVIRONMENT,
                     crate::service_records::ENVIRONMENT,
                     crate::service_records::told::ENVIRONMENT,
@@ -5103,6 +5378,7 @@ mod tests {
                     crate::remember::REMEMBER_ONCE_ENVIRONMENT,
                     crate::remember::REPLACES_ENVIRONMENT,
                     crate::remember::FORGET_ASKS_ENVIRONMENT,
+                    crate::remember::dates::ENVIRONMENT,
                     lamp_msgs::known::ENVIRONMENT,
                     crate::early_words::ENVIRONMENT,
                     crate::follows_face::ENVIRONMENT,
@@ -5112,10 +5388,14 @@ mod tests {
                     crate::second_provider::net::key_terms::ENVIRONMENT,
                     crate::second_config::FLUX_ENV,
                     crate::light_told::ENVIRONMENT,
+                    crate::policy_ask::ENVIRONMENT,
+                    crate::world_told::ENVIRONMENT,
+                    crate::policy_goals::ENVIRONMENT,
                     crate::history_forget::ENVIRONMENT,
                     crate::services_told::ENVIRONMENT,
                     crate::attention::NEAR_CALIBRATED_ENVIRONMENT,
                     crate::memory_scope::GAP_ENVIRONMENT,
+                    crate::at_desk::ENVIRONMENT,
                     crate::memory_scope::NO_FACE_HOLD_ENVIRONMENT,
                     crate::known_faces::STICKY_ENVIRONMENT,
                     crate::second_provider::worker::CARRIED_JOURNAL_ENVIRONMENT,
@@ -5139,6 +5419,8 @@ mod tests {
                     "linear"
                 } else if name == crate::capture_cores::ENVIRONMENT {
                     "6-7"
+                } else if name == crate::remember::NOTE_BYTES_ENVIRONMENT {
+                    "4096"
                 } else if name == crate::person::ENVIRONMENT {
                     "/etc/lampOS/person/name"
                 } else if name == crate::language::FILE_ENVIRONMENT {
@@ -5179,6 +5461,7 @@ mod tests {
                     || name == crate::second_provider::NAME_FACE_OR_WORDS_ENVIRONMENT
                     || name == crate::second_provider::NAME_HEY_ONLY_ENVIRONMENT
                     || name == crate::second_provider::SIMPLE_CALL_ENVIRONMENT
+                    || name == crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT
                     || name == crate::second_provider::ONE_REPLY_WINDOW_ENVIRONMENT
                     || name == crate::second_provider::SHORT_REPLIES_CARRY_ENVIRONMENT
                     || name == crate::second_provider::NAME_NOT_ANOTHERS_ENVIRONMENT
@@ -5240,7 +5523,9 @@ mod tests {
                     || name == crate::untied_going_on::GRACE_ENVIRONMENT
                     || name == crate::untied_going_on::CALLER_SPEAKING_ENVIRONMENT
                     || name == crate::made_skill::ENVIRONMENT
+                    || name == crate::onboarding::walk_v2::ENVIRONMENT
                     || name == crate::skill_recurring::ENVIRONMENT
+                    || name == crate::skill_named::SPEECH_ENVIRONMENT
                     || name == crate::second_provider::net::key_terms::SKILL_ENVIRONMENT
                     || name == crate::make_skill_agent::ENVIRONMENT
                     || name == crate::make_skill_agent::GUIDE_ENVIRONMENT
@@ -5321,6 +5606,7 @@ mod tests {
                     || name == crate::said_to_me::FOLLOW_UPS_AFTER_THE_ANSWER
                     || name == crate::agent_tasks::NAMED_ASK_ENVIRONMENT
                     || name == crate::agent_tasks::AFTER_NEWS_ENVIRONMENT
+                    || name == crate::agent_tasks::BEHIND_ENVIRONMENT
                     || name == crate::known_faces::ASKED_ENVIRONMENT
                     || name == crate::known_faces::RECORD_TOLD_ENVIRONMENT
                     || name == crate::known_faces::RENAME_ASKED_ENVIRONMENT
@@ -5389,6 +5675,7 @@ mod tests {
                     "LAMP_ATTENTION_NEAR_CALIBRATED=on",
                     "LAMP_FACES_AT_DESK_ONLY=on",
                     "LAMP_FACE_STICKY=on",
+                    "LAMP_KEEP_DATES=on",
                     "LAMP_KERNEL_CLOCK=on",
                     "LAMP_LEDGER_REFENCE=on",
                     "LAMP_MEMORY_DAYS=on",
@@ -5403,6 +5690,7 @@ mod tests {
                     "LAMP_MEMORY_LINK_USED=on",
                     "LAMP_MEMORY_NEWER_FIRST=on",
                     "LAMP_MEMORY_NIGHTLY=on",
+                    "LAMP_MEMORY_NOTE_RICH=on",
                     "LAMP_MEMORY_PERSONAL_NEEDS_FACE=on",
                     "LAMP_MEMORY_PROFILE=on",
                     "LAMP_MEMORY_RECALL_V2=on",
@@ -5460,6 +5748,7 @@ mod tests {
                     "LAMP_CUT_IN_WORDLESS_ASKS=on",
                     "LAMP_CUT_IN_WORDLESS_RESUMES=on",
                     "LAMP_DECLINE_SILENT=on",
+                    "LAMP_DESK_OWNER_HOLD=on",
                     "LAMP_DID_KEEP=on",
                     "LAMP_ENDPOINT_PAUSE_JOIN=on",
                     "LAMP_EYES_SPEAKING=on",
@@ -5477,6 +5766,7 @@ mod tests {
                     "LAMP_FORGET_ASKED=off",
                     "LAMP_GOING_ON_NOT_OWN=on",
                     "LAMP_HARD_ASKS_TO_AGENT=on",
+                    "LAMP_HEARD_CALL_TAKES_NEXT_LINE=on",
                     "LAMP_HELD_WORDS_SEEN=on",
                     "LAMP_HISTORY_AFTER_NOTE=on",
                     "LAMP_HISTORY_FORGET=on",
@@ -5487,6 +5777,7 @@ mod tests {
                     "LAMP_JOIN_SAME_VOICE=on",
                     "LAMP_KEEP_ANSWERS_AT_ONCE=on",
                     "LAMP_KEEP_CLAIM_WHOLE=on",
+                    "LAMP_KEEP_DATES=on",
                     "LAMP_KEEP_QUIETLY=on",
                     "LAMP_KEEP_QUIETLY_ONE_FACE=on",
                     "LAMP_KERNEL_CLOCK=on",
@@ -5528,7 +5819,10 @@ mod tests {
                     "LAMP_MEMORY_LINK_USED=on",
                     "LAMP_MEMORY_NEWER_FIRST=on",
                     "LAMP_MEMORY_NIGHTLY=on",
+                    "LAMP_MEMORY_NOTE_BYTES=4096",
+                    "LAMP_MEMORY_NOTE_RICH=on",
                     "LAMP_MEMORY_OBSERVE=on",
+                    "LAMP_MEMORY_OBSERVE_FOLDS=on",
                     "LAMP_MEMORY_PERSONAL_NEEDS_FACE=on",
                     "LAMP_MEMORY_PROFILE=on",
                     "LAMP_MEMORY_RECALL_V2=on",
@@ -5571,6 +5865,7 @@ mod tests {
                     "LAMP_NO_FACE_FOLLOW_UP_BY_VOICE=on",
                     "LAMP_NO_WORDS_AGAIN=on",
                     "LAMP_NUDGE_CLAIM_CHECKED=on",
+                    "LAMP_ONBOARDING_WALK_V2=on",
                     "LAMP_ONE_AS_LAMP=on",
                     "LAMP_ONE_FACE_REMINDERS=on",
                     "LAMP_ONE_REPLY_WINDOW=on",
@@ -5661,6 +5956,7 @@ mod tests {
                     "LAMP_SHORT_REPLIES_CARRY=on",
                     "LAMP_SIMPLE_CALL=on",
                     "LAMP_SKILL_ASKED=on",
+                    "LAMP_SKILL_ASK_SPEECH=on",
                     "LAMP_SKILL_CLAIM_CHECKED=on",
                     "LAMP_SKILL_KEYTERM=on",
                     "LAMP_SKILL_NAMED=on",
@@ -5669,6 +5965,7 @@ mod tests {
                     "LAMP_SPEAKING_READ_LOOKS=on",
                     "LAMP_STOP_WORDS_KEYTERM=on",
                     "LAMP_TASKS_AFTER_NEWS=on",
+                    "LAMP_TASKS_BEHIND=on",
                     "LAMP_TASKS_NAMED_ASK=on",
                     "LAMP_TASKS_TOLD=/var/lib/lampOS/voice/tasks-told",
                     "LAMP_TIMER_ASKS_HOW_LONG=on",
@@ -5679,8 +5976,11 @@ mod tests {
                     "LAMP_UNTIED_ANSWER_GRACE=on",
                     "LAMP_UNTIED_CALLER_SPEAKING=on",
                     "LAMP_UNTIED_GOING_ON=on",
+                    "LAMP_VOICE_ASK_POLICY=on",
                     "LAMP_VOICE_DAY_TALLY=on",
+                    "LAMP_VOICE_GOALS=on",
                     "LAMP_VOICE_LOOPBACK_SERVICES=on",
+                    "LAMP_VOICE_WORLD_CONTEXT=on",
                     "LAMP_WEATHER_BACKUP=on",
                     "LAMP_WEATHER_DOH=on",
                     "LAMP_WINDOW_FROM_START=on",
@@ -5699,6 +5999,7 @@ mod tests {
                 vec![
                     "LAMP_DID_RING=on",
                     "LAMP_NIGHT_ASLEEP_FACE=on",
+                    "LAMP_ONBOARDING_WALK_V2=on",
                     "LAMP_RING_UPDATE=on",
                     "LAMP_SHUTDOWN=on",
                     "LAMP_UNPLUG=on",

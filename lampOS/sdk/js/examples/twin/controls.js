@@ -154,7 +154,8 @@ export const CONTROLS = [
     } },
   { id: 'move', group: 'Body', needs: ['body'], moves: true, ops: ['move', 'lease.take', 'lease.release'], shows: [], label: 'Move poses', fields: [],
     run: async ({ lamp, release }) => {
-      const poses = [{ pitch: 12, yaw: -15 }, { pitch: -6, yaw: 15 }, { pitch: 8, yaw: 0 }];
+      // The last two tilt the head (roll 12 either side, about 12 of the 17.6 degrees a sent move may roll) with a little pitch.
+      const poses = [{ pitch: 12, yaw: -15 }, { pitch: -6, yaw: 15 }, { pitch: 8, yaw: 0 }, { pitch: 4, roll: 12 }, { pitch: 4, roll: -12 }];
       // A move needs the body lease at the door, as a look does.
       await release();
       await lamp.withLease(['body'], () => lamp.movePoses(poses, { wait: true }));
@@ -418,6 +419,13 @@ export const CONTROLS = [
   { id: 'air', group: 'Reads', needs: ['air'], ops: ['get'], shows: [], label: 'Air', fields: [], run: async ({ lamp }) => answered('lamp.air()', await lamp.air()) },
   { id: 'device', group: 'Reads', needs: ['device'], ops: ['get'], shows: [], label: 'Device', fields: [], run: async ({ lamp }) => answered('lamp.device()', await lamp.device()) },
   { id: 'body_info', group: 'Reads', needs: ['body'], ops: ['get'], shows: [], label: 'Body', fields: [], run: async ({ lamp }) => answered('lamp.bodyInfo()', await lamp.bodyInfo()) },
+  // A task for the lamp's own agent (OpenClaw only): the `agent` grant is the owner's yes, given in the app and never by
+  // default. Its steps and its end come back to this computer alone, as task.progress and task.done in the log.
+  { id: 'agent_task', group: 'Agent', needs: ['agent'], ops: ['agent.task'], shows: ['task.progress', 'task.done'], label: "Give the lamp's agent a task",
+    fields: [text('text', 2000, 'What time is it?')],
+    hint: "the virtual lamp runs a stand-in brain that only shows the event shape (a task number, one step, finished): no real agent runs",
+    hintReal: "starts a REAL task on the lamp's own agent (OpenClaw), off unless the lamp has LAMP_TASKS_COMPUTER_TASKS on; one a minute",
+    run: async ({ lamp }, a) => answered(`lamp.agentTask(${q(a.text)})`, await lamp.agentTask(a.text)) },
 ];
 
 // The world, not the SDK: `lamp-sim <verb> ... DIR` writes what the lamp's stand-ins read. `argv` is an array,
@@ -443,12 +451,22 @@ export const STIMULI = [
 // granted `speak` alone, as before `volume` was its own grant, still sets the volume.
 export const HELD_BY = { volume: ['speak'] };
 
+// On the virtual lamp, what turns on a grant the page's own pairing lacks: the camera, the microphone and the speaker come only from how the
+// lamp was started (virtual-lamp.js `grantsFor`), never from a button on the page; "camera wall" is the browser's camera on the room's wall,
+// not the lamp's (blue's report, item 22). Said after the reason, which still starts "the lamp did not grant" (preflight's REFUSED).
+export const START_FOR = {
+  camera: 'start the virtual lamp with --camera ("camera wall" is the browser\'s camera, not these)',
+  microphone: 'start the virtual lamp with --microphone',
+  speaker: 'it was started with --no-speaker (the container always is)',
+};
+
 export function describe(mode = 'lamp-sim', { grants, flags } = {}) {
   const has = (g) => grants.includes(g) || (HELD_BY[g] ?? []).some((h) => grants.includes(h));
   const why = (entry) => {
     if (!grants) return undefined;
     const missing = (entry.needs ?? []).filter((g) => !has(g));
-    if (missing.length) return `the lamp did not grant ${missing.join(', ')}`;
+    const how = mode === 'lamp-sim' ? missing.map((g) => START_FOR[g]).filter(Boolean) : [];
+    if (missing.length) return `the lamp did not grant ${missing.join(', ')}${how.length ? `: ${how.join('; ')}` : ''}`;
     const off = (entry.needs ?? []).filter((g) => flags && g in flags && !flags[g]);
     return off.length ? `start the run with ${off.map((g) => `--${g}`).join(' and ')}` : undefined;
   };
@@ -468,7 +486,8 @@ export function describe(mode = 'lamp-sim', { grants, flags } = {}) {
 // refusing one, how dropped why "refused: the lamp is speaking", thinned away behind another `done` read as a PASS on lamp-75c9);
 // the others are thinned to one in 200 ms per event name.
 export function logIt(event, now, quiet) {
-  if (event === 'lamp.said' || event === 'done') return true;
+  // A task's steps and its end are each one record of the agent's own, so none is thinned away either.
+  if (event === 'lamp.said' || event === 'done' || event === 'task.progress' || event === 'task.done') return true;
   if (now - (quiet.get(event) ?? 0) < 200) return false;
   quiet.set(event, now);
   return true;

@@ -765,6 +765,56 @@ fn model_cannot_confirm_and_restart_keeps_exact_dispatch_without_resending() {
     assert_eq!(s.counts.launches.load(Ordering::SeqCst), 1);
 }
 
+/// The person's "stop that task" over the voice's socket (`stop`, guarded
+/// as `cancel`): one only prepared is dropped (`not_started`) and never
+/// handed over; one Harness has on another computer is `remote`, nothing
+/// sent; one unknown is `not_running`. Each reply carries `data.stop`. The
+/// request socket refuses it (the Reviewer-lead's P3 3 on #8996): any of
+/// its clients, the model's Actions among them, could abort running work.
+#[test]
+fn stop_over_the_socket_says_how_it_went() {
+    let s = Running::new(false);
+    let prepared = s.prepare();
+    let public = s.ask(json!({"op":"stop","guard":s.guard(),"id":prepared["id"]}));
+    assert_eq!(public["error"], "untrusted", "{public}");
+    assert_eq!(
+        s.get(&prepared["id"])["task"]["dispatch"]["state"],
+        "prepared"
+    );
+    let stopped = s.trusted(json!({"op":"stop","guard":s.guard(),"id":prepared["id"]}));
+    assert_eq!(stopped["ok"], true, "{stopped}");
+    assert_eq!(stopped["data"]["stop"], "not_started", "{stopped}");
+    assert_eq!(stopped["data"]["id"], prepared["id"]);
+    assert_eq!(
+        s.get(&prepared["id"])["task"]["dispatch"]["state"],
+        "cancelled"
+    );
+    let unknown = s.trusted(json!({"op":"stop","guard":s.guard(),"id":999}));
+    assert_eq!(unknown["data"]["stop"], "not_running", "{unknown}");
+    let prepared = s.prepare();
+    assert_eq!(s.trusted(s.confirmation(&prepared))["ok"], true);
+    s.wait(&prepared["id"], |v| {
+        v["task"]["dispatch"]["state"] == "accepted"
+    });
+    let remote = s.trusted(json!({"op":"stop","guard":s.guard(),"id":prepared["id"]}));
+    assert_eq!(remote["data"]["stop"], "remote", "{remote}");
+    assert_eq!(
+        s.get(&prepared["id"])["task"]["dispatch"]["state"],
+        "accepted"
+    );
+    // A stale revision still stops (a running task's looks move it on);
+    // another store's guard is refused.
+    let mut stale = s.guard();
+    stale["revision"] = json!(0);
+    let late = s.trusted(json!({"op":"stop","guard":stale,"id":prepared["id"]}));
+    assert_eq!(late["data"]["stop"], "remote", "{late}");
+    let mut other = s.guard();
+    other["store_id"] = json!("ffffffffffffffffffffffffffffffff");
+    let refused = s.trusted(json!({"op":"stop","guard":other,"id":prepared["id"]}));
+    assert_eq!(refused["error"], "bad_guard", "{refused}");
+    assert_eq!(s.counts.launches.load(Ordering::SeqCst), 1);
+}
+
 #[test]
 fn who_can_be_given_work_is_read_on_the_request_socket_and_runs_nothing() {
     let s = Running::new(false);
@@ -2843,6 +2893,52 @@ fn engines_from_machines_choose_an_engine_there_and_refuse_early() {
         s.ask(json!({"op":"targets"}))["targets"],
         json!([{"alias":"office","engine":"codex","name":"Office iMac","agents":["codex"],"status":"online","used":last_task_for(&s, "office")}])
     );
+}
+
+/// #8697: the person's default agent on a computer is set and cleared on
+/// the voice's route only, said in the targets answer as `remote_default`,
+/// kept across a restart in its own file beside the store, and never
+/// changes the computer's target or the lamp's own default engine file.
+#[test]
+fn a_remote_default_is_set_on_the_voices_route_kept_across_a_restart_and_cleared() {
+    let (mut s, _path) = engines_running(true);
+    office_engines(&s, Ok(vec![row("hermes", Some(true), Some(true))]));
+    s.start();
+    let office = json!({"alias":"office","engine":"claude","name":"Office iMac","agents":["hermes"],"status":"online"});
+    targets_until(&s, json!([office.clone()]));
+    let set = json!({"op":"remote_default","computer":"office","agent":"hermes"});
+    assert_eq!(s.ask(set.clone())["error"], "untrusted");
+    let told = s.trusted(set);
+    assert_eq!(told["ok"], true, "{told}");
+    assert_eq!(
+        told["remote_default"],
+        json!({"computer":"office","agent":"hermes"})
+    );
+    let targets = s.ask(json!({"op":"targets"}));
+    assert_eq!(
+        targets["remote_default"],
+        json!({"computer":"office","agent":"hermes"})
+    );
+    assert_eq!(targets["targets"], json!([office.clone()]));
+    let dir = s.config.dir.clone();
+    assert!(dir.join(lamp_tasks::runtime::REMOTE_DEFAULT_FILE).exists());
+    assert!(!dir.join(lamp_tasks::runtime::ENGINE_DEFAULT_FILE).exists());
+    // An agent the office isn't known to have: refused, the default kept.
+    let refused = s.trusted(json!({"op":"remote_default","computer":"office","agent":"openclaw"}));
+    assert_eq!(refused["error"], "agent_not_there", "{refused}");
+    s.stop();
+    s.start();
+    assert_eq!(
+        s.ask(json!({"op":"targets"}))["remote_default"],
+        json!({"computer":"office","agent":"hermes"})
+    );
+    let cleared = s.trusted(json!({"op":"remote_default_clear"}));
+    assert_eq!(cleared["ok"], true, "{cleared}");
+    assert_eq!(cleared["remote_default"], Value::Null);
+    assert!(!dir.join(lamp_tasks::runtime::REMOTE_DEFAULT_FILE).exists());
+    s.stop();
+    s.start();
+    assert_eq!(s.ask(json!({"op":"targets"})).get("remote_default"), None);
 }
 
 /// An engine's program as lamp-update writes it in the lamp's bin: a

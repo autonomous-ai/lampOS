@@ -1,0 +1,13 @@
+# holds-handed.tsv: HOLDs handed to a stand-in reader after their own reader was silent on the PR for 12 hours.
+# The real file is state, not code (its keys hold account logins): keep it at $LAMP_COORD_STATE/holds-handed.tsv
+# (or point $HOLDS_HANDED at it). Never commit it. Lines starting with # are ignored.
+# One hand-over a line, tab-separated, at least four fields:
+#   PR  held-key  stand-in-key  link-to-the-hand-over-comment  [note]
+# held-key is the HOLD's key, as markers.py keys it and the bot's "standing:" line prints it: <login>/<signed name,
+# lowercase>, <login>/unsigned#<comment index> or <login>/unsigned-review#<submitted_at>.
+# stand-in-key is the stand-in reader's signed key: <login>/<signed name, lowercase>.
+# The link is the hand-over comment's, on the PR, and ends #issuecomment-<id>.
+# Only the stand-in's signed READ-OK naming a commit, posted after both the HOLD and the hand-over comment, lifts the
+# HOLD. A malformed row lifts nothing and is said on stderr.
+# Example (tabs between fields):
+# 1234	some-login/reviewer-two	other-login/reviewer-three	https://github.com/autonomous-ai/lampOS/pull/1234#issuecomment-1	handed by the first builder

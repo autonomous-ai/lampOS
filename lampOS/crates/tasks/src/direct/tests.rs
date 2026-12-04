@@ -41,12 +41,52 @@ pub(crate) struct FakeState {
     /// Called at each `send`, with the turn: the agent's side (the
     /// launcher's claim, a make's `answer.md`).
     on_send: Option<OnSend>,
+    /// The next send is refused after `on_send`, never taken (a 4xx).
+    refused_after_hook: bool,
+    /// The next send is answered busy after `on_send`, never taken.
+    busy_after_hook: bool,
+    /// The next send's link breaks after `on_send`, the turn never taken
+    /// (Hermes's POST closed before the server took any run).
+    lost_after_hook: bool,
     /// The kept session's size as the gateway reads it: tokens, messages.
     gateway_size: Option<(u64, u64)>,
     /// Size reads asked of the gateway.
     size_reads: u32,
     /// Hermes's own count of its kept session: turns, tokens.
     counts: (u64, u64),
+    /// Reconnect back-offs forgotten ([`AgentSession::reset_backoff`]).
+    backoff_resets: u32,
+    /// The longest back-off last told ([`AgentSession::set_backoff_most`]).
+    backoff_most: Option<Duration>,
+    /// Each reset takes this long (OpenClaw's of a large transcript).
+    reset_for: Duration,
+    /// The next resets fail with this, one each.
+    fail_resets: Vec<Error>,
+    /// Resets and sends in the order they happened: `reset-start`,
+    /// `reset`, `reset-failed`, `send`.
+    log: Vec<String>,
+    /// When each reset started.
+    reset_starts: Vec<Instant>,
+    /// The gateway's count stays as it was after a reset (a size read
+    /// that lags the reset).
+    size_stays: bool,
+    /// Each readiness look takes this long.
+    ready_for: Duration,
+    /// `abort` is taken and answers, but the gateway never ends the run
+    /// (OpenClaw's "nothing to abort", a Hermes stop that never lands).
+    abort_ignored: bool,
+    /// The run ends answered with these words just as the abort comes: a
+    /// stop racing the run's own end, which the end wins.
+    answered_at_abort: Option<String>,
+    /// `abort` is refused (the gateway said no).
+    abort_refused: bool,
+    /// `abort` is taken and the run ends aborted, confirmed, but its reply
+    /// is lost (the link broke after the gateway took it).
+    abort_lost: bool,
+    /// `abort` ends the run here with no end from the engine (Hermes's
+    /// settle that passed while its server still said `stopping`):
+    /// `Outcome::Aborted { confirmed: false }`.
+    abort_unconfirmed: bool,
 }
 
 #[derive(Clone, Default)]
@@ -63,6 +103,18 @@ impl Fake {
         let fake = Fake::default();
         fake.state().engine = Some(engine);
         fake
+    }
+    /// The runs aborted, in order.
+    pub(crate) fn aborted(&self) -> Vec<RunId> {
+        self.state().aborted.clone()
+    }
+    /// The kept session's resets.
+    pub(crate) fn resets(&self) -> u32 {
+        self.state().resets
+    }
+    /// Aborts taken from now on, but the run never ended by them.
+    pub(crate) fn ignore_aborts(&self) {
+        self.state().abort_ignored = true;
     }
     fn hermes(&self) -> bool {
         self.state().engine == Some(Engine::Hermes)
@@ -95,6 +147,8 @@ impl AgentSession for Fake {
         self.state().engine.unwrap_or(Engine::Openclaw)
     }
     fn ready(&mut self, _within: Duration) -> Result<(), Error> {
+        let ready_for = self.state().ready_for;
+        std::thread::sleep(ready_for);
         let mut state = self.state();
         state.readies += 1;
         if state.not_ready > 0 {
@@ -119,6 +173,18 @@ impl AgentSession for Fake {
         }
         let mut state = self.state();
         state.on_send = hook;
+        if std::mem::take(&mut state.refused_after_hook) {
+            return Err(Error::Refused("the gateway refused the turn".into()));
+        }
+        if std::mem::take(&mut state.busy_after_hook) {
+            return Err(Error::Busy(SESSION_CHANGED.into()));
+        }
+        if std::mem::take(&mut state.lost_after_hook) {
+            return Err(Error::Lost(
+                "the link broke before the turn was taken".into(),
+            ));
+        }
+        state.log.push("send".into());
         state.next += 1;
         let run = RunId(format!("run-{}", state.next));
         state.sent.push(turn.clone());
@@ -177,19 +243,76 @@ impl AgentSession for Fake {
             .map(|(progress, _)| progress.clone())
             .collect()
     }
+    fn known(&self, task_id: &str) -> Option<RunId> {
+        self.state()
+            .runs
+            .values()
+            .find(|(progress, _)| progress.task_id == task_id)
+            .map(|(progress, _)| progress.run.clone())
+    }
     fn abort(&mut self, run: &RunId) -> Result<(), Error> {
         let mut state = self.state();
         state.aborted.push(run.clone());
+        if state.abort_refused {
+            return Err(Error::Refused("the gateway refused the abort".into()));
+        }
+        if state.abort_lost {
+            if let Some((progress, outcome)) = state.runs.get_mut(run) {
+                *outcome = Some(Outcome::Aborted {
+                    progress: progress.clone(),
+                    confirmed: true,
+                });
+            }
+            return Err(Error::Lost("the link broke after the abort".into()));
+        }
+        if state.abort_ignored {
+            return Ok(());
+        }
+        if let Some(text) = state.answered_at_abort.clone() {
+            if let Some((progress, outcome)) = state.runs.get_mut(run) {
+                progress.phase = Phase::Done;
+                outcome.get_or_insert(Outcome::Answered {
+                    text,
+                    progress: progress.clone(),
+                });
+            }
+            return Ok(());
+        }
+        let confirmed = !state.abort_unconfirmed;
         if let Some((progress, outcome)) = state.runs.get_mut(run) {
             *outcome = Some(Outcome::Aborted {
                 progress: progress.clone(),
+                confirmed,
             });
         }
         Ok(())
     }
     fn reset(&mut self) -> Result<(), Error> {
-        self.state().resets += 1;
+        let reset_for = {
+            let mut state = self.state();
+            state.log.push("reset-start".into());
+            state.reset_starts.push(Instant::now());
+            state.reset_for
+        };
+        std::thread::sleep(reset_for);
+        let mut state = self.state();
+        if !state.fail_resets.is_empty() {
+            state.log.push("reset-failed".into());
+            return Err(state.fail_resets.remove(0));
+        }
+        state.log.push("reset".into());
+        state.resets += 1;
+        // A fresh conversation: the gateway's count starts again.
+        if !state.size_stays {
+            state.gateway_size = None;
+        }
         Ok(())
+    }
+    fn reset_backoff(&mut self) {
+        self.state().backoff_resets += 1;
+    }
+    fn set_backoff_most(&mut self, most: Duration) {
+        self.state().backoff_most = Some(most);
     }
 }
 
@@ -267,11 +390,40 @@ both_engines!(
     a_handed_over_run_reads_working_before_its_first_event,
     a_make_with_no_run_id_still_has_a_task_id,
     the_bus_status_follows_a_direct_run_without_ps,
+    a_failed_rotation_reset_sends_nothing_until_a_reset_answers,
+    a_busy_send_is_retried_not_reset_as_broken,
+    a_rotation_failing_every_time_ends_the_turn_after_its_tries,
+    a_broken_sessions_failed_reset_costs_the_turn_no_try,
+    a_full_session_is_rotated_while_idle_and_the_next_task_goes_at_once,
+    a_session_not_full_is_never_rotated_while_idle,
+    a_full_session_is_never_rotated_under_a_run_in_flight,
+    a_failed_idle_rotation_is_tried_again_at_a_later_idle_look,
+    a_refused_rotation_reset_sends_the_turn_as_before,
+    a_refused_idle_rotation_is_not_tried_again,
+    an_idle_rotation_is_once_until_a_turn_is_sent,
+    a_turn_is_rotated_once_though_the_size_still_reads_full,
+    a_person_stops_a_running_turn_and_the_kept_session_stays,
+    a_stop_the_engine_never_confirms_is_unconfirmed_after_the_bound,
+    a_stop_racing_the_runs_own_end_leaves_one_end,
+    a_turn_stopped_before_it_is_handed_over_is_never_sent,
+    a_stop_the_gateway_refuses_leaves_a_later_abort_its_engines,
+    a_late_confirmation_after_a_stop_that_timed_out_is_the_persons,
+    a_stop_its_adapter_only_abandoned_is_unconfirmed,
+    a_stop_during_an_unresolved_send_aborts_the_run_it_started,
+    a_refused_second_stop_keeps_the_first_stops_abort_the_persons,
+    a_stop_during_a_send_the_gateway_refuses_ends_it_without_a_reset,
+    a_stop_between_the_pumps_pick_and_its_send_never_sends_it,
+    a_stop_while_its_turn_waits_on_a_rotation_drops_it_at_once,
+    a_stop_during_the_last_busy_send_is_the_persons,
+    a_stop_of_a_maybe_taken_turn_past_the_queued_bound_is_unresolved,
+    a_stop_left_unresolved_holds_the_next_turn_and_never_resets_the_session,
+    a_stopped_turn_whose_run_already_ended_keeps_that_end,
+    a_stop_whose_abort_reply_is_lost_stays_the_persons,
 );
 
-struct Started {
-    direct: Arc<Direct>,
-    fake: Fake,
+pub(crate) struct Started {
+    pub(crate) direct: Arc<Direct>,
+    pub(crate) fake: Fake,
     told: Arc<Mutex<Vec<String>>>,
     stop: Arc<AtomicBool>,
 }
@@ -287,6 +439,25 @@ fn started(fake: Fake) -> Started {
 }
 
 fn started_with(fake: Fake, stuck_after: Duration, queued_most: Duration) -> Started {
+    started_full(fake, stuck_after, queued_most, IDLE_READY_EVERY)
+}
+
+/// Started with the ready, idle gateway looked at every `idle_every`.
+fn started_idle(fake: Fake, idle_every: Duration) -> Started {
+    started_full(
+        fake,
+        Duration::from_secs(600),
+        Duration::from_secs(600),
+        idle_every,
+    )
+}
+
+fn started_full(
+    fake: Fake,
+    stuck_after: Duration,
+    queued_most: Duration,
+    idle_every: Duration,
+) -> Started {
     let stop = Arc::new(AtomicBool::new(false));
     let told = Arc::new(Mutex::new(Vec::new()));
     let heard = told.clone();
@@ -301,7 +472,8 @@ fn started_with(fake: Fake, stuck_after: Duration, queued_most: Duration) -> Sta
                 Duration::from_millis(100),
                 Box::new(move |why| heard.lock().unwrap().push(why.to_owned())),
             )
-            .with_limits(stuck_after, queued_most),
+            .with_limits(stuck_after, queued_most)
+            .with_idle_every(idle_every),
     );
     direct.set_lamp_machine(Box::new(|| Some(MACHINE.to_owned())));
     direct.start().unwrap();
@@ -374,6 +546,7 @@ fn watched(engine: Engine, task: u64, agent: &str) -> Watched {
         agent_id: agent.into(),
         engine: kind(engine).bus_name(),
         accepted_ago_ms: Some(30_000),
+        store_id: String::new(),
     }
 }
 
@@ -610,6 +783,7 @@ fn how_far_along_mid_run_with_tool_progress(engine: Engine) {
         session: Some((MACHINE.into(), agent.clone())),
         started_ago_ms: Some(30_000),
         ended_ago_ms: None,
+        reason: None,
     };
     // As `works_refresh`: the records brought up to date, then the steps.
     crate::works::with(|board| {
@@ -682,6 +856,56 @@ fn a_skill_do_task_runs_through_the_skill_start_fence(engine: Engine) {
     let adds = u32::from(engine == Engine::Openclaw);
     assert_eq!(state.allow_adds, adds);
     assert_eq!(state.sent[0].kind, TurnKind::SkillTask);
+}
+
+/// A skill's `do.task` right after a Gateway start (PR review P3): the
+/// launcher's allow-list add still in flight (`gateway::Adds`) is waited
+/// for, and the run is handed over only once it landed.
+#[test]
+fn an_openclaw_skill_turn_waits_for_the_allowlist_add_in_flight() {
+    let fake = Fake::of(Engine::Openclaw);
+    let starts = crate::skill_start::Starts::default();
+    let claims = starts.clone();
+    let landed = crate::gateway::hold_add_for_tests(Duration::from_millis(800));
+    let sent_after_landed = Arc::new(Mutex::new(None));
+    let seen = sent_after_landed.clone();
+    let at_send = landed.clone();
+    fake.state().on_send = Some(Box::new(move |turn| {
+        if turn.task_id == "run-after-add" {
+            seen.lock()
+                .unwrap()
+                .get_or_insert(at_send.load(Ordering::Acquire));
+            claims.claim("run-after-add").unwrap();
+            claims.started_for_tests("run-after-add");
+        }
+    }));
+    let lamp = started(fake);
+    until("ready", || lamp.direct.is_ready());
+    let answerer = lamp.fake.clone();
+    std::thread::spawn(move || {
+        until("sent", || answerer.state().sent.len() == 1);
+        answerer.answer(&answerer.run_of(1), "It is 24 degrees.");
+    });
+    let run = skill_run("run-after-add", Duration::from_secs(5));
+    let live = starts.open("run-after-add", grant()).unwrap();
+    let began = Instant::now();
+    let ended = skill_turn(
+        &lamp.direct,
+        &run,
+        Some(&live),
+        Path::new("/nonexistent"),
+        "Run skill-start run-after-add",
+        false,
+        began,
+        began + run.deadline,
+        &|| false,
+    );
+    assert_eq!(ended, Ok(0));
+    assert_eq!(
+        *sent_after_landed.lock().unwrap(),
+        Some(true),
+        "handed over before the allow-list add landed"
+    );
 }
 
 /// The fence fails closed: an agent that answered without claiming the
@@ -850,6 +1074,11 @@ fn a_cancelled_run_is_aborted(engine: Engine) {
     until("ready", || lamp.direct.is_ready());
     let run = skill_run("make-2", Duration::from_millis(300));
     let began = Instant::now();
+    // Cancelled at its deadline, once handed over: on a loaded runner the
+    // pump may not have sent it in 300 ms, and a turn never sent has no
+    // run to abort (`a_cancelled_run_is_aborted::openclaw`, #8996's full
+    // suite). The abort may come from the hand-over's own end, after the
+    // cancel: waited for.
     let ended = skill_turn(
         &lamp.direct,
         &run,
@@ -858,10 +1087,12 @@ fn a_cancelled_run_is_aborted(engine: Engine) {
         "Make something slow",
         true,
         began,
-        began + run.deadline,
-        &|| false,
+        began + Duration::from_secs(60),
+        &|| began.elapsed() >= run.deadline && !lamp.fake.state().sent.is_empty(),
     );
     assert!(ended.unwrap_err().contains("deadline"));
+    until("aborted", || !lamp.fake.state().aborted.is_empty());
+    std::thread::sleep(Duration::from_millis(50));
     assert_eq!(lamp.fake.state().aborted, vec![lamp.fake.run_of(1)]);
 }
 
@@ -923,10 +1154,12 @@ fn a_drop_fails_the_run_and_the_queued_turns_with_the_try_again_words(engine: En
             progress: progress.clone(),
         });
     }
-    until("failed", || {
-        lamp.direct.observe(&first).unwrap().state == "failed"
-    });
+    // The run's end itself, never its `failed` state: the run's phase can
+    // read failed (the gateway's last event) before the pump sets its end
+    // and its words.
+    until("ended", || lamp.direct.ended(&first));
     let seen = lamp.direct.observe(&first).unwrap();
+    assert_eq!(seen.state, "failed");
     assert_eq!(seen.answer, dropped);
     let queued = lamp.direct.observe(&second).unwrap();
     assert_eq!(
@@ -1095,6 +1328,885 @@ fn gateway_down_then_up(engine: Engine) {
         lamp.direct.observe(&second).unwrap().answer == "Up again."
     });
     assert_eq!(lamp.told.lock().unwrap().len(), 1);
+}
+
+/// A spoken turn handed over and at work on `lamp`: its agent id.
+fn running_turn(lamp: &Started, engine: Engine, words: &str) -> String {
+    until("ready", || lamp.direct.is_ready());
+    let before = lamp.fake.state().sent.len();
+    let agent = joined(lamp.direct.spoken_launch(&launch(kind(engine), words)));
+    until("sent", || lamp.fake.state().sent.len() == before + 1);
+    until("handed over", || {
+        lamp.direct.observe(&agent).unwrap().state == "working"
+    });
+    agent
+}
+
+/// The person's "stop that task" (the tasks part's `stop`): the running
+/// turn aborted on its gateway, confirmed, and ended `stopped` with
+/// [`STOPPED_BY_PERSON`] as its last words; the kept session is never reset
+/// for it, and the next turn goes into the same one. A late answer from
+/// the gateway changes nothing: one end.
+fn a_person_stops_a_running_turn_and_the_kept_session_stays(engine: Engine) {
+    let lamp = started(Fake::of(engine));
+    let agent = running_turn(&lamp, engine, "Plan my trip");
+    let said = lamp.direct.stop(&agent, Duration::from_secs(5));
+    assert_eq!(said, Stop::Stopped);
+    assert_eq!(said.word(), "stopped");
+    assert_eq!(lamp.fake.state().aborted, vec![lamp.fake.run_of(1)]);
+    let seen = lamp.direct.observe(&agent).unwrap();
+    assert_eq!(seen.state, "stopped");
+    assert_eq!(seen.answer, STOPPED_BY_PERSON);
+    let row = lamp.direct.listed();
+    assert_eq!(row[0].state, "stopped");
+    // Never a fresh conversation for a stop.
+    assert_eq!(lamp.fake.state().resets, 0);
+    assert_eq!(lamp.direct.resets(), 0);
+    // A late answer is not a second end.
+    lamp.fake.answer(&lamp.fake.run_of(1), "Too late.");
+    std::thread::sleep(Duration::from_millis(50));
+    let seen = lamp.direct.observe(&agent).unwrap();
+    assert_eq!(
+        (seen.state.as_str(), seen.answer.as_str()),
+        ("stopped", STOPPED_BY_PERSON)
+    );
+    // Stopped again: it has ended.
+    assert_eq!(
+        lamp.direct.stop(&agent, Duration::from_secs(1)),
+        Stop::NotRunning
+    );
+    assert_eq!(
+        lamp.direct.stop("not-a-turn", Duration::from_secs(1)),
+        Stop::NotRunning
+    );
+    // The next turn goes into the same kept session.
+    let next = running_turn(&lamp, engine, "And the hotel");
+    lamp.fake.answer(&lamp.fake.run_of(2), "The Metropole.");
+    until("answered", || {
+        lamp.direct.observe(&next).unwrap().state == "idle"
+    });
+    assert_eq!(lamp.fake.state().resets, 0);
+}
+
+/// The gateway takes the abort but never ends the run: `unconfirmed` once
+/// the bound passes, never sooner, and the turn is not marked stopped; it
+/// goes on to whatever its engine says (here, its answer).
+fn a_stop_the_engine_never_confirms_is_unconfirmed_after_the_bound(engine: Engine) {
+    let lamp = started(Fake::of(engine));
+    let agent = running_turn(&lamp, engine, "Plan my trip");
+    lamp.fake.state().abort_ignored = true;
+    let began = Instant::now();
+    let said = lamp.direct.stop(&agent, Duration::from_millis(300));
+    let took = began.elapsed();
+    assert_eq!(said, Stop::Unconfirmed);
+    assert!(took >= Duration::from_millis(300), "{took:?}");
+    assert!(took < Duration::from_secs(3), "{took:?}");
+    // The abort is on a thread of its own, which may take the session only
+    // after the caller's bound (the pump holds it in a wait slice): waited
+    // for on its own, apart from the caller's bound (CI, #8996).
+    until("aborted once", || lamp.fake.state().aborted.len() == 1);
+    std::thread::sleep(Duration::from_millis(50));
+    assert_eq!(lamp.fake.state().aborted.len(), 1);
+    assert_eq!(lamp.direct.observe(&agent).unwrap().state, "working");
+    lamp.fake.answer(&lamp.fake.run_of(1), "Hanoi on the 3rd.");
+    until("answered", || {
+        lamp.direct.observe(&agent).unwrap().state == "idle"
+    });
+    assert_eq!(
+        lamp.direct.observe(&agent).unwrap().answer,
+        "Hanoi on the 3rd."
+    );
+}
+
+/// The gateway refuses the abort: `unconfirmed` at once (well before the
+/// bound), and the turn is no longer the person's to stop. A later abort
+/// of its own (a stuck run, a cancel) ends it `Aborted`, never as the
+/// person's stop: its end is told as any other.
+fn a_stop_the_gateway_refuses_leaves_a_later_abort_its_engines(engine: Engine) {
+    let lamp = started(Fake::of(engine));
+    let agent = running_turn(&lamp, engine, "Plan my trip");
+    lamp.fake.state().abort_refused = true;
+    let began = Instant::now();
+    let said = lamp.direct.stop(&agent, Duration::from_secs(5));
+    assert_eq!(said, Stop::Unconfirmed);
+    assert!(
+        began.elapsed() < Duration::from_secs(3),
+        "{:?}",
+        began.elapsed()
+    );
+    assert_eq!(lamp.fake.state().aborted.len(), 1);
+    assert!(
+        !lamp.direct.lock().find(&agent).unwrap().stop_asked,
+        "a refused stop is no longer asked"
+    );
+    // The run then ends aborted on its own.
+    {
+        let mut state = lamp.fake.state();
+        let (progress, outcome) = state.runs.get_mut(&lamp.fake.run_of(1)).unwrap();
+        *outcome = Some(Outcome::Aborted {
+            progress: progress.clone(),
+            confirmed: true,
+        });
+    }
+    until("aborted", || {
+        lamp.direct.observe(&agent).unwrap().state == "stopped"
+    });
+    assert_eq!(
+        lamp.direct.lock().find(&agent).unwrap().end,
+        Some(End::Aborted)
+    );
+    assert_ne!(
+        lamp.direct.observe(&agent).unwrap().answer,
+        STOPPED_BY_PERSON
+    );
+}
+
+/// The Reviewer-lead's P3 2 on #8996: two stops of one turn at once, the
+/// first's wait shorter. Its timeout never clears the abort's mark, so the
+/// engine's confirmation that lands while the second still waits ends the
+/// turn the person's (`Stopped`, [`STOPPED_BY_PERSON`]), never `Aborted`;
+/// and so does one that lands after every wait gave up.
+fn a_late_confirmation_after_a_stop_that_timed_out_is_the_persons(engine: Engine) {
+    let confirm = |lamp: &Started| {
+        let mut state = lamp.fake.state();
+        let (progress, outcome) = state.runs.get_mut(&lamp.fake.run_of(1)).unwrap();
+        *outcome = Some(Outcome::Aborted {
+            progress: progress.clone(),
+            confirmed: true,
+        });
+    };
+    let lamp = started(Fake::of(engine));
+    let agent = running_turn(&lamp, engine, "Plan my trip");
+    lamp.fake.state().abort_ignored = true;
+    let second = {
+        let (direct, agent) = (lamp.direct.clone(), agent.clone());
+        std::thread::spawn(move || direct.stop(&agent, Duration::from_secs(5)))
+    };
+    assert_eq!(
+        lamp.direct.stop(&agent, Duration::from_millis(200)),
+        Stop::Unconfirmed
+    );
+    confirm(&lamp);
+    assert_eq!(second.join().unwrap(), Stop::Stopped);
+    assert_eq!(
+        lamp.direct.lock().find(&agent).unwrap().end,
+        Some(End::Stopped)
+    );
+    assert_eq!(
+        lamp.direct.observe(&agent).unwrap().answer,
+        STOPPED_BY_PERSON
+    );
+
+    // One stop, its wait over, then the confirmation.
+    let lamp = started(Fake::of(engine));
+    let agent = running_turn(&lamp, engine, "Plan my trip");
+    lamp.fake.state().abort_ignored = true;
+    assert_eq!(
+        lamp.direct.stop(&agent, Duration::from_millis(200)),
+        Stop::Unconfirmed
+    );
+    confirm(&lamp);
+    until("stopped", || lamp.direct.stopped_by_person(&agent));
+    assert_eq!(
+        lamp.direct.observe(&agent).unwrap().answer,
+        STOPPED_BY_PERSON
+    );
+}
+
+/// The Reviewer's P2 2 on #8996: the adapter ends the run here with no end
+/// from its engine (Hermes's settle passed while its server still said
+/// `stopping`: `Outcome::Aborted { confirmed: false }`). Never the
+/// person's confirmed stop: `unconfirmed`, the turn ended `Aborted`
+/// (`stopped`, no [`STOPPED_BY_PERSON`]), so its news is told as any
+/// stopped task's.
+fn a_stop_its_adapter_only_abandoned_is_unconfirmed(engine: Engine) {
+    let lamp = started(Fake::of(engine));
+    let agent = running_turn(&lamp, engine, "Plan my trip");
+    lamp.fake.state().abort_unconfirmed = true;
+    let began = Instant::now();
+    assert_eq!(
+        lamp.direct.stop(&agent, Duration::from_secs(5)),
+        Stop::Unconfirmed
+    );
+    assert!(began.elapsed() < Duration::from_secs(3));
+    assert_eq!(lamp.fake.aborted(), vec![lamp.fake.run_of(1)]);
+    assert_eq!(
+        lamp.direct.lock().find(&agent).unwrap().end,
+        Some(End::Aborted)
+    );
+    assert!(!lamp.direct.stopped_by_person(&agent));
+    let seen = lamp.direct.observe(&agent).unwrap();
+    assert_eq!(seen.state, "stopped");
+    assert_ne!(seen.answer, STOPPED_BY_PERSON);
+}
+
+/// A gate a fake `send` waits behind: [`Gate::hook`] tells it entered,
+/// then holds the send until [`Gate::open`].
+#[derive(Clone, Default)]
+struct Gate(Arc<(Mutex<(bool, bool)>, Condvar)>);
+
+impl Gate {
+    fn hook(&self) -> OnSend {
+        let gate = self.clone();
+        Box::new(move |_| gate.hold())
+    }
+    /// Tells it entered, then waits for [`Gate::open`].
+    fn hold(&self) {
+        let (lock, changed) = &*self.0;
+        let mut state = lock.lock().unwrap();
+        state.0 = true;
+        changed.notify_all();
+        while !state.1 {
+            state = changed.wait(state).unwrap();
+        }
+    }
+    fn entered(&self) -> bool {
+        self.0.0.lock().unwrap().0
+    }
+    fn open(&self) {
+        let (lock, changed) = &*self.0;
+        lock.lock().unwrap().1 = true;
+        changed.notify_all();
+    }
+}
+
+/// A spoken turn whose one send is held at the gateway (`gate`), then
+/// taken and failed timed out: `lamp` and its agent id, with the send
+/// under way.
+fn held_send(engine: Engine, gate: &Gate) -> (Started, String) {
+    let fake = Fake::of(engine);
+    fake.state().on_send = Some(gate.hook());
+    fake.state().taken_then_fail = vec![Error::TimedOut];
+    let lamp = started(fake);
+    until("ready", || lamp.direct.is_ready());
+    let agent = joined(
+        lamp.direct
+            .spoken_launch(&launch(kind(engine), "Plan my trip")),
+    );
+    until("send under way", || gate.entered());
+    (lamp, agent)
+}
+
+/// The Reviewer's P2 3 on #8996: a stop while the turn's send is under
+/// way, the send then taken by the gateway and failed timed out. Never
+/// `stopped` while that run goes on, and the stop's mark never keeps the
+/// pump from adopting it: the gateway's run is adopted (never sent again)
+/// and aborted for the person's stop, within the stop's bound.
+fn a_stop_during_an_unresolved_send_aborts_the_run_it_started(engine: Engine) {
+    let gate = Gate::default();
+    let (lamp, agent) = held_send(engine, &gate);
+    let stop = {
+        let (direct, agent) = (lamp.direct.clone(), agent.clone());
+        std::thread::spawn(move || direct.stop(&agent, Duration::from_secs(5)))
+    };
+    std::thread::sleep(Duration::from_millis(100));
+    assert!(!stop.is_finished(), "never stopped while the send is open");
+    assert!(lamp.fake.aborted().is_empty());
+    gate.open();
+    assert_eq!(stop.join().unwrap(), Stop::Stopped);
+    assert_eq!(lamp.fake.aborted(), vec![lamp.fake.run_of(1)]);
+    assert_eq!(lamp.fake.state().sent.len(), 1, "never sent again");
+    assert!(lamp.direct.stopped_by_person(&agent));
+    assert!(lamp.fake.running().is_empty(), "no run left open");
+
+    // The bound passes first: `unconfirmed`, and the run the send started
+    // is still adopted and aborted, the person's stop.
+    let gate = Gate::default();
+    let (lamp, agent) = held_send(engine, &gate);
+    assert_eq!(
+        lamp.direct.stop(&agent, Duration::from_millis(200)),
+        Stop::Unconfirmed
+    );
+    assert!(lamp.fake.aborted().is_empty());
+    gate.open();
+    until("stopped", || lamp.direct.stopped_by_person(&agent));
+    assert_eq!(lamp.fake.aborted(), vec![lamp.fake.run_of(1)]);
+    assert_eq!(lamp.fake.state().sent.len(), 1, "never sent again");
+    assert!(lamp.fake.running().is_empty(), "no run left open");
+}
+
+/// The Reviewer's P3 on #8996: a first stop's abort taken (no
+/// confirmation within its bound), then a second stop's abort refused.
+/// The refusal never clears the first's mark: the engine's confirmation
+/// that lands later ends the turn the person's.
+fn a_refused_second_stop_keeps_the_first_stops_abort_the_persons(engine: Engine) {
+    let lamp = started(Fake::of(engine));
+    let agent = running_turn(&lamp, engine, "Plan my trip");
+    lamp.fake.state().abort_ignored = true;
+    assert_eq!(
+        lamp.direct.stop(&agent, Duration::from_millis(200)),
+        Stop::Unconfirmed
+    );
+    until("first abort taken", || {
+        lamp.direct.lock().find(&agent).unwrap().stop_taken
+    });
+    lamp.fake.state().abort_refused = true;
+    assert_eq!(
+        lamp.direct.stop(&agent, Duration::from_secs(5)),
+        Stop::Unconfirmed
+    );
+    assert_eq!(lamp.fake.aborted().len(), 2);
+    assert!(
+        lamp.direct.lock().find(&agent).unwrap().stop_asked,
+        "the first stop's abort is still out"
+    );
+    {
+        let mut state = lamp.fake.state();
+        let (progress, outcome) = state.runs.get_mut(&lamp.fake.run_of(1)).unwrap();
+        *outcome = Some(Outcome::Aborted {
+            progress: progress.clone(),
+            confirmed: true,
+        });
+    }
+    until("stopped", || lamp.direct.stopped_by_person(&agent));
+    assert_eq!(
+        lamp.direct.observe(&agent).unwrap().answer,
+        STOPPED_BY_PERSON
+    );
+}
+
+/// The independent read's P3 1 on #8996: a stop while the send is under
+/// way, the send then refused (never taken): `stopped` at once, nothing
+/// sent again, and the kept session never reset for it.
+fn a_stop_during_a_send_the_gateway_refuses_ends_it_without_a_reset(engine: Engine) {
+    let gate = Gate::default();
+    let fake = Fake::of(engine);
+    fake.state().on_send = Some(gate.hook());
+    fake.state().refused_after_hook = true;
+    let lamp = started(fake);
+    until("ready", || lamp.direct.is_ready());
+    let agent = joined(
+        lamp.direct
+            .spoken_launch(&launch(kind(engine), "Plan my trip")),
+    );
+    until("send under way", || gate.entered());
+    let stop = {
+        let (direct, agent) = (lamp.direct.clone(), agent.clone());
+        std::thread::spawn(move || direct.stop(&agent, Duration::from_secs(5)))
+    };
+    until("stop asked", || {
+        lamp.direct.lock().find(&agent).unwrap().stop_asked
+    });
+    gate.open();
+    assert_eq!(stop.join().unwrap(), Stop::Stopped);
+    assert!(lamp.direct.stopped_by_person(&agent));
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(lamp.fake.resets(), 0, "never a reset for a stop");
+    assert_eq!(lamp.direct.resets(), 0);
+    assert!(lamp.fake.state().sent.is_empty(), "never sent again");
+    assert!(lamp.fake.aborted().is_empty());
+}
+
+/// The Reviewer's P2 1 on #8996: the pump picks a queued turn, lets the
+/// turns go, and a stop comes before its hand-over. That stop answers
+/// `stopped` (nothing has reached the gateway), so the hand-over must not
+/// send it: nothing sent after the stop, nothing aborted.
+fn a_stop_between_the_pumps_pick_and_its_send_never_sends_it(engine: Engine) {
+    let lamp = started(Fake::of(engine));
+    until("ready", || lamp.direct.is_ready());
+    let gate = Gate::default();
+    {
+        let gate = gate.clone();
+        *lamp.direct.picked.lock().unwrap() = Some(Box::new(move |_| gate.hold()));
+    }
+    let agent = joined(
+        lamp.direct
+            .spoken_launch(&launch(kind(engine), "Plan my trip")),
+    );
+    until("picked", || gate.entered());
+    let said = lamp.direct.stop(&agent, Duration::from_secs(2));
+    gate.open();
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(said, Stop::Stopped);
+    let sent_after_stop = lamp.fake.state().sent.len();
+    assert_eq!(sent_after_stop, 0, "sent after the stop");
+    assert!(lamp.fake.running().is_empty(), "no run open");
+    assert!(lamp.fake.aborted().is_empty());
+    let seen = lamp.direct.observe(&agent).unwrap();
+    assert_eq!(
+        (seen.state.as_str(), seen.answer.as_str()),
+        ("stopped", STOPPED_BY_PERSON)
+    );
+}
+
+/// The rebase of #8996 onto lamp-voice's pump: `hand_over` claims the turn
+/// (`sending`), then finds the session full and leaves it queued while the
+/// rotation's reset runs on its own thread. Not being sent there, it is
+/// safely queued again: a stop meanwhile drops it at once, `stopped`, and
+/// it is never sent after the reset.
+fn a_stop_while_its_turn_waits_on_a_rotation_drops_it_at_once(engine: Engine) {
+    let fake = Fake::of(engine);
+    fake.state().gateway_size = Some(FULL);
+    fake.state().reset_for = Duration::from_secs(2);
+    let lamp = started(fake);
+    until("ready", || lamp.direct.is_ready());
+    let agent = joined(
+        lamp.direct
+            .spoken_launch(&launch(kind(engine), "Write a packing list")),
+    );
+    until("reset under way", || {
+        lamp.fake
+            .state()
+            .log
+            .iter()
+            .any(|step| step == "reset-start")
+    });
+    let said = lamp.direct.stop(&agent, Duration::from_millis(300));
+    assert_eq!(said, Stop::Stopped, "nothing was sent: dropped at once");
+    until("reset ended", || {
+        lamp.fake.state().log.iter().any(|step| step == "reset")
+    });
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(lamp.fake.state().sent.is_empty(), "sent after the stop");
+    let seen = lamp.direct.observe(&agent).unwrap();
+    assert_eq!(
+        (seen.state.as_str(), seen.answer.as_str()),
+        ("stopped", STOPPED_BY_PERSON)
+    );
+}
+
+/// Fifth's P3 1 on #9385: the person stops a turn during its last send,
+/// which the gateway answers busy. The stop is theirs (`stopped`), never
+/// `not_running` for a turn failed for busy, and the turn is never sent.
+fn a_stop_during_the_last_busy_send_is_the_persons(engine: Engine) {
+    let gate = Gate::default();
+    let fake = Fake::of(engine);
+    fake.state().fail_sends = (1..SEND_TRIES_MOST)
+        .map(|_| Error::Busy(SESSION_CHANGED.into()))
+        .collect();
+    fake.state().on_send = Some(gate.hook());
+    fake.state().busy_after_hook = true;
+    let lamp = started(fake);
+    until("ready", || lamp.direct.is_ready());
+    let agent = joined(
+        lamp.direct
+            .spoken_launch(&launch(kind(engine), "Write a packing list")),
+    );
+    until("last send under way", || gate.entered());
+    let stop = {
+        let (direct, agent) = (lamp.direct.clone(), agent.clone());
+        std::thread::spawn(move || direct.stop(&agent, Duration::from_secs(5)))
+    };
+    until("stop asked", || {
+        lamp.direct.lock().find(&agent).unwrap().stop_asked
+    });
+    gate.open();
+    assert_eq!(stop.join().unwrap(), Stop::Stopped);
+    assert!(lamp.fake.state().sent.is_empty(), "sent after the stop");
+    let seen = lamp.direct.observe(&agent).unwrap();
+    assert_eq!(
+        (seen.state.as_str(), seen.answer.as_str()),
+        ("stopped", STOPPED_BY_PERSON)
+    );
+}
+
+/// Fifth's P3 1 on #9385: the person stops a turn whose send broke after
+/// the gateway may have taken it, and the gateway then stays down past
+/// [`QUEUED_MOST`]. The stop is unresolved, as when the pump settles it,
+/// never `not_running` for a turn expired as not ready.
+fn a_stop_of_a_maybe_taken_turn_past_the_queued_bound_is_unresolved(engine: Engine) {
+    let gate = Gate::default();
+    let fake = Fake::of(engine);
+    fake.state().on_send = Some(gate.hook());
+    fake.state().lost_after_hook = true;
+    let lamp = started_with(fake, Duration::from_secs(600), Duration::from_millis(800));
+    until("ready", || lamp.direct.is_ready());
+    let agent = joined(
+        lamp.direct
+            .spoken_launch(&launch(kind(engine), "Plan my trip")),
+    );
+    until("send under way", || gate.entered());
+    let stop = {
+        let (direct, agent) = (lamp.direct.clone(), agent.clone());
+        std::thread::spawn(move || direct.stop(&agent, Duration::from_secs(5)))
+    };
+    until("stop asked", || {
+        lamp.direct.lock().find(&agent).unwrap().stop_asked
+    });
+    lamp.fake.state().not_ready = u32::MAX;
+    gate.open();
+    assert_eq!(stop.join().unwrap(), Stop::Unresolved);
+    assert!(lamp.fake.state().sent.is_empty(), "sent after the stop");
+    assert_ne!(lamp.direct.observe(&agent).unwrap().state, "failed");
+}
+
+/// The independent read's Q1 on 2254a9879d: a stop left unresolved (the
+/// turn's send broke before the gateway took it, no run of it followed)
+/// answers `unresolved`, never `unconfirmed`: nothing was sent to the
+/// engine. The run may still go on in the kept conversation, so the next
+/// turn is held, not sent, until that stop expires at the stuck limit.
+/// Just after, the gateway refusing the held turn (that run still busy
+/// there) is never a broken session: no reset of the kept conversation;
+/// the turn is held and sent again.
+fn a_stop_left_unresolved_holds_the_next_turn_and_never_resets_the_session(engine: Engine) {
+    let gate = Gate::default();
+    let fake = Fake::of(engine);
+    fake.state().on_send = Some(gate.hook());
+    fake.state().lost_after_hook = true;
+    let lamp = started_with(fake, Duration::from_millis(800), Duration::from_secs(600));
+    until("ready", || lamp.direct.is_ready());
+    let agent = joined(
+        lamp.direct
+            .spoken_launch(&launch(kind(engine), "Plan my trip")),
+    );
+    until("send under way", || gate.entered());
+    let stop = {
+        let (direct, agent) = (lamp.direct.clone(), agent.clone());
+        std::thread::spawn(move || direct.stop(&agent, Duration::from_secs(5)))
+    };
+    until("stop asked", || {
+        lamp.direct.lock().find(&agent).unwrap().stop_asked
+    });
+    gate.open();
+    let said = stop.join().unwrap();
+    assert_eq!(said, Stop::Unresolved, "nothing reached the engine");
+    assert_eq!(said.word(), "unresolved");
+    let next = lamp
+        .direct
+        .enqueue(
+            "lamp-fedcba9876543210fedcba9876543210",
+            TurnKind::Spoken,
+            "And the hotel",
+        )
+        .unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(
+        lamp.fake.state().sent.is_empty(),
+        "the next turn is held while a run may be going"
+    );
+    // The held turn's first send after the expiry is refused.
+    lamp.fake.state().refused_after_hook = true;
+    // Its end unknown: `failed`, its words saying so, never `stopped`.
+    until("expired", || {
+        lamp.direct.observe(&agent).unwrap().state == "failed"
+    });
+    assert_eq!(lamp.direct.observe(&agent).unwrap().answer, LOST_TRACK);
+    let by = Instant::now() + Duration::from_secs(8);
+    while lamp.fake.state().sent.is_empty() {
+        assert!(Instant::now() < by, "never: the held turn sent");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(
+        lamp.fake.resets(),
+        0,
+        "never a reset after an unresolved stop"
+    );
+    assert_eq!(lamp.direct.resets(), 0);
+    assert_ne!(lamp.direct.observe(&next).unwrap().state, "failed");
+    assert_ne!(
+        lamp.direct.observe(&agent).unwrap().answer,
+        STOPPED_BY_PERSON
+    );
+}
+
+/// The Reviewer's P2 2 at fd437915c4: a stop while the send is under way,
+/// the send taken and its reply timed out, and the run's end (here its
+/// answer, then an abort) already known to the session before the pump
+/// settles the stop, so `running()` no longer lists it. That known end is
+/// kept: the answer is told, an abort is the person's stop. Never
+/// unresolved, never aborted again, never sent again.
+fn a_stopped_turn_whose_run_already_ended_keeps_that_end(engine: Engine) {
+    for (end, want) in [("answered", "idle"), ("aborted", "stopped")] {
+        let gate = Gate::default();
+        let (lamp, agent) = held_send(engine, &gate);
+        {
+            let fake = lamp.fake.clone();
+            *lamp.direct.picked.lock().unwrap() = Some(Box::new(move |_| {
+                let run = fake.run_of(1);
+                let open = fake
+                    .state()
+                    .runs
+                    .get(&run)
+                    .is_some_and(|(_, outcome)| outcome.is_none());
+                if !open {
+                    return;
+                }
+                if end == "answered" {
+                    fake.answer(&run, "Hanoi on the 3rd.");
+                } else {
+                    let mut state = fake.state();
+                    let (progress, outcome) = state.runs.get_mut(&run).unwrap();
+                    *outcome = Some(Outcome::Aborted {
+                        progress: progress.clone(),
+                        confirmed: true,
+                    });
+                }
+            }));
+        }
+        let stop = {
+            let (direct, agent) = (lamp.direct.clone(), agent.clone());
+            std::thread::spawn(move || direct.stop(&agent, Duration::from_secs(5)))
+        };
+        until("stop asked", || {
+            lamp.direct.lock().find(&agent).unwrap().stop_asked
+        });
+        gate.open();
+        let said = stop.join().unwrap();
+        until(end, || lamp.direct.observe(&agent).unwrap().state == want);
+        let seen = lamp.direct.observe(&agent).unwrap();
+        assert_eq!(lamp.fake.state().sent.len(), 1, "never sent again");
+        assert!(
+            lamp.fake.aborted().is_empty(),
+            "an ended run is not aborted"
+        );
+        if end == "answered" {
+            assert_eq!(seen.answer, "Hanoi on the 3rd.");
+            assert_eq!(said, Stop::NotRunning);
+        } else {
+            assert_eq!(seen.answer, STOPPED_BY_PERSON);
+            assert_eq!(said, Stop::Stopped);
+        }
+    }
+}
+
+/// The Reviewer's P3 at fd437915c4: the gateway takes the person's abort
+/// and ends the run, but the abort's reply is lost (`Lost`). That is no
+/// refusal: the stop stays the person's, and the run's confirmed end is
+/// their stop (`stopped_by_person`), never `Aborted`.
+fn a_stop_whose_abort_reply_is_lost_stays_the_persons(engine: Engine) {
+    let lamp = started(Fake::of(engine));
+    let agent = running_turn(&lamp, engine, "Plan my trip");
+    lamp.fake.state().abort_lost = true;
+    let said = lamp.direct.stop(&agent, Duration::from_secs(2));
+    assert_ne!(said, Stop::NotRunning);
+    until("ended", || {
+        lamp.direct.lock().find(&agent).unwrap().end.is_some()
+    });
+    assert!(lamp.direct.stopped_by_person(&agent));
+    assert_eq!(
+        lamp.direct.observe(&agent).unwrap().answer,
+        STOPPED_BY_PERSON
+    );
+}
+
+/// The Reviewer's P2 1 at fd437915c4, through the real Hermes adapter: the
+/// server took the run (its reply late), the stop is unresolved, and its
+/// hold expires (the expiry stamp moved back, the server's run still
+/// `running`). Lamp-tasks stops following it, but never says it ended:
+/// not `stopped`, not `idle`, told in words, and a stop asked again is
+/// `unresolved`, never `not_running` ("already finished").
+#[test]
+fn an_unresolved_hermes_stop_that_expires_never_says_the_work_ended() {
+    let (direct, stop, server) = hermes_direct(Duration::from_millis(500), Duration::from_secs(2));
+    server.knobs(|k| k.runs_delay = Duration::from_secs(3));
+    let agent = joined(direct.spoken_launch(&launch(EngineKind::Hermes, "Plan my trip")));
+    server.wait_req("POST", "/v1/runs", 1, Duration::from_secs(5));
+    assert_eq!(
+        direct.stop(&agent, Duration::from_secs(4)).word(),
+        "unresolved"
+    );
+    direct.lock().find_mut(&agent).unwrap().unresolved_since = Some(
+        Instant::now()
+            .checked_sub(STUCK_AFTER + Duration::from_secs(1))
+            .unwrap(),
+    );
+    until("expired", || {
+        direct.lock().find(&agent).unwrap().end.is_some()
+    });
+    let local = direct.observe(&agent).unwrap();
+    let retry = direct.stop(&agent, Duration::from_secs(1));
+    let runs = server.run_ids();
+    stop.store(true, Ordering::Release);
+    assert_eq!(runs.len(), 1, "the server's run, still running");
+    assert!(
+        server
+            .reqs("POST", &format!("/v1/runs/{}/stop", runs[0]))
+            .is_empty()
+    );
+    assert_eq!(runs_posted(&server).len(), 1);
+    assert_ne!(local.state, "stopped", "never a clean stop");
+    assert_ne!(local.state, "idle", "never finished");
+    assert!(!local.answer.is_empty(), "told in words");
+    assert_ne!(retry, Stop::NotRunning, "never already finished");
+    assert_eq!(retry.word(), "unresolved");
+}
+
+/// A direct Hermes session on the real adapter and its scripted API server,
+/// its client's bounds `call_timeout` and `settle`: the session, its pump's
+/// stop flag, and the server.
+fn hermes_direct(
+    call_timeout: Duration,
+    settle: Duration,
+) -> (
+    Arc<Direct>,
+    Arc<AtomicBool>,
+    lamp_agent_gateway::hermes::fake::Fake,
+) {
+    use lamp_agent_gateway::hermes::{self, fake::Fake as Server};
+    let server = Server::start();
+    let session = hermes::Session::new(hermes::Config {
+        url: server.url(),
+        key_path: server.key_path(),
+        state_path: Some(server.state_path()),
+        call_timeout,
+        stream_idle: Duration::from_secs(2),
+        settle,
+        poll: Duration::from_millis(50),
+        recheck: Duration::from_millis(200),
+        ..hermes::Config::default()
+    })
+    .with_logger(Arc::new(|_: &str| {}));
+    let stop = Arc::new(AtomicBool::new(false));
+    let direct = Arc::new(Direct::new(Box::new(session), stop.clone()).with_bounds(
+        Duration::from_millis(5),
+        Duration::from_millis(5),
+        Duration::from_millis(5),
+    ));
+    direct.set_lamp_machine(Box::new(|| Some(MACHINE.to_owned())));
+    direct.start().unwrap();
+    until("ready", || direct.is_ready());
+    (direct, stop, server)
+}
+
+/// The `POST /v1/runs` the server read (not its runs' `/stop`s).
+fn runs_posted(server: &lamp_agent_gateway::hermes::fake::Fake) -> Vec<String> {
+    server
+        .reqs("POST", "/v1/runs")
+        .into_iter()
+        .filter(|post| post.path == "/v1/runs")
+        .filter_map(|post| post.header("idempotency-key").map(str::to_owned))
+        .collect()
+}
+
+/// The Reviewer's P2 2 on #8996, through the real Hermes adapter: the first
+/// `POST /v1/runs` is held, then its connection closed before the server
+/// took any run or key; the person stops meanwhile. A second POST with the
+/// same key would start the run they stopped (idempotency stops a second
+/// run, not a first), so none is sent: the stop is `unresolved` (the
+/// adapter has no lookup that never creates one), and the turn is not
+/// ended `stopped`.
+#[test]
+fn a_stop_after_a_hermes_send_lost_before_the_server_took_it_sends_nothing_again() {
+    let (direct, stop, server) = hermes_direct(Duration::from_secs(3), Duration::from_secs(2));
+    server.knobs(|k| k.runs_lost_after = Duration::from_millis(500));
+    let agent = joined(direct.spoken_launch(&launch(EngineKind::Hermes, "Plan my trip")));
+    server.wait_req("POST", "/v1/runs", 1, Duration::from_secs(5));
+    let said = direct.stop(&agent, Duration::from_secs(4));
+    std::thread::sleep(Duration::from_millis(300));
+    let posts = runs_posted(&server);
+    let runs_after_stop = server.run_ids();
+    let local = direct.observe(&agent).unwrap().state;
+    stop.store(true, Ordering::Release);
+    assert_eq!(posts.len(), 1, "never sent again: {posts:?}");
+    assert!(runs_after_stop.is_empty(), "{runs_after_stop:?}");
+    assert_eq!(said, Stop::Unresolved);
+    assert_eq!(local, "working");
+    // Asked again: still unresolved, at once, and nothing sent.
+    let again = Instant::now();
+    assert_eq!(
+        direct.stop(&agent, Duration::from_secs(4)),
+        Stop::Unresolved
+    );
+    assert!(again.elapsed() < Duration::from_secs(1));
+    assert_eq!(runs_posted(&server).len(), 1);
+}
+
+/// The control of the case above, through the real Hermes adapter: the
+/// server took the run, but its reply came after the client's bound, so the
+/// adapter follows no run of it and keeps only its key. Never sent again to
+/// learn its run (that same send would start one had it never arrived):
+/// `unresolved`, one POST, one run on the server, and the turn left at
+/// work, never `stopped` while that run goes on.
+#[test]
+fn a_stop_after_a_hermes_send_timed_out_is_unresolved_and_never_sent_again() {
+    let (direct, stop, server) = hermes_direct(Duration::from_millis(500), Duration::from_secs(2));
+    server.knobs(|k| k.runs_delay = Duration::from_secs(3));
+    let agent = joined(direct.spoken_launch(&launch(EngineKind::Hermes, "Plan my trip")));
+    server.wait_req("POST", "/v1/runs", 1, Duration::from_secs(5));
+    let said = direct.stop(&agent, Duration::from_secs(4));
+    let local = direct.observe(&agent).unwrap().state;
+    stop.store(true, Ordering::Release);
+    assert_eq!(said, Stop::Unresolved);
+    assert_eq!(runs_posted(&server).len(), 1, "never sent again");
+    assert_eq!(server.run_ids().len(), 1, "the run the server took");
+    assert_eq!(local, "working");
+    assert!(!direct.stopped_by_person(&agent));
+}
+
+/// The Reviewer's P2 3 on #8996, through the real Hermes adapter: the
+/// server takes the stop but never ends the run (`stopping`). The first
+/// stop is `unconfirmed`, the turn is left at work (never `stopped`), a
+/// second stop asks the server again (another attempt, never
+/// `not_running`), and the run's later `cancelled` is still read: the
+/// person's stop.
+#[test]
+fn a_hermes_stop_never_confirmed_can_be_asked_again() {
+    let (direct, stop, server) = hermes_direct(Duration::from_secs(2), Duration::from_millis(500));
+    let agent = joined(direct.spoken_launch(&launch(EngineKind::Hermes, "Plan my trip")));
+    until("handed over", || {
+        direct.observe(&agent).unwrap().state == "working" && server.run_ids().len() == 1
+    });
+    let run = server.run_ids()[0].clone();
+    server.knobs(|k| k.stop_ignored = true);
+    let first = direct.stop(&agent, Duration::from_secs(1));
+    let local_state = direct.observe(&agent).unwrap().state;
+    let retry = direct.stop(&agent, Duration::from_secs(1));
+    let stops = server.reqs("POST", &format!("/v1/runs/{run}/stop")).len();
+    assert_eq!(first, Stop::Unconfirmed);
+    assert_ne!(retry, Stop::NotRunning, "a retry is another attempt");
+    assert_eq!(retry, Stop::Unconfirmed);
+    assert_ne!(local_state, "stopped");
+    assert_eq!(direct.observe(&agent).unwrap().state, "working");
+    assert_eq!(stops, 2, "the retry asks the server again");
+    server.push(&run, "run.cancelled", serde_json::json!({}));
+    until("stopped", || direct.stopped_by_person(&agent));
+    stop.store(true, Ordering::Release);
+    assert_eq!(direct.observe(&agent).unwrap().answer, STOPPED_BY_PERSON);
+}
+
+/// The run ends on its own just as the stop comes: its own end is the one
+/// kept, the stop says `not_running`, and nothing says stopped.
+fn a_stop_racing_the_runs_own_end_leaves_one_end(engine: Engine) {
+    let lamp = started(Fake::of(engine));
+    let agent = running_turn(&lamp, engine, "Plan my trip");
+    lamp.fake.state().answered_at_abort = Some("Hanoi on the 3rd.".into());
+    assert_eq!(
+        lamp.direct.stop(&agent, Duration::from_secs(5)),
+        Stop::NotRunning
+    );
+    let seen = lamp.direct.observe(&agent).unwrap();
+    assert_eq!(
+        (seen.state.as_str(), seen.answer.as_str()),
+        ("idle", "Hanoi on the 3rd.")
+    );
+}
+
+/// A turn still queued here (its gateway not ready) is dropped by a stop:
+/// ended stopped by the person, never sent, nothing aborted.
+fn a_turn_stopped_before_it_is_handed_over_is_never_sent(engine: Engine) {
+    let fake = Fake::of(engine);
+    fake.state().not_ready = u32::MAX;
+    let lamp = started(fake);
+    let agent = lamp
+        .direct
+        .enqueue(
+            "lamp-0123456789abcdef0123456789abcdef",
+            TurnKind::Spoken,
+            "Plan my trip",
+        )
+        .unwrap();
+    assert_eq!(
+        lamp.direct.stop(&agent, Duration::from_secs(5)),
+        Stop::Stopped
+    );
+    let seen = lamp.direct.observe(&agent).unwrap();
+    assert_eq!(
+        (seen.state.as_str(), seen.answer.as_str()),
+        ("stopped", STOPPED_BY_PERSON)
+    );
+    lamp.fake.state().not_ready = 0;
+    std::thread::sleep(Duration::from_millis(100));
+    assert!(lamp.fake.state().sent.is_empty());
+    assert!(lamp.fake.state().aborted.is_empty());
+}
+
+/// A started lamp session of `engine` with one spoken turn at work, for a
+/// store test on this thread ([`set_test_lamp`]): the session with its
+/// fake, and the turn's agent id. Dropped, its pump stops.
+pub(crate) fn lamp_running(engine: Engine) -> (Started, String) {
+    let lamp = started(Fake::of(engine));
+    let agent = running_turn(&lamp, engine, "Plan my trip");
+    (lamp, agent)
 }
 
 /// The lamp's session for a store test on this thread, owning `agent`
@@ -1589,6 +2701,56 @@ fn the_gateway_says_switching_until_the_new_defaults_gateway_answers() {
     assert!(lamp.direct.is_ready());
 }
 
+/// The agent switch: the new default's session forgets the reconnect
+/// back-off its gateway's refused connects grew (up to 30 s), and while its
+/// engine is the default it is told [`RETRY_WAITING_MOST`] as the longest,
+/// so its gateway is seen ready within about 2 s of coming up, not at the
+/// back-off's end (15:40:01 up, 15:40:12 seen on a lamp).
+#[test]
+fn a_switch_resets_the_new_defaults_backoff_and_caps_it_at_two_seconds() {
+    let lamp = started(Fake::of(Engine::Hermes));
+    set_test_lamp(Some(lamp.direct.clone()));
+    set_test_default(Some(Some(EngineKind::Openclaw)));
+    until("ready", || lamp.direct.is_ready());
+    switch_check();
+    let before = lamp.fake.state().backoff_resets;
+    let most = lamp.fake.state().backoff_most;
+    lamp.fake.state().not_ready = u32::MAX;
+    set_test_default(Some(Some(EngineKind::Hermes)));
+    switch_check();
+    let reset = (0..400).any(|_| {
+        std::thread::sleep(Duration::from_millis(5));
+        lamp.fake.state().backoff_resets > before
+    });
+    set_test_default(None);
+    set_test_lamp(None);
+    assert_eq!(before, 0);
+    // The pump's thread sees no test default, so it reads its engine as the
+    // default here: this pins that the bound is told, not which engine gets
+    // which bound ([`the_back_off_bound_is_two_seconds_only_for_the_default`]).
+    assert_eq!(most, Some(RETRY_WAITING_MOST));
+    assert!(reset, "the switch never reset the session's back-off");
+}
+
+/// The bound the pump tells a session's back-off ([`backoff_most_for`]):
+/// 2 s for the lamp's
+/// default engine or a session something waits on, 30 s for the other
+/// engine, so the gateway lamp-update doesn't run is not dialled every 2 s.
+#[test]
+fn the_back_off_bound_is_two_seconds_only_for_the_default() {
+    set_test_default(Some(Some(EngineKind::Hermes)));
+    let hermes = backoff_most_for(EngineKind::Hermes, false);
+    let openclaw = backoff_most_for(EngineKind::Openclaw, false);
+    let openclaw_waited_on = backoff_most_for(EngineKind::Openclaw, true);
+    set_test_default(Some(None));
+    let none_known = backoff_most_for(EngineKind::Openclaw, false);
+    set_test_default(None);
+    assert_eq!(hermes, RETRY_WAITING_MOST);
+    assert_eq!(openclaw, RETRY_MOST);
+    assert_eq!(openclaw_waited_on, RETRY_WAITING_MOST);
+    assert_eq!(none_known, RETRY_MOST);
+}
+
 /// Owner's rule: OpenClaw's session follows the default too (lamp-update no
 /// longer keeps its gateway up on a Hermes lamp). A spoken OpenClaw task on
 /// a Hermes lamp is refused at once with [`NOT_DEFAULT`], never left 60 s
@@ -1733,4 +2895,409 @@ fn a_launch_waiting_for_readiness_wakes_a_resting_pump() {
     stop.store(true, Ordering::Release);
     assert_eq!(ready, Ok(()));
     assert!(took < Duration::from_millis(300), "{took:?}");
+}
+
+/// The kept session's size past the one session's bound (85% of 128k): a
+/// rotation before the next turn.
+const FULL: (u64, u64) = (110_000, 10);
+
+/// The gateway's words for a send held behind a reset (ee17, 30 Nov 16:29).
+const SESSION_CHANGED: &str = "INVALID_REQUEST: SessionMutationAuthorizationChangedError: session changed before chat.send; retry";
+
+/// ee17, 30 Nov 16:29: the rotation's reset timed out on the client while
+/// OpenClaw still ran it, and the turn was sent at once into it. A reset
+/// that fails (timed out, or the gateway busy with another) sends nothing
+/// in that pass: the turn stays queued and goes only after a reset that
+/// answered.
+fn a_failed_rotation_reset_sends_nothing_until_a_reset_answers(engine: Engine) {
+    let fake = Fake::of(engine);
+    fake.state().gateway_size = Some(FULL);
+    fake.state().fail_resets = vec![
+        Error::TimedOut,
+        Error::Busy("UNAVAILABLE: another lifecycle mutation in progress; try again".into()),
+    ];
+    let lamp = started(fake);
+    until("ready", || lamp.direct.is_ready());
+    let agent = joined(
+        lamp.direct
+            .spoken_launch(&launch(kind(engine), "Write a packing list")),
+    );
+    // A failed reset is tried again after `BUSY_RETRY`, well within 2.5 s.
+    let by = Instant::now() + Duration::from_millis(2_500);
+    while lamp.fake.state().reset_starts.len() < 2 && Instant::now() < by {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(
+        lamp.fake.state().reset_starts.len(),
+        2,
+        "a failed reset not tried again within 2.5 s"
+    );
+    until("sent", || lamp.fake.state().sent.len() == 1);
+    assert_eq!(
+        lamp.fake.state().log,
+        [
+            "reset-start",
+            "reset-failed",
+            "reset-start",
+            "reset-failed",
+            "reset-start",
+            "reset",
+            "send"
+        ]
+    );
+    // Each try after a failed reset waits `BUSY_RETRY`, no more.
+    let starts = lamp.fake.state().reset_starts.clone();
+    for gap in starts.windows(2).map(|w| w[1] - w[0]) {
+        assert!(gap >= Duration::from_millis(900), "{gap:?}");
+        assert!(gap < Duration::from_millis(2_500), "{gap:?}");
+    }
+    lamp.fake.answer(&lamp.fake.run_of(1), "Socks, shirts.");
+    until("answered", || {
+        lamp.direct.observe(&agent).unwrap().answer == "Socks, shirts."
+    });
+}
+
+/// A rotation whose reset never answers costs the turn one of its
+/// [`SEND_TRIES_MOST`] each time: it ends failed after four, never sent.
+fn a_rotation_failing_every_time_ends_the_turn_after_its_tries(engine: Engine) {
+    let fake = Fake::of(engine);
+    fake.state().gateway_size = Some(FULL);
+    fake.state().fail_resets = vec![Error::TimedOut; 10];
+    let lamp = started(fake);
+    until("ready", || lamp.direct.is_ready());
+    let agent = joined(
+        lamp.direct
+            .spoken_launch(&launch(kind(engine), "Write a packing list")),
+    );
+    // Four failed resets take about 3 s (`BUSY_RETRY` between them).
+    let by = Instant::now() + Duration::from_secs(6);
+    while lamp.direct.observe(&agent).unwrap().state != "failed" && Instant::now() < by {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(
+        lamp.direct.observe(&agent).unwrap().state,
+        "failed",
+        "each failed rotation reset counts as one of the turn's tries"
+    );
+    let state = lamp.fake.state();
+    assert_eq!(state.reset_starts.len(), SEND_TRIES_MOST as usize);
+    assert!(state.sent.is_empty());
+}
+
+/// A broken session's reset that fails is not one of the turn's tries (the
+/// sends that broke it were): three sends timed out and the reset failed,
+/// the fourth send still goes and is answered.
+fn a_broken_sessions_failed_reset_costs_the_turn_no_try(engine: Engine) {
+    let fake = Fake::of(engine);
+    fake.state().fail_sends = vec![Error::TimedOut, Error::TimedOut, Error::TimedOut];
+    fake.state().fail_resets = vec![Error::TimedOut];
+    let lamp = started(fake);
+    until("ready", || lamp.direct.is_ready());
+    let agent = joined(lamp.direct.spoken_launch(&launch(kind(engine), "Hello")));
+    let by = Instant::now() + Duration::from_secs(4);
+    while lamp.fake.state().sent.is_empty()
+        && lamp.direct.observe(&agent).unwrap().state != "failed"
+        && Instant::now() < by
+    {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_ne!(
+        lamp.direct.observe(&agent).unwrap().state,
+        "failed",
+        "the broken session's failed reset cost the turn a try"
+    );
+    until("sent", || lamp.fake.state().sent.len() == 1);
+    lamp.fake.answer(&lamp.fake.run_of(1), "Hi.");
+    until("answered", || {
+        lamp.direct.observe(&agent).unwrap().answer == "Hi."
+    });
+    assert_eq!(
+        lamp.fake.state().log.first().map(String::as_str),
+        Some("reset-start")
+    );
+}
+
+/// A send answered "session changed before chat.send; retry" while a reset
+/// ran is tried again after a short pause: never reset as a broken
+/// session, never failed, never a readiness look (the reconnect back-off
+/// neither grown nor forgotten).
+fn a_busy_send_is_retried_not_reset_as_broken(engine: Engine) {
+    let fake = Fake::of(engine);
+    fake.state().fail_sends = vec![Error::Busy(SESSION_CHANGED.into())];
+    let lamp = started(fake);
+    until("ready", || lamp.direct.is_ready());
+    let readies = lamp.fake.state().readies;
+    let began = Instant::now();
+    let agent = joined(
+        lamp.direct
+            .spoken_launch(&launch(kind(engine), "Write a packing list")),
+    );
+    until("sent", || lamp.fake.state().sent.len() == 1);
+    assert!(
+        began.elapsed() >= Duration::from_millis(500),
+        "{:?}",
+        began.elapsed()
+    );
+    lamp.fake.answer(&lamp.fake.run_of(1), "Socks, shirts.");
+    until("answered", || {
+        lamp.direct.observe(&agent).unwrap().answer == "Socks, shirts."
+    });
+    let state = lamp.fake.state();
+    assert_eq!(state.resets, 0, "not a broken session");
+    assert_eq!(state.readies, readies, "no readiness look");
+    assert_eq!(state.backoff_resets, 0);
+    assert!(lamp.told.lock().unwrap().is_empty());
+}
+
+/// A 12 s rotation (OpenClaw's reset of a large transcript took 20.4 s on
+/// ee17) never holds the pump: while it runs, the getting-ready hook is
+/// told within a second, another task is taken at once and followed, and
+/// "how far along" is read at once. The first turn goes when the reset
+/// answers, the second after it, each once.
+#[test]
+fn a_slow_rotation_reset_never_holds_the_pump() {
+    let fake = Fake::of(Engine::Openclaw);
+    fake.state().gateway_size = Some(FULL);
+    fake.state().reset_for = Duration::from_secs(12);
+    let lamp = started(fake);
+    until("ready", || lamp.direct.is_ready());
+    let first = joined(
+        lamp.direct
+            .spoken_launch(&launch(EngineKind::Openclaw, "Write a packing list")),
+    );
+    until("resetting", || {
+        lamp.fake.state().log.first().map(String::as_str) == Some("reset-start")
+    });
+    let began = Instant::now();
+    until("getting ready told", || {
+        !lamp.told.lock().unwrap().is_empty()
+    });
+    let told = began.elapsed();
+    let second = joined(
+        lamp.direct
+            .spoken_launch(&launch(EngineKind::Openclaw, "What time is it")),
+    );
+    assert_ne!(lamp.direct.observe(&first).unwrap().state, "failed");
+    assert_ne!(lamp.direct.observe(&second).unwrap().state, "failed");
+    assert!(lamp.direct.is_ready());
+    let held = began.elapsed();
+    assert!(told < Duration::from_secs(1), "told after {told:?}");
+    assert!(held < Duration::from_secs(2), "the pump held {held:?}");
+    assert!(lamp.fake.state().sent.is_empty(), "nothing under the reset");
+    let by = Instant::now() + Duration::from_secs(20);
+    while lamp.fake.state().sent.is_empty() {
+        assert!(Instant::now() < by, "never sent after the reset");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    lamp.fake.answer(&lamp.fake.run_of(1), "Socks.");
+    until("second sent", || lamp.fake.state().sent.len() == 2);
+    assert_eq!(
+        lamp.fake.state().log,
+        ["reset-start", "reset", "send", "send"]
+    );
+    assert_eq!(lamp.told.lock().unwrap().len(), 1, "told once");
+}
+
+/// The owner's call (30 Nov): a kept session at its bounds is rotated while
+/// the lamp is idle, at the pump's idle look, so the next task is sent with
+/// no reset before it.
+fn a_full_session_is_rotated_while_idle_and_the_next_task_goes_at_once(engine: Engine) {
+    let fake = Fake::of(engine);
+    fake.state().gateway_size = Some(FULL);
+    let lamp = started_idle(fake, Duration::from_millis(50));
+    until("rotated while idle", || lamp.fake.state().resets == 1);
+    assert_eq!(lamp.fake.state().log, ["reset-start", "reset"]);
+    assert_eq!(lamp.direct.resets(), 1);
+    let agent = joined(
+        lamp.direct
+            .spoken_launch(&launch(kind(engine), "Write a packing list")),
+    );
+    until("sent", || lamp.fake.state().sent.len() == 1);
+    assert_eq!(
+        lamp.fake.state().log,
+        ["reset-start", "reset", "send"],
+        "the task waited on no reset"
+    );
+    lamp.fake.answer(&lamp.fake.run_of(1), "Socks, shirts.");
+    until("answered", || {
+        lamp.direct.observe(&agent).unwrap().answer == "Socks, shirts."
+    });
+    assert_eq!(lamp.fake.state().resets, 1);
+}
+
+/// Below the bounds the idle look reads the size and resets nothing.
+fn a_session_not_full_is_never_rotated_while_idle(engine: Engine) {
+    let fake = Fake::of(engine);
+    fake.state().gateway_size = Some((1_000, 10));
+    let lamp = started_idle(fake, Duration::from_millis(50));
+    until("looked at while idle", || lamp.fake.state().size_reads >= 2);
+    assert_eq!(lamp.fake.state().resets, 0);
+    assert!(lamp.fake.state().log.is_empty());
+}
+
+/// A run in flight: the session grows full under it, and no idle look
+/// rotates it; the turn's own check does, before the next turn.
+fn a_full_session_is_never_rotated_under_a_run_in_flight(engine: Engine) {
+    let fake = Fake::of(engine);
+    fake.state().gateway_size = Some((1_000, 10));
+    let lamp = started_idle(fake, Duration::from_millis(50));
+    until("ready", || lamp.direct.is_ready());
+    let agent = joined(
+        lamp.direct
+            .spoken_launch(&launch(kind(engine), "Research heat pumps")),
+    );
+    until("sent", || lamp.fake.state().sent.len() == 1);
+    lamp.fake.state().gateway_size = Some(FULL);
+    std::thread::sleep(Duration::from_millis(1_500));
+    assert_eq!(lamp.fake.state().resets, 0, "rotated under a run");
+    lamp.fake.answer(&lamp.fake.run_of(1), "Air to water.");
+    until("answered", || {
+        lamp.direct.observe(&agent).unwrap().answer == "Air to water."
+    });
+    until("rotated once idle", || lamp.fake.state().resets == 1);
+}
+
+/// A failed idle rotation is said and looked at again at a later idle look,
+/// after the failed reset's pause ([`BUSY_RETRY`]), never in a tight loop.
+fn a_failed_idle_rotation_is_tried_again_at_a_later_idle_look(engine: Engine) {
+    let fake = Fake::of(engine);
+    fake.state().gateway_size = Some(FULL);
+    fake.state().fail_resets = vec![Error::TimedOut];
+    let lamp = started_idle(fake, Duration::from_millis(50));
+    until("rotated after a failure", || lamp.fake.state().resets == 1);
+    assert_eq!(
+        lamp.fake.state().log,
+        ["reset-start", "reset-failed", "reset-start", "reset"]
+    );
+    let starts = lamp.fake.state().reset_starts.clone();
+    let gap = starts[1] - starts[0];
+    assert!(gap >= Duration::from_millis(900), "{gap:?}");
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(lamp.fake.state().reset_starts.len(), 2, "no loop after");
+}
+
+/// A rotation's reset answered, but the gateway's size still reads full
+/// (a read that lags the reset): the turn goes after that one reset, never
+/// a second, as before the reset ran off the pump.
+fn a_turn_is_rotated_once_though_the_size_still_reads_full(engine: Engine) {
+    let fake = Fake::of(engine);
+    fake.state().gateway_size = Some(FULL);
+    fake.state().size_stays = true;
+    let lamp = started(fake);
+    until("ready", || lamp.direct.is_ready());
+    joined(
+        lamp.direct
+            .spoken_launch(&launch(kind(engine), "Write a packing list")),
+    );
+    until("reset", || lamp.fake.state().resets >= 1);
+    std::thread::sleep(Duration::from_millis(300));
+    let state = lamp.fake.state();
+    assert_eq!(state.resets, 1, "rotated once, not again for the same turn");
+    assert_eq!(state.log, ["reset-start", "reset", "send"]);
+}
+
+/// #9121 read: a gateway that refuses the rotation's reset (not busy, not
+/// timed out; e.g. a build that doesn't take `sessions.reset`) never fails
+/// the turn: it is sent into the kept session as it is, as before the
+/// reset ran off the pump.
+fn a_refused_rotation_reset_sends_the_turn_as_before(engine: Engine) {
+    let fake = Fake::of(engine);
+    fake.state().gateway_size = Some(FULL);
+    fake.state().fail_resets = vec![Error::Refused("INVALID_REQUEST: unknown method".into()); 10];
+    let lamp = started(fake);
+    until("ready", || lamp.direct.is_ready());
+    let agent = joined(
+        lamp.direct
+            .spoken_launch(&launch(kind(engine), "Write a packing list")),
+    );
+    until("sent", || lamp.fake.state().sent.len() == 1);
+    assert_eq!(
+        lamp.fake.state().log,
+        ["reset-start", "reset-failed", "send"]
+    );
+    lamp.fake.answer(&lamp.fake.run_of(1), "Socks, shirts.");
+    until("answered", || {
+        lamp.direct.observe(&agent).unwrap().answer == "Socks, shirts."
+    });
+}
+
+/// An idle rotation the gateway refused is not tried again at every idle
+/// look: no reset loop against a gateway that won't do it.
+fn a_refused_idle_rotation_is_not_tried_again(engine: Engine) {
+    let fake = Fake::of(engine);
+    fake.state().gateway_size = Some(FULL);
+    fake.state().fail_resets = vec![Error::Refused("INVALID_REQUEST: unknown method".into()); 10];
+    let lamp = started_idle(fake, Duration::from_millis(50));
+    until("tried while idle", || {
+        lamp.fake.state().reset_starts.len() == 1
+    });
+    std::thread::sleep(Duration::from_millis(1_500));
+    assert_eq!(lamp.fake.state().reset_starts.len(), 1, "tried again");
+}
+
+/// #9121 second read: the size still reads full after an idle rotation that
+/// answered (`size_stays`): one rotation, never one at every idle look,
+/// until a turn has been sent.
+fn an_idle_rotation_is_once_until_a_turn_is_sent(engine: Engine) {
+    let fake = Fake::of(engine);
+    fake.state().gateway_size = Some(FULL);
+    fake.state().size_stays = true;
+    let lamp = started_idle(fake, Duration::from_millis(100));
+    until("rotated while idle", || lamp.fake.state().resets == 1);
+    std::thread::sleep(Duration::from_millis(1_000));
+    assert_eq!(lamp.fake.state().resets, 1, "rotated again while idle");
+    let agent = joined(
+        lamp.direct
+            .spoken_launch(&launch(kind(engine), "Write a packing list")),
+    );
+    until("sent", || !lamp.fake.state().sent.is_empty());
+    lamp.fake.answer(&lamp.fake.run_of(1), "Socks.");
+    until("answered", || {
+        lamp.direct.observe(&agent).unwrap().answer == "Socks."
+    });
+    // A turn sent: the next idle look may rotate again.
+    until("rotated after the turn", || lamp.fake.state().resets >= 2);
+}
+
+/// #9121 second read: a switch that lands while a readiness look is in
+/// flight, the look then answering: ready, and the switch's back-off flag
+/// cleared, so the pump rests rather than spins until the next look.
+#[test]
+fn a_switch_during_a_look_leaves_no_flag_to_spin_on() {
+    let lamp = started(Fake::of(Engine::Openclaw));
+    until("ready", || lamp.direct.is_ready());
+    lamp.fake.state().ready_for = Duration::from_millis(400);
+    let before = lamp.fake.state().readies;
+    lamp.direct.look_again_for_switch();
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(lamp.fake.state().readies, before, "the look not yet ended");
+    lamp.direct.look_again_for_switch();
+    until("ready again", || lamp.direct.is_ready());
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(lamp.direct.is_ready());
+    assert!(
+        !lamp.direct.lock().backoff_reset_due,
+        "a flag left set: the pump spins"
+    );
+}
+
+/// A virtual lamp's own gateway (lamp-sim `--tasks`): only `ws://127.0.0.1:PORT`, never another host or a bad port.
+#[test]
+fn a_desk_gateway_is_loopback_only() {
+    assert_eq!(
+        desk_gateway(Some("ws://127.0.0.1:28789")).as_deref(),
+        Some("ws://127.0.0.1:28789")
+    );
+    for not in [
+        None,
+        Some(""),
+        Some("ws://10.0.0.2:18789"),
+        Some("ws://localhost:18789"),
+        Some("wss://127.0.0.1:18789"),
+        Some("ws://127.0.0.1:0"),
+        Some("ws://127.0.0.1:99999"),
+        Some("ws://127.0.0.1:1/x"),
+    ] {
+        assert_eq!(desk_gateway(not), None, "{not:?}");
+    }
 }

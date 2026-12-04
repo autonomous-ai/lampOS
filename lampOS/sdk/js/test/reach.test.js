@@ -133,3 +133,11 @@ test('a joint that counts down from its fold has its stand below the fold: past 
   assert.ok(Math.abs(clampTo(down, -60) + 47.4) < 0.1);
   assert.match(reachText(down, -50), /is above the stand, it will be cut to -47\.4°/);
 });
+
+test('on the app reach (#8983) an arm joint has no stand cap: the body\'s own bounds are its reach', () => {
+  const info = { stands: true, app_reach: true, joints: { shoulder: { min_deg: -12.4, max_deg: 82.7, folded_counts: 2050, stand_counts: 2650 } } };
+  const limits = limitsOf(info);
+  assert.equal(limits.shoulder.pose, undefined);
+  assert.match(reachText(limits.shoulder, 70), /^the lamp reaches -12\.4° to 82\.7°$/);
+  assert.equal(limitsOf({ ...info, app_reach: false }).shoulder.pose.max > 49, true);
+});

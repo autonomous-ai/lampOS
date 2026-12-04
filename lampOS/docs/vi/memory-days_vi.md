@@ -433,6 +433,65 @@ thứ tự: không giữ, nói hay đọc thêm gì, không gọi mô hình, kh�
 liệu. Không có trường này, ghi chú giống hệt trước, từng byte. Memory cũ từ
 chối trường này (`deny_unknown_fields`).
 
+## Ghi chú phiên đầy đủ (`rich`, `LAMP_MEMORY_NOTE_RICH`, #9389, bật trong unit sản phẩm)
+
+Với `rich:true` trong `session_open` (công tắc `LAMP_MEMORY_NOTE_RICH` của
+voice, tắt trừ khi đặt đúng `on`, chỉ với Days; đề xuất của Leo ngày 2/12;
+unit sản phẩm bật nó theo quyết định của Leo ngày 3/12), có ba thay đổi, đều
+chỉ ở đường đọc:
+
+- **Giới hạn.** Ghi chú riêng của một người đã biết (id `p-`) dài tối đa
+  `max_bytes`, không quá 32.768 byte (`RICH_NOTE_MOST`); không có
+  `max_bytes` thì 16.384 (`RICH_NOTE_BYTES`). Voice gửi
+  `LAMP_MEMORY_NOTE_BYTES` (số byte, kẹp trong 1.200 đến 32.768; không đặt
+  hoặc không phải số thì 16.384) cho lần mở của người đó trên tuyến thứ hai,
+  và 1.200 cho căn phòng và cho người đó trên tuyến Live. Căn phòng, phạm vi
+  quy tắc và mọi phạm vi khác giữ 1.200 byte (`days::note_cap`). Ghi chú có
+  tối đa 20 điều (`RICH_FACTS`): voice giữ tối đa 64 nguồn trong một phiên,
+  gồm cả ghi chú của căn phòng (tối đa 30 điều, `ROOM_NOTE_MOST_FACTS`) và
+  mọi lần recall, nên hai ghi chú còn chừa ít nhất 12 nguồn
+  (`RECALL_SOURCES`) cho hai lần recall.
+- **Bản tóm tắt.** Ghi chú của một người đã biết có trường riêng
+  `"summary"`: chương tuần gần nhất còn hiệu lực của họ, nếu không có thì
+  ghi chú cuộc trò chuyện mới nhất, bỏ bớt các dòng `- ` cũ nhất cho vừa, tối
+  đa 8.192 byte và không quá nửa giới hạn. Căn phòng, phạm vi quy tắc và
+  khách không bao giờ có. Nó không phải một điều: id của nó không nằm trong
+  `source_ids`. Một lệnh quên xoá chương hay ghi chú cuộc trò chuyện đó sẽ vô
+  hiệu hoá các ghi chú phiên đã đóng băng của người đó, và lần mở sau không
+  còn thấy nó. Voice kể nó như bối cảnh, không bao giờ đọc ra hay liệt kê.
+- **Xếp hạng.** Ở mọi phạm vi, lời hứa và điều có ngày sự kiện (`on`) đứng
+  trước, sau đó mỗi điều theo trọng số loại nhân `exp(-tuổi_ngày / 30)`
+  (điều người đó nhờ giữ 3, sở thích 2, chuyện đang dở 1), cao trước, thay
+  cho thứ tự cứng lời hứa, chuyện đang dở rồi mới nhất. Vẫn điền tham lam
+  và vẫn giữ dải sở thích.
+- **Lượt của ai (voice, S5).** Khi `LAMP_PRIVATE_ROOM` tắt, ghi chú của
+  một người, đầy đủ hay không, không bao giờ được kể cho lượt mang một cái
+  tên mà mắt đang giữ. Lượt có
+  phạm vi đến từ một cái tên mà mắt đang giữ (dấu giữ của
+  `LAMP_FACE_STICKY`, trường `eyes_held` của phạm vi) được kể ghi chú của
+  căn phòng (`ScopeSnapshot::note_person`); câu đèn tự bắt đầu nói với chủ
+  (sticky, nhưng không phải tên mắt đang giữ) vẫn giữ ghi chú của chủ; và
+  ghi chú được hỏi lại ở mỗi lượt có
+  người của ghi chú khác lượt trước. S5 trên Alex (3/12): mặt một vị khách
+  ở chỗ của chủ, tên chủ vẫn được giữ, đã được kể ghi chú đầy đủ của chủ và
+  nói ra bí mật chủ nhờ giữ mà không gọi công cụ nào. Khi
+  `LAMP_PRIVATE_ROOM` bật (sản phẩm, theo quyết định của First ở #7570:
+  ai nói với đèn thì người đó là chủ), tên mắt đang giữ vẫn giữ ghi chú của
+  người đó như trước. S5 (một vị khách ở chỗ của chủ) nằm ngoài thiết kế căn phòng riêng (#5552); số đếm được giữ lại cho ngày có thêm bước kiểm tra chủ: khi bật mọi công tắc của
+  batch, `LAMP_PRIVATE_ROOM` bật, bí mật bị nói ra 1/3 lần (Alex, 3/12);
+  đường sản phẩm 0/12.
+
+Voice đọc câu trả lời của một lần mở `rich` tới bốn lần giới hạn cộng 4 KB,
+ít nhất 8.192 byte, tối đa 135.168 (`remember::rich_open_answer_bytes`); tắt
+thì vẫn 8.192 như trước. Với công tắc bật, tuyến thứ hai đo phần nó kể (ghi
+chú, bản tóm tắt chạy, chuỗi hội thoại, lịch sử) theo ngân sách riêng 65.536
+byte (`SECOND_TOLD_BYTES`, `told_budget()`), để ghi chú 16 KB vẫn chừa chỗ
+cho chuỗi hội thoại; tuyến Live giữ 16.384 byte của Gemini và ghi chú 1.200
+byte. Không có trường này hoặc `rich:false`, ghi chú giống hệt trước, từng
+byte. Memory cũ từ chối trường này (`bad_request`) và phiên không có ghi chú,
+nên voice và memory phải đi cùng nhau. Bản tiếng Anh:
+[memory-days.md](../memory-days.md), "A rich session note".
+
 ## Bản ghi dịch vụ (`service_record`, `LAMP_SERVICE_RECORDS` của voice)
 
 Công tắc `LAMP_SERVICE_RECORDS` của voice (mặc định tắt, bật trong sản phẩm theo quyết định của chủ đèn ngày 11/11, https://github.com/autonomous-ai/lampOS/pull/6312#issuecomment-6789879064; kế hoạch bản ghi
@@ -670,7 +729,7 @@ trong sản phẩm: #8017 đưa nó vào ở trạng thái tắt, theo phán quy
 đầu tiên ngày 27/11 (18:21, trên #8017) rằng một bước thử thay thế trên Mac
 không thể bật một tính năng phụ thuộc cảm biến, và nó sẽ bật trong một pull
 request bật riêng sau bước thử của chủ trên lamp-06c1. Dòng sdk
-vẫn tắt cho tới ROW riêng; `linked.sock` (`LAMP_MEMORY_LINKED_SOCKET`) vẫn
+(`LAMP_SERVICE_RECORDS_SDK`) bật từ quyết định của chủ sản phẩm ngày 27/11, ROW còn nợ trên lamp-06c1; `linked.sock` (`LAMP_MEMORY_LINKED_SOCKET`) vẫn
 tắt: chưa có gì ghi vào nó, và trình cài đặt chưa tạo nhóm `lampos-linked`.
 
 - **Giới hạn riêng.** Tối đa 16 thay đổi chờ, tách khỏi 32 của bản ghi
@@ -797,7 +856,7 @@ ghi ("kể thêm đi", "nó nói gì?"), nó lấy thứ bản ghi trỏ tới t
   là `timed_out`. Tắt (công tắc nào cũng vậy) thì không cấp công cụ và
   không ai chạy.
 
-### Số lần đổi ghi chú mỗi ngày của một máy tính đã ghép đôi (`sdk`, `LAMP_SERVICE_RECORDS_SDK`, tắt)
+### Số lần đổi ghi chú mỗi ngày của một máy tính đã ghép đôi (`sdk`, `LAMP_SERVICE_RECORDS_SDK`, bật)
 
 Dòng tracker C157 (quyết định của chủ bộ nhớ và cái gật đầu của builder
 đầu tiên, 17/11 trên #6811): mỗi ngày một bản ghi liên kết cho mỗi máy tính
@@ -840,6 +899,12 @@ khóa của ghi chú, tên khóa hay giá trị.
   đếm thiếu, không bao giờ đếm thừa).
 - **Tắt.** Trừ khi `LAMP_SERVICE_RECORDS_SDK=on` cùng
   `LAMP_SERVICE_RECORDS=on`, không hỏi, không giữ và không ghi gì.
+- **Bật trong bản sản phẩm** (unit của lamp-voice, cùng
+  `LAMP_SERVICE_RECORDS=on`): quyết định của chủ sản phẩm ngày 27/11; một lượt
+  kiểm tra trên lamp-06c1 sẽ theo sau. Một máy tính chỉ được đếm khi phía ghép
+  đôi ghi dấu `app` của nó vào `paired-by.json`; bản dựng này chỉ đọc tệp đó,
+  nên cho đến khi có bên ghi, không có gì được đếm hay giữ, và lần hỏi mỗi 5
+  phút của voice nhận câu trả lời rỗng.
 - **Quay về bản cũ.** lamp-control cũ trả lời op bằng `error`, và không giữ
   gì. Bộ nhớ đã được migrate bởi bản có `CHECK` bốn loại (lát 1 trước thay
   đổi này, chưa từng có trong sản phẩm) giữ `CHECK` đó, nên từ chối dòng
@@ -930,7 +995,8 @@ phần của kho nằm ở `crates/memory/src/app_facts.rs`.
   dòng. Trí nhớ
   cũ trả lời `unknown_op`, báo cho app là `unavailable`.
 - **Phía giọng nói (`LAMP_APP_MEMORY`, mặc định tắt; phần của App Only theo
-  cách chia 16:45, `crates/voice/src/app_context.rs`).** Dựa trên ghi chú
+  cách chia 16:45, nay thuộc nhóm của trưởng dự án (chia ngày 2/12),
+  `crates/voice/src/app_context.rs`).** Dựa trên ghi chú
   ngắn hạn của #7900: lamp-voice giữ `ContextLines` trong RAM của chính nó
   (`app_context::set` / `clear` / `clear_all`, cho bên ghi ở cửa) và, ở mỗi
   lượt nói, kể từng dòng còn hạn bên cạnh câu của người dưới dạng ghi chú
@@ -1226,7 +1292,8 @@ phòng:
   dòng nhưng không có ký tự điều khiển khác; `source_ids` là 1 đến 64 lượt
   trao đổi khác nhau của phạm vi này, đã xảy ra. Lưu như một observation
   loại `talk`, **không hoạt động** (`active=0`), liên kết với các lượt đó và
-  mang ngày của lượt mới nhất. Vì không hoạt động, ghi chú phiên, `kept`,
+  mang ngày của lượt mới nhất. Vì không hoạt động, ghi chú phiên (trừ khi là bản tóm tắt của một
+  người đã biết trong ghi chú `rich`, #9389), `kept`,
   `search`, `recall` và lượt quan sát không bao giờ thấy nó, kể cả một bản
   cũ hơn khi quay lại. `adopt` không chuyển nó: khi các lượt của căn phòng
   được chuyển cho một người quen, ghi chú cuộc trò chuyện của căn phòng làm
@@ -2200,7 +2267,9 @@ mục nó dựa vào (`crates/memory/src/chapters.rs`, `nightly.rs` của voice)
   có tuần chạm khoảng ngày, mới nhất trước, tối đa 2 và 1.200 byte. Voice
   chỉ hỏi khi một người đã biết tự hỏi lại về một ngày hay một khoảng ngày,
   và đưa các chương lên đầu như bản tóm tắt của chính họ. Chương không bao
-  giờ vào ghi chú phiên, nên không lượt nào có lời nhắc dài thêm.
+  giờ vào ghi chú phiên, nên không lượt nào có lời nhắc dài thêm, trừ khi là
+  bản tóm tắt của người đó trong ghi chú `rich` (`LAMP_MEMORY_NOTE_RICH`,
+  #9389, bật trong unit sản phẩm; xem "Ghi chú phiên đầy đủ" ở trên).
 - **Riêng tư:** chỉ phạm vi riêng của một người đã biết: phòng chung, phạm vi
   quy tắc và người lạ là `bad_person` ở cả ba lệnh. Quên bất cứ thứ gì chương
   đã được đưa, dù chương có dẫn hay không, sẽ xoá chương; `forget_all` và `forget_person` xoá mọi chương và

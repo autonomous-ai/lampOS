@@ -212,6 +212,11 @@ pub enum Hold {
     GreetedPerson,
     /// A rule the people at the lamp kept holds it (`--rules`).
     KeptRule,
+    /// The person's nudge budget is spent (the moment question, #9152).
+    Budget,
+    /// The person's quiet hours or a focus window (the moment question,
+    /// #9152).
+    Goal,
 }
 
 impl Hold {
@@ -221,6 +226,8 @@ impl Hold {
             Self::GreetedRecently => "greeted_recently",
             Self::GreetedPerson => "greeted_person",
             Self::KeptRule => "kept_rule",
+            Self::Budget => "nudge_budget",
+            Self::Goal => "goal",
         }
     }
 }
@@ -464,6 +471,9 @@ pub struct Totals {
     pub held_person: u64,
     /// With `--rules`.
     pub held_rule: u64,
+    /// With `--gate-by-rule`: held by the person's quiet hours or a focus
+    /// window (#9152).
+    pub held_goal: u64,
     /// Arrivals not decided before the voice stopped waiting for them.
     pub late: u64,
     /// With `--hello-by-rule`: the judge's answers taken in shadow, and
@@ -633,6 +643,32 @@ impl Hello {
         self.rules.set(rules);
     }
 
+    /// The person's goals, newest (`goals/state`, #9152): kept by the moment
+    /// question beside it, which obeys them and, with `--gate-by-rule`, is
+    /// asked about each greeting here too.
+    pub fn goals(&mut self, goals: lamp_msgs::Goals) {
+        if let Some(moment) = self.moment.as_mut() {
+            moment.goals(goals);
+        }
+    }
+
+    /// Whether skills' asks are decided by the rules alone
+    /// (`--gate-by-rule`, #9152): only then are the goals kept and obeyed.
+    pub fn decides_by_rule(&self) -> bool {
+        self.moment
+            .as_ref()
+            .is_some_and(crate::moment::Moment::by_rule)
+    }
+
+    /// With `--gate-by-rule`, whether the person's quiet hours or a focus
+    /// window hold the lamp's own initiative at `unix_ms`, as the moment
+    /// question beside it keeps them (#9152).
+    fn goal_holds(&self, unix_ms: u64) -> bool {
+        self.moment
+            .as_ref()
+            .is_some_and(|moment| moment.goal_holds(unix_ms))
+    }
+
     /// Whether it answers add-ons' says ([`Options::addons`]).
     pub fn answers_addons(&self) -> bool {
         self.options.gate && self.options.addons
@@ -700,7 +736,17 @@ impl Hello {
             // Acting, the lamp's own turns are counted from `voice/state`.
             spoke_up_last_hour: u32::try_from(self.unasked.len()).unwrap_or(u32::MAX),
         };
-        self.moment.as_mut()?.turn(now, unix_ms, room_now)
+        // What holds a reminder the person set at a natural pause
+        // (`LAMP_REMINDER_WAITS_FOR_POLICY`): the voice listening, thinking or
+        // speaking, or talk within `moment::REMINDER_QUIET` (a line heard, or
+        // the voice busy, counted to when it stopped: `talked`).
+        let reminder_talking = self.voice_busy()
+            || self.last_talk.is_some_and(|at| {
+                now.saturating_duration_since(at) < crate::moment::REMINDER_QUIET
+            });
+        let moment = self.moment.as_mut()?;
+        moment.reminder_talking(reminder_talking);
+        moment.turn(now, unix_ms, room_now)
     }
 
     /// Someone is talking to the lamp: the voice listening, thinking or
@@ -1028,7 +1074,9 @@ impl Hello {
 
     /// [`Self::hold`], and for a skill's ask for `person` the hello to the
     /// same person within [`Options::once_per_person`], after the talk and
-    /// the twenty minutes and before a kept rule.
+    /// the twenty minutes and before a kept rule. With `--gate-by-rule` the
+    /// person's quiet hours and focus windows come next, before a kept rule,
+    /// as in the moment question (#9152).
     fn hold_for(
         &self,
         arrival: &VoiceArrival,
@@ -1044,6 +1092,11 @@ impl Hello {
             .is_some_and(|at| now.saturating_duration_since(*at) < self.options.once_per_person);
         if greeted {
             Some(Hold::GreetedPerson)
+        } else if self.goal_holds(unix_ms) {
+            // A greeting is the lamp's own initiative: the person's quiet
+            // hours and focus windows hold it as they hold a nudge
+            // (Reviewer-three and Reviewer-four, #9160).
+            Some(Hold::Goal)
         } else {
             held
         }
@@ -1069,7 +1122,15 @@ impl Hello {
         let once = self.options.once_per_person;
         self.greeted_people
             .retain(|_, at| now.saturating_duration_since(*at) < once);
-        if self.asking.is_some() {
+        // `--gate-by-rule` (#9152): a skill's greeting waiting is decided at
+        // once by the hard rules, as every skill's ask is, with no model
+        // asked, not even in shadow, and never behind a question out about a
+        // voice's arrival (Reviewer-four and Reviewer-three on #9160).
+        let skill_by_rule = self.decides_by_rule()
+            && self.waiting.iter().any(|waiting| {
+                waiting.skill_ask && now.saturating_duration_since(waiting.received) < VOICE_WAITS
+            });
+        if self.asking.is_some() && !skill_by_rule {
             let answer = match self.answers.try_recv() {
                 Ok((answer, took)) => Some((Some(answer), took)),
                 Err(mpsc::TryRecvError::Empty) => None,
@@ -1107,12 +1168,19 @@ impl Hello {
             self.waiting.pop_front();
             self.totals.late += 1;
         }
+        // The late are let go from the front, so the first skill's ask left
+        // is in time.
+        let next = if skill_by_rule {
+            self.waiting.iter().position(|waiting| waiting.skill_ask)?
+        } else {
+            0
+        };
         let Waiting {
             arrival,
             received,
             skill_ask,
             person,
-        } = self.waiting.pop_front()?;
+        } = self.waiting.remove(next)?;
         let context = Context {
             arrival: arrival.arrival,
             away_min: arrival.away_min,
@@ -1148,11 +1216,25 @@ impl Hello {
                 Hold::GreetedRecently => self.totals.held_recent += 1,
                 Hold::GreetedPerson => self.totals.held_person += 1,
                 Hold::KeptRule => self.totals.held_rule += 1,
+                Hold::Goal => self.totals.held_goal += 1,
+                // The moment question's own hold; a hello is never a nudge.
+                Hold::Budget => {}
             }
             return Some(self.decide(
                 (context, person),
                 None,
                 Some(hold),
+                Duration::ZERO,
+                (now, unix_ms, room),
+            ));
+        }
+        // With `--gate-by-rule`, a skill's greeting that passes them is said
+        // now, by the rule, and no model is asked, not even in shadow.
+        if skill_ask && self.decides_by_rule() {
+            return Some(self.decide(
+                (context, person),
+                None,
+                None,
                 Duration::ZERO,
                 (now, unix_ms, room),
             ));
@@ -1341,18 +1423,23 @@ impl Hello {
                 None,
                 None,
             ),
-            // By the hard rules alone, none holding: a hello now.
-            (None, None) if self.options.by_rule => (
-                Judgement {
-                    probability: RULE_YES,
-                    choice: Choice::SayNow,
-                    from_rule: true,
-                },
-                BTreeMap::new(),
-                rule(),
-                None,
-                None,
-            ),
+            // By the hard rules alone, none holding: a hello now; and a
+            // skill's greeting with `--gate-by-rule` (#9152).
+            (None, None)
+                if self.options.by_rule || (context.skill_ask && self.decides_by_rule()) =>
+            {
+                (
+                    Judgement {
+                        probability: RULE_YES,
+                        choice: Choice::SayNow,
+                        from_rule: true,
+                    },
+                    BTreeMap::new(),
+                    rule(),
+                    None,
+                    None,
+                )
+            }
             (None, Some(Ok(asked))) => match combine(&asked.answers) {
                 Ok((judgement, answers)) => (judgement, answers, asked.model, None, asked.usage),
                 Err(question) => (
@@ -1403,7 +1490,9 @@ impl Hello {
             Some(Hold::GreetedRecently) => self.totals.held_recent += 1,
             Some(Hold::GreetedPerson) => self.totals.held_person += 1,
             Some(Hold::KeptRule) => self.totals.held_rule += 1,
-            None => {}
+            Some(Hold::Goal) => self.totals.held_goal += 1,
+            // The moment question's own hold; a hello is never a nudge.
+            Some(Hold::Budget) | None => {}
         }
         let guard = held.or(late);
         if guard.is_some() {
@@ -2855,5 +2944,209 @@ mod tests {
         // first is still out, so the second waits behind it.
         std::thread::sleep(Duration::from_millis(20));
         assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    /// Reviewer-three's replay on #9160: with `--gate-by-rule`, a focus
+    /// window 09:00-12:00 and an ask at 10:00, a skill's welcome-back waits
+    /// as a nudge does, by the rule, its guard `goal`, and is counted; after
+    /// the window it is said. Without `--gate-by-rule` the goals hold no
+    /// greeting, as before.
+    #[test]
+    fn a_focus_window_holds_a_real_welcome_back_as_it_holds_a_nudge() {
+        let focus = lamp_msgs::Goals {
+            focus: vec![lamp_msgs::GoalWindow {
+                from_min: 9 * 60,
+                to_min: 12 * 60,
+            }],
+            ..lamp_msgs::Goals::default()
+        };
+        focus.check().unwrap();
+        let gated = |gate_by_rule: bool| {
+            let local = Some(Arc::new(crate::progress::LocalTime::Offset(0)));
+            let moment = crate::moment::Moment::start(
+                Never,
+                crate::moment::Options {
+                    by_rule: gate_by_rule,
+                    ..crate::moment::Options::new(Duration::from_secs(1), local.clone())
+                },
+            )
+            .unwrap();
+            let mut hello = Hello::start(
+                Never,
+                Options {
+                    act: true,
+                    gate: true,
+                    by_rule: true,
+                    ..Options::new(Duration::from_secs(1), local)
+                },
+            )
+            .unwrap()
+            .with_moment(moment);
+            hello.goals(focus.clone());
+            hello
+        };
+        let at = |hour: u64| 20_420 * 86_400_000 + hour * 3_600_000;
+        let t = Instant::now();
+        let mut hello = gated(true);
+        assert!(hello.asked_moment(
+            &lamp_msgs::SkillAsk {
+                ask: 90,
+                skill: "stretch-break".into(),
+                act: "unprompted".into(),
+                person: None,
+                away_min: None,
+                there_s: None,
+            },
+            t
+        ));
+        let nudge = hello
+            .moment_turn(t, at(10), Room::Quiet, Some(true))
+            .unwrap();
+        assert_eq!(
+            (nudge.decision.choice.as_str(), nudge.line.guard),
+            ("wait", Some(Hold::Goal))
+        );
+        hello.asked(&welcome_back(91, "p-0123456789abcdef"), t);
+        let held = hello
+            .turn(t, at(10), Room::Quiet, (Some(true), None))
+            .unwrap();
+        assert_eq!(
+            (
+                held.decision.choice.as_str(),
+                held.decision.by.as_str(),
+                held.decision.shadow,
+                held.decision.ask,
+                held.line.guard
+            ),
+            (
+                "wait",
+                crate::policy::RULE,
+                false,
+                Some(91),
+                Some(Hold::Goal)
+            )
+        );
+        assert_eq!(hello.totals().held_goal, 1);
+        hello.asked(&welcome_back(92, "p-0123456789abcdef"), t);
+        let said = hello
+            .turn(t, at(13), Room::Quiet, (Some(true), None))
+            .unwrap();
+        assert_eq!(
+            (
+                said.decision.choice.as_str(),
+                said.decision.ask,
+                said.line.guard
+            ),
+            ("say_now", Some(92), None),
+            "after the window the welcome-back is said"
+        );
+        let mut plain = gated(false);
+        plain.asked(&welcome_back(93, "p-0123456789abcdef"), t);
+        let before = plain
+            .turn(t, at(10), Room::Quiet, (Some(true), None))
+            .unwrap();
+        assert_eq!(
+            (before.decision.choice.as_str(), before.line.guard),
+            ("say_now", None),
+            "without --gate-by-rule no goal holds a greeting"
+        );
+        assert_eq!(plain.totals().held_goal, 0);
+    }
+
+    /// Reviewer-four and Reviewer-three on #9160: with `--gate-by-rule` a
+    /// skill's greeting is decided at once by the rule and no model is
+    /// asked, not even in shadow, with `--hello-by-rule` off or on, and a
+    /// question out about a voice's arrival doesn't hold it up. Without
+    /// `--gate-by-rule`, as before: the model is asked, and with
+    /// `--hello-by-rule` in shadow beside the rule's decision.
+    #[test]
+    fn with_gate_by_rule_a_skills_greeting_is_decided_at_once_with_no_model_asked() {
+        /// Counts each asking, and never answers.
+        struct Counted(std::sync::mpsc::Sender<()>);
+        impl Decider for Counted {
+            fn ask(
+                &mut self,
+                _: &str,
+                _: &[(String, Question)],
+                _: Duration,
+            ) -> Result<Asked, Failed> {
+                let _ = self.0.send(());
+                Err(Failed::TimedOut)
+            }
+            fn name(&self) -> &str {
+                "counted"
+            }
+        }
+        let started = |gate_by_rule: bool, hello_by_rule: bool| {
+            let (asked, calls) = std::sync::mpsc::channel();
+            let moment = crate::moment::Moment::start(
+                Never,
+                crate::moment::Options {
+                    by_rule: gate_by_rule,
+                    ..crate::moment::Options::new(Duration::from_secs(1), None)
+                },
+            )
+            .unwrap();
+            let hello = Hello::start(
+                Counted(asked),
+                Options {
+                    act: true,
+                    gate: true,
+                    by_rule: hello_by_rule,
+                    ..Options::new(Duration::from_secs(1), None)
+                },
+            )
+            .unwrap()
+            .with_moment(moment);
+            (hello, calls)
+        };
+        let asked_in = |calls: &std::sync::mpsc::Receiver<()>| {
+            calls.recv_timeout(Duration::from_millis(200)).is_ok()
+        };
+        for (gate_by_rule, hello_by_rule) in
+            [(true, false), (true, true), (false, false), (false, true)]
+        {
+            let (mut hello, calls) = started(gate_by_rule, hello_by_rule);
+            let now = Instant::now();
+            hello.asked(&welcome_back(91, "p-0123456789abcdef"), now);
+            let decided = hello.turn(now, 1_800_000_000_000, Room::Quiet, (Some(true), None));
+            let at_once = decided.as_ref().map(|decided| {
+                (
+                    decided.decision.choice.as_str(),
+                    decided.decision.by.as_str(),
+                    decided.decision.ask,
+                )
+            });
+            let expected = if gate_by_rule || hello_by_rule {
+                Some(("say_now", crate::policy::RULE, Some(91)))
+            } else {
+                None
+            };
+            assert_eq!(
+                (at_once, asked_in(&calls)),
+                (expected, !gate_by_rule),
+                "gate_by_rule={gate_by_rule} hello_by_rule={hello_by_rule}"
+            );
+        }
+        // A question out about a voice's arrival: the skill's greeting is
+        // still decided at once, with no model asked for it.
+        let (mut hello, calls) = started(true, false);
+        let now = Instant::now();
+        hello.arrival(arrived(), now);
+        assert!(
+            hello
+                .turn(now, 1_800_000_000_000, Room::Quiet, (Some(true), None))
+                .is_none()
+        );
+        assert!(asked_in(&calls), "the arrival is asked about");
+        hello.asked(&welcome_back(92, "p-0123456789abcdef"), now);
+        let decided = hello
+            .turn(now, 1_800_000_000_000, Room::Quiet, (Some(true), None))
+            .expect("decided at once");
+        assert_eq!(
+            (decided.decision.ask, decided.decision.choice.as_str()),
+            (Some(92), "say_now")
+        );
+        assert!(!asked_in(&calls), "not asked about the greeting");
     }
 }

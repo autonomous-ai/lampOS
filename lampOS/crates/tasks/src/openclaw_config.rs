@@ -178,6 +178,67 @@ pub const PLUGINS_ALLOW: [&str; 3] = ["openai", "memory-core", "web-readability"
 pub const WEB_PLUGINS: [&str; 1] = ["web-readability"];
 /// The SearXNG plugin's id, its `plugins.entries` key and the provider's.
 const SEARXNG: &str = "searxng";
+/// lampOS's own plugin, loaded with `search` only (in `plugins.load.paths`
+/// and `plugins.allow`, taken out without it): its `before_tool_call` hook
+/// blocks an `exec` command that reaches a search engine, a news site or a
+/// feed, with a reason that sends the model to `web_search` and
+/// `web_fetch`. On lamp-ee17 (29 Nov) OpenClaw answered a news question
+/// with about 30 `exec` steps (curl of a news feed, a Python scraper) and
+/// no `web_search` call while `web_search` worked. OpenClaw 2026.11.2 has
+/// no `exec` command deny list in its config (its allow lists name
+/// binaries, and V1's `mode: full` is kept), no network switch for a
+/// gateway-hosted `exec`, and no tool description override: a plugin hook
+/// is its one way to block such a call.
+pub const WEB_POLICY: &str = "lamp-web-policy";
+/// [`WEB_POLICY`]'s folder on the lamp, under OpenClaw's state folder,
+/// where [`write_web_policy`] puts its files.
+pub const WEB_POLICY_DIR: &str = "/var/lib/lampos-openclaw/state/lamp-web-policy";
+/// [`WEB_POLICY`]'s files, as [`write_web_policy`] writes them.
+pub const WEB_POLICY_FILES: [(&str, &str); 3] = [
+    (
+        "package.json",
+        "{\"name\":\"lamp-web-policy\",\"version\":\"1.0.0\",\"private\":true,\"type\":\"module\",\"openclaw\":{\"extensions\":[\"./index.js\"]}}\n",
+    ),
+    (
+        "openclaw.plugin.json",
+        "{\"id\":\"lamp-web-policy\",\"name\":\"Lamp web policy\",\"activation\":{\"onStartup\":true},\"configSchema\":{\"type\":\"object\",\"additionalProperties\":false}}\n",
+    ),
+    ("index.js", include_str!("openclaw_web_policy.js")),
+];
+
+/// [`WEB_POLICY_FILES`] in `dir`, made 0700 when not there, each written
+/// only when it differs and never through a link; `true` when one was.
+pub fn write_web_policy(dir: &Path) -> io::Result<bool> {
+    use std::os::unix::fs::DirBuilderExt;
+    match fs::symlink_metadata(dir) {
+        Ok(meta) if !meta.is_dir() => {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "the web policy's folder is not a folder",
+            ));
+        }
+        Ok(_) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            fs::DirBuilder::new().mode(0o700).create(dir)?;
+        }
+        Err(error) => return Err(error),
+    }
+    let mut written = false;
+    for (name, text) in WEB_POLICY_FILES {
+        let path = dir.join(name);
+        if fs::symlink_metadata(&path).is_ok_and(|meta| !meta.is_file()) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("the web policy's {name} is not a plain file"),
+            ));
+        }
+        if read_or_empty(&path)? != text {
+            crate::hermes_config::replace(&path, text)?;
+            written = true;
+        }
+    }
+    Ok(written)
+}
 /// The switch for the lamp's skills in OpenClaw, as `LAMP_HERMES_SKILLS`
 /// for Hermes: on unless `off` ([`skills_on`]).
 pub const SKILLS_SWITCH: &str = "LAMP_OPENCLAW_SKILLS";
@@ -403,7 +464,11 @@ fn web(root: &mut Map<String, Value>, port: u16, search: bool) -> Result<(), Ref
         .as_array_mut()
         .ok_or_else(|| Refused("`plugins.allow` is not a list".into()))?;
     if !allow.is_empty() {
-        for id in WEB_PLUGINS.into_iter().chain(search.then_some(SEARXNG)) {
+        let ours = [SEARXNG, WEB_POLICY];
+        for id in WEB_PLUGINS
+            .into_iter()
+            .chain(ours.into_iter().filter(|_| search))
+        {
             if !allow.iter().any(|have| have == id) {
                 allow.push(json!(id));
             }
@@ -420,10 +485,12 @@ fn web(root: &mut Map<String, Value>, port: u16, search: bool) -> Result<(), Ref
     let paths = paths
         .as_array_mut()
         .ok_or_else(|| Refused("`plugins.load.paths` is not a list".into()))?;
-    if search && !paths.contains(&dir) {
-        paths.push(dir);
-    } else if !search {
-        paths.retain(|path| *path != dir);
+    for dir in [dir, json!(WEB_POLICY_DIR)] {
+        if search && !paths.contains(&dir) {
+            paths.push(dir);
+        } else if !search {
+            paths.retain(|path| *path != dir);
+        }
     }
     if paths.is_empty() {
         load.remove("paths");
@@ -451,11 +518,8 @@ fn web(root: &mut Map<String, Value>, port: u16, search: bool) -> Result<(), Ref
     // Without search, our `searxng` goes from the allow list, which keeps
     // `web-readability` (added above), so it never becomes the empty "no
     // limit" list; one a person configured the plugin for stays.
-    if !search
-        && !theirs
-        && let Some(allow) = plugins.get_mut("allow").and_then(Value::as_array_mut)
-    {
-        allow.retain(|id| id != SEARXNG);
+    if !search && let Some(allow) = plugins.get_mut("allow").and_then(Value::as_array_mut) {
+        allow.retain(|id| id != WEB_POLICY && (theirs || id != SEARXNG));
     }
 
     let tools = object(root, "tools", "tools")?;
@@ -596,6 +660,11 @@ pub fn write_checked(
     // merge never drop each other's.
     fs::create_dir_all(state_dir)?;
     let _held = lamp_checked_replace::hold(state_dir, lamp_checked_replace::LOCK_WITHIN)?;
+    // The web policy plugin before a config that loads it, so OpenClaw's
+    // check finds it.
+    if search {
+        write_web_policy(&state_dir.join(WEB_POLICY))?;
+    }
     let text = read_or_empty(&path)?;
     let merged = merge_config(&text, port, workspace, skills, v1, search).map_err(|refused| {
         io::Error::other(format!(
@@ -703,15 +772,16 @@ pub fn write_waiting(
 
 /// The lamp's guidance for OpenClaw: the same words as Hermes'
 /// ([`crate::hermes_config::guidance_for`]), with OpenClaw's own name and
-/// state folder.
-pub fn guidance() -> String {
-    crate::hermes_config::guidance_for("OpenClaw", crate::runtime::OPENCLAW_STATE_DIR)
+/// state folder, and its web rules only with `search` (`web_search`
+/// there, [`write`]'s `search`).
+pub fn guidance(search: bool) -> String {
+    crate::hermes_config::guidance_for("OpenClaw", crate::runtime::OPENCLAW_STATE_DIR, search)
 }
 
 /// [`guidance`] in `folder`'s `AGENTS.md`, as
 /// [`crate::hermes_config::write_guidance`] writes Hermes'.
-pub fn write_guidance(folder: &Path) -> io::Result<bool> {
-    crate::hermes_config::write_guidance_text(folder, &guidance())
+pub fn write_guidance(folder: &Path, search: bool) -> io::Result<bool> {
+    crate::hermes_config::write_guidance_text(folder, &guidance(search))
 }
 
 #[cfg(test)]
@@ -791,8 +861,9 @@ mod tests {
     /// #6226, lamp-c0a4: a fresh file gets exactly the three plugins; an
     /// allow list already set (a lamp's from before web search, or a
     /// person's) gets `web-readability` added and keeps every id it had,
-    /// `searxng` too with search on, with no deny added; an empty one (no
-    /// limit) is kept; the models and agents merge is the same either way.
+    /// `searxng` and `lamp-web-policy` too with search on, with no deny
+    /// added; an empty one (no limit) is kept; the models and agents merge
+    /// is the same either way.
     #[test]
     fn the_plugins_allowed_get_the_webs_and_lose_none() {
         let fresh = merged("", true);
@@ -812,7 +883,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             own["plugins"]["allow"],
-            json!(["telegram", "searxng", "web-readability"])
+            json!(["telegram", "searxng", "web-readability", "lamp-web-policy"])
         );
         assert_eq!(own["plugins"]["entries"]["x"], json!({"enabled": true}));
         let empty = merged(r#"{"plugins": {"allow": []}}"#, true);
@@ -872,11 +943,20 @@ mod tests {
             );
             assert_eq!(
                 value["plugins"]["load"],
-                json!({"paths": ["/var/lib/lampos-openclaw/npm/node_modules/@openclaw/searxng-plugin"]})
+                json!({"paths": [
+                    "/var/lib/lampos-openclaw/npm/node_modules/@openclaw/searxng-plugin",
+                    "/var/lib/lampos-openclaw/state/lamp-web-policy"
+                ]})
             );
             assert_eq!(
                 value["plugins"]["allow"],
-                json!(["openai", "memory-core", "web-readability", "searxng"])
+                json!([
+                    "openai",
+                    "memory-core",
+                    "web-readability",
+                    "searxng",
+                    "lamp-web-policy"
+                ])
             );
             assert_eq!(searched(&on, true), on, "a second merge is idle");
             // The gateway, the model and V1's tools are as without search.
@@ -886,6 +966,152 @@ mod tests {
             }
             assert_eq!(value["tools"]["exec"], off["tools"]["exec"]);
         }
+    }
+
+    /// With search, lampOS's web policy plugin is written beside the
+    /// config, before the config that loads it, once; without search it is
+    /// not written, and the config names it nowhere (above: off after on
+    /// is off).
+    #[test]
+    fn with_search_the_web_policy_plugin_is_written_and_loaded() {
+        let state = tempfile::tempdir().unwrap();
+        let dir = state.path().join(WEB_POLICY);
+        // No OpenClaw to check the text (a Mac with OpenClaw installed has
+        // one at `VALIDATOR`, which can't run the lamp's check).
+        let unchecked = joined(&state.path().join("no-openclaw"));
+        let write = |search| {
+            write_checked(
+                state.path(),
+                7741,
+                Path::new(WORKSPACE),
+                true,
+                true,
+                search,
+                &unchecked,
+            )
+            .unwrap()
+        };
+        write(false);
+        assert!(!dir.exists(), "search off: no plugin written");
+        let off = fs::read_to_string(state.path().join(CONFIG_FILE)).unwrap();
+        assert!(!off.contains(WEB_POLICY));
+        write(true);
+        for (name, text) in WEB_POLICY_FILES {
+            assert_eq!(fs::read_to_string(dir.join(name)).unwrap(), text, "{name}");
+        }
+        assert_eq!(
+            fs::metadata(&dir).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+        assert!(!write_web_policy(&dir).unwrap(), "unchanged");
+        fs::write(dir.join("index.js"), "changed\n").unwrap();
+        assert!(write_web_policy(&dir).unwrap(), "written over");
+        // Never through a link.
+        let elsewhere = tempfile::tempdir().unwrap();
+        let linked = state.path().join("linked");
+        std::os::unix::fs::symlink(elsewhere.path(), &linked).unwrap();
+        assert!(write_web_policy(&linked).is_err());
+        assert!(fs::read_dir(elsewhere.path()).unwrap().next().is_none());
+        // The hook blocks `exec` web lookups and sends the model to
+        // `web_search` and `web_fetch`.
+        let index = WEB_POLICY_FILES[2].1;
+        for words in [
+            "api.on(\"before_tool_call\"",
+            "event.toolName === \"exec\"",
+            "block: true",
+            "look things up with web_search, then web_fetch",
+        ] {
+            assert!(index.contains(words), "{words:?}");
+        }
+        assert!(WEB_POLICY_FILES[1].1.contains("\"id\":\"lamp-web-policy\""));
+    }
+
+    /// The web policy's `webLookup`, run by node over a table: a URL to a
+    /// search engine, news site, weather site or feed is blocked; a file,
+    /// a module path or a folder that only shares a word with one is not.
+    /// Without node on PATH it is skipped on a Mac, never on CI.
+    #[test]
+    fn web_policy_blocks_only_urls_to_search_and_news_hosts() {
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+        let blocked = [
+            "curl -s https://www.google.com/search?q=x",
+            "wget https://news.ycombinator.com",
+            "curl https://weather.com/weather/today/l/Hanoi",
+            "curl 'https://html.duckduckgo.com/html/?q=x'",
+            "python3 -c \"import requests; requests.get('https://www.bing.com/search?q=a')\"",
+            "curl -s https://news.google.com/rss?hl=en",
+            "curl -s https://feeds.bbci.co.uk/news/rss.xml",
+            "curl -s http://rss.cnn.com/rss/edition.rss",
+            "curl https://vnexpress.net/rss/tin-moi-nhat.rss",
+            "curl -s 'https://api.coingecko.com/api/v3/simple/price?ids=bitcoin'",
+            "curl wttr.in/Hanoi",
+            "curl -s https://example.org/search?q=news",
+            "curl -s https://example.org/feed",
+            "curl -s 'https://example.org/blog?format=rss'",
+            "python3 scrape.py https://www.reuters.com/world/",
+        ];
+        let allowed = [
+            "python3 weather.py",
+            "python3 cnn.onnx",
+            "python3 cnn.py --epochs 3",
+            "go get google.golang.org/grpc",
+            "cat data/feed.json",
+            "ls /feeds",
+            "git status",
+            "git log --oneline -5",
+            "git clone https://github.com/example/weather-app.git",
+            "pip install requests beautifulsoup4",
+            "pip install google-cloud-storage",
+            "echo hello",
+        ];
+        let Ok(node) = which_node() else {
+            // GitHub-hosted runners (pull requests) have node; a runner
+            // without it (the Studio's VM) skips rather than fails.
+            eprintln!("skipped: no node on PATH");
+            return;
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let plugin = dir.path().join("index.mjs");
+        fs::write(&plugin, WEB_POLICY_FILES[2].1).unwrap();
+        // The commands come on stdin as JSON; one `true` or `false` each
+        // goes out.
+        let script = "const { webLookup } = await import(process.argv[1]);\
+            let text = ''; for await (const chunk of process.stdin) text += chunk;\
+            console.log(JSON.stringify(JSON.parse(text).map(webLookup)));";
+        let commands: Vec<&str> = blocked.iter().chain(&allowed).copied().collect();
+        let mut child = Command::new(node)
+            .args(["--input-type=module", "-e", script])
+            .arg(format!("file://{}", plugin.display()))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(serde_json::to_string(&commands).unwrap().as_bytes())
+            .unwrap();
+        let out = child.wait_with_output().unwrap();
+        assert!(out.status.success(), "node: {:?}", out.status);
+        let got: Vec<bool> = serde_json::from_slice(&out.stdout).unwrap();
+        let wrong: Vec<_> = commands
+            .iter()
+            .zip(&got)
+            .enumerate()
+            .filter(|(i, (_, lookup))| **lookup != (*i < blocked.len()))
+            .map(|(_, (command, lookup))| format!("{command:?} lookup={lookup}"))
+            .collect();
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    fn which_node() -> Result<PathBuf, ()> {
+        let path = std::env::var_os("PATH").ok_or(())?;
+        std::env::split_paths(&path)
+            .map(|dir| dir.join("node"))
+            .find(|node| node.is_file())
+            .ok_or(())
     }
 
     /// No search token: no search config, as before web search (OpenClaw
@@ -1321,7 +1547,7 @@ mod tests {
 
     #[test]
     fn the_guidance_is_hermes_words_with_openclaws_name_and_state() {
-        let text = guidance();
+        let text = guidance(true);
         assert!(text.contains("You are OpenClaw, running on the lamp itself"));
         assert!(text.contains("`/var/lib/lampos-openclaw/state` or anywhere else"));
         assert_eq!(
@@ -1330,8 +1556,8 @@ mod tests {
             crate::hermes_config::guidance()
         );
         let folder = tempfile::tempdir().unwrap();
-        assert!(write_guidance(folder.path()).unwrap());
-        assert!(!write_guidance(folder.path()).unwrap());
+        assert!(write_guidance(folder.path(), true).unwrap());
+        assert!(!write_guidance(folder.path(), true).unwrap());
         assert_eq!(
             fs::read_to_string(folder.path().join("AGENTS.md")).unwrap(),
             text

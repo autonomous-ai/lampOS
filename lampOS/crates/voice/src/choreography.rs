@@ -56,6 +56,12 @@ pub struct RingChoreographer {
     held: Option<RingFrame>,
     /// When the current resync window began, and how many holds it has used.
     resyncs: Option<(u64, u8)>,
+    /// One boot-scoped hold transition, sent once and acknowledged by the
+    /// physical writer. No face capture is ready on queue admission alone.
+    capture_hold: Option<(u64, bool)>,
+    capture_hold_sent: bool,
+    capture_hold_acked: bool,
+    capture_hold_requested_us: u64,
 }
 
 impl RingChoreographer {
@@ -77,7 +83,23 @@ impl RingChoreographer {
             accent_at_us: 0,
             held: None,
             resyncs: None,
+            capture_hold: None,
+            capture_hold_sent: false,
+            capture_hold_acked: false,
+            capture_hold_requested_us: 0,
         })
+    }
+
+    /// A walk-v2 worker starts blank, including after an optional-worker
+    /// restart. Its first ordinary output requires an explicit release;
+    /// its first capture requires a fresh completed blank acknowledgement.
+    /// The disabled path is exactly the ordinary constructor.
+    pub(crate) fn for_worker(ceiling: u16, capture_barrier: bool, now_us: u64) -> io::Result<Self> {
+        let mut policy = Self::new(ceiling)?;
+        if capture_barrier {
+            policy.set_capture_hold(true, now_us);
+        }
+        Ok(policy)
     }
 
     /// After a late write or a late receipt (a `TimedOut` fault, #1178): go
@@ -106,6 +128,57 @@ impl RingChoreographer {
     /// Whether a frame's late receipt is still to come ([`Self::resync`]).
     pub fn holding(&self) -> bool {
         self.held.is_some()
+    }
+
+    pub(crate) fn set_capture_hold(&mut self, held: bool, now_us: u64) {
+        if self
+            .capture_hold
+            .map_or(!held, |(_, current)| current == held)
+        {
+            return;
+        }
+        let token = self
+            .capture_hold
+            .map_or(Some(1), |(token, _)| token.checked_add(1));
+        let Some(token) = token else {
+            self.faulted = true;
+            return;
+        };
+        self.capture_hold = Some((token, held));
+        self.capture_hold_sent = false;
+        self.capture_hold_acked = false;
+        self.capture_hold_requested_us = now_us;
+    }
+
+    pub(crate) fn capture_hold_command(&self) -> Option<(u64, bool)> {
+        self.capture_hold.filter(|_| !self.capture_hold_sent)
+    }
+
+    pub(crate) fn capture_hold_sent(&mut self) {
+        self.capture_hold_sent = true;
+    }
+
+    pub(crate) fn capture_hold_feedback(
+        &mut self,
+        token: u64,
+        held: bool,
+        finished: u64,
+        now: u64,
+    ) -> io::Result<()> {
+        if self.capture_hold != Some((token, held))
+            || !self.capture_hold_sent
+            || finished == 0
+            || finished > now
+            || finished < self.capture_hold_requested_us
+        {
+            return Err(invalid("unexpected capture hold receipt"));
+        }
+        self.capture_hold_acked = true;
+        Ok(())
+    }
+
+    pub(crate) fn capture_hold_ready(&self) -> bool {
+        !self.faulted && self.capture_hold.is_some_and(|(_, held)| held) && self.capture_hold_acked
     }
 
     /// The face's accent with the lamp's gesture (#940), from `at_us` on
@@ -177,6 +250,11 @@ impl RingChoreographer {
     ) -> io::Result<Option<RingFrame>> {
         self.advance(now)?;
         self.deadlines(now)?;
+        if self.capture_hold.is_some_and(|(_, held)| held)
+            || (self.capture_hold.is_some() && !self.capture_hold_acked)
+        {
+            return Ok(None);
+        }
         let current = controller.snapshot(now).map_err(io::Error::other)?;
         self.install_current(current, now)?;
         if self.pending.is_some() || self.held.is_some() || self.unshown {
@@ -372,7 +450,11 @@ impl RingChoreographer {
                         "ring rejection identity does not match pending frame",
                     ));
                 }
-                if !supersession_reason(reason) || !self.superseded(frame, current, now)? {
+                let held_for_capture = self.capture_hold.is_some_and(|(_, held)| held)
+                    && reason == crate::ring_wire::RingRejection::StalePresentation;
+                if !supersession_reason(reason)
+                    || (!held_for_capture && !self.superseded(frame, current, now)?)
+                {
                     return Err(invalid(
                         "ring rejected a current cue or reported an invalid rejection",
                     ));
@@ -404,6 +486,17 @@ impl RingChoreographer {
 
     /// A frame's receipt not back within 100 ms, or a held frame's within 2 s.
     fn deadlines(&self, now: MonoTime) -> io::Result<()> {
+        if self.capture_hold.is_some()
+            && !self.capture_hold_acked
+            && now
+                .as_micros()
+                .saturating_sub(self.capture_hold_requested_us)
+                >= 1_000_000
+        {
+            return Err(io::Error::other(
+                "ring capture hold has no acknowledgement within one second",
+            ));
+        }
         if let Some(frame) = self.pending
             && now.as_micros() - frame.requested_at_us >= FEEDBACK_TIMEOUT_US
         {
@@ -499,6 +592,96 @@ mod tests {
         AdmissionState, AdmittedInput, BootId, CaptureState, OutputPermit, Permission, TurnOwner,
     };
     use std::time::Instant;
+
+    #[test]
+    fn new_worker_barrier_requires_fresh_hold_or_release_and_is_off_by_default() {
+        let mut controller = ready();
+        controller.admit(t(10), AdmittedInput::NewTurn).unwrap();
+        let mut ordinary = RingChoreographer::for_worker(40, false, 10).unwrap();
+        assert!(ordinary.capture_hold_command().is_none());
+        assert!(ordinary.prepare(&mut controller, t(11)).unwrap().is_some());
+
+        let mut held = RingChoreographer::for_worker(40, true, 20).unwrap();
+        assert_eq!(held.capture_hold_command(), Some((1, true)));
+        assert!(!held.capture_hold_ready());
+        assert!(held.prepare(&mut controller, t(21)).unwrap().is_none());
+        held.capture_hold_sent();
+        held.capture_hold_feedback(1, true, 22, 23).unwrap();
+        assert!(held.capture_hold_ready());
+
+        // Replacement workers have no receipt from the old physical writer.
+        let mut restarted = RingChoreographer::for_worker(40, true, 30).unwrap();
+        assert!(!restarted.capture_hold_ready());
+        assert!(restarted.capture_hold_feedback(1, true, 22, 31).is_err());
+        restarted.set_capture_hold(false, 32);
+        assert_eq!(restarted.capture_hold_command(), Some((2, false)));
+        assert!(restarted.prepare(&mut controller, t(33)).unwrap().is_none());
+        restarted.capture_hold_sent();
+        restarted.capture_hold_feedback(2, false, 34, 35).unwrap();
+        assert!(restarted.prepare(&mut controller, t(36)).unwrap().is_some());
+    }
+
+    #[test]
+    fn capture_hold_waits_for_exact_write_receipt_and_release() {
+        let mut policy = RingChoreographer::new(40).unwrap();
+        let mut controller = ready();
+        controller.admit(t(10), AdmittedInput::NewTurn).unwrap();
+        let queued = policy.prepare(&mut controller, t(10)).unwrap().unwrap();
+        policy.set_capture_hold(true, 20);
+        assert_eq!(policy.capture_hold_command(), Some((1, true)));
+        assert!(!policy.capture_hold_ready());
+        assert!(policy.capture_hold_feedback(1, true, 21, 22).is_err());
+        policy.capture_hold_sent();
+        assert!(policy.capture_hold_feedback(1, false, 21, 22).is_err());
+        assert!(policy.capture_hold_feedback(1, true, 19, 22).is_err());
+        assert!(policy.capture_hold_feedback(1, true, 23, 22).is_err());
+        policy.capture_hold_feedback(1, true, 21, 22).unwrap();
+        assert!(policy.capture_hold_ready());
+        // The frame admitted just before hold is rejected, never displayed.
+        policy
+            .feedback(
+                &RingFeedback::Rejected {
+                    owner: queued.permit.owner(),
+                    phase: queued.phase,
+                    requested_at_us: queued.requested_at_us,
+                    reason: crate::ring_wire::RingRejection::StalePresentation,
+                },
+                controller.snapshot(t(23)).unwrap(),
+                t(23),
+            )
+            .unwrap();
+        assert!(policy.prepare(&mut controller, t(24)).unwrap().is_none());
+        policy.set_capture_hold(true, 25);
+        assert!(policy.capture_hold_command().is_none());
+        policy.set_capture_hold(false, 30);
+        assert!(!policy.capture_hold_ready());
+        assert!(policy.prepare(&mut controller, t(31)).unwrap().is_none());
+        policy.capture_hold_sent();
+        assert!(policy.capture_hold_feedback(1, true, 32, 33).is_err());
+        policy.capture_hold_feedback(2, false, 32, 33).unwrap();
+        assert!(
+            policy
+                .prepare(&mut controller, t(30_000))
+                .unwrap()
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn capture_hold_has_a_bounded_wait_and_never_wraps_tokens() {
+        let mut controller = ready();
+        let mut policy = RingChoreographer::new(40).unwrap();
+        policy.set_capture_hold(true, 1);
+        assert!(policy.prepare(&mut controller, t(1_000_001)).is_err());
+        assert!(!policy.capture_hold_ready());
+        let mut policy = RingChoreographer::new(40).unwrap();
+        policy.capture_hold = Some((u64::MAX, true));
+        policy.capture_hold_acked = true;
+        policy.set_capture_hold(false, 2);
+        assert!(policy.is_faulted());
+        assert!(!policy.capture_hold_ready());
+        assert!(policy.prepare(&mut controller, t(3)).is_err());
+    }
 
     fn t(us: u64) -> MonoTime {
         MonoTime::from_micros(us)

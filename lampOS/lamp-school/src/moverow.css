@@ -1,0 +1,81 @@
+/* The row of moves at the foot of the page (moverow.tsx). Eleven squares of one size: nine slots, the search, the plus.
+   A slot shows its move: one drawing of it, its name on one line under it, its number in the corner. One line of words
+   above the row for the slot pointed at or pressed last, and nothing more. A square is 68 where the screen has room for
+   eleven, and never under 52. */
+.mrow { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; max-width: 100%;
+  --mrow-size: clamp(52px, calc((100vw - 100px) / 11), 68px); }
+.mrow-line { min-height: 1.4em; margin: 0; padding: 0 10px; max-width: min(520px, calc(100vw - 32px)); font-size: 13.5px; font-weight: 600; color: var(--ink);
+  text-align: center; text-shadow: 0 1px 3px rgba(0, 0, 0, .7); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mrow-slots { display: flex; gap: 6px; padding: 8px; border-radius: 20px; border: 1px solid rgba(255, 255, 255, .08); background: var(--c3d-control);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .32); max-width: calc(100vw - 24px); overflow-x: auto; scrollbar-width: none; }
+.mrow-slots::-webkit-scrollbar { display: none; }
+.mrow-slot { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; flex: none; width: var(--mrow-size);
+  height: var(--mrow-size); padding: 6px 2px 0; border-radius: 12px; border: 1px solid rgba(255, 255, 255, .07); background: rgba(255, 255, 255, .05); color: var(--ink);
+  cursor: pointer; overflow: hidden; font: inherit; transition: border-color .15s, background .15s; }
+.mrow-slot:hover { border-color: rgba(255, 255, 255, .2); background: rgba(255, 255, 255, .09); }
+/* (the keyboard's ring is white: orange is the one move playing, and the one thing to do) */
+.mrow-slot:focus-visible { outline: 2px solid rgba(255, 255, 255, .7); outline-offset: 2px; }
+.mrow-slot small { position: absolute; left: 7px; top: 6px; font-family: var(--mono); font-size: 9.5px; font-weight: 500; line-height: 1; color: var(--muted); }
+/* (its name: one line, always; eleven letters at most, and one still too wide for a smaller square ends in an ellipsis) */
+.mrow-name { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 10px; font-weight: 600; line-height: 12px;
+  letter-spacing: -.02em; text-align: center; color: var(--ink); opacity: .86; }
+.mrow-empty { cursor: default; background: rgba(255, 255, 255, .02); border-color: rgba(255, 255, 255, .05); }
+.mrow-empty:hover { border-color: rgba(255, 255, 255, .05); background: rgba(255, 255, 255, .02); }
+.mrow-taking { border-style: dashed; cursor: copy; }
+.mrow-mark { display: block; flex: none; }
+/* The move being taught: its slot's edge dashed, its drawing breathing, until it is kept */
+.mrow-learning { border-style: dashed; border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.mrow-learning .mrow-mark { color: var(--accent-strong); animation: mrow-breathe 1.6s ease-in-out infinite; }
+@keyframes mrow-breathe { 0%, 100% { opacity: .5; } 50% { opacity: 1; } }
+/* One slot is lit at a time, and it means one thing: the lamp is doing this move now. */
+/* (under the pointer too: the slot just pressed is the one the pointer is on, and its edge is what says the lamp is at it) */
+.mrow-slot.mrow-on, .mrow-slot.mrow-on:hover { border-style: solid; border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, rgba(255, 255, 255, .05)); }
+/* The two squares after the slots: every move, and a new one */
+.mrow-tool { padding: 0; color: var(--ink-2); }
+.mrow-tool:hover, .mrow-tool.on { color: var(--ink); }
+.mrow-tool.on { border-color: rgba(255, 255, 255, .45); }
+/* (the plus is the page's one orange button while no chat is open: teaching a move is the one thing to do here; with a
+   chat open the orange is its Send, and the plus is a plain square that starts another) */
+.mrow-new:not(.on) { color: var(--accent-ink); border-color: transparent; background: linear-gradient(180deg, #ff8247 0%, #ff6a2b 55%, #f2561a 100%);
+  box-shadow: 0 6px 20px rgba(255, 106, 43, .32), 0 0 0 1px rgba(255, 140, 90, .55) inset; }
+.mrow-new:not(.on):hover { color: var(--accent-ink); border-color: transparent; background: linear-gradient(180deg, #ff9563 0%, #ff7638 55%, #ff611f 100%); }
+/* The list of moves, over the row (E): searched by a word; press one, then a slot or a number; or drag it to a slot */
+/* (in the row's middle by `translate`, not `transform`: the way it comes in is a transform, and would move it off its middle) */
+.mrow-all-moves { position: absolute; bottom: calc(100% + 10px); left: 50%; translate: -50% 0; z-index: 6; display: flex; flex-direction: column; gap: 8px;
+  width: min(520px, calc(100vw - 24px)); padding: 10px; border-radius: 14px; border: 1px solid var(--line-strong); background: var(--c3d-menu);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .45); animation: rise .14s; }
+.mrow-search { width: 100%; min-height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line-strong); background: rgba(255, 255, 255, .05);
+  color: var(--ink); font: inherit; font-size: 14px; }
+.mrow-search::placeholder { color: var(--muted); }
+.mrow-search:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.mrow-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; max-height: min(50vh, 380px); overflow: auto; }
+.mrow-chip { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 44px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--line);
+  background: rgba(255, 255, 255, .03); color: var(--ink); font: inherit; text-align: left; cursor: grab; }
+.mrow-chip span { display: flex; flex-direction: column; flex: 1; min-width: 0; line-height: 1.25; }
+.mrow-chip b { font-size: 13px; font-weight: 650; }
+.mrow-chip small { font-size: 11.5px; font-weight: 500; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* (already in the row: greyed, with its slot's number at the right, as the slot shows it) */
+.mrow-chip-in { background: none; border-color: transparent; }
+.mrow-chip-in .mrow-mark, .mrow-chip-in span { opacity: .42; }
+.mrow-chip-slot, .mrow-chip-own { flex: none; font-family: var(--mono); font-size: 11px; font-weight: 500; font-style: normal; color: var(--muted); }
+.mrow-chip-own { color: var(--accent-strong); }
+.mrow-chip:hover { border-color: rgba(255, 255, 255, .34); }
+.mrow-chip.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.mrow-chip.on .mrow-mark, .mrow-chip.on span { opacity: 1; }
+.mrow-none { padding: 6px; font-size: 13.5px; color: var(--muted); }
+/* What else can be done with the move picked: two quiet buttons under the list */
+.mrow-more { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
+.mrow-act { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line-strong); background: none;
+  color: var(--ink-2); font: inherit; font-size: 13.5px; font-weight: 600; }
+.mrow-act:hover { color: var(--ink); border-color: rgba(255, 255, 255, .34); }
+.mrow-act-sure { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, transparent); }
+.mrow-act-sure:hover { color: var(--bad); background: var(--bad-soft); border-color: color-mix(in srgb, var(--bad) 45%, transparent); }
+/* (a phone: the row scrolls, its squares of one size, and the two tools stay at its right end within the thumb's reach,
+   the slots scrolling under them) */
+@media (max-width: 900px) {
+  .mrow { --mrow-size: 60px; }
+  .mrow-tool { position: sticky; right: 0; z-index: 1; background: var(--c3d-menu); box-shadow: -8px 0 12px rgba(8, 11, 22, .9); }
+  .mrow-tool:not(.mrow-new) { right: calc(var(--mrow-size) + 6px); }
+  .mrow-new:not(.on) { box-shadow: -8px 0 12px rgba(8, 11, 22, .9); }
+}
+@media (prefers-reduced-motion: reduce) { .mrow-learning .mrow-mark, .mrow-all-moves { animation: none; } }

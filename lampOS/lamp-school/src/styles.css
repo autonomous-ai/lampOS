@@ -1,0 +1,88 @@
+/* Lamp School's page and its look: a game at night, deep blue ground, one orange for the one thing to do; a wide display face for
+   names, a plain sans for reading. Colours only as the variables here. Anything pressed is 44 high. The page's own
+   layout is in page.css, the row of moves in moverow.css, the chat in chat.css. */
+
+:root {
+  --bg: #080b16; --bg-2: #0c1122; --surface: #11172b; --raised: #182038; --sunk: #070a13; --glass: rgba(17, 23, 43, .88);
+  --ink: #f6f3ec; --ink-2: #c8cddc; --muted: #8e96ae; --faint: #5d6580;
+  --line: rgba(255, 255, 255, .08); --line-strong: rgba(255, 255, 255, .17);
+  --accent: #ff6a2b; --accent-strong: #ff8a4f; --accent-deep: #e24e12; --accent-ink: #1c0b03; --accent-soft: rgba(255, 106, 43, .14);
+  --good: #3ddc97; --good-soft: rgba(61, 220, 151, .13); --fair: #ffc145; --fair-soft: rgba(255, 193, 69, .13); --bad: #ff6464; --bad-soft: rgba(255, 100, 100, .14);
+  --gold: #ffcc4d;
+  --shadow: 0 18px 50px rgba(0, 0, 0, .45), 0 2px 8px rgba(0, 0, 0, .35);
+  --glow: 0 10px 34px rgba(255, 106, 43, .38), 0 0 0 1px rgba(255, 140, 90, .55) inset;
+  --display: "Unbounded Variable", "Unbounded", "Instrument Sans Variable", system-ui, sans-serif;
+  --num: "Barlow Condensed", "Instrument Sans Variable", system-ui, sans-serif;
+  --sans: "Instrument Sans Variable", "Instrument Sans", "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  /* (the world's own controls: a dark glass, lighter under the pointer) */
+  --c3d-control: rgba(8, 11, 22, .86); --c3d-control-up: rgba(22, 27, 44, .92); --c3d-menu: rgba(8, 11, 22, .96);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 15px; line-height: 1.5; overflow: hidden;
+  -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+h1, h2, h3, p, ul, ol, figure, pre { margin: 0; }
+ul, ol { padding: 0; list-style: none; }
+h1 { font-family: var(--display); font-size: 26px; line-height: 1.1; letter-spacing: -.02em; font-weight: 700; }
+a { color: inherit; text-decoration: none; }
+button, input, textarea, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+code { font-family: var(--mono); font-size: .9em; background: var(--raised); border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; }
+:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 2px; border-radius: 10px; }
+[hidden] { display: none !important; }
+::selection { background: rgba(255, 106, 43, .35); }
+.icon { flex: none; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.fine { font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+
+/* ---------------------------------------------------------------- buttons */
+.button { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px;
+  border-radius: 12px; border: 1px solid var(--line-strong); background: rgba(255, 255, 255, .03); color: var(--ink); font-weight: 600;
+  white-space: nowrap; transition: background .14s, border-color .14s, transform .08s, box-shadow .14s; }
+.button:hover { border-color: rgba(255, 255, 255, .34); background: rgba(255, 255, 255, .07); }
+.button:active { transform: translateY(1px) scale(.99); }
+.button:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+.button-primary { background: linear-gradient(180deg, #ff8247 0%, #ff6a2b 55%, #f2561a 100%); border-color: transparent; color: var(--accent-ink); font-weight: 700;
+  box-shadow: var(--glow); text-shadow: 0 1px 0 rgba(255, 255, 255, .2); }
+.button-primary:hover { background: linear-gradient(180deg, #ff9563 0%, #ff7638 55%, #ff611f 100%); border-color: transparent; box-shadow: 0 14px 40px rgba(255, 106, 43, .5), 0 0 0 1px rgba(255, 160, 110, .7) inset; }
+.button-primary:disabled { box-shadow: none; }
+.button-quiet { background: none; border-color: transparent; color: var(--ink-2); }
+.button-quiet:hover { background: rgba(255, 255, 255, .06); border-color: transparent; }
+.button-small { min-height: 36px; padding: 0 12px; font-size: 14px; border-radius: 10px; gap: 6px; }
+.button-small::before { content: ""; position: absolute; inset: -5px -1px; }              /* drawn 36 high, pressed 44 high */
+.icon-button { display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; border: 0; background: none; color: var(--ink-2); position: relative; flex: none; }
+.icon-button:hover { background: rgba(255, 255, 255, .07); color: var(--ink); }
+.spinner { width: 15px; height: 15px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .7s linear infinite; flex: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes rise { from { opacity: 0; transform: translateY(10px) scale(.98); } }
+
+/* ---------------------------------------------------------------- a chat's parts */
+.msg { max-width: 66ch; overflow-wrap: anywhere; }
+.msg-you { align-self: flex-end; padding: 10px 14px; border-radius: 18px 18px 6px 18px; white-space: pre-wrap;
+  background: var(--accent-soft); color: var(--ink); border: 1px solid rgba(255, 106, 43, .32); font-weight: 500; }
+.msg-trainer { align-self: flex-start; position: relative; }
+.words { display: flex; flex-direction: column; gap: 8px; font-size: 15px; line-height: 1.6; }
+.words ul, .words ol { display: flex; flex-direction: column; gap: 4px; padding-left: 20px; }
+.words ul { list-style: disc; } .words ol { list-style: decimal; }
+.words li::marker { color: var(--accent-strong); }
+.words strong { font-weight: 650; color: #fff; }
+.words pre { font-family: var(--mono); font-size: 13px; background: rgba(0, 0, 0, .3); border: 1px solid var(--line); border-radius: 10px; padding: 12px; overflow-x: auto; }
+.words-heading { font-weight: 650; }
+.working { display: flex; align-items: center; gap: 10px; color: var(--ink-2); font-size: 14px; }
+.dots { display: inline-flex; gap: 4px; }
+.dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: bob 1.2s ease-in-out infinite; }
+.dots i:nth-child(2) { animation-delay: .15s; } .dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes bob { 0%, 80%, 100% { opacity: .3; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+.composer { display: flex; align-items: flex-end; gap: 8px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 18px; padding: 8px 8px 8px 16px; }
+.composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(255, 106, 43, .12); }
+.composer textarea { flex: 1; min-width: 0; border: 0; background: none; padding: 12px 0; min-height: 44px; max-height: 180px; resize: none; outline: none; line-height: 1.5; field-sizing: content; }
+.composer textarea::placeholder { color: var(--muted); }
+.composer .button { width: 44px; padding: 0; border-radius: 12px; flex: none; }
+.banner { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: 14px; background: var(--fair-soft); font-size: 13.5px; line-height: 1.45; }
+.banner span { flex: 1; } .banner .icon { color: var(--fair); margin-top: 2px; }
+.banner-bad { background: var(--bad-soft); } .banner-bad .icon { color: var(--bad); }
+
+@media (prefers-reduced-motion: reduce) { .dots i, .spinner { animation: none; } }

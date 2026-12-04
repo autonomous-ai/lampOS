@@ -190,22 +190,23 @@ lamp says so.
 |---|---|
 | `info` | the identity fields above |
 | `system.info`, `system.version`, `system.network` | V1's shapes: the versions (`firmware`, which the app's About reads, and `build`, both the build the lamp runs now, as `version` says it; `lamp-cloud`); the default route's interface, its address, MAC, Wi-Fi name (asked of `iw` within 0.5 s and kept a minute, so a hung `iw` never holds the keepalive; one that outlives its kill, asleep in the Wi-Fi driver, is never waited for: it is reaped at a later ask, and no other `iw` starts while it is there) and gateway; the host's name, device id, uptime, zone and the owner's language (`host.language`, #4473: `en`, `vi`, `ja`, `zh` or `ko` from `/etc/lampOS/setup/language`, always said, `en` with no file or one it doesn't know, so the app tells English from a lamp too old to say). None of it asks the voice: it is answered while `lamp-voice` restarts after a new language, and `mic.get` too, from what the bus kept (`available: false` while the voice is down) |
-| `system.info`'s `can` | the kinds in this table the lamp answers now (#2864): those with no switch always, each switched kind only while its switch is on (`chat.send`, `reports.*`, `skills.list`/`skills.remove`/`skills.off`/`skills.on`/`skills.camera` with the page (#4099), `skills.seen_more` with the page and `LAMP_SEEN_MORE_DOINGS=on` in lamp-cloud's own unit (#6543), `skills.install`, `skills.make`/`skills.made`, `skills.write` (with `skills.made`), `skills.share`/`skills.shared`/`skills.unshare`/`skills.visibility`, `skills.upload`, `attach` with `LAMP_ATTACHMENTS=on` (#7659), `skills.secrets`/`skills.secret_set`/`skills.secret_unset` with `LAMP_SKILL_SECRETS=on` while `lamp-services`' admin socket is there, `wifi.set`/`wifi.confirm`, `keys.*`, the settings changes, `faces.add_photo`, `face.*`, `schedule.*`, `guard.*`, `update.status`/`update.check`, `engines.install` and `engines.default` with `LAMP_APP_ENGINES=on` too (#6240, #6492), `system.reboot`, `system.shutdown`, `consent.get`/`consent.set` with `LAMP_APP_CONSENT=on`, `led.privacy.get`/`led.privacy.set` with `LAMP_PRIVACY_LIGHT=on` and `LAMP_SETTINGS_CHANGE=on` on a lamp with a slide (#8696), `desk_noticing.get`/`desk_noticing.set` with `LAMP_SEEN_ACTIVITY=on` (#6543), `services`/`services.list` while `lamp-services`' admin socket is there too, `harness.sign_in` and `harness.sign_in.*` with `LAMP_TASKS_SIGN_IN_APP=on`, #5198, `control.code`/`control.clients`/`control.revoke` with `--control-admin-socket` while lamp-control's admin socket is there, `monitor.set`/`monitor.get`/`monitor.link` with `LAMP_APP_MONITOR=on` and `LAMP_SETTINGS_CHANGE=on`, #5883), read without asking any part of the lamp. The same rule as the answers' own (`answer::on`), so the app shows only rows the lamp takes; an app that reads no `can` (or a lamp that sends none) keeps today's behaviour |
+| `system.info`'s `can` | the kinds in this table the lamp answers now (#2864): those with no switch always, each switched kind only while its switch is on (`chat.send`, `reports.*`, `skills.list`/`skills.remove`/`skills.off`/`skills.on`/`skills.camera`/`skills.files` with the page (#4099, #8629), `skills.seen_more` with the page and `LAMP_SEEN_MORE_DOINGS=on` in lamp-cloud's own unit (#6543), `skills.install`, `skills.make`/`skills.made`, `skills.write` (with `skills.made`), `skills.share`/`skills.shared`/`skills.unshare`/`skills.visibility`, `skills.upload`, `attach` with `LAMP_ATTACHMENTS=on` (#7659), `skills.secrets`/`skills.secret_set`/`skills.secret_unset` with `LAMP_SKILL_SECRETS=on` while `lamp-services`' admin socket is there, `wifi.set`/`wifi.confirm`, `keys.*`, the settings changes, `faces.add_photo`, `face.*`, `schedule.*`, `guard.*`, `update.status`/`update.check`, `engines.install` and `engines.default` with `LAMP_APP_ENGINES=on` too (#6240, #6492), `system.reboot`, `system.shutdown`, `consent.get`/`consent.set` with `LAMP_APP_CONSENT=on`, `led.privacy.get`/`led.privacy.set` with `LAMP_PRIVACY_LIGHT=on` and `LAMP_SETTINGS_CHANGE=on` on a lamp with a slide (#8696), `desk_noticing.get`/`desk_noticing.set` with `LAMP_SEEN_ACTIVITY=on` (#6543), `services`/`services.list` while `lamp-services`' admin socket is there too, `harness.sign_in` and `harness.sign_in.*` with `LAMP_TASKS_SIGN_IN_APP=on`, #5198, `control.code`/`control.clients`/`control.revoke` with `--control-admin-socket` while lamp-control's admin socket is there, `monitor.set`/`monitor.get`/`monitor.link` with `LAMP_APP_MONITOR=on` and `LAMP_SETTINGS_CHANGE=on`, #5883), read without asking any part of the lamp. The same rule as the answers' own (`answer::on`), so the app shows only rows the lamp takes; an app that reads no `can` (or a lamp that sends none) keeps today's behaviour |
 | `system.info`'s `developer` | `{"camera": bool, "microphone": bool, "speaker": bool}` while lamp-control's admin socket is there (developer access on), else no field: whether a camera, microphone or speaker stream is usable on this lamp (wired, and for the microphone and the speaker the owner's `--microphone on` and `--speaker on`), asked of lamp-control (`{"features": true}`, "The developer door"). `true` means a stream is allowed, not that one starts now (the ears share their sound on demand). The app offers its grants screen only when the field is there and shows the `microphone` tick disabled while it is `false` (and, once it offers the `speaker` tick, that one while `speaker` is `false`); a lamp-control too old to say reads as all `false`, and one from before the speaker reads `speaker` as `false` (App Only's C, 11 Nov 2026) |
 | `system.info`'s `recovery` | `true` while `lamp-setup recover` runs with `LAMP_WIFI_RECOVERY=on` (#3020; its file `/run/lampos-setup-recover/on`): a lamp whose saved network is gone opens setup's hotspot after 90 s, so the app may name that step. No field otherwise, read as before. The app keeps the last one it heard, for a lamp it can't ask |
 | `system.info`'s `character` | `{"energy_alone": true}` whenever `character.set` is taken (with `character_energy_supported`, #7566): the lamp takes the movement level alone, `{"energy": N}` with no `text`, and keeps the kept words ([chosen-voice.md](chosen-voice.md)). Missing on an older build, so the app keeps its "save the words first" path there |
 | `system.info`'s `onboarding_done_at` | when the lamp's setup walk ended, in Unix ms (#5812): the voice's `onboarding/pending` heartbeat's `done_at_unix_ms`, said whenever it is known, so an app that missed `onboarding.done` opens Skills on its page's open if it hasn't for that `at`. No field while unknown: a walk not ended, a lamp set up before it was dated, or the voice not running ("Setup done, told to the app" below) |
 | `system.info`'s `onboarding_done_supported` | `true` while `LAMP_APP_ONBOARDING_DONE=on` (with a state folder): this lamp will send `onboarding.done`, so the app may wait for it (Mobile's ask on #5824). No field otherwise: an older lamp, or the switch off, never sends it, so the app doesn't wait ("Setup done, told to the app" below) |
 | `system.info`'s `onboarding_step_supported` | `true` with the same switch: this lamp sends `onboarding.step` as each walk step ends (#5979). No field otherwise ("Each setup step, told to the app" below) |
-| `system.info`'s `make_skill_most_chars` and `make_skill_most_bytes` | `2000` and `8000` while `can` names `skills.make`: the most characters of words it takes (#7245, 19 Nov; bytes, 2,000, from 18 Nov), and those in bytes at most, four a letter, for an app that still counts bytes (the app holds its box to at most 2,000 bytes whatever a lamp says). No fields otherwise, so the app holds a lamp that says nothing, an older one, to 480 bytes; past the bound the lamp says "what the skill should do is at most 2000 characters" |
+| `system.info`'s `make_skill_most_chars` and `make_skill_most_bytes` | `7500` and `30000` while `can` names `skills.make`: the most characters of words it takes (#8630, 25 Nov: the lamp's one large safety bound, which the app follows with no counter and no cap of its own; 2,000 from #7245, 19 Nov; bytes, 2,000, from 18 Nov), and those in bytes at most, four a letter, for an app that still counts bytes. No fields otherwise, so the app holds a lamp that says nothing, an older one, to 480 bytes; past the bound the lamp says plainly, with no number, "what the skill should do is too long for the lamp to make as one skill: shorten it", a fallback the app normally never shows: it tells the person in their own language before it sends anything past the bound it read (Mobile, 17:00 on #8630) |
 | `system.info`'s `update_events_supported` | `true` while `LAMP_APP_UPDATE_EVENTS=on` (with a state folder): this lamp sends `update.started` and `update.ended` (#6284). No field otherwise ("An update, told to the app" below) |
 | `system.info`'s `onboarding_page_supported` | `true` with the same switch: this lamp takes `onboarding.page` and sends `onboarding.page_done` (#6076). No field otherwise, so the app keeps its Next ("The app's onboarding pages, done on the lamp" below) |
 | `system.info`'s `onboarding_page_version` | `2` with the same switch (#6366): which `onboarding.page` contract the lamp speaks. 2 is per-tap Add (`added: [id]`, one tap a message, the page done with its first installed skill's line) and the `done` page (#6353). No field means 1, #6076's: picks sent once as Add is left, done at once. A version-2 lamp still ends Add on a 1-era leave: an `added` of no ids or several. The app sends per-tap adds and `done` only when it reads `>= 2` |
+| `system.info`'s `onboarding_walk_version` and `onboarding_walk_steps` | `2`, and the walk's steps after Wi-Fi in order (`["where_you_sit", "who_you_are", "touch", "how_you_sound", "try_skill", "make_skill"]`, the ones this lamp offers), while the voice's `LAMP_ONBOARDING_WALK_V2` is on, with the same switch as `onboarding_done_supported` (#8871): Lamp leads the whole walk by voice, so the app shows progress only, Wi-Fi as step one. Read from the heartbeat's `walk_steps`. No fields otherwise: the walk is as before ("Setup done, told to the app" below) |
 | `system.info`'s `account` | `signed_out` while this lamp's login is no longer accepted (`LAMP_SIGNED_OUT=on`, "Signed out" below). No field otherwise, read as before: an older lamp, the switch off, and a lamp signed in all say none |
 | `system.info`'s `reset` | whether the reset button's 5 s hold takes this lamp back into setup (#2937): `hold` when `/etc/lampOS/controls/controls-pins.json` names a `reset` line (a product lamp), `none` when not (a lamp moved from V1, whose pins never carry one: its way back is the hotspot, [setup.md](setup.md)). No field when the pins can't be read; the app reads a missing field as before, the hold. The app keeps the last one it heard, for a lamp it can't ask |
 | `volume.get`, `volume.set` (`{"volume": 0..100}`) | through `lamp-actions`' socket (`volume_level`, `volume_to`, `actions.md`), its only writer: `{"volume", "raw", "max_volume"}`, a set read back |
 | `harness.sign_in.start`, `harness.sign_in.state`, `harness.sign_in.answer` | Harness signed in from the app by its 8-digit code or its QR link (#5198, `LAMP_TASKS_SIGN_IN_APP=on`, the QR with no switch of its own, `crate::harness_sign_in`): handed to lamp-tasks' app route (`/run/lampos-tasks/app.sock`, `serve --app-socket`) as `app_sign_in_start` (`{"method":"code"}` or none, or `{"method":"qr"}`, whose view is `sign_in:"qr"` with `expires_in` and `expires_at` and no code; another method, or `qr` refused by a lamp-tasks from before it, fails `method_not_supported`, "This lamp can't sign in to Harness that way. Use the code."), `app_sign_in_state` and `app_sign_in_answer` (`{"id","answer"}`). The view on the broker (`sign_in`, `id`, `revision`, `instance_id`, `by`, `method`, `answer_here`, `expires_in`, `expires_at`, `answer_within`, `answer`, `result`, `error`, `message`, `already_signed_in`, and `signed_in`: whether Harness is signed in, `yes`, `offline` or `no`, as lamp-tasks last read it from Harness itself, right after a restart too, absent before its first read, #5524) never holds the code, the QR link or the email (`SECRET_FIELDS`): those go to the backend over HTTPS only (Backend2's `<base>/devices/harness/sign-in`, the same base and lamp key as `/devices/get-message`: `PUT` `{id, code, expires_at}` for any sign-in's code, again when `expires_at` moves; `PUT` `{id, qr_url, expires_at}` for a QR sign-in's link (Backend2, live 11 Nov), in the same hand-off and the same order, each time lamp-tasks gives the link (once per telling, again on a keepalive), only when it is the Harness sign-in page (`https://harness.autonomous.ai/signin#k=` and a key of 1 to 512 letters, digits, `-`, `_`, `.` or `~`, `qr_url_ok`), which the backend requires (any other is its 400): another link is never sent, is said in the journal without the link, and is told to lamp-tasks as a failed put (`relay_failed` below); `PUT` `{id, email}` for an app-started question, which replaces the code there; `DELETE ?id=N` once it ends; one call at a time, each after the last answered, in the order seen; an extension's new `expires_at` put as soon as Harness gives it; a 5xx (503 `unavailable` too) tried again once, then said in the journal without the body, and the sign-in goes on; after each put lamp-cloud tells lamp-tasks `app_sign_in_relay {id, delivered}`, so a failed put (5xx after its retry, 401, 400 (also an extension the backend finds already past), 409 `sign_in_old_id` (also after the 11 minutes)) gives the view `error:"relay_failed"` and the message "The sign-in code couldn't reach the app. Try again." with a new revision, cleared with another by the next put that works). Without the backend's base or key the kinds stay off. The sign-in's `id` only grows, across lamp-tasks restarts too (`docs/tasks.md`). It is also pushed unasked as `harness.sign_in.state` whenever its `instance_id`, `revision` or `signed_in` moves (looked at every second while a sign-in is open, every 3 s otherwise, only while connected). A failure carries `error` and a plain `message`. No journal line or error holds the code, the QR link or the email |
-| `mic.get` | `{"muted", "hw_switch_muted", "available"}`: the voice's own mute (`voice/mute`), the privacy switch (`voice/privacy`, `null` while unknown) and whether the voice is running. While muted, `muted_by` too (#4332), from `voice/mute`'s own `muted_by`: `sleep` (a hand held on the head), `button` (the person's hold of the button or the base), `restart_guard` (the restart guard's mute after a fault, which a tap on the head clears) or `unreadable` (a mute record the voice couldn't trust, from a newer build or a cut write, read as muted). So a setup screen can tell the guard's mute from one the person chose. No field while listening, nor from a voice that doesn't say it, though a sleep's `reason` still reads as `sleep`. A paired computer's mute (`voice/mute`'s `control`, lamp-control's `listen.set false`) is not passed on yet: alone, it reads `muted` with no `muted_by`. There is no `app` value: the app can't mute (`mic.set` is refused). While asleep and still listening for its name alone (`LAMP_SLEEP_HEARS_NAME`, migrate-P2), `hears_name: true` too, from `voice/mute`'s own and only with a sleep's mute, so the app can say "asleep, wakes to its name", never "muted"; absent otherwise (test: `app_contract`'s `mic.get`). |
+| `mic.get` | `{"muted", "hw_switch_muted", "available"}`: the voice's own mute (`voice/mute`), the privacy switch (`voice/privacy`, `null` while unknown) and whether the voice is running. While muted, `muted_by` too (#4332), from `voice/mute`'s own `muted_by`: `sleep` (a hand held on the head), `button` (a mute with no reason an older build's hold of the button or the base left; since #9036 a hold is a `sleep`), `restart_guard` (the restart guard's mute after a fault, which a tap on the head clears) or `unreadable` (a mute record the voice couldn't trust, from a newer build or a cut write, read as muted). So a setup screen can tell the guard's mute from one the person chose. No field while listening, nor from a voice that doesn't say it, though a sleep's `reason` still reads as `sleep`. A paired computer's mute (`voice/mute`'s `control`, lamp-control's `listen.set false`) is not passed on yet: alone, it reads `muted` with no `muted_by`. There is no `app` value: the app can't mute (`mic.set` only clears, #9036). While asleep and still listening for its name alone (`LAMP_SLEEP_HEARS_NAME`, migrate-P2), `hears_name: true` too, from `voice/mute`'s own and only with a sleep's mute, so the app can say "asleep, wakes to its name", never "muted"; absent otherwise (test: `app_contract`'s `mic.get`). |
 | `lamp.health` | `lamp/health`'s `level` and `message`, and `stale`; its `items` (each part as `{name, level, message, age_ms}`, the worst first) and `missing` (parts expected and never heard from), passed through as they are (#7447); with `account` too while signed out ("Signed out" below) |
 | `led.resting.get` | the person's own light (`light/state`, `docs/ring-choreography.md`), in V1's snapshot: `mode` (`off`; `default` while it is the light the lamp starts with, warm at the lowest level; else `custom`), `color` (`[r, g, b]` for `custom`, else `null`), `default` and `effective` (`{"effect", "color"}`), and `light`, the light by its own names (`on`, `colour`, `level`) |
 | `led.resting.set` (`{"mode": "default" \| "off" \| "custom", "color": [r, g, b]}`) | asked on `light/command`, as the actions program asks it, and read back from `light/state` within 1 s; the snapshot of what is shown. `off` keeps the colour and the level, and black is `off`, as V1 |
@@ -218,7 +219,8 @@ lamp says so.
 | `skills.list` | with `LAMP_SKILLS_PAGE=on` (#1722, "The skills page" below): `{"version", "skills", "left_out"}`, every skill on the lamp as `lamp-skills` loads it, each with its group (`core`, `installed`, `made_here`, and `pushed` for a skill a paired computer pushed), whether it can be removed or turned off, and what it may use in plain words. Without the switch, V1's "not on this lamp" |
 | `skills.install` (`{"url", "sha256", "name", "version"}`, all but `url` optional) | with `LAMP_SKILLS_PAGE=on`, `LAMP_SKILLS_STORE=on` and the separate Store public key ("Installing from the Skills Store" below): a Skills Store catalogue entry, passed to root's manage helper, which fetches the package over HTTPS and installs it only when it is signed with the Store's key (never a core skill or a core skill's name; `lamp-cloud` writes and fetches nothing); the reply is `skills.list`'s, read after it. Without the Store switch or a valid key, V1's "not on this lamp" |
 | `skills.remove` (`{"name"}`) | with `LAMP_SKILLS_PAGE=on` ("Removing a skill" below): an installed or made-here skill taken off on the person's tap, asked of root's manage helper over its local socket (`lamp-cloud` never writes the skills folder), on a lamp installed before #2429 only after `lamp-update install` once; the reply is `skills.list`'s, read after it. A core skill, a name that is not a skill's and one not on the lamp are refused. Without the switch, V1's "not on this lamp" |
-| `skills.share` (`{"name", "author"?, "visibility"?, "sha256"}`, or `{"name", "visibility"?, "preview": true}`) | with `LAMP_SKILLS_PAGE=on`, `LAMP_SKILLS_SHARE=on`, an account base with a host and the lamp's key ("A made skill sent to the Skills Store" below, fourteen-P13): a skill made here and on, packed and sent for the Store's review, `{"sent": {"id", "name", "version", "review_status"}}`; with `"preview": true`, nothing sent, its files' text as it would leave and the package's `sha256`, both from one copy of the skill taken once, so a skill made again meanwhile can't pair one text with another package (Mobile's P2 on #4965). A send must give that `sha256`: without it, "show what would be sent first, then send that"; with another, as when the skill was made again since, "the skill changed since you looked: look again before sending", and nothing sent (the Reviewer-lead's P2 on #4948). Without them, "not on this lamp". An optional `visibility` (`public`, `unlisted` or `private`, #5209) says who can see it; the lamp sends none the app does not name, and the preview says the lamp's line for it ("`skills.visibility`" below) |
+| `skills.files` (`{"name"}`, or `{"name", "path"}`) | with `LAMP_SKILLS_PAGE=on` (#8629, "A skill's files" below), read only, no switch of its own: `{"files": {"name", "source", "files": [{"path", "size"} | {"path", "link": true}], "cut"?: true}}`, the plain files under the skill's folder whatever its group (`source` is `built-in`, `store`, `made` or `pushed`), subfolders walked, sorted by path, at most 500 entries and at most 500 folders walked, then `"cut": true`; a link shown as one, never followed, and a skill whose folder is itself a link is no skill here; dot files, `lamp-skill.sig` and the skills state folder never listed. With `path`, `{"file": {"path", "text", "cut"?: true}}`, one UTF-8 text file, cut at 65,536 characters (the preview's cap) and said so, never refused for its length. Refused in plain words: `no skill named NAME on this lamp`, `no file PATH in NAME` (a folder, the signature or nothing there), `not a text file: PATH`, and `not a path in the skill` for `..`, a dot part, an absolute path or a link anywhere along it (the file is opened with `O_NOFOLLOW` too, so a link swapped in after the look fails the same way). Lamp 1's Go server answers a kind of the same name with another shape (`path`/`size`/`binary` rows keyed from the skills root, `mqtt.md`, "`skills.files`"); this is Lamp 2's, the one gated on `can` listing `skills.files`, so the app keys on `can`, never on the name. Without the switch, V1's "not on this lamp" |
+| `skills.share` (`{"name", "author"?, "visibility"?, "sha256"}`, or `{"name", "visibility"?, "preview": true}`) | with `LAMP_SKILLS_PAGE=on`, `LAMP_SKILLS_SHARE=on`, an account base with a host and the lamp's key ("A made skill sent to the Skills Store" below, fourteen-P13): a skill made here and on, packed and sent for the Store's review, `{"sent": {"id", "name", "version", "review_status"}}`; with `"preview": true`, nothing sent, its files' text as it would leave and the package's `sha256`, both from one copy of the skill taken once, so a skill made again meanwhile can't pair one text with another package (Mobile's P2 on #4965). The files are read as they are: a skill the Store's packer refuses (a made skill with only `asks`) still answers its files, with `"sha256": null` and `"pack_refused": "<why>"`, and a send of it then refuses (#8629). `<why>` follows the owner's language as the told-only line does: for `vi`, the packer's own words in it are in Vietnamese (`share::pack_refused_in`, "A made skill sent to the Store" below); for any other language, it is the packer's line (Twelve's P3 on #8670). Only the packer's refusal is `pack_refused`: a package it wrote that can't be read back fails the preview, "the package: <error>", as it fails a send (`share::packed_bytes`). A send must give that `sha256`: without it, "show what would be sent first, then send that"; with another, as when the skill was made again since, "the skill changed since you looked: look again before sending", and nothing sent (the Reviewer-lead's P2 on #4948). Without them, "not on this lamp". An optional `visibility` (`public`, `unlisted` or `private`, #5209) says who can see it; the lamp sends none the app does not name, and the preview says the lamp's line for it ("`skills.visibility`" below) |
 | `skills.shared` (`{}`) | as `skills.share`: this lamp's sent skills, the Store's newest 100, `{"shares": [...]}`, each with its `visibility` and `visibility_note` when the Store says them |
 | `skills.unshare` (`{"id"}`) | as `skills.share`: a sent skill taken back from the Store, `{"unshared": ID}` |
 | `skills.visibility` (`{"id", "visibility"}`) | as `skills.share`: who can see a sent skill, changed later, `{"visibility": {"id", "visibility", "visibility_note"?}}` (#5209). Listed in `can` only with the switch, and it is the key that says this lamp takes `visibility` in `skills.share`: a lamp without it ignores the field, so the app keeps Private hidden there |
@@ -226,7 +228,7 @@ lamp says so.
 | `skills.camera` (`{"name", "allow": bool}`) | with `LAMP_SKILLS_PAGE=on` (#3504's piece C, "The owner's yes to a skill's camera" below): the owner's yes to the skill seeing the camera's picture, given (`allow` true) or taken back, past the app's warning, asked of root's manage helper as off and on are and kept in `lamp-skills`' `camera`; the reply is `skills.list`'s, read after it, with `camera: {name, allowed}`, what was kept for that name, on the lamp or not (#4099). A name that is not a skill's is refused, and `allow` that isn't a JSON bool is `allow must be true or false`. Without the switch, V1's "not on this lamp" |
 | `skills.seen_more` (`{"name", "allow": bool}`) | with `LAMP_SKILLS_PAGE=on` and `LAMP_SEEN_MORE_DOINGS=on` in lamp-cloud's own unit (#6543, "The owner's yes to a skill's seen_more" below): the owner's yes to the skill hearing `humans/doing_more` (when they last looked tired, worked at the desk and at what, or celebrated), given (`allow` true) or taken back, asked of root's manage helper as the camera's is and kept in `lamp-skills`' `seen_more`; the reply is `skills.list`'s, read after it, with `seen_more: {name, allowed}`. A name that is not a skill's is refused, and `allow` that isn't a JSON bool is `allow must be true or false`. Without either switch, V1's "not on this lamp", and `can` doesn't name it |
 | `guard.on`, `guard.off` | with `LAMP_GUARD_FROM_APP=on` (#2562, [guard-mode.md](guard-mode.md)): guard mode turned on or off from the owner's app, handed to `lamp-skills`' call socket (`/run/lampos-skills/call.sock`) as `{"op":"guard","turn":"on"\|"off","deadline_us":...}`, which takes it only with the same switch in its own unit and only from `lamp-cloud`'s unit (by `SO_PEERCRED` and cgroup); `lamp-cloud` turns nothing itself. `deadline_us` is the moment `lamp-cloud` sent the op plus the 2 s it waits (`watch::FROM_APP_WAIT`, shared), on the host's shared monotonic clock (`lamp_ipc::monotonic_us`): that socket answers one connection at a time, so an op read at or past it, behind a voice call, is let go ("guard.on let go: it waited N ms behind another call, past the app's 2 s") and nothing is turned, as the app was told; one with no `deadline_us`, from an older `lamp-cloud`, is let go too. `{"guard": "on"}` or `{"guard": "off"}`, or `lamp-skills`' reason (the privacy switch closed, its mark not showable, paused under the person's light, not installed), or "guard mode can't be reached on the lamp now". The faint mark still shows, and nothing is counted until the ring confirms it. Without the switch, V1's "not on this lamp" |
-| `skills.make`, `skills.made` | with `LAMP_APP_MAKE_SKILL=on` and the skills page (`LAMP_SKILLS_PAGE=on`), and the same switch in `lamp-voice`'s unit (#2813, "A skill typed in the app" below; on in the product, fourteen-P15), and named in `can` only while lamp-voice's maker answers `ready` (asked every 60 s; the lamp's own model makes it, so the voice says yes at once, and the button can show up to 60 s after lamp-voice starts): `skills.make` (`{"words", "request_id"}`, the words at most 2,000 characters, said in `system.info` as `make_skill_most_chars` (and, in bytes at most, `make_skill_most_bytes`)) hands the words to `lamp-voice`'s app-make socket (`/run/lampos-app-make/make.sock`), which makes the skill as the voice's own; `{"making": true, "request_id"}`, or why not in plain words. `skills.made` (`{"request_id"}`, or `{}` for the newest) tells what became of the app's own ask: `state` (`making`, `on`, `not_kept` with `why`; `left_off` only for an ask from before #5977, when a kept skill waited for a spoken yes), and once kept its `name`, `description`, `version`, `sha256` and `may_use` (the skills page's rows). Nothing from the app puts a skill on: only a spoken yes at the lamp. Without the switches, V1's "not on this lamp" |
+| `skills.make`, `skills.made` | with `LAMP_APP_MAKE_SKILL=on` and the skills page (`LAMP_SKILLS_PAGE=on`), and the same switch in `lamp-voice`'s unit (#2813, "A skill typed in the app" below; on in the product, fourteen-P15), and named in `can` only while lamp-voice's maker answers `ready` (asked every 60 s; the lamp's own model makes it, so the voice says yes at once, and the button can show up to 60 s after lamp-voice starts): `skills.make` (`{"words", "request_id"}`, the words at most 7,500 characters, the lamp's one safety bound (#8630), said in `system.info` as `make_skill_most_chars` (and, in bytes at most, `make_skill_most_bytes`), which the app follows with no cap of its own) hands the words to `lamp-voice`'s app-make socket (`/run/lampos-app-make/make.sock`), which makes the skill as the voice's own; `{"making": true, "request_id"}`, or why not in plain words. `skills.made` (`{"request_id"}`, or `{}` for the newest) tells what became of the app's own ask: `state` (`making`, `on`, `not_kept` with `why`; `left_off` only for an ask from before #5977, when a kept skill waited for a spoken yes), and once kept its `name`, `description`, `version`, `sha256` and `may_use` (the skills page's rows). Nothing from the app puts a skill on: only a spoken yes at the lamp. Without the switches, V1's "not on this lamp" |
 | `skills.upload.<upload_id>` (`upload_id` the first 16 lowercase hex of the file's SHA-256; no file inline) | with `LAMP_SKILL_UPLOAD=on` and the skills page (`LAMP_SKILLS_PAGE=on`), and the same switch in `lamp-voice`'s unit ("A skill added from a file" below); `can` names it `skills.upload`: answered `starting` at once, which keeps the file on the backend; the file is taken from the backend's `get-message` for that kind, checked and handed to `lamp-voice`, and a second reply of the same kind follows once it settles: `success` with `{"state": "on", "upload_id", "added": "file", "uploaded": true, "name", "description", "version", "sha256", "may_use"}` once it is on (at once, with no spoken yes, since #5977), with `"asks_left_out": [{"phrase", "why"}]` too when `lamp-voice` left any of its trigger phrases out of its asks (`LAMP_MADE_SKILL_ASKS`; absent with none), or `failure` with why (a check, or not put on at the lamp). Either deletes the file on the backend; with no reply it is gone after a day. Nothing from the app puts it on |
 | `attach.<id>` (`id` the first 16 lowercase hex of the attachment's SHA-256; nothing inline) | with `LAMP_ATTACHMENTS=on` (#7659, off unless set), in `lamp-cloud`'s and `lamp-voice`'s units; `can` names it `attach` ("A photo or a text from the app" below): answered `starting` at once; the attachment is taken from the backend's `get-message` for that kind, checked, written to `/run/lampos-attachments/<id>` and told on `attachments/arrived`; a second reply of the same kind follows, `success` with `{"id", "kind", "bytes"}` or `failure` with why, so the backend deletes its copy. Off, refused as any kind this lamp doesn't take |
 | `skills.write` | with `LAMP_SKILL_WRITTEN=on` and the skills page (`LAMP_SKILLS_PAGE=on`), and the same switch in `lamp-voice`'s unit ("A skill written in the app" below; off), named in `can` on the switch alone, with `skills.made`: `{"name", "when", "instructions", "request_id"}`, a skill the person wrote in their own words, held to the voice's bounds and sent to `lamp-voice`'s app-make socket as `{"written": {...}}`, which keeps it as written, with no model; `{"making": true, "request_id"}`, or why not in plain words. `skills.made` tells what became of it, with `"written": true`. Nothing from the app puts it on: only a spoken yes at the lamp. Without the switches, V1's "not on this lamp" |
@@ -240,7 +242,7 @@ lamp says so.
 | `update.now` (`{}`) | with `LAMP_UPDATE_NOW=on` and `LAMP_APP_UPDATE=on` (#7517, "Update now" below): the owner's Update now. Between rounds it starts one; a round waiting for its quiet moment (`update.status`'s `round.waiting` `quiet`) is taken over. Either way the switch waits for no quiet moment, only the voice's moment to say so (`round.waiting` `give_way`, at most 10 s). `update.status`'s object with `"check": "started"`, or `failure` with `the lamp is being set up; it updates by itself once setup is done` (the walk under way), `a round is running` (any other moment of a round, or a second tap), `the lamp could not mark the ask; try again`, or `lamp-update is not listening for a check`. Without the switches, V1's "not on this lamp" |
 | `engines.install` (`{"engine": "hermes"}` or `"openclaw"`) | with `LAMP_APP_UPDATE=on` and `LAMP_APP_ENGINES=on` (#6240, "The lamp's agents" below): asks `lamp-update serve` to install a missing agent at its next round. `{"install": "started"}`, or `failure` with `no such agent on this lamp` (lamp-update says no such engine), `the agent is not missing or failed` (its `state` is not `not_installed` or `failed`), `asked less than a minute ago`, `not installable from the app on this build` (an agent this build has no installer for: any but Hermes and OpenClaw), or `lamp-update is not listening for a check`. Without the switches, V1's "not on this lamp" |
 | `engines.default` (`{"engine": "<engine>"}`, any engine Harness reports on the lamp) | with `LAMP_APP_UPDATE=on` and `LAMP_APP_ENGINES=on`, as `engines.install` (#6492, "The lamp's default agent" below): the owner's choice of the lamp's default agent, handed to lamp-tasks (`app_engine_default`). `{"default": "<engine>", "chosen_in_app": true}`, or `failure` with lamp-tasks' code and a `message` the app shows: `engine_unknown` (an empty or missing name, refused here before lamp-tasks is asked, or a name lamp-tasks does not know; "That isn't an agent this lamp knows."), `engine_not_installed` ("That engine isn't installed on the lamp."), `engine_default_unsaved` (lamp-tasks could not keep it), or `unreachable` and other codes ("The lamp could not be reached just now. Try again in a moment."). Without the switches, V1's "not on this lamp" |
-| `mic.set` | refused: "on this lamp the microphones are muted and unmuted with the button or the switch". The person's own switch and button are the only way |
+| `mic.set` | `{"muted": false}` clears a sleep or the voice's software mute (#9036): lamp-cloud asks the voice's say socket `{"skill":"app","listen":true}` and answers `{"asked": true}` once the voice took the ask: that reply means only that the ask was served, not that the lamp is open; the app learns the outcome from `mic.get` (or `voice/mute`) once the clear is saved at the voice's next poll. Only lamp-cloud may ask it: the voice takes `skill: "app"` only from a peer in `lamp-cloud.service`'s cgroup (`say::Caller::Cloud`), since its user `lampos` is the skills' too; a voice not running, or one with no software mute, is the error. It never opens the privacy switch. Anything else, `{"muted": true}` among it, is refused: "the app can only unmute this lamp; its privacy switch is moved by hand" (controls.md, "The app's `mic.set`") |
 | `device.soft_reset` | refused until the owner says otherwise: a destructive act from anywhere is the owner's call |
 | `keys.set` (`{"service": "deepseek" \| "deepgram" \| "elevenlabs" \| "openai_compatible", "key"?, "base_url"?, "voice_id"?, "model"?, "request_id"?}`, `key` absent only for ElevenLabs' voice alone, #8367; `base_url` and `model` both needed for `openai_compatible`, #8362; `openrouter`, `gemini` and `anthropic` too, with `model` needed and any `base_url` refused by the helper, #8420; `gemini_voice` as `elevenlabs`, a key and a Gemini voice name in `voice_id`, or the voice alone, #8754), `keys.remove` (`{"service", "request_id"?}`), `keys.get` (`{"request_id"?}`) | with `LAMP_OWN_KEYS=on` beside `LAMP_SETTINGS_CHANGE=on` (#2094, [own-keys.md](own-keys.md), the contract on #2094 at 11:13 and its additions after): `starting` at once (with `data.request_id`), then `success` with `{"service", "uses": "own", "code": "works" \| "works_no_tools", "answer"}` (#8735) (the answer names where the person's data goes), `{"service", "uses": "lamp"}` or `{"deepseek": "own" \| "lamp", "deepgram": …, "elevenlabs": …, "since": {"deepseek", "deepgram", "elevenlabs"}, "deepseek_host", "voice_id": {"elevenlabs", "gemini_voice"}, "openai_compatible": …, "openrouter": …, "gemini": …, "anthropic": …, "gemini_voice": …, "openai_compatible_host", "model": {…}, "checked": {…}, "in_use": {"model", "agent", "agent_why", "voice"}, "offers"}` (#8362; `agent` in `in_use` and each offer, #8735; #8754), or `failure` with `error` and `data.code`: `refused`, `voice_refused`, `unreached`, `not_kept`, `bad_field`, `busy`, `not_allowed` or `unavailable`. `request_id` is said back on every reply. The key is in no reply. Without the switch, V1's "not on this lamp" at once |
 | `system.reboot` | with `LAMP_APP_RESTART=on` (#2193, "A restart from the app" below): asked of setup's change helper, never done by `lamp-cloud`; `success` with `{"restarting": true}` once the helper has taken it, before the lamp goes down, or `failure` with the helper's reason ("an update is being installed: try again once it is done"). The lamp's parts restart (`lampos.target`), not the machine. `data` is not read. Without the switch, V1's "not on this lamp" |
@@ -532,6 +534,25 @@ Off unless `LAMP_FACES_PAGE=on`, with the eyes' request socket
 (`LAMP_EYES_WHO_SOCKET`). The Lamp 2 page's list of faces, and removing one:
 the privacy half of the photo faces (Mobile on #1396, mobile-P3 item 3).
 lamp-cloud keeps nothing; both go to the eyes as the voice's own asks do.
+
+With `LAMP_ONBOARDING_WALK_V2=on`, Eyes accepts the existing app forget
+request only from the kernel-qualified `lamp-cloud.service` running as
+`lampos`. It resolves the identity against the current v2 inventory and queues
+the same durable erasure writer used by typed Voice requests. A fresh face or
+camera permission is not required to erase an identity. Capture and known-face
+state are revoked before queued storage work; the reply reports success only
+after that work completes. The existing two-second Cloud deadline and stable-ID
+memory-removal fields remain. An unavailable or ambiguous identity inventory,
+full queue or storage failure is a refusal, not a completed removal. Other
+legacy mutations remain refused during the trial. This changes neither the
+named-face inventory shown by the current app nor Voice's capture proof rules.
+
+**Switch-on blocker:** this Eyes acknowledgement does not yet clear Voice's
+v2 setup owner/receipt checkpoint. Its legacy `owner_gone` notification is
+deliberately refused without the required receipt binding. Authenticated
+checkpoint reconciliation is a separate required correction; the trial stays
+off until it is implemented and read. Do not bypass that guard or describe
+this scoped Eyes erasure as forgetting everywhere.
 
 - **Only the lamp's own account,** over its `fa_channel`, as `faces.add_photo`.
 - **`face.list`** asks the eyes `{"list":true,"waiting":true}`, an ask only
@@ -1024,7 +1045,7 @@ Off unless `LAMP_APP_MAKE_SKILL=on` in `lamp-cloud`'s unit, with the skills
 page (`LAMP_SKILLS_PAGE=on`), and the same switch and `LAMP_MAKE_SKILL=on`
 in `lamp-voice`'s (`crate::make_skill`; the voice's side is in
 [skills.md](skills.md), "Asked for in the app"). The first builder's
-contract on #2602 (22 Oct 10:3x); the app's screen is Fourteen's (#2814).
+contract on #2602 (22 Oct 10:3x); the app's screen (#2814) is unowned (#7570).
 
 On in the product since fourteen-P15 (the first builder's yes, 30 Oct
 15:5x). The lamp's own model makes it, with no computer and no tasks part
@@ -1058,11 +1079,15 @@ said yes to reads `left_off`. `lamp-cloud` passes the state through as the
 voice tells it.
 
 - **`skills.make`** (`{"words", "request_id"}`): the words, trimmed, 1 to
-  2,000 characters (`make_skill::MOST_WORDS_CHARS`, lamp-voice's own
-  `made_skill::MOST_REQUEST_CHARS`; bytes before #7245: 480 from 6 Nov,
-  180 before, 2,000 from 18 Nov, when a Vietnamese request was still cut at
-  160 to 240 letters; characters from 19 Nov, so Vietnamese is as long as
-  English),
+  7,500 characters (`make_skill::MOST_WORDS_CHARS`, lamp-voice's own
+  `made_skill::MOST_REQUEST_CHARS`, held equal by a test; #8630, 25 Nov:
+  the lamp's one large safety bound, sized to the agent's 48 KiB make
+  rules with the request at four bytes a letter, [skills.md](skills.md),
+  "A skill made by voice"; the app shows no cap of its own and follows
+  `system.info`'s `make_skill_most_chars`; bytes before #7245: 480 from 6
+  Nov, 180 before, 2,000 from 18 Nov, when a Vietnamese request was still
+  cut at 160 to 240 letters; 2,000 characters from 19 Nov, so Vietnamese
+  is as long as English, until 25 Nov),
   and a request id, are sent to `lamp-voice`'s app-make socket
   (`/run/lampos-app-make/make.sock`, in `ReadWritePaths` as
   `-/run/lampos-app-make`) as `{"make": {"words", "request_id"}}`. The voice
@@ -1152,7 +1177,7 @@ gates in `answer::tests` (off: "not on this lamp" and not in `can`; on:
 `skills.made` and `skills.write`), and
 `skills::tests::a_skill_made_on_this_lamp_has_its_own_group_and_can_be_removed`.
 
-## The skills page (#1722, `skills.list`, `skills.remove`, `skills.off`, `skills.on`, `skills.camera`, `skills.install`)
+## The skills page (#1722, `skills.list`, `skills.remove`, `skills.off`, `skills.on`, `skills.camera`, `skills.install`, `skills.files`)
 
 The Autonomous app's Lamp 2 skills page (mobile's design on #1722, the
 first builder's yes at 17:21 on 19 Oct): the lamp's skills as a phone's
@@ -1194,6 +1219,43 @@ units alike ([switches.md](switches.md)). The folder is 0755 and its files 0644,
 this Mac the 13 skills of `lampOS/skills/` are read in 32 ms (a debug
 build; not yet timed on a lamp). A folder that can't be read is answered
 "the lamp's skills can't be read now".
+
+**A skill's files (#8629, `skills.files`).** The owner asked that every
+skill's files be readable from its page, built-ins included (on lamp-9adf
+a voice-made skill read "not packed" and a built-in showed none). With the
+page on, and no switch of its own since it reads what the page already
+shows for a made skill, `skills.files {"name"}` answers `{"files": {"name",
+"source", "files": [...], "cut"?: true}}`: the plain files under the
+skill's folder, each `{"path", "size"}`, sorted by path with subfolders
+walked (`SKILL.md`, `skill.toml`, `agent.toml`, `scripts/`, `moves/`,
+`sounds/`, `lights/`, `shows/`, `tests/`), and `source` saying where the
+skill came from: `built-in` (a core skill, from the build), `store` (an
+installed one), `made` (`made: here`) or `pushed` (a paired computer's, in
+`skills-dev`). The name becomes a folder as the page's rows do (the lamp's
+own folder first, then the pushed one), so the page and the read cannot
+disagree. The first builder's three conditions (19:23, 25 Nov): **a link is
+never followed** while listing, shown as `{"path", "link": true}` with no
+size and never read through, and a path under one is refused as `..` is;
+**at most 500 entries, and at most 500 folders walked**, then the walk
+stops and the list says `"cut": true`, so one odd folder can't make a reply
+the app chokes on nor keep the lamp walking thousands of empty folders; a
+skill whose folder is itself a link is `no skill named NAME on this lamp`,
+as a pushed row is no row; and **a long text is cut,
+not refused**: `skills.files {"name", "path"}` answers `{"file": {"path",
+"text", "cut"?: true}}`, UTF-8 text only, cut at 65,536 characters (the
+preview's cap) with `"cut": true` so nobody edits a cut copy believing it
+whole. Never listed or read: dot files (`.package.json`, `.pushed.json`,
+`.yes.json`), `lamp-skill.sig`, and anything in the skills state folder
+(yeses, counts, secrets), which is beside the skills folder and never under
+a skill. The refusals, in plain words: `no skill named NAME on this lamp`
+(a name that is not a skill's is refused without being said back, as
+`skills.remove` does), `no file PATH in NAME` (nothing there, a folder, or
+the signature), `not a text file: PATH` (a WAV or an ONNX; the list still
+shows its size), and `not a path in the skill` for `..`, a dot part, an
+absolute path or a link anywhere along it (each part is looked at as it
+is, `lstat`, and the file is opened with `O_NOFOLLOW`, so a link swapped in
+between the look and the open fails the same way). The app shows FILES for every skill when `can` lists
+`skills.files`, and keeps the preview read on older lamps.
 
 **The reply:**
 
@@ -1380,7 +1442,12 @@ should ever remove one is a separate decision, not taken.
   `lamp-skills`' `camera` first, under the same lock, so a skill put on
   again by that name asks again (`skills.camera` below).
 - **Who may be removed.** An `installed` or `made_here` skill, whether it
-  loads or not. A `core` skill is refused, `dance is a core skill: it comes
+  loads or not, and a `pushed` skill the developer kit pushed (`lm skill
+  push`, its `.pushed.json` naming the client `kit`): its row says
+  `can_remove`, and the helper takes it off the pushed folder
+  (`lamp_skills::package::remove_kit_at`, [skills.md](skills.md), "Skills
+  pushed from the developer kit"). A paired computer's push is its
+  computer's to remove. A `core` skill is refused, `dance is a core skill: it comes
   with the lamp, so it can't be removed`, and `lamp-skills` refuses it
   again under its lock. A `name` that is not a skill's, 1 to 64 lowercase
   letters, digits and hyphens (`lamp_skills::package::skill_name_ok`), is
@@ -1664,8 +1731,8 @@ Off unless `LAMP_SKILLS_SHARE=on` in `lamp-cloud`'s unit, with the skills
 page (`LAMP_SKILLS_PAGE=on`) and `LAMP_CLOUD`; the product unit `deploy/product/lamp-cloud.service` sets it (with the skills page).
 `system.info`'s `can` names the three kinds only then, and only with the
 backend's base and the lamp's key at start (`crate::share::Store`). The
-first builder gave it to Fourteen on Queue #3997 (30 Oct 15:5x); the
-Store's side is Backend3's (Queue comment 6516962994), live in production
+first builder gave it to Fourteen on Queue #3997 (30 Oct 15:5x), and the
+lamp's side is unowned (#7570) now; the Store's side is Backend3's (Queue comment 6516962994), live in production
 since 30 Oct.
 
 - **`skills.share`** (`{"name", "author"?, "sha256"}`): the owner's act from
@@ -1709,9 +1776,37 @@ since 30 Oct.
   or state is "the Skills Store's answer couldn't be read", since the app
   could never take it back.
   **`"preview": true`** sends nothing: the same copy is made and read back
-  as `{"preview": {"name", "files": [{"path", "text"}]}}` (a file that
-  isn't text gives its `bytes` only; at most 65,536 characters in all), so
-  the app can show the owner exactly what would leave before Send.
+  as `{"preview": {"name", "sha256", "files": [{"path", "text"}]}}` (a file
+  that isn't text gives its `bytes` only; at most 65,536 characters in
+  all), so the app can show the owner exactly what would leave before Send.
+  The files are read as they are, never through the Store's packing rules
+  (#8629: a voice-made skill started only by its own words, `asks` with no
+  trigger or tool, read "not packed: skill.toml needs a trigger or a tool"
+  from its page): when the packer refuses the copy, the preview still shows
+  the files, with `"sha256": null` and the refusal in `"pack_refused"`, and
+  a send of it is refused as before, since the pack check stays the send's.
+  Only the packer's refusal (an `Err` of `lamp_skills::package::pack`)
+  goes in `pack_refused`: a package it wrote that can't then be read back
+  fails the preview itself with "the package: <error>", as it fails a
+  send (`share::packed_bytes`, read by both `share::seen` and
+  `share::pack`).
+  `pack_refused` is in the owner's language, as the told-only line is
+  (`share::in_language`): for `vi`, `share::pack_refused_in` gives the
+  packer's line in Vietnamese by the first entry of
+  `share::PACK_REFUSED_VI` it fits, the packer's own words translated and
+  what the line names (a skill's name, a path, or words that are not the
+  packer's: the system's error, the reader's reason, and the loader's
+  reasons but the two below) kept as the packer said it; a line that fits
+  no entry is kept whole. For
+  any other language it is the packer's line, as before (Twelve's P3 on
+  #8670). The entries: the loader's two reasons a copy meets once `made:
+  here` is taken out (no trigger or tool; `asks` beside a trigger with no
+  tool), the four made rules (`lamp_skills::Skill::made_refuses`), a core
+  skill, no version, any other `not packed:` reason (its words kept), a
+  package packed then not read back, a name that is not UTF-8, a link, a
+  path outside the skill's form, not a plain file, a file changed while it
+  was read, and more than 512 files or 16,777,216 bytes. The told-only
+  refusal still refuses the preview itself, in Vietnamese for `vi`.
   **Who can see it** (#5209, the first builder's three modes, Backend3's
   fields on the Store): `visibility` is `public` (everyone), `unlisted`
   (nobody browsing; anyone with its link) or `private` (the owner, on their
@@ -2916,7 +3011,16 @@ state folder (`STATE_DIRECTORY`); on in the product unit, the lead's call on
 - **What.** One unasked `data` reply on `fd_channel`, in V1's envelope, as
   `harness.sign_in.state` is pushed:
   `{"type":"data","kind":"onboarding.done","status":"success","data":{"at":<unix ms>},"device":"lamp",...}`.
-  `data` holds `at` only, the app's dedupe key.
+  `data` holds `at` only, the app's dedupe key. With the voice's
+  `LAMP_ONBOARDING_WALK_V2` on (#8871), and only then, `data` also holds
+  `steps`, each walk step that ended to its outcome (`done`, `later`,
+  `skipped` or `not_available`): `{"at": …, "steps": {"where_you_sit":
+  "done", "touch": "later", "make_skill": "done", …}}`. No names and no
+  words: the app shows generic rows, and the skill made from its skills
+  list. A non-face step that exhausts its bounded attempts is `later` with that
+  switch; it is not automatically offered indefinitely. Required face stays
+  incomplete until its durable receipt and whole success playback
+  (`onboarding_done::data_with_steps`).
 - **When.** `at` is the voice's own date for the walk's done line, set
   once that closing line ("All done, <Name>! …") has finished playing, or
   at its cut (#6353: the app no longer moves on while the lamp still
@@ -2979,6 +3083,24 @@ As each step of the setup walk ends, the app is told, once. Behind
   kept-until-acked rule; the app never waits on a step event. The journal
   says `onboarding.step: <step> handed to the client, walk <walk_id>`, or
   `not handed to the client, not tried again`.
+- **The step asked** (#8871, only with the voice's
+  `LAMP_ONBOARDING_WALK_V2` on). The owner publishes `asking` only when the
+  current ask first reaches accepted speaker playback, never when queued or
+  merely bound. Cloud forwards it on the existing heartbeat look (at most
+  once a second), best effort. `at` is the owner's playback-observation Unix
+  timestamp. The initial 1.5-second mailbox/save settling bound is not an app
+  readiness signal. An ask and an end at the same timestamp remain separate
+  records. Every v2 `onboarding.step`, asked or ended, also carries
+  `onboarding_walk_version: 2` and `onboarding_walk_steps` in the six-ID order.
+  An empty/off walk adds neither field; legacy serialization is unchanged.
+  A terminal step suppresses its cached ask, including on the first look or
+  after reconnect, so a delayed heartbeat cannot reopen a closed app page.
+  `system.info` uses the same switch-gated contract. `how_you_sound` keeps
+  `tries_ok` 0 or 1 and `tries_need` 1; only the first accepted strict product
+  call qualifies. Three completed misses or a three-minute opportunity end
+  incomplete; unsaid prompts retry and never count as accepted calls.
+  This changes no product call/window decision and proves no acoustic or
+  phone-render latency.
 - **Will it come.** `system.info`'s `onboarding_step_supported: true` beside
   `onboarding_done_supported`, with the switch on.
 
@@ -3361,7 +3483,8 @@ file, no yes.
   voice's), null when off; with `LAMP_NOTICING_BY_DEFAULT=on` in
   `lamp-cloud`'s unit and the old nos kept, a missing file is `on: true`,
   `by: "default"` (#7767, slice 6), a kept no still off; `posture`, whether `lamp-cloud`'s unit has
-  `LAMP_SEEN_POSTURE=on` exactly, set beside lamp-seen's and the voice's,
+  `LAMP_SEEN_POSTURE=on` exactly, set beside lamp-seen's and the voice's
+  (in no product unit since 30 Nov, so `false` in the product),
   so the app picks the disclosure below.
 - **What the lamp says.** Nothing new: lamp-seen says its own on line once
   when the yes appears, whoever gave it, and its off line when it goes
@@ -3369,7 +3492,7 @@ file, no yes.
   drinking or slouching. I keep none of the pictures."; with posture,
   `POSTURE_ON_LINE`; `OFF_LINE`, "Okay, I've stopped looking at the
   desk."), and no picture goes before the on line has begun.
-- **What the app shows before the switch** (for Fourteen): the voice's
+- **What the app shows before the switch** (for the app, unowned (#7570)): the voice's
   disclosure, `SEEN_DISCLOSURE` in `crates/voice/src/seen_yes.rs`, as #7476
   words it with the lead's "you or anyone else":
 
@@ -3573,7 +3696,13 @@ lamp".
   (`TimeoutStopSec=2s`, peek.md, #6401). The
   product installs `lamp-peek.service` on every lamp, outside
   `lampos.target`, and it exits at once without the drop-in. The reset
-  wipes the drop-in.
+  wipes the drop-in. While on, lamp-peek keeps its turns, 7 days in
+  `/var/lib/lampos-peek/turns.jsonl`, words only of the turns the lamp
+  answered or began itself (#9211, peek.md); Off removes that file at once,
+  once lamp-peek has stopped (never before: its stop writes the last
+  turns), and a removal that fails is answered with
+  `change::MONITOR_KEPT_STAYS`'s note. The unit removes it too before any
+  start without the drop-in, and the reset wipes the folder.
 - **`monitor.get`** (`{}`) reads the drop-in: `{"on": true}` only while it
   holds exactly what the helper writes, then with `since_unix_ms` (the
   drop-in's time, when it was turned on) and `off_at_unix_ms` (when it turns
@@ -3633,6 +3762,17 @@ never does refused once the wait passes); setup's
 ## Hermes' DeepSeek, forwarded on the lamp (#5978, `LAMP_HERMES_ON_LAMP`)
 
 This forwarder now serves OpenClaw on the lamp too (#6226, below).
+
+**On a desk or in a container, with no lamp.** `cargo build --release -p lamp-cloud --example forwarder`
+builds the forwarder alone (`crates/cloud/examples/forwarder.rs`): none of the rest of lamp-cloud runs (no broker, no ping,
+no reports, no admin socket). `LAMP_RELAY_KEY=<the relay key> forwarder --state DIR [--second-json FILE]`: the key is read
+from the environment only, never from the command line; `DIR` (made 0700) keeps `hermes-token` and `search-token`
+(0600, made once), the files an agent reads its local token from (on a lamp: `/var/lib/lampos-cloud`); `--second-json` is the
+voice's `second.json`, as above. It listens on `127.0.0.1:7741` only, so an agent in a container must share its network
+namespace, and runs until SIGTERM or Ctrl-C. Run on the 8x5090 server with a dummy key (2 Dec): it listens, `GET
+/v1/deepseek/models` with the token reaches the relay (which refuses the dummy key, 401 in the relay's words), a wrong or
+missing token is refused 401 in the forwarder's own words (`"type":"lamp_forwarder"`), another path is 404, and
+no key is exit 2.
 
 Hermes on the lamp (#5978) asks the lamp's own DeepSeek, through the
 Autonomous relay, with the same key the voice uses, without that key ever

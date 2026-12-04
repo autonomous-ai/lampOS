@@ -130,6 +130,10 @@ struct Script {
     /// The second route tells one voice make under way as its first line
     /// starts (`MakesUnderWay`, #7418), and never that it ended.
     second_makes: bool,
+    /// The capture stalls for half a second once this is so: no frame for
+    /// 500 ms, a gap that cuts what is in hand (#784, #7418), then frames
+    /// again on the grid, the stalled ones never read.
+    capture_stall: Option<When>,
     /// `second_looks`' look is the route's own `take_a_look`, no skill's
     /// search.
     own_look: bool,
@@ -306,6 +310,7 @@ impl Script {
             second_says: None,
             second_looks: false,
             second_makes: false,
+            capture_stall: None,
             own_look: false,
             look_answers: &[],
             note_answer: LookAnswer::Other,
@@ -389,6 +394,8 @@ struct Seen {
     stopped: Vec<&'static str>,
     /// Actual body/hand publications, including the held push refreshes.
     hand_publishes: usize,
+    /// Each `Control::AirSaid` a worker was sent (#8773): its role and time.
+    air_said: Vec<(&'static str, u64)>,
 }
 
 struct Run {
@@ -498,9 +505,11 @@ fn request_of(input: &ProviderInput) -> u64 {
         | ProviderInput::StopWords { request, .. }
         | ProviderInput::CountOnly { request, .. }
         | ProviderInput::StepCall { request, .. }
+        | ProviderInput::SetupInput { request, .. }
         | ProviderInput::Onboarding { request, .. }
         | ProviderInput::TurnOpened { request, .. }
         | ProviderInput::WalkUnderWay { request, .. }
+        | ProviderInput::LongMakeHeard { request, .. }
         | ProviderInput::WokenByName { request, .. }
         | ProviderInput::Written { request, .. }
         | ProviderInput::Reminder { request, .. } => *request,
@@ -589,6 +598,8 @@ struct Peers {
     murmur_at: Option<u64>,
     /// The capture frame the push began at (`Script::push`).
     pushed_at: Option<u64>,
+    /// Capture sends nothing until then (`Script::capture_stall`).
+    capture_stalled_until: Option<Instant>,
     /// Last body/hand publication on this run's scenario clock.
     last_hand_publish_us: Option<u64>,
     /// A look's answer held for `Script::answer_after_push`: its peer and
@@ -707,6 +718,19 @@ impl Peers {
             if due {
                 self.script.murmur = None;
                 self.murmur_at = Some(self.frames);
+            }
+        }
+        if let Some(when) = self.script.capture_stall {
+            let due = match when {
+                When::Settled(count) => self.settled >= count,
+                When::Ended(count) => self.ended.len() >= count,
+                When::Accepted(count) => self.accepted >= count,
+                When::LookTurns(count) => self.look_turns >= count,
+            };
+            if due {
+                self.script.capture_stall = None;
+                self.capture_stalled_until =
+                    Some(crate::scenario_clock::instant() + Duration::from_millis(500));
             }
         }
         if let Some(when) = self.script.push {
@@ -906,6 +930,9 @@ impl Peers {
                     self.seen.lock().unwrap().stopped.push(role);
                     return Ok(());
                 }
+                Ok(Some(Control::AirSaid { at_us })) => {
+                    self.seen.lock().unwrap().air_said.push((role, at_us));
+                }
                 Ok(Some(_)) => {}
                 Ok(None) | Err(_) => break,
             }
@@ -935,6 +962,14 @@ impl Peers {
     }
 
     fn tick_capture(&mut self, index: usize) {
+        // Stalled: nothing is read, and the frames due meanwhile never are.
+        if let Some(until) = self.capture_stalled_until {
+            if crate::scenario_clock::instant() < until {
+                return;
+            }
+            self.capture_stalled_until = None;
+            self.next_capture = until;
+        }
         while crate::scenario_clock::instant() >= self.next_capture {
             self.frames += 1;
             let frame = self.frames;
@@ -965,6 +1000,7 @@ impl Peers {
             let speech = self.speech(frame);
             let peer = &mut self.peers[index];
             let sent = peer.channels.data.send(MicrophoneFrame {
+                held_back: 0,
                 raw: None,
                 linear: None,
                 epoch: 1,
@@ -1916,6 +1952,7 @@ fn run(script: Script) -> Run {
         notes_refused: 0,
         murmur_at: None,
         pushed_at: None,
+        capture_stalled_until: None,
         last_hand_publish_us: None,
         held_answer: None,
         hand,
@@ -4049,6 +4086,33 @@ fn a_hand_stop_ends_a_makes_thinking_with_no_turn() {
     assert_eq!(ended[0]["why"], "stopped");
 }
 
+/// #7418, Twelve's P3 1 on #8432, through the loop: a capture gap while a
+/// make is thought on with no turn is the stall itself (`MakeHeld::cut`
+/// with a gap alone), so the thinking goes on through it, to the run's
+/// mute, which ends the conversation. Were a gap a stop (`cut(false)`), the
+/// gap would end the thinking, `make_held_ended` `"stopped"`.
+#[test]
+fn a_capture_gap_keeps_a_makes_thinking_with_no_turn() {
+    let _one = super::pilot_faults::one_session();
+    let run = run(Script {
+        only: true,
+        second: false,
+        second_makes: true,
+        capture_stall: Some(When::Settled(1)),
+        turn_taking: TurnTaking::VadOnly,
+        mute_at_frame: Some(800),
+        ..Script::question(Live::Answer(12))
+    });
+    run.assert_clean();
+    assert_eq!(run.events("makes_under_way").len(), 1, "{}", run.summary());
+    assert_eq!(run.events("capture_gap").len(), 1, "{}", run.summary());
+    assert!(
+        run.events("make_held_ended").is_empty(),
+        "{}",
+        run.summary()
+    );
+}
+
 /// (m) #960, lamp-4ace 09:03-09:06: on the second route in a busy room the
 /// lamp is never between turns. Gemini's link is Ready again while the
 /// second route still answers, and someone speaks over it: that new turn
@@ -4793,11 +4857,169 @@ fn news_told_once_more_waits_for_no_conversation_even_at_pause() {
     for news in run.events("task_news") {
         assert_eq!(news["retold"], true, "{}", run.summary());
         assert!(
-            news["since_turn_ms"].as_u64().unwrap() >= crate::task_news::QUIET_US / 1_000,
+            news["since_turn_ms"].as_u64().unwrap() >= crate::task_news::TALK_OVER_US / 1_000,
             "{}",
             run.summary()
         );
     }
+}
+
+/// A still-working beat (`LAMP_PROGRESS_NEWS=still`) never talks over
+/// anyone: it waits for 15 s with nothing said by or to the lamp even with
+/// `LAMP_TASK_NEWS_AT_PAUSE=on`, as on product lamps. The same progress
+/// that is not a beat is told at the first pause after the answer, as
+/// before.
+#[test]
+fn a_still_working_beat_waits_for_no_conversation_even_at_pause() {
+    let _one = super::pilot_faults::one_session();
+    let told = |beat: Option<u32>| {
+        let (news, _heard) = crate::task_news::TaskNews::waiting_for_test_heard(
+            crate::task_news::News {
+                key: "s1:2:progress-1-1-b0".into(),
+                note: "(Nobody has spoken. Say only these words, once: \"Still on it.\")".into(),
+                until: None,
+                progress: Some(crate::task_news::ProgressOf {
+                    store: "s1".into(),
+                    task: 2,
+                    change: 1,
+                    run: 1,
+                    beat,
+                }),
+                finished: None,
+                also: Vec::new(),
+                short: None,
+            },
+            Duration::from_secs(1),
+        );
+        let news = news.status_for_test(lamp_msgs::TaskStatus {
+            store_id: "s1".into(),
+            run: 1,
+            unread: vec![],
+            settled: Vec::new(),
+            tasks: vec![lamp_msgs::TaskProgress {
+                task: 2,
+                engine: "openclaw".into(),
+                state: lamp_msgs::AgentState::Working,
+                working_s: Some(30),
+                last_active_unix_ms: None,
+                read_unix_ms: 0,
+                changes: 1,
+                changed: false,
+                new_share: 0.0,
+                signs: Vec::new(),
+                signs_seen: Vec::new(),
+            }],
+        });
+        TEST_TASK_NEWS.with(|given| *given.borrow_mut() = Some(news));
+        TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(true));
+        // A face there: a beat waits for someone there (#8783).
+        TEST_FACE_THERE.with(|there| there.set(true));
+        let run = run(Script {
+            second: false,
+            only: true,
+            written: Written::Said(12),
+            mute_at_frame: Some(2_500),
+            limit: Duration::from_secs(40),
+            ..Script::question(Live::Answer(12))
+        });
+        TEST_FACE_THERE.with(|there| there.set(false));
+        TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(false));
+        TEST_TASK_NEWS.with(|given| given.borrow_mut().take());
+        run
+    };
+    let run = told(None);
+    run.assert_clean();
+    let news = run.events("task_news");
+    assert_eq!(news.len(), 1, "{}", run.summary());
+    assert!(
+        news[0]["since_turn_ms"].as_u64().unwrap() < crate::task_news::QUIET_US / 1_000,
+        "{}",
+        run.summary()
+    );
+    let run = told(Some(0));
+    run.assert_clean();
+    let news = run.events("task_news");
+    assert_eq!(news.len(), 1, "the beat is told: {}", run.summary());
+    for news in news {
+        assert!(
+            news["since_turn_ms"].as_u64().unwrap() >= crate::task_news::TALK_OVER_US / 1_000,
+            "{}",
+            run.summary()
+        );
+    }
+}
+
+/// lamp-ee17 (28 Nov): with no face in view, a still-working beat after
+/// the room's talk is told once the talk is over
+/// (`task_news::TALK_OVER_US`, 10 s), while the speakers still count as
+/// there (15 s, `task_news::HEARD_WITHIN_US`); waiting the full 15 s quiet
+/// it never was. Held once nobody is there:
+/// `task_news::tests::a_beat_after_talk_meets_the_speakers_there_or_is_held`.
+#[test]
+fn a_still_working_beat_after_talk_is_told_while_the_speakers_count_as_there() {
+    let _one = super::pilot_faults::one_session();
+    let told = || {
+        let (news, _heard) = crate::task_news::TaskNews::waiting_for_test_heard(
+            crate::task_news::News {
+                key: "s1:2:progress-1-1-b0".into(),
+                note: "(Nobody has spoken. Say only these words, once: \"Still on it.\")".into(),
+                until: None,
+                progress: Some(crate::task_news::ProgressOf {
+                    store: "s1".into(),
+                    task: 2,
+                    change: 1,
+                    run: 1,
+                    beat: Some(0),
+                }),
+                finished: None,
+                also: Vec::new(),
+                short: None,
+            },
+            Duration::from_secs(1),
+        );
+        let news = news.status_for_test(lamp_msgs::TaskStatus {
+            store_id: "s1".into(),
+            run: 1,
+            unread: vec![],
+            settled: Vec::new(),
+            tasks: vec![lamp_msgs::TaskProgress {
+                task: 2,
+                engine: "openclaw".into(),
+                state: lamp_msgs::AgentState::Working,
+                working_s: Some(30),
+                last_active_unix_ms: None,
+                read_unix_ms: 0,
+                changes: 1,
+                changed: false,
+                new_share: 0.0,
+                signs: Vec::new(),
+                signs_seen: Vec::new(),
+            }],
+        });
+        TEST_TASK_NEWS.with(|given| *given.borrow_mut() = Some(news));
+        TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(true));
+        let run = run(Script {
+            second: false,
+            only: true,
+            written: Written::Said(12),
+            mute_at_frame: Some(2_500),
+            limit: Duration::from_secs(40),
+            ..Script::question(Live::Answer(12))
+        });
+        TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(false));
+        TEST_TASK_NEWS.with(|given| given.borrow_mut().take());
+        run
+    };
+    let run = told();
+    run.assert_clean();
+    let news = run.events("task_news");
+    assert_eq!(news.len(), 1, "the beat is told: {}", run.summary());
+    let at = news[0]["since_turn_ms"].as_u64().unwrap();
+    assert!(
+        (crate::task_news::TALK_OVER_US / 1_000..crate::task_news::QUIET_US / 1_000).contains(&at),
+        "{at} ms: {}",
+        run.summary()
+    );
 }
 
 /// The reviewer-lead's P2 on #2642: with `LAMP_TASK_NEWS_AT_PAUSE=on`, as
@@ -4971,6 +5193,441 @@ fn a_skills_say_is_said_and_answered_spoken_on_the_second_route_as_on_live() {
         if only {
             assert!(run.seen.live.is_empty(), "{:?}", run.seen.live);
         }
+    }
+}
+
+/// #8773, the P1 on #9078, through the loop, on the second route alone:
+/// Stuffy air's line as lamp-skills asks it, at priority 5 with the 30 s
+/// life of a skill that names no `expires` (`lamp_skills::SAY_EXPIRES_MS`),
+/// read some 5 s after the lamp's answer to the person's question ends the
+/// talk (its `[[while]]` waits for 5 s of rest). With the switch off it is
+/// begun at its quiet, 15 s after that turn, as today. With it on it is
+/// held at once, its life paused, and begun a minute after the talk's end,
+/// more than its 30 s after it was asked: never `expired` inside the
+/// minute, unsaid, as it was. It is `begun`, then `spoken`, each time.
+#[test]
+fn stuffy_airs_line_with_its_default_life_is_said_a_minute_after_the_talk_through_the_loop() {
+    use crate::say::{Answer, Outcome};
+    let _one = super::pilot_faults::one_session();
+    const MINUTE: u64 = crate::say::HOLD_AFTER_TALK_US;
+    const LIFE_US: u64 = 30_000_000;
+    let said = |waits: bool| {
+        let (says, line, answered) = crate::say::Says::line_for_test(
+            r#"{"skill":"stuffy-air","note":"Suggest letting some fresh air in.","priority":5,"expires_in_ms":30000}"#,
+        );
+        TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
+        TEST_SKILL_SAY_WAITS.with(|on| on.set(waits));
+        // Capture frames are 10 ms: the answer's turn finishes near 2.4 s,
+        // the line is read near 7.4 s.
+        let run = run(Script {
+            second: false,
+            only: true,
+            written: Written::Said(12),
+            say_at_frame: Some((740, line)),
+            mute_at_frame: Some(9_000),
+            limit: Duration::from_secs(110),
+            ..Script::question(Live::Answer(12))
+        });
+        TEST_SKILL_SAY_WAITS.with(|on| on.set(false));
+        TEST_SAYS.with(|given| given.borrow_mut().take());
+        (run, answered.try_iter().collect::<Vec<_>>())
+    };
+    let begun_at = |run: &Run| {
+        let begun: Vec<u64> = run
+            .events("skill_says")
+            .into_iter()
+            .filter(|event| event["skill"] == "stuffy-air")
+            .map(|event| event["at_us"].as_u64().unwrap())
+            .collect();
+        assert_eq!(begun.len(), 1, "{}", run.summary());
+        begun[0]
+    };
+    for waits in [false, true] {
+        let (run, answered) = said(waits);
+        run.assert_clean();
+        assert!(
+            matches!(
+                answered.as_slice(),
+                [Answer::Begun(_), Answer::Done(Outcome::Spoken)]
+            ),
+            "{waits}: {answered:?}: {}",
+            run.summary()
+        );
+        let begun = begun_at(&run);
+        let finished = run.finished(1)["at_us"].as_u64().unwrap();
+        if !waits {
+            assert!(
+                begun.abs_diff(finished + crate::say::QUIET_US) < 1_000_000,
+                "off: begun {begun}, the answer's turn finished {finished}: {}",
+                run.summary()
+            );
+            assert!(run.events("skill_say_held").is_empty());
+            continue;
+        }
+        let held = run.events("skill_say_held");
+        assert_eq!(held.len(), 1, "{}", run.summary());
+        let asked = held[0]["at_us"].as_u64().unwrap();
+        let ended = run.events("skill_say_held_ended");
+        assert_eq!(ended.len(), 1, "{}", run.summary());
+        assert_eq!(ended[0]["begun"], true, "{}", run.summary());
+        let talk_ended = ended[0]["talk_ended_us"].as_u64().unwrap();
+        assert!(
+            talk_ended.abs_diff(finished) < 1_000_000,
+            "the talk ended {talk_ended}, its turn finished {finished}: {}",
+            run.summary()
+        );
+        assert!(
+            asked >= talk_ended + 4_000_000 && asked < talk_ended + 6_000_000,
+            "held as it was asked, some 5 s after the talk: {asked}, {talk_ended}"
+        );
+        assert!(
+            begun >= talk_ended + MINUTE && begun < talk_ended + MINUTE + 2_000_000,
+            "on: begun {begun}, the talk ended {talk_ended}: {}",
+            run.summary()
+        );
+        assert!(
+            begun > asked + LIFE_US,
+            "past what was its own expiry: asked {asked}, begun {begun}"
+        );
+    }
+}
+
+/// #8773, the Reviewer-lead's P3 on #9078, through the loop, on the second
+/// route alone: a skill's note that may end unsaid (#6543), read some 5 s
+/// after the lamp's answer to the person's question ends the talk. With the
+/// switch off it is begun at its quiet, 15 s after that turn, as today, and
+/// the record names no hold. With it on it is held, and a person's line at
+/// 40 s, inside the minute, passes its moment: it is let go `unsaid`, never
+/// begun, and the record names it ended as it named it held, `begun` false,
+/// with the why its asker is told.
+#[test]
+fn a_held_note_ended_unsaid_is_journaled_with_why_through_the_loop() {
+    use crate::say::{Answer, Outcome, SOMEONE_TALKING};
+    let _one = super::pilot_faults::one_session();
+    let said = |waits: bool| {
+        let (says, line, answered) = crate::say::Says::line_for_test(
+            r#"{"skill":"sip-of-water","note":"Suggest a sip of water.","priority":5,"expires_in_ms":120000,"may_end_unsaid":true}"#,
+        );
+        TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
+        TEST_SKILL_SAY_WAITS.with(|on| on.set(waits));
+        // Capture frames are 10 ms: the answer's turn finishes near 2.4 s,
+        // the note is read near 7.4 s, and the line at 40 s is heard as no
+        // words, told idle, unanswered.
+        let run = run(Script {
+            second: false,
+            only: true,
+            written: Written::Said(12),
+            say_at_frame: Some((740, line)),
+            speak_at: &[4_000],
+            second_unheard: &[2],
+            mute_at_frame: Some(6_000),
+            limit: Duration::from_secs(80),
+            ..Script::question(Live::Answer(12))
+        });
+        TEST_SKILL_SAY_WAITS.with(|on| on.set(false));
+        TEST_SAYS.with(|given| given.borrow_mut().take());
+        (run, answered.try_iter().collect::<Vec<_>>())
+    };
+    let (run, answered) = said(false);
+    run.assert_clean();
+    assert!(
+        matches!(
+            answered.as_slice(),
+            [Answer::Begun(_), Answer::Done(Outcome::Spoken)]
+        ),
+        "off: {answered:?}: {}",
+        run.summary()
+    );
+    assert!(run.events("skill_say_held").is_empty());
+    assert!(run.events("skill_say_held_ended").is_empty());
+    let (run, answered) = said(true);
+    run.assert_clean();
+    assert_eq!(
+        answered,
+        [Answer::Done(Outcome::Unsaid(SOMEONE_TALKING.into()))],
+        "{}",
+        run.summary()
+    );
+    assert!(
+        run.events("skill_says").is_empty(),
+        "never begun: {}",
+        run.summary()
+    );
+    let held = run.events("skill_say_held");
+    assert_eq!(held.len(), 1, "{}", run.summary());
+    let ended = run.events("skill_say_held_ended");
+    assert_eq!(ended.len(), 1, "one end: {}", run.summary());
+    assert_eq!(ended[0]["skill"], "sip-of-water");
+    assert_eq!(ended[0]["held_since_us"], held[0]["at_us"]);
+    assert_eq!(ended[0]["begun"], false);
+    assert_eq!(ended[0]["why"], SOMEONE_TALKING);
+    // Held near 7.4 s, let go as the line at 40 s is first heard.
+    let after = ended[0]["at_us"].as_u64().unwrap() - held[0]["at_us"].as_u64().unwrap();
+    assert!(
+        (32_000_000..34_000_000).contains(&after),
+        "let go {after} µs after it was held: {}",
+        run.summary()
+    );
+}
+
+/// #8773 (`LAMP_SKILL_SAY_WAITS`), through the loop, on the second route
+/// alone: a skill's priority-5 say waiting from the start. With the switch
+/// off it is begun as today, 15 s after the lamp's answer to the person's
+/// question; with it on, not until a minute after the talk ends, the voice
+/// resting again as `voice/state` says it (as the answer's turn finishes),
+/// its quiet long passed, and the journal and the trace say it was held. A
+/// line the route hears no words of, said inside that minute, is a new talk
+/// and starts the minute again from its own end. The say is `begun`, then
+/// `spoken`, each time, and told nothing before.
+#[test]
+fn a_skills_say_waits_a_minute_after_the_talk_ends_through_the_loop() {
+    use crate::say::{Answer, Outcome};
+    let _one = super::pilot_faults::one_session();
+    const NOTE: &str = "Suggest letting some fresh air in.";
+    const MINUTE: u64 = crate::say::HOLD_AFTER_TALK_US;
+    // Capture frames are 10 ms: muted at `mute_at`, bounded 20 s past it.
+    let said = |waits: bool, speak_at: &'static [u64], mute_at: u64| {
+        let (says, answered) =
+            crate::say::Says::note_for_test("stuffy-air", NOTE, crate::say::NORMAL_PRIORITY);
+        TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
+        TEST_SKILL_SAY_WAITS.with(|on| on.set(waits));
+        let run = run(Script {
+            second: false,
+            only: true,
+            written: Written::Said(12),
+            speak_at,
+            // A later line is heard as no words: told idle, unanswered.
+            second_unheard: &[2],
+            mute_at_frame: Some(mute_at),
+            limit: Duration::from_secs(mute_at / 100 + 20),
+            ..Script::question(Live::Answer(12))
+        });
+        TEST_SKILL_SAY_WAITS.with(|on| on.set(false));
+        TEST_SAYS.with(|given| given.borrow_mut().take());
+        (run, answered.try_iter().collect::<Vec<_>>())
+    };
+    // When the say was begun, and when the last turn before it finished.
+    let times = |run: &Run| {
+        let begun: Vec<u64> = run
+            .events("skill_says")
+            .into_iter()
+            .filter(|event| event["skill"] == "stuffy-air")
+            .map(|event| event["at_us"].as_u64().unwrap())
+            .collect();
+        assert_eq!(begun.len(), 1, "{}", run.summary());
+        let finished = run
+            .events("turn_finished")
+            .into_iter()
+            .map(|event| event["at_us"].as_u64().unwrap())
+            .filter(|at| *at < begun[0])
+            .max()
+            .unwrap_or_else(|| panic!("no turn before the say: {}", run.summary()));
+        (begun[0], finished)
+    };
+    // When the talk the say waited out ended, as the coordinator read
+    // `voice/state`: the voice resting again as that turn finished.
+    let talk_ended = |run: &Run, finished: u64| {
+        let ended = run.events("skill_say_held_ended");
+        assert_eq!(ended.len(), 1, "{}", run.summary());
+        assert_eq!(ended[0]["skill"], "stuffy-air");
+        assert_eq!(ended[0]["begun"], true);
+        let at = ended[0]["talk_ended_us"].as_u64().unwrap();
+        assert!(
+            at.abs_diff(finished) < 1_000_000,
+            "the talk ended {at}, its turn finished {finished}: {}",
+            run.summary()
+        );
+        at
+    };
+    let spoken = |answered: &[Answer], run: &Run| {
+        assert!(
+            matches!(answered, [Answer::Begun(_), Answer::Done(Outcome::Spoken)]),
+            "{answered:?}: {}",
+            run.summary()
+        );
+    };
+    // Off: as today, at its quiet (15 s) after the answer, counted from the
+    // turn's last sound, a pass before its `turn_finished`.
+    let (run, answered) = said(false, &[], 9_000);
+    run.assert_clean();
+    spoken(&answered, &run);
+    let (begun, finished) = times(&run);
+    assert!(
+        begun.abs_diff(finished + crate::say::QUIET_US) < 1_000_000,
+        "off: begun {begun}, the answer's turn finished {finished}: {}",
+        run.summary()
+    );
+    assert!(run.events("skill_say_held").is_empty());
+    assert!(run.events("skill_say_held_ended").is_empty());
+    // On: a minute after the talk's end, not a moment sooner.
+    let (run, answered) = said(true, &[], 9_000);
+    run.assert_clean();
+    spoken(&answered, &run);
+    let (begun, finished) = times(&run);
+    assert_eq!(finished, run.finished(1)["at_us"].as_u64().unwrap());
+    let ended = talk_ended(&run, finished);
+    assert!(
+        begun >= ended + MINUTE && begun < ended + MINUTE + 2_000_000,
+        "on: begun {begun}, the talk ended {ended}: {}",
+        run.summary()
+    );
+    let held = run.events("skill_say_held");
+    assert_eq!(held.len(), 1, "{}", run.summary());
+    assert_eq!(held[0]["skill"], "stuffy-air");
+    // A line inside the minute (at 40 s), unanswered: a new talk, and the
+    // minute again from its end.
+    let (run, answered) = said(true, &[4_000], 11_500);
+    run.assert_clean();
+    spoken(&answered, &run);
+    assert_eq!(run.events("local_endpoint").len(), 2, "{}", run.summary());
+    let (begun, finished) = times(&run);
+    let first = run.finished(1)["at_us"].as_u64().unwrap();
+    assert!(finished > first + MINUTE / 2, "{}", run.summary());
+    let ended = talk_ended(&run, finished);
+    assert!(
+        begun >= ended + MINUTE && begun < ended + MINUTE + 2_000_000,
+        "a new talk: begun {begun}, it ended {ended}: {}",
+        run.summary()
+    );
+}
+
+/// #8773, the Reviewer-lead's P3-1 on #9062: the lamp's own line is no
+/// talk. Nobody speaks: a skill's note the model words, which `voice/state`
+/// shows `thinking`, then `speaking`, then `resting`, is spoken, and a
+/// second skill's note asked at 27 s, some 10 s after that turn, is begun at
+/// its own quiet since it (15 s), with the switch as without it: never held
+/// for a talk, so one skill's line never holds the next.
+#[test]
+fn the_lamps_own_worded_say_holds_no_skills_say_after_it_through_the_loop() {
+    use crate::say::{Answer, Outcome};
+    let _one = super::pilot_faults::one_session();
+    let said = |waits: bool| {
+        let (mut says, then, then_answered) = crate::say::Says::line_for_test(
+            r#"{"skill":"sip-of-water","note":"Suggest a sip of water.","priority":5,"expires_in_ms":120000}"#,
+        );
+        let first_answered = says.with_note_for_test(
+            "posture",
+            "Suggest sitting up straight.",
+            crate::say::NORMAL_PRIORITY,
+        );
+        TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
+        TEST_SKILL_SAY_WAITS.with(|on| on.set(waits));
+        let run = run(Script {
+            second: false,
+            only: true,
+            silent: true,
+            written: Written::Said(12),
+            say_at_frame: Some((2_700, then)),
+            mute_at_frame: Some(9_000),
+            limit: Duration::from_secs(110),
+            ..Script::question(Live::Answer(12))
+        });
+        TEST_SKILL_SAY_WAITS.with(|on| on.set(false));
+        TEST_SAYS.with(|given| given.borrow_mut().take());
+        (
+            run,
+            first_answered.try_iter().collect::<Vec<_>>(),
+            then_answered.try_iter().collect::<Vec<_>>(),
+        )
+    };
+    for waits in [false, true] {
+        let (run, first, then) = said(waits);
+        run.assert_clean();
+        for answered in [&first, &then] {
+            assert!(
+                matches!(
+                    answered.as_slice(),
+                    [Answer::Begun(_), Answer::Done(Outcome::Spoken)]
+                ),
+                "{waits}: {answered:?}: {}",
+                run.summary()
+            );
+        }
+        let begun: Vec<(String, u64)> = run
+            .events("skill_says")
+            .into_iter()
+            .map(|event| {
+                (
+                    event["skill"].as_str().unwrap().to_owned(),
+                    event["at_us"].as_u64().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            begun
+                .iter()
+                .map(|(skill, _)| skill.as_str())
+                .collect::<Vec<_>>(),
+            ["posture", "sip-of-water"],
+            "{}",
+            run.summary()
+        );
+        let finished = run.finished(1)["at_us"].as_u64().unwrap();
+        assert!(
+            begun[1].1.abs_diff(finished + crate::say::QUIET_US) < 2_000_000,
+            "{waits}: the second begun {}, the first's turn finished {finished}: {}",
+            begun[1].1,
+            run.summary()
+        );
+        assert!(
+            run.events("skill_say_held").is_empty(),
+            "{waits}: never held: {}",
+            run.summary()
+        );
+    }
+}
+
+/// #8773 (`LAMP_AIR_FACTS` with `LAMP_SKILL_SAY_WAITS`), through the loop:
+/// with both switches on, the Stuffy air skill's line said whole is told to
+/// the provider worker (`Control::AirSaid`), once, as its turn ends; another
+/// skill's line is told to none. With `LAMP_AIR_FACTS` alone, as in the
+/// product today, or with neither, the line is told to none: as today.
+#[test]
+fn the_stuffy_air_skills_line_said_whole_is_told_to_the_provider_worker() {
+    use crate::say::{Answer, Outcome};
+    let _one = super::pilot_faults::one_session();
+    let told = |skill: &str, air_facts: bool, waits: bool| {
+        let (says, answered) =
+            crate::say::Says::note_for_test(skill, "Suggest a window.", crate::say::URGENT_FROM);
+        TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
+        TEST_AIR_FACTS.with(|on| on.set(air_facts));
+        TEST_SKILL_SAY_WAITS.with(|on| on.set(waits));
+        let run = run(Script {
+            second: false,
+            only: true,
+            written: Written::Said(12),
+            mute_at_frame: Some(800),
+            ..Script::question(Live::Answer(12))
+        });
+        TEST_SKILL_SAY_WAITS.with(|on| on.set(false));
+        TEST_AIR_FACTS.with(|on| on.set(false));
+        TEST_SAYS.with(|given| given.borrow_mut().take());
+        (run, answered.try_iter().collect::<Vec<_>>())
+    };
+    for (skill, air_facts, waits, tells) in [
+        (crate::air_told::SKILL, true, true, 1),
+        ("stretch", true, true, 0),
+        (crate::air_told::SKILL, true, false, 0),
+        (crate::air_told::SKILL, false, true, 0),
+        (crate::air_told::SKILL, false, false, 0),
+    ] {
+        let (run, answered) = told(skill, air_facts, waits);
+        run.assert_clean();
+        assert!(
+            matches!(
+                answered.as_slice(),
+                [Answer::Begun(_), Answer::Done(Outcome::Spoken)]
+            ),
+            "{skill} {air_facts} {waits}: {answered:?}: {}",
+            run.summary()
+        );
+        assert_eq!(
+            run.seen.air_said.len(),
+            tells,
+            "{skill} {air_facts} {waits}: {:?}: {}",
+            run.seen.air_said,
+            run.summary()
+        );
     }
 }
 

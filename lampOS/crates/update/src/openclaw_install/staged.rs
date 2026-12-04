@@ -118,6 +118,7 @@ pub(super) fn before_space_check(root: &Path, say: &mut dyn FnMut(&str)) -> io::
             say("OpenClaw's abandoned preparation reclaimed before checking free space");
         }
         Some(meta) if meta.is_dir() => {
+            make_room(root, say)?;
             preserve(&mut path)?;
             say(&format!(
                 "OpenClaw's interrupted package switch preserved at {INTERRUPTED}"
@@ -131,6 +132,47 @@ pub(super) fn before_space_check(root: &Path, say: &mut dyn FnMut(&str)) -> io::
         None => (),
     }
     forget_marker(&marker)
+}
+
+/// A newer interrupted switch supersedes the generation kept at
+/// [`INTERRUPTED`] by an earlier one, so a failed or rolled-back try never
+/// blocks the next (c0a4, #9007: "already occupied" on every Install). A
+/// `node` or `npm` the live home lacks is first moved back from it, into
+/// the empty name only; then it is removed. The live home's own trees are
+/// never touched, and the caller holds the install lock, so no switch runs.
+fn make_room(root: &Path, say: &mut dyn FnMut(&str)) -> io::Result<()> {
+    let backup = on(root, INTERRUPTED);
+    let receipt = backup.with_extension("interrupted-id");
+    let Some(meta) = metadata(&backup)? else {
+        return Ok(());
+    };
+    if meta.is_dir() {
+        let live = on(root, PLACE);
+        for name in ["node", "npm"] {
+            if metadata(&live.join(name))?.is_none()
+                && metadata(&backup.join(name))?.is_some_and(|tree| tree.is_dir())
+            {
+                rustix::fs::renameat_with(
+                    rustix::fs::CWD,
+                    backup.join(name),
+                    rustix::fs::CWD,
+                    live.join(name),
+                    rustix::fs::RenameFlags::NOREPLACE,
+                )?;
+                sync_parent(&live.join(name))?;
+                say(&format!(
+                    "OpenClaw's missing {PLACE}/{name} restored from {INTERRUPTED}"
+                ));
+            }
+        }
+    }
+    remove(&backup)?;
+    forget_marker(&receipt)?;
+    sync_parent(&backup)?;
+    say(&format!(
+        "OpenClaw's earlier interrupted generation at {INTERRUPTED} removed: a newer one takes its place"
+    ));
+    Ok(())
 }
 
 /// Only after the one-shot has verified current pins and the live gateway.
@@ -450,7 +492,7 @@ mod tests {
     }
 
     #[test]
-    fn cuts_during_switch_preserve_old_files_and_collisions_keep_both_generations() {
+    fn cuts_during_switch_preserve_old_files_and_a_newer_cut_supersedes_the_older() {
         let tmp = fixture();
         let root = tmp.path();
         let path = on(root, STAGE);
@@ -474,16 +516,17 @@ mod tests {
         fs::write(path.join("node"), b"second old node").unwrap();
         assert_eq!(next.retain().unwrap_err().kind(), ErrorKind::AlreadyExists);
         drop(next);
-        assert_eq!(
-            before_space_check(root, &mut |_| {}).unwrap_err().kind(),
-            ErrorKind::AlreadyExists
-        );
-        assert_eq!(
-            fs::read(backup.with_extension("interrupted-id")).unwrap(),
-            first_receipt
-        );
-        assert_eq!(fs::read(backup.join("node")).unwrap(), b"only old node");
-        assert_eq!(fs::read(path.join("node")).unwrap(), b"second old node");
+        // #9007: the newer cut takes the one kept place, so the next try
+        // goes on; the live home is left as it is.
+        before_space_check(root, &mut |_| {}).unwrap();
+        let receipt = backup.with_extension("interrupted-id");
+        assert_ne!(fs::read(&receipt).unwrap(), first_receipt);
+        assert!(marked(&receipt, &fs::symlink_metadata(&backup).unwrap()).unwrap());
+        assert_eq!(fs::read(backup.join("node")).unwrap(), b"second old node");
+        assert!(!path.exists());
+        assert_eq!(fs::read(live.join("node")).unwrap(), b"new node");
+        assert_eq!(fs::read(live.join("npm")).unwrap(), b"old npm");
+        assert!(pending(root));
 
         let unrelated = backup.with_extension("recovery-444");
         fs::write(&unrelated, b"manual evidence").unwrap();
@@ -493,6 +536,28 @@ mod tests {
         assert!(!backup.exists() && !path.exists());
         assert_eq!(fs::read(live.join("npm")).unwrap(), b"working npm");
         assert_eq!(fs::read(unrelated).unwrap(), b"manual evidence");
+    }
+
+    #[test]
+    fn a_tree_the_live_home_lacks_is_moved_back_before_the_older_generation_goes() {
+        let tmp = fixture();
+        let root = tmp.path();
+        let live = on(root, PLACE);
+        let backup = on(root, INTERRUPTED);
+        fs::create_dir(live.join("node")).unwrap();
+        fs::write(live.join("node/version"), b"live node").unwrap();
+        for name in ["node", "npm"] {
+            fs::create_dir_all(backup.join(name)).unwrap();
+            fs::write(backup.join(name).join("version"), b"kept").unwrap();
+        }
+        let path = on(root, STAGE);
+        fs::create_dir(&path).unwrap();
+        fs::write(path.join("newer"), b"newer cut").unwrap();
+        before_space_check(root, &mut |_| {}).unwrap();
+        assert_eq!(fs::read(live.join("node/version")).unwrap(), b"live node");
+        assert_eq!(fs::read(live.join("npm/version")).unwrap(), b"kept");
+        assert_eq!(fs::read(backup.join("newer")).unwrap(), b"newer cut");
+        assert!(!backup.join("node").exists() && !path.exists());
     }
 
     #[test]

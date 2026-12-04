@@ -10,8 +10,8 @@ it is not a place in a line. The first builder corrects it where it must be.
   (`crates/skills`: running a skill, its triggers, its reads and the told
   answer's gate, the built-in skills in the product, the Store skills'
   install), and skill bugs reported by people. Making a skill by voice
-  through the agent (OpenClaw/Hermes) stays with `twelve`; it asks `twelve`
-  when a task touches both.
+  through the agent (OpenClaw/Hermes) is with the lead's team (split 2 Dec); it
+  asks the lead's team when a task touches both.
 - **Name:** `skill-builder`
 - **Person:** whoever starts its sessions, a colleague on the team (named in
   the team's own channels, not in this public repository); a Claude Code
@@ -36,7 +36,7 @@ Never `lamp-voice`, and never another builder's branch.
 - Crates: none yet. Its tasks name `crates/skills` and the product skills
   under `skills/`; a task that touches a made skill's make
   (`crates/voice/src/make_skill_local.rs`, `crates/tasks/src/skill_make*.rs`)
-  is `twelve`'s first.
+  is first for the lead's team (split 2 Dec).
 - Deploy folders: `deploy/lamp-c0a4/`
 - Log: `lampOS/docs/work-log-skill-builder.md` on `lamp-skill-builder`
 - Tasks: the `builder:skill-builder` issues, in the order of the current

@@ -101,9 +101,11 @@ slider is a joint's degrees from its home, the same `body.state`,
 panel sets each joint's zero and direction against the real lamp, for
 lamp.model.json.
 
-On a real lamp (`examples/twin/try.js --real`) the shoulder's and the elbow's slider range is what the body takes, from its fold to its
-stand (`get('body')`: `stands`, `folded_counts`, `stand_counts`), not the servos' span: a holder's pose above the stand is cut to the stand
-today, so the page draws it "not yet" and says the cut on every step. Letting the arm go above the stand is #7513, part 4.
+On a real lamp (`examples/twin/try.js --real`) the shoulder's and the elbow's slider range is what the body takes, not the servos' span.
+Without the app's reach that is from its fold to its stand (`get('body')`: `stands`, `folded_counts`, `stand_counts`): a holder's pose
+above the stand is cut to the stand, so the page draws it "not yet" and says the cut on every step. With it (`get('body')`'s `app_reach`
+true: `LAMP_BODY_APP_REACH` under the lamp's reach map, #9088) a holder's pose takes the arm past the stand, `min_deg`/`max_deg` are that
+reach, and the page draws no stand cap.
 
 ## Check a lamp against the fake: conformance
 
@@ -133,13 +135,24 @@ as an expected difference.
 
 ## The virtual desktop lamp, in one command
 
+```sh
+tools/virtual-lamp.sh            # from lampOS/: builds the lamp's parts once (about 25 minutes), then starts everything
+tools/virtual-lamp.sh --camera --microphone    # the host's camera and microphone too (off unless given)
+```
+
+`tools/virtual-lamp.sh` builds `lamp-sim`, `lamp-body` and `lamp-control` once into `~/.cache/lampos-virtual` (in a checkout of its own, so
+changing your branch meanwhile cannot break the build; unchanged code is never built twice), then runs `examples/twin/try.js` on them: one
+URL, printed once. `LAMPOS_VIRTUAL_BIN=DIR` uses a folder of prebuilt parts and skips the build. The lamp takes a computer's own sound
+(`speaker.stream`, played on this computer) unless you give `--no-speaker`. **Linux only for now**, prebuilt parts included (`lamp-body` runs only there): there is no one-command start on a Mac yet. `--glb PATH` gives the 3D model when the checkout has none (a Git LFS pointer). The two steps below are what it runs.
+
+
 `examples/twin/virtual-lamp.js` starts `lamp-sim` (`crates/sim`) (the real `lamp-control` and
 `lamp-body` on a simulated body, [simulator-lamp.md](../docs/simulator-lamp.md)), pairs this computer
 with it in a keyring of its own, and opens the twin on it: a lamp on your desktop, drawn in 3D, that
 the SDK, lamp-mcp and your programs drive like a real one.
 
 ```sh
-cargo build -p lamp-sim -p lamp-body -p lamp-control          # from lampOS/
+cargo build -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills   # from lampOS/ (lamp-skills: without it skill push is refused)
 node examples/twin/virtual-lamp.js --lamp-sim ../../target/debug/lamp-sim
 # prints the twin's URL and opens it; Ctrl-C stops the twin and the lamp
 ```
@@ -163,6 +176,8 @@ to each call, a refusal in the lamp's own words.
 ```sh
 node examples/twin/try.js --lamp-sim ../../target/debug/lamp-sim     # prints the URL; Ctrl-C stops and cleans up
 ```
+
+With `--page-audio` the page is the lamp's microphone and speaker (a laptop or a container with no host microphone): a button on the page asks the browser's own permission, sends the microphone to the lamp as 16 kHz sound and plays the lamp's voice; muting stops the microphone's tracks, so the browser's recording light goes out. It is off unless given, and anyone on your network who has the page's link can then speak to the lamp from their browser. See `crates/sim/README.md` (`--page-audio`).
 
 The lamp runs in a private folder (`~/.lampsim-try-PID`, 0700) and listens on 127.0.0.1 only; the page is the one
 thing on the network and answers only with the token in its URL. The camera and the microphone are off: the lamp
@@ -223,6 +238,15 @@ await lamp.on('person.arrived', () => lamp.gesture('greeting'));
 await lamp.closed();
 ```
 
+**Move the head** (a body lease first; degrees, right and up positive; the body clamps to its reach):
+
+```js
+await lamp.withLease(['body'], async () => {
+  await lamp.look({ yaw: 20, pitch: 5 }, { wait: true });                   // turn it
+  await lamp.movePoses([{ pitch: 3 }, { yaw: -3 }], { wait: true });        // a move of your own, from poses
+});
+```
+
 - **Events:** `await lamp.on(name, handler)` resolves once subscribed, and
   rejects with the lamp's refusal, `NoGrantError` without the event's grant:
   `person.*` needs `look`, `phrase.heard` needs `hear`. `lamp.off(name,
@@ -252,6 +276,8 @@ await lamp.closed();
   | `lamp.changed` | `lamp_state`: `talking`, `paused`, `private`, `asleep`, `muted_after_fault` (each true or false; the last is the lamp muted by its restart guard after a fault, not by the person; a lease change is a `lease` event) | none |
   | `volume.changed` | `level` (0–100), `muted`: the speaker's volume changed, whoever changed it (the person by voice or in the app, or a computer) | `speak` |
   | `lamp.said` | `text`, `by`, `source`, `cut`: a line the lamp said out loud (its fixed phrases, a computer's own say back to it, a reply said to the owner); never what a person says | `speech` |
+  | `task.progress` | `task`, `n`, `kind` (`call`, `reply`, `error`), `tool`, `args`, `result`, `ok`: one step of a task this computer started with `agentTask`, sent to it alone; `args` and `result` are the agent's own words, cut short (untrusted text) | `agent` |
+  | `task.done` | `task`, `state` (`finished`, `needs_input`, `stopped`, `failed`), `result` (the agent's last reply, when one was seen; untrusted text): a task this computer started has settled, once | `agent` |
   | `body.state` | `joints` (`pitch`, `roll`, `yaw`, `shoulder`, `elbow`: each `deg`, `counts`, `goal_deg`, `load`, `moving`, `temp_c`) and `lamp` (`light`, `talking`, `private`), at most 25 a second (12.5 today) | `body` |
 
 - **State:** `await lamp.get('presence', 'lamp')` resolves with the states
@@ -264,7 +290,7 @@ await lamp.closed();
   light beside them. The fake says them as lamp-control does.
 - **Actions:** `express`, `gesture`, `look`, `move`, `play`, `joints`,
   `light`, `say`, `sound`, `stop`, and the turn and mute calls `startTurn`,
-  `endTurn`, `setListening`. Each resolves when the lamp has taken it;
+  `endTurn`, `setListening`, and `agentTask` for the lamp's own agent. Each resolves when the lamp has taken it;
   `{ wait: true }` on a gesture, move or play resolves to its `done` when it
   has ended: `finished`, or `dropped` / `cut_short` with the body's `why`
   (the person using the lamp, replaced by a newer motion). A lamp whose
@@ -558,7 +584,7 @@ subscribe.
 
 | event | fields | example | fires when | grant |
 |---|---|---|---|---|
-| `person.arrived` | `count`: faces in view now. `near`: the nearest face's height, as a share of the picture (0–1, 2 places) | `{"ev":"person.arrived","count":1,"near":0.31}` | a face is seen while the lamp had nobody: at its start, or after `person.left` (nobody for 5 s). A face gone for less than that fires nothing | `look` |
+| `person.arrived` | `count`: faces in view now. `near`: the nearest face's height, as a share of the picture (0–1, 2 places) | `{"ev":"person.arrived","count":1,"near":0.31}` | a face is seen while the lamp had nobody: at its start, or after `person.left` (nobody for 5 s). A face gone for less than that fires nothing. Subscribing while someone is already in view sends one `person.arrived` with the count and near as they stand, right after the subscribe reply (again after a reconnect that subscribes again; none while the camera's last look is stale) | `look` |
 | `person.left` | `count`: 0 | `{"ev":"person.left","count":0}` | nobody has been in view for 5 s, after someone was | `look` |
 | `person.facing` | `facing`: true or false | `{"ev":"person.facing","facing":true}` | someone turns to the lamp, or the last one turns away | `look` |
 | `person.stood_up` | `side`: `left`, `right` or `ahead`, when the room's watcher says | `{"ev":"person.stood_up","side":"left"}` | someone in view stands up | `look` |
@@ -570,6 +596,8 @@ subscribe.
 | `lamp.changed` | `lamp_state`: `talking`, `paused`, `private`, `asleep`, `muted_after_fault` (each true or false) | `{"ev":"lamp.changed","lamp_state":{"talking":true,"paused":false,"private":false,"asleep":false,"muted_after_fault":false}}` | any of the five changes | none |
 | `volume.changed` | `level`: 0–100 of what the lamp allows. `muted`: true at 0 | `{"ev":"volume.changed","level":30,"muted":false}` | the volume changes, whoever changed it: the person by voice or in the app, or a computer | `speak` |
 | `lamp.said` | `text`: what the lamp said, as written. `by`: `lamp` or `computer`. `source`: `reply`, `exact` or `cached`. `cut`: true when it was cut short | `{"ev":"lamp.said","text":"Going to sleep now.","by":"lamp","source":"cached"}` | the lamp says a line out loud (its fixed phrases, a computer's own say back to it alone, a reply only when said to the owner); never what a person says | `speech` |
+| `task.progress` | `task`: the number `agentTask` resolved. `n`: the step's number. `kind`: `call`, `reply` or `error`. `tool`, `args`, `result`: the agent's own words, cut short (untrusted text). `ok`, when the agent said | `{"ev":"task.progress","task":1,"n":1,"kind":"reply","result":"done in the fake"}` | a task this computer started takes a step; sent to it alone | `agent` |
+| `task.done` | `task`. `state`: `finished`, `needs_input`, `stopped` or `failed`. `result`: the last reply step's result, the agent's last words cut short (untrusted text), left out when no reply step was seen | `{"ev":"task.done","task":1,"state":"finished","result":"done in the fake"}` | a task this computer started has settled, once per task; sent to it alone | `agent` |
 | `time` | your schedule | | accepted in a subscription, not produced yet | none |
 | `hand` | `seen`. When seen: `x`, `y` (the palm's centre, 0–1 from the picture's left and top), `size` (the palm's width, 0–1 of the picture's), `open`, `confidence`. All to 2 places, never the tracker's clock | `{"ev":"hand","seen":true,"x":0.42,"y":0.55,"size":0.12,"open":true,"confidence":0.91}` and `{"ev":"hand","seen":false}` | a hand is first seen, moves or grows by 0.05, opens or closes, at most 4 a second (the newest kept). `seen: false` once, 1 s after the last. Under 0.5 confidence is no hand | `look` |
 | `body.state` | `joints`: each of `pitch`, `roll`, `yaw`, `shoulder`, `elbow` the body read, with `deg` (degrees from its home, as `get('body')` counts them, to a tenth; `null` until the body has said its limits), `counts` (0–4095), `goal_deg`, `load` (0–1), `moving` (5°/s or more) and `temp_c` (from the body's once-a-second report). `lamp`: `light`, `talking`, `private` | `{"ev":"body.state","joints":{"yaw":{"deg":-25.8,"counts":1722,"goal_deg":-22.9,"load":0.1,"moving":true,"temp_c":41}},"lamp":{"light":{"on":true,"colour":"warm","level":3},"talking":false,"private":false}}` | each `body/joint_states` the body sends, at most 25 a second: 12.5 today | `body` |
@@ -579,7 +607,7 @@ And two that come by themselves, with no subscription:
 
 | event | fields | example | fires when |
 |---|---|---|---|
-| `lease` | `lease`, `state` (`held`, `suspended`, `lost`), `why` (`conversation`, `hand`, `stop_heard`, `private`, `paused`, `asleep`, `expired`, `taken_by_owner_app`, `revoked`, `released`, `slumped`) | `{"ev":"lease","lease":"l_3","state":"suspended","why":"conversation"}` | one of your leases changes: talking suspends it and resting holds it again; a hand on the body, a stop, a pause, privacy or sleep loses it. Hear a lease end with `lamp.on('lease', handler)` and `state` `lost` (and its `why`); there is no event named `lease.ended`, and `lease` comes without subscribing |
+| `lease` | `lease`, `state` (`held`, `suspended`, `lost`), `why` (`conversation`, `hand`, `stop_heard`, `private`, `paused`, `asleep`, `expired`, `taken_by_owner_app`, `revoked`, `released`, `slumped`) | `{"ev":"lease","lease":"l_3","state":"suspended","why":"conversation"}` | one of your leases changes: the voice thinking or speaking suspends it (a bare listening does not) and listening or resting holds it again; a hand on the body, a stop, a pause, privacy or sleep loses it. Hear a lease end with `lamp.on('lease', handler)` and `state` `lost` (and its `why`); there is no event named `lease.ended`, and `lease` comes without subscribing |
 | `done` | `re` (your request's id), `how` (`finished`, `cut_short`, `dropped`), `why` | `{"ev":"done","re":14,"how":"finished"}` | an action that ends later has ended. Today that's `say`, `sound`, `startTurn`, a `look`, and a mute `setListening(false)` the lamp lifted (`cut_short`, "a hand on the head") |
 
 ### States, with `get`
@@ -702,15 +730,15 @@ resolves with its `done` instead, or with the answer where no `done` follows
 | `lamp.movePoses(poses, { holdMs, wait })` | A `move` through `poses`, each an object of the joints it turns in degrees from the standing pose (`pitch` and `shoulder`/`elbow` up, `yaw` right, `roll`; one left out stays put), eased there and back at 80% of the body's speeds, each pose held `holdMs` (400); at least 1.5 s, at most 10 s. A `LampError` (`bad_request`) before sending for an unknown joint, one farther than a move takes it (pitch and roll 114.3°, yaw 114.3°, shoulder and elbow 87.9° at most before sending (what any lamp may take; the lamp's own reach is the body's and the door refuses past it with the reach in its words: pitch and roll 17.6°, yaw 22.0° (13.2° on 11091), shoulder and elbow 30.8° on a lamp as shipped, 90% of the hardware's range on a dev lamp, and the anti-tip rule still holds)) or poses longer than 10 s. `posesToFrames(poses, { stepMs, holdMs })` gives the frames alone | `body` | `body` |
 | `lamp.play(name, { skill, wait })` | `name`: a move recorded in one of your pushed skills (`moves/NAME.json`; `pushSkill`'s answer has `moves`: `kept` and `left_out`); `skill` when two have it. Sent as a `move` of the same frames. From the next build; on the customer build refused, "not routed yet: waits for client packages" | `body` | `body` |
 | `lamp.joints(lease, withinMs, targets, { wait })` | `lease`: your held `body` lease. `withinMs`: 0 or more (the body's caps pace each step). `targets`: `{ pitch, roll, yaw, shoulder, elbow }` in degrees, −180 to 180, at least one. The head's `yaw` and `pitch` go as a look; `roll`, `shoulder` and `elbow` as the body's pose, taken only while the lamp stands (else `done` `dropped`, with why). Naming both: one `done`, `finished` only when both are. On a customer lamp all five go; stable 11048 and older take only `yaw` and `pitch` and refuse the others, "not routed yet: …". With the body silent for 15 s, name both yaw and pitch. With `{ wait: true }`, the body's `done`, as `look`'s. | `body` | `body` (named) |
-| `lamp.light(colour, level, forMs, pattern)` | `colour`: `yellow`, `red`, `green`, `blue`, `cyan`, `purple`, `orange`, `pink`, `white`, `warm`. `level`: 1–5. `forMs`: 1–30,000. `pattern`: none (steady), `'breathe'` (level 2 or up), `'candle'` (3 or up) or `'pulse'` (2 or up). Under its level a pattern is `refused`. The ring plays one pulse a minute for a computer: a second within the minute shows its colour and level steady, without its pulse. A light never blinks. To hold one longer than 30 s use `lamp.holdLight` (next row); with a loop of your own, send it again before `for_ms` runs out (about every 25 s, `examples/pomodoro.js`) and wake that loop at once on a stop or a skip, or the program answers late; `stop` ends it | `light` | no |
+| `lamp.light(colour, level = 3, forMs = 5000, pattern)` | `colour`: `yellow`, `red`, `green`, `blue`, `cyan`, `purple`, `orange`, `pink`, `white`, `warm`. `level`: 1–5. `forMs`: 1–30,000. `pattern`: none (steady), `'breathe'` (level 2 or up), `'candle'` (3 or up) or `'pulse'` (2 or up). Under its level a pattern is `refused`. The ring plays one pulse a minute for a computer: a second within the minute shows its colour and level steady, without its pulse. A light never blinks. To hold one longer than 30 s use `lamp.holdLight` (next row); with a loop of your own, send it again before `for_ms` runs out (about every 25 s, `examples/pomodoro.js`) and wake that loop at once on a stop or a skip, or the program answers late; `stop` ends it | `light` | no |
 | `lamp.holdLight(colour, level, pattern, { onError })` | The same light, kept on past one ask's 30 s: asked now and again at half the lamp's hold limit until the handle's `stop()`. A refused renewal ends it and goes to `onError` (else stderr) | `light` | no |
-| `lamp.ring(pixels, { forMs, brightness, fadeMs })` | `pixels`: one colour per pixel, from pixel 0 around the ring, each `'#rrggbb'` or `[r, g, b]` 0–255, exactly `lamp.ringPixels` of them (hello's `limits.ring.pixels`, 32 on today's ring). `brightness`: 0–100, 100 by default, under the ring's own ceiling (lower at night). `forMs`: up to 30,000. `fadeMs`: 1,000–60,000 | `light` | no | as `light` |
+| `lamp.ring(pixels, { forMs = 5000, brightness, fadeMs })` | `pixels`: one colour alone fills the ring: `'#rrggbb'` or `[r, g, b]` as `lightRgb` does, or a `light` name such as `'red'` (level 3); or one colour per pixel, from pixel 0 around the ring, each `'#rrggbb'` or `[r, g, b]` 0–255, exactly `lamp.ringPixels` of them (hello's `limits.ring.pixels`, 32 on today's ring). `brightness`: 0–100, 100 by default, under the ring's own ceiling (lower at night). `forMs`: up to 30,000. `fadeMs`: 1,000–60,000 | `light` | no | as `light` |
 | `lamp.lightRgb(rgb, { forMs, brightness, fadeMs })` | one colour of your own for the whole ring, `'#rrggbb'` or `[r, g, b]` | `light` | no | as `light` |
 | `lamp.lightOff({ forMs = 30000 })` | put the light out for `forMs`: a ring of black pixels (there is no level 0 for `light`), so the lamp's own light is back when it lapses or at `stop()`; to keep it out longer (a bedtime wants minutes) ask again before it lapses, about every 25 s as the `light` row says (`examples/pomodoro` does the same for a colour), and wake that loop at once on a stop or a wake-up word, or the lamp answers late. A turn's face, the privacy and mute marks, the camera mark and the person's own light stay on top. A lamp with no pixel ring: `bad_request` | `light` | no | as `ring` |
 | `lamp.ringPixels` | how many pixels the ring has, from hello; `undefined` from a lamp before pixel lights | | | |
 | `lamp.language` | the owner's language from hello, one of `'en'`, `'vi'`, `'ja'`, `'zh'`, `'ko'`, `'fr'`, so a program's own lines can follow it; `'en'` from a lamp that says none (one from before this) | | | |
 | `lamp.build` | the lamp's build from hello, the text the owner's app shows (`'143+ab12cd34ef56'`: its update sequence, a plus sign and the first twelve of its commit), to quote in a bug report; `null` from a lamp that says none (one from before this, or one without its update state); `lamp hello` prints it | | | |
-| `lamp.say(text, { rephrase, wait })` | `wait`: resolves to its `done` once said (`finished`), or `dropped`/`cut_short` with why. `text`: words, at most 900 UTF-8 bytes (about 900 Latin letters, 300 in a three-byte script), the voice's own cap, checked here before sending as the lamp checks it, never stricter; spoken **exactly as written** through the lamp's speech service (no model, no tools) once the person isn't talking. `{ rephrase: true }`: the lamp's model says it in its own words instead, as before. Since #4958 `say` is exact by default; before it, every say was the model's version, which `{ rephrase: true }` keeps | `speak` | no | 6 a minute, 60 an hour with the rates on; refused in quiet hours where the lamp sets them |
+| `lamp.say(text, { rephrase, wait })` | `wait`: resolves to its `done` once said (`finished`), or `dropped`/`cut_short` with why. `text`: words, at most 900 UTF-8 bytes (about 900 Latin letters, 300 in a three-byte script), the voice's own cap, checked here before sending as the lamp checks it, never stricter; spoken **exactly as written** through the lamp's speech service (no model, no tools) once the person isn't talking. `{ rephrase: true }`: the lamp's model says it in its own words instead, as before. Since #4958 `say` is exact by default; before it, every say was the model's version, which `{ rephrase: true }` keeps `lamp.speak(...)` is the same call under the grant's name. | `speak` | no | 6 a minute, 60 an hour with the rates on; refused in quiet hours where the lamp sets them |
 | `lamp.cameraSnapshot()` | none; resolves to the camera's newest picture, a JPEG `Buffer` about 320 across. Refused while the lamp is private, or with the camera closed. On the fake, `fake.picture = buffer` sets the picture it carries; the default is the smallest whole JPEG, which no image library opens. | `camera` | no |
 | `lamp.cameraStream(on = true, fps, size)` | `fps`: 1 to 30 a second at most (2); `size`: `640x480` (the default) or `1280x720`. Where the eyes serve every frame (the answer's `fast: true`; on in the product's `lamp-eyes.service`, shown on stable 12587), each `camera.frame` comes as the camera made it, with the JPEG as `data` (a Buffer); otherwise the eyes' newest frame, about 1 to 2 a second, with `jpeg` in base64. `fps_now` is the rate lately; each new frame once, until `cameraStream(false)`, `stop` or a `camera.ended` event. Ends with `camera.ended` when the lamp turns private, or after 10 s with the camera closed | `camera` | no |
 | `lamp.pose(jpeg)` | `jpeg`: the JPEG as a `Buffer` or `Uint8Array`. Resolves to one person's pose in a JPEG of this computer's own (a frame it has), from the lamp's NPU: `{pose, width, height, model, ms}`, `pose` being `{score, keypoints}` (the 17 COCO keypoints in COCO order, each `{x, y, score}` in the picture's own pixels) or `null` with no person, `ms` `{decode, npu, post, total}`. At most 150 KiB of JPEG (204,800 characters of base64 on the wire), checked before sending: a 640x480 frame at high quality fits. Off unless the lamp's `LAMP_NPU` is on (`off`); `preparing` with `retry_ms` while the lamp fetches its model on first use; `unavailable` with no model or no NPU; `rate` (15 a second, 5 warm, 1 hot) and `busy` with `retry_ms`; refused while private and beyond the lamp's own network. In development: unit tests only, not yet on a lamp (2026-11-19). On the fake, `fake.pose`, `fake.poseSize` and `fake.poseModel` set the answer (`null` for nobody); `refuse_next('pose', 'preparing', why, 2000)` stands for the lamp's NPU states. | `camera` | no |
@@ -731,6 +759,7 @@ resolves with its `done` instead, or with the answer where no `done` follows
 | `lamp.startTurn(prompt, { wait })` | `prompt`: words said first, as `say`'s `text` (`undefined`: none). Opens a conversation turn as a tap on the head does: the person's next line is answered as spoken to the lamp. Resolves `{"to": "voice"}`; with `wait`, its `done`: `finished` once the answer has sounded, else `dropped` with the voice's why (`dropped: nobody spoke`). Refused in quiet hours where the lamp sets them, as `say` | `speak` and `hear` | no |
 | `lamp.endTurn()` | Ends the turn this computer started, never another's: `{"turn": "ended", "started": <the turn.start's id>}`, and the start's `done` follows. With none, `busy` ("not this computer's turn") | `speak` | no |
 | `lamp.setListening(on)` | `false` holds this computer's mute: `{"mute": "held"}` (again: the same, nothing new). `true` lifts it: `{"mute": "lifted"}`, or `{"mute": "nothing_held"}`. The person wins: a hand on the head lifts it, said as a `done` `cut_short`, "a hand on the head", naming the `listen.set` that held it; and it ends when this computer's last connection closes or it is revoked. A `stop` doesn't lift it. Nothing the lamp hears reaches a computer either way **Caution (11 Nov 2026):** on the earlier stable 11716 a mute held while the lamp was answering crashed the voice's second worker once, and the lamp stayed muted by its restart guard until a tap on the head; not reproduced on stable 11756 (idle and during an answer, 11 Nov 12:18 and 12:21; GUIDE.md, `set_listening`). On a lamp still on 11716 or older, do not hold a mute from a program someone depends on. | `hear` | no |
+| `lamp.agentTask(text)` | `text`: what the lamp's own agent (OpenClaw only) is to do, 1 to 2000 characters, not only white space. Resolves `{"task": <number>, "engine": "openclaw"}` once the task has started; its steps come as `task.progress` and its end as `task.done`, to this computer alone. Refused `off` unless the lamp's `LAMP_TASKS_COMPUTER_TASKS` is on, `unavailable` when its agent can't be reached, `refused` when its agent isn't OpenClaw or isn't ready, `rate` past one a minute and 20 a day. `agent` is given only by the owner in the app, never by default. The real agent runs only on a lamp with `LAMP_TASKS_COMPUTER_TASKS=on` in lamp-tasks and OpenClaw as its agent; the virtual lamp (`lamp-sim --tasks`) runs a stand-in brain that only shows the event shape, and its answers say "stand-in brain on the virtual lamp: no real agent ran". | `agent` | no |
 | `lamp.request(op, fields)` | any op of the schema, checked against it first | the op's | |
 
 **A look's or a `joints`' `done` on a resting lamp:** a resting head or base
@@ -801,6 +830,7 @@ and send it again. Without `retryMs`, it is a held part, as above.
 | `lamp find` | none: lamps on this network by mDNS. Finds none today: no lamp announces itself (any build) |
 | `lamp pair CODE --pin PIN [--host HOST] [--port 7731] [--name NAME]` | `CODE`: the 8-digit code. `--pin`: the 64-hex pin the app shows (required). `--host`: the address, `lamp-xxxx.local` or an IP; give it, as no lamp announces itself by mDNS yet (any build). Without it, found by mDNS by the pin's first 16 hex. `--port`: 7731. `--name`: this computer's name in the app |
 | `lamp hello [LAMP_ID]` | a paired lamp's id, or the only one: connects and shows its grants |
+| `lamp unpair [LAMP_ID]` | a paired lamp's id, or the only one: forgets this computer's pairing with it; the lamp still lists this computer until its owner removes it in the app |
 | `lamp speaker FILE.wav [LAMP_ID]` | plays a PCM16 mono WAV (16000 or 24000 Hz) through the paired lamp's speaker in real time (`speaker` grant); `lamp speaker - [LAMP_ID] --rate N` reads raw PCM16 mono samples on stdin at `--rate` (16000, or 24000) |
 | `lamp skill push FOLDER [LAMP_ID]` | a skill folder, put on the paired lamp (`skills` grant). Push, list and remove work on customer lamps from stable 11091 on |
 | `lamp skill list [LAMP_ID]` | this computer's own pushed skills |
