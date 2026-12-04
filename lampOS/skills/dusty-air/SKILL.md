@@ -1,27 +1,26 @@
 ---
 name: dusty-air
-description: When the air at the desk has been very dusty for an hour, the lamp says so once, in the daytime, to someone at the desk; at most once a day. It can't tell where the dust comes from and can't sense gas or carbon monoxide.
+description: When the air at the desk has been dusty for five minutes, the lamp says so once, in one short line of its own words; never at night, never while someone talks to it, and at most once in 30 minutes. It can't tell where the dust comes from and can't sense gas or carbon monoxide.
 ---
 
 # Dusty air
 
-When the fine dust at the desk (PM2.5) has been 125 µg/m³ or more for an
-hour, the lamp says, in its normal voice, exactly:
+When the fine dust at the desk (PM2.5) has been above 35 µg/m³ for five
+minutes (V1's line and hold, #9608: the US EPA's edge of "Unhealthy for
+Sensitive Groups"), the lamp says, in its own words, one short, casual
+sentence that the air has turned dusty, with at most one practical
+suggestion, such as running an air purifier if there is one, and no
+numbers, units or sensor names.
 
-> The air here has been very dusty for about an hour. I can't tell where it's coming from.
+Only the words: no light and no move. It does not suggest opening a
+window, since the dust may be coming from outside.
 
-Only the words: no light and no move. It gives no advice about windows,
-since the dust may be coming from outside.
-
-It says it at most once a day, and once a dusty spell: again only after
-the air has come under 125. Only in the daytime (08:00 to 22:00, the lamp's
-local time): a spell that lasts through the night is said once at 08:00,
-if someone is there. Only with someone at the desk, and never while someone
-is talking to the lamp: if the hour comes then, it waits up to an hour for
-a face and a quiet moment, and otherwise lets it go.
-
-An ordinary office day at about 100 µg/m³ never sets it off; a day of
-winter haze at 150 or more does, once.
+It says it once a dusty spell, and at most once in 30 minutes: again only
+after the air has stayed under 30 µg/m³ for five minutes. Only in the
+daytime (08:00 to 22:00, the lamp's local time): a spell that lasts through
+the night is said once at 08:00. Never while someone is talking to the
+lamp: if the moment comes then, it waits up to ten minutes for a quiet
+moment, and otherwise lets it go.
 
 It can't tell where the dust comes from, and it can't sense carbon
 monoxide or a gas leak, which have no particles. For a sudden smoky air,
@@ -31,5 +30,5 @@ It has no way to be stopped by voice (no `[stop]`), as Smoky air has none:
 a passing "stop" said to the lamp must not silence either. If someone asks
 for it off, tell them it can't be turned off by asking.
 
-If asked about it: "When the air here stays very dusty for an hour, I'll
-mention it once that day. I can't tell where it comes from."
+If asked about it: "When the air here gets dusty for a few minutes, I'll
+mention it once. I can't tell where it comes from."

@@ -159,7 +159,21 @@ it reads `air/state` every five seconds; once the air has felt stuffy (or
 very stuffy) for ten minutes, the model is told so beside the next thing a
 person says to the lamp, in a room that is not busy, with leave to suggest
 a window once if it fits; not again for three hours. A reading older than
-30 s counts as no reading. The quiet droop and the light a shade dimmer,
+30 s counts as no reading. Beside every request, busy room or not, the
+model is also told in one short line how the air is now, in V1's bands
+(#9608, V1's `skills/environment/reference/room-comfort.md`: carbon dioxide
+over 1,000 ppm "a bit stuffy", PM2.5 over 35 µg/m³ "a bit dusty", both
+known and neither over "fine: nothing stands out"), with no numbers, so
+"how's the air?" is answered from the sensor in one short sentence: from
+the reading the worker already holds (read every 5 s, with `lamp/health`),
+never a read per request, and only while it is at most 15 s old. With no
+such reading the line is V1's "can't feel the air right now"; on a lamp
+whose `lamp/health` says the air sensor is "not fitted", it says the lamp
+has no air sensor, so asked about the air it says so rather than guess
+(the lead on #9608). Temperature and humidity stay out of it: they are the
+base's. Test: `air_told::tests::the_air_now_is_told_in_v1s_bands_without_numbers`,
+and on the second route
+`the_air_now_is_told_beside_every_request_after_the_note`. The quiet droop and the light a shade dimmer,
 and since 25 Oct one short line with them, are the Stuffy air skill
 (`skills/stuffy-air`, #1021, `docs/skills.md`), a core skill that install
 puts on every product lamp switched on (`install::PRODUCT_SKILLS`).
@@ -180,37 +194,42 @@ Tests:
 the voice's loop
 `the_stuffy_air_skills_line_said_whole_is_told_to_the_provider_worker`.
 
-The PM figures are read by two skills (#1684, `docs/skills.md`), installed
-but off until measured (`install::PRODUCT_SKILLS_OFF`): Smoky air (`skills/smoky-air`)
-says one exact line when PM2.5 jumps by 100 µg/m³ within three minutes to
-150 or more, and Dusty air (`skills/dusty-air`) one a day when it has been
-125 or more for an hour. Neither is a smoke alarm: the sensor has no VOC,
+The PM figures are read by two skills (#1684, `docs/skills.md`). Smoky air
+(`skills/smoky-air`), installed but off until measured
+(`install::PRODUCT_SKILLS_OFF`), says one exact line when PM2.5 jumps by
+100 µg/m³ within three minutes to 150 or more. Dusty air
+(`skills/dusty-air`), on in the product since #9608 with V1's numbers
+(the lead: V1's 35 µg/m³, the US EPA's edge of "Unhealthy for Sensitive
+Groups", not tuned to an office's readings), says one short line of its
+own words when PM2.5 has been over 35 for five minutes; again only after
+five minutes under 30, never at night or during a talk. Neither is a smoke alarm: the sensor has no VOC,
 gas or carbon monoxide reading, and (as #1684's design reads Sensirion's
 datasheet, not yet confirmed) it counts no particle under about 0.3 µm,
 which fresh flame makes.
 
 Their words never say fire, alarm or smoke alarm: Smoky air's line is
 "The air reads like smoke. If something's burning, please check it.", and
-Dusty air's "The air here has been very dusty for about an hour. I can't
-tell where it's coming from." Neither has a `[stop]`, so a passing "stop"
-said to the lamp cannot snooze them (#1837's P3). Their numbers are
-provisional: four of Smoky air's cases (kettle steam, toast, a candle blown
+Dusty air's note asks for one short, casual sentence that the air has
+turned dusty, with no numbers and no window advice, saying it can't tell
+where the dust comes from. Neither has a `[stop]`, so a passing "stop"
+said to the lamp cannot snooze them (#1837's P3). Smoky air's numbers are
+provisional: four of its cases (kettle steam, toast, a candle blown
 out, a match) are placeholders, to be replaced by the real recording
 (#1684), and the numbers are set again from those traces.
 
 ### Smoky air and Dusty air on a trial lamp
 
-They are off unless put on: `lamp-update install` and a round write them
-disabled, `enabled = false` above each `skill.toml`
-(`install::PRODUCT_SKILLS_OFF`), and there is no switch to turn on. Both
-say `kind = "core"`, so `lamp-skills install` refuses them ("a core skill
-comes with the lamp"). For a trial, as root on the lamp, copy each folder's
-own files over the installed ones, which `lamp-skills` looks at every 2 s:
+Smoky air is off unless put on (Dusty air is on since #9608):
+`lamp-update install` and a round write it disabled, `enabled = false`
+above its `skill.toml` (`install::PRODUCT_SKILLS_OFF`), and there is no
+switch to turn on. It says `kind = "core"`, so `lamp-skills install`
+refuses it ("a core skill comes with the lamp"). For a trial, as root on
+the lamp, copy the folder's own files over the installed ones, which
+`lamp-skills` looks at every 2 s:
 
     cp skills/smoky-air/skill.toml skills/smoky-air/SKILL.md /var/lib/lampOS/skills/smoky-air/
-    cp skills/dusty-air/skill.toml skills/dusty-air/SKILL.md /var/lib/lampOS/skills/dusty-air/
 
-`lamp-skills list` then shows both enabled. With no air sensor, publish `air/state`
+`lamp-skills list` then shows it enabled. With no air sensor, publish `air/state`
 by hand, as Stuffy air's check did
 (`docs/verification/stuffy-air-lamp-06c1-20261017/`). To turn them off,
 put `enabled = false` back at the top of each `skill.toml` (`lamp-skills
@@ -230,10 +249,10 @@ through both shipped skills in virtual time. With the present numbers:
 
 | Trace | Smoky air | Dusty air |
 |---|---|---|
-| Smoke: 12 µg/m³ up to 480 within a minute, 5 minutes there | Speaks once, 230 s in | Nothing |
-| Dust: up to 180 over 20 minutes, 65 minutes there | Nothing | Speaks once, an hour after 125 |
-| A cooking spike: up to 300 in 90 s, a minute there, down in 2 | **Speaks once, 255 s in**, as its design allows for a pan | Nothing |
-| A slow rise: 20 up to 200 over 90 minutes | Nothing | Nothing |
+| Smoke: 12 µg/m³ up to 480 within a minute, 5 minutes there | Speaks once, 230 s in | Speaks once, 485 s in, 5 minutes after 35 (#9608) |
+| Dust: up to 180 over 20 minutes, 65 minutes there | Nothing | Speaks once, 645 s in, 5 minutes after 35 |
+| A cooking spike: up to 300 in 90 s, a minute there, down in 2 | **Speaks once, 255 s in**, as its design allows for a pan | Nothing: over 35 for 250 s, under its 5 minutes |
+| A slow rise: 20 up to 200 over 90 minutes | Nothing | Speaks once, 1,055 s in, 5 minutes after 35 |
 
 The cooking spike is over 150 for 165 s, and Smoky air's rule tells a spike
 from smoke only by its being over 150 for under 30 s. Its numbers stay as
@@ -272,9 +291,11 @@ nothing):
   run Smoky air says nothing for 30 minutes. The dust and the slow rise
   last 96 minutes and more and are test-only.
 - **While it runs** everything that reads `air/state` sees the trace: the
-  app's air readout shows its figures. Its CO2 is "not known", so Stuffy
-  air neither starts nor ends a spell on it. If Smoky air runs, the lamp
-  says its line aloud once.
+  app's air readout (lamp-cloud's `environment.status`, #9608,
+  [cloud.md](cloud.md)) shows its figures. Its CO2 is "not known", so
+  Stuffy air neither starts nor ends a spell on it. If Smoky air runs, the
+  lamp says its line aloud once; on the smoke Dusty air says its own once
+  too, 485 s in.
 
 Not run on a lamp yet: it was checked on a Mac against the real
 `lamp-skills` and `lamp-bus`, with stand-ins for systemd, the journal and

@@ -2521,7 +2521,8 @@ pub(crate) fn answered_here_with_weather(
 /// The air as `air/state` says it, read every five seconds while the
 /// voice runs (`LAMP_AIR_FACTS=on`): a fresh reading feeling stuffy or very
 /// stuffy keeps the count going, anything else starts it again, as the Live
-/// worker reads it.
+/// worker reads it. The reading and the lamp's health are kept for the line
+/// of how the air is now (#9608), so a request never reads the bus.
 async fn air_task(bus: lamp_bus::Bus, air: Arc<Mutex<crate::air_told::AirTold>>) {
     let mut every = tokio::time::interval(Duration::from_secs(5));
     every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -2531,12 +2532,11 @@ async fn air_task(bus: lamp_bus::Bus, air: Arc<Mutex<crate::air_told::AirTold>>)
         let now_ms = SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |since| since.as_millis() as u64);
-        let reading = bus
-            .latest(lamp_msgs::AirState::TOPIC)
-            .ok()
-            .flatten()
-            .filter(|message| now_ms.saturating_sub(message.header.at_unix_ms) < fresh_ms)
-            .and_then(|message| message.parse::<lamp_msgs::AirState>().ok());
+        let read = crate::air_told::read_now(&bus);
+        let reading = read
+            .0
+            .filter(|(_, at)| now_ms.saturating_sub(*at) < fresh_ms)
+            .map(|(reading, _)| reading);
         let stuffy = reading.is_some_and(|reading| {
             matches!(
                 reading.feel,
@@ -2549,6 +2549,7 @@ async fn air_task(bus: lamp_bus::Bus, air: Arc<Mutex<crate::air_told::AirTold>>)
                 reading.and_then(|reading| reading.co2_ppm),
                 monotonic_us(),
             );
+            air.now_read(read);
         }
     }
 }
@@ -2938,6 +2939,26 @@ fn air_noting(
         busy,
         clock,
     )
+}
+
+/// `note`, the air's once-in-three-hours note ([`air_noting`]), with the
+/// line of how the air is now after it, beside every request whatever the
+/// room (#9608): asked about the air, the model answers from the reading
+/// [`air_task`] holds, never a guess. Only the note's own part is spent
+/// when heard. `wall_ms` is the wall clock in ms.
+fn with_air_now(
+    note: crate::second_provider::TaskNote,
+    air: Arc<Mutex<crate::air_told::AirTold>>,
+    wall_ms: fn() -> u64,
+) -> crate::second_provider::TaskNote {
+    Arc::new(move |request| {
+        let once = note(request);
+        let now = air.lock().ok().map(|air| air.now_line(wall_ms()));
+        match (once, now) {
+            (Some(once), Some(now)) => Some(format!("{once} {now}")),
+            (once, now) => once.or(now),
+        }
+    })
 }
 
 /// How a known person seems, from their face (`LAMP_SECOND_SEEMS=on`,
@@ -4363,6 +4384,7 @@ pub fn serve(
                 .is_ok_and(|mut room| room.at(now) == crate::room_told::Room::Busy)
         };
         let (note, heard) = air_noting(told.clone(), busy, monotonic_us);
+        let note = with_air_now(note, told.clone(), crate::privacy_bus::wall_ms);
         engine = engine.noting_the_air(note, heard);
         // The Stuffy air skill's own line said whole counts as the note
         // told (`Control::AirSaid`, #8773), as the Live worker counts it.
@@ -18381,6 +18403,50 @@ mod tests {
         assert!(note(7).is_some() && note(8).is_some(), "due for both");
         heard(7);
         assert_eq!(note(9), None, "the earlier one's answer spent it");
+    }
+
+    /// #9608: beside every request, busy room or not, the line of how the
+    /// air is now follows the once-in-three-hours note, and hearing an
+    /// answer spends only that note.
+    #[test]
+    fn the_air_now_is_told_beside_every_request_after_the_note() {
+        fn clock() -> u64 {
+            monotonic_us() + 3_600_000_000
+        }
+        fn wall() -> u64 {
+            1_800_000_000_000
+        }
+        let air = Arc::new(Mutex::new(crate::air_told::AirTold::default()));
+        let (note, heard) = super::air_noting(air.clone(), |_| false, clock);
+        let note = super::with_air_now(note, air.clone(), wall);
+        let cant = note(1).unwrap();
+        assert!(cant.contains("can't feel the air"), "{cant}");
+        let mut stuffy = air.lock().unwrap();
+        stuffy.seen(true, Some(1_400), clock().saturating_sub(11 * 60_000_000));
+        let reading = lamp_msgs::AirState {
+            pm1_0: Some(3.0),
+            pm2_5: Some(4.0),
+            pm4_0: Some(4.0),
+            pm10: Some(5.0),
+            humidity: Some(40.0),
+            temperature: Some(36.0),
+            co2_ppm: Some(1_400),
+            feel: lamp_msgs::AirFeel::Stuffy,
+        };
+        stuffy.now_read((Some((reading, wall() - 5_000)), None));
+        drop(stuffy);
+        let both = note(2).unwrap();
+        assert!(
+            both.contains("stuffy for about 11 minutes")
+                && both.ends_with("is a bit stuffy now. If asked how the air is, say so in one short, casual sentence, with no numbers, units or sensor names.)"),
+            "{both}"
+        );
+        heard(2);
+        let after = note(3).unwrap();
+        assert!(
+            !after.contains("minutes") && after.contains("a bit stuffy now"),
+            "{after}"
+        );
     }
 
     /// #6543 (`LAMP_SECOND_DOING`): what the person was last seen doing is

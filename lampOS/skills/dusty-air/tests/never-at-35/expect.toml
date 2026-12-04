@@ -1,0 +1,5 @@
+# PM2.5 at 35 ug/m3 for an hour: never, as V1's equality is not over the
+# line.
+clock = "10:00"
+
+none = true
