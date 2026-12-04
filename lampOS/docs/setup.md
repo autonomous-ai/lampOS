@@ -1352,6 +1352,17 @@ setup writes it. Not run on a lamp.
 
 ## When the saved network is gone (#3020)
 
+**Kept on trying** (`LAMP_WIFI_KEEP_TRYING=on`, on in the product unit;
+the person's ask on Queue #9075, 4 Dec, after a hackathon lamp stayed off
+its network after an outage until it was unplugged): a lost network never
+opens the hotspot. The lamp keeps trying its saved network, as a phone or a
+TV does: wpa_supplicant scans and rejoins by itself, and as a net under it
+`recover` starts the station again (`device-sta-mode`) after 90 s off every
+known network, then each gap twice the last up to 10 min, back to 90 s once
+online. No line is said, and lamp-cloud's `recovery` is not set. The hotspot
+opens only when the person asks for it ("Setting the Wi-Fi again", below).
+What follows is the lamp with `LAMP_WIFI_RECOVERY` alone.
+
 With `LAMP_WIFI_RECOVERY=on` (off unless set; on in the product since
 #5758, set in `lamp-setup-recover.service` itself, which the product
 installs; a moved lamp's unit still needs a drop-in), a set-up lamp
@@ -1521,6 +1532,30 @@ its only way back once its package carries the unit.
 Not shown on a lamp: the check is a lamp with its person, the router's SSID
 changed, the hotspot open within 2 minutes, the app setting the new network,
 and the voice back.
+
+
+## Setting the Wi-Fi again: the pinhole's short press
+
+With `LAMP_RESET_OPENS_SETUP=on` (on in the product's `lamp-controls`,
+`lamp-voice` and `lamp-setup-reset` units) and recovery's `recover` running,
+the reset pinhole pressed 1 s and let go before 4 s opens setup's hotspot and
+page on a set-up lamp, nothing wiped, so the app sets a new network (a new
+router, a changed password). While it is held, the ring shows setup's soft
+white from 1 s to 4 s; from 4 s the reset's red blinks, and from 5 s it stays
+lit. Let go between 4 and 5 s, nothing happens; held 5 s or more, it is the
+factory reset, as before.
+
+- **Controls** says the release on `controls/touch`: source `reset`,
+  gesture `tap`, intent `open_setup`.
+- **`lamp-setup watch-reset`** takes a valid one (enabled, this boot's clock,
+  fresh) and asks `lamp-setup recover` for the hotspot with `SIGUSR1`
+  (`systemctl kill --kill-whom=main`). It never resets for one.
+- **`recover`** opens it at once, says no line, and holds it 10 min with no
+  phone on it (a phone or a setup run holds it as for a loss) before trying
+  the saved network. A setup run there that joins a network ends it. Kept on
+  trying, a try that does not join goes back to trying the saved network,
+  never to the hotspot. A press while setup or a Wi-Fi change has the radio,
+  or while the hotspot is open already, is passed over.
 
 ## After a setup from the Autonomous app
 

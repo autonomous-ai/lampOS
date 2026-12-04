@@ -1168,8 +1168,13 @@ impl HandLog {
             .filter(|event| event.source == TouchSource::Reset)
             .map(|event| {
                 format!(
-                    "reset held {} ms and let go: a factory reset asked, enabled: {}",
+                    "reset held {} ms and let go: {} asked, enabled: {}",
                     event.observed_us.saturating_sub(event.began_us) / 1000,
+                    if event.when_quiet == lamp_msgs::TouchIntent::OpenSetup {
+                        "setup's hotspot"
+                    } else {
+                        "a factory reset"
+                    },
                     event.enabled
                 )
             })

@@ -262,6 +262,14 @@ impl<G: PinReader, S: StripReader> Service<G, S> {
         // The primary button held 5 to 15 s turns the lamp off (#3697).
         let shutdown = lamp_msgs::shutdown_switched_on();
         engine.set_shutdown(shutdown);
+        // The reset pinhole's short press opens setup's hotspot (docs/setup.md).
+        let setup_press = lamp_msgs::setup_press_switched_on();
+        engine.set_setup_press(setup_press);
+        if setup_press {
+            eprintln!(
+                "lamp-controls: LAMP_RESET_OPENS_SETUP=on: the reset pinhole released after 1 to 4 s asks for setup's hotspot"
+            );
+        }
         if shutdown {
             eprintln!(
                 "lamp-controls: LAMP_SHUTDOWN=on: the primary button released after 5 to 15 s asks to turn the lamp off"

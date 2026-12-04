@@ -1971,6 +1971,106 @@ fn only_an_enabled_fresh_release_after_five_seconds_on_this_boot_is_a_reset() {
     assert!(accept(&primary, CLOCK, at).is_err());
 }
 
+/// The reset pinhole let go after `held_us`, as Controls says its short
+/// press (docs/setup.md, "Setting the Wi-Fi again").
+fn press(at_us: u64, held_us: u64) -> TouchEvent {
+    TouchEvent {
+        gesture: TouchGesture::Tap,
+        when_speaking: TouchIntent::OpenSetup,
+        when_quiet: TouchIntent::OpenSetup,
+        when_asleep: Some(TouchIntent::OpenSetup),
+        ..event(at_us, held_us)
+    }
+}
+
+#[test]
+fn only_an_enabled_fresh_short_press_of_one_to_four_seconds_asks_for_setup() {
+    let at = 20_000_000;
+    let good = press(at, 2_000_000);
+    assert_eq!(reset::accept_setup_press(&good, CLOCK, at + 1_000), Ok(()));
+    assert_eq!(reset::accept_setup_press(&press(at, 1_000_000), CLOCK, at), Ok(()));
+    assert!(reset::accept_setup_press(&press(at, 999_999), CLOCK, at).is_err());
+    assert!(reset::accept_setup_press(&press(at, 4_000_000), CLOCK, at).is_err());
+    let mut shadow = good.clone();
+    shadow.enabled = false;
+    assert_eq!(
+        reset::accept_setup_press(&shadow, CLOCK, at),
+        Err("controls is in shadow")
+    );
+    assert_eq!(
+        reset::accept_setup_press(&good, CLOCK, at + 500_000),
+        Err("stale")
+    );
+    // Neither is the other: a press is never a reset, a reset never a press.
+    assert!(accept(&good, CLOCK, at).is_err());
+    assert!(reset::accept_setup_press(&event(at, 5_000_000), CLOCK, at).is_err());
+}
+
+/// The watcher with the press's switch on (`opens`) or off: the press asks
+/// for setup's hotspot once for each valid one, never the reset, and
+/// watching goes on.
+fn press_and_watch(opens: bool, events: Vec<TouchEvent>) -> (Watched, usize, usize, Vec<String>) {
+    let root = PathBuf::from(format!(
+        "/tmp/ls-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    let _clean = Root(root.clone());
+    let bus = Bus::new(&root).unwrap();
+    let mut touch = bus
+        .subscribe_typed(TouchEvent::TOPIC, "setup", TouchEvent::TYPE)
+        .unwrap();
+    let mut publisher = bus
+        .publisher_declared(TouchEvent::TOPIC, &TouchEvent::declaration(), "controls")
+        .unwrap();
+    for event in &events {
+        publisher.publish_json(event.stamp.at_us, event).unwrap();
+    }
+    let now = events.last().map_or(0, |event| event.stamp.at_us + 1_000);
+    let opened = std::cell::Cell::new(0);
+    let mut open = || {
+        opened.set(opened.get() + 1);
+        Ok(())
+    };
+    let reset = std::cell::Cell::new(0);
+    let logged = RefCell::new(Vec::new());
+    let watched = lamp_setup::watch(
+        &mut touch,
+        CLOCK,
+        true,
+        Some(Instant::now() + Duration::from_millis(600)),
+        || now,
+        |line: &str| logged.borrow_mut().push(line.to_owned()),
+        None,
+        opens.then_some(&mut open as &mut dyn FnMut() -> io::Result<()>),
+        || {
+            reset.set(reset.get() + 1);
+            Ok(())
+        },
+    )
+    .unwrap();
+    (watched, opened.get(), reset.get(), logged.into_inner())
+}
+
+#[test]
+fn the_watcher_opens_setup_for_each_short_press_and_never_resets_for_one() {
+    let at = 30_000_000;
+    let first = press(at - 3_000, 2_000_000);
+    let mut second = press(at, 3_000_000);
+    second.contact_id = 2;
+    let (watched, opened, reset, _) = press_and_watch(true, vec![first.clone(), second]);
+    assert_eq!((watched, opened, reset), (Watched::Ended, 2, 0));
+    // Off, only logged.
+    let (watched, opened, reset, logged) = press_and_watch(false, vec![first]);
+    assert_eq!((watched, opened, reset), (Watched::Ended, 0, 0));
+    assert!(
+        logged
+            .iter()
+            .any(|line| line.contains("LAMP_RESET_OPENS_SETUP is not on")),
+        "{logged:?}"
+    );
+}
+
 fn publish_and_watch(enabled: bool, events: Vec<TouchEvent>) -> (Watched, usize) {
     publish_and_watch_as(false, enabled, events)
 }
@@ -2011,6 +2111,7 @@ fn publish_and_watch_as(refused: bool, enabled: bool, events: Vec<TouchEvent>) -
             || now,
             log,
             None,
+            None,
             || {
                 *acted.borrow_mut() += 1;
             },
@@ -2023,6 +2124,7 @@ fn publish_and_watch_as(refused: bool, enabled: bool, events: Vec<TouchEvent>) -
             until,
             || now,
             log,
+            None,
             None,
             || {
                 *acted.borrow_mut() += 1;
@@ -2523,6 +2625,7 @@ fn watch_requests_taken(
             start: on.then_some(&mut start as &mut dyn FnMut() -> io::Result<()>),
             running: &mut running,
         }),
+        None,
         || panic!("no reset was asked"),
     )
     .unwrap();

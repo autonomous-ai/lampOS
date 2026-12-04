@@ -1991,6 +1991,10 @@ fn worker_command(
             role,
             var(lamp_msgs::SHUTDOWN_SWITCH).as_deref(),
         ))
+        .envs(setup_press_worker_environment(
+            role,
+            var(lamp_msgs::SETUP_PRESS_SWITCH).as_deref(),
+        ))
         .envs(night_worker_environment(
             role,
             var(crate::ring_night::ENVIRONMENT).as_deref(),
@@ -3782,6 +3786,16 @@ fn shutdown_worker_environment(
         .then_some((lamp_msgs::SHUTDOWN_SWITCH, "on"))
 }
 
+// The reset pinhole's short press (docs/setup.md), the same narrow way: the
+// exact `on`, to the ring only, which shows its cue while the pinhole is held.
+fn setup_press_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (role == "ring" && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((lamp_msgs::SETUP_PRESS_SWITCH, "on"))
+}
+
 // The night's asleep face (#3748), the same narrow way: the exact `on`, to
 // the ring only, which eases its resting face into it.
 fn night_worker_environment(
@@ -5403,6 +5417,7 @@ mod tests {
                     crate::second_provider::worker::SCOPED_CONTEXT_ENVIRONMENT,
                     lamp_body::unplug::ENVIRONMENT,
                     lamp_msgs::SHUTDOWN_SWITCH,
+                    lamp_msgs::SETUP_PRESS_SWITCH,
                     crate::ring_night::ENVIRONMENT,
                     crate::ring_update::ENVIRONMENT,
                     crate::second_provider::REST_THROUGH_SOUNDS_ENVIRONMENT,
@@ -6000,6 +6015,7 @@ mod tests {
                     "LAMP_DID_RING=on",
                     "LAMP_NIGHT_ASLEEP_FACE=on",
                     "LAMP_ONBOARDING_WALK_V2=on",
+                    "LAMP_RESET_OPENS_SETUP=on",
                     "LAMP_RING_UPDATE=on",
                     "LAMP_SHUTDOWN=on",
                     "LAMP_UNPLUG=on",
