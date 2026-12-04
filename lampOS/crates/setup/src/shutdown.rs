@@ -2,7 +2,9 @@
 //! the way V1 parked it before the power went (HAL-4.12, HAL-5.18), so that
 //! nobody has to pull the plug on a running lamp. In order: the lamp says
 //! [`GOING_TO_SLEEP`] through the voice's say service, waited for at most
-//! [`SAY_WITHIN`]; the lamp is paused and the body rests, still for [`STILL_FOR`]; every part is
+//! [`SAY_WITHIN`], or, on a lamp not set up yet, which has no voice, its own
+//! [`chime`] played instead; the lamp is paused and the body, if one runs,
+//! rests, still for [`STILL_FOR`]; every part is
 //! stopped ([`crate::reset::stop_and_wait`]); [`LET_GO_AFTER`] later the
 //! body lets go, torque off on all five and each read back
 //! (`lamp-body-measure let-go`); the ring shows that it is safe to unplug
@@ -93,6 +95,15 @@ pub trait Host {
     /// Say `line` aloud and return once it was played whole, or why not,
     /// within `within`.
     fn say_aloud(&mut self, line: &str, within: Duration) -> Result<(), String>;
+    /// Whether the lamp is not set up yet (no setup marker): no voice runs,
+    /// and no person's volume or mute is kept.
+    fn before_setup(&mut self) -> bool;
+    /// Play [`chime`] on the speaker and return once it was played, or why
+    /// not, within [`CHIME_WITHIN`].
+    fn chime(&mut self) -> io::Result<()>;
+    /// Whether the body's service runs: a lamp before setup has none, and
+    /// then there is no rest to wait for.
+    fn body_running(&mut self) -> bool;
     /// Time since some fixed start.
     fn now(&self) -> Duration;
     fn sleep(&mut self, pause: Duration);
@@ -118,11 +129,92 @@ pub trait Host {
 /// Why the ring is not lit green after a let-go that did not let go.
 pub const NOT_LET_GO: &str = "not let go: keep it plugged in";
 
+/// Whether the body's service runs now: `systemctl is-active` ends well
+/// only for an active unit. Before setup it is not started at all.
+pub const BODY_RUNNING: [&str; 4] = [
+    "/usr/bin/systemctl",
+    "is-active",
+    "--quiet",
+    "lamp-body.service",
+];
+
+/// The body's joints, servo 1 to 5, each in a let-go report.
+pub const JOINTS: usize = 5;
+
 /// Whether lamp-body-measure's let-go report says every joint was let go:
-/// `{"port": …, "let_go": {"down": …, "let_go": true, "joints": […]}}`.
+/// `{"port": …, "let_go": {"down": …, "let_go": true, "joints": […]}}`, or
+/// that all five already read back with torque off. A body that never ran
+/// (a lamp before setup) holds nothing: its let-go finds the arm wherever a
+/// hand left it, says it is not down and writes nothing, yet nothing is up
+/// on its torque to fall when the plug is pulled (lamp-4ace, 4 Dec: all five
+/// read 0, and the ring stayed dark). A joint not read back is not let go.
 fn let_go_said(report: &str) -> bool {
-    serde_json::from_str::<serde_json::Value>(report)
-        .is_ok_and(|report| report["let_go"]["let_go"] == true)
+    let Ok(report) = serde_json::from_str::<serde_json::Value>(report) else {
+        return false;
+    };
+    let let_go = &report["let_go"];
+    let_go["let_go"] == true
+        || let_go["joints"].as_array().is_some_and(|joints| {
+            joints.len() == JOINTS && joints.iter().all(|joint| joint["torque"] == 0)
+        })
+}
+
+/// The chime's rate: 16-bit mono PCM at 24 kHz, the voice's speaker
+/// path's (`lamp_voice::say::SOUND_RATE`).
+pub const CHIME_RATE: u32 = 24_000;
+/// The chime's loudest sample, a share of full scale: -20 dBFS, soft, and
+/// under the voice's own cap for a file sound (-12 dBFS).
+pub const CHIME_PEAK: f32 = 0.1;
+/// The chime's two notes, falling, G5 then C5, each ringing out as a small
+/// bell does: the lamp's "good night", in place of the words the voice
+/// would say. Each note's length, in ms.
+pub const CHIME_NOTES: [(f32, u64); 2] = [(783.99, 420), (523.25, 900)];
+/// Quiet before the first note, so the player's start never clips it.
+pub const CHIME_LEAD_MS: u64 = 60;
+/// The longest the chime is waited for: about 1.4 s of sound, and the
+/// player's start.
+pub const CHIME_WITHIN: Duration = Duration::from_secs(5);
+/// The chime's player: ALSA's own, onto the board's speaker by the name
+/// the voice plays to (`lamp_voice::options::SpeakerDevice::BOARD`), the
+/// samples on its input. The voice is not running when the chime plays.
+pub const CHIME_PLAYER: [&str; 13] = [
+    "/usr/bin/aplay",
+    "-q",
+    "-D",
+    "plug:device_speaker",
+    "-t",
+    "raw",
+    "-f",
+    "S16_LE",
+    "-c",
+    "1",
+    "-r",
+    "24000",
+    "-",
+];
+
+/// The shutdown's chime ([`CHIME_NOTES`]) as 16-bit mono samples at
+/// [`CHIME_RATE`]: each note rises in 10 ms, falls away as a bell does,
+/// and ends at silence, so nothing clicks.
+pub fn chime() -> Vec<i16> {
+    let rate = f64::from(CHIME_RATE);
+    let mut samples = vec![0_i16; (CHIME_LEAD_MS * u64::from(CHIME_RATE) / 1_000) as usize];
+    for (frequency, length_ms) in CHIME_NOTES {
+        let frequency = f64::from(frequency);
+        let length = length_ms as f64 / 1_000.0;
+        let frames = (length * rate) as usize;
+        samples.extend((0..frames).map(|frame| {
+            let time = frame as f64 / rate;
+            let rise = (time / 0.010).min(1.0);
+            let fall = (-time * 4.0 / length).exp();
+            let end = ((length - time) / 0.030).clamp(0.0, 1.0);
+            let tone = 0.85 * (std::f64::consts::TAU * frequency * time).sin()
+                + 0.15 * (std::f64::consts::TAU * 2.0 * frequency * time).sin();
+            let level = tone * rise * fall * end * f64::from(CHIME_PEAK);
+            (level * f64::from(i16::MAX)).round() as i16
+        }));
+    }
+    samples
 }
 
 /// Each step as it went, in order.
@@ -131,10 +223,13 @@ fn let_go_said(report: &str) -> bool {
 pub enum Step {
     Said,
     NotSaid(String),
+    Chimed,
+    NotChimed(String),
     Paused,
     NotPaused(String),
     Rested,
     NotRested,
+    NoBody,
     Stopped,
     NotStopped(String),
     LetGo,
@@ -163,11 +258,30 @@ pub fn run(host: &mut impl Host, dry_run: bool, say: &mut impl FnMut(&str)) -> V
     // can be heard.
     match host.say_aloud(GOING_TO_SLEEP, SAY_WITHIN) {
         Ok(()) => step(Step::Said, format!("said: {GOING_TO_SLEEP}"), say),
-        Err(why) => step(
-            Step::NotSaid(why.clone()),
-            format!("not said ({why}); going on"),
-            say,
-        ),
+        Err(why) => {
+            step(
+                Step::NotSaid(why.clone()),
+                format!("not said ({why}); going on"),
+                say,
+            );
+            // A lamp not set up has no voice: a silent shutdown reads
+            // wrong, so its own chime says it. After setup the voice's
+            // rules (its mute, its volume) are not gone around.
+            if host.before_setup() {
+                match host.chime() {
+                    Ok(()) => step(
+                        Step::Chimed,
+                        "chimed: the lamp is not set up, so it has no voice".into(),
+                        say,
+                    ),
+                    Err(why) => step(
+                        Step::NotChimed(why.to_string()),
+                        format!("not chimed ({why}); going on"),
+                        say,
+                    ),
+                }
+            }
+        }
     }
     // A product lamp has no keeper (lamp-52e6 on 7071): its body rests
     // as it stops, so no keeper is the plain path, not a fault.
@@ -193,7 +307,13 @@ pub fn run(host: &mut impl Host, dry_run: bool, say: &mut impl FnMut(&str)) -> V
             false
         }
     };
-    if rested(host) {
+    if !host.body_running() {
+        step(
+            Step::NoBody,
+            "no body runs on this lamp: nothing to rest".into(),
+            say,
+        );
+    } else if rested(host) {
         step(
             Step::Rested,
             format!("the body is at rest, still {} s", STILL_FOR.as_secs()),
@@ -491,6 +611,11 @@ mod tests {
         started: Vec<String>,
         /// What the let-go answers; a lamp let go when `None`.
         let_go: Option<Result<String, String>>,
+        /// No setup marker: no voice, and the chime instead.
+        before_setup: bool,
+        chime_fails: bool,
+        /// No body's service runs, as before setup.
+        no_body: bool,
         calls: Vec<(Duration, &'static str)>,
     }
 
@@ -504,6 +629,21 @@ mod tests {
             }
             self.now += Duration::from_secs(4);
             Ok(())
+        }
+        fn before_setup(&mut self) -> bool {
+            self.before_setup
+        }
+        fn chime(&mut self) -> io::Result<()> {
+            self.calls.push((self.now, "chime"));
+            self.now += Duration::from_millis(1_400);
+            if self.chime_fails {
+                Err(io::Error::other("no speaker"))
+            } else {
+                Ok(())
+            }
+        }
+        fn body_running(&mut self) -> bool {
+            !self.no_body
         }
         fn now(&self) -> Duration {
             self.now
@@ -976,5 +1116,123 @@ mod tests {
         for value in [None, Some(""), Some("off"), Some("1"), Some("ON")] {
             assert!(!switched_on(value));
         }
+    }
+
+    /// lamp-4ace's let-go before setup (4 Dec): the body never ran, all
+    /// five read torque off where a hand left them, and the measure said
+    /// "not down", writing nothing.
+    const NEVER_HELD: &str = r#"{"port":{"schema_version":2,"unit_id":"lamp-4ace"},"let_go":{"down":false,"let_go":false,"joints":[{"joint":"base_yaw","position":2055,"torque":0},{"joint":"base_pitch","position":2054,"torque":0},{"joint":"elbow_pitch","position":2044,"torque":0},{"joint":"wrist_roll","position":2019,"torque":0},{"joint":"wrist_pitch","position":2010,"torque":0}]}}"#;
+
+    /// Before setup there is no voice and no body (lamp-4ace on its
+    /// hotspot, 4 Dec): the lamp's own chime plays at once in place of the
+    /// words, the rest is not waited for, and a body that holds nothing
+    /// turns the ring green.
+    #[test]
+    fn before_setup_it_chimes_skips_the_rest_and_turns_green() {
+        let mut fake = Fake {
+            say_fails: true,
+            before_setup: true,
+            no_body: true,
+            no_keeper: true,
+            joints: vec![None],
+            let_go: Some(Ok(NEVER_HELD.into())),
+            ..Fake::default()
+        };
+        let mut lines = Vec::new();
+        let steps = run(&mut fake, false, &mut |line| lines.push(line.to_owned()));
+        assert_eq!(
+            names(&fake),
+            [
+                "say",
+                "chime",
+                "stop",
+                "let go",
+                "light",
+                "sync",
+                "power off"
+            ]
+        );
+        assert!(matches!(steps[0], Step::NotSaid(_)), "{steps:?}");
+        assert_eq!(steps[1], Step::Chimed);
+        assert!(matches!(steps[2], Step::NotPaused(_)), "{steps:?}");
+        assert_eq!(steps[3], Step::NoBody);
+        assert_eq!(steps[5], Step::LetGo);
+        assert_eq!(steps[6], Step::Lit);
+        assert_eq!(lines.len(), steps.len(), "one line a step: {lines:?}");
+        // No 15 s wait for a body that is not there: the stop follows the
+        // chime at once.
+        assert_eq!(
+            at(&fake, "stop"),
+            at(&fake, "chime") + Duration::from_millis(1_400)
+        );
+    }
+
+    /// After setup the voice's rules stand: a say that failed plays no
+    /// chime, whatever made it fail (a mute, a volume of nothing).
+    #[test]
+    fn a_set_up_lamp_never_chimes() {
+        let mut fake = Fake {
+            say_fails: true,
+            ..Fake::default()
+        };
+        let steps = run(&mut fake, false, &mut |_| {});
+        assert!(!names(&fake).contains(&"chime"), "{:?}", names(&fake));
+        assert!(!steps.contains(&Step::Chimed));
+    }
+
+    /// A chime that fails is said, and the shutdown goes on to the power.
+    #[test]
+    fn a_chime_that_fails_holds_nothing_up() {
+        let mut fake = Fake {
+            say_fails: true,
+            before_setup: true,
+            chime_fails: true,
+            no_body: true,
+            ..Fake::default()
+        };
+        let steps = run(&mut fake, false, &mut |_| {});
+        assert_eq!(steps[1], Step::NotChimed("no speaker".into()));
+        assert_eq!(steps.last(), Some(&Step::PoweringOff));
+    }
+
+    /// All five read back with torque off is let go; one held, one not
+    /// read, or fewer than five read is not.
+    #[test]
+    fn only_all_five_read_back_off_count_as_let_go_when_not_down() {
+        assert!(let_go_said(NEVER_HELD));
+        assert!(let_go_said(LET_GO_REPORT));
+        let held = NEVER_HELD.replacen(r#""torque":0"#, r#""torque":1"#, 1);
+        assert!(!let_go_said(&held));
+        let unread = NEVER_HELD.replacen(r#""torque":0"#, r#""torque":null"#, 1);
+        assert!(!let_go_said(&unread));
+        let four =
+            NEVER_HELD.replacen(r#"{"joint":"base_yaw","position":2055,"torque":0},"#, "", 1);
+        assert!(!let_go_said(&four));
+        assert!(!let_go_said("lamp-body-measure: the port is busy"));
+    }
+
+    /// The chime is soft (never past [`CHIME_PEAK`]), about 1.4 s, and
+    /// starts and ends in silence, so the speaker never clicks.
+    #[test]
+    fn the_chime_is_soft_short_and_ends_in_silence() {
+        let samples = chime();
+        let peak = samples
+            .iter()
+            .map(|sample| sample.unsigned_abs())
+            .max()
+            .unwrap();
+        assert!(
+            f32::from(peak) <= CHIME_PEAK * f32::from(i16::MAX) + 1.0,
+            "{peak}"
+        );
+        assert!(
+            f32::from(peak) >= CHIME_PEAK * f32::from(i16::MAX) * 0.5,
+            "{peak}"
+        );
+        let seconds = samples.len() as f64 / f64::from(CHIME_RATE);
+        assert!((1.3..1.5).contains(&seconds), "{seconds}");
+        assert_eq!(samples[0], 0);
+        assert!(samples.last().unwrap().unsigned_abs() <= 1);
+        assert_eq!(CHIME_PLAYER[CHIME_PLAYER.len() - 2], CHIME_RATE.to_string());
     }
 }

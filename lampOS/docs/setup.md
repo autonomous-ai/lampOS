@@ -778,6 +778,7 @@ is off (`serve-behind-v1-nginx.json`).
 | `connecting`: joining the home's Wi-Fi and saving | soft blue (4, 12, 24), breathing once every 3 s, busy but not hurried |
 | `failed`: the join failed, the hotspot is back | amber (24, 8, 0), breathing once every 6 s, until the next try |
 | `connected`: set up | dark, and the ring is the lamp's |
+| any phase, the primary button held 5 to 15 s (`LAMP_SHUTDOWN=on`) | the shutdown's warning: amber (24, 8, 0), the whole ring steady, in place of the breath, until the hold leaves the window (shutdown.md, "Before setup") |
 
 The whole ring is one colour. A breath goes from 35 hundredths of the colour
 to all of it and back, never dark, so it reads as on; no channel is ever over

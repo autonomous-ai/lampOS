@@ -1518,6 +1518,27 @@ fn every_part_of_the_lamp_waits_for_setups_marker_itself() {
         } else if *name == "lamp-setup.service" {
             // Setup is the one that runs while the marker is missing.
             assert!(unit.contains(&format!("ConditionPathExists=!{SETUP_DONE}").as_str()));
+        } else if matches!(
+            *name,
+            "lamp-controls-setup.service" | "lamp-setup-watch.service"
+        ) {
+            // The button's power-off before setup (docs/shutdown.md): only
+            // while the marker is missing, as setup itself, started with it,
+            // and each giving way to its twin in the target.
+            assert!(
+                unit.contains(&format!("ConditionPathExists=!{SETUP_DONE}").as_str()),
+                "{name}"
+            );
+            assert!(
+                section(text, "Install").contains(&"WantedBy=multi-user.target lamp-setup.service"),
+                "{name}"
+            );
+            let twin = if *name == "lamp-controls-setup.service" {
+                "Conflicts=lamp-controls.service"
+            } else {
+                "Conflicts=lamp-setup-reset.service"
+            };
+            assert!(unit.contains(&twin), "{name}");
         } else if *name == "lamp-waking.service" {
             // The waking face is before the lamp, on a set-up lamp only:
             // before the marker the ring is the setup light's (#1681).

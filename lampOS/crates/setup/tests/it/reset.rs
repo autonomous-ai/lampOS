@@ -2634,8 +2634,20 @@ fn a_refused_shutdown_leaves_the_next_hold_acted_on() {
 /// change helper (the app's request is lamp-cloud's to refuse).
 const SHUTDOWN_READERS: &[(&str, &[&str])] = &[
     ("cloud", &["lamp-cloud.service"]),
-    ("controls", &["lamp-controls.service"]),
-    ("setup", &["lamp-setup-reset.service"]),
+    // Before setup too (docs/shutdown.md): Controls and setup's watcher
+    // until the marker, and setup's light for the hold's warning.
+    (
+        "controls",
+        &["lamp-controls.service", "lamp-controls-setup.service"],
+    ),
+    (
+        "setup",
+        &[
+            "lamp-setup-reset.service",
+            "lamp-setup-watch.service",
+            "lamp-setup.service",
+        ],
+    ),
     ("voice", &["lamp-voice.service"]),
 ];
 

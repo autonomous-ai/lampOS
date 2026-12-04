@@ -409,7 +409,7 @@ mod tests {
 
     /// Setup's product units a lamp moved from V1 does not get yet, and why
     /// (#2937). Every other product setup unit has a generic twin.
-    const SETUP_LEFT_OUT: [(&str, &str); 9] = [
+    const SETUP_LEFT_OUT: [(&str, &str); 10] = [
         (
             "lampos-setup-done.path",
             "main's adapter starts the target itself once setup writes the marker (#2977)",
@@ -436,6 +436,10 @@ mod tests {
         (
             "lamp-setup-reset.service",
             "no 5 s reset on a moved lamp: its line 100 may be a head pad (the first builder, 22:47 on #2975)",
+        ),
+        (
+            "lamp-setup-watch.service",
+            "the reset's watcher before setup: no 5 s reset on a moved lamp, as lamp-setup-reset.service",
         ),
     ];
 
