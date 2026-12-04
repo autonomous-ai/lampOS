@@ -1783,6 +1783,16 @@ impl ScopeLease {
             && self.context.scope.person().is_some()
     }
 
+    /// Whether a correction (`replaces`) on this line is refused: it retires
+    /// the old fact, as a forget would (the privacy read's P2 on #5592). On a
+    /// line someone's by the one-face rule with its reads
+    /// ([`Self::forgets_need_mouth`]), or kept for the owner away
+    /// ([`Self::kept_for_owner_away`], Seventh's P2 on #9382): nothing saw
+    /// the mouth say it either way.
+    pub fn corrections_need_mouth(&self) -> bool {
+        self.forgets_need_mouth() || self.kept_for_owner_away().is_some()
+    }
+
     /// Whether this line was admitted from a name the eyes hold, not match
     /// ([`ScopeSnapshot::sticky`]), while current and no narrow came after:
     /// no forget of any kind, no correction, rule or yes runs on it, the
@@ -1842,13 +1852,15 @@ impl ScopeLease {
     /// A room's line with no face named, kept for the `owner` (a memory id)
     /// away from the eyes (`LAMP_OWNER_AWAY_KEEP`, #9374): the owner named at
     /// the desk within 5 min and no other face, known or not, seen since
-    /// (`at_desk::owner_away`). Its `remember`, a correction among them, goes
-    /// to their scope ([`Self::keeps_for`]) and its exchange is journalled in
-    /// their record ([`one_face_record`]); every read stays the room's, and
-    /// it is no one-face line: no yes, rename or reminder read is theirs by
-    /// it ([`Self::kept_by_one_face`] stays `None`). A forget naming what or
+    /// (`at_desk::owner_away`). Its plain `remember` goes to their scope
+    /// ([`Self::keeps_for`]) and its exchange is journalled in their record
+    /// ([`one_face_record`]); every read stays the room's, and it is no
+    /// one-face line: no yes, rename or reminder read is theirs by it
+    /// ([`Self::kept_by_one_face`] stays `None`). A forget naming what or
     /// which reaches their scope only to be refused there, as on a one-face
-    /// line: nothing saw the mouth say it. Any later narrow makes it the
+    /// line, and a correction is refused as a forget is
+    /// ([`Self::corrections_need_mouth`], Seventh's P2 on #9382): nothing saw
+    /// the mouth say it. A narrow after it (`narrow_to_room`) makes it the
     /// room's. `false`, and nothing changed, for a revoked, narrowed or
     /// carried line, one admitted as someone's or held, or one a face
     /// already keeps for (named late, or by the one-face rule).
@@ -2410,12 +2422,12 @@ mod tests {
     }
 
     /// `LAMP_OWNER_AWAY_KEEP` (#9374): a room's line kept for the owner away
-    /// keeps (a correction among them) and journals as the owner's, and its
-    /// reads stay the room's. It is no one-face line: no yes, rename or
-    /// reminder read is theirs by it, and a forget on it reaches the owner's
-    /// only to be refused there, as on a one-face line. A narrow ends it; a
-    /// line admitted as someone's, held, carried, narrowed, revoked or
-    /// already a face's keep takes none.
+    /// keeps and journals as the owner's, and its reads stay the room's. It
+    /// is no one-face line: no yes, rename or reminder read is theirs by it,
+    /// a forget on it reaches the owner's only to be refused there, as on a
+    /// one-face line, and a correction is refused as a forget is (Seventh's
+    /// P2 on #9382). A narrow ends it; a line admitted as someone's, held,
+    /// carried, narrowed, revoked or already a face's keep takes none.
     #[test]
     fn a_line_kept_for_the_owner_away_keeps_theirs_and_reads_the_rooms() {
         let key = |request| RequestKey {
@@ -2443,10 +2455,15 @@ mod tests {
         assert_eq!(lease.kept_by_one_face(), None, "no one-face line");
         assert!(!lease.by_one_face());
         assert_eq!(lease.reached_by_one_face(crate::remember::REMEMBER), None);
-        assert!(!lease.forgets_need_mouth(), "a correction runs");
+        assert!(!lease.forgets_need_mouth(), "no one-face read");
+        assert!(lease.corrections_need_mouth(), "no correction runs");
         lease.narrow_to_room();
         assert_eq!(lease.keeps_for(crate::remember::REMEMBER), None, "narrowed");
         assert_eq!(lease.kept_for_owner_away(), None);
+        assert!(
+            !lease.corrections_need_mouth(),
+            "the room's correction runs"
+        );
         assert_eq!(one_face_record(937_401), None, "nor journalled as theirs");
         let a_id = crate::remember::person_id("Owner Away A");
         let own = RequestScope::new(key(937_402), ScopeSnapshot::of("Owner Away A"));

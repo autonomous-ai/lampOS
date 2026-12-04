@@ -12202,6 +12202,7 @@ async fn spoken(
         let voice_confirms = shared.voice_confirms.clone();
         tokio::spawn(async move {
             let found = late_face.await.ok().flatten();
+            let named_late = found.is_some();
             let keeper = match (found, speaking) {
                 (Some(person), Some((eyes, known))) => {
                     let (speakers, pair, _) =
@@ -12269,14 +12270,18 @@ async fn spoken(
                 }
                 (found, _) => found,
             };
-            // `LAMP_OWNER_AWAY_KEEP` (#9374): no face kept it, the owner
-            // named at the desk within 5 min, no other face seen since and
-            // no other voice heard: its keep and record are the owner's, its
-            // reads the room's. Decided before the record, which the keep
-            // waits for (`ScopeLease::keeper_within`).
-            if keeper.is_none()
+            // `LAMP_OWNER_AWAY_KEEP` (#9374): no face named for it by its
+            // end, the owner named at the desk within 5 min, no other face
+            // seen since and the one-face rule's tracker there with no other
+            // voice: its keep and record are the owner's, its reads the
+            // room's. A face named late but refused (another face seen
+            // speaking it, Seventh's P2 on #9382) is none of it, nor a line
+            // with no tracker to hear another voice (fails closed, his P1).
+            // Decided before the record, which the keep waits for
+            // (`ScopeLease::keeper_within`).
+            if !named_late
                 && let Some(owner) = crate::at_desk::owner_away()
-                && !another_voice_heard(one_voice.as_deref())
+                && no_other_voice_known(one_voice.as_deref())
                 && lease.keep_for_owner_away(&owner)
             {
                 eprintln!(

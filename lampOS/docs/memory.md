@@ -5971,30 +5971,41 @@ voice (#9374, off unless both are set; presence.md, "Who is at the desk").
 The 28 Nov vision baseline found the owner's "remember …" said while they
 looked down at a phone kept as the room's: no face named, so no scope. On
 the second route, a heard line admitted as the room's with the camera
-allowed, whose late look (#2807) named no keeper and that no one-face rule
-took, is kept for the owner when they were named at the desk within 5 min
-and no other face, known or one the eyes named nobody for, was seen since
-or beside them, and no other voice was heard in the conversation
-(`at_desk::owner_away`, `ScopeLease::keep_for_owner_away`, decided at the
-line's end before its keeper is recorded):
-- **Kept as theirs:** its `remember`, a correction among them, goes to
-  their scope, and its exchange is journalled in their record, as a
-  one-face line's (`ScopeLease::keeps_for`, the one place the keep is
-  decided, read by `tools`' memory dispatch and its re-check
-  `remember::run_one_face_keep`; `memory_scope::one_face_record`).
+allowed, whose late look (#2807) named no face for it (a face named but
+refused, another face seen speaking the line, is not this) and that no
+one-face rule took, is kept for the owner when they were named at the desk
+within 5 min and no other face, known or one the eyes named nobody for, was
+seen since or beside them, and the one-face rule's tracker
+(`LAMP_PERSON_SCOPE_ONE_FACE`) is there and has heard no other voice in the
+conversation. With no tracker it fails closed: nothing could have heard an
+off-camera guest, so the line stays the room's (Seventh's P1 on #9382).
+Decided once, at the line's end before its keeper is recorded
+(`at_desk::owner_away`, `ScopeLease::keep_for_owner_away`):
+- **Kept as theirs:** its plain `remember` goes to their scope, and its
+  exchange is journalled in their record, as a one-face line's
+  (`ScopeLease::keeps_for`, the one place the keep is decided, read by
+  `tools`' memory dispatch and its re-check `remember::run_one_face_keep`;
+  `memory_scope::one_face_record`).
 - **Read as the room's:** recall, hits, the memory note, the thread and
   every other read are the room's as before; reading their memory for such
   a line is #9375, its own switch. It is no one-face line: a yes, a face
   rename's ask or yes, a reminder's read and whom a reminder is set by stay
   the room's.
-- **No forget:** a forget naming what or which reaches their scope only to
-  be refused there, as on a one-face line: nothing saw the mouth say it,
-  and the lamp asks them to say it where it can see them.
+- **No forget, no correction:** a forget naming what or which reaches
+  their scope only to be refused there, as on a one-face line, a bare
+  "forget that" runs nowhere, and a correction (`replaces`) is refused as a
+  forget is, since it retires the old fact
+  (`ScopeLease::corrections_need_mouth`, Seventh's P2 on #9382): nothing
+  saw the mouth say it, and the lamp asks them to say it where it can see
+  them.
 - **As before:** a line past 5 min, with another face or voice since,
   carried into a conversation going on, held by a gap, admitted as
   someone's, with the camera closed to memory, on the Live route, and the
-  lamp's own lines (#9373). Any later narrow (another voice heard, another
-  face seen speaking it) makes it the room's, keep and journal too.
+  lamp's own lines (#9373). Another voice heard after it is decided does
+  not take it back: the another-voice narrow covers only one-face,
+  hits-face, named and carried lines. A narrow of the line itself
+  (`ScopeLease::narrow_to_room`) still makes it the room's, keep and
+  journal too.
 
 Any face in view not freshly matched as the owner ends it from that look on,
 a face the eyes only hold a name on among them, sticky or unsure

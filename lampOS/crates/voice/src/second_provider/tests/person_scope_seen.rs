@@ -10178,3 +10178,141 @@ async fn a_name_held_sticky_beside_a_speaking_face_marks_no_guest() {
         .await
     );
 }
+
+/// One "remember" line under `LAMP_DESK_OWNER_HOLD`, with
+/// `LAMP_OWNER_AWAY_KEEP` as `away` (#9374): the owner, A, named at the
+/// desk before it and the cache cold, so the line is admitted as the room's
+/// and looks later. `another` is the one-face rule's tracker (`None`: the
+/// rule off) and whether it heard another voice; with `named_late` the eyes
+/// name A while it is said; `in_view` the faces in each look. Whose scope
+/// its keep reaches once the late look is recorded
+/// (`ScopeLease::keeps_for`), as the memory route reads it.
+async fn owner_away_line(
+    what: &str,
+    away: bool,
+    another: Option<bool>,
+    named_late: bool,
+    in_view: Vec<(&'static str, bool)>,
+) -> Vec<Option<String>> {
+    let a = crate::remember::person_id("A");
+    crate::at_desk::set_on_for_test(true);
+    crate::at_desk::set_owner_away_for_test(away);
+    crate::known_faces::owner_for_test(Some(Some("A".into())));
+    let eyes = Arc::new(SpeakingFaces::default());
+    let path = known_file(what, &eyes);
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok("Lamp, remember my passport is in the drawer.".to_owned())].into()),
+        chats: Mutex::new(
+            [
+                vec![
+                    Ok(ChatEvent::ToolCalls(vec![call(
+                        "m1",
+                        crate::remember::REMEMBER,
+                        json!({"text":"passport is in the drawer"}),
+                    )])),
+                    Ok(ChatEvent::Done),
+                ],
+                vec![text("Got it."), Ok(ChatEvent::Done)],
+            ]
+            .into(),
+        ),
+        ..Script::default()
+    });
+    let (engine, _, _) = scripted(script);
+    let cache = Arc::new(FaceCache::default());
+    let keeps: Arc<Mutex<Vec<Option<String>>>> = Arc::default();
+    let kept = keeps.clone();
+    let runner: ScopedToolRunner = Arc::new(move |_, _, _, _, lease: ScopeLease| {
+        let kept = kept.clone();
+        Box::pin(async move {
+            let keeps = tokio::task::spawn_blocking(move || {
+                let _ = lease.keeper_within(KEEPER_WAIT);
+                lease.keeps_for(crate::remember::REMEMBER)
+            })
+            .await
+            .unwrap();
+            kept.lock().unwrap().push(keeps);
+            json!({"ok":true})
+        })
+    });
+    let engine = engine
+        .with_memory_scope(
+            lamp_turn_owner::BootId::new([43; 16]).unwrap(),
+            cache.clone(),
+            runner,
+            Some(Arc::new(|lease: &ScopeLease| {
+                Told::from(format!("for {:?}", lease.scope().unwrap().person()))
+            })),
+        )
+        .seeing_who_speaks(eyes.clone(), path.clone())
+        .scoping_by_sight(true);
+    let engine = match another {
+        Some(heard) => engine.scoping_by_one_face(Arc::new(AtomicBool::new(heard))),
+        None => engine,
+    };
+    let mut engine = engine.announcing(false);
+    engine.memory_camera(true, 1);
+    // Cold: nobody is named by the cache at the line's start.
+    cache.cold_since(Instant::now() - Duration::from_secs(1));
+    // The owner named at the desk, alone, before the line: after the
+    // camera's privacy change above, which forgets the desk.
+    crate::at_desk::forget();
+    crate::at_desk::saw(Some(&a), false, Some(1));
+    let done = Arc::new(AtomicBool::new(false));
+    let feeder = feed_faces(eyes, in_view, &[], None, BOOT, done.clone());
+    engine.submit(start(1));
+    if named_late {
+        cache.replace(
+            cache.begin_refresh(),
+            crate::known_faces::FaceObservation::read(&path),
+        );
+    }
+    engine.submit(audio(1, 1));
+    tokio::time::sleep(Duration::from_millis(40)).await;
+    engine.submit(end(1));
+    turn(&mut engine).await;
+    done.store(true, Ordering::Release);
+    feeder.join().unwrap();
+    clean(&path);
+    crate::at_desk::forget();
+    crate::known_faces::owner_for_test(None);
+    crate::at_desk::set_owner_away_for_test(false);
+    crate::at_desk::set_on_for_test(false);
+    keeps.lock().unwrap().clone()
+}
+
+/// `LAMP_OWNER_AWAY_KEEP` (#9374): the owner named at the desk turns away
+/// and a line with no face named for it asks for a keep. The late look's
+/// latch keeps it for the owner, with the one-face rule's tracker there and
+/// no other voice heard. With no tracker (`LAMP_PERSON_SCOPE_ONE_FACE` off)
+/// it fails closed (Seventh's P1 on #9382); another voice heard, a face named
+/// late but another face seen speaking it (his P2), or the switch off: the
+/// room's.
+#[test]
+fn a_line_with_no_face_named_keeps_for_the_owner_away_only_where_nothing_else_spoke() {
+    let _desk = crate::at_desk::TEST_DESK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let a = crate::remember::person_id("A");
+    for (what, away, another, named_late, in_view, expected) in [
+        ("away", true, Some(false), false, vec![], Some(a.clone())),
+        ("away-off", false, Some(false), false, vec![], None),
+        ("away-no-tracker", true, None, false, vec![], None),
+        ("away-another-voice", true, Some(true), false, vec![], None),
+        (
+            "away-another-face",
+            true,
+            Some(false),
+            true,
+            vec![("f1", false), ("f2", true)],
+            None,
+        ),
+    ] {
+        let keeps = runtime.block_on(owner_away_line(what, away, another, named_late, in_view));
+        assert_eq!(keeps, [expected], "{what}");
+    }
+}
