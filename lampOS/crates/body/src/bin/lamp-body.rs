@@ -3338,11 +3338,17 @@ mod tests {
     }
 
     /// The flags only tests pass.
-    const TEST_FLAGS: [&str; 3] = ["--hold-from", "--miss-from", "--reach-map-owner-self"];
+    const TEST_FLAGS: [&str; 4] = [
+        "--hold-from",
+        "--miss-from",
+        "--reach-map-owner-self",
+        "LAMP_BODY_REACH_MAP_VIRTUAL",
+    ];
 
     /// No file lampOS deploys (units, their drop-ins, env files and the
     /// scripts that write them) passes a test flag, `--hold-from`,
-    /// `--miss-from` or `--reach-map-owner-self`; nor does any lamp unit kept anywhere else in lampOS.
+    /// `--miss-from` or `--reach-map-owner-self`, nor sets the door's `LAMP_BODY_REACH_MAP_VIRTUAL`; nor does any lamp unit kept
+    /// anywhere else in lampOS.
     #[test]
     fn nothing_deployed_passes_a_test_flag() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");

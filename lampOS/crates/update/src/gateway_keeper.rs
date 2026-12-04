@@ -106,7 +106,14 @@ impl Keeper {
             openclaw_install::keep_between_rounds(root, systemd, Gateway::NotWanted, one_path, say);
         }
         if hermes == Some(Gateway::NotWanted) {
-            hermes_gateway::keep_between_rounds(root, records, systemd, Gateway::NotWanted, say);
+            hermes_gateway::keep_between_rounds(
+                root,
+                records,
+                systemd,
+                Gateway::NotWanted,
+                crate::records::unix_ms(),
+                say,
+            );
         }
         if openclaw != Some(Gateway::Wanted) {
             self.entry_owed = false;
@@ -177,7 +184,14 @@ impl Keeper {
             ) {
                 return;
             }
-            hermes_gateway::keep_between_rounds(root, records, systemd, Gateway::Wanted, say);
+            hermes_gateway::keep_between_rounds(
+                root,
+                records,
+                systemd,
+                Gateway::Wanted,
+                crate::records::unix_ms(),
+                say,
+            );
         } else {
             self.held = false;
         }

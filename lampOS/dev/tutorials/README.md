@@ -1,0 +1,38 @@
+# Tutorials
+
+Three tracks, each a few minutes a step. [Set up](../README.md#1-set-up) first; with no lamp,
+`lm sim` is your lamp for Parts 1 and 3.
+
+## Part 1: CLI
+
+1. [At a glance](cli/01-at-a-glance.md): find your lamp, see what it has.
+2. [Topics](cli/02-topics.md): read what the lamp senses, live.
+3. [Services](cli/03-services.md): make it speak and nod.
+4. [Your topic](cli/04-your-topic.md): publish your own messages.
+5. [Move and light](cli/05-move-and-light.md): a move of your own, the ring's light.
+6. [Think fast](cli/06-think-fast.md): a quick line from the lamp's chat model.
+7. [Think slow](cli/07-think-slow.md): a task for the lamp's agent.
+8. [Mirror](cli/08-mirror.md): watch the lamp live in your browser.
+
+## Part 2: Physical Skills
+
+1. [Physical Skills on your lamp](skills/01-on-your-lamp.md): list them, run one, remove one.
+2. [Your first Physical Skill](skills/02-first-skill.md): a pep talk with a nod and a warm light.
+3. [Proactive Skills](skills/03-proactive-skills.md): they start themselves.
+4. [Celebrate](skills/04-celebrate.md): say "I did it!" and it cheers.
+5. [Goodnight](skills/05-goodnight.md): you leave late at night; it dims and rests.
+6. [Plan my evening](skills/06-plan-my-evening.md): its agent plans your evening.
+
+## Part 3: Code your lamp
+
+1. [Connect](01-connect.md): your first program.
+2. [Topics](02-topics.md): listen to the joints, read a kept value.
+3. [Services](03-services.md): say one word, request one nod.
+4. [Publish](04-publish.md): your own topic, read back.
+5. [A reflex](05-reflex.md): a nod when someone sits down.
+6. [A move](06-move.md): three poses, in degrees from standing.
+7. [Camera and microphone](07-camera-and-mic.md): frames and sound, without recording.
+8. [Think fast](08-think-fast.md): a line from the lamp's chat model.
+9. [Think slow](09-think-slow.md): a task for the lamp's agent, followed to its answer.
+
+Then [Part 4: Build full programs](../README.md#part-4-build-full-programs).
