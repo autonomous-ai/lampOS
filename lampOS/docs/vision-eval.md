@@ -326,7 +326,7 @@ so refusing them stopped the hold renewing), and letting go without
 forgetting that PA matched recently (the third hold's paper then printed
 0.303 and T7 rematched it as PA for 6.7 s, counted as a flicker).
 
-**Chosen:** K 3, a clear print scored at least 0.87 with the eyes at
+**Chosen:** K 3, a clear print scored at least 0.87 (0.80 since the live session, below) with the eyes at
 least 8 pixels apart, turned at most 30 degrees and tilted at most 10, L
 0.30; a mismatch's let-go forgets T7's recent match. Measured from the
 paper's first clear print, the fake faces went in 1.4, 6.4 (PA's own face
@@ -335,6 +335,15 @@ the original timeline's stamps, 0.0, 0.6 and 0.0 s. K 2 lets go faster
 (0.6, 4.3, 0.6 s from the first clear print) with one fewer print of
 margin for the owner, whose longest run here was 1; it is the next
 candidate if a real swap takes over 5 s.
+
+**Live on lamp-6baf, 4 December** (day 3, PA alone, held-out faces g24–g26, the switch on in the eyes
+themselves; the replay agrees with the lamp on 1,463 of 1,463 seconds): the first two fakes let go
+at once, but the third kept "PA" for its whole 30 s and the 16 s after. Its prints were all under 0.30
+(0.20 to 0.28), yet the detector scored the paper 0.73 to 0.86, under the 0.87 limit, so none counted.
+The limit is now 0.80. On the live session, the exam, the solo session and both dry-run parts, every
+fake then lets go at once, and no row of PA's changes. At 0.75 PA's own name is let go once in the
+first dry run, so the margin is thin on both sides. A slower rule that does not depend on the score
+(a longer run of low prints, clear or not) is the next thing to try.
 
 **Not shown:** another person, a real stranger, a second enrolled person
 (T4 with the switch), other light, a person without glasses, the switch on
