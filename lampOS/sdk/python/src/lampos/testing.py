@@ -565,8 +565,8 @@ def _pushed_moves(tar, skill: str) -> tuple[dict, list[tuple[str, str]]]:
 #: `expression/sleep_claim`, are never on the allow-list and are left out or removed below).
 ROS_ALLOWED_TOPICS = (
     "room/presence", "room/stood_up", "light/state", "light/drawn", "body/joint_states",
-    "body/limits", "body/gesture", "air/state", "ears/sudden", "expression/state", "lamp/state",
-    "think/slow/events", "camera/jpeg",
+    "body/limits", "body/gesture", "air/state", "ears/sudden", "ears/level", "ears/classes",
+    "expression/state", "lamp/state", "think/slow/events", "camera/jpeg",
 )
 
 #: Each topic/service/command's own grant, past "bus" (crates/control/ros-allow.toml's `grant`
@@ -579,7 +579,7 @@ ROS_TOPIC_GRANTS = {
     "room/presence": "look", "room/stood_up": "look",
     "light/state": "", "light/drawn": "",
     "body/joint_states": "body", "body/limits": "body", "body/gesture": "body",
-    "air/state": "air", "ears/sudden": "sound",
+    "air/state": "air", "ears/sudden": "sound", "ears/level": "sound", "ears/classes": "sound",
     "expression/state": "", "lamp/state": "",
     "think/slow/events": "agent", "camera/jpeg": "camera",
 }
@@ -661,6 +661,9 @@ def _ros_fake_bridge(fake: Any = None) -> Any:
     bridge.add_topic("body/joint_states", "lamp_msgs/JointState", kind="latest")
     bridge.add_topic("air/state", "lamp_msgs/AirState", kind="latest", kept={"co2_ppm": 612})
     bridge.add_topic("ears/sudden", "lamp_msgs/SuddenSound", kind="event")
+    # The room's sound as numbers and fixed labels (the `sound` grant): a quiet room, no voice, no music.
+    bridge.add_topic("ears/level", "lamp_msgs/RoomSound", kind="latest", kept={"level_db": -54.0, "floor_db": -55.0, "own_voice": False})
+    bridge.add_topic("ears/classes", "lamp_msgs/SoundClasses", kind="latest", kept={"status": "unavailable", "reason": "warming_up"})
     bridge.add_topic("lamp/state", "json", kind="latest", kept={"talking": False, "paused": False, "private": False, "asleep": False})
     bridge.add_topic("camera/jpeg", "foxglove.CompressedImage", kind="event")
     FakeBody(bridge, fast=True)  # body/gesture, body/limits, seeds body/joint_states' kept value, body/mood
