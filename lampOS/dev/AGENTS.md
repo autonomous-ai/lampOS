@@ -2,31 +2,36 @@
 
 You write Python that drives a desk lamp with a body (five joints), a light ring, a voice,
 senses and two brains. Programs reach it through its bridge (WebSocket, port 8765), from a
-laptop or deployed on the lamp. Everything here is checked against `lampos-kit` 0.1.46 on
+laptop or deployed on the lamp. The examples use `lampos-kit` 0.1.51 on
 `lm sim`. The guide for people is [README.md](README.md).
 
 ## Install and connect
 
+Use Python 3.10 or newer. A stock Mac's `python3` is 3.9. With Homebrew, install a newer one:
+
 ```sh
-python3 -m venv .venv && . .venv/bin/activate
-pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.46/lampos_kit-0.1.46-py3-none-any.whl
+brew install python@3.12
+python3.12 -m venv .venv
+. .venv/bin/activate
+pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.51/lampos_kit-0.1.51-py3-none-any.whl
 ```
 
-Python 3.10 or newer: where `python3` is older (a Mac's is 3.9), make the venv with `python3.12`.
-You get `import lamp` and the `lm` command.
+On another system, use its Python 3.10 or newer to make the venv.
+You get `import lamp` and the `lm` command. Activate this venv in each terminal you use.
 
 - **A lamp:** `export LAMP=lamp-1a2b.local` (the name on its label; Connect SDK on in the app), then `lm doctor`.
-- **No lamp:** start `lm sim` as a background process and leave it running. Its first line of
-  output is `export LAMP=127.0.0.1:PORT`: run that line in the shell that runs your program.
-  `lm sim --port 51234` fixes the port. Stop it by its PID when you are done.
+- **No lamp:** with the venv active, start `lm sim` in the background and use its printed address:
 
 ```sh
 lm sim > sim.out 2>&1 &
 echo $! > sim.pid
 sleep 2
 eval "$(head -1 sim.out)"
+lm doctor
 ```
 
+Stop only that sim with `kill "$(cat sim.pid)"` when you are done.
+People can use [the README's two-terminal way](README.md#set-up-5-minutes).
 `lm doctor` exits 0 when the way to the lamp works. `lm ls` lists its topics and services.
 
 ## A program
@@ -60,18 +65,19 @@ except (lamp.LampError, ValueError) as error:
 | `lamp.listen(topic, seconds=None, timeout=None)` | A blocking iterator of dicts. `seconds` ends it; `timeout` raises `lamp.Timeout` after that long with no message. Use it in a `with` block. |
 | `lamp.subscribe(topic, fn)` | Calls `fn(message)` on its own thread; `.close()` stops it. |
 | `lamp.publish(topic, message, latest=False)` | Queues a message on your own topic; `lamp.flush()` waits until it has gone out. |
-| `lamp.call(service, request)` | Any service's answer, a dict. |
+| `lamp.call(service, request)` | The service's JSON answer, usually a dict; `apps/list` returns a list. |
 | `lamp.gesture(name, priority=None, source=None)` | `{"name", "state": "over"}` once played. Names: `nod`, `headshake`, `greeting`, `laugh`, `shy`, `stretching` (3 to 6.5 s each). |
 | `lamp.move(frames, step_ms=600, name=None, priority=None, source=None)` | The same, for a move of your own. |
-| `lamp.light(colour, level, seconds=None, priority="skill")` | A `Glow`: `.shown`, `.outranked_by`, `.held`, `.release()`. |
+| `lamp.light(colour, level, seconds=None, priority="skill", wait=True)` | A `Glow`: `.shown`, `.outranked_by`, `.held`, `.release()`. `wait=False` returns without waiting for the ring's answer. |
 | `lamp.say(text)` | Waits until the line is over: `{"outcome": "spoken"}`, or `dropped`, `expired`, `refused`, `unsaid` with `why`. A line not spoken is returned, not raised: check the outcome. |
-| `lamp.think_fast(prompt, system=None, persona=True)` | A line of text from the chat model, in about a second. Nothing is said aloud. `persona=False` for JSON or labels. |
-| `lamp.think_slow(task, on_step=None, timeout=600, on_state=None)` | The agent's answer, a `str` (or `None`), in seconds to minutes. `wait=False` returns a task with `.status()` and `.answer()`. |
+| `lamp.think_fast(prompt, system=None, persona=True, say=False)` | Text from the chat model, in the lamp's character. `persona=False` for a plain model call. `say=True` also speaks the answer before returning. |
+| `lamp.think_slow(task, on_step=None, timeout=600, on_state=None, wait=True, say=False)` | The agent's answer, a `str` (or `None`), in seconds to minutes. `wait=False` returns a task with `.status()` and `.answer()`. Silent by default; `say=True` opts into task news when the room is quiet and someone is there. |
 | `lamp.run(main)` | Runs `main()` and exits with what it returns (`None`: 0). |
 | `lamp.deploy(path, always=False)` | As `lm deploy`. `lamp.deployed()` is the app's name when running on the lamp, else `None`. |
 
 Any call to the lamp can also raise `lamp.Timeout` or `lamp.NotConnected`; `think_fast` and
 `think_slow` raise `lamp.ServiceError` when the model or the agent fails.
+On an older lamp that cannot keep a slow answer silent, the library warns before sending the task.
 
 Senses are topics: `room/presence` (kept, said every second), `ears/sudden` (a sharp sound: an
 event), `voice/heard` (words: an event). In `room/presence`, `someone` is true or false,
@@ -124,23 +130,27 @@ lamp.move([[0, 0, 0, 0, 0], [3, 0, 15, 0, 0], [0, 0, 0, 0, 0], [3, 0, -15, 0, 0]
 All but `ValueError` and `TypeError` are a `lamp.LampError`. Ask as a skill
 (`priority="skill", source="skill:NAME"`) so moves and gestures give way to talk; `source` is free text, 1 to 64 bytes. `gesture` and
 `move` block until played: give feedback first (a glow, a nod), then think. Stopping your program
-doesn't stop what the lamp already took, and a think slow task can't be cancelled. Text from
+doesn't cancel accepted motion, speech or tasks. The slow helper has no cancel call. Text from
 `think_fast` and `think_slow` is a model's: untrusted, and no proof that anything was done.
 
 ## Test on `lm sim`
 
-The simulated lamp has the same names and answers in a lamp's time (a nod takes 3 s). Nothing
-moves or speaks. Read what your program prints and what the calls return.
+The simulated lamp has the same names and answers in a lamp's time (a nod takes 3 s;
+`lamp.say` takes about as long as saying the line, 4 s for a short sentence).
+From 0.1.50, it serves Mirror in 3D: run `lm mirror` to open it. Nothing moves or speaks in
+the room. Read what your program prints and what the calls return.
 
-- It has `room/presence`, `ears/sudden`, `voice/heard`, `body/limits`, `light/drawn`,
-  `voice/say`, `body/mood`, think fast and think slow, and deploy. It has no camera, no
-  microphone, no `ears/level` and no Physical Skills. A busy body never drops there, and nothing sleeps.
+- It has `room/presence`, `room/stood_up`, `ears/sudden`, `voice/heard`, `body/limits`,
+  `light/drawn`, `voice/say`, `body/mood`, think fast and think slow, and deploy. It has no camera, no
+  microphone, no `ears/level` and no Physical Skills. It does not model a busy or sleeping body.
+  Use `lm sim --drop` to test refused moves.
 - Answers are made up: `think_fast` always returns `Time for a short walk.`; `think_slow` gives
   three steps, then `Sunny tomorrow, 24 C.`
 - Someone is always at the desk until you say otherwise: the sim repeats the last
   `room/presence` published, exactly as given, every second. Play the room from a second shell
-  with the same `LAMP`, a second or two after your program has started (an event sent before a
-  program listens is lost):
+  with the venv active and the same `LAMP`, after your program has started listening
+  (an event sent before a program listens is lost). Have it print a line when it waits for
+  one, and send after that line shows:
 
 ```sh
 lm pub room/presence '{"someone": false, "nobody_s": 90}'
@@ -173,16 +183,20 @@ A pass on `lm sim` proves the calls and the logic, not sensing, motion or timing
 
 ## Deploy
 
+Save [the CLI guide's `heartbeat.py`](cli.md#deploy--put-a-program-on-the-lamp), then run:
+
 ```sh
-lm deploy hello.py          # a file, or a folder with main.py; 5 MiB at most; it starts at once
-lm apps                     # each program's state
-lm logs hello               # its last 200 lines; -f follows
-lm stop hello               # lm start hello, lm rm hello
+lm deploy heartbeat.py     # a file, or a folder with main.py; 5 MiB at most; it starts at once
+lm apps                    # each program's state
+lm logs heartbeat          # its last 200 lines; -f follows
+lm stop heartbeat          # lm start heartbeat, lm rm heartbeat
 ```
 
-Its name is the file's or folder's (`hello.py`: `hello`); `--name` changes it. It runs on the
-lamp with `LAMP` set, so `lamp.connect()` needs no host. Exit 0 is `finished`; a
-failure restarts it after 1 s, 2, 4, up to 30. `lm deploy --always` restarts after any exit, for
+Its name is the file's or folder's (`heartbeat.py`: `heartbeat`); `--name` changes it. It runs on the
+lamp with `LAMP` set, so `lamp.connect()` needs no host. Deployed programs get Python's standard
+library and `lamp`, not the packages you installed on your laptop. Use `urllib.request` for web APIs.
+Exit 0 is `finished`; a failure restarts it after 1 s, 2, 4, up to 30.
+`lm deploy --always` restarts after any exit, for
 a program that should run all day. A deploy under the same name replaces the program. On
 `lm sim`, the same commands run it on your laptop. `lm` exits 0 done, 1 failed, 2 usage, 3 can't
 reach the lamp; `--json` gives JSON Lines.

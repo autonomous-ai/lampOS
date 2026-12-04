@@ -29,6 +29,8 @@ It prints:
 
 ```text
 average rate: 12.50 a second (window: 13)
+average rate: 12.50 a second (window: 25)
+average rate: 12.50 a second (window: 38)
 ```
 
 Next → [Call services](03-services.md)

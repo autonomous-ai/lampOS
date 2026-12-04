@@ -2,7 +2,7 @@
 
 Repeat for every assigned lamp and spare. Record results beside its label.
 
-- [ ] **Build:** verify the lamp is running **17897 or newer**.
+- [ ] **Build:** verify the lamp is running **17946 or newer** (stable since 07:23, 4 Dec).
 - [ ] **Kit:** in the app, open the lamp → `</>` → **Connect SDK**, on.
 - [ ] **Body:** awake and standing at **100%**. Clear its movement space.
 - [ ] **Laptop:** join the lamp's LAN. Match the lamp's label.
@@ -16,3 +16,4 @@ Repeat for every assigned lamp and spare. Record results beside its label.
   light and joyful line. Record both results. A successful push is not a voice pass.
 
 Teams start at [the repository README](https://github.com/autonomous-ai/lampOS).
+The kit's tests pass on macOS and Linux (Python 3.10 and 3.12); Windows is not tested yet.

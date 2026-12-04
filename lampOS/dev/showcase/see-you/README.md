@@ -12,8 +12,9 @@ Stand up to leave after 30 minutes or more at the desk. The lamp turns your way,
 
 ## Run it
 
+Save the code below as `main.py`, then:
+
 ```sh
-export LAMP=lamp-xxxx.local
 python main.py
 ```
 
@@ -21,6 +22,12 @@ To see it at once:
 
 ```sh
 python main.py --now
+```
+
+On `lm sim`, leave from another terminal (venv on, same `LAMP`):
+
+```sh
+lm pub room/stood_up '{"sitting_s": 3000, "side": "right"}'
 ```
 
 ## The code

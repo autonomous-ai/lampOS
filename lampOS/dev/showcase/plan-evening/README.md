@@ -12,8 +12,9 @@ While its agent works, the light glows warm and the head sways slowly: at the st
 
 ## Run it
 
+Save the code below as `main.py`, then:
+
 ```sh
-export LAMP=lamp-xxxx.local
 python main.py
 ```
 

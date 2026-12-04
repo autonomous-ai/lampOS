@@ -12,10 +12,20 @@ Come back to your desk after a minute or more. The lamp nods and glows warm for 
 
 ## Run it
 
+Save the code below as `main.py`, then:
+
 ```sh
-export LAMP=lamp-xxxx.local
 python main.py
 ```
+
+On `lm sim`, send these from another terminal (venv on, same `LAMP`) while the program runs:
+
+```sh
+lm pub room/presence '{"someone": false, "nobody_s": 90}'
+lm pub room/presence '{"someone": true, "nobody_s": 0, "by": "face"}'
+```
+
+The return needs `"by": "face"` to trigger a nod.
 
 ## The code
 

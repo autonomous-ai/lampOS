@@ -98,8 +98,11 @@ don't resend in a loop.
 
 ## Light
 
-`with lamp.light("warm", 3):` holds a light until the block ends; `seconds=3` gives it back after
-three seconds. Of two lights of the same priority, yours or another program's, the newest shows, and the older
+`with lamp.light("warm", 3):` holds a light until the block ends. `seconds=3` gives it back after
+three seconds. To release it yourself, keep `glow = lamp.light("warm", 3)` and call `glow.release()`.
+`wait=False` returns without waiting for the ring's receipt; `glow.shown` is `None`.
+Use it to ask for light before slow work.
+Of two lights of the same priority, yours or another program's, the newest shows, and the older
 comes back when it ends. `glow.shown` is the ring's word when you asked, not kept up after: read
 `light/drawn` for what shows now. A light never given back lapses about 10 s after your program ends. `light/drawn` is what the ring
 shows; `light/state` is the person's own setting.

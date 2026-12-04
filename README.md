@@ -8,11 +8,12 @@ Make your lamp sense, move, light up, talk and think, with or without code.
 
 ## Set up (5 minutes)
 
-**1. Install** (Python 3.10 or newer):
+**1. Install** (Python 3.10 or newer). If `python3 --version` is older, as on a stock Mac,
+run `brew install python@3.12` and use `python3.12` below.
 
 ```sh
 python3 -m venv --clear .venv && . .venv/bin/activate
-pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.50/lampos_kit-0.1.50-py3-none-any.whl
+pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.51/lampos_kit-0.1.51-py3-none-any.whl
 ```
 
 **2. Turn it on:** in the app, open your lamp → `</>` → **Connect SDK**.
@@ -34,8 +35,9 @@ lamp-1a2b.local  192.168.1.42
 Not found on a Mac? Allow your terminal in System Settings > Privacy & Security > Local Network,
 then reopen it.
 
-**No lamp?** Run `lm sim` in a second terminal and paste the `export LAMP=…` line it prints.
-`lm mirror` shows it in 3D. Parts 1 and 3 work on it; Part 2 needs a lamp.
+**No lamp?** In a second terminal, in the same folder, run `. .venv/bin/activate && lm sim`.
+Paste the `export LAMP=…` line it prints into your first terminal.
+`lm mirror` shows it in 3D. Parts 1 and 3 work on it, except Part 3's step 7. Part 2 needs a lamp.
 
 ## How your lamp works
 
@@ -140,7 +142,8 @@ Stand the lamp at 100% in the app first. 5, 7 and 9 need a lamp; on `lm sim`,
 It runs on the lamp, no laptop needed.
 
 1. **A Physical Skill:** `lm skill push pep-talk` ([Part 2](#part-2-physical-skills)).
-2. **A program:** `lm deploy hello.py` ([deploy, apps and logs](lampOS/dev/cli.md#deploy--put-a-program-on-the-lamp)).
+2. **A program:** save [heartbeat.py](lampOS/dev/cli.md#deploy--put-a-program-on-the-lamp), then
+   `lm deploy heartbeat.py`. Read it with `lm logs heartbeat`; stop it with `lm stop heartbeat`.
 3. **No lamp:** `lm deploy` to `lm sim` the same way (programs only).
 
 ## Concepts

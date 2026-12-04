@@ -417,7 +417,8 @@ class Lamp:
         warning, a name near it there is (a typo's likely fix); with one, up to it, never past
         ``seconds``, then UnknownTopic. A name no topic can
         have (a space, a capital) is a ValueError at once. At most ``queue_size`` messages wait
-        unread; past that the oldest are dropped and counted in ``.dropped``. Close it, or use
+        unread; past that the oldest are dropped and counted in ``.dropped``. The first drop logs
+        a warning, except with ``queue_size=1``, which asks for the newest only. Close it, or use
         it in a ``with`` block; one dropped in a ``for`` loop's ``break`` lets go at its next
         message.
         """
@@ -2172,7 +2173,7 @@ class _Inbox:
             if len(self._items) >= self._size:
                 self._items.popleft()
                 self.dropped += 1
-                if self.dropped == 1:
+                if self.dropped == 1 and self._size > 1:  # queue_size=1 asks for the newest only
                     log.warning(
                         "lamp: %s comes faster than it is read; the oldest messages are dropped "
                         "(queue_size=%d)",

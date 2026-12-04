@@ -15,14 +15,12 @@ Sit down: after 2 minutes its light softens a moment. After 25 minutes of focus 
 From the repository root, put it on the lamp and follow its log. Ctrl-C stops following, not the program.
 
 ```sh
-export LAMP=lamp-xxxx.local
 lm deploy lampOS/dev/showcase/focus-buddy && lm apps && lm logs focus-buddy -f
 ```
 
-In a second terminal, start a round now and watch its state:
+In another terminal (venv on, same `LAMP`), start a round now and watch its state:
 
 ```sh
-export LAMP=lamp-xxxx.local
 lm pub focus/start '{"minutes": 25}'
 lm echo focus/state
 ```
@@ -33,6 +31,26 @@ To stop it and take it off the lamp:
 lm stop focus-buddy
 lm rm focus-buddy
 ```
+
+On `lm sim`, try a six-second round:
+
+```sh
+lm pub focus/start '{"minutes": 0.1}'
+```
+
+At `break time`, say you have left:
+
+```sh
+lm pub room/presence '{"someone": false}' --latest
+```
+
+Wait two minutes for `on break`. Then return:
+
+```sh
+lm pub room/presence '{"someone": true}' --latest
+```
+
+The simulator repeats the latest presence. After a few seconds, the program starts a new round.
 
 ## The code
 

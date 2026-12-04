@@ -26,7 +26,7 @@ with lamp.connect(timeout=5):
     if spoken.get("outcome") != "spoken":
         raise RuntimeError("Speech did not complete; no automatic retry")
     nod = lamp.call("body/mood", {"gesture": "nod"}, timeout=5)
-    print("Nod datagram sent:", nod.get("sent") is True)
+    print("Nod sent:", nod.get("sent") is True)
     if nod.get("sent") is not True:
         raise RuntimeError("Nod request was not delivered")
 ```
@@ -35,7 +35,7 @@ with lamp.connect(timeout=5):
 
 ```text
 Speech outcome: spoken
-Nod datagram sent: True
+Nod sent: True
 ```
 
 A muted lamp stops the program before the nod.
