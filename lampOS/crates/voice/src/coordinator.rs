@@ -444,22 +444,67 @@ fn observe_room(
     }
 }
 
-/// [`OwnLineWait::over_bed`]: `LAMP_CUT_IN_OVER_BED` is `on`, the room was
-/// busy as the reply in hand began (`own_line_busy`), the reply is sounding
-/// (it reached the speaker, or has something to yield, [`reply_sounding`]),
-/// and `candidate`'s onset was heard with none of it over the lamp.
+/// [`OwnLineWait::over_bed`]: the reply is sounding (it reached the
+/// speaker, or has something to yield, [`reply_sounding`]), and either
+/// `duck` holds talk over it (`LAMP_CUT_IN_DUCK_MS`, #9247: any line, in any
+/// room), or `LAMP_CUT_IN_OVER_BED` is `on`, the room was busy as the reply
+/// in hand began (`own_line_busy`), and `candidate`'s onset was heard with
+/// none of it over the lamp.
 fn over_bed_holds(
     on: bool,
+    duck: bool,
     own_line_busy: Option<(u64, bool)>,
     reply: &Option<Reply>,
     mask: &PlaybackMask,
     candidate: &crate::admission::Candidate,
     at_us: u64,
 ) -> bool {
-    on && reply.as_ref().is_some_and(|current| {
-        own_line_busy == Some((current.owner.turn(), true))
-            && (current.reached_speaker() || reply_sounding(mask, reply, at_us))
-    }) && mask.plain_onset(candidate)
+    reply.as_ref().is_some_and(|current| {
+        (current.reached_speaker() || reply_sounding(mask, reply, at_us))
+            && (duck
+                || on
+                    && own_line_busy == Some((current.owner.turn(), true))
+                    && mask.plain_onset(candidate))
+    })
+}
+
+/// Whether the duck's hold is in force (`LAMP_CUT_IN_DUCK_MS` set, #9247),
+/// and the voice's journal line at start about it: only with the lamp's
+/// name heard by `lamp-name` (its own reader, [`hold_needs_own_names`], or
+/// the second look's) and the stop stream over the lamp's
+/// voice (`LAMP_STOP_WORDS=heard-always`), which stops the answer for a
+/// short stop, or under the hold a line that opens with the lamp's name,
+/// said over it ([`crate::stop_words::StopWords::set_name_stops`]). Without
+/// the name no line over an answer could cut it; without the stream a
+/// doubled "Stop, stop" with no name would be let go, where today it stops
+/// the answer (`LAMP_SPOKEN_STOP_ENDS`; Sixth's P1 on #9266). On lamp-9adf
+/// on 3 Dec `LAMP_STOP_HEARD`'s listener heard no stop and lamp-name no
+/// name over the lamp's voice, and the hold let all 11 barge-ins go.
+fn duck_holds_switch(duck: bool, name: bool, stop: bool) -> (bool, Option<&'static str>) {
+    let (holds, line) = match (duck, name, stop) {
+        (false, ..) => return (false, None),
+        (true, true, true) => (
+            true,
+            "lamp-voice: talk over an answer: its line cuts the answer only with the lamp's name or a stop word in it, heard or in its words over the lamp, else it is let go and the answer plays on",
+        ),
+        (true, ..) => (
+            false,
+            "lamp-voice: talk over an answer: taken as a line, as before; the duck's hold needs lamp-name's hearings on the bus (LAMP_BUS=on) and the stop stream over the lamp's voice (LAMP_STOP_WORDS=heard-always)",
+        ),
+    };
+    (holds, Some(line))
+}
+
+/// The bus subscriber name of the duck's hold's own hearing of the name:
+/// `[a-z][a-z0-9_]{0,31}` only, or the bus refuses it (lamp-9adf, 3 Dec
+/// 02:30: "voice-hold" was refused and the hold was never in force).
+const HOLD_NAMES_SOURCE: &str = "voice_hold";
+
+/// Whether the duck's hold reads `name/heard` itself (#9247): the duck set
+/// and no other reader of it, as under `LAMP_SIMPLE_CALL`, where
+/// `LAMP_SECOND_LOOK` is always off. One reader feeds `name_began_us`.
+fn hold_needs_own_names(duck: bool, second_look_names: bool) -> bool {
+    duck && !second_look_names
 }
 
 /// What the own line's wait knows besides the candidate and the reply.
@@ -495,6 +540,9 @@ struct OwnLineWait {
     /// candidate's onset was heard with none of it over the lamp
     /// ([`crate::turn_taking::PlaybackMask::plain_onset`], #4868).
     over_bed: bool,
+    /// `over_bed` is the duck's hold (`LAMP_CUT_IN_DUCK_MS`, #9247): a line
+    /// let go is `over_answer`, not `over_bed`.
+    over_answer: bool,
 }
 
 /// Whether `current` is a line the lamp started on its own that hasn't
@@ -545,6 +593,7 @@ fn while_own_line_waits(
         busy,
         stop_began_us,
         over_bed,
+        over_answer,
     } = wait;
     let in_it = |began: Option<u64>| {
         began.is_some_and(|began| {
@@ -578,7 +627,11 @@ fn while_own_line_waits(
         return if in_it(name_began_us) || in_it(stop_began_us) {
             WhileOwnLineWaits::AsBefore
         } else {
-            for_name("over_bed")
+            for_name(if over_answer {
+                "over_answer"
+            } else {
+                "over_bed"
+            })
         };
     }
     let Some(current) = reply.filter(|current| (on || busy) && own_line(current, lamp_began))
@@ -766,6 +819,22 @@ struct AnswerWait {
 /// block: reply audio waiting to be handed over, or the lamp's sound still
 /// accepted, queued or within its tail. While it has, the mask scores a
 /// person's speech 0.0 until it has matched the lamp's own sound.
+/// The lamp's name heard (`name/heard` or `name/rising`) while its reply
+/// sounds, with `LAMP_CUT_IN_ADDRESSED` (#9247): a yield over it may commit
+/// a cut-in. One journal line when it was taken.
+fn hear_addressed(mask: &mut PlaybackMask, reply: &Option<Reply>, at_us: u64, on: bool, how: &str) {
+    if !on {
+        return;
+    }
+    let sounding = reply_sounding(mask, reply, at_us);
+    if mask.heard_addressed(sounding) {
+        eprintln!(
+            "lamp-voice: request {}: its name {how} over the answer: a cut-in may stop it (LAMP_CUT_IN_ADDRESSED)",
+            reply.as_ref().map_or(0, |current| current.owner.turn())
+        );
+    }
+}
+
 fn reply_sounding(mask: &PlaybackMask, reply: &Option<Reply>, at_us: u64) -> bool {
     !mask.available(at_us)
         || reply.as_ref().is_some_and(|current| {
@@ -8222,6 +8291,31 @@ fn conversation_with_gate_inner(
     // The reply lowered from the first block heard over it until the yield
     // is decided (#5076, `LAMP_ONSET_FADE=on`). Off unless set.
     let onset_fade = duplex && crate::turn_taking::onset_fade();
+    // A run heard over the reply ducks it before it yields
+    // (`LAMP_CUT_IN_DUCK_MS`, #9247): room talk over an answer paused it
+    // ~750 ms or cut it on lamp-52e6 (1 Dec). Off unless set.
+    let duck_ms = crate::turn_taking::cut_in_duck_ms().filter(|_| duplex);
+    if let Some(ms) = duck_ms {
+        eprintln!(
+            "lamp-voice: duck before a yield: a voice over the answer lowers it for {ms} ms before the lamp stops for it; the onset fade is on with it"
+        );
+    }
+    // With the duck, a line begun over the lamp's sounding answer cuts it
+    // only with the lamp's name or a stop word in it (#9247, V2 2 Dec): on
+    // lamp-52e6 on 2 Dec the room's talk over every answer was taken as a
+    // line and cut it ~2 s in. Only where the name can be heard over it.
+    // Its own hearing of the name when the second look has none (#9247):
+    // `LAMP_SECOND_LOOK` is off under `LAMP_SIMPLE_CALL`, the product's
+    // setup (`second_look::on` goes through `unless_simple`), so on Finn on
+    // 2 Dec the hold was never in force and its row's arm S refused.
+    let mut hold_names = hold_needs_own_names(duck_ms.is_some(), name_in.is_some())
+        .then(|| {
+            crate::bus_out::NameIn::from_environment_as(
+                lamp_msgs::NameHeard::TOPIC,
+                HOLD_NAMES_SOURCE,
+            )
+        })
+        .flatten();
     // A resume counts as fruitless only when its yield's evidence window
     // points at the lamp's own voice (#2602, `LAMP_CUT_IN_COUNTS_REAL=on`).
     // Off unless set.
@@ -8246,6 +8340,28 @@ fn conversation_with_gate_inner(
     // stillness instead of resuming (`LAMP_CUT_IN_LATE_YIELD=on`): a
     // question mostly heard as under the lamp yields only as it ends
     // (lamp-c0a4, 31 Oct). Off unless set.
+    // A yield commits a cut-in only when spoken to the lamp
+    // (`LAMP_CUT_IN_ADDRESSED=on`, #9247): its name heard over the reply,
+    // a stop word, or talk near the asker's level. Room talk over a reply,
+    // even a quarter of the asker's level, cut 8 of 9 replies on lamp-52e6
+    // (1 Dec) and was then answered. Off unless set.
+    let addressed_cut_ins = duplex && crate::turn_taking::cut_in_addressed();
+    if addressed_cut_ins {
+        eprintln!(
+            "lamp-voice: addressed cut-ins: talk over an answer stops it only with the lamp's name, a stop word or near the asker's level ({:.0} dB){}{}",
+            crate::turn_taking::NEAR_ASKER_DB,
+            if rig.asker_first.applies() {
+                ""
+            } else {
+                "; LAMP_ASKER_FIRST is off, so no asker's level is known"
+            },
+            if name_in.is_some() || rising_in.is_some() {
+                ""
+            } else {
+                "; no name hearing (LAMP_SECOND_LOOK and the call wait are off), so only a stop word or the asker's level stops it"
+            }
+        );
+    }
     let late_yield = duplex && crate::turn_taking::cut_in_late_yield();
     if late_yield {
         eprintln!(
@@ -8373,6 +8489,23 @@ fn conversation_with_gate_inner(
             }
         })
         .flatten();
+    // The duck's hold is in force only with the stop stream over the lamp's
+    // voice (`LAMP_STOP_WORDS=heard-always`): it lets a line over the
+    // answer go, and that stream is what still stops the answer for a stop,
+    // or a line that opens with the lamp's name, in it (#9247).
+    let (duck_holds, duck_holds_line) = duck_holds_switch(
+        duck_ms.is_some(),
+        name_in.is_some() || hold_names.is_some(),
+        stop_words
+            .as_ref()
+            .is_some_and(crate::stop_words::StopWords::hears_always),
+    );
+    if let Some(line) = duck_holds_line {
+        eprintln!("{line}");
+    }
+    if let Some(words) = stop_words.as_mut() {
+        words.set_name_stops(duck_holds);
+    }
     leases.keep(rig, owner, &mut stalls)?;
     // A waited sound's words (`LAMP_WAIT_KEEPS_ANSWER=words`, #1123 step
     // 2), from a stream of their own through the second voice's
@@ -8507,11 +8640,17 @@ fn conversation_with_gate_inner(
         if onset_fade {
             mask.fade_at_onset();
         }
+        if let Some(ms) = duck_ms {
+            mask.cut_in_duck(ms);
+        }
         if counts_real {
             mask.count_real_cut_ins();
         }
         if near_asker {
             mask.cut_in_near_asker();
+        }
+        if addressed_cut_ins {
+            mask.cut_in_addressed();
         }
         if late_yield {
             mask.cut_in_late_yield();
@@ -11169,15 +11308,18 @@ fn conversation_with_gate_inner(
             // audio left the speaker playing zeros, and the say ended
             // `dropped` with playback gaps though its talk was let go
             // (lamp-52e6, 22 Oct).
+            // Nor does an answer under the duck's hold (#9247): its talk's
+            // line waits for the name or a stop word, the answer playing on.
             playback_mask.room_talk(
-                own_line_over_talk
-                    && reply.as_ref().is_some_and(|current| {
-                        busy_room_line(
-                            current,
-                            own_line_busy == Some((current.owner.turn(), true)),
-                            lamp_began,
-                        )
-                    }),
+                duck_holds
+                    || own_line_over_talk
+                        && reply.as_ref().is_some_and(|current| {
+                            busy_room_line(
+                                current,
+                                own_line_busy == Some((current.owner.turn(), true)),
+                                lamp_began,
+                            )
+                        }),
             );
             // Over a room busy as this reply began, sound alone commits no
             // cut-in (#4868).
@@ -11732,12 +11874,14 @@ fn conversation_with_gate_inner(
                         stop_began_us,
                         over_bed: over_bed_holds(
                             cut_in_over_bed,
+                            duck_holds,
                             own_line_busy,
                             reply,
                             &playback_mask,
                             &candidate,
                             at_us,
                         ),
+                        over_answer: duck_holds,
                     };
                     let own = while_own_line_waits(own_wait, reply.as_ref(), &candidate, at_us);
                     // Decided as the line's person's: no rule after it takes
@@ -11836,13 +11980,17 @@ fn conversation_with_gate_inner(
                                     LetGoSound::let_go(own, current.owner.turn(), last_speech_us)
                                         .or(own_let_go);
                             }
-                            if why == "busy_room" || why == "over_bed" {
+                            if why == "busy_room" || why == "over_bed" || why == "over_answer" {
                                 // Talk goes on as many candidates, each its
                                 // own record: the journal says it once a line.
                                 let turn = reply.as_ref().map(|current| current.owner.turn());
                                 if busy_room_told != turn {
                                     busy_room_told = turn;
-                                    if why == "over_bed" {
+                                    if why == "over_answer" {
+                                        eprintln!(
+                                            "lamp-voice: talk over an answer, with no name or stop word in it, is let go; the answer goes on"
+                                        );
+                                    } else if why == "over_bed" {
                                         eprintln!(
                                             "lamp-voice: a sound over an answer in a room busy as it began, with no name or stop word in it, is let go; the answer goes on"
                                         );
@@ -11865,6 +12013,8 @@ fn conversation_with_gate_inner(
                                     "a sound let go while a line the lamp started on its own waited, going on past its first audio: the room's"
                                 } else if why == "busy_room" {
                                     "talk over a line the lamp started on its own, sounding, in a room busy as it began, with no name, stop word or face turned to the lamp: the room's"
+                                } else if why == "over_answer" {
+                                    "a line begun over an answer, sounding, with the duck's hold (LAMP_CUT_IN_DUCK_MS), with no name or stop word: the room's"
                                 } else if why == "over_bed" {
                                     "a sound over an answer, sounding, in a room busy as it began (LAMP_CUT_IN_OVER_BED), none of its onset over the lamp, with no name or stop word: the room's"
                                 } else {
@@ -14212,6 +14362,14 @@ fn conversation_with_gate_inner(
             }
             second_look.name_heard(began, score);
             name_began_us = name_began_us.max(Some(began));
+            hear_addressed(&mut playback_mask, reply, clock, addressed_cut_ins, "heard");
+        }
+        // The duck's hold's own hearing of the name: only where the second
+        // look's is off, and only for the hold (#9247).
+        if let Some(names) = hold_names.as_mut()
+            && let Some((began, _)) = names.newest_scored(clock)
+        {
+            name_began_us = name_began_us.max(Some(began));
         }
         if let (Some(rule), Some(names)) = (asker_first.as_mut(), asker_named.as_mut())
             && let Some((began, _)) = names.newest_scored(clock)
@@ -14228,6 +14386,13 @@ fn conversation_with_gate_inner(
             )?
         {
             name_began_us = name_began_us.max(Some(began));
+            hear_addressed(
+                &mut playback_mask,
+                reply,
+                clock,
+                addressed_cut_ins,
+                "rising",
+            );
         }
         if fixture_due_us.is_some() {
             let at_rest = reply.is_none()
@@ -16596,6 +16761,40 @@ fn hear_capture_block(
         event["late_yield"] = json!(mask.yield_was_late());
     }
     record(trace, event)?;
+    // Each yield's end in the journal (#9247): a pause that came to nothing
+    // is heard as speech breaking up, and was in events.jsonl only.
+    if matches!(listened.step, DuplexStep::Resume | DuplexStep::Commit) {
+        let paused_ms = trace.yield_interval.as_ref().map_or(0, |interval| {
+            at_us.saturating_sub(interval.started_at_us) / 1_000
+        });
+        // A cut made late in a person's speech is said so: with
+        // `LAMP_CUT_IN_ADDRESSED` those commit as before (#9247's readers).
+        let late = listened.step == DuplexStep::Commit && mask.yield_was_late();
+        eprintln!(
+            "lamp-voice: request {}: {} {paused_ms} ms after it yielded{}",
+            owner.map_or(0, |owner| owner.turn()),
+            if listened.step == DuplexStep::Resume {
+                "the reply went on after a sound over it: nobody cut in,"
+            } else {
+                "the reply was cut: someone cut in,"
+            },
+            if late { ", a late yield" } else { "" }
+        );
+        // What the yield was made of, so a room voice can be told from a
+        // person cutting in from the journal alone (#9247): the run heard
+        // over the lamp that made it, the talk heard in the clear in it
+        // against the asker's level, both before cancellation, and the
+        // hearing margin. Numbers only.
+        let (over_run, clear_blocks, clear_db) = mask.yield_heard();
+        let db = |level: Option<f32>| level.map_or("none".to_owned(), |db| format!("{db:.1}"));
+        eprintln!(
+            "lamp-voice: request {}: its yield was made by {over_run} blocks over the lamp; {clear_blocks} in the clear after it, at {} dBFS, the asker at {} dBFS; margin {} dB",
+            owner.map_or(0, |owner| owner.turn()),
+            db(clear_db),
+            db(mask.asker_db()),
+            db(mask.hearing_margin_db()),
+        );
+    }
     match listened.step {
         DuplexStep::Commit => finish_duplex_yield(
             trace,

@@ -621,6 +621,7 @@ fn over_a_busy_room_a_sound_that_never_yields_waits_for_the_name_then_is_let_go(
     let holds = |on: bool, busy: bool| {
         over_bed_holds(
             on,
+            false,
             Some((turn, busy)),
             &h.reply,
             &h.mask,
@@ -634,6 +635,7 @@ fn over_a_busy_room_a_sound_that_never_yields_waits_for_the_name_then_is_let_go(
     assert!(
         !over_bed_holds(
             true,
+            false,
             Some((turn + 1, true)),
             &h.reply,
             &h.mask,
@@ -711,6 +713,194 @@ fn over_a_busy_room_a_sound_that_never_yields_waits_for_the_name_then_is_let_go(
         ..candidate
     };
     assert!(!h.mask.plain_onset(&over));
+}
+
+/// #9247, lamp-52e6 on 2 Dec (`LAMP_CUT_IN_DUCK_MS=300`): in all four rows,
+/// every plain answer was cut ~2 s in by the room's talk over it. The duck
+/// held the yield, so the talk's line was passed and taken, the answer
+/// cut (`user_interrupted`) and the room's words answered. With the duck
+/// on, talk over a sounding answer makes it yield no more (`room_talk`, so
+/// no gap either) and its line is held for the lamp's name or a stop word,
+/// then let go as the room's (`over_answer`): a nameless follow-up the
+/// same. "Lamp, ..." or a stop takes the turn as before, by the time
+/// `lamp-name` says the name (~482 ms after it began), well inside 0.65 s.
+#[test]
+fn under_the_duck_talk_over_a_sounding_answer_waits_for_the_name_then_is_let_go() {
+    // The room's talk over the answer, heard over the lamp: with the duck's
+    // `room_talk`, no yield and no gap, but a candidate all the same.
+    let mut h = Harness::new(TurnTaking::Duplex, 400);
+    h.let_go = true;
+    h.mask.room_talk(true);
+    assert_eq!(dispatched(&h.blocks(20, 0.99, Some(evidence(0, OWN)))), 20);
+    let talk = h.blocks(40, 0.9, Some(evidence(0, OVER)));
+    assert_eq!(
+        dispatched(&talk),
+        40,
+        "the answer plays on through the talk"
+    );
+    assert!(h.events("duplex_yield").is_empty());
+    let candidates = h.events("input_candidate");
+    assert!(!candidates.is_empty());
+    let at = |field: &str| candidates[0]["candidate"][field].as_u64().unwrap();
+    let candidate = crate::admission::Candidate {
+        id: crate::admission::CandidateId::for_test(1),
+        capture: h.lineage,
+        displaced_owner: None,
+        trigger_sequence: at("trigger_sequence"),
+        trigger_read_at_us: at("trigger_read_at_us"),
+        first_read_at_us: at("first_read_at_us"),
+        decision_deadline_us: at("decision_deadline_us"),
+    };
+    assert!(
+        !h.mask.plain_onset(&candidate),
+        "its onset was heard over the lamp: #4868's hold alone never took it"
+    );
+    let turn = h.old().turn();
+    let trigger = candidate.trigger_read_at_us;
+    let holds = |on: bool, duck: bool, busy: bool| {
+        over_bed_holds(
+            on,
+            duck,
+            Some((turn, busy)),
+            &h.reply,
+            &h.mask,
+            &candidate,
+            trigger,
+        )
+    };
+    assert!(holds(false, true, false), "the duck on, in any room");
+    assert!(!holds(false, false, true), "the duck off: as before");
+    assert!(
+        !holds(true, false, true),
+        "#4868 alone: an onset over the lamp"
+    );
+    let wait = OwnLineWait {
+        heard: true,
+        over_bed: true,
+        over_answer: true,
+        ..OwnLineWait::default()
+    };
+    let judge = |wait, at_us| while_own_line_waits(wait, h.reply.as_ref(), &candidate, at_us);
+    // Room talk, or a follow-up with no name: held while the name could
+    // still come, then let go; the answer goes on.
+    assert_eq!(judge(wait, trigger), WhileOwnLineWaits::ForName);
+    assert_eq!(
+        judge(wait, trigger + OWN_LINE_NAME_LAG_US),
+        WhileOwnLineWaits::LetGo("over_answer")
+    );
+    // "Lamp, ..." or a stop: taken as soon as it is heard, so the answer is
+    // cut as before.
+    let in_it = Some(candidate.first_read_at_us);
+    let heard_at = candidate.first_read_at_us + 482_000;
+    assert!(heard_at - candidate.first_read_at_us < 650_000);
+    for (case, said) in [
+        (
+            "the lamp's name",
+            OwnLineWait {
+                name_began_us: in_it,
+                ..wait
+            },
+        ),
+        (
+            "\"Stop, stop\", heard by the stop listener",
+            OwnLineWait {
+                stop_began_us: in_it,
+                ..wait
+            },
+        ),
+    ] {
+        assert_eq!(judge(said, heard_at), WhileOwnLineWaits::AsBefore, "{case}");
+    }
+    // The duck off: no hold, the line takes the turn as before.
+    assert_eq!(
+        judge(
+            OwnLineWait {
+                over_bed: false,
+                over_answer: false,
+                ..wait
+            },
+            trigger
+        ),
+        WhileOwnLineWaits::AsBefore
+    );
+    // And a named line over it takes the turn through the mask: the answer
+    // ends `user_interrupted`, as a cut-in did.
+    let mut h = Harness::new(TurnTaking::Duplex, 400);
+    h.mask.room_talk(true);
+    let old = h.old();
+    h.blocks(20, 0.99, Some(evidence(0, OWN)));
+    let named = h.blocks(40, 0.9, Some(evidence(0, OVER)));
+    assert!(named.iter().any(|tick| tick.accepted.is_some()));
+    assert_ne!(h.old(), old);
+    assert_eq!(h.events("turn_finished")[0]["outcome"], "user_interrupted");
+    // "Stop, stop" heard by its own listener still yields the answer at once.
+    let mut h = Harness::new(TurnTaking::Duplex, 400);
+    h.let_go = true;
+    h.mask.room_talk(true);
+    h.blocks(20, 0.99, Some(evidence(0, OWN)));
+    assert!(h.mask.force_yield());
+    assert!(h.block(0.9, Some(evidence(0, OVER))).dispatched.is_none());
+    assert_eq!(h.events("duplex_yield").len(), 1);
+}
+
+/// The duck's hold is in force only where the lamp's name can be heard and
+/// the stop stream hears over the answer (#9247). Without the stream, the
+/// product's setup, a doubled "Stop, stop" with no name must still end the
+/// answer as today (`LAMP_SPOKEN_STOP_ENDS`, the lead's rule of 25 Nov), so
+/// the hold is off and says why (Sixth's P1 on #9266; on lamp-9adf on 3 Dec
+/// `LAMP_STOP_HEARD`'s listener heard no stop over the lamp's voice).
+#[test]
+fn the_ducks_hold_needs_the_name_and_the_stop_stream() {
+    assert_eq!(duck_holds_switch(false, true, true), (false, None));
+    let (holds, line) = duck_holds_switch(true, true, true);
+    assert!(holds);
+    assert!(line.unwrap().contains("name or a stop word"));
+    for (name, stop) in [(false, true), (true, false), (false, false)] {
+        let (holds, line) = duck_holds_switch(true, name, stop);
+        assert!(!holds, "name {name}, stop {stop}");
+        let line = line.unwrap();
+        assert!(line.contains("LAMP_BUS=on") && line.contains("LAMP_STOP_WORDS=heard-always"));
+    }
+}
+
+/// The bus takes a subscriber named `[a-z][a-z0-9_]{0,31}` only: on
+/// lamp-9adf (3 Dec 02:30) "voice-hold" was refused, so the hold read no name
+/// and was never in force (#9247's row, arm S refused by its own guard).
+#[test]
+fn the_ducks_hold_has_a_name_the_bus_takes() {
+    let name = HOLD_NAMES_SOURCE;
+    assert!((1..=32).contains(&name.len()), "{name}");
+    assert!(name.as_bytes()[0].is_ascii_lowercase(), "{name}");
+    assert!(
+        name.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'),
+        "{name}"
+    );
+}
+
+/// Under `LAMP_SIMPLE_CALL`, the product's setup, `LAMP_SECOND_LOOK` is
+/// always off (`second_look::on` goes through `unless_simple`), so the hold
+/// reads the name itself: on Finn on 2 Dec it read none, and was never in
+/// force (#9247's row, arm S refused by its own guard).
+#[test]
+fn the_ducks_hold_reads_the_name_itself_when_the_second_look_is_off() {
+    assert_eq!(
+        crate::second_provider::unless_simple_with(Some("on".into()), true),
+        None,
+        "LAMP_SECOND_LOOK=on reads as off under SIMPLE_CALL"
+    );
+    assert!(
+        hold_needs_own_names(true, false),
+        "so the hold reads the name itself"
+    );
+    assert!(
+        !hold_needs_own_names(true, true),
+        "one reader when the second look has one"
+    );
+    assert!(
+        !hold_needs_own_names(false, false),
+        "the duck off: no reader"
+    );
 }
 
 /// #5076 (`LAMP_ONSET_FADE=on`): a run heard over the lamp lowers the reply

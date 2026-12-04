@@ -496,6 +496,99 @@ lamp-52e6 on 29 Oct (8474) two people talking with office noise 7 dB under
 the asker cut a long answer within about 40 s (`duplex_commit` 343 ms
 after its yield, `hearing_margin_db` 3.9).
 
+**With `LAMP_CUT_IN_DUCK_MS=N` (#9247, 50 to 1000, off unless set), a
+short voice over the answer is a dip, not a pause.** A run heard over the
+lamp yields only once it has gone on N ms past the yield's own bar
+(`Interruption::duck_before_yield`), on time: a gap in the voice under
+150 ms (`DUCK_GAP_BLOCKS`, a word's own) keeps the duck going, a longer
+one ends it, and only a block with the voice there yields. Counted in a
+row, as first built, a spoken stop never reached it: on lamp-52e6 on 2
+Dec, 1 of 9 barge-ins stopped the lamp with the duck at 300, against 7
+and 8 of 9 without it. Until then the answer plays on,
+lowered by the onset fade, which is on with it, and a voice gone within N
+brings it back over 50 ms. A voice still over it then yields, and commits
+or resumes as before: its plain blocks and its lateness are taken at
+the bar, never from the duck's blocks past it. A stop word's forced yield does not wait, and nor
+does the lamp's name with `LAMP_CUT_IN_ADDRESSED`. What it costs: a real
+cut-in heard by sound alone stops the answer N ms later. Why: on
+lamp-52e6 on 1 Dec, room talk over an answer paused it about 750 ms (20 of
+86 yields), because any voice over the lamp for 70 ms made it stop.
+
+**The duck's hold: with the duck, a line begun over the lamp's sounding
+answer cuts it only with the lamp's name or a stop word in it.** In the
+four rows on lamp-52e6 on 2 Dec, every plain answer in every arm was cut
+about 2 s in, the duck's too: the duck held the yield, so the room's talk
+was passed as a line, taken under `LAMP_SIMPLE_CALL` ("within 20 s of the
+lamp's last words"), and the answer ended `user_interrupted` after 1 to 9
+of its ~55 words. Now, with the duck on, the name heard by `lamp-name` on
+the bus (`name/heard`, `LAMP_BUS=on`: the hold reads it itself where the
+second look does not, as under `LAMP_SIMPLE_CALL`, where `LAMP_SECOND_LOOK`
+is always off; on lamp-b028 on 2 Dec the hold read no name and was never in
+force) and the stop stream over the lamp's voice
+(`LAMP_STOP_WORDS=heard-always`, the second voice's speech to text on all
+the lamp's speech; without either the hold is inert and the voice says so
+at start), the answer makes no yield to talk over it (`room_talk`: no
+gap, and no dip either, for the duck and the onset fade act only on a
+yield's run, so they run only where the hold is inert), and the talk's line
+is held as `LAMP_CUT_IN_OVER_BED` holds one (`ForName`): taken as before
+once the lamp's name or a stop word is heard in it, about 0.5 s after it
+began; otherwise let go 600 ms after its trigger
+(`OWN_LINE_NAME_LAG_US`, why `over_answer`, journal "talk over an answer,
+with no name or stop word in it, is let go; the answer goes on"), and the
+answer plays to its end. A nameless follow-up is let go the same. A stop
+names the lamp or is a doubled "Stop, stop" (the lead's rule of 25 Nov).
+Over the lamp's voice neither lamp-name nor `LAMP_STOP_HEARD`'s listener
+hears them: on lamp-9adf on 3 Dec, with that listener, the hold let all 11
+barge-ins go ("Stop, Lamp." and "Stop, stop" among them; the listener
+counted no stop). So the stop stream judges the line's words once they
+come back: a short stop ("Stop, stop", "Lamp, stop.", "Hey Lamp, wait")
+stops the answer as the hand does, and under the hold a line that calls
+the lamp by name does too: a sentence in its words that opens with the
+name ("Lamp, what about tomorrow?"), or a greeting right before the name
+anywhere in them ("… hey Lamp, what time is it?": a result can carry the
+end of the lamp's own words first; on lamp-b028 on 3 Dec that ask-over
+stopped nothing), unless the lamp's own words of late had "lamp"
+(`StopWords::set_name_stops`). It stops the answer only: the line was let
+go, so its question is not answered (two rows on 3 Dec: room cuts 19/20 to
+1/20, real stops 13/22 to 15/22, named ask-overs 4/4 to 2/4). Its words come back after the 1.2 s a line
+over the answer may be held, so the line
+itself is let go and only the answer is stopped: a named ask over it stops
+the lamp, and is said again. Without the stream, the product's setup
+(`heard-always` is parked, #5905), the hold is off (Sixth's P1 on #9266).
+Its cost is `heard-always`'s: all the lamp's speech streamed to speech to
+text. A tap or the button stops it as before.
+
+**With `LAMP_CUT_IN_ADDRESSED=on` (#9247, off unless set), only talk
+spoken to the lamp ends its answer.** Once a yield has silenced the lamp,
+its talk in the clear commits a cut-in only when one of these says it is
+for the lamp:
+
+- the lamp's name heard over the answer (`name/heard` or `name/rising`,
+  needs `LAMP_SECOND_LOOK` or the call wait), in the yield or just before
+  it: before any yield it begins one at the next block, as a stop word
+  does (`PlaybackMask::heard_addressed`), and the journal says
+  `its name heard over the answer` or `its name rising over the answer`;
+- the talk near the asker's level, as with `LAMP_CUT_IN_NEAR_ASKER` (no
+  more than 6 dB under), judged from the third block in the clear
+  (`ADDRESSED_LEVEL_BLOCKS`), so a short "Wait." from the asker counts;
+- a yield made late in a person's speech (`LAMP_CUT_IN_LATE_YIELD`, #7413),
+  which commits as before;
+- a stop word heard by the words' listener (`LAMP_STOP_WORDS`, off in the
+  product), or a forced yield.
+
+Anything else is the room's: the yield resumes at stillness or its 1.1 s
+deadline as one that came to nothing, and `nobody cut in` is said. Unlike
+`LAMP_CUT_IN_NEAR_ASKER`, a reply with no asker's level known counts its
+talk as the room's, not as a cut-in. The name heard over one yield does not
+carry to the next. What it costs: a bare "Stop" or "Wait" from farther
+back than the asker, with no name, only pauses the answer; "Stop, Lamp",
+"Hey Lamp, wait", a head tap or the button still stop it. Why: on
+lamp-52e6 on 1 Dec, two voices from a speaker near the lamp, even about a
+quarter of the asker's level, cut 8 of 9 answers 2 to 4 s in, and the
+lamp then answered their line (#9247, #9154). The line's level after the
+capture's processing told them from the asker by only 1.3 dB, so the
+level is judged before cancellation, as above.
+
 **With `LAMP_CUT_IN_OVER_BED=on` (#4868, off unless set), over a room
 busy as the answer began, sound alone ends nothing.** A television or two
 people talking are speech-like all the time, so once the lamp has yielded
@@ -924,6 +1017,20 @@ standard bound is unchanged and tested to be. The terminal marker already
 had this one-slot allowance; making it explicit does not admit additional
 PCM or raise a threshold. A second terminal append at total capacity is
 refused without growing the queue.
+
+### A pause that comes to nothing, in the journal (#9247)
+
+A yield withholds the reply and the speaker writes zeros: a pause of at least
+700 ms (30 blocks before anything is `Clear` or `Still`, then 40 `Still`),
+heard as speech breaking up when nobody went on. On lamp-52e6 on 1 Dec every
+mid-reply gap of Fifth's 17183 gate and of #9247's first read was such a
+pause (740 ms with seconds of the reply in hand), not late audio. Each
+yield's end is now said in the journal, beside events.jsonl's
+`duplex_resume` / `duplex_commit`:
+
+- `lamp-voice: request N: the reply went on after a sound over it: nobody cut in, M ms after it yielded`
+- `lamp-voice: request N: the reply was cut: someone cut in, M ms after it yielded`, with `, a late yield` after it when the yield was made late in a person's speech (`LAMP_CUT_IN_LATE_YIELD`), which commits as before under `LAMP_CUT_IN_ADDRESSED`
+- and after either, `lamp-voice: request N: its yield was made by R blocks over the lamp; C in the clear after it, at L dBFS, the asker at A dBFS; margin G dB`: the `Over` run at the block that made the yield, the blocks heard in the clear in it and their middle level before cancellation, the asker's level (`LAMP_ASKER_FIRST`), and the hearing margin, numbers only (`none` where not known), so a room voice can be told from a person cutting in from the journal alone (#9247)
 
 ## Stopping the speaker
 
@@ -1511,6 +1618,16 @@ functions:
 | `with_keeps_listening_the_lamps_own_voice_is_never_a_cut_in` | With the switch: 3,000 blocks of the lamp's own voice, a 25-block word, and 1,000 blocks of voice unexplained before the lamp's sound is found again after a third aside, none a yield |
 | `with_keeps_listening_a_voice_that_is_never_a_line_pauses_the_story_twice_more` | With the switch: four tries that resume cost two more yields, then none |
 | `talk_well_under_the_asker_is_the_rooms_and_resumes_the_answer` (`turn_taking.rs`) | `LAMP_CUT_IN_NEAR_ASKER=on`: talk 8 dB under the asker resumes the answer, 2 dB under commits; no asker's level, or the switch off, commits |
+| `a_duck_lets_a_short_voice_pass_and_yields_to_a_long_one_later` (`duplex.rs`) | `LAMP_CUT_IN_DUCK_MS=300`: 200 ms over the lamp makes no yield; a voice that goes on yields 30 blocks after the bar; a stop word yields at once |
+| `a_duck_runs_through_a_words_short_gaps_and_lets_a_long_gap_go` (`duplex.rs`) | `LAMP_CUT_IN_DUCK_MS=300`: a "Stop. Stop." with 60 ms gaps yields 30 blocks past the bar; a 150 ms gap after the bar ends the duck and nothing yields |
+| `a_ducks_yield_ends_as_the_yield_at_its_bar_would` (`duplex.rs`) | `LAMP_CUT_IN_DUCK_MS=300` with late yields committing: 37 plain blocks then stillness resume, as 7 do without the duck |
+| `under_the_duck_talk_over_a_sounding_answer_waits_for_the_name_then_is_let_go` (`coordinator/tests/duplex.rs`) | The duck's hold: talk heard over a sounding answer makes no yield and no gap; its line is held for the name, then let go (`over_answer`); the lamp's name or "Stop, stop" from the stop listener takes it at ~0.48 s; a forced yield still yields; the duck off, as before |
+| `the_ducks_hold_needs_the_name_and_the_stop_stream` (`coordinator/tests/duplex.rs`) | The hold is inert without the name heard (`LAMP_BUS`) or the stop stream over the lamp's voice (`LAMP_STOP_WORDS=heard-always`), and its start line says so |
+| `under_the_ducks_hold_a_line_over_the_lamp_that_opens_with_its_name_stops_it` (`stop_words.rs`) | Under the hold, "Lamp, what about tomorrow?", "Hey Lamp, can you spell beautiful?", "Um, lamb, …" and the name after the lamp's own words in the same result ("the fox had to wait. Hey Lamp, what time is it?") over the lamp stop it; room talk ("Hey Lance, over here.", "I left the lamp on …") and a name in the lamp's own words don't; without the hold a named ask doesn't, and "Stop, stop." does either way |
+| `the_ducks_hold_reads_the_name_itself_when_the_second_look_is_off` (`coordinator/tests/duplex.rs`) | Under `LAMP_SIMPLE_CALL` the second look is off, so the hold reads `name/heard` itself; one reader when the second look has one |
+| `the_ducks_hold_has_a_name_the_bus_takes` (`coordinator/tests/duplex.rs`) | Its own subscriber, `voice_hold`, is a name the bus takes (`[a-z][a-z0-9_]{0,31}`): "voice-hold" was refused on lamp-9adf |
+| `with_addressed_cut_ins_only_talk_to_the_lamp_stops_the_answer` (`turn_taking.rs`) | `LAMP_CUT_IN_ADDRESSED=on`: talk with no asker's level, or 8 dB under it, resumes; 2 dB under, or the name heard in the yield or before it, commits; the switch off commits as before |
+| `an_addressed_yield_does_not_carry_its_name_to_the_next` (`turn_taking.rs`) | `LAMP_CUT_IN_ADDRESSED=on`: a yield committed on the name, then a second yield with no name resumes |
 | `over_a_room_busy_before_the_reply_a_bed_of_talk_commits_nothing` | `LAMP_CUT_IN_OVER_BED=on`, the room busy: a bed of talk after a yield resumes at the deadline, no commit |
 | `the_lamps_own_tail_under_a_fallen_render_resumes_the_yield` | #5032: a late seven-block yield, then 12 blocks of tail under a render fallen 7 dB, then stillness: resume, not commit |
 | `a_person_over_a_held_render_is_still_over_it_and_commits` | #5032's guard: the same blocks over a render that holds (1 dB) are `Over` and plain, and stillness after them commits |

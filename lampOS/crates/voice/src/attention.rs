@@ -1058,7 +1058,7 @@ const GREETINGS: &[&str] = &["hey", "hi", "ok", "okay", "oh", "hello"];
 /// The greetings "Hey Lamp" opens with as speech to text writes it ("Hey,
 /// Lamp.", "Hey man", "Hi, Lynn", "Hello?"), for `LAMP_NAME_HEY_ONLY`. Not
 /// "ok" or "okay": said all day, and not the call the product owner named.
-const HEY_GREETINGS: &[&str] = &["hey", "hi", "hello"];
+pub(crate) const HEY_GREETINGS: &[&str] = &["hey", "hi", "hello"];
 
 /// How far into a line a hearing of the name may begin and still be "Hey
 /// Lamp" at its start, with `LAMP_NAME_HEY_ONLY`, when the word after the
@@ -1104,6 +1104,13 @@ fn opens_with_the_name(heard: &str) -> bool {
     past_a_filler(heard)
         .next()
         .is_some_and(|word| word.eq_ignore_ascii_case("lamp") || word.eq_ignore_ascii_case("lamb"))
+}
+
+/// Whether `heard` opens by calling the lamp by its name itself, past one
+/// filler: "Lamp, …" ([`opens_with_the_name`]) or "Hey Lamp, …"
+/// ([`greets_the_lamp_by_name`]). Not a word written for it.
+pub(crate) fn opens_by_the_lamps_name(heard: &str) -> bool {
+    opens_with_the_name(heard) || greets_the_lamp_by_name(heard)
 }
 
 /// Whether `heard` opens with one of [`HEY_GREETINGS`] and then the lamp's
