@@ -216,10 +216,14 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
             "lamp-control: a skill run's say, sound and turn are not held in quiet hours ({QUIET_RUNS_ENVIRONMENT}=off)"
         );
     } else {
-        eprintln!(
-            "lamp-control: a skill run's say, sound and turn are held in the lamp's quiet hours, {} local",
-            lamp_local_time::QuietWindow::DEFAULT
-        );
+        match lamp_local_time::quiet_window() {
+            Some(window) => eprintln!(
+                "lamp-control: a skill run's say, sound and turn are held in the lamp's quiet hours, {window} local now (the owner's setting, read at each run)"
+            ),
+            None => eprintln!(
+                "lamp-control: a skill run's say, sound and turn are held in the lamp's quiet hours: off now (the owner's setting, read at each run)"
+            ),
+        }
     }
     // The rates are off unless `--rates default` (or
     // LAMP_CONTROL_RATES=default) turns them back on: every rate lifted but

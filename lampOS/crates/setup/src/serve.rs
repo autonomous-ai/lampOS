@@ -79,6 +79,9 @@ fn default_auto_update_off() -> PathBuf {
 fn default_speaker_boost_dropin() -> PathBuf {
     lamp_msgs::speaker_boost::DROPIN.into()
 }
+fn default_quiet_hours() -> PathBuf {
+    lamp_local_time::QUIET_HOURS_FILE.into()
+}
 fn default_monitor_dropin() -> PathBuf {
     crate::change::MONITOR_DROPIN.into()
 }
@@ -202,6 +205,12 @@ pub struct Config {
     /// it is on, root's, 0644. The reset's plan removes it.
     #[serde(default = "default_speaker_boost_dropin")]
     pub speaker_boost_dropin: PathBuf,
+    /// The owner's quiet hours from the app (`quiet.set`,
+    /// `lamp_local_time::QUIET_HOURS_FILE`): one line, `HH:MM-HH:MM`, there
+    /// while on, root's, 0644, which every part reads at each check. The
+    /// reset's plan removes it, so quiet hours are off again.
+    #[serde(default = "default_quiet_hours")]
+    pub quiet_hours: PathBuf,
     /// The folder of the owner's face expressions and room sounds yeses
     /// (`lamp_msgs::consent::FOLDER`, 0750 `root:lampos`), written from the
     /// app's `consent.set` (`crate::change`, #5500) and by the voice's
@@ -234,7 +243,7 @@ pub struct Config {
 }
 
 /// The configuration's fields, as [`read`] knows them.
-pub const FIELDS: [&str; 32] = [
+pub const FIELDS: [&str; 33] = [
     "listen",
     "marker",
     "credential",
@@ -261,6 +270,7 @@ pub const FIELDS: [&str; 32] = [
     "monitor_kept",
     "auto_update_off",
     "speaker_boost_dropin",
+    "quiet_hours",
     "consent",
     "privacy_light",
     "web_start",
@@ -307,6 +317,7 @@ impl Config {
             &self.monitor_kept,
             &self.auto_update_off,
             &self.speaker_boost_dropin,
+            &self.quiet_hours,
             &self.consent,
         ] {
             if !path.is_absolute() {
