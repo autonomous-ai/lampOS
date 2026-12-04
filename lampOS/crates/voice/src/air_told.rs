@@ -19,7 +19,8 @@
 //! on #9608, 15:37). Temperature and humidity are left out: the sensor sits
 //! in the lamp's warm base (`docs/air.md`).
 //!
-//! Off unless the service's environment says `on`.
+//! Off unless the service's environment says `on`; the product's unit
+//! says it (`deploy/product/lamp-voice.service`, `LAMP_AIR_FACTS=on`).
 use lamp_msgs::Health;
 use std::time::Duration;
 
