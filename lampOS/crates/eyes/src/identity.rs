@@ -148,6 +148,19 @@ impl Gate {
         least_any_score: 0.70,
     };
 
+    /// [`Gate::PRODUCT`], with [`STRICT_HOLD`] as its bar when `strict`
+    /// (`LAMP_FACE_STRICT_MATCH`).
+    pub fn of(strict: bool) -> Self {
+        if strict {
+            Self {
+                below: STRICT_HOLD,
+                ..Self::PRODUCT
+            }
+        } else {
+            Self::PRODUCT
+        }
+    }
+
     /// Whether the near face is seen well enough for its print to count.
     pub fn clear(&self, near: &Near<'_>) -> bool {
         !near.at_edge
@@ -182,10 +195,12 @@ impl Mismatch {
         }
     }
 
-    /// On with the product's limits when the environment says `on`.
+    /// On with the product's limits when the environment says `on`, the
+    /// strict bar under them with `LAMP_FACE_STRICT_MATCH=on`
+    /// ([`Gate::of`]).
     pub fn from_environment() -> Self {
         let on = std::env::var(MISMATCH_ENVIRONMENT).ok().as_deref() == Some("on");
-        Self::new(on.then_some(Gate::PRODUCT))
+        Self::new(on.then(|| Gate::of(strict_on())))
     }
 }
 
@@ -205,6 +220,33 @@ impl Bars {
         same: who::SAME_PERSON,
         rematch: who::REMATCH_LIKENESS,
     };
+
+    /// `LAMP_FACE_STRICT_MATCH=on`: a match at [`STRICT_SAME`]; T7's
+    /// rematch as before.
+    pub const STRICT: Self = Self {
+        same: STRICT_SAME,
+        rematch: who::REMATCH_LIKENESS,
+    };
+
+    /// [`Bars::STRICT`] with the switch, else [`Bars::PRODUCT`].
+    pub fn of(strict: bool) -> Self {
+        if strict { Self::STRICT } else { Self::PRODUCT }
+    }
+}
+
+/// `LAMP_FACE_STRICT_MATCH=on` (off unless set): a match needs
+/// [`STRICT_SAME`] instead of `who::SAME_PERSON` (0.363), and a miss still
+/// like the one held, the hold's and the mismatch's bar, [`STRICT_HOLD`]
+/// instead of `who::HOLD_LIKENESS` (0.30). Chosen on the replay of one
+/// person and generated strangers and checked on a held-out exam recording
+/// (scholes-P1, `docs/vision-eval.md`, "The strict match switch").
+pub const STRICT_ENVIRONMENT: &str = "LAMP_FACE_STRICT_MATCH";
+pub const STRICT_SAME: f32 = 0.45;
+pub const STRICT_HOLD: f32 = 0.36;
+
+/// Whether `LAMP_FACE_STRICT_MATCH` is `on`.
+pub fn strict_on() -> bool {
+    std::env::var(STRICT_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// One recognition check, as the decision reads it.
@@ -1128,6 +1170,54 @@ mod tests {
             off.check(Some(&paper), dim("f1"), at(500 * step));
         }
         assert_eq!(off.name(), Some("Ann"));
+    }
+
+    #[test]
+    fn the_strict_bar_names_nobody_under_it_and_today_s_does() {
+        let at_042 = print(0, 0.42);
+        let mut today = Owned::new(people("strict-off", &[("Ann", 0)]), Held::new(true));
+        assert_eq!(
+            today
+                .check(Some(&at_042), near("f1"), Instant::now())
+                .path(),
+            Path::Found
+        );
+        let mut strict = Owned::new(people("strict-on", &[("Ann", 0)]), Held::new(true));
+        let decided = check(
+            &mut State {
+                people: &strict.people,
+                recent: &mut strict.recent,
+                held: &mut strict.held,
+                takeover: &mut strict.takeover,
+                known: &mut strict.known,
+                mismatch: &mut strict.mismatch,
+            },
+            Check {
+                print: Some(&at_042),
+                near: near("f1"),
+                now: Instant::now(),
+                takeover_score: false,
+                bars: Bars::of(true),
+            },
+            |_| None,
+        );
+        assert_eq!(decided.path(), Path::LetGo);
+        assert_eq!(strict.name(), None);
+        // The switch's values, and today's off.
+        assert_eq!(
+            (Bars::STRICT.same, Bars::STRICT.rematch),
+            (0.45, who::REMATCH_LIKENESS)
+        );
+        assert_eq!(Bars::of(false), Bars::PRODUCT);
+        assert_eq!(Gate::of(true).below, STRICT_HOLD);
+        assert_eq!(Gate::of(false), Gate::PRODUCT);
+        assert_eq!(
+            Gate {
+                below: Gate::PRODUCT.below,
+                ..Gate::of(true)
+            },
+            Gate::PRODUCT
+        );
     }
 
     #[test]
