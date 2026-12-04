@@ -365,6 +365,8 @@ impl ReachMap {
     }
 
     /// A lamp's pose (its own counts) in the map's counts: the frame's offset taken off.
+    /// The shoulder, elbow and pitch only: a [`Turn`]'s roll and yaw are passed in lamp counts, right while the frame's offset
+    /// has no roll or yaw part, as every map's has today (the Reviewer-lead's P3 on #9299).
     pub fn to_map_counts(&self, lamp: Pose) -> Pose {
         Pose {
             shoulder: lamp.shoulder - self.offset.shoulder,
