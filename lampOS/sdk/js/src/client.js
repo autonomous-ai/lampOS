@@ -75,6 +75,14 @@ export const AGENT_SOCKET = '/run/lampos-agent/agent.sock';
 // An installed app's socket (#7415): the lamp makes one for each Store app and names it in the app's own
 // `LAMP_APP_SOCKET`; the kernel's word on who connects is the trust, so no pairing, key or token.
 export const APP_SOCKET = '/run/lampos-apps/apps.sock';
+
+// The id lamp-control gives a connection named by `text`: `c_` and 16 hex of its SHA-256.
+const namedClient = (text) => `c_${createHash('sha256').update(text).digest('hex').slice(0, 16)}`;
+// An installed app's client id, as lamp-control makes it from the app's name (app_socket.rs `app_client`): what its
+// `app/<id>/` bus topics are named with.
+export const appClient = (name) => namedClient(`app:${name}`);
+// A skill run's client id, as lamp-control makes it from the run (runs.rs `run_client`).
+export const runClient = (run) => namedClient(`skill-run:${run}`);
 // What an app's panel takes (lamp-control checks them again).
 const PANEL_TITLE_MAX = 40;
 const PANEL_LINES_MAX = 6;
@@ -494,6 +502,9 @@ export class Lamp {
     // Whether the lamp sends this app the model's tool calls (`app.call`): an app socket's hello says `tools: true` only
     // with LAMP_APP_TOOLS on (#8406); false otherwise, and from a lamp built before it.
     this.tools = hello.tools === true;
+    // This connection's client id, the one lamp-control names its `app/<id>/` bus topics with: a pairing's own id
+    // (set by `connect`), an app's or a run's as the lamp makes it from its name; null for the local agent.
+    this.clientId = hello.client ?? (this.app !== null ? appClient(this.app) : this.run !== null ? runClient(this.run) : null);
     this.nextId = 1;
     // The hand this connection's head follows, if any (`followHand`).
     this.following = null;
@@ -656,7 +667,9 @@ export class Lamp {
       reply = await next();
     } catch (error) { ws.close(); throw error; }
     if (!reply.ok) { ws.close(); throw fromReply(reply.error); }
-    return new Lamp(ws, welcome, reply, frames);
+    const connection = new Lamp(ws, welcome, reply, frames);
+    if (!local) connection.clientId = reply.client ?? pairing.client;
+    return connection;
   }
 
   /**

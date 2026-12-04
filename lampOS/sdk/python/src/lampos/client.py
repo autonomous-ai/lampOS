@@ -168,6 +168,24 @@ AGENT_SOCKET_ENV = "LAMPOS_AGENT_SOCKET"
 # environment; the kernel's word on who connects is the trust, so there is no pairing, key or token.
 APP_SOCKET_ENV = "LAMP_APP_SOCKET"
 APP_SOCKET = "/run/lampos-apps/apps.sock"
+
+
+def _named_client(text: str) -> str:
+    """The id lamp-control gives a connection named by `text`: `c_` and 16 hex of its SHA-256."""
+    return "c_" + hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def app_client(name: str) -> str:
+    """An installed app's client id, as lamp-control makes it from the app's name (app_socket.rs `app_client`):
+    what its `app/<id>/` bus topics are named with."""
+    return _named_client(f"app:{name}")
+
+
+def run_client(run: str) -> str:
+    """A skill run's client id, as lamp-control makes it from the run (runs.rs `run_client`)."""
+    return _named_client(f"skill-run:{run}")
+
+
 # What an app's panel takes (lamp-control checks them again).
 PANEL_TITLE_MAX, PANEL_LINES_MAX, PANEL_LINE_MAX = 40, 6, 80
 # How long an app's context line lasts unless it says (`context`): a minute. The lamp judges the line and its time

@@ -194,8 +194,9 @@ def connect(host: str, port: int = DEFAULT_PORT, *, timeout: float = 5.0) -> Lam
 class Lamp:
     """A connection to one lamp's bridge. Use it in a ``with`` block, or close() it when done."""
 
-    def __init__(self, url: str, *, timeout: float = 5.0, ws: Any = None) -> None:
+    def __init__(self, url: str, *, timeout: float = 5.0, ws: Any = None, client_id: str | None = None) -> None:
         self.url = url
+        self._client_id = client_id
         self._cond = threading.Condition()  # guards the state below; notified on every change
         self._open = True
         self._closing = False
@@ -302,6 +303,13 @@ class Lamp:
         """Whether this connection has ended, closed here or lost."""
         with self._cond:
             return not self._open
+
+    @property
+    def client_id(self) -> str | None:
+        """This connection's client id (``c_`` and 16 hex): what the lamp names its own topics with, so
+        ``f"app/{lamp.client_id}/..."`` is this program's. A pairing's own id, or an app's as the lamp makes it from
+        its name; None where it can't be known (a bridge reached without the door, ``connect(host)``)."""
+        return self._client_id
 
     @property
     def protocol(self) -> str:

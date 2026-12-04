@@ -375,6 +375,11 @@ def test_a_second_listener_and_a_callback_get_the_kept_value_first(bridge, conn)
     assert bridge.count("subscribe") == 1
 
 
+def test_a_bridge_reached_without_the_door_has_no_client_id(conn):
+    # connect(host) speaks to a bridge with no pairing: the door names no app/<id>/ for it.
+    assert conn.client_id is None
+
+
 def test_a_latest_topic_that_goes_and_comes_back_empty_gives_a_new_listener_nothing_old(bridge, conn):
     # The Reviewer's second HOLD on #9545 (the JS client kept the old value): the kept value goes with the
     # topic's channel, so a topic back again gives a later listener only what it says from then on.

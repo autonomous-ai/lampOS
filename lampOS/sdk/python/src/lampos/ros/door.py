@@ -139,7 +139,7 @@ def open_door(lamp: str | None = None, *, host: str | None = None, port: int | N
         if not answer.get("ok"):
             raise from_reply(answer.get("error", {}))
         _switch(ws, timeout)
-        return client.Lamp(f"wss://{where}:{number}", timeout=timeout, ws=ws)
+        return client.Lamp(f"wss://{where}:{number}", timeout=timeout, ws=ws, client_id=answer.get("client") or pairing.client)
     except BaseException:
         ws.close()
         raise
@@ -159,7 +159,9 @@ def open_app(path: str | None = None, *, timeout: float = 5.0) -> client.Lamp:
         if not answer.get("ok"):
             raise from_reply(answer.get("error", {}))
         _switch(ws, timeout)
-        return client.Lamp(f"unix:{path}", timeout=timeout, ws=ws)
+        app = answer.get("app")
+        said = answer.get("client") or (door.app_client(app) if isinstance(app, str) and app else None)
+        return client.Lamp(f"unix:{path}", timeout=timeout, ws=ws, client_id=said)
     except BaseException:
         ws.close()
         raise

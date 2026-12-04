@@ -414,3 +414,43 @@ def test_ros_a_kept_demo_value_is_still_there_after_the_lamp_turns_private(tmp_p
                 await asyncio.to_thread(ws.close)
 
     run(go())
+
+
+def test_ros_client_id_is_the_pairings_own_and_names_its_app_topics(tmp_path):
+    """`lamp.client_id`: the id the door names this connection's own `app/<id>/` with, so a program can build its
+    own topic names from it."""
+
+    async def go():
+        async with FakeLamp(ros=True, grants=["bus"]) as fake:
+            mine, me = await _pairing(fake, tmp_path / "a")
+            theirs, other = await _pairing(fake, tmp_path / "b")
+            conn = await asyncio.to_thread(door.open_door, None, host=fake.host, port=fake.port, keyring=mine)
+            try:
+                assert conn.client_id == me
+                topic = f"app/{conn.client_id}/state"
+                await asyncio.to_thread(conn.publish, topic, {"n": 1}, latest=True)
+                await _eventually(lambda: fake.ros_bridge.kept.get(topic) == {"n": 1})
+                assert topic not in await _topics_now(fake, theirs)
+            finally:
+                await asyncio.to_thread(conn.close)
+
+    run(go())
+
+
+def test_ros_an_apps_client_id_is_lamp_controls_for_its_name(tmp_path):
+    """On the app socket the door names the app `c_` and 16 hex of the SHA-256 of `app:<name>` (app_socket.rs);
+    `lamp.client_id` is that, and its `app/<id>/` is taken."""
+    from lampos.client import app_client
+
+    async def go():
+        async with FakeLamp(ros=True, app=True, app_grants=["speak", "bus"]) as fake:
+            conn = await asyncio.to_thread(door.open_app, fake.app_path)
+            try:
+                assert conn.client_id == app_client("fake-app") == "c_15c2e33084c090f8"
+                topic = f"app/{conn.client_id}/count"
+                await asyncio.to_thread(conn.publish, topic, {"n": 1}, latest=True)
+                await _eventually(lambda: fake.ros_bridge.kept.get(topic) == {"n": 1})
+            finally:
+                await asyncio.to_thread(conn.close)
+
+    run(go())

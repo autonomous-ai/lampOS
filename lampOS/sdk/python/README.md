@@ -602,7 +602,7 @@ for presence in lamp.listen("room/presence", seconds=30):
 print(lamp.latest("light/state"))                # the kept value of a topic that keeps one, else None
 lamp.call("voice/say", {"text": "Hello"})        # {"outcome": "spoken"}
 glow = lamp.light("warm", 3, seconds=5)          # the ring, given back by glow.release()
-lamp.publish("app/mine/count", {"n": 1}, latest=True)   # your own topics are app/<id>/... or demo/...
+lamp.publish(f"app/{lamp.client_id}/count", {"n": 1}, latest=True)   # your own topics are app/<id>/... or demo/...
 lamp.flush()
 lamp.close()
 ```
@@ -613,6 +613,7 @@ The calls (each module function acts on the first connection `connect()` made; `
 - `topics()`, `services()`: what this pairing may use now.
 - `listen(topic, *, seconds=None, timeout=None, queue_size=100)`: an iterator of the topic's messages, oldest first, a `with` block closes it. A topic that keeps its value gives it first; an event topic only what comes after. `subscribe(topic, fn, *, queue_size=100, timeout=None)`: `fn(message)` on a thread of its own; `latest(topic, *, timeout=1.0)`: the kept value, or `None`.
 - `publish(topic, msg, *, latest=False)`: queued, in order, only under `app/<id>/` or `demo/`; `flush(*, timeout=10.0)` waits until it has gone out. A message is at most 16384 bytes as JSON: a larger one is a `ValueError` before it is sent. The protocol never confirms a message: one the lamp refuses comes back as a status on the `lamp` logger (`lamp pub` fails on any, with the lamp's words).
+- `lamp.client_id`: this connection's id (`c_` and 16 hex), the `<id>` of your own `app/<id>/` topics: build their names from it, `f"app/{lamp.client_id}/state"`. A pairing's own id, or an installed app's as the lamp makes it from its name; `None` on a bridge reached without the door.
 - `call(service, request=None, *, timeout=30.0)`: the answer. `say(text, *, retries=1, timeout)`, `think_fast(prompt, system=None, *, persona=True, timeout=30.0)`, `think_slow(task, on_step=None, timeout=600.0, on_state=None, *, wait=True)` (`SlowTask` with `wait=False`).
 - `light(colour, level, seconds=None, *, source=None, priority="skill", wait=True)`: the ring, held as a `Glow` (`release()`); `COLOURS` lists the colours. `move(frames, step_ms=600, name=None, *, wait=True, timeout=30.0, priority=None, source=None)` plays frames of five joints; `gesture(name, *, wait=True, timeout=30.0, priority=None, source=None)`; `GESTURES`, `MOVE_JOINTS`, `move_counts(frames)`.
 - Errors, all `LampError`: `NotConnected`, `Timeout`, `UnknownTopic`, `UnknownService`, `ServiceError`.

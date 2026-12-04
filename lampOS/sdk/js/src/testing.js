@@ -28,6 +28,10 @@ const LAMP_WORDS = ['timeout', 'too_long', 'busy', 'private', 'stopped', 'unknow
 import { HELLO, b64, pinOf, proof, unb64 } from './keys.js';
 import { LAMP_FARTHEST, MOVE_FARTHEST, MOVE_FRAMES_MIN, MOVE_STEP_MS, moveWhy } from './moves.js';
 
+// The id lamp-control gives an app's or a skill run's connection: `c_` and 16 hex of the SHA-256 of `app:<name>` or
+// `skill-run:<run>` (app_socket.rs, runs.rs). Written here apart from the client's own, so the two check each other.
+const doorClient = (text) => `c_${createHash('sha256').update(text).digest('hex').slice(0, 16)}`;
+
 // As lamp-control stamps it (server.rs `rfc3339_utc`): UTC, to the second, ending `Z`.
 const now = () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
 
@@ -641,7 +645,7 @@ export class FakeLamp {
   // The run ended: its token is no good and its connections close, saying why.
   endRun(run) {
     for (const [token, held] of [...this.tokens]) if (held.run === run) this.tokens.delete(token);
-    for (const [ws, client] of [...this.clientOf]) if (this.localWs.has(ws) && client === `t_${run}`) ws.close(1000, 'the run ended');
+    for (const [ws, client] of [...this.clientOf]) if (this.localWs.has(ws) && client === doorClient(`skill-run:${run}`)) ws.close(1000, 'the run ended');
   }
 
   // A `Lamp` paired with this fake and connected, for a test of your own
@@ -1297,7 +1301,7 @@ export class FakeLamp {
       ws.close();
       return null;
     }
-    const client = `app_${this.appName}`;
+    const client = doorClient(`app:${this.appName}`);
     this.clients.set(client, { key: Buffer.alloc(0), name: `app ${this.appName}`, grants: [...this.appGrants] });
     const limits = this.motionDone ? { ...LIMITS, motion_done: true } : LIMITS;
     this.ok(ws, request.id, { lamp: this.lamp, grants: [...this.appGrants], limits, app: this.appName, version: this.appVersion, ...(this.appTools ? { tools: true } : {}) });
@@ -1324,7 +1328,7 @@ export class FakeLamp {
       ws.close();
       return null;
     }
-    const client = `t_${held.run}`;
+    const client = doorClient(`skill-run:${held.run}`);
     this.clients.set(client, { key: Buffer.alloc(0), name: `skill (run ${held.run})`, grants: held.grants });
     const limits = this.motionDone ? { ...LIMITS, motion_done: true } : LIMITS;
     this.ok(ws, request.id, { lamp: this.lamp, grants: held.grants, limits, run: held.run, skill: held.skill });

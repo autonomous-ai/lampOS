@@ -94,6 +94,13 @@ SPEAKER_PRIVATE = "the lamp is private"
 SPEAKER_MUTED = "the lamp is muted"
 
 
+def _door_client(text: str) -> str:
+    """The id lamp-control gives an app's or a skill run's connection: ``c_`` and 16 hex of the SHA-256 of
+    ``app:<name>`` or ``skill-run:<run>`` (app_socket.rs, runs.rs). Written here apart from the client's own, so the
+    two check each other."""
+    return "c_" + hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
 def tone_block(sequence: int, hz: float = 440.0, level: int = 1000) -> bytes:
     """Block `sequence` of a quiet tone, as signed 16-bit little-endian
     samples: 640 bytes, continuous from one block to the next."""
@@ -1442,7 +1449,7 @@ class FakeLamp:
         """The run ended: its token is no good and its connections close, saying why."""
         for token in [t for t, held in self.tokens.items() if held["run"] == run]:
             self.tokens.pop(token)
-        for ws in [ws for ws in list(self._connections) if self._client_of.get(id(ws), "").endswith(f"_{run}")]:
+        for ws in [ws for ws in list(self._connections) if self._client_of.get(id(ws)) == _door_client(f"skill-run:{run}")]:
             await ws.close(1000, "the run ended")
 
     async def _serve_local(self, ws: ServerConnection) -> None:
@@ -1607,7 +1614,7 @@ class FakeLamp:
             await self._refuse(ws, request["id"], "bad_request", "on this socket hello is client c_0 and a zero sig, no token")
             await ws.close()
             return None
-        client = f"app_{self.app_name}"
+        client = _door_client(f"app:{self.app_name}")
         self.clients[client] = {"key": b"", "name": f"app {self.app_name}", "grants": list(self.app_grants)}
         limits = {**LIMITS, "motion_done": True} if self.motion_done else LIMITS
         said: dict[str, Any] = {"app": self.app_name, "version": self.app_version}
@@ -1633,7 +1640,7 @@ class FakeLamp:
             await self._refuse(ws, request["id"], "no_grant", "no token for this run")
             await ws.close()
             return None
-        client = f"t_{held['run']}"
+        client = _door_client(f"skill-run:{held['run']}")
         self.clients[client] = {"key": b"", "name": f"skill (run {held['run']})", "grants": held["grants"]}
         limits = {**LIMITS, "motion_done": True} if self.motion_done else LIMITS
         await self._ok(ws, request["id"], lamp=self.lamp, grants=held["grants"], limits=limits, run=held["run"], skill=held["skill"])
