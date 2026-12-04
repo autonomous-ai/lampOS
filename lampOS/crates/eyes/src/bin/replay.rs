@@ -45,7 +45,8 @@ from this process's environment, as the eyes read them. --gate turns LAMP_FACE_M
 on with other limits than the product's, for tuning: after=K,below=L,score=S,eyes=PX,turn=DEG,
 tilt=DEG,any=N (the slow rule's count, 0 never),anyscore=S (its score floor), each optional. --bars sets other bars than the product's, for tuning: same=L (a match,
 0.363), rematch=L (T7's, 0.30), hold=L (a miss still like them, and the mismatch's bar, 0.30),
-sticky=S (the sticky hold from the held face's last sighting, 30), each optional. --cache FILE
+sticky=S (the sticky hold from the held face's last sighting, 30), each optional, over
+LAMP_FACE_STRICT_MATCH's when the unit turns that on. --cache FILE
 keeps each look's faces and the near face's print at a check (owner-only; prints are a
 person's): read when it is there, so detection and recognition run once per recording, written
 when it is not. Writes looks.jsonl, one line per look in the recording's format,
@@ -78,6 +79,8 @@ struct Switches {
     speaking: bool,
     /// `LAMP_FACE_MISMATCH_LETS_GO` (`identity::Mismatch`).
     mismatch: bool,
+    /// `LAMP_FACE_STRICT_MATCH` (`identity::Bars::STRICT`).
+    strict: bool,
 }
 
 impl Switches {
@@ -102,6 +105,7 @@ impl Switches {
             takeover_score: on(who::TAKEOVER_SCORE_ENVIRONMENT),
             speaking: on(lamp_eyes::speaking::ENVIRONMENT),
             mismatch: on(identity::MISMATCH_ENVIRONMENT),
+            strict: on(identity::STRICT_ENVIRONMENT),
         }
     }
 
@@ -119,6 +123,7 @@ impl Switches {
             takeover_score: who::takeover_score_on(),
             speaking: lamp_eyes::speaking::from_environment().is_some(),
             mismatch: identity::Mismatch::from_environment().gate.is_some(),
+            strict: identity::strict_on(),
         }
     }
 
@@ -192,6 +197,19 @@ impl Default for Tuning {
             hold: None,
             sticky: None,
         }
+    }
+}
+
+/// The bars the replay decides at: `--bars` when given, else
+/// `LAMP_FACE_STRICT_MATCH`'s with the switch on, else the product's.
+fn resolved(switches: Switches, bars: Tuning) -> Tuning {
+    if bars != Tuning::default() || !switches.strict {
+        return bars;
+    }
+    Tuning {
+        bars: identity::Bars::STRICT,
+        hold: Some(identity::STRICT_HOLD),
+        sticky: None,
     }
 }
 
@@ -334,20 +352,21 @@ fn run(args: &[String]) -> Result<(), String> {
     let enrolled = enrolled_from(&looks);
     let written = out.join("looks.jsonl");
     let mut lines = BufWriter::new(private_file(&written)?);
+    let tuned = resolved(switches, options.bars);
     let gate = options
         .gate
         .or(switches.mismatch.then_some(identity::Gate::PRODUCT))
         .map(|gate| identity::Gate {
-            below: options.bars.hold.unwrap_or(gate.below),
+            below: tuned.hold.unwrap_or(gate.below),
             ..gate
         });
-    if options.bars != Tuning::default() {
-        eprintln!("lamp-eyes-replay: tuned {:?}", options.bars);
+    if tuned != Tuning::default() {
+        eprintln!("lamp-eyes-replay: bars {tuned:?}");
     }
     if let Some(gate) = gate {
         eprintln!("lamp-eyes-replay: LAMP_FACE_MISMATCH_LETS_GO on, {gate:?}");
     }
-    let mut replay = Replay::new(switches, gate, options.bars, &detector, &recogniser);
+    let mut replay = Replay::new(switches, gate, tuned, &detector, &recogniser);
     let cached = match &options.cache {
         Some(path) if path.exists() => Some(read_cache(path)?),
         _ => None,
@@ -830,6 +849,25 @@ mod tests {
         let unit = "Environment=LAMP_FACE_MISMATCH_LETS_GO=on\n";
         assert!(Switches::from_unit(unit).mismatch);
         assert!(!Switches::from_unit("").mismatch);
+    }
+
+    #[test]
+    fn the_strict_switch_sets_the_bars_unless_bars_are_given() {
+        let strict = Switches {
+            strict: true,
+            ..Switches::default()
+        };
+        let tuned = resolved(strict, Tuning::default());
+        assert_eq!(tuned.bars, identity::Bars::STRICT);
+        assert_eq!(tuned.hold, Some(identity::STRICT_HOLD));
+        assert_eq!(
+            resolved(Switches::default(), Tuning::default()),
+            Tuning::default()
+        );
+        let given = tuning("same=0.5").unwrap();
+        assert_eq!(resolved(strict, given), given);
+        let unit = "Environment=LAMP_FACE_STRICT_MATCH=on\n";
+        assert!(Switches::from_unit(unit).strict && !Switches::from_unit("").strict);
     }
 
     #[test]
