@@ -93,6 +93,12 @@ pub struct ShutdownWatch<'a> {
 /// `None`: no requests are watched (the reset alone).
 pub type Shutdown<'a> = Option<ShutdownWatch<'a>>;
 
+/// The reset pinhole's short press (`docs/setup.md`, "Setting the Wi-Fi
+/// again"): `Some` with [`lamp_msgs::SETUP_PRESS_SWITCH`] on, what opens
+/// setup's hotspot (handed to `lamp-setup recover`); `None` off, when a valid
+/// press is only logged.
+pub type SetupPress<'a> = Option<&'a mut dyn FnMut() -> io::Result<()>>;
+
 /// Watch `controls/touch` and act once on the first valid reset. With
 /// `enabled` false a valid reset is only reported, and watching goes on.
 /// `now` is the boot clock in microseconds. The first valid shutdown request
@@ -106,6 +112,7 @@ pub fn watch(
     now: impl Fn() -> u64,
     log: impl FnMut(&str),
     shutdown: Shutdown<'_>,
+    setup_press: SetupPress<'_>,
     mut act: impl FnMut() -> io::Result<()>,
 ) -> io::Result<Watched> {
     watch_with(
@@ -116,6 +123,7 @@ pub fn watch(
         now,
         log,
         shutdown,
+        setup_press,
         "reset button held 5 s: stopping the lamp and wiping the person's data",
         || act().map(|()| true),
     )
@@ -135,6 +143,7 @@ pub fn watch_refused(
     now: impl Fn() -> u64,
     log: impl FnMut(&str),
     shutdown: Shutdown<'_>,
+    setup_press: SetupPress<'_>,
     mut tell: impl FnMut(),
 ) -> io::Result<Watched> {
     watch_with(
@@ -145,6 +154,7 @@ pub fn watch_refused(
         now,
         log,
         shutdown,
+        setup_press,
         "reset button held 5 s: refused, the reset plan is a newer build's; nothing was wiped (update the lamp, then reset again)",
         || {
             tell();
@@ -214,6 +224,7 @@ fn watch_with(
     now: impl Fn() -> u64,
     mut log: impl FnMut(&str),
     mut shutdown: Shutdown<'_>,
+    mut setup_press: SetupPress<'_>,
     held: &str,
     mut act: impl FnMut() -> io::Result<bool>,
 ) -> io::Result<Watched> {
@@ -242,6 +253,30 @@ fn watch_with(
         let Ok(event) = message.parse::<TouchEvent>() else {
             continue;
         };
+        // The pinhole's short press: setup's hotspot, nothing wiped, and
+        // watching goes on.
+        if event.when_quiet == lamp_msgs::TouchIntent::OpenSetup {
+            match (
+                reset::accept_setup_press(&event, clock_id, now()),
+                setup_press.as_mut(),
+            ) {
+                (Err(why), _) => log(&format!("reset pinhole's short press passed over: {why}")),
+                (Ok(()), None) => log(&format!(
+                    "reset pinhole pressed 1 to 4 s: not acted on, {} is not on",
+                    lamp_msgs::SETUP_PRESS_SWITCH
+                )),
+                (Ok(()), Some(_)) if !enabled => {
+                    log("reset pinhole pressed 1 to 4 s: not acted on, --enable is not set")
+                }
+                (Ok(()), Some(open)) => {
+                    log("reset pinhole pressed 1 to 4 s: opening setup's hotspot, nothing wiped");
+                    if let Err(error) = open() {
+                        log(&format!("setup's hotspot was not asked for: {error}"));
+                    }
+                }
+            }
+            continue;
+        }
         match reset::accept(&event, clock_id, now()) {
             Ok(()) if enabled => {
                 log(held);

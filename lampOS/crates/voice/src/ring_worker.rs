@@ -119,9 +119,34 @@ const RESET_WARN_FROM_US: u64 = 2_000_000;
 /// ([`lamp_controls::touch::RESET_HOLD_US`]) it stays lit: let go now and
 /// the lamp resets. Let go before, the red goes and nothing happens.
 pub fn reset_warning(held: Option<u64>) -> Option<[lamp_ring::Rgb; PIXEL_COUNT]> {
-    let held = held.filter(|&held| held >= RESET_WARN_FROM_US)?;
+    reset_cue(held, false)
+}
+
+/// The reset pinhole's short press (`docs/setup.md`, "Setting the Wi-Fi
+/// again"): let go from 1 s and before 4 s, setup's hotspot opens. While it
+/// is held there the whole ring shows setup's own soft white
+/// ([`lamp_ring::setup::SetupLook::Waiting`], the hotspot's look), no colour
+/// of the reset's red, the shutdown's amber or the sleep's blue.
+pub fn setup_press_cue() -> [lamp_ring::Rgb; PIXEL_COUNT] {
+    [lamp_ring::setup::SetupLook::Waiting.colour(); PIXEL_COUNT]
+}
+
+/// [`reset_warning`], and with `setup_press` (its switch,
+/// [`lamp_msgs::SETUP_PRESS_SWITCH`], on) the press's window first: from 1 s
+/// to 4 s [`setup_press_cue`]; the red then blinks from 4 s, not 2 s, and
+/// stays lit from 5 s as before.
+pub fn reset_cue(held: Option<u64>, setup_press: bool) -> Option<[lamp_ring::Rgb; PIXEL_COUNT]> {
+    if setup_press && held.is_some_and(lamp_msgs::setup_press) {
+        return Some(setup_press_cue());
+    }
+    let from = if setup_press {
+        lamp_msgs::SETUP_PRESS_UNDER_US
+    } else {
+        RESET_WARN_FROM_US
+    };
+    let held = held.filter(|&held| held >= from)?;
     let lit = held >= lamp_controls::touch::RESET_HOLD_US
-        || ((held - RESET_WARN_FROM_US) / RESET_BLINK_US).is_multiple_of(2);
+        || ((held - from) / RESET_BLINK_US).is_multiple_of(2);
     Some(if lit {
         reset_warning_lit()
     } else {
@@ -716,6 +741,8 @@ fn service(
     // The shutdown's warning only with its switch (#3697); the button's
     // sleep cue whatever it is (#9208).
     let shutdown = lamp_msgs::shutdown_switched_on();
+    // The reset pinhole's short press and its cue only with its switch.
+    let setup_press = lamp_msgs::setup_press_switched_on();
     // How far the button's sleep cue has been said for this hold (#9208).
     let mut cue_said = 0u8;
     let mut light = light.map(|(light, begins)| {
@@ -900,9 +927,10 @@ fn service(
                         if let Some(line) = button_cue_line(&mut cue_said, pressed) {
                             say(line);
                         }
-                        let warning = warning(
+                        let warning = warning_with(
                             pressed.filter(|_| shutdown),
                             reset.as_mut().and_then(|reset| reset.tick(at)),
+                            setup_press,
                         );
                         // The sleep cue under the ring's hard cap only, past
                         // the ambient ceiling, to be seen in room light.
@@ -1025,9 +1053,10 @@ fn service(
             if let Some(line) = button_cue_line(&mut cue_said, pressed) {
                 say(line);
             }
-            let warning = warning(
+            let warning = warning_with(
                 pressed.filter(|_| shutdown),
                 reset.as_mut().and_then(|reset| reset.tick(at)),
+                setup_press,
             );
             // The sleep cue under the ring's hard cap only (as above).
             let (warning, ceiling) = match (warning, pressed.and_then(sleep_cue)) {
@@ -1168,8 +1197,19 @@ fn rest_wins(warning: Option<[lamp_ring::Rgb; PIXEL_COUNT]>, unplugging: bool) -
 /// [`reset_warning`] while the reset button is held (`reset`), else
 /// [`shutdown_warning`] while the primary button is held (`held`, as
 /// Controls last said) in the shutdown's window, or `None`.
+#[cfg(test)]
 fn warning(held: Option<u64>, reset: Option<u64>) -> Option<[lamp_ring::Rgb; PIXEL_COUNT]> {
-    reset_warning(reset).or_else(|| {
+    warning_with(held, reset, false)
+}
+
+/// [`warning`], the reset's cue with the setup press's switch as given
+/// ([`reset_cue`]).
+fn warning_with(
+    held: Option<u64>,
+    reset: Option<u64>,
+    setup_press: bool,
+) -> Option<[lamp_ring::Rgb; PIXEL_COUNT]> {
+    reset_cue(reset, setup_press).or_else(|| {
         held.filter(|&held| lamp_msgs::shutdown_hold(held))
             .map(|_| shutdown_warning())
     })
@@ -1935,6 +1975,33 @@ mod reset_warning_tests {
         ] {
             assert_eq!(warning(None, held), shown, "{held:?}");
         }
+    }
+
+    /// With the setup press's switch: setup's white from 1 s to 4 s, the red
+    /// blinking from 4 s and lit from 5 s; nothing under 1 s.
+    #[test]
+    fn with_the_setup_press_the_pinhole_shows_white_then_red() {
+        let white = setup_press_cue();
+        let red = reset_warning_lit();
+        let dark = [lamp_ring::Rgb::new(0, 0, 0); PIXEL_COUNT];
+        assert_ne!(white, red);
+        assert_ne!(white[0], SLEEP_CUE);
+        assert_ne!(white, shutdown_warning());
+        for (held, shown) in [
+            (Some(999_999), None),
+            (Some(1_000_000), Some(white)),
+            (Some(2_500_000), Some(white)),
+            (Some(3_999_999), Some(white)),
+            (Some(4_000_000), Some(red)),
+            (Some(4_500_000), Some(dark)),
+            (Some(5_000_000), Some(red)),
+            (Some(60_000_000), Some(red)),
+        ] {
+            assert_eq!(warning_with(None, held, true), shown, "{held:?}");
+        }
+        // Off, as before: the red from 2 s.
+        assert_eq!(warning_with(None, Some(2_000_000), false), Some(red));
+        assert_eq!(warning_with(None, Some(1_500_000), false), None);
     }
 
     /// Only one button is held at a time in practice; if both read held,
