@@ -15,16 +15,16 @@ use lamp_vision_eval::{
     agree::{self, Agreement},
     bands::{self, Bands},
     input::{Input, STOP},
-    labels::Labels,
+    labels::{self, Labels},
     looks::Look,
     read_jsonl,
-    score::{self, Score},
-    script::{self, Do, Event, Person, SCREEN, Script},
+    score::{self, Score, Seen},
+    script::{self, Do, Event, MOST_MINUTES, Person, SCREEN, Script},
 };
 
-const USAGE: &str = "lamp-vision-eval session --people ID:enrolled|stranger[:glasses],... [--day N] [--remember] [--script guided|solo] [--from STEP] [--who-socket PATH] [--out DIR]
-lamp-vision-eval score SESSION_DIR...
-lamp-vision-eval bands SESSION_DIR...
+const USAGE: &str = "lamp-vision-eval session --people ID:enrolled|stranger[:glasses],... [--day N] [--remember] [--script guided|solo|empty] [--minutes N] [--photo-minutes M] [--from STEP] [--who-socket PATH] [--out DIR]
+lamp-vision-eval score [--as-stamped] [--arrivals] SESSION_DIR...
+lamp-vision-eval bands [--as-stamped] SESSION_DIR...
 lamp-vision-eval agree SESSION_DIR [--replayed DIR]
 
 session runs the identity script (docs/vision-eval.md) beside an eyes recording (lamp-eyes
@@ -37,11 +37,17 @@ eyes remember only letters). --day says which day this is (1 by default; 2 for t
 day's light). Typing stop and Enter at any moment ends the session there; --from STEP, in a
 new recording with the same options, goes on from that step of the first person's script
 (asking them to sit down first when they would be seated). --script solo runs one person alone for about 20 minutes (docs/vision-eval.md, \"Alone at
-the lamp\"): they press Enter themselves, and a beep ends each countdown.
+the lamp\"): they press Enter themselves, and a beep ends each countdown. --script empty
+(\"Nobody at the lamp\") has the one person leave, then watches the empty desk for --minutes
+(60 by default), after --photo-minutes with a printed generated face alone on it if asked.
+Where the seat changes hands with a generated face, the seat is stamped empty from the step's
+start: the face goes up or down a few seconds before Enter.
 
 score reads each session folder's timeline.jsonl and looks.jsonl and prints the identity
-rubric for them together; bands prints the same-person and impostor likeness bands and the
-true and false accepts at each bar from 0.250 to 0.500. agree compares a replay of the session
+rubric for them together, with the seat empty from the start of each step where it changes
+hands with a generated face (--as-stamped: as the timeline says; --arrivals: each known
+person's arrival as the pictures time it); bands prints the same-person and impostor likeness
+bands and the true and false accepts at each bar from 0.250 to 0.500. agree compares a replay of the session
 (lamp-eyes-replay, in SESSION_DIR/replay unless --replayed names it) with what the lamp decided:
 per look within the session (faces, near face, likeness, path, name held) and per second (the
 answer score reads); the replay is trusted at 99 % of seconds or more.";
@@ -145,6 +151,14 @@ fn session(args: &[String]) -> Result<(), String> {
     let (mut people, mut day, mut remember) = (Vec::new(), 1, false);
     let mut who_socket = PathBuf::from("/run/lampos-eyes/who.sock");
     let (mut out, mut from, mut chosen) = (None, None, Script::Guided);
+    let (mut minutes, mut photo_minutes) = (None, None);
+    let read_minutes = |key: &str, value: &str| -> Result<u32, String> {
+        value
+            .parse::<u32>()
+            .ok()
+            .filter(|minutes| (1..=MOST_MINUTES).contains(minutes))
+            .ok_or_else(|| format!("{key} is a number of minutes from 1 to {MOST_MINUTES}"))
+    };
     let mut rest = args.iter();
     while let Some(key) = rest.next() {
         let mut value = || {
@@ -167,6 +181,8 @@ fn session(args: &[String]) -> Result<(), String> {
             "--who-socket" => who_socket = PathBuf::from(value()?),
             "--out" => out = Some(PathBuf::from(value()?)),
             "--script" => chosen = Script::parse(value()?)?,
+            "--minutes" => minutes = Some(read_minutes(key, value()?)?),
+            "--photo-minutes" => photo_minutes = Some(read_minutes(key, value()?)?),
             "--from" => {
                 from = Some(
                     value()?
@@ -180,8 +196,21 @@ fn session(args: &[String]) -> Result<(), String> {
     if people.is_empty() {
         return Err(format!("--people is required\n\n{USAGE}"));
     }
-    if chosen == Script::Solo && people.len() != 1 {
-        return Err("--script solo is for one person alone".to_owned());
+    match &mut chosen {
+        Script::Empty {
+            minutes: empty,
+            photo_minutes: photo,
+        } => {
+            *empty = minutes.unwrap_or(*empty);
+            *photo = photo_minutes;
+        }
+        _ if minutes.is_some() || photo_minutes.is_some() => {
+            return Err("--minutes and --photo-minutes are for --script empty".to_owned());
+        }
+        _ => {}
+    }
+    if chosen != Script::Guided && people.len() != 1 {
+        return Err("--script solo or empty is for one person".to_owned());
     }
     if let Some(from) = from {
         // Checked before anything is stamped.
@@ -236,6 +265,11 @@ fn session(args: &[String]) -> Result<(), String> {
                 step.say
             );
             timeline.step(person, step.name, step.tags)?;
+            if script::hands_over(&steps, index) {
+                // The generated face goes up or down before Enter: nobody's
+                // seat until then.
+                timeline.seat(None)?;
+            }
             let went_on = match step.action {
                 Do::Timed(seconds) => count_down(seconds, &input),
                 Do::Arrive | Do::Leave | Do::Screen => {
@@ -346,11 +380,7 @@ fn stopped(
          later, start a new recording and run the session with\n  --people {people} --day {day}{} \
          --from {step}{}",
         if remember { " --remember" } else { "" },
-        if chosen == Script::Solo {
-            " --script solo"
-        } else {
-            ""
-        }
+        chosen.args()
     );
     Ok(())
 }
@@ -386,30 +416,59 @@ fn ask_to_remember(socket: &Path, id: &str) -> String {
     asked().unwrap_or_else(|error| format!("{{\"error\":\"{error}\"}}"))
 }
 
-/// Read one session folder.
-fn read_session(folder: &Path) -> Result<(Labels, Vec<Look>), String> {
-    let events: Vec<Event> = read_jsonl(&folder.join("timeline.jsonl"))?;
+/// Read one session folder: its labels, with the seat empty from the start
+/// of each step where it changes hands with a generated face unless
+/// `as_stamped`, its looks, and how many such steps there were.
+fn read_session(folder: &Path, as_stamped: bool) -> Result<(Labels, Vec<Look>, usize), String> {
+    let mut events: Vec<Event> = read_jsonl(&folder.join("timeline.jsonl"))?;
     let looks: Vec<Look> = read_jsonl(&folder.join("looks.jsonl"))?;
+    let mut emptied = 0;
+    if !as_stamped {
+        (events, emptied) = labels::empty_hand_overs(&events);
+    }
     let labels =
         Labels::from_events(&events).map_err(|error| format!("{}: {error}", folder.display()))?;
-    Ok((labels, looks))
+    Ok((labels, looks, emptied))
 }
 
-fn score_command(folders: &[String]) -> Result<(), String> {
-    if folders.is_empty() {
+/// The options before the session folders, and the folders.
+fn options<'a>(args: &'a [String], known: &[&str]) -> Result<(Vec<&'a str>, &'a [String]), String> {
+    let folders = args
+        .iter()
+        .position(|arg| !arg.starts_with("--"))
+        .unwrap_or(args.len());
+    let flags: Vec<&str> = args[..folders].iter().map(String::as_str).collect();
+    if let Some(unknown) = flags.iter().find(|flag| !known.contains(flag)) {
+        return Err(format!("{unknown}: not known\n\n{USAGE}"));
+    }
+    if folders == args.len() {
         return Err(USAGE.to_owned());
     }
+    Ok((flags, &args[folders..]))
+}
+
+fn score_command(args: &[String]) -> Result<(), String> {
+    let (flags, folders) = options(args, &["--as-stamped", "--arrivals"])?;
+    let as_stamped = flags.contains(&"--as-stamped");
     let mut total = Score::default();
     for folder in folders {
-        let (labels, looks) = read_session(Path::new(folder))?;
+        let (labels, looks, emptied) = read_session(Path::new(folder), as_stamped)?;
         let scored = score::score(&labels, &looks);
         println!(
-            "{folder}: day {}, {} people, {} looks, {:.1} min",
+            "{folder}: day {}, {} people, {} looks, {:.1} min{}",
             labels.day,
             labels.people.len(),
             looks.len(),
-            (labels.end_ms - labels.start_ms) as f64 / 60_000.0
+            (labels.end_ms - labels.start_ms) as f64 / 60_000.0,
+            if as_stamped {
+                ", the seat as stamped".to_owned()
+            } else {
+                format!(", the seat empty from the start of {emptied} hand-over steps")
+            }
         );
+        if flags.contains(&"--arrivals") {
+            print_arrivals(&labels, &scored);
+        }
         total.add(&scored);
     }
     println!("\n| Row | Measured | Bar | Met |\n|---|---|---|---|");
@@ -424,13 +483,42 @@ fn score_command(folders: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-fn bands_command(folders: &[String]) -> Result<(), String> {
-    if folders.is_empty() {
-        return Err(USAGE.to_owned());
+/// Each known person's arrival: when they were stamped seated, and how the
+/// pictures time it.
+fn print_arrivals(labels: &Labels, scored: &Score) {
+    let at = |ms: u64| (ms.saturating_sub(labels.start_ms)) as f64 / 1_000.0;
+    for arrival in &scored.arrivals {
+        let seen = match arrival.seen {
+            Seen::Timed { start_ms, named } => format!(
+                "in view from {:+.1} s; {}",
+                at(start_ms) - at(arrival.at_ms),
+                named.map_or_else(
+                    || "never named".to_owned(),
+                    |named| format!("named {named:.1} s later")
+                )
+            ),
+            Seen::HeldThrough { start_ms } => format!(
+                "in view from {:+.1} s; the name held through",
+                at(start_ms) - at(arrival.at_ms)
+            ),
+            Seen::InView => "in view all the search: not timed".to_owned(),
+            Seen::Unseen => "never in view: not timed".to_owned(),
+            Seen::Enrolment => "enrolment: not timed".to_owned(),
+        };
+        println!(
+            "  {} sat at {:.1} s ({}): {seen}",
+            arrival.who,
+            at(arrival.at_ms),
+            arrival.step
+        );
     }
+}
+
+fn bands_command(args: &[String]) -> Result<(), String> {
+    let (flags, folders) = options(args, &["--as-stamped"])?;
     let mut total = Bands::default();
     for folder in folders {
-        let (labels, looks) = read_session(Path::new(folder))?;
+        let (labels, looks, _) = read_session(Path::new(folder), flags.contains(&"--as-stamped"))?;
         total.add(&bands::bands(&labels, &looks));
     }
     let show = |name: &str, values: &[f32]| match bands::quantiles(values) {
@@ -466,7 +554,7 @@ fn agree_command(args: &[String]) -> Result<(), String> {
         }
         _ => return Err(USAGE.to_owned()),
     };
-    let (labels, recorded) = read_session(&folder)?;
+    let (labels, recorded, _) = read_session(&folder, false)?;
     let replay: Vec<Look> = read_jsonl(&replayed.join("looks.jsonl"))?;
     let agreement = agree::agree(&labels, &recorded, &replay);
     print_agreement(&folder, &replayed, &agreement);
@@ -529,5 +617,25 @@ fn print_agreement(folder: &Path, replayed: &Path, agreement: &Agreement) {
             difference.recorded,
             difference.replayed
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn options_come_before_the_folders() {
+        let args: Vec<String> = ["--as-stamped", "--arrivals", "a", "b"]
+            .map(str::to_owned)
+            .into();
+        let (flags, folders) = options(&args, &["--as-stamped", "--arrivals"]).unwrap();
+        assert_eq!(flags, ["--as-stamped", "--arrivals"]);
+        assert_eq!(folders, ["a", "b"]);
+        // Bands takes no --arrivals; a folder is required.
+        assert!(options(&args, &["--as-stamped"]).is_err());
+        assert!(options(&args[..2], &["--as-stamped", "--arrivals"]).is_err());
+        let (flags, folders) = options(&args[2..], &[]).unwrap();
+        assert!(flags.is_empty() && folders.len() == 2);
     }
 }
