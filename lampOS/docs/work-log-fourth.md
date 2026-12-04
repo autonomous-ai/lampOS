@@ -1,3 +1,7 @@
+## 2026-12-04 — Read the organisers' minimum build
+
+READ-OK [#9602](https://github.com/autonomous-ai/lampOS/pull/9602) at 437ca665eb0e98d18518a88372b0110abcb5c1af, no row needed. One checklist line raises the minimum from 17897 to 17946. Downloaded and decoded the current lampos-stable manifest: sequence 17946, commit c3f1ad57a64e26f056f921209cc11ee6d87ab156. [Promotion run 47233968857](https://github.com/autonomous-ai/lampOS/actions/runs/47233968857) succeeded, updated at 2026-12-04 00:23:35 UTC (07:23 GMT+7); stable release notes include #9461 and #9564. Verified the release record only, not any lamp's installed version. No new tests, device access or blocker.
+
 ## 2026-12-04 — Read Linux kit test claim
 
 READ-OK [#9598](https://github.com/autonomous-ai/lampOS/pull/9598) at ceb80ebd5b3824de8a201b6172113b174c7efd54, no row needed. Read the one-line checklist diff and [run 47169110286](https://github.com/autonomous-ai/lampOS/actions/runs/47169110286) logs: Ubuntu 24.04 / Python 3.10.22 and 3.12.16 both succeed, each with library 484, tutorials 33, examples 114 plus 20 subtests, showcase 49. Suites use checkout source through PYTHONPATH; published 0.1.51 wheel CLI smoke separately passes sim/doctor/nod/publish/echo/Mirror on both. Windows and real-network Linux lm find remain unverified. No blocker; no new tests or device action for this evidence-only doc read.
