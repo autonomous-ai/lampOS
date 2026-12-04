@@ -16,7 +16,7 @@ Modes:
             (crates/npu/src/vip.rs `frame_shape`). Without this node an int16
             network's input is int16 fixed point (fl 7).
 
-Usage: make_inputmeta.py <mode> <lid> <dataset.txt> <out.yml>
+Usage: make_inputmeta.py <mode> <lid> <dataset.txt> <out.yml> [--mesh]
 """
 import sys
 
@@ -31,12 +31,9 @@ input_meta:
       dtype: float32
       sparse: false
       tensor_name:
-      layout: nchw
+      layout: {layout}
       shape:
-      - 1
-      - 3
-      - 256
-      - 320
+{shape}
       fitting: scale
       preprocess:
         reverse_channel: false
@@ -45,22 +42,22 @@ input_meta:
         - 0
         - 0
         scale:
-        - 1.0
-        - 1.0
-        - 1.0
+        - {scale}
+        - {scale}
+        - {scale}
         preproc_node_params:
           add_preproc_node: {add}
           preproc_type: {ptype}
 {converter}          preproc_image_size:
-          - 320
-          - 256
+          - {width}
+          - {height}
           preproc_crop:
             enable_preproc_crop: false
             crop_rect:
             - 0
             - 0
-            - 320
-            - 256
+            - {width}
+            - {height}
           preproc_perm:
           - 0
           - 1
@@ -78,15 +75,29 @@ CONVERTER = """          preproc_dtype_converter:
 
 
 def main():
-    mode, lid, dataset, out = sys.argv[1:5]
+    """`--mesh`: the cut Face Mesh V2's input instead, NCHW [1, 3, 256,
+    256], red, green, blue, scaled by 1/255 (the eyes' crop is value / 255);
+    its `interleaved-u8` mode adds an IMAGE_RGB pre-process node, so the .nb
+    takes the crop's bytes interleaved (HWC) and makes the planes itself."""
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    mesh = "--mesh" in sys.argv[1:]
+    mode, lid, dataset, out = args[:4]
+    if mesh:
+        shape = dict(layout="nchw", shape="      - 1\n      - 3\n      - 256\n      - 256",
+                     scale=repr(1 / 255), width=256, height=256)
+    else:
+        shape = dict(layout="nchw", shape="      - 1\n      - 3\n      - 256\n      - 320",
+                     scale="1.0", width=320, height=256)
     if mode == "plain":
         fields = dict(category="undefined", add="false", ptype="TENSOR", converter="")
     elif mode == "planar-u8":
         fields = dict(category="image", add="true", ptype="IMAGE_RGB888_PLANAR", converter=CONVERTER)
+    elif mode == "interleaved-u8":
+        fields = dict(category="image", add="true", ptype="IMAGE_RGB", converter=CONVERTER)
     else:
         sys.exit(f"unknown mode {mode}")
     with open(out, "w") as f:
-        f.write(TEMPLATE.format(lid=lid, dataset=dataset, **fields))
+        f.write(TEMPLATE.format(lid=lid, dataset=dataset, **fields, **shape))
 
 
 if __name__ == "__main__":
