@@ -3471,7 +3471,7 @@ mod tests {
             );
         }
         let dir = tempfile::tempdir().unwrap();
-        let dropin = dir.path().join("50-loudness-boost.conf");
+        let dropin = dir.path().join("zzz-loudness-boost.conf");
         assert_eq!(speaker_boost_now(&dropin), json!({"on": false}));
         std::fs::write(&dropin, lamp_msgs::speaker_boost::DROPIN_TEXT).unwrap();
         assert_eq!(speaker_boost_now(&dropin), json!({"on": true}));

@@ -77,7 +77,7 @@ impl Root {
             auto_update_off: self.0.join("etc/auto-update-off"),
             speaker_boost_dropin: self
                 .0
-                .join("etc/lamp-cmedia-speaker.service.d/50-loudness-boost.conf"),
+                .join("etc/lamp-cmedia-speaker.service.d/zzz-loudness-boost.conf"),
             consent: self.0.join("var/consent"),
             privacy_light: self.0.join("var/light/privacy.json"),
             web_start: vec![],

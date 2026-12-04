@@ -2075,19 +2075,20 @@ pub mod speaker_boost {
     pub const ENVIRONMENT: &str = "LAMP_SPEAKER_BOOST";
     /// The unit whose pin the drop-in raises.
     pub const UNIT: &str = "lamp-cmedia-speaker.service";
-    /// The drop-in. Named to sort before the factory's
-    /// `zz-factory-speaker.conf`, whose `ExecStart=` clears it: a lamp the
-    /// factory set louder keeps the factory's level, so the boost never
-    /// makes a lamp quieter.
+    /// The drop-in. Named to sort after the factory's
+    /// `zz-factory-speaker.conf`, whose `ExecStart=` would clear a pin
+    /// before it: its pin runs last on every lamp, the factory's too, and
+    /// at the card's top it never makes a lamp quieter.
     pub const DROPIN: &str =
-        "/etc/systemd/system/lamp-cmedia-speaker.service.d/50-loudness-boost.conf";
-    /// The hardware level while boosted: 75 % of the card's range, -9 dB,
-    /// the level `factory-run.sh` set from 3 to 23 Nov, against the image's
-    /// step 9 (-28 dB). To be measured on a lamp before it is a default.
-    pub const LEVEL: &str = "75%";
+        "/etc/systemd/system/lamp-cmedia-speaker.service.d/zzz-loudness-boost.conf";
+    /// The hardware level while boosted: the card's top, 100 % (0 dB),
+    /// against the image's step 9 (-28 dB) and the factory's 75 % (-9 dB):
+    /// most lamps already carry the factory's, so anything less raises
+    /// nothing there. To be heard on a lamp before it is a default.
+    pub const LEVEL: &str = "100%";
     /// What the drop-in holds, exactly: one more `ExecStart`, run after the
     /// image's pin and its first open of the speaker.
-    pub const DROPIN_TEXT: &str = "# The owner's Loudness boost (the app's Advanced): removed when it is off.\n[Service]\nExecStart=/usr/bin/amixer -q -c device_cmedia sset Speaker 75%\n";
+    pub const DROPIN_TEXT: &str = "# The owner's Loudness boost (the app's Advanced): removed when it is off.\n[Service]\nExecStart=/usr/bin/amixer -q -c device_cmedia sset Speaker 100%\n";
 }
 
 /// A round under way (#5473): when it began (its `checking`), when the step
@@ -2935,7 +2936,7 @@ pub fn logging_topics() -> Vec<(&'static str, Declaration)> {
 #[cfg(test)]
 mod tests {
     /// The boost's drop-in adds one pin at its level, after the image's,
-    /// and sorts before the factory's drop-in, which clears it.
+    /// and sorts after the factory's drop-in, so its pin runs last.
     #[test]
     fn the_loudness_boost_adds_one_pin_at_its_level_before_the_factorys() {
         use super::speaker_boost::{DROPIN, DROPIN_TEXT, LEVEL, UNIT};
@@ -2952,7 +2953,7 @@ mod tests {
         );
         assert!(DROPIN.starts_with(&format!("/etc/systemd/system/{UNIT}.d/")));
         let name = DROPIN.rsplit('/').next().unwrap();
-        assert!(name < "zz-factory-speaker.conf");
+        assert!(name > "zz-factory-speaker.conf");
     }
 
     #[test]
