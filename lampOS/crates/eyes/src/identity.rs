@@ -58,11 +58,23 @@ pub struct Near<'a> {
     pub turned_deg: Option<f32>,
     /// How far the eye line tilts from level, in degrees, either way.
     pub tilted_deg: Option<f32>,
+    /// Whether its box reaches the picture's edge, the face cut off there.
+    pub at_edge: bool,
 }
 
-/// The near face `face`, on passing id `id`, as the decision reads it: the
-/// look loop and the replay both make it here.
-pub fn near<'a>(face: &Face, id: Option<&'a str>) -> Near<'a> {
+/// How near a box may come to the picture's edge, in its pixels, and still
+/// count as whole ([`Near::at_edge`]).
+pub const EDGE_PX: f32 = 1.0;
+
+/// The near face `face`, on passing id `id`, in a picture `filled` large
+/// (`Picture::filled`), as the decision reads it: the look loop and the
+/// replay both make it here.
+pub fn near<'a>(face: &Face, filled: (usize, usize), id: Option<&'a str>) -> Near<'a> {
+    let (wide, tall) = (filled.0 as f32, filled.1 as f32);
+    let at_edge = face.x <= EDGE_PX
+        || face.y <= EDGE_PX
+        || face.x + face.width >= wide - EDGE_PX
+        || face.y + face.height >= tall - EDGE_PX;
     let ((ax, ay), (bx, by)) = (face.marks[0], face.marks[1]);
     let (across, down) = (bx - ax, by - ay);
     let eyes_px = across.hypot(down);
@@ -85,6 +97,7 @@ pub fn near<'a>(face: &Face, id: Option<&'a str>) -> Near<'a> {
         eyes_px,
         turned_deg: facing::yaw_deg(&face.marks),
         tilted_deg,
+        at_edge,
     }
 }
 
@@ -93,8 +106,8 @@ pub fn near<'a>(face: &Face, id: Option<&'a str>) -> Near<'a> {
 /// counts neither for nor against that, and is decided as before.
 pub const MISMATCH_ENVIRONMENT: &str = "LAMP_FACE_MISMATCH_LETS_GO";
 
-/// What makes a print clear enough to count, and how many clear prints
-/// under the bar let the one held go.
+/// What makes a print clear enough to count, how many clear prints under
+/// the bar let the one held go, and how many prints under it of any score.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Gate {
     /// Clear prints in a row under [`Gate::below`], with no clear print at
@@ -108,6 +121,13 @@ pub struct Gate {
     pub least_eyes_px: f32,
     pub most_turned_deg: f32,
     pub most_tilted_deg: f32,
+    /// The slow rule: prints in a row under [`Gate::below`], clear or not,
+    /// with no counted print at or over it between, that let go (0: never).
+    /// A check with no print, a face cut off by the picture's edge
+    /// ([`Near::at_edge`]) or one the detector scored under
+    /// [`Gate::least_any_score`] counts neither way.
+    pub after_any: u32,
+    pub least_any_score: f32,
 }
 
 impl Gate {
@@ -124,11 +144,14 @@ impl Gate {
         least_eyes_px: 8.0,
         most_turned_deg: 30.0,
         most_tilted_deg: 10.0,
+        after_any: 6,
+        least_any_score: 0.70,
     };
 
     /// Whether the near face is seen well enough for its print to count.
     pub fn clear(&self, near: &Near<'_>) -> bool {
-        near.score >= self.least_score
+        !near.at_edge
+            && near.score >= self.least_score
             && near.eyes_px >= self.least_eyes_px
             && near
                 .turned_deg
@@ -144,7 +167,9 @@ impl Gate {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Mismatch {
     pub gate: Option<Gate>,
+    /// Clear prints under the bar in a row, and prints of any score.
     count: u32,
+    slow: u32,
     /// Whose run it is: a new name held starts it again.
     of: Option<String>,
 }
@@ -201,6 +226,9 @@ pub enum Path {
     /// Clear prints not like the one held, enough in a row: let go
     /// (`LAMP_FACE_MISMATCH_LETS_GO`).
     Mismatched,
+    /// Prints of any score not like the one held, [`Gate::after_any`] in a
+    /// row: let go (`LAMP_FACE_MISMATCH_LETS_GO`'s slow rule).
+    MismatchedSlow,
 }
 
 impl Path {
@@ -217,6 +245,7 @@ impl Path {
             Self::UnprintedUnsure => "unprinted_unsure",
             Self::Cleared => "cleared",
             Self::Mismatched => "mismatched",
+            Self::MismatchedSlow => "mismatched_slow",
         }
     }
 }
@@ -322,10 +351,8 @@ fn mismatched(state: &mut State<'_>, print: &[f32], near: Option<Near<'_>>) -> O
     let name = state.known.as_ref()?.0.clone();
     if state.mismatch.of.as_deref() != Some(name.as_str()) {
         state.mismatch.count = 0;
+        state.mismatch.slow = 0;
         state.mismatch.of = Some(name.clone());
-    }
-    if !near.is_some_and(|near| gate.clear(&near)) {
-        return None;
     }
     if state
         .people
@@ -335,26 +362,47 @@ fn mismatched(state: &mut State<'_>, print: &[f32], near: Option<Near<'_>>) -> O
         return None;
     }
     let likeness = state.people.likeness_to(&name, print)?;
+    let clear = near.is_some_and(|near| gate.clear(&near));
+    // The slow rule's prints: whole faces scored at least its floor. On the
+    // exam a face cut off at the picture's top gave 16 prints under 0.01 to
+    // 0.17 of the person held, scored 0.78 to 0.89.
+    let counted = near.is_some_and(|near| !near.at_edge && near.score >= gate.least_any_score);
+    // Like them: each run ends on a print it counts.
     if likeness >= gate.below {
-        state.mismatch.count = 0;
+        if counted {
+            state.mismatch.slow = 0;
+        }
+        if clear {
+            state.mismatch.count = 0;
+        }
         return None;
     }
-    state.mismatch.count += 1;
-    if state.mismatch.count < gate.after {
+    state.mismatch.slow += u32::from(counted);
+    state.mismatch.count += u32::from(clear);
+    let path = if clear && state.mismatch.count >= gate.after {
+        eprintln!(
+            "lamp-eyes: {} clear prints in a row under {} to the one held: let go (LAMP_FACE_MISMATCH_LETS_GO)",
+            gate.after, gate.below
+        );
+        Path::Mismatched
+    } else if gate.after_any > 0 && state.mismatch.slow >= gate.after_any {
+        eprintln!(
+            "lamp-eyes: {} prints in a row under {} to the one held, of any score: let go (LAMP_FACE_MISMATCH_LETS_GO)",
+            gate.after_any, gate.below
+        );
+        Path::MismatchedSlow
+    } else {
         return None;
-    }
-    eprintln!(
-        "lamp-eyes: {} clear prints in a row under {} to the one held: let go (LAMP_FACE_MISMATCH_LETS_GO)",
-        gate.after, gate.below
-    );
+    };
     state.held.let_go();
     state.takeover.reset();
     state.recent.clear();
     *state.known = None;
     state.mismatch.count = 0;
+    state.mismatch.slow = 0;
     state.mismatch.of = None;
     Some(Decision::Printed(Printed {
-        path: Path::Mismatched,
+        path,
         held: false,
         rematched: false,
         carried: false,
@@ -643,6 +691,7 @@ mod tests {
             eyes_px: 12.0,
             turned_deg: Some(10.0),
             tilted_deg: Some(3.0),
+            at_edge: false,
         })
     }
 
@@ -777,7 +826,7 @@ mod tests {
                 (128.0, 90.0),
             ],
         };
-        let seen = super::near(&face, Some("f1"));
+        let seen = super::near(&face, (320, 240), Some("f1"));
         assert_eq!((seen.center, seen.eyes_px), (120.0, 20.0));
         assert!(seen.turned_deg.unwrap() < 1.0 && seen.tilted_deg.unwrap() < 1e-3);
         assert!(Gate::PRODUCT.clear(&seen));
@@ -792,7 +841,13 @@ mod tests {
             ],
             ..face
         };
-        assert!(super::near(&swapped, None).tilted_deg.unwrap() < 1e-3);
+        assert!(super::near(&swapped, (320, 240), None).tilted_deg.unwrap() < 1e-3);
+        // A face at the picture's top is cut off there.
+        assert!(!seen.at_edge);
+        let cut = Face { y: 0.0, ..face };
+        assert!(super::near(&cut, (320, 240), None).at_edge);
+        let right = Face { x: 290.0, ..face };
+        assert!(super::near(&right, (320, 240), None).at_edge);
         for (unclear, why) in [
             (Near { score: 0.6, ..seen }, "score"),
             (
@@ -822,6 +877,13 @@ mod tests {
                     ..seen
                 },
                 "tilt",
+            ),
+            (
+                Near {
+                    at_edge: true,
+                    ..seen
+                },
+                "cut off at the edge",
             ),
         ] {
             assert!(!Gate::PRODUCT.clear(&unclear), "{why}");
@@ -961,6 +1023,86 @@ mod tests {
     }
 
     #[test]
+    fn prints_of_any_score_not_like_them_let_go_slowly() {
+        let mut lamp = Owned::new(
+            people("mismatch-slow", &[("Ann", 0)]),
+            Held::new(true).sticky(true).holds_on_id(true),
+        );
+        lamp.mismatch = Mismatch::new(Some(Gate {
+            after_any: 4,
+            ..gate(3)
+        }));
+        let start = Instant::now();
+        let at = |millis: u64| start + Duration::from_millis(millis);
+        lamp.check(Some(&print(0, 0.9)), near("f1"), at(0));
+        let paper = print(3, 1.0);
+        // A paper face the detector scores low: never clear, so the clear
+        // rule never counts it; three are held, as before.
+        for step in 1..=3 {
+            let decided = lamp.check(Some(&paper), dim("f1"), at(500 * step));
+            assert_eq!(decided.path(), Path::Held);
+        }
+        // A check with no print counts neither way, nor a face cut off by
+        // the picture's edge, nor one the detector scored under the floor.
+        assert_eq!(
+            lamp.check(None, near("f1"), at(2_000)).path(),
+            Path::UnprintedSure
+        );
+        let cut = near("f1").map(|near| Near {
+            at_edge: true,
+            ..near
+        });
+        let faint = near("f1").map(|near| Near { score: 0.5, ..near });
+        for (step, seen) in [(1, cut), (2, faint)] {
+            let decided = lamp.check(Some(&paper), seen, at(2_000 + 100 * step));
+            assert_ne!(decided.path(), Path::MismatchedSlow);
+        }
+        // The fourth print under the bar, of any score: let go.
+        let decided = lamp.check(Some(&paper), dim("f1"), at(2_500));
+        assert_eq!(decided.path(), Path::MismatchedSlow);
+        assert_eq!(lamp.name(), None);
+    }
+
+    #[test]
+    fn a_print_like_them_of_any_score_ends_the_slow_run() {
+        let mut lamp = Owned::new(
+            people("mismatch-slow-run", &[("Ann", 0)]),
+            Held::new(true).sticky(true).holds_on_id(true),
+        );
+        lamp.mismatch = Mismatch::new(Some(Gate {
+            after_any: 3,
+            ..gate(3)
+        }));
+        let start = Instant::now();
+        let at = |millis: u64| start + Duration::from_millis(millis);
+        lamp.check(Some(&print(0, 0.9)), near("f1"), at(0));
+        let paper = print(3, 1.0);
+        lamp.check(Some(&paper), dim("f1"), at(500));
+        lamp.check(Some(&paper), dim("f1"), at(1_000));
+        // Ann, poorly seen but like herself: the run starts again.
+        lamp.check(Some(&print(0, 0.5)), dim("f1"), at(1_500));
+        for step in 4..=5 {
+            let decided = lamp.check(Some(&paper), dim("f1"), at(500 * step));
+            assert_ne!(decided.path(), Path::MismatchedSlow);
+        }
+        assert_eq!(lamp.name(), Some("Ann"));
+        // Off (0): never.
+        let mut off = Owned::new(
+            people("mismatch-slow-off", &[("Ann", 0)]),
+            Held::new(true).sticky(true).holds_on_id(true),
+        );
+        off.mismatch = Mismatch::new(Some(Gate {
+            after_any: 0,
+            ..gate(3)
+        }));
+        off.check(Some(&print(0, 0.9)), near("f1"), at(0));
+        for step in 1..=10 {
+            off.check(Some(&paper), dim("f1"), at(500 * step));
+        }
+        assert_eq!(off.name(), Some("Ann"));
+    }
+
+    #[test]
     fn every_path_has_the_recordings_name() {
         let names: Vec<&str> = [
             Path::Away,
@@ -973,6 +1115,7 @@ mod tests {
             Path::UnprintedUnsure,
             Path::Cleared,
             Path::Mismatched,
+            Path::MismatchedSlow,
         ]
         .into_iter()
         .map(Path::as_str)
@@ -989,7 +1132,8 @@ mod tests {
                 "unprinted_sure",
                 "unprinted_unsure",
                 "cleared",
-                "mismatched"
+                "mismatched",
+                "mismatched_slow"
             ]
         );
         assert_eq!(
