@@ -1,30 +1,28 @@
-# One spell from 10:00, someone talking to the lamp from minute 28 to 35
-# (listening, then speaking), across minute 31.5: nothing while they talk.
-# The chance waits (`wait = "10m"`, #1089), and the lamp droops and dims at
-# the first reading after the talk, 35.5 minutes; the light is given back at
-# 99.5, a minute after the air went under 1,200. Was `quiet-while-talking`,
-# when a chance held back was spent.
+# One spell from 10:00; someone talks with the lamp from 17 minutes
+# (listening, then speaking from 17.5) until it rests at 23.5. The five
+# minutes come at 18, during the talk; it droops at the first reading 30 s
+# after the talk (24 minutes), within its `wait`.
 clock = "10:00"
 
 [[expect]]
-at = "2130s"
+at = "1440s"
 within = "30s"
 call = "body.gesture"
 args = { gesture = "sleepy" }
 
 [[expect]]
-at = "2130s"
+at = "1440s"
 within = "30s"
 call = "light"
 args = { dim = 1, until = "ends" }
 
 [[expect]]
-at = "2130s"
+at = "1440s"
 within = "30s"
 call = "say"
-args = { note = "The air at the desk has turned stuffy. In one short line, suggest letting some fresh air in, such as opening a window or a door." }
+args = { note = "The air at the desk has turned stuffy. Say so in one short, casual sentence, with at most one practical suggestion, such as letting some fresh air in; no numbers, units or sensor names." }
 
 [[expect]]
-at = "5970s"
+at = "6480s"
 within = "30s"
 call = "ends"

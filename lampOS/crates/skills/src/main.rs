@@ -8020,8 +8020,9 @@ mod tests {
         }
     }
 
-    /// The 14 wellbeing lines of #9053's gap are let pass behind the slide;
-    /// a skill in no `apart` group is not, and with the slide open none is.
+    /// The 14 wellbeing lines of #9053's gap, and the air's lines of #9608's
+    /// (Stuffy air's among them), are let pass behind the slide; a skill in
+    /// no `apart` group (Smoky air) is not, and with the slide open none is.
     #[test]
     fn the_wellbeing_lines_and_no_other_are_let_pass() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills");
@@ -8043,18 +8044,18 @@ mod tests {
         ];
         let skills = members
             .iter()
-            .chain(&["stuffy-air"])
+            .chain(&["stuffy-air", "smoky-air"])
             .map(|name| lamp_skills::load_with(&root.join(name), true).unwrap())
             .collect();
         let mut engine = Engine::new(skills, true);
         let closed = json!({"permitted": false});
         let open = json!({"permitted": true});
-        for name in members {
+        for name in members.iter().chain(&["stuffy-air"]) {
             assert!(!lets_pass(&mut engine, name, Some(&open)), "{name}");
             assert!(lets_pass(&mut engine, name, Some(&closed)), "{name}");
         }
-        // Stuffy air is outside the wellbeing lines (the owner, 30 Nov).
-        assert!(!lets_pass(&mut engine, "stuffy-air", Some(&closed)));
+        // Smoky air is in no gap: its alarm is never let pass.
+        assert!(!lets_pass(&mut engine, "smoky-air", Some(&closed)));
     }
 
     /// A told answer is text from the open web or the agent: the lamp asks
