@@ -123,7 +123,7 @@ pub struct Refused {
 }
 
 impl Refused {
-    fn new(code: &'static str, why: impl Into<String>, retry: Option<Duration>) -> Self {
+    pub(crate) fn new(code: &'static str, why: impl Into<String>, retry: Option<Duration>) -> Self {
         Self {
             code,
             why: why.into(),

@@ -1,15 +1,16 @@
 # The NPU service (`lamp-npu`)
 
 The lamp's NPU has one owner: `lamp-npu` (`crates/npu`), the only process that
-opens `/dev/vipcore`. Its first op is `pose`; the eyes' face models (YuNet,
-SFace) and later app models are meant to move onto the same service, so that
-two processes never fight over the NPU. Off unless `LAMP_NPU=on`
+opens `/dev/vipcore`. Its first op is `pose`; its second, `faces`, runs the
+eyes' face detector (YuNet) for lamp-eyes alone ("`faces`: the eyes' face
+detector", below). SFace and later app models are meant to move onto the same
+service, so that two processes never fight over the NPU. Off unless `LAMP_NPU=on`
 (switches.md), which the product units set (the first builder's DEFAULT-ON
 of 20 Nov). Built for #7415 on the first builder's ruling of 16:48 on
 19 Nov 2026 (`pose` first, App Only builds it, one owner of the NPU, `pose` on
 the camera grant, the model kept out of the repository) and the owner's
 decision on the model's delivery, with the first builder's four rules of 16:55.
-App Only, who built it, is off: the service is unowned (#7570).
+App Only, who built it, is off. The vision builder owns the service (#9348, `crates/npu` with `crates/eyes`).
 
 ## What it does
 
@@ -73,6 +74,80 @@ answered (`crates/npu/src/serve.rs`).
 
 `lamp-npu pose FILE.jpg` and `lamp-npu status` ask a running service from the
 lamp's own shell, through the same socket.
+
+## `faces`: the eyes' face detector (#8964, off unless set)
+
+YuNet (2023mar) on the NPU, for lamp-eyes' `LAMP_EYES_NPU` (eyes.md, "YuNet
+on the NPU"). `serve` runs it only with both `--faces-socket PATH` and
+`--faces-model PATH`; with neither, nothing of it runs and no second socket
+is made (one alone is refused at start). Not in the product unit: a lamp
+gets it from a drop-in that adds the two flags.
+
+- **A socket of its own.** One frame is 245,760 bytes, which in base64 is
+  past `npu.sock`'s line. So `faces` takes raw bytes on its own socket, for
+  example `/run/lampos-npu/faces.sock` in the unit's 0700 folder, mode 0600
+  (`crates/npu/src/faces.rs`).
+- **Only lamp-eyes.** A connection is taken only from
+  `lamp-eyes.service` run as the service's own user (`lampos`), as the
+  kernel names the connector (`SO_PEERCRED` and its pid's cgroup, as the
+  eyes' frame link checks lamp-seen). Any other is closed unanswered and
+  counted; the journal says the first and each hundredth.
+- **The model by path, pinned.** `--faces-model` names the converted model,
+  `yunet_2023mar_320x256_int16.nb`, 208,480 bytes, SHA-256
+  `b51681db39c65ca83d9ca0539713b66292011e8bac146affe692ed5610cae291`. The file
+  is checked against both at each load, before VIPLite reads it; another file
+  is never loaded, and is tried again after 30 s. No Store fetch and no
+  crop: the eyes' own picture goes in as it is. The model takes one u8
+  input, `[1, 3, 256, 320]`, planes of blue, green and red (OpenCV's order),
+  and `crop()` (which writes red, green, blue) never feeds it. A model of
+  any other input is refused at its load. How it is made and checked is in
+  `training/npu-yunet/README.md`. Like the pose model, it is not in the
+  image or the repository; for a lamp check it is copied by hand to
+  `/opt/lampOS/npu/models/`.
+- **Its own heat budget,** apart from apps' `pose`: at most one frame each
+  100 ms at `ok`, 250 ms at `warm` and 1 s at `hot` (`rate`, with
+  `retry_ms`). The eyes look at most four times a second with a face.
+- **Never while the lamp is private,** read from the bus as `pose` reads it,
+  at the ask and again after the run; a run that ends private is answered
+  `private` and its outputs dropped.
+- **Bounded.** The socket is served on one thread, one ask at a time, so one
+  frame is in flight at most; the net is held during a run, and an ask that
+  finds it held is `busy`, never queued. An asker has 500 ms for its line and
+  its frame. A run longer than 2 s has hung, and the watchdog ends the
+  process as for `pose`. The model is loaded when the service starts and
+  kept while it runs, so VIPLite's `vip_init` and `vip_destroy` pair on that
+  one thread.
+
+One ask per connection:
+
+- The ask: one line,
+  `{"op":"faces","width":320,"height":256,"layout":"bgr_planar","bytes":245760}`,
+  then exactly 245,760 bytes: the eyes' `Picture` planes as bytes.
+- The answer: one line,
+  `{"ok":true,"op":"faces","model":"b51681db39c6","ms":{"input","npu"},
+  "tensors":[{"dims":[1,C,H,W],"format":"i16","quant":{"dfp":FL}}…12],"bytes":N}`,
+  then exactly N bytes: the twelve output tensors one after another,
+  little-endian, in YuNet's order (cls, obj, bbox, kps, each at strides 8, 16
+  and 32; C is 1, 1, 4 and 10). A `quant` is `{"dfp":FL}` (`q / 2^FL`),
+  `{"affine":{"scale","zero"}}` or `null`. Or a refusal, one line
+  `{"ok":false,"code","why","retry_ms"?}` and nothing after it, `code` one of
+  `private`, `rate`, `busy`, `unavailable`, `bad_request`.
+- **Raw tensors, not faces,** so the eyes decode them with `faces::decode`,
+  the function their CPU detector's outputs go through. One decode (YuNet's
+  prior cells, score 0.6, NMS 0.3, the sanity checks) serves both paths,
+  and the service stays a runner that knows nothing of YuNet. The cost is
+  53,760 bytes back instead of a few hundred, well under a millisecond on a
+  local socket.
+
+Measured on lamp-6baf, 4 Dec, by `vpm_run` with the vision builder's pack of
+150 frames from a recorded session (the EVAL is on #8964): VIPLite took the
+NBG (made by ACUITY 6.30.22, NBG 0x00010020). It found all 129 faces the
+float model found, with no misses or extras, a mean box IoU of 0.9988
+(least 0.890), landmark drift of 0.020 px mean (1.87 px largest) and scores
+within 0.0005, in 1.8 ms p50 and 2.3 ms p95 on the NPU (2.0 and 2.6 ms wall).
+The uint8 conversion was faster (0.5 ms) but drifted 0.56 px mean and 4.49 px
+at most, so int16 is the one pinned. `faces` through lamp-npu has not yet run
+on a lamp.
 
 ## Models and heads
 
@@ -235,7 +310,8 @@ on `--models-host cdn.autonomous.ai` (Backend3's, 20 Nov): the pose model is
 read from `…/pose/VIP9000NANODI_PID0X1000003B/` (`lamp-model.json`,
 `lamp-model.sig`, `movenet_lightning_i16.nb`). With `LAMP_NPU` unset (a
 drop-in that clears it), `serve` idles and touches nothing: no socket, no
-file, no NPU, no network.
+file, no NPU, no network. It runs no `faces`: neither of that op's two flags
+is on its line.
 
 ## Measured
 

@@ -1,0 +1,175 @@
+# YuNet for the lamp's NPU (#8964)
+
+This folder converts the eyes' face detector to the network binary that
+lamp-npu's `faces` op runs. The detector is YuNet,
+`face_detection_yunet_2023mar.onnx` (232,589 bytes, SHA-256 `8f2383e4…52fa4`,
+MIT). The target is the A733's NPU, a VeriSilicon VIP9000 Nano that ACUITY
+names `VIP9000NANODI_PID0X1000003B`.
+
+The binary takes the eyes' fixed input: 320×256, B, G, R. Before the binary
+leaves the build machine, the recipe checks it against the float model.
+
+Nothing here runs on a lamp or ships in the image, and nothing in `crates/`
+depends on it. The Python makes no network call and holds no credential, and
+no picture is kept in the repository. That is the training exception in
+`docs/joining.md`. The scripts run on an x86-64 Linux host, not the office
+Mac, because ACUITY runs only on x86-64 Linux. Two shell steps download from
+the network: the toolkit itself, and the Python packages.
+
+## What it makes
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| `yunet_2023mar_320x256_int16.nb`, pinned by `lamp_npu::faces` | 208,480 | `b51681db39c65ca83d9ca0539713b66292011e8bac146affe692ed5610cae291` |
+| `yunet_2023mar_320x256_uint8.nb`, the 8-bit control (not used) | 134,536 | `537e65ceaba485fbe030bef16324c82d2ebdee686ad8a343238a287033b32fb3` |
+| `yunet_2023mar_320x256_cut.onnx`, the float graph converted | 230,644 | `a2eb38808c63e9ec2795097426402d4927cb0bde9415a95b130574da91ba0507` |
+
+Next to each `.nb` the recipe writes:
+- its `nbg_meta.json` and ACUITY `.quantize` table;
+- `<name>.tensors.json`: each tensor's shape, dtype, bytes, fixed-point `fl` or
+  affine scale and zero point, calibrated range and layout.
+
+It also writes `check_report.md` and `check_report.json`. None of these files
+is committed: the model is placed on a lamp by hand (`docs/npu.md`, "faces").
+
+**The input.** One u8 tensor `[1, 3, 256, 320]` with planes B, G, R and values
+0..255 as they are, which is the eyes' `Picture.planes` as bytes. The int16
+model gets its u8 input from a pass-through pre-process node. ACUITY's
+`add_preproc_node` with `IMAGE_RGB888_PLANAR`, `reverse_channel: false`,
+mean 0 and scale 1 keeps the planes in the order given. Without that node,
+the int16 network's input would be int16 with fl 7, which `vip.rs` refuses.
+
+**The outputs.** Twelve, in YuNet's order: cls, obj, bbox and kps at strides
+8, 16 and 32. Each is `[1, C, H, W]`, with C = 1, 1, 4 and 10. In the int16
+model all twelve are int16 dynamic fixed point, `q / 2^fl`:
+
+| Outputs | fl |
+|---|---|
+| cls, obj | 15 |
+| bbox at strides 8, 16, 32 | 13, 14, 13 |
+| kps at strides 8, 16, 32 | 12, 14, 12 |
+
+## The cut (`cut_yunet.py`)
+
+- **Fixed input.** The input is fixed at `[1, 3, 256, 320]`.
+- **No output reshaping.** The twelve output Transpose → Reshape chains are
+  removed, so the head convolutions come out in NCHW. The eyes reorder them
+  on the CPU before `faces::decode`.
+- **Sigmoids kept on the NPU.** The six Sigmoids that followed the Reshapes
+  are elementwise, so they move onto the convolutions and stay on the NPU. A
+  0..1 range quantises far better than logits.
+- **What is left:** Conv 53, Relu 15, Sigmoid 6, MaxPool 4, Resize 2 (nearest,
+  ×2) and Add 2.
+- **Check.** Reordered on the CPU, the cut graph's outputs equal the
+  original's at 320×256, with a largest difference of 0.
+
+## Calibration and check pictures (`make_set.py`)
+
+None of these pictures shows a real person:
+- **Faces:** generated ones, from a folder of `s0001.jpg`… (s0001–s0330
+  calibrate, s0341–s0410 are held out), shrunk to 512 px.
+- **Backgrounds:** public COCO desk pictures with no people, named
+  `obj-01`…`obj-45` and `nolook-01`…`nolook-13` as the look set names them.
+  Calibration uses 46 of them; the other 12 go with the held-out pictures.
+
+How each picture is made:
+- **Face size and count.** A face's box height is 10–35 % of the 256 rows,
+  measured with the float model on each source face. A picture has no face
+  10 % of the time, one face 80 %, and two faces 10 %.
+- **Variation.** Faces go anywhere in the frame. Each picture varies the
+  overall brightness (0.35–1.5×), the face's own brightness (0.8–1.2×), the
+  white balance (±15 %), noise, sometimes blur, and JPEG quality 55–95.
+- **Layout.** The pictures are laid out as `picture.rs` lays them out: a
+  320×240 frame with black rows 240–255.
+- **Counts.** 300 calibration pictures (seed 20261204) and 60 held-out
+  pictures (seed 4120612). The same seeds give the same bytes.
+
+## Run it
+
+On an x86-64 Linux host:
+
+```sh
+training/npu-yunet/convert_yunet.sh <work dir> face_detection_yunet_2023mar.onnx <faces dir> <backgrounds dir>
+```
+
+The host needs no root and no Docker daemon, and touches nothing outside the
+work dir. The script hides the GPUs and installs nothing system-wide. Each
+stage is skipped when its result is already there, so delete
+`<work dir>/work/run` to convert again. The stages, in order:
+
+1. **A contained environment.** `env.sh` points HOME, the caches and
+   `UDOCKER_DIR` into the work dir and sets `CUDA_VISIBLE_DEVICES` empty.
+   `acu.sh` runs the container with only its work folder and
+   `/dev/{null,zero,random,urandom}`.
+2. **A venv in the work dir.** udocker 1.3.17, numpy 2.5.5, OpenCV headless
+   5.1.0.95, onnx 1.23.2 and onnxruntime 1.32.0.
+3. **The toolkit** (`fetch_toolkit.sh`, then `setup_toolkit.sh`):
+   - **Source.** Allwinner's `docker_images_v2.0.x.zip`, from the public share
+     that Radxa's A733 guide links (`netstorage.allwinnertech.com:5001/sharing/Mh23BhPHq`).
+   - **Download.** One stream runs at 20–30 KB/s, so the archive is fetched
+     in parallel 8 MiB ranges, each with its own fresh share session.
+   - **Hashes.** The archive, 2,903,273,080 bytes, must have SHA-256
+     `d876a96a…e87e287`, and the inner zip `c804d08e…`. The 7.88 GB
+     docker-save TAR must have `7d150a62…`; it is hashed while it streams
+     into `udocker load`.
+   - **Container.** The image's layers are removed once the container
+     exists. Disk use peaks at about 16 GB (estimated) and is 7.4 GB after.
+   - **Image.** `ubuntu-npu:v2.0.10.2`: ACUITY 6.30.22, Vivante IDE 5.11.0,
+     NBG generator 0x00010020, Ubuntu 20.04 and Python 3.8.
+   - **Runtime.** Where unprivileged user namespaces are blocked (AppArmor),
+     udocker's PRoot mode P1 runs the image.
+   - **Licence.** Vivante's EULA allows use only. Never copy the archive,
+     the image or the toolkit anywhere else.
+4. **The cut** (`cut_yunet.py`).
+5. **The pictures** (`make_set.py`).
+6. **ACUITY import.** `pegasus import onnx`.
+7. **Quantise, simulate and export**, three ways:
+   - int16 dynamic fixed point, with the pre-process node;
+   - uint8 asymmetric affine, which already takes raw bytes (input scale 1.0,
+     zero point 0);
+   - int8 dynamic fixed point, simulated only.
+
+   All three calibrate with `--algorithm normal` on 300 pictures. Each is
+   simulated by `pegasus inference --dtype quantized` on the 60 held-out
+   pictures (`acuity_run.py`). Every simulated input is checked equal to the
+   picture fed. int16 and uint8 are then exported with
+   `export ovxlib --pack-nbg-unify --optimize VIP9000NANODI_PID0X1000003B`.
+8. **The `.nb` itself on Vivante's NPU simulator.** The generated
+   `_nbg_unify` app runs once per raw input (`nbg_sim.sh`, `nbg_io.py`),
+   about 9 s per picture.
+9. **Compare** (`compare.py`). Both simulators are compared against the
+   float ONNX in onnxruntime, after the same CPU decode (`yunet_common.decode`,
+   a port of `faces.rs`).
+10. **Collect** the results into `<work dir>/work/run/out`.
+
+## What was checked
+
+Held out: 60 pictures with 60 pasted faces. The float model finds 59 of
+them, and nothing else. Faces are matched one to one by IoU, best first, at
+0.5 or more:
+
+| Model | Found / missed / extra | IoU mean / min | Landmark drift px mean / max | Score diff max |
+|---|---|---|---|---|
+| int16, ACUITY simulation | 59 / 0 / 0 | 0.9998 / 0.9996 | 0.002 / 0.006 | 0.0004 |
+| int16 `.nb`, NPU simulator | 59 / 0 / 0 | 0.9988 / 0.940 | 0.013 / 1.03 | 0.0004 |
+| uint8, ACUITY simulation | 59 / 0 / 0 | 0.973 / 0.925 | 0.53 / 3.9 | 0.017 |
+| uint8 `.nb`, NPU simulator | 59 / 0 / 0 | 0.969 / 0.878 | 0.57 / 3.9 | 0.011 |
+| int8 dynamic fixed point, ACUITY simulation | 59 / 0 / 0 | 0.946 / 0.858 | 0.71 / 3.1 | 0.014 |
+
+The int16 `.nb`'s one outlier is a tie. Two neighbouring cells both scored
+0.91, and NMS kept the other cell's box.
+
+On lamp-6baf (4 Dec, `vpm_run`), 150 frames from a recorded session were
+made into input as the eyes make it. They never left that Mac and that lamp.
+- **Runtime.** VIPLite took the NBG.
+- **int16.** It found all 129 faces the float model found, with no misses
+  or extras. Box IoU was 0.9988 mean (0.890 at least), landmark drift 0.020 px
+  mean (1.87 px at most), and scores differed by 0.0005 at most. A run took
+  1.8 ms p50 and 2.3 ms p95 on the NPU.
+- **uint8.** It found all 129 too, with IoU 0.961 and drift 0.56 px mean
+  (4.49 px at most), in 0.5 ms.
+- **Why int16.** On real frames one landmark output, `kps_16`, reaches 2.05
+  against a calibrated 1.47, which clips uint8. That is why int16 is the
+  model pinned. If YuNet is converted again, give that output fl 13.
+
+The EVAL is on #8964.
