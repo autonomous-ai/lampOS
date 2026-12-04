@@ -244,6 +244,13 @@ giving the model one with everything said was switched off).
   (`ServiceCalled`): its "Let me look." was a calendar or a mail box being
   read, so a look it asked is dropped and its later words ask none
   ([services.md](services.md); lamp-9adf, 4 Nov 21:45).
+  The look so asked begins only once the lamp has finished its answer, so
+  whatever the model said after "Let me look." in the same answer was said
+  before any picture: on lamp-6baf on 4 Dec, 12 of 76 counted questions
+  got a description of a picture not yet taken. On the second route, `LAMP_LOOK_BEFORE_WORDS=on`
+  holds every word the model writes after those words in that round, and
+  the round ends in the look ([second-voice.md](second-voice.md), "Nothing
+  after "Let me look." before the picture").
 - When the lamp has finished saying so, the next turn is its own: a written
   request with `look` set. The provider worker puts the eyes' newest frame
   with the note (`--eyes-look PATH`, from `LAMP_EYES_LOOK_FILE`; a frame

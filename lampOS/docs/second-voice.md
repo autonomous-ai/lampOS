@@ -8139,6 +8139,41 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   words "Let me look." stays beside it (`speak_up::asks_to_look`); both
   ask for the same turn's look, which is taken once. The first builder on
   #1712: a phrase rule is easy to trip.
+- **Nothing after "Let me look." before the picture, with
+  `LAMP_LOOK_BEFORE_WORDS=on`** (off unless set; only with the look by its
+  own call; `crate::look_first`). In lamp-6baf's take-a-look run on
+  4 Dec 2026, 12 of 76 counted questions were answered "Let me look." and
+  then, in the same round with no `take_a_look` call, a description of a
+  picture not taken yet, said sentence by sentence as it streamed: request
+  153 read out words that were not on the blank pad in front of it
+  (`calls=none`), and the look its words asked came as request 154, after
+  those 7.7 s of audio. The model is told two ways to look: the
+  character's "say exactly "Let me look." and nothing else" and
+  `take_a_look`'s note and description; and each look is kept in the
+  history as one exchange of words, "Let me look." and what was seen
+  (`LAMP_LOOK_KEPT_WITH_ASK`), with no call in it, which is the shape those
+  answers copied. With the switch, a spoken turn's answer is read as it
+  streams, before every other hold, by the coordinator's own rule
+  (`speak_up::look_opening`, which `asks_to_look` reads): its words pass
+  at once while its opening may still be the lamp's words for a look, so
+  the first sound comes as soon as before; once it is, the phrase is said
+  up to its closing mark, and every word the model writes after it in
+  that round is held: never said, never the round's text, so never in the
+  thread or the next round's messages. The round then ends in the look:
+  by its `take_a_look` call, or, with no call, the worker asks the look as
+  the call would (`ask_look`, with the line's words for the look turn) and
+  the turn ends with no further round. A round that calls other functions
+  instead (a look-up after "Let me look.") lets the hold go for the rounds
+  after it, which answer from what they found; what it held stays unsaid.
+  An opening that is not the lamp's words for a look ("Sure, let me
+  look.", "Let me look that up."), a turn the lamp wrote itself (the
+  look's own, with its picture) or a lamp with no look by call: nothing
+  changes. The journal says, counts only, `request N chat round R: its
+  words said it would look; C characters after them not said before the
+  picture; HOW (LAMP_LOOK_BEFORE_WORDS)`, HOW being "its take_a_look call
+  looks", "no call: the look is asked as its call would ask it" or "it
+  called N other function(s), so the hold is let go for the rounds after".
+  Off: every turn byte for byte as before.
 - **A skill's look step, with `LAMP_SECOND_SKILL_LOOK=on`** (off unless
   set; #941 on this route). A call the skills answer (`skills/`, in either
   folder or through `use_skill`: `worker::skill_call`), such as
