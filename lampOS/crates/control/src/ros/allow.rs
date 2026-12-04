@@ -478,6 +478,62 @@ mod tests {
     }
 
     #[test]
+    fn the_rooms_sound_is_numbers_and_labels_under_sound_capped_and_gone_while_private() {
+        let list = Allow::built_in();
+        let names = |grants: &BTreeSet<Grant>, private| -> Vec<String> {
+            list.listed(grants, private)
+                .map(|t| t.name.clone())
+                .collect()
+        };
+        let ears = ["ears/level", "ears/classes", "ears/sudden"];
+        for name in ears {
+            let topic = list.topic(name).expect(name);
+            assert_eq!(topic.grant, Some(Grant::Sound), "{name}");
+            assert!(topic.sensor, "{name}");
+        }
+        // Published 10 and 2 times a second; a program is sent at most 2.
+        assert_eq!(list.topic("ears/level").unwrap().max_hz, 2);
+        assert_eq!(list.topic("ears/classes").unwrap().max_hz, 2);
+        assert_eq!(list.topic("ears/level").unwrap().kind, Kind::Latest);
+        assert_eq!(
+            list.topic("ears/level").unwrap().type_name,
+            lamp_msgs::RoomSound::TYPE
+        );
+        assert_eq!(
+            list.topic("ears/classes").unwrap().type_name,
+            lamp_msgs::SoundClasses::TYPE
+        );
+        // No grant, or every grant but sound: none of them.
+        let all_but_sound = grants(&["light", "body", "look", "speak", "agent", "camera", "air"]);
+        for held in [grants(&[]), all_but_sound] {
+            let heard = names(&held, false);
+            for name in ears {
+                assert!(!heard.contains(&name.to_owned()), "{name}: {heard:?}");
+            }
+        }
+        let sound = grants(&["sound"]);
+        let open = names(&sound, false);
+        for name in ears {
+            assert!(open.contains(&name.to_owned()), "{name}: {open:?}");
+        }
+        // Private: unlisted with the grant held.
+        let private = names(&sound, true);
+        for name in ears {
+            assert!(!private.contains(&name.to_owned()), "{name}: {private:?}");
+        }
+        // Never the microphone itself, whatever the grants.
+        let every = grants(&[
+            "light", "body", "look", "speak", "agent", "camera", "air", "sound",
+        ]);
+        for heard in names(&every, false) {
+            assert!(
+                !heard.starts_with("mic") && heard != "ears/audio" && heard != "ears/pcm",
+                "{heard}"
+            );
+        }
+    }
+
+    #[test]
     fn a_client_publishes_only_in_its_own_namespace() {
         let list = Allow::built_in();
         assert!(list.may_publish("clap", "app/clap/state"));

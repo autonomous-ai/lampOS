@@ -200,7 +200,13 @@ mod tests {
             .iter()
             .map(|id| id.as_u64().unwrap())
             .collect();
-        for topic in ["room/presence", "camera/jpeg", "ears/sudden"] {
+        for topic in [
+            "room/presence",
+            "camera/jpeg",
+            "ears/sudden",
+            "ears/level",
+            "ears/classes",
+        ] {
             let id = u64::from(open.id_of(topic).unwrap());
             assert!(gone.contains(&id), "{topic}");
         }

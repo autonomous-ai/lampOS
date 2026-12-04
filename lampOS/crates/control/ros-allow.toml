@@ -72,6 +72,24 @@ grant = "sound"
 max_hz = 5
 sensor = true
 
+# How loud the room is, as numbers only (dBFS level, the room's quiet, whether the lamp was speaking); never any sound.
+[[topic]]
+name = "ears/level"
+type = "lamp_msgs/RoomSound"
+kind = "latest"
+grant = "sound"
+max_hz = 2          # published 10/s; a program sees at most 2 a second
+sensor = true
+
+# What kind of sound it is, as scores for fixed labels only (speech, music, laughter, door, footsteps); never any sound or words.
+[[topic]]
+name = "ears/classes"
+type = "lamp_msgs/SoundClasses"
+kind = "latest"
+grant = "sound"
+max_hz = 2
+sensor = true
+
 [[topic]]
 name = "expression/state"
 type = "lamp_msgs/ExpressionState"
