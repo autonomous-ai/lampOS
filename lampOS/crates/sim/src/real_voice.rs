@@ -489,6 +489,7 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("LAMP_MEMORY_UNSURE_NOT_KEPT", "on"),
     ("LAMP_MEMORY_STRENGTH", "on"),
     ("LAMP_MEMORY_PROFILE", "on"),
+    ("LAMP_MEMORY_NOTE_RICH", "on"),
     ("LAMP_MEMORY_NIGHTLY", "on"),
     ("LAMP_MEMORY_NIGHTLY_PATTERNS", "on"),
     ("LAMP_MEMORY_NIGHTLY_FEELINGS", "on"),
