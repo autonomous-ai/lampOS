@@ -1541,9 +1541,10 @@ chủ lamp không phải của căn phòng, nên là lượt của chính chủ 
 cho lượt của chủ lamp đúng một lần như của họ (cả ghi chú và lời), không cho
 lượt của người khác. `worker::keep_written` giữ ghi chú theo đúng phạm vi của
 câu trả lời (`lamp_lines_owner::of`), nên không công tắc nào làm mất ghi chú
-của công tắc kia. Lời nhắc việc trong phạm vi chủ lamp chỉ giữ ghi chú khi chính
-chủ lamp đặt nó (`reminder_rows::creator`); nội dung của người khác đặt không
-bao giờ được kể cho chủ lamp. Câu trích dẫn của agent vẫn là của căn phòng.
+của công tắc kia. Lời nhắc việc do một người quen khác đặt không bao giờ là của
+chủ lamp (#9373): nó vẫn là của căn phòng, chủ lamp chỉ được kể lời đã nói, ghi
+chú chỉ cho người đặt. Lời nhắc việc trong phạm vi chủ lamp chỉ giữ ghi chú khi
+chính chủ lamp đặt nó (`reminder_rows::creator`). Câu trích dẫn của agent vẫn là của căn phòng.
 Test: `worker::tests::both_switches_keep_the_lamps_lines_in_the_owners_scope_and_tell_them_back`.
 
 **Điều một câu được giữ yêu cầu lưu phải chờ lời «có» của họ**

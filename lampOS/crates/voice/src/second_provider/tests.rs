@@ -6391,6 +6391,8 @@ async fn the_lamps_own_lines_are_admitted_in_the_owners_scope() {
         let scope = lease.scope().unwrap();
         (scope.person().map(str::to_owned), scope.sticky())
     };
+    // The desk held (`LAMP_DESK_OWNER_HOLD`), nobody at it.
+    let _desk = crate::lamp_lines_owner::desk_held_for_test();
     crate::lamp_lines_owner::set_on_for_test(true);
     crate::known_faces::owner_for_test(Some(Some("Ann".into())));
     let owner = crate::known_faces::owner_snapshot()
@@ -6425,6 +6427,7 @@ async fn the_lamps_own_lines_are_admitted_in_the_owners_scope() {
         assert_eq!(admitted(&engine), (None, false));
     }
     crate::known_faces::owner_for_test(None);
+    crate::at_desk::set_on_for_test(false);
 }
 
 /// The only voice (`LAMP_VOICE_ROUTE=second`, with the lamp saying its
