@@ -3931,6 +3931,12 @@ pub fn serve(
         crate::attachments::start(root);
         crate::known_faces::keep_owner_fresh(owner_file.clone(), owner_faces.clone());
     }
+    // The lamp's own lines in the owner's scope (`LAMP_LAMP_LINES_OWNER`,
+    // #9373): the owner kept fresh, off any reply's path, to know whose
+    // they are.
+    if crate::lamp_lines_owner::on() {
+        crate::known_faces::keep_owner_fresh(owner_file.clone(), owner_faces.clone());
+    }
     let another_voice = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let another_voice_told = another_voice.clone();
     // Whether anything tracks it: set where the one-face rule takes the flag.
@@ -17625,22 +17631,29 @@ fn probe_targets(config: &crate::second_config::SecondConfig) -> Vec<String> {
 /// answer to it (`Thread::written`). An add-on's quoted line is not: neither
 /// it nor what the lamp says of it is kept, so a person's later turn, with
 /// its functions, never carries the partner's words (the reviewer-lead on
-/// #2675). With `lamp_lines` ([`LAMP_LINES_TOLD`], #9364, the lead's rule of
-/// 2 Dec: everything the lamp says aloud is in the history the next turn
-/// sees), a quoted line (an agent's answer) and a reminder are kept as the
-/// lamp's own lines too, their words their note; a reminder's note kept for
-/// its creator, when known, the one turn told it in full
-/// ([`crate::thread::Thread::recent_told_after_note`]).
+/// #2675). `lamp_line` is the owner's memory id for a line the lamp began
+/// itself (`LAMP_LAMP_LINES_OWNER`, #9373, `Engine::lamp_line_owner`): its
+/// note is kept in the owner's scope, with its answer. With `lamp_lines`
+/// ([`LAMP_LINES_TOLD`], #9364, the lead's rule of 2 Dec: everything the
+/// lamp says aloud is in the history the next turn sees), a quoted line (an
+/// agent's answer) and a reminder are kept as the lamp's own lines too, their
+/// words their note; a reminder's note kept for its creator, when known, the
+/// one turn told it in full
+/// ([`crate::thread::Thread::recent_told_after_note`]). With both, a reminder
+/// in the owner's scope is the owner's own exchange: its note is kept only
+/// when the owner set it, so no other creator's text is told to them.
 fn keep_written(
     thread: &mut crate::thread::Thread,
     command: &ProviderInput,
     scopes_context: bool,
+    lamp_line: Option<&str>,
     lamp_lines: bool,
 ) {
-    // A written request is admitted as the room's.
+    // A written request is admitted as the room's, or the lamp's own line
+    // as the owner's (#9373): its note goes with its answer.
     let note = |thread: &mut crate::thread::Thread, request: u64, text: &str| {
         if scopes_context {
-            thread.written_for(request, text, None);
+            thread.written_for(request, text, lamp_line);
         } else {
             thread.written(request, text);
         }
@@ -17661,11 +17674,24 @@ fn keep_written(
         ProviderInput::Reminder {
             request, text, ids, ..
         } if lamp_lines => {
-            note(thread, *request, text);
             // Its text is its creator's: told in full to their turn alone
             // (the fifth reader's HOLD on #9392).
-            if let Some(person) = crate::service_records::reminder_rows::creator(ids) {
-                thread.kept_for(*request, &person);
+            let creator = crate::service_records::reminder_rows::creator(ids);
+            match lamp_line {
+                // In the owner's scope (#9373) it is the owner's own
+                // exchange, told to them alone: the note only when they set
+                // it, and nothing for `kept_for` to mark.
+                Some(owner) => {
+                    if creator.as_deref() == Some(owner) {
+                        note(thread, *request, text);
+                    }
+                }
+                None => {
+                    note(thread, *request, text);
+                    if let Some(person) = creator {
+                        thread.kept_for(*request, &person);
+                    }
+                }
             }
         }
         _ => {}
@@ -17822,11 +17848,18 @@ pub async fn run(
                 if let ProviderInput::Written { request, text, .. } = &command {
                     crate::run_write_yes::written(*request, text);
                 }
+                // Asked before the thread is locked; the engine asks it again
+                // as it admits the turn.
+                // ponytail: two reads, so an owner or desk change between
+                // them drops the note (the answer is still kept); hand the
+                // first read to `submit` if that is ever seen.
+                let lamp_line = engine.lamp_line_owner(&command);
                 if let Ok(mut thread) = crate::thread::THREAD.lock() {
                     keep_written(
                         &mut thread,
                         &command,
                         engine.scopes_context(),
+                        lamp_line.as_deref(),
                         LAMP_LINES_TOLD.load(std::sync::atomic::Ordering::Acquire),
                     );
                 }
@@ -27529,7 +27562,7 @@ mod tests {
             let mut thread = crate::thread::THREAD.lock().unwrap();
             thread.forget();
             for (request, note, words, seconds) in said {
-                keep_written(&mut thread, &written(request, note), true, true);
+                keep_written(&mut thread, &written(request, note), true, None, true);
                 thread.lamp_for(request, words, t0 + Duration::from_secs(seconds), None);
             }
             thread.lamp_for(
@@ -28576,7 +28609,7 @@ mod tests {
             let mut thread = crate::thread::Thread::new();
             // An onboarding sentence in hand stays marked.
             thread.count_only(Some(9));
-            keep_written(&mut thread, &written(1, true), scopes_context, false);
+            keep_written(&mut thread, &written(1, true), scopes_context, None, false);
             thread.lamp(1, "Music is playing.", now);
             thread.lamp(9, "Welcome.", now);
             // The person's words after it are kept (a Start clears the
@@ -28584,7 +28617,7 @@ mod tests {
             thread.count_only(None);
             thread.person("And the light?", true, now);
             thread.lamp(2, "It's on.", now);
-            keep_written(&mut thread, &written(3, false), scopes_context, false);
+            keep_written(&mut thread, &written(3, false), scopes_context, None, false);
             thread.lamp(3, "Done.", now);
             let recent = thread.recent_for(None, now, std::time::Duration::from_secs(300), 6);
             let said = format!("{recent:?}");
@@ -28649,9 +28682,9 @@ mod tests {
         };
         for lamp_lines in [false, true] {
             let mut thread = crate::thread::Thread::new();
-            keep_written(&mut thread, &reminder, true, lamp_lines);
+            keep_written(&mut thread, &reminder, true, None, lamp_lines);
             thread.lamp_for(1, "Time to water the plants.", now, None);
-            keep_written(&mut thread, &quoted, true, lamp_lines);
+            keep_written(&mut thread, &quoted, true, None, lamp_lines);
             thread.lamp_for(2, "Hermes says the report is done.", now, None);
             let told = thread.recent_told_after_note(
                 &owner,
@@ -28705,6 +28738,162 @@ mod tests {
                 thread.recent_for(None, now, std::time::Duration::from_secs(600), 12)
             );
             assert_eq!(rooms.contains("Hermes says"), lamp_lines, "{rooms}");
+        }
+    }
+
+    /// #9373: with `LAMP_LAMP_LINES_OWNER`, the lamp's own written line is
+    /// kept with its answer in the owner's scope, so the owner's thread has
+    /// it and the room's does not; with no owner it is the room's, as before.
+    #[test]
+    fn the_lamps_own_line_is_kept_in_the_owners_thread() {
+        let now = std::time::Instant::now();
+        let owner = "p-owner";
+        let nudge = ProviderInput::Written {
+            request: 3,
+            session: 1,
+            privacy_generation: 1,
+            text: "(Sip of water: suggest a glass of water.)".into(),
+            look: false,
+            search: false,
+            quoted: false,
+        };
+        let window = std::time::Duration::from_secs(300);
+        let note =
+            |recent: &[crate::thread::Recent]| recent.last().and_then(|last| last.written.clone());
+        let mut thread = crate::thread::Thread::new();
+        keep_written(&mut thread, &nudge, true, Some(owner), false);
+        thread.lamp_for(3, "Time for some water.", now, Some(owner));
+        assert_eq!(
+            note(&thread.recent_for(Some(owner), now, window, 6)).as_deref(),
+            Some("(Sip of water: suggest a glass of water.)")
+        );
+        assert_eq!(note(&thread.recent_for(None, now, window, 6)), None);
+        let mut thread = crate::thread::Thread::new();
+        keep_written(&mut thread, &nudge, true, None, false);
+        thread.lamp_for(3, "Time for some water.", now, None);
+        assert_eq!(
+            note(&thread.recent_for(None, now, window, 6)).as_deref(),
+            Some("(Sip of water: suggest a glass of water.)")
+        );
+    }
+
+    /// #9373 and #9364 both on (`LAMP_LAMP_LINES_OWNER`,
+    /// `LAMP_CONVERSATION_LAMP_LINES_TOLD`), the owner bound and nobody else
+    /// at the desk: a nudge and a reminder are the owner's own exchanges,
+    /// each told back to the owner's turn once, as their own (not as the
+    /// room's), the nudge with its note; the reminder's note only for the
+    /// one the owner set, never another creator's text. An agent's quoted
+    /// answer stays the room's and is told as words only. Another person's
+    /// turn is told none of the owner's lines.
+    #[test]
+    fn both_switches_keep_the_lamps_lines_in_the_owners_scope_and_tell_them_back() {
+        let now = std::time::Instant::now();
+        crate::lamp_lines_owner::set_on_for_test(true);
+        crate::known_faces::owner_for_test(Some(Some("Ann".into())));
+        let owner = crate::known_faces::owner_snapshot()
+            .and_then(|owner| owner.person)
+            .unwrap();
+        let other = crate::remember::person_id("Other Bea");
+        crate::service_records::on_for_test(true);
+        crate::service_records::reminder_rows::on_for_test(true);
+        for (id, setter, text) in [
+            (93_641, &owner, "Water the plants."),
+            (93_642, &other, "Take the blue pills."),
+        ] {
+            crate::service_records::reminder_rows::after_call(
+                "set_reminder",
+                &serde_json::json!({"text": text, "time": "18:00"}),
+                Some(&serde_json::json!({"setter": setter})),
+                &serde_json::json!({"status": "committed", "id": id}),
+                1_000,
+            );
+        }
+        let reminder = |request: u64, id: u64, text: &str| ProviderInput::Reminder {
+            request,
+            session: 1,
+            privacy_generation: 1,
+            text: text.to_owned(),
+            late: false,
+            late_by_ms: None,
+            also: Vec::new(),
+            again: false,
+            ids: vec![id],
+            timer: false,
+        };
+        let written = |request: u64, text: &str, quoted: bool| ProviderInput::Written {
+            request,
+            session: 1,
+            privacy_generation: 1,
+            text: text.to_owned(),
+            look: false,
+            search: false,
+            quoted,
+        };
+        let said = [
+            (
+                written(1, "(Sip of water: suggest a glass of water.)", false),
+                "Time for some water.",
+            ),
+            (
+                reminder(2, 93_641, "Water the plants."),
+                "Time to water the plants.",
+            ),
+            (
+                reminder(3, 93_642, "Take the blue pills."),
+                "A reminder is due.",
+            ),
+            (
+                written(4, "Hermes: the report is done.", true),
+                "Hermes says the report is done.",
+            ),
+        ];
+        let mut thread = crate::thread::Thread::new();
+        for (request, (input, words)) in (1..).zip(&said) {
+            // The one rule, as the run loop asks it (`Engine::lamp_line_owner`).
+            let lamp_line = crate::lamp_lines_owner::of(input);
+            keep_written(&mut thread, input, true, lamp_line.as_deref(), true);
+            thread.lamp_for(request, words, now, lamp_line.as_deref());
+        }
+        crate::known_faces::owner_for_test(None);
+        crate::lamp_lines_owner::set_on_for_test(false);
+        let both = crate::thread::RoomTold {
+            lines: true,
+            lamps: true,
+        };
+        let window = std::time::Duration::from_secs(600);
+        let told = thread.recent_told_after_note(&owner, now, window, 12, None, both);
+        let at = |words: &str| {
+            let found: Vec<_> = told.iter().filter(|said| said.lamp == words).collect();
+            assert_eq!(found.len(), 1, "{words:?} told once: {told:?}");
+            found[0]
+        };
+        let nudge = at("Time for some water.");
+        assert!(!nudge.room, "the owner's own, not the room's");
+        assert_eq!(
+            nudge.written.as_deref(),
+            Some("(Sip of water: suggest a glass of water.)")
+        );
+        let theirs = at("Time to water the plants.");
+        assert!(!theirs.room);
+        assert_eq!(theirs.written.as_deref(), Some("Water the plants."));
+        let others_reminder = at("A reminder is due.");
+        assert!(!others_reminder.room);
+        assert_eq!(others_reminder.written, None, "another creator's text");
+        let quoted = at("Hermes says the report is done.");
+        assert!(quoted.room, "an agent's answer stays the room's");
+        assert_eq!(quoted.written, None);
+        assert_eq!(thread.kept_for_of(2), None, "nothing marked");
+        let others = format!(
+            "{:?}",
+            thread.recent_told_after_note(&other, now, window, 12, None, both)
+        );
+        assert!(others.contains("Hermes says"), "{others}");
+        for words in [
+            "Time for some water.",
+            "Time to water the plants.",
+            "A reminder is due.",
+        ] {
+            assert!(!others.contains(words), "{words:?}: {others}");
         }
     }
 

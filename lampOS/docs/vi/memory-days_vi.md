@@ -1536,6 +1536,16 @@ cho bất kỳ ai có mặt. Ngoài ra không gì thay đổi: câu riêng của
 không bao giờ được đưa, bản tóm tắt chạy và ghi chú cuộc trò chuyện vẫn theo
 từng phạm vi.
 
+**Bật cùng `LAMP_LAMP_LINES_OWNER`** (#9373): câu được giữ trong phạm vi của
+chủ lamp không phải của căn phòng, nên là lượt của chính chủ lamp, được kể lại
+cho lượt của chủ lamp đúng một lần như của họ (cả ghi chú và lời), không cho
+lượt của người khác. `worker::keep_written` giữ ghi chú theo đúng phạm vi của
+câu trả lời (`lamp_lines_owner::of`), nên không công tắc nào làm mất ghi chú
+của công tắc kia. Lời nhắc việc trong phạm vi chủ lamp chỉ giữ ghi chú khi chính
+chủ lamp đặt nó (`reminder_rows::creator`); nội dung của người khác đặt không
+bao giờ được kể cho chủ lamp. Câu trích dẫn của agent vẫn là của căn phòng.
+Test: `worker::tests::both_switches_keep_the_lamps_lines_in_the_owners_scope_and_tell_them_back`.
+
 **Điều một câu được giữ yêu cầu lưu phải chờ lời «có» của họ**
 (`LAMP_CONVERSATION_CARRIED_SAVES=on`, #4339, thay đổi quy tắc riêng tư được
 duyệt ngày 30/10, cùng quyết định của người xây dựng đầu tiên trên #4508):

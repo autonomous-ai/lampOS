@@ -167,6 +167,18 @@ impl ScopeSnapshot {
         self.person()
             .filter(|_| !self.eyes_held || crate::person::private_room())
     }
+    /// The owner's scope for a line the lamp began itself
+    /// (`LAMP_LAMP_LINES_OWNER`, [`crate::lamp_lines_owner`]), `person` their
+    /// memory id: sticky, so read and kept as theirs, but no forget,
+    /// correction, rule or yes runs on it, since no one said it.
+    pub fn lamp_line_of(person: &str) -> Self {
+        Self {
+            person: Some(Arc::from(person)),
+            held: false,
+            sticky: true,
+            eyes_held: false,
+        }
+    }
     /// A known person's scope from a name the eyes hold, for other parts'
     /// tests.
     #[cfg(test)]
