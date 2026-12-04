@@ -3660,6 +3660,7 @@ fn second_route_worker_environment(
         crate::second_provider::HELD_WORDS_SEEN_ENVIRONMENT,
         crate::second_provider::CONVERSATION_CARRIES_PAST_SILENT_ENVIRONMENT,
         crate::second_provider::CONVERSATION_ROOM_LINES_TOLD_ENVIRONMENT,
+        crate::second_provider::CONVERSATION_LAMP_LINES_TOLD_ENVIRONMENT,
         crate::second_provider::CARRIED_LINES_KEEP_TALK_ENVIRONMENT,
         // An earlier turn's calls told with its words (lamp build 9699).
         crate::second_provider::HISTORY_KEEPS_CALLS_ENVIRONMENT,
@@ -4120,6 +4121,7 @@ mod tests {
             crate::second_provider::HELD_WORDS_SEEN_ENVIRONMENT,
             crate::second_provider::CONVERSATION_CARRIES_PAST_SILENT_ENVIRONMENT,
             crate::second_provider::CONVERSATION_ROOM_LINES_TOLD_ENVIRONMENT,
+            crate::second_provider::CONVERSATION_LAMP_LINES_TOLD_ENVIRONMENT,
             crate::second_provider::CARRIED_LINES_KEEP_TALK_ENVIRONMENT,
             crate::second_provider::HISTORY_KEEPS_CALLS_ENVIRONMENT,
             crate::second_provider::HISTORY_AFTER_NOTE_ENVIRONMENT,
@@ -5591,6 +5593,7 @@ mod tests {
                     || name == crate::second_provider::HELD_WORDS_SEEN_ENVIRONMENT
                     || name == crate::second_provider::CONVERSATION_CARRIES_PAST_SILENT_ENVIRONMENT
                     || name == crate::second_provider::CONVERSATION_ROOM_LINES_TOLD_ENVIRONMENT
+                    || name == crate::second_provider::CONVERSATION_LAMP_LINES_TOLD_ENVIRONMENT
                     || name == crate::second_provider::CARRIED_LINES_KEEP_TALK_ENVIRONMENT
                     || name == crate::second_provider::HISTORY_KEEPS_CALLS_ENVIRONMENT
                     || name == crate::second_provider::HISTORY_AFTER_NOTE_ENVIRONMENT
@@ -5756,6 +5759,7 @@ mod tests {
                     "LAMP_CONVERSATION_CARRIES=on",
                     "LAMP_CONVERSATION_CARRIES_OWN_TRACK=on",
                     "LAMP_CONVERSATION_CARRIES_PAST_SILENT=on",
+                    "LAMP_CONVERSATION_LAMP_LINES_TOLD=on",
                     "LAMP_CONVERSATION_ROOM_LINES_TOLD=on",
                     "LAMP_CONVERSATION_SUMMARY=on",
                     "LAMP_CUT_ASK_ANSWERED=on",

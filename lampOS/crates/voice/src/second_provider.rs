@@ -1551,6 +1551,15 @@ pub const CONVERSATION_CARRIES_PAST_SILENT_ENVIRONMENT: &str =
 /// before.
 pub const CONVERSATION_ROOM_LINES_TOLD_ENVIRONMENT: &str = "LAMP_CONVERSATION_ROOM_LINES_TOLD";
 
+/// A person's turn is also told the lines the lamp began itself (a written
+/// note: a skill's say such as a wellbeing nudge, a reminder, task news),
+/// kept as the room's and said aloud, within the chat's window and whenever
+/// said (#9364, `worker::LAMP_LINES_TOLD`,
+/// `thread::RoomTold::lamps`), marked as said in the room: "what did you
+/// just say?" after one. Never another person's own lines. `on`, and
+/// nothing else; off, as before.
+pub const CONVERSATION_LAMP_LINES_TOLD_ENVIRONMENT: &str = "LAMP_CONVERSATION_LAMP_LINES_TOLD";
+
 /// The functions a turn ran are kept with its exchange in the thread, and a
 /// later turn's chat is told them before the lamp's words of that turn
 /// (`worker::HISTORY_KEEPS_CALLS`, [`Engine::keeping_calls`]): an earlier

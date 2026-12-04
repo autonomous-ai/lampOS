@@ -4625,6 +4625,17 @@ pub fn serve(
         );
         ROOM_LINES_TOLD.store(true, std::sync::atomic::Ordering::Release);
     }
+    // A person's turn is also told the lines the lamp began itself, the
+    // room's, said aloud (#9364, `LAMP_CONVERSATION_LAMP_LINES_TOLD=on`):
+    // "what did you just say?" after a nudge, a reminder or task news.
+    if std::env::var(crate::second_provider::CONVERSATION_LAMP_LINES_TOLD_ENVIRONMENT)
+        .is_ok_and(|value| value == "on")
+    {
+        eprintln!(
+            "lamp-voice second: a person's turn is also told the lines the lamp began itself (a skill's say, a reminder, task news), the room's, within the chat's window; never another person's (LAMP_CONVERSATION_LAMP_LINES_TOLD)"
+        );
+        LAMP_LINES_TOLD.store(true, std::sync::atomic::Ordering::Release);
+    }
     // An earlier turn's calls are told before its words, so an action is
     // not learned as words alone (`LAMP_HISTORY_KEEPS_CALLS=on`).
     let keeps_calls = std::env::var(crate::second_provider::HISTORY_KEEPS_CALLS_ENVIRONMENT)
@@ -16769,7 +16780,10 @@ pub(crate) fn thread_and_history(
         file,
         whose,
         withheld,
-        ROOM_LINES_TOLD.load(std::sync::atomic::Ordering::Acquire),
+        crate::thread::RoomTold {
+            lines: ROOM_LINES_TOLD.load(std::sync::atomic::Ordering::Acquire),
+            lamps: LAMP_LINES_TOLD.load(std::sync::atomic::Ordering::Acquire),
+        },
         HISTORY_AFTER_NOTE.load(std::sync::atomic::Ordering::Acquire),
         HISTORY_SAID_ONCE.load(std::sync::atomic::Ordering::Acquire),
     )
@@ -16800,6 +16814,14 @@ pub(crate) static HISTORY_AFTER_NOTE: std::sync::atomic::AtomicBool =
 pub(crate) static ROOM_LINES_TOLD: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
+/// `LAMP_CONVERSATION_LAMP_LINES_TOLD=on` (#9364), set once as the worker
+/// starts ([`serve`]): a person's turn is also given the lines the lamp
+/// began itself, the room's (a skill's say, a reminder, task news), within
+/// the chat's window, marked as the room's
+/// ([`crate::thread::RoomTold::lamps`]).
+pub(crate) static LAMP_LINES_TOLD: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
 /// What marks a room's exchange given to a person's turn
 /// ([`ROOM_LINES_TOLD`]): what was said in the room, not known to be
 /// theirs.
@@ -16819,7 +16841,7 @@ fn thread_and_history_told(
     file: Option<&Path>,
     whose: Option<&str>,
     withheld: Option<&str>,
-    room_lines: bool,
+    room_lines: impl Into<crate::thread::RoomTold>,
     after_note: bool,
     said_once: bool,
 ) -> (String, Vec<Message>) {
@@ -16872,7 +16894,7 @@ fn thread_and_history_summed(
     file: Option<&Path>,
     whose: Option<&str>,
     withheld: Option<&str>,
-    room_lines: bool,
+    room_lines: impl Into<crate::thread::RoomTold>,
     said_once: bool,
     summary: impl FnOnce(Option<&str>, Instant, usize) -> (String, Option<crate::thread::NoteVersion>),
 ) -> (String, Vec<Message>) {
@@ -16893,10 +16915,11 @@ fn thread_and_history_in(
     file: Option<&Path>,
     whose: Option<&str>,
     withheld: Option<&str>,
-    room_lines: bool,
+    room_lines: impl Into<crate::thread::RoomTold>,
     said_once: bool,
     summary: impl FnOnce(Option<&str>, Instant, usize) -> (String, Option<crate::thread::NoteVersion>),
 ) -> (String, Vec<Message>) {
+    let room_lines: crate::thread::RoomTold = room_lines.into();
     let now = Instant::now();
     // The scope's own running summary first, within the room, never
     // another scope's (`LAMP_CONVERSATION_SUMMARY`); a name withheld is
@@ -16909,12 +16932,13 @@ fn thread_and_history_in(
     let room = room.saturating_sub(summary.len());
     let (thread, recent) = crate::thread::current(file, |thread| {
         let recent = match whose {
-            Some(person) if room_lines => thread.recent_with_room_lines_after_note(
+            Some(person) if room_lines.lines || room_lines.lamps => thread.recent_told_after_note(
                 person,
                 now,
                 HISTORY_WITHIN,
                 HISTORY_EXCHANGES,
                 note,
+                room_lines,
             ),
             _ => thread.recent_after_note(whose, now, HISTORY_WITHIN, HISTORY_EXCHANGES, note),
         };
@@ -16924,12 +16948,13 @@ fn thread_and_history_in(
         // less the note's, as before.
         let told = if said_once {
             match whose {
-                Some(person) if room_lines => thread.recent_picks_with_room_lines(
+                Some(person) if room_lines.lines || room_lines.lamps => thread.recent_picks_told(
                     person,
                     now,
                     HISTORY_WITHIN,
                     HISTORY_EXCHANGES,
                     note,
+                    room_lines,
                 ),
                 _ => thread.recent_picks_for(whose, now, HISTORY_WITHIN, HISTORY_EXCHANGES, note),
             }
@@ -17607,25 +17632,70 @@ fn probe_targets(config: &crate::second_config::SecondConfig) -> Vec<String> {
 /// it nor what the lamp says of it is kept, so a person's later turn, with
 /// its functions, never carries the partner's words (the reviewer-lead on
 /// #2675). `lamp_line` is the owner's memory id for a line the lamp began
-/// itself (`LAMP_LAMP_LINES_OWNER`, #9373, `Engine::lamp_line_owner`).
+/// itself (`LAMP_LAMP_LINES_OWNER`, #9373, `Engine::lamp_line_owner`): its
+/// note is kept in the owner's scope, with its answer. With `lamp_lines`
+/// ([`LAMP_LINES_TOLD`], #9364, the lead's rule of 2 Dec: everything the
+/// lamp says aloud is in the history the next turn sees), a quoted line (an
+/// agent's answer) and a reminder are kept as the lamp's own lines too, their
+/// words their note; a reminder's note kept for its creator, when known, the
+/// one turn told it in full
+/// ([`crate::thread::Thread::recent_told_after_note`]). With both, a reminder
+/// in the owner's scope is the owner's own exchange: its note is kept only
+/// when the owner set it, so no other creator's text is told to them.
 fn keep_written(
     thread: &mut crate::thread::Thread,
     command: &ProviderInput,
     scopes_context: bool,
     lamp_line: Option<&str>,
+    lamp_lines: bool,
 ) {
+    // A written request is admitted as the room's, or the lamp's own line
+    // as the owner's (#9373): its note goes with its answer.
+    let note = |thread: &mut crate::thread::Thread, request: u64, text: &str| {
+        if scopes_context {
+            thread.written_for(request, text, lamp_line);
+        } else {
+            thread.written(request, text);
+        }
+    };
     match command {
+        ProviderInput::Written {
+            request,
+            text,
+            quoted: true,
+            ..
+        } if lamp_lines => note(thread, *request, text),
         ProviderInput::Written {
             request,
             quoted: true,
             ..
         } => thread.quoted(*request),
-        // A written request is admitted as the room's, or the lamp's own
-        // line as the owner's (#9373): its note goes with its answer.
-        ProviderInput::Written { request, text, .. } if scopes_context => {
-            thread.written_for(*request, text, lamp_line);
+        ProviderInput::Written { request, text, .. } => note(thread, *request, text),
+        ProviderInput::Reminder {
+            request, text, ids, ..
+        } if lamp_lines => {
+            // Its text is its creator's: told in full to their turn alone
+            // (the fifth reader's HOLD on #9392).
+            let creator = crate::service_records::reminder_rows::creator(ids);
+            match lamp_line {
+                // In the owner's scope (#9373, which leaves another known
+                // person's reminder the room's) it is the owner's own
+                // exchange, told to them alone: the note only when they set
+                // it, not for an unknown creator, and nothing for
+                // `kept_for` to mark.
+                Some(owner) => {
+                    if creator.as_deref() == Some(owner) {
+                        note(thread, *request, text);
+                    }
+                }
+                None => {
+                    note(thread, *request, text);
+                    if let Some(person) = creator {
+                        thread.kept_for(*request, &person);
+                    }
+                }
+            }
         }
-        ProviderInput::Written { request, text, .. } => thread.written(*request, text),
         _ => {}
     }
 }
@@ -17792,6 +17862,7 @@ pub async fn run(
                         &command,
                         engine.scopes_context(),
                         lamp_line.as_deref(),
+                        LAMP_LINES_TOLD.load(std::sync::atomic::Ordering::Acquire),
                     );
                 }
                 // What was played of an answer this line, or the Stop
@@ -27444,6 +27515,102 @@ mod tests {
         assert!(forgotten.is_empty(), "a forget drops the room's lines too");
     }
 
+    /// #9364 (`LAMP_CONVERSATION_LAMP_LINES_TOLD`), the product owner on
+    /// 2 Dec: a wellbeing nudge said, then the owner's own "What did you just
+    /// say?". Each line the lamp began itself is kept as the room's
+    /// ([`keep_written`] with the scoped context): a skill's say, a reminder
+    /// and task news (3 min before). The owner's turn is told each as the
+    /// room's mark, then the lamp's words: what was said aloud, never the
+    /// note (the fifth reader's HOLD on #9392); another person's own line
+    /// never. With the room's conversation lines alone (the product
+    /// before), none of them: the question came before the owner's first
+    /// exchange. A turn of the room's is told them either way.
+    #[test]
+    fn a_persons_turn_is_told_what_the_lamp_said_itself() {
+        let _one = crate::provider_worker::tests::one_thread();
+        let owner = crate::remember::person_id("Owner Dee");
+        let other = crate::remember::person_id("Other Ann");
+        let t0 = Instant::now() - Duration::from_secs(200);
+        let written = |request: u64, text: &str| ProviderInput::Written {
+            request,
+            session: 1,
+            privacy_generation: 0,
+            text: text.to_owned(),
+            look: false,
+            search: false,
+            quoted: false,
+        };
+        let said = [
+            (
+                1,
+                "Tell them the report Hermes wrote is done.",
+                "Your report is ready.",
+                0,
+            ),
+            (
+                3,
+                "Remind them to water the plants.",
+                "Time to water the plants.",
+                150,
+            ),
+            (
+                4,
+                "The posture skill asks: sit up straight.",
+                "Sit up straight.",
+                190,
+            ),
+        ];
+        {
+            let mut thread = crate::thread::THREAD.lock().unwrap();
+            thread.forget();
+            for (request, note, words, seconds) in said {
+                keep_written(&mut thread, &written(request, note), true, None, true);
+                thread.lamp_for(request, words, t0 + Duration::from_secs(seconds), None);
+            }
+            thread.lamp_for(
+                2,
+                "Ann's private answer.",
+                t0 + Duration::from_secs(100),
+                Some(&other),
+            );
+        }
+        let both = crate::thread::RoomTold {
+            lines: true,
+            lamps: true,
+        };
+        let (_, told) = thread_and_history_told(0, None, Some(&owner), None, both, false, false);
+        for (_, note, words, _) in said {
+            let at = told
+                .iter()
+                .position(|message| *message == Message::assistant(words))
+                .unwrap_or_else(|| panic!("{words:?} not told: {told:?}"));
+            assert_eq!(told[at - 1], Message::system(SAID_IN_THE_ROOM));
+            assert!(
+                !serde_json::to_string(&told).unwrap().contains(note),
+                "{note:?} is a note, not words said: {told:?}"
+            );
+        }
+        assert!(
+            !serde_json::to_string(&told)
+                .unwrap()
+                .contains("Ann's private answer."),
+            "another person's own line is never told"
+        );
+        let (_, before) = thread_and_history_told(0, None, Some(&owner), None, true, false, false);
+        assert!(
+            before.is_empty(),
+            "the room's conversation lines alone: none"
+        );
+        let (_, rooms) = thread_and_history_told(0, None, None, None, false, false, false);
+        assert!(
+            rooms
+                .iter()
+                .any(|message| *message == Message::assistant("Sit up straight.")),
+            "the room's turn: as before"
+        );
+        crate::thread::THREAD.lock().unwrap().forget();
+    }
+
     /// #6218 (`LAMP_HISTORY_AFTER_NOTE`): a person's conversation of twelve
     /// exchanges, the oldest seven given to the running summary. With the
     /// note kept and the switch on, those seven are left out of the thread's
@@ -28444,7 +28611,7 @@ mod tests {
             let mut thread = crate::thread::Thread::new();
             // An onboarding sentence in hand stays marked.
             thread.count_only(Some(9));
-            keep_written(&mut thread, &written(1, true), scopes_context, None);
+            keep_written(&mut thread, &written(1, true), scopes_context, None, false);
             thread.lamp(1, "Music is playing.", now);
             thread.lamp(9, "Welcome.", now);
             // The person's words after it are kept (a Start clears the
@@ -28452,7 +28619,7 @@ mod tests {
             thread.count_only(None);
             thread.person("And the light?", true, now);
             thread.lamp(2, "It's on.", now);
-            keep_written(&mut thread, &written(3, false), scopes_context, None);
+            keep_written(&mut thread, &written(3, false), scopes_context, None, false);
             thread.lamp(3, "Done.", now);
             let recent = thread.recent_for(None, now, std::time::Duration::from_secs(300), 6);
             let said = format!("{recent:?}");
@@ -28466,6 +28633,113 @@ mod tests {
                 Some("note 3"),
                 "{said}"
             );
+        }
+    }
+
+    /// #9364 (`LAMP_CONVERSATION_LAMP_LINES_TOLD`): a reminder said (a
+    /// `Reminder`, not a written request, so `keep_written` passed it by) and
+    /// an agent's answer said as an add-on's quoted line are the lamp's own
+    /// words said aloud too. With the switch each is kept as one of the
+    /// lamp's lines, its words its note, and a known person's turn is told
+    /// it; off, as before: the reminder kept as the room's with no note and
+    /// not told to the person, the quoted line not kept at all (#2675).
+    /// The fifth reader's HOLD on #9392: the note is told in full only to
+    /// the one it is for, the reminder's creator
+    /// (`reminder_rows::creator`); every other turn is told the words said.
+    #[test]
+    fn a_reminder_and_an_agents_quoted_answer_are_the_lamps_lines_with_the_switch() {
+        let now = std::time::Instant::now();
+        let owner = crate::remember::person_id("Owner Dee");
+        let other = crate::remember::person_id("Other Ann");
+        // The owner set reminder 7 by voice (`LAMP_SERVICE_RECORDS_REMINDERS`).
+        crate::service_records::on_for_test(true);
+        crate::service_records::reminder_rows::on_for_test(true);
+        crate::service_records::reminder_rows::after_call(
+            "set_reminder",
+            &serde_json::json!({"text": "Water the plants.", "time": "18:00"}),
+            Some(&serde_json::json!({"setter": &owner})),
+            &serde_json::json!({"status": "committed", "id": 7}),
+            1_000,
+        );
+        let reminder = ProviderInput::Reminder {
+            request: 1,
+            session: 1,
+            privacy_generation: 1,
+            text: "Water the plants.".to_owned(),
+            late: false,
+            late_by_ms: None,
+            also: Vec::new(),
+            again: false,
+            ids: vec![7],
+            timer: false,
+        };
+        let quoted = ProviderInput::Written {
+            request: 2,
+            session: 1,
+            privacy_generation: 1,
+            text: "Hermes: the report is done.".to_owned(),
+            look: false,
+            search: false,
+            quoted: true,
+        };
+        for lamp_lines in [false, true] {
+            let mut thread = crate::thread::Thread::new();
+            keep_written(&mut thread, &reminder, true, None, lamp_lines);
+            thread.lamp_for(1, "Time to water the plants.", now, None);
+            keep_written(&mut thread, &quoted, true, None, lamp_lines);
+            thread.lamp_for(2, "Hermes says the report is done.", now, None);
+            let told = thread.recent_told_after_note(
+                &owner,
+                now,
+                std::time::Duration::from_secs(600),
+                12,
+                None,
+                crate::thread::RoomTold {
+                    lines: true,
+                    lamps: lamp_lines,
+                },
+            );
+            let said = format!("{told:?}");
+            assert_eq!(
+                said.contains("Time to water the plants."),
+                lamp_lines,
+                "{said}"
+            );
+            assert_eq!(
+                said.contains("Hermes says the report is done."),
+                lamp_lines,
+                "{said}"
+            );
+            if lamp_lines {
+                assert_eq!(
+                    told[0].written.as_deref(),
+                    Some("Water the plants."),
+                    "the creator's turn: their reminder in full"
+                );
+                assert_eq!(told[1].written, None, "the agent's answer: its words only");
+                let others = thread.recent_told_after_note(
+                    &other,
+                    now,
+                    std::time::Duration::from_secs(600),
+                    12,
+                    None,
+                    crate::thread::RoomTold {
+                        lines: true,
+                        lamps: true,
+                    },
+                );
+                assert_eq!(others.len(), 2, "{others:?}");
+                assert!(
+                    others.iter().all(|said| said.written.is_none()),
+                    "another person's turn: the words said, never a note: {others:?}"
+                );
+            }
+            // Off, the quoted line is kept for no turn, the room's either.
+            let rooms = format!(
+                "{:?}",
+                thread.recent_for(None, now, std::time::Duration::from_secs(600), 12)
+            );
+            assert_eq!(rooms.contains("Hermes says"), lamp_lines, "{rooms}");
         }
     }
 
@@ -28489,7 +28763,7 @@ mod tests {
         let note =
             |recent: &[crate::thread::Recent]| recent.last().and_then(|last| last.written.clone());
         let mut thread = crate::thread::Thread::new();
-        keep_written(&mut thread, &nudge, true, Some(owner));
+        keep_written(&mut thread, &nudge, true, Some(owner), false);
         thread.lamp_for(3, "Time for some water.", now, Some(owner));
         assert_eq!(
             note(&thread.recent_for(Some(owner), now, window, 6)).as_deref(),
@@ -28497,12 +28771,136 @@ mod tests {
         );
         assert_eq!(note(&thread.recent_for(None, now, window, 6)), None);
         let mut thread = crate::thread::Thread::new();
-        keep_written(&mut thread, &nudge, true, None);
+        keep_written(&mut thread, &nudge, true, None, false);
         thread.lamp_for(3, "Time for some water.", now, None);
         assert_eq!(
             note(&thread.recent_for(None, now, window, 6)).as_deref(),
             Some("(Sip of water: suggest a glass of water.)")
         );
+    }
+
+    /// #9373 and #9364 both on (`LAMP_LAMP_LINES_OWNER`,
+    /// `LAMP_CONVERSATION_LAMP_LINES_TOLD`), the owner bound and nobody else
+    /// at the desk (`LAMP_DESK_OWNER_HOLD`): a nudge and the owner's
+    /// reminder are the owner's own exchanges, each told back to the owner's
+    /// turn once, as their own (not as the room's), with its note. A
+    /// reminder another person set stays the room's (the Reviewer-lead's P2
+    /// on #9383): its words told to the owner, its note to its creator alone.
+    /// An agent's quoted answer stays the room's and is told as words only.
+    /// Another person's turn is told none of the owner's lines.
+    #[test]
+    fn both_switches_keep_the_lamps_lines_in_the_owners_scope_and_tell_them_back() {
+        let _desk = crate::lamp_lines_owner::desk_held_for_test();
+        let now = std::time::Instant::now();
+        crate::lamp_lines_owner::set_on_for_test(true);
+        crate::known_faces::owner_for_test(Some(Some("Ann".into())));
+        let owner = crate::known_faces::owner_snapshot()
+            .and_then(|owner| owner.person)
+            .unwrap();
+        let other = crate::remember::person_id("Other Bea");
+        crate::service_records::on_for_test(true);
+        crate::service_records::reminder_rows::on_for_test(true);
+        for (id, setter, text) in [
+            (93_641, &owner, "Water the plants."),
+            (93_642, &other, "Take the blue pills."),
+        ] {
+            crate::service_records::reminder_rows::after_call(
+                "set_reminder",
+                &serde_json::json!({"text": text, "time": "18:00"}),
+                Some(&serde_json::json!({"setter": setter})),
+                &serde_json::json!({"status": "committed", "id": id}),
+                1_000,
+            );
+        }
+        let reminder = |request: u64, id: u64, text: &str| ProviderInput::Reminder {
+            request,
+            session: 1,
+            privacy_generation: 1,
+            text: text.to_owned(),
+            late: false,
+            late_by_ms: None,
+            also: Vec::new(),
+            again: false,
+            ids: vec![id],
+            timer: false,
+        };
+        let written = |request: u64, text: &str, quoted: bool| ProviderInput::Written {
+            request,
+            session: 1,
+            privacy_generation: 1,
+            text: text.to_owned(),
+            look: false,
+            search: false,
+            quoted,
+        };
+        let said = [
+            (
+                written(1, "(Sip of water: suggest a glass of water.)", false),
+                "Time for some water.",
+            ),
+            (
+                reminder(2, 93_641, "Water the plants."),
+                "Time to water the plants.",
+            ),
+            (
+                reminder(3, 93_642, "Take the blue pills."),
+                "A reminder is due.",
+            ),
+            (
+                written(4, "Hermes: the report is done.", true),
+                "Hermes says the report is done.",
+            ),
+        ];
+        let mut thread = crate::thread::Thread::new();
+        for (request, (input, words)) in (1..).zip(&said) {
+            // The one rule, as the run loop asks it (`Engine::lamp_line_owner`).
+            let lamp_line = crate::lamp_lines_owner::of(input);
+            keep_written(&mut thread, input, true, lamp_line.as_deref(), true);
+            thread.lamp_for(request, words, now, lamp_line.as_deref());
+        }
+        crate::known_faces::owner_for_test(None);
+        crate::lamp_lines_owner::set_on_for_test(false);
+        crate::at_desk::set_on_for_test(false);
+        let both = crate::thread::RoomTold {
+            lines: true,
+            lamps: true,
+        };
+        let window = std::time::Duration::from_secs(600);
+        let told = thread.recent_told_after_note(&owner, now, window, 12, None, both);
+        let at = |words: &str| {
+            let found: Vec<_> = told.iter().filter(|said| said.lamp == words).collect();
+            assert_eq!(found.len(), 1, "{words:?} told once: {told:?}");
+            found[0]
+        };
+        let nudge = at("Time for some water.");
+        assert!(!nudge.room, "the owner's own, not the room's");
+        assert_eq!(
+            nudge.written.as_deref(),
+            Some("(Sip of water: suggest a glass of water.)")
+        );
+        let theirs = at("Time to water the plants.");
+        assert!(!theirs.room);
+        assert_eq!(theirs.written.as_deref(), Some("Water the plants."));
+        let others_reminder = at("A reminder is due.");
+        assert!(others_reminder.room, "the room's");
+        assert_eq!(others_reminder.written, None, "another creator's text");
+        assert_eq!(thread.kept_for_of(3), Some(other.as_str()));
+        let quoted = at("Hermes says the report is done.");
+        assert!(quoted.room, "an agent's answer stays the room's");
+        assert_eq!(quoted.written, None);
+        assert_eq!(thread.kept_for_of(2), None, "nothing marked");
+        let others = thread.recent_told_after_note(&other, now, window, 12, None, both);
+        let theirs = others.iter().find(|one| one.lamp == "A reminder is due.");
+        assert_eq!(
+            theirs.and_then(|said| said.written.as_deref()),
+            Some("Take the blue pills."),
+            "their own reminder, in full: {others:?}"
+        );
+        let others = format!("{others:?}");
+        assert!(others.contains("Hermes says"), "{others}");
+        for words in ["Time for some water.", "Time to water the plants."] {
+            assert!(!others.contains(words), "{words:?}: {others}");
+        }
     }
 
     /// #1722: this route reads who work can go to as the Live route does,
