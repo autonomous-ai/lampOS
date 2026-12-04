@@ -811,6 +811,38 @@ still reaches the person's turn, marked `(said in the room)`: a guest's
 words, said aloud beside them, are told to the person's turn; never into
 their running summary, talk note or saved memory.
 
+**The lamp's own lines** (`LAMP_CONVERSATION_LAMP_LINES_TOLD=on`, #9364):
+what the lamp began itself, a skill's say (a wellbeing nudge), a reminder or
+task news, is a written turn kept as the room's, so a known person who asked
+"what did you just say?" right after a nudge was told nothing (the product
+owner, 2 Dec): the nudge came before their own first line. With this
+switch their turn is also given those lines, whenever said within the
+chat's window (12 exchanges, 600 s), each as the words said aloud only,
+never its note, marked `(said in the room)` (`thread::RoomTold::lamps`): a
+note says more than was said and may be another person's, task news the
+agent's answer, a reminder its text (the fifth reader's HOLD on #9392). A
+reminder's note is told in full to its creator's turn alone, when
+`LAMP_SERVICE_RECORDS_REMINDERS` followed who set it
+(`reminder_rows::creator`); every other line is tied to no one and told as
+its words only, inside the person's own conversation too. A reminder said and an
+agent's answer said as an add-on's quoted line are kept as the lamp's own
+lines too, their words their note; off, a quoted line is kept for no turn,
+as before (#2675). They were said aloud to whoever was there. Nothing else changes: another person's own lines are
+never told, the room's spoken talk outside their conversation stays as
+above, and the scopes' running summaries and talk notes stay their own.
+
+**With `LAMP_LAMP_LINES_OWNER` too** (#9373, "The lamp's own lines" below):
+a line it admits in the owner's scope is not the room's, so it is the
+owner's own exchange, told back to the owner's turn once, as their own
+(note and words), and to no other person's turn. `worker::keep_written`
+keeps each note under the one scope its answer has (`lamp_line`, from
+`lamp_lines_owner::of`), so neither switch drops the other's note. A
+reminder in the owner's scope keeps its note only when the owner set it
+(`reminder_rows::creator`): another creator's text is never told to the
+owner, who is told its words said. An agent's quoted answer is never the
+owner's, so it stays the room's line above. Test:
+`worker::tests::both_switches_keep_the_lamps_lines_in_the_owners_scope_and_tell_them_back`.
+
 **Only faces at the desk are other faces** (`LAMP_FACES_AT_DESK_ONLY=on`,
 on in the product, [eyes.md](eyes.md), "Who counts as someone at the
 lamp"): for the one face in view, no other face and alone in view below,
@@ -5447,7 +5479,9 @@ for its admitted scope in the same way (`told`), never for the sticky session
 owner (Second's P2 on #1925). The unscoped builder is used only for a request
 with no lease, or with this switch off.
 The lamp's answer is kept under the same scope (`Thread::lamp_for`), and a
-written request's note is kept as the room's, as it is admitted. The
+written request's note is kept as the room's, as it is admitted (or the
+owner's, for the lamp's own line with `LAMP_LAMP_LINES_OWNER`: "The lamp's
+own lines", below). The
 exchange's journal follows it: at the turn's end `append_linked` is written
 for that scope (`FinishedExchange::whose`), linked only to that scope's
 sources, never the conversation's person or the person the session was
@@ -5592,6 +5626,52 @@ and
 
 Off, a turn is told and kept as before, for the person the session was opened
 for.
+
+### The lamp's own lines
+
+A line the lamp begins itself, a turn it writes or a due reminder, is
+admitted as the room's (`ScopeSnapshot::room()`, #1794): a skill's say, a
+wellbeing nudge, an agent's task news, a care line. On a personal lamp it is
+said to its owner, yet the owner's thread and memory never had it. With
+`LAMP_LAMP_LINES_OWNER=on` in the voice's unit (#9373, off unless set;
+passed to the second route's worker only), such a line is admitted in the
+owner's scope when:
+
+- the lamp has an owner, by the memory id `known_faces::owner_snapshot`
+  binds (refreshed off any reply's path, `keep_owner_fresh`);
+- the owner or nobody is at the desk (`at_desk`, "Who is at the desk" in
+  [presence.md](presence.md)): a known person or someone unknown there, and
+  it is the room's. With `LAMP_DESK_OWNER_HOLD` off nobody is ever held, so
+  it is the owner's whoever is there;
+- the camera is allowed to memory, as a face's scope must be.
+
+Else it is the room's, as before. A written turn that goes on from a
+person's own line is never the lamp's: a look, a skill's search, an add-on's
+quoted line, the walk's ask for a name, the ask again after a cut-in, and a
+holding answer's go-on (`lamp_lines_owner::written_own`). The owner's scope
+is sticky (`ScopeSnapshot::lamp_line_of`, "A name the eyes hold" below): the
+owner's memory is read for it and a keep is kept as theirs, but no forget,
+correction, rule or yes runs on it, it has no owner present for the
+connected services, and it holds no one through a gap. One rule
+(`lamp_lines_owner::of`, through `Engine::lamp_line_owner`) decides both the
+turn's scope (`Engine::memory_scope`, a written turn and a reminder) and the
+thread's note of a written turn (`worker::keep_written`), so the note goes
+with its answer. A reminder is still kept out of the journal; its exchange
+is the owner's in the thread. Telling it to the owner's next turn is #9364's
+("The lamp's own lines" above, with both switches).
+
+Not covered: the Live route (`LAMP_VOICE_ROUTE=gemini`) keeps admitting
+written turns and reminders as the room's, and a skill's look walk that
+gives up (`look_walk_gave_up`) or a face from a photo asked about is not
+told apart from the lamp's own line. Tests:
+`lamp_lines_owner::tests::each_kind_is_the_owners_with_an_owner_and_the_rooms_without`,
+`lamp_lines_owner::tests::off_each_kind_is_the_rooms_even_with_an_owner`,
+`lamp_lines_owner::tests::a_turn_going_on_from_a_persons_line_is_never_the_lamps_own`,
+`lamp_lines_owner::tests::someone_else_at_the_desk_keeps_it_the_rooms`,
+`second_provider::tests::the_lamps_own_lines_are_admitted_in_the_owners_scope`
+and
+`second_provider::worker::tests::the_lamps_own_line_is_kept_in_the_owners_thread`.
+Off, every such line is the room's, as before.
 
 ### A known face lost for a moment
 

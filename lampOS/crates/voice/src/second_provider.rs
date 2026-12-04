@@ -1551,6 +1551,15 @@ pub const CONVERSATION_CARRIES_PAST_SILENT_ENVIRONMENT: &str =
 /// before.
 pub const CONVERSATION_ROOM_LINES_TOLD_ENVIRONMENT: &str = "LAMP_CONVERSATION_ROOM_LINES_TOLD";
 
+/// A person's turn is also told the lines the lamp began itself (a written
+/// note: a skill's say such as a wellbeing nudge, a reminder, task news),
+/// kept as the room's and said aloud, within the chat's window and whenever
+/// said (#9364, `worker::LAMP_LINES_TOLD`,
+/// `thread::RoomTold::lamps`), marked as said in the room: "what did you
+/// just say?" after one. Never another person's own lines. `on`, and
+/// nothing else; off, as before.
+pub const CONVERSATION_LAMP_LINES_TOLD_ENVIRONMENT: &str = "LAMP_CONVERSATION_LAMP_LINES_TOLD";
+
 /// The functions a turn ran are kept with its exchange in the thread, and a
 /// later turn's chat is told them before the lamp's words of that turn
 /// (`worker::HISTORY_KEEPS_CALLS`, [`Engine::keeping_calls`]): an earlier
@@ -5729,6 +5738,9 @@ pub struct Engine {
     memory: Option<(lamp_turn_owner::BootId, Arc<crate::memory_scope::FaceCache>)>,
     memory_camera_allowed: bool,
     memory_camera_generation: Option<u64>,
+    /// The last request admitted as a line the lamp began itself in the
+    /// owner's scope (`LAMP_LAMP_LINES_OWNER`, #9373).
+    lamp_line: Option<u64>,
     /// The camera's and the microphone's permission and generation last
     /// installed, and what is told when they change
     /// ([`Engine::forgetting_on_privacy`]).
@@ -6032,6 +6044,7 @@ impl Engine {
             memory: None,
             memory_camera_allowed: false,
             memory_camera_generation: None,
+            lamp_line: None,
             privacy: None,
             on_privacy: None,
             makes_under_way: None,
@@ -6188,7 +6201,10 @@ impl Engine {
             .answered_request
             .lock()
             .is_ok_and(|last| *last == Some(request));
+        // A line the lamp began itself in the owner's scope (#9373) is no
+        // one talking with it: it holds no one through a gap.
         if spoken
+            && self.lamp_line != Some(request)
             && let (Some((_, cache)), Some(turn)) = (&self.memory, self.turn.as_ref())
             && turn.request == request
             && let Some(lease) = turn.memory_scope.as_ref().map(|scope| scope.lease())
@@ -6389,11 +6405,27 @@ impl Engine {
             .flatten()
     }
 
+    /// The owner's memory id for a line the lamp begins itself
+    /// ([`crate::lamp_lines_owner::of`], `LAMP_LAMP_LINES_OWNER`, #9373),
+    /// only with the camera allowed to memory, as a face's scope is: `None`,
+    /// the room's as before, otherwise. The thread's note of a written turn
+    /// asks the same (`worker::keep_written`), so it goes with its answer.
+    pub(crate) fn lamp_line_owner(&self, input: &ProviderInput) -> Option<String> {
+        if !self.memory_camera_allowed {
+            return None;
+        }
+        crate::lamp_lines_owner::of(input)
+    }
+
+    /// The memory scope a turn is admitted with: a heard line's from the
+    /// face cache; an unheard one's the room's, or `lamp_line`'s (the
+    /// owner's memory id, [`Self::lamp_line_owner`]) as a sticky scope.
     fn memory_scope(
         &self,
         request: u64,
         session: u64,
         heard: bool,
+        lamp_line: Option<&str>,
     ) -> Option<crate::memory_scope::RequestScope> {
         self.memory.as_ref().map(|(worker, cache)| {
             // A heard line with the camera allowed, its turn told and kept
@@ -6437,6 +6469,11 @@ impl Engine {
                     crate::remember::held_by_gap(request);
                 }
                 scope
+            } else if let Some(owner) = lamp_line {
+                eprintln!(
+                    "lamp-voice second: request {request}: the lamp's own line, kept in the owner's scope (LAMP_LAMP_LINES_OWNER)"
+                );
+                crate::memory_scope::ScopeSnapshot::lamp_line_of(owner)
             } else {
                 crate::memory_scope::ScopeSnapshot::room()
             };
@@ -8961,6 +8998,16 @@ impl Engine {
     }
 
     pub fn submit(&mut self, input: ProviderInput) {
+        // A line the lamp begins itself, the owner's with
+        // `LAMP_LAMP_LINES_OWNER` (#9373): asked before the input is taken
+        // apart; `None` for every other input.
+        let lamp_line = self.lamp_line_owner(&input);
+        if lamp_line.is_some()
+            && let ProviderInput::Written { request, .. } | ProviderInput::Reminder { request, .. } =
+                &input
+        {
+            self.lamp_line = Some(*request);
+        }
         match input {
             ProviderInput::Start {
                 request,
@@ -9372,7 +9419,7 @@ impl Engine {
                         began,
                     },
                 });
-                let memory_scope = self.memory_scope(request, session, true);
+                let memory_scope = self.memory_scope(request, session, true, None);
                 let lease = memory_scope.as_ref().map(|scope| scope.lease());
                 // The memory's note, asked now while the person speaks, off
                 // the loop, so it is in by the line's end (lamp-4ace, 22 Oct
@@ -9803,8 +9850,9 @@ impl Engine {
                     );
                     Some(scope)
                 } else {
-                    self.long_make_scope(request, session)
-                        .or_else(|| self.memory_scope(request, session, false))
+                    self.long_make_scope(request, session).or_else(|| {
+                        self.memory_scope(request, session, false, lamp_line.as_deref())
+                    })
                 };
                 let lease = memory_scope.as_ref().map(|scope| scope.lease());
                 // What was said of the look goes beside the picture, before
@@ -9907,8 +9955,9 @@ impl Engine {
                 // Reminder data is not something to remember because it
                 // was said (as on the Live route).
                 crate::remember::keep_out(request);
-                // The room's memory, as for any turn the lamp writes (#1794).
-                let memory_scope = self.memory_scope(request, session, false);
+                // The room's memory, as for any turn the lamp writes (#1794),
+                // or with `LAMP_LAMP_LINES_OWNER` the owner's (#9373).
+                let memory_scope = self.memory_scope(request, session, false, lamp_line.as_deref());
                 let lease = memory_scope.as_ref().map(|scope| scope.lease());
                 let shared = self.shared.clone();
                 let task = tokio::spawn(async move {
