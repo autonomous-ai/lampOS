@@ -3000,6 +3000,12 @@ async fn a_token_with_light_sets_the_light_and_is_refused_the_camera() {
     assert_eq!(hello["ok"], true, "{hello}");
     assert_eq!(hello["grants"], json!(["light"]), "{hello}");
     assert_eq!(hello["run"], "r1", "{hello}");
+    // The run's own client, not the placeholder it said.
+    assert_eq!(
+        hello["client"],
+        lamp_control::runs::run_client("r1"),
+        "{hello}"
+    );
     // The light is its grant: the lamp's own part answers (here, not routed),
     // not the door's refusal.
     socket
