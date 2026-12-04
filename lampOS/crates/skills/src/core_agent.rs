@@ -292,11 +292,15 @@ pub const PILOTS: [Pilot; 11] = [
     Pilot {
         name: "stuffy-air",
         group: Group::Nudges,
-        fire: "the air at the desk has been stuffy for ten minutes, and the lamp droops and dims",
-        says: "one short line suggesting some fresh air, such as opening a window or a door",
+        fire: "the air at the desk has been stuffy for five minutes, and the lamp droops and dims",
+        says: "one short, casual sentence that the air at the desk has turned stuffy, with at most \
+               one practical suggestion, such as letting some fresh air in; no numbers, units or \
+               sensor names",
         tasks: &[Task {
             on: None,
-            task: "One short line suggesting some fresh air, such as opening a window or a door.",
+            task: "One short, casual sentence that the air at the desk has turned stuffy, with at \
+                   most one practical suggestion, such as letting some fresh air in; no numbers, \
+                   units or sensor names.",
         }],
     },
 ];

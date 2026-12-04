@@ -504,11 +504,15 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     // person, never on their own, reached through `use_skill`.
     "light-scenes",
     "point-light",
+    // Dusty air (#1684), on since #9608: V1's line and wording (PM2.5 over
+    // 35 for 5 minutes, the lead: V1's numbers, not an office's).
+    "dusty-air",
     // Installed disabled ([`PRODUCT_SKILLS_OFF`]).
     "light-out",
     "smoky-air",
-    "dusty-air",
     "feelings",
+    "room-temperature",
+    "room-humidity",
 ];
 
 /// The product skills installed disabled, each with why: install and a
@@ -525,20 +529,15 @@ pub const PRODUCT_SKILLS_OFF: &[(&str, &str)] = &[
     ),
     // #1679's three core skills come with the product: Light show since
     // #5745, Light scenes and Point the light since #5744.
-    // #1684's two core skills, merged off (the first builder, #1722): a
-    // trial puts them on by hand. Each comes with the product once the four
-    // real traces are recorded on a lamp with an air sensor and its
-    // provisional numbers are set again from them.
+    // #1684's Smoky air, merged off (the first builder, #1722): a trial puts
+    // it on by hand. It comes with the product once the four real traces
+    // are recorded on a lamp with an air sensor and its provisional numbers
+    // are set again from them. Dusty air came on with V1's numbers (#9608).
     (
         "smoky-air",
         "not measured for false alarms yet (#1684): its numbers wait for real traces of kettle \
          steam, toast, a candle blown out and a match, recorded on a lamp with an air sensor and \
          replayed",
-    ),
-    (
-        "dusty-air",
-        "not measured for false alarms yet (#1684): its hour at 125 ug/m3 waits for the same \
-         traces and an office's own days, replayed",
     ),
     // #3691's core skill, built and not yet seen on a lamp.
     (
@@ -546,6 +545,20 @@ pub const PRODUCT_SKILLS_OFF: &[(&str, &str)] = &[
         "not yet seen on a lamp (#3691): it reads `mood/state`'s `felt`, which Mood says only with \
          `LAMP_MOOD=on` (and a line's tone with `LAMP_MOOD_TONE=on`), both trial-only; each \
          feeling's move and light wait for an observer's verdict with the video face",
+    ),
+    // #9608's two core skills, V1's temperature and humidity lines, built
+    // off until the sensor reads the room.
+    (
+        "room-temperature",
+        "the air sensor sits inside the lamp's base and reads the lamp's own heat (#9608, \
+         docs/air.md: 33 to 44 degrees Celsius): on V1's lines it would tell every room it is \
+         warm",
+    ),
+    (
+        "room-humidity",
+        "the air sensor sits inside the lamp's base and reads the lamp's own heat (#9608, \
+         docs/air.md: the humidity falls as the base warms): on V1's lines it would tell every \
+         room it is dry",
     ),
 ];
 
@@ -796,13 +809,17 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("pose", "SKILL.md"),
     skill_file_off!("smoky-air"),
     skill_file!("smoky-air", "SKILL.md"),
-    skill_file_off!("dusty-air"),
+    skill_file!("dusty-air", "skill.toml"),
     skill_file!("dusty-air", "SKILL.md"),
     skill_file_off!("feelings"),
     skill_file!("feelings", "SKILL.md"),
     skill_file!("feelings", "moves/glad-lift.json"),
     skill_file!("feelings", "moves/perk.json"),
     skill_file!("feelings", "moves/low-droop.json"),
+    skill_file_off!("room-temperature"),
+    skill_file!("room-temperature", "SKILL.md"),
+    skill_file_off!("room-humidity"),
+    skill_file!("room-humidity", "SKILL.md"),
 ];
 
 /// Setup's own page (docs/setup.md, "On a lamp"), written only with

@@ -1,0 +1,9 @@
+# PM2.5 up to 36 ug/m3 by 10:01 and held an hour: the line once, at 10:06,
+# five minutes after the air passed 35, and nothing more while it stays.
+clock = "10:00"
+
+[[expect]]
+at = "360s"
+within = "30s"
+call = "say"
+args = { note = "The air at the desk has turned dusty. Say so in one short, casual sentence, with at most one practical suggestion, such as running an air purifier if there is one; no numbers, units or sensor names. You can't tell where the dust comes from." }

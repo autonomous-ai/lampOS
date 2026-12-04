@@ -1,0 +1,28 @@
+# Two spells from 10:00 with only 4 minutes under 850 ppm between them (from
+# 99.5 to 103.5 minutes): the first droops, dims and says its line once and
+# gives the light back as its air clears; the second does nothing, since
+# the air did not stay under 850 for the skill's own `rearm` `for = "5m"`.
+clock = "10:00"
+
+[[expect]]
+at = "1080s"
+within = "30s"
+call = "body.gesture"
+args = { gesture = "sleepy" }
+
+[[expect]]
+at = "1080s"
+within = "30s"
+call = "light"
+args = { dim = 1, until = "ends" }
+
+[[expect]]
+at = "1080s"
+within = "30s"
+call = "say"
+args = { note = "The air at the desk has turned stuffy. Say so in one short, casual sentence, with at most one practical suggestion, such as letting some fresh air in; no numbers, units or sensor names." }
+
+[[expect]]
+at = "5850s"
+within = "30s"
+call = "ends"
