@@ -3554,7 +3554,11 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                     lamp_eyes::identity::Check {
                                         print: print.as_deref(),
                                         near: near.map(|(_, (face, _))| {
-                                            lamp_eyes::identity::near(face, near_id.as_deref())
+                                            lamp_eyes::identity::near(
+                                                face,
+                                                picture.filled,
+                                                near_id.as_deref(),
+                                            )
                                         }),
                                         now: checked,
                                         takeover_score: lamp_eyes::who::takeover_score_on(),
