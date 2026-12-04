@@ -2403,6 +2403,24 @@ fn lamp_holds(skills: &Path, name: &str) -> Option<String> {
     ))
 }
 
+/// Why a Store skill can't be added as `name`: the developer folder `dev`
+/// holds a skill by that name, pushed from a computer or the developer kit
+/// ([`lamp_holds`]'s other way: a pushed skill never takes a lamp skill's
+/// name). Its camera yes is kept by name (#9521).
+fn pushed_holds(dev: &Path, name: &str) -> Option<String> {
+    if !fs::symlink_metadata(dev.join(name)).is_ok_and(|meta| meta.is_dir()) {
+        return None;
+    }
+    let by = match pushed_from(&dev.join(name)) {
+        Some(from) if from.client == KIT_CLIENT => "the developer kit".to_owned(),
+        Some(from) => format!("the computer {}", from.computer),
+        None => "a computer".to_owned(),
+    };
+    Some(format!(
+        "a skill called {name} was pushed to this lamp from {by}: remove it first to add this one"
+    ))
+}
+
 /// A kit skill's [`super::PUSHED_FROM`], whole, as the helper writes it.
 fn kit_from(sha256: &str, at_unix_ms: u64) -> Result<Vec<u8>, String> {
     let from = PushedFrom {
@@ -2727,7 +2745,16 @@ pub fn install_kit_at(
     if let Some(why) = lamp_holds(skills, &name) {
         return Err(format!("not installed: {why}"));
     }
-    let held = locked_within(dev, wait)?;
+    // One lock order everywhere a kit skill and the skills folder meet
+    // (#9521): the developer folder, then the skills folder, both held to
+    // the end. A Store install of the same name (under the skills lock)
+    // then never runs between this check and the yes kept below, and a
+    // kit remove never runs between the folder put in and its yes.
+    let _dev_held = locked_within(dev, wait)?;
+    let _skills_held = locked_within(skills, wait)?;
+    if let Some(why) = lamp_holds(skills, &name) {
+        return Err(format!("not installed: {why}"));
+    }
     if let Some(why) = kit_name_refuses(dev, &name) {
         return Err(format!("not installed: {why}"));
     }
@@ -2737,8 +2764,8 @@ pub fn install_kit_at(
         .map_err(|why| format!("not installed: {why}"))?;
     let asks = grants_asked(&skill);
     let swept = swept(dev);
-    // No camera record here: the yes is kept after, under the skills
-    // folder's own lock ([`camera`]).
+    // No camera record in the put in: the yes is kept after it, under the
+    // skills folder's lock held above ([`camera_held`]).
     put_in(
         dev,
         &swept,
@@ -2754,10 +2781,9 @@ pub fn install_kit_at(
     if sees && let Err(why) = keep_kit_yes(dev, &name, sha256) {
         waits.push(why);
     }
-    drop(held);
     // The kit turned on is the owner's yes to the picture: kept as the
     // app's yes is, read at each call (`Engine::picture_refused`).
-    if sees && let Err(why) = camera(skills, state, &name, true, wait) {
+    if sees && let Err(why) = camera_held(state, &name, true) {
         waits.push(why);
     }
     let held = (!waits.is_empty()).then(|| {
@@ -2808,19 +2834,22 @@ pub fn remove_kit_at(
         }
         None => return Err(format!("no skill {name} pushed from the developer kit")),
     }
-    {
-        let _held = locked_within(skills, wait)?;
-        if !super::task::lamp_has_skill_named(skills, name) {
-            let file = state.join(super::CAMERA_FILE);
-            let failed = |error: io::Error| format!("not removed: {}: {error}", file.display());
-            let mut yes = super::read_names(&file).map_err(failed)?;
-            if yes.remove(name) {
-                super::keep_names(&file, &yes).map_err(failed)?;
-            }
-            forget_seen_more(state, name).map_err(|why| format!("not removed: {why}"))?;
+    // The developer folder, then the skills folder, both held across the yes
+    // taken back and the folder removed (#9521): a kit push of the same name
+    // in between put the folder back and kept the yes again, and the remove
+    // then left that yes behind.
+    let _dev_held = locked_within(dev, wait)?;
+    let _skills_held = locked_within(skills, wait)?;
+    if !super::task::lamp_has_skill_named(skills, name) {
+        let file = state.join(super::CAMERA_FILE);
+        let failed = |error: io::Error| format!("not removed: {}: {error}", file.display());
+        let mut yes = super::read_names(&file).map_err(failed)?;
+        if yes.remove(name) {
+            super::keep_names(&file, &yes).map_err(failed)?;
         }
+        forget_seen_more(state, name).map_err(|why| format!("not removed: {why}"))?;
     }
-    let left = taken_off(dev, None, name, Some(wait), Some(KIT_CLIENT))?;
+    let left = taken_off_held(dev, None, name, Some(KIT_CLIENT))?;
     if let Some(left) = left {
         eprintln!("lamp-skills: asked: removed {name}, but {left}");
     }
@@ -3229,6 +3258,17 @@ pub fn camera(
         ));
     }
     let _held = locked_within(skills, wait)?;
+    camera_held(state, name, allow)?;
+    Ok(if allow {
+        format!("{name} may see the camera's picture")
+    } else {
+        format!("{name} may not see the camera's picture")
+    })
+}
+
+/// [`camera`]'s record, with the skills folder's lock already held by the
+/// caller: the yes to `name` kept, or with `allow` false taken back.
+fn camera_held(state: &Path, name: &str, allow: bool) -> Result<(), String> {
     let file = state.join(super::CAMERA_FILE);
     let failed = |error: io::Error| format!("{}: {error}", file.display());
     let mut yes = super::read_names(&file).map_err(failed)?;
@@ -3240,11 +3280,7 @@ pub fn camera(
     if changed {
         super::keep_names(&file, &yes).map_err(failed)?;
     }
-    Ok(if allow {
-        format!("{name} may see the camera's picture")
-    } else {
-        format!("{name} may not see the camera's picture")
-    })
+    Ok(())
 }
 
 /// The owner's yes to the skill `name` hearing `humans/doing_more`
@@ -3446,6 +3482,21 @@ fn taken_off(
         None => locked(skills)?,
         Some(wait) => locked_within(skills, wait)?,
     };
+    taken_off_held(skills, state, name, pushed_by)
+}
+
+/// [`taken_off`]'s steps, with `skills`' lock already held by the caller
+/// ([`remove_kit_at`], which holds the developer folder's).
+fn taken_off_held(
+    skills: &Path,
+    state: Option<&Path>,
+    name: &str,
+    pushed_by: Option<&str>,
+) -> Result<Option<String>, String> {
+    let target = skills.join(name);
+    if !fs::symlink_metadata(&target).is_ok_and(|meta| meta.is_dir()) {
+        return Err(format!("no skill {name} on this lamp"));
+    }
     // A computer's own remove: who pushed the folder is checked again under
     // the lock, since the folder may have been replaced while this waited
     // for it (the owner removed it, and another computer pushed the same
@@ -3712,8 +3763,13 @@ pub fn store_key(key_file: &Path) -> Result<[u8; 32], String> {
 /// name or another skill its function, or when it asks the camera's
 /// picture and the owner's yes to it is not kept in `state`'s
 /// [`super::CAMERA_FILE`] ([`camera`]), and only then renamed into place.
+/// A name the developer folder `dev` holds (a computer's push or the
+/// developer kit's) is refused under the same lock: the camera yes is kept
+/// by name, and a kit skill's yes went on to a Store skill that shared its
+/// name (#9521).
 pub fn install_from_url(
     skills: &Path,
+    dev: Option<&Path>,
     state: &Path,
     asked: &Asked<'_>,
     key_file: &Path,
@@ -3763,9 +3819,14 @@ pub fn install_from_url(
     // Waited for at most lock_wait, as a remove is: past it, BUSY with
     // nothing written.
     let _held = locked_within(skills, lock_wait)?;
+    let name = package.manifest.name.clone();
+    if let Some(dev) = dev
+        && let Some(why) = pushed_holds(dev, &name)
+    {
+        return Err(format!("not installed: {why}"));
+    }
     let swept = swept(skills);
     let files = std::mem::take(&mut package.files);
-    let name = package.manifest.name.clone();
     put_in(
         skills,
         &swept,
@@ -4199,6 +4260,7 @@ pub fn asked(
             (_, Some(asked)) => match store {
                 Some(store) => install_from_url(
                     skills,
+                    pushes.as_ref().map(|pushes| pushes.dev),
                     state,
                     &asked,
                     &store.key_file,

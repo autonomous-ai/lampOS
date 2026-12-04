@@ -3057,6 +3057,10 @@ loads it as it loads theirs, within 2 s:
     removes one. The owner's yes to its camera and to its seen_more, kept
     by name, are taken back first, under the skills folder's lock (unless
     the skills folder holds the name by then), and only then the folder.
+    The developer folder's lock, then the skills folder's, are held across
+    both steps, and a kit push holds them in the same order across the
+    folder put in and its yes kept (#9521): a push of the same name never
+    runs between them and puts the yes back after the remove took it.
     Either step refused (the lock held past the helper's 4 s, `the lamp's
     skills can't be changed now`, or a record not written), nothing is
     removed and the same remove can be asked again: a yes left by name
@@ -3086,7 +3090,13 @@ loads it as it loads theirs, within 2 s:
   skill, one made on this lamp, one put on another way), and so is a paired
   computer's push of the name ("… the kit never takes its place; remove it
   there first, or give yours another name"). The kit's own push of a name
-  is replaced by its next.
+  is replaced by its next. The other way too (#9521): a Store install of a
+  name the developer folder holds, a kit skill or a computer's push, is
+  refused under the skills folder's lock, nothing written ("not installed:
+  a skill called desk-look was pushed to this lamp from the developer kit:
+  remove it first to add this one"; `package::install_from_url`). The
+  camera yes is kept by name, so the yes the kit's install kept would
+  otherwise have gone on to the Store skill's code.
 - **A version.** `lamp-skills check` refuses a `skill.toml` with none
   ([skill-format.md](skill-format.md), "Checking a skill"), and the bridge
   checks before it packs.
