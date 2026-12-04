@@ -113,11 +113,14 @@ pub struct Gate {
 impl Gate {
     /// The product's limits, chosen on the replay of the solo session and
     /// the dry run (scholes-P1, `docs/vision-eval.md`, "The mismatch
-    /// switch"): tuning data, not yet an exam.
+    /// switch"), then the score lowered from 0.87 to 0.80 by the live
+    /// session on lamp-6baf (4 Dec): a printed face the detector scored
+    /// 0.73 to 0.86 kept the name at 0.87; at 0.80 every fake lets go on
+    /// all five recordings, and at 0.75 PA's own name is let go once.
     pub const PRODUCT: Self = Self {
         after: 3,
         below: who::HOLD_LIKENESS,
-        least_score: 0.87,
+        least_score: 0.80,
         least_eyes_px: 8.0,
         most_turned_deg: 30.0,
         most_tilted_deg: 10.0,
