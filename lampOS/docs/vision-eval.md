@@ -342,8 +342,28 @@ at once, but the third kept "PA" for its whole 30 s and the 16 s after. Its prin
 (0.20 to 0.28), yet the detector scored the paper 0.73 to 0.86, under the 0.87 limit, so none counted.
 The limit is now 0.80. On the live session, the exam, the solo session and both dry-run parts, every
 fake then lets go at once, and no row of PA's changes. At 0.75 PA's own name is let go once in the
-first dry run, so the margin is thin on both sides. A slower rule that does not depend on the score
-(a longer run of low prints, clear or not) is the next thing to try.
+first dry run, so the margin is thin on both sides.
+
+**The slow rule** (4 December), so that catching a fake does not rest on that score alone: N prints
+in a row under 0.30 of any score, with no print at or over 0.30 between them and nobody else enrolled
+matching, let go (`Gate::after_any`, path `mismatched_slow`). A check with no print counts neither way,
+nor, as the exam showed, a face cut off by the picture's edge (16 prints in a row 0.01 to 0.17 alike
+from PA's face cut off at the top, detector 0.78 to 0.89) or one the detector scored under 0.70; the
+clear rule now leaves cut-off faces out too. Replayed on the five recordings from their caches, scored
+with #9600's scorer (seat emptied at hand-overs), the switch on:
+
+| Recording | PA's longest low run, raw / counted | Clear at 0.80: rule off, N 5–8 | Clear at 0.87: rule off | Clear at 0.87, N 5 / 6 / 7 / 8 |
+|---|---|---|---|---|
+| Live (4 Dec) | 2 / 2 | fakes 0, 0, 0 s; PA's rows unchanged | 1 wrong event, 25 s: fake 3 never let go | fake 3 let go 0.0 / 0.7 / 2.9 / 5.1 s; 0 wrong |
+| Exam (3 Dec) | 16 / 2 | 0, 0, 0; unchanged | 0, 2.5, 0 | fake 2 0.4 / 2.5 / 2.5 / 2.5 s |
+| Solo (2 Dec) | 7 / 3 | 0, 2.7, 0; unchanged | 0, 0.6, 0 | unchanged |
+| Dry run 1 | 5 / 4 | unchanged | unchanged | unchanged |
+| Dry run 2 | 1 / 1 | unchanged | unchanged | unchanged |
+
+At every N from 5 to 8 the rule never let PA go and no row of PA's moved (wrong name, held facing,
+turned or covered, work, flicker). Without the edge and score exclusions it let PA go on the exam
+(work 87.8 to 90.5 %), at N 5 to 7 in the solo session and at N 5 in the first dry run. Chosen: N 6, two prints over PA's longest
+counted run, about 12 s; alone it catches the live third fake 0.7 s after Enter.
 
 **Not shown:** another person, a real stranger, a second enrolled person
 (T4 with the switch), other light, a person without glasses, the switch on
