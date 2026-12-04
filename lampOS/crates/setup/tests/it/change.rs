@@ -692,6 +692,79 @@ fn the_dev_monitor_writes_lamp_peeks_drop_in_and_the_reset_forgets_it() {
     );
 }
 
+/// The owner's Loudness boost (`speaker.boost`): on writes the speaker
+/// unit's drop-in, exactly its text, 0644, and asks for the pins to run
+/// again only when it changed; off removes it and asks the same; anything
+/// but one boolean is refused; the product's path is the one the reset
+/// forgets.
+#[test]
+fn the_loudness_boost_writes_the_speakers_drop_in_and_the_reset_forgets_it() {
+    let root = Root::new();
+    let config = root.config();
+    let dropin = &config.speaker_boost_dropin;
+    let (reply, done) = answer(r#"{"speaker_boost": false}"#, &config, true);
+    assert_eq!(reply, json!({"done": {"on": false}}));
+    let done = done.unwrap();
+    assert!(!done.restart_speaker);
+    assert_eq!(done.said, "Loudness boost is off already");
+    assert!(!dropin.exists());
+    let (reply, done) = answer(r#"{"speaker_boost": true}"#, &config, true);
+    assert_eq!(reply, json!({"done": {"on": true}}));
+    let done = done.unwrap();
+    assert!(
+        done.restart_speaker
+            && !done.restart_voice
+            && !done.restart_control
+            && !done.restart_peek
+            && !done.restart_schedule
+            && !done.restart_ears
+    );
+    assert_eq!(done.said, "Loudness boost is on");
+    assert_eq!(
+        fs::read_to_string(dropin).unwrap(),
+        lamp_msgs::speaker_boost::DROPIN_TEXT
+    );
+    assert_eq!(mode(dropin), 0o644);
+    assert_eq!(fs::read_dir(dropin.parent().unwrap()).unwrap().count(), 1);
+    // On again: nothing changed, nothing to run.
+    let (_, done) = answer(r#"{"speaker_boost": true}"#, &config, true);
+    let done = done.unwrap();
+    assert!(!done.restart_speaker);
+    assert_eq!(done.said, "Loudness boost is on already");
+    let (reply, done) = answer(r#"{"speaker_boost": false}"#, &config, true);
+    assert_eq!(reply, json!({"done": {"on": false}}));
+    assert!(done.unwrap().restart_speaker);
+    assert!(!dropin.exists());
+    for line in [r#"{"speaker_boost": "on"}"#, r#"{"speaker_boost": null}"#] {
+        let (reply, done) = answer(line, &config, true);
+        assert_eq!(
+            reply,
+            json!({"refused": "speaker_boost must be true or false"}),
+            "{line}"
+        );
+        assert!(done.is_none());
+    }
+    let own: Config =
+        serde_json::from_str(include_str!("../../fixtures/serve-own-page.json")).unwrap();
+    assert_eq!(
+        own.speaker_boost_dropin,
+        std::path::Path::new(lamp_msgs::speaker_boost::DROPIN)
+    );
+    for plan in [
+        include_str!("../../fixtures/reset-plan-product.json"),
+        include_str!("../../fixtures/reset-plan-example.json"),
+    ] {
+        let plan: Value = serde_json::from_str(plan).unwrap();
+        assert!(
+            plan["wipe"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|w| w == lamp_msgs::speaker_boost::DROPIN)
+        );
+    }
+}
+
 /// The owner's Auto update (`update.auto`, #8769): off writes lamp-update's
 /// off mark, 0644, on removes it; nothing restarts; anything but one boolean
 /// is refused; the product's path is lamp-update's, and the reset forgets it.

@@ -96,7 +96,15 @@
 //!   so nothing restarts. Both lines are taken only from lamp-cloud's own
 //!   process, by its peer credentials ([`privacy_light_refused`]). The
 //!   reset's plan wipes the folder, so a reset gives red. `lamp-cloud` sends
-//!   them only with `LAMP_PRIVACY_LIGHT=on` on a lamp with a slide.
+//!   them only with `LAMP_PRIVACY_LIGHT=on` on a lamp with a slide;
+//! - the owner's Loudness boost (`speaker_boost`, the app's Advanced,
+//!   `docs/setup.md`): [`lamp_msgs::speaker_boost::DROPIN`] on the image's
+//!   speaker unit, root's, 0644, exactly its text, written or removed as
+//!   lamp-peek's drop-in is; once answered, lamp-update's lock, then
+//!   `daemon-reload` and a `start` of the unit, so the card takes its level
+//!   at once ([`follow_speaker_boost_when_unlocked`]). The pins run at each
+//!   boot and each return of the card, so the level is kept. `lamp-cloud`
+//!   sends it only with `LAMP_SPEAKER_BOOST=on`. The reset's plan removes it.
 use crate::serve::{Config, Files, Save, write_private};
 use lamp_update::quiet::{Heard, QUIET, Quiet};
 use serde_json::{Value, json};
@@ -174,6 +182,9 @@ pub enum Change {
     /// The owner's Auto update (#8769): on removes the off mark, off writes
     /// it. Nothing restarts: lamp-update reads it at its next round.
     AutoUpdate(bool),
+    /// The owner's Loudness boost: the speaker unit's drop-in written or
+    /// removed, then the unit run again so the card takes its level now.
+    SpeakerBoost(bool),
     /// The owner's chosen voice's name; `None` goes back to the default.
     Voice(Option<String>),
     /// The owner's words for the character; `None` clears them, and the
@@ -308,7 +319,7 @@ pub fn fit_name(name: &str) -> Result<String, &'static str> {
 /// either; or `{"character": {"text": s, "energy"?: 1..5}}`, #6893, or
 /// `{"character": {"energy": 1..5}}` alone, the words kept, #7566), or `{"owner_place": {"name", "lat", "lon", "set_at"}}`
 /// (`null` clears it), or `{"control": bool}`, `{"local_agent": bool}`, `{"monitor": bool}`,
-/// `{"auto_update": bool}` (#8769), or `{"consent": {KEY: bool}, "if": REV}`
+/// `{"auto_update": bool}` (#8769), `{"speaker_boost": bool}`, or `{"consent": {KEY: bool}, "if": REV}`
 /// with exactly one key of [`lamp_msgs::consent::FILES`] and the revision
 /// the app saw (`if` goes with `consent` alone), or
 /// `{"desk_noticing": {"allow": bool, "request_id": N}}` (N a positive
@@ -410,6 +421,11 @@ pub fn parse(line: &str, config: &Config) -> Result<Change, String> {
         "auto_update" => Ok(Change::AutoUpdate(
             given.as_bool().ok_or("auto_update must be true or false")?,
         )),
+        "speaker_boost" => Ok(Change::SpeakerBoost(
+            given
+                .as_bool()
+                .ok_or("speaker_boost must be true or false")?,
+        )),
         // Checked again here, whatever lamp-cloud sent (#5500).
         "consent" => {
             let why = "consent holds one of face_expressions, room_sounds or seen_activity, true or false";
@@ -478,6 +494,9 @@ pub struct Done {
     pub restart_ears: bool,
     /// lamp-peek must follow its drop-in: the dev monitor was turned on.
     pub restart_peek: bool,
+    /// The speaker's pin must be run again: the Loudness boost's drop-in
+    /// was written or removed.
+    pub restart_speaker: bool,
     /// The journal's line: what changed, never a name.
     pub said: String,
 }
@@ -517,6 +536,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_ears: false,
                 restart_peek: false,
+                restart_speaker: false,
                 said: format!(
                     "the person's name was changed ({} characters)",
                     name.chars().count()
@@ -532,6 +552,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_ears: false,
                 restart_peek: false,
+                restart_speaker: false,
                 said: "the person's name was removed".into(),
             })
         }
@@ -544,6 +565,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_ears: false,
                 restart_peek: false,
+                restart_speaker: false,
                 said: format!(
                     "the lamp's name in the app was changed ({} characters)",
                     name.chars().count()
@@ -561,6 +583,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_ears: false,
                 restart_peek: false,
+                restart_speaker: false,
                 // A zone is no one's name: said, as setup's own line says it.
                 said: format!("the time zone is now {zone}"),
             })
@@ -578,6 +601,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_ears: false,
                 restart_peek: false,
+                restart_speaker: false,
                 said: "the owner's place was set".into(),
             })
         }
@@ -592,6 +616,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_ears: false,
                 restart_peek: false,
+                restart_speaker: false,
                 said: format!("the language is now {code}"),
             })
         }
@@ -609,6 +634,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: changed,
                 restart_ears: false,
                 restart_peek: false,
+                restart_speaker: false,
                 said: format!(
                     "developer access is {}{}",
                     if *on { "on" } else { "off" },
@@ -642,6 +668,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: changed,
                 restart_ears: false,
                 restart_peek: false,
+                restart_speaker: false,
                 said: format!(
                     "the local agent is {}{}",
                     if *on { "on" } else { "off" },
@@ -663,6 +690,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_ears: false,
                 restart_peek: *on && changed,
+                restart_speaker: false,
                 said: format!(
                     "the dev monitor is {}{}",
                     if *on { "on" } else { "off" },
@@ -679,8 +707,33 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_ears: false,
                 restart_peek: false,
+                restart_speaker: false,
                 said: format!(
                     "Auto update is {}{}",
+                    if *on { "on" } else { "off" },
+                    if changed { "" } else { " already" }
+                ),
+            })
+        }
+        // Written only when it is not there as it should be, so a repeat
+        // runs nothing.
+        Change::SpeakerBoost(on) => {
+            let changed = follow_dropin(
+                &config.speaker_boost_dropin,
+                *on,
+                lamp_msgs::speaker_boost::DROPIN_TEXT,
+                |text| files.speaker_boost_dropin(text),
+            )?;
+            Ok(Done {
+                data: json!({"on": on}),
+                restart_schedule: false,
+                restart_voice: false,
+                restart_control: false,
+                restart_ears: false,
+                restart_peek: false,
+                restart_speaker: changed,
+                said: format!(
+                    "Loudness boost is {}{}",
                     if *on { "on" } else { "off" },
                     if changed { "" } else { " already" }
                 ),
@@ -696,6 +749,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_ears: false,
                 restart_peek: false,
+                restart_speaker: false,
                 // A voice's name is no one's: said, as the language is.
                 said: format!(
                     "the chosen voice is now {}",
@@ -736,6 +790,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_ears: false,
                 restart_peek: false,
+                restart_speaker: false,
                 said: match text {
                     Some(text) => format!(
                         "the character's words were set ({} characters)",
@@ -767,6 +822,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_ears: false,
                 restart_peek: false,
+                restart_speaker: false,
                 said: format!("the character's movement level was set to {level}"),
             })
         }
@@ -795,6 +851,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_ears: false,
                 restart_peek: false,
+                restart_speaker: false,
                 said,
             };
             // A tap made against another revision (a retry of one already
@@ -842,6 +899,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_ears: *yes && *key == consent::ROOM_SOUNDS,
                 restart_peek: false,
+                restart_speaker: false,
                 said: format!(
                     "the {words} yes is {} from the app{}",
                     if *yes { "on" } else { "off" },
@@ -897,6 +955,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_ears: false,
                 restart_peek: false,
+                restart_speaker: false,
                 said: format!(
                     "the seen activity yes is {} from the app's desk noticing{}",
                     if *yes { "on" } else { "off" },
@@ -928,6 +987,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_ears: false,
                 restart_peek: false,
+                restart_speaker: false,
                 said: format!("the privacy light is now {}", kept.name()),
             })
         }
@@ -938,6 +998,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             restart_control: false,
             restart_ears: false,
             restart_peek: false,
+            restart_speaker: false,
             said: "the privacy light was read".into(),
         }),
         Change::OwnerPlace(None) => {
@@ -949,6 +1010,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_ears: false,
                 restart_peek: false,
+                restart_speaker: false,
                 said: "the owner's place was cleared".into(),
             })
         }
@@ -1684,6 +1746,7 @@ pub fn close_before_answer(
         restart_control: false,
         restart_ears: false,
         restart_peek: false,
+        restart_speaker: false,
         said,
     };
     Some((json!({ "done": data }), Some(done)))
@@ -1739,6 +1802,35 @@ pub fn restart_peek_when_unlocked(
     {
         Ok(()) => "lamp-peek restarted on the dev monitor".into(),
         Err(why) => format!("lamp-peek's restart failed: {why}"),
+    }
+}
+
+/// After the Loudness boost was turned on or off and answered: as
+/// [`restart_control_when_unlocked`], with `daemon-reload` and a `start` of
+/// the speaker's unit (a oneshot that does not stay active, so `start` runs
+/// its pins again: the image's or the factory's, then the boost's while its
+/// drop-in is there). What happened, for the journal.
+pub fn follow_speaker_boost_when_unlocked(
+    ears: &mut impl Ears,
+    records: &lamp_update::records::Records,
+    systemd: &mut impl Systemd,
+) -> String {
+    let _held = match unlocked(ears, records, UPDATE_LOOK_EVERY, QUIET_MOST) {
+        Ok(lock) => lock,
+        Err(why) => {
+            return format!(
+                "no lock within {} min ({why}); the speaker takes the Loudness boost at the next boot",
+                QUIET_MOST.as_secs() / 60
+            );
+        }
+    };
+    let unit = lamp_msgs::speaker_boost::UNIT;
+    match systemd
+        .systemctl(&["daemon-reload"])
+        .and_then(|()| systemd.systemctl(&["start", unit]))
+    {
+        Ok(()) => "the speaker's level follows the Loudness boost".into(),
+        Err(why) => format!("the speaker's pin failed: {why}"),
     }
 }
 
