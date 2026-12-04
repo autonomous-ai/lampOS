@@ -2184,6 +2184,7 @@ impl Door {
                 self.rates.lifted(),
             );
             let mut said = json!({
+                "client": app.client,
                 "lamp": self.lamp_info(),
                 "grants": app.said_grants(),
                 "limits": limits,
@@ -2230,6 +2231,7 @@ impl Door {
             return ok(
                 re,
                 json!({
+                    "client": run.client,
                     "lamp": self.lamp,
                     "grants": run.grants,
                     "limits": limits,
@@ -2299,7 +2301,10 @@ impl Door {
         }
         ok(
             re,
+            // The connection's own id, as the door knows it (a pairing's, an
+            // app's, a run's): a program names its `app/<id>/` topics with it.
             json!({
+                "client": client,
                 "lamp": self.lamp_info_known(),
                 "grants": grants,
                 "limits": limits,
@@ -3266,6 +3271,10 @@ mod tests {
             1,
         );
         assert_eq!(reply(&outcome)["grants"], json!(["body", "light"]));
+        assert_eq!(
+            reply(&outcome)["client"],
+            pairing::client_id(&computer.key())
+        );
         assert_eq!(
             reply(&outcome)["limits"]["say"][0],
             json!({"most": 6, "within_ms": 60000})
@@ -5099,6 +5108,8 @@ mod tests {
         assert_eq!(said["ok"], true, "{outcome:?}");
         assert_eq!(said["app"], "demo");
         assert_eq!(said["version"], "1.2.3");
+        // Its client is the door's for the app, never the c_0 it said.
+        assert_eq!(said["client"], crate::app_socket::app_client("demo"));
         assert_eq!(said["grants"], json!(["light"]));
         // A grant the manifest did not have is refused as the door refuses it.
         let gesture = json!({"id": 5, "op": "gesture", "name": "nod"}).to_string();
