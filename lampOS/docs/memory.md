@@ -5555,10 +5555,14 @@ owner's scope when:
 
 - the lamp has an owner, by the memory id `known_faces::owner_snapshot`
   binds (refreshed off any reply's path, `keep_owner_fresh`);
-- the owner or nobody is at the desk (`at_desk`, "Who is at the desk" in
-  [presence.md](presence.md)): a known person or someone unknown there, and
-  it is the room's. With `LAMP_DESK_OWNER_HOLD` off nobody is ever held, so
-  it is the owner's whoever is there;
+- `LAMP_DESK_OWNER_HOLD` is on and the owner or nobody is at the desk
+  (`at_desk`, "Who is at the desk" in [presence.md](presence.md)): a known
+  person or someone unknown there, and it is the room's. With the hold off
+  the desk always reads nobody, so it can't say who is there, and every
+  line stays the room's (the Reviewer-lead's P2 on #9383);
+- a reminder was set by the owner or by no known person
+  (`reminder_rows::creator`, `LAMP_SERVICE_RECORDS_REMINDERS`): one another
+  known person set is theirs, and stays the room's;
 - the camera is allowed to memory, as a face's scope must be.
 
 Else it is the room's, as before. A written turn that goes on from a
@@ -5583,6 +5587,8 @@ told apart from the lamp's own line. Tests:
 `lamp_lines_owner::tests::off_each_kind_is_the_rooms_even_with_an_owner`,
 `lamp_lines_owner::tests::a_turn_going_on_from_a_persons_line_is_never_the_lamps_own`,
 `lamp_lines_owner::tests::someone_else_at_the_desk_keeps_it_the_rooms`,
+`lamp_lines_owner::tests::without_the_desk_hold_each_kind_is_the_rooms`,
+`lamp_lines_owner::tests::a_reminder_another_person_set_stays_the_rooms`,
 `second_provider::tests::the_lamps_own_lines_are_admitted_in_the_owners_scope`
 and
 `second_provider::worker::tests::the_lamps_own_line_is_kept_in_the_owners_thread`.
