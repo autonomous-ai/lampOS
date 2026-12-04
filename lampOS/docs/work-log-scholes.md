@@ -3,6 +3,31 @@
 The vision builder's log ([role file](../builders/scholes.md)). Newest
 first. Times are GMT+7.
 
+## 2026-12-03 and 04: the exam, the eval tools, the stricter bars
+
+- **The exam** (held out, 3 Dec, day 2, PA alone, generated faces g21–g23):
+  the replay agrees on 1,741 of 1,741 seconds. With
+  `LAMP_FACE_MISMATCH_LETS_GO=on` the three fakes let go within 2.5 s and
+  PA's rows stay at 100 %; today's eyes held one fake for its whole 30 s.
+  Posted on #9440.
+- **Draft #9600** (`scholes/eval-scoring`, on #9352): the runner empties the
+  seat where a generated face changes hands (and the scorer does for old
+  timelines), time to name from the pictures (exam: 0.7 and 1.5 s), and a
+  Ghosts row with `--script empty`.
+- **Draft #9601** (`scholes/identity-strict`, on #9440):
+  `LAMP_FACE_STRICT_MATCH`, off; match at 0.45 and hold at 0.36. Exam: PA
+  named as a stranger 254 s → 0, any stranger 1,216 s → 341 s; cost: PA's
+  prints at the bar 85.5 % → 78.4 %. To be checked for time to name on the
+  live session before recommending it.
+- #9439 marked ready (two reads needed). #9325: the Reviewer-lead's READ-OK
+  at dcd145b827. #9361: two READ-OKs.
+- Reported lamp-6baf's three unexplained restarts on the Queue; the 81 °C
+  reading followed my benchmark (about 55 °C under ordinary load).
+- Investigated #7876 and posted vision's part there (scholes-P11).
+- Live session with the mismatch switch on, prepared: eyes `d0e33974…` with
+  `LAMP_FACE_MISMATCH_LETS_GO=on` through `/opt/lampOS/livefix/livefix.sh`,
+  runner `cda692c8…` (#9600).
+
 ## 2026-12-02, the solo session and the first round of the loop
 
 - Its person alone, 25 minutes, `--script solo` (lamp-6baf, about 17:00): 4,953
