@@ -17678,9 +17678,11 @@ fn keep_written(
             // (the fifth reader's HOLD on #9392).
             let creator = crate::service_records::reminder_rows::creator(ids);
             match lamp_line {
-                // In the owner's scope (#9373) it is the owner's own
+                // In the owner's scope (#9373, which leaves another known
+                // person's reminder the room's) it is the owner's own
                 // exchange, told to them alone: the note only when they set
-                // it, and nothing for `kept_for` to mark.
+                // it, not for an unknown creator, and nothing for
+                // `kept_for` to mark.
                 Some(owner) => {
                     if creator.as_deref() == Some(owner) {
                         note(thread, *request, text);
@@ -28779,14 +28781,16 @@ mod tests {
 
     /// #9373 and #9364 both on (`LAMP_LAMP_LINES_OWNER`,
     /// `LAMP_CONVERSATION_LAMP_LINES_TOLD`), the owner bound and nobody else
-    /// at the desk: a nudge and a reminder are the owner's own exchanges,
-    /// each told back to the owner's turn once, as their own (not as the
-    /// room's), the nudge with its note; the reminder's note only for the
-    /// one the owner set, never another creator's text. An agent's quoted
-    /// answer stays the room's and is told as words only. Another person's
-    /// turn is told none of the owner's lines.
+    /// at the desk (`LAMP_DESK_OWNER_HOLD`): a nudge and the owner's
+    /// reminder are the owner's own exchanges, each told back to the owner's
+    /// turn once, as their own (not as the room's), with its note. A
+    /// reminder another person set stays the room's (the Reviewer-lead's P2
+    /// on #9383): its words told to the owner, its note to its creator alone.
+    /// An agent's quoted answer stays the room's and is told as words only.
+    /// Another person's turn is told none of the owner's lines.
     #[test]
     fn both_switches_keep_the_lamps_lines_in_the_owners_scope_and_tell_them_back() {
+        let _desk = crate::lamp_lines_owner::desk_held_for_test();
         let now = std::time::Instant::now();
         crate::lamp_lines_owner::set_on_for_test(true);
         crate::known_faces::owner_for_test(Some(Some("Ann".into())));
@@ -28856,6 +28860,7 @@ mod tests {
         }
         crate::known_faces::owner_for_test(None);
         crate::lamp_lines_owner::set_on_for_test(false);
+        crate::at_desk::set_on_for_test(false);
         let both = crate::thread::RoomTold {
             lines: true,
             lamps: true,
@@ -28877,22 +28882,23 @@ mod tests {
         assert!(!theirs.room);
         assert_eq!(theirs.written.as_deref(), Some("Water the plants."));
         let others_reminder = at("A reminder is due.");
-        assert!(!others_reminder.room);
+        assert!(others_reminder.room, "the room's");
         assert_eq!(others_reminder.written, None, "another creator's text");
+        assert_eq!(thread.kept_for_of(3), Some(other.as_str()));
         let quoted = at("Hermes says the report is done.");
         assert!(quoted.room, "an agent's answer stays the room's");
         assert_eq!(quoted.written, None);
         assert_eq!(thread.kept_for_of(2), None, "nothing marked");
-        let others = format!(
-            "{:?}",
-            thread.recent_told_after_note(&other, now, window, 12, None, both)
+        let others = thread.recent_told_after_note(&other, now, window, 12, None, both);
+        let theirs = others.iter().find(|one| one.lamp == "A reminder is due.");
+        assert_eq!(
+            theirs.and_then(|said| said.written.as_deref()),
+            Some("Take the blue pills."),
+            "their own reminder, in full: {others:?}"
         );
+        let others = format!("{others:?}");
         assert!(others.contains("Hermes says"), "{others}");
-        for words in [
-            "Time for some water.",
-            "Time to water the plants.",
-            "A reminder is due.",
-        ] {
+        for words in ["Time for some water.", "Time to water the plants."] {
             assert!(!others.contains(words), "{words:?}: {others}");
         }
     }
