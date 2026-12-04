@@ -279,10 +279,35 @@ fn a_zone_file_handed_in_is_read_past_its_listed_changes() {
     assert_eq!(lamp_local_time::offset_seconds_in(&saigon[..60], 0), None);
 }
 
-/// The lamp's quiet hours, 22:00 to 07:00 local, one definition (#3504).
+/// The lamp's quiet hours are the owner's setting: off unless kept, never
+/// quiet at any minute then; a kept window holds from the next read.
+#[test]
+fn the_quiet_hours_are_off_unless_the_owner_sets_them() {
+    use lamp_local_time::{QuietWindow, quiet_window_in};
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("quiet-hours");
+    assert_eq!(quiet_window_in(&file), None);
+    std::fs::write(&file, "22:00-07:00\n").unwrap();
+    assert_eq!(quiet_window_in(&file), Some(QuietWindow::DEFAULT));
+    std::fs::write(&file, "13:00-14:30\n").unwrap();
+    assert_eq!(
+        quiet_window_in(&file),
+        Some(QuietWindow { from: 780, to: 870 })
+    );
+    for junk in ["off\n", "", "22:00-22:00", "ten to seven", &"9".repeat(100)] {
+        std::fs::write(&file, junk).unwrap();
+        assert_eq!(quiet_window_in(&file), None, "{junk:?}");
+    }
+    // Held off for this thread: never quiet, whatever the minute.
+    let _off = lamp_local_time::hold_quiet_window(None);
+    assert!((0..1_440).all(|minute| !lamp_local_time::quiet_hours(minute)));
+}
+
+/// With the owner's window 22:00 to 07:00, its edges (#3504).
 #[test]
 fn the_quiet_hours_are_ten_at_night_to_seven_in_the_morning() {
     use lamp_local_time::quiet_hours;
+    let _held = lamp_local_time::hold_quiet_window(Some(lamp_local_time::QuietWindow::DEFAULT));
     for (minute, quiet) in [
         (21 * 60 + 59, false),
         (22 * 60, true),
@@ -314,6 +339,13 @@ fn a_lamps_quiet_window_is_read_from_its_setting() {
         Ok(Some(QuietWindow::DEFAULT))
     );
     assert_eq!(QuietWindow::DEFAULT.to_string(), "22:00 to 07:00");
+    assert_eq!(QuietWindow::DEFAULT.setting(), "22:00-07:00");
+    let early = QuietWindow { from: 65, to: 420 };
+    assert_eq!(QuietWindow::parse(&early.setting()), Ok(Some(early)));
+    assert_eq!(
+        (early.from_hhmm(), early.to_hhmm()),
+        ("01:05".into(), "07:00".into())
+    );
     assert_eq!(QuietWindow::parse(" off "), Ok(None));
     let late = QuietWindow::parse("23:30-06:15").unwrap().unwrap();
     for (minute, quiet) in [

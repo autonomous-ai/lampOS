@@ -1971,7 +1971,7 @@ publishes, every 250 ms:
 | An owner face is enrolled | The owner's typed setup name (`LAMP_SKILLS_OWNER_FILE`; the product's `lamp-skills.service` gives it as `%d/owner`, `LoadCredential=owner:/etc/lampOS/person/name` with `SetCredential=owner:\n` as its blank fallback, so a lamp with no name skips the read and still starts the unit; one newline, never empty, since systemd 252 fails an empty `SetCredential=` at CREDENTIALS with the file or its folder missing, lamp-75c9, 5 Nov) and the eyes' known file | "no owner's face enrolled": skipped at once (an empty name too) |
 | Not private: the microphones known open, the lamp not asleep or muted | `routine::kept_asleep`, `voice/privacy` (`permitted`) | "private" |
 | Not paused (the lamp's stand-in for do-not-disturb) | `lamp/pause` | "paused" |
-| Not quiet hours: 22:00–07:00 local, or the skill's `[quiet]`; an unknown local time counts as quiet | `lamp_local_time::quiet_hours` | "quiet hours" |
+| Not quiet hours: the owner's from the app (off by default), or the skill's `[quiet]`; an unknown local time counts as quiet while either is set | `lamp_local_time::quiet_hours` | "quiet hours" |
 | One face in view, at most (`faces_at_most = 1`) | `humans/faces/tracked`, fresh within 3 s | "not alone" |
 | That face is the owner's known face | The eyes' known file (fresh within 2 s), its name the owner's, case aside | "not the owner" / "the owner not in view" |
 | No voice heard in the last minute | Each line on `voice/heard`, marked as it comes by a thread of `lamp-skills`' own (the topic is an event: the bus keeps no latest of it, so before this fix the row never held a read back; lamp-9adf, 5 Nov) | "a voice heard" |

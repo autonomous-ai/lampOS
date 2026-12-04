@@ -69,6 +69,7 @@ impl Root {
             "monitor_kept": self.0.join("var/lib/lampos-peek/turns.jsonl"),
             "auto_update_off": self.0.join("etc/lampOS/setup/auto-update-off"),
             "speaker_boost_dropin": self.0.join("etc/systemd/system/lamp-cmedia-speaker.service.d/zzz-loudness-boost.conf"),
+            "quiet_hours": self.0.join("etc/lampOS/setup/quiet-hours"),
             "consent": self.0.join("var/lib/lampOS/consent"),
             "privacy_light": self.0.join("var/lib/lampOS/light/privacy.json"),
         }))

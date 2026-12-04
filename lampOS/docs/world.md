@@ -40,7 +40,7 @@ second, each value good for 3 s.
 | `tasks_running` | Agent tasks working, starting or installing | `tasks/status` |
 | `privacy` | The microphone slide: `open`, `closed`, or `unknown` when not read within the last second or read with a fault. Only a reading the voice's own reader would take counts (`MicrophonePrivacy::from_message` on this boot's clock): an unsound lease, another boot's, or one whose message and lease disagree is refused. Never guessed open | `voice/privacy` |
 | `muted` | The voice's own mute, apart from the slide, as said within its 3 s; not said, not muted | `voice/mute` |
-| `quiet_hours` | 22:00 to 07:00 in the lamp's own zone | `lamp_local_time::quiet_hours`, `--zone system` |
+| `quiet_hours` | Inside the owner's quiet hours from the app (off by default: never), in the lamp's own zone | `lamp_local_time::quiet_hours`, `--zone system` |
 | `room` | `quiet`, `busy` or `unknown`; `unknown` once its publisher is gone | `room/state` |
 | `at_ms`, `seq` | When the snapshot was made (the lamp's monotonic clock, ms) and its number since lamp-world began | |
 
