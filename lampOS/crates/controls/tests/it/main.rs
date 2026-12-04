@@ -2,6 +2,7 @@
 //! the crate is linked once for them, not once a file (#1806).
 //! `tests/strip_worker.rs` stays a binary of its own: it runs that binary again
 //! by a test's name, and its children share no process with other tests.
+mod action_evidence;
 mod base;
 mod engine;
 mod head_discovery;

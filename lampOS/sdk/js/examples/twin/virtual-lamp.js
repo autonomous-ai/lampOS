@@ -46,7 +46,7 @@ export function parseArguments(args) {
   const out = { flags: [] };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg === '--no-open' || arg === '--browser' || arg === '--try' || arg === '--microphone' || arg === '--page-audio' || arg === '--no-speaker' || arg === '--camera' || arg.startsWith('--camera=')) out.flags.push(arg);
+    if (arg === '--no-open' || arg === '--browser' || arg === '--try' || arg === '--microphone' || arg === '--page-audio' || arg === '--controls' || arg === '--real-voice' || arg === '--real-voice=second' || arg === '--no-speaker' || arg === '--camera' || arg.startsWith('--camera=')) out.flags.push(arg);
     else if (arg.startsWith('--') && args[i + 1] !== undefined) out[arg.slice(2)] = args[++i];
     else throw new Error(`unknown argument ${arg}`);
   }
@@ -158,6 +158,9 @@ export async function start(options, log = console.log) {
     const pairing = await Lamp.pair(given.code, '127.0.0.1', { pin: given.pin, port, name: 'virtual lamp viewer', keyring: new Keyring(home) });
     log(`paired with ${pairing.name} as ${pairing.client}; your own programs: LAMPOS_HOME=${home}`);
     const twin = spawn(process.execPath, [fileURLToPath(new URL('server.js', import.meta.url)), '--port', String(options['twin-port'] ?? 8737), ...(options.glb ? ['--glb', options.glb] : []),
+      // The lamp's own reach map, the file lamp-sim wrote for its body (crates/sim/src/reach.rs): the panel shows what the map allows each joint at
+      // the pose the lamp is in (the pitch at this arm, the yaw and the roll from its turn runs), not only the body's widest bounds.
+      ...(tryApp && existsSync(join(dir, 'reach-map.json')) ? ['--reach-map', join(dir, 'reach-map.json')] : []),
       ...(tryApp ? ['--lan', ...(options['lan-address'] ? ['--lan-address', options['lan-address']] : []), '--stim-dir', dir, ...(options.flags.includes('--page-audio') ? ['--page-audio-sock', join(dir, 'page-audio.sock')] : []), '--lamp-sim', lampSim, '--ring-file', join(dir, 'ring.json')] : [])], {
       env: { ...process.env, LAMPOS_HOME: home }, stdio: ['ignore', 'pipe', 'inherit'],
     });

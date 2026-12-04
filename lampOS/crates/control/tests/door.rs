@@ -4764,3 +4764,213 @@ async fn app_push_is_off_without_the_switch_or_the_helper() {
         json!({"code": "refused", "why": lamp_control::app_push::NOT_HERE})
     );
 }
+
+/// Seventh's P2 on #9130 (CLAUDE.md rule 7): `agent.task`'s round trips
+/// to lamp-tasks run off the door's lock. While one computer's task waits
+/// 1 s on a lamp-tasks that is slow to answer, another computer's light is
+/// answered in under 100 ms, and the task's own answer still comes, to its
+/// own connection.
+// One thread, as the lamp's server runs (main.rs, `new_current_thread`):
+// there a task held on the door's thread stalls every connection.
+#[tokio::test]
+async fn a_task_waiting_on_lamp_tasks_never_holds_another_computers_light() {
+    let tasks = std::env::temp_dir().join(format!(
+        "lamp-control-door-slow-tasks-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&tasks);
+    std::fs::create_dir_all(&tasks).unwrap();
+    // lamp-tasks, slow: it reads the ask, holds 1 s, then closes unanswered.
+    let slow = std::os::unix::net::UnixListener::bind(tasks.join("request.sock")).unwrap();
+    std::thread::spawn(move || {
+        for stream in slow.incoming().flatten() {
+            std::thread::sleep(Duration::from_secs(1));
+            drop(stream);
+        }
+    });
+    let parts =
+        lamp_control::parts::Lamp::new(None, None, None, "boot".into(), Arc::new(|_, _| {}))
+            .telling_tasks(tasks.clone(), Vec::new());
+    let lamp = lamp_with("slow-task", Box::new(parts)).await;
+    let mut asker = paired(&lamp, json!(["agent"]), 31).await;
+    // One pairing try a second.
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    let mut other = paired(&lamp, json!(["light"]), 32).await;
+    // The clock starts before the task is sent: on one thread, a door held
+    // by it would hold this test's clock too.
+    let asked = std::time::Instant::now();
+    asker
+        .send(Message::text(
+            json!({"id": 3, "op": "agent.task", "text": "tidy my notes"}).to_string(),
+        ))
+        .await
+        .unwrap();
+    // The door takes the task first.
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let light = send(
+        &mut other,
+        json!({"id": 3, "op": "light", "colour": "warm", "level": 2, "for_ms": 1000}),
+    )
+    .await;
+    let took = asked.elapsed();
+    assert_eq!(light["re"], 3, "{light}");
+    assert!(
+        took < Duration::from_millis(100),
+        "the light waited {took:?} on another computer's task"
+    );
+    eprintln!(
+        "a light with a task in flight answered in {took:?} (from the task's send, with a 20 ms wait)"
+    );
+    // The task's answer: lamp-tasks never answered, so unreachable, to its own computer.
+    let answer = next_within(&mut asker, Duration::from_secs(5)).await;
+    assert_eq!(answer["re"], 3, "{answer}");
+    assert_eq!(answer["ok"], false, "{answer}");
+    assert_eq!(answer["error"]["code"], "unavailable", "{answer}");
+    let _ = std::fs::remove_dir_all(&tasks);
+}
+
+/// A stand-in lamp-tasks for agent.task in `dir`: `status` and `targets`
+/// on request.sock; on app.sock a `prepare` held until `release` sends, and
+/// each op's name told on `asked`.
+fn held_lamp_tasks(
+    dir: &std::path::Path,
+) -> (
+    std::sync::mpsc::Receiver<String>,
+    std::sync::mpsc::Sender<()>,
+) {
+    use std::io::{BufRead as _, BufReader, Write as _};
+    use std::os::unix::net::UnixListener;
+    let public = UnixListener::bind(dir.join("request.sock")).unwrap();
+    let app = UnixListener::bind(dir.join("app.sock")).unwrap();
+    std::thread::spawn(move || {
+        for stream in public.incoming().flatten() {
+            let mut line = String::new();
+            BufReader::new(&stream).read_line(&mut line).unwrap();
+            let asked: Value = serde_json::from_str(&line).unwrap();
+            let answer = match asked["op"].as_str() {
+                Some("status") => {
+                    json!({"ok": true, "store_id": "s", "revision": 1, "summary": {"session_id": "v"}})
+                }
+                _ => json!({"ok": true, "targets": [{"alias": "lamp", "engine": "openclaw"}]}),
+            };
+            writeln!(&stream, "{answer}").unwrap();
+        }
+    });
+    let (asked_tx, asked) = std::sync::mpsc::channel::<String>();
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    std::thread::spawn(move || {
+        for stream in app.incoming().flatten() {
+            let mut line = String::new();
+            BufReader::new(&stream).read_line(&mut line).unwrap();
+            // A connection closed with no line: a confirm not sent (its grant
+            // taken back after the connect), as lamp-tasks would just close it.
+            let Ok(op) = serde_json::from_str::<Value>(&line) else {
+                continue;
+            };
+            let op = op["op"].as_str().unwrap_or_default().to_owned();
+            let _ = asked_tx.send(op.clone());
+            let answer = if op == "prepare" {
+                let _ = released.recv();
+                json!({"ok": true, "id": 3, "prepared_digest": "d"})
+            } else {
+                json!({"ok": true, "id": 3, "queued": true})
+            };
+            let _ = writeln!(&stream, "{answer}");
+        }
+    });
+    (asked, release)
+}
+
+/// Waits (without holding the test's one thread) for the stand-in's next op.
+async fn asked_within(
+    asked: &std::sync::mpsc::Receiver<String>,
+    within: Duration,
+) -> Option<String> {
+    let by = std::time::Instant::now() + within;
+    loop {
+        if let Ok(op) = asked.try_recv() {
+            return Some(op);
+        }
+        if std::time::Instant::now() > by {
+            return None;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+/// The Reviewer's P2 on #9130, at the door's own entry points: computer C,
+/// paired with `agent` and subscribed to its tasks' news on one connection,
+/// asks a task; while lamp-tasks holds the prepare, C's key is paired again
+/// on another connection with a code that leaves `agent` out. The task is
+/// refused (`no_grant`), no confirm reaches lamp-tasks, and a task's news
+/// sent to C through the server's own events reaches neither connection.
+#[tokio::test]
+async fn a_key_paired_again_without_agent_gets_no_confirm_and_no_task_news() {
+    let tasks =
+        std::env::temp_dir().join(format!("lamp-control-door-repair-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tasks);
+    std::fs::create_dir_all(&tasks).unwrap();
+    let (asked, release) = held_lamp_tasks(&tasks);
+    let news: Arc<std::sync::Mutex<Option<lamp_control::parts::Events>>> = Arc::default();
+    let (kept, dir) = (news.clone(), tasks.clone());
+    let lamp = lamp_made(
+        "repair-no-agent",
+        move |events| {
+            *kept.lock().unwrap() = Some(events.clone());
+            Box::new(
+                lamp_control::parts::Lamp::new(None, None, None, "boot".into(), events)
+                    .telling_tasks(dir, Vec::new()),
+            )
+        },
+        |door, _| door,
+    )
+    .await;
+    let keys = Ed25519KeyPair::from_seed_unchecked(&[41; 32]).unwrap();
+    let key: [u8; 32] = keys.public_key().as_ref().try_into().unwrap();
+    let client = pairing::client_id(&key);
+    let mut first = paired(&lamp, json!(["body", "agent"]), 41).await;
+    let subscribed = send(
+        &mut first,
+        json!({"id": 3, "op": "subscribe", "events": ["task.progress", "task.done"]}),
+    )
+    .await;
+    assert_eq!(subscribed["ok"], true, "{subscribed}");
+    first
+        .send(Message::text(
+            json!({"id": 4, "op": "agent.task", "text": "tidy my notes"}).to_string(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(
+        asked_within(&asked, Duration::from_secs(5))
+            .await
+            .as_deref(),
+        Some("prepare")
+    );
+    // One pairing try a second; then the same key, paired again without agent.
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    let mut second = paired(&lamp, json!(["body"]), 41).await;
+    release.send(()).unwrap();
+    let answer = next_within(&mut first, Duration::from_secs(5)).await;
+    assert_eq!(answer["re"], 4, "{answer}");
+    assert_eq!(answer["error"]["code"], "no_grant", "{answer}");
+    assert_eq!(
+        asked_within(&asked, Duration::from_millis(500)).await,
+        None,
+        "a confirm reached lamp-tasks after the key was paired again without agent"
+    );
+    // A task's news to C, as lamp-tasks' would come: on neither connection.
+    let events = news.lock().unwrap().clone().unwrap();
+    events(
+        &client,
+        json!({"ev": "task.progress", "at": "2026-12-01T12:00:00Z", "task": 3, "n": 1, "kind": "call", "tool": "t"}),
+    );
+    for socket in [&mut first, &mut second] {
+        let got = tokio::time::timeout(Duration::from_millis(300), socket.next()).await;
+        assert!(
+            got.is_err(),
+            "task news after the re-pair without agent: {got:?}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&tasks);
+}

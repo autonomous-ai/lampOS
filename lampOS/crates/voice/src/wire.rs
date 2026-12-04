@@ -299,8 +299,9 @@ pub enum WorkerEvent {
         accepted_frames: usize,
         observed_at_us: u64,
     },
-    /// Successful physical drop/reset, including an empty old speech queue.
-    /// This never certifies playback completion or grants output authority.
+    /// Playback ledger epoch invalidated, including device loss without a
+    /// hardware discard. This does not prove physical stop, acoustic silence,
+    /// or playback completion, and grants no output authority.
     PlaybackClockReset {
         previous: QueuedRange,
         next_epoch: u64,

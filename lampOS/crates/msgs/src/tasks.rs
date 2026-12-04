@@ -225,12 +225,7 @@ impl TaskStatus {
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
-        if self.store_id.len() != 32
-            || !self
-                .store_id
-                .bytes()
-                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-        {
+        if !store_named(&self.store_id) {
             return Err(Invalid(
                 "a store_id is 32 lowercase hexadecimal characters".into(),
             ));
@@ -324,6 +319,21 @@ pub struct TaskStep {
     /// Whether the call succeeded, when the transcript says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ok: Option<bool>,
+    /// The store whose task it is, as `tasks/status` names it: a store
+    /// made again counts its tasks from 1 again, so the number alone may
+    /// name another store's task (the Reviewer's P2 on #9130). Absent from
+    /// a lamp-tasks before it; a reader that routes a step privately
+    /// takes one without it as no task's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub store_id: Option<String>,
+}
+
+/// Whether `id` is a store's id: 32 lowercase hexadecimal characters.
+fn store_named(id: &str) -> bool {
+    id.len() == 32
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 /// What a [`TaskStep`] is.
@@ -372,6 +382,11 @@ impl TaskStep {
         }
         if self.at_unix_ms > MOST_UNIX_MS {
             return Err(Invalid("a time is within years 1970 through 9999".into()));
+        }
+        if self.store_id.as_deref().is_some_and(|id| !store_named(id)) {
+            return Err(Invalid(
+                "a store_id is 32 lowercase hexadecimal characters".into(),
+            ));
         }
         // A call names its tool; a reply or an error may not. A reply's
         // text and the prompt may be longer than a call's result (#9211).

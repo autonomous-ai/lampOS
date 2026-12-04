@@ -341,12 +341,14 @@ pub const BREAK_MS: u64 = 60_000;
 
 /// The turn cards' own look (#7208): the header line, the IN, DID and OUT
 /// lines, the step chips, the break between sessions and ACTIVE's pulse.
+/// A line's label never wraps: its column fits the longest, PROMPT and
+/// STAGES (#9211: PROMPT once read "PRO / MPT").
 const TURN_STYLE: &str = ".turn{padding:10px 12px}\
 .turn-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:6px}\
 .ticon{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;\
 border-radius:5px;background:var(--surface)}.lat{font-size:12px;font-variant-numeric:tabular-nums}\
-.io{margin:3px 0;overflow-wrap:anywhere}.lbl{display:inline-block;width:3.2em;font-size:11px;\
-font-weight:600;letter-spacing:.06em;color:var(--muted)}.steps{margin-top:6px}\
+.io{margin:3px 0;overflow-wrap:anywhere}.lbl{display:inline-block;width:5.2em;white-space:nowrap;\
+font-size:11px;font-weight:600;letter-spacing:.06em;color:var(--muted)}.steps{margin-top:6px}\
 .chip.slow{border-color:var(--red)}summary{cursor:pointer;margin-top:4px}\
 .follow{margin:8px 0 0 14px;padding-left:10px;border-left:2px solid var(--border-hi)}\
 .break{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:11px;margin:2px 0 12px}\
@@ -746,7 +748,7 @@ fn skill_path(run: &SkillRun) -> String {
 
 /// One step of a task's agent: its kind, number and tool always (✗ on a
 /// call that failed); its arguments and result, the reply's or the error's
-/// text, only with `words`.
+/// text, only with `words`; then its time, UTC (#9211).
 fn step_line(step: &TaskStep, words: bool) -> String {
     let hidden = "<span class=\"small\">words hidden</span>";
     let said = |text: String| if words { text } else { hidden.to_owned() };
@@ -778,7 +780,46 @@ fn step_line(step: &TaskStep, words: bool) -> String {
             ),
         ),
     };
-    format!("<div class=\"io small\"><span class=\"lbl\">{label}</span> {text}</div>")
+    format!(
+        "<div class=\"io small\"><span class=\"lbl\">{label}</span> {text} \
+         <span class=\"small\">· {}</span></div>",
+        clock(step.at_unix_ms)
+    )
+}
+
+/// A task's agent steps, as a turn card and the Tasks section show them
+/// (#9211): each step ([`step_line`]), past the 50 shown how many more,
+/// then its end.
+fn agent_lines(agent: &Agent, words: bool) -> String {
+    let mut html: String = agent
+        .steps
+        .iter()
+        .map(|step| step_line(step, words))
+        .collect();
+    if agent.more > 0 {
+        let _ = write!(html, "<div class=\"small\">{} more</div>", agent.more);
+    }
+    if let Some(end) = &agent.end {
+        html.push_str(&step_line(end, words));
+    }
+    html
+}
+
+/// The card in `entries` that shows `task`'s agent steps (#9211: on
+/// lamp-52e6 the reply showed on both the prepared and the started card):
+/// the newest whose decision started it, else the newest whose task it
+/// is (its newest decision's, or its own card's).
+fn steps_card(entries: &[Entry], task: u64) -> Option<&Entry> {
+    let naming: Vec<&Entry> = entries
+        .iter()
+        .filter(|entry| entry.task() == Some(task))
+        .collect();
+    naming
+        .iter()
+        .filter(|entry| entry.started_task(task))
+        .max_by_key(|entry| entry.start())
+        .or_else(|| naming.iter().max_by_key(|entry| entry.start()))
+        .copied()
 }
 
 /// A turn's exchange with the model (#9211), in the card's events: the
@@ -888,6 +929,10 @@ fn card(
         let decision = entry.decision();
         let agent = entry.agent.as_ref();
         let handed = decision.is_some_and(|decision| decision.kind == DecisionKind::Handed);
+        // The task's steps show on one card only ([`steps_card`]); its
+        // agent still decides this card's state and time.
+        let owner = entry.task().and_then(|task| steps_card(entries, task));
+        let steps_here = agent.filter(|_| owner.is_none_or(|owner| std::ptr::eq(owner, entry)));
         // ⚡ says which it is: V1's is the first token; the decision's is
         // the first reply's audio, which a person hears.
         let lightning = match (entry.first_reply_ms(), record.and_then(|turn| turn.chat_ms)) {
@@ -957,7 +1002,7 @@ fn card(
              <details id=\"{}\"><summary class=\"small\">{} events</summary>\
              <div class=\"steps small\">",
             entry.id(),
-            steps.len() + agent.map_or(0, |agent| agent.steps.len()),
+            steps.len() + steps_here.map_or(0, |agent| agent.steps.len()),
         );
         // The slowest: the longest wait after the step before.
         let waits: Vec<u64> = steps
@@ -1022,17 +1067,18 @@ fn card(
         }
         // The agent's steps: names and numbers always, words with `words`;
         // past the 50 shown, the calls counted, then its end.
-        match agent {
-            Some(agent) if !agent.steps.is_empty() || agent.end.is_some() => {
-                for step in &agent.steps {
-                    html.push_str(&step_line(step, words));
-                }
-                if agent.more > 0 {
-                    let _ = write!(html, "<div class=\"small\">{} more</div>", agent.more);
-                }
-                if let Some(end) = &agent.end {
-                    html.push_str(&step_line(end, words));
-                }
+        match (steps_here, owner) {
+            (Some(agent), _) if !agent.steps.is_empty() || agent.end.is_some() => {
+                html.push_str(&agent_lines(agent, words));
+            }
+            (None, Some(owner)) if !std::ptr::eq(owner, entry) => {
+                let _ = write!(
+                    html,
+                    "<div class=\"io small\"><span class=\"lbl\">STEPS</span> on \
+                     <a href=\"#{}\">request {}</a>'s card</div>",
+                    owner.id(),
+                    owner.request
+                );
             }
             _ if handed => html.push_str(
                 "<div class=\"io small\"><span class=\"lbl\">STEPS</span> \
@@ -1100,15 +1146,11 @@ fn task_card(html: &mut String, entry: &Entry, words: bool, now: Option<u64>) {
     if agent.steps.is_empty() && agent.end.is_none() {
         html.push_str(
             "<div class=\"io small\"><span class=\"lbl\">STEPS</span> none on the bus \
-             (tasks/step is published for OpenClaw only, with LAMP_TASKS_STEPS=on)</div>",
+             (tasks/step is published for OpenClaw only, while this page's monitor mode is on or \
+             with LAMP_TASKS_STEPS=on)</div>",
         );
     }
-    for step in agent.steps.iter().chain(&agent.end) {
-        html.push_str(&step_line(step, words));
-    }
-    if agent.more > 0 {
-        let _ = write!(html, "<div class=\"small\">{} more</div>", agent.more);
-    }
+    html.push_str(&agent_lines(&agent, words));
     html.push_str("</details></div>");
 }
 
@@ -1477,6 +1519,19 @@ pub fn tasks(status: Option<&TaskStatus>, now_unix_ms: u64) -> String {
 /// task in the store, so `tasks/status` never lists it. While one works,
 /// nothing is said to be not worked on.
 pub fn tasks_with(status: Option<&TaskStatus>, runs: &[SkillRun], now_unix_ms: u64) -> String {
+    tasks_in(status, runs, &[], false, now_unix_ms)
+}
+
+/// [`tasks_with`], each task's card with links to its turns in the
+/// Timeline and its agent's steps, as its turn card shows them, its words
+/// only with `words` (#9211, [`task_turns`]).
+pub fn tasks_in(
+    status: Option<&TaskStatus>,
+    runs: &[SkillRun],
+    entries: &[Entry],
+    words: bool,
+    now_unix_ms: u64,
+) -> String {
     let skills = skill_tasks(runs, now_unix_ms);
     let working = runs
         .iter()
@@ -1527,13 +1582,15 @@ pub fn tasks_with(status: Option<&TaskStatus>, runs: &[SkillRun], now_unix_ms: u
         for sign in &task.signs {
             let _ = write!(html, "<span class=\"chip\">{}</span>", sign_name(*sign));
         }
+        html.push_str(&task_turns(entries, task.task, words));
         html.push_str("</div>");
     }
     for task in &status.unread {
         let _ = write!(
             html,
             "<div class=\"card task\"><b>task {task}</b> \
-             <span class=\"badge badge-amber\">just handed over</span></div>"
+             <span class=\"badge badge-amber\">just handed over</span>{}</div>",
+            task_turns(entries, *task, words)
         );
     }
     if !status.settled.is_empty() {
@@ -1545,15 +1602,50 @@ pub fn tasks_with(status: Option<&TaskStatus>, runs: &[SkillRun], now_unix_ms: u
             html,
             "<div class=\"card task ended\"><b>task {}</b> <span class=\"badge\">{}</span>\
              <span class=\"badge {colour}\">{state}</span>\
-             <div class=\"small\">ended {}, {} ago</div></div>",
+             <div class=\"small\">ended {}, {} ago</div>{}</div>",
             task.task,
             engine_name(&task.engine),
             clock(task.at_unix_ms),
-            span(now_unix_ms.saturating_sub(task.at_unix_ms) / 1000)
+            span(now_unix_ms.saturating_sub(task.at_unix_ms) / 1000),
+            task_turns(entries, task.task, words)
         );
     }
     html.push_str(&skills);
     html
+}
+
+/// Under a task's card in Tasks (#9211): links to its turns in the
+/// Timeline ([`turn_links`]), then its agent's steps as the card that
+/// shows them has them ([`steps_card`], [`agent_lines`]).
+fn task_turns(entries: &[Entry], task: u64, words: bool) -> String {
+    let steps = match steps_card(entries, task).and_then(|entry| entry.agent.as_ref()) {
+        Some(agent) if !agent.steps.is_empty() || agent.end.is_some() => {
+            format!("<div class=\"steps\">{}</div>", agent_lines(agent, words))
+        }
+        _ => String::new(),
+    };
+    turn_links(entries, task) + &steps
+}
+
+/// Links to `task`'s turns in the Timeline (#9211), oldest first: each
+/// card in `entries` whose decision names it (prepared, started, the
+/// lamp's turn telling its result), by its request, to the card's own id
+/// ([`Entry::id`]); nothing when none does.
+fn turn_links(entries: &[Entry], task: u64) -> String {
+    let mut turns: Vec<(u64, u64, String)> = entries
+        .iter()
+        .filter(|entry| entry.names_task(task))
+        .map(|entry| (entry.start(), entry.request, entry.id()))
+        .collect();
+    if turns.is_empty() {
+        return String::new();
+    }
+    turns.sort();
+    let links: Vec<String> = turns
+        .iter()
+        .map(|(_, request, id)| format!("<a href=\"#{id}\">request {request}</a>"))
+        .collect();
+    format!("<div class=\"small\">turns: {}</div>", links.join(", "))
 }
 
 /// A skill's run as lamp-tasks' journal names it, `task <ms>-<pid>-<n>`,

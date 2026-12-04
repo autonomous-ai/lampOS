@@ -31,7 +31,7 @@ turn/listen), `--actions-socket` (volume), `--bus-root` (events in, `light/reque
 - Real, unchanged, on the host: `lamp-control`, `lamp-bus`, `lamp-msgs`, `lamp-ipc`
   (Linux+macOS; the bus is Unix datagrams + hard links, so NOT native Windows: WSL/container
   or a later bus port).
-- Real body logic: `lamp-body` (limits, caps, gestures, lease, `body/joint_states`, refusals).
+- Real body logic: `lamp-body` (limits, caps, gestures, lease, `body/joint_states`, refusals), with a real V1 lamp's reach: its own reach map (written by lamp-sim, the V1 map with the virtual lamp's frame), `LAMP_BODY_APP_REACH` and 75c9's stored servo spans around the virtual lamp's home (`crates/sim/README.md`).
   Its core `MotorControl<P: BusPort, C: Clock>` is generic over a 3-method `BusPort`; its
   supervised runtime (runtime/native, linux/motion.rs, worker) is Linux-only. Two ways:
   (b) Linux v1: a simulated STS3215 servo (packets in docs/hardware-contract.md) on a pty,
@@ -57,7 +57,10 @@ turn/listen), `--actions-socket` (volume), `--bus-root` (events in, `light/reque
   - `camera` says whether the eyes want a picture. With `--mujoco`, lamp-sim does not open the host's camera; the
     world writes its head camera's render to `DIR/sight.jpg` (lamp-control's `--sight-file`) while it is wanted.
   - With no answer for 500 ms (`mujoco::FRESH`: the world answers in a few ms; a late answer means lamp-sim's own link thread was starved), the servos follow lamp-sim's own model again, and lamp-sim says
-    so once in its log. It tries the socket again every second, and says once when the world answers.
+    so once in its log. A late answer is waited for on the same link; the link is dropped only when the world
+    ends it, on a real error, or when no whole answer has come 2 s after the ask (`mujoco::SILENT`, however its
+    bytes trickle in), and is then made again at once. With no
+    world there, lamp-sim tries the socket every second, and says once when the world answers.
   - Product lamps never see this: it is lamp-sim's flag, and no product unit runs lamp-sim.
 - Real `lamp-voice` (Gemini, turn logic) is NOT in v1: 280k lines, needs keys and the audio
   stack; the virtual lamp acts as a lamp with a developer's program driving it, `say` goes
@@ -154,6 +157,15 @@ through `-p`. The folder you keep (`~/.lampos-virtual`, mounted at `/pairing`) h
 there names the ports; a fresh certificate each start means the keyring is made again each start. The lamp's sockets and bus
 stay inside the container: a Mac's mount carries neither Unix sockets nor hard links. The door listens on `0.0.0.0` inside, with `LAMP_CONTROL_REMOTE=on` (a program on the host arrives from Docker's bridge, not the lamp's own network): on Linux another container on the same bridge could reach it, so the container is for a developer's laptop, not a shared server; pairing still needs the one code. No camera and no microphone are passed in.
 Multi-arch (`linux/amd64`, `linux/arm64`), each built natively. Not run on macOS by its author.
+
+### The panel and the reach map
+The virtual lamp's page reads the same reach map its body does (the run folder's `reach-map.json`, given to the page as `--reach-map`). Each Joints row
+says the map's "allowed here" beside the body's "the lamp reaches": the pitch at this arm, the shoulder and the elbow at this head, and the yaw and the roll
+from a version 2 map's turn runs. "Allowed here" is the map's range cut to the reach the body enforces for the page (`get body`), and the green band and the red shading are
+drawn from that same range, so a pitch the map stops short of the slider's end is shown, not only clipped.
+A folded lamp is outside the map, on a real lamp as here: the map's lamp has its head resting on its arm when folded. So at the fold (the lamp's rest,
+before a nod stands it) the arm and pitch rows say "outside the map here (as the folded rest is): a move toward the map goes", and the yaw and roll rows
+say "free here": the map judges a turn only with the arm up.
 
 ## 6. v1 vs later
 v1: pair + all body/light/gesture ops with real limits, viewer with 5 joints and ring,

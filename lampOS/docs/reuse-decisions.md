@@ -1,5 +1,18 @@
 # Reuse decisions: V1, ROS 2 and existing Rust systems
 
+## Developer fast completion reuses the local cloud forwarder (#9419, 2026-12-02)
+
+Reuse Tasks' existing `hermes_config::TOKEN_PATH`, token validation and private
+Unix-socket binding; reuse lamp-cloud's authenticated loopback DeepSeek route
+and its own-key/relay choice. The bridge has no credential file access.
+The V1/old SDK dispatcher is not a dependency of this owner-approved separate
+LAN kit. Existing locked reqwest/Tokio provide cancellation, bounded async I/O
+and deadlines; no new dependency versions or model backend are introduced.
+Off does no setup. The fixed `deepseek-flash` path accepts no alternate URL or
+model. Four in-flight clients and no queue preserve normal Tasks intake; RAII
+joins the worker on shutdown. Host stub tests cover bounds and failure paths;
+real model/lamp latency remains unverified. See [think fast](../dev/think-fast.md).
+
 ## Required face setup reuses the walk and native geometry (#8971, 2026-11-29)
 
 Reuse Mobile's walk instead of a second setup engine. The inspected phase-1
@@ -2521,3 +2534,30 @@ No V1 command routing, telemetry transport or separate daemon is introduced.
 The new observation is a server receipt, not a physical success claim.
 [The contract](actions-done.md) names the initial six boundaries and the
 qualification still owed on the lamp.
+
+
+## #9145 v2: owner evidence, command receipts and coverage
+
+V1 `hal/drivers/voice/_internal/live_playback.py` counts successful speaker
+writes instead of provider generation and consumes existing mixer output on
+control/API threads without capture-thread I/O (`record_written`,
+`observe_mixer`). Keep those boundaries, not its content-bearing log fields,
+250 ms activity approximation or cached percentage as an action outcome.
+Current Rust `Volume` and the accepted speaker receipts are the implementation
+baseline: reporting off retains their reads, decisions and replies unchanged.
+
+Keep #9168's v1 command receipts. Add distinct fixed v2 observation records
+from the effect owner, rather than inventing socket commands for automatic
+changes or inferring applied effects from receipt success. Control forwarding
+must not double-count Actions' mixer observation. Physical input recognition
+and Voice cancellation/playback context have separate kinds and owners.
+
+Reuse bus clock identity and bounded reporter queues. Add pre-queue observation
+sequences and closed-prefix checkpoints with loss/rejection/source-gap totals;
+open work cannot close a tail. Preserve unknown when readback, context or
+coverage is missing. The only added hardware probe is the enabled absolute-
+volume diagnostic baseline, with a separate 20 ms timeout and unknown on
+failure; no probe while off. Its board cost is unmeasured. Coverage is not
+exposure, uptime is not a denominator, and nothing becomes a reward. The
+[EN](actions-done.md#v2-owner-observations-and-coverage) and
+[VI](vi/actions-done_vi.md) contracts name the precise limits.

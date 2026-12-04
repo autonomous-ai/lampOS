@@ -46,6 +46,11 @@ struct Entry {
     step: Option<String>,
     settled_unix_ms: Option<u64>,
     told_unix_ms: Option<u64>,
+    /// Why it ended, when the lamp knows ([`Recent::reason`]).
+    reason: Option<String>,
+    /// Confirmed and waiting for its hand-over ([`Recent::queued`]): given
+    /// as `"state":"queued"`, never as an agent's state.
+    queued: bool,
 }
 
 /// The record, as last refreshed.
@@ -86,7 +91,14 @@ impl Now {
                 step: None,
                 settled_unix_ms: None,
                 told_unix_ms: None,
+                reason: None,
+                queued: task.queued,
             });
+            // Handed over since: its time in its state starts now.
+            if entry.queued != task.queued {
+                entry.queued = task.queued;
+                entry.since_unix_ms = now_unix_ms;
+            }
             let line = tracker.line(task.task_id);
             if let Some(line) = line {
                 if line.last_active_unix_ms.is_some() {
@@ -109,6 +121,7 @@ impl Now {
                     (line.map_or(entry.state, |line| line.state), now_unix_ms)
                 }
             };
+            entry.reason.clone_from(&task.reason);
             if state != entry.state {
                 entry.state = state;
                 entry.since_unix_ms = since;
@@ -194,7 +207,7 @@ fn render(kept: &[(u64, &Entry)], most_step: usize, all: usize, now_unix_ms: u64
                 .as_deref()
                 .and_then(|text| step(text, most_step))
                 .map(|text| json!({"untrusted": text}));
-            json!({
+            let mut line = json!({
                 "task": id,
                 "agent": entry.agent,
                 "target": entry.target,
@@ -205,7 +218,18 @@ fn render(kept: &[(u64, &Entry)], most_step: usize, all: usize, now_unix_ms: u64
                     .map(|at| now_unix_ms.saturating_sub(at)),
                 "last_step": step,
                 "told": entry.told_unix_ms.is_some(),
-            })
+            });
+            // Confirmed, not handed over yet: `queued`, never an agent's
+            // state (an old reader takes an unknown state as not at work;
+            // the voice's stop takes it as going and stoppable).
+            if entry.queued {
+                line["state"] = "queued".into();
+            }
+            // Only where the lamp knows why (a person's stop).
+            if let Some(reason) = &entry.reason {
+                line["reason"] = reason.as_str().into();
+            }
+            line
         })
         .collect();
     json!({"tasks": tasks, "left_out": all - kept.len()})
@@ -232,6 +256,8 @@ mod tests {
             settled_ago_ms: None,
             told: false,
             told_ago_ms: None,
+            reason: None,
+            queued: false,
         }
     }
     fn settled(task: u64, state: &str, ago: u64) -> Recent {
@@ -256,6 +282,7 @@ mod tests {
                 // Handed over before the agent's last activity: a row last
                 // active before the hand-over is an earlier task's (#7930).
                 accepted_ago_ms: Some(5_000),
+                store_id: String::new(),
             })
             .collect();
         let listed = tasks
@@ -273,6 +300,51 @@ mod tests {
     }
     fn bytes(value: &Value) -> usize {
         serde_json::to_vec(value).unwrap().len()
+    }
+
+    /// A task the person stopped (`stop`): `stopped`, with its `reason`,
+    /// so the voice tells it as ended, not failed. Any other has none.
+    #[test]
+    fn a_task_the_person_stopped_says_why() {
+        let empty = Tracker::started(T0);
+        let by_person = Recent {
+            reason: Some(crate::direct::STOPPED_BY_PERSON.into()),
+            ..settled(1, "stopped", 0)
+        };
+        let mut now = Now::new();
+        now.refresh(&[by_person, settled(2, "failed", 0)], &empty, T0);
+        let body = now.body(T0);
+        let tasks = body["tasks"].as_array().unwrap();
+        assert_eq!(tasks[1]["task"], 1);
+        assert_eq!(tasks[1]["state"], "stopped");
+        assert_eq!(tasks[1]["reason"], crate::direct::STOPPED_BY_PERSON);
+        assert_eq!(tasks[0]["task"], 2);
+        assert!(tasks[0].get("reason").is_none(), "{body}");
+    }
+
+    /// A confirmed task not handed over yet is `"state":"queued"`; once
+    /// handed over, its agent's state again. One at work has no other
+    /// field for it: its state as before.
+    #[test]
+    fn a_queued_task_says_queued_until_it_is_handed_over() {
+        let empty = Tracker::started(T0);
+        let waiting = Recent {
+            watched: false,
+            queued: true,
+            ..working(3)
+        };
+        let mut now = Now::new();
+        now.refresh(&[waiting, working(4)], &empty, T0);
+        let body = now.body(T0);
+        let tasks = body["tasks"].as_array().unwrap();
+        assert_eq!(tasks[1]["task"], 3);
+        assert_eq!(tasks[1]["state"], "queued", "{body}");
+        assert_eq!(tasks[0]["task"], 4);
+        assert_eq!(tasks[0]["state"], "unknown", "{body}");
+        now.refresh(&[working(3)], &empty, T0 + 10);
+        let body = now.body(T0 + 10);
+        assert_eq!(body["tasks"][0]["state"], "unknown", "{body}");
+        assert_eq!(body["tasks"][0]["since_ms"], 0, "{body}");
     }
 
     #[test]

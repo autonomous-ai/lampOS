@@ -275,3 +275,132 @@ fn a_skills_answer_held_at_its_gate_shows_why_then_told_or_dropped() {
     let html = page::tasks_with(None, &once.skill_runs(), NOW);
     assert!(html.contains("· told</div>"), "{html}");
 }
+
+/// #9211: a task's card links to its turns in the Timeline, the cards whose
+/// decision names it (prepared, started, its result told), oldest first,
+/// by each card's own id; a task no turn names has none.
+#[test]
+fn a_tasks_card_links_to_its_turns_in_the_timeline() {
+    use lamp_msgs::{HandStage, VoiceDecision};
+    use lamp_peek::timeline::{Entry, Step};
+    let turn = |request: u64, at: u64, task: u64, stage| Entry {
+        request,
+        steps: vec![
+            (at, Step::Heard(None)),
+            (
+                at + 100,
+                Step::Decided(VoiceDecision::handed(
+                    request,
+                    task,
+                    Some("openclaw"),
+                    stage,
+                )),
+            ),
+        ],
+        ended_at: None,
+        agent: None,
+        skill_run: None,
+        own_task: None,
+    };
+    let entries = [
+        turn(37, 9_000, 1, HandStage::Started),
+        turn(40, 5_000, 2, HandStage::Started),
+        turn(32, 1_000, 1, HandStage::Prepared),
+    ];
+    let html = page::tasks_in(Some(&sample()), &[], &entries, false, NOW);
+    assert!(
+        html.contains(&format!(
+            "<div class=\"small\">turns: <a href=\"#{}\">request 32</a>, \
+             <a href=\"#{}\">request 37</a></div>",
+            entries[2].id(),
+            entries[0].id()
+        )),
+        "{html}"
+    );
+    assert_eq!(entries[2].id(), "turn-32-1000");
+    // The settled task 2: its one turn; the unread task 3: none.
+    assert!(
+        html.contains(&format!("<a href=\"#{}\">request 40</a>", entries[1].id())),
+        "{html}"
+    );
+    assert_eq!(html.matches("turns: ").count(), 2, "{html}");
+    // With no Timeline, no links.
+    assert!(!page::tasks(Some(&sample()), NOW).contains("turns: "));
+}
+
+/// #9211, Leo on lamp-52e6: a task's card in Tasks lists its agent's steps
+/// (the prompt, each call with its tool, its arguments and result, the
+/// reply) with their times, as its turn card does: words only in monitor
+/// mode, names and numbers always; its turn links stay.
+#[test]
+fn a_tasks_card_lists_its_agents_steps_as_its_turn_card_does() {
+    use lamp_msgs::{HandStage, StepKind, TaskStep, VoiceDecision};
+    use lamp_peek::timeline::{Agent, Entry, Step};
+    let step = |n: u32, kind, tool: &str, args: &str, result: &str| TaskStep {
+        task: 1,
+        engine: "openclaw".into(),
+        n,
+        at_unix_ms: NOW,
+        kind,
+        tool: tool.into(),
+        args: args.into(),
+        result: result.into(),
+        ok: Some(true),
+        store_id: None,
+    };
+    let agent = Agent {
+        steps: vec![
+            step(0, StepKind::Prompt, "", "", "find flights"),
+            step(1, StepKind::Call, "search", "q=flights", "three found"),
+            step(2, StepKind::Reply, "", "", "Three flights."),
+        ],
+        ..Agent::default()
+    };
+    let entries = [Entry {
+        request: 18,
+        steps: vec![
+            (1_000, Step::Heard(None)),
+            (
+                1_100,
+                Step::Decided(VoiceDecision::handed(
+                    18,
+                    1,
+                    Some("openclaw"),
+                    HandStage::Started,
+                )),
+            ),
+        ],
+        ended_at: None,
+        agent: Some(agent),
+        skill_run: None,
+        own_task: None,
+    }];
+    let shown = page::tasks_in(Some(&sample()), &[], &entries, true, NOW);
+    for line in [
+        "<span class=\"lbl\">PROMPT</span> find flights <span class=\"small\">· 08:00:00 UTC</span>",
+        "<span class=\"lbl\">CALL</span> 1 · search · q=flights → three found",
+        "<span class=\"lbl\">REPLY</span> Three flights.",
+    ] {
+        assert!(shown.contains(line), "{line} in {shown}");
+    }
+    assert!(
+        shown.contains("turns: <a href=\"#turn-18-1000\">request 18</a>"),
+        "{shown}"
+    );
+    let hidden = page::tasks_in(Some(&sample()), &[], &entries, false, NOW);
+    assert!(
+        hidden.contains(
+            "<span class=\"lbl\">CALL</span> 1 · search · <span class=\"small\">words hidden</span>"
+        ),
+        "{hidden}"
+    );
+    assert!(
+        !hidden.contains("q=flights") && !hidden.contains("find flights"),
+        "{hidden}"
+    );
+    // Task 2 and 3 have no agent here: no steps under them.
+    assert_eq!(
+        shown.matches("<span class=\"lbl\">PROMPT</span>").count(),
+        1
+    );
+}
