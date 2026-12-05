@@ -4,9 +4,9 @@
 //! on Monday 19 October is `on: "2026-10-24"`), and the voice keeps it only
 //! when the words heard in that line name that same day ([`names_the_day`],
 //! against the lamp's local today): a weekday `on` falls on, within the
-//! next 7 days, or 7 to 14 days on after "next" (7 to 13 is
-//! `dates::keep_text`'s "next <weekday>", 14 an older reading of it said
-//! on that same weekday); today or tonight, `on` is
+//! next 7 days, or 8 to 14 days on after "next" (7 to 13 with
+//! `LAMP_TOLD_DATES` on, as `dates` reads "next <weekday>" then); today or
+//! tonight, `on` is
 //! today; tomorrow, today and one; the day after tomorrow, today and two;
 //! a weekend, a Saturday or Sunday within two weeks; this week or next
 //! week, `on` within that Monday-to-Sunday week; a month with a day
@@ -141,7 +141,9 @@ fn numeric_date(token: &str, (year, month, day): (i64, usize, i64)) -> bool {
 /// Whether the words in `heard` name the day `on`, both days since
 /// 1970-01-01, said on the lamp's local day `today`. Deterministic:
 /// lower-cased words, compared whole; one naming that agrees is enough.
-pub fn names_the_day(heard: &str, on: i64, today: i64) -> bool {
+/// "next <weekday>" is 8 to 14 days on, or with `told` (`LAMP_TOLD_DATES`
+/// on) 7 to 13, the one day `dates::keep_text` then dates it with.
+pub fn names_the_day(heard: &str, on: i64, today: i64, told: bool) -> bool {
     let ahead = on - today;
     if ahead < 0 {
         return false;
@@ -176,7 +178,11 @@ pub fn names_the_day(heard: &str, on: i64, today: i64) -> bool {
             _ if named_weekday.is_some() => {
                 named_weekday == Some(weekday as usize)
                     && if before(at) == Some("next") {
-                        (7..=14).contains(&ahead)
+                        if told {
+                            (7..=13).contains(&ahead)
+                        } else {
+                            (8..=14).contains(&ahead)
+                        }
                     } else {
                         ahead <= 7
                     }
@@ -244,14 +250,16 @@ fn today() -> i64 {
 /// wrote, drops it too. A call with no `on` is given one only as
 /// [`day_to_fill`] says (#3987). Any other call is as it is.
 pub fn call_as_heard<'a>(call: &'a ToolCall, heard: Option<&str>) -> Cow<'a, ToolCall> {
-    call_as_heard_on(call, heard, today)
+    call_as_heard_on(call, heard, today, super::dates::told_on())
 }
 
-/// [`call_as_heard`] with today's day from `today`.
+/// [`call_as_heard`] with today's day from `today`, and `told` as
+/// [`names_the_day`] takes it.
 fn call_as_heard_on<'a>(
     call: &'a ToolCall,
     heard: Option<&str>,
     today: impl FnOnce() -> i64,
+    told: bool,
 ) -> Cow<'a, ToolCall> {
     if call.name != super::REMEMBER {
         return Cow::Borrowed(call);
@@ -262,7 +270,7 @@ fn call_as_heard_on<'a>(
         let text = call.args.get("text").and_then(Value::as_str);
         let Some(day) = heard
             .zip(text)
-            .and_then(|(heard, text)| day_to_fill(text, heard, today()))
+            .and_then(|(heard, text)| day_to_fill(text, heard, today(), told))
         else {
             return Cow::Borrowed(call);
         };
@@ -274,7 +282,7 @@ fn call_as_heard_on<'a>(
     };
     let day = on.as_str().and_then(crate::local_time::day_of);
     if let (Some(heard), Some(day)) = (heard, day)
-        && names_the_day(heard, day, today())
+        && names_the_day(heard, day, today(), told)
     {
         return Cow::Borrowed(call);
     }
@@ -336,7 +344,7 @@ const COMING: &[&str] = &[
 /// two days with today among them ("on Friday" said on a Friday, which may
 /// be today or next week), give none: "I fed the cat today" is no coming
 /// event to ask after.
-fn day_to_fill(text: &str, heard: &str, today: i64) -> Option<i64> {
+fn day_to_fill(text: &str, heard: &str, today: i64, told: bool) -> Option<i64> {
     let words = |said: &str| -> Vec<String> {
         said.to_lowercase()
             .split(|c: char| !c.is_alphanumeric())
@@ -360,9 +368,10 @@ fn day_to_fill(text: &str, heard: &str, today: i64) -> Option<i64> {
     {
         return None;
     }
-    let mut named = (today..=today + WITHIN_DAYS).filter(|day| names_the_day(text, *day, today));
+    let mut named =
+        (today..=today + WITHIN_DAYS).filter(|day| names_the_day(text, *day, today, told));
     let day = named.next().filter(|day| *day > today)?;
-    (named.next().is_none() && names_the_day(heard, day, today)).then_some(day)
+    (named.next().is_none() && names_the_day(heard, day, today, told)).then_some(day)
 }
 
 /// `on` as the memory is sent it: a real `YYYY-MM-DD` from the local day
@@ -403,9 +412,6 @@ mod tests {
             ("dentist on Fridays", "2026-10-23", true),
             ("dentist next Friday", "2026-10-30", true),
             ("dentist next Friday", "2026-10-23", false),
-            // Said on a Monday, "next Monday" is a week on.
-            ("dentist next Monday", "2026-10-26", true),
-            ("dentist next Monday", "2026-11-02", true),
             ("the meeting is on Monday", "2026-10-26", true),
             ("the meeting is today at three", "2026-10-19", true),
             ("the meeting is today at three", "2026-10-20", false),
@@ -451,7 +457,7 @@ mod tests {
             ("", "2026-10-19", false),
         ] {
             assert_eq!(
-                names_the_day(heard, day(on), monday),
+                names_the_day(heard, day(on), monday, false),
                 agrees,
                 "{heard:?} on {on}"
             );
@@ -463,10 +469,19 @@ mod tests {
             ("2027-04-03", true),
             ("2027-04-04", false),
         ] {
-            assert_eq!(names_the_day("add 3/4 cup", day(on), march), agrees, "{on}");
+            assert_eq!(
+                names_the_day("add 3/4 cup", day(on), march, false),
+                agrees,
+                "{on}"
+            );
         }
         // A day before today is never one the words name.
-        assert!(!names_the_day("on Friday", day("2026-10-16"), monday));
+        assert!(!names_the_day(
+            "on Friday",
+            day("2026-10-16"),
+            monday,
+            false
+        ));
     }
 
     fn remember(args: Value) -> ToolCall {
@@ -483,7 +498,12 @@ mod tests {
         let call = remember(json!({"text":"Sister's wedding is on Saturday.","on":"2026-10-24"}));
         let monday = || day("2026-10-19");
         assert!(matches!(
-            call_as_heard_on(&call, Some("my sister's wedding is on Saturday"), monday),
+            call_as_heard_on(
+                &call,
+                Some("my sister's wedding is on Saturday"),
+                monday,
+                false
+            ),
             Cow::Borrowed(_)
         ));
         for heard in [
@@ -492,7 +512,7 @@ mod tests {
             Some("my sister's wedding is on Sunday"),
         ] {
             assert_eq!(
-                call_as_heard_on(&call, heard, monday).args,
+                call_as_heard_on(&call, heard, monday, false).args,
                 json!({"text":"Sister's wedding is on Saturday."}),
                 "{heard:?}"
             );
@@ -543,12 +563,18 @@ mod tests {
             ),
         ] {
             assert_eq!(
-                day_to_fill(text, heard, wednesday),
+                day_to_fill(text, heard, wednesday, false),
                 Some(day(on)),
                 "{heard}"
             );
             assert_eq!(
-                call_as_heard_on(&remember(json!({"text":text})), Some(heard), || wednesday).args["on"],
+                call_as_heard_on(
+                    &remember(json!({"text":text})),
+                    Some(heard),
+                    || wednesday,
+                    false
+                )
+                .args["on"],
                 on,
                 "{heard}"
             );
@@ -573,9 +599,14 @@ mod tests {
                 "My son starts school on Monday, remember his name is Tom.",
             ),
         ] {
-            assert_eq!(day_to_fill(text, heard, wednesday), None, "{heard}");
+            assert_eq!(day_to_fill(text, heard, wednesday, false), None, "{heard}");
             assert!(matches!(
-                call_as_heard_on(&remember(json!({"text":text})), Some(heard), || wednesday),
+                call_as_heard_on(
+                    &remember(json!({"text":text})),
+                    Some(heard),
+                    || wednesday,
+                    false
+                ),
                 Cow::Borrowed(_)
             ));
         }
@@ -584,7 +615,8 @@ mod tests {
             day_to_fill(
                 "Dentist is on Friday.",
                 "my dentist is on Thursday",
-                wednesday
+                wednesday,
+                false
             ),
             None
         );
@@ -593,7 +625,8 @@ mod tests {
             day_to_fill(
                 "Dentist is on Friday.",
                 "my dentist is on Friday",
-                day("2026-10-30")
+                day("2026-10-30"),
+                false
             ),
             None
         );
@@ -601,12 +634,50 @@ mod tests {
         // with another the line names ("last Friday" said with the 23rd).
         let past = remember(json!({"text":"Went to the dentist last Friday.","on":"2026-10-23"}));
         assert_eq!(
-            call_as_heard_on(&past, Some("I went to the dentist last Friday"), || {
-                wednesday
-            })
+            call_as_heard_on(
+                &past,
+                Some("I went to the dentist last Friday"),
+                || { wednesday },
+                false
+            )
             .args,
             json!({"text":"Went to the dentist last Friday."})
         );
+    }
+
+    /// "next W" said on a W, with `LAMP_TOLD_DATES` off and on: off, 8 to
+    /// 14 days on names only the W 14 days on, as before; on, 7 to 13 days
+    /// on names only the W a week on, the day `dates` writes beside it, so
+    /// the keep is given that one day.
+    #[test]
+    fn next_weekday_said_on_that_weekday_is_one_day_either_way() {
+        let monday = day("2026-10-19");
+        let (text, heard) = ("Dentist is next Monday.", "my dentist is next Monday");
+        assert_eq!(
+            day_to_fill(text, heard, monday, false),
+            Some(day("2026-11-02"))
+        );
+        assert_eq!(
+            day_to_fill(text, heard, monday, true),
+            Some(day("2026-10-26"))
+        );
+        assert!(names_the_day(heard, day("2026-11-02"), monday, false));
+        assert!(!names_the_day(heard, day("2026-10-26"), monday, false));
+        assert!(names_the_day(heard, day("2026-10-26"), monday, true));
+        assert!(!names_the_day(heard, day("2026-11-02"), monday, true));
+        // A Thursday's "next Friday" is 8 days on either way.
+        let thursday = day("2026-10-22");
+        for told in [false, true] {
+            assert_eq!(
+                day_to_fill(
+                    "Dentist is next Friday.",
+                    "my dentist is next Friday",
+                    thursday,
+                    told
+                ),
+                Some(day("2026-10-30"))
+            );
+        }
     }
 
     /// From today, local, to 60 days on; nothing else.
