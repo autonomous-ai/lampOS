@@ -936,7 +936,7 @@ What a person would notice with each switch on, one plain line per switch counte
 | `LAMP_SECOND_OWN_ECHO_CUT_END` | Cut the lamp off to name something it just read out, and it hears your whole line, not just its start. |
 | `LAMP_MEMORY_HITS_ROOM_NOT_ASKER` | Something said in the room is never told back to you as yours, also when it comes up mid-talk. |
 | `LAMP_MEMORY_HITS_JOURNAL` | Ask about something you said this week and the lamp can bring it back, after what it keeps for you. |
-| `LAMP_MEMORY_HITS_TOLD` | Ask about something you told the lamp in the last month and it can bring it back, instead of saying it doesn't know. |
+| `LAMP_MEMORY_HITS_TOLD` | Ask about something you told the lamp this month, and it brings it back instead of not knowing. |
 | `LAMP_MEMORY_DONE_YES_AGAIN` | Say yes twice after the lamp kept or forgot something, and it confirms again instead of asking what you meant. |
 | `LAMP_END_KEEPS_REACH_BACK` | Right after you say "Hey Lamp," on its own, the first word of what you say next is no longer cut off. |
 | `LAMP_APP_HELP` | Ask how an installed app works and the lamp explains it from the app's own help, without starting it. |
