@@ -22,9 +22,10 @@
 //! What is kept is checked again, signature and SHA-256, every time it is
 //! loaded: a file changed on the disk is removed and never run.
 //!
-//! `pose`'s model comes so, and the eyes' two (`faces` and `mesh`,
-//! `crate::faces`, #8964), each in its own op's folder, with that build's
-//! pin on top: only the model of the pinned size and SHA-256 is fetched.
+//! `pose`'s model comes so, and the eyes' three (`faces`, `mesh` and
+//! `print`, `crate::faces`, #8964), each in its own op's folder, with that
+//! build's pin on top: only the model of the pinned size and SHA-256 is
+//! fetched.
 use lamp_update::fetch::{Channel, Fetch};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -56,7 +57,7 @@ pub struct ModelManifest {
     /// The model's own id and version, said in `status` (e.g.
     /// `movenet-lightning-4`).
     pub id: String,
-    /// The op it answers: `pose`, or the eyes' `faces` or `mesh`.
+    /// The op it answers: `pose`, or the eyes' `faces`, `mesh` or `print`.
     pub op: String,
     /// How its outputs are read ([`heads_for`] its op).
     pub head: String,
@@ -144,25 +145,17 @@ impl ModelManifest {
 }
 
 /// The heads this build reads for `op`: `pose`'s ([`crate::head::HEADS`]),
-/// and the eyes' (`faces`, `mesh`, #8964), whose raw outputs the eyes
-/// decode; none for any other op. `print` (SFace's 128 numbers, head
-/// `sface`) is named here ahead of its op (`scholes/eyes-npu-print`), so
-/// the Store's side can make and sign its files with this build's `pack`
-/// before that op lands; no slot fetches it until then.
+/// and the eyes' (`faces`, `mesh` and `print`, #8964), whose raw outputs
+/// the eyes decode; none for any other op.
 pub fn heads_for(op: &str) -> &'static [&'static str] {
     match op {
         crate::service::POSE => &crate::head::HEADS,
         crate::faces::OP => &[crate::faces::HEAD],
         crate::faces::MESH_OP => &[crate::faces::MESH_HEAD],
-        PRINT_OP => &[PRINT_HEAD],
+        crate::faces::PRINT_OP => &[crate::faces::PRINT_HEAD],
         _ => &[],
     }
 }
-
-/// The eyes' face print's op and head in the Store (#8964): SFace on the
-/// NPU, its op on the `faces` socket still to come.
-pub const PRINT_OP: &str = "print";
-pub const PRINT_HEAD: &str = "sface";
 
 /// The manifest's bytes read, after the signature over them is checked
 /// against the Store's `keys`; then its own rules for `op` on `board`.

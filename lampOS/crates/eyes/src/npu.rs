@@ -1,6 +1,7 @@
-//! YuNet and the face mesh on the lamp's NPU (#8964), behind
-//! `LAMP_EYES_NPU`: `off` (unset, the default: nothing here runs and nothing
-//! changes), `shadow` or `on`, each with `,mesh` or without.
+//! YuNet, the face mesh and the face print on the lamp's NPU (#8964),
+//! behind `LAMP_EYES_NPU`: `off` (unset, the default: nothing here runs and
+//! nothing changes), `shadow` or `on`, each with `,mesh`, `,print` (or
+//! `,print=shadow`), both, or neither.
 //!
 //! The eyes' own picture (`picture.rs`: 320x256, planes of blue, green and
 //! red, whole numbers 0 to 255) goes as bytes to lamp-npu's `faces` socket
@@ -34,6 +35,11 @@
 //!   `mouth_open` difference, both paths' times and the faces gated off.
 //! - `on,mesh`: the NPU's landmarks are used, and the CPU's mesh for a face
 //!   on any failure or timeout, counted.
+//!
+//! With `,print`, SFace (`--recogniser`) on the same socket's `print` op
+//! for each recognition check ([`print`]): `,print` follows the first word,
+//! and `,print=shadow` keeps the CPU's print deciding while the detector
+//! and the mesh are `on`.
 //!
 //! One ask at a time, on the look's thread, with [`WAIT`] for all of it;
 //! nothing is kept between asks but the counts.
@@ -112,38 +118,51 @@ impl Mode {
     }
 }
 
-/// The whole switch: the detector's mode, and whether the mesh goes too.
+/// The whole switch: the detector's mode, whether the mesh goes too, and
+/// the print's mode, if it goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Switch {
     pub mode: Mode,
     pub mesh: bool,
+    pub print: Option<Mode>,
 }
 
 impl Switch {
-    /// `shadow`, `on`, `shadow,mesh` or `on,mesh`; unset, empty or `off` is
-    /// off; anything else (`mesh` alone among them) is off and said.
+    pub const OFF: Self = Self {
+        mode: Mode::Off,
+        mesh: false,
+        print: None,
+    };
+
+    /// `shadow` or `on`, then any of `,mesh` and `,print` or
+    /// `,print=shadow`, each once, in either order: `shadow,mesh`,
+    /// `on,mesh,print=shadow`, `on,print`. Unset, empty or `off` is off;
+    /// anything else (`mesh` or `print` alone, after `off`, twice, or
+    /// another word) is off and said.
     pub fn parse(value: Option<&str>) -> Result<Self, String> {
-        let (first, rest) = match value {
-            Some(value) => match value.split_once(',') {
-                Some((first, rest)) => (Some(first), Some(rest)),
-                None => (Some(value), None),
-            },
-            None => (None, None),
-        };
-        let mode = Mode::parse(first).map_err(|_| {
+        let refused = || {
             format!(
-                "{ENVIRONMENT}={:?} is not off, shadow, on, shadow,mesh or on,mesh: off",
+                "{ENVIRONMENT}={:?} is not off, or shadow or on with ,mesh and ,print or ,print=shadow: off",
                 value.unwrap_or("")
             )
-        })?;
-        match (mode, rest) {
-            (_, None) => Ok(Self { mode, mesh: false }),
-            (Mode::Shadow | Mode::On, Some("mesh")) => Ok(Self { mode, mesh: true }),
-            _ => Err(format!(
-                "{ENVIRONMENT}={:?} is not off, shadow, on, shadow,mesh or on,mesh: off",
-                value.unwrap_or("")
-            )),
+        };
+        let mut parts = value.unwrap_or("").split(',');
+        let mode = Mode::parse(parts.next()).map_err(|_| refused())?;
+        let mut switch = Self {
+            mode,
+            mesh: false,
+            print: None,
+        };
+        for part in parts {
+            match part {
+                _ if mode == Mode::Off => return Err(refused()),
+                "mesh" if !switch.mesh => switch.mesh = true,
+                "print" if switch.print.is_none() => switch.print = Some(mode),
+                "print=shadow" if switch.print.is_none() => switch.print = Some(Mode::Shadow),
+                _ => return Err(refused()),
+            }
         }
+        Ok(switch)
     }
 }
 
@@ -691,6 +710,8 @@ pub struct Npu {
     mesh: Option<MeshAsker>,
     pub mesh_agreement: MeshAgreement,
     mesh_said_at: Instant,
+    /// With `,print`: the print's asker, mode and counts.
+    pub print: Option<print::Prints>,
 }
 
 impl Npu {
@@ -699,10 +720,7 @@ impl Npu {
         let switch =
             Switch::parse(std::env::var(ENVIRONMENT).ok().as_deref()).unwrap_or_else(|why| {
                 eprintln!("lamp-eyes: {why}");
-                Switch {
-                    mode: Mode::Off,
-                    mesh: false,
-                }
+                Switch::OFF
             });
         if switch.mode == Mode::Off {
             return None;
@@ -733,10 +751,31 @@ impl Npu {
             }),
             Instant::now(),
         );
-        Some(if switch.mesh {
-            npu.with_mesh(Box::new(move |crop| ask_mesh(&socket, crop, WAIT)))
+        let npu = if switch.mesh {
+            npu.with_mesh(Box::new({
+                let socket = socket.clone();
+                move |crop| ask_mesh(&socket, crop, WAIT)
+            }))
         } else {
             npu
+        };
+        Some(match switch.print {
+            Some(mode) => {
+                eprintln!(
+                    "lamp-eyes: {ENVIRONMENT} print={}: each recognition check's face printed by the NPU too{}; a print that may be kept (remembering, LAMP_REMEMBER_SPEAKER) is the CPU's",
+                    mode.word(),
+                    if mode == Mode::Shadow {
+                        ", the CPU's print deciding"
+                    } else {
+                        ", the CPU's when it fails or the NPU's likeness is within PRINT_BORDER (0.005) of a bar"
+                    }
+                );
+                npu.with_print(
+                    mode,
+                    Box::new(move |aligned| print::ask(&socket, aligned, WAIT)),
+                )
+            }
+            None => npu,
         })
     }
 
@@ -749,7 +788,19 @@ impl Npu {
             mesh: None,
             mesh_agreement: MeshAgreement::default(),
             mesh_said_at: now,
+            print: None,
         }
+    }
+
+    /// With the print asked of the NPU too (`,print`), in its own mode.
+    pub fn with_print(mut self, mode: Mode, asker: print::PrintAsker) -> Self {
+        self.print = Some(print::Prints::new(mode, asker, self.said_at));
+        self
+    }
+
+    /// Every minute with `,print`, the print's journal line.
+    pub fn print_report(&mut self, now: Instant) -> Option<String> {
+        self.print.as_mut().and_then(|prints| prints.report(now))
     }
 
     /// With the mesh asked of the NPU too (`,mesh`).
@@ -911,6 +962,8 @@ impl Npu {
         (!quiet).then(|| agreement.line(self.mode))
     }
 }
+
+pub mod print;
 
 #[cfg(test)]
 mod tests;
