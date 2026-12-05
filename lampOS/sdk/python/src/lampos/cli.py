@@ -4,6 +4,7 @@ it all with no lamp.
     lamp find
     lamp pair 12345678 --pin <64 hex> [--host lamp-75c9.local] [--name "Dev's laptop"]
     lamp hello [LAMP_ID]
+    lamp unpair [LAMP_ID]
     lamp fake [--every 10] [--cycles N] [--everything] [--hands]
     lamp skill check FOLDER...
     lamp skill push FOLDER [LAMP_ID]
@@ -207,6 +208,25 @@ async def _speaker(args) -> int:
     return 0
 
 
+async def _unpair(args) -> int:
+    from .keys import Keyring
+
+    keyring = Keyring()
+    pairings = keyring.pairings()
+    lamp = args.lamp
+    if lamp is None:
+        if len(pairings) == 1:
+            lamp = next(iter(pairings))
+        elif pairings:
+            print(f"lamp unpair: paired with {len(pairings)} lamps; say which: {', '.join(sorted(pairings))}", file=sys.stderr)
+            return 2
+    if lamp is None or keyring.forget(lamp) is None:
+        print(f"lamp unpair: not paired{' with ' + lamp if lamp else ''}", file=sys.stderr)
+        return 1
+    print(f"unpaired from {lamp} on this computer; the lamp still lists this computer until its owner removes it in the app")
+    return 0
+
+
 async def _hello(args) -> int:
     async with await Lamp.connect(args.lamp) as lamp:
         build = f"build {lamp.build}, " if lamp.build else ""
@@ -389,6 +409,10 @@ def parser() -> argparse.ArgumentParser:
     hello = commands.add_parser("hello", help="connect to a paired lamp and show its grants")
     hello.add_argument("lamp", nargs="?")
     hello.set_defaults(run=_hello)
+
+    unpair = commands.add_parser("unpair", help="forget this computer's pairing with a lamp (the lamp still lists this computer until its owner removes it in the app)")
+    unpair.add_argument("lamp", nargs="?", help="the lamp's id; omit when only one is paired")
+    unpair.set_defaults(run=_unpair)
     skill = commands.add_parser("skill", help="skill folders: check, push, list, remove")
     skill_commands = skill.add_subparsers(dest="skill_command", required=True)
     skill_check = skill_commands.add_parser("check", help="check skill folders against the skill format, 1 or 2")

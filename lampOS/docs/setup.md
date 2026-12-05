@@ -106,6 +106,10 @@ What lamp-4ace's units read today (`deploy/lamp-4ace/`):
 
 ## The person's data, which reset wipes
 
+Reset clears the shared Connect SDK `developer.conf` choice, its
+`/etc/systemd/system/lamp-control.service.d/developer.pending` recovery
+record, and the obsolete `/etc/lampOS/kit` folder. See [developer kit lifecycle](developer-kit-product.md).
+
 From the units (lamp-4ace's and the product's) and the reset plans: memory `/var/lib/lampos-memory`, faces
 `/var/lib/lampos-eyes/people.json`, its exact interrupted-write siblings
 `people.json.new` and `people.json.repair.new` in the same directory, the
@@ -120,16 +124,21 @@ skills' state `/var/lib/lampos-skills-state` (daily routine claims included),
 the pushed skills and the owner's yes to them `/var/lib/lampOS/skills-dev`, the
 lasting light and volume limits `/var/lib/lampos-output-caps`, schedule `/var/lib/lampos-schedule/store`, voice sessions
 `/var/lib/lampOS/voice/sessions`, reminder delivery
-`/var/lib/lampOS/voice/schedule-delivery`, each reminder's offline clip, its
-words as sound `/var/lib/lampOS/voice/ring-clips` (`LAMP_OFFLINE_RINGS`,
-#8708), the conversation thread
+`/var/lib/lampOS/voice/schedule-delivery`, with each reminder's offline clip,
+its words as sound, inside it at `schedule-delivery/ring-clips`
+(`LAMP_OFFLINE_RINGS`, #8708; no plan path of its own, #7771), the
+conversation thread
 `/run/lampos-voice/thread.json`, the voice's first-output log
 `/var/lib/lampOS/voice/first-output`, what the voice has told of tasks
 `/var/lib/lampOS/voice/tasks-told` (its default, `LAMP_TASKS_TOLD`), the
 near rule's bar measured at setup `/var/lib/lampOS/voice/near-call.json`
 (#753), the
 skills made by voice and kept unconfirmed `/var/lib/lampOS/voice/made-skills`
-(`LAMP_MAKE_SKILL`, #2011), the
+(`LAMP_MAKE_SKILL`, #2011), the "that was weird" session copies
+`/var/lib/lampOS/voice/marked` (`LAMP_MARK_WEIRD`, #7771), the ids of the
+turns sent to the account `/var/lib/lampOS/voice/history-marks.json` (#7771;
+not `history-forget.json` beside it, #8125's record of the account's delete
+still owed, which holds no words and is how the voice notices a reset), the
 person's light kept across a restart `/var/lib/lampOS/light` (emptied)
 (`LAMP_LIGHT_KEEP`), and the privacy light's look kept there too
 (`privacy.json`, #8696: none there is red), the journal the image keeps on the eMMC
@@ -148,15 +157,28 @@ emptied; lamp-tasks writes the lamp's `AGENTS.md` again at its start), and
 Hermes's and OpenClaw's own per-person files, in a step of their own before
 the plan's paths (`reset::forget_agents`, #6343, below; before them since
 #7868, so OpenClaw's check of its cut runs while lamp-cloud's forwarder
-token, which OpenClaw's wrapper needs, is still there), the user's key
+token, which OpenClaw's wrapper needs, is still there), right after them
+every other engine's home under `/var/lib/lampos-agents` (Claude Code's,
+Codex's and any engine's transcripts, history, memory files and sign-ins:
+each home emptied and kept with its owner and mode, anything else there
+removed; `reset::forget_engine_homes`, #7771, below), then the text logs
+and the eMMC log copy (`syslog`, `user.log`, `kern.log` and `auth.log` in
+the `/var/log` RAM disk and then in `/var/log.hdd`, the copy orangepi-ramlog syncs it into,
+truncated in place, their rotated copies removed, and each folder of
+`/var/log.hdd/journal` emptied; `reset::forget_logs`, #7771, below), the user's key
 (`/etc/lampOS/voice/credential` and `/etc/lampOS/policy/jev.key`, #806,
 16:13), the person's own keys (`/etc/lampOS/voice/own`, `LAMP_OWN_KEYS`), the
-name (`/etc/lampOS/person/name`), the owner's place from the app
-(`/etc/lampOS/person/place`, #4333), the lamp's name in the app given after setup (`/etc/lampOS/setup/display-name`, #1959), the owner's chosen voice and character words from the app (`/etc/lampOS/setup/voice` and `/etc/lampOS/setup/character`, #5394) and the energy kept with the words (`/etc/lampOS/setup/energy`, #6893), the backend's link (`/etc/lampOS/setup/backend.json`, with the broker's password, #1396) and `lamp-cloud`'s rotated login (`/var/lib/lampos-cloud`, the same), lamp-control's certificate and paired computers (`/var/lib/lampos-control`) and the owner's developer setting, its drop-in (`/etc/systemd/system/lamp-control.service.d/developer.conf`, `control.set`), and the owner's local agent switch, its drop-in (`/etc/systemd/system/lamp-control.service.d/agent.conf`, `control.set_agent`), the owner's dev monitor, lamp-peek's drop-in (`/etc/systemd/system/lamp-peek.service.d/monitor.conf`, `monitor.set`, #5883), and the turns it kept with their words (`/var/lib/lampos-peek`, its `StateDirectory`, #9211, peek.md), the owner's Auto update turned off (`/etc/lampOS/setup/auto-update-off`, `update.auto`, #8769: after a reset Auto update is on again), lamp-seen's record of the opt-in said back (`/var/lib/lampos-seen`, #6543), lamp-npu's models fetched from the Store (`/var/lib/lampos-npu`, #7415: a reset wipes the model with the service's state), the person's linked services' tokens (`/var/lib/lampos-services`, `lamp-services`' store, Queue #4710), the answer on reports (`/etc/lampOS/setup/reports.json`), setup's Wi-Fi joins counted (`/etc/lampOS/setup/wifi-setup.json`, #6256 F8) and `lamp-cloud`'s later record of it and its queue of reports (in `/var/lib/lampos-cloud` too, #1683), the Wi-Fi configuration (`/etc/wpa_supplicant/wpa_supplicant-wlan0.conf`) and
+person's folder `/etc/lampOS/person`, emptied whole and kept with its owner
+and mode (the name, `/etc/lampOS/person/name`, the owner's place from the app,
+`/etc/lampOS/person/place`, #4333, and anything a write left beside them, one
+plan path, #7771, so the plan keeps within its bound, `reset::MOST_WIPES`), the lamp's name in the app given after setup (`/etc/lampOS/setup/display-name`, #1959), the owner's chosen voice and character words from the app (`/etc/lampOS/setup/voice` and `/etc/lampOS/setup/character`, #5394) and the energy kept with the words (`/etc/lampOS/setup/energy`, #6893), the backend's link (`/etc/lampOS/setup/backend.json`, with the broker's password, #1396) and `lamp-cloud`'s rotated login (`/var/lib/lampos-cloud`, the same), the developer-deployed apps (`/var/lib/lampos-bridge`, Bridge's StateDirectory), lamp-control's certificate and paired computers (`/var/lib/lampos-control`) and the owner's developer setting, its drop-in (`/etc/systemd/system/lamp-control.service.d/developer.conf`, `control.set`), and the owner's local agent switch, its drop-in (`/etc/systemd/system/lamp-control.service.d/agent.conf`, `control.set_agent`), the owner's dev monitor, lamp-peek's drop-in (`/etc/systemd/system/lamp-peek.service.d/monitor.conf`, `monitor.set`, #5883), and the turns it kept with their words (`/var/lib/lampos-peek`, its `StateDirectory`, #9211, peek.md), the owner's Auto update turned off (`/etc/lampOS/setup/auto-update-off`, `update.auto`, #8769: after a reset Auto update is on again), lamp-seen's record of the opt-in said back (`/var/lib/lampos-seen`, #6543), lamp-npu's models fetched from the Store (`/var/lib/lampos-npu`, #7415: a reset wipes the model with the service's state), the person's linked services' tokens (`/var/lib/lampos-services`, `lamp-services`' store, Queue #4710), the answer on reports (`/etc/lampOS/setup/reports.json`), setup's Wi-Fi joins counted (`/etc/lampOS/setup/wifi-setup.json`, #6256 F8) and `lamp-cloud`'s later record of it and its queue of reports (in `/var/lib/lampos-cloud` too, #1683), the Wi-Fi configuration (`/etc/wpa_supplicant/wpa_supplicant-wlan0.conf`) and
 the setup marker. Kept: the
 software, its releases, the update key, the touch calibration and other
 per-lamp facts (the servos' daily load and temperature peaks in
-`/var/lib/lampos-body/peaks`, #4501, among them), and physical privacy.
+`/var/lib/lampos-body/peaks`, #4501, among them), Phonon's model and voices
+(`/var/lib/lampos-phonon`: fetched from pinned commits and checked by
+sha256, no person data; the chosen voice is in the keys the reset wipes,
+#7771), and physical privacy.
 
 Onboarding uses `/var/lib/lampOS/voice/onboarding/progress.json`; the privacy
 checkpoint and transient handoff files share its root-owned 0700 directory.
@@ -195,6 +217,8 @@ lamp-setup check --plan PLAN.json
 lamp-setup resume-reset --plan PLAN.json --enable      # at start, before the lamp
 lamp-setup watch-reset --plan PLAN.json --bus-root /run/lampos-bus --enable
 lamp-setup forget-agents --dry-run [--root DIR]         # what a reset does to the agents' folders
+lamp-setup forget-engine-homes --dry-run [--root DIR]   # what a reset does to the other engines' homes
+lamp-setup forget-logs --dry-run [--root DIR]           # what a reset does to the text logs and the eMMC copy
 ```
 
 Controls already turns the reset button (chip 0 line 100) held 5 s or more and
@@ -356,7 +380,18 @@ lamp-setup reset-now`). That unit, in this order:
    made once per lamp, it is the lamp's, not the person's. The Hermes a pin
    change moved aside (`/var/lib/lampos-hermes.old`,
    `hermes_install::ASIDE`), with the old Hermes's sessions, memories and
-   keys, is removed whole. Removed: the
+   keys, is removed whole, and so is the Hermes a pin bump cut off before
+   its rename left staged (`/var/lib/lampos-hermes.new`,
+   `hermes_install::STAGE`, with the person's state carried into it,
+   #9305), and so are OpenClaw's staged trees beside its
+   home, each only when there (#7771): the next install's
+   `/var/lib/lampos-openclaw.next`, an interrupted switch's
+   `/var/lib/lampos-openclaw.interrupted` and its receipt
+   `/var/lib/lampos-openclaw.interrupted-id` (`reset::OPENCLAW_NEXT`,
+   `OPENCLAW_INTERRUPTED`, `OPENCLAW_INTERRUPTED_ID`, lamp-update's
+   `openclaw_install/staged.rs` names): a staged tree is a whole OpenClaw
+   home, the person's agent state in it. The dry run lists each as
+   `remove`. Removed: the
    gateway's log, OpenClaw's database, `agents`, `workspace`, `media`, `tmp`,
    `plugin-skills`, `openclaw.json.last-good` and anything else. A missing
    folder removes nothing, and no link is followed. OpenClaw's gateway
@@ -374,7 +409,54 @@ lamp-setup reset-now`). That unit, in this order:
    PATH`, `empty PATH`, or `cut PATH (keys: kept …; dropped …)` for a kept
    settings file, key names only, never values. It is the reset's own walk
    (`reset::plan_agents`), only not acted on, so the list cannot drift from
-   the reset;
+   the reset. Right after it (#7771), every other engine's home in
+   `/var/lib/lampos-agents` (`reset::forget_engine_homes`): each home, the
+   engine's whole `HOME` (Claude Code's, Codex's, OpenCode's: transcripts,
+   history, memory files, sign-ins), is emptied and kept with its owner and
+   mode, as the namespace and the next round expect it; anything else
+   there, a link among them, is removed, never followed; the folder itself
+   stays. Then the logs (`reset::forget_logs`, the first builder's four
+   conditions on #7771): orangepi-ramlog keeps `/var/log` in a RAM disk and
+   its copy on the eMMC in `/var/log.hdd`, and writes each into the other
+   (install.md), so in both, the RAM disk first, `syslog`, `user.log`, `kern.log` and `auth.log`
+   are truncated in place, never removed, so rsyslog, which holds them open,
+   goes on writing to them, and their rotated copies (`syslog.1`,
+   `syslog.2.gz`, …) are removed; each folder of `/var/log.hdd/journal` (the
+   archived journals, one folder a machine id) is emptied and kept. The
+   RAM disk first covers one direction only: a sync of the RAM disk into
+   the copy between the two brings no old RAM line into the copy. The other
+   is not covered (Reviewer-four's P3 on #8671): `lamp-ramlog-postrotate`,
+   run after logrotate, writes each copy file back over its RAM twin, so a
+   run that falls after the RAM disk is emptied and before the copy is can
+   put the copy's old lines back in the RAM disk; nothing holds it off. Files
+   only: neither journald nor rsyslog is restarted (a journald restart
+   broke every service's log pipe on a lamp on 15 Oct), and the live
+   journal is left to the start in place's `journalctl --rotate` and
+   `--vacuum-time=1s`. `lamp-setup forget-engine-homes --dry-run [--root
+   DIR]` and `lamp-setup forget-logs --dry-run [--root DIR]` list what each
+   step would do, one line an entry (`empty PATH`, `remove PATH`, and for a
+   log `truncate PATH`), paths only, never what a home or a log holds, and
+   change nothing; without `--dry-run` each is refused. A failure is
+   handled as each step's data asks (#8671). The engines' homes hold the
+   person's memory, so, as with `forget_agents`, an error there (`EROFS`,
+   or `EPERM` on a stray entry) ends the reset at that point, before the
+   plan's wipes: it is returned, the lamp reboots into setup with the
+   journal kept, and `resume-reset` runs the steps again from the start.
+   The logs step is best effort: a log, or a log folder, that can't be
+   read, truncated or removed (`EACCES`, `EPERM`, `EROFS`) is said with its
+   path and error (`reset: a log could not be emptied: PATH: ERROR`),
+   counted and passed over. So is a live log whose opened file is not a
+   regular file, or whose inode has another name (a hard link, which may be
+   outside the reset's root): it is refused, never truncated (`ERROR` is
+   `not a regular file, refused` or `N links to its inode, refused`,
+   Reviewer-four's P2 on #8671; the dry run still lists it as `truncate`).
+   Either way the reset goes on, so a stray log never leaves the person's data half wiped. In the tests that run the reset
+   through the program, `LAMP_SETUP_RESET_ROOT` (`reset::ROOT_ENV`) is
+   where every code step that removes files finds `/` (Hermes's and
+   OpenClaw's folders with OpenClaw's staged trees, the engines' homes, the
+   logs, the Store apps, the skills put on from a package and `/run`'s
+   folders; Reviewer-four's P2 on #8671), so no test reaches the host's own
+   files; it is never set on a lamp;
 5. it removes the journal, syncs, and **starts setup again in place, with no
    reboot** (#4500), on a product lamp: one whose stop is `systemctl stop
    lampos.target` and which has `lamp-setup.service`. It runs `systemctl
@@ -455,6 +537,9 @@ only logs a valid reset and `resume-reset` only says whether one is unfinished.
 `crates/setup/fixtures/reset-plan-example.json` is the plan for lamp-4ace's
 paths; the name and Wi-Fi entries are where setup writes them, and the voice's
 key is not in it.
+
+The product plan is 65 paths, inside its bound: `reset::MOST_WIPES`, the
+most `check` takes (96 since lamp-peek's kept turns, #9211, made it 65).
 
 While the reset button is held, the voice's ring worker shows the hold
 counting (#5929, ring-choreography.md, "The reset's red"): nothing under 2 s,
@@ -1467,6 +1552,7 @@ readlink /etc/localtime
 | `/etc/lampOS/policy/jev.key` (the Policy's key) | 600 root | wiped |
 | `/etc/lampOS/person/name` (the name typed) | 600 root, when a name was typed | wiped |
 | `/etc/lampOS/person/place` (the owner's place from the app, #4333) | absent; 600 root once the app sets one with `LAMP_OWNER_PLACE=on` | wiped |
+| `/etc/lampOS/person` (the folder of the name and the place) | as install or setup made it | emptied whole, a half-written copy beside them too, and kept with its owner and mode (#7771) |
 | `/etc/localtime` | a link to the phone's zone under `/usr/share/zoneinfo`, **when the request carried a zone the lamp's zone data has**; else as install left it | kept (decided on #806, 17 Oct 23:39) |
 | `/etc/timezone` | the phone's zone, on the same condition | kept |
 | `/etc/lampOS/zone.env` | `LAMP_ZONE` and today's offset, 644, on the same condition and only for a zone the parts' own zone data has too; else as install wrote it | kept |

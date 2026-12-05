@@ -756,13 +756,13 @@ that build could never be promoted. Now:
   A newer head refuses as stale, as before.
 
 `min_updater` remains a signed level, not the build sequence:
-`manifest::UPDATER` is 13 (2 reads models, 3 settings, 4 image, 5 reset plans,
+`manifest::UPDATER` is 14 (2 reads models, 3 settings, 4 image, 5 reset plans,
 6 product service units, 7 a part's templates, sockets and timers, 8 a
 product unit the lamp lacks added, 9 the switch in the build's own order,
 which every product build asks for: `ORDER_UPDATER`, #4582, 10 the Skills
 Store's switch file among the settings: `STORE_ENV_UPDATER`, 11 the models
 switch file among the settings: `MODELS_ENV_UPDATER`, 12 lamp-update's own
-switch file among the settings: `UPDATE_ENV_UPDATER`, #6607, 13 the factory's acceleration drop-in admitted and moved aside, which every product build asks for since: `ACCELERATION_UPDATER`, #7946). With its product deploy tree, this workflow now
+switch file among the settings: `UPDATE_ENV_UPDATER`, #6607, 13 the factory's acceleration drop-in admitted and moved aside, which every product build asks for since: `ACCELERATION_UPDATER`, #7946; 14 adds the developer Bridge unit and lifecycle: `DEVELOPER_KIT_UPDATER`, #9438). With its product deploy tree, this workflow now
 carries ordinary service templates, allowlisted settings and the reset plan
 by default. Models and image inputs remain separate; publication does not
 enable their lamp switches. The manifest CLI can specify `--min-updater N`;
@@ -1629,6 +1629,8 @@ are by the step that says them, with `…` for what changes (`round.rs`'s
 | `installed … beside …` | each new folder, a self-switch's or a climb's updater too |
 | `fetched … into …` | a model the build pins, fetched into the model store |
 | `kept …: it is not the pinned model` | a model file at a path of its own that isn't the pinned one: the lamp's, kept |
+| `… pointed at its pin … again (it named …)` | an up-to-date round or a put-back found a model link naming another store entry than the build the lamp runs pins, and pointed it at the pin (#9317) |
+| `… left at …: its pin … is not whole in the store` | the same, with the pinned entry missing or not its SHA-256: the link is left, nothing fetched, the round goes on |
 | `… is not added: it runs as …, which this lamp lacks; lamp-update install makes them` | a product unit the lamp lacks runs as a user or group it doesn't have, which only `install` makes |
 | `skipping pinned … for …: the installed part uses …current` | a unit pinned for this lamp is passed over, because its part runs through its `current` link |
 | **Settings and the image** (`settings_of`) | |
@@ -2311,7 +2313,7 @@ A build can carry the models its parts read (`models.rs`, #1680): a
 an optional `archive` for a file inside a pinned `.tgz`).
 `lamp-update manifest --models deploy/product/models.json` writes it and
 raises `min_updater` to 2 (`manifest::MODELS_UPDATER`), so an updater from
-before the field climbs first. The current `UPDATER` is 13; a build with the product's units raises the floor to 13 (`manifest::ACCELERATION_UPDATER`, #7946: an updater at 12 or below refuses the factory's acceleration drop-in, so it climbs first), past the switch in the build's own order (9), their service units (6), a part's templates, sockets and timers (7) and the units it adds (8): see "Every lamp switches in its build's order". A manifest
+before the field climbs first. The current `UPDATER` is 14; a build with the product's units raises the floor to 13 (`manifest::ACCELERATION_UPDATER`, #7946: an updater at 12 or below refuses the factory's acceleration drop-in, so it climbs first), past the switch in the build's own order (9), their service units (6), a part's templates, sockets and timers (7) and the units it adds (8): see "Every lamp switches in its build's order". A manifest
 without models doesn't write the field and is byte for byte what it was.
 The publish (`.github/scripts/lampos-publish.py`) passes `--models` with
 the product's `deploy/product/models.json`, so every published build
@@ -2360,6 +2362,16 @@ With the switch on (`LAMP_UPDATE_MODELS=on` in `lamp-update.service`'s environme
   folder as a folder, is restarted and watched with it, even when its own
   binary didn't change, and after a cut too when a path it reads isn't as
   it was.
+- **Links follow the build the lamp runs** (#9317). An up-to-date round
+  and every put-back install nothing, so a link moved since the last switch
+  (a model tried by hand) would stay. An up-to-date round points each model
+  path linked into the store at the pin of the build's `models`; a put-back,
+  once the journal's paths are back, at the pin `state.json`'s `models`
+  records for the build the lamp runs again. Only from the store, its entry
+  checked by SHA-256 first, never fetched: a pin not whole there leaves the
+  link, said, and nothing fails. A file, a missing path and a part's own
+  model are not looked at. A part restarted by the put-back reads the pin;
+  any other part reads it at its next start.
 - **Prune.** A store entry stays while the build the lamp runs or the one
   before it names it (`state.json`'s `models` and `models_before`), or a
   model path under `/opt/lampOS/` links to it now, so a `state.json` set
@@ -2703,7 +2715,7 @@ production key after any round on the channel, because every round writes the
 file again. A test-environment Store check needs a lamp off the channel. Settings alone need
 `min_updater` 3 (`manifest::SETTINGS_UPDATER`); `--settings on` also carries
 the reset plan described below and therefore raises the floor to 5
-(`manifest::RESET_PLAN_UPDATER`). The current `UPDATER` is 13; a build with the product's units raises the floor to 13 (`manifest::ACCELERATION_UPDATER`, #7946: an updater at 12 or below refuses the factory's acceleration drop-in, so it climbs first), past the switch in the build's own order (9), their service units (6), a part's templates, sockets and timers (7) and the units it adds (8): see "Every lamp switches in its build's order".
+(`manifest::RESET_PLAN_UPDATER`). The current `UPDATER` is 14; a build with the product's units raises the floor to 13 (`manifest::ACCELERATION_UPDATER`, #7946: an updater at 12 or below refuses the factory's acceleration drop-in, so it climbs first), past the switch in the build's own order (9), their service units (6), a part's templates, sockets and timers (7) and the units it adds (8): see "Every lamp switches in its build's order".
 A manifest without settings doesn't write the field. A path must be
 `/etc/lampOS/records.json`, `/etc/tmpfiles.d/lampos.conf`,
 `/etc/lampOS/skills/store.env` (from updater 10), `/etc/lampOS/models.env`
@@ -2984,7 +2996,7 @@ by install as "this lamp's own" and never carried by a round.
 - **Carried.** `lamp-update manifest --settings on` also writes
   `reset_plan`, the fixture `crates/setup/fixtures/reset-plan-product.json`
   as one setting (`install::reset_plan_setting`), 0644, and raises
-  `min_updater` to 5 (`manifest::RESET_PLAN_UPDATER`). `UPDATER` is 13. It
+  `min_updater` to 5 (`manifest::RESET_PLAN_UPDATER`). `UPDATER` is 14. It
   is a field of its own, not in `settings`, for the image's reason: a
   lamp-update-back from before it refuses a setting path it doesn't know,
   and passes over a field it doesn't know. Its path must be the plan's,
@@ -4237,3 +4249,17 @@ would move that link as a part's switch, outside the self-switch and its way
 back. A test pins that. Not shown on a real systemd or a 7071 lamp: the tests
 run the unit's program in-process, and a writer's failed `back` is a fake
 systemd's failed state.
+
+The [developer kit product lifecycle](developer-kit-product.md) describes the shared developer setting, updater level 14 and failure recovery.
+
+### Developer kit updater floor (#9438)
+
+The current updater level is 14. A build carrying `lamp-bridge.service` requires
+`manifest::DEVELOPER_KIT_UPDATER` (14), so a level-13 updater climbs before
+installing the kit unit and reconciling developer mode. Builds without Bridge
+retain the existing acceleration floor of 13. Connect SDK enables the kit on
+customer and developer lamps alike, including choices enabled before this
+update. Failed kit recovery retains its debt and attempts closure, but does not
+block fetching and applying a fixing build; closure errors are logged. Its
+lifecycle and reset behavior are in
+[developer-kit-product.md](developer-kit-product.md).

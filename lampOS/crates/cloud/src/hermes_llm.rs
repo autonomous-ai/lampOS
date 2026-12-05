@@ -42,6 +42,11 @@
 //! key (401, 403) before anything is passed: that request goes to the
 //! relay, said once. The route is read and said once, at lamp-cloud's
 //! start; never a key.
+//!
+//! Think-fast requests carry the local-only `x-lamp-think-fast: 1` header.
+//! Only these requests get `thinking:{type:disabled}` on a DeepSeek route
+//! (including a relay fallback); own non-DeepSeek bodies stay plain. The
+//! marker is never forwarded, and ordinary agent bodies stay unchanged.
 use lamp_msgs::own_model::{self, Model};
 use serde_json::Value;
 use std::io;
@@ -397,6 +402,15 @@ struct OwnRoute {
 }
 
 impl OwnRoute {
+    fn is_deepseek(&self, relay: &str) -> bool {
+        self.model == Model::DeepSeek
+            || self.name.to_ascii_lowercase().starts_with("deepseek")
+            || reqwest::Url::parse(&self.chat_base)
+                .ok()
+                .is_some_and(|url| url.host_str() == Some("api.deepseek.com"))
+            || self.chat_base == relay
+    }
+
     /// Its journal line: the service, the model and the host, never a key.
     fn told(&self) -> String {
         let host = self
@@ -625,6 +639,8 @@ struct Request {
     method: String,
     path: String,
     body: Vec<u8>,
+    /// Local-only intent; never forwarded as an upstream HTTP header.
+    think_fast: bool,
     _running: OwnedSemaphorePermit,
 }
 
@@ -744,9 +760,13 @@ impl Forwarder {
         &self,
         route: &OwnRoute,
         body: &[u8],
+        think_fast: bool,
     ) -> Result<Option<reqwest::Response>, Refusal> {
         let mut asked: Value = serde_json::from_slice(body).map_err(|_| Refusal::Bad)?;
         asked["model"] = Value::String(route.name.clone());
+        if think_fast && route.is_deepseek(&self.base) {
+            asked["thinking"] = serde_json::json!({"type":"disabled"});
+        }
         let answer = self
             .client
             .post(format!("{}/chat/completions", route.chat_base))
@@ -931,6 +951,7 @@ impl Forwarder {
         }
         let path = target.split('?').next().unwrap_or_default().to_owned();
         let (mut length, mut bearer, mut chunked, mut expects) = (None, None, false, false);
+        let mut think_fast = None;
         for line in lines {
             let Some((name, value)) = line.split_once(':') else {
                 return Err(Refusal::Bad);
@@ -950,6 +971,11 @@ impl Forwarder {
                         .strip_prefix("Bearer ")
                         .or_else(|| value.strip_prefix("bearer "))
                         .map(|token| token.trim().to_owned());
+                }
+                "x-lamp-think-fast" => {
+                    if value != "1" || think_fast.replace(true).is_some() {
+                        return Err(Refusal::Bad);
+                    }
                 }
                 "expect" => expects = value.eq_ignore_ascii_case("100-continue"),
                 _ => {}
@@ -1015,6 +1041,7 @@ impl Forwarder {
             method: method.to_owned(),
             path,
             body,
+            think_fast: think_fast.unwrap_or(false),
             _running: running,
         }))
     }
@@ -1073,7 +1100,7 @@ impl Forwarder {
             if !chat {
                 return Self::models_here(&mut stream).await;
             }
-            match self.ask_own(route, &request.body).await {
+            match self.ask_own(route, &request.body, request.think_fast).await {
                 Ok(Some(mut answer)) => {
                     let head = Self::head(&answer).1;
                     return match Self::pass(&mut stream, &mut answer, head, None).await {
@@ -1086,12 +1113,23 @@ impl Forwarder {
                 Err(refusal) => return Self::refuse(&mut stream, &refusal).await,
             }
         }
+        // Rebuild from the original request after an own-key auth refusal:
+        // that non-DeepSeek request must stay plain, while the relay fallback
+        // is DeepSeek and must disable thinking for this fast call.
+        let body = if chat && request.think_fast {
+            let mut asked: Value = serde_json::from_slice(&request.body)
+                .expect("chat body was validated before admission");
+            asked["thinking"] = serde_json::json!({"type":"disabled"});
+            asked.to_string().into_bytes()
+        } else {
+            request.body
+        };
         let upstream = match (request.method.as_str(), request.path.as_str()) {
             ("POST", CHAT_PATH) => self
                 .client
                 .post(format!("{}/chat/completions", self.base))
                 .header(reqwest::header::CONTENT_TYPE, "application/json")
-                .body(request.body),
+                .body(body),
             _ => self.client.get(format!("{}/models", self.base)),
         };
         let mut answer = match upstream.bearer_auth(&self.key).send().await {
