@@ -2543,8 +2543,9 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     before them (alone "thứ hai" is also "second"); cuối tuần này; tuần
     sau, tuần tới, tuần này. "this <weekday>" is today or within 6 days
     on, "on <weekday>" and "vào <thứ>" 1 to 7 days on, "next <weekday>"
-    8 to 14 days on (as `on::names_the_day` reads a kept fact's `on`); a
-    week is Monday to Sunday.
+    7 to 13 days on, a week after "this <weekday>" (`on::names_the_day`
+    takes 7 to 14 for a kept fact's `on`), "last <weekday>" 1 to 7 days
+    back; a week is Monday to Sunday.
   - **Left as said:** unclear words (soon, later, some day, sắp, lát
     nữa), a word already followed by "(", a keep with none, and a "this",
     "on" or "vào" weekday in a line with a past word (went, last, met, đã,
@@ -2555,6 +2556,34 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   - Tests: `remember::dates::tests` (the English and Vietnamese table for
     Wednesday 2 December 2026 at UTC+7, the unchanged lines, off, and the
     lamp's local day against UTC).
+- **A told line's relative day words get their date when read back**
+  (`LAMP_TOLD_DATES=on`, both voice routes and both clients; off unless
+  set). A line only told, never kept ("my lab refresher is next Friday at
+  nine", "I bumped into Tess yesterday"), is journalled word for word, and
+  recall read it back as said: the lamp then dated "next Friday" from the
+  day it was asked, a week late, and put a "yesterday" on the day it was
+  told (the memory corpus of 5 December, 13 of 16 found-but-misused
+  misses). With the switch, recall's answer (`remember::answer_for`, and
+  `remember::days_answer` for the Days memory) gives an exchange's `heard`
+  and `you_said` through `remember::dates::told_text`, the same words as
+  `keep_text`, dated from the lamp's local day of that exchange's own
+  `at_unix_ms`: "next Friday (Fri 4 Dec)" told Thursday 26 November,
+  "yesterday (Sun 29 Nov)" told Monday 30 November. The store's text is
+  never changed, so the journal, the history sent to the app and a forget's
+  matching keep the person's own words.
+  - **Rules shared with keeps:** "next <weekday>" is 7 to 13 days on, a
+    week after "this <weekday>" (the weekday after the coming one, the
+    coming one being today when today is that weekday), and
+    `on::names_the_day` takes 7 to 14 days on for it; "last <weekday>" 1 to
+    7 days back; the day before yesterday; a week tomorrow, a week today;
+    "in N days" and "N days ago", N 1 to 60 in digits or one to ten in
+    words. "next time", "last time" and "a few days" stay as said.
+  - **Not dated here:** a kept thing's text (`LAMP_KEEP_DATES` dates it as
+    it is kept), the session note's facts and the night's chapters (written
+    by the night pass, which is given each record's day).
+  - Tests: `remember::dates::tests::a_told_line_is_dated_from_the_day_it_was_said`
+    (next Friday told Thursday 26 and Friday 27 November, yesterday told
+    Monday 30 November, "next time", off), the shared table's new rows.
 - **A note for each new session.** Every session is told that it has a
   memory and when to consult it ("when someone asks about an earlier
   conversation, or about something they told you before that you do not

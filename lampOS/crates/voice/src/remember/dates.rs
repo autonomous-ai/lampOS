@@ -1,4 +1,5 @@
-//! A keep's relative day words given their date (#9377, `LAMP_KEEP_DATES`).
+//! A keep's relative day words given their date (#9377, `LAMP_KEEP_DATES`),
+//! and a told line's as it is read back (`LAMP_TOLD_DATES`).
 //!
 //! "Remember I have a doctor's appointment tomorrow", kept as said, still
 //! says "tomorrow" days later. With the switch on, before a keep is
@@ -8,10 +9,20 @@
 //! Off, the text is kept byte for byte as before.
 //!
 //! Every `remember`, on either memory and either route, is written through
-//! `remember::request`, the one caller of [`keep_text`]. Only clear words
-//! are dated, matched whole and without case:
-//! - English: today, tonight, tomorrow, the day after tomorrow, yesterday;
-//!   "this", "next" or "on" before a weekday; this weekend; next week.
+//! `remember::request`, the one caller of [`keep_text`] at keep time.
+//!
+//! A told line, an exchange the journal keeps word for word ("my lab
+//! refresher is next Friday"), is never rewritten in the store: with
+//! `LAMP_TOLD_DATES` on, recall's answer reads its `heard` and `you_said`
+//! back through [`told_text`], dated from the local day of its own
+//! `at_unix_ms`, so "next Friday" said on Thursday 26 November reads
+//! "next Friday (Fri 4 Dec)" on any later day.
+//!
+//! Only clear words are dated, matched whole and without case:
+//! - English: today, tonight, tomorrow, the day after tomorrow, yesterday,
+//!   the day before yesterday, a week tomorrow, a week today;
+//!   "this", "next", "last" or "on" before a weekday; this weekend; next
+//!   week; "in N days" and "N days ago", N a digit or one to ten.
 //! - Vietnamese: hôm nay, tối nay, ngày mai, a bare lower-case "mai" only
 //!   in a clear time position ("sáng mai", "mai tôi ...", "mai nhé"; never
 //!   "mai mốt", some day, nor a name: "chị mai", "với mai"), ngày kia, hôm
@@ -19,9 +30,18 @@
 //!   "tuần tới", "tuần này" or "này", or after "vào" (bare, "thứ hai" is
 //!   also "second"); cuối tuần này; tuần sau, tuần tới, tuần này.
 //!
-//! "this <weekday>" is today or within 6 days on; "on <weekday>" and "vào
-//! <thứ>" 1 to 7 days on; "next <weekday>" 8 to 14 days on, as
-//! `on::names_the_day` reads a kept fact's day; a week is Monday to Sunday.
+//! The weekday rules, with W the weekday named:
+//! - "this W": the W today or within 6 days on (0 to 6).
+//! - "next W": a week after "this W", 7 to 13 days on: the W after the
+//!   coming one, the coming one being today when today is W. Said on
+//!   Thursday 26 November, "next Friday" is Friday 4 December (8 days on,
+//!   not tomorrow); said on Friday 27 November, also Friday 4 December (7
+//!   days on). `on::names_the_day` takes 7 to 14 days on for it, so a
+//!   kept fact's `on` agrees.
+//! - "last W": a week before "this W", 1 to 7 days back.
+//! - "on W" and "vào <thứ>": 1 to 7 days on.
+//!
+//! A week is Monday to Sunday.
 //! A line with a past word ("went", "last", "đã", "trước", ...) leaves its
 //! "this", "on" and "vào" weekdays as said: "went to the dentist on
 //! Friday" is no coming Friday. Unclear words ("soon", "later", "some
@@ -35,6 +55,34 @@ use std::{borrow::Cow, sync::OnceLock};
 /// Only the exact value `on`; off. Reaches both voice routes.
 pub const ENVIRONMENT: &str = "LAMP_KEEP_DATES";
 static ON: OnceLock<bool> = OnceLock::new();
+
+/// Told lines dated as recall reads them back ([`told_text`]): only the
+/// exact value `on`; off. Reaches both voice routes.
+pub const TOLD_ENVIRONMENT: &str = "LAMP_TOLD_DATES";
+static TOLD_ON: OnceLock<bool> = OnceLock::new();
+
+/// Whether a told line read back is dated ([`TOLD_ENVIRONMENT`]).
+pub fn told_on() -> bool {
+    TOLD_ON.get() == Some(&true)
+}
+
+/// Set it once for this process, as `remember::start` does from the
+/// environment; the first setting stands.
+pub fn switch_told(on: bool) -> bool {
+    *TOLD_ON.get_or_init(|| on)
+}
+
+/// A told line's text (an exchange's `heard` or `said`) as recall reads it
+/// back: with `on`, its relative day words dated from the lamp's local day
+/// it was said, `at_unix_ms`, as [`keep_text`] dates a keep; off, `text`.
+pub fn told_text<'a>(
+    text: &'a str,
+    on: bool,
+    at_unix_ms: u64,
+    zone: Option<&LocalTime>,
+) -> Cow<'a, str> {
+    keep_text(text, on, at_unix_ms, zone)
+}
 
 /// Whether a keep's relative day words are dated ([`ENVIRONMENT`]).
 pub fn on() -> bool {
@@ -154,14 +202,27 @@ fn read(
         match (word(at)?, word(at + 1), word(at + 2), word(at + 3)) {
             ("the", Some("day"), Some("after"), Some("tomorrow")) => (at + 3, ahead(2), false),
             ("day", Some("after"), Some("tomorrow"), _) => (at + 2, ahead(2), false),
+            ("the", Some("day"), Some("before"), Some("yesterday")) => (at + 3, ahead(-2), false),
+            ("day", Some("before"), Some("yesterday"), _) => (at + 2, ahead(-2), false),
+            // British "a week tomorrow", "a week today": 8 and 7 days on.
+            ("a", Some("week"), Some("tomorrow"), _) => (at + 2, ahead(8), false),
+            ("a", Some("week"), Some("today"), _) => (at + 2, ahead(7), false),
             ("tomorrow", ..) => (at, ahead(1), false),
             ("today" | "tonight", ..) => (at, ahead(0), false),
             ("yesterday", ..) => (at, ahead(-1), false),
             ("this", Some("weekend"), ..) => (at + 1, Meant::Span(monday + 5, monday + 6), false),
             ("next", Some("week"), ..) => (at + 1, Meant::Span(monday + 7, monday + 13), false),
+            ("in", Some(count), Some("day" | "days"), _) => (at + 2, ahead(number(count)?), false),
+            (count, Some("day" | "days"), Some("ago"), _) => {
+                (at + 2, ahead(-number(count)?), false)
+            }
             ("next", ..) => {
                 let day = english(at + 1)?;
-                (at + 1, ahead((day - weekday - 1).rem_euclid(7) + 8), false)
+                (at + 1, ahead((day - weekday).rem_euclid(7) + 7), false)
+            }
+            ("last", ..) => {
+                let day = english(at + 1)?;
+                (at + 1, ahead((day - weekday).rem_euclid(7) - 7), false)
             }
             ("this", ..) if !past => {
                 let day = english(at + 1)?;
@@ -201,6 +262,20 @@ fn read(
             _ => return None,
         },
     )
+}
+
+/// A count of days as said: 1 to 60 in digits, or one to ten in words.
+fn number(word: &str) -> Option<i64> {
+    const WORDS: [&str; 10] = [
+        "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+    ];
+    match word.parse::<i64>() {
+        Ok(count) => (1..=60).contains(&count).then_some(count),
+        Err(_) => WORDS
+            .iter()
+            .position(|named| *named == word)
+            .map(|at| at as i64 + 1),
+    }
 }
 
 /// Whether a bare lower-case "mai" (not after "ngày") means tomorrow.
@@ -297,6 +372,26 @@ mod tests {
         ),
         ("Dentist this Friday", "Dentist this Friday (Fri 4 Dec)"),
         ("Dentist next Friday", "Dentist next Friday (Fri 11 Dec)"),
+        // "next W" said on a W is a week on, not two.
+        (
+            "Team call next Wednesday",
+            "Team call next Wednesday (Wed 9 Dec)",
+        ),
+        ("Saw Tess last Friday", "Saw Tess last Friday (Fri 27 Nov)"),
+        ("Swam last Wednesday", "Swam last Wednesday (Wed 25 Nov)"),
+        (
+            "Met Lan the day before yesterday",
+            "Met Lan the day before yesterday (Mon 30 Nov)",
+        ),
+        (
+            "Eye test a week tomorrow",
+            "Eye test a week tomorrow (Thu 10 Dec)",
+        ),
+        ("Flight in 3 days", "Flight in 3 days (Sat 5 Dec)"),
+        (
+            "Started the course two days ago",
+            "Started the course two days ago (Mon 30 Nov)",
+        ),
         (
             "Sister's wedding is on Saturday",
             "Sister's wedding is on Saturday (Sat 5 Dec)",
@@ -374,6 +469,13 @@ mod tests {
         "Con thứ hai tên Bin",
         "Went to the dentist on Friday",
         "Doctor's appointment tomorrow (Thu 3 Dec).",
+        // "next" and "last" before no weekday, and a count of days that is
+        // no clear number.
+        "See you next time",
+        "Next up is the quiz",
+        "The last time we spoke",
+        "Back in a few days",
+        "In the days ago of old",
     ];
 
     #[test]
@@ -408,6 +510,58 @@ mod tests {
                 "{said}"
             );
         }
+    }
+
+    /// 10:00 at UTC+7 on `date`.
+    fn said_on(date: &str) -> u64 {
+        let day = crate::local_time::day_of(date).unwrap() as u64;
+        (day * 86_400 + 3 * 3_600) * 1_000
+    }
+
+    /// A told line read back is dated from the day it was said, not the
+    /// day it is read: the corpus misses of 5 Dec, where "next Friday" was
+    /// read back a week late and "yesterday" as the day it was told.
+    #[test]
+    fn a_told_line_is_dated_from_the_day_it_was_said() {
+        let zone = zone();
+        for (said, on, read) in [
+            // Thursday 26 November: the coming Friday is tomorrow, so
+            // "next Friday" is the one after it.
+            (
+                "my lab refresher is next Friday at nine",
+                "2026-11-26",
+                "my lab refresher is next Friday (Fri 4 Dec) at nine",
+            ),
+            // Friday 27 November: the coming Friday is today, so "next
+            // Friday" is a week on.
+            (
+                "my lab refresher is next Friday at nine",
+                "2026-11-27",
+                "my lab refresher is next Friday (Fri 4 Dec) at nine",
+            ),
+            (
+                "I bumped into Tess at the market yesterday.",
+                "2026-11-30",
+                "I bumped into Tess at the market yesterday (Sun 29 Nov).",
+            ),
+        ] {
+            assert_eq!(
+                told_text(said, true, said_on(on), Some(&zone)),
+                read,
+                "{said} on {on}"
+            );
+        }
+        let next_time = "Let's pick it up next time.";
+        assert!(matches!(
+            told_text(next_time, true, said_on("2026-11-26"), Some(&zone)),
+            Cow::Borrowed(read) if read == next_time
+        ));
+        // Off, as the store has it.
+        let said = "my lab refresher is next Friday at nine";
+        assert!(matches!(
+            told_text(said, false, said_on("2026-11-26"), Some(&zone)),
+            Cow::Borrowed(read) if read == said
+        ));
     }
 
     /// The day is the lamp's local one: 20:00 UTC on 2 December is already

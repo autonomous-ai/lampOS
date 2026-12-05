@@ -4,7 +4,9 @@
 //! on Monday 19 October is `on: "2026-10-24"`), and the voice keeps it only
 //! when the words heard in that line name that same day ([`names_the_day`],
 //! against the lamp's local today): a weekday `on` falls on, within the
-//! next 7 days, or 8 to 14 days on after "next"; today or tonight, `on` is
+//! next 7 days, or 7 to 14 days on after "next" (7 to 13 is
+//! `dates::keep_text`'s "next <weekday>", 14 an older reading of it said
+//! on that same weekday); today or tonight, `on` is
 //! today; tomorrow, today and one; the day after tomorrow, today and two;
 //! a weekend, a Saturday or Sunday within two weeks; this week or next
 //! week, `on` within that Monday-to-Sunday week; a month with a day
@@ -174,7 +176,7 @@ pub fn names_the_day(heard: &str, on: i64, today: i64) -> bool {
             _ if named_weekday.is_some() => {
                 named_weekday == Some(weekday as usize)
                     && if before(at) == Some("next") {
-                        (8..=14).contains(&ahead)
+                        (7..=14).contains(&ahead)
                     } else {
                         ahead <= 7
                     }
@@ -401,6 +403,9 @@ mod tests {
             ("dentist on Fridays", "2026-10-23", true),
             ("dentist next Friday", "2026-10-30", true),
             ("dentist next Friday", "2026-10-23", false),
+            // Said on a Monday, "next Monday" is a week on.
+            ("dentist next Monday", "2026-10-26", true),
+            ("dentist next Monday", "2026-11-02", true),
             ("the meeting is on Monday", "2026-10-26", true),
             ("the meeting is today at three", "2026-10-19", true),
             ("the meeting is today at three", "2026-10-20", false),

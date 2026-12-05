@@ -7018,7 +7018,7 @@ pub(crate) fn answer_for(
                         let when = when_said(today, local_day(said_last(entry)?, zone));
                         let mut item = match entry.get("kind")?.as_str()? {
                             "kept" => json!({"when": when, "asked_to_remember": entry.get("text")?}),
-                            _ => json!({"when": when, "heard": entry.get("heard")?, "you_said": entry.get("said")?}),
+                            _ => json!({"when": when, "heard": told_dated(entry, "heard", zone)?, "you_said": told_dated(entry, "said", zone)?}),
                         };
                         if entry["theirs"] == true {
                             item["theirs"] = json!(true);
@@ -7045,6 +7045,18 @@ pub(crate) fn answer_for(
         "refused" if name == REMEMBER => Some(not_replaced()),
         _ => None,
     }
+}
+
+/// An exchange's `heard` or `said` as recall tells it: a string's relative
+/// day words dated from the local day the exchange was said
+/// (`LAMP_TOLD_DATES`, [`dates::told_text`]); off, or not a string, as the
+/// store has it. The store's own text is never changed.
+fn told_dated(entry: &Value, field: &str, zone: Option<&LocalTime>) -> Option<Value> {
+    let value = entry.get(field)?;
+    Some(match (value.as_str(), entry["at_unix_ms"].as_u64()) {
+        (Some(text), Some(at)) => json!(dates::told_text(text, dates::told_on(), at, zone)),
+        _ => value.clone(),
+    })
 }
 
 /// The local day a moment falls on, as days since 1970-01-01: each moment
@@ -7183,6 +7195,8 @@ pub fn start(socket: PathBuf, known: Option<PathBuf>) {
     let days = *DAYS_MODE.get_or_init(days_from_environment);
     // A keep's relative day words dated (#9377), with either memory.
     dates::switch(std::env::var(dates::ENVIRONMENT).ok().as_deref() == Some("on"));
+    // A told line's, as recall reads it back, with either memory.
+    dates::switch_told(std::env::var(dates::TOLD_ENVIRONMENT).ok().as_deref() == Some("on"));
     // Rules live only in the Days memory: with the legacy one they stay off.
     crate::rules::switch(days && crate::rules::from_environment());
     // Forgetting that reaches everything lives only in the Days memory.
@@ -14752,7 +14766,9 @@ fn days_answer(
                 json!({"source_id":id,"when":when,"asked_to_remember":entry.get("text")?.as_str()?})
             }
             "exchange" => {
-                json!({"source_id":id,"when":when,"heard":entry.get("heard")?.as_str()?,"you_said":entry.get("said")?.as_str()?})
+                entry.get("heard")?.as_str()?;
+                entry.get("said")?.as_str()?;
+                json!({"source_id":id,"when":when,"heard":told_dated(entry, "heard", zone)?,"you_said":told_dated(entry, "said", zone)?})
             }
             "observation" => {
                 let category = entry.get("category")?.as_str()?;
