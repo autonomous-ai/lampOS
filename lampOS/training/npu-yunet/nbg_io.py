@@ -11,9 +11,9 @@ meta:    the .nb's input and output tensors as JSON (shapes, dtypes,
          quantisation, byte sizes).
 
 Usage:
-  nbg_io.py prep <dataset.txt> <host prefix for /work> <out dir> [--hwc]
+  nbg_io.py prep <dataset.txt> <host prefix for /work> <out dir> [--hwc] [--i16 FL | --f16]
   nbg_io.py collect <nbg_meta.json> <runs dir> <out dir> [--names a,b]
-  nbg_io.py meta <nbg_meta.json> <network_binary.nb> <out.json> [--mesh]
+  nbg_io.py meta <nbg_meta.json> <network_binary.nb> <out.json> [--mesh | --sface]
 """
 import glob
 import hashlib
@@ -26,7 +26,7 @@ import numpy as np
 OUTPUTS = ["cls_8", "cls_16", "cls_32", "obj_8", "obj_16", "obj_32",
            "bbox_8", "bbox_16", "bbox_32", "kps_8", "kps_16", "kps_32"]
 DTYPES = {"i16": np.int16, "u8": np.uint8, "i8": np.int8, "uint8": np.uint8, "int8": np.int8,
-          "int16": np.int16}
+          "int16": np.int16, "float16": np.float16}
 
 
 def ports(meta, which):
@@ -54,8 +54,11 @@ def dequant(raw, p):
     return raw.astype(np.float64)
 
 
-def prep(dataset, prefix, out, hwc=False):
-    """`hwc`: a [1, 3, H, W] .npy written interleaved, [1, H, W, 3]."""
+def prep(dataset, prefix, out, hwc=False, i16_fl=None, f16=False):
+    """`hwc`: a [1, 3, H, W] .npy written interleaved, [1, H, W, 3].
+    `i16_fl`: written as int16 fixed point at that fl (an .nb whose input is
+    int16), not as u8 bytes; `f16`: as IEEE half floats (an .nb whose input
+    is float16)."""
     os.makedirs(out, exist_ok=True)
     for line in open(dataset):
         line = line.strip()
@@ -64,9 +67,16 @@ def prep(dataset, prefix, out, hwc=False):
         x = np.load(line.replace("/work", prefix, 1))
         if hwc:
             x = x.transpose(0, 2, 3, 1)
+        name = os.path.join(out, os.path.splitext(os.path.basename(line))[0] + ".dat")
+        if f16:
+            x.astype("<f2").tofile(name)
+            continue
+        if i16_fl is not None:
+            np.clip(np.round(x * 2.0 ** i16_fl), -32768, 32767).astype("<i2").tofile(name)
+            continue
         u8 = x.astype(np.uint8)
         assert np.array_equal(u8.astype(np.float32), x), line
-        u8.tofile(os.path.join(out, os.path.splitext(os.path.basename(line))[0] + ".dat"))
+        u8.tofile(name)
 
 
 def collect(meta_path, runs, out, names=None):
@@ -90,7 +100,18 @@ def collect(meta_path, runs, out, names=None):
     print(f"{n} simulator runs collected")
 
 
-def describe(meta_path, nb, out, mesh=False):
+SFACE_INPUT = ("planar NCHW bytes, planes R, G, B, 112 x 112: the eyes' aligned face (who.rs `align`), "
+               "each value rounded; the model's own (x - 127.5) / 128 is inside")
+SFACE_INPUT_I16 = ("planar NCHW int16 fixed point, planes R, G, B, 112 x 112: the eyes' aligned face "
+                   "(who.rs `align`), each value 0..255 times 2^fl, rounded (its fractions kept); the "
+                   "model's own (x - 127.5) / 128 is inside")
+SFACE_INPUT_F16 = ("planar NCHW IEEE float16, little-endian, planes R, G, B, 112 x 112: the eyes' aligned "
+                   "face (who.rs `align`), each value 0..255 as a half float (its fractions kept, to 1/16 "
+                   "at worst); the model's own (x - 127.5) / 128 is inside, its first layer int16")
+SFACE_OUTPUT = "[1, 128]: fc1, the print before it is made of length one (the eyes do that)"
+
+
+def describe(meta_path, nb, out, mesh=False, sface=False):
     meta = json.load(open(meta_path))
     blob = open(nb, "rb").read()
 
@@ -119,12 +140,14 @@ def describe(meta_path, nb, out, mesh=False):
     desc = {
         "file": os.path.basename(nb), "bytes": len(blob), "sha256": hashlib.sha256(blob).hexdigest(),
         "input": dict(port("input", ins[0][1]),
-                      layout=("interleaved NHWC bytes, R, G, B: the eyes' mesh crop (mesh.rs `crop`), "
+                      layout=({"i16": SFACE_INPUT_I16, "int16": SFACE_INPUT_I16, "float16": SFACE_INPUT_F16}
+                              .get(dtype_of(ins[0][1]), SFACE_INPUT))
+                      if sface else ("interleaved NHWC bytes, R, G, B: the eyes' mesh crop (mesh.rs `crop`), "
                               "each value * 255 rounded; the model's own scale 1/255 is inside")
                       if mesh else
                       "planar NCHW bytes, planes B, G, R (OpenCV order), 0..255; a 320x240 "
                       "camera frame fills rows 0..239, rows 240..255 are black (eyes picture.rs)"),
-        "outputs": [dict(port(n, p), layout=("[1, 1434, 1, 1]: 478 points' x, y, z, point by point, "
+        "outputs": [dict(port(n, p), layout=SFACE_OUTPUT if sface else ("[1, 1434, 1, 1]: 478 points' x, y, z, point by point, "
                                              "in the crop's 256 pixels")
                          if mesh else
                          "NCHW; cell (row, col) of channel c at [c * H * W + row * W + col]")
@@ -137,12 +160,13 @@ def describe(meta_path, nb, out, mesh=False):
 def main():
     cmd = sys.argv[1]
     if cmd == "prep":
-        prep(*sys.argv[2:5], hwc="--hwc" in sys.argv)
+        fl = int(sys.argv[sys.argv.index("--i16") + 1]) if "--i16" in sys.argv else None
+        prep(*sys.argv[2:5], hwc="--hwc" in sys.argv, i16_fl=fl, f16="--f16" in sys.argv)
     elif cmd == "collect":
         names = sys.argv[sys.argv.index("--names") + 1].split(",") if "--names" in sys.argv else None
         collect(*sys.argv[2:5], names=names)
     elif cmd == "meta":
-        describe(*sys.argv[2:5], mesh="--mesh" in sys.argv)
+        describe(*sys.argv[2:5], mesh="--mesh" in sys.argv, sface="--sface" in sys.argv)
     else:
         sys.exit(__doc__)
 

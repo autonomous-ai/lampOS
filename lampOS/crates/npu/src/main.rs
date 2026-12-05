@@ -7,12 +7,17 @@
 //!
 //! With `--faces-socket`, `serve` also runs `faces`, the eyes' face
 //! detector, on that second socket for lamp-eyes alone (`lamp_npu::faces`,
-//! #8964), and the eyes' face mesh (`mesh`) on the same socket: in the
-//! product while `LAMP_EYES_NPU` in its own environment is `shadow` or `on`
-//! (`,mesh` for the mesh), the models fetched from the Store as `pose`'s
-//! is; for development with `--faces-model` (and `--faces-mesh-model`),
-//! files copied by hand. Without `--faces-socket`, or with it alone and the
-//! switch off, nothing of it runs.
+//! #8964), and the eyes' face mesh (`mesh`) and face print (`print`) on the
+//! same socket: in the product while `LAMP_EYES_NPU` in its own environment
+//! is `shadow` or `on` (`,mesh` for the mesh, `,print` for the print), the
+//! models fetched from the Store as `pose`'s is; for development with
+//! `--faces-model` (and `--faces-mesh-model`, `--faces-print-model`), files
+//! copied by hand. Without `--faces-socket`, or with it alone and the switch
+//! off, nothing of it runs.
+//!
+//! `lamp-npu print-check`: aligned faces kept as files through `print`'s own
+//! load, conversion, run and answer, without the socket or a face at the
+//! lamp (`lamp_npu::print_check`), for a comparison with the CPU's prints.
 //!
 //! `lamp-npu pose`: asks a running service for one JPEG's pose, and
 //! `lamp-npu status` for what it has: for a person at the lamp, through
@@ -35,7 +40,8 @@ use std::{
 const USAGE: &str = "usage: lamp-npu serve [--socket PATH] [--state DIR] [--bus-root DIR] [--board TARGET]\n\
      \x20                     [--models-url https://HOST/PATH --models-host HOST] [--skills DIR] [--store-key FILE]\n\
      \x20                     [--apps DIR] [--library PATH] [--device PATH] [--idle-s N]\n\
-     \x20                     [--faces-socket PATH [--faces-model PATH [--faces-mesh-model PATH]]]\n\
+     \x20                     [--faces-socket PATH [--faces-model PATH [--faces-mesh-model PATH] [--faces-print-model PATH]]]\n\
+     \x20      lamp-npu print-check --model PATH --crops DIR --out DIR [--library PATH] [--device PATH]\n\
      \x20      lamp-npu pack --key-file PRIVATE --model FILE --id ID --head HEAD --licence SPDX [--board TARGET] [--op pose|faces|mesh|print] --out DIR\n\
      \x20      lamp-npu pose [--socket PATH] JPEG\n\
      \x20      lamp-npu status [--socket PATH]";
@@ -57,6 +63,7 @@ fn main() {
         "serve" => serve_command(&rest),
         "pack" => pack_command(&rest),
         "pose" | "status" => ask_command(&command, &rest),
+        "print-check" => print_check_command(&rest),
         _ => Err(USAGE.to_owned()),
     };
     if let Err(why) = result {
@@ -109,6 +116,7 @@ fn serve_command(args: &[String]) -> Result<(), String> {
             "faces-socket",
             "faces-model",
             "faces-mesh-model",
+            "faces-print-model",
         ],
     )?;
     if !words.is_empty() {
@@ -141,6 +149,7 @@ fn serve_command(args: &[String]) -> Result<(), String> {
         flags.get("faces-socket").map(String::as_str),
         flags.get("faces-model").map(String::as_str),
         flags.get("faces-mesh-model").map(String::as_str),
+        flags.get("faces-print-model").map(String::as_str),
         wanted,
     )?;
     let source = match (flags.get("models-url"), flags.get("models-host")) {
@@ -290,14 +299,18 @@ fn start_faces(
         faces::Origin::Store => "from the Store".to_owned(),
     };
     eprintln!(
-        "[lamp-npu] faces on {} for {} only (model {}{})",
+        "[lamp-npu] faces on {} for {} only (model {}{}{})",
         socket.display(),
         faces::EYES_UNIT,
         said(&settings.model),
         settings
             .mesh_model
             .as_ref()
-            .map_or(String::new(), |mesh| format!(", mesh {}", said(mesh)))
+            .map_or(String::new(), |mesh| format!(", mesh {}", said(mesh))),
+        settings
+            .print_model
+            .as_ref()
+            .map_or(String::new(), |print| format!(", print {}", said(print)))
     );
     let may = faces::eyes_only(Some(rustix::process::geteuid().as_raw()));
     let serving = faces.clone();
@@ -325,6 +338,48 @@ fn channels() -> lamp_npu::service::Channels {
         .map(|web| Box::new(web) as Box<dyn lamp_update::fetch::Channel + Send>)
         .map_err(|error| format!("no HTTPS client: {error}"))
     })
+}
+
+/// `print-check`: the kept aligned faces in `--crops` through `print`'s own
+/// path with the model at `--model` (pinned as `serve` pins it), each print
+/// written to `--out`.
+fn print_check_command(args: &[String]) -> Result<(), String> {
+    let (flags, words) = flags(args, &["model", "crops", "out", "library", "device"])?;
+    if !words.is_empty() {
+        return Err(USAGE.to_owned());
+    }
+    let need = |name: &str| {
+        flags
+            .get(name)
+            .map(PathBuf::from)
+            .ok_or(format!("--{name} is needed\n{USAGE}"))
+    };
+    let (model, crops, out) = (need("model")?, need("crops")?, need("out")?);
+    let backend = Vip {
+        library: flags
+            .get("library")
+            .map_or(vip::LIBRARY.into(), PathBuf::from),
+        device: flags
+            .get("device")
+            .map_or(vip::DEVICE.into(), PathBuf::from),
+    };
+    // The detector's slot is never asked, so its model is never loaded.
+    let faces = faces::Faces::with_models(
+        lamp_npu::print_check::config(),
+        PathBuf::new(),
+        None,
+        Some(model),
+        Box::new(backend),
+    );
+    let summary = lamp_npu::print_check::run(&faces, &crops, &out)?;
+    println!("{}", summary.line());
+    for (name, why) in summary.refused.iter().take(5) {
+        println!("refused {name}: {why}");
+    }
+    if summary.printed == 0 {
+        return Err("no face was printed".to_owned());
+    }
+    Ok(())
 }
 
 fn pack_command(args: &[String]) -> Result<(), String> {

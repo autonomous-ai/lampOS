@@ -424,31 +424,31 @@ fn tempfile_dir() -> PathBuf {
 #[test]
 fn the_switch_takes_mesh_only_after_shadow_or_on() {
     let parse = |value: Option<&str>| Switch::parse(value);
-    let off = Switch {
-        mode: Mode::Off,
-        mesh: false,
-    };
+    let off = Switch::OFF;
     assert_eq!(parse(None), Ok(off));
     assert_eq!(parse(Some("off")), Ok(off));
     assert_eq!(
         parse(Some("shadow")),
         Ok(Switch {
             mode: Mode::Shadow,
-            mesh: false
+            mesh: false,
+            print: None
         })
     );
     assert_eq!(
         parse(Some("shadow,mesh")),
         Ok(Switch {
             mode: Mode::Shadow,
-            mesh: true
+            mesh: true,
+            print: None
         })
     );
     assert_eq!(
         parse(Some("on,mesh")),
         Ok(Switch {
             mode: Mode::On,
-            mesh: true
+            mesh: true,
+            print: None
         })
     );
     for refused in [
@@ -666,4 +666,284 @@ fn landmarks_of_another_shape_are_refused() {
         )
         .is_err()
     );
+}
+
+#[test]
+fn the_switch_takes_print_after_shadow_or_on_in_either_order_with_its_own_mode() {
+    let parse = |value: &str| Switch::parse(Some(value));
+    let switch = |mode, mesh, print| Switch { mode, mesh, print };
+    assert_eq!(
+        parse("on,print"),
+        Ok(switch(Mode::On, false, Some(Mode::On)))
+    );
+    assert_eq!(
+        parse("shadow,print"),
+        Ok(switch(Mode::Shadow, false, Some(Mode::Shadow)))
+    );
+    assert_eq!(
+        parse("on,mesh,print"),
+        Ok(switch(Mode::On, true, Some(Mode::On)))
+    );
+    assert_eq!(
+        parse("on,print=shadow,mesh"),
+        Ok(switch(Mode::On, true, Some(Mode::Shadow)))
+    );
+    assert_eq!(
+        parse("on,mesh,print=shadow"),
+        Ok(switch(Mode::On, true, Some(Mode::Shadow)))
+    );
+    for refused in [
+        "print",
+        "off,print",
+        "on,print,print",
+        "on,print,print=shadow",
+        "on,print=on",
+        "on,print=",
+        "on,mesh,mesh,print",
+    ] {
+        assert!(parse(refused).is_err(), "{refused}");
+    }
+}
+
+/// A unit print pointing mostly along `axis`, a little along `lean`.
+fn unit_print(axis: usize, lean: f32) -> Vec<f32> {
+    let mut values = vec![0.0f32; 128];
+    values[axis] = 1.0;
+    values[(axis + 1) % 128] = lean;
+    print::unit(&values).unwrap()
+}
+
+/// Likeness to two people: a print's first two numbers.
+fn two_people(print: &[f32]) -> Vec<f32> {
+    vec![print[0], print[1]]
+}
+
+fn aligned_face() -> Vec<f32> {
+    (0..print::VALUES)
+        .map(|index| (index % 2551) as f32 / 10.0)
+        .collect()
+}
+
+#[test]
+fn print_shadow_keeps_the_cpus_print_and_reports_each_minute_naming_nobody() {
+    let start = Instant::now();
+    // The NPU's print a little off the CPU's.
+    let mut prints = print::Prints::new(
+        Mode::Shadow,
+        Box::new(|_| {
+            Ok(print::PrintAnswer {
+                print: unit_print(0, 0.79),
+                took: Duration::from_millis(7),
+            })
+        }),
+        start,
+    );
+    let cpu = unit_print(0, 0.80);
+    let found: Result<Vec<f32>, ()> = prints.print(&aligned_face(), two_people, || Ok(cpu.clone()));
+    assert_eq!(found, Ok(cpu.clone()));
+    let agreement = &prints.agreement;
+    assert_eq!(agreement.compared, 1);
+    assert!(agreement.same[0] > 0.9999);
+    // Person 2's likeness: 0.6247 on the CPU, 0.6199 on the NPU.
+    assert!(
+        (agreement.difference_max - 0.0048).abs() < 1e-4,
+        "{}",
+        agreement.difference_max
+    );
+    assert!(agreement.flips.is_empty());
+    assert_eq!(prints.report(start + Duration::from_secs(59)), None);
+    let line = prints.report(start + print::REPORT_EVERY).unwrap();
+    assert!(
+        line.starts_with("LAMP_EYES_NPU print=shadow, last minute: 1 faces compared"),
+        "{line}"
+    );
+    assert!(line.contains("NPU p50 7.0 p95 7.0 ms"), "{line}");
+    assert!(
+        line.contains("other side of a bar than the CPU: none"),
+        "{line}"
+    );
+    assert_eq!(prints.agreement, print::PrintAgreement::default());
+    assert_eq!(prints.report(start + print::REPORT_EVERY * 2), None);
+    // A print on the other side of a bar is counted with its margin.
+    let mut agreement = print::PrintAgreement::default();
+    agreement.compare(&cpu, &cpu, &[0.362, 0.1], &[0.364, 0.1]);
+    assert_eq!(agreement.flips.get("0.363").map(|f| f.0), Some(1));
+    assert_eq!(agreement.flips.get("0.36"), None);
+    assert_eq!(agreement.near_bar, 1);
+}
+
+#[test]
+fn print_on_uses_the_npus_print_clear_of_the_bars_and_the_cpus_at_a_bar() {
+    let start = Instant::now();
+    let npu_print = Arc::new(Mutex::new(unit_print(2, 0.0)));
+    let next = npu_print.clone();
+    let mut prints = print::Prints::new(
+        Mode::On,
+        Box::new(move |_| {
+            Ok(print::PrintAnswer {
+                print: next.lock().unwrap().clone(),
+                took: Duration::from_millis(6),
+            })
+        }),
+        start,
+    );
+    let cpu_runs = AtomicUsize::new(0);
+    let cpu = || {
+        cpu_runs.fetch_add(1, Ordering::SeqCst);
+        Ok::<_, ()>(unit_print(3, 0.0))
+    };
+    // Likeness 0 to both: clear of every bar, the NPU's print decides.
+    assert_eq!(
+        prints.print(&aligned_face(), two_people, cpu),
+        Ok(unit_print(2, 0.0))
+    );
+    assert_eq!(cpu_runs.load(Ordering::SeqCst), 0);
+    // Person 1 at 0.3618, within 0.005 of 0.363 (and of 0.36): the CPU's.
+    let mut at_bar = vec![0.0f32; 128];
+    at_bar[0] = 0.3618;
+    at_bar[5] = (1.0f32 - 0.3618 * 0.3618).sqrt();
+    *npu_print.lock().unwrap() = at_bar;
+    let cpu = || {
+        cpu_runs.fetch_add(1, Ordering::SeqCst);
+        Ok::<_, ()>(unit_print(3, 0.0))
+    };
+    assert_eq!(
+        prints.print(&aligned_face(), two_people, cpu),
+        Ok(unit_print(3, 0.0))
+    );
+    assert_eq!(cpu_runs.load(Ordering::SeqCst), 1);
+    // 0.30 + 0.006: past the border, the NPU's again.
+    let mut past = vec![0.0f32; 128];
+    past[1] = 0.306;
+    past[6] = (1.0f32 - 0.306 * 0.306).sqrt();
+    *npu_print.lock().unwrap() = past.clone();
+    let found: Result<Vec<f32>, ()> = prints.print(&aligned_face(), two_people, || unreachable!());
+    assert_eq!(found, Ok(past));
+    assert_eq!(
+        (prints.agreement.npu_prints, prints.agreement.guarded),
+        (2, 1)
+    );
+    let line = prints.report(start + print::REPORT_EVERY).unwrap();
+    assert!(
+        line.contains("2 faces printed by the NPU, 1 by the CPU within PRINT_BORDER (0.005) of a bar, 0 by the CPU as the NPU failed"),
+        "{line}"
+    );
+    assert_eq!(print::PRINT_BORDER, 0.005);
+}
+
+#[test]
+fn print_on_falls_back_to_the_cpu_for_a_check_on_any_failure() {
+    let start = Instant::now();
+    let replies = Arc::new(Mutex::new(vec![
+        Err(Failure::Failed("late".to_owned())),
+        Err(Failure::Refused("private".to_owned())),
+        Err(Failure::Refused("rate".to_owned())),
+    ]));
+    let next = replies.clone();
+    let mut prints = print::Prints::new(
+        Mode::On,
+        Box::new(move |_| next.lock().unwrap().pop().unwrap()),
+        start,
+    );
+    for _ in 0..3 {
+        let found: Result<Vec<f32>, ()> =
+            prints.print(&aligned_face(), two_people, || Ok(unit_print(9, 0.0)));
+        assert_eq!(found, Ok(unit_print(9, 0.0)));
+    }
+    assert_eq!(
+        (prints.agreement.npu_prints, prints.agreement.fallbacks),
+        (0, 3)
+    );
+    let line = prints.report(start + print::REPORT_EVERY).unwrap();
+    assert!(
+        line.contains("3 by the CPU as the NPU failed (NPU failed: failed 1, private 1, rate 1)"),
+        "{line}"
+    );
+    // The CPU's own failure is the check's, as without the NPU.
+    let mut prints = print::Prints::new(
+        Mode::On,
+        Box::new(|_| Err(Failure::Failed("x".to_owned()))),
+        start,
+    );
+    let found: Result<Vec<f32>, &str> =
+        prints.print(&aligned_face(), two_people, || Err("no print"));
+    assert_eq!(found, Err("no print"));
+}
+
+#[test]
+fn a_print_that_may_be_kept_is_never_asked_of_the_npu() {
+    assert!(print::may_ask(false, false));
+    assert!(!print::may_ask(true, false), "a face being remembered");
+    assert!(
+        !print::may_ask(false, true),
+        "LAMP_REMEMBER_SPEAKER's anchors"
+    );
+    let mut npu = Npu::new(Mode::On, Box::new(|_| unreachable!()), Instant::now());
+    assert!(npu.print.is_none());
+    assert_eq!(
+        npu.print_report(Instant::now() + print::REPORT_EVERY * 2),
+        None
+    );
+}
+
+#[test]
+fn the_print_socket_takes_the_aligned_faces_f32_and_its_print_comes_back_of_length_one() {
+    let dir = tempfile_dir();
+    let socket = dir.join("faces.sock");
+    let listener = UnixListener::bind(&socket).unwrap();
+    let sent = Arc::new(Mutex::new(Vec::new()));
+    let kept = sent.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let stream = stream.unwrap();
+            let mut reader = BufReader::new(&stream);
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            let asked: Value = serde_json::from_str(line.trim_end()).unwrap();
+            assert_eq!(
+                asked,
+                json!({"op": "print", "width": 112, "height": 112, "layout": "rgb_planar_f32", "bytes": 150_528})
+            );
+            let mut face = vec![0u8; 150_528];
+            reader.read_exact(&mut face).unwrap();
+            kept.lock().unwrap().push(face);
+            // 3 and 4 at fl 12 in the first two numbers, the rest 0.
+            let mut values = vec![0i16; 128];
+            values[0] = 3 * 4096 / 8;
+            values[1] = 4 * 4096 / 8;
+            let bytes: Vec<u8> = values.iter().flat_map(|v| v.to_le_bytes()).collect();
+            let mut writer = &stream;
+            writeln!(
+                writer,
+                "{}",
+                json!({"ok": true, "op": "print", "tensors": [{"dims": [1, 128], "format": "i16", "quant": {"dfp": 12}}], "bytes": bytes.len()})
+            )
+            .unwrap();
+            writer.write_all(&bytes).unwrap();
+        }
+    });
+    let face = aligned_face();
+    let answer = print::ask(&socket, &face, Duration::from_secs(5)).unwrap();
+    assert_eq!(answer.print.len(), 128);
+    assert!((answer.print[0] - 0.6).abs() < 1e-6 && (answer.print[1] - 0.8).abs() < 1e-6);
+    assert_eq!(sent.lock().unwrap()[0], print::aligned_bytes(&face));
+    assert!(print::ask(&socket, &face[..10], Duration::from_secs(1)).is_err());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_print_of_another_shape_or_no_length_is_refused() {
+    let described = json!([{"dims": [1, 128], "format": "i16", "quant": {"dfp": 12}}]);
+    let mut bytes = vec![0u8; 256];
+    assert!(
+        print::print_of(described.as_array().unwrap(), &bytes).is_err(),
+        "no length"
+    );
+    bytes[0] = 1;
+    assert!(print::print_of(described.as_array().unwrap(), &bytes).is_ok());
+    let wrong = json!([{"dims": [1, 1, 128], "format": "i16", "quant": {"dfp": 12}}]);
+    assert!(print::print_of(wrong.as_array().unwrap(), &bytes).is_err());
+    assert!(print::print_of(described.as_array().unwrap(), &bytes[..100]).is_err());
+    assert_eq!(print::unit(&[1.0; 127]), None);
+    assert_eq!(print::unit(&[f32::NAN; 128]), None);
 }

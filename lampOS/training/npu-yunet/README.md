@@ -241,3 +241,78 @@ training/npu-yunet/convert_mesh_hard.sh <work dir> face_detection_yunet_2023mar.
     does (p95 5–11 px in the dim and head-down steps).
   - **Neither path can be trusted for those faces, so** the eyes keep faces
     under 12 px on the CPU's mesh.
+
+## The face print (`print`)
+
+SFace (`face_recognition_sface_2021dec.onnx`, the eyes' `--recogniser`,
+38,696,353 bytes, SHA-256 `0ba9fbfa…4e79`, Apache-2.0) is converted on the
+same host and toolkit, from crops made on the Mac by the eyes' own code.
+
+**The crops.** Run `make_print_sets.sh` on the Mac:
+
+```sh
+cargo build --release -p lamp-eyes --example align_dump
+training/npu-yunet/make_print_sets.sh <work dir> <align_dump> face_detection_yunet_2023mar.onnx <faces dir> <backgrounds dir>
+```
+
+- **Glasses:** `add_glasses.py` draws frames on each generated face at its
+  YuNet eye marks. They vary in shape and colour, some with a tint or a
+  glare.
+- **Pictures:** `make_set.py` and `make_hard_set.py --face-rows 0.09,0.22`
+  make them: dim, tilted, turned, covered, blurred, and small (near the
+  eyes' `NEAR_ENOUGH`).
+- **Alignment:** `make_print_set.py` finds the faces with the float YuNet.
+  `crates/eyes/examples/align_dump.rs` (`Picture::from_rgb` and
+  `who::align`) cuts them.
+- **The sets:**
+  - **calibration:** 748 crops of faces 1–330: plain, plain with glasses,
+    hard, and hard with glasses;
+  - **held out:** 337 crops of faces 341–410;
+  - **kept:** 121 enrolment-like crops of faces 341–410, whose prints stand
+    in for kept prints.
+
+**The conversion.** Only these generated crops go to the host, and they are
+deleted there afterwards.
+
+```sh
+cut_sface.py face_recognition_sface_2021dec.onnx sface_cut_raw.onnx --raw-input
+INPUT=i16 convert_sface.sh <work dir> sface_cut_raw.onnx <sets dir>
+```
+
+- **The cut** (`cut_sface.py`) folds 28 BatchNormalizations into their Conv
+  and Gemm, drops the Dropout, and fixes the batch at 1. It changes the
+  output by 2.3e-6 at most.
+- **With `--raw-input`**, the model's own `(x − 127.5) / 128` stays inside.
+  With no pre-process node, ACUITY leaves the input unquantised, float16:
+  the Sub after it is its first int16 layer.
+- **The result:** `face_recognition_sface_112_int16_f16in.nb`, 16,334,640
+  bytes, SHA-256 `d1697617…5041c`, pinned by `lamp_npu::faces`.
+- **The u8 control:** without `INPUT=i16` the cut drops the scaling and a
+  u8 planar pre-process node does it. That makes the u8-input `.nb`.
+
+**Why the input is half floats.** `who::align` is bilinear. Rounding its
+values to bytes alone moves a likeness to kept prints by up to 0.043 on
+hard generated crops (0.017 on the recordings), past the 0.02 the bars
+allow. With bytes the int16 network adds nothing measurable. Half floats
+keep each value to 1/16 at worst.
+
+| | Δ likeness p99 / max | flips on the recordings |
+|---|---|---|
+| float16 input, generated held out (ACUITY) | 0.0005 / 0.0014 | |
+| float16 input, recordings (emulated) | 0.0005 / 0.0019 | 1 |
+| float16 input, recordings (lamp-6baf `vpm_run`) | 0.0006 / 0.0011 | 1: 0.0001 from 0.45 |
+| u8 input, recordings | 0.0056 / 0.015 | 18 |
+
+**Checked** with the comparison scripts:
+- `compare_print.py` (generated crops, against kept prints of each
+  generated person);
+- `emulate_dfp.py` and `compare_print_lamp.py` (the recordings, on the Mac
+  only). The emulator matches ACUITY's simulation to a cosine of 0.99999;
+- the `.nb` itself on Vivante's simulator.
+
+The recordings' crops come from `lamp-eyes-replay`, with a scratch dump of
+each check's aligned face and the CPU's print. `make_print_pack.py` packs
+them for the lamp. `run_on_lamp.sh` runs the pack with `vpm_run`, and
+`run_print_check.sh` runs it with `lamp-npu print-check`. A pack holds a
+person's faces: it goes only to the lamp the frames came from, and it is
+removed there after the run.
