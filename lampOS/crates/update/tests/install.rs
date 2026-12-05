@@ -10743,3 +10743,27 @@ fn the_product_voice_unit_names_no_9303_switch() {
         );
     }
 }
+
+/// `LAMP_SECOND_OWN_ECHO_CUT_END`, `LAMP_MEMORY_HITS_ROOM_NOT_ASKER` and
+/// `LAMP_MEMORY_DONE_YES_AGAIN` are each off in the product until the merged
+/// all-on memory corpus shows a gain with 0 privacy leaks (the lead, 5 Dec;
+/// #9304): the voice's unit names none of them, not even a commented-out
+/// line.
+#[test]
+fn the_product_voice_unit_names_no_9304_switch() {
+    let voice = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "lamp-voice.service")
+        .unwrap()
+        .1;
+    for switch in [
+        "LAMP_SECOND_OWN_ECHO_CUT_END",
+        "LAMP_MEMORY_HITS_ROOM_NOT_ASKER",
+        "LAMP_MEMORY_DONE_YES_AGAIN",
+    ] {
+        assert!(
+            !voice.contains(switch),
+            "the voice's unit names {switch} (#9304: in no product unit)"
+        );
+    }
+}
