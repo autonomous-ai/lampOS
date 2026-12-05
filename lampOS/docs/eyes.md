@@ -1033,11 +1033,15 @@ this room" until someone asks to be recognised.
   off, the two seconds stand as before. With `LAMP_FACE_KNOWN_HOLD=on` as
   well, that first check of a new id that follows the held one carries the
   hold to it ([below](#held-through-a-miss-lamp_face_full_cropon-3126), #4885). A face from a photo is not: it is
-  named only on its person's yes. The camera gives 320 by 240, so a face at the desk is 35 to
-  65 pixels tall. Whether that is enough is to be measured with people
-  (the camera can give 640 by 480 if not). With `LAMP_FACE_FULL_CROP=on`
-  the face is cut from the frame at its own size instead
-  ([below](#held-through-a-miss-lamp_face_full_cropon-3126)).
+  named only on its person's yes. The detector's picture is 320 by 240, so a face at the desk is 35 to
+  65 of its pixels tall. With the hold on, the face is cut from the camera's
+  frame at its own size instead (`who::align_full`,
+  [below](#held-through-a-miss-lamp_face_full_cropon-3126)): the hold is on with
+  `LAMP_FACE_FULL_CROP=on` **or** `LAMP_FACE_KNOWN_HOLD=on`
+  (`who::hold_on`), and the product's unit sets the second, so on a product
+  lamp with `--full-look 1280x960` every print is cut from the 1280 by 960
+  frame, a seated face about 140 to 260 of its pixels tall (found reading
+  the code for the replay, scholes, 2 December 2026).
 - **The score, in the journal.** Each check with a face in view, outside a
   remembering, says two lines, at most every two seconds (with
   `LAMP_FACE_REFOUND=on`, also at a forced check above):
@@ -1053,12 +1057,16 @@ this room" until someone asks to be recognised.
   per print; `none` with the best), the near gate and the threshold. No
   name, no id: only numbers, always on (#3126; width, turn, across and age #7424).
   Beside it, the sticky plan's T0 line (`who::recognition_told`):
-  `recognition best 0.341 height 0.152 (near at 0.1, same at 0.363) second 0.120 eyes 14.2 px turned -12 deg score 0.91 print 152 ms`,
+  `recognition best 0.341 height 0.152 (near at 0.1, same at 0.363) second 0.120 eyes 14.2 px turned -12 deg score 0.91 print 152 ms path held`,
   the best likeness and the largest face's height again, then `second` (the
   best cosine against anyone else's prints), `eyes` (the near face's eye
   distance in pixels), `turned` (its turn in degrees), `score` (the
-  detector's) and `print` (the print's time in ms), each `none` when not
-  measured. Numbers only as well.
+  detector's), `print` (the print's time in ms), each `none` when not
+  measured, and `path`, the way the check went (`identity::Path`: `found`,
+  `held`, `let_go`, `mismatched` with LAMP_FACE_MISMATCH_LETS_GO, and the
+  rest, as the recording names them; scholes-P1's F3), said once the check
+  has decided, so a journal shows why a name was kept or let go. Numbers
+  and the path only, never a name.
 - **Kept.** `--people FILE` (on lamp-4ace `/var/lib/lampos-eyes/people.json`,
   in a directory of mode 0700 and a file of mode 0600). Per person: the
   name, up to five prints and when they were added; with
@@ -4329,6 +4337,92 @@ refuses `--frame-link-controller` and `--frame-link-reader` on the command
 line.
 
 Not yet shown on a lamp.
+
+## Recording looks for measuring (`--record`, scholes-P1)
+
+`--record on` keeps each look's frame and what the eyes made of it, so
+vision can be measured against labels and replayed through changed code
+([vision-eval.md](vision-eval.md)). A test flag: no file lampOS deploys
+passes it, and a test (`nothing_deployed_passes_record`) checks every file
+under `deploy/` for the word.
+
+- **Where:** `/var/lib/lampos-eyes/record/<start in Unix ms>/`, that place
+  only, which a reset wipes: the product's reset plan names the folder,
+  and the session's own people file with its siblings (#9325, the
+  Reviewer-lead's P2). The `record`
+  folder is made owner-only if missing and refused if it is a link or open
+  to anyone else. Each start writes a new folder; folders are 0700 and
+  files 0600.
+- **What:** `frames/NNNNNN.jpg`, each look's frame as the camera made it,
+  never decoded for this, and `looks.jsonl`, one line per look: its number,
+  the capture time (host monotonic µs and Unix ms), the frame's file, the
+  working picture's size, the faces' boxes as fractions of it with the
+  detector's score, the near face, a recognition check's likeness to each
+  known person by name, the path the check took (`taking`, `found`,
+  `rematched`, `held`, `carried`, `away`, `let_go`, `unprinted_sure`,
+  `unprinted_unsure`, `cleared`), the name held after the look, whether
+  someone was being remembered, and the count dropped so far.
+- **Never waits:** a writer thread does the disk work behind a queue of 16;
+  a frame or line it cannot take is dropped and counted, and the look goes
+  on.
+- **Stops by itself** after 90 minutes or 8 GB, or at the first failed
+  write, and says why in the journal.
+- **People:** a recording's participants are remembered in the people file
+  given with `--people`; run it with a file of its own, never the lamp's.
+
+Shown on lamp-6baf in the identity dry run, 2 December 2026: 4,183 looks,
+none dropped
+([verification/vision-eval-dryrun-lamp-6baf-20261202](verification/vision-eval-dryrun-lamp-6baf-20261202/)).
+
+## The identity decision (`identity.rs`, scholes-P1)
+
+Who is held after a recognition check is one library function,
+`lamp_eyes::identity::check`, so that a replay of recorded looks runs the
+code the lamp runs. It takes the decision's state (the people, the recent
+matches, the hold, the takeover and the one known), the check's print and
+near face (passing id, detector score, centre across) and the check's time,
+and decides as the look loop did: matched, matched again at the lower bar
+(T7), a takeover's first look (T4), held through a miss, away (T3), let go,
+kept with no print (sure or unsure), or cleared. It reads no clock; it says
+its own journal lines in the same order. The loop makes the side effects
+from what it returns: the known file, the familiar level on the bus, the
+faces from photos and the recording's path. What the loop does to the hold
+on every look and before a check (`Held::looked`, `Held::saw_near_at`,
+`Held::follow`, `Held::follow_near`) is unchanged, in place.
+
+**`LAMP_FACE_MISMATCH_LETS_GO=on`** (off unless set; scholes-P1, switches.md):
+while a name is held, on any hold (sticky, their own unbroken id, carried,
+away), a *clear* print whose likeness to the held person is under
+`who::HOLD_LIKENESS` (0.30), with nobody else enrolled matching it, is a
+clear mismatch; 3 in a row, with no clear print at or over 0.30 between
+them, let the held person go at once (path `mismatched`, written and told
+as a let-go). Another enrolled person matching keeps T4's two-look rule. A
+print is clear when the detector scored the near face at least 0.80, its
+eyes' marks are at least 8 of the picture's pixels apart, it is turned at
+most 30 degrees and tilted at most 10, and its box is not cut off by the
+picture's edge (`identity::Gate::PRODUCT`, `identity::near`,
+`Near::at_edge`); a print not clear neither adds to the run nor ends it,
+and is decided as before. The limits come from the replay of the solo
+session and the dry run; the live session on lamp-6baf (4 Dec) lowered the
+score from 0.87 to 0.80, a printed face scored 0.73 to 0.86 having kept the
+name ([vision-eval.md](vision-eval.md), "The mismatch
+switch"): tuning data, not yet an exam. Said once at start when on.
+The slow rule beside it does not depend on the clear limits: 6 prints in a
+row under 0.30 of any score (`Gate::after_any`), with no print at or over
+0.30 between them, let go too (path `mismatched_slow`), about 12 s at the
+checks' 2 s. It counts only whole faces the detector scored 0.70 or more
+(`Gate::least_any_score`): a check with no print, a face cut off by the
+picture's edge (on the exam a face cut off at the top gave 16 prints in a
+row 0.01 to 0.17 alike) or a fainter one counts neither way. PA's longest
+such run was 4 on five recordings; the live session's third fake, missed
+by the clear rule at 0.87, ran 13.
+
+`lamp-eyes-replay` (`src/bin/replay.rs`) runs a recording through the same
+steps on a laptop, in the loop's order: decode, detect, the passing ids
+(`bus_out::Ids`) and the sitter's judge as `BusOut::saw` keeps them, the
+hold's per-look updates, and at each recorded check the print and
+`identity::check`; [vision-eval.md](vision-eval.md), "Tools", says how it
+is run and how far it agrees with the lamp.
 
 ## Running it
 
