@@ -935,11 +935,16 @@ impl Paced {
                     std::thread::sleep(Duration::from_millis(ms));
                     let whose = request["person"].as_str().unwrap_or("the room");
                     if answered {
-                        SocketScript::snapshot(
+                        let mut answer = SocketScript::snapshot(
                             &request,
                             11 + count as u64,
                             &format!("fact {count} of {whose}"),
-                        )
+                        );
+                        // Which read answered, told also for nobody known,
+                        // whose session is told none of the room's kept
+                        // things (#4196): see [`room_read`].
+                        answer["snapshot"]["opened_unix_ms"] = json!(1_000 + count as u64);
+                        answer
                     } else {
                         json!({"ok":false,"error":"temporarily unavailable"})
                     }
@@ -1054,6 +1059,16 @@ impl Drop for Turns {
     }
 }
 
+/// Whether `note` is the room's alone, from [`Paced`]'s read `count`: an
+/// unplaced session is told the room's snapshot but none of its kept
+/// things (#4196), so the read is known by its `opened_unix_ms`.
+fn room_read(note: &str, count: u64) -> bool {
+    note.contains(ROOM_TOLD) && note.contains(&format!("\"opened_unix_ms\":{}", 1_000 + count))
+}
+
+/// The room's scope as its snapshot names it.
+const ROOM_TOLD: &str = "said in this room; speaker unknown";
+
 fn scoped(request: u64, snapshot: ScopeSnapshot) -> RequestScope {
     RequestScope::new(
         RequestKey {
@@ -1124,7 +1139,7 @@ fn a_note_asked_as_the_line_begins_is_in_by_its_end_and_the_loop_never_waits() {
     assert!(held_up < Duration::from_millis(150), "held up {held_up:?}");
     assert!(begin < Duration::from_millis(50), "{begin:?}");
     assert!(end < Duration::from_millis(100), "{end:?}");
-    assert!(note.contains("fact 1 of the room"), "{note}");
+    assert!(room_read(&note, 1), "{note}");
     assert_eq!(memory.opens(), 2);
     eprintln!(
         "note ahead: begin_us={} end_us={} longest_gap_us={}",
@@ -1269,10 +1284,10 @@ fn a_late_note_is_the_next_turns_and_a_failed_one_is_asked_again_on_the_next_tur
         );
         let sessions = turns.sessions.lock().unwrap();
         if refused {
-            assert!(second.contains("fact 1 of the room"), "{second}");
+            assert!(room_read(&second, 1), "{second}");
             assert_eq!(memory.opens(), 2);
         } else {
-            assert!(second.contains("fact 0 of the room"), "{second}");
+            assert!(room_read(&second, 0), "{second}");
             assert_eq!(memory.opens(), 1, "the late answer is reused");
         }
         assert_eq!(sessions.failures, 0, "refused={refused}");
@@ -1307,7 +1322,7 @@ fn a_person_change_during_the_line_asks_again_for_whoever_it_is_at_its_end() {
         turns.answered(&line).await
     });
     assert!(!note.contains(&a), "{note}");
-    assert!(note.contains("fact 4 of the room"), "{note}");
+    assert!(room_read(&note, 4), "{note}");
     let opens: Vec<Value> = memory
         .requests
         .lock()
@@ -1399,7 +1414,7 @@ fn a_held_line_and_a_revoked_scope_never_get_another_scopes_note() {
         assert!(told.contains(&format!("fact 1 of {a}")), "{told}");
         assert!(during.is_empty(), "{during}");
         assert!(
-            after.contains("fact 2 of the room") && !after.contains(&a),
+            room_read(&after, 2) && !after.contains(&a),
             "{after}"
         );
         assert_eq!(memory.opens(), 3, "the held line asked nothing");
@@ -1424,7 +1439,7 @@ fn a_held_line_and_a_revoked_scope_never_get_another_scopes_note() {
         });
         assert!(revoked.is_empty(), "{revoked}");
         assert!(
-            after.contains("fact 2 of the room") && !after.contains(&a),
+            room_read(&after, 2) && !after.contains(&a),
             "{after}"
         );
     }
@@ -1466,7 +1481,7 @@ fn a_room_turn_after_the_owners_is_told_no_owner_fact() {
         let (first, told) = told_after_the_owners(rich, &[ScopeSnapshot::room()]);
         assert!(first.contains(&format!("of {owner}")), "{rich}: {first}");
         assert!(
-            told[0].contains("of the room") && !told[0].contains(&owner),
+            told[0].contains(ROOM_TOLD) && !told[0].contains(&owner),
             "{rich}: {}",
             told[0]
         );
@@ -1490,7 +1505,7 @@ fn a_change_of_person_opens_the_turns_own_note() {
             told[0]
         );
         assert!(
-            told[1].contains("of the room")
+            told[1].contains(ROOM_TOLD)
                 && !told[1].contains(&owner)
                 && !told[1].contains(&other),
             "{rich}: {}",
@@ -1517,7 +1532,7 @@ fn a_held_name_turn_is_told_no_owner_fact() {
             ],
         );
         assert!(
-            told[0].contains("of the room") && !told[0].contains(&owner),
+            told[0].contains(ROOM_TOLD) && !told[0].contains(&owner),
             "{rich}: {}",
             told[0]
         );
