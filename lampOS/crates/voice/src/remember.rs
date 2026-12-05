@@ -10144,6 +10144,80 @@ pub(crate) fn set_hits_told_for_test(on: bool) {
     HITS_TOLD_FOR_TEST.with(|cell| cell.set(on));
 }
 
+/// Only the exact value `on`, with the Days client (#9390, F2): a recall,
+/// and the told lines' search of [`HITS_JOURNAL_ENVIRONMENT`] or
+/// [`HITS_TOLD_ENVIRONMENT`], ask the memory with `"stem":true` (each word
+/// also by its stem as a prefix, and by its first four characters when that
+/// finds nothing), for [`RECALL_STEM_ENTRIES`] in place of 6 or 8, and with
+/// `not_ids`, the conversation going on in that scope, which then takes no
+/// place of an older line. The told lines share a word with what was heard
+/// by the same root ([`same_root`]). Off, byte for byte as before. An older
+/// memory refuses the fields, so upgrade the voice and the memory together.
+/// Read once.
+pub const RECALL_STEM_ENVIRONMENT: &str = "LAMP_MEMORY_RECALL_STEM";
+static RECALL_STEM_SWITCH: OnceLock<bool> = OnceLock::new();
+/// What a recall or the told lines' search asks for with
+/// [`RECALL_STEM_ENVIRONMENT`].
+pub const RECALL_STEM_ENTRIES: u64 = 10;
+#[cfg(test)]
+thread_local! {
+    /// [`RECALL_STEM_ENVIRONMENT`] for one test's own thread.
+    static RECALL_STEM_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether [`RECALL_STEM_ENVIRONMENT`] is on in this process.
+pub fn recall_stem_on() -> bool {
+    #[cfg(test)]
+    if RECALL_STEM_FOR_TEST.with(std::cell::Cell::get) {
+        return true;
+    }
+    *RECALL_STEM_SWITCH
+        .get_or_init(|| std::env::var(RECALL_STEM_ENVIRONMENT).ok().as_deref() == Some("on"))
+}
+
+/// [`recall_stem_on`] on or off for the calling test's thread alone.
+#[cfg(test)]
+pub(crate) fn set_recall_stem_for_test(on: bool) {
+    RECALL_STEM_FOR_TEST.with(|cell| cell.set(on));
+}
+
+/// With [`recall_stem_on`]: `line` (a `search` or `recall`) asks for
+/// stemmed words and [`RECALL_STEM_ENTRIES`]. Off, `line` as it is.
+fn stem_fields(line: &mut Value) {
+    if recall_stem_on() {
+        line["stem"] = json!(true);
+        line["limit"] = json!(RECALL_STEM_ENTRIES);
+    }
+}
+
+/// `line` with the conversation going on left out (`not_ids`) when it asks
+/// in that conversation's scope (`current`: whose, and its exchanges), and
+/// asks with `stem` ([`stem_fields`]). Otherwise `line` as it is.
+fn without_current(line: &Value, current: &Current) -> Value {
+    let mut line = line.clone();
+    if line["stem"] == true
+        && line["person"].as_str() == current.0.as_deref()
+        && !current.1.is_empty()
+    {
+        line["not_ids"] = json!(current.1);
+    }
+    line
+}
+
+/// Whether two of [`hit_words`]' words are one by their root, as the
+/// memory's stemmed search finds them: one starts the other, or they
+/// share their first four characters ("run" and "running", "studied" and
+/// "study"). ponytail: a prefix rule; a short word starting a longer
+/// unrelated one ("kid", "kidney") counts too.
+fn same_root(one: &str, other: &str) -> bool {
+    let shared = one
+        .chars()
+        .zip(other.chars())
+        .take_while(|(a, b)| a == b)
+        .count();
+    shared >= 4 || shared == one.chars().count().min(other.chars().count())
+}
+
 /// What a spoken turn's hits tell, counted (#2176 row 5c), and with
 /// [`HITS_JOURNAL_ENVIRONMENT`] or [`HITS_TOLD_ENVIRONMENT`] the journal
 /// lines told, counted (#9390). Off, [`hits_note_counted`] as it is, and no
@@ -10252,7 +10326,7 @@ fn hits_with_journal(
     }
     let told_on = hits_told_on();
     let today = local_day(now_unix_ms, zone);
-    let search = if told_on {
+    let mut search = if told_on {
         json!({"op":"search","query":heard,
             "limit":HITS_JOURNAL_ASKED,"max_bytes":HITS_JOURNAL_BYTES})
     } else {
@@ -10260,6 +10334,7 @@ fn hits_with_journal(
             "day_from":day_name(today - HITS_JOURNAL_DAYS + 1),"day_to":day_name(today),
             "limit":HITS_JOURNAL_ASKED,"max_bytes":HITS_JOURNAL_BYTES})
     };
+    stem_fields(&mut search);
     // An unplaced asker about themself gets no room line (#4196).
     // #4196 for the search too, with either switch: nobody placed and
     // asking about themself, no room line. With the told switch, recall's
@@ -10287,7 +10362,10 @@ fn hits_with_journal(
     let journal = left().filter(|_| !unplaced_self).and_then(|left| {
         bounded_exchange_up_to(
             socket,
-            &for_person(search.clone(), person),
+            &without_current(
+                &for_person(search.clone(), person),
+                &(person.map(str::to_owned), thread.to_vec()),
+            ),
             left,
             HITS_ANSWER_BYTES,
         )
@@ -10317,7 +10395,14 @@ fn hits_with_journal(
     if let (Some(room_thread), Some(person)) = (room, person)
         && own < HITS_JOURNAL
         && let Some(mut answer) =
-            left().and_then(|left| bounded_exchange_up_to(socket, &search, left, HITS_ANSWER_BYTES))
+            left().and_then(|left| {
+                bounded_exchange_up_to(
+                    socket,
+                    &without_current(&search, &(None, room_thread.to_vec())),
+                    left,
+                    HITS_ANSWER_BYTES,
+                )
+            })
     {
         if let Some(client) = DAYS
             .get()
@@ -10411,6 +10496,7 @@ fn journal_told(
         return None;
     }
     let told_on = hits_told_on();
+    let stem_on = recall_stem_on();
     let window = if told_on {
         HITS_TOLD_DAYS
     } else {
@@ -10453,9 +10539,14 @@ fn journal_told(
             }) {
                 return None;
             }
-            let shared = words
-                .each_ref()
-                .map(|side| side.iter().filter(|word| wanted.contains(word)).count());
+            let shared = words.each_ref().map(|side| {
+                side.iter()
+                    .filter(|word| {
+                        wanted.contains(word)
+                            || (stem_on && wanted.iter().any(|asked| same_root(asked, word)))
+                    })
+                    .count()
+            });
             let lamp = shared[1] > shared[0];
             let text: String = sides[usize::from(lamp)].chars().take(HIT_CHARS).collect();
             let who = match (lamp, person) {
@@ -12570,6 +12661,8 @@ impl DaysClient {
                 self.strength.load(Ordering::Acquire),
                 false,
             );
+            // `LAMP_MEMORY_RECALL_STEM` (#9390 F2).
+            stem_fields(&mut request);
         }
         // #2510 take #4: what a person changed, only when they ask about
         // their own past, in their own scope: never the room's, nor a line
@@ -13833,9 +13926,22 @@ impl DaysClient {
         // and only when it was asked for.
         let dated = self.replaces.load(Ordering::Acquire);
         let history = dated && request["history"] == true;
+        // The conversation going on, left out of its own scope's search
+        // with `LAMP_MEMORY_RECALL_STEM` ([`without_current`]); never
+        // waited for, as a remember's `source_ids`: a busy writer leaves
+        // it in.
+        let current = recall_stem_on()
+            .then(|| self.current.try_lock().ok().map(|current| current.clone()))
+            .flatten()
+            .unwrap_or_default();
         let Some(person) = person else {
             // The room's own history, when asked for (`history_allowed`).
-            let answer = bounded_exchange_scoped(&self.socket, request, deadline, lease)?;
+            let answer = bounded_exchange_scoped(
+                &self.socket,
+                &without_current(request, &current),
+                deadline,
+                lease,
+            )?;
             let partial = bounded_span(request, &answer, None);
             let (mut told, mut ids) = days_answer(&answer, now, zone, dated.then_some(history))?;
             // The room's talk notes (`LAMP_CONVERSATION_SUMMARY`), as the
@@ -13868,7 +13974,7 @@ impl DaysClient {
             return Some((told, ids.into_iter().map(|id| (None, id)).collect()));
         };
         let (theirs, room) = recall_both(request, person, deadline, |line, left| {
-            bounded_exchange_scoped(&self.socket, line, left, lease)
+            bounded_exchange_scoped(&self.socket, &without_current(line, &current), left, lease)
         })?;
         let partial = bounded_span(request, &theirs, Some(room.as_ref()));
         let (theirs, their_ids) = days_answer(&theirs, now, zone, dated.then_some(history))?;
@@ -29804,6 +29910,66 @@ mod tests {
         };
         assert!(told(false).is_some());
         assert!(told(true).is_none());
+    }
+
+    /// #9390 F2 (`LAMP_MEMORY_RECALL_STEM`): a recall and the told lines'
+    /// search ask for stemmed words and 10 entries, and leave the
+    /// conversation going on out in its own scope only. Off, as before.
+    #[test]
+    fn the_stem_switch_asks_for_more_and_leaves_the_conversation_out() {
+        let asked = json!({"op":"search","query":"boat","limit":RECALL_ENTRIES,"max_bytes":RECALL_BYTES});
+        let current: Current = (Some("p-1".into()), vec![7, 8]);
+        let theirs = for_person(asked.clone(), Some("p-1"));
+        // Off: nothing added, whatever the scope.
+        let mut off = asked.clone();
+        stem_fields(&mut off);
+        assert_eq!(off, asked);
+        assert_eq!(without_current(&theirs, &current), theirs);
+        set_recall_stem_for_test(true);
+        let mut on = asked.clone();
+        stem_fields(&mut on);
+        set_recall_stem_for_test(false);
+        assert_eq!(on["stem"], true);
+        assert_eq!(on["limit"], RECALL_STEM_ENTRIES);
+        assert!(RECALL_STEM_ENTRIES > RECALL_ENTRIES && RECALL_STEM_ENTRIES as usize > HITS_JOURNAL_ASKED);
+        // Their scope: the conversation's ids left out; the room's not.
+        let theirs = for_person(on.clone(), Some("p-1"));
+        assert_eq!(without_current(&theirs, &current)["not_ids"], json!([7, 8]));
+        assert!(without_current(&on, &current).get("not_ids").is_none());
+        let room: Current = (None, vec![3]);
+        assert_eq!(without_current(&on, &room)["not_ids"], json!([3]));
+        assert!(without_current(&theirs, &room).get("not_ids").is_none());
+    }
+
+    /// #9390 F2: with the stem switch a told line shares a word with what
+    /// was heard by its root ("running", "run"); off, only the same word.
+    #[test]
+    fn told_lines_share_a_word_by_its_root_only_with_the_stem_switch() {
+        const NOW: u64 = 1_792_000_000_000;
+        let today = local_day(NOW, None);
+        let answer = json!({"ok":true,"entries":[
+            {"id":1,"kind":"exchange","at_unix_ms":NOW,"heard":"I run by the canal on Sundays.","said":""}
+        ]});
+        let told = |on: bool| {
+            set_recall_stem_for_test(on);
+            let told = journal_told(
+                &answer,
+                "when do I go running",
+                Some("p-1"),
+                today,
+                None,
+                &[],
+                &[],
+                HITS_JOURNAL,
+            );
+            set_recall_stem_for_test(false);
+            told
+        };
+        assert!(told(false).is_none());
+        let (lines, _) = told(true).unwrap();
+        assert!(lines.contains("I run by the canal"), "{lines}");
+        assert!(same_root("studied", "study") && same_root("run", "running"));
+        assert!(!same_root("canal", "candle"));
     }
 
     /// #9390 F1, privacy against the real store: a told line forgotten is
