@@ -680,7 +680,9 @@ Environment=LAMP_KEEP_QUIETLY=on
 # LAMP_KEEP_QUIETLY_ONE_FACE: its why and rules are its row in docs/switches.md (#7495).
 Environment=LAMP_KEEP_QUIETLY_ONE_FACE=on
 # LAMP_REFUSED_KEEP_KEEPS_EXCHANGE: a refused quiet keep keeps its exchange in the journal; its row in docs/switches.md (#9398).
-Environment=LAMP_REFUSED_KEEP_KEEPS_EXCHANGE=on
+# PARKED (#9398): on after the memory corpus gain; to turn on, uncomment the next line (the lead, 5 Dec: every
+# memory switch stays off until the merged all-on corpus shows a gain with 0 privacy leaks, then all turn on together).
+#Environment=LAMP_REFUSED_KEEP_KEEPS_EXCHANGE=on
 # What the room kept, and the earlier exchanges a turn is given, were said by whoever was in the room then, never
 # necessarily the one asking: on lamp-4ace on 26 Oct (lamp-voice 2a8273ef2's product unit, played), a fresh
 # session's "how do I take my coffee?", after a room's "I take my coffee black" kept by nobody, was answered as the
