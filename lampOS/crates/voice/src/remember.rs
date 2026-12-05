@@ -7224,7 +7224,10 @@ fn run_for_guarded(
     let Some(answer) = answer else {
         return (gone(), false);
     };
-    let told = answer_for(&call.name, &answer, now, zone, person);
+    let mut told = answer_for(&call.name, &answer, now, zone, person);
+    if let Some(told) = told.as_mut() {
+        fit_found::<u64>(told, None);
+    }
     if call.name == FORGET && answered_nothing_there(&answer) {
         nothing_in_scope();
     }
@@ -10675,6 +10678,17 @@ fn stem_fields(line: &mut Value) {
     }
 }
 
+/// The most entries a recall's answer may hold and still be told, and what
+/// fills it: what [`stem_fields`] asks for with [`recall_stem_on`],
+/// [`RECALL_ENTRIES`] off.
+fn recall_entries() -> usize {
+    if recall_stem_on() {
+        RECALL_STEM_ENTRIES as usize
+    } else {
+        RECALL_ENTRIES as usize
+    }
+}
+
 /// `line` sent ([`without_current`]); an older memory's `bad_request` to
 /// its `stem` or `not_ids` sends it once more without them, as before the
 /// switch ([`send_with_selective`]'s way).
@@ -13469,12 +13483,13 @@ impl DaysClient {
                 vec![],
             )
         } else if call.name == RECALL {
-            let Some(result) = deadline
+            let Some(mut result) = deadline
                 .checked_sub(started.elapsed())
                 .and_then(|left| self.recall(&request, person, left, now, zone, lease))
             else {
                 return (gone(), false);
             };
+            fit_found(&mut result.0, Some(&mut result.1));
             result
         } else {
             // A forget reaches what is queued and held: nothing made before
@@ -15916,7 +15931,7 @@ fn found_words(item: &Value) -> Vec<String> {
 /// Whether a span recall gave less than those days hold: from the
 /// store's own `more` (#3627: one past the count or the bytes left out),
 /// theirs or the room's; for an older memory, with no `more`, when their
-/// entries and the room's together fill [`RECALL_ENTRIES`]. A room's part
+/// entries and the room's together fill [`recall_entries`]. A room's part
 /// never asked, as theirs filled the count or the bytes, is partial too.
 fn bounded_span(request: &Value, theirs: &Value, room: Option<Option<&Value>>) -> bool {
     if !(request["day_from"].is_string() && request["day_to"].is_string()) {
@@ -15926,13 +15941,43 @@ fn bounded_span(request: &Value, theirs: &Value, room: Option<Option<&Value>>) -
     let more = |answer: &Value| answer["more"].as_bool();
     match room {
         // The room's own recall, nobody known.
-        None => more(theirs).unwrap_or(count(theirs) >= RECALL_ENTRIES as usize),
+        None => more(theirs).unwrap_or(count(theirs) >= recall_entries()),
         // Theirs used the whole budget: the room's was never asked.
         Some(None) => theirs["ok"] == true,
         Some(Some(room)) => match (more(theirs), more(room)) {
             (Some(theirs), Some(room)) => theirs || room,
-            _ => count(theirs) + count(room) >= RECALL_ENTRIES as usize,
+            _ => count(theirs) + count(room) >= recall_entries(),
         },
+    }
+}
+
+/// A recall's answer cut to what one tool answer carries
+/// ([`crate::tools::sendable`]): its last, lowest-ranked `found` items left
+/// out, each with its id in `ids` (in step with `found`, as the told lines'
+/// links read them), until it fits, and marked partial on the first
+/// ([`mark_partial_span`]), so a cut span never reads as complete. One
+/// item is always left, so an answer that does not fit even so stays too
+/// long and is not told; nor is one whose `ids` are not in step. An answer
+/// that fits is as it was.
+fn fit_found<T>(told: &mut Value, mut ids: Option<&mut Vec<T>>) {
+    while !crate::tools::sendable(told) {
+        let Some(found) = told
+            .get_mut("found")
+            .and_then(Value::as_array_mut)
+            .filter(|found| found.len() > 1)
+        else {
+            return;
+        };
+        if ids.as_ref().is_some_and(|ids| ids.len() != found.len()) {
+            return;
+        }
+        found.pop();
+        if let Some(ids) = ids.as_mut() {
+            ids.pop();
+        }
+        if told["partial"] != true {
+            mark_partial_span(told);
+        }
     }
 }
 
@@ -16221,7 +16266,7 @@ fn days_answer(
         return None;
     }
     let entries = answer.get("entries")?.as_array()?;
-    if entries.len() > RECALL_ENTRIES as usize {
+    if entries.len() > recall_entries() {
         return None;
     }
     let mut found = vec![];
@@ -31370,7 +31415,8 @@ mod tests {
     /// conversation going on out in its own scope only. Off, as before.
     #[test]
     fn the_stem_switch_asks_for_more_and_leaves_the_conversation_out() {
-        let asked = json!({"op":"search","query":"boat","limit":RECALL_ENTRIES,"max_bytes":RECALL_BYTES});
+        let asked =
+            json!({"op":"search","query":"boat","limit":RECALL_ENTRIES,"max_bytes":RECALL_BYTES});
         let current: Current = (Some("p-1".into()), vec![7, 8]);
         let theirs = for_person(asked.clone(), Some("p-1"));
         // Off: nothing added, whatever the scope.
@@ -31384,7 +31430,10 @@ mod tests {
         set_recall_stem_for_test(false);
         assert_eq!(on["stem"], true);
         assert_eq!(on["limit"], RECALL_STEM_ENTRIES);
-        assert!(RECALL_STEM_ENTRIES > RECALL_ENTRIES && RECALL_STEM_ENTRIES as usize > HITS_JOURNAL_ASKED);
+        assert!(
+            RECALL_STEM_ENTRIES > RECALL_ENTRIES
+                && RECALL_STEM_ENTRIES as usize > HITS_JOURNAL_ASKED
+        );
         // Their scope: the conversation's ids left out; the room's not.
         let theirs = for_person(on.clone(), Some("p-1"));
         assert_eq!(without_current(&theirs, &current)["not_ids"], json!([7, 8]));
@@ -31411,17 +31460,22 @@ mod tests {
         let sent = std::cell::RefCell::new(vec![]);
         let older = |line: &Value| {
             sent.borrow_mut().push(line.clone());
-            Some(if line.get("stem").is_some() || line.get("not_ids").is_some() {
-                json!({"ok":false,"error":"bad_request"})
-            } else {
-                json!({"ok":true,"entries":[]})
-            })
+            Some(
+                if line.get("stem").is_some() || line.get("not_ids").is_some() {
+                    json!({"ok":false,"error":"bad_request"})
+                } else {
+                    json!({"ok":true,"entries":[]})
+                },
+            )
         };
         assert_eq!(send_with_stem(&fewer, &current, older).unwrap()["ok"], true);
         let sent = sent.take();
         assert_eq!(sent.len(), 2);
         assert_eq!(sent[0]["not_ids"], json!([5]));
-        assert_eq!(sent[1], json!({"op":"search","query":"boat","limit":RECALL_STEM_ENTRIES}));
+        assert_eq!(
+            sent[1],
+            json!({"op":"search","query":"boat","limit":RECALL_STEM_ENTRIES})
+        );
         // A newer memory: one request. A bad_request to a line without the
         // fields is never asked again.
         let count = std::cell::Cell::new(0);
@@ -31430,10 +31484,102 @@ mod tests {
             Some(json!({"ok":false,"error":"bad_request"}))
         };
         let plain = json!({"op":"search","query":"boat","limit":6});
-        assert_eq!(send_with_stem(&plain, &current, refuse).unwrap()["ok"], false);
+        assert_eq!(
+            send_with_stem(&plain, &current, refuse).unwrap()["ok"],
+            false
+        );
         assert_eq!(count.get(), 1);
         let newer = |_: &Value| Some(json!({"ok":true,"entries":[]}));
         assert_eq!(send_with_stem(&fewer, &current, newer).unwrap()["ok"], true);
+    }
+
+    /// #9390 F2, the lamp corpus's on arm: a stemmed search asks for 10,
+    /// and an answer of 8 is told whole, never "my memory is not
+    /// answering"; with no `more`, 8 of 10 does not fill a span.
+    #[test]
+    fn a_stemmed_recall_tells_the_eight_entries_it_was_answered() {
+        let (socket, served) = memory_within("stem-eight", 1, |request| {
+            let entries: Vec<Value> = (1..=8u64)
+                .map(|id| {
+                    json!({"kind":"exchange","id":id,"at_unix_ms":NOW - id * DAY,
+                    "heard":format!("how is the boat {id}"),"said":"It is fine."})
+                })
+                .collect();
+            match request["op"].as_str() {
+                Some("search") => json!({"ok":true,"entries":entries}),
+                _ => json!({"ok":false}),
+            }
+        });
+        let client = DaysClient::new(socket.clone()).unwrap();
+        set_recall_stem_for_test(true);
+        let (told, answered) = client.run_at(
+            &call(RECALL, json!({"about":"boats"})),
+            crate::tools::ASK_DEADLINE,
+            NOW,
+            Some(&EAST),
+            None,
+        );
+        let span = json!({"day_from":"2026-10-19","day_to":"2026-10-26"});
+        let eight = json!({"ok":true,"entries":[1,2,3,4,5,6,7,8]});
+        let ten = json!({"ok":true,"entries":[1,2,3,4,5,6,7,8,9,10]});
+        let filled = (
+            bounded_span(&span, &eight, None),
+            bounded_span(&span, &ten, None),
+        );
+        set_recall_stem_for_test(false);
+        assert!(answered, "{told}");
+        assert_eq!(told["found"].as_array().map(Vec::len), Some(8), "{told}");
+        assert_eq!(filled, (false, true));
+        let read = served.join().unwrap();
+        assert_eq!(read[0]["stem"], true);
+        assert_eq!(read[0]["limit"], RECALL_STEM_ENTRIES);
+        drop(client);
+        std::fs::remove_file(&socket).unwrap();
+    }
+
+    /// A recall whose answer is over what one tool answer carries is told
+    /// its first items that fit, with their ids in step, never "my memory
+    /// is not answering" (10 long dated kept things, the stem switch on).
+    #[test]
+    fn a_recall_over_a_tool_answer_is_told_the_items_that_fit() {
+        let (socket, served) = memory_within("fit-found", 1, |request| {
+            let entries: Vec<Value> = (1..=10u64)
+                .map(|id| {
+                    json!({"kind":"kept","id":id,"at_unix_ms":NOW - id * DAY,"on":"2026-12-24",
+                    "text":format!("{id}: the boat trip {}", "with the whole family ".repeat(12))})
+                })
+                .collect();
+            match request["op"].as_str() {
+                Some("search") => json!({"ok":true,"entries":entries}),
+                _ => json!({"ok":false}),
+            }
+        });
+        let client = DaysClient::new(socket.clone()).unwrap();
+        client.replaces.store(true, Ordering::Release);
+        set_recall_stem_for_test(true);
+        let (told, answered) = client.run_at(
+            &call(RECALL, json!({"about":"boat trip"})),
+            crate::tools::ASK_DEADLINE,
+            NOW,
+            Some(&EAST),
+            None,
+        );
+        set_recall_stem_for_test(false);
+        assert!(answered, "{told}");
+        assert!(crate::tools::sendable(&told), "{}", told.to_string().len());
+        let found = told["found"].as_array().unwrap();
+        assert!((1..10).contains(&found.len()), "{}", found.len());
+        assert_eq!(told["partial"], true, "{told}");
+        let shown: Vec<_> = found
+            .iter()
+            .map(|item| (None, item["source_id"].as_u64().unwrap()))
+            .collect();
+        let given = client.context.lock().unwrap().last_given.clone().unwrap().0;
+        assert_eq!(given, shown);
+        assert_eq!(shown[0], (None, 1));
+        served.join().unwrap();
+        drop(client);
+        std::fs::remove_file(&socket).unwrap();
     }
 
     /// #9390 F2: with the stem switch a told line shares a word with what
