@@ -48,7 +48,8 @@
 //! [`print_ask_line`], then the aligned face's [`PRINT_BYTES`] bytes as
 //! `lamp_eyes::who::align` gives them, 37,632 little-endian f32 values,
 //! red, green and blue planes, each 0..255. Each value is checked (a number,
-//! 0..255) and made the nearest half float here ([`half_frame`]), so the
+//! 0..255 within [`PRINT_SLACK`], clamped) and made the nearest half float
+//! here ([`half_frame`]), so the
 //! fractions of the bilinear crop reach the network: bytes would round them,
 //! and that rounding alone moves a likeness by up to 0.04 (`docs/npu.md`,
 //! "print"). The answer is the one tensor, `fc1`, `[1, 128]`: the print
@@ -298,9 +299,15 @@ pub const PRINT: Spec = Spec {
     outputs: PRINT_OUTPUTS,
 };
 
+/// How far past 0 and 255 an aligned face's value may be and still be
+/// taken, clamped: `who::align`'s bilinear sums overshoot by float error
+/// (255.00002 in 1,381 of 2,635 recorded faces on lamp-6baf, 5 Dec).
+pub const PRINT_SLACK: f32 = 0.5;
+
 /// An aligned face's f32 values (little-endian) as the model's half floats
-/// (little-endian), each the nearest; a value that is not a number from 0
-/// to 255 is refused, as no aligned face holds one.
+/// (little-endian), each clamped to 0..255 and the nearest half; a value
+/// that is not a number, or more than [`PRINT_SLACK`] past 0 or 255, is
+/// refused, as no aligned face holds one.
 pub fn half_frame(values: &[u8]) -> Result<Vec<u8>, String> {
     if !values.len().is_multiple_of(4) {
         return Err(format!("{} bytes are not f32 values", values.len()));
@@ -308,10 +315,12 @@ pub fn half_frame(values: &[u8]) -> Result<Vec<u8>, String> {
     let mut half = Vec::with_capacity(values.len() / 2);
     for (index, value) in values.chunks_exact(4).enumerate() {
         let value = f32::from_le_bytes([value[0], value[1], value[2], value[3]]);
-        if !(0.0..=255.0).contains(&value) {
-            return Err(format!("value {index} is {value}, not 0 to 255"));
+        if !(-PRINT_SLACK..=255.0 + PRINT_SLACK).contains(&value) {
+            return Err(format!(
+                "value {index} is {value}, not 0 to 255 (within {PRINT_SLACK})"
+            ));
         }
-        half.extend_from_slice(&crate::engine::f16_bits(value).to_le_bytes());
+        half.extend_from_slice(&crate::engine::f16_bits(value.clamp(0.0, 255.0)).to_le_bytes());
     }
     Ok(half)
 }

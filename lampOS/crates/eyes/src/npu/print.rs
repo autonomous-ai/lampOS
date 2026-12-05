@@ -63,12 +63,18 @@ pub fn ask_line() -> Value {
     json!({"op": "print", "width": SIDE, "height": SIDE, "layout": "rgb_planar_f32", "bytes": 4 * VALUES})
 }
 
-/// The aligned face's values as the bytes asked: little-endian f32.
-pub fn aligned_bytes(aligned: &[f32]) -> Vec<u8> {
-    aligned
+/// The aligned face's values as the bytes asked: little-endian f32, each
+/// clamped to 0..255 (`who::align`'s bilinear sums overshoot 255 by float
+/// error, 255.00002 in half of lamp-6baf's recorded faces); a value not a
+/// number is no face to send.
+pub fn aligned_bytes(aligned: &[f32]) -> Result<Vec<u8>, String> {
+    if let Some(index) = aligned.iter().position(|value| !value.is_finite()) {
+        return Err(format!("value {index} of the aligned face is not a number"));
+    }
+    Ok(aligned
         .iter()
-        .flat_map(|value| value.to_le_bytes())
-        .collect()
+        .flat_map(|value| value.clamp(0.0, 255.0).to_le_bytes())
+        .collect())
 }
 
 /// A print of length one, as `who` makes the CPU's; `None` for one of
@@ -108,7 +114,8 @@ pub fn ask(socket: &Path, aligned: &[f32], wait: Duration) -> Result<PrintAnswer
             aligned.len()
         )));
     }
-    let (answer, bytes) = exchange(socket, &ask_line(), &aligned_bytes(aligned), wait)?;
+    let face = aligned_bytes(aligned).map_err(Failure::Failed)?;
+    let (answer, bytes) = exchange(socket, &ask_line(), &face, wait)?;
     let tensors = answer["tensors"]
         .as_array()
         .ok_or_else(|| Failure::Failed("an answer without tensors".to_owned()))?;
