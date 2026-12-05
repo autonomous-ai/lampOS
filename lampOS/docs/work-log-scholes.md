@@ -3,6 +3,27 @@
 The vision builder's log ([role file](../builders/scholes.md)). Newest
 first. Times are GMT+7.
 
+## 2026-12-06: the attention baseline, kept local (scholes-P3)
+
+The person's order: identity and the NPU merged and switched on first;
+attention waits, local, touching none of those PRs or lamp-6baf's soak.
+
+- Local branch `scholes/attention-eval` (not pushed), on #9600's head:
+  `lamp-eyes-replay --attention on` writes each look's facing and
+  speaking as the bus judges them (`--mouth-full on` cuts mouths from the
+  full frame; the mesh's yaw from #8932's geometry, copied unchanged), and
+  `lamp-vision-eval session --script attention` (about 30 min, a
+  colleague helping). `tools/attention.py` scores it.
+- Four identity recordings, 19,884 looks: no 20 s without a face while
+  seated; 11 of 11 returns seen before sitting. Facing 90 % on 62 frames
+  labelled blind by eye (the script's labels were wrong about 1 in 5:
+  people read the runner's screen in "look" steps); the mesh's yaw is
+  worse (81 %). Speaking: 19 % of "talk" seconds, 0.8 % false on silent.
+  The mesh follows the lips; the judge loses them. Full-frame mouths did
+  not help, and these recordings can't tune it: the attention recording,
+  with the heard lines as truth, can.
+- Notes: `lamp-vision-evals/data/attention-baseline-20261206.md`.
+
 ## 2026-12-05: the empty desk, the eyes on the NPU ready for reads
 
 - **Identity stack rebased** (08:00) on #9325's `5c1fe38734`: #9440 at
