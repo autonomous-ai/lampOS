@@ -662,6 +662,18 @@ fn folded(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Unset, `LAMP_APP_MEMORY` is off: the product leaves it unset
+    /// (`PARKED (#9307)`) until the merged all-on memory corpus shows a gain
+    /// with 0 privacy leaks (the lead, 5 Dec).
+    #[test]
+    fn unset_is_off() {
+        assert!(
+            std::env::var_os(ENVIRONMENT).is_none(),
+            "the test run sets LAMP_APP_MEMORY"
+        );
+        assert!(!on());
+    }
     use serde_json::json;
 
     fn coach() -> Source {
