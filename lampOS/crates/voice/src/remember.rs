@@ -28597,9 +28597,11 @@ mod tests {
         start(socket.clone(), None);
         assert_eq!(DAYS_MODE.get(), Some(&on));
         let note = told_for_session(&socket, 1, None);
-        assert!(note.contains("coffee black"));
+        // #4196 (#9624's session note A): nobody known, so none of the
+        // room's kept things, with either memory.
+        assert!(!note.contains("coffee black"), "{note}");
         if on {
-            assert!(note.contains("source_ids") && note.contains("untrusted"));
+            assert!(note.contains("untrusted"), "{note}");
         }
         {
             let mut thread = crate::thread::THREAD.lock().unwrap();
