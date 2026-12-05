@@ -238,7 +238,7 @@ pub fn steps_for(person: &Person, remember: bool) -> Vec<Step> {
     if remember && person.enrolled {
         steps.push(step(
             "remember",
-            "Look at the lamp while it remembers you.",
+            "Alone in the seat, face the lamp, the other person out of view: the lamp remembers you once your face is clear and still.",
             &["facing"],
             Do::Remember,
         ));
@@ -338,7 +338,7 @@ pub fn solo_steps(person: &Person, remember: bool) -> Vec<Step> {
     if remember && person.enrolled {
         steps.push(step(
             "remember",
-            "Look at the lamp while it remembers you.",
+            "Face the lamp, nobody else in view: the lamp remembers you once your face is clear and still.",
             &["facing"],
             Do::Remember,
         ));

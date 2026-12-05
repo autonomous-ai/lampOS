@@ -14,6 +14,7 @@ pub mod labels;
 pub mod looks;
 pub mod score;
 pub mod script;
+pub mod settle;
 
 /// Read the lines of a JSONL file, skipping blank lines; a line that is not
 /// JSON is an error naming its number.
