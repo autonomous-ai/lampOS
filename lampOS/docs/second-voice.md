@@ -7879,7 +7879,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   line's part, below, is as before.
   With `LAMP_ONE_FACE_FORGETS_ON_YES` (#8570, #8654, the memory owner's call of 27 Nov 14:11 that the mouth is
   not used for a forget or a correction; off in the product until the memory
-  corpus gain, `PARKED (#9303)`), before
+  corpus gain), before
   `ask_once_forget`, `hold_on_face_yes` holds for one yes, on a line theirs
   by their face alone in view (`ScopeLease::in_view_by_one_face`), with or
   without the voice's own copy of the eyes' speaking (`forget_sight`, off
