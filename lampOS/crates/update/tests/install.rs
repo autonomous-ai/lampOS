@@ -10725,3 +10725,21 @@ fn developer_think_is_not_a_product_unit_default() {
     let docs = include_str!("../../../docs/switches.md");
     assert!(docs.contains("| Connect SDK (Tasks fast) |"));
 }
+
+/// `LAMP_ONE_FACE_FORGETS_ON_YES` is off in the product until the merged all-on memory
+/// corpus shows a gain with 0 privacy leaks (the lead, 5 Dec; #9303): the
+/// voice's unit never names it, not even in a commented-out line.
+#[test]
+fn the_product_voice_unit_names_no_9303_switch() {
+    let voice = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "lamp-voice.service")
+        .unwrap()
+        .1;
+    for switch in ["LAMP_ONE_FACE_FORGETS_ON_YES"] {
+        assert!(
+            !voice.contains(switch),
+            "the voice's unit names {switch} (#9303: in no product unit)"
+        );
+    }
+}

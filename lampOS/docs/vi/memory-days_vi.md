@@ -1745,7 +1745,7 @@ their memory is remove», và 14:11 ngày 27/11 trên #8654: «mouth moving is n
 used anymore and not affect forget or correction in memory … switch on yes
 in production, do it now»). Trong sản phẩm, đó là
 `LAMP_ONE_FACE_FORGETS_ON_YES` (bên dưới), tắt trong sản phẩm cho đến khi
-corpus ký ức cho thấy cải thiện (`PARKED (#9303)`, trưởng nhóm, 5/12); khi bật, một lệnh sửa, «forget
+corpus ký ức cho thấy cải thiện (trưởng nhóm, 5/12); khi bật, một lệnh sửa, «forget
 that», «forget everything» và «forget my face» nói trên câu như vậy được giữ
 và hỏi lại một lần, và lời «có» rõ ràng của họ chạy chúng. Quy tắc cũ (16:49
 trên #5385: «tạm thời chưa cho xóa nếu ko detect đc mở miệng») chỉ còn khi
@@ -1781,7 +1781,7 @@ lời «có» nói trên câu như vậy không bao giờ chạy một lệnh qu
 (`ScopeLease::by_one_face`): lời «có» vẫn cần thấy mặt họ nói.
 **Với `LAMP_ONE_FACE_FORGETS_ON_YES` (#8654, lời của
 chủ bộ nhớ lúc 14:11 ngày 27/11; trong mã mặc định tắt, và tắt trong sản phẩm
-cho đến khi corpus ký ức cho thấy cải thiện, `PARKED (#9303)`, trưởng nhóm, 5/12; #8570, phán quyết của
+cho đến khi corpus ký ức cho thấy cải thiện, trưởng nhóm, 5/12; #8570, phán quyết của
 chủ bộ nhớ lúc 14:33 ngày 25/11: nhận diện miệng mấp máy không đáng tin, một
 lời xác nhận cho người dùng biết điều gì bị xoá, và phạm vi là một người
 dùng), miệng không còn chặn lệnh quên hay lệnh sửa trên tuyến thứ hai, và bản

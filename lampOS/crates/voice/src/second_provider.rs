@@ -1525,7 +1525,7 @@ pub const PERSON_SCOPE_ONE_FACE_READS_ENVIRONMENT: &str = "LAMP_PERSON_SCOPE_ONE
 /// tells the person what is removed, and the scope is single-user; restated
 /// 27 Nov 14:11, "mouth moving is not used anymore and not affect forget or
 /// correction in memory". Off in the product until the merged all-on
-/// memory corpus shows a gain with 0 privacy leaks (`PARKED (#9303)`, the
+/// memory corpus shows a gain with 0 privacy leaks (the
 /// lead, 5 Dec). Carried
 /// and sticky lines, gap holds, a second face, another's yes, a no and a
 /// late yes are as before. `on`, and nothing else; off, as before, byte for

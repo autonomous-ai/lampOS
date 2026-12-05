@@ -941,7 +941,7 @@ their memory is remove", and 27 Nov 14:11 on #8654: "mouth moving is not
 used anymore and not affect forget or correction in memory … switch on yes
 in production, do it now"). In the product this is
 `LAMP_ONE_FACE_FORGETS_ON_YES` (below), off in the product until the
-memory corpus gain (`PARKED (#9303)`, the lead, 5 Dec); with it on, a correction,
+memory corpus gain (the lead, 5 Dec); with it on, a correction,
 "forget that", "forget everything" and "forget my face" said on such a line
 are held and asked once, and their plain yes runs them. The older rule
 (16:49 on #5385, "tạm thời chưa cho xóa nếu ko detect đc mở miệng", no
@@ -971,7 +971,7 @@ the forget runs in their scope as any of theirs (with
 memory owner's call of 30 Nov below).
 **With `LAMP_ONE_FACE_FORGETS_ON_YES` (#8654, the memory owner's call of
 27 Nov 14:11; off unless set, and off in the product until the merged all-on
-memory corpus shows a gain with 0 privacy leaks, `PARKED (#9303)`, the lead,
+memory corpus shows a gain with 0 privacy leaks, the lead,
 5 Dec; #8570, the
 memory owner's ruling of 25 Nov 14:33: mouth-moving detection is not
 trustable, a confirmation tells the person what is removed, and the scope
