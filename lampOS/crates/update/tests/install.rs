@@ -10771,3 +10771,21 @@ fn the_product_voice_unit_names_no_9304_switch() {
         );
     }
 }
+
+/// `LAMP_REFUSED_KEEP_KEEPS_EXCHANGE` is off in the product until the merged all-on memory
+/// corpus shows a gain with 0 privacy leaks (the lead, 5 Dec; #9398): the
+/// voice's unit never names it, not even in a commented-out line.
+#[test]
+fn the_product_voice_unit_names_no_9398_switch() {
+    let voice = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "lamp-voice.service")
+        .unwrap()
+        .1;
+    for switch in ["LAMP_REFUSED_KEEP_KEEPS_EXCHANGE"] {
+        assert!(
+            !voice.contains(switch),
+            "the voice's unit names {switch} (#9398: in no product unit)"
+        );
+    }
+}
