@@ -8,7 +8,7 @@ dataset list. The input dump is checked against the picture's own .npy, so a
 reordered or channel-swapped feed is caught.
 
 Usage: acuity_run.py <inference dir> <dataset.txt> <host prefix for /work> <out dir>
-       [--outputs a,b] [--input-scale S]
+       [--outputs a,b] [--input-scale S] [--input-mean M]
 """
 import glob
 import os
@@ -33,7 +33,7 @@ def main():
     global OUTPUTS
     args = sys.argv[1:]
     inf, dataset, prefix, out = args[:4]
-    scale = 1.0
+    scale, mean = 1.0, 0.0
     rest = args[4:]
     while rest:
         flag, value, rest = rest[0], rest[1], rest[2:]
@@ -41,6 +41,8 @@ def main():
             OUTPUTS = value.split(",")
         elif flag == "--input-scale":
             scale = float(value)
+        elif flag == "--input-mean":
+            mean = float(value)
         else:
             sys.exit(f"unknown {flag}")
     os.makedirs(out, exist_ok=True)
@@ -58,7 +60,7 @@ def main():
                   if not p.endswith(".qnt.tensor")]
         if inputs:
             fed = read(inputs[0])
-            want = np.load(line.replace("/work", prefix, 1)).reshape(fed.shape) * scale
+            want = (np.load(line.replace("/work", prefix, 1)).reshape(fed.shape) - mean) * scale
             worst_input = max(worst_input, float(np.abs(fed - want).max()) / scale)
         stem = os.path.splitext(os.path.basename(line))[0]
         np.savez(os.path.join(out, stem + ".npz"), **arrays)

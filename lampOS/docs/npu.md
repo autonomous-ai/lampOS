@@ -2,8 +2,9 @@
 
 The lamp's NPU has one owner: `lamp-npu` (`crates/npu`), the only process that
 opens `/dev/vipcore`. Its first op is `pose`; its second, `faces`, runs the
-eyes' face detector (YuNet) for lamp-eyes alone, and `mesh` beside it their
-face mesh ("`faces`: the eyes' face detector", below). SFace and later app models are meant to move onto the same
+eyes' face detector (YuNet) for lamp-eyes alone, and `mesh` and `print`
+beside it their face mesh and face print ("`faces`: the eyes' face
+detector", below). SFace and later app models are meant to move onto the same
 service, so that two processes never fight over the NPU. Off unless `LAMP_NPU=on`
 (switches.md), which the product units set (the first builder's DEFAULT-ON
 of 20 Nov). Built for #7415 on the first builder's ruling of 16:48 on
@@ -214,6 +215,70 @@ converted at its 256x256 input.
   `mouth_open` within 0.0011; in `on,mesh` with a person at the desk, 200
   faces a minute meshed on the NPU with no fallback, a look 0.08 to 0.15 s
   instead of about 0.2 s, and lamp-eyes from about 70 % of one core to 51 %.
+
+### `print`: the eyes' face print on the same socket (#8964, off unless set)
+
+With `,print` (or `,print=shadow`) in `LAMP_EYES_NPU`, its model from the
+Store's `print/` folder as the other two come, or for development with
+`--faces-print-model PATH` (beside `--faces-socket` and `--faces-model`;
+without them it is refused at start), the `faces` socket also answers
+`print`: SFace, the eyes' `--recogniser`, converted at its 112x112 input.
+Its Store manifest's head is `sface` (`faces::PRINT_HEAD`).
+
+- **The model, pinned:** `face_recognition_sface_112_int16_f16in.nb`,
+  16,334,640 bytes, SHA-256
+  `d16976172f70aa009f7c022128d2a3b2aaec094315dba45c595dd8353365041c`:
+  int16 dynamic fixed point inside, calibrated on 748 crops of generated
+  faces (plain, with glasses, dim, turned, small, blurred), each cut by the
+  eyes' own `who::align` (`training/npu-yunet/README.md`, "The face print").
+  Checked at each load as YuNet's is (from the Store, also against its
+  signature and manifest), loaded at start beside it, and kept.
+- **Its input is half floats, not bytes:** one F16 tensor
+  `[1, 3, 112, 112]`, the aligned face's red, green and blue planes, 0 to
+  255 with their fractions. `who::align` is bilinear, and rounding its values
+  to bytes alone moves a likeness to a kept print by up to 0.017 on the
+  recordings and 0.043 on hard generated faces, past the 0.02 the identity
+  bars allow. Half floats keep every value to 1/16. The model's own
+  `(x − 127.5) / 128` is inside. `vip::frame_shape` takes a frame of half
+  floats for this alone: an app's model of them is refused at its load.
+- **The ask and the answer:** one line,
+  `{"op":"print","width":112,"height":112,"layout":"rgb_planar_f32","bytes":150528}`,
+  then `who::align`'s 37,632 values as little-endian f32. Each is checked (a
+  number, 0 to 255: else `bad_request`, before any budget is spent) and made
+  the nearest half float here (`faces::half_frame`), so the eyes never learn
+  the model's input type. The answer is `faces`' with one tensor,
+  `{"dims":[1,128],"format":"i16","quant":{"dfp":12}}`: `fc1`, the print
+  before it is made of length one, which the eyes do as for the CPU's.
+  Without `--faces-print-model`, `print` is refused `bad_request` ("not
+  served here").
+- **The same rules as `faces`:** only lamp-eyes, the privacy rule before and
+  after the run, one thread and one face in flight, the watchdog. **Its own
+  heat budget:** at most one print each 250 ms at `ok`, 500 ms at `warm` and
+  2 s at `hot` (the eyes print at most about two faces a second).
+- **Measured** on lamp-6baf, 5 Dec, by `vpm_run` on all 2,635 recognition
+  checks of four recorded sessions (one person, an exam, a live fix, two
+  people), each face cut by the eyes' own code (`lamp-eyes-replay`), none
+  failed: against the CPU's prints of the same faces, the likeness to each
+  person's kept prints within 0.0006 (p99) and 0.0011 at most; the same
+  face's two prints' cosine 0.9998 at least; one check on the other side of
+  a bar, 0.0001 from #9601's strict 0.45. 6.2 ms a print on the NPU; the
+  CPU's print takes 165 ms p50 on the look's thread. `print` through
+  lamp-npu has not yet run on a lamp.
+
+### `lamp-npu print-check`: the print's lamp check with nobody at the lamp
+
+`lamp-npu print-check --model PATH --crops DIR --out DIR [--library PATH]
+[--device PATH]` runs aligned faces kept as files (each `<name>.f32`, 37,632
+little-endian f32 values, as the eyes send them) through `print`'s own path
+(`lamp_npu::print_check`): the pinned model's check and load, the values
+checked and made half floats, the NPU's run and the answer's tensor read
+back through its quantisation. All of it but the socket, with no heat
+budget. It writes each print as `<name>.print` (128 f32), the times to
+`prints.tsv` and a summary (the first print with the load, then p50 and p95
+of a print and of the NPU's part) to `summary.txt`. The detector is never
+loaded. `training/npu-yunet/run_print_check.sh` runs it over a pack and
+removes the pack's faces after; `compare_print_lamp.py` compares the prints
+with the CPU's (`check:` source).
 
 ## Models and heads
 
@@ -446,9 +511,9 @@ that does nothing (no second socket, no fetch, no file;
 `the_product_units_serve_nothing_of_faces_until_the_switch_is_on_in_both` in
 `crates/npu/tests/faces.rs`). Turning it on is the same line in
 `lamp-npu.service` and `lamp-eyes.service`,
-`Environment=LAMP_EYES_NPU=on,mesh` (or `shadow,mesh`): lamp-npu then fetches
-the two pinned models from the Store's `faces/` and `mesh/` folders and serves
-the socket, and the eyes ask it. On in lamp-eyes alone, the eyes find no
+`Environment=LAMP_EYES_NPU=on,mesh` (or `shadow,mesh`, with `,print` for the
+print): lamp-npu then fetches the pinned models from the Store's `faces/` and
+`mesh/` folders (and `print/` with `,print`) and serves the socket, and the eyes ask it. On in lamp-eyes alone, the eyes find no
 socket and use the CPU, counted; on in lamp-npu alone, the models are
 fetched and the socket served, and nobody asks.
 

@@ -244,8 +244,9 @@ sees" with what has and has not been shown of it.
   camera stream" below) no frame is written anywhere, kept between looks
   or sent anywhere, but for one: with `LAMP_EYES_NPU=shadow` or `on`, each
   look's 320 by 256 picture goes to lamp-npu's `faces` socket for the
-  detector's run and is kept by neither side past the ask ("YuNet on the
-  NPU", below). With it, the newest frame and no other is kept in that
+  detector's run (with `,mesh` a meshed face's crop, with `,print` a
+  checked face's aligned crop) and is kept by neither side past the ask
+  ("YuNet on the NPU", below). With it, the newest frame and no other is kept in that
   one file ("What the model sees", below). A line in the journal every ten
   seconds says how many frames came, how many were looked at, in how many
   there was a face and how long a look took, and ends `, steady` while it
@@ -785,7 +786,7 @@ and everything after them take them unchanged.
   a frame), and the seems thread's own mesh of another face's crop.
 
 The models are the int16 conversions made by `training/npu-yunet/` and
-pinned by lamp-npu (npu.md, "faces" and "`mesh`"). In ACUITY's simulator and then on lamp-6baf, it
+pinned by lamp-npu (npu.md, "faces", "`mesh`" and "`print`"). In ACUITY's simulator and then on lamp-6baf, it
 matched the float model's faces. On lamp-6baf (4 Dec, the vision builder's
 pack of 150 frames from a recorded session) it found all 129 faces the
 float model found, with no misses or extras, a mean box IoU of 0.9988
@@ -818,6 +819,48 @@ tenth of the speaking bar (0.015). In `on,mesh`, with its person at the
 desk, the NPU meshed 200 faces in a minute with no fallback, a look took
 0.08 to 0.15 s instead of about 0.2 s, and lamp-eyes went from about 70 % of
 one core to 51 %.
+
+**The face print too (`,print`).** With `,print` after `shadow` or `on`
+(`on,mesh,print`, `shadow,print`), or `,print=shadow` for the print's own
+mode while the rest is `on` (`on,mesh,print=shadow`), each recognition
+check's aligned face (`who::align`, or `align_full`) is also asked of
+lamp-npu's `print` on the same socket (npu.md, "`print`"): the face's f32
+values, and back its print (SFace's 128 numbers), made of length one as the
+CPU's is. `print` alone, after `off`, twice, or any other word is off and
+said.
+
+- **Only recognition checks.** The sitter's print (`activity`) and photos
+  stay on the CPU. A print that may be kept is the CPU's too
+  (`npu::print::may_ask`): while a face is being remembered, and while
+  `LAMP_REMEMBER_SPEAKER` may keep a recognition print as a speaker's
+  anchor. So every kept print stays a CPU print. That is what the NPU's
+  prints were measured against.
+- **`print=shadow`:** the CPU's print decides, and the NPU prints the same
+  face. Every minute the journal says, naming nobody:
+  - the faces compared;
+  - the cosine of each face's two prints, p5 and least;
+  - the likeness difference to everyone known: mean, p99 and largest;
+  - the checks on the other side of a bar than the CPU's, by bar (0.30,
+    0.36, 0.363, 0.45), each with its margin;
+  - the checks with someone within `PRINT_BORDER` of a bar;
+  - both prints' p50 and p95 times;
+  - the NPU's failures, by why.
+- **`print=on`:** the NPU's print decides, with two exceptions, each
+  counted every minute.
+  - **A failure:** a refusal, no socket, or an answer later than 150 ms or
+    of the wrong shape. The CPU prints that check.
+  - **A likeness at a bar:** when the NPU's likeness to anyone is within
+    `PRINT_BORDER` (0.005) of any of the four bars (`npu::print::BARS`), the
+    CPU prints that check too, and its print decides. The NPU's largest
+    difference on lamp-6baf's 2,635 recorded checks was 0.0011, so no name
+    differs from the CPU's. 2.7 % of those checks had someone within 0.005
+    of a bar.
+- **Measured** with `vpm_run` on lamp-6baf (npu.md, "`print`"):
+  - the likeness within 0.0006 of the CPU's at p99, and 0.0011 at most;
+  - 6.2 ms a print on the NPU, against the CPU's 165 ms p50 on the look's
+    thread.
+
+  `,print` has not yet run live.
 
 ### A face at a place where no person has been seen (#763)
 

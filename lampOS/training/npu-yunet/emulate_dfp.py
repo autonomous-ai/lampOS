@@ -69,9 +69,12 @@ def mapping(model, fls):
     output back to the input, and two ONNX nodes may share a name (the
     converter reused some), so nodes of one name are paired with that
     name's entries in order: the earliest node with the highest index."""
-    nodes_by_key = {}
+    nodes_by_key, by_output = {}, {}
     for node in model.graph.node:
         nodes_by_key.setdefault(key(node.name), []).append(node)
+        # A folded op (cut_sface.py) writes the folded node's output, and
+        # ACUITY names the layer after that tensor.
+        by_output.setdefault(key(node.output[0]), []).append(node)
     entries = {}
     for acuity in fls:
         base, _, part = acuity.rpartition(":")
@@ -82,7 +85,7 @@ def mapping(model, fls):
         entries.setdefault((stem, part), []).append((index, acuity))
     out = {}
     for (stem, part), found in entries.items():
-        nodes = nodes_by_key.get(stem)
+        nodes = nodes_by_key.get(stem) or by_output.get(stem)
         if not nodes:
             continue
         found.sort(reverse=True)
