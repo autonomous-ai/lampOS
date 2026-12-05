@@ -42,6 +42,21 @@
 //! or by path) and its own heat budget (`Config::mesh_each`); the same
 //! peer check, privacy rule, framing and thread as `faces`.
 //!
+//! With `,print` in the switch (its model from the Store's `print` folder)
+//! or `--faces-print-model`, the same socket also answers `print` (#8964):
+//! SFace (the eyes' `--recogniser`), int16 inside, its input half floats:
+//! [`print_ask_line`], then the aligned face's [`PRINT_BYTES`] bytes as
+//! `lamp_eyes::who::align` gives them, 37,632 little-endian f32 values,
+//! red, green and blue planes, each 0..255. Each value is checked (a number,
+//! 0..255 within [`PRINT_SLACK`], clamped) and made the nearest half float
+//! here ([`half_frame`]), so the
+//! fractions of the bilinear crop reach the network: bytes would round them,
+//! and that rounding alone moves a likeness by up to 0.04 (`docs/npu.md`,
+//! "print"). The answer is the one tensor, `fc1`, `[1, 128]`: the print
+//! before it is made of length one, which the eyes do as for the CPU's. Its
+//! own pinned file and heat budget (`Config::print_each`); the same peer
+//! check, privacy rule, framing and thread as `faces`.
+//!
 //! Only `lamp-eyes.service` run as `lampos` may ask, as the kernel names
 //! the connector (`SO_PEERCRED` and its cgroup); any other is closed
 //! unanswered and counted. Its own heat budget (`Config::each`), apart from
@@ -109,15 +124,34 @@ pub const MESH_LAYOUT: &str = "rgb_interleaved";
 /// The mesh's one output, its landmarks.
 pub const MESH_OUTPUTS: usize = 1;
 
+/// The print's op, its converted model and its pin: SFace, int16 inside,
+/// its input half floats (`training/npu-yunet/`, the face print).
+pub const PRINT_OP: &str = "print";
+pub const PRINT_MODEL_FILE: &str = "face_recognition_sface_112_int16_f16in.nb";
+pub const PRINT_MODEL_BYTES: u64 = 16_334_640;
+pub const PRINT_MODEL_SHA256: &str =
+    "d16976172f70aa009f7c022128d2a3b2aaec094315dba45c595dd8353365041c";
+/// The aligned face: 112 square, red, green and blue planes, as f32 values
+/// 0..255 on the wire (`who::align`'s own).
+pub const PRINT_SIDE: usize = 112;
+pub const PRINT_VALUES: usize = 3 * PRINT_SIDE * PRINT_SIDE;
+pub const PRINT_BYTES: usize = 4 * PRINT_VALUES;
+pub const PRINT_LAYOUT: &str = "rgb_planar_f32";
+/// The print's one output, `fc1`.
+pub const PRINT_OUTPUTS: usize = 1;
+
 /// How each model's outputs are read, as its Store manifest's `head` says
 /// (`model::heads_for`): YuNet's twelve raw tensors, decoded by the eyes;
 /// Face Mesh V2's 1434 landmark numbers.
 pub const HEAD: &str = "yunet";
 pub const MESH_HEAD: &str = "face-mesh-v2";
+/// SFace's 128 numbers (`fc1`), made of length one by the eyes.
+pub const PRINT_HEAD: &str = "sface";
 
 /// The eyes' switch, read here too (the same line in lamp-npu.service and
 /// lamp-eyes.service): with `shadow` or `on` the Store's `faces` model is
-/// fetched and served, and with `,mesh` after either the `mesh` model too.
+/// fetched and served, with `,mesh` after either the `mesh` model too, and
+/// with `,print` (or `,print=shadow`) the `print` model.
 pub const SWITCH: &str = "LAMP_EYES_NPU";
 
 /// What [`SWITCH`] asks of lamp-npu, read as lamp-eyes reads it
@@ -126,40 +160,53 @@ pub const SWITCH: &str = "LAMP_EYES_NPU";
 pub struct Wanted {
     pub faces: bool,
     pub mesh: bool,
+    pub print: bool,
 }
 
 impl Wanted {
     pub const OFF: Self = Self {
         faces: false,
         mesh: false,
+        print: false,
     };
 
-    /// `shadow` or `on`: faces; `shadow,mesh` or `on,mesh`: both. Unset,
-    /// empty or `off` is off; anything else is off and said, as the eyes
-    /// say it.
+    /// `shadow` or `on`: faces; then any of `,mesh` and `,print` or
+    /// `,print=shadow`, each once, in either order (`on,mesh,print`): those
+    /// too. Unset, empty or `off` is off; anything else is off and said, as
+    /// the eyes say it.
     pub fn parse(value: Option<&str>) -> Result<Self, String> {
-        match value {
-            None | Some("" | "off") => Ok(Self::OFF),
-            Some("shadow" | "on") => Ok(Self {
+        let refused = || {
+            format!(
+                "{SWITCH}={:?} is not off, or shadow or on with ,mesh and ,print or ,print=shadow: off",
+                value.unwrap_or("")
+            )
+        };
+        let mut parts = value.unwrap_or("").split(',');
+        let mut wanted = match parts.next() {
+            None | Some("" | "off") => Self::OFF,
+            Some("shadow" | "on") => Self {
                 faces: true,
-                mesh: false,
-            }),
-            Some("shadow,mesh" | "on,mesh") => Ok(Self {
-                faces: true,
-                mesh: true,
-            }),
-            Some(other) => Err(format!(
-                "{SWITCH}={other:?} is not off, shadow, on, shadow,mesh or on,mesh: off"
-            )),
+                ..Self::OFF
+            },
+            Some(_) => return Err(refused()),
+        };
+        for part in parts {
+            match part {
+                _ if !wanted.faces => return Err(refused()),
+                "mesh" if !wanted.mesh => wanted.mesh = true,
+                "print" | "print=shadow" if !wanted.print => wanted.print = true,
+                _ => return Err(refused()),
+            }
         }
+        Ok(wanted)
     }
 }
 
-/// Where a model of `faces` or `mesh` comes from.
+/// Where a model of `faces`, `mesh` or `print` comes from.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Origin {
     /// A file copied by hand, for development (`--faces-model`,
-    /// `--faces-mesh-model`).
+    /// `--faces-mesh-model`, `--faces-print-model`).
     Path(PathBuf),
     /// The Store, as `pose`'s model comes: `<base>/<op>/<board>/`, its
     /// signature checked with the Store's keys and its file with its
@@ -178,8 +225,14 @@ pub fn mesh_ask_line() -> Value {
     json!({"op": MESH_OP, "width": MESH_SIDE, "height": MESH_SIDE, "layout": MESH_LAYOUT, "bytes": MESH_BYTES})
 }
 
+/// The ask's line for an aligned face of [`PRINT_BYTES`].
+pub fn print_ask_line() -> Value {
+    json!({"op": PRINT_OP, "width": PRINT_SIDE, "height": PRINT_SIDE, "layout": PRINT_LAYOUT, "bytes": PRINT_BYTES})
+}
+
 /// One op the socket answers: its line's fields, the input its model must
-/// take and how many outputs it gives.
+/// take, how the asked bytes become that input, and how many outputs it
+/// gives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Spec {
     pub op: &'static str,
@@ -188,6 +241,9 @@ pub struct Spec {
     pub layout: &'static str,
     pub bytes: usize,
     pub input: Input,
+    /// The asked bytes are f32 values made half floats ([`half_frame`]),
+    /// not the model's input as they are.
+    pub f32_to_half: bool,
     pub outputs: usize,
 }
 
@@ -202,7 +258,9 @@ pub const DETECTOR: Spec = Spec {
         width: WIDTH,
         height: HEIGHT,
         planar: true,
+        half: false,
     },
+    f32_to_half: false,
     outputs: OUTPUTS,
 };
 
@@ -217,9 +275,55 @@ pub const MESH: Spec = Spec {
         width: MESH_SIDE,
         height: MESH_SIDE,
         planar: false,
+        half: false,
     },
+    f32_to_half: false,
     outputs: MESH_OUTPUTS,
 };
+
+/// SFace's: the eyes' aligned face, f32 values on the wire, half floats in
+/// planes to the model.
+pub const PRINT: Spec = Spec {
+    op: PRINT_OP,
+    width: PRINT_SIDE,
+    height: PRINT_SIDE,
+    layout: PRINT_LAYOUT,
+    bytes: PRINT_BYTES,
+    input: Input {
+        width: PRINT_SIDE,
+        height: PRINT_SIDE,
+        planar: true,
+        half: true,
+    },
+    f32_to_half: true,
+    outputs: PRINT_OUTPUTS,
+};
+
+/// How far past 0 and 255 an aligned face's value may be and still be
+/// taken, clamped: `who::align`'s bilinear sums overshoot by float error
+/// (255.00002 in 1,381 of 2,635 recorded faces on lamp-6baf, 5 Dec).
+pub const PRINT_SLACK: f32 = 0.5;
+
+/// An aligned face's f32 values (little-endian) as the model's half floats
+/// (little-endian), each clamped to 0..255 and the nearest half; a value
+/// that is not a number, or more than [`PRINT_SLACK`] past 0 or 255, is
+/// refused, as no aligned face holds one.
+pub fn half_frame(values: &[u8]) -> Result<Vec<u8>, String> {
+    if !values.len().is_multiple_of(4) {
+        return Err(format!("{} bytes are not f32 values", values.len()));
+    }
+    let mut half = Vec::with_capacity(values.len() / 2);
+    for (index, value) in values.chunks_exact(4).enumerate() {
+        let value = f32::from_le_bytes([value[0], value[1], value[2], value[3]]);
+        if !(-PRINT_SLACK..=255.0 + PRINT_SLACK).contains(&value) {
+            return Err(format!(
+                "value {index} is {value}, not 0 to 255 (within {PRINT_SLACK})"
+            ));
+        }
+        half.extend_from_slice(&crate::engine::f16_bits(value.clamp(0.0, 255.0)).to_le_bytes());
+    }
+    Ok(half)
+}
 
 /// What `faces` is set to.
 #[derive(Clone, Debug)]
@@ -245,6 +349,14 @@ pub struct Config {
     /// [`MESH_MODEL_SHA256`].
     pub mesh_bytes: u64,
     pub mesh_sha256: String,
+    /// The print's own budget at ok, warm and hot: 4, 2 and one each 2 s
+    /// (the eyes print at most about two faces a second: the 2 s check and
+    /// the 0.5 s refound and unsure ones).
+    pub print_each: [Duration; 3],
+    /// The print model's size and SHA-256: [`PRINT_MODEL_BYTES`] and
+    /// [`PRINT_MODEL_SHA256`].
+    pub print_bytes: u64,
+    pub print_sha256: String,
 }
 
 impl Default for Config {
@@ -267,6 +379,13 @@ impl Default for Config {
             ],
             mesh_bytes: MESH_MODEL_BYTES,
             mesh_sha256: MESH_MODEL_SHA256.to_owned(),
+            print_each: [
+                Duration::from_millis(250),
+                Duration::from_millis(500),
+                Duration::from_secs(2),
+            ],
+            print_bytes: PRINT_MODEL_BYTES,
+            print_sha256: PRINT_MODEL_SHA256.to_owned(),
         }
     }
 }
@@ -276,17 +395,19 @@ impl Default for Config {
 /// - No `--faces-socket`: no second socket, nothing of this runs.
 /// - The product: `--faces-socket` alone. `faces` runs only while
 ///   [`SWITCH`] asks for it (`shadow` or `on`), its model from the Store,
-///   and `mesh` beside it with `,mesh`; with the switch off nothing of this
-///   runs (no socket, no fetch, no file).
+///   `mesh` beside it with `,mesh` and `print` with `,print`; with the
+///   switch off nothing of this runs (no socket, no fetch, no file).
 /// - Development: `--faces-socket` with `--faces-model PATH` (and
-///   `--faces-mesh-model PATH` for `mesh`), files copied by hand; the flags
-///   alone decide, as before the Store. `--faces-mesh-model` without
-///   `--faces-model`, or either without `--faces-socket`, is refused.
+///   `--faces-mesh-model PATH` for `mesh`, `--faces-print-model PATH` for
+///   `print`), files copied by hand; the flags alone decide, as before the
+///   Store. `--faces-mesh-model` or `--faces-print-model` without
+///   `--faces-model`, or any without `--faces-socket`, is refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
     pub socket: PathBuf,
     pub model: Origin,
     pub mesh_model: Option<Origin>,
+    pub print_model: Option<Origin>,
 }
 
 impl Settings {
@@ -294,32 +415,40 @@ impl Settings {
         socket: Option<&str>,
         model: Option<&str>,
         mesh_model: Option<&str>,
+        print_model: Option<&str>,
         wanted: Wanted,
     ) -> Result<Option<Self>, String> {
-        match (socket, model, mesh_model) {
-            (None, None, None) => Ok(None),
-            (None, _, _) => {
-                Err("--faces-model and --faces-mesh-model need --faces-socket".to_owned())
-            }
-            (Some(socket), Some(model), mesh_model) => Ok(Some(Self {
+        let by_path = |path: Option<&str>| path.map(|path| Origin::Path(path.into()));
+        match (socket, model) {
+            (None, None) if mesh_model.is_none() && print_model.is_none() => Ok(None),
+            (None, _) => Err(
+                "--faces-model, --faces-mesh-model and --faces-print-model need --faces-socket"
+                    .to_owned(),
+            ),
+            (Some(socket), Some(model)) => Ok(Some(Self {
                 socket: socket.into(),
                 model: Origin::Path(model.into()),
-                mesh_model: mesh_model.map(|path| Origin::Path(path.into())),
+                mesh_model: by_path(mesh_model),
+                print_model: by_path(print_model),
             })),
-            (Some(_), None, Some(_)) => Err(
-                "--faces-mesh-model needs --faces-model (from the Store, give neither)".to_owned(),
+            (Some(_), None) if mesh_model.is_some() || print_model.is_some() => Err(
+                "--faces-mesh-model and --faces-print-model need --faces-model (from the Store, give none)"
+                    .to_owned(),
             ),
-            (Some(socket), None, None) => Ok(wanted.faces.then(|| Self {
+            (Some(socket), None) => Ok(wanted.faces.then(|| Self {
                 socket: socket.into(),
                 model: Origin::Store,
                 mesh_model: wanted.mesh.then_some(Origin::Store),
+                print_model: wanted.print.then_some(Origin::Store),
             })),
         }
     }
 
     /// Whether any of its models comes from the Store.
     pub fn from_store(&self) -> bool {
-        self.model == Origin::Store || self.mesh_model == Some(Origin::Store)
+        self.model == Origin::Store
+            || self.mesh_model == Some(Origin::Store)
+            || self.print_model == Some(Origin::Store)
     }
 }
 
@@ -444,6 +573,7 @@ pub struct Faces {
     backend: Box<dyn Backend>,
     detector: Slot,
     mesh: Option<Slot>,
+    print: Option<Slot>,
     /// The Store, for a slot whose model comes from it.
     from_store: Option<Arc<FromStore>>,
     /// The run or load under way, by the real clock, and its deadline.
@@ -464,10 +594,23 @@ impl Faces {
         mesh_model: Option<PathBuf>,
         backend: Box<dyn Backend>,
     ) -> Arc<Self> {
+        Self::with_models(config, model, mesh_model, None, backend)
+    }
+
+    /// `faces`, `mesh` with `mesh_model` and `print` with `print_model`,
+    /// all by path.
+    pub fn with_models(
+        config: Config,
+        model: PathBuf,
+        mesh_model: Option<PathBuf>,
+        print_model: Option<PathBuf>,
+        backend: Box<dyn Backend>,
+    ) -> Arc<Self> {
         Self::build(
             config,
             Origin::Path(model),
             mesh_model.map(Origin::Path),
+            print_model.map(Origin::Path),
             backend,
             None,
         )
@@ -490,6 +633,7 @@ impl Faces {
             config,
             settings.model.clone(),
             settings.mesh_model.clone(),
+            settings.print_model.clone(),
             backend,
             from_store.map(Arc::new),
         ))
@@ -499,6 +643,7 @@ impl Faces {
         config: Config,
         model: Origin,
         mesh_model: Option<Origin>,
+        print_model: Option<Origin>,
         backend: Box<dyn Backend>,
         from_store: Option<Arc<FromStore>>,
     ) -> Arc<Self> {
@@ -516,11 +661,20 @@ impl Faces {
                 config.mesh_each,
             )
         });
+        let print = print_model.map(|origin| {
+            Slot::new(
+                PRINT,
+                origin,
+                (config.print_bytes, config.print_sha256.clone()),
+                config.print_each,
+            )
+        });
         Arc::new(Self {
             config,
             backend,
             detector,
             mesh,
+            print,
             from_store,
             running: Mutex::new(None),
             counts: Counts::default(),
@@ -531,7 +685,10 @@ impl Faces {
     /// wait for them. What failed first, if anything did.
     pub fn preload(&self, now: Instant) -> Result<(), Refused> {
         let mut first = Ok(());
-        for slot in std::iter::once(&self.detector).chain(self.mesh.as_ref()) {
+        for slot in std::iter::once(&self.detector)
+            .chain(self.mesh.as_ref())
+            .chain(self.print.as_ref())
+        {
             let mut net = slot.net.lock().expect("net");
             if let Err(refused) = self.loaded(slot, &mut net, now)
                 && first.is_ok()
@@ -700,7 +857,20 @@ impl Faces {
                     None,
                 )
             })?,
-            _ => return Err(Refused::new("bad_request", "op: faces or mesh", None)),
+            Some(PRINT_OP) => self.print.as_ref().ok_or_else(|| {
+                Refused::new(
+                    "bad_request",
+                    "print: not served here (no --faces-print-model, or no ,print in LAMP_EYES_NPU)",
+                    None,
+                )
+            })?,
+            _ => {
+                return Err(Refused::new(
+                    "bad_request",
+                    "op: faces, mesh or print",
+                    None,
+                ));
+            }
         };
         check_ask(asked, &slot.spec)?;
         Ok(slot)
@@ -736,6 +906,15 @@ impl Faces {
                 None,
             ));
         }
+        // An aligned face's values, checked and made half floats before
+        // any budget is spent on them.
+        let half;
+        let frame = if slot.spec.f32_to_half {
+            half = half_frame(frame).map_err(|why| Refused::new("bad_request", why, None))?;
+            half.as_slice()
+        } else {
+            frame
+        };
         let each = slot.each[match first.heat {
             HeatLevel::Ok => 0,
             HeatLevel::Warm => 1,

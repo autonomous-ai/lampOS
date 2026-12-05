@@ -1,6 +1,7 @@
-//! YuNet and the face mesh on the lamp's NPU (#8964), behind
-//! `LAMP_EYES_NPU`: `off` (unset, the default: nothing here runs and nothing
-//! changes), `shadow` or `on`, each with `,mesh` or without.
+//! YuNet, the face mesh and the face print on the lamp's NPU (#8964),
+//! behind `LAMP_EYES_NPU`: `off` (unset, the default: nothing here runs and
+//! nothing changes), `shadow` or `on`, each with `,mesh`, `,print` (or
+//! `,print=shadow`), both, or neither.
 //!
 //! The eyes' own picture (`picture.rs`: 320x256, planes of blue, green and
 //! red, whole numbers 0 to 255) goes as bytes to lamp-npu's `faces` socket
@@ -34,6 +35,11 @@
 //!   `mouth_open` difference, both paths' times and the faces gated off.
 //! - `on,mesh`: the NPU's landmarks are used, and the CPU's mesh for a face
 //!   on any failure or timeout, counted.
+//!
+//! With `,print`, SFace (`--recogniser`) on the same socket's `print` op
+//! for each recognition check ([`print`]): `,print` follows the first word,
+//! and `,print=shadow` keeps the CPU's print deciding while the detector
+//! and the mesh are `on`.
 //!
 //! One ask at a time, on the look's thread, with [`WAIT`] for all of it;
 //! nothing is kept between asks but the counts.
@@ -112,38 +118,51 @@ impl Mode {
     }
 }
 
-/// The whole switch: the detector's mode, and whether the mesh goes too.
+/// The whole switch: the detector's mode, whether the mesh goes too, and
+/// the print's mode, if it goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Switch {
     pub mode: Mode,
     pub mesh: bool,
+    pub print: Option<Mode>,
 }
 
 impl Switch {
-    /// `shadow`, `on`, `shadow,mesh` or `on,mesh`; unset, empty or `off` is
-    /// off; anything else (`mesh` alone among them) is off and said.
+    pub const OFF: Self = Self {
+        mode: Mode::Off,
+        mesh: false,
+        print: None,
+    };
+
+    /// `shadow` or `on`, then any of `,mesh` and `,print` or
+    /// `,print=shadow`, each once, in either order: `shadow,mesh`,
+    /// `on,mesh,print=shadow`, `on,print`. Unset, empty or `off` is off;
+    /// anything else (`mesh` or `print` alone, after `off`, twice, or
+    /// another word) is off and said.
     pub fn parse(value: Option<&str>) -> Result<Self, String> {
-        let (first, rest) = match value {
-            Some(value) => match value.split_once(',') {
-                Some((first, rest)) => (Some(first), Some(rest)),
-                None => (Some(value), None),
-            },
-            None => (None, None),
-        };
-        let mode = Mode::parse(first).map_err(|_| {
+        let refused = || {
             format!(
-                "{ENVIRONMENT}={:?} is not off, shadow, on, shadow,mesh or on,mesh: off",
+                "{ENVIRONMENT}={:?} is not off, or shadow or on with ,mesh and ,print or ,print=shadow: off",
                 value.unwrap_or("")
             )
-        })?;
-        match (mode, rest) {
-            (_, None) => Ok(Self { mode, mesh: false }),
-            (Mode::Shadow | Mode::On, Some("mesh")) => Ok(Self { mode, mesh: true }),
-            _ => Err(format!(
-                "{ENVIRONMENT}={:?} is not off, shadow, on, shadow,mesh or on,mesh: off",
-                value.unwrap_or("")
-            )),
+        };
+        let mut parts = value.unwrap_or("").split(',');
+        let mode = Mode::parse(parts.next()).map_err(|_| refused())?;
+        let mut switch = Self {
+            mode,
+            mesh: false,
+            print: None,
+        };
+        for part in parts {
+            match part {
+                _ if mode == Mode::Off => return Err(refused()),
+                "mesh" if !switch.mesh => switch.mesh = true,
+                "print" if switch.print.is_none() => switch.print = Some(mode),
+                "print=shadow" if switch.print.is_none() => switch.print = Some(Mode::Shadow),
+                _ => return Err(refused()),
+            }
         }
+        Ok(switch)
     }
 }
 
@@ -153,8 +172,12 @@ pub enum Failure {
     /// lamp-npu refused, with its code (`private`, `rate`, `busy`,
     /// `unavailable`, `bad_request`).
     Refused(String),
-    /// The socket, or a late, cut or malformed answer.
+    /// The socket, or a late, cut or malformed answer, or one whose numbers
+    /// are not sane (not numbers, a box off the picture, landmarks off the
+    /// crop, a print of no length).
     Failed(String),
+    /// Not asked: the op's [`Breaker`] is open, the CPU's alone for now.
+    Open,
 }
 
 impl Failure {
@@ -163,8 +186,139 @@ impl Failure {
         match self {
             Self::Refused(code) => code,
             Self::Failed(_) => "failed",
+            Self::Open => "breaker open",
         }
     }
+
+    /// Whether it counts toward its op's breaker: everything but lamp-npu
+    /// answering that it is busy, over its heat budget or private, which
+    /// shows it alive.
+    fn counts(&self) -> bool {
+        match self {
+            Self::Refused(code) => !matches!(code.as_str(), "rate" | "busy" | "private"),
+            Self::Failed(_) => true,
+            Self::Open => false,
+        }
+    }
+}
+
+/// Failures in a row that open an op's breaker: a hung lamp-npu (one that
+/// takes the ask and never answers) costs at most this many waits of
+/// [`WAIT`] before the op is the CPU's alone.
+pub const BREAK_AFTER: u32 = 3;
+/// How long an open breaker keeps its op the CPU's alone before one ask
+/// tries the NPU again.
+pub const COOL_OFF: Duration = Duration::from_secs(30);
+
+/// One op's circuit breaker (#8964): after [`BREAK_AFTER`] failures in a
+/// row the op is the CPU's alone for [`COOL_OFF`], with no ask and no wait;
+/// then one ask tries the NPU: an answer closes it, a failure opens it for
+/// another [`COOL_OFF`]. The journal says when it opens and closes.
+#[derive(Clone, Debug)]
+pub struct Breaker {
+    op: &'static str,
+    pub cool_off: Duration,
+    in_a_row: u32,
+    /// When it opened, and until when the op is the CPU's alone.
+    open_since: Option<Instant>,
+    open_until: Option<Instant>,
+    /// The one ask after a cool-off is under way.
+    probing: bool,
+    pub opened: u64,
+    pub closed: u64,
+}
+
+impl Breaker {
+    pub fn new(op: &'static str) -> Self {
+        Self {
+            op,
+            cool_off: COOL_OFF,
+            in_a_row: 0,
+            open_since: None,
+            open_until: None,
+            probing: false,
+            opened: 0,
+            closed: 0,
+        }
+    }
+
+    /// Whether it is open now: the op the CPU's alone.
+    pub fn is_open(&self, now: Instant) -> bool {
+        self.open_until.is_some_and(|until| now < until)
+    }
+
+    /// Whether an ask may go to the NPU now: not while open; after a
+    /// cool-off, one.
+    pub fn allows(&mut self, now: Instant) -> bool {
+        match self.open_until {
+            Some(until) if now < until => false,
+            Some(_) => {
+                self.probing = true;
+                true
+            }
+            None => true,
+        }
+    }
+
+    /// How an ask that went ended, at `now`; its journal line, if any.
+    pub fn answered(&mut self, failure: Option<&Failure>, now: Instant) -> Option<String> {
+        match failure {
+            Some(failure) if failure.counts() => {
+                self.in_a_row += 1;
+                if self.probing || (self.open_until.is_none() && self.in_a_row >= BREAK_AFTER) {
+                    let again = self.probing;
+                    self.probing = false;
+                    self.open_until = Some(now + self.cool_off);
+                    if !again {
+                        self.open_since = Some(now);
+                        self.opened += 1;
+                    }
+                    return Some(format!(
+                        "{ENVIRONMENT} {}: {} ({}): the CPU's alone for {} s (breaker open)",
+                        self.op,
+                        if again {
+                            "the NPU failed again".to_owned()
+                        } else {
+                            format!("{} failures in a row", self.in_a_row)
+                        },
+                        failure.word(),
+                        self.cool_off.as_secs_f32()
+                    ));
+                }
+                None
+            }
+            // An answer, or a refusal that shows lamp-npu alive.
+            _ => {
+                self.in_a_row = 0;
+                self.probing = false;
+                self.open_until = None;
+                self.open_since.take().map(|since| {
+                    self.closed += 1;
+                    format!(
+                        "{ENVIRONMENT} {}: the NPU answered again after {:.1} s: back on the NPU (breaker closed)",
+                        self.op,
+                        now.saturating_duration_since(since).as_secs_f32()
+                    )
+                })
+            }
+        }
+    }
+}
+
+/// `ask` through `breaker`: not asked while it is open; its lines to the
+/// journal.
+fn through<T>(
+    breaker: &mut Breaker,
+    ask: impl FnOnce() -> Result<T, Failure>,
+) -> Result<T, Failure> {
+    if !breaker.allows(Instant::now()) {
+        return Err(Failure::Open);
+    }
+    let answer = ask();
+    if let Some(said) = breaker.answered(answer.as_ref().err(), Instant::now()) {
+        eprintln!("lamp-eyes: {said}");
+    }
+    answer
 }
 
 /// The NPU's faces for one look, and how long the ask took.
@@ -208,10 +362,52 @@ fn dequantise(described: &Value, raw: &[u8]) -> Result<Vec<f32>, String> {
     } else {
         return Err(format!("a quantisation of {quant}"));
     };
-    Ok(raw
+    let values: Vec<f32> = raw
         .chunks_exact(size)
         .map(|bytes| (read(bytes) - zero) * scale)
-        .collect())
+        .collect();
+    if values.iter().any(|value| !value.is_finite()) {
+        return Err("a tensor value that is not a number".to_owned());
+    }
+    Ok(values)
+}
+
+/// Whether a face the NPU found is one a picture can hold: numbers
+/// throughout, a score from 0 to 1, a box of some size that overlaps the
+/// picture and is no larger than twice it, its marks near it.
+pub fn sane_face(face: &Face) -> Result<(), String> {
+    let (width, height) = (WIDTH as f32, HEIGHT as f32);
+    let numbers = [face.score, face.x, face.y, face.width, face.height]
+        .into_iter()
+        .chain(face.marks.iter().flat_map(|(x, y)| [*x, *y]));
+    if numbers.clone().any(|value| !value.is_finite()) {
+        return Err("a face with a value that is not a number".to_owned());
+    }
+    if !(0.0..=1.0).contains(&face.score) {
+        return Err(format!("a face scored {}", face.score));
+    }
+    if face.width <= 0.0
+        || face.height <= 0.0
+        || face.width > 2.0 * width
+        || face.height > 2.0 * height
+        || face.x >= width
+        || face.y >= height
+        || face.x + face.width <= 0.0
+        || face.y + face.height <= 0.0
+    {
+        return Err(format!(
+            "a box off the picture ({}, {}, {} by {})",
+            face.x, face.y, face.width, face.height
+        ));
+    }
+    if face
+        .marks
+        .iter()
+        .any(|(x, y)| *x < -width || *x > 2.0 * width || *y < -height || *y > 2.0 * height)
+    {
+        return Err("a face's marks off the picture".to_owned());
+    }
+    Ok(())
 }
 
 /// The twelve tensors the answer describes, read from `bytes` and put in
@@ -281,6 +477,21 @@ impl Read for Within<'_> {
     }
 }
 
+/// Connects to `socket` without waiting: a listener whose queue is full (a
+/// lamp-npu stopped mid-run, the asks it never took waiting in its queue)
+/// is a failure at once, never a look blocked in `connect`; no socket, or
+/// nobody at it, is one at once too.
+pub fn connect_now(socket: &Path) -> std::io::Result<UnixStream> {
+    use rustix::net::{AddressFamily, SocketAddrUnix, SocketType};
+    let address = SocketAddrUnix::new(socket)?;
+    let fd = rustix::net::socket(AddressFamily::UNIX, SocketType::STREAM, None)?;
+    rustix::io::fcntl_setfd(&fd, rustix::io::FdFlags::CLOEXEC)?;
+    rustix::io::ioctl_fionbio(&fd, true)?;
+    rustix::net::connect(&fd, &address)?;
+    rustix::io::ioctl_fionbio(&fd, false)?;
+    Ok(UnixStream::from(fd))
+}
+
 /// One ask on the socket at `socket`: `line`, then `bytes`; the answer's
 /// line and the bytes after it, all within `wait`.
 fn exchange(
@@ -291,8 +502,8 @@ fn exchange(
 ) -> Result<(Value, Vec<u8>), Failure> {
     let began = Instant::now();
     let failed = |why: String| Failure::Failed(why);
-    let stream = UnixStream::connect(socket)
-        .map_err(|error| failed(format!("{}: {error}", socket.display())))?;
+    let stream =
+        connect_now(socket).map_err(|error| failed(format!("{}: {error}", socket.display())))?;
     let until = began + wait;
     stream
         .set_write_timeout(Some(wait))
@@ -341,6 +552,9 @@ pub fn ask(socket: &Path, picture: &Picture, wait: Duration) -> Result<Answer, F
         .ok_or_else(|| failed("an answer without tensors".to_owned()))?;
     let outputs = outputs_of(tensors, &bytes).map_err(failed)?;
     let faces = faces::decode(&outputs, LEAST_SCORE).map_err(|why| failed(why.to_owned()))?;
+    for face in &faces {
+        sane_face(face).map_err(failed)?;
+    }
     Ok(Answer {
         faces,
         took: began.elapsed(),
@@ -386,6 +600,15 @@ pub fn landmarks_of(tensors: &[Value], bytes: &[u8]) -> Result<Vec<f32>, String>
             "{} landmark numbers, not {MESH_NUMBERS}",
             numbers.len()
         ));
+    }
+    // Each point's x and y on or near the 256 crop (a face turned or at its
+    // edge reaches past it a little, never a crop away).
+    let side = MESH_SIDE as f32;
+    if numbers
+        .chunks_exact(3)
+        .any(|point| point[..2].iter().any(|v| *v < -side || *v > 2.0 * side))
+    {
+        return Err("landmarks off the crop".to_owned());
     }
     Ok(numbers)
 }
@@ -489,6 +712,8 @@ pub struct Agreement {
     /// `on`: looks answered by the NPU, and those the CPU answered instead.
     pub npu_looks: u64,
     pub fallbacks: u64,
+    /// `on`: each look's whole detection, the ask and any fallback in it.
+    pub look_times: Vec<Duration>,
 }
 
 impl Agreement {
@@ -542,8 +767,11 @@ impl Agreement {
         );
         match mode {
             Mode::On => format!(
-                "{ENVIRONMENT}=on, last 10 s: {} looks by the NPU, {} fell back to the CPU (NPU failed: {failures}); {npu}, {cpu}",
-                self.npu_looks, self.fallbacks
+                "{ENVIRONMENT}=on, last 10 s: {} looks by the NPU, {} fell back to the CPU (NPU failed: {failures}); a look's detection p50 {} p95 {} ms; {npu}, {cpu}",
+                self.npu_looks,
+                self.fallbacks,
+                ms(percentile(&self.look_times, 0.5)),
+                ms(percentile(&self.look_times, 0.95))
             ),
             _ => {
                 let iou = if self.found == 0 {
@@ -687,10 +915,16 @@ pub struct Npu {
     asker: Asker,
     pub agreement: Agreement,
     said_at: Instant,
+    /// Each op's breaker: the detector's and the mesh's here, the print's
+    /// in [`print::Prints`].
+    pub breaker: Breaker,
+    pub mesh_breaker: Breaker,
     /// With `,mesh`: the mesh's asker, its counts and their last report.
     mesh: Option<MeshAsker>,
     pub mesh_agreement: MeshAgreement,
     mesh_said_at: Instant,
+    /// With `,print`: the print's asker, mode and counts.
+    pub print: Option<print::Prints>,
 }
 
 impl Npu {
@@ -699,10 +933,7 @@ impl Npu {
         let switch =
             Switch::parse(std::env::var(ENVIRONMENT).ok().as_deref()).unwrap_or_else(|why| {
                 eprintln!("lamp-eyes: {why}");
-                Switch {
-                    mode: Mode::Off,
-                    mesh: false,
-                }
+                Switch::OFF
             });
         if switch.mode == Mode::Off {
             return None;
@@ -733,10 +964,31 @@ impl Npu {
             }),
             Instant::now(),
         );
-        Some(if switch.mesh {
-            npu.with_mesh(Box::new(move |crop| ask_mesh(&socket, crop, WAIT)))
+        let npu = if switch.mesh {
+            npu.with_mesh(Box::new({
+                let socket = socket.clone();
+                move |crop| ask_mesh(&socket, crop, WAIT)
+            }))
         } else {
             npu
+        };
+        Some(match switch.print {
+            Some(mode) => {
+                eprintln!(
+                    "lamp-eyes: {ENVIRONMENT} print={}: each recognition check's face printed by the NPU too{}; a print that may be kept (remembering, LAMP_REMEMBER_SPEAKER) is the CPU's",
+                    mode.word(),
+                    if mode == Mode::Shadow {
+                        ", the CPU's print deciding"
+                    } else {
+                        ", the CPU's when it fails or the NPU's likeness is within PRINT_BORDER (0.005) of a bar"
+                    }
+                );
+                npu.with_print(
+                    mode,
+                    Box::new(move |aligned| print::ask(&socket, aligned, WAIT)),
+                )
+            }
+            None => npu,
         })
     }
 
@@ -746,10 +998,34 @@ impl Npu {
             asker,
             agreement: Agreement::default(),
             said_at: now,
+            breaker: Breaker::new("faces"),
+            mesh_breaker: Breaker::new("mesh"),
             mesh: None,
             mesh_agreement: MeshAgreement::default(),
             mesh_said_at: now,
+            print: None,
         }
+    }
+
+    /// With the print asked of the NPU too (`,print`), in its own mode.
+    pub fn with_print(mut self, mode: Mode, asker: print::PrintAsker) -> Self {
+        self.print = Some(print::Prints::new(mode, asker, self.said_at));
+        self
+    }
+
+    /// Each op's breaker's cool-off (the tests' short one).
+    pub fn cool_off(mut self, cool_off: Duration) -> Self {
+        self.breaker.cool_off = cool_off;
+        self.mesh_breaker.cool_off = cool_off;
+        if let Some(prints) = self.print.as_mut() {
+            prints.breaker.cool_off = cool_off;
+        }
+        self
+    }
+
+    /// Every minute with `,print`, the print's journal line.
+    pub fn print_report(&mut self, now: Instant) -> Option<String> {
+        self.print.as_mut().and_then(|prints| prints.report(now))
     }
 
     /// With the mesh asked of the NPU too (`,mesh`).
@@ -792,7 +1068,7 @@ impl Npu {
         match self.mode {
             Mode::Off => cpu(crop),
             Mode::Shadow => {
-                let npu = asker(&crop);
+                let npu = through(&mut self.mesh_breaker, || asker(&crop));
                 let began = Instant::now();
                 let found = cpu(crop);
                 let took = began.elapsed();
@@ -808,7 +1084,7 @@ impl Npu {
                 }
                 found
             }
-            Mode::On => match asker(&crop) {
+            Mode::On => match through(&mut self.mesh_breaker, || asker(&crop)) {
                 Ok(answer) => {
                     Agreement::time(&mut agreement.npu_times, answer.took);
                     agreement.npu_faces += 1;
@@ -854,7 +1130,7 @@ impl Npu {
         match self.mode {
             Mode::Off => cpu(picture),
             Mode::Shadow => {
-                let npu = (self.asker)(picture);
+                let npu = through(&mut self.breaker, || (self.asker)(picture));
                 let began = Instant::now();
                 let found = cpu(picture);
                 let took = began.elapsed();
@@ -870,21 +1146,26 @@ impl Npu {
                 }
                 found
             }
-            Mode::On => match (self.asker)(picture) {
-                Ok(answer) => {
-                    Agreement::time(&mut self.agreement.npu_times, answer.took);
-                    self.agreement.npu_looks += 1;
-                    Ok(answer.faces)
+            Mode::On => {
+                let look_began = Instant::now();
+                match through(&mut self.breaker, || (self.asker)(picture)) {
+                    Ok(answer) => {
+                        Agreement::time(&mut self.agreement.npu_times, answer.took);
+                        Agreement::time(&mut self.agreement.look_times, look_began.elapsed());
+                        self.agreement.npu_looks += 1;
+                        Ok(answer.faces)
+                    }
+                    Err(failure) => {
+                        self.failed(&failure);
+                        self.agreement.fallbacks += 1;
+                        let began = Instant::now();
+                        let found = cpu(picture);
+                        Agreement::time(&mut self.agreement.cpu_times, began.elapsed());
+                        Agreement::time(&mut self.agreement.look_times, look_began.elapsed());
+                        found
+                    }
                 }
-                Err(failure) => {
-                    self.failed(&failure);
-                    self.agreement.fallbacks += 1;
-                    let began = Instant::now();
-                    let found = cpu(picture);
-                    Agreement::time(&mut self.agreement.cpu_times, began.elapsed());
-                    found
-                }
-            },
+            }
         }
     }
 
@@ -911,6 +1192,8 @@ impl Npu {
         (!quiet).then(|| agreement.line(self.mode))
     }
 }
+
+pub mod print;
 
 #[cfg(test)]
 mod tests;

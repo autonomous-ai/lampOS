@@ -329,6 +329,7 @@ impl VipNet {
                 width: 0,
                 height: 0,
                 planar: false,
+                half: false,
             },
             prepared: false,
         };
@@ -394,28 +395,37 @@ fn known_quant(code: i32) -> Result<(), String> {
 }
 
 /// The frame a model's input takes, from its shape (outermost first): one
-/// RGB frame of bytes, `n, h, w, 3` or `n, 3, h, w`.
+/// RGB frame, `n, h, w, 3` or `n, 3, h, w`, of bytes, or of half floats
+/// (`faces`' `print` alone, #8964: SFace's input keeps the aligned face's
+/// fractions; an app's model of half floats is refused at its load,
+/// `service`).
 ///
 /// The converter's metadata tags MoveNet's input `nchw` while its shape is
 /// `[1, 192, 192, 3]`: the tag is a label only and not trusted. The shape
 /// is what is read, so that one is interleaved (HWC), which a planar run
 /// against float MoveNet confirmed on lamp-0c89 (Heron's P2 2 on #7972).
 pub fn frame_shape(dims: &[usize], format: Format) -> Result<Input, String> {
-    if format != Format::U8 {
-        return Err(format!(
-            "the model's input is {format:?}: a frame of unsigned bytes is taken (convert with the normalisation baked in)"
-        ));
-    }
+    let half = match format {
+        Format::U8 => false,
+        Format::F16 => true,
+        _ => {
+            return Err(format!(
+                "the model's input is {format:?}: a frame of unsigned bytes or half floats is taken (convert with the normalisation baked in)"
+            ));
+        }
+    };
     match dims {
         [1, height, width, 3] => Ok(Input {
             width: *width,
             height: *height,
             planar: false,
+            half,
         }),
         [1, 3, height, width] => Ok(Input {
             width: *width,
             height: *height,
             planar: true,
+            half,
         }),
         other => Err(format!(
             "the model's input is {other:?}: one RGB frame is taken"
@@ -551,14 +561,22 @@ mod tests {
             Ok(Input {
                 width: 640,
                 height: 480,
-                planar: false
+                planar: false,
+                half: false
             })
         );
         assert_eq!(
             frame_shape(&[1, 3, 192, 192], Format::U8).map(|input| input.planar),
             Ok(true)
         );
+        // SFace's print (#8964): planes of half floats, twice the bytes.
+        let print = frame_shape(&[1, 3, 112, 112], Format::F16).unwrap();
+        assert_eq!(
+            (print.planar, print.half, print.bytes()),
+            (true, true, 75_264)
+        );
         assert!(frame_shape(&[1, 192, 192, 3], Format::F32).is_err());
+        assert!(frame_shape(&[1, 3, 112, 112], Format::I16).is_err());
         assert!(frame_shape(&[1, 192, 192, 1], Format::U8).is_err());
     }
 

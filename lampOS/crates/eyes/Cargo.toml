@@ -55,7 +55,7 @@ lamp-camera = { path = "../camera" }
 # grant, from a controller of the eyes' own, on every target for its tests.
 lamp-turn-owner = { path = "../turn-owner" }
 # The frame link's directory is checked as the link's own server checks it.
-rustix = { version = "=1.1.5", features = ["process"] }
+rustix = { version = "=1.1.5", features = ["process", "net"] }
 
 [dev-dependencies]
 # Decodes the recorded bus messages a replay test reads.

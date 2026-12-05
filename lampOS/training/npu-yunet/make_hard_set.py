@@ -18,7 +18,7 @@ picture, each with some of:
 Writes the same layout as make_set.py (images/, tensors/, manifest.jsonl).
 
 Usage: make_hard_set.py --model yunet.onnx --faces DIR --face-ids 1-330
-       --backgrounds DIR --bg-names ... --count 400 --seed 7 --out DIR
+       --backgrounds DIR --bg-names ... --count 400 --seed 7 --out DIR [--face-rows 0.05,0.14]
 """
 import argparse
 import json
@@ -74,11 +74,11 @@ def warp(rng, crop, mask, box, marks):
     return crop, mask, (min(x0, x1), min(y0, y1), abs(x1 - x0), abs(y1 - y0)), [move(p) for p in marks], kind, math.degrees(angle)
 
 
-def paste_hard(rng, scene, source):
+def paste_hard(rng, scene, source, rows=(0.05, 0.14)):
     img, face = source
     crop, mask, box, marks = ms.face_patch(img, face)
     crop, mask, box, marks, kind, angle = warp(rng, crop, mask, box, marks)
-    target_h = rng.uniform(0.05, 0.14) * ms.PIC_H
+    target_h = rng.uniform(*rows) * ms.PIC_H
     s = target_h / max(box[3], 1.0)
     size = (max(1, int(round(crop.shape[1] * s))), max(1, int(round(crop.shape[0] * s))))
     patch = cv2.resize(crop, size, interpolation=cv2.INTER_AREA)
@@ -111,7 +111,10 @@ def main():
         ap.add_argument(flag, required=True)
     ap.add_argument("--count", type=int, required=True)
     ap.add_argument("--seed", type=int, required=True)
+    ap.add_argument("--face-rows", default="0.05,0.14",
+                    help="the face box's height as a share of the 256 rows, low,high (SFace: faces near enough to print)")
     args = ap.parse_args()
+    rows = tuple(float(v) for v in args.face_rows.split(","))
     rng = np.random.default_rng(args.seed)
     sources = ms.measure_faces(args.model, args.faces, ms.ids(args.face_ids))
     order = list(sources)
@@ -122,7 +125,8 @@ def main():
     with open(os.path.join(args.out, "manifest.jsonl"), "w") as manifest:
         for n in range(args.count):
             scene = ms.background(rng, bgs[rng.integers(len(bgs))])
-            got = paste_hard(rng, scene, sources[order[n % len(order)]])
+            fid = order[n % len(order)]
+            got = paste_hard(rng, scene, sources[fid], rows)
             if got is None:
                 continue
             box, kind, angle, covered = got
@@ -140,7 +144,7 @@ def main():
             pic[:ms.FRAME_H, :ms.FRAME_W] = scene
             name = f"{n:04d}"
             cv2.imwrite(os.path.join(args.out, "images", name + ".png"), pic)
-            manifest.write(json.dumps({"name": name, "box": [round(v, 1) for v in box], "pose": kind,
+            manifest.write(json.dumps({"name": name, "face": f"s{fid:04d}", "box": [round(v, 1) for v in box], "pose": kind,
                                        "angle": round(angle, 1), "covered": covered, "dim": dim,
                                        "gain": round(gain, 3), "blur": blur}) + "\n")
             made += 1
