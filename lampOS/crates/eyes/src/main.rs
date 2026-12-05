@@ -12,7 +12,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const USAGE: &str = "lamp-eyes (--usb VENDOR:PRODUCT@TOPOLOGY [--device ABSOLUTE_PATH] | --usb VENDOR:PRODUCT) --lock-directory PRIVATE_ABSOLUTE_DIRECTORY --model ABSOLUTE_PATH --permit-socket ABSOLUTE_PATH --body-socket ABSOLUTE_PATH [--sight-file ABSOLUTE_PATH] [--presence-file ABSOLUTE_PATH] [--recogniser ABSOLUTE_PATH --people ABSOLUTE_PATH --who-socket ABSOLUTE_PATH [--known-file ABSOLUTE_PATH] [--visits on|off]] [--leave-still-faces on|off] [--steady-rate on|off] [--look-on-change on|off [--change-persist on|off] [--glance-log /var/lib/lampos-eyes/glance.log]] [--full-look WIDTHxHEIGHT --full-look-file ABSOLUTE_PATH [--full-look-movement on|off] [--sight-from-look on|off]] [--mouth-model ABSOLUTE_PATH [--mouth-on-heard on|off] [--mouth-runtime ABSOLUTE_PATH]] [--seems ABSOLUTE_PATH] [--seems-blendshapes ABSOLUTE_PATH] [--seems-log ABSOLUTE_PATH] [--photo-dir ABSOLUTE_PATH] [--mouth-diagnostics on|off] [--camera-helper ABSOLUTE_PATH] [--frames-socket ABSOLUTE_PATH]\n\nOwns the camera at --device (checked against the USB identity given, hex vendor and\nproduct and the port topology, for example 01da:5875@3-1.1.4; without --device, the one\ncamera with those ids at that port, found at each open, never one on another port; with\nVENDOR:PRODUCT alone, the one camera with those ids on any port; none or two refused\nwith a reason) and looks for a face in\nits frames four times a second while there is one and less than twice a second when\nthere is none, with the pinned YuNet model at --model. With --steady-rate on, it looks\ntwice a second while one face has sat still for 3 s (off unless given). With\n--look-on-change on, once no face has been found for 4 s, a frame like the last one the\ndetector ran on is said to hold no face without it, and the detector runs at least every\n3 s (off unless given). With --change-persist on (with --look-on-change on), a cell
+const USAGE: &str = "lamp-eyes (--usb VENDOR:PRODUCT@TOPOLOGY [--device ABSOLUTE_PATH] | --usb VENDOR:PRODUCT) --lock-directory PRIVATE_ABSOLUTE_DIRECTORY --model ABSOLUTE_PATH --permit-socket ABSOLUTE_PATH --body-socket ABSOLUTE_PATH [--sight-file ABSOLUTE_PATH] [--presence-file ABSOLUTE_PATH] [--recogniser ABSOLUTE_PATH --people ABSOLUTE_PATH --who-socket ABSOLUTE_PATH [--known-file ABSOLUTE_PATH] [--visits on|off]] [--leave-still-faces on|off] [--steady-rate on|off] [--look-on-change on|off [--change-persist on|off] [--glance-log /var/lib/lampos-eyes/glance.log]] [--full-look WIDTHxHEIGHT --full-look-file ABSOLUTE_PATH [--full-look-movement on|off] [--sight-from-look on|off]] [--mouth-model ABSOLUTE_PATH [--mouth-on-heard on|off] [--mouth-runtime ABSOLUTE_PATH]] [--seems ABSOLUTE_PATH] [--seems-blendshapes ABSOLUTE_PATH] [--seems-log ABSOLUTE_PATH] [--photo-dir ABSOLUTE_PATH] [--mouth-diagnostics on|off] [--camera-helper ABSOLUTE_PATH] [--frames-socket ABSOLUTE_PATH] [--record on|off]\n\nOwns the camera at --device (checked against the USB identity given, hex vendor and\nproduct and the port topology, for example 01da:5875@3-1.1.4; without --device, the one\ncamera with those ids at that port, found at each open, never one on another port; with\nVENDOR:PRODUCT alone, the one camera with those ids on any port; none or two refused\nwith a reason) and looks for a face in\nits frames four times a second while there is one and less than twice a second when\nthere is none, with the pinned YuNet model at --model. With --steady-rate on, it looks\ntwice a second while one face has sat still for 3 s (off unless given). With\n--look-on-change on, once no face has been found for 4 s, a frame like the last one the\ndetector ran on is said to hold no face without it, and the detector runs at least every\n3 s (off unless given). With --change-persist on (with --look-on-change on), a cell
 counts as changed only if it changed in this glance and the one compared before it, so a
 one-glance flicker is not a change and a person costs at most one glance more (off unless
 given). With --glance-log /var/lib/lampos-eyes/glance.log (with --look-on-change on;
@@ -21,7 +21,14 @@ file, made new each start (0600, in a folder of the owner's only), as one JSON l
 numbers: the rule's verdict, the cells past the bar and, per cell, its change over its
 noise and its change in greys after its row's median change; no grey, pixel or picture,
 and it stops after 20 minutes or 50 MB. A test flag: no unit lampOS deploys passes it
-(off unless given). Each look\nsends one datagram to --body-socket: {\"face\":{\"x\":..,\"y\":..,\"size\":..,\"turned\":..}} or\n{\"face\":null}. The camera is open only while {\"camera\":true} keeps arriving on\n--permit-socket, at least every 1.5 s; {\"camera\":false} closes it at once;\n{\"close_receipt\":N} after it asks for N on eyes/camera_closed (LAMP_BUS=on) once the\ncamera is shut, with whether its last stop released the device. Without\n--sight-file, --full-look-file and LAMP_EYES_CAMERA_IMAGE=on (below) no frame is written anywhere and none leaves this process. With it the\nnewest frame, and only that one, is kept in that file (mode 0600) while the camera is\nopen and removed when it closes: it is what the voice service shows the model. With\n--presence-file one line, the near face's height as a share of the picture's, is kept\nfresh in that file while there is a face: no picture, only that number. With\n--recogniser (the pinned SFace model), --people and --who-socket, the eyes remember\na face when the voice service asks ({\"remember\":\"NAME\"} on the socket), forget it\n({\"forget\":\"NAME\"}), list the names ({\"list\":true}) and say whose face is at the\nlamp ({\"who\":true}). Only the prints of people who asked are kept, in --people\n(mode 0600); no picture. With --known-file, the name of the one known at the lamp is\nkept fresh in that file while they are there, and `tellable` beside it holds the names\nof those who said yes to being named in Who was here ({\"visits_yes\":\"NAME\"} on the\nsocket, taken only from the face at the lamp now; {\"visits_no\":\"NAME\"} takes it back). With --visits on, each remembered person\nhas one familiarity number, rising once a day they are seen and halving every 14 days,\nwith no date or time of a visit kept, and with LAMP_BUS=on the level of the one at the\nlamp is said on humans/familiar, with no name (off unless given). With --leave-still-faces on, a face at a place\nwhere faces have come from for half an hour, every one small (under 0.14 of the height)\nand faint (scored under 0.8), is not a person: it is left out of what the body is told,\nthe bus and recognition (off unless given). With --full-look and --full-look-file the\ncamera runs at that size, the working frame is kept in --sight-file at 320 across as before, and {\"look_full\":ID} on\n--permit-socket asks for one still: taken once the head has settled\n(body/joint_states on the bus, at most 2 s), at most 1024 across and 64 KiB, or with\n{\"look_full\":ID,\"side\":PIXELS} at most that side across and 184 KiB, marked\nwith the ID in a JPEG comment, kept in --full-look-file for 15 s and removed (off unless given).\nWith --full-look-movement on the head settles on movement only: the camera's aim, the arm's\njoints with the head's, and never a joint's distance to its goal (off unless given).\nWith --sight-from-look on (with --full-look and --sight-file), the sight file's 320-across\nframe is encoded from the look's own decoded picture instead of the full frame being decoded\nand shrunk again (off unless given).\nWith --mouth-model (the pinned Face Mesh V2), the largest face's mouth is read each look\n(with --mouth-diagnostics on, the journal says how open, each look), and with LAMP_EYES_SPEAKING=on that face's speaking reads it\n(off unless given); with LAMP_EYES_SPEAKING_ALL_FACES=on, up to three faces' mouths, largest first,\nwhile the look's meshing stays within 200 ms (off unless set). With --mouth-on-heard on, the mesh runs only while the voice hears a\nline (voice/heard on the bus, from its first words until 2 s after it ends).\nWith --mouth-runtime (the voice's pinned ONNX Runtime library, checked before it is loaded),\nthe mesh runs under ONNX Runtime on one thread instead of tract.\nWith --seems (the pinned FER+ expression model), how the near face seems is read at\nmost every 2 s, as positive, negative or unsure with a confidence, and with LAMP_BUS=on\nsaid on humans/seems, with no name and no picture, and only while the lamp's yes (for everyone it sees) is kept\nin /var/lib/lampOS/consent/face-expressions.json ({\"face_expressions\":\"yes\"}; none, no\nread: the eyes still look); the journal says only how many reads\nthere were, how long one took and the longest, once a minute (off unless given; #1671).\nWith --seems-log (with --seems or --seems-blendshapes), each read is also written to that\nfile (0600) as its time, kind, confidence and reader, nothing of whose face, up to 20,000\nlines, for the measure; lamp-seems-measure counts it against a labelled session and\nremoves both (off unless given; #1671).\nWith --seems-blendshapes (the pinned Blendshape V2 model, with --mouth-model), the same is\nread from the mesh's points: the smiles, frowns and sneers of the near face, said and\njournaled the same way and with the same yes, each read naming its reader, so both may run\nside by side (off unless given; #1671). This read then runs on its own thread, from the\npoints of the look's own mesh of that face (or of that thread's mesh of its crop, for another\nface), and no look waits on it. With LAMP_SEEMS_BROW_LOW=on, it also names a face negative with\nthe brows drawn down at or over 0.80 and the smiles under 0.3 (off unless set; #2132).\nWith LAMP_REMEMBER_SPEAKER=on (with --recogniser, LAMP_BUS and LAMP_EYES_SPEAKING),\nlive enrollment requires the internal remember_speaker operation and an existing print\nof the face seen speaking that line; plain live remember is refused (off unless set).\nWith LAMP_FACE_FULL_CROP=on (with --recogniser), faces are remembered and recognised from the\nframe at its own size, and the one known is held through a miss for 4 s after their last\nmatch, unless an unknown face is near; the camera closed lets them go at once (off unless set; #3126).\nWith LAMP_FACE_KNOWN_HOLD=on (with --recogniser), the one known is held the same way without\nthat crop (off unless set; #4493). While held, the known file is kept as it was, its time renewed.\nWith LAMP_FACE_KNOWN_ON_ID=on (with the hold), a print under 0.30 on the held face's own passing id,\nin every look since their match, holds them too, as no print would (off unless set; #7424).\nWith LAMP_FACE_REFOUND=on (with --recogniser and LAMP_EYES_SPEAKING), a near face whose passing id\nhas no print read for it yet is recognised at once, and again at most every 0.5 s while\nits alignment or print fails (off unless set; #4486). With both it and LAMP_FACE_KNOWN_HOLD on, a new\npassing id that follows the held face's (the one lost id beside it) carries the hold once a\nprint of it passes 0.30 (unprinted, it lets go as any new id), and humans/faces/tracked says\nwhich id it follows (#4885).\nWith LAMP_EYES_MOUTH_FULL_LOOK=on (with --full-look and --mouth-model), the mouths are cut\nfrom the frame at its own size and their eye distance counted in its pixels (off unless set; #1711).\nWith LAMP_EYES_YAWN=on (with --mouth-model, --seems-blendshapes and LAMP_ACTIVITY), the largest\nface's yawns are counted into the sitting, as yawns on room/activity: its mouth held wide for\n1.5 s with no smile and the brows not raised, and only while the face-expressions yes is kept; a\ncount only (off unless set; #3709).\nWith LAMP_EYES_PITCH_GAZE=on (with LAMP_BUS=on), each face on humans/faces/tracked also says how far\nits head is tipped (pitch, from the five marks), and the face the Blendshape V2 seems read ran on\nwhether its eyes look toward the lamp (looking), for 2.5 s after its frame; with no face-expressions\nyes that read still runs on the same timing for looking only, every other score dropped at once:\nnothing on humans/seems, in --seems-log or toward a yawn (off unless set; #7442).\nWith --photo-dir (the eyes' own folder, with --recogniser), {\"remember\":\"NAME\",\"photo\":\"FILE\"}\non the who socket takes the one face in that JPEG in the folder and removes the file once\nread (no picture is kept); the face is kept unconfirmed until its person says yes at the\nlamp, and deleted if not (off unless given).\nWith LAMP_TURN_TO_ANSWERED=on (with LAMP_BUS=on and LAMP_EYES_SPEAKING=on), as the voice\nbegins an answer (voice/state on the bus), the one face seen speaking just before is the\none sent to --body-socket until the answer ends; while it is out of view nothing is sent (off unless given; #1810).\nWith --mouth-diagnostics on (off by default), one numeric journal record per look explains\nthe largest detection's speaking decision. Requires LAMP_BUS=on and LAMP_EYES_SPEAKING=on;\nnever enables inference and records no IDs, landmarks, images, sound or words.\nWith --camera-helper (the camera's helper's socket, #2892), after three opens in a row that did\nnot open, while seeing is permitted, the helper is asked, on a thread of its own, to re-authorize\nthe camera's USB device, then at most once a minute while they go on failing, and its answer\nis said in the journal (off unless given).\nWith --frames-socket, one reader at a time (its owner's; a second is refused) that says its size,\n640x480 or 1280x720, gets every frame the camera makes while it is connected, as the camera\nmade it (MJPEG, never decoded for this), each as its length (4 bytes, big-endian) and its JPEG:\nthe camera runs at that size at 25 fps then, with 4 buffers, and at its own size again when\nthe reader goes; each frame goes whole through a writer that holds two at most, a frame\npast that dropped, never the reader, so the eyes never wait (off unless given). With\nLAMP_EYES_FAST_STREAM=on and no --frames-socket, the frames are served at\n/run/lampos-eyes/frames.sock, where lamp-control looks by default (off unless set).\nWith LAMP_EYES_CAMERA_IMAGE=on and LAMP_BUS=on, while the camera is open its newest frame, as the camera made\nit (never decoded or encoded for this), replaces /run/lampos-eyes/camera.jpg (0640: the group may read it)\nat most four times a second, written beside it and renamed over it, and each is said on camera/image\n(lamp_msgs::ImageRef: the file's path, the frame's width and height, jpeg, and when it was captured);\nthe file is removed when the camera closes (off unless set; #9416).\nWith --frame-link (a socket in a directory of this user's with no group or other access)\nand --frame-link-boots (the file lamp-seen frame-link keeps, this user's, 0600 or 0640, in a\nfolder with no other access; its two boots are read there at start, never from the command\nline, and with no file no link is served), the eyes serve the camera's private frame link\n(lamp_camera::frames) to lamp-seen, its perception reader: only a peer the kernel names as\nlamp-seen.service run as this user is taken (SO_PEERCRED and its cgroup), any other is\nrefused and counted; one frame per request, copied only for a reader that asked, each with\nits camera grant; bound only while the camera is permitted and closed, with any frame in\ntransit, when that ends, the journal saying the reader was cut; a reader that leaves a\nframe unread for 0.5 s is dropped, never waited for (off unless given; #6543).\n\nlamp-eyes reauthorize-camera --usb VENDOR:PRODUCT[@TOPOLOGY] is that helper, run as root by its\nsocket for each connection: it checks the device at that port is that camera, or with no port\nfinds the one USB device with those ids on any port (none or two: refused), writes its\nauthorized 0 then 1, as an unplug and a plug would, at most once a minute, answers one line,\nand reads nothing from whoever connected.\n";
+(off unless given). With --record on, each look's frame is kept as the camera made it,
+under /var/lib/lampos-eyes/record/START_UNIX_MS/frames (that place only, the one a reset
+wipes; owner-only folders, 0600 files), with one JSON line per look in looks.jsonl: the
+faces' boxes and scores, the near face, a recognition check's likeness to each known
+person, the path it took and the name held after the look; a writer thread does the disk
+work and a frame it cannot take is dropped and counted, never waited for; it stops after
+90 minutes or 8 GB. For measuring vision (docs/vision-eval.md); a test flag: no unit
+lampOS deploys passes it (off unless given). Each look\nsends one datagram to --body-socket: {\"face\":{\"x\":..,\"y\":..,\"size\":..,\"turned\":..}} or\n{\"face\":null}. The camera is open only while {\"camera\":true} keeps arriving on\n--permit-socket, at least every 1.5 s; {\"camera\":false} closes it at once;\n{\"close_receipt\":N} after it asks for N on eyes/camera_closed (LAMP_BUS=on) once the\ncamera is shut, with whether its last stop released the device. Without\n--sight-file, --full-look-file and LAMP_EYES_CAMERA_IMAGE=on (below) no frame is written anywhere and none leaves this process. With it the\nnewest frame, and only that one, is kept in that file (mode 0600) while the camera is\nopen and removed when it closes: it is what the voice service shows the model. With\n--presence-file one line, the near face's height as a share of the picture's, is kept\nfresh in that file while there is a face: no picture, only that number. With\n--recogniser (the pinned SFace model), --people and --who-socket, the eyes remember\na face when the voice service asks ({\"remember\":\"NAME\"} on the socket), forget it\n({\"forget\":\"NAME\"}), list the names ({\"list\":true}) and say whose face is at the\nlamp ({\"who\":true}). Only the prints of people who asked are kept, in --people\n(mode 0600); no picture. With --known-file, the name of the one known at the lamp is\nkept fresh in that file while they are there, and `tellable` beside it holds the names\nof those who said yes to being named in Who was here ({\"visits_yes\":\"NAME\"} on the\nsocket, taken only from the face at the lamp now; {\"visits_no\":\"NAME\"} takes it back). With --visits on, each remembered person\nhas one familiarity number, rising once a day they are seen and halving every 14 days,\nwith no date or time of a visit kept, and with LAMP_BUS=on the level of the one at the\nlamp is said on humans/familiar, with no name (off unless given). With --leave-still-faces on, a face at a place\nwhere faces have come from for half an hour, every one small (under 0.14 of the height)\nand faint (scored under 0.8), is not a person: it is left out of what the body is told,\nthe bus and recognition (off unless given). With --full-look and --full-look-file the\ncamera runs at that size, the working frame is kept in --sight-file at 320 across as before, and {\"look_full\":ID} on\n--permit-socket asks for one still: taken once the head has settled\n(body/joint_states on the bus, at most 2 s), at most 1024 across and 64 KiB, or with\n{\"look_full\":ID,\"side\":PIXELS} at most that side across and 184 KiB, marked\nwith the ID in a JPEG comment, kept in --full-look-file for 15 s and removed (off unless given).\nWith --full-look-movement on the head settles on movement only: the camera's aim, the arm's\njoints with the head's, and never a joint's distance to its goal (off unless given).\nWith --sight-from-look on (with --full-look and --sight-file), the sight file's 320-across\nframe is encoded from the look's own decoded picture instead of the full frame being decoded\nand shrunk again (off unless given).\nWith --mouth-model (the pinned Face Mesh V2), the largest face's mouth is read each look\n(with --mouth-diagnostics on, the journal says how open, each look), and with LAMP_EYES_SPEAKING=on that face's speaking reads it\n(off unless given); with LAMP_EYES_SPEAKING_ALL_FACES=on, up to three faces' mouths, largest first,\nwhile the look's meshing stays within 200 ms (off unless set). With --mouth-on-heard on, the mesh runs only while the voice hears a\nline (voice/heard on the bus, from its first words until 2 s after it ends).\nWith --mouth-runtime (the voice's pinned ONNX Runtime library, checked before it is loaded),\nthe mesh runs under ONNX Runtime on one thread instead of tract.\nWith --seems (the pinned FER+ expression model), how the near face seems is read at\nmost every 2 s, as positive, negative or unsure with a confidence, and with LAMP_BUS=on\nsaid on humans/seems, with no name and no picture, and only while the lamp's yes (for everyone it sees) is kept\nin /var/lib/lampOS/consent/face-expressions.json ({\"face_expressions\":\"yes\"}; none, no\nread: the eyes still look); the journal says only how many reads\nthere were, how long one took and the longest, once a minute (off unless given; #1671).\nWith --seems-log (with --seems or --seems-blendshapes), each read is also written to that\nfile (0600) as its time, kind, confidence and reader, nothing of whose face, up to 20,000\nlines, for the measure; lamp-seems-measure counts it against a labelled session and\nremoves both (off unless given; #1671).\nWith --seems-blendshapes (the pinned Blendshape V2 model, with --mouth-model), the same is\nread from the mesh's points: the smiles, frowns and sneers of the near face, said and\njournaled the same way and with the same yes, each read naming its reader, so both may run\nside by side (off unless given; #1671). This read then runs on its own thread, from the\npoints of the look's own mesh of that face (or of that thread's mesh of its crop, for another\nface), and no look waits on it. With LAMP_SEEMS_BROW_LOW=on, it also names a face negative with\nthe brows drawn down at or over 0.80 and the smiles under 0.3 (off unless set; #2132).\nWith LAMP_REMEMBER_SPEAKER=on (with --recogniser, LAMP_BUS and LAMP_EYES_SPEAKING),\nlive enrollment requires the internal remember_speaker operation and an existing print\nof the face seen speaking that line; plain live remember is refused (off unless set).\nWith LAMP_FACE_FULL_CROP=on (with --recogniser), faces are remembered and recognised from the\nframe at its own size, and the one known is held through a miss for 4 s after their last\nmatch, unless an unknown face is near; the camera closed lets them go at once (off unless set; #3126).\nWith LAMP_FACE_KNOWN_HOLD=on (with --recogniser), the one known is held the same way without\nthat crop (off unless set; #4493). While held, the known file is kept as it was, its time renewed.\nWith LAMP_FACE_KNOWN_ON_ID=on (with the hold), a print under 0.30 on the held face's own passing id,\nin every look since their match, holds them too, as no print would (off unless set; #7424).\nWith LAMP_FACE_REFOUND=on (with --recogniser and LAMP_EYES_SPEAKING), a near face whose passing id\nhas no print read for it yet is recognised at once, and again at most every 0.5 s while\nits alignment or print fails (off unless set; #4486). With both it and LAMP_FACE_KNOWN_HOLD on, a new\npassing id that follows the held face's (the one lost id beside it) carries the hold once a\nprint of it passes 0.30 (unprinted, it lets go as any new id), and humans/faces/tracked says\nwhich id it follows (#4885).\nWith LAMP_EYES_MOUTH_FULL_LOOK=on (with --full-look and --mouth-model), the mouths are cut\nfrom the frame at its own size and their eye distance counted in its pixels (off unless set; #1711).\nWith LAMP_EYES_YAWN=on (with --mouth-model, --seems-blendshapes and LAMP_ACTIVITY), the largest\nface's yawns are counted into the sitting, as yawns on room/activity: its mouth held wide for\n1.5 s with no smile and the brows not raised, and only while the face-expressions yes is kept; a\ncount only (off unless set; #3709).\nWith LAMP_EYES_PITCH_GAZE=on (with LAMP_BUS=on), each face on humans/faces/tracked also says how far\nits head is tipped (pitch, from the five marks), and the face the Blendshape V2 seems read ran on\nwhether its eyes look toward the lamp (looking), for 2.5 s after its frame; with no face-expressions\nyes that read still runs on the same timing for looking only, every other score dropped at once:\nnothing on humans/seems, in --seems-log or toward a yawn (off unless set; #7442).\nWith --photo-dir (the eyes' own folder, with --recogniser), {\"remember\":\"NAME\",\"photo\":\"FILE\"}\non the who socket takes the one face in that JPEG in the folder and removes the file once\nread (no picture is kept); the face is kept unconfirmed until its person says yes at the\nlamp, and deleted if not (off unless given).\nWith LAMP_TURN_TO_ANSWERED=on (with LAMP_BUS=on and LAMP_EYES_SPEAKING=on), as the voice\nbegins an answer (voice/state on the bus), the one face seen speaking just before is the\none sent to --body-socket until the answer ends; while it is out of view nothing is sent (off unless given; #1810).\nWith --mouth-diagnostics on (off by default), one numeric journal record per look explains\nthe largest detection's speaking decision. Requires LAMP_BUS=on and LAMP_EYES_SPEAKING=on;\nnever enables inference and records no IDs, landmarks, images, sound or words.\nWith --camera-helper (the camera's helper's socket, #2892), after three opens in a row that did\nnot open, while seeing is permitted, the helper is asked, on a thread of its own, to re-authorize\nthe camera's USB device, then at most once a minute while they go on failing, and its answer\nis said in the journal (off unless given).\nWith --frames-socket, one reader at a time (its owner's; a second is refused) that says its size,\n640x480 or 1280x720, gets every frame the camera makes while it is connected, as the camera\nmade it (MJPEG, never decoded for this), each as its length (4 bytes, big-endian) and its JPEG:\nthe camera runs at that size at 25 fps then, with 4 buffers, and at its own size again when\nthe reader goes; each frame goes whole through a writer that holds two at most, a frame\npast that dropped, never the reader, so the eyes never wait (off unless given). With\nLAMP_EYES_FAST_STREAM=on and no --frames-socket, the frames are served at\n/run/lampos-eyes/frames.sock, where lamp-control looks by default (off unless set).\nWith LAMP_EYES_CAMERA_IMAGE=on and LAMP_BUS=on, while the camera is open its newest frame, as the camera made\nit (never decoded or encoded for this), replaces /run/lampos-eyes/camera.jpg (0640: the group may read it)\nat most four times a second, written beside it and renamed over it, and each is said on camera/image\n(lamp_msgs::ImageRef: the file's path, the frame's width and height, jpeg, and when it was captured);\nthe file is removed when the camera closes (off unless set; #9416).\nWith --frame-link (a socket in a directory of this user's with no group or other access)\nand --frame-link-boots (the file lamp-seen frame-link keeps, this user's, 0600 or 0640, in a\nfolder with no other access; its two boots are read there at start, never from the command\nline, and with no file no link is served), the eyes serve the camera's private frame link\n(lamp_camera::frames) to lamp-seen, its perception reader: only a peer the kernel names as\nlamp-seen.service run as this user is taken (SO_PEERCRED and its cgroup), any other is\nrefused and counted; one frame per request, copied only for a reader that asked, each with\nits camera grant; bound only while the camera is permitted and closed, with any frame in\ntransit, when that ends, the journal saying the reader was cut; a reader that leaves a\nframe unread for 0.5 s is dropped, never waited for (off unless given; #6543).\n\nlamp-eyes reauthorize-camera --usb VENDOR:PRODUCT[@TOPOLOGY] is that helper, run as root by its\nsocket for each connection: it checks the device at that port is that camera, or with no port\nfinds the one USB device with those ids on any port (none or two: refused), writes its\nauthorized 0 then 1, as an unplug and a plug would, at most once a minute, answers one line,\nand reads nothing from whoever connected.\n";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct Usb {
@@ -62,6 +69,9 @@ struct Arguments {
     /// With it, a change counts only where it held two glances (persist-2).
     change_persist: bool,
     glance_log: Option<PathBuf>,
+    /// Keep each look's frame and what the eyes made of it, for measuring
+    /// vision (`lamp_eyes::record`). A test flag: nothing deployed passes it.
+    record: bool,
     /// The camera's size for a full look (#836), when one may be asked for.
     full_look: Option<(u32, u32)>,
     /// Where a full look's still is kept, apart from the working frame.
@@ -193,6 +203,7 @@ fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Option<Arguments>, 
     let (mut steady_rate, mut full_look_movement, mut look_on_change) = (None, None, None);
     let mut sight_from_look = None;
     let (mut visits, mut glance_log, mut change_persist) = (None, None, None);
+    let mut record = None;
     let (mut mouth_model, mut mouth_on_heard, mut mouth_runtime) = (None, None, None);
     let (mut seems, mut seems_blendshapes, mut seems_log) = (None, None, None);
     let mut photo_dir = None;
@@ -219,6 +230,7 @@ fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Option<Arguments>, 
                 && visits.is_none()
                 && look_on_change.is_none()
                 && glance_log.is_none()
+                && record.is_none()
                 && change_persist.is_none()
                 && full_look_movement.is_none()
                 && sight_from_look.is_none()
@@ -337,6 +349,13 @@ fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Option<Arguments>, 
             Some("--glance-log") if glance_log.is_none() => {
                 glance_log = Some(PathBuf::from(value));
             }
+            Some("--record") if record.is_none() => {
+                record = Some(match value.to_str() {
+                    Some("on") => true,
+                    Some("off") => false,
+                    _ => return Err("--record is on or off"),
+                });
+            }
             Some("--photo-dir") if photo_dir.is_none() => photo_dir = Some(PathBuf::from(value)),
             Some("--camera-helper") if camera_helper.is_none() => {
                 camera_helper = Some(PathBuf::from(value));
@@ -399,6 +418,7 @@ fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Option<Arguments>, 
         look_on_change: look_on_change.unwrap_or(false),
         change_persist: change_persist.unwrap_or(false),
         glance_log,
+        record: record.unwrap_or(false),
         full_look,
         full_look_file,
         full_look_movement: full_look_movement.unwrap_or(false),
@@ -1658,6 +1678,18 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             Some(lamp_eyes::glance_log::Log::open(path)?)
         }
         None => None,
+    };
+    // With --record on, each look's frame and what the eyes made of it, for
+    // measuring vision offline (`lamp_eyes::record`, docs/vision-eval.md).
+    let mut recorder = if arguments.record {
+        let recorder = lamp_eyes::record::Recorder::open(Path::new(lamp_eyes::record::DIR))?;
+        eprintln!(
+            "lamp-eyes: recording each look in {}",
+            recorder.folder().display()
+        );
+        Some(recorder)
+    } else {
+        None
     };
     // Whether one face has sat still long enough to look half as often.
     let mut steady = lamp_eyes::steady::Steady::default();
@@ -2981,6 +3013,11 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         {
             latest = None;
             let frame_us = latest_us;
+            // With --record on, this look's frame as the camera made it, and
+            // a line of what this look made of it, finished after the look.
+            let mut look_record = recorder.as_mut().and_then(|recorder| {
+                recorder.begin(frame_us, lamp_eyes::full_look::unix_ms(), &frame[..used])
+            });
             let required_frame_hold = latest_hold.take();
             // Existing readers keep their original processing-time check.
             // Only required-face setup uses the retained acquisition hold.
@@ -3297,6 +3334,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             .enumerate()
                             .filter(|(_, (_, height))| **height >= NEAR_ENOUGH)
                             .max_by(|a, b| a.1.1.total_cmp(b.1.1));
+                        if let Some(record) = look_record.as_mut() {
+                            record.saw(&faces, picture.filled, near.map(|(index, _)| index));
+                        }
                         // That face's passing id, while speaking is
                         // judged: whose mouth the known name goes with.
                         let near_id = near.and_then(|(index, _)| {
@@ -3391,6 +3431,20 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 })
                                 .and_then(|aligned| who.recogniser.print(&aligned).ok());
                             let print_ms = print.as_ref().map(|_| print_began.elapsed().as_millis());
+                            // With --record on: the print's likeness to each
+                            // known person, for reading the score bands.
+                            if let Some(record) = look_record.as_mut() {
+                                let likeness = print.as_deref().map_or_else(Vec::new, |print| {
+                                    who.people
+                                        .names()
+                                        .into_iter()
+                                        .filter_map(|name| {
+                                            who.people.likeness_to(&name, print).map(|how| (name, how))
+                                        })
+                                        .collect()
+                                });
+                                record.checked(likeness, print_ms);
+                            }
                             // The ids a print was read for: an id not among
                             // them is due at once (`LAMP_FACE_REFOUND`, #4486).
                             if print.is_some()
@@ -3462,310 +3516,120 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             // The face from a photo the near print matched.
                             let mut matched = None;
                             if let Some((taking, _)) = who.taking.as_mut() {
+                                lamp_eyes::record::took(&mut look_record, "taking");
                                 taking.look_seen(&heights, print, near_face.as_deref(),
                                     frame_us, lamp_ipc::monotonic_us(), permit.held());
-                            } else if let Some(print) = print {
-                                let now = checked;
-                                let mut found = who
-                                    .people
-                                    .who(&print)
-                                    .map(|(name, likeness)| (name, likeness, now));
-                                // A T7 rematch is written held, never as a
-                                // real match (Friday's P1 on #7933).
-                                let mut rematched = false;
-                                // A rematch of another than the one held:
-                                // its likeness, not taken (`who::held_rematch`).
-                                let mut refused: Option<f32> = None;
-                                let held_name: Option<String> = who.known.as_ref().map(|known| known.0.clone());
-                                if who.held.is_sticky() {
-                                    match found.as_ref() {
-                                        Some((name, ..)) => who.recent.matched(name, now),
-                                        // T7: someone matched in the last ten
-                                        // minutes, again at the lower bar when
-                                        // nobody else scores higher; while
-                                        // someone is held, only them. No name
-                                        // in the journal.
-                                        None => {
-                                            let rematch = who.recent.rematch(
-                                                now,
-                                                |name| who.people.likeness_to(name, &print),
-                                                who.people.best_likeness(&print).map(|(how, _)| how),
-                                            );
-                                            match lamp_eyes::who::held_rematch(rematch, held_name.as_deref()) {
-                                                Some(lamp_eyes::who::Rematch::Taken(name, likeness)) => {
-                                                    rematched = true;
-                                                    eprintln!(
-                                                        "lamp-eyes: matched again at {likeness:.3}, someone matched within {} min (bar {})",
-                                                        lamp_eyes::who::REMATCH_WITHIN.as_secs() / 60,
-                                                        lamp_eyes::who::REMATCH_LIKENESS
-                                                    );
-                                                    found = Some((name, likeness, now));
-                                                }
-                                                Some(lamp_eyes::who::Rematch::Refused(likeness)) => {
-                                                    refused = Some(likeness);
-                                                }
-                                                None => {}
-                                            }
-                                        }
-                                    }
-                                }
-                                // T4: another enrolled person on the held
-                                // face takes the name only on a second look
-                                // within `who::TAKEOVER_WITHIN`, each over the
-                                // held person's likeness; the first keeps the
-                                // one held, as a held check does
-                                // (`who::sticky_look`).
-                                let look = lamp_eyes::who::sticky_look(
-                                    &who.held,
-                                    &mut who.takeover,
-                                    now,
-                                    held_name.as_deref(),
-                                    found.as_ref().map(|(name, likeness, _)| (name.as_str(), *likeness)),
-                                    held_name
-                                        .as_deref()
-                                        .and_then(|held_name| who.people.likeness_to(held_name, &print)),
-                                    near_id.as_deref(),
-                                    // A rematch never counts; with
-                                    // LAMP_FACE_TAKEOVER_SCORE, nor a poorly
-                                    // seen face (`who::takeover_uncounted`).
-                                    lamp_eyes::who::takeover_uncounted(
-                                        rematched,
-                                        near.map(|(_, (face, _))| face.score),
-                                        lamp_eyes::who::takeover_score_on(),
-                                    ),
-                                );
-                                let waits_takeover = matches!(
-                                    look,
-                                    lamp_eyes::who::StickyLook::KeepsHeld
-                                        | lamp_eyes::who::StickyLook::NotALook(_)
-                                );
-                                match look {
-                                    lamp_eyes::who::StickyLook::KeepsHeld => eprintln!(
-                                        "lamp-eyes: another known face on one look: the one held stays until a second (within {} s)",
-                                        lamp_eyes::who::TAKEOVER_WITHIN.as_secs()
-                                    ),
-                                    lamp_eyes::who::StickyLook::SecondLook => {
-                                        eprintln!("lamp-eyes: another known face on two looks: the name moves")
-                                    }
-                                    lamp_eyes::who::StickyLook::NotALook(
-                                        lamp_eyes::who::Uncounted::Rematch,
-                                    ) => eprintln!(
-                                        "lamp-eyes: another known face on a rematch at the lower bar: not a look, the one held stays"
-                                    ),
-                                    lamp_eyes::who::StickyLook::NotALook(
-                                        lamp_eyes::who::Uncounted::Score,
-                                    ) => eprintln!(
-                                        "lamp-eyes: another known face on a face scored {} (a look needs {}, LAMP_FACE_TAKEOVER_SCORE): not a look, the one held stays",
-                                        near.map_or_else(
-                                            || "none".to_owned(),
-                                            |(_, (face, _))| format!("{:.2}", face.score)
-                                        ),
-                                        lamp_eyes::who::TAKEOVER_SCORE
-                                    ),
-                                    lamp_eyes::who::StickyLook::AsFound => {}
-                                }
-                                if waits_takeover {
-                                    found = None;
-                                }
-                                // Nobody who asked: a face from a photo, maybe,
-                                // never named, only noted so the voice can ask.
-                                if found.is_none() {
-                                    matched = who
-                                        .unconfirmed
-                                        .as_ref()
-                                        .and_then(|unconfirmed| unconfirmed.here(&print));
-                                }
-                                // After a gap, only this print reading the
-                                // held face keeps the hold, on their id or a
-                                // new one (`who::Held::printed`, #5546):
-                                // journaled with numbers only, never a name,
-                                // once the check has decided (`who::gap_told`).
-                                let gap_read = who
-                                    .held
-                                    .printed(&print, near_id.as_deref())
-                                    .filter(|_| who.known.is_some());
-                                // With the hold on (`LAMP_FACE_FULL_CROP` or
-                                // `LAMP_FACE_KNOWN_HOLD`), a miss within
-                                // the hold keeps the one known, as they were,
-                                // only while the face still looks like them
-                                // (`who::Held::keeps_print`): a stranger's
-                                // face lets them go at once (#3285).
-                                let held = waits_takeover
-                                    || (found.is_none()
-                                        && matched.is_none()
-                                        && who.known.as_ref().is_some_and(|known| {
-                                            who.held.keeps_print(
-                                                now,
-                                                who.people.likeness_to(&known.0, &print),
-                                                near_id.as_deref(),
-                                            )
-                                        }));
-                                // Sticky T3: a new unknown face away from
-                                // the held face's box is nobody near at their
-                                // place (`who::Held::keeps_away`): held, with
-                                // nothing renewed, followed or carried.
-                                let matched_any = found.is_some() || matched.is_some();
-                                let away = !held
-                                    && who.known.is_some()
-                                    && who.held.keeps_away(
-                                        now,
-                                        matched_any,
-                                        near_id
-                                            .as_deref()
-                                            .zip(near.map(|(_, (face, _))| face.x + face.width / 2.0)),
-                                    );
-                                if away
-                                    && let Some((_, (face, _))) = near
-                                {
-                                    eprintln!("{}", who.held.away_told(face.x + face.width / 2.0));
-                                }
-                                let held = held || away;
-                                if let Some(likeness) = refused {
-                                    eprintln!("{}", lamp_eyes::who::rematch_refused_told(likeness, held));
-                                }
-                                let mut carried = false;
-                                if away {
-                                    // As a check with nobody near: the name
-                                    // and the held mark stay, the 30 s from
-                                    // their last sighting runs on.
-                                    if let Some(known) = who.known.as_mut() {
-                                        known.2 = now;
-                                    }
-                                    if let Some(path) = &arguments.known_file {
-                                        keep_held(path, who, false, near_id.as_deref());
-                                    }
-                                } else if held {
-                                    if let Some(known) = who.known.as_mut() {
-                                        known.2 = now;
-                                    }
-                                    who.held.printed_theirs();
-                                    // Their face on its id: the sticky hold
-                                    // counts from here (T3); another person's
-                                    // first look renews nothing. A look that
-                                    // does not count is theirs (row 5).
-                                    if look != lamp_eyes::who::StickyLook::KeepsHeld {
-                                        who.held.seen_theirs(now);
-                                    }
-                                    // A followed id carried by this print
-                                    // (`who::Held::carry`, #4885).
-                                    carried = who.held.carry(near_id.as_deref());
-                                    if let Some(path) = &arguments.known_file {
-                                        keep_held(path, who, carried, near_id.as_deref());
-                                    }
-                                } else {
-                                    if found.is_some() {
-                                        who.held.matched_print(now, near_id.clone(), &print);
-                                    } else {
-                                        who.held.let_go();
-                                    }
-                                    who.takeover.reset();
-                                    who.known = found;
-                                }
-                                if let Some((alike, same)) = gap_read {
-                                    let alike = alike
-                                        .map_or_else(|| "none".to_owned(), |alike| format!("{alike:.3}"));
-                                    eprintln!(
-                                        "lamp-eyes: known hold: after a gap the near face is {alike} to the last held print (same face at {}): {}",
-                                        lamp_eyes::who::SAME_PERSON,
-                                        lamp_eyes::who::gap_told(same, held, carried, matched_any, away)
-                                    );
-                                }
-                                // A print not the photo's: no longer here
-                                // (`photo::print_is_photos`, #2856).
-                                if who.photo_speaker
-                                    && who.photo_here.as_ref().is_some_and(|(here, ..)| {
-                                        !lamp_eyes::photo::print_is_photos(here, matched.as_deref())
-                                    })
-                                {
-                                    who.photo_here = None;
-                                }
-                                if let Some(name) = matched.clone()
-                                    && let Some(unconfirmed) = who.unconfirmed.as_mut()
-                                {
-                                    // As the lamp sees them, kept beside the
-                                    // photo's on their yes (#2854).
-                                    unconfirmed.saw(&name, print.clone());
-                                    who.photo_seen.retain(|(seen, _)| seen != &name);
-                                    who.photo_seen.push((name.clone(), lamp_ipc::monotonic_us()));
-                                    who.photo_here = Some((name, near_face.clone(), Instant::now()));
-                                }
-                                if who.visits && !held && !rematched {
-                                    let level = familiar(&mut who.people, who.known.as_ref());
-                                    if let Some(bus) = bus_out.as_mut() {
-                                        bus.familiar(level, lamp_ipc::monotonic_us());
-                                    }
-                                }
-                                if let Some(path) = arguments.known_file.as_ref().filter(|_| !held) {
-                                    let name = who.known.as_ref().map(|known| known.0.as_str());
-                                    let id = name.and_then(|name| who.people.id_of(name));
-                                    lamp_eyes::who::keep_found(
-                                        path,
-                                        name,
-                                        id.as_deref(),
-                                        near_id.as_deref(),
-                                        rematched,
-                                    );
-                                }
-                            } else if let Some(unprinted) = who
-                                .known
-                                .is_some()
-                                .then(|| {
-                                    who.held.unprinted(checked, near.is_some(), near_id.as_deref())
-                                })
-                                .filter(|unprinted| *unprinted != lamp_eyes::who::Unprinted::LetGo)
-                            {
-                                // No print, within the hold
-                                // (`LAMP_FACE_FULL_CROP` or
-                                // `LAMP_FACE_KNOWN_HOLD` on): the one known
-                                // stays, as they were, only if nobody is near
-                                // or the near face has their passing id
-                                // (`who::Held::keeps_unprinted`, #3285). With
-                                // `LAMP_FACE_KNOWN_UNSURE` on, any near face
-                                // holds too, and nobody near, but unsure: the
-                                // voice waits for a print before a line is
-                                // theirs (`who::Held::unprinted`, #5738).
-                                if let Some(known) = who.known.as_mut() {
-                                    known.2 = checked;
-                                }
-                                // Their face on its id, unprinted (turned,
-                                // covered): the sticky hold counts from here
-                                // (T3). Nobody near renews nothing.
-                                if near.is_some() && unprinted == lamp_eyes::who::Unprinted::Sure {
-                                    who.held.seen_theirs(checked);
-                                }
-                                if let Some(path) = &arguments.known_file {
-                                    // Unsure: the known file moved aside, so
-                                    // no reader of it sees the name held
-                                    // (`who::hold_unsure`, the Reviewer-lead's
-                                    // P2 on #5743).
-                                    match unprinted {
-                                        lamp_eyes::who::Unprinted::Unsure => {
-                                            lamp_eyes::who::hold_unsure(path)
-                                        }
-                                        _ => {
-                                            // Held, not matched: the mark first
-                                            // (`LAMP_FACE_STICKY`).
-                                            if who.held.is_sticky() {
-                                                lamp_eyes::who::mark_held(path);
-                                            }
-                                            lamp_eyes::who::renew_known(path)
-                                        }
-                                    }
-                                }
                             } else {
-                                // Nobody near: nobody known at the lamp.
-                                if who.held.on() {
-                                    who.held.let_go();
-                                    who.takeover.reset();
-                                    who.known = None;
-                                }
-                                if let Some(path) = &arguments.known_file {
-                                    lamp_eyes::who::keep_known(path, None, None, None);
-                                }
-                                if who.visits
-                                    && let Some(bus) = bus_out.as_mut()
-                                {
-                                    bus.familiar(None, lamp_ipc::monotonic_us());
+                                // Who is held after this check: one library
+                                // function a replay runs too (`identity::check`);
+                                // its side effects are made here.
+                                let decision = lamp_eyes::identity::check(
+                                    &mut lamp_eyes::identity::State {
+                                        people: &who.people,
+                                        recent: &mut who.recent,
+                                        held: &mut who.held,
+                                        takeover: &mut who.takeover,
+                                        known: &mut who.known,
+                                    },
+                                    lamp_eyes::identity::Check {
+                                        print: print.as_deref(),
+                                        near: near.map(|(_, (face, _))| lamp_eyes::identity::Near {
+                                            id: near_id.as_deref(),
+                                            score: face.score,
+                                            center: face.x + face.width / 2.0,
+                                        }),
+                                        now: checked,
+                                        takeover_score: lamp_eyes::who::takeover_score_on(),
+                                    },
+                                    |print| {
+                                        who.unconfirmed
+                                            .as_ref()
+                                            .and_then(|unconfirmed| unconfirmed.here(print))
+                                    },
+                                );
+                                lamp_eyes::record::took(&mut look_record, decision.path().as_str());
+                                match decision {
+                                    lamp_eyes::identity::Decision::Printed(printed) => {
+                                        if let Some(path) = &arguments.known_file {
+                                            if printed.path == lamp_eyes::identity::Path::Away {
+                                                keep_held(path, who, false, near_id.as_deref());
+                                            } else if printed.held {
+                                                keep_held(path, who, printed.carried, near_id.as_deref());
+                                            }
+                                        }
+                                        if let Some(gap) = &printed.gap {
+                                            eprintln!("{gap}");
+                                        }
+                                        matched = printed.matched;
+                                        // A print not the photo's: no longer here
+                                        // (`photo::print_is_photos`, #2856).
+                                        if who.photo_speaker
+                                            && who.photo_here.as_ref().is_some_and(|(here, ..)| {
+                                                !lamp_eyes::photo::print_is_photos(here, matched.as_deref())
+                                            })
+                                        {
+                                            who.photo_here = None;
+                                        }
+                                        if let Some(name) = matched.clone()
+                                            && let Some(unconfirmed) = who.unconfirmed.as_mut()
+                                            && let Some(print) = print.as_ref()
+                                        {
+                                            // As the lamp sees them, kept beside the
+                                            // photo's on their yes (#2854).
+                                            unconfirmed.saw(&name, print.clone());
+                                            who.photo_seen.retain(|(seen, _)| seen != &name);
+                                            who.photo_seen.push((name.clone(), lamp_ipc::monotonic_us()));
+                                            who.photo_here = Some((name, near_face.clone(), Instant::now()));
+                                        }
+                                        if who.visits && !printed.held && !printed.rematched {
+                                            let level = familiar(&mut who.people, who.known.as_ref());
+                                            if let Some(bus) = bus_out.as_mut() {
+                                                bus.familiar(level, lamp_ipc::monotonic_us());
+                                            }
+                                        }
+                                        if let Some(path) = arguments.known_file.as_ref().filter(|_| !printed.held) {
+                                            let name = who.known.as_ref().map(|known| known.0.as_str());
+                                            let id = name.and_then(|name| who.people.id_of(name));
+                                            lamp_eyes::who::keep_found(
+                                                path,
+                                                name,
+                                                id.as_deref(),
+                                                near_id.as_deref(),
+                                                printed.rematched,
+                                            );
+                                        }
+                                    }
+                                    lamp_eyes::identity::Decision::Unprinted(unprinted) => {
+                                        if let Some(path) = &arguments.known_file {
+                                            // Unsure: the known file moved aside, so
+                                            // no reader of it sees the name held
+                                            // (`who::hold_unsure`, the Reviewer-lead's
+                                            // P2 on #5743).
+                                            match unprinted {
+                                                lamp_eyes::who::Unprinted::Unsure => {
+                                                    lamp_eyes::who::hold_unsure(path)
+                                                }
+                                                _ => {
+                                                    // Held, not matched: the mark first
+                                                    // (`LAMP_FACE_STICKY`).
+                                                    if who.held.is_sticky() {
+                                                        lamp_eyes::who::mark_held(path);
+                                                    }
+                                                    lamp_eyes::who::renew_known(path)
+                                                }
+                                            }
+                                        }
+                                    }
+                                    lamp_eyes::identity::Decision::Cleared => {
+                                        if let Some(path) = &arguments.known_file {
+                                            lamp_eyes::who::keep_known(path, None, None, None);
+                                        }
+                                        if who.visits
+                                            && let Some(bus) = bus_out.as_mut()
+                                        {
+                                            bus.familiar(None, lamp_ipc::monotonic_us());
+                                        }
+                                    }
                                 }
                             }
                             // The look forced by a photo yes, on a frame
@@ -4049,6 +3913,14 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     .map_err(|error| error.to_string())
             });
             spent += looked_at.elapsed();
+            // With --record on: the name held after this look, then its line.
+            if let (Some(recorder), Some(mut record)) = (recorder.as_mut(), look_record.take()) {
+                record.known = who
+                    .as_ref()
+                    .and_then(|who| who.known.as_ref().map(|known| known.0.clone()));
+                record.taking = who.as_ref().is_some_and(|who| who.taking.is_some());
+                recorder.finish(record);
+            }
             match found {
                 Ok(face) => {
                     looks += 1;
@@ -4867,6 +4739,21 @@ mod tests {
             Some("--glance-log is /var/lib/lampos-eyes/glance.log, the one place a reset wipes")
         );
         assert_eq!(logged[logged.len() - 1], lamp_eyes::glance_log::PATH);
+        // The recording mode is off unless given, on or off only, once.
+        assert!(!value.record);
+        let recording = [&FULL[..], &["--record", "on"]].concat();
+        assert!(parse(args(&recording)).unwrap().unwrap().record);
+        assert!(
+            !parse(args(&[&FULL[..], &["--record", "off"]].concat()))
+                .unwrap()
+                .unwrap()
+                .record
+        );
+        assert_eq!(
+            parse(args(&[&FULL[..], &["--record", "yes"]].concat())).err(),
+            Some("--record is on or off")
+        );
+        assert!(parse(args(&[&recording[..], &["--record", "on"]].concat())).is_err());
         // The newest frame is kept for the voice service only when asked.
         assert_eq!(value.sight_file, None);
         let seeing = [&FULL[..], &["--sight-file", "/run/lampos-eyes/sight.jpg"]].concat();
@@ -5102,6 +4989,37 @@ mod tests {
         for unit in ["units/lamp-eyes.service", "product/lamp-eyes.service"] {
             assert!(deploy.join(unit).is_file(), "{unit} moved: look for it");
         }
+    }
+
+    /// No file lampOS deploys passes the test flag `--record`: a lamp in use
+    /// never keeps its frames (`lamp_eyes::record`, docs/vision-eval.md).
+    #[test]
+    fn nothing_deployed_passes_record() {
+        let deploy = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy");
+        let (mut folders, mut read) = (vec![deploy.clone()], 0);
+        while let Some(folder) = folders.pop() {
+            for entry in std::fs::read_dir(&folder).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    folders.push(path);
+                    continue;
+                }
+                // Text only, word by word: `--records` is someone else's.
+                if let Ok(text) = std::fs::read_to_string(&path) {
+                    read += 1;
+                    assert!(
+                        !text.split_whitespace().any(|word| word == "--record"),
+                        "{} passes --record",
+                        path.display()
+                    );
+                }
+            }
+        }
+        assert!(read > 0, "nothing read under deploy/");
+        assert!(
+            deploy.join("product/lamp-eyes.service").is_file(),
+            "the eyes' unit moved"
+        );
     }
 
     /// `LAMP_EYES_FAST_STREAM=on` serves the frames at lamp-control's
