@@ -420,3 +420,250 @@ fn tempfile_dir() -> PathBuf {
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
+
+#[test]
+fn the_switch_takes_mesh_only_after_shadow_or_on() {
+    let parse = |value: Option<&str>| Switch::parse(value);
+    let off = Switch {
+        mode: Mode::Off,
+        mesh: false,
+    };
+    assert_eq!(parse(None), Ok(off));
+    assert_eq!(parse(Some("off")), Ok(off));
+    assert_eq!(
+        parse(Some("shadow")),
+        Ok(Switch {
+            mode: Mode::Shadow,
+            mesh: false
+        })
+    );
+    assert_eq!(
+        parse(Some("shadow,mesh")),
+        Ok(Switch {
+            mode: Mode::Shadow,
+            mesh: true
+        })
+    );
+    assert_eq!(
+        parse(Some("on,mesh")),
+        Ok(Switch {
+            mode: Mode::On,
+            mesh: true
+        })
+    );
+    for refused in [
+        "mesh",
+        "off,mesh",
+        "on,mesh,mesh",
+        "on,MESH",
+        "on,",
+        "shadow,faces",
+    ] {
+        assert!(parse(Some(refused)).is_err(), "{refused}");
+    }
+}
+
+/// 478 points' x, y and z, the lips 13 and 14 `gap` apart, the face from
+/// 10 to 152 100 px tall: a `mouth_open` of `gap / 100`.
+fn landmarks(gap: f32, shift: f32) -> Vec<f32> {
+    let mut points = vec![0.0f32; 478 * 3];
+    for (index, point) in points.chunks_exact_mut(3).enumerate() {
+        point[0] = 50.0 + (index % 40) as f32 + shift;
+        point[1] = 60.0 + (index / 40) as f32;
+    }
+    let mut set = |at: usize, x: f32, y: f32| {
+        points[at * 3] = x + shift;
+        points[at * 3 + 1] = y;
+    };
+    set(10, 128.0, 40.0);
+    set(152, 128.0, 140.0);
+    set(13, 128.0, 110.0);
+    set(14, 128.0, 110.0 + gap);
+    points
+}
+
+fn crop() -> Vec<f32> {
+    (0..256 * 256 * 3)
+        .map(|index| (index % 256) as f32 / 255.0)
+        .collect()
+}
+
+#[test]
+fn a_face_under_the_eye_floor_stays_on_the_cpus_mesh_counted() {
+    let asked = Arc::new(AtomicUsize::new(0));
+    let counted = asked.clone();
+    let mut npu = Npu::new(Mode::On, Box::new(|_| unreachable!()), Instant::now()).with_mesh(
+        Box::new(move |_| {
+            counted.fetch_add(1, Ordering::SeqCst);
+            Ok(MeshAnswer {
+                landmarks: landmarks(9.0, 0.0),
+                took: Duration::from_millis(5),
+            })
+        }),
+    );
+    let cpu = landmarks(2.0, 0.0);
+    let small: Result<Vec<f32>, ()> =
+        npu.mesh_landmarks(MESH_LEAST_EYES_PX - 0.1, crop(), |_| Ok(cpu.clone()));
+    assert_eq!(small, Ok(cpu.clone()));
+    assert_eq!(asked.load(Ordering::SeqCst), 0);
+    assert_eq!(npu.mesh_agreement.gated, 1);
+    // At the floor, the NPU's.
+    let at: Result<Vec<f32>, ()> =
+        npu.mesh_landmarks(MESH_LEAST_EYES_PX, crop(), |_| Ok(cpu.clone()));
+    assert_eq!(at, Ok(landmarks(9.0, 0.0)));
+    assert_eq!(
+        (asked.load(Ordering::SeqCst), npu.mesh_agreement.npu_faces),
+        (1, 1)
+    );
+    assert_eq!(MESH_LEAST_EYES_PX, 12.0);
+}
+
+#[test]
+fn without_mesh_the_cpus_mesh_is_used_and_nothing_is_counted() {
+    let mut npu = Npu::new(Mode::On, Box::new(|_| unreachable!()), Instant::now());
+    assert!(!npu.meshes());
+    let cpu = landmarks(2.0, 0.0);
+    let found: Result<Vec<f32>, ()> = npu.mesh_landmarks(30.0, crop(), |_| Ok(cpu.clone()));
+    assert_eq!(found, Ok(cpu));
+    assert_eq!(npu.mesh_agreement, MeshAgreement::default());
+    assert_eq!(
+        npu.mesh_report(Instant::now() + MESH_REPORT_EVERY * 2),
+        None
+    );
+}
+
+#[test]
+fn shadow_mesh_keeps_the_cpus_landmarks_and_reports_drift_and_mouth_each_minute() {
+    let start = Instant::now();
+    let mut npu =
+        Npu::new(Mode::Shadow, Box::new(|_| unreachable!()), start).with_mesh(Box::new(|_| {
+            Ok(MeshAnswer {
+                landmarks: landmarks(3.0, 1.0),
+                took: Duration::from_millis(5),
+            })
+        }));
+    let cpu = landmarks(2.0, 0.0);
+    let found: Result<Vec<f32>, ()> = npu.mesh_landmarks(20.0, crop(), |_| Ok(cpu.clone()));
+    assert_eq!(found, Ok(cpu.clone()));
+    let _: Result<Vec<f32>, ()> = npu.mesh_landmarks(5.0, crop(), |_| Ok(cpu.clone()));
+    let agreement = &npu.mesh_agreement;
+    assert_eq!((agreement.compared, agreement.gated), (1, 1));
+    // Every point one px across, but the lower lip one px lower too.
+    assert!((agreement.drift_max - 2f32.sqrt()).abs() < 1e-5);
+    assert!((agreement.mouth_max - 0.01).abs() < 1e-6);
+    assert_eq!(agreement.mouth_over_half_bar, 1);
+    assert_eq!(npu.mesh_report(start + Duration::from_secs(59)), None);
+    let line = npu.mesh_report(start + MESH_REPORT_EVERY).unwrap();
+    assert!(
+        line.starts_with("LAMP_EYES_NPU=shadow,mesh, last minute: 1 faces compared"),
+        "{line}"
+    );
+    assert!(
+        line.contains(
+            "mouth_open difference mean 0.0100 max 0.0100 (1 at half the speaking bar or more)"
+        ),
+        "{line}"
+    );
+    assert!(
+        line.contains("1 faces under MESH_LEAST_EYES_PX (12 px between the eyes) on the CPU"),
+        "{line}"
+    );
+    assert!(line.contains("NPU p50 5.0 p95 5.0 ms"), "{line}");
+    assert_eq!(npu.mesh_agreement, MeshAgreement::default());
+    assert_eq!(npu.mesh_report(start + MESH_REPORT_EVERY * 2), None);
+}
+
+#[test]
+fn on_mesh_falls_back_to_the_cpu_per_face_on_any_failure() {
+    let start = Instant::now();
+    let replies = Arc::new(Mutex::new(vec![
+        Err(Failure::Failed("late".to_owned())),
+        Err(Failure::Refused("private".to_owned())),
+        Ok(MeshAnswer {
+            landmarks: landmarks(4.0, 0.0),
+            took: Duration::from_millis(4),
+        }),
+    ]));
+    let next = replies.clone();
+    let mut npu = Npu::new(Mode::On, Box::new(|_| unreachable!()), start)
+        .with_mesh(Box::new(move |_| next.lock().unwrap().pop().unwrap()));
+    let cpu = landmarks(2.0, 0.0);
+    let mut face =
+        || -> Result<Vec<f32>, ()> { npu.mesh_landmarks(20.0, crop(), |_| Ok(cpu.clone())) };
+    assert_eq!(face(), Ok(landmarks(4.0, 0.0)), "the NPU's");
+    assert_eq!(face(), Ok(cpu.clone()), "private: the CPU's");
+    assert_eq!(face(), Ok(cpu.clone()), "late: the CPU's");
+    assert_eq!(
+        (npu.mesh_agreement.npu_faces, npu.mesh_agreement.fallbacks),
+        (1, 2)
+    );
+    let line = npu.mesh_report(start + MESH_REPORT_EVERY).unwrap();
+    assert!(
+        line.contains(
+            "1 faces meshed by the NPU, 2 fell back to the CPU (NPU failed: failed 1, private 1)"
+        ),
+        "{line}"
+    );
+}
+
+#[test]
+fn the_mesh_socket_takes_the_crops_bytes_and_its_landmarks_come_back_as_numbers() {
+    let dir = tempfile_dir();
+    let socket = dir.join("faces.sock");
+    let listener = UnixListener::bind(&socket).unwrap();
+    let sent = Arc::new(Mutex::new(Vec::new()));
+    let kept = sent.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let stream = stream.unwrap();
+            let mut reader = BufReader::new(&stream);
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            let asked: Value = serde_json::from_str(line.trim_end()).unwrap();
+            assert_eq!(
+                asked,
+                json!({"op": "mesh", "width": 256, "height": 256, "layout": "rgb_interleaved", "bytes": 196_608})
+            );
+            let mut crop = vec![0u8; 196_608];
+            reader.read_exact(&mut crop).unwrap();
+            kept.lock().unwrap().push(crop);
+            // Each number an eighth of a pixel times its index, at fl 7.
+            let bytes: Vec<u8> = (0..1434i16).flat_map(|n| (n * 16).to_le_bytes()).collect();
+            let mut writer = &stream;
+            writeln!(
+                writer,
+                "{}",
+                json!({"ok": true, "op": "mesh", "tensors": [{"dims": [1, 1434, 1, 1], "format": "i16", "quant": {"dfp": 7}}], "bytes": bytes.len()})
+            )
+            .unwrap();
+            writer.write_all(&bytes).unwrap();
+        }
+    });
+    let crop = crop();
+    let answer = ask_mesh(&socket, &crop, Duration::from_secs(5)).unwrap();
+    assert_eq!(answer.landmarks.len(), 1434);
+    assert_eq!((answer.landmarks[0], answer.landmarks[3]), (0.0, 0.375));
+    assert_eq!(sent.lock().unwrap()[0], crop_bytes(&crop));
+    assert_eq!(crop_bytes(&[0.0, 0.5, 1.0, 1.2]), [0, 128, 255, 255]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn landmarks_of_another_shape_are_refused() {
+    let described = json!([{"dims": [1, 1434, 1, 1], "format": "i16", "quant": {"dfp": 7}}]);
+    let bytes = vec![0u8; 1434 * 2];
+    assert!(landmarks_of(described.as_array().unwrap(), &bytes).is_ok());
+    let wrong = json!([{"dims": [1, 1, 1, 1434], "format": "i16", "quant": {"dfp": 7}}]);
+    assert!(landmarks_of(wrong.as_array().unwrap(), &bytes).is_err());
+    assert!(landmarks_of(described.as_array().unwrap(), &bytes[..100]).is_err());
+    let two = json!([described[0], described[0]]);
+    assert!(landmarks_of(two.as_array().unwrap(), &bytes).is_err());
+    assert!(
+        ask_mesh(
+            Path::new("/nonexistent/faces.sock"),
+            &[0.0; 10],
+            Duration::from_millis(10)
+        )
+        .is_err()
+    );
+}

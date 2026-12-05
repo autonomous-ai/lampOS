@@ -28,6 +28,16 @@
 //! stays a runner that knows no YuNet. The cost is 53,760 bytes back
 //! instead of a few hundred, well under a millisecond on a local socket.
 //!
+//! With `--faces-mesh-model` the same socket also answers `mesh` (#8964):
+//! Face Mesh V2 (the eyes' `--mouth-model`), converted at its 256x256
+//! input, int16 inside, u8 in: [`mesh_ask_line`], then the crop's
+//! [`MESH_BYTES`] bytes as `lamp_eyes::mesh::crop` cuts it (red, green,
+//! blue interleaved, each value times 255, rounded); the answer is the one
+//! landmarks tensor, `[1, 1434, 1, 1]`, 478 points' x, y and z in the
+//! crop's pixels, which the eyes read as the CPU's mesh gives them. Its own
+//! pinned file and its own heat budget (`Config::mesh_each`); the same
+//! peer check, privacy rule, framing and thread as `faces`.
+//!
 //! Only `lamp-eyes.service` run as `lampos` may ask, as the kernel names
 //! the connector (`SO_PEERCRED` and its cgroup); any other is closed
 //! unanswered and counted. Its own heat budget (`Config::each`), apart from
@@ -79,10 +89,73 @@ pub const WAIT: Duration = Duration::from_millis(500);
 /// the watchdog ends the process.
 pub const RUN_DEADLINE: Duration = Duration::from_secs(2);
 
+/// The mesh's op, its converted model and its pin: the hard-calibrated
+/// int16 conversion (`training/npu-yunet/`, mesh), the one with headroom
+/// for small, dim and turned faces.
+pub const MESH_OP: &str = "mesh";
+pub const MESH_MODEL_FILE: &str = "face_mesh_v2_256_int16_hard.nb";
+pub const MESH_MODEL_BYTES: u64 = 2_087_360;
+pub const MESH_MODEL_SHA256: &str =
+    "da9102e9a7227314c8308ae71f9275449a3b390713bc5b265d14e3a3ad5c3352";
+/// The mesh's crop: 256 square, red, green, blue interleaved.
+pub const MESH_SIDE: usize = 256;
+pub const MESH_BYTES: usize = 3 * MESH_SIDE * MESH_SIDE;
+pub const MESH_LAYOUT: &str = "rgb_interleaved";
+/// The mesh's one output, its landmarks.
+pub const MESH_OUTPUTS: usize = 1;
+
 /// The ask's line for a frame of [`FRAME_BYTES`].
 pub fn ask_line() -> Value {
     json!({"op": OP, "width": WIDTH, "height": HEIGHT, "layout": LAYOUT, "bytes": FRAME_BYTES})
 }
+
+/// The ask's line for a mesh crop of [`MESH_BYTES`].
+pub fn mesh_ask_line() -> Value {
+    json!({"op": MESH_OP, "width": MESH_SIDE, "height": MESH_SIDE, "layout": MESH_LAYOUT, "bytes": MESH_BYTES})
+}
+
+/// One op the socket answers: its line's fields, the input its model must
+/// take and how many outputs it gives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Spec {
+    pub op: &'static str,
+    pub width: usize,
+    pub height: usize,
+    pub layout: &'static str,
+    pub bytes: usize,
+    pub input: Input,
+    pub outputs: usize,
+}
+
+/// YuNet's: the eyes' 320x256 picture in planes.
+pub const DETECTOR: Spec = Spec {
+    op: OP,
+    width: WIDTH,
+    height: HEIGHT,
+    layout: LAYOUT,
+    bytes: FRAME_BYTES,
+    input: Input {
+        width: WIDTH,
+        height: HEIGHT,
+        planar: true,
+    },
+    outputs: OUTPUTS,
+};
+
+/// Face Mesh V2's: the eyes' 256 square crop, interleaved.
+pub const MESH: Spec = Spec {
+    op: MESH_OP,
+    width: MESH_SIDE,
+    height: MESH_SIDE,
+    layout: MESH_LAYOUT,
+    bytes: MESH_BYTES,
+    input: Input {
+        width: MESH_SIDE,
+        height: MESH_SIDE,
+        planar: false,
+    },
+    outputs: MESH_OUTPUTS,
+};
 
 /// What `faces` is set to.
 #[derive(Clone, Debug)]
@@ -98,6 +171,13 @@ pub struct Config {
     /// (the tests pin a file of their own).
     pub model_bytes: u64,
     pub model_sha256: String,
+    /// The mesh's own budget at ok, warm and hot: 20, 8 and 2 a second
+    /// (the eyes mesh up to three faces a look, four looks a second).
+    pub mesh_each: [Duration; 3],
+    /// The mesh model's size and SHA-256: [`MESH_MODEL_BYTES`] and
+    /// [`MESH_MODEL_SHA256`].
+    pub mesh_bytes: u64,
+    pub mesh_sha256: String,
 }
 
 impl Default for Config {
@@ -112,25 +192,42 @@ impl Default for Config {
             run_deadline: RUN_DEADLINE,
             model_bytes: MODEL_BYTES,
             model_sha256: MODEL_SHA256.to_owned(),
+            mesh_each: [
+                Duration::from_millis(50),
+                Duration::from_millis(125),
+                Duration::from_millis(500),
+            ],
+            mesh_bytes: MESH_MODEL_BYTES,
+            mesh_sha256: MESH_MODEL_SHA256.to_owned(),
         }
     }
 }
 
 /// The settings `lamp-npu serve` takes for `faces`: both flags or
-/// neither. Neither: no second socket, nothing of this runs.
+/// neither. Neither: no second socket, nothing of this runs. With them,
+/// `--faces-mesh-model` adds `mesh`; alone it is refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
     pub socket: PathBuf,
     pub model: PathBuf,
+    pub mesh_model: Option<PathBuf>,
 }
 
 impl Settings {
-    pub fn from_flags(socket: Option<&str>, model: Option<&str>) -> Result<Option<Self>, String> {
+    pub fn from_flags(
+        socket: Option<&str>,
+        model: Option<&str>,
+        mesh_model: Option<&str>,
+    ) -> Result<Option<Self>, String> {
         match (socket, model) {
-            (None, None) => Ok(None),
+            (None, None) if mesh_model.is_none() => Ok(None),
+            (None, None) => {
+                Err("--faces-mesh-model needs --faces-socket and --faces-model".to_owned())
+            }
             (Some(socket), Some(model)) => Ok(Some(Self {
                 socket: socket.into(),
                 model: model.into(),
+                mesh_model: mesh_model.map(PathBuf::from),
             })),
             _ => Err("--faces-socket and --faces-model go together".to_owned()),
         }
@@ -181,10 +278,13 @@ pub struct Counts {
     pub peers_refused: AtomicU64,
 }
 
-pub struct Faces {
-    config: Config,
+/// One model the socket runs: its op, its file and pin, its budget, and
+/// its net, loaded on the serving thread and kept while the process runs.
+struct Slot {
+    spec: Spec,
     model: PathBuf,
-    backend: Box<dyn Backend>,
+    pin: (u64, String),
+    each: [Duration; 3],
     /// The one net: a run holds this lock, and an ask that finds it held
     /// is `busy`, never queued. Kept while the process runs, and let go
     /// only with it, so VIPLite's `vip_init` and `vip_destroy` pair on the
@@ -195,96 +295,165 @@ pub struct Faces {
     last: Mutex<Option<Instant>>,
     /// A load that failed: why, and when one is tried again.
     failed: Mutex<Option<(String, Instant)>>,
+}
+
+impl Slot {
+    fn new(spec: Spec, model: PathBuf, pin: (u64, String), each: [Duration; 3]) -> Self {
+        Self {
+            spec,
+            model,
+            pin,
+            each,
+            net: Mutex::new(None),
+            last: Mutex::new(None),
+            failed: Mutex::new(None),
+        }
+    }
+}
+
+pub struct Faces {
+    config: Config,
+    backend: Box<dyn Backend>,
+    detector: Slot,
+    mesh: Option<Slot>,
     /// The run or load under way, by the real clock, and its deadline.
     running: Mutex<Option<(Instant, Duration)>>,
     pub counts: Counts,
 }
 
 impl Faces {
+    /// `faces` alone.
     pub fn new(config: Config, model: PathBuf, backend: Box<dyn Backend>) -> Arc<Self> {
+        Self::with_mesh(config, model, None, backend)
+    }
+
+    /// `faces`, and `mesh` with `mesh_model`.
+    pub fn with_mesh(
+        config: Config,
+        model: PathBuf,
+        mesh_model: Option<PathBuf>,
+        backend: Box<dyn Backend>,
+    ) -> Arc<Self> {
+        let detector = Slot::new(
+            DETECTOR,
+            model,
+            (config.model_bytes, config.model_sha256.clone()),
+            config.each,
+        );
+        let mesh = mesh_model.map(|path| {
+            Slot::new(
+                MESH,
+                path,
+                (config.mesh_bytes, config.mesh_sha256.clone()),
+                config.mesh_each,
+            )
+        });
         Arc::new(Self {
             config,
-            model,
             backend,
-            net: Mutex::new(None),
-            last: Mutex::new(None),
-            failed: Mutex::new(None),
+            detector,
+            mesh,
             running: Mutex::new(None),
             counts: Counts::default(),
         })
     }
 
-    /// Loads the model now, if it is not, so the first look does not wait
-    /// for it. What failed, if it did.
+    /// Loads the models now, if they are not, so the first look does not
+    /// wait for them. What failed first, if anything did.
     pub fn preload(&self, now: Instant) -> Result<(), Refused> {
-        let mut net = self.net.lock().expect("net");
-        self.loaded(&mut net, now).map(|_| ())
+        let mut first = Ok(());
+        for slot in std::iter::once(&self.detector).chain(self.mesh.as_ref()) {
+            let mut net = slot.net.lock().expect("net");
+            if let Err(refused) = self.loaded(slot, &mut net, now)
+                && first.is_ok()
+            {
+                first = Err(refused);
+            }
+        }
+        first
     }
 
-    /// The loaded net, loaded now if none: the file checked against the
+    /// The slot's net, loaded now if none: the file checked against the
     /// pin first, at each load.
     fn loaded<'a>(
         &self,
+        slot: &Slot,
         net: &'a mut Option<Box<dyn Net>>,
         now: Instant,
     ) -> Result<&'a mut Box<dyn Net>, Refused> {
+        let op = slot.spec.op;
         if net.is_none() {
-            if let Some((why, retry_at)) = self.failed.lock().expect("failed").clone()
+            if let Some((why, retry_at)) = slot.failed.lock().expect("failed").clone()
                 && now < retry_at
             {
                 return Err(Refused::new(
                     "unavailable",
-                    format!("the faces model is unavailable: {why}"),
+                    format!("the {op} model is unavailable: {why}"),
                     Some(retry_at - now),
                 ));
             }
-            let pinned = check_model(
-                &self.model,
-                self.config.model_bytes,
-                &self.config.model_sha256,
-            );
+            let pinned = check_model(&slot.model, slot.pin.0, &slot.pin.1);
             let loaded = pinned.map_err(LoadError::Failed).and_then(|()| {
                 *self.running.lock().expect("running") =
                     Some((Instant::now(), crate::service::LOAD_DEADLINE));
-                let loaded = self.backend.load(&self.model);
+                let loaded = self.backend.load(&slot.model);
                 *self.running.lock().expect("running") = None;
                 let loaded = loaded?;
                 let input = loaded.input();
-                let want = Input {
-                    width: WIDTH,
-                    height: HEIGHT,
-                    planar: true,
-                };
-                if input != want {
+                if input != slot.spec.input {
                     return Err(LoadError::Failed(format!(
-                        "the model takes {input:?}, not {want:?}"
+                        "the model takes {input:?}, not {:?}",
+                        slot.spec.input
                     )));
                 }
                 Ok(loaded)
             });
             match loaded {
                 Ok(loaded) => {
-                    eprintln!("[lamp-npu] faces model {} loaded", self.model.display());
-                    *self.failed.lock().expect("failed") = None;
+                    eprintln!("[lamp-npu] {op} model {} loaded", slot.model.display());
+                    *slot.failed.lock().expect("failed") = None;
                     *net = Some(loaded);
                 }
                 Err(error) => {
                     let why = error.to_string();
                     eprintln!(
-                        "[lamp-npu] the faces model did not load, again in {} s: {why}",
+                        "[lamp-npu] the {op} model did not load, again in {} s: {why}",
                         self.config.retry.as_secs()
                     );
-                    *self.failed.lock().expect("failed") =
+                    *slot.failed.lock().expect("failed") =
                         Some((why.clone(), now + self.config.retry));
                     return Err(Refused::new(
                         "unavailable",
-                        format!("the faces model is unavailable: {why}"),
+                        format!("the {op} model is unavailable: {why}"),
                         Some(self.config.retry),
                     ));
                 }
             }
         }
         Ok(net.as_mut().expect("loaded above"))
+    }
+
+    /// The slot an ask's line names, with the frame bytes it takes, or why
+    /// it is refused.
+    fn slot_for(&self, asked: &Value) -> Result<&Slot, Refused> {
+        let slot = match asked["op"].as_str() {
+            Some(OP) => &self.detector,
+            Some(MESH_OP) => self.mesh.as_ref().ok_or_else(|| {
+                Refused::new(
+                    "bad_request",
+                    "mesh: not served here (no --faces-mesh-model)",
+                    None,
+                )
+            })?,
+            _ => return Err(Refused::new("bad_request", "op: faces or mesh", None)),
+        };
+        check_ask(asked, &slot.spec)?;
+        Ok(slot)
+    }
+
+    /// The frame bytes an ask's line says follow it, once its line passes.
+    pub fn frame_bytes(&self, asked: &Value) -> Result<usize, Refused> {
+        self.slot_for(asked).map(|slot| slot.spec.bytes)
     }
 
     /// The answer to one ask: its line, already read and parsed, and its
@@ -300,20 +469,24 @@ impl Faces {
         if first.private {
             return Err(private());
         }
-        check_ask(asked)?;
-        if frame.len() != FRAME_BYTES {
+        let slot = self.slot_for(asked)?;
+        if frame.len() != slot.spec.bytes {
             return Err(Refused::new(
                 "bad_request",
-                format!("the frame is {} bytes, not {FRAME_BYTES}", frame.len()),
+                format!(
+                    "the frame is {} bytes, not {}",
+                    frame.len(),
+                    slot.spec.bytes
+                ),
                 None,
             ));
         }
-        let each = self.config.each[match first.heat {
+        let each = slot.each[match first.heat {
             HeatLevel::Ok => 0,
             HeatLevel::Warm => 1,
             HeatLevel::Hot => 2,
         }];
-        let mut net = match self.net.try_lock() {
+        let mut net = match slot.net.try_lock() {
             Ok(net) => net,
             Err(TryLockError::WouldBlock) => {
                 return Err(Refused::new(
@@ -325,7 +498,7 @@ impl Faces {
             Err(TryLockError::Poisoned(_)) => panic!("net"),
         };
         {
-            let mut last = self.last.lock().expect("last");
+            let mut last = slot.last.lock().expect("last");
             if let Some(at) = *last
                 && now < at + each
             {
@@ -337,17 +510,21 @@ impl Faces {
             }
             *last = Some(now);
         }
-        let loaded = self.loaded(&mut net, now)?;
+        let loaded = self.loaded(slot, &mut net, now)?;
         *self.running.lock().expect("running") = Some((Instant::now(), self.config.run_deadline));
         let run = loaded.run(frame);
         *self.running.lock().expect("running") = None;
         let (outputs, ms) =
             run.map_err(|why| Refused::new("unavailable", why, Some(self.config.retry)))?;
         drop(net);
-        if outputs.len() != OUTPUTS {
+        if outputs.len() != slot.spec.outputs {
             return Err(Refused::new(
                 "unavailable",
-                format!("the model gave {} outputs, not {OUTPUTS}", outputs.len()),
+                format!(
+                    "the model gave {} outputs, not {}",
+                    outputs.len(),
+                    slot.spec.outputs
+                ),
                 None,
             ));
         }
@@ -359,8 +536,8 @@ impl Faces {
         Ok(Answer {
             line: json!({
                 "ok": true,
-                "op": OP,
-                "model": &self.config.model_sha256[..self.config.model_sha256.len().min(12)],
+                "op": slot.spec.op,
+                "model": &slot.pin.1[..slot.pin.1.len().min(12)],
                 "ms": {"input": round2(ms.input), "npu": round2(ms.npu)},
                 "tensors": tensors,
                 "bytes": bytes.len(),
@@ -383,19 +560,22 @@ fn private() -> Refused {
 }
 
 /// The ask's line must name this op, this frame and this layout.
-fn check_ask(asked: &Value) -> Result<(), Refused> {
-    let bad = |why: &str| Err(Refused::new("bad_request", why, None));
-    if asked["op"] != OP {
-        return bad("op: faces");
+fn check_ask(asked: &Value, spec: &Spec) -> Result<(), Refused> {
+    let bad = |why: String| Err(Refused::new("bad_request", why, None));
+    if asked["op"] != spec.op {
+        return bad(format!("op: {}", spec.op));
     }
-    if asked["width"] != WIDTH || asked["height"] != HEIGHT {
-        return bad("width and height: 320 and 256");
+    if asked["width"] != spec.width || asked["height"] != spec.height {
+        return bad(format!(
+            "width and height: {} and {}",
+            spec.width, spec.height
+        ));
     }
-    if asked["layout"] != LAYOUT {
-        return bad("layout: bgr_planar");
+    if asked["layout"] != spec.layout {
+        return bad(format!("layout: {}", spec.layout));
     }
-    if asked["bytes"] != FRAME_BYTES {
-        return bad("bytes: 245760");
+    if asked["bytes"] != spec.bytes {
+        return bad(format!("bytes: {}", spec.bytes));
     }
     Ok(())
 }
@@ -517,10 +697,10 @@ fn one(stream: &UnixStream, faces: &Faces, conditions: &dyn Fn() -> Conditions, 
     }
     let answer = match serde_json::from_str::<Value>(line.trim_end()) {
         Err(_) => Err(Refused::new("bad_request", "not one JSON object", None)),
-        Ok(asked) => match check_ask(&asked) {
+        Ok(asked) => match faces.frame_bytes(&asked) {
             Err(refused) => Err(refused),
-            Ok(()) => {
-                let mut frame = vec![0u8; FRAME_BYTES];
+            Ok(bytes) => {
+                let mut frame = vec![0u8; bytes];
                 if reader.read_exact(&mut frame).is_err() {
                     return;
                 }

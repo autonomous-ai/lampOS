@@ -173,3 +173,71 @@ made into input as the eyes make it. They never left that Mac and that lamp.
   model pinned. If YuNet is converted again, give that output fl 13.
 
 The EVAL is on #8964.
+
+## The face mesh (`mesh`)
+
+The same host and toolkit also convert Face Mesh V2
+(`face_mesh_v2.onnx`, the eyes' `--mouth-model`, 4,915,552 bytes, SHA-256
+`09d24504…131a`, Apache-2.0). Run `convert_mesh.sh` and then
+`convert_mesh_hard.sh`, both after `convert_yunet.sh`, which makes the work
+dir, the venv and the container:
+
+```sh
+training/npu-yunet/convert_mesh.sh <work dir> face_mesh_v2.onnx face_detection_yunet_2023mar.onnx <faces dir> <backgrounds dir>
+training/npu-yunet/convert_mesh_hard.sh <work dir> face_detection_yunet_2023mar.onnx <faces dir> <backgrounds dir>
+```
+
+- **The cut** (`cut_mesh.py`):
+  - The batch is fixed at 1.
+  - The first op, a Transpose from NHWC to NCHW, is left out, so the input
+    is `[1, 3, 256, 256]`. ACUITY's RGB pre-process node needs planes
+    behind it, and it makes them from the u8 crop the eyes send interleaved.
+  - Only the landmarks head is kept, `[1, 1434, 1, 1]`. The face-presence
+    and score heads are dropped; the eyes never read them.
+  - What is left: Conv 104, PRelu 69, Add 34, MaxPool 6 and Pad 3.
+  - Checked against the original: difference 0.
+- **The crops** (`make_mesh_set.py`, `mesh_common.py`) are cut as
+  `lamp_eyes::mesh::crop` cuts them: turned to the eye line, the box widened
+  by a quarter, bilinear, 256 square. The Python port matches the eyes'
+  Rust to 1.4e-5. They come from `make_set.py`'s pictures, with faces found
+  by the float YuNet.
+- **The hard crops** (`make_hard_set.py`) are the conditions a real session
+  met that the plain crops lacked:
+  - small faces (5–14 % of the rows);
+  - dim frames (0.08–0.35 of the light, then sensor noise);
+  - faces tilted down 20–45° or turned 30–60° (a perspective warp);
+  - partly covered faces;
+  - blurred frames.
+
+  171 of them are added to the 304 plain crops.
+- **The model.** int16 dynamic fixed point, `--algorithm normal`:
+  `face_mesh_v2_256_int16_hard.nb`, 2,087,360 bytes, SHA-256
+  `da9102e9a7227314c8308ae71f9275449a3b390713bc5b265d14e3a3ad5c3352`, pinned
+  by `lamp_npu::faces`.
+  - **Input:** u8 `[1, 256, 256, 3]`, the crop × 255, rounded.
+  - **Output:** int16 at fl 7.
+  - **uint8 (per-tensor):** puts landmarks 21 px off on average, so it is
+    not used.
+- **Checked** against the float ONNX on each crop's own floats:
+  - **The simulator,** on 132 held-out plain crops: landmarks 0.17 px mean
+    and 0.42 p95; `mouth_open` within 0.006.
+  - **lamp-6baf** (`vpm_run`, 252 crops from a recorded session, made with
+    the eyes' own crop code): 4.5 ms p50.
+    - **Faces with eyes 12 px or more apart** in the picture: 0.15 px mean,
+      0.33 p95, and `mouth_open` within 0.0036.
+    - **All faces:** 0.79 px mean and 3.1 p95 (0.98 and 4.2 before the
+      hard crops).
+- **Why the eyes gate at 12 px.** `emulate_dfp.py` emulates ACUITY's int16
+  in onnxruntime from a `.quantize` table. It runs on the Mac, so a person's
+  crops never leave it, and it reproduced lamp-6baf's errors to within a few
+  percent.
+  - **The u8 input** accounts for about two thirds of the error on the
+    smaller faces: the float model given the rounded bytes alone is
+    0.64 px mean.
+  - **The six saturating tensors** account for the rest. The hard crops
+    widened four of them.
+  - **The CPU's mesh is unstable there too.** For one level of camera
+    noise, the float model moves its own landmarks by more than the NPU
+    does (p95 5–11 px in the dim and head-down steps).
+  - **Neither path can be trusted for those faces, so** the eyes keep faces
+    under 12 px on the CPU's mesh.

@@ -8,6 +8,7 @@ dataset list. The input dump is checked against the picture's own .npy, so a
 reordered or channel-swapped feed is caught.
 
 Usage: acuity_run.py <inference dir> <dataset.txt> <host prefix for /work> <out dir>
+       [--outputs a,b] [--input-scale S]
 """
 import glob
 import os
@@ -26,7 +27,22 @@ def read(path):
 
 
 def main():
-    inf, dataset, prefix, out = sys.argv[1:5]
+    """Options after the four paths: `--outputs a,b` (default YuNet's
+    twelve) and `--input-scale S` (the input dump is the picture's .npy
+    times S, the input meta's scale: 1/255 for the mesh)."""
+    global OUTPUTS
+    args = sys.argv[1:]
+    inf, dataset, prefix, out = args[:4]
+    scale = 1.0
+    rest = args[4:]
+    while rest:
+        flag, value, rest = rest[0], rest[1], rest[2:]
+        if flag == "--outputs":
+            OUTPUTS = value.split(",")
+        elif flag == "--input-scale":
+            scale = float(value)
+        else:
+            sys.exit(f"unknown {flag}")
     os.makedirs(out, exist_ok=True)
     lines = [l.strip() for l in open(dataset) if l.strip()]
     worst_input = 0.0
@@ -42,8 +58,8 @@ def main():
                   if not p.endswith(".qnt.tensor")]
         if inputs:
             fed = read(inputs[0])
-            want = np.load(line.replace("/work", prefix, 1)).reshape(fed.shape)
-            worst_input = max(worst_input, float(np.abs(fed - want).max()))
+            want = np.load(line.replace("/work", prefix, 1)).reshape(fed.shape) * scale
+            worst_input = max(worst_input, float(np.abs(fed - want).max()) / scale)
         stem = os.path.splitext(os.path.basename(line))[0]
         np.savez(os.path.join(out, stem + ".npz"), **arrays)
     print(f"{len(lines)} pictures; worst input difference from the .npy fed: {worst_input:g}")
