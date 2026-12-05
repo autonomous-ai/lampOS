@@ -16396,7 +16396,9 @@ fn legacy_exchange(
         Some(_) => bounded_exchange_scoped(socket, line, budget, lease),
         None => {
             let answer =
-                crate::tools::exchange(socket, &crate::history_forget::asking(line), budget)?;
+                crate::tools::exchange(socket, &crate::history_forget::asking(line), budget);
+            log_lookup(line, answer.as_ref());
+            let answer = answer?;
             // `LAMP_HISTORY_FORGET` (#7771), as [`exchange_guarded`].
             crate::history_forget::answered(socket, line, &answer);
             Some(answer)
@@ -16472,6 +16474,70 @@ pub(crate) fn bounded_exchange_guarded(
 }
 
 fn exchange_guarded(
+    socket: &Path,
+    line: &Value,
+    budget: Duration,
+    lease: Option<&crate::memory_scope::ScopeLease>,
+    most: usize,
+    guard: Option<&dyn Fn() -> bool>,
+) -> Option<Value> {
+    let answer = exchange_unlogged(socket, line, budget, lease, most, guard);
+    log_lookup(line, answer.as_ref());
+    answer
+}
+
+/// Where the voice reads whether each memory lookup is journalled
+/// ([`lookup_line`], #9390): `on`. Off unless set, for debugging only: the
+/// line holds the words asked for, never an entry's text.
+pub const LOOKUP_DEBUG_ENVIRONMENT: &str = "LAMP_MEMORY_LOOKUP_DEBUG";
+
+/// [`lookup_line`] journalled, with [`LOOKUP_DEBUG_ENVIRONMENT`] on.
+fn log_lookup(line: &Value, answer: Option<&Value>) {
+    if std::env::var(LOOKUP_DEBUG_ENVIRONMENT).ok().as_deref() == Some("on")
+        && let Some(logged) = lookup_line(line, answer)
+    {
+        eprintln!("lamp-voice provider: {logged}");
+    }
+}
+
+/// One memory lookup (a `search` or a `recall`: a turn's hits, the recall
+/// tool, a don't-know's search) as a journal line: its op, whose scope
+/// (theirs or the room's, never a person id), the words asked for, the
+/// limit, and the entry ids answered in the memory's rank order. Ids only,
+/// never an entry's text: entries are customer words. `None` for any
+/// other op.
+fn lookup_line(line: &Value, answer: Option<&Value>) -> Option<String> {
+    let op = line["op"]
+        .as_str()
+        .filter(|op| matches!(*op, "search" | "recall"))?;
+    let scope = if line["person"].is_string() {
+        "theirs"
+    } else {
+        "room"
+    };
+    let query = line["query"].as_str().unwrap_or("");
+    let limit = line["limit"]
+        .as_u64()
+        .map_or_else(|| "-".to_owned(), |limit| limit.to_string());
+    let ids = match answer {
+        None => "none (no answer)".to_owned(),
+        Some(answer) if answer["ok"] != true => "none (not ok)".to_owned(),
+        Some(answer) => format!(
+            "{:?}",
+            answer["entries"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|entry| entry["id"].as_u64())
+                .collect::<Vec<_>>()
+        ),
+    };
+    Some(format!(
+        "memory lookup op={op} scope={scope} query={query:?} limit={limit} ids={ids}"
+    ))
+}
+
+fn exchange_unlogged(
     socket: &Path,
     line: &Value,
     budget: Duration,
@@ -21233,6 +21299,32 @@ mod tests {
             pick_forget(&call(FORGET, json!({})), Some(said), &Recent::default()),
             ForgetPick::Named("address".into())
         );
+    }
+
+    /// A memory lookup's journal line (#9390) holds its op, scope, words
+    /// asked for, limit and the answered ids in rank order, never an
+    /// entry's text; other ops log nothing.
+    #[test]
+    fn a_lookup_is_logged_with_ids_and_no_entry_text() {
+        let search = json!({"op":"search","person":"p-1","query":"gecko food","limit":8});
+        let answer = json!({"ok":true,"entries":[
+            {"id":42,"kind":"exchange","heard":"she only eats crickets","said":"noted"},
+            {"id":7,"kind":"kept","text":"a leopard gecko named Noodle"}
+        ]});
+        let logged = lookup_line(&search, Some(&answer)).unwrap();
+        assert_eq!(
+            logged,
+            "memory lookup op=search scope=theirs query=\"gecko food\" limit=8 ids=[42, 7]"
+        );
+        for text in ["crickets", "noted", "Noodle", "leopard"] {
+            assert!(!logged.contains(text), "{text} in {logged}");
+        }
+        let recall = json!({"op":"recall","query":null,"day":"2026-10-12"});
+        assert_eq!(
+            lookup_line(&recall, None).unwrap(),
+            "memory lookup op=recall scope=room query=\"\" limit=- ids=none (no answer)"
+        );
+        assert_eq!(lookup_line(&json!({"op":"kept"}), Some(&answer)), None);
     }
 
     /// A forget's arguments are journalled with ids and counts only, never
