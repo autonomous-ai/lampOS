@@ -6791,7 +6791,10 @@ fn run_for_guarded(
     let Some(answer) = answer else {
         return (gone(), false);
     };
-    let told = answer_for(&call.name, &answer, now, zone, person);
+    let mut told = answer_for(&call.name, &answer, now, zone, person);
+    if let Some(told) = told.as_mut() {
+        fit_found::<u64>(told, None);
+    }
     if call.name == FORGET && answered_nothing_there(&answer) {
         nothing_in_scope();
     }
@@ -12928,12 +12931,13 @@ impl DaysClient {
                 vec![],
             )
         } else if call.name == RECALL {
-            let Some(result) = deadline
+            let Some(mut result) = deadline
                 .checked_sub(started.elapsed())
                 .and_then(|left| self.recall(&request, person, left, now, zone, lease))
             else {
                 return (gone(), false);
             };
+            fit_found(&mut result.0, Some(&mut result.1));
             result
         } else {
             // A forget reaches what is queued and held: nothing made before
@@ -15269,6 +15273,31 @@ fn bounded_span(request: &Value, theirs: &Value, room: Option<Option<&Value>>) -
             (Some(theirs), Some(room)) => theirs || room,
             _ => count(theirs) + count(room) >= recall_entries(),
         },
+    }
+}
+
+/// A recall's answer cut to what one tool answer carries
+/// ([`crate::tools::sendable`]): its last, lowest-ranked `found` items left
+/// out, each with its id in `ids` (in step with `found`, as the told lines'
+/// links read them), until it fits. One item is always left, so an answer
+/// that does not fit even so stays too long and is not told; nor is one
+/// whose `ids` are not in step. An answer that fits is as it was.
+fn fit_found<T>(told: &mut Value, mut ids: Option<&mut Vec<T>>) {
+    while !crate::tools::sendable(told) {
+        let Some(found) = told
+            .get_mut("found")
+            .and_then(Value::as_array_mut)
+            .filter(|found| found.len() > 1)
+        else {
+            return;
+        };
+        if ids.as_ref().is_some_and(|ids| ids.len() != found.len()) {
+            return;
+        }
+        found.pop();
+        if let Some(ids) = ids.as_mut() {
+            ids.pop();
+        }
     }
 }
 
@@ -30053,6 +30082,50 @@ mod tests {
         let read = served.join().unwrap();
         assert_eq!(read[0]["stem"], true);
         assert_eq!(read[0]["limit"], RECALL_STEM_ENTRIES);
+        drop(client);
+        std::fs::remove_file(&socket).unwrap();
+    }
+
+    /// A recall whose answer is over what one tool answer carries is told
+    /// its first items that fit, with their ids in step, never "my memory
+    /// is not answering" (10 long dated kept things, the stem switch on).
+    #[test]
+    fn a_recall_over_a_tool_answer_is_told_the_items_that_fit() {
+        let (socket, served) = memory_within("fit-found", 1, |request| {
+            let entries: Vec<Value> = (1..=10u64)
+                .map(|id| {
+                    json!({"kind":"kept","id":id,"at_unix_ms":NOW - id * DAY,"on":"2026-12-24",
+                    "text":format!("{id}: the boat trip {}", "with the whole family ".repeat(12))})
+                })
+                .collect();
+            match request["op"].as_str() {
+                Some("search") => json!({"ok":true,"entries":entries}),
+                _ => json!({"ok":false}),
+            }
+        });
+        let client = DaysClient::new(socket.clone()).unwrap();
+        client.replaces.store(true, Ordering::Release);
+        set_recall_stem_for_test(true);
+        let (told, answered) = client.run_at(
+            &call(RECALL, json!({"about":"boat trip"})),
+            crate::tools::ASK_DEADLINE,
+            NOW,
+            Some(&EAST),
+            None,
+        );
+        set_recall_stem_for_test(false);
+        assert!(answered, "{told}");
+        assert!(crate::tools::sendable(&told), "{}", told.to_string().len());
+        let found = told["found"].as_array().unwrap();
+        assert!((1..10).contains(&found.len()), "{}", found.len());
+        let shown: Vec<_> = found
+            .iter()
+            .map(|item| (None, item["source_id"].as_u64().unwrap()))
+            .collect();
+        let given = client.context.lock().unwrap().last_given.clone().unwrap().0;
+        assert_eq!(given, shown);
+        assert_eq!(shown[0], (None, 1));
+        served.join().unwrap();
         drop(client);
         std::fs::remove_file(&socket).unwrap();
     }
