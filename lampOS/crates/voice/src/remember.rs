@@ -9885,6 +9885,9 @@ pub const HITS_WITHIN: Duration = Duration::from_millis(60);
 /// start, not in what the kept list left of [`HITS_WITHIN`]: on 5 Dec's
 /// corpus the kept list alone took up to 33 ms (p95 19) and 56 of Finn's
 /// 221 turns hit the shared 60 ms. Worst case a turn waits 60 + 2 x 60 ms.
+/// The memory answers one client at a time (#9393's P2), so an own search
+/// cut at 60 ms can still hold it and the room's then queues and is cut
+/// too: `journal_cut=2` may be one slow search.
 /// ponytail: a fixed bound; tune from the journal's `journal_cut`.
 pub const HITS_TOLD_SEARCH_WITHIN: Duration = Duration::from_millis(60);
 /// At most this many things told on a turn, each cut to [`HIT_CHARS`].
@@ -10164,7 +10167,9 @@ pub fn hits_note(
 pub struct HitsCount {
     pub told: usize,
     pub bytes: usize,
-    /// Searches let go past their bound (#9390 nudge): journal lines only.
+    /// Searches with no answer once their bound had passed (#9390 nudge;
+    /// a fast failure, a refused connect or a bad answer, is not one):
+    /// journal lines only.
     pub cut: usize,
 }
 
@@ -10590,15 +10595,34 @@ fn hits_with_journal(
             left()
         }
     };
+    // A search (stemmed, the conversation going on left out:
+    // [`send_with_stem`]) and whether it was cut: no answer once its bound
+    // had passed. An older memory's second ask shares the same bound.
+    let timed = |line: &Value, current: &Current| {
+        let Some(within) = bound() else {
+            return (None, true);
+        };
+        let asked = Instant::now();
+        let answer = send_with_stem(line, current, |line| {
+            let rest = within
+                .checked_sub(asked.elapsed())
+                .filter(|rest| !rest.is_zero())?;
+            bounded_exchange_up_to(socket, line, rest, HITS_ANSWER_BYTES)
+        });
+        let cut = answer.is_none() && asked.elapsed() >= within;
+        (answer, cut)
+    };
     let mut cut = 0;
-    let journal = bound().filter(|_| person.is_some()).and_then(|left| {
-        send_with_stem(
+    let journal = if person.is_none() {
+        None
+    } else {
+        let (answer, late) = timed(
             &for_person(search.clone(), person),
             &(person.map(str::to_owned), thread.to_vec()),
-            |line| bounded_exchange_up_to(socket, line, left, HITS_ANSWER_BYTES),
-        )
-    });
-    cut += usize::from(person.is_some() && journal.is_none());
+        );
+        cut += usize::from(late);
+        answer
+    };
     let (told, texts, count) = match kept {
         Some((told, texts, count)) => (Some(told), texts, count),
         None => (None, vec![], HitsCount::default()),
@@ -10623,12 +10647,8 @@ fn hits_with_journal(
     // switch, for someone known).
     let room_answer = match (room, person) {
         (Some(room_thread), Some(_)) if own < HITS_JOURNAL => {
-            let answer = bound().and_then(|left| {
-                send_with_stem(&search, &(None, room_thread.to_vec()), |line| {
-                    bounded_exchange_up_to(socket, line, left, HITS_ANSWER_BYTES)
-                })
-            });
-            cut += usize::from(answer.is_none());
+            let (answer, late) = timed(&search, &(None, room_thread.to_vec()));
+            cut += usize::from(late);
             answer
         }
         _ => None,
@@ -33926,6 +33946,15 @@ mod tests {
             " journal_told=0 journal_bytes_told=0 journal_cut=1"
         );
         assert!(took < Duration::from_millis(180), "{took:?}");
+        // A fast failure (nobody listening) is no cut.
+        let gone =
+            std::env::temp_dir().join(format!("lamp-remember-none-{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&gone);
+        let (_, failed) = hits_with_journal(&gone, Some("p-1"), heard, NOW, None, &[], None);
+        assert_eq!(
+            hits_journal_counts(Some(failed)),
+            " journal_told=0 journal_bytes_told=0 journal_cut=0"
+        );
         set_hits_told_for_test(false);
         assert_eq!(
             hits_journal_counts(Some(journal)),

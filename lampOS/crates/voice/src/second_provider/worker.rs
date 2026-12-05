@@ -4613,7 +4613,9 @@ pub fn serve(
     // A reply that opens with a don't-know on a line about the person
     // (`LAMP_MEMORY_DONT_KNOW_RECALLS`, task C57, Days only): their own kept
     // things that share the line's words, read as memory's hits read them
-    // and within the same bound, only when the request's own scope names a
+    // and within the same bound (with `LAMP_MEMORY_HITS_TOLD`, the reply's
+    // first sentence held up to 120 ms: 60 kept + 60 their own search, no
+    // room's, #9390), only when the request's own scope names a
     // person ([`dont_know_whose`]). Never the room's, and never by the face
     // in view alone.
     match (crate::dont_know::on(), dont_know_socket) {
