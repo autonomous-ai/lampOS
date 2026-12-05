@@ -3122,6 +3122,8 @@ pub struct RecognitionMeasures {
     pub score: Option<f32>,
     /// How long the print took, in ms; `None` with none read.
     pub print_ms: Option<u128>,
+    /// The way the check went (`identity::Path`), said once it has decided.
+    pub path: Option<&'static str>,
 }
 
 /// The eyes' recognition line, for the journal: the measures, never a name.
@@ -3130,7 +3132,7 @@ pub fn recognition_told(measures: &RecognitionMeasures) -> String {
         value.map_or_else(|| "none".to_owned(), |value| format!("{value:.places$}"))
     };
     format!(
-        "lamp-eyes: recognition best {} height {:.3} (near at {NEAR_ENOUGH}, same at {SAME_PERSON}) second {} eyes {} px turned {} deg score {} print {} ms",
+        "lamp-eyes: recognition best {} height {:.3} (near at {NEAR_ENOUGH}, same at {SAME_PERSON}) second {} eyes {} px turned {} deg score {} print {} ms path {}",
         number(measures.best, 3),
         measures.tallest,
         number(measures.second, 3),
@@ -3140,6 +3142,7 @@ pub fn recognition_told(measures: &RecognitionMeasures) -> String {
         measures
             .print_ms
             .map_or_else(|| "none".to_owned(), |ms| ms.to_string()),
+        measures.path.unwrap_or("none"),
     )
 }
 
@@ -8030,14 +8033,15 @@ mod tests {
             turned_deg: Some(-12.4),
             score: Some(0.91),
             print_ms: Some(152),
+            path: Some("held"),
         });
         assert_eq!(
             line,
-            "lamp-eyes: recognition best 0.341 height 0.200 (near at 0.1, same at 0.363) second 0.120 eyes 14.2 px turned -12 deg score 0.91 print 152 ms"
+            "lamp-eyes: recognition best 0.341 height 0.200 (near at 0.1, same at 0.363) second 0.120 eyes 14.2 px turned -12 deg score 0.91 print 152 ms path held"
         );
         let none = recognition_told(&RecognitionMeasures::default());
         assert!(
-            none.contains("best none") && none.contains("print none ms"),
+            none.contains("best none") && none.contains("print none ms path none"),
             "{none}"
         );
         // Nothing in it but words of its own and numbers.
@@ -8061,7 +8065,9 @@ mod tests {
                         "deg",
                         "score",
                         "print",
-                        "ms"
+                        "ms",
+                        "path",
+                        "held"
                     ]
                     .contains(&word),
                 "{word}"
