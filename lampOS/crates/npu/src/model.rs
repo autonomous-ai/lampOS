@@ -21,6 +21,10 @@
 //!
 //! What is kept is checked again, signature and SHA-256, every time it is
 //! loaded: a file changed on the disk is removed and never run.
+//!
+//! `pose`'s model comes so, and the eyes' two (`faces` and `mesh`,
+//! `crate::faces`, #8964), each in its own op's folder, with that build's
+//! pin on top: only the model of the pinned size and SHA-256 is fetched.
 use lamp_update::fetch::{Channel, Fetch};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -52,9 +56,9 @@ pub struct ModelManifest {
     /// The model's own id and version, said in `status` (e.g.
     /// `movenet-lightning-4`).
     pub id: String,
-    /// The op it answers: `pose`.
+    /// The op it answers: `pose`, or the eyes' `faces` or `mesh`.
     pub op: String,
-    /// How its outputs are read (`crate::head::HEADS`).
+    /// How its outputs are read ([`heads_for`] its op).
     pub head: String,
     /// The NPU it was converted for (`VIP9000NANODI_PID0X1000003B` on the
     /// A733).
@@ -109,11 +113,12 @@ impl ModelManifest {
         if self.op != op {
             return Err(format!("{MANIFEST}: a model for {:?}, not {op:?}", self.op));
         }
-        if !crate::head::HEADS.contains(&self.head.as_str()) {
+        let heads = heads_for(op);
+        if !heads.contains(&self.head.as_str()) {
             return Err(format!(
-                "{MANIFEST}: head {:?} is not one this lamp reads ({})",
+                "{MANIFEST}: head {:?} is not one this lamp reads for {op:?} ({})",
                 self.head,
-                crate::head::HEADS.join(", ")
+                heads.join(", ")
             ));
         }
         if self.board != board {
@@ -135,6 +140,18 @@ impl ModelManifest {
             return Err(format!("{MANIFEST}: sha256 is not 64 lowercase hex"));
         }
         Ok(())
+    }
+}
+
+/// The heads this build reads for `op`: `pose`'s ([`crate::head::HEADS`]),
+/// and the eyes' two (`faces`, `mesh`, #8964), whose raw outputs the eyes
+/// decode; none for any other op.
+pub fn heads_for(op: &str) -> &'static [&'static str] {
+    match op {
+        crate::service::POSE => &crate::head::HEADS,
+        crate::faces::OP => &[crate::faces::HEAD],
+        crate::faces::MESH_OP => &[crate::faces::MESH_HEAD],
+        _ => &[],
     }
 }
 
