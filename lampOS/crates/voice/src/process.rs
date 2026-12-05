@@ -1886,6 +1886,10 @@ fn worker_command(
             role,
             var(crate::remember::dates::ENVIRONMENT).as_deref(),
         ))
+        .envs(told_dates_worker_environment(
+            role,
+            var(crate::remember::dates::TOLD_ENVIRONMENT).as_deref(),
+        ))
         .envs(memory_stable_id_worker_environment(
             role,
             var(lamp_msgs::known::ENVIRONMENT).as_deref(),
@@ -2886,6 +2890,17 @@ fn keep_dates_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::remember::dates::ENVIRONMENT, "on"))
+}
+
+// A told line's relative day words dated as recall reads it back, passed
+// the same narrow way: the exact `on`, to the two routes that run `recall`
+// (each reads it in `remember::start`).
+fn told_dates_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::remember::dates::TOLD_ENVIRONMENT, "on"))
 }
 
 // Memory keyed on the eyes' stable id (#2176), passed the same narrow way:
@@ -4302,6 +4317,10 @@ mod tests {
                 ["provider", "second"].as_slice(),
             ),
             (
+                crate::remember::dates::TOLD_ENVIRONMENT,
+                ["provider", "second"].as_slice(),
+            ),
+            (
                 lamp_msgs::known::ENVIRONMENT,
                 ["provider", "second"].as_slice(),
             ),
@@ -5451,6 +5470,7 @@ mod tests {
                     crate::remember::REPLACES_ENVIRONMENT,
                     crate::remember::FORGET_ASKS_ENVIRONMENT,
                     crate::remember::dates::ENVIRONMENT,
+                    crate::remember::dates::TOLD_ENVIRONMENT,
                     lamp_msgs::known::ENVIRONMENT,
                     crate::early_words::ENVIRONMENT,
                     crate::follows_face::ENVIRONMENT,
@@ -5790,6 +5810,7 @@ mod tests {
                     "LAMP_SCHEDULE_DELIVERY_DIR=/var/lib/lampOS/voice/delivery",
                     "LAMP_SERVICES_TOLD=on",
                     "LAMP_TASKS_TOLD=/var/lib/lampOS/voice/tasks-told",
+                    "LAMP_TOLD_DATES=on",
                 ],
             ),
             (
@@ -6061,6 +6082,7 @@ mod tests {
                     "LAMP_TASKS_NAMED_ASK=on",
                     "LAMP_TASKS_TOLD=/var/lib/lampOS/voice/tasks-told",
                     "LAMP_TIMER_ASKS_HOW_LONG=on",
+                    "LAMP_TOLD_DATES=on",
                     "LAMP_TOLD_WHEN_ASKED=on",
                     "LAMP_TURNED_FACE_SPEAKS=on",
                     "LAMP_TURNED_SPEAKING=on",
