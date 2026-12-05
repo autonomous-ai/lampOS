@@ -3404,7 +3404,27 @@ fn session_judged(
     for told in &judged.told {
         eprintln!("lamp-voice second: request {request}: {told}");
     }
-    judged.verdict == crate::session_person::Verdict::Theirs
+    let theirs = judged.verdict == crate::session_person::Verdict::Theirs;
+    // A session person's line is never a guest's (#8639; the Reviewer-lead's
+    // ask 2 on #8903): its mark, if admission set one, is cleared here.
+    if theirs {
+        crate::remember::guest::mark_line(request, false);
+    }
+    theirs
+}
+
+/// Whether a line admitted for a known person is a guest's (#8639,
+/// `LAMP_MEMORY_GUEST_MARKED`), the memory owner's call of 30 Nov (15:1x on
+/// #8903), "Mine, unless stranger is seen": their own face (or the face the
+/// eyes follow as them) in the looks through it, `in_view`, and a face not
+/// theirs seen speaking it, `someone_elses`
+/// ([`crate::speaking_faces::someone_elses`], the reading that takes the
+/// line from them to the room). A line no such face was seen speaking stays
+/// theirs, or the room's as today, never a guest's; an unknown face alone,
+/// their face not in the looks, is none either (the first builder's option
+/// b: an owner the eyes miss is no guest).
+fn guest_seen(in_view: bool, someone_elses: bool) -> bool {
+    in_view && someone_elses
 }
 
 fn one_face_theirs(
@@ -6482,6 +6502,11 @@ impl Engine {
                 session,
                 request,
             };
+            // A guest line (#8639, `LAMP_MEMORY_GUEST_MARKED`) is judged
+            // only at the line's end, when the eyes saw who spoke it
+            // ([`guest_seen`], the memory owner's call of 30 Nov): none at
+            // admission, and none left from an earlier line of this id.
+            crate::remember::guest::mark_line(request, false);
             if late {
                 crate::memory_scope::RequestScope::looking_later(key, scope, cache.clone())
             } else {
@@ -11685,6 +11710,9 @@ async fn spoken(
                 // face (or the face the eyes follow as them) in view and no
                 // face not theirs seen speaking it, is read and kept as
                 // theirs whatever other face is in view; no carry is needed.
+                let own_in_view = eyes.face_followed_between(carry_face, begun, finishing);
+                let someone_elses =
+                    crate::speaking_faces::someone_elses(&speakers, &person, pair.clone());
                 session_theirs = shared.session_person.as_ref().is_some_and(|session| {
                     let admitted = scope.scope();
                     let looked = eyes.looked_between(begun, finishing);
@@ -11692,23 +11720,31 @@ async fn spoken(
                         person: Some(&person),
                         matched: admitted
                             .is_some_and(|admitted| !admitted.held() && !admitted.sticky()),
-                        in_view: eyes.face_followed_between(carry_face, begun, finishing),
+                        in_view: own_in_view,
                         seen_saying: crate::speaking_faces::seen_saying(
                             &speakers,
                             &person,
                             pair.clone(),
                         ),
-                        someone_elses: crate::speaking_faces::someone_elses(
-                            &speakers,
-                            &person,
-                            pair.clone(),
-                        ),
+                        someone_elses,
                         others_in_view: looked
                             && !eyes.no_other_face_in_view(carry_face, begun, finishing),
                         any_face: looked && !eyes.no_other_face_in_view(None, begun, finishing),
                     };
                     session_judged(session, request, &line, (shared.clock)())
                 });
+                // #8639, "Mine, unless stranger is seen" (the memory owner,
+                // 30 Nov 15:1x on #8903): the guest's line, the room's and
+                // marked, inside their session or not.
+                if guest_seen(own_in_view, someone_elses) {
+                    crate::remember::guest::mark_line(request, true);
+                    if crate::remember::guest::on() {
+                        eprintln!(
+                            "lamp-voice second: request {request}: a face not the known person's seen speaking it beside theirs{}",
+                            crate::remember::guest::journal(true)
+                        );
+                    }
+                }
                 let carried = !session_theirs
                     && shared.scope_seen
                     && unseen_carry(
