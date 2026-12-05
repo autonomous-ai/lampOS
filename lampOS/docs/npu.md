@@ -272,6 +272,28 @@ Its Store manifest's head is `sface` (`faces::PRINT_HEAD`).
   build clamps (on the Mac, the same 2,635 faces through `print-check`: 0
   refused at the check).
 
+**Saved faces.** Existing users keep their saved faces, memory and
+settings, and nobody re-enrols when the NPU print ships.
+- **What `print` touches:** it reads no file and writes none. The eyes
+  judge its print against the people file as the product already wrote it,
+  through `People::likeness_to` alone. Neither side touches the file, a
+  person's id, their memory or a setting.
+- **Remembering stays on the CPU** (`npu::print::may_ask`), so every print
+  kept from now on is still the CPU's.
+- **The test:** `npu::tests::saved_faces_are_read_unchanged_with_print_on_and_no_one_reenrols`
+  writes a people file with today's `remember` and checks it with `on,print`.
+  The file comes out byte for byte the same, with the same time, and the
+  person is still known.
+- **The evidence:** lamp-6baf's `print-check` on 5 Dec. PA's prints were
+  made on the CPU on 2 Dec. They were checked against the NPU's prints of PA
+  from 2, 3 and 4 Dec (1,254 checks):
+  - the likeness to each person was within 0.0011 of the CPU's;
+  - no check crossed a bar.
+
+  The `vpm_run` leg agrees, on 2,635 checks. Its one flip is 0.0001 from the
+  strict 0.45; in `on` the border guard (eyes.md) gives that check to the
+  CPU's print.
+
 ### `lamp-npu print-check`: the print's lamp check with nobody at the lamp
 
 `lamp-npu print-check --model PATH --crops DIR --out DIR [--library PATH]
