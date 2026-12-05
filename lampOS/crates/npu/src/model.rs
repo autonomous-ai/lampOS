@@ -144,16 +144,25 @@ impl ModelManifest {
 }
 
 /// The heads this build reads for `op`: `pose`'s ([`crate::head::HEADS`]),
-/// and the eyes' two (`faces`, `mesh`, #8964), whose raw outputs the eyes
-/// decode; none for any other op.
+/// and the eyes' (`faces`, `mesh`, #8964), whose raw outputs the eyes
+/// decode; none for any other op. `print` (SFace's 128 numbers, head
+/// `sface`) is named here ahead of its op (`scholes/eyes-npu-print`), so
+/// the Store's side can make and sign its files with this build's `pack`
+/// before that op lands; no slot fetches it until then.
 pub fn heads_for(op: &str) -> &'static [&'static str] {
     match op {
         crate::service::POSE => &crate::head::HEADS,
         crate::faces::OP => &[crate::faces::HEAD],
         crate::faces::MESH_OP => &[crate::faces::MESH_HEAD],
+        PRINT_OP => &[PRINT_HEAD],
         _ => &[],
     }
 }
+
+/// The eyes' face print's op and head in the Store (#8964): SFace on the
+/// NPU, its op on the `faces` socket still to come.
+pub const PRINT_OP: &str = "print";
+pub const PRINT_HEAD: &str = "sface";
 
 /// The manifest's bytes read, after the signature over them is checked
 /// against the Store's `keys`; then its own rules for `op` on `board`.

@@ -1131,6 +1131,8 @@ fn models_from_the_store_need_its_source() {
 fn the_store_manifests_heads_are_read_by_op() {
     assert_eq!(model::heads_for("faces"), ["yunet"]);
     assert_eq!(model::heads_for("mesh"), ["face-mesh-v2"]);
+    // The print's, ahead of its op, so its Store files can be made now.
+    assert_eq!(model::heads_for("print"), ["sface"]);
     assert_eq!(model::heads_for("pose"), lamp_npu::head::HEADS);
     assert!(model::heads_for("sface").is_empty());
     let manifest = |op: &str, head: &str| {
@@ -1158,6 +1160,15 @@ fn the_store_manifests_heads_are_read_by_op() {
     assert!(
         manifest("mesh", "yunet")
             .check("mesh", lamp_npu::BOARD)
+            .is_err()
+    );
+    assert_eq!(
+        manifest("print", "sface").check("print", lamp_npu::BOARD),
+        Ok(())
+    );
+    assert!(
+        manifest("print", "yunet")
+            .check("print", lamp_npu::BOARD)
             .is_err()
     );
 }
