@@ -1290,7 +1290,7 @@ is `lamp_msgs::app_fact`; the store's side is `crates/memory/src/app_facts.rs`.
 - **No switch here.** The writer is the door's `apps.remember` (C166,
   [apps.md](apps.md), "What an app tells Lamp's memory"), behind its own
   switch `LAMP_APP_REMEMBER` in lamp-control, off in the product until the
-  memory corpus gain (`PARKED (#9307)`, the lead, 5 Dec). lamp-control checks the app's grant, its words
+  memory corpus gain (the lead, 5 Dec). lamp-control checks the app's grant, its words
   (`app_fact::tidy`), the privacy switch and three a minute, and tells the
   voice on `apps/remember`; the voice tries the owner's memory ids, the face's
   first, each through `app_fact::whose`, moving to the next on `not_known`,
@@ -1303,8 +1303,8 @@ is `lamp_msgs::app_fact`; the store's side is `crates/memory/src/app_facts.rs`.
   the privacy switch and one line a second, and tells the voice on
   `apps/context`; the app's last connection closing tells its clear.
   An older memory answers `unknown_op`, told to the app as `unavailable`.
-- **The voice's side (`LAMP_APP_MEMORY`, `on` in the product's
-  `lamp-voice.service` with #8228's switch-on; App Only's part of
+- **The voice's side (`LAMP_APP_MEMORY`, off in the product until the
+  memory corpus gain, the lead, 5 Dec; App Only's part of
   the 16:45 split, now with the lead's team (split 2 Dec),
   `crates/voice/src/app_context.rs`).** Built on #7900's
   short-lived note: lamp-voice holds the `ContextLines` in its own RAM
