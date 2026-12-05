@@ -10692,10 +10692,8 @@ fn the_product_voice_unit_names_no_9303_switch() {
         .find(|(unit, _)| *unit == "lamp-voice.service")
         .unwrap()
         .1;
-    for switch in ["LAMP_ONE_FACE_FORGETS_ON_YES"] {
-        assert!(
-            !voice.contains(switch),
-            "the voice's unit names {switch} (#9303: in no product unit)"
-        );
-    }
+    assert!(
+        !voice.contains("LAMP_ONE_FACE_FORGETS_ON_YES"),
+        "the voice's unit names LAMP_ONE_FACE_FORGETS_ON_YES (#9303: in no product unit)"
+    );
 }
