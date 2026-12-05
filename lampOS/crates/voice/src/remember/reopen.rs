@@ -259,17 +259,18 @@ mod tests {
         json!({"ok":true,"entries":entries})
     }
 
-    /// #9508: the newest recent kept thing is the one offered; one older
-    /// than two weeks never is.
+    /// #9508: the kept thing kept last (the memory's `kept` gives them
+    /// oldest first, by id, which is the time kept) is the one offered; one
+    /// older than two weeks never is.
     #[test]
-    fn the_newest_recent_kept_thing_is_picked() {
+    fn the_thing_kept_last_within_two_weeks_is_picked() {
         let answer = kept(&[
             (3, NOW - 20 * 24 * HOUR_MS, "Old trip to the coast"),
-            (5, NOW - 3 * HOUR_MS, "Sister visits on Saturday"),
             (4, NOW - 2 * 24 * HOUR_MS, "Learning the cello"),
+            (5, NOW - 3 * HOUR_MS, "Sister visits on Saturday"),
         ]);
         let picked = pick(&answer, OWNER, &[], &Ledger::default(), NOW).unwrap();
-        assert_eq!(picked.id, 4);
+        assert_eq!(picked.id, 5);
         let only_old = kept(&[(3, NOW - 20 * 24 * HOUR_MS, "Old trip to the coast")]);
         assert_eq!(pick(&only_old, OWNER, &[], &Ledger::default(), NOW), None);
     }

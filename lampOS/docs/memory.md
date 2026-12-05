@@ -5232,8 +5232,13 @@ second route's worker alone, whose face cache feeds the desk.
   session bound to the owner, while the latest look (at most 30 s old) named
   the owner and counted one face in view. Never with a second face in view,
   another known face, an uncounted look, or a session with nobody known.
-  Without `LAMP_DESK_OWNER_HOLD` nothing is offered. A guest in the owner's
-  place (S5) stays outside this, as in the private-room design (#5552).
+  Without `LAMP_DESK_OWNER_HOLD` nothing is offered. On the second route it
+  is checked again as the turn takes its read-ahead note (`NoteRead::adopt`):
+  a second face that came after the read drops the offer, recorded nowhere.
+  It is checked only when the note is told: a guest who joins later in the
+  session finds the offer already in the model's context. A guest in the
+  owner's place (S5) stays outside this, as in the private-room design
+  (#5552).
 - **No repeats** (`reopen::Ledger`): each offer is recorded as the note is
   told (on the second route only when its read-ahead note is taken,
   `NoteRead::adopt`; one let go records nothing) with the person's id, the
@@ -5252,7 +5257,9 @@ second route's worker alone, whose face cache feeds the desk.
   kept, `rules::BOUNDARY_RULE`: never raise that subject yourself, but when
   they ask about it, answer as usual. The kept things under it stay in the
   memory, so recall and each turn's hits still answer about it; they are only
-  never offered to bring back.
+  never offered to bring back. A boundary kept stays a rule after the switch
+  goes off: it is still told with the rules (its mark taken off, with
+  `BOUNDARY_RULE`), until it is forgotten with `forget_rule`.
 - **Near-duplicates.** Days merges kept things only by the same words
   (`LAMP_MEMORY_REMEMBER_ONCE`: case, spacing, a final mark, a leading "my"
   or "the"), by a correction that replaces one (`LAMP_MEMORY_REPLACES`, and
@@ -5268,6 +5275,7 @@ kept. Tested in `remember::reopen::tests`,
 `with_the_reopen_switch_a_second_face_or_nobody_known_gets_no_offer`,
 `with_the_reopen_switch_a_boundary_is_pinned_and_never_offered`,
 `with_the_reopen_switch_a_read_ahead_offers_only_when_taken`,
+`with_the_reopen_switch_a_second_face_before_the_turn_drops_the_offer`,
 `rules::tests::a_boundary_is_kept_as_a_marked_rule_only_with_the_switch` and
 `at_desk::tests::the_owner_is_alone_only_with_one_face_their_own_in_the_latest_look`.
 Not measured on a lamp yet: the row in #9508 (at least 10 conversations;

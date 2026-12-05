@@ -8706,9 +8706,12 @@ impl NoteRead {
         if let Some(said) = followed {
             follow_up_told(said);
         }
-        // One kept thing to bring back (#9508): none beside a follow-up.
+        // One kept thing to bring back (#9508): none beside a follow-up,
+        // and none when the owner is no longer alone as the turn takes it
+        // (a second face came after the read): nothing recorded then.
         if let (Some(candidate), Some(person), None) =
             (held.reopen.take(), held.person.as_deref(), &held.follow_up)
+            && reopen::alone(person)
         {
             text.push_str(&reopen_offered(person, &candidate));
         }
@@ -24599,6 +24602,7 @@ mod tests {
     const REOPEN_OFF: &str = "p-00000000000095a3";
     const REOPEN_FENCED: &str = "p-00000000000095a4";
     const REOPEN_ADOPT: &str = "p-00000000000095a5";
+    const REOPEN_JOINED: &str = "p-00000000000095a6";
 
     /// A memory for the reopen tests: [`dylan`]'s notes, two kept things
     /// of the person's (the newest about work), no room rules, and for
@@ -24817,6 +24821,30 @@ mod tests {
             taken.text
         );
         assert!(reopen::ledger().within_for_test(REOPEN_ADOPT, 22, unix_ms()));
+        drop(served);
+        reopen::set_on_for_test(false);
+        reopen::set_alone_for_test(None);
+        drop(client);
+        std::fs::remove_file(socket).unwrap();
+    }
+
+    /// Sixth's P3 on #9627: a second face that arrives between the read
+    /// ahead and the turn that takes it drops the offer, recorded nowhere.
+    #[test]
+    fn with_the_reopen_switch_a_second_face_before_the_turn_drops_the_offer() {
+        reopen::set_on_for_test(true);
+        reopen::set_alone_for_test(Some(true));
+        let (socket, served) = memory("reopen-adopt-joined", 5, reopen_memory);
+        let client = resumes_test_client(socket.clone(), false);
+        let read = client.read_note_within(1, Some(REOPEN_JOINED), true, FIRST_READ, (true, false));
+        reopen::set_alone_for_test(Some(false));
+        let taken = read.adopt().unwrap();
+        assert!(
+            !taken.text.contains("One thing from before"),
+            "{}",
+            taken.text
+        );
+        assert!(!reopen::ledger().within_for_test(REOPEN_JOINED, 22, unix_ms()));
         drop(served);
         reopen::set_on_for_test(false);
         reopen::set_alone_for_test(None);
