@@ -313,6 +313,22 @@ They are kept beside `pose`'s, in `/var/lib/lampos-npu/models/faces/` and
 checked again at every load (signature, size, SHA-256 and the pin); a kept
 file changed on the disk is removed and fetched again.
 
+**The face print joins the same way** (SFace on the NPU, #8964, its op
+`print` still being built on `scholes/eyes-npu-print`). Its Store files
+can be made and signed now: this build reads a `print` manifest whose head
+is `sface` (`model::PRINT_OP`, `model::PRINT_HEAD`), and its folder is
+`print/<board>/`, `face_recognition_sface_112_int16_f16in.nb`, 16,334,640
+bytes, SHA-256
+`d16976172f70aa009f7c022128d2a3b2aaec094315dba45c595dd8353365041c`
+(Apache-2.0), under the 20 MB bound. Whichever lands first, the op joins
+the delivery with no new mechanism: its slot is built with `Origin::Store`
+when `--faces-socket` is given alone and the switch asks for the print
+(`Wanted` read as the eyes read `,print`), or with `Origin::Path` from
+`--faces-print-model PATH`; its pin is its own (`Slot::pin`), the fetch,
+checks, kept folder (`models/print/`) and waits are this section's, and the
+units' one line becomes `LAMP_EYES_NPU=on,mesh,print`. The reset already
+wipes `models/print/` with the rest.
+
 In the Store, a model is three files under `<base>/<op>/<board>/`:
 `lamp-model.json` (format 1, kind `npu-model`: `id`, `op`, `head`, `board`,
 `file`, `size`, `sha256`, `licence`), `lamp-model.sig` and the model file.
@@ -368,13 +384,13 @@ model. A model the NPU
 refused is never taken again.
 
 `lamp-npu pack --key-file KEY --model FILE --id ID --head HEAD --licence SPDX
-[--op pose|faces|mesh] --out DIR` makes the three files on the Store's side,
+[--op pose|faces|mesh|print] --out DIR` makes the three files on the Store's side,
 signed as `lamp-skills pack --key-file` signs a package.
 
 **What the Store hosts** (read from it on 5 Dec 2026): `pose`'s MoveNet
 (`movenet-lightning-i16-1`, Apache-2.0); no AGPL model is served to lamps at
-all (the first builder's third rule). The eyes' `faces` and `mesh` folders
-are not published yet: the Store's signing and publishing are its owner's
+all (the first builder's third rule). The eyes' `faces`, `mesh` and `print`
+folders are not published yet: the Store's signing and publishing are its owner's
 (backend3, the Store's cloud side), for #8964. Until they are, a lamp with
 `LAMP_EYES_NPU` on is answered "the Store has no lamp-model.json" at each
 try, 30 s to 30 minutes apart, and the eyes keep the CPU's detector and
@@ -383,9 +399,10 @@ mesh.
 ## Removal and reset
 
 When the last pose-using app is removed, the model stays: it is a few MB,
-and the next app or ask uses it without a download. The eyes' two models
-stay too when `LAMP_EYES_NPU` is turned off (2.3 MB), and are used again
-with no download when it is turned on. A reset wipes them all with the
+and the next app or ask uses it without a download. The eyes' models stay
+too when `LAMP_EYES_NPU` is turned off (2.3 MB for `faces` and `mesh`, 16 MB
+more with the print), and are used again with no download when it is
+turned on. A reset wipes them all with the
 service's state, `/var/lib/lampos-npu` (setup.md): its `models/pose/`,
 `models/faces/` and `models/mesh/`, each with its manifest and signature,
 and `pose.refused`. None of them holds anything of a person.

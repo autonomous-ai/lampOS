@@ -36,7 +36,7 @@ const USAGE: &str = "usage: lamp-npu serve [--socket PATH] [--state DIR] [--bus-
      \x20                     [--models-url https://HOST/PATH --models-host HOST] [--skills DIR] [--store-key FILE]\n\
      \x20                     [--apps DIR] [--library PATH] [--device PATH] [--idle-s N]\n\
      \x20                     [--faces-socket PATH [--faces-model PATH [--faces-mesh-model PATH]]]\n\
-     \x20      lamp-npu pack --key-file PRIVATE --model FILE --id ID --head HEAD --licence SPDX [--board TARGET] [--op pose|faces|mesh] --out DIR\n\
+     \x20      lamp-npu pack --key-file PRIVATE --model FILE --id ID --head HEAD --licence SPDX [--board TARGET] [--op pose|faces|mesh|print] --out DIR\n\
      \x20      lamp-npu pose [--socket PATH] JPEG\n\
      \x20      lamp-npu status [--socket PATH]";
 
