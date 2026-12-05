@@ -98,7 +98,7 @@ its start on the lamp's clock; the labels come from these stamps.
 | Step | What the participant does | Seconds | Tags |
 |---|---|---|---|
 | 0 | Start out of the lamp's view; sit down when told (the first arrival is the one that is timed) | | arrival |
-| 1 | Enrolment (enrolled people, day 1 only): sit, look at the lamp, the runner asks the lamp to remember them | 15 | `facing` |
+| 1 | Enrolment (enrolled people, day 1 only): sit alone, face the lamp, the other person out of view; the runner asks the lamp to remember them once one clear face sits still ("Remembering a person") | 15 | `facing` |
 | 2 | Sit down, look at the lamp | 30 | `facing` |
 | 3 | Work: look at the monitor | 90 | `turned` |
 | 4 | Write on paper or read the phone, head down | 45 | `head_down` |
@@ -132,6 +132,44 @@ empty at the start of each `screen_N` step, and of the `back_N` or `go`
 step after it, until its Enter ("The label gap"). What it cannot give: a
 second real person (seat swaps between two people, someone walking behind),
 the next day, and strangers who are not pictures.
+
+### Remembering a person
+
+With `--remember`, the runner asks the eyes to remember an enrolled
+person only once one clear face sits still in the recording's own looks
+(`looks.jsonl`, which the eyes write beside the timeline). On 4 December
+it asked 2.7 s after the seat's Enter, while the person was still walking
+in: the eyes kept prints of a face cut by the picture's left edge (looks
+920 to 924, detector score 0.77 to 0.91) under the seated person's id.
+The eyes take a remembered face's prints while exactly one face is a tenth
+of the picture high or more, so the runner waits, at the remember step's
+start, for:
+
+- one face a tenth of the picture high or more, and no other face 0.06
+  high or more (someone across the room is smaller);
+- its box at least 0.02 of the picture from every edge;
+- its detector score 0.80 or more (the mismatch switch's clear print);
+- the face still for 2 s: its centre within 0.05 of the picture, and its
+  height within 15 %, of where the still run began;
+- and 5 s from the step's start at least.
+
+The person is told "sit, face the lamp, the other person out of view",
+and the screen shows what is wrong ("2 faces in view: the other person out
+of view", "the face is cut by the picture's edge: sit in the middle") or
+the countdown ("hold still: remembering in 2 s"). After a minute without
+a clear face the operator is asked: Enter to wait again, `now` to ask
+anyway, `skip` or `stop`. When no look is read in the session's folder
+within 3 s (no recording there), it counts down a fixed 8 s with the same
+instruction instead. A remember the eyes refuse waits for the face again
+before it is asked again. Run over the 4 December looks from each
+remember step's start: the first would not have asked at 2.7 s (the
+walking person cut by the top or left edge, the seated person's face
+beside it: two faces in 193 of the next 225 looks) and found one clear
+face still only at 62.7 s, past the minute at which the operator is asked;
+the second (one face, centred, score 0.91) would have asked at 5.1 s
+instead of 2.1 s. `settle.rs`'s tests hold those looks' boxes. Who sits is
+still the operator's to check: the runner cannot tell one person from
+another.
 
 ### The label gap
 
@@ -198,7 +236,8 @@ with the room as it is then: the "Ghosts" row is read from it.
     [--remember] [--day 2] [--from STEP] [--who-socket PATH]` runs the
     script on the lamp beside a recording: it shows each step, waits its
     seconds or for Enter when someone sits down or leaves, asks the eyes to
-    remember enrolled people with `--remember`, and writes `timeline.jsonl`
+    remember enrolled people with `--remember` once one clear face sits
+    still ("Remembering a person"), and writes `timeline.jsonl`
     into the newest recording's folder. An id is letters only (the eyes
     remember a face under a name, and refuse a digit in one: the dry run's
     `P1` was not remembered). Typing `stop` and Enter, at any moment, ends
