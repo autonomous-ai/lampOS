@@ -3,6 +3,42 @@
 The vision builder's log ([role file](../builders/scholes.md)). Newest
 first. Times are GMT+7.
 
+## 2026-12-05: the empty desk, the eyes on the NPU ready for reads
+
+- **Identity stack rebased** (08:00) on #9325's `5c1fe38734`: #9440 at
+  `b402387d53`, #9600 at `e0e5f9ade1`, then `c102b1a390` (the runner's
+  remember waits for one clear face). The vision owner says yes to #9601's
+  strict bar on by default with #9440: one step for the PM.
+- **Empty-desk (ghost) run**, lamp-6baf, CPU eyes with the let-go switch on:
+  480 min, 48,492 looks, **no name held**. In daylight (160 min) there were
+  8 false faces for 2 s or less (7 on a chair headrest, 1 on a plant) and 15
+  people walking by far off. The evening's 320 min were mostly dark. No
+  score or size guard fits (close real people score the same), so I'm
+  proposing a still-face check for presence as a follow-up. Posted on #9600,
+  #9440 and #9112.
+- **The eyes on the NPU**, four PRs, each off unless set: #9605 YuNet, #9611
+  the mesh, #9621 the models from the Store and lamp-npu's faces socket in
+  the product unit, and #9622 the print, the CPU fallback per op and saved
+  faces read unchanged (nobody re-enrols).
+  - Soak, 4 h 19 min on the NPU (`on,mesh,print` from 13:18, the final
+    build from 15:19): 0 fallbacks outside the two fault tests, detection
+    p50 6.6 ms (CPU about 70 ms), 0 restarts. The soak log samples one 10 s
+    window a minute (4,199 looks in 257 windows).
+  - The print agrees within 0.0011 of the CPU's over 2,635 checks.
+  - Backend3 published the three models (15:29); they're byte-identical to
+    ours. lamp-6baf fetched and checked them in 8.3 s, and a restart reused
+    them.
+  - The overnight soak runs from the Store's copies until 7 Dec 18:00.
+- #9622's ARM64 failed on its own test: 400 connects never filled std's
+  backlog, which is the machine's longest on Linux. The test now listens
+  with a queue of one. The fallback tests' time bounds now sit against the
+  wait, not a few milliseconds (two flaked on a loaded Mac). Head
+  `1a50bf720f`, ARM64 and clippy green.
+- **Posted (23:47–23:50):** the four NPU PRs marked ready, their READ ASK
+  on the Queue, an interim EVAL on #8964 and the identity hand-off on
+  #9112. #9600's ARM64 at `c102b1a390` lost one `lamp-voice` test it doesn't
+  touch (`privacy_indicator`); green on a rerun, noted on the Queue.
+
 ## 2026-12-03 and 04: the exam, the eval tools, the stricter bars
 
 - **The exam** (held out, 3 Dec, day 2, PA alone, generated faces g21–g23):
