@@ -55,6 +55,12 @@ const QUIET_MORNINGS: &str = "[quiet_mornings] ";
 /// What a rule about one kind of thing said unprompted is marked with,
 /// after any of the two above: `[unprompted <about> <limit>...] `.
 const TYPED: &str = "[unprompted ";
+/// What a boundary is marked with, before any other mark (#9508,
+/// `LAMP_MEMORY_REOPEN`): `[boundary <subject>] `, a subject they asked the
+/// lamp never to bring up itself. Never offered to reopen; still answered.
+const BOUNDARY: &str = "[boundary ";
+/// The longest boundary subject kept: a few words.
+const BOUNDARY_BYTES: usize = 60;
 
 static ON: OnceLock<bool> = OnceLock::new();
 static BUS: OnceLock<PathBuf> = OnceLock::new();
@@ -106,7 +112,7 @@ pub fn bus_on(root: &Path, memory: &Path) {
 }
 
 pub fn tools() -> Vec<Tool> {
-    vec![
+    let mut tools = vec![
         Tool {
             name: KEEP_RULE.into(),
             description: "Call this every time the person corrects how you behave with them or says how you should \
@@ -165,7 +171,19 @@ pub fn tools() -> Vec<Tool> {
             parameters: None,
             silent: false,
         },
-    ]
+    ];
+    // A boundary (#9508): declared only with the switch, so off the
+    // declaration is as before.
+    if crate::remember::reopen::on()
+        && let Some(properties) = tools[0]
+            .parameters
+            .as_mut()
+            .and_then(|parameters| parameters.get_mut("properties"))
+    {
+        properties["boundary"] = json!({"type": "string",
+            "description": "Only for a subject they asked you never to bring up yourself, such as 'don't mention my work anymore': one to four words naming it, such as 'their work'. Give the rule as 'Do not bring up their work unless they ask.' Leave out otherwise."});
+    }
+    tools
 }
 
 pub fn is_tool(name: &str) -> bool {
@@ -203,7 +221,8 @@ pub fn request(call: &ToolCall, now_unix_ms: u64, scope: &str) -> Result<Value, 
                 _ => "",
             };
             let typed = typed_mark(&call.args)?;
-            json!({"op":"remember","person":scope,"at_unix_ms":now_unix_ms,"text":format!("{mark}{typed}{rule}")})
+            let boundary = boundary_mark(&call.args);
+            json!({"op":"remember","person":scope,"at_unix_ms":now_unix_ms,"text":format!("{boundary}{mark}{typed}{rule}")})
         }
         // Never a default: "forget that rule" once took back the last rule
         // kept instead of the one meant (lamp-52e6, PR #822).
@@ -218,6 +237,28 @@ pub fn request(call: &ToolCall, now_unix_ms: u64, scope: &str) -> Result<Value, 
         },
         _ => read_request(scope),
     })
+}
+
+/// The mark of a boundary from the `boundary` argument (#9508): empty
+/// without the switch, or without a subject with a letter or digit in it.
+/// Brackets are taken out, so the mark always reads back.
+fn boundary_mark(args: &Value) -> String {
+    let Some(subject) = args
+        .get("boundary")
+        .and_then(Value::as_str)
+        .filter(|_| crate::remember::reopen::on())
+    else {
+        return String::new();
+    };
+    let subject: String = subject
+        .chars()
+        .filter(|c| !matches!(c, '[' | ']'))
+        .collect();
+    let subject = subject.split_whitespace().collect::<Vec<_>>().join(" ");
+    if subject.len() > BOUNDARY_BYTES || !subject.chars().any(char::is_alphanumeric) {
+        return String::new();
+    }
+    format!("{BOUNDARY}{subject}] ")
 }
 
 /// The mark of a rule about one kind of thing said unprompted, from the
@@ -489,6 +530,8 @@ pub struct Rule {
     pub news: lamp_msgs::Unprompted,
     /// Asked to keep the light on: light-out never starts (#1677).
     pub keep_light_on: bool,
+    /// A boundary's subject (#9508): never brought up by the lamp itself.
+    pub boundary: Option<String>,
 }
 
 /// A record ID as the store gives them, 1 to `i64::MAX`; anything else is
@@ -518,6 +561,13 @@ pub fn rules(answer: &Value) -> Option<Vec<Rule>> {
 
 /// One kept rule from its stored text, its marks read off.
 fn parse(id: u64, at_unix_ms: u64, text: &str) -> Option<Rule> {
+    let (boundary, text) = match text
+        .strip_prefix(BOUNDARY)
+        .and_then(|text| text.split_once("] "))
+    {
+        Some((subject, text)) => (Some(subject.to_owned()), text),
+        None => (None, text),
+    };
     let (quiet, quiet_mornings, text) = if let Some(text) = text.strip_prefix(QUIET) {
         (true, false, text)
     } else if let Some(text) = text.strip_prefix(QUIET_MORNINGS) {
@@ -547,6 +597,7 @@ fn parse(id: u64, at_unix_ms: u64, text: &str) -> Option<Rule> {
         hello,
         news,
         keep_light_on,
+        boundary,
     })
 }
 
@@ -578,6 +629,7 @@ pub fn beside(kept: &[Rule], mut line: Value) -> Beside {
     if let Some(old) = kept.iter().find(|old| {
         flags(old) == flags(&new)
             && old.mark == new.mark
+            && old.boundary == new.boundary
             && (!new.mark.is_empty() || old.text.trim().eq_ignore_ascii_case(new.text.trim()))
     }) {
         return Beside::Already(old.id);
@@ -744,6 +796,14 @@ pub fn note(room: &[Rule], theirs: Option<&[Rule]>) -> String {
          someone asks what they asked of you, call list_rules. A number in brackets is for forget_rule only: never \
          say it.\n",
     );
+    // A boundary (#9508), said only when one is kept.
+    if room
+        .iter()
+        .chain(theirs.unwrap_or_default())
+        .any(|rule| rule.boundary.is_some())
+    {
+        note.push_str(BOUNDARY_RULE);
+    }
     let lines = |note: &mut String, rules: &[Rule], numbered: bool| {
         for rule in rules {
             note.push_str("- ");
@@ -774,6 +834,9 @@ pub fn note(room: &[Rule], theirs: Option<&[Rule]>) -> String {
     }
     note
 }
+
+/// What a session is told beside a boundary (#9508).
+pub const BOUNDARY_RULE: &str = "A rule not to bring something up is a boundary: never raise that subject yourself, but when they ask about it, answer as usual.\n";
 
 /// The typed fact for the policy: the room's rules and theirs together.
 pub fn facts(person: Option<&str>, room: &[Rule], theirs: &[Rule]) -> lamp_msgs::Rules {
@@ -966,6 +1029,42 @@ mod tests {
     fn rule(id: u64, text: &str) -> Rule {
         rules(&json!({"ok":true,"entries":[{"id":id,"at_unix_ms":1,"text":text}]})).unwrap()[0]
             .clone()
+    }
+
+    /// #9508: with `LAMP_MEMORY_REOPEN`, keep_rule declares `boundary`; a
+    /// rule kept with one is marked, read back with its subject and told
+    /// without the mark, and the same boundary twice is one rule. Off, a
+    /// `boundary` argument is not kept.
+    #[test]
+    fn a_boundary_is_kept_as_a_marked_rule_only_with_the_switch() {
+        let args = json!({"rule":"Do not bring up their work unless they ask.","boundary":" their [work] "});
+        let off = request(&call(KEEP_RULE, args.clone()), 1, "r-x").unwrap();
+        assert_eq!(off["text"], "Do not bring up their work unless they ask.");
+        crate::remember::reopen::set_on_for_test(true);
+        let declared = tools()[0].parameters.as_ref().unwrap()["properties"]["boundary"].clone();
+        let line = request(&call(KEEP_RULE, args), 1, "r-x").unwrap();
+        let empty = request(
+            &call(KEEP_RULE, json!({"rule":"Be brief.","boundary":"[ ]"})),
+            1,
+            "r-x",
+        )
+        .unwrap();
+        crate::remember::reopen::set_on_for_test(false);
+        assert_eq!(declared["type"], "string");
+        assert_eq!(empty["text"], "Be brief.");
+        assert_eq!(
+            line["text"],
+            "[boundary their work] Do not bring up their work unless they ask."
+        );
+        let kept = rule(3, line["text"].as_str().unwrap());
+        assert_eq!(kept.boundary.as_deref(), Some("their work"));
+        assert_eq!(kept.text, "Do not bring up their work unless they ask.");
+        assert_eq!(beside(std::slice::from_ref(&kept), line), Beside::Already(3));
+        let told = note(&[], Some(&[kept]));
+        assert!(told.contains(BOUNDARY_RULE));
+        assert!(!told.contains("[boundary"));
+        // No boundary kept: the note is as before.
+        assert!(!note(&[], Some(&[rule(4, "Be brief.")])).contains(BOUNDARY_RULE));
     }
 
     /// lamp-52e6, PR #822: "from now on please keep your answers to one

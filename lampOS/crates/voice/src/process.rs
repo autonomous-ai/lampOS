@@ -1689,6 +1689,10 @@ fn worker_command(
             role,
             var(crate::remember::NOTE_BYTES_ENVIRONMENT).as_deref(),
         ))
+        .envs(memory_reopen_worker_environment(
+            role,
+            var(crate::remember::reopen::ENVIRONMENT).as_deref(),
+        ))
         .envs(memory_role_worker_environment(
             role,
             var(crate::remember::role::ENVIRONMENT).as_deref(),
@@ -2515,6 +2519,16 @@ fn memory_note_rich_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::remember::NOTE_RICH_ENVIRONMENT, "on"))
+}
+
+// One kept thing brought back (#9508): the exact `on`, to the second route
+// alone, whose face cache feeds the desk it is offered by.
+fn memory_reopen_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (role == "second" && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::remember::reopen::ENVIRONMENT, "on"))
 }
 
 // A rich note's cap (#9389), to the second route alone, only as a whole
@@ -3501,6 +3515,11 @@ fn second_route_worker_environment(
         // never as the asker's, and a cut-in's last words kept as the person's.
         crate::remember::heard::DONE_YES_AGAIN_ENVIRONMENT,
         crate::remember::HITS_ROOM_NOT_ASKER_ENVIRONMENT,
+        // A turn's hits tell the same scope's journal of the week (#9390).
+        crate::remember::HITS_JOURNAL_ENVIRONMENT,
+        // And what was told over the keep window, and recall before a
+        // don't-know about their life (#9390, F1).
+        crate::remember::HITS_TOLD_ENVIRONMENT,
         crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
         crate::second_provider::FACE_NAME_ENVIRONMENT,
         crate::second_provider::STT_WARM_ENVIRONMENT,
@@ -4091,6 +4110,8 @@ mod tests {
             crate::second_provider::OWN_ECHO_ENVIRONMENT,
             crate::remember::heard::DONE_YES_AGAIN_ENVIRONMENT,
             crate::remember::HITS_ROOM_NOT_ASKER_ENVIRONMENT,
+            crate::remember::HITS_JOURNAL_ENVIRONMENT,
+            crate::remember::HITS_TOLD_ENVIRONMENT,
             crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
             crate::second_provider::FACE_NAME_ENVIRONMENT,
             crate::second_provider::BUSY_ENDS_SOONER_ENVIRONMENT,
@@ -4741,6 +4762,12 @@ mod tests {
                         "LAMP_MEMORY_NOTE_RICH",
                         ["provider", "second"].as_slice(),
                     ),
+                    // One kept thing brought back (#9508): the second route.
+                    (
+                        memory_reopen_worker_environment,
+                        "LAMP_MEMORY_REOPEN",
+                        ["second"].as_slice(),
+                    ),
                     // A person's role: the second route alone.
                     (
                         memory_role_worker_environment,
@@ -5361,6 +5388,7 @@ mod tests {
                     crate::remember::STRENGTH_ENVIRONMENT,
                     crate::remember::PROFILE_ENVIRONMENT,
                     crate::remember::NOTE_RICH_ENVIRONMENT,
+                    crate::remember::reopen::ENVIRONMENT,
                     crate::remember::role::ENVIRONMENT,
                     crate::service_records::ENVIRONMENT,
                     crate::service_records::told::ENVIRONMENT,
@@ -5561,6 +5589,8 @@ mod tests {
                     || name == crate::second_provider::OWN_ECHO_ENVIRONMENT
                     || name == crate::remember::heard::DONE_YES_AGAIN_ENVIRONMENT
                     || name == crate::remember::HITS_ROOM_NOT_ASKER_ENVIRONMENT
+                    || name == crate::remember::HITS_JOURNAL_ENVIRONMENT
+                    || name == crate::remember::HITS_TOLD_ENVIRONMENT
                     || name == crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT
                     || name == crate::second_provider::FACE_NAME_ENVIRONMENT
                     || name == crate::second_provider::BUSY_ENDS_SOONER_ENVIRONMENT
@@ -5812,7 +5842,9 @@ mod tests {
                     "LAMP_MEMORY_FORGET_ALL=on",
                     "LAMP_MEMORY_FORGET_ASKS=on",
                     "LAMP_MEMORY_FORGET_JUST_KEPT=on",
+                    "LAMP_MEMORY_HITS_JOURNAL=on",
                     "LAMP_MEMORY_HITS_ROOM_NOT_ASKER=on",
+                    "LAMP_MEMORY_HITS_TOLD=on",
                     "LAMP_MEMORY_JOURNAL_RESUMES=on",
                     "LAMP_MEMORY_KEEP_ASKED=on",
                     "LAMP_MEMORY_KEEP_HEARD=on",
@@ -5827,6 +5859,7 @@ mod tests {
                     "LAMP_MEMORY_PROFILE=on",
                     "LAMP_MEMORY_RECALL_V2=on",
                     "LAMP_MEMORY_REMEMBER_ONCE=on",
+                    "LAMP_MEMORY_REOPEN=on",
                     "LAMP_MEMORY_REOPEN_QUIET=on",
                     "LAMP_MEMORY_REPLACES=on",
                     "LAMP_MEMORY_ROLE=on",
