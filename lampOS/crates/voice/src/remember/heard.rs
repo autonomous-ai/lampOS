@@ -1076,7 +1076,7 @@ mod tests {
     use super::*;
 
     /// Unset, `LAMP_MEMORY_DONE_YES_AGAIN` is off: the product leaves it unset
-    /// (`PARKED (#9304)`) until the merged all-on memory corpus shows a gain
+    /// until the merged all-on memory corpus shows a gain
     /// with 0 privacy leaks (the lead, 5 Dec).
     #[test]
     fn done_yes_again_unset_is_off() {

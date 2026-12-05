@@ -492,7 +492,7 @@ mod tests {
     use super::*;
 
     /// Unset, `LAMP_SECOND_OWN_ECHO_CUT_END` is off: the product leaves it unset
-    /// (`PARKED (#9304)`) until the merged all-on memory corpus shows a gain
+    /// until the merged all-on memory corpus shows a gain
     /// with 0 privacy leaks (the lead, 5 Dec).
     #[test]
     fn cut_end_unset_is_off() {
