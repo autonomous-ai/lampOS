@@ -383,6 +383,13 @@ impl Memory {
                         if fail.load(Ordering::Acquire) {
                             json!({"ok":false,"error":"temporarily unavailable"})
                         } else {
+                            // A known person's, as an unplaced session is
+                            // told none of the room's kept things (#4196).
+                            let scope = if request["person"].is_string() {
+                                "caller-supplied person; identity not verified"
+                            } else {
+                                "said in this room; speaker unknown"
+                            };
                             let facts = if kept {
                                 json!([{"id":7,"kind":"preference","text":"My name is Pippa"}])
                             } else {
@@ -391,7 +398,7 @@ impl Memory {
                             json!({"ok":true,"snapshot":{
                                 "session":request["session"],"opened_unix_ms":1,"generation":1,
                                 "invalidated":false,"source_ids":if kept { json!([7]) } else { json!([]) },
-                                "note":json!({"scope":"said in this room; speaker unknown","untrusted":true,"facts":facts}).to_string()
+                                "note":json!({"scope":scope,"untrusted":true,"facts":facts}).to_string()
                             }})
                         }
                     }
@@ -427,8 +434,13 @@ fn a_kept_name_recovers_after_a_failed_refresh_without_another_keep() {
     let timings = Mutex::new(Vec::new());
     let ask = |session| {
         let began = Instant::now();
-        let note =
-            client.session_note_within(session, None, false, Duration::from_millis(300), true);
+        let note = client.session_note_within(
+            session,
+            Some("p-0123456789abcdef"),
+            false,
+            Duration::from_millis(300),
+            true,
+        );
         timings.lock().unwrap().push(began.elapsed().as_micros());
         note
     };
@@ -471,9 +483,10 @@ fn a_kept_name_recovers_after_a_failed_refresh_without_another_keep() {
             .contains("Pippa")
     );
     let cached_us = cached.elapsed().as_micros();
+    // Two opens a read, the room's and theirs; a refused room's stops there.
     assert_eq!(
         memory.opens.load(Ordering::Acquire),
-        3,
+        4,
         "no I/O before retry eligibility"
     );
 
@@ -503,7 +516,7 @@ fn a_kept_name_recovers_after_a_failed_refresh_without_another_keep() {
         recovered.contains("Pippa"),
         "the snapshot recovers the name independently of chat history"
     );
-    assert_eq!(memory.opens.load(Ordering::Acquire), 4);
+    assert_eq!(memory.opens.load(Ordering::Acquire), 6);
     assert_eq!(
         sessions.frozen(false, later + FRESH_RETRY, |_| panic!(
             "healthy note retried"
@@ -511,7 +524,7 @@ fn a_kept_name_recovers_after_a_failed_refresh_without_another_keep() {
         recovered
     );
     eprintln!(
-        "memory note timings: ask_us={:?} cached_us={cached_us} opens=4",
+        "memory note timings: ask_us={:?} cached_us={cached_us} opens=6",
         timings.into_inner().unwrap()
     );
 }
@@ -661,7 +674,10 @@ fn a_timed_out_note_retries_and_recovers_without_a_keep() {
             vec![]
         },
     );
-    assert!(recovered.contains("recovered fact"));
+    // Recovered, though an unplaced session is told none of the room's
+    // kept things (#4196): the snapshot is told, its fact is not.
+    assert!(recovered != failed && recovered.contains("frozen memory snapshot"));
+    assert!(!recovered.contains("recovered fact"));
     assert!(sessions.note_retry_at.is_none());
     assert_eq!(
         sessions.frozen(false, start + FRESH_RETRY * 2, |_| {

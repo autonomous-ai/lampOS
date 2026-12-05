@@ -15964,7 +15964,7 @@ fn memory_context_carried(
                 sessions.taken(changed || quiet || kept, fresh, whose.as_deref())
             }
             Some(socket) => crate::remember::told_for_session(socket, 0, whose.as_deref()),
-            None => crate::remember::told(),
+            None => crate::remember::told_for(whose.as_deref()),
         };
         tell(now, person, line, memory, carried, named)
     };

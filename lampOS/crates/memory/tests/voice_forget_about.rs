@@ -82,8 +82,9 @@ impl Fixture {
 }
 
 /// An unknown guest can remove a personal fact that an older observation
-/// pass saved under the room's scope. The room session must have seen that
-/// observation; an unrelated room fact survives.
+/// pass saved under the room's scope. The room session is told none of the
+/// room's kept things (#4196), and the forget finds it in the room's own
+/// listing; an unrelated room fact survives.
 #[test]
 fn an_unknown_guests_room_observation_is_forgettable() {
     assert!(switch_forget_about(true));
@@ -117,7 +118,10 @@ fn an_unknown_guests_room_observation_is_forgettable() {
     });
     let client = DaysClient::new(fixture.socket.clone()).unwrap();
     let note = client.told_for_session_within(1, None, false, BUDGET);
-    assert!(note.contains("Allergic to nuts"), "{note}");
+    assert!(
+        note.contains("Your memory") && !note.contains("Allergic to nuts"),
+        "{note}"
+    );
     let (told, ok) = client.run_for(&call(FORGET, json!({"about":"allergy"})), BUDGET, None);
     assert!(
         ok && told["forgotten"] == true && told["count"] == 1,
