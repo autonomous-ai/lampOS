@@ -15,7 +15,9 @@
 //! things of the line's own person that share its words, as memory's hits
 //! read them (`crate::remember::hits_note_counted`, within
 //! `crate::remember::HITS_WITHIN`; with `LAMP_MEMORY_HITS_TOLD`, what
-//! they told too, `crate::remember::dont_know_note`, #9390). Never the
+//! they told too, `crate::remember::dont_know_note`, #9390, holding the
+//! reply's first sentence up to 120 ms: 60 kept + 60 their own search
+//! (`crate::remember::HITS_TOLD_SEARCH_WITHIN`), no room's). Never the
 //! room's, and never anyone else's: only a request whose own scope names
 //! a person (its lease, or the face and the session agreeing without one)
 //! is searched. Never a line carried into
