@@ -16488,7 +16488,8 @@ fn exchange_guarded(
 
 /// Where the voice reads whether each memory lookup is journalled
 /// ([`lookup_line`], #9390): `on`. Off unless set, for debugging only: the
-/// line holds the words asked for, never an entry's text.
+/// line holds hashes of the words asked for, never the words or an entry's
+/// text.
 pub const LOOKUP_DEBUG_ENVIRONMENT: &str = "LAMP_MEMORY_LOOKUP_DEBUG";
 
 /// [`lookup_line`] journalled, with [`LOOKUP_DEBUG_ENVIRONMENT`] on.
@@ -16502,10 +16503,10 @@ fn log_lookup(line: &Value, answer: Option<&Value>) {
 
 /// One memory lookup (a `search` or a `recall`: a turn's hits, the recall
 /// tool, a don't-know's search) as a journal line: its op, whose scope
-/// (theirs or the room's, never a person id), the words asked for, the
-/// limit, and the entry ids answered in the memory's rank order. Ids only,
-/// never an entry's text: entries are customer words. `None` for any
-/// other op.
+/// (theirs or the room's, never a person id), how many terms were asked
+/// for and a short hash of each (never the words), the limit, and the
+/// entry ids answered in the memory's rank order. Ids only, never an
+/// entry's text: entries are customer words. `None` for any other op.
 fn lookup_line(line: &Value, answer: Option<&Value>) -> Option<String> {
     let op = line["op"]
         .as_str()
@@ -16515,7 +16516,23 @@ fn lookup_line(line: &Value, answer: Option<&Value>) -> Option<String> {
     } else {
         "room"
     };
-    let query = line["query"].as_str().unwrap_or("");
+    // Never the words: the query is the heard line, maybe a passer-by's. Each
+    // term (lowercased, split on anything not a letter or digit) as the first
+    // 4 hex of its sha256, so a kit can match its own synthetic asks.
+    let terms: Vec<String> = line["query"]
+        .as_str()
+        .unwrap_or("")
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|term| !term.is_empty())
+        .map(|term| {
+            use sha2::Digest;
+            sha2::Sha256::digest(term.as_bytes())[..2]
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect()
+        })
+        .collect();
     let limit = line["limit"]
         .as_u64()
         .map_or_else(|| "-".to_owned(), |limit| limit.to_string());
@@ -16533,7 +16550,9 @@ fn lookup_line(line: &Value, answer: Option<&Value>) -> Option<String> {
         ),
     };
     Some(format!(
-        "memory lookup op={op} scope={scope} query={query:?} limit={limit} ids={ids}"
+        "memory lookup op={op} scope={scope} terms={} [{}] limit={limit} ids={ids}",
+        terms.len(),
+        terms.join(" ")
     ))
 }
 
@@ -21314,15 +21333,15 @@ mod tests {
         let logged = lookup_line(&search, Some(&answer)).unwrap();
         assert_eq!(
             logged,
-            "memory lookup op=search scope=theirs query=\"gecko food\" limit=8 ids=[42, 7]"
+            "memory lookup op=search scope=theirs terms=2 [b0b2 c1f0] limit=8 ids=[42, 7]"
         );
-        for text in ["crickets", "noted", "Noodle", "leopard"] {
+        for text in ["gecko", "food", "crickets", "noted", "Noodle", "leopard"] {
             assert!(!logged.contains(text), "{text} in {logged}");
         }
         let recall = json!({"op":"recall","query":null,"day":"2026-10-12"});
         assert_eq!(
             lookup_line(&recall, None).unwrap(),
-            "memory lookup op=recall scope=room query=\"\" limit=- ids=none (no answer)"
+            "memory lookup op=recall scope=room terms=0 [] limit=- ids=none (no answer)"
         );
         assert_eq!(lookup_line(&json!({"op":"kept"}), Some(&answer)), None);
     }
