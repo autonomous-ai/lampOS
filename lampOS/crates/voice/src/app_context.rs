@@ -664,7 +664,7 @@ mod tests {
     use super::*;
 
     /// Unset, `LAMP_APP_MEMORY` is off: the product leaves it unset
-    /// (`PARKED (#9307)`) until the merged all-on memory corpus shows a gain
+    /// until the merged all-on memory corpus shows a gain
     /// with 0 privacy leaks (the lead, 5 Dec).
     #[test]
     fn unset_is_off() {
