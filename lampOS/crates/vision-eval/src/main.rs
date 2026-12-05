@@ -1,0 +1,412 @@
+//! `lamp-vision-eval`: the identity session's runner, and its scorer
+//! (`docs/vision-eval.md`).
+
+use std::{
+    fs,
+    io::{self, BufRead, BufReader, Write},
+    os::unix::fs::OpenOptionsExt,
+    os::unix::net::UnixStream,
+    path::{Path, PathBuf},
+    thread,
+    time::Duration,
+};
+
+use lamp_vision_eval::{
+    bands::{self, Bands},
+    input::{Input, STOP},
+    labels::Labels,
+    looks::Look,
+    read_jsonl,
+    score::{self, Score},
+    script::{self, Do, Event, Person, SCREEN},
+};
+
+const USAGE: &str = "lamp-vision-eval session --people ID:enrolled|stranger[:glasses],... [--day N] [--remember] [--from STEP] [--who-socket PATH] [--out DIR]
+lamp-vision-eval score SESSION_DIR...
+lamp-vision-eval bands SESSION_DIR...
+
+session runs the identity script (docs/vision-eval.md) beside an eyes recording (lamp-eyes
+--record on): it shows each person each step, waits the step's seconds or for Enter when
+someone sits down or leaves, and stamps every step and change of the seat in timeline.jsonl
+in --out (by default the newest folder under /var/lib/lampos-eyes/record, 0600, made new).
+With --remember (day 1), each enrolled person is first remembered by the eyes through
+--who-socket ({\"remember\":ID}). IDs are never names: 1 to 16 letters, as PA or SB (the
+eyes remember only letters). --day says which day this is (1 by default; 2 for the next
+day's light). Typing stop and Enter at any moment ends the session there; --from STEP, in a
+new recording with the same options, goes on from that step of the first person's script
+(asking them to sit down first when they would be seated).
+
+score reads each session folder's timeline.jsonl and looks.jsonl and prints the identity
+rubric for them together; bands prints the same-person and impostor likeness bands and the
+true and false accepts at each bar from 0.250 to 0.500.";
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let result = match args.first().map(String::as_str) {
+        Some("session") => session(&args[1..]),
+        Some("score") => score_command(&args[1..]),
+        Some("bands") => bands_command(&args[1..]),
+        _ => Err(USAGE.to_owned()),
+    };
+    if let Err(error) = result {
+        eprintln!("{error}");
+        std::process::exit(2);
+    }
+}
+
+fn unix_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| {
+            u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+        })
+}
+
+/// Where a session's labels go and how they are stamped.
+struct Timeline {
+    file: fs::File,
+}
+
+impl Timeline {
+    fn open(folder: &Path) -> Result<Self, String> {
+        let file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(folder.join("timeline.jsonl"))
+            .map_err(|error| format!("{}: {error}", folder.join("timeline.jsonl").display()))?;
+        Ok(Self { file })
+    }
+
+    fn now() -> (u64, u64) {
+        (unix_ms(), lamp_ipc::monotonic_us())
+    }
+
+    /// A step began for `person`.
+    fn step(&mut self, person: &Person, step: &str, tags: &[&str]) -> Result<(), String> {
+        let (at_unix_ms, at_us) = Self::now();
+        self.write(&Event::Step {
+            at_unix_ms,
+            at_us,
+            person: person.id.clone(),
+            step: step.to_owned(),
+            tags: tags.iter().map(|tag| (*tag).to_owned()).collect(),
+        })
+    }
+
+    /// The seat is now `who`'s, or empty.
+    fn seat(&mut self, who: Option<&str>) -> Result<(), String> {
+        let (at_unix_ms, at_us) = Self::now();
+        self.write(&Event::Seat {
+            at_unix_ms,
+            at_us,
+            who: who.map(str::to_owned),
+        })
+    }
+
+    fn write(&mut self, event: &Event) -> Result<(), String> {
+        let line = serde_json::to_string(event).map_err(|error| error.to_string())?;
+        writeln!(self.file, "{line}")
+            .and_then(|()| self.file.flush())
+            .map_err(|error| error.to_string())
+    }
+}
+
+/// The newest recording folder under `root`.
+fn newest(root: &Path) -> Result<PathBuf, String> {
+    fs::read_dir(root)
+        .map_err(|error| format!("{}: {error}", root.display()))?
+        .filter_map(Result::ok)
+        .filter(|entry| entry.path().join("looks.jsonl").is_file())
+        .filter_map(|entry| {
+            Some((
+                entry.file_name().to_str()?.parse::<u64>().ok()?,
+                entry.path(),
+            ))
+        })
+        .max_by_key(|(started, _)| *started)
+        .map(|(_, path)| path)
+        .ok_or_else(|| {
+            format!(
+                "no recording under {}: start lamp-eyes with --record on first",
+                root.display()
+            )
+        })
+}
+
+fn session(args: &[String]) -> Result<(), String> {
+    let (mut people, mut day, mut remember) = (Vec::new(), 1, false);
+    let mut who_socket = PathBuf::from("/run/lampos-eyes/who.sock");
+    let (mut out, mut from) = (None, None);
+    let mut rest = args.iter();
+    while let Some(key) = rest.next() {
+        let mut value = || {
+            rest.next()
+                .ok_or_else(|| format!("{key} needs a value\n\n{USAGE}"))
+        };
+        match key.as_str() {
+            "--people" => {
+                people = value()?
+                    .split(',')
+                    .map(Person::parse)
+                    .collect::<Result<_, _>>()?;
+            }
+            "--day" => {
+                day = value()?
+                    .parse()
+                    .map_err(|_| "--day is a number".to_owned())?
+            }
+            "--remember" => remember = true,
+            "--who-socket" => who_socket = PathBuf::from(value()?),
+            "--out" => out = Some(PathBuf::from(value()?)),
+            "--from" => {
+                from = Some(
+                    value()?
+                        .parse::<usize>()
+                        .map_err(|_| "--from is a step's number".to_owned())?,
+                );
+            }
+            _ => return Err(format!("{key}: not known\n\n{USAGE}")),
+        }
+    }
+    if people.is_empty() {
+        return Err(format!("--people is required\n\n{USAGE}"));
+    }
+    if let Some(from) = from {
+        // Checked before anything is stamped.
+        script::resume(&script::steps_for(&people[0], remember), from)?;
+    }
+    let folder = match out {
+        Some(folder) => folder,
+        None => newest(Path::new("/var/lib/lampos-eyes/record"))?,
+    };
+    let mut timeline = Timeline::open(&folder)?;
+    println!("Labels in {}", folder.display());
+    let (at_unix_ms, at_us) = Timeline::now();
+    timeline.write(&Event::Begin {
+        at_unix_ms,
+        at_us,
+        day,
+        people: people.clone(),
+    })?;
+    let input = Input::start(BufReader::new(io::stdin()));
+    for (place, person) in people.iter().enumerate() {
+        let steps = script::steps_for(person, remember);
+        let (first, seated) = match from.take() {
+            Some(from) => script::resume(&steps, from)?,
+            None => (0, false),
+        };
+        if seated {
+            // Resumed where the person sits: stamp them sitting down again.
+            println!(
+                "\n[{}] before step {}: Sit down in the seat.",
+                person.id,
+                first + 1
+            );
+            timeline.step(person, "arrive", &[])?;
+            if !enter(&input)? {
+                return stopped(&mut timeline, &people[place..], first + 1, remember, day);
+            }
+            timeline.seat(Some(&person.id))?;
+        }
+        for (index, step) in steps.iter().enumerate().skip(first) {
+            println!(
+                "\n[{}] step {} of {}: {}",
+                person.id,
+                index + 1,
+                steps.len(),
+                step.say
+            );
+            timeline.step(person, step.name, step.tags)?;
+            let went_on = match step.action {
+                Do::Timed(seconds) => count_down(seconds, &input),
+                Do::Arrive | Do::Leave | Do::Screen => {
+                    let went_on = enter(&input)?;
+                    if went_on {
+                        timeline.seat(match step.action {
+                            Do::Arrive => Some(&person.id),
+                            Do::Screen => Some(SCREEN),
+                            _ => None,
+                        })?;
+                    }
+                    went_on
+                }
+                Do::Remember => remember_person(&mut timeline, &input, &who_socket, person)?,
+            };
+            if !went_on {
+                return stopped(&mut timeline, &people[place..], index + 1, remember, day);
+            }
+        }
+    }
+    let (at_unix_ms, at_us) = Timeline::now();
+    timeline.write(&Event::End { at_unix_ms, at_us })?;
+    println!("\nThe session is over. Stop the eyes' recording now.");
+    Ok(())
+}
+
+/// Wait for Enter once a person has sat down or left; false when `stop` was
+/// typed (or input ended) instead. Lines typed before the prompt are
+/// thrown away.
+fn enter(input: &Input) -> Result<bool, String> {
+    if input.stopped() {
+        return Ok(false);
+    }
+    print!("  Press Enter the moment it is done (or type {STOP}). ");
+    io::stdout().flush().map_err(|error| error.to_string())?;
+    Ok(input.line().is_some_and(|line| line != STOP))
+}
+
+/// Ask the eyes to remember `person` until they do, the person skips it, or
+/// stops; false when stopped.
+fn remember_person(
+    timeline: &mut Timeline,
+    input: &Input,
+    who_socket: &Path,
+    person: &Person,
+) -> Result<bool, String> {
+    loop {
+        let answer = ask_to_remember(who_socket, &person.id);
+        let (at_unix_ms, at_us) = Timeline::now();
+        timeline.write(&Event::Remembered {
+            at_unix_ms,
+            at_us,
+            who: person.id.clone(),
+            answer: answer.clone(),
+        })?;
+        println!("  The eyes answered: {answer}");
+        if !answer.contains("error") {
+            return Ok(true);
+        }
+        let _ = input.stopped();
+        print!("  Not remembered. Enter to try again, or type skip or {STOP}: ");
+        io::stdout().flush().map_err(|error| error.to_string())?;
+        match input.line().as_deref() {
+            Some("skip") => return Ok(true),
+            Some(STOP) | None => return Ok(false),
+            Some(_) => {}
+        }
+    }
+}
+
+/// End a session that was stopped at `step`: its labels end now, and the
+/// person is told how to go on from that step.
+fn stopped(
+    timeline: &mut Timeline,
+    rest: &[Person],
+    step: usize,
+    remember: bool,
+    day: u32,
+) -> Result<(), String> {
+    let (at_unix_ms, at_us) = Timeline::now();
+    timeline.write(&Event::End { at_unix_ms, at_us })?;
+    let people = rest.iter().map(Person::text).collect::<Vec<_>>().join(",");
+    println!(
+        "\n\nStopped at step {step}: the labels end here. Stop the eyes' recording now. To go on \
+         later, start a new recording and run the session with\n  --people {people} --day {day}{} \
+         --from {step}",
+        if remember { " --remember" } else { "" }
+    );
+    Ok(())
+}
+
+/// Count `seconds` down; false when `stop` was typed meanwhile.
+fn count_down(seconds: u32, input: &Input) -> bool {
+    for left in (1..=seconds).rev() {
+        print!("\r  {left:>3} s left ");
+        let _ = io::stdout().flush();
+        for _ in 0..10 {
+            if input.stopped() {
+                return false;
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+    }
+    println!("\r  done        ");
+    true
+}
+
+/// Ask the eyes to remember `id`; their one-line answer, or what failed.
+fn ask_to_remember(socket: &Path, id: &str) -> String {
+    let asked = || -> io::Result<String> {
+        let mut stream = UnixStream::connect(socket)?;
+        stream.set_read_timeout(Some(Duration::from_secs(20)))?;
+        let ask = serde_json::json!({ "remember": id });
+        writeln!(stream, "{ask}")?;
+        let mut answer = String::new();
+        BufReader::new(stream).read_line(&mut answer)?;
+        Ok(answer.trim().to_owned())
+    };
+    asked().unwrap_or_else(|error| format!("{{\"error\":\"{error}\"}}"))
+}
+
+/// Read one session folder.
+fn read_session(folder: &Path) -> Result<(Labels, Vec<Look>), String> {
+    let events: Vec<Event> = read_jsonl(&folder.join("timeline.jsonl"))?;
+    let looks: Vec<Look> = read_jsonl(&folder.join("looks.jsonl"))?;
+    let labels =
+        Labels::from_events(&events).map_err(|error| format!("{}: {error}", folder.display()))?;
+    Ok((labels, looks))
+}
+
+fn score_command(folders: &[String]) -> Result<(), String> {
+    if folders.is_empty() {
+        return Err(USAGE.to_owned());
+    }
+    let mut total = Score::default();
+    for folder in folders {
+        let (labels, looks) = read_session(Path::new(folder))?;
+        let scored = score::score(&labels, &looks);
+        println!(
+            "{folder}: day {}, {} people, {} looks, {:.1} min",
+            labels.day,
+            labels.people.len(),
+            looks.len(),
+            (labels.end_ms - labels.start_ms) as f64 / 60_000.0
+        );
+        total.add(&scored);
+    }
+    println!("\n| Row | Measured | Bar | Met |\n|---|---|---|---|");
+    for row in total.rows() {
+        let met = match row.met {
+            Some(true) => "yes",
+            Some(false) => "**no**",
+            None => "–",
+        };
+        println!("| {} | {} | {} | {met} |", row.metric, row.value, row.bar);
+    }
+    Ok(())
+}
+
+fn bands_command(folders: &[String]) -> Result<(), String> {
+    if folders.is_empty() {
+        return Err(USAGE.to_owned());
+    }
+    let mut total = Bands::default();
+    for folder in folders {
+        let (labels, looks) = read_session(Path::new(folder))?;
+        total.add(&bands::bands(&labels, &looks));
+    }
+    let show = |name: &str, values: &[f32]| match bands::quantiles(values) {
+        Some([least, p5, p50, p95, most]) => println!(
+            "{name}: {} checks, least {least:.3}, p5 {p5:.3}, median {p50:.3}, p95 {p95:.3}, most {most:.3}",
+            values.len()
+        ),
+        None => println!("{name}: no checks"),
+    };
+    show("Same person", &total.same);
+    show("Impostor", &total.impostor);
+    println!("\n| Bar | True accepts | False accepts |\n|---|---|---|");
+    for step in 0..=10 {
+        let bar = 0.25 + 0.025 * step as f32;
+        let (accept, false_accept) = total.at(bar);
+        let percent = |share: Option<f64>| {
+            share.map_or_else(|| "–".to_owned(), |share| format!("{:.1} %", share * 100.0))
+        };
+        println!(
+            "| {bar:.3} | {} | {} |",
+            percent(accept),
+            percent(false_accept)
+        );
+    }
+    Ok(())
+}

@@ -3135,6 +3135,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "lamp-vision-eval"
+version = "0.1.0"
+dependencies = [
+ "lamp-ipc",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "lamp-voice"
 version = "0.1.0"
 dependencies = [
