@@ -4,6 +4,7 @@ pub mod first_update;
 pub mod first_volume;
 pub mod http;
 pub mod keys;
+pub mod kit;
 pub mod light;
 pub mod parts;
 pub mod recover;

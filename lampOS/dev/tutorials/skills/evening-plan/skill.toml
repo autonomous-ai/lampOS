@@ -1,0 +1,18 @@
+version = "1.0.0"
+tool = "evening_plan"
+needs = ["voice", "light"]
+asks = ["plan my evening", "plan my night"]   # the words that run it; its name, "evening plan", too
+grants = []                                   # what the script may reach on the lamp: nothing
+
+[permissions]
+speak = true
+light = true
+
+[[do]]
+light = { colour = "warm", level = 2, for = "90s", pattern = { kind = "breathe", period = "6s" } }   # breathes while the agent thinks
+
+[[do]]
+say = "Say in a few words that you'll think it over and tell them when the plan is ready. Nothing more: the plan comes later."
+
+[[do]]                                        # the agent's task: one sentence, at most 120 characters
+task = { task = "Plan my evening in three short steps", run = "scripts/main.py" }

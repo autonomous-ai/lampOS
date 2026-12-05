@@ -4590,6 +4590,62 @@ fn a_model_switch_whose_part_dies_puts_the_model_back() {
     assert_eq!(lamp.lamp_files(), before);
 }
 
+/// Build 2 switched in, its face model linked into the store; then the
+/// link pointed at another store entry by something other than a round
+/// (a model tried by hand), as lamp-52e6's `name.onnx` was (#9317).
+fn a_lamp_on_build_2_whose_face_link_moved() -> Lamp {
+    let mut lamp = Lamp::new().with_models();
+    let face = lamp.model(FACE, "face 2");
+    lamp.publish_with_models(2, "eyes 2", vec![face]);
+    assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
+    lamp.in_store("face 7");
+    lamp.linked_to(FACE, "face 7");
+    lamp
+}
+
+#[test]
+fn a_build_put_back_leaves_each_model_link_at_the_pin_of_the_build_it_runs() {
+    let mut lamp = a_lamp_on_build_2_whose_face_link_moved();
+    // Build 3 pins the model the link names now, so its switch moves no
+    // link; its eyes die, and build 2 is put back.
+    let face = lamp.model(FACE, "face 7");
+    lamp.publish_with_models(3, "eyes 3, which crashes", vec![face]);
+    let outcome = lamp.round();
+    assert!(
+        matches!(&outcome, Outcome::RolledBack { sequence: 3, .. }),
+        "{outcome:?}"
+    );
+    assert!(lamp.is_link(FACE));
+    assert_eq!(lamp.read(FACE), "face 2", "{:?}", lamp.said);
+}
+
+#[test]
+fn an_up_to_date_round_points_each_model_link_at_its_builds_pin() {
+    let mut lamp = a_lamp_on_build_2_whose_face_link_moved();
+    let before = lamp.fetched_models();
+    assert_eq!(lamp.round(), Outcome::UpToDate(2), "{:?}", lamp.said);
+    assert!(lamp.is_link(FACE));
+    assert_eq!(lamp.read(FACE), "face 2", "{:?}", lamp.said);
+    // From the store: nothing fetched.
+    assert_eq!(lamp.fetched_models(), before);
+}
+
+#[test]
+fn a_pin_not_whole_in_the_store_leaves_the_link_and_says_so() {
+    let mut lamp = a_lamp_on_build_2_whose_face_link_moved();
+    let entry = lamp.root.join("opt/lampOS/models").join(sha("face 2"));
+    fs::write(&entry, "face 2, damaged").unwrap();
+    assert_eq!(lamp.round(), Outcome::UpToDate(2), "{:?}", lamp.said);
+    assert_eq!(lamp.read(FACE), "face 7");
+    assert!(
+        lamp.said
+            .iter()
+            .any(|line| line.contains(FACE) && line.contains("left")),
+        "{:?}",
+        lamp.said
+    );
+}
+
 impl Lamp {
     /// A store entry of `text`'s bytes.
     fn in_store(&self, text: &str) {

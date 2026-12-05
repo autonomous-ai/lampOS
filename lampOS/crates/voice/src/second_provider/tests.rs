@@ -17282,6 +17282,108 @@ async fn a_stop_over_or_just_after_the_answer_gets_the_one_line() {
     assert!(asked("Stop.", false, None).await);
 }
 
+/// On a lamp on 29 Nov, "Hey, Lamp. Stop that task." said within 3 s of
+/// the lamp's "I'm still getting ready; I'll start in a moment." was
+/// answered "Okay, I'll stop there.", the model never asked, and the task
+/// kept working. A stop that names the agent's work goes to the model,
+/// which has `stop_agent_task`, just after the answer and over it, while
+/// that tool is offered (`LAMP_TASKS_NOW`) and work handed over may be
+/// going; "Stop it." there still gets the one line. Without the tool, or
+/// with no work going, it is a stop as any (the Reviewer-lead's P2 on
+/// #8996): the line, the conversation closed, the agent ask forgotten.
+#[tokio::test]
+async fn a_stop_that_names_the_agents_work_just_after_the_answer_reaches_the_model() {
+    // It may close the voice's conversation: hold the thread and leave it new.
+    let _thread = crate::provider_worker::tests::one_thread();
+    let _closes = crate::thread::closes_for_test();
+    // What a turn did: its labels, whether the model was asked, whether the
+    // conversation closed, and whether an agent ask was forgotten.
+    async fn run(words: &str, over: bool, task_stops: bool) -> (Vec<String>, bool, bool, bool) {
+        *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
+        let script = Arc::new(Script {
+            heard: Mutex::new([Ok(words.to_owned())].into()),
+            chats: Mutex::new([vec![text("Okay."), Ok(ChatEvent::Done)]].into()),
+            ..Script::default()
+        });
+        let (built, _, _) = scripted(script.clone());
+        let mut engine = built
+            .ending_spoken_stops(true)
+            .offering_task_stops(task_stops);
+        const BEGAN_US: u64 = 100_000_000;
+        // The answer's last sound played 1 s before the line began.
+        engine
+            .shared
+            .said_until_us
+            .store(BEGAN_US - 1_000_000, Ordering::Relaxed);
+        let forgets = crate::agent_asks::forgets();
+        engine.submit(start_marked(1, over, false, false));
+        engine.submit(ProviderInput::Audio {
+            request: 1,
+            privacy_generation: 1,
+            sequence: 1,
+            read_completed_at_us: BEGAN_US,
+            samples: vec![0; lamp_audio::CAPTURE_SAMPLES],
+        });
+        engine.submit(end(1));
+        let out = turn(&mut engine).await;
+        let asked = !script.asked.lock().unwrap().is_empty();
+        let closed = crate::thread::THREAD.lock().unwrap().closed_at().is_some();
+        let forgot = crate::agent_asks::forgets() > forgets;
+        *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
+        (out, asked, closed, forgot)
+    }
+    let stops = format!("said:{}", crate::spoken_stop::LINE);
+    let fixed = |work: &str, over: bool, done: &(Vec<String>, bool, bool, bool)| {
+        let (out, asked, closed, forgot) = done;
+        assert!(!asked, "{work} (over {over}): {out:?}");
+        assert!(out.contains(&stops), "{work} (over {over}): {out:?}");
+        assert!(out.iter().any(|o| o == "stop:1"), "{work}: {out:?}");
+        assert!(closed, "{work} (over {over}): not closed");
+        assert!(forgot, "{work} (over {over}): the agent ask not forgotten");
+    };
+    // `LAMP_TASKS_NOW` off: no stop tool, so the fixed path, work going or
+    // not ("Stop the agent." while the lamp asks its agent).
+    crate::agent_tasks::handed_over("w3", "Look up solar panels", None, String::new());
+    for over in [false, true] {
+        for work in ["Stop the agent.", "Stop the solar battery task."] {
+            fixed(work, over, &run(work, over, false).await);
+        }
+    }
+    // With it and work going: the model's, the work's name with words
+    // between too (the Reviewer's P2 4 on #8996).
+    for work in [
+        "Hey, Lamp. Stop that task.",
+        "Stop the task.",
+        "Stop the research.",
+        "Stop the agent.",
+        "Stop the task now.",
+        "Stop the solar battery task.",
+        "Stop the solar battery one.",
+    ] {
+        for over in [false, true] {
+            let (out, asked, ..) = run(work, over, true).await;
+            assert!(asked, "{work} (over {over}): {out:?}");
+            assert!(!out.contains(&stops), "{work} (over {over}): {out:?}");
+            assert!(!out.iter().any(|o| o == "stop:1"), "{work}: {out:?}");
+        }
+    }
+    // A stop that names no work is the line's, tool or not: "that one"
+    // alone names nothing in particular.
+    for plain in ["Stop it.", "Stop that one.", "Stop telling the story."] {
+        let done = run(plain, false, true).await;
+        fixed(plain, false, &done);
+    }
+    // With it and nothing handed over: the fixed path.
+    crate::agent_tasks::forget_handed("w3");
+    for over in [false, true] {
+        fixed(
+            "Stop that task.",
+            over,
+            &run("Stop that task.", over, true).await,
+        );
+    }
+}
+
 /// The first builder on #4710 (2 Nov): a cut-in that ended the answer with
 /// no words (a cough, a knock) is answered "Um, excuse me, did anyone say something?",
 /// the model not asked, with `LAMP_CUT_IN_WORDLESS_ASKS`. Not without it,

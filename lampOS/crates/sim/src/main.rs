@@ -42,7 +42,7 @@ fn lamp_name(dir: &Path) -> String {
     format!("virtual-{:06x}", hash & 0xff_ffff)
 }
 
-const USAGE: &str = "usage: lamp-sim people N DIR | hear TEXT DIR | hand DIR | sound music|laughter|door|footsteps DIR | touch tap|pet DIR | air KEY=VALUE... DIR (a person in front of the lamp, by hand) | lamp-sim run DIR [--bin-dir BIN] [--listen ADDR] [--camera|--camera=always [--camera-gain N] [--camera-warp=off]] [--microphone] [--controls (the real lamp-controls beside the lamp: controls/state, no slide)] [--tasks (a stand-in lamp-tasks for agent.task: no real agent runs)] [--mujoco SOCKET (the servos follow a MuJoCo world, tools/mujoco)] [--real-voice[=second] (the real lamp-voice: the Live route with your Gemini key, or =second its second route with your team's relay key, or your own DeepSeek, Deepgram and ElevenLabs/OpenAI keys; needs --microphone)] | lamp-sim code DIR [--grants a,b,...] (default: every grant) | lamp-sim servo DIR | lamp-sim speech DIR [--listen 127.0.0.1:PORT] [--engine resident|say] [--language en-US] (a local OpenAI-compatible /audio/speech in the host's voice, pcm only, for the real voice's second route; its token in DIR/speech.token; on macOS the resident synthesizer unless --engine say) | lamp-sim listen DIR [--listen 127.0.0.1:PORT] [--whisper http://127.0.0.1:PORT] (a local speech-to-text socket in Deepgram's protocol, before your own whisper-server, for the real voice's second route; its token in DIR/listen.token) | lamp-sim voice-keys (which of your voice keys are set, from the file or the environment; never a value) | lamp-sim keys set NAME [--stdin] [--no-check] [--fix-mode] | keys remove NAME (put a voice key in your keys file from a hidden prompt, mode 0600; `keys` alone is `voice-keys`)";
+const USAGE: &str = "usage: lamp-sim people N DIR | hear TEXT DIR | hand DIR | sound music|laughter|door|footsteps DIR | touch tap|pet DIR | air KEY=VALUE... DIR (a person in front of the lamp, by hand) | lamp-sim run DIR [--bin-dir BIN] [--listen ADDR] [--camera|--camera=always [--camera-gain N] [--camera-warp=off]] [--microphone] [--controls (the real lamp-controls beside the lamp: controls/state, no slide)] [--tasks (a stand-in lamp-tasks for agent.task: no real agent runs)] [--mujoco SOCKET (the servos follow a MuJoCo world, tools/mujoco)] [--real-voice[=second] (the real lamp-voice: the Live route with your Gemini key, or =second its second route with your team's relay key, or your own DeepSeek, Deepgram and ElevenLabs/OpenAI keys; needs --microphone) [--region CN (with =second: the voice's region file says mainland China, so its first-round limits are the China ones; sim only)]] | lamp-sim code DIR [--grants a,b,...] (default: every grant) | lamp-sim servo DIR | lamp-sim speech DIR [--listen 127.0.0.1:PORT] [--engine resident|say] [--language en-US] (a local OpenAI-compatible /audio/speech in the host's voice, pcm only, for the real voice's second route; its token in DIR/speech.token; on macOS the resident synthesizer unless --engine say) | lamp-sim listen DIR [--listen 127.0.0.1:PORT] [--whisper http://127.0.0.1:PORT] (a local speech-to-text socket in Deepgram's protocol, before your own whisper-server, for the real voice's second route; its token in DIR/listen.token) | lamp-sim voice-keys (which of your voice keys are set, from the file or the environment; never a value) | lamp-sim keys set NAME [--stdin] [--no-check] [--fix-mode] | keys remove NAME (put a voice key in your keys file from a hidden prompt, mode 0600; `keys` alone is `voice-keys`)";
 
 fn option(args: &[String], name: &str) -> Option<String> {
     args.iter()
@@ -282,10 +282,12 @@ fn servo(dir: &Path) -> std::io::Result<()> {
 /// Servos found folded at the body counts' home (lamp-fc4b's, or lamp-75c9's): base
 /// yaw, shoulder, elbow, head roll, head pitch.
 fn found_bus(counts: &lamp_sim::servo::Counts) -> std::io::Result<Bus> {
-    // The limits the servos store: all 0..=4095 unless `LAMP_SIM_SERVO_RANGES` says (README).
-    let ranges =
-        lamp_sim::servo::ranges_from(std::env::var("LAMP_SIM_SERVO_RANGES").ok().as_deref())
-            .map_err(std::io::Error::other)?;
+    // The limits the servos store: a real lamp's spans around this body's home unless `LAMP_SIM_SERVO_RANGES` says (README).
+    let ranges = lamp_sim::servo::stored_ranges_from(
+        std::env::var("LAMP_SIM_SERVO_RANGES").ok().as_deref(),
+        counts,
+    )
+    .map_err(std::io::Error::other)?;
     Ok(Bus::new(counts.found, ranges))
 }
 
@@ -354,6 +356,8 @@ struct VoicePlan {
     dir: PathBuf,
     bin: PathBuf,
     bus_root: PathBuf,
+    /// `--region CN`: written to `DIR/voice/region` after every preparation (a start makes the folder new).
+    region: Option<&'static str>,
 }
 
 impl VoicePlan {
@@ -370,13 +374,13 @@ impl VoicePlan {
             unix_ms,
             home: &self.home,
         };
-        if self.second {
+        let launch = if self.second {
             match lamp_sim::real_voice::second_route(&self.keys).map_err(std::io::Error::other)? {
                 lamp_sim::real_voice::SecondRoute::Own(own) => {
-                    lamp_sim::real_voice::prepare_second(&setup, &own)
+                    lamp_sim::real_voice::prepare_second(&setup, &own)?
                 }
                 lamp_sim::real_voice::SecondRoute::Relay(relay) => {
-                    lamp_sim::real_voice::prepare_second_relay(&setup, &relay)
+                    lamp_sim::real_voice::prepare_second_relay(&setup, &relay)?
                 }
             }
         } else {
@@ -385,8 +389,13 @@ impl VoicePlan {
                 .gemini
                 .as_ref()
                 .ok_or_else(|| std::io::Error::other("no Gemini key"))?;
-            lamp_sim::real_voice::prepare(&setup, key)
+            lamp_sim::real_voice::prepare(&setup, key)?
+        };
+        // The preparation made the voice's folder new: the region goes in it now, before the voice starts.
+        if let Some(region) = self.region {
+            lamp_sim::real_voice::write_region(&self.dir, region)?;
         }
+        Ok(launch)
     }
 }
 
@@ -431,6 +440,8 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // `--page-audio`: the page is the lamp's microphone and speaker (page_audio.rs), for a laptop or a container with
     // no host microphone; one microphone only.
     let page_audio = args.iter().any(|a| a == "--page-audio");
+    // `--region CN`: the voice reads a region file; this one says mainland China (said before anything starts when it cannot be).
+    let region = lamp_sim::real_voice::region_wanted(args).map_err(std::io::Error::other)?;
     let (real_voice, voice_plan) = if lamp_sim::real_voice::wanted(args) {
         lamp_sim::real_voice::check(args, &bin).map_err(std::io::Error::other)?;
         let environment = |name: &str| std::env::var_os(name);
@@ -478,6 +489,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 dir: dir.to_owned(),
                 bin: bin.clone(),
                 bus_root: bus_root.clone(),
+                region,
             };
             (Some(plan.prepare()?), Some(plan))
         } else {
@@ -682,6 +694,13 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     children.push(
         watched(bin.join("lamp-control"))
             .env("LAMP_CONTROL", "on")
+            // The door's pre-check of a pushed move finds the virtual lamp's own map as its body does (reach.rs): the same
+            // switches, the file the body was given, and the body's unit with this user's file (`LAMP_BODY_REACH_MAP_VIRTUAL`,
+            // lamp-sim's only), so a far move the body takes is not held to today's reach at the door.
+            .env("LAMP_BODY_REACH_MAP", "on")
+            .env("LAMP_BODY_APP_REACH", "on")
+            .env("LAMP_BODY_REACH_MAP_FILE", dir.join(lamp_sim::reach::FILE))
+            .env("LAMP_BODY_REACH_MAP_VIRTUAL", lamp_sim::reach::UNIT)
             .args([
                 "serve",
                 "--state-dir",
@@ -878,15 +897,22 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
 fn body_command(bin: &Path, dir: &Path, bus_root: &Path) -> std::io::Result<Command> {
     let counts = body_counts()?;
     let d = |name: &str| dir.join(name).display().to_string();
+    // A real V1 lamp's reach (as lamp-75c9's product unit has it): its own map, read and holding, and the app's reach under it,
+    // so a computer's hold and look go as far as on that lamp and no farther. The map is written here, this user's, and taken by
+    // `--reach-map-owner-self on` (the body's opt-in for the virtual lamp; no product unit passes it).
+    let map = lamp_sim::reach::write_map(dir, &counts)?;
     let mut command = watched(bin.join("lamp-body"));
     command
         .env("LAMP_BUS", "on")
         .env("LAMP_BUS_ROOT", bus_root)
+        .env("LAMP_BODY_REACH_MAP", "on")
+        .env("LAMP_BODY_APP_REACH", "on")
+        .env("LAMP_BODY_REACH_MAP_FILE", &map)
         .args([
             "--device",
             &d("servo"),
             "--unit-id",
-            "lamp-sim",
+            lamp_sim::reach::UNIT,
             "--lock-directory",
             &d("locks"),
         ])
@@ -942,6 +968,7 @@ fn body_command(bin: &Path, dir: &Path, bus_root: &Path) -> std::io::Result<Comm
         "--lease-holder-uid",
         &rustix::process::getuid().as_raw().to_string(),
     ]);
+    command.args(["--reach-map-owner-self", "on"]);
     command
         .stdout(
             std::fs::OpenOptions::new()
@@ -1042,6 +1069,37 @@ fn code(dir: &Path, args: &[String]) -> std::io::Result<()> {
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
+
+    /// The virtual lamp's body gets a real V1 lamp's reach: its own map, read and holding (`LAMP_BODY_REACH_MAP=on`, the file
+    /// written into the run's folder, this user's), the app's reach under it, and the body's opt-in to a map owned by this user.
+    #[test]
+    fn the_body_takes_a_real_lamps_reach_with_its_own_map() {
+        let dir = std::env::temp_dir().join(format!("lsm-reach-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let command = body_command(Path::new("/nowhere"), &dir, Path::new("/nowhere/bus")).unwrap();
+        let env: std::collections::HashMap<_, _> = command
+            .get_envs()
+            .filter_map(|(key, value)| {
+                Some((key.to_str()?.to_owned(), value?.to_str()?.to_owned()))
+            })
+            .collect();
+        assert_eq!(env["LAMP_BODY_REACH_MAP"], "on");
+        assert_eq!(env["LAMP_BODY_APP_REACH"], "on");
+        let map = dir.join(lamp_sim::reach::FILE);
+        assert_eq!(env["LAMP_BODY_REACH_MAP_FILE"], map.display().to_string());
+        let args: Vec<_> = command.get_args().filter_map(|arg| arg.to_str()).collect();
+        let after = |flag: &str| {
+            args.iter()
+                .position(|arg| *arg == flag)
+                .map(|at| args[at + 1])
+        };
+        assert_eq!(after("--reach-map-owner-self"), Some("on"));
+        assert_eq!(after("--unit-id"), Some(lamp_sim::reach::UNIT));
+        let written: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&map).unwrap()).unwrap();
+        assert_eq!(written["unit"], lamp_sim::reach::UNIT);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn each_folder_names_its_own_lamp() {

@@ -77,6 +77,7 @@ differs. Folders are what the unit makes or names.
 
 | Part | Binary | User | Folders it keeps | Settings it reads | Sockets and files it makes |
 |---|---|---|---|---|---|
+| bridge | `lamp-bridge` (port 8765, existing developer setting only) | lampos | `/var/lib/lampos-bridge` (0700) | validated Connect SDK setting | bus and local service sockets |
 | voice | `lamp-voice serve` | root | `/var/lib/lampOS/voice/` (sessions, first output, reminder delivery); `/run/lampos-voice/` (0700, kept across restarts) | `/etc/lampOS/voice/provider.json` and the credential it names; the character file | the thread `/run/lampos-voice/thread.json` |
 | body | `lamp-body` | orangepi, `dialout` | `/run/lampos-body/` (0755); the servo lock folder | none: its poses are options | `mood.sock`, `gaze.sock` |
 | eyes | `lamp-eyes` | orangepi, `video` | `/var/lib/lampos-eyes/` (0700, `people.json`); `/run/lampos-eyes/` (0755); the camera lock folder | two models, `/opt/lampOS/eyes/*.onnx`, outside the build's folder | `permit.sock`, `who.sock`, `present`, `known`, `sight.jpg` |
@@ -1133,11 +1134,22 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    - **Anything else, no file, or one that cannot be read.** The lamp's
      fallback stays the image's, `name_servers="1.1.1.1 8.8.8.8"`
      (`scripts/imager/build-orangepi-v2.sh`, which names no Chinese server;
-     a test holds it so), and timesyncd's own. Nothing is written or run,
-     except on a lamp no longer placed in China: the `CN` line goes back to
+     a test holds it so), and timesyncd's own. Nothing more is written or run
+     for the region (the options below apply to every lamp), except on a
+     lamp no longer placed in China: the `CN` line goes back to
      the image's and the drop-in is removed, each followed by its refresh.
      A lamp outside China never sends a lookup its router misses, or a time
      query, to Alibaba or Tencent (the Reviewer-lead's privacy HOLD on #6386).
+   - **Every lamp, in any region.** `/etc/resolvconf.conf` also keeps
+     `resolv_conf_options="timeout:1 attempts:2 rotate"` (`RESOLV_OPTIONS`,
+     in place of any other `resolv_conf_options` line, else last), then
+     `resolvconf -u`. With it, glibc waits 1 s on a name server, not its own
+     5 s, and each lookup starts at the next server. So a dead first server,
+     as a home router may hand out, costs a lookup about a second, not the
+     voice's whole 5 s first round. It names no server. On lamp-7271, 3 Dec,
+     a dead DHCP server made 29 of 44 lines go unanswered, and none did with
+     these options. A new image writes the line too
+     (`scripts/imager/build-orangepi-v2.sh`).
 
    A file already so is left and nothing run; a failed `resolvconf -u` or
    `try-restart` is said (the next lease lists the servers); a write that
@@ -2408,7 +2420,11 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      never runs on a marked tree:** its unit has
      `ConditionPathExists=!/var/lib/lampos-hermes/.lampos-carrying`, so any
      start (at boot, by the keeper, by hand) is skipped, not failed, while
-     the mark is there; a start on the stripped tree would write a fresh
+     the mark is there; lamp-update journals such a start of its own as
+     "lamp-hermes-gateway.service start skipped: ...", and "... started:
+     Hermes is the lamp's agent" only once systemd says the gateway is
+     `active` or `activating` (else "... start asked: ...", #9170); a start
+     on the stripped tree would write a fresh
      `state.db` that the take-back then keeps over the user's (it puts back
      only names the folder lacks, so a name the cut never reached stays
      the user's own). A round writes the unit anew when its text differs,
@@ -2424,10 +2440,15 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      cut-off carry had moved put back in /var/lib/lampos-hermes before the
      gateway's start"; the ask holds the keeper's next look while it runs,
      and the look after starts the gateway. A recovery that fails leaves
-     the mark and the gateway stopped, and is asked again at every look
-     (`KEEP_EVERY`, 10 s), journaled "Hermes's gateway stays stopped: ..."
-     once per distinct error (the last kept in the records folder's
-     `hermes-recover-error`); the next install try takes it back too. So
+     the mark and the gateway stopped, and is asked again after a wait
+     that backs off (#9170): 10 s after the first ask, doubled at each ask
+     to 5 min at most (asks at 0, 10, 30, 70, 150 and 310 s, then every
+     5 min: 16 in the first hour, not one per 10 s look), kept in the
+     records folder's `hermes-recover-wait` and started again from 10 s
+     once a look finds the mark gone. It is journaled "Hermes's gateway
+     stays stopped: ..." once per distinct error (the last kept in the
+     records folder's `hermes-recover-error`); the next install try takes
+     it back too. So
      after a cut-off carry the gateway is down for the one-shot's
      recovery and the keeper's next look (10 s at most) plus its own
      start, never until someone logs in. Then two
@@ -4110,3 +4131,5 @@ Install includes `skills/prepare-unplug/{SKILL.md,skill.toml}`. It stays hidden
 and inactive unless `LAMP_UNPLUG=on` is set on Skills, Body, Expression and
 Voice after the lamp checks in [unplug.md](unplug.md). The product sets it in
 all four units since #5747 (lamp-52e6's row 1 on #1699, 20 Oct). This skill prepares the physical arm; it is not OS shutdown.
+
+The [developer kit product lifecycle](developer-kit-product.md) describes the shared developer setting, updater level 14 and failure recovery.
