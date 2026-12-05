@@ -801,7 +801,17 @@ in another, IoU 1.000 mean and least and landmark drift 0.00 px mean
 answered every look, 39 to 40 each 10 s, with no fallback to the CPU, and
 lamp-eyes went from about 70 % of one core to 56 %.
 
-`,mesh` ran live on lamp-6baf the same day, through drop-ins on this build.
+**Where the models come from.** lamp-npu fetches both from the Store, as
+`pose`'s model is fetched, while `LAMP_EYES_NPU` in its own environment asks
+for them: the same switch, the same line in `lamp-npu.service` and
+`lamp-eyes.service`, off in both (npu.md, "`faces`" and "The product unit").
+Only the models this build pins by SHA-256 are fetched and run, and they are
+kept in `/var/lib/lampos-npu/models/`, which a reset wipes. Until a model is
+kept (its first fetch, or the Store not yet serving it), the NPU answers
+`unavailable` and the eyes use the CPU's detector and mesh for those looks,
+counted as any fallback is.
+
+`,mesh` ran live on lamp-6baf the same day, through drop-ins on #9611's build.
 In `shadow,mesh`, 12 faces from 12 px were compared: landmark drift 0.43 px
 mean (4.33 px largest) and `mouth_open` within 0.0011 of the CPU's, under a
 tenth of the speaking bar (0.015). In `on,mesh`, with its person at the

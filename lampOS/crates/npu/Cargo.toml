@@ -8,8 +8,9 @@ publish.workspace = true
 # The lamp's NPU service (docs/npu.md, #7415): the one process that opens
 # /dev/vipcore, with `pose` as its first op. Models are not in the image:
 # the first use, or a pose-using app's install, fetches the board's model
-# from the Store, checked with the Store's key before anything is kept.
-# Off unless LAMP_NPU=on.
+# from the Store, checked with the Store's key before anything is kept; the
+# eyes' two (`faces`, `mesh`, #8964) come the same way while LAMP_EYES_NPU
+# asks for them, pinned by SHA-256 as well. Off unless LAMP_NPU=on.
 [[bin]]
 name = "lamp-npu"
 path = "src/main.rs"
