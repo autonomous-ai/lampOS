@@ -30217,7 +30217,10 @@ mod tests {
             let (room, lines) = room;
             let room = room.unwrap().0;
             assert!(room.contains("in the drawer"), "{case}: {room}");
-            assert!(room.contains("under my mat. (someone here said"), "{case}: {room}");
+            assert!(
+                room.contains("under my mat. (someone here said"),
+                "{case}: {room}"
+            );
             assert_eq!(lines.unwrap().told, 1, "{case}");
         }
         let ops: Vec<String> = served
