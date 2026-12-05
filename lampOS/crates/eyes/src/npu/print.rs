@@ -20,7 +20,7 @@
 //!   when the NPU's likeness to anyone is within [`PRINT_BORDER`] of a bar
 //!   the decision reads ([`BARS`]): the NPU's largest difference measured
 //!   is under half of it, so no name can differ from the CPU's.
-use super::{Failure, MOST_TIMES, Mode, exchange, ms, percentile};
+use super::{Breaker, Failure, MOST_TIMES, Mode, exchange, ms, percentile, through};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
@@ -293,6 +293,8 @@ pub struct Prints {
     asker: PrintAsker,
     pub agreement: PrintAgreement,
     said_at: Instant,
+    /// The print's own breaker (`super::Breaker`).
+    pub breaker: Breaker,
 }
 
 impl Prints {
@@ -302,6 +304,7 @@ impl Prints {
             asker,
             agreement: PrintAgreement::default(),
             said_at: now,
+            breaker: Breaker::new("print"),
         }
     }
 
@@ -317,7 +320,7 @@ impl Prints {
         match self.mode {
             Mode::Off => cpu(),
             Mode::Shadow => {
-                let npu = (self.asker)(aligned);
+                let npu = through(&mut self.breaker, || (self.asker)(aligned));
                 let began = Instant::now();
                 let found = cpu();
                 let took = began.elapsed();
@@ -339,7 +342,7 @@ impl Prints {
                 found
             }
             Mode::On => {
-                let npu = (self.asker)(aligned);
+                let npu = through(&mut self.breaker, || (self.asker)(aligned));
                 let answer = match npu {
                     Ok(answer) => answer,
                     Err(failure) => {

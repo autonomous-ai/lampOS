@@ -964,3 +964,431 @@ fn a_print_of_another_shape_or_no_length_is_refused() {
     assert_eq!(print::unit(&[1.0; 127]), None);
     assert_eq!(print::unit(&[f32::NAN; 128]), None);
 }
+
+/// What the stand-in lamp-npu does with each ask, whichever op.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Lamp {
+    Answers,
+    Refuses(&'static str),
+    /// Takes the ask and never answers: a hung lamp-npu.
+    Silent,
+    /// Answers with a line that is not JSON.
+    Garbage,
+    /// Answers with tensors of the right shapes, every value NaN.
+    NotNumbers,
+}
+
+/// Each op's answer, as lamp-npu's `faces`, `mesh` and `print` give it, or
+/// the same shapes in f32 all NaN.
+fn answer_for(op: &str, nan: bool) -> (Value, Vec<u8>) {
+    let f32_nan = |dims: Value, count: usize| {
+        (
+            json!({"dims": dims, "format": "f32", "quant": null}),
+            (0..count)
+                .flat_map(|_| f32::NAN.to_le_bytes())
+                .collect::<Vec<u8>>(),
+        )
+    };
+    let (tensors, bytes): (Vec<Value>, Vec<u8>) = match (op, nan) {
+        ("faces", false) => as_npu_sends(&one_face()),
+        ("faces", true) => {
+            let mut described = Vec::new();
+            let mut bytes = Vec::new();
+            for (index, channels) in CHANNELS.iter().enumerate() {
+                let stride = STRIDES[index % 3];
+                let (rows, columns) = (HEIGHT / stride, WIDTH / stride);
+                let (tensor, data) = f32_nan(
+                    json!([1, channels, rows, columns]),
+                    channels * rows * columns,
+                );
+                described.push(tensor);
+                bytes.extend(data);
+            }
+            (described, bytes)
+        }
+        ("mesh", false) => (
+            vec![json!({"dims": [1, 1434, 1, 1], "format": "i16", "quant": {"dfp": 7}})],
+            (0..1434i16).flat_map(|n| (n * 16).to_le_bytes()).collect(),
+        ),
+        ("mesh", true) => {
+            let (tensor, data) = f32_nan(json!([1, 1434, 1, 1]), 1434);
+            (vec![tensor], data)
+        }
+        ("print", false) => {
+            let mut values = vec![0i16; 128];
+            values[0] = 3 * 512;
+            values[1] = 4 * 512;
+            (
+                vec![json!({"dims": [1, 128], "format": "i16", "quant": {"dfp": 12}})],
+                values.iter().flat_map(|v| v.to_le_bytes()).collect(),
+            )
+        }
+        (_, true) => {
+            let (tensor, data) = f32_nan(json!([1, 128]), 128);
+            (vec![tensor], data)
+        }
+        _ => unreachable!(),
+    };
+    (
+        json!({"ok": true, "op": op, "tensors": tensors, "bytes": bytes.len()}),
+        bytes,
+    )
+}
+
+/// A stand-in lamp-npu at `socket` for all three ops, doing what `lamp`
+/// says at each ask; how many asks reached it.
+fn fake_lamp(socket: &Path, lamp: Arc<Mutex<Lamp>>) -> Arc<AtomicUsize> {
+    let listener = UnixListener::bind(socket).unwrap();
+    let asks = Arc::new(AtomicUsize::new(0));
+    let counted = asks.clone();
+    std::thread::spawn(move || {
+        let mut held = Vec::new();
+        for stream in listener.incoming() {
+            let Ok(stream) = stream else { continue };
+            counted.fetch_add(1, Ordering::SeqCst);
+            let asked = {
+                let mut reader = BufReader::new(&stream);
+                let mut line = String::new();
+                if reader.read_line(&mut line).is_err() {
+                    continue;
+                }
+                let asked: Value = serde_json::from_str(line.trim_end()).unwrap_or(Value::Null);
+                let mut body = vec![0u8; asked["bytes"].as_u64().unwrap_or(0) as usize];
+                let _ = reader.read_exact(&mut body);
+                asked
+            };
+            let op = asked["op"].as_str().unwrap_or("").to_owned();
+            let mut writer = &stream;
+            match *lamp.lock().unwrap() {
+                Lamp::Silent => {
+                    held.push(stream);
+                    continue;
+                }
+                Lamp::Garbage => {
+                    let _ = writeln!(writer, "{{not an answer");
+                }
+                Lamp::Refuses(code) => {
+                    let _ = writeln!(
+                        writer,
+                        "{}",
+                        json!({"ok": false, "code": code, "why": "stand-in"})
+                    );
+                }
+                answers => {
+                    let (line, bytes) = answer_for(&op, answers == Lamp::NotNumbers);
+                    let _ = writeln!(writer, "{line}").and_then(|()| writer.write_all(&bytes));
+                }
+            }
+        }
+    });
+    asks
+}
+
+const TEST_WAIT: Duration = Duration::from_millis(100);
+const TEST_COOL_OFF: Duration = Duration::from_millis(400);
+
+/// `on` for all three ops against `socket`, with the tests' wait and
+/// cool-off.
+fn npu_at(socket: &Path) -> Npu {
+    let (a, b, c) = (
+        socket.to_path_buf(),
+        socket.to_path_buf(),
+        socket.to_path_buf(),
+    );
+    Npu::new(
+        Mode::On,
+        Box::new(move |p| ask(&a, p, TEST_WAIT)),
+        Instant::now(),
+    )
+    .with_mesh(Box::new(move |crop| ask_mesh(&b, crop, TEST_WAIT)))
+    .with_print(
+        Mode::On,
+        Box::new(move |aligned| print::ask(&c, aligned, TEST_WAIT)),
+    )
+    .cool_off(TEST_COOL_OFF)
+}
+
+fn cpu_face() -> Face {
+    face(40.0, 40.0, 60.0, 0.9)
+}
+
+/// One look's three ops, as the eyes run them: whose each result was (true:
+/// the NPU's), and how long the look took.
+fn look(npu: &mut Npu) -> ([bool; 3], Duration) {
+    let began = Instant::now();
+    let faces = npu
+        .find(&picture(), |_| Ok::<_, ()>(vec![cpu_face()]))
+        .unwrap();
+    let marks = npu
+        .mesh_landmarks(20.0, crop(), |_| Ok::<_, ()>(landmarks(2.0, 0.0)))
+        .unwrap();
+    let print = npu
+        .print
+        .as_mut()
+        .unwrap()
+        .print(&aligned_face(), two_people, || {
+            Ok::<_, ()>(unit_print(9, 0.0))
+        })
+        .unwrap();
+    (
+        [
+            faces != vec![cpu_face()],
+            marks != landmarks(2.0, 0.0),
+            print != unit_print(9, 0.0),
+        ],
+        began.elapsed(),
+    )
+}
+
+fn breakers(npu: &Npu) -> [(u64, u64); 3] {
+    let print = &npu.print.as_ref().unwrap().breaker;
+    [
+        (npu.breaker.opened, npu.breaker.closed),
+        (npu.mesh_breaker.opened, npu.mesh_breaker.closed),
+        (print.opened, print.closed),
+    ]
+}
+
+#[test]
+fn every_op_answers_from_the_npu_when_lamp_npu_does() {
+    let dir = tempfile_dir();
+    let socket = dir.join("faces.sock");
+    fake_lamp(&socket, Arc::new(Mutex::new(Lamp::Answers)));
+    let mut npu = npu_at(&socket);
+    let (whose, _) = look(&mut npu);
+    assert_eq!(whose, [true, true, true]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn with_no_socket_every_op_falls_back_at_once_and_its_breaker_opens() {
+    let dir = tempfile_dir();
+    let mut npu = npu_at(&dir.join("none.sock"));
+    for _ in 0..5 {
+        let (whose, took) = look(&mut npu);
+        assert_eq!(whose, [false, false, false], "each op the CPU's");
+        assert!(took < Duration::from_millis(50), "no wait: {took:?}");
+    }
+    assert_eq!(breakers(&npu), [(1, 0); 3]);
+    assert!(npu.breaker.is_open(Instant::now()));
+    let line = npu.report(Instant::now() + REPORT_EVERY).unwrap();
+    assert!(
+        line.contains(
+            "0 looks by the NPU, 5 fell back to the CPU (NPU failed: breaker open 2, failed 3)"
+        ),
+        "{line}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn rate_busy_and_private_fall_back_without_opening_a_breaker_and_unavailable_opens_it() {
+    let dir = tempfile_dir();
+    let socket = dir.join("faces.sock");
+    let lamp = Arc::new(Mutex::new(Lamp::Refuses("rate")));
+    let asks = fake_lamp(&socket, lamp.clone());
+    let mut npu = npu_at(&socket);
+    for code in ["rate", "busy", "private"] {
+        *lamp.lock().unwrap() = Lamp::Refuses(code);
+        for _ in 0..4 {
+            assert_eq!(look(&mut npu).0, [false, false, false], "{code}");
+        }
+    }
+    assert_eq!(breakers(&npu), [(0, 0); 3]);
+    assert_eq!(asks.load(Ordering::SeqCst), 36, "every look asked every op");
+    // A model lamp-npu could not load (its 30 s retry): the CPU's, and
+    // after three the breaker spares the asks.
+    *lamp.lock().unwrap() = Lamp::Refuses("unavailable");
+    for _ in 0..5 {
+        assert_eq!(look(&mut npu).0, [false, false, false]);
+    }
+    assert_eq!(breakers(&npu), [(1, 0); 3]);
+    assert_eq!(asks.load(Ordering::SeqCst), 36 + 9);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_hung_lamp_npu_opens_each_breaker_the_looks_keep_their_pace_and_it_closes_once_answered() {
+    let dir = tempfile_dir();
+    let socket = dir.join("faces.sock");
+    let lamp = Arc::new(Mutex::new(Lamp::Silent));
+    let asks = fake_lamp(&socket, lamp.clone());
+    let mut npu = npu_at(&socket);
+    // Three looks pay the wait on each op, then no more.
+    for _ in 0..3 {
+        let (whose, took) = look(&mut npu);
+        assert_eq!(whose, [false, false, false]);
+        assert!(took >= TEST_WAIT * 3, "{took:?}");
+    }
+    assert_eq!(breakers(&npu), [(1, 0); 3]);
+    let asked = asks.load(Ordering::SeqCst);
+    for _ in 0..10 {
+        let (whose, took) = look(&mut npu);
+        assert_eq!(whose, [false, false, false]);
+        assert!(
+            took < Duration::from_millis(30),
+            "open: no ask, no wait: {took:?}"
+        );
+    }
+    assert_eq!(
+        asks.load(Ordering::SeqCst),
+        asked,
+        "nothing asked while open"
+    );
+    // lamp-npu answers again; after the cool-off one ask finds it.
+    *lamp.lock().unwrap() = Lamp::Answers;
+    std::thread::sleep(TEST_COOL_OFF + Duration::from_millis(50));
+    assert_eq!(look(&mut npu).0, [true, true, true]);
+    assert_eq!(breakers(&npu), [(1, 1); 3]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_probe_that_fails_keeps_the_breaker_open_for_another_cool_off() {
+    let dir = tempfile_dir();
+    let mut npu = npu_at(&dir.join("none.sock"));
+    for _ in 0..3 {
+        look(&mut npu);
+    }
+    std::thread::sleep(TEST_COOL_OFF + Duration::from_millis(50));
+    let (whose, took) = look(&mut npu);
+    assert_eq!(whose, [false, false, false]);
+    assert!(took < Duration::from_millis(50));
+    assert!(npu.breaker.is_open(Instant::now()));
+    assert_eq!(breakers(&npu), [(1, 0); 3], "the same opening, longer");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_malformed_or_not_a_number_answer_falls_back_for_each_op() {
+    let dir = tempfile_dir();
+    let socket = dir.join("faces.sock");
+    let lamp = Arc::new(Mutex::new(Lamp::Garbage));
+    fake_lamp(&socket, lamp.clone());
+    let mut npu = npu_at(&socket);
+    assert_eq!(look(&mut npu).0, [false, false, false]);
+    *lamp.lock().unwrap() = Lamp::NotNumbers;
+    assert_eq!(look(&mut npu).0, [false, false, false]);
+    *lamp.lock().unwrap() = Lamp::Answers;
+    assert_eq!(look(&mut npu).0, [true, true, true]);
+    assert_eq!(breakers(&npu), [(0, 0); 3], "two in a row, not three");
+    assert_eq!(npu.agreement.failures.get("failed"), Some(&2));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_lamp_npu_stopped_and_restarted_mid_run_is_used_again_after_the_cool_off() {
+    let dir = tempfile_dir();
+    let socket = dir.join("faces.sock");
+    fake_lamp(&socket, Arc::new(Mutex::new(Lamp::Answers)));
+    let mut npu = npu_at(&socket);
+    assert_eq!(look(&mut npu).0, [true, true, true]);
+    // Stopped: its socket gone.
+    std::fs::remove_file(&socket).unwrap();
+    for _ in 0..4 {
+        let (whose, took) = look(&mut npu);
+        assert_eq!(whose, [false, false, false]);
+        assert!(took < Duration::from_millis(50));
+    }
+    assert_eq!(breakers(&npu), [(1, 0); 3]);
+    // Started again, at the same path.
+    fake_lamp(&socket, Arc::new(Mutex::new(Lamp::Answers)));
+    assert_eq!(look(&mut npu).0, [false, false, false], "still cooling off");
+    std::thread::sleep(TEST_COOL_OFF + Duration::from_millis(50));
+    assert_eq!(look(&mut npu).0, [true, true, true]);
+    assert_eq!(breakers(&npu), [(1, 1); 3]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_breaker_says_when_it_opens_and_closes() {
+    let start = Instant::now();
+    let mut breaker = Breaker::new("faces");
+    let failed = Failure::Failed("late".to_owned());
+    assert_eq!(breaker.answered(Some(&failed), start), None);
+    assert_eq!(breaker.answered(Some(&failed), start), None);
+    let opened = breaker.answered(Some(&failed), start).unwrap();
+    assert_eq!(
+        opened,
+        "LAMP_EYES_NPU faces: 3 failures in a row (failed): the CPU's alone for 30 s (breaker open)"
+    );
+    assert!(!breaker.allows(start + COOL_OFF - Duration::from_millis(1)));
+    assert!(breaker.allows(start + COOL_OFF));
+    let closed = breaker.answered(None, start + COOL_OFF).unwrap();
+    assert_eq!(
+        closed,
+        "LAMP_EYES_NPU faces: the NPU answered again after 30.0 s: back on the NPU (breaker closed)"
+    );
+    // A refusal that shows lamp-npu alive ends a run of failures.
+    breaker.answered(Some(&failed), start);
+    breaker.answered(Some(&failed), start);
+    breaker.answered(Some(&Failure::Refused("busy".to_owned())), start);
+    assert_eq!(breaker.answered(Some(&failed), start), None);
+    assert_eq!((BREAK_AFTER, COOL_OFF), (3, Duration::from_secs(30)));
+}
+
+#[test]
+fn a_face_off_the_picture_or_not_a_number_is_no_answer() {
+    assert!(sane_face(&face(40.0, 40.0, 60.0, 0.9)).is_ok());
+    assert!(sane_face(&face(f32::NAN, 40.0, 60.0, 0.9)).is_err());
+    assert!(sane_face(&face(40.0, 40.0, 60.0, 1.5)).is_err());
+    assert!(
+        sane_face(&face(400.0, 40.0, 60.0, 0.9)).is_err(),
+        "right of the picture"
+    );
+    assert!(
+        sane_face(&face(-100.0, 40.0, 60.0, 0.9)).is_err(),
+        "left of it"
+    );
+    assert!(sane_face(&face(40.0, 40.0, 0.0, 0.9)).is_err(), "no size");
+    let mut far = face(40.0, 40.0, 60.0, 0.9);
+    far.marks[2] = (2000.0, 40.0);
+    assert!(sane_face(&far).is_err());
+    // Landmarks a crop away, and values that are not numbers.
+    let described = json!([{"dims": [1, 1434, 1, 1], "format": "f32", "quant": null}]);
+    let mut points = vec![100.0f32; 1434];
+    let bytes = |points: &[f32]| {
+        points
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect::<Vec<u8>>()
+    };
+    assert!(landmarks_of(described.as_array().unwrap(), &bytes(&points)).is_ok());
+    points[30] = 900.0;
+    assert!(landmarks_of(described.as_array().unwrap(), &bytes(&points)).is_err());
+    points[30] = f32::INFINITY;
+    assert!(landmarks_of(described.as_array().unwrap(), &bytes(&points)).is_err());
+}
+
+#[test]
+fn a_full_queue_at_lamp_npus_socket_is_a_failure_at_once_never_a_blocked_look() {
+    // A listener that never takes an ask, as a stopped lamp-npu: once its
+    // queue is full, a blocking connect would wait for good.
+    let dir = tempfile_dir();
+    let socket = dir.join("faces.sock");
+    let _listener = UnixListener::bind(&socket).unwrap();
+    let began = Instant::now();
+    let mut held = Vec::new();
+    let mut refused = 0;
+    for _ in 0..400 {
+        match connect_now(&socket) {
+            Ok(stream) => held.push(stream),
+            Err(_) => refused += 1,
+        }
+    }
+    assert!(refused > 0, "the queue never filled ({} held)", held.len());
+    assert!(
+        began.elapsed() < Duration::from_secs(2),
+        "{:?}",
+        began.elapsed()
+    );
+    // An ask then fails at once too.
+    let began = Instant::now();
+    assert!(matches!(
+        ask(&socket, &picture(), Duration::from_secs(5)),
+        Err(Failure::Failed(_))
+    ));
+    assert!(began.elapsed() < Duration::from_millis(100));
+    assert!(connect_now(&dir.join("none.sock")).is_err());
+    let _ = std::fs::remove_dir_all(&dir);
+}
