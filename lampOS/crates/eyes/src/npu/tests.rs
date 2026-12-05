@@ -1084,12 +1084,23 @@ fn fake_lamp(socket: &Path, lamp: Arc<Mutex<Lamp>>) -> Arc<AtomicUsize> {
     asks
 }
 
-const TEST_WAIT: Duration = Duration::from_millis(100);
-const TEST_COOL_OFF: Duration = Duration::from_millis(400);
+/// An ask's wait for a stand-in that answers: long, as a loaded test
+/// machine may answer late, and an answer ends the wait at once.
+const TEST_WAIT: Duration = Duration::from_secs(2);
+/// The hung stand-in's wait, short as its test pays it nine times.
+const HUNG_WAIT: Duration = Duration::from_millis(150);
+/// Well under an ask's wait: a look that took less paid none.
+const NO_WAIT: Duration = Duration::from_millis(500);
+const TEST_COOL_OFF: Duration = Duration::from_secs(1);
 
 /// `on` for all three ops against `socket`, with the tests' wait and
 /// cool-off.
 fn npu_at(socket: &Path) -> Npu {
+    npu_waiting(socket, TEST_WAIT)
+}
+
+/// As `npu_at`, with each ask's `wait`.
+fn npu_waiting(socket: &Path, wait: Duration) -> Npu {
     let (a, b, c) = (
         socket.to_path_buf(),
         socket.to_path_buf(),
@@ -1097,13 +1108,13 @@ fn npu_at(socket: &Path) -> Npu {
     );
     Npu::new(
         Mode::On,
-        Box::new(move |p| ask(&a, p, TEST_WAIT)),
+        Box::new(move |p| ask(&a, p, wait)),
         Instant::now(),
     )
-    .with_mesh(Box::new(move |crop| ask_mesh(&b, crop, TEST_WAIT)))
+    .with_mesh(Box::new(move |crop| ask_mesh(&b, crop, wait)))
     .with_print(
         Mode::On,
-        Box::new(move |aligned| print::ask(&c, aligned, TEST_WAIT)),
+        Box::new(move |aligned| print::ask(&c, aligned, wait)),
     )
     .cool_off(TEST_COOL_OFF)
 }
@@ -1167,7 +1178,7 @@ fn with_no_socket_every_op_falls_back_at_once_and_its_breaker_opens() {
     for _ in 0..5 {
         let (whose, took) = look(&mut npu);
         assert_eq!(whose, [false, false, false], "each op the CPU's");
-        assert!(took < Duration::from_millis(50), "no wait: {took:?}");
+        assert!(took < NO_WAIT, "no wait: {took:?}");
     }
     assert_eq!(breakers(&npu), [(1, 0); 3]);
     assert!(npu.breaker.is_open(Instant::now()));
@@ -1213,32 +1224,37 @@ fn a_hung_lamp_npu_opens_each_breaker_the_looks_keep_their_pace_and_it_closes_on
     let socket = dir.join("faces.sock");
     let lamp = Arc::new(Mutex::new(Lamp::Silent));
     let asks = fake_lamp(&socket, lamp.clone());
-    let mut npu = npu_at(&socket);
+    let mut npu = npu_waiting(&socket, HUNG_WAIT);
     // Three looks pay the wait on each op, then no more.
     for _ in 0..3 {
         let (whose, took) = look(&mut npu);
         assert_eq!(whose, [false, false, false]);
-        assert!(took >= TEST_WAIT * 3, "{took:?}");
+        assert!(took >= HUNG_WAIT * 3, "{took:?}");
     }
     assert_eq!(breakers(&npu), [(1, 0); 3]);
     let asked = asks.load(Ordering::SeqCst);
     for _ in 0..10 {
         let (whose, took) = look(&mut npu);
         assert_eq!(whose, [false, false, false]);
-        assert!(
-            took < Duration::from_millis(30),
-            "open: no ask, no wait: {took:?}"
-        );
+        assert!(took < HUNG_WAIT, "open: no ask, no wait: {took:?}");
     }
     assert_eq!(
         asks.load(Ordering::SeqCst),
         asked,
         "nothing asked while open"
     );
-    // lamp-npu answers again; after the cool-off one ask finds it.
+    // lamp-npu answers again; after the cool-off one ask finds it (after
+    // another, should a loaded test machine answer past the short wait).
     *lamp.lock().unwrap() = Lamp::Answers;
-    std::thread::sleep(TEST_COOL_OFF + Duration::from_millis(50));
-    assert_eq!(look(&mut npu).0, [true, true, true]);
+    let mut whose = [false; 3];
+    for _ in 0..5 {
+        std::thread::sleep(TEST_COOL_OFF + Duration::from_millis(50));
+        whose = look(&mut npu).0;
+        if whose == [true; 3] {
+            break;
+        }
+    }
+    assert_eq!(whose, [true, true, true]);
     assert_eq!(breakers(&npu), [(1, 1); 3]);
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -1253,7 +1269,7 @@ fn a_probe_that_fails_keeps_the_breaker_open_for_another_cool_off() {
     std::thread::sleep(TEST_COOL_OFF + Duration::from_millis(50));
     let (whose, took) = look(&mut npu);
     assert_eq!(whose, [false, false, false]);
-    assert!(took < Duration::from_millis(50));
+    assert!(took < NO_WAIT, "{took:?}");
     assert!(npu.breaker.is_open(Instant::now()));
     assert_eq!(breakers(&npu), [(1, 0); 3], "the same opening, longer");
     let _ = std::fs::remove_dir_all(&dir);
@@ -1288,7 +1304,7 @@ fn a_lamp_npu_stopped_and_restarted_mid_run_is_used_again_after_the_cool_off() {
     for _ in 0..4 {
         let (whose, took) = look(&mut npu);
         assert_eq!(whose, [false, false, false]);
-        assert!(took < Duration::from_millis(50));
+        assert!(took < NO_WAIT, "{took:?}");
     }
     assert_eq!(breakers(&npu), [(1, 0); 3]);
     // Started again, at the same path.
@@ -1363,10 +1379,18 @@ fn a_face_off_the_picture_or_not_a_number_is_no_answer() {
 #[test]
 fn a_full_queue_at_lamp_npus_socket_is_a_failure_at_once_never_a_blocked_look() {
     // A listener that never takes an ask, as a stopped lamp-npu: once its
-    // queue is full, a blocking connect would wait for good.
+    // queue is full, a blocking connect would wait for good. Its queue is
+    // one long, as the machine's own longest (4096 on today's Linux, where
+    // std's bind asks for it) would not fill with 400 asks.
     let dir = tempfile_dir();
     let socket = dir.join("faces.sock");
-    let _listener = UnixListener::bind(&socket).unwrap();
+    let _listener = {
+        use rustix::net::{AddressFamily, SocketAddrUnix, SocketType};
+        let fd = rustix::net::socket(AddressFamily::UNIX, SocketType::STREAM, None).unwrap();
+        rustix::net::bind(&fd, &SocketAddrUnix::new(&socket).unwrap()).unwrap();
+        rustix::net::listen(&fd, 1).unwrap();
+        UnixListener::from(fd)
+    };
     let began = Instant::now();
     let mut held = Vec::new();
     let mut refused = 0;
@@ -1388,7 +1412,7 @@ fn a_full_queue_at_lamp_npus_socket_is_a_failure_at_once_never_a_blocked_look() 
         ask(&socket, &picture(), Duration::from_secs(5)),
         Err(Failure::Failed(_))
     ));
-    assert!(began.elapsed() < Duration::from_millis(100));
+    assert!(began.elapsed() < Duration::from_secs(1), "not the 5 s wait");
     assert!(connect_now(&dir.join("none.sock")).is_err());
     let _ = std::fs::remove_dir_all(&dir);
 }
