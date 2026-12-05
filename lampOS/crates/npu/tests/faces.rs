@@ -1410,7 +1410,19 @@ fn an_aligned_face_becomes_the_nearest_half_floats_and_a_value_off_0_to_255_is_r
         .collect();
     assert_eq!(back, [0.0, 127.5, 200.125, 255.0, 255.0]);
     assert_eq!(faces::half_frame(&aligned()).unwrap().len(), 75_264);
-    for wrong in [f32::NAN, -0.5, 255.5, f32::INFINITY] {
+    // A bilinear sum's float error past 0 or 255 is clamped, not refused
+    // (255.00002 on lamp-6baf); only past PRINT_SLACK is it refused.
+    let overshoot: Vec<u8> = [255.00002f32, -0.0001, 255.5, -0.5]
+        .iter()
+        .flat_map(|v| v.to_le_bytes())
+        .collect();
+    let clamped: Vec<f32> = faces::half_frame(&overshoot)
+        .unwrap()
+        .chunks_exact(2)
+        .map(|h| lamp_npu::engine::f16_to_f32(u16::from_le_bytes([h[0], h[1]])))
+        .collect();
+    assert_eq!(clamped, [255.0, 0.0, 255.0, 0.0]);
+    for wrong in [f32::NAN, -0.51, 255.51, f32::INFINITY] {
         let mut crop = aligned();
         crop[400..404].copy_from_slice(&wrong.to_le_bytes());
         assert!(
@@ -1557,6 +1569,10 @@ fn print_check_prints_each_kept_face_through_the_same_path_and_writes_each_print
     }
     let mut bad = aligned();
     bad[0..4].copy_from_slice(&(-1.0f32).to_le_bytes());
+    // 255.00002, as `who::align` gives at times: clamped and printed.
+    let mut over = aligned();
+    over[8..12].copy_from_slice(&255.00002f32.to_le_bytes());
+    std::fs::write(crops.join("e.f32"), over).unwrap();
     std::fs::write(crops.join("d.f32"), bad).unwrap();
     std::fs::write(crops.join("notes.txt"), "not a face").unwrap();
     let (_, _, print_path, config) = with_print(dir.path(), PRINT_INPUT);
@@ -1577,7 +1593,7 @@ fn print_check_prints_each_kept_face_through_the_same_path_and_writes_each_print
     );
     let out = dir.path().join("out");
     let summary = lamp_npu::print_check::run(&faces, &crops, &out).unwrap();
-    assert_eq!(summary.printed, 3);
+    assert_eq!(summary.printed, 4);
     assert_eq!(summary.refused.len(), 1);
     assert_eq!(summary.refused[0].0, "d");
     assert!(
@@ -1594,11 +1610,11 @@ fn print_check_prints_each_kept_face_through_the_same_path_and_writes_each_print
     assert_eq!(values[1], -63.0 / 4096.0);
     assert!(!out.join("d.print").exists());
     let tsv = std::fs::read_to_string(out.join("prints.tsv")).unwrap();
-    assert_eq!(tsv.lines().count(), 5, "{tsv}");
+    assert_eq!(tsv.lines().count(), 6, "{tsv}");
     assert!(
         std::fs::read_to_string(out.join("summary.txt"))
             .unwrap()
-            .starts_with("3 printed, 1 refused")
+            .starts_with("4 printed, 1 refused")
     );
-    assert_eq!(print.runs.load(Ordering::SeqCst), 3);
+    assert_eq!(print.runs.load(Ordering::SeqCst), 4);
 }
