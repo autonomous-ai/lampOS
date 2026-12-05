@@ -2726,6 +2726,42 @@ mod tests {
         assert_eq!(at_desk, crate::at_desk::AtDesk::Nobody);
     }
 
+    /// #9372's done-when: with the owner held at the desk and a guest's face
+    /// in view, a line is never the owner's. An unknown guest's is the room's
+    /// (the gap hold needs no face in view); a known guest named is their own.
+    #[test]
+    fn a_guest_in_view_with_the_owner_held_at_the_desk_is_never_the_owners() {
+        let _desk = crate::at_desk::TEST_DESK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        crate::at_desk::set_on_for_test(true);
+        crate::at_desk::forget();
+        crate::known_faces::owner_for_test(Some(Some("Example Owner".into())));
+        let owner = crate::known_faces::memory_person("Example Owner");
+        let cache = FaceCache::holding_gaps(Some(GAP));
+        let until = seen(&cache, "Example Owner", Some(1));
+        talked_with(&cache, "Example Owner", until);
+        // The owner looks away; an unknown guest is in view.
+        lost(&cache, Some(1));
+        let unknown_guest = (crate::at_desk::now(), whose(&cache, Instant::now()));
+        // A known guest is named, the owner still held at the desk.
+        seen(&cache, "Example Guest", Some(1));
+        let known_guest = (crate::at_desk::now(), whose(&cache, Instant::now()));
+        crate::known_faces::owner_for_test(None);
+        crate::at_desk::set_on_for_test(false);
+        assert_eq!(
+            unknown_guest,
+            (crate::at_desk::AtDesk::Owner(owner.clone()), None)
+        );
+        assert_eq!(
+            known_guest,
+            (
+                crate::at_desk::AtDesk::Owner(owner),
+                Some(crate::remember::person_id("Example Guest"))
+            )
+        );
+    }
+
     #[test]
     fn invalidation_never_waits_for_a_refresh_lock_and_retires_inflight_reads() {
         let cache = FaceCache::default();
