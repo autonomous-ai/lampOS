@@ -7912,7 +7912,8 @@ impl DaysClient {
         let mut note = opened
             .ok()
             .map(|(snapshot, theirs)| {
-                let (note, room) = opened_note(room_not_asker, &snapshot, theirs.as_ref());
+                let (note, room) =
+                    opened_note(room_not_asker, &snapshot, theirs.as_ref(), person.is_none());
                 counted = room;
                 note
             })
@@ -8127,24 +8128,28 @@ fn take_rules(
 
 /// The note's words for what a session opened: the room's snapshot, and the
 /// person's beside it; with [`ROOM_NOT_ASKER_ENVIRONMENT`], its counts for
-/// the journal ([`room_told_line`]).
+/// the journal ([`room_told_line`]). `unplaced`: the session is opened
+/// for nobody known.
 fn opened_note(
     room_not_asker: bool,
     snapshot: &Value,
     theirs: Option<&Value>,
+    unplaced: bool,
 ) -> (String, Option<(usize, usize, usize)>) {
     // #4196: a session with nobody known (the room's alone) is told none of
     // the room's kept things, so nobody unplaced hears one as theirs; a room
     // ask still finds them in the turn's hits and in recall. Told only: the
-    // snapshot held for the session is as the store gave it.
-    let unplaced;
-    let snapshot = if theirs.is_none() {
+    // snapshot held for the session is as the store gave it. Someone known
+    // whose own read failed is not unplaced: the room's note stands as their
+    // partial note (`session_note_failed_personal_reads_remain_incomplete_until_recovered`).
+    let stripped;
+    let snapshot = if unplaced {
         let ((room, _), left_out) = room_without(snapshot.clone(), vec![], |_| true);
         if left_out > 0 {
             eprintln!("{}", unplaced_room_line(left_out));
         }
-        unplaced = room;
-        &unplaced
+        stripped = room;
+        &stripped
     } else {
         snapshot
     };
@@ -11935,6 +11940,7 @@ impl DaysClient {
                     self.room_not_asker.load(Ordering::Acquire),
                     &opened.room,
                     opened.theirs.as_ref().map(|(theirs, _)| theirs),
+                    person.is_none(),
                 );
                 held.counted = counted;
                 text
@@ -32719,17 +32725,17 @@ mod tests {
         let plain = snapshot(json!([{"id":7,"kind":"preference","text":"Coffee black"}]));
         for room_not_asker in [false, true] {
             // The room's beside someone known's (#4196: alone, none of it).
-            let (told, _) = opened_note(room_not_asker, &dated, Some(&plain));
+            let (told, _) = opened_note(room_not_asker, &dated, Some(&plain), false);
             assert!(told.contains(FACT_DAY_RULE), "{told}");
             assert!(told.contains("Friday 30 October"), "{told}");
             assert!(!told.contains("2026-10-30"), "{told}");
-            let (told, _) = opened_note(room_not_asker, &dated, None);
+            let (told, _) = opened_note(room_not_asker, &dated, None, true);
             assert!(!told.contains("Dentist"), "{told}");
             assert!(!told.contains(FACT_DAY_RULE), "{told}");
-            let (told, _) = opened_note(room_not_asker, &plain, None);
+            let (told, _) = opened_note(room_not_asker, &plain, None, true);
             assert!(!told.contains(FACT_DAY_RULE), "{told}");
             // The person's snapshot alone may carry the day.
-            let (told, _) = opened_note(room_not_asker, &plain, Some(&dated));
+            let (told, _) = opened_note(room_not_asker, &plain, Some(&dated), false);
             assert_eq!(told.matches(FACT_DAY_RULE).count(), 1, "{told}");
             assert!(told.contains("Friday 30 October"), "{told}");
         }
