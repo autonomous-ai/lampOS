@@ -78,10 +78,24 @@ lamp's own shell, through the same socket.
 ## `faces`: the eyes' face detector (#8964, off unless set)
 
 YuNet (2023mar) on the NPU, for lamp-eyes' `LAMP_EYES_NPU` (eyes.md, "YuNet
-on the NPU"). `serve` runs it only with both `--faces-socket PATH` and
-`--faces-model PATH`; with neither, nothing of it runs and no second socket
-is made (one alone is refused at start). Not in the product unit: a lamp
-gets it from a drop-in that adds the two flags.
+on the NPU"). `serve` runs it only with `--faces-socket PATH`, in one of two
+ways (`faces::Settings`):
+
+- **The product: the socket alone, the models from the Store.** The product
+  unit gives `--faces-socket /run/lampos-npu/faces.sock` and no model. Then
+  `faces` runs only while `LAMP_EYES_NPU`, read from lamp-npu's own
+  environment exactly as the eyes read it, is `shadow` or `on`, and `mesh`
+  beside it only with `,mesh` (`shadow,mesh`, `on,mesh`). Its models come from
+  the Store as `pose`'s does ("When the model is fetched", below). With the
+  switch unset, `off` or anything else (said once), nothing of it runs: no
+  second socket, no fetch, no file. The switch is the same line in both
+  units, `lamp-npu.service` and `lamp-eyes.service`; off in both since #8964
+  ("The product unit", below).
+- **Development: the models by path.** `--faces-model PATH` (and
+  `--faces-mesh-model PATH` for `mesh`) names files copied by hand, for
+  example to `/opt/lampOS/npu/models/`; then the flags alone decide, as
+  before the Store, whatever the switch. A model without `--faces-socket`, or
+  `--faces-mesh-model` without `--faces-model`, is refused at start.
 
 - **A socket of its own.** One frame is 245,760 bytes, which in base64 is
   past `npu.sock`'s line. So `faces` takes raw bytes on its own socket, for
@@ -92,18 +106,20 @@ gets it from a drop-in that adds the two flags.
   kernel names the connector (`SO_PEERCRED` and its pid's cgroup, as the
   eyes' frame link checks lamp-seen). Any other is closed unanswered and
   counted; the journal says the first and each hundredth.
-- **The model by path, pinned.** `--faces-model` names the converted model,
+- **The model, pinned.** The converted model,
   `yunet_2023mar_320x256_int16.nb`, 208,480 bytes, SHA-256
-  `b51681db39c65ca83d9ca0539713b66292011e8bac146affe692ed5610cae291`. The file
-  is checked against both at each load, before VIPLite reads it; another file
-  is never loaded, and is tried again after 30 s. No Store fetch and no
-  crop: the eyes' own picture goes in as it is. The model takes one u8
+  `b51681db39c65ca83d9ca0539713b66292011e8bac146affe692ed5610cae291`
+  (`faces::MODEL_BYTES`, `faces::MODEL_SHA256`). The file is checked against
+  both at each load, before VIPLite reads it, whether it came from the Store
+  or by path; another file is never loaded, and is tried again after 30 s.
+  From the Store, only a manifest naming that size and SHA-256 is fetched
+  (below). No crop: the eyes' own picture goes in as it is. The model takes one u8
   input, `[1, 3, 256, 320]`, planes of blue, green and red (OpenCV's order),
   and `crop()` (which writes red, green, blue) never feeds it. A model of
   any other input is refused at its load. How it is made and checked is in
   `training/npu-yunet/README.md`. Like the pose model, it is not in the
-  image or the repository; for a lamp check it is copied by hand to
-  `/opt/lampOS/npu/models/`.
+  image or the repository: the Store serves it, under `faces/<board>/`, with
+  its licence's SPDX id (`MIT`, YuNet's) in its manifest.
 - **Its own heat budget,** apart from apps' `pose`: at most one frame each
   100 ms at `ok`, 250 ms at `warm` and 1 s at `hot` (`rate`, with
   `retry_ms`). The eyes look at most four times a second with a face.
@@ -155,9 +171,11 @@ fallback.
 
 ### `mesh`: the eyes' face mesh on the same socket (#8964, off unless set)
 
-With `--faces-mesh-model PATH` (beside `--faces-socket` and `--faces-model`;
-alone it is refused at start) the `faces` socket also answers `mesh`: Face
-Mesh V2, the eyes' `--mouth-model`, converted at its 256x256 input.
+With `,mesh` in `LAMP_EYES_NPU` (the product, its model from the Store's
+`mesh/<board>/` folder, licence `Apache-2.0`), or `--faces-mesh-model PATH`
+beside `--faces-socket` and `--faces-model` (development), the `faces`
+socket also answers `mesh`: Face Mesh V2, the eyes' `--mouth-model`,
+converted at its 256x256 input.
 
 - **The model, pinned:** `face_mesh_v2_256_int16_hard.nb`, 2,087,360 bytes,
   SHA-256 `da9102e9a7227314c8308ae71f9275449a3b390713bc5b265d14e3a3ad5c3352`:
@@ -175,7 +193,8 @@ Mesh V2, the eyes' `--mouth-model`, converted at its 256x256 input.
   then the crop's bytes; the answer as `faces`' with one tensor,
   `{"dims":[1,1434,1,1],"format":"i16","quant":{"dfp":7}}`: 478 points' x, y
   and z in the crop's pixels, the same 1434 numbers in the same order as the
-  CPU's mesh gives them. Without `--faces-mesh-model`, `mesh` is refused
+  CPU's mesh gives them. Without its model (no `,mesh`, or no
+  `--faces-mesh-model` by path), `mesh` is refused
   `bad_request` ("not served here").
 - **The same rules as `faces`:** only lamp-eyes, the privacy rule before and
   after the run, one thread and one frame in flight, the watchdog. **Its
@@ -269,6 +288,60 @@ The image carries no model. The service fetches one:
 
 A lamp with no such app and no ask fetches nothing.
 
+The eyes' two models (`faces` and `mesh`, #8964) come the same way, with
+three differences (`crates/npu/src/faces.rs`):
+
+- **When.** At the service's start, while `LAMP_EYES_NPU` asks for them and
+  none is kept (above, "`faces`"): each on its own thread, so the socket
+  serves on, an ask meanwhile answered `unavailable` with `retry_ms` 2000,
+  and the eyes use the CPU's detector and mesh for those looks. Once kept,
+  the next ask loads the model; a restart loads the kept one with no
+  download. With the switch off, nothing is fetched.
+- **The pin on top.** Only a manifest that names this build's pinned size and
+  SHA-256 (`faces::MODEL_SHA256`, `faces::MESH_MODEL_SHA256`) is fetched,
+  after its signature is checked: any other model the Store offers is never
+  downloaded ("the Store offers … this build runs only …: not fetched"),
+  tried again after 30 s, doubled each time up to 30 minutes. So the Store
+  can't change what the eyes run without a lampOS build that pins it,
+  and there is no 6-hour update check for them.
+- **The heads.** A `faces` manifest's `head` is `yunet` and a `mesh`
+  manifest's `face-mesh-v2` (`model::heads_for`): the eyes decode their raw
+  outputs themselves.
+
+They are kept beside `pose`'s, in `/var/lib/lampos-npu/models/faces/` and
+`/var/lib/lampos-npu/models/mesh/`, each with its manifest and signature,
+checked again at every load (signature, size, SHA-256 and the pin); a kept
+file changed on the disk is removed and fetched again.
+
+**The face print joins the same way** (SFace on the NPU, #8964, its op
+`print` still being built on `scholes/eyes-npu-print`). Its Store files
+can be made and signed now: this build reads a `print` manifest whose head
+is `sface` (`model::PRINT_OP`, `model::PRINT_HEAD`), and its folder is
+`print/<board>/`, `face_recognition_sface_112_int16_f16in.nb`, 16,334,640
+bytes, SHA-256
+`d16976172f70aa009f7c022128d2a3b2aaec094315dba45c595dd8353365041c`
+(Apache-2.0), under the 20 MB bound. Whichever lands first, the op joins
+the delivery with no new mechanism: its slot is built with `Origin::Store`
+when `--faces-socket` is given alone and the switch asks for the print
+(`Wanted` read as the eyes read `,print`), or with `Origin::Path` from
+`--faces-print-model PATH`; its pin is its own (`Slot::pin`), the fetch,
+checks, kept folder (`models/print/`) and waits are this section's, and the
+units' one line becomes `LAMP_EYES_NPU=on,mesh,print`. The reset already
+wipes `models/print/` with the rest.
+
+**The CPU stays the fallback, always** (the person's rule, 5 Dec). The eyes'
+CPU models stay in the image, placed by install from `models.json` and
+passed on the eyes' line (`--model`, `--recogniser`, `--mouth-model`),
+whatever the switch; and the eyes' unit names lamp-npu nowhere, so nothing
+waits for it, starts or stops with it
+(`the_eyes_keep_their_cpu_models_and_never_depend_on_lamp_npu`). A Store
+fetch that fails, hangs or offers another SHA-256 runs on its own thread
+and leaves no model: each ask meanwhile is refused at once (`unavailable`),
+and the eyes use the CPU for that look. No NPU (no `/dev/vipcore`), a load
+that fails, lamp-npu stopped or switched off: no socket or a refusal, and
+the same. The one wait is the eyes' own 150 ms bound on an ask, while
+lamp-npu loads a model it has just fetched (about a second, once).
+
 In the Store, a model is three files under `<base>/<op>/<board>/`:
 `lamp-model.json` (format 1, kind `npu-model`: `id`, `op`, `head`, `board`,
 `file`, `size`, `sha256`, `licence`), `lamp-model.sig` and the model file.
@@ -284,8 +357,8 @@ In order, and nothing is written before the last step
    build's `store-key.pub` in the skills folder, else the factory's), the
    same check and format as an app's `lamp-skill.sig`, never a key the
    manifest names.
-3. The manifest is checked: this op, a head this build reads, this board, a
-   plain file name, at most 20 MB.
+3. The manifest is checked: this op, a head this build reads for it
+   (`model::heads_for`), this board, a plain file name, at most 20 MB.
 4. The file is fetched into memory, at most its manifest's size, and its
    size and SHA-256 checked.
 5. Only then are the three written into a staging folder beside the kept
@@ -324,20 +397,28 @@ model. A model the NPU
 refused is never taken again.
 
 `lamp-npu pack --key-file KEY --model FILE --id ID --head HEAD --licence SPDX
---out DIR` makes the three files on the Store's side, signed as
-`lamp-skills pack --key-file` signs a package.
+[--op pose|faces|mesh|print] --out DIR` makes the three files on the Store's side,
+signed as `lamp-skills pack --key-file` signs a package.
 
-**Open: no model is hosted yet.** No source is set in the product unit: no
-AGPL model is served to lamps at all (the first builder's third rule), and the
-Apache-2.0 model is still to be converted and measured. Where the Store hosts
-and signs models is the Store's side to settle; until then a `pose` is
-answered `unavailable` ("no model source is set on this lamp").
+**What the Store hosts** (read from it on 5 Dec 2026): `pose`'s MoveNet
+(`movenet-lightning-i16-1`, Apache-2.0); no AGPL model is served to lamps at
+all (the first builder's third rule). The eyes' `faces`, `mesh` and `print`
+folders are not published yet: the Store's signing and publishing are its owner's
+(backend3, the Store's cloud side), for #8964. Until they are, a lamp with
+`LAMP_EYES_NPU` on is answered "the Store has no lamp-model.json" at each
+try, 30 s to 30 minutes apart, and the eyes keep the CPU's detector and
+mesh.
 
 ## Removal and reset
 
 When the last pose-using app is removed, the model stays: it is a few MB,
-and the next app or ask uses it without a download. A reset wipes it with
-the service's state, `/var/lib/lampos-npu` (setup.md).
+and the next app or ask uses it without a download. The eyes' models stay
+too when `LAMP_EYES_NPU` is turned off (2.3 MB for `faces` and `mesh`, 16 MB
+more with the print), and are used again with no download when it is
+turned on. A reset wipes them all with the
+service's state, `/var/lib/lampos-npu` (setup.md): its `models/pose/`,
+`models/faces/` and `models/mesh/`, each with its manifest and signature,
+and `pose.refused`. None of them holds anything of a person.
 
 ## The product unit
 
@@ -357,8 +438,19 @@ on `--models-host cdn.autonomous.ai` (Backend3's, 20 Nov): the pose model is
 read from `…/pose/VIP9000NANODI_PID0X1000003B/` (`lamp-model.json`,
 `lamp-model.sig`, `movenet_lightning_i16.nb`). With `LAMP_NPU` unset (a
 drop-in that clears it), `serve` idles and touches nothing: no socket, no
-file, no NPU, no network. It runs no `faces` and no `mesh`: none of their
-three flags is on its line.
+file, no NPU, no network.
+
+Since #8964's delivery it also gives `--faces-socket /run/lampos-npu/faces.sock`
+and no model by path: with `LAMP_EYES_NPU` unset, as it is in both units,
+that does nothing (no second socket, no fetch, no file;
+`the_product_units_serve_nothing_of_faces_until_the_switch_is_on_in_both` in
+`crates/npu/tests/faces.rs`). Turning it on is the same line in
+`lamp-npu.service` and `lamp-eyes.service`,
+`Environment=LAMP_EYES_NPU=on,mesh` (or `shadow,mesh`): lamp-npu then fetches
+the two pinned models from the Store's `faces/` and `mesh/` folders and serves
+the socket, and the eyes ask it. On in lamp-eyes alone, the eyes find no
+socket and use the CPU, counted; on in lamp-npu alone, the models are
+fetched and the socket served, and nobody asks.
 
 ## Measured
 

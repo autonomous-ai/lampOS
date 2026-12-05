@@ -32,7 +32,13 @@ Slice=lampos-parts.slice
 Nice=10
 # The models' source: the Store's own host (#7415, Backend3's, 20 Nov), pinned; under it each op's folder by the
 # board's NPU, `pose/VIP9000NANODI_PID0X1000003B/{lamp-model.json,lamp-model.sig,<model>}` (docs/npu.md).
-ExecStart=/opt/lampOS/npu/current/lamp-npu serve --socket /run/lampos-npu/npu.sock --state /var/lib/lampos-npu --bus-root /run/lampos-bus --apps /opt/lampOS/apps --models-url https://cdn.autonomous.ai/production/skills-store/npu-models --models-host cdn.autonomous.ai
+# LAMP_EYES_NPU: #8964, the eyes' YuNet and face mesh on the NPU, for lamp-eyes alone on --faces-socket below; off
+# here and in lamp-eyes.service (its why and rules are its row in docs/switches.md). Unset, --faces-socket does
+# nothing: no second socket, no fetch, no file. Turned on, it is the same line in both units,
+# `Environment=LAMP_EYES_NPU=on,mesh` (or `shadow,mesh`), and the two models come from the same Store as `pose`'s, its
+# `faces/` and `mesh/` folders, each fetched once, checked by the Store's signature and this build's pinned SHA-256,
+# and kept in /var/lib/lampos-npu/models/ (docs/npu.md, "faces").
+ExecStart=/opt/lampOS/npu/current/lamp-npu serve --socket /run/lampos-npu/npu.sock --state /var/lib/lampos-npu --bus-root /run/lampos-bus --apps /opt/lampOS/apps --models-url https://cdn.autonomous.ai/production/skills-store/npu-models --models-host cdn.autonomous.ai --faces-socket /run/lampos-npu/faces.sock
 Restart=on-failure
 RestartSec=5s
 StandardInput=null
@@ -40,7 +46,8 @@ StandardOutput=journal
 StandardError=journal
 SyslogIdentifier=lamp-npu
 NoNewPrivileges=yes
-# Its own state, private and writable: the models it fetched and checked. A reset wipes it.
+# Its own state, private and writable: the models it fetched and checked (`pose`'s, and with LAMP_EYES_NPU the eyes'
+# `faces` and `mesh`). A reset wipes it.
 StateDirectory=lampos-npu
 StateDirectoryMode=0700
 RuntimeDirectory=lampos-npu
