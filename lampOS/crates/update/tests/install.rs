@@ -2140,6 +2140,54 @@ fn the_product_forgets_what_was_just_kept() {
     );
 }
 
+/// An app's live context line (#8228, beside LAMP_APP_REMEMBER in
+/// lamp-control) is off in the product until the merged all-on memory
+/// corpus shows a gain with 0 privacy leaks (the lead, 5 Dec): the voice's
+/// unit sets no `LAMP_APP_MEMORY`, not even a commented-out line.
+#[test]
+fn the_product_tells_no_apps_live_line_until_the_memory_corpus_gain() {
+    let voice = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "lamp-voice.service")
+        .unwrap()
+        .1;
+    let service = section(voice, "Service");
+    assert!(
+        !service
+            .iter()
+            .any(|line| line.starts_with("Environment=LAMP_APP_MEMORY=")),
+        "the product sets LAMP_APP_MEMORY (#9307: off until the memory corpus gain)"
+    );
+    assert!(
+        !voice.contains("LAMP_APP_MEMORY"),
+        "the voice's unit names LAMP_APP_MEMORY (#9307: in no product unit)"
+    );
+}
+
+/// A Store app's fact for the person (#7415 C166) is off in the product
+/// until the merged all-on memory corpus shows a gain with 0 privacy leaks
+/// (the lead, 5 Dec): lamp-control's unit, the one that reads
+/// `LAMP_APP_REMEMBER`, sets it nowhere, not even a commented-out line.
+#[test]
+fn the_product_keeps_no_apps_fact_until_the_memory_corpus_gain() {
+    let control = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "lamp-control.service")
+        .unwrap()
+        .1;
+    let service = section(control, "Service");
+    assert!(
+        !service
+            .iter()
+            .any(|line| line.starts_with("Environment=LAMP_APP_REMEMBER=")),
+        "the product sets LAMP_APP_REMEMBER (#9307: off until the memory corpus gain)"
+    );
+    assert!(
+        !control.contains("LAMP_APP_REMEMBER"),
+        "lamp-control's unit names LAMP_APP_REMEMBER (#9307: in no product unit)"
+    );
+}
+
 /// The memory's corrections, forget-about and recall v2 are on in the
 /// product (#2510, #2176): each passed its check on lamp-06c1 on 4 Nov
 /// (build 10012): "green now, not violet" with `replaces`, both bicycle
