@@ -17,8 +17,9 @@
 //! pending, the app's new facts wait ([`FORGETTING`]).
 //!
 //! Behind `LAMP_STORE_APPS` like the whole socket, and its own switch
-//! [`ENVIRONMENT`], on in the product's `lamp-control.service` by the first
-//! builder's DEFAULT-ON on the switch-on row (Friday's 16:47 on #7415).
+//! [`ENVIRONMENT`], off in the product until the merged all-on memory corpus
+//! shows a gain with 0 privacy leaks (the lead, 5 Dec): its
+//! `lamp-control.service` line is `PARKED (#9307)`.
 use crate::app_yes::Live;
 use crate::protocol::{Error, ErrorCode};
 use lamp_msgs::app_fact::{self, AppRemember, AppRemembered};
@@ -256,6 +257,18 @@ pub fn start(bus: &lamp_bus::Bus, shared: Arc<crate::server::Shared>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Unset, `LAMP_APP_REMEMBER` is off: the product leaves it unset
+    /// (`PARKED (#9307)`) until the merged all-on memory corpus shows a gain
+    /// with 0 privacy leaks (the lead, 5 Dec).
+    #[test]
+    fn unset_is_off() {
+        assert!(
+            std::env::var_os(ENVIRONMENT).is_none(),
+            "the test run sets LAMP_APP_REMEMBER"
+        );
+        assert!(!on());
+    }
 
     fn frame(value: Value) -> Map<String, Value> {
         value.as_object().cloned().unwrap()
