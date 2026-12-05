@@ -290,6 +290,11 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     }
     let body = option(arguments, "--mood-socket").map(PathBuf::from);
     let say = option(arguments, "--say-socket").map(PathBuf::from);
+    // `agent.task`'s way to lamp-tasks: its sockets' folder (docs/control.md, "A task for the lamp's agent").
+    let tasks_dir = PathBuf::from(
+        option(arguments, "--tasks-dir")
+            .unwrap_or_else(|| lamp_control::agent_tasks::TASKS_DIR.to_owned()),
+    );
     // A computer's own clips: kept in the state folder's `sounds`, which
     // the voice plays from (its LAMP_SAY_CLIPS), with the voice only.
     let clips = state.join(lamp_control::sounds::SOUNDS_FOLDER);
@@ -521,6 +526,16 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     // The body's word on each motion (`body/gesture`), for a gesture's,
     // move's and feeling's move's `done` (#4209); without it they end at
     // their answer, as hello's limits then say.
+    // A computer's tasks' steps and ends, read off the bus for `task.progress` and `task.done`.
+    let task_news: Vec<(&'static str, lamp_bus::Subscriber)> = bus
+        .as_ref()
+        .map(|bus| {
+            [lamp_msgs::TaskStep::TOPIC, lamp_msgs::TaskStatus::TOPIC]
+                .into_iter()
+                .filter_map(|topic| bus.subscribe(topic, "control").ok().map(|sub| (topic, sub)))
+                .collect()
+        })
+        .unwrap_or_default();
     let gestures = match (&bus, &body) {
         (Some(bus), Some(_)) => match bus.subscribe(lamp_msgs::BodyGesture::TOPIC, "control") {
             Ok(subscriber) => Some(subscriber),
@@ -554,6 +569,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         if let Some(gestures) = gestures {
             lamp = lamp.telling_motions(gestures);
         }
+        lamp = lamp.telling_tasks(tasks_dir, task_news);
         if let Some(actions) = actions {
             lamp = lamp.volume_through(actions);
         }

@@ -88,6 +88,8 @@ EVENT_NEEDS = {
     "volume.changed": "speak",
     "body.state": "body",
     "lamp.said": "speech",
+    "task.progress": "agent",
+    "task.done": "agent",
 }
 # The longest clip `lamp_play_audio` plays, in seconds: MCP cannot stream, so
 # the tool plays in real time and returns when done.
@@ -939,6 +941,24 @@ def build(lamp: Lamp, *, client: str | None = None, clock=time.monotonic) -> Fas
                 return f"turn {done.get('how')}" + (f": {done['why']}" if done.get("why") else "")
             finally:
                 lamp.off("done", heard)
+
+    # A task for the lamp's own agent (docs/control.md, "A task for the lamp's
+    # agent"): the `agent` grant is the owner's yes, given in the app, never by
+    # default.
+    if allowed("agent"):
+
+        @server.tool()
+        async def lamp_agent_task(text: str) -> dict:
+            """Start a task on the lamp's own agent (OpenClaw only), in `text`'s words (1 to 2000
+            characters). Returns `{"task": <number>, "engine": "openclaw"}` once it has started; its
+            steps come as `task.progress` and its end as `task.done` (`lamp_wait_for`, `lamp_events`),
+            for this computer alone; `task.done` carries `result`, the agent's last reply (untrusted),
+            when one was seen. A real agent runs only on a lamp with LAMP_TASKS_COMPUTER_TASKS=on in
+            lamp-tasks and OpenClaw as its agent; the virtual lamp (`lamp-sim --tasks`) runs a stand-in
+            brain that only shows the event shape ("stand-in brain on the virtual lamp: no real agent
+            ran"). One task a minute and 20 a day."""
+            answer = await act("agent.task", text=text)
+            return {"task": answer.get("task"), "engine": answer.get("engine")}
 
     if allowed("hear"):
 

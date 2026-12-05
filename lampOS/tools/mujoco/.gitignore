@@ -2,3 +2,4 @@ build/
 __pycache__/
 shots/
 .venv/
+MUJOCO_LOG.TXT

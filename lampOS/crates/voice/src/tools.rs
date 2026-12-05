@@ -1963,9 +1963,13 @@ pub fn skill_whens(settings: &Settings) -> std::collections::BTreeMap<String, St
 /// `skill.toml`'s `asks`, #6772): what [`crate::skill_named`] matches a
 /// heard line against beside the tool's name. Empty from an older file.
 pub fn skill_asks(settings: &Settings) -> std::collections::BTreeMap<String, Vec<String>> {
+    catalog_asks(&tools_files(settings), "asks")
+}
+
+fn catalog_asks(files: &[Value], key: &str) -> std::collections::BTreeMap<String, Vec<String>> {
     let mut asks = std::collections::BTreeMap::new();
-    for file in tools_files(settings) {
-        if let Some(given) = file["asks"].as_object() {
+    for file in files {
+        if let Some(given) = file[key].as_object() {
             for (tool, phrases) in given {
                 let phrases: Vec<String> = phrases
                     .as_array()
@@ -1991,21 +1995,24 @@ pub const MADE_ASKS: &str = "made_asks";
 /// [`crate::skill_named`] matches a heard line against to run it now
 /// (`crate::made_run`). Empty from an older file.
 pub fn made_skill_asks(settings: &Settings) -> std::collections::BTreeMap<String, Vec<String>> {
-    let mut asks = std::collections::BTreeMap::new();
-    for file in tools_files(settings) {
-        if let Some(given) = file[MADE_ASKS].as_object() {
-            for (skill, phrases) in given {
-                let phrases: Vec<String> = phrases
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|phrase| phrase.as_str().map(str::to_owned))
-                    .collect();
-                asks.entry(skill.clone()).or_insert(phrases);
-            }
+    catalog_asks(&tools_files(settings), MADE_ASKS)
+}
+
+/// Only declared phrases from the live catalogs, never a skill's prompt, description or script.
+/// Give each skill one phrase before taking another from it under the provider's term limit.
+pub(crate) fn speech_asks(settings: &Settings) -> Vec<String> {
+    let files = tools_files(settings);
+    let mut by_skill: Vec<_> = catalog_asks(&files, "asks").into_values().collect();
+    if crate::made_skill::asks_on() {
+        by_skill.extend(catalog_asks(&files, MADE_ASKS).into_values());
+    }
+    let mut terms = Vec::new();
+    for i in 0..by_skill.iter().map(Vec::len).max().unwrap_or(0) {
+        for phrase in by_skill.iter().filter_map(|asks| asks.get(i)) {
+            terms.push(phrase.to_lowercase());
         }
     }
-    asks
+    terms
 }
 
 /// Each skills folder's tools file that can be read, in order.
@@ -3452,7 +3459,7 @@ pub fn reached(socket: &Path, line: &Value, deadline: Duration) -> Option<Option
     Some(exchange_on(stream, line, deadline, MAX_ANSWER_BYTES))
 }
 
-fn exchange_on(
+pub(crate) fn exchange_on(
     mut stream: UnixStream,
     line: &Value,
     deadline: Duration,

@@ -7,6 +7,8 @@ const FIXTURE: &str = include_str!("../../tests/fixtures/openclaw-session-resear
 /// Harness's agent ids are uuids (`agent:main:harness-<uuid>` on 52e6).
 const AGENT: &str = "1ac58eb4-9d87-4b2a-8c1e-0f2d3c4b5a69";
 const TASK: u64 = 7;
+/// The watched task's store.
+const STORE: &str = "0123456789abcdef0123456789abcdef";
 /// Later than every event in the fixture.
 const WALL: u64 = 1_794_812_500_000;
 
@@ -60,7 +62,7 @@ impl Lamp {
         self.state().join("agents/main").join(DATABASE)
     }
     fn steps(&self) -> Steps {
-        switched(Some("on"), vec![self.state()]).unwrap()
+        switched(Some("on"), vec![self.state()])
     }
     /// Each line of `text` as the session's next event.
     fn insert(&self, session: &str, text: &str) {
@@ -91,6 +93,7 @@ fn task(task_id: u64, accepted_ago_ms: Option<u64>) -> Watched {
         agent_id: AGENT.into(),
         engine: "openclaw".into(),
         accepted_ago_ms,
+        store_id: STORE.into(),
     }
 }
 
@@ -136,6 +139,13 @@ fn the_fixtures_tool_calls_give_that_many_steps_with_their_tools() {
         .collect();
     let tools: Vec<&str> = calls.iter().map(|step| step.tool.as_str()).collect();
     assert_eq!(tools, ["web_search", "exec", "web_fetch"]);
+    // The Reviewer's P2 on #9130: each step names its task's store.
+    assert!(
+        steps
+            .iter()
+            .all(|step| step.store_id.as_deref() == Some(STORE)),
+        "{steps:?}"
+    );
     assert_eq!(
         calls[0].args,
         r#"{"query":"desk lamp posture tracking paper 2026"}"#
@@ -219,11 +229,11 @@ fn switched_off_unless_exactly_on() {
         Some(""),
     ] {
         assert!(
-            switched(value, vec![PathBuf::from("/x")]).is_none(),
+            !switched(value, vec![PathBuf::from("/x")]).forced,
             "{value:?}"
         );
     }
-    assert!(switched(Some("on"), vec![PathBuf::from("/x")]).is_some());
+    assert!(switched(Some("on"), vec![PathBuf::from("/x")]).forced);
 }
 
 /// Every path under `root` with its length and time changed.
@@ -544,8 +554,7 @@ fn the_root_is_the_wrappers_state_unless_set() {
     let mut reader = switched(
         Some("on"),
         vec![PathBuf::from("/nonexistent"), lamp.state()],
-    )
-    .unwrap();
+    );
     reader.tick(&watched(None), 0, WALL);
     lamp.append(&call("c1", "exec", 1));
     assert!(!reader.tick(&watched(None), EVERY_MS, WALL).is_empty());
@@ -749,7 +758,7 @@ fn a_state_folder_reached_through_a_link_is_read() {
     let elsewhere = tempfile::tempdir().unwrap();
     let linked = elsewhere.path().join("state");
     std::os::unix::fs::symlink(lamp.state(), &linked).unwrap();
-    let mut reader = switched(Some("on"), vec![linked]).unwrap();
+    let mut reader = switched(Some("on"), vec![linked]);
     reader.tick(&watched(None), 0, WALL);
     lamp.append(&call("c1", "exec", 1));
     assert_eq!(reader.tick(&watched(None), EVERY_MS, WALL).len(), 1);
@@ -817,6 +826,7 @@ fn a_work_record_gets_its_step_and_the_bus_the_whole_step() {
             session: None,
             started_ago_ms: None,
             ended_ago_ms: None,
+            reason: None,
         }],
         |_| None,
         WALL,
@@ -909,4 +919,241 @@ fn a_reply_is_the_whole_answer_up_to_4_kb() {
     let steps = own(&line);
     assert_eq!(steps[0].result, "\u{e9}".repeat(2_048));
     steps[0].check().unwrap();
+}
+
+/// When the direct runs below were handed over, ms since 1970: after
+/// every event in the fixture.
+const SENT: u64 = 1_794_812_450_000;
+
+/// The lamp's state with lamp-tasks' kept session on OpenClaw's gateway
+/// (`agent:main:lamp`, id `k1`) beside Harness's, and a reader whose direct
+/// session's turns are `runs`, by agent id, as a test sets them.
+fn direct_lamp() -> (
+    Lamp,
+    Steps,
+    std::sync::Arc<std::sync::Mutex<BTreeMap<String, RunSeen>>>,
+) {
+    let lamp = Lamp::with("");
+    lamp.db
+        .execute(
+            "INSERT INTO session_nodes VALUES (?1, 'k1', '{}', 1)",
+            params![lamp_agent_gateway::openclaw::SESSION_KEY],
+        )
+        .unwrap();
+    let runs = std::sync::Arc::new(std::sync::Mutex::new(BTreeMap::new()));
+    let mut reader = lamp.steps();
+    let seen = runs.clone();
+    reader.direct = Box::new(move |agent: &str| seen.lock().unwrap().get(agent).cloned());
+    (lamp, reader, runs)
+}
+
+/// A direct task: its own agent id (a UUID per turn on the direct path).
+fn direct_task(task_id: u64) -> Watched {
+    Watched {
+        agent_id: format!("direct-{task_id}"),
+        ..task(task_id, None)
+    }
+}
+
+fn handed(run: &str) -> RunSeen {
+    RunSeen {
+        run: Some(run.into()),
+        sent_unix_ms: Some(SENT),
+        ..RunSeen::default()
+    }
+}
+
+/// Each line of `text` as its run's own: `__openclaw.runId`, as OpenClaw
+/// 2026.11's `chat.history` gives an assistant's and a tool result's.
+fn of_run(text: &str, run: &str) -> String {
+    text.lines()
+        .map(|line| {
+            let mut event: Value = serde_json::from_str(line).unwrap();
+            event["message"]["__openclaw"] = serde_json::json!({ "runId": run });
+            event.to_string() + "\n"
+        })
+        .collect()
+}
+
+/// lamp-52e6, 1 Dec (#9211): task 107 went straight to OpenClaw's gateway
+/// (`handed over as lamp-lamp-f03a...`) and no step was ever published, as
+/// only a `:harness-<agentId>` session was looked for. Its steps come from
+/// the kept session by its run id; another run's (a skill's) and the
+/// person's own words never.
+#[test]
+fn a_direct_tasks_steps_come_from_the_kept_session_by_its_run_id() {
+    let (lamp, mut reader, runs) = direct_lamp();
+    runs.lock()
+        .unwrap()
+        .insert("direct-7".into(), handed("lamp-lamp-f03a-1"));
+    let tasks = [direct_task(7)];
+    assert!(reader.tick(&tasks, 0, WALL).is_empty());
+    let mine = "lamp-lamp-f03a-1";
+    let ask = format!(
+        r#"{{"type":"message","message":{{"role":"user","content":"find it","idempotencyKey":"{mine}:user","timestamp":{}}}}}"#,
+        SENT + 100
+    ) + "\n";
+    lamp.insert(
+        "k1",
+        &(ask
+            + &of_run(&call("c1", "web_search", SENT + 1_000), mine)
+            + &of_run(&call("s1", "skill_tool", SENT + 1_500), "lamp-task-9-2")
+            + &of_run(&result("c1", "three papers", SENT + 2_000), mine)),
+    );
+    let steps = reader.tick(&tasks, EVERY_MS, WALL);
+    let got: Vec<(u32, &str, &str)> = steps
+        .iter()
+        .map(|step| (step.n, step.tool.as_str(), step.result.as_str()))
+        .collect();
+    assert_eq!(
+        got,
+        [(1, "web_search", ""), (1, "web_search", "three papers")]
+    );
+    assert!(steps.iter().all(|step| step.task == 7));
+    // The run id is read from a user message's key too, `:user` cut off.
+    let event: Value = serde_json::from_str(
+        r#"{"type":"message","message":{"role":"user","idempotencyKey":"lamp-x-1:user"}}"#,
+    )
+    .unwrap();
+    assert_eq!(run_of(&event), Some("lamp-x-1"));
+}
+
+/// With no run id in its events, a direct task's steps are those from its
+/// hand-over to its end: nothing before its run was sent, nothing once its
+/// end was seen; and nothing at all while it is still queued.
+#[test]
+fn a_direct_tasks_steps_without_a_run_id_are_its_window() {
+    let (lamp, mut reader, runs) = direct_lamp();
+    let tasks = [direct_task(7)];
+    runs.lock()
+        .unwrap()
+        .insert("direct-7".into(), RunSeen::default());
+    assert!(reader.tick(&tasks, 0, WALL).is_empty());
+    lamp.insert(
+        "k1",
+        &(call("p1", "before_tool", SENT - 5_000) + &call("c1", "mine", SENT + 1_000)),
+    );
+    // Queued, not handed over: nothing read, its position kept.
+    assert!(reader.tick(&tasks, EVERY_MS, WALL).is_empty());
+    runs.lock()
+        .unwrap()
+        .insert("direct-7".into(), handed("lamp-lamp-f03a-1"));
+    let steps = reader.tick(&tasks, 2 * EVERY_MS, WALL);
+    let tools: Vec<&str> = steps.iter().map(|step| step.tool.as_str()).collect();
+    assert_eq!(tools, ["mine"]);
+    runs.lock().unwrap().get_mut("direct-7").unwrap().ended = true;
+    assert!(reader.tick(&tasks, 3 * EVERY_MS, WALL).is_empty());
+    lamp.insert("k1", &call("n1", "next_tool", SENT + 9_000));
+    assert!(reader.tick(&tasks, 4 * EVERY_MS, WALL).is_empty());
+}
+
+/// Two direct runs in flight at once and events that name no run: neither
+/// task takes them (said once in the journal); an event naming its run
+/// still goes to its task.
+#[test]
+fn overlapping_direct_runs_take_no_event_without_a_run_id() {
+    let (lamp, mut reader, runs) = direct_lamp();
+    let tasks = [direct_task(7), direct_task(8)];
+    runs.lock()
+        .unwrap()
+        .insert("direct-7".into(), handed("lamp-a-1"));
+    runs.lock()
+        .unwrap()
+        .insert("direct-8".into(), handed("lamp-b-2"));
+    assert!(reader.tick(&tasks, 0, WALL).is_empty());
+    lamp.insert(
+        "k1",
+        &(call("x1", "whose_tool", SENT + 1_000)
+            + &of_run(&call("b1", "b_tool", SENT + 2_000), "lamp-b-2")),
+    );
+    let steps = reader.tick(&tasks, EVERY_MS, WALL);
+    let got: Vec<(u64, &str)> = steps
+        .iter()
+        .map(|step| (step.task, step.tool.as_str()))
+        .collect();
+    assert_eq!(got, [(8, "b_tool")]);
+    // Once overlapped, for good: one run ended, still not taken.
+    runs.lock().unwrap().get_mut("direct-8").unwrap().ended = true;
+    lamp.insert("k1", &call("x2", "whose_too", SENT + 3_000));
+    assert!(reader.tick(&tasks, 2 * EVERY_MS, WALL).is_empty());
+}
+
+/// #9211: with `LAMP_TASKS_STEPS` off, steps are read only while
+/// lamp-peek's monitor flag is there, looked at again at each tick; gone,
+/// every task is let go and nothing is read or published, prompts neither.
+#[test]
+fn steps_are_read_only_while_peeks_monitor_flag_is_there() {
+    let lamp = Lamp::with("");
+    let mut reader = switched(None, vec![lamp.state()]);
+    let folder = tempfile::tempdir().unwrap();
+    reader.flag = folder.path().join("monitor");
+    let prompt = |_: u64| Some("find it".to_owned());
+    assert!(!reader.wanted());
+    assert!(reader.tick(&watched(None), 0, WALL).is_empty());
+    assert!(reader.tails.is_empty(), "not even marked");
+    assert!(reader.prompts(&watched(None), &prompt, WALL).is_empty());
+    fs::write(&reader.flag, "").unwrap();
+    assert!(reader.wanted());
+    assert_eq!(reader.prompts(&watched(None), &prompt, WALL).len(), 1);
+    assert!(reader.tick(&watched(None), EVERY_MS, WALL).is_empty());
+    lamp.append(&call("c1", "exec", 1));
+    assert_eq!(reader.tick(&watched(None), 2 * EVERY_MS, WALL).len(), 1);
+    fs::remove_file(&reader.flag).unwrap();
+    lamp.append(&call("c2", "exec", 2));
+    assert!(reader.tick(&watched(None), 3 * EVERY_MS, WALL).is_empty());
+    assert!(reader.tails.is_empty());
+    assert!(reader.prompts(&watched(None), &prompt, WALL).is_empty());
+    // A folder or a link there is not the flag.
+    fs::create_dir(&reader.flag).unwrap();
+    assert!(!reader.wanted());
+}
+
+/// Reviewer-lead's P2 on #9254: two direct runs back to back, A's end read
+/// a second after it. B's events that name no run never go to A: A's
+/// window closes at its own end (its run's last event), and from B's send
+/// to a read past A's end they go to neither; B's later ones are B's.
+#[test]
+fn back_to_back_direct_runs_never_give_the_next_ones_event_to_the_first() {
+    let (lamp, mut reader, runs) = direct_lamp();
+    let tasks = [direct_task(7), direct_task(8)];
+    runs.lock()
+        .unwrap()
+        .insert("direct-7".into(), handed("lamp-a-1"));
+    runs.lock()
+        .unwrap()
+        .insert("direct-8".into(), RunSeen::default());
+    assert!(reader.tick(&tasks, 0, WALL).is_empty());
+    lamp.insert("k1", &call("a1", "a_tool", SENT + 1_000));
+    let steps = reader.tick(&tasks, EVERY_MS, WALL);
+    let got: Vec<(u64, &str)> = steps
+        .iter()
+        .map(|step| (step.task, step.tool.as_str()))
+        .collect();
+    assert_eq!(got, [(7, "a_tool")]);
+    // A ended at +2 s, B sent at +2.5 s; both written before A's end is
+    // read.
+    {
+        let mut runs = runs.lock().unwrap();
+        let a = runs.get_mut("direct-7").unwrap();
+        a.ended = true;
+        a.ended_unix_ms = Some(SENT + 2_000);
+        runs.insert(
+            "direct-8".into(),
+            RunSeen {
+                run: Some("lamp-b-2".into()),
+                sent_unix_ms: Some(SENT + 2_500),
+                ..RunSeen::default()
+            },
+        );
+    }
+    lamp.insert(
+        "k1",
+        &(call("b1", "b_early", SENT + 2_800) + &call("b2", "b_late", SENT + 4_000)),
+    );
+    let steps = reader.tick(&tasks, 2 * EVERY_MS, WALL);
+    let got: Vec<(u64, &str)> = steps
+        .iter()
+        .map(|step| (step.task, step.tool.as_str()))
+        .collect();
+    assert_eq!(got, [(8, "b_late")]);
 }

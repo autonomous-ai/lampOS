@@ -35,21 +35,45 @@ sau:
 2. **Bản hướng dẫn** (`made_skill::brief`): chữ cố định, gồm định dạng kỹ
    năng và những gì một kỹ năng tạo ra được phép dùng, rồi đến yêu cầu của
    người dùng.
-   - Yêu cầu tối đa 2.000 ký tự (`MOST_REQUEST_CHARS`, #7245, 19/11: đếm
+   - Yêu cầu tối đa 7.500 ký tự (`MOST_REQUEST_CHARS`; #8630, 25/11: một
+     giới hạn an toàn lớn duy nhất của đèn, không phải con số người dùng
+     gặp khi dùng bình thường, nên app không hiện bộ đếm hay giới hạn riêng
+     mà theo `make_skill_most_chars` trong `system.info`; #7245, 19/11: đếm
      theo chữ, nên yêu cầu tiếng Việt dài bằng tiếng Anh; trước đó đếm theo
      byte: lúc đầu là 180, để vừa task 1.000 byte của phần tasks cùng bản
      hướng dẫn, từ 6/11 là 480 khi chủ sở hữu thấy 180 quá ngắn trong app,
      từ 18/11 là 2.000 khi một yêu cầu tiếng Việt, 2 hoặc 3 byte mỗi chữ,
-     vẫn bị cắt ở 160 đến 240 chữ); dài hơn thì bị từ chối kèm giới hạn
-     ("That is too long to ask for as one skill, past 2,000 characters: say
-     it more shortly."), không bao giờ bị cắt, và khi đó không hỏi mô hình
-     gì cả. Vì sao có giới hạn: cả yêu cầu đi tới mô hình tạo kỹ năng cùng
-     system prompt, nên dài hơn nhiều chỉ khiến người dùng chờ lâu hơn cho
-     một kỹ năng làm một việc. Không đường truyền nào cần ít hơn 8.000 byte
-     tối đa của nó (bốn byte mỗi chữ, `MOST_REQUEST_BYTES`): một dòng của
-     socket app-make là 64 KiB, gói MQTT của lamp-cloud hơn 1 MiB, rules
-     tạo kỹ năng của agent 48 KiB. MAKE IT của app và lần tạo bằng giọng nói
-     dùng chung giới hạn này.
+     vẫn bị cắt ở 160 đến 240 chữ, và 2.000 ký tự từ 19/11 đến 25/11); dài
+     hơn thì bị từ chối bằng một câu rõ ràng không nêu con số ("That is too
+     long for me to make as one skill: please say it more shortly.",
+     `REQUEST_TOO_LONG`, mô hình được bảo nói câu đó bằng ngôn ngữ của cuộc
+     trò chuyện như các lời từ chối khác khi tạo kỹ năng, trừ một lần tạo
+     đang xếp hàng, câu của nó được nói nguyên văn (`make_queue::failed_line`,
+     như mọi câu thất bại của lần tạo xếp hàng); từ app là câu của
+     lamp-cloud "what the skill should do is too long for the lamp to make
+     as one skill: shorten it", câu dự phòng app thường không bao giờ hiện,
+     vì app báo cho người dùng bằng ngôn ngữ của họ trước khi gửi bất cứ gì
+     quá giới hạn nó đã đọc), không bao giờ bị cắt, không bao giờ bị từ
+     chối trong im lặng, và khi đó không hỏi mô hình gì cả. Vì sao là
+     7.500: đường truyền duy nhất yêu cầu phải vừa là rules tạo kỹ năng của
+     agent (`lamp_tasks::skill_make::MOST_RULES_BYTES`, 48 KiB, 49.152
+     byte), chứa system prompt dài nhất (15.708 byte khi mọi công tắc thêm
+     vào nó đều bật, năm tài khoản liên kết với địa chỉ dài và ngày hôm
+     nay, như một đèn sản phẩm thêm vào; 15.270 khi không có; đo bởi
+     `the_longest_repair_and_system_prompt_fit_the_agents_make_rules`, test
+     này giữ chắc 500 byte dư), chữ riêng của một lần sửa (1.488 byte: 960
+     của bản hướng dẫn, dấu sửa, 735 byte dòng kiểm tra và câu hỏi), ba ký
+     tự xuống dòng, và yêu cầu tối đa bốn byte mỗi chữ (`MOST_REQUEST_BYTES`,
+     30.000; một chữ tiếng Việt tối đa 3 byte): 15.708 + 1.488 + 3 + 30.000
+     = 47.199, còn 1.953 byte cho system prompt lớn thêm. Mức 20.000 đến 30.000 issue đề xuất không vừa
+     đường truyền này (chỗ trống là 31.953 byte, 7.988 chữ bốn byte). Mọi
+     giới hạn khác đều lớn hơn nhiều: một dòng của socket app-make là 64
+     KiB, gói MQTT của lamp-cloud hơn 1 MiB, và ngữ cảnh của mô hình tạo kỹ
+     năng là 128k token (`lamp_tasks::one_session::CONTEXT_TOKENS`), phiên
+     tạo được làm mới ở 60 % (76.800), trong đó 48 KiB rules chưa tới 25k
+     token kể cả khi hai byte một token. MAKE IT của app và lần tạo bằng
+     giọng nói dùng chung giới hạn này, test của lamp-cloud giữ chúng bằng
+     nhau (`the_words_bound_is_lamp_voices_one_safety_bound`).
    - Không có gì khác của cuộc trò chuyện đi kèm.
    - Giờ trong ngày được hỏi là khung giờ riêng của trigger,
      `during = { from = "HH:MM", to = "HH:MM" }` "if asked", không phải một
@@ -71,8 +95,9 @@ sau:
      (coming to the desk is room/presence)" và `body = { gesture }`: system
      prompt liệt kê từng cái (`TRIGGER_MEANINGS`,
      `made_skill::gesture_names`). Vì vậy chữ riêng của bản hướng dẫn tối
-     đa 960 byte, bản hướng dẫn dài nhất là 8.960 byte với yêu cầu 2.000
-     ký tự bốn byte (`MOST_BRIEF_BYTES`; 2.960 với yêu cầu 2.000 byte, 1.160
+     đa 960 byte, bản hướng dẫn dài nhất là 30.960 byte với yêu cầu 7.500
+     ký tự bốn byte (`MOST_BRIEF_BYTES`; 8.960 với 2.000 ký tự cho tới
+     #8630, 2.960 với yêu cầu 2.000 byte, 1.160
      với 480, 1.440 khi bản hướng dẫn nêu
      bước remind và `every` của nó ở #7245, trước đó là 1.340) và các dòng
      kiểm tra của một lần sửa là 735 byte (`MOST_REPAIR_BYTES`, trước là
@@ -1743,7 +1768,7 @@ sau:
     hình được bảo chỉ nói "Alright, I won't make it."
     (`make_skill_local::WONT_MAKE_NEXT`), không hỏi gì. Lần tạo tìm lời
     "không" một lần, khi kỹ năng được viết xong, và trong cùng lần khoá đó
-    tự đánh dấu đang hoàn tất (`OneAsk::dropped_or_finishing`): một lời
+    tự đánh dấu đang hoàn tất (`OneAsk::settled`): một lời
     "không" sau đó, trong lúc helper quản lý bật nó (có thể mất vài giây)
     hoặc câu của nó được nói, được báo là đã quá muộn để dừng, rằng họ sẽ
     nghe trong giây lát và khi đó có thể nhờ gỡ nó
@@ -1756,7 +1781,153 @@ sau:
     lời "có" được đáp theo cùng cách: note bảo mô hình gọi một lời từ chối
     hay hoãn là `answer: "no"`, bỏ nó với cùng câu đó, và không bao giờ nói
     nó đã bật hay cách khởi động nó trước lời "có"; ghi của một kỹ năng, đã
-    bật rồi, vẫn không gọi gì khi bị từ chối. Tham số `request` nói không
+    bật rồi, vẫn không gọi gì khi bị từ chối.
+
+    **Một thay đổi nói trong lúc đang tạo sẽ đổi nó, không bao giờ huỷ nó**
+    (#7912, lamp-9adf, 19/11, cả hai lượt chạy: "…remind me to take a break
+    after forty five minutes", rồi "make it fifty", được đáp "Alright, I
+    won't make it." và không gì được tạo). Cả hai note (của lần tạo đang
+    chạy, và của code một lần tạo bằng giọng nói đang chờ lời "có") bảo mô
+    hình rằng một câu đổi hay thêm vào kỹ năng (một con số, tên của nó, một
+    bước nữa) là `answer: "change"` với `request`, lời nhờ như bây giờ, trọn
+    vẹn, với thay đổi của họ ở trong, không bao giờ chỉ riêng thay đổi, do
+    mô hình gộp lại (ROW của #7936 trên lamp-9adf, 20/11 01:15: "every
+    thirty minutes…", rồi "make it forty five minutes", được tạo lại từ lời
+    nhờ đầu với lời của mô hình về thay đổi theo sau, và cả DeepSeek lẫn
+    agent đều giữ `cooldown = "30m"`). Chỉ các note nói vậy, không bao giờ
+    chính tham số `request`, và thay đổi không có tham số riêng ngoài
+    `change` của `answer`: tham số của `make_skill` bị giới hạn bởi
+    `PRODUCT_MOST_PARAMETERS_BYTES` (3.750 trong 4.096 của
+    `lamp_gemini::MAX_TOOL_JSON_BYTES`; 3.746 khi các switch của sản phẩm
+    bật). Và các note nói rằng một thay đổi không bao giờ là lời "không": chỉ một câu có nghĩa
+    là dừng mới từ chối nó. Một câu là thay đổi, lời "không" hay chuyện
+    khác là việc mô hình phán đoán, không bao giờ là danh sách từ; code áp
+    dụng nó (`make_skill_local::making_changed`). Một thay đổi chỉ được
+    tính khi đến từ người đã nhờ tạo (người của họ trong memory scope, giữ
+    cùng lời nhờ, `AskedBy`; một lần tạo đã chờ lượt giữ người được đọc lúc
+    nhờ) hoặc chủ của đèn, đúng quy tắc huỷ của hàng đợi (HOLD 1 của Heron
+    trên #7936): của bất kỳ ai khác, hay một câu không ai được biết nói, không
+    đổi gì, không bao giờ vào câu nghe được của lần tạo, và được báo chỉ
+    người đã nhờ mới đổi được (`"error": "not_theirs"`); với một kỹ năng
+    vừa tạo xong, rằng họ có thể nhờ một kỹ năng của riêng mình. Một câu là
+    của người đã nhờ chỉ vì riêng khuôn mặt họ trong tầm nhìn
+    (`LAMP_PERSON_SCOPE_ONE_FACE_READS`) không phải câu của họ để hành động
+    theo (`services::acting_person`, quy tắc của chính chủ; lệnh huỷ của
+    một lần tạo đang chờ cũng đọc nó). Cùng quy tắc áp dụng cho một lời
+    "không" với lần tạo đang chạy: "never mind" của một vị khách không bao
+    giờ bỏ lần tạo của chủ, và được báo là nó vẫn đang được tạo
+    (`NOT_THEIRS_NO_NEXT`). Một thay đổi làm
+    lời nhờ dài quá `made_skill::MOST_REQUEST_BYTES` không đổi gì và được
+    báo ngay (`"error": "too_long"`), không bao giờ "đã đổi" rồi mới "quá
+    dài". Khi đang chạy, thay đổi được giữ cho lần tạo: ở lần nhìn cuối
+    (`OneAsk::settled`) kỹ năng viết trước được thả như một kỹ năng bị từ
+    chối (`forget_unput`, không bao giờ được nói) và lời nhờ được tạo lại,
+    trong cùng lần tạo, từ cả ba, theo thứ tự: request đầu nguyên vẹn, ghi
+    là lời lẽ trước của nó (`make_skill_local::EARLIER_WORDING`), nên một
+    lần gộp sai hay một `request` chỉ có thay đổi không bao giờ làm mất
+    trigger hay các bước của nó (HOLD của Twelve và Heron trên #7936 tại
+    bdd4728407); `request` của mô hình cho thay đổi mới nhất, nếu có
+    (`AS_NOW`); và lời mới nhất của người đó, được nói là thắng mọi lời lẽ
+    trước ở bất cứ chỗ nào khác nhau (`LATEST_WORD_WINS`): câu nghe được
+    của từng thay đổi theo thứ tự, hoặc lời của mô hình về nó khi không
+    nghe được câu nào, nên lời khẳng định đó không bao giờ bị bỏ. Khác nhau
+    thế nào là việc của bên tạo đọc, không bao giờ của code. Câu nghe được của thay
+    đổi đi sau câu đầu (một ghi được giữ theo cả hai); một lời "không" hay
+    thay đổi sau đó vẫn thấy nó đang chạy. Lượt của thay đổi được báo là nó
+    đã được nhận (`"changed": true`, `CHANGED_NEXT`), không bao giờ là nó sẽ
+    không được tạo. Một thay đổi sau "never mind", khi lần tạo còn đang
+    chạy, lấy lại lần tạo: nó được tạo, cùng thay đổi. Một thay đổi quá lần
+    nhìn cuối được báo là sắp xong và có thể nhờ đổi khi nó sẵn sàng
+    (`FINISHING_CHANGE_NEXT`). Code của một lần tạo bằng giọng nói đang chờ
+    lời "có", được đổi qua id của lần tạo hay id của chính lần chờ: với
+    `LAMP_MAKE_QUEUE`, lần tạo lại trước hết lấy chỗ của hàng đợi từ lần
+    tạo đang chờ (`make_queue::retake`, HOLD 2), nên một lần tạo xếp hàng
+    sau nó không bao giờ chạy cùng lúc với lần tạo lại và lần chờ "có" duy
+    nhất không bao giờ bị dùng chung; khi một lần tạo khác giữ chỗ, không
+    gì được đổi (`"error": "busy"`). Rồi lần chờ bị bỏ, gói của nó (chưa
+    từng bật) bị quên, và lượt của thay đổi được báo ngay, như khi đang
+    chạy (`CHANGED_NEXT`, HOLD 3); lần tạo lại chạy ngoài lượt
+    (`second_provider::worker::run_remade`), theo người đã nhờ đầu tiên,
+    câu của nó được nói qua dịch vụ nói như của một lần tạo đã chờ lượt,
+    và việc đó trả chỗ. Một lần tạo lại thất bại mà không có câu riêng
+    (phần đó không chạy, một brief bị từ chối, lời nhờ chưa rõ theo bộ phán
+    xét với `LAMP_MAKE_NO_ASKS`) nói lý do, "I couldn't make it with your
+    change: …", bất kể người đó đã nói gì sau đó, như thất bại của một lần
+    tạo đã xếp hàng; một lần bị bỏ bởi lời "không" sau đó của họ không nói
+    gì (`run_remade_with`). Một lần tạo bị thay đổi khi đang làm mà lượt của
+    nó sau đó bị cắt cũng nói câu của nó qua dịch vụ nói, kể cả khi thất bại,
+    bất kể người đó đã nói gì sau đó: chính câu thay đổi không phải là đi
+    tiếp khỏi nó (`make_skill_local::take_changed_here`; ROW của #7936 trên
+    lamp-9adf ở 09ede55c76, "make it seven thirty instead", thất bại của lần
+    tạo lại không bao giờ được nói). Một lần tạo đã xong và đã bật được báo rằng thay
+    đổi của nó là của `change_skill` (#8008, `made_change`): kỹ năng đó theo
+    tên, thay đổi bằng lời của họ, đổi tại chỗ dưới tên của nó, không bao giờ
+    là một lần tạo mới cả lời nhờ bên cạnh nó (`made_change_next`); bản ghi
+    của nó còn cho tới khi lần tạo đó bắt đầu trên luồng (`made_skill::ChangeAs`,
+    đọc trong `OneAsk::begin_in`), nên mô hình không gọi gì vẫn giữ "đã làm
+    rồi" và lần hỏi lại "có". Một kỹ năng có mã riêng mà lần chờ "có" đã mất
+    thì chưa từng được bật: được báo là chờ "có" của họ lần nữa, làm lại với
+    thay đổi và đọc lại, không bao giờ là "đã làm". Đó là
+    chỗ thay đổi của #7912 gặp #8008: nhánh `approve_id` của `make_skill`
+    được đọc trước, nên `answer: "change"` với id của một lần tạo là của lần
+    tạo đang làm hoặc đang chờ "có", còn thay đổi một kỹ năng đã làm xong là
+    lời gọi `change_skill`, chạy như lời gọi `make_skill` với `change`. Một câu về
+    chuyện khác để yên lần tạo. "change" cho một lần chờ không phải của một
+    lần tạo bằng giọng nói (tác vụ của một kỹ năng, một lần gỡ, một bản ghi
+    đã thả) được đọc là chưa rõ, không bao giờ là lời "không". Kiểm thử:
+    `a_change_said_while_made_makes_it_with_the_change`,
+    `a_change_while_made_is_remade_from_the_whole_ask_the_latest_word_winning`,
+    `a_remake_is_made_from_the_merged_ask_the_latest_word_said_to_win`,
+    `a_change_only_request_keeps_the_first_ask_the_latest_word_winning`,
+    `a_change_to_a_make_waiting_for_its_yes_makes_it_again`,
+    `a_change_counts_only_from_its_asker_or_the_owner`,
+    `a_face_only_line_never_changes_the_askers_make`,
+    `a_change_after_a_waiting_yes_is_told_before_it_is_made_again`,
+    `make_queue_runs::a_remake_that_fails_says_its_line`,
+    `made_line::a_change_mid_make_whose_remake_fails_is_said_after_the_cut`,
+    `a_change_to_a_wait_of_no_make_reads_as_unclear`,
+    `a_change_past_the_longest_ask_is_told_at_once`,
+    `make_queue::tests::a_remake_after_a_waiting_yes_keeps_the_slot`,
+    `never_mind_said_while_made_ends_it`,
+    `a_change_said_while_made_is_made_with_it_never_declined` (thất bại
+    trước, trên lamp-voice trước khi sửa),
+    `a_never_mind_said_while_made_still_ends_it`,
+    `a_change_to_a_skill_made_a_moment_ago_is_change_skills`,
+    `a_change_skill_told_but_not_called_keeps_the_already_made_guard`,
+    `a_change_to_a_code_skill_whose_yes_wait_is_gone_is_told_it_waits_again`,
+    `an_unrelated_line_while_made_leaves_the_make_alone`.
+
+    **Một câu rút lại lần tạo đang chạy phải gọi `make_skill`** (row
+    #7912 trên lamp-52e6, 2/12, 17417: "Stop. Don't make it." được trả lời
+    "Dropped" bằng lời, không gọi gì, và lần tạo vẫn được giữ 32 giây sau).
+    Một reader duy nhất quyết định một câu có rút lại lần tạo không
+    (`make_skill_local::takes_back`: "never mind", "forget it", "scratch
+    that", "cancel that", "don't make"; dấu nháy cong đọc như nháy thẳng,
+    và một cụm đứng ngay sau "don't", "never", "won't"… trong cùng một câu
+    thì không tính: "Don't forget it, make it fifty."; còn "Don't. Don't
+    make it." và một cụm rút lại vốn là "don't" thì vẫn tính); một lệnh dừng trơn ("Stop.",
+    "Okay, stop.") thì không bao giờ (First trên #7570). Khi note của lần
+    tạo đã được báo, câu như vậy buộc vòng 1 gọi `make_skill` chỉ với
+    `approve_id`, `answer` và `request` (`make_skill_local::making_force`):
+    các từ chỉ quyết định là phải gọi; câu trả lời, không hay thay đổi, vẫn
+    do model phán. Nói đè lên câu trả lời của đèn (`LAMP_SPOKEN_STOP_ENDS`),
+    nơi model không được hỏi, cùng reader đó bỏ lần tạo, chỉ khi câu chỉ là
+    lời rút lại, không thêm gì (`only_takes_back`: "Scratch that. Never
+    mind."; còn "Never mind, make it blue." là một thay đổi nên không đi
+    đường lệnh dừng mà tới model, vòng của nó bị buộc như trên:
+    `more_than_a_take_back`), và chỉ khi lệnh dừng
+    cắt hoặc theo ngay câu trả lời của chính lần tạo đó (request đã nhờ
+    tạo; đè lên câu trả lời khác thì "never mind" là nói về câu đó), theo đường của câu
+    "không" (`make_skill_local::declined_over_speech`, có dòng journal) và
+    đèn nói "Okay, I won't make it." (`WONT_MAKE_LINE`, render trước theo
+    ngôn ngữ của chủ) thay cho "Okay, I'll stop there."; một lệnh dừng trơn
+    chỉ dừng lời nói, lần tạo vẫn chạy tiếp. Luật người-nhờ-hoặc-chủ ở trên
+    giữ cho cả hai. Test:
+    `a_line_taking_a_make_back_must_call_make_skill`,
+    `never_mind_said_over_the_answer_drops_the_make`,
+    `a_bare_stop_over_the_answer_keeps_the_make`.
+
+    Tham số `request` nói không
     bao giờ gọi nó cho một lời nhờ mà người dùng rút lại trong cùng câu
     ("make a skill that waters my plants. Actually, never mind."). Chỉ một
     lần tạo còn đang chạy mới được báo như vậy: một lần tạo đã kết thúc
@@ -2532,7 +2703,7 @@ lại do `crate::made_change` làm:
 
 Một lần đổi không thêm gì vào tham số của `make_skill`, mà sản phẩm giữ
 trong `PRODUCT_MOST_PARAMETERS_BYTES` (3.750 trong 4.096 của liên kết,
-#8002; 3.737 khi các công tắc của sản phẩm bật, như trước #8008): tham số
+#8002; 3.746 khi các công tắc của sản phẩm bật, có câu trả lời `change` của #7912, như trước #8008): tham số
 của hàm riêng của nó là 233 byte và mô tả 277 byte, tự nằm trong giới hạn
 của liên kết, và các hàm riêng của sản phẩm là 51 (55 với 4 hàm của
 tuyến, trong 64 của `second_provider::MAX_TOOLS`). Test:
@@ -5006,7 +5177,7 @@ công tắc không đọc được. Câu của kỹ năng vừa tạo, nếu h�
 từ chối ngay như mọi câu nói, và kỹ năng vẫn bật.
 
 - `{"make": {"words", "request_id"}}`: chữ thành cùng bản hướng dẫn (tối đa
-  2.000 ký tự) và được mô hình của đèn tạo ngay trên một luồng riêng
+  7.500 ký tự, #8630) và được mô hình của đèn tạo ngay trên một luồng riêng
   (`make_skill_local::make_kept`, `app_make::make_here`), được ghi là tạo từ
   `local:app:<ms>:1`: `making`, rồi `on`, hoặc `not_kept` kèm lý do. Không
   tạo được (hoặc kỹ năng viết trong ứng dụng không giữ được), đèn cũng nói
@@ -5939,7 +6110,29 @@ trang kỹ năng và `LAMP_CLOUD`); unit `lamp-cloud` của sản phẩm bật n
   skill.toml needs a trigger or a tool" ngay trên trang của nó): khi trình
   đóng gói từ chối bản chép, phần xem trước vẫn cho thấy các tệp, với
   `"sha256": null` và lý do trong `"pack_refused"`, còn lệnh gửi vẫn bị từ
-  chối như trước, vì bước kiểm tra đóng gói là của lệnh gửi.
+  chối như trước, vì bước kiểm tra đóng gói là của lệnh gửi. Chỉ lời từ
+  chối của trình đóng gói (một `Err` của `lamp_skills::package::pack`) mới
+  vào `pack_refused`: gói nó đã ghi mà sau đó không đọc lại được thì chính
+  phần xem trước báo lỗi "the package: <lỗi>", như lệnh gửi
+  (`share::packed_bytes`, cả `share::seen` lẫn `share::pack` đều đọc qua nó).
+  `pack_refused` theo ngôn ngữ của chủ đèn, như dòng told-only
+  (`share::in_language`): với `vi`, `share::pack_refused_in` trả câu của
+  trình đóng gói bằng tiếng Việt theo mục đầu tiên khớp trong
+  `share::PACK_REFUSED_VI`: lời riêng của trình đóng gói được dịch, còn
+  những gì câu đó nêu (tên kỹ năng, đường dẫn, hay lời không phải của trình
+  đóng gói: lỗi của hệ thống, lý do của bước đọc lại, và lý do của trình nạp
+  kỹ năng trừ hai lý do dưới đây) giữ nguyên như trình đóng gói đã nói; câu
+  không khớp mục nào giữ
+  nguyên cả câu. Với ngôn ngữ khác, vẫn là câu của trình đóng gói như trước
+  (P3 của Twelve trên #8670). Các mục: hai lý do của trình nạp mà bản chép
+  gặp khi bị bỏ `made: here` (không trigger hay tool; `asks` cạnh một
+  trigger mà không có tool), bốn quy tắc cho kỹ năng tự tạo
+  (`lamp_skills::Skill::made_refuses`), kỹ năng lõi, không ghi phiên bản,
+  lý do `not packed:` khác (giữ nguyên lời), gói đã đóng mà không đọc lại
+  được, tên không phải UTF-8, liên kết, đường dẫn sai dạng của kỹ năng,
+  không phải tệp thường, tệp thay đổi trong lúc đọc, và hơn 512 tệp hoặc
+  16.777.216 byte. Dòng told-only vẫn từ chối chính phần xem trước, bằng
+  tiếng Việt với `vi`.
   **Tệp của mọi kỹ năng (#8629, `skills.files`):** cùng trang kỹ năng, không
   công tắc riêng, `skills.files {"name"}` liệt kê các tệp thường trong thư
   mục của kỹ năng thuộc mọi nhóm (`source` là `built-in`, `store`, `made`

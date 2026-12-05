@@ -493,6 +493,7 @@ impl TestControls {
 }
 
 pub struct HandControls {
+    pub(crate) action_reports: Option<crate::action_evidence::HandReports>,
     options: ControlsOptions,
     receiver: Receiver,
     input: ChannelReceiver<Queued>,
@@ -1193,6 +1194,7 @@ impl HandControls {
             .transpose()
             .map_err(|_| invalid("head touch needs a valid controls clock"))?;
         let controls = Self {
+            action_reports: None,
             options,
             receiver,
             input,
@@ -1837,6 +1839,9 @@ impl HandControls {
                         }
                         if self.options.stop && effects.stop_requested {
                             observation.stop = true;
+                            if let Some(reports) = &mut self.action_reports {
+                                reports.observe(lamp_msgs::ActionEffectKind::Stop);
+                            }
                             if let Some(stop) = state.latest_stop {
                                 earlier(&mut observation.acquired_at_us, stop.released_us);
                             }
@@ -2085,6 +2090,9 @@ impl HandControls {
             // listening"), as they wake the restart guard's: the person
             // wins over a computer, and never its own mute through them.
             TouchGesture::Tap => {
+                if let Some(reports) = &mut self.action_reports {
+                    reports.observe(lamp_msgs::ActionEffectKind::PlaybackTap);
+                }
                 earlier(&mut observation.head_tap_at_us, event.observed_us);
                 earlier(&mut observation.head_tap_began_us, event.began_us);
                 if let Some(released_us) = event.released_us {

@@ -837,6 +837,8 @@ pub struct TouchEngine {
     /// [`lamp_msgs::SHUTDOWN_SWITCH`] on: the primary button held 5 s or
     /// more asks to turn the lamp off, not for the mute ([`Self::set_shutdown`]).
     shutdown: bool,
+    head_evidence: lamp_ipc::action_evidence::Reporter,
+    strip_evidence: lamp_ipc::action_evidence::Reporter,
 }
 impl TouchEngine {
     pub fn new(
@@ -899,6 +901,8 @@ impl TouchEngine {
             state_sequence: 0,
             rejected_inputs: 0,
             shutdown: false,
+            head_evidence: Default::default(),
+            strip_evidence: Default::default(),
         })
     }
     /// With the shutdown switch on (#3697, `docs/shutdown.md`), the primary
@@ -926,11 +930,22 @@ impl TouchEngine {
     pub fn reset_refused(&self) -> bool {
         self.reset.refused()
     }
+    /// Independent source scopes: a failed strip never renews head coverage.
+    pub fn attach_action_evidence(
+        &mut self,
+        head: lamp_ipc::action_evidence::Reporter,
+        strip: lamp_ipc::action_evidence::Reporter,
+    ) {
+        self.head_evidence = head;
+        self.strip_evidence = strip;
+    }
+
     pub fn config(&self) -> &TouchConfig {
         &self.config
     }
 
     fn fail_gpio(&mut self, fault: ControlFault) {
+        self.head_evidence.source_known(false);
         self.gpio.fault = Some(fault);
         self.primary.reset();
         self.reset.reset();
@@ -943,6 +958,7 @@ impl TouchEngine {
             .retain(|event| event.source == TouchSource::Strip);
     }
     fn fail_strip(&mut self, fault: ControlFault) {
+        self.strip_evidence.source_known(false);
         self.strip_fence.fault = Some(fault);
         if let Some(strip) = &mut self.strip {
             strip.reset();
@@ -1042,6 +1058,7 @@ impl TouchEngine {
         let mut mask = self.gpio_mask(&sample)?;
         self.gpio
             .accept(now, &sample.stamp, &sample.session_id, &self.clock_id)?;
+        self.head_evidence.source_known(true);
         let at = sample.stamp.at_us;
         // A pulse pad counts as touched while it pulses, not by its level.
         for pad in &mut self.pulse_pads {
@@ -1204,6 +1221,7 @@ impl TouchEngine {
             .expect("configured strip")
             .update(now, sample.stamp.at_us, Some(sample.mask))
             .map_err(strip_error)?;
+        self.strip_evidence.source_known(true);
         for effect in update.effects {
             let mut event = self.event_for(
                 TouchSource::Strip,
@@ -1319,6 +1337,27 @@ impl TouchEngine {
                 "recognizer produced invalid touch evidence",
             )
         })?;
+        if (self.head_evidence.enabled() || self.strip_evidence.enabled()) && self.config.enabled {
+            use lamp_msgs::ActionEffectKind as Kind;
+            let evidence = match (event.source, event.gesture) {
+                (TouchSource::Head, TouchGesture::Touch) => {
+                    Some((&self.head_evidence, Kind::Touch))
+                }
+                (TouchSource::Head, TouchGesture::Tap) => Some((&self.head_evidence, Kind::Tap)),
+                (TouchSource::Strip, TouchGesture::Slide) => {
+                    Some((&self.strip_evidence, Kind::StripSlide))
+                }
+                _ => None,
+            };
+            if let Some((reporter, kind)) = evidence
+                && reporter.enabled()
+            {
+                reporter.observe(lamp_msgs::ActionEffect::unknown(
+                    kind,
+                    lamp_msgs::ActionOrigin::Physical,
+                ));
+            }
+        }
         if event.retained() {
             self.latest.retain(|old| {
                 (old.source, old.when_speaking, old.when_quiet)

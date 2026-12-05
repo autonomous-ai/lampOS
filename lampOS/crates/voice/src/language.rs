@@ -40,7 +40,7 @@ const FILE_MOST: u64 = 64;
 
 /// The character's own rule this replaces, in both built-in characters and
 /// `deploy/character/lamp.txt`.
-const ENGLISH_RULE: &str = "Always speak English";
+use lamp_msgs::persona::ENGLISH_RULE;
 
 /// The words said when the lamp goes back to English.
 pub const ENGLISH_CHANGED: &str = "Okay, I'll speak English from now on.";
@@ -90,13 +90,8 @@ impl Language {
 
     /// The character's rule, as [`ENGLISH_RULE`] is worded.
     fn rule(self) -> &'static str {
-        match self {
-            Self::Vietnamese => "Always speak Vietnamese",
-            Self::Japanese => "Always speak Japanese",
-            Self::Chinese => "Always speak Mandarin Chinese, in simplified characters",
-            Self::Korean => "Always speak Korean",
-            Self::French => "Always speak French",
-        }
+        lamp_msgs::persona::language_rule(self.code())
+            .expect("every Voice language has a shared rule")
     }
 
     /// Its voice, by its name in `net::tts`'s table: V1's first
@@ -445,6 +440,17 @@ const FIXED_LINES: &[(&str, [&str; 5])] = &[
             "我没看清楚。",
             "잘 안 보였어요.",
             "Je n'ai pas bien vu.",
+        ],
+    ),
+    // Its answer to a decline said over it that dropped a make (#7912).
+    (
+        crate::make_skill_local::WONT_MAKE_LINE,
+        [
+            "Được rồi, mình sẽ không tạo nó nữa.",
+            "わかった、作るのはやめるね。",
+            "好的，我不做了。",
+            "알겠어요. 만들지 않을게요.",
+            "D'accord, je ne le ferai pas.",
         ],
     ),
     // Its answer to a stop said over it (`LAMP_SPOKEN_STOP_ENDS`, on).
