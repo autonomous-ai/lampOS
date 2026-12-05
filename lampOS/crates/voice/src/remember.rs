@@ -10589,12 +10589,11 @@ fn hits_with_journal(
     // switch, for someone known).
     if let (Some(room_thread), Some(person)) = (room, person)
         && own < HITS_JOURNAL
-        && let Some(mut answer) =
-            left().and_then(|left| {
-                send_with_stem(&search, &(None, room_thread.to_vec()), |line| {
-                    bounded_exchange_up_to(socket, line, left, HITS_ANSWER_BYTES)
-                })
+        && let Some(mut answer) = left().and_then(|left| {
+            send_with_stem(&search, &(None, room_thread.to_vec()), |line| {
+                bounded_exchange_up_to(socket, line, left, HITS_ANSWER_BYTES)
             })
+        })
     {
         if let Some(client) = DAYS
             .get()
@@ -30601,7 +30600,8 @@ mod tests {
     /// conversation going on out in its own scope only. Off, as before.
     #[test]
     fn the_stem_switch_asks_for_more_and_leaves_the_conversation_out() {
-        let asked = json!({"op":"search","query":"boat","limit":RECALL_ENTRIES,"max_bytes":RECALL_BYTES});
+        let asked =
+            json!({"op":"search","query":"boat","limit":RECALL_ENTRIES,"max_bytes":RECALL_BYTES});
         let current: Current = (Some("p-1".into()), vec![7, 8]);
         let theirs = for_person(asked.clone(), Some("p-1"));
         // Off: nothing added, whatever the scope.
@@ -30615,7 +30615,10 @@ mod tests {
         set_recall_stem_for_test(false);
         assert_eq!(on["stem"], true);
         assert_eq!(on["limit"], RECALL_STEM_ENTRIES);
-        assert!(RECALL_STEM_ENTRIES > RECALL_ENTRIES && RECALL_STEM_ENTRIES as usize > HITS_JOURNAL_ASKED);
+        assert!(
+            RECALL_STEM_ENTRIES > RECALL_ENTRIES
+                && RECALL_STEM_ENTRIES as usize > HITS_JOURNAL_ASKED
+        );
         // Their scope: the conversation's ids left out; the room's not.
         let theirs = for_person(on.clone(), Some("p-1"));
         assert_eq!(without_current(&theirs, &current)["not_ids"], json!([7, 8]));
@@ -30642,17 +30645,22 @@ mod tests {
         let sent = std::cell::RefCell::new(vec![]);
         let older = |line: &Value| {
             sent.borrow_mut().push(line.clone());
-            Some(if line.get("stem").is_some() || line.get("not_ids").is_some() {
-                json!({"ok":false,"error":"bad_request"})
-            } else {
-                json!({"ok":true,"entries":[]})
-            })
+            Some(
+                if line.get("stem").is_some() || line.get("not_ids").is_some() {
+                    json!({"ok":false,"error":"bad_request"})
+                } else {
+                    json!({"ok":true,"entries":[]})
+                },
+            )
         };
         assert_eq!(send_with_stem(&fewer, &current, older).unwrap()["ok"], true);
         let sent = sent.take();
         assert_eq!(sent.len(), 2);
         assert_eq!(sent[0]["not_ids"], json!([5]));
-        assert_eq!(sent[1], json!({"op":"search","query":"boat","limit":RECALL_STEM_ENTRIES}));
+        assert_eq!(
+            sent[1],
+            json!({"op":"search","query":"boat","limit":RECALL_STEM_ENTRIES})
+        );
         // A newer memory: one request. A bad_request to a line without the
         // fields is never asked again.
         let count = std::cell::Cell::new(0);
@@ -30661,7 +30669,10 @@ mod tests {
             Some(json!({"ok":false,"error":"bad_request"}))
         };
         let plain = json!({"op":"search","query":"boat","limit":6});
-        assert_eq!(send_with_stem(&plain, &current, refuse).unwrap()["ok"], false);
+        assert_eq!(
+            send_with_stem(&plain, &current, refuse).unwrap()["ok"],
+            false
+        );
         assert_eq!(count.get(), 1);
         let newer = |_: &Value| Some(json!({"ok":true,"entries":[]}));
         assert_eq!(send_with_stem(&fewer, &current, newer).unwrap()["ok"], true);
