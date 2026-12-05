@@ -189,8 +189,12 @@ Mesh V2, the eyes' `--mouth-model`, converted at its 256x256 input.
   the worst step 0.75 px p95, `mouth_open` within 0.0036 of the CPU's, never
   half the speaking bar (0.0075). Under 12 px, as far as 28 px off on single
   points: there the CPU's own mesh moves as much for one level of camera
-  noise, and the eyes keep those faces on the CPU (eyes.md). `mesh` through
-  lamp-npu has not yet run on a lamp.
+  noise, and the eyes keep those faces on the CPU (eyes.md).
+- **Live** on lamp-6baf the same day, through drop-ins: in `shadow,mesh`,
+  12 faces compared, landmarks 0.43 px mean (4.33 px largest) and
+  `mouth_open` within 0.0011; in `on,mesh` with a person at the desk, 200
+  faces a minute meshed on the NPU with no fallback, a look 0.08 to 0.15 s
+  instead of about 0.2 s, and lamp-eyes from about 70 % of one core to 51 %.
 
 ## Models and heads
 
