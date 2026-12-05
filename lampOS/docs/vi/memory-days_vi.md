@@ -1672,7 +1672,8 @@ detection is not trustable … a confirmation is enough for user to know if
 their memory is remove», và 14:11 ngày 27/11 trên #8654: «mouth moving is not
 used anymore and not affect forget or correction in memory … switch on yes
 in production, do it now»). Trong sản phẩm, đó là
-`LAMP_ONE_FACE_FORGETS_ON_YES` (bên dưới), bật từ #8654: một lệnh sửa, «forget
+`LAMP_ONE_FACE_FORGETS_ON_YES` (bên dưới), tắt trong sản phẩm cho đến khi
+corpus ký ức cho thấy cải thiện (`PARKED (#9303)`, trưởng nhóm, 5/12); khi bật, một lệnh sửa, «forget
 that», «forget everything» và «forget my face» nói trên câu như vậy được giữ
 và hỏi lại một lần, và lời «có» rõ ràng của họ chạy chúng. Quy tắc cũ (16:49
 trên #5385: «tạm thời chưa cho xóa nếu ko detect đc mở miệng») chỉ còn khi
@@ -1706,8 +1707,9 @@ phiên này, và một id đã hiện ở cả hai thì không quên gì và mô
 cái nào (`remember::by_where_shown`; P2 thứ hai của Thirteen trên #5022). Và **một
 lời «có» nói trên câu như vậy không bao giờ chạy một lệnh quên đang giữ**
 (`ScopeLease::by_one_face`): lời «có» vẫn cần thấy mặt họ nói.
-**Với `LAMP_ONE_FACE_FORGETS_ON_YES` (bật trong sản phẩm từ #8654, lời của
-chủ bộ nhớ lúc 14:11 ngày 27/11; trong mã mặc định tắt; #8570, phán quyết của
+**Với `LAMP_ONE_FACE_FORGETS_ON_YES` (#8654, lời của
+chủ bộ nhớ lúc 14:11 ngày 27/11; trong mã mặc định tắt, và tắt trong sản phẩm
+cho đến khi corpus ký ức cho thấy cải thiện, `PARKED (#9303)`, trưởng nhóm, 5/12; #8570, phán quyết của
 chủ bộ nhớ lúc 14:33 ngày 25/11: nhận diện miệng mấp máy không đáng tin, một
 lời xác nhận cho người dùng biết điều gì bị xoá, và phạm vi là một người
 dùng), miệng không còn chặn lệnh quên hay lệnh sửa trên tuyến thứ hai, và bản
@@ -1885,7 +1887,7 @@ mà riêng quy tắc ghi nhớ cho chạm tới phạm vi của họ
 (`ScopeLease::reached_by_one_face`); mô hình được báo là không quên hay đổi
 gì, và hãy nói lại khi chỉ có mình họ trước đèn. Câu ấy không giữ lệnh quên nào chờ lời «có», và
 lời yêu cầu của nó không tính là yêu cầu ngay trước (`forget_asker`). Đó là
-khi `LAMP_ONE_FACE_FORGETS_ON_YES` tắt; khi bật (sản phẩm, từ #8654), một lệnh
+khi `LAMP_ONE_FACE_FORGETS_ON_YES` tắt; khi bật (sản phẩm thì tắt cho đến khi corpus ký ức cho thấy cải thiện), một lệnh
 quên bất kỳ hay một lệnh sửa trên câu như vậy được giữ chờ lời «có» của họ và
 chạy theo lời ấy, không dùng tới miệng (ở trên).
 **Trừ lệnh quên gọi tên một điều đã giữ: đèn hỏi lại một lần** (quyết định về

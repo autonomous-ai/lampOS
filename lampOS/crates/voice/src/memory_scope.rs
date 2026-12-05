@@ -1625,7 +1625,7 @@ impl ScopeLease {
     /// record. Its keep is theirs ([`Self::kept_by_one_face`]). No forget,
     /// and no yes to a held one, runs on it at once
     /// ([`Self::forgets_need_mouth`]): a forget is not undone. With
-    /// `LAMP_ONE_FACE_FORGETS_ON_YES` (on in the product, #8654) it is held
+    /// `LAMP_ONE_FACE_FORGETS_ON_YES` (#8654; off in the product) it is held
     /// for their plain yes instead, the mouth never used (the memory owner,
     /// 25 Nov and 27 Nov 14:11, replacing their 16:49 rule); with it off,
     /// it still needs the mouth seen saying it. The known risk: a guest off camera, the
@@ -1662,7 +1662,7 @@ impl ScopeLease {
     /// once, a single-item forget its keep reaches
     /// ([`Self::reached_by_one_face`]) among them (the memory owner, 16:49
     /// on #5385). The name is the old rule's: with
-    /// `LAMP_ONE_FACE_FORGETS_ON_YES` (on in the product, #8654) such a
+    /// `LAMP_ONE_FACE_FORGETS_ON_YES` (#8654; off in the product) such a
     /// forget or correction is held for their plain yes and the mouth is
     /// never used (the memory owner, 25 Nov and 27 Nov 14:11).
     pub fn forgets_need_mouth(&self) -> bool {

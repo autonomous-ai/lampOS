@@ -904,7 +904,8 @@ detection is not trustable … a confirmation is enough for user to know if
 their memory is remove", and 27 Nov 14:11 on #8654: "mouth moving is not
 used anymore and not affect forget or correction in memory … switch on yes
 in production, do it now"). In the product this is
-`LAMP_ONE_FACE_FORGETS_ON_YES` (below), on since #8654: a correction,
+`LAMP_ONE_FACE_FORGETS_ON_YES` (below), off in the product until the
+memory corpus gain (`PARKED (#9303)`, the lead, 5 Dec); with it on, a correction,
 "forget that", "forget everything" and "forget my face" said on such a line
 are held and asked once, and their plain yes runs them. The older rule
 (16:49 on #5385, "tạm thời chưa cho xóa nếu ko detect đc mở miệng", no
@@ -932,8 +933,10 @@ forgets nothing. Said with their mouth read speaking, the line is theirs and
 the forget runs in their scope as any of theirs (with
 `LAMP_ONE_FACE_FORGETS_ON_YES` off; with it on, it waits for their yes, the
 memory owner's call of 30 Nov below).
-**With `LAMP_ONE_FACE_FORGETS_ON_YES` (on in the product since #8654, the
-memory owner's call of 27 Nov 14:11; off by default in code; #8570, the
+**With `LAMP_ONE_FACE_FORGETS_ON_YES` (#8654, the memory owner's call of
+27 Nov 14:11; off unless set, and off in the product until the merged all-on
+memory corpus shows a gain with 0 privacy leaks, `PARKED (#9303)`, the lead,
+5 Dec; #8570, the
 memory owner's ruling of 25 Nov 14:33: mouth-moving detection is not
 trustable, a confirmation tells the person what is removed, and the scope
 is single-user), the mouth no longer gates a forget or a correction on the
@@ -1174,7 +1177,8 @@ such a line** (`ScopeLease::forgets_need_mouth`): not `forget_everything`,
 forgotten or changed, and to say it again when only they are in front of the
 lamp. It holds no
 forget for a yes and its ask is no ask just before (`forget_asker`). That is with
-`LAMP_ONE_FACE_FORGETS_ON_YES` off; on (the product since #8654), a forget
+`LAMP_ONE_FACE_FORGETS_ON_YES` off (the product until the memory corpus
+gain); on, a forget
 of any kind or a correction on such a line is held for their yes and runs
 on it, the mouth not used (above).
 **Except a named forget of one kept thing, which is asked about once** (the
