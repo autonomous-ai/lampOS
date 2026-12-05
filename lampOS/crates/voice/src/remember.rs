@@ -6791,7 +6791,10 @@ fn run_for_guarded(
     let Some(answer) = answer else {
         return (gone(), false);
     };
-    let told = answer_for(&call.name, &answer, now, zone, person);
+    let mut told = answer_for(&call.name, &answer, now, zone, person);
+    if let Some(told) = told.as_mut() {
+        fit_found::<u64>(told, None);
+    }
     if call.name == FORGET && answered_nothing_there(&answer) {
         nothing_in_scope();
     }
@@ -10144,6 +10147,118 @@ pub(crate) fn set_hits_told_for_test(on: bool) {
     HITS_TOLD_FOR_TEST.with(|cell| cell.set(on));
 }
 
+/// Only the exact value `on`, with the Days client (#9390, F2): a recall,
+/// and the told lines' search of [`HITS_JOURNAL_ENVIRONMENT`] or
+/// [`HITS_TOLD_ENVIRONMENT`], ask the memory with `"stem":true` (each word
+/// also by its stem as a prefix, and by its first four characters when that
+/// finds nothing), for [`RECALL_STEM_ENTRIES`] in place of 6 or 8, and with
+/// `not_ids`, the conversation going on in that scope, which then takes no
+/// place of an older line. The told lines share a word with what was heard
+/// by the same root ([`same_root`]). Off, byte for byte as before. An older
+/// memory refuses the fields, so upgrade the voice and the memory together.
+/// Read once.
+pub const RECALL_STEM_ENVIRONMENT: &str = "LAMP_MEMORY_RECALL_STEM";
+static RECALL_STEM_SWITCH: OnceLock<bool> = OnceLock::new();
+/// What a recall or the told lines' search asks for with
+/// [`RECALL_STEM_ENVIRONMENT`].
+pub const RECALL_STEM_ENTRIES: u64 = 10;
+#[cfg(test)]
+thread_local! {
+    /// [`RECALL_STEM_ENVIRONMENT`] for one test's own thread.
+    static RECALL_STEM_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether [`RECALL_STEM_ENVIRONMENT`] is on in this process.
+pub fn recall_stem_on() -> bool {
+    #[cfg(test)]
+    if RECALL_STEM_FOR_TEST.with(std::cell::Cell::get) {
+        return true;
+    }
+    *RECALL_STEM_SWITCH
+        .get_or_init(|| std::env::var(RECALL_STEM_ENVIRONMENT).ok().as_deref() == Some("on"))
+}
+
+/// [`recall_stem_on`] on or off for the calling test's thread alone.
+#[cfg(test)]
+pub(crate) fn set_recall_stem_for_test(on: bool) {
+    RECALL_STEM_FOR_TEST.with(|cell| cell.set(on));
+}
+
+/// With [`recall_stem_on`]: `line` (a `search` or `recall`) asks for
+/// stemmed words and at least [`RECALL_STEM_ENTRIES`], never fewer than it
+/// asked. Off, `line` as it is.
+fn stem_fields(line: &mut Value) {
+    if recall_stem_on() {
+        line["stem"] = json!(true);
+        let asked = line["limit"].as_u64().unwrap_or(0);
+        line["limit"] = json!(asked.max(RECALL_STEM_ENTRIES));
+    }
+}
+
+/// The most entries a recall's answer may hold and still be told, and what
+/// fills it: what [`stem_fields`] asks for with [`recall_stem_on`],
+/// [`RECALL_ENTRIES`] off.
+fn recall_entries() -> usize {
+    if recall_stem_on() {
+        RECALL_STEM_ENTRIES as usize
+    } else {
+        RECALL_ENTRIES as usize
+    }
+}
+
+/// `line` sent ([`without_current`]); an older memory's `bad_request` to
+/// its `stem` or `not_ids` sends it once more without them, as before the
+/// switch ([`send_with_selective`]'s way).
+fn send_with_stem(
+    line: &Value,
+    current: &Current,
+    send: impl Fn(&Value) -> Option<Value>,
+) -> Option<Value> {
+    let mut line = without_current(line, current);
+    let answer = send(&line);
+    let refused = answer
+        .as_ref()
+        .is_some_and(|answer| answer["ok"] == false && answer["error"] == "bad_request");
+    let Some(fields) = line.as_object_mut().filter(|_| refused) else {
+        return answer;
+    };
+    let stem = fields.remove("stem").is_some();
+    let not_ids = fields.remove("not_ids").is_some();
+    if !(stem || not_ids) {
+        return answer;
+    }
+    eprintln!("lamp-voice provider: an older memory refused a stemmed search; sent as before");
+    send(&line)
+}
+
+/// `line` with the conversation going on left out (`not_ids`) when it asks
+/// in that conversation's scope (`current`: whose, and its exchanges), and
+/// asks with `stem` ([`stem_fields`]). Otherwise `line` as it is.
+fn without_current(line: &Value, current: &Current) -> Value {
+    let mut line = line.clone();
+    if line["stem"] == true
+        && line["person"].as_str() == current.0.as_deref()
+        && !current.1.is_empty()
+    {
+        line["not_ids"] = json!(current.1);
+    }
+    line
+}
+
+/// Whether two of [`hit_words`]' words are one by their root, as the
+/// memory's stemmed search finds them: one starts the other, or they
+/// share their first four characters ("run" and "running", "studied" and
+/// "study"). ponytail: a prefix rule; a short word starting a longer
+/// unrelated one ("kid", "kidney") counts too.
+fn same_root(one: &str, other: &str) -> bool {
+    let shared = one
+        .chars()
+        .zip(other.chars())
+        .take_while(|(a, b)| a == b)
+        .count();
+    shared >= 4 || shared == one.chars().count().min(other.chars().count())
+}
+
 /// What a spoken turn's hits tell, counted (#2176 row 5c), and with
 /// [`HITS_JOURNAL_ENVIRONMENT`] or [`HITS_TOLD_ENVIRONMENT`] the journal
 /// lines told, counted (#9390). Off, [`hits_note_counted`] as it is, and no
@@ -10252,7 +10367,7 @@ fn hits_with_journal(
     }
     let told_on = hits_told_on();
     let today = local_day(now_unix_ms, zone);
-    let search = if told_on {
+    let mut search = if told_on {
         json!({"op":"search","query":heard,
             "limit":HITS_JOURNAL_ASKED,"max_bytes":HITS_JOURNAL_BYTES})
     } else {
@@ -10260,6 +10375,7 @@ fn hits_with_journal(
             "day_from":day_name(today - HITS_JOURNAL_DAYS + 1),"day_to":day_name(today),
             "limit":HITS_JOURNAL_ASKED,"max_bytes":HITS_JOURNAL_BYTES})
     };
+    stem_fields(&mut search);
     // An unplaced asker about themself gets no room line (#4196).
     // #4196 for the search too, with either switch: nobody placed and
     // asking about themself, no room line. With the told switch, recall's
@@ -10285,11 +10401,10 @@ fn hits_with_journal(
             .filter(|left| !left.is_zero())
     };
     let journal = left().filter(|_| !unplaced_self).and_then(|left| {
-        bounded_exchange_up_to(
-            socket,
+        send_with_stem(
             &for_person(search.clone(), person),
-            left,
-            HITS_ANSWER_BYTES,
+            &(person.map(str::to_owned), thread.to_vec()),
+            |line| bounded_exchange_up_to(socket, line, left, HITS_ANSWER_BYTES),
         )
     });
     let (told, texts, count) = match kept {
@@ -10316,8 +10431,11 @@ fn hits_with_journal(
     // switch, for someone known).
     if let (Some(room_thread), Some(person)) = (room, person)
         && own < HITS_JOURNAL
-        && let Some(mut answer) =
-            left().and_then(|left| bounded_exchange_up_to(socket, &search, left, HITS_ANSWER_BYTES))
+        && let Some(mut answer) = left().and_then(|left| {
+            send_with_stem(&search, &(None, room_thread.to_vec()), |line| {
+                bounded_exchange_up_to(socket, line, left, HITS_ANSWER_BYTES)
+            })
+        })
     {
         if let Some(client) = DAYS
             .get()
@@ -10411,6 +10529,7 @@ fn journal_told(
         return None;
     }
     let told_on = hits_told_on();
+    let stem_on = recall_stem_on();
     let window = if told_on {
         HITS_TOLD_DAYS
     } else {
@@ -10453,9 +10572,14 @@ fn journal_told(
             }) {
                 return None;
             }
-            let shared = words
-                .each_ref()
-                .map(|side| side.iter().filter(|word| wanted.contains(word)).count());
+            let shared = words.each_ref().map(|side| {
+                side.iter()
+                    .filter(|word| {
+                        wanted.contains(word)
+                            || (stem_on && wanted.iter().any(|asked| same_root(asked, word)))
+                    })
+                    .count()
+            });
             let lamp = shared[1] > shared[0];
             let text: String = sides[usize::from(lamp)].chars().take(HIT_CHARS).collect();
             let who = match (lamp, person) {
@@ -12570,6 +12694,8 @@ impl DaysClient {
                 self.strength.load(Ordering::Acquire),
                 false,
             );
+            // `LAMP_MEMORY_RECALL_STEM` (#9390 F2).
+            stem_fields(&mut request);
         }
         // #2510 take #4: what a person changed, only when they ask about
         // their own past, in their own scope: never the room's, nor a line
@@ -12804,12 +12930,13 @@ impl DaysClient {
                 vec![],
             )
         } else if call.name == RECALL {
-            let Some(result) = deadline
+            let Some(mut result) = deadline
                 .checked_sub(started.elapsed())
                 .and_then(|left| self.recall(&request, person, left, now, zone, lease))
             else {
                 return (gone(), false);
             };
+            fit_found(&mut result.0, Some(&mut result.1));
             result
         } else {
             // A forget reaches what is queued and held: nothing made before
@@ -13833,9 +13960,19 @@ impl DaysClient {
         // and only when it was asked for.
         let dated = self.replaces.load(Ordering::Acquire);
         let history = dated && request["history"] == true;
+        // The conversation going on, left out of its own scope's search
+        // with `LAMP_MEMORY_RECALL_STEM` ([`without_current`]); never
+        // waited for, as a remember's `source_ids`: a busy writer leaves
+        // it in.
+        let current = recall_stem_on()
+            .then(|| self.current.try_lock().ok().map(|current| current.clone()))
+            .flatten()
+            .unwrap_or_default();
         let Some(person) = person else {
             // The room's own history, when asked for (`history_allowed`).
-            let answer = bounded_exchange_scoped(&self.socket, request, deadline, lease)?;
+            let answer = send_with_stem(request, &current, |line| {
+                bounded_exchange_scoped(&self.socket, line, deadline, lease)
+            })?;
             let partial = bounded_span(request, &answer, None);
             let (mut told, mut ids) = days_answer(&answer, now, zone, dated.then_some(history))?;
             // The room's talk notes (`LAMP_CONVERSATION_SUMMARY`), as the
@@ -13868,7 +14005,9 @@ impl DaysClient {
             return Some((told, ids.into_iter().map(|id| (None, id)).collect()));
         };
         let (theirs, room) = recall_both(request, person, deadline, |line, left| {
-            bounded_exchange_scoped(&self.socket, line, left, lease)
+            send_with_stem(line, &current, |line| {
+                bounded_exchange_scoped(&self.socket, line, left, lease)
+            })
         })?;
         let partial = bounded_span(request, &theirs, Some(room.as_ref()));
         let (theirs, their_ids) = days_answer(&theirs, now, zone, dated.then_some(history))?;
@@ -15116,7 +15255,7 @@ fn found_words(item: &Value) -> Vec<String> {
 /// Whether a span recall gave less than those days hold: from the
 /// store's own `more` (#3627: one past the count or the bytes left out),
 /// theirs or the room's; for an older memory, with no `more`, when their
-/// entries and the room's together fill [`RECALL_ENTRIES`]. A room's part
+/// entries and the room's together fill [`recall_entries`]. A room's part
 /// never asked, as theirs filled the count or the bytes, is partial too.
 fn bounded_span(request: &Value, theirs: &Value, room: Option<Option<&Value>>) -> bool {
     if !(request["day_from"].is_string() && request["day_to"].is_string()) {
@@ -15126,13 +15265,43 @@ fn bounded_span(request: &Value, theirs: &Value, room: Option<Option<&Value>>) -
     let more = |answer: &Value| answer["more"].as_bool();
     match room {
         // The room's own recall, nobody known.
-        None => more(theirs).unwrap_or(count(theirs) >= RECALL_ENTRIES as usize),
+        None => more(theirs).unwrap_or(count(theirs) >= recall_entries()),
         // Theirs used the whole budget: the room's was never asked.
         Some(None) => theirs["ok"] == true,
         Some(Some(room)) => match (more(theirs), more(room)) {
             (Some(theirs), Some(room)) => theirs || room,
-            _ => count(theirs) + count(room) >= RECALL_ENTRIES as usize,
+            _ => count(theirs) + count(room) >= recall_entries(),
         },
+    }
+}
+
+/// A recall's answer cut to what one tool answer carries
+/// ([`crate::tools::sendable`]): its last, lowest-ranked `found` items left
+/// out, each with its id in `ids` (in step with `found`, as the told lines'
+/// links read them), until it fits, and marked partial on the first
+/// ([`mark_partial_span`]), so a cut span never reads as complete. One
+/// item is always left, so an answer that does not fit even so stays too
+/// long and is not told; nor is one whose `ids` are not in step. An answer
+/// that fits is as it was.
+fn fit_found<T>(told: &mut Value, mut ids: Option<&mut Vec<T>>) {
+    while !crate::tools::sendable(told) {
+        let Some(found) = told
+            .get_mut("found")
+            .and_then(Value::as_array_mut)
+            .filter(|found| found.len() > 1)
+        else {
+            return;
+        };
+        if ids.as_ref().is_some_and(|ids| ids.len() != found.len()) {
+            return;
+        }
+        found.pop();
+        if let Some(ids) = ids.as_mut() {
+            ids.pop();
+        }
+        if told["partial"] != true {
+            mark_partial_span(told);
+        }
     }
 }
 
@@ -15421,7 +15590,7 @@ fn days_answer(
         return None;
     }
     let entries = answer.get("entries")?.as_array()?;
-    if entries.len() > RECALL_ENTRIES as usize {
+    if entries.len() > recall_entries() {
         return None;
     }
     let mut found = vec![];
@@ -29804,6 +29973,209 @@ mod tests {
         };
         assert!(told(false).is_some());
         assert!(told(true).is_none());
+    }
+
+    /// #9390 F2 (`LAMP_MEMORY_RECALL_STEM`): a recall and the told lines'
+    /// search ask for stemmed words and 10 entries, and leave the
+    /// conversation going on out in its own scope only. Off, as before.
+    #[test]
+    fn the_stem_switch_asks_for_more_and_leaves_the_conversation_out() {
+        let asked =
+            json!({"op":"search","query":"boat","limit":RECALL_ENTRIES,"max_bytes":RECALL_BYTES});
+        let current: Current = (Some("p-1".into()), vec![7, 8]);
+        let theirs = for_person(asked.clone(), Some("p-1"));
+        // Off: nothing added, whatever the scope.
+        let mut off = asked.clone();
+        stem_fields(&mut off);
+        assert_eq!(off, asked);
+        assert_eq!(without_current(&theirs, &current), theirs);
+        set_recall_stem_for_test(true);
+        let mut on = asked.clone();
+        stem_fields(&mut on);
+        set_recall_stem_for_test(false);
+        assert_eq!(on["stem"], true);
+        assert_eq!(on["limit"], RECALL_STEM_ENTRIES);
+        assert!(
+            RECALL_STEM_ENTRIES > RECALL_ENTRIES
+                && RECALL_STEM_ENTRIES as usize > HITS_JOURNAL_ASKED
+        );
+        // Their scope: the conversation's ids left out; the room's not.
+        let theirs = for_person(on.clone(), Some("p-1"));
+        assert_eq!(without_current(&theirs, &current)["not_ids"], json!([7, 8]));
+        assert!(without_current(&on, &current).get("not_ids").is_none());
+        let room: Current = (None, vec![3]);
+        assert_eq!(without_current(&on, &room)["not_ids"], json!([3]));
+        assert!(without_current(&theirs, &room).get("not_ids").is_none());
+    }
+
+    /// #9390 F2, Fifth's nits on #9626: the switch never lowers a limit
+    /// asked for, and an older memory's `bad_request` to the new fields is
+    /// asked once more without them, as before the switch.
+    #[test]
+    fn the_stem_switch_keeps_a_larger_limit_and_an_older_memory_gets_todays_request() {
+        set_recall_stem_for_test(true);
+        let mut more = json!({"op":"search","query":"boat","limit":20});
+        stem_fields(&mut more);
+        let mut fewer = json!({"op":"search","query":"boat","limit":4});
+        stem_fields(&mut fewer);
+        set_recall_stem_for_test(false);
+        assert_eq!(more["limit"], 20);
+        assert_eq!(fewer["limit"], RECALL_STEM_ENTRIES);
+        let current: Current = (None, vec![5]);
+        let sent = std::cell::RefCell::new(vec![]);
+        let older = |line: &Value| {
+            sent.borrow_mut().push(line.clone());
+            Some(
+                if line.get("stem").is_some() || line.get("not_ids").is_some() {
+                    json!({"ok":false,"error":"bad_request"})
+                } else {
+                    json!({"ok":true,"entries":[]})
+                },
+            )
+        };
+        assert_eq!(send_with_stem(&fewer, &current, older).unwrap()["ok"], true);
+        let sent = sent.take();
+        assert_eq!(sent.len(), 2);
+        assert_eq!(sent[0]["not_ids"], json!([5]));
+        assert_eq!(
+            sent[1],
+            json!({"op":"search","query":"boat","limit":RECALL_STEM_ENTRIES})
+        );
+        // A newer memory: one request. A bad_request to a line without the
+        // fields is never asked again.
+        let count = std::cell::Cell::new(0);
+        let refuse = |_: &Value| {
+            count.set(count.get() + 1);
+            Some(json!({"ok":false,"error":"bad_request"}))
+        };
+        let plain = json!({"op":"search","query":"boat","limit":6});
+        assert_eq!(
+            send_with_stem(&plain, &current, refuse).unwrap()["ok"],
+            false
+        );
+        assert_eq!(count.get(), 1);
+        let newer = |_: &Value| Some(json!({"ok":true,"entries":[]}));
+        assert_eq!(send_with_stem(&fewer, &current, newer).unwrap()["ok"], true);
+    }
+
+    /// #9390 F2, the lamp corpus's on arm: a stemmed search asks for 10,
+    /// and an answer of 8 is told whole, never "my memory is not
+    /// answering"; with no `more`, 8 of 10 does not fill a span.
+    #[test]
+    fn a_stemmed_recall_tells_the_eight_entries_it_was_answered() {
+        let (socket, served) = memory_within("stem-eight", 1, |request| {
+            let entries: Vec<Value> = (1..=8u64)
+                .map(|id| {
+                    json!({"kind":"exchange","id":id,"at_unix_ms":NOW - id * DAY,
+                    "heard":format!("how is the boat {id}"),"said":"It is fine."})
+                })
+                .collect();
+            match request["op"].as_str() {
+                Some("search") => json!({"ok":true,"entries":entries}),
+                _ => json!({"ok":false}),
+            }
+        });
+        let client = DaysClient::new(socket.clone()).unwrap();
+        set_recall_stem_for_test(true);
+        let (told, answered) = client.run_at(
+            &call(RECALL, json!({"about":"boats"})),
+            crate::tools::ASK_DEADLINE,
+            NOW,
+            Some(&EAST),
+            None,
+        );
+        let span = json!({"day_from":"2026-10-19","day_to":"2026-10-26"});
+        let eight = json!({"ok":true,"entries":[1,2,3,4,5,6,7,8]});
+        let ten = json!({"ok":true,"entries":[1,2,3,4,5,6,7,8,9,10]});
+        let filled = (
+            bounded_span(&span, &eight, None),
+            bounded_span(&span, &ten, None),
+        );
+        set_recall_stem_for_test(false);
+        assert!(answered, "{told}");
+        assert_eq!(told["found"].as_array().map(Vec::len), Some(8), "{told}");
+        assert_eq!(filled, (false, true));
+        let read = served.join().unwrap();
+        assert_eq!(read[0]["stem"], true);
+        assert_eq!(read[0]["limit"], RECALL_STEM_ENTRIES);
+        drop(client);
+        std::fs::remove_file(&socket).unwrap();
+    }
+
+    /// A recall whose answer is over what one tool answer carries is told
+    /// its first items that fit, with their ids in step, never "my memory
+    /// is not answering" (10 long dated kept things, the stem switch on).
+    #[test]
+    fn a_recall_over_a_tool_answer_is_told_the_items_that_fit() {
+        let (socket, served) = memory_within("fit-found", 1, |request| {
+            let entries: Vec<Value> = (1..=10u64)
+                .map(|id| {
+                    json!({"kind":"kept","id":id,"at_unix_ms":NOW - id * DAY,"on":"2026-12-24",
+                    "text":format!("{id}: the boat trip {}", "with the whole family ".repeat(12))})
+                })
+                .collect();
+            match request["op"].as_str() {
+                Some("search") => json!({"ok":true,"entries":entries}),
+                _ => json!({"ok":false}),
+            }
+        });
+        let client = DaysClient::new(socket.clone()).unwrap();
+        client.replaces.store(true, Ordering::Release);
+        set_recall_stem_for_test(true);
+        let (told, answered) = client.run_at(
+            &call(RECALL, json!({"about":"boat trip"})),
+            crate::tools::ASK_DEADLINE,
+            NOW,
+            Some(&EAST),
+            None,
+        );
+        set_recall_stem_for_test(false);
+        assert!(answered, "{told}");
+        assert!(crate::tools::sendable(&told), "{}", told.to_string().len());
+        let found = told["found"].as_array().unwrap();
+        assert!((1..10).contains(&found.len()), "{}", found.len());
+        assert_eq!(told["partial"], true, "{told}");
+        let shown: Vec<_> = found
+            .iter()
+            .map(|item| (None, item["source_id"].as_u64().unwrap()))
+            .collect();
+        let given = client.context.lock().unwrap().last_given.clone().unwrap().0;
+        assert_eq!(given, shown);
+        assert_eq!(shown[0], (None, 1));
+        served.join().unwrap();
+        drop(client);
+        std::fs::remove_file(&socket).unwrap();
+    }
+
+    /// #9390 F2: with the stem switch a told line shares a word with what
+    /// was heard by its root ("running", "run"); off, only the same word.
+    #[test]
+    fn told_lines_share_a_word_by_its_root_only_with_the_stem_switch() {
+        const NOW: u64 = 1_792_000_000_000;
+        let today = local_day(NOW, None);
+        let answer = json!({"ok":true,"entries":[
+            {"id":1,"kind":"exchange","at_unix_ms":NOW,"heard":"I run by the canal on Sundays.","said":""}
+        ]});
+        let told = |on: bool| {
+            set_recall_stem_for_test(on);
+            let told = journal_told(
+                &answer,
+                "when do I go running",
+                Some("p-1"),
+                today,
+                None,
+                &[],
+                &[],
+                HITS_JOURNAL,
+            );
+            set_recall_stem_for_test(false);
+            told
+        };
+        assert!(told(false).is_none());
+        let (lines, _) = told(true).unwrap();
+        assert!(lines.contains("I run by the canal"), "{lines}");
+        assert!(same_root("studied", "study") && same_root("run", "running"));
+        assert!(!same_root("canal", "candle"));
     }
 
     /// #9390 F1, privacy against the real store: a told line forgotten is

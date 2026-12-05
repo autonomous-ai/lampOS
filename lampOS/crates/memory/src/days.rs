@@ -200,7 +200,7 @@ pub struct Note {
 /// What a recall or search asks beside its [`Ask`] (#2176). The default
 /// asks what it always did.
 #[derive(Clone, Copy, Debug, Default)]
-pub struct Wider {
+pub struct Wider<'a> {
     /// The last day of a span that begins on the ask's day, inclusive.
     pub last_day: Option<Day>,
     /// The second version (`recall_v2`): a question's common words match
@@ -213,6 +213,14 @@ pub struct Wider {
     /// order changes: the same records, the same `more`. A known person's
     /// own scope only: for the room's (`Person::everyone`) it is ignored.
     pub newer_first: bool,
+    /// The voice's `LAMP_MEMORY_RECALL_STEM` (`stem`, #9390 F2): a query's
+    /// words also match by their stem as a prefix
+    /// ([`search::query_stemmed`]), and when that finds nothing, by their
+    /// first four characters ([`search::query_prefix`]).
+    pub stem: bool,
+    /// The conversation going on (`not_ids`, #9390 F2): these ids of the
+    /// person's are never found, so they take no place of an older line.
+    pub not_ids: &'a [u64],
 }
 
 /// No service thread, network client or model belongs to this store.
@@ -1261,7 +1269,13 @@ impl Days {
         wider: Wider,
     ) -> Result<(Vec<Record>, bool)> {
         let query = ask.query.filter(|q| !q.trim().is_empty());
-        let expression = query.and_then(|query| search::query_with(query, wider.second));
+        let expression = query.and_then(|query| {
+            if wider.stem {
+                search::query_stemmed(query, wider.second)
+            } else {
+                search::query_with(query, wider.second)
+            }
+        });
         if query.is_some() && expression.is_none() {
             return Ok((vec![], false));
         }
@@ -1270,26 +1284,39 @@ impl Days {
         // is never asked ([`crate::days_protocol`]).
         let last = wider.last_day.or(ask.day).map(|d| d.to_string());
         let sql = if expression.is_some() {
-            "SELECT e.id FROM search JOIN entries e ON e.rid=search.rowid WHERE search MATCH ?1 AND e.person=?2 AND (?3 IS NULL OR ((e.kind='exchange' OR (?8 AND e.kind='kept')) AND e.day BETWEEN ?3 AND ?7)) AND (?4 OR e.kind!='observation') AND coalesce(e.category,'')!='talk' AND (?5 OR e.active=1) ORDER BY search.rank,e.at_unix_ms DESC,e.id DESC LIMIT ?6"
+            "SELECT e.id FROM search JOIN entries e ON e.rid=search.rowid WHERE search MATCH ?1 AND e.person=?2 AND (?3 IS NULL OR ((e.kind='exchange' OR (?8 AND e.kind='kept')) AND e.day BETWEEN ?3 AND ?7)) AND (?4 OR e.kind!='observation') AND coalesce(e.category,'')!='talk' AND (?5 OR e.active=1) AND e.id NOT IN (SELECT value FROM json_each(?9)) ORDER BY search.rank,e.at_unix_ms DESC,e.id DESC LIMIT ?6"
         } else {
-            "SELECT e.id FROM entries e WHERE ?1 IS NULL AND e.person=?2 AND (?3 IS NULL OR e.day BETWEEN ?3 AND ?7) AND ((?4 AND e.kind!='kept') OR e.kind='exchange' OR (?8 AND ?3 IS NOT NULL AND e.kind='kept')) AND coalesce(e.category,'')!='talk' AND (?5 OR e.active=1) ORDER BY CASE WHEN ?8 AND ?3 IS NOT NULL AND e.kind='kept' THEN 0 ELSE 1 END,e.at_unix_ms DESC,e.id DESC LIMIT ?6"
+            "SELECT e.id FROM entries e WHERE ?1 IS NULL AND e.person=?2 AND (?3 IS NULL OR e.day BETWEEN ?3 AND ?7) AND ((?4 AND e.kind!='kept') OR e.kind='exchange' OR (?8 AND ?3 IS NOT NULL AND e.kind='kept')) AND coalesce(e.category,'')!='talk' AND (?5 OR e.active=1) AND e.id NOT IN (SELECT value FROM json_each(?9)) ORDER BY CASE WHEN ?8 AND ?3 IS NOT NULL AND e.kind='kept' THEN 0 ELSE 1 END,e.at_unix_ms DESC,e.id DESC LIMIT ?6"
         };
         let mut statement = self.db.prepare(sql)?;
-        let ids = statement
-            .query_map(
-                params![
-                    expression,
-                    person.as_str(),
-                    day,
-                    observations,
-                    history,
-                    ask.limit.min(50) + 1,
-                    last,
-                    wider.second
-                ],
-                |r| r.get::<_, u64>(0),
-            )?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let not_ids = serde_json::to_string(wider.not_ids).expect("ids are JSON");
+        let mut find = |expression: &Option<String>| {
+            statement
+                .query_map(
+                    params![
+                        expression,
+                        person.as_str(),
+                        day,
+                        observations,
+                        history,
+                        ask.limit.min(50) + 1,
+                        last,
+                        wider.second,
+                        not_ids
+                    ],
+                    |r| r.get::<_, u64>(0),
+                )?
+                .collect::<rusqlite::Result<Vec<_>>>()
+        };
+        let mut ids = find(&expression)?;
+        // `stem`: the prefix fallback only when the stemmed query found
+        // nothing (#9390 F2).
+        if ids.is_empty()
+            && wider.stem
+            && let Some(prefix) = query.and_then(|query| search::query_prefix(query, wider.second))
+        {
+            ids = find(&Some(prefix))?;
+        }
         let limit = ask.limit.min(50);
         let mut more = ids.len() > limit;
         let mut result = vec![];
