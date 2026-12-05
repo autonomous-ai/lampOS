@@ -20,6 +20,7 @@ use lamp_vision_eval::{
     read_jsonl,
     score::{self, Score, Seen},
     script::{self, Do, Event, MOST_MINUTES, Person, SCREEN, Script},
+    settle::{self, ASK_AFTER_MS, FIXED_S, NO_LOOKS_MS, Settle, Shows},
 };
 
 const USAGE: &str = "lamp-vision-eval session --people ID:enrolled|stranger[:glasses],... [--day N] [--remember] [--script guided|solo|empty] [--minutes N] [--photo-minutes M] [--from STEP] [--who-socket PATH] [--out DIR]
@@ -32,8 +33,11 @@ session runs the identity script (docs/vision-eval.md) beside an eyes recording 
 someone sits down or leaves, and stamps every step and change of the seat in timeline.jsonl
 in --out (by default the newest folder under /var/lib/lampos-eyes/record, 0600, made new).
 With --remember (day 1), each enrolled person is first remembered by the eyes through
---who-socket ({\"remember\":ID}). IDs are never names: 1 to 16 letters, as PA or SB (the
-eyes remember only letters). --day says which day this is (1 by default; 2 for the next
+--who-socket ({\"remember\":ID}), once one clear face sits still in the recording's looks (one
+face a tenth of the picture high or more, nobody else in view, its detector score 0.80 or more,
+clear of the picture's edges, still for 2 s, and 5 s after the step began; counted down on the
+screen, or a fixed 8 s when no look can be read). IDs are never names: 1 to 16 letters, as PA
+or SB (the eyes remember only letters). --day says which day this is (1 by default; 2 for the next
 day's light). Typing stop and Enter at any moment ends the session there; --from STEP, in a
 new recording with the same options, goes on from that step of the first person's script
 (asking them to sit down first when they would be seated). --script solo runs one person alone for about 20 minutes (docs/vision-eval.md, \"Alone at
@@ -283,7 +287,13 @@ fn session(args: &[String]) -> Result<(), String> {
                     }
                     went_on
                 }
-                Do::Remember => remember_person(&mut timeline, &input, &who_socket, person)?,
+                Do::Remember => remember_person(
+                    &mut timeline,
+                    &input,
+                    &who_socket,
+                    &folder.join("looks.jsonl"),
+                    person,
+                )?,
                 Do::Confirm => enter(&input)?,
                 Do::GoNow(seconds) => {
                     let went_on = enter(&input)?;
@@ -331,14 +341,21 @@ fn enter(input: &Input) -> Result<bool, String> {
 }
 
 /// Ask the eyes to remember `person` until they do, the person skips it, or
-/// stops; false when stopped.
+/// stops; false when stopped. Each ask waits first for one clear face sitting
+/// still in the recording's `looks` ([`settle_face`]).
 fn remember_person(
     timeline: &mut Timeline,
     input: &Input,
     who_socket: &Path,
+    looks: &Path,
     person: &Person,
 ) -> Result<bool, String> {
     loop {
+        match settle_face(input, looks, &person.id)? {
+            Settled::Ready => {}
+            Settled::Skip => return Ok(true),
+            Settled::Stop => return Ok(false),
+        }
         let answer = ask_to_remember(who_socket, &person.id);
         let (at_unix_ms, at_us) = Timeline::now();
         timeline.write(&Event::Remembered {
@@ -359,6 +376,94 @@ fn remember_person(
             Some(STOP) | None => return Ok(false),
             Some(_) => {}
         }
+    }
+}
+
+/// What came of the wait before remembering.
+enum Settled {
+    Ready,
+    Skip,
+    Stop,
+}
+
+/// Wait until one clear face sits still in the recording's `looks`, as the
+/// eyes write them (`settle.rs`, docs/vision-eval.md "Remembering a
+/// person"): at least 5 s from now, the last 2 s still, the countdown and
+/// what is wrong shown where the person can read them. When no look can be
+/// read (no recording in the session's folder), a fixed wait of
+/// [`FIXED_S`] s counted down instead.
+fn settle_face(input: &Input, looks: &Path, id: &str) -> Result<Settled, String> {
+    println!("  {id} alone in the seat: sit, face the lamp, the other person out of view.");
+    let flush = || io::stdout().flush().map_err(|error| error.to_string());
+    let mut started = unix_ms();
+    let mut tail = settle::Tail::at_end(looks).ok();
+    let mut wait = Settle::new(started);
+    let mut any = false;
+    loop {
+        if input.stopped() {
+            println!();
+            return Ok(Settled::Stop);
+        }
+        let now = unix_ms();
+        if let Some(reading) = tail.as_mut() {
+            match reading.looks() {
+                Ok(read) => {
+                    any |= !read.is_empty();
+                    read.iter().for_each(|look| wait.look(look));
+                }
+                Err(_) => tail = None,
+            }
+        }
+        let waited = now.saturating_sub(started);
+        if tail.is_none() || (!any && waited >= NO_LOOKS_MS) {
+            println!(
+                "\r  No look from the eyes' recording in {}: a fixed wait of {FIXED_S} s.",
+                looks.display()
+            );
+            let left = u64::from(FIXED_S).saturating_sub(waited / 1_000).max(1);
+            return Ok(
+                if count_down(u32::try_from(left).unwrap_or(FIXED_S), input) {
+                    Settled::Ready
+                } else {
+                    Settled::Stop
+                },
+            );
+        }
+        let line = match wait.left_ms(now) {
+            Some(0) => {
+                println!("\r  Clear and still: the lamp remembers you now.{:30}", "");
+                return Ok(Settled::Ready);
+            }
+            Some(left) => format!("hold still: remembering in {} s", left.div_ceil(1_000)),
+            None => format!(
+                "waiting: {}",
+                wait.last()
+                    .map_or_else(|| "no look yet".to_owned(), Shows::say)
+            ),
+        };
+        print!("\r  {line:<72}");
+        flush()?;
+        if waited >= ASK_AFTER_MS {
+            print!(
+                "\n  No clear face for a minute. Enter to wait again, or type now (remember as it \
+                 is), skip or {STOP}: "
+            );
+            flush()?;
+            match input.line().as_deref() {
+                Some("now") => return Ok(Settled::Ready),
+                Some("skip") => return Ok(Settled::Skip),
+                Some(STOP) | None => return Ok(Settled::Stop),
+                Some(_) => {
+                    // The looks written while the prompt waited are not this wait's.
+                    if let Some(reading) = tail.as_mut() {
+                        let _ = reading.looks();
+                    }
+                    started = unix_ms();
+                    wait = Settle::new(started);
+                }
+            }
+        }
+        thread::sleep(Duration::from_millis(100));
     }
 }
 
