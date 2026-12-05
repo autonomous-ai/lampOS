@@ -16756,6 +16756,18 @@ fn owner_forgets_rows_of(
 mod tests {
     use super::*;
 
+    /// Unset, `LAMP_MEMORY_HITS_ROOM_NOT_ASKER` is off: the product leaves it unset
+    /// until the merged all-on memory corpus shows a gain
+    /// with 0 privacy leaks (the lead, 5 Dec).
+    #[test]
+    fn hits_room_not_asker_unset_is_off() {
+        assert!(
+            std::env::var_os(HITS_ROOM_NOT_ASKER_ENVIRONMENT).is_none(),
+            "the test run sets LAMP_MEMORY_HITS_ROOM_NOT_ASKER"
+        );
+        assert!(!hits_room_not_asker_on());
+    }
+
     thread_local! {
         /// How long the next memory exchange on this thread is held up
         /// between its connect and its write: none unless a test says so.
