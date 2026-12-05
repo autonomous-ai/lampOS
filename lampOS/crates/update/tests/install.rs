@@ -2163,23 +2163,27 @@ fn the_product_tells_an_apps_live_line() {
     );
 }
 
-/// A Store app with the `remember` grant keeps a fact for the person in
-/// the product (#7415 C166, Sixth's P3 on #9026): `LAMP_APP_REMEMBER=on`,
-/// once, in lamp-control's unit, the one that reads it.
+/// A Store app's fact for the person (#7415 C166) is off in the product
+/// until the merged all-on memory corpus shows a gain with 0 privacy leaks
+/// (the lead, 5 Dec): lamp-control's unit, the one that reads
+/// `LAMP_APP_REMEMBER`, sets it nowhere and keeps its parked line.
 #[test]
-fn the_product_keeps_an_apps_fact() {
+fn the_product_keeps_no_apps_fact_until_the_memory_corpus_gain() {
     let control = install::PRODUCT
         .iter()
         .find(|(unit, _)| *unit == "lamp-control.service")
         .unwrap()
         .1;
     let service = section(control, "Service");
-    assert_eq!(
-        service
+    assert!(
+        !service
             .iter()
-            .filter(|line| line.starts_with("Environment=LAMP_APP_REMEMBER="))
-            .collect::<Vec<_>>(),
-        [&"Environment=LAMP_APP_REMEMBER=on"]
+            .any(|line| line.starts_with("Environment=LAMP_APP_REMEMBER=")),
+        "the product sets LAMP_APP_REMEMBER (#9307: off until the memory corpus gain)"
+    );
+    assert!(
+        control.contains("PARKED (#9307)"),
+        "the parked line is gone"
     );
 }
 
