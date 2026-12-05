@@ -2140,23 +2140,27 @@ fn the_product_forgets_what_was_just_kept() {
     );
 }
 
-/// An app's live context line is told in the product (#8228, beside
-/// LAMP_APP_REMEMBER in lamp-control): `LAMP_APP_MEMORY=on`, once, in the
-/// voice's unit.
+/// An app's live context line (#8228, beside LAMP_APP_REMEMBER in
+/// lamp-control) is off in the product until the merged all-on memory
+/// corpus shows a gain with 0 privacy leaks (the lead, 5 Dec): the voice's
+/// unit sets no `LAMP_APP_MEMORY` and keeps its parked line.
 #[test]
-fn the_product_tells_an_apps_live_line() {
+fn the_product_tells_no_apps_live_line_until_the_memory_corpus_gain() {
     let voice = install::PRODUCT
         .iter()
         .find(|(unit, _)| *unit == "lamp-voice.service")
         .unwrap()
         .1;
     let service = section(voice, "Service");
-    assert_eq!(
-        service
+    assert!(
+        !service
             .iter()
-            .filter(|line| line.starts_with("Environment=LAMP_APP_MEMORY="))
-            .collect::<Vec<_>>(),
-        [&"Environment=LAMP_APP_MEMORY=on"]
+            .any(|line| line.starts_with("Environment=LAMP_APP_MEMORY=")),
+        "the product sets LAMP_APP_MEMORY (#9307: off until the memory corpus gain)"
+    );
+    assert!(
+        voice.contains("#Environment=LAMP_APP_MEMORY=on"),
+        "the parked line is gone"
     );
 }
 
