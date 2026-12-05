@@ -1305,7 +1305,10 @@ conversation beyond its exchanges, and for how long:
   or the observation pass's previous): the asker's own, marked theirs, and
   the room's, told as the room's. **The room's talk note can be found by
   anyone in the room, an unplaced voice included**; that is intended
-  ([switches.md](switches.md)). Another person's is never told. A
+  ([switches.md](switches.md)). Another person's is never told. With
+  `LAMP_MEMORY_NUMBERS_RECALL_FIT=on` (off unless set, off in the product
+  until the memory corpus gain; off, every note told as before, #8570
+  S8), a
   recall's talk notes are told only while the whole answer, its partial
   span's note included, fits the 4,096
   bytes of one tool answer (`lamp_gemini::MAX_TOOL_JSON_BYTES`, less the
@@ -2265,10 +2268,13 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     accents kept, as the ranked search's) and have three letters or more,
     or a digit. If one of them is not among the words heard, compared
     lower-cased and without accents (đ as d), the heard line is kept
-    instead (a number key word counts as heard when every number the
-    model names is among the heard line's, in the fold C81 uses,
-    `remember::numbers`: "441" is heard in "four four one", #8570 S8
-    req 147): without its lead-in ("please remember that", "remember",
+    instead (with `LAMP_MEMORY_NUMBERS_RECALL_FIT=on`, off unless set and
+    off in the product until the memory corpus gain, a number key word
+    counts as heard when every number the model names is among the heard
+    line's, in the fold C81 uses, `remember::numbers`:
+    "441" is heard in "four four one", #8570 S8 req 147; so also in
+    `keep_quietly::refused`, which refuses a quiet keep whose key word was
+    not heard): without its lead-in ("please remember that", "remember",
     "keep in mind", "hãy nhớ là", "nhớ rằng" …), as "They said: my favourite tea is
     jasmine", cut to the store's 300 bytes. The model's answer then says
     `"kept"` with that text and asks it to say it back.
@@ -2451,7 +2457,8 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     status with `forgotten` and `already`), so `LAMP_ACTION_CLAIM_CHECKED`
     does not hold it and ask again (S13 req 467); a keep is never backed by
     it. With `LAMP_MEMORY_DONE_IN_PLACE=on`
-    (dark, #8570 S8), an exchange between that answered the done request's
+    (off unless set, off in the product until the memory corpus gain,
+    #8570 S8), an exchange between that answered the done request's
     own line in its place, that request's answer cut (a held line's
     "request N's words, cut short by it, are answered in its place"), does
     not end it: its own line, or its person's words, are the done request's

@@ -15043,11 +15043,51 @@ fn chapters_found(answer: &Value) -> Vec<(Value, u64)> {
         .collect()
 }
 
+/// Only the exact value `on`; off unless set, and off in the product until
+/// the merged all-on memory corpus shows a gain with 0 privacy leaks (the
+/// lead, 5 Dec). Two changes of #8570's S8, off byte for byte as before:
+/// (1) a number the model wrote as digits counts as heard when the heard
+/// line says it in number words ([`heard::heard_instead`], so also
+/// `keep_quietly`'s check: "441" is heard in "four four one", S8 req 147);
+/// (2) a recall's talk notes are told only while they fit the 4,096-byte
+/// tool answer, its partial span's note counted ([`talk_fitting`],
+/// [`told_bytes`]; S8 req 146: 6 entries and 2 notes past it were told as
+/// the memory not answering). Read once.
+pub const NUMBERS_RECALL_FIT_ENVIRONMENT: &str = "LAMP_MEMORY_NUMBERS_RECALL_FIT";
+static NUMBERS_RECALL_FIT: OnceLock<bool> = OnceLock::new();
+
+#[cfg(test)]
+thread_local! {
+    /// [`NUMBERS_RECALL_FIT_ENVIRONMENT`] for one test's own thread.
+    static NUMBERS_RECALL_FIT_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether [`NUMBERS_RECALL_FIT_ENVIRONMENT`] is on in this process.
+pub(crate) fn numbers_recall_fit_on() -> bool {
+    #[cfg(test)]
+    if NUMBERS_RECALL_FIT_FOR_TEST.with(std::cell::Cell::get) {
+        return true;
+    }
+    *NUMBERS_RECALL_FIT.get_or_init(|| {
+        std::env::var(NUMBERS_RECALL_FIT_ENVIRONMENT)
+            .ok()
+            .as_deref()
+            == Some("on")
+    })
+}
+
+/// [`numbers_recall_fit_on`] on or off for the calling test's thread alone.
+#[cfg(test)]
+pub(crate) fn set_numbers_recall_fit_for_test(on: bool) {
+    NUMBERS_RECALL_FIT_FOR_TEST.with(|cell| cell.set(on));
+}
+
 /// How many bytes `told` is once told, with [`mark_partial_span`]'s
 /// `partial` and note when `partial`: what a recall's talk notes and
-/// records are sized against, since the span is marked after them.
+/// records are sized against, since the span is marked after them. Without
+/// [`NUMBERS_RECALL_FIT_ENVIRONMENT`], `told` alone, as before.
 fn told_bytes(told: &Value, partial: bool) -> usize {
-    if !partial {
+    if !partial || !numbers_recall_fit_on() {
         return told.to_string().len();
     }
     let mut marked = told.clone();
@@ -15062,8 +15102,12 @@ fn told_bytes(told: &Value, partial: bool) -> usize {
 /// note that does not fit, and every one after it, is left out, never cut,
 /// so the notes told stay in the order asked; the journal counts them, and
 /// whether any was left out is given back. A recall's own entries are
-/// never left out. All of them when they fit, as before.
+/// never left out. All of them when they fit, as before, and always without
+/// [`NUMBERS_RECALL_FIT_ENVIRONMENT`].
 fn talk_fitting(notes: Vec<(Value, u64)>, taken: usize) -> (Vec<(Value, u64)>, bool) {
+    if !numbers_recall_fit_on() {
+        return (notes, false);
+    }
     let room = lamp_gemini::MAX_TOOL_JSON_BYTES.saturating_sub(64);
     let mut used = taken;
     let total = notes.len();
@@ -35493,6 +35537,37 @@ mod tests {
         assert!(super::talk_found(&json!({"ok":false}), true).is_empty());
     }
 
+    /// Unset, `LAMP_MEMORY_NUMBERS_RECALL_FIT` is off, byte for byte as
+    /// before: every talk note told whatever the room, the recall sized
+    /// without its partial span's note, and digits the model wrote not heard
+    /// in number words. The product leaves it unset until the merged all-on
+    /// memory corpus shows a gain with 0 privacy leaks (the lead, 5 Dec).
+    #[test]
+    fn numbers_recall_fit_unset_is_off() {
+        assert!(
+            std::env::var_os(NUMBERS_RECALL_FIT_ENVIRONMENT).is_none(),
+            "the test run sets LAMP_MEMORY_NUMBERS_RECALL_FIT"
+        );
+        assert!(!numbers_recall_fit_on());
+        let notes: Vec<(Value, u64)> = (0..2)
+            .map(|n| (json!({"talk_summary":"n".repeat(600)}), 6291 - n))
+            .collect();
+        assert_eq!(
+            talk_fitting(notes.clone(), lamp_gemini::MAX_TOOL_JSON_BYTES),
+            (notes, false)
+        );
+        let told = json!({"found":[{"text":"k"}],"untrusted":true});
+        assert_eq!(told_bytes(&told, true), told.to_string().len());
+        assert!(
+            heard::heard_instead(
+                "Their gym locker code is 441.",
+                Some("remember that my gym locker code is four four one"),
+                true,
+            )
+            .is_some()
+        );
+    }
+
     const TALK_FIT_CHILD: &str = "LAMP_MEMORY_TALK_FIT_TEST_CHILD";
 
     /// #8570 F2 (lamp-06c1, 26 Nov, S8 req 146, and 25 Nov req 437): a
@@ -35501,7 +35576,8 @@ mod tests {
     /// together they passed the 4,096-byte tool answer, so the whole recall
     /// was not sendable and was told [`gone`]. The recall is told with all
     /// its own entries and the talk notes that fit, and is sendable. In a
-    /// process of its own, with `LAMP_CONVERSATION_SUMMARY` on.
+    /// process of its own, with `LAMP_CONVERSATION_SUMMARY` and
+    /// `LAMP_MEMORY_NUMBERS_RECALL_FIT` on.
     #[test]
     fn a_recall_past_the_answers_room_keeps_its_entries_and_the_notes_that_fit() {
         if std::env::var(TALK_FIT_CHILD).ok().as_deref() != Some("1") {
@@ -35513,6 +35589,7 @@ mod tests {
                 ])
                 .env(TALK_FIT_CHILD, "1")
                 .env(crate::conversation_summary::ENVIRONMENT, "on")
+                .env(super::NUMBERS_RECALL_FIT_ENVIRONMENT, "on")
                 .output()
                 .unwrap();
             let stdout = String::from_utf8_lossy(&output.stdout);
@@ -35591,7 +35668,7 @@ mod tests {
     /// with them, is left out, and the recall, marked partial, is sendable
     /// with all its entries; before, it came back as the memory not
     /// answering. In a process of its own, with `LAMP_CONVERSATION_SUMMARY`
-    /// on.
+    /// and `LAMP_MEMORY_NUMBERS_RECALL_FIT` on.
     #[test]
     fn a_full_span_recalls_notes_count_its_partial_note() {
         use std::sync::atomic::Ordering;
@@ -35604,6 +35681,7 @@ mod tests {
                 ])
                 .env(TALK_PARTIAL_CHILD, "1")
                 .env(crate::conversation_summary::ENVIRONMENT, "on")
+                .env(super::NUMBERS_RECALL_FIT_ENVIRONMENT, "on")
                 .output()
                 .unwrap();
             let stdout = String::from_utf8_lossy(&output.stdout);
@@ -35694,7 +35772,8 @@ mod tests {
     /// a recall whose entries and talk notes fit the 4,096-byte answer is
     /// asked and told byte for byte as before: the talk-note ask keeps its
     /// 6,400 bytes, and every note is told whole, as `talk_found` gives it.
-    /// In a process of its own, with `LAMP_CONVERSATION_SUMMARY` on.
+    /// In a process of its own, with `LAMP_CONVERSATION_SUMMARY` and
+    /// `LAMP_MEMORY_NUMBERS_RECALL_FIT` on.
     #[test]
     fn a_recall_under_the_answers_room_is_told_its_notes_byte_for_byte() {
         if std::env::var(TALK_UNDER_CHILD).ok().as_deref() != Some("1") {
@@ -35706,6 +35785,7 @@ mod tests {
                 ])
                 .env(TALK_UNDER_CHILD, "1")
                 .env(crate::conversation_summary::ENVIRONMENT, "on")
+                .env(super::NUMBERS_RECALL_FIT_ENVIRONMENT, "on")
                 .output()
                 .unwrap();
             let stdout = String::from_utf8_lossy(&output.stdout);

@@ -808,16 +808,17 @@ pub fn heard_instead(model: &str, heard: Option<&str>, on: bool) -> Option<Strin
     // is among the heard line's, in the fold C81 and the memory's `once`
     // already compare them in ([`super::numbers`]: "four four one" is
     // "441"), however the speech to text spelled it (#8570, S8 req 147).
+    // Only with [`super::NUMBERS_RECALL_FIT_ENVIRONMENT`]; off, as before.
+    let fold = super::numbers_recall_fit_on();
     let numbers_heard = || {
         let heard_numbers = super::numbers(&heard);
         super::numbers(model)
             .iter()
             .all(|number| heard_numbers.contains(number))
     };
-    if key_words(model)
-        .iter()
-        .all(|word| said.contains(word) || (!super::numbers(word).is_empty() && numbers_heard()))
-    {
+    if key_words(model).iter().all(|word| {
+        said.contains(word) || (fold && !super::numbers(word).is_empty() && numbers_heard())
+    }) {
         return None;
     }
     let mut kept = String::from(SAID);
@@ -1130,6 +1131,18 @@ pub fn answered(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Unset, `LAMP_MEMORY_DONE_IN_PLACE` is off: the product leaves it unset
+    /// until the merged all-on memory corpus shows a gain with 0 privacy
+    /// leaks (the lead, 5 Dec).
+    #[test]
+    fn done_in_place_unset_is_off() {
+        assert!(
+            std::env::var_os(DONE_IN_PLACE_ENVIRONMENT).is_none(),
+            "the test run sets LAMP_MEMORY_DONE_IN_PLACE"
+        );
+        assert!(!done_in_place_on());
+    }
 
     /// C81: a heard line kept in place of the model's sentence keeps its
     /// `again`, so a kept thing said again stays itself.
@@ -2334,8 +2347,11 @@ mod tests {
     /// #8570 F3 (lamp-06c1, 26 Nov, S8 req 147): the model wrote "441" for
     /// a line the STT spelled "four four one". The number was heard, so the
     /// model's own words are kept, as when the STT gave digits (25 Nov).
+    /// With `LAMP_MEMORY_NUMBERS_RECALL_FIT` only; off, the heard line is
+    /// kept, as before.
     #[test]
     fn digits_heard_as_number_words_keep_the_models_words() {
+        super::super::set_numbers_recall_fit_for_test(true);
         assert_eq!(
             heard_instead(
                 "Their gym locker code is 441.",
