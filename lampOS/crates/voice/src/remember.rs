@@ -10182,12 +10182,39 @@ pub(crate) fn set_recall_stem_for_test(on: bool) {
 }
 
 /// With [`recall_stem_on`]: `line` (a `search` or `recall`) asks for
-/// stemmed words and [`RECALL_STEM_ENTRIES`]. Off, `line` as it is.
+/// stemmed words and at least [`RECALL_STEM_ENTRIES`], never fewer than it
+/// asked. Off, `line` as it is.
 fn stem_fields(line: &mut Value) {
     if recall_stem_on() {
         line["stem"] = json!(true);
-        line["limit"] = json!(RECALL_STEM_ENTRIES);
+        let asked = line["limit"].as_u64().unwrap_or(0);
+        line["limit"] = json!(asked.max(RECALL_STEM_ENTRIES));
     }
+}
+
+/// `line` sent ([`without_current`]); an older memory's `bad_request` to
+/// its `stem` or `not_ids` sends it once more without them, as before the
+/// switch ([`send_with_selective`]'s way).
+fn send_with_stem(
+    line: &Value,
+    current: &Current,
+    send: impl Fn(&Value) -> Option<Value>,
+) -> Option<Value> {
+    let mut line = without_current(line, current);
+    let answer = send(&line);
+    let refused = answer
+        .as_ref()
+        .is_some_and(|answer| answer["ok"] == false && answer["error"] == "bad_request");
+    let Some(fields) = line.as_object_mut().filter(|_| refused) else {
+        return answer;
+    };
+    let stem = fields.remove("stem").is_some();
+    let not_ids = fields.remove("not_ids").is_some();
+    if !(stem || not_ids) {
+        return answer;
+    }
+    eprintln!("lamp-voice provider: an older memory refused a stemmed search; sent as before");
+    send(&line)
 }
 
 /// `line` with the conversation going on left out (`not_ids`) when it asks
@@ -10360,14 +10387,10 @@ fn hits_with_journal(
             .filter(|left| !left.is_zero())
     };
     let journal = left().filter(|_| !unplaced_self).and_then(|left| {
-        bounded_exchange_up_to(
-            socket,
-            &without_current(
-                &for_person(search.clone(), person),
-                &(person.map(str::to_owned), thread.to_vec()),
-            ),
-            left,
-            HITS_ANSWER_BYTES,
+        send_with_stem(
+            &for_person(search.clone(), person),
+            &(person.map(str::to_owned), thread.to_vec()),
+            |line| bounded_exchange_up_to(socket, line, left, HITS_ANSWER_BYTES),
         )
     });
     let (told, texts, count) = match kept {
@@ -10396,12 +10419,9 @@ fn hits_with_journal(
         && own < HITS_JOURNAL
         && let Some(mut answer) =
             left().and_then(|left| {
-                bounded_exchange_up_to(
-                    socket,
-                    &without_current(&search, &(None, room_thread.to_vec())),
-                    left,
-                    HITS_ANSWER_BYTES,
-                )
+                send_with_stem(&search, &(None, room_thread.to_vec()), |line| {
+                    bounded_exchange_up_to(socket, line, left, HITS_ANSWER_BYTES)
+                })
             })
     {
         if let Some(client) = DAYS
@@ -13936,12 +13956,9 @@ impl DaysClient {
             .unwrap_or_default();
         let Some(person) = person else {
             // The room's own history, when asked for (`history_allowed`).
-            let answer = bounded_exchange_scoped(
-                &self.socket,
-                &without_current(request, &current),
-                deadline,
-                lease,
-            )?;
+            let answer = send_with_stem(request, &current, |line| {
+                bounded_exchange_scoped(&self.socket, line, deadline, lease)
+            })?;
             let partial = bounded_span(request, &answer, None);
             let (mut told, mut ids) = days_answer(&answer, now, zone, dated.then_some(history))?;
             // The room's talk notes (`LAMP_CONVERSATION_SUMMARY`), as the
@@ -13974,7 +13991,9 @@ impl DaysClient {
             return Some((told, ids.into_iter().map(|id| (None, id)).collect()));
         };
         let (theirs, room) = recall_both(request, person, deadline, |line, left| {
-            bounded_exchange_scoped(&self.socket, &without_current(line, &current), left, lease)
+            send_with_stem(line, &current, |line| {
+                bounded_exchange_scoped(&self.socket, line, left, lease)
+            })
         })?;
         let partial = bounded_span(request, &theirs, Some(room.as_ref()));
         let (theirs, their_ids) = days_answer(&theirs, now, zone, dated.then_some(history))?;
@@ -29939,6 +29958,48 @@ mod tests {
         let room: Current = (None, vec![3]);
         assert_eq!(without_current(&on, &room)["not_ids"], json!([3]));
         assert!(without_current(&theirs, &room).get("not_ids").is_none());
+    }
+
+    /// #9390 F2, Fifth's nits on #9626: the switch never lowers a limit
+    /// asked for, and an older memory's `bad_request` to the new fields is
+    /// asked once more without them, as before the switch.
+    #[test]
+    fn the_stem_switch_keeps_a_larger_limit_and_an_older_memory_gets_todays_request() {
+        set_recall_stem_for_test(true);
+        let mut more = json!({"op":"search","query":"boat","limit":20});
+        stem_fields(&mut more);
+        let mut fewer = json!({"op":"search","query":"boat","limit":4});
+        stem_fields(&mut fewer);
+        set_recall_stem_for_test(false);
+        assert_eq!(more["limit"], 20);
+        assert_eq!(fewer["limit"], RECALL_STEM_ENTRIES);
+        let current: Current = (None, vec![5]);
+        let sent = std::cell::RefCell::new(vec![]);
+        let older = |line: &Value| {
+            sent.borrow_mut().push(line.clone());
+            Some(if line.get("stem").is_some() || line.get("not_ids").is_some() {
+                json!({"ok":false,"error":"bad_request"})
+            } else {
+                json!({"ok":true,"entries":[]})
+            })
+        };
+        assert_eq!(send_with_stem(&fewer, &current, older).unwrap()["ok"], true);
+        let sent = sent.take();
+        assert_eq!(sent.len(), 2);
+        assert_eq!(sent[0]["not_ids"], json!([5]));
+        assert_eq!(sent[1], json!({"op":"search","query":"boat","limit":RECALL_STEM_ENTRIES}));
+        // A newer memory: one request. A bad_request to a line without the
+        // fields is never asked again.
+        let count = std::cell::Cell::new(0);
+        let refuse = |_: &Value| {
+            count.set(count.get() + 1);
+            Some(json!({"ok":false,"error":"bad_request"}))
+        };
+        let plain = json!({"op":"search","query":"boat","limit":6});
+        assert_eq!(send_with_stem(&plain, &current, refuse).unwrap()["ok"], false);
+        assert_eq!(count.get(), 1);
+        let newer = |_: &Value| Some(json!({"ok":true,"entries":[]}));
+        assert_eq!(send_with_stem(&fewer, &current, newer).unwrap()["ok"], true);
     }
 
     /// #9390 F2: with the stem switch a told line shares a word with what
