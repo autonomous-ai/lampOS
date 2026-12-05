@@ -3563,7 +3563,7 @@ mod tests {
     use super::*;
 
     /// Unset, `LAMP_REFUSED_KEEP_KEEPS_EXCHANGE` is off: the product leaves
-    /// it unset (`PARKED (#9398)`) until the merged all-on memory corpus shows
+    /// it unset until the merged all-on memory corpus shows
     /// a gain with 0 privacy leaks (the lead, 5 Dec).
     #[test]
     fn refused_keep_keeps_exchange_unset_is_off() {
