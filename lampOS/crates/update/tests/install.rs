@@ -2146,7 +2146,7 @@ fn the_product_forgets_what_was_just_kept() {
 /// An app's live context line (#8228, beside LAMP_APP_REMEMBER in
 /// lamp-control) is off in the product until the merged all-on memory
 /// corpus shows a gain with 0 privacy leaks (the lead, 5 Dec): the voice's
-/// unit sets no `LAMP_APP_MEMORY` and keeps its parked line.
+/// unit sets no `LAMP_APP_MEMORY`, not even a commented-out line.
 #[test]
 fn the_product_tells_no_apps_live_line_until_the_memory_corpus_gain() {
     let voice = install::PRODUCT
@@ -2162,15 +2162,15 @@ fn the_product_tells_no_apps_live_line_until_the_memory_corpus_gain() {
         "the product sets LAMP_APP_MEMORY (#9307: off until the memory corpus gain)"
     );
     assert!(
-        voice.contains("#Environment=LAMP_APP_MEMORY=on"),
-        "the parked line is gone"
+        !voice.contains("LAMP_APP_MEMORY"),
+        "the voice's unit names LAMP_APP_MEMORY (#9307: in no product unit)"
     );
 }
 
 /// A Store app's fact for the person (#7415 C166) is off in the product
 /// until the merged all-on memory corpus shows a gain with 0 privacy leaks
 /// (the lead, 5 Dec): lamp-control's unit, the one that reads
-/// `LAMP_APP_REMEMBER`, sets it nowhere and keeps its parked line.
+/// `LAMP_APP_REMEMBER`, sets it nowhere, not even a commented-out line.
 #[test]
 fn the_product_keeps_no_apps_fact_until_the_memory_corpus_gain() {
     let control = install::PRODUCT
@@ -2186,8 +2186,8 @@ fn the_product_keeps_no_apps_fact_until_the_memory_corpus_gain() {
         "the product sets LAMP_APP_REMEMBER (#9307: off until the memory corpus gain)"
     );
     assert!(
-        control.contains("PARKED (#9307)"),
-        "the parked line is gone"
+        !control.contains("LAMP_APP_REMEMBER"),
+        "lamp-control's unit names LAMP_APP_REMEMBER (#9307: in no product unit)"
     );
 }
 
