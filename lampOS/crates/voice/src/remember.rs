@@ -6804,8 +6804,9 @@ fn request(call: &ToolCall, now_unix_ms: u64, zone: Option<&LocalTime>) -> Optio
                 return None;
             }
             // Its relative day words dated from the day it is kept
-            // (`LAMP_KEEP_DATES`, #9377); off, as it is.
-            let text = dates::keep_text(text, dates::on(), now_unix_ms, zone);
+            // (`LAMP_KEEP_DATES`, #9377), by `LAMP_TOLD_DATES`'s rules when
+            // it is on; off, as it is.
+            let text = dates::keep_text(text, dates::on(), now_unix_ms, zone, dates::rules());
             json!({"op":"remember","at_unix_ms":now_unix_ms,"text":text})
         }
         FORGET => json!({"op":"forget_last","kind":"kept"}),
@@ -14412,16 +14413,26 @@ fn note_texts(snapshot: &Value) -> Vec<(u64, String)> {
 }
 
 /// The key words of one thing recall found ([`days_answer`]): what was kept,
-/// heard and said, or observed.
+/// heard and said, or observed. A told line's are its stored words, the
+/// dates `LAMP_TOLD_DATES` put in taken out ([`dates::undated`]).
 fn found_words(item: &Value) -> Vec<String> {
-    let text: Vec<&str> = [
+    let text: Vec<std::borrow::Cow<str>> = [
         "asked_to_remember",
         "heard",
         "you_said",
         "recorded_observation",
     ]
     .iter()
-    .filter_map(|field| item[*field].as_str())
+    .filter_map(|field| {
+        let text = item[*field].as_str()?;
+        Some(
+            if matches!(*field, "heard" | "you_said") && dates::told_on() {
+                dates::undated(text)
+            } else {
+                std::borrow::Cow::Borrowed(text)
+            },
+        )
+    })
     .collect();
     content_words(&text.join(" "))
 }
