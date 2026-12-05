@@ -754,8 +754,15 @@ pack of 150 frames from a recorded session) it found all 129 faces the
 float model found, with no misses or extras, a mean box IoU of 0.9988
 (least 0.890), landmark drift of 0.020 px mean (1.87 px largest) and
 scores within 0.0005, in 1.8 ms p50 and 2.3 ms p95 on the NPU (2.0 and
-2.6 ms wall). The EVAL is on #8964. The live switch has not yet run on a
-lamp.
+2.6 ms wall). The EVAL is on #8964. The live switch ran on lamp-6baf on
+4 Dec, through drop-ins on this build, with its person at the desk. In
+`shadow` the NPU agreed with the CPU on every face: in one 10-minute run,
+all 2,666 faces of 2,647 looks, none missed or extra (IoU 0.9994 mean,
+0.867 least), 58.6 ms p50 a detection on the CPU against 6.3 ms on the NPU;
+in another, IoU 1.000 mean and least and landmark drift 0.00 px mean
+(0.05 px largest), 67 ms p50 on the CPU against 7.0 ms. In `on` the NPU
+answered every look, 39 to 40 each 10 s, with no fallback to the CPU, and
+lamp-eyes went from about 70 % of one core to 56 %.
 
 ### A face at a place where no person has been seen (#763)
 

@@ -146,8 +146,12 @@ float model found, with no misses or extras, a mean box IoU of 0.9988
 (least 0.890), landmark drift of 0.020 px mean (1.87 px largest) and scores
 within 0.0005, in 1.8 ms p50 and 2.3 ms p95 on the NPU (2.0 and 2.6 ms wall).
 The uint8 conversion was faster (0.5 ms) but drifted 0.56 px mean and 4.49 px
-at most, so int16 is the one pinned. `faces` through lamp-npu has not yet run
-on a lamp.
+at most, so int16 is the one pinned. `faces` through lamp-npu then ran live on
+lamp-6baf the same day, through drop-ins (eyes.md, "YuNet on the NPU"): in
+`shadow` it agreed with the CPU on every face (IoU 1.000 mean and least,
+landmark drift 0.00 px mean, 0.05 px largest), 7.0 ms p50 against the
+CPU's 67 ms; in `on` it answered every look, 39 to 40 each 10 s, with no
+fallback.
 
 ## Models and heads
 
