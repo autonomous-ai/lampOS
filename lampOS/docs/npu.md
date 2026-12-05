@@ -287,6 +287,21 @@ loaded. `training/npu-yunet/run_print_check.sh` runs it over a pack and
 removes the pack's faces after; `compare_print_lamp.py` compares the prints
 with the CPU's (`check:` source).
 
+### When the NPU doesn't work (`faces`, `mesh`, `print`)
+
+The eyes fall back to their CPU models for every op and every failure
+(eyes.md, "When the NPU doesn't work", for the eyes' side, their breaker
+and its journal lines). The table gives lamp-npu's side of each failure.
+
+| What fails | What lamp-npu does | What the eyes do | How long |
+|---|---|---|---|
+| lamp-npu stopped or `LAMP_NPU` off | no socket: systemd removes `/run/lampos-npu` as it stops | CPU at once; the breaker opens after 3 failures | nothing a look |
+| lamp-npu hung | nothing; its watchdog ends a run or load past its deadline (2 s, `RUN_DEADLINE`), and systemd restarts it (`Restart=on-failure`) | CPU after 150 ms; the breaker opens after 3 | 150 ms on 3 asks, then one each 30 s |
+| a model missing or not the pinned one, or no `/dev/vipcore` | refuses `unavailable` at once, with `retry_ms`; tries the load again each 30 s | CPU; the breaker opens after 3 | nothing a look |
+| the heat budget, a run under way, private | refuses `rate`, `busy` or `private` at once | CPU for that look; no breaker | nothing |
+| a value off an aligned face (not a number, more than 0.5 past 0 or 255) | refuses `bad_request` before any budget | CPU for that check | nothing |
+| an op it does not serve (no `--faces-mesh-model` or `--faces-print-model`) | refuses `bad_request` ("not served here") | CPU; the breaker opens after 3 | nothing |
+
 ## Models and heads
 
 A model is a network binary graph (`.nb`) converted for the NPU with its
