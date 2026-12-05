@@ -1,0 +1,422 @@
+//! `LAMP_EYES_NPU` with stand-ins for the NPU: the switch, the socket's
+//! contract as lamp-npu's `faces` speaks it, the decode (the same as the
+//! CPU's), the shadow agreement's sums, the fallback and a private lamp.
+use super::*;
+use std::{
+    os::unix::net::UnixListener,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
+};
+
+/// Twelve outputs as the ONNX model gives them (`(cell, c)`), all zero.
+fn nothing() -> Vec<Vec<f32>> {
+    CHANNELS
+        .iter()
+        .enumerate()
+        .map(|(index, channels)| {
+            let stride = STRIDES[index % 3];
+            vec![0.0; (WIDTH / stride) * (HEIGHT / stride) * channels]
+        })
+        .collect()
+}
+
+/// One detection at a cell of a level, in values int16 fixed point keeps
+/// exactly (fl 15 for the scores, 12 for the box and marks).
+fn put(outputs: &mut [Vec<f32>], level: usize, column: usize, row: usize, score: f32, size: f32) {
+    let cell = row * (WIDTH / STRIDES[level]) + column;
+    outputs[level][cell] = score;
+    outputs[3 + level][cell] = score;
+    outputs[6 + level][cell * 4..cell * 4 + 4].copy_from_slice(&[0.5, 0.5, size, size]);
+    outputs[9 + level][cell * 10..cell * 10 + 10].copy_from_slice(&[
+        0.25, 0.375, 0.75, 0.375, 0.5, 0.625, 0.3125, 0.875, 0.6875, 0.875,
+    ]);
+}
+
+/// The ONNX order's outputs as lamp-npu sends the int16 model's: each
+/// `[1, C, H, W]`, its channels apart, int16 fixed point; the tensors'
+/// descriptions and their bytes.
+fn as_npu_sends(outputs: &[Vec<f32>]) -> (Vec<Value>, Vec<u8>) {
+    let mut described = Vec::new();
+    let mut bytes = Vec::new();
+    for (index, cell_major) in outputs.iter().enumerate() {
+        let stride = STRIDES[index % 3];
+        let (channels, rows, columns) = (CHANNELS[index], HEIGHT / stride, WIDTH / stride);
+        let cells = rows * columns;
+        let fl = if index < 6 { 15 } else { 12 };
+        for channel in 0..channels {
+            for cell in 0..cells {
+                let real = cell_major[cell * channels + channel];
+                let q = (real * 2f32.powi(fl)).round().clamp(-32768.0, 32767.0) as i16;
+                bytes.extend_from_slice(&q.to_le_bytes());
+            }
+        }
+        described.push(
+            json!({"dims": [1, channels, rows, columns], "format": "i16", "quant": {"dfp": fl}}),
+        );
+    }
+    (described, bytes)
+}
+
+fn one_face() -> Vec<Vec<f32>> {
+    let mut outputs = nothing();
+    // Stride 16, column 10, row 5: 0.75 and every box and mark value are
+    // kept exactly by int16 fixed point at fl 15 and 12.
+    put(&mut outputs, 1, 10, 5, 0.75, 2.0);
+    outputs
+}
+
+fn picture() -> Picture {
+    let rgb: Vec<u8> = (0..320 * 240 * 3)
+        .map(|index| (index % 253) as u8)
+        .collect();
+    Picture::from_rgb(&rgb, 320, 240).unwrap()
+}
+
+#[test]
+fn the_switch_is_off_unless_shadow_or_on_exactly() {
+    assert_eq!(Mode::parse(None), Ok(Mode::Off));
+    assert_eq!(Mode::parse(Some("")), Ok(Mode::Off));
+    assert_eq!(Mode::parse(Some("off")), Ok(Mode::Off));
+    assert_eq!(Mode::parse(Some("shadow")), Ok(Mode::Shadow));
+    assert_eq!(Mode::parse(Some("on")), Ok(Mode::On));
+    assert!(Mode::parse(Some("ON")).is_err());
+    assert!(Mode::parse(Some("1")).is_err());
+}
+
+#[test]
+fn off_never_asks_the_npu_and_the_look_is_the_cpus() {
+    let asked = Arc::new(AtomicUsize::new(0));
+    let counted = asked.clone();
+    let mut npu = Npu::new(
+        Mode::Off,
+        Box::new(move |_| {
+            counted.fetch_add(1, Ordering::SeqCst);
+            Err(Failure::Failed("never".to_owned()))
+        }),
+        Instant::now(),
+    );
+    let cpu = faces::decode(&one_face(), LEAST_SCORE).unwrap();
+    let found: Result<Vec<Face>, ()> = npu.find(&picture(), |_| Ok(cpu.clone()));
+    assert_eq!(found, Ok(cpu));
+    assert_eq!(asked.load(Ordering::SeqCst), 0);
+    assert_eq!(npu.agreement, Agreement::default());
+    assert_eq!(npu.report(Instant::now() + REPORT_EVERY), None);
+}
+
+#[test]
+fn the_npus_tensors_decode_exactly_as_the_cpus_outputs_do() {
+    let outputs = one_face();
+    let (described, bytes) = as_npu_sends(&outputs);
+    let read = outputs_of(&described, &bytes).unwrap();
+    assert_eq!(
+        read, outputs,
+        "the reorder and the fixed point give back the ONNX order"
+    );
+    let npu = faces::decode(&read, LEAST_SCORE).unwrap();
+    let cpu = faces::decode(&outputs, LEAST_SCORE).unwrap();
+    assert_eq!(npu, cpu);
+    assert_eq!(npu.len(), 1);
+    assert_eq!(npu[0].score, 0.75);
+}
+
+#[test]
+fn affine_bytes_read_through_their_scale_and_zero() {
+    let described = json!({"format": "u8", "quant": {"affine": {"scale": 0.5, "zero": 100}}});
+    assert_eq!(
+        dequantise(&described, &[100, 102, 0]).unwrap(),
+        [0.0, 1.0, -50.0]
+    );
+    let described = json!({"format": "i16", "quant": {"dfp": 13}});
+    assert_eq!(
+        dequantise(&described, &8192i16.to_le_bytes()).unwrap(),
+        [1.0]
+    );
+    assert!(dequantise(&json!({"format": "f64", "quant": null}), &[0; 8]).is_err());
+}
+
+#[test]
+fn tensors_of_another_shape_or_size_are_refused() {
+    let (mut described, bytes) = as_npu_sends(&one_face());
+    assert!(outputs_of(&described[..11], &bytes).is_err());
+    assert!(outputs_of(&described, &bytes[..bytes.len() - 2]).is_err());
+    let mut longer = bytes.clone();
+    longer.push(0);
+    assert!(outputs_of(&described, &longer).is_err());
+    described[6]["dims"] = json!([1, 4, 40, 32]);
+    assert!(outputs_of(&described, &bytes).is_err());
+}
+
+/// A stand-in for lamp-npu's `faces` socket: checks each ask as the real
+/// one does and answers with `answer`; the frames it was sent.
+fn stand_in(
+    dir: &Path,
+    answer: impl Fn() -> (Value, Vec<u8>) + Send + 'static,
+) -> (PathBuf, Arc<Mutex<Vec<Vec<u8>>>>) {
+    let socket = dir.join("faces.sock");
+    let listener = UnixListener::bind(&socket).unwrap();
+    let frames = Arc::new(Mutex::new(Vec::new()));
+    let kept = frames.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let stream = stream.unwrap();
+            let mut reader = BufReader::new(&stream);
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            let asked: Value = serde_json::from_str(line.trim_end()).unwrap();
+            assert_eq!(asked, ask_line());
+            assert_eq!(
+                asked,
+                json!({"op": "faces", "width": 320, "height": 256, "layout": "bgr_planar", "bytes": 245_760})
+            );
+            let mut frame = vec![0u8; 245_760];
+            reader.read_exact(&mut frame).unwrap();
+            kept.lock().unwrap().push(frame);
+            let (line, bytes) = answer();
+            let mut writer = &stream;
+            writeln!(writer, "{line}").unwrap();
+            writer.write_all(&bytes).unwrap();
+        }
+    });
+    (socket, frames)
+}
+
+#[test]
+fn the_socket_takes_the_pictures_planes_as_bytes_and_its_answer_is_decoded() {
+    let dir = tempfile_dir();
+    let (socket, frames) = stand_in(&dir, || {
+        let (tensors, bytes) = as_npu_sends(&one_face());
+        (
+            json!({"ok": true, "op": "faces", "model": "b51681db39c6", "ms": {"input": 0.2, "npu": 1.8}, "tensors": tensors, "bytes": bytes.len()}),
+            bytes,
+        )
+    });
+    let picture = picture();
+    let answer = ask(&socket, &picture, Duration::from_secs(5)).unwrap();
+    assert_eq!(
+        answer.faces,
+        faces::decode(&one_face(), LEAST_SCORE).unwrap()
+    );
+    let sent = frames.lock().unwrap();
+    assert_eq!(sent.len(), 1);
+    // Blue, green, red planes, the frame's rows then 16 black ones.
+    assert_eq!(sent[0], frame_bytes(&picture));
+    let plane = 320 * 256;
+    assert_eq!(sent[0][0], picture.planes[0] as u8);
+    assert_eq!(sent[0][2 * plane + 5], picture.planes[2 * plane + 5] as u8);
+    assert!(sent[0][240 * 320..plane].iter().all(|value| *value == 0));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_refusal_a_missing_socket_and_a_silent_one_each_fail_the_ask() {
+    let dir = tempfile_dir();
+    let (socket, _) = stand_in(&dir, || {
+        (
+            json!({"ok": false, "code": "private", "why": "the lamp is private"}),
+            Vec::new(),
+        )
+    });
+    assert_eq!(
+        ask(&socket, &picture(), Duration::from_secs(5)),
+        Err(Failure::Refused("private".to_owned()))
+    );
+    assert!(matches!(
+        ask(&dir.join("none.sock"), &picture(), Duration::from_secs(5)),
+        Err(Failure::Failed(_))
+    ));
+    // A socket that reads the ask and never answers: let go at the wait.
+    let silent = dir.join("silent.sock");
+    let listener = UnixListener::bind(&silent).unwrap();
+    std::thread::spawn(move || {
+        let mut held = Vec::new();
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let mut sink = vec![0u8; 300_000];
+            let _ = stream.read(&mut sink);
+            held.push(stream);
+        }
+    });
+    let began = Instant::now();
+    assert!(matches!(
+        ask(&silent, &picture(), Duration::from_millis(150)),
+        Err(Failure::Failed(_))
+    ));
+    assert!(began.elapsed() < Duration::from_secs(2));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn face(x: f32, y: f32, size: f32, score: f32) -> Face {
+    Face {
+        score,
+        x,
+        y,
+        width: size,
+        height: size,
+        marks: std::array::from_fn(|k| (x + 10.0 + k as f32, y + 20.0 + k as f32)),
+    }
+}
+
+#[test]
+fn the_shadow_agreement_sums_pairs_misses_extras_iou_and_drift() {
+    let mut agreement = Agreement::default();
+    // Look 1: the same face, one pixel to the right; a face the NPU missed;
+    // one only the NPU found.
+    let cpu = [face(100.0, 50.0, 40.0, 0.9), face(10.0, 10.0, 30.0, 0.8)];
+    let npu = [face(101.0, 50.0, 40.0, 0.9), face(250.0, 150.0, 30.0, 0.7)];
+    agreement.compare(&cpu, &npu);
+    // Look 2: nobody, both agree.
+    agreement.compare(&[], &[]);
+    assert_eq!(
+        (
+            agreement.looks,
+            agreement.cpu_faces,
+            agreement.npu_faces,
+            agreement.found,
+            agreement.missed,
+            agreement.extra
+        ),
+        (2, 2, 2, 1, 1, 1)
+    );
+    // 39 x 40 shared of 40 x 40 twice less it: 1560 / 1640.
+    let iou = 1560.0 / 1640.0;
+    assert!((agreement.iou_sum - iou).abs() < 1e-6);
+    assert!((agreement.iou_min.unwrap() - iou as f32).abs() < 1e-6);
+    // Every mark one pixel off.
+    assert_eq!(agreement.drift_marks, 5);
+    assert!((agreement.drift_sum - 5.0).abs() < 1e-6);
+    assert!((agreement.drift_max - 1.0).abs() < 1e-6);
+    // Two boxes under half overlapping are not one face.
+    assert!(pairs(&[face(0.0, 0.0, 40.0, 0.9)], &[face(25.0, 0.0, 40.0, 0.9)]).is_empty());
+    let line = agreement.line(Mode::Shadow);
+    assert!(
+        line.contains("2 looks compared, faces CPU 2 NPU 2, both 1, missed by the NPU 1, extra 1"),
+        "{line}"
+    );
+    assert!(line.contains("IoU mean 0.951 min 0.951"), "{line}");
+    assert!(
+        line.contains("landmark drift mean 1.00 max 1.00 px"),
+        "{line}"
+    );
+}
+
+#[test]
+fn the_times_p50_and_p95_are_by_nearest_rank() {
+    let times: Vec<Duration> = (1..=20).map(Duration::from_millis).collect();
+    assert_eq!(percentile(&times, 0.5), Some(10.0));
+    assert_eq!(percentile(&times, 0.95), Some(19.0));
+    assert_eq!(percentile(&[], 0.5), None);
+    assert_eq!(percentile(&[Duration::from_millis(3)], 0.95), Some(3.0));
+}
+
+#[test]
+fn shadow_keeps_the_cpus_faces_and_reports_every_ten_seconds() {
+    let start = Instant::now();
+    let npu_faces = vec![face(101.0, 50.0, 40.0, 0.9)];
+    let answered = npu_faces.clone();
+    let mut npu = Npu::new(
+        Mode::Shadow,
+        Box::new(move |_| {
+            Ok(Answer {
+                faces: answered.clone(),
+                took: Duration::from_millis(3),
+            })
+        }),
+        start,
+    );
+    let cpu = vec![face(100.0, 50.0, 40.0, 0.9)];
+    let found: Result<Vec<Face>, ()> = npu.find(&picture(), |_| Ok(cpu.clone()));
+    assert_eq!(found, Ok(cpu));
+    assert_eq!((npu.agreement.looks, npu.agreement.found), (1, 1));
+    assert_eq!(npu.report(start + Duration::from_secs(9)), None);
+    let line = npu.report(start + REPORT_EVERY).unwrap();
+    assert!(
+        line.starts_with("LAMP_EYES_NPU=shadow, last 10 s: 1 looks compared"),
+        "{line}"
+    );
+    assert!(line.contains("NPU p50 3.0 p95 3.0 ms"), "{line}");
+    // The counts begin again; a quiet 10 s says nothing.
+    assert_eq!(npu.agreement, Agreement::default());
+    assert_eq!(npu.report(start + REPORT_EVERY * 2), None);
+}
+
+#[test]
+fn on_uses_the_npus_faces_and_falls_back_to_the_cpu_on_any_failure() {
+    let start = Instant::now();
+    let replies = Arc::new(Mutex::new(vec![
+        Err(Failure::Failed("socket gone".to_owned())),
+        Err(Failure::Refused("busy".to_owned())),
+        Ok(Answer {
+            faces: vec![face(101.0, 50.0, 40.0, 0.9)],
+            took: Duration::from_millis(2),
+        }),
+    ]));
+    let next = replies.clone();
+    let mut npu = Npu::new(
+        Mode::On,
+        Box::new(move |_| next.lock().unwrap().pop().unwrap()),
+        start,
+    );
+    let cpu = vec![face(100.0, 50.0, 40.0, 0.9)];
+    let cpu_runs = AtomicUsize::new(0);
+    let mut look = || -> Result<Vec<Face>, ()> {
+        npu.find(&picture(), |_| {
+            cpu_runs.fetch_add(1, Ordering::SeqCst);
+            Ok(cpu.clone())
+        })
+    };
+    assert_eq!(look().unwrap()[0].x, 101.0, "the NPU's");
+    assert_eq!(
+        cpu_runs.load(Ordering::SeqCst),
+        0,
+        "no CPU run when the NPU answers"
+    );
+    assert_eq!(look().unwrap()[0].x, 100.0, "busy: the CPU's");
+    assert_eq!(look().unwrap()[0].x, 100.0, "no socket: the CPU's");
+    assert_eq!(cpu_runs.load(Ordering::SeqCst), 2);
+    assert_eq!((npu.agreement.npu_looks, npu.agreement.fallbacks), (1, 2));
+    let line = npu.report(start + REPORT_EVERY).unwrap();
+    assert!(
+        line.contains("1 looks by the NPU, 2 fell back to the CPU (NPU failed: busy 1, failed 1)"),
+        "{line}"
+    );
+}
+
+#[test]
+fn a_private_lamp_gives_no_npu_faces_and_the_look_is_the_cpus() {
+    // The camera closes while private, so no look is made; one under way
+    // as the lamp turns private gets lamp-npu's refusal.
+    let mut on = Npu::new(
+        Mode::On,
+        Box::new(|_| Err(Failure::Refused("private".to_owned()))),
+        Instant::now(),
+    );
+    let cpu = vec![face(100.0, 50.0, 40.0, 0.9)];
+    let found: Result<Vec<Face>, ()> = on.find(&picture(), |_| Ok(cpu.clone()));
+    assert_eq!(found, Ok(cpu.clone()));
+    assert_eq!(on.agreement.failures.get("private"), Some(&1));
+    let mut shadow = Npu::new(
+        Mode::Shadow,
+        Box::new(|_| Err(Failure::Refused("private".to_owned()))),
+        Instant::now(),
+    );
+    let found: Result<Vec<Face>, ()> = shadow.find(&picture(), |_| Ok(cpu.clone()));
+    assert_eq!(found, Ok(cpu));
+    assert_eq!(shadow.agreement.looks, 0, "nothing compared");
+    assert_eq!(shadow.agreement.failures.get("private"), Some(&1));
+}
+
+/// A fresh private folder for one test's sockets.
+fn tempfile_dir() -> PathBuf {
+    let dir = std::env::temp_dir().join(format!(
+        "lamp-eyes-npu-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}

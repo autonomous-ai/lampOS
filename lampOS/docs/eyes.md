@@ -242,7 +242,10 @@ sees" with what has and has not been shown of it.
   camera.
 - Without `--sight-file` (and without `LAMP_EYES_CAMERA_IMAGE=on`, "The
   camera stream" below) no frame is written anywhere, kept between looks
-  or sent anywhere. With it, the newest frame and no other is kept in that
+  or sent anywhere, but for one: with `LAMP_EYES_NPU=shadow` or `on`, each
+  look's 320 by 256 picture goes to lamp-npu's `faces` socket for the
+  detector's run and is kept by neither side past the ask ("YuNet on the
+  NPU", below). With it, the newest frame and no other is kept in that
   one file ("What the model sees", below). A line in the journal every ten
   seconds says how many frames came, how many were looked at, in how many
   there was a face and how long a look took, and ends `, steady` while it
@@ -701,6 +704,65 @@ dropped. Of the faces left, the largest whose height is 15% of the
 picture's or more is the one reported: somebody at the lamp, not somebody
 across the room. With several people near, that is whoever is nearest the
 camera, and it can change from look to look.
+
+### YuNet on the NPU (`LAMP_EYES_NPU`, #8964, off unless set)
+
+The same detector can run on the lamp's NPU instead of the CPU. The CPU
+run (tract) takes about 57 ms a look on lamp-dbda; the NPU about 2 ms
+(lamp-6baf, 4 Dec, below). `LAMP_EYES_NPU` is `off` (unset, empty or `off`;
+anything else is off and said once in the journal), `shadow` or `on`:
+
+- **off:** nothing of this runs. Each look runs the CPU detector alone,
+  exactly as before (`lamp_eyes::npu::Npu::from_environment` is `None`, and
+  the look calls the detector as it did).
+- **shadow:** each look runs the CPU detector as before, and its faces are
+  the look's: the body, the bus and recognition see only them. The same
+  picture is also sent to lamp-npu's `faces` socket and the answer compared.
+  Every 10 s the journal says, in one line: the looks compared; the faces
+  each found; the faces both found, those the NPU missed and its extras
+  (paired one to one, best overlap first, at an IoU of 0.5 or more); the
+  pairs' mean and least IoU; the five marks' mean and largest drift in the
+  picture's pixels; each path's p50 and p95 time; and the NPU's failures by
+  why. Nothing is said for 10 s without a look.
+- **on:** the NPU's faces are the look's. A look the NPU gives none for (no
+  socket, a refusal such as `private`, `rate`, `busy` or `unavailable`, an
+  answer later than 150 ms, cut short or of the wrong shape) is the CPU
+  detector's instead. Every 10 s the journal says how many looks each
+  answered and why the NPU failed.
+
+What goes and what comes back (`crates/eyes/src/npu.rs`):
+
+- **The picture as it is.** The picture's planes, 320 by 256, blue, green
+  and red, each value 0 to 255 (`picture.rs`), go as 245,760 bytes, after
+  one JSON line naming them. Nothing else of the look goes, and nothing is
+  kept.
+- **YuNet's raw outputs back.** lamp-npu answers with the model's twelve
+  output tensors, not faces (npu.md, "faces"). They are read through their
+  own quantisation (int16 fixed point), each output's channels put back in
+  the ONNX model's order, and decoded by `faces::decode`: the same function
+  the CPU's outputs go through, with the same 0.6 score, 0.3 overlap and
+  sanity checks. One decode serves both, so the two paths can't be judged by
+  different rules.
+- **Bounded.** One ask at a time on the look's thread, connected, written and
+  answered within 150 ms; in `shadow` the CPU still runs, so a look is the
+  CPU's time plus the NPU's (about 3 ms).
+
+The model is the int16 conversion made by `training/npu-yunet/` and pinned by
+lamp-npu (npu.md, "faces"). In ACUITY's simulator and then on lamp-6baf, it
+matched the float model's faces. On lamp-6baf (4 Dec, the vision builder's
+pack of 150 frames from a recorded session) it found all 129 faces the
+float model found, with no misses or extras, a mean box IoU of 0.9988
+(least 0.890), landmark drift of 0.020 px mean (1.87 px largest) and
+scores within 0.0005, in 1.8 ms p50 and 2.3 ms p95 on the NPU (2.0 and
+2.6 ms wall). The EVAL is on #8964. The live switch ran on lamp-6baf on
+4 Dec, through drop-ins on this build, with its person at the desk. In
+`shadow` the NPU agreed with the CPU on every face: in one 10-minute run,
+all 2,666 faces of 2,647 looks, none missed or extra (IoU 0.9994 mean,
+0.867 least), 58.6 ms p50 a detection on the CPU against 6.3 ms on the NPU;
+in another, IoU 1.000 mean and least and landmark drift 0.00 px mean
+(0.05 px largest), 67 ms p50 on the CPU against 7.0 ms. In `on` the NPU
+answered every look, 39 to 40 each 10 s, with no fallback to the CPU, and
+lamp-eyes went from about 70 % of one core to 56 %.
 
 ### A face at a place where no person has been seen (#763)
 

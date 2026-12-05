@@ -21,6 +21,11 @@ sha2.workspace = true
 base64 = "0.22"
 lamp-bus = { path = "../bus" }
 lamp-msgs = { path = "../msgs" }
+# Who connects to the `faces` socket, as the kernel names it (SO_PEERCRED and
+# its cgroup): only lamp-eyes.service may ask.
+lamp-ipc = { path = "../ipc" }
+# Its own user, the one the eyes must run as to ask `faces`.
+rustix = { version = "=1.1.5", features = ["process"] }
 # The Store's signature check and its keys (`lamp_skills::package`), so a
 # model is trusted exactly as an app's package is, by the same key.
 lamp-skills = { path = "../skills" }
