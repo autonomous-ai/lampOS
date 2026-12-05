@@ -1399,8 +1399,11 @@ giờ của căn phòng hay của người khác. Chi tiết: [memory.md](../mem
 Khi đèn không nhận ra người hỏi (không thấy mặt quen, không biết tên),
 `recall` không trả điều gì đã ghi nhớ khi câu họ nói có một từ về chính họ
 (`remember::names_the_asker`: «my», «mine», «myself», «me», hoặc «I», «I'm»,
-«I'd», «I've» chỉ người hỏi nhưng không phải trong «can/could/may I ask»;
-«của tôi», «tôi», «mình» hay «em» chỉ chính mình), dù câu còn nói gì khác. Một
+«I'd», «I've», «I'll», và «im»/«ive» như máy chép lời viết (không phải «im
+lặng») chỉ người hỏi nhưng không phải trong «can/could/may I ask»; «của tôi»,
+«tôi», «mình», «em», «tớ» hay «tao» chỉ chính mình; không tính «ta» hay «con»,
+vốn là từ thường với nghĩa khác), dù câu còn nói gì khác. Gợi ý ở mỗi lượt
+dùng cùng quy tắc từ này (#9624). Một
 câu không có từ như vậy cũng không được trả gì, trừ khi nó hỏi về căn phòng
 hay về người khác (`remember::asks_about_room_or_other`): một từ của căn
 phòng («room», «office», «here», «we», «our», «us», «team», «meeting»,
@@ -2007,7 +2010,9 @@ thiết là người đang hỏi, không bao giờ kể như của người hỏ
 lamp-06c1 (25/11, S15 req 484), lần hỏi duy nhất có gợi ý kể ghi chú của phòng
 «cà phê ở đây pha với sữa yến mạch và mật ong» đã trả lời «Bạn uống theo cách
 căn phòng giữ»; hai lần không có gợi ý đều nói đó là điều được nói trong phòng.
-Chỉ là một ghi chú: mô hình tự đánh giá điều gì hợp.
+Chỉ là một ghi chú: mô hình tự đánh giá điều gì hợp. Một người hỏi mà đèn
+không nhận ra là ai, và lời hỏi nói về chính họ («my», «I», «tôi»), thì không
+được kể gợi ý nào của căn phòng (#4196).
 
 ## Một lời «có» nói lại sau khi đã xong (`LAMP_MEMORY_DONE_YES_AGAIN`, #8570)
 

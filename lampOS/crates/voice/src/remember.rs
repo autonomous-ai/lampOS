@@ -9943,6 +9943,16 @@ pub fn hits_note_counted(
     if hit_words(heard).is_empty() {
         return None;
     }
+    // #4196's gate, as recall's: a turn nobody placed whose words name the
+    // asker ("where did I leave my umbrella?") is told none of the room's
+    // kept things, as no room note is theirs, though the model could tell
+    // one as theirs under the room's note alone. Only the asker named, not
+    // recall's fail-closed rule: a turn's words are always known, and a line
+    // naming nobody ("the spare key") still gets the room's.
+    if person.is_none() && names_the_asker(heard) {
+        eprintln!("{UNPLACED_SELF_LINE}");
+        return None;
+    }
     let request = for_person(json!({"op":"kept","max_bytes":HITS_KEPT_BYTES}), person);
     let answer = bounded_exchange_up_to(socket, &request, HITS_WITHIN, HITS_ANSWER_BYTES)?;
     let ids = DAYS
@@ -14552,7 +14562,10 @@ fn unplaced_self_ask(asked_in: Option<u64>, heard: impl FnOnce() -> Option<Strin
 /// Whether `heard` has a word about the one asking, which makes the line
 /// theirs whatever else it says (Reviewer-three's P2 on `f82ea23c2`): "my",
 /// "mine", "myself" or "me"; "I", "I'm", "I'd" or "I've" as the asker, but
-/// not in "can/could/may I ask"; or "của tôi", "tôi", "mình" or "em" as I.
+/// not in "can/could/may I ask"; "i'll", and "im" or "ive" as speech to
+/// text writes them (Fifth's HOLD on #9624); or "của tôi", "tôi", "mình",
+/// "em", "tớ" or "tao" as I. Not "ta" or "con": both are common words in
+/// other senses ("chúng ta" is the room's, "con" a child).
 fn names_the_asker(heard: &str) -> bool {
     let lower = heard.to_lowercase().replace('\u{2019}', "'");
     let words: Vec<&str> = lower
@@ -14560,12 +14573,14 @@ fn names_the_asker(heard: &str) -> bool {
         .filter(|word| !word.is_empty())
         .collect();
     words.iter().enumerate().any(|(index, word)| match *word {
-        "my" | "mine" | "myself" | "me" | "tôi" | "mình" | "em" => true,
-        "i" | "i'm" | "i'd" | "i've" => {
+        "my" | "mine" | "myself" | "me" | "tôi" | "mình" | "em" | "tớ" | "tao" => true,
+        "i" | "i'm" | "i'd" | "i've" | "i'll" | "im" | "ive" => {
             let asks = index > 0
                 && matches!(words[index - 1], "can" | "could" | "may")
                 && words.get(index + 1) == Some(&"ask");
-            !asks
+            // "im lặng" is Vietnamese for "quiet", not "I'm".
+            let quiet = *word == "im" && words.get(index + 1) == Some(&"lặng");
+            !asks && !quiet
         }
         _ => false,
     })
@@ -28176,7 +28191,15 @@ mod tests {
                 "{HITS_NOTE}\n- Names of the cats: Pim and Pom. (said today, Wednesday 14 October)\n- Their name is Ossa. (said yesterday, Tuesday 13 October)\n{HITS_OWN_NOTE}"
             )
         );
-        let coffee = hits_note(&socket, None, "how do I take my coffee", NOW, None).unwrap();
+        // #4196: nobody placed and asking about themself, so none of the
+        // room's kept things, and the store isn't asked (before the gate this
+        // ask was told the room's coffee).
+        assert_eq!(
+            hits_note(&socket, None, "is my coffee black or sweet", NOW, None),
+            None,
+            "unplaced, about themself"
+        );
+        let coffee = hits_note(&socket, None, "how is the coffee taken here", NOW, None).unwrap();
         assert!(
             coffee.contains(
                 "- They take their coffee black, no sugar. (said 2 days ago, Monday 12 October)"
@@ -28209,7 +28232,8 @@ mod tests {
     /// the way the room keeps it: …", the room's note as the asker's own.
     /// The two asks with no hit told (485, 487) said it was said in the
     /// room. The room's hits are told with `LAMP_MEMORY_ROOM_NOT_ASKER`'s
-    /// own rule: never as the asker's own.
+    /// own rule: never as the asker's own. With #4196's gate on the hits,
+    /// that ask about themself is now told nothing, so a room ask is used.
     #[test]
     fn a_room_hit_is_told_never_as_the_askers_own() {
         const NOW: u64 = 1_792_000_000_000;
@@ -28219,7 +28243,7 @@ mod tests {
                 {"id":1,"at_unix_ms":NOW,"text":"The coffee here is made with oat milk and honey."}
             ]})
         });
-        let room = hits_note(&socket, None, "how do I take my coffee", NOW, None).unwrap();
+        let room = hits_note(&socket, None, "how is the coffee made here", NOW, None).unwrap();
         assert!(room.contains("oat milk and honey"), "{room}");
         assert!(
             room.contains("not necessarily the one asking now")
@@ -28229,7 +28253,7 @@ mod tests {
         assert!(room.ends_with(HITS_ROOM_NOT_ASKER_NOTE), "{room}");
         // Off: byte for byte as before.
         set_hits_room_not_asker_for_test(false);
-        let off = hits_note(&socket, None, "how do I take my coffee", NOW, None).unwrap();
+        let off = hits_note(&socket, None, "how is the coffee made here", NOW, None).unwrap();
         assert_eq!(
             off,
             room.replace(HITS_ROOM_NOT_ASKER_NOTE, HITS_ROOM_NOTE),
@@ -28237,6 +28261,107 @@ mod tests {
         );
         served.join().unwrap();
         let _ = std::fs::remove_file(&socket);
+    }
+
+    /// The room's kept "the spare key is under the blue pot", and p-ana's
+    /// own key note, for #4196's gate on a turn's hits. Made-up names only.
+    fn spare_keys(request: &Value) -> Value {
+        if request["person"] == "p-ana" {
+            json!({"ok":true,"entries":[
+                {"id":5,"at_unix_ms":1_792_000_000_000_u64,"text":"Ana keeps her spare key in her coat."}
+            ]})
+        } else {
+            json!({"ok":true,"entries":[
+                {"id":3,"at_unix_ms":1_792_000_000_000_u64,"text":"The spare key is under the blue pot."}
+            ]})
+        }
+    }
+
+    /// #4196: a voice nobody placed asking about themself is told none of
+    /// the room's kept things, and the store isn't asked; the room ask after
+    /// it is the only request served.
+    #[test]
+    fn an_unplaced_self_ask_is_told_no_room_kept_thing() {
+        const NOW: u64 = 1_792_000_000_000;
+        let (socket, served) = memory("hits-unplaced-self", 1, spare_keys);
+        for heard in ["where did I put my spare key?", "where's my spare key"] {
+            assert_eq!(hits_note(&socket, None, heard, NOW, None), None, "{heard}");
+        }
+        assert!(hits_note(&socket, None, "where is the spare key here", NOW, None).is_some());
+        let asked = served.join().unwrap();
+        assert_eq!(asked.len(), 1, "{asked:?}");
+        let _ = std::fs::remove_file(&socket);
+    }
+
+    /// #4196: the same unplaced voice asking about the room, or naming
+    /// nobody, is still told the room's kept thing, as the room's.
+    #[test]
+    fn an_unplaced_room_ask_is_still_told_the_rooms_kept_thing() {
+        const NOW: u64 = 1_792_000_000_000;
+        let (socket, served) = memory("hits-unplaced-room", 2, spare_keys);
+        for heard in ["where did someone here put the key?", "the spare key"] {
+            let told = hits_note(&socket, None, heard, NOW, None).unwrap();
+            assert!(
+                told.contains("under the blue pot") && told.ends_with(HITS_ROOM_NOTE),
+                "{heard}: {told}"
+            );
+        }
+        assert!(
+            served
+                .join()
+                .unwrap()
+                .iter()
+                .all(|line| line["person"].is_null())
+        );
+        let _ = std::fs::remove_file(&socket);
+    }
+
+    /// #4196: a known person asking about themself is told their own, as
+    /// before the gate, never the room's.
+    #[test]
+    fn a_known_self_ask_is_told_their_own_as_before() {
+        const NOW: u64 = 1_792_000_000_000;
+        let (socket, served) = memory("hits-known-self", 1, spare_keys);
+        let told = hits_note(
+            &socket,
+            Some("p-ana"),
+            "where did I put my spare key?",
+            NOW,
+            None,
+        )
+        .unwrap();
+        assert!(
+            told.contains("in her coat")
+                && !told.contains("blue pot")
+                && told.ends_with(HITS_OWN_NOTE),
+            "{told}"
+        );
+        assert_eq!(served.join().unwrap()[0]["person"], "p-ana");
+        let _ = std::fs::remove_file(&socket);
+    }
+
+    /// Fifth's HOLD on #9624: the self forms the turn's gate and recall's
+    /// share, one case each, and lines that only look like them. Made up.
+    #[test]
+    fn the_asker_is_named_in_more_self_forms() {
+        for heard in [
+            "chìa khóa của tớ đâu?",
+            "chìa khóa của tao đâu?",
+            "what time i'll leave tomorrow",
+            "where im parked today",
+            "what ive left on the desk",
+        ] {
+            assert!(names_the_asker(heard), "{heard}");
+        }
+        for heard in [
+            "where is the image folder",
+            "chúng ta ăn trưa lúc mấy giờ?",
+            "con mèo ở đâu?",
+            "im lặng một chút nhé",
+            "can I ask where the spare key is",
+        ] {
+            assert!(!names_the_asker(heard), "{heard}");
+        }
     }
 
     /// The reviewer's P2 on #2251: hits only when the eyes and the session

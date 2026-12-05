@@ -587,7 +587,8 @@ and the two "it" follow-ups after go with it, and so does what was observed
 of them).
 With `LAMP_MEMORY_HITS_ROOM_NOT_ASKER=on` (off unless set, #8570) the room's
 hits end with the room-not-asker rule's own words, never told as the asker's
-own (memory.md, "Told on each turn").
+own (memory.md, "Told on each turn"). An unplaced asker whose words name
+themself ("my", "I") is told none of the room's kept things at all (#4196).
 
 The stop is said in the voice's journal (#2176); nothing else about it
 changes. When journalling first stops, one line names why:
