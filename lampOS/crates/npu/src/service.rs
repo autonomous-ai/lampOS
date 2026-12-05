@@ -622,7 +622,17 @@ impl Service {
             };
             *self.running.lock().expect("running") =
                 Some((Instant::now(), self.config.load_deadline));
-            let loaded = self.backend.load(&checked.path);
+            // An app's frame is bytes (`image::crop`): a model of half
+            // floats is `faces`' `print` alone (#8964), refused here.
+            let loaded = self.backend.load(&checked.path).and_then(|net| {
+                if net.input().half {
+                    Err(LoadError::Failed(
+                        "the model's input is F16: a frame of unsigned bytes is taken".to_owned(),
+                    ))
+                } else {
+                    Ok(net)
+                }
+            });
             *self.running.lock().expect("running") = None;
             match loaded {
                 Ok(loaded) => {

@@ -16,7 +16,14 @@ Modes:
             (crates/npu/src/vip.rs `frame_shape`). Without this node an int16
             network's input is int16 fixed point (fl 7).
 
-Usage: make_inputmeta.py <mode> <lid> <dataset.txt> <out.yml> [--mesh]
+`--sface`: the cut SFace's input, NCHW [1, 3, 112, 112], red, green, blue,
+mean 127.5 and scale 1/128 (the model's own first ops); with `planar-u8`
+the .nb takes the aligned crop's planes as bytes, as `who::align` gives them.
+
+`--sface-raw`: the raw-input cut's, 0..255, mean 0, scale 1; with `plain`
+the .nb's input is int16 fixed point, the crop's fractions kept.
+
+Usage: make_inputmeta.py <mode> <lid> <dataset.txt> <out.yml> [--mesh | --sface | --sface-raw]
 """
 import sys
 
@@ -38,9 +45,9 @@ input_meta:
       preprocess:
         reverse_channel: false
         mean:
-        - 0
-        - 0
-        - 0
+        - {mean}
+        - {mean}
+        - {mean}
         scale:
         - {scale}
         - {scale}
@@ -81,13 +88,25 @@ def main():
     takes the crop's bytes interleaved (HWC) and makes the planes itself."""
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     mesh = "--mesh" in sys.argv[1:]
+    sface = "--sface" in sys.argv[1:]
+    sface_raw = "--sface-raw" in sys.argv[1:]
     mode, lid, dataset, out = args[:4]
     if mesh:
         shape = dict(layout="nchw", shape="      - 1\n      - 3\n      - 256\n      - 256",
-                     scale=repr(1 / 255), width=256, height=256)
+                     scale=repr(1 / 255), mean="0", width=256, height=256)
+    elif sface_raw:
+        # The raw-input cut (cut_sface.py --raw-input): the crop as it is,
+        # 0..255, the model's own scaling inside; with `plain`, an int16 input.
+        shape = dict(layout="nchw", shape="      - 1\n      - 3\n      - 112\n      - 112",
+                     scale="1.0", mean="0", width=112, height=112)
+    elif sface:
+        # SFace's own first two ops, cut out of the model (cut_sface.py):
+        # (x - 127.5) / 128 on the aligned crop's planes, R, G, B.
+        shape = dict(layout="nchw", shape="      - 1\n      - 3\n      - 112\n      - 112",
+                     scale="0.0078125", mean="127.5", width=112, height=112)
     else:
         shape = dict(layout="nchw", shape="      - 1\n      - 3\n      - 256\n      - 320",
-                     scale="1.0", width=320, height=256)
+                     scale="1.0", mean="0", width=320, height=256)
     if mode == "plain":
         fields = dict(category="undefined", add="false", ptype="TENSOR", converter="")
     elif mode == "planar-u8":

@@ -34,6 +34,7 @@ const INPUT: Input = Input {
     width: 320,
     height: 256,
     planar: true,
+    half: false,
 };
 
 /// YuNet's twelve outputs as the int16 model gives them, in its order (cls,
@@ -125,54 +126,79 @@ fn anyone() -> faces::May {
 const ON: Wanted = Wanted {
     faces: true,
     mesh: false,
+    print: false,
 };
 const ON_MESH: Wanted = Wanted {
     faces: true,
     mesh: true,
+    print: false,
+};
+const ON_PRINT: Wanted = Wanted {
+    faces: true,
+    mesh: false,
+    print: true,
+};
+const ALL: Wanted = Wanted {
+    faces: true,
+    mesh: true,
+    print: true,
 };
 
 #[test]
 fn without_its_socket_or_with_the_switch_off_nothing_of_faces_runs() {
     for wanted in [Wanted::OFF, ON, ON_MESH] {
-        assert_eq!(Settings::from_flags(None, None, None, wanted), Ok(None));
+        assert_eq!(
+            Settings::from_flags(None, None, None, None, wanted),
+            Ok(None)
+        );
         // A model without the socket, or the mesh's without the detector's,
         // is refused.
-        assert!(Settings::from_flags(None, Some("/opt/m.nb"), None, wanted).is_err());
-        assert!(Settings::from_flags(None, None, Some("/opt/mesh.nb"), wanted).is_err());
+        assert!(Settings::from_flags(None, Some("/opt/m.nb"), None, None, wanted).is_err());
+        assert!(Settings::from_flags(None, None, Some("/opt/mesh.nb"), None, wanted).is_err());
         assert!(
-            Settings::from_flags(Some("/run/x.sock"), None, Some("/opt/mesh.nb"), wanted).is_err()
+            Settings::from_flags(
+                Some("/run/x.sock"),
+                None,
+                Some("/opt/mesh.nb"),
+                None,
+                wanted
+            )
+            .is_err()
         );
     }
     // The product's line, the socket alone: nothing with the switch off.
     assert_eq!(
-        Settings::from_flags(Some("/run/x.sock"), None, None, Wanted::OFF),
+        Settings::from_flags(Some("/run/x.sock"), None, None, None, Wanted::OFF),
         Ok(None)
     );
     // With it, the models from the Store; the mesh's only with `,mesh`.
     assert_eq!(
-        Settings::from_flags(Some("/run/x.sock"), None, None, ON),
+        Settings::from_flags(Some("/run/x.sock"), None, None, None, ON),
         Ok(Some(Settings {
             socket: "/run/x.sock".into(),
             model: Origin::Store,
             mesh_model: None,
+            print_model: None,
         }))
     );
     assert_eq!(
-        Settings::from_flags(Some("/run/x.sock"), None, None, ON_MESH),
+        Settings::from_flags(Some("/run/x.sock"), None, None, None, ON_MESH),
         Ok(Some(Settings {
             socket: "/run/x.sock".into(),
             model: Origin::Store,
             mesh_model: Some(Origin::Store),
+            print_model: None,
         }))
     );
     // Development: files by path, the flags alone deciding, as before.
     for wanted in [Wanted::OFF, ON, ON_MESH] {
         assert_eq!(
-            Settings::from_flags(Some("/run/x.sock"), Some("/opt/m.nb"), None, wanted),
+            Settings::from_flags(Some("/run/x.sock"), Some("/opt/m.nb"), None, None, wanted),
             Ok(Some(Settings {
                 socket: "/run/x.sock".into(),
                 model: Origin::Path("/opt/m.nb".into()),
                 mesh_model: None,
+                print_model: None,
             }))
         );
         assert_eq!(
@@ -180,15 +206,60 @@ fn without_its_socket_or_with_the_switch_off_nothing_of_faces_runs() {
                 Some("/run/x.sock"),
                 Some("/opt/m.nb"),
                 Some("/opt/mesh.nb"),
+                None,
                 wanted
             ),
             Ok(Some(Settings {
                 socket: "/run/x.sock".into(),
                 model: Origin::Path("/opt/m.nb".into()),
                 mesh_model: Some(Origin::Path("/opt/mesh.nb".into())),
+                print_model: None,
             }))
         );
     }
+}
+
+#[test]
+fn the_print_model_comes_by_path_or_from_the_store_with_print_in_the_switch() {
+    let socket = Some("/run/x.sock");
+    // From the Store: the print's only with `,print`.
+    let store = Settings::from_flags(socket, None, None, None, ALL)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (
+            store.model.clone(),
+            store.mesh_model.clone(),
+            store.print_model.clone()
+        ),
+        (Origin::Store, Some(Origin::Store), Some(Origin::Store))
+    );
+    assert!(store.from_store());
+    let without = Settings::from_flags(socket, None, None, None, ON_MESH)
+        .unwrap()
+        .unwrap();
+    assert_eq!(without.print_model, None);
+    // By path, for development: the flag alone decides, the switch not.
+    let by_path = Settings::from_flags(
+        socket,
+        Some("/opt/m.nb"),
+        None,
+        Some("/opt/print.nb"),
+        Wanted::OFF,
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(
+        by_path.print_model,
+        Some(Origin::Path("/opt/print.nb".into()))
+    );
+    assert!(!by_path.from_store());
+    // The print's model without the detector's, or without the socket: refused.
+    assert!(Settings::from_flags(socket, None, None, Some("/opt/print.nb"), ALL).is_err());
+    assert!(
+        Settings::from_flags(None, Some("/opt/m.nb"), None, Some("/opt/print.nb"), ALL).is_err()
+    );
+    assert!(Settings::from_flags(None, None, None, Some("/opt/print.nb"), Wanted::OFF).is_err());
 }
 
 #[test]
@@ -202,6 +273,11 @@ fn the_switch_is_read_as_the_eyes_read_it() {
         (Some("on"), ON),
         (Some("shadow,mesh"), ON_MESH),
         (Some("on,mesh"), ON_MESH),
+        (Some("on,print"), ON_PRINT),
+        (Some("shadow,print"), ON_PRINT),
+        (Some("on,mesh,print"), ALL),
+        (Some("on,print=shadow,mesh"), ALL),
+        (Some("on,mesh,print=shadow"), ALL),
     ] {
         assert_eq!(Wanted::parse(value), Ok(wanted), "{value:?}");
     }
@@ -212,6 +288,11 @@ fn the_switch_is_read_as_the_eyes_read_it() {
         "On",
         "on,",
         "on,mesh,mesh",
+        "print",
+        "off,print",
+        "on,print,print",
+        "on,print,print=shadow",
+        "on,print=on",
         "true",
         "1",
     ] {
@@ -269,11 +350,20 @@ fn the_product_units_serve_nothing_of_faces_until_the_switch_is_on_in_both() {
     assert_eq!(environment(&npu, SWITCH), None);
     assert_eq!(environment(&eyes, SWITCH), None);
     let unset = Wanted::parse(environment(&npu, SWITCH).as_deref()).unwrap();
-    assert_eq!(Settings::from_flags(socket, None, None, unset), Ok(None));
+    assert_eq!(
+        Settings::from_flags(socket, None, None, None, unset),
+        Ok(None)
+    );
     // Turned on (the same line in both units), both models from the Store.
-    let on = Settings::from_flags(socket, None, None, Wanted::parse(Some("on,mesh")).unwrap())
-        .unwrap()
-        .unwrap();
+    let on = Settings::from_flags(
+        socket,
+        None,
+        None,
+        None,
+        Wanted::parse(Some("on,mesh")).unwrap(),
+    )
+    .unwrap()
+    .unwrap();
     assert_eq!(
         (on.model, on.mesh_model),
         (Origin::Store, Some(Origin::Store))
@@ -564,6 +654,7 @@ fn a_model_of_another_input_is_refused() {
             width: 192,
             height: 192,
             planar: false,
+            half: false,
         },
         outputs(),
     );
@@ -619,6 +710,7 @@ const MESH_INPUT: Input = Input {
     width: 256,
     height: 256,
     planar: false,
+    half: false,
 };
 
 /// Each model file loads as its own stand-in net.
@@ -910,7 +1002,7 @@ struct StoreRig {
 /// `faces` as the product runs it with `wanted`, its models from `shelf`
 /// checked with `keys`, kept under `state`.
 fn from_store(state: &Path, shelf: &Shelf, keys: Vec<[u8; 32]>, wanted: Wanted) -> StoreRig {
-    let settings = Settings::from_flags(Some("/run/x.sock"), None, None, wanted)
+    let settings = Settings::from_flags(Some("/run/x.sock"), None, None, None, wanted)
         .unwrap()
         .unwrap();
     let jobs: Jobs = Arc::default();
@@ -1166,14 +1258,14 @@ fn a_kept_model_changed_on_the_disk_is_removed_never_run_and_fetched_again() {
 
 #[test]
 fn models_from_the_store_need_its_source() {
-    let settings = Settings::from_flags(Some("/run/x.sock"), None, None, ON)
+    let settings = Settings::from_flags(Some("/run/x.sock"), None, None, None, ON)
         .unwrap()
         .unwrap();
     assert!(settings.from_store());
     let refused = Faces::from_settings(Config::default(), &settings, Box::new(fake()), None);
     assert!(refused.is_err());
     // By path, none is needed.
-    let by_path = Settings::from_flags(Some("/run/x.sock"), Some("/opt/m.nb"), None, ON)
+    let by_path = Settings::from_flags(Some("/run/x.sock"), Some("/opt/m.nb"), None, None, ON)
         .unwrap()
         .unwrap();
     assert!(!by_path.from_store());
@@ -1184,7 +1276,7 @@ fn models_from_the_store_need_its_source() {
 fn the_store_manifests_heads_are_read_by_op() {
     assert_eq!(model::heads_for("faces"), ["yunet"]);
     assert_eq!(model::heads_for("mesh"), ["face-mesh-v2"]);
-    // The print's, ahead of its op, so its Store files can be made now.
+    // The print's (`faces::PRINT_HEAD`).
     assert_eq!(model::heads_for("print"), ["sface"]);
     assert_eq!(model::heads_for("pose"), lamp_npu::head::HEADS);
     assert!(model::heads_for("sface").is_empty());
@@ -1224,4 +1316,289 @@ fn the_store_manifests_heads_are_read_by_op() {
             .check("print", lamp_npu::BOARD)
             .is_err()
     );
+}
+
+/// SFace's one output as the int16 model gives it: `[1, 128]`, fixed point
+/// at fl 12, value `i` being `(i - 64) / 4096`.
+fn print_outputs() -> Vec<Tensor> {
+    vec![Tensor {
+        dims: vec![1, 128],
+        format: Format::I16,
+        quant: Quant::Dfp { pos: 12 },
+        data: (0..128i16)
+            .flat_map(|value| (value - 64).to_le_bytes())
+            .collect(),
+    }]
+}
+
+const PRINT_INPUT: Input = Input {
+    width: 112,
+    height: 112,
+    planar: true,
+    half: true,
+};
+
+/// The detector and the print, each with its own pin; stand-ins for both.
+fn with_print(dir: &Path, print_input: Input) -> (Arc<Faces>, Fake, PathBuf, Config) {
+    let (path, config) = model(dir);
+    let print_path = dir.join("print.nb");
+    let bytes = b"a stand-in for the converted face print".to_vec();
+    std::fs::write(&print_path, &bytes).unwrap();
+    let config = Config {
+        print_bytes: bytes.len() as u64,
+        print_sha256: Sha256::digest(&bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect(),
+        ..config
+    };
+    let print = Fake::new(print_input, print_outputs());
+    let faces = Faces::with_models(
+        config.clone(),
+        path.clone(),
+        None,
+        Some(print_path.clone()),
+        Box::new(ByPath(vec![
+            (path, fake()),
+            (print_path.clone(), print.clone()),
+        ])),
+    );
+    (faces, print, print_path, config)
+}
+
+/// An aligned face as the eyes send it: 37,632 f32 values 0..255, planes.
+fn aligned() -> Vec<u8> {
+    (0..faces::PRINT_VALUES)
+        .flat_map(|index| ((index % 2551) as f32 / 10.0).to_le_bytes())
+        .collect()
+}
+
+#[test]
+fn an_aligned_face_in_gives_its_print_out_on_the_same_socket() {
+    let dir = tempfile::tempdir().unwrap();
+    let (faces, print, _, _) = with_print(dir.path(), PRINT_INPUT);
+    let socket = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
+    assert_eq!(
+        faces::print_ask_line(),
+        json!({"op": "print", "width": 112, "height": 112, "layout": "rgb_planar_f32", "bytes": 150_528})
+    );
+    let (line, bytes) = ask(&socket, &faces::print_ask_line(), &aligned()).unwrap();
+    assert_eq!(line["ok"], true, "{line}");
+    assert_eq!(line["op"], "print");
+    assert_eq!(
+        line["tensors"],
+        json!([{"dims": [1, 128], "format": "i16", "quant": {"dfp": 12}}])
+    );
+    assert_eq!(bytes, print_outputs()[0].data);
+    let values = lamp_npu::print_check::values_of(&line, &bytes).unwrap();
+    assert_eq!(
+        (values[0], values[64], values[127]),
+        (-64.0 / 4096.0, 0.0, 63.0 / 4096.0)
+    );
+    assert_eq!(print.runs.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn an_aligned_face_becomes_the_nearest_half_floats_and_a_value_off_0_to_255_is_refused_unrun() {
+    // The model's input, from the eyes' values: each the nearest half.
+    let values = [0.0f32, 127.53, 200.07, 254.99, 255.0];
+    let bytes: Vec<u8> = values.iter().flat_map(|v| v.to_le_bytes()).collect();
+    let half = faces::half_frame(&bytes).unwrap();
+    let back: Vec<f32> = half
+        .chunks_exact(2)
+        .map(|h| lamp_npu::engine::f16_to_f32(u16::from_le_bytes([h[0], h[1]])))
+        .collect();
+    assert_eq!(back, [0.0, 127.5, 200.125, 255.0, 255.0]);
+    assert_eq!(faces::half_frame(&aligned()).unwrap().len(), 75_264);
+    for wrong in [f32::NAN, -0.5, 255.5, f32::INFINITY] {
+        let mut crop = aligned();
+        crop[400..404].copy_from_slice(&wrong.to_le_bytes());
+        assert!(
+            faces::half_frame(&crop).unwrap_err().contains("value 100"),
+            "{wrong}"
+        );
+    }
+    assert!(faces::half_frame(&[0; 6]).is_err());
+    // Over the socket: refused, never run, and no budget spent on it.
+    let dir = tempfile::tempdir().unwrap();
+    let (faces, print, _, _) = with_print(dir.path(), PRINT_INPUT);
+    let socket = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
+    let mut crop = aligned();
+    crop[0..4].copy_from_slice(&f32::NAN.to_le_bytes());
+    let (line, _) = ask(&socket, &faces::print_ask_line(), &crop).unwrap();
+    assert_eq!(
+        (line["ok"].clone(), line["code"].clone()),
+        (json!(false), json!("bad_request"))
+    );
+    let (line, _) = ask(&socket, &faces::print_ask_line(), &aligned()).unwrap();
+    assert_eq!(line["ok"], true, "{line}");
+    assert_eq!(print.runs.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn without_its_model_print_is_refused_unrun_and_a_print_model_of_bytes_never_runs() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, config) = model(dir.path());
+    let fake = fake();
+    let faces = Faces::with_mesh(config, path, None, Box::new(fake.clone()));
+    let socket = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
+    let (line, _) = ask(&socket, &faces::print_ask_line(), &aligned()).unwrap();
+    assert_eq!(line["code"], "bad_request");
+    assert!(
+        line["why"]
+            .as_str()
+            .unwrap()
+            .contains("--faces-print-model"),
+        "{line}"
+    );
+    assert_eq!(fake.runs.load(Ordering::SeqCst), 0);
+    // A print model that takes bytes, not half floats: never loaded as it.
+    let dir = tempfile::tempdir().unwrap();
+    let bytes_input = Input {
+        half: false,
+        ..PRINT_INPUT
+    };
+    let (faces, print, _, _) = with_print(dir.path(), bytes_input);
+    let socket = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
+    let (line, _) = ask(&socket, &faces::print_ask_line(), &aligned()).unwrap();
+    assert_eq!(line["code"], "unavailable", "{line}");
+    assert_eq!(print.runs.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn the_print_has_its_own_heat_budget_four_two_and_one_each_two_seconds() {
+    let dir = tempfile::tempdir().unwrap();
+    let (faces, print, _, config) = with_print(dir.path(), PRINT_INPUT);
+    assert_eq!(
+        config.print_each,
+        [
+            Duration::from_millis(250),
+            Duration::from_millis(500),
+            Duration::from_secs(2)
+        ]
+    );
+    let start = Instant::now();
+    let warm = || Conditions {
+        private: false,
+        heat: HeatLevel::Warm,
+    };
+    let asked = faces::print_ask_line();
+    assert!(faces.ask(&asked, &aligned(), start, &warm).is_ok());
+    let soon = faces.ask(
+        &asked,
+        &aligned(),
+        start + Duration::from_millis(400),
+        &warm,
+    );
+    assert_eq!(soon.unwrap_err().code, "rate");
+    // The detector's budget is its own: a frame now is answered.
+    assert!(
+        faces
+            .ask(
+                &faces::ask_line(),
+                &frame(),
+                start + Duration::from_millis(400),
+                &warm
+            )
+            .is_ok()
+    );
+    assert!(
+        faces
+            .ask(
+                &asked,
+                &aligned(),
+                start + Duration::from_millis(500),
+                &warm
+            )
+            .is_ok()
+    );
+    assert_eq!(print.runs.load(Ordering::SeqCst), 2);
+}
+
+#[test]
+fn the_print_is_refused_while_private() {
+    let dir = tempfile::tempdir().unwrap();
+    let (faces, print, _, _) = with_print(dir.path(), PRINT_INPUT);
+    let private = || Conditions {
+        private: true,
+        heat: HeatLevel::Ok,
+    };
+    let refused = faces.ask(
+        &faces::print_ask_line(),
+        &aligned(),
+        Instant::now(),
+        &private,
+    );
+    assert_eq!(refused.unwrap_err().code, "private");
+    assert_eq!(print.runs.load(Ordering::SeqCst), 0);
+    // Private by the run's end: run, and the print not said.
+    let calls = Arc::new(Mutex::new(0));
+    let counted = calls.clone();
+    let turns = move || {
+        let mut calls = counted.lock().unwrap();
+        *calls += 1;
+        Conditions {
+            private: *calls > 1,
+            heat: HeatLevel::Ok,
+        }
+    };
+    let refused = faces.ask(&faces::print_ask_line(), &aligned(), Instant::now(), &turns);
+    assert_eq!(refused.unwrap_err().code, "private");
+    assert_eq!(print.runs.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn print_check_prints_each_kept_face_through_the_same_path_and_writes_each_print() {
+    let dir = tempfile::tempdir().unwrap();
+    let crops = dir.path().join("crops");
+    std::fs::create_dir(&crops).unwrap();
+    for name in ["b", "a", "c"] {
+        std::fs::write(crops.join(format!("{name}.f32")), aligned()).unwrap();
+    }
+    let mut bad = aligned();
+    bad[0..4].copy_from_slice(&(-1.0f32).to_le_bytes());
+    std::fs::write(crops.join("d.f32"), bad).unwrap();
+    std::fs::write(crops.join("notes.txt"), "not a face").unwrap();
+    let (_, _, print_path, config) = with_print(dir.path(), PRINT_INPUT);
+    let print = Fake::new(PRINT_INPUT, print_outputs());
+    let faces = Faces::with_models(
+        lamp_npu::faces::Config {
+            print_each: [Duration::ZERO; 3],
+            ..config
+        },
+        PathBuf::new(),
+        None,
+        Some(print_path.clone()),
+        Box::new(ByPath(vec![(print_path, print.clone())])),
+    );
+    assert_eq!(
+        lamp_npu::print_check::config().print_each,
+        [Duration::ZERO; 3]
+    );
+    let out = dir.path().join("out");
+    let summary = lamp_npu::print_check::run(&faces, &crops, &out).unwrap();
+    assert_eq!(summary.printed, 3);
+    assert_eq!(summary.refused.len(), 1);
+    assert_eq!(summary.refused[0].0, "d");
+    assert!(
+        summary.refused[0].1.contains("bad_request"),
+        "{:?}",
+        summary.refused
+    );
+    let written = std::fs::read(out.join("a.print")).unwrap();
+    let values: Vec<f32> = written
+        .chunks_exact(4)
+        .map(|v| f32::from_le_bytes([v[0], v[1], v[2], v[3]]))
+        .collect();
+    assert_eq!(values.len(), 128);
+    assert_eq!(values[1], -63.0 / 4096.0);
+    assert!(!out.join("d.print").exists());
+    let tsv = std::fs::read_to_string(out.join("prints.tsv")).unwrap();
+    assert_eq!(tsv.lines().count(), 5, "{tsv}");
+    assert!(
+        std::fs::read_to_string(out.join("summary.txt"))
+            .unwrap()
+            .starts_with("3 printed, 1 refused")
+    );
+    assert_eq!(print.runs.load(Ordering::SeqCst), 3);
 }
