@@ -15278,9 +15278,11 @@ fn bounded_span(request: &Value, theirs: &Value, room: Option<Option<&Value>>) -
 /// A recall's answer cut to what one tool answer carries
 /// ([`crate::tools::sendable`]): its last, lowest-ranked `found` items left
 /// out, each with its id in `ids` (in step with `found`, as the told lines'
-/// links read them), until it fits. One item is always left, so an answer
-/// that does not fit even so stays too long and is not told; nor is one
-/// whose `ids` are not in step. An answer that fits is as it was.
+/// links read them), until it fits, and marked partial on the first
+/// ([`mark_partial_span`]), so a cut span never reads as complete. One
+/// item is always left, so an answer that does not fit even so stays too
+/// long and is not told; nor is one whose `ids` are not in step. An answer
+/// that fits is as it was.
 fn fit_found<T>(told: &mut Value, mut ids: Option<&mut Vec<T>>) {
     while !crate::tools::sendable(told) {
         let Some(found) = told
@@ -15296,6 +15298,9 @@ fn fit_found<T>(told: &mut Value, mut ids: Option<&mut Vec<T>>) {
         found.pop();
         if let Some(ids) = ids.as_mut() {
             ids.pop();
+        }
+        if told["partial"] != true {
+            mark_partial_span(told);
         }
     }
 }
@@ -30129,6 +30134,7 @@ mod tests {
         assert!(crate::tools::sendable(&told), "{}", told.to_string().len());
         let found = told["found"].as_array().unwrap();
         assert!((1..10).contains(&found.len()), "{}", found.len());
+        assert_eq!(told["partial"], true, "{told}");
         let shown: Vec<_> = found
             .iter()
             .map(|item| (None, item["source_id"].as_u64().unwrap()))
