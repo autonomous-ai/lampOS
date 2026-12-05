@@ -404,3 +404,21 @@ test('the turn clamp rounds inward: the goal it returns is inside its run on the
     }
   }
 });
+
+test('on a version 2 map the page also shows the yaw and the roll its turn runs allow at the pose; without the turn joints said, only the three', () => {
+  const two = loadReachMap(v2.path);
+  const r = rangesDeg(two, { ...standing, yaw: { deg: 0 }, roll: { deg: 0 } });
+  assert.deepEqual(Object.keys(r), ['shoulder', 'elbow', 'pitch', 'yaw', 'roll']);
+  const deg = (joint, counts) => (counts - two.turn.home[joint]) * DEG_A_COUNT;
+  // The default margin of 48 counts off each end of the run, rounded inward to a tenth.
+  assert.deepEqual(r.yaw, [Math.ceil(deg('yaw', 1548) * 10) / 10, Math.floor(deg('yaw', 2452) * 10) / 10]);
+  assert.deepEqual(r.roll, [Math.ceil(deg('roll', 1848) * 10) / 10, Math.floor(deg('roll', 2252) * 10) / 10]);
+  // A yaw outside every run here: none, as the guard holds it (only moves toward safe go).
+  assert.equal(rangesDeg(two, { ...standing, yaw: { deg: (2600 - 2015) * DEG_A_COUNT }, roll: { deg: 0 } }).yaw, null);
+  // No yaw or roll said: the three mapped joints only, as before.
+  assert.deepEqual(Object.keys(rangesDeg(two, standing)), ['shoulder', 'elbow', 'pitch']);
+  // Folded (outside the map, the head resting on its arm): the three say none, and the turns are left out, as the guard lets them go.
+  const folded2 = { shoulder: { deg: 0 }, elbow: { deg: 0 }, pitch: { deg: 0 }, yaw: { deg: -25.4 }, roll: { deg: 0 } };
+  assert.deepEqual(rangesDeg(two, folded2), { shoulder: null, elbow: null, pitch: null });
+  assert.equal(restrict(two, folded2, 'yaw', -40).deg, -40);
+});

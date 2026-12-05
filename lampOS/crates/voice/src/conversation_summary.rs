@@ -284,6 +284,10 @@ impl Queue {
     /// is held only to pick and mark them.
     pub fn after_turn(&self, thread: &Mutex<crate::thread::Thread>, now: Instant) {
         for job in jobs_due(self.summaries, thread, now, || {}) {
+            // With `LAMP_MEMORY_OBSERVE_FOLDS`, the same exchanges go once
+            // to the observation pass, on the memory writer's thread
+            // (#9399); a held one is never in a job.
+            crate::remember::folded(job.whose.as_deref(), fold_requests(&job));
             if self.jobs.try_send(Work::Fold(job)).is_err() {
                 DROPPED.fetch_add(1, Ordering::AcqRel);
                 eprintln!("lamp-voice second: conversation summary busy; a note was not updated");
@@ -303,6 +307,12 @@ impl Queue {
             eprintln!("lamp-voice second: conversation summary busy; a talk note was not kept");
         }
     }
+}
+
+/// The requests of a fold's exchanges, for the observation pass
+/// ([`crate::remember::folded`]).
+fn fold_requests(job: &Job) -> Vec<u64> {
+    job.exchanges.iter().map(|(request, ..)| *request).collect()
 }
 
 /// The jobs due after a turn ([`Queue::after_turn`]): the forget count is

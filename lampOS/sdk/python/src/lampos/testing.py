@@ -744,6 +744,8 @@ class FakeLamp:
         # connection and request id of its listen.set false, until it says
         # true, its last connection closes or `hand_on_head` lifts it.
         self.turns: dict[str, int] = {}
+        # The last `agent.task`'s number: each computer's task takes the next.
+        self.tasks = 0
         self.mutes: dict[str, tuple[ServerConnection, int]] = {}
         self._client_of: dict[int, str] = {}
         self._connections: set[ServerConnection] = set()
@@ -870,6 +872,30 @@ class FakeLamp:
         frame = json.dumps({"ev": event, "at": _now(), **fields})
         for ws in list(self._connections):
             if event in self.subscribed[id(ws)]:
+                await ws.send(frame)
+
+    async def _agent_task(self, ws, client: str, request: dict) -> None:
+        """`agent.task` as lamp-control answers it on a lamp whose agent is
+        OpenClaw: the text is 1 to 2000 characters, not only white space; the
+        task's number, then one `task.progress` and its `task.done`, told only
+        to this computer's connections that subscribed. The fake holds no
+        rate: `refuse_next("agent.task", "rate", ...)` stands for it."""
+        id_, text = request["id"], request["text"]
+        if not text.strip() or len(text) > 2000:
+            self.requests.remove(request)
+            await self._refuse(ws, id_, "bad_request", "text: 1 to 2000 characters")
+            return
+        self.tasks += 1
+        task = self.tasks
+        await self._ok(ws, id_, task=task, engine="openclaw")
+        await self._tell_client(client, "task.progress", task=task, n=1, kind="reply", result="done in the fake")
+        await self._tell_client(client, "task.done", task=task, state="finished", result="done in the fake")
+
+    async def _tell_client(self, client: str, event: str, **fields: Any) -> None:
+        """Say `event` to `client`'s own connections that subscribed to it, never another computer's."""
+        frame = json.dumps({"ev": event, "at": _now(), **fields})
+        for ws in list(self._connections):
+            if self._client_of.get(id(ws)) == client and event in self.subscribed[id(ws)]:
                 await ws.send(frame)
 
     async def set_air(self, **reading: Any) -> None:
@@ -1399,6 +1425,7 @@ class FakeLamp:
         "volume.changed": "volume",
         "body.state": "body",
         "lamp.said": "speech",
+        "task.progress": "agent", "task.done": "agent",
     }
     STATE_GRANT = {"presence": "look", "air": "air", "device": "device", "volume": "volume", "body": "body"}
 
@@ -1442,6 +1469,8 @@ class FakeLamp:
             "turn.start": ["speak", "hear"],
             "turn.end": ["speak"],
             "listen.set": ["hear"],
+            # A task for the lamp's own agent: the owner's yes is the grant.
+            "agent.task": ["agent"],
             "volume": ["volume"],
             "microphone.stream": ["microphone"],
             "speaker.stream": ["speaker"],
@@ -2141,6 +2170,8 @@ class FakeLamp:
                 return
             await self._ok(ws, id_, turn="ended", started=started)
             await self.done(started, "dropped", "dropped: ended by the computer")
+        elif op == "agent.task":
+            await self._agent_task(ws, client, request)
         elif op == "listen.set":
             # As lamp-control: false holds this computer's mute (again,
             # nothing new); true lifts it, or says nothing was held.

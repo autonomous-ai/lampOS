@@ -15,7 +15,7 @@ SDKs generate from.
 - **piece 2** (#3736): pairing and hello (`pairing.rs`), and each connection's session over grants, leases and rates (`session.rs`).
 - **piece 3**: the door on the network (`server.rs`, `cert.rs`, the `lamp-control` binary): WebSocket over TLS 1.3 at `/v1`, the lamp's own certificate, and the owner's admin socket. Its actions were refused until piece 4.
 - **piece 4**: the routing (`parts.rs`). `gesture` and `move` go to the body's mood socket, `light` is a `light/request` on the bus, `say` goes to the voice's say socket with its outcome as a `done` event (a computer's `stop` cancels its own say there, waiting or playing), `sound` is the voice's built-in short hum through the same socket and gates, or a clip of the computer's own (`sounds.rs`, "Sounds" below), played as an exact `say` is, and `express` is the `feelings` skill's own move and light (`feelings.rs`). Each is at `skill` priority as `lamp-control`, held to the part's own checks. `look` at `ahead` or `{yaw, pitch}` goes on the body's lease socket under the lease the door holds (`body_lease.rs`), its end a `done` with the angles reached; `look` at `hand` has the body follow the hand in view, said with the body's lease (below). `look` at `face` or `name` is refused as out of this release ("not in this release: look at a face or a name"); `joints` is refused with what it waits for; `play` is the door's own lookup of a pushed skill's recorded move, sent as a `move` (below). A computer's last connection closing, or a revoke, stops what it asked for, and actions a part refuses are bounded at 20 a second.
-- **piece 5**: the bus as events, lease signals and state (`watch.rs`, with `--bus-root`). Events go out by edge, never per message: someone arrived or left, turned to or from the lamp, or stood up; the lamp's name heard; a sound class past its bar (never `speech`); a touch or the button; the lamp talking, paused, private or asleep. Each goes only to a connection subscribed to it that holds its grant. Words heard are matched on the lamp against each connection's own phrases, and only the phrase leaves it. Talking suspends every lease and resting holds them again; a hand on the body, a stop, a pause, privacy or sleep loses them. `get` answers presence (counts, never who), the light, the inner state and the lamp's own.
+- **piece 5**: the bus as events, lease signals and state (`watch.rs`, with `--bus-root`). Events go out by edge, never per message: someone arrived or left, turned to or from the lamp, or stood up; the lamp's name heard; a sound class past its bar (never `speech`); a touch or the button; the lamp talking, paused, private or asleep. Each goes only to a connection subscribed to it that holds its grant. Words heard are matched on the lamp against each connection's own phrases, and only the phrase leaves it. The voice thinking or speaking suspends every lease (a bare listening does not), and listening or resting holds them again; a hand on the body, a stop, a pause, privacy or sleep loses them. `get` answers presence (counts, never who), the light, the inner state and the lamp's own.
 - **piece 6**: the body's lease (`body_lease.rs`): with `--lease-socket`, a computer's `body` lease holds lamp-body's own, so the lamp's own life stands back, and the body's end of it is the computer's (`slumped` added to the whys).
 - **app push** (#8351, `app_push.rs`, with `--apps-manage-socket` and `LAMP_STORE_APPS`): `app.push`, `app.list` and `app.remove`, a paired computer's own unsigned app installed through the apps' helper with no yes asked, and stopped when the computer is revoked or loses the grant (`off_pushed_by`, `grants_pushed_by`, kept in `--state-dir`'s `apps-helper-owed.json` until answered) ([apps.md](apps.md), "An app from your own computer").
 - **piece 7**: skills pushed from a computer (`push.rs`, with `--manage-socket`): the `skills` grant, `skill.push` in parts, `skill.list` and `skill.remove`, each asked of root's manage helper off the door's lock, and a revoke turning the computer's pushed skills off. The helper's side is lamp-skills' (Eighth's piece B); until it is in, the helper refuses what it doesn't know.
@@ -75,6 +75,7 @@ owner ticked. An unpaired caller gets `unpaired` and the connection closes.
 | `microphone` | `microphone.stream`: the room's sound as the ears hear it, 20 ms blocks, never while the lamp is private ("The microphone") |
 | `notes` | `notes.set`, `notes.get`, `notes.delete`, `notes.list`: its own small key/value notes kept on the lamp, which survive restarts and go with its revoke ("Notes" below) |
 | `volume` | `volume`, the `volume` state and `volume.changed`: the speaker's volume alone, never a sound. `speak` holds it too (`Grant::held_in`), so a client granted `speak` sets the volume as before; a skill a trigger starts may hold `volume` and still tell only through the lamp's told answer (#8610, [skills.md](skills.md)) |
+| `agent` | `agent.task`, `task.progress`, `task.done`: tasks for the lamp's own agent (OpenClaw only), and the news of the tasks this computer started ("A task for the lamp's agent"). Never ticked by default and never in a default list; the owner giving it in the app is the owner's consent, in place of the spoken yes a task needs otherwise. The pairing screen's words: "Start tasks on the lamp's own agent (OpenClaw)" |
 
 **Events**, pushed to a client that subscribed:
 
@@ -95,6 +96,8 @@ owner ticked. An unpaired caller gets `unpaired` and the connection closes.
 | `air.changed` | `pm1_0`, `pm2_5`, `pm4_0`, `pm10` (µg/m³), `co2_ppm`, `humidity` (%), `temperature` (°C at the sensor, inside the base), each to a tenth (carbon dioxide whole) and left out while the sensor doesn't know it; `feel` (`fresh`, `fine`, `stuffy`, `very_stuffy`, `unknown`) | `air/state`, every 5 s. Told on the first reading, then when a value moves by its step (particles 5, carbon dioxide 50 ppm, humidity 3, temperature 0.5 °C, `watch::AIR_STEPS`), comes or goes, or `feel` changes; at most every 5 s, the newest held back until then | `air` |
 | `volume.changed` | `level` (0–100 of what the lamp allows), `muted` | `speaker/volume`, which lamp-actions says after each change: the person's by voice or in the app, or a computer's | `volume` (or `speak`) |
 | `lamp.said` | `text`, `by` (`lamp`, `computer`), `source` (`reply`, `exact`, `cached`), `cut` (true when cut short) | `voice/line` ("What the lamp says") | `speech` |
+| `task.progress` | `task`, `n`, `kind` (`call`, `reply`, `error`), `tool`, `args`, `result`, `ok` (when the agent said); `args` and `result` are the agent's own words, cut short by lamp-tasks: untrusted text. Only to the computer that started the task | `tasks/step`, from lamp-tasks with `LAMP_TASKS_STEPS=on` ("A task for the lamp's agent") | `agent` |
+| `task.done` | `task`, `state` (`finished`, `needs_input`, `stopped`, `failed`), `result` (when a reply step was seen: the last one's result, the agent's last words, cut short, untrusted text); once per task. Only to the computer that started it | `tasks/status` once settled (`idle` is `finished`) | `agent` |
 
 ### What the lamp says (`lamp.said`, grant `speech`)
 
@@ -128,6 +131,7 @@ lamp-control reads each topic on its own thread. A state topic's message that sa
 | `volume` | one of `to` (0–100), `step` (`up`, `down`) or `mute` (`true`, `false`) | lamp-actions' `call.sock` (`--actions-socket`): `volume_to`, `volume_step` or `volume_muted`, the speaker's only writer, so the person's own volume within its ceiling; the reply is the level it left, `{level, muted}` | `volume` (or `speak`) | no |
 | `turn.start` | `prompt` (optional) | `say.sock` `{turn: "start"}`, with its prompt as `text` ("Turns and listening") | `speak`, `hear` | no |
 | `turn.end` | | `say.sock` `{turn: "end", id}`, the id of this computer's own turn | `speak` | no |
+| `agent.task` | `text` | lamp-tasks' socket: the task prepared, then confirmed, on the lamp's own agent ("A task for the lamp's agent") | `agent` | no |
 | `listen.set` | `on` | `say.sock` `{listen}` on one connection the door holds for the computer | `hear` | no |
 | `stop` | | ends the client's own actions now (not its mute): gives its light back, ends its hand follow, and cancels each `say` of its own still waiting or playing (`{"cancel":true}` on the say socket connection that asked it; the voice lets a waiting one go and cuts a playing one, that turn alone), its `done` then `dropped`, "dropped: stopped by its asker". Never another computer's say, the person's turn or the voice's own words | none | no |
 
@@ -279,11 +283,11 @@ The admin socket's `{"clients": true}` answer also says `listening`: whether the
 - **Off by default:** the door (`--listen`, TLS, pairing) opens only with `LAMP_CONTROL=on`. The product unit (`deploy/product/lamp-control.service`, as `lampos` in `lampos-parts.slice`) doesn't set it.
 - **A skill's tasks without the door** (#6059, the first builder's (b)): with `LAMP_CONTROL` not on but `LAMP_SKILL_TASKS=on`, `serve` runs with no TCP listener, no TLS and no pairing. It serves only the owner's side (`--admin-socket`: the voice's yes records, lamp-tasks' mints) and, with a run user named, the run socket. Its lease and journal tick runs as with the door. The developer door stays the owner's choice in the app.
 - **Both off:** `serve` says so and exits 0, with nothing served.
-- **The owner's developer setting:** the owner turns developer access on or off from the app, with no ssh: `control.set {"on": true|false}` (cloud.md, with `LAMP_SETTINGS_CHANGE=on`) goes to root's change helper (setup.md, "Changed after setup"), which acts on lamp-update's lock (never during an update's round) but never waits for the lamp to be quiet, since lamp-control's restart makes no sound. **On** writes `/etc/systemd/system/lamp-control.service.d/developer.conf` (`[Service]` / `Environment=LAMP_CONTROL=on`, 0644) and answers `success`, then, once no update is at work, runs `systemctl daemon-reload` and `systemctl restart lamp-control.service`: the door opens within moments after `success`, or once an update in progress finishes (at most 30 minutes, else at lamp-control's next start). **Off** closes the door before the app is told `success`: it takes lamp-update's lock (at most 8 s, under lamp-cloud's 10 s wait), removes the drop-in, runs `systemctl daemon-reload` and `systemctl restart lamp-control.service` (a restart, not a stop, #6401: it comes back with the door shut, since `LAMP_CONTROL=on` is gone, so nothing listens on the network, no pairing code is made (`{"code"}` is answered `developer access is off on this lamp`), every computer's connection went with the old process, and the voice's yes records, lamp-tasks' mints, the run socket and the apps' socket keep serving; the restart takes down no other unit, since none Requires, BindsTo or PartOf lamp-control, so a voice turn that is running goes on; a call that needs lamp-control in the moment it is down (the voice's yes record, a skill run's mint, an app's trigger) fails or times out for that call alone and the next one is served), and only then answers `{"on": false, "closed": true}`; while an update installs it is refused, "an update is installing: try again in a few minutes", with nothing changed; if a drop-in cannot be removed the unit is stopped, never restarted (a restart would open the door again at once), and the answer says so; a restart (or that stop) that fails is answered `{"on": false, "closed": false, "note": …}`, saying the door may stay open until the lamp next restarts. Off with no drop-in is a plain `success`. Off by default: no drop-in until the owner turns it on, and a reset wipes it.
+- **The owner's developer setting:** control.set {"on": true|false} remains the sole owner choice. On a product carrying lamp-bridge.service, the helper holds the update lock (at most 8 seconds to acquire), writes the one shared setting, restarts Control (its network door follows the setting) and the running Eyes and Tasks, starts or stops Bridge, and responds only after the service operations finish. The lifecycle does not write separate Eyes or Tasks environment settings. A repeated successful On does not restart Tasks. Off stops Bridge, clears the local-agent choice, and restarts Control without its network door while keeping local product sockets. Failure is a refusal with pending closure debt, never a claim that the kit is closed or ready. While that recovery keeps failing, each update round closes only the kit: it removes both choices, stops Bridge, and restarts Control without its door unless that round's change left it restarted (files gone prove nothing about a running Control), so Eyes, Tasks and Control keep running; a part the failed change itself stopped comes back at the next successful recovery. Cloud waits up to 120 seconds for this group; a timeout is failure, not success. See [developer kit product lifecycle](developer-kit-product.md) for exact persistence and recovery. The helper acquires the updater lock before choosing installed-kit versus legacy Control-only behavior. Both On and Off keep it through any write/restart before replying, including when installation finishes during the wait. Older installations still change only Control. Reset clears the owner choice.
 - **The parts it reaches:** `--mood-socket` (the body's gestures and moves), `--say-socket` (the voice), `--actions-socket` (lamp-actions' `call.sock`, for `volume`), `--bus-root` (light requests out; events and state in) and `--boot-id` (the clock a light request names, `/proc/sys/kernel/random/boot_id` by default). A part not given is refused with "not reachable from lamp-control here".
 - **The body's lease:** with `--lease-socket` (lamp-body's, docs/body.md "Held by lamp-control"), while a computer holds `body` the door holds the body too, so the lamp's own life (the rest glance, Expression's offsets, a stand timing out) stands back. It holds for 30 s, renewed every 10 s, and lets go when no computer holds `body`. The body's own end of it (`lost` for a hand, privacy, a pause, a sleep, a slump or a lapse) ends the computer's `body` lease with that why, a lapse as `expired`; a why the door doesn't know, or a hold the body refuses, ends it as `released`, so a computer never thinks the lamp's own life stands back when it doesn't. A body that restarts is held again at the next 250 ms check, and a line from a connection the door has dropped is ignored. A body that can't be reached is journaled once, and the lamp's own life goes on.
 - **Following a hand:** a `look` at `hand` under the `body` lease has each hold say `"follow":"hand"` (`{"hold":{"for_ms":30000,"follow":"hand"}}`), said at once when it starts or stops, not at the next renewal; a hold without it follows nothing. The fast loop is meant to be lamp-body's, on the lamp, from `humans/hands/tracked`, so the picture and the loop never leave it. lamp-control says on the bus whether a hand is wanted, `humans/hands/wanted` (`true` while a computer's `look` at `hand` stands, looked at every 100 ms, told at every change and again every 10 s while it stands, `lamp_msgs::HandsWanted`), so the eyes look for a hand only then. It is in development: lamp-body does not know `follow` yet, and the eyes do not yet publish `humans/hands/tracked` (`lamp_msgs::HandTrack`). It ends with the holder's `stop` (never rated), another look once it is taken (rated as motion, one a second; a refused look, such as one at `face`, leaves it following), or the lease ending, and a new holder never starts out following. A body that doesn't know `follow` refuses the hold, which ends the lease as `released`, as any refused hold does.
-- **Rates off, the default** (the person's decision, 30 Oct 02:1x: "remove the rate"): unless `--rates default` (or `LAMP_CONTROL_RATES=default`; the flag wins; `off` is the default) turns them back on, lamp-control lifts every rate in the table below: `express`, motion, `joints`, `light`, `say`/`sound`, `skill.push`, `skill.list`/`skill.remove`. Two stay: the refused actions' guard (20 a second, then the connection closes), and the phrase changes (6 a minute), which bound `hear` for privacy, not pace: lifted, a program could cycle a word list to learn what people near the lamp say. Hello's `limits` then says `"rates": "off"`, with only the `refused` and `phrases` windows, so a client doesn't pace itself to rates the door doesn't hold. The body still bounds every move itself (below). It's read once at start, journaled ("rates off" or "rates on"), and a bad value stops lamp-control. The product unit sets neither, so it runs with the rates off.
+- **Rates off, the default** (the person's decision, 30 Oct 02:1x: "remove the rate"): unless `--rates default` (or `LAMP_CONTROL_RATES=default`; the flag wins; `off` is the default) turns them back on, lamp-control lifts every rate in the table below: `express`, motion, `joints`, `light`, `say`/`sound`, `skill.push`, `skill.list`/`skill.remove`. Three stay: the refused actions' guard (20 a second, then the connection closes); the phrase changes (6 a minute), which bound `hear` for privacy, not pace: lifted, a program could cycle a word list to learn what people near the lamp say; and `agent.task` (one a minute and 20 a day), since each starts the lamp's agent on the grant alone, with no spoken yes. Hello's `limits` then says `"rates": "off"`, with only the `refused` and `phrases` windows, so a client doesn't pace itself to rates the door doesn't hold. The body still bounds every move itself (below). It's read once at start, journaled ("rates off" or "rates on"), and a bad value stops lamp-control. The product unit sets neither, so it runs with the rates off.
 - **The quiet hours, off by default** (the owner's "no limits for developers", 30 Oct): `--quiet-hours HH:MM-HH:MM` (or `LAMP_CONTROL_QUIET`; the flag wins) sets this lamp's window and turns them on; unset, or `off`, they are off. It is read once at the start, and a bad value (a window whose ends are the same minute too) stops lamp-control there. The window, or `off`, is journaled at start and said in hello's `limits`. `--zone` (an IANA name, or `system`, the default) is the lamp's local time for the quiet hours below. With a window set, a zone that can't be read is journaled, and every computer's `say` and `sound` is refused as quiet until it can, never a silent UTC; with them off, the time is never asked and nothing is refused.
 - **Skill push:** with `--manage-socket` (root's manage helper, `/run/lampos-skills-manage/manage.sock`), the skill ops are served and a pushed package is kept in `--state-dir`'s `push/` for the helper ("Skills pushed from a computer" below). Without it, each is refused with "skill push is not on this lamp". The product unit doesn't pass it, so skill push is not yet on customer lamps.
 - **The certificate:** made on first start in `--state-dir` (`/var/lib/lampos-control`): P-256, valid to 2100, `cert.der` and `key.der`, the key 0600. Its pin, the certificate's SHA-256 in hex, is returned with every pairing code; the journal at start keeps only its first 8 characters (the ones the lamp says aloud), never the whole pin (#5299).
@@ -654,7 +658,7 @@ later `held` again or `lost`, with `why` one of `conversation`, `hand`,
 `taken_by_owner_app`, `revoked`, `released` (by the client, or its last
 connection closed), `slumped` (the body gave way under load and let go). Ids are `l_` and a number.
 
-- **Suspended** (`conversation`) is held again when the talk ends, if it
+- **Suspended** (`conversation`) starts when the voice thinks or speaks (a bare `listening`, a turn opened by room noise with no words yet, does not suspend) and is held again when the talk ends or the voice goes back to `listening` for a follow-up, if it
   hasn't lapsed. While suspended, the lease is still the holder's, so nobody
   else may take the part, and its clock runs. A body op (`look`, `move`,
   `play`, `joints`) under it is refused `busy`, "your lease on the body is
@@ -763,14 +767,14 @@ folded, may wait up to that long for its first motion to begin.
 | `no_grant` | the client lacks the grant; `why` names it, and for `camera` and `microphone` adds "(only the owner can add it: with a new pairing code that names it, or by changing the grants of this computer)" (`session::not_granted`) |
 | `no_lease`, `lease_lost` | the action needs a lease the client doesn't hold |
 | `busy` | another client holds the part, or this one by another lease; a `turn.end` with no turn of this computer's, "not this computer's turn" |
-| `refused` | the body's own check, with its why: "centre of gravity 27 mm > 22 mm", "pitch past its window"; the voice's, for `turn.end` and `listen.set`, and "the voice here doesn't take turns from a computer" or "…doesn't take a computer's mute" from a voice older than them |
+| `refused` | the body's own check, with its why: "centre of gravity 27 mm > 22 mm", "pitch past its window"; the voice's, for `turn.end` and `listen.set`, and "the voice here doesn't take turns from a computer" or "…doesn't take a computer's mute" from a voice older than them; for `agent.task`, "This lamp's agent isn't OpenClaw, so it can't take a computer's task yet.", or lamp-tasks' own words (its agent not ready, say) |
 | `quiet_hours` | `say`, `sound` and `turn.start` in this lamp's quiet hours, when it has them set (off by default), and a skill run's in the lamp's quiet hours, 22:00 to 07:00 (#7625; see "Limits, rates and quiet hours") |
 | `private`, `paused`, `asleep` | reserved: no request is refused with them today. These states reach a client another way: its leases are lost with that `why` (a `lease` event), `lamp.changed`'s `lamp_state` says them, and a `say` the voice's privacy gate doesn't speak ends with a `done` of `how: "dropped"` and the voice's why. A gesture or move the body drops while private or asleep is not told |
 | `rate` | over a rate below; `retry_ms` says when |
 | `preparing` | `pose` while the lamp fetches its pose model on first use; `retry_ms` says when to ask again ("Poses") |
-| `unavailable` | `pose` with no model fetched or checked, or no NPU; `retry_ms`, when given, says when the lamp tries again ("Poses") |
+| `unavailable` | `pose` with no model fetched or checked, or no NPU; `retry_ms`, when given, says when the lamp tries again ("Poses"); `agent.task` while lamp-tasks can't be reached, "The lamp's agent isn't reachable right now." |
 | `bad_request` | not this schema, or an op it doesn't know |
-| `off` | developer access is off in the app; for `pose`, the lamp's NPU is off (`LAMP_NPU`) |
+| `off` | developer access is off in the app; for `pose`, the lamp's NPU is off (`LAMP_NPU`); for `agent.task`, starting tasks from a computer is off on this lamp (`LAMP_TASKS_COMPUTER_TASKS` not on, or lamp-tasks has no computer route): "Starting tasks from a computer is off on this lamp." |
 
 ### Every op, its fields and limits
 
@@ -806,6 +810,7 @@ folded, may wait up to that long for its first motion to begin.
 | `turn.start` | optional `prompt`: words said first, as `say`'s `text` (no control characters, at most 900 UTF-8 bytes) | `speak` + `hear` | — |
 | `turn.end` | —; only a turn this computer started | `speak` | — |
 | `listen.set` | `on`: `true` or `false` | `hear` | — |
+| `agent.task` | `text`: 1 to 2000 characters (Unicode scalar values), not only white space | `agent` | — |
 | `skill.push` | `name` (a skill's, `a-z0-9-`, ≤ 64), `sha256` (64 hex), `size` 1–1,048,576, `part` from 0, `parts` 1–32, `data` (base64, ≤ 49,152 chars) | `skills` | — |
 | `skill.list` | — | `skills` | — |
 | `camera.snapshot` | — | `camera` | — |
@@ -982,6 +987,83 @@ listening. The person wins over each, as "Who wins" says.
   and the journal gives each a second line, "answered ok" or the refusal's
   code. A command's own line says "handed to the voice, by say.sock".
 
+## A task for the lamp's agent
+
+`agent.task` gives the lamp's own agent a task, in the person's words, from a
+paired computer. Only an OpenClaw agent takes it for now.
+
+```json
+{"id":31,"op":"agent.task","text":"Tidy my downloads folder"}
+{"re":31,"ok":true,"task":7,"engine":"openclaw"}
+{"ev":"task.progress","at":"2026-11-30T09:12:04Z","task":7,"n":1,"kind":"call","tool":"files.list","args":"~/Downloads"}
+{"ev":"task.done","at":"2026-11-30T09:12:40Z","task":7,"state":"finished","result":"Moved 14 files into Downloads/old."}
+```
+
+- **The grant is the consent.** It needs `agent`, which is never ticked by
+  default and is in no default list (pairing, the try-it app, the local
+  agent, lamp-sim's `code`). The owner giving it in the app stands for the
+  spoken yes a task needs otherwise, so the task starts at once. No lease is
+  needed, and it is not held to quiet hours.
+- **Off by default.** lamp-tasks takes a computer's task only with
+  `LAMP_TASKS_COMPUTER_TASKS` on, and only from lamp-control's own unit.
+  Otherwise the door answers `off`, "Starting tasks from a computer is off on
+  this lamp."
+- **The text** is 1 to 2000 characters (Unicode scalar values), not only
+  white space; else `bad_request`, "text: 1 to 2000 characters".
+- **The answer** comes once the task has started: lamp-control prepares it
+  on lamp-tasks' socket and confirms it, then answers `task` (its number)
+  and `engine` (`openclaw`).
+- **Refusals:** `no_grant`, "not granted: agent"; `off` as above;
+  `unavailable`, "The lamp's agent isn't reachable right now." (lamp-tasks'
+  socket is down); `refused`, "This lamp's agent isn't OpenClaw, so it can't
+  take a computer's task yet." (the lamp's default engine is another), or
+  lamp-tasks' own words for its other refusals (its agent not ready, say);
+  `rate`, "One task a minute and 20 a day from a computer.", with
+  `retry_ms`.
+- **Rate:** one a minute and 20 a day (24 h) for each computer, held even
+  with `--rates off`.
+- **Taken back first:** the owner revoking the computer, taking `agent`
+  from it, or its last connection closing before lamp-tasks confirms the
+  task keeps it from starting: no confirm is sent, and the answer is
+  `no_grant`, "This computer's agent grant was taken back before the task
+  started, so it didn't start." (`agent_tasks::AgentTasks::cut`). A task
+  already confirmed goes on.
+- **Its news** comes to the computer that started the task, and to no other,
+  to each of its connections that holds `agent` and subscribed when the news
+  is sent (`task.progress`, `task.done`); a step that names no store
+  (`tasks/step`'s `store_id`, from a lamp-tasks before it) is no task's.
+  `task.progress` is one step, from `tasks/step` (lamp-tasks with
+  `LAMP_TASKS_STEPS=on`): `n`, `kind` (`call`, `reply`, `error`), `tool`,
+  `args` and `result` when the step carries words, and `ok` when the agent
+  said. `args` and `result` are the agent's own words, cut short by
+  lamp-tasks: treat them as untrusted text. Do not count on them: a lamp-tasks
+  that keeps the words off the bus (#9231) sends every step without them, and
+  then `task.progress` is the step's number, kind, tool and `ok` alone, and
+  `task.done` has no `result`. A task's `prompt` step (its step 0) is not
+  sent.
+  `task.done` comes once per task, when `tasks/status` settles: `state`
+  `finished` (lamp-tasks' `idle`), `needs_input`, `stopped` or `failed`,
+  and, for a task that `finished`, `result`: the agent's last words,
+  untrusted text, at most 4096 bytes cut on a whole character. The door asks
+  lamp-tasks for them when the task ends (its newest observation's answer, on
+  the same route that started the task, which may read only a task this door
+  confirmed), because a real brain's steps carry no words on the bus. Both reads
+  must name the store that settled the task (task numbers are per store): an
+  answer from another store is none. If it gives none (or lamp-tasks can't be
+  asked), the last `reply` step's words the
+  door saw are used, and with neither `result` is left out. A task that
+  `failed`, `stopped` or `needs_input` has no `result`.
+- **Where a real agent runs:** only on a lamp with
+  `LAMP_TASKS_COMPUTER_TASKS=on` in lamp-tasks and OpenClaw as its agent. The
+  virtual lamp (`lamp-sim --tasks`) runs a stand-in brain that only shows the
+  event shape; its answers say "stand-in brain on the virtual lamp: no real
+  agent ran".
+- **The SDKs** call it `agent_task(text)` (Python) and `agentTask(text)`
+  (JavaScript); lamp-mcp's tool is `lamp_agent_task`. The fakes answer
+  `{task: <a count>, engine: "openclaw"}` with `agent`, then send one
+  `task.progress` (`n` 1, `kind` `reply`, `result` "done in the fake") and
+  one `task.done` (`finished`, `result` "done in the fake") to that computer.
+
 ## Limits, rates and quiet hours
 
 Every motion goes through `lamp-body`'s limits, which no sender can raise:
@@ -994,7 +1076,7 @@ and back), the 22 mm centre-of-gravity rule (`cog.rs`), its force limit,
 strain rests and heat stop. `joints` goals get the same caps at each step.
 There is no raw servo or register access.
 
-Rates a client is held to with `--rates default`. By default the rates are off, and only the last three rows hold: actions a part refused, the phrase cap and changing the phrases (see "Rates off, the default" above):
+Rates a client is held to with `--rates default`. By default the rates are off, and only the last four rows hold: actions a part refused, the phrase cap, changing the phrases and `agent.task` (see "Rates off, the default" above):
 
 | what | at most |
 |---|---|
@@ -1010,6 +1092,7 @@ Rates a client is held to with `--rates default`. By default the rates are off, 
 | actions a part refused | 20 a second, then the connection closes |
 | registered phrases | 16 a computer, across all its connections; each of 64 characters at most and 8 letters at least, so no short word or pair ("is a"; "ok lamp" too, at 6 letters: "okay lamp" passes). The floor is friction, not a guard: what keeps `hear` narrow is the owner's grant, this cap, the rate on changing them, and that only the registered phrase leaves the lamp |
 | changing the phrases | 6 a minute; the same phrases again cost nothing |
+| `agent.task` | 1 a minute and 20 a day (24 h) for a computer; held with the rates off too: "One task a minute and 20 a day from a computer." |
 
 The rates bound how often a computer asks, never what a move may do. The
 body bounds every move itself, whatever the rate:
@@ -1598,3 +1681,5 @@ Nine's, for the first builder (#3504, 12:24):
    schema still takes any short lowercase name, so a lamp with more is no
    SDK change.
 4. The script runtime of phase 3: WASM or QuickJS.
+
+The [developer kit product lifecycle](developer-kit-product.md) describes the shared developer setting, updater level 14 and failure recovery.

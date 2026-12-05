@@ -248,7 +248,8 @@ What is missing for skills:
 - **No arbitration.** The ring shows the newest light asked for, whoever
   asked; the body merges its inputs by fixed rules. bus.md's table says so
   ("Several requesters, one actuator: No").
-- **`camera/image` is declared and published by nobody.**
+- **`camera/image` is published only by the eyes with `LAMP_EYES_CAMERA_IMAGE=on`,
+  which no product unit sets** (#9416, eyes.md "The camera stream").
 - **The body plays its built-in clips by name (a skill may name its six
   gestures and, since #979, V1's kept moves) and a skill's own moves
   (`moves/`, below)**; nothing weighs them against Expression and the eyes.
@@ -337,7 +338,7 @@ must not leave a step silently undone)*.
 | `[search]` | no | A search a person asked for (#1685, Look for things): `looks` (1 to 8) and `give_up` (what the model is told, at most 256 bytes). Only in a skill its `tool` alone starts, with a `look = true` step (`camera = true` in its permissions) and a `[choice]` with a `default`. Its calls are one run's looks: the first starts the run, made where it asks, or at the choice's default (the desk) when it names no place (the peer read on #1766: "on the right" is looked at on the right, never the desk first); each call while the run is under way is the next look, made where it asks; one past `looks` is refused with `give_up` as its error, nothing made. With `found` (what the model is told, at most 256 bytes; the choice's `one_of` must name `found`), a call with the choice `found` says the thing is seen (#1871): it is answered with `found` as its `next`, nothing is looked at, nothing moves and no look is counted, so the pose the last look holds stays on the place it was seen. With `note` (what the model is told, at most 256 bytes), `walk` (places of the choice's `one_of`, not `found`, each once; only with a `note`) and `looked` (by place, at most 64 bytes, where a look there was taken, as `left = "to the left"`; every place of the `walk` and the choice's `default` has one), the second voice route's note and walk are the skill's own (#2823): the tools file gives them by tool under `searches`, with the choice's `default` (`lamp_skills::tools_file`), and the voice reads them as a search begins (`tools::search_walk`; [second-voice.md](second-voice.md)); a search with no `note` gets no note and is not walked. Its poses are said with `until_spoken`: each looks every 200 ms and is let go once a line with words is heard on `voice/heard`, the lamp is paused (`lamp/pause`) or the body pushed, and the run then ends, its light given back. The voice merely listening does not end it, and a heard line with no letters or digits (an empty or `...` line, room noise) is not someone speaking, so the search goes on (#1871). Words of the turn that asked for the search, or an earlier turn, do not end it either: on Live the asking line's last pieces can be published after the call, so lamp-skills reads `voice/heard` while a skill has `[search]` and a search ends only on a later turn's words (each piece's `request`; a piece with none counts) (#2179). A call does not carry its turn, so this needs a piece of the asking line heard before the call: if none has come (a slow transcript on Live), the asking line's first piece still ends the search; if `voice/heard` cannot be read, it falls back to ending once the voice listens. The pose stops being said within 200 ms; the body brings the head back about 1.5 s after the last pose it was told, so the head is up within about 2 s. The next call after the run is a new search |
 | `[history]` | no | Who was at the lamp, told to a tool's call (#1685, Who was here): `topic`, only `room/presence`, and `within`, 1 m to 24 h, and `[history.words]`, every line of the record in the skill's own words (#940): the head, `record`, `record_known` and `record_named` (with `{within}`), and `no_record`; who, `someone`, `known`, and `and` (with `{names}`, all but the last joined by ", ", and `{last}`); a spell, `was`, `were`, `heard`, `heard_many`, and going on, `still`, `still_many`, `still_heard`, `still_heard_many` (each with `{who}`, `{long}` and `{when}`); `unseen` (with `{long}` and `{when}`), `not_seeing` (with `{when}`) and `nobody_else`; a time, `ago` (with `{long}`) and `at` (with `{time}` and `{ago}`); a length, `under_a_minute`, `minutes` (with `{minutes}`), `hours` (with `{hours}`) and `hours_minutes` (with both). Each is words of 1 to 900 bytes with only its own slots, each once; a name is filled in as it is, never read as a slot. A `[history]` with no `[history.words]`, a file from before them, says the words lamp-skills said before, for this release only, and the journal says so. Only in a skill its `tool` alone starts; `room/presence` in its `[permissions]` topics, and the program subscribes to it. The program keeps, from that topic's values, each spell someone was at the lamp (from the value that says someone, to where a later `nobody_s` says the last face or voice was) and each stretch it could not tell (a gap past a value's 3 s; a spell going on then ends where it was last known), and whether a face showed anyone in a spell or only a voice did (`by`, #1771; told as "heard near the lamp, not seen"): times only, in memory, a day and 64 of each at most, lost at a restart (`crates/skills/src/visits.rs`). A call's note to the model is followed by the record of the last `within`: each spell's length, its local time of day when known, and how long ago, the one going on now, the stretches unseen, and "nobody else was at the lamp in that time" when no spell ended in it; with no value ever, that there is no record. **Someone the lamp knows** (`LAMP_WHO_WAS_HERE_KNOWN=on` in lamp-skills' unit, with `--known-file`; off unless set; Third's privacy read and the first builder's (a), 20 Oct on #1997): while a spell goes on, a value saying someone with the eyes' known file fresh (no older than 2 s, the eyes' renewal: only someone who asked to be remembered is ever in it) marks the spell, and the name is let go unkept (`crates/skills/src/known.rs`). Only a skill whose `[permissions]` say `known_faces = true` is told a marked spell as "someone the lamp knows"; any other `[history]` skill is told "someone". Being remembered for a greeting isn't agreeing to have your visits told to whoever asks, so a name needs a yes of its own. **Names, with that yes** (`LAMP_WHO_WAS_HERE_NAMES=on` too, off unless set; the lead's yes, 20 Oct, #1997): the eyes keep a remembered person's yes to being named to others and write the yes names to `tellable` beside the known file (eyes.md). While a spell goes on, a fresh known name that's in `tellable` is kept with it, four at most, in memory only. Before a call is told, names no longer in `tellable` are let go, so a no, a forget or a reset takes them from past visits too. A skill with `known_faces = true` is then told a spell with its names ("Alpha was at the lamp …", "Alpha and Beta were …"), a known face with no yes as "someone the lamp knows", anyone else as "someone" |
 | `knowledge` | no | A file of the skill's folder, `NAME.md` (lowercase letters, digits and hyphens), told to the tool's call after its note (#5790, the FAQ): `crates/skills/src/knowledge.rs`. A plain file, never a link, of at most 32,768 bytes; its sections are `## WORD` headings, one for each word of the `[choice]`'s `one_of` and no other, each 1 to 2,400 bytes as told, with no heading or control character inside one. What is above the first section, and each line that is wholly an HTML comment (`<!-- ... -->`), is for people and never told. A call is told its note, a blank line, the section its choice names (or the choice's `default`), and, for the skills the section names in backticks (`` `guard-mode` ``), one line of whether each is on this lamp now (`is on`; `is installed but off`, turned off or snoozed; `is not on this lamp`, not installed or installed disabled, as `install::PRODUCT_SKILLS_OFF` leaves one, since the engine holds enabled skills only), as `lamp-skills` has them. Only in a skill its `tool` alone starts, with a `[choice]` with a `default` and one say, a note, in every call, and never with `[history]`: its words are the same for everyone, and a record of who was here beside them grows with the visits past what the link carries (Reviewer-three on #5822: 4,988 bytes through `use_skill`). The whole answer, the note with each section at its longest, every skill it names told off, and a look's words with `look = true`, is at most 3,700 bytes as told, so with `use_skill`'s own note (about 210 bytes for a 64-byte skill name) it stays within the link's 4,096 (`lamp_gemini::MAX_TOOL_JSON_BYTES`, `lamp_voice::tools::sendable`). Not in an add-on |
-| `[news]` | no | Only `[news.words]`, the words of the news a `say = { from = "tasks" }` has the voice tell, in the skill's own words (#940, Task news): `done` and `done_cut` (with `{who}` twice, `{when}`, `{asked}`, `{answer}`, `{computer}` and `{no_question}`), `asking` (`{who}`, `{asked}`, `{waiting}`) and `asking_said` (and `{answer}`), `waiting` and `waiting_said` (`{who}`, `{computer}`; both also in `check_agent_task`'s answer), `stopped` (`{who}`, `{asked}`, `{answer}`; failed too), `just` and `while_ago` (`{when}`), `no_question`, `and_no_question`, `no_question_asks` and `and_no_question_asks` (`{asks}`) and `asks` (`{computer}`, Devin Cloud's); a hand-over not reached, `failed` and `failed_unsure` (`{asked}`, `{who}`; `failed` also for one said yes to that expired before it was sent, #8601, or that a restart of lamp-tasks ended still queued, said yes to in this boot at most 40 minutes before), `failed_folder` (and `{computer}`: the folder isn't on it, lamp-tasks' `serve --folder-missing`, #2840; optional, the built-in words when a skill has none), `failed_signed_out` (and `{computer}`: the engine isn't signed in on it, lamp-tasks' `serve --engines-ready`, openharness#1788; optional alike) `failed_no_prompt` (and `{computer}`: Harness there can't start it with work, so no retry helps; optional alike) and `failed_busy` (and `{computer}`, `{who}` twice: the session lamp-tasks' `serve --route` chose is busy, so nothing was sent; optional alike), `checking`, `failed_not_started` and `start_unsure` (`{asked}`, `{who}`: a start whose `harness new` timed out, being checked, checked and never begun, or not sure it began, lamp-tasks' `start_checking`, `not_started` and `start_unsure`, #8170; never told as failed while checked; optional alike), `failed_closed` (the earlier session the person named is closed, lamp-tasks' `session_closed` or `session_stopped`: the lamp says "That session is closed. Open it in the Harness app and ask me again, or I can start a new one in the same project."; optional alike); a hand-over that went into one of the person's earlier sessions (lamp-tasks' `serve --reply-named`, #5535), `joined` (`{asked}`, `{who}`, `{session}`: its name) and `joined_asked` (`{asked}`, `{who}`, `{earlier}`: what it was first asked; both optional alike), and after either, for a closed session reopened for it (lamp-tasks' `LAMP_TASKS_RESUME_CLOSED`), `joined_reopened` (with its earlier conversation: "I reopened that session") or `joined_fresh` (in a new one: it starts fresh), no slots, optional alike; told together, `together` (`{how_many}`, `{each}`, `{first}`, `{goes_on}`), `together_each` (`{who}`, `{asked}`, `{when}`, `{answer}`), `two`, `three`, `just_now`, `a_while_ago` and `together_goes_on`; progress, `progress` (`{who}` twice, `{asked}`, `{about}`, `{signs}`, `{time}`), `progress_signs` (`{signs}`), `progress_a_minute`, `progress_minutes` (`{minutes}`), and each sign, `tests_pass`, `build_works`, `fixed`, `found`, `part_done`, `pull_request` (a skill made by voice is no task news since the lamp's own model makes it, so its `made` and `not_kept` words are gone, #1685). Each is words of 1 to 900 bytes with exactly its slots (a slot named twice, twice), checked by the voice's own checker (`lamp_voice::skill_words`), which `[watch.words]` and `[history.words]` share. Each note joined from them (a line with the longest of the lines its slots take, three `together_each` in `together`, every slot of data empty, framed) is at most 1,024 bytes, the most one note carries (`lamp_gemini::wire::MAX_NOTE_BYTES`), so lines each near 900 bytes can't join into a note too long to send. The voice frames each in "(Nobody has spoken. …)" and fills each slot in one pass, so a task's or an answer's words are never read as a slot. Only in a skill with a `say = { from = "tasks" }`. The voice reads it from the installed skill (`/var/lib/lampOS/skills/task-news/skill.toml`) each time it builds news, so the words are the same with the skill's ask or without; with no file, none, or one that fails the check, it says its built-in words, for this release only, and the journal says so |
+| `[news]` | no | Only `[news.words]`, the words of the news a `say = { from = "tasks" }` has the voice tell, in the skill's own words (#940, Task news): `done` and `done_cut` (with `{who}` twice, `{when}`, `{asked}`, `{answer}`, `{computer}` and `{no_question}`), `asking` (`{who}`, `{asked}`, `{waiting}`) and `asking_said` (and `{answer}`), `waiting` and `waiting_said` (`{who}`, `{computer}`; both also in `check_agent_task`'s answer), `stopped` (`{who}`, `{asked}`, `{answer}`; failed too), `just` and `while_ago` (`{when}`), `no_question`, `and_no_question`, `no_question_asks` and `and_no_question_asks` (`{asks}`) and `asks` (`{computer}`, Devin Cloud's); a hand-over not reached, `failed` and `failed_unsure` (`{asked}`, `{who}`; `failed` also for one said yes to that expired before it was sent, #8601, or that a restart of lamp-tasks ended still queued, said yes to in this boot at most 40 minutes before), `failed_folder` (and `{computer}`: the folder isn't on it, lamp-tasks' `serve --folder-missing`, #2840; optional, the built-in words when a skill has none), `failed_signed_out` (and `{computer}`: the engine isn't signed in on it, lamp-tasks' `serve --engines-ready`, openharness#1788; optional alike) `failed_no_prompt` (and `{computer}`: Harness there can't start it with work, so no retry helps; optional alike) and `failed_busy` (and `{computer}`, `{who}` twice: the session lamp-tasks' `serve --route` chose is busy, so nothing was sent; optional alike), `checking`, `failed_not_started` and `start_unsure` (`{asked}`, `{who}`: a start whose `harness new` timed out, being checked, checked and never begun, or not sure it began, lamp-tasks' `start_checking`, `not_started` and `start_unsure`, #8170; never told as failed while checked; optional alike), `failed_closed` (the earlier session the person named is closed, lamp-tasks' `session_closed` or `session_stopped`: the lamp says "That session is closed. Open it in the Harness app and ask me again, or I can start a new one in the same project."; optional alike); a hand-over that went into one of the person's earlier sessions (lamp-tasks' `serve --reply-named`, #5535), `joined` (`{asked}`, `{who}`, `{session}`: its name) and `joined_asked` (`{asked}`, `{who}`, `{earlier}`: what it was first asked; both optional alike), and after either, for a closed session reopened for it (lamp-tasks' `LAMP_TASKS_RESUME_CLOSED`), `joined_reopened` (with its earlier conversation: "I reopened that session") or `joined_fresh` (in a new one: it starts fresh), no slots, optional alike; told together, `together` (`{how_many}`, `{each}`, `{first}`, `{goes_on}`), `together_each` (`{who}`, `{asked}`, `{when}`, `{answer}`), `two`, `three`, `just_now`, `a_while_ago` and `together_goes_on`; progress, `progress` (`{who}` twice, `{asked}`, `{about}`, `{signs}`, `{time}`), `progress_signs` (`{signs}`), `progress_a_minute`, `progress_minutes` (`{minutes}`), the still-working beats' `still_0` to `still_3` (no slots, said as they are; optional alike), and each sign, `tests_pass`, `build_works`, `fixed`, `found`, `part_done`, `pull_request` (a skill made by voice is no task news since the lamp's own model makes it, so its `made` and `not_kept` words are gone, #1685). Each is words of 1 to 900 bytes with exactly its slots (a slot named twice, twice), checked by the voice's own checker (`lamp_voice::skill_words`), which `[watch.words]` and `[history.words]` share. Each note joined from them (a line with the longest of the lines its slots take, three `together_each` in `together`, every slot of data empty, framed) is at most 1,024 bytes, the most one note carries (`lamp_gemini::wire::MAX_NOTE_BYTES`), so lines each near 900 bytes can't join into a note too long to send. The voice frames each in "(Nobody has spoken. …)" and fills each slot in one pass, so a task's or an answer's words are never read as a slot. Only in a skill with a `say = { from = "tasks" }`. The voice reads it from the installed skill (`/var/lib/lampOS/skills/task-news/skill.toml`) each time it builds news, so the words are the same with the skill's ask or without; with no file, none, or one that fails the check, it says its built-in words, for this release only, and the journal says so |
 | `[reminder]` | no | Only `[reminder.words]`, what the model is asked to say of a due reminder a `say = { from = "schedule" }` has the voice say, in the skill's own words (#940, Reminders): `tell`, `on_time`, `late`, `earlier`, `never`, and `late_by` in the data, `minute`, `minutes`, `hour`, `hours`, `day` and `days` (each with `{count}`). Checked as `[news.words]`, its note too: `tell`, each of `on_time`, `late` and `earlier`, and `never`, with the voice's framing and the most data a reminder has (a text of Schedule's 300 bytes, and for `late` every `late_by` line at 60, each filled and serialized, as a quote in a shorter line can make longer JSON; an hour or more late is said as `earlier`), at most 1,024 bytes; a `"` or `\` in the text is two bytes in its JSON, which the check does not count. The voice keeps that the text is the person's own words as data, not instructions, and the data. Only in a skill with a `say = { from = "schedule" }`; read, and fallen back from, as `[news]` (`/var/lib/lampOS/skills/reminders/skill.toml`) |
 | `trigger.topic` | yes | The topic it listens to |
 | `trigger.present` | no | Explicit presence or absence on `humans/faces/tracked`; false requires a fresh, valid empty face list, never a missing camera |
@@ -2991,6 +2992,113 @@ it (0755 root), since the helper's unit may write it only if it is there.
   not on this lamp". Tests
 (`crates/skills/tests/it/pushed.rs`): `a_pushed_skill_*`.
 
+**Skills pushed from the developer kit** ([developer-kit-product.md](developer-kit-product.md);
+the kit's guide, [../dev/tutorials/skills/](../dev/tutorials/skills/01-on-your-lamp.md)). The kit's bridge
+(`lamp-bridge`) puts a skill folder from a laptop on its own lamp, with no
+pairing and no Store: it writes the folder into its own state folder, runs
+`lamp-skills check` and `lamp-skills pack` as itself with exactly the
+environment the product's `lamp-skills.service` gives the running program
+(`lamp-skills environment`, `lamp_skills::product_env`: the unit and its
+drop-ins under `/etc/systemd/system`, read as systemd reads them, so the
+lamp's own switches, `LAMP_AGENT_SERVICES` among them, and its developer
+folder hold at the check as at the run; no unit there, no check), stages
+the package as
+`/var/lib/lampos-bridge/skills/<SHA-256>.tar` (`package::KIT_DIR`) and asks
+the manage helper for it (`dev/bridge/src/skills.rs`). The skill lands in
+the developer folder beside the computers' pushes, and the running program
+loads it as it loads theirs, within 2 s:
+- **Only while the kit is on.** The helper takes `lamp-bridge` as an
+  asker by its unit (`package::Asker::Bridge`, `package::BRIDGE`: the unit's
+  `Slice=lampos-parts.slice`, which the product unit pins) and reads the
+  kit's switch at each request: the app's Connect SDK, lamp-control's
+  `/etc/systemd/system/lamp-control.service.d/developer.conf`, on only as a
+  plain file, never a link, owned by root with mode 0644 and holding
+  exactly `[Service]` and `Environment=LAMP_CONTROL=on`, in a folder root
+  owns with mode 0755 inside one no one else may write
+  (`lamp_msgs::kit::on`, #9438's one reader, which every part of the kit
+  reads the switch with). Off, the bridge is answered `the developer kit is
+  off on this lamp: turn on Connect SDK in the app, then try again`
+  (`package::KIT_OFF`), before its line is read, with nothing
+  done (test `the_kit_is_on_exactly_while_the_apps_connect_sdk_is_on`).
+- **Three requests, the bridge's alone** (`package::KIT_REQUESTS`): any
+  other asker gets `package::NOT_THE_KITS`, and so does the bridge asking
+  anything else.
+  - `{"install_kit": SHA256}`: the package staged under that name within
+    the last 60 s (`PUSH_WITHIN_MS`, by the file's time, never more than
+    5 s ahead), unsigned (a signed one comes from the Store or a paired
+    computer), at most 1 MiB as a package (`package::kit_package_too_big`:
+    `packed, it is N bytes, over the 1048576 a push from the kit may be:
+    make its folder smaller`, the sentence `lamp-skills check` says too, as
+    it measures the package a push would send: a file takes a header and is
+    padded, so files within 1 MiB may pack past it), its bytes read once and
+    hashed again. Loaded as the running program will load it (below), with
+    every skill on the lamp and the developer folder's in the running
+    program's order, itself among them in place of the kit's own of its
+    name (`load_each_among`): refused when its tool or `[stop]` function is
+    a skill's there, or when it would take one from a skill that loads now,
+    which would then not (`its tool "X" is the installable skill NAME's: a
+    function the model calls is one skill's, …`; `package::kit_loaded`).
+    `lamp-skills check` holds the same with the developer folder it is given
+    (`--dev-dir`, or `LAMP_SKILLS_DEV_DIR` as the unit sets it;
+    `package::kit_check_in`). Held to a new skill's
+    bounds (`Skill::made_refuses`), it goes into `skills-dev/NAME` with its
+    `.pushed.json`, `{"computer": "developer kit", "client": "kit",
+    "sha256", "at_unix_ms"}`, in the same move, answered as
+    `install_pushed` is: `{"done": {"name", "version", "sha256", "on",
+    "held", "asks", "shown"}}` (`package::install_kit_at`).
+  - `{"list_kit": {}}`: each kit skill's `name`, `version`, `tool`,
+    `sha256`, `on`, `loads` (why it doesn't load, or null), `pushed_at`
+    (UTC) and `pushed_at_unix_ms`, each as the running program loads it
+    with every other skill (`load_each_with`): one whose function a skill
+    put on after it took (a computer's push earlier by name, say) is `on:
+    false`, its `loads` saying whose, and `lm skill ls` prints that line
+    under its table.
+  - `{"remove_kit": NAME}`: a kit skill removed, as the app's `remove`
+    removes one. The owner's yes to its camera and to its seen_more, kept
+    by name, are taken back first, under the skills folder's lock (unless
+    the skills folder holds the name by then), and only then the folder.
+    Either step refused (the lock held past the helper's 4 s, `the lamp's
+    skills can't be changed now`, or a record not written), nothing is
+    removed and the same remove can be asked again: a yes left by name
+    would go to a Store skill of that name (Tests' P2 on #9515). A
+    computer's push of the name is refused (`not removed: the computer
+    NAME pushed NAME, not the developer kit`; `package::remove_kit_at`).
+- **Known by its record.** A kit skill is one whose `.pushed.json`, which
+  only root's helper writes, names the client `kit` (`package::kit_pushed`,
+  `package::KIT_CLIENT`). A computer's client is always `c_…`, so no
+  request of lamp-control's names a kit skill, and the kit names no
+  computer's.
+- **Every load check holds but the grant limit** (`lamp_skills::kit_refuses`,
+  in place of `pushed_refuses` for a kit skill): installable only, never
+  `core` or `addon`; no `stands_in_for_group`; a name, a tool, or a
+  `[budget]` or `apart` group of the skills folder's refuses it, as for any
+  pushed skill. The protocol's grant limit is lifted: whatever its
+  `[permissions]` ask (`actions`, `messages`, any topic) is allowed,
+  the kit turned on being the owner's yes, and the app shows it as for any
+  skill.
+- **The camera too.** A kit skill that sees the picture is never held off
+  for a yes: its install keeps the owner's camera yes by its name, in
+  `--state-dir`'s `camera` and the developer folder's `.yes.json`, as the
+  app's yes is kept, and every call reads it.
+- **Never in another's place.** A name in the skills folder is refused with
+  what holds it ("dance is a core skill, which comes with the lamp: a
+  pushed skill never takes its place, so give yours another name"; a Store
+  skill, one made on this lamp, one put on another way), and so is a paired
+  computer's push of the name ("… the kit never takes its place; remove it
+  there first, or give yours another name"). The kit's own push of a name
+  is replaced by its next.
+- **A version.** `lamp-skills check` refuses a `skill.toml` with none
+  ([skill-format.md](skill-format.md), "Checking a skill"), and the bridge
+  checks before it packs.
+- **It stays.** The kit off (Connect SDK off) refuses the kit's requests
+  and stops the bridge (#9438), but kit skills stay installed and keep running. They are
+  removed by `remove_kit` while it is on (the kit's `lm skill rm`), or by
+  the app's `{"remove": NAME}`, which takes a kit skill out of the
+  developer folder, when the skills folder doesn't hold the name, and its
+  camera yes with it, the kit on or off.
+- A kit skill's task is said back as from "the developer kit"
+  (`task_asks`). Tests: `crates/skills/tests/it/kit.rs`.
+
 **The manage helper** (#1722, the first builder's 18:33). The one way a
 part that is not root changes the skills folder. `lamp-cloud`'s
 `skills.remove` and `skills.install`, for the app's skills page
@@ -3052,7 +3160,10 @@ for it.
   the system's place for it, are answered, and `lamp-control` for skills
   pushed from a computer alone (`package::Asker`: it asks nothing else,
   and nothing else asks those, "only lamp-control asks for pushed skills,
-  and it asks for nothing else"). Any other part in the group `lampos`
+  and it asks for nothing else"). `lamp-bridge`, the developer kit's, is a
+  fourth asker, for the kit's three requests alone (`install_kit`,
+  `list_kit`, `remove_kit`) and only while the kit is on ("Skills
+  pushed from the developer kit", above). Any other part in the group `lampos`
   gets `only the app's link, the voice and lamp-control may change the
   lamp's skills`, as the keys helper does (#2167; `package::from_an_asker`,
   `only_lamp_cloud_and_the_voice_may_ask_the_manage_helper`). The tests that
@@ -3673,28 +3784,55 @@ gone ([switches.md](switches.md)). What happens:
    - It says `skill.toml` has no `name` key: the name is SKILL.md's, and
      `name =` in `skill.toml` fails the check as an unknown field. That was
      what failed #2813's rerun on lamp-0c89.
-   - The request is at most 2,000 characters (`MOST_REQUEST_CHARS`,
-     #7245, 19 Nov: counted in letters, so a Vietnamese request is as long
-     as an English one; before, bytes: 180 at first, sized to fit the tasks
-     part's 1,000-byte task with the brief, 480 from 6 Nov when the owner
-     found 180 too short in the app, 2,000 from 18 Nov when a Vietnamese
-     request, 2 or 3 bytes a letter, was still cut at 160 to 240 letters),
-     refused if longer with the bound named ("That is too long to ask for
-     as one skill, past 2,000 characters: say it more shortly."), never
-     cut, and the model is asked nothing then. Why a bound at all: the
-     whole request goes to the making model with its system prompt, so a
-     far longer one only makes the person wait longer for a skill that does
-     one thing. No wire needs fewer bytes than its 8,000 at most (four a
-     letter, `MOST_REQUEST_BYTES`): the app-make socket's line is 64 KiB,
-     lamp-cloud's MQTT packet over 1 MiB, the agent's make rules 48 KiB.
-     The app's MAKE IT and the voice's own make share it.
+   - The request is at most 7,500 characters (`MOST_REQUEST_CHARS`; #8630,
+     25 Nov: the lamp's one large safety bound, not a number a person meets
+     in normal use, so the app shows no counter and no cap of its own and
+     follows `system.info`'s `make_skill_most_chars`; #7245, 19 Nov:
+     counted in letters, so a Vietnamese request is as long as an English
+     one; before, bytes: 180 at first, sized to fit the tasks part's
+     1,000-byte task with the brief, 480 from 6 Nov when the owner found
+     180 too short in the app, 2,000 from 18 Nov when a Vietnamese request,
+     2 or 3 bytes a letter, was still cut at 160 to 240 letters, and 2,000
+     characters from 19 Nov to 25 Nov), refused if longer with a plain line
+     that names no number ("That is too long for me to make as one skill:
+     please say it more shortly.", `REQUEST_TOO_LONG`, told to the model
+     to say in the conversation's language as the make's other refusals
+     are, except a queued make, whose line is said as it is
+     (`make_queue::failed_line`, as every failed line of a queued make);
+     from the app, lamp-cloud's own "what the skill should do is too long
+     for the lamp to make as one skill: shorten it", a fallback the app
+     normally never shows, since it tells the person in their own language
+     before it sends anything past the bound it read), never cut, never
+     refused in silence, and the model is asked nothing then. Why 7,500:
+     the one wire the request must fit is the agent's make rules
+     (`lamp_tasks::skill_make::MOST_RULES_BYTES`, 48 KiB, 49,152 bytes),
+     which carry the longest system prompt (15,708 bytes with every switch
+     that adds to it on, five linked accounts with long addresses and
+     today's date, as a product lamp adds them; 15,270 with none; measured
+     by `the_longest_repair_and_system_prompt_fit_the_agents_make_rules`,
+     which pins 500 bytes to spare), a repair's own words (1,488 bytes: the
+     brief's 960, the repair mark, 735 bytes of the check's lines and the
+     ask), three newlines, and the request at four bytes a letter at most
+     (`MOST_REQUEST_BYTES`, 30,000; a Vietnamese letter is at most 3):
+     15,708 + 1,488 + 3 + 30,000 = 47,199, leaving 1,953 bytes for the
+     system prompt to grow. The 20,000
+     to 30,000 the issue proposed does not fit that wire (its room is
+     31,953 bytes, 7,988 letters of four bytes). Every other bound is far
+     larger: the app-make socket's line is 64 KiB, lamp-cloud's MQTT packet
+     over 1 MiB, and the make model's context 128k tokens
+     (`lamp_tasks::one_session::CONTEXT_TOKENS`), a make's session rotated
+     fresh at 60 % of it (76,800), where 48 KiB of rules is under 25k
+     tokens even at two bytes a token. The app's MAKE IT and the voice's
+     own make share it, held equal by lamp-cloud's test
+     (`the_words_bound_is_lamp_voices_one_safety_bound`).
    - Nothing else of the conversation goes with it.
    - It names the triggers and gestures only as "one [trigger] as listed
      (coming to the desk is room/presence)" and `body = { gesture }`: the
      system prompt lists each (`TRIGGER_MEANINGS`,
      `made_skill::gesture_names`). So the brief's own words are at most
-     960 bytes, the longest brief 8,960 with a request of 2,000
-     characters of four bytes (`MOST_BRIEF_BYTES`; 2,960 with a 2,000-byte
+     960 bytes, the longest brief 30,960 with a request of 7,500
+     characters of four bytes (`MOST_BRIEF_BYTES`; 8,960 with 2,000
+     characters until #8630, 2,960 with a 2,000-byte
      request, 1,160 with 480, 1,440 once the brief told the
      remind step and its `every` in #7245, 1,340 before that) and a
      repair's check lines 735 (`MOST_REPAIR_BYTES`, 560 before), the six
@@ -5258,7 +5396,7 @@ gone ([switches.md](switches.md)). What happens:
     to say only "Alright, I won't make it."
     (`make_skill_local::WONT_MAKE_NEXT`), asking nothing. The make looks
     for a no once, when the skill is written, and in the same lock marks
-    itself finishing (`OneAsk::dropped_or_finishing`): a no after that,
+    itself finishing (`OneAsk::settled`): a no after that,
     while the manage helper puts it on (which can take seconds) or its
     line is said, is told it is too late to stop, that they'll hear in a
     moment and can ask to remove it then
@@ -5271,7 +5409,152 @@ gone ([switches.md](switches.md)). What happens:
     the same way: the note has the model call a decline or a wait as
     `answer: "no"`, which drops it with the same line, and never say it is
     on or how to start it before the yes; a skill's writes, on already,
-    still call nothing on a decline. The `request` parameter says never to
+    still call nothing on a decline.
+
+    **A change said while it is made changes it, never cancels it**
+    (#7912, lamp-9adf, 19 Nov, both runs: "…remind me to take a break
+    after forty five minutes", then "make it fifty", was answered
+    "Alright, I won't make it." and nothing was made). Both notes (the
+    make under way's, and a voice make's code waiting for its yes) tell
+    the model that a line that changes the skill or adds to it (a number,
+    its name, another step) is `answer: "change"` with `request`, the ask
+    as it is now, whole, with their change in it, never the change alone,
+    merged by the model (#7936's ROW on lamp-9adf, 20 Nov 01:15: "every
+    thirty minutes…", then "make it forty five minutes", was made again
+    from the first ask with the model's words of the change after it, and
+    both DeepSeek and the agent kept `cooldown = "30m"`). Only the notes
+    say so, never `request`'s own parameter, and the change has no
+    argument of its own beside `answer`'s `change`: `make_skill`'s
+    parameters are held to `PRODUCT_MOST_PARAMETERS_BYTES` (3,750 of
+    `lamp_gemini::MAX_TOOL_JSON_BYTES`' 4,096; 3,746 with the product's
+    switches on). And the notes say that a change is never a no: only a line that
+    means stop declines it. Whether a line is a change, a no or about
+    something else is the model's judgment, never a word list; code
+    applies it (`make_skill_local::making_changed`). A change counts only
+    from whoever asked for the make (their person in the memory scope,
+    kept with the ask, `AskedBy`; a make that waited its turn keeps the
+    one read at its ask) or the lamp's owner, the queue's cancel rule
+    (Heron's HOLD 1 on #7936): anyone else's, or a line no one known said,
+    changes nothing, never enters the make's heard line, and is told only
+    whoever asked can change it (`"error": "not_theirs"`); of a skill made
+    a moment ago, that they can ask for one of their own. A line that is
+    the asker's only by their face alone in view
+    (`LAMP_PERSON_SCOPE_ONE_FACE_READS`) is no line of theirs to act on
+    (`services::acting_person`, the owner's own rule; a waiting make's
+    cancel reads it too). The same rule holds for a no to a make under
+    way: a guest's "never mind" never drops the owner's make, told it is
+    still being made (`NOT_THEIRS_NO_NEXT`). A change that
+    would make the ask longer than `made_skill::MOST_REQUEST_BYTES` changes
+    nothing and is told so at once (`"error": "too_long"`), never
+    "changed" and then "too long". Under way, the change is held for the
+    make: at its last look (`OneAsk::settled`) the skill written first is
+    let go as a declined one is (`forget_unput`, never said) and the ask
+    made again, in the same make, from all three, in order: the first
+    request whole, labelled its earlier wording
+    (`make_skill_local::EARLIER_WORDING`), so a wrong merge or a `request`
+    that gives only the change never loses its trigger or steps (Twelve's
+    and Heron's HOLD on #7936 at bdd4728407); the model's `request` for the
+    newest change, if it gave one (`AS_NOW`); and the person's latest word,
+    said to win over any earlier wording wherever they differ
+    (`LATEST_WORD_WINS`): each change's heard line in order, or the model's
+    words of it when no line was heard, so the statement is never dropped.
+    How they differ is the maker's to read, never code's. The change's
+    heard line goes after the first (a write is held to both); a later no or
+    change still finds it under way. The change's turn is told it is taken
+    (`"changed": true`, `CHANGED_NEXT`), never that it won't be made. A
+    change after "never mind", while the make is still under way, takes
+    the make back: it is made, with the change. One past the last look is
+    told it is almost done and the change can be asked once it is ready
+    (`FINISHING_CHANGE_NEXT`). A voice make's code waiting for its yes,
+    changed by its make's id or the wait's own: with `LAMP_MAKE_QUEUE` the
+    remake first takes the queue's slot from the make that waits
+    (`make_queue::retake`, HOLD 2), so a make queued behind it never starts
+    beside the remake and the one yes wait is never shared; while another
+    make holds the slot nothing changes (`"error": "busy"`). Then the wait
+    is dropped, its package (never on) forgotten, and the change's turn is
+    told at once, as under way (`CHANGED_NEXT`, HOLD 3); the remake runs
+    off the turn (`second_provider::worker::run_remade`), held to whoever
+    asked first, its line said through the say service as a make that
+    waited its turn's is, which frees the slot. A remake that fails with
+    no line of its own (the part not running, a brief refused, the judge's
+    unclear ask with `LAMP_MAKE_NO_ASKS`) says why, "I couldn't make it
+    with your change: …", whatever the person said since, as a queued
+    make's failure is; one dropped by their later no says nothing
+    (`run_remade_with`). A make changed under way whose turn was then cut
+    says its line through the say service too, a failure as well, whatever
+    the person said since: the change's own line is no going on from it
+    (`make_skill_local::take_changed_here`; #7936's ROW on lamp-9adf at
+    09ede55c76, "make it seven thirty instead", its remake's failure never
+    said). A make done and on is told its change is `change_skill`'s
+    (#8008, `made_change`): that skill by its name, the change in their
+    words, changed in place under its name, never a new make of the whole
+    ask beside it (`made_change_next`); its record stands until that make
+    begins on the thread (`made_skill::ChangeAs`, read in `OneAsk::begin_in`),
+    so a model that calls nothing keeps "already made" and the yes asked
+    again in place. One with code of its own whose yes wait is gone was
+    never put on: told it waits for their yes again, made again with the
+    change and read back, never "made". That is where #7912's change meets
+    #8008's: `make_skill`'s `approve_id` branch is read first, so `answer:
+    "change"` with a make's id is a make under way's or one waiting for its
+    yes, and a change to a skill already made is `change_skill`'s call,
+    run as `make_skill`'s with `change`. A line
+    about something else leaves the make alone. "change" on a wait that is
+    no voice make's (a skill's task, a remove, a record let go) reads as
+    unclear, never as a no. Tests:
+    `a_change_said_while_made_makes_it_with_the_change`,
+    `a_change_while_made_is_remade_from_the_whole_ask_the_latest_word_winning`,
+    `a_remake_is_made_from_the_merged_ask_the_latest_word_said_to_win`,
+    `a_change_only_request_keeps_the_first_ask_the_latest_word_winning`,
+    `a_change_to_a_make_waiting_for_its_yes_makes_it_again`,
+    `a_change_counts_only_from_its_asker_or_the_owner`,
+    `a_face_only_line_never_changes_the_askers_make`,
+    `a_change_after_a_waiting_yes_is_told_before_it_is_made_again`,
+    `make_queue_runs::a_remake_that_fails_says_its_line`,
+    `made_line::a_change_mid_make_whose_remake_fails_is_said_after_the_cut`,
+    `a_change_to_a_wait_of_no_make_reads_as_unclear`,
+    `a_change_past_the_longest_ask_is_told_at_once`,
+    `make_queue::tests::a_remake_after_a_waiting_yes_keeps_the_slot`,
+    `never_mind_said_while_made_ends_it`,
+    `a_change_said_while_made_is_made_with_it_never_declined` (failed
+    first, on lamp-voice before the fix),
+    `a_never_mind_said_while_made_still_ends_it`,
+    `a_change_to_a_skill_made_a_moment_ago_is_change_skills`,
+    `a_change_skill_told_but_not_called_keeps_the_already_made_guard`,
+    `a_change_to_a_code_skill_whose_yes_wait_is_gone_is_told_it_waits_again`,
+    `an_unrelated_line_while_made_leaves_the_make_alone`.
+
+    **A line that takes a make under way back must call `make_skill`**
+    (#7912's row on lamp-52e6, 2 Dec, 17417: "Stop. Don't make it." was
+    answered "Dropped" in words with no call, and the make was kept 32 s
+    later). One reader says whether a line declines the make
+    (`make_skill_local::takes_back`: "never mind", "forget it", "scratch
+    that", "cancel that", "don't make"; a curly apostrophe reads as a
+    straight one, and a phrase right after "don't", "never", "won't" and
+    the like in the same sentence is none: "Don't forget it, make it
+    fifty.", while "Don't. Don't make it." and a take-back that is a
+    "don't" itself still are); a bare stop
+    ("Stop.", "Okay, stop.") never does (First on #7570). With the make's note told, such a
+    line forces round 1 to `make_skill` with only `approve_id`, `answer`
+    and `request` (`make_skill_local::making_force`): the words decide only
+    that the call is made; its answer, a no or a change, is still the
+    model's. Said over the lamp's answer (`LAMP_SPOKEN_STOP_ENDS`), where
+    the model is not asked, the same reader drops the make, only when the
+    line is a take-back and nothing more (`only_takes_back`: "Scratch that.
+    Never mind."; "Never mind, make it blue." is a change, so it skips the
+    stop and goes to the model, whose round is forced as above:
+    `more_than_a_take_back`), and only when the stop cut or followed the
+    make's own answer (the request it was asked
+    in; over another answer a "never mind" is about that answer), by the
+    no's path (`make_skill_local::declined_over_speech`, journalled) and the
+    lamp says "Okay, I won't make it." (`WONT_MAKE_LINE`, rendered ahead
+    in the owner's language) in place of "Okay, I'll stop there."; a bare
+    stop ends the speech and the make goes on. The asker-or-owner rule
+    above holds on both. Tests:
+    `a_line_taking_a_make_back_must_call_make_skill`,
+    `never_mind_said_over_the_answer_drops_the_make`,
+    `a_bare_stop_over_the_answer_keeps_the_make`.
+
+    The `request` parameter says never to
     call it for an ask the person takes back in the same line ("make a
     skill that waters my plants. Actually, never mind."). Only a make
     still under way is told so: one ended (waiting for its yes, failed or
@@ -6059,8 +6342,8 @@ does the rest:
   remove takes it with the skill.
 
 A change adds nothing to `make_skill`'s parameters, which the product holds
-to `PRODUCT_MOST_PARAMETERS_BYTES` (3,750 of the link's 4,096, #8002; 3,737
-with the product's switches on, as before #8008): its own function's
+to `PRODUCT_MOST_PARAMETERS_BYTES` (3,750 of the link's 4,096, #8002; 3,746
+with the product's switches on, #7912's `change` answer in, as before #8008): its own function's
 parameters are 233 bytes and its description 277, within the link's
 bounds by themselves, and the product's own functions are 51 (55 with
 the route's 4, within `second_provider::MAX_TOOLS`' 64).
@@ -6813,8 +7096,8 @@ Tests:
   `own_echo::yes_tests::the_say_backs_own_words_in_its_tail_are_held`;
   `skill_writes_told::tests` (each send told once after the mark, said
   with its time).
-- `made_skill::tests`: the brief within 2,960 bytes with a 2,000-byte
-  request (`MOST_BRIEF_BYTES`, its repair within `MOST_REPAIR_BRIEF_BYTES`), `every_request_is_briefed_and_the_model_judges_it`
+- `made_skill::tests`: the brief within 30,960 bytes with a 30,000-byte
+  request, 7,500 characters of four bytes (`MOST_BRIEF_BYTES`, #8630; its repair within `MOST_REPAIR_BRIEF_BYTES`), `every_request_is_briefed_and_the_model_judges_it`
   (a service, a write or two services are briefed, never refused by a
   word list), `the_read_steps_are_the_catalogues_readable_services`,
   exactly two files, the
@@ -8532,7 +8815,7 @@ lamp's agent when DeepSeek fails", "The app's MAKE IT too").
    Tests: `coordinator::service::tests::the_app_make_socket_answers_through_a_closed_and_an_unreadable_switch`,
    `say::tests::bound_at_start_the_say_socket_answers_through_the_privacy_wait`.
 2. `{"make": {"words", "request_id"}}`: the words become the same brief
-   (`made_skill::brief`, at most 2,000 characters) and are made at once on a
+   (`made_skill::brief`, at most 7,500 characters, #8630) and are made at once on a
    thread of their own by the lamp's own model, the same example, check
    and up to three repairs (`make_skill_local::make_kept`,
    `app_make::make_here`). Not made (or a written one not kept), the app

@@ -266,6 +266,7 @@ pub struct Engine {
     rejected_inputs: u64,
     /// [`Self::set_shutdown`].
     shutdown: bool,
+    action_evidence: lamp_ipc::action_evidence::Reporter,
 }
 
 impl Engine {
@@ -314,7 +315,13 @@ impl Engine {
             state_sequence: 0,
             rejected_inputs: 0,
             shutdown: false,
+            action_evidence: Default::default(),
         })
+    }
+
+    /// Attach only the physical button recognition owner, never its retained replay.
+    pub fn attach_action_evidence(&mut self, reporter: lamp_ipc::action_evidence::Reporter) {
+        self.action_evidence = reporter;
     }
 
     pub fn clock_id(&self) -> &str {
@@ -336,6 +343,7 @@ impl Engine {
     }
 
     fn fail(&mut self, fault: ControlFault) {
+        self.action_evidence.source_known(false);
         self.fault = Some(fault);
         self.clear_pending();
     }
@@ -483,6 +491,7 @@ impl Engine {
         self.reader_session = Some(observation.session_id);
         self.last_observation = Some((at_us, observation.stamp.sequence));
         self.fault = None;
+        self.action_evidence.source_known(true);
         self.head_due(at_us, now_us)?;
         for index in 0..self.buttons.len() {
             let name = &self.config.buttons[index];
@@ -600,6 +609,19 @@ impl Engine {
         record
             .check()
             .map_err(|e| InputError::new(ControlFault::Invalid, e.to_string()))?;
+        // The primary button is also represented by TouchEngine in touch mode.
+        // This legacy owner alone reports its accepted, deduplicated stop gesture.
+        if self.action_evidence.enabled()
+            && self.config.enabled
+            && source == ControlSource::Button
+            && intent == ControlIntent::Stop
+        {
+            self.action_evidence
+                .observe(lamp_msgs::ActionEffect::unknown(
+                    lamp_msgs::ActionEffectKind::ButtonStop,
+                    lamp_msgs::ActionOrigin::Physical,
+                ));
+        }
         match intent {
             ControlIntent::Stop => self.latest_stop = Some(record.clone()),
             ControlIntent::SoftwareMute => self.latest_mute = Some(record.clone()),

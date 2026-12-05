@@ -67,6 +67,9 @@
   #resting { position: fixed; left: 50%; bottom: 52px; transform: translateX(-50%); z-index: 800; background: var(--panel); color: var(--soft); border: 1px solid var(--line); border-radius: 14px; padding: 6px 14px; font: 13px system-ui, sans-serif; pointer-events: none; }
   body.nodev #resting { bottom: 40px; }
   #loading.done { opacity: 0; }
+  #loading.nowebgl { padding: 0 24px; text-align: center; color: var(--text, #e9e4dc); }
+  #loading.nowebgl #loadingtext { max-width: 560px; line-height: 1.5; }
+  #loading.nowebgl .bar { display: none; }
   #loading .bar { width: min(260px, 60%); height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
   #loading .bar > i { display: block; height: 100%; width: 0; background: var(--accent, #e0902f); transition: width .2s; }
   /* The developer panel (every control of the page, drawn from the SDK's table) can be put away: the lamp alone fills the window. */
@@ -177,6 +180,14 @@ const { lightSpot, pickSpot, pickHead, ripple, renderer, scene, camera, controls
   model,
   loadLamp: () => retrying((n) => new GLTFLoader().loadAsync(withToken('/lamp.glb') + (n ? `&again=${n}` : ''), loadingProgress), { wait, said: (error) => lost('the lamp model', error) }),
   loadGhost: () => new GLTFLoader().loadAsync(withToken('/lamp.glb')).catch(() => null),
+}).catch((error) => {
+  // No WebGL in this browser: say so where the lamp would be, and stop (nothing below can draw).
+  if (error?.noWebgl) {
+    document.getElementById('loadingtext').textContent = error.message;
+    document.getElementById('loading').classList.add('nowebgl');
+    status.textContent = 'no 3D view: WebGL is off or missing in this browser'; status.style.color = '#d9534f';
+  }
+  throw error;
 });
 {
   const loading = document.getElementById('loading');
@@ -229,8 +240,10 @@ const showServoReach = (name) => {
   row.notyet.style.display = limit?.pose ? 'block' : 'none';
   if (own) {
     const at = (deg) => `${((Math.max(-180, Math.min(180, deg)) + 180) / 360) * 100}%`;
-    row.band.style.left = at(own.min);
-    row.band.style.width = `calc(${at(own.max)} - ${at(own.min)})`;
+    // The band is what this joint may take now: the body's reach, cut to the map's where the map says one (the numbers under it).
+    const [lo, hi] = allowedNow(name) ?? [own.min, own.max];
+    row.band.style.left = at(lo);
+    row.band.style.width = `calc(${at(hi)} - ${at(lo)})`;
     if (limit.pose) {
       // From the stand away from the fold: up to the slider's end for a joint that counts up from its fold, down to its start for one that counts down.
       const [from, to] = limit.pose.stand >= 0 ? [limit.pose.stand, 180] : [-180, limit.pose.stand];
@@ -260,7 +273,8 @@ for (const name of model.chain) {
   // The thumb cannot enter the shaded part: whatever moves it (a drag, an arrow key, a typed value) is held inside what the reach map
   // allows this joint now, here and again at the server (the second wall).
   const held = () => {
-    const kept = clampToRange(Number(slider.value), reachNow?.ranges?.[name]);
+    // Held only where the map says a range (cut to the body's reach); without one the page only warns, as before.
+    const kept = clampToRange(Number(slider.value), Array.isArray(reachNow?.ranges?.[name]) ? allowedNow(name) : null);
     if (kept !== Number(slider.value)) slider.value = kept;
     return kept;
   };
@@ -518,6 +532,18 @@ function clampToRange(value, range) {
 // What the reach map allows a joint now: said under its slider, and the slider's track shaded outside it. The slider runs
 // -180..180 and its thumb stays a little inside the track at the ends, so the shading is a close guide, not exact to a pixel.
 let reachNow = null;
+// The base's yaw and the head's roll: the map judges them from its turn runs, and only at a pose inside it.
+const TURNS = ['yaw', 'roll'];
+// What a joint may take now: the reach the body enforces for this page (`get body`), cut to what the reach map allows at this pose.
+// Either alone where the other says nothing; null where they do not meet.
+function allowedNow(name) {
+  const own = bodyReach?.reachOf(limits[name]);
+  const map = reachNow?.ranges?.[name];
+  if (!Array.isArray(map)) return own ? [own.min, own.max] : null;
+  if (!own) return map;
+  const [lo, hi] = [Math.max(map[0], own.min), Math.min(map[1], own.max)];
+  return lo <= hi ? [lo, hi] : null;
+}
 function showReach(name) {
   const row = rows[name];
   if (!row || row.reach.classList.contains('held')) return;
@@ -525,13 +551,23 @@ function showReach(name) {
   const mapped = reachNow && reachNow.ranges && name in reachNow.ranges;
   row.shades.forEach((el) => { el.hidden = true; });
   if (!reachNow) { row.reach.textContent = ''; return; }
-  if (!mapped) { row.reach.textContent = reachNow.ranges ? 'not in the map: free' : ''; return; }
-  if (!range) { row.reach.textContent = 'here the map has no safe pose for it: only moves toward safe go'; return; }
+  // A pose outside the map: the folded rest is one (the map's lamp has its head resting on its arm), on a real lamp as here.
+  const outside = reachNow.ranges && reachNow.ranges.pitch === null;
+  if (!mapped) {
+    row.reach.textContent = !reachNow.ranges ? '' : outside && TURNS.includes(name) ? 'free here: the map judges a turn with the arm up' : 'not in the map: free';
+    return;
+  }
+  if (!range) {
+    row.reach.textContent = outside ? 'outside the map here (as the folded rest is): a move toward the map goes; a nod stands the lamp' : 'outside the map here: a move toward the map goes';
+    return;
+  }
+  const cut = allowedNow(name);
+  if (!cut) { row.reach.textContent = 'the map and the body\'s reach do not meet here: a move toward the map goes'; return; }
   const sign = (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)}`;
-  row.reach.textContent = `allowed here: ${sign(range[0])}° to ${sign(range[1])}°`;
-  const at = (deg) => `${((deg + 180) / 360) * 100}%`;
-  row.shades[0].hidden = false; row.shades[0].style.left = '0'; row.shades[0].style.width = at(range[0]);
-  row.shades[1].hidden = false; row.shades[1].style.left = at(range[1]); row.shades[1].style.right = '0';
+  row.reach.textContent = `allowed here: ${sign(cut[0])}° to ${sign(cut[1])}°`;
+  const at = (deg) => `${((Math.max(-180, Math.min(180, deg)) + 180) / 360) * 100}%`;
+  row.shades[0].hidden = false; row.shades[0].style.left = '0'; row.shades[0].style.width = at(cut[0]);
+  row.shades[1].hidden = false; row.shades[1].style.left = at(cut[1]); row.shades[1].style.right = '0';
 }
 function connect() {
   ws = new WebSocket(`ws://${location.host}${withToken('/live')}`);
@@ -572,7 +608,7 @@ function connect() {
     if (data.type === 'limits') {
       for (const name of Object.keys(limits)) delete limits[name];
       Object.assign(limits, data.joints);
-      for (const name of Object.keys(rows)) showServoReach(name);
+      for (const name of Object.keys(rows)) { showServoReach(name); showReach(name); }
       return;
     }
     if (data.type === 'joint_done') {
@@ -604,7 +640,8 @@ function connect() {
       document.getElementById('reachlabel').hidden = reachNow.choices.length < 2;
       document.getElementById('reachnote').textContent = `${reachNow.label}. Limits stop at contacts (parts against parts, and the table) and at each servo's span from the old runtime's calibration (its own stored limits are not read). Cables are not modelled.`;
     }
-    for (const name of Object.keys(rows)) showReach(name);
+    // The band and the numbers are one range: both again when the map's ranges change.
+    for (const name of Object.keys(rows)) { showReach(name); showServoReach(name); }
     for (const [name, joint] of Object.entries(joints)) {
       const row = rows[name];
       if (!row) continue;

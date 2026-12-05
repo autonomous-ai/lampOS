@@ -31,8 +31,11 @@ mod follow;
 mod http;
 mod runs;
 
-#[cfg(test)]
-mod fake;
+/// A scripted Hermes API server for tests, here and (feature `test-fake`)
+/// in lamp-tasks' tests of its direct path against this adapter.
+#[cfg(any(test, feature = "test-fake"))]
+#[doc(hidden)]
+pub mod fake;
 #[cfg(test)]
 mod tests;
 
@@ -739,7 +742,7 @@ impl Session {
         let open = self.shared.lock().runs.open();
         for run in &open {
             let _ = self.stop_run(run, deadline);
-            self.shared.lock().runs.abort(run);
+            self.shared.lock().runs.abort(run, false);
         }
         for f in &mut self.followers {
             f.halt();
@@ -981,10 +984,18 @@ impl AgentSession for Session {
         self.shared.lock().runs.running()
     }
 
+    fn known(&self, task_id: &str) -> Option<RunId> {
+        self.shared.lock().runs.known(task_id)
+    }
+
     /// `POST /v1/runs/{id}/stop`, then a settle: the run's own end
     /// (`run.cancelled`) or its status read every [`Config::poll`], within
     /// [`Config::settle`]; ended here as aborted when the server has no
-    /// such run active, or no end came.
+    /// such run any more (confirmed). No end within the settle (the server
+    /// still says `stopping`): the run is left open and followed, so its
+    /// later end, cancelled or not, is still read, and a later abort asks
+    /// the server again (the Reviewer's P2 3 on #8996); never ended here
+    /// with no word from the server.
     fn abort(&mut self, run: &RunId) -> Result<(), Error> {
         {
             let st = self.shared.lock();
@@ -1036,19 +1047,26 @@ impl AgentSession for Session {
                     self.shared.lock().runs.on_status(run, &r.json());
                 }
                 // Gone from the server: nothing runs it any more.
-                Ok(r) if r.status == 404 => break,
+                Ok(r) if r.status == 404 => {
+                    settled = true;
+                    break;
+                }
                 _ => {}
             }
         }
-        self.shared.lock().runs.abort(run);
-        self.shared.cv.notify_all();
+        // Settled: closed by its end already, or gone (confirmed). Else
+        // left open, still followed: no end yet, and none made up here.
+        if settled {
+            self.shared.lock().runs.abort(run, true);
+            self.shared.cv.notify_all();
+        }
         self.log(&format!(
             "abort {}: {}",
             run.0,
             if settled {
                 "stopped"
             } else {
-                "no end from the server; ended here"
+                "no end from the server yet; still followed"
             }
         ));
         Ok(())

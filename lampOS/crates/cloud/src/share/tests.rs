@@ -6,6 +6,12 @@ use std::sync::mpsc;
 
 const MADE: &str = "kind = \"installable\"\nversion = \"1.0.0\"\n[permissions]\nbody = true";
 
+thread_local! {
+    /// The seam `packed_bytes` reads (#8629): set, the package `pack` wrote
+    /// is gone before it is read back.
+    pub(super) static TAR_GONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// A Store on a local port that answers one request with `status` and
 /// `body`, and hands back the request as it came: its first line, its
 /// headers and its body.
@@ -1035,4 +1041,372 @@ fn a_preview_of_a_made_skill_started_by_its_words_shows_its_files_and_the_send_s
     assert!(refused.starts_with("not packed:"), "{refused}");
     assert!(sent.try_recv().is_err(), "nothing was sent");
     lamp_voice::made_skill::set_asks_here(None);
+}
+
+/// The Reviewer-lead on #8670 (27 Nov): a package the packer wrote that
+/// can't be read back is an error of its own, as the send's read of it is,
+/// never the packer's refusal: the preview fails, with no `pack_refused`.
+#[test]
+fn a_preview_whose_package_cant_be_read_back_fails_and_is_never_pack_refused() {
+    let places = places("share-tar-gone");
+    skill(&places, "water", "Water", "made: here\n", MADE);
+    let preview = |at: &str| {
+        share(
+            &nowhere(),
+            &places,
+            &json!({"name": "water", "preview": true}),
+            &scratch(at),
+            "en",
+        )
+    };
+    TAR_GONE.with(|gone| gone.set(true));
+    let gone = preview("tar-gone");
+    TAR_GONE.with(|gone| gone.set(false));
+    let Err(why) = gone else {
+        panic!("a preview whose package wasn't read back answered: {gone:?}");
+    };
+    assert!(why.starts_with("the package: "), "{why}");
+    // Read back, the same skill's preview names its package.
+    assert_eq!(
+        preview("tar-read").unwrap()["preview"]["sha256"]
+            .as_str()
+            .unwrap()
+            .len(),
+        64
+    );
+}
+
+/// A made skill started only by its own words, as #8629's (no trigger, no
+/// tool): the packer refuses its copy, which is made here no more.
+const ASKS_ONLY: &str = "kind = \"installable\"\nversion = \"1.0.0\"\nasks = [\"daily brief count\"]\n\
+                         [permissions]\nlight = true\n[[do]]\nlight = { colour = \"warm\" }\n";
+
+/// Twelve's P3 on #8670 (27 Nov): `pack_refused` follows the asker's
+/// language as the told-only line does: a Vietnamese ask reads why in
+/// Vietnamese; an English one, or one in any other language, the packer's
+/// line as before. The files and `"sha256": null` either way.
+#[test]
+fn a_preview_says_pack_refused_in_vietnamese_for_vi_and_the_packers_line_otherwise() {
+    lamp_voice::made_skill::set_asks_here(Some(true));
+    let places = places("share-asks-vi");
+    let dir = places.folder.join("brief");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(
+        dir.join("SKILL.md"),
+        "---\nname: brief\ndescription: Counts the day's briefs.\nmade: here\n---\n\n# Daily brief count\n",
+    )
+    .unwrap();
+    fs::write(dir.join("skill.toml"), ASKS_ONLY).unwrap();
+    let preview = |language: &str| {
+        share(
+            &nowhere(),
+            &places,
+            &json!({"name": "brief", "preview": true}),
+            &scratch(&format!("asks-{language}")),
+            language,
+        )
+        .unwrap()["preview"]
+            .clone()
+    };
+    let vi = preview("vi");
+    assert_eq!(
+        vi["pack_refused"],
+        "chưa đóng gói được: skill.toml cần một trigger hoặc một tool, và ít nhất một [[do]]",
+        "{vi}"
+    );
+    assert_eq!(vi["sha256"], Value::Null);
+    assert_eq!(vi["files"].as_array().unwrap().len(), 2);
+    for language in ["en", "ja", "fr", "xx"] {
+        let other = preview(language);
+        assert_eq!(
+            other["pack_refused"],
+            "not packed: skill.toml needs a trigger or a tool, and at least one [[do]]",
+            "{language}"
+        );
+        assert_eq!(other["sha256"], Value::Null);
+    }
+    lamp_voice::made_skill::set_asks_here(None);
+}
+
+/// A skill folder `name` under `root`, made here, with `toml` and the files
+/// `more` beside it.
+fn made(root: &Path, name: &str, toml: &str, more: &[(&str, &str)]) -> PathBuf {
+    let dir = root.join(name);
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(
+        dir.join("SKILL.md"),
+        format!("---\nname: {name}\ndescription: What {name} does.\nmade: here\n---\n\n# {name}\n"),
+    )
+    .unwrap();
+    fs::write(dir.join("skill.toml"), toml).unwrap();
+    for (path, text) in more {
+        let path = dir.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+    dir
+}
+
+/// Every refusal the packer (`lamp_skills::package::pack`) gives a
+/// preview's copy (#8629), as the line given, the English it must be and
+/// its Vietnamese. The packer's own line wherever a folder makes it; else
+/// the line as `package.rs` words it, with a path or a system error made
+/// up where it names one. `at` keeps each caller's folders apart.
+fn refusals(at: &str) -> Vec<(String, &'static str, &'static str)> {
+    let root = scratch(at);
+    let packable = |name: &str| {
+        format!(
+            "kind = \"installable\"\nversion = \"1.0.0\"\ntool = \"{}\"\n[permissions]\nbody = true\n\
+             [[do]]\nbody = {{ gesture = \"stretching\" }}\n",
+            name.replace('-', "_")
+        )
+    };
+    let refused_with = |dir: PathBuf, copied: &dyn Fn(&Path)| {
+        let name = dir.file_name().unwrap().to_string_lossy().into_owned();
+        let scratch = scratch(&format!("{at}-{name}"));
+        let copy = scratch
+            .join(format!("lamp-seen-{}", std::process::id()))
+            .join("skill")
+            .join(&name);
+        let (packed, _) = seen(&dir, &scratch, || copied(&copy)).unwrap();
+        packed.unwrap_err()
+    };
+    let refused = |dir: PathBuf| refused_with(dir, &|_| {});
+    let made_by_words = made(&root, "brief", ASKS_ONLY, &[]);
+    let words_and_trigger = made(
+        &root,
+        "brief-timed",
+        "kind = \"installable\"\nversion = \"1.0.0\"\nasks = [\"daily brief count\"]\n\
+         [trigger]\ntopic = \"voice/state\"\nfield = \"state\"\nequals = \"resting\"\n\
+         [ask]\npolicy = \"nudge\"\n[permissions]\ntopics = [\"voice/state\"]\nlight = true\n\
+         [[do]]\nlight = { colour = \"warm\" }\n",
+        &[],
+    );
+    let read_ordered = made(
+        &root,
+        "latest-files",
+        "version = \"1.0.0\"\n[trigger]\ntopic = \"voice/state\"\nfield = \"state\"\n\
+         equals = \"resting\"\n[ask]\npolicy = \"nudge\"\n[permissions]\n\
+         topics = [\"voice/state\"]\nspeak = true\nservices = { google_drive = \"read\" }\n\
+         [[do]]\nread = { service = \"google_drive\", what = \"files\", \
+         query = \"order by modifiedTime desc\", count = 3 }\n",
+        &[],
+    );
+    let air = |say: &str| {
+        format!(
+            "[permissions]\ntopics = [\"air/state\"]\nspeak = true\n[ask]\npolicy = \"moment\"\n\
+             [trigger]\ntopic = \"air/state\"\nfield = \"pm2_5\"\nabove = 1\n[[do]]\nsay = {say}\n"
+        )
+    };
+    let count_said = made(&root, "air-said", &air(r#""It is {pm2_5}.""#), &[]);
+    let braces = made(
+        &root,
+        "air-braces",
+        &air(r#"{ note = "Take {a short break}." }"#),
+        &[],
+    );
+    let long_task = made(
+        &root,
+        "photo-booth",
+        &format!(
+            "version = \"1.0.0\"\ngrants = [\"camera\", \"light\"]\ntool = \"photo_booth\"\n\
+             [permissions]\nlight = true\nspeak = true\n[[do]]\nlight = {{ colour = \"warm\" }}\n\
+             [[do]]\nsay = \"Say cheese.\"\n[[do]]\ntask = {{ task = \"{}\", run = \"scripts/main.py\" }}\n",
+            "é".repeat(121)
+        ),
+        &[("scripts/main.py", "print('cheese')\n")],
+    );
+    let core = made(
+        &root,
+        "core-one",
+        &packable("core-one").replace("installable", "core"),
+        &[],
+    );
+    let unversioned = made(
+        &root,
+        "unversioned",
+        &packable("unversioned").replace("version = \"1.0.0\"\n", ""),
+        &[],
+    );
+    let with_run_py = made(
+        &root,
+        "with-run-py",
+        &packable("with-run-py"),
+        &[("run.py", "print('hi')\n")],
+    );
+    let spaced = made(
+        &root,
+        "spaced",
+        &packable("spaced"),
+        &[("my notes.md", "notes\n")],
+    );
+    let linked = made(&root, "linked", &packable("linked"), &[]);
+    let crowded = made(&root, "crowded", &packable("crowded"), &[]);
+    for n in 0..lamp_skills::package::MOST_FILES {
+        fs::write(crowded.join(format!("f{n}.md")), "x").unwrap();
+    }
+    vec![
+        (
+            refused(made_by_words),
+            "not packed: skill.toml needs a trigger or a tool, and at least one [[do]]",
+            "chưa đóng gói được: skill.toml cần một trigger hoặc một tool, và ít nhất một [[do]]",
+        ),
+        (
+            refused(words_and_trigger),
+            "not packed: asks are the phrases that call the skill's tool with nothing: a skill with a tool and no choice or flag",
+            "chưa đóng gói được: asks là những câu gọi tool của kỹ năng mà không kèm gì: chỉ dành cho kỹ năng có tool, không có choice hay flag",
+        ),
+        (
+            refused(read_ordered),
+            "not packed: read: query is only words to search for, never an order or \"latest\": files and mail come newest first, so leave query out to read the latest",
+            "chưa đóng gói được: read: query chỉ là những từ để tìm, không bao giờ là một yêu cầu sắp xếp hay \"latest\": tệp và thư luôn đến theo thứ tự mới nhất trước, nên hãy bỏ query để đọc những mục mới nhất",
+        ),
+        (
+            refused(count_said),
+            "not packed: a {field} is filled in a note only: say = { note = \"... {field} ...\" }",
+            "chưa đóng gói được: một {field} chỉ được điền trong note: say = { note = \"... {field} ...\" }",
+        ),
+        (
+            refused(braces),
+            "not packed: a note's braces are one {field} that every trigger running it tests as a number with above, below or rise; any other brace is said as written",
+            "chưa đóng gói được: dấu ngoặc nhọn trong note chỉ là một {field} mà mọi trigger chạy nó đều kiểm tra như một số bằng above, below hoặc rise; mọi dấu ngoặc nhọn khác được nói nguyên văn",
+        ),
+        (
+            refused(long_task),
+            "not packed: a task's words: one plain sentence of at most 120 characters, read back whole to the owner for their yes",
+            "chưa đóng gói được: lời của một task: một câu đơn giản, tối đa 120 ký tự, được đọc lại trọn vẹn cho chủ đèn để họ đồng ý",
+        ),
+        (
+            refused(core),
+            "not packed: core-one is a core skill: it comes with the lamp (lamp-update install), never as a package",
+            "chưa đóng gói được: core-one là kỹ năng lõi: nó đi kèm với đèn (lamp-update install), không bao giờ là một gói",
+        ),
+        (
+            refused(unversioned),
+            "not packed: unversioned's skill.toml says no version: a package carries one, as version = \"1.0.0\"",
+            "chưa đóng gói được: skill.toml của unversioned không ghi phiên bản: một gói phải có phiên bản, như version = \"1.0.0\"",
+        ),
+        // The loader's own reason, kept: its words are the loader's.
+        (
+            refused(with_run_py),
+            "not packed: run.py is not run yet: a skill with one is not loaded",
+            "chưa đóng gói được: run.py is not run yet: a skill with one is not loaded",
+        ),
+        (
+            "not packed: skill.toml: Permission denied (os error 13)".to_owned(),
+            "not packed: skill.toml: Permission denied (os error 13)",
+            "chưa đóng gói được: skill.toml: Permission denied (os error 13)",
+        ),
+        (
+            "/tmp/lamp-seen-1/skill/water/caf\u{fffd}.md: a name that is not UTF-8".to_owned(),
+            "/tmp/lamp-seen-1/skill/water/caf\u{fffd}.md: a name that is not UTF-8",
+            "/tmp/lamp-seen-1/skill/water/caf\u{fffd}.md: tên không phải UTF-8",
+        ),
+        (
+            refused_with(linked, &|copy| {
+                std::os::unix::fs::symlink("SKILL.md", copy.join("link.md")).unwrap()
+            }),
+            "link.md: a link: a skill is plain files and folders",
+            "link.md: là một liên kết: kỹ năng chỉ gồm tệp và thư mục thường",
+        ),
+        (
+            refused(spaced),
+            "\"my notes.md\": a skill's paths are at most 4 parts of letters, digits, -, _ and ., none beginning with a dot",
+            "\"my notes.md\": đường dẫn trong kỹ năng có tối đa 4 phần, gồm chữ cái, chữ số, -, _ và ., không phần nào bắt đầu bằng dấu chấm",
+        ),
+        (
+            "fifo: not a plain file".to_owned(),
+            "fifo: not a plain file",
+            "fifo: không phải tệp thường",
+        ),
+        (
+            "SKILL.md: changed while it was read: not the file its folder listed".to_owned(),
+            "SKILL.md: changed while it was read: not the file its folder listed",
+            "SKILL.md: đã thay đổi trong lúc đọc: không còn là tệp mà thư mục của nó đã liệt kê",
+        ),
+        (
+            refused(crowded),
+            "more than 512 files or 16777216 bytes: too big for a skill",
+            "hơn 512 tệp hoặc 16777216 byte: quá lớn cho một kỹ năng",
+        ),
+        // The reader's reason after it, kept.
+        (
+            "/tmp/lamp-seen-1/out/water-1.0.0.tar: packed, then not read back: not a tar: unexpected end of file".to_owned(),
+            "/tmp/lamp-seen-1/out/water-1.0.0.tar: packed, then not read back: not a tar: unexpected end of file",
+            "/tmp/lamp-seen-1/out/water-1.0.0.tar: đã đóng gói, rồi không đọc lại được: not a tar: unexpected end of file",
+        ),
+        // Kept too when it ends as a path's line does (`read_package`'s
+        // own "not a plain file"): the read back is told first.
+        (
+            "/tmp/lamp-seen-1/out/water-1.0.0.tar: packed, then not read back: not a plain file".to_owned(),
+            "/tmp/lamp-seen-1/out/water-1.0.0.tar: packed, then not read back: not a plain file",
+            "/tmp/lamp-seen-1/out/water-1.0.0.tar: đã đóng gói, rồi không đọc lại được: not a plain file",
+        ),
+        // A path and the system's error, or the system's error alone: no
+        // words of the packer's, so the same in every language.
+        (
+            "/tmp/lamp-seen-1/skill/water: Permission denied (os error 13)".to_owned(),
+            "/tmp/lamp-seen-1/skill/water: Permission denied (os error 13)",
+            "/tmp/lamp-seen-1/skill/water: Permission denied (os error 13)",
+        ),
+        (
+            "SKILL.md: Permission denied (os error 13)".to_owned(),
+            "SKILL.md: Permission denied (os error 13)",
+            "SKILL.md: Permission denied (os error 13)",
+        ),
+        (
+            "/tmp/lamp-seen-1/out/water-1.0.0.tar: No space left on device (os error 28)".to_owned(),
+            "/tmp/lamp-seen-1/out/water-1.0.0.tar: No space left on device (os error 28)",
+            "/tmp/lamp-seen-1/out/water-1.0.0.tar: No space left on device (os error 28)",
+        ),
+        (
+            "No space left on device (os error 28)".to_owned(),
+            "No space left on device (os error 28)",
+            "No space left on device (os error 28)",
+        ),
+    ]
+}
+
+/// Twelve's P3 on #8670 (27 Nov): every refusal the packer gives a
+/// preview's copy is said in Vietnamese for `vi`, with what it names (a
+/// skill's name, a path, the loader's or the system's own words) kept as
+/// the packer said it; for any other language, as the packer said it.
+#[test]
+fn every_pack_refusal_is_in_vietnamese_for_vi_with_what_it_names_kept() {
+    let mut wrong = Vec::new();
+    for (line, english, vietnamese) in refusals("refusals-said") {
+        if line != english {
+            wrong.push(format!("the packer said {line:?}, not {english:?}"));
+        }
+        let said = pack_refused_in(line.clone(), "vi");
+        if said != vietnamese {
+            wrong.push(format!("vi: {said:?}, not {vietnamese:?}"));
+        }
+        for language in ["en", "ja", "zh", "ko", "fr", "xx"] {
+            let said = pack_refused_in(line.clone(), language);
+            if said != line {
+                wrong.push(format!("{language}: {said:?}, not {line:?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Each Vietnamese refusal names what its English names, as many times
+/// (`{}`), and each is met by one of the packer's refusals above.
+#[test]
+fn each_vietnamese_pack_refusal_keeps_what_its_english_names_and_is_met() {
+    let met = refusals("refusals-met");
+    for (english, vietnamese) in PACK_REFUSED_VI {
+        assert_eq!(
+            english.matches("{}").count(),
+            vietnamese.matches("{}").count(),
+            "{english}"
+        );
+        assert!(
+            met.iter()
+                .any(|(line, _, _)| reworded(line, english, vietnamese).is_some()),
+            "no refusal meets {english:?}"
+        );
+    }
 }

@@ -185,6 +185,23 @@ export function rangesDeg(map, joints, { shrink = 48 } = {}) {
     const [a, b] = [degOf(joint, range[0]), degOf(joint, range[1])].sort((x, y) => x - y);
     out[joint] = [Math.ceil(a * 10) / 10, Math.floor(b * 10) / 10];
   }
+  // A version 2 map's turn runs: what the yaw and the roll may take at this pose, as `restrictTurn` holds them (from where each is now;
+  // degrees from the turn block's home). A version 1 map leaves them out: "not in the map". So does a pose outside the map (the
+  // folded rest is one: the head rests on its arm), where the guard lets a turn go as asked: the map judges a turn with the arm up.
+  if (map.turn && isSafe(map, pose, 0)) {
+    const turnNow = {};
+    for (const name of TURNED) {
+      const j = joints?.[name];
+      if (!j || !Number.isFinite(j.deg)) return out;
+      turnNow[name] = map.turn.home[name] + j.deg / DEG_A_COUNT;
+    }
+    for (const joint of TURNED) {
+      const range = turnLimits(map, pose, turnNow, joint, shrink);
+      if (!range) { out[joint] = null; continue; }
+      const [a, b] = range.map((c) => (c - map.turn.home[joint]) * DEG_A_COUNT).sort((x, y) => x - y);
+      out[joint] = [Math.ceil(a * 10) / 10, Math.floor(b * 10) / 10];
+    }
+  }
   return out;
 }
 

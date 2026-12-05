@@ -169,8 +169,11 @@ impl ServiceGrant {
     }
 }
 
+/// The most characters an `agent.task`'s text may have.
+pub const AGENT_TASK_MAX_CHARS: usize = 2_000;
+
 /// The plain grants' wire names, in [`Grant::ALL`]'s order.
-const PLAIN_WIRE: [&str; 15] = [
+const PLAIN_WIRE: [&str; 16] = [
     "body",
     "light",
     "speak",
@@ -186,6 +189,7 @@ const PLAIN_WIRE: [&str; 15] = [
     "notes",
     "speech",
     "volume",
+    "agent",
 ];
 
 impl Serialize for Grant {
@@ -258,6 +262,12 @@ pub enum Grant {
     /// and still tell only through the lamp's told answer (#8610, El's P2.2
     /// on #8651). [`Grant::Speak`] gives it too ([`Grant::held_in`]).
     Volume,
+    /// Tasks for the lamp's own agent (`agent.task`, OpenClaw only for now),
+    /// and the news of the tasks it started (`task.progress`, `task.done`):
+    /// never pre-ticked and never in a default list; given by the owner in
+    /// the app, it stands for the owner's spoken yes a task needs otherwise
+    /// (docs/control.md, "A task for the lamp's agent").
+    Agent,
     /// One linked service, read or a write prepared, through lamp-services
     /// (`service.read`, `service.write`): only in a skill run's token, from
     /// the owner's yes, used only with `LAMP_SKILL_TASKS=on`
@@ -294,7 +304,7 @@ impl Grant {
     }
 
     /// Every grant this build knows, in the pairing screen's order.
-    pub const ALL: [Grant; 15] = [
+    pub const ALL: [Grant; 16] = [
         Self::Body,
         Self::Light,
         Self::Speak,
@@ -310,6 +320,7 @@ impl Grant {
         Self::Notes,
         Self::Speech,
         Self::Volume,
+        Self::Agent,
     ];
 
     /// Whether `grants` hold this grant: [`Grant::Volume`] is held by
@@ -358,6 +369,9 @@ impl Grant {
                 "can keep small notes of its own on the lamp, which stay until it is let go"
             }
             Self::Volume => "can change the speaker's volume, never play a sound",
+            Self::Agent => {
+                "can give the lamp's own agent tasks to do without asking you each time, and hear how they go; the agent works with what you let it use on the lamp"
+            }
             Self::Service(ServiceGrant {
                 access: Access::Read,
                 ..
@@ -424,6 +438,14 @@ pub enum EventKind {
     /// A line the lamp said out loud: `text`, `by`, `source`, `cut`.
     #[serde(rename = "lamp.said")]
     LampSaid,
+    /// A step of a task this computer started (`agent.task`): `task`, `n`,
+    /// `kind`, `tool`, `args`, `result`, `ok`, from `tasks/step`.
+    #[serde(rename = "task.progress")]
+    TaskProgress,
+    /// A task this computer started settled: `task`, `state`, from
+    /// `tasks/status`.
+    #[serde(rename = "task.done")]
+    TaskDone,
 }
 
 impl EventKind {
@@ -441,6 +463,7 @@ impl EventKind {
             Self::VolumeChanged => Some(Grant::Volume),
             Self::BodyState => Some(Grant::Body),
             Self::LampSaid => Some(Grant::Speech),
+            Self::TaskProgress | Self::TaskDone => Some(Grant::Agent),
             Self::Touch | Self::Button | Self::Time | Self::LampChanged => None,
         }
     }
@@ -724,6 +747,11 @@ pub enum Op {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         prompt: Option<String>,
     },
+    /// A task for the lamp's own agent, started at once: the computer's
+    /// `agent` grant is the owner's yes (docs/control.md, "A task for the
+    /// lamp's agent").
+    #[serde(rename = "agent.task")]
+    AgentTask { text: String },
     /// Ends the turn this computer started, and the conversation grown from
     /// it; never another's.
     #[serde(rename = "turn.end")]
@@ -889,6 +917,7 @@ impl Op {
             Self::TurnEnd {} => vec![Grant::Speak],
             // A turn speaks and hears what is said to the lamp.
             Self::TurnStart { .. } => vec![Grant::Speak, Grant::Hear],
+            Self::AgentTask { .. } => vec![Grant::Agent],
             Self::ListenSet { .. } => vec![Grant::Hear],
             // A computer's own software on the lamp, running after it goes:
             // a skill or an app, the one grant the owner ticks for it.
@@ -970,6 +999,12 @@ impl Op {
                 }
                 if !base64_of(sig, 64) {
                     return Err("sig: an Ed25519 signature, 64 bytes as base64".to_owned());
+                }
+            }
+            Self::AgentTask { text } => {
+                let chars = text.chars().count();
+                if chars == 0 || chars > AGENT_TASK_MAX_CHARS || text.trim().is_empty() {
+                    return Err(format!("text: 1 to {AGENT_TASK_MAX_CHARS} characters"));
                 }
             }
             Self::Subscribe { events, phrases } => {

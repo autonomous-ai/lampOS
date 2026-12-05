@@ -42,6 +42,7 @@ macro_rules! worker_global {
 }
 
 pub mod action_claim;
+mod action_evidence;
 pub mod activity;
 pub mod addressed;
 pub mod admission;
@@ -56,6 +57,7 @@ pub mod app_remember;
 pub mod app_tools;
 pub mod app_triggers;
 pub mod asker_first;
+pub mod at_desk;
 pub mod attachments;
 pub mod attention;
 pub mod body_ask;
@@ -271,6 +273,7 @@ pub mod stalls;
 pub mod stop_scope;
 pub mod stop_words;
 pub mod task_news;
+pub mod task_stop;
 mod termination;
 #[cfg(test)]
 mod test_words;
