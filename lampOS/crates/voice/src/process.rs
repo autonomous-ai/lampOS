@@ -1858,6 +1858,10 @@ fn worker_command(
             role,
             var(crate::remember::heard::ENVIRONMENT).as_deref(),
         ))
+        .envs(memory_numbers_recall_fit_worker_environment(
+            role,
+            var(crate::remember::NUMBERS_RECALL_FIT_ENVIRONMENT).as_deref(),
+        ))
         .envs(keep_quietly_worker_environment(
             role,
             var(crate::keep_quietly::ENVIRONMENT).as_deref(),
@@ -2753,6 +2757,17 @@ fn memory_keep_heard_worker_environment(
         .then_some((crate::remember::heard::ENVIRONMENT, "on"))
 }
 
+// #8570 S8's number fold (a kept heard line) and recall fit (the talk
+// notes), passed the same narrow way: the exact `on`, to the two routes that
+// run `remember` for a heard line and a recall.
+fn memory_numbers_recall_fit_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::remember::NUMBERS_RECALL_FIT_ENVIRONMENT, "on"))
+}
+
 // Plain facts kept quietly, few offers to keep (`LAMP_KEEP_QUIETLY`),
 // passed the same narrow way: the exact `on`, to the second route alone,
 // whose turns say the offers and are told the words.
@@ -3538,6 +3553,8 @@ fn second_route_worker_environment(
         // (#9390, F2).
         crate::remember::RECALL_STEM_ENVIRONMENT,
         crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
+        // A done write answered in a later request's place (#8570, S8).
+        crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT,
         crate::second_provider::FACE_NAME_ENVIRONMENT,
         crate::second_provider::STT_WARM_ENVIRONMENT,
         // Read by the speech-to-text stream in this worker (#2527): without
@@ -4135,6 +4152,7 @@ mod tests {
             crate::remember::HITS_TOLD_ENVIRONMENT,
             crate::remember::RECALL_STEM_ENVIRONMENT,
             crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
+            crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT,
             crate::second_provider::FACE_NAME_ENVIRONMENT,
             crate::second_provider::BUSY_ENDS_SOONER_ENVIRONMENT,
             crate::second_provider::SAME_SPEAKER_CARRIES_ENVIRONMENT,
@@ -4863,6 +4881,12 @@ mod tests {
                         "LAMP_MEMORY_KEEP_HEARD",
                         ["provider", "second"].as_slice(),
                     ),
+                    // And #8570 S8's number fold and recall fit.
+                    (
+                        memory_numbers_recall_fit_worker_environment,
+                        "LAMP_MEMORY_NUMBERS_RECALL_FIT",
+                        ["provider", "second"].as_slice(),
+                    ),
                     // Plain facts kept quietly: the second route alone.
                     (
                         keep_quietly_worker_environment,
@@ -5418,6 +5442,7 @@ mod tests {
                     crate::service_records::told::LINKED_ENVIRONMENT,
                     crate::service_read_ids::ENVIRONMENT,
                     crate::remember::heard::ENVIRONMENT,
+                    crate::remember::NUMBERS_RECALL_FIT_ENVIRONMENT,
                     crate::keep_quietly::ENVIRONMENT,
                     crate::remember::REMEMBER_ONCE_ENVIRONMENT,
                     crate::remember::REPLACES_ENVIRONMENT,
@@ -5612,6 +5637,7 @@ mod tests {
                     || name == crate::remember::HITS_TOLD_ENVIRONMENT
                     || name == crate::remember::RECALL_STEM_ENVIRONMENT
                     || name == crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT
+                    || name == crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT
                     || name == crate::second_provider::FACE_NAME_ENVIRONMENT
                     || name == crate::second_provider::BUSY_ENDS_SOONER_ENVIRONMENT
                     || name == crate::second_provider::SAME_SPEAKER_CARRIES_ENVIRONMENT
@@ -5742,6 +5768,7 @@ mod tests {
                     "LAMP_MEMORY_NEWER_FIRST=on",
                     "LAMP_MEMORY_NIGHTLY=on",
                     "LAMP_MEMORY_NOTE_RICH=on",
+                    "LAMP_MEMORY_NUMBERS_RECALL_FIT=on",
                     "LAMP_MEMORY_PERSONAL_NEEDS_FACE=on",
                     "LAMP_MEMORY_PROFILE=on",
                     "LAMP_MEMORY_RECALL_V2=on",
@@ -5856,6 +5883,7 @@ mod tests {
                     "LAMP_MAKE_SKILL_ASKED=on",
                     "LAMP_MEMORY_ASK_NEAR_HEARD=on",
                     "LAMP_MEMORY_DAYS=on",
+                    "LAMP_MEMORY_DONE_IN_PLACE=on",
                     "LAMP_MEMORY_DONE_YES_AGAIN=on",
                     "LAMP_MEMORY_DONT_KNOW_RECALLS=on",
                     "LAMP_MEMORY_DOUBT_UNDOES=on",
@@ -5877,6 +5905,7 @@ mod tests {
                     "LAMP_MEMORY_NIGHTLY=on",
                     "LAMP_MEMORY_NOTE_BYTES=4096",
                     "LAMP_MEMORY_NOTE_RICH=on",
+                    "LAMP_MEMORY_NUMBERS_RECALL_FIT=on",
                     "LAMP_MEMORY_OBSERVE=on",
                     "LAMP_MEMORY_OBSERVE_FOLDS=on",
                     "LAMP_MEMORY_PERSONAL_NEEDS_FACE=on",
