@@ -1878,6 +1878,10 @@ fn worker_command(
             role,
             var(crate::remember::heard::ENVIRONMENT).as_deref(),
         ))
+        .envs(memory_numbers_recall_fit_worker_environment(
+            role,
+            var(crate::remember::NUMBERS_RECALL_FIT_ENVIRONMENT).as_deref(),
+        ))
         .envs(keep_quietly_worker_environment(
             role,
             var(crate::keep_quietly::ENVIRONMENT).as_deref(),
@@ -2814,6 +2818,17 @@ fn memory_keep_heard_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::remember::heard::ENVIRONMENT, "on"))
+}
+
+// #8570 S8's number fold (a kept heard line) and recall fit (the talk
+// notes), passed the same narrow way: the exact `on`, to the two routes that
+// run `remember` for a heard line and a recall.
+fn memory_numbers_recall_fit_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::remember::NUMBERS_RECALL_FIT_ENVIRONMENT, "on"))
 }
 
 // Plain facts kept quietly, few offers to keep (`LAMP_KEEP_QUIETLY`),
@@ -5019,6 +5034,12 @@ mod tests {
                         "LAMP_MEMORY_KEEP_HEARD",
                         ["provider", "second"].as_slice(),
                     ),
+                    // And #8570 S8's number fold and recall fit.
+                    (
+                        memory_numbers_recall_fit_worker_environment,
+                        "LAMP_MEMORY_NUMBERS_RECALL_FIT",
+                        ["provider", "second"].as_slice(),
+                    ),
                     // Plain facts kept quietly: the second route alone.
                     (
                         keep_quietly_worker_environment,
@@ -5585,6 +5606,7 @@ mod tests {
                     crate::service_records::told::LINKED_ENVIRONMENT,
                     crate::service_read_ids::ENVIRONMENT,
                     crate::remember::heard::ENVIRONMENT,
+                    crate::remember::NUMBERS_RECALL_FIT_ENVIRONMENT,
                     crate::keep_quietly::ENVIRONMENT,
                     crate::remember::REMEMBER_ONCE_ENVIRONMENT,
                     crate::remember::REPLACES_ENVIRONMENT,
@@ -5936,6 +5958,7 @@ mod tests {
                     "LAMP_MEMORY_NOTE_HABITS=on",
                     "LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY=on",
                     "LAMP_MEMORY_NOTE_RICH=on",
+                    "LAMP_MEMORY_NUMBERS_RECALL_FIT=on",
                     "LAMP_MEMORY_PERSONAL_NEEDS_FACE=on",
                     "LAMP_MEMORY_PROFILE=on",
                     "LAMP_MEMORY_RECALL_V2=on",
@@ -6085,6 +6108,7 @@ mod tests {
                     "LAMP_MEMORY_NOTE_HABITS=on",
                     "LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY=on",
                     "LAMP_MEMORY_NOTE_RICH=on",
+                    "LAMP_MEMORY_NUMBERS_RECALL_FIT=on",
                     "LAMP_MEMORY_OBSERVE=on",
                     "LAMP_MEMORY_OBSERVE_FOLDS=on",
                     "LAMP_MEMORY_PERSONAL_NEEDS_FACE=on",
