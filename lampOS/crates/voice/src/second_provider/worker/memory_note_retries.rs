@@ -1413,10 +1413,7 @@ fn a_held_line_and_a_revoked_scope_never_get_another_scopes_note() {
         });
         assert!(told.contains(&format!("fact 1 of {a}")), "{told}");
         assert!(during.is_empty(), "{during}");
-        assert!(
-            room_read(&after, 2) && !after.contains(&a),
-            "{after}"
-        );
+        assert!(room_read(&after, 2) && !after.contains(&a), "{after}");
         assert_eq!(memory.opens(), 3, "the held line asked nothing");
     }
     // Revoked.
@@ -1438,10 +1435,7 @@ fn a_held_line_and_a_revoked_scope_never_get_another_scopes_note() {
             (revoked, turns.answered(&room).await)
         });
         assert!(revoked.is_empty(), "{revoked}");
-        assert!(
-            room_read(&after, 2) && !after.contains(&a),
-            "{after}"
-        );
+        assert!(room_read(&after, 2) && !after.contains(&a), "{after}");
     }
 }
 
@@ -1505,9 +1499,7 @@ fn a_change_of_person_opens_the_turns_own_note() {
             told[0]
         );
         assert!(
-            told[1].contains(ROOM_TOLD)
-                && !told[1].contains(&owner)
-                && !told[1].contains(&other),
+            told[1].contains(ROOM_TOLD) && !told[1].contains(&owner) && !told[1].contains(&other),
             "{rich}: {}",
             told[1]
         );
