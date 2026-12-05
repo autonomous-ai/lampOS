@@ -1392,3 +1392,74 @@ fn a_full_queue_at_lamp_npus_socket_is_a_failure_at_once_never_a_blocked_look() 
     assert!(connect_now(&dir.join("none.sock")).is_err());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn saved_faces_are_read_unchanged_with_print_on_and_no_one_reenrols() {
+    use crate::who::People;
+    let dir = tempfile_dir();
+    let path = dir.join("people.json");
+    // A people file as today's product writes it: its own `remember`, with
+    // prints as the CPU's SFace makes them (of length one).
+    {
+        let mut people = People::open(path.clone()).unwrap();
+        people
+            .remember(
+                "Lan",
+                vec![unit_print(0, 0.20), unit_print(0, 0.30)],
+                1_796_000_000,
+            )
+            .unwrap();
+        people
+            .remember("Minh", vec![unit_print(7, 0.10)], 1_796_000_100)
+            .unwrap();
+    }
+    let saved = std::fs::read(&path).unwrap();
+    let saved_at = std::fs::metadata(&path).unwrap().modified().unwrap();
+    let people = People::open(path.clone()).unwrap();
+    let likeness = |print: &[f32]| -> Vec<f32> {
+        people
+            .names()
+            .iter()
+            .filter_map(|name| people.likeness_to(name, print))
+            .collect()
+    };
+    // `on,print`: the NPU's prints, judged against the saved CPU prints as
+    // they are; Lan is known, Minh is not this face.
+    let mut prints = print::Prints::new(
+        Mode::On,
+        Box::new(|_| {
+            Ok(print::PrintAnswer {
+                print: unit_print(0, 0.21),
+                took: Duration::from_millis(6),
+            })
+        }),
+        Instant::now(),
+    );
+    for _ in 0..20 {
+        let print: Result<Vec<f32>, ()> = prints.print(&aligned_face(), likeness, || {
+            unreachable!("clear of every bar")
+        });
+        let print = print.unwrap();
+        assert_eq!(
+            people.who(&print).map(|(name, _)| name),
+            Some("Lan".to_owned())
+        );
+    }
+    assert_eq!(prints.agreement.npu_prints, 20);
+    // The file is as the product wrote it: not one byte, nor its time.
+    assert_eq!(std::fs::read(&path).unwrap(), saved);
+    assert_eq!(
+        std::fs::metadata(&path).unwrap().modified().unwrap(),
+        saved_at
+    );
+    let again = People::open(path.clone()).unwrap();
+    assert_eq!(again.names(), people.names());
+    assert_eq!(
+        again.likeness_to("Lan", &unit_print(0, 0.20)),
+        people.likeness_to("Lan", &unit_print(0, 0.20))
+    );
+    // Remembering is the CPU's: no print that may be kept is asked of the NPU.
+    assert!(!print::may_ask(true, false));
+    assert!(!print::may_ask(false, true));
+    let _ = std::fs::remove_dir_all(&dir);
+}
