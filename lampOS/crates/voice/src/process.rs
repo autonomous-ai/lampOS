@@ -1689,6 +1689,10 @@ fn worker_command(
             role,
             var(crate::remember::NOTE_BYTES_ENVIRONMENT).as_deref(),
         ))
+        .envs(memory_reopen_worker_environment(
+            role,
+            var(crate::remember::reopen::ENVIRONMENT).as_deref(),
+        ))
         .envs(memory_role_worker_environment(
             role,
             var(crate::remember::role::ENVIRONMENT).as_deref(),
@@ -2515,6 +2519,16 @@ fn memory_note_rich_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::remember::NOTE_RICH_ENVIRONMENT, "on"))
+}
+
+// One kept thing brought back (#9508): the exact `on`, to the second route
+// alone, whose face cache feeds the desk it is offered by.
+fn memory_reopen_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (role == "second" && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::remember::reopen::ENVIRONMENT, "on"))
 }
 
 // A rich note's cap (#9389), to the second route alone, only as a whole
@@ -4748,6 +4762,12 @@ mod tests {
                         "LAMP_MEMORY_NOTE_RICH",
                         ["provider", "second"].as_slice(),
                     ),
+                    // One kept thing brought back (#9508): the second route.
+                    (
+                        memory_reopen_worker_environment,
+                        "LAMP_MEMORY_REOPEN",
+                        ["second"].as_slice(),
+                    ),
                     // A person's role: the second route alone.
                     (
                         memory_role_worker_environment,
@@ -5368,6 +5388,7 @@ mod tests {
                     crate::remember::STRENGTH_ENVIRONMENT,
                     crate::remember::PROFILE_ENVIRONMENT,
                     crate::remember::NOTE_RICH_ENVIRONMENT,
+                    crate::remember::reopen::ENVIRONMENT,
                     crate::remember::role::ENVIRONMENT,
                     crate::service_records::ENVIRONMENT,
                     crate::service_records::told::ENVIRONMENT,
@@ -5838,6 +5859,7 @@ mod tests {
                     "LAMP_MEMORY_PROFILE=on",
                     "LAMP_MEMORY_RECALL_V2=on",
                     "LAMP_MEMORY_REMEMBER_ONCE=on",
+                    "LAMP_MEMORY_REOPEN=on",
                     "LAMP_MEMORY_REOPEN_QUIET=on",
                     "LAMP_MEMORY_REPLACES=on",
                     "LAMP_MEMORY_ROLE=on",

@@ -13,7 +13,8 @@
 //! the one known face it names and the faces the eyes count in view), so
 //! there is no new reader. Held in this process's memory only, never on
 //! disk, and emptied on a privacy change ([`forget`]). By itself it changes
-//! no memory scope: its uses are their own switches (#9373, #9374, #9375).
+//! no memory scope: its uses are their own switches (#9373, #9374, #9375,
+//! and #9508's `LAMP_MEMORY_REOPEN`, by [`owner_alone`]).
 //! Off, nothing is fed or held.
 use std::{
     sync::{Mutex, OnceLock},
@@ -76,6 +77,8 @@ pub enum AtDesk {
 pub struct Desk {
     people: Vec<(String, Instant)>,
     stranger_seen: Option<Instant>,
+    /// The latest look: when, the known face it named, the faces counted.
+    latest: Option<(Instant, Option<String>, Option<usize>)>,
 }
 
 impl Default for Desk {
@@ -89,12 +92,14 @@ impl Desk {
         Self {
             people: Vec::new(),
             stranger_seen: None,
+            latest: None,
         }
     }
 
     /// A look at `now`: `known` the memory id of the known face named, if
     /// any, and how many faces the eyes count in view (`None`: not known).
     pub fn saw(&mut self, now: Instant, known: Option<&str>, faces_in_view: Option<usize>) {
+        self.latest = Some((now, known.map(str::to_owned), faces_in_view));
         if let Some(person) = known {
             self.people.retain(|(was, _)| was != person);
             self.people.push((person.to_owned(), now));
@@ -136,6 +141,13 @@ impl Desk {
         }
         AtDesk::Nobody
     }
+
+    /// Whether the latest look, within [`STRANGER_FRESH`] of `now`, named
+    /// `owner` and counted one face in view: theirs, alone (#9508).
+    pub fn owner_alone(&self, now: Instant, owner: &str) -> bool {
+        matches!(&self.latest, Some((at, Some(named), Some(1)))
+            if named == owner && now.saturating_duration_since(*at) <= STRANGER_FRESH)
+    }
 }
 
 /// The face cache's refresh saw `known` named and `faces_in_view` faces:
@@ -163,6 +175,24 @@ pub fn now() -> AtDesk {
     DESK.lock()
         .unwrap_or_else(|e| e.into_inner())
         .at(Instant::now(), owner.as_deref())
+}
+
+/// Whether `person` is the owner and their face is alone in view now
+/// (`LAMP_MEMORY_REOPEN`, #9508); never with the switch off or no owner.
+pub fn owner_alone(person: &str) -> bool {
+    if !on() {
+        return false;
+    }
+    let Some(owner) = crate::known_faces::owner_snapshot()
+        .map(|owner| crate::known_faces::memory_person(&owner.name))
+    else {
+        return false;
+    };
+    owner == person
+        && DESK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .owner_alone(Instant::now(), &owner)
 }
 
 #[cfg(test)]
@@ -234,6 +264,29 @@ mod tests {
         // The stranger leaves: a look with no face clears them.
         desk.saw(base + Duration::from_secs(400), None, Some(0));
         assert_eq!(at(&desk, base, 401), AtDesk::Nobody);
+    }
+
+    /// #9508: the owner is alone only while the latest fresh look named
+    /// them and counted one face; a second face, another known face, an
+    /// uncounted look or a stale one is not alone.
+    #[test]
+    fn the_owner_is_alone_only_with_one_face_their_own_in_the_latest_look() {
+        let base = Instant::now();
+        let later = |secs| base + Duration::from_secs(secs);
+        let mut desk = Desk::new();
+        assert!(!desk.owner_alone(base, OWNER));
+        desk.saw(base, Some(OWNER), Some(1));
+        assert!(desk.owner_alone(later(1), OWNER));
+        assert!(!desk.owner_alone(later(1), ELVIS));
+        assert!(!desk.owner_alone(later(31), OWNER));
+        desk.saw(later(2), Some(OWNER), Some(2));
+        assert!(!desk.owner_alone(later(3), OWNER));
+        desk.saw(later(4), Some(ELVIS), Some(1));
+        assert!(!desk.owner_alone(later(5), OWNER));
+        desk.saw(later(6), Some(OWNER), None);
+        assert!(!desk.owner_alone(later(7), OWNER));
+        desk.saw(later(8), None, Some(1));
+        assert!(!desk.owner_alone(later(9), OWNER));
     }
 
     #[test]

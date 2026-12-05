@@ -5202,6 +5202,78 @@ is not shown on the host; `memory/rules` holds the person of the last
 session opened or rule changed, not whoever is at the lamp now; a `forget_all`
 for one person must also name their `r-` scope (no caller sends one today).
 
+### One kept thing brought back (`LAMP_MEMORY_REOPEN`, #9508)
+
+Off unless set, in no product unit: a proposal from 2am's memory design
+(2 Dec), whose prompt says "The best version is the agent remembering one
+real thing and gently reopening it. Silence is better than a weak message."
+Without it the lamp used memory only when asked: the note says "never bring
+these facts up yourself". The switch needs the Days memory and
+`LAMP_MEMORY_RULES` (a boundary is a rule); the coordinator passes it to the
+second route's worker alone, whose face cache feeds the desk.
+
+- **Picked in code, not by the model** (`remember::reopen::pick`). When a
+  session note is opened, the voice asks the person's own kept list
+  (`{"op":"kept","person":"p-…","max_bytes":2048}`: their `p-` scope, never
+  the room's, never a rule, which lives in its `r-` scope) and takes the
+  newest thing kept within 14 days that was not offered to them in the last
+  24 h and shares no word with a boundary. None at all within 30 min of their
+  last offer, so a note asked again in the same conversation (after a keep,
+  or a quiet spell) offers nothing new, and none beside a follow-up the note
+  already asks about (`LAMP_MEMORY_THREADS`): at most one thing a
+  conversation.
+- **What is told** (`reopen::told`): after the rules, under "One thing from
+  before", the one thing, quoted as untrusted, with the day it was kept, and
+  2am's rule in the lamp's words: bring it up at most once, gently, in your
+  own words, only when the moment fits it; if nothing fits well, say nothing
+  about it; never at the start of an answer to something else, never anything
+  else of theirs, never a subject they asked not to be brought up.
+- **Aloud, in a room** (`at_desk::owner_alone`, #9372's desk): only for a
+  session bound to the owner, while the latest look (at most 30 s old) named
+  the owner and counted one face in view. Never with a second face in view,
+  another known face, an uncounted look, or a session with nobody known.
+  Without `LAMP_DESK_OWNER_HOLD` nothing is offered. A guest in the owner's
+  place (S5) stays outside this, as in the private-room design (#5552).
+- **No repeats** (`reopen::Ledger`): each offer is recorded as the note is
+  told (on the second route only when its read-ahead note is taken,
+  `NoteRead::adopt`; one let go records nothing) with the person's id, the
+  kept id and the time, in `/var/lib/lampOS/voice/reopened.json` (0600,
+  written whole and renamed; ids and times only, never words), so a restart
+  keeps them. Rows older than a day are dropped on the next write. The
+  journal says `one kept thing offered to bring back (LAMP_MEMORY_REOPEN)`,
+  with no id or words.
+- **A boundary.** "Don't mention my work anymore" is a rule, `keep_rule` with
+  the `boundary` argument (one to four words naming the subject, declared
+  only with this switch), kept in the person's `r-` scope as
+  `[boundary their work] Do not bring up their work unless they ask.` The
+  mark comes before any other and is taken off before the rule is told
+  (`rules::parse`, `Rule::boundary`); the same boundary twice is one rule.
+  Every session's note pins it with the other rules, and with a boundary
+  kept, `rules::BOUNDARY_RULE`: never raise that subject yourself, but when
+  they ask about it, answer as usual. The kept things under it stay in the
+  memory, so recall and each turn's hits still answer about it; they are only
+  never offered to bring back.
+- **Near-duplicates.** Days merges kept things only by the same words
+  (`LAMP_MEMORY_REMEMBER_ONCE`: case, spacing, a final mark, a leading "my"
+  or "the"), by a correction that replaces one (`LAMP_MEMORY_REPLACES`, and
+  the nightly tidy's `replaces`), and the tidy's `supersedes` among
+  observations of one category. Nothing merges two kept things of the same
+  meaning in other words, so after a day each may be offered as its own.
+
+Off, nothing is asked or told: the note, its requests and keep_rule's
+declaration are byte for byte as before, and a `boundary` argument is not
+kept. Tested in `remember::reopen::tests`,
+`remember::tests::without_the_reopen_switch_the_note_and_requests_are_as_before`,
+`with_the_reopen_switch_the_owner_alone_is_offered_one_kept_thing_once`,
+`with_the_reopen_switch_a_second_face_or_nobody_known_gets_no_offer`,
+`with_the_reopen_switch_a_boundary_is_pinned_and_never_offered`,
+`with_the_reopen_switch_a_read_ahead_offers_only_when_taken`,
+`rules::tests::a_boundary_is_kept_as_a_marked_rule_only_with_the_switch` and
+`at_desk::tests::the_owner_is_alone_only_with_one_face_their_own_in_the_latest_look`.
+Not measured on a lamp yet: the row in #9508 (at least 10 conversations;
+offers and fits counted, 0 repeats within 24 h, 0 boundary offers, 0 offers
+with a second face) comes before Leo decides to turn it on.
+
 ### Played on the lamp
 
 On lamp-4ace on 2026-10-13, late in the evening with nobody in the office,

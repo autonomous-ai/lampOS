@@ -68,6 +68,7 @@ pub mod on;
 #[cfg(any(test, lamp_memory_probe))]
 #[path = "memory_probe.rs"]
 pub mod probe;
+pub mod reopen;
 pub mod role;
 
 /// Where the coordinator reads the memory's socket: an absolute path.
@@ -7222,6 +7223,12 @@ pub fn start(socket: PathBuf, known: Option<PathBuf>) {
         days && std::env::var(NOTE_RICH_ENVIRONMENT).ok().as_deref() == Some("on"),
         rich_note_bytes(std::env::var(NOTE_BYTES_ENVIRONMENT).ok().as_deref()),
     );
+    // One kept thing brought back (#9508): with Days and the rules, where
+    // a boundary is kept.
+    reopen::switch(
+        days && crate::rules::on()
+            && std::env::var(reopen::ENVIRONMENT).ok().as_deref() == Some("on"),
+    );
     // A person's role (the memory owner's design, 6 Nov) lives only in Days.
     role::switch(days && std::env::var(role::ENVIRONMENT).ok().as_deref() == Some("on"));
     switch_forget_about(
@@ -7923,6 +7930,7 @@ impl DaysClient {
         if let Some((room, someone, theirs)) = counted {
             eprintln!("{}", room_told_line(room, someone, theirs));
         }
+        let mut boundaries = None;
         if rules {
             let read = self.tell_policy(person, started + deadline);
             let Some((room, theirs)) = read else {
@@ -7939,15 +7947,44 @@ impl DaysClient {
             };
             say(said);
             note.push_str(&crate::rules::note(&room, theirs.as_deref()));
+            boundaries = Some(reopen_boundaries(&room, theirs.as_deref()));
         }
+        let mut followed = false;
         if let Some(person) = person.filter(|_| self.threads.load(Ordering::Acquire)) {
-            note.push_str(&self.follow_up(person, started + deadline));
+            let told = self.follow_up(person, started + deadline);
+            followed = !told.is_empty();
+            note.push_str(&told);
+        }
+        // One kept thing to bring back (#9508): none beside a follow-up.
+        if let (Some(person), Some(boundaries)) = (person, boundaries)
+            && !followed
+            && let Some(candidate) = self.reopen_read(person, &boundaries, started + deadline)
+        {
+            note.push_str(&reopen_offered(person, &candidate));
         }
         SessionNote {
             text: note,
             complete,
             cause,
         }
+    }
+
+    /// The one kept thing of `person`'s a note may offer to bring back
+    /// (`LAMP_MEMORY_REOPEN`, #9508), read before `until`: only with the
+    /// switch, and only for the owner alone in view; not yet recorded as
+    /// offered ([`reopen_offered`]).
+    fn reopen_read(
+        &self,
+        person: &str,
+        boundaries: &[String],
+        until: Instant,
+    ) -> Option<reopen::Candidate> {
+        if !reopen::on() || !reopen::alone(person) {
+            return None;
+        }
+        let left = until.checked_duration_since(Instant::now())?;
+        let answer = bounded_exchange(&self.socket, &reopen::request(person), left)?;
+        reopen::pick(&answer, person, boundaries, &reopen::ledger(), unix_ms())
     }
 
     /// One open thread of this person's to ask about once, as the memory
@@ -8104,6 +8141,26 @@ fn follow_up_told(said: Option<String>) {
     say(said);
     THREADS_TOLD.fetch_add(1, Ordering::Relaxed);
     eprintln!("{THREAD_TOLD}");
+}
+
+/// The subjects of the boundaries among a session's rules (#9508).
+fn reopen_boundaries(
+    room: &[crate::rules::Rule],
+    theirs: Option<&[crate::rules::Rule]>,
+) -> Vec<String> {
+    room.iter()
+        .chain(theirs.unwrap_or_default())
+        .filter_map(|rule| rule.boundary.clone())
+        .collect()
+}
+
+/// `candidate` offered to `person` as a note is told (#9508): recorded so
+/// it is not offered again within a day, and its words for the note. The
+/// journal has a count line, never its words or id.
+fn reopen_offered(person: &str, candidate: &reopen::Candidate) -> String {
+    reopen::ledger().record(person, candidate.id, unix_ms());
+    eprintln!("lamp-voice: one kept thing offered to bring back (LAMP_MEMORY_REOPEN)");
+    reopen::told(candidate)
 }
 
 /// What this session's provider is told is what its exchanges follow: a
@@ -8474,6 +8531,9 @@ struct ReadHeld {
     #[allow(clippy::type_complexity)]
     rules: Option<(Vec<crate::rules::Rule>, Option<Vec<crate::rules::Rule>>)>,
     follow_up: Option<FollowUp>,
+    /// The one kept thing to offer (#9508), told only as it is taken and
+    /// only without a follow-up ([`NoteRead::adopt`]).
+    reopen: Option<reopen::Candidate>,
     counted: Option<(usize, usize, usize)>,
     took_kept: bool,
     replaces: bool,
@@ -8583,7 +8643,7 @@ impl NoteRead {
     /// a forget, a rule forgotten, a stop or a lost write): its snapshot may
     /// hold what was forgotten, and it is never told.
     pub fn adopt(mut self) -> Option<SessionNote> {
-        let text = std::mem::take(&mut self.text);
+        let mut text = std::mem::take(&mut self.text);
         let (complete, cause) = (self.complete, self.cause);
         let Some(held) = self.held.as_mut() else {
             return Some(SessionNote {
@@ -8645,6 +8705,12 @@ impl NoteRead {
         }
         if let Some(said) = followed {
             follow_up_told(said);
+        }
+        // One kept thing to bring back (#9508): none beside a follow-up.
+        if let (Some(candidate), Some(person), None) =
+            (held.reopen.take(), held.person.as_deref(), &held.follow_up)
+        {
+            text.push_str(&reopen_offered(person, &candidate));
         }
         Some(SessionNote {
             text,
@@ -11885,6 +11951,7 @@ impl DaysClient {
             opened: None,
             rules: None,
             follow_up: None,
+            reopen: None,
             counted: None,
             took_kept,
             replaces: self.replaces.load(Ordering::Acquire),
@@ -11958,6 +12025,11 @@ impl DaysClient {
             ) {
                 Some(read) => {
                     text.push_str(&crate::rules::note(&read.0, read.1.as_deref()));
+                    // One kept thing to bring back (#9508), read now.
+                    if let Some(person) = person {
+                        let boundaries = reopen_boundaries(&read.0, read.1.as_deref());
+                        held.reopen = self.reopen_read(person, &boundaries, until);
+                    }
                     held.rules = Some(read);
                 }
                 None => follows = false,
@@ -24516,6 +24588,238 @@ mod tests {
         );
         assert_eq!(note.text, UNAVAILABLE);
         assert_eq!(served.join().unwrap().len(), 1);
+        drop(client);
+        std::fs::remove_file(socket).unwrap();
+    }
+
+    /// #9508's people: each test its own, as the reopen ledger is the
+    /// process's.
+    const REOPEN_OWNER: &str = "p-00000000000095a1";
+    const REOPEN_SECOND: &str = "p-00000000000095a2";
+    const REOPEN_OFF: &str = "p-00000000000095a3";
+    const REOPEN_FENCED: &str = "p-00000000000095a4";
+    const REOPEN_ADOPT: &str = "p-00000000000095a5";
+
+    /// A memory for the reopen tests: [`dylan`]'s notes, two kept things
+    /// of the person's (the newest about work), no room rules, and for
+    /// [`REOPEN_FENCED`] a boundary on their work.
+    fn reopen_memory(request: &Value) -> Value {
+        let hour = 60 * 60 * 1000;
+        match (request["op"].as_str(), request["person"].as_str()) {
+            (Some("session_open"), _) => dylan(request),
+            (Some("kept"), Some(scope)) if scope.starts_with("p-") => {
+                json!({"ok":true,"entries":[
+                    {"id":21,"at_unix_ms":unix_ms() - 2 * hour,"text":"Learning the cello"},
+                    {"id":22,"at_unix_ms":unix_ms() - hour,"text":"Big presentation at work on Friday"}
+                ]})
+            }
+            (Some("kept"), Some("r-00000000000095a4")) => json!({"ok":true,"entries":[
+                {"id":3,"at_unix_ms":1,"text":"[boundary their work] Do not bring up their work unless they ask."}
+            ]}),
+            _ => json!({"ok":true,"entries":[]}),
+        }
+    }
+
+    fn reopen_ops(requests: &[Value]) -> Vec<String> {
+        requests
+            .iter()
+            .map(|request| {
+                format!(
+                    "{} {}",
+                    request["op"].as_str().unwrap_or_default(),
+                    request["person"].as_str().unwrap_or("room")
+                )
+            })
+            .collect()
+    }
+
+    /// #9508, `LAMP_MEMORY_REOPEN` off: the owner alone, kept things there,
+    /// and the note, its requests and keep_rule's declaration and request
+    /// are as before: no kept read of their own, nothing offered, and a
+    /// `boundary` argument is not kept.
+    #[test]
+    fn without_the_reopen_switch_the_note_and_requests_are_as_before() {
+        reopen::set_on_for_test(false);
+        reopen::set_alone_for_test(Some(true));
+        let (socket, served) = memory("reopen-off", 4, reopen_memory);
+        let client = resumes_test_client(socket.clone(), false);
+        let note = client.session_note_within(1, Some(REOPEN_OFF), true, FIRST_READ, true);
+        let requests = served.join().unwrap();
+        assert!(note.complete, "{:?}", note.cause);
+        assert_eq!(
+            reopen_ops(&requests),
+            [
+                "session_open room",
+                &format!("session_open {REOPEN_OFF}"),
+                "kept r-everyone",
+                "kept r-00000000000095a3",
+            ]
+        );
+        // Nothing after the person's snapshot: no rules, no offer.
+        let last = note.text.lines().last().unwrap();
+        assert!(
+            last.starts_with('{') && last.contains("Their name is Minh"),
+            "{}",
+            note.text
+        );
+        assert!(!note.text.contains("One thing from before"));
+        assert!(!note.text.contains(crate::rules::BOUNDARY_RULE));
+        let keep = &crate::rules::tools()[0];
+        assert!(keep.parameters.as_ref().unwrap()["properties"]["boundary"].is_null());
+        let line = crate::rules::request(
+            &ToolCall {
+                id: "c1".into(),
+                name: crate::rules::KEEP_RULE.into(),
+                args: json!({"rule":"Do not bring up their work.","boundary":"their work"}),
+            },
+            1,
+            "r-x",
+        )
+        .unwrap();
+        assert_eq!(line["text"], "Do not bring up their work.");
+        reopen::set_alone_for_test(None);
+        drop(client);
+        std::fs::remove_file(socket).unwrap();
+    }
+
+    /// #9508: with the switch and the owner alone in view, the note offers
+    /// the newest recent kept thing of theirs, with its day; a note opened
+    /// again in the same conversation offers nothing more, and the same
+    /// thing is not offered again within a day.
+    #[test]
+    fn with_the_reopen_switch_the_owner_alone_is_offered_one_kept_thing_once() {
+        reopen::set_on_for_test(true);
+        reopen::set_alone_for_test(Some(true));
+        let (socket, served) = memory("reopen-on", 10, reopen_memory);
+        let client = resumes_test_client(socket.clone(), false);
+        let first = client.session_note_within(1, Some(REOPEN_OWNER), true, FIRST_READ, true);
+        assert!(first.complete, "{:?}", first.cause);
+        assert!(
+            first.text.contains("One thing from before"),
+            "{}",
+            first.text
+        );
+        assert!(
+            first
+                .text
+                .contains(r#""Big presentation at work on Friday""#)
+        );
+        assert!(!first.text.contains("Learning the cello"));
+        assert!(reopen::ledger().within_for_test(REOPEN_OWNER, 22, unix_ms()));
+        let again = client.session_note_within(2, Some(REOPEN_OWNER), true, FIRST_READ, true);
+        assert!(
+            !again.text.contains("One thing from before"),
+            "{}",
+            again.text
+        );
+        let requests = served.join().unwrap();
+        assert_eq!(
+            reopen_ops(&requests),
+            [
+                "session_open room",
+                &format!("session_open {REOPEN_OWNER}"),
+                "kept r-everyone",
+                "kept r-00000000000095a1",
+                &format!("kept {REOPEN_OWNER}"),
+                "session_open room",
+                &format!("session_open {REOPEN_OWNER}"),
+                "kept r-everyone",
+                "kept r-00000000000095a1",
+                &format!("kept {REOPEN_OWNER}"),
+            ]
+        );
+        assert_eq!(requests[4]["max_bytes"], 2_048);
+        reopen::set_on_for_test(false);
+        reopen::set_alone_for_test(None);
+        drop(client);
+        std::fs::remove_file(socket).unwrap();
+    }
+
+    /// #9508: never with a second face in view (not alone), and never for
+    /// a session with nobody known: the person's kept list is not asked.
+    #[test]
+    fn with_the_reopen_switch_a_second_face_or_nobody_known_gets_no_offer() {
+        reopen::set_on_for_test(true);
+        reopen::set_alone_for_test(Some(false));
+        let (socket, served) = memory("reopen-not-alone", 6, reopen_memory);
+        let client = resumes_test_client(socket.clone(), false);
+        let seen = client.session_note_within(1, Some(REOPEN_SECOND), true, FIRST_READ, true);
+        assert!(!seen.text.contains("One thing from before"));
+        reopen::set_alone_for_test(Some(true));
+        let unplaced = client.session_note_within(2, None, true, FIRST_READ, true);
+        assert!(!unplaced.text.contains("One thing from before"));
+        let requests = served.join().unwrap();
+        assert_eq!(
+            reopen_ops(&requests),
+            [
+                "session_open room",
+                &format!("session_open {REOPEN_SECOND}"),
+                "kept r-everyone",
+                "kept r-00000000000095a2",
+                "session_open room",
+                "kept r-everyone",
+            ]
+        );
+        reopen::set_on_for_test(false);
+        reopen::set_alone_for_test(None);
+        drop(client);
+        std::fs::remove_file(socket).unwrap();
+    }
+
+    /// #9508: a boundary is pinned in the note as a rule, with the line
+    /// that it is still answered when asked; the kept thing under it is
+    /// never offered, and the other one is.
+    #[test]
+    fn with_the_reopen_switch_a_boundary_is_pinned_and_never_offered() {
+        reopen::set_on_for_test(true);
+        reopen::set_alone_for_test(Some(true));
+        let (socket, served) = memory("reopen-boundary", 5, reopen_memory);
+        let client = resumes_test_client(socket.clone(), false);
+        let note = client.session_note_within(1, Some(REOPEN_FENCED), true, FIRST_READ, true);
+        served.join().unwrap();
+        assert!(
+            note.text
+                .contains("(3) Do not bring up their work unless they ask.")
+        );
+        assert!(!note.text.contains("[boundary"));
+        assert!(note.text.contains(crate::rules::BOUNDARY_RULE));
+        assert!(note.text.contains("answer as usual"));
+        assert!(
+            note.text.contains(r#""Learning the cello""#),
+            "{}",
+            note.text
+        );
+        assert!(!note.text.contains("Big presentation"));
+        reopen::set_on_for_test(false);
+        reopen::set_alone_for_test(None);
+        drop(client);
+        std::fs::remove_file(socket).unwrap();
+    }
+
+    /// #9508: on the second route a note read ahead offers its kept thing
+    /// only as it is taken, and records it then; one let go records none.
+    #[test]
+    fn with_the_reopen_switch_a_read_ahead_offers_only_when_taken() {
+        reopen::set_on_for_test(true);
+        reopen::set_alone_for_test(Some(true));
+        let (socket, served) = memory("reopen-adopt", 10, reopen_memory);
+        let client = resumes_test_client(socket.clone(), false);
+        let read = client.read_note_within(1, Some(REOPEN_ADOPT), true, FIRST_READ, (true, false));
+        drop(read);
+        assert!(!reopen::ledger().within_for_test(REOPEN_ADOPT, 22, unix_ms()));
+        let read = client.read_note_within(2, Some(REOPEN_ADOPT), true, FIRST_READ, (true, false));
+        let taken = read.adopt().unwrap();
+        assert!(
+            taken
+                .text
+                .contains(r#""Big presentation at work on Friday""#),
+            "{}",
+            taken.text
+        );
+        assert!(reopen::ledger().within_for_test(REOPEN_ADOPT, 22, unix_ms()));
+        drop(served);
+        reopen::set_on_for_test(false);
+        reopen::set_alone_for_test(None);
         drop(client);
         std::fs::remove_file(socket).unwrap();
     }
