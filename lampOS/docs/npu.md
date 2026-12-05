@@ -329,6 +329,19 @@ checks, kept folder (`models/print/`) and waits are this section's, and the
 units' one line becomes `LAMP_EYES_NPU=on,mesh,print`. The reset already
 wipes `models/print/` with the rest.
 
+**The CPU stays the fallback, always** (the person's rule, 5 Dec). The eyes'
+CPU models stay in the image, placed by install from `models.json` and
+passed on the eyes' line (`--model`, `--recogniser`, `--mouth-model`),
+whatever the switch; and the eyes' unit names lamp-npu nowhere, so nothing
+waits for it, starts or stops with it
+(`the_eyes_keep_their_cpu_models_and_never_depend_on_lamp_npu`). A Store
+fetch that fails, hangs or offers another SHA-256 runs on its own thread
+and leaves no model: each ask meanwhile is refused at once (`unavailable`),
+and the eyes use the CPU for that look. No NPU (no `/dev/vipcore`), a load
+that fails, lamp-npu stopped or switched off: no socket or a refusal, and
+the same. The one wait is the eyes' own 150 ms bound on an ask, while
+lamp-npu loads a model it has just fetched (about a second, once).
+
 In the Store, a model is three files under `<base>/<op>/<board>/`:
 `lamp-model.json` (format 1, kind `npu-model`: `id`, `op`, `head`, `board`,
 `file`, `size`, `sha256`, `licence`), `lamp-model.sig` and the model file.

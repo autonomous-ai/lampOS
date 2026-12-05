@@ -281,6 +281,59 @@ fn the_product_units_serve_nothing_of_faces_until_the_switch_is_on_in_both() {
 }
 
 #[test]
+fn the_eyes_keep_their_cpu_models_and_never_depend_on_lamp_npu() {
+    // Everything on the NPU falls back to the CPU (the person's rule,
+    // 5 Dec): the eyes' unit keeps its three pinned CPU models, placed by
+    // install, whatever the switch, and nothing in it makes the eyes wait
+    // for, start with or stop with lamp-npu. A lamp with no NPU, or with
+    // lamp-npu stopped or failing, runs the eyes on the CPU.
+    let eyes = product_unit("lamp-eyes.service");
+    let words = exec_start(&eyes);
+    for (flag_name, model) in [
+        (
+            "--model",
+            "/opt/lampOS/eyes/models/face_detection_yunet_2023mar.onnx",
+        ),
+        (
+            "--recogniser",
+            "/opt/lampOS/eyes/models/face_recognition_sface_2021dec.onnx",
+        ),
+        ("--mouth-model", "/opt/lampOS/eyes/models/face_mesh_v2.onnx"),
+    ] {
+        assert_eq!(flag(&words, flag_name), Some(model), "{flag_name}");
+    }
+    let models = product_unit("models.json");
+    for model in [
+        "face_detection_yunet_2023mar.onnx",
+        "face_recognition_sface_2021dec.onnx",
+        "face_mesh_v2.onnx",
+    ] {
+        assert!(
+            models.contains(&format!("\"/opt/lampOS/eyes/models/{model}\"")),
+            "{model} is placed by install"
+        );
+    }
+    for line in eyes.lines().filter(|line| !line.starts_with('#')) {
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        if [
+            "Requires",
+            "Requisite",
+            "BindsTo",
+            "PartOf",
+            "Upholds",
+            "After",
+            "Wants",
+        ]
+        .contains(&key)
+        {
+            assert!(!value.contains("lamp-npu"), "lamp-eyes.service: {line}");
+        }
+    }
+}
+
+#[test]
 fn a_frame_in_gives_the_twelve_raw_tensors_out_in_order() {
     let dir = tempfile::tempdir().unwrap();
     let (path, config) = model(dir.path());
