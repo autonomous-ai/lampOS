@@ -8129,8 +8129,9 @@ fn opened_note(
 ) -> (String, Option<(usize, usize, usize)>) {
     // #4196: a session with nobody known (the room's alone) is told none of
     // the room's kept things, so nobody unplaced hears one as theirs; a room
-    // ask still finds them in the turn's hits and in recall. Told only: the
-    // snapshot held for the session is as the store gave it.
+    // ask still finds them in the turn's hits, and in recall only with a room
+    // or other-person word (recall fails closed). Told only: the snapshot
+    // held for the session is as the store gave it.
     let unplaced;
     let snapshot = if theirs.is_none() {
         let ((room, _), left_out) = room_without(snapshot.clone(), vec![], |_| true);
@@ -28107,7 +28108,8 @@ mod tests {
         start(socket.clone(), None);
         assert_eq!(DAYS_MODE.get(), Some(&true));
         let note = told_for_session(&socket, 1, None);
-        assert!(note.contains("coffee black") && note.contains("source_ids"));
+        // The room's alone: none of its kept things (#4196).
+        assert!(note.contains("source_ids") && !note.contains("coffee black"), "{note}");
         {
             let mut thread = crate::thread::THREAD.lock().unwrap();
             clear_forgotten_thread(&mut thread);

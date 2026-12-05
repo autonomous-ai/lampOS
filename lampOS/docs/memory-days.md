@@ -590,7 +590,8 @@ hits end with the room-not-asker rule's own words, never told as the asker's
 own (memory.md, "Told on each turn"). An unplaced asker whose words name
 themself ("my", "I") is told none of the room's kept things at all (#4196).
 A session opened with nobody known is told none of them in its note either
-(#9624); a room ask finds them in the turn's hits and in recall.
+(#9624); a room ask finds them in the turn's hits, and in recall only with
+a room or other-person word (recall fails closed on a bare "the spare key").
 
 The stop is said in the voice's journal (#2176); nothing else about it
 changes. When journalling first stops, one line names why:

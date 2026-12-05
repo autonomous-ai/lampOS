@@ -4791,7 +4791,9 @@ then use that person's scope:
     session, its sources and provenance, is as the store gave it). The legacy
     note is the same (`remember::told_for`). The journal says `unplaced
     session: N room kept things left out of its note`. A room ask still finds
-    them in the turn's hits and in `recall`.
+    them in the turn's hits; `recall` gives them only when the ask has a room
+    or other-person word (`asks_about_room_or_other`): it fails closed on a
+    bare "the spare key".
   - **A known person's own snapshot** keeps its facts as they are: their
     own kept name stays theirs. Its sentence says, beside the room's "say
     someone here said it", that everything in it is theirs, to be told to
