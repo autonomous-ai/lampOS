@@ -10077,7 +10077,7 @@ fn hits_with_journal(
         Some((told, texts, count)) => (Some(told), texts, count),
         None => (None, vec![], HitsCount::default()),
     };
-    let mut lines = journal.as_ref().and_then(|answer| {
+    let lines = journal.as_ref().and_then(|answer| {
         journal_told(
             answer,
             heard,
