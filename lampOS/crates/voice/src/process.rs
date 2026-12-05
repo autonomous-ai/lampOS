@@ -3531,6 +3531,12 @@ fn second_route_worker_environment(
         crate::remember::HITS_ROOM_NOT_ASKER_ENVIRONMENT,
         // A turn's hits tell the same scope's journal of the week (#9390).
         crate::remember::HITS_JOURNAL_ENVIRONMENT,
+        // And what was told over the keep window, and recall before a
+        // don't-know about their life (#9390, F1).
+        crate::remember::HITS_TOLD_ENVIRONMENT,
+        // Stemmed recall and told lines, the conversation going on left out
+        // (#9390, F2).
+        crate::remember::RECALL_STEM_ENVIRONMENT,
         crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
         crate::second_provider::FACE_NAME_ENVIRONMENT,
         crate::second_provider::STT_WARM_ENVIRONMENT,
@@ -4123,6 +4129,8 @@ mod tests {
             crate::remember::heard::DONE_YES_AGAIN_ENVIRONMENT,
             crate::remember::HITS_ROOM_NOT_ASKER_ENVIRONMENT,
             crate::remember::HITS_JOURNAL_ENVIRONMENT,
+            crate::remember::HITS_TOLD_ENVIRONMENT,
+            crate::remember::RECALL_STEM_ENVIRONMENT,
             crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
             crate::second_provider::FACE_NAME_ENVIRONMENT,
             crate::second_provider::BUSY_ENDS_SOONER_ENVIRONMENT,
@@ -5597,6 +5605,8 @@ mod tests {
                     || name == crate::remember::heard::DONE_YES_AGAIN_ENVIRONMENT
                     || name == crate::remember::HITS_ROOM_NOT_ASKER_ENVIRONMENT
                     || name == crate::remember::HITS_JOURNAL_ENVIRONMENT
+                    || name == crate::remember::HITS_TOLD_ENVIRONMENT
+                    || name == crate::remember::RECALL_STEM_ENVIRONMENT
                     || name == crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT
                     || name == crate::second_provider::FACE_NAME_ENVIRONMENT
                     || name == crate::second_provider::BUSY_ENDS_SOONER_ENVIRONMENT
@@ -5853,6 +5863,7 @@ mod tests {
                     "LAMP_MEMORY_FORGET_JUST_KEPT=on",
                     "LAMP_MEMORY_HITS_JOURNAL=on",
                     "LAMP_MEMORY_HITS_ROOM_NOT_ASKER=on",
+                    "LAMP_MEMORY_HITS_TOLD=on",
                     "LAMP_MEMORY_JOURNAL_RESUMES=on",
                     "LAMP_MEMORY_KEEP_ASKED=on",
                     "LAMP_MEMORY_KEEP_HEARD=on",
@@ -5865,6 +5876,7 @@ mod tests {
                     "LAMP_MEMORY_OBSERVE_FOLDS=on",
                     "LAMP_MEMORY_PERSONAL_NEEDS_FACE=on",
                     "LAMP_MEMORY_PROFILE=on",
+                    "LAMP_MEMORY_RECALL_STEM=on",
                     "LAMP_MEMORY_RECALL_V2=on",
                     "LAMP_MEMORY_REMEMBER_ONCE=on",
                     "LAMP_MEMORY_REOPEN_QUIET=on",
