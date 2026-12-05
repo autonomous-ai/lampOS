@@ -10192,6 +10192,17 @@ fn stem_fields(line: &mut Value) {
     }
 }
 
+/// The most entries a recall's answer may hold and still be told, and what
+/// fills it: what [`stem_fields`] asks for with [`recall_stem_on`],
+/// [`RECALL_ENTRIES`] off.
+fn recall_entries() -> usize {
+    if recall_stem_on() {
+        RECALL_STEM_ENTRIES as usize
+    } else {
+        RECALL_ENTRIES as usize
+    }
+}
+
 /// `line` sent ([`without_current`]); an older memory's `bad_request` to
 /// its `stem` or `not_ids` sends it once more without them, as before the
 /// switch ([`send_with_selective`]'s way).
@@ -15241,7 +15252,7 @@ fn found_words(item: &Value) -> Vec<String> {
 /// Whether a span recall gave less than those days hold: from the
 /// store's own `more` (#3627: one past the count or the bytes left out),
 /// theirs or the room's; for an older memory, with no `more`, when their
-/// entries and the room's together fill [`RECALL_ENTRIES`]. A room's part
+/// entries and the room's together fill [`recall_entries`]. A room's part
 /// never asked, as theirs filled the count or the bytes, is partial too.
 fn bounded_span(request: &Value, theirs: &Value, room: Option<Option<&Value>>) -> bool {
     if !(request["day_from"].is_string() && request["day_to"].is_string()) {
@@ -15251,12 +15262,12 @@ fn bounded_span(request: &Value, theirs: &Value, room: Option<Option<&Value>>) -
     let more = |answer: &Value| answer["more"].as_bool();
     match room {
         // The room's own recall, nobody known.
-        None => more(theirs).unwrap_or(count(theirs) >= RECALL_ENTRIES as usize),
+        None => more(theirs).unwrap_or(count(theirs) >= recall_entries()),
         // Theirs used the whole budget: the room's was never asked.
         Some(None) => theirs["ok"] == true,
         Some(Some(room)) => match (more(theirs), more(room)) {
             (Some(theirs), Some(room)) => theirs || room,
-            _ => count(theirs) + count(room) >= RECALL_ENTRIES as usize,
+            _ => count(theirs) + count(room) >= recall_entries(),
         },
     }
 }
@@ -15546,7 +15557,7 @@ fn days_answer(
         return None;
     }
     let entries = answer.get("entries")?.as_array()?;
-    if entries.len() > RECALL_ENTRIES as usize {
+    if entries.len() > recall_entries() {
         return None;
     }
     let mut found = vec![];
@@ -30000,6 +30011,50 @@ mod tests {
         assert_eq!(count.get(), 1);
         let newer = |_: &Value| Some(json!({"ok":true,"entries":[]}));
         assert_eq!(send_with_stem(&fewer, &current, newer).unwrap()["ok"], true);
+    }
+
+    /// #9390 F2, the lamp corpus's on arm: a stemmed search asks for 10,
+    /// and an answer of 8 is told whole, never "my memory is not
+    /// answering"; with no `more`, 8 of 10 does not fill a span.
+    #[test]
+    fn a_stemmed_recall_tells_the_eight_entries_it_was_answered() {
+        let (socket, served) = memory_within("stem-eight", 1, |request| {
+            let entries: Vec<Value> = (1..=8u64)
+                .map(|id| {
+                    json!({"kind":"exchange","id":id,"at_unix_ms":NOW - id * DAY,
+                    "heard":format!("how is the boat {id}"),"said":"It is fine."})
+                })
+                .collect();
+            match request["op"].as_str() {
+                Some("search") => json!({"ok":true,"entries":entries}),
+                _ => json!({"ok":false}),
+            }
+        });
+        let client = DaysClient::new(socket.clone()).unwrap();
+        set_recall_stem_for_test(true);
+        let (told, answered) = client.run_at(
+            &call(RECALL, json!({"about":"boats"})),
+            crate::tools::ASK_DEADLINE,
+            NOW,
+            Some(&EAST),
+            None,
+        );
+        let span = json!({"day_from":"2026-10-19","day_to":"2026-10-26"});
+        let eight = json!({"ok":true,"entries":[1,2,3,4,5,6,7,8]});
+        let ten = json!({"ok":true,"entries":[1,2,3,4,5,6,7,8,9,10]});
+        let filled = (
+            bounded_span(&span, &eight, None),
+            bounded_span(&span, &ten, None),
+        );
+        set_recall_stem_for_test(false);
+        assert!(answered, "{told}");
+        assert_eq!(told["found"].as_array().map(Vec::len), Some(8), "{told}");
+        assert_eq!(filled, (false, true));
+        let read = served.join().unwrap();
+        assert_eq!(read[0]["stem"], true);
+        assert_eq!(read[0]["limit"], RECALL_STEM_ENTRIES);
+        drop(client);
+        std::fs::remove_file(&socket).unwrap();
     }
 
     /// #9390 F2: with the stem switch a told line shares a word with what
