@@ -243,10 +243,12 @@ Its Store manifest's head is `sface` (`faces::PRINT_HEAD`).
   floats for this alone: an app's model of them is refused at its load.
 - **The ask and the answer:** one line,
   `{"op":"print","width":112,"height":112,"layout":"rgb_planar_f32","bytes":150528}`,
-  then `who::align`'s 37,632 values as little-endian f32. Each is checked (a
-  number, 0 to 255: else `bad_request`, before any budget is spent) and made
-  the nearest half float here (`faces::half_frame`), so the eyes never learn
-  the model's input type. The answer is `faces`' with one tensor,
+  then `who::align`'s 37,632 values as little-endian f32, which the eyes
+  clamp to 0..255 first: the bilinear sums overshoot 255 by float error
+  (255.00002 in 1,381 of the 2,635 recorded faces). Here each is checked (a
+  number, 0 to 255 within `PRINT_SLACK`, 0.5, and clamped; else
+  `bad_request`, before any budget is spent) and made the nearest half float
+  (`faces::half_frame`), so the eyes never learn the model's input type. The answer is `faces`' with one tensor,
   `{"dims":[1,128],"format":"i16","quant":{"dfp":12}}`: `fc1`, the print
   before it is made of length one, which the eyes do as for the CPU's.
   Without `--faces-print-model`, `print` is refused `bad_request` ("not
@@ -263,7 +265,12 @@ Its Store manifest's head is `sface` (`faces::PRINT_HEAD`).
   face's two prints' cosine 0.9998 at least; one check on the other side of
   a bar, 0.0001 from #9601's strict 0.45. 6.2 ms a print on the NPU; the
   CPU's print takes 165 ms p50 on the look's thread. `print` through
-  lamp-npu has not yet run on a lamp.
+  lamp-npu ran on lamp-6baf the same day through `print-check` (below): the
+  1,254 faces with no overshoot printed as `vpm_run` did (the same face's
+  prints' cosine 0.9998 at least, the likeness within 0.0011, no check
+  across a bar); the other 1,381 were refused for 255.00002, which this
+  build clamps (on the Mac, the same 2,635 faces through `print-check`: 0
+  refused at the check).
 
 ### `lamp-npu print-check`: the print's lamp check with nobody at the lamp
 

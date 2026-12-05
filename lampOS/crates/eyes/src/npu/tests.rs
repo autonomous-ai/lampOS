@@ -926,7 +926,24 @@ fn the_print_socket_takes_the_aligned_faces_f32_and_its_print_comes_back_of_leng
     let answer = print::ask(&socket, &face, Duration::from_secs(5)).unwrap();
     assert_eq!(answer.print.len(), 128);
     assert!((answer.print[0] - 0.6).abs() < 1e-6 && (answer.print[1] - 0.8).abs() < 1e-6);
-    assert_eq!(sent.lock().unwrap()[0], print::aligned_bytes(&face));
+    assert_eq!(
+        sent.lock().unwrap()[0],
+        print::aligned_bytes(&face).unwrap()
+    );
+    // Float error past 255 or under 0 is clamped before it is sent; a value
+    // not a number is never sent.
+    let sent_values = |values: &[f32]| -> Vec<f32> {
+        print::aligned_bytes(values)
+            .unwrap()
+            .chunks_exact(4)
+            .map(|v| f32::from_le_bytes([v[0], v[1], v[2], v[3]]))
+            .collect()
+    };
+    assert_eq!(
+        sent_values(&[255.00002, -0.00001, 12.5]),
+        [255.0, 0.0, 12.5]
+    );
+    assert!(print::aligned_bytes(&[1.0, f32::NAN]).is_err());
     assert!(print::ask(&socket, &face[..10], Duration::from_secs(1)).is_err());
     let _ = std::fs::remove_dir_all(&dir);
 }
