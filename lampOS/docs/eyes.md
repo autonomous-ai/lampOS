@@ -1033,11 +1033,15 @@ this room" until someone asks to be recognised.
   off, the two seconds stand as before. With `LAMP_FACE_KNOWN_HOLD=on` as
   well, that first check of a new id that follows the held one carries the
   hold to it ([below](#held-through-a-miss-lamp_face_full_cropon-3126), #4885). A face from a photo is not: it is
-  named only on its person's yes. The camera gives 320 by 240, so a face at the desk is 35 to
-  65 pixels tall. Whether that is enough is to be measured with people
-  (the camera can give 640 by 480 if not). With `LAMP_FACE_FULL_CROP=on`
-  the face is cut from the frame at its own size instead
-  ([below](#held-through-a-miss-lamp_face_full_cropon-3126)).
+  named only on its person's yes. The detector's picture is 320 by 240, so a face at the desk is 35 to
+  65 of its pixels tall. With the hold on, the face is cut from the camera's
+  frame at its own size instead (`who::align_full`,
+  [below](#held-through-a-miss-lamp_face_full_cropon-3126)): the hold is on with
+  `LAMP_FACE_FULL_CROP=on` **or** `LAMP_FACE_KNOWN_HOLD=on`
+  (`who::hold_on`), and the product's unit sets the second, so on a product
+  lamp with `--full-look 1280x960` every print is cut from the 1280 by 960
+  frame, a seated face about 140 to 260 of its pixels tall (found reading
+  the code for the replay, scholes, 2 December 2026).
 - **The score, in the journal.** Each check with a face in view, outside a
   remembering, says two lines, at most every two seconds (with
   `LAMP_FACE_REFOUND=on`, also at a forced check above):
@@ -4329,6 +4333,65 @@ refuses `--frame-link-controller` and `--frame-link-reader` on the command
 line.
 
 Not yet shown on a lamp.
+
+## Recording looks for measuring (`--record`, scholes-P1)
+
+`--record on` keeps each look's frame and what the eyes made of it, so
+vision can be measured against labels and replayed through changed code
+([vision-eval.md](vision-eval.md)). A test flag: no file lampOS deploys
+passes it, and a test (`nothing_deployed_passes_record`) checks every file
+under `deploy/` for the word.
+
+- **Where:** `/var/lib/lampos-eyes/record/<start in Unix ms>/`, that place
+  only, which a reset wipes: the product's reset plan names the folder,
+  and the session's own people file with its siblings (#9325, the
+  Reviewer-lead's P2). The `record`
+  folder is made owner-only if missing and refused if it is a link or open
+  to anyone else. Each start writes a new folder; folders are 0700 and
+  files 0600.
+- **What:** `frames/NNNNNN.jpg`, each look's frame as the camera made it,
+  never decoded for this, and `looks.jsonl`, one line per look: its number,
+  the capture time (host monotonic µs and Unix ms), the frame's file, the
+  working picture's size, the faces' boxes as fractions of it with the
+  detector's score, the near face, a recognition check's likeness to each
+  known person by name, the path the check took (`taking`, `found`,
+  `rematched`, `held`, `carried`, `away`, `let_go`, `unprinted_sure`,
+  `unprinted_unsure`, `cleared`), the name held after the look, whether
+  someone was being remembered, and the count dropped so far.
+- **Never waits:** a writer thread does the disk work behind a queue of 16;
+  a frame or line it cannot take is dropped and counted, and the look goes
+  on.
+- **Stops by itself** after 90 minutes or 8 GB, or at the first failed
+  write, and says why in the journal.
+- **People:** a recording's participants are remembered in the people file
+  given with `--people`; run it with a file of its own, never the lamp's.
+
+Shown on lamp-6baf in the identity dry run, 2 December 2026: 4,183 looks,
+none dropped
+([verification/vision-eval-dryrun-lamp-6baf-20261202](verification/vision-eval-dryrun-lamp-6baf-20261202/)).
+
+## The identity decision (`identity.rs`, scholes-P1)
+
+Who is held after a recognition check is one library function,
+`lamp_eyes::identity::check`, so that a replay of recorded looks runs the
+code the lamp runs. It takes the decision's state (the people, the recent
+matches, the hold, the takeover and the one known), the check's print and
+near face (passing id, detector score, centre across) and the check's time,
+and decides as the look loop did: matched, matched again at the lower bar
+(T7), a takeover's first look (T4), held through a miss, away (T3), let go,
+kept with no print (sure or unsure), or cleared. It reads no clock; it says
+its own journal lines in the same order. The loop makes the side effects
+from what it returns: the known file, the familiar level on the bus, the
+faces from photos and the recording's path. What the loop does to the hold
+on every look and before a check (`Held::looked`, `Held::saw_near_at`,
+`Held::follow`, `Held::follow_near`) is unchanged, in place.
+
+`lamp-eyes-replay` (`src/bin/replay.rs`) runs a recording through the same
+steps on a laptop, in the loop's order: decode, detect, the passing ids
+(`bus_out::Ids`) and the sitter's judge as `BusOut::saw` keeps them, the
+hold's per-look updates, and at each recorded check the print and
+`identity::check`; [vision-eval.md](vision-eval.md), "Tools", says how it
+is run and how far it agrees with the lamp.
 
 ## Running it
 

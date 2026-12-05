@@ -18,6 +18,13 @@ path = "src/main.rs"
 name = "lamp-seems-measure"
 path = "src/bin/seems_measure.rs"
 
+# Runs a recording made with `--record on` through the eyes' own detection,
+# passing ids, hold and identity decision on a laptop (scholes-P1,
+# docs/vision-eval.md, "Replay"). A tool; nothing deploys it.
+[[bin]]
+name = "lamp-eyes-replay"
+path = "src/bin/replay.rs"
+
 # Replays `--glance-log` files and scores the change bar's rules; its tests
 # run with the crate's.
 [[example]]
