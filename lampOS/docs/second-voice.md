@@ -1759,8 +1759,8 @@ order is kept. A written turn is the same from the chat on.
     request A at its start` (or `end`) `, are taken out of what the model
     is sent`. Its own words anywhere else, at both ends, or one alone
     ("so", "no"), leave the line as heard. The heard line is still told as
-    heard. With `LAMP_SECOND_OWN_ECHO_CUT_END=on` (off unless set, on in
-    the product's `lamp-voice`, #8570, beside #7569 and #8478; inert
+    heard. With `LAMP_SECOND_OWN_ECHO_CUT_END=on` (off unless set, off in
+    the product until the memory corpus gain, `PARKED (#9304)`, #8570, beside #7569 and #8478; inert
     without `LAMP_SAID_AS_HEARD=on`, whose coordinator alone sends
     `heard_of_cut`), a line whose `Start` says it cut that very
     answer (`heard_of_cut`, `own_echo::Line::cut_it`) has no run taken from

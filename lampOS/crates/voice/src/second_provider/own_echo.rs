@@ -491,6 +491,18 @@ mod yes_tests {
 mod tests {
     use super::*;
 
+    /// Unset, `LAMP_SECOND_OWN_ECHO_CUT_END` is off: the product leaves it unset
+    /// (`PARKED (#9304)`) until the merged all-on memory corpus shows a gain
+    /// with 0 privacy leaks (the lead, 5 Dec).
+    #[test]
+    fn cut_end_unset_is_off() {
+        assert!(
+            std::env::var_os(CUT_END_ENVIRONMENT).is_none(),
+            "the test run sets LAMP_SECOND_OWN_ECHO_CUT_END"
+        );
+        assert!(!cut_end_on());
+    }
+
     /// The lamp's answer to request 3, played until 10 s.
     const ANSWER: &str = "It's five o'clock in Hanoi, and the meeting starts at six.";
     const UNTIL_US: u64 = 10_000_000;
