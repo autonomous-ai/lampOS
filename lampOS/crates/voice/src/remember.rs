@@ -28750,7 +28750,10 @@ mod tests {
         start(socket.clone(), None);
         assert_eq!(DAYS_MODE.get(), Some(&true));
         let note = told_for_session(&socket, 1, None);
-        assert!(note.contains("coffee black") && note.contains("source_ids"));
+        // #4196 (#9624's session note A): a session with nobody known is
+        // told none of the room's kept things; the snapshot held for it is
+        // as the store gave it, so the exchange still links source 7 below.
+        assert!(!note.contains("coffee black"), "{note}");
         {
             let mut thread = crate::thread::THREAD.lock().unwrap();
             clear_forgotten_thread(&mut thread);
