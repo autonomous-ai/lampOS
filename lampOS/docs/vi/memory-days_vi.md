@@ -1949,6 +1949,20 @@ lamp-06c1 (25/11, S15 req 484), lần hỏi duy nhất có gợi ý kể ghi ch�
 căn phòng giữ»; hai lần không có gợi ý đều nói đó là điều được nói trong phòng.
 Chỉ là một ghi chú: mô hình tự đánh giá điều gì hợp.
 
+Với `LAMP_MEMORY_HITS_TOLD=on` (tắt nếu không đặt, #9390 F1, mở rộng và thay
+nửa bước 7 ngày của #9393), sau danh sách đã lưu, gợi ý mỗi lượt còn hỏi
+`search` của ký ức trên cả cửa sổ lưu giữ (30 ngày, không giới hạn ngày):
+phạm vi của chính lượt ấy, rồi với người đã biết là của căn phòng. Tối đa 3
+dòng, mỗi dòng «nói trước đây vào» ngày của nó. Dòng của chính họ kết thúc
+bằng `HITS_OWN_NOTE`; dòng của căn phòng đến sau và kết thúc bằng
+`HITS_ROOM_NOT_ASKER_NOTE`, không bao giờ kể như của người hỏi. Không bao giờ
+có dòng của cuộc trò chuyện đang diễn ra, dòng đã quên, dòng về sức khỏe,
+thuốc men hay tiền bạc (danh sách riêng tư của chính ký ức), và trong phạm vi
+căn phòng, câu hỏi về chính người hỏi không được kể dòng nào (#4196). Lưới
+«không biết» (`LAMP_MEMORY_DONT_KNOW_RECALLS`) đọc giống thế, chỉ trong phạm
+vi của chính họ. Quy tắc bảo mô hình gọi `recall` trước khi nói không biết
+về đời sống của người ấy hay điều họ đã kể. Tắt thì giữ nguyên từng byte.
+
 ## Một lời «có» nói lại sau khi đã xong (`LAMP_MEMORY_DONE_YES_AGAIN`, #8570)
 
 Tắt nếu không đặt. Sau một lần ghi đã xong (giữ, thay hoặc quên), một lời chỉ là

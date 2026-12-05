@@ -10023,8 +10023,9 @@ fn thread_ids(socket: &Path, person: Option<&str>) -> Vec<u64> {
 /// the room's conversation going on in it), the room's search follows
 /// theirs in what is left of the bound and of [`HITS_JOURNAL`], as
 /// `recall` reads both ([`recall_both`]), none of the room's lines about a
-/// person the day they forgot everything (#2849); and in the room's own
-/// scope, an ask about the asker themself tells no line
+/// person the day they forgot everything (#2849), after their own note and
+/// closed with [`HITS_ROOM_NOT_ASKER_NOTE`], never told as theirs; and in
+/// the room's own scope, an ask about the asker themself tells no line
 /// ([`unplaced_self_ask`]'s rule, #4196: nobody placed them, so nothing
 /// said in the room is theirs).
 fn hits_with_journal(
@@ -10089,6 +10090,9 @@ fn hits_with_journal(
         )
     });
     let own = lines.as_ref().map_or(0, |(_, count)| count.told);
+    // The room's lines apart from theirs: they close with the room's note,
+    // never told as the asker's own (Fifth's HOLD on #9623; #4196, #8570).
+    let mut room_lines = None;
     // The room's after theirs, as recall reads both (`room`: with the told
     // switch, for someone known).
     if let (Some(room_thread), Some(person)) = (room, person)
@@ -10115,25 +10119,22 @@ fn hits_with_journal(
             &texts,
             HITS_JOURNAL - own,
         ) {
-            lines = Some(match lines {
-                Some((theirs, count)) => (
-                    format!("{theirs}\n{more}"),
-                    HitsCount {
-                        told: count.told + more_count.told,
-                        bytes: count.bytes + more_count.bytes,
-                    },
-                ),
-                None => (more, more_count),
-            });
+            room_lines = Some((more, more_count));
         }
     }
-    let journal_count = lines.as_ref().map(|(_, count)| *count).unwrap_or_default();
+    let mut journal_count = lines.as_ref().map(|(_, count)| *count).unwrap_or_default();
+    if let Some((_, more)) = &room_lines {
+        journal_count.told += more.told;
+        journal_count.bytes += more.bytes;
+    }
     let lines_note = if told_on {
         HITS_TOLD_NOTE
     } else {
         HITS_JOURNAL_NOTE
     };
-    let note = match (told, lines) {
+    let own_lines = lines.is_some();
+    // Theirs (or the turn's scope's), closed with whose they are.
+    let theirs = match (told, lines) {
         (None, None) => None,
         (Some(told), None) => Some(told),
         (told, Some((lines, _))) => Some(format!(
@@ -10141,18 +10142,32 @@ fn hits_with_journal(
             told.as_deref().unwrap_or(HITS_NOTE)
         )),
     };
-    (
-        note.map(|note| (format!("{note}\n{}", hits_scope_note(person)), count)),
-        journal_count,
-    )
+    let theirs = theirs.map(|note| format!("{note}\n{}", hits_scope_note(person)));
+    // Then the room's, closed with the room's note: said here, not theirs.
+    let room = room_lines.map(|(lines, _)| {
+        let head = if own_lines {
+            String::new()
+        } else {
+            format!("{lines_note}\n")
+        };
+        format!("{head}{lines}\n{HITS_ROOM_NOT_ASKER_NOTE}")
+    });
+    let note = match (theirs, room) {
+        (None, None) => None,
+        (Some(theirs), None) => Some(theirs),
+        (None, Some(room)) => Some(format!("{HITS_NOTE}\n{room}")),
+        (Some(theirs), Some(room)) => Some(format!("{theirs}\n{room}")),
+    };
+    (note.map(|note| (note, count)), journal_count)
 }
 
 /// The journal lines of a `search` answer for what was `heard` (#9390):
 /// its exchanges in the memory's order, of the last [`HITS_JOURNAL_DAYS`]
 /// days ([`HITS_TOLD_DAYS`] with [`HITS_TOLD_ENVIRONMENT`]), none of
-/// `thread` (the conversation going on), none naming health, medicine or
-/// money ([`private_line`], as the memory's nightly pass keeps none: told
-/// back only to an asked `recall`), and none holding
+/// `thread` (the conversation going on), with [`HITS_TOLD_ENVIRONMENT`]
+/// none naming health, medicine or money ([`private_line`], as the
+/// memory's nightly pass keeps none: told back only to an asked `recall`),
+/// and none holding
 /// every word of a kept thing told (`kept`: the exchange it was kept from,
 /// or one saying it again, already told above) unless a side holding them
 /// says no where the kept thing does not ([`says_no`]: a correction), at
@@ -10200,7 +10215,8 @@ fn journal_told(
                 return None;
             }
             let sides = ["heard", "said"].map(|side| entry[side].as_str().unwrap_or("").trim());
-            if sides.iter().any(|side| private_line(side)) {
+            // Only with the switch: off, the week's lines as before.
+            if told_on && sides.iter().any(|side| private_line(side)) {
                 return None;
             }
             let words = sides.map(hit_words);
@@ -28684,7 +28700,9 @@ mod tests {
     /// store holds a span to 14 days), then the room's in what is left of
     /// the three lines, as recall reads both. Each line says it was said
     /// earlier and on which day; none of either scope's conversation going
-    /// on, none older than the keep window. Made-up names only.
+    /// on, none older than the keep window. Their own lines close with
+    /// their own note, the room's after it with the room's: never told as
+    /// the asker's (Fifth's HOLD on #9623). Made-up names only.
     #[test]
     fn told_lines_reach_the_keep_window_theirs_then_the_rooms() {
         const NOW: u64 = 1_792_000_000_000;
@@ -28716,7 +28734,7 @@ mod tests {
         assert_eq!(
             note.unwrap().0,
             format!(
-                "{HITS_NOTE}\n{HITS_TOLD_NOTE}\n- My sister's wedding is in Hue. (they said earlier on Thursday 24 September)\n- The wedding cake is lemon. (someone here said earlier on Monday 12 October)\n{HITS_OWN_NOTE}"
+                "{HITS_NOTE}\n{HITS_TOLD_NOTE}\n- My sister's wedding is in Hue. (they said earlier on Thursday 24 September)\n{HITS_OWN_NOTE}\n- The wedding cake is lemon. (someone here said earlier on Monday 12 October)\n{HITS_ROOM_NOT_ASKER_NOTE}"
             )
         );
         assert_eq!(
@@ -28803,6 +28821,73 @@ mod tests {
             "the self ask is never searched"
         );
         let _ = std::fs::remove_file(&socket);
+    }
+
+    /// #9390 F1, Leo's two-way rule: a known asker asking about someone
+    /// else, with nothing of their own, is told the room's line as said by
+    /// someone here, under the room's note alone, never their own note.
+    #[test]
+    fn a_known_askers_ask_about_someone_else_gets_the_rooms_line_as_the_rooms() {
+        const NOW: u64 = 1_792_000_000_000;
+        let (socket, served) = memory("hits-told-other", 3, |request| {
+            match (request["op"].as_str(), request["person"].as_str()) {
+                (Some("kept"), _) | (_, Some(_)) => json!({"ok":true,"entries":[]}),
+                _ => json!({"ok":true,"entries":[
+                    {"id":4,"kind":"exchange","at_unix_ms":NOW,
+                        "heard":"Mai's party is on Friday.","said":"Fun."}
+                ]}),
+            }
+        });
+        set_hits_told_for_test(true);
+        let (note, told) = hits_with_journal(
+            &socket,
+            Some("p-1"),
+            "when is Mai's party?",
+            NOW,
+            None,
+            &[],
+            Some(&[]),
+        );
+        set_hits_told_for_test(false);
+        let note = note.unwrap().0;
+        assert_eq!(
+            note,
+            format!(
+                "{HITS_NOTE}\n{HITS_TOLD_NOTE}\n- Mai's party is on Friday. (someone here said earlier on Wednesday 14 October)\n{HITS_ROOM_NOT_ASKER_NOTE}"
+            )
+        );
+        assert!(!note.contains(HITS_OWN_NOTE), "{note}");
+        assert_eq!(told.told, 1);
+        assert_eq!(served.join().unwrap().len(), 3);
+        let _ = std::fs::remove_file(&socket);
+    }
+
+    /// #9390 F1: without the told switch, the week's lines are as #9393
+    /// tells them: one naming health or money is not left out.
+    #[test]
+    fn private_lines_are_left_out_only_with_the_told_switch() {
+        const NOW: u64 = 1_792_000_000_000;
+        let today = local_day(NOW, None);
+        let answer = json!({"ok":true,"entries":[
+            {"id":1,"kind":"exchange","at_unix_ms":NOW,"heard":"The garden doctor visit is Monday.","said":""}
+        ]});
+        let told = |on: bool| {
+            set_hits_told_for_test(on);
+            let told = journal_told(
+                &answer,
+                "the garden",
+                Some("p-1"),
+                today,
+                None,
+                &[],
+                &[],
+                HITS_JOURNAL,
+            );
+            set_hits_told_for_test(false);
+            told
+        };
+        assert!(told(false).is_some());
+        assert!(told(true).is_none());
     }
 
     /// #9390 F1, privacy against the real store: a told line forgotten is
