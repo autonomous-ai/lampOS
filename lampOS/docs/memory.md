@@ -5016,6 +5016,14 @@ then use that person's scope:
     `call me`, lower-cased with a curly apostrophe read as a straight one.
     Simple on purpose: every room-kept thing *was* said by someone in the
     room, so a fact it catches wrongly is still told truly.
+  - **A session with nobody known** (the room's snapshot alone) is told none
+    of the room's kept things at all, switch on or off (#4196, #9624): its
+    note keeps how to recall and the rules, with the snapshot's facts left
+    out of what is told (`remember::opened_note`; the snapshot held for the
+    session, its sources and provenance, is as the store gave it). The legacy
+    note is the same (`remember::told_for`). The journal says `unplaced
+    session: N room kept things left out of its note`. A room ask still finds
+    them in the turn's hits and in `recall`.
   - **A known person's own snapshot** keeps its facts as they are: their
     own kept name stays theirs. Its sentence says, beside the room's "say
     someone here said it", that everything in it is theirs, to be told to
@@ -5030,7 +5038,7 @@ then use that person's scope:
     Counts only, never a word.
   - Off, the note is byte for byte what it was. The legacy client's note is
     unchanged either way. Tests:
-    `remember::tests::with_the_switch_a_room_kept_name_is_told_only_as_someone_in_the_room_s`,
+    `remember::tests::with_the_switch_an_unplaced_session_is_told_no_room_kept_thing`,
     `remember::tests::with_the_switch_a_known_person_s_own_kept_name_is_still_theirs`,
     `remember::tests::without_the_switch_the_note_is_byte_identical`,
     `remember::tests::a_fact_about_a_person_is_one_that_names_them_or_says_who_they_are`,

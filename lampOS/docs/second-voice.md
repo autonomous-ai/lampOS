@@ -3053,9 +3053,10 @@ order is kept. A written turn is the same from the chat on.
     still carry the synthetic name after fifteen exchanges over 700 simulated
     seconds have evicted it from both the twelve-exchange/600 s history and
     twelve-exchange thread recap. The companion
-    `a_room_keep_reaches_the_next_context_without_a_person_change` keeps
+    `a_room_keep_refreshes_the_room_context_but_tells_it_no_kept_thing` keeps
     every operation in room scope, so a person change cannot cause the
-    refresh or mask a missing keep marker. The local socket fixture freezes
+    refresh or mask a missing keep marker; the room's session is told no
+    kept thing (#4196). The local socket fixture freezes
     each session's snapshot and returns only the new name after the keep: this
     proves callback propagation, not production-store ordering of conflicting
     names or a model choosing the right name aloud. The tests record first,
