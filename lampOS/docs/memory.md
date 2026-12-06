@@ -1789,7 +1789,11 @@ the person's leave the voice's 64 sources room for recalls); the voice reads
 the open's answer to four times the cap and 4 KB
 ([the rule](memory-days.md#opt-in-voice-client-task-29)). Absent, the note
 is unchanged byte for byte; an older memory refuses it and the session has
-no note. With `LAMP_PRIVATE_ROOM` off, a person's note, rich or not, is
+no note. With `"nightly_summary":true` as well (the voice's
+`LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY`, #9395, off unless set, only with a rich
+note), the known person's own note also holds their latest nightly summary
+("Nightly summaries" below) in `"about"`, the note's first field, ahead of
+`"summary"`. With `LAMP_PRIVATE_ROOM` off, a person's note, rich or not, is
 never told to a turn in a name the eyes hold: that turn is told the room's; the lamp's own lines to its
 owner keep the owner's ("Second route context scope"; S5).
 With `"role":true` (the voice's `LAMP_MEMORY_ROLE`), `session_open` also
@@ -1878,9 +1882,21 @@ each on a lamp with no owner). Never the room's, a rules scope's or a
 guest's. A summary rests on every item it was given and all its last one
 rested on: a forget of any of them, an item closing, forget everything and
 forgetting the person take it, and the next night writes it again without
-what went. Never searched, listed or in the session note: `summary` reads
-it, for #9389's summary section to take first (not wired yet). Off, no
-summary op is sent and the night runs as before. Rules and limits:
+what went. Never searched or listed: `summary` reads it, and a rich session
+note holds it first with the voice's `LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY=on`
+(#9395, off unless set, set in no unit; with `LAMP_MEMORY_NOTE_RICH=on`
+only): the known person's own summary, never another person's and never in
+the room's note, in its own field `"about"`, the note's first, told as
+background ("The second's "about" is who they are, written from earlier
+talks: let it shape how you talk with them, but never read it out, list it
+or bring it up yourself."). It takes the summary's room first (8,192 bytes
+and half the note's cap); the weekly chapter or talk note in `"summary"`
+gets what it leaves, and one that no longer fits is left out. A forget that
+takes the summary invalidates the person's frozen notes, and the next note
+has none. Its own switch, not this one: this one's lamp row measured the
+night alone, and the note's bytes and turns need their own. Off, no summary
+op is sent and the night runs as before; with the note switch off, every
+note is byte for byte as before. Rules and limits:
 [memory-days.md](memory-days.md), "Nightly summaries".
 
 ## The tiered store beside Days (`LAMP_MEMORY_TIERS`)
