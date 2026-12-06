@@ -61,6 +61,7 @@ pub mod heard;
 pub mod named;
 pub mod needs_face;
 pub mod noted;
+pub mod observe_past;
 pub mod on;
 /// The memory benchmark's probe: a test clock, a bounded drain, and a
 /// checkpoint and restore. Only in a test build or one made with
@@ -15008,6 +15009,28 @@ fn observe(
     }
 }
 
+/// Ends conversation `name` of `person`'s exchanges `ids` in the memory
+/// (`conversation_end`): with `submit` false its frozen job comes back for
+/// the observation pass ([`observe_job`]). The writer's end, a fold's, and
+/// the past-day probe's ([`observe_past`]).
+fn conversation_end(
+    socket: &Path,
+    name: &str,
+    ids: &[u64],
+    person: Option<&str>,
+    submit: bool,
+) -> Option<Value> {
+    bounded_exchange_up_to(
+        socket,
+        &for_person(
+            json!({"op":"conversation_end","conversation":name,"source_ids":ids,"submit":submit}),
+            person,
+        ),
+        WRITER_DEADLINE,
+        JOB_ANSWER_BYTES,
+    )
+}
+
 /// Tells the memory the pass kept nothing of this job.
 fn close_job(socket: &Path, person: Option<&str>, job: &str) -> bool {
     bounded_exchange(
@@ -15068,16 +15091,8 @@ fn observe_fold(
         return left("nobody_known");
     }
     conversation.folds += 1;
-    let answer = bounded_exchange_up_to(
-        socket,
-        &for_person(
-            json!({"op":"conversation_end","conversation":name,"source_ids":ids,"submit":false}),
-            person,
-        ),
-        WRITER_DEADLINE,
-        JOB_ANSWER_BYTES,
-    )
-    .filter(|answer| answer["ok"] == true);
+    let answer =
+        conversation_end(socket, name, &ids, person, false).filter(|answer| answer["ok"] == true);
     let Some(answer) = answer else {
         return left("no_job");
     };
@@ -15129,116 +15144,136 @@ fn observe_fold(
 /// (`tidy_apply`). A proposal the memory refuses, or a model that fails,
 /// closes the job with nothing kept. The journal has counts only.
 fn observe_jobs(socket: &Path, jobs: &Receiver<ObserveJob>) {
-    let events = events_on();
-    let needs_face = needs_face::on();
+    let switches = (events_on(), needs_face::on(), replaces_on());
+    let observer = |input: &Value| OBSERVER.get().and_then(|observer| observer(input));
+    for job in jobs {
+        #[cfg(any(test, lamp_memory_probe))]
+        if probe::observe_barrier_reached(&job.1) {
+            continue;
+        }
+        observe_job(socket, &observer, job, switches, (wall_ms(), wall_zone()));
+    }
+}
+
+/// One conversation's frozen job through the observation pass: the job
+/// the model is given ([`job_input`]), the model asked through `observer`,
+/// what it proposes made ready for the memory ([`observations_for_memory`])
+/// and checked as the voice checks it, and given to the memory
+/// (`tidy_apply`); closed with nothing kept when the model fails, the
+/// memory refuses, or a forget came since. `switches` are `events`,
+/// `needs_face` and `replaces` as the voice reads them; `now` the clock the
+/// job is made at. The voice's observation thread ([`observe_jobs`]) and
+/// the past-day probe ([`observe_past`]) both run it. How many were
+/// proposed and how many the memory kept; the journal has counts only.
+fn observe_job(
+    socket: &Path,
+    observer: &dyn Fn(&Value) -> Option<Value>,
+    (person, input, forgets, shown, seen, one_face): ObserveJob,
+    (events, needs_face, replaces): (bool, bool, bool),
+    (now, zone): (u64, Option<&LocalTime>),
+) -> (usize, usize) {
     // A forget since the conversation ended: the job is closed unsent, or
     // its proposals are not given (`OBSERVE_FORGETS`).
     let forgotten = |forgets: u64| OBSERVE_FORGETS.load(Ordering::Acquire) != forgets;
-    let replaces = replaces_on();
-    for (person, input, forgets, shown, seen, one_face) in jobs {
-        #[cfg(any(test, lamp_memory_probe))]
-        if probe::observe_barrier_reached(&input) {
-            continue;
-        }
-        let Some(job) = input["job"].as_str().map(str::to_owned) else {
-            continue;
-        };
-        let input = job_input(
-            &input,
-            events,
-            wall_ms(),
-            wall_zone(),
-            &shown,
-            (replaces, one_face, person.as_deref()),
+    let Some(job) = input["job"].as_str().map(str::to_owned) else {
+        return (0, 0);
+    };
+    let input = job_input(
+        &input,
+        events,
+        now,
+        zone,
+        &shown,
+        (replaces, one_face, person.as_deref()),
+    );
+    let started = Instant::now();
+    if forgotten(forgets) {
+        let closed = close_job(socket, person.as_deref(), &job);
+        eprintln!("{OBSERVE_FORGOTTEN} (before it was sent; closed={closed})");
+        return (0, 0);
+    }
+    let proposed = observer(&input)
+        .and_then(|output| {
+            output
+                .get("observations")
+                .and_then(Value::as_array)
+                .cloned()
+        })
+        .map(|observations| observations_for_memory(observations, events, heard::on()));
+    let asked_ms = started.elapsed().as_millis();
+    if forgotten(forgets) {
+        let closed = close_job(socket, person.as_deref(), &job);
+        eprintln!("{OBSERVE_FORGOTTEN} (while it was with the model; closed={closed})");
+        return (0, 0);
+    }
+    let Some(observations) = proposed else {
+        let closed = close_job(socket, person.as_deref(), &job);
+        eprintln!(
+            "lamp-voice provider: observation pass: the model gave nothing usable in {asked_ms} ms; closed={closed}"
         );
-        let started = Instant::now();
-        if forgotten(forgets) {
-            let closed = close_job(socket, person.as_deref(), &job);
-            eprintln!("{OBSERVE_FORGOTTEN} (before it was sent; closed={closed})");
-            continue;
-        }
-        let proposed = OBSERVER
-            .get()
-            .and_then(|observer| observer(&input))
-            .and_then(|output| {
-                output
-                    .get("observations")
-                    .and_then(Value::as_array)
-                    .cloned()
-            })
-            .map(|observations| observations_for_memory(observations, events, heard::on()));
-        let asked_ms = started.elapsed().as_millis();
-        if forgotten(forgets) {
-            let closed = close_job(socket, person.as_deref(), &job);
-            eprintln!("{OBSERVE_FORGOTTEN} (while it was with the model; closed={closed})");
-            continue;
-        }
-        let Some(observations) = proposed else {
-            let closed = close_job(socket, person.as_deref(), &job);
-            eprintln!(
-                "lamp-voice provider: observation pass: the model gave nothing usable in {asked_ms} ms; closed={closed}"
-            );
-            continue;
-        };
-        // A fact only the conversation's running note supports is never
-        // kept: the note is the lamp's words, not the person's.
-        let (observations, only_noted) = match input["summary"].as_str() {
-            Some(summary) => without_summary_only(observations, &input, summary),
-            None => (observations, 0),
-        };
-        if only_noted > 0 {
-            eprintln!(
-                "lamp-voice provider: observation pass: {only_noted} resting only on the lamp's running note left out"
-            );
-        }
-        // With `LAMP_MEMORY_PERSONAL_NEEDS_FACE`, nothing about a person is
-        // kept while nobody is known.
-        let (observations, dropped) =
-            needs_face::kept_proposals(observations, person.as_deref(), needs_face);
-        if dropped > 0 {
-            eprintln!("{}", needs_face::dropped_line(dropped));
-        }
-        // A name of theirs only as they gave it, seen speaking (lamp-06c1,
-        // 4 Nov: a coworker's "Connie Long" kept as the owner's name).
-        let records = input["records"].as_array().map_or(&[][..], Vec::as_slice);
-        let (observations, unnamed) = named::kept(observations, records, &seen);
-        if unnamed > 0 {
-            eprintln!("{} (dropped={unnamed})", named::DROPPED);
-        }
-        // With `LAMP_MEMORY_REPLACES`, one that clearly corrects a kept
-        // thing of theirs retires it (finding N11 on #3504), unless the
-        // conversation had a one-face exchange (Thirteen's P2 on #5592).
-        if replaces && one_face {
-            eprintln!("{OBSERVE_ONE_FACE_NO_REPLACES}");
-        }
-        let observations =
-            job_replacing(observations, person.as_deref(), &shown, replaces, one_face);
-        let answer = bounded_exchange(
-            socket,
-            &for_person(
-                json!({"op":"tidy_apply","job":job,"observations":observations}),
-                person.as_deref(),
-            ),
-            WRITER_DEADLINE,
+        return (0, 0);
+    };
+    // A fact only the conversation's running note supports is never
+    // kept: the note is the lamp's words, not the person's.
+    let (observations, only_noted) = match input["summary"].as_str() {
+        Some(summary) => without_summary_only(observations, &input, summary),
+        None => (observations, 0),
+    };
+    if only_noted > 0 {
+        eprintln!(
+            "lamp-voice provider: observation pass: {only_noted} resting only on the lamp's running note left out"
         );
-        match answer {
-            Some(answer) if answer["ok"] == true => eprintln!(
-                "lamp-voice provider: observation pass: proposed {} kept {} in {asked_ms} ms",
+    }
+    // With `LAMP_MEMORY_PERSONAL_NEEDS_FACE`, nothing about a person is
+    // kept while nobody is known.
+    let (observations, dropped) =
+        needs_face::kept_proposals(observations, person.as_deref(), needs_face);
+    if dropped > 0 {
+        eprintln!("{}", needs_face::dropped_line(dropped));
+    }
+    // A name of theirs only as they gave it, seen speaking (lamp-06c1,
+    // 4 Nov: a coworker's "Connie Long" kept as the owner's name).
+    let records = input["records"].as_array().map_or(&[][..], Vec::as_slice);
+    let (observations, unnamed) = named::kept(observations, records, &seen);
+    if unnamed > 0 {
+        eprintln!("{} (dropped={unnamed})", named::DROPPED);
+    }
+    // With `LAMP_MEMORY_REPLACES`, one that clearly corrects a kept
+    // thing of theirs retires it (finding N11 on #3504), unless the
+    // conversation had a one-face exchange (Thirteen's P2 on #5592).
+    if replaces && one_face {
+        eprintln!("{OBSERVE_ONE_FACE_NO_REPLACES}");
+    }
+    let observations = job_replacing(observations, person.as_deref(), &shown, replaces, one_face);
+    let answer = bounded_exchange(
+        socket,
+        &for_person(
+            json!({"op":"tidy_apply","job":job,"observations":observations}),
+            person.as_deref(),
+        ),
+        WRITER_DEADLINE,
+    );
+    match answer {
+        Some(answer) if answer["ok"] == true => {
+            let kept = answer["ids"].as_array().map_or(0, Vec::len);
+            eprintln!(
+                "lamp-voice provider: observation pass: proposed {} kept {kept} in {asked_ms} ms",
                 observations.len(),
-                answer["ids"].as_array().map_or(0, Vec::len)
-            ),
-            answer => {
-                let refused = answer
-                    .as_ref()
-                    .and_then(|answer| answer["error"].as_str())
-                    .unwrap_or("no answer")
-                    .to_owned();
-                let closed = close_job(socket, person.as_deref(), &job);
-                eprintln!(
-                    "lamp-voice provider: observation pass: proposed {} refused ({refused}) in {asked_ms} ms; closed={closed}",
-                    observations.len()
-                );
-            }
+            );
+            (observations.len(), kept)
+        }
+        answer => {
+            let refused = answer
+                .as_ref()
+                .and_then(|answer| answer["error"].as_str())
+                .unwrap_or("no answer")
+                .to_owned();
+            let closed = close_job(socket, person.as_deref(), &job);
+            eprintln!(
+                "lamp-voice provider: observation pass: proposed {} refused ({refused}) in {asked_ms} ms; closed={closed}",
+                observations.len()
+            );
+            (observations.len(), 0)
         }
     }
 }
@@ -15832,17 +15867,12 @@ fn days_writer(
         let rest = ended.unobserved();
         let answer = (!rest.is_empty())
             .then(|| {
-                bounded_exchange_up_to(
+                conversation_end(
                     socket,
-                    &for_person(
-                        json!({
-                            "op":"conversation_end","conversation":format!("{prefix}-c{next:x}"),
-                            "source_ids":rest,"submit":!observing
-                        }),
-                        ended.person.as_deref(),
-                    ),
-                    WRITER_DEADLINE,
-                    JOB_ANSWER_BYTES,
+                    &format!("{prefix}-c{next:x}"),
+                    &rest,
+                    ended.person.as_deref(),
+                    !observing,
                 )
             })
             .flatten();
