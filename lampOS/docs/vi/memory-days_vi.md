@@ -466,7 +466,10 @@ chỉ ở đường đọc:
   `"about"`, là khoá đầu tiên, đứng trước `"summary"`. Nó lấy phần chỗ của
   bản tóm tắt trước (8.192 byte và không quá nửa giới hạn); quá thì bị bỏ;
   chương hay ghi chú cuộc trò chuyện lấy phần còn lại; quá giới hạn sau khi
-  escape thì bỏ chương trước, rồi tới nó. Chỉ đọc theo id của người đó: không
+  escape thì bỏ chương trước, rồi tới nó. Có thêm `about_most:N` (công tắc
+  `LAMP_MEMORY_NOTE_ABOUT_MOST` của voice, số byte, tắt mặc định) thì
+  `"about"` bị cắt còn tối đa N byte, ở cuối câu cuối cùng nằm gọn trong
+  đó, không có thì ở khoảng trắng cuối; không còn gì thì bị bỏ. Chỉ đọc theo id của người đó: không
   bao giờ của căn phòng, phạm vi quy tắc hay người khác. Một lệnh quên lấy đi
   bản tóm tắt sẽ vô hiệu hoá các ghi chú đã đóng băng. Không có trường này thì
   ghi chú giữ nguyên từng byte. Voice kể nó như bối cảnh, không đọc ra, không
