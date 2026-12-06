@@ -93,10 +93,13 @@ CREATE TABLE IF NOT EXISTS follow_up_offers (
 -- #2849 (the first builder's yes, 23 Oct 09:37; the voice's
 -- LAMP_MEMORY_ROOM_SPEAKER): who said a room line, the id of the one known
 -- person whose face was seen saying it; no row when nobody was. Only for the
--- room's (`everyone`) exchanges and kept things, and read only by
--- `forget_said`, never told. Its row goes with the entry when that is
--- forgotten or expires. Older builds pass this table over; `user_version`
--- stays 1.
+-- room's (`everyone`) exchanges and kept things. A person's id is read
+-- only by `forget_said`, never told. The one other value, `guest` (#8639,
+-- the voice's LAMP_MEMORY_GUEST_MARKED), is told: `said_by` in recall,
+-- search and kept, `guest_ids` in the room's session snapshot; a guest's
+-- kept thing expires with the exchanges, and a guest's correction retires
+-- only a guest's. Its row goes with the entry when that is forgotten or
+-- expires. Older builds pass this table over; `user_version` stays 1.
 CREATE TABLE IF NOT EXISTS speakers (
     rid INTEGER PRIMARY KEY REFERENCES entries(rid) ON DELETE CASCADE,
     speaker TEXT NOT NULL
@@ -175,6 +178,35 @@ CREATE TABLE IF NOT EXISTS nightly_weeks (
     state TEXT NOT NULL CHECK(state IN ('pending','done')),
     result TEXT NOT NULL DEFAULT '',
     UNIQUE(person,week)
+);
+-- Nightly summaries (#9395, `summaries.rs`): a summary's job, the item ids
+-- it gave, never their text, the summary it may replace (`prev`, that
+-- summary's job, 0 for none) and its byte cap. Kept a day; goes with
+-- `forget_all` and `forget_person`. Older builds pass these tables over;
+-- `user_version` stays 1.
+CREATE TABLE IF NOT EXISTS summary_jobs (
+    job INTEGER PRIMARY KEY AUTOINCREMENT,
+    person TEXT NOT NULL,
+    at_unix_ms INTEGER NOT NULL,
+    ids TEXT NOT NULL,
+    prev INTEGER NOT NULL,
+    cap INTEGER NOT NULL,
+    state TEXT NOT NULL CHECK(state IN ('pending','done')),
+    result TEXT NOT NULL DEFAULT ''
+);
+-- A known person's one current summary: its text, the item ids it cites,
+-- and the rids of every item it rests on (`rids`: all its job gave, and
+-- all the summary it replaced rested on). It goes when any of those rows
+-- goes (`days::erase`), with `forget_all` and `forget_person`, and when
+-- the next one replaces it. Never searched, listed or in a session note.
+CREATE TABLE IF NOT EXISTS summaries (
+    person TEXT PRIMARY KEY,
+    job INTEGER NOT NULL,
+    night TEXT NOT NULL,
+    at_unix_ms INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    cites TEXT NOT NULL,
+    rids TEXT NOT NULL
 );
 -- A forget by a known person (El's option 2 on #5333): the latest time of
 -- one local day they asked any forget. The night passes over their

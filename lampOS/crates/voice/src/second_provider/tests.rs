@@ -19,6 +19,7 @@ mod dont_know;
 mod exchange_words;
 mod face_sticky;
 mod forces_past_name;
+mod guest_words;
 mod held_consent;
 mod held_forget;
 mod held_rename;
@@ -6352,6 +6353,82 @@ fn reminder(request: u64, text: &str) -> ProviderInput {
         ids: Vec::new(),
         timer: false,
     }
+}
+
+/// #9373 (`LAMP_LAMP_LINES_OWNER`): a skill's say, a nudge, task news and a
+/// reminder are admitted in the owner's scope, sticky (no forget or yes runs
+/// on it), with an owner; with none, or the camera closed to memory, or the
+/// switch off, the room's as before. A line going on from a person's (the
+/// ask again) stays the room's.
+#[tokio::test]
+async fn the_lamps_own_lines_are_admitted_in_the_owners_scope() {
+    use crate::memory_scope::{FaceCache, ScopeLease};
+    let engine_with = |camera: bool| {
+        let (engine, _, _) = scripted(Arc::new(Script::default()));
+        let runner: ScopedToolRunner =
+            Arc::new(|_, _, _, _, _: ScopeLease| Box::pin(async { json!({"ok":true}) }));
+        let mut engine = engine.saying_reminders(true).with_memory_scope(
+            lamp_turn_owner::BootId::new([9; 16]).unwrap(),
+            Arc::new(FaceCache::default()),
+            runner,
+            None,
+        );
+        engine.memory_camera(camera, 1);
+        engine
+    };
+    let kinds = || {
+        [
+            written(1, "(A skill says: the plants on the desk need water.)"),
+            written(2, "(Sip of water: suggest a glass of water.)"),
+            written(
+                3,
+                "(Your agent finished the task: the report is in your folder.)",
+            ),
+            reminder(4, "Call the dentist"),
+        ]
+    };
+    let admitted = |engine: &Engine| {
+        let lease = engine.memory_lease().unwrap();
+        let scope = lease.scope().unwrap();
+        (scope.person().map(str::to_owned), scope.sticky())
+    };
+    // The desk held (`LAMP_DESK_OWNER_HOLD`), nobody at it.
+    let _desk = crate::lamp_lines_owner::desk_held_for_test();
+    crate::lamp_lines_owner::set_on_for_test(true);
+    crate::known_faces::owner_for_test(Some(Some("Ann".into())));
+    let owner = crate::known_faces::owner_snapshot()
+        .and_then(|owner| owner.person)
+        .unwrap();
+    let mut engine = engine_with(true);
+    for input in kinds() {
+        engine.submit(input);
+        assert_eq!(admitted(&engine), (Some(owner.clone()), true));
+    }
+    engine.submit(written(5, crate::speak_up::ASK_AGAIN_NOTE));
+    assert_eq!(admitted(&engine), (None, false), "the ask again");
+    // The camera closed to memory: the room's.
+    let mut engine = engine_with(false);
+    for input in kinds() {
+        engine.submit(input);
+        assert_eq!(admitted(&engine), (None, false));
+    }
+    // No owner: the room's, as today.
+    crate::known_faces::owner_for_test(Some(None));
+    let mut engine = engine_with(true);
+    for input in kinds() {
+        engine.submit(input);
+        assert_eq!(admitted(&engine), (None, false));
+    }
+    // Off: the room's, owner or not.
+    crate::lamp_lines_owner::set_on_for_test(false);
+    crate::known_faces::owner_for_test(Some(Some("Ann".into())));
+    let mut engine = engine_with(true);
+    for input in kinds() {
+        engine.submit(input);
+        assert_eq!(admitted(&engine), (None, false));
+    }
+    crate::known_faces::owner_for_test(None);
+    crate::at_desk::set_on_for_test(false);
 }
 
 /// The only voice (`LAMP_VOICE_ROUTE=second`, with the lamp saying its
@@ -24299,6 +24376,29 @@ fn a_lone_face_is_named_only_with_the_one_face_tracker_hearing_no_other_voice() 
     );
     let heard = AtomicBool::new(true);
     assert!(!no_other_voice_known(Some(&heard)), "another voice heard");
+}
+
+/// Fifth's P2 on #9382 (as Heron's on #5404): a line with no face named is
+/// kept for the owner away only where another voice would have been heard;
+/// with no one-face tracker (the rule off, or dropped by a drop-in) it stays
+/// the room's.
+#[test]
+fn the_owner_away_keep_fails_closed_with_no_one_face_tracker() {
+    let owner = || Some("p-owner".to_owned());
+    assert_eq!(owner_away_keeper(owner(), None), None, "no tracker");
+    let quiet = AtomicBool::new(false);
+    assert_eq!(
+        owner_away_keeper(owner(), Some(&quiet)).as_deref(),
+        Some("p-owner"),
+        "tracker, no other voice"
+    );
+    let heard = AtomicBool::new(true);
+    assert_eq!(
+        owner_away_keeper(owner(), Some(&heard)),
+        None,
+        "another voice"
+    );
+    assert_eq!(owner_away_keeper(None, Some(&quiet)), None, "not away");
 }
 
 /// The Reviewer-lead's P3 on #5714: only the route's own look is told the
