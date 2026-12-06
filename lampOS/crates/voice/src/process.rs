@@ -3555,6 +3555,8 @@ fn second_route_worker_environment(
         // Stemmed recall and told lines, the conversation going on left out
         // (#9390, F2).
         crate::remember::RECALL_STEM_ENVIRONMENT,
+        // The told search by the words that name something (#9390 focus).
+        crate::remember::LOOKUP_FOCUS_ENVIRONMENT,
         crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
         crate::second_provider::FACE_NAME_ENVIRONMENT,
         crate::second_provider::STT_WARM_ENVIRONMENT,
@@ -4156,6 +4158,7 @@ mod tests {
             crate::remember::HITS_JOURNAL_ENVIRONMENT,
             crate::remember::HITS_TOLD_ENVIRONMENT,
             crate::remember::RECALL_STEM_ENVIRONMENT,
+            crate::remember::LOOKUP_FOCUS_ENVIRONMENT,
             crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
             crate::second_provider::FACE_NAME_ENVIRONMENT,
             crate::second_provider::BUSY_ENDS_SOONER_ENVIRONMENT,
@@ -5650,6 +5653,7 @@ mod tests {
                     || name == crate::remember::HITS_JOURNAL_ENVIRONMENT
                     || name == crate::remember::HITS_TOLD_ENVIRONMENT
                     || name == crate::remember::RECALL_STEM_ENVIRONMENT
+                    || name == crate::remember::LOOKUP_FOCUS_ENVIRONMENT
                     || name == crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT
                     || name == crate::second_provider::FACE_NAME_ENVIRONMENT
                     || name == crate::second_provider::BUSY_ENDS_SOONER_ENVIRONMENT

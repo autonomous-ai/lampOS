@@ -232,6 +232,12 @@ pub struct Wider<'a> {
     /// with or without a day. The limit and bytes are the same. A known
     /// person's own scope is never filtered: there it is ignored.
     pub guest: bool,
+    /// The voice's `LAMP_MEMORY_LOOKUP_FOCUS` (`alias`): a query word that
+    /// is a role the person named someone by ("my brother Soren", "our
+    /// sheepdog Bramble", "a gecko named Noodle") also asks for that name
+    /// ([`search::alias_names`]), and "pet" for their one pet's. The same
+    /// request: the person's lines are read once more inside it.
+    pub alias: bool,
 }
 
 /// No service thread, network client or model belongs to this store.
@@ -1366,6 +1372,20 @@ impl Days {
         )?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
+    /// The names `query`'s role words stand for in `person`'s own lines
+    /// ([`search::alias_names`]), from their lines saying "my", "our",
+    /// "named" or "called". ponytail: reads up to 400 such lines per
+    /// request; an alias table kept at write time if a store grows past it.
+    fn alias_names(&self, person: &Person, query: &str) -> Result<Vec<String>> {
+        let mut statement = self.db.prepare_cached(
+            "SELECT e.heard FROM search JOIN entries e ON e.rid=search.rowid WHERE search MATCH '\"my\" OR \"our\" OR \"named\" OR \"called\"' AND e.person=?1 AND e.kind='exchange' AND e.active=1 ORDER BY e.at_unix_ms DESC LIMIT 400",
+        )?;
+        let lines = statement
+            .query_map(params![person.as_str()], |row| row.get::<_, String>(0))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(search::alias_names(query, &lines))
+    }
+
     /// The records a search or recall gives, and whether more matched than
     /// it gives: one record past `limit`, or one that `max_bytes` left out
     /// (#3627: a voice tells a span's answer partial only when it is).
@@ -1378,6 +1398,15 @@ impl Days {
         wider: Wider,
     ) -> Result<(Vec<Record>, bool)> {
         let query = ask.query.filter(|q| !q.trim().is_empty());
+        // `alias`: the names a role in the query stands for, as more words.
+        let widened = match query {
+            Some(query) if wider.alias => {
+                let names = self.alias_names(person, query)?;
+                (!names.is_empty()).then(|| format!("{query} {}", names.join(" ")))
+            }
+            _ => None,
+        };
+        let query = widened.as_deref().or(query);
         let expression = query.and_then(|query| {
             if wider.stem {
                 search::query_stemmed(query, wider.second)
