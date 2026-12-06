@@ -940,7 +940,7 @@ What a person would notice with each switch on, one plain line per switch counte
 | `LAMP_MEMORY_HITS_JOURNAL` | Ask about something you said this week and the lamp can bring it back, after what it keeps for you. |
 | `LAMP_MEMORY_HITS_TOLD` | Ask about something you told the lamp this month, and it brings it back instead of not knowing. |
 | `LAMP_MEMORY_RECALL_STEM` | Ask about "the kids" and the lamp finds what you said about "the kid". |
-| `LAMP_MEMORY_LOOKUP_FOCUS` | Ask "what good news did Morag get today?" and the lamp looks for Morag in today's talk, not for every past "what did". |
+| `LAMP_MEMORY_LOOKUP_FOCUS` | Ask about Morag's news today and the lamp looks for Morag in today's talk, not old questions. |
 | `LAMP_MEMORY_DONE_YES_AGAIN` | Say yes twice after the lamp kept or forgot something, and it confirms again instead of asking what you meant. |
 | `LAMP_END_KEEPS_REACH_BACK` | Right after you say "Hey Lamp," on its own, the first word of what you say next is no longer cut off. |
 | `LAMP_APP_HELP` | Ask how an installed app works and the lamp explains it from the app's own help, without starting it. |
