@@ -940,7 +940,7 @@ What a person would notice with each switch on, one plain line per switch counte
 | `LAMP_MEMORY_HITS_JOURNAL` | Ask about something you said this week and the lamp can bring it back, after what it keeps for you. |
 | `LAMP_MEMORY_HITS_TOLD` | Ask about something you told the lamp this month, and it brings it back instead of not knowing. |
 | `LAMP_MEMORY_RECALL_STEM` | Ask about "the kids" and the lamp finds what you said about "the kid". |
-| `LAMP_MEMORY_LOOKUP_FOCUS` | Ask "what good news did Morag get today?" and the lamp looks for Morag in today's talk, not for every past "what did". |
+| `LAMP_MEMORY_LOOKUP_FOCUS` | Ask about Morag's news today and the lamp looks for Morag in today's talk, not old questions. |
 | `LAMP_MEMORY_DONE_YES_AGAIN` | Say yes twice after the lamp kept or forgot something, and it confirms again instead of asking what you meant. |
 | `LAMP_MEMORY_DONE_IN_PLACE` | Cut the lamp off just as it keeps something, then say yes, and it confirms instead of asking what to keep. |
 | `LAMP_MEMORY_NUMBERS_RECALL_FIT` | Say a number in words and the lamp keeps the number; a long recall is told, not lost. |
