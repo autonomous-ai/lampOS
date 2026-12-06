@@ -23,6 +23,17 @@ attention waits, local, touching none of those PRs or lamp-6baf's soak.
   not help, and these recordings can't tune it: the attention recording,
   with the heard lines as truth, can.
 - Notes: `lamp-vision-evals/data/attention-baseline-20261206.md`.
+- Evening, the speaking fix (person: "go ahead with the speaking fixes
+  locally"): `LAMP_EYES_SPEAKING_LIPS`, off by default, on the same local
+  branch (ed1b6c7795). The steady read left out every pair whose eye
+  distance stepped 5 %, which it did on 30 % of a talking face's steps,
+  and those carried the lips. Now a window is `yes` when its fit looks
+  (turned <= 30 degrees, eyes >= 80 % of the widest, head still) open and
+  shut the lips. Truth by eye, blind, on 2 s mouth strips: people talked in
+  only 31 of 76 stretches of the "talk" steps. Rust replay: 26 of 31 talking
+  stretches (15 before), 10 of 13 starts (5), 0 of 25 still stretches in
+  talk steps, 7 of 377 silent (6). Six host tests. Notes:
+  `lamp-vision-evals/data/speaking-lips-20261206.md`.
 
 ## 2026-12-05: the empty desk, the eyes on the NPU ready for reads
 
