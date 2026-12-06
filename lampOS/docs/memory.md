@@ -2851,7 +2851,12 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   `at_unix_ms`: "next Friday (Fri 4 Dec)" told Thursday 26 November,
   "yesterday (Sun 29 Nov)" told Monday 30 November. The store's text is
   never changed, so the journal, the history sent to the app and a forget's
-  matching keep the person's own words.
+  matching keep the person's own words. The turn's told lines
+  (`LAMP_MEMORY_HITS_TOLD`, `remember::journal_told`) are dated the same
+  way from each line's own `at_unix_ms` (`remember::told_side`: cut to 160
+  characters first, so the date is never cut), their words matched on the
+  stored text; tested in
+  `a_told_hit_line_is_dated_from_its_own_day_only_with_the_switch`.
   - **Rules, with the switch on only:** "next <weekday>" is 7 to 13 days
     on, a week after "this <weekday>" (the weekday after the coming one,
     the coming one being today when today is that weekday), not #9377's 8

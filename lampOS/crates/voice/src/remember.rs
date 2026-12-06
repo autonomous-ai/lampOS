@@ -11111,7 +11111,14 @@ fn journal_told(
                     .count()
             });
             let lamp = shared[1] > shared[0];
-            let text: String = sides[usize::from(lamp)].chars().take(HIT_CHARS).collect();
+            // The words above are the stored text's; only the told line is
+            // dated (`LAMP_TOLD_DATES`), from its own day.
+            let text = told_side(
+                sides[usize::from(lamp)],
+                dates::told_on(),
+                entry["at_unix_ms"].as_u64()?,
+                zone,
+            );
             let who = match (lamp, person) {
                 (true, _) => "you said",
                 (false, Some(_)) => "they said",
@@ -11131,6 +11138,15 @@ fn journal_told(
         })
         .collect();
     (!lines.is_empty()).then(|| (lines.join("\n"), count))
+}
+
+/// One side of a told line as [`journal_told`] tells it: cut to
+/// [`HIT_CHARS`], then with `dated` (`LAMP_TOLD_DATES`) its relative day
+/// words dated from the local day it was said, `at_unix_ms`, as recall's
+/// answer reads them ([`told_dated`]); the date is never cut.
+fn told_side(side: &str, dated: bool, at_unix_ms: u64, zone: Option<&LocalTime>) -> String {
+    let cut: String = side.chars().take(HIT_CHARS).collect();
+    dates::told_text(&cut, dated, at_unix_ms, zone).into_owned()
 }
 
 /// The day a told line was said, as [`when_said`] names it without how
@@ -32252,6 +32268,23 @@ mod tests {
         );
         assert_eq!(day.add(after_day, None, None).1, HitsCount::default());
         assert_eq!(day.add(after_day, Some(&a), told).1, count(2, 40));
+    }
+
+    /// A told hit line is dated from its own day with `LAMP_TOLD_DATES`
+    /// (`dated`), as recall's answer is, and as stored without it; its
+    /// dates come out again for word matching ([`dates::undated`]).
+    #[test]
+    fn a_told_hit_line_is_dated_from_its_own_day_only_with_the_switch() {
+        // Wednesday 2 December 2026, noon UTC.
+        let at = 1_796_212_800_000;
+        let said = "Flight in 3 days";
+        let dated = told_side(said, true, at, None);
+        assert_eq!(dated, "Flight in 3 days (Sat 5 Dec)");
+        assert_eq!(told_side(said, false, at, None), said);
+        assert_eq!(dates::undated(&dated), said);
+        // Cut first, so the date is never cut off.
+        let long = format!("{} in 3 days", "a".repeat(HIT_CHARS));
+        assert_eq!(told_side(&long, true, at, None), "a".repeat(HIT_CHARS));
     }
 
     /// #2510 take 1 (c): a turn's journal line counts what its hits told,
