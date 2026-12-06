@@ -10475,7 +10475,7 @@ pub(crate) fn set_lookup_focus_for_test(on: bool) {
 /// ([`is_when_word`]). Without a span a time word stays: "how do I make the
 /// evenings less gloomy" is about the evenings.
 fn focus_words(heard: &str, spanned: bool) -> Vec<String> {
-    hit_words(heard)
+    hit_words_as(heard, false)
         .into_iter()
         .filter(|word| !ASK_WORDS.contains(&word.as_str()) && !(spanned && is_when_word(word)))
         .collect()
@@ -11649,6 +11649,13 @@ fn hit_stop_words() -> &'static (
 /// without its accents is taken as "của" and matches nothing. A word of
 /// two letters ("đỏ") is still too short, as in English.
 fn hit_words(text: &str) -> Vec<String> {
+    hit_words_as(text, true)
+}
+
+/// [`hit_words`], with `plurals_off` its plurals' `s` taken off
+/// ([`plural_off`]) for matching; without, each word as heard, as a search
+/// query asks for it ("less" stays "less").
+fn hit_words_as(text: &str, plurals_off: bool) -> Vec<String> {
     let (accented, bare) = hit_stop_words();
     let mut words: Vec<String> = search_text(text)
         .replace('\u{2019}', "'")
@@ -11670,7 +11677,13 @@ fn hit_words(text: &str) -> Vec<String> {
         .filter(|(folded, heard)| folded != heard || !bare.contains(folded))
         .map(|(folded, _)| folded)
         .filter(|word| word.chars().count() >= 3)
-        .map(|word| plural_off(&word).to_owned())
+        .map(|word| {
+            if plurals_off {
+                plural_off(&word).to_owned()
+            } else {
+                word
+            }
+        })
         .collect();
     words.sort();
     words.dedup();
@@ -30882,7 +30895,7 @@ mod tests {
         // Without a span a time word is what the ask is about.
         assert_eq!(
             focus_words("Hey Lamp, how do I make the evenings less gloomy?", false),
-            ["evening", "gloomy", "less", "make"]
+            ["evenings", "gloomy", "less"]
         );
     }
 
