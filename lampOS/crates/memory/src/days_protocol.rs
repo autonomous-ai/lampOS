@@ -180,6 +180,12 @@ enum Extra {
         /// refuses the field.
         #[serde(default)]
         nightly_summary: bool,
+        /// The voice's `LAMP_MEMORY_NOTE_ABOUT_MOST` (a proposal off unless
+        /// set): with `nightly_summary`, `"about"` is cut to at most this
+        /// many bytes (`Days::session_open_about`). Absent, as before; an
+        /// older memory refuses the field.
+        #[serde(default)]
+        about_most: Option<u64>,
     },
     /// Legacy unfenced role set, retained only for an explicit refusal.
     RoleSet {
@@ -1167,6 +1173,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             role,
             rich,
             nightly_summary,
+            about_most,
         } => {
             let person = one(person)?;
             let asked = match max_bytes {
@@ -1175,8 +1182,15 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 None => crate::days::NOTE_BYTES,
             };
             let cap = crate::days::note_cap(&person, asked, rich);
-            let snapshot =
-                store.session_open_rich(&person, &session, cap, profile, rich, nightly_summary)?;
+            let snapshot = store.session_open_about(
+                &person,
+                &session,
+                cap,
+                profile,
+                rich,
+                nightly_summary,
+                about_most.map(|most| usize::try_from(most).unwrap_or(usize::MAX)),
+            )?;
             let mut answer = if strength {
                 let snapshot = serde_json::to_value(&snapshot).expect("a note is JSON values only");
                 json!({"ok":true,"snapshot":labelled_note(snapshot, cap)})
