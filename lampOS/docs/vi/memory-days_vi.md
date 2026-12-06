@@ -2343,8 +2343,8 @@ về nằm trong bảng phụ `tastes(rid, kind, about)` chỉ được tạo kh
 được tìm kiếm, đưa vào ghi chú của phiên sau và hết hạn như mọi quan sát
 (30 ngày không dùng). Một lần đọc đánh dấu thứ nó trả về là đã dùng nhiều
 nhất một lần mỗi ngày (#9390) và giữ dấu đó trong bộ nhớ: lần tìm không ghi
-gì và không chờ commit nào. Việc hết hạn đọc cả dấu đang giữ, nên mục vừa
-dùng không bao giờ bị xoá; dấu được ghi khi một cuộc trò chuyện kết thúc, ở lượt
+gì và không chờ commit nào. Việc hết hạn (`maintain`) ghi dấu đang giữ trước,
+nên mục vừa dùng không bao giờ bị xoá; dấu cũng được ghi khi một cuộc trò chuyện kết thúc, ở lượt
 chạy ban đêm và khi kho đóng, nên bị tắt ngang hay mất điện chỉ mất tối đa
 dấu của một ngày, không mất mục nào.
 
