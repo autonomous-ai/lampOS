@@ -17,12 +17,21 @@
 //!
 //! It prints counts only: never the character, a key, a URL or what the
 //! model said.
-use crate::nightly::{self, KINDS, Lamp, Memory, Night, Relay, Step, Switches};
+//!
+//! With options after `--nightly` ([`Past`]: `--socket`, `--person`,
+//! `--day`, `--chapters --week`), it runs the same night instead for a
+//! past day and week of a real person, against a lamp-memory already
+//! running ([`run_past`]), and prints counts and job ids only.
+use crate::nightly::{self, KINDS, Lamp, Memory, Model, Night, Relay, Step, Switches};
 use lamp_local_time::LocalTime;
 use serde_json::{Value, json};
 use std::{
     io,
     path::{Path, PathBuf},
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
     time::Duration,
 };
 
@@ -89,6 +98,11 @@ impl Lamp for Still {
     }
     fn at_lamp(&self) -> Option<String> {
         None
+    }
+    // The staged owner's summary is asked as the owner's, as the live
+    // night (`nightly::Told`) asks it.
+    fn owners(&self) -> Vec<String> {
+        crate::person::owner_ids()
     }
 }
 
@@ -246,6 +260,14 @@ pub fn verdict(run: u32, step: &Step, proposed: Option<[u64; 6]>) -> String {
             list(&counts.dropped),
             counts.reasons_told()
         ),
+        (Step::Chapter { kept, reasons }, _) => format!(
+            "nightly run={run} chapter {}, reasons {reasons}",
+            if *kept { "kept" } else { "not kept" }
+        ),
+        (Step::Summary { kept, reasons }, _) => format!(
+            "nightly run={run} summary {}, reasons {reasons}",
+            if *kept { "kept" } else { "not kept" }
+        ),
         (step, _) => format!("nightly run={run} ended {step:?}"),
     }
 }
@@ -303,6 +325,224 @@ pub fn run(second_config: &Path, runs: u32) -> io::Result<()> {
                 verdict(run, &step, Some(night.memory.proposed))
             }
         };
+        println!("{line}");
+    }
+    Ok(())
+}
+
+/// `--nightly --socket PATH --person ID [--day YYYY-MM-DD] [--chapters
+/// --week MONDAY]`: the real night for a past day of a person, and the
+/// chapter of a past week, against the lamp-memory on `socket`.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Past {
+    /// The running lamp-memory's socket, absolute.
+    pub socket: PathBuf,
+    /// A known person's id.
+    pub person: String,
+    /// The local day passed, in days since 1970-01-01.
+    pub day: Option<i64>,
+    /// The Monday of the week whose chapter is made, in days since
+    /// 1970-01-01.
+    pub week: Option<i64>,
+}
+
+/// What `probe-tools`' words after its two files ask of this probe:
+/// `None` when they are not `--nightly` with options after it (the
+/// flagless probe, run as before), `Some(None)` for options it does not
+/// take.
+pub fn past_of(rest: &[String]) -> Option<Option<Past>> {
+    match rest {
+        [first, options @ ..] if first == "--nightly" && !options.is_empty() => {
+            Some(Past::parse(options))
+        }
+        _ => None,
+    }
+}
+
+impl Past {
+    fn parse(options: &[String]) -> Option<Self> {
+        let (mut socket, mut person, mut day, mut week, mut chapters) =
+            (None, None, None, None, false);
+        let mut options = options.iter();
+        while let Some(option) = options.next() {
+            match option.as_str() {
+                "--chapters" => chapters = true,
+                "--socket" => socket = Some(PathBuf::from(options.next()?)),
+                "--person" => person = Some(options.next()?.clone()),
+                "--day" => day = Some(crate::local_time::day_of(options.next()?)?),
+                "--week" => week = Some(crate::local_time::day_of(options.next()?)?),
+                _ => return None,
+            }
+        }
+        let week_told = chapters == week.is_some()
+            && week.is_none_or(|monday| nightly::monday_of(monday) == monday);
+        if !week_told || (day.is_none() && week.is_none()) {
+            return None;
+        }
+        Some(Self {
+            socket: socket.filter(|socket| socket.is_absolute())?,
+            person: person.filter(|person| lamp_msgs::known::is_person_id(person))?,
+            day,
+            week,
+        })
+    }
+}
+
+/// A memory whose prepares' job ids are kept for the printed lines; every
+/// line and answer passes through untouched.
+struct Jobs<M> {
+    memory: M,
+    ids: Vec<String>,
+}
+impl<M> Jobs<M> {
+    fn kept(&mut self, answer: Option<Value>) -> Option<Value> {
+        // An id as Days makes them (`n12`, `w3`), never other text.
+        if let Some(job) = answer
+            .as_ref()
+            .and_then(|answer| answer["input"]["job"].as_str())
+            .filter(|job| job.len() <= 24 && job.bytes().all(|b| b.is_ascii_alphanumeric()))
+        {
+            self.ids.push(job.to_owned());
+        }
+        answer
+    }
+}
+impl<M: Memory> Memory for Jobs<M> {
+    fn prepare(&mut self, line: &Value) -> Option<Value> {
+        let answer = self.memory.prepare(line);
+        self.kept(answer)
+    }
+    fn apply(&mut self, line: &Value) -> Option<Value> {
+        self.memory.apply(line)
+    }
+    fn weekly(&mut self, line: &Value) -> Option<Value> {
+        let answer = self.memory.weekly(line);
+        self.kept(answer)
+    }
+    fn summary(&mut self, line: &Value) -> Option<Value> {
+        let answer = self.memory.summary(line);
+        self.kept(answer)
+    }
+}
+
+/// Unix ms of the local `minute` of local `day`. ponytail: the offset is
+/// read at the wall time and once more where that lands, so a wall time
+/// inside a zone's skipped or doubled hour may be an hour off; 12:00 and
+/// 03:30 are not in one on the lamps' zones.
+fn at_local(local: &LocalTime, day: i64, minute: i64) -> u64 {
+    let wall = (day * 1_440 + minute) * 60_000;
+    let offset = |at: i64| i64::from(local.offset_minutes_at(at.max(0) as u64)) * 60_000;
+    (wall - offset(wall - offset(wall))).max(0) as u64
+}
+
+/// The night's looks until none is left to do: one line a look, with the
+/// job ids it prepared.
+fn looks<M: Memory, K: Model>(night: &mut Night<Jobs<M>, Still, K>, what: &str) -> Vec<String> {
+    let mut lines = Vec::new();
+    for look in 1.. {
+        let step = night.step();
+        let jobs = std::mem::take(&mut night.memory.ids);
+        let jobs = if jobs.is_empty() {
+            "none".to_owned()
+        } else {
+            jobs.join(" ")
+        };
+        lines.push(format!(
+            "{what}: {}; jobs {jobs}",
+            verdict(look, &step, None)
+        ));
+        if !matches!(
+            step,
+            Step::Applied(_)
+                | Step::Chapter { .. }
+                | Step::Summary { .. }
+                | Step::Emptied(_)
+                | Step::Nothing
+                | Step::Unanswered
+        ) {
+            break;
+        }
+    }
+    lines
+}
+
+/// The voice's own night ([`Night`]: its prepare, prompt, model call,
+/// apply and bounds) for `past`'s day on the night after it, then for its
+/// week's chapter on the first night after the week: the night's clock set
+/// to that night's 03:30 local, the lamp quiet with the slide open. Lines
+/// of counts and job ids only.
+pub fn past_night<M: Memory, K: Model>(
+    memory: M,
+    model: K,
+    local: LocalTime,
+    past: &Past,
+) -> io::Result<Vec<String>> {
+    let now = Arc::new(AtomicU64::new(0));
+    let memory = Jobs {
+        memory,
+        ids: Vec::new(),
+    };
+    let mut night = Night::new(memory, Still, model, local)?;
+    let clock = Arc::clone(&now);
+    night.clock = Box::new(move || clock.load(Ordering::Relaxed));
+    night.switches = Switches::from_environment();
+    // The person's summary after the night's apply, as the live night
+    // writes it with LAMP_MEMORY_NIGHTLY_SUMMARY on.
+    night.summaries =
+        nightly::switched_on(std::env::var(nightly::SUMMARY_ENVIRONMENT).ok().as_deref());
+    night.log = Arc::new(|_| {});
+    let mut lines = Vec::new();
+    if let Some(day) = past.day {
+        let (noon, night_after) = (
+            at_local(&night.local, day, 12 * 60),
+            at_local(&night.local, day + 1, 3 * 60 + 30),
+        );
+        night.note(&past.person, noon);
+        now.store(night_after, Ordering::Relaxed);
+        lines.extend(looks(
+            &mut night,
+            &format!("day {}", nightly::day_name(day)),
+        ));
+    }
+    if let Some(monday) = past.week {
+        // Noted on its Monday, the week waits for its chapter; that Monday
+        // itself, older than DAYS_BACK on the night after the week, is let
+        // go unpassed.
+        let (noon, night_after) = (
+            at_local(&night.local, monday, 12 * 60),
+            at_local(&night.local, monday + 7, 3 * 60 + 30),
+        );
+        night.chapters = true;
+        night.note(&past.person, noon);
+        now.store(night_after, Ordering::Relaxed);
+        lines.extend(looks(
+            &mut night,
+            &format!("week {}", nightly::day_name(monday)),
+        ));
+    }
+    Ok(lines)
+}
+
+/// [`past_night`] through the relay against the lamp-memory on
+/// `past.socket`, in the lamp's own zone, as the voice runs it.
+pub fn run_past(second_config: &Path, past: &Past) -> io::Result<()> {
+    let config = crate::second_config::load_from_path(second_config)?
+        .with_environment(|name| std::env::var_os(name))?;
+    let switches = Switches::from_environment();
+    let name = |day: Option<i64>| day.map_or("none".to_owned(), nightly::day_name);
+    println!(
+        "nightly past: DeepSeek's {} {}, thinking off, against the lamp-memory at {}, patterns {}, feelings {}, day {}, week {}",
+        config.hosted.deepseek_model,
+        super::super::worker::deepseek_where(&config.hosted),
+        past.socket.display(),
+        if switches.patterns { "on" } else { "off" },
+        if switches.feelings { "on" } else { "off" },
+        name(past.day),
+        name(past.week),
+    );
+    let model = nightly::relay_of(&config).map_err(io::Error::other)?;
+    let local = LocalTime::zone("system")?;
+    for line in past_night(nightly::Socket(past.socket.clone()), model, local, past)? {
         println!("{line}");
     }
     Ok(())
@@ -385,5 +625,210 @@ mod tests {
         for (heard, _) in LINES {
             assert!(!line.contains(heard));
         }
+    }
+
+    fn words(words: &[&str]) -> Vec<String> {
+        words.iter().map(|word| (*word).to_owned()).collect()
+    }
+
+    /// The flagless probe's words are not the past mode: `main` runs the
+    /// made-up day as before.
+    #[test]
+    fn the_flagless_probe_is_unchanged() {
+        assert_eq!(past_of(&words(&["--nightly"])), None);
+        assert_eq!(past_of(&words(&["5", "--nightly"])), None);
+        assert_eq!(past_of(&words(&["--recall"])), None);
+        assert_eq!(past_of(&words(&[])), None);
+        let past = |options: &[&str]| {
+            let mut all = vec!["--nightly"];
+            all.extend(options);
+            past_of(&words(&all)).expect("the past mode")
+        };
+        assert_eq!(
+            past(&[
+                "--socket",
+                "/run/m.sock",
+                "--person",
+                PERSON,
+                "--day",
+                "2026-11-25"
+            ]),
+            Some(Past {
+                socket: PathBuf::from("/run/m.sock"),
+                person: PERSON.to_owned(),
+                day: crate::local_time::day_of("2026-11-25"),
+                week: None,
+            })
+        );
+        for bad in [
+            &[
+                "--socket",
+                "m.sock",
+                "--person",
+                PERSON,
+                "--day",
+                "2026-11-25",
+            ][..],
+            &[
+                "--socket",
+                "/run/m.sock",
+                "--person",
+                "anna",
+                "--day",
+                "2026-11-25",
+            ],
+            &["--socket", "/run/m.sock", "--person", PERSON],
+            &["--socket", "/run/m.sock", "--person", PERSON, "--chapters"],
+            &[
+                "--socket",
+                "/run/m.sock",
+                "--person",
+                PERSON,
+                "--week",
+                "2026-11-23",
+            ],
+            &[
+                "--socket",
+                "/run/m.sock",
+                "--person",
+                PERSON,
+                "--chapters",
+                "--week",
+                "2026-11-24",
+            ],
+            &[
+                "--socket",
+                "/run/m.sock",
+                "--person",
+                PERSON,
+                "--day",
+                "25 Nov",
+            ],
+            &[
+                "--socket",
+                "/run/m.sock",
+                "--person",
+                PERSON,
+                "--day",
+                "2026-11-25",
+                "--runs",
+            ],
+        ] {
+            assert_eq!(past(bad), None, "{bad:?}");
+        }
+    }
+
+    /// A lamp-memory on a socket of the test's own: one record a day, a
+    /// week's chapter input, and every line it was sent.
+    fn fake_memory(socket: &Path) -> Arc<std::sync::Mutex<Vec<Value>>> {
+        use std::io::{BufRead, Write};
+        let _ = std::fs::remove_file(socket);
+        let listener = std::os::unix::net::UnixListener::bind(socket).unwrap();
+        let sent = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let kept = Arc::clone(&sent);
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { break };
+                let mut line = String::new();
+                std::io::BufReader::new(&stream)
+                    .read_line(&mut line)
+                    .unwrap();
+                let line: Value = serde_json::from_str(&line).unwrap();
+                let answer = match line["op"].as_str() {
+                    Some("nightly_prepare") => json!({"ok":true,"input":{"job":"n7",
+                        "person":line["person"],"day":line["day"],"generation":1,
+                        "records":[{"id":1,"at_unix_ms":0,"kind":"exchange",
+                            "heard":"I moved flat today.","said":"Nice.","text":""}],
+                        "existing":[],"profile_lines":0,"profile_changes_left":0,
+                        "profile_adds_left":15,"more":false}}),
+                    Some("nightly_apply") => {
+                        json!({"ok":true,"accepted":{"episode":1},"dropped":{},"reasons":{}})
+                    }
+                    Some("weekly_prepare") => {
+                        json!({"ok":true,"input":{"job":"w3","person":line["person"],"week":line["week"]}})
+                    }
+                    Some("weekly_apply") => json!({"ok":true,"accepted":1,"reasons":{}}),
+                    _ => json!({"ok":false}),
+                };
+                kept.lock().unwrap().push(line);
+                stream.write_all(format!("{answer}\n").as_bytes()).unwrap();
+            }
+        });
+        sent
+    }
+
+    struct Says;
+    impl Model for Says {
+        fn ask<'a>(&'a self, _: &'a str, _: &'a str) -> nightly::Asked<'a> {
+            Box::pin(async {
+                Some(nightly::Reply {
+                    text: r#"{"episodes":[{"text":"moved","sources":[1]}]}"#.to_owned(),
+                    tokens: Some(100),
+                })
+            })
+        }
+    }
+
+    /// The past mode runs the voice's night against the memory's socket for
+    /// the day asked (a Wednesday, UTC+7, nearly a week back), then its
+    /// week's chapter: prepared and applied for that day and week, and its
+    /// lines counts and job ids only.
+    #[test]
+    fn the_past_mode_passes_the_day_and_week_asked() {
+        let socket = std::env::temp_dir().join(format!("past-{}.sock", std::process::id()));
+        let sent = fake_memory(&socket);
+        let past = past_of(&words(&[
+            "--nightly",
+            "--socket",
+            socket.to_str().unwrap(),
+            "--person",
+            PERSON,
+            "--day",
+            "2026-11-25",
+            "--chapters",
+            "--week",
+            "2026-11-23",
+        ]))
+        .unwrap()
+        .unwrap();
+        let lines = past_night(
+            nightly::Socket(socket.clone()),
+            Says,
+            LocalTime::Offset(7 * 60),
+            &past,
+        )
+        .unwrap();
+        let _ = std::fs::remove_file(&socket);
+        let sent = sent.lock().unwrap();
+        let ops: Vec<(&str, &str)> = sent
+            .iter()
+            .map(|line| {
+                let what = ["day", "job", "week"]
+                    .iter()
+                    .find_map(|key| line[*key].as_str())
+                    .unwrap_or("");
+                (line["op"].as_str().unwrap(), what)
+            })
+            .collect();
+        assert_eq!(
+            ops,
+            [
+                ("nightly_prepare", "2026-11-25"),
+                ("nightly_apply", "n7"),
+                ("weekly_prepare", "2026-11-23"),
+                ("weekly_apply", "w3"),
+            ]
+        );
+        assert!(sent.iter().all(|line| line["person"] == PERSON));
+        assert_eq!(
+            lines,
+            [
+                "day 2026-11-25: nightly run=1 accepted 1: episode 1, fact 0, profile 0, pattern 0, ahead 0, feeling 0; dropped 0: episode 0, fact 0, profile 0, pattern 0, ahead 0, feeling 0; reasons none; jobs n7",
+                "day 2026-11-25: nightly run=2 ended NoWork; jobs none",
+                "week 2026-11-23: nightly run=1 chapter kept, reasons none; jobs w3",
+                "week 2026-11-23: nightly run=2 ended NoWork; jobs none",
+            ]
+        );
+        assert!(lines.iter().all(|line| !line.contains("moved")));
     }
 }

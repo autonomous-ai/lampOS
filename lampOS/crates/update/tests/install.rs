@@ -2140,6 +2140,54 @@ fn the_product_forgets_what_was_just_kept() {
     );
 }
 
+/// An app's live context line (#8228, beside LAMP_APP_REMEMBER in
+/// lamp-control) is off in the product until the merged all-on memory
+/// corpus shows a gain with 0 privacy leaks (the lead, 5 Dec): the voice's
+/// unit sets no `LAMP_APP_MEMORY`, not even a commented-out line.
+#[test]
+fn the_product_tells_no_apps_live_line_until_the_memory_corpus_gain() {
+    let voice = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "lamp-voice.service")
+        .unwrap()
+        .1;
+    let service = section(voice, "Service");
+    assert!(
+        !service
+            .iter()
+            .any(|line| line.starts_with("Environment=LAMP_APP_MEMORY=")),
+        "the product sets LAMP_APP_MEMORY (#9307: off until the memory corpus gain)"
+    );
+    assert!(
+        !voice.contains("LAMP_APP_MEMORY"),
+        "the voice's unit names LAMP_APP_MEMORY (#9307: in no product unit)"
+    );
+}
+
+/// A Store app's fact for the person (#7415 C166) is off in the product
+/// until the merged all-on memory corpus shows a gain with 0 privacy leaks
+/// (the lead, 5 Dec): lamp-control's unit, the one that reads
+/// `LAMP_APP_REMEMBER`, sets it nowhere, not even a commented-out line.
+#[test]
+fn the_product_keeps_no_apps_fact_until_the_memory_corpus_gain() {
+    let control = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "lamp-control.service")
+        .unwrap()
+        .1;
+    let service = section(control, "Service");
+    assert!(
+        !service
+            .iter()
+            .any(|line| line.starts_with("Environment=LAMP_APP_REMEMBER=")),
+        "the product sets LAMP_APP_REMEMBER (#9307: off until the memory corpus gain)"
+    );
+    assert!(
+        !control.contains("LAMP_APP_REMEMBER"),
+        "lamp-control's unit names LAMP_APP_REMEMBER (#9307: in no product unit)"
+    );
+}
+
 /// The memory's corrections, forget-about and recall v2 are on in the
 /// product (#2510, #2176): each passed its check on lamp-06c1 on 4 Nov
 /// (build 10012): "green now, not violet" with `replaces`, both bicycle
@@ -10680,4 +10728,64 @@ fn developer_think_is_not_a_product_unit_default() {
     }
     let docs = include_str!("../../../docs/switches.md");
     assert!(docs.contains("| Connect SDK (Tasks fast) |"));
+}
+
+/// `LAMP_ONE_FACE_FORGETS_ON_YES` is off in the product until the merged all-on memory
+/// corpus shows a gain with 0 privacy leaks (the lead, 5 Dec; #9303): the
+/// voice's unit never names it, not even in a commented-out line.
+#[test]
+fn the_product_voice_unit_names_no_9303_switch() {
+    let voice = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "lamp-voice.service")
+        .unwrap()
+        .1;
+    for switch in ["LAMP_ONE_FACE_FORGETS_ON_YES"] {
+        assert!(
+            !voice.contains(switch),
+            "the voice's unit names {switch} (#9303: in no product unit)"
+        );
+    }
+}
+
+/// `LAMP_SECOND_OWN_ECHO_CUT_END`, `LAMP_MEMORY_HITS_ROOM_NOT_ASKER` and
+/// `LAMP_MEMORY_DONE_YES_AGAIN` are each off in the product until the merged
+/// all-on memory corpus shows a gain with 0 privacy leaks (the lead, 5 Dec;
+/// #9304): the voice's unit names none of them, not even a commented-out
+/// line.
+#[test]
+fn the_product_voice_unit_names_no_9304_switch() {
+    let voice = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "lamp-voice.service")
+        .unwrap()
+        .1;
+    for switch in [
+        "LAMP_SECOND_OWN_ECHO_CUT_END",
+        "LAMP_MEMORY_HITS_ROOM_NOT_ASKER",
+        "LAMP_MEMORY_DONE_YES_AGAIN",
+    ] {
+        assert!(
+            !voice.contains(switch),
+            "the voice's unit names {switch} (#9304: in no product unit)"
+        );
+    }
+}
+
+/// `LAMP_REFUSED_KEEP_KEEPS_EXCHANGE` is off in the product until the merged all-on memory
+/// corpus shows a gain with 0 privacy leaks (the lead, 5 Dec; #9398): the
+/// voice's unit never names it, not even in a commented-out line.
+#[test]
+fn the_product_voice_unit_names_no_9398_switch() {
+    let voice = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "lamp-voice.service")
+        .unwrap()
+        .1;
+    for switch in ["LAMP_REFUSED_KEEP_KEEPS_EXCHANGE"] {
+        assert!(
+            !voice.contains(switch),
+            "the voice's unit names {switch} (#9398: in no product unit)"
+        );
+    }
 }
