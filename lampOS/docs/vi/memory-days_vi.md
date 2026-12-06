@@ -2677,8 +2677,11 @@ về nằm trong bảng phụ `tastes(rid, kind, about)` chỉ được tạo kh
 (`Days::taste_kind`), nguồn là lượt hội thoại, thời điểm là của lượt đó. Nó
 được tìm kiếm, đưa vào ghi chú của phiên sau và hết hạn như mọi quan sát
 (30 ngày không dùng). Một lần đọc đánh dấu thứ nó trả về là đã dùng nhiều
-nhất một lần mỗi ngày (#9390): mục đã đánh dấu trong ngày không bị ghi lại,
-nên lần tìm chỉ gặp những mục ấy không ghi gì và không chờ commit nào.
+nhất một lần mỗi ngày (#9390) và giữ dấu đó trong bộ nhớ: lần tìm không ghi
+gì và không chờ commit nào. Việc hết hạn đọc dấu đang giữ như lần dùng cuối,
+nên mục chỉ phai khi chính lần dùng đó đã cũ; dấu được ghi khi một cuộc trò chuyện kết thúc, ở lượt
+chạy ban đêm và khi kho đóng, nên bị tắt ngang hay mất điện chỉ mất tối đa
+dấu của một ngày, không mất mục nào.
 
 Cũng bỏ qua: câu kết thúc bằng `?`, hay câu tiếng Việt kết thúc bằng `không`,
 `à`, `nhỉ`, `chưa`… («em thích cà phê không»); câu do dự (`maybe`, `might`,

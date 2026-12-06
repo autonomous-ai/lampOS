@@ -316,6 +316,17 @@ fn private_file(path: &Path) -> Result<()> {
     }
 }
 
+/// A store that closes writes what reads marked used ([`Days::mark_used`]).
+impl Drop for Days {
+    fn drop(&mut self) {
+        if let Err(error) = self.write_used() {
+            eprintln!(
+                "lamp-memory: the marks of use were not written as the store closed: {error}"
+            );
+        }
+    }
+}
+
 impl Days {
     pub fn open(options: Options, now: u64) -> Result<Self> {
         let offset_out_of_range = matches!(
@@ -555,7 +566,7 @@ impl Days {
         let tx = self.db.transaction()?;
         keep_origins(&tx)?;
         tx.execute("DELETE FROM doomed", [])?;
-        tx.execute("INSERT INTO doomed SELECT rid FROM entries WHERE (kind='exchange' AND day<?1) OR (kind='observation' AND coalesce(category,'') NOT IN ('talk','episode','fact','profile','pattern','ahead','feeling','chapter') AND used_unix_ms<?2 AND NOT EXISTS (SELECT 1 FROM event_days d WHERE d.rid=entries.rid AND d.day>=?3))",params![day,unused,event])?;
+        tx.execute("INSERT INTO doomed SELECT rid FROM entries WHERE (kind='exchange' AND day<?1) OR (kind='observation' AND coalesce(category,'') NOT IN ('talk','episode','fact','profile','pattern','ahead','feeling','chapter') AND max(used_unix_ms,coalesce((SELECT at FROM temp.used_now u WHERE u.rid=entries.rid),0))<?2 AND NOT EXISTS (SELECT 1 FROM event_days d WHERE d.rid=entries.rid AND d.day>=?3))",params![day,unused,event])?;
         // A guest's kept fact (#8639, the memory owner's call of 27 Nov
         // 17:58) expires as the exchanges do, by the same `keep_days`.
         tx.execute(
@@ -1300,34 +1311,43 @@ impl Days {
     }
 
     /// What a read gave is used, so it does not fade ([`UNUSED_DAYS`], the
-    /// nightly `give_way`): `ids` of `person` marked now, once a day each. An
-    /// entry already marked within the last day is not written again, and a
-    /// read whose entries all were opens no write at all: no journal, no
-    /// fsync on a search the voice waits for (#9390: the turn's own search
-    /// was cut at 60 ms while it committed). Marks are only compared in days.
-    /// ponytail: the first find each day still commits; hold the marks for
-    /// the next write if that still cuts the turn's search.
+    /// nightly `give_way`): `ids` of `person` marked now, once a day each, in
+    /// the connection's memory (`temp.used_now`), never in a write the voice
+    /// waits for (#9390: the turn's own search was cut at 60 ms while it
+    /// committed with fsync). Expiry reads a held mark as the entry's last use,
+    /// so a held use fades only when its own time is old and `maintain`, run
+    /// before every request, commits nothing for it; [`Self::write_used`]
+    /// writes them when a conversation closes (`session_close`), at the
+    /// nightly pass and when the store is dropped. The process has no signal handler (main.rs), so a kill or a
+    /// power cut loses the marks since the last of those, at most a day's,
+    /// and never an entry. Marks are only compared in days.
     pub(crate) fn mark_used(&mut self, person: &Person, ids: &[u64]) -> Result<()> {
         if ids.is_empty() {
             return Ok(());
         }
-        let since = self.now.saturating_sub(DAY_MS);
         let given = serde_json::to_string(ids).unwrap_or_else(|_| "[]".into());
-        let stale: Vec<u64> = self
+        self.db.execute(
+            "INSERT INTO temp.used_now(rid,at) SELECT rid,?3 FROM entries WHERE person=?1 AND id IN (SELECT value FROM json_each(?2)) AND used_unix_ms<?4 AND rid NOT IN (SELECT rid FROM temp.used_now)",
+            params![person.as_str(), given, self.now, self.now.saturating_sub(DAY_MS)],
+        )?;
+        Ok(())
+    }
+
+    /// The held marks ([`Self::mark_used`]) written, in one transaction,
+    /// and let go. Nothing held, nothing written.
+    pub(crate) fn write_used(&mut self) -> Result<()> {
+        let held: u64 = self
             .db
-            .prepare("SELECT id FROM entries WHERE person=?1 AND id IN (SELECT value FROM json_each(?2)) AND used_unix_ms<?3")?
-            .query_map(params![person.as_str(), given, since], |r| r.get(0))?
-            .collect::<rusqlite::Result<_>>()?;
-        if stale.is_empty() {
+            .query_row("SELECT count(*) FROM temp.used_now", [], |r| r.get(0))?;
+        if held == 0 {
             return Ok(());
         }
         let tx = self.db.transaction()?;
-        for id in stale {
-            tx.execute(
-                "UPDATE entries SET used_unix_ms=max(used_unix_ms,?3) WHERE person=?1 AND id=?2",
-                params![person.as_str(), id, self.now],
-            )?;
-        }
+        tx.execute(
+            "UPDATE entries SET used_unix_ms=max(used_unix_ms,(SELECT at FROM temp.used_now u WHERE u.rid=entries.rid)) WHERE rid IN (SELECT rid FROM temp.used_now)",
+            [],
+        )?;
+        tx.execute("DELETE FROM temp.used_now", [])?;
         tx.commit()?;
         Ok(())
     }
@@ -2513,6 +2533,9 @@ impl Days {
 
     pub fn session_close(&mut self, person: &Person, session: &str) -> Result<()> {
         identifier(session)?;
+        // A conversation over: nobody waits on this write, so the marks a
+        // read held ([`Self::mark_used`]) are written here too.
+        self.write_used()?;
         self.db.execute(
             "DELETE FROM sessions WHERE person=? AND session=?",
             params![person.as_str(), session],
@@ -6016,54 +6039,135 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
-    /// A search marks what it found used once a day: found again within the
-    /// day, nothing is written (the turn's search waits on no commit,
-    /// #9390); a day on, it is marked again.
-    #[test]
-    fn a_search_marks_what_it_found_used_once_a_day() {
-        let (dir, mut store, person, now) = scratch("used-once-a-day");
-        let id = store.observe_for_test(&person, now - 40 * DAY_MS, "The kayak is green", true);
-        let used = |store: &Days| -> u64 {
-            store
-                .db
-                .query_row(
-                    "SELECT used_unix_ms FROM entries WHERE person=?1 AND id=?2",
-                    params![person.as_str(), id],
-                    |r| r.get(0),
-                )
-                .unwrap()
+    /// The used mark of `id` of `person`'s, as written.
+    fn used_written(store: &Days, person: &Person, id: u64) -> Option<u64> {
+        store
+            .db
+            .query_row(
+                "SELECT used_unix_ms FROM entries WHERE person=?1 AND id=?2",
+                params![person.as_str(), id],
+                |r| r.get(0),
+            )
+            .optional()
+            .unwrap()
+    }
+
+    fn found(store: &mut Days, person: &Person, word: &str, id: u64) {
+        let ask = Ask {
+            query: Some(word),
+            day: None,
+            limit: 10,
+            max_bytes: 16384,
         };
+        let records = store.search(person, &ask, true).unwrap();
+        assert!(records.iter().any(|record| record.id == id), "{records:?}");
+    }
+
+    /// A search writes nothing (the turn's search waits on no commit,
+    /// #9390): what it found is held used in memory, once a day, and the
+    /// nightly pass writes it.
+    #[test]
+    fn a_search_holds_what_it_found_used_and_the_nightly_pass_writes_it() {
+        let (dir, mut store, person, now) = scratch("used-held-nightly");
+        let old = now - 40 * DAY_MS;
+        let id = store.observe_for_test(&person, old, "The kayak is green", true);
+        store
+            .db
+            .execute("UPDATE entries SET used_unix_ms=?1", [old])
+            .unwrap();
         let changes = |store: &Days| -> u64 {
             store
                 .db
                 .query_row("SELECT total_changes()", [], |r| r.get(0))
                 .unwrap()
         };
-        let ask = Ask {
-            query: Some("kayak"),
-            day: None,
-            limit: 10,
-            max_bytes: 16384,
-        };
-        let found = |store: &mut Days| {
-            let records = store.search(&person, &ask, true).unwrap();
-            assert!(records.iter().any(|record| record.id == id), "{records:?}");
-        };
-        found(&mut store);
-        assert_eq!(used(&store), now);
-        store.now = now + 23 * 3_600_000;
         let before = changes(&store);
-        found(&mut store);
-        assert_eq!(used(&store), now);
+        found(&mut store, &person, "kayak", id);
+        store.now = now + 3_600_000;
+        found(&mut store, &person, "kayak", id);
+        assert_eq!(used_written(&store, &person, id), Some(old));
+        let held: u64 = store
+            .db
+            .query_row("SELECT at FROM temp.used_now", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(held, now, "held once, at the first find of the day");
         assert_eq!(
-            changes(&store),
-            before,
-            "a find within the day writes nothing"
+            changes(&store) - before,
+            1,
+            "one held row in memory, no entry written"
         );
-        store.now = now + DAY_MS + 1;
-        found(&mut store);
-        assert_eq!(used(&store), now + DAY_MS + 1);
+        let day = Day::at(store.now, &LocalTime::Offset(0))
+            .unwrap()
+            .to_string();
+        let _ = store.nightly_prepare(&person, &day, 0);
+        assert_eq!(used_written(&store, &person, id), Some(now));
         drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// Expiry reads the held marks: an observation found today is never
+    /// pruned as unused before its mark is written; one not found is.
+    #[test]
+    fn a_held_use_keeps_an_observation_from_expiring() {
+        let (dir, mut store, person, now) = scratch("used-held-prune");
+        let old = now - 40 * DAY_MS;
+        let kept = store.observe_for_test(&person, old, "The kayak is green", true);
+        let gone = store.observe_for_test(&person, old, "The lantern is red", true);
+        store
+            .db
+            .execute("UPDATE entries SET used_unix_ms=?1", [old])
+            .unwrap();
+        found(&mut store, &person, "kayak", kept);
+        store.maintain(now + 10).unwrap();
+        assert!(store.record(&person, kept).unwrap().is_some());
+        assert!(store.record(&person, gone).unwrap().is_none());
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A conversation that closes writes the held marks: nobody waits on it.
+    #[test]
+    fn a_closed_conversation_writes_what_was_held_used() {
+        let (dir, mut store, person, now) = scratch("used-held-session");
+        let old = now - 40 * DAY_MS;
+        let id = store.observe_for_test(&person, old, "The kayak is green", true);
+        store
+            .db
+            .execute("UPDATE entries SET used_unix_ms=?1", [old])
+            .unwrap();
+        found(&mut store, &person, "kayak", id);
+        assert_eq!(used_written(&store, &person, id), Some(old));
+        store.session_close(&person, "s-1").unwrap();
+        assert_eq!(used_written(&store, &person, id), Some(now));
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A store that closes writes its held marks: reopened, the mark is
+    /// there.
+    #[test]
+    fn a_store_that_closes_writes_what_it_held_used() {
+        let (dir, mut store, person, now) = scratch("used-held-close");
+        let old = now - 40 * DAY_MS;
+        let id = store.observe_for_test(&person, old, "The kayak is green", true);
+        store
+            .db
+            .execute("UPDATE entries SET used_unix_ms=?1", [old])
+            .unwrap();
+        found(&mut store, &person, "kayak", id);
+        assert_eq!(used_written(&store, &person, id), Some(old));
+        drop(store);
+        let reopened = Days::open(
+            Options {
+                dir: dir.clone(),
+                keep_days: 30,
+                local: LocalTime::Offset(0),
+            },
+            now,
+        )
+        .unwrap();
+        assert_eq!(used_written(&reopened, &person, id), Some(now));
+        drop(reopened);
         fs::remove_dir_all(dir).unwrap();
     }
 
