@@ -16577,6 +16577,19 @@ fn days_answer(
         if dated == Some(false) && entry["kind"] == "kept" && replaced {
             continue;
         }
+        // What the nightly pass made (a fact, an episode, a chapter, ...) is
+        // an observation with no category of its own: told by its nightly
+        // kind, as the answer it may be. One with neither, or no longer
+        // active, is left out, never the whole answer: one of them made
+        // every such recall told as the memory not answering (cor11, 6 Dec:
+        // 3 to 8 asks of 40 a run).
+        let category = entry["category"]
+            .as_str()
+            .filter(|category| matches!(*category, "promise" | "thread" | "preference"))
+            .or_else(|| entry["nightly"]["kind"].as_str());
+        if entry["kind"] == "observation" && (entry["active"] != true || category.is_none()) {
+            continue;
+        }
         sources.push(id);
         let ago = |at: u64| when_said(local_day(now, zone), local_day(at, zone));
         let at = entry.get("at_unix_ms")?.as_u64()?;
@@ -16600,12 +16613,7 @@ fn days_answer(
                 json!({"source_id":id,"when":when,"heard":told_dated(entry, "heard", zone)?,"you_said":told_dated(entry, "said", zone)?})
             }
             "observation" => {
-                let category = entry.get("category")?.as_str()?;
-                if !matches!(category, "promise" | "thread" | "preference")
-                    || entry["active"] != true
-                {
-                    return None;
-                }
+                let category = category?;
                 json!({"source_id":id,"when":when,"recorded_observation":entry.get("text")?.as_str()?,"category":category})
             }
             _ => return None,
@@ -26260,6 +26268,39 @@ mod tests {
         std::fs::remove_file(socket).unwrap();
     }
 
+    #[test]
+    fn a_nightly_item_found_is_told_by_its_kind_and_never_fails_the_recall() {
+        let (socket, served) = memory("days-search-nightly", 1, |_| {
+            json!({"ok":true,"entries":[
+                {"kind":"observation","id":9,"at_unix_ms":NOW-DAY,"text":"Plays fiddle at the pub on Fridays","category":null,"active":true,"nightly":{"kind":"fact","day":"2026-10-12"}},
+                {"kind":"observation","id":7,"at_unix_ms":NOW-DAY,"text":"an old fact","category":null,"active":false,"nightly":{"kind":"fact","day":"2026-10-11"}},
+                {"kind":"observation","id":6,"at_unix_ms":NOW-DAY,"text":"a newer build's","category":null,"active":true},
+                {"kind":"exchange","id":2,"at_unix_ms":NOW-2*DAY,"heard":"fiddle","said":"nice"}
+            ]})
+        });
+        let client = DaysClient::new(socket.clone()).unwrap();
+        let (told, answered) = client.run_at(
+            &call(RECALL, json!({"about":"fiddle", "days_ago":1})),
+            FIRST_READ,
+            NOW,
+            Some(&EAST),
+            None,
+        );
+        assert!(answered, "{told}");
+        assert!(told.get("error").is_none(), "{told}");
+        assert_eq!(told["found"][0]["source_id"], 9);
+        assert_eq!(told["found"][0]["category"], "fact");
+        assert_eq!(
+            told["found"][0]["recorded_observation"],
+            "Plays fiddle at the pub on Fridays"
+        );
+        assert_eq!(told["found"][1]["source_id"], 2);
+        assert_eq!(told["found"].as_array().unwrap().len(), 2, "{told}");
+        drop(client);
+        served.join().unwrap();
+        std::fs::remove_file(socket).unwrap();
+    }
+
     /// 3 Nov Tiers-ideas plan, P4: each switch adds only its own field,
     /// only to the requests that take it; with all three off a request is
     /// exactly as before.
@@ -28692,8 +28733,25 @@ mod tests {
 
     #[test]
     fn malformed_ranked_entries_are_not_disguised_as_empty_recall() {
+        // An observation no longer active, or of no category this build
+        // knows and no nightly kind, is left out, never the whole answer.
         for entry in [
             json!({"id":1,"kind":"observation","at_unix_ms":NOW,"text":"x","category":"preference","active":false}),
+            json!({"id":1,"kind":"observation","at_unix_ms":NOW,"text":"x","category":null,"active":true}),
+        ] {
+            assert_eq!(
+                days_answer(
+                    &json!({"ok":true,"entries":[entry]}),
+                    NOW,
+                    Some(&EAST),
+                    None
+                )
+                .unwrap()
+                .0["found"],
+                json!([])
+            );
+        }
+        for entry in [
             json!({"id":1,"kind":"unknown","at_unix_ms":NOW}),
             json!({"id":0,"kind":"kept","at_unix_ms":NOW,"text":"x"}),
             json!({"id":1,"kind":"exchange","at_unix_ms":NOW,"heard":"x"}),
