@@ -1739,7 +1739,9 @@ no note. With `"nightly_summary":true` as well (the voice's
 `LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY`, #9395, off unless set, only with a rich
 note), the known person's own note also holds their latest nightly summary
 ("Nightly summaries" below) in `"about"`, the note's first field, ahead of
-`"summary"`. With `LAMP_PRIVATE_ROOM` off, a person's note, rich or not, is
+`"summary"`; with `"about_most":N` too (the voice's
+`LAMP_MEMORY_NOTE_ABOUT_MOST`, off unless set), cut to at most N bytes at a
+sentence's end. With `LAMP_PRIVATE_ROOM` off, a person's note, rich or not, is
 never told to a turn in a name the eyes hold: that turn is told the room's; the lamp's own lines to its
 owner keep the owner's ("Second route context scope"; S5).
 With `"habits":true` (the voice's `LAMP_MEMORY_NOTE_HABITS`, #9425, off,

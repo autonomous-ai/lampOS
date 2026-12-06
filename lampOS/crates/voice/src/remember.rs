@@ -2774,6 +2774,32 @@ fn nightly_summary_field(open: &mut Value, person: bool, on: bool) {
     }
 }
 
+/// A whole number of bytes, with the Days client (a proposal off unless
+/// set): a person's open that asks for their nightly summary
+/// ([`NOTE_NIGHTLY_SUMMARY_ENVIRONMENT`]) also asks for it cut to at most
+/// that many bytes (`"about_most"`), at a sentence's end, so the note's
+/// first audio pays for less of it (cor11, 6 Dec: about 1.5 KiB of a 4 KiB
+/// note, first audio p90 +204 ms with it). Unset or not a number, as
+/// before. An older Days refuses the field.
+pub const NOTE_ABOUT_MOST_ENVIRONMENT: &str = "LAMP_MEMORY_NOTE_ABOUT_MOST";
+static NOTE_ABOUT_MOST: OnceLock<Option<u64>> = OnceLock::new();
+
+/// Set it once for this process, as [`start`] does from the environment;
+/// the first setting stands.
+pub fn switch_note_about_most(most: Option<u64>) -> Option<u64> {
+    *NOTE_ABOUT_MOST.get_or_init(|| most)
+}
+
+/// An open asking for the nightly summary asks for it within `most` bytes;
+/// any other is left as it was.
+fn about_most_field(open: &mut Value, most: Option<u64>) {
+    if let Some(most) = most
+        && open["nightly_summary"] == true
+    {
+        open["about_most"] = json!(most);
+    }
+}
+
 /// Whether this process is the Live route's worker ([`on_the_live_route`]).
 static LIVE_ROUTE: OnceLock<bool> = OnceLock::new();
 
@@ -7330,6 +7356,12 @@ pub fn start(socket: PathBuf, known: Option<PathBuf>) {
             .as_deref()
             == Some("on"),
     );
+    switch_note_about_most(
+        std::env::var(NOTE_ABOUT_MOST_ENVIRONMENT)
+            .ok()
+            .and_then(|most| most.parse().ok())
+            .filter(|_| days),
+    );
     // A person's role (the memory owner's design, 6 Nov) lives only in Days.
     role::switch(days && std::env::var(role::ENVIRONMENT).ok().as_deref() == Some("on"));
     switch_forget_about(
@@ -11630,6 +11662,7 @@ impl DaysClient {
             open["habits"] = json!(true);
         }
         nightly_summary_field(&mut open, person.is_some(), note_nightly_summary_on());
+        about_most_field(&mut open, NOTE_ABOUT_MOST.get().copied().flatten());
         // Their role is read with the open, never on its own (#role).
         let role = person.filter(|_| self.role.load(Ordering::Acquire));
         if role.is_some() {
@@ -24308,6 +24341,20 @@ mod tests {
         let mut asked = open(true);
         nightly_summary_field(&mut asked, true, true);
         assert_eq!(asked["nightly_summary"], true);
+    }
+
+    /// `LAMP_MEMORY_NOTE_ABOUT_MOST`: only an open asking for the nightly
+    /// summary asks for it cut, and only with a number set.
+    #[test]
+    fn only_an_open_asking_for_the_nightly_summary_asks_for_it_cut() {
+        let mut asked = json!({"op":"session_open","rich":true,"nightly_summary":true});
+        about_most_field(&mut asked, None);
+        assert!(asked.get("about_most").is_none());
+        about_most_field(&mut asked, Some(640));
+        assert_eq!(asked["about_most"], 640);
+        let mut room = json!({"op":"session_open","rich":true});
+        about_most_field(&mut room, Some(640));
+        assert!(room.get("about_most").is_none());
     }
 
     /// #9395: a person's note with their nightly summary (`"about"`) tells
