@@ -270,6 +270,176 @@ pub fn query_with(value: &str, skip_common: bool) -> Option<String> {
     )
 }
 
+/// [`query_with`], each word also matched by its stem as a prefix (the
+/// voice's `LAMP_MEMORY_RECALL_STEM`, #9390 F2): `"kids"` is
+/// `"kids" OR "kid"*`, so "kid" and "kids", "running" and "run" find each
+/// other in the unicode61 index without a second, porter-tokenized one. A
+/// stem shorter than three characters is not a prefix: the word alone.
+pub fn query_stemmed(value: &str, skip_common: bool) -> Option<String> {
+    query_words(value, skip_common, |word| {
+        let stem = stem(word);
+        (stem.chars().count() >= 3).then(|| format!("\"{word}\" OR \"{stem}\"*"))
+    })
+}
+
+/// The fallback of [`query_stemmed`] when it found nothing (#9390 F2):
+/// each word of five characters or more as its first four, a prefix
+/// ("photographs" finds "photos"); a shorter word alone.
+pub fn query_prefix(value: &str, skip_common: bool) -> Option<String> {
+    query_words(value, skip_common, |word| {
+        (word.chars().count() >= 5).then(|| {
+            let head: String = word.chars().take(4).collect();
+            format!("\"{word}\" OR \"{head}\"*")
+        })
+    })
+}
+
+fn query_words(
+    value: &str,
+    skip_common: bool,
+    wider: impl Fn(&str) -> Option<String>,
+) -> Option<String> {
+    let words = collect_words_with(&text(value), skip_common);
+    if words.is_empty() {
+        return None;
+    }
+    Some(
+        words
+            .iter()
+            .map(|word| wider(word).unwrap_or_else(|| format!("\"{word}\"")))
+            .collect::<Vec<_>>()
+            .join(" OR "),
+    )
+}
+
+/// A word's light English stem: one common ending off ("ings", "ing",
+/// "ied", "ies", "ers", "er", "ed", "es", "ly", "s", "e"), at least three
+/// characters left, and a doubled last consonant made single ("running"
+/// is "run"). ponytail: suffix rules, not porter; an irregular form
+/// ("ran", "went") still misses, add a word table if a corpus shows it.
+fn stem(word: &str) -> String {
+    const ENDS: &[&str] = &[
+        "ings", "ing", "ied", "ies", "ers", "er", "ed", "es", "ly", "s", "e",
+    ];
+    let Some(base) = ENDS.iter().find_map(|end| {
+        word.strip_suffix(end)
+            .filter(|base| base.chars().count() >= 3)
+    }) else {
+        return word.to_owned();
+    };
+    let mut chars: Vec<char> = base.chars().collect();
+    let n = chars.len();
+    if n >= 4
+        && chars[n - 1] == chars[n - 2]
+        && !"aeioulsz".contains(chars[n - 1])
+    {
+        chars.pop();
+    }
+    chars.into_iter().collect()
+}
+
+/// Animals a person may keep: "pet" asks for the one name of these.
+const PETS: &[&str] = &[
+    "dog", "cat", "gecko", "puppy", "kitten", "rabbit", "hamster", "parrot", "budgie", "tortoise",
+    "turtle", "lizard", "snake", "horse", "pony", "fish", "bird", "ferret", "pig",
+];
+
+/// Words before a name that are no name ("my advisor Doctor Brandt").
+const TITLES: &[&str] = &[
+    "doctor",
+    "dr",
+    "mr",
+    "mrs",
+    "ms",
+    "miss",
+    "professor",
+    "prof",
+];
+
+/// The names `lines` (a person's own words) give the roles `query` names,
+/// each once, at most three: a role word, or for an animal one ending in
+/// it ("dog" in "sheepdog"), after "my" or "our" within three words ("my old boss
+/// Darla") or before "named" or "called" ("a gecko named Noodle"), then a
+/// capitalised word, past a comma or a title ("my eldest, Isla"; "my
+/// advisor Doctor Brandt"). "pet" stands for any of [`PETS`] when they
+/// name one animal only. ponytail: English word order only; "Rory's the
+/// baby" or "she" are not read, add a pass over them if a corpus shows the
+/// need.
+pub(crate) fn alias_names(query: &str, lines: &[String]) -> Vec<String> {
+    let asked: Vec<String> = text(query)
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| word.chars().count() >= 3 && !common(word))
+        .flat_map(|word| {
+            let one = word
+                .strip_suffix('s')
+                .filter(|one| one.len() >= 3 && !one.ends_with('s'));
+            std::iter::once(word.to_owned()).chain(one.map(str::to_owned))
+        })
+        .collect();
+    let pet = asked.iter().any(|word| word == "pet");
+    let mut names: Vec<String> = Vec::new();
+    let mut pets: Vec<String> = Vec::new();
+    for line in lines {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        let bare = |word: &str| -> String {
+            let word =
+                word.trim_matches(|c: char| !c.is_alphanumeric() && c != '\'' && c != '\u{2019}');
+            let word = word
+                .strip_suffix("'s")
+                .or_else(|| word.strip_suffix("\u{2019}s"))
+                .unwrap_or(word);
+            word.trim_matches(|c: char| !c.is_alphanumeric()).to_owned()
+        };
+        for (at, word) in words.iter().enumerate() {
+            let role = bare(word).to_lowercase();
+            if role.len() < 3 {
+                continue;
+            }
+            // An animal's kind may end a longer word: "dog" in "sheepdog".
+            let fits =
+                |asked: &str| role == asked || (PETS.contains(&asked) && role.ends_with(asked));
+            let wanted = asked.iter().any(|asked| fits(asked));
+            let animal = pet && PETS.iter().any(|kind| fits(kind));
+            if !wanted && !animal {
+                continue;
+            }
+            let owned = words[at.saturating_sub(3)..at]
+                .iter()
+                .any(|before| matches!(bare(before).to_lowercase().as_str(), "my" | "our"));
+            let mut next = at + 1;
+            let named = words.get(next).is_some_and(|after| {
+                matches!(bare(after).to_lowercase().as_str(), "named" | "called")
+            });
+            if named {
+                next += 1;
+            } else if !owned {
+                continue;
+            }
+            while words
+                .get(next)
+                .is_some_and(|after| TITLES.contains(&bare(after).to_lowercase().as_str()))
+            {
+                next += 1;
+            }
+            let Some(name) = words.get(next).map(|after| bare(after)) else {
+                continue;
+            };
+            if !name.chars().next().is_some_and(char::is_uppercase) || name.chars().count() < 2 {
+                continue;
+            }
+            let into = if wanted { &mut names } else { &mut pets };
+            if !into.contains(&name) {
+                into.push(name);
+            }
+        }
+    }
+    if pets.len() == 1 && !names.contains(&pets[0]) {
+        names.push(pets.remove(0));
+    }
+    names.truncate(3);
+    names
+}
+
 /// The legacy query tokenizer, deliberately without Unicode normalization
 /// or accent folding. Keep this separate so the baseline stays unchanged.
 pub fn words(value: &str) -> Vec<String> {
@@ -459,5 +629,65 @@ mod newer_first_tests {
         let corrected = corrected_by(&lines);
         assert_eq!(corrected, [Some(2), Some(2), None]);
         assert_eq!(newer_first(&corrected), [2, 0, 1]);
+    }
+}
+
+#[cfg(test)]
+mod alias_tests {
+    use super::alias_names;
+
+    #[test]
+    fn a_role_asks_for_the_name_the_person_gave_it() {
+        let lines: Vec<String> = [
+            "my brother Soren helps them out on the farm.",
+            "our sheepdog Bramble is getting on.",
+            "my advisor Doctor Brandt wants a draft by Friday.",
+            "my eldest, Isla, is away at university.",
+            "I've got a leopard gecko named Noodle, she lives on my desk.",
+            "my old boss Darla called today.",
+            "a brother of a friend came by.",
+        ]
+        .map(String::from)
+        .to_vec();
+        assert_eq!(alias_names("what did my brother share", &lines), ["Soren"]);
+        assert_eq!(
+            alias_names("why is my dog off her food", &lines),
+            ["Bramble"]
+        );
+        assert_eq!(alias_names("news from my advisor", &lines), ["Brandt"]);
+        assert_eq!(alias_names("what is my eldest studying", &lines), ["Isla"]);
+        assert_eq!(alias_names("my gecko's tank", &lines), ["Noodle"]);
+        assert_eq!(alias_names("did my boss call", &lines), ["Darla"]);
+        // "pet": the one animal they named; of two, neither.
+        assert!(alias_names("what should I feed my pet", &lines).is_empty());
+        let one = vec!["I've got a leopard gecko named Noodle.".to_owned()];
+        assert_eq!(alias_names("what should I feed my pet", &one), ["Noodle"]);
+        // A word ending in a person's role is not that role.
+        let jason = vec!["my friend Jason Smith visited.".to_owned()];
+        assert!(alias_names("my son", &jason).is_empty());
+        assert!(alias_names("my roommate", &lines).is_empty());
+        assert!(alias_names("the farm", &lines).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod stem_tests {
+    use super::*;
+
+    #[test]
+    fn a_word_is_matched_by_its_stem_and_falls_back_to_its_head() {
+        assert_eq!(
+            query_stemmed("kids running", false).unwrap(),
+            "\"kids\" OR \"kid\"* OR \"running\" OR \"run\"*"
+        );
+        assert_eq!(stem("studied"), "stud");
+        assert_eq!(stem("calling"), "call");
+        // Too short for a prefix: the word alone.
+        assert_eq!(query_stemmed("go to", false).unwrap(), "\"go\" OR \"to\"");
+        assert_eq!(
+            query_prefix("photographs of a cat", false).unwrap(),
+            "\"photographs\" OR \"phot\"* OR \"of\" OR \"cat\""
+        );
+        assert_eq!(query_stemmed("the", true), None);
     }
 }
