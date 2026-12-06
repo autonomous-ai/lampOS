@@ -3680,6 +3680,8 @@ fn second_route_worker_environment(
         crate::remember::RECALL_STEM_ENVIRONMENT,
         // An unplaced asker is the sole enrolled owner (Leo, 9 Nov).
         crate::remember::sole_owner::ENVIRONMENT,
+        // The told search by the words that name something (#9390 focus).
+        crate::remember::LOOKUP_FOCUS_ENVIRONMENT,
         crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
         // A done write answered in a later request's place (#8570, S8).
         crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT,
@@ -4327,6 +4329,7 @@ mod tests {
             crate::remember::HITS_MEANING_MS_ENVIRONMENT,
             crate::remember::RECALL_STEM_ENVIRONMENT,
             crate::remember::sole_owner::ENVIRONMENT,
+            crate::remember::LOOKUP_FOCUS_ENVIRONMENT,
             crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
             crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT,
             crate::second_provider::FACE_NAME_ENVIRONMENT,
@@ -5886,6 +5889,7 @@ mod tests {
                     || name == crate::remember::TOLD_SAID_DAY_ENVIRONMENT
                     || name == crate::remember::RECALL_STEM_ENVIRONMENT
                     || name == crate::remember::sole_owner::ENVIRONMENT
+                    || name == crate::remember::LOOKUP_FOCUS_ENVIRONMENT
                     || name == crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT
                     || name == crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT
                     || name == crate::second_provider::FACE_NAME_ENVIRONMENT
