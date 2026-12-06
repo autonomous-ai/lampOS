@@ -459,6 +459,18 @@ chỉ ở đường đọc:
   `source_ids`. Một lệnh quên xoá chương hay ghi chú cuộc trò chuyện đó sẽ vô
   hiệu hoá các ghi chú phiên đã đóng băng của người đó, và lần mở sau không
   còn thấy nó. Voice kể nó như bối cảnh, không bao giờ đọc ra hay liệt kê.
+- **Bản tóm tắt ban đêm trong ghi chú.** Khi mở phiên `rich:true` của một
+  người đã biết có thêm `nightly_summary:true` (công tắc
+  `LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY` của voice, tắt mặc định, không unit nào
+  bật), bản tóm tắt ban đêm hiện có của chính người đó nằm trong trường
+  `"about"`, là khoá đầu tiên, đứng trước `"summary"`. Nó lấy phần chỗ của
+  bản tóm tắt trước (8.192 byte và không quá nửa giới hạn); quá thì bị bỏ;
+  chương hay ghi chú cuộc trò chuyện lấy phần còn lại; quá giới hạn sau khi
+  escape thì bỏ chương trước, rồi tới nó. Chỉ đọc theo id của người đó: không
+  bao giờ của căn phòng, phạm vi quy tắc hay người khác. Một lệnh quên lấy đi
+  bản tóm tắt sẽ vô hiệu hoá các ghi chú đã đóng băng. Không có trường này thì
+  ghi chú giữ nguyên từng byte. Voice kể nó như bối cảnh, không đọc ra, không
+  liệt kê, không tự nhắc tới.
 - **Xếp hạng.** Ở mọi phạm vi, lời hứa và điều có ngày sự kiện (`on`) đứng
   trước, sau đó mỗi điều theo trọng số loại nhân `exp(-tuổi_ngày / 30)`
   (điều người đó nhờ giữ 3, sở thích 2, chuyện đang dở 1), cao trước, thay
