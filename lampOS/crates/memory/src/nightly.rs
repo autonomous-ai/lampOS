@@ -1475,7 +1475,7 @@ pub(crate) fn expire(tx: &Transaction<'_>, today: &str, oldest: &str, now: u64) 
     )?;
     // A fading item unused for [`FADE_DAYS`] ages out ([`FADES`]).
     tx.execute(
-        &format!("INSERT OR IGNORE INTO doomed SELECT n.rid FROM nightly_items n JOIN entries e ON e.rid=n.rid WHERE e.used_unix_ms<?1 AND {FADES}"),
+        &format!("INSERT OR IGNORE INTO doomed SELECT n.rid FROM nightly_items n JOIN entries e ON e.rid=n.rid WHERE max(e.used_unix_ms,coalesce((SELECT at FROM temp.used_now u WHERE u.rid=e.rid),0))<?1 AND {FADES}"),
         [now.saturating_sub(FADE_DAYS * DAY_MS)],
     )?;
     // What cites an item that closes goes with it (a profile line citing a
