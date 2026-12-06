@@ -4172,6 +4172,17 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     - **Tests:** `observe_dry::tests`: the cut, a whole run on a seeded copy
       with a scripted model, kept and nothing, and the given store byte for
       byte unchanged.
+  - **A past day on the lamp's own memory (probe):** `lamp-voice
+    probe-tools PROVIDER_CONFIG SECOND_CONFIG --observe --socket PATH
+    --person ID --day YYYY-MM-DD` runs the voice's own pass over a known
+    person's stored day, against the lamp-memory on that socket, so a
+    corpus kit can make a person's days pass as the live voice would have.
+    The day is cut by the writer's own rule (`CONVERSATION_IDLE`, 45 s, and
+    `SOURCE_IDS`), each conversation ended unsubmitted and its job run
+    through `remember::observe_job`, the function the voice's observation
+    thread runs, with the voice's model and switches; counts only
+    (second-voice.md, "One nightly pass through the relay"). Tests:
+    `remember::observe_past::tests`.
 
 - **Once, at a natural moment** (#1693 (3), `LAMP_MEMORY_THREADS=on`,
   with the Days client only; off unless set; both voice routes since

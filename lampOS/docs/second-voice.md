@@ -9492,6 +9492,41 @@ lamp-voice probe-tools PROVIDER_CONFIG SECOND_CONFIG --nightly \
   --day 2026-11-25 --chapters --week 2026-11-23
 ```
 
+**The observation pass over a past day.** `lamp-voice probe-tools
+PROVIDER_CONFIG SECOND_CONFIG --observe --socket PATH --person ID --day
+YYYY-MM-DD` runs the voice's per-conversation observation pass
+(`LAMP_MEMORY_OBSERVE`, memory.md "Kept without being asked") over a known
+person's exchanges of that local day, against the lamp-memory already
+listening on `--socket`. It reads the person's exchanges (`exchanges_after`,
+their scope only: the room is never read or observed), and cuts them into
+conversations by the writer's own rule: one ends after
+`remember::CONVERSATION_IDLE` (45 s) without an exchange, or at
+`SOURCE_IDS` (64). Each is ended in the memory (`conversation_end`, named
+`probe-observe-<day>-c<n>`, `submit` false) and its frozen job is run
+through `remember::observe_job`, the one function the voice's observation
+thread runs too: the job input, the model through
+`second_provider::worker::memory_observer` (the route's own relay or
+DeepSeek), `observations_for_memory`, the voice's checks, and
+`tidy_apply`. The pass's clock is the conversation's last exchange. It
+reads the switches the voice reads (`LAMP_MEMORY_EVENTS`,
+`LAMP_MEMORY_PERSONAL_NEEDS_FACE`, `LAMP_MEMORY_REPLACES`,
+`LAMP_MEMORY_KEEP_HEARD`); with `LAMP_MEMORY_OBSERVE` or `LAMP_MEMORY_DAYS`
+not `on` it prints `observe off` and does nothing. What only the live
+voice has is not given: the running note, the kept things a session was
+shown (so nothing is retired), and the exchanges seen spoken by the person
+(so a name of theirs is not kept). One line a conversation, counts only:
+`observe day=2026-11-25 conv=1 lines=3 made=2 kept=1`, or `made=0 kept=0
+job=none` when the memory gave no job (already passed under that name,
+forgotten, or refused). The memory keeps its own clock, so what it keeps is
+dated as now. A kit on the lamp:
+
+```
+LAMP_MEMORY_DAYS=on LAMP_MEMORY_OBSERVE=on \
+lamp-voice probe-tools PROVIDER_CONFIG SECOND_CONFIG --observe \
+  --socket /run/lampos-memory/memory.sock --person p-0123456789abcdef \
+  --day 2026-11-25
+```
+
 ### Which function each follow-up line calls (`probe-tools`)
 
 `lamp-voice probe-tools PROVIDER_CONFIG SECOND_CONFIG [RUNS]` (1 to 20, 3 by
