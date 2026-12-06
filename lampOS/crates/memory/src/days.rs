@@ -1290,14 +1290,46 @@ impl Days {
             return Ok((Vec::new(), false));
         }
         let (records, more) = self.find_more(person, ask, true, history, wider)?;
+        let used: Vec<u64> = records
+            .iter()
+            .filter(|record| record.kind == "observation")
+            .map(|record| record.id)
+            .collect();
+        self.mark_used(person, &used)?;
+        Ok((records, more))
+    }
+
+    /// What a read gave is used, so it does not fade ([`UNUSED_DAYS`], the
+    /// nightly `give_way`): `ids` of `person` marked now, once a day each. An
+    /// entry already marked within the last day is not written again, and a
+    /// read whose entries all were opens no write at all: no journal, no
+    /// fsync on a search the voice waits for (#9390: the turn's own search
+    /// was cut at 60 ms while it committed). Marks are only compared in days.
+    /// ponytail: the first find each day still commits; hold the marks for
+    /// the next write if that still cuts the turn's search.
+    pub(crate) fn mark_used(&mut self, person: &Person, ids: &[u64]) -> Result<()> {
+        if ids.is_empty() {
+            return Ok(());
+        }
+        let since = self.now.saturating_sub(DAY_MS);
+        let given = serde_json::to_string(ids).unwrap_or_else(|_| "[]".into());
+        let stale: Vec<u64> = self
+            .db
+            .prepare("SELECT id FROM entries WHERE person=?1 AND id IN (SELECT value FROM json_each(?2)) AND used_unix_ms<?3")?
+            .query_map(params![person.as_str(), given, since], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        if stale.is_empty() {
+            return Ok(());
+        }
         let tx = self.db.transaction()?;
-        for record in &records {
-            if record.kind == "observation" {
-                tx.execute("UPDATE entries SET used_unix_ms=max(used_unix_ms,?3) WHERE person=?1 AND id=?2",params![person.as_str(),record.id,self.now])?;
-            }
+        for id in stale {
+            tx.execute(
+                "UPDATE entries SET used_unix_ms=max(used_unix_ms,?3) WHERE person=?1 AND id=?2",
+                params![person.as_str(), id, self.now],
+            )?;
         }
         tx.commit()?;
-        Ok((records, more))
+        Ok(())
     }
 
     /// The event day attached to this person's record, if one was kept.
@@ -5980,6 +6012,57 @@ mod tests {
         store.maintain(later).unwrap();
         assert!(store.record(&person, first).unwrap().is_none());
         assert!(store.record(&person, note).unwrap().is_some());
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A search marks what it found used once a day: found again within the
+    /// day, nothing is written (the turn's search waits on no commit,
+    /// #9390); a day on, it is marked again.
+    #[test]
+    fn a_search_marks_what_it_found_used_once_a_day() {
+        let (dir, mut store, person, now) = scratch("used-once-a-day");
+        let id = store.observe_for_test(&person, now - 40 * DAY_MS, "The kayak is green", true);
+        let used = |store: &Days| -> u64 {
+            store
+                .db
+                .query_row(
+                    "SELECT used_unix_ms FROM entries WHERE person=?1 AND id=?2",
+                    params![person.as_str(), id],
+                    |r| r.get(0),
+                )
+                .unwrap()
+        };
+        let changes = |store: &Days| -> u64 {
+            store
+                .db
+                .query_row("SELECT total_changes()", [], |r| r.get(0))
+                .unwrap()
+        };
+        let ask = Ask {
+            query: Some("kayak"),
+            day: None,
+            limit: 10,
+            max_bytes: 16384,
+        };
+        let found = |store: &mut Days| {
+            let records = store.search(&person, &ask, true).unwrap();
+            assert!(records.iter().any(|record| record.id == id), "{records:?}");
+        };
+        found(&mut store);
+        assert_eq!(used(&store), now);
+        store.now = now + 23 * 3_600_000;
+        let before = changes(&store);
+        found(&mut store);
+        assert_eq!(used(&store), now);
+        assert_eq!(
+            changes(&store),
+            before,
+            "a find within the day writes nothing"
+        );
+        store.now = now + DAY_MS + 1;
+        found(&mut store);
+        assert_eq!(used(&store), now + DAY_MS + 1);
         drop(store);
         fs::remove_dir_all(dir).unwrap();
     }

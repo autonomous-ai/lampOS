@@ -451,14 +451,11 @@ impl Days {
             found.push(chapter);
         }
         // What a recall returns is used.
-        let tx = self.db.transaction()?;
-        for chapter in &found {
-            tx.execute(
-                "UPDATE entries SET used_unix_ms=max(used_unix_ms,?3) WHERE person=?1 AND id=?2",
-                params![person.as_str(), chapter["id"].as_u64(), self.now],
-            )?;
-        }
-        tx.commit()?;
+        let used: Vec<u64> = found
+            .iter()
+            .filter_map(|chapter| chapter["id"].as_u64())
+            .collect();
+        self.mark_used(person, &used)?;
         Ok(found)
     }
 }

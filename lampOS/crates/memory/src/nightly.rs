@@ -1247,14 +1247,11 @@ impl Days {
             found.push(item);
         }
         // What a search or recall returns is used: it does not fade.
-        let tx = self.db.transaction()?;
-        for item in &found {
-            tx.execute(
-                "UPDATE entries SET used_unix_ms=max(used_unix_ms,?3) WHERE person=?1 AND id=?2",
-                params![person.as_str(), item["id"].as_u64(), self.now],
-            )?;
-        }
-        tx.commit()?;
+        let used: Vec<u64> = found
+            .iter()
+            .filter_map(|item| item["id"].as_u64())
+            .collect();
+        self.mark_used(person, &used)?;
         Ok(found)
     }
 
