@@ -542,11 +542,9 @@ impl Days {
             .and_then(|today| today.before(lamp_msgs::app_fact::KEPT_DAYS))
             .map_or_else(|| "1970-01-01".into(), |d| d.to_string());
         let tx = self.db.transaction()?;
-        // Held marks first: expiry reads `used_unix_ms`, never `used_now`.
-        put_used(&tx)?;
         keep_origins(&tx)?;
         tx.execute("DELETE FROM doomed", [])?;
-        tx.execute("INSERT INTO doomed SELECT rid FROM entries WHERE (kind='exchange' AND day<?1) OR (kind='observation' AND coalesce(category,'') NOT IN ('talk','episode','fact','profile','pattern','ahead','feeling','chapter') AND used_unix_ms<?2 AND NOT EXISTS (SELECT 1 FROM event_days d WHERE d.rid=entries.rid AND d.day>=?3))",params![day,unused,event])?;
+        tx.execute("INSERT INTO doomed SELECT rid FROM entries WHERE (kind='exchange' AND day<?1) OR (kind='observation' AND coalesce(category,'') NOT IN ('talk','episode','fact','profile','pattern','ahead','feeling','chapter') AND max(used_unix_ms,coalesce((SELECT at FROM temp.used_now u WHERE u.rid=entries.rid),0))<?2 AND NOT EXISTS (SELECT 1 FROM event_days d WHERE d.rid=entries.rid AND d.day>=?3))",params![day,unused,event])?;
         tx.execute(
             "INSERT OR IGNORE INTO doomed SELECT rid FROM app_facts WHERE kept_day<=?1",
             [&app_facts],
@@ -1227,10 +1225,11 @@ impl Days {
     /// nightly `give_way`): `ids` of `person` marked now, once a day each, in
     /// the connection's memory (`temp.used_now`), never in a write the voice
     /// waits for (#9390: the turn's own search was cut at 60 ms while it
-    /// committed with fsync). `maintain` writes them before it prunes, so a
-    /// held use is never pruned; [`Self::write_used`] writes them when a conversation
-    /// closes (`session_close`), at the nightly pass and when the store is
-    /// dropped. The process has no signal handler (main.rs), so a kill or a
+    /// committed with fsync). Expiry reads a held mark as the entry's last use,
+    /// so a held use fades only when its own time is old and `maintain`, run
+    /// before every request, commits nothing for it; [`Self::write_used`]
+    /// writes them when a conversation closes (`session_close`), at the
+    /// nightly pass and when the store is dropped. The process has no signal handler (main.rs), so a kill or a
     /// power cut loses the marks since the last of those, at most a day's,
     /// and never an entry. Marks are only compared in days.
     pub(crate) fn mark_used(&mut self, person: &Person, ids: &[u64]) -> Result<()> {
@@ -1255,7 +1254,11 @@ impl Days {
             return Ok(());
         }
         let tx = self.db.transaction()?;
-        put_used(&tx)?;
+        tx.execute(
+            "UPDATE entries SET used_unix_ms=max(used_unix_ms,(SELECT at FROM temp.used_now u WHERE u.rid=entries.rid)) WHERE rid IN (SELECT rid FROM temp.used_now)",
+            [],
+        )?;
+        tx.execute("DELETE FROM temp.used_now", [])?;
         tx.commit()?;
         Ok(())
     }
@@ -4231,16 +4234,6 @@ const ORIGIN_SHARERS: [&str; 2] = [
     "CROSS JOIN origins o ON o.origin=d.id",
     "CROSS JOIN origins od ON od.rid=d.rid CROSS JOIN origins o ON o.origin=od.origin",
 ];
-
-/// The held marks ([`Days::mark_used`]) written into `entries` and let go.
-fn put_used(tx: &Transaction<'_>) -> Result<()> {
-    tx.execute(
-        "UPDATE entries SET used_unix_ms=max(used_unix_ms,(SELECT at FROM temp.used_now u WHERE u.rid=entries.rid)) WHERE rid IN (SELECT rid FROM temp.used_now)",
-        [],
-    )?;
-    tx.execute("DELETE FROM temp.used_now", [])?;
-    Ok(())
-}
 
 /// Each kept thing's and observation's source exchanges, by id in its own
 /// scope, into `origins`, where they outlive the exchanges' expiry: before
