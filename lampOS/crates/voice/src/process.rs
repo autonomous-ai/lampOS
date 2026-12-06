@@ -3567,6 +3567,9 @@ fn second_route_worker_environment(
         // Stemmed recall and told lines, the conversation going on left out
         // (#9390, F2).
         crate::remember::RECALL_STEM_ENVIRONMENT,
+        // Each memory lookup journalled, its words salted hashes (#9390).
+        crate::remember::LOOKUP_DEBUG_ENVIRONMENT,
+        crate::remember::LOOKUP_SALT_ENVIRONMENT,
         crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
         // A done write answered in a later request's place (#8570, S8).
         crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT,
@@ -4168,6 +4171,8 @@ mod tests {
             crate::remember::HITS_JOURNAL_ENVIRONMENT,
             crate::remember::HITS_TOLD_ENVIRONMENT,
             crate::remember::RECALL_STEM_ENVIRONMENT,
+            crate::remember::LOOKUP_DEBUG_ENVIRONMENT,
+            crate::remember::LOOKUP_SALT_ENVIRONMENT,
             crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
             crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT,
             crate::second_provider::FACE_NAME_ENVIRONMENT,
@@ -5659,6 +5664,8 @@ mod tests {
                     || name == crate::remember::HITS_JOURNAL_ENVIRONMENT
                     || name == crate::remember::HITS_TOLD_ENVIRONMENT
                     || name == crate::remember::RECALL_STEM_ENVIRONMENT
+                    || name == crate::remember::LOOKUP_DEBUG_ENVIRONMENT
+                    || name == crate::remember::LOOKUP_SALT_ENVIRONMENT
                     || name == crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT
                     || name == crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT
                     || name == crate::second_provider::FACE_NAME_ENVIRONMENT
@@ -5926,6 +5933,8 @@ mod tests {
                     "LAMP_MEMORY_KEEP_ASKED=on",
                     "LAMP_MEMORY_KEEP_HEARD=on",
                     "LAMP_MEMORY_LINK_USED=on",
+                    "LAMP_MEMORY_LOOKUP_DEBUG=on",
+                    "LAMP_MEMORY_LOOKUP_SALT=on",
                     "LAMP_MEMORY_NEWER_FIRST=on",
                     "LAMP_MEMORY_NIGHTLY=on",
                     "LAMP_MEMORY_NOTE_BYTES=4096",
