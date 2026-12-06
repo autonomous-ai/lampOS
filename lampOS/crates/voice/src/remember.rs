@@ -16348,7 +16348,9 @@ fn legacy_exchange(
         Some(_) => bounded_exchange_scoped(socket, line, budget, lease),
         None => {
             let answer =
-                crate::tools::exchange(socket, &crate::history_forget::asking(line), budget)?;
+                crate::tools::exchange(socket, &crate::history_forget::asking(line), budget);
+            log_lookup(line, answer.as_ref());
+            let answer = answer?;
             // `LAMP_HISTORY_FORGET` (#7771), as [`exchange_guarded`].
             crate::history_forget::answered(socket, line, &answer);
             Some(answer)
@@ -16424,6 +16426,101 @@ pub(crate) fn bounded_exchange_guarded(
 }
 
 fn exchange_guarded(
+    socket: &Path,
+    line: &Value,
+    budget: Duration,
+    lease: Option<&crate::memory_scope::ScopeLease>,
+    most: usize,
+    guard: Option<&dyn Fn() -> bool>,
+) -> Option<Value> {
+    let answer = exchange_unlogged(socket, line, budget, lease, most, guard);
+    log_lookup(line, answer.as_ref());
+    answer
+}
+
+/// Where the voice reads whether each memory lookup is journalled
+/// ([`lookup_line`], #9390): `on`. Off unless set, for debugging only: the
+/// line holds hashes of the words asked for, never the words or an entry's
+/// text.
+pub const LOOKUP_DEBUG_ENVIRONMENT: &str = "LAMP_MEMORY_LOOKUP_DEBUG";
+
+/// The per-run salt [`lookup_line`] hashes each term with, set by the kit
+/// run's drop-in and removed at its put-back; never logged.
+pub const LOOKUP_SALT_ENVIRONMENT: &str = "LAMP_MEMORY_LOOKUP_SALT";
+
+/// [`lookup_line`] journalled, with [`LOOKUP_DEBUG_ENVIRONMENT`] on.
+fn log_lookup(line: &Value, answer: Option<&Value>) {
+    if std::env::var(LOOKUP_DEBUG_ENVIRONMENT).ok().as_deref() == Some("on")
+        && let Some(logged) = lookup_line(
+            line,
+            answer,
+            &std::env::var(LOOKUP_SALT_ENVIRONMENT).unwrap_or_default(),
+        )
+    {
+        eprintln!("lamp-voice provider: {logged}");
+    }
+}
+
+/// One memory lookup (a `search` or a `recall`: a turn's hits, the recall
+/// tool, a don't-know's search) as a journal line: its op, whose scope
+/// (theirs or the room's, never a person id), how many terms were asked
+/// for and a short hash of each (never the words), the limit, and the
+/// entry ids answered in the memory's rank order. Ids only, never an
+/// entry's text: entries are customer words. `None` for any other op.
+fn lookup_line(line: &Value, answer: Option<&Value>, salt: &str) -> Option<String> {
+    let op = line["op"]
+        .as_str()
+        .filter(|op| matches!(*op, "search" | "recall"))?;
+    let scope = if line["person"].is_string() {
+        "theirs"
+    } else {
+        "room"
+    };
+    // Never the words: the query is the heard line, maybe a passer-by's. Each
+    // term (lowercased, split on anything not a letter or digit) as the first
+    // 4 hex of sha256(salt + term), so only the kit run that set the salt can
+    // match its own synthetic asks. No salt set: the count only, no hashes.
+    let terms: Vec<String> = line["query"]
+        .as_str()
+        .unwrap_or("")
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|term| !term.is_empty())
+        .map(|term| {
+            use sha2::Digest;
+            if salt.is_empty() {
+                return "-".to_owned();
+            }
+            sha2::Sha256::digest(format!("{salt}{term}").as_bytes())[..2]
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect()
+        })
+        .collect();
+    let limit = line["limit"]
+        .as_u64()
+        .map_or_else(|| "-".to_owned(), |limit| limit.to_string());
+    let ids = match answer {
+        None => "none (no answer)".to_owned(),
+        Some(answer) if answer["ok"] != true => "none (not ok)".to_owned(),
+        Some(answer) => format!(
+            "{:?}",
+            answer["entries"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|entry| entry["id"].as_u64())
+                .collect::<Vec<_>>()
+        ),
+    };
+    Some(format!(
+        "memory lookup op={op} scope={scope} terms={} [{}] limit={limit} ids={ids}",
+        terms.len(),
+        terms.join(" ")
+    ))
+}
+
+fn exchange_unlogged(
     socket: &Path,
     line: &Value,
     budget: Duration,
@@ -21172,6 +21269,41 @@ mod tests {
         assert_eq!(
             pick_forget(&call(FORGET, json!({})), Some(said), &Recent::default()),
             ForgetPick::Named("address".into())
+        );
+    }
+
+    /// A memory lookup's journal line (#9390) holds its op, scope, words
+    /// asked for, limit and the answered ids in rank order, never an
+    /// entry's text; other ops log nothing.
+    #[test]
+    fn a_lookup_is_logged_with_ids_and_no_entry_text() {
+        let search = json!({"op":"search","person":"p-1","query":"gecko food","limit":8});
+        let answer = json!({"ok":true,"entries":[
+            {"id":42,"kind":"exchange","heard":"she only eats crickets","said":"noted"},
+            {"id":7,"kind":"kept","text":"a leopard gecko named Noodle"}
+        ]});
+        assert!(
+            lookup_line(&search, Some(&answer), "")
+                .unwrap()
+                .contains("terms=2 [- -]")
+        );
+        let logged = lookup_line(&search, Some(&answer), "s1").unwrap();
+        assert_eq!(
+            logged,
+            "memory lookup op=search scope=theirs terms=2 [e20a b566] limit=8 ids=[42, 7]"
+        );
+        assert!(!logged.contains("s1"));
+        for text in ["gecko", "food", "crickets", "noted", "Noodle", "leopard"] {
+            assert!(!logged.contains(text), "{text} in {logged}");
+        }
+        let recall = json!({"op":"recall","query":null,"day":"2026-10-12"});
+        assert_eq!(
+            lookup_line(&recall, None, "s1").unwrap(),
+            "memory lookup op=recall scope=room terms=0 [] limit=- ids=none (no answer)"
+        );
+        assert_eq!(
+            lookup_line(&json!({"op":"kept"}), Some(&answer), "s1"),
+            None
         );
     }
 
