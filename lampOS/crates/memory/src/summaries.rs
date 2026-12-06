@@ -17,9 +17,11 @@
 //! person) takes the summary ([`gone`], from `days::erase`), and so does
 //! one found gone, forgotten under an older build ([`stale`]). Only a known
 //! person's own scope: the room, a rules scope and an unknown speaker are
-//! `bad_person`. A summary is never searched, listed or in the session note;
-//! `summary` reads it. No model is called here and nothing is spoken or
-//! shown. The contract is `docs/memory-days.md`, "Nightly summaries".
+//! `bad_person`. A summary is never searched or listed; `summary` reads it,
+//! and a rich session note asked with `nightly_summary` (the voice's
+//! `LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY`) holds the person's own first, as
+//! `"about"` (`Days::session_open_rich`). No model is called here and
+//! nothing is spoken or shown. The contract is `docs/memory-days.md`, "Nightly summaries".
 use crate::{
     chapters::check,
     days::{Days, Error, Result, ensure_person},
@@ -884,7 +886,8 @@ mod tests {
                 assert_eq!(s.ask(request, NOW + 50)["error"], "bad_person");
             }
         }
-        // Never searched, nor in the session note.
+        // Never searched, nor in the session note unless asked
+        // (`the_note_holds_the_persons_own_summary_first_only_when_asked`).
         let found = s.ask(
             json!({"op":"search","person":MAI,"query":"pottery class","limit":20}),
             NOW + 60,
@@ -895,6 +898,98 @@ mod tests {
             NOW + 70,
         );
         assert!(!opened.to_string().contains(GOOD), "{opened}");
+    }
+
+    /// A rich session note's text for `who` (`session` new), with
+    /// `nightly_summary` when `nightly`, and its cap when `max_bytes`.
+    fn rich_note(
+        s: &mut Scratch,
+        who: Value,
+        session: &str,
+        nightly: bool,
+        max_bytes: Option<u64>,
+    ) -> String {
+        let mut open = json!({"op":"session_open","session":session,"rich":true});
+        if !who.is_null() {
+            open["person"] = who;
+        }
+        if nightly {
+            open["nightly_summary"] = json!(true);
+        }
+        if let Some(most) = max_bytes {
+            open["max_bytes"] = json!(most);
+        }
+        let opened = s.ask(open, NOW + 70);
+        assert_eq!(opened["ok"], true, "{opened}");
+        opened["snapshot"]["note"].as_str().unwrap().to_owned()
+    }
+
+    /// `LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY`: on, a known person's rich note
+    /// holds their own summary first, as `"about"`; off, the note is the
+    /// same bytes as with no summary at all. Never the room's, never
+    /// another person's.
+    #[test]
+    fn the_note_holds_the_persons_own_summary_first_only_when_asked() {
+        let mut s = Scratch::new("note");
+        let (items, _) = s.mai();
+        let before = rich_note(&mut s, json!(MAI), "before", false, None);
+        assert_eq!(
+            rich_note(&mut s, json!(MAI), "none-yet", true, None),
+            before
+        );
+        assert_eq!(s.summed(MAI, true, GOOD, &items)["accepted"], 1);
+        // Off: as before, byte for byte.
+        let off = rich_note(&mut s, json!(MAI), "off", false, None);
+        assert_eq!(off, before);
+        assert!(!off.contains(GOOD));
+        // On: theirs, the note's first field.
+        let on = rich_note(&mut s, json!(MAI), "on", true, None);
+        assert!(
+            on.starts_with(&format!("{{\"about\":{}", json!(GOOD))),
+            "{on}"
+        );
+        // Lan's note holds her own, never Mai's; the room's neither.
+        let (jazz, _) = s.day(LAN, 1, &["I play jazz piano on Fridays."], |ids| {
+            json!({"facts":[{"kind":"habit","claim":"Plays jazz piano on Fridays.","cites":[ids[0]]}]})
+        });
+        let hers = "Plays jazz piano on Fridays.";
+        assert_eq!(s.summed(LAN, false, hers, &jazz)["accepted"], 1);
+        let lan = rich_note(&mut s, json!(LAN), "lan", true, None);
+        assert!(
+            lan.starts_with(&format!("{{\"about\":{}", json!(hers))),
+            "{lan}"
+        );
+        assert!(!lan.contains("library"), "{lan}");
+        let room = rich_note(&mut s, json!(null), "room", true, None);
+        assert!(
+            !room.contains("about") && !room.contains("library") && !room.contains("jazz"),
+            "{room}"
+        );
+        // Past the summary's room (half a 150-byte cap), it is left out.
+        let small = rich_note(&mut s, json!(MAI), "small", true, Some(150));
+        assert!(!small.contains(GOOD), "{small}");
+    }
+
+    /// A forget of anything under the summary takes it from the next note
+    /// too, and the open note is invalidated.
+    #[test]
+    fn a_forget_takes_the_summary_from_the_note() {
+        let mut s = Scratch::new("note-forget");
+        let (items, lines) = s.mai();
+        assert_eq!(s.summed(MAI, true, GOOD, &items)["accepted"], 1);
+        assert!(rich_note(&mut s, json!(MAI), "first", true, None).contains(GOOD));
+        s.ask(json!({"op":"forget","person":MAI,"id":lines[2]}), NOW + 40);
+        let reopened = s.ask(
+            json!({"op":"session_open","person":MAI,"session":"first","rich":true,"nightly_summary":true}),
+            NOW + 50,
+        );
+        assert_eq!(reopened["snapshot"]["invalidated"], true, "{reopened}");
+        assert!(!reopened.to_string().contains(GOOD), "{reopened}");
+        let next = rich_note(&mut s, json!(MAI), "next", true, None);
+        assert!(
+            !next.contains("about") && !next.contains("pottery"),
+            "{next}"
+        );
     }
 
     #[test]
