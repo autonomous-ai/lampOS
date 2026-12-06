@@ -1,0 +1,8 @@
+{
+  "_about": "Blind by-eye labels of mouth strips (sheet-*.jpg), one per 2 s row of each talk step: M lips visibly moving (talking), S lips still, ? unsure (subtle), X covered/turned/blurred/no face. Labelled by Claude (scholes) before seeing any rule's answer for these rows.",
+  "solo-20261202/1796205543281|talk|0":  "XXXMMSSSMMSSSSMX",
+  "exam-20261203/1796293839836|talk|0":  "SSMMM?SSMXXXMXX",
+  "live-fix-20261204/1796357961144|talk|0": "SSSMMM???MMMMM?",
+  "two-person-20261204/1796379548829|talk|0": "SS?MMMSSMMMMMMM",
+  "two-person-20261204/1796379548829|talk|1": "XXSMSMSSSSSM???"
+}

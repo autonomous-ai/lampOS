@@ -1,0 +1,3 @@
+Rust vs Python: {True: 17986, False: 22} = 99.88%; differences {('unknown', 'no', 'small'): 22}
+talk stretches caught 26/31; talk starts caught 10/13, median delay 1.7 s
+still stretches in talk steps flagged 0/25; silent steps flagged {'M': 6, '?': 3, 'S': 5, 'X': 2} -> wrong 7/377

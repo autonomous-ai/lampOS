@@ -90,6 +90,34 @@ pub const LEAST_HELD_PAIRS: usize = 2;
 /// held-pair counts and no still face read `yes` on any set. 3 gave the same
 /// counts with a margin of only 0.0127 on that step (#4585).
 pub const LEAST_HELD_PAIRS_YES: usize = 4;
+/// With `LAMP_EYES_SPEAKING=on` too, `on` judges a window the mesh read on
+/// every look by whether its lips opened and shut ([`lips`]) instead of the
+/// look-to-look score: `yes` when at least [`LIPS_LEAST_OPEN`] fit looks read
+/// `mouth_open` at [`MESH_SPEAKING_AT`] or more and the lips crossed at least
+/// once between that and [`LIPS_SHUT_AT`]; `no` otherwise; fewer than
+/// [`LEAST_LOOKS`] fit looks `unknown` (`few_fit_looks`). A look is fit when
+/// the face is turned no further than [`MOST_TURN_DEG`], its eyes are at least
+/// [`LIPS_EYES_SHARE`] of the window's widest (a face turning or leaning away
+/// shrinks them, and the mesh then misreads the lips), and, with
+/// [`STEADY_ENVIRONMENT`], the head was still at it. The eye distance's steps
+/// are not read: in the identity recordings of 2 to 4 Dec they stepped past
+/// [`MOST_EYES_STEP`] on 30% of a talking face's steps and 41% of a silent
+/// one's, so leaving those pairs out lost the lips' moves (by eye, 15 of 31
+/// two-second stretches of talking read `yes`). A still face's lips stay on
+/// one side, shut or resting open (a held smile, the #4585 box flipping
+/// between two open readings), so they never cross. Off: as before
+/// (scholes-P3, local; an offline replay only).
+pub const LIPS_ENVIRONMENT: &str = "LAMP_EYES_SPEAKING_LIPS";
+/// With [`LIPS_ENVIRONMENT`], the `mouth_open` at or under which the lips are
+/// shut: closed lips read 0.001 to 0.005 on seated faces in the identity
+/// recordings, open ones (teeth showing) 0.02 to 0.06.
+pub const LIPS_SHUT_AT: f32 = 0.008;
+/// With [`LIPS_ENVIRONMENT`], the fit looks that must read open for `yes`:
+/// one alone is a single misread as often as a word.
+pub const LIPS_LEAST_OPEN: usize = 2;
+/// With [`LIPS_ENVIRONMENT`], the share of the window's widest eye distance a
+/// look's must reach to be fit.
+pub const LIPS_EYES_SHARE: f32 = 0.8;
 /// How far back a face's mouth is read: five to eight looks at the eyes'
 /// pace while they follow a face (250 ms, up to 350 ms on a 10 fps camera,
 /// `main.rs`). With `--steady-rate` a still face is looked at 500 to 600 ms
@@ -144,6 +172,7 @@ pub fn from_environment() -> Option<Mouths> {
         drop_outliers: std::env::var(OUTLIER_ENVIRONMENT).ok().as_deref() == Some("on"),
         steady: std::env::var(STEADY_ENVIRONMENT).ok().as_deref() == Some("on"),
         skip_jump: std::env::var(SKIP_JUMP_ENVIRONMENT).ok().as_deref() == Some("on"),
+        lips: std::env::var(LIPS_ENVIRONMENT).ok().as_deref() == Some("on"),
         ..Mouths::default()
     })
 }
@@ -238,15 +267,64 @@ pub fn shape(marks: &[(f32, f32); 5]) -> Option<(f32, f32, f32)> {
     Some((width, eyes, (other.1 - eye.1).atan2(other.0 - eye.0)))
 }
 
+/// [`LIPS_ENVIRONMENT`]: over a meshed window's fit looks, whether the lips
+/// opened and shut, and how far apart its widest and narrowest `mouth_open`
+/// were (the score); `None` with fewer than [`LEAST_LOOKS`] fit looks.
+fn lips(looks: &[Look], steady: bool) -> Option<(SpeakingState, f32)> {
+    let widest = looks.iter().map(|look| look.5).fold(0.0, f32::max);
+    let gaps: Vec<f32> = looks
+        .iter()
+        .filter(|look| {
+            look.7.is_some_and(|turn| turn <= MOST_TURN_DEG)
+                && look.5 >= LIPS_EYES_SHARE * widest
+                && !(steady && look.6)
+        })
+        .filter_map(|look| look.4)
+        .collect();
+    if gaps.len() < LEAST_LOOKS {
+        return None;
+    }
+    let opened = gaps.iter().filter(|&&gap| gap >= MESH_SPEAKING_AT).count();
+    // Each change between open and shut, in the order seen; a reading
+    // between the two bars leaves the side as it was.
+    let mut side = None;
+    let mut crossed = 0;
+    for &gap in &gaps {
+        let open = if gap >= MESH_SPEAKING_AT {
+            Some(true)
+        } else if gap <= LIPS_SHUT_AT {
+            Some(false)
+        } else {
+            None
+        };
+        if let Some(open) = open {
+            crossed += usize::from(side.is_some_and(|was| was != open));
+            side = Some(open);
+        }
+    }
+    let (least, most) = gaps
+        .iter()
+        .fold((f32::INFINITY, f32::NEG_INFINITY), |(least, most), &gap| {
+            (least.min(gap), most.max(gap))
+        });
+    let state = if opened >= LIPS_LEAST_OPEN && crossed >= 1 {
+        SpeakingState::Yes
+    } else {
+        SpeakingState::No
+    };
+    Some((state, most - least))
+}
+
 /// One look of a face, as [`Mouth::looks`] holds it.
-type Look = (u64, f32, f32, f32, Option<f32>, f32, bool);
+type Look = (u64, f32, f32, f32, Option<f32>, f32, bool, Option<f32>);
 
 #[derive(Debug)]
 struct Mouth {
     /// When, the shape, the eye distance in pixels, the eye line's angle,
     /// the mesh's `mouth_open`, if it was read, and the eye distance in the
-    /// pixels the mesh saw (the detector's when it was not read), and
-    /// whether the head moved at that look ([`Mouths::set_head_moved`]).
+    /// pixels the mesh saw (the detector's when it was not read), whether
+    /// the head moved at that look ([`Mouths::set_head_moved`]), and how far
+    /// the face was turned, if that was measured.
     looks: VecDeque<Look>,
     /// The eye line's squared bend, averaged over this face's looks (about
     /// the last ten): its jitter at rest, steadier than one window's.
@@ -265,6 +343,8 @@ pub struct Mouths {
     steady: bool,
     /// [`SKIP_JUMP_ENVIRONMENT`], read only with `steady`.
     skip_jump: bool,
+    /// [`LIPS_ENVIRONMENT`].
+    lips: bool,
     /// [`Mouths::set_head_moved`].
     head_moved: bool,
     /// [`Mouths::set_head_moved`]: the head as read at this look's frame and
@@ -307,6 +387,9 @@ pub enum Reason {
     /// window with pairs left out to judge it, or to say `yes`
     /// ([`LEAST_HELD_PAIRS`]).
     FewSteadyPairs,
+    /// With `LAMP_EYES_SPEAKING_LIPS`: fewer than [`LEAST_LOOKS`] looks in
+    /// the window fit to read the lips by ([`LIPS_ENVIRONMENT`]).
+    FewFitLooks,
     Mesh,
     Corners,
 }
@@ -432,9 +515,16 @@ impl Mouths {
             rest: None,
         });
         let mesh_eyes = open.map_or(eyes, |_| eyes * self.mesh_scale.unwrap_or(1.0));
-        mouth
-            .looks
-            .push_back((now_us, shape, eyes, angle, open, mesh_eyes, self.head_moved));
+        mouth.looks.push_back((
+            now_us,
+            shape,
+            eyes,
+            angle,
+            open,
+            mesh_eyes,
+            self.head_moved,
+            turn_deg,
+        ));
         while mouth
             .looks
             .front()
@@ -555,6 +645,21 @@ impl Mouths {
         if all_meshed {
             if let Some(detail) = diagnostic.as_deref_mut() {
                 detail.reason = Reason::Mesh;
+            }
+            // With LIPS, whether the lips opened and shut over the fit
+            // looks decides, not the look-to-look score.
+            if self.lips {
+                let Some((state, score)) = lips(&looks, self.steady) else {
+                    if let Some(detail) = diagnostic {
+                        detail.reason = Reason::FewFitLooks;
+                    }
+                    return UNKNOWN;
+                };
+                return Speaking {
+                    state,
+                    score,
+                    from: Some(SpeakingFrom::Mesh),
+                };
             }
             // With the switch, a pair across which the head moved, or the
             // eye distance jumped by more than MOST_EYES_STEP, is left out:
@@ -2216,5 +2321,169 @@ mod steady_tests {
             reason = detail.reason;
         }
         assert_eq!(reason, Reason::FewSteadyPairs);
+    }
+}
+
+#[cfg(test)]
+mod lips_tests {
+    //! `LAMP_EYES_SPEAKING_LIPS` (scholes-P3): the lips opening and shutting
+    //! over a window's fit looks, not the look-to-look score.
+    use super::*;
+
+    fn marks(eyes: f32) -> [(f32, f32); 5] {
+        [
+            (0.0, 0.0),
+            (eyes, 0.0),
+            (eyes / 2.0, 10.0),
+            (0.0, 20.0),
+            (eyes, 20.0),
+        ]
+    }
+
+    /// Every verdict over meshed looks 250 ms apart, with each look's eye
+    /// distance, turn, `mouth_open` and whether the head moved.
+    fn each(lips: bool, looks: &[(f32, f32, f32, bool)]) -> Vec<(SpeakingState, Reason)> {
+        let mut mouths = Mouths {
+            steady: true,
+            lips,
+            ..Mouths::default()
+        };
+        looks
+            .iter()
+            .enumerate()
+            .map(|(at, &(eyes, turn, open, moved))| {
+                mouths.set_head_moved(Some(moved), 0);
+                let (said, detail) = mouths.judge_with_diagnostics(
+                    1,
+                    &marks(eyes),
+                    Some(turn),
+                    Some(open),
+                    at as u64 * 250_000,
+                );
+                (said.state, detail.reason)
+            })
+            .collect()
+    }
+
+    fn states(said: &[(SpeakingState, Reason)]) -> Vec<SpeakingState> {
+        said.iter().map(|(state, _)| *state).collect()
+    }
+
+    /// Talking: the lips open and shut look to look while the detector's
+    /// eye distance steps 7.5% on every step, as a talking face's own marks
+    /// do at the desk (30% of steps in the identity recordings, more here).
+    fn talking() -> Vec<(f32, f32, f32, bool)> {
+        (0..12)
+            .map(|look| {
+                let eyes = if look % 2 == 0 { 20.0 } else { 21.5 };
+                let open = [0.003, 0.03, 0.004, 0.022, 0.002, 0.035][look % 6];
+                (eyes, 5.0, open, false)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_talking_face_whose_eyes_step_is_speaking_only_with_the_switch() {
+        let without = states(&each(false, &talking()));
+        assert!(
+            without[4..]
+                .iter()
+                .all(|state| *state == SpeakingState::Unknown),
+            "{without:?}"
+        );
+        let with = states(&each(true, &talking()));
+        assert!(
+            with[4..].iter().all(|state| *state == SpeakingState::Yes),
+            "{with:?}"
+        );
+    }
+
+    #[test]
+    fn a_still_face_is_not_speaking_shut_or_resting_open() {
+        for open in [0.002, 0.004, 0.04] {
+            let still: Vec<_> = (0..12).map(|_| (20.0, 5.0, open, false)).collect();
+            let said = states(&each(true, &still));
+            assert!(
+                said[4..].iter().all(|state| *state == SpeakingState::No),
+                "{open}: {said:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_still_face_whose_box_flips_between_two_open_readings_is_not_speaking() {
+        // #4585's flipping screen face: the crop moves with the box and
+        // `mouth_open` jumps 0.04 to 0.06, never shut.
+        let looks: Vec<_> = [18.2, 16.8, 18.2, 18.2, 16.8, 18.2, 16.8, 16.8, 18.2, 16.8]
+            .iter()
+            .map(|&eyes| (eyes, 0.0, if eyes > 17.5 { 0.06 } else { 0.04 }, false))
+            .collect();
+        let said = states(&each(true, &looks));
+        assert!(!said.contains(&SpeakingState::Yes), "{said:?}");
+    }
+
+    #[test]
+    fn one_opening_that_stays_open_is_speaking_only_while_the_shut_looks_last() {
+        // A mouth that opens and stays open (a smile, a yawn) crosses once:
+        // `yes` until the shut looks leave the 2 s window, then `no`. The
+        // identity recordings' one held smile read so (scholes-P3).
+        let looks: Vec<_> = (0..16)
+            .map(|look| (20.0, 5.0, if look < 6 { 0.002 } else { 0.05 }, false))
+            .collect();
+        let said = states(&each(true, &looks));
+        assert_eq!(said[7], SpeakingState::Yes, "{said:?}");
+        assert!(
+            said[14..].iter().all(|state| *state == SpeakingState::No),
+            "{said:?}"
+        );
+    }
+
+    #[test]
+    fn looks_turned_past_30_degrees_or_shrunk_are_not_fit() {
+        let turned: Vec<_> = talking()
+            .into_iter()
+            .map(|(eyes, _, open, moved)| (eyes, 35.0, open, moved))
+            .collect();
+        let said = each(true, &turned);
+        assert!(
+            said[4..]
+                .iter()
+                .all(|look| *look == (SpeakingState::Unknown, Reason::FewFitLooks)),
+            "{said:?}"
+        );
+        // A face leaning away: its eyes at 15 px of the window's 20 read the
+        // lips open on every other look, while the near looks stay shut.
+        let leaning: Vec<_> = (0..12)
+            .map(|look| {
+                if look % 2 == 0 {
+                    (20.0, 5.0, 0.002, false)
+                } else {
+                    (15.0, 5.0, 0.04, false)
+                }
+            })
+            .collect();
+        let said = each(true, &leaning);
+        assert!(
+            said[4..]
+                .iter()
+                .all(|(state, _)| *state != SpeakingState::Yes),
+            "{said:?}"
+        );
+    }
+
+    #[test]
+    fn looks_taken_while_the_head_moved_are_not_fit() {
+        let moving: Vec<_> = talking()
+            .into_iter()
+            .enumerate()
+            .map(|(look, (eyes, turn, open, _))| (eyes, turn, open, look % 3 != 0))
+            .collect();
+        let said = each(true, &moving);
+        assert!(
+            said[4..]
+                .iter()
+                .all(|look| *look == (SpeakingState::Unknown, Reason::FewFitLooks)),
+            "{said:?}"
+        );
     }
 }

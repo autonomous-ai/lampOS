@@ -4120,6 +4120,37 @@ with the known face's id the eyes keep beside the known file
   #4585 still face whose box flips for one look, the flipping box, and a
   still face with the desk window's eye jumps never `yes`. Not played on a
   lamp.
+- **The lips opening and shutting (`LAMP_EYES_SPEAKING_LIPS=on`; off unless
+  set, off in the product, scholes-P3, part of #9157).** A window the mesh read on
+  every look is judged by whether its lips opened and shut, not by the
+  look-to-look score: `yes` when at least two (`LIPS_LEAST_OPEN`) fit looks
+  read `mouth_open` at 0.015 or more (`MESH_SPEAKING_AT`) and the readings
+  cross at least once between that and 0.008 (`LIPS_SHUT_AT`; a reading
+  between the two leaves the side as it was); `no` otherwise; fewer than
+  five fit looks (`LEAST_LOOKS`) `unknown` (`few_fit_looks`). A look is fit
+  when the face is turned no further than 30 degrees (`MOST_TURN_DEG`), its
+  eyes are at least 80% of the window's widest (`LIPS_EYES_SHARE`; a face
+  turning or leaning away shrinks them and the mesh misreads the lips), and,
+  with `LAMP_EYES_SPEAKING_STEADY=on`, the head was still at it. The eye
+  distance's steps are not read. `score` is the window's widest fit
+  `mouth_open` less its narrowest. Why: in the identity recordings of 2 to
+  4 Dec (four sessions, two people, replayed with mouths cut from the full
+  frame) the eye distance stepped past 5% on 30% of a talking face's steps
+  and 41% of a silent one's, and leaving those pairs out lost the lips'
+  moves. Against blind by-eye labels of 2 s mouth strips (Claude's,
+  [the verification](verification/speaking-lips-20261206/README.md)), the replay with the
+  switch caught 26 of 31 stretches of visible talking (15 without it) and 10
+  of 13 starts of talking (5), a median 1.7 s from the stretch's start; it
+  flagged none of 25 still stretches inside the talk steps, and 7 of 377
+  silent ones (6 without it), counting covered, turned or blurred ones as
+  wrong; covered steps (drinking, rubbing, a hand) read `yes` in 2 of 139
+  seconds (8). A still face shut or resting open, and #4585's box flipping
+  between two open readings, never cross; one opening that stays open (a
+  smile, a yawn) reads `yes` until the shut looks leave the window, and
+  laughing reads `yes`. Host tests and an offline replay only, the head's
+  motion not in those recordings; not played on a lamp. A recording made
+  for it, with the lines the voice heard as the truth of when someone
+  spoke, is to judge it.
 - **The pace:** the eyes look every 250 ms while they follow a face, up to
   350 ms on the 10 fps camera (`main.rs`), so 2 s holds 5 to 8 looks. With
   `--steady-rate` a still face is looked at 500 to 600 ms apart, 4 looks a
@@ -4298,7 +4329,8 @@ helps interpret framing but does not prove identity or physical distance.
 `reason` names the first returning branch: `invalid_eyes`, `turn_unavailable`,
 `turned`, `small`, `outliers` (with `LAMP_EYES_SPEAKING_DROP_OUTLIER=on`
 only), `too_few_looks`, `jitter`, `few_steady_pairs` (with
-`LAMP_EYES_SPEAKING_STEADY=on` only), `mesh`, or `corners`. With that switch,
+`LAMP_EYES_SPEAKING_STEADY=on` only), `few_fit_looks` (with
+`LAMP_EYES_SPEAKING_LIPS=on` only), `mesh`, or `corners`. With that switch,
 `window_looks` and `window_span_us` count the whole window, while
 `window_mean_eyes_px` and `mesh_window_looks` count the looks kept, and two
 more fields say the look's frame: `frame_age_ms`, how old it was at the look,
