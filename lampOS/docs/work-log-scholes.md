@@ -3,6 +3,24 @@
 The vision builder's log ([role file](../builders/scholes.md)). Newest
 first. Times are GMT+7.
 
+## 2026-12-07: the attention work as two drafts (scholes-P3)
+
+Ready for lamp-voice: no (#9638 and #9639, drafts)
+
+The person, 06:4x: draft PRs so the owner and lead agents can see the
+work, coming after the identity and NPU PRs in the product.
+
+- **#9638** (draft, into `lamp-voice`, cut from it): `LAMP_EYES_SPEAKING_LIPS`
+  with `docs/verification/speaking-lips-20261206/` (labels, the 19
+  candidates, the Rust replay, the sensitivity; no pictures). It merges
+  cleanly with each identity and NPU branch (`git merge-tree`).
+- **#9639** (draft, stacked on #9600): the attention script and the
+  replay's `--attention`, with `vision-eval.md`'s section. No ARM64 run
+  while stacked.
+- Both stay drafts until a desk recording, with the voice's heard lines as
+  truth, judges #9638, after identity and NPU are on. Queue note:
+  #9075, 06:52.
+
 ## 2026-12-06: the attention baseline, kept local (scholes-P3)
 
 The person's order: identity and the NPU merged and switched on first;
