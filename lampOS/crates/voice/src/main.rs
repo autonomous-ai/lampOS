@@ -796,8 +796,9 @@ fn run() -> Result<()> {
         // probe-tools PROVIDER_CONFIG SECOND_CONFIG [RUNS] [--recall | --when | --nightly | --keep [--keep-said] | --face]
         // probe-tools PROVIDER_CONFIG SECOND_CONFIG --doubt [--wording new|old|off] [--times N]
         // probe-tools PROVIDER_CONFIG SECOND_CONFIG --nightly --socket PATH --person ID [--day YYYY-MM-DD] [--chapters --week MONDAY]
+        // probe-tools PROVIDER_CONFIG SECOND_CONFIG --observe --socket PATH --person ID --day YYYY-MM-DD
         [command, provider_config, second_config, rest @ ..] if command == "probe-tools" => {
-            let usage = || io::Error::other("usage: probe-tools PROVIDER_CONFIG SECOND_CONFIG [RUNS of 1 to 20] [--recall | --when | --nightly | --keep [--keep-said] | --face], or --doubt [--wording new|old|off] [--times 1 to 20], or --held-yes [--wording new|old] [--times 1 to 20], or --nightly --socket PATH --person ID [--day YYYY-MM-DD] [--chapters --week MONDAY]");
+            let usage = || io::Error::other("usage: probe-tools PROVIDER_CONFIG SECOND_CONFIG [RUNS of 1 to 20] [--recall | --when | --nightly | --keep [--keep-said] | --face], or --doubt [--wording new|old|off] [--times 1 to 20], or --held-yes [--wording new|old] [--times 1 to 20], or --nightly --socket PATH --person ID [--day YYYY-MM-DD] [--chapters --week MONDAY], or --observe --socket PATH --person ID --day YYYY-MM-DD");
             // probe-tools PROVIDER_CONFIG SECOND_CONFIG --held-yes [--wording new|old] [--times N]
             if rest.first().is_some_and(|first| first == "--held-yes") {
                 use lamp_voice::second_provider::probe::held_yes::Wording;
@@ -831,6 +832,11 @@ fn run() -> Result<()> {
                 tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(
                     lamp_voice::second_provider::probe::doubt::run(Path::new(provider_config), Path::new(second_config), runs, &wordings),
                 )?;
+                return Ok(());
+            }
+            if let Some(asked) = lamp_voice::remember::observe_past::asked(rest) {
+                // The pass's own blocking model call, as on the lamp: no outer runtime.
+                lamp_voice::remember::observe_past::run(Path::new(second_config), &asked.ok_or_else(usage)?)?;
                 return Ok(());
             }
             if let Some(past) = lamp_voice::second_provider::probe::nightly::past_of(rest) {
