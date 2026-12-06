@@ -1633,9 +1633,11 @@ forgetting: its job has been removed, and apply fails as `stale`.
 Journal days older than `--keep-days` (default 30) expire as before.
 Observations expire after more than 30 days without a successful search
 returning them, or when any required source expires. A read marks what it
-returns used at most once a day (#9390): one already marked within the last
-day is not written again, so a search that finds only those writes nothing
-and waits on no commit. One with an event
+returns used at most once a day (#9390), and holds the mark in memory: a
+search writes nothing and waits on no commit. Expiry reads the held marks,
+so a held use is never pruned; they are written when a conversation closes,
+at the nightly pass and when the store is dropped, so a kill or a power cut
+loses at most a day's marks, never an entry. One with an event
 day outlives both until its follow-up window is over: it is kept while its
 day is no more than 14 days (`FOLLOW_UP_WITHIN_DAYS`) before today, so an
 event 31 to 60 days out is still there to ask about the day after it; from
