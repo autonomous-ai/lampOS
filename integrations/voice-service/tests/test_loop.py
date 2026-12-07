@@ -870,6 +870,31 @@ class IdentityTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(claims_timer("Do you want me to set a ten minute timer for your pasta?"))
 
 
+class TextOnlyTest(unittest.IsolatedAsyncioTestCase):
+    async def test_tts_off_answers_without_the_relay(self):
+        import tempfile
+        from voice_service.tts import SilentTTS
+        cfg = config.Config(metrics_path="", data_dir=tempfile.mkdtemp())
+        cfg.memory.kind = "dict"
+        cfg.relay.tts_mode = "off"
+        srv = Server(cfg, llm=ScriptedChat(["Hello there."]), memory=DictStore(), smart_turn=FixedTurn(0.9),
+                     stt_cls=FakeSTT)
+        ts = TestServer(srv.app())
+        await ts.start_server()
+        try:
+            self.assertIsInstance(srv.tts, SilentTTS)
+            async with aiohttp.ClientSession() as http, http.ws_connect(ts.make_url("/v1/voice")) as ws:
+                await ws.send_str(json.dumps(START))
+                await ws.receive(timeout=5)
+                await ws.send_str(json.dumps({"type": "input.text", "text": "hi"}))
+                out, audio = await collect(ws)
+        finally:
+            await ts.close()
+        self.assertEqual(out[-1]["type"], "reply.end")
+        self.assertIn("Hello there.", " ".join(m.get("text", "") for m in out if m["type"] == "reply.text"))
+        self.assertGreater(audio, 0)
+
+
 class ParityTest(unittest.TestCase):
     def test_unfinished_and_stop(self):
         from voice_service import languages

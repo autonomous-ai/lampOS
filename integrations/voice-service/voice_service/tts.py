@@ -94,6 +94,22 @@ class RelayTTS:
                     break
 
 
+class SilentTTS:
+    """relay.tts_mode "off", for text-only gate runs: no request to the relay (its TTS has a daily plan limit), 100 ms
+    of silence per word so the reply flows as it would."""
+
+    def __init__(self, *a, **kw):
+        pass
+
+    async def synth(self, text, voice_id, model_id, marks=None):
+        import time
+        if marks is not None:
+            marks["tts_headers"] = marks["tts_first_audio"] = time.monotonic()
+        x = bytes(max(1, len(text.split())) * 4800)
+        for i in range(0, len(x), 960):
+            yield x[i:i + 960]
+
+
 class ToneTTS:
     """Test stand-in: 100 ms of quiet tone per word, in 20 ms chunks."""
 

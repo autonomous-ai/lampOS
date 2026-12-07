@@ -103,6 +103,10 @@ class Server:
     # ---- HTTP
     async def on_startup(self, app):
         self.http = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=None, sock_connect=5))
+        if self.tts is None and self.cfg.relay.tts_mode == "off":
+            from .tts import SilentTTS
+            log.warning("[voice] TTS off (relay.tts_mode off): replies are silent, text only")
+            self.tts = SilentTTS()
         if self.tts is None:
             from .tts import RelayTTS
             self.tts = RelayTTS(self.http, self.cfg.relay.base, self.cfg.relay.key_env, self.cfg.relay.tts_mode,
