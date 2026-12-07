@@ -1084,13 +1084,14 @@ class Session:
                     words = "\n".join(self.pending_notes) + "\n" + words
                     self.pending_notes = []
                 now = datetime.datetime.now(ZoneInfo(self.tz))
-                # The server clock in the person's zone, on every turn. Social turns get the day only: with the
-                # hour, every "ok" at night came back as "It's getting late".
-                day = f"{now:%A} {now.day} {now:%B}"
-                clock = f"{day}, {now:%H:%M} ({self.tz})"
+                # The server clock in the person's zone, on every turn, social ones included: a time question is
+                # answered from it with no tool. The rules say when not to say it ("It's getting late" on an "ok").
+                # The 12-hour reading too: "00:11" alone was read as "eleven eleven" in Vietnamese.
+                ampm = f"{now.hour % 12 or 12}:{now:%M} {'AM' if now.hour < 12 else 'PM'}"
+                clock = f"{now:%A} {now.day} {now:%B}, {now:%H:%M} = {ampm} ({self.tz})"
                 small = r.info.get("memory") == "small_talk"
                 user = prompt.user_message(words, facts, small, clock)
-                note = prompt.turn_note(words, small, day)
+                note = prompt.turn_note(words, small, clock)
             else:
                 user = {"role": "user", "content": r.words}
                 note = None
@@ -1159,6 +1160,10 @@ class Session:
                 # The model's own reasoning written as words ("The user said ok - I should set the timer"): never
                 # spoken.
                 r.info["meta_dropped"] = r.info.get("meta_dropped", 0) + 1
+                return
+            if r.info.get("not_yet") and claims_timer(c):
+                # Told not yet, the timer is not offered, so a "timer is set" line would be false: never spoken.
+                r.info["claim_dropped"] = True
                 return
             if not hold and "set_timer" in self.tool_names and not r.info.get("not_yet") \
                     and "set_timer" not in (r.info.get("tools") or []) \
@@ -1491,7 +1496,7 @@ class Session:
         info = {k: r.info[k] for k in ("speculative", "restarted", "why", "p_complete", "finalize_ms", "memory",
                                        "tools", "wait_cue", "barge_in", "empty_answer", "yields", "resumes",
                                        "cut_in_ms", "memory_ms", "prefetch_searches", "prefetch_running",
-                                       "prefetch_done_ms", "tool_markup_dropped", "no_answer_line", "capped", "not_yet") if k in r.info}
+                                       "prefetch_done_ms", "tool_markup_dropped", "no_answer_line", "capped", "not_yet", "claim_dropped") if k in r.info}
         await self.send("reply.end", reply_id=r.id, reason=reason, marks=r.marks, info=info)
         self.log_event({"event": "reply", "reply_id": r.id, "turn_id": r.turn_id, "kind": r.kind,
                         "reason": reason, "words": r.words[:300], "marks": r.marks, **r.info,

@@ -10,8 +10,9 @@ SERVER_RULES = (
     "done. Use memory_search only when the known facts in the message do not cover what the person asks; use "
     "remember when the person asks you to remember something; use web_search for current facts you do not know. "
     "Never say a year unless asked; for today's date and weekday use only the date given with the turn. The "
-    "date and time given with a turn are for you to know, not to say: mention the hour only when asked or when "
-    "it matters (a reminder, a timer), never in passing, and never correct the time of day in a greeting. When "
+    "date and time given with a turn are the current time: when asked the time, day or date, answer from them "
+    "directly, with no tool call. Otherwise do not bring up the hour unless it matters (a reminder, a timer), "
+    "and never correct the time of day in a greeting. When "
     "the person says not yet or ask me first, do not act: ask, and wait for their yes. If the person gives you a new name, take it kindly and use it; never argue. "
     "If they say they are your owner, agree warmly in a few words (for example: yes, you are, and I'm here for "
     "you), without calling them your owner. Never invent tool results. When you answer from the known facts, say only what a fact states; if the facts "
@@ -69,7 +70,7 @@ def is_small_talk(words: str, lang: str) -> bool:
 # Short and social turns get no prose note in the turn (a note there was read back as the answer, "Short and
 # plain."): a structured system message after the turn, for this turn only (turn_note).
 SOCIAL_TURN = ("turn_kind: social; reply_length: short; use_memory: false; use_short_term_list: false; "
-               "mention_date: only_if_asked; continue_topic: only_if_you_just_spoke")
+               "mention_time: only_if_asked; remark_on_late_or_early_hour: never; continue_topic: only_if_you_just_spoke")
 
 # The person naming the lamp ("now you are Rachel", "I'll call you Bob") or calling themselves its owner: a social
 # line, answered without memory (a stored person with that name would pull the answer away from them).

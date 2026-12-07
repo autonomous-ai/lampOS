@@ -761,7 +761,7 @@ class DateTest(unittest.IsolatedAsyncioTestCase):
         if "winter tyres" in user:
             self.assertLess(user.index("landing page launch"), user.index("winter tyres"))
         self.assertRegex(user, r"\(said on (Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d+ \w+, evening\) Talked about the landing")
-        self.assertRegex(user, r"\n\(Today is \w+day \d+ \w+, \d\d:\d\d \([\w/+-]+\)\.\)$")
+        self.assertRegex(user, r"\n\(Today is \w+day \d+ \w+, \d\d:\d\d = \d\d?:\d\d [AP]M \([\w/+-]+\)\.\)$")
         self.assertEqual(out[-1]["info"].get("memory"), "searched")
 
     async def test_memory_search_with_a_time_reads_by_date(self):
@@ -862,7 +862,8 @@ class IdentityTest(unittest.IsolatedAsyncioTestCase):
         now = datetime.datetime.now(ZoneInfo("Asia/Ho_Chi_Minh"))
         note = srv.llm.calls[0][-1]
         self.assertEqual(note["role"], "system")
-        self.assertTrue(note["content"].endswith(f"today: {now:%A} {now.day} {now:%B}"))   # the day, no hour
+        self.assertIn(f"today: {now:%A} {now.day} {now:%B}, ", note["content"])   # the hour is always there
+        self.assertIn("(Asia/Ho_Chi_Minh)", note["content"])
 
     def test_not_yet_lines(self):
         from voice_service.session import NOT_YET
@@ -888,7 +889,28 @@ class IdentityTest(unittest.IsolatedAsyncioTestCase):
         finally:
             await ts.close()
         self.assertTrue(out[-1]["info"].get("not_yet"))
+        said = " ".join(m.get("text", "") for m in out if m["type"] == "reply.text")
+        self.assertIn("Want a ten minute timer?", said)
         self.assertNotIn("set_timer", [t["function"]["name"] for t in srv.llm.tools_seen[-1]])
+
+    async def test_told_not_yet_a_timer_claim_is_not_spoken(self):
+        srv, mem = make(["Done, your ten minute timer is set. Enjoy the pasta."])
+        ts = TestServer(srv.app())
+        await ts.start_server()
+        try:
+            async with aiohttp.ClientSession() as http, http.ws_connect(ts.make_url("/v1/voice")) as ws:
+                await ws.send_str(json.dumps(dict(START, tools=TOOLS + [{"type": "function", "function": {
+                    "name": "set_timer", "description": "Set a timer.", "parameters": {"type": "object", "properties": {
+                        "seconds": {"type": "integer"}}}}}])))
+                await ws.receive(timeout=5)
+                await ws.send_str(json.dumps({"type": "input.text", "text":
+                    "I'm boiling pasta. Ask me first whether I want a ten minute timer, don't set it yet."}))
+                out, _ = await collect(ws)
+        finally:
+            await ts.close()
+        said = " ".join(m.get("text", "") for m in out if m["type"] == "reply.text")
+        self.assertNotIn("timer is set", said)
+        self.assertTrue(out[-1]["info"].get("claim_dropped"))
 
     def test_done_timer_claims(self):
         from voice_service.session import claims_timer
