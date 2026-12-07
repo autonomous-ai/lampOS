@@ -79,6 +79,14 @@ class ScriptedChat:
         self.calls.append([dict(m) for m in messages])
         self.choices.append(tool_choice)
         step = self.script.pop(0) if self.script else "Okay."
+        if isinstance(step, dict):          # {"say": text, "calls": [...]}: words, then tool calls, one round
+            for w in step["say"].split(" "):
+                yield "content", w + " "
+            for i, c in enumerate(step["calls"]):
+                yield "tool_call", {"index": i, "id": f"call_{len(self.calls)}_{i}", "name": c["name"],
+                                    "arguments": json.dumps(c.get("arguments", {}))}
+            yield "finish", "tool_calls"
+            return
         if isinstance(step, str):
             for w in step.split(" "):
                 yield "content", w + " "

@@ -8,6 +8,7 @@ device during speculation. Times in `marks` are ms from t0 = the end of the pers
 """
 import asyncio
 import json
+import re
 import logging
 import time
 import uuid
@@ -63,6 +64,50 @@ def strip_tool_markup(buf: str) -> tuple[str, str, bool]:
                 keep = max(keep, n)
                 break
     return buf[:len(buf) - keep], buf[len(buf) - keep:], False
+
+
+class RepeatGate:
+    """A tool round can restart by repeating what an earlier round already said (seen after a failed device tool:
+    the whole greeting twice). Hold the new round's words while they match the start of the spoken text; if 3+
+    words match, drop them and let the rest through; otherwise release everything as it came."""
+
+    def __init__(self, spoken: str):
+        self.ref = [w.lower() for w in re.findall(r"\w+", spoken)]
+        self.buf = ""
+        self.holding = len(self.ref) >= 3
+        self.dropped = 0
+
+    def _release(self, final: bool) -> str:
+        words = list(re.finditer(r"\w+", self.buf))
+        n = 0
+        while n < len(words) and n < len(self.ref) and words[n].group().lower() == self.ref[n]:
+            n += 1
+        if not final and n == len(words) and n < len(self.ref):
+            return None                    # still matching: keep holding
+        if not final and n == len(words) - 1 and not re.search(r"\W$", self.buf) and n < len(self.ref) \
+                and self.ref[n].startswith(words[n].group().lower()):
+            return None                    # the last word may still be growing into a match
+        self.holding = False
+        if n >= 3:
+            self.dropped = n
+            rest = self.buf[words[n - 1].end():]
+            out = re.sub(r"^[^\w]*", "", rest) if n < len(words) else ""
+        else:
+            out = self.buf
+        self.buf = ""
+        return out
+
+    def push(self, text: str) -> str:
+        if not self.holding:
+            return text
+        self.buf += text
+        out = self._release(False)
+        return out if out is not None else ""
+
+    def flush(self) -> str:
+        if not self.holding:
+            return ""
+        return self._release(True)
 
 
 class Reply:
@@ -840,6 +885,7 @@ class Session:
 
     async def _rounds(self, r: Reply, msgs: list, clause_q) -> tuple[bool, bool]:  # noqa: C901
         spoke = acted = False
+        said = ""                         # text sent to TTS so far, all rounds
         split = ClauseSplitter(self.b.first_clause_words)
         # max_rounds rounds may call tools; one more round after them must answer in words (tool_choice none,
         # the same tools in the request so the cached prefix holds), so a reply never ends silent after tools.
@@ -847,6 +893,8 @@ class Session:
             final = rnd == self.b.max_rounds
             content, calls = [], {}
             held, leaked = "", False      # tool-call markup in the text is never spoken
+            gate = RepeatGate(said)       # a later round that restarts with what was already said drops it
+            passed = []
             r.mark("llm_request")
             async for kind, v in self.srv.llm.stream(msgs, tools=self.tools, max_tokens=self.cfg.llm.max_tokens,
                                                      temperature=self.cfg.llm.temperature,
@@ -860,6 +908,8 @@ class Session:
                     say, held, leaked = strip_tool_markup(held + v)
                     if leaked:
                         r.info["tool_markup_dropped"] = True
+                    say = gate.push(say)
+                    passed.append(say)
                     for c in split.push(say):
                         r.mark("first_clause")
                         await clause_q.put(c)
@@ -874,13 +924,18 @@ class Session:
                     r.info.setdefault("usage", []).append(
                         {k: v.get(k) for k in ("prompt_tokens", "completion_tokens")}
                         | {"cached": (v.get("prompt_tokens_details") or {}).get("cached_tokens")})
-            for c in (split.push(held) if not leaked else []) + split.flush():
+            tail = gate.push(held if not leaked else "") + gate.flush()
+            passed.append(tail)
+            if gate.dropped:
+                r.info["repeat_dropped_words"] = r.info.get("repeat_dropped_words", 0) + gate.dropped
+            said += "".join(passed)
+            for c in split.push(tail) + split.flush():
                 r.mark("first_clause")
                 await clause_q.put(c)
                 spoke = True
             text = "".join(content).strip()
-            if leaked:
-                text = cut_tool_markup(text)
+            if leaked or gate.dropped:
+                text = "".join(passed).strip()
             if final and calls:
                 r.info["final_round_tool_calls"] = len(calls)   # refused: this round must answer
                 calls = {}
@@ -1116,7 +1171,8 @@ class Session:
         self._thread_add(r)
         info = {k: r.info[k] for k in ("speculative", "restarted", "why", "p_complete", "finalize_ms", "memory",
                                        "tools", "wait_cue", "barge_in", "empty_answer", "yields", "resumes",
-                                       "cut_in_ms") if k in r.info}
+                                       "cut_in_ms", "memory_ms", "prefetch_searches", "prefetch_running",
+                                       "prefetch_done_ms", "tool_markup_dropped", "no_answer_line") if k in r.info}
         await self.send("reply.end", reply_id=r.id, reason=reason, marks=r.marks, info=info)
         self.log_event({"event": "reply", "reply_id": r.id, "turn_id": r.turn_id, "kind": r.kind,
                         "reason": reason, "words": r.words[:300], "marks": r.marks, **r.info,

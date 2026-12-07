@@ -148,6 +148,17 @@ class LoopTest(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("<", texts)
         await self.run_with(["Let me think. <tool_call> <function=get_time> </tool_call>"], body)
 
+    async def test_a_later_round_does_not_repeat_what_was_said(self):
+        greet = "Good morning. You have a meeting at ten today."
+        async def body(ws, srv):
+            await ws.send_str(json.dumps({"type": "input.text", "text": "morning! anything today?"}))
+            out, _ = await collect(ws)
+            texts = " ".join(m["text"] for m in out if m["type"] == "reply.text")
+            self.assertEqual(texts.count("meeting at ten"), 1)
+            self.assertIn("Also text Rachel.", texts)
+        await self.run_with([{"say": greet, "calls": [{"name": "memory_search", "arguments": {"query": "today"}}]},
+                             greet + " Also text Rachel."], body)
+
     async def test_fire_and_forget_tool_is_acked(self):
         async def body(ws, srv):
             await ws.send_str(json.dumps({"type": "input.text", "text": "set a timer"}))
