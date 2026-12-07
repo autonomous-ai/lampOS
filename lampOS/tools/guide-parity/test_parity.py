@@ -94,6 +94,7 @@ def test_models_words_are_their_shape_and_heard_words_are_not_kept():
     actions = [{"payload": {"text": "A made line."}}, {"payload": {"echo": ["what was said"]}}]
     assert hide_words(actions, {"A made line."}, {"what was said"}) == [
         {"payload": {"text": shape("A made line.")}}, {"payload": {"echo": ["<heard>"]}}]
+    assert hide_words("You said what was said.", set(), {"what was said"}) == "<heard>"
 
 
 def test_a_runs_own_ids_are_dropped():

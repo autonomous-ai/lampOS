@@ -5,8 +5,11 @@ The guide is [lampOS/dev](../../dev/README.md); the virtual lamp is `lm sim`.
     pip install -e lampOS/dev/python
     cd lampOS/tools/guide-parity
     python run.py                      # each program on lm sim, compared with real/<id>.json
-    python run.py --lamp HOST:8765     # record a real lamp into real/: it moves and speaks
+    python run.py --lamp HOST:8765     # record a real lamp into real/ (see below)
     python run.py --out /tmp/v && python run.py --real /tmp/v     # lm sim against itself: is a row steady?
+
+Recording a real lamp moves it, makes it speak, and spends model turns (the think fast and think
+slow rows). Its light is put back afterwards.
 
 - `relay.py` sits between a program and the lamp and keeps what the program asks: service calls and
   publishes, in order. What the lamp senses is never kept; words a model made are kept as their
