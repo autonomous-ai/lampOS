@@ -463,7 +463,8 @@ impl Chat {
         )
     }
 
-    pub(crate) fn deepseek_at(
+    /// DeepSeek through the selected relay, using the product's streaming protocol.
+    pub fn deepseek_at(
         base_url: &str,
         model: &str,
         key: &str,

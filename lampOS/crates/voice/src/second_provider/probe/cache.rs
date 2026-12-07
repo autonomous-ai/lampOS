@@ -155,7 +155,8 @@ impl Asked {
     }
 }
 
-async fn ask(chat: &Chat, messages: &[Message]) -> net::Result<Asked> {
+/// Time the first words or tool call and collect the provider's final usage.
+pub async fn ask(chat: &Chat, messages: &[Message]) -> net::Result<Asked> {
     let from = Instant::now();
     let mut stream = chat.send(messages).await?;
     let mut first_ms = None;
