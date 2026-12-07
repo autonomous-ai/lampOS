@@ -9116,6 +9116,11 @@ impl FacesHeld {
 /// route keeps no session that has heard enough to be trusted.
 pub(crate) struct Heeding {
     attention: crate::attention::Attention,
+    /// With `LAMP_HEAD_TOUCH=on` and a bus: when the newest head tap was let
+    /// go, by this machine's monotonic clock (0: none yet), kept by a reader
+    /// that looks at `controls/touch` every 20 ms ([`crate::bus_out::TapsIn`]),
+    /// so a tap during a line longer than its 2 s freshness is not lost.
+    taps: Option<Arc<std::sync::atomic::AtomicU64>>,
     strict: bool,
     /// Whether it is night here, read before each verdict with the day's
     /// own bars (`LAMP_SPOKEN_TO=day-and-night`), as the Live worker reads
@@ -10682,6 +10687,51 @@ const SAID_KEPT: usize = 4;
 
 /// Hearings of the name read in one turn's judgement; more wait for the next.
 const NAMES_READ: usize = 64;
+
+/// How often the head's taps are looked at ([`taps_kept`]), as the Live
+/// worker's own reader looks.
+const TAPS_LOOK_EVERY: Duration = Duration::from_millis(20);
+
+/// The newest head tap kept for [`Heeding`] (#711): a thread reads
+/// `controls/touch` every [`TAPS_LOOK_EVERY`] for the life of the worker,
+/// with [`crate::bus_out::TapsIn`]'s own rules (a tap that stopped the lamp's
+/// speech is no call). Before this the second route never read a tap: its
+/// rule's "or a tap" could not happen, and on the China fair lamps (6 Dec)
+/// a tap then a question was held as "not Hey Lamp".
+fn taps_kept(root: &Path) -> Option<Arc<std::sync::atomic::AtomicU64>> {
+    let mut taps = crate::bus_out::TapsIn::on(root)
+        .inspect_err(|why| {
+            eprintln!("lamp-voice second: the head's taps cannot be taken from the bus: {why}");
+        })
+        .ok()?;
+    let newest = Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let kept = newest.clone();
+    std::thread::Builder::new()
+        .name("second-taps".into())
+        .spawn(move || {
+            loop {
+                if let Some(tapped) = taps.newest(monotonic_us()) {
+                    kept.fetch_max(tapped, std::sync::atomic::Ordering::Relaxed);
+                }
+                std::thread::sleep(TAPS_LOOK_EVERY);
+            }
+        })
+        .inspect_err(|why| {
+            eprintln!("lamp-voice second: the head's taps cannot be read: {why}");
+        })
+        .ok()?;
+    Some(newest)
+}
+
+/// Whether a tap let go at `tapped_us` calls the line heard over
+/// `began_us..=ended_us`: let go no more than
+/// [`crate::attention::TAPPED_BEFORE_US`] before it began, or while it was
+/// said.
+fn tap_calls_line(tapped_us: u64, began_us: u64, ended_us: u64) -> bool {
+    tapped_us != 0
+        && tapped_us.saturating_add(crate::attention::TAPPED_BEFORE_US) >= began_us
+        && tapped_us <= ended_us
+}
 /// `LAMP_NAME_NEAR`: a near hearing counts for a line's first word from
 /// this long before the line's first sound, which holds the sound read
 /// before the line was taken ([`Heeding::near_name`]).
@@ -10790,8 +10840,12 @@ impl Heeding {
                 .ok()?;
             Some((bus, names))
         });
+        let taps = bus_root
+            .filter(|_| crate::hand_controls::head_touch_from_environment())
+            .and_then(taps_kept);
         Self {
             attention,
+            taps,
             strict,
             night: crate::local_time::night_here,
             bus,
@@ -14041,6 +14095,12 @@ impl Heeding {
         mut signs: Signs,
     ) -> Option<&'static str> {
         self.said_over(request, (began_us, ended_us));
+        // A head tap just before the line or while it was said (#711).
+        let tapped = self
+            .taps
+            .as_ref()
+            .map(|taps| taps.load(std::sync::atomic::Ordering::Relaxed))
+            .filter(|&tapped| tap_calls_line(tapped, began_us, ended_us));
         let attention = &mut self.attention;
         // Woken by its name, and this line began in the wait for one: told
         // before its start is judged against the window (migrate-P2).
@@ -14079,6 +14139,11 @@ impl Heeding {
             }
         };
         self.judged = Some((request, session, heard.to_owned(), whole.to_owned()));
+        // Told once the line is begun and before it is ended, so the rule
+        // takes it for the line in hand (`Attention::head_tapped`).
+        if let Some(tapped) = tapped {
+            attention.head_tapped(tapped);
+        }
         let named_faced =
             self.named_always && named_to_a_face(&signs.names, began_us, heard, signs.turned);
         self.named_faced = named_faced.then_some(request);

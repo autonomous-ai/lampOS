@@ -418,6 +418,67 @@ fn simple_call_a_computers_turn_and_a_tap_are_calls() {
     );
 }
 
+/// The China fair lamps, 6 Dec: a tap on the head, then a question with no
+/// "Hey Lamp", was held as "not Hey Lamp" on the second route, which never
+/// read a tap. Now the tap kept by its own reader ([`taps_kept`]) is told to
+/// the rule as each line is judged: a tap just before a line, or during a
+/// line longer than the tap's 2 s, calls it; one older than 2 s before the
+/// line began, or after it ended, does not.
+#[test]
+fn simple_call_a_tap_read_from_the_head_calls_the_line() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use std::sync::atomic::AtomicU64;
+    let none = || signs(None, crate::room_told::Room::Unknown, vec![]);
+    let tapped = |heeding: &mut Heeding, at: u64| {
+        heeding.taps = Some(Arc::new(AtomicU64::new(at)));
+    };
+    // Half a second before the line: answered.
+    let mut heeding = heeding(true, None);
+    let now = monotonic_us();
+    tapped(&mut heeding, now - S / 2);
+    assert_eq!(
+        judged(&mut heeding, 9, now, "What time is it?", none()),
+        None
+    );
+    // Three seconds into a ten-second line: answered.
+    let mut heeding = self::heeding(true, None);
+    let now = monotonic_us();
+    tapped(&mut heeding, now + 3 * S);
+    assert_eq!(
+        judged_over(
+            &mut heeding,
+            9,
+            (now, now + 10 * S),
+            "So I was thinking, what time is it in Hanoi?",
+            none()
+        ),
+        None
+    );
+    // Three seconds before the line: held.
+    let mut heeding = self::heeding(true, None);
+    let now = monotonic_us();
+    tapped(&mut heeding, now - 3 * S);
+    assert_eq!(
+        judged(&mut heeding, 9, now, "What time is it?", none()),
+        Some(crate::second_provider::SIMPLE_HELD)
+    );
+    // After the line ended: held.
+    let mut heeding = self::heeding(true, None);
+    let now = monotonic_us();
+    tapped(&mut heeding, now + 3 * S);
+    assert_eq!(
+        judged(&mut heeding, 9, now, "What time is it?", none()),
+        Some(crate::second_provider::SIMPLE_HELD)
+    );
+    // No tap yet (the reader's 0): held.
+    let mut heeding = self::heeding(true, None);
+    tapped(&mut heeding, 0);
+    assert_eq!(
+        judged(&mut heeding, 9, monotonic_us(), "What time is it?", none()),
+        Some(crate::second_provider::SIMPLE_HELD)
+    );
+}
+
 /// The audit's #28 and #29: no other window keeps a line past 20 s. Said
 /// 30 s after the lamp's words, a "Yes." to its question with every other
 /// window's sign on (the thread's, a skill's yes, the caller's renewal:
