@@ -2637,9 +2637,21 @@ dấu gì. Một khuôn mặt lạ một mình, đang nói hay không (chủ mà
 ra: ngược sáng, nghiêng mặt), người quen được gọi tên nhưng khuôn mặt họ không
 có trong các lần nhìn, chưa đăng ký khuôn mặt nào, không có ai, chủ một mình,
 hoặc nhận nhầm một lượt không bao giờ là khách: câu vẫn như hôm nay, không
-đánh dấu. Tệp khuôn mặt quen của mắt chỉ gọi tên một người, nên một người đã
-đăng ký khác được thấy đang nói bên cạnh họ được đọc là khuôn mặt không phải
-của họ, như luật người của phiên đọc.
+đánh dấu. Không chắc thì không phải khách (các P3 của Reviewer-lead trên
+#8903): câu phải được nhận theo một lần khớp mới, không phải tên mà mắt đang
+giữ hay `LAMP_FACE_STICKY` giữ qua một lần trượt, như luật người của phiên
+đọc; miệng của chính người quen phải được mesh đọc là đứng yên trong câu và
+không lần nhìn nào đọc là đang nói (`SpeakingFaces::read_still_by_mesh`): mắt
+của sản phẩm chỉ mesh khuôn mặt lớn nhất, và khóe miệng của khuôn mặt nhỏ hơn
+đứng yên cả khi đang nói, nên miệng đang động của một vị khách lớn hơn không
+bao giờ lấy mất câu người quen có thể đã nói; và không ai khác ngoài họ được
+đăng ký (`remember::guest::only_enrolled`, tên mà mắt biết, đọc khoảng mỗi
+phút): tệp khuôn mặt quen của mắt chỉ gọi tên một người, nên một người đã đăng
+ký khác mà bản in khuôn mặt không khớp trông như người lạ, và câu của họ không
+bao giờ là của khách. Vì vậy khi có hơn một người đăng ký, hoặc chưa đọc được
+tên, không câu nào được đánh dấu; với mắt của sản phẩm
+(`LAMP_EYES_SPEAKING_ALL_FACES` tắt) một câu chỉ được đánh dấu khi khuôn mặt
+của người quen là khuôn mặt lớn hơn.
 
 **Điều được giữ.** Lời của khách vẫn được giữ trong ký ức của phòng như trước
 (lượt trao đổi 30 ngày, và điều phòng nhờ giữ), nay có đánh dấu: `append_linked`
@@ -2691,7 +2703,7 @@ không có nó. Tắt công tắc, không có gì được đánh dấu và mọ
 
 | Giới hạn | Giá trị | Ở đâu |
 |---|---|---|
-| Khuôn mặt để là khách | khuôn mặt của chính người quen trong các lần nhìn suốt câu, và một khuôn mặt không phải của họ được thấy đang nói câu đó | `second_provider::guest_seen` |
+| Khuôn mặt để là khách | khuôn mặt của chính người quen trong các lần nhìn suốt câu, khớp mới (không giữ, không sticky), miệng được mesh đọc là đứng yên và không lần nào đang nói; một khuôn mặt không phải của họ được thấy đang nói câu đó; không ai khác được đăng ký | `second_provider::guest_seen` |
 | Khoảng thời gian cho khách | chính khoảng của câu, từ đầu đến cuối; không có khoảng nào khác | `SpeakingFaces::face_followed_between`, `speaking_faces::someone_elses` |
 | Câu khách giữ theo mã yêu cầu | 16 câu mới nhất | `remember::guest::LINES_HELD` |
 | Lượt trao đổi của khách | 30 ngày | `--keep-days 30`, `lamp-memory.service` |

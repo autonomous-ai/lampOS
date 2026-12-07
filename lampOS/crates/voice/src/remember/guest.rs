@@ -11,7 +11,10 @@
 //! the known person's (the session person's rule may keep it) or the room's
 //! as today, unmarked. An unknown face alone (an owner the eyes miss), the
 //! known person's face not in the looks, nobody in view, the owner alone,
-//! or a one-turn misread is never one. Only a guest line written as the
+//! or a one-turn misread is never one. When unsure, no guest (the
+//! Reviewer-lead's P3s on #8903): a held or sticky name, the known person's
+//! mouth not read still by the mesh, or anyone else enrolled ([`only_enrolled`])
+//! marks nothing. Only a guest line written as the
 //! room's is marked: a session person's line has its mark cleared
 //! (`second_provider::session_judged`). The marks are kept by request id
 //! alone: every admitted line clears its own at admission and sets it only
@@ -42,6 +45,7 @@ const LINES_HELD: usize = 16;
 thread_local! {
     static ON_FOR_TEST: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
     static MARKS_FOR_TEST: std::cell::RefCell<Marks> = const { std::cell::RefCell::new(Marks::new()) };
+    static NAMES_FOR_TEST: std::cell::RefCell<Option<Vec<String>>> = const { std::cell::RefCell::new(None) };
 }
 
 /// Whether the switch is on.
@@ -64,7 +68,37 @@ pub(crate) fn set_on_for_test(on: Option<bool>) {
     ON_FOR_TEST.with(|cell| cell.set(on));
     if on.is_none() {
         MARKS_FOR_TEST.with(|marks| *marks.borrow_mut() = Marks::new());
+        NAMES_FOR_TEST.with(|names| *names.borrow_mut() = None);
     }
+}
+
+/// This thread's enrolled names for [`only_enrolled`], for a test, in place
+/// of the eyes' (`known_faces::names_kept`, shared by every test); forgotten
+/// with the switch's `None`.
+#[cfg(test)]
+pub(crate) fn set_names_for_test(names: &[&str]) {
+    let names = names.iter().map(|name| (*name).to_owned()).collect();
+    NAMES_FOR_TEST.with(|cell| *cell.borrow_mut() = Some(names));
+}
+
+/// Whether no one enrolled but `person` could be a face the eyes did not
+/// match (the Reviewer-lead's P3 1 on #8903): every name the eyes know, as
+/// last read (`known_faces::names_kept`, about once a minute with the
+/// switch on), is `person`'s. The eyes say who a face is only for the one
+/// known, so another enrolled person's face whose print failed (in profile,
+/// backlit) looks the same as a stranger's: with anyone else enrolled, or
+/// the names not read yet, an unmatched face may be theirs, and is no guest.
+pub fn only_enrolled(person: &str) -> bool {
+    #[cfg(test)]
+    let names = NAMES_FOR_TEST
+        .with(|names| names.borrow().clone())
+        .unwrap_or_else(crate::known_faces::names_kept);
+    #[cfg(not(test))]
+    let names = crate::known_faces::names_kept();
+    !names.is_empty()
+        && names
+            .iter()
+            .all(|name| crate::known_faces::memory_person(name) == person)
 }
 
 /// The newest [`LINES_HELD`] requests admitted as guest lines.

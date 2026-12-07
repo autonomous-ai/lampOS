@@ -3458,8 +3458,24 @@ fn session_judged(
 /// theirs, or the room's as today, never a guest's; an unknown face alone,
 /// their face not in the looks, is none either (the first builder's option
 /// b: an owner the eyes miss is no guest).
-fn guest_seen(in_view: bool, someone_elses: bool) -> bool {
-    in_view && someone_elses
+///
+/// When unsure, no guest (the Reviewer-lead's P3s on #8903): `fresh`, the
+/// line admitted on a fresh match, not a name the eyes hold (`held`) or
+/// `LAMP_FACE_STICKY` keeps, as the session person's rule reads it (3);
+/// `own_still`, their own face's mouth read still by the mesh through it
+/// and never speaking ([`crate::speaking_faces::SpeakingFaces::read_still_by_mesh`]),
+/// so a guest's moving mouth never takes a line their face may have said (2);
+/// and `only_enrolled`, no one enrolled but them who could be the unmatched
+/// face ([`crate::remember::guest::only_enrolled`]), so a household member
+/// whose print fails is never a guest (1).
+fn guest_seen(
+    in_view: bool,
+    someone_elses: bool,
+    fresh: bool,
+    own_still: bool,
+    only_enrolled: bool,
+) -> bool {
+    in_view && someone_elses && fresh && own_still && only_enrolled
 }
 
 fn one_face_theirs(
@@ -11748,13 +11764,14 @@ async fn spoken(
                 let own_in_view = eyes.face_followed_between(carry_face, begun, finishing);
                 let someone_elses =
                     crate::speaking_faces::someone_elses(&speakers, &person, pair.clone());
+                let matched = scope
+                    .scope()
+                    .is_some_and(|admitted| !admitted.held() && !admitted.sticky());
                 session_theirs = shared.session_person.as_ref().is_some_and(|session| {
-                    let admitted = scope.scope();
                     let looked = eyes.looked_between(begun, finishing);
                     let line = crate::session_person::Line {
                         person: Some(&person),
-                        matched: admitted
-                            .is_some_and(|admitted| !admitted.held() && !admitted.sticky()),
+                        matched,
                         in_view: own_in_view,
                         seen_saying: crate::speaking_faces::seen_saying(
                             &speakers,
@@ -11771,7 +11788,13 @@ async fn spoken(
                 // #8639, "Mine, unless stranger is seen" (the memory owner,
                 // 30 Nov 15:1x on #8903): the guest's line, the room's and
                 // marked, inside their session or not.
-                if guest_seen(own_in_view, someone_elses) {
+                if guest_seen(
+                    own_in_view,
+                    someone_elses,
+                    matched,
+                    carry_face.is_some_and(|face| eyes.read_still_by_mesh(face, begun, finishing)),
+                    crate::remember::guest::only_enrolled(&person),
+                ) {
                     crate::remember::guest::mark_line(request, true);
                     if crate::remember::guest::on() {
                         eprintln!(
