@@ -213,8 +213,11 @@ def test_echo_cuts_long_values_when_plain(capsys, bridge, at):
 def test_hz_says_how_often_a_topic_speaks(capsys, bridge, at):
     stop = threading.Event()
 
+    sent: list[float] = []
+
     def joints():
         while not stop.wait(0.05):
+            sent.append(time.monotonic())
             bridge.emit("body/joint_states", JOINTS)
 
     threading.Thread(target=joints, daemon=True).start()
@@ -224,7 +227,9 @@ def test_hz_says_how_often_a_topic_speaks(capsys, bridge, at):
         stop.set()
     assert code == 0
     rate = float(out.splitlines()[0].split()[2])
-    assert 10 <= rate <= 30, out
+    # Against what was sent: a shared runner wakes the sender late (8.3 a second for 20 asked).
+    really = (len(sent) - 1) / (sent[-1] - sent[0])
+    assert 0.6 * really <= rate <= 1.5 * really, (out, really)
 
 
 def test_hz_counts_no_kept_value_and_says_nothing_until_it_has_a_rate(capsys, bridge, at):
@@ -834,7 +839,8 @@ def test_doctor_says_to_use_the_address_when_the_name_is_slow_to_look_up(capsys,
     a_lamp_that_answers_a_only(monkeypatch, slow=1.1)
     code, out, _ = lm(capsys, "doctor", "--lamp", f"lamp-1a2b.local:{bridge.port}")
     assert code == 0
-    assert "note  lamp-1a2b.local is 127.0.0.1, but looking it up took 1.1 s\n" in out
+    # The 1.1 s is the least it takes; a busy runner adds to it.
+    assert re.search(r"note  lamp-1a2b\.local is 127\.0\.0\.1, but looking it up took 1\.[1-9] s\n", out), out
     assert f"      fix: export LAMP=127.0.0.1:{bridge.port}, and open Mirror at http://127.0.0.1:{bridge.port}/\n" in out
 
 
