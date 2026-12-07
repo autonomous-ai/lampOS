@@ -36,10 +36,17 @@ mở lời gọi, ở bất kỳ điểm số nào) và thỏa một trong các 
   cùng dịch vụ chuyển giọng nói thành chữ) mở đầu như hai cách trên, điểm từ
   0.3 đến dưới 0.999.
 
-Không bao giờ là lời gọi khi một trong hai lần đọc mở đầu bằng "OK Lamp". Một
+Điều đầu tiên đúng sẽ quyết định, theo thứ tự: chữ của chính câu mở đầu bằng
+"OK Lamp" (không bao giờ là lời gọi, ở mọi điểm số); chắc chắn theo âm; chữ của
+chính câu; rồi mới đến lần đọc lại, nơi "OK Lamp" cũng không là lời gọi. Vì
+vậy "OK Lamp" của lần đọc lại không bác bỏ một lần nghe chắc chắn hay một câu
+mà chữ của chính nó mở đầu bằng lời gọi. Một
 lần nghe ở ngưỡng của lamp-name (0.9 đến dưới 0.999) mà không thỏa điều nào
-thì không còn là lời gọi. Câu chờ lần đọc lại tối đa 3.0 s; trễ hoặc lỗi thì
-không tính và được đếm trong nhật ký. Nhật ký chỉ ghi lớp và số đếm, không
+thì không còn là lời gọi. Chỉ câu do lần đọc lại quyết định mới chờ nó, tối đa
+3.0 s; trễ hoặc lỗi thì không tính và được đếm trong nhật ký. Mỗi lần đọc lại
+thuộc về lượt của nó: lượt kết thúc, lệnh dừng, tắt tiếng, thay đổi quyền
+riêng tư hay giọng nói tắt đều kết thúc nó, sau đó không gửi thêm âm nào và
+kết quả đến muộn không được tính. Nhật ký chỉ ghi lớp và số đếm, không
 ghi chữ nào. lamp-name phải chạy với `--steps 0.1`.
 
 `LAMP_NAME_WORDS_BARS` đặt sáu ngưỡng `sure,line,vowel,segment,greeting,short`,
