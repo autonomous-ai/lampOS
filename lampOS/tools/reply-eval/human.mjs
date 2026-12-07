@@ -41,6 +41,7 @@ function validateVote(bundle, vote) {
     identity_known: vote.identity_known, human: true, elapsed_ms: vote.elapsed_ms, primary: item.primary };
 }
 export function summarizeHuman(bundle, votes) {
+  const hostTyped=bundle.data.collection.scope==='host_typed';
   score(bundle, []); // Validate the frozen identities, packet and corpus before interpreting votes.
   const accepted = new Map();
   for (const raw of votes) {
@@ -69,15 +70,16 @@ export function summarizeHuman(bundle, votes) {
     else if (choice !== pair.lamp_side) losses++;
   }
   return {schema:'reply-eval-human-score/1',packet_sha256:bundle.data.packet.sha256,
+    scope:bundle.data.collection.scope??'physical_spoken',scope_note:bundle.data.collection.scope_note??null,
     measurement:'human transcript preference; panel attendance is holder-attested, not authenticated by this form',
     wins,denominator:200,rate:wins/200,reviewed,missing:200-reviewed,ties,neither,losses,
-    identity_known:known,failed_pairs:failed,not_run_pairs:unrunPairs,collection_complete:unrunPairs===0,by_lamp:byLamp,by_category:byCategory,
+    identity_known:known,failed_pairs:failed,not_run_pairs:unrunPairs,collection_complete:unrunPairs===0,by_lamp:hostTyped?null:byLamp,by_slot:byLamp,by_category:byCategory,
     actual_rater_numbers:[...new Set([...accepted.values()].map(v=>v.rater))].sort(),
     elapsed_ms_by_rater:Object.fromEntries([1,2,3,4,5,6,7].map(r=>[r,Math.max(0,...[...accepted.values()].filter(v=>v.rater===r).map(v=>v.elapsed_ms))])),
     secondary_votes:secondary.length,
     secondary_agreement:secondary.reduce((a,v)=>{const primary=[...accepted.values()].find(p=>p.primary&&p.pair_id===v.pair_id);if(primary){a.compared++;if(canonicalChoice(bundle,primary)===canonicalChoice(bundle,v))a.agreed++;}return a;},{agreed:0,compared:0}),
     // Fixed primary assignments prevent extra votes from changing which pairs count more.
-    target_met:unrunPairs===0&&reviewed===200&&known===0&&wins>=100,
+    target_met:!hostTyped&&unrunPairs===0&&reviewed===200&&known===0&&wins>=100,
     note:'One preassigned primary vote per pair. The ten extra votes measure agreement only; they never replace a missing primary vote. No population-level inference from this small convenience panel.'};
 }
 export function ratingServer(bundle, directory) {
