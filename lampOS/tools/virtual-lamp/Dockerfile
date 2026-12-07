@@ -63,6 +63,10 @@ COPY lampOS/crates ./crates
 # serves a one-line page, see its build.rs).
 COPY lampOS/dev/bridge ./dev/bridge
 COPY lampOS/dev/mirror/dist ./dev/mirror/dist
+# The lamp's Python library, which the bridge carries for the programs deployed to the lamp (its build.rs; without it a deploy is refused).
+COPY lampOS/dev/python/pyproject.toml ./dev/python/pyproject.toml
+COPY lampOS/dev/python/src/lamp ./dev/python/src/lamp
+COPY lampOS/dev/python/vendor/websockets ./dev/python/vendor/websockets
 # lamp-update compiles dev/product/lifecycle.rs in (#[path] in crates/update/src/lib.rs, with its tests.rs): a file a crate reads outside crates/ must be here too.
 COPY lampOS/dev/product ./dev/product
 # The guard: a crate whose module is a file outside its own folder (#[path = "../../.."]) needs that file in this layer; a missing one is named here, at the start, not as a
