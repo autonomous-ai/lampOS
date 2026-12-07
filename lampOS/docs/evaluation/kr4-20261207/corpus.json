@@ -1,0 +1,6006 @@
+{
+  "schema": "kr4-corpus/1",
+  "provenance": "fresh_synthetic_scripts",
+  "cases": [
+    {
+      "id": "parcel_dispatch_side_talk_idle_01",
+      "group": "parcel_dispatch",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "Hold that flap flat while I pull the tape across.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Mira, I'm ready to close this box with you."
+        }
+      ]
+    },
+    {
+      "id": "parcel_dispatch_side_talk_idle_02",
+      "group": "parcel_dispatch",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "The corner guard goes under the strap, Mira, where your thumb is.",
+      "setup": []
+    },
+    {
+      "id": "parcel_dispatch_side_talk_idle_03",
+      "group": "parcel_dispatch",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "These two cartons feel the same, but the narrow one has the glass insert.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Mira, let's compare the two cartons you've put on the bench."
+        }
+      ]
+    },
+    {
+      "id": "parcel_dispatch_side_talk_idle_04",
+      "group": "parcel_dispatch",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "Could you leave me a gap at the end of the bench, Mira?",
+      "setup": []
+    },
+    {
+      "id": "parcel_dispatch_side_talk_idle_05",
+      "group": "parcel_dispatch",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "I meant the desk lamp when I said to move the light away from the labels.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Mira, you asked which light I wanted moved away from the labels."
+        }
+      ]
+    },
+    {
+      "id": "parcel_dispatch_side_talk_idle_06",
+      "group": "parcel_dispatch",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "That stack is leaning toward you, Mira; take the top parcel first.",
+      "setup": []
+    },
+    {
+      "id": "parcel_dispatch_side_talk_idle_07",
+      "group": "parcel_dispatch",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "The spare roll is inside the dispenser, not in the drawer.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Mira, you're looking for another roll for that dispenser."
+        }
+      ]
+    },
+    {
+      "id": "parcel_dispatch_side_talk_idle_08",
+      "group": "parcel_dispatch",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "Let's keep the returns on your side of the mat, Mira.",
+      "setup": []
+    },
+    {
+      "id": "parcel_dispatch_side_talk_post_wake_01",
+      "group": "parcel_dispatch",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Can you reach behind that shelf and rescue the fallen sleeve?",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest a quick visual check for an outgoing parcel shelf."
+        },
+        {
+          "to": "colleague",
+          "text": "Mira, let's sort the parcels on this bench together."
+        }
+      ]
+    },
+    {
+      "id": "parcel_dispatch_side_talk_post_wake_02",
+      "group": "parcel_dispatch",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Turn the bowl a little so I can pad the handle.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, give me a short checklist for packing a ceramic bowl."
+        },
+        {
+          "to": "colleague",
+          "text": "Mira, let's sort the parcels on this bench together."
+        }
+      ]
+    },
+    {
+      "id": "parcel_dispatch_side_talk_post_wake_03",
+      "group": "parcel_dispatch",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Mira, let's leave this seam alone until it stops lifting.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, describe what a securely closed carton seam looks like."
+        },
+        {
+          "to": "colleague",
+          "text": "Mira, let's sort the parcels on this bench together."
+        }
+      ]
+    },
+    {
+      "id": "parcel_dispatch_side_talk_post_wake_04",
+      "group": "parcel_dispatch",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Don't open that bundle yet; there are loose ones under your tray.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest a brief way to describe a shortage of padded envelopes."
+        },
+        {
+          "to": "colleague",
+          "text": "Mira, let's sort the parcels on this bench together."
+        }
+      ]
+    },
+    {
+      "id": "parcel_dispatch_side_talk_post_wake_05",
+      "group": "parcel_dispatch",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Mira, this dent was here before we put the strap on.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, explain what a crush indicator on a carton tells us."
+        },
+        {
+          "to": "colleague",
+          "text": "Mira, let's sort the parcels on this bench together."
+        }
+      ]
+    },
+    {
+      "id": "parcel_dispatch_side_talk_post_wake_06",
+      "group": "parcel_dispatch",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Could you pass the thick marker instead of the pencil?",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, help me phrase a generic fragile-item label."
+        },
+        {
+          "to": "colleague",
+          "text": "Mira, let's sort the parcels on this bench together."
+        }
+      ]
+    },
+    {
+      "id": "parcel_dispatch_side_talk_conversation_01",
+      "group": "parcel_dispatch",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Bring your end closer so the padding reaches both corners.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest brief spoken wording for a packing checklist for a pair of framed prints."
+        },
+        {
+          "to": "lamp",
+          "text": "Also explain how to protect each frame corner."
+        },
+        {
+          "to": "colleague",
+          "text": "Mira, let's sort the parcels on this bench together."
+        }
+      ]
+    },
+    {
+      "id": "parcel_dispatch_side_talk_conversation_02",
+      "group": "parcel_dispatch",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Mira, save those clean offcuts in the basket beside your knee.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, compare paper cushioning with reusable foam for these parcels."
+        },
+        {
+          "to": "lamp",
+          "text": "Focus on what can be reused here."
+        },
+        {
+          "to": "colleague",
+          "text": "Mira, let's sort the parcels on this bench together."
+        }
+      ]
+    },
+    {
+      "id": "parcel_dispatch_side_talk_conversation_03",
+      "group": "parcel_dispatch",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "The scale isn't level; lift your side for a second.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest an order for clearing the dispatch bench."
+        },
+        {
+          "to": "lamp",
+          "text": "In that suggested order, explain weighing before sealing."
+        },
+        {
+          "to": "colleague",
+          "text": "Mira, let's sort the parcels on this bench together."
+        }
+      ]
+    },
+    {
+      "id": "parcel_dispatch_side_talk_conversation_04",
+      "group": "parcel_dispatch",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "This card is upside down in your sample box.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest brief spoken wording for a neutral return-instructions card."
+        },
+        {
+          "to": "lamp",
+          "text": "Make the first sentence less formal."
+        },
+        {
+          "to": "colleague",
+          "text": "Mira, let's sort the parcels on this bench together."
+        }
+      ]
+    },
+    {
+      "id": "parcel_dispatch_side_talk_conversation_05",
+      "group": "parcel_dispatch",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Mira, leave that carton by your stool until we find its lid.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest a way to separate ready parcels from unfinished ones."
+        },
+        {
+          "to": "lamp",
+          "text": "Use locations instead of colored stickers."
+        },
+        {
+          "to": "colleague",
+          "text": "Mira, let's sort the parcels on this bench together."
+        }
+      ]
+    },
+    {
+      "id": "parcel_dispatch_side_talk_conversation_06",
+      "group": "parcel_dispatch",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Feel this crease with me; I think it is starting to split.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, describe a quick check for a reused shipping box."
+        },
+        {
+          "to": "lamp",
+          "text": "Include weakened folds."
+        },
+        {
+          "to": "colleague",
+          "text": "Mira, let's sort the parcels on this bench together."
+        }
+      ]
+    },
+    {
+      "id": "parcel_dispatch_wake_idle_01",
+      "group": "parcel_dispatch",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, explain why packing tape belongs beside the parcel bench.",
+      "setup": []
+    },
+    {
+      "id": "parcel_dispatch_wake_idle_02",
+      "group": "parcel_dispatch",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest a sensible order for sealing a small parcel batch.",
+      "setup": []
+    },
+    {
+      "id": "parcel_dispatch_wake_idle_03",
+      "group": "parcel_dispatch",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest brief spoken wording for a label that says the sleeve should stay dry.",
+      "setup": []
+    },
+    {
+      "id": "parcel_dispatch_wake_idle_04",
+      "group": "parcel_dispatch",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, briefly describe the checks that come before sealing a parcel.",
+      "setup": []
+    },
+    {
+      "id": "parcel_dispatch_wake_idle_05",
+      "group": "parcel_dispatch",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, what should I inspect before reusing a cardboard mailer?",
+      "setup": []
+    },
+    {
+      "id": "parcel_dispatch_wake_idle_06",
+      "group": "parcel_dispatch",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest a compact arrangement for empty mailing tubes.",
+      "setup": []
+    },
+    {
+      "id": "parcel_dispatch_wake_idle_07",
+      "group": "parcel_dispatch",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest a tidy layout for this packing bench.",
+      "setup": []
+    },
+    {
+      "id": "parcel_dispatch_wake_idle_08",
+      "group": "parcel_dispatch",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, turn this sentence into a polite unpacking instruction: lift from both sides.",
+      "setup": []
+    },
+    {
+      "id": "parcel_dispatch_wake_idle_09",
+      "group": "parcel_dispatch",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, describe a good storage spot for a postal scale.",
+      "setup": []
+    },
+    {
+      "id": "parcel_dispatch_wake_idle_10",
+      "group": "parcel_dispatch",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, help me describe a damaged carton without guessing what caused it.",
+      "setup": []
+    },
+    {
+      "id": "parcel_dispatch_followup_post_wake_01",
+      "group": "parcel_dispatch",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "post_wake",
+      "text": "Also say that the foam inserts should stay with it.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest brief spoken wording for a short note asking someone to keep the packaging for a return."
+        }
+      ]
+    },
+    {
+      "id": "parcel_dispatch_followup_post_wake_02",
+      "group": "parcel_dispatch",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "post_wake",
+      "text": "Which of those would protect the corners?",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, list the supplies for wrapping a framed print."
+        }
+      ]
+    },
+    {
+      "id": "parcel_dispatch_followup_post_wake_03",
+      "group": "parcel_dispatch",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "post_wake",
+      "text": "In your explanation, begin with putting away the blade.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, briefly describe the checks for closing the dispatch bench."
+        }
+      ]
+    },
+    {
+      "id": "parcel_dispatch_followup_conversation_04",
+      "group": "parcel_dispatch",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "conversation",
+      "text": "Then explain how to separate the trays without pulling on the rims.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest brief spoken wording for unpacking instructions for a nested set of trays."
+        },
+        {
+          "to": "lamp",
+          "text": "Describe removing the outer sleeve first."
+        }
+      ]
+    },
+    {
+      "id": "parcel_dispatch_followup_conversation_05",
+      "group": "parcel_dispatch",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "conversation",
+      "text": "Can the middle one say that it still needs a weight check?",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest labels for three stages of parcel preparation."
+        },
+        {
+          "to": "lamp",
+          "text": "Use short words that fit on a shelf edge."
+        }
+      ]
+    },
+    {
+      "id": "exhibit_installation_side_talk_idle_01",
+      "group": "exhibit_installation",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "Keep the lower edge against that pencil mark.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Jules, I'll guide this edge while you hold the panel."
+        }
+      ]
+    },
+    {
+      "id": "exhibit_installation_side_talk_idle_02",
+      "group": "exhibit_installation",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "Could you stand where the visitor would stand, Jules, and tell me whether this tilts?",
+      "setup": []
+    },
+    {
+      "id": "exhibit_installation_side_talk_idle_03",
+      "group": "exhibit_installation",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "The label on the plinth belongs to the piece behind you.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Jules, let's match your caption strips to these display pieces."
+        }
+      ]
+    },
+    {
+      "id": "exhibit_installation_side_talk_idle_04",
+      "group": "exhibit_installation",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "That reflection is from the work lamp, Jules; the print itself is fine.",
+      "setup": []
+    },
+    {
+      "id": "exhibit_installation_side_talk_idle_05",
+      "group": "exhibit_installation",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "Please catch the backing paper before it sticks to the floor.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Jules, I'm peeling this sheet while you hold the backing."
+        }
+      ]
+    },
+    {
+      "id": "exhibit_installation_side_talk_idle_06",
+      "group": "exhibit_installation",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "The empty bracket is deliberate, Jules; we haven't brought that panel over yet.",
+      "setup": []
+    },
+    {
+      "id": "exhibit_installation_side_talk_idle_07",
+      "group": "exhibit_installation",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "Your left corner needs to come toward me a tiny bit.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Jules, I'll watch the alignment while you shift that corner."
+        }
+      ]
+    },
+    {
+      "id": "exhibit_installation_side_talk_idle_08",
+      "group": "exhibit_installation",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "Let's put the tools on your cloth, Jules, so we can see what's missing.",
+      "setup": []
+    },
+    {
+      "id": "exhibit_installation_side_talk_post_wake_01",
+      "group": "exhibit_installation",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Let's put this panel down before we read anything else.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, briefly describe the checks for installing an indoor photo display."
+        },
+        {
+          "to": "colleague",
+          "text": "Jules, I'm back with you at the display wall."
+        }
+      ]
+    },
+    {
+      "id": "exhibit_installation_side_talk_post_wake_02",
+      "group": "exhibit_installation",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Is the spare strip under your drawing board?",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest wording for a display caption that is still being prepared."
+        },
+        {
+          "to": "colleague",
+          "text": "Jules, I'm back with you at the display wall."
+        }
+      ]
+    },
+    {
+      "id": "exhibit_installation_side_talk_post_wake_03",
+      "group": "exhibit_installation",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Jules, that hook is still loose; keep your hand beneath the frame.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, describe a visible sign that a display hook needs attention."
+        },
+        {
+          "to": "colleague",
+          "text": "Jules, I'm back with you at the display wall."
+        }
+      ]
+    },
+    {
+      "id": "exhibit_installation_side_talk_post_wake_04",
+      "group": "exhibit_installation",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Leave space above the title for the larger lettering.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest a brief welcome line for a community exhibit."
+        },
+        {
+          "to": "colleague",
+          "text": "Jules, I'm back with you at the display wall."
+        }
+      ]
+    },
+    {
+      "id": "exhibit_installation_side_talk_post_wake_05",
+      "group": "exhibit_installation",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Jules, I think you've got the credit strip in your hand.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, explain the difference between a caption and a credit line."
+        },
+        {
+          "to": "colleague",
+          "text": "Jules, I'm back with you at the display wall."
+        }
+      ]
+    },
+    {
+      "id": "exhibit_installation_side_talk_post_wake_06",
+      "group": "exhibit_installation",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Feed the slack toward me while I hold the cover open.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest a tidy cable route behind a display plinth."
+        },
+        {
+          "to": "colleague",
+          "text": "Jules, I'm back with you at the display wall."
+        }
+      ]
+    },
+    {
+      "id": "exhibit_installation_side_talk_conversation_01",
+      "group": "exhibit_installation",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Don't tighten your side yet; the rail needs to slide.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, briefly describe an exhibit installation sequence."
+        },
+        {
+          "to": "lamp",
+          "text": "In that suggested order, describe the lighting adjustment last."
+        },
+        {
+          "to": "colleague",
+          "text": "Jules, I'm back with you at the display wall."
+        }
+      ]
+    },
+    {
+      "id": "exhibit_installation_side_talk_conversation_02",
+      "group": "exhibit_installation",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Jules, move your tool case out of that route for a moment.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest brief spoken wording for a plain-language description of this display layout."
+        },
+        {
+          "to": "lamp",
+          "text": "Mention the open route down the center."
+        },
+        {
+          "to": "colleague",
+          "text": "Jules, I'm back with you at the display wall."
+        }
+      ]
+    },
+    {
+      "id": "exhibit_installation_side_talk_conversation_03",
+      "group": "exhibit_installation",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Test the clip on this scrap before it touches the good card.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, give me options for a temporary caption holder."
+        },
+        {
+          "to": "lamp",
+          "text": "Only include things we can remove cleanly."
+        },
+        {
+          "to": "colleague",
+          "text": "Jules, I'm back with you at the display wall."
+        }
+      ]
+    },
+    {
+      "id": "exhibit_installation_side_talk_conversation_04",
+      "group": "exhibit_installation",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "The line you're pointing at is from the old proof.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest a brief spoken introduction to an exhibit about looking closely."
+        },
+        {
+          "to": "lamp",
+          "text": "Keep the sentence about looking closely."
+        },
+        {
+          "to": "colleague",
+          "text": "Jules, I'm back with you at the display wall."
+        }
+      ]
+    },
+    {
+      "id": "exhibit_installation_side_talk_conversation_05",
+      "group": "exhibit_installation",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Jules, can you press on that corner while I check the wobble?",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, briefly describe a final inspection of these display stands."
+        },
+        {
+          "to": "lamp",
+          "text": "Include loose feet and exposed fasteners."
+        },
+        {
+          "to": "colleague",
+          "text": "Jules, I'm back with you at the display wall."
+        }
+      ]
+    },
+    {
+      "id": "exhibit_installation_side_talk_conversation_06",
+      "group": "exhibit_installation",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Let's swap the empty pedestals before we move the objects.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest an order for the three sections of an object display."
+        },
+        {
+          "to": "lamp",
+          "text": "In your suggested order, place the materials section before the finished objects."
+        },
+        {
+          "to": "colleague",
+          "text": "Jules, I'm back with you at the display wall."
+        }
+      ]
+    },
+    {
+      "id": "exhibit_installation_wake_idle_01",
+      "group": "exhibit_installation",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest how to describe a doorway panel with its caption missing.",
+      "setup": []
+    },
+    {
+      "id": "exhibit_installation_wake_idle_02",
+      "group": "exhibit_installation",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest a clear heading for the section about making methods.",
+      "setup": []
+    },
+    {
+      "id": "exhibit_installation_wake_idle_03",
+      "group": "exhibit_installation",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest brief spoken wording for a sign asking visitors to leave the display pieces in place.",
+      "setup": []
+    },
+    {
+      "id": "exhibit_installation_wake_idle_04",
+      "group": "exhibit_installation",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, briefly describe the purpose of a removable-adhesive test.",
+      "setup": []
+    },
+    {
+      "id": "exhibit_installation_wake_idle_05",
+      "group": "exhibit_installation",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, briefly explain a sensible order for installing a small exhibit.",
+      "setup": []
+    },
+    {
+      "id": "exhibit_installation_wake_idle_06",
+      "group": "exhibit_installation",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest how padded clamps could fit inside a tool box.",
+      "setup": []
+    },
+    {
+      "id": "exhibit_installation_wake_idle_07",
+      "group": "exhibit_installation",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, give me three alternatives to the heading Behind the Process.",
+      "setup": []
+    },
+    {
+      "id": "exhibit_installation_wake_idle_08",
+      "group": "exhibit_installation",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, explain how to describe an exhibit route without using left and right.",
+      "setup": []
+    },
+    {
+      "id": "exhibit_installation_wake_idle_09",
+      "group": "exhibit_installation",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, describe signs that a freestanding display panel is unstable.",
+      "setup": []
+    },
+    {
+      "id": "exhibit_installation_wake_idle_10",
+      "group": "exhibit_installation",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest brief spoken wording for a short closing notice for a temporary display.",
+      "setup": []
+    },
+    {
+      "id": "exhibit_installation_followup_post_wake_01",
+      "group": "exhibit_installation",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "post_wake",
+      "text": "Make it clear that the rough edges are intentional.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest brief spoken wording for a caption explaining that these are practice models."
+        }
+      ]
+    },
+    {
+      "id": "exhibit_installation_followup_post_wake_02",
+      "group": "exhibit_installation",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "post_wake",
+      "text": "Also discuss looking at the labels from a seated position.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, list the steps for checking our display before opening."
+        }
+      ]
+    },
+    {
+      "id": "exhibit_installation_followup_post_wake_03",
+      "group": "exhibit_installation",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "post_wake",
+      "text": "Give me something quieter and less celebratory.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest a title for a wall of material samples."
+        }
+      ]
+    },
+    {
+      "id": "exhibit_installation_followup_conversation_04",
+      "group": "exhibit_installation",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "conversation",
+      "text": "Can you keep that tone but lose the rhetorical question?",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest brief spoken wording for an introduction to a small exhibit of everyday objects."
+        },
+        {
+          "to": "lamp",
+          "text": "Make it welcoming to someone who knows nothing about the topic."
+        }
+      ]
+    },
+    {
+      "id": "exhibit_installation_followup_conversation_05",
+      "group": "exhibit_installation",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "conversation",
+      "text": "Where would you place the tool sample in that sequence?",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest a display sequence from raw material to finished piece."
+        },
+        {
+          "to": "lamp",
+          "text": "Include the failed attempt as its own stage."
+        }
+      ]
+    },
+    {
+      "id": "audio_postproduction_side_talk_idle_01",
+      "group": "audio_postproduction",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "That click is in the recording, not your keyboard.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Rowan, let's check the click you heard in your edit."
+        }
+      ]
+    },
+    {
+      "id": "audio_postproduction_side_talk_idle_02",
+      "group": "audio_postproduction",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "Could you stop at the breath before the last sentence, Rowan?",
+      "setup": []
+    },
+    {
+      "id": "audio_postproduction_side_talk_idle_03",
+      "group": "audio_postproduction",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "I was reading the line about the lamp aloud for your take.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Rowan, you asked whether that line was part of the narration."
+        }
+      ]
+    },
+    {
+      "id": "audio_postproduction_side_talk_idle_04",
+      "group": "audio_postproduction",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "The room tone under your cursor has a chair scrape in it, Rowan.",
+      "setup": []
+    },
+    {
+      "id": "audio_postproduction_side_talk_idle_05",
+      "group": "audio_postproduction",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "Keep the quiet version; the louder one sounds pinched.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Rowan, I'm comparing the two versions you just showed me."
+        }
+      ]
+    },
+    {
+      "id": "audio_postproduction_side_talk_idle_06",
+      "group": "audio_postproduction",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "Let's listen to your transition once without watching the waveform, Rowan.",
+      "setup": []
+    },
+    {
+      "id": "audio_postproduction_side_talk_idle_07",
+      "group": "audio_postproduction",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "The phrase in this script is lamb roast, with a b at the end.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Rowan, you asked what the actor was supposed to say in that line."
+        }
+      ]
+    },
+    {
+      "id": "audio_postproduction_side_talk_idle_08",
+      "group": "audio_postproduction",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "Your headphones are plugged into the monitor output, Rowan.",
+      "setup": []
+    },
+    {
+      "id": "audio_postproduction_side_talk_post_wake_01",
+      "group": "audio_postproduction",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Don't trim that breath yet; it helps the sentence land.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest a brief way to describe a narration ending that feels untidy."
+        },
+        {
+          "to": "colleague",
+          "text": "Rowan, let's look at your audio edit together."
+        }
+      ]
+    },
+    {
+      "id": "audio_postproduction_side_talk_post_wake_02",
+      "group": "audio_postproduction",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "The take you've selected is the one with the door noise.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest a neutral filename pattern for alternate audio takes."
+        },
+        {
+          "to": "colleague",
+          "text": "Rowan, let's look at your audio edit together."
+        }
+      ]
+    },
+    {
+      "id": "audio_postproduction_side_talk_post_wake_03",
+      "group": "audio_postproduction",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Rowan, could you check your output folder before starting another export?",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, briefly describe the checks for exporting a spoken-word clip."
+        },
+        {
+          "to": "colleague",
+          "text": "Rowan, let's look at your audio edit together."
+        }
+      ]
+    },
+    {
+      "id": "audio_postproduction_side_talk_post_wake_04",
+      "group": "audio_postproduction",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Pull your fade a little earlier so that consonant survives.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, explain what a crossfade does between two voice clips."
+        },
+        {
+          "to": "colleague",
+          "text": "Rowan, let's look at your audio edit together."
+        }
+      ]
+    },
+    {
+      "id": "audio_postproduction_side_talk_post_wake_05",
+      "group": "audio_postproduction",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Rowan, try the last line again when you're ready.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest brief spoken wording for a short note asking for a slower pickup read."
+        },
+        {
+          "to": "colleague",
+          "text": "Rowan, let's look at your audio edit together."
+        }
+      ]
+    },
+    {
+      "id": "audio_postproduction_side_talk_post_wake_06",
+      "group": "audio_postproduction",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Let's stop looping that section; our ears need a reset.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, explain why a break can help when reviewing a voice edit."
+        },
+        {
+          "to": "colleague",
+          "text": "Rowan, let's look at your audio edit together."
+        }
+      ]
+    },
+    {
+      "id": "audio_postproduction_side_talk_conversation_01",
+      "group": "audio_postproduction",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "That stumble is my read, so don't spend ages repairing it.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest categories for feedback on a narration revision."
+        },
+        {
+          "to": "lamp",
+          "text": "Describe performance feedback separately from editing feedback."
+        },
+        {
+          "to": "colleague",
+          "text": "Rowan, let's look at your audio edit together."
+        }
+      ]
+    },
+    {
+      "id": "audio_postproduction_side_talk_conversation_02",
+      "group": "audio_postproduction",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Rowan, can you hear the final word clearly on your side?",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest a checklist for evaluating a voice edit."
+        },
+        {
+          "to": "lamp",
+          "text": "Explain intelligibility before loudness."
+        },
+        {
+          "to": "colleague",
+          "text": "Rowan, let's look at your audio edit together."
+        }
+      ]
+    },
+    {
+      "id": "audio_postproduction_side_talk_conversation_03",
+      "group": "audio_postproduction",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Leave a bit more of your room tone before that entrance.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, explain why a cut might sound abrupt even without a click."
+        },
+        {
+          "to": "lamp",
+          "text": "Keep the explanation practical."
+        },
+        {
+          "to": "colleague",
+          "text": "Rowan, let's look at your audio edit together."
+        }
+      ]
+    },
+    {
+      "id": "audio_postproduction_side_talk_conversation_04",
+      "group": "audio_postproduction",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Yours has the long ending; play from the marker you placed.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest brief spoken wording for an export handoff note."
+        },
+        {
+          "to": "lamp",
+          "text": "Mention that these versions have different endings."
+        },
+        {
+          "to": "colleague",
+          "text": "Rowan, let's look at your audio edit together."
+        }
+      ]
+    },
+    {
+      "id": "audio_postproduction_side_talk_conversation_05",
+      "group": "audio_postproduction",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Rowan, lower the page so it doesn't rustle beside your microphone.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest a short spoken direction for a narration pickup."
+        },
+        {
+          "to": "lamp",
+          "text": "Keep each direction about one change."
+        },
+        {
+          "to": "colleague",
+          "text": "Rowan, let's look at your audio edit together."
+        }
+      ]
+    },
+    {
+      "id": "audio_postproduction_side_talk_conversation_06",
+      "group": "audio_postproduction",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "The word you highlighted sounds like sleeve to me.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest ways to mark uncertain words in a transcript."
+        },
+        {
+          "to": "lamp",
+          "text": "Use a convention that survives plain text."
+        },
+        {
+          "to": "colleague",
+          "text": "Rowan, let's look at your audio edit together."
+        }
+      ]
+    },
+    {
+      "id": "audio_postproduction_wake_idle_01",
+      "group": "audio_postproduction",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest wording to describe a narration take with a clean opening.",
+      "setup": []
+    },
+    {
+      "id": "audio_postproduction_wake_idle_02",
+      "group": "audio_postproduction",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, explain what room tone is used for in an edit.",
+      "setup": []
+    },
+    {
+      "id": "audio_postproduction_wake_idle_03",
+      "group": "audio_postproduction",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, help me word a request for one more sentence of narration.",
+      "setup": []
+    },
+    {
+      "id": "audio_postproduction_wake_idle_04",
+      "group": "audio_postproduction",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest one focus for a short audio editing pass.",
+      "setup": []
+    },
+    {
+      "id": "audio_postproduction_wake_idle_05",
+      "group": "audio_postproduction",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, list checks to make before exporting a mono voice clip.",
+      "setup": []
+    },
+    {
+      "id": "audio_postproduction_wake_idle_06",
+      "group": "audio_postproduction",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest brief spoken wording for a short description for a clip about repairing a wooden toy.",
+      "setup": []
+    },
+    {
+      "id": "audio_postproduction_wake_idle_07",
+      "group": "audio_postproduction",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest a concise spoken intro to a clip about repairing a toy.",
+      "setup": []
+    },
+    {
+      "id": "audio_postproduction_wake_idle_08",
+      "group": "audio_postproduction",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, explain why alternate narration endings need distinct names.",
+      "setup": []
+    },
+    {
+      "id": "audio_postproduction_wake_idle_09",
+      "group": "audio_postproduction",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, explain the difference between a fade-in and a crossfade.",
+      "setup": []
+    },
+    {
+      "id": "audio_postproduction_wake_idle_10",
+      "group": "audio_postproduction",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, describe the effect of a pause after a reveal.",
+      "setup": []
+    },
+    {
+      "id": "audio_postproduction_followup_post_wake_01",
+      "group": "audio_postproduction",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "post_wake",
+      "text": "Suggest wording that asks for more space before the final word.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest brief spoken wording for a pickup request for a line that was spoken too quickly."
+        }
+      ]
+    },
+    {
+      "id": "audio_postproduction_followup_post_wake_02",
+      "group": "audio_postproduction",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "post_wake",
+      "text": "Which of those can I check just by listening?",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, list a few things that can make a voice edit sound choppy."
+        }
+      ]
+    },
+    {
+      "id": "audio_postproduction_followup_post_wake_03",
+      "group": "audio_postproduction",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "post_wake",
+      "text": "Include a place for whether the ending is short or long.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest a consistent way to name alternate narration takes."
+        }
+      ]
+    },
+    {
+      "id": "audio_postproduction_followup_conversation_04",
+      "group": "audio_postproduction",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "conversation",
+      "text": "Also say that the pauses are intentional.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest brief spoken wording for a handoff note for a spoken-word edit."
+        },
+        {
+          "to": "lamp",
+          "text": "Mention that background music has been left out."
+        }
+      ]
+    },
+    {
+      "id": "audio_postproduction_followup_conversation_05",
+      "group": "audio_postproduction",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "conversation",
+      "text": "Also describe a last pass with the screen turned away.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, help me outline a final listening pass."
+        },
+        {
+          "to": "lamp",
+          "text": "Discuss distracting noises before stylistic choices."
+        }
+      ]
+    },
+    {
+      "id": "interface_review_side_talk_idle_01",
+      "group": "interface_review",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "The button is there; it just disappears against that background.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Dev, let's look together at the button on your screen."
+        }
+      ]
+    },
+    {
+      "id": "interface_review_side_talk_idle_02",
+      "group": "interface_review",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "Can you drag your window wider, Dev, so I can see the entire label?",
+      "setup": []
+    },
+    {
+      "id": "interface_review_side_talk_idle_03",
+      "group": "interface_review",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "I expected that arrow to go back to the list.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Dev, I'm trying the navigation in your mockup."
+        }
+      ]
+    },
+    {
+      "id": "interface_review_side_talk_idle_04",
+      "group": "interface_review",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "That tiny lamp icon is only a placeholder, Dev.",
+      "setup": []
+    },
+    {
+      "id": "interface_review_side_talk_idle_05",
+      "group": "interface_review",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "The message should stay long enough for someone to read it.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Dev, I'm reading the message while you show the transition."
+        }
+      ]
+    },
+    {
+      "id": "interface_review_side_talk_idle_06",
+      "group": "interface_review",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "Let's try your version with the keyboard first, Dev.",
+      "setup": []
+    },
+    {
+      "id": "interface_review_side_talk_idle_07",
+      "group": "interface_review",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "I clicked outside the dialog by accident and lost the draft.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Dev, I'll describe what happened when I tried your dialog."
+        }
+      ]
+    },
+    {
+      "id": "interface_review_side_talk_idle_08",
+      "group": "interface_review",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "The empty state in your mockup feels like an error, Dev.",
+      "setup": []
+    },
+    {
+      "id": "interface_review_side_talk_post_wake_01",
+      "group": "interface_review",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Keep your cursor there; that's the state I'm talking about.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, help me phrase a useful message for an empty search result."
+        },
+        {
+          "to": "colleague",
+          "text": "Dev, let's review the screen you're sharing."
+        }
+      ]
+    },
+    {
+      "id": "interface_review_side_talk_post_wake_02",
+      "group": "interface_review",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Can you open the collapsed section on your copy?",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, list a few checks for reviewing a settings screen."
+        },
+        {
+          "to": "colleague",
+          "text": "Dev, let's review the screen you're sharing."
+        }
+      ]
+    },
+    {
+      "id": "interface_review_side_talk_post_wake_03",
+      "group": "interface_review",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Dev, that second click brought the item back twice.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest a quick way to evaluate an undo interaction."
+        },
+        {
+          "to": "colleague",
+          "text": "Dev, let's review the screen you're sharing."
+        }
+      ]
+    },
+    {
+      "id": "interface_review_side_talk_post_wake_04",
+      "group": "interface_review",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Your hint disappears as soon as I type.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, explain the difference between a label and a placeholder."
+        },
+        {
+          "to": "colleague",
+          "text": "Dev, let's review the screen you're sharing."
+        }
+      ]
+    },
+    {
+      "id": "interface_review_side_talk_post_wake_05",
+      "group": "interface_review",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Dev, the destructive button needs more breathing room in this layout.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest a short title for an unsaved-changes dialog."
+        },
+        {
+          "to": "colleague",
+          "text": "Dev, let's review the screen you're sharing."
+        }
+      ]
+    },
+    {
+      "id": "interface_review_side_talk_post_wake_06",
+      "group": "interface_review",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Pause your animation so we can look at the overlap.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, describe why a loading indicator overlapping a heading is confusing."
+        },
+        {
+          "to": "colleague",
+          "text": "Dev, let's review the screen you're sharing."
+        }
+      ]
+    },
+    {
+      "id": "interface_review_side_talk_conversation_01",
+      "group": "interface_review",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "This is the state your screenshot should show.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest brief spoken wording for a plain-language error for an unavailable attachment."
+        },
+        {
+          "to": "lamp",
+          "text": "Avoid blaming the person using the app."
+        },
+        {
+          "to": "colleague",
+          "text": "Dev, let's review the screen you're sharing."
+        }
+      ]
+    },
+    {
+      "id": "interface_review_side_talk_conversation_02",
+      "group": "interface_review",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Dev, move your theme controls up one section.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest a way to group the settings in this prototype."
+        },
+        {
+          "to": "lamp",
+          "text": "In that suggested grouping, discuss appearance separately from notifications."
+        },
+        {
+          "to": "colleague",
+          "text": "Dev, let's review the screen you're sharing."
+        }
+      ]
+    },
+    {
+      "id": "interface_review_side_talk_conversation_03",
+      "group": "interface_review",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "I can't tell which control your tab key just reached.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest brief spoken wording for a keyboard review checklist."
+        },
+        {
+          "to": "lamp",
+          "text": "Include a visible focus indicator."
+        },
+        {
+          "to": "colleague",
+          "text": "Dev, let's review the screen you're sharing."
+        }
+      ]
+    },
+    {
+      "id": "interface_review_side_talk_conversation_04",
+      "group": "interface_review",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Your undo banner covers the next row.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, compare a confirmation dialog with an undo option for removing a draft."
+        },
+        {
+          "to": "lamp",
+          "text": "Keep the example about a local draft."
+        },
+        {
+          "to": "colleague",
+          "text": "Dev, let's review the screen you're sharing."
+        }
+      ]
+    },
+    {
+      "id": "interface_review_side_talk_conversation_05",
+      "group": "interface_review",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Dev, clear only your date filter so we can see the difference.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, propose labels for a filter that can be cleared."
+        },
+        {
+          "to": "lamp",
+          "text": "Use familiar verbs."
+        },
+        {
+          "to": "colleague",
+          "text": "Dev, let's review the screen you're sharing."
+        }
+      ]
+    },
+    {
+      "id": "interface_review_side_talk_conversation_06",
+      "group": "interface_review",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Don't explain the shortcut yet; let me try finding it.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, outline a usability session for a simple file picker."
+        },
+        {
+          "to": "lamp",
+          "text": "Make the first task about locating a recent file."
+        },
+        {
+          "to": "colleague",
+          "text": "Dev, let's review the screen you're sharing."
+        }
+      ]
+    },
+    {
+      "id": "interface_review_wake_idle_01",
+      "group": "interface_review",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest a concise label for showing archived items.",
+      "setup": []
+    },
+    {
+      "id": "interface_review_wake_idle_02",
+      "group": "interface_review",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest spoken wording for an error that offers a next step.",
+      "setup": []
+    },
+    {
+      "id": "interface_review_wake_idle_03",
+      "group": "interface_review",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, help me describe a bug where the menu opens off screen.",
+      "setup": []
+    },
+    {
+      "id": "interface_review_wake_idle_04",
+      "group": "interface_review",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, list things to inspect when a dialog is hard to read.",
+      "setup": []
+    },
+    {
+      "id": "interface_review_wake_idle_05",
+      "group": "interface_review",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, explain what a narrow window can reveal about a screen layout.",
+      "setup": []
+    },
+    {
+      "id": "interface_review_wake_idle_06",
+      "group": "interface_review",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, explain what keyboard focus means in plain language.",
+      "setup": []
+    },
+    {
+      "id": "interface_review_wake_idle_07",
+      "group": "interface_review",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest brief spoken wording for a task for testing the search field with no results.",
+      "setup": []
+    },
+    {
+      "id": "interface_review_wake_idle_08",
+      "group": "interface_review",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, give me alternatives to the button label Proceed.",
+      "setup": []
+    },
+    {
+      "id": "interface_review_wake_idle_09",
+      "group": "interface_review",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest brief spoken wording for a hint for an optional description field.",
+      "setup": []
+    },
+    {
+      "id": "interface_review_wake_idle_10",
+      "group": "interface_review",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, describe what makes a disabled control understandable.",
+      "setup": []
+    },
+    {
+      "id": "interface_review_followup_post_wake_01",
+      "group": "interface_review",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "post_wake",
+      "text": "Suggest a next step that doesn't promise recovery.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest brief spoken wording for a message for a file that could not be opened."
+        }
+      ]
+    },
+    {
+      "id": "interface_review_followup_post_wake_02",
+      "group": "interface_review",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "post_wake",
+      "text": "Make the options sound less technical.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest labels for a control that reveals extra filters."
+        }
+      ]
+    },
+    {
+      "id": "interface_review_followup_post_wake_03",
+      "group": "interface_review",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "post_wake",
+      "text": "Mention that it happens before I can select an item.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, help me describe a menu that closes when I move toward it."
+        }
+      ]
+    },
+    {
+      "id": "interface_review_followup_conversation_04",
+      "group": "interface_review",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "conversation",
+      "text": "Then include a query with several similarly named results.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, outline a short review of a search interface."
+        },
+        {
+          "to": "lamp",
+          "text": "Describe the test case with no search matches first."
+        }
+      ]
+    },
+    {
+      "id": "interface_review_followup_conversation_05",
+      "group": "interface_review",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "conversation",
+      "text": "Can you shorten it while keeping that distinction?",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest brief spoken wording for a confirmation message for clearing a draft."
+        },
+        {
+          "to": "lamp",
+          "text": "Say that the saved version will stay available."
+        }
+      ]
+    },
+    {
+      "id": "equipment_checkout_side_talk_idle_01",
+      "group": "equipment_checkout",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "That adapter belongs in the pouch with the wide strap.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Cleo, let's match the loose adapters to your equipment pouches."
+        }
+      ]
+    },
+    {
+      "id": "equipment_checkout_side_talk_idle_02",
+      "group": "equipment_checkout",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "Can you hold your scanner steady while I turn the label, Cleo?",
+      "setup": []
+    },
+    {
+      "id": "equipment_checkout_side_talk_idle_03",
+      "group": "equipment_checkout",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "There's an empty slot here, but the tool is on your trolley.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Cleo, I'm checking this shelf against the items on your trolley."
+        }
+      ]
+    },
+    {
+      "id": "equipment_checkout_side_talk_idle_04",
+      "group": "equipment_checkout",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "The clamp under your elbow is the spare one, Cleo.",
+      "setup": []
+    },
+    {
+      "id": "equipment_checkout_side_talk_idle_05",
+      "group": "equipment_checkout",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "The desk lamp has a loose shade, so put it in the repair tray.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Cleo, I'll show you which light fixture needs attention."
+        }
+      ]
+    },
+    {
+      "id": "equipment_checkout_side_talk_idle_06",
+      "group": "equipment_checkout",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "Let's coil your long cable separately so it doesn't tangle with these, Cleo.",
+      "setup": []
+    },
+    {
+      "id": "equipment_checkout_side_talk_idle_07",
+      "group": "equipment_checkout",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "I found the missing foot in the bottom of your case.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Cleo, you asked me to check the bottom of your case."
+        }
+      ]
+    },
+    {
+      "id": "equipment_checkout_side_talk_idle_08",
+      "group": "equipment_checkout",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "That sticker is covering the release catch, Cleo.",
+      "setup": []
+    },
+    {
+      "id": "equipment_checkout_side_talk_post_wake_01",
+      "group": "equipment_checkout",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Close your case gently; the loose pin can slide out.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest wording to describe an equipment case with a worn latch."
+        },
+        {
+          "to": "colleague",
+          "text": "Cleo, I'm checking the equipment shelf with you."
+        }
+      ]
+    },
+    {
+      "id": "equipment_checkout_side_talk_post_wake_02",
+      "group": "equipment_checkout",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Count the bits in your holder before we close it.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest a checklist for returning shared tools."
+        },
+        {
+          "to": "colleague",
+          "text": "Cleo, I'm checking the equipment shelf with you."
+        }
+      ]
+    },
+    {
+      "id": "equipment_checkout_side_talk_post_wake_03",
+      "group": "equipment_checkout",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Cleo, leave that empty pouch out so we remember to search it.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest one thing to inspect on a shared equipment shelf."
+        },
+        {
+          "to": "colleague",
+          "text": "Cleo, I'm checking the equipment shelf with you."
+        }
+      ]
+    },
+    {
+      "id": "equipment_checkout_side_talk_post_wake_04",
+      "group": "equipment_checkout",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Hold up your connector so I can compare the ends.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, explain how to describe a cable without relying on its color."
+        },
+        {
+          "to": "colleague",
+          "text": "Cleo, I'm checking the equipment shelf with you."
+        }
+      ]
+    },
+    {
+      "id": "equipment_checkout_side_talk_post_wake_05",
+      "group": "equipment_checkout",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Cleo, the part you're looking for is still attached to the stand.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest brief spoken wording for a short missing-part tag."
+        },
+        {
+          "to": "colleague",
+          "text": "Cleo, I'm checking the equipment shelf with you."
+        }
+      ]
+    },
+    {
+      "id": "equipment_checkout_side_talk_post_wake_06",
+      "group": "equipment_checkout",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Use the loose tie by your hand for this bundle.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, explain how reusable ties help keep equipment cables tidy."
+        },
+        {
+          "to": "colleague",
+          "text": "Cleo, I'm checking the equipment shelf with you."
+        }
+      ]
+    },
+    {
+      "id": "equipment_checkout_side_talk_conversation_01",
+      "group": "equipment_checkout",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Yours still has dust in the hinge; leave it open here.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, briefly describe the checks for returned equipment."
+        },
+        {
+          "to": "lamp",
+          "text": "Discuss cleaning separately from checking the contents."
+        },
+        {
+          "to": "colleague",
+          "text": "Cleo, I'm checking the equipment shelf with you."
+        }
+      ]
+    },
+    {
+      "id": "equipment_checkout_side_talk_conversation_02",
+      "group": "equipment_checkout",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Cleo, move your spare handles into this bin.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest a naming scheme for the storage bins."
+        },
+        {
+          "to": "lamp",
+          "text": "Use the type of tool rather than the borrower."
+        },
+        {
+          "to": "colleague",
+          "text": "Cleo, I'm checking the equipment shelf with you."
+        }
+      ]
+    },
+    {
+      "id": "equipment_checkout_side_talk_conversation_03",
+      "group": "equipment_checkout",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Check the side pocket on your bag before we tag it.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest brief spoken wording for a note explaining that a case is incomplete."
+        },
+        {
+          "to": "lamp",
+          "text": "Mention the absent mounting plate."
+        },
+        {
+          "to": "colleague",
+          "text": "Cleo, I'm checking the equipment shelf with you."
+        }
+      ]
+    },
+    {
+      "id": "equipment_checkout_side_talk_conversation_04",
+      "group": "equipment_checkout",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Show me the frayed section you're holding.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, list visible signs of wear on a carrying strap."
+        },
+        {
+          "to": "lamp",
+          "text": "Describe only signs of wear that we can see."
+        },
+        {
+          "to": "colleague",
+          "text": "Cleo, I'm checking the equipment shelf with you."
+        }
+      ]
+    },
+    {
+      "id": "equipment_checkout_side_talk_conversation_05",
+      "group": "equipment_checkout",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Cleo, put yours on the lower trolley for now.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest an approach to counting equipment on a shelf."
+        },
+        {
+          "to": "lamp",
+          "text": "Explain why returned items should stay separate until they are checked."
+        },
+        {
+          "to": "colleague",
+          "text": "Cleo, I'm checking the equipment shelf with you."
+        }
+      ]
+    },
+    {
+      "id": "equipment_checkout_side_talk_conversation_06",
+      "group": "equipment_checkout",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Hold your arm of the stand while I fasten the loop.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, phrase an instruction for storing a folding stand."
+        },
+        {
+          "to": "lamp",
+          "text": "Mention securing the loose arm."
+        },
+        {
+          "to": "colleague",
+          "text": "Cleo, I'm checking the equipment shelf with you."
+        }
+      ]
+    },
+    {
+      "id": "equipment_checkout_wake_idle_01",
+      "group": "equipment_checkout",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest a short description of a tripod with no mounting plate.",
+      "setup": []
+    },
+    {
+      "id": "equipment_checkout_wake_idle_02",
+      "group": "equipment_checkout",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, briefly describe the checks for checking a returned tool kit.",
+      "setup": []
+    },
+    {
+      "id": "equipment_checkout_wake_idle_03",
+      "group": "equipment_checkout",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest a clear label for equipment awaiting inspection.",
+      "setup": []
+    },
+    {
+      "id": "equipment_checkout_wake_idle_04",
+      "group": "equipment_checkout",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, help me describe this case as incomplete without calling it broken.",
+      "setup": []
+    },
+    {
+      "id": "equipment_checkout_wake_idle_05",
+      "group": "equipment_checkout",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, describe a useful way to inspect a spare-parts tray.",
+      "setup": []
+    },
+    {
+      "id": "equipment_checkout_wake_idle_06",
+      "group": "equipment_checkout",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, list ways to label similar cables so they are easier to tell apart.",
+      "setup": []
+    },
+    {
+      "id": "equipment_checkout_wake_idle_07",
+      "group": "equipment_checkout",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest brief spoken wording for a short instruction for returning accessories with a borrowed item.",
+      "setup": []
+    },
+    {
+      "id": "equipment_checkout_wake_idle_08",
+      "group": "equipment_checkout",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest a clear description of loose equipment-drawer dividers.",
+      "setup": []
+    },
+    {
+      "id": "equipment_checkout_wake_idle_09",
+      "group": "equipment_checkout",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, describe a way to group tools by storage location.",
+      "setup": []
+    },
+    {
+      "id": "equipment_checkout_wake_idle_10",
+      "group": "equipment_checkout",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, give me a concise heading for the shelf of ready-to-use equipment.",
+      "setup": []
+    },
+    {
+      "id": "equipment_checkout_followup_post_wake_01",
+      "group": "equipment_checkout",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "post_wake",
+      "text": "Also say that the remaining pieces have been checked.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest brief spoken wording for a tag for a kit missing its extension handle."
+        }
+      ]
+    },
+    {
+      "id": "equipment_checkout_followup_post_wake_02",
+      "group": "equipment_checkout",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "post_wake",
+      "text": "Include checking that its carrying strap is attached.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, briefly describe the return checks for a portable stand."
+        }
+      ]
+    },
+    {
+      "id": "equipment_checkout_followup_post_wake_03",
+      "group": "equipment_checkout",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "post_wake",
+      "text": "Where should removable accessories go?",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest categories for a shared equipment inventory."
+        }
+      ]
+    },
+    {
+      "id": "equipment_checkout_followup_conversation_04",
+      "group": "equipment_checkout",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "conversation",
+      "text": "Also suggest a sentence about putting unidentified cables in the sorting tray.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, help me word a notice about keeping cables with their kits."
+        },
+        {
+          "to": "lamp",
+          "text": "Make it friendly and brief."
+        }
+      ]
+    },
+    {
+      "id": "equipment_checkout_followup_conversation_05",
+      "group": "equipment_checkout",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "conversation",
+      "text": "What should come immediately after comparing it with the contents card?",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, outline a process for checking an equipment case back in."
+        },
+        {
+          "to": "lamp",
+          "text": "Explain opening the case on a clear bench first."
+        }
+      ]
+    },
+    {
+      "id": "community_workshop_side_talk_idle_01",
+      "group": "community_workshop",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "I think the messy activity should happen before we hand out the clean folders.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Nina, let's work out the order of the activities on your plan."
+        }
+      ]
+    },
+    {
+      "id": "community_workshop_side_talk_idle_02",
+      "group": "community_workshop",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "Can you leave an empty chair at your table for someone arriving late, Nina?",
+      "setup": []
+    },
+    {
+      "id": "community_workshop_side_talk_idle_03",
+      "group": "community_workshop",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "The sign-up sheet is a sample; please don't fill it with real names.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Nina, I'm showing you a pretend sign-up sheet for this workshop."
+        }
+      ]
+    },
+    {
+      "id": "community_workshop_side_talk_idle_04",
+      "group": "community_workshop",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "Your entrance arrow points behind the curtain, Nina.",
+      "setup": []
+    },
+    {
+      "id": "community_workshop_side_talk_idle_05",
+      "group": "community_workshop",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "The lamp by the door can stay off while we check the daylight.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Nina, let's assess the light at the entrance together."
+        }
+      ]
+    },
+    {
+      "id": "community_workshop_side_talk_idle_06",
+      "group": "community_workshop",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "Let's put the spare materials where your helpers can reach them, Nina.",
+      "setup": []
+    },
+    {
+      "id": "community_workshop_side_talk_idle_07",
+      "group": "community_workshop",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "This session needs a quiet corner as well as the big worktable.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Nina, I'm comparing your room plan with the activities we want to offer."
+        }
+      ]
+    },
+    {
+      "id": "community_workshop_side_talk_idle_08",
+      "group": "community_workshop",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "That box under your seat is for finished projects, Nina.",
+      "setup": []
+    },
+    {
+      "id": "community_workshop_side_talk_post_wake_01",
+      "group": "community_workshop",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Can your table hold the long strips without bending them?",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, help me outline a beginner workshop for making paper mobiles."
+        },
+        {
+          "to": "colleague",
+          "text": "Nina, let's work through the workshop plan on your paper."
+        }
+      ]
+    },
+    {
+      "id": "community_workshop_side_talk_post_wake_02",
+      "group": "community_workshop",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Let's read your handwritten version before choosing one.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest brief spoken wording for a welcome note for a drop-in creative session."
+        },
+        {
+          "to": "colleague",
+          "text": "Nina, let's work through the workshop plan on your paper."
+        }
+      ]
+    },
+    {
+      "id": "community_workshop_side_talk_post_wake_03",
+      "group": "community_workshop",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Nina, this tub is yours to sort; I'll take the other one.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest a quick inspection for workshop supply tubs."
+        },
+        {
+          "to": "colleague",
+          "text": "Nina, let's work through the workshop plan on your paper."
+        }
+      ]
+    },
+    {
+      "id": "community_workshop_side_talk_post_wake_04",
+      "group": "community_workshop",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Turn your sign toward the entrance so I can judge the size.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest a concise sign for the materials station."
+        },
+        {
+          "to": "colleague",
+          "text": "Nina, let's work through the workshop plan on your paper."
+        }
+      ]
+    },
+    {
+      "id": "community_workshop_side_talk_post_wake_05",
+      "group": "community_workshop",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Nina, leave your chair there while we test the aisle.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, briefly describe the tasks for setting up a shared craft room."
+        },
+        {
+          "to": "colleague",
+          "text": "Nina, let's work through the workshop plan on your paper."
+        }
+      ]
+    },
+    {
+      "id": "community_workshop_side_talk_post_wake_06",
+      "group": "community_workshop",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "The sample on your page looks too polished for a first attempt.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, help me phrase a note that beginners are welcome."
+        },
+        {
+          "to": "colleague",
+          "text": "Nina, let's work through the workshop plan on your paper."
+        }
+      ]
+    },
+    {
+      "id": "community_workshop_side_talk_conversation_01",
+      "group": "community_workshop",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Could you try the fold with me as if we'd just arrived?",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, propose a gentle opening activity for a paper workshop."
+        },
+        {
+          "to": "lamp",
+          "text": "Avoid asking anyone to speak to the whole room."
+        },
+        {
+          "to": "colleague",
+          "text": "Nina, let's work through the workshop plan on your paper."
+        }
+      ]
+    },
+    {
+      "id": "community_workshop_side_talk_conversation_02",
+      "group": "community_workshop",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Nina, keep your scissors in the shared tray so we can count them.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, briefly name supplies for making hanging paper shapes."
+        },
+        {
+          "to": "lamp",
+          "text": "Discuss shared tools separately from individual materials."
+        },
+        {
+          "to": "colleague",
+          "text": "Nina, let's work through the workshop plan on your paper."
+        }
+      ]
+    },
+    {
+      "id": "community_workshop_side_talk_conversation_03",
+      "group": "community_workshop",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Let's test how long your example actually takes.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest where a break could fit in a long creative session."
+        },
+        {
+          "to": "lamp",
+          "text": "Suggest a break after the first completed piece."
+        },
+        {
+          "to": "colleague",
+          "text": "Nina, let's work through the workshop plan on your paper."
+        }
+      ]
+    },
+    {
+      "id": "community_workshop_side_talk_conversation_04",
+      "group": "community_workshop",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "The doorway you're pointing at leads to storage.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest brief spoken wording for a simple route description from the entrance to the workshop room."
+        },
+        {
+          "to": "lamp",
+          "text": "Use landmarks rather than room numbers."
+        },
+        {
+          "to": "colleague",
+          "text": "Nina, let's work through the workshop plan on your paper."
+        }
+      ]
+    },
+    {
+      "id": "community_workshop_side_talk_conversation_05",
+      "group": "community_workshop",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Nina, your sample board already shows enough options.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest options for letting people choose an activity."
+        },
+        {
+          "to": "lamp",
+          "text": "Keep the choices manageable for a small table."
+        },
+        {
+          "to": "colleague",
+          "text": "Nina, let's work through the workshop plan on your paper."
+        }
+      ]
+    },
+    {
+      "id": "community_workshop_side_talk_conversation_06",
+      "group": "community_workshop",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Save your larger scraps in this shallow box.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, outline the cleanup at the end of a drop-in session."
+        },
+        {
+          "to": "lamp",
+          "text": "Describe sorting reusable scraps before general tidying."
+        },
+        {
+          "to": "colleague",
+          "text": "Nina, let's work through the workshop plan on your paper."
+        }
+      ]
+    },
+    {
+      "id": "community_workshop_wake_idle_01",
+      "group": "community_workshop",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest brief spoken wording for a short invitation to a paper-folding workshop.",
+      "setup": []
+    },
+    {
+      "id": "community_workshop_wake_idle_02",
+      "group": "community_workshop",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, give me a setup checklist for a drop-in creative table.",
+      "setup": []
+    },
+    {
+      "id": "community_workshop_wake_idle_03",
+      "group": "community_workshop",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest a friendly heading for a sign about sharing scissors.",
+      "setup": []
+    },
+    {
+      "id": "community_workshop_wake_idle_04",
+      "group": "community_workshop",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, help me describe the session without promising everyone a finished piece.",
+      "setup": []
+    },
+    {
+      "id": "community_workshop_wake_idle_05",
+      "group": "community_workshop",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, describe a workshop table layout that allows seated work.",
+      "setup": []
+    },
+    {
+      "id": "community_workshop_wake_idle_06",
+      "group": "community_workshop",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, list a few quiet warm-up activities using paper.",
+      "setup": []
+    },
+    {
+      "id": "community_workshop_wake_idle_07",
+      "group": "community_workshop",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, explain what makes a workshop direction sign easy to follow.",
+      "setup": []
+    },
+    {
+      "id": "community_workshop_wake_idle_08",
+      "group": "community_workshop",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest a way to explain that people can join halfway through.",
+      "setup": []
+    },
+    {
+      "id": "community_workshop_wake_idle_09",
+      "group": "community_workshop",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest brief spoken wording about sharing paper-workshop materials.",
+      "setup": []
+    },
+    {
+      "id": "community_workshop_wake_idle_10",
+      "group": "community_workshop",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest brief spoken wording for a closing announcement that gives people time to pack up.",
+      "setup": []
+    },
+    {
+      "id": "community_workshop_followup_post_wake_01",
+      "group": "community_workshop",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "post_wake",
+      "text": "Also say that it's fine to unfold a mistake and try again.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest brief spoken wording for a welcome for people trying paper folding for the first time."
+        }
+      ]
+    },
+    {
+      "id": "community_workshop_followup_post_wake_02",
+      "group": "community_workshop",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "post_wake",
+      "text": "Make one of them suitable for someone who wants to work quietly.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest three stations for a small creative workshop."
+        }
+      ]
+    },
+    {
+      "id": "community_workshop_followup_post_wake_03",
+      "group": "community_workshop",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "post_wake",
+      "text": "Describe returning shared tools before stacking chairs.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest brief spoken wording for a cleanup checklist for a shared activity room."
+        }
+      ]
+    },
+    {
+      "id": "community_workshop_followup_conversation_04",
+      "group": "community_workshop",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "conversation",
+      "text": "Can the final activity be something people can stop at any point?",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, outline a relaxed schedule for a ninety-minute paper workshop."
+        },
+        {
+          "to": "lamp",
+          "text": "Leave an optional pause in the middle."
+        }
+      ]
+    },
+    {
+      "id": "community_workshop_followup_conversation_05",
+      "group": "community_workshop",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "conversation",
+      "text": "Then say that a helper can show them the first fold.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, help me explain how to join a session that has already started."
+        },
+        {
+          "to": "lamp",
+          "text": "Suggest wording that directs new arrivals to the sample table first."
+        }
+      ]
+    },
+    {
+      "id": "copyediting_side_talk_idle_01",
+      "group": "copyediting",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "This paragraph makes more sense before the example.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Owen, let's check the order of the paragraphs in your proof."
+        }
+      ]
+    },
+    {
+      "id": "copyediting_side_talk_idle_02",
+      "group": "copyediting",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "Can you mark the repeated word on your copy, Owen?",
+      "setup": []
+    },
+    {
+      "id": "copyediting_side_talk_idle_03",
+      "group": "copyediting",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "I'm dictating the caption to you: a lamp beside an open book.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Owen, I'm going to dictate the picture caption to you now."
+        }
+      ]
+    },
+    {
+      "id": "copyediting_side_talk_idle_04",
+      "group": "copyediting",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "The dash in your heading looks much longer than the others, Owen.",
+      "setup": []
+    },
+    {
+      "id": "copyediting_side_talk_idle_05",
+      "group": "copyediting",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "The sentence about lamp oil is part of the quotation.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Owen, you're asking whether that phrase belongs to the quoted passage."
+        }
+      ]
+    },
+    {
+      "id": "copyediting_side_talk_idle_06",
+      "group": "copyediting",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "Let's leave your pencil mark until we've checked the source, Owen.",
+      "setup": []
+    },
+    {
+      "id": "copyediting_side_talk_idle_07",
+      "group": "copyediting",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "Lamp's suggested title doesn't fit the paragraph on your proof.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Owen, let's compare that suggested heading with your proof."
+        }
+      ]
+    },
+    {
+      "id": "copyediting_side_talk_idle_08",
+      "group": "copyediting",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "Your correction changes who is doing the action, Owen.",
+      "setup": []
+    },
+    {
+      "id": "copyediting_side_talk_post_wake_01",
+      "group": "copyediting",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "I like your opening better than the shortened version.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest a concise description of a hand-built shelf."
+        },
+        {
+          "to": "colleague",
+          "text": "Owen, let's compare the wording on your proof."
+        }
+      ]
+    },
+    {
+      "id": "copyediting_side_talk_post_wake_02",
+      "group": "copyediting",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Can you circle the note marker on your proof?",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, explain the difference between a footnote and an endnote."
+        },
+        {
+          "to": "colleague",
+          "text": "Owen, let's compare the wording on your proof."
+        }
+      ]
+    },
+    {
+      "id": "copyediting_side_talk_post_wake_03",
+      "group": "copyediting",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Owen, the heading on your page still says assembly notes.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest a plain heading for instructions on assembling a stool."
+        },
+        {
+          "to": "colleague",
+          "text": "Owen, let's compare the wording on your proof."
+        }
+      ]
+    },
+    {
+      "id": "copyediting_side_talk_post_wake_04",
+      "group": "copyediting",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "You caught that repetition before I did.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, describe how a repeated phrase can weaken an introduction."
+        },
+        {
+          "to": "colleague",
+          "text": "Owen, let's compare the wording on your proof."
+        }
+      ]
+    },
+    {
+      "id": "copyediting_side_talk_post_wake_05",
+      "group": "copyediting",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Owen, leave room in your margin for the reply.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest brief spoken wording for a polite query about a missing illustration reference."
+        },
+        {
+          "to": "colleague",
+          "text": "Owen, let's compare the wording on your proof."
+        }
+      ]
+    },
+    {
+      "id": "copyediting_side_talk_post_wake_06",
+      "group": "copyediting",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "The arrow you're tracing points to the cover instead.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, help me phrase a caption for a diagram of a book hinge."
+        },
+        {
+          "to": "colleague",
+          "text": "Owen, let's compare the wording on your proof."
+        }
+      ]
+    },
+    {
+      "id": "copyediting_side_talk_conversation_01",
+      "group": "copyediting",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Fold your sample the way that sentence says and see if it works.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, say an active-voice version of this instruction: the tab is folded inward."
+        },
+        {
+          "to": "lamp",
+          "text": "Keep the reference to the tab."
+        },
+        {
+          "to": "colleague",
+          "text": "Owen, let's compare the wording on your proof."
+        }
+      ]
+    },
+    {
+      "id": "copyediting_side_talk_conversation_02",
+      "group": "copyediting",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Owen, your paragraph break lands in the middle of the drying step.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest ways to divide a long paragraph about restoring a chair."
+        },
+        {
+          "to": "lamp",
+          "text": "Keep the sequence of actions intact."
+        },
+        {
+          "to": "colleague",
+          "text": "Owen, let's compare the wording on your proof."
+        }
+      ]
+    },
+    {
+      "id": "copyediting_side_talk_conversation_03",
+      "group": "copyediting",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "The word you crossed out is the only one that names the tool.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest a less formal spoken introduction about a wooden handle."
+        },
+        {
+          "to": "lamp",
+          "text": "Keep the concrete example about the wooden handle."
+        },
+        {
+          "to": "colleague",
+          "text": "Owen, let's compare the wording on your proof."
+        }
+      ]
+    },
+    {
+      "id": "copyediting_side_talk_conversation_04",
+      "group": "copyediting",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Your pencil tick is against the old title.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, list checks for a booklet's contents page."
+        },
+        {
+          "to": "lamp",
+          "text": "Include headings that have changed during editing."
+        },
+        {
+          "to": "colleague",
+          "text": "Owen, let's compare the wording on your proof."
+        }
+      ]
+    },
+    {
+      "id": "copyediting_side_talk_conversation_05",
+      "group": "copyediting",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Owen, we can move your explanation into the paragraph above.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, help me distinguish a caption from the surrounding body text."
+        },
+        {
+          "to": "lamp",
+          "text": "Describe the purpose of each."
+        },
+        {
+          "to": "colleague",
+          "text": "Owen, let's compare the wording on your proof."
+        }
+      ]
+    },
+    {
+      "id": "copyediting_side_talk_conversation_06",
+      "group": "copyediting",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Choose one style for your marked copy so we can compare consistently.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest brief spoken wording for an editorial note about inconsistent spelling."
+        },
+        {
+          "to": "lamp",
+          "text": "Avoid deciding which variant is correct."
+        },
+        {
+          "to": "colleague",
+          "text": "Owen, let's compare the wording on your proof."
+        }
+      ]
+    },
+    {
+      "id": "copyediting_wake_idle_01",
+      "group": "copyediting",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest spoken wording for an instruction that starts with the action.",
+      "setup": []
+    },
+    {
+      "id": "copyediting_wake_idle_02",
+      "group": "copyediting",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest a clearer heading for a section about bookbinding tools.",
+      "setup": []
+    },
+    {
+      "id": "copyediting_wake_idle_03",
+      "group": "copyediting",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, explain what a dangling modifier is using a workshop example.",
+      "setup": []
+    },
+    {
+      "id": "copyediting_wake_idle_04",
+      "group": "copyediting",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, explain why figure references need checking after pagination.",
+      "setup": []
+    },
+    {
+      "id": "copyediting_wake_idle_05",
+      "group": "copyediting",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest a two-sentence caption for a drawing of a book hinge.",
+      "setup": []
+    },
+    {
+      "id": "copyediting_wake_idle_06",
+      "group": "copyediting",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest brief spoken wording for a neutral query about an unexplained abbreviation.",
+      "setup": []
+    },
+    {
+      "id": "copyediting_wake_idle_07",
+      "group": "copyediting",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest an alternative to the phrase as previously aforementioned.",
+      "setup": []
+    },
+    {
+      "id": "copyediting_wake_idle_08",
+      "group": "copyediting",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, list checks for the final proof of a small instruction booklet.",
+      "setup": []
+    },
+    {
+      "id": "copyediting_wake_idle_09",
+      "group": "copyediting",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, help me describe a diagram without relying on its position on the page.",
+      "setup": []
+    },
+    {
+      "id": "copyediting_wake_idle_10",
+      "group": "copyediting",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, briefly describe a final editorial pass through an instruction booklet.",
+      "setup": []
+    },
+    {
+      "id": "copyediting_followup_post_wake_01",
+      "group": "copyediting",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "post_wake",
+      "text": "Make it sound like a check rather than a complaint.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest brief spoken wording for a query asking whether a photograph needs a credit line."
+        }
+      ]
+    },
+    {
+      "id": "copyediting_followup_post_wake_02",
+      "group": "copyediting",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "post_wake",
+      "text": "Keep the detail about the worn handle.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest spoken caption wording that names a tool before describing its worn handle."
+        }
+      ]
+    },
+    {
+      "id": "copyediting_followup_post_wake_03",
+      "group": "copyediting",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "post_wake",
+      "text": "Which one would help if the paragraphs are already short?",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, list ways to make assembly instructions easier to scan."
+        }
+      ]
+    },
+    {
+      "id": "copyediting_followup_conversation_04",
+      "group": "copyediting",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "conversation",
+      "text": "Also describe where preferred spellings would fit in that suggested style sheet.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, help me outline a style sheet for a booklet about woodwork."
+        },
+        {
+          "to": "lamp",
+          "text": "Include a section for tool names."
+        }
+      ]
+    },
+    {
+      "id": "copyediting_followup_conversation_05",
+      "group": "copyediting",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "conversation",
+      "text": "Which would help someone who knows the word but wants the relevant page?",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, explain the difference between a glossary and an index."
+        },
+        {
+          "to": "lamp",
+          "text": "Use the example of a practical handbook."
+        }
+      ]
+    },
+    {
+      "id": "plant_propagation_side_talk_idle_01",
+      "group": "plant_propagation",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "This cutting is leaning because its label is pushing against it.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Priya, let's look closely at the tilted cutting in your tray."
+        }
+      ]
+    },
+    {
+      "id": "plant_propagation_side_talk_idle_02",
+      "group": "plant_propagation",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "Can you hold your pot over the tray while I brush off the loose soil, Priya?",
+      "setup": []
+    },
+    {
+      "id": "plant_propagation_side_talk_idle_03",
+      "group": "plant_propagation",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "The lamp above these plants is on the other shelf.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Priya, I'll show you which light goes over these plants."
+        }
+      ]
+    },
+    {
+      "id": "plant_propagation_side_talk_idle_04",
+      "group": "plant_propagation",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "The leaf under your hand has a crease, not a hole, Priya.",
+      "setup": []
+    },
+    {
+      "id": "plant_propagation_side_talk_idle_05",
+      "group": "plant_propagation",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "Let's keep the unrooted cuttings on your side for now.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Priya, let's separate your rooted and unrooted cuttings together."
+        }
+      ]
+    },
+    {
+      "id": "plant_propagation_side_talk_idle_06",
+      "group": "plant_propagation",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "Your pencil will write on the dry label better than mine, Priya.",
+      "setup": []
+    },
+    {
+      "id": "plant_propagation_side_talk_idle_07",
+      "group": "plant_propagation",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "That jar has a crack near the rim; use the spare one.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Priya, I'm looking at the rim of the jar you're holding."
+        }
+      ]
+    },
+    {
+      "id": "plant_propagation_side_talk_idle_08",
+      "group": "plant_propagation",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "The damp patch is from your watering can, Priya, not the plant.",
+      "setup": []
+    },
+    {
+      "id": "plant_propagation_side_talk_post_wake_01",
+      "group": "plant_propagation",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Lift your tray from underneath; the edge bends.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest a visual check for a tray of new plant cuttings."
+        },
+        {
+          "to": "colleague",
+          "text": "Priya, let's check the cuttings on your tray."
+        }
+      ]
+    },
+    {
+      "id": "plant_propagation_side_talk_post_wake_02",
+      "group": "plant_propagation",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Do you remember which of your cuttings came from the trailing plant?",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest fields for a simple plant-cutting log."
+        },
+        {
+          "to": "colleague",
+          "text": "Priya, let's check the cuttings on your tray."
+        }
+      ]
+    },
+    {
+      "id": "plant_propagation_side_talk_post_wake_03",
+      "group": "plant_propagation",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Priya, tip your saucer toward this empty bowl.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, describe what to look for while a plant tray drains."
+        },
+        {
+          "to": "colleague",
+          "text": "Priya, let's check the cuttings on your tray."
+        }
+      ]
+    },
+    {
+      "id": "plant_propagation_side_talk_post_wake_04",
+      "group": "plant_propagation",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "The bump you're pointing at is the one I marked.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, explain what a node is on a stem cutting."
+        },
+        {
+          "to": "colleague",
+          "text": "Priya, let's check the cuttings on your tray."
+        }
+      ]
+    },
+    {
+      "id": "plant_propagation_side_talk_post_wake_05",
+      "group": "plant_propagation",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Priya, put your label at the front where it won't shade the leaves.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest brief spoken wording for a label saying that a tray contains new cuttings."
+        },
+        {
+          "to": "colleague",
+          "text": "Priya, let's check the cuttings on your tray."
+        }
+      ]
+    },
+    {
+      "id": "plant_propagation_side_talk_post_wake_06",
+      "group": "plant_propagation",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "I can see a pale tip through the side of your jar.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest categories for describing root development."
+        },
+        {
+          "to": "colleague",
+          "text": "Priya, let's check the cuttings on your tray."
+        }
+      ]
+    },
+    {
+      "id": "plant_propagation_side_talk_conversation_01",
+      "group": "plant_propagation",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Your water sample has a cloudy patch near the surface.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, propose a log for comparing two propagation methods."
+        },
+        {
+          "to": "lamp",
+          "text": "Use observations rather than success scores."
+        },
+        {
+          "to": "colleague",
+          "text": "Priya, let's check the cuttings on your tray."
+        }
+      ]
+    },
+    {
+      "id": "plant_propagation_side_talk_conversation_02",
+      "group": "plant_propagation",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Priya, yours still feels heavy, so let's inspect it first.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest brief spoken wording for a care handoff for the cuttings on this shelf."
+        },
+        {
+          "to": "lamp",
+          "text": "Include checking the trays before adding water."
+        },
+        {
+          "to": "colleague",
+          "text": "Priya, let's check the cuttings on your tray."
+        }
+      ]
+    },
+    {
+      "id": "plant_propagation_side_talk_conversation_03",
+      "group": "plant_propagation",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "The label you're holding belongs to the square pot.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest a system for keeping plant labels with their pots."
+        },
+        {
+          "to": "lamp",
+          "text": "Avoid relying only on color."
+        },
+        {
+          "to": "colleague",
+          "text": "Priya, let's check the cuttings on your tray."
+        }
+      ]
+    },
+    {
+      "id": "plant_propagation_side_talk_conversation_04",
+      "group": "plant_propagation",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Turn your jar slowly so I can see the other side.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, explain how to describe a cutting's condition consistently."
+        },
+        {
+          "to": "lamp",
+          "text": "Keep leaf condition separate from root observations."
+        },
+        {
+          "to": "colleague",
+          "text": "Priya, let's check the cuttings on your tray."
+        }
+      ]
+    },
+    {
+      "id": "plant_propagation_side_talk_conversation_05",
+      "group": "plant_propagation",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Priya, slide your finished tray back so I can wipe this puddle.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest brief spoken wording for a checklist for clearing the propagation bench."
+        },
+        {
+          "to": "lamp",
+          "text": "In your explanation, cover returning the labeled pots before wiping the surface."
+        },
+        {
+          "to": "colleague",
+          "text": "Priya, let's check the cuttings on your tray."
+        }
+      ]
+    },
+    {
+      "id": "plant_propagation_side_talk_conversation_06",
+      "group": "plant_propagation",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Hold your card behind the stem so it shows up.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, describe a simple photo-log layout for these cuttings."
+        },
+        {
+          "to": "lamp",
+          "text": "Explain why the camera angle should stay consistent."
+        },
+        {
+          "to": "colleague",
+          "text": "Priya, let's check the cuttings on your tray."
+        }
+      ]
+    },
+    {
+      "id": "plant_propagation_wake_idle_01",
+      "group": "plant_propagation",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest a short description of a tray of fresh stem cuttings.",
+      "setup": []
+    },
+    {
+      "id": "plant_propagation_wake_idle_02",
+      "group": "plant_propagation",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest a few observation headings for a propagation notebook.",
+      "setup": []
+    },
+    {
+      "id": "plant_propagation_wake_idle_03",
+      "group": "plant_propagation",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, explain the difference between a node and an internode.",
+      "setup": []
+    },
+    {
+      "id": "plant_propagation_wake_idle_04",
+      "group": "plant_propagation",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, describe how new roots might appear through a clear jar.",
+      "setup": []
+    },
+    {
+      "id": "plant_propagation_wake_idle_05",
+      "group": "plant_propagation",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest brief spoken wording for a label asking people to leave the plant markers in place.",
+      "setup": []
+    },
+    {
+      "id": "plant_propagation_wake_idle_06",
+      "group": "plant_propagation",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, help me describe a leaf that is curled at the edge.",
+      "setup": []
+    },
+    {
+      "id": "plant_propagation_wake_idle_07",
+      "group": "plant_propagation",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, list what to record when moving a cutting into a pot.",
+      "setup": []
+    },
+    {
+      "id": "plant_propagation_wake_idle_08",
+      "group": "plant_propagation",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest a tidy naming scheme for plant progress photos.",
+      "setup": []
+    },
+    {
+      "id": "plant_propagation_wake_idle_09",
+      "group": "plant_propagation",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest wording for a comparison of how quickly two plant trays dried.",
+      "setup": []
+    },
+    {
+      "id": "plant_propagation_wake_idle_10",
+      "group": "plant_propagation",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest a brief spoken handoff for a shelf of young plants.",
+      "setup": []
+    },
+    {
+      "id": "plant_propagation_followup_post_wake_01",
+      "group": "plant_propagation",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "post_wake",
+      "text": "Also describe how to include water clarity in that suggested template.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, describe a simple template for observing new cuttings."
+        }
+      ]
+    },
+    {
+      "id": "plant_propagation_followup_post_wake_02",
+      "group": "plant_propagation",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "post_wake",
+      "text": "Use full words rather than abbreviations.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest labels for separating rooted and unrooted cuttings."
+        }
+      ]
+    },
+    {
+      "id": "plant_propagation_followup_post_wake_03",
+      "group": "plant_propagation",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "post_wake",
+      "text": "Mention that most are clustered on one side.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, help me describe the roots visible in a glass jar."
+        }
+      ]
+    },
+    {
+      "id": "plant_propagation_followup_conversation_04",
+      "group": "plant_propagation",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "conversation",
+      "text": "Also suggest a sentence about noticing fallen leaves.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest brief spoken wording for a handoff note for a tray of young plants."
+        },
+        {
+          "to": "lamp",
+          "text": "Start by saying that the labels must stay with the pots."
+        }
+      ]
+    },
+    {
+      "id": "plant_propagation_followup_conversation_05",
+      "group": "plant_propagation",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "conversation",
+      "text": "Explain why the pot label should appear in each shot.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, outline a weekly plant photo log."
+        },
+        {
+          "to": "lamp",
+          "text": "Describe the benefit of consistent framing between pictures."
+        }
+      ]
+    },
+    {
+      "id": "tabletop_prototype_side_talk_idle_01",
+      "group": "tabletop_prototype",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "Your pawn is covering the path marker.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Theo, I'm trying to see the path beneath your game piece."
+        }
+      ]
+    },
+    {
+      "id": "tabletop_prototype_side_talk_idle_02",
+      "group": "tabletop_prototype",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "Can you deal the test cards face down this time, Theo?",
+      "setup": []
+    },
+    {
+      "id": "tabletop_prototype_side_talk_idle_03",
+      "group": "tabletop_prototype",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "The rule on your card contradicts the example we just played.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Theo, let's compare your rule card with the example we just tried."
+        }
+      ]
+    },
+    {
+      "id": "tabletop_prototype_side_talk_idle_04",
+      "group": "tabletop_prototype",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "That lamp token is scenery, Theo; it doesn't take a turn.",
+      "setup": []
+    },
+    {
+      "id": "tabletop_prototype_side_talk_idle_05",
+      "group": "tabletop_prototype",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "You can keep your score sheet blank while we test the movement.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Theo, this test with you is only about how the pieces move."
+        }
+      ]
+    },
+    {
+      "id": "tabletop_prototype_side_talk_idle_06",
+      "group": "tabletop_prototype",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "Let's move your discard pile farther from the unused cards, Theo.",
+      "setup": []
+    },
+    {
+      "id": "tabletop_prototype_side_talk_idle_07",
+      "group": "tabletop_prototype",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "I said ramp tile, the sloping piece next to your hand.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Theo, you asked which of those two tiles I was referring to."
+        }
+      ]
+    },
+    {
+      "id": "tabletop_prototype_side_talk_idle_08",
+      "group": "tabletop_prototype",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "The notch on your tile should line up with this edge, Theo.",
+      "setup": []
+    },
+    {
+      "id": "tabletop_prototype_side_talk_post_wake_01",
+      "group": "tabletop_prototype",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Take one from your stack so we can see how it feels.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, help me phrase a rule for drawing a replacement card."
+        },
+        {
+          "to": "colleague",
+          "text": "Theo, let's try the game pieces on your board."
+        }
+      ]
+    },
+    {
+      "id": "tabletop_prototype_side_talk_post_wake_02",
+      "group": "tabletop_prototype",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Your divider is still inside the lid.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest how to explain a missing divider in game setup instructions."
+        },
+        {
+          "to": "colleague",
+          "text": "Theo, let's try the game pieces on your board."
+        }
+      ]
+    },
+    {
+      "id": "tabletop_prototype_side_talk_post_wake_03",
+      "group": "tabletop_prototype",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Theo, let's point to your supply tray whenever we explain it.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest a shorter name for the shared supply area."
+        },
+        {
+          "to": "colleague",
+          "text": "Theo, let's try the game pieces on your board."
+        }
+      ]
+    },
+    {
+      "id": "tabletop_prototype_side_talk_post_wake_04",
+      "group": "tabletop_prototype",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "You've already moved this round, but I haven't.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, explain the difference between a round and a turn in game rules."
+        },
+        {
+          "to": "colleague",
+          "text": "Theo, let's try the game pieces on your board."
+        }
+      ]
+    },
+    {
+      "id": "tabletop_prototype_side_talk_post_wake_05",
+      "group": "tabletop_prototype",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Theo, don't worry about the bend in your card; we're replacing those.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest a short spoken explanation that the game pieces are prototypes."
+        },
+        {
+          "to": "colleague",
+          "text": "Theo, let's try the game pieces on your board."
+        }
+      ]
+    },
+    {
+      "id": "tabletop_prototype_side_talk_post_wake_06",
+      "group": "tabletop_prototype",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Keep the empty pile there while we try your idea.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest a rule question about an empty draw pile."
+        },
+        {
+          "to": "colleague",
+          "text": "Theo, let's try the game pieces on your board."
+        }
+      ]
+    },
+    {
+      "id": "tabletop_prototype_side_talk_conversation_01",
+      "group": "tabletop_prototype",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Put your pawn back so we can test the blocked route.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest spoken wording for a rule about moving through occupied spaces."
+        },
+        {
+          "to": "lamp",
+          "text": "Make clear that passing through differs from stopping."
+        },
+        {
+          "to": "colleague",
+          "text": "Theo, let's try the game pieces on your board."
+        }
+      ]
+    },
+    {
+      "id": "tabletop_prototype_side_talk_conversation_02",
+      "group": "tabletop_prototype",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Theo, the piece in your hand is part of the starting row.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, outline the setup steps for our tile game."
+        },
+        {
+          "to": "lamp",
+          "text": "Describe placing the shared tiles before the individual pieces."
+        },
+        {
+          "to": "colleague",
+          "text": "Theo, let's try the game pieces on your board."
+        }
+      ]
+    },
+    {
+      "id": "tabletop_prototype_side_talk_conversation_03",
+      "group": "tabletop_prototype",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Your example calls this a marker, but the card calls it a token.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest ways to make a rule example easier to follow."
+        },
+        {
+          "to": "lamp",
+          "text": "Use the same names for pieces as the rule text."
+        },
+        {
+          "to": "colleague",
+          "text": "Theo, let's try the game pieces on your board."
+        }
+      ]
+    },
+    {
+      "id": "tabletop_prototype_side_talk_conversation_04",
+      "group": "tabletop_prototype",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Let's leave your tied pieces where they are for the photo.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, help me describe a tie-break procedure in plain language."
+        },
+        {
+          "to": "lamp",
+          "text": "Avoid adding an extra scoring step."
+        },
+        {
+          "to": "colleague",
+          "text": "Theo, let's try the game pieces on your board."
+        }
+      ]
+    },
+    {
+      "id": "tabletop_prototype_side_talk_conversation_05",
+      "group": "tabletop_prototype",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Theo, don't explain your move yet; I want to see if I can follow it.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest brief spoken wording for questions for a short prototype playtest."
+        },
+        {
+          "to": "lamp",
+          "text": "Suggest a question about confusing moments before a question about enjoyment."
+        },
+        {
+          "to": "colleague",
+          "text": "Theo, let's try the game pieces on your board."
+        }
+      ]
+    },
+    {
+      "id": "tabletop_prototype_side_talk_conversation_06",
+      "group": "tabletop_prototype",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Keep your last card visible until we've both finished.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, briefly explain the difference between ending a round and ending a game."
+        },
+        {
+          "to": "lamp",
+          "text": "Separate finishing the round from counting the result."
+        },
+        {
+          "to": "colleague",
+          "text": "Theo, let's try the game pieces on your board."
+        }
+      ]
+    },
+    {
+      "id": "tabletop_prototype_wake_idle_01",
+      "group": "tabletop_prototype",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, explain how a picture of the starting tiles could clarify game setup.",
+      "setup": []
+    },
+    {
+      "id": "tabletop_prototype_wake_idle_02",
+      "group": "tabletop_prototype",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, help me name the pile of cards that have been used.",
+      "setup": []
+    },
+    {
+      "id": "tabletop_prototype_wake_idle_03",
+      "group": "tabletop_prototype",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest a clear way to say a player may pass.",
+      "setup": []
+    },
+    {
+      "id": "tabletop_prototype_wake_idle_04",
+      "group": "tabletop_prototype",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest brief spoken wording for a rule explaining that a token can occupy only one space.",
+      "setup": []
+    },
+    {
+      "id": "tabletop_prototype_wake_idle_05",
+      "group": "tabletop_prototype",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, briefly describe the checks for resetting the prototype between playtests.",
+      "setup": []
+    },
+    {
+      "id": "tabletop_prototype_wake_idle_06",
+      "group": "tabletop_prototype",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, help me distinguish a mandatory action from an optional one in this rule.",
+      "setup": []
+    },
+    {
+      "id": "tabletop_prototype_wake_idle_07",
+      "group": "tabletop_prototype",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, list a few questions to ask after testing a new card game.",
+      "setup": []
+    },
+    {
+      "id": "tabletop_prototype_wake_idle_08",
+      "group": "tabletop_prototype",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest a quick method for checking a game's prototype pieces.",
+      "setup": []
+    },
+    {
+      "id": "tabletop_prototype_wake_idle_09",
+      "group": "tabletop_prototype",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, explain how to use an example without introducing a new rule.",
+      "setup": []
+    },
+    {
+      "id": "tabletop_prototype_wake_idle_10",
+      "group": "tabletop_prototype",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest categories for discussing unresolved game rules after a playtest.",
+      "setup": []
+    },
+    {
+      "id": "tabletop_prototype_followup_post_wake_01",
+      "group": "tabletop_prototype",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "post_wake",
+      "text": "Specify that it happens at the end of the turn.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest brief spoken wording for a rule for returning a used token to the supply."
+        }
+      ]
+    },
+    {
+      "id": "tabletop_prototype_followup_post_wake_02",
+      "group": "tabletop_prototype",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "post_wake",
+      "text": "Describe setup separately from actions during play.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest headings for a one-page game reference."
+        }
+      ]
+    },
+    {
+      "id": "tabletop_prototype_followup_post_wake_03",
+      "group": "tabletop_prototype",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "post_wake",
+      "text": "Make it clear what happens to the card afterward.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, help me describe a card that can be used only once."
+        }
+      ]
+    },
+    {
+      "id": "tabletop_prototype_followup_conversation_04",
+      "group": "tabletop_prototype",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "conversation",
+      "text": "Explain what to do when there isn't a legal place for it.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, outline a turn for a simple tile-placement game."
+        },
+        {
+          "to": "lamp",
+          "text": "Explain the tile-drawing step first."
+        }
+      ]
+    },
+    {
+      "id": "tabletop_prototype_followup_conversation_05",
+      "group": "tabletop_prototype",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "conversation",
+      "text": "How could that question invite an explanation in their own words?",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest brief spoken wording for a playtest question about whether players understood the objective."
+        },
+        {
+          "to": "lamp",
+          "text": "Avoid a yes-or-no answer."
+        }
+      ]
+    },
+    {
+      "id": "archive_digitization_side_talk_idle_01",
+      "group": "archive_digitization",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "The blank side needs a scan too, so the sequence stays clear.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Ada, let's decide how your scan sequence should handle this reverse side."
+        }
+      ]
+    },
+    {
+      "id": "archive_digitization_side_talk_idle_02",
+      "group": "archive_digitization",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "Could you support the folder while I slide this sheet out, Ada?",
+      "setup": []
+    },
+    {
+      "id": "archive_digitization_side_talk_idle_03",
+      "group": "archive_digitization",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "That shadow comes from the lamp arm over your scanner.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Ada, I'm looking at the shadow in your scan preview."
+        }
+      ]
+    },
+    {
+      "id": "archive_digitization_side_talk_idle_04",
+      "group": "archive_digitization",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "The faint mark on your preview is on the paper itself, Ada.",
+      "setup": []
+    },
+    {
+      "id": "archive_digitization_side_talk_idle_05",
+      "group": "archive_digitization",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "Keep the loose insert with the envelope it came in.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Ada, let's sort the loose inserts beside your scanner together."
+        }
+      ]
+    },
+    {
+      "id": "archive_digitization_side_talk_idle_06",
+      "group": "archive_digitization",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "Let's rotate your preview before we decide the page is crooked, Ada.",
+      "setup": []
+    },
+    {
+      "id": "archive_digitization_side_talk_idle_07",
+      "group": "archive_digitization",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "I said laminate sample, the glossy scrap beside your ruler.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Ada, you asked which sample beside your ruler I meant."
+        }
+      ]
+    },
+    {
+      "id": "archive_digitization_side_talk_idle_08",
+      "group": "archive_digitization",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "Your scanner lid is resting on the folded edge, Ada.",
+      "setup": []
+    },
+    {
+      "id": "archive_digitization_side_talk_post_wake_01",
+      "group": "archive_digitization",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Check that your first page isn't stuck to the cover.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, briefly describe the checks for digitizing a sample booklet."
+        },
+        {
+          "to": "colleague",
+          "text": "Ada, let's check the material at your scanning station."
+        }
+      ]
+    },
+    {
+      "id": "archive_digitization_side_talk_post_wake_02",
+      "group": "archive_digitization",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Your last file has the back before the front.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest a filename pattern for a set of scanned instruction cards."
+        },
+        {
+          "to": "colleague",
+          "text": "Ada, let's check the material at your scanning station."
+        }
+      ]
+    },
+    {
+      "id": "archive_digitization_side_talk_post_wake_03",
+      "group": "archive_digitization",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Ada, the letters in your preview are readable even though the search failed.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, explain the difference between scanning and text recognition."
+        },
+        {
+          "to": "colleague",
+          "text": "Ada, let's check the material at your scanning station."
+        }
+      ]
+    },
+    {
+      "id": "archive_digitization_side_talk_post_wake_04",
+      "group": "archive_digitization",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Let's flatten your corner gently under this clean card.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, explain why a folded corner might justify another scan."
+        },
+        {
+          "to": "colleague",
+          "text": "Ada, let's check the material at your scanning station."
+        }
+      ]
+    },
+    {
+      "id": "archive_digitization_side_talk_post_wake_05",
+      "group": "archive_digitization",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Ada, put your unsorted folders on the empty shelf.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest brief spoken wording for a label for items waiting to be scanned."
+        },
+        {
+          "to": "colleague",
+          "text": "Ada, let's check the material at your scanning station."
+        }
+      ]
+    },
+    {
+      "id": "archive_digitization_side_talk_post_wake_06",
+      "group": "archive_digitization",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Leave your preview open at this page so we can compare.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest one visual check for a fresh batch of scans."
+        },
+        {
+          "to": "colleague",
+          "text": "Ada, let's check the material at your scanning station."
+        }
+      ]
+    },
+    {
+      "id": "archive_digitization_side_talk_conversation_01",
+      "group": "archive_digitization",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Your preview cuts off the small arrow at the bottom.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, outline a quality check for digitized instruction sheets."
+        },
+        {
+          "to": "lamp",
+          "text": "Include missing edges and unintended rotation."
+        },
+        {
+          "to": "colleague",
+          "text": "Ada, let's check the material at your scanning station."
+        }
+      ]
+    },
+    {
+      "id": "archive_digitization_side_talk_conversation_02",
+      "group": "archive_digitization",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Ada, I can't make out the word you're pointing to either.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, help me describe an unreadable word in a transcription."
+        },
+        {
+          "to": "lamp",
+          "text": "Keep uncertain guesses separate from readable text."
+        },
+        {
+          "to": "colleague",
+          "text": "Ada, let's check the material at your scanning station."
+        }
+      ]
+    },
+    {
+      "id": "archive_digitization_side_talk_conversation_03",
+      "group": "archive_digitization",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Slide your insert back into its original folder first.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest a way to record which scanned page belongs to which insert."
+        },
+        {
+          "to": "lamp",
+          "text": "Explain how the suggested system could preserve the physical order."
+        },
+        {
+          "to": "colleague",
+          "text": "Ada, let's check the material at your scanning station."
+        }
+      ]
+    },
+    {
+      "id": "archive_digitization_side_talk_conversation_04",
+      "group": "archive_digitization",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "The pale line on your screen continues onto the next sheet.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest brief spoken wording for a short guide to reviewing a scan at full size."
+        },
+        {
+          "to": "lamp",
+          "text": "Mention checking faint pencil marks."
+        },
+        {
+          "to": "colleague",
+          "text": "Ada, let's check the material at your scanning station."
+        }
+      ]
+    },
+    {
+      "id": "archive_digitization_side_talk_conversation_05",
+      "group": "archive_digitization",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Ada, this is the page you marked with the removable tab.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest an approach to reviewing a digitization batch again."
+        },
+        {
+          "to": "lamp",
+          "text": "Describe the incomplete pages first."
+        },
+        {
+          "to": "colleague",
+          "text": "Ada, let's check the material at your scanning station."
+        }
+      ]
+    },
+    {
+      "id": "archive_digitization_side_talk_conversation_06",
+      "group": "archive_digitization",
+      "split": "heldout",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Lamp's list doesn't include the loose sheet under your elbow.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest a brief spoken handoff for an unfinished scanning task."
+        },
+        {
+          "to": "lamp",
+          "text": "Describe completed pages separately from pages needing another pass."
+        },
+        {
+          "to": "colleague",
+          "text": "Ada, let's check the material at your scanning station."
+        }
+      ]
+    },
+    {
+      "id": "archive_digitization_wake_idle_01",
+      "group": "archive_digitization",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest a naming pattern for scans of a public sample booklet.",
+      "setup": []
+    },
+    {
+      "id": "archive_digitization_wake_idle_02",
+      "group": "archive_digitization",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest wording to describe scans whose reverse sides need checking.",
+      "setup": []
+    },
+    {
+      "id": "archive_digitization_wake_idle_03",
+      "group": "archive_digitization",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, explain what a text-recognition confidence flag means.",
+      "setup": []
+    },
+    {
+      "id": "archive_digitization_wake_idle_04",
+      "group": "archive_digitization",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest brief spoken wording for a checklist for comparing a scan with its source page.",
+      "setup": []
+    },
+    {
+      "id": "archive_digitization_wake_idle_05",
+      "group": "archive_digitization",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest brief spoken wording for a note saying that a folded insert was scanned separately.",
+      "setup": []
+    },
+    {
+      "id": "archive_digitization_wake_idle_06",
+      "group": "archive_digitization",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, list reasons a scan might be readable but not searchable.",
+      "setup": []
+    },
+    {
+      "id": "archive_digitization_wake_idle_07",
+      "group": "archive_digitization",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, describe how dust on scanner glass can affect a page image.",
+      "setup": []
+    },
+    {
+      "id": "archive_digitization_wake_idle_08",
+      "group": "archive_digitization",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, help me describe a page whose lower edge is missing from the scan.",
+      "setup": []
+    },
+    {
+      "id": "archive_digitization_wake_idle_09",
+      "group": "archive_digitization",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, explain why a digitized booklet might include blank pages.",
+      "setup": []
+    },
+    {
+      "id": "archive_digitization_wake_idle_10",
+      "group": "archive_digitization",
+      "split": "heldout",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest a concise status label for scans awaiting a visual check.",
+      "setup": []
+    },
+    {
+      "id": "archive_digitization_followup_post_wake_01",
+      "group": "archive_digitization",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "post_wake",
+      "text": "Say that it preserves the order of the original item.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest brief spoken wording for a note explaining that a scan includes a blank reverse side."
+        }
+      ]
+    },
+    {
+      "id": "archive_digitization_followup_post_wake_02",
+      "group": "archive_digitization",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "post_wake",
+      "text": "Also explain how to verify that the fold hasn't hidden any text.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, list checks for a scanned folded insert."
+        }
+      ]
+    },
+    {
+      "id": "archive_digitization_followup_post_wake_03",
+      "group": "archive_digitization",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "post_wake",
+      "text": "Describe how that suggested marking would preserve the original spacing.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest a way to mark an uncertain word in a transcription."
+        }
+      ]
+    },
+    {
+      "id": "archive_digitization_followup_conversation_04",
+      "group": "archive_digitization",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "conversation",
+      "text": "Then describe a separate category for pages needing another scan.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, outline a handoff for an incomplete digitization batch."
+        },
+        {
+          "to": "lamp",
+          "text": "Mention which pages have already been checked."
+        }
+      ]
+    },
+    {
+      "id": "archive_digitization_followup_conversation_05",
+      "group": "archive_digitization",
+      "split": "heldout",
+      "kind": "followup",
+      "context": "conversation",
+      "text": "Include that the upper corner is harder to read than the rest.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, help me describe a scan with uneven brightness."
+        },
+        {
+          "to": "lamp",
+          "text": "Avoid saying the original paper is damaged."
+        }
+      ]
+    },
+    {
+      "id": "textile_mending_side_talk_idle_01",
+      "group": "textile_mending",
+      "split": "development",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "The loose thread is coming from the seam behind your finger.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Bea, let's find where the loose thread on your garment starts."
+        }
+      ]
+    },
+    {
+      "id": "textile_mending_side_talk_idle_02",
+      "group": "textile_mending",
+      "split": "development",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "Could you hold your patch against the light so I can see the grain, Bea?",
+      "setup": []
+    },
+    {
+      "id": "textile_mending_side_talk_idle_03",
+      "group": "textile_mending",
+      "split": "development",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "I meant the little sewing lamp, not the ceiling light.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Bea, you asked which light I wanted for this sewing work."
+        }
+      ]
+    },
+    {
+      "id": "textile_mending_side_talk_idle_04",
+      "group": "textile_mending",
+      "split": "development",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "The chalk line on your sleeve is only a guide, Bea.",
+      "setup": []
+    },
+    {
+      "id": "textile_mending_side_talk_idle_05",
+      "group": "textile_mending",
+      "split": "development",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "Don't cut that tail yet; I haven't secured this end.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Bea, I'm still finishing this seam while you hold the cloth."
+        }
+      ]
+    },
+    {
+      "id": "textile_mending_side_talk_idle_06",
+      "group": "textile_mending",
+      "split": "development",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "Let's put your spare buttons in the shallow dish, Bea.",
+      "setup": []
+    },
+    {
+      "id": "textile_mending_side_talk_idle_07",
+      "group": "textile_mending",
+      "split": "development",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "I said hem allowance, the extra fabric under your fold.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Bea, you asked which part beneath your fold I was measuring."
+        }
+      ]
+    },
+    {
+      "id": "textile_mending_side_talk_idle_08",
+      "group": "textile_mending",
+      "split": "development",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "Your needle case is underneath the folded cloth, Bea.",
+      "setup": []
+    },
+    {
+      "id": "textile_mending_side_talk_post_wake_01",
+      "group": "textile_mending",
+      "split": "development",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Turn your pocket inside out so we can see the seam.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, help me outline a simple plan for repairing a torn pocket."
+        },
+        {
+          "to": "colleague",
+          "text": "Bea, let's look at the fabric on your sewing mat."
+        }
+      ]
+    },
+    {
+      "id": "textile_mending_side_talk_post_wake_02",
+      "group": "textile_mending",
+      "split": "development",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Keep your old tie beside the new one while we compare them.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest a brief description of a cushion cover missing a tie."
+        },
+        {
+          "to": "colleague",
+          "text": "Bea, let's look at the fabric on your sewing mat."
+        }
+      ]
+    },
+    {
+      "id": "textile_mending_side_talk_post_wake_03",
+      "group": "textile_mending",
+      "split": "development",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Bea, the tiny hook in your hand belongs with this pair.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest a way to organize spare sewing fasteners."
+        },
+        {
+          "to": "colleague",
+          "text": "Bea, let's look at the fabric on your sewing mat."
+        }
+      ]
+    },
+    {
+      "id": "textile_mending_side_talk_post_wake_04",
+      "group": "textile_mending",
+      "split": "development",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Show me the stitch you used on your sample.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, explain the difference between a running stitch and a backstitch."
+        },
+        {
+          "to": "colleague",
+          "text": "Bea, let's look at the fabric on your sewing mat."
+        }
+      ]
+    },
+    {
+      "id": "textile_mending_side_talk_post_wake_05",
+      "group": "textile_mending",
+      "split": "development",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Bea, your scissors are still tucked under my scrap pile.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest a courteous spoken line for returning borrowed sewing scissors."
+        },
+        {
+          "to": "colleague",
+          "text": "Bea, let's look at the fabric on your sewing mat."
+        }
+      ]
+    },
+    {
+      "id": "textile_mending_side_talk_post_wake_06",
+      "group": "textile_mending",
+      "split": "development",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Feel your patch edge here; one corner is still lifting.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest brief spoken wording for a short care note for a mended fabric pouch."
+        },
+        {
+          "to": "colleague",
+          "text": "Bea, let's look at the fabric on your sewing mat."
+        }
+      ]
+    },
+    {
+      "id": "textile_mending_side_talk_conversation_01",
+      "group": "textile_mending",
+      "split": "development",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Your apron strap is hanging by only a few threads.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest an order for discussing repairs to a worn apron."
+        },
+        {
+          "to": "lamp",
+          "text": "Describe the parts that could tear further first."
+        },
+        {
+          "to": "colleague",
+          "text": "Bea, let's look at the fabric on your sewing mat."
+        }
+      ]
+    },
+    {
+      "id": "textile_mending_side_talk_conversation_02",
+      "group": "textile_mending",
+      "split": "development",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Bea, why do you think your first patch came loose?",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest headings for a mending notebook."
+        },
+        {
+          "to": "lamp",
+          "text": "Include a place for what didn't hold up."
+        },
+        {
+          "to": "colleague",
+          "text": "Bea, let's look at the fabric on your sewing mat."
+        }
+      ]
+    },
+    {
+      "id": "textile_mending_side_talk_conversation_03",
+      "group": "textile_mending",
+      "split": "development",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Hold your swatch beside mine so the difference shows.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, explain how to describe a fabric's weave without naming the fiber."
+        },
+        {
+          "to": "lamp",
+          "text": "Use features we can see."
+        },
+        {
+          "to": "colleague",
+          "text": "Bea, let's look at the fabric on your sewing mat."
+        }
+      ]
+    },
+    {
+      "id": "textile_mending_side_talk_conversation_04",
+      "group": "textile_mending",
+      "split": "development",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "There's a pin near your elbow; leave the cloth flat.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest brief spoken wording for a checklist for putting away a sewing station."
+        },
+        {
+          "to": "lamp",
+          "text": "Include finding loose pins."
+        },
+        {
+          "to": "colleague",
+          "text": "Bea, let's look at the fabric on your sewing mat."
+        }
+      ]
+    },
+    {
+      "id": "textile_mending_side_talk_conversation_05",
+      "group": "textile_mending",
+      "split": "development",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Bea, pull your thread through slowly so that loop doesn't knot.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, help me word instructions for attaching a replacement button."
+        },
+        {
+          "to": "lamp",
+          "text": "Keep each step brief."
+        },
+        {
+          "to": "colleague",
+          "text": "Bea, let's look at the fabric on your sewing mat."
+        }
+      ]
+    },
+    {
+      "id": "textile_mending_side_talk_conversation_06",
+      "group": "textile_mending",
+      "split": "development",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Your scrap is big enough if we turn it sideways.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, briefly describe the supplies for patching a fabric tote."
+        },
+        {
+          "to": "lamp",
+          "text": "Describe the patch material separately from the tools."
+        },
+        {
+          "to": "colleague",
+          "text": "Bea, let's look at the fabric on your sewing mat."
+        }
+      ]
+    },
+    {
+      "id": "textile_mending_wake_idle_01",
+      "group": "textile_mending",
+      "split": "development",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest wording to describe an apron with a weakened neck strap.",
+      "setup": []
+    },
+    {
+      "id": "textile_mending_wake_idle_02",
+      "group": "textile_mending",
+      "split": "development",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, explain what seam allowance means.",
+      "setup": []
+    },
+    {
+      "id": "textile_mending_wake_idle_03",
+      "group": "textile_mending",
+      "split": "development",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, walk me through putting this hand-sewing kit away.",
+      "setup": []
+    },
+    {
+      "id": "textile_mending_wake_idle_04",
+      "group": "textile_mending",
+      "split": "development",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest brief spoken wording for a label for fabric scraps that are large enough for patches.",
+      "setup": []
+    },
+    {
+      "id": "textile_mending_wake_idle_05",
+      "group": "textile_mending",
+      "split": "development",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, describe a sign that a repaired pocket seam is holding.",
+      "setup": []
+    },
+    {
+      "id": "textile_mending_wake_idle_06",
+      "group": "textile_mending",
+      "split": "development",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest a way to record which mending method I tried.",
+      "setup": []
+    },
+    {
+      "id": "textile_mending_wake_idle_07",
+      "group": "textile_mending",
+      "split": "development",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest a short description of a tear running along a fabric seam.",
+      "setup": []
+    },
+    {
+      "id": "textile_mending_wake_idle_08",
+      "group": "textile_mending",
+      "split": "development",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, list the supplies for sewing a loose button back on.",
+      "setup": []
+    },
+    {
+      "id": "textile_mending_wake_idle_09",
+      "group": "textile_mending",
+      "split": "development",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest a way to describe a partly repaired fabric item.",
+      "setup": []
+    },
+    {
+      "id": "textile_mending_wake_idle_10",
+      "group": "textile_mending",
+      "split": "development",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest a clear heading for a box of spare zippers.",
+      "setup": []
+    },
+    {
+      "id": "textile_mending_followup_post_wake_01",
+      "group": "textile_mending",
+      "split": "development",
+      "kind": "followup",
+      "context": "post_wake",
+      "text": "Mention that the lining needs a small stitch too.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest brief spoken wording for a repair note for a tote with a weakened handle."
+        }
+      ]
+    },
+    {
+      "id": "textile_mending_followup_post_wake_02",
+      "group": "textile_mending",
+      "split": "development",
+      "kind": "followup",
+      "context": "post_wake",
+      "text": "Include checking the other side of the fabric.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, list the checks to make before trimming a sewn patch."
+        }
+      ]
+    },
+    {
+      "id": "textile_mending_followup_post_wake_03",
+      "group": "textile_mending",
+      "split": "development",
+      "kind": "followup",
+      "context": "post_wake",
+      "text": "Mention that the fabric beneath it is stretched.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, help me describe a button that wobbles even though its thread is intact."
+        }
+      ]
+    },
+    {
+      "id": "textile_mending_followup_conversation_04",
+      "group": "textile_mending",
+      "split": "development",
+      "kind": "followup",
+      "context": "conversation",
+      "text": "Also explain how to describe the patch when the cloth bends.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, outline a log for testing different patch stitches."
+        },
+        {
+          "to": "lamp",
+          "text": "Include a space for the fabric type."
+        }
+      ]
+    },
+    {
+      "id": "textile_mending_followup_conversation_05",
+      "group": "textile_mending",
+      "split": "development",
+      "kind": "followup",
+      "context": "conversation",
+      "text": "Where should I check that the cover still fits?",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest a sequence for repairing a cushion cover."
+        },
+        {
+          "to": "lamp",
+          "text": "In that suggested sequence, describe securing the torn seam before replacing the tie."
+        }
+      ]
+    },
+    {
+      "id": "weather_observation_side_talk_idle_01",
+      "group": "weather_observation",
+      "split": "development",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "Your rain gauge was still tilted when you read it.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Sam, let's compare how you held the gauge with how I held mine."
+        }
+      ]
+    },
+    {
+      "id": "weather_observation_side_talk_idle_02",
+      "group": "weather_observation",
+      "split": "development",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "Could you hold your notebook open while I wipe this splash off mine, Sam?",
+      "setup": []
+    },
+    {
+      "id": "weather_observation_side_talk_idle_03",
+      "group": "weather_observation",
+      "split": "development",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "That glow is the desk lamp reflected in the thermometer cover.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Sam, I'm looking with you at the glow on your thermometer cover."
+        }
+      ]
+    },
+    {
+      "id": "weather_observation_side_talk_idle_04",
+      "group": "weather_observation",
+      "split": "development",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "The vane on your model points toward the draft from the door, Sam.",
+      "setup": []
+    },
+    {
+      "id": "weather_observation_side_talk_idle_05",
+      "group": "weather_observation",
+      "split": "development",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "The clouds changed while we were looking through your window.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Sam, let's describe the clouds we just watched through your window."
+        }
+      ]
+    },
+    {
+      "id": "weather_observation_side_talk_idle_06",
+      "group": "weather_observation",
+      "split": "development",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "Your pencil mark belongs beside the later observation, Sam.",
+      "setup": []
+    },
+    {
+      "id": "weather_observation_side_talk_idle_07",
+      "group": "weather_observation",
+      "split": "development",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "I said damp air, describing the room by your open window.",
+      "setup": [
+        {
+          "to": "colleague",
+          "text": "Sam, you asked what phrase I used about the air by your window."
+        }
+      ]
+    },
+    {
+      "id": "weather_observation_side_talk_idle_08",
+      "group": "weather_observation",
+      "split": "development",
+      "kind": "side_talk",
+      "context": "idle",
+      "text": "That dark patch on your cloud sketch is a smudge, Sam.",
+      "setup": []
+    },
+    {
+      "id": "weather_observation_side_talk_post_wake_01",
+      "group": "weather_observation",
+      "split": "development",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Leave a wider space in your notebook for the cloud description.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, describe a simple structure for a weather observation log."
+        },
+        {
+          "to": "colleague",
+          "text": "Sam, let's compare the readings in your weather notebook."
+        }
+      ]
+    },
+    {
+      "id": "weather_observation_side_talk_post_wake_02",
+      "group": "weather_observation",
+      "split": "development",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Turn your vane back to the mark we made.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, explain what wind direction names refer to."
+        },
+        {
+          "to": "colleague",
+          "text": "Sam, let's compare the readings in your weather notebook."
+        }
+      ]
+    },
+    {
+      "id": "weather_observation_side_talk_post_wake_03",
+      "group": "weather_observation",
+      "split": "development",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Sam, your old spot is sheltered by that overhang.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, explain why moving a rain gauge can affect comparisons."
+        },
+        {
+          "to": "colleague",
+          "text": "Sam, let's compare the readings in your weather notebook."
+        }
+      ]
+    },
+    {
+      "id": "weather_observation_side_talk_post_wake_04",
+      "group": "weather_observation",
+      "split": "development",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Keep your reading separate from mine until we've compared the locations.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest one placement check for an outdoor thermometer."
+        },
+        {
+          "to": "colleague",
+          "text": "Sam, let's compare the readings in your weather notebook."
+        }
+      ]
+    },
+    {
+      "id": "weather_observation_side_talk_post_wake_05",
+      "group": "weather_observation",
+      "split": "development",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "Sam, your sketch captures the clear gap better than mine does.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest plain words for describing broken cloud cover."
+        },
+        {
+          "to": "colleague",
+          "text": "Sam, let's compare the readings in your weather notebook."
+        }
+      ]
+    },
+    {
+      "id": "weather_observation_side_talk_post_wake_06",
+      "group": "weather_observation",
+      "split": "development",
+      "kind": "side_talk",
+      "context": "post_wake",
+      "text": "We can mark your missing entry instead of guessing it.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest brief spoken wording for a note about an interrupted observation."
+        },
+        {
+          "to": "colleague",
+          "text": "Sam, let's compare the readings in your weather notebook."
+        }
+      ]
+    },
+    {
+      "id": "weather_observation_side_talk_conversation_01",
+      "group": "weather_observation",
+      "split": "development",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Your gauge shifted when we moved the shelf.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, help me outline a routine for taking weather observations."
+        },
+        {
+          "to": "lamp",
+          "text": "Explain why the observation location should stay consistent."
+        },
+        {
+          "to": "colleague",
+          "text": "Sam, let's compare the readings in your weather notebook."
+        }
+      ]
+    },
+    {
+      "id": "weather_observation_side_talk_conversation_02",
+      "group": "weather_observation",
+      "split": "development",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Sam, yours has been sitting beside the warm window frame.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, explain why two nearby thermometers might differ."
+        },
+        {
+          "to": "lamp",
+          "text": "Focus on placement rather than a faulty instrument."
+        },
+        {
+          "to": "colleague",
+          "text": "Sam, let's compare the readings in your weather notebook."
+        }
+      ]
+    },
+    {
+      "id": "weather_observation_side_talk_conversation_03",
+      "group": "weather_observation",
+      "split": "development",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "The first drops landed while you were still outside.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest fields for noting a sudden shower."
+        },
+        {
+          "to": "lamp",
+          "text": "Separate its timing from the gauge reading."
+        },
+        {
+          "to": "colleague",
+          "text": "Sam, let's compare the readings in your weather notebook."
+        }
+      ]
+    },
+    {
+      "id": "weather_observation_side_talk_conversation_04",
+      "group": "weather_observation",
+      "split": "development",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Can you still see the far roof from your chair?",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, help me describe a change in visibility."
+        },
+        {
+          "to": "lamp",
+          "text": "Use ordinary landmarks instead of exact distances."
+        },
+        {
+          "to": "colleague",
+          "text": "Sam, let's compare the readings in your weather notebook."
+        }
+      ]
+    },
+    {
+      "id": "weather_observation_side_talk_conversation_05",
+      "group": "weather_observation",
+      "split": "development",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "Sam, there's a leaf caught across your funnel.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest brief spoken wording for a checklist for inspecting a simple rain gauge."
+        },
+        {
+          "to": "lamp",
+          "text": "Include checking whether the opening is blocked."
+        },
+        {
+          "to": "colleague",
+          "text": "Sam, let's compare the readings in your weather notebook."
+        }
+      ]
+    },
+    {
+      "id": "weather_observation_side_talk_conversation_06",
+      "group": "weather_observation",
+      "split": "development",
+      "kind": "side_talk",
+      "context": "conversation",
+      "text": "The bright patch in your drawing came before the shower.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest a way to describe a day's changes in cloud cover."
+        },
+        {
+          "to": "lamp",
+          "text": "Describe the observations in their original order."
+        },
+        {
+          "to": "colleague",
+          "text": "Sam, let's compare the readings in your weather notebook."
+        }
+      ]
+    },
+    {
+      "id": "weather_observation_wake_idle_01",
+      "group": "weather_observation",
+      "split": "development",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest headings for a daily weather notebook.",
+      "setup": []
+    },
+    {
+      "id": "weather_observation_wake_idle_02",
+      "group": "weather_observation",
+      "split": "development",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, explain what an overcast sky looks like in plain language.",
+      "setup": []
+    },
+    {
+      "id": "weather_observation_wake_idle_03",
+      "group": "weather_observation",
+      "split": "development",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest wording for a gap in a weather observation log.",
+      "setup": []
+    },
+    {
+      "id": "weather_observation_wake_idle_04",
+      "group": "weather_observation",
+      "split": "development",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, I need wording for a shower that lasted only a moment.",
+      "setup": []
+    },
+    {
+      "id": "weather_observation_wake_idle_05",
+      "group": "weather_observation",
+      "split": "development",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, describe a practical place to keep a weather notebook dry.",
+      "setup": []
+    },
+    {
+      "id": "weather_observation_wake_idle_06",
+      "group": "weather_observation",
+      "split": "development",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, what belongs in the log when the rain gauge changes location?",
+      "setup": []
+    },
+    {
+      "id": "weather_observation_wake_idle_07",
+      "group": "weather_observation",
+      "split": "development",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, help me phrase a note about a thermometer being in direct sun.",
+      "setup": []
+    },
+    {
+      "id": "weather_observation_wake_idle_08",
+      "group": "weather_observation",
+      "split": "development",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, explain why observation location matters.",
+      "setup": []
+    },
+    {
+      "id": "weather_observation_wake_idle_09",
+      "group": "weather_observation",
+      "split": "development",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, how can I describe the gaps appearing in the clouds after the rain?",
+      "setup": []
+    },
+    {
+      "id": "weather_observation_wake_idle_10",
+      "group": "weather_observation",
+      "split": "development",
+      "kind": "wake",
+      "context": "idle",
+      "text": "Hey Lamp, suggest a way to distinguish an observation from a forecast in my notes.",
+      "setup": []
+    },
+    {
+      "id": "weather_observation_followup_post_wake_01",
+      "group": "weather_observation",
+      "split": "development",
+      "kind": "followup",
+      "context": "post_wake",
+      "text": "Also describe how to express uncertainty about the reading.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, describe a simple template for a morning weather observation."
+        }
+      ]
+    },
+    {
+      "id": "weather_observation_followup_post_wake_02",
+      "group": "weather_observation",
+      "split": "development",
+      "kind": "followup",
+      "context": "post_wake",
+      "text": "Keep the wording neutral about how much rain fell.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, help me describe a shower that stopped and started."
+        }
+      ]
+    },
+    {
+      "id": "weather_observation_followup_post_wake_03",
+      "group": "weather_observation",
+      "split": "development",
+      "kind": "followup",
+      "context": "post_wake",
+      "text": "Include whether either was moved recently.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, list checks for comparing two outdoor thermometer readings."
+        }
+      ]
+    },
+    {
+      "id": "weather_observation_followup_conversation_04",
+      "group": "weather_observation",
+      "split": "development",
+      "kind": "followup",
+      "context": "conversation",
+      "text": "Suggest wording for when I couldn't see enough of the sky.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, outline a log for changes in cloud cover."
+        },
+        {
+          "to": "lamp",
+          "text": "Mention a place for a short sketch description in that proposed log."
+        }
+      ]
+    },
+    {
+      "id": "weather_observation_followup_conversation_05",
+      "group": "weather_observation",
+      "split": "development",
+      "kind": "followup",
+      "context": "conversation",
+      "text": "Keep the actual observation separate from that caveat.",
+      "setup": [
+        {
+          "to": "lamp",
+          "text": "Hey Lamp, suggest brief spoken wording for a note explaining that a rain gauge was temporarily obstructed."
+        },
+        {
+          "to": "lamp",
+          "text": "Say that the reading may be incomplete."
+        }
+      ]
+    }
+  ]
+}
