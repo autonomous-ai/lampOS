@@ -831,10 +831,15 @@ said.
 
 - **Only recognition checks.** The sitter's print (`activity`) and photos
   stay on the CPU. A print that may be kept is the CPU's too
-  (`npu::print::may_ask`): while a face is being remembered, and while
-  `LAMP_REMEMBER_SPEAKER` may keep a recognition print as a speaker's
-  anchor. So every kept print stays a CPU print. That is what the NPU's
-  prints were measured against.
+  (`npu::print::may_ask`):
+  - while a face is being remembered;
+  - while `LAMP_REMEMBER_SPEAKER` may keep a recognition print as a
+    speaker's anchor;
+  - while a face from a photo waits for its person's yes: a check's print
+    that matches it is kept with it on that yes.
+
+  So every kept print stays a CPU print. That is what the NPU's prints were
+  measured against.
 - **`print=shadow`:** the CPU's print decides, and the NPU prints the same
   face. Every minute the journal says, naming nobody:
   - the faces compared;
@@ -849,12 +854,18 @@ said.
   counted every minute.
   - **A failure:** a refusal, no socket, or an answer later than 150 ms or
     of the wrong shape. The CPU prints that check.
-  - **A likeness at a bar:** when the NPU's likeness to anyone is within
-    `PRINT_BORDER` (0.005) of any of the four bars (`npu::print::BARS`), the
-    CPU prints that check too, and its print decides. The NPU's largest
-    difference on lamp-6baf's 2,635 recorded checks was 0.0011, so no name
-    differs from the CPU's. 2.7 % of those checks had someone within 0.005
-    of a bar.
+  - **A likeness at a bar:** the CPU prints that check too, and its print
+    decides, when any likeness the check decides by is within
+    `PRINT_BORDER` (0.005) of any of the four bars (`npu::print::BARS`).
+    Those likenesses are the print's to each person kept and, after a gap,
+    to the held face's last print (`who::decision_likenesses`). The NPU's
+    largest difference on lamp-6baf's 2,635 recorded checks was 0.0011. The
+    held face's last print, in memory only, may be the NPU's too, which at
+    most doubles that, still under half the border. So no name differs from
+    the CPU's. 2.7 % of those checks had someone within 0.005 of a bar.
+- **Before `,print` is switched on** on a lamp, run its crop parity check
+  (npu.md, "`print`") with the model file it will use. Nothing in the code
+  checks the normalisation the `.nb` has built in.
 - **Measured** with `vpm_run` on lamp-6baf (npu.md, "`print`"):
   - the likeness within 0.0006 of the CPU's at p99, and 0.0011 at most;
   - 6.2 ms a print on the NPU, against the CPU's 165 ms p50 on the look's

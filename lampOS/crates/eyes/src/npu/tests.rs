@@ -872,11 +872,20 @@ fn print_on_falls_back_to_the_cpu_for_a_check_on_any_failure() {
 
 #[test]
 fn a_print_that_may_be_kept_is_never_asked_of_the_npu() {
-    assert!(print::may_ask(false, false));
-    assert!(!print::may_ask(true, false), "a face being remembered");
+    assert!(print::may_ask(false, false, false));
     assert!(
-        !print::may_ask(false, true),
+        !print::may_ask(true, false, false),
+        "a face being remembered"
+    );
+    assert!(
+        !print::may_ask(false, true, false),
         "LAMP_REMEMBER_SPEAKER's anchors"
+    );
+    // The Reviewer-lead's P2 on #9622: a check's print that matches a face
+    // from a photo is kept with it on its person's yes.
+    assert!(
+        !print::may_ask(false, false, true),
+        "a face from a photo waiting for its yes"
     );
     let mut npu = Npu::new(Mode::On, Box::new(|_| unreachable!()), Instant::now());
     assert!(npu.print.is_none());
@@ -1483,7 +1492,8 @@ fn saved_faces_are_read_unchanged_with_print_on_and_no_one_reenrols() {
         people.likeness_to("Lan", &unit_print(0, 0.20))
     );
     // Remembering is the CPU's: no print that may be kept is asked of the NPU.
-    assert!(!print::may_ask(true, false));
-    assert!(!print::may_ask(false, true));
+    assert!(!print::may_ask(true, false, false));
+    assert!(!print::may_ask(false, true, false));
+    assert!(!print::may_ask(false, false, true));
     let _ = std::fs::remove_dir_all(&dir);
 }
