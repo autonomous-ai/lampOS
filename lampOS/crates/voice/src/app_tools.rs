@@ -366,6 +366,18 @@ const HEAD: &str = "Apps running on this lamp give you tools, as functions named
 /// The section the model is told on a turn the tools are offered: the
 /// head, then each app's title and its tools' lines.
 pub fn section(offered: &[Offered]) -> Option<String> {
+    section_with(offered, |_| None)
+}
+
+/// [`section`], with each app's summary (`summary`, by the app's name)
+/// beside its title (`LAMP_APP_KNOWN`, `crate::app_known::summary`): told
+/// again as `app_installed::summary_of` tells it, so no quote, markup or
+/// link reaches the line and it is at most 120 characters, quoted as the
+/// app's note. With none, the app's line is as before.
+pub fn section_with(
+    offered: &[Offered],
+    summary: impl Fn(&str) -> Option<String>,
+) -> Option<String> {
     if offered.is_empty() {
         return None;
     }
@@ -374,11 +386,20 @@ pub fn section(offered: &[Offered]) -> Option<String> {
     for one in offered {
         if one.app != app {
             app = &one.app;
-            told.push_str(&format!(
-                "{}, its functions {}_<tool>:\n",
-                frame(&one.title),
-                one.app.replace('-', "_")
-            ));
+            let functions = one.app.replace('-', "_");
+            match summary(&one.app)
+                .as_deref()
+                .and_then(lamp_msgs::app_installed::summary_of)
+            {
+                Some(what) => told.push_str(&format!(
+                    "{}, which says what it does: \"{what}\"; its functions {functions}_<tool>:\n",
+                    frame(&one.title)
+                )),
+                None => told.push_str(&format!(
+                    "{}, its functions {functions}_<tool>:\n",
+                    frame(&one.title)
+                )),
+            }
         }
         told.push_str(&line(&one.tool));
     }
@@ -624,7 +645,9 @@ pub fn notes_for(
         Some(app) => offered.into_iter().filter(|one| &one.app == app).collect(),
         None => offered,
     };
-    let mut notes: Vec<String> = section(&offered).into_iter().collect();
+    let mut notes: Vec<String> = section_with(&offered, crate::app_known::summary)
+        .into_iter()
+        .collect();
     if let (Some(_), Some(first)) = (&narrowed, offered.first()) {
         notes.push(format!(
             "The app {} just answered a call. On this turn, of the apps only its functions are offered, beside the lamp's own: call one of them, or answer the person plainly.",

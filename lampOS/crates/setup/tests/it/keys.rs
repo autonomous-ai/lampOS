@@ -1941,3 +1941,29 @@ fn phonon_is_offered_and_kept_only_where_its_unit_is_installed() {
     assert_eq!(store.phonon().map(|voice| voice.name), Some("Freya"));
     assert!(!store.has(Service::ElevenLabs));
 }
+
+/// Fifth's P3 3 on #8768's pull request: choosing Phonon wrote its choice
+/// first and then removed the other voices, so a removal that failed left
+/// both, and the voice took Phonon at its next start. The other voices go
+/// first and Phonon's choice is written last: a failure leaves the old
+/// voice, never both.
+#[test]
+fn a_phonon_choice_that_fails_to_remove_another_voice_leaves_the_old_one_alone() {
+    let store = Store(folder("phonon-fails-to-remove"));
+    let mut works = Told(Verdict::Works, vec![]);
+    let gemini = set("gemini_voice", r#","voice_id":"Kore""#);
+    keys::answer_speaking(&gemini, &store, &mut works, true, keys::PhononHere::Offered);
+    assert!(store.has(Service::GeminiVoice));
+    // An ElevenLabs key that can't be removed: a folder in the file's place.
+    let stuck = store.0.join(Service::ElevenLabs.key_file());
+    fs::create_dir_all(stuck.join("held")).unwrap();
+    let freya = lamp_msgs::phonon::voice("Freya").unwrap();
+    assert!(store.keep_phonon(freya).is_err());
+    assert!(store.phonon().is_none(), "Phonon not chosen beside it");
+    assert!(!store.0.join("phonon.voice").exists());
+    assert!(store.has(Service::GeminiVoice), "the old voice kept");
+    fs::remove_dir_all(&stuck).unwrap();
+    assert!(store.keep_phonon(freya).is_ok());
+    assert_eq!(store.phonon().map(|voice| voice.name), Some("Freya"));
+    assert!(!store.has(Service::GeminiVoice));
+}

@@ -418,6 +418,154 @@ fn simple_call_a_computers_turn_and_a_tap_are_calls() {
     );
 }
 
+/// #9641: the product's second route takes the head's taps from the bus
+/// (`--head-touch`, [`Heeding::hearing_taps`]), as the Live worker does: a
+/// line begun 1 s after a tap is let in; one begun 3 s after it is held.
+/// A tap during a line's sound calls that line; one after its end does
+/// not, and is kept for the line after it.
+#[test]
+fn simple_call_a_head_tap_from_the_bus_calls_the_line_after_it() {
+    use lamp_msgs::{TouchEvent, TouchGesture, TouchIntent};
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    let root = std::path::PathBuf::from(format!("/tmp/lvb-second-taps-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let bus = lamp_bus::Bus::new(&root).unwrap();
+    // Both take the same tap: each reads the bus on its own.
+    let mut soon = heeding(true, None);
+    soon.hearing_taps(&root);
+    let mut late = heeding(true, None);
+    late.hearing_taps(&root);
+    let mut during = heeding(true, None);
+    during.hearing_taps(&root);
+    let mut after = heeding(true, None);
+    after.hearing_taps(&root);
+    let mut says = bus
+        .publisher_declared(TouchEvent::TOPIC, &TouchEvent::declaration(), "controls")
+        .unwrap();
+    let (_, touches) =
+        crate::hand_controls::test_head_touch("boot", lamp_ipc::monotonic_us() - 400_000);
+    let mut tap = touches[0].clone();
+    tap.gesture = TouchGesture::Tap;
+    (tap.when_speaking, tap.when_quiet) = (TouchIntent::Attend, TouchIntent::Attend);
+    tap.when_asleep = Some(TouchIntent::Wake);
+    tap.released_us = Some(tap.began_us + 200_000);
+    tap.observed_us = tap.began_us + 350_000;
+    tap.stamp.at_us = tap.observed_us;
+    tap.stamp.sequence += 1;
+    (tap.active_mask, tap.active_names) = (0, Vec::new());
+    tap.check().unwrap();
+    says.publish_json(1, &tap).unwrap();
+    let released = tap.released_us.unwrap();
+    let taken = |heeding: &Heeding| {
+        heeding
+            .taps
+            .as_ref()
+            .is_some_and(|taps| taps.lock().unwrap().contains(&released))
+    };
+    let since = Instant::now();
+    while ![&soon, &late, &during, &after].into_iter().all(taken) {
+        assert!(
+            since.elapsed() < Duration::from_secs(1),
+            "the tap was not taken"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let line = |heeding: &mut Heeding, request: u64, began: u64| {
+        judged(
+            heeding,
+            request,
+            began,
+            "What time is it?",
+            signs(None, Room::Unknown, vec![]),
+        )
+    };
+    let held = Some(crate::second_provider::SIMPLE_HELD);
+    assert_eq!(line(&mut soon, 10, released + S), None);
+    assert_eq!(line(&mut late, 10, released + 3 * S), held);
+    // Said from 1 s before the tap for 2.2 s: the tap is in its sound.
+    assert_eq!(line(&mut during, 10, released - S), None);
+    // Ended 0.8 s before the tap: not this line's, but the next one's.
+    assert_eq!(line(&mut after, 10, released - 3 * S), held);
+    assert_eq!(line(&mut after, 11, released + S), None);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+/// #9641 (the lead): a short press of the primary button is a tap. A line
+/// begun 1 s after it is let in with no "Hey Lamp"; one begun 3 s after it
+/// is held; a line 1 s after a 2.5 s hold (the mute) is held too.
+#[test]
+fn simple_call_a_button_press_from_the_bus_calls_the_line_after_it() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    use lamp_msgs::TouchEvent;
+    let root = std::path::PathBuf::from(format!("/tmp/lvb-second-button-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let bus = lamp_bus::Bus::new(&root).unwrap();
+    let mut soon = heeding(true, None);
+    soon.hearing_taps(&root);
+    let mut late = heeding(true, None);
+    late.hearing_taps(&root);
+    let mut says = bus
+        .publisher_declared(TouchEvent::TOPIC, &TouchEvent::declaration(), "controls")
+        .unwrap();
+    let now = lamp_ipc::monotonic_us();
+    let press = crate::bus_out::test_button_press(now - 300_000, 150_000, 1);
+    says.publish_json(1, &press).unwrap();
+    let released = press.released_us.unwrap();
+    let taken = |heeding: &Heeding| {
+        heeding
+            .taps
+            .as_ref()
+            .is_some_and(|taps| taps.lock().unwrap().contains(&released))
+    };
+    let since = Instant::now();
+    while ![&soon, &late].into_iter().all(taken) {
+        assert!(
+            since.elapsed() < Duration::from_secs(1),
+            "the press was not taken"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let line = |heeding: &mut Heeding, request: u64, began: u64| {
+        judged(
+            heeding,
+            request,
+            began,
+            "What time is it?",
+            signs(None, Room::Unknown, vec![]),
+        )
+    };
+    let held = Some(crate::second_provider::SIMPLE_HELD);
+    assert_eq!(line(&mut soon, 10, released + S), None);
+    assert_eq!(line(&mut late, 10, released + 3 * S), held);
+    // A hold, on a bus of its own (so the press above is not read): never
+    // taken, and the line after it is held.
+    let hold_root = root.join("hold");
+    std::fs::create_dir_all(&hold_root).unwrap();
+    let mut after_hold = heeding(true, None);
+    after_hold.hearing_taps(&hold_root);
+    let mut says = lamp_bus::Bus::new(&hold_root)
+        .unwrap()
+        .publisher_declared(TouchEvent::TOPIC, &TouchEvent::declaration(), "controls")
+        .unwrap();
+    let now = lamp_ipc::monotonic_us();
+    let hold = crate::bus_out::test_button_press(now - 2_600_000, 2_500_000, 2);
+    says.publish_json(1, &hold).unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    let hold_released = hold.released_us.unwrap();
+    assert!(
+        after_hold
+            .taps
+            .as_ref()
+            .is_some_and(|taps| taps.lock().unwrap().is_empty())
+    );
+    assert_eq!(line(&mut after_hold, 10, hold_released + S), held);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
 /// The audit's #28 and #29: no other window keeps a line past 20 s. Said
 /// 30 s after the lamp's words, a "Yes." to its question with every other
 /// window's sign on (the thread's, a skill's yes, the caller's renewal:
@@ -1356,4 +1504,40 @@ fn simple_call_the_policy_beside_a_held_line_without_the_heard_call() {
         "without the switch the line is held"
     );
     assert_eq!(counts, (1, 1), "the shadow saw the hold");
+}
+
+/// An unnamed follow-up is offered an app's tools only in answer to the
+/// lamp's own question (the First builder on #7570, 7 Dec 12:52: "a stray
+/// 'forty five minutes' changing a plan is real harm"). In the 20 s window,
+/// "Forty five minutes." after "Your plan is set." is answered but marked
+/// unasked; after "How long should each workout be?" it is not; a "Hey Lamp"
+/// line is never marked.
+#[test]
+fn simple_call_an_unnamed_follow_up_is_unasked_unless_the_lamp_asked() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    let marked = |lamp_said: &str, called: bool| {
+        let mut thread = crate::thread::Thread::new();
+        let at = Instant::now() - Duration::from_secs(8);
+        thread.person("Hey Lamp, plan my workouts.", true, at);
+        thread.lamp(8, lamp_said, at);
+        *crate::thread::THREAD.lock().unwrap() = thread;
+        let mut heeding = heeding(true, Some(5));
+        let now = monotonic_us();
+        let signs = if called {
+            call_at(now)
+        } else {
+            signs(None, Room::Unknown, vec![])
+        };
+        let verdict = judged(&mut heeding, 9, now, "Forty five minutes.", signs);
+        *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
+        assert_eq!(verdict, None, "{lamp_said}: answered in the window");
+        heeding.unasked_follow_up(9)
+    };
+    assert!(marked("Your plan is set.", false), "the lamp asked nothing");
+    assert!(
+        !marked("How long should each workout be?", false),
+        "the lamp asked"
+    );
+    assert!(!marked("Your plan is set.", true), "\"Hey Lamp\" is a call");
 }

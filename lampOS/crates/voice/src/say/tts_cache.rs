@@ -63,6 +63,15 @@ pub const RENDER_MOST: Duration = Duration::from_secs((MOST_FRAMES / SOUND_RATE)
 /// ([`TtsCache::render_once`]); the cap stays [`MOST_FRAMES`] for every
 /// render.
 pub const MOST_PIECE_CHARS: usize = (MOST_FRAMES / SOUND_RATE) as usize * RENDER_MORE_CHARS / 2 / 2;
+/// What Phonon on the lamp (#8754) is given for its first sound and its
+/// connection in a whole render ([`phonon_render_within`]).
+pub const PHONON_FIRST_ALLOWANCE: Duration = Duration::from_secs(2);
+/// Phonon makes speech at about the speed it plays (a real-time factor of
+/// 0.80 to 0.86 on a lamp's big cores, 0.954 at worst, `docs/phonon.md`),
+/// not at twice it as [`render_within`] assumes: a whole render of a line
+/// is given 1 s for each started this many characters, 12, which is the
+/// voice's ~15 a second played with a fifth to spare.
+pub const PHONON_CHARS_A_SECOND: usize = 12;
 /// Rendered at start, after the speech service is configured, until each is
 /// kept: the safe shutdown's line, one source with the shutdown, then the
 /// hold's sleep line (#3748), read by the coordinator with [`TtsCache::kept`],
@@ -106,7 +115,7 @@ pub(crate) const NOT_UP_TRIES: u32 = 24;
 /// voice and loads its model first). The lamp's own voice says the line for
 /// now; it is no failure of Phonon's ([`Strikes`]), and the next line asks
 /// it again.
-const NOT_UP: &str = "Phonon on the lamp is not up yet";
+pub(crate) const NOT_UP: &str = "Phonon on the lamp is not up yet";
 
 /// Why a warm line is not done yet: said in the lamp's own voice while
 /// Phonon is not up ([`NOT_UP`]), tried again after [`NOT_UP_EVERY`].
@@ -122,10 +131,32 @@ const REFUSED: &str = "not in the speech cache, and rendered empty or too long";
 const FOR_NOW: &str =
     "said in the lamp's own voice for now, the voice the person chose asked again later";
 
+/// Why Phonon on the lamp did not say a line: `lamp-phonon` took it and
+/// sent no first sound within its bound, busy making another asker's
+/// sentence (a reply's; it makes one at a time). The lamp's own voice says
+/// the line for now; it is no failure of Phonon's ([`Strikes`], Fifth's P3
+/// 1 on #8768's pull request), and the next line asks it again.
+const BUSY: &str = "Phonon on the lamp is busy with another sentence";
+
 /// Why the voice in front never says a line: Phonon's model speaks English
 /// only, and the line is in another script (the Reviewer-lead's P3 3 on
 /// #8754's pull request). The lamp's own voice says it; no failure.
 const NOT_ENGLISH: &str = "in another script, and the voice speaks English only";
+
+/// Whether a line rendered to keep ([`TtsCache::render_once_to_keep`]) may
+/// be kept under the cache's voice.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Keep {
+    /// Said in the cache's own voice: kept.
+    Yes,
+    /// Said in the lamp's own voice in place of the person's Gemini voice
+    /// or Phonon: not kept, and asked again after the usual backoff.
+    NotTheirs,
+    /// Said in the lamp's own voice while Phonon is not up yet
+    /// ([`NOT_UP`]): not kept, and asked again in seconds
+    /// ([`WarmAgain::not_up`]).
+    NotUpYet,
+}
 
 /// The voice a line was said in ([`TtsCache::said_in`], #8762's review).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -144,6 +175,32 @@ enum SaidIn {
     /// The lamp's own voice for now, as [`Self::LampsForNow`], for Phonon
     /// not up yet ([`NOT_UP`]): no failure, and asked again in seconds.
     NotUp,
+}
+
+/// Which voice says a line the voice in front failed with `why` before any
+/// of its sound (#8762's review, #8754), the failure counted as it is: the
+/// lamp's for the run once the person's was refused, or for a line it
+/// rendered empty or too long or never speaks ([`NOT_ENGLISH`]); for now,
+/// and no failure, while Phonon is not up yet ([`NOT_UP`]) or busy with
+/// another asker's sentence ([`BUSY`]); else for now, and a failure of
+/// theirs ([`Strikes::failed`]).
+fn missed(lamps: &Lamps, strikes: &Strikes, why: &str) -> SaidIn {
+    if (lamps.lost)() || why == REFUSED || why.ends_with(NOT_ENGLISH) {
+        return SaidIn::Lamps;
+    }
+    // Phonon not up yet (starting with the voice): no strike, so a
+    // restart's first seconds never give way for GIVE_WAY_FOR.
+    if why.ends_with(NOT_UP) {
+        strikes.not_up();
+        return SaidIn::NotUp;
+    }
+    // Phonon busy with another asker's sentence: no strike either, as it
+    // never answered; for now, so the warming asks it again later.
+    if why.ends_with(BUSY) {
+        return SaidIn::LampsForNow;
+    }
+    strikes.failed(why);
+    SaidIn::LampsForNow
 }
 
 /// The failures in a row of the person's own Gemini voice (#8762's review)
@@ -228,6 +285,14 @@ pub type Render = Box<dyn Fn(&str) -> Result<Vec<i16>, String> + Send + Sync>;
 /// app's voice preview (#7485), one line, the voice in use left as it is.
 pub type RenderIn = Box<dyn Fn(&str, &str) -> Result<Vec<i16>, String> + Send + Sync>;
 
+/// Streams a line: each packet of its sound handed to the sink as it is
+/// made, the sink saying `false` once nobody plays the line (the stream
+/// stops there), or why not, before its first sound or after it. Phonon on
+/// the lamp's (#8754), for the say service's exact lines
+/// ([`TtsCache::render_played`]), which play as they come.
+pub type Stream =
+    Box<dyn Fn(&str, &mut dyn FnMut(&[i16]) -> bool) -> Result<(), String> + Send + Sync>;
+
 /// Whether the person's own voice was refused in this run (#8367).
 pub type Lost = Box<dyn Fn() -> bool + Send + Sync>;
 
@@ -296,6 +361,9 @@ pub struct TtsCache {
     rendering: Mutex<std::collections::HashSet<String>>,
     /// The lamp's own voice, when this one is the person's (#8367).
     lamps: Option<Box<Lamps>>,
+    /// [`Self::streaming`]: Phonon on the lamp's say lines, played as
+    /// their sound comes. None for every other voice.
+    stream: Option<Stream>,
 }
 
 impl std::fmt::Debug for TtsCache {
@@ -323,7 +391,17 @@ impl TtsCache {
             offline_rings: false,
             rendering: Mutex::new(std::collections::HashSet::new()),
             lamps: None,
+            stream: None,
         }
+    }
+
+    /// Exact lines asked to play ([`Self::render_played`]) are streamed by
+    /// `stream` and played as their sound comes, not rendered whole first:
+    /// Phonon on the lamp (#8754), which makes speech at about the speed it
+    /// plays (the Reviewer-lead's P2 on #8768's pull request).
+    pub fn streaming(mut self, stream: Stream) -> Self {
+        self.stream = Some(stream);
+        self
     }
 
     /// `voice|model|language`, what a line is rendered in: an offline
@@ -557,18 +635,7 @@ impl TtsCache {
                 strikes.said();
                 Ok((said, SaidIn::Own))
             }
-            Err(_) if (lamps.lost)() => lamps_say(SaidIn::Lamps),
-            Err(why) if why == REFUSED || why.ends_with(NOT_ENGLISH) => lamps_say(SaidIn::Lamps),
-            // Phonon not up yet (starting with the voice): no strike, so a
-            // restart's first seconds never give way for GIVE_WAY_FOR.
-            Err(why) if why.ends_with(NOT_UP) => {
-                strikes.not_up();
-                lamps_say(SaidIn::NotUp)
-            }
-            Err(why) => {
-                strikes.failed(&why);
-                lamps_say(SaidIn::LampsForNow)
-            }
+            Err(why) => lamps_say(missed(lamps, strikes, &why)),
         }
     }
 
@@ -622,7 +689,11 @@ impl TtsCache {
     /// Gemini voice or Phonon, so a clip under that voice's key is always
     /// its own. The person's ElevenLabs voice keeps every line as before
     /// (#8367).
-    pub fn render_once_to_keep(&self, text: &str) -> Result<(Vec<i16>, bool), String> {
+    ///
+    /// [`Keep::NotUpYet`] for a line the lamp's voice said while Phonon is
+    /// not up yet, so the caller asks again in seconds, as the warming does
+    /// ([`WarmAgain`], Seventh's P3 on #8768's pull request).
+    pub fn render_once_to_keep(&self, text: &str) -> Result<(Vec<i16>, Keep), String> {
         let (samples, said_in) = self.said_in(
             |cache| in_pieces(text, |piece| (cache.render)(piece)),
             || None,
@@ -631,7 +702,13 @@ impl TtsCache {
             .lamps
             .as_ref()
             .is_some_and(|lamps| lamps.strikes.is_some());
-        Ok((samples, said_in == SaidIn::Own || !gives_way))
+        let keep = match said_in {
+            _ if !gives_way => Keep::Yes,
+            SaidIn::Own => Keep::Yes,
+            SaidIn::NotUp => Keep::NotUpYet,
+            SaidIn::Lamps | SaidIn::LampsForNow => Keep::NotTheirs,
+        };
+        Ok((samples, keep))
     }
 
     /// `text` rendered now in the lamp's voice named `voice`, never kept:
@@ -654,11 +731,17 @@ impl TtsCache {
     /// before, and played at once from a feed of its own; the pieces after
     /// it are rendered on a thread of their own ([`Self::render_rest`]),
     /// each while the one before it plays.
+    ///
+    /// Phonon on the lamp ([`Self::streaming`]) plays every exact line, a
+    /// short one too, as its sound comes ([`Self::stream_played`]).
     pub fn render_played(
         self: &Arc<Self>,
         text: &str,
         voice: Option<&str>,
     ) -> Result<Played, String> {
+        if voice.is_none() && self.stream.is_some() {
+            return self.stream_played(text);
+        }
         let pieces = pieces(text);
         if pieces.len() == 1 {
             return match voice {
@@ -692,6 +775,163 @@ impl TtsCache {
             feed.close_short();
         }
         Ok(Played::Pieces(Arc::new(Pieces { feed })))
+    }
+
+    /// An exact `text` streamed by the voice in front (Phonon on the lamp,
+    /// [`Self::streaming`]), played from a feed of its own as its sound
+    /// comes (the Reviewer-lead's P2 on #8768's pull request: rendered
+    /// whole within [`render_within`], a line of more than about 6 s of
+    /// speech missed it every time, as Phonon makes speech at about the
+    /// speed it plays). Its pieces ([`pieces`]) are streamed in turn on a
+    /// thread of their own ([`Self::stream_line`]); this returns once the
+    /// first piece's first sound is in the feed, within Phonon's
+    /// first-sound bound, or once the lamp's own voice said the first
+    /// piece in its place. Refused, as before, when neither could.
+    fn stream_played(self: &Arc<Self>, text: &str) -> Result<Played, String> {
+        let pieces = pieces(text);
+        // Room for the sound made ahead of what plays, each piece within
+        // the cap: a stream is held back past MOST_FRAMES ([`room_in`]).
+        let feed = Feed::for_line(2 * MOST_FRAMES as usize);
+        let (begun, first) = std::sync::mpsc::sync_channel(1);
+        let cache = Arc::clone(self);
+        let fed = Arc::clone(&feed);
+        std::thread::Builder::new()
+            .name("say-streamed".into())
+            .spawn(move || cache.stream_line(&pieces, &fed, begun))
+            .map_err(|why| format!("not rendered: {why}"))?;
+        match first.recv() {
+            Ok(Ok(())) => Ok(Played::Pieces(Arc::new(Pieces { feed }))),
+            Ok(Err(why)) => Err(why),
+            Err(_) => Err("not rendered: the line's renderer ended".to_owned()),
+        }
+    }
+
+    /// `pieces` streamed into `feed` in turn ([`Self::stream_piece`]),
+    /// `begun` told once the first one's sound is in, or why the first
+    /// piece was said by no voice. Each piece is asked once the one before
+    /// it began to play, as [`Self::render_rest`] asks them. Stopped once
+    /// nobody plays the line; a later piece not said ends the line there,
+    /// not said whole ([`Feed::close_short`]). Once a piece is said in the
+    /// lamp's own voice in place of the voice in front, every piece after
+    /// it is too, never back to Phonon in the middle.
+    fn stream_line(
+        &self,
+        pieces: &[String],
+        feed: &Feed,
+        begun: std::sync::mpsc::SyncSender<Result<(), String>>,
+    ) {
+        let mut begun = Some(begun);
+        let mut lamps_only = false;
+        let mut last = 0;
+        for piece in pieces {
+            while feed.held_samples() > last && !feed.abandoned() {
+                std::thread::sleep(PIECE_LOOK);
+            }
+            if feed.abandoned() {
+                return;
+            }
+            let mut tell = || {
+                if let Some(begun) = begun.take() {
+                    let _ = begun.send(Ok(()));
+                }
+            };
+            match self.stream_piece(piece, lamps_only, feed, &mut tell) {
+                Ok((said_in, samples)) => {
+                    lamps_only |= said_in != SaidIn::Own;
+                    last = samples;
+                }
+                Err(why) => {
+                    match begun.take() {
+                        Some(begun) => {
+                            let _ = begun.send(Err(why));
+                        }
+                        None => {
+                            eprintln!(
+                                "lamp-voice: an exact line's next piece was {why}: the line ends there"
+                            );
+                            feed.close_short();
+                        }
+                    }
+                    return;
+                }
+            }
+        }
+        feed.close();
+        if let Some(begun) = begun.take() {
+            let _ = begun.send(Ok(()));
+        }
+    }
+
+    /// One piece of an exact line streamed by the voice in front into
+    /// `feed` as its sound comes, `begun` called once some of it is in;
+    /// or said whole in the lamp's own voice behind it, as [`Self::said_in`]
+    /// chooses for a line rendered whole: with `lamps_only` (a piece
+    /// before it was the lamp's), once the person's voice was lost, while
+    /// the voice in front gives way, and for a piece it fails before its
+    /// first sound ([`missed`]). A piece it breaks off after some of its
+    /// sound (a stall, a failure mid-answer) counts as its failure, and the
+    /// lamp's voice says that piece again from its start, so no word of the
+    /// line is lost, and every piece after it. The voice that said it, and
+    /// the samples it put in the feed, or why no voice said it.
+    fn stream_piece(
+        &self,
+        piece: &str,
+        lamps_only: bool,
+        feed: &Feed,
+        begun: &mut dyn FnMut(),
+    ) -> Result<(SaidIn, usize), String> {
+        let (Some(stream), Some(lamps)) = (&self.stream, &self.lamps) else {
+            return Err("not rendered: no voice to stream it".to_owned());
+        };
+        let lamps_say = |said_in: SaidIn, begun: &mut dyn FnMut()| {
+            let samples = in_pieces(piece, |piece| (lamps.cache.render)(piece))?;
+            room_in(feed);
+            feed.push(&samples);
+            begun();
+            Ok((said_in, samples.len()))
+        };
+        if lamps_only || (lamps.lost)() {
+            return lamps_say(SaidIn::Lamps, begun);
+        }
+        let Some(strikes) = &lamps.strikes else {
+            return lamps_say(SaidIn::Lamps, begun);
+        };
+        if strikes.giving_way() {
+            return lamps_say(SaidIn::LampsForNow, begun);
+        }
+        let mut heard = 0;
+        let streamed = stream(piece, &mut |packet: &[i16]| {
+            room_in(feed);
+            if feed.abandoned() {
+                return false;
+            }
+            feed.push(packet);
+            if heard == 0 && !packet.is_empty() {
+                begun();
+            }
+            heard += packet.len();
+            !feed.abandoned()
+        });
+        match streamed {
+            _ if feed.abandoned() => Ok((SaidIn::Own, heard)),
+            Ok(()) if heard > 0 => {
+                strikes.said();
+                Ok((SaidIn::Own, heard))
+            }
+            Ok(()) => {
+                strikes.failed("rendered empty");
+                lamps_say(SaidIn::LampsForNow, begun)
+            }
+            Err(why) if heard > 0 => {
+                eprintln!(
+                    "lamp-voice: the speech cache: {} broke off a line after some of its sound ({why}); the lamp's own voice says that piece again and the rest of the line (LAMP_OWN_KEYS)",
+                    strikes.named
+                );
+                strikes.failed(&why);
+                lamps_say(SaidIn::LampsForNow, begun)
+            }
+            Err(why) => lamps_say(missed(lamps, strikes, &why), begun),
+        }
     }
 
     /// One piece rendered, in `voice` when given, or why not, as
@@ -987,6 +1227,15 @@ pub enum Played {
 /// How often a long line's renderer looks whether its last piece began.
 const PIECE_LOOK: Duration = Duration::from_millis(10);
 
+/// Waits while `feed` holds [`MOST_FRAMES`] or more, until it is let go: a
+/// streamed line ([`TtsCache::stream_played`]) made faster than it plays
+/// never fills its feed, whose sound past its room would be dropped.
+fn room_in(feed: &Feed) {
+    while feed.held_samples() >= MOST_FRAMES as usize && !feed.abandoned() {
+        std::thread::sleep(PIECE_LOOK);
+    }
+}
+
 /// Where a long line is cut, coarsest first: sentence ends, then clause
 /// ends; past both, between words.
 const MARKS: [&[char]; 2] = [&['.', '!', '?'], &[',', ';', ':']];
@@ -1068,7 +1317,27 @@ async fn whole_within<E: std::fmt::Display>(
     text: &str,
     render: impl std::future::Future<Output = Result<Vec<i16>, E>>,
 ) -> Result<Vec<i16>, String> {
-    let within = render_within(text);
+    whole_in(render_within(text), render).await
+}
+
+/// How long Phonon on the lamp (#8754) may take to render `text` whole: a
+/// fixed line, a warmed one, an offline reminder's clip, which are kept and
+/// so made whole ([`render_phonon`]). [`PHONON_FIRST_ALLOWANCE`], then 1 s
+/// for each started [`PHONON_CHARS_A_SECOND`] characters, never less than
+/// [`render_within`] gives and at most [`RENDER_MOST`]. A say line is not
+/// made whole: it plays as its sound comes ([`TtsCache::render_played`]).
+pub fn phonon_render_within(text: &str) -> Duration {
+    let speech = text.chars().count().div_ceil(PHONON_CHARS_A_SECOND) as u64;
+    (PHONON_FIRST_ALLOWANCE + Duration::from_secs(speech))
+        .max(render_within(text))
+        .min(RENDER_MOST)
+}
+
+/// `render`, awaited at most `within`, or why not.
+async fn whole_in<E: std::fmt::Display>(
+    within: Duration,
+    render: impl std::future::Future<Output = Result<Vec<i16>, E>>,
+) -> Result<Vec<i16>, String> {
     match tokio::time::timeout(within, render).await {
         Ok(samples) => samples.map_err(|why| why.to_string()),
         Err(_) => Err(format!("not within {} s", within.as_secs())),
@@ -1146,7 +1415,7 @@ fn render_gemini(
 }
 
 /// `text` rendered whole by Phonon on the lamp (#8754), `lamp-phonon` at
-/// `socket` in `voice`, within [`render_within`], on a runtime of its own;
+/// `socket` in `voice`, within [`phonon_render_within`], on a runtime of its own;
 /// an error when it is not up ([`NOT_UP`]: the model still being loaded or
 /// fetched, the service stopped) or fails.
 fn render_phonon(
@@ -1165,17 +1434,62 @@ fn render_phonon(
             let mut speech = PhononTts::new(socket, voice)
                 .speak(text)
                 .await
-                .map_err(|why| match PhononTts::not_up(&why) {
-                    true => NOT_UP.to_owned(),
-                    false => why.to_string(),
-                })?;
+                .map_err(phonon_missed)?;
             let mut samples = Vec::new();
             while let Some(packet) = speech.next().await {
                 samples.extend_from_slice(&packet.map_err(|why| why.to_string())?);
             }
             Ok::<_, String>(samples)
         };
-        whole_within(text, whole).await
+        whole_in(phonon_render_within(text), whole).await
+    })
+}
+
+/// Why Phonon gave no first sound, as the cache tells it apart: not up
+/// ([`NOT_UP`]), busy with another asker's sentence ([`BUSY`]), or the
+/// failure of a service that answered.
+fn phonon_missed(why: crate::second_provider::net::Error) -> String {
+    use crate::second_provider::net::PhononTts;
+    if PhononTts::not_up(&why) {
+        NOT_UP.to_owned()
+    } else if PhononTts::busy(&why) {
+        BUSY.to_owned()
+    } else {
+        why.to_string()
+    }
+}
+
+/// `text` streamed by Phonon on the lamp (#8754), `lamp-phonon` at
+/// `socket` in `voice`, each packet handed to `sink` as it comes, on a
+/// runtime of its own ([`Stream`]): its first sound due within Phonon's
+/// first-sound bound and each read after it within its stall bound, with
+/// no bound on the whole, which plays as it is made. An error when it is
+/// not up ([`NOT_UP`]) or fails, before its first sound or after it.
+fn stream_phonon(
+    socket: &Path,
+    voice: lamp_msgs::phonon::Voice,
+    text: &str,
+    sink: &mut dyn FnMut(&[i16]) -> bool,
+) -> Result<(), String> {
+    use crate::second_provider::net::PhononTts;
+    use futures_util::StreamExt;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|why| why.to_string())?;
+    runtime.block_on(async {
+        let mut speech = PhononTts::new(socket, voice)
+            .speak(text)
+            .await
+            .map_err(phonon_missed)?;
+        while let Some(packet) = speech.next().await {
+            // Nobody plays the line any more: the speech is dropped, which
+            // stops the sentence in the service.
+            if !sink(&packet.map_err(|why| why.to_string())?) {
+                return Ok(());
+            }
+        }
+        Ok(())
     })
 }
 
@@ -1216,8 +1530,9 @@ fn made_from_environment() -> Option<Arc<TtsCache>> {
 /// [`WARM_EVERY`], twice as long after each failure up to
 /// [`WARM_EVERY_MOST`]; while Phonon on the lamp is not up
 /// ([`WARM_NOT_UP`]), [`NOT_UP_EVERY`] for [`NOT_UP_TRIES`] tries, which
-/// leave the doubling where it was.
-struct WarmAgain {
+/// leave the doubling where it was. An offline ring's clips wait the same
+/// way (`crate::ring_clips`).
+pub(crate) struct WarmAgain {
     every: Duration,
     not_up_tries: u32,
 }
@@ -1234,10 +1549,27 @@ impl Default for WarmAgain {
 impl WarmAgain {
     /// The wait after a try that failed with `why`.
     fn after(&mut self, why: &str) -> Duration {
-        if why == WARM_NOT_UP && self.not_up_tries > 0 {
+        if why == WARM_NOT_UP {
+            self.not_up()
+        } else {
+            self.failed()
+        }
+    }
+
+    /// The wait after a try that found Phonon not up yet: [`NOT_UP_EVERY`]
+    /// while tries are left, the doubling left where it was; then as any
+    /// failure.
+    pub(crate) fn not_up(&mut self) -> Duration {
+        if self.not_up_tries > 0 {
             self.not_up_tries -= 1;
             return NOT_UP_EVERY;
         }
+        self.failed()
+    }
+
+    /// The wait after any other failed try: [`WARM_EVERY`], then twice as
+    /// long each time, at most [`WARM_EVERY_MOST`].
+    pub(crate) fn failed(&mut self) -> Duration {
         let wait = self.every;
         self.every = (self.every * 2).min(WARM_EVERY_MOST);
         wait
@@ -1258,8 +1590,10 @@ pub(crate) struct Renderers {
     /// in the speech model the keys helper checked.
     pub gemini: Box<dyn Fn(crate::second_config::OwnGeminiVoice, Refused) -> Render>,
     /// Phonon on the lamp (#8754), `lamp-phonon` at its socket, in the
-    /// chosen voice.
+    /// chosen voice: a line made whole, to be kept.
     pub phonon: Box<dyn Fn(lamp_msgs::phonon::Voice) -> Render>,
+    /// The same, streamed: a say line, played as its sound comes.
+    pub phonon_stream: Box<dyn Fn(lamp_msgs::phonon::Voice) -> Stream>,
 }
 
 impl Renderers {
@@ -1277,6 +1611,11 @@ impl Renderers {
             phonon: Box::new(|voice| {
                 Box::new(move |text: &str| {
                     render_phonon(Path::new(lamp_msgs::phonon::SOCKET), voice, text)
+                })
+            }),
+            phonon_stream: Box::new(|voice| {
+                Box::new(move |text: &str, sink: &mut dyn FnMut(&[i16]) -> bool| {
+                    stream_phonon(Path::new(lamp_msgs::phonon::SOCKET), voice, text, sink)
                 })
             }),
         }
@@ -1325,6 +1664,15 @@ pub(crate) fn voiced(
             }
             phonon_render(text)
         });
+        // Say lines play as Phonon makes them (the Reviewer-lead's P2 on
+        // #8768's pull request), with the same rule for another script.
+        let phonon_stream = (renderers.phonon_stream)(voice);
+        let stream: Stream = Box::new(move |text: &str, sink: &mut dyn FnMut(&[i16]) -> bool| {
+            if crate::not_speech::in_another_script(text) {
+                return Err(NOT_ENGLISH.to_owned());
+            }
+            phonon_stream(text, sink)
+        });
         eprintln!(
             "lamp-voice: the speech cache keeps its lines in Phonon on the lamp, voice {}, apart from the lamp's (LAMP_OWN_KEYS)",
             voice.name
@@ -1336,6 +1684,7 @@ pub(crate) fn voiced(
             &language,
             render,
         ))
+        .streaming(stream)
         .giving_way_to(lamps_cache(lamps), Box::new(|| false), "Phonon on the lamp");
     }
     // The person's own Gemini voice (#8762): every line the cache says, an
@@ -2184,6 +2533,7 @@ mod tests {
                 })
             },
         );
+        let serves_too = Arc::clone(&serves);
         let seen = Arc::clone(&asked);
         let phonon = Box::new(move |voice: lamp_msgs::phonon::Voice| -> Render {
             let seen = Arc::clone(&seen);
@@ -2197,11 +2547,29 @@ mod tests {
                 }
             })
         });
+        let seen = Arc::clone(&asked);
+        let phonon_stream = Box::new(move |voice: lamp_msgs::phonon::Voice| -> Stream {
+            let seen = Arc::clone(&seen);
+            let serves = Arc::clone(&serves_too);
+            Box::new(move |text: &str, sink: &mut dyn FnMut(&[i16]) -> bool| {
+                seen.lock().unwrap().push(format!("phonon:{}", voice.name));
+                if !serves(text) {
+                    return Err("the lamp's voice's answer timed out".into());
+                }
+                for _ in 0..2_400 / 960 + 1 {
+                    if !sink(&[2; 800][..]) {
+                        break;
+                    }
+                }
+                Ok(())
+            })
+        });
         (
             Renderers {
                 configured,
                 gemini,
                 phonon,
+                phonon_stream,
             },
             asked,
         )
@@ -2579,8 +2947,16 @@ mod tests {
         }));
         let exact = "ok, to the voice, by say.sock";
         match cache.render_played(exact, None).unwrap() {
-            Played::Whole(samples) => assert_eq!(samples, vec![2; 2_400], "Phonon"),
-            Played::Pieces(_) => panic!("a short line is rendered whole"),
+            Played::Pieces(played) => {
+                let heard = heard_from(&played.feed());
+                let phonons = heard.iter().filter(|&&sample| sample == 2).count();
+                assert!(
+                    phonons > 2_400 - 2 * crate::speaker_stream::CHUNK,
+                    "{phonons}"
+                );
+                assert!(!heard.contains(&1), "Phonon's");
+            }
+            Played::Whole(_) => panic!("a say line plays as Phonon makes it"),
         }
         assert_eq!(cache.render_once(exact).unwrap(), vec![2; 2_400]);
         let fixed = cache.samples(lamp_msgs::GOING_TO_SLEEP).unwrap();
@@ -2942,6 +3318,278 @@ mod tests {
             vec![2; 2_400],
             "a fixed line is kept in Phonon's voice"
         );
+        served.join().unwrap();
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// `renderers`' Phonon asks `lamp-phonon` at `socket`, as on a lamp.
+    fn phonon_at(renderers: &mut Renderers, socket: &Path) {
+        let at = socket.to_owned();
+        renderers.phonon = Box::new(move |voice: lamp_msgs::phonon::Voice| -> Render {
+            let at = at.clone();
+            Box::new(move |text: &str| render_phonon(&at, voice, text))
+        });
+        let at = socket.to_owned();
+        renderers.phonon_stream = Box::new(move |voice: lamp_msgs::phonon::Voice| -> Stream {
+            let at = at.clone();
+            Box::new(move |text: &str, sink: &mut dyn FnMut(&[i16]) -> bool| {
+                stream_phonon(&at, voice, text, sink)
+            })
+        });
+    }
+
+    /// A `lamp-phonon` at `socket` that answers each of `lines` connections
+    /// with `seconds` of speech in its ~80 ms frames, made at a real-time
+    /// factor of 0.9, as measured on a lamp's big cores (`docs/phonon.md`).
+    fn phonon_at_pace(
+        socket: &Path,
+        lines: usize,
+        seconds: usize,
+    ) -> std::thread::JoinHandle<Vec<String>> {
+        use std::io::{BufRead, BufReader};
+        let listener = std::os::unix::net::UnixListener::bind(socket).unwrap();
+        std::thread::spawn(move || {
+            let mut asked = Vec::new();
+            for _ in 0..lines {
+                let (connection, _) = listener.accept().unwrap();
+                let mut reader = BufReader::new(connection);
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                asked.push(line);
+                let mut connection = reader.into_inner();
+                let frame = 1_920;
+                for _ in 0..seconds * crate::say::SOUND_RATE as usize / frame {
+                    if connection
+                        .write_all(&lamp_msgs::phonon::frame(&[2; 1_920]))
+                        .is_err()
+                    {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(72));
+                }
+                let _ = connection.write_all(&lamp_msgs::phonon::END);
+            }
+            asked
+        })
+    }
+
+    /// The samples a line's feed plays, taken to its end as the speaker
+    /// takes them, but for the last chunk, which is faded to nothing.
+    fn heard_from(feed: &Feed) -> Vec<i16> {
+        let mut heard = Vec::new();
+        loop {
+            match feed.take() {
+                Some((chunk, last)) => {
+                    if last {
+                        return heard;
+                    }
+                    heard.extend(chunk);
+                }
+                None => std::thread::sleep(Duration::from_millis(1)),
+            }
+        }
+    }
+
+    /// The Reviewer-lead's P2 on #8768's pull request: a say line was
+    /// rendered by Phonon whole within [`render_within`], which assumes a
+    /// render at twice the speed it plays, while Phonon makes speech at
+    /// about the speed it plays (a real-time factor of 0.80-0.95 on a
+    /// lamp). A line of 7 s of speech missed the bound every time: 5 s of
+    /// silence, then the lamp's own voice, and two of them gave way for
+    /// ten minutes. It is said by Phonon as its sound comes: the first
+    /// sound within Phonon's first-sound bound, the whole line in its
+    /// voice, the lamp's never asked, and no failure counted.
+    #[test]
+    fn a_say_line_of_7_s_is_said_by_phonon_as_its_sound_comes() {
+        let dir = std::env::temp_dir().join(format!("pst{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let socket = dir.join("p.sock");
+        let (mut renderers, asked) = phonon_stand_ins(false);
+        phonon_at(&mut renderers, &socket);
+        let freya = lamp_msgs::phonon::voice("Freya");
+        let cache = Arc::new(voiced(
+            route("phonon-7-s"),
+            freya,
+            &scratch("phonon_7_s"),
+            renderers,
+            &|cache| cache,
+        ));
+        let served = phonon_at_pace(&socket, 2, 7);
+        let line = "Your build on the main branch passed, all four hundred tests ran green, and it is ready.";
+        assert!(
+            render_within(line) < Duration::from_secs(7),
+            "a line of 7 s"
+        );
+        for _ in 0..2 {
+            let asked_at = std::time::Instant::now();
+            let Played::Pieces(played) = cache.render_played(line, None).unwrap() else {
+                panic!("said as its sound comes, not rendered whole first");
+            };
+            assert!(
+                asked_at.elapsed() < crate::second_provider::net::PHONON_FIRST_WITHIN,
+                "the first sound within Phonon's bound: {:?}",
+                asked_at.elapsed()
+            );
+            let heard = heard_from(&played.feed());
+            assert!(!played.feed().short(), "said whole");
+            assert!(
+                heard.len() >= 7 * crate::say::SOUND_RATE as usize - 1_920,
+                "{}",
+                heard.len()
+            );
+            assert!(!heard.contains(&1), "never the lamp's voice");
+        }
+        assert!(
+            asked.lock().unwrap().is_empty(),
+            "the lamp's voice never asked"
+        );
+        assert_eq!(
+            served.join().unwrap().len(),
+            2,
+            "Phonon said both, no give-way"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// A say line Phonon breaks off after some of its sound (a stall, a
+    /// failure mid-answer) counts as its failure, and the rest of the line
+    /// is the lamp's own voice to its end: the piece it broke off said again
+    /// from its start, so no word is lost, and every piece after it, never
+    /// back to Phonon in the middle.
+    #[test]
+    fn a_say_line_phonon_breaks_off_is_the_lamps_to_its_end() {
+        let dir = scratch("phonon_broke_off");
+        let (mut renderers, asked) = phonon_stand_ins(true);
+        let seen = Arc::clone(&asked);
+        renderers.phonon_stream = Box::new(move |voice: lamp_msgs::phonon::Voice| -> Stream {
+            let seen = Arc::clone(&seen);
+            Box::new(move |text: &str, sink: &mut dyn FnMut(&[i16]) -> bool| {
+                seen.lock().unwrap().push(format!("phonon:{}", voice.name));
+                sink(&[2; 960]);
+                if text.contains("Bravo") {
+                    return Err("the lamp's voice's answer timed out".into());
+                }
+                sink(&[2; 1_440]);
+                Ok(())
+            })
+        });
+        let freya = lamp_msgs::phonon::voice("Freya");
+        let cache = Arc::new(
+            voiced(route("phonon-broke"), freya, &dir, renderers, &|cache| {
+                cache
+            })
+            .giving_way_for(Duration::from_secs(60)),
+        );
+        let part = |name: &str| {
+            format!(
+                "{name} is the part of this long line that the lamp says, and it runs on for a good while past the length of one piece of speech so it is split here."
+            )
+        };
+        let line = ["Alpha", "Bravo", "Charlie"].map(part).join(" ");
+        assert_eq!(pieces(&line).len(), 3, "{:?}", pieces(&line));
+        let Played::Pieces(played) = cache.render_played(&line, None).unwrap() else {
+            panic!("a say line plays as Phonon makes it");
+        };
+        let heard = heard_from(&played.feed());
+        assert!(!played.feed().short(), "said whole");
+        assert_eq!(
+            *asked.lock().unwrap(),
+            ["phonon:Freya", "phonon:Freya", "lamp:Rachel", "lamp:Rachel"],
+            "Phonon, then the lamp's to the end"
+        );
+        let voices: Vec<i16> = heard.iter().copied().filter(|&sample| sample != 0).fold(
+            Vec::new(),
+            |mut voices, sample| {
+                if voices.last() != Some(&sample) {
+                    voices.push(sample);
+                }
+                voices
+            },
+        );
+        assert_eq!(voices, [2, 1], "Phonon's sound, then the lamp's");
+        let lamps = heard.iter().filter(|&&sample| sample == 1).count();
+        assert!(lamps > 4_800 - 2 * crate::speaker_stream::CHUNK, "{lamps}");
+        // The break counted as one failure: one more gives way.
+        let strikes = cache.lamps.as_ref().unwrap().strikes.as_ref().unwrap();
+        assert!(!strikes.giving_way());
+        strikes.failed("one more");
+        assert!(strikes.giving_way(), "the break counted as a failure");
+    }
+
+    /// A line Phonon makes whole to keep (a fixed line, a warmed one, an
+    /// offline reminder's clip) is given time at the pace Phonon makes
+    /// speech, about the speed it plays, not at twice it: a fixed line of
+    /// about 7 s of speech, made at a real-time factor of 0.95, is kept.
+    #[tokio::test(start_paused = true)]
+    async fn a_line_phonon_makes_whole_is_given_time_at_its_pace() {
+        let line = "Your build on the main branch passed, all four hundred tests ran green, and it is ready.";
+        assert_eq!(render_within(line), RENDER_WITHIN);
+        assert!(phonon_render_within(line) >= Duration::from_secs(9));
+        assert!(whole_in(phonon_render_within(line), slow(7)).await.is_ok());
+        assert_eq!(phonon_render_within("Hi."), RENDER_WITHIN);
+        assert_eq!(phonon_render_within(&"a".repeat(10_000)), RENDER_MOST);
+        let piece = "a".repeat(MOST_PIECE_CHARS);
+        assert!(
+            phonon_render_within(&piece) < RENDER_MOST,
+            "a whole piece fits"
+        );
+    }
+
+    /// Fifth's P3 1 on #8768's pull request: a say line asked while
+    /// `lamp-phonon` makes another asker's sentence (a reply's) had no first
+    /// sound within Phonon's 1.5 s bound, and that counted as a failure: two
+    /// of them gave say lines to the lamp's own voice for ten minutes. Such a
+    /// line is still said in the lamp's own voice, but counts as no failure;
+    /// only a Phonon that answered and then failed counts.
+    #[test]
+    fn a_say_line_while_phonon_is_busy_with_another_asker_is_no_failure() {
+        use std::io::{BufRead, BufReader};
+        let dir = std::env::temp_dir().join(format!("pbz{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let socket = dir.join("p.sock");
+        let (mut renderers, asked) = phonon_stand_ins(false);
+        phonon_at(&mut renderers, &socket);
+        let freya = lamp_msgs::phonon::voice("Freya");
+        let cache = Arc::new(voiced(
+            route("phonon-busy"),
+            freya,
+            &scratch("phonon_busy"),
+            renderers,
+            &|cache| cache,
+        ));
+        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        let served = std::thread::spawn(move || {
+            let mut held = Vec::new();
+            for n in 0..3 {
+                let (connection, _) = listener.accept().unwrap();
+                let mut reader = BufReader::new(connection);
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                let mut connection = reader.into_inner();
+                if n < 2 {
+                    // Busy with another asker's sentence: no sound yet.
+                    held.push(connection);
+                    continue;
+                }
+                connection
+                    .write_all(&lamp_msgs::phonon::frame(&[2; 2_400]))
+                    .unwrap();
+                connection.write_all(&lamp_msgs::phonon::END).unwrap();
+            }
+        });
+        let Played::Pieces(played) = cache.render_played("One.", None).unwrap() else {
+            panic!("a say line plays as it comes");
+        };
+        assert!(!heard_from(&played.feed()).contains(&2), "the lamp's own");
+        assert_eq!(cache.render_once("Two.").unwrap(), vec![1; 2_400]);
+        assert_eq!(
+            cache.render_once("Three.").unwrap()[0],
+            2,
+            "Phonon asked again, no give-way"
+        );
+        assert_eq!(*asked.lock().unwrap(), ["lamp:Rachel", "lamp:Rachel"]);
         served.join().unwrap();
         let _ = fs::remove_dir_all(&dir);
     }

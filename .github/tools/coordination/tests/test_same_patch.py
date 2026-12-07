@@ -3,6 +3,8 @@
 # (a bare origin and a work clone on lamp-voice). Needs git and zsh.
 # Run from the repo root: python3 -I -m pytest -q .github/tools/coordination/tests
 import json, os, shutil, subprocess, sys, tempfile, unittest
+# These tests cover counting two different readers, the rule before 7 Dec; one reader is the default now.
+os.environ["LAMP_COORD_READERS_NEEDED"] = "2"
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIB = os.path.join(HERE, "lib.sh")

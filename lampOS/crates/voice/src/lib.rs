@@ -52,6 +52,7 @@ pub mod agent_tasks;
 pub mod air_told;
 pub mod app_context;
 pub mod app_help;
+pub mod app_known;
 pub mod app_make;
 pub mod app_remember;
 pub mod app_tools;

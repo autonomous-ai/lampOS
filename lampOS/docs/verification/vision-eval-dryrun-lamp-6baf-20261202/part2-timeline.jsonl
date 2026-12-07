@@ -1,0 +1,15 @@
+{"kind":"begin","at_unix_ms":1796185891415,"at_us":1570307909,"day":1,"people":[{"id":"PA","enrolled":true,"glasses":false}]}
+{"kind":"step","at_unix_ms":1796185891416,"at_us":1570308375,"person":"PA","step":"arrive","tags":[]}
+{"kind":"seat","at_unix_ms":1796185915889,"at_us":1594782231,"who":"PA"}
+{"kind":"step","at_unix_ms":1796185915890,"at_us":1594782499,"person":"PA","step":"lean","tags":["facing"]}
+{"kind":"step","at_unix_ms":1796185955931,"at_us":1634823378,"person":"PA","step":"passer","tags":["passer_behind"]}
+{"kind":"step","at_unix_ms":1796185975953,"at_us":1654845773,"person":"PA","step":"leave","tags":[]}
+{"kind":"seat","at_unix_ms":1796185989004,"at_us":1667896985,"who":null}
+{"kind":"step","at_unix_ms":1796185989004,"at_us":1667897129,"person":"PA","step":"away","tags":[]}
+{"kind":"step","at_unix_ms":1796186009024,"at_us":1687916932,"person":"PA","step":"back","tags":[]}
+{"kind":"seat","at_unix_ms":1796186020383,"at_us":1699275408,"who":"PA"}
+{"kind":"step","at_unix_ms":1796186020383,"at_us":1699275470,"person":"PA","step":"back_look","tags":["facing"]}
+{"kind":"step","at_unix_ms":1796186050413,"at_us":1729306001,"person":"PA","step":"screen","tags":["screen_face"]}
+{"kind":"step","at_unix_ms":1796186080444,"at_us":1759337100,"person":"PA","step":"go","tags":[]}
+{"kind":"seat","at_unix_ms":1796186102157,"at_us":1781049430,"who":null}
+{"kind":"end","at_unix_ms":1796186102157,"at_us":1781049979}

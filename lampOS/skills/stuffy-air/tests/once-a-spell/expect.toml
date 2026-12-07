@@ -1,28 +1,28 @@
 # One spell from 10:00: CO2 700 ppm up to 1,400 by minute 30, an hour at about
-# 1,400, back to 700 by minute 120. Above 1,200 from minute 21.5, so at 31.5
-# it droops once and dims a shade; the light is given back at 99.5, a minute
-# after the air went under 1,200 (the trigger's gap).
+# 1,400, back to 700 by minute 120. Above 1,000 from minute 13, so at 18 it
+# droops once, dims a shade and says its line; the light is given back at
+# 108, a minute after the last reading above 1,000 (the trigger's gap).
 clock = "10:00"
 
 [[expect]]
-at = "1890s"
+at = "1080s"
 within = "30s"
 call = "body.gesture"
 args = { gesture = "sleepy" }
 
 [[expect]]
-at = "1890s"
+at = "1080s"
 within = "30s"
 call = "light"
 args = { dim = 1, until = "ends" }
 
 [[expect]]
-at = "1890s"
+at = "1080s"
 within = "30s"
 call = "say"
-args = { note = "The air at the desk has turned stuffy. In one short line, suggest letting some fresh air in, such as opening a window or a door." }
+args = { note = "The air at the desk has turned stuffy. Say so in one short, casual sentence, with at most one practical suggestion, such as letting some fresh air in; no numbers, units or sensor names." }
 
 [[expect]]
-at = "5970s"
+at = "6480s"
 within = "30s"
 call = "ends"

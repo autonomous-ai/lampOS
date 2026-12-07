@@ -2303,6 +2303,8 @@ async fn serve_with_visual<C: Connect>(
     let mut night_read: Option<(u64, bool)> = None;
     let mut ears_read_at: Option<Instant> = None;
     let mut air_read_at: Option<Instant> = None;
+    // The request last told how the air is now (#9608), once each.
+    let mut air_now_for: Option<RequestId> = None;
     let mut told_session = None;
     // How the room is, for whoever listens on the lamp's bus. A bus that
     // cannot be used is said once and changes nothing else.
@@ -2879,16 +2881,16 @@ async fn serve_with_visual<C: Connect>(
                         let now_ms = std::time::SystemTime::now()
                             .duration_since(std::time::UNIX_EPOCH)
                             .map_or(0, |since| since.as_millis() as u64);
-                        let air = bus
-                            .latest(lamp_msgs::AirState::TOPIC)
-                            .ok()
-                            .flatten()
-                            .filter(|message| now_ms.saturating_sub(message.header.at_unix_ms) < fresh_ms)
-                            .and_then(|message| message.parse::<lamp_msgs::AirState>().ok());
+                        let read = crate::air_told::read_now(bus);
+                        let air = read
+                            .0
+                            .filter(|(_, at)| now_ms.saturating_sub(*at) < fresh_ms)
+                            .map(|(air, _)| air);
                         let stuffy = air.is_some_and(|air| {
                             matches!(air.feel, lamp_msgs::AirFeel::Stuffy | lamp_msgs::AirFeel::VeryStuffy)
                         });
                         air_told.seen(stuffy, air.and_then(|air| air.co2_ppm), monotonic_us());
+                        air_told.now_read(read);
                     }
                     let now = monotonic_us();
                     let busy = crate::room_told::room()
@@ -2906,6 +2908,18 @@ async fn serve_with_visual<C: Connect>(
                             "lamp-voice provider: request {}: told the session inside it that the air is stuffy",
                             open.request.get()
                         );
+                    }
+                    // How the air is now, beside every request, from the
+                    // reading already held (#9608): asked about the air,
+                    // the model answers from it, never a guess.
+                    if let Some(live) = provider.live_session()
+                        && let Some(open) = intake.handoff.visual_turn()
+                        && open.session == live
+                        && air_now_for != Some(open.request)
+                        && add_note(&provider, &mut intake.handoff.noted, open.request, &air_told.now_line(crate::privacy_bus::wall_ms()))
+                            .is_ok()
+                    {
+                        air_now_for = Some(open.request);
                     }
                 }
                 // The lamp's health: read every five seconds, the kept value

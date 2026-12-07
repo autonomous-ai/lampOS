@@ -5177,7 +5177,11 @@ các kỹ năng nạp và chạy y hệt từng byte như trước. `lamp_skills
     biến thể của chúng chỉ đi theo gói của chúng.
   - Không bao giờ: một phản ứng nhanh; một kỹ năng mà lần kích hoạt chỉ là ánh
     sáng, một âm thanh cố định hay một cử động; một câu cố định (Head pat, Smoky
-    air, Dusty air); một `do.read` (Morning agenda, Morning mail, Tomorrow's
+    air); các câu không khí khác (Dusty air, Room temperature, Room humidity,
+    #9608: Dusty air từ #9608 không còn là câu cố định mà là một ghi chú để
+    giọng nói nói một câu ngắn bằng lời của chính nó, không số, khi PM2.5 trên
+    35 µg/m³ giữ 5 phút, lại chỉ sau 5 phút dưới 30, `cooldown` 30 phút, bật
+    trong sản phẩm); một `do.read` (Morning agenda, Morning mail, Tomorrow's
     plan); một kỹ năng do cuộc trò chuyện gọi (Dance, Pose, Light scenes, Light
     show, Prepare to unplug: câu của nó là câu trả lời của chính cuộc trò
     chuyện). Cũng không bao giờ Onboarding hay Guard mode (first builder,
@@ -7941,8 +7945,13 @@ is for a skill in no [budget] group") hoặc cạnh `[stop] apart` ("[apart] or
 [stop] apart, not both"). `per_day` tùy chọn, 1 tới 48, như `[stop]
 per_day` (ở trên). Bốn phản ứng seen-* ghi `group = "wellbeing"`, `for =
 "60m"`, `per_day = 6`; `[stop]` riêng của chúng giữ nguyên. Stuffy air không
-ở trong khoảng này (chủ sở hữu, 30/11: nó ở ngoài), nên cũng không có một
-phút sau khi nói chuyện. Một lần tăng của seen-* bị khoảng này giữ lại thì
+ở trong khoảng wellbeing (chủ sở hữu, 30/11: nó ở ngoài); từ #9608 nó ở
+trong khoảng riêng của không khí: Stuffy air, Dusty air, Room temperature và
+Room humidity ghi `group = "air"`, `for = "30m"` và không có `per_day`, một
+`cooldown` 30 phút của V1 dùng chung cho mọi câu không khí của nó
+(`environment_settings.go`, `cooldown_s` 1800), nên chúng cũng chờ một phút
+sau khi nói chuyện và được cho qua khi nắp riêng tư đóng (kiểm thử
+`every_air_line_shares_one_thirty_minute_gap`). Một lần tăng của seen-* bị khoảng này giữ lại thì
 bị bỏ, như một lần quá `wait` của nó (kiểm thử
 `a_seen_reaction_and_a_wellbeing_nudge_share_the_hours_gap`,
 `every_wellbeing_line_shares_one_hour_gap_and_six_a_day`). Một kỹ năng được
@@ -7973,7 +7982,9 @@ không, và `voice/state` kế tiếp của giọng nói mở lại nó.
 **Cho qua khi nắp riêng tư đóng** (#9053, người của chúng tôi, 30/11: "if
 it pass because of privacy slide or anything, let it pass"; "we dont need to
 ask user to stand up, after the privacy slide"): một kỹ năng có `apart` (14
-câu wellbeing; Stuffy air không phải một trong số đó) mà câu của nó không ai nghe khi nắp riêng tư đóng hoặc đèn bị
+câu wellbeing, và từ #9608 các câu không khí của `group = "air"`: Stuffy air,
+Dusty air, Room temperature và Room humidity; Smoky air, không ở nhóm nào,
+không phải một trong số đó) mà câu của nó không ai nghe khi nắp riêng tư đóng hoặc đèn bị
 tắt tiếng thì cho lần đó qua (`Engine::let_pass`): cơ hội đã dùng, `cooldown`
 tính từ lần thử đó, không trả lại gì và không thử lại sau 30 s, nên nó đến
 lần sau theo bộ hẹn giờ của chính nó, không bao giờ ngay khi nắp mở; nhật ký
@@ -7984,7 +7995,7 @@ phản ứng seen-* (`voice/privacy` mới nhất trong 3 s: đóng trừ khi
 (giọng nói đang bận) vẫn được báo `Engine::unsaid` như trước và thử lại sau
 30 s (kiểm thử
 `a_wellbeing_line_unheard_behind_the_slide_is_let_pass_and_with_it_open_retries_at_30_s`,
-`the_wellbeing_lines_and_no_other_are_let_pass`, với Stuffy air là kỹ năng ngoài nhóm, trong
+`the_wellbeing_lines_and_no_other_are_let_pass`, với Stuffy air là thành viên và Smoky air là kỹ năng ngoài nhóm, trong
 `crates/skills/src/main.rs`).
 
 **Câu không ai nghe của một kỹ năng `[stop] group` không có `[budget]`**
@@ -8421,3 +8432,30 @@ trống đặt ở đầu). Hàm `desk_time` của giọng nói đi cùng công 
 
 Kiểm thử (`crates/skills/src/lib.rs`):
 `a_wellbeing_note_says_the_sitting_only_with_the_switch`.
+
+## Tên của kỹ năng đẩy từ developer kit và kỹ năng Skills Store (#9521)
+
+Đồng ý của chủ cho camera được giữ theo tên kỹ năng (`--state-dir`, tệp
+`camera`). Khi developer kit đẩy một kỹ năng dùng camera, việc cài nó giữ
+đồng ý đó theo tên. Vì vậy:
+
+- **Skills Store không nhận tên mà thư mục developer đang giữ.** Cài từ
+  Store một kỹ năng trùng tên với kỹ năng của developer kit hoặc của một máy
+  tính đã đẩy lên thì bị từ chối dưới khóa của thư mục kỹ năng, không ghi gì
+  ("not installed: a skill called desk-look was pushed to this lamp from the
+  developer kit: remove it first to add this one"; `package::install_from_url`).
+  Nếu không, đồng ý mà kit đã giữ sẽ đi sang code của kỹ năng Store.
+- **Chiều ngược lại vẫn như trước:** một lần đẩy từ kit không lấy tên của kỹ
+  năng có trong thư mục kỹ năng, kể cả kỹ năng từ Store ("desk-look is a skill
+  from the Skills Store: a pushed skill never takes its place, so give yours
+  another name").
+- **Một thứ tự khóa:** gỡ kỹ năng kit (`remove_kit` hoặc `remove` của ứng
+  dụng) giữ khóa thư mục developer rồi khóa thư mục kỹ năng suốt cả hai bước:
+  lấy lại đồng ý camera và xóa thư mục. Lần đẩy từ kit giữ hai khóa theo đúng
+  thứ tự đó khi đặt thư mục vào và giữ đồng ý. Một lần đẩy cùng tên không còn
+  chen vào giữa và để lại đồng ý sau khi gỡ.
+
+Test: `crates/skills/tests/it/store.rs`
+(`a_store_package_never_takes_a_name_the_developer_kit_pushed`),
+`crates/skills/tests/it/kit.rs` (`a_kit_push_never_takes_a_store_skills_name`,
+`a_kit_remove_racing_a_push_never_leaves_the_yes_behind`).
