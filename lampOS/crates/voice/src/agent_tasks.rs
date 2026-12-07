@@ -6508,6 +6508,15 @@ fn run_for_asked(
                         pending.engine.as_deref(),
                         lamp_msgs::HandStage::Started,
                     );
+                    // Whose yes started it, so a stop by voice is only
+                    // theirs (#8995, `task_stop::handed_by`).
+                    if let Some(store) = status.get("store_id").and_then(Value::as_str) {
+                        crate::task_stop::keep_handed_by(
+                            store,
+                            pending.id,
+                            asker.person.as_deref(),
+                        );
+                    }
                     // Its linked record, for the person whose yes it was
                     // (`LAMP_SERVICE_RECORDS_TASKS`); a skill's brief is
                     // the lamp's own make, never one.
@@ -6607,7 +6616,7 @@ fn run_for_asked(
             if !place.stops() {
                 return (crate::tools::unavailable(), false);
             }
-            crate::task_stop::run(place, &call.args, request, left())
+            crate::task_stop::run(place, &call.args, request, asker.person.as_deref(), left())
         }
         // Never without its switch, whatever the model calls (#6061 B).
         STATUS => {
@@ -13677,12 +13686,7 @@ pub(crate) mod tests {
     /// route's spoken-stop hand-off reads the same [`Place::stops`].
     #[test]
     fn stop_agent_task_is_offered_on_its_own_switch() {
-        // A Harness not there: past the switch, the tasks part not reached
-        // says not set up, so a run is told apart from the switch's refusal.
-        let neither = Place {
-            needs: Some("/nonexistent/harness".into()),
-            ..place(Path::new("/nonexistent/lamp-tasks"), false)
-        };
+        let neither = place(Path::new("/nonexistent/lamp-tasks"), false);
         let stop = Place {
             stop: true,
             ..neither.clone()
@@ -13723,9 +13727,9 @@ pub(crate) mod tests {
         };
         let unavailable = (crate::tools::unavailable(), false);
         assert_eq!(ran(&neither, stopping), unavailable);
-        let not_set_up = (json!({"error": NOT_SET_UP}), false);
-        assert_eq!(ran(&stop, stopping), not_set_up);
-        assert_eq!(ran(&now, stopping), not_set_up);
+        // Past the switch, a speaker not known stops nothing (#8995).
+        assert_eq!(ran(&stop, stopping).0["stop"], "not_known");
+        assert_eq!(ran(&now, stopping).0["stop"], "not_known");
         assert_eq!(ran(&stop, NOW), unavailable);
         // The switch: `on` only, and only with the tasks part.
         let tasks = ["--tasks-dir".to_owned(), "/run/t".to_owned()];
