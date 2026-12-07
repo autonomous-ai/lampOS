@@ -5953,6 +5953,7 @@ mod tests {
                     "LAMP_MEMORY_DAYS=on",
                     "LAMP_MEMORY_DONE_YES_AGAIN=on",
                     "LAMP_MEMORY_DONT_KNOW_RECALLS=on",
+                    "LAMP_MEMORY_DONT_KNOW_RECALL_TOOL=on",
                     "LAMP_MEMORY_DOUBT_UNDOES=on",
                     "LAMP_MEMORY_EVENTS=on",
                     "LAMP_MEMORY_FOLLOWS_FACE=on",

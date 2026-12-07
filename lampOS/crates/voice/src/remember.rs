@@ -11368,9 +11368,17 @@ impl DaysClient {
     /// room's it left out never are. With none of theirs found, the
     /// context is as it was: "that", the last write done, what was shown.
     fn hidden_recall(&self, run: impl FnOnce() -> (Value, bool)) -> Option<String> {
+        /// Clears [`HIDDEN_RECALL`] however `run` ends, a panic too.
+        struct Cleared;
+        impl Drop for Cleared {
+            fn drop(&mut self) {
+                HIDDEN_RECALL.set(false);
+            }
+        }
         HIDDEN_RECALL.set(true);
+        let cleared = Cleared;
         let (told, answered) = run();
-        HIDDEN_RECALL.set(false);
+        drop(cleared);
         theirs_recalled(&told, answered)
     }
 }
