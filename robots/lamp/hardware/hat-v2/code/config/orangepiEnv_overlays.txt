@@ -1,0 +1,19 @@
+# /boot/orangepiEnv.txt  (overlay_prefix=sun60i-a733) — dòng overlays cho HAT v2:
+overlays=spi3-cs0-cs1-spidev i2c0 uart7 pwm5
+
+#   spi3-cs0-cs1-spidev → /dev/spidev3.0  LED WS2812 (MOSI PE2, pin 19)
+#   i2c0                → twi0 PB2/PB3    SEN63C @0x6B (pin 3/5)
+#   uart7               → /dev/ttyS7      PL6/PL7 (pin 8/10) ra connector
+#   pwm5                → pwm0 kênh 5     FAN_PWM PD5 (pin 32)
+#
+# KHÔNG ĐƯỢC BẬT (đè chân HAT):
+#   i2c1   (PB4/PB5)  → MUTE_AMP PB5
+#   uart8  (PL8/PL9)  → công tắc gạt PL9
+#   uart2  (PB0–PB3)  → I2C0
+#   spwm2  (PL4)      → công tắc gạt PL4
+#   pwm0   (PD0)      → FAN_TACHO
+#   pwm2/3/4 (PD2–4)  → TOUCH2 / TOUCH1
+#   pwm6/7 (PD6/PD7)  → (encoder cũ, để trống)
+#   i2c2/i2c3 (PE1–4) → SPI3 (LED)
+#
+# Script setup tự động (thêm overlay cần, xoá overlay cấm): code/hat_test/setup_hat_test.sh
