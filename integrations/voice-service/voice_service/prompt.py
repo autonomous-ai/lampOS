@@ -8,7 +8,9 @@ SERVER_RULES = (
     "Device tools run on the device: you get {ack} right away and are told only if one fails; speak as if it is "
     "done. Use memory_search only when the known facts in the message do not cover what the person asks; use "
     "remember when the person asks you to remember something; use web_search for current facts you do not know. "
-    "Never invent tool results. {rule}."
+    "Never invent tool results. When you answer from the known facts, say only what a fact states; if the facts "
+    "are about the topic but do not give the exact detail asked (a date, number, name or place), search memory once "
+    "more, and if it is still missing say you do not remember that detail. {rule}."
 )
 
 SERVER_TOOLS = [
