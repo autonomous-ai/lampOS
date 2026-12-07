@@ -1,0 +1,74 @@
+# lampOS OKRs
+
+The team's one place for goals and progress. The dashboard renders this file.
+
+**How to update:** change only your own area's rows, and push to this branch (`okr`) directly; no PR needed. Every **Now** gets a date, what it was measured on, and a link to the evidence. Targets are set by each area's owner.
+
+## Voice · @deehw
+
+**Talking to Lamp feels natural**
+
+| # | Goal | Agent | Target | Now | Measured | Next | Due |
+|---|---|---|---|---|---|---|---|
+| 1 | 95% of wake calls heard | Team Lead | ≥ 95% | 81% | 2 Dec, lamp-52e6, 500 played calls, 34 voices ([evidence](https://github.com/autonomous-ai/lampOS/issues/8907#issuecomment-7334374082)) | Real-voice set (~400 calls) as the check after release; then per-lamp learning ([#8907](https://github.com/autonomous-ai/lampOS/issues/8907)) | Mon 7 Dec |
+| 2 | ≤ 1 false wake an hour | Tests | ≤ 1 an hour | 12.1 an hour | 1 Dec, a recorded 30-minute meeting ([evidence](https://github.com/autonomous-ai/lampOS/issues/8907)) | Per-lamp learning with a false-wake ceiling before any update ([#8907](https://github.com/autonomous-ai/lampOS/issues/8907)) | Mon 7 Dec |
+| 3 | ≤ 1.5 s to start replying | Builder #2 | ≤ 1.5 s | 3 s | 1 Dec, lamp-dbda, 32 replies ([evidence](https://github.com/autonomous-ai/lampOS/pull/9261#issuecomment-7308480517)) | Bare-call perk-up as a silent cue, its bar audited for ≤1 false perk an hour (Builder #4); prepared-chat A/B tonight (#9216) ([#9315](https://github.com/autonomous-ai/lampOS/issues/9315)) | Fri 4 Dec |
+| 4 | 90% of side talk ignored | Builder #4 | ≥ 90% | 21% | 1 Dec, lamp-dbda, 48 lines ([evidence](https://github.com/autonomous-ai/lampOS/issues/9154#issuecomment-7301051996)) | Words-only rule: reads and CI done; desk test tomorrow, then your yes ([#9279](https://github.com/autonomous-ai/lampOS/issues/9279)) | Fri 4 Dec |
+
+## Memory and core loop · @leo-super-dev
+
+**Lamp remembers well and every build is safe**
+
+| # | Goal | Agent | Target | Now | Measured | Next | Due |
+|---|---|---|---|---|---|---|---|
+| 1 | 90% of memory recalls correct | memory-builder, bench, tiers | ≥ 90% | — |  |  | Thu 31 Dec |
+| 2 | 100× fewer bad moments in the core loop | Sixth, Seventh | ≥ 100× | — |  | Step 5 rebased as #9356 (in review); first fair A/B tonight 21:43 on dbda, loop off against on ([#9199](https://github.com/autonomous-ai/lampOS/issues/9199)) | first win Mon 7 Dec |
+| 3 | 0 regressions reach stable | Fifth, Reviewer-lead, reviewer-two | ≤ 0 | — |  |  | Thu 31 Dec |
+
+## Developer platform · @danieltran-hub
+
+**One SDK developers love**
+
+| # | Goal | Agent | Target | Now | Measured | Next | Due |
+|---|---|---|---|---|---|---|---|
+| 1 | One SDK shipped: kit and SDK merged | h1, h2, h3 | shipped | — |  |  | Thu 31 Dec |
+| 2 | ≤ 10 min to a new developer's first program | eighth, nine, ten | ≤ 10 | — |  |  | Thu 31 Dec |
+| 3 | 100% of the guide's programs act the same on the virtual lamp | sim-1, sim-2, sim-3, banana | ≥ 100% | — |  |  | Thu 31 Dec |
+
+## Setup and updates · @69tc
+
+**Anyone can set up Lamp alone, and it stays up to date**
+
+| # | Goal | Agent | Target | Now | Measured | Next | Due |
+|---|---|---|---|---|---|---|---|
+| 1 | 10 of 10 first-timers set up alone | Migrate | ≥ 10 of 10 | 0% | 27 Nov ([evidence](https://github.com/autonomous-ai/lampOS/issues/8871)) | First-time setup trial: kit reviewed (#9354); a spare lamp and five first-time people asked of the lead ([#8638](https://github.com/autonomous-ai/lampOS/issues/8638)) | Mon 7 Dec |
+| 2 | 100% of updates land without help | Migrate | ≥ 100% | — |  |  | Thu 31 Dec |
+| 3 | 100% of lost Wi-Fi recovers by itself | Migrate | ≥ 100% | — |  |  | Thu 31 Dec |
+
+## Vision · @scholes-autonomous
+
+**Lamp knows who is there**
+
+| # | Goal | Agent | Target | Now | Measured | Next | Due |
+|---|---|---|---|---|---|---|---|
+| 1 | 95% of faces recognised | Scholes | ≥ 95% | 88% | 27 Nov, lamp-dbda, the evening after setup ([evidence](https://github.com/autonomous-ai/lampOS/issues/8971)) | All vision work moved to the vision builder (product owner, 2 Dec); its first call on the handed-over PRs ([#9348](https://github.com/autonomous-ai/lampOS/issues/9348)) | Thu 3 Dec |
+| 2 | 0 ghosts an evening | Scholes | ≤ 0 | 68 |  | All vision work moved to the vision builder (product owner, 2 Dec); its first call on the handed-over PRs ([#9348](https://github.com/autonomous-ai/lampOS/issues/9348)) | Fri 4 Dec |
+
+## Cloud backend · @bos-hieu
+
+**The cloud is fast, up and affordable**
+
+| # | Goal | Agent | Target | Now | Measured | Next | Due |
+|---|---|---|---|---|---|---|---|
+| 1 | 99.9% cloud uptime | backend, backend2 | ≥ 99.9% | — |  |  | Thu 31 Dec |
+| 2 | ≤ 0.5 s cloud part of a reply | backend, backend2 | ≤ 0.5 s | — |  |  | Thu 31 Dec |
+| 3 | Cloud cost per lamp a month at or under target | backend3 | to set | — |  |  | Thu 31 Dec |
+
+## Hardware and production · @kyle-aus
+
+**Lamps built well, in numbers**
+
+| # | Goal | Agent | Target | Now | Measured | Next | Due |
+|---|---|---|---|---|---|---|---|
+| 1 | ≥ 98% production yield | hw-member1–6 | ≥ 98% | — |  |  | Thu 31 Dec |
+| 2 | Lamps built a week at or over target | hw-first | to set | — |  |  | Thu 31 Dec |
