@@ -6097,6 +6097,26 @@ pub fn serve(
                 heeding.taking_the_line_after_a_heard_call();
             }
         }
+        // The words beside the hearing at a line's start, as counts
+        // (`LAMP_NAME_WORDS_SHADOW=on`, only with `LAMP_SIMPLE_CALL`, #9697).
+        if crate::second_provider::name_words::on(
+            std::env::var(crate::second_provider::name_words::ENVIRONMENT)
+                .ok()
+                .as_deref(),
+        ) {
+            let near = heeding
+                .lock()
+                .is_ok_and(|mut heeding| heeding.shadowing_name_words());
+            eprintln!(
+                "lamp-voice second: each line with a hearing of the name at its start is one journal line of counts: the hearing's band and score, what the words began with, and whether it was answered; no words are written and no verdict changes; only with LAMP_SIMPLE_CALL; near hearings {} ({})",
+                if near {
+                    "are read (name/near)"
+                } else {
+                    "cannot be read, so only hearings at the bar are counted"
+                },
+                crate::second_provider::name_words::ENVIRONMENT
+            );
+        }
         // Short replies carry (`LAMP_SHORT_REPLIES_CARRY=on`, #8772, the
         // product owner's rule of 26 Nov 2026).
         if std::env::var(crate::second_provider::SHORT_REPLIES_CARRY_ENVIRONMENT)
@@ -9501,6 +9521,22 @@ pub(crate) struct Heeding {
     /// ([`Self::taking_the_line_after_a_heard_call`]), only with
     /// `simple_call`.
     heard_call_takes_next: bool,
+    /// `LAMP_NAME_WORDS_SHADOW=on` ([`Self::shadowing_name_words`]): each
+    /// line the one rule judges with a hearing at its start is one journal
+    /// line of counts ([`crate::second_provider::name_words`]).
+    name_words_shadow: bool,
+    /// In a test, lamp-name's near hearing at the next line's start, there
+    /// being no bus to read `name/near` from.
+    #[cfg(test)]
+    pub(crate) name_words_near: Option<f32>,
+    /// The last line the words shadow counted: its request, the hearing,
+    /// what the words began with and whether it was answered.
+    name_words_last: Option<(
+        u64,
+        (crate::second_provider::name_words::Band, f32),
+        crate::second_provider::name_words::Began,
+        bool,
+    )>,
     /// With it, the hearings not placed yet, the lines judged lately and the
     /// call no line took ([`HeardCalls`]).
     heard_calls: HeardCalls,
@@ -11002,6 +11038,10 @@ impl Heeding {
             name_or_follow_up: false,
             simple_call: false,
             heard_call_takes_next: false,
+            name_words_shadow: false,
+            name_words_last: None,
+            #[cfg(test)]
+            name_words_near: None,
             heard_calls: HeardCalls::default(),
             heard_call_for: None,
             policy_ask: None,
@@ -11491,6 +11531,17 @@ impl Heeding {
     /// starts only from a call a line was let out by.
     pub(crate) fn taking_the_line_after_a_heard_call(&mut self) {
         self.heard_call_takes_next = true;
+    }
+
+    /// `LAMP_NAME_WORDS_SHADOW=on`, with [`Self::taking_simple_calls`]: for
+    /// each line the one rule judges, lamp-name's hearing at its start is
+    /// put beside what its words began with, in the journal, as counts
+    /// ([`crate::second_provider::name_words`], #9697). A shadow: the
+    /// verdict stands and no word is written. It reads `name/near`
+    /// ([`Self::hearing_near`]); whether that can be read.
+    pub(crate) fn shadowing_name_words(&mut self) -> bool {
+        self.name_words_shadow = true;
+        self.hearing_near()
     }
 
     /// With [`Self::taking_simple_calls`], put each line's verdict beside
@@ -12220,6 +12271,11 @@ impl Heeding {
     /// Hearings are kept [`NEAR_KEPT_US`], so a line asks of its own start
     /// whatever came since.
     pub(crate) fn near_name(&mut self, began_us: u64) -> Option<f32> {
+        self.near_name_within(began_us, crate::attention::NAME_AT_THE_START_US)
+    }
+
+    /// [`Self::near_name`], to `after_us` after `began_us`.
+    fn near_name_within(&mut self, began_us: u64, after_us: u64) -> Option<f32> {
         let (near, kept) = self.near.as_mut()?;
         let now_us = monotonic_us();
         let now_ms = unix_ms(SystemTime::now());
@@ -12235,7 +12291,7 @@ impl Heeding {
         }
         kept.retain(|(at, _)| now_us.saturating_sub(*at) <= NEAR_KEPT_US);
         let from = began_us.saturating_sub(NEAR_BEFORE_US);
-        let until = began_us.saturating_add(crate::attention::NAME_AT_THE_START_US);
+        let until = began_us.saturating_add(after_us);
         kept.iter()
             .filter(|(at, _)| (from..=until).contains(at))
             .map(|(_, score)| *score)
@@ -14926,6 +14982,16 @@ impl Heeding {
                 .as_ref()
                 .and_then(|(bus, _)| crate::bus_out::faces_in_view(bus))
                 .is_some_and(|faces| faces <= 1);
+        // `LAMP_NAME_WORDS_SHADOW`: lamp-name's best near hearing at the
+        // line's start, read before the rule; only with the switch.
+        let shadow_near = if self.name_words_shadow && self.simple_call {
+            let near = self.near_name_within(seen.began_us, crate::attention::HEY_AT_THE_START_US);
+            #[cfg(test)]
+            let near = near.or(self.name_words_near.take());
+            near
+        } else {
+            None
+        };
         let attention = &mut self.attention;
         attention.one_person_present(one_person);
         let (heard, busy, lamp_asked, turned) =
@@ -15169,6 +15235,26 @@ impl Heeding {
                     seen.began_us.saturating_sub(call_us) / 1_000
                 );
                 own = crate::attention::Verdict::Play(SIMPLE_HEARD_CALL);
+            }
+            // `LAMP_NAME_WORDS_SHADOW` (#9697): the hearing at the line's
+            // start beside what its words began with, as counts in the
+            // journal. Never a word, and the verdict stands.
+            if self.name_words_shadow
+                && let Some(hearing) = crate::second_provider::name_words::hearing(
+                    attention.heard_at_the_start(),
+                    shadow_near,
+                )
+            {
+                // The line's own words as written, not the rule's, which may
+                // hold a name mended by this very hearing (`LAMP_NAME_NEAR`).
+                let began = crate::second_provider::name_words::raw_began(request)
+                    .unwrap_or_else(|| crate::second_provider::name_words::began_with(&seen.heard));
+                let answered = matches!(own, crate::attention::Verdict::Play(_));
+                eprintln!(
+                    "{}",
+                    crate::second_provider::name_words::line(request, hearing, began, answered)
+                );
+                self.name_words_last = Some((request, hearing, began, answered));
             }
             // `LAMP_VOICE_ASK_POLICY` (#9152 step 4): the verdict is put
             // beside the policy's own decision on the same line, in the
