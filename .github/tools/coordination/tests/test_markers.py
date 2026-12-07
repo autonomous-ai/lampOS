@@ -1,6 +1,8 @@
 # Tests for markers.py, reads2.py and qholds.py: plain python3, no dependencies.
 # Run from .github/tools/coordination: python3 tests/test_markers.py
 import contextlib, io, json, os, shutil, subprocess, sys, tempfile, unittest
+# These tests cover counting two different readers, the rule before 7 Dec; one reader is the default now.
+os.environ["LAMP_COORD_READERS_NEEDED"] = "2"
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
@@ -978,6 +980,20 @@ class DigitNames(unittest.TestCase):
 
     def test_a_time_alone_is_still_no_name(self):
         self.assertEqual(signer("READ-OK " + HEAD + "\n\n12, 22:50"), "")
+
+
+class OneReaderTest(unittest.TestCase):
+    """7 Dec: by default one READ-OK at the head meets a TWO READS ask."""
+
+    def test_one_read_meets_a_two_reads_ask_by_default(self):
+        old = os.environ.pop("LAMP_COORD_READERS_NEEDED")
+        try:
+            items = [{"login": "", "body": "TWO READS", "pr_body": True},
+                     c("writer-a", "READ-OK " + HEAD + "\n\nReviewer-lead, 15:00")]
+            self.assertEqual(two_reads(items, HEAD, W), "met 1")
+            self.assertEqual(two_reads(items[:1], HEAD, W), "short 0")
+        finally:
+            os.environ["LAMP_COORD_READERS_NEEDED"] = old
 
 
 if __name__ == "__main__":

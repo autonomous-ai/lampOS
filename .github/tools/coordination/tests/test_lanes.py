@@ -3,6 +3,8 @@
 # git repository and a stand-in `gh` on PATH. Needs git, zsh and jq.
 # Run from the repo root: python3 -I -m pytest -q .github/tools/coordination/tests
 import json, os, re, shutil, subprocess, tempfile, time, unittest
+# These tests cover counting two different readers, the rule before 7 Dec; one reader is the default now.
+os.environ["LAMP_COORD_READERS_NEEDED"] = "2"
 
 # The Queue issues, read from lib.sh as the bot reads them, so a new Queue issue needs no test change.
 QUEUE = tuple(int(n) for n in re.search(r"^COORD_QUEUE_ISSUES=\(([0-9 ]+)\)", open(os.path.join(os.path.dirname(__file__), "..", "lib.sh")).read(), re.M).group(1).split())
