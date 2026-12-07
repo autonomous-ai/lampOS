@@ -341,3 +341,52 @@ fn with_the_switch_off_the_night_is_as_before() {
     assert_eq!(prepared_for(&memory), vec![json!(ANNA), json!(BINH)]);
     assert!(memory.lines().is_empty());
 }
+
+#[test]
+fn a_part_done_day_preempted_by_the_owner_resumes_at_its_cursor() {
+    // Anna's day has a second batch to come when the owner's day goes
+    // ahead of it; Anna's next prepare still starts after her first batch.
+    let memory = Summing::with(
+        FakeMemory::with(vec![
+            input(ANNA, "n1", 1, 2, true),
+            input(BINH, "n2", 3, 4, false),
+            input(ANNA, "n3", 3, 4, false),
+        ]),
+        vec![summary_input(BINH, "s1", 4_096), kept()],
+    );
+    let (mut night, _) = summing(memory.clone(), Some(BINH), &[(ANNA, YESTERDAY_MS)], true);
+    night.bounds.calls = 5;
+    assert!(matches!(night.step(), Step::Applied(_)));
+    night.note(BINH, YESTERDAY_MS);
+    assert!(matches!(night.step(), Step::Applied(_)));
+    assert!(matches!(night.step(), Step::Summary { kept: true, .. }));
+    assert!(matches!(night.step(), Step::Applied(_)));
+    let prepared = memory.days.prepared();
+    assert_eq!(prepared[2]["person"], ANNA);
+    assert_eq!(prepared[2]["after_id"], 2, "{prepared:?}");
+}
+
+#[test]
+fn with_retry_once_a_job_is_asked_at_most_twice_when_the_owner_preempts() {
+    // Anna's job fails once; the owner's job fails twice and closes empty;
+    // Anna's job failing again is closed empty, never asked a third time.
+    let memory = Summing::with(
+        FakeMemory::with(vec![
+            input(ANNA, "a1", 1, 2, false),
+            input(BINH, "b1", 3, 4, false),
+            input(BINH, "b1", 3, 4, false),
+            input(ANNA, "a1", 1, 2, false),
+        ]),
+        vec![],
+    );
+    let (mut night, _) = summing(memory.clone(), Some(BINH), &[(ANNA, YESTERDAY_MS)], true);
+    night.retry_once = true;
+    *night.model.replies.lock().unwrap() = VecDeque::from(vec!["not json".to_owned(); 4]);
+    assert!(matches!(night.step(), Step::Retrying(_)));
+    night.note(BINH, YESTERDAY_MS);
+    assert!(matches!(night.step(), Step::Retrying(_)));
+    assert!(matches!(night.step(), Step::Emptied(_)));
+    let step = night.step();
+    assert!(matches!(step, Step::Emptied(_)), "{step:?}");
+    assert_eq!(memory.days.prepared()[3]["person"], ANNA);
+}
