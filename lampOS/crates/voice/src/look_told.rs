@@ -27,6 +27,16 @@ pub const TOLD_ENVIRONMENT: &str = "LAMP_LOOK_TOLD";
 /// `on`, and nothing else.
 pub const KEPT_ENVIRONMENT: &str = "LAMP_LOOK_KEPT_WITH_ASK";
 
+/// The switch for the look's description naming a question about a thing
+/// in view (what it is, its colour, how many, what it says or costs):
+/// `on`, and nothing else.
+pub const ABOUT_ENVIRONMENT: &str = "LAMP_LOOK_ASKED_ABOUT";
+
+/// Whether [`ABOUT_ENVIRONMENT`] is on in this process.
+pub fn about_on() -> bool {
+    switch(std::env::var(ABOUT_ENVIRONMENT).ok().as_deref())
+}
+
 /// Whether [`TOLD_ENVIRONMENT`] is on in this process.
 pub fn told_on() -> bool {
     switch(std::env::var(TOLD_ENVIRONMENT).ok().as_deref())
