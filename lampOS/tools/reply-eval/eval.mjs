@@ -43,7 +43,7 @@ function validateCorpus(corpus, requireComparator = true) {
     text(corpus.comparator?.protocol, 'comparator protocol');
     text(corpus.comparator?.approval_ref, 'comparator approval reference');
   }
-  need(corpus.lamp_baseline_build === '18217', 'baseline must be build 18217');
+  need(typeof corpus.lamp_baseline_build === 'string' && /^[1-9][0-9]*$/.test(corpus.lamp_baseline_build), 'explicit frozen baseline build required');
   array(corpus.judges, 'judges');
   need(corpus.judges.length === 2, 'exactly two independent judges required');
   unique(corpus.judges.map(j => j.id), 'judge ids');
@@ -121,7 +121,7 @@ export function pack(manifest, collection) {
     need([1, 2].includes(lamp.slot), 'lamp slot');
     text(lamp.id, 'lamp identity');
     text(lamp.build, 'lamp build');
-    if (collection.phase === 'baseline') need(lamp.build === '18217', 'baseline lamp is not on 18217');
+    if (collection.phase === 'baseline') need(lamp.build === corpus.lamp_baseline_build, 'baseline lamp differs from frozen build');
     digest(lamp.config_sha256, 'lamp config digest');
     text(lamp.holder_receipt, 'holder receipt');
   }
