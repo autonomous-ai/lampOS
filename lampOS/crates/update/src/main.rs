@@ -1321,6 +1321,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
     // (#6607). Hermes's state on update/status, and the app's tap heard beside
     // the app's checks.
     let engines = switches.engines.then(|| lamp_update::engines::Engines {
+        root: config.root.clone(),
         hermes_on: matches!(hermes, Some((true, _))),
         frozen: hermes_watch
             .as_ref()

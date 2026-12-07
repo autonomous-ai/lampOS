@@ -113,7 +113,7 @@ impl Tensor {
 }
 
 /// An IEEE half as a float.
-fn f16_to_f32(bits: u16) -> f32 {
+pub fn f16_to_f32(bits: u16) -> f32 {
     let sign = if bits & 0x8000 != 0 { -1.0 } else { 1.0 };
     let exponent = i32::from((bits >> 10) & 0x1f);
     let fraction = f32::from(bits & 0x3ff);
@@ -128,18 +128,62 @@ fn f16_to_f32(bits: u16) -> f32 {
 /// How the model takes its frame: unsigned bytes, red, green and blue, at
 /// `width` x `height`, interleaved (`HWC`) or in planes (`CHW`). The
 /// normalisation is the model's own, baked in when it was converted.
+/// `half`: IEEE half floats, little-endian, instead of bytes (SFace's print,
+/// whose input keeps the aligned face's fractions, #8964); only `faces`'
+/// `print` takes such a model, never an app's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Input {
     pub width: usize,
     pub height: usize,
     pub planar: bool,
+    pub half: bool,
 }
 
 impl Input {
     /// The bytes one frame takes.
     pub fn bytes(self) -> usize {
-        self.width * self.height * 3
+        self.width * self.height * 3 * if self.half { 2 } else { 1 }
     }
+}
+
+/// A float as an IEEE half's bits, rounded to the nearest, ties to even (as
+/// the converter rounds): too large is infinity, too small a subnormal or
+/// zero, NaN a NaN.
+pub fn f16_bits(value: f32) -> u16 {
+    let bits = value.to_bits();
+    let sign = ((bits >> 16) & 0x8000) as u16;
+    let exponent = ((bits >> 23) & 0xff) as i32;
+    let mantissa = bits & 0x7f_ffff;
+    if exponent == 0xff {
+        return sign | 0x7c00 | if mantissa != 0 { 0x200 } else { 0 };
+    }
+    // The half's exponent, unbiased then rebiased by 15.
+    let half_exponent = exponent - 127 + 15;
+    if half_exponent >= 0x1f {
+        return sign | 0x7c00;
+    }
+    if half_exponent <= 0 {
+        // A subnormal half, or zero: the implicit one made explicit, then
+        // shifted right by how far under the smallest normal it is.
+        if half_exponent < -10 {
+            return sign;
+        }
+        let full = mantissa | 0x80_0000;
+        let shift = (14 - half_exponent) as u32;
+        let kept = full >> shift;
+        let rest = full & ((1 << shift) - 1);
+        let halfway = 1 << (shift - 1);
+        let round = rest > halfway || (rest == halfway && kept & 1 == 1);
+        return sign | (kept + u32::from(round)) as u16;
+    }
+    let kept = mantissa >> 13;
+    let rest = mantissa & 0x1fff;
+    let mut half = (u32::try_from(half_exponent).unwrap_or(0) << 10) | kept;
+    if rest > 0x1000 || (rest == 0x1000 && kept & 1 == 1) {
+        // Carries into the exponent, and to infinity, as it must.
+        half += 1;
+    }
+    sign | half as u16
 }
 
 /// How long one run's parts took, in ms.
@@ -325,5 +369,43 @@ mod tests {
                 .collect(),
         };
         assert_eq!((half.at(0), half.at(1)), (1.0, -2.0));
+    }
+
+    #[test]
+    fn a_float_becomes_the_nearest_half_ties_to_even() {
+        // Every half that is a number comes back as itself.
+        for bits in 0..=u16::MAX {
+            let value = f16_to_f32(bits);
+            if value.is_nan() {
+                assert!(f16_to_f32(f16_bits(value)).is_nan());
+                continue;
+            }
+            assert_eq!(f16_bits(value), bits, "{bits:#06x} ({value})");
+        }
+        // Between two halves: the nearer, and at the middle the even one.
+        // 0..255, an aligned face's values: steps of 1/16 at most.
+        assert_eq!(f16_to_f32(f16_bits(200.03)), 200.0);
+        assert_eq!(f16_to_f32(f16_bits(200.07)), 200.125);
+        assert_eq!(f16_to_f32(f16_bits(200.0625)), 200.0);
+        assert_eq!(f16_to_f32(f16_bits(200.1875)), 200.25);
+        assert_eq!(f16_to_f32(f16_bits(2049.0)), 2048.0);
+        assert_eq!(f16_to_f32(f16_bits(2051.0)), 2052.0);
+        for value in [0.0f32, 0.5, 1.0, 127.5, 254.99, 255.0] {
+            assert!(
+                (f16_to_f32(f16_bits(value)) - value).abs() <= 1.0 / 16.0,
+                "{value}"
+            );
+        }
+        assert_eq!(f16_bits(-0.0), 0x8000);
+        assert_eq!(f16_bits(1e6), 0x7c00);
+        assert_eq!(f16_bits(65_520.0), 0x7c00);
+        assert_eq!(f16_bits(65_519.0), 0x7bff);
+        assert_eq!(f16_bits(1e-9), 0);
+        assert!(f16_to_f32(f16_bits(f32::NAN)).is_nan());
+        assert_eq!(f16_bits(f32::NEG_INFINITY), 0xfc00);
+        // The smallest subnormal half, and half of it (a tie: to zero).
+        assert_eq!(f16_bits(2f32.powi(-24)), 1);
+        assert_eq!(f16_bits(2f32.powi(-25)), 0);
+        assert_eq!(f16_bits(3.0 * 2f32.powi(-25)), 2);
     }
 }

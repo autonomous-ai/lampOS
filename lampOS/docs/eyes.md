@@ -242,7 +242,11 @@ sees" with what has and has not been shown of it.
   camera.
 - Without `--sight-file` (and without `LAMP_EYES_CAMERA_IMAGE=on`, "The
   camera stream" below) no frame is written anywhere, kept between looks
-  or sent anywhere. With it, the newest frame and no other is kept in that
+  or sent anywhere, but for one: with `LAMP_EYES_NPU=shadow` or `on`, each
+  look's 320 by 256 picture goes to lamp-npu's `faces` socket for the
+  detector's run (with `,mesh` a meshed face's crop, with `,print` a
+  checked face's aligned crop) and is kept by neither side past the ask
+  ("YuNet on the NPU", below). With it, the newest frame and no other is kept in that
   one file ("What the model sees", below). A line in the journal every ten
   seconds says how many frames came, how many were looked at, in how many
   there was a face and how long a look took, and ends `, steady` while it
@@ -701,6 +705,203 @@ dropped. Of the faces left, the largest whose height is 15% of the
 picture's or more is the one reported: somebody at the lamp, not somebody
 across the room. With several people near, that is whoever is nearest the
 camera, and it can change from look to look.
+
+### YuNet on the NPU (`LAMP_EYES_NPU`, #8964, off unless set)
+
+The same detector can run on the lamp's NPU instead of the CPU. The CPU
+run (tract) takes about 57 ms a look on lamp-dbda; the NPU about 2 ms
+(lamp-6baf, 4 Dec, below). `LAMP_EYES_NPU` is `off` (unset, empty or `off`;
+anything else is off and said once in the journal), `shadow` or `on`:
+
+- **off:** nothing of this runs. Each look runs the CPU detector alone,
+  exactly as before (`lamp_eyes::npu::Npu::from_environment` is `None`, and
+  the look calls the detector as it did).
+- **shadow:** each look runs the CPU detector as before, and its faces are
+  the look's: the body, the bus and recognition see only them. The same
+  picture is also sent to lamp-npu's `faces` socket and the answer compared.
+  Every 10 s the journal says, in one line: the looks compared; the faces
+  each found; the faces both found, those the NPU missed and its extras
+  (paired one to one, best overlap first, at an IoU of 0.5 or more); the
+  pairs' mean and least IoU; the five marks' mean and largest drift in the
+  picture's pixels; each path's p50 and p95 time; and the NPU's failures by
+  why. Nothing is said for 10 s without a look.
+- **on:** the NPU's faces are the look's. A look the NPU gives none for (no
+  socket, a refusal such as `private`, `rate`, `busy` or `unavailable`, an
+  answer later than 150 ms, cut short or of the wrong shape) is the CPU
+  detector's instead. Every 10 s the journal says how many looks each
+  answered and why the NPU failed.
+
+What goes and what comes back (`crates/eyes/src/npu.rs`):
+
+- **The picture as it is.** The picture's planes, 320 by 256, blue, green
+  and red, each value 0 to 255 (`picture.rs`), go as 245,760 bytes, after
+  one JSON line naming them. Nothing else of the look goes, and nothing is
+  kept.
+- **YuNet's raw outputs back.** lamp-npu answers with the model's twelve
+  output tensors, not faces (npu.md, "faces"). They are read through their
+  own quantisation (int16 fixed point), each output's channels put back in
+  the ONNX model's order, and decoded by `faces::decode`: the same function
+  the CPU's outputs go through, with the same 0.6 score, 0.3 overlap and
+  sanity checks. One decode serves both, so the two paths can't be judged by
+  different rules.
+- **Bounded.** One ask at a time on the look's thread, connected, written and
+  answered within 150 ms; in `shadow` the CPU still runs, so a look is the
+  CPU's time plus the NPU's (about 3 ms).
+
+**The face mesh too (`,mesh`).** With `shadow,mesh` or `on,mesh` (`,mesh`
+after `off`, or alone, is off and said), each face the look meshes (the
+largest, or up to three with `LAMP_EYES_SPEAKING_ALL_FACES`) is also asked of
+lamp-npu's `mesh` on the same socket (npu.md, "`mesh`"): its crop as
+`mesh::crop_of` cuts it, as bytes (each value times 255, rounded), and its
+1434 landmark numbers back, the same numbers in the same order as the CPU's
+mesh gives them, so `mouth_open`, the speaking read, Blendshape V2's points
+and everything after them take them unchanged.
+
+- **The eye gate:** only a face whose eyes are `MESH_LEAST_EYES_PX` (12) px
+  or more apart in the picture the detector ran on goes to the NPU; a
+  smaller one is meshed on the CPU, as before, and counted. On lamp-6baf's
+  pack of 252 crops from a recorded session (4 Dec), from 12 px the NPU's
+  landmarks were 0.15 px mean and 0.33 px p95 from the CPU's (every step's
+  p95 under 1 px, the worst 0.75 with the head down) and `mouth_open` within
+  0.0036; under 12 px, single points up to 28 px off. There the CPU's own
+  mesh moves as much for one level of camera noise (the float model's p95
+  5 to 11 px in the dim, head-down and working steps): the small faces are
+  not trusted to either path. The speaking read judges faces from 16 px
+  (`LEAST_MESHED_EYES_PX`), so every face it reads is on the NPU's side of
+  the gate; the seems read takes faces from 10 px (`READ_EYES_PX`), so its
+  10 to 12 px faces stay on the CPU's mesh.
+- **`shadow,mesh`:** the CPU's landmarks are used; the NPU's are compared,
+  and every minute the journal says, in one line: the faces compared, the
+  landmarks' mean and largest drift in the crop's pixels, `mouth_open`'s
+  mean and largest difference and how many reached half the speaking bar
+  (0.0075), both paths' p50 and p95, the faces under
+  `MESH_LEAST_EYES_PX` kept on the CPU, and the NPU's failures by why.
+- **`on,mesh`:** the NPU's landmarks are used; a face the NPU gives none for
+  (a refusal, no socket, an answer later than 150 ms or of the wrong shape)
+  is meshed by the CPU instead, and every minute the journal says how many
+  faces each meshed and why the NPU failed.
+- **What stays on the CPU:** the crop (the turn to the eye line and the
+  bilinear 256 square), `mouth_open` and everything after the landmarks,
+  the Blendshape V2 model (on its own thread; its input is 146 points, not
+  a frame), and the seems thread's own mesh of another face's crop.
+
+The models are the int16 conversions made by `training/npu-yunet/` and
+pinned by lamp-npu (npu.md, "faces", "`mesh`" and "`print`"). In ACUITY's simulator and then on lamp-6baf, it
+matched the float model's faces. On lamp-6baf (4 Dec, the vision builder's
+pack of 150 frames from a recorded session) it found all 129 faces the
+float model found, with no misses or extras, a mean box IoU of 0.9988
+(least 0.890), landmark drift of 0.020 px mean (1.87 px largest) and
+scores within 0.0005, in 1.8 ms p50 and 2.3 ms p95 on the NPU (2.0 and
+2.6 ms wall). The EVAL is on #8964. The live switch ran on lamp-6baf on
+4 Dec, through drop-ins on #9605's build, with its person at the desk. In
+`shadow` the NPU agreed with the CPU on every face: in one 10-minute run,
+all 2,666 faces of 2,647 looks, none missed or extra (IoU 0.9994 mean,
+0.867 least), 58.6 ms p50 a detection on the CPU against 6.3 ms on the NPU;
+in another, IoU 1.000 mean and least and landmark drift 0.00 px mean
+(0.05 px largest), 67 ms p50 on the CPU against 7.0 ms. In `on` the NPU
+answered every look, 39 to 40 each 10 s, with no fallback to the CPU, and
+lamp-eyes went from about 70 % of one core to 56 %.
+
+**Where the models come from.** lamp-npu fetches both from the Store, as
+`pose`'s model is fetched, while `LAMP_EYES_NPU` in its own environment asks
+for them: the same switch, the same line in `lamp-npu.service` and
+`lamp-eyes.service`, off in both (npu.md, "`faces`" and "The product unit").
+Only the models this build pins by SHA-256 are fetched and run, and they are
+kept in `/var/lib/lampos-npu/models/`, which a reset wipes. Until a model is
+kept (its first fetch, or the Store not yet serving it), the NPU answers
+`unavailable` and the eyes use the CPU's detector and mesh for those looks,
+counted as any fallback is.
+
+`,mesh` ran live on lamp-6baf the same day, through drop-ins on #9611's build.
+In `shadow,mesh`, 12 faces from 12 px were compared: landmark drift 0.43 px
+mean (4.33 px largest) and `mouth_open` within 0.0011 of the CPU's, under a
+tenth of the speaking bar (0.015). In `on,mesh`, with its person at the
+desk, the NPU meshed 200 faces in a minute with no fallback, a look took
+0.08 to 0.15 s instead of about 0.2 s, and lamp-eyes went from about 70 % of
+one core to 51 %.
+
+**The face print too (`,print`).** With `,print` after `shadow` or `on`
+(`on,mesh,print`, `shadow,print`), or `,print=shadow` for the print's own
+mode while the rest is `on` (`on,mesh,print=shadow`), each recognition
+check's aligned face (`who::align`, or `align_full`) is also asked of
+lamp-npu's `print` on the same socket (npu.md, "`print`"): the face's f32
+values, and back its print (SFace's 128 numbers), made of length one as the
+CPU's is. `print` alone, after `off`, twice, or any other word is off and
+said.
+
+- **Only recognition checks.** The sitter's print (`activity`) and photos
+  stay on the CPU. A print that may be kept is the CPU's too
+  (`npu::print::may_ask`):
+  - while a face is being remembered;
+  - while `LAMP_REMEMBER_SPEAKER` may keep a recognition print as a
+    speaker's anchor;
+  - while a face from a photo waits for its person's yes: a check's print
+    that matches it is kept with it on that yes.
+
+  So every kept print stays a CPU print. That is what the NPU's prints were
+  measured against.
+- **`print=shadow`:** the CPU's print decides, and the NPU prints the same
+  face. Every minute the journal says, naming nobody:
+  - the faces compared;
+  - the cosine of each face's two prints, p5 and least;
+  - the likeness difference to everyone known: mean, p99 and largest;
+  - the checks on the other side of a bar than the CPU's, by bar (0.30,
+    0.36, 0.363, 0.45), each with its margin;
+  - the checks with someone within `PRINT_BORDER` of a bar;
+  - both prints' p50 and p95 times;
+  - the NPU's failures, by why.
+- **`print=on`:** the NPU's print decides, with two exceptions, each
+  counted every minute.
+  - **A failure:** a refusal, no socket, or an answer later than 150 ms or
+    of the wrong shape. The CPU prints that check.
+  - **A likeness at a bar:** the CPU prints that check too, and its print
+    decides, when any likeness the check decides by is within
+    `PRINT_BORDER` (0.005) of any of the four bars (`npu::print::BARS`).
+    Those likenesses are the print's to each person kept and, after a gap,
+    to the held face's last print (`who::decision_likenesses`). The NPU's
+    largest difference on lamp-6baf's 2,635 recorded checks was 0.0011. The
+    held face's last print, in memory only, may be the NPU's too, which at
+    most doubles that, still under half the border. So no name differs from
+    the CPU's. 2.7 % of those checks had someone within 0.005 of a bar.
+- **Before `,print` is switched on** on a lamp, run its crop parity check
+  (npu.md, "`print`") with the model file it will use. Nothing in the code
+  checks the normalisation the `.nb` has built in.
+- **Measured** with `vpm_run` on lamp-6baf (npu.md, "`print`"):
+  - the likeness within 0.0006 of the CPU's at p99, and 0.0011 at most;
+  - 6.2 ms a print on the NPU, against the CPU's 165 ms p50 on the look's
+    thread.
+
+  `,print` has not yet run live.
+
+**When the NPU doesn't work.** Each op (`faces`, `mesh`, `print`) falls
+back to the eyes' own CPU model for that look, face or check, whatever the
+failure; no look is skipped. The CPU models (the detector, `--mouth-model`,
+`--recogniser`) are loaded at start in every mode and kept, as before: the
+eyes do not start without them, so a fallback never waits for a load. Each
+op also has its own breaker (`npu::Breaker`):
+
+- **Opening:** after `BREAK_AFTER` (3) failures in a row, that op is the
+  CPU's alone for `COOL_OFF` (30 s), with no ask and no wait.
+- **Trying again:** then one ask tries the NPU. An answer closes the
+  breaker; a failure opens it for another 30 s.
+- **What counts:** a refusal that shows lamp-npu alive (`rate`, `busy`,
+  `private`) falls back but does not count.
+- **Connecting:** the eyes connect without waiting (`npu::connect_now`), so
+  a lamp-npu whose queue is full fails at once.
+
+| What fails | What the eyes do | How long it costs | Journal |
+|---|---|---|---|
+| lamp-npu stopped, not installed, or its socket gone | CPU at once (no socket); the breaker opens after 3 | nothing a look; back on the NPU at the first ask after it answers again, within 30 s | `LAMP_EYES_NPU faces: 3 failures in a row (failed): the CPU's alone for 30 s (breaker open)`, then each 30 s `the NPU failed again (failed)`, then `the NPU answered again after N s: back on the NPU (breaker closed)`; the 10 s line counts `breaker open N, failed N` |
+| lamp-npu hung (stopped by a signal, a stuck driver): it takes the ask and never answers | CPU after the wait; the breaker opens after 3 | 150 ms (`WAIT`) on each of the first 3 asks per op, then nothing, then one 150 ms ask each 30 s; its watchdog ends a run past 2 s and systemd restarts it | the same lines, `failed` |
+| lamp-npu's queue full | CPU at once (`connect_now`) | nothing | `failed` |
+| a model missing, not the pinned one, or no `/dev/vipcore` | lamp-npu refuses `unavailable` at once and tries the load again each 30 s; CPU; the breaker opens after 3 | nothing a look; back within about 30 s of the load working, plus the cool-off | `unavailable N`, the breaker's lines |
+| the heat budget (`rate`), a run under way (`busy`), private (`private`) | CPU for that look; the breaker stays closed | nothing | `rate N`, `busy N`, `private N` in the 10 s and minute lines |
+| an answer malformed, of the wrong shape, or not sane: a value not a number, a box off the picture, landmarks off the crop, a print of no length | CPU for that look; counts toward the breaker | at most the answer's time | `failed N` |
+| an older lamp-npu without `mesh` or `print` | `bad_request`; CPU; the breaker opens after 3 | nothing | `bad_request N`, the breaker's lines |
+| `print=on`, the NPU's likeness within 0.005 of a bar | the CPU prints that check and decides (not a failure) | one CPU print, about 165 ms | `N by the CPU within PRINT_BORDER (0.005) of a bar` |
+
+`tools/npu-faults.sh` runs these faults on a lamp in turn, and times them
+from this journal (`tools/npu-faults.md`).
 
 ### A face at a place where no person has been seen (#763)
 
@@ -4416,13 +4617,41 @@ picture's edge (on the exam a face cut off at the top gave 16 prints in a
 row 0.01 to 0.17 alike) or a fainter one counts neither way. PA's longest
 such run was 4 on five recordings; the live session's third fake, missed
 by the clear rule at 0.87, ran 13.
+Since 7 Dec it counts only a face seen from the front enough: 8 or more
+pixels between the eyes and turned at most 45 degrees
+(`Gate::least_any_eyes_px`, `Gate::most_any_turned_deg`). A new face away
+from the one held (sticky T3, `Held::keeps_away`) counts neither way while
+the held face was seen at its place within the last 3 s
+(`Gate::away_while_seen_ms`, `Held::seen_within`): two faces in view, the
+one held still there. Without these, on lamp-6baf (7 Dec) the owner, working
+side-on to the lamp at a monitor with fake faces on it, was let go 12 times
+in 20 minutes ([vision-eval.md](vision-eval.md), "The live row, 7
+December").
+
+**`LAMP_FACE_STRICT_MATCH=on`** (off unless set; switches.md): a check
+names someone only at a likeness of 0.45 or more (`identity::STRICT_SAME`,
+`identity::Bars::STRICT`), not 0.363, and a miss still like the one held
+needs 0.36 (`identity::STRICT_HOLD`): the hold's bar without the sticky
+hold (`Held::holds_at`) and LAMP_FACE_MISMATCH_LETS_GO's bar
+(`identity::Gate::of`). T7's rematch, the sticky hold, the gap's
+same-face check, remembering and the faces from photos keep today's
+values. Read once at start (`identity::strict_on`) and said in the
+journal when on. Checked on the replay of a held-out exam recording
+([vision-eval.md](vision-eval.md), "The strict match switch"); not yet on
+a lamp.
 
 `lamp-eyes-replay` (`src/bin/replay.rs`) runs a recording through the same
 steps on a laptop, in the loop's order: decode, detect, the passing ids
 (`bus_out::Ids`) and the sitter's judge as `BusOut::saw` keeps them, the
 hold's per-look updates, and at each recorded check the print and
 `identity::check`; [vision-eval.md](vision-eval.md), "Tools", says how it
-is run and how far it agrees with the lamp.
+is run and how far it agrees with the lamp. For tuning only, the decision's
+bars are fields with the product's values by default: `identity::Bars`
+(the match, `who::SAME_PERSON`, through `People::who_at`; T7's rematch,
+`who::REMATCH_LIKENESS`, through `Recent::rematch_at`) on each check, and
+`Held::holds_at` and `Held::sticky_for` (`who::HOLD_LIKENESS`,
+`who::STICKY_HOLD`); the look loop passes `Bars::PRODUCT` and builds the
+hold as before, so the eyes decide exactly as they did.
 
 ## Running it
 

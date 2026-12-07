@@ -178,7 +178,16 @@ def two_reads(items, heads, writers, queue=None, pr=None, commits=(), always=Fal
     people = [w for readers in signed.values() for w in readers.values()]
     people += [w for login, w in unsigned.items() if login not in signed]
     n = len(people) if any(people) else 0
-    return "none" if not asked else ("met %d" % n if n >= 2 else "short %d" % n)
+    return "none" if not asked else ("met %d" % n if n >= readers_needed() else "short %d" % n)
+
+
+# 7 Dec (Leo and the owner, #7570): one non-author READ-OK at the head is enough for every PR, a TWO READS ask
+# included, so one reader meets the ask. LAMP_COORD_READERS_NEEDED=2 restores the two-reader rule (its tests set it).
+def readers_needed():
+    try:
+        return max(1, int(os.environ.get("LAMP_COORD_READERS_NEEDED", "1")))
+    except ValueError:
+        return 1
 
 
 def main():

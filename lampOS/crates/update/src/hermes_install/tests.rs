@@ -1465,6 +1465,48 @@ fn no_user_namespace_is_no_userns_and_nothing_is_installed() {
     assert!(!lamp.at(PLACE).exists());
 }
 
+/// #9210 (Seventh's HOLD on #9578): Hermes's command there, an older
+/// build's or one an install left part way (not [`present`]), never
+/// changes the record: `absent` at start and at a round, one whose window
+/// is closed and one that waits for Harness alike, so the app's tap is
+/// taken. Whether it runs is told from its gateway (`engines::runs`).
+#[test]
+fn hermess_command_alone_never_records_it_installed() {
+    let lamp = Lamp::new();
+    at_start(lamp.root(), &lamp.records(), true, OFF, 1);
+    assert_eq!(lamp.said().unwrap().install, "absent");
+    fs::remove_file(lamp.records().join(RECORD)).unwrap();
+    let command = lamp.at(HERMES);
+    fs::create_dir_all(command.parent().unwrap()).unwrap();
+    fs::write(&command, "").unwrap();
+    assert!(!present(lamp.root(), OFF));
+    at_start(lamp.root(), &lamp.records(), true, OFF, 2);
+    let said = lamp.said().unwrap();
+    assert_eq!((said.install.as_str(), said.version), ("absent", None));
+    let mut systemd = Fake::default();
+    write(&lamp.records(), HermesInstall::new("absent", None, 3));
+    closed_round(&lamp, &mut systemd, 4, "not its window");
+    assert_eq!(lamp.said().unwrap().install, "absent", "window closed");
+    write(&lamp.records(), HermesInstall::new("absent", None, 5));
+    round(&lamp, &mut systemd, 6);
+    assert_eq!(lamp.said().unwrap().install, "absent", "no Harness");
+    // An install of this build left part way never goes back to `absent`
+    // (Fifth's HOLD): `absent` over a command is told installed. A stuck
+    // `installing` that waits for Harness is `interrupted`; a failure
+    // waiting for it stays as it was.
+    write(&lamp.records(), HermesInstall::new("installing", None, 7));
+    let later = 7 + STUCK_AFTER.as_millis() as u64 + 1;
+    round(&lamp, &mut systemd, later);
+    let said = lamp.said().unwrap();
+    assert_eq!(
+        (said.install.as_str(), said.error.as_deref()),
+        ("failed", Some("interrupted")),
+        "stuck, no Harness"
+    );
+    round(&lamp, &mut systemd, later + 1);
+    assert_eq!(lamp.said(), Some(said), "failed, no Harness");
+}
+
 /// With Harness missing, the round asks but starts nothing itself: Hermes
 /// waits, `absent`. Harness's one-shot then installs Harness first and
 /// Hermes right after it, in one run.

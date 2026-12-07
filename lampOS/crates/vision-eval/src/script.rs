@@ -146,14 +146,29 @@ pub enum Script {
     /// One person alone, about 20 minutes, the most measured in one sitting
     /// ([`solo_steps`]).
     Solo,
+    /// Nobody at the desk for `minutes`, after a photo of a generated face
+    /// alone on it for `photo_minutes` when asked ([`empty_steps`]).
+    Empty {
+        minutes: u32,
+        photo_minutes: Option<u32>,
+    },
 }
+
+/// How long an empty desk is watched unless `--minutes` says otherwise.
+pub const EMPTY_MINUTES: u32 = 60;
+/// The longest `--minutes` or `--photo-minutes` taken: 12 hours.
+pub const MOST_MINUTES: u32 = 720;
 
 impl Script {
     pub fn parse(text: &str) -> Result<Self, String> {
         match text {
             "guided" => Ok(Self::Guided),
             "solo" => Ok(Self::Solo),
-            _ => Err(format!("--script is guided or solo, not {text}")),
+            "empty" => Ok(Self::Empty {
+                minutes: EMPTY_MINUTES,
+                photo_minutes: None,
+            }),
+            _ => Err(format!("--script is guided, solo or empty, not {text}")),
         }
     }
 
@@ -161,6 +176,25 @@ impl Script {
         match self {
             Self::Guided => steps_for(person, remember),
             Self::Solo => solo_steps(person, remember),
+            Self::Empty {
+                minutes,
+                photo_minutes,
+            } => empty_steps(minutes, photo_minutes),
+        }
+    }
+
+    /// The options that run this script again, as `session` takes them.
+    pub fn args(self) -> String {
+        match self {
+            Self::Guided => String::new(),
+            Self::Solo => " --script solo".to_owned(),
+            Self::Empty {
+                minutes,
+                photo_minutes,
+            } => format!(
+                " --script empty --minutes {minutes}{}",
+                photo_minutes.map_or_else(String::new, |photo| format!(" --photo-minutes {photo}"))
+            ),
         }
     }
 }
@@ -204,7 +238,7 @@ pub fn steps_for(person: &Person, remember: bool) -> Vec<Step> {
     if remember && person.enrolled {
         steps.push(step(
             "remember",
-            "Look at the lamp while it remembers you.",
+            "Alone in the seat, face the lamp, the other person out of view: the lamp remembers you once your face is clear and still.",
             &["facing"],
             Do::Remember,
         ));
@@ -304,7 +338,7 @@ pub fn solo_steps(person: &Person, remember: bool) -> Vec<Step> {
     if remember && person.enrolled {
         steps.push(step(
             "remember",
-            "Look at the lamp while it remembers you.",
+            "Face the lamp, nobody else in view: the lamp remembers you once your face is clear and still.",
             &["facing"],
             Do::Remember,
         ));
@@ -472,6 +506,83 @@ fn screen_step(name: &'static str, face: &'static str) -> Step {
     step(name, say, &["screen_face"], Do::Screen)
 }
 
+/// The condition tags of the empty-desk script's counted stretches: nobody
+/// at the desk, and a photo of a generated face alone on it.
+pub const EMPTY_DESK: &str = "empty_desk";
+pub const PHOTO_DESK: &str = "photo_desk";
+/// Seconds to walk away after Enter before a stretch is counted: out of
+/// view, and past the 30 s the eyes hold a name with nobody near.
+pub const LEAVE_S: u32 = 60;
+
+/// Nobody at the desk (`docs/vision-eval.md`, "Nobody at the lamp"): with
+/// `photo_minutes`, a printed generated face first stands alone on the desk
+/// for that long; then, after a minute to leave, `minutes` with the desk
+/// empty. The seat is empty throughout, so a face found or a name held is a
+/// ghost.
+pub fn empty_steps(minutes: u32, photo_minutes: Option<u32>) -> Vec<Step> {
+    let mut steps = Vec::new();
+    if let Some(photo) = photo_minutes {
+        steps.extend([
+            step(
+                "photo",
+                "Prop a printed generated face on the desk, facing the lamp, press Enter, then leave the lamp's view (the count starts a minute later).",
+                &[],
+                Do::GoNow(LEAVE_S),
+            ),
+            step(
+                PHOTO_DESK,
+                "Stay away: only the photo is at the desk (it beeps when it is time).",
+                &[PHOTO_DESK],
+                Do::Timed(photo * 60),
+            ),
+            step(
+                "photo_away",
+                "Come back, take the photo away, then press Enter.",
+                &[],
+                Do::Confirm,
+            ),
+        ]);
+    }
+    steps.extend([
+        step(
+            "leave",
+            "Press Enter, then leave the lamp's view, the room if you can (the count starts a minute later).",
+            &[],
+            Do::GoNow(LEAVE_S),
+        ),
+        step(
+            EMPTY_DESK,
+            "Stay away: nobody at the desk (it beeps when it is time).",
+            &[EMPTY_DESK],
+            Do::Timed(minutes * 60),
+        ),
+    ]);
+    steps
+}
+
+/// Whether the seat changes hands with a generated face during step `index`:
+/// a [`Do::Screen`] step, or the next step after one that changes the seat.
+/// The person raises or lowers the face a few seconds before Enter, so the
+/// runner stamps the seat empty (unscored) from such a step's start; its
+/// Enter stamps the new occupant as before.
+pub fn hands_over(steps: &[Step], index: usize) -> bool {
+    let changes_seat = |step: &Step| {
+        matches!(
+            step.action,
+            Do::Arrive | Do::Leave | Do::Screen | Do::GoNow(_)
+        )
+    };
+    match steps.get(index) {
+        Some(step) if step.action == Do::Screen => true,
+        Some(step) if changes_seat(step) => steps[..index]
+            .iter()
+            .rev()
+            .find(|before| changes_seat(before))
+            .is_some_and(|before| before.action == Do::Screen),
+        _ => false,
+    }
+}
+
 /// Where a session resumed with `--from N` starts in `steps` (N counts from
 /// 1, as the runner numbers them), and whether the person must sit down
 /// first: the steps left out end with them in the seat.
@@ -613,6 +724,79 @@ mod tests {
         assert!(!resume(&steps, after_leave).unwrap().1);
         assert_eq!(Script::parse("solo"), Ok(Script::Solo));
         assert!(Script::parse("alone").is_err());
+    }
+
+    #[test]
+    fn the_seat_empties_where_a_generated_face_changes_hands() {
+        let alone = Person::parse("PA:enrolled").unwrap();
+        let steps = Script::Solo.steps(&alone, false);
+        let emptied: Vec<&str> = (0..steps.len())
+            .filter(|index| hands_over(&steps, *index))
+            .map(|index| steps[index].name)
+            .collect();
+        assert_eq!(
+            emptied,
+            ["screen_1", "back_1", "screen_2", "back_2", "screen_3", "go"]
+        );
+        // The guided script: the screen step and the leaving after it, not
+        // the arrivals or the other leaving.
+        let steps = steps_for(&alone, true);
+        let emptied: Vec<&str> = (0..steps.len())
+            .filter(|index| hands_over(&steps, *index))
+            .map(|index| steps[index].name)
+            .collect();
+        assert_eq!(emptied, ["screen", "go"]);
+        assert!(!hands_over(&steps, steps.len()));
+        // Nobody sits in the empty-desk script: nothing changes hands.
+        let steps = empty_steps(60, Some(10));
+        assert!((0..steps.len()).all(|index| !hands_over(&steps, index)));
+    }
+
+    #[test]
+    fn the_empty_desk_script_leaves_the_seat_empty() {
+        let steps = empty_steps(60, None);
+        assert_eq!(steps.len(), 2);
+        assert_eq!(steps[0].action, Do::GoNow(LEAVE_S));
+        assert_eq!(steps[1].name, EMPTY_DESK);
+        assert_eq!(steps[1].tags, [EMPTY_DESK]);
+        assert_eq!(steps[1].action, Do::Timed(3_600));
+        // With a photo first: the photo's stretch, taking it away, leaving
+        // again, then the empty desk.
+        let steps = empty_steps(30, Some(10));
+        let names: Vec<&str> = steps.iter().map(|step| step.name).collect();
+        assert_eq!(
+            names,
+            ["photo", PHOTO_DESK, "photo_away", "leave", EMPTY_DESK]
+        );
+        assert_eq!(steps[1].action, Do::Timed(600));
+        assert_eq!(steps[1].tags, [PHOTO_DESK]);
+        assert_eq!(steps[4].action, Do::Timed(1_800));
+        // Nobody sits, so nobody is asked to sit down again on resuming.
+        assert!((1..=steps.len()).all(|from| !resume(&steps, from).unwrap().1));
+        assert!(
+            steps
+                .iter()
+                .all(|step| !matches!(step.action, Do::Arrive | Do::Screen | Do::Remember))
+        );
+        let chosen = Script::parse("empty").unwrap();
+        assert_eq!(
+            chosen,
+            Script::Empty {
+                minutes: EMPTY_MINUTES,
+                photo_minutes: None
+            }
+        );
+        assert_eq!(chosen.args(), " --script empty --minutes 60");
+        let photo = Script::Empty {
+            minutes: 30,
+            photo_minutes: Some(10),
+        };
+        assert_eq!(
+            photo.args(),
+            " --script empty --minutes 30 --photo-minutes 10"
+        );
+        assert_eq!(Script::Solo.args(), " --script solo");
+        assert_eq!(Script::Guided.args(), "");
     }
 
     #[test]

@@ -5,12 +5,15 @@
 //! `lamp_eyes::full_look::tagged` does. Only a picture the eyes have just made is answered: no fresh `sight.jpg` (the camera
 //! is shut, no camera grant) means no still, and the voice says the eye was shut. The permit messages on the same socket (`{"camera":true}`
 //! every 0.5 s while the microphone is permitted) are what opens the head camera, as the real eyes open while the voice permits ([`permitted`]).
+//! The still lives only while the camera is open ([`open`]: the voice's permit, a client's mark or the always switch, as the ring tells it with
+//! [`note_host`]): a no, a lapsed permit and the end of the lamp (drop of [`Eyes`]) remove `look.jpg` and its part file, as the real eyes' `forget_all` does.
 
 use std::io::{self, Write as _};
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// The eyes' socket in the lamp's folder.
@@ -21,6 +24,13 @@ pub const STILL: &str = "look.jpg";
 const FRESH: Duration = Duration::from_secs(2);
 /// How long `look.jpg` stays: the real lamp-eyes removes its still after 15 s, and on a host this one is a copy of a real camera's picture.
 const STILL_KEPT: Duration = Duration::from_secs(15);
+
+/// Which cameras are open: `(the simulated head, the host's webcam)`. The always switch or a client's mark opens both; the voice's permit (the eyes' socket) opens
+/// only the simulated head, and only when `--camera` is on: the host's own webcam is never opened for the voice's listening.
+pub fn camera_open(always: bool, on_mark: bool, marked: bool, permitted: bool) -> (bool, bool) {
+    let host = always || (on_mark && marked);
+    (host || (on_mark && permitted), host)
+}
 
 /// Removes `look.jpg` when it is older than [`STILL_KEPT`] at `now`.
 pub fn sweep(dir: &Path, now: SystemTime) {
@@ -51,6 +61,33 @@ pub fn tagged(jpeg: &[u8], id: u64) -> Vec<u8> {
 static PERMITTED_AT_MS: AtomicU64 = AtomicU64::new(0);
 /// The real eyes close when the permission has not come for a second and a half.
 const PERMIT_FOR_MS: u64 = 1_500;
+/// When the ring last saw the host camera wanted (a client's mark with `--camera`, or `--camera=always`), in unix milliseconds; 0 when not.
+static HOST_AT_MS: AtomicU64 = AtomicU64::new(0);
+
+/// The ring says, every tick, whether the host camera is wanted (the second of [`camera_open`]'s answers): a mark or the always switch keep the still answerable
+/// as the voice's permit does.
+pub fn note_host(wanted: bool) {
+    HOST_AT_MS.store(
+        if wanted {
+            unix_ms(SystemTime::now()).max(1)
+        } else {
+            0
+        },
+        Ordering::Relaxed,
+    );
+}
+
+/// Whether any permission to see is in force at `now`: the voice's permit or the host camera's mark/always. A still is made and kept only then.
+pub fn open(now: SystemTime) -> bool {
+    let host = HOST_AT_MS.load(Ordering::Relaxed);
+    permitted(now) || (host != 0 && unix_ms(now).saturating_sub(host) < PERMIT_FOR_MS)
+}
+
+/// Removes the still and its part file: what the eyes keep goes when the permission goes.
+pub fn forget(dir: &Path) {
+    let _ = std::fs::remove_file(dir.join(STILL));
+    let _ = std::fs::remove_file(dir.join("look.part"));
+}
 
 fn unix_ms(now: SystemTime) -> u64 {
     now.duration_since(UNIX_EPOCH)
@@ -81,6 +118,11 @@ pub fn ask(message: &[u8]) -> Option<u64> {
 
 /// Answer one ask: the fresh `sight.jpg`, tagged, into `look.jpg` (written whole, then renamed, mode 0600).
 pub fn answer(dir: &Path, id: u64, now: SystemTime) -> io::Result<bool> {
+    if !open(now) {
+        // No permission now (a no, a lapsed permit): the last picture the camera left is not to be copied.
+        forget(dir);
+        return Ok(false);
+    }
     let sight = dir.join("sight.jpg");
     let made = std::fs::metadata(&sight)?.modified()?;
     if now.duration_since(made).unwrap_or_default() > FRESH {
@@ -104,21 +146,46 @@ pub fn answer(dir: &Path, id: u64, now: SystemTime) -> io::Result<bool> {
     Ok(true)
 }
 
-/// Bind the eyes' socket in `dir` and answer asks on a thread for as long as the lamp runs.
-pub fn start(dir: &Path) -> io::Result<PathBuf> {
+/// The eyes' thread and socket: while it lives the lamp answers asks; dropping it (the lamp's end) stops the thread and removes the still, its part and the socket.
+pub struct Eyes {
+    dir: PathBuf,
+    stop: Arc<AtomicBool>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Drop for Eyes {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+        forget(&self.dir);
+        let _ = std::fs::remove_file(self.dir.join(SOCKET));
+    }
+}
+
+/// Bind the eyes' socket in `dir` and answer asks on a thread for as long as the returned [`Eyes`] lives.
+pub fn start(dir: &Path) -> io::Result<Eyes> {
     let path = dir.join(SOCKET);
     let _ = std::fs::remove_file(&path);
     let socket = UnixDatagram::bind(&path)?;
     let dir = dir.to_owned();
-    // A still of an earlier run is not this lamp's: gone at the start, and each one after 15 s (woken every second to look).
-    let _ = std::fs::remove_file(dir.join(STILL));
-    socket.set_read_timeout(Some(Duration::from_secs(1)))?;
-    std::thread::Builder::new()
+    // A still of an earlier run is not this lamp's: gone at the start, and each one after 15 s or when the permission is gone (woken five times a second to look).
+    forget(&dir);
+    socket.set_read_timeout(Some(Duration::from_millis(200)))?;
+    let stop = Arc::new(AtomicBool::new(false));
+    let (thread_dir, thread_stop) = (dir.clone(), Arc::clone(&stop));
+    let thread = std::thread::Builder::new()
         .name("eyes-full-look".to_owned())
         .spawn(move || {
+            let (dir, stop) = (thread_dir, thread_stop);
             let mut got = [0u8; 256];
-            loop {
-                sweep(&dir, SystemTime::now());
+            while !stop.load(Ordering::Relaxed) {
+                let now = SystemTime::now();
+                sweep(&dir, now);
+                if !open(now) {
+                    forget(&dir);
+                }
                 let length = match socket.recv(&mut got) {
                     Ok(length) => length,
                     Err(error)
@@ -137,12 +204,21 @@ pub fn start(dir: &Path) -> io::Result<PathBuf> {
                         Ordering::Relaxed,
                     );
                 }
-                if let Some(id) = ask(&got[..length]) {
+                if let Some(id) = ask(&got[..length])
+                    && !stop.load(Ordering::Relaxed)
+                {
                     let _ = answer(&dir, id, SystemTime::now());
+                }
+                if !open(SystemTime::now()) {
+                    forget(&dir);
                 }
             }
         })?;
-    Ok(path)
+    Ok(Eyes {
+        dir,
+        stop,
+        thread: Some(thread),
+    })
 }
 
 #[cfg(test)]
@@ -194,6 +270,8 @@ mod tests {
 
     #[test]
     fn a_fresh_picture_is_answered_and_a_stale_or_missing_one_is_not() {
+        let _turn = PERMIT.lock().unwrap_or_else(|e| e.into_inner());
+        PERMITTED_AT_MS.store(unix_ms(SystemTime::now()), Ordering::Relaxed);
         let dir = scratch("answer");
         assert!(
             answer(&dir, 1, SystemTime::now()).is_err(),
@@ -212,7 +290,38 @@ mod tests {
         assert!(!dir.join(STILL).exists());
         std::fs::write(dir.join("sight.jpg"), b"not a picture").unwrap();
         assert!(!answer(&dir, 11, SystemTime::now()).unwrap());
+        PERMITTED_AT_MS.store(0, Ordering::Relaxed);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_voice_s_permit_opens_the_simulated_head_and_never_the_host_webcam() {
+        // (always, on_mark, marked, permitted) -> (head, host)
+        assert_eq!(
+            camera_open(false, true, false, true),
+            (true, false),
+            "a permit: the head only"
+        );
+        assert_eq!(
+            camera_open(false, true, true, false),
+            (true, true),
+            "a client's mark: both"
+        );
+        assert_eq!(
+            camera_open(true, false, false, false),
+            (true, true),
+            "always: both"
+        );
+        assert_eq!(
+            camera_open(false, false, false, true),
+            (false, false),
+            "no --camera: a permit opens nothing"
+        );
+        assert_eq!(
+            camera_open(false, true, false, false),
+            (false, false),
+            "nobody asks: shut"
+        );
     }
 
     #[test]
@@ -231,7 +340,8 @@ mod tests {
         let _turn = PERMIT.lock().unwrap_or_else(|e| e.into_inner());
         let dir = scratch("socket");
         std::fs::write(dir.join("sight.jpg"), [0xff, 0xd8, 0xff, 0xd9]).unwrap();
-        let path = start(&dir).unwrap();
+        let eyes = start(&dir).unwrap();
+        let path = dir.join(SOCKET);
         let client = UnixDatagram::unbound().unwrap();
         client.send_to(br#"{"camera":true}"#, &path).unwrap();
         client.send_to(br#"{"look_full":77}"#, &path).unwrap();
@@ -244,6 +354,107 @@ mod tests {
         }
         let got = std::fs::read(&still).unwrap();
         assert_eq!(&got[6..6 + 12], b"lamp-look 77");
+        drop(eyes);
+        PERMITTED_AT_MS.store(0, Ordering::Relaxed);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn picture(dir: &Path) {
+        std::fs::write(dir.join("sight.jpg"), [0xff, 0xd8, 0xff, 0xd9]).unwrap();
+    }
+
+    #[test]
+    fn a_no_removes_the_still_and_the_last_picture_is_not_copied_again() {
+        let _turn = PERMIT.lock().unwrap_or_else(|e| e.into_inner());
+        note_host(false);
+        let dir = scratch("revoked");
+        picture(&dir);
+        let eyes = start(&dir).unwrap();
+        let path = dir.join(SOCKET);
+        let client = UnixDatagram::unbound().unwrap();
+        client.send_to(br#"{"camera":true}"#, &path).unwrap();
+        client.send_to(br#"{"look_full":1}"#, &path).unwrap();
+        for _ in 0..100 {
+            if dir.join(STILL).exists() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(
+            dir.join(STILL).exists(),
+            "a yes: the first look is answered"
+        );
+        client.send_to(br#"{"camera":false}"#, &path).unwrap();
+        client.send_to(br#"{"look_full":2}"#, &path).unwrap();
+        std::thread::sleep(Duration::from_millis(600));
+        assert!(!dir.join(STILL).exists(), "a no: the still is gone");
+        assert!(!dir.join("look.part").exists(), "and no part file is left");
+        drop(eyes);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_lapsed_permit_answers_nothing_and_removes_the_still() {
+        let _turn = PERMIT.lock().unwrap_or_else(|e| e.into_inner());
+        note_host(false);
+        let dir = scratch("lapsed");
+        picture(&dir);
+        PERMITTED_AT_MS.store(unix_ms(SystemTime::now()), Ordering::Relaxed);
+        assert!(answer(&dir, 1, SystemTime::now()).unwrap());
+        let later = SystemTime::now() + Duration::from_secs(2);
+        assert!(
+            !answer(&dir, 2, later).unwrap(),
+            "no yes for 1.5 s: the eyes are closed, the picture is not copied"
+        );
+        assert!(!dir.join(STILL).exists(), "and the earlier still goes");
+        PERMITTED_AT_MS.store(0, Ordering::Relaxed);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_clients_mark_or_the_always_switch_keeps_the_eyes_open_without_the_voice() {
+        let _turn = PERMIT.lock().unwrap_or_else(|e| e.into_inner());
+        PERMITTED_AT_MS.store(0, Ordering::Relaxed);
+        let dir = scratch("host");
+        picture(&dir);
+        note_host(true);
+        assert!(
+            answer(&dir, 1, SystemTime::now()).unwrap(),
+            "a host camera wanted: open"
+        );
+        note_host(false);
+        assert!(
+            !answer(&dir, 2, SystemTime::now()).unwrap(),
+            "no mark any more: shut"
+        );
+        assert!(!dir.join(STILL).exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_end_of_the_lamp_removes_the_still_its_part_and_the_socket_at_once() {
+        let _turn = PERMIT.lock().unwrap_or_else(|e| e.into_inner());
+        note_host(true);
+        let dir = scratch("shutdown");
+        picture(&dir);
+        let eyes = start(&dir).unwrap();
+        let client = UnixDatagram::unbound().unwrap();
+        client
+            .send_to(br#"{"look_full":5}"#, dir.join(SOCKET))
+            .unwrap();
+        for _ in 0..100 {
+            if dir.join(STILL).exists() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(dir.join(STILL).exists());
+        std::fs::write(dir.join("look.part"), b"x").unwrap();
+        drop(eyes);
+        assert!(!dir.join(STILL).exists(), "the still is gone at the end");
+        assert!(!dir.join("look.part").exists());
+        assert!(!dir.join(SOCKET).exists(), "and the socket");
+        note_host(false);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

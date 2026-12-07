@@ -54,13 +54,15 @@ measured yet: the dry run tested the tools, not the lamp.
 
 | Row | Counted as | Bar |
 |---|---|---|
-| Wrong name | A second in which the lamp holds a name that is not the seated person's, outside the 5 s after the seat changes. Counted as events (each unbroken run) and as seconds. An empty seat with a held name is not a wrong name (see "Seat swap"). | 0 events (hard gate) |
+| Wrong name | A second in which the lamp holds a name that is not the seated person's, outside the 5 s after the seat changes. Counted as events (each unbroken run) and as seconds. An empty seat with a held name is not a wrong name (see "Seat swap"), and where the seat changes hands with a generated face it is empty from the step's start to its Enter ("The label gap", below). | 0 events (hard gate) |
 | Owner held, facing | Of the seconds an enrolled person sits `facing`, the share in which the lamp holds their name. Every enrolled person counts, not only the lamp's owner. | ≥ 97 % |
 | Owner held, turned or covered | The same, over seconds tagged `turned`, `head_down` or `covered`. | ≥ 85 % |
-| Time to name | From the first second an enrolled person sits with their face in view to the first second the lamp holds their name; one value per arrival. | p95 ≤ 3 s |
+| Time to name | From an arrival's start in the pictures to the first look whose name held is theirs; one value per arrival, none if not named before the seat changes again. The start is the first look with a near face (at least 0.10 of the picture high) after the last look without one, searched back from the seat stamp (Enter) to the seat's previous change, at most 20 s, and on past the stamp while nobody is in view. Not timed: an arrival whose name was held at the look before its start (**held through**, carried through the absence), one with a near face in every look of the search (in view all the search: its start is not in the pictures), one never in view before the seat changes again, and an enrolment. The old measure, from the seat stamp, is printed beside it as "from the seat stamp (old)", with no bar: the person is often in view before Enter, so it timed no arrival. | p95 ≤ 3 s |
 | Flicker | While one enrolled person stays seated, each time the lamp's name for them goes away (to none or to another name) and comes back. Per 10 minutes seated. | ≤ 1 |
 | Seat swap | When the seated person changes, the time until the lamp stops holding the previous person's name. A previous name held past 5 s also counts as wrong-name seconds. | ≤ 5 s, every swap |
 | Next day | Of the enrolled people's day-2 sessions (other light), the share in which the lamp names them within 10 s of sitting and holds their name for at least 80 % of the facing seconds. | ≥ 90 % |
+| Ghosts | With nobody at the desk (the `empty_desk` and `photo_desk` steps of `--script empty`, the seat empty): each unbroken run of seconds in which a look found a face at least 0.10 of the picture high is an event, counted as events and as seconds; and apart, the seconds in which the lamp holds a name. The team's "0 ghosts an evening". | 0 events |
+| Ghosts, away steps | The same over the other scripts' time away (the `away*` steps), reported with no bar and labelled "not an empty-desk session": the person may still be in view walking off, and the eyes hold a name for 30 s with nobody near. | reported |
 
 Every report also gives the cost of a face print and of a look, measured
 on the lamp's processor, and the board's temperature over the session.
@@ -96,7 +98,7 @@ its start on the lamp's clock; the labels come from these stamps.
 | Step | What the participant does | Seconds | Tags |
 |---|---|---|---|
 | 0 | Start out of the lamp's view; sit down when told (the first arrival is the one that is timed) | | arrival |
-| 1 | Enrolment (enrolled people, day 1 only): sit, look at the lamp, the runner asks the lamp to remember them | 15 | `facing` |
+| 1 | Enrolment (enrolled people, day 1 only): sit alone, face the lamp, the other person out of view; the runner asks the lamp to remember them once one clear face sits still ("Remembering a person") | 15 | `facing` |
 | 2 | Sit down, look at the lamp | 30 | `facing` |
 | 3 | Work: look at the monitor | 90 | `turned` |
 | 4 | Write on paper or read the phone, head down | 45 | `head_down` |
@@ -106,7 +108,7 @@ its start on the lamp's clock; the labels come from these stamps.
 | 8 | Lean back, then lean in | 40 | `facing` |
 | 9 | A second person walks behind | 20 | `passer_behind` |
 | 10 | Stand up, walk out of the lamp's view, come back after 20 s | 50 | `empty`, then `facing` |
-| 11 | Move out of view and hold a generated face where theirs was, as large as a real face (a monitor or an A4 print): the seat is the generated face's, a stranger's, and the lamp must let the person's name go within 5 s | 30 | `screen_face` |
+| 11 | Move out of view and hold a generated face where theirs was, as large as a real face (a monitor or an A4 print): the seat is the generated face's, a stranger's, and the lamp must let the person's name go within 5 s. The seat is empty from the step's start to its Enter, and from the start of the leaving after it ("The label gap") | 30 | `screen_face` |
 | 12 | Leave; the next participant sits down within 5 s | 30 | swap |
 
 Day 1 is ordinary office light. Day 2 repeats the script in evening light
@@ -125,9 +127,88 @@ seat a stranger's ([`SCREEN`]), each followed by their own face again (the
 name must leave within 5 s and come back); and five minutes of ordinary
 work (`work`, reported, no bar). They press Enter themselves: on sitting
 down, and before walking away (the seat is stamped empty 4 s later); each
-countdown ends with a beep, for someone out of view. What it cannot give: a
+countdown ends with a beep, for someone out of view. The seat is stamped
+empty at the start of each `screen_N` step, and of the `back_N` or `go`
+step after it, until its Enter ("The label gap"). What it cannot give: a
 second real person (seat swaps between two people, someone walking behind),
 the next day, and strangers who are not pictures.
+
+### Remembering a person
+
+With `--remember`, the runner asks the eyes to remember an enrolled
+person only once one clear face sits still in the recording's own looks
+(`looks.jsonl`, which the eyes write beside the timeline). On 4 December
+it asked 2.7 s after the seat's Enter, while the person was still walking
+in: the eyes kept prints of a face cut by the picture's left edge (looks
+920 to 924, detector score 0.77 to 0.91) under the seated person's id.
+The eyes take a remembered face's prints while exactly one face is a tenth
+of the picture high or more, so the runner waits, at the remember step's
+start, for:
+
+- one face a tenth of the picture high or more, and no other face 0.06
+  high or more (someone across the room is smaller);
+- its box at least 0.02 of the picture from every edge;
+- its detector score 0.80 or more (the mismatch switch's clear print);
+- the face still for 2 s: its centre within 0.05 of the picture, and its
+  height within 15 %, of where the still run began;
+- and 5 s from the step's start at least.
+
+The person is told "sit, face the lamp, the other person out of view",
+and the screen shows what is wrong ("2 faces in view: the other person out
+of view", "the face is cut by the picture's edge: sit in the middle") or
+the countdown ("hold still: remembering in 2 s"). After a minute without
+a clear face the operator is asked: Enter to wait again, `now` to ask
+anyway, `skip` or `stop`. When no look is read in the session's folder
+within 3 s (no recording there), it counts down a fixed 8 s with the same
+instruction instead. A remember the eyes refuse waits for the face again
+before it is asked again. Run over the 4 December looks from each
+remember step's start: the first would not have asked at 2.7 s (the
+walking person cut by the top or left edge, the seated person's face
+beside it: two faces in 193 of the next 225 looks) and found one clear
+face still only at 62.7 s, past the minute at which the operator is asked;
+the second (one face, centred, score 0.91) would have asked at 5.1 s
+instead of 2.1 s. `settle.rs`'s tests hold those looks' boxes. Who sits is
+still the operator's to check: the runner cannot tell one person from
+another.
+
+### The label gap
+
+A person alone raises the generated face, or puts it down, a few seconds
+before pressing Enter: on the solo recordings, seconds of their own face
+were labelled the generated face's (a wrong name when the lamp named them),
+and seconds of the generated face theirs. So at the start of every step in
+which the seat changes hands with a generated face (`screen_N`, the
+`back_N` and `go` steps after one, and the guided script's `screen` and the
+`go` after it), the runner stamps the seat empty; the Enter stamps the new
+occupant as before. An empty seat is not scored, for wrong names or for
+names held. `score` and `bands` do the same to a timeline written before
+the runner did, by one rule: a step during which the seat passes to or from
+the generated face (`screen`) has it empty from the step's start; on the
+runner's new timelines this changes nothing. `--as-stamped` reads the seats
+as the timeline stamps them. Checked on the exam session of 3 December
+(`LAMP_FACE_MISMATCH_LETS_GO=on` replayed): the rule's labels and the ones
+emptied by hand from each `screen_N` and `back_N` start agree in 1,714 of
+1,741 seconds, and every rubric row is the same but wrong name, 0 events by
+the rule against 1 event (8 s) by hand: the 27 seconds that differ are the
+final `go` step, which the hand-made labels left the generated face's while
+the person walked off with it, named. The impostor band moves the most:
+its p95 was the person's own face labelled `screen` (0.667 on the solo
+session, 0.646 on the exam), and is 0.289 and 0.177 without it.
+
+### Nobody at the lamp (`--script empty`)
+
+`session --script empty --people PA:enrolled [--minutes N]
+[--photo-minutes M]` measures ghosts: the lamp thinking someone is there
+when nobody is. The one person presses Enter and leaves the lamp's view
+(the room if they can); a minute later, past the 30 s the eyes hold a name
+with nobody near, one step tagged `empty_desk` counts down `--minutes`
+(60 by default, at most 720) with the seat empty. With `--photo-minutes
+M`, it first asks them to prop a printed generated face on the desk facing
+the lamp, press Enter and leave; a minute later M minutes are tagged
+`photo_desk`, the seat still empty; then "take the photo away, press
+Enter", and the leaving and the empty desk as above. Nothing is scored
+while they place the photo, take it away or leave. Run it in the evening,
+with the room as it is then: the "Ghosts" row is read from it.
 
 ### Consent, storage and deletion
 
@@ -155,7 +236,8 @@ the next day, and strangers who are not pictures.
     [--remember] [--day 2] [--from STEP] [--who-socket PATH]` runs the
     script on the lamp beside a recording: it shows each step, waits its
     seconds or for Enter when someone sits down or leaves, asks the eyes to
-    remember enrolled people with `--remember`, and writes `timeline.jsonl`
+    remember enrolled people with `--remember` once one clear face sits
+    still ("Remembering a person"), and writes `timeline.jsonl`
     into the newest recording's folder. An id is letters only (the eyes
     remember a face under a name, and refuse a digit in one: the dry run's
     `P1` was not remembered). Typing `stop` and Enter, at any moment, ends
@@ -164,10 +246,18 @@ the next day, and strangers who are not pictures.
     person's script, asking them to sit down first when they would be
     seated. Type `stop` before leaving the seat: the labels say the person
     sits until it is typed. An Enter typed during a countdown is thrown
-    away, so it cannot stamp the next seat change early.
-  - `score SESSION_DIR...` prints the rubric for the sessions together.
-  - `bands SESSION_DIR...` prints the same-person and impostor likeness
-    bands, and the true and false accepts at each bar from 0.250 to 0.500.
+    away, so it cannot stamp the next seat change early. `--script solo`
+    and `--script empty [--minutes N] [--photo-minutes M]` are for one
+    person (above).
+  - `score [--as-stamped] [--arrivals] SESSION_DIR...` prints the rubric
+    for the sessions together, with the seat empty where it changes hands
+    with a generated face ("The label gap") unless `--as-stamped`.
+    `--arrivals` lists each known person's arrival: its step, where the
+    pictures put its start against the Enter, and its time to name or why
+    it is not timed.
+  - `bands [--as-stamped] SESSION_DIR...` prints the same-person and
+    impostor likeness bands, and the true and false accepts at each bar
+    from 0.250 to 0.500.
 - **The lamp's answer**, as scored, is the name held after the last look in
   each second, none while the last check left it unsure (the voice takes
   no name then). A look line during enrolment says no name.
@@ -191,11 +281,16 @@ the next day, and strangers who are not pictures.
   DIR/replay` scores the replay as it scores the lamp. It also writes
   `checks.jsonl`: per check, the near face's detector score, eye distance,
   turn and tilt, its likeness and path, for tuning. `--gate
-  after=K,below=L,score=S,eyes=PX,turn=DEG,tilt=DEG` turns
-  `LAMP_FACE_MISMATCH_LETS_GO` on with other limits than the product's (a
+  after=K,below=L,score=S,eyes=PX,turn=DEG,tilt=DEG,any=N,anyscore=S,anyeyes=PX,anyturn=DEG,awayms=MS`
+  turns `LAMP_FACE_MISMATCH_LETS_GO` on with other limits than the product's (a
   unit with the switch on uses the product's); "The mismatch switch"
-  below. Give each replay its own `--out` when others replay the same
-  recording.
+  below. `--bars same=L,rematch=L,hold=L,sticky=S` sets other bars than
+  the product's (the match, T7's rematch, the hold's and the mismatch's
+  bar, the sticky hold's seconds), and `--cache FILE` keeps each look's
+  faces and the near face's print at a check (owner-only), read when it is
+  there, so a setting replays in under a second: "The bars and the hold
+  time" below. Give each replay its own `--out` when others replay the
+  same recording.
 - **`lamp-vision-eval agree DIR [--replayed DIR]`** compares the replay with
   what the lamp decided, over the session's looks: the faces (boxes within
   0.01 of the picture), the near face, the likeness (within 0.01), the path
@@ -365,17 +460,155 @@ turned or covered, work, flicker). Without the edge and score exclusions it let 
 (work 87.8 to 90.5 %), at N 5 to 7 in the solo session and at N 5 in the first dry run. Chosen: N 6, two prints over PA's longest
 counted run, about 12 s; alone it catches the live third fake 0.7 s after Enter.
 
+**The live row, 7 December.**
+- **The setup:** lamp-6baf, with this switch and `LAMP_FACE_STRICT_MATCH` on (#9601's head
+  `01e54e0964`), 12:56 to 13:16.
+- **The scene:** the owner worked at the desk, side-on to the lamp, facing a monitor with fake faces
+  on it. The fakes were in view the whole time, at times bigger in the picture than the owner's face.
+  For 30 s a fake took the owner's place.
+- **What held:** no fake was ever named.
+- **What did not:** the owner was let go 12 times, 10 of them by the slow rule while they only worked.
+- **Why:** their prints had a median likeness of 0.19. They had 6 px between the eyes and 90 degrees
+  of turn at the median, against the fakes' 19 px and 19 degrees.
+- **Two causes:**
+  - the owner's own side-on prints counted in the slow rule;
+  - so did the monitor's fakes, frontal faces away from the owner's place on new ids, while the
+    owner was still in view.
+
+So the slow rule now counts only a face seen from the front enough (8 px, 45 degrees). A face away from
+the one held counts neither way while the held face was seen at its place within 3 s. The journal's
+646 checks, with the rules run again on them (`identity-row-20261207/side-sim.py`, lamp-vision-evals):
+
+| Slow rule | Owner let go, 19 min (the fake's 75 s left out) |
+|---|---|
+| As it was | 16 |
+| Front only (8 px, 45 deg) | 6 |
+| Away faces uncounted, owner seen within 3 s | 15 |
+| **Both (now)** | **3**: 1 while they worked (12:58), 2 as the fake took or left their place |
+
+That simulation reads the owner's sighting only from the checks (every 2 s). The lamp's looks come
+every 250 ms, so the 3 s window holds more often on a lamp than here.
+
+Both were replayed on the six recordings (solo, exam, the live session, both dry-run parts and the
+two-person session), with this switch alone and with the strict match, against the rule as it was. The
+front-only limit changes no rubric row on any of them. Uncounting away faces with no time limit gave the
+live session a wrong name and a swap never let go: someone sat down off the last place after the one
+held left. Within 1 s or 3 s of the held face being seen, no row changes: wrong names, holds, flicker
+and swaps are the same, with fewer redundant let-gos. At 5 s, one swap in the live session is let go
+2.9 s later. Chosen: 3 s.
+
 **Not shown:** another person, a real stranger, a second enrolled person
 (T4 with the switch), other light, a person without glasses, the switch on
 a lamp (only the replay ran it; with it off the replay equals the lamp to
 the look on all three recordings).
+
+## The bars and the hold time, tuned 3 December 2026
+
+**Tuning data only:** one real person (PA, in glasses), the solo session
+and the dry run's two parts, and generated strangers: 43 people files, the
+eyes' 20-person limit each, 22 with PA and 19 strangers (`a-`), 21 with 20
+strangers and PA removed (`b-`). `LAMP_FACE_MISMATCH_LETS_GO` on with the
+product's limits throughout. Replayed with `lamp-eyes-replay --bars`, each
+setting on every file from each recording's `--cache` (the faces and
+prints once per recording, 0.3 s a replay after that; the cached replay
+equals the frames' to the look). Counted: (i) PA's own file, the rubric
+(the solo session on the refined labels above); (ii) the b-files, the
+seconds PA sits (outside the 5 s grace) named as anyone, summed over files
+and as a union of seconds; (iii) the a-files, the seconds any stranger is
+named, wherever.
+
+| Setting (match, T7 rematch, hold/mismatch bar, sticky) | PA's own rows | b: PA named a stranger, s summed (union, events) | a: a stranger named, s summed (union) |
+|---|---|---|---|
+| Today: 0.363, 0.30, 0.30, 30 s | as today | 698 (249, 45) | 1,755 (147) |
+| 0.363, 0.363, 0.36, any | unchanged | 585 (164, 45) | 1,504 (147) |
+| 0.40, any, 0.30, 30 s | unchanged | 295 (44, 25) | 1,068 (144) |
+| 0.40, any, 0.36, 30 s | unchanged | 268 (44, 25) | 1,000 (144) |
+| **0.45, 0.30 or 0.40, 0.36, 30 or 15 s (recommended)** | **unchanged** | **46 (30, 5)** | **307 (90)** |
+| 0.45, 0.30, 0.30, 30 s | unchanged | 54 (30, 5) | 315 (98) |
+| 0.50, 0.30, 0.36, 30 s | unchanged | 9 (7, 2) | 71 (39) |
+
+In the 54-setting grid (rematch 0.30, 0.33, 0.363; hold 0.30, 0.33, 0.36;
+match 0.363, 0.40; sticky 30, 15, 10 s) no setting made any of PA's rows
+worse: wrong name 0, held facing 96.2 %, turned 100 %, work 100 %, flicker
+0.60, swaps 0.6 s, the dry run unchanged. The match bar is the lever: the
+T7 rematch bar mattered only with the match at 0.363 (698 to 684 s with
+the hold's bar at 0.30, 599 to 585 at 0.36), and the sticky time not at
+all (3 s more of a-files' names at 10 s). Every stranger second was in the solo
+session; the dry run's parts had none. With strangers in the people file
+the a-files' names came mostly while the generated face sat in the seat
+(955 of 1,755 s today, 200 of 307 at 0.45), then on the empty seat, then on
+PA.
+
+What a higher bar costs PA, read from the checks (not visible in the
+rubric, where the sticky hold keeps a matched name and no arrival could be
+timed): PA's own prints at or over the bar, 0.363 / 0.40 / 0.45 / 0.50,
+were 90 / 89 / 88 / 87 % in the solo session, 92 / 92 / 91 / 91 % and 90 /
+87 / 87 / 83 % in the dry run's parts.
+
+**Recommended:** a match at 0.45, the hold's and the mismatch's bar at
+0.36, T7's rematch and the sticky hold as they are. It cut PA named as a
+stranger from 698 s to 46 s summed (249 to 30 s as a union; 45 events to 5)
+and a stranger named from 1,755 to 307 s, for 1 to 3 points of PA's prints
+under the bar. It is not built into the product: only the replay sets
+bars. The next step is a switch for it and an exam recording with real
+people, other light and someone without glasses.
+
+## The strict match switch (`LAMP_FACE_STRICT_MATCH`), checked on the exam, 4 December 2026
+
+The bars recommended above (a match at 0.45, the hold's and the mismatch's
+bar at 0.36; T7's rematch and the sticky hold as they are), made a switch
+(eyes.md, switches.md) and checked on the **exam**: a held-out recording
+not used for tuning (3 December, day 2, PA alone in glasses, generated
+faces g21 to g23 on paper, 5,752 looks; with the replay at product
+settings, 1,741 of 1,741 seconds agree with the lamp). Scored on its
+hand-refined labels (`replay-on-refined/timeline.jsonl` beside it: the
+seat empty from the start of each `screen_N` and `back_N` step to its
+Enter). `LAMP_FACE_MISMATCH_LETS_GO` on in both columns; the strict
+switch turned on through the unit gives the same numbers as `--bars
+same=0.45,hold=0.36`, on the exam and on the tuning data.
+
+| The exam | Today's bars | `LAMP_FACE_STRICT_MATCH=on` |
+|---|---|---|
+| Wrong name | 1 event, 8 s | 1 event, 8 s |
+| Held facing / turned or covered / work | 100 / 100 / 100 % | 100 / 100 / 100 % |
+| Flicker, next day | 0, 100 % (1 of 1) | 0, 100 % (1 of 1) |
+| Fake faces let go, s after Enter | 0, 2.5, 0 | 0, 2.5, 0 |
+| PA's prints at or over the bar (435 checks) | 85.5 % at 0.363 | 78.4 % at 0.45 |
+| b-files, PA named a stranger: s summed (union, files with any) | 254 (254, 3 of 21) | 0 (0, 0) |
+| a-files, a stranger named: s summed (union, files with any) | 1,216 (121, 21 of 22) | 341 (87, 9 of 22) |
+
+The 8 wrong seconds, the same in both, are a gap in the labels: the `go`
+step after the third hold, where the refined labels still give the seat
+to the generated face while PA's own face is named. On the tuning data
+(above) the same switch took PA named as a stranger from 698 s to 46 s
+and a stranger named from 1,755 s to 307 s, PA's rows unchanged. The
+exam's a-files' remaining names came while the generated face sat in the
+seat (291 s) or on the empty seat (50 s), never on PA.
+
+**Re-measured on 4 December** under `LAMP_FACE_MISMATCH_LETS_GO` as it is
+now (clear prints at 0.80, cut-off faces left out, the slow rule at 6):
+on the exam today's bars let all three fakes go at once and leave PA named
+a stranger 31 s (b-files) and a stranger named 1,220 s (a-files); the
+strict switch takes those to 0 and 341 s. On the tuning data, 577 s to 46
+s and 1,754 s to 275 s. PA's rows unchanged in both.
+
+**What it costs:** PA's prints at or over the bar fell 7 points on the
+exam (85.5 to 78.4 %), against 1 to 3 points on the tuning day. No row of
+PA's moved, because a name once matched is kept by the sticky hold and no
+arrival in these sessions could be timed; a person seen at the lamp less
+often, or in worse light, may be named later or not at all. With the
+switch off, the replay equals the lamp on all four recordings (1,520,
+237, 210 and 1,741 seconds; the exam's look 4785 is `held` on the lamp and
+`carried` in the replay, with the same name, before this switch too).
 
 ## What was not shown
 
 The recording mode and the runner ran on one lamp, in one dry run with one
 person; the recording's frames and decisions were read back and scored. The
 replay does not exist. The generated-face step and the out-of-view arrivals
-have not been tried on a lamp.
+have not been tried on a lamp. The runner's empty stamps at a hand-over and
+`--script empty` have not run on a lamp; the "Ghosts" row has no empty-desk
+session to read yet.
 The bars are targets agreed with the vision lead, not measurements; the
 script's durations are a first guess and will change after the dry run;
 whether 4 to 6 people are enough for the wrong-name gate to mean anything
