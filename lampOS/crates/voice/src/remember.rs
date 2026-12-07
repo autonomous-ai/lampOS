@@ -2748,6 +2748,27 @@ fn semantic_ids(
         .collect()
 }
 
+/// Only the exact value `on` (#9681): lamp-memory ranks a known person's
+/// own `search` by keyword, meaning and names together, so a recall does
+/// not ask `semantic` again after the word results ([`DaysClient::meant`]),
+/// which would cost a second meaning query (p90 ~179 ms on a lamp). Off,
+/// the recall is as before. Turn it on for the voice and the memory
+/// together.
+pub const RECALL_FUSED_ENVIRONMENT: &str = "LAMP_MEMORY_RECALL_FUSED";
+static RECALL_FUSED: OnceLock<bool> = OnceLock::new();
+
+/// Whether the memory ranks a recall's meaning search in its `search`
+/// ([`RECALL_FUSED_ENVIRONMENT`]).
+pub fn recall_fused_on() -> bool {
+    RECALL_FUSED.get() == Some(&true)
+}
+
+/// Set it once for this process, as [`start`] does from the environment;
+/// the first setting stands.
+pub fn switch_recall_fused(on: bool) -> bool {
+    *RECALL_FUSED.get_or_init(|| on)
+}
+
 /// Only the exact value `on`, with the Days client: a session note keeps a
 /// band for the person's tastes and kept facts before promises and threads
 /// fill it, within the same cap and the same candidates (3 Nov Tiers-ideas
@@ -7281,6 +7302,9 @@ pub fn start(socket: PathBuf, known: Option<PathBuf>) {
     );
     switch_strength(days && std::env::var(STRENGTH_ENVIRONMENT).ok().as_deref() == Some("on"));
     switch_semantic(days && std::env::var(SEMANTIC_ENVIRONMENT).ok().as_deref() == Some("on"));
+    switch_recall_fused(
+        days && std::env::var(RECALL_FUSED_ENVIRONMENT).ok().as_deref() == Some("on"),
+    );
     switch_profile(days && std::env::var(PROFILE_ENVIRONMENT).ok().as_deref() == Some("on"));
     switch_note_rich(
         days && std::env::var(NOTE_RICH_ENVIRONMENT).ok().as_deref() == Some("on"),
@@ -13327,8 +13351,11 @@ impl DaysClient {
             ids.extend(room_ids.into_iter().map(|id| (None, id)));
         }
         // Their own kept things by meaning (#9388), after every word result,
-        // within the entries and bytes the recall has left.
-        if let Some(left) = deadline.checked_sub(started.elapsed()) {
+        // within the entries and bytes the recall has left; none when the
+        // memory's search ranked them in already (#9681).
+        if !recall_fused_on()
+            && let Some(left) = deadline.checked_sub(started.elapsed())
+        {
             let (more, more_ids) =
                 self.meant(request, person, &found, &ids, left, (now, zone), lease);
             found.extend(more);
