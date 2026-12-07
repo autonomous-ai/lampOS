@@ -76,13 +76,15 @@ pub fn known() -> Vec<String> {
 /// (`fixed`), then the words of a skill's make with [`SKILL_ENVIRONMENT`]
 /// on ([`SKILL_TERMS`]), then the owner's place's names from the app, with
 /// `LAMP_OWNER_PLACE=on` (`crate::owner_place::terms`, #4333), then the
-/// names the lamp knows ([`known`]), each once.
+/// names the lamp knows ([`known`]), then the installed apps' titles with
+/// `LAMP_APP_KNOWN` on ([`app_terms`]), each once.
 pub fn listening(fixed: &[String]) -> Vec<String> {
-    listening_with(fixed, skill_terms_on())
+    listening_with(fixed, skill_terms_on(), &crate::app_known::titles())
 }
 
-/// [`listening`], with the words of a skill's make (`skill`) or without.
-fn listening_with(fixed: &[String], skill: bool) -> Vec<String> {
+/// [`listening`], with the words of a skill's make (`skill`) or without,
+/// and the installed apps' titles (`apps`) last ([`app_terms`]).
+fn listening_with(fixed: &[String], skill: bool, apps: &[String]) -> Vec<String> {
     gather(
         fixed
             .iter()
@@ -94,8 +96,48 @@ fn listening_with(fixed: &[String], skill: bool) -> Vec<String> {
                     .map(|term| (*term).to_owned()),
             )
             .chain(crate::owner_place::terms())
-            .chain(known()),
+            .chain(known())
+            .chain(app_terms(apps)),
     )
+}
+
+/// The installed apps' titles as terms speech to text listens for, with
+/// `LAMP_APP_KNOWN=on` (`crate::app_known`, the owner's ask of 30 Nov):
+/// each without a bracketed suffix ("Gym Coach (beta)" is "Gym Coach"),
+/// only in Latin script, which the lamp's Deepgram languages take as a
+/// term to boost, and each once ([`gather`]).
+pub fn app_terms(titles: &[String]) -> Vec<String> {
+    gather(
+        titles
+            .iter()
+            .map(|title| without_suffix(title))
+            .filter(|title| latin(title))
+            .map(str::to_owned),
+    )
+}
+
+/// `title` without the bracketed parts at its end: "Gym Coach (beta)",
+/// "Timer [Beta]".
+fn without_suffix(title: &str) -> &str {
+    let mut title = title.trim();
+    while let Some(open) = match title.chars().last() {
+        Some(')') => title.rfind('('),
+        Some(']') => title.rfind('['),
+        _ => None,
+    } {
+        title = title[..open].trim_end();
+    }
+    title
+}
+
+/// Whether every letter of `term` is a Latin one, accents and Vietnamese's
+/// marks included.
+fn latin(term: &str) -> bool {
+    term.chars().all(|c| {
+        !c.is_alphabetic()
+            || c.is_ascii_alphabetic()
+            || matches!(c, '\u{00C0}'..='\u{024F}' | '\u{1E00}'..='\u{1EFF}')
+    }) && !term.chars().any(|c| matches!(c, '\u{00D7}' | '\u{00F7}'))
 }
 
 /// `on` only; off unless set. Speech to text listens for the words a
@@ -323,9 +365,9 @@ mod tests {
     fn the_words_of_a_skills_make_follow_the_units_own_with_the_switch() {
         let fixed = ["Hanoi", "Skill"].map(String::from);
         if NAMES.get().is_none() {
-            assert_eq!(listening_with(&fixed, false), fixed);
+            assert_eq!(listening_with(&fixed, false, &[]), fixed);
             assert_eq!(
-                listening_with(&fixed, true),
+                listening_with(&fixed, true, &[]),
                 ["Hanoi", "Skill", "make a skill", "new skill"]
             );
         }
@@ -335,13 +377,62 @@ mod tests {
         let full: Vec<String> = (0..crate::second_config::MOST_KEY_TERMS)
             .map(|n| format!("Place {}", char::from(b'a' + n as u8)))
             .collect();
-        let heard = listening_with(&full, true);
+        let heard = listening_with(&full, true, &[]);
         assert!(heard.len() <= MOST, "{}", heard.len());
         assert!(
             SKILL_TERMS
                 .iter()
                 .all(|term| heard.iter().any(|said| said == term))
         );
+    }
+
+    /// The owner's ask of 30 Nov: on lamp-9adf "let's do squats with Gym
+    /// Coach" came back "Let's do plus with 10 codes.". An installed app's
+    /// title is listened for, once, without a "(beta)"-style suffix, and
+    /// never in a script other than Latin's; after every other term, so
+    /// none of theirs is pushed out, and within the bound.
+    #[test]
+    fn an_installed_apps_title_is_listened_for_once_without_its_suffix() {
+        let titles = [
+            "Gym Coach (beta)",
+            "gym coach",
+            "Focus Timer [Beta]",
+            "Huấn Luyện Viên",
+            "東京ガイド",
+            "Plant Care 2",
+            "(beta)",
+        ]
+        .map(String::from);
+        assert_eq!(
+            app_terms(&titles),
+            ["Gym Coach", "Focus Timer", "Huấn Luyện Viên"]
+        );
+        if NAMES.get().is_none() {
+            let fixed = ["Hanoi"].map(String::from);
+            let heard = listening_with(&fixed, false, &titles);
+            assert_eq!(heard[0], "Hanoi");
+            assert_eq!(
+                heard
+                    .iter()
+                    .filter(|term| term.eq_ignore_ascii_case("Gym Coach"))
+                    .count(),
+                1,
+                "{heard:?}"
+            );
+            let full: Vec<String> = (0..MOST)
+                .map(|n| {
+                    format!(
+                        "Place {}",
+                        char::from(b'a' + (n % 26) as u8)
+                            .to_string()
+                            .repeat(1 + n / 26)
+                    )
+                })
+                .collect();
+            let heard = listening_with(&full, true, &titles);
+            assert_eq!(heard.len(), MOST);
+            assert_eq!(heard[..full.len().min(MOST)], full[..full.len().min(MOST)]);
+        }
     }
 
     #[test]

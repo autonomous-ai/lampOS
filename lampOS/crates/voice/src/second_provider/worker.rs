@@ -3388,6 +3388,20 @@ pub fn serve(
         spoken_declare
     };
     let spoken_declare = without_desk_offer_in_walk(spoken_declare);
+    // The installed apps by name and what each does (`LAMP_APP_KNOWN`, the
+    // owner's ask of 30 Nov): read on a thread of its own, for speech to
+    // text's key terms and the app tools' section.
+    if crate::app_known::on()
+        && !files
+            .bus_root
+            .as_deref()
+            .is_some_and(crate::app_known::start)
+    {
+        eprintln!(
+            "lamp-voice second: there is no bus to read the installed apps on, so none is known by name ({})",
+            crate::app_known::ENVIRONMENT
+        );
+    }
     // An installed app's tools (`LAMP_APP_TOOLS`, #8406), outermost: on the
     // turn after an app's result only that app's are declared.
     let spoken_declare = match files.bus_root.as_deref().and_then(crate::app_tools::start) {
