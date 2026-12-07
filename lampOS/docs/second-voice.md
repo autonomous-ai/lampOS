@@ -9408,7 +9408,7 @@ options the probe runs the made-up day as above. A kit on the lamp:
 
 ```
 lamp-voice probe-tools PROVIDER_CONFIG SECOND_CONFIG --nightly \
-  --socket /run/lampos-memory/memory.sock --person p-0123456789abcdef \
+  --socket /tmp/probe-memory/memory.sock --person p-0123456789abcdef \
   --day 2026-11-25 --chapters --week 2026-11-23
 ```
 
@@ -9438,12 +9438,14 @@ shown (so nothing is retired), and the exchanges seen spoken by the person
 `observe day=2026-11-25 conv=1 lines=3 made=2 kept=1`, or `made=0 kept=0
 job=none` when the memory gave no job (already passed under that name,
 forgotten, or refused). The memory keeps its own clock, so what it keeps is
-dated as now. A kit on the lamp:
+dated as now. What it keeps is written into the memory on `--socket`, so
+a kit points it at a scratch lamp-memory, never at a person's real one. A
+kit on the lamp, against a scratch memory:
 
 ```
 LAMP_MEMORY_DAYS=on LAMP_MEMORY_OBSERVE=on \
 lamp-voice probe-tools PROVIDER_CONFIG SECOND_CONFIG --observe \
-  --socket /run/lampos-memory/memory.sock --person p-0123456789abcdef \
+  --socket /tmp/probe-memory/memory.sock --person p-0123456789abcdef \
   --day 2026-11-25
 ```
 
