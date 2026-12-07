@@ -377,7 +377,12 @@ lamp-setup reset-now`). That unit, in this order:
    refusal: an update has no person's data to wipe.) With no
    `openclaw-ns` there (OpenClaw not installed) the cut is written
    unchecked, said. The lamp's `gateway-token` is kept as it is:
-   made once per lamp, it is the lamp's, not the person's. The Hermes a pin
+   made once per lamp, it is the lamp's, not the person's. In Codex's and
+   Claude Code's folders (`/var/lib/lampos-codex`, `/var/lib/lampos-claude`,
+   a tap's installs, #9646, #9647), kept: `npm` (the program) and `home`;
+   in `home`, only Codex's `config.toml` and Claude Code's `.claude.json`,
+   each written again as exactly the install's text: a person's sessions,
+   history, logins and anything else go. The Hermes a pin
    change moved aside (`/var/lib/lampos-hermes.old`,
    `hermes_install::ASIDE`), with the old Hermes's sessions, memories and
    keys, is removed whole, and so is the Hermes a pin bump cut off before

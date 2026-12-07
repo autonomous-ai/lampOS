@@ -1593,7 +1593,7 @@ const KEPT_IN_CODE: [(&str, &str); 15] = [
 
 /// What a crate's code keeps under `/var/lib` that a code step of the reset
 /// forgets, not a plan path.
-const FORGOTTEN_IN_CODE: [(&str, &str); 9] = [
+const FORGOTTEN_IN_CODE: [(&str, &str); 11] = [
     ("/var/lib/lampos-hermes", "reset::forget_agents"),
     // The Hermes a pin change moved aside, removed whole.
     ("/var/lib/lampos-hermes.old", "reset::forget_agents"),
@@ -1612,6 +1612,9 @@ const FORGOTTEN_IN_CODE: [(&str, &str); 9] = [
         "reset::forget_agents",
     ),
     ("/var/lib/lampos-agents", "reset::forget_engine_homes"),
+    // Codex's and Claude Code's folders, a tap's installs (#9646, #9647).
+    ("/var/lib/lampos-codex", "reset::forget_agents"),
+    ("/var/lib/lampos-claude", "reset::forget_agents"),
     // The kept Hermes session's id and counts; the session itself goes
     // with Hermes's sessions in reset::forget_agents.
     (
@@ -3586,6 +3589,10 @@ fn a_reset_forgets_hermes_and_openclaw_per_person_files_and_keeps_both_programs(
             lamp_update::hermes_install::HERMES_HOME,
             "/var/lib/lampos-openclaw",
             "/var/lib/lampos-openclaw/state",
+            lamp_update::codex_install::PLACE,
+            lamp_update::codex_install::HOME,
+            lamp_update::claude_install::PLACE,
+            lamp_update::claude_install::HOME,
         ]
     );
     // The agents' work folder (`hermes_install::WORK`) is the plan's, and
@@ -3740,6 +3747,50 @@ fn the_resets_openclaw_staged_names_are_the_installs() {
 /// `hooks:` block, and OpenClaw's `openclaw.json` only its `gateway`; a
 /// person's servers, skill folders, personality, other providers' keys and
 /// channel tokens go. A file that can't be read is removed (#6343).
+/// Codex's and Claude Code's folders, a tap's installs (#9646, #9647): a
+/// reset keeps each program and its one install-written file, written
+/// again as the install's text, and removes the person's sessions, logins
+/// and history.
+#[test]
+fn a_reset_forgets_codex_and_claude_code_per_person_files_and_keeps_both_programs() {
+    let root = Root::new();
+    let files = [
+        (
+            "var/lib/lampos-codex/npm/node_modules/@openai/codex/bin/codex.js",
+            true,
+        ),
+        ("var/lib/lampos-codex/home/config.toml", true),
+        (
+            "var/lib/lampos-codex/home/sessions/2026/12/07/rollout.jsonl",
+            false,
+        ),
+        ("var/lib/lampos-codex/home/auth.json", false),
+        ("var/lib/lampos-codex/home/history.jsonl", false),
+        ("var/lib/lampos-codex/stray", false),
+        ("var/lib/lampos-claude/npm/node_modules/x/claude", true),
+        ("var/lib/lampos-claude/home/.claude.json", true),
+        ("var/lib/lampos-claude/home/projects/p/s.jsonl", false),
+        ("var/lib/lampos-claude/home/.credentials.json", false),
+    ];
+    for (file, _) in files {
+        let path = root.path(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, b"{\"person\":1}\n").unwrap();
+    }
+    assert!(reset::forget_agents(&root.0).unwrap() > 0);
+    for (file, kept) in files {
+        assert_eq!(root.path(file).exists(), kept, "{file}");
+    }
+    assert_eq!(
+        fs::read_to_string(root.path("var/lib/lampos-codex/home/config.toml")).unwrap(),
+        lamp_update::codex_install::CONFIG_TEXT
+    );
+    assert_eq!(
+        fs::read_to_string(root.path("var/lib/lampos-claude/home/.claude.json")).unwrap(),
+        lamp_update::claude_install::SEED_TEXT
+    );
+}
+
 #[test]
 fn a_reset_cuts_the_agents_kept_settings_to_the_lamps_keys() {
     let root = Root::new();

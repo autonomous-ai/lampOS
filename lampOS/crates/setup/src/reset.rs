@@ -517,14 +517,20 @@ pub struct AgentFolder {
 ///   token's auth), which lamp-update writes only at an install
 ///   ([`cut_openclaw_config`]); lamp-tasks merges the rest in at each
 ///   start, so another provider's key, a channel's token and a person's
-///   skill folders or plugins go.
+///   skill folders or plugins go;
+/// - Codex's and Claude Code's folders (`lamp_update::codex_install::PLACE`,
+///   `claude_install::PLACE`, #9646, #9647): `npm` (the program) and
+///   `home`; in `home`, only the one file lamp-update writes there, Codex's
+///   `config.toml` and Claude Code's `.claude.json`, each written again as
+///   exactly the install's text: a person's sessions, history, logins and
+///   anything else go.
 ///
 /// Beside them, the Hermes a pin change moved aside
 /// (`hermes_install::ASIDE`, kept until a new Hermes runs) is removed
 /// whole: it holds the old Hermes's sessions, memories and keys; so is the
 /// one a pin bump cut off before its rename left staged
 /// (`hermes_install::STAGE`), with the person's state carried into it.
-pub const AGENT_FOLDERS: [AgentFolder; 8] = [
+pub const AGENT_FOLDERS: [AgentFolder; 12] = [
     AgentFolder {
         folder: "/var/lib/lampos-hermes",
         keep: &[".hermes", ".local", ".bashrc", ".profile"],
@@ -589,6 +595,26 @@ pub const AGENT_FOLDERS: [AgentFolder; 8] = [
     AgentFolder {
         folder: "/var/lib/lampos-openclaw/state",
         keep: &["openclaw.json"],
+        empty: &[],
+    },
+    AgentFolder {
+        folder: "/var/lib/lampos-codex",
+        keep: &["npm", "home"],
+        empty: &[],
+    },
+    AgentFolder {
+        folder: "/var/lib/lampos-codex/home",
+        keep: &["config.toml"],
+        empty: &[],
+    },
+    AgentFolder {
+        folder: "/var/lib/lampos-claude",
+        keep: &["npm", "home"],
+        empty: &[],
+    },
+    AgentFolder {
+        folder: "/var/lib/lampos-claude/home",
+        keep: &[".claude.json"],
         empty: &[],
     },
 ];
@@ -915,6 +941,30 @@ fn walk_agents(
             lamp_update::hermes_install::PLACE,
             shell,
             |_| Some(HERMES_SHELL_TEXT.as_bytes().to_vec()),
+            |_| Vec::new(),
+            steps,
+            CutCheck {
+                check: &mut |_| Ok(()),
+                say: &mut |_| {},
+            },
+        )?);
+    }
+    // Codex's and Claude Code's one file each, as their install writes it.
+    for (folder, name, cut) in [
+        (
+            lamp_update::codex_install::HOME,
+            "config.toml",
+            (|_| Some(lamp_update::codex_install::CONFIG_TEXT.as_bytes().to_vec()))
+                as fn(&[u8]) -> Option<Vec<u8>>,
+        ),
+        (lamp_update::claude_install::HOME, ".claude.json", |_| {
+            Some(lamp_update::claude_install::SEED_TEXT.as_bytes().to_vec())
+        }),
+    ] {
+        removed += usize::from(kept.cut(
+            folder,
+            name,
+            cut,
             |_| Vec::new(),
             steps,
             CutCheck {
