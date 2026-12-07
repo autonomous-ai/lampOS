@@ -1256,7 +1256,9 @@ mod phonon_choice_tests {
 
 /// The voice's own side of [`own_key_stopping_on_drop`]: with the bus on
 /// (`LAMP_BUS=on`) and `LAMP_OWN_KEYS=on` in its environment, `voice-keys`
-/// is said to be stopping once the second worker was dropped.
+/// is said to be stopping once the second worker was dropped, and each time
+/// the voice goes into its wait (the privacy slide, the mute, a hand's sleep),
+/// where no second worker runs.
 pub fn own_key_dropped_from_environment() {
     let switch_on =
         std::env::var_os(crate::second_config::OWN_KEYS_ENV).is_some_and(|value| value == "on");
