@@ -95,8 +95,20 @@ function add(cls, text, meta) {
 }
 function setState(kind, text) { $("dot").className = kind; $("stateText").textContent = text; }
 
-// ---------- playback: one AudioContext, a small jitter buffer, flush on cancel
+// ---------- playback: its own AudioContext (paused on reply.pause without stopping the mic), a small jitter
+// buffer, flush on cancel. Output goes through an <audio> element so Chrome's echo canceller has it as reference.
 const JITTER_S = 0.06;
+let pctx = null, outEl = null;
+async function ensurePlayback() {
+  if (pctx) return;
+  pctx = new AudioContext({ latencyHint: "interactive", sampleRate: 24000 });
+  const dest = pctx.createMediaStreamDestination();
+  pctx.out = dest;
+  outEl = new Audio();
+  outEl.autoplay = true;
+  outEl.srcObject = dest.stream;
+  await outEl.play().catch(() => {});
+}
 const replies = new Map();   // reply_id -> {sources:[], start, end, done, cancelled, el}
 const cancelled = new Set();
 let nextTime = 0;
@@ -108,13 +120,13 @@ function onAudio(buf) {
   const pcm = new Int16Array(buf, 8);
   if (!pcm.length) return;
   const r = replies.get(id) || newReply(id);
-  const ab = ctx.createBuffer(1, pcm.length, 24000);
+  const ab = pctx.createBuffer(1, pcm.length, 24000);
   const ch = ab.getChannelData(0);
   for (let i = 0; i < pcm.length; i++) ch[i] = pcm[i] / 32768;
-  const src = ctx.createBufferSource();
+  const src = pctx.createBufferSource();
   src.buffer = ab;
-  src.connect(ctx.destination);
-  const now = ctx.currentTime;
+  src.connect(pctx.out);
+  const now = pctx.currentTime;
   if (nextTime < now + 0.01) nextTime = now + JITTER_S;
   if (r.start === null) {
     r.start = nextTime;
@@ -137,20 +149,26 @@ function newReply(id) {
 function maybeDone(id) {
   const r = replies.get(id);
   if (!r || r.done || !r.ended || cancelled.has(id)) return;
-  if (ctx.currentTime + 0.005 >= r.end) {
+  if (pctx.currentTime + 0.005 >= r.end) {
     r.done = true;
     send({ type: "reply.playback", reply_id: id, event: "done", played_ms: Math.round((r.end - r.start) * 1000) });
     if (ws) setState("listen", "listening");
   }
 }
-function flush(id) {
+function flush(id, why) {
   const r = replies.get(id);
   cancelled.add(id);
   if (!r) return;
-  const played = r.start === null ? 0 : Math.max(0, Math.min(ctx.currentTime, r.end) - r.start);
+  const played = r.start === null ? 0 : Math.max(0, Math.min(pctx.currentTime, r.end) - r.start);
   for (const s of r.sources) { try { s.stop(); } catch (e) {} }
-  if (nextTime > ctx.currentTime) nextTime = ctx.currentTime;
-  if (r.el) r.el.classList.add("cut");
+  if (nextTime > pctx.currentTime) nextTime = pctx.currentTime;
+  if (pctx.state === "suspended") pctx.resume();
+  if (r.el) {
+    r.el.classList.add("cut");
+    const meta = document.createElement("div"); meta.className = "meta";
+    meta.textContent = `cut (barge-in${why ? ": " + why : ""}) after ${(played).toFixed(1)} s`;
+    r.el.appendChild(meta);
+  }
   send({ type: "reply.playback", reply_id: id, event: "stopped", played_ms: Math.round(played * 1000) });
   if (ws) setState("listen", "listening");
 }
@@ -299,6 +317,8 @@ async function start() {
   $("start").disabled = true;
   ctx = ctx || new AudioContext({ latencyHint: "interactive" });
   await ctx.resume();
+  await ensurePlayback();
+  if (pctx.state === "suspended") await pctx.resume();
   micStream = await navigator.mediaDevices.getUserMedia({
     audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
   await ctx.audioWorklet.addModule("/static/mic-worklet.js");
@@ -357,12 +377,20 @@ async function start() {
             r.el.appendChild(meta);
           }
           if (r.start === null) { if (ws) setState("listen", "listening"); } else maybeDone(m.reply_id);
-          setTimeout(() => maybeDone(m.reply_id), Math.max(0, (r.end - ctx.currentTime) * 1000) + 30);
+          setTimeout(() => maybeDone(m.reply_id), Math.max(0, (r.end - pctx.currentTime) * 1000) + 30);
         }
         break;
       }
       case "reply.cancel":
-        flush(m.reply_id);
+        flush(m.reply_id, m.barge_in === "stop_word" ? "stop word" : m.barge_in ? "you spoke" : m.reason);
+        break;
+      case "reply.pause":   // speech over the reply: hold it where it is
+        if (pctx && pctx.state === "running") pctx.suspend();
+        setState("listen", "listening (paused)");
+        break;
+      case "reply.resume":
+        if (pctx && pctx.state === "suspended") pctx.resume();
+        setState("speak", "speaking");
         break;
       case "tool.call":
         onToolCall(m);

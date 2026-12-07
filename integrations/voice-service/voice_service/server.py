@@ -172,7 +172,9 @@ class Server:
                 why = getattr(s, "closed_by_end", False) and "session.end" or (
                     f"client close code={ws.close_code}" if ws.closed else f"server ({type(ws.exception()).__name__ if ws.exception() else 'end'})")
                 s.log_event({"event": "session_close", "why": why, "close_code": ws.close_code,
-                             "seconds": round(time.monotonic() - s.t_open, 1), "turns": s.turn_id, **s.counters})
+                             "seconds": round(time.monotonic() - s.t_open, 1), "turns": s.turn_id, **s.counters,
+                             **({"echo_" + k: v for k, v in s.echo.counts.items()} if getattr(s, "echo", None) else {}),
+                             **({"echo_coupling": round(s.echo.g, 3)} if getattr(s, "echo", None) else {})})
                 log.info("[voice] session %s closed: %s after %.0f s, %d turns", s.id, why,
                          time.monotonic() - s.t_open, s.turn_id)
                 if not s.closed and s._unremembered() and self.memory:

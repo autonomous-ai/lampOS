@@ -192,6 +192,114 @@ class LoopTest(unittest.IsolatedAsyncioTestCase):
                              [{"name": "done"}]], body)
 
 
+class BargeTest(unittest.IsolatedAsyncioTestCase):
+    """Speech over the reply: yield (pause), then commit the cut-in or resume from the played point."""
+    LONG = " ".join(["You asked me to set a ten minute timer, and it is running now."] * 4)
+
+    async def over_reply(self, heard: str, speech_ms: int):
+        class STT(FakeSTT):
+            text = heard
+        srv, mem = make([self.LONG, "Okay."])
+        srv.stt_cls = STT
+        ts = TestServer(srv.app())
+        await ts.start_server()
+        tone = (np.sin(np.arange(FRAME_BYTES // 2) / 3) * 8000).astype("<i2").tobytes()
+        quiet = bytes(FRAME_BYTES)
+        try:
+            async with aiohttp.ClientSession() as http, http.ws_connect(ts.make_url("/v1/voice")) as ws:
+                await ws.send_str(json.dumps(START))
+                await ws.receive(timeout=5)
+                await ws.send_str(json.dumps({"type": "input.text", "text": "set a ten minute timer"}))
+                msgs = []
+
+                async def feed():
+                    for _ in range(25):                       # the reply plays for 0.5 s
+                        await ws.send_bytes(quiet)
+                        await asyncio.sleep(0.02)
+                    for _ in range(speech_ms // 20):          # then speech-like sound over it
+                        await ws.send_bytes(tone)
+                        await asyncio.sleep(0.02)
+                    while True:
+                        await ws.send_bytes(quiet)
+                        await asyncio.sleep(0.02)
+                feeder = asyncio.create_task(feed())
+                try:
+                    end = time.monotonic() + 0.5 + speech_ms / 1000 + 2.5
+                    while time.monotonic() < end:
+                        try:
+                            m = await ws.receive(timeout=max(0.01, end - time.monotonic()))
+                        except (asyncio.TimeoutError, TimeoutError):
+                            break
+                        if m.type == aiohttp.WSMsgType.TEXT:
+                            msgs.append(json.loads(m.data))
+                finally:
+                    feeder.cancel()
+                s = next(iter(srv.sessions.values()), None) if hasattr(srv, "sessions") else None
+                return msgs, srv, s
+        finally:
+            await ts.close()
+
+    async def test_noise_with_empty_transcript_pauses_then_resumes(self):
+        msgs, srv, s = await self.over_reply("", 600)
+        types = [m["type"] for m in msgs]
+        self.assertIn("reply.pause", types)
+        self.assertIn("reply.resume", types)
+        self.assertNotIn("reply.cancel", types)
+        self.assertNotIn("turn.end", types)                    # no user turn opened
+        self.assertEqual(types.count("reply.pause"), 1)
+        self.assertLess(types.index("reply.pause"), types.index("reply.resume"))
+
+    async def test_backchannel_resumes(self):
+        msgs, _, _ = await self.over_reply("yeah okay", 700)
+        types = [m["type"] for m in msgs]
+        self.assertIn("reply.resume", types)
+        self.assertNotIn("reply.cancel", types)
+        self.assertNotIn("turn.end", types)
+
+    async def test_long_sound_resumes_at_the_cap(self):
+        msgs, _, _ = await self.over_reply("", 1400)
+        types = [m["type"] for m in msgs]
+        self.assertIn("reply.resume", types)
+        self.assertNotIn("turn.end", types)
+
+    async def test_real_cut_in_commits(self):
+        msgs, _, _ = await self.over_reply("tell me about dogs instead", 900)
+        types = [m["type"] for m in msgs]
+        self.assertIn("reply.cancel", types)
+        self.assertNotIn("reply.resume", types)
+        cancel = [m for m in msgs if m["type"] == "reply.cancel"][0]
+        self.assertEqual(cancel["barge_in"], "speech")
+        self.assertLessEqual(cancel["cut_in_ms"], 650)
+        self.assertIn("turn.end", types)
+
+    async def test_stop_word_commits_at_once(self):
+        msgs, _, _ = await self.over_reply("wait", 400)
+        cancel = [m for m in msgs if m["type"] == "reply.cancel"][0]
+        self.assertEqual(cancel["barge_in"], "stop_word")
+        self.assertLessEqual(cancel["cut_in_ms"], 200)
+
+
+class EchoTest(unittest.TestCase):
+    def test_gate_ignores_own_echo_and_passes_speech(self):
+        from voice_service.echo import EchoGate
+        g = EchoGate(6.0, 300)
+        env = [4000.0] * 200                                    # the reply plays at ~-18 dBFS
+        echo = (np.sin(np.arange(320) / 3) * 400 * 1.414).astype("<i2").tobytes()     # -20 dB of it at the mic
+        speech = (np.sin(np.arange(320) / 5) * 3000 * 1.414).astype("<i2").tobytes()
+        self.assertFalse(any(g.allow(echo, True, env, 1000 + 20 * i) for i in range(50)))
+        self.assertTrue(g.allow(speech, True, env, 2100))
+        self.assertTrue(g.allow(echo, True, [], 0))             # no reply playing: no gate
+
+    def test_echo_words_never_count(self):
+        from voice_service import languages
+        from voice_service.echo import strip_echo_words
+        played = "You asked me to set a ten minute timer, and it is running now."
+        self.assertEqual(languages.cut_in_words("en", strip_echo_words("set a ten minute timer", played)), 0)
+        self.assertEqual(languages.cut_in_words("en", strip_echo_words("yeah okay", played)), 0)
+        self.assertEqual(languages.cut_in_words("en", strip_echo_words("tell me about dogs", played)), 4)
+        self.assertTrue(languages.has_stop_word(strip_echo_words("wait", played)))
+
+
 class ThreadTest(unittest.IsolatedAsyncioTestCase):
     async def test_reload_tells_the_thread_and_forgets_after_ten_minutes(self):
         srv, _ = make(["Your cat is called Miso.", "She is grey.", "Hello again."])

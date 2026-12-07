@@ -58,7 +58,8 @@ class SileroVAD:
 
 
 class Endpointer:
-    def __init__(self, energy: float, likely_end_ms: int, keep_s: float = 8.0, vad: "SileroVAD | None" = None):
+    def __init__(self, energy: float, likely_end_ms: int, keep_s: float = 8.0, vad: "SileroVAD | None" = None,
+                 min_speech_ms: int = 0):
         self.energy = energy
         self.vad = vad   # None: the energy threshold (tests); else Silero
         self.likely_end_ms = likely_end_ms
@@ -70,6 +71,12 @@ class Endpointer:
         self.likely_sent = False
         self.audio = bytearray()     # this turn's audio, for Smart Turn (last keep_s)
         self.keep = int(keep_s * RATE_IN * 2)
+        self.min_speech_ms = min_speech_ms   # a turn opens only after this much continuous speech
+        self.onset = bytearray()             # speech before the turn opened (kept for Smart Turn)
+        self.onset_ms = 0
+        self.onset_t = None
+        self.last_voiced = False
+        self.gate = None                     # (frame, voiced, t) -> voiced; the session's echo gate
 
     def reset(self):
         self.speaking = False
@@ -77,6 +84,9 @@ class Endpointer:
         self.speech_end_t = None
         self.likely_sent = False
         self.audio.clear()
+        self.onset.clear()
+        self.onset_ms = 0
+        self.onset_t = None
 
     @staticmethod
     def rms(frame: bytes) -> float:
@@ -86,12 +96,26 @@ class Endpointer:
     def feed(self, frame: bytes, t: float) -> list[Event]:
         ms = len(frame) * 1000 // (RATE_IN * 2) or FRAME_MS
         voiced = self.vad.voiced(frame) if self.vad is not None else self.rms(frame) > self.energy
+        if self.gate is not None:
+            voiced = self.gate(frame, voiced, t)   # speech beyond the reply's own echo only
+        self.last_voiced = voiced
         ev = []
         if voiced:
             self.voiced_run_ms += ms
             if not self.speaking:
+                if self.onset_t is None:
+                    self.onset_t = t
+                self.onset += frame
+                self.onset_ms += ms
+                if self.onset_ms < self.min_speech_ms:
+                    return ev
                 self.speaking = True
-                ev.append(Event("speech_start", t))
+                self.audio += self.onset[: len(self.onset) - len(frame)]   # this frame is added below
+                self.speech_ms = self.onset_ms - ms
+                ev.append(Event("speech_start", self.onset_t))
+                self.onset.clear()
+                self.onset_ms = 0
+                self.onset_t = None
             elif self.likely_sent:
                 ev.append(Event("resume", t, self.silence_ms))
             self.likely_sent = False
@@ -100,6 +124,10 @@ class Endpointer:
             self.speech_end_t = t
         else:
             self.voiced_run_ms = 0
+            if not self.speaking and self.onset_ms:
+                self.onset.clear()      # a gap before min_speech_ms: that burst opens no turn
+                self.onset_ms = 0
+                self.onset_t = None
             if self.speaking:
                 self.silence_ms += ms
         if self.speaking:

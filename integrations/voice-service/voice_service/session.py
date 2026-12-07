@@ -71,6 +71,10 @@ class Reply:
         self.tag_used: list = []
         self.done = asyncio.Event()
         self.cancelled = False
+        self.paused_at = None      # set while yielded to speech over it (audio paused on the client)
+        self.paused_s = 0.0        # time spent paused, for the audibility clock
+        self.yield_voiced_ms = 0   # speech heard since the yield
+        self.env: list[float] = []  # playback level per 20 ms sent (the echo reference)
 
     def mark(self, name: str, t: float | None = None):
         if name not in self.marks:
@@ -138,7 +142,11 @@ class Session:
         if self.b.vad == "silero":
             from .endpoint import SileroVAD
             vad = SileroVAD(self.b.vad_model, self.b.vad_on, self.b.vad_off)
-        self.ep = Endpointer(self.b.vad_energy, self.b.likely_end_ms, vad=vad)
+        self.ep = Endpointer(self.b.vad_energy, self.b.likely_end_ms, vad=vad, min_speech_ms=self.b.turn_min_speech_ms)
+        from .echo import EchoGate
+        self.echo = EchoGate(self.b.echo_margin_db, self.b.echo_lag_ms) if self.b.echo_gate else None
+        if self.echo is not None:
+            self.ep.gate = self._echo_gate
         self.verdict = None             # Smart Turn's p for this pause (None: not asked, late or pending)
         self.turn_start_t = None
         self.turn_over_reply = False    # this turn's speech began while a reply was audible
@@ -166,7 +174,9 @@ class Session:
         self.send_lock = asyncio.Lock()
         self.tasks: set[asyncio.Task] = set()
         self.closed = False
-        self.counters = {"spec_started": 0, "spec_cancelled": 0, "restarts": 0, "barge_ins": 0}
+        self.counters = {"spec_started": 0, "spec_cancelled": 0, "restarts": 0, "barge_ins": 0, "yields": 0,
+                         "resumes": 0}
+        self.last_voiced_t = 0.0
 
     # ---- plumbing
     def spawn(self, coro):
@@ -189,9 +199,34 @@ class Session:
             except Exception:
                 self.closed = True
 
+    def _echo_gate(self, frame: bytes, voiced: bool, t: float) -> bool:
+        r = self.current
+        if r is None or r.cancelled or r.t_first_sent is None or not self._reply_audible(r):
+            return voiced
+        if r.paused_at is not None and (t - r.paused_at) * 1000 > self.b.echo_lag_ms:
+            return voiced   # paused: the client plays nothing, so no echo after the lag window
+        pos_ms = ((r.paused_at or t) - r.t_first_sent - r.paused_s) * 1000
+        return self.echo.allow(frame, voiced, r.env, pos_ms)
+
+    def _played_text(self, r: Reply) -> str:
+        """The clause being played and the one before it (by the server's clock), for the echo words rule."""
+        if r.t_first_sent is None:
+            return ""
+        pos = ((r.paused_at or time.monotonic()) - r.t_first_sent - r.paused_s) * 1000
+        texts, prev_end = [], 0.0
+        for c, end in r.clause_ends:
+            texts.append(c)
+            if prev_end > pos + 300:
+                break
+            prev_end = end
+        return " ".join(texts[-3:])
+
     async def send_audio(self, reply: Reply, pcm: bytes):
         if self.closed or reply.cancelled:
             return
+        if self.echo is not None:
+            from .echo import envelope
+            reply.env.extend(envelope(pcm))
         async with self.send_lock:
             try:
                 await self.ws.send_bytes(pack_audio(reply.id, reply.seq, pcm))
@@ -240,6 +275,8 @@ class Session:
         text = self.stt.tr.text
         if not (self.ep.speaking and self.ep.likely_sent and self.spec is None and text):
             return
+        if self.current and self.current.paused_at is not None and not self.current.cancelled:
+            return   # speech over a yielded reply is not a turn unless it commits as a cut-in
         r = Reply(self.turn_id, text, "answer", self.ep.speech_end_t or time.monotonic(), speculative=True)
         lj = getattr(self, "last_judge", None) or {}
         if "t_likely" in lj and lj.get("t_judged", 0) >= (self.ep.speech_end_t or 0):
@@ -275,6 +312,10 @@ class Session:
         for ev in self.ep.feed(frame, t):
             if ev.kind == "speech_start":
                 self.last_activity = t
+                cur0 = self.current
+                if getattr(self, "stale_text", False) and not (cur0 and not cur0.cancelled and self._reply_audible(cur0)):
+                    self.stt.tr.reset()
+                    self.stale_text = False
                 self.turn_id += 1
                 self.candidate_ok = False
                 self.finalize_sent_t = None
@@ -294,11 +335,41 @@ class Session:
             elif ev.kind == "likely_end":
                 await self._finalize()   # Deepgram's final text is ready ~300 ms later; harmless if speech resumes
                 self.spawn(self.judge(self.gen, ev.t))
-        # Barge-in: speech over the reply confirmed (barge_confirm_ms, then barge_clear_ms); no resume.
+        if self.ep.last_voiced:
+            self.last_voiced_t = t
+        # Speech over the reply: yield, then commit the cut-in or resume (see Behaviour).
         cur = self.current
-        if cur and not cur.cancelled and self._reply_audible(cur) \
-                and self.ep.voiced_run_ms >= self.b.barge_confirm_ms + self.b.barge_clear_ms:
-            await self.barge_in(cur, "speech")
+        if cur and not cur.cancelled:
+            if cur.paused_at is None and self._reply_audible(cur):
+                early = cur.t_first_sent is not None and t - cur.t_first_sent - cur.paused_s < self.b.yield_early_s
+                if self.ep.voiced_run_ms >= (self.b.yield_early_ms if early else self.b.yield_ms):
+                    await self.yield_reply(cur, t)
+            elif cur.paused_at is not None:
+                if self.ep.last_voiced:
+                    cur.yield_voiced_ms += FRAME_MS
+                from .echo import strip_echo_words
+                heard = self.stt.tr.text
+                text = strip_echo_words(heard, self._played_text(cur))
+                if len(text.split()) < len(heard.split()):
+                    self.counters["echo_words_dropped"] = self.counters.get("echo_words_dropped", 0) + 1
+                if cur.yield_voiced_ms >= self.b.cut_in_speech_ms and "speech_ok_ms" not in cur.info:
+                    cur.info["speech_ok_ms"] = round((t - cur.paused_at) * 1000)
+                if languages.cut_in_words(self.lang.code, text) >= self.b.cut_in_words and "words_ok_ms" not in cur.info:
+                    cur.info["words_ok_ms"] = round((t - cur.paused_at) * 1000)
+                if languages.has_stop_word(text):
+                    await self.barge_in(cur, "stop_word", t)
+                elif cur.yield_voiced_ms >= self.b.cut_in_speech_ms \
+                        and languages.cut_in_words(self.lang.code, text) >= self.b.cut_in_words:
+                    await self.barge_in(cur, "speech", t)
+                elif self._resume_due(cur, t):
+                    k = "resume_long" if cur.yield_voiced_ms >= self.b.cut_in_speech_ms else "resume_short"
+                    self.counters[k] = self.counters.get(k, 0) + 1
+                    cur.info.pop("speech_ok_ms", None)
+                    cur.info.pop("words_ok_ms", None)
+                    await self.resume_reply(cur, t)
+        # While yielded, the speech is not a turn of its own unless it commits as a cut-in.
+        if cur and cur.paused_at is not None and not cur.cancelled:
+            return
         # Commit at the deadline the verdict sets.
         if self.ep.speaking and self.ep.likely_sent and self.ep.silence_ms >= self._deadline_ms():
             await self.commit(self._why())
@@ -329,9 +400,9 @@ class Session:
         the client's reply.playback done, which a browser may send late or never."""
         if not r.play.is_set() or r.cancelled or r.stopped:
             return False
-        if not r.done.is_set():
+        if not r.done.is_set() or r.paused_at is not None:
             return True
-        return r.t_first_sent is not None and time.monotonic() < r.t_first_sent + r.sent_ms / 1000 + 0.3
+        return r.t_first_sent is not None and time.monotonic() < r.t_first_sent + r.paused_s + r.sent_ms / 1000 + 0.3
 
     async def judge(self, gen: int, t_likely: float):
         audio = self.ep.audio_f32()
@@ -548,12 +619,52 @@ class Session:
         if getattr(r, "exchange", None) is not None:
             self.srv.threads.set_lamp(r.exchange, text)
 
-    async def barge_in(self, r: Reply, by: str):
+    def _resume_due(self, r: Reply, t: float) -> bool:
+        """Never while the person is still talking. A short burst (no cut-in by length) resumes after
+        resume_still_ms of quiet; speech long enough for a cut-in waits for its STT words up to resume_max_ms after
+        it ended."""
+        quiet_ms = (t - self.last_voiced_t) * 1000
+        if self.ep.last_voiced or quiet_ms < self.b.resume_still_ms:
+            return False
+        return r.yield_voiced_ms < self.b.cut_in_speech_ms or quiet_ms >= self.b.resume_max_ms
+
+    async def yield_reply(self, r: Reply, t: float):
+        """Speech over the reply: pause its audio on the client, keep its place."""
+        r.paused_at = t
+        r.yield_voiced_ms = self.ep.voiced_run_ms
+        r.info["quiet_ms"] = self.ep.voiced_run_ms   # the speech heard before it went quiet
+        self.counters["yields"] += 1
+        r.info["yields"] = r.info.get("yields", 0) + 1
+        r.mark("yield")
+        await self.send("reply.pause", reply_id=r.id)
+
+    async def resume_reply(self, r: Reply, t: float):
+        """No cut-in: play on from where it paused; the speech heard meanwhile opens no turn."""
+        r.paused_s += t - r.paused_at
+        r.paused_at = None
+        self.counters["resumes"] += 1
+        r.info["resumes"] = r.info.get("resumes", 0) + 1
+        await self.send("reply.resume", reply_id=r.id)
+        self.gen += 1
+        self.ep.reset()
+        # Words still on their way from the STT may yet make a cut-in at the next yield; the text is dropped when
+        # the next turn of its own opens.
+        self.stale_text = True
+        self.candidate_ok = False
+        self.verdict = None
+        self.finalize_sent_t = None
+        if self.spec:
+            await self.cancel_reply(self.spec, "resume", send=False)
+            self.spec = None
+
+    async def barge_in(self, r: Reply, by: str, t: float | None = None):
         if r.cancelled:
             return
         self.counters["barge_ins"] += 1
         self.cut_in_pending = True
         r.info["barge_in"] = by
+        if r.paused_at is not None and t is not None:
+            r.info["cut_in_ms"] = round((t - r.paused_at) * 1000 + self.b.yield_ms)   # from the speech's start
         r.mark("barge_in")
         await self.cancel_reply(r, "barge_in", send=True)
 
@@ -567,7 +678,8 @@ class Session:
         if r.task and not r.task.done():
             r.task.cancel()
         if send and r.play.is_set():
-            await self.send("reply.cancel", reply_id=r.id, reason=reason)
+            extra = {k: r.info[k] for k in ("barge_in", "cut_in_ms", "speech_ok_ms", "words_ok_ms") if k in r.info}
+            await self.send("reply.cancel", reply_id=r.id, reason=reason, **extra)
         if r.play.is_set():
             # A committed reply keeps what was said in the history; reply.playback stopped trims it later.
             self._commit_history(r, cut=True)
@@ -906,7 +1018,8 @@ class Session:
         r.info["audio_ms"] = round(r.sent_ms, 1)
         self._thread_add(r)
         info = {k: r.info[k] for k in ("speculative", "restarted", "why", "p_complete", "finalize_ms", "memory",
-                                       "tools", "wait_cue", "barge_in", "empty_answer") if k in r.info}
+                                       "tools", "wait_cue", "barge_in", "empty_answer", "yields", "resumes",
+                                       "cut_in_ms") if k in r.info}
         await self.send("reply.end", reply_id=r.id, reason=reason, marks=r.marks, info=info)
         self.log_event({"event": "reply", "reply_id": r.id, "turn_id": r.turn_id, "kind": r.kind,
                         "reason": reason, "words": r.words[:300], "marks": r.marks, **r.info,

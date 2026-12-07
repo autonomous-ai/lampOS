@@ -15,7 +15,7 @@ class Behaviour:
     parity_checked: bool = True
     vad: str = "silero"               # "silero" (real rooms: noise, AGC, echo) | "energy" (tests only)
     vad_model: str = "models/silero_vad.onnx"
-    vad_on: float = 0.5
+    vad_on: float = 0.7               # stricter than Silero's 0.5: office chatter stays below it
     vad_off: float = 0.35
     vad_energy: float = 300.0         # the "energy" VAD: RMS of a 20 ms frame (PCM16); misses pauses in a real room
     # End of turn, all languages.
@@ -36,8 +36,24 @@ class Behaviour:
     # final text, each a wasted model + relay TTS call, for no gain).
     start_on: str = "final"
     # Barge-in: speech over the reply confirmed (70 ms, then 60 ms clear); no resume.
-    barge_confirm_ms: int = 70
-    barge_clear_ms: int = 60
+    # Speech over an audible reply (lamp duplex.rs, with a stricter commit): YIELD (pause the audio, keep its place)
+    # at yield_ms of speech (yield_early_ms in the reply's first yield_early_s); COMMIT the cut-in at
+    # cut_in_speech_ms of speech since the yield AND cut_in_words interim words that are not backchannels, or at
+    # once on a stop word; otherwise RESUME from the played position after resume_still_ms of stillness, or at
+    # the latest resume_max_ms after the person's speech ended (never while they talk).
+    yield_ms: int = 70
+    yield_early_ms: int = 100
+    yield_early_s: float = 1.2
+    cut_in_speech_ms: int = 500
+    cut_in_words: int = 2
+    resume_still_ms: int = 400
+    resume_max_ms: int = 1500
+    # Self-echo gate (echo.py): Silero speech counts over a playing reply only above the reply's own expected echo.
+    echo_gate: bool = True
+    echo_margin_db: float = 6.0
+    echo_lag_ms: int = 300
+    # A turn opens only after this much speech (a short burst of chatter opens none).
+    turn_min_speech_ms: int = 250
     stop_max_words: int = 6           # a spoken stop this short, over the reply or within stop_after_s after it
     stop_after_s: float = 3.0
     wait_cue_s: float = 1.5           # "Hmm." when no model text this long after the commit

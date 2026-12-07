@@ -69,6 +69,25 @@ UNFINISHED_WORDS = ("about", "the", "a", "and", "to", "so", "like", "but", "or",
 
 # The spoken stops, as the lamp's STT key terms name them.
 STOP_PHRASES = ("stop", "wait", "hold on", "hang on", "enough", "pause")
+
+# Words that never make a cut-in on their own (backchannels while the lamp speaks).
+BACKCHANNELS = {
+    "en": {"yeah", "yes", "uh-huh", "uh", "huh", "mm", "mhm", "mm-hm", "okay", "ok", "right", "sure", "oh", "ah",
+           "hmm", "wow"},
+    "vi": {"ừ", "ừm", "vâng", "dạ", "à", "ờ", "ok"},
+}
+
+
+def cut_in_words(code: str, text: str) -> int:
+    """Interim words that count toward a cut-in: all but backchannels."""
+    bc = BACKCHANNELS.get(code, set()) | BACKCHANNELS["en"]
+    words = [w.strip(".,!?;:…").lower() for w in text.split()]
+    return sum(1 for w in words if w and w not in bc)
+
+
+def has_stop_word(text: str) -> bool:
+    line = " ".join(w.strip(".,!?;:…").lower() for w in text.split())
+    return any(re.search(rf"\b{re.escape(p)}\b", line) for p in STOP_PHRASES)
 STOP_LINE = "Okay, I'll stop there."
 
 
