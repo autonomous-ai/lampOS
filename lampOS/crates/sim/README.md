@@ -112,6 +112,7 @@ lamp-sim name DIR              # name/heard
 lamp-sim saw drink DIR         # humans/doing: drink, eat or break just seen
 lamp-sim pause on DIR          # lamp/pause, until `pause off`
 lamp-sim board 71.5 DIR        # board/state at that temperature, every 5 s from then on
+lamp-sim face "Test Face" DIR  # the virtual lamp container's eyes/who knows this made-up face (`face none` takes it away)
 lamp-sim sat 50 DIR            # someone in view has now sat 50 minutes (room/activity); then `people 0`: room/stood_up
 ```
 

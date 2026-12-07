@@ -68,7 +68,8 @@ turn/listen), `--actions-socket` (volume), `--bus-root` (events in, `light/reque
   every 10 ms saying the lamp is not private, and `voice/mute` (never muted).
 - By hand, for what no part here senses (`crates/sim/src/stimuli.rs`): `lamp-sim gesture tap|double|hold|pet DIR`
   (`controls/gesture`), `name DIR` (`name/heard`), `saw drink|eat|break DIR` (`humans/doing`), `pause on|off DIR`
-  (`lamp/pause`), `board CELSIUS DIR` (`board/state`). They are made-up readings: a program tried on them has not
+  (`lamp/pause`), `board CELSIUS DIR` (`board/state`), and in the container `face NAME|none DIR` (what `eyes/who`
+  answers; nothing is recognised or kept). They are made-up readings: a program tried on them has not
   been tried on a lamp.
 - A MuJoCo body (`lamp-sim run DIR --mujoco SOCKET`, `crates/sim/src/mujoco.rs`, off unless given): the five
   simulated servos keep their registers, goals and speed caps, and after each step take their present position
