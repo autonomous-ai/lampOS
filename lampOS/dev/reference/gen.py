@@ -62,7 +62,12 @@ EXAMPLES = HERE / "examples.json"
 # The test that reads every example back as its Rust type in CI, made with
 # the pages (a path from this folder).
 TEST = "../bridge/tests/reference_examples.rs"
-OUTPUTS = ("topics.md", "services.md", "README.md", TEST)
+# The same names for programs: what the library knows of each (`lamp.catalog`),
+# and `lamp.api`'s one entry a name. What stays on the lamp is in neither: the
+# library is built into every lamp's bridge, and no client is told of those.
+CATALOG = "../python/src/lamp/catalog.json"
+API = "../python/src/lamp/api.py"
+OUTPUTS = ("topics.md", "services.md", "README.md", TEST, CATALOG, API)
 
 
 class SourceChanged(Exception):
@@ -1508,6 +1513,7 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
     for noted in [*OFF_ON_PRODUCT, *RATE_NOTES, *TOPIC_NOTES]:
         need(noted in topics, f"{noted}, noted in gen.py, is no topic of the lamp's now")
     page = Page(rust)
+    catalog: dict[str, dict] = {"topics": {}, "services": {}}
     grouped: dict[str, list[str]] = {}
     for topic in topics:
         grouped.setdefault(group_of(topic), []).append(topic)
@@ -1607,8 +1613,12 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
             if publishers or readers:
                 lines += ["", f"- **Published by:** {publishers or 'not said in docs/bus.md'}",
                           f"- **Listened to by:** {readers or 'not said in docs/bus.md'}"]
+            fields: list[dict] = []
             if struct:
-                lines += ["", f"Fields of `{rust_name}` (`{struct.file}`):", ""] + page.fields_table(struct)
+                table = page.fields_table(struct)
+                lines += ["", f"Fields of `{rust_name}` (`{struct.file}`):", ""] + table
+                fields = [dict(zip(("name", "type", "unit", "meaning"), (plain(cell).strip("`") for cell in cells(row))))
+                          for row in table[2:]]
             elif isinstance(obj, Enum) and obj.tagged:
                 lines += ["", page.tagged_text(obj)]
             elif isinstance(obj, Enum):
@@ -1637,6 +1647,19 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
                     made_up = {"audio": made_up, "pcm_b64": "AAA="}
                 lines += ["", "Example values (made up from the type, not from a lamp):", "", "```json",
                           json.dumps(made_up, indent=2, ensure_ascii=False), "```"]
+            if topic not in STAYS_HOME:
+                example = None
+                if s and s.get("example") is not None and real_kept(topic):
+                    example = s["example"]
+                elif topic != "camera/jpeg" and obj:
+                    example = page.example(obj.name, module=obj.module)
+                    if sound:
+                        example = {"audio": example, "pcm_b64": "AAA="}
+                catalog["topics"][topic] = {
+                    "group": group, "type": type_name, "kind": kind,
+                    "summary": plain(first_sentence(TOPIC_NOTES.get(topic) or meaning or "")),
+                    "fields": fields, "example": example,
+                }
     if page.shared:
         lines += ["", "## Shared types", "", "Types the fields above point to, with their own fields."]
         done: set[str] = set()
@@ -1663,9 +1686,14 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
     check_examples(page.checks)
     return {
         "topics.md": topics_md,
-        "services.md": render_services(services),
+        "services.md": render_services(services, catalog["services"]),
         "README.md": render_readme(examples, len(topics), services),
         TEST: reference_test(page.checks),
+        CATALOG: json.dumps(
+            {**catalog, "stays_on_the_lamp": len([t for t in topics if t in STAYS_HOME])},
+            ensure_ascii=False, separators=(",", ":"), sort_keys=True,
+        ) + "\n",
+        API: render_api(catalog),
     }
 
 
@@ -1891,7 +1919,7 @@ SERVICES = {
 }
 
 
-def render_services(services: dict) -> str:
+def render_services(services: dict, catalog: dict) -> str:
     names = services["names"]
     need(set(names) == set(SERVICES), "the bridge's services are not the ones gen.py describes: "
          f"only in the bridge {sorted(set(names) - set(SERVICES))}, only in gen.py {sorted(set(SERVICES) - set(names))}")
@@ -1977,6 +2005,42 @@ def render_services(services: dict) -> str:
             again, answer = spec["also"]
             lines += [f"lamp.call({json.dumps(name)}, {python_literal(again)})", f"# -> {python_literal(answer)}"]
         lines.append("```")
+        catalog[name] = {
+            "summary": plain(first_sentence(fmt(spec["does"]))),
+            "request": [{"name": f, "type": t, "meaning": plain(fmt(m))} for f, t, m in spec["request"]],
+            "response": plain(fmt(spec["response"])),
+            "example": {"request": request, "response": response},
+        }
+        if name == "memory/call":
+            catalog[name]["refused"] = fill["memory_closed"]
+    return "\n".join(lines) + "\n"
+
+
+def api_name(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
+
+
+def render_api(catalog: dict) -> str:
+    lines = [
+        '"""Every topic and service by name, for an editor to complete: `lamp.api`.',
+        "",
+        "    import lamp, lamp.api",
+        '    with lamp.connect("lamp-xxxx.local"):',
+        "        print(lamp.api.topics.room_presence.latest())",
+        '        print(lamp.api.services.voice_say.call({"text": "Hello"}))',
+        "",
+        "Made by `dev/reference/gen.py` from the same sources as the reference; do not edit by hand.",
+        '"""',
+        "",
+        "from ._names import Service, Topic",
+    ]
+    for kind, made in (("topics", "Topic"), ("services", "Service")):
+        names = sorted(catalog[kind])
+        need(len({api_name(n) for n in names}) == len(names), f"two {kind} have one name in lamp.api")
+        lines += ["", "", f"class {kind}:"]
+        for name in names:
+            said = catalog[kind][name]["summary"].replace("\\", "").replace('"', "'") or name
+            lines += [f"    {api_name(name)} = {made}({json.dumps(name)})", f'    """{said}"""']
     return "\n".join(lines) + "\n"
 
 
