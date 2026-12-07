@@ -132,8 +132,10 @@ mod tests {
         std::fs::write(&program, format!("#!/bin/sh\nprintf '%s\\n' \"$@\" > {0}\nprintf 'route=%s\\n' \"$LAMP_PRIVACY_CONTROLS\" >> {0}\n", record.display())).unwrap();
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
         let made = launch(&dir, Path::new("/lamp/bus"), "boot-1234").unwrap();
-        let mut command = Command::new(&made.program);
-        command.args(&made.args);
+        // Run by the shell: executing a file just written fails ("Text file busy") while another
+        // test's child, forked meanwhile, still holds it open.
+        let mut command = Command::new("/bin/sh");
+        command.arg(&made.program).args(&made.args);
         for (name, value) in &made.env {
             command.env(name, value);
         }

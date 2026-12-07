@@ -899,7 +899,7 @@ mod tests {
 
     #[test]
     fn the_stand_in_voice_says_it_is_not_muted() {
-        let dir = crate::test_root().join(format!("lsm-{}", std::process::id()));
+        let dir = crate::test_root().join(format!("lsv-mute-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let bus = Bus::new(dir.join("bus")).unwrap();
         let socket = dir.join("say.sock");
