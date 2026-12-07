@@ -34,6 +34,11 @@ rusqlite = { version = "0.40.2", features = ["bundled", "fallible_uint"] }
 unicode-normalization = "0.1"
 # Used only by the explicit fixture transport and its bounded host watchdogs.
 rustix = { version = "1.1", features = ["fs", "event", "process"] }
+# Finding kept things by meaning (#9388, `LAMP_MEMORY_SEMANTIC`, off unless
+# set): the same pure Rust ONNX inference as the other model crates, and the
+# tokenizer lamp-phonon's `ptts` already pulls in, with the same features.
+tract-onnx = { version = "=0.23.8", default-features = false }
+tokenizers = { version = "=0.23.2", default-features = false, features = ["fancy-regex"] }
 
 [lints]
 workspace = true

@@ -1913,6 +1913,17 @@ health or money row changes only from words the person asked to keep. A
 forget of what the new item rests on takes it and restores nothing. Off,
 the night runs as before.
 
+## Meaning search (`LAMP_MEMORY_SEMANTIC`, #9388, off)
+
+Off unless set, and in no product unit. With `--memory-days` and
+`LAMP_MEMORY_SEMANTIC=on`, a known person's kept things are also found by
+meaning through `{"op":"semantic"}`, by an on-lamp model (`local`, the
+default) or, later, a hosted memory (`LAMP_MEMORY_SEMANTIC_BACKEND=cloud`,
+a stub today). A person's own only; every forget removes the vectors in its
+own transaction. Off, nothing is written or loaded and `semantic` is an
+unknown op as before. The voice does not ask it yet. Rules, storage and the
+probe: [memory-days.md](memory-days.md), "Meaning search".
+
 ## The tiered store beside Days (`LAMP_MEMORY_TIERS`)
 
 Off unless set. The product's units set `shadow`, in lamp-memory's and
