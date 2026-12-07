@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Reply pairs</title><link rel="stylesheet" href="/style.css"></head>
+<body><main>
+<header><span class="eyebrow">Lamp · reply study</span><h1>Which reply would you want?</h1><p>Read the question and both replies. Pick the one you prefer. A short reply is not better if it leaves out what you asked for.</p></header>
+<section id="start"><label for="rater">Your assigned rater number</label><div class="start-row"><input id="rater" type="number" inputmode="numeric" min="1" max="7" required><button id="begin">Start</button></div><p class="muted">No name or account. Use the number the organiser gave you. There are 30 pairs; allow about 10 minutes.</p><label class="check"><input id="human" type="checkbox"> I am rating these myself.</label></section>
+<section id="rating" hidden><div class="progress-row"><span id="progress"></span><span id="timer" class="muted"></span></div><progress id="bar" max="30" value="0"></progress><div id="context" class="context"></div><h2 id="prompt"></h2>
+<div class="replies"><article><h3>Reply A</h3><p id="left"></p></article><article><h3>Reply B</h3><p id="right"></p></article></div>
+<fieldset><legend>Your choice</legend><div class="choices"><button type="button" data-choice="left">Prefer A</button><button type="button" data-choice="right">Prefer B</button><button type="button" data-choice="tie">About the same</button><button type="button" data-choice="neither">Neither is good</button></div></fieldset>
+<label class="check"><input type="checkbox" id="known"> I already know which assistant wrote one of these, beyond guessing from its style.</label>
+<button id="save" disabled>Save and next</button><p class="muted">Each choice is saved before the next pair. You can reload to continue.</p></section>
+<section id="done" hidden><h2>All 30 saved.</h2><p>Thank you. You can close this page.</p></section>
+<p id="message" role="status" aria-live="polite"></p>
+</main><script src="/form.js" defer></script></body></html>
