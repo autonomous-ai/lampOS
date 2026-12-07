@@ -4,6 +4,30 @@ The log of the builder `mobile` ([role file](../builders/mobile.md)), newest
 first. The earlier `mobile` builder's entries (19 and 20 Oct 2026) are kept
 on the branch `mobile/lamp-mobile-20261020`.
 
+## 2026-12-07 11:22 +07: #9609's design, read before the claim
+
+Ready for lamp-voice: no (nothing claimed; the role file is PR #9645)
+
+- Its person allows `mobile/*` branches and one pull request per task in
+  the app repository, without asking each time (11:1x).
+- **Why a Lamp 2 shows no air figures today, in full:** the Lamp 2 home
+  (`_LampHomeView`) mounts no Environment card, and its full page behind
+  Settings leaves General's top blocks out on a Lamp 2
+  (`autonomous_os_detail_page.dart`, `aboveInfo: isLampV2 ? null`). The
+  Environment sub-tab is gated only on the card having seen data, so it
+  never appears either.
+- **Plan, once claimed:** the existing `EnvironmentSummaryCard` on the
+  Lamp 2 home, under the bar, opening the existing `EnvironmentTab` as
+  its page; it draws nothing until a current reading, so a lamp without
+  the sensor or without #9610 shows nothing.
+- **To settle on #9609:** a full-width card hides itself when its reading
+  expires (`environment_tab.dart`, `EnvironmentSummaryView`), and with no
+  `timing` from the lamp that is 30 s less `age_s`, with no new query. As
+  on V1, nothing polls. So on a Lamp 2 the card would show and then go.
+  Either the app asks again while the page is open, or the card stays and
+  says its reading is old (as V1's half-width tile does). Asking Sixth
+  whether #9610 sends `timing.stale_after_s` too.
+
 ## 2026-12-07 11:08 +07: app access; #9609 read on the app's side
 
 Ready for lamp-voice: no (nothing claimed; the role file is PR #9645)
