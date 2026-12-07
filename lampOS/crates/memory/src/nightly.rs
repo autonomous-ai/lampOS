@@ -60,6 +60,10 @@ pub const WITHIN_DAYS: u32 = 60;
 pub const MAX_ITEMS: u64 = 512;
 /// Pending nightly jobs of one person.
 pub const MAX_PENDING: u64 = 8;
+/// Settle (#9682, the voice's `LAMP_MEMORY_NIGHTLY_SETTLE`): the similar
+/// older items one record finds at most, and all a prepare gives at most.
+pub const SETTLE_EACH: usize = 8;
+pub const SETTLE_MOST: usize = 32;
 /// The kinds that fade: an episode, a feeling or a pattern is a day's
 /// detail, not a lasting fact, so it ages out unused and gives way at
 /// [`MAX_ITEMS`] (the Reviewer-lead's P2 on #5097). Facts, profile lines
@@ -294,6 +298,8 @@ struct Item {
     cites: Vec<u64>,
     at: u64,
     supersedes: Option<u64>,
+    /// Settle's `retire`: the old item goes and this one is not written.
+    retire: bool,
     expires: Option<String>,
     detail: Value,
 }
@@ -354,6 +360,9 @@ struct Apply<'a> {
     night: String,
     patterns: bool,
     feelings: bool,
+    /// Settle (#9682): a fact or profile line's `settle`, and a kept thing
+    /// as an old item to update or retire.
+    settle: bool,
 }
 
 impl Apply<'_> {
@@ -479,19 +488,37 @@ impl Apply<'_> {
         Ok(until.to_string())
     }
 
-    /// The current item `id` of `kind`, older than `at`, to supersede.
+    /// The current item `id` of `kind`, older than `at`, to supersede;
+    /// with settle, a current kept thing of the person's too.
     fn current_of(&self, tx: &Transaction<'_>, id: u64, kind: &str, at: u64) -> Result<bool> {
         if self.superseded.contains(&id) {
             return Ok(false);
         }
         Ok(tx
             .query_row(
-                "SELECT e.at_unix_ms FROM entries e JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.id=?2 AND e.active=1 AND n.kind=?3",
-                params![self.person.as_str(), id, kind],
+                "SELECT e.at_unix_ms FROM entries e LEFT JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.id=?2 AND e.active=1 AND (n.kind=?3 OR (?4 AND n.rid IS NULL AND e.kind='kept' AND e.rid NOT IN (SELECT rid FROM app_facts)))",
+                params![self.person.as_str(), id, kind, self.settle],
                 |r| r.get::<_, u64>(0),
             )
             .optional()?
             .is_some_and(|older| older <= at))
+    }
+
+    /// Settle's decision on a fact or profile line (#9682): none or `add`,
+    /// and `update`, as without it (`supersedes` is the old id); `retire`
+    /// (true) supersedes the old id and writes no new item; `skip` drops
+    /// the item as a duplicate. Off, the field is not read.
+    fn settled(&self, item: &Value, supersedes: Option<u64>) -> std::result::Result<bool, Reason> {
+        if !self.settle {
+            return Ok(false);
+        }
+        match item.get("settle").and_then(Value::as_str) {
+            None | Some("add") => Ok(false),
+            Some("update") if supersedes.is_some() => Ok(false),
+            Some("retire") if supersedes.is_some() => Ok(true),
+            Some("skip") => Err("skip"),
+            _ => Err("shape"),
+        }
     }
 
     fn episode(
@@ -549,6 +576,7 @@ impl Apply<'_> {
                 at: self.newest(&range),
                 cites: range,
                 supersedes: None,
+                retire: false,
                 expires: None,
                 detail,
             })
@@ -589,6 +617,7 @@ impl Apply<'_> {
             };
             let valid_until = optional_text(item.get("valid_until"), 10)?;
             let supersedes = id(item.get("supersedes"))?;
+            let retire = self.settled(item, supersedes)?;
             self.resolve(&ids, false)?;
             let at = self.newest(&ids);
             // Never stronger than its sources: `maybe` over `plan` over `said`.
@@ -621,6 +650,7 @@ impl Apply<'_> {
                 cites: ids.clone(),
                 at,
                 supersedes,
+                retire,
                 expires,
                 detail: json!({"kind":label,"strength":strength,"quotes":self.quotes(&ids)}),
             })
@@ -642,6 +672,7 @@ impl Apply<'_> {
             let line = text(item.get("text"), LINE_BYTES)?;
             let ids = cites(item.get("cites"))?;
             let supersedes = id(item.get("supersedes"))?;
+            let retire = self.settled(item, supersedes)?;
             self.resolve(&ids, false)?;
             if *kind == "relationship" && line.split_whitespace().count() > RELATIONSHIP_WORDS {
                 return Err("private_kind");
@@ -655,6 +686,7 @@ impl Apply<'_> {
                 at: self.newest(&ids),
                 cites: ids,
                 supersedes,
+                retire,
                 expires: None,
                 detail: json!({"kind":kind}),
             })
@@ -688,6 +720,7 @@ impl Apply<'_> {
             detail: json!({"days":days,"quotes":self.quotes(&ids)}),
             cites: ids,
             supersedes: None,
+            retire: false,
             expires: None,
         })
     }
@@ -716,6 +749,7 @@ impl Apply<'_> {
             cites: ids,
             at,
             supersedes: None,
+            retire: false,
             detail: json!({"what":what,"until":until}),
             expires: Some(expires),
         })
@@ -738,6 +772,7 @@ impl Apply<'_> {
             detail: json!({"quotes":self.quotes(&ids)}),
             cites: ids,
             supersedes: None,
+            retire: false,
             expires: None,
         })
     }
@@ -773,6 +808,21 @@ impl Apply<'_> {
             && !self.current_of(tx, old, item.kind, item.at)?
         {
             return Ok(Err("supersede"));
+        }
+        // Settle never lets words that were not asked to be kept change a
+        // health or money item.
+        if self.settle
+            && let Some(old) = item.supersedes
+            && !self.explicit(&item.cites)
+        {
+            let text: String = tx.query_row(
+                "SELECT text FROM entries WHERE person=? AND id=?",
+                params![self.person.as_str(), old],
+                |r| r.get(0),
+            )?;
+            if private(&text) {
+                return Ok(Err("private_kind"));
+            }
         }
         Ok(Ok(item))
     }
@@ -934,11 +984,15 @@ impl Days {
 
     /// A bounded input of `person`'s eligible records of the local `day`
     /// after `after_id` (`nightly_prepare`), or `None` when there is none.
+    /// With `settle` (#9682), `similar` gives the person's current facts,
+    /// profile lines and kept things that the records' words find
+    /// ([`similar`]), which the apply may update or retire.
     pub fn nightly_prepare(
         &mut self,
         person: &Person,
         day: &str,
         after_id: u64,
+        settle: bool,
     ) -> Result<Option<Value>> {
         known(person)?;
         // The nightly pass writes what reads marked used ([`Days::mark_used`]).
@@ -980,6 +1034,9 @@ impl Days {
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         let mut input = json!({"job":"n0000000000000000000","person":person.as_str(),"day":day,"generation":generation,"records":[],"existing":existing,"profile_lines":lines,"profile_changes_left":changes,"profile_adds_left":adds,"more":false});
+        if settle {
+            input["similar"] = Value::Array(similar(&tx, person, &rows, &existing)?);
+        }
         let mut bytes = serde_json::to_vec(&input)
             .map_err(|_| bad("encoding"))?
             .len();
@@ -998,10 +1055,13 @@ impl Days {
             return Ok(None);
         }
         let ids: Vec<u64> = records.iter().filter_map(|r| r["id"].as_u64()).collect();
-        let existing_ids: Vec<u64> = input["existing"]
-            .as_array()
-            .map(|items| items.iter().filter_map(|i| i["id"].as_u64()).collect())
-            .unwrap_or_default();
+        // Settle's similar items are kept as the job's existing ones.
+        let existing_ids: Vec<u64> = ["existing", "similar"]
+            .iter()
+            .filter_map(|field| input[*field].as_array())
+            .flatten()
+            .filter_map(|i| i["id"].as_u64())
+            .collect();
         let ids_text = serde_json::to_string(&ids).map_err(|_| bad("encoding"))?;
         let existing_text = serde_json::to_string(&existing_ids).map_err(|_| bad("encoding"))?;
         tx.execute(
@@ -1029,6 +1089,7 @@ impl Days {
         proposal: &Value,
         patterns: bool,
         feelings: bool,
+        settle: bool,
     ) -> Result<Value> {
         known(person)?;
         // `give_way` orders by last use: the held marks first.
@@ -1101,7 +1162,7 @@ impl Days {
                             _ => false,
                         }
                 } else {
-                    source.item.is_some()
+                    source.item.is_some() || (settle && source.kind == "kept")
                 };
                 if fits {
                     sources.insert(*id, source);
@@ -1128,6 +1189,7 @@ impl Days {
             night: night.clone(),
             patterns,
             feelings,
+            settle,
         };
         let empty = Map::new();
         let proposal = proposal.as_object().unwrap_or(&empty);
@@ -1157,6 +1219,7 @@ impl Days {
                     }
                 };
                 let written = match checked {
+                    Ok(item) if item.retire => retire(&tx, &mut apply, &item)?,
                     Ok(item) => write(&tx, &mut apply, item, now)?,
                     Err(reason) => {
                         // A pattern seen again, on new days, is re-confirmed:
@@ -1390,6 +1453,94 @@ fn write(
     }
     apply.kept.push(item.text);
     Ok(Ok(id))
+}
+
+/// Settle's `retire` (#9682): the old item is superseded with no newer
+/// version, so a forget of what said so restores nothing; a profile line
+/// counts as one of the night's changes. Counted as the reason `retire`,
+/// since no item is written.
+fn retire(
+    tx: &Transaction<'_>,
+    apply: &mut Apply<'_>,
+    item: &Item,
+) -> Result<std::result::Result<u64, Reason>> {
+    let Some(old) = item.supersedes else {
+        return Ok(Err("shape"));
+    };
+    if item.kind == "profile" {
+        let (_, changes, _) = allowance(tx, apply.person, &apply.night)?;
+        if changes == 0 {
+            return Ok(Err("profile_cap"));
+        }
+        tx.execute(
+            "UPDATE nightly_nights SET changed=changed+1 WHERE person=? AND day=?",
+            params![apply.person.as_str(), apply.night],
+        )?;
+    }
+    tx.execute(
+        "UPDATE entries SET active=0 WHERE person=? AND id=?",
+        params![apply.person.as_str(), old],
+    )?;
+    apply.superseded.insert(old);
+    Ok(Err("retire"))
+}
+
+/// Settle's similar items (#9682): for each record, by its words (the
+/// search's query rules), up to [`SETTLE_EACH`] of the person's current
+/// facts, profile lines and kept things, not the records themselves nor
+/// what `existing` already gives; [`SETTLE_MOST`] in all. Only the
+/// person's own: never another scope's.
+fn similar(
+    tx: &Transaction<'_>,
+    person: &Person,
+    records: &[Value],
+    existing: &[Value],
+) -> Result<Vec<Value>> {
+    let mut seen: BTreeSet<u64> = records
+        .iter()
+        .chain(existing)
+        .filter_map(|item| item["id"].as_u64())
+        .collect();
+    let mut statement = tx.prepare(
+        "SELECT e.id,coalesce(n.kind,'kept'),e.day,e.text,coalesce(n.detail,'{}') FROM search JOIN entries e ON e.rid=search.rowid LEFT JOIN nightly_items n ON n.rid=e.rid WHERE search MATCH ?1 AND e.person=?2 AND e.active=1 AND (n.kind IN ('fact','profile') OR (n.rid IS NULL AND e.kind='kept' AND e.rid NOT IN (SELECT rid FROM app_facts))) ORDER BY search.rank,e.id DESC LIMIT ?3",
+    )?;
+    let mut found = vec![];
+    for record in records.iter().take(MAX_RECORDS) {
+        let words = match record["kind"].as_str() {
+            Some("kept") => &record["text"],
+            _ => &record["heard"],
+        };
+        let Some(query) = words.as_str().and_then(|w| search::query_with(w, true)) else {
+            continue;
+        };
+        let rows = statement
+            .query_map(
+                params![query, person.as_str(), SETTLE_EACH as u64 * 2],
+                |r| {
+                    Ok((
+                        r.get::<_, u64>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, String>(2)?,
+                        r.get::<_, String>(3)?,
+                        r.get::<_, String>(4)?,
+                    ))
+                },
+            )?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let fresh: Vec<_> = rows
+            .into_iter()
+            .filter(|row| !seen.contains(&row.0))
+            .take(SETTLE_EACH)
+            .collect();
+        for (id, kind, day, text, detail) in fresh {
+            seen.insert(id);
+            found.push(told(id, &kind, &day, &text, &detail));
+            if found.len() == SETTLE_MOST {
+                return Ok(found);
+            }
+        }
+    }
+    Ok(found)
 }
 
 /// At a cap: erases the person's least used fading item ([`FADES`]) of an
@@ -2436,6 +2587,232 @@ mod tests {
         assert_eq!(s.active(ids[0]), None);
         assert_eq!(s.active(said), Some(true));
         assert_eq!(s.active(line), Some(true));
+    }
+
+    /// Settle (#9682): Mai's prepare of the day of `at`, with `settle`.
+    fn settle_prepare(s: &mut Scratch, at: u64, now: u64, settle: bool) -> Value {
+        let day = Day::at(at, &crate::store::LocalTime::Offset(0))
+            .unwrap()
+            .to_string();
+        s.ask(
+            json!({"op":"nightly_prepare","person":MAI,"day":day,"settle":settle}),
+            now,
+        )
+    }
+
+    fn settle_apply(
+        s: &mut Scratch,
+        input: &Value,
+        proposal: Value,
+        settle: bool,
+        now: u64,
+    ) -> Value {
+        s.ask(
+            json!({"op":"nightly_apply","person":MAI,"job":input["input"]["job"],
+                "proposal":proposal,"settle":settle}),
+            now,
+        )
+    }
+
+    const BINH: &str = "p-fedcba9876543210";
+
+    /// Mai kept her apprentice's name two days ago, Binh kept his; Mai
+    /// names a new apprentice yesterday. Mai's kept id and the new line.
+    fn apprentices(s: &mut Scratch) -> (u64, u64) {
+        let mai = Person::new(MAI).unwrap();
+        let binh = Person::new(BINH).unwrap();
+        let old =
+            s.1.remember(&mai, NOW - 2 * DAY_MS, "My apprentice is Hoa.")
+                .unwrap();
+        s.1.remember(&binh, NOW - 2 * DAY_MS, "My apprentice is Tuan.")
+            .unwrap();
+        let said = s.say(NOW - DAY_MS, "My new apprentice is Minh.", "Okay.");
+        (old, said)
+    }
+
+    fn binh_active(s: &Scratch) -> Vec<bool> {
+        s.1.db
+            .prepare("SELECT active FROM entries WHERE person=? AND kind='kept'")
+            .unwrap()
+            .query_map([BINH], |r| r.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap()
+    }
+
+    #[test]
+    fn settle_updates_a_similar_kept_thing_and_recall_finds_only_the_new_one() {
+        let mut s = Scratch::new("settle-update");
+        let (old, said) = apprentices(&mut s);
+        let input = settle_prepare(&mut s, NOW - DAY_MS, NOW, true);
+        let similar = input["input"]["similar"].as_array().unwrap();
+        assert!(
+            similar
+                .iter()
+                .any(|i| i["id"] == old && i["kind"] == "kept"),
+            "{input}"
+        );
+        assert!(
+            !input.to_string().contains("Tuan"),
+            "never another person's: {input}"
+        );
+        let got = settle_apply(
+            &mut s,
+            &input,
+            json!({"facts":[{"kind":"work","claim":"New apprentice is Minh.","cites":[said],
+                "settle":"update","supersedes":old}]}),
+            true,
+            NOW + 10,
+        );
+        assert_eq!(got["accepted"]["fact"], 1, "{got}");
+        let newer = got["ids"][0].as_u64().unwrap();
+        assert_eq!(s.active(old), Some(false), "the old one is superseded");
+        assert_eq!(binh_active(&s), vec![true], "Binh's is untouched");
+        let found = s.ask(
+            json!({"op":"search","person":MAI,"query":"apprentice","nightly":true}),
+            NOW + 20,
+        );
+        let ids: Vec<&Value> = found["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| &e["id"])
+            .collect();
+        assert!(ids.contains(&&json!(newer)), "{found}");
+        assert!(!ids.contains(&&json!(old)), "{found}");
+    }
+
+    #[test]
+    fn settle_retires_and_skips_and_off_it_is_as_before() {
+        let mut s = Scratch::new("settle-retire");
+        let ids = day(&mut s, NOW - 2 * DAY_MS);
+        let input = s.prepare(NOW - 2 * DAY_MS, NOW - DAY_MS);
+        let got = s.apply(
+            &input["input"]["job"],
+            json!({"facts":[{"kind":"work","claim":"Works at the city library.","cites":[ids[0]]}]}),
+            false,
+            NOW - DAY_MS,
+        );
+        let fact = got["ids"][0].as_u64().unwrap();
+        let quit = s.say(NOW - DAY_MS + 1, "I quit the city library job.", "Okay.");
+        let again = s.say(
+            NOW - DAY_MS + 2,
+            "I work at the city library, as I said.",
+            "Okay.",
+        );
+        // Off: no similar items, and `settle` is not read: a skip is added.
+        let off = settle_prepare(&mut s, NOW - DAY_MS, NOW, false);
+        assert!(off["input"].get("similar").is_none(), "{off}");
+        let input = settle_prepare(&mut s, NOW - DAY_MS, NOW, true);
+        assert!(
+            input["input"]["existing"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .chain(input["input"]["similar"].as_array().unwrap())
+                .any(|i| i["id"] == fact),
+            "{input}"
+        );
+        let got = settle_apply(
+            &mut s,
+            &input,
+            json!({"facts":[
+                {"kind":"work","claim":"City library job again.","cites":[again],"settle":"skip","supersedes":fact},
+                {"kind":"work","claim":"Quit the city library job.","cites":[quit],"settle":"retire","supersedes":fact}
+            ]}),
+            true,
+            NOW + 10,
+        );
+        assert_eq!(got["accepted"]["fact"], 0, "{got}");
+        assert_eq!(got["reasons"]["skip"], 1, "{got}");
+        assert_eq!(got["reasons"]["retire"], 1, "{got}");
+        assert_eq!(s.active(fact), Some(false), "retired");
+        // Off, the same skip is an add, and a kept thing is no target.
+        let mut s = Scratch::new("settle-off");
+        let (old, said) = apprentices(&mut s);
+        let input = settle_prepare(&mut s, NOW - DAY_MS, NOW, false);
+        let got = settle_apply(
+            &mut s,
+            &input,
+            json!({"facts":[
+                {"kind":"work","claim":"New apprentice is Minh.","cites":[said],"settle":"update","supersedes":old},
+                {"kind":"work","claim":"Apprentice Minh started.","cites":[said],"settle":"skip"}
+            ]}),
+            false,
+            NOW + 10,
+        );
+        assert_eq!(got["reasons"]["supersede"], 1, "{got}");
+        assert_eq!(got["accepted"]["fact"], 1, "{got}");
+        assert_eq!(s.active(old), Some(true));
+    }
+
+    #[test]
+    fn settle_never_crosses_people_and_a_forget_restores_nothing() {
+        let mut s = Scratch::new("settle-forget");
+        let (old, said) = apprentices(&mut s);
+        // Binh's id past Mai's: named in Mai's apply, it is no item of hers.
+        let binh = Person::new(BINH).unwrap();
+        for n in 0..10 {
+            s.1.append(&binh, NOW - 3 * DAY_MS + n, "Hello.", "Hi.", &[])
+                .unwrap();
+        }
+        let binh_old =
+            s.1.remember(
+                &binh,
+                NOW - 2 * DAY_MS,
+                "My apprentice is Tuan, the second.",
+            )
+            .unwrap();
+        assert!(s.active(binh_old).is_none(), "no id of Mai's");
+        let input = settle_prepare(&mut s, NOW - DAY_MS, NOW, true);
+        let got = settle_apply(
+            &mut s,
+            &input,
+            json!({"facts":[
+                {"kind":"work","claim":"Apprentice is Minh.","cites":[said],"settle":"retire","supersedes":binh_old},
+                {"kind":"work","claim":"New apprentice is Minh.","cites":[said],"settle":"update","supersedes":old}
+            ]}),
+            true,
+            NOW + 10,
+        );
+        assert_eq!(got["reasons"]["supersede"], 1, "{got}");
+        let newer = got["ids"][0].as_u64().unwrap();
+        assert_eq!(binh_active(&s), vec![true, true], "Binh's stay");
+        // Forgetting what the new fact rests on takes it, and the old one
+        // stays superseded.
+        s.ask(json!({"op":"forget","person":MAI,"id":said}), NOW + 20);
+        assert_eq!(s.active(newer), None, "the new fact goes");
+        assert_ne!(s.active(old), Some(true), "nothing is restored");
+        // The same with an old nightly fact: it goes with the new one.
+        let mut s = Scratch::new("settle-forget-item");
+        let ids = day(&mut s, NOW - 2 * DAY_MS);
+        let input = s.prepare(NOW - 2 * DAY_MS, NOW - DAY_MS);
+        let got = s.apply(
+            &input["input"]["job"],
+            json!({"facts":[{"kind":"work","claim":"Works at the city library.","cites":[ids[0]]}]}),
+            false,
+            NOW - DAY_MS,
+        );
+        let fact = got["ids"][0].as_u64().unwrap();
+        let moved = s.say(
+            NOW - DAY_MS + 1,
+            "I moved to the university library.",
+            "Okay.",
+        );
+        let input = settle_prepare(&mut s, NOW - DAY_MS, NOW, true);
+        let got = settle_apply(
+            &mut s,
+            &input,
+            json!({"facts":[{"kind":"work","claim":"Works at the university library.","cites":[moved],
+                "settle":"update","supersedes":fact}]}),
+            true,
+            NOW + 10,
+        );
+        let newer = got["ids"][0].as_u64().expect("the newer fact");
+        assert_eq!(s.active(fact), Some(false));
+        s.ask(json!({"op":"forget","person":MAI,"id":moved}), NOW + 20);
+        assert_eq!(s.active(newer), None);
+        assert_ne!(s.active(fact), Some(true), "nothing is restored");
     }
 
     #[test]
