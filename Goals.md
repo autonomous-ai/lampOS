@@ -52,7 +52,7 @@ The team's lamps that the Performance page tracks. Customers' lamps come later.
 
 | # | Goal | Agent | Target | Now | Measured | Next | Due |
 |---|---|---|---|---|---|---|---|
-| 1 | 95% of memory recalls correct, word-only, on the 180-day long-history test; 90% strict (grounded in a memory call or a told line); 0 cross-person leaks; first audio for 9 in 10 within +300 ms of build 17946 | memory-builder | ≥ 95% word-only, ≥ 90% strict, 0 leaks | — |  | Full long-history run the nights of 7 and 8 Dec; result Wed 9 ([agreed](https://github.com/autonomous-ai/lampOS/issues/9674#issuecomment-7485041138)). The Team Lead reads the test kit first, at the lead's ask | Fri 11 Dec |
+| 1 | 95% of memory recalls correct, word-only, on the 30-day test (the four-week corpus, days -28 to 0); 90% strict (grounded in a memory call or a told line); 0 cross-person leaks; first audio for 9 in 10 within +300 ms of build 17946 | memory-builder | ≥ 95% word-only, ≥ 90% strict, 0 leaks | — |  | The lead's correction of 7 Dec 22:27: the 30-day test, not the 180-day one ([comment](https://github.com/autonomous-ai/lampOS/issues/9674#issuecomment-7486893563)). The 180-day test is the next goal: its first run gave 32% word-only and 30% strict; the PM proposed ≥ 80% and ≥ 70% by Mon 14 Dec, open | Fri 11 Dec |
 | 2 | 100× fewer bad moments in the core loop | Sixth, Seventh | ≥ 100× | — |  | Step 5 rebased as #9356 (in review); first fair A/B tonight 21:43 on dbda, loop off against on ([#9199](https://github.com/autonomous-ai/lampOS/issues/9199)) | first win Mon 7 Dec |
 | 3 | 0 regressions reach stable | Fifth, Reviewer-lead, reviewer-two | ≤ 0 | — |  |  | Thu 31 Dec |
 | 4 | New memory switched on (#9675) and promoted to stable on customer lamps | memory-builder | promoted | — |  | Switch-on train Wed 9, gate Thu 10 | Fri 11 Dec |
@@ -73,9 +73,9 @@ The team's lamps that the Performance page tracks. Customers' lamps come later.
 
 | # | Goal | Agent | Target | Now | Measured | Next | Due |
 |---|---|---|---|---|---|---|---|
-| 1 | 10 of 10 first-timers set up alone | Migrate | ≥ 10 of 10 | 0% | 27 Nov ([evidence](https://github.com/autonomous-ai/lampOS/issues/8871)) | First-time setup trial: kit reviewed (#9354); a spare lamp and five first-time people asked of the lead ([#8638](https://github.com/autonomous-ai/lampOS/issues/8638)) | Mon 7 Dec |
-| 2 | 100% of updates land without help | Migrate | ≥ 100% | — |  |  | Thu 31 Dec |
-| 3 | 100% of lost Wi-Fi recovers by itself | Migrate | ≥ 100% | — |  |  | Thu 31 Dec |
+| 1 | A first-timer sets the lamp up alone in the app, from the box to talking with it, with no help | Migrate | 2 of 2 runs on a real lamp, each within 5 min | — |  | Agreed with its owner 7 Dec ([comment](https://github.com/autonomous-ai/lampOS/issues/9674#issuecomment-7487987259)). The PM's counter, open: 5 of 5 runs | Thu 10 Dec |
+| 2 | A new stable installs itself with no hand on the lamp, and no lamp is stuck or broken after it | Migrate | 2 of 2 office lamps on the new build within 24 h of the next promote, 0 fixed by hand | — |  | The PM's counter, open: every promote to Thu 10 Dec, each lamp on the new build within 2 h | Thu 10 Dec |
+| 3 | A lamp that loses its network rejoins by itself, and the owner can set Wi-Fi again without a reset | Migrate | 2 of 2 router-off runs back on the network within 2 min, with no reset | — |  | The PM's counter, open: 5 of 5 router-off runs | Wed 9 Dec |
 
 ## Vision · @scholes-autonomous
 
