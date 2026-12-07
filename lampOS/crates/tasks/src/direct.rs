@@ -9,6 +9,12 @@
 //! sessions.delete`). Each engine has its own switch, its own [`Direct`]
 //! and its own pump; everything below is the same for both, except where
 //! an engine is named. An engine whose switch is off keeps today's path.
+//! Codex (`LAMP_TASKS_CODEX_DIRECT`, #9646) and Claude Code
+//! (`LAMP_TASKS_CLAUDE_DIRECT`, #9647) have no gateway: their session runs
+//! one process of the agent's CLI per turn
+//! ([`lamp_agent_gateway::process`]) and is ready only once lamp-update
+//! installed the agent; they take spoken tasks only, never a skill's run
+//! or a make ([`takes_runs`]).
 //!
 //! # The plan
 //!
@@ -126,6 +132,15 @@ pub const SWITCH: &str = "LAMP_TASKS_OPENCLAW_DIRECT";
 /// On in the product (`deploy/product/lamp-tasks.service`), with
 /// lamp-update's `LAMP_HERMES_GATEWAY`.
 pub const HERMES_SWITCH: &str = "LAMP_TASKS_HERMES_DIRECT";
+/// Codex's switch (#9646), the same: each turn one `codex exec --json` of
+/// the program lamp-update installed on tap ([`lamp_agent_gateway::codex`]).
+/// Off in the product; with it on, a lamp with no Codex installed never
+/// hands it a turn (its session is not ready, and the lamp's default is
+/// never an engine not installed).
+pub const CODEX_SWITCH: &str = "LAMP_TASKS_CODEX_DIRECT";
+/// Claude Code's switch (#9647), as [`CODEX_SWITCH`]: each turn one
+/// `claude -p --output-format stream-json` ([`lamp_agent_gateway::claude`]).
+pub const CLAUDE_SWITCH: &str = "LAMP_TASKS_CLAUDE_DIRECT";
 
 /// A switch's value: `on` exactly; anything else (unset too) is off.
 pub fn on(value: Option<&str>) -> bool {
@@ -133,9 +148,11 @@ pub fn on(value: Option<&str>) -> bool {
 }
 
 /// The engines with a direct path, and each one's switch.
-pub const ENGINES: [(EngineKind, &str); 2] = [
+pub const ENGINES: [(EngineKind, &str); 4] = [
     (EngineKind::Openclaw, SWITCH),
     (EngineKind::Hermes, HERMES_SWITCH),
+    (EngineKind::Codex, CODEX_SWITCH),
+    (EngineKind::Claude, CLAUDE_SWITCH),
 ];
 
 /// The lamp's direct OpenClaw session: set once at `serve`'s start, only
@@ -144,6 +161,10 @@ pub const ENGINES: [(EngineKind, &str); 2] = [
 pub static LAMP: OnceLock<Arc<Direct>> = OnceLock::new();
 /// The lamp's direct Hermes session, the same with [`HERMES_SWITCH`].
 pub static HERMES_LAMP: OnceLock<Arc<Direct>> = OnceLock::new();
+/// The lamp's direct Codex session, the same with [`CODEX_SWITCH`].
+pub static CODEX_LAMP: OnceLock<Arc<Direct>> = OnceLock::new();
+/// The lamp's direct Claude Code session, the same with [`CLAUDE_SWITCH`].
+pub static CLAUDE_LAMP: OnceLock<Arc<Direct>> = OnceLock::new();
 
 /// Where `engine`'s direct session is set; `None` for an engine with no
 /// direct path.
@@ -151,6 +172,8 @@ pub fn slot(engine: EngineKind) -> Option<&'static OnceLock<Arc<Direct>>> {
     match engine {
         EngineKind::Openclaw => Some(&LAMP),
         EngineKind::Hermes => Some(&HERMES_LAMP),
+        EngineKind::Codex => Some(&CODEX_LAMP),
+        EngineKind::Claude => Some(&CLAUDE_LAMP),
         _ => None,
     }
 }
@@ -160,6 +183,8 @@ pub fn engine_kind(engine: lamp_agent_gateway::Engine) -> EngineKind {
     match engine {
         lamp_agent_gateway::Engine::Openclaw => EngineKind::Openclaw,
         lamp_agent_gateway::Engine::Hermes => EngineKind::Hermes,
+        lamp_agent_gateway::Engine::Codex => EngineKind::Codex,
+        lamp_agent_gateway::Engine::Claude => EngineKind::Claude,
     }
 }
 
@@ -168,6 +193,8 @@ pub fn label(engine: EngineKind) -> &'static str {
     match engine {
         EngineKind::Openclaw => "OpenClaw",
         EngineKind::Hermes => "Hermes",
+        EngineKind::Codex => "Codex",
+        EngineKind::Claude => "Claude Code",
         _ => "the agent",
     }
 }
@@ -248,6 +275,22 @@ impl DirectSession for lamp_agent_gateway::hermes::Session {
     }
 }
 
+/// Codex and Claude Code have no gateway and no kept conversation: each
+/// turn is its own process ([`lamp_agent_gateway::process`]). No
+/// allow-list (a skill's run never comes here, [`takes_runs`]) and no size
+/// to read, so a rotation's reset is a no-op.
+impl DirectSession for lamp_agent_gateway::process::Session {
+    fn skill_start_allowed(&mut self) -> Result<bool, Error> {
+        Ok(true)
+    }
+    fn allow_skill_start(&mut self) -> Result<(), Error> {
+        Ok(())
+    }
+    fn session_size(&mut self) -> Option<crate::harness::SessionSize> {
+        None
+    }
+}
+
 /// The file in lamp-tasks' state folder where Hermes's session keeps its
 /// kept session's id, turns and tokens across restarts, 0600
 /// (`lamp_agent_gateway::hermes::Config::state_path`, its default).
@@ -280,7 +323,13 @@ pub fn desk_gateway(value: Option<&str>) -> Option<String> {
 ///   the session names a fresh one);
 ///
 /// approvals answered by the skill-start fence's policy
-/// ([`crate::skill_start::LAUNCHER`]). `None` for any other engine.
+/// ([`crate::skill_start::LAUNCHER`]);
+/// - Codex, Claude Code: one process per turn of the program lamp-update
+///   wrote for it (`/usr/local/bin/<engine>`, the agent namespace's
+///   wrapper), in its home (`/var/lib/lampos-agents/<engine>`), as
+///   lamp-tasks' own user; not ready while it is not installed.
+///
+/// `None` for any other engine.
 pub fn lamp_session(engine: EngineKind) -> Option<Box<dyn DirectSession>> {
     match engine {
         EngineKind::Openclaw => {
@@ -307,6 +356,12 @@ pub fn lamp_session(engine: EngineKind) -> Option<Box<dyn DirectSession>> {
             };
             Some(Box::new(lamp_agent_gateway::hermes::Session::new(cfg)))
         }
+        EngineKind::Codex => Some(Box::new(lamp_agent_gateway::codex::session(
+            lamp_agent_gateway::process::Config::lamp(lamp_agent_gateway::codex::NAME),
+        ))),
+        EngineKind::Claude => Some(Box::new(lamp_agent_gateway::claude::session(
+            lamp_agent_gateway::process::Config::lamp(lamp_agent_gateway::claude::NAME),
+        ))),
         _ => None,
     }
 }
@@ -2937,7 +2992,8 @@ fn default_is(engine: EngineKind) -> bool {
         .is_none_or(|default| default == Some(engine))
 }
 
-/// The lamp's direct sessions, OpenClaw's first ([`LAMP`], [`HERMES_LAMP`]);
+/// The lamp's direct sessions, OpenClaw's first ([`LAMP`], [`HERMES_LAMP`],
+/// [`CODEX_LAMP`], [`CLAUDE_LAMP`]);
 /// in the crate's tests, the one the test set on its own thread
 /// ([`set_test_lamp`]), if any.
 pub fn lamps() -> Vec<Arc<Direct>> {
@@ -2945,7 +3001,7 @@ pub fn lamps() -> Vec<Arc<Direct>> {
     if let Some(direct) = TEST_LAMP.with(|lamp| lamp.borrow().clone()) {
         return vec![direct];
     }
-    [&LAMP, &HERMES_LAMP]
+    [&LAMP, &HERMES_LAMP, &CODEX_LAMP, &CLAUDE_LAMP]
         .into_iter()
         .filter_map(|slot| slot.get().cloned())
         .collect()
