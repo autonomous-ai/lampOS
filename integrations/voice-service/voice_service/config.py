@@ -91,7 +91,11 @@ class LLM:
     key_env: str = ""                 # empty: no Authorization header
     extra_body: dict = field(default_factory=lambda: {"chat_template_kwargs": {"enable_thinking": False}})
     remember_extra_body: dict = field(default_factory=lambda: {"chat_template_kwargs": {"enable_thinking": False}})
-    max_tokens: int | None = None    # lamp parity: no max_tokens
+    # A cap per round. With none (the lamp sends none) a model stuck repeating itself ran on for 19 and 40 minutes
+    # (a 1M-token context), every repeat dropped by the repeat gate, so the turn hung silent. 400 tokens is about a
+    # minute of speech.
+    max_tokens: int | None = 400
+    remember_max_tokens: int = 2000  # the end-of-session memory loop's rounds
     temperature: float = 0.3
     timeout_s: float = 30.0
 

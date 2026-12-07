@@ -244,7 +244,8 @@ async def run(srv, s, messages, reason: str) -> dict:
             rounds += 1
             text, tcs = [], {}
             async for kind, v in llm.stream(msgs, tools=TOOLS, tool_choice="required", temperature=0.2,
-                                            max_tokens=None, extra=srv.cfg.llm.extra_body):
+                                            max_tokens=srv.cfg.llm.remember_max_tokens,
+                                            extra=srv.cfg.llm.extra_body):
                 if kind == "content":
                     text.append(v)
                 elif kind == "tool_call":

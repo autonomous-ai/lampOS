@@ -902,6 +902,28 @@ class TextOnlyTest(unittest.IsolatedAsyncioTestCase):
         self.assertGreater(audio, 0)
 
 
+class RunawayTest(unittest.IsolatedAsyncioTestCase):
+    async def test_every_round_has_a_token_cap(self):
+        srv, mem = make([[{"name": "get_time", "arguments": {}}], "It is noon."])
+        ts = TestServer(srv.app())
+        await ts.start_server()
+        try:
+            async with aiohttp.ClientSession() as http, http.ws_connect(ts.make_url("/v1/voice")) as ws:
+                await ws.send_str(json.dumps(START))
+                await ws.receive(timeout=5)
+                await ws.send_str(json.dumps({"type": "input.text", "text": "what time is it"}))
+                async def answer(m):
+                    if m.get("type") == "tool.call":
+                        await ws.send_str(json.dumps({"type": "tool.result", "call_id": m["call_id"], "ok": True,
+                                                      "result": {"time": "12:00"}}))
+                await collect(ws, on=answer)
+        finally:
+            await ts.close()
+        caps = [c for c in srv.llm.max_tokens if c != 1]      # 1: the warm-up
+        self.assertTrue(caps)
+        self.assertTrue(all(c and c <= 400 for c in caps), caps)
+
+
 class ParityTest(unittest.TestCase):
     def test_unfinished_and_stop(self):
         from voice_service import languages

@@ -78,6 +78,7 @@ class ScriptedChat:
     async def stream(self, messages, tools=None, tool_choice=None, max_tokens=300, temperature=0.3, extra=None):
         self.calls.append([dict(m) for m in messages])
         self.choices.append(tool_choice)
+        self.max_tokens = getattr(self, "max_tokens", []) + [max_tokens]
         step = self.script.pop(0) if self.script else "Okay."
         if isinstance(step, dict):          # {"say": text, "calls": [...]}: words, then tool calls, one round
             for w in step["say"].split(" "):
