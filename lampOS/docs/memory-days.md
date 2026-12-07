@@ -298,8 +298,10 @@ cap before the facts, as the summary is. A pattern naming health, medicine
 or money (`nightly::private`) or another person (`taste_rules::sensitive_text`,
 the taste rules' word list) is never told. That list holds "they", "their"
 and "them", so even the person's own habit with someone in it ("Calls their
-mum on Sundays") is left out: safety over recall, since a habit is told at
-every open. Every known person gets their own habits, not only the owner;
+mum on Sundays") is left out. So is one with a capitalised word after the
+first, read as a name (`taste_rules::names_someone`): "Calls Linh every
+Sunday" is never told, and a place or a day ("Saltmarsh", "Sunday") goes
+with it. Safety over recall, since a habit is told at every open. Every known person gets their own habits, not only the owner;
 the room and a guest never do. Not facts: not in `source_ids`,
 never marked used. A forget of any cite takes the pattern
 (`nightly::with_doomed`) and invalidates frozen notes, so the next open no
