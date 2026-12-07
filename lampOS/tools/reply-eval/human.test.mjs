@@ -66,3 +66,13 @@ test('human sides are stable on reload and independently assigned by rater',()=>
  const all=[];for(let r=1;r<=7;r++)for(const item of session(b,r).items)all.push(vote(b,r,item));
  const report=summarizeHuman(b,all);assert.equal(report.wins,200);assert.deepEqual(report.secondary_agreement,{agreed:10,compared:10});
 });
+
+test('report cannot certify human preference while comparator attempts are unrun',()=>{
+ const {manifest,collection}=fixture();
+ collection.records=collection.records.filter(r=>!(r.system==='comparator'&&Number(r.request_id.slice(1))<50));
+ collection.records.forEach(r=>r.reply+=r.system==='lamp'?' First variant.':' Second variant.');
+ const b=pack(manifest,collection),votes=[];
+ for(let r=1;r<=7;r++)for(const item of session(b,r).items)votes.push(vote(b,r,item));
+ const result=summarizeHuman(b,votes);assert.equal(result.reviewed,200);assert.equal(result.wins,150);
+ assert.equal(result.not_run_pairs,50);assert.equal(result.collection_complete,false);assert.equal(result.target_met,false);
+});
