@@ -11,9 +11,12 @@ dropped, the scripted ones go to the program only, and nothing is published onto
 from __future__ import annotations
 
 import json
+import logging
 import struct
 import threading
 import time
+import urllib.error
+import urllib.request
 from typing import Any
 
 from websockets.exceptions import ConnectionClosed
@@ -23,6 +26,9 @@ from websockets.sync.server import serve
 SUBPROTOCOL = "foxglove.websocket.v1"
 SCRIPTED_IDS = 900_000  # channel ids the relay makes for owned topics the lamp does not list
 MOST_MESSAGE = 16 * 1024 * 1024
+_QUIET = logging.getLogger("guide-parity.relay")  # a probe that only opens the port is no fault
+_QUIET.addHandler(logging.NullHandler())
+_QUIET.propagate = False
 
 
 class Relay:
@@ -36,10 +42,23 @@ class Relay:
         self.over = threading.Event()
         self._started: float | None = None
         self._scripting = False
-        self._server = serve(self._handle, "127.0.0.1", 0, subprotocols=[SUBPROTOCOL],
-                             compression=None, max_size=MOST_MESSAGE)
+        self._server = serve(self._handle, "127.0.0.1", 0, subprotocols=[SUBPROTOCOL], compression=None,
+                             max_size=MOST_MESSAGE, process_request=self._http, logger=_QUIET)
         self.port: int = self._server.socket.getsockname()[1]
         threading.Thread(target=self._server.serve_forever, daemon=True).start()
+
+    def _http(self, connection: Any, request: Any) -> Any:
+        """A plain GET on the port (`lm doctor` asks one): the lamp's own answer."""
+        if request.headers.get("Upgrade", "").lower() == "websocket":
+            return None
+        try:
+            with urllib.request.urlopen(f"http://{self.upstream}{request.path}", timeout=5) as answer:
+                status, body = answer.status, answer.read()
+        except urllib.error.HTTPError as error:
+            status, body = error.code, error.read()
+        except OSError:
+            status, body = 502, b""
+        return connection.respond(status, body.decode("utf-8", "replace"))
 
     def close(self) -> None:
         self.over.set()
@@ -157,10 +176,12 @@ class _Link:
                 return None
         return json.dumps(data)
 
-    def _program_binary(self, message: bytes) -> bytes:
+    def _program_binary(self, message: bytes) -> bytes | None:
         if message[:1] == b"\x01":
             topic = self.published.get(struct.unpack_from("<I", message, 1)[0], "?")
             self.relay.keep("publish", topic, _json(message[5:]))
+            if topic in self.owned:  # a replay of scripted senses: kept, never onto the lamp's bus
+                return None
         elif message[:1] == b"\x02":
             service, _, length = struct.unpack_from("<III", message, 1)
             self.relay.keep("call", self.services.get(service, "?"), _json(message[13 + length:]))
