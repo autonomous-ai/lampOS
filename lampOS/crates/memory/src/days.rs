@@ -232,6 +232,11 @@ pub struct Wider<'a> {
     /// with or without a day. The limit and bytes are the same. A known
     /// person's own scope is never filtered: there it is ignored.
     pub guest: bool,
+    /// The voice's `LAMP_MEMORY_DAY_LINES_NO_WORD` (`day_lines`): a day or
+    /// span asked with words that match none of its lines gives the span's
+    /// lines as a search or recall with no words would, the same person's
+    /// only. Without a day, or with a match, as before.
+    pub day_lines: bool,
 }
 
 /// The switch lamp-memory reads from its own environment (#9762).
@@ -1506,7 +1511,7 @@ impl Days {
         let last = wider.last_day.or(ask.day).map(|d| d.to_string());
         // A guest's lines only (#8639): the room's, never a person's own.
         let guest = wider.guest && person.as_str() == Person::EVERYONE;
-        let sql = match (expression.is_some(), guest) {
+        let pick = |words: bool| match (words, guest) {
             (true, false) => {
                 "SELECT e.id,e.day FROM search JOIN entries e ON e.rid=search.rowid WHERE search MATCH ?1 AND e.person=?2 AND (?3 IS NULL OR ((e.kind='exchange' OR (?8 AND e.kind='kept')) AND e.day BETWEEN ?3 AND ?7)) AND (?4 OR e.kind!='observation') AND coalesce(e.category,'')!='talk' AND (?5 OR e.active=1) AND e.id NOT IN (SELECT value FROM json_each(?9)) ORDER BY search.rank,e.at_unix_ms DESC,e.id DESC LIMIT ?6"
             }
@@ -1524,12 +1529,13 @@ impl Days {
         let limit = ask.limit.min(50);
         // #9762: with the switch, a word search reads a wider pool and
         // ranks it by match count ([`rank_match_first`]); off, as before.
-        let by_match = self.rank_match_first && expression.is_some();
-        let asked = if by_match { RANK_POOL } else { limit + 1 };
-        let mut statement = self.db.prepare(sql)?;
         let not_ids = serde_json::to_string(wider.not_ids).expect("ids are JSON");
-        let mut find = |expression: &Option<String>| {
-            statement
+        let find = |expression: &Option<String>| -> Result<Vec<(u64, String)>> {
+            let by_match = self.rank_match_first && expression.is_some();
+            let asked = if by_match { RANK_POOL } else { limit + 1 };
+            Ok(self
+                .db
+                .prepare(pick(expression.is_some()))?
                 .query_map(
                     params![
                         expression,
@@ -1544,8 +1550,9 @@ impl Days {
                     ],
                     |r| Ok((r.get::<_, u64>(0)?, r.get::<_, String>(1)?)),
                 )?
-                .collect::<rusqlite::Result<Vec<_>>>()
+                .collect::<rusqlite::Result<Vec<_>>>()?)
         };
+        let mut words = expression.is_some();
         let mut found = find(&expression)?;
         // `stem`: the prefix fallback only when the stemmed query found
         // nothing (#9390 F2).
@@ -1555,6 +1562,15 @@ impl Days {
         {
             found = find(&Some(prefix))?;
         }
+        // `day_lines` (the voice's `LAMP_MEMORY_DAY_LINES_NO_WORD`): a day
+        // or span asked with words none of its lines share gives that
+        // span's lines, by the no-word query of the same `person` (and the
+        // same guest rule): never another person's.
+        if found.is_empty() && wider.day_lines && words && day.is_some() {
+            found = find(&None)?;
+            words = false;
+        }
+        let by_match = self.rank_match_first && words;
         let mut more = found.len() > limit;
         let records: Vec<Record> = if by_match {
             let pool = found
