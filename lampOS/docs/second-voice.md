@@ -10029,15 +10029,40 @@ its sound and by what the speech to text wrote
   word before allowed (0.1 or more); or they open with **a vowel-only word
   and the name** (0.5 or more); or **a second read of the wake segment
   alone** opens in either of those ways (0.3 to under 0.999).
-- Never when either read opens with "OK Lamp". A hearing of 0.9 to under
-  0.999 that passes none of these is no longer a call.
+- A hearing of 0.9 to under 0.999 that passes none of these is no longer a
+  call.
+
+The first row that holds decides, and only the last waits for the second
+read:
+
+| The line's own read | Hearing | Waits for the second read? |
+|---|---|---|
+| opens with "OK Lamp" | any | no: never a call |
+| opens with the call, or a vowel-only word and the name | at its bar or over | no: a call at once |
+| anything else | 0.999 or over (sure) | no: a call at once |
+| anything else | 0.3 to under 0.999 | yes: the second read decides, and "OK Lamp" there is no call |
+
+So the second read's "OK Lamp" overrules neither a sure hearing nor a line
+whose own words open with the call. On lamp-dbda's 800 plays of 8 Dec it
+said "OK Lamp" for 0 of the 297 lines whose own read opened with the call,
+and for 1 of the 120 sure hearings, a real call; the line's own read said it
+for 71 of the 82 "OK Lamp" plays (the first builder's ruling on #9732).
 
 The wake segment is 1.4 s before to 0.45 s after the first step at 0.3. It
 is cut only from the sound of the turn in hand, which the worker is already
 sending to the same speech to text, and goes on a stream of its own as soon
-as its sound is whole; nothing else of the room is sent. The line waits for
-that read at most 3.0 s from when it was sent; late or failed, the line is
-ruled without it, and the journal counts it. The three openings "Hey Lamp",
+as its sound is whole; nothing else of the room is sent. A line the second
+read decides waits for it at most 3.0 s from when it was sent; late or
+failed, the line is ruled without it, and the journal counts it. Every
+other line is ruled when its words are final, with no wait, whether a
+second read was sent for it or not.
+
+Each second read belongs to its turn. The turn's end, a stop, a mute, a
+privacy change and the voice's own end each end it: from then on not one
+more block of the turn's sound is sent, whether the read's stream was still
+opening or its queue was full, and a result that comes afterwards counts
+for nothing. While the microphone or the camera is not allowed, no sound is
+kept for a second read at all. The three openings "Hey Lamp",
 "Hi Lamp" and "Hello Lamp" are added to the speech to text's key terms.
 
 Defaults (`LAMP_NAME_WORDS_BARS`, six bars `sure,line,vowel,segment,greeting,short`,
