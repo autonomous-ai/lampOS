@@ -7849,11 +7849,15 @@ the same code for both writers.
   heard whole, was answered "I can't watch a price": `make_skill` was offered
   and never called, since nothing told the model a watch is a skill. With
   `LAMP_SKILL_RECURRING_TOLD` on, `make_skill`'s `request` says so beside the
-  repeat (`skill_recurring::REQUEST_TOLD`, 190 bytes, so the product's
+  repeat (`skill_recurring::REQUEST_TOLD`, 193 bytes, so the product's
   parameters stay within 3,750): the lamp acting when a web value passes a
-  mark is a skill, not a reminder or a read now. The model judges the
-  meaning; nothing matches the person's words, so "how much is Bitcoin
-  now?" stays a read. Off, as before.
+  mark ("tell me if BTC drops under 90k") is a skill: call `make_skill`,
+  never say it can't (#8079's quality rows, 7 Dec: n5 on lamp-b028 and
+  fire2 on lamp-9adf, heard whole, were still answered "I can't watch a
+  price for you"); the reminders' and the read's own words say it is never
+  a reminder or a read now. The model judges the meaning; nothing matches
+  the person's words (the Lead, 7 Dec 19:4x: no word list), so "how much is
+  Bitcoin now?" stays a read. Off, as before.
   **A watch on outside data is a clock task, never a reminder (#8079).**
   On lamp-9adf (20 Nov) "Lamp, if Bitcoin goes under ninety thousand
   dollars, tell me right away." was put on a topic `price/bitcoin` the lamp
