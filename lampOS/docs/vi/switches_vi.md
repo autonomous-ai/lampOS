@@ -80,4 +80,8 @@ gì. Dòng nhật ký của mỗi lần nghe ghi tầng đã mở hoặc lý do 
 đầu tiên trên bản ghi lamp-dbda ngày 8/12, chưa phải chạy thật): 344 trên
 400 lời gọi so với 326; 24 câu không phải lời gọi bị mở so với 22.
 
+`LAMP_NAME_WORDS` và `LAMP_NAME_QUIET` tắt cho đến khi có số liệu trên chính
+chiếc đèn của người xây đầu tiên (#9697); sau đó được bật theo quy trình thông
+thường: một pull request trên một chuyến tàu, cổng kiểm tra, rồi promote.
+
 Chi tiết: [danh mục tiếng Anh](../switches.md), [second-voice.md](../second-voice.md).
