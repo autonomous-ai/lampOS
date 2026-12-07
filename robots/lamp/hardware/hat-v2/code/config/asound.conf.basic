@@ -1,0 +1,16 @@
+# /etc/asound.conf — HAT v2 bản basic (USB DAC TTUM5686 onboard + USB mic)
+# CHƯA TEST TRÊN BOARD (board test là bản ReSpeaker). Cần:
+#   1. lsusb / cat /proc/asound/cards lấy VID:PID của DAC và mic
+#   2. sửa 90-lamp-audio.rules để đặt id cố định "lamp_dac" và "lamp_mic"
+
+# Loa: USB DAC → TPA3138. DAC có mixer phần cứng → amixer -c lamp_dac sset <PCM/Speaker> 70%
+pcm.lamp_speaker { type plug slave.pcm { type hw card lamp_dac device 0 } }
+ctl.lamp_speaker { type hw card lamp_dac }
+
+# Mic cảm biến: mic analog cắm CN1 → chân MIC của DAC
+pcm.lamp_micro1 { type plug slave.pcm { type hw card lamp_dac device 0 } route_policy average }
+ctl.lamp_micro1 { type hw card lamp_dac }
+
+# Mic voice: USB mic (hub port 2)
+pcm.lamp_micro2 { type plug slave.pcm { type hw card lamp_mic device 0 } }
+ctl.lamp_micro2 { type hw card lamp_mic }

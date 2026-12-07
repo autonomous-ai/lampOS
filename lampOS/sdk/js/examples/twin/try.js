@@ -27,7 +27,7 @@
 // 127.0.0.1 only: only this program reaches it. The page is on this computer only and needs no key, unless you add --lan (a phone on your
 // network): then it is the one thing on the network, and it answers only with the token in its URL (printed once). The camera and the microphone are OFF unless you give --camera /
 // --microphone (the host's, opened by lamp-sim only while the lamp's own mark is on): then the lamp has the grant
-// and the page can show the room to anyone on your network who has the link, over plain HTTP. Without them the
+// and the page can show the room, over plain HTTP, to anyone on your network who has the link when the page is served on the LAN (`--lan`); on 127.0.0.1 only this computer sees it. Without them the
 // lamp has neither grant, so no picture of the room is ever on the page. It is the SDK, unchanged: each button is one SDK call, or one
 // `lamp-sim` stimulus (someone arrives, a phrase, a tap, the air), and the log shows the call and the lamp's
 // own answer, a refusal in its words. For a program of your own on the same lamp: LAMPOS_HOME=<folder>/sdk.

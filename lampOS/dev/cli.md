@@ -28,6 +28,18 @@ It prints:
 lm 0.1.43 (lampos-kit)
 ```
 
+## `hello` · The first thing to run (0.1.53)
+
+Finds the lamp on this network and has it nod once. The lamp needs **Connect SDK** on in its app.
+
+```sh
+lm hello
+```
+
+It looks along the network this computer is on (its own subnet, a /22 at most) for a lamp's bridge on
+port 8765. With several lamps there, none moves: it lists them, and you name yours, `lm hello lamp-1a2b`.
+`start.sh` beside this page installs the kit and runs it, one command from nothing.
+
 ## `find` · Find your lamp
 
 Looks up the name on the lamp's label and checks that its bridge answers. With no name, it uses

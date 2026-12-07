@@ -816,9 +816,10 @@ tests that pin it: `setup/tests/it/keys.rs`
 
 ## The lamp's agent (#8735, built)
 
-With `LAMP_OWN_KEYS=on`, the lamp's agent (OpenClaw or Hermes) chats with
-the person's own model too, through lamp-cloud's forwarder
-(docs/cloud.md, "The person's own model"):
+With `LAMP_OWN_KEYS=on`, the lamp's agent (OpenClaw, Hermes, or Codex
+through `POST /v1/deepseek/responses`, made a chat first) chats with the
+person's own model too, through lamp-cloud's forwarder (docs/cloud.md,
+"The person's own model" and "Codex"):
 
 - **The same model as the voice:** the first kept model key in
   `lamp_msgs::own_model::PRECEDENCE`, the one order the keys helper, the

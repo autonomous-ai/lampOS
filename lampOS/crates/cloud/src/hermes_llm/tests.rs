@@ -1176,3 +1176,387 @@ async fn fast_intent_respects_own_routes_and_reapplies_on_auth_fallback() {
         }
     }
 }
+
+fn responses_ask(body: &str) -> Vec<u8> {
+    format!(
+        "POST {RESPONSES_PATH} HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {TOKEN}\r\n\
+         Content-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    )
+    .into_bytes()
+}
+
+const CODEX_ASKED: &str = r#"{"model":"deepseek-flash","stream":true,"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"say hi"}]}],"tools":[],"tool_choice":"auto","reasoning":{"summary":"auto"},"store":false}"#;
+
+/// Codex's Responses request goes to the relay's chat, with the key, and the
+/// chat's stream comes back as Responses events.
+#[tokio::test]
+async fn a_responses_request_goes_to_the_relays_chat_and_streams_back_as_events() {
+    let sse = "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\n\
+               data: {\"choices\":[],\"usage\":{\"prompt_tokens\":5,\"completion_tokens\":1,\"total_tokens\":6}}\n\n\
+               data: [DONE]\n\n";
+    let (base, seen) = relay(sse, "text/event-stream").await;
+    let address = forwarder(&base).await;
+    let (status, head, answer) = ask(address, &responses_ask(CODEX_ASKED)).await;
+    assert_eq!(status, 200);
+    assert!(head.contains("Content-Type: text/event-stream"));
+    let answer = String::from_utf8(answer).unwrap();
+    for kind in [
+        "response.created",
+        "response.output_text.delta",
+        "response.output_item.done",
+        "response.completed",
+    ] {
+        assert!(
+            answer.contains(&format!("event: {kind}\n")),
+            "{kind}: {answer}"
+        );
+    }
+    assert!(answer.contains("\"input_tokens\":5"));
+    let upstream = String::from_utf8(seen.await.unwrap()).unwrap();
+    assert!(upstream.starts_with("POST /api/v1/ai/v1/deepseek/chat/completions HTTP/1.1\r\n"));
+    assert!(
+        upstream
+            .to_ascii_lowercase()
+            .contains(&format!("authorization: bearer {KEY}"))
+    );
+    let sent: Value = serde_json::from_str(upstream.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+    assert_eq!(
+        sent["messages"],
+        serde_json::json!([{"role":"user","content":"say hi"}])
+    );
+    assert_eq!(sent["stream"], true);
+}
+
+/// The person's own model takes a Responses request as it takes a chat;
+/// its refusal (not 401 or 403) passes back as it is, untranslated.
+#[tokio::test]
+async fn a_responses_request_takes_the_own_route_and_an_upstream_error_passes() {
+    let own = tempfile::tempdir().unwrap();
+    let refused = r#"{"error":{"message":"rate limited","type":"rate_limit_exceeded"}}"#;
+    let (url, mut asked) = endpoint(vec![(429, refused)]).await;
+    keep_compatible(own.path(), &url, "their-model-1", "tools");
+    let address = own_forwarder("http://127.0.0.1:9/none", own.path(), None).await;
+    let (status, head, answer) = ask(address, &responses_ask(CODEX_ASKED)).await;
+    assert_eq!((status, answer.as_slice()), (429, refused.as_bytes()));
+    assert!(head.contains("Content-Type: application/json"));
+    let upstream = asked.recv().await.unwrap();
+    assert!(upstream.starts_with("POST /v1/chat/completions HTTP/1.1\r\n"));
+    let sent: Value = serde_json::from_str(upstream.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+    assert_eq!(sent["model"], "their-model-1");
+    assert!(sent["messages"].is_array() && sent.get("input").is_none());
+}
+
+/// Codex itself (`codex exec`, 0.165, on `PATH`) through the forwarder to a
+/// stand-in chat model: a tool call it runs, then its answer. Run by hand
+/// (`--ignored`): it needs Codex installed, and no real model is asked.
+#[tokio::test]
+#[ignore]
+async fn codex_exec_runs_a_tool_turn_through_the_forwarder() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let model = listener.local_addr().unwrap();
+    let (took, mut taken) = tokio::sync::mpsc::unbounded_channel::<String>();
+    tokio::spawn(async move {
+        loop {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut bytes = Vec::new();
+            let mut chunk = [0u8; 65536];
+            let end = loop {
+                if let Some(end) = find_head_end(&bytes) {
+                    break end;
+                }
+                let read = stream.read(&mut chunk).await.unwrap();
+                bytes.extend_from_slice(&chunk[..read]);
+            };
+            let head = String::from_utf8_lossy(&bytes[..end]).to_ascii_lowercase();
+            let length: usize = head
+                .lines()
+                .find_map(|line| line.strip_prefix("content-length:"))
+                .map_or(0, |value| value.trim().parse().unwrap());
+            while bytes.len() < end + 4 + length {
+                let read = stream.read(&mut chunk).await.unwrap();
+                bytes.extend_from_slice(&chunk[..read]);
+            }
+            let body = String::from_utf8_lossy(&bytes[end + 4..]).into_owned();
+            let sse = if body.contains("tool_call_id") {
+                "data: {\"choices\":[{\"delta\":{\"content\":\"done: \"}}]}\n\n\
+                 data: {\"choices\":[{\"delta\":{\"content\":\"the command ran\"},\"finish_reason\":\"stop\"}]}\n\n\
+                 data: {\"choices\":[],\"usage\":{\"prompt_tokens\":40,\"completion_tokens\":4,\"total_tokens\":44}}\n\n\
+                 data: [DONE]\n\n"
+            } else {
+                "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"Run it.\"}}]}\n\n\
+                 data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_e2e\",\"type\":\"function\",\"function\":{\"name\":\"exec_command\",\"arguments\":\"{\\\"cmd\\\":\"}}]}}]}\n\n\
+                 data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\\\"echo lamp-e2e-$((40+2))\\\"}\"}}]},\"finish_reason\":\"tool_calls\"}]}\n\n\
+                 data: [DONE]\n\n"
+            };
+            let _ = took.send(body);
+            let head =
+                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n";
+            stream.write_all(head.as_bytes()).await.unwrap();
+            stream.write_all(sse.as_bytes()).await.unwrap();
+        }
+    });
+    let address = forwarder(&format!("http://{model}/v1")).await;
+    let home = tempfile::tempdir().unwrap();
+    std::fs::write(
+        home.path().join("config.toml"),
+        format!(
+            "model = \"deepseek-flash\"\nmodel_provider = \"lampos\"\n\
+             [model_providers.lampos]\nname = \"lampos\"\n\
+             base_url = \"http://{address}/v1/deepseek\"\nwire_api = \"responses\"\n\
+             env_key = \"LAMP_HERMES_TOKEN\"\nrequest_max_retries = 0\nstream_max_retries = 0\n"
+        ),
+    )
+    .unwrap();
+    let work = home.path().to_path_buf();
+    let ran = tokio::task::spawn_blocking(move || {
+        std::process::Command::new("codex")
+            .args(["exec", "--skip-git-repo-check", "-C"])
+            .arg(&work)
+            .arg("Run the command, then say what happened.")
+            .env("CODEX_HOME", &work)
+            .env("LAMP_HERMES_TOKEN", TOKEN)
+            .stdin(std::process::Stdio::null())
+            .output()
+            .unwrap()
+    });
+    let ran = tokio::time::timeout(Duration::from_secs(120), ran)
+        .await
+        .unwrap()
+        .unwrap();
+    let said = String::from_utf8_lossy(&ran.stdout);
+    let logged = String::from_utf8_lossy(&ran.stderr);
+    assert!(ran.status.success(), "{said}\n{logged}");
+    assert!(said.contains("done: the command ran"), "{said}\n{logged}");
+    let first = taken.recv().await.unwrap();
+    assert!(first.contains("\"exec_command\"") && !first.contains("\"input\""));
+    let second = taken.recv().await.unwrap();
+    assert!(
+        second.contains("lamp-e2e-42"),
+        "the command's output: {second}"
+    );
+    assert!(second.contains("\"reasoning_content\":\"Run it.\""));
+}
+
+/// The person's key refused (401) on a Responses request: the relay takes
+/// the same chat, and its answer comes back as Responses events.
+#[tokio::test]
+async fn a_responses_request_refused_by_the_own_key_goes_to_the_relay() {
+    let own = tempfile::tempdir().unwrap();
+    let (url, mut asked) = endpoint(vec![(401, r#"{"error":"bad key"}"#)]).await;
+    let sse = "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\ndata: [DONE]\n\n";
+    let (relay_base, seen) = relay(sse, "text/event-stream").await;
+    keep_compatible(own.path(), &url, "their-model-1", "tools");
+    let address = own_forwarder(&relay_base, own.path(), None).await;
+    let (status, head, answer) = ask(address, &responses_ask(CODEX_ASKED)).await;
+    assert_eq!(status, 200);
+    assert!(head.contains("Content-Type: text/event-stream"));
+    assert!(
+        String::from_utf8(answer)
+            .unwrap()
+            .contains("event: response.completed\n")
+    );
+    let first = asked.recv().await.unwrap();
+    assert!(
+        first.contains("\"their-model-1\""),
+        "the person's model first"
+    );
+    let upstream = String::from_utf8(seen.await.unwrap()).unwrap();
+    assert!(upstream.starts_with("POST /api/v1/ai/v1/deepseek/chat/completions HTTP/1.1\r\n"));
+    assert!(
+        upstream
+            .to_ascii_lowercase()
+            .contains(&format!("authorization: bearer {KEY}"))
+    );
+    let sent: Value = serde_json::from_str(upstream.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+    assert_eq!(sent["model"], MODEL);
+}
+
+#[tokio::test]
+async fn claude_codes_messages_go_as_a_chat_and_stream_back_as_anthropics() {
+    let sse = "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n";
+    let (base, seen) = relay(sse, "text/event-stream").await;
+    let address = forwarder(&base).await;
+    let body = r#"{"model":"claude-sonnet-4-5","max_tokens":32000,"stream":true,"messages":[{"role":"user","content":"say hi"}]}"#;
+    // Claude Code's `ANTHROPIC_API_KEY` comes as `x-api-key`.
+    let raw = format!(
+        "POST {MESSAGES_PATH}?beta=true HTTP/1.1\r\nx-api-key: {TOKEN}\r\n\
+         anthropic-version: 2023-06-01\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    let (status, head, answer) = ask(address, raw.as_bytes()).await;
+    assert_eq!(status, 200);
+    assert!(head.contains("Content-Type: text/event-stream"));
+    let answer = String::from_utf8(answer).unwrap();
+    assert!(answer.starts_with("event: message_start\n"), "{answer}");
+    assert!(answer.contains(r#""model":"claude-sonnet-4-5""#));
+    assert!(
+        answer.contains(r#"{"text":"hi","type":"text_delta"}"#),
+        "{answer}"
+    );
+    assert!(answer.ends_with("event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"));
+    let upstream = String::from_utf8(seen.await.unwrap()).unwrap();
+    assert!(upstream.starts_with("POST /api/v1/ai/v1/deepseek/chat/completions HTTP/1.1\r\n"));
+    assert!(!upstream.contains(TOKEN));
+    let sent: Value =
+        serde_json::from_str(&upstream[find_head_end(upstream.as_bytes()).unwrap() + 4..]).unwrap();
+    assert_eq!(sent["model"], MODEL);
+    assert_eq!(
+        sent["messages"],
+        serde_json::json!([{"role": "user", "content": "say hi"}])
+    );
+}
+
+#[tokio::test]
+async fn count_tokens_is_answered_here_and_a_wrong_x_api_key_is_refused() {
+    let address = forwarder("http://127.0.0.1:9/none").await;
+    let body = r#"{"model":"claude-sonnet-4-5","messages":[{"role":"user","content":"hi"}]}"#;
+    let raw = |key: &str| {
+        format!(
+            "POST {COUNT_PATH} HTTP/1.1\r\nx-api-key: {key}\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        )
+    };
+    let (status, _, answer) = ask(address, raw(TOKEN).as_bytes()).await;
+    assert_eq!(
+        (status, answer.as_slice()),
+        (200, &br#"{"input_tokens":8}"#[..])
+    );
+    assert_eq!(ask(address, raw("wrong").as_bytes()).await.0, 401);
+}
+
+/// Claude Code's Messages request, not streamed, on `x-api-key`.
+fn messages_asked() -> Vec<u8> {
+    let body = r#"{"model":"claude-haiku-4-5","max_tokens":64,"messages":[{"role":"user","content":"hi"}]}"#;
+    format!(
+        "POST {MESSAGES_PATH} HTTP/1.1\r\nx-api-key: {TOKEN}\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    )
+    .into_bytes()
+}
+
+/// A Messages request takes the chat's own route: the person's model with
+/// their key and `model` made theirs, its JSON answer made Anthropic's.
+#[tokio::test]
+async fn claude_codes_messages_go_to_the_own_model_as_a_chat_does() {
+    let own = tempfile::tempdir().unwrap();
+    let said = r#"{"choices":[{"message":{"role":"assistant","content":"hello"},"finish_reason":"stop"}]}"#;
+    let (url, mut asked) = endpoint(vec![(200, said)]).await;
+    keep_compatible(own.path(), &url, "their-model-1", "tools");
+    let address = own_forwarder("http://127.0.0.1:9/none", own.path(), None).await;
+    let (status, _, answer) = ask(address, &messages_asked()).await;
+    assert_eq!(status, 200);
+    let answer: Value = serde_json::from_slice(&answer).unwrap();
+    assert_eq!(
+        (
+            &answer["model"],
+            &answer["content"][0]["text"],
+            &answer["stop_reason"]
+        ),
+        (
+            &Value::from("claude-haiku-4-5"),
+            &Value::from("hello"),
+            &Value::from("end_turn")
+        )
+    );
+    let upstream = asked.recv().await.unwrap();
+    assert!(upstream.starts_with("POST /v1/chat/completions HTTP/1.1\r\n"));
+    assert!(
+        upstream
+            .to_ascii_lowercase()
+            .contains(&format!("authorization: bearer {OWN_KEY}"))
+    );
+    let sent: Value = serde_json::from_str(upstream.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+    assert_eq!(sent["model"], "their-model-1");
+    assert_eq!(
+        sent["messages"],
+        serde_json::json!([{"role": "user", "content": "hi"}])
+    );
+}
+
+/// The person's key refused (403): the Messages request goes to the relay,
+/// as the chat would.
+#[tokio::test]
+async fn claude_codes_messages_fall_back_to_the_relay_on_a_refused_own_key() {
+    let own = tempfile::tempdir().unwrap();
+    let (url, mut asked) = endpoint(vec![(403, r#"{"error":"bad key"}"#)]).await;
+    let finished = r#"{"choices":[{"message":{"content":"hi"},"finish_reason":"stop"}],"usage":{"prompt_tokens":100,"completion_tokens":5}}"#;
+    let (relay_base, mut relayed) = endpoint(vec![(200, finished)]).await;
+    keep_compatible(own.path(), &url, "their-model-1", "tools");
+    let address = own_forwarder(&relay_base, own.path(), None).await;
+    let (status, _, answer) = ask(address, &messages_asked()).await;
+    assert_eq!(status, 200);
+    let answer: Value = serde_json::from_slice(&answer).unwrap();
+    assert_eq!(answer["type"], "message");
+    assert_eq!(answer["usage"]["output_tokens"], 5);
+    assert!(
+        asked.recv().await.is_some(),
+        "the person's model was asked first"
+    );
+    let upstream = relayed.recv().await.unwrap();
+    assert!(
+        upstream
+            .to_ascii_lowercase()
+            .contains(&format!("authorization: bearer {KEY}"))
+    );
+    let sent: Value = serde_json::from_str(upstream.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+    assert_eq!(sent["model"], MODEL);
+}
+
+/// The token in either header is enough, whichever comes first and
+/// whatever the other holds (a stray `ANTHROPIC_API_KEY` beside it).
+#[tokio::test]
+async fn either_token_header_holding_the_token_is_enough() {
+    let address = forwarder("http://127.0.0.1:9/none").await;
+    let body = r#"{"messages":[]}"#;
+    for headers in [
+        format!("x-api-key: sk-ant-stray\r\nAuthorization: Bearer {TOKEN}\r\n"),
+        format!("Authorization: Bearer {TOKEN}\r\nx-api-key: sk-ant-stray\r\n"),
+        format!("Authorization: Bearer wrong\r\nx-api-key: {TOKEN}\r\n"),
+        format!("x-api-key: {TOKEN}\r\nAuthorization: Bearer wrong\r\n"),
+    ] {
+        let raw = format!(
+            "POST {COUNT_PATH} HTTP/1.1\r\n{headers}Content-Length: {}\r\n\r\n{body}",
+            body.len()
+        );
+        assert_eq!(ask(address, raw.as_bytes()).await.0, 200, "{headers}");
+    }
+    let raw = format!(
+        "POST {COUNT_PATH} HTTP/1.1\r\nx-api-key: wrong\r\nAuthorization: Bearer wrong\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    assert_eq!(ask(address, raw.as_bytes()).await.0, 401);
+}
+
+/// An upstream stream cut on the way reaches Claude Code as an `error`
+/// event, never as a finished turn.
+#[tokio::test]
+async fn a_messages_stream_cut_upstream_is_an_error_event() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let up = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let mut bytes = vec![0u8; 65536];
+        let _ = stream.read(&mut bytes).await.unwrap();
+        let piece = "data: {\"choices\":[{\"delta\":{\"content\":\"Hal\"}}]}\n\n";
+        let cut = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n{:x}\r\n{piece}\r\n",
+            piece.len()
+        );
+        stream.write_all(cut.as_bytes()).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        // Dropped with no closing chunk: cut.
+    });
+    let address = forwarder(&format!("http://{up}/v1/deepseek")).await;
+    let body = r#"{"model":"claude-sonnet-4-5","max_tokens":10,"stream":true,"messages":[{"role":"user","content":"hi"}]}"#;
+    let raw = format!(
+        "POST {MESSAGES_PATH} HTTP/1.1\r\nx-api-key: {TOKEN}\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    let (status, _, answer) = ask(address, raw.as_bytes()).await;
+    let answer = String::from_utf8(answer).unwrap();
+    assert_eq!(status, 200);
+    assert!(answer.contains(r#""text":"Hal""#), "{answer}");
+    assert!(answer.contains("event: error\n"), "{answer}");
+    assert!(!answer.contains("message_stop"), "{answer}");
+}

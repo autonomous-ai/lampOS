@@ -195,6 +195,15 @@ starts the voice with a dummy key and an address that never resolves, and it sta
 spoken turn needs the real key and a browser microphone: not tried.
 Multi-arch (`linux/amd64`, `linux/arm64`), each built natively. Not run on macOS by its author.
 
+### The panel and the reach map
+The virtual lamp's page reads the same reach map its body does (the run folder's `reach-map.json`, given to the page as `--reach-map`). Each Joints row
+says the map's "allowed here" beside the body's "the lamp reaches": the pitch at this arm, the shoulder and the elbow at this head, and the yaw and the roll
+from a version 2 map's turn runs. "Allowed here" is the map's range cut to the reach the body enforces for the page (`get body`), and the green band and the red shading are
+drawn from that same range, so a pitch the map stops short of the slider's end is shown, not only clipped.
+A folded lamp is outside the map, on a real lamp as here: the map's lamp has its head resting on its arm when folded. So at the fold (the lamp's rest,
+before a nod stands it) the arm and pitch rows say "outside the map here (as the folded rest is): a move toward the map goes", and the yaw and roll rows
+say "free here": the map judges a turn only with the arm up. A version 1 map never judges a turn, so those rows say "not in the map: free". Where the map's range and the body's reach do not meet, the row says so and the slider is still held to the map's range.
+
 How far the head goes in the container is how far it goes on a product lamp. The container's body has the virtual lamp's own reach map and
 the app's reach (`get body` says `app_reach: true`), so a far move is clamped, not refused, and its `done` says `clamped:true` with where the head got to.
 Measured in the container (2 Dec, image `lampos-virtual:try` at d1abb79a30, the body leased and stood by a nod):

@@ -29,7 +29,7 @@
 
 mod follow;
 mod http;
-mod runs;
+pub(crate) mod runs;
 
 /// A scripted Hermes API server for tests, here and (feature `test-fake`)
 /// in lamp-tasks' tests of its direct path against this adapter.

@@ -10,6 +10,9 @@ publish.workspace = true
 # loopback, std only) behind the same trait.
 
 [dependencies]
+# A Codex or Claude Code run's process group stopped (`process`): the rustix
+# lamp-tasks already builds.
+rustix = { version = "1", features = ["process"] }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
