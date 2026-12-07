@@ -9389,6 +9389,67 @@ model proposed per kind. `LAMP_MEMORY_NIGHTLY_PATTERNS` and
 `LAMP_MEMORY_NIGHTLY_FEELINGS` are read as the voice reads them. Counts
 only: never the character, a key, a URL or what the model said.
 
+**A past day, on the lamp's own memory.** `lamp-voice probe-tools
+PROVIDER_CONFIG SECOND_CONFIG --nightly --socket PATH --person ID [--day
+YYYY-MM-DD] [--chapters --week MONDAY]` (at least `--day` or the week)
+runs the voice's own night (`nightly::Night`: its prepare, prompt, relay
+call, apply and bounds) against the lamp-memory already listening on
+`--socket` (the lamp's, `LAMP_MEMORY_SOCKET`), for a known person's past
+day: their day is noted and the night's clock set to the next day's 03:30
+local (the lamp's zone), quiet with the slide open, so the pass runs as it
+would have that night, past the voice's three days back. With `--chapters
+--week MONDAY` it then makes that week's chapter as on the first night
+after it (that Monday 03:30 a week on), from the nightly items already
+kept; run the week's days first. One line a look: Days' accepted and
+dropped counts per kind and reasons, or the chapter kept or not, with the
+job ids it prepared (`n12`, `w3`), then `ended NoWork`; never a word of
+the day. Days keeps its own clock, so it still refuses a day after today
+or a week not yet over, and what it keeps is dated as now. Without these
+options the probe runs the made-up day as above. A kit on the lamp:
+
+```
+lamp-voice probe-tools PROVIDER_CONFIG SECOND_CONFIG --nightly \
+  --socket /tmp/probe-memory/memory.sock --person p-0123456789abcdef \
+  --day 2026-11-25 --chapters --week 2026-11-23
+```
+
+**The observation pass over a past day.** `lamp-voice probe-tools
+PROVIDER_CONFIG SECOND_CONFIG --observe --socket PATH --person ID --day
+YYYY-MM-DD` runs the voice's per-conversation observation pass
+(`LAMP_MEMORY_OBSERVE`, memory.md "Kept without being asked") over a known
+person's exchanges of that local day, against the lamp-memory already
+listening on `--socket`. It reads the person's exchanges (`exchanges_after`,
+their scope only: the room is never read or observed), and cuts them into
+conversations by the writer's own rule: one ends after
+`remember::CONVERSATION_IDLE` (45 s) without an exchange, or at
+`SOURCE_IDS` (64). Each is ended in the memory (`conversation_end`, named
+`probe-observe-<day>-c<n>`, `submit` false) and its frozen job is run
+through `remember::observe_job`, the one function the voice's observation
+thread runs too: the job input, the model through
+`second_provider::worker::memory_observer` (the route's own relay or
+DeepSeek), `observations_for_memory`, the voice's checks, and
+`tidy_apply`. The pass's clock is the conversation's last exchange. It
+reads the switches the voice reads (`LAMP_MEMORY_EVENTS`,
+`LAMP_MEMORY_PERSONAL_NEEDS_FACE`, `LAMP_MEMORY_REPLACES`,
+`LAMP_MEMORY_KEEP_HEARD`); with `LAMP_MEMORY_OBSERVE` or `LAMP_MEMORY_DAYS`
+not `on` it prints `observe off` and does nothing. What only the live
+voice has is not given: the running note, the kept things a session was
+shown (so nothing is retired), and the exchanges seen spoken by the person
+(so a name of theirs is not kept). One line a conversation, counts only:
+`observe day=2026-11-25 conv=1 lines=3 made=2 kept=1`, or `made=0 kept=0
+job=none` when the memory gave no job (already passed under that name,
+forgotten, or refused). The memory keeps its own clock, so what it keeps is
+dated as now. What it keeps is written into the memory on `--socket`, so
+a kit points it at a scratch lamp-memory, never at a person's real one. A
+kit on the lamp, against a scratch memory:
+
+```
+LAMP_MEMORY_DAYS=on LAMP_MEMORY_OBSERVE=on \
+lamp-voice probe-tools PROVIDER_CONFIG SECOND_CONFIG --observe \
+  --socket /tmp/probe-memory/memory.sock --person p-0123456789abcdef \
+  --day 2026-11-25
+```
+
 ### Which function each follow-up line calls (`probe-tools`)
 
 `lamp-voice probe-tools PROVIDER_CONFIG SECOND_CONFIG [RUNS]` (1 to 20, 3 by
