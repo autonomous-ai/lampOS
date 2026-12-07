@@ -23,14 +23,15 @@ fn rest() -> Light {
     }
 }
 
-/// The claim that holds the ring now.
+/// At most this many askers are kept at once (lamp-voice `ring_requests.rs` `MOST_SOURCES`).
+const MOST_SOURCES: usize = 16;
+
+/// One asker's claim: each asker (`claim.source`) has one, its newest, as lamp-voice's ring keeps them (`ring_requests.rs`).
 struct Held {
     request: LightRequest,
-    /// When the light was first drawn, on the monotonic clock: a pattern's
-    /// cycles count from here, and a renewal of the same light keeps it
-    /// (`lamp-voice`'s ring does the same, ring_light.rs: "a renewal keeps that").
-    since_us: u64,
-    /// When this asker's claim began, on the monotonic clock: kept while the same asker renews it without a gap.
+    /// The order the claim was taken in: the newest of equal priority is shown, and a renewal keeps its place.
+    order: u64,
+    /// When this claim began, on the monotonic clock: kept while it is renewed without a gap.
     began_us: u64,
     /// Sent before a person's light read in the same look: it gives way as if it had come first.
     before_person: bool,
@@ -41,6 +42,15 @@ struct Held {
 fn given_way(held: &Held, person_at_us: Option<u64>) -> bool {
     held.request.claim.priority < Priority::Person
         && (held.before_person || person_at_us.is_some_and(|at| held.began_us < at))
+}
+
+/// The pattern's light as last shown: its cycles count from `since_us`, and a renewal keeps that (`lamp-voice`'s ring does the same,
+/// ring_light.rs); another asker, light or pattern starts afresh.
+struct Moving {
+    source: String,
+    light: Light,
+    pattern: LightPattern,
+    since_us: u64,
 }
 
 pub struct Ring {
@@ -54,7 +64,9 @@ pub struct Ring {
     drawn: Publisher,
     state: Publisher,
     mark_drawn: Publisher,
-    held: Option<Held>,
+    held: Vec<Held>,
+    taken: u64,
+    moving: Option<Moving>,
     shown: Option<Light>,
     last_said_us: u64,
     last_mark_said: std::collections::HashMap<String, u64>,
@@ -84,7 +96,9 @@ impl Ring {
                 &RingMarkDrawn::declaration(),
                 RingMarkDrawn::SOURCE,
             )?,
-            held: None,
+            held: Vec::new(),
+            taken: 0,
+            moving: None,
             shown: None,
             last_said_us: 0,
             last_mark_said: Default::default(),
@@ -95,6 +109,41 @@ impl Ring {
             microphone_marked_us: 0,
             speaker_marked_us: 0,
         })
+    }
+
+    /// Take a request read at `now` (lamp-voice `ring_requests.rs` `take`): it replaces its asker's earlier one; renewed while that one
+    /// still holds it is the same claim, from when it began; with a time already passed it gives the light back.
+    fn take(&mut self, request: LightRequest, clock_id: &str, now: u64, before_person: bool) {
+        if request.check().is_err() || request.claim.clock_id != clock_id {
+            return;
+        }
+        let was = self
+            .held
+            .iter()
+            .position(|held| held.request.claim.source == request.claim.source)
+            .map(|at| self.held.swap_remove(at))
+            .filter(|held| held.request.claim.holds_at(clock_id, now));
+        if !request.claim.holds_at(clock_id, now) {
+            return;
+        }
+        self.held
+            .retain(|held| held.request.claim.holds_at(clock_id, now));
+        if self.held.len() >= MOST_SOURCES {
+            return;
+        }
+        let (began_us, before_person, order) = match was {
+            Some(held) => (held.began_us, held.before_person, held.order),
+            None => {
+                self.taken += 1;
+                (now, before_person, self.taken)
+            }
+        };
+        self.held.push(Held {
+            request,
+            order,
+            began_us,
+            before_person,
+        });
     }
 
     /// One look: take what came, draw, say it. Never waits long.
@@ -114,83 +163,60 @@ impl Ring {
             let Ok(request) = message.parse::<LightRequest>() else {
                 continue;
             };
-            // The higher claim holds; an equal or higher one replaces it. A claim that has given way to the person holds nothing.
-            let person_at_us = self.person_at_us;
-            let beats = self.held.as_ref().is_none_or(|held| {
-                held.request.claim.until_us <= now
-                    || given_way(held, person_at_us)
-                    || request.claim.priority >= held.request.claim.priority
-            });
-            if beats && request.claim.clock_id == clock_id {
-                // The same asker's same light and pattern again is a renewal.
-                let since_us = match &self.held {
-                    Some(held)
-                        if held.request.claim.until_us > now
-                            && held.request.claim.source == request.claim.source
-                            && held.request.light == request.light
-                            && held.request.pattern == request.pattern
-                            && held.request.pixels == request.pixels =>
-                    {
-                        held.since_us
-                    }
-                    _ => now,
-                };
-                // The same asker renewing a claim that still holds keeps when it began and its place before the person.
-                let before_person_now =
-                    person_in_look.is_some_and(|at| message.header.at_unix_ms <= at);
-                let (began_us, before_person) = match &self.held {
-                    Some(held)
-                        if held.request.claim.until_us > now
-                            && held.request.claim.source == request.claim.source =>
-                    {
-                        (held.began_us, held.before_person)
-                    }
-                    _ => (now, before_person_now),
-                };
-                self.held = Some(Held {
-                    request,
-                    since_us,
-                    began_us,
-                    before_person,
-                });
-            }
+            let before_person = person_in_look.is_some_and(|at| message.header.at_unix_ms <= at);
+            self.take(request, clock_id, now, before_person);
         }
-        if self
-            .held
-            .as_ref()
-            .is_some_and(|h| h.request.claim.until_us <= now)
-        {
-            self.held = None;
-        }
-        // The claim shown: the held one unless it has given way to the person's light.
+        self.held
+            .retain(|held| held.request.claim.holds_at(clock_id, now));
+        // The claim shown: the highest priority, the newest of equal ones, of those that have not given way to the person's light.
         let person_at_us = self.person_at_us;
-        let shown = self.held.as_ref().filter(|h| !given_way(h, person_at_us));
+        let shown = self
+            .held
+            .iter()
+            .filter(|held| !given_way(held, person_at_us))
+            .max_by_key(|held| (held.request.claim.priority, held.order))
+            .map(|held| &held.request);
         let light = shown
-            .map(|h| h.request.light.clone())
+            .map(|request| request.light.clone())
             .or_else(|| self.person.clone())
             .unwrap_or_else(rest);
         // The pattern moves a light the asker did not draw pixel by pixel
         // (its `pixels` are "at rest, without a pattern": arbitration.rs).
-        self.pattern = shown
-            .and_then(|h| h.request.pixels.is_none().then_some(h.request.pattern))
-            .flatten()
-            .filter(|_| light.on);
-        self.pixels = match (shown, self.pattern) {
-            (Some(held), Some(pattern)) => {
-                moving(&light, pattern, now.saturating_sub(held.since_us))
-            }
-            (Some(Held { request, .. }), None) if request.pixels.is_some() => {
+        let moving = shown
+            .filter(|request| request.pixels.is_none() && request.light.on)
+            .and_then(|request| {
+                let pattern = request.pattern?;
+                let source = request.claim.source.clone();
+                let since_us = match &self.moving {
+                    Some(was)
+                        if was.source == source
+                            && was.light == request.light
+                            && was.pattern == pattern =>
+                    {
+                        was.since_us
+                    }
+                    _ => now,
+                };
+                Some(Moving {
+                    source,
+                    light: request.light.clone(),
+                    pattern,
+                    since_us,
+                })
+            });
+        self.pattern = moving.as_ref().map(|moving| moving.pattern);
+        self.pixels = match (&moving, shown.and_then(|request| request.pixels.as_ref())) {
+            (Some(m), _) => self::moving(&light, m.pattern, now.saturating_sub(m.since_us)),
+            (None, Some(pixels)) => {
                 let mut all = [[0u8; 3]; PIXELS];
-                for (slot, pixel) in all
-                    .iter_mut()
-                    .zip(request.pixels.clone().unwrap_or_default())
-                {
-                    *slot = pixel;
+                for (slot, pixel) in all.iter_mut().zip(pixels) {
+                    *slot = *pixel;
                 }
                 all
             }
-            _ => [colour_of(&light); PIXELS],
+            (None, None) => [colour_of(&light); PIXELS],
         };
+        self.moving = moving;
         let changed = self.shown.as_ref() != Some(&light);
         if changed || now.saturating_sub(self.last_said_us) >= 1_000_000 {
             self.last_said_us = now;
@@ -638,12 +664,81 @@ mod tests {
         std::thread::sleep(Duration::from_millis(250));
         ring.step(&clock).unwrap();
         assert_eq!(colour_shown(&ring), "blue");
-        // The first asker's next claim, after its own lapsed, is new and is heard.
+        // The first asker's claim still holds, so sending it again is a renewal: it stays given way, whoever held the ring between.
         asker
             .publish_json(4, &claim_of("skill:glow", "red", 5_000, &clock))
             .unwrap();
         ring.step(&clock).unwrap();
+        assert_eq!(colour_shown(&ring), "blue");
+        // Given back (a time already passed), its next claim is new and is heard.
+        asker
+            .publish_json(5, &claim_of("skill:glow", "red", 0, &clock))
+            .unwrap();
+        ring.step(&clock).unwrap();
+        assert_eq!(colour_shown(&ring), "blue");
+        asker
+            .publish_json(6, &claim_of("skill:glow", "red", 5_000, &clock))
+            .unwrap();
+        ring.step(&clock).unwrap();
         assert_eq!(colour_shown(&ring), "red");
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_claim_another_asker_took_over_comes_back_when_that_one_ends() {
+        let (mut ring, mut asker, clock, root) = asked("two-askers");
+        asker
+            .publish_json(1, &claim_of("skill:a", "red", 5_000, &clock))
+            .unwrap();
+        ring.step(&clock).unwrap();
+        asker
+            .publish_json(2, &claim_of("skill:b", "green", 150, &clock))
+            .unwrap();
+        ring.step(&clock).unwrap();
+        assert_eq!(colour_shown(&ring), "green", "the newer claim takes over");
+        // The first one's renewal keeps its place under the newer one.
+        asker
+            .publish_json(3, &claim_of("skill:a", "red", 5_000, &clock))
+            .unwrap();
+        ring.step(&clock).unwrap();
+        assert_eq!(colour_shown(&ring), "green");
+        std::thread::sleep(Duration::from_millis(250));
+        ring.step(&clock).unwrap();
+        assert_eq!(
+            colour_shown(&ring),
+            "red",
+            "and it is back when the other ends"
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_claim_given_way_stays_so_after_another_asker_held_the_ring() {
+        for same_step in [false, true] {
+            let (mut ring, mut asker, mut person, clock, root) =
+                with_person(if same_step { "given-q" } else { "given" });
+            asker
+                .publish_json(1, &claim_of("skill:a", "red", 5_000, &clock))
+                .unwrap();
+            if !same_step {
+                ring.step(&clock).unwrap();
+                pause();
+            }
+            person.publish_json(2, &light("blue", 3)).unwrap();
+            ring.step(&clock).unwrap();
+            std::thread::sleep(Duration::from_millis(20));
+            asker
+                .publish_json(3, &claim_of("skill:b", "green", 150, &clock))
+                .unwrap();
+            ring.step(&clock).unwrap();
+            assert_eq!(colour_shown(&ring), "green");
+            std::thread::sleep(Duration::from_millis(250));
+            asker
+                .publish_json(4, &claim_of("skill:a", "red", 5_000, &clock))
+                .unwrap();
+            ring.step(&clock).unwrap();
+            assert_eq!(colour_shown(&ring), "blue", "same step: {same_step}");
+            let _ = std::fs::remove_dir_all(root);
+        }
     }
 }
