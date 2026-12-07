@@ -45,7 +45,7 @@ jobs:
         include:
           - {os: ubuntu-24.04, python: '3.10', bridge: false}
           - {os: ubuntu-24.04, python: '3.12', bridge: true}
-          - {os: macos-14, python: '3.12', bridge: true}
+          - {os: macos-15, python: '3.12', bridge: true}
     defaults:
       run:
         shell: bash
