@@ -23,8 +23,8 @@ the holder's usual recorded desk level and its built-in microphone at 16 kHz
 mono, plus the lamp's journal read-only. No relay rendering. Audio stays local.
 
 Reuse Builder #4's #9701 runner and bounded supervisor. Its current KR4 corpus
-validator and 65-case selector cannot accept these playlists. The runner owner
-must clear an explicit reply-evaluation profile with bounded sub-blocks. Never
+validator and 65-case selector cannot accept these playlists; #9707 adds the
+explicit reply profile with bounded sub-blocks and needs its own Tests clearance. Never
 mislabel these questions as KR4 side talk or bypass its validation. Its 50-minute
 application and 55-minute supervisor bounds remain per cleared block. The one
 operator command is pending that integration and Tests' current-head read.
@@ -42,6 +42,18 @@ the turn to end. A missing reply is a miss; an unfinished reply at the bound is
 a cutoff. Preserve that first attempt. At the slot's end, stop and leave remaining
 IDs `not_run`; no rushed replay or substitution. A holder stop, unexpected motion
 or lost observer stops the block. Record the reason and restore the lamp.
+
+Treat the separate wake as admission, not a question requiring spoken words.
+Before the block, the holder identifies this build's normal ready cue. Record
+positive observed admission and readiness, whether a spoken acknowledgement or
+a nonverbal cue; silence alone, a tap alone or elapsed time is not success. If
+the wake produces speech, wait for it to finish and readiness within 60 seconds
+of input end. If no admission cue is observed within 30 seconds, retain the failed first attempt and
+skip its remaining inputs. A nonverbal ready cue may admit the next input
+without inventing a spoken reply or speech-onset timestamp. Context and target
+turns still use the spoken-reply bounds above. Manual wake observations need
+the holder's cue note and later journal/audio attribution; they are not proof
+of physical response latency.
 
 ## Freeze the room and test state before playing
 
