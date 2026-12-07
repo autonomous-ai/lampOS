@@ -68,13 +68,16 @@ pub fn chapter_user(input: &Value) -> String {
 /// The nightly summary's system prompt (`LAMP_MEMORY_NIGHTLY_SUMMARY`), its
 /// cap as the job gives it: the owner's larger.
 pub fn summary_system(most_bytes: u64) -> String {
+    // A line break fails the check (`chapters::check`), and bytes run past
+    // words: about seven bytes a word in English.
+    let words = most_bytes / 7;
     format!(
         "You read what a lamp kept about one person, and its last summary of them, and write their summary anew: who this person is now, in plain words, for the lamp to keep in mind. Reply with one JSON object only, no other text.
 
 Rules:
 - Only what the items say: never add a person, place, event or feeling they do not name. Reuse their words.
 - Keep from the last summary only what the items still hold; newer items win.
-- At most {most_bytes} bytes, about the person (\"you\" or their name as the items have it).
+- At most {most_bytes} bytes (about {words} words), one paragraph with no line breaks, about the person (\"you\" or their name as the items have it).
 - Leave out health, medicine, money and other people's private matters.
 - Point at the item ids the summary rests on in \"cites\" (1 to 32).
 - Empty is fine: {{}} when the items hold nothing worth a summary.
@@ -242,6 +245,7 @@ mod tests {
             for rule in [
                 "Only what the items say",
                 &format!("At most {most} bytes"),
+                "no line breaks",
                 "Leave out health, medicine, money",
                 "\"cites\"",
                 "Empty is fine: {}",
