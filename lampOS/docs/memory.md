@@ -730,8 +730,10 @@ Decided behaviour, not a gap (Leo, 9 Nov and 7 Dec; the privacy concern
 dropped, leaks report-only): with the owner away or the camera off, a visitor
 the eyes cannot place is taken as the owner. Their `remember` is kept in the
 owner's scope, and the owner's kept things can be told to them. The rule
-needs no face placed, exactly one enrolled person who is the owner, and
-nobody else saved; a seen unknown face or a guest line still stops it.
+needs no face placed and exactly one enrolled face in the eyes' list, the
+owner's. A person exists only by an enrolled face: a guest's kept things are
+the room's rows marked as a guest's (#8639), not a person, so they do not
+count. A seen unknown face or a guest line still stops it.
 
 **A line of theirs no face was seen speaking, in their conversation going
 on** (`LAMP_CONVERSATION_CARRIES=on`, #4339): with `LAMP_PERSON_SCOPE_SEEN`
