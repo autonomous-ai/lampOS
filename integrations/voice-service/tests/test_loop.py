@@ -787,19 +787,59 @@ class IdentityTest(unittest.IsolatedAsyncioTestCase):
                 out, _ = await collect(ws)
         finally:
             await ts.close()
-        return srv.llm.calls[0][-1]["content"], out[-1]["info"]
+        return srv.llm.calls[0][-2]["content"], out[-1]["info"], srv.llm.calls[0][-1]
 
     async def test_a_new_name_for_the_lamp_skips_memory(self):
-        user, info = await self.turn("No. Now you are Rachel.")
+        user, info, note = await self.turn("No. Now you are Rachel.")
         self.assertEqual(info.get("memory"), "social")
-        self.assertNotIn("sommelier", user)
-        self.assertNotIn("(", user.split("\n", 1)[1])          # no note to read back
+        self.assertEqual(user, "No. Now you are Rachel.")         # the words only: nothing to read back
+        self.assertEqual(note["role"], "system")
+        self.assertIn("use_memory: false", note["content"])
 
     async def test_i_am_your_owner_skips_memory(self):
-        user, info = await self.turn("I am your owner.")
+        user, info, note = await self.turn("I am your owner.")
         self.assertEqual(info.get("memory"), "social")
-        self.assertNotIn("KB", user)
-        self.assertTrue(user.endswith("I am your owner."))
+        self.assertEqual(user, "I am your owner.")
+        self.assertEqual(note["role"], "system")
+
+    async def test_a_short_reply_does_not_see_the_pins(self):
+        srv, mem = make(["Hi."])
+        srv.cfg.memory.prefetch = True
+        srv.short_term.pin("test", "Marketing meeting tomorrow at ten.", "2099-01-01")
+        ts = TestServer(srv.app())
+        await ts.start_server()
+        try:
+            async with aiohttp.ClientSession() as http, http.ws_connect(ts.make_url("/v1/voice")) as ws:
+                await ws.send_str(json.dumps(START))
+                await ws.receive(timeout=5)
+                await ws.send_str(json.dumps({"type": "input.text", "text": "ok"}))
+                out, _ = await collect(ws)
+        finally:
+            await ts.close()
+        sent = srv.llm.calls[0]
+        self.assertNotIn("Marketing meeting", sent[0]["content"])
+        self.assertEqual(sent[-1]["role"], "system")
+        self.assertTrue(out[-1]["info"].get("memory") == "small_talk")
+
+    def test_rule_read_back_is_not_spoken(self):
+        from voice_service.session import META_LINE
+        self.assertTrue(META_LINE.search("I should accept it kindly and use it."))
+        self.assertTrue(META_LINE.search("No tools needed here."))
+        self.assertTrue(META_LINE.search("Looking at the conversation history, I see that earlier I introduced myself."))
+        self.assertFalse(META_LINE.search("From the window you can see the moon tonight."))
+        self.assertFalse(META_LINE.search("Okay, Rachel it is. What do you need?"))
+        self.assertFalse(META_LINE.search("You should try the soup."))
+
+    def test_rules_read_back_are_not_spoken(self):
+        from voice_service.session import reads_rules, rule_grams
+        from voice_service import prompt
+        g, l = rule_grams([prompt.system_message("You are Lamp.", languages.get("en"), {})["content"]])
+        self.assertTrue(reads_rules("Short, plain spoken words.", g, l))
+        self.assertTrue(reads_rules("No lists, no markdown, no emoji.", g, l))
+        self.assertTrue(reads_rules("Never invent tool results.", g, l))
+        self.assertFalse(reads_rules("Anytime. I'm right here.", g, l))
+        self.assertFalse(reads_rules("Owls can turn their heads almost all the way around.", g, l))
+        self.assertFalse(reads_rules("Yes, you are, and I'm here for you.", g, l))
 
     def test_done_timer_claims(self):
         from voice_service.session import claims_timer

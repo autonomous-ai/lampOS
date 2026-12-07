@@ -84,6 +84,33 @@ def strip_tool_markup(buf: str, names=()) -> tuple[str, str, bool]:
     return cut_tool_markup(buf[:len(buf) - keep], names), buf[len(buf) - keep:], False
 
 
+RULE_RUN = 5     # words in a row shared with the rules that make a clause a read-back
+
+
+def _words(text: str) -> list[str]:
+    return re.findall(r"[\w']+", text.lower())
+
+
+def rule_grams(texts: list[str]) -> tuple[set, str]:
+    """Runs of RULE_RUN words in the rules and tool descriptions, and their whole word stream."""
+    grams, streams = set(), []
+    for t in texts:
+        t = re.sub(r"\(for example:[^)]*\)", "", t)      # examples of what to say may be said
+        w = _words(t)
+        grams.update(tuple(w[i:i + RULE_RUN]) for i in range(len(w) - RULE_RUN + 1))
+        streams.append(" ".join(w))
+    return grams, " | ".join(streams)
+
+
+def reads_rules(clause: str, grams: set, stream: str) -> bool:
+    """A clause that copies the rules: a run of RULE_RUN words from them, or the whole clause (4+ words) found in
+    them ("Short, plain spoken words.")."""
+    w = _words(clause)
+    if len(w) >= 4 and f" {' '.join(w)} " in f" {stream} ":
+        return True
+    return any(tuple(w[i:i + RULE_RUN]) in grams for i in range(len(w) - RULE_RUN + 1))
+
+
 CLAIM_TIMER = re.compile(
     r"(\b(timer|alarm)\b[^.?!]{0,20}\b(is|has been|'s)\s+(now\s+)?(set|started)\b"
     r"|\b(i'?ve|i have|i|i'll|i will)\s+(just\s+)?(set|started)\s+(a|an|the|your)\b[^.?!]{0,30}\b(timer|alarm)\b"
@@ -94,6 +121,8 @@ CLAIM_TIMER = re.compile(
 
 
 META_LINE = re.compile(r"^\W*(the user|the person|user)\b|\bI should (now )?(set|call|use|confirm|search|check)\b"
+                       r"|^\W*I should\b|\bno tools? (are |is )?(needed|required)\b"
+                       r"|^\W*(looking at|based on|according to|from) (the|our|this) (conversation|history|context|system)"
                        r"|\b(set_timer|memory_search|get_time|tool call)\b", re.IGNORECASE)
 
 
@@ -235,9 +264,13 @@ class Session:
         self.tools = self.model_tools + self.server_tools
         self.tool_names = tuple(t["function"]["name"] for t in self.tools if t.get("function", {}).get("name"))
         self.messages = [prompt.system_message(start["system_prompt"], lang, self.b.tool_ack)]
+        # The rules and tool descriptions as word runs: a spoken clause that copies them is never said.
+        self.rules_grams, self.rules_lines = rule_grams(
+            [self.messages[0]["content"]] + [t.get("function", {}).get("description") or "" for t in self.tools])
         # The lamp's thread across a restart (thread.rs): this person's recent exchanges, told once at the start.
         st = getattr(server, "short_term", None)
         pinned = st.told(self.user_id) if st else None
+        self.pinned_text = pinned or ""
         if pinned:   # layer 2, in full, after the rules and before the thread note (memory layer 2)
             self.messages[0]["content"] += pinned
         self.short_term_items = len(st.items(self.user_id)) if st else 0
@@ -1027,12 +1060,22 @@ class Session:
                     self.pending_notes = []
                 now = datetime.datetime.now(ZoneInfo(self.tz))
                 today = f"{now:%A} {now.day} {now:%B}"     # no clock time: it made the model correct greetings
-                user = prompt.user_message(words, facts, r.info.get("memory") == "small_talk", today)
+                small = r.info.get("memory") == "small_talk"
+                user = prompt.user_message(words, facts, small, today)
+                note = prompt.turn_note(words, small)
             else:
                 user = {"role": "user", "content": r.words}
+                note = None
             if r.kind != "stop":
                 r.history_msgs.append(user)
-                spoke, acted = await self._rounds(r, self.messages + [user], clause_q)
+                base = self.messages
+                if note and self.pinned_text:
+                    # A short or social turn does not see the short-term list (it brought pins up unasked); this
+                    # turn's prompt misses the cache for the system message, a short prefill.
+                    sys0 = dict(base[0], content=base[0]["content"].replace(self.pinned_text, "", 1))
+                    base = [sys0] + base[1:]
+                    r.info["pins_hidden"] = True
+                spoke, acted = await self._rounds(r, base + [user] + ([note] if note else []), clause_q)
             if not spoke and not acted:
                 r.info["empty_answer"] = True   # lamp parity: say nothing
             await clause_q.put(None)
@@ -1070,6 +1113,10 @@ class Session:
 
         async def emit(c: str):
             nonlocal spoke
+            if reads_rules(c, self.rules_grams, self.rules_lines):
+                # The system rules read back as the answer ("Short, plain spoken words. No lists, ..."): never spoken.
+                r.info["rules_dropped"] = r.info.get("rules_dropped", 0) + 1
+                return
             if META_LINE.search(c):
                 # The model's own reasoning written as words ("The user said ok - I should set the timer"): never
                 # spoken.
