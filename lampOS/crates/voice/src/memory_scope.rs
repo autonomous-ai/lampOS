@@ -2428,6 +2428,59 @@ mod tests {
     /// one-face line, and a correction is refused as a forget is (Seventh's
     /// P2 on #9382). A narrow ends it; a line admitted as someone's, held,
     /// carried, narrowed, revoked or already a face's keep takes none.
+    /// deehw's P2 on #9382 (Tests HOLD at 8f8f70036f and 26e87c472f): the
+    /// owner-away decision is made beside the turn, after the line's end plus
+    /// [`KEEPER_WAIT`], and the keep's own [`ScopeLease::keeper_within`] may
+    /// give up first. With `LAMP_OWNER_AWAY_KEEP` on, the keep then still
+    /// reads the owner latch once that line's record is in, within
+    /// a bound of its own; with no record by then it stays the room's.
+    #[test]
+    fn an_owner_away_keep_waits_for_the_latch_decided_after_the_keepers_wait() {
+        let _desk = crate::at_desk::TEST_DESK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        crate::at_desk::set_on_for_test(true);
+        crate::at_desk::set_owner_away_for_test(true);
+        let key = |request| RequestKey {
+            worker: BootId::new([94; 16]).unwrap(),
+            session: 1,
+            request,
+        };
+        let owner = crate::remember::person_id("Owner Away Late");
+        let cache = Arc::new(FaceCache::default());
+        let late = RequestScope::looking_later(key(937_501), ScopeSnapshot::room(), cache.clone());
+        let lease = late.lease();
+        let decider = lease.clone();
+        let latch = owner.clone();
+        let decided = std::thread::spawn(move || {
+            // The late look's task, finishing just past the keep's wait.
+            std::thread::sleep(KEEPER_WAIT + Duration::from_millis(100));
+            assert!(decider.keep_for_owner_away(&latch));
+            decider.record_keeper(None);
+        });
+        assert_eq!(
+            lease.keeper_within(KEEPER_WAIT),
+            None,
+            "the keep's wait gave up"
+        );
+        assert_eq!(
+            lease.keeps_for(crate::remember::REMEMBER),
+            Some(owner.clone()),
+            "the keep reads the latch decided for its line"
+        );
+        decided.join().unwrap();
+        // No record by the bound: the room's, never a wait past it.
+        let silent = RequestScope::looking_later(key(937_502), ScopeSnapshot::room(), cache);
+        let started = Instant::now();
+        assert_eq!(silent.lease().keeps_for(crate::remember::REMEMBER), None);
+        assert!(
+            started.elapsed() < KEEPER_WAIT + Duration::from_millis(200),
+            "bounded"
+        );
+        crate::at_desk::set_owner_away_for_test(false);
+        crate::at_desk::set_on_for_test(false);
+    }
+
     #[test]
     fn a_line_kept_for_the_owner_away_keeps_theirs_and_reads_the_rooms() {
         let key = |request| RequestKey {
