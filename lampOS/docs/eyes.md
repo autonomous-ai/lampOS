@@ -4416,6 +4416,16 @@ picture's edge (on the exam a face cut off at the top gave 16 prints in a
 row 0.01 to 0.17 alike) or a fainter one counts neither way. PA's longest
 such run was 4 on five recordings; the live session's third fake, missed
 by the clear rule at 0.87, ran 13.
+Since 7 Dec it counts only a face seen from the front enough: 8 or more
+pixels between the eyes and turned at most 45 degrees
+(`Gate::least_any_eyes_px`, `Gate::most_any_turned_deg`). A new face away
+from the one held (sticky T3, `Held::keeps_away`) counts neither way while
+the held face was seen at its place within the last 3 s
+(`Gate::away_while_seen_ms`, `Held::seen_within`): two faces in view, the
+one held still there. Without these, on lamp-6baf (7 Dec) the owner, working
+side-on to the lamp at a monitor with fake faces on it, was let go 12 times
+in 20 minutes ([vision-eval.md](vision-eval.md), "The live row, 7
+December").
 
 **`LAMP_FACE_STRICT_MATCH=on`** (off unless set; switches.md): a check
 names someone only at a likeness of 0.45 or more (`identity::STRICT_SAME`,
