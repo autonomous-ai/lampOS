@@ -240,8 +240,10 @@ export class Lamp {
   _opened(timeout) {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
-        this.close();
+        // Say why first: closing would otherwise reject with NotConnected.
+        this._ready = undefined;
         reject(new Timeout(`${this.url} did not answer as a lamp's bridge within ${timeout} s`));
+        this.close();
       }, timeout * 1000);
       this._ready = (error) => {
         clearTimeout(timer);
