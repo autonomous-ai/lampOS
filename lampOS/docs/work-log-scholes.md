@@ -3,6 +3,27 @@
 The vision builder's log ([role file](../builders/scholes.md)). Newest
 first. Times are GMT+7.
 
+## 2026-12-07: lamp rows, and the slow rule's fix (scholes-P1, #9664)
+
+Ready for lamp-voice: #9664 waits on two reads; none of the 11 merged yet
+
+- **NPU soak B:** stopped at 12:41 at the person's word. It ran 38 h with 0 falls back to the CPU and 0
+  restarts. lamp-6baf is back on release 17946.
+- **ROWs, PASS:**
+  - #9605 and #9611 from the soak's build `e95d043520`;
+  - #9622 at `b4343e169b`, live 12:45 to 12:55 with the person at the desk.
+- **#9440 and #9601: NOT A PASS rows for switching them on** (12:56 to 13:16). The owner, side-on at a
+  monitor, was let go 12 times in 20 minutes by the slow rule; no fake was named. Their 5 Dec yes to on
+  by default is withdrawn (#9075).
+- **#9664** (stacked on #9601): the slow rule counts only faces seen from the front (8 px, 45 deg), and no
+  face away from the one held while they were seen at their place within 3 s.
+  - Replayed: 0 rubric rows changed on six recordings; today's checks 16 → 3.
+  - Live row 13:48 to 14:08: PASS. 0 slow-rule let-gos, the fake let go in 2 s, one owner let-go by the
+    clear rule.
+- **Reads:** the lead's one-read rule (11:37) was reversed at 13:51, so two reads are needed again. An
+  edit removing the bodies' TWO READS markers was blocked and never made. #9605 has its second read
+  (Fifth, 14:01).
+
 ## 2026-12-07: identity and NPU pull requests pushed to ready (scholes-P1, #8964)
 
 Ready for lamp-voice: waiting on reads (none of the 11 merged yet)
