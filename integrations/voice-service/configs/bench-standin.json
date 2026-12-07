@@ -1,0 +1,17 @@
+{
+  "_note": "Load-test instance: real model and memory, no relay (NoSTT, tone TTS); its own collection and data folder.",
+  "host": "0.0.0.0",
+  "port": 18441,
+  "metrics_path": "results/bench-metrics.jsonl",
+  "data_dir": "data-bench",
+  "llm": {
+    "model": "qwen/qwen4-35b-a3b"
+  },
+  "memory": {
+    "kind": "mem0",
+    "collection": "voice_bench"
+  },
+  "relay": {
+    "stand_in": true
+  }
+}

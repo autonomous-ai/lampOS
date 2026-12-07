@@ -232,8 +232,11 @@ def build(cfg) -> Server:
     from .endpoint import SmartTurn
     from .llm import ChatClient
     from .memory import make
-    from .stt import RelayDeepgram
+    from .stt import NoSTT, RelayDeepgram
+    from .tts import ToneTTS
     llm = ChatClient(cfg.llm.url, cfg.llm.model, cfg.llm.key_env, cfg.llm.extra_body, cfg.llm.timeout_s)
+    if cfg.relay.stand_in:
+        return Server(cfg, llm=llm, tts=ToneTTS(), memory=make(cfg.memory), smart_turn=SmartTurn(), stt_cls=NoSTT)
     return Server(cfg, llm=llm, memory=make(cfg.memory), smart_turn=SmartTurn(), stt_cls=RelayDeepgram)
 
 

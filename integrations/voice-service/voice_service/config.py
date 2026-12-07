@@ -76,6 +76,8 @@ class Relay:
     key_terms: list = field(default_factory=lambda: ["Lamp", "Stop", "Wait", "Hold on", "Hang on", "Enough", "Pause"])
     tts_mode: str = "ws"              # "ws": ElevenLabs socket via the relay (default); "http": per-clause stream
     tts_speed: float = 1.0
+    # Load tests without the relay: no STT (typed turns only) and a tone for TTS; the model and memory stay real.
+    stand_in: bool = False
 
 
 @dataclass

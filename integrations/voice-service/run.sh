@@ -11,5 +11,5 @@ if [ -f local.env ]; then set -a; . ./local.env; set +a; fi
 test -n "${VOICE_LLM_URL:-}" || { echo "VOICE_LLM_URL is not set (e.g. http://<llm-host>:9090/v1)" >&2; exit 1; }
 export MEM0_TELEMETRY=False
 test -n "${RELAY_KEY:-}" || { echo "RELAY_KEY missing in ~/.config/voice-bench/env" >&2; exit 1; }
-echo $$ > run.pid
+echo $$ > "${RUN_PID:-run.pid}"
 exec "$PY" -m voice_service.server --config "$CONFIG"

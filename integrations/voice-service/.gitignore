@@ -4,4 +4,5 @@ run.log
 __pycache__/
 models/
 data/
+data-bench/
 local.env
