@@ -13,11 +13,15 @@ post-wake, 15 conversation), 10 wake calls and 5 follow-ups. It selects cases by
 fixed SHA-256 order before outcomes. This is the first partial baseline block,
 not the full 200/100/50 sample. All unrun or failed-setup cases remain unknown.
 
-Reserve 55 minutes, then 5 minutes for final human checks. Playback has a
+Reserve up to 56 minutes for the run/cleanup and four minutes for final human checks. Playback has a
 50-minute application deadline, including prompts and gaps. An independent
-supervisor stops its own process group at 55 minutes, escalating from interrupt
-to termination/kill if the native audio driver stalls (at most 16 seconds grace). Capture, cleanup and final
-receipts normally finish within 55 minutes. Slow replies or operator pauses
+supervisor begins shutdown of its owned process group after a 55-minute wait,
+with cumulative 10/3/3-second interrupt/terminate/kill budgets. It checks for
+live members on normal exit too, keeps the leader unreaped until cleanup ends,
+and ignores repeated cancellation during teardown. If termination cannot be
+verified, it reports failure. These are application/cleanup budgets, not a
+guarantee against a stalled OS, process creation or terminal I/O. Capture,
+cleanup and final receipts normally finish within 55 minutes. Slow replies or operator pauses
 can leave scheduled cases unrun. Never hurry a pending answer or replace a
 failed case to reach the count. Capture stops on errors and preserves partial
 files. No rate or device PASS is generated automatically.
@@ -40,7 +44,7 @@ PY=/Users/autonomous/lamp-tools/experience-eval/.venv-answer/bin/python
 KIT=/Users/autonomous/harnesses/worktrees/autonomous-os/brave-fjord/.harness/kr4-scoring-kit-20261207
 DOC=/Users/autonomous/harnesses/worktrees/autonomous-os/brave-fjord/.harness/kr4-baseline-kit/lampOS/docs/evaluation/kr4-20261207
 (cd "$KIT" && shasum -a 256 -c SHA256SUMS)
-(cd "$KIT" && "$PY" -B -m unittest -q test_score test_run_baseline test_capture test_bounded_run review_probes)
+(cd "$KIT" && "$PY" -B -m unittest -q test_score test_run_baseline test_capture test_bounded_run review_probes watchdog_regressions)
 "$PY" -B "$KIT/run_baseline.py" dry-run --corpus "$DOC/corpus.json" --lock "$DOC/corpus.lock.json" > /tmp/kr4-block-check.json
 cmp "$DOC/baseline-block.json" /tmp/kr4-block-check.json
 ```
@@ -125,8 +129,12 @@ The first recording is retained immediately, including partial runs:
 - `clock-before.json`, `clock-after.json`: warm SSH clock brackets;
 - rig, clip manifest, block, capture receipt and `SHA256SUMS.json`.
 
-A restart, wrong lamp/build, missing journal stream, audio overflow,
-discontinuity, clock failure or exhausted budget stops the round. Keep its
+A wrong lamp/build is refused before starting. A missing journal stream, audio
+overflow, discontinuity, clock failure or exhausted application budget stops
+the round. Build, boot and service identity are checked again at the end:
+a restart or build change invalidates continuity then; it is not a live restart
+detector. If a restart/change is noticed, the operator must stop with Ctrl-C immediately
+or `q` at the next prompt. A live journal follower alone does not prove service continuity. Keep the
 records; do not rerun under the same name. Operator playback timestamps are
 not acoustic endpoints. The later audit uses the recorded waveform and
 strict boot/invocation/request joins. No recording has yet been made with
@@ -135,8 +143,14 @@ this kit on a lamp; the first approved run must check the recording chain.
 ## Put back and report
 
 The runner stops only its own player, recording stream and SSH follower. The
-supervisor owns the command's new process group and never selects processes by name. It
-never changes system speaker volume, lamp light, voice mute or sleep, so it
+supervisor owns the command's new process group and never selects processes by name.
+It uses macOS exit notifications without reaping the leader, then checks exact
+group IDs and process states. Zombies are terminated processes, not live
+players. It verifies no live group members remain before the final reap; if
+that check fails it does not claim cleanup success. Processes that deliberately
+leave the group are outside this guarantee. Forced kill may leave no final
+receipt/hash file; retain and audit partial artifacts.
+The kit never changes system speaker volume, lamp light, voice mute or sleep, so it
 has no hidden restoration writes. It checks the Mac volume/mute snapshot again.
 The operator must still verify and record: original speaker level/mute restored,
 light returned to its initial setting, voice awake and unmuted as agreed with
