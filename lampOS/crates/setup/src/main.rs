@@ -1223,9 +1223,7 @@ fn shutdown_watch<'a>(
 /// The watcher's part in the reset pinhole's short press (docs/setup.md,
 /// "Setting the Wi-Fi again"): `open` only with `LAMP_RESET_OPENS_SETUP` on
 /// in this process's environment; off, a valid press is only logged.
-fn setup_press<'a>(
-    open: &'a mut dyn FnMut() -> io::Result<()>,
-) -> lamp_setup::SetupPress<'a> {
+fn setup_press<'a>(open: &'a mut dyn FnMut() -> io::Result<()>) -> lamp_setup::SetupPress<'a> {
     lamp_msgs::setup_press_switched_on().then_some(open)
 }
 

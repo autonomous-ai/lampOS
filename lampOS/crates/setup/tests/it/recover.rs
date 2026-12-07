@@ -890,7 +890,12 @@ fn kept_on_trying_a_lost_network_never_opens_the_hotspot_and_tries_on() {
     let back = 4 * 3_600_000 + 5_000;
     assert_eq!(policy.step(back, BACK), None);
     assert_eq!(policy.state(), State::Online);
-    let again = looks(&mut policy, back + 5_000, back + 5_000 + LOSS_GRACE_MS, GONE);
+    let again = looks(
+        &mut policy,
+        back + 5_000,
+        back + 5_000 + LOSS_GRACE_MS,
+        GONE,
+    );
     assert_eq!(again, vec![(back + 5_000 + LOSS_GRACE_MS, Act::Retry)]);
 }
 
@@ -928,7 +933,12 @@ fn the_pinhole_opens_the_hotspot_at_once_and_holds_it_ten_minutes() {
         assert_eq!(looks(&mut policy, 5_000, ASKED_HOLDS_MS, BACK), vec![]);
         assert!(policy.recovering());
         let retry = 1_000 + ASKED_HOLDS_MS;
-        let acts = looks(&mut policy, ASKED_HOLDS_MS + 5_000, retry + JOIN_WAIT_MS + 5_000, GONE);
+        let acts = looks(
+            &mut policy,
+            ASKED_HOLDS_MS + 5_000,
+            retry + JOIN_WAIT_MS + 5_000,
+            GONE,
+        );
         assert_eq!(acts[0].1, Act::Rejoin, "{acts:?}");
         if keep_trying {
             assert_eq!(acts.len(), 1, "{acts:?}");

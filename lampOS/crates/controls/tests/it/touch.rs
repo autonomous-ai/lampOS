@@ -520,7 +520,10 @@ fn the_reset_pinhole_short_press_asks_for_setup_only_with_its_switch() {
         // Released a full second first: the reset arms (RESET_ARM_US).
         rig.hold(0, 1_000_000, false, false, 0);
         let down = 1_050_000;
-        assert!(rig.hold(down, down + held - 50_000, false, true, 0).is_empty());
+        assert!(
+            rig.hold(down, down + held - 50_000, false, true, 0)
+                .is_empty()
+        );
         rig.gpio(down + held, false, false, 0)
     };
     for held in [1_000_000, 2_000_000, 3_999_999] {
