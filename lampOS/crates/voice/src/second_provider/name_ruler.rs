@@ -1,0 +1,420 @@
+//! The words rule as the voice runs it (`LAMP_NAME_WORDS=on`, #9697):
+//! lamp-name's steps read from the bus all the time (`name/step`,
+//! `lamp-name --steps`), the turn in hand's sound kept for a wake segment's
+//! second read, the read itself on a speech-to-text stream of its own, and
+//! the rule on each line ([`super::name_rule`]). No word is kept or written:
+//! a read's words are reduced to an [`Opening`] where they arrive.
+//!
+//! What leaves the lamp: a wake segment is cut only from the sound of the
+//! turn in hand, which the voice is already sending to the same speech to
+//! text. Nothing of the room outside a line is sent.
+
+use super::name_rule::{Bars, ENVIRONMENT, Opening, Path, Read, Refused, Ruled, opening, ruled};
+use super::net;
+use super::services::{Listener, Services};
+use std::{
+    path::Path as FilePath,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+    thread::JoinHandle,
+    time::{Duration, Instant, SystemTime},
+};
+
+const SUBSCRIBER: &str = "second-name-steps";
+/// How long the reader waits on the bus before it looks at `stop`.
+const READ_EVERY: Duration = Duration::from_millis(100);
+/// The stream's queue was full: the same block is offered again after this.
+const QUEUE_FULL_WAIT: Duration = Duration::from_millis(20);
+/// While a line waits for its segment's read, it looks this often.
+const SETTLE_EVERY: Duration = Duration::from_millis(20);
+
+/// A speech-to-text stream being opened.
+pub type Listening = futures_util::future::BoxFuture<'static, net::Result<Box<dyn Listener>>>;
+
+struct Kept {
+    bars: Bars,
+    ruled: Mutex<Ruled>,
+    /// What the newest line's own words open with, and its request.
+    line: Mutex<Option<(u64, Opening)>>,
+}
+
+/// The rule's running parts. The reader stops when this is dropped.
+pub struct Ruler {
+    kept: Arc<Kept>,
+    stop: Arc<AtomicBool>,
+    reader: Option<JoinHandle<()>>,
+}
+
+impl Ruler {
+    /// With lamp-name's steps read from the bus at `root`.
+    pub fn on(root: &FilePath, bars: Bars) -> std::io::Result<Self> {
+        let bus = lamp_bus::Bus::new(root)?;
+        let steps = bus.subscribe_typed(
+            lamp_msgs::NameHeard::STEP_TOPIC,
+            SUBSCRIBER,
+            lamp_msgs::NameHeard::TYPE,
+        )?;
+        let mut ruler = Self::unread(bars);
+        ruler.reader = Some(
+            std::thread::Builder::new()
+                .name("lamp-voice-name-steps".to_owned())
+                .spawn({
+                    let kept = Arc::clone(&ruler.kept);
+                    let stop = Arc::clone(&ruler.stop);
+                    move || read(steps, &kept, &stop)
+                })?,
+        );
+        Ok(ruler)
+    }
+
+    /// With no reader: steps are given by [`Self::step`].
+    pub fn unread(bars: Bars) -> Self {
+        Self {
+            kept: Arc::new(Kept {
+                bars,
+                ruled: Mutex::new(Ruled::default()),
+                line: Mutex::new(None),
+            }),
+            stop: Arc::new(AtomicBool::new(false)),
+            reader: None,
+        }
+    }
+
+    pub fn bars(&self) -> &Bars {
+        &self.kept.bars
+    }
+
+    fn ruled(&self) -> std::sync::MutexGuard<'_, Ruled> {
+        self.kept.ruled.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// A step of lamp-name's for the sound at `at_us`, by this process's clock.
+    pub fn step(&self, at_us: u64, score: f32) {
+        self.ruled().step(at_us, score, &self.kept.bars);
+    }
+
+    /// `request`'s own words as the speech to text wrote them, before any
+    /// is mended or put in: only what they open with is kept.
+    pub fn words(&self, request: u64, heard: &str) {
+        if let Ok(mut line) = self.kept.line.lock() {
+            *line = Some((request, opening(heard)));
+        }
+    }
+
+    /// `samples` of `request`'s turn, the last heard at `end_us`. A wake
+    /// segment whose sound is whole with them is sent for its second read,
+    /// on a stream of its own from `services`. Within a tokio runtime.
+    pub fn sound(&self, services: &Arc<dyn Services>, request: u64, samples: &[i16], end_us: u64) {
+        self.sound_heard_by(|| services.listen_in(None), request, samples, end_us);
+    }
+
+    /// [`Self::sound`], each second read on the stream `listen` opens.
+    pub fn sound_heard_by(
+        &self,
+        listen: impl Fn() -> Listening,
+        request: u64,
+        samples: &[i16],
+        end_us: u64,
+    ) {
+        let due = {
+            let mut ruled = self.ruled();
+            ruled.sound(request, samples, end_us);
+            ruled.due(&self.kept.bars, Instant::now())
+        };
+        for (segment, sound) in due {
+            let listening = listen();
+            let kept = Arc::clone(&self.kept);
+            tokio::spawn(async move {
+                let read = tokio::time::timeout(
+                    super::name_rule::SEGMENT_WAIT,
+                    second_read(listening, sound),
+                )
+                .await
+                .unwrap_or(Read::Late);
+                kept.ruled
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .back(segment, read);
+            });
+        }
+    }
+
+    /// Waits while the second read of the line begun at `began_us` is out:
+    /// until it is back, or its time is up.
+    pub async fn settle(&self, began_us: u64) {
+        loop {
+            // The lock is let go before the wait.
+            let until = self.ruled().waits_until(began_us);
+            match until {
+                Some(until) if Instant::now() < until => {}
+                _ => return,
+            }
+            tokio::time::sleep(SETTLE_EVERY).await;
+        }
+    }
+
+    /// The rule on `request`'s line, begun at `began_us`, said in the
+    /// journal: the hearing's score and whether it is a call. None when
+    /// lamp-name gave no step in the line's window.
+    pub fn rule(&self, request: u64, began_us: u64) -> Option<(f32, Result<Path, Refused>)> {
+        let line = self
+            .kept
+            .line
+            .lock()
+            .ok()
+            .and_then(|line| *line)
+            .filter(|(of, _)| *of == request)
+            .map(|(_, opening)| opening);
+        let (score, ruling, read) = self
+            .ruled()
+            .rule(began_us, line.as_ref(), &self.kept.bars)?;
+        let after_ms = lamp_ipc::monotonic_us().saturating_sub(began_us) / 1_000;
+        eprintln!(
+            "{}",
+            ruled(Some(request), ruling, score, line.as_ref(), &read, after_ms)
+        );
+        Some((score, ruling))
+    }
+
+    /// The running state, for a test to set up or look at.
+    #[cfg(test)]
+    pub fn with_ruled<R>(&self, with: impl FnOnce(&mut Ruled, &Bars) -> R) -> R {
+        with(&mut self.ruled(), &self.kept.bars)
+    }
+
+    /// Second reads that came too late, and that failed, so far.
+    pub fn missed(&self) -> (u64, u64) {
+        let ruled = self.ruled();
+        (ruled.late, ruled.failed)
+    }
+}
+
+impl Drop for Ruler {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(reader) = self.reader.take() {
+            let _ = reader.join();
+        }
+    }
+}
+
+/// One wake segment read alone: the stream opened, the sound given whole,
+/// and what its words open with. The words go no further than here.
+async fn second_read(listening: Listening, sound: Vec<i16>) -> Read {
+    let Ok(listener) = listening.await else {
+        return Read::Failed;
+    };
+    for block in sound.chunks(lamp_audio::CAPTURE_SAMPLES) {
+        // `send` never waits: a full queue refuses the block and keeps
+        // nothing of it, so it is offered again until taken.
+        loop {
+            match listener.send(block) {
+                Ok(()) => break,
+                Err(net::Error::Protocol(_)) => tokio::time::sleep(QUEUE_FULL_WAIT).await,
+                Err(_) => return Read::Failed,
+            }
+        }
+    }
+    match listener.finish_aside().await {
+        Ok(words) => Read::Back(opening(&words)),
+        Err(_) => Read::Failed,
+    }
+}
+
+/// The reader: each step as it comes, dated by this process's clock, until
+/// `stop`. A bus that fails is said once and tried again.
+fn read(mut steps: lamp_bus::Subscriber, kept: &Kept, stop: &AtomicBool) {
+    let mut failing = false;
+    while !stop.load(Ordering::Relaxed) {
+        match steps.recv(READ_EVERY) {
+            Ok(Some(message)) => {
+                failing = false;
+                let Ok(step) = message.parse::<lamp_msgs::NameHeard>() else {
+                    continue;
+                };
+                let now_us = lamp_ipc::monotonic_us();
+                let now_ms = SystemTime::now()
+                    .duration_since(SystemTime::UNIX_EPOCH)
+                    .map_or(0, |since| since.as_millis().try_into().unwrap_or(u64::MAX));
+                // Its publisher's monotonic clock is its own: dated by the
+                // wall clock both share.
+                let ago_ms =
+                    now_ms.saturating_sub(message.header.at_unix_ms) + u64::from(step.ago_ms);
+                kept.ruled.lock().unwrap_or_else(|e| e.into_inner()).step(
+                    now_us.saturating_sub(ago_ms * 1_000),
+                    step.score,
+                    &kept.bars,
+                );
+            }
+            Ok(None) => failing = false,
+            Err(why) => {
+                if !failing {
+                    eprintln!(
+                        "lamp-voice second: lamp-name's steps cannot be read: {why}; trying again ({ENVIRONMENT})"
+                    );
+                    failing = true;
+                }
+                std::thread::sleep(READ_EVERY);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use futures_util::future::BoxFuture;
+
+    /// A speech to text that takes any sound and, `after` its end is asked
+    /// for, gives `words`; or never answers.
+    struct Fake {
+        words: Option<&'static str>,
+        after: Duration,
+        taken: Arc<Mutex<Vec<usize>>>,
+    }
+
+    impl Listener for Fake {
+        fn send(&self, samples: &[i16]) -> net::Result<()> {
+            self.taken.lock().unwrap().push(samples.len());
+            Ok(())
+        }
+        fn finish(self: Box<Self>, _request: u64) -> BoxFuture<'static, net::Result<String>> {
+            Box::pin(async move {
+                tokio::time::sleep(self.after).await;
+                match self.words {
+                    Some(words) => Ok(words.to_owned()),
+                    None => std::future::pending().await,
+                }
+            })
+        }
+    }
+
+    fn fake(
+        words: Option<&'static str>,
+        after_ms: u64,
+        taken: &Arc<Mutex<Vec<usize>>>,
+    ) -> impl Fn() -> Listening {
+        let taken = Arc::clone(taken);
+        move || {
+            let listener: Box<dyn Listener> = Box::new(Fake {
+                words,
+                after: Duration::from_millis(after_ms),
+                taken: Arc::clone(&taken),
+            });
+            Box::pin(async move { Ok(listener) })
+        }
+    }
+
+    /// A line begun at 10.0 s whose name's score rose at 10.5 s to `top`,
+    /// its turn's sound to 11.5 s given, and its own words `line`.
+    fn line(ruler: &Ruler, listen: impl Fn() -> Listening, top: f32, line: &str) {
+        ruler.step(10_500_000, 0.35);
+        ruler.step(10_580_000, top);
+        ruler.sound_heard_by(&listen, 7, &vec![3; 16_000 * 18 / 10], 11_500_000);
+        ruler.words(7, line);
+    }
+
+    /// The second read is sent whole on a stream of its own, the line waits
+    /// for its answer, and the call opens after it: here 300 ms after the
+    /// read was sent.
+    #[tokio::test(start_paused = true)]
+    async fn a_line_waits_for_its_segments_read_and_is_a_call_by_it() {
+        let taken = Arc::new(Mutex::new(Vec::new()));
+        let ruler = Ruler::unread(Bars::FROZEN);
+        let began = tokio::time::Instant::now();
+        line(
+            &ruler,
+            fake(Some("Hey Lamp."), 300, &taken),
+            0.62,
+            "Halem, what time is it?",
+        );
+        ruler.settle(10_000_000).await;
+        let waited = began.elapsed();
+        assert!(
+            waited >= Duration::from_millis(300) && waited < Duration::from_millis(340),
+            "{waited:?}"
+        );
+        assert_eq!(ruler.rule(7, 10_000_000), Some((0.62, Ok(Path::Segment))));
+        // 1.4 s before the first step at 0.3 is before the turn's sound,
+        // which began at 9.7 s: from there to 10.95 s, in 10 ms blocks.
+        let taken = taken.lock().unwrap();
+        assert_eq!(taken.iter().sum::<usize>(), 16 * 1_250);
+        assert!(
+            taken
+                .iter()
+                .all(|block| *block <= lamp_audio::CAPTURE_SAMPLES)
+        );
+        assert_eq!(ruler.missed(), (0, 0));
+    }
+
+    /// A second read that never answers: the line waits 3.0 s from when it
+    /// was sent and no longer, and is no call; counted late.
+    #[tokio::test(start_paused = true)]
+    async fn a_second_read_that_never_answers_is_waited_for_3_s_and_is_no_call() {
+        let taken = Arc::new(Mutex::new(Vec::new()));
+        let ruler = Ruler::unread(Bars::FROZEN);
+        let began = tokio::time::Instant::now();
+        line(&ruler, fake(None, 0, &taken), 0.95, "What time is it?");
+        ruler.settle(10_000_000).await;
+        let waited = began.elapsed();
+        assert!(
+            waited >= Duration::from_millis(3_000) && waited < Duration::from_millis(3_040),
+            "{waited:?}"
+        );
+        assert_eq!(
+            ruler.rule(7, 10_000_000),
+            Some((0.95, Err(Refused::NoPath)))
+        );
+        assert_eq!(ruler.missed(), (1, 0));
+        // Its words coming after all change nothing.
+        ruler.with_ruled(|ruled, _| ruled.back(10_500_000, Read::Back(opening("Hey Lamp"))));
+        assert_eq!(
+            ruler.rule(7, 10_000_000),
+            Some((0.95, Err(Refused::NoPath)))
+        );
+    }
+
+    /// A stream that cannot be opened: no wait, no call, counted failed.
+    #[tokio::test(start_paused = true)]
+    async fn a_second_read_that_fails_is_no_call_and_holds_nothing_up() {
+        let ruler = Ruler::unread(Bars::FROZEN);
+        let began = tokio::time::Instant::now();
+        let refused = || -> Listening { Box::pin(async { Err(net::Error::Transport("connect")) }) };
+        line(&ruler, refused, 0.95, "What time is it?");
+        ruler.settle(10_000_000).await;
+        assert!(began.elapsed() < Duration::from_millis(40));
+        assert_eq!(
+            ruler.rule(7, 10_000_000),
+            Some((0.95, Err(Refused::NoPath)))
+        );
+        assert_eq!(ruler.missed(), (0, 1));
+    }
+
+    /// Sure, and the line's own words, wait for nothing.
+    #[tokio::test(start_paused = true)]
+    async fn sure_and_the_lines_own_words_wait_for_no_read() {
+        let taken = Arc::new(Mutex::new(Vec::new()));
+        let ruler = Ruler::unread(Bars::FROZEN);
+        let began = tokio::time::Instant::now();
+        line(&ruler, fake(None, 0, &taken), 0.9995, "What time is it?");
+        ruler.settle(10_000_000).await;
+        assert_eq!(began.elapsed(), Duration::ZERO);
+        assert!(
+            taken.lock().unwrap().is_empty(),
+            "no read for a sure hearing"
+        );
+        assert_eq!(ruler.rule(7, 10_000_000), Some((0.9995, Ok(Path::Sure))));
+        // Under the segment's bar: the line's words alone.
+        let ruler = Ruler::unread(Bars::FROZEN);
+        ruler.step(10_500_000, 0.2);
+        ruler.sound_heard_by(fake(None, 0, &taken), 7, &vec![3; 16_000 * 2], 11_500_000);
+        ruler.words(7, "Hey Lamp, what time is it?");
+        ruler.settle(10_000_000).await;
+        assert_eq!(began.elapsed(), Duration::ZERO);
+        assert_eq!(ruler.rule(7, 10_000_000), Some((0.2, Ok(Path::Line))));
+        // Another request's words are not this line's.
+        assert_eq!(ruler.rule(8, 10_000_000), Some((0.2, Err(Refused::NoPath))));
+    }
+}

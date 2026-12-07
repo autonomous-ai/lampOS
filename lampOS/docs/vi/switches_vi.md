@@ -19,3 +19,33 @@ dụng và không tạo liên kết unit. Quyền camera, riêng tư và giới 
 động vẫn có hiệu lực.
 
 Xem [vòng đời kit](developer-kit-product_vi.md) và [danh mục tiếng Anh](../switches.md).
+
+## Lời gọi theo âm và theo chữ (#9697, `LAMP_NAME_WORDS`)
+
+Tắt trừ khi đặt đúng `on`; không có trong unit nào; chỉ có tác dụng cùng
+`LAMP_SIMPLE_CALL=on`. Khi bật, một lần lamp-name nghe thấy tên chỉ là lời gọi
+khi nó nằm trong một câu mà giọng nói đã cắt (không có câu thì không bao giờ
+mở lời gọi, ở bất kỳ điểm số nào) và thỏa một trong các điều sau:
+
+- chắc chắn theo âm: điểm từ 0.999 trở lên;
+- chữ của chính câu đó mở đầu bằng hey/hi/hello và Lamp/Lam/Lamb (cho phép một
+  từ đệm phía trước), điểm từ 0.1 trở lên;
+- câu mở đầu bằng một từ chỉ có nguyên âm rồi đến tên, điểm từ 0.5 trở lên;
+- đọc lại riêng đoạn âm quanh lúc điểm tăng (1.4 s trước đến 0.45 s sau bước
+  đầu tiên đạt 0.3, chỉ cắt từ âm của lượt đang nghe, vốn đã được gửi tới
+  cùng dịch vụ chuyển giọng nói thành chữ) mở đầu như hai cách trên, điểm từ
+  0.3 đến dưới 0.999.
+
+Không bao giờ là lời gọi khi một trong hai lần đọc mở đầu bằng "OK Lamp". Một
+lần nghe ở ngưỡng của lamp-name (0.9 đến dưới 0.999) mà không thỏa điều nào
+thì không còn là lời gọi. Câu chờ lần đọc lại tối đa 3.0 s; trễ hoặc lỗi thì
+không tính và được đếm trong nhật ký. Nhật ký chỉ ghi lớp và số đếm, không
+ghi chữ nào. lamp-name phải chạy với `--steps 0.1`.
+
+`LAMP_NAME_WORDS_BARS` đặt sáu ngưỡng `sure,line,vowel,segment,greeting,short`,
+mỗi ngưỡng là điểm từ 0.05 đến 1 hoặc `off`; mặc định
+`0.999,0.1,0.5,0.3,off,off`. Hai đường `greeting` và `short` tắt theo mặc
+định: trên bản ghi của chính lamp-dbda ngày 8/12, cả 4 lời gọi mở nhầm trong
+cuộc họp đều đến từ hai đường này.
+
+Chi tiết: [danh mục tiếng Anh](../switches.md), [second-voice.md](../second-voice.md).
