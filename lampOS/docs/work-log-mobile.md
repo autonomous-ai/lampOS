@@ -4,7 +4,7 @@ The log of the builder `mobile` ([role file](../builders/mobile.md)), newest
 first. The earlier `mobile` builder's entries (19 and 20 Oct 2026) are kept
 on the branch `mobile/lamp-mobile-20261020`.
 
-## 2026-12-07 11:22 +07: #9609's design, read before the claim
+## 2026-12-07 11:18 +07: #9609's design, read before the claim
 
 Ready for lamp-voice: no (nothing claimed; the role file is PR #9645)
 
