@@ -506,8 +506,8 @@ impl NameIn {
     }
 }
 
-/// The lamp's head tapped, from `--touch` Controls (`controls/touch`, #711),
-/// for the rule that decides whether an answer is played
+/// The lamp's head tapped or its button pressed ([`is_tap`]), from `--touch`
+/// Controls (`controls/touch`, #711, #9641), for the rule that decides whether an answer is played
 /// (`crate::attention`): a tap asks the lamp to listen.
 pub struct TapsIn {
     touches: lamp_bus::Subscriber,
@@ -543,7 +543,7 @@ impl TapsIn {
         })
     }
 
-    /// When the newest head tap since the last look was let go, by
+    /// When the newest tap since the last look was let go, by
     /// Controls' clock, which is this machine's monotonic clock. Never waits,
     /// and looks at the bus at most every 20 ms however often it is called.
     pub fn newest(&mut self, now_us: u64) -> Option<u64> {
@@ -588,8 +588,7 @@ impl TapsIn {
             && message.header.source == "controls"
             && event.check().is_ok()
             && event.enabled
-            && event.source == lamp_msgs::TouchSource::Head
-            && event.gesture == lamp_msgs::TouchGesture::Tap
+            && is_tap(&event)
             && released <= now_us
             && now_us - released < TAP_FRESH_US
             && self.taken.as_ref() != Some(&identity);
@@ -599,7 +598,7 @@ impl TapsIn {
                 .is_some_and(|seen| seen.saturating_add(STOPPED_SPEECH_US) >= event.began_us)
         {
             self.taken = Some(identity);
-            eprintln!("lamp-voice provider: a head tap that stopped the lamp's speech is no call");
+            eprintln!("lamp-voice provider: a tap that stopped the lamp's speech is no call");
             return None;
         }
         fresh.then(|| {
@@ -607,6 +606,43 @@ impl TapsIn {
             released
         })
     }
+}
+
+/// A tap for [`TapsIn`]: a head Tap, or a press of the primary button let
+/// go under its 2 s hold (#9641, the lead): Controls' Tap for the button, a
+/// Stop by its own rule. Its holds (the mute from 2 s, the shutdown from 5 s)
+/// are Holds and never calls.
+fn is_tap(event: &lamp_msgs::TouchEvent) -> bool {
+    use lamp_msgs::{TouchGesture, TouchSource};
+    event.gesture == TouchGesture::Tap
+        && matches!(event.source, TouchSource::Head | TouchSource::Primary)
+}
+
+/// Controls' event for the primary button pressed at `began_us` and let go
+/// `held_us` later, for tests: a Tap under 2 s, else the mute's Hold.
+#[cfg(test)]
+pub(crate) fn test_button_press(began_us: u64, held_us: u64, sequence: u64) -> lamp_msgs::TouchEvent {
+    use lamp_msgs::{TouchGesture, TouchIntent, TouchSource};
+    let (_, touches) = crate::hand_controls::test_head_touch("boot", began_us);
+    let mut press = touches[0].clone();
+    press.source = TouchSource::Primary;
+    press.name = "primary".into();
+    press.began_us = began_us;
+    press.observed_us = began_us + held_us;
+    press.released_us = Some(press.observed_us);
+    press.stamp.at_us = press.observed_us;
+    press.stamp.sequence += sequence;
+    (press.active_mask, press.active_names) = (0, Vec::new());
+    let (gesture, intent) = if held_us < 2_000_000 {
+        (TouchGesture::Tap, TouchIntent::Stop)
+    } else {
+        (TouchGesture::Hold, TouchIntent::SoftwareMute)
+    };
+    press.gesture = gesture;
+    (press.when_speaking, press.when_quiet) = (intent, intent);
+    press.when_asleep = Some(intent);
+    press.check().unwrap();
+    press
 }
 
 /// How the room is, as the provider worker last published it
@@ -2702,6 +2738,65 @@ mod tests {
         std::thread::sleep(Duration::from_millis(50));
         let late = tap.released_us.unwrap() + TAP_FRESH_US;
         assert_eq!(taps.newest(late.max(look + 2 * NAME_LOOK_EVERY_US)), None);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// #9641 (the lead): a short press of the primary button is a tap, taken
+    /// once while fresh; its 2 s hold (the mute) is not, and neither is a
+    /// press whose hand came while the lamp was speaking (it stopped it).
+    #[test]
+    fn a_button_press_is_a_tap_and_its_hold_is_not() {
+        use lamp_msgs::TouchEvent;
+        let (bus, root) = bus("button");
+        let mut taps = TapsIn::on(&root).unwrap();
+        let mut says = bus
+            .publisher_declared(TouchEvent::TOPIC, &TouchEvent::declaration(), "controls")
+            .unwrap();
+        let mut voice = bus
+            .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), SOURCE)
+            .unwrap();
+        let now = lamp_ipc::monotonic_us();
+        let look_until = |taps: &mut TapsIn, from: u64, until: u64| {
+            let mut look = from;
+            let mut taken = None;
+            while look < until && taken.is_none() {
+                look += NAME_LOOK_EVERY_US;
+                taken = taps.newest(look);
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            taken
+        };
+        // A 2.5 s hold, let go 100 ms ago: the mute, no call.
+        let hold = test_button_press(now - 2_600_000, 2_500_000, 1);
+        says.publish_json(1, &hold).unwrap();
+        std::thread::sleep(Duration::from_millis(50));
+        assert_eq!(look_until(&mut taps, now, now + 200_000), None);
+        // A 150 ms press, let go 50 ms ago: a tap, dated by its release.
+        let press = test_button_press(now - 200_000, 150_000, 2);
+        says.publish_json(2, &press).unwrap();
+        std::thread::sleep(Duration::from_millis(50));
+        assert_eq!(
+            look_until(&mut taps, now + 200_000, now + 400_000),
+            press.released_us
+        );
+        // The same press again is not taken twice.
+        says.publish_json(3, &press).unwrap();
+        std::thread::sleep(Duration::from_millis(50));
+        assert_eq!(look_until(&mut taps, now + 400_000, now + 500_000), None);
+        // Pressed while the lamp spoke: it stopped it, and is no call.
+        voice
+            .publish_json(
+                1,
+                &VoiceState {
+                    state: Voice::Speaking,
+                },
+            )
+            .unwrap();
+        assert_eq!(look_until(&mut taps, now + 500_000, now + 600_000), None);
+        let stopping = test_button_press(now + 600_000, 150_000, 3);
+        says.publish_json(4, &stopping).unwrap();
+        std::thread::sleep(Duration::from_millis(50));
+        assert_eq!(look_until(&mut taps, now + 800_000, now + 1_000_000), None);
         std::fs::remove_dir_all(root).unwrap();
     }
 

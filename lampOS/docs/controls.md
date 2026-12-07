@@ -102,7 +102,7 @@ of the lamp's current state or of an action applied.
 | Qualified three-pad base touch | Stop if speaking, Attend if quiet | Wake |
 | Stationary qualified base held two seconds | Sleep | Wake |
 | Moving base contact | Slide; an eligible slow movement also emits Stroke | No further request |
-| Optional primary button, short release | Stop | Wake, as a head tap (#9036): any software mute or sleep; with the privacy switch read closed, nothing |
+| Optional primary button, short release | Stop; with `LAMP_HEAD_TOUCH=on` the voice also takes it as a head tap's call: quiet, the next line within 2 s is let in without "Hey Lamp" ([attention.md](attention.md#a-tap-on-its-head-is-a-call-711), #9641) | Wake, as a head tap (#9036): any software mute or sleep; with the privacy switch read closed, nothing |
 | Optional primary button, release after two seconds | Sleep, the same sleep a hand's 3 s hold asks (#9036; `ControlIntent::SoftwareMute` on the wire, its name kept for older readers) | No request (already asleep) |
 | Optional primary button, release after 5 to 15 s, only with `LAMP_SHUTDOWN=on` | Shutdown (no mute), and a `lamp/shutdown_request` for setup ([shutdown.md](shutdown.md#the-button-held)); released after 15 s, nothing | the same |
 | Optional reset button, release after five seconds | FactoryReset only | FactoryReset only |
@@ -2042,14 +2042,18 @@ touches the head with real timing. FILE names the pads touched now, by their
 names in the pins, separated by spaces or new lines; `none` or an empty file
 is none touched. For example, `head-3` for 3.5 s and then `none` is the hold
 that asks for sleep; `head-3` for 0.2 s and then `none` is the tap that wakes.
-A missing file or a word that is no pad's name fails the read, as a lost chip
-does. Only the lines are swapped: the buttons and reset stay on their own
-lines, and the acquisition, the head's gesture (touch, stroke, hold, tap),
+The primary button (the pins' first `buttons` entry) is read from FILE too
+(#9641, a row's single press): `primary` for 0.3 s and then `none` is its
+short press, a `Tap` on `controls/touch` and the legacy Stop; its real line
+is not read while the flag is on.
+A missing file or a word that is no pad's or the button's name fails the
+read, as a lost chip does. Only the lines are swapped: the reset stays on its
+own line, and the acquisition, the head's gesture (touch, stroke, hold, tap),
 `controls/touch` and the touch state are the real path.
 
 The flag needs `--touch` and head pads in `--pins`, and is refused otherwise.
 The head lines aren't probed at start. The journal says once `lamp-controls:
-head pads from a test input: FILE, not their lines`, and the reader session is
+head pads from a test input: FILE, not their lines, the primary button too`, and the reader session is
 `touch-test-input-…` in place of `touch-gpio-…`, so every TouchEvent's
 `reader_session_id` and the touch state's head source name the test input. No
 product unit passes it, and a test checks every unit under `deploy/`
