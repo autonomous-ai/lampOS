@@ -503,6 +503,62 @@ It prints:
 removed pep-talk
 ```
 
+## `app` · Send an app to the Store
+
+For an app (format 2, [docs/apps.md](../docs/apps.md)): a folder with `app.json`, `src/`, and
+`assets/` and `skills/` if it has them. These are the SDK's `lamp app check|pack|submit` and
+`lamp login|logout`, with the same rules and the same messages. `check` and `pack` run on this
+computer; `login` and `submit` talk to the Store. None of them needs a lamp.
+
+- `check` checks each folder, or packed `.tar`, as the Store's reader does. If it finds an error,
+  it exits 1.
+- `pack` writes the Store's unsigned tar, `NAME-VERSION.tar`, or the path `-o` names. The Store
+  signs the package when it approves the app.
+- `submit` runs the check, then uploads the app for review, where it stays unlisted. It sends
+  nothing if the check refuses the app. `--icon`, `--cover`, `--title`, `--description` and
+  `--category` set the Store's listing.
+- `login` signs in with your Autonomous account through an emailed code, never a password.
+  `logout` forgets the sign-in.
+
+`lm login` keeps its sign-in where the SDK keeps it: `~/.config/lampos/store.json`, or under
+`LAMPOS_HOME`, with mode 0600. A sign-in from either tool works for both. `LAMP_STORE_TOKEN`
+overrides the kept sign-in. `--staging`, or `--store URL` and `--account URL`, choose another Store
+than production's. The SDK's `lamp app status` follows the review. Checking a `skill.toml` needs
+`jsonschema`: `pip install 'lampos-kit[check]'`.
+
+```sh
+lm app check gym-coach
+```
+
+It prints:
+
+```text
+gym-coach: warning: README.md: not packed: an app's files are src/, assets/ and skills/
+gym-coach: ok, an app (format 2)
+```
+
+```sh
+lm app pack gym-coach
+```
+
+It prints:
+
+```text
+gym-coach-1.0.0.tar: gym-coach 1.0.0, 11776 bytes, sha256 7fdeda59…abfb8f (unsigned: the Store signs it at approval)
+```
+
+```sh
+lm login
+lm app submit gym-coach --title "Gym coach" --icon icon.png --cover cover.png
+```
+
+The check's lines come first, then the Store's answer:
+
+```text
+1	gym-coach 1.0.0	pending	unlisted
+submitted: a reviewer reads it next; `lamp app status` (the SDK's) follows the review
+```
+
 ## Output and exit status
 
 `--json` prints JSON Lines: one document a line, a failure too. A waited `lm call body/mood`
