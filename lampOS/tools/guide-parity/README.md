@@ -1,0 +1,23 @@
+# Guide parity: do the guide's programs act the same on the virtual lamp as on a real one?
+
+The guide is [lampOS/dev](../../dev/README.md); the virtual lamp is `lm sim`.
+
+    pip install -e lampOS/dev/python
+    cd lampOS/tools/guide-parity
+    python run.py                      # each program on lm sim, compared with real/<id>.json
+    python run.py --lamp HOST:8765     # record a real lamp into real/: it moves and speaks
+    python run.py --out /tmp/v && python run.py --real /tmp/v     # lm sim against itself: is a row steady?
+
+- `relay.py` sits between a program and the lamp and keeps what the program asks: service calls and
+  publishes, in order. What the lamp senses is never kept; words a model made are kept as their
+  shape only.
+- `scenarios.py` scripts the senses a program waits for, the same on both lamps. Nothing scripted is
+  published onto a lamp's bus. So this compares what a program does with what it senses, not the
+  lamp's own senses.
+- `compare.py` is the match rule: the same actions in order, poses within 3 degrees, the same fixed
+  words, gaps within max(0.5 s, 20 %), the same exit, joints and light at the end.
+- `programs.py` lists the rows. Physical Skills are left out (`lm sim` runs none) and named in every
+  report. `KNOWN` names a row that differs, with why.
+
+A row with no real recording is reported and does not fail the run. A row that differs, or whose
+program changed since it was recorded, fails it.

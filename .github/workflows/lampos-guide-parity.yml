@@ -1,0 +1,42 @@
+name: lampOS guide parity
+
+# The guide's programs (lampOS/dev) on the virtual lamp (`lm sim`), compared with the real lamp's
+# recordings kept in lampOS/tools/guide-parity/real/. No lamp, no Rust build.
+on:
+  pull_request:
+    branches: [lamp-voice]
+    paths:
+      - 'lampOS/dev/**'
+      - 'lampOS/tools/guide-parity/**'
+      - '.github/workflows/lampos-guide-parity.yml'
+  push:
+    branches: [lamp-voice]
+    paths:
+      - 'lampOS/dev/**'
+      - 'lampOS/tools/guide-parity/**'
+      - '.github/workflows/lampos-guide-parity.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lampos-guide-parity-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/lamp-voice' }}
+
+jobs:
+  parity:
+    name: lampOS guide parity — the guide's programs on the virtual lamp
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: the kit, as a developer installs it
+        run: python -m pip install -e lampOS/dev/python pytest
+      - name: the recorder's and comparer's tests
+        run: python -m pytest -q -p no:cacheprovider lampOS/tools/guide-parity
+      - name: every program on lm sim, against the real lamp's recordings
+        run: python lampOS/tools/guide-parity/run.py
