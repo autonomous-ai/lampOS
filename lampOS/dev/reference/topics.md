@@ -5494,6 +5494,41 @@ What the lamp asks about.
 
 An object tagged by `what`: `list`; `state` with `device_id`; `command` with `device_id`, `command`.
 
+<a id="type-devicecommand"></a>
+
+### `DeviceCommand`
+
+What a desk is told: a height, or to stop.
+
+An object tagged by `command`: `goto_height` with `cm`; `stop`.
+
+<a id="type-devicerow"></a>
+
+### `DeviceRow`
+
+One device the owner has, as the cloud lists it.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `device_id` | string | — | — |
+| `device_type` | one of `desk`, `hydrate` | — | — |
+| `name` | string | — | The owner's name for it, one line. |
+| `commands` | list of string | — | What it takes (`goto_height`, `memory_position`, `stop`), as the cloud lists them. |
+
+<a id="type-devicestate"></a>
+
+### `DeviceState`
+
+A device's reading: only the fields its kind has, `None` for one the cloud has not got (a desk that has not reported a height says `null`).
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `online` | boolean (may be absent) | — | — |
+| `height_cm` | integer (may be absent) | — | A desk's height. |
+| `today_ml` | integer (may be absent) | — | A Hydrate's day. |
+| `sips_today` | integer (may be absent) | — | — |
+| `goal_ml` | integer (may be absent) | — | — |
+
 <a id="type-engineinstall"></a>
 
 ### `EngineInstall`
