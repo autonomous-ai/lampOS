@@ -2066,6 +2066,10 @@ fn worker_command(
             role,
             var(crate::skill_task_yes::GATEWAY_NET_ENVIRONMENT).as_deref(),
         ))
+        .envs(net_code_every_fence_worker_environment(
+            role,
+            var(crate::make_skill_local::EVERY_FENCE_ENVIRONMENT).as_deref(),
+        ))
         .envs(skill_secrets_worker_environment(
             role,
             var(crate::upload_agent::SECRETS_ENVIRONMENT).as_deref(),
@@ -2314,6 +2318,17 @@ fn task_net_gateway_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::skill_task_yes::GATEWAY_NET_ENVIRONMENT, "on"))
+}
+
+// `LAMP_NET_CODE_EVERY_FENCE` (#7742, `make_skill_local::net_code_by`):
+// the exact `on`, to the two routes whose `make_skill` hands a web make to
+// the lamp's agent, as the gateway's net switch above.
+fn net_code_every_fence_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::make_skill_local::EVERY_FENCE_ENVIRONMENT, "on"))
 }
 
 // A skill's keys given in the app (`upload_agent::secrets_on`), passed the
@@ -4307,6 +4322,10 @@ mod tests {
             ),
             (
                 crate::skill_task_yes::GATEWAY_NET_ENVIRONMENT,
+                ["provider", "second"].as_slice(),
+            ),
+            (
+                crate::make_skill_local::EVERY_FENCE_ENVIRONMENT,
                 ["provider", "second"].as_slice(),
             ),
             (

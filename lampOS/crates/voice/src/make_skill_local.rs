@@ -266,14 +266,40 @@ fn net_code_told() -> String {
 /// (lamp-tasks' `TELL_LINE`), sees it, so the person hears it once.
 const NET_CODE_SAID: &str = "Said aloud through the lamp.";
 
+/// The switch that lets a web make on every engine whose gateway runs a
+/// skill only in the skill-start fence (`lamp_msgs::fence`) write its own
+/// code granted `net`, as OpenClaw's does (#7742; the lead, 7 Dec, one web
+/// make for every agent): `on` only; off, OpenClaw alone, as before.
+pub const EVERY_FENCE_ENVIRONMENT: &str = "LAMP_NET_CODE_EVERY_FENCE";
+
+thread_local! {
+    /// [`EVERY_FENCE_ENVIRONMENT`] as a test of this thread sets it.
+    static EVERY_FENCE_HERE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+/// Whether [`EVERY_FENCE_ENVIRONMENT`] is on in this process.
+fn every_fence_on() -> bool {
+    EVERY_FENCE_HERE
+        .with(std::cell::Cell::get)
+        .unwrap_or_else(|| std::env::var(EVERY_FENCE_ENVIRONMENT).ok().as_deref() == Some("on"))
+}
+
+/// [`EVERY_FENCE_ENVIRONMENT`] for this test's thread alone: tests only.
+#[doc(hidden)]
+pub fn set_every_fence_here(on: Option<bool>) {
+    EVERY_FENCE_HERE.with(|here| here.set(on));
+}
+
 /// Whether a make handed to the lamp's agent `engine` may write its own
 /// code granted `net` (#7742): OpenClaw, a gateway agent whose run's
-/// script reaches the web from its own skill-start fence, with
-/// `LAMP_TASK_NET_GATEWAY` on (`skill_task_yes::gateway_net_on`) and the
-/// `internet:` make on ([`crate::make_no_cannot::net_by_agent`]). Else the
-/// make is told and checked as before.
+/// script reaches the web from its own skill-start fence, or, with
+/// [`EVERY_FENCE_ENVIRONMENT`] on, any engine whose gateway runs a skill
+/// only in that fence (`lamp_msgs::fence::enforces_skill_fence`: Hermes
+/// too); with `LAMP_TASK_NET_GATEWAY` on (`skill_task_yes::gateway_net_on`)
+/// and the `internet:` make on ([`crate::make_no_cannot::net_by_agent`]).
+/// Else the make is told and checked as before.
 pub(crate) fn net_code_by(engine: &str) -> bool {
-    engine == "OpenClaw"
+    (engine == "OpenClaw" || (every_fence_on() && lamp_msgs::fence::enforces_skill_fence(engine)))
         && crate::skill_task_yes::gateway_net_on()
         && crate::make_no_cannot::net_by_agent()
 }
@@ -15700,6 +15726,24 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
     /// its code, as any made code does. DeepSeek's own prompt is as before
     /// but for one sentence after it ([`net_not_agent_task_told`]); with
     /// the switch off, or on Hermes, nothing changes.
+    #[test]
+    fn with_every_fence_on_a_hermes_web_make_is_code_granted_net_as_openclaws() {
+        net_make_here(Some(true));
+        crate::skill_task_yes::set_gateway_net_here(Some(true));
+        set_every_fence_here(Some(false));
+        assert!(net_code_by("OpenClaw"));
+        assert!(!net_code_by("Hermes"), "off: OpenClaw alone, as before");
+        set_every_fence_here(Some(true));
+        assert!(net_code_by("OpenClaw"));
+        assert!(net_code_by("Hermes"));
+        assert!(!net_code_by("Codex"), "no fence enforced yet");
+        crate::skill_task_yes::set_gateway_net_here(Some(false));
+        assert!(!net_code_by("Hermes"), "still needs the gateway's net");
+        set_every_fence_here(None);
+        crate::skill_task_yes::set_gateway_net_here(None);
+        net_make_here(None);
+    }
+
     #[test]
     fn with_gateway_net_an_openclaw_make_writes_its_own_code_granted_net() {
         if made_skill::a_python_here().is_none() {
