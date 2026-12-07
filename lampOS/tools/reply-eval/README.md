@@ -53,7 +53,9 @@ key with reviewer packets. Keep replies and panel data outside the repository.
 A holder supplies a collection JSON with the manifest's `sha256` as
 `manifest_sha256`, `phase` (`baseline` or `candidate`), and two `lamps`:
 `slot`, `id`, `build`, `config_sha256`, `holder_receipt`. The comparator object
-must equal the frozen comparator. Baseline lamps must say `18217`. For a host-only run, set `scope: "host_typed"`
+must equal the frozen comparator. Baseline lamps must match their manifest's `lamp_baseline_build`. The original
+manifest remains `18217`; the [physical run sheet](PHYSICAL-RUN.md) derives a
+separate `18263` freeze after the PM's stable change. For a host-only run, set `scope: "host_typed"`
 and an explicit `scope_note` naming the typed path and deviations. Its two slot
 records describe planned slots, not two physical lamps; reports use
 `quality_by_slot` and `preference_by_slot`, leave their `by_lamp` fields null,

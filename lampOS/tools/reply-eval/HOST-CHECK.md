@@ -1,6 +1,6 @@
 # Host check · 7 December 2026
 
-`node --test lampOS/tools/reply-eval/*.test.mjs`: 25 tests pass.
+`node --test lampOS/tools/reply-eval/*.test.mjs`: 26 tests pass.
 `node --check lampOS/tools/reply-eval/form.js`: passes.
 The corpus test reproduces the request freeze, checks the author's unchanged
 bytes and confirms development/held-out separation. Other tests cover invalid
