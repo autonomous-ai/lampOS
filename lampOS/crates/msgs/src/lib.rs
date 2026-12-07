@@ -227,6 +227,13 @@ pub const GOING_TO_SLEEP: &str = "Going to sleep now. Unplug me when my light tu
 /// which is keyed by these exact words.
 pub const RESET_STARTING: &str = "Factory reset starting.";
 
+/// The reset pinhole's short press line (`LAMP_RESET_OPENS_SETUP`, Queue
+/// #9075, 7 Dec): said by `lamp-setup watch-reset` once it has asked for
+/// setup's hotspot, so the person knows the press took, as the factory
+/// reset's line does. Played from the voice's speech cache, keyed by these
+/// exact words: the lamp is leaving its network.
+pub const SETUP_OPENED: &str = "Setup is open. Set my Wi-Fi again in the app.";
+
 /// The sleep line (#3748, `docs/controls.md`): said by a hand's hold on the
 /// head with `LAMP_SLEEP_LINE=on`, played from the voice's speech cache
 /// (rendered at start in the product voice), and by the `go_to_sleep`

@@ -1554,8 +1554,13 @@ factory reset, as before.
   gesture `tap`, intent `open_setup`.
 - **`lamp-setup watch-reset`** takes a valid one (enabled, this boot's clock,
   fresh) and asks `lamp-setup recover` for the hotspot with `SIGUSR1`
-  (`systemctl kill --kill-whom=main`). It never resets for one.
-- **`recover`** opens it at once, says no line, and holds it 10 min with no
+  (`systemctl kill --kill-whom=main`). It never resets for one. Once it has
+  asked, it says "Setup is open. Set my Wi-Fi again in the app."
+  (`lamp_msgs::SETUP_OPENED`, in the owner's language) from the voice's
+  speech cache, as the factory reset says its line, waiting at most 6 s:
+  the person hears that the press took (the person's ask on Queue #9075,
+  7 Dec). Said or not, the hotspot opens.
+- **`recover`** opens it at once, says no line of its own, and holds it 10 min with no
   phone on it (a phone or a setup run holds it as for a loss) before trying
   the saved network. A setup run there that joins a network ends it. Kept on
   trying, a try that does not join goes back to trying the saved network,

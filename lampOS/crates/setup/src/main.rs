@@ -1230,10 +1230,30 @@ fn setup_press<'a>(
 }
 
 /// The press, accepted: `lamp-setup recover`, which owns the hotspot on a
-/// set-up lamp, is asked to open it ([`lamp_setup::recover::ask_argv`]).
+/// set-up lamp, is asked to open it ([`lamp_setup::recover::ask_argv`]),
+/// then [`lamp_msgs::SETUP_OPENED`] is said from the voice's speech cache
+/// within [`SETUP_OPENED_WITHIN`], as the factory reset says its line: the
+/// person hears that the press took. Said or not, the hotspot is asked.
 fn ask_for_setup() -> io::Result<()> {
-    System.run(&lamp_setup::recover::ask_argv())
+    let asked = System.run(&lamp_setup::recover::ask_argv());
+    if asked.is_ok() {
+        let socket = lamp_setup::wifi_change::SayService::product().socket;
+        match lamp_setup::shutdown::say_through(
+            &socket,
+            lamp_msgs::SETUP_OPENED,
+            SETUP_OPENED_WITHIN,
+        ) {
+            Ok(()) => eprintln!("lamp-setup: said: {}", lamp_msgs::SETUP_OPENED),
+            Err(why) => eprintln!("lamp-setup: the setup line was not said ({why})"),
+        }
+    }
+    asked
 }
+
+/// The longest the watcher waits for [`lamp_msgs::SETUP_OPENED`] to be
+/// played whole: a cached line plays in under 4 s, and the watcher goes back
+/// to the pinhole after it.
+const SETUP_OPENED_WITHIN: Duration = Duration::from_secs(6);
 
 /// The transient unit `lamp-setup shutdown` hands the runner to.
 const SHUTDOWN_UNIT: &str = "lamp-setup-shutdown";

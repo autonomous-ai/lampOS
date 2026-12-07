@@ -76,12 +76,14 @@ pub const PHONON_CHARS_A_SECOND: usize = 12;
 /// kept: the safe shutdown's line, one source with the shutdown, then the
 /// hold's sleep line (#3748), read by the coordinator with [`TtsCache::kept`],
 /// then the factory reset's line (#5929), said as the reset button is let go,
-/// then the line a replug that ended a sleep says (#9036).
+/// then the line a replug that ended a sleep says (#9036), then the reset
+/// pinhole's short press line, said as the lamp leaves its network.
 pub const WARM: &[&str] = &[
     lamp_msgs::GOING_TO_SLEEP,
     lamp_msgs::SLEEP_LINE,
     lamp_msgs::RESET_STARTING,
     lamp_msgs::BACK_LINE,
+    lamp_msgs::SETUP_OPENED,
 ];
 /// How soon an unrendered warm line is first tried again (offline at
 /// start); each later try waits twice as long, up to [`WARM_EVERY_MOST`].
@@ -1907,7 +1909,8 @@ mod tests {
                 lamp_msgs::GOING_TO_SLEEP,
                 lamp_msgs::SLEEP_LINE,
                 lamp_msgs::RESET_STARTING,
-                lamp_msgs::BACK_LINE
+                lamp_msgs::BACK_LINE,
+                lamp_msgs::SETUP_OPENED
             ]
         );
         let dir = scratch("warm");
@@ -1915,7 +1918,7 @@ mod tests {
         assert_eq!(cache.kept(lamp_msgs::SLEEP_LINE), None);
         cache.warm(WARM).unwrap();
         cache.warm(WARM).unwrap();
-        assert_eq!(calls.load(Ordering::SeqCst), 4);
+        assert_eq!(calls.load(Ordering::SeqCst), 5);
         assert!(cache.path(lamp_msgs::GOING_TO_SLEEP).is_file());
         assert_eq!(
             cache.kept(lamp_msgs::SLEEP_LINE),
@@ -1925,7 +1928,7 @@ mod tests {
             cache.back_line(),
             Some(vec![lamp_msgs::BACK_LINE.len() as i16; 2_400])
         );
-        assert_eq!(calls.load(Ordering::SeqCst), 4, "kept never renders");
+        assert_eq!(calls.load(Ordering::SeqCst), 5, "kept never renders");
     }
 
     /// #4473 (c): English warms exactly [`WARM`] and has no line of the
