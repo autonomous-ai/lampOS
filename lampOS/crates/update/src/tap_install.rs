@@ -30,9 +30,12 @@
 //!
 //! **Removed** by a round with the switch off ([`after_round_off`], the
 //! path Hermes's and OpenClaw's switch-off take): the one-shot, asked
-//! with [`Ask::remove`], takes out the wrapper and the agent's whole
-//! folder ([`Engine::place`]: the package, npm's tree and the agent's
-//! home), so the disk is freed, and the record with them.
+//! with [`Ask::remove`], takes out the wrapper (only when it is this
+//! installer's text byte for byte: never Harness's own nor the one agent
+//! namespace's) and the agent's whole folder ([`Engine::place`]: the
+//! package, npm's tree and the agent's home), so the disk is freed, and
+//! the record with them. Root writes in that folder (`lampos`'s) only by
+//! descriptor, no link followed ([`write_own`]).
 use crate::{
     harness_install,
     hermes_install::{
@@ -44,11 +47,12 @@ use crate::{
     records::write_whole,
     world::Systemd,
 };
+use rustix::fs::{Mode, OFlags};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
-    io::{self, ErrorKind},
-    os::unix::fs::DirBuilderExt,
+    io::{self, ErrorKind, Write},
+    os::{fd::OwnedFd, unix::fs::DirBuilderExt},
     path::Path,
 };
 
@@ -308,11 +312,17 @@ pub fn present(root: &Path, engine: &Engine) -> bool {
         && holds(root, engine.wrapper, engine.wrapper_text)
 }
 
-/// Anything of the agent's left under `root`: its wrapper or its folder.
+/// Whether the wrapper at [`Engine::wrapper`] is this installer's, byte
+/// for byte: only then is it ever taken out. Another one there (Harness's
+/// own, or the one agent namespace's) is never touched.
+fn wrapper_ours(root: &Path, engine: &Engine) -> bool {
+    holds(root, engine.wrapper, engine.wrapper_text)
+}
+
+/// Anything this installer left under `root`: its wrapper (exactly its
+/// text) or its own folder.
 fn there(root: &Path, engine: &Engine) -> bool {
-    [engine.wrapper, engine.place]
-        .iter()
-        .any(|path| fs::symlink_metadata(on(root, path)).is_ok())
+    wrapper_ours(root, engine) || fs::symlink_metadata(on(root, engine.place)).is_ok()
 }
 
 /// Whether `lockfile` is `engine`'s pin: its SHA-256 `sha256`, npm's
@@ -586,7 +596,7 @@ fn install_with(
             say,
             lockfile_sha256,
         );
-        if said.install == "failed" {
+        if said.install == "failed" && wrapper_ours(root, engine) {
             remove_path(root, engine.wrapper, say);
         }
         Some(write(records, engine, said))
@@ -609,11 +619,13 @@ fn remove_path(root: &Path, path: &str, say: &mut dyn FnMut(&str)) {
     }
 }
 
-/// The wrapper first (Harness no longer finds the agent), then the
-/// agent's whole folder, a link as a link: its package, npm's tree and its
-/// home, so the disk is freed.
+/// The wrapper first, only when it is this installer's ([`wrapper_ours`]),
+/// then the agent's whole folder, a link as a link: its package, npm's tree
+/// and its home, so the disk is freed.
 fn remove(root: &Path, engine: &Engine, say: &mut dyn FnMut(&str)) {
-    remove_path(root, engine.wrapper, say);
+    if wrapper_ours(root, engine) {
+        remove_path(root, engine.wrapper, say);
+    }
     remove_path(root, engine.place, say);
 }
 
@@ -664,35 +676,133 @@ pub fn runs_long_step(argv: &[String]) -> bool {
             .any(|pair| pair[0] == "--prefix" && ENGINES.iter().any(|e| pair[1] == e.prefix))
 }
 
-fn make_folder(root: &Path, run: &mut Runner, path: &str, mode: u32) -> Result<(), String> {
-    match fs::DirBuilder::new().mode(mode).create(on(root, path)) {
-        Ok(()) => {}
-        Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
-        Err(error) => return Err(format!("{path}: {error}")),
+/// `lampos`'s ids, as the install found them.
+#[derive(Clone, Copy)]
+struct Ids {
+    uid: rustix::process::Uid,
+    gid: rustix::process::Gid,
+}
+
+const DIR_FLAGS: OFlags = OFlags::DIRECTORY
+    .union(OFlags::NOFOLLOW)
+    .union(OFlags::RDONLY)
+    .union(OFlags::CLOEXEC);
+
+/// `path` (under [`Engine::place`]) as the folders below the place and its
+/// last name: what [`open_own`] and [`write_own`] walk.
+fn parts<'a>(engine: &Engine, path: &'a str) -> io::Result<(Vec<&'a str>, &'a str)> {
+    let rel = path
+        .strip_prefix(engine.place)
+        .and_then(|rel| rel.strip_prefix('/'))
+        .ok_or_else(|| io::Error::other(format!("{path} is not under {}", engine.place)))?;
+    let mut names: Vec<&str> = rel.split('/').collect();
+    let leaf = names.pop().unwrap_or_default();
+    Ok((names, leaf))
+}
+
+/// The agent's folder (`lampos`'s, so `lampos` may plant a link in it),
+/// then each of `dirs` under it, each opened by its descriptor with no
+/// link followed: root never writes through a link `lampos` planted
+/// (RL's P3 on #9671). [`Engine::place`]'s own parent, `/var/lib`, is
+/// root's.
+fn open_own(root: &Path, engine: &Engine, dirs: &[&str]) -> io::Result<OwnedFd> {
+    let mut dir = rustix::fs::open(on(root, engine.place), DIR_FLAGS, Mode::empty())?;
+    for name in dirs {
+        dir = rustix::fs::openat(&dir, *name, DIR_FLAGS, Mode::empty())?;
     }
-    run(&["chown", "-h", &format!("{USER}:{USER}"), path].map(str::to_owned))
-        .map(drop)
-        .map_err(|why| format!("{path} not made {USER}'s: {why}"))
+    Ok(dir)
 }
 
-fn write_root_file(root: &Path, path: &str, text: &str, mode: u32) -> Result<(), String> {
-    write_whole(&on(root, path), text.as_bytes(), mode).map_err(|error| format!("{path}: {error}"))
+/// [`Engine::place`], [`Engine::prefix`] and [`Engine::home`], each made
+/// when not there and given to `lampos`, by descriptor: a link where one
+/// should be is refused, never followed.
+fn make_folders(root: &Path, engine: &Engine, ids: Ids) -> io::Result<()> {
+    match fs::DirBuilder::new()
+        .mode(0o700)
+        .create(on(root, engine.place))
+    {
+        Err(error) if error.kind() != ErrorKind::AlreadyExists => return Err(error),
+        _ => {}
+    }
+    let place = open_own(root, engine, &[])?;
+    rustix::fs::fchown(&place, Some(ids.uid), Some(ids.gid))?;
+    for (path, mode) in [(engine.prefix, 0o755), (engine.home, 0o700)] {
+        let (_, name) = parts(engine, path)?;
+        match rustix::fs::mkdirat(&place, name, Mode::from_raw_mode(mode as _)) {
+            Err(rustix::io::Errno::EXIST) | Ok(()) => {}
+            Err(error) => return Err(error.into()),
+        }
+        let folder = rustix::fs::openat(&place, name, DIR_FLAGS, Mode::empty())?;
+        rustix::fs::fchown(&folder, Some(ids.uid), Some(ids.gid))?;
+    }
+    Ok(())
 }
 
-/// The agent's entry points once its tree is there: its config (root's),
-/// its seeds (`lampos`'s, only when not there), then its wrapper, last.
-fn write_entry_points(root: &Path, engine: &Engine, run: &mut Runner) -> Result<(), String> {
+/// `text` written whole at `path` under [`Engine::place`], by descriptor:
+/// a file of its own beside (made new, no link followed), given `mode` and
+/// `owner`, then renamed over the name in the same folder (a link there is
+/// replaced, never followed).
+fn write_own(
+    root: &Path,
+    engine: &Engine,
+    path: &str,
+    text: &str,
+    mode: u32,
+    owner: Option<Ids>,
+) -> io::Result<()> {
+    let (dirs, leaf) = parts(engine, path)?;
+    let dir = open_own(root, engine, &dirs)?;
+    let beside = format!(".{leaf}.lamp-update");
+    let _ = rustix::fs::unlinkat(&dir, beside.as_str(), rustix::fs::AtFlags::empty());
+    let file = rustix::fs::openat(
+        &dir,
+        beside.as_str(),
+        OFlags::CREATE | OFlags::EXCL | OFlags::WRONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        Mode::from_raw_mode(mode as _),
+    )?;
+    rustix::fs::fchmod(&file, Mode::from_raw_mode(mode as _))?;
+    if let Some(ids) = owner {
+        rustix::fs::fchown(&file, Some(ids.uid), Some(ids.gid))?;
+    }
+    let mut file = fs::File::from(file);
+    file.write_all(text.as_bytes())?;
+    file.sync_all()?;
+    rustix::fs::renameat(&dir, beside.as_str(), &dir, leaf)?;
+    Ok(())
+}
+
+/// Whether `path` under [`Engine::place`] is there, by descriptor.
+fn own_there(root: &Path, engine: &Engine, path: &str) -> io::Result<bool> {
+    let (dirs, leaf) = parts(engine, path)?;
+    let dir = open_own(root, engine, &dirs)?;
+    match rustix::fs::statat(&dir, leaf, rustix::fs::AtFlags::SYMLINK_NOFOLLOW) {
+        Ok(_) => Ok(true),
+        Err(rustix::io::Errno::NOENT) => Ok(false),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// The agent's entry points once its tree is there: its config (root's,
+/// in its home), its seeds (`lampos`'s, only when not there), then its
+/// wrapper in `/usr/local/bin`, last.
+fn write_entry_points(root: &Path, engine: &Engine, ids: Ids) -> Result<(), String> {
+    fn at(path: &str) -> impl Fn(io::Error) -> String + '_ {
+        move |error| format!("{path}: {error}")
+    }
     for (path, text) in engine.config {
-        write_root_file(root, path, text, 0o644)?;
+        write_own(root, engine, path, text, 0o644, None).map_err(at(path))?;
     }
     for (path, text) in engine.seeds {
-        if fs::symlink_metadata(on(root, path)).is_err() {
-            write_root_file(root, path, text, 0o600)?;
-            run(&["chown", "-h", &format!("{USER}:{USER}"), path].map(str::to_owned))
-                .map_err(|why| format!("{path} not made {USER}'s: {why}"))?;
+        if !own_there(root, engine, path).map_err(at(path))? {
+            write_own(root, engine, path, text, 0o600, Some(ids)).map_err(at(path))?;
         }
     }
-    write_root_file(root, engine.wrapper, engine.wrapper_text, 0o755)
+    write_whole(
+        &on(root, engine.wrapper),
+        engine.wrapper_text.as_bytes(),
+        0o755,
+    )
+    .map_err(at(engine.wrapper))
 }
 
 /// The install itself: already there, recorded `installed`; else, in
@@ -727,9 +837,18 @@ fn steps(
         say(&format!("{title} is not installed: {why}"));
         failed(now_unix_ms(), error)
     };
-    if let Err(why) = install::uid_of(run, USER).and_then(|_| gid_of(run, USER)) {
-        return fail("no_user", why, say);
-    }
+    let ids = install::uid_of(run, USER).and_then(|uid| {
+        let gid = gid_of(run, USER)?;
+        let id = |id: String| id.parse::<u32>().map_err(|error| format!("{id}: {error}"));
+        Ok(Ids {
+            uid: rustix::process::Uid::from_raw(id(uid)?),
+            gid: rustix::process::Gid::from_raw(id(gid)?),
+        })
+    });
+    let ids = match ids {
+        Ok(ids) => ids,
+        Err(why) => return fail("no_user", why, say),
+    };
     if !on(root, openclaw_install::NODE).is_file() || !on(root, openclaw_install::NPM).is_file() {
         let why = format!(
             "no Node at {}: OpenClaw's install puts it there, so OpenClaw is installed first",
@@ -765,22 +884,15 @@ fn steps(
             return fail("no_space", why, say);
         }
     }
-    let folders = [
-        (engine.place, 0o700),
-        (engine.prefix, 0o755),
-        (engine.home, 0o700),
-    ];
-    for (path, mode) in folders {
-        if let Err(why) = make_folder(root, run, path, mode) {
-            return fail("installer", why, say);
-        }
+    if let Err(error) = make_folders(root, engine, ids) {
+        return fail("installer", format!("{}: {error}", engine.place), say);
     }
     for (path, text) in [
         (engine.manifest_at(), engine.manifest),
         (engine.lockfile_at(), engine.lockfile),
     ] {
-        if let Err(why) = write_root_file(root, &path, text, 0o644) {
-            return fail("installer", why, say);
+        if let Err(error) = write_own(root, engine, &path, text, 0o644, None) {
+            return fail("installer", format!("{path}: {error}"), say);
         }
     }
     say(&format!(
@@ -805,7 +917,7 @@ fn steps(
             return fail("version", why, say);
         }
     }
-    if let Err(why) = write_entry_points(root, engine, run) {
+    if let Err(why) = write_entry_points(root, engine, ids) {
         return fail("entry", why, say);
     }
     say(&format!(
