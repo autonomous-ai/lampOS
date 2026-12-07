@@ -1891,6 +1891,114 @@ fn simple_call_with_the_words_rule_a_hearing_in_no_line_opens_no_call() {
     }
 }
 
+/// `LAMP_NAME_QUIET` (#9697): with the words rule, a hearing in no line
+/// that the coordinator's quiet path ruled a call is one, as lamp-name's
+/// own is without the rule: the next line with words is its question.
+/// Without a quiet call the same line is held; without the words rule a
+/// quiet call is none; and a stop or a privacy change after it spends it.
+#[test]
+fn simple_call_a_quiet_call_in_no_line_takes_the_next_line_only_with_the_words_rule() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    use crate::second_provider::name_rule::Bars;
+    let base = monotonic_us().saturating_sub(60 * S);
+    let at = |ms: u64| base + ms * 1_000;
+    let held = Some(crate::second_provider::SIMPLE_HELD);
+    for (ruled, quiet, cleared, verdict) in [
+        (true, true, false, None),
+        (true, false, false, held),
+        (false, true, false, held),
+        (true, true, true, held),
+    ] {
+        let mut heeding = heeding(true, None);
+        heeding.taking_the_line_after_a_heard_call();
+        if ruled {
+            let rule = Arc::new(crate::second_provider::name_ruler::Ruler::unread(
+                Bars::DEFAULT,
+            ));
+            rule.step(at(12_960), 0.93);
+            heeding.ruling_by_name_words(rule);
+        }
+        if quiet {
+            heeding.quiet_heard.push((at(12_960), 0.93));
+        }
+        if cleared {
+            heeding.heard_calls.clear(at(14_000));
+        }
+        // lamp-name's own hearing is not said here (`signs`): with the rule
+        // off it would make the call by itself.
+        let question = judged_over(
+            &mut heeding,
+            29,
+            (at(16_210), at(17_580)),
+            "What is eight minus two?",
+            signs(None, Room::Quiet, Vec::new()),
+        );
+        assert_eq!(
+            question, verdict,
+            "rule {ruled} quiet {quiet} cleared {cleared}"
+        );
+        assert!(heeding.quiet_heard.is_empty() || !ruled);
+    }
+}
+
+/// The quiet path's calls come from `name/quiet` on a real bus, dated by
+/// their `ago_ms`; with no subscriber ([`Heeding::taking_quiet_calls`] not
+/// called) a message there is never read.
+#[test]
+fn simple_call_quiet_calls_are_read_from_the_bus_only_when_taken() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::second_provider::name_rule::Bars;
+    let root = std::path::PathBuf::from(format!("/tmp/lnq-{}", std::process::id()));
+    for taken in [true, false] {
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let mut heeding = heeding(true, None);
+        heeding.ruling_by_name_words(Arc::new(crate::second_provider::name_ruler::Ruler::unread(
+            Bars::DEFAULT,
+        )));
+        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let names = bus
+            .subscribe_typed(
+                lamp_msgs::NameHeard::TOPIC,
+                "second",
+                lamp_msgs::NameHeard::TYPE,
+            )
+            .unwrap();
+        heeding.bus = Some((lamp_bus::Bus::new(&root).unwrap(), names));
+        if taken {
+            heeding.taking_quiet_calls().unwrap();
+        }
+        let mut calls = bus
+            .publisher_declared(
+                lamp_msgs::NameHeard::QUIET_TOPIC,
+                &lamp_msgs::NameHeard::declaration(),
+                "voice",
+            )
+            .unwrap();
+        let now = monotonic_us();
+        calls
+            .publish_json(
+                now,
+                &lamp_msgs::NameHeard {
+                    score: 0.93,
+                    ago_ms: 2_400,
+                },
+            )
+            .unwrap();
+        let read = heeding.quiet_calls();
+        if taken {
+            assert_eq!(read.len(), 1);
+            assert_eq!(read[0].1, 0.93);
+            let ago = monotonic_us().saturating_sub(read[0].0);
+            assert!((2_400_000..2_900_000).contains(&ago), "{ago}");
+        } else {
+            assert!(read.is_empty());
+        }
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 /// `LAMP_NAME_WORDS` at its defaults: the second read's two loose paths are
 /// off, so a greeting or a short read opens nothing at any score under
 /// sure, and the read's own "Hey Lamp" still does.
