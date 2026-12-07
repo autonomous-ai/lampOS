@@ -3896,6 +3896,26 @@ adds the key itself (`lamp_cloud::hermes_llm`).
   `a_responses_request_goes_to_the_relays_chat_and_streams_back_as_events`,
   `a_responses_request_takes_the_own_route_and_an_upstream_error_passes`,
   `a_responses_request_refused_by_the_own_key_goes_to_the_relay`.
+- **Claude Code** (Anthropic's Messages API,
+  `lamp_cloud::hermes_llm::messages`): with
+  `ANTHROPIC_BASE_URL=http://127.0.0.1:7741/v1/deepseek` and the token as
+  `ANTHROPIC_AUTH_TOKEN` (or `ANTHROPIC_API_KEY`, sent as `x-api-key`,
+  taken the same), `POST /v1/deepseek/v1/messages` is made a chat for
+  `deepseek-flash` and sent as one, on the same path (the relay or the
+  person's own model, the fallback, the bounds and the journal line), and
+  its answer is made Anthropic's again: a stream as `message_start`,
+  `content_block_*` (text, `tool_use` with `input_json_delta`, and the
+  model's reasoning as `thinking`), `message_delta` (`stop` as `end_turn`,
+  `tool_calls` as `tool_use`, `length` as `max_tokens`, with the usage)
+  and `message_stop`; else one JSON message. Any `claude-*` model asked is
+  answered as that name. `max_tokens` is capped at 8192 (DeepSeek's chat
+  refuses more); images and documents are a one-line note, as the model
+  reads text only; `thinking` and `top_k` are not passed. An upstream
+  refusal is Anthropic's error JSON with its status, and an error inside
+  the stream an `error` event. `POST /v1/deepseek/v1/messages/count_tokens`
+  is answered here, not upstream, as a guess: a token per four bytes of
+  the system, messages and tools (Claude Code reads it for its context
+  meter only).
 - **Billing:** Hermes' requests go on the voice's key, so the relay bills
   and attributes them to the lamp exactly as it does the voice's own
   DeepSeek turns; it can't tell the two apart.

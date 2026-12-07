@@ -1371,3 +1371,133 @@ async fn a_responses_request_refused_by_the_own_key_goes_to_the_relay() {
     let sent: Value = serde_json::from_str(upstream.split("\r\n\r\n").nth(1).unwrap()).unwrap();
     assert_eq!(sent["model"], MODEL);
 }
+
+#[tokio::test]
+async fn claude_codes_messages_go_as_a_chat_and_stream_back_as_anthropics() {
+    let sse = "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n";
+    let (base, seen) = relay(sse, "text/event-stream").await;
+    let address = forwarder(&base).await;
+    let body = r#"{"model":"claude-sonnet-4-5","max_tokens":32000,"stream":true,"messages":[{"role":"user","content":"say hi"}]}"#;
+    // Claude Code's `ANTHROPIC_API_KEY` comes as `x-api-key`.
+    let raw = format!(
+        "POST {MESSAGES_PATH}?beta=true HTTP/1.1\r\nx-api-key: {TOKEN}\r\n\
+         anthropic-version: 2023-06-01\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    let (status, head, answer) = ask(address, raw.as_bytes()).await;
+    assert_eq!(status, 200);
+    assert!(head.contains("Content-Type: text/event-stream"));
+    let answer = String::from_utf8(answer).unwrap();
+    assert!(answer.starts_with("event: message_start\n"), "{answer}");
+    assert!(answer.contains(r#""model":"claude-sonnet-4-5""#));
+    assert!(
+        answer.contains(r#"{"text":"hi","type":"text_delta"}"#),
+        "{answer}"
+    );
+    assert!(answer.ends_with("event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"));
+    let upstream = String::from_utf8(seen.await.unwrap()).unwrap();
+    assert!(upstream.starts_with("POST /api/v1/ai/v1/deepseek/chat/completions HTTP/1.1\r\n"));
+    assert!(!upstream.contains(TOKEN));
+    let sent: Value =
+        serde_json::from_str(&upstream[find_head_end(upstream.as_bytes()).unwrap() + 4..]).unwrap();
+    assert_eq!(sent["model"], MODEL);
+    assert_eq!(
+        sent["messages"],
+        serde_json::json!([{"role": "user", "content": "say hi"}])
+    );
+}
+
+#[tokio::test]
+async fn count_tokens_is_answered_here_and_a_wrong_x_api_key_is_refused() {
+    let address = forwarder("http://127.0.0.1:9/none").await;
+    let body = r#"{"model":"claude-sonnet-4-5","messages":[{"role":"user","content":"hi"}]}"#;
+    let raw = |key: &str| {
+        format!(
+            "POST {COUNT_PATH} HTTP/1.1\r\nx-api-key: {key}\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        )
+    };
+    let (status, _, answer) = ask(address, raw(TOKEN).as_bytes()).await;
+    assert_eq!(
+        (status, answer.as_slice()),
+        (200, &br#"{"input_tokens":8}"#[..])
+    );
+    assert_eq!(ask(address, raw("wrong").as_bytes()).await.0, 401);
+}
+
+/// Claude Code's Messages request, not streamed, on `x-api-key`.
+fn messages_asked() -> Vec<u8> {
+    let body = r#"{"model":"claude-haiku-4-5","max_tokens":64,"messages":[{"role":"user","content":"hi"}]}"#;
+    format!(
+        "POST {MESSAGES_PATH} HTTP/1.1\r\nx-api-key: {TOKEN}\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    )
+    .into_bytes()
+}
+
+/// A Messages request takes the chat's own route: the person's model with
+/// their key and `model` made theirs, its JSON answer made Anthropic's.
+#[tokio::test]
+async fn claude_codes_messages_go_to_the_own_model_as_a_chat_does() {
+    let own = tempfile::tempdir().unwrap();
+    let said = r#"{"choices":[{"message":{"role":"assistant","content":"hello"},"finish_reason":"stop"}]}"#;
+    let (url, mut asked) = endpoint(vec![(200, said)]).await;
+    keep_compatible(own.path(), &url, "their-model-1", "tools");
+    let address = own_forwarder("http://127.0.0.1:9/none", own.path(), None).await;
+    let (status, _, answer) = ask(address, &messages_asked()).await;
+    assert_eq!(status, 200);
+    let answer: Value = serde_json::from_slice(&answer).unwrap();
+    assert_eq!(
+        (
+            &answer["model"],
+            &answer["content"][0]["text"],
+            &answer["stop_reason"]
+        ),
+        (
+            &Value::from("claude-haiku-4-5"),
+            &Value::from("hello"),
+            &Value::from("end_turn")
+        )
+    );
+    let upstream = asked.recv().await.unwrap();
+    assert!(upstream.starts_with("POST /v1/chat/completions HTTP/1.1\r\n"));
+    assert!(
+        upstream
+            .to_ascii_lowercase()
+            .contains(&format!("authorization: bearer {OWN_KEY}"))
+    );
+    let sent: Value = serde_json::from_str(upstream.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+    assert_eq!(sent["model"], "their-model-1");
+    assert_eq!(
+        sent["messages"],
+        serde_json::json!([{"role": "user", "content": "hi"}])
+    );
+}
+
+/// The person's key refused (403): the Messages request goes to the relay,
+/// as the chat would.
+#[tokio::test]
+async fn claude_codes_messages_fall_back_to_the_relay_on_a_refused_own_key() {
+    let own = tempfile::tempdir().unwrap();
+    let (url, mut asked) = endpoint(vec![(403, r#"{"error":"bad key"}"#)]).await;
+    let (relay_base, mut relayed) = endpoint(vec![(200, WHOLE)]).await;
+    keep_compatible(own.path(), &url, "their-model-1", "tools");
+    let address = own_forwarder(&relay_base, own.path(), None).await;
+    let (status, _, answer) = ask(address, &messages_asked()).await;
+    assert_eq!(status, 200);
+    let answer: Value = serde_json::from_slice(&answer).unwrap();
+    assert_eq!(answer["type"], "message");
+    assert_eq!(answer["usage"]["output_tokens"], 5);
+    assert!(
+        asked.recv().await.is_some(),
+        "the person's model was asked first"
+    );
+    let upstream = relayed.recv().await.unwrap();
+    assert!(
+        upstream
+            .to_ascii_lowercase()
+            .contains(&format!("authorization: bearer {KEY}"))
+    );
+    let sent: Value = serde_json::from_str(upstream.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+    assert_eq!(sent["model"], MODEL);
+}
