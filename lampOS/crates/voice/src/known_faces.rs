@@ -5249,9 +5249,10 @@ pub fn keep_owner_fresh(file: Option<PathBuf>, socket: Option<PathBuf>) {
 /// The names of everyone the eyes know, as last read for
 /// `LAMP_NAME_NOT_ANOTHERS` (#8114, the first builder's 10:52): a word
 /// written for the lamp's name that is one of them ("Lynn") calls that
-/// person, not the lamp; and for `LAMP_MEMORY_GUEST_MARKED`
-/// (`remember::guest::only_enrolled`). Empty until read, or without either
-/// switch.
+/// person, not the lamp; for `LAMP_MEMORY_GUEST_MARKED`
+/// (`remember::guest::only_enrolled`); and for
+/// `LAMP_MEMORY_UNPLACED_SOLE_OWNER` (`remember::sole_owner`). Empty until
+/// read, or without any of these switches.
 static FACE_NAMES: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
 /// How many owner refreshes ([`OWNER_EVERY`]) pass between reads of
@@ -5288,7 +5289,9 @@ fn keep_owner_fresh_now(file: Option<PathBuf>, socket: Option<PathBuf>) {
             }
             // The faces' names for `LAMP_NAME_NOT_ANOTHERS`, about once a
             // minute; eyes that don't answer keep the last read.
-            if (crate::second_provider::not_anothers_on() || crate::remember::guest::on())
+            if (crate::second_provider::not_anothers_on()
+                || crate::remember::guest::on()
+                || crate::remember::sole_owner::on())
                 && tick.is_multiple_of(FACE_NAMES_EVERY)
                 && let Some(Some(names)) = socket.as_deref().and_then(names_reached)
             {
