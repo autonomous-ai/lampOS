@@ -40,6 +40,9 @@ BACKUP = re.compile(r"lampos-manifest-previous-([1-9][0-9]*)-([1-9][0-9]*)\.json
 STAGED = re.compile(r"lampos-manifest-staged-([1-9][0-9]*)\.json\Z")
 SERVER_ERROR = re.compile(rb"\bHTTP 50[0234]\b")
 RETRY_PAUSES = (5, 15, 30)
+# A new release can shift entries across page boundaries while gh paginates.
+# Restart the whole inventory, never accept a deduplicated partial snapshot.
+INVENTORY_RETRY_PAUSES = (1, 2)
 ANSI = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|$))")
 KEY_SHAPED = re.compile(
     r"eyJ[A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]*){2,4}|"
@@ -398,11 +401,23 @@ class Publisher:
         return stage, inventory
 
     def releases(self):
-        entries = self.api("releases?per_page=100", pages=True)
-        require(all(isinstance(entry, dict) and positive(entry.get("id")) and isinstance(entry.get("tag_name"), str) for entry in entries), "uncertain release inventory")
-        tags = [entry["tag_name"] for entry in entries]
-        require(len(tags) == len(set(tags)), "duplicate release tag")
-        return {entry["tag_name"]: entry for entry in entries}
+        for attempt in range(len(INVENTORY_RETRY_PAUSES) + 1):
+            entries = self.api("releases?per_page=100", pages=True)
+            require(all(isinstance(entry, dict) and positive(entry.get("id")) and isinstance(entry.get("tag_name"), str) for entry in entries), "uncertain release inventory")
+            inventory = {}
+            repeated = False
+            for entry in entries:
+                tag = entry["tag_name"]
+                if tag in inventory:
+                    require(inventory[tag]["id"] == entry["id"], "duplicate release tag with different release IDs")
+                    repeated = True
+                inventory[tag] = entry
+            if not repeated:
+                return inventory
+            require(attempt < len(INVENTORY_RETRY_PAUSES), "duplicate release tag after inventory retries")
+            pause = INVENTORY_RETRY_PAUSES[attempt]
+            print(f"Release inventory repeated a tag/ID; read all pages again in {pause} s", file=sys.stderr)
+            self.sleep(pause)
 
     def tag_absent(self, tag):
         refs = self.api(f"git/matching-refs/tags/{tag}")
