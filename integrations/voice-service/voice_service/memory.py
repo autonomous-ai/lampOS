@@ -4,6 +4,7 @@ Vietnamese fix: for vi sessions, no entity boosts and Vietnamese function words 
 lemmas. The fix is chosen per call with a ContextVar, which asyncio.to_thread carries into the worker thread.
 """
 import asyncio
+import uuid
 import contextvars
 import os
 
@@ -80,13 +81,17 @@ class Mem0Store:
         LANG.set(lang)
         await asyncio.to_thread(self.m.add, text, user_id=user_id, infer=False, metadata=metadata or {})
 
+    def _get(self, memory_id: str) -> dict:
+        try:
+            return self.m.get(memory_id) or {}
+        except Exception:      # a malformed id: Qdrant refuses it
+            return {}
+
     def _owner(self, memory_id: str) -> str | None:
-        got = self.m.get(memory_id)
-        return (got or {}).get("user_id")
+        return self._get(memory_id).get("user_id")
 
     def _kind(self, memory_id: str) -> str:
-        got = self.m.get(memory_id) or {}
-        return str((got.get("metadata") or {}).get("kind") or "")
+        return str((self._get(memory_id).get("metadata") or {}).get("kind") or "")
 
     async def kind(self, memory_id: str) -> str:
         return await asyncio.to_thread(self._kind, memory_id)
@@ -130,7 +135,7 @@ class DictStore:
 
     async def add(self, user_id, text, lang="en", metadata=None):
         self.n += 1
-        self.meta[f"m{self.n}"] = {"user": user_id, "text": text, "kind": (metadata or {}).get("kind", "")}
+        self.meta[str(uuid.uuid4())] = {"user": user_id, "text": text, "kind": (metadata or {}).get("kind", "")}
         self._sync()
 
     async def owner(self, memory_id):

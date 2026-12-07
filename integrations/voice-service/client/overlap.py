@@ -3,7 +3,10 @@ honours reply.pause / reply.resume / reply.cancel) and its mic is the question, 
   --echo-db D      the reply's own playback fed back into the mic at D dB (the speaker-to-mic path), lag --echo-lag-ms
   --mode babble    office babble (4 other task WAVs summed) at --babble-dbfs, from 0.5 s into the reply, 3 s long
   --mode cutin     a real interruption: another task's question (3+ words), from 1.0 s into the reply
+  --mode burst     0.5 s of reversed speech (speech-like, no words) at -25 dBFS, from 1.0 s into the reply
   --mode none      nothing but the echo (if any)
+  --cutin-dir DIR  with --mode cutin: the cut-ins are these clips (index.jsonl + WAVs), one per session in turn,
+                   at -25 dBFS (the level of the test person's own questions)
 Counts per session (no audio, no text kept): pauses, resumes, pause lengths, cut-ins committed and their server
 cut_in_ms, extra user turns, whether the reply played to its end.
 
@@ -35,7 +38,7 @@ def to16k(pcm24: bytes) -> np.ndarray:
     return np.interp(np.arange(0, len(x), 1.5), np.arange(len(x)), x)[: len(x) * 2 // 3]
 
 
-async def one(http, a, item, pcm, others):
+async def one(http, a, item, pcm, others, clip=None):
     rng = random.Random(item["id"])
     row = {"id": item["id"], "mode": a.mode, "pauses": 0, "resumes": 0, "pause_ms": [], "cut_ins": [], "turns": 0,
            "replies": 0, "played_to_end": False, "errors": None}
@@ -44,15 +47,25 @@ async def one(http, a, item, pcm, others):
         n = 3 * 16000
         mix = sum(np.pad(p, (0, max(0, n - len(p))))[:n] for p in parts)
         overlay, start_s = level(mix, a.babble_dbfs), 0.5
+    elif a.mode == "cutin" and clip is not None:
+        x = np.frombuffer(clip, dtype="<i2").astype(np.float32)
+        v = x[np.abs(x) > 300]
+        overlay, start_s = x * (32768 * 10 ** (-25 / 20) / (float(np.sqrt(np.mean(v * v))) or 1.0)), 1.0
     elif a.mode == "cutin":
         o = rng.choice([o for o in others if len(o) > 16000])
         overlay, start_s = np.frombuffer(o, dtype="<i2").astype(np.float32), 1.0
+    elif a.mode == "burst":
+        o = np.frombuffer(rng.choice([o for o in others if len(o) > 32000]), dtype="<i2").astype(np.float32)
+        i0 = int(np.argmax(np.abs(o) > 1000))
+        overlay, start_s = level(o[i0:i0 + 8000][::-1].copy(), -25), 1.0
     else:
         overlay, start_s = None, 0.0
-    lead_s = 0.0
+    lead_s = end_s = 0.0
     if overlay is not None:
         fr = [float(np.sqrt(np.mean(overlay[i:i + 320] ** 2))) for i in range(0, len(overlay) - 320, 320)]
-        lead_s = next((i for i, r in enumerate(fr) if r > 300), 0) * 0.02   # the overlay's own speech start
+        voiced = [i for i, r in enumerate(fr) if r > 300]
+        lead_s = (voiced[0] if voiced else 0) * 0.02    # the overlay's own speech start
+        end_s = (voiced[-1] + 1 if voiced else 0) * 0.02  # and end
     q = np.frombuffer(pcm, dtype="<i2").astype(np.float32)
     mic_q = list(np.concatenate([np.zeros(8000, np.float32), q, np.zeros(1600, np.float32)]))
     play = bytearray()        # reply audio queued on the "speaker"
@@ -96,6 +109,8 @@ async def one(http, a, item, pcm, others):
                 elif t == "reply.resume":
                     paused = False
                     row["resumes"] += 1
+                    if t_overlay is not None and "resume_delay_ms" not in row:
+                        row["resume_delay_ms"] = round((time.monotonic() - t_overlay - end_s) * 1000)
                     row["pause_ms"].append(round((time.monotonic() - t_pause) * 1000))
                 elif t == "reply.cancel":
                     play.clear()
@@ -155,12 +170,19 @@ async def one(http, a, item, pcm, others):
 async def main(a):
     idx = [json.loads(l) for l in open(os.path.join(a.inputs, "index.jsonl"))][: a.n]
     wavs = {it["id"]: load_wav(os.path.join(a.inputs, it.get("wav") or it["id"] + ".wav")) for it in idx}
+    clips = []
+    if a.cutin_dir:
+        cidx = [json.loads(l) for l in open(os.path.join(a.cutin_dir, "index.jsonl"))]
+        clips = [(c["id"], load_wav(os.path.join(a.cutin_dir, c["id"] + ".wav"))) for c in cidx]
     rows = []
     async with aiohttp.ClientSession() as http:
-        for it in idx:
-            others = [w for k, w in wavs.items() if k != it["id"]]
+        for k, it in enumerate(idx):
+            others = [w for kk, w in wavs.items() if kk != it["id"]]
+            clip = clips[k % len(clips)] if clips else None
             try:
-                r = await one(http, a, it, wavs[it["id"]], others)
+                r = await one(http, a, it, wavs[it["id"]], others, clip[1] if clip else None)
+                if clip:
+                    r["clip"] = clip[0]
             except Exception as e:
                 r = {"id": it["id"], "errors": type(e).__name__}
             rows.append(r)
@@ -181,6 +203,9 @@ async def main(a):
         "went_quiet_ms_p50": pct([r.get("went_quiet_ms") for r in ok], .5),
         "went_quiet_ms_p95": pct([r.get("went_quiet_ms") for r in ok], .95),
         "went_quiet_n": sum(1 for r in ok if r.get("went_quiet_ms") is not None),
+        "resume_delay_ms_p50": pct([r.get("resume_delay_ms") for r in ok], .5),
+        "resume_delay_ms_p95": pct([r.get("resume_delay_ms") for r in ok], .95),
+        "cut_in_by_clip": {c: sum(1 for r in ok if r.get("clip") == c and r["cut_ins"]) for c in sorted({r.get("clip") for r in ok if r.get("clip")})},
         "extra_turns": sum(max(0, r["turns"]) for r in ok), "played_to_end": sum(1 for r in ok if r["played_to_end"])}))
 
 
@@ -190,7 +215,8 @@ if __name__ == "__main__":
     ap.add_argument("--inputs", required=True)
     ap.add_argument("--lang", default="en")
     ap.add_argument("--n", type=int, default=50)
-    ap.add_argument("--mode", choices=["none", "babble", "cutin"], default="none")
+    ap.add_argument("--mode", choices=["none", "babble", "cutin", "burst"], default="none")
+    ap.add_argument("--cutin-dir")
     ap.add_argument("--babble-dbfs", type=float, default=-30)
     ap.add_argument("--echo-db", type=float, default=-99)
     ap.add_argument("--echo-lag-ms", type=int, default=100)

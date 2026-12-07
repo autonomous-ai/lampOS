@@ -9,7 +9,7 @@ import aiohttp
 import numpy as np
 from aiohttp.test_utils import TestServer
 
-from voice_service import config
+from voice_service import config, languages
 from voice_service.clauses import ClauseSplitter
 from voice_service.endpoint import FixedTurn
 from voice_service.llm import ScriptedChat
@@ -103,6 +103,28 @@ class LoopTest(unittest.IsolatedAsyncioTestCase):
             # No per-turn prefetch: long-term memory only through memory_search.
             self.assertNotIn("Miso", srv.llm.calls[0][-1]["content"])
         await self.run_with(["Your cat is called Miso."], body)
+
+    async def test_never_silent_after_the_last_tool_round(self):
+        search = [{"name": "memory_search", "arguments": {"query": "x"}}]
+        async def body(ws, srv):
+            await ws.send_str(json.dumps({"type": "input.text", "text": "what did I say about the trip"}))
+            out, audio = await collect(ws)
+            end = out[-1]
+            self.assertEqual(end["reason"], "done")
+            self.assertGreater(audio, 0)                                   # it spoke
+            self.assertTrue(any(m["type"] == "reply.text" for m in out))
+            self.assertEqual(srv.llm.choices[-1], "none")                  # the last round could not call tools
+        srv = await self.run_with([search, search, search, search, "I could not find that, sorry."], body)
+
+    async def test_fixed_line_when_the_answer_round_is_empty_too(self):
+        search = [{"name": "memory_search", "arguments": {"query": "x"}}]
+        async def body(ws, srv):
+            await ws.send_str(json.dumps({"type": "input.text", "text": "what did I say about the trip"}))
+            out, audio = await collect(ws)
+            texts = " ".join(m["text"] for m in out if m["type"] == "reply.text")
+            self.assertIn("couldn't find", texts)
+            self.assertGreater(audio, 0)
+        await self.run_with([search, search, search, search, ""], body)
 
     async def test_fire_and_forget_tool_is_acked(self):
         async def body(ws, srv):
@@ -256,11 +278,30 @@ class BargeTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("reply.cancel", types)
         self.assertNotIn("turn.end", types)
 
-    async def test_long_sound_resumes_at_the_cap(self):
+    async def test_long_sound_never_resumes_while_it_lasts(self):
         msgs, _, _ = await self.over_reply("", 1400)
         types = [m["type"] for m in msgs]
+        self.assertEqual(types.count("reply.pause"), 1)          # one pause for the whole sound
         self.assertIn("reply.resume", types)
         self.assertNotIn("turn.end", types)
+
+    async def test_one_real_word_commits(self):
+        msgs, _, _ = await self.over_reply("dogs", 300)
+        cancel = [m for m in msgs if m["type"] == "reply.cancel"]
+        self.assertEqual(cancel[0]["barge_in"], "speech")
+        self.assertIn("turn.end", [m["type"] for m in msgs])  # the word is a turn of its own
+
+    async def test_a_click_read_as_one_word_does_not_commit(self):
+        msgs, _, _ = await self.over_reply("dogs", 100)            # under the 250 ms floor
+        types = [m["type"] for m in msgs]
+        self.assertNotIn("reply.cancel", types)
+        self.assertIn("reply.resume", types)
+
+    async def test_one_echoed_word_of_the_reply_does_not_commit(self):
+        msgs, _, _ = await self.over_reply("timer", 400)          # a word of the reply itself, heard back
+        types = [m["type"] for m in msgs]
+        self.assertNotIn("reply.cancel", types)
+        self.assertIn("reply.resume", types)
 
     async def test_real_cut_in_commits(self):
         msgs, _, _ = await self.over_reply("tell me about dogs instead", 900)
@@ -269,14 +310,14 @@ class BargeTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("reply.resume", types)
         cancel = [m for m in msgs if m["type"] == "reply.cancel"][0]
         self.assertEqual(cancel["barge_in"], "speech")
-        self.assertLessEqual(cancel["cut_in_ms"], 650)
+        self.assertLessEqual(cancel["cut_in_ms"], 400)
         self.assertIn("turn.end", types)
 
     async def test_stop_word_commits_at_once(self):
         msgs, _, _ = await self.over_reply("wait", 400)
         cancel = [m for m in msgs if m["type"] == "reply.cancel"][0]
         self.assertEqual(cancel["barge_in"], "stop_word")
-        self.assertLessEqual(cancel["cut_in_ms"], 200)
+        self.assertLessEqual(cancel["cut_in_ms"], 350)
 
 
 class EchoTest(unittest.TestCase):
@@ -403,6 +444,75 @@ class MemoryLayersTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(j["calls"], {"unpin_short_term": 1, "done": 1})
         finally:
             await ts.close()
+
+
+class LoopToolsTest(unittest.IsolatedAsyncioTestCase):
+    """Memory loop tool handling, run directly (no socket): ids the model saw, clear errors, outcome counts, and
+    pins that conflict with a new one."""
+
+    async def run_loop(self, script, facts=(), pins=(), store=None):
+        import os
+        import tempfile
+        import types
+        from voice_service import memory_loop
+        from voice_service.short_term import ShortTerm
+        srv, mem = make(script)
+        if store is not None:
+            srv.memory = mem = store
+        srv.short_term = ShortTerm(os.path.join(tempfile.mkdtemp(), "st.sqlite"))
+        for f in facts:
+            await mem.add("u1", f)
+        for p in pins:
+            srv.short_term.pin("u1", p, "2099-01-01")
+        s = types.SimpleNamespace(user_id="u1", client_id="c1", id="s1", lang=languages.LANGS["en"],
+                                  retrieved=[])
+        msgs = [{"role": "user", "content": "talk"}, {"role": "assistant", "content": "ok"}]
+        out = await memory_loop.run(srv, s, msgs, "test")
+        tool_msgs = [m for m in srv.llm.calls[-1] if m.get("role") == "tool"] if srv.llm.calls else []
+        return out, mem, srv, [json.loads(m["content"]) for m in tool_msgs]
+
+    async def test_forget_takes_the_short_id_the_model_saw(self):
+        out, mem, _, res = await self.run_loop(
+            [[{"name": "memory_search", "arguments": {"query": "sister"}}],
+             [{"name": "forget", "arguments": {"id": "m1"}}], [{"name": "done"}]],
+            facts=["My sister is Linh."])
+        self.assertEqual(res[0]["facts"][0]["id"], "m1")          # the model sees short ids
+        self.assertEqual(mem.rows.get("u1", []), [])               # and forget with one deletes
+        self.assertEqual(out["outcomes"].get("forget:deleted"), 1)
+
+    async def test_a_bad_id_gets_a_clear_error_and_is_counted(self):
+        class Raising(DictStore):
+            async def owner(self, memory_id):
+                if memory_id not in self.meta:
+                    raise ValueError("bad point id")              # as Qdrant does for a malformed id
+                return await super().owner(memory_id)
+        out, mem, _, res = await self.run_loop(
+            [[{"name": "memory_search", "arguments": {"query": "sister"}}],
+             [{"name": "forget", "arguments": {"id": "9f3c-mangled"}}], [{"name": "done"}]],
+            facts=["My sister is Linh."], store=Raising())
+        err = res[-1]["error"]
+        self.assertIn("memory_search", err)                        # tells the model how to retry
+        self.assertEqual(out["outcomes"].get("forget:bad_id"), 1)
+        self.assertEqual(mem.rows["u1"], ["My sister is Linh."])
+
+    async def test_forget_by_the_fact_text(self):
+        out, mem, _, _ = await self.run_loop(
+            [[{"name": "memory_search", "arguments": {"query": "sister"}}],
+             [{"name": "forget", "arguments": {"id": "My sister is Linh."}}], [{"name": "done"}]],
+            facts=["My sister is Linh.", "My cat is Miso."])
+        self.assertEqual(mem.rows["u1"], ["My cat is Miso."])
+        self.assertEqual(out["outcomes"].get("forget:deleted"), 1)
+
+    async def test_a_conflicting_pin_is_shown_for_unpinning(self):
+        old = "Marketing meeting 2026-12-08 at 10 AM with Rachel on Zoom."
+        out, _, srv, res = await self.run_loop(
+            [[{"name": "pin_short_term", "arguments": {"text": "Marketing meeting 2026-12-07 at 10 AM at Kanisora.",
+                                                       "expires": "2099-01-01"}}],
+             [{"name": "done"}]],
+            pins=[old])
+        self.assertEqual(res[0]["status"], "pinned")
+        self.assertEqual([p["text"] for p in res[0]["similar_pins"]], [old])
+        self.assertIn("unpin", res[0]["note"])
 
 
 class ParityTest(unittest.TestCase):

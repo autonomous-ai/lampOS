@@ -135,7 +135,8 @@ class Session:
         for h in start.get("history") or []:
             if isinstance(h, dict) and h.get("role") in ("user", "assistant") and isinstance(h.get("content"), str):
                 self.messages.append({"role": h["role"], "content": h["content"]})
-        terms = list(self.cfg.relay.key_terms) + [k for k in (start.get("key_terms") or []) if isinstance(k, str)]
+        terms = list(self.cfg.relay.key_terms) + list(languages.STOP_KEY_TERMS.get(self.lang.code, ())) \
+            + [k for k in (start.get("key_terms") or []) if isinstance(k, str)]
         self.key_terms = list(dict.fromkeys(terms))[:50]
 
         vad = None
@@ -312,10 +313,6 @@ class Session:
         for ev in self.ep.feed(frame, t):
             if ev.kind == "speech_start":
                 self.last_activity = t
-                cur0 = self.current
-                if getattr(self, "stale_text", False) and not (cur0 and not cur0.cancelled and self._reply_audible(cur0)):
-                    self.stt.tr.reset()
-                    self.stale_text = False
                 self.turn_id += 1
                 self.candidate_ok = False
                 self.finalize_sent_t = None
@@ -335,38 +332,26 @@ class Session:
             elif ev.kind == "likely_end":
                 await self._finalize()   # Deepgram's final text is ready ~300 ms later; harmless if speech resumes
                 self.spawn(self.judge(self.gen, ev.t))
-        if self.ep.last_voiced:
+        if self.ep.last_voiced or getattr(self.ep, "raw_voiced", False):
             self.last_voiced_t = t
-        # Speech over the reply: yield, then commit the cut-in or resume (see Behaviour).
+        # Speech heard over the reply, tolerant of short gaps (a syllable's quiet edge under the echo gate):
+        # +20 ms per speech frame, -10 ms per other frame.
         cur = self.current
+        if cur and not cur.cancelled and cur.paused_at is None and self._reply_audible(cur):
+            self.over_speech_ms = max(0, getattr(self, "over_speech_ms", 0)
+                                      + (FRAME_MS if self.ep.last_voiced else -FRAME_MS // 2))
+        else:
+            self.over_speech_ms = 0     # only speech over a reply that is playing counts
+        # Speech over the reply: yield, then commit the cut-in or resume (see Behaviour).
         if cur and not cur.cancelled:
             if cur.paused_at is None and self._reply_audible(cur):
                 early = cur.t_first_sent is not None and t - cur.t_first_sent - cur.paused_s < self.b.yield_early_s
-                if self.ep.voiced_run_ms >= (self.b.yield_early_ms if early else self.b.yield_ms):
+                if self.over_speech_ms >= (self.b.yield_early_ms if early else self.b.yield_ms):
                     await self.yield_reply(cur, t)
             elif cur.paused_at is not None:
-                if self.ep.last_voiced:
-                    cur.yield_voiced_ms += FRAME_MS
-                from .echo import strip_echo_words
-                heard = self.stt.tr.text
-                text = strip_echo_words(heard, self._played_text(cur))
-                if len(text.split()) < len(heard.split()):
-                    self.counters["echo_words_dropped"] = self.counters.get("echo_words_dropped", 0) + 1
-                if cur.yield_voiced_ms >= self.b.cut_in_speech_ms and "speech_ok_ms" not in cur.info:
-                    cur.info["speech_ok_ms"] = round((t - cur.paused_at) * 1000)
-                if languages.cut_in_words(self.lang.code, text) >= self.b.cut_in_words and "words_ok_ms" not in cur.info:
-                    cur.info["words_ok_ms"] = round((t - cur.paused_at) * 1000)
-                if languages.has_stop_word(text):
-                    await self.barge_in(cur, "stop_word", t)
-                elif cur.yield_voiced_ms >= self.b.cut_in_speech_ms \
-                        and languages.cut_in_words(self.lang.code, text) >= self.b.cut_in_words:
-                    await self.barge_in(cur, "speech", t)
-                elif self._resume_due(cur, t):
-                    k = "resume_long" if cur.yield_voiced_ms >= self.b.cut_in_speech_ms else "resume_short"
-                    self.counters[k] = self.counters.get(k, 0) + 1
-                    cur.info.pop("speech_ok_ms", None)
-                    cur.info.pop("words_ok_ms", None)
-                    await self.resume_reply(cur, t)
+                await self._while_paused(cur, t)
+        if getattr(self, "cut_in_turn_t", None) is not None:
+            await self._short_cut_in_turn(t)
         # While yielded, the speech is not a turn of its own unless it commits as a cut-in.
         if cur and cur.paused_at is not None and not cur.cancelled:
             return
@@ -619,20 +604,75 @@ class Session:
         if getattr(r, "exchange", None) is not None:
             self.srv.threads.set_lamp(r.exchange, text)
 
-    def _resume_due(self, r: Reply, t: float) -> bool:
-        """Never while the person is still talking. A short burst (no cut-in by length) resumes after
-        resume_still_ms of quiet; speech long enough for a cut-in waits for its STT words up to resume_max_ms after
-        it ended."""
+    async def _while_paused(self, r: Reply, t: float):
+        """Commit the cut-in on one real word (not a backchannel, not our own echo; a stop word at once). Never
+        resume while the person talks: when they stop, ask the STT to finalize at once, and resume only when that
+        answer has no real word (or none comes within resume_max_ms)."""
+        from .echo import strip_echo_words
+        # Once paused, the client plays nothing: count the speech detector's own result (the echo gate's 300 ms
+        # alignment window would otherwise swallow a short "wait" said right after the pause).
+        talking = self.ep.last_voiced or getattr(self.ep, "raw_voiced", False)
+        if talking:
+            r.yield_voiced_ms += FRAME_MS
+            r.pause_fin_t = None                # still talking: a new Finalize at the next stop
+            self.last_voiced_t = t
+        heard = self.stt.tr.text
+        text = strip_echo_words(heard, self._played_text(r))
+        if len(text.split()) < len(heard.split()):
+            self.counters["echo_words_dropped"] = self.counters.get("echo_words_dropped", 0) + 1
+        words = languages.cut_in_words(self.lang.code, text)
+        if languages.has_stop_word(text):                        # a stop word: at once, no floor
+            return await self._cut_in(r, "stop_word", t)
+        if r.yield_voiced_ms >= self.b.cut_in_min_speech_ms:   # a click or cough read as one word does not cut
+            if words >= self.b.cut_in_words:
+                return await self._cut_in(r, "speech", t)
+        if talking:
+            return
         quiet_ms = (t - self.last_voiced_t) * 1000
-        if self.ep.last_voiced or quiet_ms < self.b.resume_still_ms:
-            return False
-        return r.yield_voiced_ms < self.b.cut_in_speech_ms or quiet_ms >= self.b.resume_max_ms
+        if r.pause_fin_t is None:
+            if quiet_ms >= self.b.likely_end_ms:
+                r.pause_fin_t = t
+                self.stt.finalized.clear()
+                await self.stt.finalize()
+            return
+        answered = self.stt.finalized.is_set() and (self.stt.tr.finalized_t or 0) >= r.pause_fin_t
+        if answered or (t - r.pause_fin_t) * 1000 >= self.b.resume_max_ms:
+            k = "resume_final_empty" if answered else "resume_no_final"
+            self.counters[k] = self.counters.get(k, 0) + 1
+            self.log_event({"event": "pause", "reply_id": r.id, "outcome": k,
+                            "speech_ms": r.yield_voiced_ms, "pause_ms": round((t - r.paused_at) * 1000),
+                            "words_heard": len(heard.split()), "words_echo": len(heard.split()) - len(text.split())})
+            await self.resume_reply(r, t)
+
+    async def _cut_in(self, r: Reply, by: str, t: float):
+        self.log_event({"event": "pause", "reply_id": r.id, "outcome": "cut_in_" + by,
+                        "speech_ms": r.yield_voiced_ms, "pause_ms": round((t - r.paused_at) * 1000)})
+        await self.barge_in(r, by, t)
+        if not self.ep.speaking:
+            # The words may come before a turn of their own opens (250 ms): if none opens by the time they stop,
+            # the cut-in itself is the turn (see _short_cut_in_turn).
+            self.cut_in_turn_t = r.paused_at
+
+    async def _short_cut_in_turn(self, t: float):
+        if self.ep.speaking:
+            self.cut_in_turn_t = None           # it opened as a normal turn
+            return
+        if self.ep.last_voiced or getattr(self.ep, "raw_voiced", False) \
+                or (t - self.last_voiced_t) * 1000 < self.b.likely_end_ms:
+            return
+        start, self.cut_in_turn_t = self.cut_in_turn_t, None
+        self.turn_id += 1
+        self.turn_start_t = start
+        self.turn_over_reply = True
+        self.ep.speech_end_t = self.last_voiced_t
+        await self.commit("cut_in")
 
     async def yield_reply(self, r: Reply, t: float):
         """Speech over the reply: pause its audio on the client, keep its place."""
         r.paused_at = t
-        r.yield_voiced_ms = self.ep.voiced_run_ms
-        r.info["quiet_ms"] = self.ep.voiced_run_ms   # the speech heard before it went quiet
+        r.pause_fin_t = None
+        r.yield_voiced_ms = self.over_speech_ms
+        r.info["quiet_ms"] = self.over_speech_ms   # the speech heard before it went quiet
         self.counters["yields"] += 1
         r.info["yields"] = r.info.get("yields", 0) + 1
         r.mark("yield")
@@ -642,14 +682,15 @@ class Session:
         """No cut-in: play on from where it paused; the speech heard meanwhile opens no turn."""
         r.paused_s += t - r.paused_at
         r.paused_at = None
+        self.over_speech_ms = 0
         self.counters["resumes"] += 1
         r.info["resumes"] = r.info.get("resumes", 0) + 1
         await self.send("reply.resume", reply_id=r.id)
         self.gen += 1
         self.ep.reset()
-        # Words still on their way from the STT may yet make a cut-in at the next yield; the text is dropped when
-        # the next turn of its own opens.
-        self.stale_text = True
+        # The finalized text was empty of real words; drop it so it does not start the next turn.
+        self.stt.tr.reset()
+        self.stt.finalized.clear()
         self.candidate_ok = False
         self.verdict = None
         self.finalize_sent_t = None
@@ -661,6 +702,7 @@ class Session:
         if r.cancelled:
             return
         self.counters["barge_ins"] += 1
+        self.over_speech_ms = 0
         self.cut_in_pending = True
         r.info["barge_in"] = by
         if r.paused_at is not None and t is not None:
@@ -767,11 +809,15 @@ class Session:
     async def _rounds(self, r: Reply, msgs: list, clause_q) -> tuple[bool, bool]:
         spoke = acted = False
         split = ClauseSplitter(self.b.first_clause_words)
-        for rnd in range(self.b.max_rounds):
+        # max_rounds rounds may call tools; one more round after them must answer in words (tool_choice none,
+        # the same tools in the request so the cached prefix holds), so a reply never ends silent after tools.
+        for rnd in range(self.b.max_rounds + 1):
+            final = rnd == self.b.max_rounds
             content, calls = [], {}
             r.mark("llm_request")
             async for kind, v in self.srv.llm.stream(msgs, tools=self.tools, max_tokens=self.cfg.llm.max_tokens,
-                                                     temperature=self.cfg.llm.temperature):
+                                                     temperature=self.cfg.llm.temperature,
+                                                     tool_choice="none" if final else None):
                 if kind == "content":
                     r.mark("llm_first_token")
                     r.has_text = True
@@ -795,7 +841,18 @@ class Session:
                 await clause_q.put(c)
                 spoke = True
             text = "".join(content).strip()
+            if final and calls:
+                r.info["final_round_tool_calls"] = len(calls)   # refused: this round must answer
+                calls = {}
             if not calls:
+                if not spoke and acted:
+                    # Tools ran but no words came: one fixed line, never silence.
+                    text = languages.NO_ANSWER_LINE.get(self.lang.code, languages.NO_ANSWER_LINE["en"])
+                    r.info["no_answer_line"] = True
+                    for c in split.push(text) + split.flush():
+                        r.mark("first_clause")
+                        await clause_q.put(c)
+                    spoke = True
                 if text:
                     r.history_msgs.append({"role": "assistant", "content": text})
                 return spoke, acted

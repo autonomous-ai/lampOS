@@ -73,9 +73,11 @@ class ScriptedChat:
     def __init__(self, script):
         self.script = list(script)
         self.calls = []
+        self.choices = []
 
     async def stream(self, messages, tools=None, tool_choice=None, max_tokens=300, temperature=0.3, extra=None):
         self.calls.append([dict(m) for m in messages])
+        self.choices.append(tool_choice)
         step = self.script.pop(0) if self.script else "Okay."
         if isinstance(step, str):
             for w in step.split(" "):

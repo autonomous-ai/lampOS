@@ -85,10 +85,20 @@ def cut_in_words(code: str, text: str) -> int:
     return sum(1 for w in words if w and w not in bc)
 
 
+# Extra STT key terms per language, so a lone stop word is transcribed (the lamp sends Stop/Wait/... in every
+# language; these are the Vietnamese ones).
+STOP_KEY_TERMS = {"vi": ("khoan", "thôi", "dừng", "đợi")}
+
+# Stop words that end a reply at once when said over it (the lamp's key terms, and their Vietnamese).
+CUT_IN_STOPS = STOP_PHRASES + ("khoan", "thôi", "dừng", "đợi", "đợi đã")
+
+
 def has_stop_word(text: str) -> bool:
     line = " ".join(w.strip(".,!?;:…").lower() for w in text.split())
-    return any(re.search(rf"\b{re.escape(p)}\b", line) for p in STOP_PHRASES)
+    return any(re.search(rf"(?<!\w){re.escape(p)}(?!\w)", line) for p in CUT_IN_STOPS)
 STOP_LINE = "Okay, I'll stop there."
+# Said only when tools ran and the model still gave no words (never silence after tools).
+NO_ANSWER_LINE = {"en": "Sorry, I couldn't find that.", "vi": "Xin lỗi, mình không tìm thấy điều đó."}
 
 
 def ends_unfinished(lang: Language, text: str) -> bool:

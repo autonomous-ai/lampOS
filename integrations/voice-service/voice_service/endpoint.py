@@ -96,6 +96,7 @@ class Endpointer:
     def feed(self, frame: bytes, t: float) -> list[Event]:
         ms = len(frame) * 1000 // (RATE_IN * 2) or FRAME_MS
         voiced = self.vad.voiced(frame) if self.vad is not None else self.rms(frame) > self.energy
+        self.raw_voiced = voiced                    # before the echo gate
         if self.gate is not None:
             voiced = self.gate(frame, voiced, t)   # speech beyond the reply's own echo only
         self.last_voiced = voiced

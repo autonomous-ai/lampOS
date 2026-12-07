@@ -13,7 +13,7 @@ import numpy as np
 
 OUT_FRAME = 960   # 20 ms of 24 kHz PCM16
 DECAY = 0.995     # per 20 ms frame: about -2 dB a second
-PEAK_MAX = 0.5    # a mic/playback ratio above this (-6 dB) is not taken as echo
+PEAK_MAX = 0.15   # a mic/playback ratio above this (about -16 dB) is not taken as echo
 G_MIN = 0.01
 
 
@@ -64,13 +64,19 @@ def _norm(text: str) -> list[str]:
 
 
 def strip_echo_words(heard: str, played: str) -> str:
-    """Drop every run of 2+ heard words that also appears, in order, in the played text."""
+    """Drop every run of 2+ heard words that also appears, in order, in the played text, and, in a short (1-2 word)
+    utterance, any word that is in the played text (stop words aside), since one word can commit a cut-in."""
+    from .languages import CUT_IN_STOPS as STOP_PHRASES
     h, p = _norm(heard), _norm(played)
-    if len(h) < 2 or len(p) < 2:
+    if not h or not p:
         return " ".join(h)
+    if len(h) < 2 or len(p) < 2:
+        ps = set(p)
+        return " ".join(w for w in h if w not in ps or w in STOP_PHRASES)
     pairs = {(p[i], p[i + 1]) for i in range(len(p) - 1)}
     drop = [False] * len(h)
     for i in range(len(h) - 1):
         if (h[i], h[i + 1]) in pairs:
             drop[i] = drop[i + 1] = True
-    return " ".join(w for w, d in zip(h, drop) if not d)
+    ps = set(p) if len(h) <= 2 else set()   # lone words only: a longer utterance keeps its common words
+    return " ".join(w for w, d in zip(h, drop) if not d and (w not in ps or w in STOP_PHRASES))
