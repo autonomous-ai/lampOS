@@ -8,8 +8,11 @@
 //! A fact of each engine's gateway, never a switch: OpenClaw's and
 //! Hermes's both start a skill's run only through skill-start
 //! (agent-gateway's `SKILL_START` and Hermes's fence policy). Codex and
-//! Claude Code join in the same change that makes their runs allow
-//! skill-start alone, so this never names a fence that isn't there.
+//! Claude Code ("Codex", "Claude Code", the names lamp-voice gets) are
+//! fenced only per run, behind lamp-tasks' `LAMP_TASKS_CODEX_FENCE` and
+//! `LAMP_TASKS_CLAUDE_FENCE`, which this environment-free fact cannot see:
+//! they stay false here until that fence is on in the product, and
+//! lamp-tasks answers for a run itself (`direct::enforces_skill_fence`).
 
 /// Whether `engine` (the lamp-tasks engine name, as "OpenClaw" or
 /// "Hermes") runs a skill's script only inside the skill-start fence.

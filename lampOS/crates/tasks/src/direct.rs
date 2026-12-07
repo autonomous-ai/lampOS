@@ -151,12 +151,15 @@ pub const CLAUDE_FENCE: &str = "LAMP_TASKS_CLAUDE_FENCE";
 /// approvals, `lamp_agent_gateway::hermes::fence_policy`); Codex and Claude
 /// Code only with their fence switch on ([`CODEX_FENCE`], [`CLAUDE_FENCE`]:
 /// `lamp_agent_gateway::codex::args`, `lamp_agent_gateway::claude::args`);
-/// nothing else. Lamp-tasks answers it per run, as only it reads its
-/// switches; `lamp_msgs`' environment-free fact keeps Codex and Claude Code
-/// false until the fence is on in the product.
+/// nothing else. OpenClaw's and Hermes's answer is `lamp_msgs`' fact
+/// (`lamp_msgs::fence::enforces_skill_fence`); Codex's and Claude Code's is
+/// only lamp-tasks' to give, per run, as only it reads its switches, so that
+/// fact keeps them false until the fence is on in the product.
 pub fn enforces_skill_fence(engine: EngineKind, switch: impl Fn(&str) -> Option<String>) -> bool {
     match engine {
-        EngineKind::Openclaw | EngineKind::Hermes => true,
+        EngineKind::Openclaw | EngineKind::Hermes => {
+            lamp_msgs::fence::enforces_skill_fence(label(engine))
+        }
         EngineKind::Codex => on(switch(CODEX_FENCE).as_deref()),
         EngineKind::Claude => on(switch(CLAUDE_FENCE).as_deref()),
         _ => false,
