@@ -3559,6 +3559,9 @@ fn second_route_worker_environment(
         crate::remember::HITS_TOLD_ENVIRONMENT,
         // And a told line's times counted from its own day (8 Dec).
         crate::remember::TOLD_SAID_DAY_ENVIRONMENT,
+        // The bound of the turn's memory searches, a number of ms the
+        // worker reads (Jade, 7 Dec: a 180-day store's searches past 60 ms).
+        crate::remember::HITS_WITHIN_MS_ENVIRONMENT,
         crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
         crate::second_provider::FACE_NAME_ENVIRONMENT,
         crate::second_provider::STT_WARM_ENVIRONMENT,
@@ -4164,6 +4167,7 @@ mod tests {
             crate::remember::HITS_JOURNAL_ENVIRONMENT,
             crate::remember::HITS_TOLD_ENVIRONMENT,
             crate::remember::TOLD_SAID_DAY_ENVIRONMENT,
+            crate::remember::HITS_WITHIN_MS_ENVIRONMENT,
             crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
             crate::second_provider::FACE_NAME_ENVIRONMENT,
             crate::second_provider::BUSY_ENDS_SOONER_ENVIRONMENT,
@@ -5512,6 +5516,8 @@ mod tests {
                     "6-7"
                 } else if name == crate::remember::NOTE_BYTES_ENVIRONMENT {
                     "4096"
+                } else if name == crate::remember::HITS_WITHIN_MS_ENVIRONMENT {
+                    "150"
                 } else if name == crate::person::ENVIRONMENT {
                     "/etc/lampOS/person/name"
                 } else if name == crate::language::FILE_ENVIRONMENT {
@@ -5923,6 +5929,7 @@ mod tests {
                     "LAMP_MEMORY_HITS_JOURNAL=on",
                     "LAMP_MEMORY_HITS_ROOM_NOT_ASKER=on",
                     "LAMP_MEMORY_HITS_TOLD=on",
+                    "LAMP_MEMORY_HITS_WITHIN_MS=150",
                     "LAMP_MEMORY_JOURNAL_RESUMES=on",
                     "LAMP_MEMORY_KEEP_ASKED=on",
                     "LAMP_MEMORY_KEEP_HEARD=on",
