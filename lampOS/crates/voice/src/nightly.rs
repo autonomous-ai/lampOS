@@ -63,7 +63,7 @@ use futures_util::{FutureExt, future::LocalBoxFuture};
 use lamp_local_time::LocalTime;
 use serde_json::{Value, json};
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
     sync::{
         Arc,
@@ -585,8 +585,9 @@ pub struct Night<M, L, K> {
     tokens: u64,
     /// (local day, person) waiting for a pass, oldest day first.
     pending: BTreeSet<(i64, String)>,
-    /// The next batch of the first pending day: (day, person, after id).
-    after: Option<(i64, String, u64)>,
+    /// Each part-done (day, person)'s next batch: its after id. One per
+    /// day, so a day the owner's goes ahead of resumes where it was.
+    after: BTreeMap<(i64, String), u64>,
     /// Weekly chapters ([`CHAPTERS_ENVIRONMENT`]): off by default.
     pub chapters: bool,
     /// (the week's Monday, person) waiting for a chapter.
@@ -594,10 +595,11 @@ pub struct Night<M, L, K> {
     /// A day's failed call asked once more ([`RETRY_ENVIRONMENT`]): off by
     /// default.
     pub retry_once: bool,
-    /// The job whose call failed once. In memory only: a restart loses it
+    /// The jobs whose call failed once, each until it is applied or closed
+    /// empty (another job between them keeps it). In memory only: a restart loses it
     /// (and the pending days with it), so a job may at most be tried afresh
     /// after one, never in a loop.
-    failed_once: Option<String>,
+    failed_once: BTreeSet<String>,
     /// [`ANY_QUIET_ENVIRONMENT`]: off by default.
     pub any_quiet: bool,
     /// Days answered `nightly_pending` (or has no such op): not asked again.
@@ -633,11 +635,11 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
             bytes: 0,
             tokens: 0,
             pending: BTreeSet::new(),
-            after: None,
+            after: BTreeMap::new(),
             chapters: false,
             weeks: BTreeSet::new(),
             retry_once: false,
-            failed_once: None,
+            failed_once: BTreeSet::new(),
             any_quiet: false,
             rebuilt: false,
             summaries: false,
@@ -757,7 +759,7 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
     /// go.
     fn done(&mut self, day: i64, person: &str) {
         self.pending.remove(&(day, person.to_owned()));
-        self.after = None;
+        self.after.remove(&(day, person.to_owned()));
     }
 
     /// One look: at most one batch prepared, asked and applied.
@@ -827,10 +829,7 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
                 _ => Step::NoWork,
             };
         };
-        let after_id = match &self.after {
-            Some((d, p, after)) if *d == day && *p == person => *after,
-            _ => 0,
-        };
+        let after_id = self.after.get(&(day, person.clone())).copied().unwrap_or(0);
         let stirs = self.lamp.stirs();
         let prepared = self
             .memory
@@ -856,13 +855,14 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
         };
         if let Some(why) = emptied
             && self.retry_once
-            && self.failed_once.as_deref() != Some(prepared.job.as_str())
+            && self.failed_once.insert(prepared.job.clone())
         {
             // As an interrupted call: nothing applied, the day and its
             // batch kept, and Days gives the same job back at the next look.
-            self.failed_once = Some(prepared.job);
             return self.told(Step::Retrying(why));
         }
+        // Applied or closed empty: the job is no longer owed its retry.
+        self.failed_once.remove(&prepared.job);
         let answer =
             self.memory
                 .apply(&apply_line(&person, &prepared.job, self.switches, proposal));
@@ -877,7 +877,9 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
             self.due.insert(person.clone());
         }
         match prepared.more_after.filter(|after| *after > after_id) {
-            Some(after) => self.after = Some((day, person, after)),
+            Some(after) => {
+                self.after.insert((day, person), after);
+            }
             None => self.done(day, &person),
         }
         let step = match (emptied, answer.as_ref().and_then(Counts::of)) {
