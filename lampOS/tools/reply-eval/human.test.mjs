@@ -76,3 +76,12 @@ test('report cannot certify human preference while comparator attempts are unrun
  const result=summarizeHuman(b,votes);assert.equal(result.reviewed,200);assert.equal(result.wins,150);
  assert.equal(result.not_run_pairs,50);assert.equal(result.collection_complete,false);assert.equal(result.target_met,false);
 });
+
+test('human report labels host slots and cannot certify a host headline',()=>{
+ const {manifest,collection}=fixture();collection.scope='host_typed';collection.scope_note='host, typed, 18217';
+ collection.records.forEach(r=>r.reply+=r.system==='lamp'?' First variant.':' Second variant.');
+ const b=pack(manifest,collection),votes=[];
+ for(let r=1;r<=7;r++)for(const item of session(b,r).items)votes.push(vote(b,r,item));
+ const result=summarizeHuman(b,votes);assert.equal(result.wins,200);assert.equal(result.scope,'host_typed');
+ assert.equal(result.scope_note,collection.scope_note);assert.equal(result.by_lamp,null);assert.equal(result.by_slot[1].wins,100);assert.equal(result.target_met,false);
+});
