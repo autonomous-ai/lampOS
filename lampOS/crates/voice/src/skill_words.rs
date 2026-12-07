@@ -503,6 +503,14 @@ pub const STOP_CANNOT_STOP_LINE: &str =
 pub const STOP_NOT_RUNNING_LINE: &str = "That one had already finished.";
 /// No work handed over is going now.
 pub const STOP_NOTHING_RUNNING_LINE: &str = "Nothing is running right now.";
+/// None of the work going was handed over on the speaker's own yes
+/// (#8995): another person's is never named or stopped.
+pub const STOP_NOTHING_OF_YOURS_LINE: &str = "Nothing you asked for is running right now.";
+/// The speaker is not known as the lamp's owner (#8995): a stop is only
+/// for work handed over on the speaker's own yes, so nothing is read or
+/// stopped.
+pub const STOP_NOT_KNOWN_LINE: &str =
+    "I can only stop work for the person who asked for it, and I can't tell who's asking.";
 /// The tasks part can't take the stop this moment (`busy`: the work is
 /// being handed over right now, or it has as many stops waiting as it
 /// takes): nothing was stopped, and nothing was asked of the work.

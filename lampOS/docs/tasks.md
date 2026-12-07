@@ -9218,8 +9218,18 @@ The person can ask the lamp to stop work handed over that is still going
 ("stop that task", "cancel the poem one"). This is the voice's half
 (`voice/src/task_stop.rs`). The tasks part's half is its `stop` op. The
 voice declares `stop_agent_task` with `LAMP_TASKS_STOP=on` (#8995), alone:
-`tasks_now` is not declared with it, so the stop tells nobody about any
-other ask. `LAMP_TASKS_NOW=on` declares it too, beside `tasks_now`; both
+`tasks_now` is not declared with it. The stop sees only the speaker's
+own work (`task_stop::handed_by`): work this voice started on the yes of
+the lamp's owner, heard (`agent_tasks::Asker::person`, from
+`services::owner_of`; in the private room, whoever speaks), when the
+speaker is that owner. Another person's going work is never read, named,
+asked about or stopped, by no words, "that one", its words or its id
+("Nothing you asked for is running right now." when only theirs is
+going). A speaker not known as the owner hears "I can only stop work for
+the person who asked for it, and I can't tell who's asking." and nothing is
+read. Who started what is kept in memory, the last 64: work started before
+a restart, or from elsewhere, is nobody's to stop by voice. Test:
+`task_stop::tests::stop_only_the_speakers_own_work`. `LAMP_TASKS_NOW=on` declares it too, beside `tasks_now`; both
 find the work going in the same record. The product unit sets
 `LAMP_TASKS_STOP=on` and leaves `LAMP_TASKS_NOW` off. Without either switch
 it is not declared and never run, and a spoken stop is never handed to the

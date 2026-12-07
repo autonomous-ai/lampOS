@@ -4595,7 +4595,16 @@ Người dùng có thể bảo đèn dừng một việc đã giao mà vẫn đa
 đó", "hủy cái bài thơ"). Đây là nửa của giọng nói (`voice/src/task_stop.rs`).
 Nửa của phần tasks là op `stop`. Giọng nói khai báo `stop_agent_task` khi
 `LAMP_TASKS_STOP=on` (#8995), một mình: khi đó `tasks_now` không được khai
-báo, nên lời dừng không kể cho ai về việc nào khác. `LAMP_TASKS_NOW=on` cũng
+báo. Lời dừng chỉ thấy việc của chính người nói (`task_stop::handed_by`):
+việc giọng nói này bắt đầu theo lời "có" của chủ đèn, được nghe
+(`agent_tasks::Asker::person`, từ `services::owner_of`), khi người nói là chủ
+đèn đó. Việc đang chạy của người khác không bao giờ được đọc, nêu tên, hỏi
+lại hay dừng. Người nói không được nhận ra là chủ đèn nghe "I can only stop
+work for the person who asked for it, and I can't tell who's asking." và
+không có gì được đọc. Ai bắt đầu việc nào chỉ giữ trong bộ nhớ (64 việc gần
+nhất): việc bắt đầu trước khi khởi động lại, hoặc từ nơi khác, không ai dừng
+được bằng giọng nói. Kiểm thử: `task_stop::tests::stop_only_the_speakers_own_work`.
+`LAMP_TASKS_NOW=on` cũng
 khai báo nó, bên cạnh `tasks_now`; cả hai tìm việc đang chạy trong cùng bản
 ghi. Unit sản phẩm bật `LAMP_TASKS_STOP=on` và để `LAMP_TASKS_NOW` tắt. Không
 có công tắc nào thì hàm không được khai báo, không bao giờ chạy, và lời dừng
