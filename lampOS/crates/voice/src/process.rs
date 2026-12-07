@@ -3497,6 +3497,8 @@ fn second_route_worker_environment(
         crate::second_provider::SIMPLE_CALL_ENVIRONMENT,
         // A call heard that no line took: the next line is its question.
         crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT,
+        // The words beside the hearing at a line's start, counted (#9697).
+        crate::second_provider::name_words::ENVIRONMENT,
         // The lamp's own news gets the conversation's 20 s (the same day).
         crate::second_provider::ONE_REPLY_WINDOW_ENVIRONMENT,
         // Short replies carry in a conversation (#8772).
@@ -4058,6 +4060,7 @@ mod tests {
             crate::second_provider::NAME_HEY_ONLY_ENVIRONMENT,
             crate::second_provider::SIMPLE_CALL_ENVIRONMENT,
             crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT,
+            crate::second_provider::name_words::ENVIRONMENT,
             crate::second_provider::ONE_REPLY_WINDOW_ENVIRONMENT,
             crate::second_provider::SHORT_REPLIES_CARRY_ENVIRONMENT,
             crate::second_provider::NAME_NOT_ANOTHERS_ENVIRONMENT,
@@ -5541,6 +5544,7 @@ mod tests {
                     || name == crate::second_provider::NAME_HEY_ONLY_ENVIRONMENT
                     || name == crate::second_provider::SIMPLE_CALL_ENVIRONMENT
                     || name == crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT
+                    || name == crate::second_provider::name_words::ENVIRONMENT
                     || name == crate::second_provider::ONE_REPLY_WINDOW_ENVIRONMENT
                     || name == crate::second_provider::SHORT_REPLIES_CARRY_ENVIRONMENT
                     || name == crate::second_provider::NAME_NOT_ANOTHERS_ENVIRONMENT
@@ -5956,6 +5960,7 @@ mod tests {
                     "LAMP_NAME_STAYS_IN_ITS_LINE=on",
                     "LAMP_NAME_SURE_OVER_A_PERSON_WORD=on",
                     "LAMP_NAME_WORDLESS_BAR=on",
+                    "LAMP_NAME_WORDS_SHADOW=on",
                     "LAMP_NEWS_REPLY_HEEDS_HELD=on",
                     "LAMP_NOT_FOR_ME_WORDS=on",
                     "LAMP_NO_FACE_FOLLOW_UP_BY_VOICE=on",
