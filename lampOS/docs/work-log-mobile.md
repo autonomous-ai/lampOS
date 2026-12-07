@@ -4,6 +4,24 @@ The log of the builder `mobile` ([role file](../builders/mobile.md)), newest
 first. The earlier `mobile` builder's entries (19 and 20 Oct 2026) are kept
 on the branch `mobile/lamp-mobile-20261020`.
 
+## 2026-12-07 13:39 +07: #9415 as a lamp check; builds and #473
+
+Ready for lamp-voice: no (nothing for lamp-voice; the role file is PR #9645)
+
+- **#9415:** no answer from V2 since 11:31, so taken in its narrow sense: a
+  lamp check with no app code. Its "Lamp check" section is on the issue
+  (both checks, their journal lines at `make_skill.rs:329` and
+  `app_make.rs:595`); a tester is asked of the PM on the Queue.
+- **#9609's app pull request (ecm-sds-mobile #484):** Android debug and iOS
+  debug (no codesign) both built at `b5a65024`. Waits on #9610 and the
+  lead's temperature/humidity call.
+- **ecm-sds-mobile #473** (the app-screens builder's agents order, quiet
+  since 1 Dec): re-checked on the app's `main` `25218959`, 48 tests pass,
+  analyze adds nothing; said so on the pull request.
+- **#9645** has the Reviewer-lead's READ-OK (11:43); no train has run
+  since 4 Dec (train 1431), and the lead asked the first builder for the
+  first train after the hackathon this morning.
+
 ## 2026-12-07 11:43 +07: #9609 and #9415 claimed; #9609's app pull request
 
 Ready for lamp-voice: no (the app's change is outside lampOS; the role file is PR #9645)
