@@ -111,6 +111,8 @@ export function pack(manifest, collection) {
   const { corpus, rubric } = frozen;
   need(collection?.manifest_sha256 === manifest.sha256, 'collection belongs to a different freeze');
   need(['baseline', 'candidate'].includes(collection.phase), 'collection phase');
+  need(['physical_spoken','host_typed'].includes(collection.scope ?? 'physical_spoken'), 'collection scope');
+  if(collection.scope==='host_typed')text(collection.scope_note,'host scope note');
   array(collection.lamps, 'lamps');
   need(collection.lamps.length === 2, 'two lamp identities required');
   unique(collection.lamps.map(l => l.slot), 'lamp slots');
@@ -208,6 +210,7 @@ export function score(bundle, reviews) {
   const data = unseal(bundle, 'reply-eval-private/1');
   const { packet, manifest, collection, answerMap, pairMap } = data;
   const qualityOnly = manifest.kind === 'reply-eval-requests/1';
+  const hostTyped = collection.scope === 'host_typed';
   const frozen = unseal(manifest, qualityOnly ? 'reply-eval-requests/1' : 'reply-eval-freeze/1');
   unseal(packet, 'reply-eval-packet/1');
   validateCorpus(frozen.corpus, !qualityOnly);
@@ -236,7 +239,7 @@ export function score(bundle, reviews) {
     }
     const complete = statuses.not_run === 0 && reviewed === entries.length;
     return { ...proportion(passed, entries.length), reviewed, statuses, identity_known: identityKnown,
-      by_criterion: byCriterion, complete, target_met: sourceMaskReady && complete && identityKnown === 0 && passed / entries.length >= .95 };
+      by_criterion: byCriterion, complete, target_met: !hostTyped && sourceMaskReady && complete && identityKnown === 0 && passed / entries.length >= .95 };
   };
   const lampEntries = Object.entries(answerMap).filter(([, meta]) => meta.system === 'lamp');
   const qualityByLamp = Object.fromEntries([1, 2].map(slot => [slot, quality(lampEntries.filter(([, meta]) => meta.slot === slot))]));
@@ -265,12 +268,13 @@ export function score(bundle, reviews) {
   return { schema: 'reply-eval-score/1', manifest_sha256: manifest.sha256, packet_sha256: packet.sha256,
     comparator_bound: !qualityOnly, source_mask_ready: sourceMaskReady,
     quality_status: sourceMaskReady ? 'pooled_source_masked' : 'provisional_unblinded', phase: collection.phase, lamps: collection.lamps, judges: frozen.corpus.judges,
-    quality_by_lamp: qualityByLamp, quality_by_category: qualityByCategory,
-    quality_target_met: Object.values(qualityByLamp).every(q => q.target_met),
+    scope: collection.scope ?? 'physical_spoken', scope_note: collection.scope_note ?? null,
+    quality_by_lamp: hostTyped ? null : qualityByLamp, quality_by_slot: qualityByLamp, quality_by_category: qualityByCategory,
+    quality_target_met: !hostTyped && Object.values(qualityByLamp).every(q => q.target_met),
     preference_measure: humans ? 'human_judged' : 'agent_or_mixed_proxy',
     preference: pref,
     preference_by_lamp: Object.fromEntries([1, 2].map(slot => [slot, preference(Object.entries(pairMap).filter(([, meta]) => meta.slot === slot))])),
-    human_preference_target_met: humans ? pref.complete && pref.identity_known === 0 && pref.rate >= .5 : null,
+    human_preference_target_met: humans ? !hostTyped && pref.complete && pref.identity_known === 0 && pref.rate >= .5 : null,
     note: 'Descriptive fixed-set results. Checksums do not prove collection, judge independence, consent or successful identity blinding.' };
 }
 
