@@ -6061,10 +6061,21 @@ view at admission alone mark nothing. An unknown face alone, seen speaking
 or not (an owner the eyes miss: backlight, a profile, back at the desk in
 the evening), the known person named but their face not in the looks, no
 face enrolled, nobody in view, the owner alone, and a one-turn misread are
-never guests: those lines stay as today, unmarked. The eyes' known file
-names one person, so another enrolled person seen speaking beside them
-reads as a face not theirs, as the session person's rule reads it. The
-journal says `request N: a face not the known person's seen speaking it
+never guests: those lines stay as today, unmarked. When unsure, no guest
+(the Reviewer-lead's P3s on #8903): the line must be admitted on a fresh
+match, never a name the eyes hold or `LAMP_FACE_STICKY` keeps past a miss,
+as the session person's rule reads it; the known person's own mouth must be
+read still by the mesh in the line and speaking in none of its looks
+(`SpeakingFaces::read_still_by_mesh`): the product's eyes mesh the largest
+face only and a smaller face's corners hold still while it talks, so a
+larger guest's moving mouth never takes a line the known person may have
+said; and no one but them may be enrolled (`remember::guest::only_enrolled`,
+the eyes' names as last read, about once a minute): the eyes' known file
+names one person, so another enrolled person whose print fails beside them
+looks a stranger, and their line is never a guest's. So with more than one
+person enrolled, or the names not yet read, no line is marked, and with the
+product's eyes (`LAMP_EYES_SPEAKING_ALL_FACES` off) a line is marked only
+when the known person's face is the larger. The journal says `request N: a face not the known person's seen speaking it
 beside theirs, a guest: marked for the room's memory
 (LAMP_MEMORY_GUEST_MARKED)`. The marks are kept by request id alone: every
 admitted line clears its mark at admission and sets it only when judged a
@@ -6127,15 +6138,19 @@ every word is as before.
 
 | Limit | Value | Where |
 |---|---|---|
-| Faces for a guest | the known person's own face in the eyes' looks through the line, and a face not theirs seen speaking it | `second_provider::guest_seen` |
+| Faces for a guest | the known person's own face in the eyes' looks through the line, fresh (not held or sticky), its mouth read still by the mesh and never speaking; a face not theirs seen speaking it; no one else enrolled | `second_provider::guest_seen` |
 | A time window for a guest | the line's own span, its start to its end; no other window | `SpeakingFaces::face_followed_between`, `speaking_faces::someone_elses` |
 | Guest lines held by request id | the newest 16 | `remember::guest::LINES_HELD` |
 | A guest's exchanges | 30 days | `--keep-days 30`, `lamp-memory.service` |
 | A guest's kept facts | 30 days, the same day as the exchanges | `Days::maintain` |
 | Recall, the guest filter included | 6 entries, 2,400 bytes | `remember::RECALL_ENTRIES`, `RECALL_BYTES` |
 
-Tests: `remember::guest::tests`, `second_provider::tests::guest_words`, and
-the memory's `tests/guest_room.rs`.
+Tests: `remember::guest::tests`, `second_provider::tests::guest_words`,
+`second_provider::tests::person_scope_seen` (the guest lines, with
+`an_unmatched_face_is_no_guest_while_another_is_enrolled_or_the_names_are_unread`,
+`a_guests_moving_mouth_marks_no_guest_unless_the_known_face_is_read_still_by_the_mesh`
+and `a_name_held_sticky_beside_a_speaking_face_marks_no_guest`), and the
+memory's `tests/guest_room.rs`.
 
 ### Live route session scope
 
