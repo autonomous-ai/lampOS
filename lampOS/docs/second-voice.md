@@ -10104,13 +10104,18 @@ after its first sound at the least.
 
 **The quiet path** (`LAMP_NAME_QUIET=on`, off unless set; only with
 `LAMP_NAME_WORDS=on`, and set without it it does nothing and says so once at
-start). Some calls are too quiet for the voice to open a line for them, and
+start. The second route acts on its calls only with `LAMP_SIMPLE_CALL=on`
+and `LAMP_HEARD_CALL_TAKES_NEXT_LINE=on`: without either, the coordinator
+rules no call, writes the shadow's line alone, and says so once at start). Some calls are too quiet for the voice to open a line for them, and
 the words rule opens no call without a line. With this switch a hearing in
 no line is a call when:
 
 | The hearing in no line | Ruling | Journal |
 |---|---|---|
+| begun in the lamp's own voice, or within 1.5 s after it | closed, at any score | `quiet=closed_own_voice` |
 | top score 0.999 or over | a call, whatever its sound | `quiet=call_sure` |
+| 0.9 or over, its steps too late for its own frames (`late_ms`) | closed | `quiet=closed_late` |
+| 0.9 or over, its own window not whole | closed | `quiet=closed_short_window` |
 | 0.9 or over, measurable, `bright_db` -5.0 or over | a call | `quiet=call_bright` |
 | 0.9 or over, measurable, duller than -5.0 dB | closed | `quiet=closed_dull` |
 | 0.9 or over, not measurable | closed | `quiet=closed_not_measurable` |
@@ -10130,10 +10135,34 @@ without the words rule (`LAMP_HEARD_CALL_TAKES_NEXT_LINE`): the first line
 with words begun within 15 s is that call's question. There are no words to
 answer before that line. The lamp's turn to the name and its light are the
 body's and Expression's reading of `name/heard`, which this switch does not
-touch. A hearing inside a line is ruled by the words rule as before. A
-privacy change or a break in the microphone's sound (a mute, a close)
-empties the numbers and the hearing in hand, so nothing opens; a stop or a
-privacy change after a call was said spends it. Unset, nothing is ruled,
+touch. A hearing inside a line is ruled by the words rule as before.
+
+What never opens a call:
+
+- **The lamp's own voice.** A hearing begun while the lamp's reply sounds,
+  or within 1.5 s after it, is closed at any score: the same window the
+  floor hold uses (#9343), fed at the same place in the coordinator. It is
+  judged by the lamp's last sound when the hearing is ruled, so a name
+  heard just before the lamp began to speak is closed too.
+- **Another sound's brightness.** The bright tier rules only on the
+  hearing's own whole, unbroken window: 297 frames ending 0.2 s after its
+  top step. When lamp-name's steps came too late for those frames the line
+  keeps the newest frames' numbers as a diagnostic, with `late_ms`, and the
+  ruling is closed; when the sound began or broke inside the window it is
+  closed. Sure needs no window.
+- **Anything from before a break.** A break in the microphone's blocks
+  (over 50 ms) or a privacy change drops the numbers, the hearing in hand
+  with its measure already taken, bright or sure, and every step that
+  comes later for sound from before it.
+- **Asleep or muted.** The voice takes no sound then and cuts no line: no
+  hearing is measured or ruled, and there is no line to be a question.
+  When sound comes back that is a break, as above.
+
+A stop or a privacy change after a call was said spends it. The path has no
+cooldown of its own: each hearing is ruled by itself, as the words rule's
+sure path is, so a voice on a television that keeps saying the name can
+open a call each time it passes a tier. The lamp run counts opened calls an
+hour with the switch on and off, with a played "Lamp" inside talk. Unset, nothing is ruled,
 `name/quiet` is never declared, and the journal line is the shadow's own.
 
 The ruling comes 1 s after the name's last step, so the question's

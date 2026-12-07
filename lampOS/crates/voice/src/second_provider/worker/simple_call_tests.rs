@@ -1942,6 +1942,37 @@ fn simple_call_a_quiet_call_in_no_line_takes_the_next_line_only_with_the_words_r
     }
 }
 
+/// A quiet call opens nothing by itself: with no line cut after it (the
+/// lamp asleep or muted: the voice cuts none then), nothing is judged, and
+/// the first line begun more than 15 s after it is held as any line is.
+#[test]
+fn simple_call_a_quiet_call_with_no_line_in_15_s_opens_nothing() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    use crate::second_provider::name_rule::Bars;
+    let base = monotonic_us().saturating_sub(60 * S);
+    let at = |ms: u64| base + ms * 1_000;
+    for (began_ms, verdict) in [
+        (27_900, None),
+        (28_100, Some(crate::second_provider::SIMPLE_HELD)),
+    ] {
+        let mut heeding = heeding(true, None);
+        heeding.taking_the_line_after_a_heard_call();
+        heeding.ruling_by_name_words(Arc::new(crate::second_provider::name_ruler::Ruler::unread(
+            Bars::DEFAULT,
+        )));
+        heeding.quiet_heard.push((at(13_000), 0.9995));
+        let question = judged_over(
+            &mut heeding,
+            29,
+            (at(began_ms), at(began_ms + 1_400)),
+            "What is eight minus two?",
+            signs(None, Room::Quiet, Vec::new()),
+        );
+        assert_eq!(question, verdict, "begun at {began_ms} ms");
+    }
+}
+
 /// The quiet path's calls come from `name/quiet` on a real bus, dated by
 /// their `ago_ms`; with no subscriber ([`Heeding::taking_quiet_calls`] not
 /// called) a message there is never read.
