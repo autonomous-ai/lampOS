@@ -31,7 +31,10 @@ details. Follow #9698's physical sheet for the cup/card scene, disposable
 notes/apps/tasks and permitted restoration. A missing prerequisite is `not_run`,
 not a substituted request. The kit itself changes no setting or test state.
 
-After each input, type `a` and Enter at the first audible reply, then `d` and
+For a wake, `r` and Enter records positive observed readiness without speech.
+Silence alone is insufficient; use the build’s normal cue from #9698
+`7d4bed6246`, `PHYSICAL-RUN.md`. A spoken wake must finish before continuing.
+For each spoken reply, type `a` and Enter at the first audible reply, then `d` and
 Enter only when the reply has finished and the lamp is ready. `e` records an
 error. The first reply has 30 seconds to start and the turn has 60 seconds to
 finish, both measured from input end. No start becomes `no_reply`; unfinished
@@ -76,8 +79,8 @@ No automatic quality score or audible transcript is produced.
 
 A clean exit means capture completed, not that every request was answered well.
 Manual onset markers, scene/outcome notes and audio still need review. Failed
-wake/admission attempts count; only target audio that actually played gets a
-target-attempted flag. A stopped playback is retained as an interrupted attempt.
+wake/admission attempts count; only a target whose player successfully launched gets a
+target-attempted flag. This is not proof of physical audibility. A stopped playback is retained as an interrupted attempt.
 
 ## Review and operator handoff
 
@@ -103,20 +106,20 @@ does not cover it. No new supervisor, recorder or direct device path is added.
 
 ## Host verification and limits
 
-The final host gate passes 100 shared/profile methods and 31 unchanged admission
-methods (131 total), including 13 new profile methods. The log is
-`/private/tmp/fourth-reply-profile-final-full.log`. Both supplied playlists and
-all 489 reply clips passed the strict mapping, hash and PCM checks.
+The original reply extension at `8e4a16e744` passed 131 supplied methods, but
+Tests found the three additional issues described in the replacement protocol.
+It remains held. This replacement fixes launch accounting, partial-line input
+and positive nonverbal wake readiness. The shared replacement has 126 host
+methods plus 31 admission methods, eight independent reviewer probes and three
+finite partial-input modes passing. The final runner delta passes 42 methods.
+All 489 clips and both slots' ten fixed blocks pass mapping/hash/PCM validation.
 
-The shared kit tests and new profile tests use fake audio, synthetic receipts,
-operator input mocks and finite owned Python processes. They check fixed ID
-coverage/order, lock refusal, asset/text/voice/PCM integrity, unchanged input
-words, 18263 refusal, reply deadlines, missed wake retention, context ordering,
-pending-output stop, cancellation receipts and the complete shared player path.
-The old native cleanup regressions are unchanged.
+The original ten CLI dry-runs took 129.2–175.4 ms on Mac 2 (first 171.4 ms), from
+local process start to plan output. These are not physical feedback timings.
+No microphone, playback, lamp or hardware latency was exercised. Native tests
+use fake audio, synthetic receipts and finite owned processes at nice 10.
 
-Ten real CLI dry-runs covered both slots' five blocks. First call took 171.4 ms;
-repeated calls took 129.2–175.4 ms on Mac 2. This is local process-start to plan
-output, not physical feedback latency. Simulated time checks the 30/60-second
-boundaries; no microphone, playback, lamp, hardware latency or audible result
-was exercised. No model or rendering job ran here. Full tests run at nice 10.
+The replacement shared kit and its exact source lock are in
+[agent-operator-20261207](../agent-operator-20261207/README.md). Agent mode is
+audio-only diagnostic and never claims the human observations above. The old
+reply archive remains held; the replacement needs its own exact read.
