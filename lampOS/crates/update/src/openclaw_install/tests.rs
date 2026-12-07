@@ -5084,6 +5084,27 @@ fn an_earlier_builds_gateway_unit_waits_and_never_takes_openclaw_out() {
         "{:#?}",
         runs.lines()
     );
+    // #9210 (Fifth's P3): over an `installing` or no record, the wait is
+    // `failed`/`interrupted`, never `absent`, which over a command half
+    // placed would be told installed (`engines::runs`).
+    let kept = lamp.said().unwrap();
+    for before in [Some(OpenclawInstall::new("installing", None, 31)), None] {
+        match before {
+            Some(before) => {
+                write(&lamp.records(), before);
+            }
+            None => fs::remove_file(lamp.records().join(RECORD)).unwrap(),
+        }
+        if lamp.asked().is_none() {
+            lamp.ask();
+        }
+        let said = install(&lamp, &Runs::new(&lamp), 32).unwrap();
+        assert_eq!(
+            (said.install.as_str(), said.error.as_deref()),
+            ("failed", Some("interrupted"))
+        );
+    }
+    write(&lamp.records(), kept);
     // The round writes this build's unit and asks again: installed.
     round(&lamp, &mut systemd, true, 40);
     assert_eq!(

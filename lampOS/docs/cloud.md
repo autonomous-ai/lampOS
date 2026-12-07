@@ -1079,7 +1079,10 @@ heartbeat's `engines` say the default agent's gateway
 All three are left out when lamp-tasks can't be reached or says no
 `gateway`; the app then shows no switch line. The lamp keeps no timer of
 its own: a gateway that runs but never answers stays `switching`, and the
-app's own bound (about 10 min, then "Couldn't switch") covers it. An
+app's own bound (about 10 min, then "Couldn't switch") covers it. So
+does a broken install from before the records (`absent`, its command
+there, told `installed`) whose gateway unit never reaches `failed`: the
+lamp says `switching` for it with no limit (`direct.rs`, `gateway_said`). An
 engine with no gateway unit here (any but OpenClaw and Hermes) is never
 `gateway_failed`. The lamp says no line for a switch (lamp-voice, #9210).
 

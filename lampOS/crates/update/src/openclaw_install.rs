@@ -2028,9 +2028,11 @@ fn steps(
         say(&format!(
             "OpenClaw's install waits: {UNIT} is not this build's yet; the next round writes it, and OpenClaw stays as it is until then"
         ));
+        // Never `absent` over an `installing` or no record (#9210): a
+        // command half placed (power lost mid-npm) would be told installed.
         return record(records)
             .filter(|said| said.install != "installing")
-            .unwrap_or_else(|| OpenclawInstall::new("absent", None, now_unix_ms()));
+            .unwrap_or_else(|| failed(now_unix_ms(), "interrupted"));
     }
     // #8225: what the record goes back to when OpenClaw's config check
     // did not finish, so the next round asks again: `interrupted` (retried
