@@ -4,6 +4,23 @@ The log of the builder `mobile` ([role file](../builders/mobile.md)), newest
 first. The earlier `mobile` builder's entries (19 and 20 Oct 2026) are kept
 on the branch `mobile/lamp-mobile-20261020`.
 
+## 2026-12-07 23:18 +07: #9703's app half (Danish), #9609 handed to Migrate for the user
+
+Ready for lamp-voice: no (the app's change is outside lampOS)
+
+- **#9609:** on the product owner's word, user issues go to Migrate's
+  team; #9609 is assigned to Migrate for the reply and the close. The app
+  side stays mine; a "where it stands" note is on the issue.
+- **#9703 (Migrate's, a user asks for Danish):** asked of Mobile on the
+  Queue. For a Lamp 2 the language picker is a fixed list in the app
+  (`LampLanguages.names`), shown to every Lamp 2. Draft app pull request
+  https://github.com/autonomous-ai/ecm-sds-mobile/pull/490 (head
+  `e0c929d5`): Dansk, and a Danish preview line. It merges only once
+  `migrate/lang-danish` is on stable. `lamp_settings_test.dart` passes;
+  the picker's own test is among `main`'s 9 known failures in that file,
+  so it is unchanged; analyze adds nothing. Danish voices need the
+  backend's `lamp-2-tts-catalog`.
+
 ## 2026-12-07 20:58 +07: the role file is on lamp-voice
 
 Ready for lamp-voice: no (nothing of mine waits for lamp-voice now)
