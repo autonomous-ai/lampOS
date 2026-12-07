@@ -241,7 +241,7 @@ impl Lines for FileLines {
                 touched = true;
             } else if word != "none" && !self.pads.iter().any(|pad| pad.name == word) {
                 return Err(io::Error::other(format!(
-                    "{} says {word:?}: not none or a head pad",
+                    "{} says {word:?}: not none or a pin it reads",
                     self.path.display()
                 )));
             }

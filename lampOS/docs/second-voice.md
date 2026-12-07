@@ -9812,9 +9812,11 @@ Reported by the builders:
   2 s, none that stopped the lamp's speech), and each verdict is given the
   taps taken since the last (`Heeding::hearing_taps`). A tap let go within
   2 s before a line began (`attention::TAPPED_BEFORE_US`), or during its
-  sound, calls it, with `LAMP_SIMPLE_CALL` too. Like the Live route, it
-  does not wait for the Policy's attention decision, which holds only
-  actions.
+  sound, calls it, with `LAMP_SIMPLE_CALL` too. A short press of the
+  primary button (Controls' button `Tap`, under 2 s) is such a tap on both
+  routes (`bus_out::is_tap`, #9641); its 2 s and 5 s holds are not. Like
+  the Live route, it does not wait for the Policy's attention decision,
+  which holds only actions.
 - **Said from close (`LAMP_ADDRESSED=on`, the worker's `--addressed`)** is
   judged on this route as on the Live route ([attention.md](attention.md#said-to-the-lamp-from-close-to-it-753)):
   the room microphone's rise over its quiet (`room/sound`) and the eyes'
