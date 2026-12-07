@@ -4580,7 +4580,7 @@ pub fn serve(
                 // (#820): each moment at its own offset. With
                 // `LAMP_MEMORY_HITS_JOURNAL` (#9390), the same scope's
                 // journal of the last week after the kept things.
-                let (note, journal) = crate::remember::turn_hits_note(
+                let (note, journal, ids) = crate::remember::turn_hits_told(
                     &socket,
                     person.as_deref(),
                     heard,
@@ -4601,6 +4601,10 @@ pub fn serve(
                     ),
                     crate::remember::hits_journal_counts(journal),
                 );
+                // `LAMP_MEMORY_LOOKUP_DEBUG`: the entry ids told, never text.
+                if let Some(line) = crate::remember::told_ids_line(request, &ids) {
+                    eprintln!("lamp-voice second: {line}");
+                }
                 note.map(|(note, _)| note)
             }));
         }
