@@ -705,6 +705,36 @@ I take my coffee?" was told "someone here said you take it green tea",
 another scene's room note (#4196). This is words for the model in the note,
 and a hard stop in `recall`.
 
+**The sole enrolled owner** (`LAMP_MEMORY_UNPLACED_SOLE_OWNER=on`, off by
+default and in the product unit; Leo's ruling of 9 Nov, "loosen checks that
+protect little: one private room, one owner", restated by the Lead on 7 Dec):
+when the eyes know exactly one person and that person is the owner
+(`remember::sole_owner`: the eyes' own list, `known_faces::names_kept`, and
+`known_faces::owner_snapshot`, read again for each request), a spoken line
+nobody placed is the owner's private room, so its `recall` and `remember` run
+in the owner's scope, ahead of the hard stop above and of
+`LAMP_MEMORY_PERSONAL_NEEDS_FACE`'s refusal. The turn's memory hits and a
+don't-know's recall read the owner's kept things, and the session note with
+nobody known tells the model to call recall for a themself-ask
+(`remember::SOLE_OWNER_ROOM_RULE`) in place of `UNPLACED_ROOM_RULE`. It never
+applies to a guest line (#8903), a line a face was seen saying (an unplaced
+face is an unknown one), a call with no request (typed app text), two or more
+enrolled, the eyes' names not read yet or no owner known: those keep the
+stop above. Forgets and the room's exchanges stay the room's. The text sent
+to the model is read with the switch: with it on, an unplaced asker's session
+note keeps the room's kept things (`LAMP_MEMORY_HITS_TOLD`'s strip is for a
+room where the asker could be someone else). The switch reaches the second
+worker through its environment list (`process.rs`).
+
+Decided behaviour, not a gap (Leo, 9 Nov and 7 Dec; the privacy concern
+dropped, leaks report-only): with the owner away or the camera off, a visitor
+the eyes cannot place is taken as the owner. Their `remember` is kept in the
+owner's scope, and the owner's kept things can be told to them. The rule
+needs no face placed and exactly one enrolled face in the eyes' list, the
+owner's. A person exists only by an enrolled face: a guest's kept things are
+the room's rows marked as a guest's (#8639), not a person, so they do not
+count. A seen unknown face or a guest line still stops it.
+
 **A line of theirs no face was seen speaking, in their conversation going
 on** (`LAMP_CONVERSATION_CARRIES=on`, #4339): with `LAMP_PERSON_SCOPE_SEEN`
 such a line was the room's, so one turn of a known person's talk lost it

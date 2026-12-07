@@ -89,16 +89,22 @@ pub(crate) fn set_names_for_test(names: &[&str]) {
 /// backlit) looks the same as a stranger's: with anyone else enrolled, or
 /// the names not read yet, an unmatched face may be theirs, and is no guest.
 pub fn only_enrolled(person: &str) -> bool {
-    #[cfg(test)]
-    let names = NAMES_FOR_TEST
-        .with(|names| names.borrow().clone())
-        .unwrap_or_else(crate::known_faces::names_kept);
-    #[cfg(not(test))]
-    let names = crate::known_faces::names_kept();
+    let names = enrolled();
     !names.is_empty()
         && names
             .iter()
             .all(|name| crate::known_faces::memory_person(name) == person)
+}
+
+/// The names the eyes know, as last read (`known_faces::names_kept`), or
+/// this thread's test names ([`set_names_for_test`]): [`only_enrolled`]'s,
+/// and `LAMP_MEMORY_UNPLACED_SOLE_OWNER`'s ([`super::sole_owner`]).
+pub(crate) fn enrolled() -> Vec<String> {
+    #[cfg(test)]
+    if let Some(names) = NAMES_FOR_TEST.with(|names| names.borrow().clone()) {
+        return names;
+    }
+    crate::known_faces::names_kept()
 }
 
 /// The newest [`LINES_HELD`] requests admitted as guest lines.
