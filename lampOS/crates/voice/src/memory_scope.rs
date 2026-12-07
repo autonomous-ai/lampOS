@@ -991,6 +991,12 @@ pub const KEEPER_WAIT: Duration = Duration::from_millis(300);
 pub const REFRESH_EVERY: Duration = Duration::from_millis(200);
 /// How often that wait looks at the cache.
 const KEEPER_POLL: Duration = Duration::from_millis(50);
+/// How much longer than [`KEEPER_WAIT`] a keep waits, with
+/// `LAMP_OWNER_AWAY_KEEP` on, for its line's late look to decide the owner
+/// latch (`ScopeLease::keeps_for`): that look ends at the line's end plus
+/// [`KEEPER_WAIT`], and the keep's own wait may give up just before it. The
+/// face evidence's cutoff is unchanged.
+pub const OWNER_AWAY_WAIT: Duration = Duration::from_millis(300);
 
 /// Lines whose keep is someone's by the one-face rule, by request, with
 /// that person's memory id ([`ScopeLease::take_by_one_face`],
@@ -1906,12 +1912,38 @@ impl ScopeLease {
     /// single-item `forget` only. The one place the keep is decided for a
     /// line with no face seen saying it (`tools`' memory dispatch and its
     /// re-check, `remember::run_one_face_keep`).
+    ///
+    /// With `LAMP_OWNER_AWAY_KEEP` on, the away keep is read only once this
+    /// line's late look has recorded its keeper, which comes after the owner
+    /// latch is decided (`second_provider`'s late look): waiting at most
+    /// [`OWNER_AWAY_WAIT`] past [`Self::keeper_within`]'s own wait, and the
+    /// room's if nothing is recorded by then (deehw's P2 on #9382). Off, no
+    /// wait.
     pub fn keeps_for(&self, name: &str) -> Option<String> {
         self.reached_by_one_face(name).or_else(|| {
             matches!(name, crate::remember::REMEMBER | crate::remember::FORGET)
-                .then(|| self.kept_for_owner_away().map(str::to_owned))
+                .then(|| {
+                    if crate::at_desk::owner_away_switched() {
+                        self.await_keeper_record(OWNER_AWAY_WAIT);
+                    }
+                    self.kept_for_owner_away().map(str::to_owned)
+                })
                 .flatten()
         })
+    }
+
+    /// Waits at most `wait` for this line's late look to record its keeper
+    /// ([`Self::record_keeper`]); at once for a line not looking later, or
+    /// one closed or already recorded.
+    fn await_keeper_record(&self, wait: Duration) {
+        let until = Instant::now() + wait;
+        while let Some(late) = self.late_open()
+            && late.keeper.get().is_none()
+            && let Some(left) = until.checked_duration_since(Instant::now())
+            && !left.is_zero()
+        {
+            std::thread::sleep(left.min(KEEPER_POLL));
+        }
     }
 
     /// Whether this line's keep is someone's by the one-face rule
@@ -2456,7 +2488,7 @@ mod tests {
     /// [`KEEPER_WAIT`], and the keep's own [`ScopeLease::keeper_within`] may
     /// give up first. With `LAMP_OWNER_AWAY_KEEP` on, the keep then still
     /// reads the owner latch once that line's record is in, within
-    /// a bound of its own; with no record by then it stays the room's.
+    /// [`OWNER_AWAY_WAIT`]; with no record by then it stays the room's.
     #[test]
     fn an_owner_away_keep_waits_for_the_latch_decided_after_the_keepers_wait() {
         let _desk = crate::at_desk::TEST_DESK
@@ -2497,7 +2529,7 @@ mod tests {
         let started = Instant::now();
         assert_eq!(silent.lease().keeps_for(crate::remember::REMEMBER), None);
         assert!(
-            started.elapsed() < KEEPER_WAIT + Duration::from_millis(200),
+            started.elapsed() < OWNER_AWAY_WAIT + Duration::from_millis(200),
             "bounded"
         );
         crate::at_desk::set_owner_away_for_test(false);
