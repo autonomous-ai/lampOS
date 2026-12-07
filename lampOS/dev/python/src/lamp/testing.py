@@ -1769,3 +1769,19 @@ def _plain_path(path: str) -> bool:
     """A relative path of plain parts, as the bridge takes an app's files and entry."""
     parts = path.split("/")
     return bool(path) and not path.startswith("/") and all(part not in ("", ".", "..") for part in parts) and "\\" not in path
+
+
+def seed_catalog(bridge: FakeBridge) -> None:
+    """Every topic of the reference the bridge has not got yet, so a program finds each of them
+    by name with no lamp: a latest topic keeps the reference's example (made up from its type
+    unless the reference says a lamp sent it), an event topic passes on what is published.
+    Add the behaving parts first; theirs win."""
+    from ._catalog import catalog
+
+    with bridge.lock:
+        have = {channel["topic"] for channel in bridge.channels.values()}
+    for name, topic in catalog()["topics"].items():
+        if name in have:
+            continue
+        kind = topic["kind"] if topic["kind"] in ("latest", "event") else "unknown"
+        bridge.add_topic(name, topic["type"], kind=kind, kept=topic["example"] if kind == "latest" else None)

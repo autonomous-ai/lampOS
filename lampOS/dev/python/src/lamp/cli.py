@@ -799,6 +799,7 @@ def _sim(args: argparse.Namespace) -> int:
     testing.FakeRing(bridge)
     testing.FakeAgent(bridge)
     testing.SimApps(bridge)  # lm deploy runs a program here, as on a lamp
+    testing.seed_catalog(bridge)  # last: every other topic of the reference, with its example
     if not args.fast:
         testing.presence_said(bridge)  # fresh every second, as a lamp's is
     # A lamp's ears, there from the start: a program listening for claps hears the first one
