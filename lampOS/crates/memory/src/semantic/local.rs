@@ -15,7 +15,13 @@ use crate::{
     store::Person,
 };
 use rusqlite::{Connection, OptionalExtension, params};
-use std::{path::Path, sync::Arc};
+use std::{
+    path::Path,
+    sync::{
+        Arc, Mutex,
+        mpsc::{Receiver, SyncSender, TrySendError, channel, sync_channel},
+    },
+};
 use tract_onnx::prelude::*;
 
 const TABLE: &str = "CREATE TABLE IF NOT EXISTS semantic_vectors (
@@ -37,19 +43,80 @@ pub const TOKENS: usize = 128;
 /// Turns a line into a vector. The model's own, or a test's.
 pub type Embed = Box<dyn FnMut(&str) -> std::result::Result<Vec<f32>, String> + Send>;
 
+/// Kept things waiting to be embedded off the write (#9388): a fuller
+/// queue drops and counts, and the next find makes what was dropped.
+// ponytail: one embedding thread; a query p90 was ~179 ms on a lamp (7 Dec).
+pub const QUEUE: usize = 64;
+
+/// A kept thing's row id and its words, and, made, its vector.
+type Made = (i64, String, Vec<f32>);
+
 pub struct Local {
     /// Which model made a vector: one of another model is never compared,
     /// and is made again at the next find.
     model: String,
-    embed: Embed,
+    /// Shared with the embedding thread; a find's question waits for it.
+    embed: Arc<Mutex<Embed>>,
+    /// To the embedding thread, bounded: `index` never waits on it.
+    queue: SyncSender<(i64, String)>,
+    /// Its vectors, written by the request's own thread ([`Self::settle`]).
+    made: Receiver<Made>,
+    /// Kept things dropped from a full queue since the start.
+    dropped: u64,
 }
 
 impl Local {
     pub fn new(model: impl Into<String>, embed: Embed) -> Self {
+        Self::with_queue(model, embed, QUEUE)
+    }
+
+    /// [`Self::new`] with a queue of `capacity`.
+    pub fn with_queue(model: impl Into<String>, embed: Embed, capacity: usize) -> Self {
+        let embed = Arc::new(Mutex::new(embed));
+        let (queue, waiting) = sync_channel::<(i64, String)>(capacity);
+        let (done, made) = channel();
+        let embedder = embed.clone();
+        // Ends when `Local` (the queue's only sender) is dropped.
+        std::thread::spawn(move || {
+            for (rid, text) in waiting {
+                let Ok(mut embed) = embedder.lock() else {
+                    return;
+                };
+                let vector = (embed)(&text);
+                drop(embed);
+                if let Ok(vector) = vector
+                    && done.send((rid, text, vector)).is_err()
+                {
+                    return;
+                }
+            }
+        });
         Self {
             model: model.into(),
             embed,
+            queue,
+            made,
+            dropped: 0,
         }
+    }
+
+    /// Kept things dropped from a full queue since the start.
+    pub fn dropped(&self) -> u64 {
+        self.dropped
+    }
+
+    /// Writes the vectors the embedding thread made, each only while its
+    /// row still holds the words it was made from: a row forgotten
+    /// meanwhile, or its id taken again, gets none.
+    pub(crate) fn settle(&mut self, db: &Connection) -> Result<()> {
+        while let Ok((rid, text, vector)) = self.made.try_recv() {
+            let blob: Vec<u8> = vector.iter().flat_map(|x| x.to_le_bytes()).collect();
+            db.execute(
+                "INSERT OR REPLACE INTO semantic_vectors(rid,model,vector) SELECT ?1,?2,?3 WHERE EXISTS(SELECT 1 FROM entries WHERE rid=?1 AND text=?4)",
+                params![rid, self.model, blob, text],
+            )?;
+        }
+        Ok(())
     }
 
     /// The model in `dir`, refused unless both files have their pinned
@@ -67,7 +134,11 @@ impl Local {
     }
 
     fn vector(&mut self, text: &str) -> Result<Vec<f32>> {
-        (self.embed)(text).map_err(|_| Error::new("semantic", "the words could not be embedded"))
+        let mut embed = self
+            .embed
+            .lock()
+            .map_err(|_| Error::new("semantic", "the model is gone"))?;
+        (embed)(text).map_err(|_| Error::new("semantic", "the words could not be embedded"))
     }
 
     fn put(&mut self, db: &Connection, rid: i64, text: &str) -> Result<()> {
@@ -91,7 +162,11 @@ impl Semantic for Local {
         Ok(())
     }
 
+    /// Queued for the embedding thread, never embedded here: a keep is
+    /// never held by the model. A full queue drops it, counted; the next
+    /// find makes it.
     fn index(&mut self, db: &Connection, person: &Person, id: u64, text: &str) -> Result<()> {
+        self.settle(db)?;
         let rid: Option<i64> = db
             .query_row(
                 "SELECT rid FROM entries WHERE person=?1 AND id=?2 AND kind='kept'",
@@ -99,10 +174,21 @@ impl Semantic for Local {
                 |r| r.get(0),
             )
             .optional()?;
-        match rid {
-            Some(rid) => self.put(db, rid, text),
-            None => Ok(()),
+        let Some(rid) = rid else {
+            return Ok(());
+        };
+        if let Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) =
+            self.queue.try_send((rid, text.to_owned()))
+        {
+            self.dropped += 1;
+            if self.dropped.is_power_of_two() {
+                eprintln!(
+                    "lamp-memory: semantic index queue full: {} dropped, made at the next find",
+                    self.dropped
+                );
+            }
         }
+        Ok(())
     }
 
     /// Nothing left to do: the vectors went with their entries, by the
@@ -118,8 +204,10 @@ impl Semantic for Local {
         query: &str,
         k: usize,
     ) -> Result<Vec<(u64, f32)>> {
+        self.settle(db)?;
         // What has no vector of this model yet: kept before the switch was
-        // on, moved to this person, or one whose embedding failed.
+        // on, moved to this person, dropped from a full queue or still in
+        // it, or one whose embedding failed.
         let missing: Vec<(i64, String)> = db
             .prepare("SELECT e.rid,e.text FROM entries e WHERE e.person=?1 AND e.kind='kept' AND e.active=1 AND NOT EXISTS (SELECT 1 FROM semantic_vectors v WHERE v.rid=e.rid AND v.model=?2)")?
             .query_map(params![person.as_str(), self.model], |r| Ok((r.get(0)?, r.get(1)?)))?

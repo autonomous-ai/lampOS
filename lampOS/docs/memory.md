@@ -1633,9 +1633,15 @@ Off unless set, and in no product unit. With `--memory-days` and
 meaning through `{"op":"semantic"}`, by an on-lamp model (`local`, the
 default) or, later, a hosted memory (`LAMP_MEMORY_SEMANTIC_BACKEND=cloud`,
 a stub today). A person's own only; every forget removes the vectors in its
-own transaction. Off, nothing is written or loaded and `semantic` is an
-unknown op as before. The voice does not ask it yet. Rules, storage and the
-probe: [memory-days.md](memory-days.md), "Meaning search".
+own transaction. A keep is embedded off its write, on a bounded queue that
+drops and counts when full. Off, nothing is written or loaded and `semantic`
+is an unknown op as before. With the same switch in the voice, a known
+person's `recall` with words and no day also asks it, in their own scope
+only, and tells what it alone found after every word result, within the
+recall's caps and deadline; an older memory's `unknown_op` is asked once.
+A turn's hits never ask it: a query took p90 ~179 ms on a lamp (7 Dec), over
+`HITS_WITHIN` (60 ms). Rules, storage and the probe:
+[memory-days.md](memory-days.md), "Meaning search".
 
 ## The tiered store beside Days (`LAMP_MEMORY_TIERS`)
 

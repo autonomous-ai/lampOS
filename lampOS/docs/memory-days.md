@@ -1769,8 +1769,8 @@ absent/false preparation remains unchanged.
 ## Meaning search (`semantic`, `LAMP_MEMORY_SEMANTIC`, #9388, off)
 
 Chunk 1 of #9388: a known person's kept things found by meaning, not only by
-their words ("which dessert do I like?" finds "I love apple crumble"). The
-memory side only; the voice does not ask it yet. Off unless lamp-memory's
+their words ("which dessert do I like?" finds "I love apple crumble"); chunk
+2: the voice's `recall` asks it (below). Off unless lamp-memory's
 environment has `LAMP_MEMORY_SEMANTIC=on`, with `--memory-days`; in no
 product unit.
 
@@ -1795,10 +1795,16 @@ product unit.
   `adopt` moves is found as its new owner's only. A find compares the
   question with every active kept thing of the person, brute force (200 at
   most a person).
-- **Indexing.** A known person's kept thing is indexed in the transaction
-  that writes it (`Days::add`); a failure never costs the keep. A find first
-  makes what has no vector yet: kept before the switch was on, adopted, or
-  one whose embedding failed.
+- **Indexing.** A known person's kept thing is queued as it is written
+  (`Days::add`), never embedded there: a keep is never held by the model.
+  One thread embeds the queue (`semantic/local.rs`, `QUEUE` = 64); when it
+  is full the keep is dropped from it and counted (`Local::dropped`, a line
+  `semantic index queue full: N dropped` at each power of two), never
+  waited on. A made vector is written by the request thread at its next
+  `index` or find, only while its row still holds the words it was made
+  from. A find first makes what has no vector yet: kept before the switch
+  was on, adopted, dropped from the queue or still in it, or one whose
+  embedding failed.
 - **Scope.** A known person's own (`p-` ids) only. The room's, a guest's and
   a rules scope are never indexed and are refused (`bad_person`). Only the
   person's active kept things are answered, whatever a backend returns: a
@@ -1825,9 +1831,20 @@ product unit.
   cold load in ms, the embedding p50/p90/max per entry and per question, and
   resident memory before and after the load (Linux). Numbers only, never a
   line's words.
-- **Chunk 2.** The voice asking it beside `recall` and a turn's hits, the
-  model packaged onto the lamp with its SHA-256s in the unit, and the cloud
-  backend. Done when, per #9388: a corpus row with it on.
+- **The voice (chunk 2).** With `LAMP_MEMORY_SEMANTIC=on` in the voice's
+  environment too (passed to the provider and second workers), a `recall`
+  with words and no day or span, for a known person (`p-` id), also asks
+  `semantic` in their own scope, never the room's or a guest's, within what
+  is left of the recall's deadline. The ids not already told are read from
+  their kept list and told after every word result, marked theirs, within
+  the recall's 6 entries and 2,400 bytes. A first `unknown_op` (an older
+  memory) is said once and `semantic` is not asked again. A turn's hits
+  (`LAMP_SECOND_MEMORY_HITS`) never ask it: a query took p90 ~179 ms on a
+  lamp (7 Dec), over their 60 ms `HITS_WITHIN`. Off, every request as
+  before.
+- **Still to come.** The model packaged onto the lamp with its SHA-256s in
+  the unit, and the cloud backend. Done when, per #9388: a corpus row with
+  it on.
 
 ## Tastes kept by rule (`--taste-rules`, plan C step A)
 
