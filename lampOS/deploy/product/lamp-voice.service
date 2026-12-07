@@ -767,13 +767,7 @@ Environment=LAMP_MEMORY_TIERS=shadow
 # day or span, never in the session note. The owner's yes on 16 Nov; a row on lamp-06c1 comes before it trains. Needs
 # LAMP_MEMORY_NIGHTLY above and lamp-memory's weekly ops from the same build, which a product install ships.
 Environment=LAMP_MEMORY_WEEKLY_CHAPTERS=on
-# The new memory stack, on together once the long-history memory corpus (kit-corpus14) met the bar (#9390); each row,
-# its prerequisites and its lamp check in docs/switches.md. Who is at the desk (#9372) and the lamp's own lines kept as
-# said to its owner (#9373); a kept "tomorrow" with its date (#9377); one more nightly call after a failed one, beside
-# LAMP_MEMORY_NIGHTLY above (#9378); a refused keep's exchange left in the journal (#7637); each fold of the running
-# summary observed, beside LAMP_MEMORY_OBSERVE and LAMP_CONVERSATION_SUMMARY above (#9399); a yes said again after a
-# done told done (#8680), the room's hits told as the room's (#8680), and words after a cut-off heard as the
-# person's, beside LAMP_SAID_AS_HEARD above (#8680). To turn one off, delete its line here.
+# The new memory stack (#9390): each switch, its prerequisites and its lamp check in docs/switches.md.
 Environment=LAMP_DESK_OWNER_HOLD=on
 Environment=LAMP_LAMP_LINES_OWNER=on
 Environment=LAMP_KEEP_DATES=on
