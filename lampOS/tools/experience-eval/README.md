@@ -88,3 +88,46 @@ Each of the three echo-only conditions had 0 false answers out of 64. Earlier he
 OPENBLAS_NUM_THREADS=1 python3 -B qualify_acoustic.py --split requalification \
   --seed 1559831 --per-condition 64 --out /tmp/kr3-requalification.json
 ```
+
+## Joining the raw block and backend timing (#9658)
+
+Keep the raw played-run JSON, sanitized journal and plays JSON together. The
+interleave snapshot omits the request identity. Record their SHA-256 hashes
+and the optional stage export hash with the lamp, build, model, routing and
+switch settings, run/block/pair/arm, boot, voice process and invocation. Give
+each block its own files. This report accepts a single voice worker lifecycle
+per block. Missing or duplicated boundaries and mixed lifecycles remain
+unscored. An ordinal request epoch is meaningful only inside its original run.
+
+On the collection host, pipe the already scoped voice journal for that block
+in journalctl JSON format into the exporter. It reads stdin, filters the exact
+lamp-voice service and writes IDs, event names, timestamps and elapsed times.
+Keep the numeric export. The original messages can contain speech. The filter
+runs before saving or transferring anything. The operator supplies the bounds
+and invocation from the run manifest.
+
+```sh
+journalctl -u lamp-voice.service --since "$block_start" --until "$block_end" \
+  "_SYSTEMD_INVOCATION_ID=$voice_invocation" -o json --no-pager |
+  python3 -B kr3_join.py export > block.stages.jsonl
+python3 -B kr3_join.py join block.json block.journal block.plays.json \
+  --stages block.stages.jsonl > block.joined.jsonl
+```
+
+The stage file is optional. With only the three runner files, the diagnostic
+reports acoustic interval and heard/first-streamed-audio boundaries where
+attribution holds. With a stage file it also checks boot/PID/request, a single
+invocation and the exact journal times of both common events. It reports the
+round-one first event and piece-one ElevenLabs elapsed time. Heard-to-first-event
+includes work before the chat was sent. When the optional round-one marker is
+present, two further columns split at that pre-dispatch journal entry. Prepared
+chat can already be in flight at this marker; this split measures journal events. Finalize start is estimated from the
+heard log and its elapsed time. The TTS interval is nested inside the later
+stages. Journal receipt and the cross-clock uncertainty limit individual legs.
+Overlap can produce a negative acoustic interval.
+
+Use the independently verified first **answer word** for the field checkpoint.
+The join consumes the detector's estimated onset; it does not verify word
+ownership, answer quality or completeness of the run manifest. The older
+play-process-to-handoff proxy and lamp monotonic turn-clock records retain their
+own time boundaries. The CLI does not pool arms, lamp IDs or unscored attempts.
