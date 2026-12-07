@@ -72,6 +72,45 @@ pub enum Closed {
     Dull,
     /// Its sound was not measurable.
     NotMeasurable,
+    /// It began in the lamp's own voice or within
+    /// [`crate::room_floor::ECHO_TAIL_US`] after it (the floor hold's own
+    /// window, #9343): the lamp saying its name is no call, at any score.
+    OwnVoice,
+    /// Its steps came too late for its own frames: the numbers on the line
+    /// are of later sound, and no ruling is made from another sound's.
+    Late,
+    /// Its own window is not whole: the sound began, or broke, inside it.
+    ShortWindow,
+}
+
+/// The quiet path's ruling on a hearing in no line, from all it knows:
+/// `own`, whether it began in the lamp's own voice or its tail; its top
+/// score; and its measure, which counts only when it is of the hearing's
+/// own whole window (`frames` of [`FRAMES`], and not `late`). Sure needs no
+/// measure; the lamp's own voice is never a call.
+pub fn quiet_ruled(
+    score: f32,
+    bright: Bright,
+    frames: usize,
+    late: bool,
+    own: bool,
+) -> Result<Quiet, Closed> {
+    if own {
+        return Err(Closed::OwnVoice);
+    }
+    if score >= QUIET_SURE {
+        return Ok(Quiet::Sure);
+    }
+    if score < QUIET_SCORE {
+        return Err(Closed::UnderTheBar);
+    }
+    if late {
+        return Err(Closed::Late);
+    }
+    if frames < FRAMES {
+        return Err(Closed::ShortWindow);
+    }
+    quiet(score, bright)
 }
 
 /// The quiet path's rule on a hearing in no line: its top score and its
@@ -284,6 +323,9 @@ pub fn line_ruled(
         Some(Err(Closed::UnderTheBar)) => " quiet=closed_under_the_bar",
         Some(Err(Closed::Dull)) => " quiet=closed_dull",
         Some(Err(Closed::NotMeasurable)) => " quiet=closed_not_measurable",
+        Some(Err(Closed::OwnVoice)) => " quiet=closed_own_voice",
+        Some(Err(Closed::Late)) => " quiet=closed_late",
+        Some(Err(Closed::ShortWindow)) => " quiet=closed_short_window",
     };
     format!(
         "lamp-voice: a hearing of the name in no line: score {score:.2} {measured} window_ms {window_ms}{late}{ruled} (path=no_line)"
@@ -318,6 +360,11 @@ pub struct Shadow {
     /// The quiet path is on ([`QUIET_ENVIRONMENT`]): a hearing in no line
     /// is ruled, not only measured.
     quiet: bool,
+    /// When the lamp's own voice last sounded ([`Self::sounding`]).
+    sounded_us: Option<u64>,
+    /// Steps for sound heard by then count for nothing: a break in the
+    /// microphone's sound, or a privacy change, came after it.
+    fenced_us: Option<u64>,
 }
 
 /// What the shadow says of a hearing in no line when it is over: the
@@ -341,6 +388,9 @@ impl Shadow {
         *self = Self {
             privacy: self.privacy,
             quiet: self.quiet,
+            sounded_us: self.sounded_us,
+            // A step for sound from before this is of what was forgotten.
+            fenced_us: self.fenced_us.max(self.last_block_us),
             ..Self::default()
         };
     }
@@ -354,6 +404,13 @@ impl Shadow {
         {
             self.forget();
         }
+    }
+
+    /// The lamp's own voice sounds at `at_us`: a hearing begun in it, or
+    /// within [`crate::room_floor::ECHO_TAIL_US`] after it, is its own and
+    /// no quiet call (the floor hold's rule, #9343).
+    pub fn sounding(&mut self, at_us: u64) {
+        self.sounded_us = self.sounded_us.max(Some(at_us));
     }
 
     /// The voice took a line whose first sound was heard at `began_us`.
@@ -375,7 +432,7 @@ impl Shadow {
 
     /// A step of lamp-name's (`name/step`) for the sound at `at_us`.
     pub fn step(&mut self, at_us: u64, score: f32) {
-        if score < SCORE_LEAST {
+        if score < SCORE_LEAST || self.fenced_us.is_some_and(|fenced| at_us <= fenced) {
             return;
         }
         match &mut self.hearing {
@@ -421,9 +478,13 @@ impl Shadow {
             .is_some_and(|last| at_us.saturating_sub(last) > BREAK_US || at_us < last)
         {
             // A break in the sound: frames across it would be of no one
-            // stretch, and a mute or a close keeps nothing.
+            // stretch, and a mute or a close keeps nothing: not the
+            // hearing in hand, measured already or sure, and no step still
+            // to come for sound from before it.
             self.sound.clear();
             self.ring.clear();
+            self.hearing = None;
+            self.fenced_us = self.fenced_us.max(Some(at_us));
         }
         self.last_block_us = Some(at_us);
         self.sound
@@ -484,7 +545,12 @@ impl Shadow {
         if self.in_a_line(&hearing) {
             return None;
         }
-        let ruled = self.quiet.then(|| quiet(hearing.top, bright));
+        let own = self.sounded_us.is_some_and(|sounded| {
+            hearing.first_us <= sounded.saturating_add(crate::room_floor::ECHO_TAIL_US)
+        });
+        let ruled = self
+            .quiet
+            .then(|| quiet_ruled(hearing.top, bright, frames, late_ms.is_some(), own));
         Some(Said {
             line: line_ruled(hearing.top, bright, frames, late_ms, ruled),
             call: ruled
@@ -510,16 +576,40 @@ pub enum Mode {
     Shadow,
     /// The measure, and the quiet path's calls.
     Quiet,
+    /// The measure alone: the quiet path's switch is on, but the second
+    /// route could not act on its calls ([`consumer`]), so none is ruled.
+    QuietNoConsumer,
+}
+
+/// Whether the second route can act on a quiet call: only with the one
+/// simple rule (`LAMP_SIMPLE_CALL`) and a heard call taking the next line
+/// (`LAMP_HEARD_CALL_TAKES_NEXT_LINE`), each `on` exactly.
+pub fn consumer(simple_call: Option<&str>, takes_next_line: Option<&str>) -> bool {
+    on(simple_call) && on(takes_next_line)
 }
 
 /// What `words` ([`ENVIRONMENT`]) and `quiet` ([`QUIET_ENVIRONMENT`]) ask for.
-pub fn mode(words: Option<&str>, quiet: Option<&str>) -> Mode {
+pub fn mode(words: Option<&str>, quiet: Option<&str>, consumer: bool) -> Mode {
     match (on(words), on(quiet)) {
         (false, false) => Mode::Off,
         (false, true) => Mode::QuietAlone,
         (true, false) => Mode::Shadow,
-        (true, true) => Mode::Quiet,
+        (true, true) if consumer => Mode::Quiet,
+        (true, true) => Mode::QuietNoConsumer,
     }
+}
+
+/// [`mode`], from this process's environment.
+pub fn mode_here() -> Mode {
+    let value = |name: &str| std::env::var(name).ok();
+    mode(
+        value(ENVIRONMENT).as_deref(),
+        value(QUIET_ENVIRONMENT).as_deref(),
+        consumer(
+            value(crate::second_provider::SIMPLE_CALL_ENVIRONMENT).as_deref(),
+            value(crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT).as_deref(),
+        ),
+    )
 }
 
 /// The running parts: the shadow, and with the quiet path on where its
@@ -536,10 +626,14 @@ fn running() -> Option<&'static Running> {
     static RUNNING: std::sync::OnceLock<Option<Running>> = std::sync::OnceLock::new();
     RUNNING
         .get_or_init(|| {
-            let asked = mode(
-                std::env::var(ENVIRONMENT).ok().as_deref(),
-                std::env::var(QUIET_ENVIRONMENT).ok().as_deref(),
-            );
+            let asked = mode_here();
+            if asked == Mode::QuietNoConsumer {
+                eprintln!(
+                    "lamp-voice: {QUIET_ENVIRONMENT} is on but rules no call: the second route acts on one only with {}=on and {}=on",
+                    crate::second_provider::SIMPLE_CALL_ENVIRONMENT,
+                    crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT
+                );
+            }
             if asked == Mode::QuietAlone {
                 eprintln!(
                     "lamp-voice: {QUIET_ENVIRONMENT} is set without {ENVIRONMENT}=on: it does nothing"
@@ -589,7 +683,7 @@ fn running() -> Option<&'static Running> {
                 match publisher {
                     Ok(publisher) => {
                         eprintln!(
-                            "lamp-voice: a hearing of the name in no line is a call when its score is {QUIET_SURE} or over, or {QUIET_SCORE} or over with its sound measured at {QUIET_BRIGHT_DB} dB or brighter; nothing else opens one, and no sound is kept or sent for it ({QUIET_ENVIRONMENT})"
+                            "lamp-voice: a hearing of the name in no line is a call when its score is {QUIET_SURE} or over, or {QUIET_SCORE} or over with its own whole window measured at {QUIET_BRIGHT_DB} dB or brighter; never one begun in the lamp's own voice or 1.5 s after it; nothing else opens one, and no sound is kept or sent for it ({QUIET_ENVIRONMENT})"
                         );
                         shadow = shadow.ruling_quiet_calls();
                         calls = Some(std::sync::Mutex::new(publisher));
@@ -679,6 +773,15 @@ pub fn privacy(generation: u64) {
         && let Ok(mut shadow) = running.shadow.lock()
     {
         shadow.privacy(generation);
+    }
+}
+
+/// The lamp's own voice sounds at `at_us` ([`Shadow::sounding`]).
+pub fn sounding(at_us: u64) {
+    if let Some(running) = running()
+        && let Ok(mut shadow) = running.shadow.lock()
+    {
+        shadow.sounding(at_us);
     }
 }
 
@@ -985,12 +1088,12 @@ mod tests {
         // frames, all floor.
         let mut shadow = Shadow::default();
         assert!(hear(&mut shadow, &whole[..36_800], T0).is_empty());
+        // Its step comes as its sound does, after the break: one told
+        // before the sound came back would go with the break.
+        let after = sound(2.0, 30, BRIGHT, 0.0, 1.0);
+        assert!(hear(&mut shadow, &after[..9_600], T0 + 4_300_000).is_empty());
         shadow.step(T0 + 4_900_000, 0.95);
-        let said = hear(
-            &mut shadow,
-            &sound(2.0, 30, BRIGHT, 0.0, 1.0),
-            T0 + 4_300_000,
-        );
+        let said = hear(&mut shadow, &after[9_600..], T0 + 4_900_000);
         assert_eq!(said.len(), 1, "{said:?}");
         assert!(
             said[0].contains(" not measurable active ") && said[0].contains(" window_ms 792 "),
@@ -1175,33 +1278,246 @@ mod tests {
         shadow.privacy(5);
         assert!(hear(&mut shadow, &whole[52_800..], T0 + 3_300_000).is_empty());
         assert_eq!(calls(), vec![]);
+        // A step for sound from before the change, come after it, counts
+        // for nothing either.
+        shadow.step(T0 + 3_250_000, 0.9995);
+        assert!(shadow.hearing.is_none());
         // Muted through the call: no block comes, so nothing is kept, and
-        // when sound comes back the hearing has only the floor after it.
+        // when sound comes back the hearing is gone with the break, said
+        // in no line and no call, bright or sure.
+        for score in [0.93, 0.9995] {
+            let mut shadow = Shadow::default().ruling_quiet_calls();
+            assert!(hear(&mut shadow, &whole[..8_000], T0).is_empty());
+            shadow.step(T0 + 2_800_000, score);
+            let said = hear(&mut shadow, &whole[52_800..], T0 + 3_300_000);
+            assert!(said.is_empty(), "{score}: {said:?}");
+            assert_eq!(calls(), vec![], "{score}");
+        }
+    }
+
+    /// Asleep, the coordinator takes no block and cuts no line: a name
+    /// heard just before the lamp slept, or its steps come late, is no call
+    /// when it wakes, however long after.
+    #[test]
+    fn a_hearing_from_before_the_lamp_slept_opens_no_quiet_call_when_it_wakes() {
+        calls();
+        let whole = sound(4.2, 30, BRIGHT, 60.0, 1.0);
+        for score in [0.93, 0.9995] {
+            let mut shadow = Shadow::default().ruling_quiet_calls();
+            shadow.step(T0 + 2_800_000, score);
+            // Measured already, 0.5 s before it would be over; then asleep.
+            assert!(hear(&mut shadow, &whole[..52_800], T0).is_empty());
+            let woke = T0 + 600_000_000;
+            // A step of that hearing still on the bus at the wake.
+            let mut said = hear(&mut shadow, &whole[..1_600], woke);
+            shadow.step(T0 + 2_880_000, score);
+            said.extend(hear(&mut shadow, &whole, woke + 100_000));
+            assert!(said.is_empty(), "{score}: {said:?}");
+            assert_eq!(calls(), vec![], "{score}");
+        }
+    }
+
+    /// Reviewer-three's probes on #9742. A break in the microphone's blocks
+    /// drops the hearing in hand with its measure already taken, bright or
+    /// sure; and a hearing whose steps came too late for its own frames
+    /// borrows no later sound's brightness.
+    #[test]
+    fn review_gap_cancels_an_already_measured_bright_hearing() {
+        calls();
         let mut shadow = Shadow::default().ruling_quiet_calls();
-        assert!(hear(&mut shadow, &whole[..8_000], T0).is_empty());
+        let whole = sound(4.2, 30, BRIGHT, 60.0, 1.0);
         shadow.step(T0 + 2_800_000, 0.93);
-        let said = hear(&mut shadow, &whole[52_800..], T0 + 3_300_000);
-        assert_eq!(said.len(), 1, "{said:?}");
+        assert!(hear(&mut shadow, &whole[..52_800], T0).is_empty());
+        assert!(matches!(
+            shadow.hearing.as_ref().unwrap().taken,
+            Some((Bright::Measured { .. }, _, _))
+        ));
+        // 700ms without microphone blocks; old measurement must not survive.
+        let said = shadow.block(&[0; BLOCK], T0 + 4_000_000);
         assert!(
-            said[0].contains(" quiet=closed_not_measurable "),
-            "{}",
-            said[0]
+            said.as_ref().is_none_or(|said| said.call.is_none()),
+            "gap resumed with {said:?}"
         );
-        assert_eq!(calls(), vec![]);
+        assert!(said.is_none() && shadow.hearing.is_none());
+    }
+
+    #[test]
+    fn review_gap_cancels_a_sure_hearing_too() {
+        let mut shadow = Shadow::default().ruling_quiet_calls();
+        shadow.block(&[0; BLOCK], T0);
+        shadow.step(T0 + 100_000, 0.9995);
+        let said = shadow.block(&[0; BLOCK], T0 + 2_000_000);
+        assert!(
+            said.as_ref().is_none_or(|said| said.call.is_none()),
+            "gap resumed with {said:?}"
+        );
+        assert!(said.is_none() && shadow.hearing.is_none());
+    }
+
+    #[test]
+    fn review_delayed_hearing_cannot_borrow_later_unrelated_brightness() {
+        calls();
+        let mut shadow = Shadow::default().ruling_quiet_calls();
+        // The named event's own window is dull and should close at 0.93.
+        let dull = sound(4.0, 30, DULL, 60.0, 1.0);
+        assert!(measured(measure(&frames(&dull[..48_000]))).0 < -5.0);
+        assert!(hear(&mut shadow, &dull, T0).is_empty());
+        // Continuous capture then contains unrelated bright sound.
+        assert!(
+            hear(
+                &mut shadow,
+                &sound(4.0, 30, BRIGHT, 60.0, 1.0),
+                T0 + 4_000_000
+            )
+            .is_empty()
+        );
+        shadow.step(T0 + 2_800_000, 0.93);
+        let said = shadow.block(&[0; BLOCK], T0 + 8_010_000);
+        assert!(
+            said.as_ref().is_none_or(|said| said.call.is_none()),
+            "old dull hearing borrowed new sound: {said:?}"
+        );
+        // The line keeps the later sound's numbers as a diagnostic, and
+        // says the ruling was closed for being late.
+        let line = said.unwrap().line;
+        assert!(line.contains(" late_ms 5010 quiet=closed_late "), "{line}");
+    }
+
+    /// The bright tier rules only on the hearing's own whole window: 297
+    /// frames ending 0.2 s after its top step, and not late. Sure needs no
+    /// window.
+    #[test]
+    fn the_bright_tier_needs_the_hearings_own_whole_window() {
+        let bright = Bright::Measured {
+            bright_db: 9.0,
+            level_db: -40.0,
+            active: 80,
+        };
+        assert_eq!(
+            quiet_ruled(0.93, bright, FRAMES, false, false),
+            Ok(Quiet::Bright)
+        );
+        assert_eq!(
+            quiet_ruled(0.93, bright, FRAMES, true, false),
+            Err(Closed::Late)
+        );
+        assert_eq!(
+            quiet_ruled(0.93, bright, FRAMES - 1, false, false),
+            Err(Closed::ShortWindow)
+        );
+        for (frames, late) in [(FRAMES, true), (40, false), (0, false)] {
+            assert_eq!(
+                quiet_ruled(0.9995, bright, frames, late, false),
+                Ok(Quiet::Sure)
+            );
+            assert_eq!(
+                quiet_ruled(0.89, bright, frames, late, false),
+                Err(Closed::UnderTheBar)
+            );
+        }
+        // Through the state: the sound began 1 s before the hearing's top.
+        calls();
+        for (score, ruled, call) in [
+            (0.93, "quiet=closed_short_window", false),
+            (0.9995, "quiet=call_sure", true),
+        ] {
+            let mut shadow = Shadow::default().ruling_quiet_calls();
+            shadow.step(T0 + 1_000_000, score);
+            let said = hear(&mut shadow, &sound(4.2, 30, BRIGHT, 60.0, 1.0), T0);
+            assert_eq!(said.len(), 1, "{said:?}");
+            assert!(
+                said[0].ends_with(&format!(" {ruled} (path=no_line)")),
+                "{}",
+                said[0]
+            );
+            assert_eq!(calls().len(), usize::from(call), "{score}");
+        }
+    }
+
+    /// Reviewer-lead's P2 on #9742: a hearing begun in the lamp's own voice,
+    /// or within 1.5 s after it, is never a quiet call, bright or sure (the
+    /// floor hold's window, #9343); one begun 1.6 s after is ruled as before.
+    #[test]
+    fn a_hearing_begun_in_the_lamps_own_voice_or_its_tail_is_no_quiet_call() {
+        calls();
+        let first = T0 + 2_720_000;
+        let top = T0 + 2_800_000;
+        let whole = sound(4.2, 30, BRIGHT, 60.0, 1.0);
+        for score in [0.93, 0.9995] {
+            for (sounded, closed) in [
+                // The lamp is speaking as the name is heard, and on.
+                (vec![first - 400_000, first, top + 300_000], true),
+                // Its voice ended 1.0 s before the hearing began.
+                (vec![first - 3_000_000, first - 1_000_000], true),
+                (vec![first - 1_500_000], true),
+                // 1.6 s before: ruled as before.
+                (vec![first - 3_000_000, first - 1_600_000], false),
+                (vec![], false),
+            ] {
+                let mut shadow = Shadow::default().ruling_quiet_calls();
+                for at in &sounded {
+                    shadow.sounding(*at);
+                }
+                shadow.step(first, 0.6);
+                shadow.step(top, score);
+                let said = hear(&mut shadow, &whole, T0);
+                let what = format!("{score} {sounded:?}: {said:?}");
+                assert_eq!(said.len(), 1, "{what}");
+                if closed {
+                    assert!(
+                        said[0].ends_with(" quiet=closed_own_voice (path=no_line)"),
+                        "{what}"
+                    );
+                    assert_eq!(calls(), vec![], "{what}");
+                } else {
+                    assert!(said[0].contains(" quiet=call_"), "{what}");
+                    assert_eq!(calls(), vec![(score, first)], "{what}");
+                }
+            }
+        }
+        assert_eq!(
+            quiet_ruled(1.0, Bright::NotMeasurable { active: 0 }, 0, false, true),
+            Err(Closed::OwnVoice)
+        );
+        // With the path off the lamp's voice changes nothing of the line.
+        let mut off = Shadow::default();
+        off.sounding(top);
+        off.step(top, 0.93);
+        let said = hear(&mut off, &whole, T0);
+        assert!(said.len() == 1 && !said[0].contains("quiet="), "{said:?}");
     }
 
     /// `LAMP_NAME_QUIET` is `on` exactly and does nothing without
     /// `LAMP_NAME_WORDS=on`.
     #[test]
     fn the_quiet_paths_switch_needs_the_words_rules() {
-        assert_eq!(mode(None, None), Mode::Off);
-        assert_eq!(mode(Some("on"), None), Mode::Shadow);
-        assert_eq!(mode(Some("on"), Some("on")), Mode::Quiet);
-        assert_eq!(mode(None, Some("on")), Mode::QuietAlone);
-        assert_eq!(mode(Some("off"), Some("on")), Mode::QuietAlone);
+        for consumer in [true, false] {
+            assert_eq!(mode(None, None, consumer), Mode::Off);
+            assert_eq!(mode(Some("on"), None, consumer), Mode::Shadow);
+            assert_eq!(mode(None, Some("on"), consumer), Mode::QuietAlone);
+            assert_eq!(mode(Some("off"), Some("on"), consumer), Mode::QuietAlone);
+        }
+        assert_eq!(mode(Some("on"), Some("on"), true), Mode::Quiet);
+        // The second route acts on a quiet call only with both of its
+        // switches: without, none is ruled.
+        assert_eq!(mode(Some("on"), Some("on"), false), Mode::QuietNoConsumer);
+        assert!(consumer(Some("on"), Some("on")));
+        for (simple, next) in [
+            (None, Some("on")),
+            (Some("on"), None),
+            (Some("1"), Some("on")),
+            (Some("on"), Some("true")),
+            (None, None),
+        ] {
+            assert!(!consumer(simple, next), "{simple:?} {next:?}");
+        }
         for not_on in ["", "off", "ON", "1", "true"] {
-            assert_eq!(mode(Some("on"), Some(not_on)), Mode::Shadow, "{not_on:?}");
-            assert_eq!(mode(Some(not_on), None), Mode::Off, "{not_on:?}");
+            assert_eq!(
+                mode(Some("on"), Some(not_on), true),
+                Mode::Shadow,
+                "{not_on:?}"
+            );
+            assert_eq!(mode(Some(not_on), None, true), Mode::Off, "{not_on:?}");
         }
     }
 }
