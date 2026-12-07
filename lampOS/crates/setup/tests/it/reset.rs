@@ -2002,7 +2002,10 @@ fn only_an_enabled_fresh_short_press_of_one_to_four_seconds_asks_for_setup() {
     let at = 20_000_000;
     let good = press(at, 2_000_000);
     assert_eq!(reset::accept_setup_press(&good, CLOCK, at + 1_000), Ok(()));
-    assert_eq!(reset::accept_setup_press(&press(at, 1_000_000), CLOCK, at), Ok(()));
+    assert_eq!(
+        reset::accept_setup_press(&press(at, 1_000_000), CLOCK, at),
+        Ok(())
+    );
     assert!(reset::accept_setup_press(&press(at, 999_999), CLOCK, at).is_err());
     assert!(reset::accept_setup_press(&press(at, 4_000_000), CLOCK, at).is_err());
     let mut shadow = good.clone();

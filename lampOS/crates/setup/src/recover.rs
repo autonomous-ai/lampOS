@@ -355,8 +355,7 @@ impl Recovery {
         // read its station's address while the radio turns: online ends it
         // only once a setup run on its page has joined a network; with none,
         // its retry does.
-        let asked_open =
-            self.asked && matches!(self.state, State::Hotspot { .. }) && seen.run == 0;
+        let asked_open = self.asked && matches!(self.state, State::Hotspot { .. }) && seen.run == 0;
         let (state, act) = match self.state {
             _ if seen.online && !asked_open => (State::Online, None),
             State::Online => (State::Lost { since_ms: now_ms }, None),
