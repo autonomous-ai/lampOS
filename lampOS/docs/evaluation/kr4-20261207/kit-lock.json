@@ -1,0 +1,39 @@
+{
+  "artifact_note": "Full sound payloads and hashes checked; audibility and hardware behavior require operator review.",
+  "baseline_sequence": 18217,
+  "corpus_sha256": "aba9bab23fdeb90a5943ab5788591263f6293757cd5016191b9290a2690fd56e",
+  "dependencies": {
+    "cffi": "2.1.1",
+    "python": "3.12.10",
+    "sounddevice": "0.5.6"
+  },
+  "files": {
+    "admission/GATE_VERDICTS.md": "cc426118411ef62fba647a2f50ace575f57accd5a695de844806bf714995ebbe",
+    "admission/gate_verdicts.py": "b4e734078d8cbb084e0596f5119b4edc33201cb896eee2755d3d9497aab746b4",
+    "admission/test_gate_verdicts.py": "2aeef5b254b6b0cbd09bcdcd0ffa06be31eaeefd20c8b7ad972fa83c7ec377c2",
+    "admission/wake_score.py": "2cf8b6bec90bcb318d86b8996711b5257ef5a464fac0de9354ee6e9f6600a2c1",
+    "answer_capture.py": "9677c9c452de90d699c0c4be1c2864a2eb7638736074749827b5d40f037c9b1b",
+    "asset-duration.json": "6a0ea38d4a9f19d1ab5d5835abf3690344de2f6d142cca6f9212a909cddb2a75",
+    "assets/assets.json": "cb75e9d892ce2489cca1db891610c92041e8b5ad808d1b2f2fb8106f8a40522d",
+    "bounded_run.py": "c57b9a74ffeae9b5f7e98619ca5ad7930668d052147bc11a1efe48ba694540df",
+    "capture.py": "1745f925c7069ca9f281cdf30573165e40896e5b10143487fb6584c5ff7f374d",
+    "review_probes.py": "b52b69c331f3e8c6dc43c38863b8d0e7a211696fd6ea4b9fe5d5410e8fd92577",
+    "rig.template.json": "0b6abab98ea789bc2d16caf4fc8330cf32dc88c6fb0b62e9855393faac055d82",
+    "run_baseline.py": "0735ddb5a01691bbafac9b1b394b74029e1e1dd97df74a2afe7b9b2963511802",
+    "score.py": "6d3ff4368a1f84ef354214aa87918c06062a5998a2f14b9e23c876559c4a29d2",
+    "test_bounded_run.py": "a151372c447321aa63ce795c477854f1fb253d7af655d4a96c83b1972bfd1646",
+    "test_capture.py": "1599377d16b19d4b3e0b9ee1efb0b6b9b59fb67104b11b36ec95d9a392a7ba80",
+    "test_run_baseline.py": "a03958f7ee20da671590bf8b65ab54b6e4ad1cb434e120a10c5aa69dd8eacc0c",
+    "test_score.py": "86568cbca10720b44194d2ffe83bdc87620b0e7f3931ec5d6c77bb5cd036e669"
+  },
+  "qualification": "local_measurement_kit_not_runtime_or_device_approval",
+  "schema": "kr4-kit-lock/1",
+  "validation": {
+    "audio_clip_structure_and_hashes": 162,
+    "device_capture_playback_latency": "not_run",
+    "local_tests": 65,
+    "native_tty_supervisor_probe": "passed",
+    "reviewer_regression_probes": 5,
+    "unchanged_admission_tests": 31
+  }
+}
