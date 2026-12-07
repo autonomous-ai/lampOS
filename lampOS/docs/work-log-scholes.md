@@ -3,6 +3,26 @@
 The vision builder's log ([role file](../builders/scholes.md)). Newest
 first. Times are GMT+7.
 
+## 2026-12-07: the take-a-look run, and two fixes (scholes-P2, #9680)
+
+Ready for lamp-voice: #9683 and #9684 asked for reads; both off by default
+
+- **The run:** lamp-6baf on release 17946, 14:26 to 15:25, the look set, seed 245798, through the Mac's speakers
+  in a busy office.
+  - Correct 32.7 %, against 58.6 % on 4 Dec. Confidently wrong 2.0 %, against 10.3 %.
+  - 32 held back as not a call, against 7.
+  - Data in lamp-vision-evals `data/look-run-20261207/` (`NOTES.md`). The judgments are a sub-agent's,
+    spot-checked.
+  - `score_run.py`'s "still reached the model" undercounts when the journal has rotated; fixed in the notes.
+- **#9684, `LAMP_LOOK_OUTLASTS_WORDLESS`:** 13 of 36 looks were dropped after "Let me look." by room sound with
+  no words. Now a look is parked and goes on once that line plays nothing.
+- **#9683, `LAMP_LOOK_ASKED_ABOUT`:** colour and count questions looked 2 of 11. Offline, with the new
+  description, look questions looked 90 % → 98 %, and none that need no look did.
+- **lamp-name:** the numbers went to Sixth on #9075; no change from me.
+- **#9440 and #9601:** asked Reviewer-lead for "no row needed", to merge with the switch off. The switch-on
+  cites #9664's PASS row.
+- The Mac's disk filled from build caches; 74 GB of old target folders were removed.
+
 ## 2026-12-07: lamp rows, and the slow rule's fix (scholes-P1, #9664)
 
 Ready for lamp-voice: #9664 waits on two reads; none of the 11 merged yet
