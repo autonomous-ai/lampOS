@@ -72,5 +72,8 @@ and the two list services:
 | `body/gaze`, `skills/call`, `think/slow` | not called (outside the run's scope) |
 | `apps/deploy`, `apps/start`, `apps/stop`, `apps/logs`, `apps/remove`, `skills/check`, `skills/push`, `skills/remove` | listed only (they change the lamp) |
 
+"Listed" counts names, not writers: a subscriber alone lists a name, typed `json`,
+so some of the 101 listed (among the 32 `json` ones) may have had no publisher.
+
 Open: a spoken word and a played nod on an awake, unmuted lamp; the 41 unlisted
 topics; the 32 `json` types.

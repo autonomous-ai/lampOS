@@ -57,3 +57,16 @@ def test_what_a_lamp_lacks_is_named():
     assert "light/state" in found["missing_topics"]
     assert "apps/deploy" in found["services"]["missing"]
     assert sum(row["listed"] for row in found["groups"].values()) < len(catalog()["topics"])
+
+
+def test_a_name_only_a_subscriber_made_is_not_said_to_be_another_type():
+    bridge = testing.lamp_bridge(fast=True)
+    bridge.add_topic("mood/state", "json", kind="unknown")
+    try:
+        with lamp.connect(f"127.0.0.1:{bridge.port}") as client:
+            found = coverage.look(client, 0.2)
+    finally:
+        bridge.close()
+    assert "mood/state" in found["untyped_and_silent"]
+    assert not [line for line in found["other_type"] if line.startswith("mood/state:")]
+    assert any(line.startswith("listed with no type") and "mood/state" in line for line in coverage.lines(found))
