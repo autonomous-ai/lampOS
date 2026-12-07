@@ -14,7 +14,7 @@ function show(){
   byId('prompt').textContent=item.prompt;byId('context').textContent=item.context.join('\n');
   for(const side of ['left','right'])byId(side).textContent=item[side].status==='complete'?item[side].reply:
     `${item[side].reply}${item[side].reply?'\n\n':''}[${item[side].status==='not_run'?'No recorded attempt':item[side].status==='cutoff'?'Reply cut off':'No complete reply'}]`;
-  choice=null;byId('known').checked=false;byId('save').disabled=true;
+  choice=null;byId('known').checked=false;byId('save').disabled=true;byId('save').textContent='Choose a reply first';
   document.querySelectorAll('[data-choice]').forEach(b=>b.setAttribute('aria-pressed','false'));
 }
 byId('begin').addEventListener('click',async()=>{
@@ -31,7 +31,7 @@ byId('begin').addEventListener('click',async()=>{
 });
 document.querySelectorAll('[data-choice]').forEach(button=>button.addEventListener('click',()=>{
   if(busy)return;choice=button.dataset.choice;
-  document.querySelectorAll('[data-choice]').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));byId('save').disabled=false;
+  document.querySelectorAll('[data-choice]').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));byId('save').disabled=false;byId('save').textContent='Save and next';
 }));
 byId('save').addEventListener('click',async()=>{
   if(busy||!choice)return;busy=true;byId('save').disabled=true;
