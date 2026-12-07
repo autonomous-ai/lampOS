@@ -8192,7 +8192,15 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   `LAMP_LOOK_FULL`), spoken turns are offered `take_a_look`
   (`second_provider::LOOK_CALL`, `worker::chat_tools` with `look`; texts
   are not) and told "When you would look, call take_a_look"
-  (`worker::LOOK_CALL_NOTE`). When point-light is offered in the same
+  (`worker::LOOK_CALL_NOTE`). The look's description names what they
+  see, something shown and how something looks (`worker::LOOK_DESCRIPTION`).
+  With `LAMP_LOOK_ASKED_ABOUT=on` it also names a question about something
+  in front of the lamp that only seeing it answers: what it is, its colour,
+  how many, what it says or costs (`worker::LOOK_DESCRIPTION_ASKED_ABOUT`).
+  On lamp-6baf on 7 Dec, without it, 2 of 11 colour and count questions
+  looked. Offline, the look set's questions looked 90 % of the time without
+  it and 98 % with it, and no question that needs no look did either way
+  (switches.md). When point-light is offered in the same
   round (installed and on, its `point_light` or `use_skill` naming it),
   the look's description ends "Never to put your light on a thing they
   name, as in "point the light at my book": that is point_light's."
