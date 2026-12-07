@@ -7279,6 +7279,33 @@ queue, stuck, drop, skill run, make; and adds Hermes's own:
 its context bounds and turns backstop, its launcher words, its wait for its own
 session's readiness. Not yet on a lamp: the whole path (no Hermes lamp row).
 
+#### Codex and Claude Code run directly (`LAMP_TASKS_CODEX_DIRECT`, `LAMP_TASKS_CLAUDE_DIRECT`, off)
+
+With `LAMP_TASKS_CODEX_DIRECT=on` (or `LAMP_TASKS_CLAUDE_DIRECT=on`) in
+lamp-tasks' own environment (`on` exactly; off unless set; in no product unit
+yet), a spoken task for the lamp's own Codex (#9646) or Claude Code (#9647),
+the lamp's default agent, takes the direct path above with no gateway: each
+turn is one process of the agent's CLI (`lamp_agent_gateway::process`),
+`codex exec --json --skip-git-repo-check <words>` or `claude -p
+--output-format stream-json --verbose <words>`, started through the program
+lamp-update installed on tap (`/usr/local/bin/codex`, `/usr/local/bin/claude`,
+the agent namespace's wrapper, so the run is in the same namespace and fence as
+the other agents') in the agent's home (`/var/lib/lampos-agents/<engine>`), as
+lamp-tasks' user, in a process group of its own. Its JSON lines are read as a
+Hermes run's events (`lamp_agent_gateway::codex`, `lamp_agent_gateway::claude`):
+a tool item or `tool_use` is a tool's start and end, the agent's message its
+words, `turn.completed` or `result` the end with the last message as the
+answer, `turn.failed` or an `is_error` result a failure; a process gone with
+no end fails with the last error it said. A person's stop (below) sends
+SIGTERM to the run's process group, SIGKILL after 3 s, and ends the turn
+`stopped` once the process is gone, as Hermes's `cancelled`. At most two runs
+at once; a third waits as for a gateway not ready. There is no kept
+conversation, so a rotation's reset does nothing. The session is not ready
+while the agent's program is not there, and the lamp's default is never an
+engine not installed (`lamp_order`), so the switch changes nothing on a lamp
+without the agent. Skill runs and makes never come here (`takes_runs`). The
+model route (part 1) and the install (part 2) are needed for a real run.
+
 #### A person's stop of a running task (`stop`)
 
 The voice's "stop that task" is the tasks part's `stop` op:
