@@ -10,7 +10,7 @@
 use lamp_bus::{Bus, Publisher};
 use lamp_msgs::{
     Audio, ClockStamp, LineBy, LineSource, MicrophonePrivacy, SaidLine, SpeakerVolume, Voice,
-    VoiceState,
+    VoiceMute, VoiceState,
 };
 use serde_json::{Value, json};
 use std::{
@@ -33,6 +33,7 @@ const SILENT_MAX: Duration = Duration::from_secs(4);
 /// `voice/state`: what the stand-in last said, said again once a second.
 struct State {
     publisher: Publisher,
+    mute: Publisher,
     now: Voice,
 }
 
@@ -42,6 +43,18 @@ impl State {
         let _ = self
             .publisher
             .publish_json(lamp_ipc::monotonic_us(), &VoiceState { state: now });
+    }
+
+    /// Never muted: the stand-in has no microphone and takes no mute.
+    fn say_not_muted(&mut self) {
+        let mute = VoiceMute {
+            muted: false,
+            reason: None,
+            muted_by: None,
+            control: false,
+            hears_name: false,
+        };
+        let _ = self.mute.publish_json(lamp_ipc::monotonic_us(), &mute);
     }
 }
 
@@ -63,6 +76,7 @@ fn standing(bus: &Bus) -> std::io::Result<Arc<Mutex<State>>> {
             &VoiceState::declaration(),
             "voice",
         )?,
+        mute: bus.publisher_declared(VoiceMute::TOPIC, &VoiceMute::declaration(), "voice")?,
         now: Voice::Resting,
     }));
     let mut leases = bus.publisher_declared(
@@ -96,6 +110,7 @@ fn standing(bus: &Bus) -> std::io::Result<Arc<Mutex<State>>> {
                 let mut state = locked(&told);
                 let now = state.now;
                 state.say(now);
+                state.say_not_muted();
             }
             thread::sleep(Duration::from_millis(10));
         }
@@ -679,7 +694,7 @@ fn action(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::{MicrophonePrivacy, Voice, VoiceState};
+    use lamp_msgs::{MicrophonePrivacy, Voice, VoiceMute, VoiceState};
     use std::process::Command;
 
     /// A folder to run a fake engine from: under the crate, since a temporary
@@ -879,6 +894,25 @@ mod tests {
             seen = next();
         }
         assert_eq!(seen, Voice::Resting);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_stand_in_voice_says_it_is_not_muted() {
+        let dir = crate::test_root().join(format!("lsm-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let bus = Bus::new(dir.join("bus")).unwrap();
+        let socket = dir.join("say.sock");
+        let mut mutes = bus
+            .subscribe_typed(VoiceMute::TOPIC, "test", VoiceMute::TYPE)
+            .unwrap();
+        {
+            let (socket, bus) = (socket.clone(), bus.clone());
+            thread::spawn(move || serve_say(&socket, &bus));
+        }
+        let message = mutes.recv(Duration::from_secs(3)).unwrap();
+        let mute: VoiceMute = message.expect("voice/mute").parse().unwrap();
+        assert!(mute.check().is_ok() && !mute.muted, "{mute:?}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

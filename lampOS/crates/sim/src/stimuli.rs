@@ -5,7 +5,9 @@
 //! on the bus as the part that senses it would. No model runs.
 use lamp_bus::{Bus, Kind, Publisher};
 use lamp_msgs::{
-    AirFeel, AirState, OwnVoiceEvidence, SoundClasses, SoundScores, SoundWindow, Speech,
+    AirFeel, AirState, BoardState, ClockStamp, ControlGesture, ControlIntent, ControlSource, Doing,
+    Gesture, HumanDoing, NameHeard, OwnVoiceEvidence, Pause, SoundClasses, SoundScores,
+    SoundWindow, Speech,
 };
 use serde_json::{Value, json};
 use std::{
@@ -42,6 +44,94 @@ fn sound_scores(class: &str, heard: bool, now_us: u64) -> SoundClasses {
     }
 }
 
+/// The button's gestures `lamp-sim gesture` makes (`pet` is the head's).
+pub const GESTURES: [&str; 4] = ["tap", "double", "hold", "pet"];
+/// What `lamp-sim saw` says the person was seen doing.
+pub const SEEN: [&str; 3] = ["drink", "eat", "break"];
+/// The board is said this often while a temperature is set, as the health program does.
+const BOARD_EVERY: Duration = Duration::from_secs(5);
+
+/// The gesture `word` makes, as `lamp-controls` would say it of a button or a head.
+fn gesture_of(word: &str, count: u64, now_us: u64) -> Option<ControlGesture> {
+    let (source, name, gesture, intent, duration_us) = match word {
+        "tap" => (
+            ControlSource::Button,
+            "button",
+            Gesture::Tap,
+            ControlIntent::Stop,
+            120_000,
+        ),
+        "double" => (
+            ControlSource::Button,
+            "button",
+            Gesture::DoubleTap,
+            ControlIntent::Stop,
+            400_000,
+        ),
+        "hold" => (
+            ControlSource::Button,
+            "button",
+            Gesture::LongPress,
+            ControlIntent::SoftwareMute,
+            2_000_000,
+        ),
+        "pet" => (
+            ControlSource::Headpad,
+            "head",
+            Gesture::Pet,
+            ControlIntent::Pet,
+            800_000,
+        ),
+        _ => return None,
+    };
+    Some(ControlGesture {
+        stamp: ClockStamp {
+            clock_id: crate::boot_id(),
+            at_us: now_us,
+            sequence: count,
+        },
+        session_id: "lamp-sim".to_owned(),
+        source,
+        name: name.to_owned(),
+        gesture,
+        intent,
+        duration_us: duration_us.min(now_us),
+        released_us: now_us,
+        enabled: true,
+    })
+}
+
+/// A drink, a meal or a stretch just seen; the others not seen for ten minutes.
+fn doing_of(word: &str) -> Option<HumanDoing> {
+    let last = match word {
+        "drink" => Doing::Drinking,
+        "eat" => Doing::Eating,
+        "break" => Doing::Break,
+        _ => return None,
+    };
+    let ago = |seen: Doing| if seen == last { 0 } else { 600 };
+    Some(HumanDoing {
+        drank_s_ago: ago(Doing::Drinking),
+        ate_s_ago: ago(Doing::Eating),
+        break_s_ago: ago(Doing::Break),
+        last,
+        confidence: 0.9,
+    })
+}
+
+/// A board at `celsius`, its other numbers a quiet lamp's.
+fn board_at(celsius: f32, uptime_s: u64) -> BoardState {
+    BoardState {
+        temperature_c: [("lamp-sim".to_owned(), celsius)].into(),
+        cpu_load: 0.1,
+        memory_used: 0.3,
+        disk_free: 0.7,
+        uptime_s,
+        wifi_dbm: Some(-50),
+        clock_synced: Some(true),
+    }
+}
+
 /// The air is said this often while a reading is set, as the sensor does.
 const AIR_EVERY: Duration = Duration::from_secs(5);
 /// A hand wave: frames a second and how long.
@@ -62,6 +152,14 @@ pub struct Stimuli {
     air_set: Option<AirState>,
     air_said: Option<Instant>,
     wave: Option<(u64, Instant)>,
+    gesture: Publisher,
+    gestures: u64,
+    name: Publisher,
+    doing: Publisher,
+    pause: Publisher,
+    board: Publisher,
+    board_set: Option<f32>,
+    board_said: Option<Instant>,
 }
 
 impl Stimuli {
@@ -84,6 +182,22 @@ impl Stimuli {
             air_set: None,
             air_said: None,
             wave: None,
+            gesture: bus.publisher_declared(
+                ControlGesture::TOPIC,
+                &ControlGesture::declaration(),
+                "controls",
+            )?,
+            gestures: 0,
+            name: bus.publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")?,
+            doing: bus.publisher_declared(HumanDoing::TOPIC, &HumanDoing::declaration(), "seen")?,
+            pause: bus.publisher_declared(Pause::TOPIC, &Pause::declaration(), "keeper")?,
+            board: bus.publisher_declared(
+                BoardState::TOPIC,
+                &BoardState::declaration(),
+                "health",
+            )?,
+            board_set: None,
+            board_said: None,
         })
     }
 
@@ -165,6 +279,39 @@ impl Stimuli {
             self.air.publish_json(now_us, &air)?;
             self.air_said = Some(Instant::now());
         }
+        if let Some(word) = take(&self.dir.join("gesture"))
+            && let Some(gesture) = gesture_of(word.trim(), self.gestures + 1, now_us)
+        {
+            self.gestures += 1;
+            self.gesture.publish_json(now_us, &gesture)?;
+        }
+        if take(&self.dir.join("name")).is_some() {
+            let heard = NameHeard {
+                score: 0.9,
+                ago_ms: 600,
+            };
+            self.name.publish_json(now_us, &heard)?;
+        }
+        if let Some(word) = take(&self.dir.join("saw"))
+            && let Some(doing) = doing_of(word.trim())
+        {
+            self.doing.publish_json(now_us, &doing)?;
+        }
+        if let Some(word) = take(&self.dir.join("pause")) {
+            let paused = word.trim() == "on";
+            self.pause.publish_json(now_us, &Pause { paused })?;
+        }
+        if let Some(text) = take(&self.dir.join("board")) {
+            self.board_set = text.trim().parse().ok().filter(|c: &f32| c.is_finite());
+            self.board_said = None;
+        }
+        if let Some(celsius) = self.board_set
+            && self.board_said.is_none_or(|at| at.elapsed() >= BOARD_EVERY)
+        {
+            let board = board_at(celsius, now_us / 1_000_000);
+            self.board.publish_json(now_us, &board)?;
+            self.board_said = Some(Instant::now());
+        }
         Ok(())
     }
 }
@@ -203,6 +350,9 @@ pub fn air_of(text: &str) -> Option<AirState> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lamp_msgs::{
+        BoardState, ControlGesture, ControlIntent, Doing, Gesture, HumanDoing, NameHeard, Pause,
+    };
 
     #[test]
     fn a_sound_set_by_hand_is_a_valid_message_that_scores_only_its_class() {
@@ -233,5 +383,83 @@ mod tests {
         assert!(air_of("").is_none());
         assert!(air_of("co2_ppm=lots").is_none());
         assert!(air_of("humidity=900").is_none());
+    }
+
+    /// Writes the file a `lamp-sim` word writes, takes one look, and gives what `topic` then says.
+    fn by_hand<T: serde::de::DeserializeOwned>(
+        tag: &str,
+        topic: &str,
+        type_name: &str,
+        file: &str,
+        text: &str,
+    ) -> Option<T> {
+        let dir = crate::test_root().join(format!("lsh-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let bus = Bus::new(dir.join("bus")).unwrap();
+        let mut stimuli = Stimuli::on(&bus, &dir).unwrap();
+        let mut heard = bus.subscribe_typed(topic, "test", type_name).unwrap();
+        std::fs::write(dir.join(file), text).unwrap();
+        stimuli.step().unwrap();
+        let said = heard
+            .recv(Duration::from_millis(500))
+            .unwrap()
+            .map(|message| message.parse().unwrap());
+        let _ = std::fs::remove_dir_all(&dir);
+        said
+    }
+
+    #[test]
+    fn a_gesture_by_hand_is_one_controls_would_say() {
+        for (word, gesture, intent) in [
+            ("tap", Gesture::Tap, ControlIntent::Stop),
+            ("double", Gesture::DoubleTap, ControlIntent::Stop),
+            ("hold", Gesture::LongPress, ControlIntent::SoftwareMute),
+            ("pet", Gesture::Pet, ControlIntent::Pet),
+        ] {
+            let said: ControlGesture = by_hand(
+                word,
+                ControlGesture::TOPIC,
+                ControlGesture::TYPE,
+                "gesture",
+                word,
+            )
+            .expect(word);
+            assert!(said.check().is_ok() && said.enabled, "{said:?}");
+            assert_eq!((said.gesture, said.intent), (gesture, intent), "{word}");
+        }
+        let none: Option<ControlGesture> = by_hand(
+            "no",
+            ControlGesture::TOPIC,
+            ControlGesture::TYPE,
+            "gesture",
+            "shake",
+        );
+        assert!(none.is_none());
+    }
+
+    #[test]
+    fn the_name_a_drink_a_pause_and_the_boards_heat_can_be_set_by_hand() {
+        let name: NameHeard =
+            by_hand("n", NameHeard::TOPIC, NameHeard::TYPE, "name", "name").expect("name/heard");
+        assert!(name.check().is_ok() && name.score > 0.5, "{name:?}");
+
+        let doing: HumanDoing = by_hand("d", HumanDoing::TOPIC, HumanDoing::TYPE, "saw", "drink")
+            .expect("humans/doing");
+        assert!(doing.check().is_ok(), "{doing:?}");
+        assert_eq!((doing.last, doing.drank_s_ago), (Doing::Drinking, 0));
+        assert!(doing.ate_s_ago > 0 && doing.break_s_ago > 0, "{doing:?}");
+
+        let pause: Pause =
+            by_hand("p", Pause::TOPIC, Pause::TYPE, "pause", "on").expect("lamp/pause");
+        assert!(pause.paused);
+        let resumed: Pause =
+            by_hand("r", Pause::TOPIC, Pause::TYPE, "pause", "off").expect("lamp/pause");
+        assert!(!resumed.paused);
+
+        let board: BoardState = by_hand("b", BoardState::TOPIC, BoardState::TYPE, "board", "71.5")
+            .expect("board/state");
+        assert!(board.check().is_ok(), "{board:?}");
+        assert_eq!(board.temperature_c.get("lamp-sim"), Some(&71.5));
     }
 }
