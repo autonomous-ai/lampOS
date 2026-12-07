@@ -1,0 +1,57 @@
+# PM's one-clip preflight — pending exact-kit read
+
+This command is for the separately authorized quiet slot on lamp-dbda. It records
+private text and microphone PCM locally on the lamp and operator's Mac. Fourth
+has not run it on a device. Do not use it before Tests clears the exact archive.
+It does not run the 36-case A/B, change an instruction, restart Voice, or replace
+the existing speaker route.
+
+1. Extract the exact named archive to a fresh private directory. Verify its
+   archive SHA-256 and `SHA256SUMS.bus-preflight` before running any helper.
+2. Set `PY` to the experience-eval Python 3.12 venv, `KIT` to that extraction,
+   and `LAMP_SSH` to the approved key-only alias. Prepare a new `RIG` using the
+   inherited agent rig template, with lamp-dbda's trusted machine digest,
+   `recording_authorization_ref` equal to `SLOT_URL`, the PM's empty-room report,
+   human measurements unmeasured and preflight fields still pending. No fake
+   consent or pre-ticked microphone result. Keep all files private.
+3. Supply `BUILD_BINDING`, frozen from the real found receipt by the existing
+   offline `development_build.py` command. This preflight accepts only 18263 /
+   e448501aa1 and the matching Voice/Name/bus bytes. If the found build differs,
+   stop and request a new source read. Do not downgrade or repin a test fixture.
+4. Use a fresh, nonexistent `OUT` under a private existing parent. Keep the Mac
+   output level as found; the helper changes no level. Check the quiet slot and
+   physical setup as PM's runbook requires.
+
+Offline plan, no device or model call:
+
+```sh
+"$PY" -B "$KIT/bus_preflight.py" dry-run
+```
+
+One authorized played calibration, with the built-in owned supervisor:
+
+```sh
+nice -n 10 "$PY" -B "$KIT/bus_preflight.py" run --host "$LAMP_SSH" --build-binding "$BUILD_BINDING" --rig "$RIG" --out "$OUT" --approved-slot "$SLOT_URL"
+```
+
+Do not call `_worker` directly or wrap this command in another process group.
+Only the public `run` entry adds its reviewed outer supervisor. It plays exactly
+one `check.aiff`, after subscriber readiness and retained ambient input. The
+readiness deadline is 10 seconds; the remote recording is at most 90 seconds.
+The host supervisor is 180 seconds plus at most 16.2 seconds of owned cleanup.
+Stop with the foreground supervisor's interrupt, never broad process matching.
+
+Read `driver-receipt.json`, `remote-manifest.json`, `preflight-audit.json`, the
+before/after receipts and checksums. An exit 0 means only this diagnostic's
+source checks were observed. Unknowns/errors and absent output files are not a
+pass. The remote directory is named in `ready.json` and the manifest; raw files
+remain there even if transfer fails. Do not delete them or retry the clip to
+hide a failure. If remote cleanup is unverified, resolve that exact owned
+recorder before another run; its own duration cap is not evidence it stopped.
+
+Send counts, missing fields, stage times and evidence paths to #9711. Do not post
+transcripts, raw bus files, private rig details or audio. Request numbers and
+publisher/session proof remain in private receipts. PM/Tests must inspect actual
+publication, input matching, whole reply assembly and cleanup before the full
+block profile is used. This preflight has no automatic device ROW, human
+preference, staged score or goal qualification.
