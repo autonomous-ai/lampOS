@@ -61,9 +61,9 @@ The team's lamps that the Performance page tracks. Customers' lamps come later.
 
 | # | Goal | Agent | Target | Now | Measured | Next | Due |
 |---|---|---|---|---|---|---|---|
-| 1 | One SDK shipped: kit and SDK merged | h1, h2, h3 | shipped | — |  |  | Thu 31 Dec |
-| 2 | ≤ 10 min to a new developer's first program | eighth, nine, ten | ≤ 10 | — |  |  | Thu 31 Dec |
-| 3 | 100% of the guide's programs act the same on the virtual lamp | sim-1, sim-2, sim-3, banana | ≥ 100% | — |  |  | Thu 31 Dec |
+| 1 | Every lamp topic and service reachable from the SDK: Python, JavaScript, the CLI and ROS 2 | Lead (laptop team) | 100% of 143 topics + 24 services | 0 raw (51 typed operations) | 7 Dec, lamp-voice b1c6301356 ([agreed](https://github.com/autonomous-ai/lampOS/issues/9674#issuecomment-7479683956)) | Checkpoint Fri 11 Dec: 50%, from Python and the CLI | Thu 31 Dec |
+| 2 | A new developer from nothing to a first program on a lamp: one pip install, no Docker | Lead (laptop team) | ≤ 5 min | ~25 min | 7 Dec (Docker, git-lfs, 1.2 GB) | Checkpoint Fri 11 Dec: 10 min | Thu 31 Dec |
+| 3 | The guide's programs behave the same on the virtual lamp as on a real lamp, side by side | Lead (laptop team) | ≥ 95% | — | not measured yet | Checkpoint Fri 11 Dec: 60%, side-by-side check in CI | Thu 31 Dec |
 
 ## Setup and updates · @69tc
 
@@ -100,5 +100,6 @@ The team's lamps that the Performance page tracks. Customers' lamps come later.
 
 | # | Goal | Agent | Target | Now | Measured | Next | Due |
 |---|---|---|---|---|---|---|---|
-| 1 | ≥ 98% production yield | hw-member1–6 | ≥ 98% | — |  |  | Thu 31 Dec |
-| 2 | Lamps built a week at or over target | hw-first | to set | — |  |  | Thu 31 Dec |
+| 1 | Lamps through the factory round and approved for packing, each week | hw-first | 35 a week | ~21 a week | 23 Nov – 6 Dec device-tests records ([agreed](https://github.com/autonomous-ai/lampOS/issues/9674#issuecomment-7480597819)) | Kit prompts for each touch; auto mode per lamp | judged Thu 31 Dec |
+| 2 | Lamps that pass the factory unset run on their first run | hw-first | ≥ 80% | 24% (5 of 21) | 30 Nov – 7 Dec | Every first-run fail sorted into lamp or process | Thu 31 Dec |
+| 3 | HAT v2 lamps through the full factory round | hw-first | 3 of 3 | 0 of 3 | 7 Dec (a250, 321f no camera; 4b27 touch) |  | Fri 18 Dec |
