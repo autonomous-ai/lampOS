@@ -1398,6 +1398,62 @@ shoulder at 2,658 and the elbow at 2,650, so it has stood there; nothing
 else about the pose has been checked on this unit, and the old runtime
 reached it by moving all five joints together over five seconds.
 
+### A rest lets go of all five (`LAMP_BODY_REST_LETS_GO=on`)
+
+The hardware rule of 7 Dec 2026: a servo resting to cool, or resting with
+nobody around, holds no torque. Off unless exactly `on`, on in the product
+unit (`Limits::rest_lets_go`, `REST_LETS_GO`). Off, a resting lamp holds its
+fold, torque on, as before.
+
+- **When.** A lamp with a stand, folded (`stand` 0, its arm at rest), no goal
+  changed for a second (`REST_STEPS`), nothing playing or waiting to, no hand
+  on it, no lease held, not kept still for someone, not unplugging and
+  nothing else stopping it; and either:
+  - **to cool**: its rest after a hot sit-down, a hot rest that ends folded
+    (`LAMP_BODY_STRAIN_REST_COOLS`) or a hot seat, until it has cooled once;
+  - **with nobody around**: under `LAMP_BODY_PRESENCE`, nobody at the lamp,
+    no face in front of it, at rest and its talk window closed, for a minute
+    (`REST_ALONE`, 60 s) back to back.
+- **What.** Torque off to all five, in servo order, as an overload's release
+  does (`let_go`); nothing is written while it lies let go. The journal says
+  `resting folded to cool: all five let go, torque off, until both arm joints
+  read under 50 for 5 min` or `resting folded with nobody around: …`; the
+  health sees it limp. The exit report counts each in `rest_releases`. It is
+  not an overload: it never counts toward an overload's second time.
+- **Until.** To cool: both arm joints read under 50 (`StrainGuard::COOL`) for
+  5 min back to back (`StrainGuard::COOL_FOR`; a missing read starts the count
+  again), whatever is asked meanwhile; then it is taken up if anyone is
+  around, asks, or presence is off, and otherwise rests on as alone. Alone: it
+  is spoken to (any mood but rest), tapped awake, unseated, asked a gesture,
+  held by lamp-control's lease, woken by Expression, or someone arrives.
+  Asleep for the night (`LAMP_NIGHT_STAYS_FOLDED`, the latch held), the voice
+  listening or thinking alone does not take it up, as it leaves a sleeping lamp
+  folded; the lamp answering does.
+- **Taken up where a hand left it.** A hand may move any joint while it lies
+  let go. Each joint is held where it lies, its goal written first and then
+  its torque (`take_hold`), so nothing jumps back. It rested folded, so it is
+  folded again as at start (`fold_plan` judged from folded): an elbow or a
+  shoulder left up, or an arm left up on its way, folds slowly along a path
+  that does not tip the lamp, and a head past its folded window is lifted in
+  first. An arm that cannot be folded so is held where it lies and, off its
+  way, is not stood again and asks a person (`STAND_OFF_WAY`), as after an
+  overload. Then the head, its roll and the base are brought home slowly, as
+  a lamp wakes from a power cut. A status flag or a failed read on the way up
+  ends the run with torque off. A rest that cooled ends the hot rest or seat
+  it was for (a seat that cools by itself, `LAMP_BODY_SEAT_COOLS`, stands
+  again; one that does not still waits for a person, and is not let go to cool
+  a second time). What it was asked meanwhile is asked once it is up: the mood
+  it heard last, a tap's wake, an unseat, and the gesture that ended it, which
+  is played, not dropped.
+
+Shown by tests only
+(`a_folded_lamp_alone_for_a_minute_lets_go_of_all_five_and_takes_hold_where_a_hand_left_it`,
+`a_lamp_let_go_alone_is_taken_up_by_a_gesture_and_plays_it`,
+`a_lamp_resting_to_cool_lets_go_of_all_five_until_its_arm_is_cool`,
+`an_arm_a_hand_moved_while_let_go_is_held_where_it_lies_then_folded_again`,
+`a_lamp_let_go_asleep_for_the_night_stays_let_go_through_a_line_not_meant_for_it`);
+not yet on a lamp.
+
 ### Someone at the lamp: it stays up for them, and stays alive (`LAMP_BODY_PRESENCE=on`, #7301)
 
 Without it a lamp folds 90 s after the last talk and then only breathes,

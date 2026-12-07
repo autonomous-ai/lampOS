@@ -24871,3 +24871,418 @@ fn a_fold_waits_only_under_a_far_head_and_a_safety_one_only_so_long() {
         );
     }
 }
+
+/// The folded limits with a stand's rest letting go (`LAMP_BODY_REST_LETS_GO`)
+/// and someone at the lamp read (`LAMP_BODY_PRESENCE`).
+fn rest_letting_go() -> Limits {
+    Limits {
+        rest_lets_go: true,
+        presence: true,
+        ..Limits::FOLDED
+    }
+}
+
+/// Where `id`'s first goal of register 42 after `from` was written, and
+/// whether its torque came on after it.
+fn first_hold_after(lamp: &Lamp, id: u8, from: Duration) -> Option<(u16, bool)> {
+    let start = lamp.register_times.iter().position(|at| *at >= from)?;
+    let goal = (start..lamp.registers.len()).find(|at| {
+        let (written, address, _) = &lamp.registers[*at];
+        *written == id && *address == 42
+    })?;
+    let (_, _, data) = &lamp.registers[goal];
+    let torque_on = lamp.registers[goal..]
+        .iter()
+        .any(|(written, address, data)| *written == id && *address == 40 && data == &vec![1]);
+    Some((u16::from_le_bytes([data[0], data[1]]), torque_on))
+}
+
+/// The hardware rule of 7 Dec 2026: a folded lamp with a stand, settled with
+/// nobody around for a minute, lets go of all five, torque off byte for byte
+/// in servo order; nothing is written while it lies let go, whatever a hand
+/// does to it. A hand turns its head down and its base aside meanwhile.
+/// Someone arriving takes it up: each joint held where the hand left it, its
+/// goal first and then its torque (no jump back), and the head and base then
+/// brought home slowly. Once is all: someone there, it holds.
+#[test]
+fn a_folded_lamp_alone_for_a_minute_lets_go_of_all_five_and_takes_hold_where_a_hand_left_it() {
+    let secs = Duration::from_secs_f32;
+    let (mut lamp, mut clock) = folded(secs(200.0));
+    lamp.may_take_hold = true;
+    lamp.arm_moves = true;
+    lamp.overload_clears = 3;
+    lamp.hands = vec![
+        (secs(90.0), secs(95.0), PITCH, 2_200.0),
+        (secs(90.0), secs(95.0), YAW, 2_165.0),
+    ];
+    let time = clock.time.clone();
+    let asked = move || Asked {
+        present: time.get() >= secs(150.0),
+        ..Asked::default()
+    };
+    let time = clock.time.clone();
+    let mut limp = Vec::new();
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        rest_letting_go(),
+        Some(HOME),
+        Some(standing(100, 60)),
+        None,
+        || Some((Mood::Resting, 0)),
+        asked,
+        |glimpse| {
+            if glimpse.limp {
+                limp.push(time.get());
+            }
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!(report.rest_releases, 1, "{report:?}");
+    // No overload: nothing counts toward a second time within ten minutes.
+    assert!(report.released.is_empty(), "{:?}", report.released);
+
+    // Torque off to the five, in servo order, a minute after it settled.
+    let off: Vec<(u8, u8, Vec<u8>)> = Joint::ALL.iter().map(|j| (j.id(), 40, vec![0])).collect();
+    let at = lamp
+        .registers
+        .iter()
+        .position(|(_, address, data)| *address == 40 && data == &vec![0])
+        .expect("let go");
+    assert_eq!(lamp.registers[at..at + 5], off[..]);
+    let let_go_at = lamp.register_times[at];
+    assert!(
+        (REST_ALONE..REST_ALONE + secs(5.0)).contains(&let_go_at),
+        "{let_go_at:?}"
+    );
+    // Nothing written while it lies let go, the hand's turn included.
+    let taken_up = secs(150.0);
+    assert!(
+        lamp.goal_times
+            .iter()
+            .all(|t| !(let_go_at..taken_up).contains(t)),
+        "{:?}",
+        lamp.goal_times
+    );
+    assert!(lamp.register_times[at + 5..].iter().all(|t| *t >= taken_up));
+    assert!(limp.first().is_some_and(|t| *t <= let_go_at + secs(0.1)));
+    assert!(limp.last().is_some_and(|t| *t < taken_up + secs(0.1)));
+
+    // Taken up where the hand left each joint, goal then torque; the arm
+    // where it lay folded.
+    for (joint, lay) in [
+        (Joint::WristPitch, 2_200),
+        (Joint::BaseYaw, 2_165),
+        (Joint::ElbowPitch, 2_047),
+        (Joint::BasePitch, 2_050),
+    ] {
+        assert_eq!(
+            first_hold_after(&lamp, joint.id(), taken_up),
+            Some((lay, true)),
+            "{joint:?}"
+        );
+    }
+    // And the head and base home again, slowly, by the end.
+    assert!(
+        (lamp.servos[PITCH].position - 2_000.0).abs() < 8.0,
+        "{}",
+        lamp.servos[PITCH].position
+    );
+    assert!(
+        (lamp.servos[YAW].position - 2_015.0).abs() < 8.0,
+        "{}",
+        lamp.servos[YAW].position
+    );
+    assert!(lamp.servos.iter().all(|servo| servo.torque == 1));
+}
+
+/// The same lamp spoken to while it lies let go is taken up at once, and a
+/// gesture asked while it lies let go is played once it is up, not dropped.
+#[test]
+fn a_lamp_let_go_alone_is_taken_up_by_a_gesture_and_plays_it() {
+    let secs = Duration::from_secs_f32;
+    let (mut lamp, mut clock) = folded(secs(120.0));
+    lamp.may_take_hold = true;
+    lamp.arm_moves = true;
+    lamp.overload_clears = 3;
+    let time = clock.time.clone();
+    let asked = move || Asked {
+        gesture: (secs(90.0)..secs(90.02))
+            .contains(&time.get())
+            .then_some(&crate::clips::NOD),
+        ..Asked::default()
+    };
+    let time = clock.time.clone();
+    let mut fates = Vec::new();
+    let mut limp_until = Duration::ZERO;
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        rest_letting_go(),
+        Some(HOME),
+        Some(standing(100, 60)),
+        None,
+        || Some((Mood::Resting, 0)),
+        asked,
+        |glimpse| {
+            if glimpse.limp {
+                limp_until = time.get();
+            }
+            fates.extend(glimpse.gesture_fates.iter());
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!(report.rest_releases, 1, "{report:?}");
+    assert!(
+        (secs(90.0)..secs(90.1)).contains(&limp_until),
+        "{limp_until:?}"
+    );
+    assert!(
+        fates.iter().all(|(_, fate)| !fate.contains("lies limp")),
+        "{fates:?}"
+    );
+    assert!(
+        fates
+            .iter()
+            .any(|(name, fate)| *name == crate::clips::NOD.name && fate.starts_with("taken")),
+        "{fates:?}"
+    );
+}
+
+/// The elbow at 70 sits a standing lamp down; folded, it lets go of all
+/// five to cool, whatever it is told meanwhile (it is spoken to all along),
+/// and is taken up only once the elbow has read under 50 for five minutes;
+/// then, still spoken to, it stands again. Off, it holds its fold.
+#[test]
+fn a_lamp_resting_to_cool_lets_go_of_all_five_until_its_arm_is_cool() {
+    let run_hot = |rest_lets_go: bool| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(420));
+        lamp.may_take_hold = true;
+        lamp.arm_moves = true;
+        lamp.overload_clears = 3;
+        lamp.heats = warms(Duration::from_secs(6))
+            .chain(cools(Duration::from_secs(30)))
+            .collect();
+        let time = clock.time.clone();
+        let mut stands = Vec::new();
+        let report = run_alive(
+            &mut lamp,
+            &mut clock,
+            Limits {
+                rest_lets_go,
+                strain_guard: Some(StrainGuard {
+                    load: StrainGuard::LOAD,
+                    seconds: StrainGuard::SECONDS,
+                    cools: false,
+                    rest_cools: false,
+                }),
+                ..Limits::FOLDED
+            },
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            || Some((Mood::Listening, 100)),
+            Asked::default,
+            |glimpse| stands.push((time.get(), glimpse.stand)),
+        );
+        (report, lamp, stands)
+    };
+    let (report, lamp, stands) = run_hot(true);
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert!(
+        report
+            .retreats
+            .iter()
+            .any(|why| why.contains("elbow_pitch at 70 degrees")),
+        "{:?}",
+        report.retreats
+    );
+    assert_eq!(report.rest_releases, 1, "{report:?}");
+    let off: Vec<(u8, u8, Vec<u8>)> = Joint::ALL.iter().map(|j| (j.id(), 40, vec![0])).collect();
+    let at = lamp
+        .registers
+        .iter()
+        .position(|(_, address, data)| *address == 40 && data == &vec![0])
+        .expect("let go");
+    assert_eq!(lamp.registers[at..at + 5], off[..]);
+    let let_go_at = lamp.register_times[at];
+    assert!(
+        (Duration::from_secs(6)..Duration::from_secs(30)).contains(&let_go_at),
+        "{let_go_at:?}"
+    );
+    // Under 50 from 43 s: five minutes on, at 343 s, it is taken up, and
+    // nothing is written before.
+    let cool = Duration::from_secs(43) + StrainGuard::COOL_FOR;
+    let back = lamp.register_times[at + 5..]
+        .first()
+        .copied()
+        .expect("taken up");
+    assert!(
+        (cool..cool + Duration::from_secs(2)).contains(&back),
+        "{back:?}"
+    );
+    assert!(
+        lamp.goal_times
+            .iter()
+            .all(|t| !(let_go_at..back).contains(t))
+    );
+    // Spoken to, it stands again once taken up.
+    assert!(
+        stands.iter().any(|(t, stand)| *t > back && *stand > 0.99),
+        "never stood again"
+    );
+
+    // Off: the same lamp keeps its torque on through its rest.
+    let (report, lamp, _) = run_hot(false);
+    assert_eq!(report.rest_releases, 0, "{report:?}");
+    assert!(
+        lamp.registers
+            .iter()
+            .all(|(_, address, data)| *address != 40 || data != &vec![0]),
+        "let go with the switch off"
+    );
+}
+
+/// Each step's time, stand and arm goals.
+type ArmSeen = Vec<(Duration, f32, [u16; 2])>;
+
+/// A folded lamp with a stand alone from the start, let go a minute on, the
+/// `hands` moving it while it lies let go, and someone arriving at 100 s:
+/// the report, the lamp, and each step's time, stand and arm goals.
+fn let_go_alone_and_moved(
+    hands: Vec<(Duration, Duration, usize, f32)>,
+) -> (BodyReport, Lamp, ArmSeen) {
+    let secs = Duration::from_secs_f32;
+    let (mut lamp, mut clock) = folded(secs(160.0));
+    lamp.may_take_hold = true;
+    lamp.arm_moves = true;
+    lamp.overload_clears = 3;
+    lamp.hands = hands;
+    let time = clock.time.clone();
+    let asked = move || Asked {
+        present: time.get() >= secs(100.0),
+        ..Asked::default()
+    };
+    let time = clock.time.clone();
+    let mut seen = Vec::new();
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        rest_letting_go(),
+        Some(HOME),
+        Some(standing(100, 60)),
+        None,
+        || Some((Mood::Resting, 0)),
+        asked,
+        |glimpse| seen.push((time.get(), glimpse.stand, glimpse.arm_goals)),
+    );
+    (report, lamp, seen)
+}
+
+/// While it lies let go, a hand lifts the elbow alone, the shoulder alone,
+/// or the whole arm half up its way. Taken up, each joint is held where the
+/// hand left it (its first goal is where it lies: no jump), then the arm is
+/// folded again slowly along a path that does not tip, as at start; it may
+/// stand later as ever, and nothing is asked of a person.
+#[test]
+fn an_arm_a_hand_moved_while_let_go_is_held_where_it_lies_then_folded_again() {
+    let secs = Duration::from_secs_f32;
+    for (name, shoulder, elbow) in [
+        ("the elbow up alone", 2_050u16, 2_400u16),
+        ("the shoulder up alone", 2_400, 2_047),
+        ("the arm half up its way", 2_350, 2_323),
+    ] {
+        let hands = [(1, shoulder), (2, elbow)]
+            .into_iter()
+            .filter(|(index, at)| *at != [2_050, 2_047][*index - 1])
+            .map(|(index, at)| (secs(70.0), secs(75.0), index, f32::from(at)))
+            .collect();
+        let (report, lamp, seen) = let_go_alone_and_moved(hands);
+        assert_eq!(report.stop, Stop::Cancelled, "{name}: {report:?}");
+        assert_eq!(report.rest_releases, 1, "{name}");
+        assert!(report.standing.is_some(), "{name}: {report:?}");
+        assert_eq!(report.stand_ask, None, "{name}");
+        for (joint, lay) in [(Joint::BasePitch, shoulder), (Joint::ElbowPitch, elbow)] {
+            assert_eq!(
+                first_hold_after(&lamp, joint.id(), secs(100.0)),
+                Some((lay, true)),
+                "{name}: {joint:?}"
+            );
+        }
+        // Folded again within 15 s of being taken up, and it stays so.
+        let fold = seen
+            .iter()
+            .position(|(t, _, arm)| *t > secs(100.0) && *arm != [2_050, 2_047])
+            .unwrap_or_else(|| panic!("{name}: never held where the hand left it"));
+        let folded_by = seen[fold..]
+            .iter()
+            .find(|(_, _, arm)| *arm == [2_050, 2_047])
+            .map(|(t, ..)| *t)
+            .unwrap_or_else(|| panic!("{name}: never folded again"));
+        assert!(folded_by < secs(115.0), "{name}: {folded_by:?}");
+        assert!(
+            seen.iter()
+                .filter(|(t, ..)| *t >= folded_by)
+                .all(|(_, stand, arm)| *stand == 0.0 && *arm == [2_050, 2_047]),
+            "{name}"
+        );
+        assert!(lamp.servos.iter().all(|servo| servo.torque == 1), "{name}");
+    }
+}
+
+/// Asleep for the night (Expression says so, the latch held), a lamp let go
+/// alone is not taken up by the voice listening or thinking alone, a line
+/// not meant for it, as it stays folded then; the lamp answering takes it
+/// up.
+#[test]
+fn a_lamp_let_go_asleep_for_the_night_stays_let_go_through_a_line_not_meant_for_it() {
+    let secs = Duration::from_secs_f32;
+    let (mut lamp, mut clock) = folded(secs(160.0));
+    lamp.may_take_hold = true;
+    lamp.arm_moves = true;
+    lamp.overload_clears = 3;
+    let time = clock.time.clone();
+    let news = move || {
+        let now = time.get();
+        Some(if (secs(90.0)..secs(95.0)).contains(&now) {
+            (Mood::Listening, 120)
+        } else if (secs(95.0)..secs(97.0)).contains(&now) {
+            (Mood::Thinking, 120)
+        } else if (secs(130.0)..secs(132.0)).contains(&now) {
+            (Mood::Speaking, 120)
+        } else {
+            (Mood::Resting, 0)
+        })
+    };
+    let asked = || Asked {
+        night: true,
+        ..Asked::default()
+    };
+    let time = clock.time.clone();
+    let mut limp = Vec::new();
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        rest_letting_go(),
+        Some(HOME),
+        Some(standing(100, 60)),
+        None,
+        news,
+        asked,
+        |glimpse| {
+            if glimpse.limp {
+                limp.push(time.get());
+            }
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!(report.rest_releases, 1, "{report:?}");
+    // Let go through the line at 90 s to 97 s, taken up as it answers.
+    assert!(
+        limp.iter().any(|t| (secs(96.0)..secs(130.0)).contains(t)),
+        "{:?}",
+        limp.last()
+    );
+    let last = *limp.last().expect("let go");
+    assert!((secs(130.0)..secs(130.1)).contains(&last), "{last:?}");
+}

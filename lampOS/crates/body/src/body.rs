@@ -534,6 +534,162 @@ pub fn strain_rest_cools_from(value: Option<&str>) -> bool {
     value == Some("on")
 }
 
+/// `LAMP_BODY_REST_LETS_GO=on`, the hardware rule of 7 Dec 2026: a lamp
+/// with a stand that rests folded to cool (a hot sit-down's rest, a hot
+/// rest that ends folded or a hot seat), or that rests folded with nobody
+/// around for [`REST_ALONE`] (under `Limits::presence`), lets go of all
+/// five servos, torque off, for as long as that lasts. A hand may move any
+/// joint meanwhile: taken up again, each is held where it lies, its goal
+/// first, a shoulder left up over an elbow that fell is lowered, an arm
+/// found off its way is not stood again, and the head comes home slowly,
+/// as after an overload's release (`Limits::rest_lets_go`). Off: a resting
+/// lamp holds its fold, as before.
+pub const REST_LETS_GO: &str = "LAMP_BODY_REST_LETS_GO";
+
+/// Whether a value of [`REST_LETS_GO`] turns it on.
+pub fn rest_lets_go_from(value: Option<&str>) -> bool {
+    value == Some("on")
+}
+
+/// Under [`REST_LETS_GO`]: how long a lamp rests folded with nobody around,
+/// settled, before it lets go of all five. A minute: a person who only
+/// stepped away for a moment finds it as they left it, and one gone longer
+/// leaves no servo holding.
+pub const REST_ALONE: Duration = Duration::from_secs(60);
+
+/// Why a rest under [`REST_LETS_GO`] let go of all five.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RestWhy {
+    /// Resting folded to cool: it is taken up again once both arm joints
+    /// have read under [`StrainGuard::COOL`] for [`StrainGuard::COOL_FOR`].
+    Cooling,
+    /// Folded with nobody around: it is taken up again when asked to move
+    /// or when someone arrives.
+    Alone,
+}
+
+impl RestWhy {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Cooling => "to cool",
+            Self::Alone => "with nobody around",
+        }
+    }
+}
+
+/// What a rest under [`REST_LETS_GO`] waits for while all five are let
+/// go, and what it heard meanwhile, for the run to take up once it is
+/// over (`let_go`'s `until`).
+struct RestLetGo {
+    why: RestWhy,
+    /// `Limits::presence`: whether anyone around is known at all.
+    presence: bool,
+    /// Since when both arm joints have read cool, back to back.
+    cool_since: Option<Duration>,
+    /// Cooled while let go: the hot rest or seat it rested for is over.
+    cooled: bool,
+    /// The last mood heard while let go.
+    heard: Option<(Mood, u8)>,
+    /// A gesture that ended the rest, and who asked it: asked again of the
+    /// lamp once it is taken up.
+    gesture: Option<(&'static Clip, Priority, Option<Source>)>,
+    /// A tap's wake or a person's unseat heard while let go.
+    woken: bool,
+    unseat: bool,
+    /// The night's sleep latched (`LAMP_NIGHT_STAYS_FOLDED`, #5156): the
+    /// voice listening or thinking alone does not take it up, as it leaves
+    /// a sleeping lamp folded; and when Expression last said asleep.
+    night: bool,
+    night_said: Option<Duration>,
+}
+
+impl RestLetGo {
+    fn new(why: RestWhy, presence: bool, night: bool, now: Duration) -> Self {
+        Self {
+            why,
+            presence,
+            cool_since: None,
+            cooled: false,
+            heard: None,
+            gesture: None,
+            woken: false,
+            unseat: false,
+            night,
+            night_said: night.then_some(now),
+        }
+    }
+
+    /// Whether the rest is over on this read. Cooling, nothing a person
+    /// asks takes it up before both arm joints have read under
+    /// [`StrainGuard::COOL`] for [`StrainGuard::COOL_FOR`] (a missing read,
+    /// 0, starts the count again); cooled with nobody around it rests on as
+    /// [`RestWhy::Alone`]. Alone, it is over when it is spoken to (any mood
+    /// but rest; asleep for the night, only answering), tapped awake,
+    /// unseated, asked a gesture, held by lamp-control's lease, woken by
+    /// Expression, or when someone arrives.
+    fn ends(
+        &mut self,
+        now: Duration,
+        read: &[Sample; 5],
+        heard: Option<(Mood, u8)>,
+        (asked, by, source): &(Asked, Priority, Option<Source>),
+    ) -> bool {
+        if heard.is_some() {
+            self.heard = heard;
+        }
+        self.woken |= asked.woken;
+        self.unseat |= asked.unseat;
+        if asked.night {
+            self.night_said = Some(now);
+        }
+        // As the run's own latch lets go: woken, or Expression not saying
+        // asleep for `NIGHT_LAPSE`.
+        self.night &= !(asked.woken
+            || asked.night_woke
+            || self
+                .night_said
+                .is_none_or(|at| now.saturating_sub(at) >= NIGHT_LAPSE));
+        let resting = self.heard.is_none_or(|(mood, _)| {
+            mood == Mood::Resting || self.night && matches!(mood, Mood::Listening | Mood::Thinking)
+        });
+        let asked_up = !resting
+            || asked.night_woke
+            || self.woken
+            || self.unseat
+            || asked.gesture.is_some()
+            || asked.held;
+        let company = self.presence && asked.present;
+        let over = match self.why {
+            RestWhy::Cooling => {
+                let cool = ARM.iter().all(|joint| {
+                    let read = read[joint.index()].temperature;
+                    read != 0 && read < StrainGuard::COOL
+                });
+                if !cool {
+                    self.cool_since = None;
+                } else if now.saturating_sub(*self.cool_since.get_or_insert(now))
+                    >= StrainGuard::COOL_FOR
+                {
+                    self.cooled = true;
+                }
+                if !self.cooled {
+                    false
+                } else if asked_up || company || !self.presence {
+                    true
+                } else {
+                    self.why = RestWhy::Alone;
+                    false
+                }
+            }
+            RestWhy::Alone => asked_up || company,
+        };
+        if over && let Some(clip) = asked.gesture {
+            self.gesture = Some((clip, *by, *source));
+        }
+        over
+    }
+}
+
 /// The longest a fold for safety (tired, seated, put to sleep: a fold the lamp must make) waits for a head a computer held far down
 /// to come back inside today's reach before the arm goes down: the head's own way back at the pose's speed, never more. An ordinary
 /// sit-down waits until the head is in. See [`far_head_holds_fold`].
@@ -1545,6 +1701,12 @@ pub struct Limits {
     /// [`crate::presence_in::enabled`], as presence is.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub presence: bool,
+    /// `LAMP_BODY_REST_LETS_GO=on` ([`REST_LETS_GO`]): a lamp with a stand
+    /// resting folded to cool, or folded with nobody around for
+    /// [`REST_ALONE`], lets go of all five until the rest is over, then is
+    /// taken up where it lies. Off: a resting lamp holds its fold.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub rest_lets_go: bool,
     /// `LAMP_BODY_MOVE_QUEUE=on`: a paired computer's move asked with
     /// `"queue": true` behind its own move playing starts on the step that
     /// one ends, with no ease back to the stand between ([`Asked::queue`]).
@@ -1747,6 +1909,7 @@ impl Limits {
         energy: false,
         scurve: false,
         presence: false,
+        rest_lets_go: false,
         move_queue: false,
     };
 }
@@ -2160,6 +2323,9 @@ pub struct BodyReport {
     /// Times a folded arm was let go and taken back where it lay after a
     /// sit-down for a strain (#4390).
     pub arm_releases: u16,
+    /// Times a rest under `Limits::rest_lets_go` let go of all five, to cool
+    /// or with nobody around.
+    pub rest_releases: u16,
     /// The arm joint it gave up standing for (`Glimpse::cannot_lift`).
     pub cannot_lift: Option<&'static str>,
     /// What waking did, if it had to.
@@ -4715,7 +4881,10 @@ fn found_up(up: Standing, found: &[Sample; 5]) -> bool {
 /// `OVERLOAD_STEPS` steps in a row ends the rest early with that joint and
 /// its load, for the caller to let go of all five as an overload.
 /// Asked to stop, or a wire that fails for half a second, ends it with
-/// torque off.
+/// torque off. With `until` (a rest under `Limits::rest_lets_go`) the rest
+/// lasts not `rest` but until `until` says it is over, given the time, each
+/// read and the mood and asks of each step; a gesture asked on the step it
+/// ends is left to `until` to carry, not dropped.
 fn let_go<P: PortIo, R: Runtime>(
     bus: &mut Bus<'_, P, R>,
     report: &mut BodyReport,
@@ -4725,23 +4894,28 @@ fn let_go<P: PortIo, R: Runtime>(
         &mut impl FnMut() -> Option<(Mood, u8)>,
         &mut impl FnMut() -> (Asked, Priority, Option<Source>),
     ),
-    watch: &mut impl FnMut(&Glimpse),
-    template: Glimpse,
+    (watch, template): (&mut impl FnMut(&Glimpse), Glimpse),
+    mut until: Option<RestEnds<'_>>,
 ) -> Result<([Sample; 5], Option<Strained>), Stop> {
     let started = bus.runtime.now();
     let mut holding: Vec<Joint> = joints.to_vec();
     let mut strained = [0u16; 2];
     let (mut ticks, mut misses) = (0u32, 0u8);
+    // Under `until`: the rest was said to be over on a read; it ends once
+    // every joint has also taken its torque off.
+    let mut ended = false;
     loop {
         ticks += 1;
         let due = started + TICK * ticks;
         if !matches!(bus.runtime.cancelled(), Ok(false)) {
             return Err(Stop::Cancelled);
         }
-        let (_, (asked_now, _, asked_source)) = (news(), asked());
+        let heard = news();
+        let asked_all = asked();
         let failed = torque_off(bus, report, &mut holding);
         report.steps += 1;
         let read = bus.samples();
+        let mut over = false;
         if let Ok(now) = &read {
             report.last = Some(*now);
             for (index, joint) in COMMANDED.iter().enumerate() {
@@ -4762,12 +4936,19 @@ fn let_go<P: PortIo, R: Runtime>(
                     };
                 }
             }
+            if let Some(until) = until.as_mut() {
+                over = until(bus.runtime.now(), now, heard, &asked_all);
+                ended |= over;
+            }
+            let (asked_now, _, asked_source) = &asked_all;
             let mut glimpse = glimpse_of(template, report.steps, now, template.goals);
-            if let Some(clip) = asked_now.gesture {
+            if let Some(clip) = asked_now.gesture
+                && !over
+            {
                 glimpse.gesture_fates.push_told(
                     (clip.name, "dropped: it has let go and lies limp"),
                     Told {
-                        source: asked_source,
+                        source: *asked_source,
                         by: None,
                     },
                 );
@@ -4786,7 +4967,11 @@ fn let_go<P: PortIo, R: Runtime>(
                 if tripped.is_some() {
                     return Ok((now, tripped));
                 }
-                if holding.is_empty() && bus.runtime.now() - started >= rest {
+                let rested = match until {
+                    Some(_) => ended,
+                    None => bus.runtime.now() - started >= rest,
+                };
+                if holding.is_empty() && rested {
                     return Ok((now, None));
                 }
             }
@@ -4807,6 +4992,16 @@ fn let_go<P: PortIo, R: Runtime>(
 /// An arm joint that tripped the overload rule during a hand's rest, and
 /// its load.
 type Strained = (Joint, u16);
+
+/// Whether a rest under `Limits::rest_lets_go` is over (`let_go`'s
+/// `until`), given the time, a read of all five, the mood heard and what was
+/// asked on that step.
+type RestEnds<'a> = &'a mut dyn FnMut(
+    Duration,
+    &[Sample; 5],
+    Option<(Mood, u8)>,
+    &(Asked, Priority, Option<Source>),
+) -> bool;
 
 /// Torque off (register 40, 0) to each of `holding`, each acknowledged;
 /// one that took it is dropped from `holding`. The first failure, if any.
@@ -5943,6 +6138,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         torque_writes: 0,
         torque_given: Vec::new(),
         arm_releases: 0,
+        rest_releases: 0,
         cannot_lift: None,
         woke: None,
         force_writes: 0,
@@ -7296,6 +7492,18 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut rest_waits: Option<(&'static str, Option<usize>)> = None;
     let mut rest_cool_since: Option<Duration> = None;
     let mut rest_cooled = false;
+    // Under `Limits::rest_lets_go`: whether the tired rest now running began
+    // with a hot sit-down; since when the lamp has rested folded and settled
+    // with nobody around; the rest a release let go for, until it is taken
+    // up; and what that rest heard, for the first step after it.
+    let mut tired_hot = false;
+    let mut alone_since: Option<Duration> = None;
+    // A hot rest (or seat) that has already cooled let go: it is not let go
+    // again to cool, only, if so, with nobody around. Cleared once no hot
+    // rest runs, and by a new hot sit-down.
+    let mut rest_cool_done = false;
+    let mut rest_waited: Option<RestLetGo> = None;
+    let mut rest_carried: Option<RestLetGo> = None;
     let mut mood_before = Mood::Resting;
     let mut climb = Climb::default();
     let mut arm_over = [0u8; 2];
@@ -7623,7 +7831,23 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             heard = Some((mood, level, now));
         }
         // What its eyes saw and a gesture asked of it, since the last step.
-        let (mut asked_now, asked_by, asked_source) = asked();
+        let (mut asked_now, mut asked_by, mut asked_source) = asked();
+        // Under `Limits::rest_lets_go`: taken up from a rest that let go,
+        // what it was asked meanwhile is asked now: a tap's wake, a
+        // person's unseat, and the gesture that ended it, as if just asked
+        // (a lamp taken up stays where it lay until asked, and a gesture is
+        // an ask).
+        if let Some(carried) = rest_carried.take() {
+            asked_now.woken |= carried.woken;
+            asked_now.unseat |= carried.unseat;
+            if asked_now.gesture.is_none()
+                && let Some((clip, by, source)) = carried.gesture
+            {
+                asked_now.gesture = Some(clip);
+                (asked_by, asked_source) = (by, source);
+                slumped = false;
+            }
+        }
         // A gesture began on this step (`Glimpse::gesture_began`).
         let mut began_now = false;
         test_misses = test_misses.max(asked_now.missed_by_test);
@@ -8121,6 +8345,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         let new_line = mood == Mood::Listening && mood_before != Mood::Listening;
         mood_before = mood;
         let tired = tired_until.is_some_and(|until| now < until);
+        tired_hot &= tired;
         if let Some((joint, hot)) = rest_waits
             && !tired
             && (hot.is_none() || rest_cooled)
@@ -10507,6 +10732,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     }
                 }
                 tired_until = Some(tired_until.map_or(now + rest, |until| until.max(now + rest)));
+                tired_hot = hot || (tired && tired_hot);
+                rest_cool_done &= !hot;
                 // #7344: under `rest_cools` a new sit-down's rest ends folded,
                 // until a person asks it up; a hot one cools first. A seat
                 // takes its place, with its own way up.
@@ -10889,9 +11116,57 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
             }
         }
+        // Under `Limits::rest_lets_go` (the hardware rule of 7 Dec 2026): a
+        // lamp with a stand, folded, settled and still, resting to cool or
+        // with nobody around for `REST_ALONE`, lets go of all five until the
+        // rest is over, and is taken up as after an overload's release:
+        // each joint held where it lies, since a hand may have moved it. Not
+        // while anything else lets go or stops it, a gesture plays or waits,
+        // a hand or lamp-control's lease holds it, it is kept still for
+        // someone, or the plug is being pulled.
+        let rest_why = if limits.rest_lets_go && tripped.is_none() {
+            let at_rest = standing.is_some()
+                && surprise.is_none()
+                && leaving.is_none()
+                && !unplug_latched
+                && stand <= 0.0
+                && stand_velocity == 0.0
+                && arm_rests
+                && playing.is_none()
+                && pending.is_none()
+                && queued.is_none()
+                && easing_out.is_none()
+                && !in_hand_now
+                && !asked_now.held
+                && !asked_now.still
+                && still_steps >= u32::from(REST_STEPS);
+            let hot_seat = seated.is_some_and(|(_, why)| why == "hot");
+            let hot_wait = rest_waits.is_some_and(|(_, hot)| hot.is_some());
+            let hot_tired = tired_hot && tired_until.is_some_and(|until| now < until);
+            rest_cool_done &= hot_seat || hot_wait || hot_tired;
+            let cooling = !rest_cool_done
+                && (hot_seat && !seat_cooled || hot_wait && !rest_cooled || hot_tired);
+            let alone = limits.presence
+                && !present
+                && !company
+                && mood == Mood::Resting
+                && awake_until.is_none_or(|until| now >= until);
+            alone_since = (at_rest && alone).then(|| alone_since.unwrap_or(now));
+            if !at_rest {
+                None
+            } else if cooling {
+                Some(RestWhy::Cooling)
+            } else if alone_since.is_some_and(|since| now.saturating_sub(since) >= REST_ALONE) {
+                Some(RestWhy::Alone)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
         // It lets go before anything else this step would end the run with:
         // that is the old runtime's answer to a servo pushed this hard.
-        if let Some((mut joint, mut load)) = tripped {
+        if let Some((mut joint, mut load)) = tripped.or(rest_why.map(|_| (Joint::BasePitch, 0))) {
             let mut by_hand = by_hand;
             let mut during_rest = || {
                 let next = asked();
@@ -10900,53 +11175,101 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             };
             // A hand's rest that strains the held arm past its cut-off ends
             // as an overload: all five let go, and its rest and its second
-            // time within ten minutes are an overload's.
-            let (again, template, slumped_at) = loop {
-                let now = bus.runtime.now();
-                let again = !by_hand
-                    && overload_at.is_some_and(|at| now.saturating_sub(at) < OVERLOAD_AGAIN);
-                if !by_hand {
-                    overload_at = Some(now);
-                }
-                report.released.push(Released {
-                    joint: joint.name(),
-                    load,
-                    seconds: now.as_secs_f32(),
-                    woke: None,
-                });
+            // time within ten minutes are an overload's. A rest under
+            // `Limits::rest_lets_go` lets go of all five until it is over,
+            // and is no overload: it never counts toward the second time.
+            let (again, template, slumped_at) = if let Some(why) = rest_why {
+                eprintln!(
+                    "lamp-body: step {}: resting folded {}: all five let go, torque off, until {}",
+                    report.steps,
+                    why.name(),
+                    match why {
+                        RestWhy::Cooling => format!(
+                            "both arm joints read under {} for {} min",
+                            StrainGuard::COOL,
+                            StrainGuard::COOL_FOR.as_secs() / 60
+                        ),
+                        RestWhy::Alone => {
+                            "it is spoken to, tapped, asked a gesture, held, or someone arrives"
+                                .to_string()
+                        }
+                    }
+                );
+                report.rest_releases = report.rest_releases.saturating_add(1);
                 left_as_is = true;
-                // An overload lets go of all five, and nothing holds the arm up.
-                // A hand lets go of the head and base only (#3702): the arm
-                // keeps its torque and its last goal, so a standing lamp a
-                // person was asked to push does not collapse.
-                let released: &[Joint] = if by_hand { &COMMANDED } else { &Joint::ALL };
                 let template = Glimpse {
-                    released: report.released.len().try_into().unwrap_or(u16::MAX),
                     limp: true,
                     hand: false,
-                    stand: if by_hand { stand } else { 0.0 },
+                    stand: 0.0,
                     ..glimpse
                 };
-                let rest = match (again, by_hand) {
-                    (true, _) => Duration::ZERO,
-                    (false, true) => HAND_REST,
-                    (false, false) => OVERLOAD_REST,
-                };
-                match let_go(
+                let mut waits = RestLetGo::new(why, limits.presence, night_latched, now);
+                let mut until =
+                    |now: Duration,
+                     read: &[Sample; 5],
+                     heard: Option<(Mood, u8)>,
+                     asked: &(Asked, Priority, Option<Source>)| {
+                        waits.ends(now, read, heard, asked)
+                    };
+                let rested = let_go(
                     bus,
                     &mut report,
-                    released,
-                    (rest, by_hand.then_some(trip_at)),
+                    &Joint::ALL,
+                    (Duration::ZERO, None),
                     (&mut news, &mut during_rest),
-                    &mut watch,
-                    template,
-                ) {
-                    Ok((now, None)) => break (again, template, Ok(now)),
-                    Ok((_, Some(strained))) => {
-                        (joint, load) = strained;
-                        by_hand = false;
+                    (&mut watch, template),
+                    Some(&mut until),
+                );
+                rest_waited = Some(waits);
+                (false, template, rested.map(|(now, _)| now))
+            } else {
+                loop {
+                    let now = bus.runtime.now();
+                    let again = !by_hand
+                        && overload_at.is_some_and(|at| now.saturating_sub(at) < OVERLOAD_AGAIN);
+                    if !by_hand {
+                        overload_at = Some(now);
                     }
-                    Err(stop) => break (again, template, Err(stop)),
+                    report.released.push(Released {
+                        joint: joint.name(),
+                        load,
+                        seconds: now.as_secs_f32(),
+                        woke: None,
+                    });
+                    left_as_is = true;
+                    // An overload lets go of all five, and nothing holds the arm up.
+                    // A hand lets go of the head and base only (#3702): the arm
+                    // keeps its torque and its last goal, so a standing lamp a
+                    // person was asked to push does not collapse.
+                    let released: &[Joint] = if by_hand { &COMMANDED } else { &Joint::ALL };
+                    let template = Glimpse {
+                        released: report.released.len().try_into().unwrap_or(u16::MAX),
+                        limp: true,
+                        hand: false,
+                        stand: if by_hand { stand } else { 0.0 },
+                        ..glimpse
+                    };
+                    let rest = match (again, by_hand) {
+                        (true, _) => Duration::ZERO,
+                        (false, true) => HAND_REST,
+                        (false, false) => OVERLOAD_REST,
+                    };
+                    match let_go(
+                        bus,
+                        &mut report,
+                        released,
+                        (rest, by_hand.then_some(trip_at)),
+                        (&mut news, &mut during_rest),
+                        (&mut watch, template),
+                        None,
+                    ) {
+                        Ok((now, None)) => break (again, template, Ok(now)),
+                        Ok((_, Some(strained))) => {
+                            (joint, load) = strained;
+                            by_hand = false;
+                        }
+                        Err(stop) => break (again, template, Err(stop)),
+                    }
                 }
             };
             let slumped_at = match slumped_at {
@@ -10972,6 +11295,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             let taken = if by_hand { &COMMANDED[..] } else { &all };
             let now = match take_hold(bus, &mut report, taken, &slumped_at) {
                 Ok(now) => now,
+                Err(Stop::Refused { why }) if rest_why.is_some() => {
+                    break Stop::Refused {
+                        why: format!("taking the lamp up after its rest: {why}"),
+                    };
+                }
                 Err(Stop::Refused { why }) => {
                     break Stop::Overload {
                         joint: joint.id(),
@@ -11041,6 +11369,48 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             now,
                             Some((&mut watch, glimpse)),
                         )
+                    }
+                    // After a rest under `Limits::rest_lets_go` a hand may have
+                    // left the arm anywhere. It rested folded, so it is folded
+                    // again, as at start, along a path that does not tip the
+                    // lamp (`fold_plan`, judged from folded: an arm up on its
+                    // way folds too, and a head past its folded window is
+                    // lifted in first). One that cannot be is held where it
+                    // lies and, off its way, asks a person, as below.
+                    Ok(profiles) if rest_why.is_some() => {
+                        match fold_plan(up, &now, profiles, &limits, true) {
+                            Some(Ok(fold)) => {
+                                eprintln!(
+                                    "lamp-body: step {}: after its rest the arm lies at shoulder {}, elbow {}, head pitch {}: it folds",
+                                    report.steps,
+                                    now[Joint::BasePitch.index()].position,
+                                    now[Joint::ElbowPitch.index()].position,
+                                    now[Joint::WristPitch.index()].position
+                                );
+                                let glimpse = Glimpse {
+                                    limp: false,
+                                    ..template
+                                };
+                                fold_arm(
+                                    bus,
+                                    &mut report,
+                                    &limits,
+                                    up,
+                                    &fold,
+                                    now,
+                                    Some((&mut watch, glimpse)),
+                                )
+                            }
+                            Some(Err(no)) => {
+                                eprintln!(
+                                    "lamp-body: step {}: after its rest it cannot fold: {}",
+                                    report.steps,
+                                    no.why()
+                                );
+                                Ok(now)
+                            }
+                            None => Ok(now),
+                        }
                     }
                     Ok(_) => Ok(now),
                     Err(detail) => Err(Stop::Bus {
@@ -11127,7 +11497,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     },
                 )),
             );
-            if let Some(released) = report.released.last_mut() {
+            if rest_why.is_none()
+                && let Some(released) = report.released.last_mut()
+            {
                 released.woke = report.woke.take();
             }
             report.woke = woke_at_start;
@@ -11212,6 +11584,29 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             (easing_out, yielding, gesture_moved) = (None, false, [0.0; 5]);
             (gaze, look, faces_running) = (looking.map(Gaze::new), [0.0; 2], 0);
             (heard, awake_until) = (None, None);
+            // Taken up after a rest under `Limits::rest_lets_go`: the mood it
+            // heard last is the mood now, a rest that cooled ends the hot
+            // rest or seat it was for (a cooled seat that cools by itself
+            // stands again, once asked: it lay where it was let go), and what
+            // it was asked meanwhile is asked on the next step.
+            if let Some(waited) = rest_waited.take() {
+                heard = waited
+                    .heard
+                    .map(|(mood, level)| (mood, level, bus.runtime.now()));
+                if waited.cooled {
+                    tired_hot = false;
+                    rest_cool_done = true;
+                    rest_cooled |= rest_waits.is_some_and(|(_, hot)| hot.is_some());
+                    seat_cooled |= seat_rests.is_some();
+                }
+                alone_since = None;
+                eprintln!(
+                    "lamp-body: step {}: taken up after its rest {}: all five held where they lay, the head home",
+                    report.steps,
+                    waited.why.name()
+                );
+                rest_carried = Some(waited);
+            }
             started = bus.runtime.now();
             first_step = report.steps;
             continue;

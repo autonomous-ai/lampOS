@@ -52,6 +52,9 @@ Environment=LAMP_BODY_STRAIN_GUARD=on
 Environment=LAMP_BODY_SEAT_COOLS=on
 # A strain sit-down's rest ends folded until someone asks it up, a hot one once it has cooled (#7344, body.md).
 Environment=LAMP_BODY_STRAIN_REST_COOLS=on
+# A rest to cool, or with nobody around for a minute, lets go of all five; taken up where a hand left it
+# and folded again (hardware rule, 7 Dec 2026; body.md "A rest lets go of all five").
+Environment=LAMP_BODY_REST_LETS_GO=on
 # "I'm unplugging you" folds the arm first (#1674, unplug.md): set on Body, Expression, Skills and Voice together
 # (#5747); lamp-52e6 20 Oct, #1699 row 1: ask, fold 6.7 s, head and base home, ready, Expression asleep.
 Environment=LAMP_UNPLUG=on
