@@ -573,6 +573,9 @@ impl Days {
         crate::chapters::expire(&tx, self.now)?;
         crate::summaries::expire(&tx, self.now)?;
         descendants(&tx, Some(&event))?;
+        // Rows aging out leave a nightly summary's sources; the summary
+        // stays (#9395). A forget's `erase` still takes it.
+        crate::summaries::retire(&tx)?;
         let count = erase(&tx)?;
         tx.execute(
             "DELETE FROM sessions WHERE opened_unix_ms<?",
@@ -4567,7 +4570,8 @@ pub(crate) fn erase(tx: &Transaction<'_>) -> Result<u64> {
         )?;
         tx.execute("DELETE FROM jobs WHERE person=?", [&person])?;
     }
-    // A nightly summary resting on any row going goes with it (#9395).
+    // A nightly summary resting on any row going goes with it (#9395);
+    // `maintain` retired the rows that only age out first.
     crate::summaries::gone(tx)?;
     tx.execute(
         "DELETE FROM search WHERE rowid IN (SELECT rid FROM doomed)",
