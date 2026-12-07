@@ -660,6 +660,39 @@ fn not_a_web_watch(answer: &str) -> String {
     )
 }
 
+/// Whether DeepSeek's `answer` is a task for the lamp's agent that only
+/// its asks start and that can reach nothing (#8079, Nova lamp-74ff, 7 Dec
+/// 23:2x, row M try m5: "Make a skill that tells me when Cosmos drops under
+/// five" was kept as `asks = ["cosmos drops under five"]`, `grants = []`,
+/// a `[[do]]` task for the agent, no trigger: nothing ever watched): its
+/// `asks` and no `[trigger]`, a `[[do]]` task, and no grants at all, so
+/// neither `net` nor a linked service. A draft with neither asks nor a
+/// trigger is the check's to repair, as before. What its task needs is the middle form's to judge by
+/// its meaning, as an `internet:` line's is; no word of it is read. A skill
+/// granted what it reaches (`net` and a script that fetches, a service's
+/// `-read`) or with no task for the agent (a photo, a light) is none.
+fn ungranted_asked_task(answer: &str) -> bool {
+    let Ok(files) = made_skill::files(answer) else {
+        return false;
+    };
+    let Ok(table) = files.toml.parse::<toml::Table>() else {
+        return false;
+    };
+    let task = table
+        .get("do")
+        .and_then(toml::Value::as_array)
+        .is_some_and(|steps| steps.iter().any(|step| step.get("task").is_some()));
+    let no_grants = table
+        .get("grants")
+        .and_then(toml::Value::as_array)
+        .is_none_or(Vec::is_empty);
+    let asks = table
+        .get("asks")
+        .and_then(toml::Value::as_array)
+        .is_some_and(|asks| !asks.is_empty());
+    asks && table.get("trigger").is_none() && task && no_grants
+}
+
 /// Whether the agent's `answer` hands its task back on the lamp's clock
 /// (#8079, Finn 7 Dec 12:42, row M try m4): a trigger on `clock/local`, a
 /// `[[do]]` task, no grants, and one script that only prints one line
@@ -4895,6 +4928,9 @@ fn made_and_journaled_by(
     // lamp-c0a4 at 1ada968a25, 30 Nov 20:03, C3: given the request alone,
     // it answered the watch only asked for, and the watch never watched).
     let needs_net_watch = std::cell::Cell::new(false);
+    // Whether the lamp's agent writes a web make as code granted `net`
+    // ([`net_code_by`], #7742), set once the agent is known below.
+    let net_code_lamp = std::cell::Cell::new(false);
     // Each answer kept as made by its engine (`asked`'s `made_with`,
     // [`made_skill::MADE_WITH`]): DeepSeek's by [`kept`], the agent's by
     // `agent_kept` below.
@@ -4923,9 +4959,28 @@ fn made_and_journaled_by(
                                 );
                                 true
                             }));
+                // DeepSeek's task for the agent that only its asks start
+                // and that reaches nothing ([`ungranted_asked_task`], #8079,
+                // Nova lamp-74ff 7 Dec 23:2x, try m5): held as its
+                // `internet:` line while the watch is taught, so the middle
+                // form judges by meaning when it runs. Never on a lamp
+                // whose agent writes a web make as code (`net_code_lamp`).
+                let asked_task = !watch
+                    && web_watch_held.get()
+                    && asked.made_with == made_skill::MadeWith::DeepSeek
+                    && !net_code_lamp.get()
+                    && ungranted_asked_task(text);
+                if asked_task {
+                    eprintln!(
+                        "lamp-voice: a skill made here: DeepSeek's answer is a task for the \
+                         lamp's agent only its asks start, with no grants: made as its internet: \
+                         line (#8079)"
+                    );
+                }
                 let line = !watch
                     && (crate::make_no_cannot::says_needs_net(text)
-                        || (web_task_held.get() && web_task_for_agent(text)));
+                        || (web_task_held.get() && web_task_for_agent(text))
+                        || asked_task);
                 if !line && !watch && web_watch_held.get() {
                     eprintln!(
                         "lamp-voice: a skill made here: {who} answer is no watch on the web \
@@ -5011,8 +5066,8 @@ fn made_and_journaled_by(
     // as the agent's (`agent_kept`, the reactions path's `middle_form`),
     // itself a clock watch granted `net` that must be kept.
     let agent_kept = |answer: Result<String, String>| kept_by(answer, &agent_asked);
-    let agent_holds = crate::make_no_cannot::watch_taught()
-        && !engine.is_some_and(|(_, engine)| net_code_by(engine));
+    net_code_lamp.set(engine.is_some_and(|(_, engine)| net_code_by(engine)));
+    let agent_holds = crate::make_no_cannot::watch_taught() && !net_code_lamp.get();
     let agents_written_kept = |answer: Result<String, String>| {
         web_watch_held.set(agent_holds);
         let made = agent_kept(answer);
@@ -18953,6 +19008,134 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             );
         assert!(!agent_hands_back(&presence), "{presence}");
         lamp_c0a4_here(None);
+    }
+
+    /// The ask Nova heard in row M on 7 Dec 23:2x (#8079, try m5).
+    const COSMOS_UNDER_FIVE: &str = "Make a skill that tells me when Cosmos drops under five";
+
+    /// DeepSeek's answer on Nova (lamp-74ff, Hermes), 7 Dec 23:2x, try m5,
+    /// its skill.toml as journaled: only its asks start it, `grants = []`,
+    /// a `[[do]]` task for the lamp's agent; its script not journaled (one
+    /// line that prints here).
+    fn m5_deepseeks_answer() -> String {
+        "```skill.toml\nasks = [\"cosmos drops under five\"]\nkind = \"installable\"\n\
+         version = \"1.0.0\"\ngrants = []\n\n[permissions]\ntopics = [\"clock/local\"]\n\
+         light = true\n\n[ask]\npolicy = \"nudge\"\n\n[[do]]\ntask = { task = \"Monitor \
+         Cosmos price and notify when it drops under five\", run = \"scripts/main.py\" }\n```\n\n\
+         ```SKILL.md\n---\nname: cosmos-price-alert\ndescription: Tells when Cosmos drops under \
+         five.\n---\n\n# Cosmos price alert\n```\n\n\
+         ```scripts/main.py\nprint(\"The Cosmos price was checked.\")\n```\n"
+            .to_owned()
+    }
+
+    /// #8079, Nova lamp-74ff 7 Dec 23:2x, row M try m5: DeepSeek answered a
+    /// watch as a task for the lamp's agent only its asks start, with no
+    /// grants, and it was kept as made ("no watch on the web ... scripts:
+    /// 1", "made by DeepSeek"): nothing ever watched. Now it is held as its
+    /// `internet:` line ([`ungranted_asked_task`]), never handed to the
+    /// agent, and the middle form keeps the watch m1 to m4 got: clock/local
+    /// known, every 90 minutes, `net`, told once while it holds.
+    #[test]
+    fn m5_deepseeks_asked_task_with_no_grants_is_made_the_middle_forms_watch() {
+        lamp_c0a4_here(Some(true));
+        let answer = m5_deepseeks_answer();
+        assert_eq!(web_watch(&answer), None);
+        assert!(ungranted_asked_task(&answer), "{answer}");
+        let (root, keeping, copy) = keeping_copied("m5-asked-task");
+        let tasks = hermes_answering(None);
+        let agent = one_path_agent(&tasks, crate::make_skill_agent::MAKE_WITHIN);
+        let (url, served) = service_sent(vec![
+            (200, answer),
+            (
+                200,
+                the_watch_answer().replace("bitcoin-watch", "cosmos-watch"),
+            ),
+        ]);
+        let told = make_with_by(
+            0,
+            None,
+            COSMOS_UNDER_FIVE,
+            &keeping,
+            chat_at(url),
+            NOW,
+            || None,
+            Some(&agent),
+        );
+        let sent = served.join().unwrap();
+        assert_eq!((sent.len(), tasks.hand_overs()), (2, 0), "{told}");
+        assert!(
+            sent[1].contains("Something only the internet tells"),
+            "the middle form, taught the watch: {}",
+            sent[1]
+        );
+        assert_eq!(told["made"], "cosmos-watch", "{told}");
+        assert_eq!(made_with_of(&keeping, "cosmos-price-alert"), None, "{told}");
+        let words = crate::make_no_cannot::task_words(COSMOS_UNDER_FIVE);
+        let table = one_task_of(&copy, &words, crate::make_no_cannot::RUN);
+        let trigger = table["trigger"].as_table().unwrap();
+        assert_eq!(trigger["topic"].as_str(), Some("clock/local"), "{table:?}");
+        assert_eq!(trigger["field"].as_str(), Some("known"), "{table:?}");
+        assert_eq!(trigger["cooldown"].as_str(), Some("90m"), "{table:?}");
+        assert_eq!(
+            table["do"][0]["task"]["tell"].as_str(),
+            Some(crate::make_no_cannot::TELL_ONCE),
+            "{table:?}"
+        );
+        assert_eq!(table["grants"], toml::Value::from(vec!["net"]), "{table:?}");
+        lamp_c0a4_here(None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The guards of [`ungranted_asked_task`]: a skill its asks start with
+    /// no task for the agent (a light), one granted `net` that fetches
+    /// ([`asks_web_answer`]), one granted the camera, and m5's on a trigger
+    /// are none. The light is kept as asked, DeepSeek's, in one call.
+    #[test]
+    fn an_asked_skill_with_no_task_for_the_agent_is_still_kept_as_asked() {
+        lamp_c0a4_here(Some(true));
+        made_skill::set_asks_here(Some(true));
+        let m5 = m5_deepseeks_answer();
+        assert!(!ungranted_asked_task(&asks_web_answer()));
+        let camera = m5.replace("grants = []", "grants = [\"camera\"]");
+        assert!(!ungranted_asked_task(&camera), "{camera}");
+        let clock = m5.replace(
+            "[ask]",
+            "[trigger]\ntopic = \"clock/local\"\nfield = \"known\"\nequals = true\n\n[ask]",
+        );
+        assert!(!ungranted_asked_task(&clock), "{clock}");
+        let unasked = m5.replace("asks = [\"cosmos drops under five\"]\n", "");
+        assert!(!ungranted_asked_task(&unasked), "{unasked}");
+        let light = "```skill.toml\nasks = [\"green light please\"]\nkind = \"installable\"\n\
+                     version = \"1.0.0\"\n\n[permissions]\nlight = true\n\n[[do]]\n\
+                     light = { colour = \"green\", level = 3, for = \"5s\" }\n```\n\n\
+                     ```SKILL.md\n---\nname: green-light\ndescription: Glows green when \
+                     asked.\n---\n\n# Green light\n```\n"
+            .to_owned();
+        assert!(!ungranted_asked_task(&light), "{light}");
+        let (root, keeping) = keeping("asked-light-kept");
+        let tasks = hermes_answering(None);
+        let agent = one_path_agent(&tasks, crate::make_skill_agent::MAKE_WITHIN);
+        let (url, served) = service_sent(vec![(200, light)]);
+        let told = make_with_by(
+            0,
+            None,
+            "when I say green light please, turn the light green",
+            &keeping,
+            chat_at(url),
+            NOW,
+            || None,
+            Some(&agent),
+        );
+        let sent = served.join().unwrap();
+        assert_eq!((sent.len(), tasks.hand_overs()), (1, 0), "{told}");
+        assert_eq!(told["made"], "green-light", "{told}");
+        assert_eq!(
+            made_with_of(&keeping, "green-light").as_deref(),
+            Some("deepseek")
+        );
+        made_skill::set_asks_here(None);
+        lamp_c0a4_here(None);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// `request` made on lamp-c0a4's switches with Hermes the lamp's agent:

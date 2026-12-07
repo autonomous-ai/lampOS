@@ -7849,10 +7849,12 @@ the same code for both writers.
   heard whole, was answered "I can't watch a price": `make_skill` was offered
   and never called, since nothing told the model a watch is a skill. With
   `LAMP_SKILL_RECURRING_TOLD` on, `make_skill`'s `request` says so beside the
-  repeat (`skill_recurring::REQUEST_TOLD`, 193 bytes, so the product's
+  repeat (`skill_recurring::REQUEST_TOLD`, 197 bytes, so the product's
   parameters stay within 3,750): the lamp acting when a web value passes a
-  mark ("tell me if BTC drops under 90k") is a skill: call `make_skill`,
-  never say it can't (#8079's quality rows, 7 Dec: n5 on lamp-b028 and
+  mark ("tell me if BTC drops under 90k") is a skill: call `make_skill`
+  now, never refuse or ask how often (a watch with no while asked is made
+  at the lamp's least, 90 minutes, and said so; #9692's N on lamp-9adf,
+  7 Dec 23:0x, n6 asked "once a day, or more often?" and made none) (#8079's quality rows, 7 Dec: n5 on lamp-b028 and
   fire2 on lamp-9adf, heard whole, were still answered "I can't watch a
   price for you"); the reminders' and the read's own words say it is never
   a reminder or a read now. The model judges the meaning; nothing matches
@@ -8027,8 +8029,23 @@ the same code for both writers.
   (`agent_hands_back`: a `clock/local` trigger, a `[[do]]` task, no grants,
   one script that only prints one line, whatever the line; journal `the
   agent's answer hands its task back on the lamp's clock`), never
-  DeepSeek's. A web skill only its asks, a touch
-  or a press starts is none; with
+  DeepSeek's. **DeepSeek's task for the agent that only its asks start, with
+  no grants, is held too (#8079, Nova lamp-74ff 7 Dec 23:2x, row M try
+  m5).** "Make a skill that tells me when Cosmos drops under five" was
+  kept as `asks = ["cosmos drops under five"]`, `grants = []` and a
+  `[[do]]` task for the agent, no trigger, so nothing ever watched: `web_watch`
+  reads only a skill a trigger starts, and #7742's web task is held only on
+  an OpenClaw lamp. Now such an answer (`ungranted_asked_task`: `asks`
+  and no `[trigger]`, a `[[do]]` task, no grants at all; no word of it
+  read; a draft with neither asks nor a trigger is still repaired),
+  DeepSeek's first or a repair's, goes the internet's route as its
+  `internet:` line, and the middle form judges by meaning when it runs
+  (journal `DeepSeek's answer is a task for the lamp's agent only its asks
+  start, with no grants: made as its internet: line (#8079)`); never on a
+  lamp whose agent writes a web make as code (`net_code_by`). Otherwise a
+  web skill only its asks, a touch
+  or a press starts is none (granted `net`, a service, or with no task for
+  the agent, it is kept as asked); with
   `LAMP_MAKE_NO_CANNOT` or the `internet:` make off, the make is byte for
   byte as before. The journal
   names its writer and its shape alone (`the agent's answer` for the
