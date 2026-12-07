@@ -1170,7 +1170,7 @@ What a person would notice with each switch on, one plain line per switch counte
 | `LAMP_KEEP_ANSWERS_AT_ONCE` | When you only ask the lamp to remember something, it says it will at once, without the usual pause. |
 | `LAMP_KEEP_DATES` | Ask the lamp to remember something for "tomorrow" and it keeps the real date with it. |
 | `LAMP_MEMORY_NEWER_FIRST` | When you tell the lamp something has changed, it recalls your newer words before the old ones. |
-| `LAMP_MEMORY_DAY_LINES_NO_WORD` | Ask what you did yesterday in other words than you used then, and the lamp still finds what you told it that day. |
+| `LAMP_MEMORY_DAY_LINES_NO_WORD` | Ask about a day in other words than you used then, and the lamp still finds what you told it. |
 | `LAMP_APP_MEMORY` | In an app session, like a coach's, the lamp answers from the app's note and last question; it keeps neither. |
 | `LAMP_APP_TOOLS` | During an app session, the lamp can use the app's tools for you, on your turn only; it keeps nothing of them. |
 | `LAMP_DOCTOR_TURNS` | An app can see how long each of the lamp's answers took, with none of your words in it. |
