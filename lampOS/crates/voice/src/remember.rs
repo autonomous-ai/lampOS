@@ -29515,7 +29515,7 @@ mod tests {
     #[test]
     fn an_unplaced_self_ask_is_told_no_room_kept_thing() {
         const NOW: u64 = 1_792_000_000_000;
-        let (socket, served) = memory("hits-unplaced-self", 3, spare_keys);
+        let (socket, served) = memory("hits-unplaced-self", 2, spare_keys);
         for (journal, told) in [(true, false), (false, true)] {
             set_hits_journal_for_test(journal);
             set_hits_told_for_test(told);
