@@ -24834,9 +24834,9 @@ mod tests {
         assert!(told.contains("- Habit number 3.\n"), "{told}");
         assert!(!told.contains("Habit number 4"), "{told}");
         let room = snapshot(json!({"scope":ROOM_SCOPE,"untrusted":true,"facts":[]}));
-        let (note, _) = opened_note(false, &room, Some(&theirs));
+        let (note, _) = opened_note(false, &room, Some(&theirs), false);
         assert!(!note.contains("Habit number"), "{note}");
-        assert_eq!(note, opened_note(false, &room, Some(&plain)).0);
+        assert_eq!(note, opened_note(false, &room, Some(&plain), false).0);
     }
 
     /// #9389: [`NOTE_BYTES_ENVIRONMENT`] as a cap: a whole number clamped

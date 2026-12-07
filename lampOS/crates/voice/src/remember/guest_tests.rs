@@ -289,7 +289,7 @@ fn a_guests_fact_is_never_told_as_the_households_or_the_askers() {
             {"id":7,"kind":"preference","text":"The coffee here is made with oat milk and honey"},
             {"id":8,"kind":"preference","text":"The guest's dog is called Biscuit"}]}).to_string()});
     for room_not_asker in [true, false] {
-        let (note, _) = opened_note(room_not_asker, &snapshot, None);
+        let (note, _) = opened_note(room_not_asker, &snapshot, None, true);
         assert!(
             note.contains("A guest said: The guest's dog is called Biscuit"),
             "{note}"
@@ -298,7 +298,7 @@ fn a_guests_fact_is_never_told_as_the_households_or_the_askers() {
     }
     // The hits.
     let heard = "what is the dog called and how is the coffee made";
-    let (hits, _, _) = hits_told(&answer, heard, NOW, None, false).unwrap();
+    let (hits, _, _, _) = hits_told(&answer, heard, NOW, None, false).unwrap();
     assert!(
         hits.contains("- A guest said: The guest's dog is called Biscuit"),
         "{hits}"
@@ -334,7 +334,7 @@ fn with_the_switch_off_nothing_changes() {
     keys.sort_unstable();
     assert_eq!(keys, ["asked_to_remember", "source_id", "when"], "{told}");
     assert_eq!(told["scope"], "said in this room; speaker unknown");
-    let (hits, _, _) = hits_told(&answer, "the dog", NOW, None, false).unwrap();
+    let (hits, _, _, _) = hits_told(&answer, "the dog", NOW, None, false).unwrap();
     assert!(!hits.contains("A guest said"), "{hits}");
     for second in [false, true] {
         let tool = recall_tool(second);
