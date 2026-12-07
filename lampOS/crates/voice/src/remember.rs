@@ -5562,6 +5562,12 @@ pub fn run_scoped_for(
 }
 
 thread_local! {
+    /// Set while a don't-know's hidden recall runs on this thread
+    /// ([`DaysClient::hidden_recall`], Seventh's notes on #9676): it is no
+    /// memory turn of the person's, so it leaves "that" and the last write
+    /// done as they were, and only the person's own things it found are
+    /// shown or linked, none at all when it found none of theirs.
+    static HIDDEN_RECALL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// Set by a single-item forget that found nothing about it in the scope
     /// it was asked in ([`nothing_in_scope`]): the explicit outcome
     /// [`theirs_then_rooms`] goes on to the room's by, never the reply's
@@ -10031,7 +10037,7 @@ pub fn dont_know_recalled(
         .and_then(Option::as_ref)
         .filter(|client| client.socket == socket && DAYS_MODE.get() == Some(&true))
     {
-        Some(client) => client.hidden_recall(person, run),
+        Some(client) => client.hidden_recall(run),
         None => {
             let (told, answered) = run();
             theirs_recalled(&told, answered)
@@ -10056,39 +10062,16 @@ fn theirs_recalled(told: &Value, answered: bool) -> Option<String> {
 }
 
 impl DaysClient {
-    /// The don't-know's hidden recall, `run`, for `person`: only what is
-    /// told is "that" for a bare forget after it (Seventh's note on #9676).
-    /// With some of theirs told, what the recall gave is cut to theirs
-    /// alone, never the room's left out; with none, "that" stays what it
-    /// was before the recall.
-    fn hidden_recall(&self, person: &str, run: impl FnOnce() -> (Value, bool)) -> Option<String> {
-        let before = self.context.lock().ok().map(|context| {
-            (
-                context.last_given.clone(),
-                context.given_by_recall,
-                context.given_text.clone(),
-            )
-        });
+    /// The don't-know's hidden recall, `run`, for `person`'s own
+    /// ([`HIDDEN_RECALL`], Seventh's notes on #9676): only what is told is
+    /// "that" for a bare forget after it, and is shown or linked; the
+    /// room's it left out never are. With none of theirs found, the
+    /// context is as it was: "that", the last write done, what was shown.
+    fn hidden_recall(&self, run: impl FnOnce() -> (Value, bool)) -> Option<String> {
+        HIDDEN_RECALL.set(true);
         let (told, answered) = run();
-        let note = theirs_recalled(&told, answered);
-        if let (Some((last_given, given_by_recall, given_text)), Ok(mut context)) =
-            (before, self.context.lock())
-        {
-            if note.is_some() {
-                context.last_given = context.last_given.take().map(|(given, at)| {
-                    let theirs = given
-                        .into_iter()
-                        .filter(|(whose, _)| whose.as_deref() == Some(person))
-                        .collect();
-                    (theirs, at)
-                });
-            } else {
-                context.last_given = last_given;
-                context.given_by_recall = given_by_recall;
-                context.given_text = given_text;
-            }
-        }
-        note
+        HIDDEN_RECALL.set(false);
+        theirs_recalled(&told, answered)
     }
 }
 
@@ -12177,11 +12160,15 @@ impl DaysClient {
         .filter(|about| exchanges_forget_words(about, person).is_some())
         .cloned();
         // A remember or recall sent gives "that" only when it is answered
-        // (#3504, Friday's N1): one that fails or is lost leaves none.
-        if matches!(
-            call.name.as_str(),
-            REMEMBER | RECALL | FORGET | FORGET_EVERYTHING
-        ) && let Ok(mut context) = self.context.lock()
+        // (#3504, Friday's N1): one that fails or is lost leaves none. A
+        // hidden recall leaves both as they were ([`HIDDEN_RECALL`]).
+        let hidden = call.name == RECALL && HIDDEN_RECALL.get();
+        if !hidden
+            && matches!(
+                call.name.as_str(),
+                REMEMBER | RECALL | FORGET | FORGET_EVERYTHING
+            )
+            && let Ok(mut context) = self.context.lock()
         {
             if matches!(call.name.as_str(), REMEMBER | RECALL) {
                 context.last_given = None;
@@ -12580,6 +12567,10 @@ impl DaysClient {
             }
             return settled((gone(), false));
         }
+        // A hidden recall that found none of theirs changes nothing here.
+        if hidden && ids.iter().all(|(whose, _)| whose.is_none()) {
+            return (told, true);
+        }
         // Never held across I/O: waited for, so a write's outcome is never
         // lost to a busy context.
         let Ok(mut context) = self.context.lock() else {
@@ -12648,16 +12639,28 @@ impl DaysClient {
                     item["asked_to_remember"].as_str(),
                 ) {
                     let whose = person.filter(|_| item["theirs"] == true);
+                    if hidden && whose.is_none() {
+                        continue;
+                    }
                     context.shown_as(whose, id, text);
                 }
             }
         }
         if matches!(call.name.as_str(), REMEMBER | RECALL) {
-            context.last_given = Some((ids.clone(), Instant::now()));
+            let given = ids
+                .iter()
+                .filter(|(whose, _)| !hidden || whose.is_some())
+                .cloned()
+                .collect();
+            context.last_given = Some((given, Instant::now()));
             context.given_by_recall = call.name == RECALL;
             context.given_text = request_text.clone().filter(|_| call.name == REMEMBER);
         }
         for (at, (whose, id)) in ids.into_iter().enumerate() {
+            // Never the room's a hidden recall left out.
+            if hidden && whose.is_none() {
+                continue;
+            }
             said = said.or(context.include(whose.as_deref(), &[id]));
             // A kept thing's words, switch or not: a room line that carries
             // them cites it ([`keeper_cited`]).
@@ -30394,13 +30397,23 @@ mod tests {
             }
         });
         let client = DaysClient::new(socket.clone()).unwrap();
+        // Linked and shown, so a room id taken in would be seen.
+        client.link_used.store(true, Ordering::Release);
+        client.replaces.store(true, Ordering::Release);
+        let done = Some((
+            MemoryDone::Kept,
+            Some(NORA.to_owned()),
+            Instant::now(),
+            Some(40),
+        ));
+        client.context.lock().unwrap().last_done = done.clone();
         let recall = |about: &str| {
-            client.run_at(
+            client.run_at_guarded(
                 &call(RECALL, json!({ "about": about })),
                 Duration::from_secs(2),
-                NOW,
-                Some(&EAST),
+                (NOW, Some(&EAST)),
                 Some(NORA),
+                (None, Some(41)),
             )
         };
         let given = || {
@@ -30410,17 +30423,55 @@ mod tests {
                 context.given_by_recall,
             )
         };
-        // One of theirs and one of the room's: only theirs is "that".
-        let told = client.hidden_recall(NORA, || recall("bike lock"));
+        let no_room_id = || {
+            let context = client.context.lock().unwrap();
+            assert!(
+                !context.sources.contains(&(None, 9)),
+                "{:?}",
+                context.sources
+            );
+            assert!(
+                context.fetched.iter().all(|(_, whose, _)| whose.is_some()),
+                "{:?}",
+                context.fetched
+            );
+            assert!(
+                context.texts.iter().all(|(whose, ..)| whose.is_some()),
+                "{:?}",
+                context.texts
+            );
+        };
+        // One of theirs and one of the room's: only theirs is "that", shown
+        // and linked; the last write done stays.
+        let told = client.hidden_recall(|| recall("bike lock"));
         assert!(told.is_some_and(|told| !told.contains("shared lock")));
         assert_eq!(given(), (Some(vec![(Some(NORA.to_owned()), 3)]), true));
-        // Only the room's: "that" stays what it was.
+        no_room_id();
+        assert!(
+            client
+                .context
+                .lock()
+                .unwrap()
+                .sources
+                .contains(&(Some(NORA.to_owned()), 3))
+        );
+        assert_eq!(client.context.lock().unwrap().last_done, done);
+        // Only the room's: nothing changes.
         let before = Some((vec![(Some(NORA.to_owned()), 1)], Instant::now()));
         client.context.lock().unwrap().last_given = before.clone();
         client.context.lock().unwrap().given_by_recall = false;
-        assert_eq!(client.hidden_recall(NORA, || recall("scarf")), None);
-        assert_eq!(client.context.lock().unwrap().last_given, before);
-        assert!(!client.context.lock().unwrap().given_by_recall);
+        let (sources, fetched) = {
+            let context = client.context.lock().unwrap();
+            (context.sources.clone(), context.fetched.clone())
+        };
+        assert_eq!(client.hidden_recall(|| recall("scarf")), None);
+        let context = client.context.lock().unwrap();
+        assert_eq!(context.last_given, before);
+        assert!(!context.given_by_recall);
+        assert_eq!(context.last_done, done);
+        assert_eq!((&context.sources, &context.fetched), (&sources, &fetched));
+        drop(context);
+        no_room_id();
         let read = served.join().unwrap();
         assert_eq!(read.len(), 4, "{read:?}");
         drop(client);
