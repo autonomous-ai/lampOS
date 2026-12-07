@@ -542,7 +542,10 @@ pub const FAR_FOLD_WAIT: Duration = Duration::from_secs(3);
 /// Whether a fold waits this step for the head (#8648's sit wait, carried and keyed on the head, not a dev switch): the arm is to go
 /// down (`wanted` under `stand`) while the head's commanded pitch is still past today's reach down (`today_high`, the bound at this
 /// height without the app's reach), as it is when a computer held it far down on the app's reach (#9088). It never holds a run that is
-/// ending (`leaving`), and a fold for safety (`safety`) only until it has waited [`FAR_FOLD_WAIT`]. While it waits the arm stays where
+/// ending (`leaving`), and a fold for safety (`safety`) only until it has waited [`FAR_FOLD_WAIT`]. It waits only before the fold
+/// starts (`stand` at full height): once the arm is going down the bound shrinks with the stand and the head trails it by a few
+/// counts, so the wait would fire again and again mid-fold and the arm would stutter, with no cap on an ordinary sit-down (Fifth's
+/// P2 on #9371). While it waits the arm stays where
 /// it is and the head is held to today's reach, so it comes back at the pose's speed before the arm folds under it. A slump never
 /// gets here (the arm is let go), and a stop adds no motion (a held pose stays held: nothing folds).
 pub fn far_head_holds_fold(
@@ -556,6 +559,7 @@ pub fn far_head_holds_fold(
 ) -> bool {
     !leaving
         && wanted < stand
+        && stand >= 1.0
         // A count or two over the bound is the follower settling on it: in.
         && commanded_pitch > today_high + 2.0
         && !(safety && waited.is_some_and(|waited| waited >= FAR_FOLD_WAIT))

@@ -24673,6 +24673,11 @@ fn a_look_the_reach_map_holds_is_answered_there_and_clamped() {
 /// sleep: a fold for safety) or `stand_share` 0 (an ordinary sit-down). Every step's (time, stand, pitch goal), and the pitch goal
 /// the lamp stood at before the look.
 fn far_look_fold_run(asleep: bool) -> (Vec<(Duration, f32, u16)>, u16) {
+    far_look_fold_run_with(asleep, true)
+}
+
+/// [`far_look_fold_run`] with the app's reach on or off: off, the held look is cut at today's bound, the head sitting at its down bound.
+fn far_look_fold_run_with(asleep: bool, app_reach: bool) -> (Vec<(Duration, f32, u16)>, u16) {
     let (mut lamp, mut clock) = folded(Duration::from_secs(34));
     lamp.arm_moves = true;
     lamp.overload_clears = 1;
@@ -24681,7 +24686,7 @@ fn far_look_fold_run(asleep: bool) -> (Vec<(Duration, f32, u16)>, u16) {
     }
     let limits = Limits {
         own_ranges: true,
-        app_reach: true,
+        app_reach,
         ..gesture_limits()
     };
     let time = clock.time.clone();
@@ -24779,6 +24784,33 @@ fn a_safety_fold_from_a_held_far_look_waits_only_for_the_heads_way_back() {
     );
 }
 
+/// The Reviewer's P2 on #9371 (Fifth's second read): an ordinary sit-down with the head at its down bound and no app reach. The
+/// bound shrinks with the stand (`bounds`) and the head trails it by a few counts, past the slack, so a wait keyed on the head
+/// alone fired again and again mid-fold and the arm stuttered with no cap. The arm folds at one steady pace: the stand never
+/// holds or rises on the way down.
+#[test]
+fn an_ordinary_sit_down_with_the_head_at_its_down_bound_never_waits_mid_fold() {
+    let (seen, _) = far_look_fold_run_with(false, false);
+    let from = seen
+        .iter()
+        .position(|step| step.0 >= Duration::from_secs(18) && step.1 < 0.99)
+        .expect("it folds");
+    let folding: Vec<_> = seen[from - 1..]
+        .iter()
+        .take_while(|step| step.1 > 0.02)
+        .collect();
+    assert!(folding.len() > 20, "the fold: {folding:?}");
+    let held: Vec<_> = folding
+        .windows(2)
+        .filter(|pair| pair[1].1 > pair[0].1 - 1e-6)
+        .collect();
+    assert!(
+        held.is_empty(),
+        "the arm held or rose mid-fold: {:?}",
+        &held[..held.len().min(6)]
+    );
+}
+
 /// `far_head_holds_fold`: only a fold (the arm to go down) under a head past today's reach waits; never a run that is ending; a
 /// fold for safety until it has waited `FAR_FOLD_WAIT`, an ordinary one as long as the head is out.
 #[test]
@@ -24826,4 +24858,16 @@ fn a_fold_waits_only_under_a_far_head_and_a_safety_one_only_so_long() {
         "not folding"
     );
     assert!(!holds(far, today, 1.0, 0.5, false, false, None), "rising");
+    // Mid-fold (Fifth's P2 on #9371): the bound shrinks with the stand and the head trails it, so the head is past `today` by
+    // a few counts while the arm is already going down. No wait there, an ordinary fold or one for safety.
+    for safety in [false, true] {
+        assert!(
+            !holds(today + 15.0, today, 0.0, 0.6, false, safety, None),
+            "mid-fold (safety {safety}): the head trailing the shrinking bound"
+        );
+        assert!(
+            !holds(far, today, 0.0, 0.99, false, safety, None),
+            "the fold has begun"
+        );
+    }
 }

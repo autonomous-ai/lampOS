@@ -3018,7 +3018,10 @@ holds:
   inside today's reach at the pose's speed before the arm goes down
   (`body::far_head_holds_fold`, the journal's "a fold waits for the head held far
   down"). A sit-down waits until the head is in. One for safety waits at most
-  `FAR_FOLD_WAIT` (3 s, the head's own way back) and is never held off longer. A
+  `FAR_FOLD_WAIT` (3 s, the head's own way back) and is never held off longer. It
+  waits only before the arm starts down (the stand at full height): once the arm
+  is going down the pose's bound shrinks with the stand and the head trails it,
+  so a wait there would stutter the fold, and none is made. A
   run that is ending and a slump are as before. A stop adds no motion: a pose a
   computer holds stays held, and nothing folds under it;
 - the roll stays inside the body's own roll reach (`--reach`, the stand's
