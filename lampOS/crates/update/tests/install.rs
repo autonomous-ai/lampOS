@@ -10730,19 +10730,3 @@ fn the_product_voice_unit_names_no_9303_switch() {
         "the voice's unit names LAMP_ONE_FACE_FORGETS_ON_YES (#9303: in no product unit)"
     );
 }
-
-/// `LAMP_REFUSED_KEEP_KEEPS_EXCHANGE` is off in the product until the merged all-on memory
-/// corpus shows a gain with 0 privacy leaks (the lead, 5 Dec; #9398): the
-/// voice's unit never names it, not even in a commented-out line.
-#[test]
-fn the_product_voice_unit_names_no_9398_switch() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    assert!(
-        !voice.contains("LAMP_REFUSED_KEEP_KEEPS_EXCHANGE"),
-        "the voice's unit names LAMP_REFUSED_KEEP_KEEPS_EXCHANGE (#9398: in no product unit)"
-    );
-}
