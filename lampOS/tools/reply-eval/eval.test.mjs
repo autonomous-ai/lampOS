@@ -110,7 +110,9 @@ test('request freeze allows quality scoring but prevents unbound comparator impo
  const qualityBundle=pack(requests,qualityCollection);
  const result=score(qualityBundle,allPass(qualityBundle));
  assert.equal(result.comparator_bound,false);
- assert.equal(result.quality_target_met,true);
+ assert.equal(result.quality_target_met,false);
+ assert.equal(result.quality_status,'provisional_unblinded');
+ assert.equal(result.quality_by_lamp[1].numerator,100);
  assert.equal(result.preference.not_run,200);
  assert.equal(result.human_preference_target_met,null);
  assert.throws(()=>pack(requests,{...qualityCollection,records:collection.records}));
@@ -119,4 +121,10 @@ test('request freeze allows quality scoring but prevents unbound comparator impo
  assert.deepEqual(final.data.corpus.requests,requests.data.corpus.requests);
  requests.data.corpus.requests[0].prompt='changed after freeze';
  assert.throws(()=>bindComparator(requests,comparator),/changed/);
+});
+
+test('a partially collected comparator cannot certify blind quality',()=>{
+ const {manifest,collection}=fixture();collection.records=collection.records.filter(r=>!(r.system==='comparator'&&r.request_id==='q0'));
+ const b=pack(manifest,collection),r=score(b,allPass(b));
+ assert.equal(r.quality_by_lamp[1].numerator,100);assert.equal(r.source_mask_ready,false);assert.equal(r.quality_target_met,false);
 });
