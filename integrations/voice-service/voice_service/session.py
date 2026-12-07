@@ -105,6 +105,9 @@ def strip_markdown(text: str) -> str:
     return re.sub(r"\s+", " ", t).strip()
 
 
+NOT_YET = re.compile(
+    r"\b(don'?t|do not|no need to)\s+(set|start|do|make|turn|call|add)\b[^.?!]{0,30}\byet\b|\bnot yet\b|\bask me first\b|\bwait (until|till) I\b"
+    r"|\b(đừng|chưa)\b[^.?!]{0,30}\bvội\b|\bhỏi (mình|tôi|tớ|anh|chị|em) trước\b|\bchưa cần\b", re.IGNORECASE)
 RULE_RUN = 5     # words in a row shared with the rules that make a clause a read-back
 
 
@@ -144,6 +147,7 @@ CLAIM_TIMER = re.compile(
 META_LINE = re.compile(r"^\W*(the user|the person|user)\b|\bI should (now )?(set|call|use|confirm|search|check)\b"
                        r"|^\W*I should\b|\bno tools? (are |is )?(needed|required)\b"
                        r"|^\W*(looking at|based on|according to|from) (the|our|this) (conversation|history|context|system)"
+                       r"|\b(earlier )?in (the|this|our) conversation\b|^\W*I need to (keep|stay|be|follow|stick|remember|answer)\b"
                        r"|\b(set_timer|memory_search|get_time|tool call)\b", re.IGNORECASE)
 
 
@@ -1080,11 +1084,13 @@ class Session:
                     words = "\n".join(self.pending_notes) + "\n" + words
                     self.pending_notes = []
                 now = datetime.datetime.now(ZoneInfo(self.tz))
-                # The server clock in the person's zone, on every turn.
-                clock = f"{now:%A} {now.day} {now:%B}, {now:%H:%M} ({self.tz})"
+                # The server clock in the person's zone, on every turn. Social turns get the day only: with the
+                # hour, every "ok" at night came back as "It's getting late".
+                day = f"{now:%A} {now.day} {now:%B}"
+                clock = f"{day}, {now:%H:%M} ({self.tz})"
                 small = r.info.get("memory") == "small_talk"
                 user = prompt.user_message(words, facts, small, clock)
-                note = prompt.turn_note(words, small, clock)
+                note = prompt.turn_note(words, small, day)
             else:
                 user = {"role": "user", "content": r.words}
                 note = None
@@ -1130,6 +1136,13 @@ class Session:
     async def _rounds(self, r: Reply, msgs: list, clause_q) -> tuple[bool, bool]:  # noqa: C901
         spoke = acted = False
         said = ""                         # text sent to TTS so far, all rounds
+        # "Don't set it yet", "ask me first", "đừng hẹn vội": the timer tool is not offered this turn, so a told-not-yet
+        # always wins (the model set it anyway on 3 of 25 first turns).
+        tools = self.tools
+        if NOT_YET.search(r.words or ""):
+            tools = [t for t in self.tools if t.get("function", {}).get("name") != "set_timer"]
+            if len(tools) != len(self.tools):
+                r.info["not_yet"] = True
         split = ClauseSplitter(self.b.first_clause_words)
         hold: list[str] = []              # clauses held back: they claim a timer the model has not set
 
@@ -1147,7 +1160,8 @@ class Session:
                 # spoken.
                 r.info["meta_dropped"] = r.info.get("meta_dropped", 0) + 1
                 return
-            if not hold and "set_timer" in self.tool_names and "set_timer" not in (r.info.get("tools") or []) \
+            if not hold and "set_timer" in self.tool_names and not r.info.get("not_yet") \
+                    and "set_timer" not in (r.info.get("tools") or []) \
                     and claims_timer(c):
                 r.info["claim_held"] = True
             if r.info.get("claim_held") and "set_timer" not in (r.info.get("tools") or []):
@@ -1166,7 +1180,7 @@ class Session:
             passed = []
             finish = None
             r.mark("llm_request")
-            async for kind, v in self.srv.llm.stream(msgs, tools=self.tools, max_tokens=self.cfg.llm.max_tokens,
+            async for kind, v in self.srv.llm.stream(msgs, tools=tools, max_tokens=self.cfg.llm.max_tokens,
                                                      temperature=self.cfg.llm.temperature,
                                                      tool_choice="none" if final else None):
                 if kind == "content":
@@ -1215,7 +1229,7 @@ class Session:
                 # The words say a timer is set but no set_timer was called: call it now (one forced round, its
                 # arguments from the conversation), then speak the held words.
                 forced = {}
-                async for kind, v in self.srv.llm.stream(msgs, tools=self.tools, max_tokens=self.cfg.llm.max_tokens,
+                async for kind, v in self.srv.llm.stream(msgs, tools=tools, max_tokens=self.cfg.llm.max_tokens,
                                                          temperature=self.cfg.llm.temperature,
                                                          tool_choice={"type": "function",
                                                                       "function": {"name": "set_timer"}}):
@@ -1477,7 +1491,7 @@ class Session:
         info = {k: r.info[k] for k in ("speculative", "restarted", "why", "p_complete", "finalize_ms", "memory",
                                        "tools", "wait_cue", "barge_in", "empty_answer", "yields", "resumes",
                                        "cut_in_ms", "memory_ms", "prefetch_searches", "prefetch_running",
-                                       "prefetch_done_ms", "tool_markup_dropped", "no_answer_line", "capped") if k in r.info}
+                                       "prefetch_done_ms", "tool_markup_dropped", "no_answer_line", "capped", "not_yet") if k in r.info}
         await self.send("reply.end", reply_id=r.id, reason=reason, marks=r.marks, info=info)
         self.log_event({"event": "reply", "reply_id": r.id, "turn_id": r.turn_id, "kind": r.kind,
                         "reason": reason, "words": r.words[:300], "marks": r.marks, **r.info,

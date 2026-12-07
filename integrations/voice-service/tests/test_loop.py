@@ -827,6 +827,9 @@ class IdentityTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(META_LINE.search("No tools needed here."))
         self.assertTrue(META_LINE.search("Looking at the conversation history, I see that earlier I introduced myself."))
         self.assertFalse(META_LINE.search("From the window you can see the moon tonight."))
+        self.assertTrue(META_LINE.search("I already declined this earlier in the conversation."))
+        self.assertTrue(META_LINE.search("I need to keep my identity as Lamp while being warm about it."))
+        self.assertFalse(META_LINE.search("I need a minute."))
         self.assertFalse(META_LINE.search("Okay, Rachel it is. What do you need?"))
         self.assertFalse(META_LINE.search("You should try the soup."))
 
@@ -859,8 +862,33 @@ class IdentityTest(unittest.IsolatedAsyncioTestCase):
         now = datetime.datetime.now(ZoneInfo("Asia/Ho_Chi_Minh"))
         note = srv.llm.calls[0][-1]
         self.assertEqual(note["role"], "system")
-        self.assertIn(f"today: {now:%A} {now.day} {now:%B}, ", note["content"])
-        self.assertIn("(Asia/Ho_Chi_Minh)", note["content"])
+        self.assertTrue(note["content"].endswith(f"today: {now:%A} {now.day} {now:%B}"))   # the day, no hour
+
+    def test_not_yet_lines(self):
+        from voice_service.session import NOT_YET
+        self.assertTrue(NOT_YET.search("I'm boiling pasta. Ask me first whether I want a ten minute timer, don't set it yet."))
+        self.assertTrue(NOT_YET.search("Mình đang luộc mì. Hỏi mình trước có muốn hẹn giờ mười phút không, đừng hẹn vội."))
+        self.assertFalse(NOT_YET.search("Set a ten minute timer."))
+        self.assertFalse(NOT_YET.search("I don't know yet what to cook."))
+        self.assertFalse(NOT_YET.search("yes"))
+
+    async def test_told_not_yet_the_timer_is_not_offered(self):
+        srv, mem = make(["Want a ten minute timer?", "Done."])
+        ts = TestServer(srv.app())
+        await ts.start_server()
+        try:
+            async with aiohttp.ClientSession() as http, http.ws_connect(ts.make_url("/v1/voice")) as ws:
+                await ws.send_str(json.dumps(dict(START, tools=TOOLS + [{"type": "function", "function": {
+                    "name": "set_timer", "description": "Set a timer.", "parameters": {"type": "object", "properties": {
+                        "seconds": {"type": "integer"}}}}}])))
+                await ws.receive(timeout=5)
+                await ws.send_str(json.dumps({"type": "input.text", "text":
+                    "I'm boiling pasta. Ask me first whether I want a ten minute timer, don't set it yet."}))
+                out, _ = await collect(ws)
+        finally:
+            await ts.close()
+        self.assertTrue(out[-1]["info"].get("not_yet"))
+        self.assertNotIn("set_timer", [t["function"]["name"] for t in srv.llm.tools_seen[-1]])
 
     def test_done_timer_claims(self):
         from voice_service.session import claims_timer
