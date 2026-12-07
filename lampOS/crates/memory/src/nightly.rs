@@ -285,6 +285,9 @@ struct Source {
     /// A kept thing, or an item resting on one: the person asked the lamp
     /// to remember it.
     explicit: bool,
+    /// Said or kept as the person: no `speakers` row names anyone else (a
+    /// guest's line filed in their record is not theirs).
+    own: bool,
     /// An existing item's nightly kind and fields.
     item: Option<(String, Value)>,
 }
@@ -804,27 +807,56 @@ impl Apply<'_> {
             Ok(item) => item,
             Err(reason) => return Ok(Err(reason)),
         };
+        let mut item = item;
         if let Some(old) = item.supersedes
             && !self.current_of(tx, old, item.kind, item.at)?
         {
             return Ok(Err("supersede"));
         }
-        // Settle never lets words that were not asked to be kept change a
-        // health or money item.
         if self.settle
             && let Some(old) = item.supersedes
-            && !self.explicit(&item.cites)
         {
-            let text: String = tx.query_row(
-                "SELECT text FROM entries WHERE person=? AND id=?",
+            let (kept, text): (bool, String) = tx.query_row(
+                "SELECT kind='kept',text FROM entries WHERE person=? AND id=?",
                 params![self.person.as_str(), old],
-                |r| r.get(0),
+                |r| Ok((r.get(0)?, r.get(1)?)),
             )?;
-            if private(&text) {
-                return Ok(Err("private_kind"));
+            match self.may_change(kept, &text, &item) {
+                Err(reason) => return Ok(Err(reason)),
+                // Falls back to add: the old row stays as it is.
+                Ok(false) => {
+                    item.supersedes = None;
+                    item.retire = false;
+                }
+                Ok(true) => {}
             }
         }
         Ok(Ok(item))
+    }
+
+    /// Settle's one check on changing an old row (#9682): a health or
+    /// money row only from words the person asked to keep (`private_kind`);
+    /// a kept thing (the person asked to keep it) never retired, and
+    /// updated only from the person's own records of this job ([`Self::own`]).
+    /// False: the item is added and the old row stays.
+    fn may_change(&self, kept: bool, text: &str, item: &Item) -> std::result::Result<bool, Reason> {
+        if private(text) && !self.explicit(&item.cites) {
+            return Err("private_kind");
+        }
+        Ok(!kept || (!item.retire && self.own(&item.cites)))
+    }
+
+    /// Every cite is one of the job's records (not an existing item),
+    /// said or kept as the person ([`Source::own`]).
+    fn own(&self, ids: &[u64]) -> bool {
+        !ids.is_empty()
+            && ids.iter().all(|id| {
+                self.batch_ids.contains(id)
+                    && self
+                        .sources
+                        .get(id)
+                        .is_some_and(|source| source.item.is_none() && source.own)
+            })
     }
 }
 
@@ -1123,7 +1155,7 @@ impl Days {
         for id in batch_ids.iter().chain(&existing_ids) {
             let found = tx
                 .query_row(
-                    "SELECT e.rid,e.kind,e.at_unix_ms,e.day,e.heard,e.said,e.text,n.kind,n.detail,(e.kind='kept' OR EXISTS (SELECT 1 FROM sources s JOIN entries p ON p.rid=s.parent WHERE s.child=e.rid AND p.kind='kept')) FROM entries e LEFT JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.id=?2 AND e.active=1",
+                    "SELECT e.rid,e.kind,e.at_unix_ms,e.day,e.heard,e.said,e.text,n.kind,n.detail,(e.kind='kept' OR EXISTS (SELECT 1 FROM sources s JOIN entries p ON p.rid=s.parent WHERE s.child=e.rid AND p.kind='kept')),NOT EXISTS (SELECT 1 FROM speakers p WHERE p.rid=e.rid AND p.speaker!=?1) FROM entries e LEFT JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.id=?2 AND e.active=1",
                     params![person.as_str(), id],
                     |r| {
                         let kind: Option<String> = r.get(7)?;
@@ -1137,6 +1169,7 @@ impl Days {
                             said: r.get(5)?,
                             text: r.get(6)?,
                             explicit: r.get(9)?,
+                            own: r.get(10)?,
                             item: kind.map(|kind| {
                                 (
                                     kind,
@@ -2744,6 +2777,49 @@ mod tests {
         assert_eq!(got["reasons"]["supersede"], 1, "{got}");
         assert_eq!(got["accepted"]["fact"], 1, "{got}");
         assert_eq!(s.active(old), Some(true));
+    }
+
+    #[test]
+    fn settle_never_retires_a_kept_thing_and_updates_one_only_from_the_persons_own_words() {
+        let mut s = Scratch::new("settle-kept");
+        let (old, said) = apprentices(&mut s);
+        // A guest's line filed in Mai's record: not hers.
+        let overheard = s.say(NOW - DAY_MS + 1, "Your apprentice is Lan now.", "Okay.");
+        s.1.db
+            .execute(
+                "INSERT INTO speakers(rid,speaker) SELECT rid,'guest' FROM entries WHERE person=? AND id=?",
+                params![MAI, overheard],
+            )
+            .unwrap();
+        let input = settle_prepare(&mut s, NOW - DAY_MS, NOW, true);
+        let got = settle_apply(
+            &mut s,
+            &input,
+            json!({"facts":[
+                {"kind":"work","claim":"Apprentice is Lan now.","cites":[overheard],"settle":"update","supersedes":old},
+                {"kind":"work","claim":"Apprentice is Minh, not Hoa.","cites":[said],"settle":"retire","supersedes":old}
+            ]}),
+            true,
+            NOW + 10,
+        );
+        // Both fall back to add: the kept thing stays.
+        assert_eq!(got["accepted"]["fact"], 2, "{got}");
+        assert_eq!(got["reasons"].get("retire"), None, "{got}");
+        assert_eq!(s.active(old), Some(true));
+        // Mai's own line updates it.
+        let mut s = Scratch::new("settle-kept-own");
+        let (old, said) = apprentices(&mut s);
+        let input = settle_prepare(&mut s, NOW - DAY_MS, NOW, true);
+        let got = settle_apply(
+            &mut s,
+            &input,
+            json!({"facts":[{"kind":"work","claim":"New apprentice is Minh.","cites":[said],
+                "settle":"update","supersedes":old}]}),
+            true,
+            NOW + 10,
+        );
+        assert_eq!(got["accepted"]["fact"], 1, "{got}");
+        assert_eq!(s.active(old), Some(false));
     }
 
     #[test]
