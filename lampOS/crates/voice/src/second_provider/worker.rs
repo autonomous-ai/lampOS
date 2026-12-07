@@ -1971,13 +1971,38 @@ pub(crate) fn look_tool() -> lamp_gemini::Tool {
     look_tool_with(crate::look_told::told_on())
 }
 
-/// [`look_tool`], with its arguments when `told`.
+/// [`look_tool`], with its arguments when `told`; its description names
+/// questions about a thing in view with `LAMP_LOOK_ASKED_ABOUT`
+/// ([`look_description`]).
 pub(crate) fn look_tool_with(told: bool) -> lamp_gemini::Tool {
     lamp_gemini::Tool {
         name: crate::second_provider::LOOK_CALL.into(),
-        description: "Look with your eye at what is in front of you: when someone asks what you see, shows you something, or asks how they or something looks. Call it instead of answering; you will then be shown what you see, and answer from that. Never for looking something up on the web. It never moves your head.".into(),
+        description: look_description(crate::look_told::about_on()).into(),
         parameters: told.then(crate::look_told::parameters),
         silent: false,
+    }
+}
+
+/// The look's description as it was: what they see, something shown, how
+/// something looks.
+pub(crate) const LOOK_DESCRIPTION: &str = "Look with your eye at what is in front of you: when someone asks what you see, shows you something, or asks how they or something looks. Call it instead of answering; you will then be shown what you see, and answer from that. Never for looking something up on the web. It never moves your head.";
+
+/// With `LAMP_LOOK_ASKED_ABOUT` (`about`), the look's description also names
+/// a question about a thing in view that only seeing it answers. On
+/// lamp-6baf (7 Dec, the look set's run) 2 of 11 colour and count questions
+/// looked, against 11 of 12 on 4 Dec: "I can't tell the colour of something
+/// I haven't looked at". Run offline on the set's 100 questions through the
+/// route's model, 3 times each: looks for colour and count questions went
+/// from 73 % to 98 %, reading from 76 % to 89 %, all 87 look questions from
+/// 90 % to 98 %, and the 13 that need no look stayed at 0 %.
+pub(crate) const LOOK_DESCRIPTION_ASKED_ABOUT: &str = "Look with your eye at what is in front of you: when someone asks what you see, shows you something, asks how they or something looks, or asks about something in front of you that only seeing it can answer, such as what it is, what colour it is, how many there are, what it says or what it costs. Call it instead of answering; you will then be shown what you see, and answer from that. Never for looking something up on the web. It never moves your head.";
+
+/// The look's description, [`LOOK_DESCRIPTION_ASKED_ABOUT`] when `about`.
+pub(crate) fn look_description(about: bool) -> &'static str {
+    if about {
+        LOOK_DESCRIPTION_ASKED_ABOUT
+    } else {
+        LOOK_DESCRIPTION
     }
 }
 

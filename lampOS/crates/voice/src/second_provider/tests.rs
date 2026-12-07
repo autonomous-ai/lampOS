@@ -10494,6 +10494,31 @@ fn a_looks_scope_and_hits_follow_the_asker_held_ones_get_none() {
     assert!(told["properties"]["told"].is_object());
 }
 
+/// `LAMP_LOOK_ASKED_ABOUT` (the look set's run on lamp-6baf, 7 Dec: 2 of 11
+/// colour and count questions looked): with the switch the look's
+/// description also names a question about a thing in view; off, it is
+/// the description as it was, word for word.
+#[test]
+fn the_look_asked_about_names_questions_about_a_thing_in_view() {
+    assert_eq!(
+        super::worker::look_description(false),
+        super::worker::LOOK_DESCRIPTION
+    );
+    let about = super::worker::look_description(true);
+    for words in [
+        "Look with your eye at what is in front of you",
+        "what colour it is",
+        "how many there are",
+        "what it says",
+        "what it costs",
+        "Never for looking something up on the web",
+        "never moves your head",
+    ] {
+        assert!(about.contains(words), "{words}: {about}");
+    }
+    assert_eq!(crate::look_told::ABOUT_ENVIRONMENT, "LAMP_LOOK_ASKED_ABOUT");
+}
+
 /// A skill's answer's note for its picture: the words after "When the
 /// picture comes:", bounded and cut at a character's end; none without them.
 #[test]
