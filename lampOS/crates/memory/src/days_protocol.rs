@@ -152,6 +152,12 @@ enum Extra {
         /// Absent, as before; an older memory refuses the field.
         #[serde(default)]
         rich: bool,
+        /// The voice's `LAMP_MEMORY_NOTE_HABITS` (#9425, off unless set): a
+        /// known person's own note also holds their habits, `"habits"`
+        /// (`Days::session_open_habits`). Absent, as before; an older
+        /// memory refuses the field.
+        #[serde(default)]
+        habits: bool,
     },
     /// Legacy unfenced role set, retained only for an explicit refusal.
     RoleSet {
@@ -1050,6 +1056,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             strength,
             role,
             rich,
+            habits,
         } => {
             let person = one(person)?;
             let asked = match max_bytes {
@@ -1058,7 +1065,8 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 None => crate::days::NOTE_BYTES,
             };
             let cap = crate::days::note_cap(&person, asked, rich);
-            let snapshot = store.session_open_rich(&person, &session, cap, profile, rich)?;
+            let snapshot =
+                store.session_open_habits(&person, &session, cap, profile, rich, habits)?;
             let mut answer = if strength {
                 let snapshot = serde_json::to_value(&snapshot).expect("a note is JSON values only");
                 json!({"ok":true,"snapshot":labelled_note(snapshot, cap)})

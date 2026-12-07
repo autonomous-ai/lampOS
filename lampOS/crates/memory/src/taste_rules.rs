@@ -371,6 +371,14 @@ fn sensitive(words: &[&str]) -> bool {
     })
 }
 
+/// [`sensitive`] of a whole text, split as a heard sentence is: whether
+/// it names health, money or another person (a session note's habits,
+/// `Days::note_habits`, #9425).
+pub(crate) fn sensitive_text(text: &str) -> bool {
+    let words = split(text, true);
+    sensitive(&words.iter().map(String::as_str).collect::<Vec<_>>())
+}
+
 /// Whether the object, as heard, holds a capitalised word other than the
 /// person's own "I": a name ("I can't stand Tom", "tôi ghét Lan"). The
 /// caller leaves out the sentence's first word, capitalised as heard. A
