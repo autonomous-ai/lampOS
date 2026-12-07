@@ -4,6 +4,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import threading
+import time
 
 import pytest
 
@@ -118,6 +119,7 @@ def test_hello_takes_no_earlier_nods_end_for_its_own(bridge):
     def mood(request):
         bridge.emit("body/gesture", {"name": "nod", "state": "over"})  # the end of a nod already playing
         bridge.emit("body/gesture", {"name": "nod", "state": "dropped", "why": "a hand holds it"})
+        time.sleep(0.3)  # the drop is told before the call is answered, as it can be (macOS CI, 7 Dec)
         return {"sent": True}
 
     bridge.add_service("body/mood", mood)

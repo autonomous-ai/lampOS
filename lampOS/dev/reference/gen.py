@@ -62,7 +62,17 @@ EXAMPLES = HERE / "examples.json"
 # The test that reads every example back as its Rust type in CI, made with
 # the pages (a path from this folder).
 TEST = "../bridge/tests/reference_examples.rs"
-OUTPUTS = ("topics.md", "services.md", "README.md", TEST)
+# The same names for programs: what the library knows of each (`lamp.catalog`),
+# and `lamp.api`'s one entry a name. What stays on the lamp is in neither: the
+# library is built into every lamp's bridge, and no client is told of those.
+CATALOG = "../python/src/lamp/catalog.json"
+API = "../python/src/lamp/api.py"
+# The same for JavaScript (dev/js): the catalog as it is, `api.js`'s entries and
+# `api.d.ts`, each topic's message typed from the Rust model the pages read.
+JS_CATALOG = "../js/src/catalog.json"
+JS_API = "../js/src/api.js"
+JS_TYPES = "../js/src/api.d.ts"
+OUTPUTS = ("topics.md", "services.md", "README.md", TEST, CATALOG, API, JS_CATALOG, JS_API, JS_TYPES)
 
 
 class SourceChanged(Exception):
@@ -1508,6 +1518,8 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
     for noted in [*OFF_ON_PRODUCT, *RATE_NOTES, *TOPIC_NOTES]:
         need(noted in topics, f"{noted}, noted in gen.py, is no topic of the lamp's now")
     page = Page(rust)
+    types = TsTypes(rust)
+    catalog: dict[str, dict] = {"topics": {}, "services": {}}
     grouped: dict[str, list[str]] = {}
     for topic in topics:
         grouped.setdefault(group_of(topic), []).append(topic)
@@ -1607,8 +1619,12 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
             if publishers or readers:
                 lines += ["", f"- **Published by:** {publishers or 'not said in docs/bus.md'}",
                           f"- **Listened to by:** {readers or 'not said in docs/bus.md'}"]
+            fields: list[dict] = []
             if struct:
-                lines += ["", f"Fields of `{rust_name}` (`{struct.file}`):", ""] + page.fields_table(struct)
+                table = page.fields_table(struct)
+                lines += ["", f"Fields of `{rust_name}` (`{struct.file}`):", ""] + table
+                fields = [dict(zip(("name", "type", "unit", "meaning"), (plain(cell).strip("`") for cell in cells(row))))
+                          for row in table[2:]]
             elif isinstance(obj, Enum) and obj.tagged:
                 lines += ["", page.tagged_text(obj)]
             elif isinstance(obj, Enum):
@@ -1637,6 +1653,20 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
                     made_up = {"audio": made_up, "pcm_b64": "AAA="}
                 lines += ["", "Example values (made up from the type, not from a lamp):", "", "```json",
                           json.dumps(made_up, indent=2, ensure_ascii=False), "```"]
+            if topic not in STAYS_HOME:
+                example = None
+                if s and s.get("example") is not None and real_kept(topic):
+                    example = s["example"]
+                elif topic != "camera/jpeg" and obj:
+                    example = page.example(obj.name, module=obj.module)
+                    if sound:
+                        example = {"audio": example, "pcm_b64": "AAA="}
+                catalog["topics"][topic] = {
+                    "group": group, "type": type_name, "kind": kind,
+                    "summary": plain(first_sentence(TOPIC_NOTES.get(topic) or meaning or "")),
+                    "fields": fields, "example": example,
+                }
+                types.topics[topic] = types.of_topic(topic, obj, sound)
     if page.shared:
         lines += ["", "## Shared types", "", "Types the fields above point to, with their own fields."]
         done: set[str] = set()
@@ -1661,11 +1691,21 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
                         lines += ["| Value | Meaning |", "|---|---|"] + [f"| `{v}` | {first_sentence(doc) or '—'} |" for v, doc in shared.values]
     topics_md = "\n".join(lines) + "\n"
     check_examples(page.checks)
+    services_md = render_services(services, catalog["services"])  # fills the catalog's services
+    catalog_json = json.dumps(
+        {**catalog, "stays_on_the_lamp": len([t for t in topics if t in STAYS_HOME])},
+        ensure_ascii=False, separators=(",", ":"), sort_keys=True,
+    ) + "\n"
     return {
         "topics.md": topics_md,
-        "services.md": render_services(services),
+        "services.md": services_md,
         "README.md": render_readme(examples, len(topics), services),
         TEST: reference_test(page.checks),
+        CATALOG: catalog_json,
+        API: render_api(catalog),
+        JS_CATALOG: catalog_json,
+        JS_API: render_api_js(catalog),
+        JS_TYPES: types.render(catalog),
     }
 
 
@@ -1891,7 +1931,7 @@ SERVICES = {
 }
 
 
-def render_services(services: dict) -> str:
+def render_services(services: dict, catalog: dict) -> str:
     names = services["names"]
     need(set(names) == set(SERVICES), "the bridge's services are not the ones gen.py describes: "
          f"only in the bridge {sorted(set(names) - set(SERVICES))}, only in gen.py {sorted(set(SERVICES) - set(names))}")
@@ -1977,7 +2017,204 @@ def render_services(services: dict) -> str:
             again, answer = spec["also"]
             lines += [f"lamp.call({json.dumps(name)}, {python_literal(again)})", f"# -> {python_literal(answer)}"]
         lines.append("```")
+        catalog[name] = {
+            "summary": plain(first_sentence(fmt(spec["does"]))),
+            "request": [{"name": f, "type": t, "meaning": plain(fmt(m))} for f, t, m in spec["request"]],
+            "response": plain(fmt(spec["response"])),
+            "example": {"request": request, "response": response},
+        }
+        if name == "memory/call":
+            catalog[name]["refused"] = fill["memory_closed"]
     return "\n".join(lines) + "\n"
+
+
+def api_name(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
+
+
+def render_api(catalog: dict) -> str:
+    lines = [
+        '"""Every topic and service by name, for an editor to complete: `lamp.api`.',
+        "",
+        "    import lamp, lamp.api",
+        '    with lamp.connect("lamp-xxxx.local"):',
+        "        print(lamp.api.topics.room_presence.latest())",
+        '        print(lamp.api.services.voice_say.call({"text": "Hello"}))',
+        "",
+        "Made by `dev/reference/gen.py` from the same sources as the reference; do not edit by hand.",
+        '"""',
+        "",
+        "from ._names import Service, Topic",
+    ]
+    for kind, made in (("topics", "Topic"), ("services", "Service")):
+        names = sorted(catalog[kind])
+        need(len({api_name(n) for n in names}) == len(names), f"two {kind} have one name in lamp.api")
+        lines += ["", "", f"class {kind}:"]
+        for name in names:
+            said = catalog[kind][name]["summary"].replace("\\", "").replace('"', "'") or name
+            lines += [f"    {api_name(name)} = {made}({json.dumps(name)})", f'    """{said}"""']
+    return "\n".join(lines) + "\n"
+
+
+def js_doc(text: str, indent: str = "  ") -> str:
+    """`text` as a JSDoc comment on one line."""
+    return f"{indent}/** {text.replace('*/', '* /')} */"
+
+
+def render_api_js(catalog: dict) -> str:
+    lines = [
+        "// Every topic and service by name, for an editor to complete: lampos-kit's `api`.",
+        "//",
+        '//   import * as lamp from "lampos-kit";',
+        '//   await lamp.connect("lamp-xxxx.local");',
+        "//   console.log(await lamp.api.topics.room_presence.latest());",
+        '//   console.log(await lamp.api.services.voice_say.call({ text: "Hello" }));',
+        "//",
+        "// Made by dev/reference/gen.py from the same sources as the reference; do not edit by hand.",
+        "",
+        'import { Service, Topic } from "./names.js";',
+    ]
+    for kind, made in (("topics", "Topic"), ("services", "Service")):
+        names = sorted(catalog[kind])
+        need(len({api_name(n) for n in names}) == len(names), f"two {kind} have one name in api.js")
+        lines += ["", f"export const {kind} = Object.freeze({{"]
+        for name in names:
+            lines += [js_doc(catalog[kind][name]["summary"] or name), f"  {api_name(name)}: new {made}({json.dumps(name)}),"]
+        lines.append("});")
+    return "\n".join(lines) + "\n"
+
+
+# A services request field's type, as services.md says it, in TypeScript. A type
+# not here is `unknown`: never guessed.
+PROSE_TS = {
+    "string": "string", "boolean": "boolean", "integer": "number", "number": "number",
+    "object": "Record<string, unknown>", "string or null": "string | null", "array": "unknown[]",
+}
+
+
+class TsTypes:
+    """`api.d.ts`: each topic's message in TypeScript, from the Rust model topics.md's tables come
+    from (never their words), its shared types declared once; each service's request from its
+    fields and its answer loosely from its example, which may be an excerpt."""
+
+    def __init__(self, rust: Rust) -> None:
+        self.rust = rust
+        self.named: dict[str, tuple[str, str] | None] = {}  # name -> (doc, declaration)
+        self.topics: dict[str, str] = {}
+
+    def ident(self, obj: Struct | Enum) -> str:
+        return re.sub(r"\W+", "_", self.rust.key_of(obj))
+
+    @staticmethod
+    def key(name: str) -> str:
+        return name if re.fullmatch(r"[A-Za-z_$][\w$]*", name) else json.dumps(name)
+
+    def ts(self, rust_type: str, module: str = "") -> str:
+        t = rust_type.replace(" ", "")
+        m = re.fullmatch(r"Option<(.+)>", t)
+        if m:
+            return f"{self.ts(m.group(1), module)} | null"
+        m = re.fullmatch(r"(?:Box|Arc|Rc|Cow<'static,)<(.+)>", t) or re.fullmatch(r"Cow<'\w+,(.+)>", t)
+        if m:
+            return self.ts(m.group(1), module)
+        m = re.fullmatch(r"(?:Vec|VecDeque|BTreeSet|HashSet)<(.+)>", t) or re.fullmatch(r"\[(.+);\w+\]", t)
+        if m:
+            return f"Array<{self.ts(m.group(1), module)}>"
+        m = re.fullmatch(r"(?:BTreeMap|HashMap)<([^,]+),(.+)>", t)
+        if m:
+            return f"Record<string, {self.ts(m.group(2), module)}>"
+        if t.startswith("(") and t.endswith(")"):
+            return "[" + ", ".join(self.ts(p, module) for p in split_top(t[1:-1])) + "]"
+        base = t.split("::")[-1]
+        if base in ("String", "str", "&str", "&'staticstr", "PathBuf", "Uuid"):
+            return "string"
+        if base == "bool":
+            return "boolean"
+        if base in ("f32", "f64") or re.fullmatch(r"[iu](8|16|32|64|128|size)", base):
+            return "number"
+        if base == "Value":
+            return "unknown"
+        if base == "Map<String,Value>":
+            return "Record<string, unknown>"
+        found = self.rust.find(base, module)
+        return self.declare(found) if found is not None else "unknown"
+
+    def object(self, fields: list[Field], module: str) -> str:
+        """An object type of `fields`; a flattened field's own type joined to it."""
+        own = [f"{self.key(f.name)}{'?' if f.optional else ''}: {self.ts(f.rust, module)}"
+               for f in fields if not f.name.startswith("(")]
+        flat = [self.ts(f.rust, module) for f in fields if f.name.startswith("(")]
+        return " & ".join([("{ " + "; ".join(own) + " }") if own else "{}"] + flat)
+
+    def declare(self, obj: Struct | Enum) -> str:
+        name = self.ident(obj)
+        if name in self.named:
+            return name
+        self.named[name] = None  # a type that holds itself names itself
+        if isinstance(obj, Struct):
+            body = self.ts(obj.tuple_of, obj.module) if obj.tuple_of is not None else self.object(obj.fields, obj.module)
+        elif obj.tagged:
+            body = " | ".join(
+                f"{{ {self.key(obj.tagged)}: {json.dumps(v)} }}"
+                + ("" if not obj.variants.get(v) else f" & {self.object(obj.variants[v], obj.module)}")
+                for v, _ in obj.values) or "Record<string, unknown>"
+        else:
+            body = " | ".join(
+                json.dumps(v) if v not in obj.variants else f"{{ {self.key(v)}: {self.object(obj.variants[v], obj.module)} }}"
+                for v, _ in obj.values) or "string"
+        doc = first_sentence(obj.doc)
+        # A doc that names another robot framework is left out (PLAIN_WORDS puts the pages' own
+        # words plainly; these comments are only here), never the type.
+        self.named[name] = ("" if FRAMEWORK.search(doc) else doc, f"export type {name} = {body};")
+        return name
+
+    def of_topic(self, topic: str, obj: Struct | Enum | None, sound: bool) -> str:
+        if topic == "camera/jpeg":
+            return "{ timestamp: { sec: number; nsec: number }; frame_id: string; data: string; format: string }"
+        if obj is None:
+            return "unknown"
+        return f"{{ audio: {self.declare(obj)}; pcm_b64: string }}" if sound else self.declare(obj)
+
+    @staticmethod
+    def loose(value: object) -> str:
+        """An answer's type from its example: its keys, each optional, and any other key."""
+        if isinstance(value, dict):
+            kinds = {bool: "boolean", int: "number", float: "number", str: "string", list: "unknown[]", dict: "Record<string, unknown>"}
+            own = [f"{TsTypes.key(k)}?: {kinds.get(type(v), 'unknown')}" for k, v in value.items()]
+            return "{ " + "; ".join(own + ["[key: string]: unknown"]) + " }"
+        return "unknown"
+
+    def render(self, catalog: dict) -> str:
+        lines = [
+            "// The types of lampos-kit's `api`: each topic's message as the lamp's Rust types have it, each",
+            "// service's request and (loosely: an example may be an excerpt) its answer.",
+            "// Made by dev/reference/gen.py from the same sources as the reference; do not edit by hand.",
+            "",
+            'import type { Service, Topic } from "./names.js";',
+            "",
+            "export declare const topics: {",
+        ]
+        for name in sorted(catalog["topics"]):
+            lines += [js_doc(catalog["topics"][name]["summary"] or name),
+                      f"  readonly {api_name(name)}: Topic<{json.dumps(name)}, {self.topics.get(name, 'unknown')}>;"]
+        lines += ["};", "", "export declare const services: {"]
+        for name in sorted(catalog["services"]):
+            spec = catalog["services"][name]
+            fields = [f for f in spec["request"] if f["name"] != "…"]
+            request = "{ " + "; ".join(
+                [f"{self.key(f['name'])}?: {PROSE_TS.get(f['type'], 'unknown')}" for f in fields]
+                + (["[key: string]: unknown"] if len(fields) < len(spec["request"]) else [])) + " }"
+            if request == "{  }":
+                request = "Record<string, never>"
+            lines += [js_doc(spec["summary"] or name),
+                      f"  readonly {api_name(name)}: Service<{json.dumps(name)}, {request}, {self.loose(spec['example']['response'])}>;"]
+        lines.append("};")
+        for name in sorted(self.named):
+            declared = self.named[name]
+            need(declared is not None, f"api.d.ts: {name} was named and never declared")
+            doc, text = declared
+            lines += [""] + ([js_doc(doc, "")] if doc else []) + [text]
+        return "\n".join(lines) + "\n"
 
 
 def python_literal(value: object) -> str:

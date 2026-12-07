@@ -109,15 +109,31 @@ def test_the_prefix_is_read_as_linux_and_a_mac_say_it(monkeypatch):
     assert cli._own_prefix("198.51.101.8") == 24
 
 
-def test_looking_finds_a_bridge_and_passes_over_what_is_not_one(monkeypatch):
-    with socket.socket() as other, closing(lamp_bridge()) as bridge:
-        # Something else on the same port at another address: it takes connections and says nothing.
-        other.bind(("127.0.0.2", bridge.port))
-        other.listen()
-        monkeypatch.setattr(cli, "_own_address", lambda: "192.0.2.42")
-        monkeypatch.setattr(cli, "_neighbours", lambda own: ["127.0.0.2", "127.0.0.1", "127.0.0.3"])
-        monkeypatch.setattr(cli, "_lamp_name", lambda address: address)
-        assert cli._lamps_here(bridge.port) == [("127.0.0.1", "127.0.0.1")]
+def test_a_bridge_is_told_from_what_is_not_one(monkeypatch):
+    # All on 127.0.0.1, told apart by port: a Mac has no 127.0.0.2.
+    monkeypatch.setattr(cli, "_KNOCK_SECONDS", 0.5)
+    with socket.socket() as silent, socket.socket() as closed, closing(lamp_bridge()) as bridge:
+        silent.bind(("127.0.0.1", 0))
+        silent.listen()  # takes connections and says nothing: something else on that port
+        closed.bind(("127.0.0.1", 0))  # never listens: the connection is refused
+        assert cli._is_bridge("127.0.0.1", bridge.port)
+        assert not cli._is_bridge("127.0.0.1", silent.getsockname()[1])
+        assert not cli._is_bridge("127.0.0.1", closed.getsockname()[1])
+
+
+def test_looking_keeps_the_addresses_where_a_bridge_answers(monkeypatch):
+    asked = []
+
+    def is_bridge(address: str, port: int) -> bool:
+        asked.append((address, port))
+        return address == "192.0.2.7"
+
+    monkeypatch.setattr(cli, "_own_address", lambda: "192.0.2.42")
+    monkeypatch.setattr(cli, "_neighbours", lambda own: ["192.0.2.6", "192.0.2.7", "192.0.2.8"])
+    monkeypatch.setattr(cli, "_is_bridge", is_bridge)
+    monkeypatch.setattr(cli, "_lamp_name", lambda address: "lamp-1a2b.local")
+    assert cli._lamps_here() == [("lamp-1a2b.local", "192.0.2.7")]
+    assert sorted(asked) == [(f"192.0.2.{last}", 8765) for last in (6, 7, 8)]
 
 
 @pytest.mark.parametrize("says, taken", [(b"\x09lamp-1a2b\x05local\0", "lamp-1a2b.local"), (b"\x07printer\x05local\0", None)])

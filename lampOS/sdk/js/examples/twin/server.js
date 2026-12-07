@@ -41,7 +41,8 @@ import { createBridge } from './page-audio-bridge.js';
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const options = parse(process.argv.slice(2));
-const port = Number(options.port ?? 8737);
+// `--port 0`: a free port, read back once the server is bound and then used for every Host and Origin check and printed address.
+let port = Number(options.port ?? 8737);
 // `--reach-map PATH`: the page checks every goal for the arm and the head against this reach map (tools/reach, `query.py --export`;
 // examples/twin/reach-map-4ace.json is one) before it sends it. The page only: the lamp's own limits are unchanged. `--reach-shrink N`
 // takes N counts (default 48: the 3D grid overshot the exact march by 40 at the stand) off each end of what the map allows.
@@ -448,7 +449,7 @@ if (lanChoice?.error && options['lan-address'] !== undefined) {
   process.exit(2);
 }
 const lanIp = lanChoice?.address;
-const lanHost = lanIp ? `${lanIp}:${port}` : undefined;
+let lanHost; // set once the port is bound
 // --publish-on IP (a container's own address, with --no-key): the page is also served there, because Docker's `-p 127.0.0.1:N:N` reaches the container on that
 // address, not on its loopback. The Host and Origin checks stay the loopback ones (`localhost:N`, `127.0.0.1:N`: what the host's browser sends), so
 // the page is still this computer's only, and the key is still dropped only for it.
@@ -640,6 +641,8 @@ if (real) {
 server.keepAliveTimeout = IDLE_MS;
 server.headersTimeout = IDLE_MS + 5000;
 server.listen(port, '127.0.0.1', () => {
+  port = server.address().port;
+  lanHost = lanIp ? `${lanIp}:${port}` : undefined;
   console.log(`the twin: http://localhost:${port}/${keyless ? '' : `?t=${token}`}`);
   if (publishOn) {
     const published = createServer();
