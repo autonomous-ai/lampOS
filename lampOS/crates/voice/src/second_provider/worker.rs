@@ -5747,6 +5747,12 @@ pub fn serve(
         )));
         if let Ok(mut heeding) = heeding.lock() {
             heeding.telling_another_voice(another_voice.clone());
+            // A tap on the head counts as a call, as on Live (#9641).
+            if files.head_touch
+                && let Some(root) = files.bus_root.as_deref()
+            {
+                heeding.hearing_taps(root);
+            }
         }
         // The connected services ask whose voice a line is in
         // (`crate::services::VoiceAsk`): a read in full only in the
@@ -9108,9 +9114,9 @@ impl FacesHeld {
 /// to the lamp from close to it ([`crate::addressed`]): the room
 /// microphone's rise and the eyes' close faces turned to the lamp over the
 /// line's sound, judged once for each request and published on
-/// `attention/addressed`, as on the Live route. Not given: a tap on the
-/// head, so a line in a busy room that only that would let through on the
-/// Live route is held here. With `LAMP_SAME_VOICE_MODEL`, the line's voice
+/// `attention/addressed`, as on the Live route. With `--head-touch` and a
+/// bus, a tap on the head, taken from the bus as the Live worker takes it
+/// ([`Self::hearing_taps`], #9641). With `LAMP_SAME_VOICE_MODEL`, the line's voice
 /// against the conversation's, as on Live ([`Self::checking_the_voice`]).
 /// Each turn is judged as a session's first: this
 /// route keeps no session that has heard enough to be trusted.
@@ -9123,6 +9129,10 @@ pub(crate) struct Heeding {
     night: fn() -> bool,
     /// The bus, and the name's hearings on it since the last turn.
     bus: Option<(lamp_bus::Bus, lamp_bus::Subscriber)>,
+    /// With `--head-touch` and a bus ([`Self::hearing_taps`]): when the
+    /// head's taps were let go, taken from the bus while fresh and given to
+    /// the rule at the next verdict (#9641).
+    taps: Option<Arc<Mutex<Vec<u64>>>>,
     thread: Option<PathBuf>,
     /// The room microphone's rise over its quiet, by when it was sampled,
     /// with `--attention-near` or `--addressed`: the last [`LEVELS_KEPT_US`].
@@ -10795,6 +10805,7 @@ impl Heeding {
             strict,
             night: crate::local_time::night_here,
             bus,
+            taps: None,
             thread,
             levels: None,
             levels_looks: Arc::default(),
@@ -13203,6 +13214,43 @@ impl Heeding {
         self.hear_levels(root, false);
     }
 
+    /// `--head-touch`: take the head's taps from the bus at `root`, as the
+    /// Live worker does ([`crate::bus_out::TapsIn`]), on a thread of its own
+    /// looking every 20 ms: a tap is taken only while fresh (2 s), and the
+    /// line it calls is judged only after it has been heard (#9641).
+    pub(crate) fn hearing_taps(&mut self, root: &Path) {
+        if self.taps.is_some() {
+            return;
+        }
+        let mut taps_in = match crate::bus_out::TapsIn::on(root) {
+            Ok(taps_in) => taps_in,
+            Err(why) => {
+                eprintln!("lamp-voice second: the head's taps cannot be taken from the bus: {why}");
+                return;
+            }
+        };
+        let taps: Arc<Mutex<Vec<u64>>> = Arc::default();
+        // Weak: the thread ends once this `Heeding` is gone.
+        let kept = Arc::downgrade(&taps);
+        let started = std::thread::Builder::new()
+            .name("second-taps".into())
+            .spawn(move || {
+                loop {
+                    std::thread::sleep(Duration::from_millis(20));
+                    let Some(taps) = kept.upgrade() else { return };
+                    // Controls' clock, this machine's monotonic one.
+                    if let Some(tapped) = taps_in.newest(lamp_ipc::monotonic_us())
+                        && let Ok(mut taps) = taps.lock()
+                    {
+                        taps.push(tapped);
+                    }
+                }
+            });
+        if started.is_ok() {
+            self.taps = Some(taps);
+        }
+    }
+
     /// Sample the room microphone's rise over its quiet from now on, on a
     /// thread of its own: the turn's task cannot, since the line is judged
     /// only after it has been heard.
@@ -14041,7 +14089,20 @@ impl Heeding {
         mut signs: Signs,
     ) -> Option<&'static str> {
         self.said_over(request, (began_us, ended_us));
+        // The head's taps taken since the last verdict (#9641): one let go
+        // by the line's start is given before it, so its window
+        // (`attention::TAPPED_BEFORE_US`) is judged from that start; one
+        // after, once the line's end is known, so only one let go in its
+        // sound calls it, as a tap on Live while the line is in hand does.
+        let tapped = self
+            .taps
+            .as_ref()
+            .and_then(|taps| taps.lock().ok().map(|mut taps| std::mem::take(&mut *taps)))
+            .unwrap_or_default();
         let attention = &mut self.attention;
+        for &at in tapped.iter().filter(|&&at| at <= began_us) {
+            attention.head_tapped(at);
+        }
         // Woken by its name, and this line began in the wait for one: told
         // before its start is judged against the window (migrate-P2).
         if let Some(woke) = crate::attention::marked_woken_by_name(request) {
@@ -14094,6 +14155,9 @@ impl Heeding {
             self.asked_one = asked_person_said(likeness, signs.turned).then_some(request);
         }
         attention.ended(request, ended_us);
+        for &at in tapped.iter().filter(|&&at| at > began_us) {
+            attention.head_tapped(at);
+        }
         if self.cut_in == Some(request) {
             attention.ended_as_cut_in(request);
         }

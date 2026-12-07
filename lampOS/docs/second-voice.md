@@ -8283,7 +8283,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   look-for-things holds each look's pose that long) and before the person's next words; any
   other push changes nothing here.
 - **Live route only, so not on this route:**
-  the head tap for whom it answers, sight and camera facts, and
+  sight and camera facts, and
   `LAMP_MEMORY_RULES`, which reaches Gemini's worker only (`process.rs`).
 - **The air (`LAMP_AIR_FACTS=on`, #1712's map item 6):** as on the Live
   route (`crate::air_told`), `air/state` is read every 5 s on the bus
@@ -9805,10 +9805,16 @@ Reported by the builders:
   lamp-4ace it heard the lamp's own reply at 0.990 (#7994). The hearings are read as `LAMP_NAME_WORDLESS_BAR`'s are
   (`second_provider::wordless_call`), on, switch or not, whenever the
   worker has a bus. Tests in `second_provider/tests/short_sound_name.rs`.
-- **The rule for whom it answers, without one sign:** a tap on the head is
-  not given to it, so a line in a busy room that only that would let
-  through on the Live route is held here. Like the Live route, it does not
-  wait for the Policy's attention decision, which holds only actions.
+- **The rule for whom it answers, and the head's taps:** with
+  `--head-touch` (`LAMP_HEAD_TOUCH=on`) and a bus, a tap on the head is
+  given to it as on the Live route (#9641): a thread takes Controls' head
+  taps from `controls/touch` every 20 ms (`bus_out::TapsIn`, fresh for
+  2 s, none that stopped the lamp's speech), and each verdict is given the
+  taps taken since the last (`Heeding::hearing_taps`). A tap let go within
+  2 s before a line began (`attention::TAPPED_BEFORE_US`), or during its
+  sound, calls it, with `LAMP_SIMPLE_CALL` too. Like the Live route, it
+  does not wait for the Policy's attention decision, which holds only
+  actions.
 - **Said from close (`LAMP_ADDRESSED=on`, the worker's `--addressed`)** is
   judged on this route as on the Live route ([attention.md](attention.md#said-to-the-lamp-from-close-to-it-753)):
   the room microphone's rise over its quiet (`room/sound`) and the eyes'
