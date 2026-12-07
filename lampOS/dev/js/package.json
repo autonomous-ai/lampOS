@@ -1,0 +1,12 @@
+{
+  "name": "lampos-kit",
+  "version": "0.1.0",
+  "description": "Program a lampOS lamp from JavaScript through the kit's bridge (ws://<lamp>:8765), as the Python lamp library does",
+  "type": "module",
+  "license": "Apache-2.0",
+  "repository": { "type": "git", "url": "git+https://github.com/autonomous-ai/lampOS.git", "directory": "lampOS/dev/js" },
+  "engines": { "node": ">=22" },
+  "exports": { "./wire": "./src/wire.js" },
+  "files": ["src"],
+  "scripts": { "test": "node --test --test-timeout=60000 test/*.test.js" }
+}
