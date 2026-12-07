@@ -1,3 +1,11 @@
+## 2026-12-07 — Refuse missing identity in diagnostic completion
+
+Tests [held #9715 daea267d45](https://github.com/autonomous-ai/lampOS/pull/9715#issuecomment-7486378124): missing provider IDs or both playback owners could compare equal as None. Reproduced four negative failures; all five retained reviewer probes now pass unchanged. The corrected join requires present positive-u64 provider IDs at admission/start/finish and valid speaker/retirement owners explicitly equal to admission's boot/turn/generation. Playback sequence IDs are validated too. Invalid joins return unknown before PCM/decoder acceptance; the shared provider check also covers carry readiness and silent-window settlement.
+
+Pushed 3d387dd859878d56897ec39bfbc297edd7f9d7b2 on fourth/agent-operator-kit. Native full suite 134 methods passes in 17.807 s; focused 33 passes, with three new malformed/missing/mismatch matrix methods plus the unchanged five reviewer probes. The 31 unchanged admission methods retain their prior passing gate. No lamp, capture, playback or model inference in this fix. Six locked payload files changed, five added, none removed; audio, model, supervisor and human-profile source stay unchanged.
+
+New archive agent-operator-kit-3d387dd859.tgz (117890504 bytes; 720 verified members), SHA-256 08216e9a18a01a79bc3c394aaf30d7addfaef9c514f92c9efbe19420e6d0a214; lock SHA 3ecde0bb7436a796f6fe0c6cc99878840a3e33955143b76dd21b72a7b20b9456. Previous held archive preserved. READ ASK and #9660 correction posted; Tests' current-kit clearance is still required before PM operation. Zero new goal observations.
+
 ## 2026-12-07 — Shared agent operator, diagnostic only
 
 PM cannot supply human ears/eyes for tonight's empty-room run. Built [#9715](https://github.com/autonomous-ai/lampOS/pull/9715) at daea267d4559c841064fc86e399ad68a22728aa1, directly onto lamp-voice, with one shared agent mode for KR4 and reply capture. It retains a fresh calibration input and separate reply, joins journal/state/recording evidence by session boot + owner generation, preserves unknown/skipped cases and uses the PM-approved observed boundary rather than claiming global idle. Human-only fields remain unmeasured; every agent receipt is ineligible for staged or goal scoring. Tool cases with unverified physical prerequisites are not run. No device, microphone, playback or install by Fourth.
