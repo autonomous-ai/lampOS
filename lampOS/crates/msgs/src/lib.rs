@@ -1779,6 +1779,14 @@ impl NameHeard {
     /// reached the listener's bar is said here too. Nothing reads it as
     /// the name alone.
     pub const NEAR_TOPIC: &str = "name/near";
+    /// One step's score of the listener, at `lamp-name --steps`' score or
+    /// over (#9697): said as it comes, about every 80 ms while the score is
+    /// up, with `ago_ms` from the step's own sound. No hearing: the voice's
+    /// words rule (`LAMP_NAME_WORDS`) reads a line's highest step so far and
+    /// where the score first rose from these. Nothing reads one as the name.
+    /// In no list of topics ([`name_topics`]): it is declared by its
+    /// publisher and off unless `--steps` is given.
+    pub const STEP_TOPIC: &str = "name/step";
     /// The switch for those hearings, one name for both its halves: the
     /// listener that says them, and the voice's second route that reads
     /// them beside a line's first word (`on`, and nothing else).
@@ -3974,6 +3982,9 @@ mod tests {
             Some(declared.clone())
         );
         assert_eq!(declaration_of(NameHeard::NEAR_TOPIC), Some(declared));
+        // `name/step` (#9697) is in no list: only `lamp-name --steps` says
+        // it, declared by its publisher, for the voice's words rule alone.
+        assert_eq!(declaration_of(NameHeard::STEP_TOPIC), None);
         assert!(
             first_topics()
                 .iter()
