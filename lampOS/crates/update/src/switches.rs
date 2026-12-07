@@ -420,6 +420,21 @@ mod tests {
             eyes.lines()
                 .any(|line| line == "Environment=LAMP_PRESENCE_VOICE=addressed")
         );
+        // On in the product (#8964): the eyes' faces, mesh and print on the
+        // NPU, the same value in lamp-npu's unit, which loads only the
+        // models that value names.
+        let (_, npu) = crate::install::PRODUCT
+            .iter()
+            .find(|(name, _)| *name == "lamp-npu.service")
+            .unwrap();
+        assert_eq!(
+            environment(eyes).get("LAMP_EYES_NPU"),
+            Some("on,mesh,print")
+        );
+        assert_eq!(
+            environment(npu).get("LAMP_EYES_NPU"),
+            environment(eyes).get("LAMP_EYES_NPU")
+        );
         // On in the product: a made skill sent to the Store from the app.
         assert!(
             found.iter().any(|name| name == "LAMP_SKILLS_SHARE"),

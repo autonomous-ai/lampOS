@@ -706,12 +706,14 @@ picture's or more is the one reported: somebody at the lamp, not somebody
 across the room. With several people near, that is whoever is nearest the
 camera, and it can change from look to look.
 
-### YuNet on the NPU (`LAMP_EYES_NPU`, #8964, off unless set)
+### YuNet on the NPU (`LAMP_EYES_NPU`, #8964, off unless set; on in the product)
 
 The same detector can run on the lamp's NPU instead of the CPU. The CPU
 run (tract) takes about 57 ms a look on lamp-dbda; the NPU about 2 ms
 (lamp-6baf, 4 Dec, below). `LAMP_EYES_NPU` is `off` (unset, empty or `off`;
-anything else is off and said once in the journal), `shadow` or `on`:
+anything else is off and said once in the journal), `shadow` or `on`.
+The product sets `on,mesh,print` in both `lamp-eyes.service` and
+`lamp-npu.service` (since 8 Dec):
 
 - **off:** nothing of this runs. Each look runs the CPU detector alone,
   exactly as before (`lamp_eyes::npu::Npu::from_environment` is `None`, and
