@@ -8176,10 +8176,6 @@ fn reopen_boundaries(
         .collect()
 }
 
-/// The words of a plain "do not bring up" rule that are the asking, not
-/// the subject: never fence a kept thing by them ([`reopen_boundaries`]).
-// ponytail: English words only, as `says_no`; a rule in other words is
-// fenced by the note's words to the model alone, as before.
 /// The asking words of a "do not bring up" rule, as said or as an -ing
 /// ("Stop mentioning …", "Avoid bringing up …"; the Reviewer-lead's P3 on
 /// #9627), as [`content_words`] gives them.
@@ -8200,6 +8196,10 @@ const BRING_UP: &[&str] = &[
 /// bringing up …", "Quit talking about …".
 const STOP_DOING: &[&str] = &["stop", "avoid", "quit"];
 
+/// The words of a plain "do not bring up" rule that are the asking, not
+/// the subject: never fence a kept thing by them ([`reopen_boundaries`]).
+// ponytail: English words only, as `says_no`; a rule in other words is
+// fenced by the note's words to the model alone, as before.
 const NOT_A_SUBJECT: &[&str] = &[
     "bring", "mention", "raise", "talk", "talking", "discus", "unless", "ask", "anymore", "again",
     "ever", "yourself",

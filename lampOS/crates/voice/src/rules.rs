@@ -1059,7 +1059,10 @@ mod tests {
         let kept = rule(3, line["text"].as_str().unwrap());
         assert_eq!(kept.boundary.as_deref(), Some("their work"));
         assert_eq!(kept.text, "Do not bring up their work unless they ask.");
-        assert_eq!(beside(std::slice::from_ref(&kept), line), Beside::Already(3));
+        assert_eq!(
+            beside(std::slice::from_ref(&kept), line),
+            Beside::Already(3)
+        );
         let told = note(&[], Some(&[kept]));
         assert!(told.contains(BOUNDARY_RULE));
         assert!(!told.contains("[boundary"));
