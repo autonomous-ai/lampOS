@@ -96,12 +96,11 @@ def turn_note(words: str, small_talk: bool, today: str = "") -> dict | None:
 
 
 def user_message(words: str, facts, small_talk: bool = False, today: str = "") -> dict:
-    """The turn as the model sees it: today's date first (it is not in the cached prefix), then the facts or a
-    note, then the words."""
+    """The turn as the model sees it: the facts, the words, then today's date and time at the END of the turn."""
     if small_talk or social_note(words):
         return {"role": "user", "content": words}      # the words only: see turn_note
-    day = f"(Today is {today}.)\n" if today else ""
+    day = f"\n(Today is {today}.)" if today else ""
     if facts:
         known = "\n".join(f"- {f.text}" for f in facts)
-        return {"role": "user", "content": f"{day}(known facts about me:\n{known})\n{words}"}
-    return {"role": "user", "content": f"{day}{words}"}
+        return {"role": "user", "content": f"(known facts about me:\n{known})\n{words}{day}"}
+    return {"role": "user", "content": f"{words}{day}"}

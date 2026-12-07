@@ -84,7 +84,6 @@ def strip_tool_markup(buf: str, names=()) -> tuple[str, str, bool]:
     return cut_tool_markup(buf[:len(buf) - keep], names), buf[len(buf) - keep:], False
 
 
-ASKS_TIME = re.compile(r"\b(what time|the time|time is it|how late|mấy giờ|giờ là|bây giờ là)\b", re.IGNORECASE)
 _LIST = r"(?:[-*•]|\d{1,2}[.)])"
 
 
@@ -1081,12 +1080,10 @@ class Session:
                     words = "\n".join(self.pending_notes) + "\n" + words
                     self.pending_notes = []
                 now = datetime.datetime.now(ZoneInfo(self.tz))
-                # The server clock in the person's zone. The time of day goes only to social turns and to words
-                # that ask it: next to dated facts it made the model re-date them.
-                day = f"{now:%A} {now.day} {now:%B}"
-                clock = f"{day}, {now:%H:%M} ({self.tz})"
+                # The server clock in the person's zone, on every turn.
+                clock = f"{now:%A} {now.day} {now:%B}, {now:%H:%M} ({self.tz})"
                 small = r.info.get("memory") == "small_talk"
-                user = prompt.user_message(words, facts, small, clock if ASKS_TIME.search(words) else day)
+                user = prompt.user_message(words, facts, small, clock)
                 note = prompt.turn_note(words, small, clock)
             else:
                 user = {"role": "user", "content": r.words}

@@ -761,7 +761,7 @@ class DateTest(unittest.IsolatedAsyncioTestCase):
         if "winter tyres" in user:
             self.assertLess(user.index("landing page launch"), user.index("winter tyres"))
         self.assertRegex(user, r"\(said on (Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d+ \w+, evening\) Talked about the landing")
-        self.assertRegex(user, r"^\(Today is \w+day \d+ \w+\.\)")
+        self.assertRegex(user, r"\n\(Today is \w+day \d+ \w+, \d\d:\d\d \([\w/+-]+\)\.\)$")
         self.assertEqual(out[-1]["info"].get("memory"), "searched")
 
     async def test_memory_search_with_a_time_reads_by_date(self):
@@ -861,13 +861,6 @@ class IdentityTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(note["role"], "system")
         self.assertIn(f"today: {now:%A} {now.day} {now:%B}, ", note["content"])
         self.assertIn("(Asia/Ho_Chi_Minh)", note["content"])
-
-    def test_clock_time_only_when_asked(self):
-        from voice_service.session import ASKS_TIME
-        self.assertTrue(ASKS_TIME.search("what time is it?"))
-        self.assertTrue(ASKS_TIME.search("bây giờ là mấy giờ"))
-        self.assertFalse(ASKS_TIME.search("Do you have time for a story?"))
-        self.assertFalse(ASKS_TIME.search("what did I do last night"))
 
     def test_done_timer_claims(self):
         from voice_service.session import claims_timer
