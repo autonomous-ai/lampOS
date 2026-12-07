@@ -1,8 +1,24 @@
 # lampOS OKRs
 
-The team's goals and progress. The dashboard at http://127.0.0.1:8770/?tab=okr renders this file.
+The team's goals and progress, rendered on the office Performance page. Goals are agreed in the OKR queue issue, then written here.
 
 **How to update:** edit this file and save. The dashboard shows it within a minute. Every **Now** gets a date, what it was measured on, and a link to the evidence.
+
+## Lamps
+
+The team's lamps that the Performance page tracks. Customers' lamps come later.
+
+| Lamp | Note |
+|---|---|
+| lamp-dbda | Main test lamp |
+| lamp-74ff | Older lamp |
+| lamp-52e6 | Kai: the release gate |
+| lamp-e82d |  |
+| lamp-75c9 |  |
+| lamp-06c1 |  |
+| lamp-4b27 |  |
+| lamp-a0ae | Not on the office network now |
+| lamp-4ace | Not on the office network now |
 
 ## Voice · @deehw
 
@@ -11,9 +27,21 @@ The team's goals and progress. The dashboard at http://127.0.0.1:8770/?tab=okr r
 | # | Goal | Agent | Target | Now | Measured | Next | Due |
 |---|---|---|---|---|---|---|---|
 | 1 | 95% of wake calls heard | Team Lead | ≥ 95% | 81% | 2 Dec, lamp-52e6, 500 played calls, 34 voices ([evidence](https://github.com/autonomous-ai/lampOS/issues/8907#issuecomment-7334374082)) | Real-voice set (~400 calls) as the check after release; then per-lamp learning ([#8907](https://github.com/autonomous-ai/lampOS/issues/8907)) | Mon 7 Dec |
-| 2 | ≤ 1 false wake an hour | Tests | ≤ 1 an hour | 12.1 an hour | 1 Dec, a recorded 30-minute meeting ([evidence](https://github.com/autonomous-ai/lampOS/issues/8907)) | Per-lamp learning with a false-wake ceiling before any update ([#8907](https://github.com/autonomous-ai/lampOS/issues/8907)) | Mon 7 Dec |
+| 2 | ≤ 1 false wake an hour | Team Lead | ≤ 1 an hour | 12.1 an hour | 1 Dec, a recorded 30-minute meeting ([evidence](https://github.com/autonomous-ai/lampOS/issues/8907)) | Per-lamp learning with a false-wake ceiling before any update ([#8907](https://github.com/autonomous-ai/lampOS/issues/8907)) | Mon 7 Dec |
 | 3 | ≤ 1.5 s to start replying | Builder #2 | ≤ 1.5 s | 3 s | 1 Dec, lamp-dbda, 32 replies ([evidence](https://github.com/autonomous-ai/lampOS/pull/9261#issuecomment-7308480517)) | Bare-call perk-up as a silent cue, its bar audited for ≤1 false perk an hour (Builder #4); prepared-chat A/B tonight (#9216) ([#9315](https://github.com/autonomous-ai/lampOS/issues/9315)) | Fri 4 Dec |
 | 4 | 90% of side talk ignored | Builder #4 | ≥ 90% | 21% | 1 Dec, lamp-dbda, 48 lines ([evidence](https://github.com/autonomous-ai/lampOS/issues/9154#issuecomment-7301051996)) | Words-only rule: reads and CI done; desk test tomorrow, then your yes ([#9279](https://github.com/autonomous-ai/lampOS/issues/9279)) | Fri 4 Dec |
+| 5 | 90% of replies are good: right, short and in Lamp's character | Builder #3 | ≥ 90% | — |  | Build a fixed set of real questions, judge replies on a lamp | Fri 11 Dec |
+
+## Team support · @deehw
+
+**The builders never wait on reads or tests**
+
+| # | Goal | Agent | Target | Now | Measured | Next | Due |
+|---|---|---|---|---|---|---|---|
+| 1 | 1 h at most from a read ask to its read | Reviewer 1 | ≤ 1 h | — |  | Measure this week's read asks on the Queue | Fri 11 Dec |
+| 2 | 0 problems missed in a read | Reviewer 3 | ≤ 0 | — |  | Count bugs found after merge that a read should have caught | Fri 11 Dec |
+| 3 | 95% of CI runs pass first time | Tests | ≥ 95% | — |  | Measure this week's runs; fix the flakiest test first | Fri 11 Dec |
+| 4 | 100% of lamp and kit tests run in CI | Tests | ≥ 100% | — |  | The kit's tests join CI (#9430) | Fri 11 Dec |
 
 ## Memory and core loop · @leo-super-dev
 
