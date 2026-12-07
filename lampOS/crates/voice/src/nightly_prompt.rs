@@ -40,6 +40,8 @@ An episode is a run of this day's records on one topic. A \"plan\" or \"maybe\" 
 
 const PATTERNS_RULE: &str = " A pattern is something the person does again and again: it cites at least two ids from two different days.";
 
+const SETTLE_RULE: &str = " \"similar\" holds the person's older items whose words match this day's records. Give each fact and profile line a \"settle\": \"add\" (nothing similar says it), \"update\" (it replaces the item whose id is in \"supersedes\"), \"retire\" (the item in \"supersedes\" is no longer true and nothing replaces it; the claim says so, citing the record) or \"skip\" (an item already says it). When unsure, \"add\".";
+
 const FEELINGS_RULE: &str = " A feeling is one the person said they had, in their words' sense, never your guess at a mood.";
 
 const CHAPTER: &str = "You read what a lamp kept about one person over one week (Monday to Sunday) and write that week's chapter: a short summary, in plain words, of what the week held for them. Reply with one JSON object only, no other text.
@@ -116,6 +118,9 @@ pub fn system(switches: Switches) -> String {
     if switches.feelings {
         prompt.push_str(FEELINGS_RULE);
     }
+    if switches.settle {
+        prompt.push_str(SETTLE_RULE);
+    }
     prompt
 }
 
@@ -135,18 +140,22 @@ mod tests {
         Switches {
             patterns: false,
             feelings: false,
+            settle: false,
         },
         Switches {
             patterns: true,
             feelings: false,
+            settle: false,
         },
         Switches {
             patterns: false,
             feelings: true,
+            settle: false,
         },
         Switches {
             patterns: true,
             feelings: true,
+            settle: false,
         },
     ];
 
@@ -205,12 +214,14 @@ mod tests {
         let patterns = system(Switches {
             patterns: true,
             feelings: false,
+            settle: false,
         });
         assert!(patterns.contains("\"patterns\"") && patterns.contains("two different days"));
         assert!(!patterns.contains("\"feelings\""));
         let feelings = system(Switches {
             patterns: false,
             feelings: true,
+            settle: false,
         });
         assert!(feelings.contains("\"feelings\"") && feelings.contains("\"feeling\""));
         assert!(!feelings.contains("\"patterns\""));
