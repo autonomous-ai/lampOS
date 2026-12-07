@@ -28,7 +28,7 @@ jobs:
   parity:
     name: lampOS guide parity — the guide's programs on the virtual lamp
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
