@@ -187,6 +187,16 @@ class LoopTest(unittest.IsolatedAsyncioTestCase):
         await self.run_with(["Timer set for ten minutes.", [{"name": "set_timer", "arguments": {"seconds": 600}}]],
                             body)
 
+    async def test_reasoning_written_as_words_is_not_spoken(self):
+        async def body(ws, srv):
+            await ws.send_str(json.dumps({"type": "input.text", "text": "ok"}))
+            out, _ = await collect(ws)
+            texts = " ".join(m["text"] for m in out if m["type"] == "reply.text")
+            self.assertNotIn("user", texts.lower())
+            self.assertIn("Done.", texts)
+        await self.run_with([{"say": 'The user said "ok" - they are confirming. I should set the timer and confirm.',
+                              "calls": [{"name": "set_timer", "arguments": {"seconds": 600}}]}, "Done."], body)
+
     async def test_an_offer_is_not_a_claim(self):
         async def body(ws, srv):
             await ws.send_str(json.dumps({"type": "input.text", "text": "noodles take ten minutes"}))

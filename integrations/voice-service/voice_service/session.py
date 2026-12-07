@@ -89,6 +89,10 @@ CLAIM_TIMER = re.compile(
     re.IGNORECASE)
 
 
+META_LINE = re.compile(r"^\W*(the user|the person|user)\b|\bI should (now )?(set|call|use|confirm|search|check)\b"
+                       r"|\b(set_timer|memory_search|get_time|tool call)\b", re.IGNORECASE)
+
+
 def claims_timer(clause: str) -> bool:
     """A statement that a timer is set (not a question or an offer)."""
     c = clause.strip()
@@ -985,6 +989,11 @@ class Session:
 
         async def emit(c: str):
             nonlocal spoke
+            if META_LINE.search(c):
+                # The model's own reasoning written as words ("The user said ok - I should set the timer"): never
+                # spoken.
+                r.info["meta_dropped"] = r.info.get("meta_dropped", 0) + 1
+                return
             if not hold and "set_timer" in self.tool_names and "set_timer" not in (r.info.get("tools") or []) \
                     and claims_timer(c):
                 r.info["claim_held"] = True
