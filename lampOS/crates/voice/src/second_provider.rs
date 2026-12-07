@@ -5515,6 +5515,8 @@ struct Turn {
     marks: Arc<Marks>,
     task: JoinHandle<()>,
     memory_scope: Option<crate::memory_scope::RequestScope>,
+    /// `LAMP_NAME_WORDS`: the rule, told when this turn is over.
+    name_rule: Option<Arc<name_ruler::Ruler>>,
 }
 
 /// Whether a request was judged in a busy room (`worker::Heeding`).
@@ -5783,6 +5785,12 @@ impl Drop for Turn {
     fn drop(&mut self) {
         self.memory_scope.take();
         self.task.abort();
+        // `LAMP_NAME_WORDS`: a turn over, stopped or given up for the next
+        // takes its second read with it. Nothing of its sound is sent after
+        // (Reviewer-three's P2 on #9732).
+        if let Some(rule) = &self.name_rule {
+            rule.retire(self.request);
+        }
     }
 }
 
@@ -6176,6 +6184,15 @@ impl Engine {
         // P2 on #8019).
         if !(now.0 && now.2) {
             self.let_go_look(u64::MAX, "a privacy close or a mute");
+        }
+        // `LAMP_NAME_WORDS`: a privacy close, a mute, or any change of the
+        // permission or its generation ends every second read at once, and
+        // while either is not allowed no sound is kept for one.
+        if let Some(rule) = &self.shared.name_rule {
+            rule.privacy(
+                !(now.0 && now.2),
+                self.privacy.is_some_and(|was| was != now),
+            );
         }
         if self.privacy.replace(now).is_some_and(|was| was != now) {
             if let Ok(mut proof) = self.shared.setup_authority.lock() {
@@ -9570,6 +9587,7 @@ impl Engine {
                     marks,
                     task,
                     memory_scope,
+                    name_rule: self.shared.name_rule.clone(),
                 });
             }
             ProviderInput::Audio {
@@ -10026,6 +10044,7 @@ impl Engine {
                     marks: Arc::default(),
                     task,
                     memory_scope,
+                    name_rule: self.shared.name_rule.clone(),
                 });
             }
             ProviderInput::Reminder {
@@ -10102,6 +10121,7 @@ impl Engine {
                     marks: Arc::default(),
                     task,
                     memory_scope,
+                    name_rule: self.shared.name_rule.clone(),
                 });
             }
         }
@@ -10211,6 +10231,10 @@ impl Engine {
         // rule, so a later line, told of the stop or not, never starts a
         // fresh 20 s (Reviewer-three's P2 on #8892).
         self.shared.went_quiet();
+        // `LAMP_NAME_WORDS`: a stopped turn's second read ends here.
+        if let Some(rule) = &self.shared.name_rule {
+            rule.retire(through);
+        }
         let stopped = self
             .shared
             .in_flight
@@ -12954,15 +12978,17 @@ async fn spoken(
         });
     // The rule judges this very line (`carried_past_silent_undone`).
     let heed_ran = shared.heed.is_some() && !echoed && !empty && !held && !care_caught;
-    // `LAMP_NAME_WORDS`: a line whose wake segment's second read is out
-    // waits for it, at most `name_rule::SEGMENT_WAIT` from when it was sent.
+    // `LAMP_NAME_WORDS`: a line only the second read of its wake segment
+    // decides waits for one that is out, at most `name_rule::SEGMENT_WAIT`
+    // from when it was sent. Sure by its score, or its own words opening
+    // with the call or with "OK Lamp", it waits for nothing.
     if heed_ran && let Some(rule) = &shared.name_rule {
         let own = said.lock().map_or(0, |said| said.0);
         let began = match &name_of {
             Some(name) if name.said_from != 0 && own != 0 => own.min(name.said_from),
             _ => own,
         };
-        rule.settle(began).await;
+        rule.settle(request, began).await;
     }
     let mut heeded = match &shared.heed {
         _ if echoed => Some(OWN_ECHO_HELD),

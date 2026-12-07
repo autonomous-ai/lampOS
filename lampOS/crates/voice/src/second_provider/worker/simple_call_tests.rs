@@ -1733,6 +1733,16 @@ fn simple_call_the_words_rule_opens_a_call_by_each_of_its_paths() {
         (0.65, None, "Halem, what time is it?", Some("Hey."), held),
         // …one or two words from 0.8.
         (0.85, None, "Halem, what time is it?", Some("Halem"), called),
+        // The second read's "OK Lamp" overrules neither a line whose own
+        // words open with the call nor a sure hearing (the first builder's
+        // ruling on #9732).
+        (
+            0.95,
+            Some(0.95),
+            "Hey Lamp, turn the light on.",
+            Some("Okay Lamp"),
+            called,
+        ),
         (0.75, None, "Halem, what time is it?", Some("Halem"), held),
     ] {
         assert_eq!(
@@ -1744,8 +1754,9 @@ fn simple_call_the_words_rule_opens_a_call_by_each_of_its_paths() {
 }
 
 /// `LAMP_NAME_WORDS` (#9697), every refusal: a hearing at lamp-name's own
-/// bar, a call today, is none when no path holds; "OK Lamp" in either read
-/// is never one; and words alone, with no step of lamp-name's, open nothing.
+/// bar, a call today, is none when no path holds; "OK Lamp" in the line's
+/// own read is never one, nor in the second read where that read decides;
+/// and words alone, with no step of lamp-name's, open nothing.
 #[test]
 fn simple_call_the_words_rule_turns_down_a_hearing_that_passes_no_path() {
     let _one = crate::provider_worker::tests::one_thread();
@@ -1770,7 +1781,13 @@ fn simple_call_the_words_rule_turns_down_a_hearing_that_passes_no_path() {
         (
             0.95,
             Some(0.95),
-            "Hey Lamp, turn the light on.",
+            "OK Lamp, turn the light on.",
+            Some("Hey Lamp"),
+        ),
+        (
+            0.95,
+            Some(0.95),
+            "What time is the meeting?",
             Some("Okay Lamp"),
         ),
         // Under every bar.
