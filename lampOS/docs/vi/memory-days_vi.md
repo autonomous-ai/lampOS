@@ -492,6 +492,25 @@ byte. Memory cũ từ chối trường này (`bad_request`) và phiên không c�
 nên voice và memory phải đi cùng nhau. Bản tiếng Anh:
 [memory-days.md](../memory-days.md), "A rich session note".
 
+## Thói quen trong ghi chú của một người (`habits`, `LAMP_MEMORY_NOTE_HABITS`, #9425, tắt)
+
+Với `habits:true` trong `session_open` (công tắc `LAMP_MEMORY_NOTE_HABITS`
+của voice, tắt trừ khi đặt đúng `on`, chỉ với Days, không có trong unit sản
+phẩm; chỉ gửi khi mở ghi chú riêng của một người đã biết, không bao giờ cho
+căn phòng), ghi chú riêng của người đó có thêm trường `"habits"`
+(`[{id,text}]`, `Days::session_open_habits`): các mẫu lặp lại hằng đêm còn
+hiệu lực của họ, mỗi mẫu được dẫn ít nhất hai lần trên ít nhất hai ngày.
+Tối đa 3 (`HABITS_MOST`), thêm tối đa 300 byte (`HABITS_BYTES`), lấy từ giới
+hạn trước các điều. Mẫu nói về sức khỏe, thuốc, tiền (`nightly::private`)
+hay về người khác (`taste_rules::sensitive_text`) không bao giờ được kể.
+Không phải điều: không nằm trong `source_ids`. Quên bất kỳ nguồn nào thì
+mẫu đi theo (`nightly::with_doomed`), và lần mở sau không còn nó. Voice kể
+chúng sau các quy tắc của người đó, như một gợi ý, không bao giờ là mệnh
+lệnh và không bao giờ nói ra là đã nhận thấy. Không có trường này, ghi chú
+giống hệt trước, từng byte. Memory cũ từ chối trường này (`bad_request`).
+Bản tiếng Anh: [memory-days.md](../memory-days.md), "Habits in a person's
+note".
+
 ## Bản ghi dịch vụ (`service_record`, `LAMP_SERVICE_RECORDS` của voice)
 
 Công tắc `LAMP_SERVICE_RECORDS` của voice (mặc định tắt, bật trong sản phẩm theo quyết định của chủ đèn ngày 11/11, https://github.com/autonomous-ai/lampOS/pull/6312#issuecomment-6789879064; kế hoạch bản ghi

@@ -2564,6 +2564,98 @@ mod tests {
         assert_eq!(on["reasons"], json!({"days":1}), "{on}");
     }
 
+    /// #9425: with `habits`, a known person's own note holds their cited
+    /// patterns, at most `HABITS_MOST`, never one naming health, money or
+    /// another person, never in the room's or anyone else's note; a forget
+    /// of one cite takes them from the next note; without it, as before.
+    #[test]
+    fn a_note_tells_the_persons_own_habits_only_with_the_field() {
+        let mut s = Scratch::new("habits");
+        let first = s.say(NOW - DAY_MS, "I went running this morning.", "Nice.");
+        let input = s.prepare(NOW - DAY_MS, NOW);
+        let fact = s.apply(
+            &input["input"]["job"],
+            json!({"facts":[{"kind":"habit","claim":"Went running in the morning.","cites":[first]}]}),
+            false,
+            NOW,
+        )["ids"][0]
+            .as_u64()
+            .unwrap();
+        let second = s.say(NOW, "I went running again this morning.", "Nice.");
+        let input = s.prepare(NOW, NOW + 10);
+        let texts = [
+            "Goes running most mornings.",
+            "Runs before work.",
+            "Runs in the park.",
+            "Runs early.",
+            "Runs to the station.",
+            "Runs on weekdays.",
+        ];
+        let patterns: Vec<Value> = texts
+            .iter()
+            .map(|text| json!({"text":text,"cites":[second, fact]}))
+            .collect();
+        let applied = s.apply(
+            &input["input"]["job"],
+            json!({"patterns":patterns}),
+            true,
+            NOW + 20,
+        );
+        assert_eq!(applied["accepted"]["pattern"], 6, "{applied}");
+        // Two as an older build or an explicit ask could have kept them.
+        for (from, to) in [
+            ("Runs to the station.", "Pays the rent on Fridays."),
+            ("Runs on weekdays.", "Runs with a friend."),
+        ] {
+            s.1.db
+                .execute(
+                    "UPDATE entries SET text=?2 WHERE person=?3 AND text=?1",
+                    params![from, to, MAI],
+                )
+                .unwrap();
+        }
+        let open = |s: &mut Scratch, person: Option<&str>, session: &str, habits: bool, at: u64| {
+            let mut request = json!({"op":"session_open","session":session});
+            if let Some(person) = person {
+                request["person"] = json!(person);
+            }
+            if habits {
+                request["habits"] = json!(true);
+            }
+            let opened = s.ask(request, at);
+            let note = opened["snapshot"]["note"].as_str().unwrap().to_owned();
+            let ids = opened["snapshot"]["source_ids"].clone();
+            (note, ids)
+        };
+        let (off, off_ids) = open(&mut s, Some(MAI), "off", false, NOW + 30);
+        assert!(!off.contains("habits") && !off.contains("Runs"), "{off}");
+        let (on, on_ids) = open(&mut s, Some(MAI), "on", true, NOW + 31);
+        let quoted: Value = serde_json::from_str(&on).unwrap();
+        let told: Vec<&str> = quoted["habits"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|habit| habit["text"].as_str().unwrap())
+            .collect();
+        assert_eq!(told.len(), crate::days::HABITS_MOST, "{on}");
+        assert!(told.iter().all(|text| texts[..4].contains(text)), "{on}");
+        assert!(!on.contains("rent") && !on.contains("friend"), "{on}");
+        // Not facts: the sources are the ones without them.
+        assert_eq!(on_ids, off_ids);
+        // The room's note and another known person's have none.
+        let (room, _) = open(&mut s, None, "room", true, NOW + 32);
+        assert!(!room.contains("habits") && !room.contains("Runs"), "{room}");
+        let (other, _) = open(&mut s, Some("p-fedcba9876543210"), "other", true, NOW + 33);
+        assert!(!other.contains("habits"), "{other}");
+        // A forget of one cite takes every pattern resting on it.
+        s.ask(json!({"op":"forget","person":MAI,"id":fact}), NOW + 40);
+        let (after, _) = open(&mut s, Some(MAI), "after", true, NOW + 41);
+        assert!(
+            !after.contains("habits") && !after.contains("Runs"),
+            "{after}"
+        );
+    }
+
     #[test]
     fn without_the_nightly_fields_answers_are_as_before() {
         let mut s = Scratch::new("off");

@@ -62,6 +62,11 @@ pub const SUMMARY_BYTES: usize = 8_192;
 /// and the person's together leave at least [`RECALL_SOURCES`] for the
 /// session's recalls (Fifth's P2 on #9397).
 pub const RICH_FACTS: usize = 20;
+/// With `habits` (`Days::session_open_habits`, the voice's
+/// `LAMP_MEMORY_NOTE_HABITS`, #9425), a known person's own note holds at
+/// most this many of their habits, adding at most [`HABITS_BYTES`] to it.
+pub const HABITS_MOST: usize = 3;
+pub const HABITS_BYTES: usize = 300;
 /// The room's 1,200-byte note's most facts: one-byte threads with
 /// one-digit ids, the shortest a note can tell
 /// (`days::a_rich_note_and_the_rooms_leave_the_voice_room_for_recalls`).
@@ -1888,6 +1893,29 @@ impl Days {
         profile: bool,
         rich: bool,
     ) -> Result<Note> {
+        self.session_open_habits(person, session, max_bytes, profile, rich, false)
+    }
+
+    /// [`Days::session_open_rich`], and with `habits` (the voice's
+    /// `LAMP_MEMORY_NOTE_HABITS`, #9425, off unless set): a known person's
+    /// own note also holds their habits in its own field, `"habits"`
+    /// (`[{id,text}]`, [`Days::note_habits`]): at most [`HABITS_MOST`],
+    /// adding at most [`HABITS_BYTES`], taken from the cap before the facts
+    /// as the summary is. Not facts: not in `source_ids`, never marked
+    /// used. A forget of any cite takes the pattern (`nightly::with_doomed`)
+    /// and invalidates frozen notes, so the next open no longer has it. The
+    /// room's, a rules scope's and any other scope's note has none. With
+    /// no habit told, the note is [`Days::session_open_rich`]'s, byte for
+    /// byte.
+    pub fn session_open_habits(
+        &mut self,
+        person: &Person,
+        session: &str,
+        max_bytes: usize,
+        profile: bool,
+        rich: bool,
+        habits: bool,
+    ) -> Result<Note> {
         identifier(session)?;
         let cap = note_cap(person, max_bytes, rich);
         if let Some((note, previous_cap)) = self.note(person, session)? {
@@ -1925,20 +1953,42 @@ impl Days {
         } else {
             None
         };
-        let render_with = |facts: &Vec<serde_json::Value>, summary: &Option<String>| {
+        let render_with = |facts: &Vec<serde_json::Value>,
+                           summary: &Option<String>,
+                           habits: &[serde_json::Value]| {
             let mut note = serde_json::json!({"scope":scope,"untrusted":true,"facts":facts});
             if let Some(summary) = summary {
                 note["summary"] = serde_json::json!(summary);
             }
+            if !habits.is_empty() {
+                note["habits"] = serde_json::json!(habits);
+            }
             note.to_string()
         };
         // A summary its escaping took past the cap is left out.
-        if render_with(&facts, &summary).len() > cap {
+        if render_with(&facts, &summary, &[]).len() > cap {
             summary = None;
         }
-        // What the summary adds, which the profile band does not count.
-        let summary_bytes = render_with(&facts, &summary).len() - render_with(&facts, &None).len();
-        let render = |facts: &Vec<serde_json::Value>| render_with(facts, &summary);
+        // Habits (#9425): before the facts, each while it fits.
+        let mut told: Vec<serde_json::Value> = vec![];
+        if habits && lamp_msgs::known::is_person_id(person.as_str()) {
+            let without = render_with(&facts, &summary, &[]).len();
+            for habit in self.note_habits(person)? {
+                if told.len() == HABITS_MOST {
+                    break;
+                }
+                told.push(habit);
+                let with = render_with(&facts, &summary, &told).len();
+                if with > cap || with - without > HABITS_BYTES {
+                    told.pop();
+                }
+            }
+        }
+        // What the summary and habits add, which the profile band does not
+        // count.
+        let summary_bytes =
+            render_with(&facts, &summary, &told).len() - render_with(&facts, &None, &[]).len();
+        let render = |facts: &Vec<serde_json::Value>| render_with(facts, &summary, &told);
         let mut text = render(&facts);
         if text.len() > cap {
             text.clear();
@@ -2046,6 +2096,27 @@ impl Days {
         self.db.execute("INSERT INTO sessions(person,session,opened_unix_ms,generation,max_bytes,note,ids) VALUES(?1,?2,?3,?4,?5,?6,?7)",params![person.as_str(),session,self.now,note.generation,cap,note.note,serde_json::to_string(&note.source_ids).map_err(|_|bad("note IDs could not be encoded"))?])?;
         Ok(note)
     }
+    /// A known person's habits for a `habits` note (#9425): their live
+    /// nightly patterns (each cited on at least two days,
+    /// `nightly::Apply::pattern`), most days first, then the most recently
+    /// used, leaving out any that names health, medicine or money
+    /// ([`crate::nightly::private`]) or another person
+    /// ([`crate::taste_rules::sensitive_text`]). Read only.
+    fn note_habits(&self, person: &Person) -> Result<Vec<serde_json::Value>> {
+        let rows: Vec<(u64, String)> = self
+            .db
+            .prepare("SELECT e.id,e.text FROM entries e JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.active=1 AND n.kind='pattern' AND json_array_length(n.detail,'$.days')>=2 AND (SELECT count(*) FROM sources s WHERE s.child=e.rid)>=2 ORDER BY json_array_length(n.detail,'$.days') DESC,e.used_unix_ms DESC,e.id DESC LIMIT 64")?
+            .query_map([person.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows
+            .into_iter()
+            .filter(|(_, text)| {
+                !crate::nightly::private(text) && !crate::taste_rules::sensitive_text(text)
+            })
+            .map(|(id, text)| serde_json::json!({"id":id,"text":text}))
+            .collect())
+    }
+
     /// A known person's summary for a `rich` note, at most `room` bytes:
     /// their latest current weekly chapter (`chapters`), else their newest
     /// talk note, its oldest key facts left out to fit. None when they

@@ -1560,6 +1560,15 @@ is unchanged byte for byte; an older memory refuses it and the session has
 no note. With `LAMP_PRIVATE_ROOM` off, a person's note, rich or not, is
 never told to a turn in a name the eyes hold: that turn is told the room's; the lamp's own lines to its
 owner keep the owner's ("Second route context scope"; S5).
+With `"habits":true` (the voice's `LAMP_MEMORY_NOTE_HABITS`, #9425, off,
+in no product unit), a known person's own session note also holds up to 3
+of their cited nightly patterns (each seen on at least two days, at most 300
+bytes, never one naming health, money or another person) in its own
+`"habits"` field, and the voice tells them after the person's rules as a
+hint: used to fit answers and suggestions, never said as noticed, never an
+order. A forget of any cite takes the pattern from the next note. Absent,
+the note is unchanged byte for byte; an older memory refuses it
+([the rule](memory-days.md#request-contract)).
 With `"role":true` (the voice's `LAMP_MEMORY_ROLE`), `session_open` also
 answers the known person's role (`"role"`, a name or null); `role_set_session` and
 `role_end_session` keep and end it ([the rule](memory-days.md#request-contract)).
