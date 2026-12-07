@@ -38,3 +38,42 @@ CI pass xác nhận các hợp đồng được kiểm tra, không bảo đảm 
 tương thích mọi revision Hermes tương lai. Workflow mới chỉ có hiệu lực khi
 được đưa vào branch/merge đang test; kết quả xanh cũ không chứng minh đã chạy
 các kiểm tra mới.
+
+## Kiểm thử Rust theo package bị ảnh hưởng của lampOS
+
+Workflow ARM64 vẫn biên dịch và lưu archive cho toàn workspace. Với PR thường,
+selector so sánh parent đầu tiên của merge commit với chính merge commit đó,
+rồi chọn package thay đổi, toàn bộ package phụ thuộc ngược qua normal/dev/build
+và ba package bắt buộc: `lamp-cloud`, `lamp-voice-eval`, `lamp-update`.
+Đồ thị dùng workspace_members từ Cargo metadata, bao gồm dependency đổi tên
+và chu trình. Test realtime trong các package được chọn vẫn chạy; Clippy nghiêm
+ngặt vẫn kiểm tra toàn workspace. PR train, push và lần chạy thủ công full giữ
+nguyên phạm vi toàn workspace cùng các điều kiện phát hành.
+
+Chế độ đầy đủ có `mode=full`, `args=--workspace`, `filter=all()`.
+Chế độ chọn dùng danh sách `-p name` và filter chính xác `package(=name)`
+được sắp xếp, cùng danh mục member từ metadata để kiểm tra dữ liệu truyền.
+Không chấp nhận lựa chọn rỗng. Output thiếu, sai định dạng hoặc mâu thuẫn chạy
+toàn bộ. Nếu planner lỗi, output dở dang bị bỏ và chuyển sang full; lỗi build,
+bộ regression hoặc test vẫn làm job thất bại.
+
+Diff nhị phân phân cách NUL giữ nguyên đường dẫn đặc biệt. Xóa, đổi tên, sao
+chép, trạng thái/owner không xác định, thiếu lịch sử, lỗi Git/Cargo, metadata
+không hợp lệ, thiếu package bắt buộc hoặc diff rỗng đều chạy full. Manifest,
+lockfile, crate dùng chung, đầu vào triển khai/cấu hình, tài liệu Rust đọc và
+thay đổi ngoài cây lampOS cũng chạy full. Lỗi Cargo không cần liệt kê lại
+package để phục hồi. Summary ghi revision chính xác hoặc `unavailable`, mã
+lý do ổn định và đường dẫn/trạng thái/package được sắp xếp, escape an toàn.
+
+Chạy `python3 -B -I .github/scripts/lampos-pr-crates-test.py` tại gốc repo.
+ARM64 chạy bộ test không cần dependency này sau checkout, trước thiết lập
+Rust. Cả ARM64 và Clippy nhận thay đổi selector và test của nó. Contract nối
+đường dẫn tài liệu literal trong Rust qua admission của cả hai workflow đến
+lựa chọn full, gồm attention, msgs, setup, skill-format, skills và updates.
+Guard Rust `ci_paths.rs` được giữ nguyên; cả hai phép quét không thấy đường
+dẫn ghép động, nên phải đăng ký chúng tường minh.
+
+Kiểm chứng Linux hosted và so sánh selected với full là bằng chứng riêng;
+test planner cục bộ không chứng minh mức tiết kiệm. Dispatcher nightly lịch
+sử trên `main` không có trên nhánh mặc định hiện tại; thay đổi selector này
+không thiết lập được việc chạy full tự động.
