@@ -1541,3 +1541,117 @@ fn simple_call_an_unnamed_follow_up_is_unasked_unless_the_lamp_asked() {
     );
     assert!(!marked("Your plan is set.", true), "\"Hey Lamp\" is a call");
 }
+
+/// `LAMP_NAME_WORDS_SHADOW` (#9697): a line with lamp-name's hearing at its
+/// start is counted with what its words began with, and its verdict is the
+/// one rule's, the same with the shadow off. A line with no hearing at its
+/// start counts nothing. (A near hearing comes from the bus's `name/near`;
+/// which of the two is counted is `name_words::hearing`'s own test.)
+#[test]
+fn simple_call_the_words_shadow_counts_a_start_hearing_and_changes_no_verdict() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    use crate::second_provider::name_words::{Band, Began};
+    let call = |shadow: bool, heard: &str, hearing: Option<(u64, f32)>| {
+        let mut heeding = heeding(true, None);
+        if shadow {
+            // No bus here: near hearings cannot be read, and it says so.
+            assert!(!heeding.shadowing_name_words());
+        }
+        let now = monotonic_us();
+        let names = hearing
+            .map(|(into_us, score)| vec![(now + into_us, score)])
+            .unwrap_or_default();
+        // As the route notes a line's own words before the rule.
+        crate::second_provider::name_words::raw(9, heard);
+        let verdict = judged(
+            &mut heeding,
+            9,
+            now,
+            heard,
+            signs(None, Room::Unknown, names),
+        );
+        (verdict, heeding.name_words_last)
+    };
+    let held = Some(crate::second_provider::SIMPLE_HELD);
+    for (heard, hearing, verdict, counted) in [
+        (
+            "Hey Lamp, what time is it?",
+            Some((100_000, 0.97)),
+            None,
+            Some((9, (Band::Bar, 0.97), Began::GreetingLamp, true)),
+        ),
+        (
+            "Hey, Lynn.",
+            Some((100_000, 0.98)),
+            None,
+            Some((9, (Band::Bar, 0.98), Began::GreetingAnotherName, true)),
+        ),
+        (
+            "OK Lamp, turn the light on.",
+            Some((1_500_000, 0.91)),
+            None,
+            Some((9, (Band::Bar, 0.91), Began::OkLamp, true)),
+        ),
+        ("Hey Lamp, what time is it?", None, held, None),
+        ("Hey, Lynn.", Some((3_000_000, 0.98)), held, None),
+    ] {
+        assert_eq!(
+            call(true, heard, hearing),
+            (verdict, counted),
+            "{heard:?} {hearing:?}"
+        );
+        assert_eq!(
+            call(false, heard, hearing),
+            (verdict, None),
+            "off: {heard:?} {hearing:?}"
+        );
+    }
+}
+
+/// `LAMP_NAME_WORDS_SHADOW` with `LAMP_NAME_NEAR` (Reviewer 1 on #9714): the
+/// speech to text wrote "Hey Light, what time is it?", lamp-name heard near
+/// at 0.62, and the first word was made the name before the rule
+/// (`named_near`), so the rule's words are "Hey Lamp, …". The shadow counts
+/// what the line's own words began with, another name: a word mended by the
+/// hearing is no second sign beside it. With nothing noted for the request,
+/// it counts the rule's words.
+#[test]
+fn simple_call_the_words_shadow_counts_the_words_as_written_not_as_mended() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    use crate::second_provider::name_words::{self, Band, Began};
+    let counted = |request: u64| {
+        let mut heeding = heeding(true, None);
+        assert!(!heeding.shadowing_name_words());
+        heeding.name_words_near = Some(0.62);
+        let now = monotonic_us();
+        let verdict = judged(
+            &mut heeding,
+            request,
+            now,
+            "Hey Lamp, what time is it?",
+            signs(None, Room::Unknown, Vec::new()),
+        );
+        (verdict, heeding.name_words_last)
+    };
+    let held = Some(crate::second_provider::SIMPLE_HELD);
+    name_words::raw(41, "Hey Light, what time is it?");
+    assert_eq!(name_words::raw_began(41), Some(Began::GreetingAnotherName));
+    assert_eq!(
+        counted(41),
+        (
+            held,
+            Some((41, (Band::Near, 0.62), Began::GreetingAnotherName, false))
+        )
+    );
+    // Another request's note is not this one's.
+    assert_eq!(name_words::raw_began(42), None);
+    assert_eq!(
+        counted(42),
+        (
+            held,
+            Some((42, (Band::Near, 0.62), Began::GreetingLamp, false))
+        )
+    );
+}

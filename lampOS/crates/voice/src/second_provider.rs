@@ -76,6 +76,7 @@ pub(crate) fn queued_make_status_for_test() -> serde_json::Value {
 mod held_rename;
 pub mod limit_local;
 pub mod link;
+pub mod name_words;
 pub mod net;
 mod own_echo;
 pub mod policy;
@@ -12433,6 +12434,9 @@ async fn spoken(
     // Only current captured words authorize a recording: neither a carried
     // prefix nor the synthetic name below can supply a new spoken identity.
     turn.captured &= !text.trim().is_empty();
+    // `LAMP_NAME_WORDS_SHADOW` counts what these words began with, as the
+    // speech to text wrote them: noted here, before any are put in or mended.
+    name_words::raw(request, &text);
     // What was heard in this request is told as heard; the model is asked
     // with the words of the one it goes on from before them.
     let went_on = before

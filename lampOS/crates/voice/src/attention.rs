@@ -3057,6 +3057,14 @@ impl Attention {
         self.hey_kept
     }
 
+    /// The score of lamp-name's hearing of the name for the line last
+    /// judged, if one counted and began within [`HEY_AT_THE_START_US`] of
+    /// its start: the hearing [`Self::simple_called`] takes as the call.
+    /// Read by the words shadow (`LAMP_NAME_WORDS_SHADOW`, #9697).
+    pub fn heard_at_the_start(&self) -> Option<f32> {
+        self.named_near_the_start.then_some(self.start_score)
+    }
+
     /// With `LAMP_SIMPLE_CALL` (the product owner, 27 Nov 2026: "a simple
     /// 'hey lamp' + 20s renewing"), whether the line last judged opens a
     /// conversation: lamp-name's own wake for it, a hearing of the name for
