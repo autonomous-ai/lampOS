@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The virtual lamp in a container, ONE command, on macOS (Apple silicon or Intel, Docker Desktop) and Linux (sim-2, 30 Nov):
 #
-#   tools/virtual-lamp-docker.sh [--build] [--body mujoco]
+#   tools/virtual-lamp-docker.sh [--build] [--body mujoco] [--no-kit]
 #   tools/virtual-lamp-docker.sh keys set relay     (the voice relay's key, asked in this terminal, kept in $LAMPOS_VIRTUAL_HOME/keys; `keys set relay --stdin` takes one line piped in)
 #   tools/virtual-lamp-docker.sh pair [--name NAME] [--grants a,b]   (a fresh pairing code for a program of yours, in the command a real lamp takes)
 #   tools/virtual-lamp-docker.sh sim people 1 | sim air co2_ppm=1500 | sim hear "good night lamp" | sim sound door   (what lamp-sim does by hand on a lamp: the lamp's own folder is found in the container, you never type it)
@@ -21,6 +21,8 @@
 # (lamp-sim's `--camera`; pass your own `--camera=always` to keep it on). The plain body has no camera in a container: it stays closed, and the start says so.
 #   --build        build the image from this checkout first (20 to 25 minutes the first time) instead of pulling it; it uses 1 compile job per 3 GB of the memory Docker has
 #                  (2 on Docker Desktop's default 6 GB, at most 4); LAMPOS_BUILD_JOBS=N overrides
+#   The developer kit (dev/: `lm ls`, `import lamp`) works on this lamp with no pairing: `export LAMP=127.0.0.1:8765` (published on 127.0.0.1 only; any program on
+#                  this computer can use it). --no-kit leaves it out; LAMPOS_KIT_PORT picks another port. Deploying programs to the lamp is off here.
 #   LAMPOS_DOOR_PORT / LAMPOS_PAGE_PORT   other ports on this computer when 7731 / 8737 are taken (the same number inside)
 #   Memory: what the lamp keeps from one day to the next (lamp-memory, the product's own service, run unmodified in the container) lives in $LAMPOS_VIRTUAL_HOME/memory (0700),
 #                  so it survives a restart, --build and a new image. The lamp's agent (OpenClaw) keeps its own state there too (memory/openclaw-state: its sessions and what it remembers;
@@ -42,8 +44,8 @@ command -v docker >/dev/null 2>&1 || { echo "virtual-lamp-docker: Docker is need
 docker info >/dev/null 2>&1 || { echo "virtual-lamp-docker: Docker is installed but not running: start Docker Desktop (or the docker service)" >&2; exit 2; }
 
 # --build may stand anywhere among the arguments (`--body mujoco --build` as well as `--build --body mujoco`); the rest goes to the container.
-build=0; rest=()
-for arg in "$@"; do if [ "$arg" = --build ]; then build=1; else rest+=("$arg"); fi; done
+build=0; kit=on; rest=()
+for arg in "$@"; do if [ "$arg" = --build ]; then build=1; elif [ "$arg" = --no-kit ]; then kit=off; else rest+=("$arg"); fi; done
 set -- ${rest[@]+"${rest[@]}"}
 [ "${1:-}" = -- ] && shift
 # Nothing is published yet: an image you built here with --build is the one to run (and to set the relay key in) next time, unless you name another.
@@ -102,6 +104,18 @@ if [ "${1:-}" = keys ]; then
   tty=(); [ -t 0 ] && tty=(-t)
   exec docker run --rm -i ${tty[@]+"${tty[@]}"} ${user[@]+"${user[@]}"} "${tmp[@]}" -v "$folder/keys:/home/lamp/.config/lampos" "$image" "$@"
 fi
+# The developer kit's door (`lm`, `import lamp`): 8765 on this computer's loopback, no pairing. A taken 8765 leaves the kit out of this start; a port you named and is taken stops it.
+kitport="${LAMPOS_KIT_PORT:-8765}"
+if [ "$kit" = on ] && (exec 3<>"/dev/tcp/127.0.0.1/$kitport") 2>/dev/null; then
+  if [ -n "${LAMPOS_KIT_PORT:-}" ]; then echo "virtual-lamp-docker: port $kitport is in use on this computer: pick another LAMPOS_KIT_PORT, or --no-kit" >&2; exit 2; fi
+  echo "virtual-lamp-docker: port $kitport is in use on this computer, so this lamp starts without the developer kit (lm): LAMPOS_KIT_PORT=N picks another" >&2; kit=off
+fi
+if [ "$kit" = on ]; then
+  kitarg=(-p "127.0.0.1:$kitport:8765")
+  echo "virtual-lamp-docker: the developer kit (lm, import lamp): export LAMP=127.0.0.1:$kitport   (no pairing; this computer only; --no-kit leaves it out)" >&2
+else
+  kitarg=(-e LAMP_KIT=off)
+fi
 echo "virtual-lamp-docker: try: $me sim people 1   (someone walks in; also: sim air co2_ppm=1500, sim hear \"good night lamp\", sim sound door)" >&2
 # The container runs in the background of this command so that, once the lamp is up, THIS command can print the pairing line itself: what the
 # container prints goes to `docker logs`, and a code must not be kept there.
@@ -114,7 +128,7 @@ if [ -z "$tz" ]; then link="$(readlink /etc/localtime 2>/dev/null || true)"; cas
 [ -n "$tz" ] || tz="$(timedatectl show -p Timezone --value 2>/dev/null || true)"
 case "$tz" in ""|*[!A-Za-z0-9_+/-]*) tzarg=();; *) tzarg=(-e "TZ=$tz");; esac
 docker run --rm --init --name "$name" ${user[@]+"${user[@]}"} "${tmp[@]}" ${tzarg[@]+"${tzarg[@]}"} \
-  -e "LAMP_DOOR_PORT=$door" -e "LAMP_PAGE_PORT=$page" -p "127.0.0.1:$door:$door" -p "127.0.0.1:$page:$page" \
+  -e "LAMP_DOOR_PORT=$door" -e "LAMP_PAGE_PORT=$page" -p "127.0.0.1:$door:$door" -p "127.0.0.1:$page:$page" "${kitarg[@]}" \
   -v "$folder/keys:/home/lamp/.config/lampos" -v "$folder/memory:/memory" \
   -v "$folder/memory/openclaw-state:/var/lib/lampos-openclaw/state" -v "$folder/memory/tasks:/var/lib/lampos-tasks" "$image" "$@" &
 lamp=$!

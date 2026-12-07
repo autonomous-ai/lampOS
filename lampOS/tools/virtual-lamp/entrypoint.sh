@@ -80,9 +80,9 @@ node "$SIM/try.js" --lamp-sim /usr/local/bin/lamp-sim --bin-dir /usr/local/bin -
   --no-open --port "$DOOR" --twin-port "$PAGE" --publish-on "$IP" "${voice[@]}" ${nice[@]+"${nice[@]}"} ${agent[@]+"${agent[@]}"} ${body[@]+"${body[@]}"} ${camera[@]+"${camera[@]}"} "$@" \
   > >(tee "$PRIV/try.log" | sed -u "s#http://$IP:#http://127.0.0.1:#g") 2>&1 &
 TRY=$!
-MEMPID=""; AGENTPIDS=()
+MEMPID=""; AGENTPIDS=(); KITPIDS=()
 stop() {
-  for p in ${AGENTPIDS[@]+"${AGENTPIDS[@]}"}; do kill -TERM "$p" 2>/dev/null || true; done
+  for p in ${KITPIDS[@]+"${KITPIDS[@]}"} ${AGENTPIDS[@]+"${AGENTPIDS[@]}"}; do kill -TERM "$p" 2>/dev/null || true; done
   kill -TERM "$TRY" "$RELAY" 2>/dev/null || true; [ -z "${SKILLSPID:-}" ] || kill -TERM "$SKILLSPID" 2>/dev/null || true; [ -z "${ACTIONSPID:-}" ] || kill -TERM "$ACTIONSPID" 2>/dev/null || true; [ -z "${SCHEDPID:-}" ] || kill -TERM "$SCHEDPID" 2>/dev/null || true; wait "$TRY" 2>/dev/null || true; [ -z "$MEMPID" ] || kill -TERM "$MEMPID" 2>/dev/null || true; exit 0; }
 trap stop TERM INT
 
@@ -234,5 +234,30 @@ if [ -n "${LAMP_SIM_MEMORY_SOCKET:-}" ]; then
   for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done
   LAMP_MEMORY_TIERS=shadow /usr/local/bin/lamp-memory --dir "$MEM" --socket "$LAMP_SIM_MEMORY_SOCKET" --keep-days 30 --zone system --memory-days --bus-root "$dir/bus" >> "$PRIV/memory.log" 2>&1 &
   MEMPID=$!
+fi
+# The developer kit's door (dev/bridge: `lm` and `import lamp`, port 8765), against this lamp's own bus and sockets. A real lamp has it behind the developer
+# switch; this one is your own computer's, so it is ON, and LAMP_KIT=off (the launcher's --no-kit) leaves it out. It asks no pairing, so it listens on this
+# container's loopback only, behind the same relay as the door (the host side of the published port, which the launcher puts on 127.0.0.1).
+if [ "${LAMP_KIT:-on}" = on ] && [ -x /usr/local/bin/lamp-bridge ]; then
+  for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done
+  # The bridge looks for each part's socket where a real lamp has it under /run: links to where this container's parts put theirs.
+  KIT="$dir/kit-run"
+  mkdir -p -m 700 "$KIT" "$KIT/lampos-say" "$KIT/lampos-body" "$KIT/lampos-schedule" "$KIT/lampos-memory" "$KIT/lampos-eyes"
+  ln -sfn "$dir/say.sock" "$KIT/lampos-say/say.sock"
+  ln -sfn "$dir/mood.sock" "$KIT/lampos-body/mood.sock"
+  ln -sfn "$dir/gaze.sock" "$KIT/lampos-body/gaze.sock"
+  ln -sfn "$dir/actions" "$KIT/lampos-actions"
+  ln -sfn "$dir/skills-tools" "$KIT/lampos-skills"
+  ln -sfn "$dir/schedule/call.sock" "$KIT/lampos-schedule/call.sock"
+  ln -sfn "$PRIV/mem/memory.sock" "$KIT/lampos-memory/memory.sock"
+  ln -sfn "$dir/tasks" "$KIT/lampos-tasks"
+  ln -sfn "$dir/sight.jpg" "$KIT/lampos-eyes/sight.jpg"
+  node /opt/lampos/lampOS/tools/virtual-lamp/who-standin.mjs "$KIT/lampos-eyes/who.sock" >> "$PRIV/who-standin.log" 2>&1 &
+  KITPIDS+=($!)
+  # --apps under a file: no program can be deployed here (it would run beside the voice's key with no sandbox).
+  /usr/local/bin/lamp-bridge --bind 127.0.0.1 --port 8765 --bus-root "$dir/bus" --run "$KIT" --apps /dev/null/apps >> "$PRIV/bridge.log" 2>&1 &
+  KITPIDS+=($!)
+  node /opt/lampos/lampOS/tools/virtual-lamp/door-relay.mjs "$IP" 8765 &
+  KITPIDS+=($!)
 fi
 wait "$TRY"
