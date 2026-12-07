@@ -2662,6 +2662,76 @@ pub fn switch_newer_first(on: bool) -> bool {
     *NEWER_FIRST.get_or_init(|| on)
 }
 
+/// Only the exact value `on`, with the Days client (part of #9674's memory
+/// goal; corpus ask a18, 7 Dec): a recall that names a day asks with
+/// `day_lines`, so a day whose lines share none of its words gives those
+/// lines (the same person's, the memory's no-word day query) instead of
+/// nothing; and a recall with no `days_ago` whose `about` holds a time
+/// phrase ("yesterday", "last night", "today", "tonight", "this morning",
+/// "last week", "this week") asks that span, the time words left out
+/// ([`about_span`]). Off, the request is as before. An older Days refuses
+/// the field, so upgrade the voice and the memory together.
+pub const DAY_LINES_NO_WORD_ENVIRONMENT: &str = "LAMP_MEMORY_DAY_LINES_NO_WORD";
+static DAY_LINES_NO_WORD: OnceLock<bool> = OnceLock::new();
+
+#[cfg(test)]
+thread_local! {
+    /// [`DAY_LINES_NO_WORD_ENVIRONMENT`] for one test's own thread.
+    static DAY_LINES_NO_WORD_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether a recall asks a day's lines when its words miss
+/// ([`DAY_LINES_NO_WORD_ENVIRONMENT`]).
+pub fn day_lines_no_word_on() -> bool {
+    #[cfg(test)]
+    if DAY_LINES_NO_WORD_FOR_TEST.with(std::cell::Cell::get) {
+        return true;
+    }
+    DAY_LINES_NO_WORD.get() == Some(&true)
+}
+
+/// Set it once for this process, as [`start`] does from the environment;
+/// the first setting stands.
+pub fn switch_day_lines_no_word(on: bool) -> bool {
+    *DAY_LINES_NO_WORD.get_or_init(|| on)
+}
+
+/// [`day_lines_no_word_on`] on or off for the calling test's thread alone.
+#[cfg(test)]
+fn set_day_lines_no_word_for_test(on: bool) {
+    DAY_LINES_NO_WORD_FOR_TEST.with(|cell| cell.set(on));
+}
+
+/// The days, from and to, a time phrase of a recall's `about` names, from
+/// `today` (days since 1970-01-01), and `about` without its time words
+/// ([`is_when_word`]), `None` when only time words were left. `None` for
+/// no time phrase. ponytail: no weekday or date; add them when a corpus
+/// shows the need.
+fn about_span(about: &str, today: i64) -> Option<((i64, i64), Option<String>)> {
+    let lower = about.to_lowercase();
+    let words: Vec<&str> = lower
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .collect();
+    let has = |run: &[&str]| words.windows(run.len()).any(|at| at == run);
+    let span = if has(&["yesterday"]) || has(&["last", "night"]) {
+        (today - 1, today - 1)
+    } else if has(&["today"]) || has(&["tonight"]) || has(&["this", "morning"]) {
+        (today, today)
+    } else if has(&["last", "week"]) {
+        (today - 7, today - 1)
+    } else if has(&["this", "week"]) {
+        (today - 6, today)
+    } else {
+        return None;
+    };
+    let rest: Vec<&str> = words
+        .into_iter()
+        .filter(|word| !is_when_word(word) && *word != "this")
+        .collect();
+    Some((span, (!rest.is_empty()).then(|| rest.join(" "))))
+}
+
 /// Only the exact value `on`, with the Days client: a search and a session
 /// note ask Days to mark a line said as a maybe or a plan (`strength`), so
 /// the model does not take it as done or booked (3 Nov Tiers-ideas plan,
@@ -6908,6 +6978,24 @@ fn request(call: &ToolCall, now_unix_ms: u64, zone: Option<&LocalTime>) -> Optio
                 .filter(|days| *days <= 3_650)
                 .map(|days| day_name(local_day(now_unix_ms, zone) - days as i64));
             let mut asked = json!({"op":"recall","query":about,"day":day,"limit":RECALL_ENTRIES,"max_bytes":RECALL_BYTES});
+            // `LAMP_MEMORY_DAY_LINES_NO_WORD`: no day asked, and a time
+            // phrase in `about` is the span, its time words left out.
+            let no_days = ["days_ago", "days_ago_from", "days_ago_to"]
+                .iter()
+                .all(|name| call.args.get(*name).is_none());
+            if day_lines_no_word_on()
+                && no_days
+                && let Some(((from, to), rest)) =
+                    about.and_then(|about| about_span(about, local_day(now_unix_ms, zone)))
+            {
+                asked["query"] = json!(rest);
+                asked["day"] = json!(day_name(from));
+                if to != from {
+                    asked["day"] = Value::Null;
+                    asked["day_from"] = json!(day_name(from));
+                    asked["day_to"] = json!(day_name(to));
+                }
+            }
             // Only what a guest said (#8639, W2): with the switch alone.
             if call.args.get("guest") == Some(&json!(true)) && guest::on() {
                 asked["guest"] = json!(true);
@@ -7284,6 +7372,9 @@ pub fn start(socket: PathBuf, known: Option<PathBuf>) {
         days && std::env::var(NEWER_FIRST_ENVIRONMENT).ok().as_deref() == Some("on"),
     );
     switch_strength(days && std::env::var(STRENGTH_ENVIRONMENT).ok().as_deref() == Some("on"));
+    switch_day_lines_no_word(
+        days && std::env::var(DAY_LINES_NO_WORD_ENVIRONMENT).ok().as_deref() == Some("on"),
+    );
     switch_profile(days && std::env::var(PROFILE_ENVIRONMENT).ok().as_deref() == Some("on"));
     switch_note_rich(
         days && std::env::var(NOTE_RICH_ENVIRONMENT).ok().as_deref() == Some("on"),
@@ -12039,6 +12130,14 @@ impl DaysClient {
         }
         if call.name == RECALL && request["query"].is_string() {
             request["op"] = json!("search");
+        }
+        // `LAMP_MEMORY_DAY_LINES_NO_WORD`: a day or span whose lines share
+        // no word gives its lines, the same person's.
+        if call.name == RECALL
+            && day_lines_no_word_on()
+            && (request["day"].is_string() || request["day_from"].is_string())
+        {
+            request["day_lines"] = json!(true);
         }
         if call.name == RECALL {
             tiers_ideas_fields(
@@ -30794,6 +30893,73 @@ mod tests {
             ),
             Some(json!({"op":"recall","query":null,"day":null,"limit":6,"max_bytes":2400}))
         );
+    }
+
+    /// `LAMP_MEMORY_DAY_LINES_NO_WORD` (corpus ask a18): a recall with no
+    /// `days_ago` whose `about` names a time asks that span without the time
+    /// words; a `days_ago` given is kept as it was; off, as before.
+    #[test]
+    fn day_lines_no_word_takes_the_span_from_about() {
+        let about = json!({"about":"best dish yesterday cooking dinner meal"});
+        set_day_lines_no_word_for_test(false);
+        assert_eq!(
+            request(&call(RECALL, about.clone()), NOW, Some(&EAST)),
+            Some(
+                json!({"op":"recall","query":"best dish yesterday cooking dinner meal","day":null,"limit":6,"max_bytes":2400})
+            )
+        );
+        set_day_lines_no_word_for_test(true);
+        assert_eq!(
+            request(&call(RECALL, about), NOW, Some(&EAST)),
+            Some(
+                json!({"op":"recall","query":"best dish cooking dinner meal","day":"2026-10-12","limit":6,"max_bytes":2400})
+            )
+        );
+        let week = request(
+            &call(RECALL, json!({"about":"walks last week"})),
+            NOW,
+            Some(&EAST),
+        )
+        .unwrap();
+        assert_eq!(
+            (
+                &week["query"],
+                &week["day"],
+                &week["day_from"],
+                &week["day_to"]
+            ),
+            (
+                &json!("walks"),
+                &Value::Null,
+                &json!("2026-10-06"),
+                &json!("2026-10-12")
+            )
+        );
+        // Only time words: the day's lines, no words.
+        assert_eq!(
+            request(
+                &call(RECALL, json!({"about":"yesterday"})),
+                NOW,
+                Some(&EAST)
+            )
+            .unwrap()["query"],
+            Value::Null
+        );
+        // A day the model gave stands; no phrase, as before.
+        assert_eq!(
+            request(
+                &call(RECALL, json!({"about":"dinner yesterday","days_ago":3})),
+                NOW,
+                Some(&EAST)
+            )
+            .unwrap()["query"],
+            "dinner yesterday"
+        );
+        assert_eq!(
+            request(&call(RECALL, json!({"about":"coffee"})), NOW, Some(&EAST)).unwrap()["day"],
+            Value::Null
+        );
+        set_day_lines_no_word_for_test(false);
     }
 
     /// #4753: when something was said is how long ago and the day itself,

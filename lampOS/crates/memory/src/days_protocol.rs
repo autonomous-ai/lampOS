@@ -84,6 +84,10 @@ enum Extra {
         /// before.
         #[serde(default)]
         guest: bool,
+        /// The voice's `LAMP_MEMORY_DAY_LINES_NO_WORD`: a day whose lines
+        /// share no word gives them (`Wider::day_lines`). Absent, as before.
+        #[serde(default)]
+        day_lines: bool,
     },
     /// The legacy `recall` with any of #2176's fields: a span of days
     /// (`day_from`, `day_to`) or `recall_v2`. Without them a recall is the
@@ -121,6 +125,9 @@ enum Extra {
         /// #8639: only what a guest said, as `search`'s.
         #[serde(default)]
         guest: bool,
+        /// As `search`'s.
+        #[serde(default)]
+        day_lines: bool,
     },
     Forget {
         #[serde(default)]
@@ -922,6 +929,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             strength,
             nightly,
             guest,
+            day_lines,
         } => {
             // `more` is said only for a span of days (#3627); dated kept
             // entries can still carry `on` without a span (#3987).
@@ -937,6 +945,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 second: recall_v2,
                 newer_first,
                 guest,
+                day_lines,
             };
             let (records, more) = store.search_wider_more(
                 &person,
@@ -1027,6 +1036,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             strength,
             nightly,
             guest,
+            day_lines,
         } => {
             // `more` is said only for a span of days (#3627); dated kept
             // entries can still carry `on` without a span (#3987).
@@ -1042,6 +1052,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 second: recall_v2,
                 newer_first,
                 guest,
+                day_lines,
             };
             let (entries, more) = store.recall_wider_more(
                 &person,
@@ -1672,6 +1683,7 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
                 "strength",
                 "nightly",
                 "guest",
+                "day_lines",
             ]
             .iter()
             .any(|field| parsed.get(field).is_some());
