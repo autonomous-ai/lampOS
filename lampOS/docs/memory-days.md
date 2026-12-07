@@ -622,10 +622,12 @@ of them).
 With `LAMP_MEMORY_HITS_ROOM_NOT_ASKER=on` (off unless set, off in the product
 until the memory corpus gain, #8570) the room's
 hits end with the room-not-asker rule's own words, never told as the asker's
-own (memory.md, "Told on each turn"). An unplaced asker whose words name
-themself ("my", "I") is told none of the room's kept things at all (#4196).
-A session opened with nobody known is told none of them in its note either
-(#9624); a room ask finds them in the turn's hits and in recall.
+own (memory.md, "Told on each turn"). With `LAMP_MEMORY_HITS_JOURNAL` or
+`LAMP_MEMORY_HITS_TOLD`, an unplaced asker whose words name themself ("my",
+"I") is told none of the room's kept things at all (#4196). With
+`LAMP_MEMORY_HITS_TOLD`, a session opened with nobody known is told none of
+them in its note either (#9624); a room ask finds them in the turn's hits and
+in recall. With both off, as before.
 
 The stop is said in the voice's journal (#2176); nothing else about it
 changes. When journalling first stops, one line names why:
