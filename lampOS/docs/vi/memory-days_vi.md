@@ -504,7 +504,10 @@ Tối đa 3 (`HABITS_MOST`), thêm tối đa 300 byte (`HABITS_BYTES`), lấy t�
 hạn trước các điều. Mẫu nói về sức khỏe, thuốc, tiền (`nightly::private`)
 hay về người khác (`taste_rules::sensitive_text`) không bao giờ được kể.
 Danh sách đó có cả "they", "their", "them", nên ngay cả thói quen của chính
-họ mà có người khác trong đó ("Calls their mum on Sundays") cũng bị bỏ: an
+họ mà có người khác trong đó ("Calls their mum on Sundays") cũng bị bỏ. Mẫu
+có một từ viết hoa sau từ đầu tiên cũng bị bỏ, vì được coi là tên người
+(`taste_rules::names_someone`): "Calls Linh every Sunday" không bao giờ được
+kể, và một nơi hay một ngày ("Saltmarsh", "Sunday") cũng bị bỏ theo. An
 toàn hơn nhớ được nhiều, vì thói quen được kể ở mọi lần mở. Mọi người đã
 biết đều có thói quen của riêng mình, không chỉ chủ nhân; căn phòng và khách
 thì không bao giờ. Các dòng hồ sơ (kể cả `behaviour`) đã được kể như sở

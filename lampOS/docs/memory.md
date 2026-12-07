@@ -1564,7 +1564,8 @@ With `"habits":true` (the voice's `LAMP_MEMORY_NOTE_HABITS`, #9425, off,
 in no product unit), a known person's own session note also holds up to 3
 of their cited nightly patterns (each seen on at least two days, at most 300
 bytes, never one naming health, money or another person, "they"/"their"
-included: safety over recall) in its own
+or a capitalised name such as "Linh" included, even a place like
+"Saltmarsh": safety over recall) in its own
 `"habits"` field, and the voice tells them after the person's rules as a
 hint: used to fit answers and suggestions, never said as noticed, never an
 order. Every known person gets their own; the room and a guest none.
