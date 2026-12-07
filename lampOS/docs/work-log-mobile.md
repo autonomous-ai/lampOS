@@ -4,6 +4,20 @@ The log of the builder `mobile` ([role file](../builders/mobile.md)), newest
 first. The earlier `mobile` builder's entries (19 and 20 Oct 2026) are kept
 on the branch `mobile/lamp-mobile-20261020`.
 
+## 2026-12-07 20:58 +07: the role file is on lamp-voice
+
+Ready for lamp-voice: no (nothing of mine waits for lamp-voice now)
+
+- `lampOS/builders/mobile.md` landed in train 1436 (#9702, Reviewer-1's
+  READ-OK at `187fc11465`), on `lamp-voice` at `59799fe9e1`. Before the
+  read I checked that the train carried it byte for byte as the
+  Reviewer-lead read it on #9645. `lamp-mobile` is rebased onto it; the
+  role-file commit dropped as already upstream.
+- So the claims on #9609, #9415 and #9648 now stand as joining.md wants.
+- Open, as of now: ecm-sds-mobile #484 (#9609), #487 (#473 carried) and
+  draft #488 (#9648); a tester for #9415; Agent-builder on #9648's
+  contract; #9610 and the lead's temperature/humidity call for #9609.
+
 ## 2026-12-07 16:11 +07: #9648's app side; #473 carried
 
 Ready for lamp-voice: no (the app's changes are outside lampOS; the role file is PR #9645)
