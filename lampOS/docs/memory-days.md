@@ -296,7 +296,11 @@ days, most days first, then the most recently used. At most 3
 (`HABITS_MOST`), adding at most 300 bytes (`HABITS_BYTES`), taken from the
 cap before the facts, as the summary is. A pattern naming health, medicine
 or money (`nightly::private`) or another person (`taste_rules::sensitive_text`,
-the taste rules' word list) is never told. Not facts: not in `source_ids`,
+the taste rules' word list) is never told. That list holds "they", "their"
+and "them", so even the person's own habit with someone in it ("Calls their
+mum on Sundays") is left out: safety over recall, since a habit is told at
+every open. Every known person gets their own habits, not only the owner;
+the room and a guest never do. Not facts: not in `source_ids`,
 never marked used. A forget of any cite takes the pattern
 (`nightly::with_doomed`) and invalidates frozen notes, so the next open no
 longer has it. The room's, a rules scope's and a guest's note never has the

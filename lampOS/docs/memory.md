@@ -1741,10 +1741,13 @@ owner keep the owner's ("Second route context scope"; S5).
 With `"habits":true` (the voice's `LAMP_MEMORY_NOTE_HABITS`, #9425, off,
 in no product unit), a known person's own session note also holds up to 3
 of their cited nightly patterns (each seen on at least two days, at most 300
-bytes, never one naming health, money or another person) in its own
+bytes, never one naming health, money or another person, "they"/"their"
+included: safety over recall) in its own
 `"habits"` field, and the voice tells them after the person's rules as a
 hint: used to fit answers and suggestions, never said as noticed, never an
-order. A forget of any cite takes the pattern from the next note. Absent,
+order. Every known person gets their own; the room and a guest none.
+Profile lines are not repeated there (already told as preferences). A
+forget of any cite takes the pattern from the next note. Absent,
 the note is unchanged byte for byte; an older memory refuses it
 ([the rule](memory-days.md#request-contract)).
 With `"role":true` (the voice's `LAMP_MEMORY_ROLE`), `session_open` also
