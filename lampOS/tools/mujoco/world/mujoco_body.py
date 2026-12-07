@@ -319,7 +319,11 @@ class Camera:
 
 class FrameOut:
     """The camera's newest picture, for the twin page's wall, from memory over DIR/screen-out.sock (0600): a client that connects gets
-    [4-byte big-endian length][JPEG] of the newest picture (length 0: none yet) and the body closes the connection. Nothing is written to disk."""
+    [4-byte big-endian length][JPEG] of the newest picture (length 0: none yet) and the body closes the connection. Nothing is written to disk.
+    Each client has its own thread and WRITE_FOR seconds in all to take the picture: one that stops reading is dropped, and never holds up
+    the next. At most MAX_CLIENTS at once (more are closed at once); `close()` closes every connection that is still open."""
+    WRITE_FOR = 2.0     # s for a client to take its picture, whole
+    MAX_CLIENTS = 4
 
     def __init__(self, path, camera):
         self.path, self.camera = str(path), camera
@@ -331,31 +335,51 @@ class FrameOut:
         self.srv.bind(self.path)
         os.chmod(self.path, 0o600)
         self.srv.listen(4)
+        self.live, self.lock, self.closed = set(), threading.Lock(), False
         threading.Thread(target=self._serve, daemon=True, name="screen-out").start()
 
     def _serve(self):
-        import io
-        from PIL import Image
         while True:
             try:
                 conn, _ = self.srv.accept()
             except OSError:
                 return
-            try:
-                frame = self.camera.frame()
-                if frame is None:
-                    conn.sendall((0).to_bytes(4, "big"))
-                else:
-                    out = io.BytesIO()
-                    Image.fromarray(np.frombuffer(frame, dtype=np.uint8).reshape(SCREEN_H, SCREEN_W, 3)).save(out, format="JPEG", quality=80)
-                    conn.sendall(len(out.getvalue()).to_bytes(4, "big") + out.getvalue())
-            except OSError:
-                pass
-            finally:
-                conn.close()
+            with self.lock:
+                if self.closed or len(self.live) >= self.MAX_CLIENTS:
+                    conn.close()
+                    continue
+                self.live.add(conn)
+            threading.Thread(target=self._answer, args=(conn,), daemon=True, name="screen-out-client").start()
+
+    def _answer(self, conn):
+        import io
+        from PIL import Image
+        try:
+            conn.settimeout(self.WRITE_FOR)     # one deadline for the whole sendall: a reader that stalls is dropped
+            frame = self.camera.frame()
+            if frame is None:
+                conn.sendall((0).to_bytes(4, "big"))
+            else:
+                out = io.BytesIO()
+                Image.fromarray(np.frombuffer(frame, dtype=np.uint8).reshape(SCREEN_H, SCREEN_W, 3)).save(out, format="JPEG", quality=80)
+                conn.sendall(len(out.getvalue()).to_bytes(4, "big") + out.getvalue())
+        except OSError:     # includes the timeout, and a connection `close()` shut
+            pass
+        finally:
+            with self.lock:
+                self.live.discard(conn)
+            conn.close()
 
     def close(self):
+        with self.lock:
+            self.closed = True
+            live = list(self.live)
         self.srv.close()
+        for conn in live:
+            try:
+                conn.shutdown(socket.SHUT_RDWR)     # wakes a sendall that is blocked on a reader that does not read
+            except OSError:
+                pass
         try:
             os.unlink(self.path)
         except FileNotFoundError:

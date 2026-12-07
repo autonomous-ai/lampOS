@@ -498,6 +498,8 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     let page_audio = args.iter().any(|a| a == "--page-audio");
     // `--region CN`: the voice reads a region file; this one says mainland China (said before anything starts when it cannot be).
     let region = lamp_sim::real_voice::region_wanted(args).map_err(std::io::Error::other)?;
+    // The eyes' thread and still live as long as `run` does: any way out of it removes them (eyes.rs `Eyes`).
+    let mut _eyes = None;
     let (real_voice, voice_plan) = if lamp_sim::real_voice::wanted(args) {
         lamp_sim::real_voice::check(args, &bin).map_err(std::io::Error::other)?;
         let environment = |name: &str| std::env::var_os(name);
@@ -540,7 +542,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 .iter()
                 .any(|a| a == "--camera" || a == "--camera=always")
             {
-                lamp_sim::eyes::start(dir)?;
+                _eyes = Some(lamp_sim::eyes::start(dir)?);
             }
             let plan = VoicePlan {
                 keys,
@@ -735,6 +737,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 marked,
                 lamp_sim::eyes::permitted(std::time::SystemTime::now()),
             );
+            lamp_sim::eyes::note_host(host_open);
             match &world {
                 Some(world) => world.camera(head_open),
                 None => camera.step(host_open),
@@ -888,9 +891,22 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // said; more than five times in ten minutes, or the door or a part of lamp-sim
     // ending, ends the lamp.
     let mut restarts: Vec<std::time::Instant> = Vec::new();
+    // An interrupt or a TERM ends the lamp the orderly way (the parts, the still and the eyes' socket go), not by being cut off.
+    let interrupted = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    for signal in [
+        signal_hook::consts::SIGINT,
+        signal_hook::consts::SIGTERM,
+        signal_hook::consts::SIGHUP,
+    ] {
+        let _ = signal_hook::flag::register(signal, std::sync::Arc::clone(&interrupted));
+    }
     loop {
         thread::sleep(Duration::from_millis(500));
         let mut ended = false;
+        if interrupted.load(std::sync::atomic::Ordering::Relaxed) {
+            eprintln!("lamp-sim: stopped by a signal");
+            ended = true;
+        }
         if let Some(thread) = threads.iter().find(|t| t.is_finished()) {
             eprintln!(
                 "lamp-sim: its {} thread ended (a panic, if nothing was said above)",

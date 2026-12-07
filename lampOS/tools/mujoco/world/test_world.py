@@ -415,5 +415,75 @@ class WorldTest(unittest.TestCase):
             finally:
                 out.close()
 
+    def _stalled_reader(self, tmp, fake, write_for=1.0):
+        """A client that connects and never reads a noisy picture (the biggest a JPEG here gets)."""
+        path = pathlib.Path(tmp) / "screen-out.sock"
+        # a bigger picture than the wall's own, so that even a roomy socket buffer cannot take it whole from a reader that sits
+        self.addCleanup(setattr, mb, "SCREEN_W", mb.SCREEN_W)
+        self.addCleanup(setattr, mb, "SCREEN_H", mb.SCREEN_H)
+        mb.SCREEN_W, mb.SCREEN_H = 2400, 1200
+        fake.rgb = os.urandom(mb.SCREEN_W * mb.SCREEN_H * 3)
+        out = mb.FrameOut(path, fake)
+        out.WRITE_FOR = write_for
+        stalled = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        stalled.connect(str(path))
+        time.sleep(0.2)
+        return path, out, stalled
+
+    def _take(self, path, wait=3.0):
+        c = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        c.settimeout(wait)
+        try:
+            c.connect(str(path))
+            data = b""
+            while chunk := c.recv(65536):
+                data += chunk
+            return data
+        finally:
+            c.close()
+
+    def test_a_reader_that_stops_reading_does_not_hold_up_the_next_one_and_is_dropped(self):
+        class Fake:
+            rgb = None
+            def frame(self): return self.rgb
+        with tempfile.TemporaryDirectory() as tmp:
+            path, out, stalled = self._stalled_reader(tmp, Fake())
+            try:
+                got = self._take(path)      # the healthy reader gets the whole picture while the first one sits
+                n = int.from_bytes(got[:4], "big")
+                self.assertEqual(len(got), 4 + n)
+                self.assertGreater(n, 1_000_000, "a noisy picture is far more than a socket buffer holds")
+                time.sleep(1.5)             # past the deadline the stalled client is dropped: its end sees the close
+                stalled.settimeout(3.0)
+                drained = 0
+                while chunk := stalled.recv(1 << 20):
+                    drained += len(chunk)
+                self.assertLess(drained, 4 + n, "it was cut off before the whole picture")
+            finally:
+                stalled.close()
+                out.close()
+
+    def test_closing_the_screen_output_closes_a_connection_that_is_still_open(self):
+        class Fake:
+            rgb = None
+            def frame(self): return self.rgb
+        with tempfile.TemporaryDirectory() as tmp:
+            path, out, stalled = self._stalled_reader(tmp, Fake(), write_for=60.0)    # the deadline is far off: only close() can end it
+            try:
+                out.close()
+                stalled.settimeout(3.0)
+                drained = 0
+                try:
+                    while chunk := stalled.recv(1 << 20):
+                        drained += len(chunk)
+                except socket.timeout:
+                    self.fail("the connection stayed open after close()")
+                except OSError:
+                    pass
+                self.assertLess(drained, 1_000_000, "close() cut the picture off; it was not let finish")
+                self.assertFalse(os.path.exists(path))
+            finally:
+                stalled.close()
+
 if __name__ == "__main__":
     unittest.main()
