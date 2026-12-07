@@ -109,9 +109,11 @@ does not cover it. No new supervisor, recorder or direct device path is added.
 The original reply extension at `8e4a16e744` passed 131 supplied methods, but
 Tests found the three additional issues described in the replacement protocol.
 It remains held. This replacement fixes launch accounting, partial-line input
-and positive nonverbal wake readiness. The shared replacement has 126 host
-methods plus 31 admission methods, eight independent reviewer probes and three
+and positive nonverbal wake readiness. The shared replacement has 134 host/identity
+methods plus 31 unchanged admission methods. The previous read passed eight
+independent reviewer probes and three
 finite partial-input modes passing. The final runner delta passes 42 methods.
+The missing-identity correction also passes 33 focused methods.
 All 489 clips and both slots' ten fixed blocks pass mapping/hash/PCM validation.
 
 The original ten CLI dry-runs took 129.2–175.4 ms on Mac 2 (first 171.4 ms), from
