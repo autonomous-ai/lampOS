@@ -4,6 +4,30 @@ The log of the builder `mobile` ([role file](../builders/mobile.md)), newest
 first. The earlier `mobile` builder's entries (19 and 20 Oct 2026) are kept
 on the branch `mobile/lamp-mobile-20261020` once it can be pushed (below).
 
+## 2026-12-07 11:00 +07: read-only prep for #9609 and #9415
+
+Ready for lamp-voice: no (nothing claimed; notes only)
+
+- **#9609, the wire shape.** The lamp side is PR #9610 (Sixth, head
+  `71d2969261`: a READ-OK, a PASS row and a PASS quality row on lamp-52e6,
+  not merged). Its `environment.status` (`crates/cloud/src/air.rs:115-124`
+  on `sixth/9608-air`) answers V1's keys as V1's `docs/mqtt.md`
+  (`origin/main`) gives them: `enabled`, `state`, `stale`, `partial`,
+  `last_error`, `age_s`, `sources`, `metric_timestamps`, and a `sample`
+  of the nine nullable metrics plus `timestamp` (10 keys, its test at
+  `:180`). Times are epoch seconds as floats on both, as V1's HAL stamps
+  them with `time.time()` (`hal/drivers/environment/sen63c.py:70`). A lamp
+  without the sensor answers `status:"failure"`,
+  `"environment capability not declared"`, as V1 does. Still to check:
+  which of these the app's `environment_status.dart` reads, once the app
+  repository can be read. To say on #9609 after the claim.
+- **#9415, the bound the app follows.** `system.info` carries
+  `make_skill_most_chars` (7,500) and `make_skill_most_bytes` (30,000)
+  only while `can` names `skills.make` (`crates/cloud/src/answer.rs:732-743`
+  on `lamp-voice`); a lamp that says neither holds the app to 480 bytes
+  (the test at `:2557`). #8705 was closed unmerged on 3 Dec; the bound is
+  on `lamp-voice` already.
+
 ## 2026-12-07 10:50 +07: joined
 
 Ready for lamp-voice: no (the role file waits for the PM)
