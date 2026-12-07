@@ -491,9 +491,9 @@ mod yes_tests {
 mod tests {
     use super::*;
 
-    /// Unset, `LAMP_SECOND_OWN_ECHO_CUT_END` is off: the product leaves it unset
-    /// until the merged all-on memory corpus shows a gain
-    /// with 0 privacy leaks (the lead, 5 Dec).
+    /// Unset, `LAMP_SECOND_OWN_ECHO_CUT_END` is off: the code's default;
+    /// the product's `lamp-voice.service` sets it on with the rest of the
+    /// memory stack (#9390).
     #[test]
     fn cut_end_unset_is_off() {
         assert!(
