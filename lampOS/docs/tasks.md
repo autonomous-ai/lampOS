@@ -9228,7 +9228,10 @@ asked about or stopped, by no words, "that one", its words or its id
 going). A speaker not known as the owner hears "I can only stop work for
 the person who asked for it, and I can't tell who's asking." and nothing is
 read. Who started what is kept in memory, the last 64: work started before
-a restart, or from elsewhere, is nobody's to stop by voice. Test:
+a restart, or from elsewhere, is nobody's to stop by voice. With
+`LAMP_PRIVATE_ROOM=on`, as in the product, every speaker counts as the
+owner, so anyone in the room hears of and can stop the work the voice
+started; the owner-only rule holds only with `LAMP_PRIVATE_ROOM` off. Test:
 `task_stop::tests::stop_only_the_speakers_own_work`. `LAMP_TASKS_NOW=on` declares it too, beside `tasks_now`; both
 find the work going in the same record. The product unit sets
 `LAMP_TASKS_STOP=on` and leaves `LAMP_TASKS_NOW` off. Without either switch

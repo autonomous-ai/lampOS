@@ -4603,7 +4603,10 @@ lại hay dừng. Người nói không được nhận ra là chủ đèn nghe "
 work for the person who asked for it, and I can't tell who's asking." và
 không có gì được đọc. Ai bắt đầu việc nào chỉ giữ trong bộ nhớ (64 việc gần
 nhất): việc bắt đầu trước khi khởi động lại, hoặc từ nơi khác, không ai dừng
-được bằng giọng nói. Kiểm thử: `task_stop::tests::stop_only_the_speakers_own_work`.
+được bằng giọng nói. Khi `LAMP_PRIVATE_ROOM=on`, như trong sản phẩm, mọi người
+nói đều được tính là chủ đèn, nên bất kỳ ai trong phòng cũng được biết và dừng
+các việc giọng nói đã bắt đầu; quy tắc chỉ-chủ-đèn chỉ áp dụng khi
+`LAMP_PRIVATE_ROOM` tắt. Kiểm thử: `task_stop::tests::stop_only_the_speakers_own_work`.
 `LAMP_TASKS_NOW=on` cũng
 khai báo nó, bên cạnh `tasks_now`; cả hai tìm việc đang chạy trong cùng bản
 ghi. Unit sản phẩm bật `LAMP_TASKS_STOP=on` và để `LAMP_TASKS_NOW` tắt. Không
