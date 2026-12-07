@@ -100,3 +100,17 @@ Art fix (Mac notes check, .github/tools/lampos-promote tests/notes.rs):
 - lampOS/docs/switches.md "In plain words": #9705's
   LAMP_MEMORY_UNPLACED_SOLE_OWNER line was 145 characters, over the 110
   most; cut to 105 with the same meaning. #9705's own branch needs the same.
+
+Two more, merged after the seven: #9728 3b60fc2a93, #9730 80458f3029.
+- #9728, remember.rs hits_with_journal_told/journal_told: #9728's told ids
+  (journal_told's third field, ToldIds) through the art's per-search
+  hits_within() bound, cut count and #9633's focus lines (`found` carries
+  the id too). switches.md: #9728's LOOKUP_DEBUG row. Art fix: three
+  #9626/#9633 tests take journal_told's third field.
+- #9730, process.rs env lists and the all-on list: both. remember.rs: the
+  focus note first, else #9730's told_lines_note (said-day or not).
+  memory.md, switches.md: the art's rows and paragraphs, plus #9730's
+  TOLD_SAID_DAY row, plain line and sentence. Art fix: #9730's test now
+  holds the off notes to HITS_TOLD_NOTE / HITS_JOURNAL_NOTE (the art's
+  #9628 wording), not #9730's older literal. Open: HITS_TOLD_SAID_DAY_NOTE
+  is #9730's text, without #9628's "before you say you don't remember".
