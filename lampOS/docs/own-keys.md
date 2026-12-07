@@ -173,7 +173,11 @@ refused, so the part never reported at all. Turning the
 switch off, or dropping the second worker (#960), says once that
 `voice-keys` is stopping (`state` = `stopping`, #2415's P3): the second
 worker says it at its start with the switch off, and the voice says it when
-it drops the second worker with the switch on. `lamp-health` forgets the
+it drops the second worker with the switch on. The voice also says it each
+time it goes into its wait (the privacy slide closed, the software mute or a
+hand's sleep), where no second worker runs: before this, privacy kept on
+more than 5 minutes made the lamp stand for the droop (16:31:59 on, 16:37:03
+the droop). The next run's worker reports the part again. `lamp-health` forgets the
 part instead of counting it quiet, so the lamp doesn't droop "Not feeling
 well" for it, and tracks it again when it next reports
 ([health.md](health.md), "Stopping on purpose").
@@ -943,14 +947,18 @@ taken only while the lamp speaks English and only where
 `not_on_this_lamp`, nothing removed. Choosing it removes a person's own
 ElevenLabs or Gemini voice (key, voice and check), and keeping either of
 those removes it and restarts `lamp-phonon.service` so it stops: one own
-voice at a time. `in_use.voice` is `"phonon"` while it is chosen and
+voice at a time. Choosing it removes the other voices first and writes its
+choice last, so a removal that fails leaves the old voice, never both. `in_use.voice` is `"phonon"` while it is chosen and
 speaks, with `agent_why` `tts_only` when no model key is kept. While it is chosen, the answers and every other line the lamp
 says itself (the say service's lines and the cached fixed lines, rendered
 by the speech cache in the voice's main process) are said by
-`lamp-phonon`, kept under `phonon:<voice>`, and a line it can't say is
-the lamp's own voice: a reply's piece when `lamp-phonon` is busy or slow,
-a say line in another script, and, for 10 minutes after Phonon fails two
-say lines in a row, every say line not already kept in its voice. Its `offers[]` entry has `"runs": "lamp"`, its
+`lamp-phonon`, kept under `phonon:<voice>`; a say line plays as Phonon
+makes it, its first sound within 1.5 s, never made whole first. A line it can't say is
+the lamp's own voice: a reply's piece when `lamp-phonon` is busy or slow
+past what the sentences ahead of it should take, or the piece has a letter of another script,
+a say line in another script or asked while `lamp-phonon` is busy with
+another sentence, and, for 10 minutes after Phonon answers and then fails
+two say lines in a row, every say line not already kept in its voice. Its `offers[]` entry has `"runs": "lamp"`, its
 `voices`, and `"agent": false`. Choosing or removing it restarts
 `lamp-phonon.service` before the voice, in the same quiet moment and under
 the same update lock (`keys::restart_after`, `Done::restart_phonon`):

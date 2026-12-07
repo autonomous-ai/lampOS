@@ -785,10 +785,10 @@ const FIXED_LINES: &[(&str, [&str; 5])] = &[
             "Je suis en pleine mise à jour, alors je ne peux pas encore m'éteindre. Je vais me relever ; redemandez-moi une fois qu'elle sera finie.",
         ],
     ),
-    // The skills' own words, sent as exact words (#5999): Smoky air's and
-    // Dusty air's lines (`skills/smoky-air`, `skills/dusty-air`) and each of
-    // Head pat's (`skills/head-pat`). A line reworded in its skill file is
-    // no longer one of these, and is said as written, in English.
+    // The skills' own words, sent as exact words (#5999): Smoky air's line
+    // (`skills/smoky-air`) and each of Head pat's (`skills/head-pat`); Dusty
+    // air's is worded by the voice since #9608. A line reworded in its skill
+    // file is no longer one of these, and is said as written, in English.
     (
         "The air reads like smoke. If something's burning, please check it.",
         [
@@ -797,16 +797,6 @@ const FIXED_LINES: &[(&str, [&str; 5])] = &[
             "空气里像是有烟。如果有东西烧着了，请去看一下。",
             "공기에 연기가 있는 것 같아요. 뭔가 타고 있다면 확인해 주세요.",
             "On dirait de la fumée dans l'air. Si quelque chose brûle, vérifiez, s'il vous plaît.",
-        ],
-    ),
-    (
-        "The air here has been very dusty for about an hour. I can't tell where it's coming from.",
-        [
-            "Không khí ở đây nhiều bụi lắm, khoảng một tiếng rồi. Mình không biết bụi từ đâu ra.",
-            "ここの空気、1時間くらいずっとほこりっぽいよ。どこから来ているのかはわからないんだ。",
-            "这里的空气差不多一个小时都很多灰尘。我不知道是从哪里来的。",
-            "여기 공기가 한 시간쯤 계속 먼지가 많아요. 어디서 오는지는 모르겠어요.",
-            "L'air ici est très poussiéreux depuis environ une heure. Je ne sais pas d'où ça vient.",
         ],
     ),
     (

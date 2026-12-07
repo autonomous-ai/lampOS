@@ -1,10 +1,11 @@
-# 140 from 10:00, a face in view; someone talks with the lamp from 3,500 s
-# (listening, then speaking) until it rests at 3,870 s. The hour comes
-# during the talk; the line comes at the first reading after it (3,900 s).
+# 36 ug/m3 from 10:00; someone talks with the lamp from 10:04 (listening,
+# then speaking from 10:04:30) until it rests at 10:10. The five minutes come
+# at 10:05, during the talk; the line comes at the first reading 30 s after
+# it (10:10:30).
 clock = "10:00"
 
 [[expect]]
-at = "3900s"
-within = "60s"
+at = "630s"
+within = "30s"
 call = "say"
-args = { text = "The air here has been very dusty for about an hour. I can't tell where it's coming from.", priority = 5, expires_ms = 30000 }
+args = { note = "The air at the desk has turned dusty. Say so in one short, casual sentence, with at most one practical suggestion, such as running an air purifier if there is one; no numbers, units or sensor names. You can't tell where the dust comes from." }

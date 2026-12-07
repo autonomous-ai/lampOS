@@ -1,0 +1,9 @@
+# From 10:00, 50 % up to 70 by 10:01 and held an hour: the humid line once,
+# at 10:06, five minutes after the air passed 65.
+clock = "10:00"
+
+[[expect]]
+at = "360s"
+within = "30s"
+call = "say"
+args = { note = "The air at the desk has turned humid. Say so in one short, casual sentence, with at most one practical suggestion; no numbers, units or sensor names." }

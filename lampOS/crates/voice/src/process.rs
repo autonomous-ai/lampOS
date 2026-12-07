@@ -1685,6 +1685,10 @@ fn worker_command(
             role,
             var(crate::remember::NOTE_RICH_ENVIRONMENT).as_deref(),
         ))
+        .envs(memory_note_habits_worker_environment(
+            role,
+            var(crate::remember::NOTE_HABITS_ENVIRONMENT).as_deref(),
+        ))
         .envs(memory_note_bytes_worker_environment(
             role,
             var(crate::remember::NOTE_BYTES_ENVIRONMENT).as_deref(),
@@ -1825,6 +1829,10 @@ fn worker_command(
             role,
             var(crate::app_help::ENVIRONMENT).as_deref(),
         ))
+        .envs(app_known_worker_environment(
+            role,
+            var(crate::app_known::ENVIRONMENT).as_deref(),
+        ))
         .envs(doctor_turns_worker_environment(
             role,
             var(crate::turn_ledger::ENVIRONMENT).as_deref(),
@@ -1961,6 +1969,10 @@ fn worker_command(
         .envs(faces_at_desk_worker_environment(
             role,
             var(crate::known_faces::AT_DESK_ENVIRONMENT).as_deref(),
+        ))
+        .envs(lamp_lines_owner_worker_environment(
+            role,
+            var(crate::lamp_lines_owner::ENVIRONMENT).as_deref(),
         ))
         .envs(services_told_worker_environment(
             role,
@@ -2515,6 +2527,16 @@ fn memory_note_rich_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::remember::NOTE_RICH_ENVIRONMENT, "on"))
+}
+
+// A person's habits in their note (#9425), passed the same narrow way: the
+// exact `on`, to the two routes that open a session note.
+fn memory_note_habits_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::remember::NOTE_HABITS_ENVIRONMENT, "on"))
 }
 
 // A rich note's cap (#9389), to the second route alone, only as a whole
@@ -3136,6 +3158,17 @@ fn app_help_worker_environment(
         .then_some((crate::app_help::ENVIRONMENT, "on"))
 }
 
+// The installed apps by name and what each does (`app_known::ENVIRONMENT`,
+// the owner's ask of 30 Nov): the exact `on`, to the second route, whose
+// speech to text and app tools' section read them.
+fn app_known_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (role == "second" && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::app_known::ENVIRONMENT, "on"))
+}
+
 // The failed calls a turn's record carries (`turn_ledger`, #8726) are told
 // in the second route's worker, which sends them to the coordinator: the exact
 // `on`, to the second route alone.
@@ -3364,6 +3397,16 @@ fn faces_at_desk_worker_environment(
         .map(|_| (crate::known_faces::AT_DESK_ENVIRONMENT, "on"))
 }
 
+// The lamp's own lines in the owner's scope (#9373), to the one route whose
+// memory scope keeps them: the second's. Only the exact value `on`.
+fn lamp_lines_owner_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (role == "second" && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::lamp_lines_owner::ENVIRONMENT, "on"))
+}
+
 // The owner's line told what the app's Connectors linked (#5523), to both
 // routes' workers, which tell it beside the owner's line. Only the exact
 // value `on`.
@@ -3501,6 +3544,9 @@ fn second_route_worker_environment(
         // never as the asker's, and a cut-in's last words kept as the person's.
         crate::remember::heard::DONE_YES_AGAIN_ENVIRONMENT,
         crate::remember::HITS_ROOM_NOT_ASKER_ENVIRONMENT,
+        // Each memory lookup journalled, its words salted hashes (#9390).
+        crate::remember::LOOKUP_DEBUG_ENVIRONMENT,
+        crate::remember::LOOKUP_SALT_ENVIRONMENT,
         crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
         crate::second_provider::FACE_NAME_ENVIRONMENT,
         crate::second_provider::STT_WARM_ENVIRONMENT,
@@ -3575,6 +3621,8 @@ fn second_route_worker_environment(
         crate::remember::heard::NEAR_ENVIRONMENT,
         // An unsure line is not kept, and nothing is asked (#7739).
         crate::remember::doubted::UNSURE_ENVIRONMENT,
+        // A guest's room lines are kept marked as a guest's (#8639).
+        crate::remember::guest::ENVIRONMENT,
         // A remember that kept nothing gives its line back to the journal.
         crate::tools::REFUSED_KEEP_ENVIRONMENT,
         crate::second_provider::SKILL_LOOK_ENVIRONMENT,
@@ -3662,6 +3710,8 @@ fn second_route_worker_environment(
         crate::second_provider::NAME_ONE_FACE_ENVIRONMENT,
         // A quiet keep theirs on their one face in view, no mouth (17 Nov).
         crate::keep_quietly::ONE_FACE_ENVIRONMENT,
+        // A one-face forget or correction runs on the yes, no mouth (#8570).
+        crate::second_provider::ONE_FACE_FORGETS_ON_YES_ENVIRONMENT,
         // A one-face line's reminder reads are its person's (lamp-29e7).
         crate::tools::schedule_whose::ONE_FACE_ENVIRONMENT,
         // Read by the second worker for the reply's owner-by-default (#3884).
@@ -4047,6 +4097,7 @@ mod tests {
             crate::remember::doubted::UNDOES_ENVIRONMENT,
             crate::remember::heard::NEAR_ENVIRONMENT,
             crate::remember::doubted::UNSURE_ENVIRONMENT,
+            crate::remember::guest::ENVIRONMENT,
             crate::tools::REFUSED_KEEP_ENVIRONMENT,
             crate::second_provider::SKILL_LOOK_ENVIRONMENT,
             crate::second_provider::GOING_ON_NOT_OWN_ENVIRONMENT,
@@ -4091,6 +4142,8 @@ mod tests {
             crate::second_provider::OWN_ECHO_ENVIRONMENT,
             crate::remember::heard::DONE_YES_AGAIN_ENVIRONMENT,
             crate::remember::HITS_ROOM_NOT_ASKER_ENVIRONMENT,
+            crate::remember::LOOKUP_DEBUG_ENVIRONMENT,
+            crate::remember::LOOKUP_SALT_ENVIRONMENT,
             crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
             crate::second_provider::FACE_NAME_ENVIRONMENT,
             crate::second_provider::BUSY_ENDS_SOONER_ENVIRONMENT,
@@ -4114,6 +4167,7 @@ mod tests {
             crate::second_provider::PERSON_SCOPE_ONE_FACE_READS_ENVIRONMENT,
             crate::second_provider::NAME_ONE_FACE_ENVIRONMENT,
             crate::keep_quietly::ONE_FACE_ENVIRONMENT,
+            crate::second_provider::ONE_FACE_FORGETS_ON_YES_ENVIRONMENT,
             crate::tools::schedule_whose::ONE_FACE_ENVIRONMENT,
             crate::person::BY_DEFAULT_ENVIRONMENT,
             crate::second_provider::LOOK_NOTE_ENVIRONMENT,
@@ -4741,6 +4795,12 @@ mod tests {
                         "LAMP_MEMORY_NOTE_RICH",
                         ["provider", "second"].as_slice(),
                     ),
+                    // A person's habits in their note (#9425): both routes.
+                    (
+                        memory_note_habits_worker_environment,
+                        "LAMP_MEMORY_NOTE_HABITS",
+                        ["provider", "second"].as_slice(),
+                    ),
                     // A person's role: the second route alone.
                     (
                         memory_role_worker_environment,
@@ -4999,6 +5059,13 @@ mod tests {
                     (
                         app_help_worker_environment,
                         "LAMP_APP_HELP",
+                        ["second"].as_slice(),
+                    ),
+                    // The installed apps by name and what each does: the
+                    // second route alone (the owner's ask of 30 Nov).
+                    (
+                        app_known_worker_environment,
+                        "LAMP_APP_KNOWN",
                         ["second"].as_slice(),
                     ),
                     // The failed calls of a turn, for its record (#8726): the
@@ -5347,6 +5414,7 @@ mod tests {
                     crate::app_triggers::ENVIRONMENT,
                     crate::app_tools::ENVIRONMENT,
                     crate::app_help::ENVIRONMENT,
+                    crate::app_known::ENVIRONMENT,
                     crate::tools::make_skill_asked::ENVIRONMENT,
                     crate::remember::THREADS_ENVIRONMENT,
                     crate::remember::EVENTS_ENVIRONMENT,
@@ -5361,6 +5429,7 @@ mod tests {
                     crate::remember::STRENGTH_ENVIRONMENT,
                     crate::remember::PROFILE_ENVIRONMENT,
                     crate::remember::NOTE_RICH_ENVIRONMENT,
+                    crate::remember::NOTE_HABITS_ENVIRONMENT,
                     crate::remember::role::ENVIRONMENT,
                     crate::service_records::ENVIRONMENT,
                     crate::service_records::told::ENVIRONMENT,
@@ -5408,6 +5477,7 @@ mod tests {
                     crate::second_provider::REST_THROUGH_SOUNDS_ENVIRONMENT,
                     crate::person::OWNER_ONLY_ENVIRONMENT,
                     crate::known_faces::AT_DESK_ENVIRONMENT,
+                    crate::lamp_lines_owner::ENVIRONMENT,
                     crate::attachments::ENVIRONMENT,
                 ]
                 .contains(&name)
@@ -5516,6 +5586,7 @@ mod tests {
                     || name == crate::remember::doubted::UNDOES_ENVIRONMENT
                     || name == crate::remember::heard::NEAR_ENVIRONMENT
                     || name == crate::remember::doubted::UNSURE_ENVIRONMENT
+                    || name == crate::remember::guest::ENVIRONMENT
                     || name == crate::tools::REFUSED_KEEP_ENVIRONMENT
                     || name == crate::second_provider::SKILL_LOOK_ENVIRONMENT
                     || name == crate::second_provider::GOING_ON_NOT_OWN_ENVIRONMENT
@@ -5561,6 +5632,8 @@ mod tests {
                     || name == crate::second_provider::OWN_ECHO_ENVIRONMENT
                     || name == crate::remember::heard::DONE_YES_AGAIN_ENVIRONMENT
                     || name == crate::remember::HITS_ROOM_NOT_ASKER_ENVIRONMENT
+                    || name == crate::remember::LOOKUP_DEBUG_ENVIRONMENT
+                    || name == crate::remember::LOOKUP_SALT_ENVIRONMENT
                     || name == crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT
                     || name == crate::second_provider::FACE_NAME_ENVIRONMENT
                     || name == crate::second_provider::BUSY_ENDS_SOONER_ENVIRONMENT
@@ -5584,6 +5657,7 @@ mod tests {
                     || name == crate::second_provider::PERSON_SCOPE_ONE_FACE_READS_ENVIRONMENT
                     || name == crate::second_provider::NAME_ONE_FACE_ENVIRONMENT
                     || name == crate::keep_quietly::ONE_FACE_ENVIRONMENT
+                    || name == crate::second_provider::ONE_FACE_FORGETS_ON_YES_ENVIRONMENT
                     || name == crate::tools::schedule_whose::ONE_FACE_ENVIRONMENT
                     || name == crate::person::BY_DEFAULT_ENVIRONMENT
                     || name == crate::second_provider::LOOK_NOTE_ENVIRONMENT
@@ -5690,6 +5764,7 @@ mod tests {
                     "LAMP_MEMORY_LINK_USED=on",
                     "LAMP_MEMORY_NEWER_FIRST=on",
                     "LAMP_MEMORY_NIGHTLY=on",
+                    "LAMP_MEMORY_NOTE_HABITS=on",
                     "LAMP_MEMORY_NOTE_RICH=on",
                     "LAMP_MEMORY_PERSONAL_NEEDS_FACE=on",
                     "LAMP_MEMORY_PROFILE=on",
@@ -5719,6 +5794,7 @@ mod tests {
                     "LAMP_ACTION_CLAIM_WORDED=on",
                     "LAMP_ANSWER_ASK_AGAIN=on",
                     "LAMP_APP_HELP=on",
+                    "LAMP_APP_KNOWN=on",
                     "LAMP_APP_TOOLS=on",
                     "LAMP_APP_TRIGGERS=on",
                     "LAMP_ASKED_LOOKS=on",
@@ -5781,6 +5857,7 @@ mod tests {
                     "LAMP_KEEP_QUIETLY=on",
                     "LAMP_KEEP_QUIETLY_ONE_FACE=on",
                     "LAMP_KERNEL_CLOCK=on",
+                    "LAMP_LAMP_LINES_OWNER=on",
                     "LAMP_LANGUAGE_FILE=/etc/lampOS/setup/language",
                     "LAMP_LATE_ANSWER_LET_GO=on",
                     "LAMP_LEDGER_REFENCE=on",
@@ -5812,14 +5889,18 @@ mod tests {
                     "LAMP_MEMORY_FORGET_ALL=on",
                     "LAMP_MEMORY_FORGET_ASKS=on",
                     "LAMP_MEMORY_FORGET_JUST_KEPT=on",
+                    "LAMP_MEMORY_GUEST_MARKED=on",
                     "LAMP_MEMORY_HITS_ROOM_NOT_ASKER=on",
                     "LAMP_MEMORY_JOURNAL_RESUMES=on",
                     "LAMP_MEMORY_KEEP_ASKED=on",
                     "LAMP_MEMORY_KEEP_HEARD=on",
                     "LAMP_MEMORY_LINK_USED=on",
+                    "LAMP_MEMORY_LOOKUP_DEBUG=on",
+                    "LAMP_MEMORY_LOOKUP_SALT=on",
                     "LAMP_MEMORY_NEWER_FIRST=on",
                     "LAMP_MEMORY_NIGHTLY=on",
                     "LAMP_MEMORY_NOTE_BYTES=4096",
+                    "LAMP_MEMORY_NOTE_HABITS=on",
                     "LAMP_MEMORY_NOTE_RICH=on",
                     "LAMP_MEMORY_OBSERVE=on",
                     "LAMP_MEMORY_OBSERVE_FOLDS=on",
@@ -5867,6 +5948,7 @@ mod tests {
                     "LAMP_NUDGE_CLAIM_CHECKED=on",
                     "LAMP_ONBOARDING_WALK_V2=on",
                     "LAMP_ONE_AS_LAMP=on",
+                    "LAMP_ONE_FACE_FORGETS_ON_YES=on",
                     "LAMP_ONE_FACE_REMINDERS=on",
                     "LAMP_ONE_REPLY_WINDOW=on",
                     "LAMP_OPENS_FURTHER=on",

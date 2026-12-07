@@ -492,6 +492,34 @@ byte. Memory cũ từ chối trường này (`bad_request`) và phiên không c�
 nên voice và memory phải đi cùng nhau. Bản tiếng Anh:
 [memory-days.md](../memory-days.md), "A rich session note".
 
+## Thói quen trong ghi chú của một người (`habits`, `LAMP_MEMORY_NOTE_HABITS`, #9425, tắt)
+
+Với `habits:true` trong `session_open` (công tắc `LAMP_MEMORY_NOTE_HABITS`
+của voice, tắt trừ khi đặt đúng `on`, chỉ với Days, không có trong unit sản
+phẩm; chỉ gửi khi mở ghi chú riêng của một người đã biết, không bao giờ cho
+căn phòng), ghi chú riêng của người đó có thêm trường `"habits"`
+(`[{id,text}]`, `Days::session_open_habits`): các mẫu lặp lại hằng đêm còn
+hiệu lực của họ, mỗi mẫu được dẫn ít nhất hai lần trên ít nhất hai ngày.
+Tối đa 3 (`HABITS_MOST`), thêm tối đa 300 byte (`HABITS_BYTES`), lấy từ giới
+hạn trước các điều. Mẫu nói về sức khỏe, thuốc, tiền (`nightly::private`)
+hay về người khác (`taste_rules::sensitive_text`) không bao giờ được kể.
+Danh sách đó có cả "they", "their", "them", nên ngay cả thói quen của chính
+họ mà có người khác trong đó ("Calls their mum on Sundays") cũng bị bỏ. Mẫu
+có một từ viết hoa sau từ đầu tiên cũng bị bỏ, vì được coi là tên người
+(`taste_rules::names_someone`): "Calls Linh every Sunday" không bao giờ được
+kể, và một nơi hay một ngày ("Saltmarsh", "Sunday") cũng bị bỏ theo. An
+toàn hơn nhớ được nhiều, vì thói quen được kể ở mọi lần mở. Mọi người đã
+biết đều có thói quen của riêng mình, không chỉ chủ nhân; căn phòng và khách
+thì không bao giờ. Các dòng hồ sơ (kể cả `behaviour`) đã được kể như sở
+thích nên không lặp lại ở đây.
+Không phải điều: không nằm trong `source_ids`. Quên bất kỳ nguồn nào thì
+mẫu đi theo (`nightly::with_doomed`), và lần mở sau không còn nó. Voice kể
+chúng sau các quy tắc của người đó, như một gợi ý, không bao giờ là mệnh
+lệnh và không bao giờ nói ra là đã nhận thấy. Không có trường này, ghi chú
+giống hệt trước, từng byte. Memory cũ từ chối trường này (`bad_request`).
+Bản tiếng Anh: [memory-days.md](../memory-days.md), "Habits in a person's
+note".
+
 ## Bản ghi dịch vụ (`service_record`, `LAMP_SERVICE_RECORDS` của voice)
 
 Công tắc `LAMP_SERVICE_RECORDS` của voice (mặc định tắt, bật trong sản phẩm theo quyết định của chủ đèn ngày 11/11, https://github.com/autonomous-ai/lampOS/pull/6312#issuecomment-6789879064; kế hoạch bản ghi
@@ -1665,8 +1693,19 @@ căn phòng. Chỉ lệnh quên theo điều nó nói tới hoặc theo id mà `
 tới phạm vi của họ: một câu «forget that» trống, hoặc bất kỳ lệnh quên nào mà
 ký ức sẽ chạy như «điều được lưu gần nhất» (ký ức cũ, công tắc tắt), chỉ là của
 căn phòng, vì sau lần `recall` của căn phòng trên câu như vậy nó sẽ lấy mất
-điều họ lưu gần nhất (P2 của Thirteen trên #5022). **Việc quên cần thấy miệng đang nói** (người phụ trách ký ức, 16:49 trên
-#5385: «tạm thời chưa cho xóa nếu ko detect đc mở miệng»), không có ngoại lệ:
+điều họ lưu gần nhất (P2 của Thirteen trên #5022). **Một lệnh quên hay một lệnh sửa chạy theo lời «có» của người dùng; không dùng tới miệng**
+(quy tắc của người phụ trách ký ức, 14:33 ngày 25/11 trên #8570: «we remove the
+mouth opening from forget stuffs too, its been show that the mouth moving
+detection is not trustable … a confirmation is enough for user to know if
+their memory is remove», và 14:11 ngày 27/11 trên #8654: «mouth moving is not
+used anymore and not affect forget or correction in memory … switch on yes
+in production, do it now»). Trong sản phẩm, đó là
+`LAMP_ONE_FACE_FORGETS_ON_YES` (bên dưới), tắt trong sản phẩm cho đến khi
+corpus ký ức cho thấy cải thiện (trưởng nhóm, 5/12); khi bật, một lệnh sửa, «forget
+that», «forget everything» và «forget my face» nói trên câu như vậy được giữ
+và hỏi lại một lần, và lời «có» rõ ràng của họ chạy chúng. Quy tắc cũ (16:49
+trên #5385: «tạm thời chưa cho xóa nếu ko detect đc mở miệng») chỉ còn khi
+công tắc ấy tắt, và khi đó không có ngoại lệ:
 một lệnh quên trên câu như vậy, của họ vì chỉ có mặt họ trong
 khung hình hoặc được gọi tên muộn trên một câu nhận là của căn phòng
 (`ScopeLease::reached_by_one_face`), không được hỏi tới ký ức nào, của họ hay
@@ -1687,13 +1726,168 @@ C88 trên bản 10538, lamp-06c1, 6/11: «remember that my umbrella is yellow»
 căn phòng và tên Wi-Fi của căn phòng bị xoá (#5608, các P2 của Jarvis). Một
 vị khách ngoài khung hình hay TV nói «forget that» bên cạnh khuôn mặt im lặng
 của họ không làm quên gì. Nói khi thấy miệng họ đang nói thì câu là của họ và
-lệnh quên chạy trong phạm vi của họ như mọi lệnh khác. Id được đếm theo từng
+lệnh quên chạy trong phạm vi của họ như mọi lệnh khác (khi
+`LAMP_ONE_FACE_FORGETS_ON_YES` tắt; khi bật, nó chờ lời «có» của họ, theo quyết
+định của chủ bộ nhớ ngày 30/11 bên dưới). Id được đếm theo từng
 người, nên số 3 của họ và số 3 của căn phòng là hai điều khác nhau: một lệnh
 quên theo id chỉ đi tới phạm vi mà danh sách của nó đã cho thấy id ấy trong
 phiên này, và một id đã hiện ở cả hai thì không quên gì và mô hình hỏi là
 cái nào (`remember::by_where_shown`; P2 thứ hai của Thirteen trên #5022). Và **một
 lời «có» nói trên câu như vậy không bao giờ chạy một lệnh quên đang giữ**
-(`ScopeLease::by_one_face`): lời «có» vẫn cần thấy mặt họ nói. Rủi ro còn lại:
+(`ScopeLease::by_one_face`): lời «có» vẫn cần thấy mặt họ nói.
+**Với `LAMP_ONE_FACE_FORGETS_ON_YES` (#8654, lời của
+chủ bộ nhớ lúc 14:11 ngày 27/11; trong mã mặc định tắt, và tắt trong sản phẩm
+cho đến khi corpus ký ức cho thấy cải thiện, trưởng nhóm, 5/12; #8570, phán quyết của
+chủ bộ nhớ lúc 14:33 ngày 25/11: nhận diện miệng mấp máy không đáng tin, một
+lời xác nhận cho người dùng biết điều gì bị xoá, và phạm vi là một người
+dùng), miệng không còn chặn lệnh quên hay lệnh sửa trên tuyến thứ hai, và bản
+sao riêng của giọng nói về việc mắt thấy ai nói (`LAMP_EYES_SPEAKING`, tắt
+trong sản phẩm từ #8791) cũng vậy: không cần `forget_sight` để giữ hay để
+chạy.** Trên một câu là
+của họ vì chỉ mặt họ trong khung, không thấy miệng nói, và câu không được
+mang tiếp, không phải tên mắt giữ (sticky), không bị giữ vì khoảng trống hay
+bị thu hẹp (`ScopeLease::in_view_by_one_face`): một câu «forget that» trần
+sau lần lưu mới của họ, ở bất kỳ câu nào sau đó của họ trong cùng phiên và
+trong 60 giây (`remember::HELD_FORGET_FOR`; row 8654 L2: mô hình hỏi lại
+bằng lời rồi gọi lệnh quên trần khi họ nói «có»), được giữ như lệnh quên đúng
+id vừa lưu (`second_provider::face_kept_id`: xem `ONE_FACE_KEPT`, lần lưu
+một mặt mới nhất của phiên, mà không lấy đi, hoặc nếu không có thì xem dấu
+riêng của tuyến thứ hai, `HeldForgets::kept`, do `mark_kept_by_face` đặt từ id
+được báo của một lần lưu thường trên câu chỉ có mặt họ trong khung hình, và
+mọi lệnh bộ nhớ trừ lệnh quên trần, kể cả trong chính lượt của lần lưu, đều xóa nó như dấu của tuyến bộ
+nhớ; row 8654 L2 ở 2c7cdd0d21 trên lamp-06c1: một lệnh quên trần ngay sau lần
+lưu không thấy dấu của tuyến bộ nhớ và bị từ chối. Một lệnh quên là trần khi không có
+`source_id` và hoặc không có `about`, hoặc `about` là trần theo đúng cách `ask_once_forget` đọc (`second_provider::bare_forget`,
+`remember::pick_forget` cho `Last`), nên `about` là `""`, `[]` hay một đoán
+không được nghe cũng là trần (row 8654 L2 ở 6c76c3257f: `about` 0 từ của mô
+hình bị bỏ qua không một dòng nhật ký). Khi công tắc bật, một lệnh quên bất kỳ
+hay một lệnh sửa không được giữ ghi vào nhật ký bước kiểm tra nào đã bỏ nó,
+chỉ bằng từ máy: `face-hold: refused: no_scope | not_heard |
+gap_held | not_theirs | named | not_bare | everything_refused | no_mark |
+other_person | not_later | too_old | no_id | one_waits | stale (<call>)`;
+`face-hold: own_mark` khi dấu riêng giữ nó; một lệnh đang giữ mà câu trả lời
+của đèn, nói trọn, không hỏi gì thì vẫn chạy ở cuối lượt (quyết định Q1 của
+chủ bộ nhớ ngày 1/12 trên #8654, «Run it anyway»: `settle_held_forget` giao
+nó cho `run_held_call`, cùng một bộ kiểm tra với lần chạy theo lời «có»:
+luật và Policy, phạm vi, lần ghi bộ nhớ duy nhất của câu nói và các dấu
+trên lease) và ghi `face-hold: ran: no_ask (<call>)`, hoặc
+`face-hold: dropped: no_ask_line_held | no_ask_write_taken | no_ask_gone
+(<call>)` khi một bước kiểm tra ấy chặn nó; mô hình không nghe kết quả
+trong lượt đó; một `forget_everything` hay `forget_my_face` đang giữ thì
+không bao giờ vẫn chạy, chỉ lời «có» của họ chạy nó: câu trả lời không hỏi gì
+thì bỏ nó, như trước Q1, và ghi `face-hold: dropped: needs_yes (<call>)`
+(HOLD P2 của Fifth trên #9329; `second_provider::runs_anyway`), nên chỉ lệnh
+quên một điều hay lệnh sửa mới vẫn chạy; «không hỏi gì» là không có `?` hay `？`: một lệnh đang giữ mà
+câu trả lời hỏi họ điều khác («Which one do you mean?») thì bị bỏ, không bao
+giờ chạy theo phỏng đoán của mô hình trước khi họ đáp, và ghi `face-hold:
+dropped: asked_other (<call>)` (P2 của Reviewer-lead trên #8654, 1/12); một lệnh đang giữ mà câu trả lời không nói xong ghi
+`face-hold: dropped: unfinished (<call>)` (khi công tắc bật không còn ghi
+`no_ask` đơn lẻ), và một lệnh mà câu sau bỏ trong
+`take_held_forget` ghi `face-hold: dropped: unfinished (<call>)` khi nó chưa
+từng được hỏi (lượt của nó bị cắt trước câu hỏi, row 8654 L4 trên lamp-06c1,
+18:47 ngày 26/11) hoặc `face-hold: dropped: on_line (<call>)` với mọi lý do
+bỏ khác ở đó; một lệnh quên trần mô hình gọi
+trên câu chỉ là một lời «có» (`remember::heard::only_a_yes`), có một câu ở
+giữa nó và lần lưu (câu hỏi bằng lời của mô hình), là lời đồng ý của họ và
+chạy ngay như lệnh quên đúng id ấy, không hỏi lần hai, nhưng chỉ khi câu
+trả lời cuối của đèn sau lần lưu hỏi về việc quên
+(`remember::asks_about_forgetting` trên `Shared::lamp_said`), câu nó trả lời
+không nêu điều gì (`remember::named_subject`), và không lượt nào giữa lần lưu
+và lời «có» gọi gì (điều phải sửa của Reviewer-lead và P2 của El trên #8654:
+«Want the forecast too?» hay «Forget my dentist note.» được trả lời bằng lời,
+rồi «Yes.», thì vẫn giữ); nếu không thì giữ chờ và
+hỏi: `second_provider::agreed_on_face_yes`; id
+có nhờ `LAMP_MEMORY_REPLACES`; các lệnh của tuyến thứ hai chạy trong chính
+tiến trình worker của nó, nên dấu và lần xem là của cùng một tiến trình), và
+`forget_everything`, `forget_my_face` cùng một lệnh sửa (`remember` có
+`replaces`) cũng được giữ đúng như đã gọi
+(`second_provider::hold_on_face_yes`). Không gì chạy trên câu hỏi; mô hình
+được bảo hỏi một lần bằng các ghi chú giữ chờ sẵn có (`held_forget_told`,
+`FORGET_EVERYTHING_ASKS`), hoặc với lệnh sửa là `HELD_CORRECTION_ASKS`, không
+bao giờ nêu điều cũ; vòng của một lệnh sửa đang giữ không còn được kèm ghi chú
+lưu lặng lẽ của `LAMP_KEEP_QUIETLY` («đừng bao giờ hỏi có nên lưu không»), và
+câu hỏi của nó được nói như của một lần lưu mang tiếp (`Quiet::held_keep`;
+row 8654 L4: 2 trên 2 lần không hỏi gì và bị bỏ). Đèn vẫn không tự nói câu hỏi
+nào: khi công tắc tắt, lệnh giữ mà câu trả lời không hỏi gì thì bị bỏ (`settle_held_forget`). Lời «có» rõ ràng của họ trong 60 giây ở một câu sau cũng
+là của họ vì chỉ mặt họ trong khung chạy đúng lệnh ấy trong phạm vi của họ
+(`take_held_forget`, `HeldForget::face_yes`). Lớp bảo vệ chỉ còn là phép thử
+một mặt của phạm vi (`ScopeLease::in_view_by_one_face`): mặt quen của họ là mặt
+duy nhất trong khung, câu không bị thu hẹp vì một giọng khác, và không được mang
+tiếp, sticky hay giữ vì khoảng trống. Bước kiểm tra riêng của giọng «không mặt
+nào khác được thấy nói lời có» trong `take_held_forget` đọc bản sao của giọng về
+việc mắt thấy ai nói, mà từ #8791 không gì đặt nữa, nên nó không còn tác dụng
+(P3 của Reviewer-lead trên #8654). **Rủi ro đã chấp nhận** (quy tắc của chủ bộ
+nhớ ngày 25/11, nhắc lại 27/11 lúc 14:11: «mouth moving is not used anymore and
+not affect forget or correction in memory»): khi chỉ mặt chủ trong khung và
+không nghe giọng nào khác, một người ngoài khung hình, hay TV, nói lệnh quên
+hoặc lệnh sửa rồi nói «có» thì quên hoặc đổi bộ nhớ của chủ; «quên mọi thứ» cần
+hai câu như vậy.
+Một `set_role` hay `end_role` trên câu như vậy, trong phòng riêng, chạy ngay
+trên lượt ấy, không giữ chờ hay hỏi, không dùng miệng (các quyết định của chủ bộ nhớ ngày 27/11
+trên #8654, «yes-alone rule cover this too, like forgets and corrections» và
+«Run on the request»; `second_provider::role_on_request`). Lần chạy giữ chờ đánh dấu nó đã được đồng ý
+(`ScopeLease::mark_held_yes`, `mark_forget_agreed`), nên chỉ lệnh ấy qua được
+lệnh từ chối một mặt và bước kiểm tra lệnh sửa của tuyến bộ nhớ. Một lệnh sửa
+mà lời «có» đã chạy nhưng không lưu được (bộ nhớ báo lỗi hoặc `remembered:
+false`, hoặc tuyến bộ nhớ từ chối) không bao giờ được báo là đã lưu: mô hình
+được báo ghi chú «chưa làm» sẵn có, `seen_yes::NOT_KEPT` (P2 của Reviewer-lead
+trên #8654). Một lệnh lời «có» đã đồng ý và chạy ngay không bao giờ bị đưa vào
+giữ chờ, và khi một lệnh giữ chờ đã chạy ở một câu «có» thì không gì trên câu
+ấy bị giữ và hỏi lại. Tuyến provider không có giữ chờ và chỉ trả
+`ONE_FACE_JUST_KEPT` («khi thấy bạn nói») khi công tắc tắt hoặc không phải câu
+như vậy; khi bật, ở đó, nó hỏi điều nào (`ONE_FACE_BARE_FORGET`). Khi
+`LAMP_PRIVATE_ROOM` bật, lời «có» cho một lệnh quên có tên chạy theo nhánh
+phòng riêng trước, nên công tắc này không thêm gì cho lệnh quên có tên ở đó. Câu được mang tiếp, câu sticky hay giữ vì khoảng trống,
+lời «có» của người khác, một lời «không», lời «có» muộn và
+lượt viết vẫn như cũ, và lời «có» trên câu được mang tiếp không bao giờ thả một
+lệnh giữ như vậy.
+**Quyết định của chủ bộ nhớ lúc 15:2x ngày 30/11 trên #8654 («keep it simple,
+single user experience»): khi bật `LAMP_ONE_FACE_FORGETS_ON_YES`, một lệnh quên
+hay một lệnh sửa chạy khi người đó nói «có», không đếm mặt và không kiểm tra
+miệng.** Mọi lệnh quên (trống, theo điều gì hay id nào, mọi thứ, khuôn mặt) và
+mọi lệnh sửa trên một câu nói là của người quen của câu
+(`ScopeLease::theirs_for_a_yes`: thấy họ nói hoặc mặt họ một mình trong khung,
+bao nhiêu mặt trong khung cũng được, nhưng không phải câu được mang tiếp,
+sticky, giữ vì khoảng trống, bị thu hẹp, hay nhận là của không ai) đều được giữ
+và hỏi một lần (`second_provider::hold_on_face_yes`); không gì chạy trên câu
+hỏi. Trên câu của họ vì mặt họ một mình trong khung, lệnh quên trống vẫn là
+lệnh quên điều họ vừa giữ theo một mặt, và lệnh quên có tên vẫn hỏi theo điều
+đã giữ (`ask_once_forget`); trên mọi câu khác của họ (thấy họ nói, có mặt thứ
+hai trong khung) lệnh được giữ đúng như mô hình gọi. Lời «có» rõ ràng của họ
+trong thời hạn giữ, trên một câu sau là của họ theo cùng phép kiểm, chạy lệnh
+ấy (`take_held_forget`: `YesLine` đọc `theirs_for_a_yes`, và bước kiểm tra
+«không mặt nào khác được thấy nói lời có» đã bỏ); một lời «không» hay câu khác
+thả nó đi, và lời «có» của người quen khác, lời «có» muộn hay lượt viết không
+chạy gì, như trước. Lần chạy một lệnh quên đang giữ đánh dấu đúng các đối số
+của nó (`ScopeLease::mark_held_yes`), nên lệnh quên giữ trên câu của họ vì thấy
+họ nói và được đồng ý trên câu của họ theo một mặt qua được lệnh từ chối một
+mặt và bước kiểm tra lệnh quên của tuyến bộ nhớ (`tools.rs`), và chạy đúng như
+lúc giữ: lời của chính câu «có» không bao giờ đặt tên lại cho nó
+(`remember::named_forget` được bỏ qua với nó, như với lệnh quên theo id đã
+đồng ý), nên một `{"about": "locker code"}` đang giữ quên mã tủ khi nghe
+«Yes.» và không bao giờ bị đọc thành lệnh quên trống (HOLD của Thirteen trên
+#8654, 1/12; trên lamp-06c1 ngày 30/11, «forget that I go to the gym» đã chạy
+với «about 0 words» và hỏi lại điều nào). Thời hạn giữ
+không đổi. Một câu có mặt của họ và một mặt khác trong khung mà không ai được
+thấy nói là của họ, không bị thu về căn phòng, cho việc nhắc lại, lưu và quên
+(quyết định Q2 của chủ bộ nhớ ngày 1/12 trên #8654, phương án (a), «Yes, it's
+mine»: câu là của chủ trừ khi thấy một mặt không phải của họ nói nó,
+`speaking_faces::someone_elses`): nó giữ lệnh quên hay lệnh sửa của họ và lời
+«có» trên nó chạy lệnh ấy; nhật ký ghi `their face and another in view, nobody
+seen speaking it: kept as theirs (LAMP_ONE_FACE_FORGETS_ON_YES)`. Khi mặt họ
+không trong khung, hoặc thấy một mặt không phải của họ nói, câu vẫn là của căn
+phòng như trước. Với `LAMP_SESSION_PERSON`, điều này đổi trường hợp khách đến
+trước: trong phiên của căn phòng do một vị khách mở, câu của họ khi khách vẫn
+trong khung và không ai được thấy nói nay mở phiên của họ ngay (`memory session:
+began for a known person, nobody not theirs seen saying it
+(LAMP_ONE_FACE_FORGETS_ON_YES)`), không còn chờ thấy miệng họ nói hay chờ khách
+đi. Công tắc tắt: của căn phòng, như trước. Chữ từ chối `face-hold: refused:
+not_one_face` nay là `not_theirs`. `ONE_FACE_FORGET` vẫn còn: tuyến provider,
+không có giữ chờ, và đường khi công tắc tắt vẫn từ chối bằng nó. Điều này sửa
+D1 và D4y ngày 30/11 (hai mặt trong khung và thấy miệng nói, «forget that»
+chạy ngay không cần «có»; lời «có» cho một lệnh quên có tên khi thấy miệng nói
+bị bỏ).
+Rủi ro còn lại (của câu một mặt):
 một giọng ngoài khung hình khi họ ngồi một mình trong khung, không có dấu giọng
 để phân biệt, có thể được lưu vào ký ức của họ, và lệnh `forget` một mục của
 giọng ấy có thể xoá trong đó tối đa tám điều khớp (một `forget {about}` quên
@@ -1718,9 +1912,12 @@ quy tắc giữ việc đọc là của căn phòng, như đã nói, nhưng hồ
 câu như vậy** (`ScopeLease::forgets_need_mouth`): không `forget_everything`,
 `forget_my_face`, `forget_rule`, lời «có» thay họ, cũng không `forget` một mục
 mà riêng quy tắc ghi nhớ cho chạm tới phạm vi của họ
-(`ScopeLease::reached_by_one_face`); mô hình được báo là không quên gì và hãy
-nhờ họ nhìn vào đèn nói lại. Câu ấy không giữ lệnh quên nào chờ lời «có», và
-lời yêu cầu của nó không tính là yêu cầu ngay trước (`forget_asker`).
+(`ScopeLease::reached_by_one_face`); mô hình được báo là không quên hay đổi
+gì, và hãy nói lại khi chỉ có mình họ trước đèn. Câu ấy không giữ lệnh quên nào chờ lời «có», và
+lời yêu cầu của nó không tính là yêu cầu ngay trước (`forget_asker`). Đó là
+khi `LAMP_ONE_FACE_FORGETS_ON_YES` tắt; khi bật (sản phẩm thì tắt cho đến khi corpus ký ức cho thấy cải thiện), một lệnh
+quên bất kỳ hay một lệnh sửa trên câu như vậy được giữ chờ lời «có» của họ và
+chạy theo lời ấy, không dùng tới miệng (ở trên).
 **Trừ lệnh quên gọi tên một điều đã giữ: đèn hỏi lại một lần** (quyết định về
 cái giá của PM trên #5627, sau khi 9 trên 9 lệnh quên của chính người chủ bị
 từ chối trên lamp-c0a4): ở đường thứ hai, một `forget` mà câu nghe được (hoặc
@@ -1738,7 +1935,9 @@ vòng 30 giây thì gọi `forget`, không nêu gì khác, và chỉ lời gọi
 again for their yes», nên trên stable lời «có» không chạy gì). Chỉ lời «có» của họ ở câu sau trong vòng 30 giây
 (`remember::ONE_FACE_FORGET_YES_FOR`), của cùng người trong cùng phiên, khi
 thấy mặt họ nói, hoặc trong phòng riêng (`LAMP_PRIVATE_ROOM`) trên một câu là
-của họ vì mặt họ một mình trong khung, mới chạy đúng lệnh quên theo id ấy
+của họ vì mặt họ một mình trong khung, hoặc với `LAMP_ONE_FACE_FORGETS_ON_YES`
+trên một câu là của họ vì chỉ mặt họ trong khung, không mặt nào được thấy nói
+và câu không được mang tiếp, mới chạy đúng lệnh quên theo id ấy
 trong phạm vi của họ (`ScopeLease::mark_forget_agreed`, không bao giờ
 `forget_last`). **Câu ấy có phải lời «có» hay không do mô hình phán đoán, không
 có danh sách từ «có»** (quy tắc ngày 13/11 của chủ sản phẩm; phán quyết của
@@ -1840,7 +2039,9 @@ quên ấy xoá luôn các quan sát đó theo id
 hàng khớp, không hàng nào khớp, hay không nêu một điều nào thì được báo đúng
 nguyên nhân ấy (`remember::FORGET_SEVERAL_MATCH`, `FORGET_NO_MATCH`,
 `FORGET_NAME_ONE`), và journal ghi «forget not run: <lý do>»; không bao giờ
-báo «không thấy ai đang nói», vì khuôn mặt họ có trong khung. Nguyên nhân của
+nhận lời từ chối của luật một khuôn mặt (`ONE_FACE_FORGET`: «Nothing was
+forgotten or changed. Say it again when only you are in front of me.»), vì
+khuôn mặt họ có trong khung. Nguyên nhân của
 chính đèn (forget-all tắt, liệt kê thất bại hay có thể bị cắt) bị từ chối như
 trước.
 **Cũng không gì mang tính xoá bỏ, hay làm thay họ ngoài việc lưu và nhớ lại**
@@ -1850,7 +2051,7 @@ id thì bộ so khớp lời sửa bị bỏ qua, nên điều mới được gi
 gì bị thay; `keep_rule`, `list_rules` và `forget_rule` bị từ chối;
 `set_role` và `end_role` cũng bị từ chối, cả trong
 `remember::role_for_guarded` (lần đọc riêng tư trên #5385), nên một vị khách
-ngoài khung hình không bỏ hay thay được vai của người chủ;
+ngoài khung hình không bỏ hay thay được vai của người chủ (Với `LAMP_ONE_FACE_FORGETS_ON_YES`, theo các quyết định của chủ bộ nhớ ngày 27/11 trên #8654 («yes-alone rule cover this too, like forgets and corrections», 17:34; rồi «Run on the request», 17:5x): một `set_role` hay `end_role` trên một câu nói là của họ vì chỉ mặt họ trong khung, không thấy miệng nói (`ScopeLease::in_view_by_one_face`: không mang tiếp, không sticky, không bị thu hẹp, không trả lời lời đã thấy nói), không dùng miệng, không bị giữ vì khoảng trống, và `LAMP_PRIVATE_ROOM` bật, thì chạy ngay trên chính lượt ấy: không giữ chờ, không hỏi, không thêm câu chữ mới (`second_provider::role_on_request`, đánh dấu lease bằng `ScopeLease::mark_held_yes`, nên chỉ lệnh ấy qua được `one_face_refused` và `remember::role_for_guarded`). Có mặt thứ hai trong khung, một mặt khác được thấy nói, câu mang tiếp, hay phòng riêng tắt: vẫn bị từ chối như trước. Công tắc tắt: giống hệt như trước.);
 `cancel_reminder` và `snooze_reminder` bị từ chối trừ khi
 `LAMP_ONE_FACE_REMINDERS` bật (điều chấp nhận ngày 4/11); và câu ấy không có
 chủ dịch vụ (`services::owner_of`), nên không `service_read` nào chạy cho nó,
@@ -1999,7 +2200,8 @@ chỉ giữ trong bộ nhớ của voice, số thứ tự và tổng cùng đặ
 động lại (`remember::HitsDay`, C4), để đo ngân sách tiết lộ (C9) từ nhật ký.
 Chỉ là số đếm và số thứ tự, không tên, id hay lời.
 
-Với `LAMP_MEMORY_HITS_ROOM_NOT_ASKER=on` (tắt nếu không đặt, #8570), gợi ý của
+Với `LAMP_MEMORY_HITS_ROOM_NOT_ASKER=on` (tắt nếu không đặt, tắt trong
+sản phẩm cho đến khi corpus ký ức cho thấy cải thiện, #8570), gợi ý của
 căn phòng kết thúc bằng chính quy tắc của `LAMP_MEMORY_ROOM_NOT_ASKER`
 (`remember::HITS_ROOM_NOT_ASKER_NOTE`): do ai đó ở đây lúc ấy nói, không nhất
 thiết là người đang hỏi, không bao giờ kể như của người hỏi, không bao giờ nói
@@ -2011,7 +2213,7 @@ Chỉ là một ghi chú: mô hình tự đánh giá điều gì hợp.
 
 ## Một lời «có» nói lại sau khi đã xong (`LAMP_MEMORY_DONE_YES_AGAIN`, #8570)
 
-Tắt nếu không đặt. Sau một lần ghi đã xong (giữ, thay hoặc quên), một lời chỉ là
+Tắt nếu không đặt; tắt trong sản phẩm cho đến khi corpus ký ức cho thấy cải thiện (#8570). Sau một lần ghi đã xong (giữ, thay hoặc quên), một lời chỉ là
 «có» được báo trước vòng 1 là việc đã xong (`heard::done_already`). Khi người ta
 nói lại đúng lời «có» ấy, lượt ở giữa (chỉ là một lời «có» với lần ghi ấy,
 `heard::yes_to_done`, không có lệnh ký ức nào chạy) không còn chấm dứt «lượt
@@ -2019,8 +2221,11 @@ trước của bạn» (`heard::done_last_turn`, `Thread::answered_between_but`)
 «có» thứ hai cũng được báo là đã xong. Một lượt ở giữa nói nhiều hơn «có» vẫn
 chấm dứt nó (P2 của Reviewer-lead trên #5607). Cùng công tắc ấy, một lần quên đã
 xong được báo trên lời «có» sẽ đỡ cho câu «Đã quên.» của lượt đó
-(`heard::done_backs_a_forget`), nên `LAMP_ACTION_CLAIM_CHECKED` không giữ lại và
-hỏi lại; một lần giữ thì không bao giờ được đỡ như vậy. Trên lamp-06c1 (25/11,
+(`heard::done_backs_a_forget`, trạng thái `forget` có `forgotten` và `already`,
+`after_forget::done_already`), nên `LAMP_ACTION_CLAIM_CHECKED` không giữ lại và
+hỏi lại; một lần giữ thì không bao giờ được đỡ như vậy. Lời «có» ấy không chạy
+lệnh quên nào, nên một lệnh quên chạy sau đó trong cùng lượt bắt đầu cuộc trò
+chuyện mới mà không có trạng thái ấy (`after_forget::context`, các P3 trên #8680). Trên lamp-06c1 (25/11,
 S13): req 454 nói lại «Yes, please keep that.» bị trả lời «tôi không có gì đang
 chờ để giữ», và req 467 nói «Forgotten.» bị giữ lại như một lời nhận làm mà
 không có lệnh. Tắt: y như trước.
@@ -2052,9 +2257,22 @@ bị bỏ và đếm theo lý do, mục tốt được ghi.
   được kiểm tra riêng; câu trả lời đếm `accepted`, `dropped` theo loại và
   `reasons` theo lý do, không bao giờ kèm chữ. `patterns` và `feelings` mặc
   định tắt: mục của chúng bị bỏ `off`.
+- `nightly_pending {days_back}` (#9396): chỉ đọc; trả `pending:[{person,day}]`,
+  những người đã biết có lượt trao đổi trong hôm nay hoặc `days_back` ngày
+  trước (tối đa 3) mà chưa có `nightly_apply` nào cho ngày đó (không có dòng
+  `nightly_nights`), ngày mới nhất trước, tối đa 32. Chỉ id và ngày, không
+  bao giờ kèm chữ. Voice hỏi từ lần nhìn đầu tiên của luồng đêm, với
+  `LAMP_NIGHTLY_ANY_QUIET=on`, và hỏi lại ở mỗi lần nhìn khi chưa có câu
+  trả lời; memory cũ trả `unknown_op`. Chỉ id của người đã biết mới chiếm
+  một trong 32 chỗ.
 - `search`/`recall` với `nightly:true` thêm `nightly:[…]`, các mục hiện tại
   khớp truy vấn, trong ngày hay khoảng ngày theo ngày của mục, tối đa 8 và
   4.096 byte. Không có trường này, câu trả lời giữ nguyên từng byte.
+- Công cụ `recall` của lamp-voice kể một mục ban đêm mà search thường trả
+  về như một quan sát, `category` là loại của mục (`fact`, `episode`, ...);
+  quan sát không có loại đã biết lẫn loại ban đêm, hoặc không còn hiệu lực,
+  bị bỏ ra, không bao giờ làm hỏng cả câu trả lời (cor11, 6/12: một mục như
+  vậy khiến cả lần recall bị kể là bộ nhớ không trả lời).
 
 Quyền riêng tư (`private_kind`): không giữ sức khoẻ, thuốc men, tiền bạc hay
 chuyện riêng của người khác, trừ khi mọi nguồn mục đó dẫn đều là điều người
@@ -2341,7 +2559,12 @@ nhóm `preference` (thứ ghi chú phiên và lượt tidy đã đọc), loại 
 về nằm trong bảng phụ `tastes(rid, kind, about)` chỉ được tạo khi bật cờ
 (`Days::taste_kind`), nguồn là lượt hội thoại, thời điểm là của lượt đó. Nó
 được tìm kiếm, đưa vào ghi chú của phiên sau và hết hạn như mọi quan sát
-(30 ngày không dùng).
+(30 ngày không dùng). Một lần đọc đánh dấu thứ nó trả về là đã dùng nhiều
+nhất một lần mỗi ngày (#9390) và giữ dấu đó trong bộ nhớ: lần tìm không ghi
+gì và không chờ commit nào. Việc hết hạn đọc dấu đang giữ như lần dùng cuối,
+nên mục chỉ phai khi chính lần dùng đó đã cũ; dấu được ghi khi một cuộc trò chuyện kết thúc, ở lượt
+chạy ban đêm và khi kho đóng, nên bị tắt ngang hay mất điện chỉ mất tối đa
+dấu của một ngày, không mất mục nào.
 
 Cũng bỏ qua: câu kết thúc bằng `?`, hay câu tiếng Việt kết thúc bằng `không`,
 `à`, `nhỉ`, `chưa`… («em thích cà phê không»); câu do dự (`maybe`, `might`,
@@ -2401,6 +2624,127 @@ trọn vẹn cho cuộc nói chuyện của người đó, sẽ trả lời tron
 người đó, không bị giữ (`ScopeLease::answer_words_seen`): đọc bộ nhớ, giữ
 ngay, sửa hoặc quên đều chạy, như ở câu gốc. Chi tiết ở
 [memory.md](../memory.md).
+
+## Lời của khách trong ký ức của phòng (#8639, `LAMP_MEMORY_GUEST_MARKED` của voice)
+
+Các quyết định của người phụ trách ký ức (hỏi trong phiên này, đăng trên #8639):
+
+- **27/11/2026, 17:42:** khách chỉ là một khuôn mặt lạ: có khuôn mặt lạ trong
+  khung hình, không có khuôn mặt quen nào được thấy trong 2 phút gần nhất và
+  không có người của phiên. Khi không có ai trong khung hình, hoặc sau một
+  lần nhận nhầm một lượt, câu nói vẫn là của chủ. Lời của khách: "go to the
+  room memory or something, like if owner/enrolled user want to ask about
+  visitor converstaion, we can tell them". Chỗ rò của phòng riêng (bản ghi
+  dịch vụ kể cho bất kỳ ai nói): "Keep as today".
+- **27/11/2026, 17:58:** "use guest, W1-W3 ok, expire after 30 days": các câu
+  cho mô hình dùng chữ *guest*; điều khách nhờ giữ hết hạn sau 30 ngày, như
+  các lượt trao đổi của họ. Khách vẫn nghe các ghi chú của phòng như hôm nay.
+  "Quên những gì khách tôi nói" chưa được làm.
+- **27/11/2026, 21:06, quyết định của first builder trên #8903 (c7220367618),
+  phương án b:** "a line is a guest's only while an unknown face is in view
+  **alongside** a known one, so the owner is there with them. An unknown
+  face alone stays the owner's." Quyết định này thu hẹp quyết định "chỉ
+  khuôn mặt lạ" của người phụ trách ký ức; người phụ trách có thể nới rộng
+  sau.
+- **30/11/2026, 15:1x, quyết định của người phụ trách ký ức trên #8903,
+  "Mine, unless stranger is seen":** khi một khuôn mặt quen vừa được nhận ra
+  và một khuôn mặt lạ cùng trong khung hình, câu nói là của người quen trừ
+  khi khuôn mặt lạ được thấy đang nói câu đó; câu mà khuôn mặt lạ được thấy
+  đang nói là của khách, được giữ trong ký ức của phòng với dấu
+  `said_by:"guest"`, để sau này chủ có thể hỏi "khách của tôi đã nói gì?".
+  Quyết định này thay việc đánh dấu lúc nhận câu của phương án b (hai khuôn
+  mặt trong khung hình): trong lần chạy phát từ Mac ngày 30/11, 9 trên 10 câu
+  của khách được đánh dấu như vậy rồi bị nhận là của người quen, còn câu duy
+  nhất khuôn mặt lạ được thấy đang nói lại vào phòng mà không có dấu.
+
+**Ai là khách** (quyết định ngày 30/11 của người phụ trách ký ức, "Mine,
+unless stranger is seen"). Một câu nghe được, nhận vào khi camera được phép
+cho một người quen (bộ nhớ đệm khuôn mặt gọi tên họ), khuôn mặt của chính họ
+(hoặc khuôn mặt mắt đang theo như họ) có trong các lần nhìn suốt câu, và một
+khuôn mặt không phải của họ được thấy đang nói câu đó
+(`speaking_faces::someone_elses`, cùng cách đọc đưa câu về phòng theo
+`LAMP_SESSION_PERSON`): xét ở cuối câu (`second_provider::guest_seen`;
+`remember::guest::mark_line` giữ 16 câu khách mới nhất theo mã yêu cầu). Câu
+như vậy vào phòng, có dấu, dù trong phiên của người quen hay không. Câu không
+có khuôn mặt nào khác được thấy đang nói vẫn là của người quen (luật người của
+phiên có thể giữ nó là của họ) hoặc của phòng như hôm nay, và không bao giờ
+được đánh dấu: chỉ hai khuôn mặt trong khung hình lúc nhận câu thì không đánh
+dấu gì. Một khuôn mặt lạ một mình, đang nói hay không (chủ mà mắt không nhận
+ra: ngược sáng, nghiêng mặt), người quen được gọi tên nhưng khuôn mặt họ không
+có trong các lần nhìn, chưa đăng ký khuôn mặt nào, không có ai, chủ một mình,
+hoặc nhận nhầm một lượt không bao giờ là khách: câu vẫn như hôm nay, không
+đánh dấu. Không chắc thì không phải khách (các P3 của Reviewer-lead trên
+#8903): câu phải được nhận theo một lần khớp mới, không phải tên mà mắt đang
+giữ hay `LAMP_FACE_STICKY` giữ qua một lần trượt, như luật người của phiên
+đọc; miệng của chính người quen phải được mesh đọc là đứng yên trong câu và
+không lần nhìn nào đọc là đang nói (`SpeakingFaces::read_still_by_mesh`): mắt
+của sản phẩm chỉ mesh khuôn mặt lớn nhất, và khóe miệng của khuôn mặt nhỏ hơn
+đứng yên cả khi đang nói, nên miệng đang động của một vị khách lớn hơn không
+bao giờ lấy mất câu người quen có thể đã nói; và không ai khác ngoài họ được
+đăng ký (`remember::guest::only_enrolled`, tên mà mắt biết, đọc khoảng mỗi
+phút): tệp khuôn mặt quen của mắt chỉ gọi tên một người, nên một người đã đăng
+ký khác mà bản in khuôn mặt không khớp trông như người lạ, và câu của họ không
+bao giờ là của khách. Vì vậy khi có hơn một người đăng ký, hoặc chưa đọc được
+tên, không câu nào được đánh dấu; với mắt của sản phẩm
+(`LAMP_EYES_SPEAKING_ALL_FACES` tắt) một câu chỉ được đánh dấu khi khuôn mặt
+của người quen là khuôn mặt lớn hơn.
+
+**Điều được giữ.** Lời của khách vẫn được giữ trong ký ức của phòng như trước
+(lượt trao đổi 30 ngày, và điều phòng nhờ giữ), nay có đánh dấu: `append_linked`
+và `remember` của phòng mang `"speaker":"guest"`, một hàng của bảng
+`speakers` sẵn có: không thêm cột, bảng hay migration, `user_version` không
+đổi, và không bao giờ là mã của một người, nên `forget_said` từ chối và không
+bao giờ xoá nó. Hàng đi theo mục của nó khi quên và khi hết hạn. Điều khách
+nhờ giữ hết hạn cùng ngày với các lượt trao đổi, sau `--keep-days` (30 trong
+sản phẩm) (`Days::maintain`); điều của gia đình không bao giờ hết hạn, như
+trước. Lời đính chính của khách (`remember` có `replaces`, đánh dấu `guest`)
+chỉ thay điều của khách: điều gia đình đã giữ vẫn còn hiệu lực, và lời của
+khách được giữ bên cạnh như của khách (P2 của Reviewer-lead trên #8903).
+Điều gia đình nhờ giữ không bao giờ dùng lại một mục có dấu khách: `once`
+của gia đình với lời của khách, kể cả một lời đính chính đúng những chữ đó
+(`Days::restates`), là một mục mới, không dấu, bên cạnh mục của khách, và
+còn lại khi mục của khách hết hạn (P2 của Reviewer-four trên #8903,
+`Days::kept_already`); `once` của khách vẫn tìm thấy điều của gia đình.
+`adopt` xoá dấu khi câu được chuyển cho một người. Ghi chú cuộc trò chuyện và
+quan sát theo luật của phòng, như trước, và không được đánh dấu: một cuộc trò
+chuyện của phòng có lời khách vẫn có thể tạo ghi chú cuộc trò chuyện của phòng
+(`LAMP_CONVERSATION_SUMMARY`), kể như của phòng và, như mọi ghi chú cuộc trò
+chuyện, không hết hạn sau 30 ngày; chỉ đề xuất về một người bị bỏ
+(`LAMP_MEMORY_PERSONAL_NEEDS_FACE`). Điều riêng của khách ("sinh nhật tôi là
+3/5") vẫn không được giữ.
+
+**Điều được kể.** `recall`, `search` và `kept` của phòng ghi
+`"said_by":"guest"` trên mục của khách, và `session_open` của phòng thêm
+`guest_ids`. `guest:true` chỉ cho những gì khách đã nói, trong cùng 6 mục và
+2.400 byte; trên phạm vi riêng của một người thì bị bỏ qua. Recall có
+`guest` bỏ qua chốt chặn người hỏi tự hỏi về mình (#4196), nên một người hỏi
+lạ cũng có thể nghe lại lời của các khách trước (các lượt trao đổi của phòng
+vốn đã mở cho họ). Voice kể một mục
+là `"said_by":"a guest"` và thêm vào phạm vi câu W1 ("Items with said_by were
+said by a guest, someone the lamp did not know: tell them as the guest's,
+never as the asker's or the household's."); recall nhận `guest` (W2: "true
+for only what a guest, someone the lamp did not know, said here."; nửa còn lại
+của W2, "For what a guest said, give guest true." trong mô tả của recall, bị
+bỏ ra vì với các công tắc của sản phẩm mô tả đã dùng 1.020 trên 1.024 byte, và
+thêm nó thành 1.060 byte, khiến recall bị loại); một recall có `guest` chỉ hỏi ký
+ức của phòng, cho bất kỳ ai hỏi, không có ghi chú cuộc trò chuyện. Điều khách
+nhờ giữ được kể là "A guest said: …" (W3) trong ghi chú phiên và trong các
+gợi ý, nên không bao giờ được kể như của gia đình.
+
+**Điều không đổi.** Bản ghi dịch vụ, lời nhắc và dòng ứng dụng của phòng
+riêng như hôm nay. Bộ nhớ cũ từ chối `speaker` thì giữ câu không có nó (ghi
+nhật ký một lần; dấu khách bị từ chối chỉ dừng dấu khách, mã của một người bị
+từ chối chỉ dừng mã người, đếm riêng); bộ nhớ cũ từ chối `guest` trong recall thì được hỏi lại
+không có nó. Tắt công tắc, không có gì được đánh dấu và mọi chữ như trước.
+
+| Giới hạn | Giá trị | Ở đâu |
+|---|---|---|
+| Khuôn mặt để là khách | khuôn mặt của chính người quen trong các lần nhìn suốt câu, khớp mới (không giữ, không sticky), miệng được mesh đọc là đứng yên và không lần nào đang nói; một khuôn mặt không phải của họ được thấy đang nói câu đó; không ai khác được đăng ký | `second_provider::guest_seen` |
+| Khoảng thời gian cho khách | chính khoảng của câu, từ đầu đến cuối; không có khoảng nào khác | `SpeakingFaces::face_followed_between`, `speaking_faces::someone_elses` |
+| Câu khách giữ theo mã yêu cầu | 16 câu mới nhất | `remember::guest::LINES_HELD` |
+| Lượt trao đổi của khách | 30 ngày | `--keep-days 30`, `lamp-memory.service` |
+| Điều khách nhờ giữ | 30 ngày, cùng ngày với lượt trao đổi | `Days::maintain` |
+| Recall, kể cả bộ lọc khách | 6 mục, 2.400 byte | `remember::RECALL_ENTRIES`, `RECALL_BYTES` |
 
 ## Không bao giờ nói đã quên khi chưa quên (C88, B-G23)
 

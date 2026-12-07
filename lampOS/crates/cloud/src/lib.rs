@@ -4,6 +4,7 @@
 //! the backend's 15 s HTTP ping beside them. Off unless `LAMP_CLOUD=on`.
 //! See `docs/cloud.md`.
 pub mod account;
+pub mod air;
 pub mod answer;
 pub mod apps;
 pub mod attach;

@@ -5,12 +5,16 @@
 use std::{fs, path::PathBuf, process::Command};
 
 fn rootfs() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../robots/lamp/rootfs")
+    crate::repo_file::root().join("robots/lamp/rootfs")
 }
 
 /// The drop-in clears the base's copy-back and runs ours instead, with bash.
 #[test]
 fn logrotate_runs_the_lamps_copy_back_in_place_of_the_bases() {
+    // Outside lampOS/: skipped in a lampOS-only copy (`repo_file`, #9220).
+    if crate::repo_file::path("robots/lamp/rootfs").is_none() {
+        return;
+    }
     let text = fs::read_to_string(
         rootfs().join("etc/systemd/system/logrotate.service.d/zz-lamp-ramlog.conf"),
     )
@@ -41,6 +45,10 @@ fn logrotate_runs_the_lamps_copy_back_in_place_of_the_bases() {
 /// Off when the defaults say the RAM disk is off.
 #[test]
 fn the_copy_back_leaves_the_journal_alone() {
+    // Outside lampOS/: skipped in a lampOS-only copy (`repo_file`, #9220).
+    if crate::repo_file::path("robots/lamp/rootfs").is_none() {
+        return;
+    }
     let root = std::env::temp_dir().join(format!("lamp-ramlog-{}", std::process::id()));
     let (hdd, ram) = (root.join("hdd"), root.join("ram"));
     let journal = "journal/0123456789abcdef/system.journal";
@@ -121,6 +129,10 @@ fn defaults() -> PathBuf {
 /// same, and the two copies' extra options.
 #[test]
 fn the_defaults_keep_the_bases_settings() {
+    // Outside lampOS/: skipped in a lampOS-only copy (`repo_file`, #9220).
+    if crate::repo_file::path("robots/lamp/rootfs").is_none() {
+        return;
+    }
     let text = fs::read_to_string(defaults()).unwrap();
     let mut keys = std::collections::BTreeMap::new();
     for line in text
@@ -151,6 +163,10 @@ fn the_defaults_keep_the_bases_settings() {
 /// Skipped where there is no GNU rsync (macOS has openrsync).
 #[test]
 fn ramlogs_copies_leave_the_journal_out() {
+    // Outside lampOS/: skipped in a lampOS-only copy (`repo_file`, #9220).
+    if crate::repo_file::path("robots/lamp/rootfs").is_none() {
+        return;
+    }
     let version = Command::new("rsync").arg("--version").output();
     if !version.is_ok_and(|out| String::from_utf8_lossy(&out.stdout).starts_with("rsync  version"))
     {
@@ -229,6 +245,10 @@ fn ramlogs_copies_leave_the_journal_out() {
 /// may fail ramlog.
 #[test]
 fn ramlogs_stop_keeps_the_journal_before_its_own_stop() {
+    // Outside lampOS/: skipped in a lampOS-only copy (`repo_file`, #9220).
+    if crate::repo_file::path("robots/lamp/rootfs").is_none() {
+        return;
+    }
     let text = fs::read_to_string(
         rootfs().join("etc/systemd/system/orangepi-ramlog.service.d/zz-lamp-journal-keep.conf"),
     )
@@ -313,6 +333,10 @@ fn kept(keep: &std::path::Path, slot: &str) -> Vec<String> {
 /// vacuum removes.
 #[test]
 fn the_last_two_boots_are_kept_at_shutdown_only() {
+    // Outside lampOS/: skipped in a lampOS-only copy (`repo_file`, #9220).
+    if crate::repo_file::path("robots/lamp/rootfs").is_none() {
+        return;
+    }
     let root = tempfile::tempdir().unwrap();
     let (from, keep, run) = (
         root.path().join("var/log/journal/0123456789abcdef"),
@@ -405,6 +429,10 @@ fn the_last_two_boots_are_kept_at_shutdown_only() {
 /// two kept boots as they were, and says so where the journal sees it.
 #[test]
 fn a_failed_move_keeps_the_kept_boots_and_says_so() {
+    // Outside lampOS/: skipped in a lampOS-only copy (`repo_file`, #9220).
+    if crate::repo_file::path("robots/lamp/rootfs").is_none() {
+        return;
+    }
     use std::os::unix::fs::PermissionsExt;
     let root = tempfile::tempdir().unwrap();
     let (from, keep, run, bin) = (
@@ -557,6 +585,10 @@ fn closed_ago(folder: &std::path::Path, ago_s: u64) {
 /// spent and the next shutdown keeps as before.
 #[test]
 fn a_boot_the_owner_forgot_is_not_kept_at_its_shutdown() {
+    // Outside lampOS/: skipped in a lampOS-only copy (`repo_file`, #9220).
+    if crate::repo_file::path("robots/lamp/rootfs").is_none() {
+        return;
+    }
     let root = tempfile::tempdir().unwrap();
     let (from, keep, run, boot) = (
         root.path().join("var/log/journal/0123456789abcdef"),
@@ -584,6 +616,10 @@ fn a_boot_the_owner_forgot_is_not_kept_at_its_shutdown() {
 /// run (every 3 minutes) delete any older, with their links, and say so.
 #[test]
 fn the_kept_boots_are_kept_72_hours_at_most() {
+    // Outside lampOS/: skipped in a lampOS-only copy (`repo_file`, #9220).
+    if crate::repo_file::path("robots/lamp/rootfs").is_none() {
+        return;
+    }
     let root = tempfile::tempdir().unwrap();
     let (from, keep, run, boot) = (
         root.path().join("var/log/journal/0123456789abcdef"),

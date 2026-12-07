@@ -1,6 +1,9 @@
 //! `lamp-update install` onto a blank lamp made of files, with a channel
 //! and a machine of the test's own: no network, no systemd, no lamp
 //! (docs/install.md, task #811).
+#[path = "../../test-support/repo_file.rs"]
+mod repo_file;
+
 use lamp_update::{
     fetch::{Channel, Fetch},
     install::{self, Host, Install, PRODUCT, SETTINGS},
@@ -5305,7 +5308,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
         .map(|name| lamp_skills::load(&root.join(name)).unwrap())
         .collect();
     // Not feeling well came with the product after its lamp check (#1681);
-    // the four of PRODUCT_SKILLS_OFF come installed disabled; the startle
+    // the five of PRODUCT_SKILLS_OFF come installed disabled; the startle
     // came with its move (#2822); the four wellbeing nudges since 25 Oct;
     // Head pat and its wiggle since #4133's design owner's yes (29 Oct);
     // Comfort break, off by its own file and on by its [present] with the
@@ -5315,8 +5318,9 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     // Bedtime and Morning since its nights on lamp-06c1 (#5753).
     // Light show since #5745; Light scenes and Point the light since #5744.
     // The four seen reactions since the owner's call (#6543), and Posture
-    // since the owner's call of 23 Nov split it from Sit back.
-    assert_eq!(installed.len(), 36);
+    // since the owner's call of 23 Nov split it from Sit back. Dusty air
+    // on, and Room temperature and Room humidity off, since #9608.
+    assert_eq!(installed.len(), 38);
     // The four the desk-noticing yes covers (the owner's call, 23 Nov on
     // #7668) are installed, each core and on.
     for name in lamp_skills::SEEN_PRODUCT {
@@ -5354,7 +5358,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     );
     assert!(root.join("bedtime-morning/SKILL.md").is_file());
     // Inventory includes the disabled core and its grants; only live skills
-    // contribute functions. The thirty-one live skills (with Bedtime and
+    // contribute functions. The thirty-two live skills (with Bedtime and
     // Morning, which declares none, since #5753) (with music sway since
     // #5770 and watch you leave since #2834, Head pat and its wiggle, which declare
     // none, and Sit back and Posture, which share wellbeing_nudges) offer Dance,
@@ -5362,9 +5366,10 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     // wellbeing nudges' one wellbeing_nudges (since 25 Oct), Pose's set_pose (#4135),
     // the FAQ's lamp_help (#5790), Light show's light_show (#5745), and
     // Light scenes' light_scene and Point the light's point_light (#5744),
-    // and the four seen reactions' one seen_remarks (#6543).
+    // and the four seen reactions' one seen_remarks (#6543). Dusty air,
+    // live since #9608, declares none.
     let inventory = lamp_skills::load_each(&root);
-    assert_eq!(inventory.len(), 36);
+    assert_eq!(inventory.len(), 38);
     assert!(inventory.iter().all(|(_, skill)| skill.is_ok()));
     let listed = lamp_skills::package::list(&root).unwrap();
     let row = listed
@@ -5388,7 +5393,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     );
     let (live, errors) = lamp_skills::load_all(&root);
     assert!(errors.is_empty(), "{errors:?}");
-    assert_eq!(live.len(), 31);
+    assert_eq!(live.len(), 32);
     assert!(live.iter().any(|skill| skill.name == bedtime.name));
     // Each core skill installed off is disabled on the lamp and adds no
     // function, its tool or not: the 9 above are all a session is told.
@@ -9943,7 +9948,13 @@ fn the_resolver_options_line_is_kept_once_and_names_no_server() {
 fn the_v2_image_keeps_cloudflare_and_google_and_never_names_chinas_servers() {
     // The Reviewer-lead's HOLD on #6386: China's resolvers only on a lamp
     // placed in China, never from the image.
-    let imager = include_str!("../../../../scripts/imager/build-orangepi-v2.sh");
+    // Read at run time, not `include_str!`: the script is outside lampOS/,
+    // so a lampOS-only copy must still build and run this crate's tests
+    // (`repo_file`, #9220): skipped there, failing in CI.
+    let Some(script) = repo_file::path("scripts/imager/build-orangepi-v2.sh") else {
+        return;
+    };
+    let imager = fs::read_to_string(&script).unwrap();
     assert!(
         imager.contains(install::NAME_SERVERS_IMAGE),
         "the image's line"
@@ -10668,6 +10679,30 @@ fn the_product_offers_an_apps_tools_in_its_three_units() {
     }
 }
 
+/// `LAMP_SECOND_OWN_ECHO_CUT_END`, `LAMP_MEMORY_HITS_ROOM_NOT_ASKER` and
+/// `LAMP_MEMORY_DONE_YES_AGAIN` are each off in the product until the merged
+/// all-on memory corpus shows a gain with 0 privacy leaks (the lead, 5 Dec;
+/// #9304): the voice's unit names none of them, not even a commented-out
+/// line.
+#[test]
+fn the_product_voice_unit_names_no_9304_switch() {
+    let voice = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "lamp-voice.service")
+        .unwrap()
+        .1;
+    for switch in [
+        "LAMP_SECOND_OWN_ECHO_CUT_END",
+        "LAMP_MEMORY_HITS_ROOM_NOT_ASKER",
+        "LAMP_MEMORY_DONE_YES_AGAIN",
+    ] {
+        assert!(
+            !voice.contains(switch),
+            "the voice's unit names {switch} (#9304: in no product unit)"
+        );
+    }
+}
+
 #[test]
 fn developer_think_is_not_a_product_unit_default() {
     for (unit, text) in install::PRODUCT {
@@ -10680,4 +10715,20 @@ fn developer_think_is_not_a_product_unit_default() {
     }
     let docs = include_str!("../../../docs/switches.md");
     assert!(docs.contains("| Connect SDK (Tasks fast) |"));
+}
+
+/// `LAMP_ONE_FACE_FORGETS_ON_YES` is off in the product until the merged all-on memory
+/// corpus shows a gain with 0 privacy leaks (the lead, 5 Dec; #9303): the
+/// voice's unit never names it, not even in a commented-out line.
+#[test]
+fn the_product_voice_unit_names_no_9303_switch() {
+    let voice = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "lamp-voice.service")
+        .unwrap()
+        .1;
+    assert!(
+        !voice.contains("LAMP_ONE_FACE_FORGETS_ON_YES"),
+        "the voice's unit names LAMP_ONE_FACE_FORGETS_ON_YES (#9303: in no product unit)"
+    );
 }

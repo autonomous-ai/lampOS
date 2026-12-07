@@ -357,7 +357,16 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   The journal says how many when the count changes (`lamp-voice second:
   speech to text listens for N names the lamp knows`), never the names.
   The lamp's zone is not one of them: `Asia/Ho_Chi_Minh` is Hanoi's too,
-  so a place goes in `LAMP_SECOND_KEY_TERMS`. A keep-alive
+  so a place goes in `LAMP_SECOND_KEY_TERMS`.
+
+  **With `LAMP_APP_KNOWN=on`** (the owner's ask of 30 Nov), the installed
+  apps' titles, started or not, come last, as lamp-control tells them on
+  `apps/installed` (read every 5 s on a thread of the worker's own,
+  `app_known`): a "(beta)"-style suffix in brackets cut, Latin script
+  only, each a plain term once, within the same 49
+  (`key_terms::app_terms`). On lamp-9adf on 30 Nov "let's do squats with
+  Gym Coach" came back "Let's do plus with 10 codes.". The journal says
+  how many apps are known when the count changes, never a title. A keep-alive
   every 5 s. Only final segments are kept. At the end of the line, when
   the words are already settled (final segments cover all the audio sent,
   and no interim words or `SpeechStarted` came after them), they are the
@@ -1759,8 +1768,10 @@ order is kept. A written turn is the same from the chat on.
     request A at its start` (or `end`) `, are taken out of what the model
     is sent`. Its own words anywhere else, at both ends, or one alone
     ("so", "no"), leave the line as heard. The heard line is still told as
-    heard. With `LAMP_SECOND_OWN_ECHO_CUT_END=on` (off unless set, #8570,
-    beside #7569 and #8478), a line whose `Start` says it cut that very
+    heard. With `LAMP_SECOND_OWN_ECHO_CUT_END=on` (off unless set, off in
+    the product until the memory corpus gain, #8570, beside #7569 and #8478; inert
+    without `LAMP_SAID_AS_HEARD=on`, whose coordinator alone sends
+    `heard_of_cut`), a line whose `Start` says it cut that very
     answer (`heard_of_cut`, `own_echo::Line::cut_it`) has no run taken from
     its **end**: the lamp's voice stopped where the line began, so its last
     words are the person's, and the journal says `of its W words, K at its
@@ -1768,7 +1779,9 @@ order is kept. A written turn is the same from the chat on.
     began: its end is the person's, sent as heard`. On lamp-06c1 (25 Nov,
     req 416) "Cancel the reminder to water the plants." cut the reminders
     read out, was sent as "Cancel the reminder to", and was asked "which
-    reminder?". A run at its start is taken out as before.
+    reminder?". A run at its start is taken out as before. The guards
+    below are judged first: a cut line one of them answers is journalled
+    by its reason (Jarvis's P3 on #8680); answered either way.
   - **A line that adds a word the lamp did not say is never held.** At
     most its own run at its start or end is taken out, as above.
   - **The person's line is sent as heard, never held nor cut,** when it
@@ -7828,7 +7841,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   Known risk, accepted by the memory owner on 4 Nov: a voice not seen saying
   it, with the person's face alone in view, hears their reminders and may
   cancel or snooze them ([schedule.md](schedule.md), [switches.md](switches.md)).
-- **A one-face line is read as its person's; its forgets need the mouth**
+- **A one-face line is read as its person's; its forgets need the mouth only with `LAMP_ONE_FACE_FORGETS_ON_YES` off**
   (`LAMP_PERSON_SCOPE_ONE_FACE_READS=on`, on in the product since 10 Nov, #5522; with
   `LAMP_PERSON_SCOPE_ONE_FACE` acted on, `Engine::reading_by_one_face`). A
   line the one-face rule takes is not narrowed at admission
@@ -7847,7 +7860,10 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   the subject in their words, never the kept text (the Reviewer-lead's P2
   on #6673). Their
   yes on a later line within 30 s, the same session's same person
-  (`keep_asker`), seen saying it or in the private room on a one-face line,
+  (`keep_asker`), seen saying it or in the private room on a one-face line
+  (or, with `LAMP_ONE_FACE_FORGETS_ON_YES`, on a line theirs by their face
+  alone in view, `ScopeLease::in_view_by_one_face`, no face seen speaking
+  it),
   judged by the model with no yes word list (its `forget` on that line,
   naming nothing else, `agree_held_forget`; the first builder's ruling on
   leg (e) of #7960's ROW) runs that forget by id, exactly as held, in
@@ -7866,10 +7882,82 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   answered "Okay, I'll keep it." (`remember::KEPT_IT_LINE`) with no model
   round, in the owner's language only from its clip rendered ahead
   (`kept_line_clip`), else the model is told it is kept (#8185). A
-  privacy switch change drops the held question (`Engine::privacy`). So are a correction
-  (`remember` with `replaces`), `keep_rule`, `list_rules`, `set_role` and
-  `end_role` (the privacy read on #5385, also in
-  `remember::role_for_guarded`), and
+  privacy switch change drops the held question (`Engine::privacy`).
+  With `LAMP_ONE_FACE_FORGETS_ON_YES` (the memory owner's call of 30 Nov
+  15:2x on #8654, "keep it simple, single user experience"), any forget or
+  correction on any line its known person's (`ScopeLease::theirs_for_a_yes`:
+  by sight or by one face, any number of faces in view) is held for their
+  yes and runs on their plain yes, with no face count and no mouth check;
+  off a one-face line it is held as called (`memory.md`). The one-face
+  line's part, below, is as before.
+  With `LAMP_ONE_FACE_FORGETS_ON_YES` (#8570, #8654, the memory owner's call of 27 Nov 14:11 that the mouth is
+  not used for a forget or a correction; off in the product until the memory
+  corpus gain), before
+  `ask_once_forget`, `hold_on_face_yes` holds for one yes, on a line theirs
+  by their face alone in view (`ScopeLease::in_view_by_one_face`), with or
+  without the voice's own copy of the eyes' speaking (`forget_sight`, off
+  in the product since #8791): `forget_everything` (unless these words ask for
+  less), `forget_my_face`, a correction (`remember` with `replaces`) and a
+  bare forget after their one-face keep, on a later line of theirs in the
+  session within 60 s, as the forget of the kept id
+  (`face_kept_id`: the memory route's `ONE_FACE_KEPT` mark, or else the
+  second route's own, `HeldForgets::kept`, set by `mark_kept_by_face` from a
+  plain keep's told id on a line by their face alone in view and ended by
+  any memory call but a bare forget, the keep's own request included, as
+  the memory route's mark is; row 8654 L2 at 2c7cdd0d21). A
+  forget is bare with no `source_id` and either no `about` or one bare as
+  `ask_once_forget` reads it (`bare_forget`,
+  `remember::pick_forget`: an `about` of `""`, `[]` or a guess not heard is
+  bare; row 8654 L2 at 6c76c3257f). With the switch on, a forget of any kind
+  or a correction not held journals which check let it go, in machine words
+  only (`face-hold: refused: no_scope | not_heard | gap_held |
+  not_theirs | named | not_bare | everything_refused | no_mark |
+  other_person | not_later | too_old | no_id | one_waits | stale (<call>)`),
+  `face-hold: own_mark` when the own mark held it, `face-hold: ran: no_ask
+  (<call>)` when a hold whose answer, said whole, asked nothing runs anyway
+  at the turn's end (the memory owner's call Q1 of 1 Dec on #8654, "Run it
+  anyway": `settle_held_forget` hands it to `run_held_call`, the same
+  guards as the held yes's run; the model does not hear its result in that
+  turn), `face-hold: dropped: no_ask_line_held | no_ask_write_taken |
+  no_ask_gone (<call>)` when one of those guards stops it,
+  `face-hold: dropped: needs_yes (<call>)` for a held `forget_everything`
+  or `forget_my_face` whose answer asks nothing (never run anyway, only
+  their yes runs it: Fifth's HOLD, P2, on #9329, `runs_anyway`),
+  `face-hold: dropped: asked_other (<call>)` when its answer asks them
+  anything else, a `?` or `？` in it ("Which one do you mean?": never run
+  on the model's guess before they reply, the Reviewer-lead's P2 on #8654),
+  and `face-hold: dropped: unfinished (<call>)` when its answer did not finish,
+  and `face-hold: dropped: unfinished | on_line
+  (<call>)` when a later line drops it in `take_held_forget`, `unfinished`
+  for one never asked (its turn cut before the ask). Each is told the held notes in use or
+  `remember::HELD_CORRECTION_ASKS` (`HeldForget::face_yes`); a held
+  correction's round drops the quiet note and its ask is said
+  (`Quiet::held_keep`). A bare forget called on a line that is only a yes
+  (`remember::heard::only_a_yes`), a line after the keep's next one, theirs
+  by their face alone in view, runs at once as the forget of the kept id,
+  marked agreed, and is not asked again (`agreed_on_face_yes`), only when
+  the lamp's last answer after the keep asked about forgetting
+  (`remember::asks_about_forgetting`, `Shared::lamp_said`), the line it
+  answered named nothing (`HeldForgets::prior`, `remember::named_subject`)
+  and no request between the keep and the yes called anything
+  (`HeldForgets::called`); otherwise it is held and asked. In
+  `take_held_forget` (`YesLine`), their plain yes within 60 s on such a
+  line, no other face seen speaking it, runs it with no `forget_sight`
+  needed, its person the line's own
+  (`keep_asker`); a carried, sticky or gap-held yes line drops it as unseen,
+  and `LAMP_KEEP_QUIETLY_ONE_FACE`'s carried keep yes never lets it go. The
+  held run marks it (`ScopeLease::mark_held_yes`, `mark_forget_agreed`), so
+  that call alone passes `one_face_refused` and the memory route's
+  correction check. A `set_role` or `end_role` on such a line, the mouth
+  not used, not gap-held and `LAMP_PRIVATE_ROOM` on, runs on the
+  request with no hold, no question and no new words: `role_on_request`
+  marks the lease (`ScopeLease::mark_held_yes`) before `one_face_refused`,
+  and `remember::role_for_guarded` lets that call by (the memory owner's
+  calls of 27 Nov on #8654: "yes-alone rule cover this too, like forgets
+  and corrections", 17:34; "Run on the request", 17:5x). Otherwise
+  refused, as before: a correction (`remember` with `replaces`),
+  `keep_rule`, `list_rules`, `set_role` and `end_role` (the privacy read
+  on #5385, also in `remember::role_for_guarded`), and
   `cancel_reminder` / `snooze_reminder` unless `LAMP_ONE_FACE_REMINDERS` is
   on, and the line has no services owner outside the private room
   (`services::owner_of`). The memory owner, 16:49 on
@@ -8283,7 +8371,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   look-for-things holds each look's pose that long) and before the person's next words; any
   other push changes nothing here.
 - **Live route only, so not on this route:**
-  the head tap for whom it answers, sight and camera facts, and
+  sight and camera facts, and
   `LAMP_MEMORY_RULES`, which reaches Gemini's worker only (`process.rs`).
 - **The air (`LAMP_AIR_FACTS=on`, #1712's map item 6):** as on the Live
   route (`crate::air_told`), `air/state` is read every 5 s on the bus
@@ -8300,7 +8388,13 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   after a later one was given it still spends it. A written turn, the
   lamp's own, never is. The journal, at that first audio: `request N is told the air is stuffy`. Its room
   is the one this route keeps (`room/state`); the room's quiet or busy is
-  in each turn's system message with `LAMP_ROOM_FACTS`, as before.
+  in each turn's system message with `LAMP_ROOM_FACTS`, as before. Since
+  #9608 every spoken request is also told, in one line, how the air is now
+  in V1's bands (`AirTold::now_line`, `worker::with_air_now`, beside the
+  once note): stuffy (CO2 over 1,000 ppm), dusty (PM2.5 over 35 µg/m³) or
+  fine, with no numbers; "can't feel the air right now" when no reading is
+  fresher than 15 s; "this lamp has no air sensor" when `lamp/health`'s air
+  item says not fitted. Temperature and humidity are left out.
 - **How a known person seems (`LAMP_SECOND_SEEMS=on`, #1671):** off, and
   stays off until the reads' measure passes (#2733's labelled session).
   With `LAMP_BUS=on`, `humans/seems` is read every second
@@ -9805,10 +9899,18 @@ Reported by the builders:
   lamp-4ace it heard the lamp's own reply at 0.990 (#7994). The hearings are read as `LAMP_NAME_WORDLESS_BAR`'s are
   (`second_provider::wordless_call`), on, switch or not, whenever the
   worker has a bus. Tests in `second_provider/tests/short_sound_name.rs`.
-- **The rule for whom it answers, without one sign:** a tap on the head is
-  not given to it, so a line in a busy room that only that would let
-  through on the Live route is held here. Like the Live route, it does not
-  wait for the Policy's attention decision, which holds only actions.
+- **The rule for whom it answers, and the head's taps:** with
+  `--head-touch` (`LAMP_HEAD_TOUCH=on`) and a bus, a tap on the head is
+  given to it as on the Live route (#9641): a thread takes Controls' head
+  taps from `controls/touch` every 20 ms (`bus_out::TapsIn`, fresh for
+  2 s, none that stopped the lamp's speech), and each verdict is given the
+  taps taken since the last (`Heeding::hearing_taps`). A tap let go within
+  2 s before a line began (`attention::TAPPED_BEFORE_US`), or during its
+  sound, calls it, with `LAMP_SIMPLE_CALL` too. A short press of the
+  primary button (Controls' button `Tap`, under 2 s) is such a tap on both
+  routes (`bus_out::is_tap`, #9641); its 2 s and 5 s holds are not. Like
+  the Live route, it does not wait for the Policy's attention decision,
+  which holds only actions.
 - **Said from close (`LAMP_ADDRESSED=on`, the worker's `--addressed`)** is
   judged on this route as on the Live route ([attention.md](attention.md#said-to-the-lamp-from-close-to-it-753)):
   the room microphone's rise over its quiet (`room/sound`) and the eyes'

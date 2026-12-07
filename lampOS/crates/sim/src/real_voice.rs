@@ -487,6 +487,7 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("LAMP_MEMORY_RECALL_V2", "on"),
     ("LAMP_MEMORY_DOUBT_UNDOES", "on"),
     ("LAMP_MEMORY_UNSURE_NOT_KEPT", "on"),
+    ("LAMP_MEMORY_GUEST_MARKED", "on"),
     ("LAMP_MEMORY_STRENGTH", "on"),
     ("LAMP_MEMORY_PROFILE", "on"),
     ("LAMP_MEMORY_NOTE_RICH", "on"),

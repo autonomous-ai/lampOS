@@ -287,6 +287,21 @@ pub fn said(ids: &[u64], now_ms: u64) -> Vec<Kept> {
         .collect()
 }
 
+/// The one known person who set every reminder `ids` (#9364): the reminder
+/// line the lamp says of them is theirs, its text told in full to their turn
+/// alone. None when one is not followed or two creators share the line.
+pub fn creator(ids: &[u64]) -> Option<String> {
+    kept::followed(|all| {
+        let mut creators = ids
+            .iter()
+            .map(|id| all.iter().find(|one| one.id == *id).map(|one| &one.person));
+        let first = creators.next()??;
+        creators
+            .all(|person| person == Some(first))
+            .then(|| first.clone())
+    })
+}
+
 /// A forget of `person`'s everything, or everyone's (`None`): their
 /// reminders are let go.
 pub fn forgot(person: Option<&str>) {
@@ -406,6 +421,22 @@ mod tests {
         assert_eq!(line["source_kind"], "reminder");
         // Dismissed, it is no longer followed: a later ring gives nothing.
         assert_eq!(said(&[7], 4_000), [Kept::NotOurs]);
+    }
+
+    /// #9364: a reminder line's creator is the one known person who set
+    /// every reminder said in it; none for one not followed, two creators,
+    /// or nothing said.
+    #[test]
+    fn a_said_lines_creator_is_the_one_person_who_set_it() {
+        on();
+        set(Some(OWNER), 21, "Call mum");
+        set(Some(OWNER), 22, "Water the plants");
+        set(Some(OTHER), 23, "Feed the cat");
+        assert_eq!(creator(&[21]).as_deref(), Some(OWNER));
+        assert_eq!(creator(&[21, 22]).as_deref(), Some(OWNER));
+        assert_eq!(creator(&[21, 23]), None, "two creators");
+        assert_eq!(creator(&[21, 99]), None, "one not followed");
+        assert_eq!(creator(&[]), None);
     }
 
     /// An unknown creator gives nothing: the room's line, nobody sure, an

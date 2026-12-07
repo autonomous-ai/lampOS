@@ -74,6 +74,9 @@ struct FakeMemory {
     /// Weekly answers in order; when empty, `"reason":"nothing"`.
     weeklies: Arc<Mutex<VecDeque<Value>>>,
     weekly_lines: Arc<Mutex<Vec<Value>>>,
+    /// The `nightly_pending` answer; none when unset.
+    pendings: Arc<Mutex<Option<Value>>>,
+    pending_asked: Arc<Mutex<Vec<Value>>>,
 }
 impl FakeMemory {
     fn with(answers: Vec<Value>) -> Self {
@@ -89,6 +92,9 @@ impl FakeMemory {
     }
     fn weekly_lines(&self) -> Vec<Value> {
         self.weekly_lines.lock().unwrap().clone()
+    }
+    fn pending_lines(&self) -> Vec<Value> {
+        self.pending_asked.lock().unwrap().clone()
     }
 }
 impl Memory for FakeMemory {
@@ -123,6 +129,10 @@ impl Memory for FakeMemory {
                 .unwrap_or_else(|| json!({"ok":true,"reason":"nothing"})),
         )
     }
+    fn pending(&mut self, line: &Value) -> Option<Value> {
+        self.pending_asked.lock().unwrap().push(line.clone());
+        self.pendings.lock().unwrap().clone()
+    }
 }
 
 /// A prepare's answer for `person`: job `job`, records `first..=last`,
@@ -138,9 +148,11 @@ fn input(person: &str, job: &str, first: u64, last: u64, more: bool) -> Value {
 
 /// Answers after `delay` with `text` and `tokens`; `during` runs as the
 /// call starts; `dropped` is set when a call in flight is cancelled.
+/// `replies`, when set, are given in order before `text`.
 struct FakeModel {
     delay: Duration,
     text: String,
+    replies: Arc<Mutex<VecDeque<String>>>,
     tokens: Option<u64>,
     calls: Arc<AtomicUsize>,
     asked: Arc<Mutex<Vec<(String, String)>>>,
@@ -152,6 +164,7 @@ impl FakeModel {
         Self {
             delay: Duration::from_millis(5),
             text: text.into(),
+            replies: Arc::default(),
             tokens: None,
             calls: Arc::default(),
             asked: Arc::default(),
@@ -178,12 +191,18 @@ impl Model for FakeModel {
         if let Some(during) = &self.during {
             during();
         }
+        let text = self
+            .replies
+            .lock()
+            .unwrap()
+            .pop_front()
+            .unwrap_or_else(|| self.text.clone());
         async move {
             let mut guard = Guard(self.dropped.clone(), false);
             tokio::time::sleep(self.delay).await;
             guard.1 = true;
             Some(Reply {
-                text: self.text.clone(),
+                text,
                 tokens: self.tokens,
             })
         }
@@ -515,6 +534,129 @@ fn an_unread_reply_is_applied_empty_once_and_never_asked_again() {
     assert_eq!(calls.load(Ordering::SeqCst), 1);
     assert_eq!(memory.applied()[0]["proposal"], json!({}));
     assert!(logged.lock().unwrap().iter().all(|l| !l.contains("tea")));
+}
+
+#[test]
+fn with_retry_once_a_failed_call_is_asked_again_after_the_next_quiet_and_a_good_reply_applied() {
+    // Days gives the same job back while it is not applied.
+    let memory = FakeMemory::with(vec![
+        input(ANNA, "n1", 1, 2, false),
+        input(ANNA, "n1", 1, 2, false),
+    ]);
+    let model = FakeModel::answering(PROPOSAL);
+    *model.replies.lock().unwrap() = VecDeque::from(["I think they like tea.".to_owned()]);
+    let calls = model.calls.clone();
+    let (mut night, logged) = night(memory.clone(), anna_yesterday(), model, NIGHT_MS);
+    night.retry_once = true;
+    assert_eq!(night.step(), Step::Retrying(Emptied::Unread));
+    // Nothing applied: the day still waits, as after an interrupted call.
+    assert!(memory.applied().is_empty());
+    assert_eq!(night.waiting(), 1);
+    assert!(matches!(night.step(), Step::Applied(_)));
+    assert_eq!(night.step(), Step::NoWork);
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    let applied = memory.applied();
+    assert_eq!(applied.len(), 1);
+    assert_eq!(applied[0]["job"], "n1");
+    assert_eq!(
+        applied[0]["proposal"],
+        serde_json::from_str::<Value>(PROPOSAL).unwrap()
+    );
+    let afters: Vec<Value> = memory
+        .prepared()
+        .iter()
+        .map(|l| l["after_id"].clone())
+        .collect();
+    assert_eq!(afters, vec![json!(0), json!(0)]);
+    // One journal line for the retry, counts only.
+    let logged = logged.lock().unwrap();
+    assert!(
+        logged[0].starts_with(
+            "nightly: the model's reply did not read; asked once more after the next quiet; tonight 1 of 16 calls"
+        ),
+        "{logged:?}"
+    );
+    for line in logged.iter() {
+        for word in [SECRET, "tea", ANNA, "n1"] {
+            assert!(!line.contains(word), "{word} in {line}");
+        }
+    }
+}
+
+#[test]
+fn with_retry_once_a_second_failure_closes_the_job_empty_and_no_third_call() {
+    let memory = FakeMemory::with(vec![
+        input(ANNA, "n1", 1, 2, false),
+        input(ANNA, "n1", 1, 2, false),
+        input(ANNA, "n1", 1, 2, false),
+    ]);
+    let mut model = FakeModel::answering(PROPOSAL);
+    model.delay = Duration::from_secs(30);
+    let calls = model.calls.clone();
+    let (mut night, logged) = night(memory.clone(), anna_yesterday(), model, NIGHT_MS);
+    night.retry_once = true;
+    night.bounds.timeout = Duration::from_millis(100);
+    assert_eq!(night.step(), Step::Retrying(Emptied::TimedOut));
+    assert!(memory.applied().is_empty());
+    assert_eq!(night.step(), Step::Emptied(Emptied::TimedOut));
+    let applied = memory.applied();
+    assert_eq!(applied.len(), 1);
+    assert_eq!(applied[0]["job"], "n1");
+    assert_eq!(applied[0]["proposal"], json!({}));
+    assert_eq!(night.step(), Step::NoWork);
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    assert_eq!(memory.prepared().len(), 2);
+    let logged = logged.lock().unwrap();
+    assert!(
+        logged[0].starts_with(
+            "nightly: the model's call timed out; asked once more after the next quiet;"
+        ),
+        "{logged:?}"
+    );
+    assert!(
+        logged[1].starts_with("nightly: the model's call timed out; applied empty;"),
+        "{logged:?}"
+    );
+}
+
+#[test]
+fn with_retry_once_the_retry_is_still_bound_by_the_nights_caps() {
+    let memory = FakeMemory::with(vec![
+        input(ANNA, "n1", 1, 2, false),
+        input(ANNA, "n1", 1, 2, false),
+    ]);
+    let model = FakeModel::answering("not json");
+    let calls = model.calls.clone();
+    let (mut night, _) = night(memory.clone(), anna_yesterday(), model, NIGHT_MS);
+    night.retry_once = true;
+    night.bounds.calls = 1;
+    assert_eq!(night.step(), Step::Retrying(Emptied::Unread));
+    // The night's one call is spent: the retry is not made tonight, the
+    // job waits in Days and the day for the next night.
+    assert_eq!(night.step(), Step::Spent);
+    assert_eq!(night.step(), Step::Spent);
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    assert!(memory.applied().is_empty());
+    assert_eq!(night.waiting(), 1);
+}
+
+#[test]
+fn without_the_retry_switch_a_failed_call_closes_the_job_at_once_as_before() {
+    let memory = FakeMemory::with(vec![
+        input(ANNA, "n1", 1, 2, false),
+        input(ANNA, "n1", 1, 2, false),
+    ]);
+    let model = FakeModel::answering("not json");
+    let calls = model.calls.clone();
+    let (mut night, logged) = night(memory.clone(), anna_yesterday(), model, NIGHT_MS);
+    assert!(!night.retry_once);
+    assert_eq!(night.step(), Step::Emptied(Emptied::Unread));
+    assert_eq!(night.step(), Step::NoWork);
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    assert_eq!(memory.applied()[0]["proposal"], json!({}));
+    assert!(logged.lock().unwrap()[0].starts_with(
+        "nightly: the model's reply did not read; applied empty; tonight 1 of 16 calls"
+    ));
 }
 
 #[test]
@@ -858,4 +1000,184 @@ fn a_workers_recall_is_told_chapters_only_as_its_environment_says() {
         assert!(output.status.success(), "{nightly} {chapters}: {said}");
         assert!(said.contains("1 passed"), "the child ran no test: {said}");
     }
+}
+
+/// 2026-10-14 10:00 UTC: the morning after YESTERDAY_MS, past the night's
+/// hours.
+const DAYTIME_MS: u64 = NOON_MS + 86_400_000 - 2 * 3_600_000;
+
+/// The night with [`ANY_QUIET_ENVIRONMENT`] on, at `at`.
+fn any_quiet(memory: FakeMemory, lamp: FakeLamp, at: u64) -> (FakeNight, Logged) {
+    let (mut night, logged) = night(memory, lamp, FakeModel::answering(PROPOSAL), at);
+    night.any_quiet = true;
+    (night, logged)
+}
+
+#[test]
+fn with_any_quiet_a_missed_night_is_sorted_at_a_daytime_quiet_window() {
+    assert_eq!(ANY_QUIET_ENVIRONMENT, "LAMP_NIGHTLY_ANY_QUIET");
+    let memory = FakeMemory::with(vec![input(ANNA, "n1", 1, 2, false)]);
+    let (mut night, _) = any_quiet(memory.clone(), anna_yesterday(), DAYTIME_MS);
+    assert!(matches!(night.step(), Step::Applied(_)));
+    assert_eq!(memory.prepared()[0]["day"], "2026-10-13");
+    // A day not over yet waits, whatever the hour.
+    let today = FakeLamp::hearing(&[(ANNA, DAYTIME_MS - 3_600_000)]);
+    let (mut early, _) = any_quiet(FakeMemory::default(), today, DAYTIME_MS);
+    assert_eq!(early.step(), Step::NoWork);
+    assert_eq!(early.waiting(), 1);
+    // A week over follows the same gate.
+    let weeks = FakeMemory::default();
+    *weeks.weeklies.lock().unwrap() = vec![
+        week_input("w3"),
+        json!({"ok":true,"accepted":1,"reasons":{},"id":9}),
+    ]
+    .into();
+    let (mut chapter, _) = weekly(
+        weeks,
+        &[(ANNA, LAST_WEEK_MS)],
+        FakeModel::answering(CHAPTER),
+        true,
+    );
+    chapter.any_quiet = true;
+    chapter.clock = Box::new(|| DAYTIME_MS);
+    assert!(matches!(chapter.step(), Step::Chapter { kept: true, .. }));
+}
+
+#[test]
+fn with_any_quiet_nothing_runs_while_someone_talks_or_the_slide_is_closed() {
+    let memory = FakeMemory::with(vec![input(ANNA, "n1", 1, 2, false)]);
+    let loud = anna_yesterday();
+    loud.loud.store(true, Ordering::SeqCst);
+    let (mut talking, _) = any_quiet(memory.clone(), loud, DAYTIME_MS);
+    assert_eq!(talking.step(), Step::Waiting);
+    let private = anna_yesterday();
+    private.closed.store(true, Ordering::SeqCst);
+    let (mut slid, _) = any_quiet(memory.clone(), private, DAYTIME_MS);
+    assert_eq!(slid.step(), Step::Waiting);
+    assert!(memory.prepared().is_empty());
+    // Speech during a daytime call still drops it at once.
+    let lamp = anna_yesterday();
+    let mut model = FakeModel::answering(PROPOSAL);
+    model.delay = Duration::from_secs(30);
+    let seen = lamp.clone();
+    model.during = Some(Box::new(move || {
+        seen.stirs.fetch_add(1, Ordering::SeqCst);
+    }));
+    let (mut night, _) = night(memory.clone(), lamp, model, DAYTIME_MS);
+    night.any_quiet = true;
+    assert_eq!(night.step(), Step::Stopped);
+    assert!(memory.applied().is_empty());
+}
+
+#[test]
+fn with_any_quiet_the_budget_is_per_local_day_with_the_same_caps() {
+    assert_eq!(Bounds::default().calls, NIGHT_CALLS);
+    let memory = FakeMemory::with(vec![
+        input(ANNA, "n1", 1, 2, true),
+        input(ANNA, "n2", 3, 4, false),
+    ]);
+    let at = Arc::new(AtomicU64::new(NIGHT_MS));
+    let (mut night, _) = any_quiet(memory, anna_yesterday(), NIGHT_MS);
+    let clock = at.clone();
+    night.clock = Box::new(move || clock.load(Ordering::SeqCst));
+    night.bounds.calls = 1;
+    // The night spends the day's budget; the daytime of that same day has
+    // none left.
+    assert!(matches!(night.step(), Step::Applied(_)));
+    at.store(DAYTIME_MS, Ordering::SeqCst);
+    assert_eq!(night.step(), Step::Spent);
+    // The next local day has its caps again.
+    at.store(DAYTIME_MS + 86_400_000, Ordering::SeqCst);
+    assert!(matches!(night.step(), Step::Applied(_)));
+}
+
+#[test]
+fn with_any_quiet_a_restart_rebuilds_who_talked_from_days() {
+    let memory = FakeMemory::with(vec![input(ANNA, "n1", 1, 2, false)]);
+    *memory.pendings.lock().unwrap() = Some(json!({"ok":true,"pending":[
+        {"person":ANNA,"day":"2026-10-13"},
+        {"person":"everyone","day":"2026-10-13"},
+        {"person":BINH,"day":"2026-10-01"},
+        {"person":BINH,"day":"not a day"}
+    ]}));
+    // A fresh run: nobody heard since it started.
+    let (mut night, logged) = any_quiet(memory.clone(), FakeLamp::default(), DAYTIME_MS);
+    night.rebuild();
+    assert_eq!(
+        memory.pending_lines(),
+        vec![json!({"op":"nightly_pending","days_back":DAYS_BACK})]
+    );
+    // Only Anna's day: the room and a day past DAYS_BACK are let go.
+    assert_eq!(night.waiting(), 1);
+    assert!(matches!(night.step(), Step::Applied(_)));
+    assert_eq!(
+        memory.prepared(),
+        vec![json!({"op":"nightly_prepare","person":ANNA,"day":"2026-10-13","after_id":0})]
+    );
+    for line in logged.lock().unwrap().iter() {
+        assert!(!line.contains(ANNA) && !line.contains(BINH), "{line}");
+    }
+}
+
+#[test]
+fn an_older_memory_answers_unknown_op_and_the_night_goes_on_as_today() {
+    for answer in [
+        Some(json!({"ok":false,"error":"unknown_op"})),
+        None,
+        Some(json!({"ok":true})),
+    ] {
+        let memory = FakeMemory::with(vec![input(ANNA, "n1", 1, 2, false)]);
+        *memory.pendings.lock().unwrap() = answer;
+        let (mut night, _) = any_quiet(memory.clone(), anna_yesterday(), DAYTIME_MS);
+        night.rebuild();
+        assert_eq!(memory.pending_lines().len(), 1);
+        // Who the eyes saw talk in this run is still passed.
+        assert_eq!(night.waiting(), 1);
+        assert!(matches!(night.step(), Step::Applied(_)));
+    }
+}
+
+#[test]
+fn off_the_any_quiet_switch_the_hours_hold_and_days_is_never_asked() {
+    let memory = FakeMemory::with(vec![input(ANNA, "n1", 1, 2, false)]);
+    *memory.pendings.lock().unwrap() =
+        Some(json!({"ok":true,"pending":[{"person":BINH,"day":"2026-10-13"}]}));
+    let (mut night, _) = night(
+        memory.clone(),
+        anna_yesterday(),
+        FakeModel::answering(PROPOSAL),
+        DAYTIME_MS,
+    );
+    assert!(!night.any_quiet);
+    night.rebuild();
+    assert!(memory.pending_lines().is_empty());
+    assert_eq!(night.waiting(), 1);
+    assert_eq!(night.step(), Step::Waiting);
+    assert!(memory.prepared().is_empty());
+}
+
+#[test]
+fn with_any_quiet_a_rebuild_with_no_answer_is_asked_again_at_the_next_look() {
+    let memory = FakeMemory::with(vec![input(ANNA, "n1", 1, 2, false)]);
+    let (mut night, _) = any_quiet(memory.clone(), FakeLamp::default(), DAYTIME_MS);
+    // Days not listening yet (at boot): no answer, the rebuild stays owed.
+    night.rebuild();
+    assert_eq!(night.waiting(), 0);
+    *memory.pendings.lock().unwrap() =
+        Some(json!({"ok":true,"pending":[{"person":ANNA,"day":"2026-10-13"}]}));
+    assert!(matches!(night.step(), Step::Applied(_)));
+    assert_eq!(memory.prepared()[0]["person"], ANNA);
+    assert_eq!(memory.pending_lines().len(), 2);
+    // Answered: never asked again.
+    night.step();
+    night.rebuild();
+    assert_eq!(memory.pending_lines().len(), 2);
+    // An older memory's unknown_op ends it too.
+    let older = FakeMemory::default();
+    *older.pendings.lock().unwrap() = Some(json!({"ok":false,"error":"unknown_op"}));
+    let (mut night, _) = any_quiet(older.clone(), FakeLamp::default(), DAYTIME_MS);
+    night.rebuild();
+    night.step();
+    night.step();
+    assert_eq!(older.pending_lines().len(), 1);
 }

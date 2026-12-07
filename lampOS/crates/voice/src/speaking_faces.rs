@@ -238,6 +238,9 @@ struct Look {
     /// The faces whose mouth read still (`no`), turned to the lamp or not
     /// ([`SpeakingFaces::alone_in_view`]).
     still: Vec<String>,
+    /// Of those, the ones read still by the mesh (`from: mesh`), not the
+    /// corners ([`SpeakingFaces::read_still_by_mesh`]).
+    still_meshed: Vec<String>,
     /// The passing ids at least [`NEAR_FACE_HEIGHT`] of the frame tall
     /// ([`SpeakingFaces::one_near_face`]).
     near: Vec<String>,
@@ -457,6 +460,21 @@ impl SpeakingFaces {
                     .collect()
             })
             .unwrap_or_default();
+        let still_meshed = frame
+            .map(|(_, faces)| {
+                faces
+                    .faces
+                    .iter()
+                    .filter(|face| {
+                        face.speaking.is_some_and(|speaking| {
+                            speaking.state == SpeakingState::No
+                                && speaking.from == Some(lamp_msgs::SpeakingFrom::Mesh)
+                        })
+                    })
+                    .map(|face| face.id.clone())
+                    .collect()
+            })
+            .unwrap_or_default();
         let turned = speaking_faces
             .iter()
             .filter(|face| face.facing == Some(true))
@@ -547,6 +565,7 @@ impl SpeakingFaces {
             tracked,
             counted,
             still,
+            still_meshed,
             near,
             turned,
             turned_silent,
@@ -824,6 +843,34 @@ impl SpeakingFaces {
                         .any(|id| format!("{}/{id}", look.boot) == face)
                 })
         })
+    }
+
+    /// Whether the face `face` (`boot/f3`) had its mouth read still by the
+    /// mesh (`from: mesh`) in at least one of the eyes' own looks from
+    /// `from` to `to`, and read speaking in none, a lost id the eyes say a
+    /// face follows read as that face ([`Looks::links_at`]): the known face
+    /// seen *not* saying a line a guest's face is seen saying (#8639, the
+    /// Reviewer-lead's P3 2 on #8903). A mouth unread, or read still by its
+    /// corners only, is no evidence: the product's eyes mesh the largest
+    /// face only, and a smaller face's corners hold still while it talks
+    /// (`lamp-eyes` mesh.rs).
+    pub fn read_still_by_mesh(&self, face: &str, from: Instant, to: Instant) -> bool {
+        let Ok(looks) = self.looks.lock() else {
+            return false;
+        };
+        let links = looks.links_at(to);
+        let face = one_face(face.to_owned(), &links);
+        let own = |look: &Look, ids: &[String]| {
+            ids.iter()
+                .any(|id| one_face(format!("{}/{id}", look.boot), &links) == face)
+        };
+        let during: Vec<_> = looks
+            .kept
+            .iter()
+            .filter(|look| look.at >= from && look.at <= to && !look.boot.is_empty())
+            .collect();
+        during.iter().any(|look| own(look, &look.still_meshed))
+            && !during.iter().any(|look| own(look, &look.speaking))
     }
 
     /// Whether the known face `face` (`boot/f3`, [`Self::known_with_boot`])

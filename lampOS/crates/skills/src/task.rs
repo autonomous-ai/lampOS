@@ -177,7 +177,17 @@ pub const NO_CONTROL: &str =
 pub struct TaskFile {
     task: String,
     run: String,
+    /// How what its agent found is told (#8089): only
+    /// [`TELL_ONCE_WHILE_HOLDING`], written by the voice's make for a watch
+    /// made to speak when something holds; none, every run's words said.
+    #[serde(default)]
+    tell: Option<String>,
 }
+
+/// A `do.task`'s `tell` for a watch made to speak when something holds
+/// (`lamp_voice::make_no_cannot::TELL_ONCE`, #8089): what its agent found
+/// is told once while it holds ([`watch_tells`]). The only `tell` there is.
+pub const TELL_ONCE_WHILE_HOLDING: &str = lamp_voice::make_no_cannot::TELL_ONCE;
 
 /// A `do.task` step as loaded: its words, its script's path in the
 /// skill's folder, and the skill's own `[quiet]`.
@@ -198,6 +208,10 @@ pub struct TaskStep {
     /// lamp-tasks itself, with no agent, handed over as `skill_run`. Its
     /// `task` and `words` are [`RUN_WORDS`]. False for a `do.task`.
     pub direct: bool,
+    /// Its `tell` is [`TELL_ONCE_WHILE_HOLDING`]: a watch made to speak
+    /// when something holds, told once until a run finds it not holding
+    /// ([`watch_tells`], #8089). False: every run's words are said.
+    pub tell_once: bool,
 }
 
 /// What a `run` step stands for where a task's words go (the owner's yes
@@ -285,6 +299,7 @@ impl TaskStep {
             run: run.to_owned(),
             quiet,
             direct: true,
+            tell_once: false,
         })
     }
 }
@@ -300,12 +315,22 @@ impl TaskFile {
             ));
         }
         run_ok(dir, &self.run)?;
+        let tell_once = match self.tell.as_deref() {
+            None => false,
+            Some(TELL_ONCE_WHILE_HOLDING) => true,
+            Some(_) => {
+                return Err(format!(
+                    "do.task: tell is only \"{TELL_ONCE_WHILE_HOLDING}\", or left out"
+                ));
+            }
+        };
         Ok(TaskStep {
             task: task.to_owned(),
             words: self.task.clone(),
             run: self.run,
             quiet,
             direct: false,
+            tell_once,
         })
     }
 }
@@ -1341,6 +1366,271 @@ pub fn refusal_said(answer: &str) -> Option<&'static str> {
         .then_some(NO_NET_SAID)
 }
 
+/// In `--state-dir`: when each skill's [`NO_NET_SAID`] was last said for a
+/// run nobody asked by voice ([`refusal_said_today`], #8089).
+pub const REFUSALS_SAID_FILE: &str = "task-refusals-said.json";
+
+/// [`refusal_said`] at most once per skill in any [`DAY_MS`] for a run
+/// nobody asked by voice (`asked` false: a trigger's or a clock watch's,
+/// #8089, Twelve's P2 on the HOLD: on a lamp whose agent can't reach the
+/// internet, a watch every 90 minutes would say "I can't run that one…"
+/// 16 times a day, since a refused run isn't counted against the day).
+/// A run asked by voice now is always answered: the person who just asked
+/// would hear nothing else. Each one said is kept in `state`'s
+/// [`REFUSALS_SAID_FILE`]; a ledger that can't be read says it, as before.
+///
+/// None: not such a refusal. Some(None): one already said today, held
+/// back, still a refusal, so the run's failed line stays held back with it
+/// (Seventh's P2 on #8706: else a watch every 90 minutes told "… didn't
+/// finish this time." as news all day). Some(Some(line)): to say.
+pub fn refusal_said_today(
+    state: Option<&Path>,
+    skill: &str,
+    answer: &str,
+    asked: bool,
+    now_ms: u64,
+) -> Option<Option<&'static str>> {
+    let line = refusal_said(answer)?;
+    let Some(state) = state else {
+        return Some(Some(line));
+    };
+    let said = ledger_change(
+        state,
+        REFUSALS_SAID_FILE,
+        |said: &mut Vec<(String, u64)>| {
+            said.retain(|(_, at)| now_ms.saturating_sub(*at) < DAY_MS);
+            let today = said.iter().any(|(name, _)| name == skill);
+            if asked || !today {
+                said.retain(|(name, _)| name != skill);
+                said.push((skill.to_owned(), now_ms));
+            }
+            asked || !today
+        },
+    );
+    Some(match said {
+        Ok(true) => Some(line),
+        Ok(false) => {
+            eprintln!(
+                "lamp-skills: skill:{skill}: do.task: its refusal was said today already: not said again"
+            );
+            None
+        }
+        Err(error) => {
+            eprintln!("lamp-skills: skill:{skill}: do.task: its refusal: {error}");
+            Some(line)
+        }
+    })
+}
+
+/// In `--state-dir`: the clock watches whose condition was told and hasn't
+/// stopped holding since, each its skill and the folder's sha256 its told
+/// run was handed over with ([`watch_tells`], #8089).
+pub const WATCH_TOLD_FILE: &str = "task-watch-told.json";
+
+/// How a run of a skill's task ended, as a clock watch reads it
+/// ([`watch_tells`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ran {
+    /// It ended well and its agent's answer has words to say ([`told`]):
+    /// the watch's condition holds.
+    Words,
+    /// It ended well with no words (none, or a lone dash, as its brief
+    /// asks when the condition doesn't hold,
+    /// `lamp_voice::make_no_cannot::SCRIPT`): it doesn't hold now.
+    Silent,
+    /// Refused, failed or unread: nothing is known of the condition.
+    Failed,
+}
+
+/// How lamp-tasks' answer to a hand-over (`answer`) ended ([`Ran`]).
+pub fn ran(answer: &str) -> Ran {
+    let ok = serde_json::from_str::<serde_json::Value>(answer.trim())
+        .ok()
+        .and_then(|answer| answer.get("ok").and_then(serde_json::Value::as_bool))
+        == Some(true);
+    match (ok, told(answer).is_some()) {
+        (true, true) => Ran::Words,
+        (true, false) => Ran::Silent,
+        (false, _) => Ran::Failed,
+    }
+}
+
+/// The version of a skill a run ran: the folder's sha256 its hand-over
+/// `line` carries ([`HandOver::line`], as [`hand`] hashed the folder when
+/// it handed the run over, the one the yes and the run's token hold); none
+/// from any other line. A watch's told mark is read and set by it
+/// ([`watch_tells`], [`watch_told`]), never by the folder as it is when the
+/// run returns: replacing a skill swaps its folder at the same path while
+/// a run of the old one may still be under way (Reviewer-four's P2 on
+/// #8706).
+pub fn handed_sha256(line: &str) -> Option<String> {
+    serde_json::from_str::<serde_json::Value>(line)
+        .ok()?
+        .get("sha256")?
+        .as_str()
+        .map(str::to_owned)
+}
+
+/// What a clock watch's run comes to ([`watch_tells`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Watch {
+    /// Said: its condition holds, and its version isn't marked told.
+    Tells,
+    /// Not said: told already while it still holds; or it doesn't hold
+    /// now, its mark cleared; or it failed, which changes nothing.
+    Quiet,
+    /// A run of a version of the skill since replaced (Reviewer-four's P2
+    /// on #8706): it sets and clears no mark, holding or silent. True: its
+    /// words are said, as any run's were before its version was carried:
+    /// it holds, and the folder as it is now isn't marked told.
+    Superseded(bool),
+}
+
+/// What a clock watch's run (`ran`) comes to (#8089, a reader's P2 on the
+/// HOLD: "tell me if Bitcoin goes under 90k" said so every 90 minutes
+/// while it stayed under; a person means once): told once when its
+/// condition holds, then not again while it still holds and its telling
+/// was told ([`watch_told`] sets the mark, never this: a telling dropped
+/// unsaid or lost to a restart leaves none, so the next holding run says
+/// it again; the second read's P2 on #8079); told again only after a run in
+/// which it didn't hold ([`Ran::Silent`]) clears the mark. A failed run
+/// changes nothing. The mark is kept in `state`'s [`WATCH_TOLD_FILE`] under
+/// the skill and the version its run ran (`ran_sha256`, [`handed_sha256`]),
+/// so a watch made again starts unmarked. Its `folder` is hashed again
+/// under the list's lock: a run of a version since replaced is
+/// [`Watch::Superseded`] and changes no mark (Reviewer-four's P2 on
+/// #8706). A mark that can't be read is said, so a watch never goes silent
+/// for the lamp's own fault.
+pub fn watch_tells(
+    state: &Path,
+    skill: &str,
+    (folder, ran_sha256): (&Path, &str),
+    ran: Ran,
+) -> Watch {
+    let tells = ledger_change(
+        state,
+        WATCH_TOLD_FILE,
+        |told: &mut Vec<(String, String)>| {
+            let now = folder_sha256(folder).unwrap_or_default();
+            let marked = told
+                .iter()
+                .any(|(name, sha256)| name == skill && *sha256 == now);
+            if ran_sha256 != now {
+                return Watch::Superseded(ran == Ran::Words && !marked);
+            }
+            match ran {
+                Ran::Words if !marked => Watch::Tells,
+                Ran::Silent => {
+                    told.retain(|(name, _)| name != skill);
+                    Watch::Quiet
+                }
+                Ran::Words | Ran::Failed => Watch::Quiet,
+            }
+        },
+    );
+    match tells {
+        Ok(tells) => tells,
+        Err(error) => {
+            eprintln!("lamp-skills: skill:{skill}: do.task: its watch's told mark: {error}");
+            if ran == Ran::Words {
+                Watch::Tells
+            } else {
+                Watch::Quiet
+            }
+        }
+    }
+}
+
+/// Marks `skill`'s watch as told, the version its run ran (`ran_sha256`,
+/// [`handed_sha256`]), once its telling was told to the person
+/// ([`watch_tells`], the second read's P2 on #8079): a telling nobody was
+/// there for within its hour is dropped unsaid and leaves no mark, so the
+/// next holding run says it again. Only while its `folder`, hashed again
+/// under the list's lock, is still that version: one replaced while its
+/// run was under way or its telling waited marks nothing, so the
+/// replacement's mark is never set or replaced by it (Reviewer-four's P2
+/// on #8706). True once marked; false for a version since replaced.
+pub fn watch_told(
+    state: &Path,
+    skill: &str,
+    (folder, ran_sha256): (&Path, &str),
+) -> Result<bool, String> {
+    ledger_change(
+        state,
+        WATCH_TOLD_FILE,
+        |told: &mut Vec<(String, String)>| {
+            if folder_sha256(folder).ok().as_deref() != Some(ran_sha256) {
+                return false;
+            }
+            told.retain(|(name, _)| name != skill);
+            told.push((skill.to_owned(), ran_sha256.to_owned()));
+            true
+        },
+    )
+}
+
+/// The most bytes of a list `ledger_change` reads ([`WATCH_TOLD_FILE`],
+/// [`REFUSALS_SAID_FILE`]).
+pub const MOST_LEDGER_BYTES: u64 = 64 * 1024;
+
+/// The most records `ledger_change` keeps in a list, its newest: past
+/// them, the oldest go first. So many, each of the longest name a skill
+/// may have ([`crate::MOST_NAME_BYTES`]) with a sha256's 64 hex digits (a
+/// told mark) or the largest time (a refusal said), are written in at
+/// most [`MOST_LEDGER_BYTES`], so the list is always read whole
+/// (`a_ledger_at_its_bound_is_always_read_whole`; Reviewer-four's P3 on
+/// #8706: with one told mark kept for every skill ever marked, 800 marks
+/// of ten-character names were 65,601 bytes, and every read after failed).
+pub const MOST_LEDGER_RECORDS: usize = 256;
+
+/// A small list in `state`'s `file`, read, changed by `change` and written
+/// back whole when it changed, under one lock so no other change is lost
+/// between the read and the write; `change`'s answer back. It keeps its
+/// newest [`MOST_LEDGER_RECORDS`] alone, so written it is always read
+/// whole. A list that can't be parsed, or a file past
+/// [`MOST_LEDGER_BYTES`] (an older build's), starts again empty and is
+/// written back, so it heals.
+fn ledger_change<T, R>(
+    state: &Path,
+    file: &str,
+    change: impl FnOnce(&mut Vec<T>) -> R,
+) -> Result<R, String>
+where
+    T: serde::de::DeserializeOwned + serde::Serialize + PartialEq + Clone,
+{
+    static LEDGERS: Mutex<()> = Mutex::new(());
+    let _held = LEDGERS.lock().unwrap_or_else(|poison| poison.into_inner());
+    let path = state.join(file);
+    let past_its_read = || {
+        fs::symlink_metadata(&path)
+            .is_ok_and(|meta| meta.is_file() && meta.len() > MOST_LEDGER_BYTES)
+    };
+    let (mut kept, healed): (Vec<T>, Option<String>) = match read_small(&path, MOST_LEDGER_BYTES) {
+        Ok(Some(bytes)) => serde_json::from_slice(&bytes).map_or_else(
+            |_| (Vec::new(), Some("it can't be parsed".to_owned())),
+            |kept| (kept, None),
+        ),
+        Ok(None) => (Vec::new(), None),
+        Err(_) if past_its_read() => (
+            Vec::new(),
+            Some(format!("it is more than {MOST_LEDGER_BYTES} bytes")),
+        ),
+        Err(_) => return Err(format!("{file} can't be read")),
+    };
+    if let Some(why) = &healed {
+        eprintln!("lamp-skills: {file}: {why}: started again empty");
+    }
+    let before = kept.clone();
+    let answer = change(&mut kept);
+    kept.drain(..kept.len().saturating_sub(MOST_LEDGER_RECORDS));
+    if kept != before || healed.is_some() {
+        let json = serde_json::to_vec(&kept).map_err(|error| error.to_string())?;
+        lamp_update::records::write_whole(&path, &json, 0o644)
+            .map_err(|error| format!("{file}: {error}"))?;
+    }
+    Ok(answer)
+}
+
 /// The most sentences of an agent's answer said ([`told`]): as many as a
 /// read's lines, its count and [`crate::service_read::MOST_ITEMS`] items.
 pub const MOST_TOLD_LINES: usize = 11;
@@ -1997,6 +2287,7 @@ mod tests {
         TaskFile {
             task: "Take a photo".into(),
             run: run.into(),
+            tell: None,
         }
         .step(dir, None)
     }
@@ -2032,6 +2323,7 @@ mod tests {
             let refused = TaskFile {
                 task: task.into(),
                 run: "scripts/main.py".into(),
+                tell: None,
             }
             .step(&folder, None)
             .unwrap_err();
@@ -2143,6 +2435,321 @@ mod tests {
         );
         set_agent_services_here(None);
         set_on_here(None);
+    }
+
+    /// #8089 (a reader's P2 on the HOLD) and the second read's P2 on #8079
+    /// (round 5): a clock watch whose condition holds is told once; the
+    /// mark is set only once its telling was told ([`watch_told`]), so a
+    /// holding run whose telling was dropped unsaid (nobody there within
+    /// the hour) is said again on the next holding run; told, a second
+    /// holding run says nothing; a run in which it doesn't hold (its
+    /// agent's lone dash, or no words) says nothing and clears the mark, so
+    /// the next holding run tells again; a failed run changes nothing; a
+    /// watch made again (its folder's sha256) starts unmarked; another
+    /// watch's mark is its own.
+    #[test]
+    fn a_watch_tells_once_until_it_stops_holding() {
+        let holds =
+            json!({"ok": true, "id": 1, "answer": "Bitcoin is under 90,000 dollars."}).to_string();
+        let not_now = json!({"ok": true, "id": 2, "answer": "-"}).to_string();
+        let failed = json!({"ok": false, "error": "run_failed", "message": "x"}).to_string();
+        assert_eq!(ran(&holds), Ran::Words);
+        assert_eq!(ran(&not_now), Ran::Silent);
+        assert_eq!(told(&not_now), None, "a run not holding says nothing");
+        assert_eq!(ran(r#"{"ok":true,"id":3}"#), Ran::Silent);
+        assert_eq!(ran(&failed), Ran::Failed);
+        assert_eq!(ran("not json"), Ran::Failed);
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path();
+        let skills = state.join("skills");
+        let (bitcoin, ab) = watch_folder(&skills, "bitcoin-watch", "under 90k");
+        let watch = |ran_as: &str, answer: &str| {
+            watch_tells(state, "bitcoin-watch", (&bitcoin, ran_as), ran(answer)) == Watch::Tells
+        };
+        let told = |ran_as: &str| {
+            assert_eq!(
+                watch_told(state, "bitcoin-watch", (&bitcoin, ran_as)),
+                Ok(true)
+            );
+        };
+        // A holding run tells; its telling dropped unsaid, the next holding
+        // run tells again; told, a holding run says nothing more.
+        assert!(watch(&ab, &holds));
+        assert!(watch(&ab, &holds), "dropped unsaid: said again");
+        told(&ab);
+        assert!(!watch(&ab, &holds));
+        // A failed run knows nothing of the condition: its mark stands.
+        assert!(!watch(&ab, &failed));
+        assert!(!watch(&ab, &holds));
+        // It stops holding, then holds again: told again, once.
+        assert!(!watch(&ab, &not_now));
+        assert!(watch(&ab, &holds));
+        told(&ab);
+        assert!(!watch(&ab, &holds));
+        // Another watch, and this one made again, are unmarked.
+        let (rain, cd) = watch_folder(&skills, "rain-watch", "rain");
+        assert_eq!(
+            watch_tells(state, "rain-watch", (&rain, &cd), Ran::Words),
+            Watch::Tells
+        );
+        let (_, ef) = watch_folder(&skills, "bitcoin-watch", "under 80k");
+        assert!(watch(&ef, &holds));
+        told(&ef);
+        assert!(!watch(&ef, &holds));
+        // A mark list that can't be read heals, and tells.
+        std::fs::write(state.join(WATCH_TOLD_FILE), b"{not json").unwrap();
+        assert!(watch(&ef, &holds));
+        told(&ef);
+        assert!(!watch(&ef, &holds));
+    }
+
+    /// A watch's folder `name` in `skills`, written as one version of it
+    /// (`words`), and the sha256 a run of it is handed over with
+    /// ([`hand`]'s, [`folder_sha256`]); written again, the skill replaced.
+    fn watch_folder(skills: &Path, name: &str, words: &str) -> (std::path::PathBuf, String) {
+        let folder = skills.join(name);
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("skill.toml"), format!("# {words}\n")).unwrap();
+        let sha256 = folder_sha256(&folder).unwrap();
+        (folder, sha256)
+    }
+
+    /// Reviewer-four's P2 on #8706: the version a run ran is the one
+    /// [`hand`] hashed as it handed the run over, read back from its line
+    /// ([`handed_sha256`]), never the folder as it is when the run returns:
+    /// with the skill replaced at the same path while it runs, the line
+    /// still carries the version that ran. None from any other line.
+    #[test]
+    fn a_runs_version_is_the_one_its_hand_over_line_carries() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path().join("state");
+        fs::create_dir_all(&state).unwrap();
+        let folder = folder(dir.path());
+        let ran_as = folder_sha256(&folder).unwrap();
+        let step = step(&folder, "scripts/main.py").unwrap();
+        let socket = dir.path().join("tasks.sock");
+        let control_socket = dir.path().join("control.sock");
+        let place = Place {
+            state: Some(&state),
+            control: &control_socket,
+            socket: Some(&socket),
+            asked_aloud: false,
+        };
+        let lamp_control = control(&control_socket, vec![json!({"agreed": true})]);
+        set_on_here(Some(true));
+        let mut sent = None;
+        // Its own name: a skill's run holds its one place in this process
+        // while it runs, and other tests hand photo-booth over.
+        let said = hand(
+            "bitcoin-watch",
+            &step,
+            &folder,
+            &[],
+            place,
+            1,
+            |_, line| {
+                // Replaced while it runs.
+                fs::write(folder.join("skill.toml"), "version = \"2.0.0\"\n").unwrap();
+                sent = Some(line.to_owned());
+                crate::service_write::agent_answered("{\"ok\":true,\"id\":9}")
+            },
+            || -> String { panic!("asked aloud") },
+        );
+        assert_eq!(said, "do.task: handed to lamp-tasks: its run ended, task 9");
+        lamp_control.join().unwrap();
+        let line = sent.unwrap();
+        assert_ne!(folder_sha256(&folder).unwrap(), ran_as, "replaced");
+        assert_eq!(handed_sha256(&line).as_deref(), Some(ran_as.as_str()));
+        assert_eq!(
+            handed_sha256(&asking_getting_ready(&line, true)).as_deref(),
+            Some(ran_as.as_str())
+        );
+        for other in ["not json", r#"{"op":"skill_task"}"#, r#"{"sha256":7}"#] {
+            assert_eq!(handed_sha256(other), None, "{other}");
+        }
+        set_on_here(None);
+    }
+
+    /// The Reviewer-lead's must-check on #8089: a `do.task`'s `tell` is
+    /// the voice's own [`TELL_ONCE_WHILE_HOLDING`] or left out; left out,
+    /// every run's words are said; any other value refuses the skill.
+    #[test]
+    fn a_task_is_told_once_only_with_the_lamps_own_tell() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = folder(dir.path());
+        let step = |tell: &str| {
+            toml::from_str::<TaskFile>(&format!(
+                "task = \"tell me if it rains\"\nrun = \"scripts/main.py\"\n{tell}"
+            ))
+            .unwrap()
+            .step(&folder, None)
+        };
+        assert!(!step("").unwrap().tell_once);
+        assert!(
+            step(&format!("tell = \"{TELL_ONCE_WHILE_HOLDING}\""))
+                .unwrap()
+                .tell_once
+        );
+        let refused = step("tell = \"always\"").unwrap_err();
+        assert!(refused.contains("tell is only"), "{refused}");
+    }
+
+    /// #8089 (Twelve's P2 on the HOLD): on a lamp whose agent can't reach
+    /// the internet, a watch's [`NO_NET`] refusal is said once a day for a
+    /// run nobody asked by voice, never every 90 minutes; a run asked by
+    /// voice now is always answered; another skill's is its own; a day on,
+    /// it is said again. Any other answer says nothing, as before.
+    #[test]
+    fn a_no_net_refusal_is_said_once_a_day_unless_asked_by_voice() {
+        let no_net = json!({"ok": false, "error": NO_NET, "message": "no way out"}).to_string();
+        let dir = tempfile::tempdir().unwrap();
+        let state = Some(dir.path());
+        let said = |skill: &str, asked: bool, at: u64| {
+            refusal_said_today(state, skill, &no_net, asked, at)
+        };
+        assert_eq!(said("bitcoin-watch", false, 1_000), Some(Some(NO_NET_SAID)));
+        for at in [1_000 + 90 * 60_000, 1_000 + 180 * 60_000, DAY_MS] {
+            // Held back, still a refusal (Seventh's P2 on #8706).
+            assert_eq!(said("bitcoin-watch", false, at), Some(None), "{at}");
+        }
+        assert_eq!(said("bitcoin-watch", true, DAY_MS), Some(Some(NO_NET_SAID)));
+        assert_eq!(said("rain-watch", false, DAY_MS), Some(Some(NO_NET_SAID)));
+        // The voice's answer counts as today's: a day after it, again.
+        assert_eq!(said("bitcoin-watch", false, 2 * DAY_MS - 1), Some(None));
+        assert_eq!(
+            said("bitcoin-watch", false, 2 * DAY_MS),
+            Some(Some(NO_NET_SAID))
+        );
+        assert_eq!(said("bitcoin-watch", false, 3 * DAY_MS - 1), Some(None));
+        assert_eq!(
+            refusal_said_today(state, "bitcoin-watch", r#"{"ok":true,"id":0}"#, false, 0),
+            None
+        );
+        assert_eq!(
+            refusal_said_today(None, "bitcoin-watch", &no_net, false, 0),
+            Some(Some(NO_NET_SAID))
+        );
+    }
+
+    /// `count` told marks of ten-character names (`watch-0000`, …), each
+    /// with a sha256's 64 hex digits, as 0086361422 kept them: one per
+    /// skill ever marked, never dropped.
+    fn ten_character_marks(count: usize) -> Vec<u8> {
+        let marks: Vec<(String, String)> = (0..count)
+            .map(|at| (format!("watch-{at:04}"), "a".repeat(64)))
+            .collect();
+        serde_json::to_vec(&marks).unwrap()
+    }
+
+    /// Reviewer-four's P3 on #8706: the told ledger never grows past what
+    /// it reads. 799 marks of ten-character names are 65,519 bytes, read
+    /// whole; one more mark, and the next holding run still reads its told
+    /// mark right (told already: not said again), a watch with none is
+    /// told, and the ledger written is within its read.
+    #[test]
+    fn the_told_ledger_stays_readable_past_the_reviewers_size() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path();
+        let kept = ten_character_marks(799);
+        assert_eq!(kept.len(), 65_519);
+        fs::write(state.join(WATCH_TOLD_FILE), &kept).unwrap();
+        let skills = state.join("skills");
+        let (watch, sha256) = watch_folder(&skills, "watch-0799", "under 90k");
+        assert_eq!(watch_told(state, "watch-0799", (&watch, &sha256)), Ok(true));
+        assert_eq!(
+            watch_tells(state, "watch-0799", (&watch, &sha256), Ran::Words),
+            Watch::Quiet,
+            "told already: not said again"
+        );
+        let (rain, sha256) = watch_folder(&skills, "rain-watch", "rain");
+        assert_eq!(
+            watch_tells(state, "rain-watch", (&rain, &sha256), Ran::Words),
+            Watch::Tells
+        );
+        let written = fs::metadata(state.join(WATCH_TOLD_FILE)).unwrap().len();
+        assert!(written <= 64 * 1024, "{written} bytes");
+    }
+
+    /// Reviewer-four's P3 on #8706: a ledger past its read (800 such
+    /// marks, 65,601 bytes, as 0086361422 wrote one) heals: started again
+    /// empty and written back, never failing every read. Its watch is told
+    /// once more and marked again. The no-net refusals' ledger, kept the
+    /// same way, heals too.
+    #[test]
+    fn a_ledger_past_its_read_heals() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path();
+        let over = ten_character_marks(800);
+        assert_eq!(over.len(), 65_601);
+        fs::write(state.join(WATCH_TOLD_FILE), &over).unwrap();
+        let (watch, sha256) = watch_folder(&state.join("skills"), "watch-0001", "under 90k");
+        // Started again empty: told once more, never silent for the
+        // lamp's fault.
+        assert_eq!(
+            watch_tells(state, "watch-0001", (&watch, &sha256), Ran::Words),
+            Watch::Tells
+        );
+        assert_eq!(watch_told(state, "watch-0001", (&watch, &sha256)), Ok(true));
+        assert_eq!(
+            watch_tells(state, "watch-0001", (&watch, &sha256), Ran::Words),
+            Watch::Quiet,
+            "healed: marked again, not said again"
+        );
+        let written = fs::metadata(state.join(WATCH_TOLD_FILE)).unwrap().len();
+        assert!(written < 1_024, "{written} bytes");
+        let said: Vec<(String, u64)> = (0..4_000)
+            .map(|at| (format!("skill-{at:05}"), 1_000))
+            .collect();
+        let over = serde_json::to_vec(&said).unwrap();
+        assert!(over.len() > 64 * 1024, "{}", over.len());
+        fs::write(state.join(REFUSALS_SAID_FILE), &over).unwrap();
+        let no_net = json!({"ok": false, "error": NO_NET, "message": "no way out"}).to_string();
+        let said = |at: u64| refusal_said_today(Some(state), "bitcoin-watch", &no_net, false, at);
+        assert_eq!(said(2_000), Some(Some(NO_NET_SAID)));
+        assert_eq!(said(3_000), Some(None), "healed: said once a day again");
+    }
+
+    /// The bound on what [`ledger_change`] keeps (Reviewer-four's P3 on
+    /// #8706): written, a list is always read whole. [`MOST_LEDGER_RECORDS`]
+    /// told marks, each of the longest name a skill may have
+    /// ([`crate::MOST_NAME_BYTES`], the loader's) with a sha256's 64 hex
+    /// digits, are 34,817 bytes; as many refusals said, each with the
+    /// largest time, 23,041; both within [`MOST_LEDGER_BYTES`]. Kept through
+    /// [`ledger_change`], one more drops the oldest, and what is written is
+    /// read whole.
+    #[test]
+    fn a_ledger_at_its_bound_is_always_read_whole() {
+        let longest = |at: usize| format!("{at:0>width$}", width = crate::MOST_NAME_BYTES);
+        assert_eq!(longest(7).len(), crate::MOST_NAME_BYTES);
+        let marks: Vec<(String, String)> = (0..=MOST_LEDGER_RECORDS)
+            .map(|at| (longest(at), "f".repeat(64)))
+            .collect();
+        let bytes = serde_json::to_vec(&marks[..MOST_LEDGER_RECORDS])
+            .unwrap()
+            .len();
+        assert_eq!(bytes, 34_817);
+        assert!(bytes as u64 <= MOST_LEDGER_BYTES);
+        let said: Vec<(String, u64)> = (0..MOST_LEDGER_RECORDS)
+            .map(|at| (longest(at), u64::MAX))
+            .collect();
+        let bytes = serde_json::to_vec(&said).unwrap().len();
+        assert_eq!(bytes, 23_041);
+        assert!(bytes as u64 <= MOST_LEDGER_BYTES);
+        let dir = tempfile::tempdir().unwrap();
+        for mark in &marks {
+            ledger_change(
+                dir.path(),
+                WATCH_TOLD_FILE,
+                |told: &mut Vec<(String, String)>| {
+                    told.push(mark.clone());
+                },
+            )
+            .unwrap();
+        }
+        let written = fs::read(dir.path().join(WATCH_TOLD_FILE)).unwrap();
+        assert!(written.len() as u64 <= MOST_LEDGER_BYTES);
+        let kept: Vec<(String, String)> = serde_json::from_slice(&written).unwrap();
+        assert_eq!(kept, marks[1..], "the oldest dropped first");
     }
 
     /// A told answer still waiting when lamp-skills stops is found once at
@@ -2532,6 +3139,17 @@ mod tests {
         record(true);
         assert!(!made_with_code(&folder, false));
         set_made_here(None);
+    }
+
+    /// #8079: a watch on outside data made by voice runs on the lamp's
+    /// clock no more often than lamp-voice's floor
+    /// (`made_skill::LEAST_WATCH_SECS`, 90 minutes), so its runs in any 24
+    /// hours (16) stay within [`PER_SKILL`] and it never stops for the day.
+    #[test]
+    fn a_made_watch_fits_the_task_runs_a_day() {
+        let least_ms = lamp_voice::made_skill::LEAST_WATCH_SECS * 1_000;
+        let runs = DAY_MS.div_ceil(least_ms);
+        assert!(runs <= PER_SKILL as u64, "{runs} runs a day");
     }
 
     /// The owner's ruling (17 Nov): a task for the lamp's agent made by

@@ -1259,19 +1259,21 @@ impl Store {
         })
     }
 
-    /// Phonon chosen in `voice` (#8754): kept, and the person's ElevenLabs
-    /// or Gemini voice removed, one own voice at a time, as keeping either
-    /// of those removes Phonon ([`Self::keep`]).
+    /// Phonon chosen in `voice` (#8754): the person's ElevenLabs or Gemini
+    /// voice removed, one own voice at a time, as keeping either of those
+    /// removes Phonon ([`Self::keep`]), and then Phonon's choice kept. Its
+    /// choice is written last (Fifth's P3 3 on #8768's pull request), so a
+    /// removal that fails leaves the old voice and never both: the voice
+    /// would take Phonon at its next start.
     pub fn keep_phonon(&self, voice: lamp_msgs::phonon::Voice) -> io::Result<()> {
         self.folder()?;
-        write_private(
-            &self.0.join(lamp_msgs::phonon::CHOSEN_FILE),
-            format!("{}\n", voice.name).as_bytes(),
-        )?;
         for service in Service::VOICES {
             self.remove(service)?;
         }
-        Ok(())
+        write_private(
+            &self.0.join(lamp_msgs::phonon::CHOSEN_FILE),
+            format!("{}\n", voice.name).as_bytes(),
+        )
     }
 
     /// The Phonon voice chosen, if any.

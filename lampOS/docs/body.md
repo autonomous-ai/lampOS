@@ -3011,7 +3011,20 @@ holds:
   look's pitch at full height takes that reach's pitch the same way, never under
   the floor, and a look the map holds at its edge is answered `there` and
   `clamped` from where the map kept the head (what the map cut comes off the look
-  as applied), never `cut_short` as if a hand held it. With
+  as applied), never `cut_short` as if a hand held it. A fold that comes while a
+  look holds the head past today's reach down (a sit-down, or one for safety:
+  tired, seated, put to sleep by a hand) waits for the head first: the arm stays
+  where it is, the app's wide pitch is taken off the look, and the head comes back
+  inside today's reach at the pose's speed before the arm goes down
+  (`body::far_head_holds_fold`, the journal's "a fold waits for the head held far
+  down"). A sit-down waits until the head is in. One for safety waits at most
+  `FAR_FOLD_WAIT` (3 s, the head's own way back) and is never held off longer. It
+  waits only before the arm starts down (the stand at full height): once the arm
+  is going down the pose's bound shrinks with the stand and the head trails it,
+  so a wait there would stutter the fold, and none is made. A
+  run that is ending and a slump are as before. A stop adds no motion: a pose a
+  computer holds stays held, and nothing folds under it.
+  With
   `LAMP_BODY_TURN_REACH=on` (off unless set, in no unit) and a version 2 map
   (its `turn` tables, #8997) a holder's roll and a holder's look's yaw at full
   height go as far as the map's turn run that holds where each was last
@@ -3238,6 +3251,7 @@ four rows, "Without it" is what `off` leaves.
 | `--lease-holder-uid N` | with `--lease-socket`: a caller running as user id N (above 0) may hold the body too, whatever its unit; for the virtual lamp only | only `lamp-control.service` as `lampos`, or root | a user id above 0, given once, and only with `--lease-socket` |
 | `--hold-from ABSOLUTE_FILE` | a test input, for tests on a lamp only: while the file's first word is `held`, the head's pitch is taken as held by a hand (see "Test input: --hold-from" under "Giving way to a hand") | off: only a joint that gave way is a hand. No product unit passes it | an absolute file; `held`, or anything else for no hand |
 | `--reach-map-owner-self on` | with `LAMP_BODY_REACH_MAP`: the map file may be owned by this body's own user instead of root (still never writable by anyone else); for the virtual lamp only (`lamp-sim` writes its own map), no product unit passes it, pinned by `nothing_deployed_passes_a_test_flag` | root's file only | on or off |
+| `--sleep-from ABSOLUTE_FILE` | a test input, for a lamp's ROW of a fold for safety with no person there: while the file's first word is `asleep`, the lamp is taken as put to sleep by a hand on its head (it folds; the lease is lost `asleep`), as `LAMP_HEAD_TOUCH`'s sleep does; another word or no file is not | not put to sleep by a test | an absolute file |
 | `--miss-from ABSOLUTE_FILE` | a test input, for tests on a lamp only: each write of the file whose first words are `miss N` (N from 1 to 25) makes the next N reads of the servos fail where a read with no reply fails (see "Test input: --miss-from" under "Giving way to a hand") | off: only the wire misses a read. No product unit passes it | an absolute file; `miss N`, or anything else for no miss |
 | `--head-stall-load LOAD` | the head pitch's stall bound, this lamp's own (see "Giving way to a hand": a head that holds more than 100 to stand) | 100 | 100 to 230 |
 | `--stand-roll N` | the head's tilt reach once the lamp has stood up, where that is more than the roll of `--reach` | no more than folded | 200 |

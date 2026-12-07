@@ -104,6 +104,9 @@ pub const DAYS_BACK: u32 = 3;
 /// turn, so a minute takes it whichever end of the turn it was stamped at
 /// (Heron's point on #5333). A line said later is read.
 pub const FORGET_TURN_MS: u64 = 60_000;
+/// Person-days a `nightly_pending` answer names at most: the voice's
+/// `lamp_voice::nightly::MOST_PENDING`.
+pub const PENDING_MOST: u32 = 32;
 
 pub(crate) fn bad(message: &'static str) -> Error {
     Error::new("bad_request", message)
@@ -903,6 +906,32 @@ impl Days {
         Ok(())
     }
 
+    /// `nightly_pending` (#9396): the known persons with exchanges on today
+    /// or the `days_back` days before it (at most [`DAYS_BACK`]) whose day
+    /// no nightly job has applied yet (no `nightly_nights` row, which the
+    /// first apply of a day writes), as (person, day), newest day first, at
+    /// most [`PENDING_MOST`]. Ids and days only, never words: the voice
+    /// rebuilds its list of who talked after a restart from it.
+    pub fn nightly_pending(&self, days_back: u32) -> Result<Vec<(String, String)>> {
+        let Some(today) = Day::at(self.now, &self.local) else {
+            return Ok(vec![]);
+        };
+        let oldest = today.before(days_back.min(DAYS_BACK)).unwrap_or(today);
+        let rows = self
+            .db
+            .prepare("SELECT DISTINCT e.person,e.day FROM entries e WHERE e.kind='exchange' AND e.active=1 AND trim(e.heard)!='' AND e.person LIKE 'p-%' AND e.day>=?1 AND e.day<=?2 AND NOT EXISTS (SELECT 1 FROM nightly_nights n WHERE n.person=e.person AND n.day=e.day) ORDER BY e.day DESC,e.person")?
+            .query_map(
+                params![oldest.to_string(), today.to_string()],
+                |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+            )?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows
+            .into_iter()
+            .filter(|(person, _)| lamp_msgs::known::is_person_id(person))
+            .take(PENDING_MOST as usize)
+            .collect())
+    }
+
     /// A bounded input of `person`'s eligible records of the local `day`
     /// after `after_id` (`nightly_prepare`), or `None` when there is none.
     pub fn nightly_prepare(
@@ -912,6 +941,8 @@ impl Days {
         after_id: u64,
     ) -> Result<Option<Value>> {
         known(person)?;
+        // The nightly pass writes what reads marked used ([`Days::mark_used`]).
+        self.write_used()?;
         let bad_day = || Error::new("bad_day", "day is YYYY-MM-DD, not after today");
         let asked = Day::parse(day).ok_or_else(bad_day)?;
         let today = Day::at(self.now, &self.local).ok_or_else(bad_day)?;
@@ -1000,6 +1031,8 @@ impl Days {
         feelings: bool,
     ) -> Result<Value> {
         known(person)?;
+        // `give_way` orders by last use: the held marks first.
+        self.write_used()?;
         let job = job_number(job)?;
         let now = self.now;
         let tx = self.db.transaction()?;
@@ -1218,14 +1251,11 @@ impl Days {
             found.push(item);
         }
         // What a search or recall returns is used: it does not fade.
-        let tx = self.db.transaction()?;
-        for item in &found {
-            tx.execute(
-                "UPDATE entries SET used_unix_ms=max(used_unix_ms,?3) WHERE person=?1 AND id=?2",
-                params![person.as_str(), item["id"].as_u64(), self.now],
-            )?;
-        }
-        tx.commit()?;
+        let used: Vec<u64> = found
+            .iter()
+            .filter_map(|item| item["id"].as_u64())
+            .collect();
+        self.mark_used(person, &used)?;
         Ok(found)
     }
 
@@ -1474,7 +1504,7 @@ pub(crate) fn expire(tx: &Transaction<'_>, today: &str, oldest: &str, now: u64) 
     )?;
     // A fading item unused for [`FADE_DAYS`] ages out ([`FADES`]).
     tx.execute(
-        &format!("INSERT OR IGNORE INTO doomed SELECT n.rid FROM nightly_items n JOIN entries e ON e.rid=n.rid WHERE e.used_unix_ms<?1 AND {FADES}"),
+        &format!("INSERT OR IGNORE INTO doomed SELECT n.rid FROM nightly_items n JOIN entries e ON e.rid=n.rid WHERE max(e.used_unix_ms,coalesce((SELECT at FROM temp.used_now u WHERE u.rid=e.rid),0))<?1 AND {FADES}"),
         [now.saturating_sub(FADE_DAYS * DAY_MS)],
     )?;
     // What cites an item that closes goes with it (a profile line citing a
@@ -2564,6 +2594,135 @@ mod tests {
         assert_eq!(on["reasons"], json!({"days":1}), "{on}");
     }
 
+    /// #9425: with `habits`, a known person's own note holds their cited
+    /// patterns, at most `HABITS_MOST`, never one naming health, money or
+    /// another person, never in the room's or anyone else's note; a forget
+    /// of one cite takes them from the next note; without it, as before.
+    #[test]
+    fn a_note_tells_the_persons_own_habits_only_with_the_field() {
+        let mut s = Scratch::new("habits");
+        let first = s.say(NOW - DAY_MS, "I went running this morning.", "Nice.");
+        let input = s.prepare(NOW - DAY_MS, NOW);
+        let fact = s.apply(
+            &input["input"]["job"],
+            json!({"facts":[{"kind":"habit","claim":"Went running in the morning.","cites":[first]}]}),
+            false,
+            NOW,
+        )["ids"][0]
+            .as_u64()
+            .unwrap();
+        let second = s.say(NOW, "I went running again this morning.", "Nice.");
+        let input = s.prepare(NOW, NOW + 10);
+        let texts = [
+            "Goes running most mornings.",
+            "Runs before work.",
+            "Runs in the park.",
+            "Runs early.",
+            "Runs to the station.",
+            "Runs on weekdays.",
+            "Runs at night.",
+        ];
+        let patterns: Vec<Value> = texts
+            .iter()
+            .map(|text| json!({"text":text,"cites":[second, fact]}))
+            .collect();
+        let applied = s.apply(
+            &input["input"]["job"],
+            json!({"patterns":patterns}),
+            true,
+            NOW + 20,
+        );
+        assert_eq!(applied["accepted"]["pattern"], 7, "{applied}");
+        // Two as an older build or an explicit ask could have kept them.
+        for (from, to) in [
+            ("Runs to the station.", "Pays the rent on Fridays."),
+            ("Runs on weekdays.", "Runs with a friend."),
+            // Safety over recall: "they"/"their" is never told.
+            ("Runs early.", "Runs when they call."),
+            // A named person is never told either (`names_someone`).
+            ("Runs at night.", "Calls Linh every Sunday."),
+        ] {
+            s.1.db
+                .execute(
+                    "UPDATE entries SET text=?2 WHERE person=?3 AND text=?1",
+                    params![from, to, MAI],
+                )
+                .unwrap();
+        }
+        let open = |s: &mut Scratch, person: Option<&str>, session: &str, habits: bool, at: u64| {
+            let mut request = json!({"op":"session_open","session":session});
+            if let Some(person) = person {
+                request["person"] = json!(person);
+            }
+            if habits {
+                request["habits"] = json!(true);
+            }
+            let opened = s.ask(request, at);
+            let note = opened["snapshot"]["note"].as_str().unwrap().to_owned();
+            let ids = opened["snapshot"]["source_ids"].clone();
+            (note, ids)
+        };
+        let (off, off_ids) = open(&mut s, Some(MAI), "off", false, NOW + 30);
+        assert!(!off.contains("habits") && !off.contains("Runs"), "{off}");
+        let (on, on_ids) = open(&mut s, Some(MAI), "on", true, NOW + 31);
+        let quoted: Value = serde_json::from_str(&on).unwrap();
+        let told: Vec<&str> = quoted["habits"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|habit| habit["text"].as_str().unwrap())
+            .collect();
+        // The ones with no name are still told.
+        assert_eq!(told.len(), crate::days::HABITS_MOST, "{on}");
+        assert!(told.iter().all(|text| texts[..4].contains(text)), "{on}");
+        assert!(
+            !on.contains("rent")
+                && !on.contains("friend")
+                && !on.contains("they")
+                && !on.contains("Linh"),
+            "{on}"
+        );
+        // Not facts: the sources are the ones without them.
+        assert_eq!(on_ids, off_ids);
+        // The room's note and another known person's have none.
+        let (room, _) = open(&mut s, None, "room", true, NOW + 32);
+        assert!(!room.contains("habits") && !room.contains("Runs"), "{room}");
+        let (other, _) = open(&mut s, Some("p-fedcba9876543210"), "other", true, NOW + 33);
+        assert!(!other.contains("habits"), "{other}");
+        // With nothing to tell, the note is the one without the field.
+        let (other_off, _) = open(
+            &mut s,
+            Some("p-fedcba9876543210"),
+            "other-off",
+            false,
+            NOW + 34,
+        );
+        assert_eq!(other, other_off);
+        // Capped by bytes too: two long habits pass `HABITS_BYTES`, so one.
+        let long = format!("Runs {}.", "far ".repeat(40));
+        s.1.db
+            .execute(
+                "UPDATE entries SET text=?1 WHERE person=?2 AND (text LIKE 'Run%' OR text LIKE 'Goes%')",
+                params![long, MAI],
+            )
+            .unwrap();
+        let (capped, _) = open(&mut s, Some(MAI), "capped", true, NOW + 35);
+        let (uncapped, _) = open(&mut s, Some(MAI), "uncapped", false, NOW + 36);
+        let quoted: Value = serde_json::from_str(&capped).unwrap();
+        assert_eq!(quoted["habits"].as_array().unwrap().len(), 1, "{capped}");
+        assert!(
+            capped.len() - uncapped.len() <= crate::days::HABITS_BYTES,
+            "{capped}"
+        );
+        // A forget of one cite takes every pattern resting on it.
+        s.ask(json!({"op":"forget","person":MAI,"id":fact}), NOW + 40);
+        let (after, _) = open(&mut s, Some(MAI), "after", true, NOW + 41);
+        assert!(
+            !after.contains("habits") && !after.contains("Runs"),
+            "{after}"
+        );
+    }
+
     #[test]
     fn without_the_nightly_fields_answers_are_as_before() {
         let mut s = Scratch::new("off");
@@ -2901,5 +3060,72 @@ mod tests {
             s.prepare(hour(15), hour(27)),
             json!({"ok":true,"reason":"nothing"})
         );
+    }
+
+    /// `nightly_pending` names who talked on a day not yet passed, ids and
+    /// days only: never the room, never a day already applied, never one
+    /// past `DAYS_BACK` (#9396).
+    #[test]
+    fn nightly_pending_names_the_known_peoples_days_not_yet_applied() {
+        let mut s = Scratch::new("pending");
+        let local = crate::store::LocalTime::Offset(0);
+        let name = |at: u64| Day::at(at, &local).unwrap().to_string();
+        s.say(NOW - DAY_MS, "I work at the city library now.", "Nice.");
+        s.say(NOW - 5 * DAY_MS, "I like green tea.", "Lovely.");
+        s.1.append(&Person::everyone(), NOW - DAY_MS, "Room talk.", "Ok.", &[])
+            .unwrap();
+        let binh = "p-fedcba9876543210";
+        s.1.append(
+            &Person::new(binh).unwrap(),
+            NOW,
+            "I love jazz.",
+            "Nice.",
+            &[],
+        )
+        .unwrap();
+        let pending = s.ask(json!({"op":"nightly_pending","days_back":99}), NOW + 10);
+        assert_eq!(
+            pending,
+            json!({"ok":true,"pending":[
+                {"person":binh,"day":name(NOW)},
+                {"person":MAI,"day":name(NOW - DAY_MS)}
+            ]})
+        );
+        let today = s.ask(json!({"op":"nightly_pending","days_back":0}), NOW + 10);
+        assert_eq!(today["pending"], json!([{"person":binh,"day":name(NOW)}]));
+        // Mai's day applied: no longer pending.
+        let input = s.prepare(NOW - DAY_MS, NOW + 20);
+        s.apply(&input["input"]["job"], json!({}), false, NOW + 30);
+        let after = s.ask(json!({"op":"nightly_pending","days_back":3}), NOW + 40);
+        assert_eq!(after["pending"], json!([{"person":binh,"day":name(NOW)}]));
+        let unknown = s.ask(
+            json!({"op":"nightly_pending","days_back":3,"person":MAI}),
+            NOW + 50,
+        );
+        assert_eq!(unknown["error"], "bad_request");
+    }
+
+    /// A `p-` scope that is no person's id never takes one of the
+    /// `PENDING_MOST` places (#9396, Fifth's P3).
+    #[test]
+    fn nightly_pending_gives_its_places_to_known_ids_only() {
+        let mut s = Scratch::new("pending-places");
+        s.1.append(&Person::new("p-guest").unwrap(), NOW, "Hello.", "Hi.", &[])
+            .unwrap();
+        for n in 0..PENDING_MOST {
+            let id = format!("p-{n:016x}");
+            s.1.append(
+                &Person::new(&id).unwrap(),
+                NOW - DAY_MS,
+                "Hello.",
+                "Hi.",
+                &[],
+            )
+            .unwrap();
+        }
+        let pending = s.ask(json!({"op":"nightly_pending","days_back":3}), NOW + 10);
+        let listed = pending["pending"].as_array().unwrap();
+        assert_eq!(listed.len(), PENDING_MOST as usize, "{pending}");
+        assert!(!pending.to_string().contains("p-guest"));
     }
 }

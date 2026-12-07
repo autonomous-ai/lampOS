@@ -903,6 +903,32 @@ impl Lamp for Real {
         }))
     }
 
+    fn air(&mut self) -> Result<Value, String> {
+        let bus = self.bus.as_ref().ok_or("the lamp's bus is not open")?;
+        let now = bus.now();
+        let reading = self.latest(lamp_msgs::AirState::TOPIC).and_then(|message| {
+            let age_ms = match message.header.stamp_clock(&now) {
+                lamp_bus::StampClock::Monotonic => {
+                    now.monotonic_us.saturating_sub(message.header.at_us) / 1_000
+                }
+                lamp_bus::StampClock::OtherBoot => return None,
+                lamp_bus::StampClock::Wall => now.unix_ms.saturating_sub(message.header.at_unix_ms),
+            };
+            let air = message.parse::<lamp_msgs::AirState>().ok()?;
+            Some((air, message.header.at_unix_ms, age_ms))
+        });
+        let health = self
+            .latest(lamp_msgs::Health::TOPIC)
+            .and_then(|message| message.parse::<lamp_msgs::Health>().ok());
+        let item = health
+            .as_ref()
+            .and_then(|health| health.items.iter().find(|item| item.name == "air"));
+        crate::air::status(
+            reading.as_ref().map(|(air, at, age)| (air, *at, *age)),
+            item,
+        )
+    }
+
     fn account(&mut self) -> Option<&'static str> {
         if !crate::signed_out::told_to_the_app() {
             return None;
@@ -1918,6 +1944,45 @@ mod tests {
                 .unwrap();
             assert_eq!(lamp.identity().version, "812+460a1a1aa2b3", "{unreadable}");
         }
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// #9608: the app's air readout from the newest `air/state`, in V1's
+    /// shape; before any reading, V1's snapshot with every value null (a
+    /// lamp with no sensor answers V1's `environment capability not
+    /// declared` instead: `crate::air::NO_SENSOR`, tested in `air.rs`).
+    #[test]
+    fn the_apps_air_readout_is_the_newest_air_state_in_v1s_shape() {
+        let (places, root) = places("air-readout");
+        let dir = tempfile::tempdir().unwrap();
+        let bus = Bus::new(dir.path()).unwrap();
+        let mut lamp = bare(places, Some(bus.clone()), "812+460a1a1aa2b3");
+        let asked = |lamp: &mut Real| {
+            crate::answer::answer(lamp, "environment.status", &Value::Null)
+                .unwrap()
+                .unwrap()
+        };
+        let before = asked(&mut lamp);
+        assert_eq!(before["state"], "starting", "{before}");
+        assert_eq!(before["sample"]["co2_ppm"], Value::Null);
+        bus.publisher_declared(
+            lamp_msgs::AirState::TOPIC,
+            &lamp_msgs::AirState::declaration(),
+            "air",
+        )
+        .unwrap()
+        .publish_json(
+            lamp_ipc::monotonic_us(),
+            &json!({"pm1_0": 6.1, "pm2_5": 12.3, "pm4_0": 14.0, "pm10": 15.2, "humidity": 38.4,
+                "temperature": 33.9, "co2_ppm": 812, "feel": "fine"}),
+        )
+        .unwrap();
+        let now = asked(&mut lamp);
+        assert_eq!(now["state"], "ready", "{now}");
+        assert_eq!(now["stale"], false);
+        assert_eq!(now["sample"]["pm2_5_ug_m3"], 12.3);
+        assert_eq!(now["sample"]["co2_ppm"], 812.0);
+        assert!(now["age_s"].as_f64().is_some_and(|age| age < 15.0), "{now}");
         let _ = std::fs::remove_dir_all(root);
     }
 

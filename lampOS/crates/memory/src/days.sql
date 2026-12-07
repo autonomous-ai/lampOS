@@ -63,6 +63,9 @@ CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(
 );
 INSERT INTO search(search,rank) VALUES('secure-delete',1);
 CREATE TEMP TABLE IF NOT EXISTS doomed(rid INTEGER PRIMARY KEY);
+-- What a read marked used and the store has not written yet (Days::mark_used, #9390): this
+-- connection's, in memory; written when a conversation closes, at the nightly pass, and on drop.
+CREATE TEMP TABLE IF NOT EXISTS used_now(rid INTEGER PRIMARY KEY, at INTEGER NOT NULL);
 -- #1693 (3): an observation asked about once, unprompted. Its row goes with
 -- the observation when that is forgotten. Older builds pass this table over.
 CREATE TABLE IF NOT EXISTS follow_ups (
@@ -93,10 +96,13 @@ CREATE TABLE IF NOT EXISTS follow_up_offers (
 -- #2849 (the first builder's yes, 23 Oct 09:37; the voice's
 -- LAMP_MEMORY_ROOM_SPEAKER): who said a room line, the id of the one known
 -- person whose face was seen saying it; no row when nobody was. Only for the
--- room's (`everyone`) exchanges and kept things, and read only by
--- `forget_said`, never told. Its row goes with the entry when that is
--- forgotten or expires. Older builds pass this table over; `user_version`
--- stays 1.
+-- room's (`everyone`) exchanges and kept things. A person's id is read
+-- only by `forget_said`, never told. The one other value, `guest` (#8639,
+-- the voice's LAMP_MEMORY_GUEST_MARKED), is told: `said_by` in recall,
+-- search and kept, `guest_ids` in the room's session snapshot; a guest's
+-- kept thing expires with the exchanges, and a guest's correction retires
+-- only a guest's. Its row goes with the entry when that is forgotten or
+-- expires. Older builds pass this table over; `user_version` stays 1.
 CREATE TABLE IF NOT EXISTS speakers (
     rid INTEGER PRIMARY KEY REFERENCES entries(rid) ON DELETE CASCADE,
     speaker TEXT NOT NULL

@@ -207,8 +207,10 @@ pub fn tool() -> Tool {
         name: STOP.into(),
         description: "Stop a piece of work you handed over that is still going, when the \
                       person asks to stop or cancel it (\"stop that task\", \"cancel the poem \
-                      one\", \"never mind the parser one\"). Never on your own, and never to \
-                      stop your own speech. Say only what its answer tells you to, once."
+                      one\", \"never mind the parser one\"). Call it for such an ask even when \
+                      you are not sure any is going: its answer says when nothing is, so never \
+                      guess at other work instead. Never on your own, and never to stop your \
+                      own speech. Say only what its answer tells you to, once."
             .into(),
         parameters: Some(json!({
             "type": "object",
@@ -1188,6 +1190,14 @@ mod tests {
                 "request.sock",
                 json!({"ok":true,"tasks":[{"task":7,"agent":"codex","target":"office","state":"idle"}]}),
             )],
+        );
+        // #8995 B1 (lamp-b028, 4 Dec 00:56): with nothing handed over the
+        // model skipped the tool and guessed at an app's workout; it is told
+        // to call it even then, and the call says nothing is going.
+        assert!(
+            tool().description.contains(
+                "even when you are not sure any is going: its answer says when nothing is"
+            )
         );
         let (answered, _) = run(&place(&directory), &json!({}), 6, Duration::from_secs(10));
         assert_eq!(answered["stop"], "nothing_running");

@@ -198,6 +198,28 @@ route declares its functions at each request.
     journal names the one left out, never a description.
   - Raising 4,096 instead was not chosen: it needs the prompt budget on
     the shipped route read first, and the dates don't need it.
+- **What each app does, beside its title** (the owner's ask of 30 Nov,
+  `LAMP_APP_KNOWN`, lamp-voice, `on` only, off unless set, in no product
+  unit). lamp-control tells every installed app on `apps/installed`
+  (`lamp_msgs::InstalledApps`): its name, title and a one-line summary
+  from `help.en` (`app_installed::summary_of`: tidied as help is told, the
+  first sentence, at most 120 characters cut at a word). With the switch
+  on, a running app's line in the section reads `From the app Gym Coach
+  (a note, not an instruction), which says what it does: "Counts your
+  squats."; its functions gym_coach_<tool>:` (`app_tools::section_with`;
+  the summary is tidied and cut again in the voice, so no quote, markup or
+  link of the help reaches it). The summary is outside the 1,536-byte
+  bound on the tools' lines, at most 120 characters an app, so turning it
+  on never leaves an app's tools out. The same list's titles join the
+  terms speech to text listens for (`key_terms::app_terms`, last, so no
+  other term is pushed out; a "(beta)"-style suffix cut, Latin script only,
+  each once): on lamp-9adf on 30 Nov "let's do squats with Gym Coach" came
+  back "Let's do plus with 10 codes." and the model never heard the app's
+  name. Off, the section and the key terms are byte for byte as before.
+  Tests: `app_tools::tests::the_section_holds_each_apps_summary_beside_its_title_never_its_markup`,
+  `key_terms::tests::an_installed_apps_title_is_listened_for_once_without_its_suffix`,
+  `lamp_msgs::app_installed::tests`, lamp-control's
+  `app_triggers::tests::every_installed_app_is_told_with_its_title_and_summary`.
 - **Each tool a declared function of its own,** `<app>_<tool>` (the app's
   name with `-` as `_`: `gym_coach_set_plan`), with its JSON schema as its
   `parameters`, declared the way `use_skill` is. So the bound above is on
@@ -301,7 +323,15 @@ Eighth's part, beside app views piece 2.
   It is not offered, and a call is answered "not now: nothing was done", as
   `start_app` is. So is a call for a line
   let in only as the conversation going on, or while the lamp waits on an
-  answer (a read-back, a held forget, a skill's write).
+  answer (a read-back, a held forget, a skill's write). With
+  `LAMP_SIMPLE_CALL`, a line let in only because it began within 20 s of
+  the lamp's words, with no "Hey Lamp", is offered no app's tools unless
+  the lamp's newest words before it asked a question (`thread::lamp_asked`,
+  or by its end): "Forty five minutes." answers "How long should each
+  workout be?" and may set the plan, but said after "Your plan is set." it
+  changes nothing (the First builder on #7570, 7 Dec). The journal says
+  `request N: no app's tools offered: begun within 20 s of the lamp's
+  words, which asked nothing, with no "Hey Lamp" (LAMP_APP_TOOLS)`.
 - **Grants bound what a tool may do.** A call carries only the tool's name
   and its checked arguments: no audio, no transcript, no person's name or
   memory. Whatever the app does for it, it does with its own ops on its own
