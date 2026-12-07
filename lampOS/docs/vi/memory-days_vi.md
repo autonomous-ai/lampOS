@@ -2555,16 +2555,24 @@ voice).
   "cites"}}` được kiểm tra theo luật của chương (`chapters::check`): `shape`
   (quá giới hạn byte của việc, dẫn rỗng, quá 32, lặp), `unknown_source`,
   `forgotten` (một mục đã đưa, hoặc bản trước, mất từ lúc chuẩn bị),
-  `grounded`, `private_kind`. Được giữ thì thay bản trước; bị bỏ thì bản
+  `grounded`, `private_kind`. `shape` gồm cả mọi ký tự điều khiển trong
+  văn bản, kể cả xuống dòng; lời nhắc bảo viết một đoạn, không xuống dòng, và
+  nói giới hạn theo số từ nữa. Được giữ thì thay bản trước; bị bỏ thì bản
   trước ở lại.
 - **Lưu** trong `summaries`, một dòng mỗi người, ngoài `entries`: không
-  `search`, `recall`, danh sách hay ghi chú phiên nào có nó. **`summary`**
+  `search`, `recall`, danh sách hay ghi chú phiên nào có nó. Nó dựa vào
+  (`rids`) mọi mục việc của nó đưa, và những dòng bản trước dựa vào mà còn
+  đó; dòng đã mất không được thừa kế, nên tập này không phình tới mọi dòng
+  từ đêm đầu. **`summary`**
   `{"person"}` đọc nó, cho phần tóm tắt của #9389 (chưa nối).
 - **Riêng tư:** chỉ phạm vi riêng của một người đã biết; phòng chung, phạm vi
   quy tắc và người lạ là `bad_person`. Mọi dòng mà bản tóm tắt dựa vào mất đi
-  (quên một mục hay thứ bên dưới nó, một mục đóng, phai hay nhường chỗ) sẽ xoá
-  nó (`days::erase`); `forget_all` và `forget_person` xoá bản tóm tắt và việc
-  của người đó.
+  vì một lệnh quên (quên một mục hay thứ bên dưới nó, một mục nhường chỗ) sẽ
+  xoá nó (`days::erase`); `forget_all` và `forget_person` xoá bản tóm tắt và
+  việc của người đó. Hết hạn thì không: một mục đóng vào ngày của nó hay phai
+  sau 90 ngày không dùng chỉ rời khỏi `rids`, bản tóm tắt ở lại
+  (`summaries::retire`, trong `maintain`), như chương tuần ở lại khi một
+  nguồn hết hạn.
 - **Tắt:** không gửi lệnh tóm tắt nào, thứ tự ngày như cũ, không giữ lần gọi
   nào; mọi câu trả lời giữ nguyên từng byte.
 
