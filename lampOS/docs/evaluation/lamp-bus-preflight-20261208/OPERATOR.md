@@ -6,8 +6,10 @@ has not run it on a device. Do not use it before Tests clears the exact archive.
 It does not run the 36-case A/B, change an instruction, restart Voice, or replace
 the existing speaker route.
 
-1. Extract the exact named archive to a fresh private directory. Verify its
-   archive SHA-256 and `SHA256SUMS.bus-preflight` before running any helper.
+1. Extract the exact named replacement archive to a fresh private directory.
+   Verify its archive SHA-256 and `SHA256SUMS.bus-preflight` before running any
+   helper. It includes `release-tools/lamp-bus` from release 18263. Do not supply
+   another bus binary, install it into the product, or reuse the old archive.
 2. Set `PY` to the experience-eval Python 3.12 venv, `KIT` to that extraction,
    and `LAMP_SSH` to the approved key-only alias. Prepare a new `RIG` using the
    inherited agent rig template, with lamp-dbda's trusted machine digest,
@@ -36,21 +38,25 @@ nice -n 10 "$PY" -B "$KIT/bus_preflight.py" run --host "$LAMP_SSH" --build-bindi
 
 Do not call `_worker` directly or wrap this command in another process group.
 Only the public `run` entry adds its reviewed outer supervisor. It plays exactly
-one `check.aiff`, after subscriber readiness and retained ambient input. The
-readiness target is 10 seconds (checked after the predicate), with a separate
+one `check.aiff`, after subscriber readiness and retained ambient input. It first
+checks the local release bytes and stages the pinned binary in a fresh private
+remote directory (20-second upload and receipt limits). No recorder or
+clip starts until staging is verified. The readiness target is 10 seconds (checked after the predicate), with a separate
 20-second host ready wait; the remote recorder requests 90 seconds. See README
 for cooperative transfer and filesystem bounds.
 The host supervisor is 180 seconds plus at most 16.2 seconds of owned cleanup.
 Stop with the foreground supervisor's interrupt, never broad process matching.
 
-Read `driver-receipt.json`, `remote-manifest.json`, `preflight-audit.json`, the
+Read `allocation.json`, `stage.json`, any `remote-error.json`,
+`driver-receipt.json`, `remote-manifest.json`, `preflight-audit.json`, the
 before/after receipts and checksums. An exit 0 means only this diagnostic's
 source checks were observed. Unknowns/errors and absent output files are not a
-pass. The remote directory is named in `ready.json` and the manifest; raw files
-remain there even if transfer fails. A failure before ready/manifest can omit
-the remote path from the host receipt; that is unresolved recovery, not success.
-Do not delete them or retry the clip to hide a failure. If remote cleanup is unverified, resolve that exact owned
-recorder before another run; its own duration cap is not evidence it stopped.
+pass. The remote directory is named in early `allocation.json`, then `stage.json`,
+`ready.json` and the manifest. Raw files and the staged binary remain there if
+later transfer fails. A disconnect before allocation can still omit the remote
+path; that is unresolved recovery, not success.
+Do not delete them or retry the clip to hide a failure. If remote cleanup is
+unverified, resolve that exact owned recorder before another run; its own duration cap is not evidence it stopped.
 
 Send counts, missing fields, stage times and evidence paths to #9711. Do not post
 transcripts, raw bus files, private rig details or audio. Request numbers and

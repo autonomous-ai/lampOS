@@ -11,6 +11,15 @@ thanh máy tính gửi vào Voice, không phải câu trả lời. Không dùng 
 `voice/heard`, `voice/said`, `voice/exchange`, `voice/timing`, `voice/playout`,
 `voice/state`, `voice/turn`, `mic2/audio`.
 
+Gói mang đúng lamp-bus của release 18263 (1.167.248 byte; SHA-256
+ed8de75d091dffb32e2a95047d8b1b6fe6abe66aa6da29a15ec5faaf1b38ea22).
+Host kiểm tra envelope đã ghim, manifest giải mã và byte của binary. Trước khi
+nhận binary, helper gửi allocation.json với run, máy/boot/binding, PID và thư
+mục riêng mới. Binary được gửi qua stdin SSH, tạo độc quyền ở mode 0600; phải
+đúng độ dài, dấu kết thúc và hash mới đổi thành 0500 rồi chạy đúng đường dẫn đó.
+Không tìm trong PATH, không dựa vào /opt/lampOS/bus, không thay tệp sản phẩm hay
+dịch vụ. Dry-run cũng kiểm tra tệp release cục bộ và không kết nối đèn.
+
 Mac chỉ phát một câu hiệu chuẩn có sẵn. Micro của Mac và mô hình nhận dạng lời
 nói không được mở. Bộ ghi phải nhận được khai báo các topic, khối mic2 và trạng
 thái resting/listening còn mới trước khi phát. Điều này chỉ chứng minh đã đăng
@@ -52,7 +61,9 @@ trước đến 200 ms; không phải đo âm thanh trong phòng. Cùng bản v�
 chứng minh độ trễ hàng đợi/thiết bị ở hai nhánh bằng nhau. Một câu preflight
 không tạo ra p50/p90 cho A/B.
 
-Mục tiêu sẵn sàng là 10 giây nhưng kiểm tra diễn ra sau điều kiện sẵn sàng;
+Gửi và nhận binary có hạn hợp tác 20 giây mỗi phía. Host kiểm tra allocation và
+stage trước ready; sai byte, thiếu/thừa, lỗi hay hết hạn đều dừng trước bộ ghi và
+câu thử. Mục tiêu sẵn sàng là 10 giây nhưng kiểm tra diễn ra sau điều kiện sẵn sàng;
 điều kiện thành công muộn vẫn có thể được nhận. Host đợi ready tối đa 20 giây.
 Kiểm tra sơ bộ loại stamp cũ nhưng chưa loại stamp ở tương lai; đây không phải
 bằng chứng đồng hồ. Bộ ghi yêu cầu 90 giây, mỗi topic tối đa 16 MiB. Dọn nhóm
@@ -73,19 +84,29 @@ chứng minh không có thay đổi tạm thời ở giữa.
 
 Gói giữ log kiểm tra native và probe độc lập không sửa của Tests. Ba trường hợp
 terminal sai được tái hiện trên gói cũ, rồi bị từ chối bởi bản sửa; đối chứng
-đúng vẫn đạt. **184 phương thức native đạt trong 22,936 giây**, cùng bốn probe
-không sửa của Tests; cả hai chạy ở nice 10. Dữ liệu là tổng hợp và phụ thuộc mô phỏng. Chưa kiểm tra
+đúng vẫn đạt. **199 phương thức native đạt trong 20,372 giây** ở nice 10, cùng
+bốn probe terminal không sửa. Kế hoạch offline có kiểm tra byte release mất
+131,666 ms lần đầu và 126,061–126,877 ms khi lặp (từ mở process đến đọc JSON).
+Đây là phép đo host, không phải staging trên đèn hay độ trễ trả lời.
+Kiểm tra mới gồm provenance, truyền thiếu/sai/thừa, timeout, backpressure, tạo tệp
+độc quyền, biên nhận sớm và dừng trước phát. Binary ARM64 chỉ được kiểm tra/copy,
+không chạy trên Mac. Staging trên đèn vẫn chỉ được mô phỏng. Chưa kiểm tra
 bus thật, Linux trên đèn, phát câu thử hay dọn từ xa. Sau khi Tests đọc gói, PM
 chạy preflight rồi các bên đánh giá dữ liệu. Profile nhiều câu và helper v4 vẫn
 cần đọc riêng, giữ các kiểm tra owner/provider và hủy đã có. Trạng thái
 `bus_contract_observed` không phải ROW PASS hay kết quả mục tiêu. Các gói #9715
 và #9722 đã được duyệt không thay đổi; Python và âm thanh vẫn chỉ lưu cục bộ.
 
-Nếu lỗi xảy ra trước ready/manifest, host có thể không nhận tên thư mục từ xa;
-việc dọn vẫn chưa được xác minh. Phải xác định đúng recorder và nơi giữ bằng
-chứng trước khi thử lại. Gói không tự xóa bản ghi; PM giữ để đọc và quyết định
-xóa riêng. Đường dẫn trong lock tính từ gốc gói: tài liệu nằm trong
-bus-preflight-protocol/, khác tên thư mục tài liệu trong repo.
+Allocation.json nay giữ vị trí trước staging và ghi. Lỗi staging giữ error.json;
+byte thiếu/sai không có quyền chạy. Nếu đã thử khởi chạy bộ ghi, lỗi không chứng
+minh đã dọn; vẫn cần lifecycle. Mất kết nối trước allocation vẫn có thể thiếu
+vị trí. Không tự xóa binary hay bản ghi; PM giữ để đọc rồi quyết định xóa riêng.
+Đường dẫn lock tính từ gốc gói; tài liệu ở bus-preflight-protocol/.
+
+[Lần chạy PM trước](https://github.com/autonomous-ai/lampOS/pull/9711#issuecomment-7495673733)
+dừng trước ghi/phát do binary trong manifest không được cài ở đường dẫn giả định.
+Giữ nguyên bằng chứng lỗi đó. Gói staging mới cần đọc riêng và lần chạy mới được
+cho phép; chưa chứng minh bus phát đủ dữ liệu.
 
 Nguồn: [kiểm tra message](https://github.com/autonomous-ai/lampOS/blob/e448501aa1f4f426e023c7977011ab317f361da9/lampOS/crates/msgs/src/expression.rs#L377),
 [producer](https://github.com/autonomous-ai/lampOS/blob/e448501aa1f4f426e023c7977011ab317f361da9/lampOS/crates/voice/src/expression_out.rs#L211),

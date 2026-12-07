@@ -19,7 +19,19 @@ restart, configuration write or model instrumentation is part of this kit.
 One remote `lamp-bus record` subscribes to all eight topics before the Mac plays
 one existing calibration clip: “Hey Lamp, say blue paper kite.” The recorder runs
 in its own process group, in a fresh private `/var/tmp/fourth-bus-preflight-*`
-directory. Original files stay there. After the recorder is stopped and its owned
+directory. Before any recorder starts, the helper returns an allocation receipt
+with the run, machine/boot/binding, its PID and that directory. The kit carries
+release 18263's `lamp-bus` (1,167,248 bytes; SHA-256
+`ed8de75d091dffb32e2a95047d8b1b6fe6abe66aa6da29a15ec5faaf1b38ea22`).
+The host checks the pinned retained release envelope, decoded manifest and exact
+asset bytes, then transfers only that asset over the existing SSH stdin. The
+remote helper exclusively creates `lamp-bus` as mode 0600 inside its new private
+run directory, checks the exact length, transfer terminator and digest, and only
+then grants mode 0500 and invokes that path. It checks the bytes again before
+launch. No installed-path assumption, PATH lookup or fallback build is used.
+The dry-run also checks the local release files; it does not contact a lamp.
+
+Original files and the staged binary stay there. After the recorder is stopped and its owned
 group is checked, the host receives a manifest and bounded file chunks. It checks
 exact membership, offsets, sizes and SHA-256. Raw text stays only on the lamp and
 operator's computer; published reports contain counts, times and qualifications.
@@ -32,7 +44,8 @@ the clip; no Mac input stream or speech model is opened.
 
 The supplied external build binding is checked before and after. This preflight
 is source-audited only for 18263, so another found build refuses. The remote bus
-binary must match that release's SHA-256, and the existing Voice environment must
+binary comes from the sealed archive's release asset and must match that
+release's SHA-256; the existing Voice environment must
 already enable `LAMP_BUS`, `LAMP_BUS_AUDIO` and `LAMP_EXPRESSION_OUT`. Missing
 publication refuses; the helper enables nothing. Runtime identity, environment
 and command-line hashes, kernel boot, clock probes and Mac playback settings are
@@ -103,6 +116,14 @@ Pinned source evidence and the PM decisions are on #9711 comments 7494272651,
 
 ## Bounds, checks and remaining work
 
+Host upload and remote receipt each have a twenty-second cooperative deadline;
+the host validates the allocation and staged receipts before waiting for ready.
+The binary is sent as fixed-length raw stdin bytes plus a fixed terminator, not
+as a large shell argument. A partial, wrong-sized, changed or timed-out upload
+cannot reach recorder launch or clip playback. Binary writes stay inside the
+private diagnostic directory; no product executable, service or configuration
+is installed.
+
 Remote subscription readiness targets ten seconds, checked after the readiness
 predicate. A late successful predicate can pass; the host separately limits its
 ready-frame wait to twenty seconds. Preliminary freshness rejects old stamps but
@@ -112,24 +133,42 @@ Each topic is capped at 16 MiB. The final manifest is sent first with a ten-seco
 write bound. File transfer then checks a 30-second budget between sends, each of
 which has ten seconds; the final `done` send has another ten seconds. Thus the
 last chunk and `done` can extend transfer to 50 seconds after the manifest.
-These are cooperative I/O deadlines, not interruption of a stuck filesystem. The host worker uses a 170-second deadline;
+These are cooperative I/O deadlines, not interruption of a stuck filesystem.
+The host worker uses a 170-second deadline;
 its outer owned-group supervisor stops it at 180 seconds, then has the cleared
 10/3/3-second cleanup plus 0.2-second reap. Disconnect, stop, signal and audit
 failure trigger cleanup. A missing remote cleanup receipt stays unverified.
 
-If readiness fails before a manifest is sent, the host may not receive the
-remote directory name. Cleanup is then unverified even when the remote report
-exists. Recovery of that exact owned recorder/location is required before any
-retry. The kit does not automatically delete private recordings. PM retains them
-for review and decides their removal separately; this kit grants no deletion.
+An early allocation receipt now preserves the private remote location before
+staging or recording. Staging failures retain a remote error receipt and leave
+partial bytes non-executable. Once recorder launch is attempted, an error never
+proves cleanup; the lifecycle result is still required. Connection failure before
+the allocation is received can still leave location/cleanup unverified. The kit
+does not automatically delete private recordings or the staged binary. PM keeps
+them for review and decides their removal separately.
+
+PM's first actual attempt stopped before recording/playback because the release
+manifest's bus asset was not installed at `/opt/lampOS/bus/current/lamp-bus`.
+[Retained failure and assignment](https://github.com/autonomous-ai/lampOS/pull/9711#issuecomment-7495673733).
+That failed attempt is preserved; this staging replacement needs its own exact
+read and a separately authorized new attempt. It does not establish publication.
 
 Host tests use synthetic bus files and mocked service/transport dependencies.
 Native process tests cover normal exit, owned descendants, disconnect, deadline,
-audit failure and restored signal handlers. The exact archive retains the native host gate and unchanged independent
+audit failure and restored signal handlers. The exact archive retains the native
+host gate and unchanged independent
 terminal probes. The latter reproduce three false successes on the first archive;
 the corrected audit rejects all three and retains the positive control. See the
-sealed host logs: **184 native methods pass in 22.936 seconds**, plus all four
-unchanged reviewer probes. Both runs use nice 10. Device bus availability,
+sealed host logs: **199 native methods pass in 20.372 seconds** at nice 10;
+all four unchanged terminal probes pass. Offline plans, including local release
+verification, take 131.666 ms on first use and 126.061–126.877 ms on repeats
+(process start to parsed plan). These are host-only measurements, not remote
+staging or reply latency.
+New host checks cover release provenance, partial/changed/oversized input,
+transfer deadlines/backpressure, exclusive staging, early recovery receipts and
+refusal before any clip. The ARM64 asset is inspected and copied, never executed
+on this Mac. Target staging is simulated; real lamp execution is still pending.
+Device bus availability,
 actual request/reply publication and target-Linux cleanup remain unverified.
 
 After Tests reads the kit, PM runs [OPERATOR.md](OPERATOR.md). The raw preflight
