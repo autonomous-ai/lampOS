@@ -97,9 +97,9 @@ def hide_words(value: Any, model: set[str], heard: set[str]) -> Any:
         return {k: hide_words(v, model, heard) for k, v in value.items()}
     if isinstance(value, list):
         return [hide_words(v, model, heard) for v in value]
-    if isinstance(value, str) and value in heard:
+    if isinstance(value, str) and any(words in value for words in heard):  # on its own, or inside a longer line
         return "<heard>"
-    if isinstance(value, str) and value in model:
+    if isinstance(value, str) and any(words in value for words in model):
         return shape(value)
     return value
 
@@ -115,6 +115,21 @@ def light(address: str, on: bool, colour: str | None) -> None:
                 here.call("actions/call", {"name": "light_colour", "args": {"colour": colour}}, timeout=5)
         else:
             here.call("actions/call", {"name": "light_off", "args": {}}, timeout=5)
+
+
+def put_back(address: str, before: dict[str, Any]) -> None:
+    """The lamp's light as it was: its colour, then its level a step at a time, then off if it was off."""
+    light(address, True, before.get("colour"))
+    wanted = before.get("level")
+    for _ in range(10):
+        now = own_light(address)
+        if wanted is None or not now or now.get("level") in (None, wanted):
+            break
+        step = "light_brighter" if now["level"] < wanted else "light_dimmer"
+        with lamp.connect(address, timeout=5) as here:
+            here.call("actions/call", {"name": step, "args": {}}, timeout=5)
+    if not before.get("on"):
+        light(address, False, None)
 
 
 def own_light(address: str) -> dict[str, Any] | None:
@@ -180,35 +195,41 @@ def main() -> int:
     chosen = [p for p in PROGRAMS if not args.ids or p.id in args.ids]
     matched, failed, rows = 0, 0, []
     before = own_light(args.lamp) if args.lamp else None
-    for program in chosen:
-        if args.lamp:
-            got = record(program, args.lamp)
-            args.real.mkdir(exist_ok=True)
-            (args.real / f"{program.id}.json").write_text(json.dumps(got, indent=1) + "\n")
-            rows.append(f"{program.id}: recorded, exit {got['exit']}, {len(got['actions'])} actions")
-            continue
-        with Simulated() as address:
-            got = record(program, address)
-        if args.out:
-            args.out.mkdir(parents=True, exist_ok=True)
-            (args.out / f"{program.id}.json").write_text(json.dumps(got, indent=1) + "\n")
-        reference = args.real / f"{program.id}.json"
-        if not reference.is_file():
-            rows.append(f"{program.id}: NO REAL RECORDING (virtual: exit {got['exit']}, {len(got['actions'])} actions)")
-            continue
-        real = json.loads(reference.read_text())
-        if real["source"] != got["source"]:
-            rows.append(f"{program.id}: STALE: the program changed since its real recording")
-            failed += 1
-            continue
-        found = compare(got, real)
-        matched += not found
-        known = KNOWN.get(program.id)
-        failed += bool(found) and not known
-        said = "match" if not found else "DIFFERS" + (f" (known: {known})" if known else "") + ": " + "; ".join(found[:3])
-        rows.append(f"{program.id}: {said}")
-    if before:  # the real lamp's light as it was
-        light(args.lamp, bool(before.get("on")), before.get("colour"))
+    try:
+        for program in chosen:
+            if args.lamp:
+                got = record(program, args.lamp)
+                args.real.mkdir(exist_ok=True)
+                (args.real / f"{program.id}.json").write_text(json.dumps(got, indent=1) + "\n")
+                rows.append(f"{program.id}: recorded, exit {got['exit']}, {len(got['actions'])} actions")
+                continue
+            with Simulated() as address:
+                got = record(program, address)
+            if args.out:
+                args.out.mkdir(parents=True, exist_ok=True)
+                (args.out / f"{program.id}.json").write_text(json.dumps(got, indent=1) + "\n")
+            codes = got["exit"] if isinstance(got["exit"], list) else [got["exit"]]
+            reference = args.real / f"{program.id}.json"
+            if not reference.is_file():
+                broke = any(code not in (0, "running") for code in codes) and program.id not in KNOWN
+                failed += broke
+                said = "FAILS on lm sim, " if broke else ""
+                rows.append(f"{program.id}: {said}NO REAL RECORDING (virtual: exit {got['exit']}, {len(got['actions'])} actions)")
+                continue
+            real = json.loads(reference.read_text())
+            if real["source"] != got["source"]:
+                rows.append(f"{program.id}: STALE: the program changed since its real recording")
+                failed += 1
+                continue
+            found = compare(got, real)
+            matched += not found
+            known = KNOWN.get(program.id)
+            failed += bool(found) and not known
+            said = "match" if not found else "DIFFERS" + (f" (known: {known})" if known else "") + ": " + "; ".join(found[:3])
+            rows.append(f"{program.id}: {said}")
+    finally:
+        if before:  # the real lamp's light, however the run ended
+            put_back(args.lamp, before)
     print("\n".join(rows))
     if not args.lamp:
         print(f"matched {matched} of {len(chosen)}")
