@@ -9192,6 +9192,11 @@ impl Engine {
                 if request > self.retired_through {
                     self.keep_a_coming_name();
                 }
+                // `LAMP_NAME_WORDS`: every turn before this one is over for
+                // its second read, kept for a coming name or not.
+                if let Some(rule) = &self.shared.name_rule {
+                    rule.retire(request.saturating_sub(1));
+                }
                 if !self.begin(request, session) {
                     return;
                 }
@@ -10197,6 +10202,13 @@ impl Engine {
     /// abandoned): their task stops and their unsent output is dropped.
     pub fn retire_through(&mut self, through: u64) {
         self.retired_through = self.retired_through.max(through);
+        // `LAMP_NAME_WORDS`: the retired turns' second reads end here, at
+        // the retirement itself and not only when the turn is dropped: a
+        // turn kept running for its coming name (`keep_a_coming_name`) is
+        // never dropped here (Reviewer-three's P2 on #9732).
+        if let Some(rule) = &self.shared.name_rule {
+            rule.retire(self.retired_through);
+        }
         if let Ok(mut proof) = self.shared.setup_authority.lock()
             && proof.is_some_and(|(request, _)| request <= through)
         {

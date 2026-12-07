@@ -16,6 +16,15 @@ async fn a_turn_whose_second_read_is_held_up(
     opens_after: Option<Duration>,
     full: bool,
 ) -> (Engine, Arc<Script>, Arc<Ruler>) {
+    a_turn_whose_second_read_is_held_up_carrying(opens_after, full, false).await
+}
+
+/// The same, with `LAMP_SECOND_NAME_CARRIES` as `carries`.
+async fn a_turn_whose_second_read_is_held_up_carrying(
+    opens_after: Option<Duration>,
+    full: bool,
+    carries: bool,
+) -> (Engine, Arc<Script>, Arc<Ruler>) {
     let script = Arc::new(Script {
         heard: Mutex::new(VecDeque::from([Ok("What time is it?".to_owned())])),
         listen_after: Mutex::new(VecDeque::from([None, opens_after])),
@@ -24,7 +33,9 @@ async fn a_turn_whose_second_read_is_held_up(
     });
     let rule = Arc::new(Ruler::unread(Bars::DEFAULT));
     let (engine, _, _) = scripted(script.clone());
-    let mut engine = engine.ruling_by_name_words(rule.clone());
+    let mut engine = engine
+        .carrying_the_name(carries)
+        .ruling_by_name_words(rule.clone());
     engine.privacy((true, 1, true, 1));
     engine.submit(start(1));
     // The turn's own stream opens first.
@@ -156,4 +167,64 @@ async fn while_muted_no_sound_is_kept_for_a_second_read() {
     assert_eq!(script.listened.load(Ordering::Relaxed), 1);
     assert_eq!(rule.rule(2, 20_000_000), Some((0.62, Err(Refused::NoPath))));
     let _ = Path::Sure;
+}
+
+/// Reviewer-three's remaining P2 on #9732: with `LAMP_SECOND_NAME_CARRIES`
+/// (on in the product) a turn the coordinator called, ended and with its
+/// words not back is kept running for its coming name, not dropped, when it
+/// is retired or the next turn begins. Its second read ends at that
+/// boundary all the same: nothing of its sound is sent afterwards, and its
+/// result is no evidence. The turn's own words are still kept coming.
+#[tokio::test(start_paused = true)]
+async fn a_turn_kept_for_its_coming_name_still_loses_its_second_read_when_retired() {
+    for full in [false, true] {
+        for how in ["left alone", "retire_through", "the next turn begun"] {
+            let opens_after = (!full).then_some(Duration::from_millis(50));
+            let (mut engine, script, rule) =
+                a_turn_whose_second_read_is_held_up_carrying(opens_after, full, true).await;
+            // Called and ended, and no yield: its words are not back.
+            engine.submit(ProviderInput::Called {
+                request: 1,
+                privacy_generation: 1,
+            });
+            engine.submit(end(1));
+            match how {
+                "retire_through" => engine.retire_through(1),
+                "the next turn begun" => engine.submit(start(2)),
+                _ => {}
+            }
+            if how != "left alone" {
+                assert_eq!(
+                    engine.superseded.as_ref().map(|turn| turn.request),
+                    Some(1),
+                    "{how}: the turn is kept for its coming name, not dropped"
+                );
+            }
+            script.later_queues_full.store(false, Ordering::SeqCst);
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            let sent = second_reads_samples(&script);
+            if how == "left alone" {
+                assert_eq!(sent, 16 * 960, "full queue {full}");
+                continue;
+            }
+            assert_eq!(
+                sent, 0,
+                "{how}, full queue {full}: the turn's sound was sent after it"
+            );
+            rule.with_ruled(|ruled, _| {
+                ruled.back(
+                    10_500_000,
+                    crate::second_provider::name_rule::Read::Back(
+                        crate::second_provider::name_rule::opening("Hey Lamp"),
+                    ),
+                );
+            });
+            assert_eq!(
+                rule.rule(1, 10_000_000),
+                Some((0.62, Err(Refused::NoPath))),
+                "{how}, full queue {full}"
+            );
+            assert_eq!(rule.missed(), (0, 0), "{how}");
+        }
+    }
 }
