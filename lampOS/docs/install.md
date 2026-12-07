@@ -3270,7 +3270,9 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      off. Each needs OpenClaw on (its Node runs npm, and lamp-cloud's
      forwarder token exists with it). Off, a round that reached the channel
      asks Harness's one-shot to take out what an install left (the
-     wrapper, then the agent's whole folder, so the disk is freed) and its
+     wrapper only when it is this installer's text byte for byte, never
+     Harness's own or the agent namespace's; then the agent's whole folder,
+     so the disk is freed) and its
      record; the same path Hermes's and OpenClaw's switch-off take. Off,
      `engines` says the agent `off` (one Harness says installed stays so)
      and lamp-cloud refuses a tap for it. There
@@ -3301,7 +3303,9 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      Node there: `no_node`. Floors: 1 GiB of memory available (Hermes's),
      2 GiB free in `/var/lib` (not measured on a lamp yet).
    - **Where:** `/var/lib/lampos-codex` and `/var/lib/lampos-claude`
-     (`lampos`'s, 0700): `npm/` the tree, `home/` the agent's own
+     (`lampos`'s, 0700; root writes in them only by descriptor, opened with
+     no link followed, so a link `lampos` planted never redirects it):
+     `npm/` the tree, `home/` the agent's own
      (`CODEX_HOME`, `CLAUDE_CONFIG_DIR`). The wrappers `/usr/local/bin/codex`
      and `/usr/local/bin/claude` (root's, 0755, written last, so Harness
      finds an agent by `command -v` only once it is whole; a failed try
