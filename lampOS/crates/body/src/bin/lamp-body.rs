@@ -2788,7 +2788,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             }
             if glimpse.stands {
                 eprintln!(
-                    "lamp-body: step {} {:?} goals {:?} positions {:?} loads {:?} stand {:.2} arm goals {:?} positions {:?} loads {:?} warmth {:?}",
+                    "lamp-body: step {} {:?} goals {:?} positions {:?} loads {:?} stand {:.2} arm goals {:?} positions {:?} loads {:?} warmth {:?} head warmth {:?}",
                     glimpse.step,
                     glimpse.mood,
                     glimpse.goals,
@@ -2798,12 +2798,13 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                     glimpse.arm_goals,
                     glimpse.arm_positions,
                     glimpse.arm_loads,
-                    glimpse.arm_temperatures
+                    glimpse.arm_temperatures,
+                    glimpse.temperatures
                 );
             } else {
                 eprintln!(
-                    "lamp-body: step {} {:?} goals {:?} positions {:?} loads {:?}",
-                    glimpse.step, glimpse.mood, glimpse.goals, glimpse.positions, glimpse.loads
+                    "lamp-body: step {} {:?} goals {:?} positions {:?} loads {:?} head warmth {:?}",
+                    glimpse.step, glimpse.mood, glimpse.goals, glimpse.positions, glimpse.loads, glimpse.temperatures
                 );
             }
         }
