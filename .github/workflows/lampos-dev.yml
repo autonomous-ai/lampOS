@@ -214,3 +214,8 @@ jobs:
               if (!lamp[name]) throw new Error(`lampos-kit exports no ${name}`);
             }
             console.log("lampos-kit installs and imports");'
+      - name: The generated types hold what a program writes (tsc, strict)
+        run: |
+          cd "$RUNNER_TEMP/js-install"
+          cp "$KIT_ROOT/dev/js/test/types-check.ts" .
+          npx -y -p typescript@5 tsc --noEmit --strict --module nodenext --moduleResolution nodenext --target es2022 --lib es2022,esnext.disposable,esnext.asynciterable types-check.ts
