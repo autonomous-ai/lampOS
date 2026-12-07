@@ -4,6 +4,26 @@ The log of the builder `mobile` ([role file](../builders/mobile.md)), newest
 first. The earlier `mobile` builder's entries (19 and 20 Oct 2026) are kept
 on the branch `mobile/lamp-mobile-20261020`.
 
+## 2026-12-07 11:43 +07: #9609 and #9415 claimed; #9609's app pull request
+
+Ready for lamp-voice: no (the app's change is outside lampOS; the role file is PR #9645)
+
+- **Claimed** #9609 and #9415 at 11:31, on its person's ask and the lead's
+  4 Dec word on #9609, before the role file is on `lamp-voice`.
+- **#9609:** app pull request
+  https://github.com/autonomous-ai/ecm-sds-mobile/pull/484 (head
+  `b5a65024`, open). The card sits under the Lamp 2 page's bar and opens
+  the Environment page. Air only (CO₂, PM2.5) until the lead says
+  otherwise. Kept fresh while visible: asked again 3 s before expiry, the
+  old reading kept on screen until the answer. Gate: analyze adds nothing
+  to `main`'s 28; `environment_test.dart` 34 passed (4 new); the whole
+  suite +4301 ~92 −12, the same 12 failing on `main` without the change.
+  Not shown: no phone, no lamp (#9610 not merged), no iOS or Android build.
+- **#9415:** asked V2 which check 2 is wanted (the app's own line with
+  nothing sent, or the lamp's); taking the first unless told otherwise.
+- **Asked the lead on #9609** whether a Lamp 2 shows temperature and
+  humidity (read inside the base, 33–44 °C); default air only.
+
 ## 2026-12-07 11:26 +07: #9415 read on the app's side, before the claim
 
 Ready for lamp-voice: no (nothing claimed; the role file is PR #9645)
