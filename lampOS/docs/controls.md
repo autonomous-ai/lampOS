@@ -102,7 +102,7 @@ of the lamp's current state or of an action applied.
 | Qualified three-pad base touch | Stop if speaking, Attend if quiet | Wake |
 | Stationary qualified base held two seconds | Sleep | Wake |
 | Moving base contact | Slide; an eligible slow movement also emits Stroke | No further request |
-| Optional primary button, short release | Stop; with `LAMP_HEAD_TOUCH=on` the voice also takes it as a head tap's call: quiet, the next line within 2 s is let in without "Hey Lamp" ([attention.md](attention.md#a-tap-on-its-head-is-a-call-711), #9641) | Wake, as a head tap (#9036): any software mute or sleep; with the privacy switch read closed, nothing |
+| Optional primary button, short release | Stop; with `LAMP_HEAD_TOUCH=on` the voice also takes it as a head tap's call: quiet or speaking (the Stop cuts the speech first), the next line within 2 s is let in without "Hey Lamp" ([attention.md](attention.md#a-tap-on-its-head-is-a-call-711), #9641) | Wake, as a head tap (#9036): any software mute or sleep; with the privacy switch read closed, nothing |
 | Optional primary button, release after two seconds | Sleep, the same sleep a hand's 3 s hold asks (#9036; `ControlIntent::SoftwareMute` on the wire, its name kept for older readers) | No request (already asleep) |
 | Optional primary button, release after 5 to 15 s, only with `LAMP_SHUTDOWN=on` | Shutdown (no mute), and a `lamp/shutdown_request` for setup ([shutdown.md](shutdown.md#the-button-held)); released after 15 s, nothing | the same |
 | Optional reset button, release after five seconds | FactoryReset only | FactoryReset only |

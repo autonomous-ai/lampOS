@@ -9809,7 +9809,8 @@ Reported by the builders:
   `--head-touch` (`LAMP_HEAD_TOUCH=on`) and a bus, a tap on the head is
   given to it as on the Live route (#9641): a thread takes Controls' head
   taps from `controls/touch` every 20 ms (`bus_out::TapsIn`, fresh for
-  2 s, none that stopped the lamp's speech), and each verdict is given the
+  2 s, no head tap that stopped the lamp's speech; a button press that
+  stopped it still calls), and each verdict is given the
   taps taken since the last (`Heeding::hearing_taps`). A tap let go within
   2 s before a line began (`attention::TAPPED_BEFORE_US`), or during its
   sound, calls it, with `LAMP_SIMPLE_CALL` too. A short press of the

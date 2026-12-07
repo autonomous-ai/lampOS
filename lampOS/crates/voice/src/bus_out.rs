@@ -554,9 +554,10 @@ impl TapsIn {
             return None;
         }
         self.looked_at_us = Some(now_us);
-        // Whether the lamp is speaking, each look: a tap whose hand arrived
-        // while it was stopped it, and is no call (the reviewer on #1107;
-        // the head's "hm?" holds back the same way, `head_cue::may_hum`).
+        // Whether the lamp is speaking, each look: a head tap whose hand
+        // arrived while it was stopped it, and is no call (the reviewer on
+        // #1107; the head's "hm?" holds back the same way,
+        // `head_cue::may_hum`). A button press is (First on #9641).
         if self
             .bus
             .latest(VoiceState::TOPIC)
@@ -592,7 +593,11 @@ impl TapsIn {
             && released <= now_us
             && now_us - released < TAP_FRESH_US
             && self.taken.as_ref() != Some(&identity);
+        // A head tap that stopped the speech is no call (the reviewer on
+        // #1107); a press of the primary button stops it and then calls
+        // (First on #9641): Controls' Stop cut the speech first.
         if fresh
+            && event.source != lamp_msgs::TouchSource::Primary
             && self
                 .speaking_seen_us
                 .is_some_and(|seen| seen.saturating_add(STOPPED_SPEECH_US) >= event.began_us)
@@ -2746,11 +2751,12 @@ mod tests {
     }
 
     /// #9641 (the lead): a short press of the primary button is a tap, taken
-    /// once while fresh; its 2 s hold (the mute) is not, and neither is a
-    /// press whose hand came while the lamp was speaking (it stopped it).
+    /// once while fresh; its 2 s hold (the mute) is not. Pressed while the
+    /// lamp spoke, it stopped the speech and then calls (First on #9641),
+    /// where a head tap then is no call.
     #[test]
     fn a_button_press_is_a_tap_and_its_hold_is_not() {
-        use lamp_msgs::TouchEvent;
+        use lamp_msgs::{TouchEvent, TouchGesture, TouchIntent};
         let (bus, root) = bus("button");
         let mut taps = TapsIn::on(&root).unwrap();
         let mut says = bus
@@ -2797,10 +2803,29 @@ mod tests {
             )
             .unwrap();
         assert_eq!(look_until(&mut taps, now + 500_000, now + 600_000), None);
-        let stopping = test_button_press(now + 600_000, 150_000, 3);
-        says.publish_json(4, &stopping).unwrap();
+        // A head tap then stopped it, and is no call.
+        let (_, touches) = crate::hand_controls::test_head_touch("boot", now + 600_000);
+        let mut head = touches[0].clone();
+        head.gesture = TouchGesture::Tap;
+        (head.when_speaking, head.when_quiet) = (TouchIntent::Attend, TouchIntent::Attend);
+        head.when_asleep = Some(TouchIntent::Wake);
+        head.released_us = Some(head.began_us + 150_000);
+        head.observed_us = head.began_us + 200_000;
+        head.stamp.at_us = head.observed_us;
+        head.stamp.sequence += 10;
+        (head.active_mask, head.active_names) = (0, Vec::new());
+        head.check().unwrap();
+        says.publish_json(4, &head).unwrap();
         std::thread::sleep(Duration::from_millis(50));
         assert_eq!(look_until(&mut taps, now + 800_000, now + 1_000_000), None);
+        // A button press then stops it and is a call, dated by its release.
+        let stopping = test_button_press(now + 600_000, 150_000, 3);
+        says.publish_json(5, &stopping).unwrap();
+        std::thread::sleep(Duration::from_millis(50));
+        assert_eq!(
+            look_until(&mut taps, now + 1_000_000, now + 1_200_000),
+            stopping.released_us
+        );
         std::fs::remove_dir_all(root).unwrap();
     }
 
