@@ -1,0 +1,52 @@
+# Guide parity: the test on a real lamp
+
+The goal: 100% of the guide's programs act the same on the virtual lamp as on a real one. The real
+lamp is the team's own; one lamp, not every lamp.
+
+## What is measured
+
+The number is **rows that match, out of 28**, from `python run.py` with the real recordings in
+`real/`. A row matches by the rule in `compare.py` (see [README.md](README.md)). A row with no real
+recording does not count as a match. A row named in `KNOWN` does not count either.
+
+## The dataset
+
+The 28 programs of [lampOS/dev](../../dev/README.md), as listed in `programs.py`. Their senses are
+scripted (`scenarios.py`), the same on both lamps. The 6 Physical Skills pages are not in it. No
+model is trained on or tuned to these rows; the think fast and think slow rows call the lamp's models.
+
+## Steps
+
+1. Write down the lamp's build, the switches that differ from the stable build, the commit of this
+   folder and the kit's version.
+2. Connect SDK is on. Hold the lamp for the run, so nothing else drives it.
+3. Write down the room: who is in front of the lamp, how far, and how loud it is. The senses are
+   scripted, but the lamp's own behaviour can still move it or change its light.
+4. Write down the volume.
+5. Record: `python run.py --lamp HOST:8765`
+6. Record again: `python run.py --lamp HOST:8765 --real /tmp/second`
+7. Check the volume is as it was. The light is put back by `run.py`.
+8. Rows that differ between the two real recordings are not steady and are named:
+
+       python -c 'import json, pathlib, compare
+       for a in sorted(pathlib.Path("real").glob("*.json")):
+           b = pathlib.Path("/tmp/second", a.name)
+           found = compare.compare(json.loads(b.read_text()), json.loads(a.read_text()))
+           print(a.stem, found[:3] or "steady")'
+
+   (In its messages "virtual" is the second recording.)
+9. Compare: `python run.py`
+
+## What it can and cannot show
+
+- One row is 3.6 points of the number. Each row is run once for the number, twice to see if it is
+  steady; that does not find a difference that shows up rarely.
+- It compares what a program asks of the lamp and where the lamp is left. It does not show that the
+  lamp's own senses work: nobody's face, voice or clap is in it.
+- A model's words are compared by length and script, not by meaning.
+- The light's level is not compared, and nothing is judged by eye or by ear.
+- One lamp, one room. Another unit or build can differ.
+
+## Results
+
+Not run on a real lamp yet.
