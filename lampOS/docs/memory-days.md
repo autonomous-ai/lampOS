@@ -2568,13 +2568,17 @@ current nightly items, never from an exchange. Learned from 2am-backend's
   a control character, cites empty, over 32, repeated or not whole
   numbers), `unknown_source`, `forgotten` (an item the job gave gone since
   the prepare, or the summary it was given gone since), `grounded`,
-  `private_kind`. Kept, it replaces the person's summary; dropped, the last
+  `private_kind`. `shape` is any control character in the text, a line
+  break included, as well as the cap; the prompt says one paragraph with no
+  line breaks and gives the cap in words too. Kept, it replaces the person's summary; dropped, the last
   one stays. Answer `{"ok":true,"accepted":0|1,"reasons":{…}}`; a repeated
   apply gives the same answer.
 - **Stored** in `summaries`, one row a person: its text, the night it was
   written, its cites (item ids) and the rows it rests on (`rids`: every item
   its job gave, cited or not, and every row the summary it replaced rested
-  on, since it may carry that over). Not an `entries` row: no `search`,
+  on that is still there, since it may carry that over; a row gone is not
+  inherited, so the set never grows to every row since the first night).
+  Not an `entries` row: no `search`,
   `recall`, list or session note ever has it.
 - **`summary`** `{"person"}`: `{"ok":true,"summary":{"text","night",
   "cites"}}`, or `"summary":null`. The read for #9389's summary section
@@ -2586,11 +2590,15 @@ current nightly items, never from an exchange. Learned from 2am-backend's
   background, never read out or listed.
 - **Privacy:** a known person's own scope only: the room, a rules scope and
   an unknown speaker are `bad_person` on all three ops. Any row going that
-  a summary rests on takes it (`days::erase`): a forget of an item, of the
-  exchange or kept thing under it, an item closing on its day or fading, an
-  item giving way at the cap; `forget_all` and `forget_person` take the
-  person's summary and jobs. The next night writes it again without what
-  went. Nothing is spoken or shown; the voice's journal has counts only.
+  a summary rests on by a forget takes it (`days::erase`): a forget of an
+  item, of the exchange or kept thing under it, an item giving way at the
+  cap; `forget_all` and `forget_person` take the person's summary and jobs.
+  The next night writes it again without what went. An expiry does not: an
+  item closing on its day or fading after 90 unused days leaves the
+  summary's `rids` and the summary stays (`summaries::retire`, in
+  `maintain`), as a weekly chapter stays when a source expires. Before
+  this, past about 90 days a summary resting on an inherited row went the
+  night that row faded (a 180-day corpus run, 7 Dec). Nothing is spoken or shown; the voice's journal has counts only.
 - **Off:** no summary op is sent, the day order is as before and no call is
   held; with no summary rows every answer is byte for byte as before. An
   older lamp-memory answers `unknown_op`.
@@ -2603,7 +2611,9 @@ night; each drop reason leaving the last one; the owner's cap and anyone
 else's; a forget of a cited item, an item given but not cited, or an item
 carried over takes it; a forget during the pass, of an item or of the last
 summary, drops it; forget everything and forgetting the person take every
-summary and job; an item closing takes it; each person's own, never the
+summary and job; an item closing leaves its sources and the summary stays; 180 nights with
+the 90-day fade keep a summary resting only on live rows, and a forget of
+its newest item still takes it; each person's own, never the
 room's, never searched or in the session note; input bounded, profile
 lines first; feelings only when sent); the voice's `nightly::tests::summary`
 (one call after a day applied, counts only in the journal; the owner's days
