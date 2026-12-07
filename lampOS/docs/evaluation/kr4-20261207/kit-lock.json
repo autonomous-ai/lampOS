@@ -1,6 +1,9 @@
 {
+  "approved_baseline_sequences": [
+    18217,
+    18263
+  ],
   "artifact_note": "Full sound payloads and hashes checked; audibility and hardware behavior require operator review.",
-  "baseline_sequence": 18217,
   "corpus_sha256": "aba9bab23fdeb90a5943ab5788591263f6293757cd5016191b9290a2690fd56e",
   "dependencies": {
     "cffi": "2.1.1",
@@ -19,20 +22,21 @@
     "capture.py": "1745f925c7069ca9f281cdf30573165e40896e5b10143487fb6584c5ff7f374d",
     "review_probes.py": "b52b69c331f3e8c6dc43c38863b8d0e7a211696fd6ea4b9fe5d5410e8fd92577",
     "rig.template.json": "0b6abab98ea789bc2d16caf4fc8330cf32dc88c6fb0b62e9855393faac055d82",
-    "run_baseline.py": "0735ddb5a01691bbafac9b1b394b74029e1e1dd97df74a2afe7b9b2963511802",
-    "score.py": "6d3ff4368a1f84ef354214aa87918c06062a5998a2f14b9e23c876559c4a29d2",
+    "run_baseline.py": "177cab45c854dac7b8d091659bf018a63329fcc63b283ba4f4a50d6c34a597f5",
+    "score.py": "069afebcceae3c63a60d5ac23fbcc25b99086cd908a7be0a0241e840eeb400eb",
     "test_bounded_run.py": "62338a15d099cd932ad2220c700754ca6ff7df43de872442ad9418aee901955f",
     "test_capture.py": "1599377d16b19d4b3e0b9ee1efb0b6b9b59fb67104b11b36ec95d9a392a7ba80",
-    "test_run_baseline.py": "a03958f7ee20da671590bf8b65ab54b6e4ad1cb434e120a10c5aa69dd8eacc0c",
-    "test_score.py": "86568cbca10720b44194d2ffe83bdc87620b0e7f3931ec5d6c77bb5cd036e669",
+    "test_run_baseline.py": "fc147670b20a33378fd2ffada9d2b572410c44e7f21cf788ac93ba6c41ac084a",
+    "test_score.py": "f781ac902357db254fd3ce29a20de382febeed8c6fe5ed0a286c97d900528db1",
     "watchdog_regressions.py": "c4db599c1740232c82c71128b07577a892183df247f1f232c9eeaef683f4d78a"
   },
+  "preferred_baseline_sequence": 18263,
   "qualification": "local_measurement_kit_not_runtime_or_device_approval",
   "schema": "kr4-kit-lock/1",
   "validation": {
     "audio_clip_structure_and_hashes": 162,
     "device_capture_playback_latency": "not_run",
-    "local_tests": 70,
+    "local_tests": 73,
     "native_repeated_signals_and_group_cleanup": "passed",
     "native_tty_supervisor_probe": "passed",
     "reviewer_regression_probes": 5,
