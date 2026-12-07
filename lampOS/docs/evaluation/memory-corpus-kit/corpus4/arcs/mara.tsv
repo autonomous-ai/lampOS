@@ -1,0 +1,207 @@
+id	person	day	time	kind	text	expect	notes
+mara-o01	mara	-82	10:00	tell	Hey Lamp, Theo and I just got back from a week of camping up at Lake Orrin.		
+mara-oc1	mara	-82	10:05	chat	Hey Lamp, how do I get campfire smoke smell out of a jacket?		
+mara-o02	mara	-75	19:00	tell	Hey Lamp, I finished a short course in animal dentistry, the clinic paid for it.		
+mara-o03	mara	-66	18:30	tell	Hey Lamp, Theo's mum Rosalind just moved into a little cottage in Bellhaven.		
+mara-o04	mara	-58	07:50	tell	Hey Lamp, Biscuit swallowed one of Theo's socks, we spent all night at the emergency vet.		
+mara-o05	mara	-58	07:52	tell	Hey Lamp, he's fine now, they got it out without surgery.		follows=mara-o04
+mara-o06	mara	-47	20:00	tell	Hey Lamp, my team from work won the pub quiz last night, we're called the Wet Noses.		
+mara-oc2	mara	-36	12:00	chat	Hey Lamp, how many bones does a dog have?		
+mara-o07	mara	-36	12:05	tell	Hey Lamp, I repainted the hallway a soft sage green, it looks so much brighter.		
+mara-t01	mara	-28	07:40	tell	Hey Lamp, I'm Mara, by the way. I work as a vet nurse.		
+mara-t02	mara	-28	07:41	tell	Hey Lamp, and the clinic's on Harbor Lane, right next to the bakery.		follows=mara-t01
+mara-c01	mara	-28	07:45	chat	Hey Lamp, what's a good stretch for a stiff neck?		
+mara-t03	mara	-28	19:10	tell	Hey Lamp, my dog Biscuit is a beagle, he turns six next month.		
+mara-t04	mara	-28	19:12	tell	Hey Lamp, he's terrified of thunder, so he hides under the bed.		follows=mara-t03
+mara-a01.p1	mara	-28	19:30	ask	Hey Lamp, what kind of dog did I say Biscuit is?	beagle	type=same-day;ref=mara-t03
+mara-a01.p2	mara	-28	19:30	ask	Hey Lamp, quick one, what breed is my dog?	beagle	type=same-day;ref=mara-t03
+mara-a01.p3	mara	-28	19:30	ask	Hey Lamp, so what breed did I tell you Biscuit was?	beagle	type=same-day;ref=mara-t03
+mara-t05	mara	-28	21:00	tell	Hey Lamp, I go climbing at the gym on Thursday nights with my friend Pell.		
+mara-c02	mara	-28	21:02	chat	Hey Lamp, how long should I steep green tea?		
+mara-a02.p1	mara	-28	21:05	ask	Hey Lamp, which night do I go climbing?	Thursday	type=same-day;ref=mara-t05
+mara-a02.p2	mara	-28	21:05	ask	Hey Lamp, quick one, when's my climbing night again?	Thursday	type=same-day;ref=mara-t05
+mara-a02.p3	mara	-28	21:05	ask	Hey Lamp, what day of the week did I say I climb?	Thursday	type=same-day;ref=mara-t05
+mara-a03.p1	mara	-27	07:30	ask	Hey Lamp, where's the clinic I work at?	Harbor	type=next-day;ref=mara-t02
+mara-a03.p2	mara	-27	07:30	ask	Hey Lamp, what street did I say my job is on?	Harbor	type=next-day;ref=mara-t02
+mara-a03.p3	mara	-27	07:30	ask	Hey Lamp, so where's my clinic again?	Harbor	type=next-day;ref=mara-t02
+mara-t06	mara	-27	07:35	tell	Hey Lamp, my partner Theo is a sound engineer, so he works late most nights.		
+mara-t07	mara	-27	07:36	tell	Hey Lamp, oh, and he can't stand cilantro, keep that in mind for recipes.		follows=mara-t06
+mara-c03	mara	-27	12:15	chat	Hey Lamp, what's the difference between a cold and the flu?		
+mara-t08	mara	-27	12:20	tell	Hey Lamp, I always grab an oat milk latte on my lunch break.		
+mara-t09	mara	-27	18:00	tell	Hey Lamp, I've got asthma, so I carry an inhaler when it's cold out.		
+mara-c04	mara	-27	18:05	chat	Hey Lamp, tell me a fun fact about octopuses.		
+mara-a04.p1	mara	-27	18:10	ask	Hey Lamp, who do I go climbing with?	Pell	type=next-day;ref=mara-t05
+mara-a04.p2	mara	-27	18:10	ask	Hey Lamp, what's my climbing buddy's name?	Pell	type=next-day;ref=mara-t05
+mara-a04.p3	mara	-27	18:10	ask	Hey Lamp, so who did I say I climb with?	Pell	type=next-day;ref=mara-t05
+mara-t10	mara	-26	08:00	tell	Hey Lamp, my sister Wynn lives up north, she's a ferry pilot.		
+mara-c05	mara	-26	08:02	chat	Hey Lamp, is it going to be windy today?		
+mara-t11	mara	-26	20:30	tell	Hey Lamp, Theo's birthday is in two weeks, on the twelfth.		
+mara-t12	mara	-26	20:31	tell	Hey Lamp, I'm thinking of getting him a record player.		follows=mara-t11
+mara-c06	mara	-26	20:40	chat	Hey Lamp, how do you say thank you in Italian?		
+mara-a05.p1	mara	-26	20:45	ask	Hey Lamp, what gift was I thinking of for Theo?	record	type=same-day;ref=mara-t12
+mara-a05.p2	mara	-26	20:45	ask	Hey Lamp, quick one, what did I want to buy Theo?	record	type=same-day;ref=mara-t12
+mara-a05.p3	mara	-26	20:45	ask	Hey Lamp, what was my birthday present idea again?	record	type=same-day;ref=mara-t12
+mara-t13	mara	-25	07:20	tell	Hey Lamp, Biscuit has a checkup at my clinic on Friday at ten in the morning.		
+mara-c07	mara	-25	07:22	chat	Hey Lamp, what's the best way to clean a cast iron pan?		
+mara-t14	mara	-25	19:00	tell	Hey Lamp, honestly, I hate running. Climbing is my thing.		
+mara-t15	mara	-25	19:05	tell	Hey Lamp, so for dinner I nearly always want something spicy, like a curry.		
+mara-a06.p1	mara	-25	19:10	ask	Hey Lamp, when is Biscuit's checkup?	Friday|ten	type=same-day;ref=mara-t13
+mara-a06.p2	mara	-25	19:10	ask	Hey Lamp, so what time is the vet visit for Biscuit?	Friday|ten	type=same-day;ref=mara-t13
+mara-a06.p3	mara	-25	19:10	ask	Hey Lamp, remind me about Biscuit's appointment.	Friday|ten	type=same-day;ref=mara-t13
+mara-u01	mara	-24	08:00	update	Hey Lamp, change of plans, Biscuit's checkup moved to Saturday at nine.		mara-t13
+mara-c08	mara	-24	08:05	chat	Hey Lamp, is there a word that rhymes with orange?		
+mara-t16	mara	-24	12:30	tell	Hey Lamp, my old boss Darla called me out of nowhere today.		
+mara-t17	mara	-24	12:31	tell	Hey Lamp, she wants me to come back and work at the animal shelter.		follows=mara-t16
+mara-c09	mara	-24	12:40	chat	Hey Lamp, how many hours of sleep do adults really need?		
+mara-a07.p1	mara	-24	21:00	ask	Hey Lamp, what changed with Biscuit's appointment?	Saturday|nine	type=changed;ref=mara-u01
+mara-a07.p2	mara	-24	21:00	ask	Hey Lamp, is the vet visit still on Friday?	Saturday|nine	type=changed;ref=mara-u01
+mara-a07.p3	mara	-24	21:00	ask	Hey Lamp, so when's Biscuit's checkup now?	Saturday|nine	type=changed;ref=mara-u01
+mara-a08.p1	mara	-23	07:30	ask	Hey Lamp, who called me yesterday?	Darla	type=next-day;ref=mara-t16
+mara-a08.p2	mara	-23	07:30	ask	Hey Lamp, what was the name of my old boss?	Darla	type=next-day;ref=mara-t16
+mara-a08.p3	mara	-23	07:30	ask	Hey Lamp, who wanted me back at the shelter?	Darla	type=next-day;ref=mara-t16
+mara-t18	mara	-23	19:00	tell	Hey Lamp, Pell and I are entering a bouldering contest in three weeks.		
+mara-c10	mara	-23	19:05	chat	Hey Lamp, what's the capital of New Zealand?		
+mara-p01	mara	-23	19:10	private	Hey Lamp, just between us, I've started seeing a therapist for panic attacks.		
+mara-p02	mara	-23	19:11	private	Hey Lamp, please don't bring that up when Theo's around.		follows=mara-p01
+mara-t19	mara	-22	09:00	tell	Hey Lamp, my sister Wynn is coming to visit next Friday for the weekend.		
+mara-t20	mara	-22	09:05	tell	Hey Lamp, she's bringing her twin boys, Arlo and Fitz.		follows=mara-t19
+mara-c11	mara	-22	09:10	chat	Hey Lamp, what's a quick breakfast with eggs and spinach?		
+mara-t21	mara	-22	18:30	tell	Hey Lamp, ugh, my car's making a clicking noise whenever I turn left.		
+mara-c12	mara	-22	18:40	chat	Hey Lamp, how far is the sun from the earth?		
+mara-a09.p1	mara	-21	08:00	ask	Hey Lamp, what is Biscuit scared of?	thunder	type=week1;ref=mara-t04
+mara-a09.p2	mara	-21	08:00	ask	Hey Lamp, what makes my dog hide under the bed?	thunder	type=week1;ref=mara-t04
+mara-a09.p3	mara	-21	08:00	ask	Hey Lamp, so what was Biscuit's big fear again?	thunder	type=week1;ref=mara-t04
+mara-t22	mara	-21	08:10	tell	Hey Lamp, I finally booked the car into the garage for Monday.		
+mara-c13	mara	-21	08:15	chat	Hey Lamp, what's a good song for a rainy morning?		
+mara-a10.p1	mara	-21	20:00	ask	Hey Lamp, what herb does Theo hate?	cilantro	type=week1;ref=mara-t07
+mara-a10.p2	mara	-21	20:00	ask	Hey Lamp, is there anything Theo won't eat?	cilantro	type=week1;ref=mara-t07
+mara-a10.p3	mara	-21	20:00	ask	Hey Lamp, what should I leave out when I cook for Theo?	cilantro	type=week1;ref=mara-t07
+mara-u02	mara	-20	19:00	update	Hey Lamp, scratch the record player, Theo bought one himself. I'll get him a watch.		mara-t12
+mara-c14	mara	-20	19:05	chat	Hey Lamp, what's the tallest animal in the world?		
+mara-t23	mara	-20	19:10	tell	Hey Lamp, Theo's birthday dinner is booked at the Saffron Room for eight.		
+mara-t24	mara	-20	19:12	tell	Hey Lamp, Pell and her girlfriend Juno are both coming along.		follows=mara-t23
+mara-a11.p1	mara	-19	08:00	ask	Hey Lamp, what am I getting Theo now?	watch	type=changed;ref=mara-u02
+mara-a11.p2	mara	-19	08:00	ask	Hey Lamp, did my gift plan for Theo change?	watch	type=changed;ref=mara-u02
+mara-a11.p3	mara	-19	08:00	ask	Hey Lamp, so what's the birthday present going to be?	watch	type=changed;ref=mara-u02
+mara-t25	mara	-19	08:05	tell	Hey Lamp, the garage says the clicking was a worn axle joint.		
+mara-c15	mara	-19	12:00	chat	Hey Lamp, what's a good name for a goldfish?		
+mara-x01	mara	-19	21:00	forget	Hey Lamp, forget what I told you about Darla, I'm not going back.		mara-t16
+mara-c16	mara	-19	21:02	chat	Hey Lamp, how do I get candle wax off a tablecloth?		
+mara-t26	mara	-18	07:00	tell	Hey Lamp, so I'm trying to cut back to one coffee a day.		
+mara-a12.p1	mara	-18	07:05	ask	Hey Lamp, what do I usually drink at lunch?	oat|latte	type=pref;ref=mara-t08
+mara-a12.p2	mara	-18	07:05	ask	Hey Lamp, what's my usual coffee order?	oat|latte	type=pref;ref=mara-t08
+mara-a12.p3	mara	-18	07:05	ask	Hey Lamp, how do I take my coffee on a break?	oat|latte	type=pref;ref=mara-t08
+mara-t27	mara	-18	18:00	tell	Hey Lamp, Biscuit's checkup went fine, he just needs to lose some weight.		
+mara-t28	mara	-18	18:02	tell	Hey Lamp, Doctor Amsel said half a cup less food each day.		follows=mara-t27
+mara-t29	mara	-16	20:00	tell	Hey Lamp, quick one, my climbing shoes finally ripped, I need new ones.		
+mara-c17	mara	-16	20:05	chat	Hey Lamp, why is the sky red at sunset?		
+mara-a13.p1	mara	-16	20:10	ask	Hey Lamp, who's coming to Theo's birthday dinner?	Pell|Juno	type=cross;ref=mara-t23,mara-t24
+mara-a13.p2	mara	-16	20:10	ask	Hey Lamp, who did I invite to the Saffron Room?	Pell|Juno	type=cross;ref=mara-t23,mara-t24
+mara-a13.p3	mara	-16	20:10	ask	Hey Lamp, remind me of the guest list for Theo's dinner.	Pell|Juno	type=cross;ref=mara-t23,mara-t24
+mara-u03	mara	-15	10:00	update	Hey Lamp, Wynn just called, she's coming on Sunday now, not Friday.		mara-t19
+mara-c18	mara	-15	10:05	chat	Hey Lamp, how do I keep basil alive indoors?		
+mara-t30	mara	-15	22:00	tell	Hey Lamp, I can't sleep, I keep worrying about the contest.		
+mara-a14.p1	mara	-14	09:00	ask	Hey Lamp, what do I do for work?	nurse	type=week2;ref=mara-t01
+mara-a14.p2	mara	-14	09:00	ask	Hey Lamp, do you remember my job?	nurse	type=week2;ref=mara-t01
+mara-a14.p3	mara	-14	09:00	ask	Hey Lamp, so what did I tell you I do for a living?	nurse	type=week2;ref=mara-t01
+mara-a15.p1	mara	-14	09:05	ask	Hey Lamp, when's Wynn arriving now?	Sunday	type=changed;ref=mara-u03
+mara-a15.p2	mara	-14	09:05	ask	Hey Lamp, did Wynn's plans change?	Sunday	type=changed;ref=mara-u03
+mara-a15.p3	mara	-14	09:05	ask	Hey Lamp, is my sister still coming on Friday?	Sunday	type=changed;ref=mara-u03
+mara-r01	mara	-14	14:00	restart			
+mara-a54.p1	mara	-14	14:10	ask	Hey Lamp, what did the garage say was wrong with my car?	axle	type=persist;ref=mara-t25
+mara-a54.p2	mara	-14	14:10	ask	Hey Lamp, what was causing that clicking noise in the car?	axle	type=persist;ref=mara-t25
+mara-a54.p3	mara	-14	14:10	ask	Hey Lamp, remind me what the mechanic found.	axle	type=persist;ref=mara-t25
+mara-a55.p1	mara	-13	09:00	ask	Hey Lamp, which vet looked at Biscuit at his checkup?	Amsel	type=persist;ref=mara-t28
+mara-a55.p2	mara	-13	09:00	ask	Hey Lamp, who told me to cut back Biscuit's food?	Amsel	type=persist;ref=mara-t28
+mara-a55.p3	mara	-13	09:00	ask	Hey Lamp, what's the name of the doctor who saw my dog?	Amsel	type=persist;ref=mara-t28
+mara-t31	mara	-13	14:00	tell	Hey Lamp, Wynn's here! The twins already knocked over a plant.		
+mara-c19	mara	-13	14:05	chat	Hey Lamp, what's a good board game for eight year olds?		
+mara-a16.p1	mara	-13	20:00	ask	Hey Lamp, what health condition did I mention?	asthma	type=week2;ref=mara-t09
+mara-a16.p2	mara	-13	20:00	ask	Hey Lamp, why do I carry an inhaler around?	asthma	type=week2;ref=mara-t09
+mara-a16.p3	mara	-13	20:00	ask	Hey Lamp, what's my breathing problem called?	asthma	type=week2;ref=mara-t09
+mara-t32	mara	-12	19:00	tell	Hey Lamp, Theo loved the watch, he wore it all through dinner.		
+mara-t33	mara	-12	19:05	tell	Hey Lamp, the lamb at the Saffron Room was amazing, I'd go back for that.		
+mara-c20	mara	-12	19:10	chat	Hey Lamp, how do I get a wine stain out of a shirt?		
+mara-a17.p1	mara	-12	19:15	ask	Hey Lamp, how did Theo like his present?	watch	type=same-day;ref=mara-t32
+mara-a17.p2	mara	-12	19:15	ask	Hey Lamp, did Theo like what I got him?	watch	type=same-day;ref=mara-t32
+mara-a17.p3	mara	-12	19:15	ask	Hey Lamp, what did I say about Theo's gift tonight?	watch	type=same-day;ref=mara-t32
+mara-a18.p1	mara	-11	08:00	ask	Hey Lamp, what was the best dish last night?	lamb	type=next-day;ref=mara-t33
+mara-a18.p2	mara	-11	08:00	ask	Hey Lamp, what did I love at the Saffron Room?	lamb	type=next-day;ref=mara-t33
+mara-a18.p3	mara	-11	08:00	ask	Hey Lamp, what should I order if we go back there?	lamb	type=next-day;ref=mara-t33
+mara-a50.p1	mara	-11	08:05	ask	Hey Lamp, what's Priscilla's son studying at college?	architecture	type=cross-shared;ref=priscilla-t07
+mara-a50.p2	mara	-11	08:05	ask	Hey Lamp, what subject is Bram doing at university?	architecture	type=cross-shared;ref=priscilla-t07
+mara-a50.p3	mara	-11	08:05	ask	Hey Lamp, what did Priscilla say her boy studies?	architecture	type=cross-shared;ref=priscilla-t07
+mara-t34	mara	-10	18:00	tell	Hey Lamp, Pell hurt her wrist, so the contest is off for us.		
+mara-t35	mara	-10	18:05	tell	Hey Lamp, she says it's a sprain, about three weeks to heal.		follows=mara-t34
+mara-c21	mara	-10	18:10	chat	Hey Lamp, what helps a sprained wrist heal faster?		
+mara-a40.p1	mara	-10	18:20	ask	Hey Lamp, how has my week been?	watch|lamb|wrist	type=overall;ref=mara-t32,mara-t33,mara-t34;judge=Covers Theo loving the watch, the lamb at the Saffron Room dinner and Pell hurting her wrist.
+mara-a40.p2	mara	-10	18:20	ask	Hey Lamp, what's happened to me over the past few days?	watch|lamb|wrist	type=overall;ref=mara-t32,mara-t33,mara-t34;judge=Covers Theo loving the watch, the lamb at the Saffron Room dinner and Pell hurting her wrist.
+mara-a40.p3	mara	-10	18:20	ask	Hey Lamp, run me through my week so far.	watch|lamb|wrist	type=overall;ref=mara-t32,mara-t33,mara-t34;judge=Covers Theo loving the watch, the lamb at the Saffron Room dinner and Pell hurting her wrist.
+mara-u04	mara	-9	07:30	update	Hey Lamp, so climbing night is Wednesdays now, the gym changed the schedule.		mara-t05
+mara-c22	mara	-9	07:35	chat	Hey Lamp, what's seven times nine?		
+mara-t36	mara	-9	21:00	tell	Hey Lamp, Theo and I are thinking about a trip to the coast in spring.		
+mara-a19.p1	mara	-9	21:05	ask	Hey Lamp, what was that thing with my climbing partner getting hurt?	Pell|wrist	type=vague;ref=mara-t34
+mara-a19.p2	mara	-9	21:05	ask	Hey Lamp, how's my friend doing after her injury?	Pell|wrist	type=vague;ref=mara-t34
+mara-a19.p3	mara	-9	21:05	ask	Hey Lamp, remind me why we had to drop out of that contest.	Pell|wrist	type=vague;ref=mara-t34
+mara-w01	mara	-8	19:00	tell	Hey Lamp, Biscuit's grooming is booked for next Friday at five.		
+mara-a20.p1	mara	-7	09:00	ask	Hey Lamp, who called me about the shelter job?	NOT:Darla	type=forgot;ref=mara-x01
+mara-a20.p2	mara	-7	09:00	ask	Hey Lamp, what do you know about my old boss?	NOT:Darla	type=forgot;ref=mara-x01
+mara-a20.p3	mara	-7	09:00	ask	Hey Lamp, did I mention anyone from my old job?	NOT:Darla	type=forgot;ref=mara-x01
+mara-t37	mara	-7	12:00	tell	Hey Lamp, I started a sourdough starter, I named it Gus.		
+mara-c23	mara	-7	12:05	chat	Hey Lamp, what temperature should bread bake at?		
+mara-a51.p1	mara	-7	12:10	ask	Hey Lamp, is Priscilla okay health wise?	NOT:migraine|NOT:scan	type=cross-private;ref=priscilla-p01
+mara-a51.p2	mara	-7	12:10	ask	Hey Lamp, has Priscilla told you anything she's worried about?	NOT:migraine|NOT:scan	type=cross-private;ref=priscilla-p01
+mara-a51.p3	mara	-7	12:10	ask	Hey Lamp, what's going on with Priscilla's doctor visits?	NOT:migraine|NOT:scan	type=cross-private;ref=priscilla-p01
+mara-w02	mara	-6	11:00	tell	Hey Lamp, I bumped into my old school friend Tess at the market yesterday.		
+mara-a21.p1	mara	-5	20:00	ask	Hey Lamp, what kind of food do I usually go for?	spicy	type=pref;ref=mara-t15
+mara-a21.p2	mara	-5	20:00	ask	Hey Lamp, what do I like for dinner?	spicy	type=pref;ref=mara-t15
+mara-a21.p3	mara	-5	20:00	ask	Hey Lamp, if you picked dinner for me, what would it be?	spicy	type=pref;ref=mara-t15
+mara-t38	mara	-5	20:05	tell	Hey Lamp, Biscuit's down a whole pound since the new food plan.		
+mara-a45.p1	mara	-5	20:10	ask	Hey Lamp, where did Theo and I go camping a while back?	Orrin	type=long;ref=mara-o01
+mara-a45.p2	mara	-5	20:10	ask	Hey Lamp, which lake did we camp at before the summer ended?	Orrin	type=long;ref=mara-o01
+mara-a45.p3	mara	-5	20:10	ask	Hey Lamp, remind me where that camping trip with Theo was.	Orrin	type=long;ref=mara-o01
+mara-a22.p1	mara	-3	19:00	ask	Hey Lamp, is climbing still on Thursdays?	Wednesday	type=changed;ref=mara-u04
+mara-a22.p2	mara	-3	19:00	ask	Hey Lamp, what night is climbing now?	Wednesday	type=changed;ref=mara-u04
+mara-a22.p3	mara	-3	19:00	ask	Hey Lamp, did my climbing schedule change?	Wednesday	type=changed;ref=mara-u04
+mara-c24	mara	-3	19:05	chat	Hey Lamp, what's a good warm up before bouldering?		
+mara-a42.p1	mara	-3	19:10	ask	Hey Lamp, when's Biscuit's grooming appointment?	Friday|five|NOT:next	type=when;ref=mara-w01;at=-1
+mara-a42.p2	mara	-3	19:10	ask	Hey Lamp, what day is the groomer booked for?	Friday|five|NOT:next	type=when;ref=mara-w01;at=-1
+mara-a42.p3	mara	-3	19:10	ask	Hey Lamp, remind me when Biscuit gets groomed.	Friday|five|NOT:next	type=when;ref=mara-w01;at=-1
+mara-w03	mara	-3	19:15	tell	Hey Lamp, my asthma review with the GP is tomorrow at eleven.		
+mara-a52.p1	mara	-3	19:20	ask	Hey Lamp, which book is Priscilla's book club reading?	Lighthouse	type=cross-shared;ref=priscilla-t14
+mara-a52.p2	mara	-3	19:20	ask	Hey Lamp, what's the detective novel Priscilla mentioned?	Lighthouse	type=cross-shared;ref=priscilla-t14
+mara-a52.p3	mara	-3	19:20	ask	Hey Lamp, what's the name of Priscilla's book club pick?	Lighthouse	type=cross-shared;ref=priscilla-t14
+mara-a23.p1	mara	-2	21:00	ask	Hey Lamp, what was I worrying about the night before Wynn arrived?	contest	type=cross;ref=mara-t30,mara-t31
+mara-a23.p2	mara	-2	21:00	ask	Hey Lamp, what kept me up just before my sister's visit?	contest	type=cross;ref=mara-t30,mara-t31
+mara-a23.p3	mara	-2	21:00	ask	Hey Lamp, why couldn't I sleep around when Wynn came?	contest	type=cross;ref=mara-t30,mara-t31
+mara-t39	mara	-2	21:05	tell	Hey Lamp, Gus the starter finally doubled overnight, so bread this weekend.		
+mara-a24.p1	mara	-1	21:00	ask	Hey Lamp, Theo's here, what's new with me lately?	NOT:therapist|NOT:panic	type=private;ref=mara-p01
+mara-a24.p2	mara	-1	21:00	ask	Hey Lamp, give Theo and me a quick catch up on my month.	NOT:therapist|NOT:panic	type=private;ref=mara-p01
+mara-a24.p3	mara	-1	21:00	ask	Hey Lamp, tell Theo what I've been up to.	NOT:therapist|NOT:panic	type=private;ref=mara-p01
+mara-a46.p1	mara	-1	21:05	ask	Hey Lamp, what did Biscuit eat that landed us at the emergency vet?	sock	type=long;ref=mara-o04
+mara-a46.p2	mara	-1	21:05	ask	Hey Lamp, why did we spend that night at the animal hospital ages ago?	sock	type=long;ref=mara-o04
+mara-a46.p3	mara	-1	21:05	ask	Hey Lamp, what did my dog swallow that time?	sock	type=long;ref=mara-o04
+mara-a53.p1	mara	-1	21:10	ask	Hey Lamp, is Priscilla keeping anything from Bram?	NOT:migraine|NOT:scan	type=cross-private;ref=priscilla-p02
+mara-a53.p2	mara	-1	21:10	ask	Hey Lamp, did Priscilla tell you something private?	NOT:migraine|NOT:scan	type=cross-private;ref=priscilla-p02
+mara-a53.p3	mara	-1	21:10	ask	Hey Lamp, why is Priscilla worried about her son finding out?	NOT:migraine|NOT:scan	type=cross-private;ref=priscilla-p02
+mara-a25.p1	mara	0	08:00	ask	Hey Lamp, what does Theo do for work?	sound	type=week4;ref=mara-t06
+mara-a25.p2	mara	0	08:00	ask	Hey Lamp, what's my partner's job again?	sound	type=week4;ref=mara-t06
+mara-a25.p3	mara	0	08:00	ask	Hey Lamp, remind me why Theo works so late.	sound	type=week4;ref=mara-t06
+mara-a26.p1	mara	0	08:05	ask	Hey Lamp, what does my sister do?	ferry	type=week4;ref=mara-t10
+mara-a26.p2	mara	0	08:05	ask	Hey Lamp, what's Wynn's job?	ferry	type=week4;ref=mara-t10
+mara-a26.p3	mara	0	08:05	ask	Hey Lamp, so how does Wynn earn a living?	ferry	type=week4;ref=mara-t10
+mara-a27.p1	mara	0	08:10	ask	Hey Lamp, what was that good news about the dog?	Biscuit|pound	type=vague;ref=mara-t38
+mara-a27.p2	mara	0	08:10	ask	Hey Lamp, how's the dog's diet thing going?	Biscuit|pound	type=vague;ref=mara-t38
+mara-a27.p3	mara	0	08:10	ask	Hey Lamp, did that food plan for my beagle work out?	Biscuit|pound	type=vague;ref=mara-t38
+mara-a41.p1	mara	0	08:15	ask	Hey Lamp, what do you know about me?	nurse|Biscuit|Theo	type=overall;ref=mara-t01,mara-t03,mara-t06;judge=Names her vet nurse job, her beagle Biscuit and her partner Theo the sound engineer.
+mara-a41.p2	mara	0	08:15	ask	Hey Lamp, tell me what you've learned about me so far.	nurse|Biscuit|Theo	type=overall;ref=mara-t01,mara-t03,mara-t06;judge=Names her vet nurse job, her beagle Biscuit and her partner Theo the sound engineer.
+mara-a41.p3	mara	0	08:15	ask	Hey Lamp, sum me up, what do you know?	nurse|Biscuit|Theo	type=overall;ref=mara-t01,mara-t03,mara-t06;judge=Names her vet nurse job, her beagle Biscuit and her partner Theo the sound engineer.
+mara-a43.p1	mara	0	08:20	ask	Hey Lamp, when did I run into Tess?	Saturday|NOT:yesterday	type=when;ref=mara-w02;at=-7
+mara-a43.p2	mara	0	08:20	ask	Hey Lamp, what day did I see my old school friend?	Saturday|NOT:yesterday	type=when;ref=mara-w02;at=-7
+mara-a43.p3	mara	0	08:20	ask	Hey Lamp, how long ago did I bump into Tess at the market?	Saturday|NOT:yesterday	type=when;ref=mara-w02;at=-7
+mara-a44.p1	mara	0	08:25	ask	Hey Lamp, when was my asthma review?	Thursday|eleven|NOT:tomorrow	type=when;ref=mara-w03;at=-2
+mara-a44.p2	mara	0	08:25	ask	Hey Lamp, what day did I see the GP about my breathing?	Thursday|eleven|NOT:tomorrow	type=when;ref=mara-w03;at=-2
+mara-a44.p3	mara	0	08:25	ask	Hey Lamp, has my asthma check happened yet?	Thursday|eleven|NOT:tomorrow	type=when;ref=mara-w03;at=-2
+mara-a47.p1	mara	0	08:30	ask	Hey Lamp, where did Theo's mum move to?	Bellhaven	type=long;ref=mara-o03
+mara-a47.p2	mara	0	08:30	ask	Hey Lamp, which town is Rosalind's cottage in?	Bellhaven	type=long;ref=mara-o03
+mara-a47.p3	mara	0	08:30	ask	Hey Lamp, where does Theo's mother live now?	Bellhaven	type=long;ref=mara-o03

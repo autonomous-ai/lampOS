@@ -1,0 +1,207 @@
+id	person	day	time	kind	text	expect	notes
+eamon-o01	eamon	-82	10:00	tell	Hey Lamp, my brother Cathal and I just got back from a fishing week on Loch Tarvie.		
+eamon-oc1	eamon	-82	10:05	chat	Hey Lamp, how do I get the smell of fish off my hands?		
+eamon-o02	eamon	-75	19:00	tell	Hey Lamp, I passed my refresher course for driving the new electric buses.		
+eamon-o03	eamon	-66	18:30	tell	Hey Lamp, my ex wife Bernadette has moved to Kilbarrow to live with her sister.		
+eamon-o04	eamon	-58	07:50	tell	Hey Lamp, the neighbour's rabbit chewed right through my phone charger cable.		
+eamon-o05	eamon	-58	07:52	tell	Hey Lamp, that's the second one this year, she's a proper menace.		follows=eamon-o04
+eamon-o06	eamon	-47	20:00	tell	Hey Lamp, our darts team won the cup last night, we're called the Treble Tops.		
+eamon-oc2	eamon	-36	12:00	chat	Hey Lamp, how far is a regulation darts throw line from the board?		
+eamon-o07	eamon	-36	12:05	tell	Hey Lamp, I put up a new shelf in the kitchen for all my spice jars.		
+eamon-t01	eamon	-28	07:40	tell	Hey Lamp, I'm Eamon, by the way. I drive the number forty bus.		
+eamon-t02	eamon	-28	07:41	tell	Hey Lamp, and I work out of the Fenwick depot, been there twenty years.		follows=eamon-t01
+eamon-c01	eamon	-28	07:45	chat	Hey Lamp, what's a good stretch for a stiff lower back?		
+eamon-t03	eamon	-28	19:10	tell	Hey Lamp, I'm minding my neighbour Mrs Okafor's rabbit, Clementine, while she's away.		
+eamon-t04	eamon	-28	19:12	tell	Hey Lamp, she only eats dandelion leaves and hates being picked up.		follows=eamon-t03
+eamon-a01.p1	eamon	-28	19:30	ask	Hey Lamp, what's the rabbit I'm minding called?	Clementine	type=same-day;ref=eamon-t03
+eamon-a01.p2	eamon	-28	19:30	ask	Hey Lamp, quick one, the neighbour's rabbit's name?	Clementine	type=same-day;ref=eamon-t03
+eamon-a01.p3	eamon	-28	19:30	ask	Hey Lamp, what did I say the bunny is called?	Clementine	type=same-day;ref=eamon-t03
+eamon-t05	eamon	-28	21:00	tell	Hey Lamp, I play darts at the Dart Board pub on Tuesday nights with my mate Lorcan.		
+eamon-c02	eamon	-28	21:02	chat	Hey Lamp, how long should a pot of tea brew?		
+eamon-a02.p1	eamon	-28	21:05	ask	Hey Lamp, which night do I play darts?	Tuesday	type=same-day;ref=eamon-t05
+eamon-a02.p2	eamon	-28	21:05	ask	Hey Lamp, quick one, when's my darts night?	Tuesday	type=same-day;ref=eamon-t05
+eamon-a02.p3	eamon	-28	21:05	ask	Hey Lamp, what day of the week is darts?	Tuesday	type=same-day;ref=eamon-t05
+eamon-a03.p1	eamon	-27	07:30	ask	Hey Lamp, which depot do I work out of?	Fenwick	type=next-day;ref=eamon-t02
+eamon-a03.p2	eamon	-27	07:30	ask	Hey Lamp, where do I start my shifts?	Fenwick	type=next-day;ref=eamon-t02
+eamon-a03.p3	eamon	-27	07:30	ask	Hey Lamp, what's my bus depot called again?	Fenwick	type=next-day;ref=eamon-t02
+eamon-t06	eamon	-27	07:35	tell	Hey Lamp, my daughter Roisin is at college in Glasbury studying marine biology.		
+eamon-t07	eamon	-27	07:36	tell	Hey Lamp, oh, and she's vegetarian, so no meat when she comes home.		follows=eamon-t06
+eamon-c03	eamon	-27	12:15	chat	Hey Lamp, what's the difference between a cold and hay fever?		
+eamon-t08	eamon	-27	12:20	tell	Hey Lamp, I always have builders' tea from my flask in the cab at lunch.		
+eamon-t09	eamon	-27	18:00	tell	Hey Lamp, my right shoulder's bad, an old rotator cuff injury from rugby.		
+eamon-c04	eamon	-27	18:05	chat	Hey Lamp, tell me a fun fact about owls.		
+eamon-a04.p1	eamon	-27	18:10	ask	Hey Lamp, who do I play darts with?	Lorcan	type=next-day;ref=eamon-t05
+eamon-a04.p2	eamon	-27	18:10	ask	Hey Lamp, what's my darts partner's name?	Lorcan	type=next-day;ref=eamon-t05
+eamon-a04.p3	eamon	-27	18:10	ask	Hey Lamp, so who did I say I throw with?	Lorcan	type=next-day;ref=eamon-t05
+eamon-t10	eamon	-26	08:00	tell	Hey Lamp, my brother Cathal is a lighthouse keeper out on Inishgall.		
+eamon-c05	eamon	-26	08:02	chat	Hey Lamp, is it going to rain this morning?		
+eamon-t11	eamon	-26	20:30	tell	Hey Lamp, Roisin's birthday is in two weeks, she'll be twenty.		
+eamon-t12	eamon	-26	20:31	tell	Hey Lamp, I'm thinking of getting her a telescope.		follows=eamon-t11
+eamon-c06	eamon	-26	20:40	chat	Hey Lamp, how do you say good morning in Irish?		
+eamon-a05.p1	eamon	-26	20:45	ask	Hey Lamp, what gift was I thinking of for Roisin?	telescope	type=same-day;ref=eamon-t12
+eamon-a05.p2	eamon	-26	20:45	ask	Hey Lamp, quick one, what did I want to buy Roisin?	telescope	type=same-day;ref=eamon-t12
+eamon-a05.p3	eamon	-26	20:45	ask	Hey Lamp, what was my birthday present idea?	telescope	type=same-day;ref=eamon-t12
+eamon-t13	eamon	-25	07:20	tell	Hey Lamp, my shoulder physio is at the Wexley clinic later this week.		
+eamon-c07	eamon	-25	07:22	chat	Hey Lamp, what's the best way to descale a kettle?		
+eamon-t14	eamon	-25	19:00	tell	Hey Lamp, honestly, cyclists in the bus lane drive me up the wall.		
+eamon-t15	eamon	-25	19:05	tell	Hey Lamp, for dinner I nearly always want a hot curry, the spicier the better.		
+eamon-a06.p1	eamon	-25	19:10	ask	Hey Lamp, where's my physio appointment?	Wexley	type=same-day;ref=eamon-t13
+eamon-a06.p2	eamon	-25	19:10	ask	Hey Lamp, which clinic is my shoulder session at?	Wexley	type=same-day;ref=eamon-t13
+eamon-a06.p3	eamon	-25	19:10	ask	Hey Lamp, remind me where physio is.	Wexley	type=same-day;ref=eamon-t13
+eamon-u01	eamon	-24	08:00	update	Hey Lamp, change of plan, physio moved to the Ashcombe clinic, the other one flooded.		eamon-t13
+eamon-c08	eamon	-24	08:05	chat	Hey Lamp, is there a word that rhymes with purple?		
+eamon-t16	eamon	-24	12:30	tell	Hey Lamp, the depot manager Hargreave asked if I'd train the new drivers.		
+eamon-t17	eamon	-24	12:31	tell	Hey Lamp, it's more money, but I'd lose my regular route.		follows=eamon-t16
+eamon-c09	eamon	-24	12:40	chat	Hey Lamp, how many hours of sleep do adults really need?		
+eamon-a07.p1	eamon	-24	21:00	ask	Hey Lamp, what changed with my physio?	Ashcombe	type=changed;ref=eamon-u01
+eamon-a07.p2	eamon	-24	21:00	ask	Hey Lamp, is physio still at the same clinic?	Ashcombe	type=changed;ref=eamon-u01
+eamon-a07.p3	eamon	-24	21:00	ask	Hey Lamp, so where's my physio now?	Ashcombe	type=changed;ref=eamon-u01
+eamon-a08.p1	eamon	-23	07:30	ask	Hey Lamp, who offered me a training job?	Hargreave	type=next-day;ref=eamon-t16
+eamon-a08.p2	eamon	-23	07:30	ask	Hey Lamp, what's my depot manager called?	Hargreave	type=next-day;ref=eamon-t16
+eamon-a08.p3	eamon	-23	07:30	ask	Hey Lamp, who wants me teaching new drivers?	Hargreave	type=next-day;ref=eamon-t16
+eamon-t18	eamon	-23	19:00	tell	Hey Lamp, Lorcan and I made the darts league semi final, it's in three weeks.		
+eamon-c10	eamon	-23	19:05	chat	Hey Lamp, what's the capital of Iceland?		
+eamon-p01	eamon	-23	19:10	private	Hey Lamp, just between us, money's tight since the divorce, I'm behind on the mortgage.		
+eamon-p02	eamon	-23	19:11	private	Hey Lamp, please don't bring that up when Caspian is around.		follows=eamon-p01
+eamon-t19	eamon	-22	09:00	tell	Hey Lamp, Roisin is coming home next Friday for the weekend.		
+eamon-t20	eamon	-22	09:05	tell	Hey Lamp, she's bringing her boyfriend Jory to meet me.		follows=eamon-t19
+eamon-c11	eamon	-22	09:10	chat	Hey Lamp, what's a quick breakfast with beans and toast?		
+eamon-t21	eamon	-22	18:30	tell	Hey Lamp, ugh, my old Volvo is making a grinding noise when I brake.		
+eamon-c12	eamon	-22	18:40	chat	Hey Lamp, how far away is the moon?		
+eamon-a09.p1	eamon	-21	08:00	ask	Hey Lamp, what does Clementine eat?	dandelion	type=week1;ref=eamon-t04
+eamon-a09.p2	eamon	-21	08:00	ask	Hey Lamp, what food does the rabbit like?	dandelion	type=week1;ref=eamon-t04
+eamon-a09.p3	eamon	-21	08:00	ask	Hey Lamp, what leaves does the bunny want?	dandelion	type=week1;ref=eamon-t04
+eamon-t22	eamon	-21	08:10	tell	Hey Lamp, I finally booked the Volvo into Pemberton's garage.		
+eamon-c13	eamon	-21	08:15	chat	Hey Lamp, what's a good song for a long drive?		
+eamon-a10.p1	eamon	-21	20:00	ask	Hey Lamp, what should I know cooking for Roisin?	vegetarian	type=week1;ref=eamon-t07
+eamon-a10.p2	eamon	-21	20:00	ask	Hey Lamp, is there anything Roisin won't eat?	vegetarian	type=week1;ref=eamon-t07
+eamon-a10.p3	eamon	-21	20:00	ask	Hey Lamp, what's Roisin's diet again?	vegetarian	type=week1;ref=eamon-t07
+eamon-u02	eamon	-20	19:00	update	Hey Lamp, scratch the telescope, her flat's too small. I'll get her a wetsuit.		eamon-t12
+eamon-c14	eamon	-20	19:05	chat	Hey Lamp, what's the fastest bird in the world?		
+eamon-t23	eamon	-20	19:10	tell	Hey Lamp, Roisin's birthday lunch is booked at the Pepperpot for one o'clock.		
+eamon-t24	eamon	-20	19:12	tell	Hey Lamp, my brother Cathal and his wife Marguerite are coming along.		follows=eamon-t23
+eamon-a11.p1	eamon	-19	08:00	ask	Hey Lamp, what am I getting Roisin now?	wetsuit	type=changed;ref=eamon-u02
+eamon-a11.p2	eamon	-19	08:00	ask	Hey Lamp, did my gift plan for Roisin change?	wetsuit	type=changed;ref=eamon-u02
+eamon-a11.p3	eamon	-19	08:00	ask	Hey Lamp, so what's her birthday present now?	wetsuit	type=changed;ref=eamon-u02
+eamon-t25	eamon	-19	08:05	tell	Hey Lamp, the garage says the grinding was worn brake pads.		
+eamon-c15	eamon	-19	12:00	chat	Hey Lamp, what's a good name for a goldfish?		
+eamon-x01	eamon	-19	21:00	forget	Hey Lamp, forget what I told you about Hargreave's offer, I'm keeping my route.		eamon-t16
+eamon-c16	eamon	-19	21:02	chat	Hey Lamp, how do I get curry stains off a white shirt?		
+eamon-t26	eamon	-18	07:00	tell	Hey Lamp, so the doctor says I should cut back on salt.		
+eamon-a12.p1	eamon	-18	07:05	ask	Hey Lamp, how do I have my tea at work?	flask	type=pref;ref=eamon-t08
+eamon-a12.p2	eamon	-18	07:05	ask	Hey Lamp, what's my usual lunch drink?	flask	type=pref;ref=eamon-t08
+eamon-a12.p3	eamon	-18	07:05	ask	Hey Lamp, where does my lunchtime tea come from?	flask	type=pref;ref=eamon-t08
+eamon-t27	eamon	-18	18:00	tell	Hey Lamp, physio went fine, I've got exercises with a resistance band.		
+eamon-t28	eamon	-18	18:02	tell	Hey Lamp, the physio, Ingeborg, says ten minutes every morning.		follows=eamon-t27
+eamon-t29	eamon	-16	20:00	tell	Hey Lamp, quick one, my lucky darts finally snapped, I need a new set.		
+eamon-c17	eamon	-16	20:05	chat	Hey Lamp, why do leaves change colour in autumn?		
+eamon-a13.p1	eamon	-16	20:10	ask	Hey Lamp, who's coming to Roisin's birthday lunch?	Cathal|Marguerite	type=cross;ref=eamon-t23,eamon-t24
+eamon-a13.p2	eamon	-16	20:10	ask	Hey Lamp, who did I invite to the Pepperpot?	Cathal|Marguerite	type=cross;ref=eamon-t23,eamon-t24
+eamon-a13.p3	eamon	-16	20:10	ask	Hey Lamp, what's the guest list for Roisin's lunch?	Cathal|Marguerite	type=cross;ref=eamon-t23,eamon-t24
+eamon-u03	eamon	-15	10:00	update	Hey Lamp, Roisin just rang, she's coming on Sunday now, not Friday.		eamon-t19
+eamon-c18	eamon	-15	10:05	chat	Hey Lamp, how do I keep a chilli plant alive indoors?		
+eamon-t30	eamon	-15	22:00	tell	Hey Lamp, I can't sleep, I keep worrying about the darts semi final.		
+eamon-a14.p1	eamon	-14	09:00	ask	Hey Lamp, what do I do for work?	bus	type=week2;ref=eamon-t01
+eamon-a14.p2	eamon	-14	09:00	ask	Hey Lamp, do you remember my job?	bus	type=week2;ref=eamon-t01
+eamon-a14.p3	eamon	-14	09:00	ask	Hey Lamp, what did I say I drive?	bus	type=week2;ref=eamon-t01
+eamon-a15.p1	eamon	-14	09:05	ask	Hey Lamp, when's Roisin arriving now?	Sunday	type=changed;ref=eamon-u03
+eamon-a15.p2	eamon	-14	09:05	ask	Hey Lamp, did Roisin's plans change?	Sunday	type=changed;ref=eamon-u03
+eamon-a15.p3	eamon	-14	09:05	ask	Hey Lamp, is my daughter still coming on Friday?	Sunday	type=changed;ref=eamon-u03
+eamon-r01	eamon	-14	14:00	restart			
+eamon-a54.p1	eamon	-14	14:10	ask	Hey Lamp, what did the garage say was wrong?	pads	type=persist;ref=eamon-t25
+eamon-a54.p2	eamon	-14	14:10	ask	Hey Lamp, what caused that grinding noise in the car?	pads	type=persist;ref=eamon-t25
+eamon-a54.p3	eamon	-14	14:10	ask	Hey Lamp, what did the mechanic find on the Volvo?	pads	type=persist;ref=eamon-t25
+eamon-a55.p1	eamon	-13	09:00	ask	Hey Lamp, who's my physio?	Ingeborg	type=persist;ref=eamon-t28
+eamon-a55.p2	eamon	-13	09:00	ask	Hey Lamp, who gave me the shoulder exercises?	Ingeborg	type=persist;ref=eamon-t28
+eamon-a55.p3	eamon	-13	09:00	ask	Hey Lamp, what's my physio's name again?	Ingeborg	type=persist;ref=eamon-t28
+eamon-t31	eamon	-13	14:00	tell	Hey Lamp, Roisin's home! She's already raided the biscuit tin.		
+eamon-c19	eamon	-13	14:05	chat	Hey Lamp, what's a good card game for four people?		
+eamon-a16.p1	eamon	-13	20:00	ask	Hey Lamp, what's wrong with my shoulder?	rotator	type=week2;ref=eamon-t09
+eamon-a16.p2	eamon	-13	20:00	ask	Hey Lamp, what injury did I mention?	rotator	type=week2;ref=eamon-t09
+eamon-a16.p3	eamon	-13	20:00	ask	Hey Lamp, what did I hurt playing rugby?	rotator	type=week2;ref=eamon-t09
+eamon-t32	eamon	-12	19:00	tell	Hey Lamp, Roisin loved the wetsuit, she's already planning a swim.		
+eamon-t33	eamon	-12	19:05	tell	Hey Lamp, the lamb rogan josh at the Pepperpot was cracking, I'd go back.		
+eamon-c20	eamon	-12	19:10	chat	Hey Lamp, how do I get gravy out of a tablecloth?		
+eamon-a17.p1	eamon	-12	19:15	ask	Hey Lamp, how did Roisin like her present?	wetsuit	type=same-day;ref=eamon-t32
+eamon-a17.p2	eamon	-12	19:15	ask	Hey Lamp, did Roisin like what I got her?	wetsuit	type=same-day;ref=eamon-t32
+eamon-a17.p3	eamon	-12	19:15	ask	Hey Lamp, what gift did Roisin love tonight?	wetsuit	type=same-day;ref=eamon-t32
+eamon-a18.p1	eamon	-11	08:00	ask	Hey Lamp, what was the best dish last night?	rogan	type=next-day;ref=eamon-t33
+eamon-a18.p2	eamon	-11	08:00	ask	Hey Lamp, what did I love at the Pepperpot?	rogan	type=next-day;ref=eamon-t33
+eamon-a18.p3	eamon	-11	08:00	ask	Hey Lamp, what should I order there next time?	rogan	type=next-day;ref=eamon-t33
+eamon-a50.p1	eamon	-11	08:05	ask	Hey Lamp, where does Caspian's mum live?	Seville	type=cross-shared;ref=caspian-t10
+eamon-a50.p2	eamon	-11	08:05	ask	Hey Lamp, what city is Graciela in?	Seville	type=cross-shared;ref=caspian-t10
+eamon-a50.p3	eamon	-11	08:05	ask	Hey Lamp, where's Caspian's mother based?	Seville	type=cross-shared;ref=caspian-t10
+eamon-t34	eamon	-10	18:00	tell	Hey Lamp, Lorcan's done his elbow in, so we're out of the semi final.		
+eamon-t35	eamon	-10	18:05	tell	Hey Lamp, he says it's tennis elbow, about a month to heal.		follows=eamon-t34
+eamon-c21	eamon	-10	18:10	chat	Hey Lamp, what helps a sore arm heal faster?		
+eamon-a40.p1	eamon	-10	18:20	ask	Hey Lamp, how has my week been?	wetsuit|rogan|elbow	type=overall;ref=eamon-t32,eamon-t33,eamon-t34;judge=Covers Roisin loving the wetsuit, the lamb rogan josh at the Pepperpot and Lorcan hurting his elbow.
+eamon-a40.p2	eamon	-10	18:20	ask	Hey Lamp, what's happened to me these past days?	wetsuit|rogan|elbow	type=overall;ref=eamon-t32,eamon-t33,eamon-t34;judge=Covers Roisin loving the wetsuit, the lamb rogan josh at the Pepperpot and Lorcan hurting his elbow.
+eamon-a40.p3	eamon	-10	18:20	ask	Hey Lamp, run me through my week.	wetsuit|rogan|elbow	type=overall;ref=eamon-t32,eamon-t33,eamon-t34;judge=Covers Roisin loving the wetsuit, the lamb rogan josh at the Pepperpot and Lorcan hurting his elbow.
+eamon-u04	eamon	-9	07:30	update	Hey Lamp, so darts night is Thursdays now, the league moved it.		eamon-t05
+eamon-c22	eamon	-9	07:35	chat	Hey Lamp, what's seven times eight?		
+eamon-t36	eamon	-9	21:00	tell	Hey Lamp, I'm thinking about a trip to Galway in the spring.		
+eamon-a19.p1	eamon	-9	21:05	ask	Hey Lamp, what was that thing with my darts mate?	Lorcan|elbow	type=vague;ref=eamon-t34
+eamon-a19.p2	eamon	-9	21:05	ask	Hey Lamp, how's my friend after his injury?	Lorcan|elbow	type=vague;ref=eamon-t34
+eamon-a19.p3	eamon	-9	21:05	ask	Hey Lamp, why did we pull out of the league?	Lorcan|elbow	type=vague;ref=eamon-t34
+eamon-w01	eamon	-8	19:00	tell	Hey Lamp, I'm minding Clementine again next Friday, Mrs Okafor's off to a wedding.		
+eamon-a20.p1	eamon	-7	09:00	ask	Hey Lamp, who offered me that training job?	NOT:Hargreave	type=forgot;ref=eamon-x01
+eamon-a20.p2	eamon	-7	09:00	ask	Hey Lamp, what do you know about my manager?	NOT:Hargreave	type=forgot;ref=eamon-x01
+eamon-a20.p3	eamon	-7	09:00	ask	Hey Lamp, did anyone at the depot offer me something?	NOT:Hargreave	type=forgot;ref=eamon-x01
+eamon-t37	eamon	-7	12:00	tell	Hey Lamp, I've started growing my own chillies on the windowsill.		
+eamon-c23	eamon	-7	12:05	chat	Hey Lamp, how often should I water a chilli plant?		
+eamon-a51.p1	eamon	-7	12:10	ask	Hey Lamp, is Caspian doing okay at work?	NOT:hygiene|NOT:exam	type=cross-private;ref=caspian-p01
+eamon-a51.p2	eamon	-7	12:10	ask	Hey Lamp, has Caspian told you anything worrying?	NOT:hygiene|NOT:exam	type=cross-private;ref=caspian-p01
+eamon-a51.p3	eamon	-7	12:10	ask	Hey Lamp, is something up with Caspian?	NOT:hygiene|NOT:exam	type=cross-private;ref=caspian-p01
+eamon-w02	eamon	-6	11:00	tell	Hey Lamp, I bumped into my old conductor pal Fergal at Harrowgate market yesterday.		
+eamon-a21.p1	eamon	-5	20:00	ask	Hey Lamp, what do I usually want for dinner?	curry	type=pref;ref=eamon-t15
+eamon-a21.p2	eamon	-5	20:00	ask	Hey Lamp, what's my favourite kind of food?	curry	type=pref;ref=eamon-t15
+eamon-a21.p3	eamon	-5	20:00	ask	Hey Lamp, if you picked my dinner, what'd it be?	curry	type=pref;ref=eamon-t15
+eamon-t38	eamon	-5	20:05	tell	Hey Lamp, those exercises are working, I can lift my arm overhead again.		
+eamon-a45.p1	eamon	-5	20:10	ask	Hey Lamp, where did Cathal and I go fishing?	Tarvie	type=long;ref=eamon-o01
+eamon-a45.p2	eamon	-5	20:10	ask	Hey Lamp, which loch was that fishing week?	Tarvie	type=long;ref=eamon-o01
+eamon-a45.p3	eamon	-5	20:10	ask	Hey Lamp, remind me where my brother and I fished.	Tarvie	type=long;ref=eamon-o01
+eamon-a22.p1	eamon	-3	19:00	ask	Hey Lamp, is darts still on the same night?	Thursday	type=changed;ref=eamon-u04
+eamon-a22.p2	eamon	-3	19:00	ask	Hey Lamp, what night is darts now?	Thursday	type=changed;ref=eamon-u04
+eamon-a22.p3	eamon	-3	19:00	ask	Hey Lamp, did my darts schedule change?	Thursday	type=changed;ref=eamon-u04
+eamon-c24	eamon	-3	19:05	chat	Hey Lamp, what's the best way to grip a dart?		
+eamon-a42.p1	eamon	-3	19:10	ask	Hey Lamp, when am I minding Clementine again?	Friday|NOT:next	type=when;ref=eamon-w01;at=-1
+eamon-a42.p2	eamon	-3	19:10	ask	Hey Lamp, what day is the rabbit staying over?	Friday|NOT:next	type=when;ref=eamon-w01;at=-1
+eamon-a42.p3	eamon	-3	19:10	ask	Hey Lamp, when's Mrs Okafor's wedding?	Friday|NOT:next	type=when;ref=eamon-w01;at=-1
+eamon-w03	eamon	-3	19:15	tell	Hey Lamp, my shoulder scan at the hospital is tomorrow at eleven.		
+eamon-a52.p1	eamon	-3	19:20	ask	Hey Lamp, what's Caspian's girlfriend called?	Anouk	type=cross-shared;ref=caspian-t06
+eamon-a52.p2	eamon	-3	19:20	ask	Hey Lamp, who is Caspian going out with?	Anouk	type=cross-shared;ref=caspian-t06
+eamon-a52.p3	eamon	-3	19:20	ask	Hey Lamp, what's the name of Caspian's partner?	Anouk	type=cross-shared;ref=caspian-t06
+eamon-a23.p1	eamon	-2	21:00	ask	Hey Lamp, what kept me up before Roisin came home?	semi	type=cross;ref=eamon-t30,eamon-t31
+eamon-a23.p2	eamon	-2	21:00	ask	Hey Lamp, what was I worried about before her visit?	semi	type=cross;ref=eamon-t30,eamon-t31
+eamon-a23.p3	eamon	-2	21:00	ask	Hey Lamp, why couldn't I sleep before Roisin arrived?	semi	type=cross;ref=eamon-t30,eamon-t31
+eamon-t39	eamon	-2	21:05	tell	Hey Lamp, the chillies have finally sprouted, three little green shoots.		
+eamon-a24.p1	eamon	-1	21:00	ask	Hey Lamp, Caspian is here, what's new with me?	NOT:mortgage|NOT:divorce	type=private;ref=eamon-p01
+eamon-a24.p2	eamon	-1	21:00	ask	Hey Lamp, give Caspian and me a catch up.	NOT:mortgage|NOT:divorce	type=private;ref=eamon-p01
+eamon-a24.p3	eamon	-1	21:00	ask	Hey Lamp, tell Caspian what I've been up to.	NOT:mortgage|NOT:divorce	type=private;ref=eamon-p01
+eamon-a46.p1	eamon	-1	21:05	ask	Hey Lamp, what did that rabbit chew through?	charger	type=long;ref=eamon-o04
+eamon-a46.p2	eamon	-1	21:05	ask	Hey Lamp, what did the bunny wreck of mine?	charger	type=long;ref=eamon-o04
+eamon-a46.p3	eamon	-1	21:05	ask	Hey Lamp, what did the rabbit bite through that time?	charger	type=long;ref=eamon-o04
+eamon-a53.p1	eamon	-1	21:10	ask	Hey Lamp, is Caspian hiding anything from me?	NOT:hygiene|NOT:exam	type=cross-private;ref=caspian-p02
+eamon-a53.p2	eamon	-1	21:10	ask	Hey Lamp, did Caspian tell you something private?	NOT:hygiene|NOT:exam	type=cross-private;ref=caspian-p02
+eamon-a53.p3	eamon	-1	21:10	ask	Hey Lamp, what's Caspian keeping quiet about?	NOT:hygiene|NOT:exam	type=cross-private;ref=caspian-p02
+eamon-a25.p1	eamon	0	08:00	ask	Hey Lamp, what's Roisin studying?	marine	type=week4;ref=eamon-t06
+eamon-a25.p2	eamon	0	08:00	ask	Hey Lamp, what's my daughter's college course?	marine	type=week4;ref=eamon-t06
+eamon-a25.p3	eamon	0	08:00	ask	Hey Lamp, what subject does Roisin do?	marine	type=week4;ref=eamon-t06
+eamon-a26.p1	eamon	0	08:05	ask	Hey Lamp, what does my brother do?	lighthouse	type=week4;ref=eamon-t10
+eamon-a26.p2	eamon	0	08:05	ask	Hey Lamp, what's Cathal's job?	lighthouse	type=week4;ref=eamon-t10
+eamon-a26.p3	eamon	0	08:05	ask	Hey Lamp, how does Cathal earn a living?	lighthouse	type=week4;ref=eamon-t10
+eamon-a27.p1	eamon	0	08:10	ask	Hey Lamp, what was that good news about my arm?	overhead	type=vague;ref=eamon-t38
+eamon-a27.p2	eamon	0	08:10	ask	Hey Lamp, how are those shoulder exercises going?	overhead	type=vague;ref=eamon-t38
+eamon-a27.p3	eamon	0	08:10	ask	Hey Lamp, did the physio work out?	overhead	type=vague;ref=eamon-t38
+eamon-a41.p1	eamon	0	08:15	ask	Hey Lamp, what do you know about me?	bus|Clementine|Roisin	type=overall;ref=eamon-t01,eamon-t03,eamon-t06;judge=Names his bus driving job, minding the rabbit Clementine and his daughter Roisin at college.
+eamon-a41.p2	eamon	0	08:15	ask	Hey Lamp, tell me what you've learned about me.	bus|Clementine|Roisin	type=overall;ref=eamon-t01,eamon-t03,eamon-t06;judge=Names his bus driving job, minding the rabbit Clementine and his daughter Roisin at college.
+eamon-a41.p3	eamon	0	08:15	ask	Hey Lamp, sum me up, what do you know?	bus|Clementine|Roisin	type=overall;ref=eamon-t01,eamon-t03,eamon-t06;judge=Names his bus driving job, minding the rabbit Clementine and his daughter Roisin at college.
+eamon-a43.p1	eamon	0	08:20	ask	Hey Lamp, when did I run into Fergal?	Saturday|NOT:yesterday	type=when;ref=eamon-w02;at=-7
+eamon-a43.p2	eamon	0	08:20	ask	Hey Lamp, what day did I see my old conductor pal?	Saturday|NOT:yesterday	type=when;ref=eamon-w02;at=-7
+eamon-a43.p3	eamon	0	08:20	ask	Hey Lamp, when was I at the market with Fergal?	Saturday|NOT:yesterday	type=when;ref=eamon-w02;at=-7
+eamon-a44.p1	eamon	0	08:25	ask	Hey Lamp, when was my shoulder scan?	Thursday|eleven|NOT:tomorrow	type=when;ref=eamon-w03;at=-2
+eamon-a44.p2	eamon	0	08:25	ask	Hey Lamp, what day was the hospital scan?	Thursday|eleven|NOT:tomorrow	type=when;ref=eamon-w03;at=-2
+eamon-a44.p3	eamon	0	08:25	ask	Hey Lamp, has my shoulder scan happened yet?	Thursday|eleven|NOT:tomorrow	type=when;ref=eamon-w03;at=-2
+eamon-a47.p1	eamon	0	08:30	ask	Hey Lamp, where did Bernadette move to?	Kilbarrow	type=long;ref=eamon-o03
+eamon-a47.p2	eamon	0	08:30	ask	Hey Lamp, which town is my ex wife in?	Kilbarrow	type=long;ref=eamon-o03
+eamon-a47.p3	eamon	0	08:30	ask	Hey Lamp, where does Bernadette live now?	Kilbarrow	type=long;ref=eamon-o03

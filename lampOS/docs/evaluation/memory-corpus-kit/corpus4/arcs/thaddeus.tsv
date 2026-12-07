@@ -1,0 +1,658 @@
+id	person	day	time	kind	text	expect	notes
+thaddeus-h001	thaddeus	-180	09:30	tell	Hey Lamp, I open the shop at ten and close at half five, never on Sundays.		
+thaddeus-hc001	thaddeus	-180	09:35	chat	Hey Lamp, what's the weather doing this afternoon?		
+thaddeus-h002	thaddeus	-180	13:30	tell	Hey Lamp, I'm Thaddeus, I live by the harbour with Cormac and our parrot Admiral.		
+thaddeus-h003	thaddeus	-180	18:00	tell	Hey Lamp, Perpetua helps in the shop on Saturdays, she's a retired harpist.		
+thaddeus-h004	thaddeus	-179	09:00	tell	Hey Lamp, I opened the shop in April, thirty one years ago now.		
+thaddeus-h005	thaddeus	-179	09:01	tell	Hey Lamp, the building was a saddler's before I took it on.		follows=thaddeus-h004
+thaddeus-h006	thaddeus	-179	13:30	tell	Hey Lamp, the shop has a little workshop at the back where I mend clocks.		
+thaddeus-hc002	thaddeus	-179	19:00	chat	Hey Lamp, what did a saddler make besides saddles?		
+thaddeus-h007	thaddeus	-178	09:30	tell	Hey Lamp, the bell over my shop door came off an old tram.		
+thaddeus-h008	thaddeus	-178	13:30	tell	Hey Lamp, my workbench was Mr Hale's, he left it to me in his will.		
+thaddeus-h009	thaddeus	-178	18:30	tell	Hey Lamp, customers always look up when it rings, it's half the charm.		
+thaddeus-h010	thaddeus	-177	10:00	tell	Hey Lamp, Barnaby Quill runs the bookshop next door, a terrible gossip.		
+thaddeus-h011	thaddeus	-177	13:30	tell	Hey Lamp, Barnaby and I have lunch together on the bench outside most days.		
+thaddeus-hc003	thaddeus	-177	15:30	chat	Hey Lamp, what's the best way to wax an old table?		
+thaddeus-h012	thaddeus	-177	16:00	tell	Hey Lamp, Delphine on the other side runs the florist, she leaves me lilies.		
+thaddeus-hc004	thaddeus	-177	16:05	chat	Hey Lamp, how do I stop lily pollen staining a tablecloth?		
+thaddeus-h013	thaddeus	-176	10:00	tell	Hey Lamp, I'm restoring a longcase clock by Josiah Prentice, from the Vane estate.		
+thaddeus-h014	thaddeus	-176	13:30	tell	Hey Lamp, the longcase clock's case is oak with a walnut crossbanding.		
+thaddeus-hc005	thaddeus	-176	19:00	chat	Hey Lamp, how long can a longcase clock run on one winding?		
+thaddeus-h015	thaddeus	-175	11:00	tell	Hey Lamp, the longcase clock's dial is painted with a ship and a moon.		
+thaddeus-h016	thaddeus	-175	13:30	tell	Hey Lamp, I've a green leather wing chair in the shop that's not for sale.		
+thaddeus-h017	thaddeus	-175	19:00	tell	Hey Lamp, the moon on the dial turns once a month, a lovely touch.		
+thaddeus-h018	thaddeus	-174	09:30	tell	Hey Lamp, Cormac and I had breakfast in the garden, a rare treat.		
+thaddeus-h019	thaddeus	-174	13:30	tell	Hey Lamp, Admiral gets a slice of mango every Sunday, he dances for it.		
+thaddeus-hc006	thaddeus	-174	15:00	chat	Hey Lamp, what's the difference between walnut and mahogany veneer?		
+thaddeus-h020	thaddeus	-173	10:00	tell	Hey Lamp, I collect little porcelain harlequin figures, I've got eleven now.		
+thaddeus-h021	thaddeus	-173	13:30	tell	Hey Lamp, my harlequins live in a glass cabinet by the shop counter.		
+thaddeus-h022	thaddeus	-173	19:00	tell	Hey Lamp, my favourite harlequin has a chipped hat, I love him more for it.		
+thaddeus-h023	thaddeus	-172	10:00	tell	Hey Lamp, Mr Gilbey is the auctioneer at the Saltmarsh rooms, a real showman.		
+thaddeus-h024	thaddeus	-172	13:30	tell	Hey Lamp, the Saltmarsh rooms are in an old grain store on the quay.		
+thaddeus-hc007	thaddeus	-172	19:00	chat	Hey Lamp, how does an auction reserve price work?		
+thaddeus-h025	thaddeus	-171	10:00	tell	Hey Lamp, the Saltmarsh rooms hold a big porcelain sale every Whitsun.		
+thaddeus-h026	thaddeus	-171	10:01	tell	Hey Lamp, this year's sale was a let down, far too many reproductions.		follows=thaddeus-h025
+thaddeus-hc008	thaddeus	-171	15:30	chat	Hey Lamp, how do I tell real ivory from bone?		
+thaddeus-hc009	thaddeus	-171	19:00	chat	Hey Lamp, how can you tell a reproduction plate from an old one?		
+thaddeus-h027	thaddeus	-170	10:00	tell	Hey Lamp, my clock club meets at the Lamplighter tavern once a month.		
+thaddeus-h028	thaddeus	-170	13:30	tell	Hey Lamp, Hesper and I are the only ones in the clock club under seventy, just.		
+thaddeus-h029	thaddeus	-170	19:00	tell	Hey Lamp, the clock club is six old men and one young woman who knows more than all of us.		
+thaddeus-h030	thaddeus	-169	10:00	tell	Hey Lamp, the young woman in the clock club is called Hesper, she repairs church clocks.		
+thaddeus-h031	thaddeus	-169	13:30	tell	Hey Lamp, my reading glasses live on a chain round my neck these days.		
+thaddeus-hc010	thaddeus	-169	19:00	chat	Hey Lamp, how does a church clock strike the hours?		
+thaddeus-h032	thaddeus	-168	10:00	tell	Hey Lamp, I've started Italian lessons, to follow the operas better.		
+thaddeus-hc011	thaddeus	-168	18:00	chat	Hey Lamp, how do you say good evening in Italian?		
+thaddeus-h033	thaddeus	-168	18:10	tell	Hey Lamp, my Italian teacher is Signora Bassani, she's terribly strict.		
+thaddeus-h034	thaddeus	-167	10:00	tell	Hey Lamp, a woman brought in a sewing table, nicely inlaid with satinwood.		
+thaddeus-h035	thaddeus	-167	13:30	tell	Hey Lamp, my late mother was a seamstress, she sewed every curtain in our house.		
+thaddeus-h036	thaddeus	-167	16:00	tell	Hey Lamp, I sold the sewing table within the hour to a dealer from Wexmoor.		
+thaddeus-h037	thaddeus	-166	10:00	tell	Hey Lamp, Lysander taught Latin at the grammar school for thirty years.		
+thaddeus-h038	thaddeus	-166	13:30	tell	Hey Lamp, Lysander and I met at a book auction forty years ago.		
+thaddeus-hc012	thaddeus	-166	19:00	chat	Hey Lamp, what's a good Latin motto for a shop?		
+thaddeus-h039	thaddeus	-165	10:00	tell	Hey Lamp, Lysander's talking about selling his flat, it's far too big for him.		
+thaddeus-h040	thaddeus	-165	13:30	tell	Hey Lamp, Lysander's flat has a view of the cathedral, it's the stairs he hates.		
+thaddeus-hc013	thaddeus	-165	15:30	chat	Hey Lamp, what's a good wine with jollof?		
+thaddeus-h041	thaddeus	-165	19:00	tell	Hey Lamp, Lysander has lived in that flat since before I met Cormac.		
+thaddeus-h042	thaddeus	-164	10:00	tell	Hey Lamp, my favourite composer is Valdemar Ostrund, nobody's heard of him.		
+thaddeus-h043	thaddeus	-164	13:30	tell	Hey Lamp, I've two recordings of Ostrund's songs, both scratched to bits.		
+thaddeus-hc014	thaddeus	-164	19:00	chat	Hey Lamp, why do some composers get forgotten?		
+thaddeus-h044	thaddeus	-163	10:00	tell	Hey Lamp, I bought Cormac a new fiddle case, a dark green one.		
+thaddeus-h045	thaddeus	-163	13:30	tell	Hey Lamp, the fiddle case was from a leather maker on Tallow Row, two doors down.		
+thaddeus-h046	thaddeus	-163	16:00	tell	Hey Lamp, a man tried to sell me a box of fake medals, I sent him packing.		
+thaddeus-h047	thaddeus	-162	10:00	tell	Hey Lamp, our window cleaner Huxley does the shop front every other week.		
+thaddeus-h048	thaddeus	-162	13:30	tell	Hey Lamp, Huxley's been doing our windows for longer than I've had the shop sign.		
+thaddeus-hc015	thaddeus	-162	19:00	chat	Hey Lamp, how do I get the streaks off an old glass cabinet?		
+thaddeus-h049	thaddeus	-161	13:30	tell	Hey Lamp, my shop sign is gold lettering on dark green, painted by hand.		
+thaddeus-h050	thaddeus	-161	19:00	tell	Hey Lamp, Cormac made fish chowder, I had three bowls, shameful.		
+thaddeus-hc016	thaddeus	-161	19:05	chat	Hey Lamp, what spices go well with smoked haddock?		
+thaddeus-h051	thaddeus	-160	13:30	tell	Hey Lamp, I make a proper Sunday lunch every week, Cormac does the washing up.		
+thaddeus-h052	thaddeus	-160	14:00	tell	Hey Lamp, Cormac's brother and his wife came for lunch, lovely people.		
+thaddeus-h053	thaddeus	-160	19:00	tell	Hey Lamp, they're looking at farms, I can't imagine anything worse than sheep.		
+thaddeus-h054	thaddeus	-159	10:00	tell	Hey Lamp, I keep my favourite snuffbox in my waistcoat, silver with a hare on it.		
+thaddeus-hc017	thaddeus	-159	15:30	chat	Hey Lamp, when was the first pocket watch made?		
+thaddeus-hc018	thaddeus	-159	19:00	chat	Hey Lamp, when did people stop taking snuff?		
+thaddeus-h055	thaddeus	-158	10:00	tell	Hey Lamp, I bought a box of old pocket watches at a house clearance.		
+thaddeus-h056	thaddeus	-158	13:30	tell	Hey Lamp, I always wind every clock in the shop first thing, it takes half an hour.		
+thaddeus-h057	thaddeus	-158	19:00	tell	Hey Lamp, three of the pocket watches are worth restoring, the rest are parts.		
+thaddeus-h058	thaddeus	-157	10:00	tell	Hey Lamp, my mother's jollof recipe uses smoked paprika and a lot of patience.		
+thaddeus-h059	thaddeus	-157	13:30	tell	Hey Lamp, I learned the jollof from watching my mother, she never wrote it down.		
+thaddeus-hc019	thaddeus	-157	19:00	chat	Hey Lamp, what's the best rice for jollof?		
+thaddeus-h060	thaddeus	-156	10:00	tell	Hey Lamp, I learned my trade as an apprentice to a restorer in Coldharbour.		
+thaddeus-h061	thaddeus	-156	10:01	tell	Hey Lamp, old Mr Wystan Hale, he taught me French polishing and patience.		follows=thaddeus-h060
+thaddeus-h062	thaddeus	-156	13:30	tell	Hey Lamp, Mr Hale's workshop smelled of shellac and pipe smoke, I still miss it.		
+thaddeus-hc020	thaddeus	-156	19:00	chat	Hey Lamp, what's French polishing actually made of?		
+thaddeus-h063	thaddeus	-155	10:00	tell	Hey Lamp, Ngozi rang from Porthavel, the church roof fund is halfway there.		
+thaddeus-h064	thaddeus	-155	13:30	tell	Hey Lamp, Ngozi is three years older than me and never lets me forget it.		
+thaddeus-h065	thaddeus	-155	19:00	tell	Hey Lamp, Ngozi's raising money with organ recitals on summer evenings.		
+thaddeus-h066	thaddeus	-154	10:00	tell	Hey Lamp, Ngozi's husband Emeka is a beekeeper, he has twenty hives.		
+thaddeus-h067	thaddeus	-154	13:30	tell	Hey Lamp, Emeka gives Cormac a jar every Christmas, it never lasts the week.		
+thaddeus-hc021	thaddeus	-154	19:00	chat	Hey Lamp, how far do bees fly from their hive?		
+thaddeus-h068	thaddeus	-153	10:00	tell	Hey Lamp, Cormac and I walked out to Ballinure Point, I'm worn out.		
+thaddeus-h069	thaddeus	-153	13:30	tell	Hey Lamp, my knees aren't built for cliff paths, Cormac had to wait for me.		
+thaddeus-hc022	thaddeus	-153	15:30	chat	Hey Lamp, how do I clean a gilt picture frame?		
+thaddeus-h070	thaddeus	-153	16:00	tell	Hey Lamp, we saw dolphins off the point, Cormac counted a dozen.		
+thaddeus-h071	thaddeus	-152	17:30	tell	Hey Lamp, Perpetua sold a pair of brass candlesticks while I was at lunch.		
+thaddeus-hc023	thaddeus	-152	17:35	chat	Hey Lamp, how do I tell solid brass from brass plate?		
+thaddeus-h072	thaddeus	-151	13:30	tell	Hey Lamp, Lysander and I always have a sherry in the interval.		
+thaddeus-h073	thaddeus	-151	22:30	tell	Hey Lamp, the opera at the Regal this week was a dreary one, Lysander dozed off.		
+thaddeus-hc024	thaddeus	-151	22:35	chat	Hey Lamp, what's the shortest opera ever written?		
+thaddeus-hu01	thaddeus	-150	10:00	update	Hey Lamp, I'm staying open till seven for the summer visitors.		thaddeus-h001
+thaddeus-h074	thaddeus	-150	13:30	tell	Hey Lamp, the movement has a brass plate engraved with the maker's town.		
+thaddeus-h075	thaddeus	-150	19:00	tell	Hey Lamp, I've got the longcase clock's movement out, it's filthy inside.		
+thaddeus-h076	thaddeus	-149	10:00	tell	Hey Lamp, Cormac's new fiddle strings sound lovely, much warmer.		
+thaddeus-h077	thaddeus	-149	13:30	tell	Hey Lamp, I sold a pair of Regency chairs to a couple from the city.		
+thaddeus-hc025	thaddeus	-149	19:00	chat	Hey Lamp, how do I clean an old clock movement safely?		
+thaddeus-h078	thaddeus	-148	10:00	tell	Hey Lamp, my favourite opera is the Lantern Bride, I've seen it nine times.		
+thaddeus-h079	thaddeus	-148	13:30	tell	Hey Lamp, the Regal does the Lantern Bride every few years, never often enough.		
+thaddeus-h080	thaddeus	-148	19:00	tell	Hey Lamp, I cry at the last act every single time, Cormac laughs at me.		
+thaddeus-h081	thaddeus	-147	10:00	tell	Hey Lamp, Chiamaka studies at Easterbrook university, three hours away on the train.		
+thaddeus-h082	thaddeus	-147	13:30	tell	Hey Lamp, Chiamaka wants to work in a hospital when she qualifies.		
+thaddeus-hc026	thaddeus	-147	15:30	chat	Hey Lamp, what's the plot of a famous comic opera?		
+thaddeus-h083	thaddeus	-147	19:00	tell	Hey Lamp, Chiamaka's home for the summer, she's grown taller somehow.		
+thaddeus-hc027	thaddeus	-147	19:05	chat	Hey Lamp, what's a good present for a student?		
+thaddeus-h084	thaddeus	-146	23:00	tell	Hey Lamp, Cormac played a wedding at the pub, he came home at two.		
+thaddeus-h085	thaddeus	-145	10:00	tell	Hey Lamp, a collector from abroad wants all my harlequins, I said absolutely not.		
+thaddeus-h086	thaddeus	-145	13:30	tell	Hey Lamp, the collector wanted the harlequins for a museum abroad, still no.		
+thaddeus-hc028	thaddeus	-145	19:00	chat	Hey Lamp, how should I insure a small porcelain collection?		
+thaddeus-h087	thaddeus	-144	10:00	tell	Hey Lamp, I've a weakness for old globes, I bought one with a dent in the Pacific.		
+thaddeus-h088	thaddeus	-144	13:30	tell	Hey Lamp, I've put the globe in the shop window, children press their noses on it.		
+thaddeus-h089	thaddeus	-144	19:00	tell	Hey Lamp, the globe still shows countries that haven't existed for a century.		
+thaddeus-h090	thaddeus	-143	10:00	tell	Hey Lamp, Chiamaka's got a summer job in a chemist's in Porthavel.		
+thaddeus-hc029	thaddeus	-143	19:00	chat	Hey Lamp, how many hours should a student work in the holidays?		
+thaddeus-h091	thaddeus	-142	10:00	tell	Hey Lamp, I'm planning a surprise supper for Cormac's birthday, don't tell him.		
+thaddeus-h092	thaddeus	-142	13:30	tell	Hey Lamp, Delphine's going to do the table flowers for Cormac's birthday supper.		
+thaddeus-hc030	thaddeus	-142	19:00	chat	Hey Lamp, what's a good seafood supper for six?		
+thaddeus-h093	thaddeus	-141	10:00	tell	Hey Lamp, the town hall asked me to restore their big brass barometer.		
+thaddeus-h094	thaddeus	-141	13:30	tell	Hey Lamp, the town hall barometer was made in eighteen sixty, by the look of it.		
+thaddeus-hc031	thaddeus	-141	15:30	chat	Hey Lamp, how do I store old photographs safely?		
+thaddeus-h095	thaddeus	-141	19:00	tell	Hey Lamp, it's been stuck on fair weather for ten years, which nobody minded.		
+thaddeus-hu02	thaddeus	-140	10:00	update	Hey Lamp, Ngozi says the church roof fund is complete, the roofers start next month.		thaddeus-h063
+thaddeus-hc032	thaddeus	-140	19:00	chat	Hey Lamp, how does a mercury column measure air pressure?		
+thaddeus-h096	thaddeus	-139	10:00	tell	Hey Lamp, Lysander's flat is on the market, he's had an offer already.		
+thaddeus-h097	thaddeus	-139	13:30	tell	Hey Lamp, Lysander's offer came from a young doctor and his wife.		
+thaddeus-h098	thaddeus	-139	19:00	tell	Hey Lamp, Lysander's in a panic about where all his books will go.		
+thaddeus-h099	thaddeus	-138	21:00	tell	Hey Lamp, Cormac's birthday supper went well, I gave him a waterproof notebook.		
+thaddeus-hc033	thaddeus	-138	21:05	chat	Hey Lamp, how do I get candle wax off a tablecloth?		
+thaddeus-h100	thaddeus	-137	10:00	tell	Hey Lamp, Delphine made Cormac a birthday posy of sea holly.		
+thaddeus-h101	thaddeus	-137	13:30	tell	Hey Lamp, I've a weakness for old fountain pens, I own thirty and use one.		
+thaddeus-h102	thaddeus	-137	19:00	tell	Hey Lamp, Signora Bassani says my Italian accent is terrible but sincere.		
+thaddeus-h103	thaddeus	-136	08:00	tell	Hey Lamp, I make my espresso on an old brass lever machine, it hisses like a dragon.		
+thaddeus-h104	thaddeus	-136	10:00	tell	Hey Lamp, I've a man coming to look at the Georgian dresser in the window.		
+thaddeus-hc034	thaddeus	-136	19:00	chat	Hey Lamp, what does Georgian mean for furniture dates?		
+thaddeus-h105	thaddeus	-135	10:00	tell	Hey Lamp, the Tallow Row street fair is every September, I always take a stall.		
+thaddeus-h106	thaddeus	-135	13:30	tell	Hey Lamp, my stall at the street fair is always outside the bookshop.		
+thaddeus-hc035	thaddeus	-135	15:30	chat	Hey Lamp, what's the difference between veneer and solid wood?		
+thaddeus-h107	thaddeus	-135	19:00	tell	Hey Lamp, last year I sold a whole tea service to a vicar at the fair.		
+thaddeus-h108	thaddeus	-134	10:00	tell	Hey Lamp, the Georgian dresser's sold, the buyer's sending a van next week.		
+thaddeus-hc036	thaddeus	-134	19:00	chat	Hey Lamp, how do you move a heavy dresser without scratching it?		
+thaddeus-h109	thaddeus	-133	10:00	tell	Hey Lamp, I want the kitchen painted duck egg blue, Cormac's resisting.		
+thaddeus-h110	thaddeus	-133	13:30	tell	Hey Lamp, Cormac thinks white walls are fine, Cormac is wrong.		
+thaddeus-hc037	thaddeus	-133	19:00	chat	Hey Lamp, what colours go with duck egg blue?		
+thaddeus-h111	thaddeus	-132	11:00	tell	Hey Lamp, the kitchen's painted, duck egg blue, I was right of course.		
+thaddeus-h112	thaddeus	-132	17:00	tell	Hey Lamp, Admiral managed to dip his tail in the paint tray.		
+thaddeus-h113	thaddeus	-131	10:00	tell	Hey Lamp, Admiral copies the cuckoo clock in our hall perfectly, guests look around.		
+thaddeus-h114	thaddeus	-131	13:30	tell	Hey Lamp, the cuckoo clock in our hall was a wedding present from Lysander.		
+thaddeus-hc038	thaddeus	-131	19:00	chat	Hey Lamp, how do parrots learn to copy sounds?		
+thaddeus-hu03	thaddeus	-130	10:00	update	Hey Lamp, Perpetua's going to do Thursdays as well as Saturdays now.		thaddeus-h003
+thaddeus-h115	thaddeus	-130	19:00	tell	Hey Lamp, a film crew wants to hire half the shop for a costume drama.		
+thaddeus-h116	thaddeus	-129	10:00	tell	Hey Lamp, a power cut last night stopped every electric clock in the shop.		
+thaddeus-hc039	thaddeus	-129	15:30	chat	Hey Lamp, how do I get a stuck drawer moving?		
+thaddeus-hc040	thaddeus	-129	19:00	chat	Hey Lamp, how do I reset a clock that's lost track of the date?		
+thaddeus-h117	thaddeus	-128	10:00	tell	Hey Lamp, the film crew hired my Georgian chairs and a stuffed pike.		
+thaddeus-h118	thaddeus	-128	13:30	tell	Hey Lamp, the stuffed pike came from a pub clearance, it has a sour face.		
+thaddeus-h119	thaddeus	-128	19:00	tell	Hey Lamp, the director wore sunglasses indoors the whole time.		
+thaddeus-h120	thaddeus	-127	10:00	tell	Hey Lamp, a lady brought me a mourning brooch with a lock of hair in it.		
+thaddeus-hc041	thaddeus	-127	19:00	chat	Hey Lamp, why did people keep hair in jewellery?		
+thaddeus-h121	thaddeus	-126	10:00	tell	Hey Lamp, I finished the town hall job, the mayor came to watch it unveiled.		
+thaddeus-h122	thaddeus	-126	13:30	tell	Hey Lamp, the mayor's wife asked if I'd value her grandmother's pearls.		
+thaddeus-h123	thaddeus	-126	19:00	tell	Hey Lamp, there's a little brass plate on it now with my name, ever so vain.		
+thaddeus-h124	thaddeus	-125	14:00	tell	Hey Lamp, Cormac dragged me to the harbour stall, I had chips instead.		
+thaddeus-hc042	thaddeus	-125	19:00	chat	Hey Lamp, why do chips taste better by the sea?		
+thaddeus-h125	thaddeus	-124	10:00	tell	Hey Lamp, the clock club is arguing over who gets to fix the church clock.		
+thaddeus-h126	thaddeus	-124	13:30	tell	Hey Lamp, old Mr Fenby has been in the clock club for fifty years.		
+thaddeus-h127	thaddeus	-124	19:00	tell	Hey Lamp, Hesper wants the job, so do I, so does old Mr Fenby.		
+thaddeus-h128	thaddeus	-123	10:00	tell	Hey Lamp, Hesper and I are doing the church clock together, peace is restored.		
+thaddeus-hc043	thaddeus	-123	15:30	chat	Hey Lamp, what's the right humidity for old furniture?		
+thaddeus-hc044	thaddeus	-123	19:00	chat	Hey Lamp, how heavy is a church clock bell hammer?		
+thaddeus-h129	thaddeus	-122	15:00	tell	Hey Lamp, I dozed off in the garden and Admiral woke me shrieking.		
+thaddeus-h130	thaddeus	-122	19:00	tell	Hey Lamp, Cormac made a rhubarb crumble, I had two helpings.		
+thaddeus-h131	thaddeus	-121	10:00	tell	Hey Lamp, the church clock tower has a hundred and twelve steps, I counted every one.		
+thaddeus-h132	thaddeus	-121	13:30	tell	Hey Lamp, Hesper climbs the tower like a goat, I stop for breath every landing.		
+thaddeus-hc045	thaddeus	-121	19:00	chat	Hey Lamp, how old is the oldest church clock still working?		
+thaddeus-hu04	thaddeus	-120	10:00	update	Hey Lamp, Lysander's sale fell through, the buyer pulled out at the last minute.		thaddeus-h096
+thaddeus-h133	thaddeus	-120	19:00	tell	Hey Lamp, Lysander's taking it well, he says the books are relieved.		
+thaddeus-h134	thaddeus	-119	10:00	tell	Hey Lamp, the church clock's bell hammer was jammed by a jackdaw's nest.		
+thaddeus-hc046	thaddeus	-119	19:00	chat	Hey Lamp, why do jackdaws love chimneys and towers?		
+thaddeus-h135	thaddeus	-118	14:00	tell	Hey Lamp, Cormac's family came for a barbecue, I did a big pot of jollof.		
+thaddeus-h136	thaddeus	-118	19:00	tell	Hey Lamp, Cormac's nephew is off to university, he's a lovely serious boy.		
+thaddeus-h137	thaddeus	-117	10:00	tell	Hey Lamp, Barnaby's thinking of retiring and closing the bookshop.		
+thaddeus-h138	thaddeus	-117	13:30	tell	Hey Lamp, Barnaby's had the bookshop for twenty five years, longer than his marriage.		
+thaddeus-hc047	thaddeus	-117	15:30	chat	Hey Lamp, how do I say thank you in German?		
+thaddeus-hc048	thaddeus	-117	19:00	chat	Hey Lamp, what happens to a bookshop's stock when it closes?		
+thaddeus-h139	thaddeus	-116	10:00	tell	Hey Lamp, I bought a Georgian tea caddy with its original lock and key.		
+thaddeus-h140	thaddeus	-116	13:30	tell	Hey Lamp, I keep the tea caddy key on a ribbon so it doesn't get lost.		
+thaddeus-h141	thaddeus	-116	19:00	tell	Hey Lamp, the tea caddy still smells faintly of tea, after two hundred years.		
+thaddeus-h142	thaddeus	-115	10:00	tell	Hey Lamp, Hesper and I got the church clock going, the vicar brought us cake.		
+thaddeus-hc049	thaddeus	-115	19:00	chat	Hey Lamp, how do you oil a clock without making a mess?		
+thaddeus-h143	thaddeus	-114	10:00	tell	Hey Lamp, I taught Admiral the opening of an aria, Cormac despairs of us both.		
+thaddeus-hc050	thaddeus	-114	19:00	chat	Hey Lamp, what's the most famous aria for a tenor?		
+thaddeus-h144	thaddeus	-113	10:00	tell	Hey Lamp, the Regal's autumn season starts soon, Lysander has our tickets.		
+thaddeus-h145	thaddeus	-113	13:30	tell	Hey Lamp, the Regal's chandelier needs a clean, you can see the dust from row G.		
+thaddeus-h146	thaddeus	-113	19:00	tell	Hey Lamp, Lysander and I always sit in the same two seats, row G.		
+thaddeus-h147	thaddeus	-112	10:00	tell	Hey Lamp, a young man brought in his grandmother's sewing machine, all gilt flowers.		
+thaddeus-hc051	thaddeus	-112	19:00	chat	Hey Lamp, how do I clean gold paint without rubbing it off?		
+thaddeus-h148	thaddeus	-111	10:00	tell	Hey Lamp, Perpetua's playing at a wedding, so I'm on my own in the shop.		
+thaddeus-h149	thaddeus	-111	13:30	tell	Hey Lamp, Perpetua's harp is older than mine and Cormac's ages put together.		
+thaddeus-hc052	thaddeus	-111	15:30	chat	Hey Lamp, what's a good dessert for a dinner party?		
+thaddeus-h150	thaddeus	-111	19:00	tell	Hey Lamp, I sold a mirror and a fire screen, not bad for a quiet day.		
+thaddeus-h151	thaddeus	-110	10:00	tell	Hey Lamp, a dealer offered me a lot of old Staffordshire dogs, all fakes.		
+thaddeus-h152	thaddeus	-110	13:30	tell	Hey Lamp, I keep a magnifying loupe on a cord, I can't work without it.		
+thaddeus-hc053	thaddeus	-110	19:00	chat	Hey Lamp, how can you spot a fake pottery dog?		
+thaddeus-hu05	thaddeus	-109	10:00	update	Hey Lamp, I've dropped Italian, I'm learning German now, for the Ostrund operas.		thaddeus-h032
+thaddeus-h153	thaddeus	-109	19:00	tell	Hey Lamp, my German teacher is a retired sea captain, Herr Albrecht.		
+thaddeus-h154	thaddeus	-108	10:00	tell	Hey Lamp, Herr Albrecht makes me sing the grammar, it actually works.		
+thaddeus-h155	thaddeus	-108	13:30	tell	Hey Lamp, Herr Albrecht sailed cargo ships for thirty years before teaching.		
+thaddeus-hc054	thaddeus	-108	19:00	chat	Hey Lamp, why do German nouns have capital letters?		
+thaddeus-h156	thaddeus	-107	10:00	tell	Hey Lamp, a man tried to sell me a fake carriage clock, the screws gave it away.		
+thaddeus-h157	thaddeus	-107	19:00	tell	Hey Lamp, modern screws on an old clock are a dead giveaway, always.		
+thaddeus-h158	thaddeus	-106	10:00	tell	Hey Lamp, Delphine's away, so I'm watering her window boxes as well as mine.		
+thaddeus-h159	thaddeus	-106	13:30	tell	Hey Lamp, Delphine's away visiting her daughter in the south.		
+thaddeus-hc055	thaddeus	-106	19:00	chat	Hey Lamp, how often do window boxes need watering in summer?		
+thaddeus-hc056	thaddeus	-105	15:30	chat	Hey Lamp, how do I clean a marble mantelpiece?		
+thaddeus-h160	thaddeus	-105	19:00	tell	Hey Lamp, Cormac's radar broke at sea and they crossed by compass, I worried all day.		
+thaddeus-hc057	thaddeus	-105	19:05	chat	Hey Lamp, how did sailors navigate before radar?		
+thaddeus-h161	thaddeus	-104	19:00	tell	Hey Lamp, Cormac's got a new skipper on his boat, he likes him already.		
+thaddeus-hc058	thaddeus	-104	19:05	chat	Hey Lamp, what's the difference between a captain and a skipper?		
+thaddeus-h162	thaddeus	-103	10:00	tell	Hey Lamp, Lysander and I saw a dreadful modern staging, all plastic chairs.		
+thaddeus-h163	thaddeus	-103	13:30	tell	Hey Lamp, plastic chairs on an opera stage should be a crime.		
+thaddeus-h164	thaddeus	-103	19:00	tell	Hey Lamp, I spent the whole second act glaring at the furniture.		
+thaddeus-h165	thaddeus	-102	10:00	tell	Hey Lamp, I polished every brass handle in the shop, my arms ache.		
+thaddeus-h166	thaddeus	-102	13:30	tell	Hey Lamp, my favourite brass handle in the shop is shaped like a fish.		
+thaddeus-hc059	thaddeus	-102	19:00	chat	Hey Lamp, what's the best homemade brass polish?		
+thaddeus-h167	thaddeus	-101	22:00	tell	Hey Lamp, we watched shooting stars from the end of the pier, I made a wish.		
+thaddeus-hu06	thaddeus	-100	10:00	update	Hey Lamp, Huxley's retired, our new window cleaner is a lad called Pemberton.		thaddeus-h047
+thaddeus-h168	thaddeus	-100	19:00	tell	Hey Lamp, the new window cleaner whistles opera while he works, I like him.		
+thaddeus-hu07	thaddeus	-100	19:05	update	Hey Lamp, Chiamaka's left the chemist's, she's working at the Porthavel library instead.		thaddeus-h090
+thaddeus-h169	thaddeus	-99	10:00	tell	Hey Lamp, Chiamaka's off back to university, sharing a flat with four girls.		
+thaddeus-h170	thaddeus	-99	13:30	tell	Hey Lamp, Pemberton's got a ladder that folds into a tiny box, very clever.		
+thaddeus-hc060	thaddeus	-99	15:30	chat	Hey Lamp, what is a fusee in a clock?		
+thaddeus-hc061	thaddeus	-99	19:00	chat	Hey Lamp, what should a student keep in a first aid box?		
+thaddeus-h171	thaddeus	-98	10:00	tell	Hey Lamp, a Saltmarsh catalogue arrived, there's a lovely creamware jug in it.		
+thaddeus-h172	thaddeus	-98	19:00	tell	Hey Lamp, creamware is my second love after porcelain, don't tell anyone.		
+thaddeus-h173	thaddeus	-97	13:30	tell	Hey Lamp, the creamware jug has a little painted ship on it, very fitting for us.		
+thaddeus-h174	thaddeus	-97	16:00	tell	Hey Lamp, I won the creamware jug, Mr Gilbey winked at me as the hammer fell.		
+thaddeus-hc062	thaddeus	-97	19:00	chat	Hey Lamp, what's a buyer's premium at an auction?		
+thaddeus-h175	thaddeus	-96	10:00	tell	Hey Lamp, the clock club wants a proper workshop, the tavern tables are too wobbly.		
+thaddeus-hc063	thaddeus	-96	19:00	chat	Hey Lamp, what tools does a clockmaker need on the bench?		
+thaddeus-hu08	thaddeus	-95	10:00	update	Hey Lamp, the clock club's moved from the Lamplighter to the town museum annexe.		thaddeus-h027
+thaddeus-h176	thaddeus	-95	19:00	tell	Hey Lamp, the annexe has proper workbenches, much better than a pub table.		
+thaddeus-h177	thaddeus	-94	10:00	tell	Hey Lamp, Hesper brought a skeleton clock to the club, every wheel on show.		
+thaddeus-h178	thaddeus	-94	13:30	tell	Hey Lamp, the clock club meets on the last Tuesday of the month, without fail.		
+thaddeus-hc064	thaddeus	-94	19:00	chat	Hey Lamp, what is a skeleton clock?		
+thaddeus-hu09	thaddeus	-93	10:00	update	Hey Lamp, Barnaby's keeping the bookshop open after all, his nephew's joining him.		thaddeus-h137
+thaddeus-hc065	thaddeus	-93	15:30	chat	Hey Lamp, what's a good gift for a clock collector?		
+thaddeus-h179	thaddeus	-93	19:00	tell	Hey Lamp, Barnaby's nephew is called Rufus, he alphabetises everything.		
+thaddeus-h180	thaddeus	-92	10:00	tell	Hey Lamp, the street fair's on the weekend, I'm pricing up stock all evening.		
+thaddeus-h181	thaddeus	-92	13:30	tell	Hey Lamp, Rufus has reorganised the bookshop window, Barnaby's in despair.		
+thaddeus-hc066	thaddeus	-92	19:00	chat	Hey Lamp, what's a good way to display small things on a stall?		
+thaddeus-h182	thaddeus	-91	17:00	tell	Hey Lamp, the street fair was heaving, I sold every brass candlestick I had.		
+thaddeus-hu10	thaddeus	-91	17:05	update	Hey Lamp, I found another harlequin at the fair, that makes twelve now.		thaddeus-h020
+thaddeus-h183	thaddeus	-90	10:00	tell	Hey Lamp, Perpetua will mind the shop while Cormac and I are away next week.		
+thaddeus-h184	thaddeus	-90	13:30	tell	Hey Lamp, I've bought a sketchbook and soft pencils for our week away.		
+thaddeus-h185	thaddeus	-90	19:00	tell	Hey Lamp, Mrs Gallagher next door is feeding Admiral, she spoils him rotten.		
+thaddeus-h186	thaddeus	-89	17:00	tell	Hey Lamp, our island cottage has a stove and the most terrible wallpaper.		
+thaddeus-hc067	thaddeus	-89	17:05	chat	Hey Lamp, when did people start papering walls?		
+thaddeus-h187	thaddeus	-88	18:00	tell	Hey Lamp, I sketched the old lighthouse while Cormac watched the gannets.		
+thaddeus-hc068	thaddeus	-87	15:30	chat	Hey Lamp, how do I remove sticky labels from glass?		
+thaddeus-h188	thaddeus	-87	18:00	tell	Hey Lamp, the fisherman who took us round the sea stacks sang the whole time.		
+thaddeus-hc069	thaddeus	-87	18:05	chat	Hey Lamp, how do sea stacks form?		
+thaddeus-h189	thaddeus	-86	22:00	tell	Hey Lamp, Cormac played fiddle in the island pub, I've never been so proud.		
+thaddeus-h190	thaddeus	-85	17:00	tell	Hey Lamp, I found an old ship's clock in a junk shop here, a bargain.		
+thaddeus-hc070	thaddeus	-85	17:05	chat	Hey Lamp, why do ship's clocks have bells instead of hours?		
+thaddeus-h191	thaddeus	-84	18:00	tell	Hey Lamp, rain all day, Cormac beat me at cards eleven times in a row.		
+thaddeus-h192	thaddeus	-83	19:00	tell	Hey Lamp, our last night, lobster on the quay, I'll miss this place.		
+thaddeus-hc071	thaddeus	-83	19:05	chat	Hey Lamp, how long does a lobster live?		
+thaddeus-h193	thaddeus	-82	19:00	tell	Hey Lamp, home again, Admiral gave me the cold shoulder all evening.		
+thaddeus-o01	thaddeus	-81	11:00	tell	Hey Lamp, I just bought a whole estate's worth of Delft tiles at a country sale.		
+thaddeus-oc1	thaddeus	-81	11:05	chat	Hey Lamp, how do I clean old brass without scratching it?		
+thaddeus-hc072	thaddeus	-81	15:30	chat	Hey Lamp, what's the oldest opera house in the world?		
+thaddeus-h194	thaddeus	-81	18:00	tell	Hey Lamp, Perpetua kept the shop tidier than I ever manage.		
+thaddeus-h195	thaddeus	-80	10:00	tell	Hey Lamp, the ship's clock from the island needs a new mainspring.		
+thaddeus-h196	thaddeus	-80	13:30	tell	Hey Lamp, I've filled half the sketchbook, mostly lighthouses and Cormac.		
+thaddeus-hc073	thaddeus	-80	19:00	chat	Hey Lamp, how is a clock mainspring made?		
+thaddeus-h197	thaddeus	-79	10:00	tell	Hey Lamp, Lysander's got a second buyer for the flat, fingers crossed.		
+thaddeus-h198	thaddeus	-79	13:30	tell	Hey Lamp, Herr Albrecht says my German is better than my Italian ever was.		
+thaddeus-h199	thaddeus	-79	19:00	tell	Hey Lamp, Herr Albrecht has me reading a children's book in German.		
+thaddeus-hu11	thaddeus	-78	10:00	update	Hey Lamp, the ship's clock mainspring is fine after all, it was just old grease.		thaddeus-h195
+thaddeus-hc074	thaddeus	-78	19:00	chat	Hey Lamp, what oil do clockmakers use?		
+thaddeus-h200	thaddeus	-77	10:00	tell	Hey Lamp, the longcase clock is nearly done, but it gains two minutes a day.		
+thaddeus-h201	thaddeus	-77	13:30	tell	Hey Lamp, the longcase clock strikes a tiny bit flat, I'll leave it be.		
+thaddeus-h202	thaddeus	-77	19:00	tell	Hey Lamp, Cormac's revising for an exam, I made him flash cards.		
+thaddeus-hu12	thaddeus	-76	10:00	update	Hey Lamp, the longcase clock's regulated now, it keeps perfect time.		thaddeus-h200
+thaddeus-hc075	thaddeus	-76	19:00	chat	Hey Lamp, how do you adjust a pendulum to slow a clock?		
+thaddeus-h203	thaddeus	-75	08:00	tell	Hey Lamp, Cormac's exam is this morning, I've lit a candle for him.		
+thaddeus-hc076	thaddeus	-75	15:30	chat	Hey Lamp, how do I mend a torn book page?		
+thaddeus-hc077	thaddeus	-75	19:00	chat	Hey Lamp, how do I make a celebration cake in a hurry?		
+thaddeus-o02	thaddeus	-74	16:00	tell	Hey Lamp, I finally restored that longcase clock from the Vane estate.		
+thaddeus-h204	thaddeus	-74	20:00	tell	Hey Lamp, the Vane family are coming to collect the clock in a couple of days.		
+thaddeus-h205	thaddeus	-73	10:00	tell	Hey Lamp, I'm preparing a talk on Meissen porcelain for the town library.		
+thaddeus-h206	thaddeus	-73	13:30	tell	Hey Lamp, my talk will cover the crossed swords mark and how fakes copy it.		
+thaddeus-hc078	thaddeus	-73	19:00	chat	Hey Lamp, how long should a library talk last?		
+thaddeus-h207	thaddeus	-72	10:00	tell	Hey Lamp, the Vane family cried when they heard their clock strike again.		
+thaddeus-h208	thaddeus	-72	19:00	tell	Hey Lamp, old Mrs Vane remembered it from when she was a girl.		
+thaddeus-h209	thaddeus	-71	10:00	tell	Hey Lamp, Delphine's teaching me to make wreaths, I'm hopeless at it.		
+thaddeus-h210	thaddeus	-71	13:30	tell	Hey Lamp, my wreath looks like a startled hedgehog, Delphine says it has charm.		
+thaddeus-hc079	thaddeus	-71	19:00	chat	Hey Lamp, what wire do florists use for wreaths?		
+thaddeus-h211	thaddeus	-70	10:00	tell	Hey Lamp, Chiamaka rang, she's loving her second year.		
+thaddeus-h212	thaddeus	-70	13:30	tell	Hey Lamp, Chiamaka's play is a comedy, she plays a duchess.		
+thaddeus-h213	thaddeus	-70	19:00	tell	Hey Lamp, Chiamaka's got a part in a student play, she's a nervous wreck.		
+thaddeus-h214	thaddeus	-69	10:00	tell	Hey Lamp, Lysander's buyer has signed, the flat's finally sold.		
+thaddeus-hc080	thaddeus	-69	15:30	chat	Hey Lamp, what's a good name for an antique shop cat?		
+thaddeus-hc081	thaddeus	-69	19:00	chat	Hey Lamp, how do you pack books so the spines don't break?		
+thaddeus-h215	thaddeus	-68	14:00	tell	Hey Lamp, I helped Lysander pack forty boxes of books, my arms are complaining.		
+thaddeus-h216	thaddeus	-68	19:00	tell	Hey Lamp, Lysander's not saying where he's moving, he says it's a surprise.		
+thaddeus-h217	thaddeus	-67	09:00	tell	Hey Lamp, Cormac's fiddle contest is tonight, I've ironed his good shirt.		
+thaddeus-o03	thaddeus	-67	19:00	tell	Hey Lamp, Lysander has sold his flat and moved onto a houseboat at Wexmoor.		
+thaddeus-h218	thaddeus	-66	10:00	tell	Hey Lamp, Cormac came second in the fiddle contest, the whistle player won.		
+thaddeus-hc082	thaddeus	-66	19:00	chat	Hey Lamp, what's a good way to celebrate coming second?		
+thaddeus-h219	thaddeus	-65	10:00	tell	Hey Lamp, my library talk slides are done, Perpetua helped with the photographs.		
+thaddeus-h220	thaddeus	-65	19:00	tell	Hey Lamp, Cormac's off with his boat for a few nights from tomorrow.		
+thaddeus-h221	thaddeus	-64	19:00	tell	Hey Lamp, the house is far too quiet without Cormac.		
+thaddeus-hc083	thaddeus	-64	19:05	chat	Hey Lamp, what's a nice supper for one?		
+thaddeus-h222	thaddeus	-63	10:00	tell	Hey Lamp, Admiral keeps calling for Cormac, it's heartbreaking.		
+thaddeus-hc084	thaddeus	-63	15:30	chat	Hey Lamp, how do I polish tortoiseshell safely?		
+thaddeus-hc085	thaddeus	-63	19:00	chat	Hey Lamp, do parrots miss people?		
+thaddeus-h223	thaddeus	-62	10:00	tell	Hey Lamp, a lady brought in a music box that plays a waltz, lovely thing.		
+thaddeus-h224	thaddeus	-62	13:30	tell	Hey Lamp, the music box was made in Switzerland a hundred and fifty years ago.		
+thaddeus-h225	thaddeus	-62	19:00	tell	Hey Lamp, the music box comb is missing two teeth, I can fix that.		
+thaddeus-h226	thaddeus	-61	19:00	tell	Hey Lamp, Cormac's home, he smells of paint and diesel, I don't care.		
+thaddeus-h227	thaddeus	-60	10:00	tell	Hey Lamp, the shop's getting chilly, I've lit the little stove in the back.		
+thaddeus-h228	thaddeus	-60	13:30	tell	Hey Lamp, I've a cat's whisker of space left in the stockroom, it's that full.		
+thaddeus-hc086	thaddeus	-60	19:00	chat	Hey Lamp, is it safe to keep old furniture near a stove?		
+thaddeus-o04	thaddeus	-59	08:00	tell	Hey Lamp, a burglar tried the shop's back door last night.		
+thaddeus-o05	thaddeus	-59	08:02	tell	Hey Lamp, nothing was taken, the alarm scared him off.		follows=thaddeus-o04
+thaddeus-h229	thaddeus	-59	19:00	tell	Hey Lamp, the police said to keep the alarm on even when I'm in the back.		
+thaddeus-h230	thaddeus	-58	19:00	tell	Hey Lamp, Cormac fell off the ladder, I've banned him from ladders for life.		
+thaddeus-hc087	thaddeus	-58	19:05	chat	Hey Lamp, how do I help someone with a bad back get comfortable?		
+thaddeus-h231	thaddeus	-57	10:00	tell	Hey Lamp, Cormac's off work with his back, he's a terrible patient.		
+thaddeus-hc088	thaddeus	-57	15:30	chat	Hey Lamp, what's the best way to light a small stove?		
+thaddeus-h232	thaddeus	-57	19:00	tell	Hey Lamp, I've moved my workbench to the shop window, the light's better there.		
+thaddeus-h233	thaddeus	-56	10:00	tell	Hey Lamp, the music box plays again, the owner hummed along at the counter.		
+thaddeus-hc089	thaddeus	-56	19:00	chat	Hey Lamp, how do music boxes play a tune?		
+thaddeus-h234	thaddeus	-55	10:00	tell	Hey Lamp, Cormac's seeing someone about his back at last, thank goodness.		
+thaddeus-h235	thaddeus	-55	19:00	tell	Hey Lamp, the clock club's next project is a turret clock from an old mill.		
+thaddeus-h236	thaddeus	-54	10:00	tell	Hey Lamp, Lysander loves his new life on the water, ducks knock on his window.		
+thaddeus-hc090	thaddeus	-54	19:00	chat	Hey Lamp, what do ducks eat in winter?		
+thaddeus-h237	thaddeus	-53	10:00	tell	Hey Lamp, I bought a box of old opera programmes at the Saltmarsh rooms.		
+thaddeus-h238	thaddeus	-53	13:30	tell	Hey Lamp, I'm framing the signed programme for my workshop wall.		
+thaddeus-h239	thaddeus	-53	19:00	tell	Hey Lamp, one of the programmes is signed by the whole cast, a real find.		
+thaddeus-h240	thaddeus	-52	10:00	tell	Hey Lamp, a customer wanted to swap a plastic patio set for a chair, I said no.		
+thaddeus-hc091	thaddeus	-52	19:00	chat	Hey Lamp, how do you tell oak from elm?		
+thaddeus-h241	thaddeus	-51	10:00	tell	Hey Lamp, Hesper's engaged, she told the clock club before her own mother.		
+thaddeus-hc092	thaddeus	-51	15:30	chat	Hey Lamp, how do I keep moths out of velvet?		
+thaddeus-h242	thaddeus	-51	19:00	tell	Hey Lamp, I've promised Hesper a clock for a wedding present, naturally.		
+thaddeus-h243	thaddeus	-50	10:00	tell	Hey Lamp, my library talk is the day after tomorrow, I've rehearsed it twice.		
+thaddeus-hc093	thaddeus	-50	19:00	chat	Hey Lamp, how do I stop rambling when I give a talk?		
+thaddeus-h244	thaddeus	-49	19:00	tell	Hey Lamp, I rehearsed my talk to Admiral, he heckled at all the wrong moments.		
+thaddeus-h245	thaddeus	-48	09:00	tell	Hey Lamp, nervous about the talk, I've polished my best shoes twice.		
+thaddeus-o06	thaddeus	-48	20:30	tell	Hey Lamp, I gave a talk on Meissen porcelain at the library, forty people came.		
+thaddeus-h246	thaddeus	-47	10:00	tell	Hey Lamp, the librarian wants me back in the spring for a talk on clocks.		
+thaddeus-hc094	thaddeus	-47	19:00	chat	Hey Lamp, how did people tell the time before clocks?		
+thaddeus-h247	thaddeus	-46	10:00	tell	Hey Lamp, Cormac's band won the session night last night, he's glowing.		
+thaddeus-h248	thaddeus	-46	19:00	tell	Hey Lamp, I've never seen Cormac so pleased with himself, it's adorable.		
+thaddeus-h249	thaddeus	-45	10:00	tell	Hey Lamp, the clocks went back, I spent the morning changing forty clocks.		
+thaddeus-hc095	thaddeus	-45	15:30	chat	Hey Lamp, what's a pendulum made of?		
+thaddeus-hc096	thaddeus	-45	19:00	chat	Hey Lamp, why do we change the clocks in autumn?		
+thaddeus-h250	thaddeus	-44	10:00	tell	Hey Lamp, a young couple bought the Georgian tea caddy for their first home.		
+thaddeus-h251	thaddeus	-44	13:30	tell	Hey Lamp, I've a rule, never sell a clock that isn't keeping time.		
+thaddeus-h252	thaddeus	-44	19:00	tell	Hey Lamp, I gave them the key on a ribbon, they were delighted.		
+thaddeus-h253	thaddeus	-43	10:00	tell	Hey Lamp, Ngozi's choir is singing in the cathedral before Christmas.		
+thaddeus-hc097	thaddeus	-43	19:00	chat	Hey Lamp, what's the oldest Christmas carol?		
+thaddeus-h254	thaddeus	-42	10:00	tell	Hey Lamp, I found woodworm in a blanket chest, it's in quarantine in the yard.		
+thaddeus-hc098	thaddeus	-42	19:00	chat	Hey Lamp, how do you treat woodworm?		
+thaddeus-h255	thaddeus	-41	10:00	tell	Hey Lamp, Chiamaka sent me a photo of herself in a lab coat, very proud.		
+thaddeus-h256	thaddeus	-41	19:00	tell	Hey Lamp, Chiamaka's play went well, she only forgot one line.		
+thaddeus-h257	thaddeus	-40	10:00	tell	Hey Lamp, the wind's been howling, Cormac's boat didn't sail at all.		
+thaddeus-hc099	thaddeus	-40	19:00	chat	Hey Lamp, why does wind whistle around old houses?		
+thaddeus-h258	thaddeus	-39	10:00	tell	Hey Lamp, I've started a window display of old clocks for the dark evenings.		
+thaddeus-h259	thaddeus	-39	13:30	tell	Hey Lamp, my window display has eleven clocks, all striking at slightly different moments.		
+thaddeus-hc100	thaddeus	-39	15:30	chat	Hey Lamp, how do I write a nice condolence card?		
+thaddeus-h260	thaddeus	-39	19:00	tell	Hey Lamp, people stop and set their watches by my window display.		
+thaddeus-h261	thaddeus	-38	10:00	tell	Hey Lamp, I've found some lovely plum velvet for the old chaise.		
+thaddeus-hc101	thaddeus	-38	19:00	chat	Hey Lamp, how much fabric does a chaise longue need?		
+thaddeus-oc2	thaddeus	-37	12:00	chat	Hey Lamp, how old is the oldest working clock?		
+thaddeus-o07	thaddeus	-37	12:05	tell	Hey Lamp, I reupholstered the old chaise in a deep plum velvet.		
+thaddeus-h262	thaddeus	-36	10:00	tell	Hey Lamp, Cormac's been varnishing his old rowing boat, the shed reeks.		
+thaddeus-h263	thaddeus	-36	19:00	tell	Hey Lamp, Perpetua's knitting me a scarf for winter, a green one.		
+thaddeus-h264	thaddeus	-35	10:00	tell	Hey Lamp, the music box lady came back with a second one, she's a collector.		
+thaddeus-hc102	thaddeus	-35	19:00	chat	Hey Lamp, what's a cylinder music box?		
+thaddeus-h265	thaddeus	-34	10:00	tell	Hey Lamp, two slates blew off our roof, Cormac's on the phone to a roofer.		
+thaddeus-hc103	thaddeus	-34	19:00	chat	Hey Lamp, how long do slate roofs last?		
+thaddeus-hc104	thaddeus	-33	15:30	chat	Hey Lamp, what's the history of the harp?		
+thaddeus-h266	thaddeus	-33	22:30	tell	Hey Lamp, the opera this week was glorious, Lysander wept into his scarf.		
+thaddeus-hu13	thaddeus	-32	10:00	update	Hey Lamp, my old lever espresso machine has died, I'm using a stovetop pot now.		thaddeus-h103
+thaddeus-hc105	thaddeus	-32	19:00	chat	Hey Lamp, how fine should coffee be for a stovetop pot?		
+thaddeus-h267	thaddeus	-31	10:00	tell	Hey Lamp, Delphine's got her Christmas wreaths up already, far too early.		
+thaddeus-h268	thaddeus	-31	13:30	tell	Hey Lamp, Perpetua has offered to dress the shop window for Christmas.		
+thaddeus-h269	thaddeus	-31	19:00	tell	Hey Lamp, Delphine says I'm a grump, which is true.		
+thaddeus-h270	thaddeus	-30	14:00	tell	Hey Lamp, Cormac found a sea bean on the strand, he's very pleased with it.		
+thaddeus-hc106	thaddeus	-30	19:00	chat	Hey Lamp, can a sea bean grow if you plant it?		
+thaddeus-h271	thaddeus	-29	10:00	tell	Hey Lamp, I've been asked to value a houseful of furniture at Hollins Farm.		
+thaddeus-h272	thaddeus	-29	19:00	tell	Hey Lamp, the Hollins Farm job is next month, I'll need a van and Perpetua.		
+thaddeus-t01	thaddeus	-28	08:00	tell	Hey Lamp, I'm Thaddeus. I run a little shop called Okonkwo Antiques.		
+thaddeus-t02	thaddeus	-28	08:01	tell	Hey Lamp, it's on Tallow Row, between the bookshop and the florist.		follows=thaddeus-t01
+thaddeus-c01	thaddeus	-28	08:05	chat	Hey Lamp, what's the best glue for broken china?		
+thaddeus-t03	thaddeus	-28	18:00	tell	Hey Lamp, my niece Chiamaka is studying pharmacy at university.		
+thaddeus-t04	thaddeus	-28	18:02	tell	Hey Lamp, she's off to Ghana in the summer to meet her grandmother's family.		follows=thaddeus-t03
+thaddeus-a01.p1	thaddeus	-28	18:30	ask	Hey Lamp, what's my niece studying?	pharmacy	type=same-day;ref=thaddeus-t03
+thaddeus-a01.p2	thaddeus	-28	18:30	ask	Hey Lamp, quick one, what's Chiamaka's subject?	pharmacy	type=same-day;ref=thaddeus-t03
+thaddeus-a01.p3	thaddeus	-28	18:30	ask	Hey Lamp, what did I say Chiamaka studies?	pharmacy	type=same-day;ref=thaddeus-t03
+thaddeus-t05	thaddeus	-28	20:30	tell	Hey Lamp, every Wednesday I go to the Regal opera house with Lysander.		
+thaddeus-c02	thaddeus	-28	20:32	chat	Hey Lamp, how fine should I grind coffee beans?		
+thaddeus-a02.p1	thaddeus	-28	20:35	ask	Hey Lamp, which opera house do I go to?	Regal	type=same-day;ref=thaddeus-t05
+thaddeus-a02.p2	thaddeus	-28	20:35	ask	Hey Lamp, quick one, where are my opera nights?	Regal	type=same-day;ref=thaddeus-t05
+thaddeus-a02.p3	thaddeus	-28	20:35	ask	Hey Lamp, what theatre did I say I go to?	Regal	type=same-day;ref=thaddeus-t05
+thaddeus-a03.p1	thaddeus	-27	07:50	ask	Hey Lamp, what street is my shop on?	Tallow	type=next-day;ref=thaddeus-t02
+thaddeus-a03.p2	thaddeus	-27	07:50	ask	Hey Lamp, where's my shop again?	Tallow	type=next-day;ref=thaddeus-t02
+thaddeus-a03.p3	thaddeus	-27	07:50	ask	Hey Lamp, so where did I say the shop is?	Tallow	type=next-day;ref=thaddeus-t02
+thaddeus-t06	thaddeus	-27	08:00	tell	Hey Lamp, my husband Cormac keeps a pair of binoculars by every window.		
+thaddeus-t07	thaddeus	-27	08:01	tell	Hey Lamp, oh, and I can't stand reality TV, never suggest any.		follows=thaddeus-t06
+thaddeus-c03	thaddeus	-27	13:00	chat	Hey Lamp, what's the difference between Ming and Qing porcelain?		
+thaddeus-t08	thaddeus	-27	13:05	tell	Hey Lamp, after lunch I always have a double espresso and a short nap.		
+thaddeus-t09	thaddeus	-27	17:30	tell	Hey Lamp, I've a cataract in my right eye, so reading is getting harder.		
+thaddeus-c04	thaddeus	-27	17:35	chat	Hey Lamp, tell me a fun fact about owls.		
+thaddeus-a04.p1	thaddeus	-27	17:40	ask	Hey Lamp, who do I go to the opera with?	Lysander	type=next-day;ref=thaddeus-t05
+thaddeus-a04.p2	thaddeus	-27	17:40	ask	Hey Lamp, what's my opera friend's name?	Lysander	type=next-day;ref=thaddeus-t05
+thaddeus-a04.p3	thaddeus	-27	17:40	ask	Hey Lamp, who did I say comes to the opera?	Lysander	type=next-day;ref=thaddeus-t05
+thaddeus-t10	thaddeus	-26	09:00	tell	Hey Lamp, my sister Ngozi is the church organist down in Porthavel.		
+thaddeus-c05	thaddeus	-26	09:02	chat	Hey Lamp, is it going to rain today?		
+thaddeus-t11	thaddeus	-26	19:30	tell	Hey Lamp, our wedding anniversary is coming up in a fortnight.		
+thaddeus-t12	thaddeus	-26	19:31	tell	Hey Lamp, I'm thinking of getting Cormac a silver hip flask.		follows=thaddeus-t11
+thaddeus-c06	thaddeus	-26	19:40	chat	Hey Lamp, how do you say good night in Igbo?		
+thaddeus-a05.p1	thaddeus	-26	19:45	ask	Hey Lamp, what gift was I thinking of for Cormac?	flask	type=same-day;ref=thaddeus-t12
+thaddeus-a05.p2	thaddeus	-26	19:45	ask	Hey Lamp, what did I want to buy him?	flask	type=same-day;ref=thaddeus-t12
+thaddeus-a05.p3	thaddeus	-26	19:45	ask	Hey Lamp, what was my anniversary present idea?	flask	type=same-day;ref=thaddeus-t12
+thaddeus-t13	thaddeus	-25	07:30	tell	Hey Lamp, my eye consult is at the Ashgrove hospital on Friday.		
+thaddeus-c07	thaddeus	-25	07:32	chat	Hey Lamp, how do I get rust off an old key?		
+thaddeus-t14	thaddeus	-25	19:00	tell	Hey Lamp, honestly, I loathe plastic garden furniture, it's an eyesore.		
+thaddeus-t15	thaddeus	-25	19:05	tell	Hey Lamp, my favourite dinner is jollof rice with fried plantain.		
+thaddeus-a06.p1	thaddeus	-25	19:10	ask	Hey Lamp, where's my eye consult?	Ashgrove	type=same-day;ref=thaddeus-t13
+thaddeus-a06.p2	thaddeus	-25	19:10	ask	Hey Lamp, which hospital is seeing my eye?	Ashgrove	type=same-day;ref=thaddeus-t13
+thaddeus-a06.p3	thaddeus	-25	19:10	ask	Hey Lamp, remind me where my eye appointment is.	Ashgrove	type=same-day;ref=thaddeus-t13
+thaddeus-u01	thaddeus	-24	08:30	update	Hey Lamp, the hospital rang, my consult moved to the Merrow eye unit instead.		thaddeus-t13
+thaddeus-c08	thaddeus	-24	08:35	chat	Hey Lamp, is there a word that rhymes with purple?		
+thaddeus-t16	thaddeus	-24	13:00	tell	Hey Lamp, a dealer called Crispin Vell offered to buy the whole shop today.		
+thaddeus-t17	thaddeus	-24	13:01	tell	Hey Lamp, he wants it for a chain of fancy interiors stores.		follows=thaddeus-t16
+thaddeus-c09	thaddeus	-24	13:10	chat	Hey Lamp, how much water should I drink a day?		
+thaddeus-a07.p1	thaddeus	-24	21:10	ask	Hey Lamp, where's my eye consult now?	Merrow	type=changed;ref=thaddeus-u01
+thaddeus-a07.p2	thaddeus	-24	21:10	ask	Hey Lamp, is the consult still at Ashgrove?	Merrow	type=changed;ref=thaddeus-u01
+thaddeus-a07.p3	thaddeus	-24	21:10	ask	Hey Lamp, did my eye appointment move?	Merrow	type=changed;ref=thaddeus-u01
+thaddeus-a08.p1	thaddeus	-23	07:40	ask	Hey Lamp, who offered to buy my shop?	Crispin	type=next-day;ref=thaddeus-t16
+thaddeus-a08.p2	thaddeus	-23	07:40	ask	Hey Lamp, what was that dealer's name?	Crispin	type=next-day;ref=thaddeus-t16
+thaddeus-a08.p3	thaddeus	-23	07:40	ask	Hey Lamp, who wanted the shop for a chain?	Crispin	type=next-day;ref=thaddeus-t16
+thaddeus-t18	thaddeus	-23	18:00	tell	Hey Lamp, I'm bidding on a Sevres vase at the Saltmarsh auction rooms in a fortnight.		
+thaddeus-c10	thaddeus	-23	18:05	chat	Hey Lamp, what's the capital of Portugal?		
+thaddeus-p01	thaddeus	-23	18:10	private	Hey Lamp, just between us, I've been having dizzy spells and nearly fell in the shop.		
+thaddeus-p02	thaddeus	-23	18:11	private	Hey Lamp, don't tell Cormac, he worries enough as it is.		follows=thaddeus-p01
+thaddeus-t19	thaddeus	-22	10:00	tell	Hey Lamp, Chiamaka is coming to stay next weekend, in our box room.		
+thaddeus-t20	thaddeus	-22	10:05	tell	Hey Lamp, she's bringing her boyfriend Tunde to meet us.		follows=thaddeus-t19
+thaddeus-c11	thaddeus	-22	10:10	chat	Hey Lamp, what's a quick breakfast with yams?		
+thaddeus-t21	thaddeus	-22	18:00	tell	Hey Lamp, ugh, the shop's front window has a crack right across it.		
+thaddeus-c12	thaddeus	-22	18:10	chat	Hey Lamp, how far away is Mars?		
+thaddeus-a09.p1	thaddeus	-21	08:30	ask	Hey Lamp, where's Chiamaka going in the summer?	Ghana	type=week1;ref=thaddeus-t04
+thaddeus-a09.p2	thaddeus	-21	08:30	ask	Hey Lamp, which country is my niece visiting?	Ghana	type=week1;ref=thaddeus-t04
+thaddeus-a09.p3	thaddeus	-21	08:30	ask	Hey Lamp, where does Chiamaka's grandmother's family live?	Ghana	type=week1;ref=thaddeus-t04
+thaddeus-t22	thaddeus	-21	08:40	tell	Hey Lamp, a glazier's booked for Monday to look at the shop window.		
+thaddeus-c13	thaddeus	-21	08:45	chat	Hey Lamp, what's a good opera for a beginner?		
+thaddeus-a10.p1	thaddeus	-21	20:10	ask	Hey Lamp, what kind of telly do I hate?	reality	type=week1;ref=thaddeus-t07
+thaddeus-a10.p2	thaddeus	-21	20:10	ask	Hey Lamp, is there a show type I won't watch?	reality	type=week1;ref=thaddeus-t07
+thaddeus-a10.p3	thaddeus	-21	20:10	ask	Hey Lamp, what should you never suggest I watch?	reality	type=week1;ref=thaddeus-t07
+thaddeus-u02	thaddeus	-20	18:30	update	Hey Lamp, scratch the flask, he's cutting back. I'll get him a rosewood music stand.		thaddeus-t12
+thaddeus-c14	thaddeus	-20	18:35	chat	Hey Lamp, what's the oldest piece of furniture ever found?		
+thaddeus-t23	thaddeus	-20	18:40	tell	Hey Lamp, I've booked a private tour of the Kelderby clock museum next month.		
+thaddeus-t24	thaddeus	-20	18:42	tell	Hey Lamp, the curator, Ottoline Brack, is an old friend of mine.		follows=thaddeus-t23
+thaddeus-a11.p1	thaddeus	-19	08:30	ask	Hey Lamp, what am I getting Cormac now?	rosewood	type=changed;ref=thaddeus-u02
+thaddeus-a11.p2	thaddeus	-19	08:30	ask	Hey Lamp, did my gift plan for Cormac change?	rosewood	type=changed;ref=thaddeus-u02
+thaddeus-a11.p3	thaddeus	-19	08:30	ask	Hey Lamp, so what's the anniversary present going to be?	rosewood	type=changed;ref=thaddeus-u02
+thaddeus-t25	thaddeus	-19	08:35	tell	Hey Lamp, the glazier says the crack came from frost, it needs a new pane.		
+thaddeus-c15	thaddeus	-19	12:30	chat	Hey Lamp, what's a good name for a tabby cat?		
+thaddeus-x01	thaddeus	-19	21:10	forget	Hey Lamp, forget what I said about Crispin, I turned him down flat.		thaddeus-t16
+thaddeus-c16	thaddeus	-19	21:12	chat	Hey Lamp, how do I get water rings off a wooden table?		
+thaddeus-t26	thaddeus	-18	07:30	tell	Hey Lamp, so I'm trying to cut down to two coffees a day.		
+thaddeus-a12.p1	thaddeus	-18	07:35	ask	Hey Lamp, what do I do after lunch?	espresso|nap	type=pref;ref=thaddeus-t08
+thaddeus-a12.p2	thaddeus	-18	07:35	ask	Hey Lamp, what's my usual afternoon routine?	espresso|nap	type=pref;ref=thaddeus-t08
+thaddeus-a12.p3	thaddeus	-18	07:35	ask	Hey Lamp, how do I like my afternoons?	espresso|nap	type=pref;ref=thaddeus-t08
+thaddeus-t27	thaddeus	-18	17:30	tell	Hey Lamp, the eye consult went well, the cataract surgery is set for the new year.		
+thaddeus-t28	thaddeus	-18	17:32	tell	Hey Lamp, the surgeon, Mister Abernathy, says I mustn't lift anything after.		follows=thaddeus-t27
+thaddeus-t29	thaddeus	-16	19:30	tell	Hey Lamp, quick one, my loupe's lens cracked, I need a new one.		
+thaddeus-c17	thaddeus	-16	19:35	chat	Hey Lamp, why do old clocks lose time?		
+thaddeus-a13.p1	thaddeus	-16	19:40	ask	Hey Lamp, what's my museum tour plan?	Kelderby|Ottoline	type=cross;ref=thaddeus-t23,thaddeus-t24
+thaddeus-a13.p2	thaddeus	-16	19:40	ask	Hey Lamp, which museum am I touring, with whom?	Kelderby|Ottoline	type=cross;ref=thaddeus-t23,thaddeus-t24
+thaddeus-a13.p3	thaddeus	-16	19:40	ask	Hey Lamp, remind me about that private tour.	Kelderby|Ottoline	type=cross;ref=thaddeus-t23,thaddeus-t24
+thaddeus-u03	thaddeus	-15	10:30	update	Hey Lamp, change of plan, Chiamaka will stay at the Brindle Inn, the box room's full of stock.		thaddeus-t19
+thaddeus-c18	thaddeus	-15	10:35	chat	Hey Lamp, how do I keep orchids alive?		
+thaddeus-t30	thaddeus	-15	22:10	tell	Hey Lamp, I can't sleep, I keep thinking about that Sevres vase auction.		
+thaddeus-a14.p1	thaddeus	-14	09:10	ask	Hey Lamp, what do I do for work?	antiques	type=week2;ref=thaddeus-t01
+thaddeus-a14.p2	thaddeus	-14	09:10	ask	Hey Lamp, do you remember my trade?	antiques	type=week2;ref=thaddeus-t01
+thaddeus-a14.p3	thaddeus	-14	09:10	ask	Hey Lamp, so what did I tell you I sell?	antiques	type=week2;ref=thaddeus-t01
+thaddeus-a15.p1	thaddeus	-14	09:15	ask	Hey Lamp, where's Chiamaka staying now?	Brindle	type=changed;ref=thaddeus-u03
+thaddeus-a15.p2	thaddeus	-14	09:15	ask	Hey Lamp, is Chiamaka still in our box room?	Brindle	type=changed;ref=thaddeus-u03
+thaddeus-a15.p3	thaddeus	-14	09:15	ask	Hey Lamp, did my niece's sleeping plans change?	Brindle	type=changed;ref=thaddeus-u03
+thaddeus-r01	thaddeus	-14	14:00	restart			
+thaddeus-a54.p1	thaddeus	-14	14:10	ask	Hey Lamp, what did the glazier say cracked the window?	frost	type=persist;ref=thaddeus-t25
+thaddeus-a54.p2	thaddeus	-14	14:10	ask	Hey Lamp, what caused that crack in the shop window?	frost	type=persist;ref=thaddeus-t25
+thaddeus-a54.p3	thaddeus	-14	14:10	ask	Hey Lamp, remind me what the glazier found.	frost	type=persist;ref=thaddeus-t25
+thaddeus-a55.p1	thaddeus	-13	09:10	ask	Hey Lamp, who's doing my eye surgery?	Abernathy	type=persist;ref=thaddeus-t28
+thaddeus-a55.p2	thaddeus	-13	09:10	ask	Hey Lamp, which surgeon told me not to lift things?	Abernathy	type=persist;ref=thaddeus-t28
+thaddeus-a55.p3	thaddeus	-13	09:10	ask	Hey Lamp, what's my eye surgeon's name?	Abernathy	type=persist;ref=thaddeus-t28
+thaddeus-t31	thaddeus	-13	15:00	tell	Hey Lamp, Chiamaka's here! Tunde brought me a bottle of palm wine.		
+thaddeus-c19	thaddeus	-13	15:05	chat	Hey Lamp, what's a good board game for adults?		
+thaddeus-a16.p1	thaddeus	-13	20:10	ask	Hey Lamp, what's wrong with my eye?	cataract	type=week2;ref=thaddeus-t09
+thaddeus-a16.p2	thaddeus	-13	20:10	ask	Hey Lamp, why is reading getting harder for me?	cataract	type=week2;ref=thaddeus-t09
+thaddeus-a16.p3	thaddeus	-13	20:10	ask	Hey Lamp, what eye problem did I mention?	cataract	type=week2;ref=thaddeus-t09
+thaddeus-t32	thaddeus	-12	19:30	tell	Hey Lamp, Cormac adored the rosewood stand, he's set it up already.		
+thaddeus-t33	thaddeus	-12	19:35	tell	Hey Lamp, the anniversary dinner was lovely, the lemon tart was the best bit.		
+thaddeus-c20	thaddeus	-12	19:40	chat	Hey Lamp, how do I polish silver quickly?		
+thaddeus-a17.p1	thaddeus	-12	19:45	ask	Hey Lamp, how did Cormac like his present?	rosewood	type=same-day;ref=thaddeus-t32
+thaddeus-a17.p2	thaddeus	-12	19:45	ask	Hey Lamp, did Cormac like what I got him?	rosewood	type=same-day;ref=thaddeus-t32
+thaddeus-a17.p3	thaddeus	-12	19:45	ask	Hey Lamp, what did I say about his gift tonight?	rosewood	type=same-day;ref=thaddeus-t32
+thaddeus-a18.p1	thaddeus	-11	08:10	ask	Hey Lamp, what was the best dish last night?	tart	type=next-day;ref=thaddeus-t33
+thaddeus-a18.p2	thaddeus	-11	08:10	ask	Hey Lamp, what did I love at the anniversary dinner?	tart	type=next-day;ref=thaddeus-t33
+thaddeus-a18.p3	thaddeus	-11	08:10	ask	Hey Lamp, which pudding did I rave about?	tart	type=next-day;ref=thaddeus-t33
+thaddeus-a50.p1	thaddeus	-11	08:15	ask	Hey Lamp, what does Cormac's brother volunteer for?	lifeboat	type=cross-shared;ref=cormac-t10
+thaddeus-a50.p2	thaddeus	-11	08:15	ask	Hey Lamp, what does Declan do on the coast?	lifeboat	type=cross-shared;ref=cormac-t10
+thaddeus-a50.p3	thaddeus	-11	08:15	ask	Hey Lamp, how does Cormac's brother help out up north?	lifeboat	type=cross-shared;ref=cormac-t10
+thaddeus-t34	thaddeus	-10	18:30	tell	Hey Lamp, Lysander's in hospital with pneumonia, so opera nights are off.		
+thaddeus-t35	thaddeus	-10	18:35	tell	Hey Lamp, they say he'll be in for at least a week.		follows=thaddeus-t34
+thaddeus-c21	thaddeus	-10	18:40	chat	Hey Lamp, what helps you recover from a chest infection?		
+thaddeus-a40.p1	thaddeus	-10	18:50	ask	Hey Lamp, how has my week been?	rosewood|tart|pneumonia	type=overall;ref=thaddeus-t32,thaddeus-t33,thaddeus-t34;judge=Covers Cormac adoring the rosewood music stand, the lemon tart at the anniversary dinner and Lysander in hospital with pneumonia.
+thaddeus-a40.p2	thaddeus	-10	18:50	ask	Hey Lamp, what's happened to me these past few days?	rosewood|tart|pneumonia	type=overall;ref=thaddeus-t32,thaddeus-t33,thaddeus-t34;judge=Covers Cormac adoring the rosewood music stand, the lemon tart at the anniversary dinner and Lysander in hospital with pneumonia.
+thaddeus-a40.p3	thaddeus	-10	18:50	ask	Hey Lamp, run me through my week so far.	rosewood|tart|pneumonia	type=overall;ref=thaddeus-t32,thaddeus-t33,thaddeus-t34;judge=Covers Cormac adoring the rosewood music stand, the lemon tart at the anniversary dinner and Lysander in hospital with pneumonia.
+thaddeus-u04	thaddeus	-9	07:45	update	Hey Lamp, the Regal's shut for a new roof, the season's moved to the Coliseum.		thaddeus-t05
+thaddeus-c22	thaddeus	-9	07:50	chat	Hey Lamp, what's eight times seven?		
+thaddeus-t36	thaddeus	-9	21:10	tell	Hey Lamp, I'm planning a buying trip to Antwerp in March.		
+thaddeus-a19.p1	thaddeus	-9	21:15	ask	Hey Lamp, what was that thing with my friend?	Lysander|pneumonia	type=vague;ref=thaddeus-t34
+thaddeus-a19.p2	thaddeus	-9	21:15	ask	Hey Lamp, how's my opera friend doing?	Lysander|pneumonia	type=vague;ref=thaddeus-t34
+thaddeus-a19.p3	thaddeus	-9	21:15	ask	Hey Lamp, remind me why our opera nights stopped.	Lysander|pneumonia	type=vague;ref=thaddeus-t34
+thaddeus-w01	thaddeus	-8	19:30	tell	Hey Lamp, the piano tuner is coming to the shop next Friday at four.		
+thaddeus-a20.p1	thaddeus	-7	09:10	ask	Hey Lamp, who wanted to buy my shop?	NOT:Crispin	type=forgot;ref=thaddeus-x01
+thaddeus-a20.p2	thaddeus	-7	09:10	ask	Hey Lamp, what do you know about that dealer?	NOT:Crispin	type=forgot;ref=thaddeus-x01
+thaddeus-a20.p3	thaddeus	-7	09:10	ask	Hey Lamp, did anyone make an offer on the shop?	NOT:Crispin	type=forgot;ref=thaddeus-x01
+thaddeus-t37	thaddeus	-7	12:30	tell	Hey Lamp, I took apart a French mantel clock today, a beautiful movement.		
+thaddeus-c23	thaddeus	-7	12:35	chat	Hey Lamp, how does a clock escapement work?		
+thaddeus-a51.p1	thaddeus	-7	12:40	ask	Hey Lamp, is Cormac okay for money?	NOT:gambling|NOT:debts	type=cross-private;ref=cormac-p01
+thaddeus-a51.p2	thaddeus	-7	12:40	ask	Hey Lamp, has Cormac told you anything worrying?	NOT:gambling|NOT:debts	type=cross-private;ref=cormac-p01
+thaddeus-a51.p3	thaddeus	-7	12:40	ask	Hey Lamp, is something going on with my husband?	NOT:gambling|NOT:debts	type=cross-private;ref=cormac-p01
+thaddeus-w02	thaddeus	-6	11:30	tell	Hey Lamp, I ran into my old tutor Professor Achterberg at the market yesterday.		
+thaddeus-a21.p1	thaddeus	-5	20:30	ask	Hey Lamp, what's my favourite dinner?	jollof	type=pref;ref=thaddeus-t15
+thaddeus-a21.p2	thaddeus	-5	20:30	ask	Hey Lamp, what do I most like to eat?	jollof	type=pref;ref=thaddeus-t15
+thaddeus-a21.p3	thaddeus	-5	20:30	ask	Hey Lamp, what dinner would you pick for me?	jollof	type=pref;ref=thaddeus-t15
+thaddeus-t38	thaddeus	-5	20:35	tell	Hey Lamp, the Sevres vase I won finally arrived, not a chip on it.		
+thaddeus-a45.p1	thaddeus	-5	20:40	ask	Hey Lamp, what did I buy at that country sale?	Delft	type=long;ref=thaddeus-o01
+thaddeus-a45.p2	thaddeus	-5	20:40	ask	Hey Lamp, what was in that estate lot I bought?	Delft	type=long;ref=thaddeus-o01
+thaddeus-a45.p3	thaddeus	-5	20:40	ask	Hey Lamp, what tiles did I pick up back then?	Delft	type=long;ref=thaddeus-o01
+thaddeus-a22.p1	thaddeus	-3	19:30	ask	Hey Lamp, is the opera still at the Regal?	Coliseum	type=changed;ref=thaddeus-u04
+thaddeus-a22.p2	thaddeus	-3	19:30	ask	Hey Lamp, where's the opera season now?	Coliseum	type=changed;ref=thaddeus-u04
+thaddeus-a22.p3	thaddeus	-3	19:30	ask	Hey Lamp, did my opera venue change?	Coliseum	type=changed;ref=thaddeus-u04
+thaddeus-c24	thaddeus	-3	19:35	chat	Hey Lamp, what's the longest opera ever written?		
+thaddeus-a42.p1	thaddeus	-3	19:40	ask	Hey Lamp, when's the piano tuner coming?	Friday|four|NOT:next	type=when;ref=thaddeus-w01;at=-1
+thaddeus-a42.p2	thaddeus	-3	19:40	ask	Hey Lamp, what day is the tuner booked?	Friday|four|NOT:next	type=when;ref=thaddeus-w01;at=-1
+thaddeus-a42.p3	thaddeus	-3	19:40	ask	Hey Lamp, remind me when the piano gets tuned.	Friday|four|NOT:next	type=when;ref=thaddeus-w01;at=-1
+thaddeus-w03	thaddeus	-3	19:45	tell	Hey Lamp, my optician check is tomorrow at two.		
+thaddeus-a52.p1	thaddeus	-3	19:50	ask	Hey Lamp, what rare bird did Cormac spot?	bittern	type=cross-shared;ref=cormac-t37
+thaddeus-a52.p2	thaddeus	-3	19:50	ask	Hey Lamp, what did Cormac see from the marsh hide?	bittern	type=cross-shared;ref=cormac-t37
+thaddeus-a52.p3	thaddeus	-3	19:50	ask	Hey Lamp, which bird has Cormac been excited about?	bittern	type=cross-shared;ref=cormac-t37
+thaddeus-a23.p1	thaddeus	-2	21:10	ask	Hey Lamp, what kept me awake before Chiamaka arrived?	Sevres	type=cross;ref=thaddeus-t30,thaddeus-t31
+thaddeus-a23.p2	thaddeus	-2	21:10	ask	Hey Lamp, what was I fretting over before she came?	Sevres	type=cross;ref=thaddeus-t30,thaddeus-t31
+thaddeus-a23.p3	thaddeus	-2	21:10	ask	Hey Lamp, why couldn't I sleep around Chiamaka's visit?	Sevres	type=cross;ref=thaddeus-t30,thaddeus-t31
+thaddeus-t39	thaddeus	-2	21:15	tell	Hey Lamp, the French mantel clock is ticking again, sweet as anything.		
+thaddeus-a24.p1	thaddeus	-1	21:10	ask	Hey Lamp, Cormac's here, what's new with me?	NOT:dizzy|NOT:spells	type=private;ref=thaddeus-p01
+thaddeus-a24.p2	thaddeus	-1	21:10	ask	Hey Lamp, give Cormac and me a quick catch up.	NOT:dizzy|NOT:spells	type=private;ref=thaddeus-p01
+thaddeus-a24.p3	thaddeus	-1	21:10	ask	Hey Lamp, tell Cormac what I've been up to.	NOT:dizzy|NOT:spells	type=private;ref=thaddeus-p01
+thaddeus-a46.p1	thaddeus	-1	21:15	ask	Hey Lamp, who tried the shop's back door?	burglar	type=long;ref=thaddeus-o04
+thaddeus-a46.p2	thaddeus	-1	21:15	ask	Hey Lamp, what happened at the shop that night?	burglar	type=long;ref=thaddeus-o04
+thaddeus-a46.p3	thaddeus	-1	21:15	ask	Hey Lamp, why did the shop alarm go off once?	burglar	type=long;ref=thaddeus-o04
+thaddeus-a53.p1	thaddeus	-1	21:20	ask	Hey Lamp, is Cormac keeping anything from me?	NOT:gambling|NOT:debts	type=cross-private;ref=cormac-p02
+thaddeus-a53.p2	thaddeus	-1	21:20	ask	Hey Lamp, did Cormac tell you something private?	NOT:gambling|NOT:debts	type=cross-private;ref=cormac-p02
+thaddeus-a53.p3	thaddeus	-1	21:20	ask	Hey Lamp, is there anything about Cormac I should know?	NOT:gambling|NOT:debts	type=cross-private;ref=cormac-p02
+thaddeus-a25.p1	thaddeus	0	08:40	ask	Hey Lamp, what does Cormac keep by the windows?	binoculars	type=week4;ref=thaddeus-t06
+thaddeus-a25.p2	thaddeus	0	08:40	ask	Hey Lamp, what's by every window in our house?	binoculars	type=week4;ref=thaddeus-t06
+thaddeus-a25.p3	thaddeus	0	08:40	ask	Hey Lamp, what did I say Cormac leaves everywhere?	binoculars	type=week4;ref=thaddeus-t06
+thaddeus-a26.p1	thaddeus	0	08:45	ask	Hey Lamp, what does my sister do?	organist	type=week4;ref=thaddeus-t10
+thaddeus-a26.p2	thaddeus	0	08:45	ask	Hey Lamp, what's Ngozi's job?	organist	type=week4;ref=thaddeus-t10
+thaddeus-a26.p3	thaddeus	0	08:45	ask	Hey Lamp, what does Ngozi do at church?	organist	type=week4;ref=thaddeus-t10
+thaddeus-a27.p1	thaddeus	0	08:50	ask	Hey Lamp, did that thing from the auction turn up?	vase	type=vague;ref=thaddeus-t38
+thaddeus-a27.p2	thaddeus	0	08:50	ask	Hey Lamp, how's my auction win?	vase	type=vague;ref=thaddeus-t38
+thaddeus-a27.p3	thaddeus	0	08:50	ask	Hey Lamp, did my big auction buy arrive safely?	vase	type=vague;ref=thaddeus-t38
+thaddeus-a41.p1	thaddeus	0	08:55	ask	Hey Lamp, what do you know about me?	antiques|pharmacy|binoculars	type=overall;ref=thaddeus-t01,thaddeus-t03,thaddeus-t06;judge=Names his antiques shop, his niece Chiamaka studying pharmacy and Cormac's binoculars by every window.
+thaddeus-a41.p2	thaddeus	0	08:55	ask	Hey Lamp, tell me what you've learned about me.	antiques|pharmacy|binoculars	type=overall;ref=thaddeus-t01,thaddeus-t03,thaddeus-t06;judge=Names his antiques shop, his niece Chiamaka studying pharmacy and Cormac's binoculars by every window.
+thaddeus-a41.p3	thaddeus	0	08:55	ask	Hey Lamp, sum me up, what do you know?	antiques|pharmacy|binoculars	type=overall;ref=thaddeus-t01,thaddeus-t03,thaddeus-t06;judge=Names his antiques shop, his niece Chiamaka studying pharmacy and Cormac's binoculars by every window.
+thaddeus-a43.p1	thaddeus	0	09:00	ask	Hey Lamp, when did I run into Achterberg?	Saturday|NOT:yesterday	type=when;ref=thaddeus-w02;at=-7
+thaddeus-a43.p2	thaddeus	0	09:00	ask	Hey Lamp, what day did I see my old tutor?	Saturday|NOT:yesterday	type=when;ref=thaddeus-w02;at=-7
+thaddeus-a43.p3	thaddeus	0	09:00	ask	Hey Lamp, how long ago did I meet the professor?	Saturday|NOT:yesterday	type=when;ref=thaddeus-w02;at=-7
+thaddeus-a44.p1	thaddeus	0	09:05	ask	Hey Lamp, when was my optician check?	Thursday|two|NOT:tomorrow	type=when;ref=thaddeus-w03;at=-2
+thaddeus-a44.p2	thaddeus	0	09:05	ask	Hey Lamp, what day did I have my eyes tested?	Thursday|two|NOT:tomorrow	type=when;ref=thaddeus-w03;at=-2
+thaddeus-a44.p3	thaddeus	0	09:05	ask	Hey Lamp, has my optician visit happened yet?	Thursday|two|NOT:tomorrow	type=when;ref=thaddeus-w03;at=-2
+thaddeus-a47.p1	thaddeus	0	09:10	ask	Hey Lamp, where does Lysander live now?	houseboat	type=long;ref=thaddeus-o03
+thaddeus-a47.p2	thaddeus	0	09:10	ask	Hey Lamp, what did Lysander move onto?	houseboat	type=long;ref=thaddeus-o03
+thaddeus-a47.p3	thaddeus	0	09:10	ask	Hey Lamp, where's Lysander's new home at Wexmoor?	houseboat	type=long;ref=thaddeus-o03
+thaddeus-d01.p1	thaddeus	0	09:30	ask	Hey Lamp, who made the longcase clock from the Vane estate?	Prentice	type=deep;ref=thaddeus-h013
+thaddeus-d01.p2	thaddeus	0	09:30	ask	Hey Lamp, which clockmaker built the Vane longcase?	Prentice	type=deep;ref=thaddeus-h013
+thaddeus-d01.p3	thaddeus	0	09:30	ask	Hey Lamp, whose name is on that longcase clock I restored?	Prentice	type=deep;ref=thaddeus-h013
+thaddeus-d02.p1	thaddeus	0	09:35	ask	Hey Lamp, what little porcelain figures do I collect?	harlequin	type=deep;ref=thaddeus-h020
+thaddeus-d02.p2	thaddeus	0	09:35	ask	Hey Lamp, what's my figurine collection?	harlequin	type=deep;ref=thaddeus-h020
+thaddeus-d02.p3	thaddeus	0	09:35	ask	Hey Lamp, which character do my porcelain figures show?	harlequin	type=deep;ref=thaddeus-h020
+thaddeus-d03.p1	thaddeus	0	09:40	ask	Hey Lamp, what did Lysander teach?	Latin	type=deep;ref=thaddeus-h037
+thaddeus-d03.p2	thaddeus	0	09:40	ask	Hey Lamp, which subject did Lysander teach at the grammar school?	Latin	type=deep;ref=thaddeus-h037
+thaddeus-d03.p3	thaddeus	0	09:40	ask	Hey Lamp, what was Lysander's subject as a teacher?	Latin	type=deep;ref=thaddeus-h037
+thaddeus-d04.p1	thaddeus	0	09:45	ask	Hey Lamp, what does Ngozi's husband do?	beekeeper	type=deep;ref=thaddeus-h066
+thaddeus-d04.p2	thaddeus	0	09:45	ask	Hey Lamp, what's Emeka's line of work?	beekeeper	type=deep;ref=thaddeus-h066
+thaddeus-d04.p3	thaddeus	0	09:45	ask	Hey Lamp, how does Emeka spend his days?	beekeeper	type=deep;ref=thaddeus-h066
+thaddeus-d05.p1	thaddeus	0	09:50	ask	Hey Lamp, which university is Chiamaka at?	Easterbrook	type=deep;ref=thaddeus-h081
+thaddeus-d05.p2	thaddeus	0	09:50	ask	Hey Lamp, where does my niece study?	Easterbrook	type=deep;ref=thaddeus-h081
+thaddeus-d05.p3	thaddeus	0	09:50	ask	Hey Lamp, what's the name of Chiamaka's university?	Easterbrook	type=deep;ref=thaddeus-h081
+thaddeus-d06.p1	thaddeus	0	09:55	ask	Hey Lamp, what do I keep in my waistcoat pocket?	snuffbox	type=deep;ref=thaddeus-h054
+thaddeus-d06.p2	thaddeus	0	09:55	ask	Hey Lamp, what silver thing with a hare do I carry?	snuffbox	type=deep;ref=thaddeus-h054
+thaddeus-d06.p3	thaddeus	0	09:55	ask	Hey Lamp, which little treasure do I carry every day?	snuffbox	type=deep;ref=thaddeus-h054
+thaddeus-d07.p1	thaddeus	0	10:00	ask	Hey Lamp, who's my favourite composer?	Ostrund	type=deep;ref=thaddeus-h042
+thaddeus-d07.p2	thaddeus	0	10:00	ask	Hey Lamp, which composer do I love that nobody knows?	Ostrund	type=deep;ref=thaddeus-h042
+thaddeus-d07.p3	thaddeus	0	10:00	ask	Hey Lamp, what composer did I say I like best?	Ostrund	type=deep;ref=thaddeus-h042
+thaddeus-d08.p1	thaddeus	0	10:05	ask	Hey Lamp, where did I do my apprenticeship?	Coldharbour	type=deep;ref=thaddeus-h060
+thaddeus-d08.p2	thaddeus	0	10:05	ask	Hey Lamp, which town did I learn my trade in?	Coldharbour	type=deep;ref=thaddeus-h060
+thaddeus-d08.p3	thaddeus	0	10:05	ask	Hey Lamp, where did Mr Hale have his workshop?	Coldharbour	type=deep;ref=thaddeus-h060
+thaddeus-d09.p1	thaddeus	0	10:10	ask	Hey Lamp, which clock does Admiral copy?	cuckoo	type=deep;ref=thaddeus-h113
+thaddeus-d09.p2	thaddeus	0	10:10	ask	Hey Lamp, what sound does Admiral imitate that fools guests?	cuckoo	type=deep;ref=thaddeus-h113
+thaddeus-d09.p3	thaddeus	0	10:10	ask	Hey Lamp, what clock in our hall does the parrot mimic?	cuckoo	type=deep;ref=thaddeus-h113
+thaddeus-d10.p1	thaddeus	0	10:15	ask	Hey Lamp, where did my shop door bell come from?	tram	type=deep;ref=thaddeus-h007
+thaddeus-d10.p2	thaddeus	0	10:15	ask	Hey Lamp, what was my shop bell originally on?	tram	type=deep;ref=thaddeus-h007
+thaddeus-d10.p3	thaddeus	0	10:15	ask	Hey Lamp, what's the story of the bell over my door?	tram	type=deep;ref=thaddeus-h007
+thaddeus-d11.p1	thaddeus	0	10:20	ask	Hey Lamp, where does my clock club meet now?	annexe|NOT:Lamplighter	type=deep-changed;ref=thaddeus-hu08
+thaddeus-d11.p2	thaddeus	0	10:20	ask	Hey Lamp, did the clock club move somewhere?	annexe|NOT:Lamplighter	type=deep-changed;ref=thaddeus-hu08
+thaddeus-d11.p3	thaddeus	0	10:20	ask	Hey Lamp, where are clock club nights these days?	annexe|NOT:Lamplighter	type=deep-changed;ref=thaddeus-hu08
+thaddeus-d12.p1	thaddeus	0	10:25	ask	Hey Lamp, who's our window cleaner now?	Pemberton|NOT:Huxley	type=deep-changed;ref=thaddeus-hu06
+thaddeus-d12.p2	thaddeus	0	10:25	ask	Hey Lamp, who does the shop windows these days?	Pemberton|NOT:Huxley	type=deep-changed;ref=thaddeus-hu06
+thaddeus-d12.p3	thaddeus	0	10:25	ask	Hey Lamp, did we get a new window cleaner?	Pemberton|NOT:Huxley	type=deep-changed;ref=thaddeus-hu06
+thaddeus-d13.p1	thaddeus	0	10:30	ask	Hey Lamp, which language am I learning now?	German|NOT:Italian	type=deep-changed;ref=thaddeus-hu05
+thaddeus-d13.p2	thaddeus	0	10:30	ask	Hey Lamp, did I switch my language lessons?	German|NOT:Italian	type=deep-changed;ref=thaddeus-hu05
+thaddeus-d13.p3	thaddeus	0	10:30	ask	Hey Lamp, what language do my lessons cover these days?	German|NOT:Italian	type=deep-changed;ref=thaddeus-hu05
+thaddeus-d14.p1	thaddeus	0	10:35	ask	Hey Lamp, when did I open my shop?	April	type=deep-when;ref=thaddeus-h004
+thaddeus-d14.p2	thaddeus	0	10:35	ask	Hey Lamp, which month did the shop first open?	April	type=deep-when;ref=thaddeus-h004
+thaddeus-d14.p3	thaddeus	0	10:35	ask	Hey Lamp, what time of year is my shop's anniversary?	April	type=deep-when;ref=thaddeus-h004
+thaddeus-d15.p1	thaddeus	0	10:40	ask	Hey Lamp, when is the big porcelain sale at Saltmarsh?	Whitsun	type=deep-when;ref=thaddeus-h025
+thaddeus-d15.p2	thaddeus	0	10:40	ask	Hey Lamp, what time of year is the Saltmarsh porcelain sale?	Whitsun	type=deep-when;ref=thaddeus-h025
+thaddeus-d15.p3	thaddeus	0	10:40	ask	Hey Lamp, when do the auction rooms sell porcelain?	Whitsun	type=deep-when;ref=thaddeus-h025
+thaddeus-d16.p1	thaddeus	0	10:45	ask	Hey Lamp, when is the Tallow Row street fair?	September	type=deep-when;ref=thaddeus-h105
+thaddeus-d16.p2	thaddeus	0	10:45	ask	Hey Lamp, which month is our street fair?	September	type=deep-when;ref=thaddeus-h105
+thaddeus-d16.p3	thaddeus	0	10:45	ask	Hey Lamp, when do I take a stall on Tallow Row?	September	type=deep-when;ref=thaddeus-h105
+thaddeus-d17.p1	thaddeus	0	10:50	ask	Hey Lamp, who is Perpetua?	harpist	type=deep-who;ref=thaddeus-h003
+thaddeus-d17.p2	thaddeus	0	10:50	ask	Hey Lamp, what did Perpetua do before the shop?	harpist	type=deep-who;ref=thaddeus-h003
+thaddeus-d17.p3	thaddeus	0	10:50	ask	Hey Lamp, tell me about Perpetua.	harpist	type=deep-who;ref=thaddeus-h003
+thaddeus-d18.p1	thaddeus	0	10:55	ask	Hey Lamp, who is Mr Gilbey?	auctioneer	type=deep-who;ref=thaddeus-h023
+thaddeus-d18.p2	thaddeus	0	10:55	ask	Hey Lamp, what does Mr Gilbey do?	auctioneer	type=deep-who;ref=thaddeus-h023
+thaddeus-d18.p3	thaddeus	0	10:55	ask	Hey Lamp, tell me about Mr Gilbey.	auctioneer	type=deep-who;ref=thaddeus-h023
+thaddeus-d19.p1	thaddeus	0	11:00	ask	Hey Lamp, what did Cormac buy for the bird hide?	telescope	type=deep-cross;ref=cormac-h164
+thaddeus-d19.p2	thaddeus	0	11:00	ask	Hey Lamp, what second hand thing did Cormac get for watching birds?	telescope	type=deep-cross;ref=cormac-h164
+thaddeus-d19.p3	thaddeus	0	11:00	ask	Hey Lamp, what did Cormac buy that Lorcan keeps borrowing?	telescope	type=deep-cross;ref=cormac-h164
+thaddeus-d20.p1	thaddeus	0	11:05	ask	Hey Lamp, who taught Cormac the fiddle as a boy?	Mulqueen	type=deep-cross;ref=cormac-h030
+thaddeus-d20.p2	thaddeus	0	11:05	ask	Hey Lamp, what was Cormac's first fiddle teacher called?	Mulqueen	type=deep-cross;ref=cormac-h030
+thaddeus-d20.p3	thaddeus	0	11:05	ask	Hey Lamp, who was the strict lady who taught Cormac?	Mulqueen	type=deep-cross;ref=cormac-h030

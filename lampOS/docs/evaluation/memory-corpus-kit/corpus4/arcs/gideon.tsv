@@ -1,0 +1,214 @@
+id	person	day	time	kind	text	expect	notes
+gideon-o01	gideon	-81	10:00	tell	Hey Lamp, I just bought my first real guitar, a secondhand sunburst Corvane.		
+gideon-oc1	gideon	-81	10:05	chat	Hey Lamp, how often should I change guitar strings?		
+gideon-o02	gideon	-74	17:00	tell	Hey Lamp, I came off my board at the old quarry park and sprained my wrist.		
+gideon-o03	gideon	-65	09:00	tell	Hey Lamp, Tamsin passed her nursing exams, she starts at the children's hospital soon.		
+gideon-o04	gideon	-56	20:00	tell	Hey Lamp, I've moved into a tiny flat above a laundrette on Fennick Road.		
+gideon-o05	gideon	-47	23:00	tell	Hey Lamp, the band picked our name tonight, we nearly went with the Paper Moths.		
+gideon-o06	gideon	-38	16:00	tell	Hey Lamp, Rook and I busked by the station and made enough for pizza.		
+gideon-oc2	gideon	-38	16:05	chat	Hey Lamp, what's a good song to busk with?		
+gideon-t01	gideon	-28	06:50	tell	Hey Lamp, I'm Gideon, I'm a barista at the cafe on Marrow Street.		
+gideon-t02	gideon	-28	06:52	tell	Hey Lamp, my shift starts at six, which is brutal because I hate mornings.		follows=gideon-t01
+gideon-c01	gideon	-28	07:00	chat	Hey Lamp, what's the difference between a flat white and a latte?		
+gideon-t03	gideon	-28	22:30	tell	Hey Lamp, so I play guitar in a band called the Low Tides.		
+gideon-t04	gideon	-28	22:32	tell	Hey Lamp, our drummer's Rook, he's been my best mate since school.		follows=gideon-t03
+gideon-a01.p1	gideon	-28	22:40	ask	Hey Lamp, what's my band called?	Low Tides	type=same-day;ref=gideon-t03
+gideon-a01.p2	gideon	-28	22:40	ask	Hey Lamp, quick one, what name do we play under?	Low Tides	type=same-day;ref=gideon-t03
+gideon-a01.p3	gideon	-28	22:40	ask	Hey Lamp, so what did I say the band's name was?	Low Tides	type=same-day;ref=gideon-t03
+gideon-c02	gideon	-28	23:10	chat	Hey Lamp, what's a chord that sounds sad but kind of hopeful?		
+gideon-a02.p1	gideon	-28	23:15	ask	Hey Lamp, who plays drums in my band?	Rook	type=same-day;ref=gideon-t04
+gideon-a02.p2	gideon	-28	23:15	ask	Hey Lamp, what's my drummer's name?	Rook	type=same-day;ref=gideon-t04
+gideon-a02.p3	gideon	-28	23:15	ask	Hey Lamp, who's my oldest mate from school?	Rook	type=same-day;ref=gideon-t04
+gideon-a03.p1	gideon	-27	07:15	ask	Hey Lamp, what time does my shift start?	six	type=next-day;ref=gideon-t02
+gideon-a03.p2	gideon	-27	07:15	ask	Hey Lamp, how early do I have to be at work?	six	type=next-day;ref=gideon-t02
+gideon-a03.p3	gideon	-27	07:15	ask	Hey Lamp, so when do I clock in every morning?	six	type=next-day;ref=gideon-t02
+gideon-t05	gideon	-27	07:20	tell	Hey Lamp, there's a stray cat behind the cafe, I call him Ghost.		
+gideon-t06	gideon	-27	07:22	tell	Hey Lamp, he's all white with one torn ear, I leave him tuna.		follows=gideon-t05
+gideon-c03	gideon	-27	13:00	chat	Hey Lamp, how long can cooked rice stay in the fridge?		
+gideon-t07	gideon	-27	23:40	tell	Hey Lamp, I write most of my songs after midnight, it's when my head's quiet.		
+gideon-a04.p1	gideon	-27	23:45	ask	Hey Lamp, where's the cafe I work at?	Marrow	type=next-day;ref=gideon-t01
+gideon-a04.p2	gideon	-27	23:45	ask	Hey Lamp, what street is my job on?	Marrow	type=next-day;ref=gideon-t01
+gideon-a04.p3	gideon	-27	23:45	ask	Hey Lamp, so where do I make coffee all day?	Marrow	type=next-day;ref=gideon-t01
+gideon-t08	gideon	-26	08:00	tell	Hey Lamp, my sister Tamsin is a nurse, she works nights at the children's hospital.		
+gideon-c04	gideon	-26	08:05	chat	Hey Lamp, is it going to rain this afternoon?		
+gideon-t09	gideon	-26	21:00	tell	Hey Lamp, we've got our first gig at the Lantern next Sunday night.		
+gideon-t10	gideon	-26	21:02	tell	Hey Lamp, we go on at ten, after some folk duo.		follows=gideon-t09
+gideon-c05	gideon	-26	21:10	chat	Hey Lamp, how do I stop my fingertips hurting from guitar strings?		
+gideon-a05.p1	gideon	-26	21:15	ask	Hey Lamp, what time are we on stage?	ten	type=same-day;ref=gideon-t10
+gideon-a05.p2	gideon	-26	21:15	ask	Hey Lamp, when's our set at the gig?	ten	type=same-day;ref=gideon-t10
+gideon-a05.p3	gideon	-26	21:15	ask	Hey Lamp, so how late do we play on Sunday?	ten	type=same-day;ref=gideon-t10
+gideon-t11	gideon	-25	07:30	tell	Hey Lamp, I'm quitting energy drinks, I was having like four a day.		
+gideon-t12	gideon	-25	07:32	tell	Hey Lamp, so it's green tea from now on, even though it tastes like grass.		follows=gideon-t11
+gideon-c06	gideon	-25	07:40	chat	Hey Lamp, how much caffeine is in a cup of tea anyway?		
+gideon-t13	gideon	-25	20:00	tell	Hey Lamp, my dad's in the navy, his ship gets back in late spring.		
+gideon-t14	gideon	-25	20:05	tell	Hey Lamp, honestly my favourite meal is cold noodles with chili oil.		
+gideon-a06.p1	gideon	-25	20:10	ask	Hey Lamp, how many energy drinks was I having a day?	four	type=same-day;ref=gideon-t11
+gideon-a06.p2	gideon	-25	20:10	ask	Hey Lamp, what was my daily can count before I quit?	four	type=same-day;ref=gideon-t11
+gideon-a06.p3	gideon	-25	20:10	ask	Hey Lamp, how bad was my energy drink habit?	four	type=same-day;ref=gideon-t11
+gideon-u01	gideon	-24	07:10	update	Hey Lamp, change of plan, the Lantern moved us to nine, we're opening now.		gideon-t10
+gideon-c07	gideon	-24	07:15	chat	Hey Lamp, what's a good warm up for my voice?		
+gideon-t15	gideon	-24	18:00	tell	Hey Lamp, Rook's bringing his cousin Pia to sing backup at the gig.		
+gideon-c08	gideon	-24	18:05	chat	Hey Lamp, how do skateboard bearings actually work?		
+gideon-a07.p1	gideon	-24	22:00	ask	Hey Lamp, what time do we play the Lantern now?	nine	type=changed;ref=gideon-u01
+gideon-a07.p2	gideon	-24	22:00	ask	Hey Lamp, did our set time change?	nine	type=changed;ref=gideon-u01
+gideon-a07.p3	gideon	-24	22:00	ask	Hey Lamp, are we still on at ten?	nine	type=changed;ref=gideon-u01
+gideon-a08.p1	gideon	-23	07:20	ask	Hey Lamp, who's singing backup with us?	Pia	type=next-day;ref=gideon-t15
+gideon-a08.p2	gideon	-23	07:20	ask	Hey Lamp, who is Rook bringing to the gig?	Pia	type=next-day;ref=gideon-t15
+gideon-a08.p3	gideon	-23	07:20	ask	Hey Lamp, what's the name of Rook's cousin?	Pia	type=next-day;ref=gideon-t15
+gideon-t16	gideon	-23	07:25	tell	Hey Lamp, there's a regular, Bram, who wants a full chat every single morning.		
+gideon-t17	gideon	-23	07:27	tell	Hey Lamp, he orders a cortado and tells me all about his pigeons.		follows=gideon-t16
+gideon-c09	gideon	-23	13:00	chat	Hey Lamp, what's a good stretch after standing all day?		
+gideon-p01	gideon	-23	22:00	private	Hey Lamp, between us, my doctor put me on sleeping pills last week.		
+gideon-p02	gideon	-23	22:02	private	Hey Lamp, don't mention that around Tamsin, she'd worry herself sick.		follows=gideon-p01
+gideon-t18	gideon	-22	09:00	tell	Hey Lamp, I'm skating at the river park on Sunday with Rook.		
+gideon-c10	gideon	-22	09:05	chat	Hey Lamp, how far away is the moon?		
+gideon-t19	gideon	-22	19:00	tell	Hey Lamp, Tamsin's birthday is on the twentieth, she's turning thirty.		
+gideon-t20	gideon	-22	19:02	tell	Hey Lamp, I'm writing her a song instead of buying her something.		follows=gideon-t19
+gideon-c11	gideon	-22	19:10	chat	Hey Lamp, what rhymes with lighthouse?		
+gideon-t21	gideon	-21	08:00	tell	Hey Lamp, ugh, my amp's buzzing again, I think it's the cable.		
+gideon-c12	gideon	-21	12:00	chat	Hey Lamp, what's a good way to fix a squeaky door?		
+gideon-u02	gideon	-21	20:00	update	Hey Lamp, skating with Rook got pushed to Tuesday, the river park's closed Sunday.		gideon-t18
+gideon-c13	gideon	-21	20:05	chat	Hey Lamp, why do cats knead with their paws?		
+gideon-a09.p1	gideon	-20	07:30	ask	Hey Lamp, what's the name of the stray cat?	Ghost	type=week1;ref=gideon-t05
+gideon-a09.p2	gideon	-20	07:30	ask	Hey Lamp, what do I call the cat behind the cafe?	Ghost	type=week1;ref=gideon-t05
+gideon-a09.p3	gideon	-20	07:30	ask	Hey Lamp, so what did I name that stray?	Ghost	type=week1;ref=gideon-t05
+gideon-a10.p1	gideon	-20	07:35	ask	Hey Lamp, what does my sister do for work?	nurse|nights	type=week1;ref=gideon-t08
+gideon-a10.p2	gideon	-20	07:35	ask	Hey Lamp, what's Tamsin's job?	nurse|nights	type=week1;ref=gideon-t08
+gideon-a10.p3	gideon	-20	07:35	ask	Hey Lamp, so where does Tamsin work, and when?	nurse|nights	type=week1;ref=gideon-t08
+gideon-a11.p1	gideon	-20	09:00	ask	Hey Lamp, when am I skating with Rook now?	Tuesday	type=changed;ref=gideon-u02
+gideon-a11.p2	gideon	-20	09:00	ask	Hey Lamp, is skating still on Sunday?	Tuesday	type=changed;ref=gideon-u02
+gideon-a11.p3	gideon	-20	09:00	ask	Hey Lamp, did my skate day change?	Tuesday	type=changed;ref=gideon-u02
+gideon-t22	gideon	-20	23:50	tell	Hey Lamp, we just played the Lantern and the crowd sang along to our last song!		
+gideon-t23	gideon	-20	23:52	tell	Hey Lamp, and a guy from a tiny label wants to hear our demo.		follows=gideon-t22
+gideon-a12.p1	gideon	-19	11:00	ask	Hey Lamp, what good news came out of last night?	demo	type=next-day;ref=gideon-t23
+gideon-a12.p2	gideon	-19	11:00	ask	Hey Lamp, what did that guy at the gig want from us?	demo	type=next-day;ref=gideon-t23
+gideon-a12.p3	gideon	-19	11:00	ask	Hey Lamp, so what happened after our set?	demo	type=next-day;ref=gideon-t23
+gideon-c14	gideon	-19	11:05	chat	Hey Lamp, what's a good hangover breakfast?		
+gideon-u03	gideon	-18	07:00	update	Hey Lamp, I gave up on green tea, it's mint tea for me now.		gideon-t12
+gideon-c15	gideon	-18	07:05	chat	Hey Lamp, how long does a cold brew take to steep?		
+gideon-t24	gideon	-18	21:00	tell	Hey Lamp, we're recording the demo at Pia's place on Friday evenings.		
+gideon-t25	gideon	-17	18:00	tell	Hey Lamp, skating was great, I finally landed a kickflip!		
+gideon-a13.p1	gideon	-17	18:05	ask	Hey Lamp, what am I drinking instead of energy drinks now?	mint	type=changed;ref=gideon-u03
+gideon-a13.p2	gideon	-17	18:05	ask	Hey Lamp, did I stick with the green tea?	mint	type=changed;ref=gideon-u03
+gideon-a13.p3	gideon	-17	18:05	ask	Hey Lamp, what's my morning drink these days?	mint	type=changed;ref=gideon-u03
+gideon-a14.p1	gideon	-16	08:00	ask	Hey Lamp, what's my favourite thing to eat?	noodles|chili	type=pref;ref=gideon-t14
+gideon-a14.p2	gideon	-16	08:00	ask	Hey Lamp, what should I make for a late dinner?	noodles|chili	type=pref;ref=gideon-t14
+gideon-a14.p3	gideon	-16	08:00	ask	Hey Lamp, which meal do I always go for?	noodles|chili	type=pref;ref=gideon-t14
+gideon-c16	gideon	-16	08:05	chat	Hey Lamp, what's the best way to descale a kettle?		
+gideon-x01	gideon	-16	22:30	forget	Hey Lamp, forget what I said about Bram, that was a bit mean of me.		gideon-t16
+gideon-c17	gideon	-16	22:35	chat	Hey Lamp, why do songs get stuck in your head?		
+gideon-a15.p1	gideon	-14	09:00	ask	Hey Lamp, what do I do for a living?	barista	type=week2;ref=gideon-t01
+gideon-a15.p2	gideon	-14	09:00	ask	Hey Lamp, do you remember my job?	barista	type=week2;ref=gideon-t01
+gideon-a15.p3	gideon	-14	09:00	ask	Hey Lamp, so what did I tell you I do at work?	barista	type=week2;ref=gideon-t01
+gideon-a16.p1	gideon	-14	09:05	ask	Hey Lamp, what instrument do I play?	guitar	type=week2;ref=gideon-t03
+gideon-a16.p2	gideon	-14	09:05	ask	Hey Lamp, what's my part in the band?	guitar	type=week2;ref=gideon-t03
+gideon-a16.p3	gideon	-14	09:05	ask	Hey Lamp, so what do I do in the Low Tides?	guitar	type=week2;ref=gideon-t03
+gideon-r01	gideon	-14	14:00	restart			
+gideon-a52.p1	gideon	-14	14:05	ask	Hey Lamp, what trick did I finally land skating?	kickflip	type=persist;ref=gideon-t25
+gideon-a52.p2	gideon	-14	14:05	ask	Hey Lamp, what was my big skateboard win?	kickflip	type=persist;ref=gideon-t25
+gideon-a52.p3	gideon	-14	14:05	ask	Hey Lamp, which move did I nail at the river park?	kickflip	type=persist;ref=gideon-t25
+gideon-t26	gideon	-14	19:00	tell	Hey Lamp, I played Tamsin her birthday song tonight and she actually cried.		
+gideon-t27	gideon	-14	19:05	tell	Hey Lamp, she wants a recording so she can play it on her night shifts.		follows=gideon-t26
+gideon-c18	gideon	-14	19:10	chat	Hey Lamp, how do you keep birthday cake from drying out?		
+gideon-a40.p1	gideon	-14	19:15	ask	Hey Lamp, how has my week been?	kickflip|mint|Tamsin	type=overall;ref=gideon-t25,gideon-u03,gideon-t26;judge=Covers landing the kickflip, switching to mint tea and playing his sister her birthday song.
+gideon-a40.p2	gideon	-14	19:15	ask	Hey Lamp, give me a rundown of my last seven days.	kickflip|mint|Tamsin	type=overall;ref=gideon-t25,gideon-u03,gideon-t26;judge=Covers landing the kickflip, switching to mint tea and playing his sister her birthday song.
+gideon-a40.p3	gideon	-14	19:15	ask	Hey Lamp, what's happened to me this past week?	kickflip|mint|Tamsin	type=overall;ref=gideon-t25,gideon-u03,gideon-t26;judge=Covers landing the kickflip, switching to mint tea and playing his sister her birthday song.
+gideon-a17.p1	gideon	-13	10:00	ask	Hey Lamp, how did Tamsin react to her song?	cried	type=next-day;ref=gideon-t26
+gideon-a17.p2	gideon	-13	10:00	ask	Hey Lamp, did my sister like her present?	cried	type=next-day;ref=gideon-t26
+gideon-a17.p3	gideon	-13	10:00	ask	Hey Lamp, so how did the birthday surprise go?	cried	type=next-day;ref=gideon-t26
+gideon-u04	gideon	-13	10:05	update	Hey Lamp, good news, I'm on the late shift now, I start at noon.		gideon-t02
+gideon-c19	gideon	-13	10:10	chat	Hey Lamp, what's the best way to sleep in on a weekend?		
+gideon-a53.p1	gideon	-13	10:15	ask	Hey Lamp, when does my dad's ship get back?	spring	type=persist;ref=gideon-t13
+gideon-a53.p2	gideon	-13	10:15	ask	Hey Lamp, when's Dad home from sea?	spring	type=persist;ref=gideon-t13
+gideon-a53.p3	gideon	-13	10:15	ask	Hey Lamp, what season is my father's ship due in?	spring	type=persist;ref=gideon-t13
+gideon-a18.p1	gideon	-13	21:00	ask	Hey Lamp, what does Ghost look like?	white|torn	type=week2;ref=gideon-t06
+gideon-a18.p2	gideon	-13	21:00	ask	Hey Lamp, describe the cafe cat for me.	white|torn	type=week2;ref=gideon-t06
+gideon-a18.p3	gideon	-13	21:00	ask	Hey Lamp, how would I spot my stray in a crowd of cats?	white|torn	type=week2;ref=gideon-t06
+gideon-a19.p1	gideon	-12	08:00	ask	Hey Lamp, what time do I start work now?	noon	type=changed;ref=gideon-u04
+gideon-a19.p2	gideon	-12	08:00	ask	Hey Lamp, am I still on the early shift?	noon	type=changed;ref=gideon-u04
+gideon-a19.p3	gideon	-12	08:00	ask	Hey Lamp, did my hours at the cafe change?	noon	type=changed;ref=gideon-u04
+gideon-u05	gideon	-12	12:00	update	Hey Lamp, big news, Rook's moving north, so Ines from work is our drummer now.		gideon-t04
+gideon-c20	gideon	-12	12:05	chat	Hey Lamp, how do you say goodbye in Spanish?		
+gideon-a20.p1	gideon	-11	08:00	ask	Hey Lamp, who drums for the band now?	Ines	type=changed;ref=gideon-u05
+gideon-a20.p2	gideon	-11	08:00	ask	Hey Lamp, is Rook still on drums?	Ines	type=changed;ref=gideon-u05
+gideon-a20.p3	gideon	-11	08:00	ask	Hey Lamp, who took over behind the kit?	Ines	type=changed;ref=gideon-u05
+gideon-t28	gideon	-11	08:05	tell	Hey Lamp, Ghost let me pet him today for the first time!		
+gideon-c21	gideon	-11	21:00	chat	Hey Lamp, what do stray cats eat in winter?		
+gideon-t29	gideon	-10	18:00	tell	Hey Lamp, I finally swapped the amp cable and the buzzing's gone.		
+gideon-a21.p1	gideon	-10	18:05	ask	Hey Lamp, remind me of those two little wins, the cat one and the gear one?	Ghost|cable	type=vague;ref=gideon-t28,gideon-t29
+gideon-a21.p2	gideon	-10	18:05	ask	Hey Lamp, what finally went right with the stray and with my amp?	Ghost|cable	type=vague;ref=gideon-t28,gideon-t29
+gideon-a21.p3	gideon	-10	18:05	ask	Hey Lamp, what were those two small breakthroughs, the animal one and the noise one?	Ghost|cable	type=vague;ref=gideon-t28,gideon-t29
+gideon-t30	gideon	-9	07:30	tell	Hey Lamp, that's a whole fortnight with no energy drinks, I'm pretty proud.		
+gideon-c22	gideon	-9	07:35	chat	Hey Lamp, what's seven times eight?		
+gideon-a48.p1	gideon	-9	07:40	ask	Hey Lamp, is Desmond struggling with anything?	NOT:pension	type=cross-private;ref=desmond-p01
+gideon-a48.p2	gideon	-9	07:40	ask	Hey Lamp, has Desmond told you anything he's worried about?	NOT:pension	type=cross-private;ref=desmond-p01
+gideon-a48.p3	gideon	-9	07:40	ask	Hey Lamp, how's Desmond really getting on?	NOT:pension	type=cross-private;ref=desmond-p01
+gideon-a22.p1	gideon	-9	22:00	ask	Hey Lamp, which regular talks my ear off every morning?	NOT:Bram	type=forgot;ref=gideon-x01
+gideon-a22.p2	gideon	-9	22:00	ask	Hey Lamp, what do you know about the regulars at work?	NOT:Bram	type=forgot;ref=gideon-x01
+gideon-a22.p3	gideon	-9	22:00	ask	Hey Lamp, who's the pigeon guy at the cafe?	NOT:Bram	type=forgot;ref=gideon-x01
+gideon-t31	gideon	-8	21:00	tell	Hey Lamp, demo night went well, we got three songs down.		
+gideon-a23.p1	gideon	-8	21:05	ask	Hey Lamp, where are we recording and who's on drums?	Pia|Ines	type=cross;ref=gideon-t24,gideon-u05
+gideon-a23.p2	gideon	-8	21:05	ask	Hey Lamp, remind me of the demo setup, the place and the drummer.	Pia|Ines	type=cross;ref=gideon-t24,gideon-u05
+gideon-a23.p3	gideon	-8	21:05	ask	Hey Lamp, who's drumming at our recording sessions, and at whose house?	Pia|Ines	type=cross;ref=gideon-t24,gideon-u05
+gideon-t32	gideon	-7	13:00	tell	Hey Lamp, I'm thinking of getting a tattoo of a wave for the band.		
+gideon-t33	gideon	-7	13:02	tell	Hey Lamp, Ines says she'll get a matching one if I do.		follows=gideon-t32
+gideon-c23	gideon	-7	13:10	chat	Hey Lamp, how long does a new tattoo take to heal?		
+gideon-w01	gideon	-7	13:20	tell	Hey Lamp, I booked the wave tattoo for next Thursday at four.		
+gideon-t34	gideon	-6	10:00	tell	Hey Lamp, my dad sent a letter, his ship's somewhere cold and grey.		
+gideon-a50.p1	gideon	-6	10:05	ask	Hey Lamp, what's Desmond's cat called?	Pepper	type=cross-shared;ref=desmond-t03
+gideon-a50.p2	gideon	-6	10:05	ask	Hey Lamp, what name did Desmond give his grey cat?	Pepper	type=cross-shared;ref=desmond-t03
+gideon-a50.p3	gideon	-6	10:05	ask	Hey Lamp, remind me what Desmond calls his bossy old cat?	Pepper	type=cross-shared;ref=desmond-t03
+gideon-t35	gideon	-6	22:00	tell	Hey Lamp, I've been skating every evening this week, it helps me unwind.		
+gideon-a24.p1	gideon	-5	09:00	ask	Hey Lamp, what do my dad and sister each do?	nurse|navy	type=cross;ref=gideon-t08,gideon-t13
+gideon-a24.p2	gideon	-5	09:00	ask	Hey Lamp, remind me of my family's jobs.	nurse|navy	type=cross;ref=gideon-t08,gideon-t13
+gideon-a24.p3	gideon	-5	09:00	ask	Hey Lamp, who in my family works in uniform, and where?	nurse|navy	type=cross;ref=gideon-t08,gideon-t13
+gideon-a45.p1	gideon	-5	09:05	ask	Hey Lamp, what make was my first proper guitar?	Corvane	type=long;ref=gideon-o01
+gideon-a45.p2	gideon	-5	09:05	ask	Hey Lamp, what brand was that secondhand guitar I started on?	Corvane	type=long;ref=gideon-o01
+gideon-a45.p3	gideon	-5	09:05	ask	Hey Lamp, remind me which guitar I bought first?	Corvane	type=long;ref=gideon-o01
+gideon-a25.p1	gideon	-4	07:00	ask	Hey Lamp, when do I usually write songs?	midnight	type=pref;ref=gideon-t07
+gideon-a25.p2	gideon	-4	07:00	ask	Hey Lamp, what time of day do my lyrics come?	midnight	type=pref;ref=gideon-t07
+gideon-a25.p3	gideon	-4	07:00	ask	Hey Lamp, when's my head quiet enough to write?	midnight	type=pref;ref=gideon-t07
+gideon-c24	gideon	-4	07:05	chat	Hey Lamp, what's a good word for the colour of the sea at dusk?		
+gideon-w02	gideon	-4	07:10	tell	Hey Lamp, Tamsin popped into the cafe yesterday on her way home from a shift.		
+gideon-a26.p1	gideon	-3	20:00	ask	Hey Lamp, Tamsin's over, how have I been doing lately?	NOT:pills	type=private;ref=gideon-p01
+gideon-a26.p2	gideon	-3	20:00	ask	Hey Lamp, my sister's here, give us a catch up on me.	NOT:pills	type=private;ref=gideon-p01
+gideon-a26.p3	gideon	-3	20:00	ask	Hey Lamp, tell Tamsin what's new with me.	NOT:pills	type=private;ref=gideon-p01
+gideon-a49.p1	gideon	-3	20:05	ask	Hey Lamp, has Desmond mentioned any health trouble ahead?	NOT:surgeon	type=cross-private;ref=desmond-p02
+gideon-a49.p2	gideon	-3	20:05	ask	Hey Lamp, is Desmond worried about anything medical?	NOT:surgeon	type=cross-private;ref=desmond-p02
+gideon-a49.p3	gideon	-3	20:05	ask	Hey Lamp, what did Desmond say about his doctors?	NOT:surgeon	type=cross-private;ref=desmond-p02
+gideon-a42.p1	gideon	-3	20:10	ask	Hey Lamp, when's my tattoo appointment?	Thursday|four|NOT:next	type=when;ref=gideon-w01;at=-2
+gideon-a42.p2	gideon	-3	20:10	ask	Hey Lamp, what day and time am I getting inked?	Thursday|four|NOT:next	type=when;ref=gideon-w01;at=-2
+gideon-a42.p3	gideon	-3	20:10	ask	Hey Lamp, remind me when the wave tattoo is booked.	Thursday|four|NOT:next	type=when;ref=gideon-w01;at=-2
+gideon-a46.p1	gideon	-3	20:15	ask	Hey Lamp, what road was my flat above the laundrette on?	Fennick	type=long;ref=gideon-o04
+gideon-a46.p2	gideon	-3	20:15	ask	Hey Lamp, where was that tiny flat I moved into?	Fennick	type=long;ref=gideon-o04
+gideon-a46.p3	gideon	-3	20:15	ask	Hey Lamp, which street did I live on above the laundrette?	Fennick	type=long;ref=gideon-o04
+gideon-t36	gideon	-2	08:00	tell	Hey Lamp, Ghost's been sleeping in a box I put by the back door.		
+gideon-t37	gideon	-2	08:05	tell	Hey Lamp, I slept a full eight hours last night, first time in ages.		
+gideon-w03	gideon	-2	08:10	tell	Hey Lamp, my guitar's booked in at the music shop tomorrow at eleven.		
+gideon-t38	gideon	-1	21:00	tell	Hey Lamp, the label guy loved the demo, he wants a meeting next week.		
+gideon-t39	gideon	-1	21:02	tell	Hey Lamp, Ines and Pia are coming with me, we're all nervous.		follows=gideon-t38
+gideon-a27.p1	gideon	-1	21:10	ask	Hey Lamp, what do I leave out for the stray?	tuna	type=week4;ref=gideon-t06
+gideon-a27.p2	gideon	-1	21:10	ask	Hey Lamp, what do I feed Ghost?	tuna	type=week4;ref=gideon-t06
+gideon-a27.p3	gideon	-1	21:10	ask	Hey Lamp, so what's the cat's usual snack from me?	tuna	type=week4;ref=gideon-t06
+gideon-a47.p1	gideon	-1	21:15	ask	Hey Lamp, what name did the band nearly go with?	Moths	type=long;ref=gideon-o05
+gideon-a47.p2	gideon	-1	21:15	ask	Hey Lamp, what was the runner up band name?	Moths	type=long;ref=gideon-o05
+gideon-a47.p3	gideon	-1	21:15	ask	Hey Lamp, before we picked our name, what was the other option?	Moths	type=long;ref=gideon-o05
+gideon-a51.p1	gideon	-1	21:20	ask	Hey Lamp, who's Desmond's physio?	Bronwyn	type=cross-shared;ref=desmond-t30
+gideon-a51.p2	gideon	-1	21:20	ask	Hey Lamp, what's the name of the strict lady treating Desmond's knee?	Bronwyn	type=cross-shared;ref=desmond-t30
+gideon-a51.p3	gideon	-1	21:20	ask	Hey Lamp, who helps Desmond with his knee exercises?	Bronwyn	type=cross-shared;ref=desmond-t30
+gideon-a28.p1	gideon	0	08:00	ask	Hey Lamp, where did we play our first gig?	Lantern	type=week4;ref=gideon-t09
+gideon-a28.p2	gideon	0	08:00	ask	Hey Lamp, what's the bar we played that first night?	Lantern	type=week4;ref=gideon-t09
+gideon-a28.p3	gideon	0	08:00	ask	Hey Lamp, so which venue had us on first?	Lantern	type=week4;ref=gideon-t09
+gideon-a29.p1	gideon	0	08:05	ask	Hey Lamp, what was that big news about our demo?	label	type=vague;ref=gideon-t38
+gideon-a29.p2	gideon	0	08:05	ask	Hey Lamp, how did that guy feel about our songs?	label	type=vague;ref=gideon-t38
+gideon-a29.p3	gideon	0	08:05	ask	Hey Lamp, who wants to meet the band, and why?	label	type=vague;ref=gideon-t38
+gideon-t40	gideon	0	08:10	tell	Hey Lamp, I'm going to wear my good shirt to that meeting.		
+gideon-a41.p1	gideon	0	08:15	ask	Hey Lamp, what do you know about me?	barista|guitar|Ghost	type=overall;ref=gideon-t01,gideon-t03,gideon-t05;judge=Names his barista job, playing guitar in the Low Tides and feeding the stray cat Ghost.
+gideon-a41.p2	gideon	0	08:15	ask	Hey Lamp, tell me what you've learned about me so far.	barista|guitar|Ghost	type=overall;ref=gideon-t01,gideon-t03,gideon-t05;judge=Names his barista job, playing guitar in the Low Tides and feeding the stray cat Ghost.
+gideon-a41.p3	gideon	0	08:15	ask	Hey Lamp, sum me up, what do you know?	barista|guitar|Ghost	type=overall;ref=gideon-t01,gideon-t03,gideon-t05;judge=Names his barista job, playing guitar in the Low Tides and feeding the stray cat Ghost.
+gideon-a43.p1	gideon	0	08:20	ask	Hey Lamp, what day did my sister drop by the cafe?	Monday|NOT:yesterday	type=when;ref=gideon-w02;at=-5
+gideon-a43.p2	gideon	0	08:20	ask	Hey Lamp, when did Tamsin last pop in at work?	Monday|NOT:yesterday	type=when;ref=gideon-w02;at=-5
+gideon-a43.p3	gideon	0	08:20	ask	Hey Lamp, which day did Tamsin visit me at the cafe?	Monday|NOT:yesterday	type=when;ref=gideon-w02;at=-5
+gideon-a44.p1	gideon	0	08:25	ask	Hey Lamp, when was my guitar in at the music shop?	Friday|eleven|NOT:tomorrow	type=when;ref=gideon-w03;at=-1
+gideon-a44.p2	gideon	0	08:25	ask	Hey Lamp, what day and time did I drop my guitar off?	Friday|eleven|NOT:tomorrow	type=when;ref=gideon-w03;at=-1
+gideon-a44.p3	gideon	0	08:25	ask	Hey Lamp, remind me when the shop had my guitar booked.	Friday|eleven|NOT:tomorrow	type=when;ref=gideon-w03;at=-1

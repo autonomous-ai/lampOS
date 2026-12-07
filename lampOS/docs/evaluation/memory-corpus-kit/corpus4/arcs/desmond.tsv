@@ -1,0 +1,216 @@
+id	person	day	time	kind	text	expect	notes
+desmond-o01	desmond	-83	15:00	tell	Hey Lamp, I took the old steam train up to Glenmora for the day, grand views.		
+desmond-oc1	desmond	-83	15:05	chat	Hey Lamp, when were steam trains first built?		
+desmond-o02	desmond	-74	10:00	tell	Hey Lamp, I won second prize for my marrows at the harvest show today.		
+desmond-o03	desmond	-63	19:00	tell	Hey Lamp, the chimney sweep came today and found an old jackdaw nest up there.		
+desmond-o04	desmond	-55	11:00	tell	Hey Lamp, home from Saint Aldric's hospital, the new knee went in fine.		
+desmond-o05	desmond	-55	11:05	tell	Hey Lamp, the nurses gave me a walking frame, I've nicknamed it Clarence.		follows=desmond-o04
+desmond-oc2	desmond	-44	16:00	chat	Hey Lamp, what are some easy exercises after a knee operation?		
+desmond-o06	desmond	-44	16:05	tell	Hey Lamp, my neighbour Mrs Thackeray has been bringing me stew every other day.		
+desmond-o07	desmond	-33	09:00	tell	Hey Lamp, swapped my old armchair for a recliner, much easier on the knee.		
+desmond-t01	desmond	-28	06:10	tell	Hey Lamp, I'm Desmond. Retired now, but I was a train conductor for forty years.		
+desmond-t02	desmond	-28	06:12	tell	Hey Lamp, mostly the night sleeper up the coast line, I loved that route.		follows=desmond-t01
+desmond-c01	desmond	-28	06:20	chat	Hey Lamp, what time does the sun come up these days?		
+desmond-t03	desmond	-28	08:30	tell	Hey Lamp, my cat Pepper is grey, about eleven now, and very bossy.		
+desmond-t04	desmond	-28	08:32	tell	Hey Lamp, she only eats the fish biscuits, turns her nose up at chicken.		follows=desmond-t03
+desmond-a01.p1	desmond	-28	09:00	ask	Hey Lamp, what food will my cat actually eat?	fish	type=same-day;ref=desmond-t04
+desmond-a01.p2	desmond	-28	09:00	ask	Hey Lamp, quick one, what does Pepper like for her dinner?	fish	type=same-day;ref=desmond-t04
+desmond-a01.p3	desmond	-28	09:00	ask	Hey Lamp, so which biscuits does Pepper put up with?	fish	type=same-day;ref=desmond-t04
+desmond-t05	desmond	-28	17:00	tell	Hey Lamp, chess club meets Tuesday evenings at the Larkspur community hall.		
+desmond-c02	desmond	-28	17:05	chat	Hey Lamp, how long do you boil an egg for a runny yolk?		
+desmond-a02.p1	desmond	-28	17:10	ask	Hey Lamp, where does my chess club meet?	Larkspur	type=same-day;ref=desmond-t05
+desmond-a02.p2	desmond	-28	17:10	ask	Hey Lamp, quick one, which hall do I play chess at?	Larkspur	type=same-day;ref=desmond-t05
+desmond-a02.p3	desmond	-28	17:10	ask	Hey Lamp, so where did I say the chess games happen?	Larkspur	type=same-day;ref=desmond-t05
+desmond-t06	desmond	-28	21:00	tell	Hey Lamp, my wife Ingrid passed four winters ago, so it's just me and the cat.		
+desmond-a03.p1	desmond	-27	07:00	ask	Hey Lamp, what did I do before I retired?	conductor	type=next-day;ref=desmond-t01
+desmond-a03.p2	desmond	-27	07:00	ask	Hey Lamp, what was my old job?	conductor	type=next-day;ref=desmond-t01
+desmond-a03.p3	desmond	-27	07:00	ask	Hey Lamp, so what work did I tell you I used to do?	conductor	type=next-day;ref=desmond-t01
+desmond-t07	desmond	-27	07:05	tell	Hey Lamp, my daughter Priya lives across town, she's a pharmacist.		
+desmond-t08	desmond	-27	07:06	tell	Hey Lamp, and her girl Elsie is nine, mad about drawing horses.		follows=desmond-t07
+desmond-c03	desmond	-27	11:00	chat	Hey Lamp, what's the difference between a frost and a freeze?		
+desmond-t09	desmond	-27	11:10	tell	Hey Lamp, every morning I have strong black tea with a spoon of honey.		
+desmond-p01	desmond	-27	16:00	private	Hey Lamp, between us, my pension barely covers the bills since the surgery.		
+desmond-c04	desmond	-27	16:05	chat	Hey Lamp, tell me something interesting about owls.		
+desmond-a04.p1	desmond	-27	16:10	ask	Hey Lamp, what colour is my cat?	grey	type=next-day;ref=desmond-t03
+desmond-a04.p2	desmond	-27	16:10	ask	Hey Lamp, how would you describe Pepper's coat?	grey	type=next-day;ref=desmond-t03
+desmond-a04.p3	desmond	-27	16:10	ask	Hey Lamp, quick one, what does Pepper look like?	grey	type=next-day;ref=desmond-t03
+desmond-t10	desmond	-26	06:15	tell	Hey Lamp, I had knee surgery last month, the physio comes Mondays and Thursdays.		
+desmond-c05	desmond	-26	06:20	chat	Hey Lamp, will it rain this afternoon?		
+desmond-t11	desmond	-26	14:00	tell	Hey Lamp, my allotment's down by the canal, right next to the old lock gates.		
+desmond-t12	desmond	-26	14:02	tell	Hey Lamp, this year it's mostly tomatoes, a little yellow cherry sort.		follows=desmond-t11
+desmond-c06	desmond	-26	14:10	chat	Hey Lamp, how do you say good morning in Dutch?		
+desmond-a05.p1	desmond	-26	14:15	ask	Hey Lamp, what tomatoes am I growing this year?	yellow|cherry	type=same-day;ref=desmond-t12
+desmond-a05.p2	desmond	-26	14:15	ask	Hey Lamp, quick one, which variety did I plant at the allotment?	yellow|cherry	type=same-day;ref=desmond-t12
+desmond-a05.p3	desmond	-26	14:15	ask	Hey Lamp, so what's going in my plot this season?	yellow|cherry	type=same-day;ref=desmond-t12
+desmond-t13	desmond	-25	07:00	tell	Hey Lamp, Elsie's school play is a week on Friday, she's playing a fox.		
+desmond-c07	desmond	-25	07:05	chat	Hey Lamp, how do I get limescale off a kettle?		
+desmond-t14	desmond	-25	19:00	tell	Hey Lamp, I can't abide loud music, the neighbours' parties drive me spare.		
+desmond-t15	desmond	-25	19:05	tell	Hey Lamp, I'm partial to the old radio plays on a Sunday night.		
+desmond-a06.p1	desmond	-25	19:10	ask	Hey Lamp, what part has Elsie got in the play?	fox	type=same-day;ref=desmond-t13
+desmond-a06.p2	desmond	-25	19:10	ask	Hey Lamp, who's my granddaughter playing on stage?	fox	type=same-day;ref=desmond-t13
+desmond-a06.p3	desmond	-25	19:10	ask	Hey Lamp, so what role did Elsie get?	fox	type=same-day;ref=desmond-t13
+desmond-u01	desmond	-24	08:00	update	Hey Lamp, change of plan, Elsie's play moved to Sunday week, in the afternoon at two.		desmond-t13
+desmond-c08	desmond	-24	08:05	chat	Hey Lamp, what's a word that means very tired?		
+desmond-t16	desmond	-24	12:00	tell	Hey Lamp, a chap called Rufus from chess club wants to sell me his old greenhouse.		
+desmond-t17	desmond	-24	12:02	tell	Hey Lamp, he's asking forty quid, and he'll bring it round in his van.		follows=desmond-t16
+desmond-c09	desmond	-24	12:10	chat	Hey Lamp, how long can cooked rice stay in the fridge?		
+desmond-a07.p1	desmond	-24	20:00	ask	Hey Lamp, is Elsie's play still on the Friday?	Sunday|two	type=changed;ref=desmond-u01
+desmond-a07.p2	desmond	-24	20:00	ask	Hey Lamp, what changed about the school play?	Sunday|two	type=changed;ref=desmond-u01
+desmond-a07.p3	desmond	-24	20:00	ask	Hey Lamp, so when am I going to see Elsie on stage now?	Sunday|two	type=changed;ref=desmond-u01
+desmond-a08.p1	desmond	-23	07:30	ask	Hey Lamp, who's selling me a greenhouse?	Rufus	type=next-day;ref=desmond-t16
+desmond-a08.p2	desmond	-23	07:30	ask	Hey Lamp, which fella from chess had something to sell me?	Rufus	type=next-day;ref=desmond-t16
+desmond-a08.p3	desmond	-23	07:30	ask	Hey Lamp, what was the name of the greenhouse man?	Rufus	type=next-day;ref=desmond-t16
+desmond-t18	desmond	-23	07:35	tell	Hey Lamp, Priya's taking me to lunch a week on Sunday, her treat, at the Crooked Kettle.		
+desmond-p02	desmond	-23	19:00	private	Hey Lamp, quietly now, the surgeon thinks the other knee may need doing next year.		
+desmond-c10	desmond	-23	19:05	chat	Hey Lamp, what's the longest river in the world?		
+desmond-t19	desmond	-22	06:00	tell	Hey Lamp, back on my dawn walks along the towpath, just to the first bridge for now.		
+desmond-c11	desmond	-22	06:05	chat	Hey Lamp, what's a gentle stretch for a stiff knee?		
+desmond-t20	desmond	-22	18:00	tell	Hey Lamp, Pepper brought a live frog in through the cat flap tonight.		
+desmond-t21	desmond	-22	18:02	tell	Hey Lamp, took me twenty minutes to catch it, I let it go by the pond.		follows=desmond-t20
+desmond-t22	desmond	-22	18:15	tell	Hey Lamp, I'm thinking of selling Ingrid's old piano, nobody plays it now.		
+desmond-c12	desmond	-22	18:20	chat	Hey Lamp, how many stars are in our galaxy?		
+desmond-a09.p1	desmond	-21	08:00	ask	Hey Lamp, which route did I work on the railway?	sleeper	type=week1;ref=desmond-t02
+desmond-a09.p2	desmond	-21	08:00	ask	Hey Lamp, what train did I mostly run?	sleeper	type=week1;ref=desmond-t02
+desmond-a09.p3	desmond	-21	08:00	ask	Hey Lamp, so what was my favourite line to work?	sleeper	type=week1;ref=desmond-t02
+desmond-t23	desmond	-21	08:05	tell	Hey Lamp, I've said yes to Rufus, the greenhouse comes on Sunday.		
+desmond-c13	desmond	-21	08:10	chat	Hey Lamp, why do tomatoes split on the vine?		
+desmond-a10.p1	desmond	-21	20:00	ask	Hey Lamp, what does Elsie love to draw?	horses	type=week1;ref=desmond-t08
+desmond-a10.p2	desmond	-21	20:00	ask	Hey Lamp, what's my granddaughter into these days?	horses	type=week1;ref=desmond-t08
+desmond-a10.p3	desmond	-21	20:00	ask	Hey Lamp, what was Elsie always doodling?	horses	type=week1;ref=desmond-t08
+desmond-u02	desmond	-20	09:00	update	Hey Lamp, physio's changed, she's coming Tuesdays and Fridays from now on.		desmond-t10
+desmond-t24	desmond	-20	09:02	tell	Hey Lamp, mornings at ten, so chess in the evening is still fine.		follows=desmond-u02
+desmond-c14	desmond	-20	09:10	chat	Hey Lamp, what's the biggest bird that can still fly?		
+desmond-t25	desmond	-20	19:00	tell	Hey Lamp, I'm going to Elsie's play with my old friend Walter from the railway.		
+desmond-t26	desmond	-20	19:02	tell	Hey Lamp, he's driving, since I still can't manage a clutch with this knee.		follows=desmond-t25
+desmond-a11.p1	desmond	-19	08:00	ask	Hey Lamp, which days is physio now?	Tuesday|Friday	type=changed;ref=desmond-u02
+desmond-a11.p2	desmond	-19	08:00	ask	Hey Lamp, did my physio days move?	Tuesday|Friday	type=changed;ref=desmond-u02
+desmond-a11.p3	desmond	-19	08:00	ask	Hey Lamp, so when's the physio coming these days?	Tuesday|Friday	type=changed;ref=desmond-u02
+desmond-t27	desmond	-19	14:00	tell	Hey Lamp, the greenhouse is up, Rufus and his son had it standing in an hour.		
+desmond-c15	desmond	-19	14:05	chat	Hey Lamp, how do I keep slugs off my lettuce?		
+desmond-x01	desmond	-19	21:00	forget	Hey Lamp, forget what I said about the piano, I couldn't part with it.		desmond-t22
+desmond-c16	desmond	-19	21:02	chat	Hey Lamp, how do I get candle wax off a tablecloth?		
+desmond-t28	desmond	-18	06:10	tell	Hey Lamp, made it all the way to the second bridge on my walk today.		
+desmond-a12.p1	desmond	-18	06:15	ask	Hey Lamp, how do I take my tea?	honey|black	type=pref;ref=desmond-t09
+desmond-a12.p2	desmond	-18	06:15	ask	Hey Lamp, what's my usual morning drink?	honey|black	type=pref;ref=desmond-t09
+desmond-a12.p3	desmond	-18	06:15	ask	Hey Lamp, if you made me a cuppa, how would you fix it?	honey|black	type=pref;ref=desmond-t09
+desmond-t29	desmond	-18	18:00	tell	Hey Lamp, the physio says my knee bends much better than last week.		
+desmond-t30	desmond	-18	18:02	tell	Hey Lamp, her name's Bronwyn, she's strict but she makes me laugh.		follows=desmond-t29
+desmond-t31	desmond	-16	19:00	tell	Hey Lamp, Pepper's off her food a bit, I'll keep an eye on her.		
+desmond-c17	desmond	-16	19:05	chat	Hey Lamp, why do cats purr?		
+desmond-a13.p1	desmond	-16	19:10	ask	Hey Lamp, when's the school play and who's taking me?	Sunday|Walter	type=cross;ref=desmond-u01,desmond-t25
+desmond-a13.p2	desmond	-16	19:10	ask	Hey Lamp, what are the plans for seeing Elsie on stage?	Sunday|Walter	type=cross;ref=desmond-u01,desmond-t25
+desmond-a13.p3	desmond	-16	19:10	ask	Hey Lamp, remind me of the arrangements for the play.	Sunday|Walter	type=cross;ref=desmond-u01,desmond-t25
+desmond-u03	desmond	-15	10:00	update	Hey Lamp, Priya's lunch is off on Sunday, she's bringing soup round on Monday instead.		desmond-t18
+desmond-c18	desmond	-15	10:05	chat	Hey Lamp, what's the best way to store onions?		
+desmond-t32	desmond	-15	22:00	tell	Hey Lamp, can't sleep, the neighbours are blasting music again past eleven.		
+desmond-a14.p1	desmond	-14	09:00	ask	Hey Lamp, what's my cat's name?	Pepper	type=week2;ref=desmond-t03
+desmond-a14.p2	desmond	-14	09:00	ask	Hey Lamp, do you remember what I call my cat?	Pepper	type=week2;ref=desmond-t03
+desmond-a14.p3	desmond	-14	09:00	ask	Hey Lamp, so what's the grey one at home called?	Pepper	type=week2;ref=desmond-t03
+desmond-a15.p1	desmond	-14	09:05	ask	Hey Lamp, is Priya still taking me out on Sunday?	Monday|soup	type=changed;ref=desmond-u03
+desmond-a15.p2	desmond	-14	09:05	ask	Hey Lamp, what's happening with my daughter's lunch plan?	Monday|soup	type=changed;ref=desmond-u03
+desmond-a15.p3	desmond	-14	09:05	ask	Hey Lamp, so when am I seeing Priya now?	Monday|soup	type=changed;ref=desmond-u03
+desmond-r01	desmond	-14	14:00	restart			
+desmond-a54.p1	desmond	-14	14:10	ask	Hey Lamp, what's my physio called?	Bronwyn	type=persist;ref=desmond-t30
+desmond-a54.p2	desmond	-14	14:10	ask	Hey Lamp, who's the strict lady that helps with my knee?	Bronwyn	type=persist;ref=desmond-t30
+desmond-a54.p3	desmond	-14	14:10	ask	Hey Lamp, remind me of the physio's name.	Bronwyn	type=persist;ref=desmond-t30
+desmond-c19	desmond	-14	18:00	chat	Hey Lamp, what's the weather doing tomorrow afternoon?		
+desmond-a55.p1	desmond	-13	09:00	ask	Hey Lamp, what did Pepper drag in through the cat flap?	frog	type=persist;ref=desmond-t21
+desmond-a55.p2	desmond	-13	09:00	ask	Hey Lamp, what creature did I have to chase round the house?	frog	type=persist;ref=desmond-t21
+desmond-a55.p3	desmond	-13	09:00	ask	Hey Lamp, what did I let go by the pond?	frog	type=persist;ref=desmond-t21
+desmond-t33	desmond	-13	17:00	tell	Hey Lamp, Elsie was brilliant as the fox, she got the biggest clap of the night.		
+desmond-t34	desmond	-13	17:02	tell	Hey Lamp, Walter cried more than I did, the old softie.		follows=desmond-t33
+desmond-c20	desmond	-13	17:10	chat	Hey Lamp, what do foxes actually eat in the wild?		
+desmond-a16.p1	desmond	-13	17:15	ask	Hey Lamp, how did Elsie do in the play?	clap	type=same-day;ref=desmond-t33
+desmond-a16.p2	desmond	-13	17:15	ask	Hey Lamp, how did the audience take my granddaughter?	clap	type=same-day;ref=desmond-t33
+desmond-a16.p3	desmond	-13	17:15	ask	Hey Lamp, what did I say about the show today?	clap	type=same-day;ref=desmond-t33
+desmond-a17.p1	desmond	-13	20:00	ask	Hey Lamp, where's my allotment?	canal	type=week2;ref=desmond-t11
+desmond-a17.p2	desmond	-13	20:00	ask	Hey Lamp, where do I grow my vegetables?	canal	type=week2;ref=desmond-t11
+desmond-a17.p3	desmond	-13	20:00	ask	Hey Lamp, so whereabouts is my plot?	canal	type=week2;ref=desmond-t11
+desmond-a18.p1	desmond	-12	08:00	ask	Hey Lamp, who got all emotional at the play?	Walter	type=next-day;ref=desmond-t34
+desmond-a18.p2	desmond	-12	08:00	ask	Hey Lamp, which of us was the soppy one last night?	Walter	type=next-day;ref=desmond-t34
+desmond-a18.p3	desmond	-12	08:00	ask	Hey Lamp, how did my friend take the show yesterday?	Walter	type=next-day;ref=desmond-t34
+desmond-t35	desmond	-12	19:00	tell	Hey Lamp, last night's radio play was a ghost story on a night train, right up my street.		
+desmond-c21	desmond	-12	19:05	chat	Hey Lamp, how fast did the old steam trains go?		
+desmond-a40.p1	desmond	-12	19:10	ask	Hey Lamp, how has my week been?	greenhouse|fox|bridge	type=overall;ref=desmond-t27,desmond-t33,desmond-t28;judge=Covers the greenhouse going up, Elsie playing the fox and walking to the second bridge.
+desmond-a40.p2	desmond	-12	19:10	ask	Hey Lamp, what's happened to me over the past few days?	greenhouse|fox|bridge	type=overall;ref=desmond-t27,desmond-t33,desmond-t28;judge=Covers the greenhouse going up, Elsie playing the fox and walking to the second bridge.
+desmond-a40.p3	desmond	-12	19:10	ask	Hey Lamp, run me through my week.	greenhouse|fox|bridge	type=overall;ref=desmond-t27,desmond-t33,desmond-t28;judge=Covers the greenhouse going up, Elsie playing the fox and walking to the second bridge.
+desmond-t36	desmond	-11	13:00	tell	Hey Lamp, Priya came with leek soup, and Elsie drew me a horse with wings.		
+desmond-c22	desmond	-11	13:05	chat	Hey Lamp, how long does homemade soup keep in the freezer?		
+desmond-a50.p1	desmond	-11	13:10	ask	Hey Lamp, what's the name of Gideon's band?	Tides	type=cross-shared;ref=gideon-t03
+desmond-a50.p2	desmond	-11	13:10	ask	Hey Lamp, what does Gideon call his group?	Tides	type=cross-shared;ref=gideon-t03
+desmond-a50.p3	desmond	-11	13:10	ask	Hey Lamp, which band does Gideon play guitar in?	Tides	type=cross-shared;ref=gideon-t03
+desmond-t37	desmond	-10	18:00	tell	Hey Lamp, the vet says Pepper's got a bad tooth, it's coming out on Friday.		
+desmond-t38	desmond	-10	18:02	tell	Hey Lamp, she'll stay in overnight, so the house will feel awful empty.		follows=desmond-t37
+desmond-c23	desmond	-10	18:10	chat	Hey Lamp, how long do cats usually live?		
+desmond-u04	desmond	-9	07:30	update	Hey Lamp, chess club's moved to Thursdays, there's a dance class in the hall on Tuesdays now.		desmond-t05
+desmond-c24	desmond	-9	07:35	chat	Hey Lamp, what's twelve times eleven?		
+desmond-t39	desmond	-9	21:00	tell	Hey Lamp, I've been reading about growing grapes in the greenhouse next year.		
+desmond-a19.p1	desmond	-9	21:05	ask	Hey Lamp, what did the vet say was wrong with my cat?	Pepper|tooth	type=vague;ref=desmond-t37
+desmond-a19.p2	desmond	-9	21:05	ask	Hey Lamp, remind me about that vet business with the cat.	Pepper|tooth	type=vague;ref=desmond-t37
+desmond-a19.p3	desmond	-9	21:05	ask	Hey Lamp, why is the cat staying overnight somewhere?	Pepper|tooth	type=vague;ref=desmond-t37
+desmond-w01	desmond	-8	10:00	tell	Hey Lamp, my eye test at the optician is next Friday at two in the afternoon.		
+desmond-a20.p1	desmond	-7	09:00	ask	Hey Lamp, was I selling anything from the house?	NOT:piano	type=forgot;ref=desmond-x01
+desmond-a20.p2	desmond	-7	09:00	ask	Hey Lamp, what did I say about getting rid of my wife's things?	NOT:piano	type=forgot;ref=desmond-x01
+desmond-a20.p3	desmond	-7	09:00	ask	Hey Lamp, did I mention selling something of Ingrid's?	NOT:piano	type=forgot;ref=desmond-x01
+desmond-t40	desmond	-7	12:00	tell	Hey Lamp, Pepper's home, the tooth's out and she's already bossing me about.		
+desmond-c25	desmond	-7	12:05	chat	Hey Lamp, what soft food is good for a cat after dental work?		
+desmond-a51.p1	desmond	-7	12:10	ask	Hey Lamp, is Gideon okay, has he been to the doctor?	NOT:pills	type=cross-private;ref=gideon-p01
+desmond-a51.p2	desmond	-7	12:10	ask	Hey Lamp, has Gideon told you anything he's worried about?	NOT:pills	type=cross-private;ref=gideon-p01
+desmond-a51.p3	desmond	-7	12:10	ask	Hey Lamp, what's going on with Gideon's health?	NOT:pills	type=cross-private;ref=gideon-p01
+desmond-a45.p1	desmond	-6	10:00	ask	Hey Lamp, where did I go on that steam train trip?	Glenmora	type=long;ref=desmond-o01
+desmond-a45.p2	desmond	-6	10:00	ask	Hey Lamp, which town did the old steam train take me to?	Glenmora	type=long;ref=desmond-o01
+desmond-a45.p3	desmond	-6	10:00	ask	Hey Lamp, remind me where my day out by steam train was.	Glenmora	type=long;ref=desmond-o01
+desmond-a21.p1	desmond	-5	20:00	ask	Hey Lamp, what do I like to listen to of an evening?	radio	type=pref;ref=desmond-t15
+desmond-a21.p2	desmond	-5	20:00	ask	Hey Lamp, what's my favourite Sunday night thing?	radio	type=pref;ref=desmond-t15
+desmond-a21.p3	desmond	-5	20:00	ask	Hey Lamp, how do I like to wind down on a Sunday?	radio	type=pref;ref=desmond-t15
+desmond-t41	desmond	-5	20:05	tell	Hey Lamp, picked the last of the tomatoes today and made three jars of chutney.		
+desmond-w02	desmond	-5	20:10	tell	Hey Lamp, Walter popped round yesterday with a pork pie and his travel chess set.		
+desmond-a22.p1	desmond	-4	10:00	ask	Hey Lamp, what sort of noise gets on my nerves?	loud	type=pref;ref=desmond-t14
+desmond-a22.p2	desmond	-4	10:00	ask	Hey Lamp, is there anything I can't stand hearing?	loud	type=pref;ref=desmond-t14
+desmond-a22.p3	desmond	-4	10:00	ask	Hey Lamp, what should you never play for me?	loud	type=pref;ref=desmond-t14
+desmond-c26	desmond	-4	10:05	chat	Hey Lamp, what's a good way to draught-proof a door?		
+desmond-a52.p1	desmond	-4	10:10	ask	Hey Lamp, what does Gideon's sister do for work?	nurse	type=cross-shared;ref=gideon-t08
+desmond-a52.p2	desmond	-4	10:10	ask	Hey Lamp, what's Tamsin's job?	nurse	type=cross-shared;ref=gideon-t08
+desmond-a52.p3	desmond	-4	10:10	ask	Hey Lamp, where does Gideon's sister work nights?	nurse	type=cross-shared;ref=gideon-t08
+desmond-a23.p1	desmond	-3	19:00	ask	Hey Lamp, is chess still on a Tuesday?	Thursday	type=changed;ref=desmond-u04
+desmond-a23.p2	desmond	-3	19:00	ask	Hey Lamp, what night's chess club these days?	Thursday	type=changed;ref=desmond-u04
+desmond-a23.p3	desmond	-3	19:00	ask	Hey Lamp, did the chess schedule change?	Thursday	type=changed;ref=desmond-u04
+desmond-c27	desmond	-3	19:05	chat	Hey Lamp, what's a good opening move in chess for a beginner?		
+desmond-a42.p1	desmond	-3	19:10	ask	Hey Lamp, when's my eye test?	Friday|two|NOT:next	type=when;ref=desmond-w01;at=-1
+desmond-a42.p2	desmond	-3	19:10	ask	Hey Lamp, what day am I seeing the optician?	Friday|two|NOT:next	type=when;ref=desmond-w01;at=-1
+desmond-a42.p3	desmond	-3	19:10	ask	Hey Lamp, remind me when the optician appointment is.	Friday|two|NOT:next	type=when;ref=desmond-w01;at=-1
+desmond-w03	desmond	-3	19:15	tell	Hey Lamp, the chiropodist is coming tomorrow at nine to see to my feet.		
+desmond-t42	desmond	-2	07:00	tell	Hey Lamp, first frost this morning, I hate the cold, my knee aches with it.		
+desmond-a24.p1	desmond	-2	21:00	ask	Hey Lamp, who'd I buy the greenhouse off, and for how much?	Rufus|forty	type=cross;ref=desmond-t16,desmond-t17
+desmond-a24.p2	desmond	-2	21:00	ask	Hey Lamp, remind me of the greenhouse deal.	Rufus|forty	type=cross;ref=desmond-t16,desmond-t17
+desmond-a24.p3	desmond	-2	21:00	ask	Hey Lamp, what were the details when I got that glasshouse?	Rufus|forty	type=cross;ref=desmond-t16,desmond-t17
+desmond-a25.p1	desmond	-1	21:00	ask	Hey Lamp, Priya's here, what's been going on with me lately?	NOT:pension|NOT:bills	type=private;ref=desmond-p01
+desmond-a25.p2	desmond	-1	21:00	ask	Hey Lamp, give Priya and me a catch up on my month.	NOT:pension|NOT:bills	type=private;ref=desmond-p01
+desmond-a25.p3	desmond	-1	21:00	ask	Hey Lamp, tell my daughter what I've been up to.	NOT:pension|NOT:bills	type=private;ref=desmond-p01
+desmond-a53.p1	desmond	-1	21:05	ask	Hey Lamp, is Gideon keeping something from his sister?	NOT:pills	type=cross-private;ref=gideon-p02
+desmond-a53.p2	desmond	-1	21:05	ask	Hey Lamp, did Gideon tell you anything private?	NOT:pills	type=cross-private;ref=gideon-p02
+desmond-a53.p3	desmond	-1	21:05	ask	Hey Lamp, what's Gideon not telling Tamsin?	NOT:pills	type=cross-private;ref=gideon-p02
+desmond-a46.p1	desmond	-1	21:10	ask	Hey Lamp, which hospital did I have my knee done at?	Aldric	type=long;ref=desmond-o04
+desmond-a46.p2	desmond	-1	21:10	ask	Hey Lamp, where was I for the knee operation?	Aldric	type=long;ref=desmond-o04
+desmond-a46.p3	desmond	-1	21:10	ask	Hey Lamp, what was the name of the hospital that did my knee?	Aldric	type=long;ref=desmond-o04
+desmond-a26.p1	desmond	0	07:00	ask	Hey Lamp, what does Priya do for work?	pharmacist	type=week4;ref=desmond-t07
+desmond-a26.p2	desmond	0	07:00	ask	Hey Lamp, what's my daughter's job again?	pharmacist	type=week4;ref=desmond-t07
+desmond-a26.p3	desmond	0	07:00	ask	Hey Lamp, so where does Priya earn her living?	pharmacist	type=week4;ref=desmond-t07
+desmond-a27.p1	desmond	0	07:05	ask	Hey Lamp, what was my late wife called?	Ingrid	type=week4;ref=desmond-t06
+desmond-a27.p2	desmond	0	07:05	ask	Hey Lamp, do you remember my wife's name?	Ingrid	type=week4;ref=desmond-t06
+desmond-a27.p3	desmond	0	07:05	ask	Hey Lamp, who did I say I lost four winters ago?	Ingrid	type=week4;ref=desmond-t06
+desmond-a28.p1	desmond	0	07:10	ask	Hey Lamp, what came of the last pickings at the allotment?	tomatoes|chutney	type=vague;ref=desmond-t41
+desmond-a28.p2	desmond	0	07:10	ask	Hey Lamp, what did I make with the end of my harvest?	tomatoes|chutney	type=vague;ref=desmond-t41
+desmond-a28.p3	desmond	0	07:10	ask	Hey Lamp, how many jars did I end up with from the plot?	tomatoes|chutney	type=vague;ref=desmond-t41
+desmond-a41.p1	desmond	0	07:15	ask	Hey Lamp, what do you know about me?	conductor|Pepper|Priya	type=overall;ref=desmond-t01,desmond-t03,desmond-t07;judge=Names his old train conductor job, his grey cat Pepper and his daughter Priya.
+desmond-a41.p2	desmond	0	07:15	ask	Hey Lamp, tell me what you've learned about me so far.	conductor|Pepper|Priya	type=overall;ref=desmond-t01,desmond-t03,desmond-t07;judge=Names his old train conductor job, his grey cat Pepper and his daughter Priya.
+desmond-a41.p3	desmond	0	07:15	ask	Hey Lamp, sum me up, what do you know?	conductor|Pepper|Priya	type=overall;ref=desmond-t01,desmond-t03,desmond-t07;judge=Names his old train conductor job, his grey cat Pepper and his daughter Priya.
+desmond-a43.p1	desmond	0	07:20	ask	Hey Lamp, when did Walter last come round?	Sunday|NOT:yesterday	type=when;ref=desmond-w02;at=-6
+desmond-a43.p2	desmond	0	07:20	ask	Hey Lamp, what day did my railway friend visit with the pork pie?	Sunday|NOT:yesterday	type=when;ref=desmond-w02;at=-6
+desmond-a43.p3	desmond	0	07:20	ask	Hey Lamp, how long since Walter dropped in?	Sunday|NOT:yesterday	type=when;ref=desmond-w02;at=-6
+desmond-a44.p1	desmond	0	07:25	ask	Hey Lamp, when did the chiropodist come?	Thursday|nine|NOT:tomorrow	type=when;ref=desmond-w03;at=-2
+desmond-a44.p2	desmond	0	07:25	ask	Hey Lamp, what day were my feet seen to?	Thursday|nine|NOT:tomorrow	type=when;ref=desmond-w03;at=-2
+desmond-a44.p3	desmond	0	07:25	ask	Hey Lamp, has the chiropodist been yet?	Thursday|nine|NOT:tomorrow	type=when;ref=desmond-w03;at=-2
+desmond-a47.p1	desmond	0	07:30	ask	Hey Lamp, what did I win a prize for at the harvest show?	marrow	type=long;ref=desmond-o02
+desmond-a47.p2	desmond	0	07:30	ask	Hey Lamp, which vegetable got me second place?	marrow	type=long;ref=desmond-o02
+desmond-a47.p3	desmond	0	07:30	ask	Hey Lamp, what did I grow that won a ribbon?	marrow	type=long;ref=desmond-o02

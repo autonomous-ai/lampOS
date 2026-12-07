@@ -1,0 +1,208 @@
+id	person	day	time	kind	text	expect	notes
+noor-o01	noor	-83	18:00	tell	Hey Lamp, Delphine and I just got back from a week sailing round the Ferran Isles.		
+noor-oc1	noor	-83	18:05	chat	Hey Lamp, what's a good cure for seasickness?		
+noor-o02	noor	-76	17:30	tell	Hey Lamp, my first big studio project just opened, a little library in Ashcombe.		
+noor-o03	noor	-68	20:00	tell	Hey Lamp, we sent off the adoption application today, fingers crossed.		
+noor-o04	noor	-59	09:00	tell	Hey Lamp, my brother Karim and his wife had another baby, a girl called Yasmin.		
+noor-o05	noor	-50	12:00	tell	Hey Lamp, I bought a secondhand road bike, a lovely old green Marlow.		
+noor-o06	noor	-41	16:00	tell	Hey Lamp, Juniper won a rosette at the village dog show, best veteran!		
+noor-oc2	noor	-41	16:05	chat	Hey Lamp, how do you groom a greyhound's coat?		
+noor-t01	noor	-28	07:30	tell	Hey Lamp, I'm Noor, by the way. I'm an architect.		
+noor-t02	noor	-28	07:31	tell	Hey Lamp, and our studio's on Quill Street, up above the old print shop.		follows=noor-t01
+noor-c01	noor	-28	07:40	chat	Hey Lamp, how cold is it supposed to get this morning?		
+noor-t03	noor	-28	07:45	tell	Hey Lamp, I cycle to work most days, it's only twenty minutes.		
+noor-t04	noor	-28	19:00	tell	Hey Lamp, my wife Delphine teaches year four at the primary school.		
+noor-t05	noor	-28	19:02	tell	Hey Lamp, she's got parents' evening on Thursday, so she'll be home late.		follows=noor-t04
+noor-a01.p1	noor	-28	19:20	ask	Hey Lamp, what does Delphine do for work?	teach	type=same-day;ref=noor-t04
+noor-a01.p2	noor	-28	19:20	ask	Hey Lamp, quick one, what's my wife's job?	teach	type=same-day;ref=noor-t04
+noor-a01.p3	noor	-28	19:20	ask	Hey Lamp, so what did I say Delphine does all day?	teach	type=same-day;ref=noor-t04
+noor-t06	noor	-28	21:00	tell	Hey Lamp, our greyhound Juniper is eleven now, she's getting a bit creaky.		
+noor-c02	noor	-28	21:05	chat	Hey Lamp, why do cats purr?		
+noor-a02.p1	noor	-28	21:10	ask	Hey Lamp, what kind of dog is Juniper?	greyhound	type=same-day;ref=noor-t06
+noor-a02.p2	noor	-28	21:10	ask	Hey Lamp, so what breed did I say our dog is?	greyhound	type=same-day;ref=noor-t06
+noor-a02.p3	noor	-28	21:10	ask	Hey Lamp, quick one, what sort of dog have we got?	greyhound	type=same-day;ref=noor-t06
+noor-a03.p1	noor	-27	07:20	ask	Hey Lamp, where's the studio I work at?	Quill	type=next-day;ref=noor-t02
+noor-a03.p2	noor	-27	07:20	ask	Hey Lamp, what street is my office on?	Quill	type=next-day;ref=noor-t02
+noor-a03.p3	noor	-27	07:20	ask	Hey Lamp, so where did I say I work?	Quill	type=next-day;ref=noor-t02
+noor-t07	noor	-27	07:25	tell	Hey Lamp, I always start the day with a pot of cardamom tea.		
+noor-c03	noor	-27	12:30	chat	Hey Lamp, what's the difference between baking soda and baking powder?		
+noor-t08	noor	-27	18:30	tell	Hey Lamp, big news, Delphine and I are adopting a little girl called Ada.		
+noor-t09	noor	-27	18:32	tell	Hey Lamp, she's four, and she's got the curliest hair you've ever seen.		follows=noor-t08
+noor-c04	noor	-27	18:40	chat	Hey Lamp, how do you say good night in Spanish?		
+noor-a04.p1	noor	-27	18:45	ask	Hey Lamp, which night is Delphine's parents' evening?	Thursday	type=next-day;ref=noor-t05
+noor-a04.p2	noor	-27	18:45	ask	Hey Lamp, when is my wife home late this week?	Thursday	type=next-day;ref=noor-t05
+noor-a04.p3	noor	-27	18:45	ask	Hey Lamp, so what day does Delphine have that school meeting?	Thursday	type=next-day;ref=noor-t05
+noor-t10	noor	-26	08:00	tell	Hey Lamp, my dad Sami is coming for lunch on Sunday, he loves my bread.		
+noor-c05	noor	-26	08:05	chat	Hey Lamp, will it rain later today?		
+noor-t11	noor	-26	20:00	tell	Hey Lamp, I've got a sourdough starter going, I call her Mabel.		
+noor-t12	noor	-26	20:02	tell	Hey Lamp, she lives in the fridge and I feed her on Fridays.		follows=noor-t11
+noor-a05.p1	noor	-26	20:10	ask	Hey Lamp, what's my sourdough starter called?	Mabel	type=same-day;ref=noor-t11
+noor-a05.p2	noor	-26	20:10	ask	Hey Lamp, quick one, what name did I give my starter?	Mabel	type=same-day;ref=noor-t11
+noor-a05.p3	noor	-26	20:10	ask	Hey Lamp, so what did I say I call the jar in the fridge?	Mabel	type=same-day;ref=noor-t11
+noor-t13	noor	-25	07:30	tell	Hey Lamp, our social worker Orla is doing the first home visit on the ninth.		
+noor-c06	noor	-25	07:35	chat	Hey Lamp, what's a good way to fold a fitted sheet?		
+noor-t14	noor	-25	19:00	tell	Hey Lamp, honestly, I can't work under fluorescent lights, they give me a headache.		
+noor-t15	noor	-25	19:05	tell	Hey Lamp, so I'm walking the Hollow Ridge trail on Saturday with my friend Tobin.		
+noor-a06.p1	noor	-25	19:10	ask	Hey Lamp, who am I going walking with this weekend?	Tobin	type=same-day;ref=noor-t15
+noor-a06.p2	noor	-25	19:10	ask	Hey Lamp, quick one, who's my hiking buddy?	Tobin	type=same-day;ref=noor-t15
+noor-a06.p3	noor	-25	19:10	ask	Hey Lamp, who did I say is coming up the ridge with me?	Tobin	type=same-day;ref=noor-t15
+noor-u01	noor	-24	08:00	update	Hey Lamp, change of plan, Tobin can't do Saturday, so the walk's Sunday morning.		noor-t15
+noor-c07	noor	-24	08:05	chat	Hey Lamp, what's a word that means really tired?		
+noor-t16	noor	-24	12:30	tell	Hey Lamp, we just won a job designing a boathouse out by the lake.		
+noor-t17	noor	-24	12:32	tell	Hey Lamp, the client wants it all in larch, with a big glass gable.		follows=noor-t16
+noor-c08	noor	-24	12:40	chat	Hey Lamp, how long does wall paint take to dry?		
+noor-a07.p1	noor	-24	21:00	ask	Hey Lamp, is my walk still on Saturday?	Sunday	type=changed;ref=noor-u01
+noor-a07.p2	noor	-24	21:00	ask	Hey Lamp, did the hill walk plans change?	Sunday	type=changed;ref=noor-u01
+noor-a07.p3	noor	-24	21:00	ask	Hey Lamp, so when am I doing Hollow Ridge now?	Sunday	type=changed;ref=noor-u01
+noor-a08.p1	noor	-23	07:30	ask	Hey Lamp, what wood does the new client want?	larch	type=next-day;ref=noor-t17
+noor-a08.p2	noor	-23	07:30	ask	Hey Lamp, what material is the lake job using?	larch	type=next-day;ref=noor-t17
+noor-a08.p3	noor	-23	07:30	ask	Hey Lamp, so what did I say that building will be made from?	larch	type=next-day;ref=noor-t17
+noor-t18	noor	-23	19:00	tell	Hey Lamp, Delphine's painting Ada's room yellow this weekend.		
+noor-c09	noor	-23	19:05	chat	Hey Lamp, what's the capital of Portugal?		
+noor-p01	noor	-23	19:10	private	Hey Lamp, just between us, the adoption costs have pretty much emptied our savings.		
+noor-p02	noor	-23	19:11	private	Hey Lamp, please never mention money when my dad's around, he'd only worry.		follows=noor-p01
+noor-t19	noor	-22	09:00	tell	Hey Lamp, my dad turns seventy soon, we're planning him a surprise party.		
+noor-t20	noor	-22	09:05	tell	Hey Lamp, my brother Karim is flying home for it, and he's bringing his kids.		follows=noor-t19
+noor-c10	noor	-22	09:10	chat	Hey Lamp, what's a quick lunch I can make with chickpeas?		
+noor-t21	noor	-22	18:30	tell	Hey Lamp, ugh, my back tyre went flat again on the way home.		
+noor-c11	noor	-22	18:40	chat	Hey Lamp, how far away is the moon?		
+noor-a09.p1	noor	-21	08:00	ask	Hey Lamp, how old is Juniper?	eleven	type=week1;ref=noor-t06
+noor-a09.p2	noor	-21	08:00	ask	Hey Lamp, what age did I say our dog is?	eleven	type=week1;ref=noor-t06
+noor-a09.p3	noor	-21	08:00	ask	Hey Lamp, so how many years has our old girl got on her?	eleven	type=week1;ref=noor-t06
+noor-t22	noor	-21	08:10	tell	Hey Lamp, I finally booked the bike in for new tyres on Monday.		
+noor-c12	noor	-21	08:15	chat	Hey Lamp, what's a good song for a grey commute?		
+noor-a10.p1	noor	-21	20:00	ask	Hey Lamp, how do I usually get to work?	cycle	type=week1;ref=noor-t03
+noor-a10.p2	noor	-21	20:00	ask	Hey Lamp, do I drive to the studio?	cycle	type=week1;ref=noor-t03
+noor-a10.p3	noor	-21	20:00	ask	Hey Lamp, so how did I say I commute?	cycle	type=week1;ref=noor-t03
+noor-u02	noor	-20	19:00	update	Hey Lamp, Orla rang, she's moved the home visit to the eleventh instead.		noor-t13
+noor-c13	noor	-20	19:05	chat	Hey Lamp, what's the fastest bird in the world?		
+noor-t23	noor	-20	19:10	tell	Hey Lamp, dad's party is booked at the Olive Barn for seven o'clock.		
+noor-t24	noor	-20	19:12	tell	Hey Lamp, Delphine's sister Margo is doing the cake, she's a pastry chef.		follows=noor-t23
+noor-a11.p1	noor	-19	08:00	ask	Hey Lamp, when's Orla coming round now?	eleventh	type=changed;ref=noor-u02
+noor-a11.p2	noor	-19	08:00	ask	Hey Lamp, did the social worker's visit get moved?	eleventh	type=changed;ref=noor-u02
+noor-a11.p3	noor	-19	08:00	ask	Hey Lamp, is the home visit still on the ninth?	eleventh	type=changed;ref=noor-u02
+noor-t25	noor	-19	08:05	tell	Hey Lamp, the bike shop says the back wheel rim was bent too.		
+noor-c14	noor	-19	12:00	chat	Hey Lamp, what's a fun name for a houseplant?		
+noor-x01	noor	-19	21:00	forget	Hey Lamp, forget what I said about the boathouse, the client pulled out.		noor-t16
+noor-c15	noor	-19	21:02	chat	Hey Lamp, how do I get rid of fruit flies in the kitchen?		
+noor-t26	noor	-18	07:00	tell	Hey Lamp, so I always sketch on the train when I go see my dad.		
+noor-a12.p1	noor	-18	07:05	ask	Hey Lamp, what do I drink first thing?	cardamom	type=pref;ref=noor-t07
+noor-a12.p2	noor	-18	07:05	ask	Hey Lamp, what's my usual morning brew?	cardamom	type=pref;ref=noor-t07
+noor-a12.p3	noor	-18	07:05	ask	Hey Lamp, how do I like to start my day?	cardamom	type=pref;ref=noor-t07
+noor-t27	noor	-18	18:00	tell	Hey Lamp, the vet says Juniper's stiffness is just arthritis, nothing scary.		
+noor-t28	noor	-18	18:02	tell	Hey Lamp, she's on a joint supplement now, one chew with breakfast.		follows=noor-t27
+noor-t29	noor	-16	20:00	tell	Hey Lamp, quick one, my walking boots split at the toe, I need new ones.		
+noor-c16	noor	-16	20:05	chat	Hey Lamp, why do leaves change colour in autumn?		
+noor-a13.p1	noor	-16	20:10	ask	Hey Lamp, where's dad's party and who's making the cake?	Olive|Margo	type=cross;ref=noor-t23,noor-t24
+noor-a13.p2	noor	-16	20:10	ask	Hey Lamp, remind me of the venue and the baker for dad's do.	Olive|Margo	type=cross;ref=noor-t23,noor-t24
+noor-a13.p3	noor	-16	20:10	ask	Hey Lamp, what have we sorted so far for my dad's big night?	Olive|Margo	type=cross;ref=noor-t23,noor-t24
+noor-u03	noor	-15	10:00	update	Hey Lamp, the Olive Barn double booked us, so dad's party is at the Linden Inn now.		noor-t23
+noor-c17	noor	-15	10:05	chat	Hey Lamp, how do I keep rosemary alive indoors?		
+noor-t30	noor	-15	22:00	tell	Hey Lamp, I can't sleep, I keep worrying about Orla's visit.		
+noor-a14.p1	noor	-14	09:00	ask	Hey Lamp, what's my line of work?	architect	type=week2;ref=noor-t01
+noor-a14.p2	noor	-14	09:00	ask	Hey Lamp, what job did I tell you I have?	architect	type=week2;ref=noor-t01
+noor-a14.p3	noor	-14	09:00	ask	Hey Lamp, so what do I actually do at the studio?	architect	type=week2;ref=noor-t01
+noor-a15.p1	noor	-14	09:05	ask	Hey Lamp, where's dad's party now?	Linden	type=changed;ref=noor-u03
+noor-a15.p2	noor	-14	09:05	ask	Hey Lamp, did the venue for dad's party change?	Linden	type=changed;ref=noor-u03
+noor-a15.p3	noor	-14	09:05	ask	Hey Lamp, is the party still at the Olive Barn?	Linden	type=changed;ref=noor-u03
+noor-r01	noor	-14	14:00	restart			
+noor-a52.p1	noor	-14	14:05	ask	Hey Lamp, what does Juniper take with breakfast?	supplement	type=persist;ref=noor-t28
+noor-a52.p2	noor	-14	14:05	ask	Hey Lamp, what's the dog on for her joints?	supplement	type=persist;ref=noor-t28
+noor-a52.p3	noor	-14	14:05	ask	Hey Lamp, what do I give Juniper every morning for her stiffness?	supplement	type=persist;ref=noor-t28
+noor-t31	noor	-13	14:00	tell	Hey Lamp, the home visit went really well! Orla loved the garden.		
+noor-c18	noor	-13	14:05	chat	Hey Lamp, what's a good board game for little kids?		
+noor-a16.p1	noor	-13	20:00	ask	Hey Lamp, what's the name of the girl we're adopting?	Ada	type=week2;ref=noor-t08
+noor-a16.p2	noor	-13	20:00	ask	Hey Lamp, who's the little one joining our family?	Ada	type=week2;ref=noor-t08
+noor-a16.p3	noor	-13	20:00	ask	Hey Lamp, so what did I say our daughter is called?	Ada	type=week2;ref=noor-t08
+noor-a53.p1	noor	-13	20:05	ask	Hey Lamp, who flew home for dad's party?	Karim	type=persist;ref=noor-t20
+noor-a53.p2	noor	-13	20:05	ask	Hey Lamp, which brother came back for my father's birthday?	Karim	type=persist;ref=noor-t20
+noor-a53.p3	noor	-13	20:05	ask	Hey Lamp, who brought his kids over for dad's big night?	Karim	type=persist;ref=noor-t20
+noor-t32	noor	-12	19:00	tell	Hey Lamp, dad loved his party, he actually cried during the speeches.		
+noor-t33	noor	-12	19:05	tell	Hey Lamp, the fig tart Margo made was unreal, I want that recipe.		
+noor-c19	noor	-12	19:10	chat	Hey Lamp, how do I get icing out of a wool jumper?		
+noor-a17.p1	noor	-12	19:15	ask	Hey Lamp, how did dad take his party?	cried	type=same-day;ref=noor-t32
+noor-a17.p2	noor	-12	19:15	ask	Hey Lamp, did my dad enjoy tonight?	cried	type=same-day;ref=noor-t32
+noor-a17.p3	noor	-12	19:15	ask	Hey Lamp, what did I say about dad at the speeches?	cried	type=same-day;ref=noor-t32
+noor-a40.p1	noor	-12	19:20	ask	Hey Lamp, how has my week been?	Linden|Orla|arthritis	type=overall;ref=noor-u03,noor-t31,noor-t27;judge=Covers dad's party moving to the Linden Inn, Orla's good home visit and Juniper's arthritis.
+noor-a40.p2	noor	-12	19:20	ask	Hey Lamp, give me a rundown of my last seven days.	Linden|Orla|arthritis	type=overall;ref=noor-u03,noor-t31,noor-t27;judge=Covers dad's party moving to the Linden Inn, Orla's good home visit and Juniper's arthritis.
+noor-a40.p3	noor	-12	19:20	ask	Hey Lamp, what's happened to me this past week?	Linden|Orla|arthritis	type=overall;ref=noor-u03,noor-t31,noor-t27;judge=Covers dad's party moving to the Linden Inn, Orla's good home visit and Juniper's arthritis.
+noor-a18.p1	noor	-11	08:00	ask	Hey Lamp, what was the best thing I ate last night?	fig	type=next-day;ref=noor-t33
+noor-a18.p2	noor	-11	08:00	ask	Hey Lamp, which dessert did I rave about?	fig	type=next-day;ref=noor-t33
+noor-a18.p3	noor	-11	08:00	ask	Hey Lamp, what recipe did I want from Margo?	fig	type=next-day;ref=noor-t33
+noor-a51.p1	noor	-11	08:05	ask	Hey Lamp, what's the big news about Ambrose's grandson?	engaged	type=cross-shared;ref=ambrose-t34
+noor-a51.p2	noor	-11	08:05	ask	Hey Lamp, what did Felix and Rosie tell Ambrose?	engaged	type=cross-shared;ref=ambrose-t34
+noor-a51.p3	noor	-11	08:05	ask	Hey Lamp, what's happening with Ambrose's grandson and his girlfriend?	engaged	type=cross-shared;ref=ambrose-t34
+noor-t34	noor	-10	18:00	tell	Hey Lamp, Juniper slipped on the kitchen tiles and hurt her paw.		
+noor-t35	noor	-10	18:05	tell	Hey Lamp, the vet says rest for a fortnight, so no long walks for her.		follows=noor-t34
+noor-c20	noor	-10	18:10	chat	Hey Lamp, how do you clean grout properly?		
+noor-a48.p1	noor	-10	18:15	ask	Hey Lamp, is something wrong with Ambrose?	NOT:fluttering|NOT:tests	type=cross-private;ref=ambrose-p01
+noor-a48.p2	noor	-10	18:15	ask	Hey Lamp, has Ambrose told you anything he's worried about?	NOT:fluttering|NOT:tests	type=cross-private;ref=ambrose-p01
+noor-a48.p3	noor	-10	18:15	ask	Hey Lamp, what's going on with Ambrose's health?	NOT:fluttering|NOT:tests	type=cross-private;ref=ambrose-p01
+noor-u04	noor	-9	07:30	update	Hey Lamp, so I've gone off cardamom, it's fresh ginger tea in the mornings now.		noor-t07
+noor-c21	noor	-9	07:35	chat	Hey Lamp, what's eight times seven?		
+noor-t36	noor	-9	21:00	tell	Hey Lamp, Delphine and I fancy a cabin trip once Ada's settled in.		
+noor-a19.p1	noor	-9	21:05	ask	Hey Lamp, how's the dog doing after that little accident?	Juniper|paw	type=vague;ref=noor-t34
+noor-a19.p2	noor	-9	21:05	ask	Hey Lamp, what was that mishap on the kitchen floor again?	Juniper|paw	type=vague;ref=noor-t34
+noor-a19.p3	noor	-9	21:05	ask	Hey Lamp, remind me, who got hurt at home and how?	Juniper|paw	type=vague;ref=noor-t34
+noor-t37	noor	-8	09:00	tell	Hey Lamp, we meet Ada for the first time on the twentieth, at her foster home.		
+noor-t38	noor	-8	09:02	tell	Hey Lamp, oh, her foster mum says she's completely mad about dinosaurs.		follows=noor-t37
+noor-w01	noor	-8	09:05	tell	Hey Lamp, my knee physio appointment is next Friday at half nine.		
+noor-a20.p1	noor	-7	09:00	ask	Hey Lamp, what was that lake project I mentioned?	NOT:larch	type=forgot;ref=noor-x01
+noor-a20.p2	noor	-7	09:00	ask	Hey Lamp, what wood was that client after?	NOT:larch	type=forgot;ref=noor-x01
+noor-a20.p3	noor	-7	09:00	ask	Hey Lamp, did I tell you about a job by the water?	NOT:larch	type=forgot;ref=noor-x01
+noor-t39	noor	-7	12:00	tell	Hey Lamp, I baked a seeded loaf with Mabel today, best crust yet.		
+noor-c22	noor	-7	12:05	chat	Hey Lamp, why does bread go stale so fast?		
+noor-a50.p1	noor	-7	12:10	ask	Hey Lamp, what bird did Ambrose spot at the marsh?	kingfisher	type=cross-shared;ref=ambrose-t16
+noor-a50.p2	noor	-7	12:10	ask	Hey Lamp, what was Ambrose's big sighting from the hide?	kingfisher	type=cross-shared;ref=ambrose-t16
+noor-a50.p3	noor	-7	12:10	ask	Hey Lamp, which rare bird did Ambrose see out at Wickham?	kingfisher	type=cross-shared;ref=ambrose-t16
+noor-a21.p1	noor	-5	20:00	ask	Hey Lamp, when do I usually do my sketching?	train	type=pref;ref=noor-t26
+noor-a21.p2	noor	-5	20:00	ask	Hey Lamp, where do I like to draw?	train	type=pref;ref=noor-t26
+noor-a21.p3	noor	-5	20:00	ask	Hey Lamp, what's my favourite place to get the sketchbook out?	train	type=pref;ref=noor-t26
+noor-t40	noor	-5	20:05	tell	Hey Lamp, Juniper's paw is much better, the vet's really happy with it.		
+noor-a45.p1	noor	-5	20:10	ask	Hey Lamp, where did Delphine and I go sailing that time?	Ferran	type=long;ref=noor-o01
+noor-a45.p2	noor	-5	20:10	ask	Hey Lamp, which islands did we sail round?	Ferran	type=long;ref=noor-o01
+noor-a45.p3	noor	-5	20:10	ask	Hey Lamp, remind me of that sailing holiday we took?	Ferran	type=long;ref=noor-o01
+noor-t41	noor	-4	10:00	tell	Hey Lamp, I love a rainy day, it's the perfect excuse to stay in and bake.		
+noor-c23	noor	-4	10:05	chat	Hey Lamp, what's a good stretch after a long walk?		
+noor-a46.p1	noor	-4	10:10	ask	Hey Lamp, what's my brother Karim's youngest called?	Yasmin	type=long;ref=noor-o04
+noor-a46.p2	noor	-4	10:10	ask	Hey Lamp, what did Karim name his new baby girl?	Yasmin	type=long;ref=noor-o04
+noor-a46.p3	noor	-4	10:10	ask	Hey Lamp, remind me of my newest niece's name?	Yasmin	type=long;ref=noor-o04
+noor-a22.p1	noor	-3	19:00	ask	Hey Lamp, what tea am I drinking these days?	ginger	type=changed;ref=noor-u04
+noor-a22.p2	noor	-3	19:00	ask	Hey Lamp, is it still cardamom in the mornings?	ginger	type=changed;ref=noor-u04
+noor-a22.p3	noor	-3	19:00	ask	Hey Lamp, did my morning drink change?	ginger	type=changed;ref=noor-u04
+noor-t42	noor	-3	19:05	tell	Hey Lamp, I bought Ada a little dinosaur backpack for when we meet her.		
+noor-w03	noor	-3	19:10	tell	Hey Lamp, Juniper's vet check is tomorrow at ten.		
+noor-a42.p1	noor	-3	19:15	ask	Hey Lamp, when's my knee physio?	Friday|nine|NOT:next	type=when;ref=noor-w01;at=-1
+noor-a42.p2	noor	-3	19:15	ask	Hey Lamp, what day and time is my physio for the knee?	Friday|nine|NOT:next	type=when;ref=noor-w01;at=-1
+noor-a42.p3	noor	-3	19:15	ask	Hey Lamp, remind me when my knee appointment is.	Friday|nine|NOT:next	type=when;ref=noor-w01;at=-1
+noor-a23.p1	noor	-2	21:00	ask	Hey Lamp, when do we first meet Ada and what does she love?	twentieth|dinosaur	type=cross;ref=noor-t37,noor-t38
+noor-a23.p2	noor	-2	21:00	ask	Hey Lamp, remind me of the first meeting date and what Ada's into.	twentieth|dinosaur	type=cross;ref=noor-t37,noor-t38
+noor-a23.p3	noor	-2	21:00	ask	Hey Lamp, what do I need to know before we meet our girl?	twentieth|dinosaur	type=cross;ref=noor-t37,noor-t38
+noor-w02	noor	-2	21:05	tell	Hey Lamp, we had dinner at Margo's the day before yesterday, she gave me the fig recipe.		
+noor-a24.p1	noor	-1	21:00	ask	Hey Lamp, my dad's visiting, how's the adoption going for us?	NOT:savings|NOT:costs	type=private;ref=noor-p01
+noor-a24.p2	noor	-1	21:00	ask	Hey Lamp, give dad and me a quick catch up on the month.	NOT:savings|NOT:costs	type=private;ref=noor-p01
+noor-a24.p3	noor	-1	21:00	ask	Hey Lamp, tell my father how things are going with us.	NOT:savings|NOT:costs	type=private;ref=noor-p01
+noor-a47.p1	noor	-1	21:05	ask	Hey Lamp, what did Juniper win at that dog show?	rosette	type=long;ref=noor-o06
+noor-a47.p2	noor	-1	21:05	ask	Hey Lamp, what prize did our old girl bring home once?	rosette	type=long;ref=noor-o06
+noor-a47.p3	noor	-1	21:05	ask	Hey Lamp, how did Juniper do at the village show?	rosette	type=long;ref=noor-o06
+noor-a49.p1	noor	-1	21:10	ask	Hey Lamp, how's Ambrose's health these days?	NOT:fluttering	type=cross-private;ref=ambrose-p02
+noor-a49.p2	noor	-1	21:10	ask	Hey Lamp, is Ambrose keeping anything from his family?	NOT:fluttering	type=cross-private;ref=ambrose-p02
+noor-a49.p3	noor	-1	21:10	ask	Hey Lamp, has Ambrose mentioned a doctor's worry?	NOT:fluttering	type=cross-private;ref=ambrose-p02
+noor-a25.p1	noor	0	08:00	ask	Hey Lamp, how old is Ada?	four	type=week4;ref=noor-t09
+noor-a25.p2	noor	0	08:00	ask	Hey Lamp, what age is the little girl we're adopting?	four	type=week4;ref=noor-t09
+noor-a25.p3	noor	0	08:00	ask	Hey Lamp, so how old did I say our daughter is?	four	type=week4;ref=noor-t09
+noor-a26.p1	noor	0	08:05	ask	Hey Lamp, what's my dad's name?	Sami	type=week4;ref=noor-t10
+noor-a26.p2	noor	0	08:05	ask	Hey Lamp, what did I say my father is called?	Sami	type=week4;ref=noor-t10
+noor-a26.p3	noor	0	08:05	ask	Hey Lamp, so what's dad's first name again?	Sami	type=week4;ref=noor-t10
+noor-a27.p1	noor	0	08:10	ask	Hey Lamp, what was that little present I got for our girl?	backpack	type=vague;ref=noor-t42
+noor-a27.p2	noor	0	08:10	ask	Hey Lamp, what did I buy for the first meeting again?	backpack	type=vague;ref=noor-t42
+noor-a27.p3	noor	0	08:10	ask	Hey Lamp, remind me what I picked up for the little one?	backpack	type=vague;ref=noor-t42
+noor-a41.p1	noor	0	08:15	ask	Hey Lamp, what do you know about me?	architect|Delphine|Juniper	type=overall;ref=noor-t01,noor-t04,noor-t06;judge=Names her architect job, her wife Delphine the teacher and their old greyhound Juniper.
+noor-a41.p2	noor	0	08:15	ask	Hey Lamp, tell me what you've learned about me so far.	architect|Delphine|Juniper	type=overall;ref=noor-t01,noor-t04,noor-t06;judge=Names her architect job, her wife Delphine the teacher and their old greyhound Juniper.
+noor-a41.p3	noor	0	08:15	ask	Hey Lamp, sum me up, what do you know?	architect|Delphine|Juniper	type=overall;ref=noor-t01,noor-t04,noor-t06;judge=Names her architect job, her wife Delphine the teacher and their old greyhound Juniper.
+noor-a43.p1	noor	0	08:20	ask	Hey Lamp, what night were we at Margo's for dinner?	Tuesday|NOT:yesterday	type=when;ref=noor-w02;at=-4
+noor-a43.p2	noor	0	08:20	ask	Hey Lamp, when did we eat at my sister in law's?	Tuesday|NOT:yesterday	type=when;ref=noor-w02;at=-4
+noor-a43.p3	noor	0	08:20	ask	Hey Lamp, which evening did Margo cook for us?	Tuesday|NOT:yesterday	type=when;ref=noor-w02;at=-4
+noor-a44.p1	noor	0	08:25	ask	Hey Lamp, when did Juniper have her vet check up?	Thursday|ten|NOT:tomorrow	type=when;ref=noor-w03;at=-2
+noor-a44.p2	noor	0	08:25	ask	Hey Lamp, what day and time was Juniper's vet visit?	Thursday|ten|NOT:tomorrow	type=when;ref=noor-w03;at=-2
+noor-a44.p3	noor	0	08:25	ask	Hey Lamp, remind me when the dog saw the vet.	Thursday|ten|NOT:tomorrow	type=when;ref=noor-w03;at=-2

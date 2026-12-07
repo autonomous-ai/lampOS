@@ -1,0 +1,655 @@
+id	person	day	time	kind	text	expect	notes
+cormac-h001	cormac	-180	06:40	tell	Hey Lamp, my skipper on the Kestrel is Captain Nuala Breen, sharp as a tack.		
+cormac-hc001	cormac	-180	06:45	chat	Hey Lamp, what time is high water at Carrigmoyle this morning?		
+cormac-h002	cormac	-180	12:30	tell	Hey Lamp, the first crossing leaves Carrigmoyle at seven, the last comes back at six.		
+cormac-h003	cormac	-180	19:00	tell	Hey Lamp, the Kestrel runs out to Inishbrack and Skellmore and back again.		
+cormac-h004	cormac	-179	07:00	tell	Hey Lamp, the Kestrel's two engines are nicknamed Bertha and Bridie.		
+cormac-h005	cormac	-179	07:01	tell	Hey Lamp, Bertha is the cranky one, she always needs coaxing first thing.		follows=cormac-h004
+cormac-hc002	cormac	-179	19:30	chat	Hey Lamp, how does a marine diesel engine actually start?		
+cormac-h006	cormac	-178	08:00	tell	Hey Lamp, our neighbour Mrs Gallagher keeps a dozen hens next door.		
+cormac-h007	cormac	-178	08:01	tell	Hey Lamp, she leaves eggs on our step every few days, bless her.		follows=cormac-h006
+cormac-h008	cormac	-178	12:30	tell	Hey Lamp, Thaddeus and I have been together twenty years, married fifteen this autumn.		
+cormac-hc003	cormac	-178	15:30	chat	Hey Lamp, what's the tide doing this afternoon?		
+cormac-hc004	cormac	-178	18:00	chat	Hey Lamp, how long do fresh eggs keep outside the fridge?		
+cormac-h009	cormac	-177	07:15	tell	Hey Lamp, my birding mate Lorcan Tully is a retired postman.		
+cormac-h010	cormac	-177	07:16	tell	Hey Lamp, he walked the same round for thirty years, he knows everyone.		follows=cormac-h009
+cormac-h011	cormac	-177	19:00	tell	Hey Lamp, Lorcan and I go out to the Ardmoy marsh hide most weekends.		
+cormac-h012	cormac	-176	06:50	tell	Hey Lamp, I keep a little notebook where I log every bird I see.		
+cormac-hc005	cormac	-176	19:10	chat	Hey Lamp, what's the difference between a curlew and a whimbrel?		
+cormac-h013	cormac	-176	19:20	tell	Hey Lamp, we live in a whitewashed cottage at the end of Pier Lane.		
+cormac-h014	cormac	-175	08:00	tell	Hey Lamp, the old rowing boat in the shed is called the Pegeen.		
+cormac-h015	cormac	-175	08:01	tell	Hey Lamp, she was my father's, he named her after a song he loved.		follows=cormac-h014
+cormac-h016	cormac	-175	12:30	tell	Hey Lamp, my father was a lighthouse keeper on Skellmore before it went automatic.		
+cormac-hc006	cormac	-175	20:00	chat	Hey Lamp, what's the best wood for a small rowing boat?		
+cormac-h017	cormac	-174	09:30	tell	Hey Lamp, Thaddeus and I had a lazy breakfast in the garden for once.		
+cormac-h018	cormac	-174	14:00	tell	Hey Lamp, the Kestrel had a full load of cyclists out to Skellmore.		
+cormac-h019	cormac	-173	07:00	tell	Hey Lamp, I've joined the Ardmoy Wader Group, they count birds on the marsh.		
+cormac-h020	cormac	-173	07:01	tell	Hey Lamp, they meet the first Monday of each month in the village hall.		follows=cormac-h019
+cormac-hc007	cormac	-173	19:00	chat	Hey Lamp, how many birds live on a big estuary?		
+cormac-h021	cormac	-172	07:20	tell	Hey Lamp, Admiral has learned to say all aboard in my voice.		
+cormac-h022	cormac	-172	12:30	tell	Hey Lamp, Admiral lives in a big cage by the kitchen window, but he's out most evenings.		
+cormac-hc008	cormac	-172	15:30	chat	Hey Lamp, how do I keep a fiddle in tune in damp weather?		
+cormac-h023	cormac	-172	19:00	tell	Hey Lamp, Admiral is an African grey, he's nearly twenty years old.		
+cormac-hc009	cormac	-172	19:05	chat	Hey Lamp, how long do grey parrots live?		
+cormac-h024	cormac	-171	06:50	tell	Hey Lamp, Fergal plays concertina beside me at the session, a lovely touch.		
+cormac-h025	cormac	-171	19:30	tell	Hey Lamp, Fergal's been my best mate since we were boys at school.		
+cormac-h026	cormac	-170	07:00	tell	Hey Lamp, the session at the Fiddler's Rest is on Thursday nights.		
+cormac-h027	cormac	-170	12:30	tell	Hey Lamp, my fiddle case has a photo of my father tucked inside the lid.		
+cormac-h028	cormac	-170	19:00	tell	Hey Lamp, the landlord at the Fiddler's Rest is Dermot Hanlon, a decent man.		
+cormac-hc010	cormac	-170	19:05	chat	Hey Lamp, where does the word session come from for music?		
+cormac-h029	cormac	-169	07:30	tell	Hey Lamp, my fiddle was made by my grandfather Eoghan, out of sycamore and spruce.		
+cormac-h030	cormac	-169	20:00	tell	Hey Lamp, I learned fiddle as a boy from a strict old lady, Mrs Mulqueen.		
+cormac-h031	cormac	-168	09:00	tell	Hey Lamp, I've a weekend off, so I'm creosoting the back fence.		
+cormac-hc011	cormac	-168	12:00	chat	Hey Lamp, how long does creosote take to dry?		
+cormac-h032	cormac	-168	18:00	tell	Hey Lamp, I got more creosote on myself than on the fence.		
+cormac-h033	cormac	-167	08:30	tell	Hey Lamp, Maeve rang, she's been made a senior midwife, I'm so proud.		
+cormac-h034	cormac	-167	08:31	tell	Hey Lamp, she works at the Kilbrannan maternity unit, up in the city.		follows=cormac-h033
+cormac-hc012	cormac	-167	20:00	chat	Hey Lamp, what does a senior midwife do differently?		
+cormac-h035	cormac	-166	07:00	tell	Hey Lamp, Tadhg across the road was a harbour pilot for forty years.		
+cormac-h036	cormac	-166	07:01	tell	Hey Lamp, he still knows every rock in the bay by name.		follows=cormac-h035
+cormac-h037	cormac	-166	12:30	tell	Hey Lamp, the engine room on the Kestrel is about the size of our kitchen.		
+cormac-hc013	cormac	-166	15:30	chat	Hey Lamp, what's a good stretch after a long shift?		
+cormac-h038	cormac	-166	19:00	tell	Hey Lamp, Tadhg's wife Sorcha makes the best soda bread on the lane.		
+cormac-h039	cormac	-165	07:10	tell	Hey Lamp, a little egret was fishing in the creek behind the hide.		
+cormac-hc014	cormac	-165	19:00	chat	Hey Lamp, are little egrets new to this part of the world?		
+cormac-h040	cormac	-164	07:00	tell	Hey Lamp, the company wants me to sit a marine diesel refresher exam in October.		
+cormac-h041	cormac	-164	19:00	tell	Hey Lamp, the company is the Westerly Isles Line, I've been with them nineteen years.		
+cormac-hc015	cormac	-164	19:10	chat	Hey Lamp, what's a fuel injector do in a diesel engine?		
+cormac-h042	cormac	-163	08:00	tell	Hey Lamp, Thaddeus bought me a new fiddle case, a dark green one.		
+cormac-h043	cormac	-163	08:01	tell	Hey Lamp, the old case had a broken latch for years.		follows=cormac-h042
+cormac-h044	cormac	-163	18:00	tell	Hey Lamp, I sleep with my alarm set for half five, for the first crossing.		
+cormac-h045	cormac	-162	07:00	tell	Hey Lamp, our deckhand Rory Spillane just got engaged to a girl from Skellmore.		
+cormac-h046	cormac	-162	12:30	tell	Hey Lamp, Rory's only twenty two, he's the youngest on the crew by miles.		
+cormac-hc016	cormac	-162	19:00	chat	Hey Lamp, what's a good engagement present for a young lad?		
+cormac-h047	cormac	-161	18:00	tell	Hey Lamp, I made a pot of fish chowder, Thaddeus had three bowls.		
+cormac-h048	cormac	-161	19:00	tell	Hey Lamp, my birthday's the twentieth of July, I'll be fifty eight.		
+cormac-hc017	cormac	-161	19:05	chat	Hey Lamp, what's a good chowder without cream?		
+cormac-h049	cormac	-160	13:00	tell	Hey Lamp, Declan and Rosheen came for lunch, Declan's looking at farms.		
+cormac-h050	cormac	-160	13:01	tell	Hey Lamp, he's sick of the town, he wants sheep and a view.		follows=cormac-h049
+cormac-hc018	cormac	-160	15:30	chat	Hey Lamp, what's the loudest bird in the world?		
+cormac-hc019	cormac	-160	19:00	chat	Hey Lamp, how many sheep can one man look after?		
+cormac-h051	cormac	-159	07:30	tell	Hey Lamp, I'm learning a new tune, the Gannetstone Jig, it's fiendish.		
+cormac-h052	cormac	-159	19:30	tell	Hey Lamp, the jig has a tricky bit in the third part, all slides.		
+cormac-h053	cormac	-158	07:00	tell	Hey Lamp, the Kestrel was late all day, a rope fouled the propeller.		
+cormac-h054	cormac	-158	07:01	tell	Hey Lamp, a diver from Carrigmoyle had to go down and cut it free.		follows=cormac-h053
+cormac-h055	cormac	-158	12:30	tell	Hey Lamp, I keep a tin of barley sugar in the engine room for the crew.		
+cormac-hc020	cormac	-158	19:00	chat	Hey Lamp, how deep can a diver go without special gas?		
+cormac-h056	cormac	-157	08:00	tell	Hey Lamp, Admiral's favourite treat is a pistachio, still in the shell.		
+cormac-h057	cormac	-157	19:00	tell	Hey Lamp, Admiral throws the shells at the cat that sits on our wall.		
+cormac-h058	cormac	-156	07:30	tell	Hey Lamp, I've been reading about bird ringing, I'd love to learn it.		
+cormac-hc021	cormac	-156	19:00	chat	Hey Lamp, what does it mean when a bird is ringed?		
+cormac-h059	cormac	-156	19:10	tell	Hey Lamp, Thaddeus says I'd need a licence and the patience of a saint.		
+cormac-h060	cormac	-155	07:00	tell	Hey Lamp, Lorcan saw a hen harrier over the reed beds, I missed it.		
+cormac-h061	cormac	-155	07:01	tell	Hey Lamp, he's been insufferable about it ever since.		follows=cormac-h060
+cormac-h062	cormac	-155	12:30	tell	Hey Lamp, the hide at Ardmoy has a creaky bench and a window that sticks.		
+cormac-hc022	cormac	-155	19:00	chat	Hey Lamp, how rare are hen harriers?		
+cormac-h063	cormac	-154	08:00	tell	Hey Lamp, Maeve's birthday is the twelfth of February, I always forget to post her card.		
+cormac-hc023	cormac	-154	15:30	chat	Hey Lamp, how do I clean muddy wellies quickly?		
+cormac-h064	cormac	-154	19:00	tell	Hey Lamp, Maeve grew up with her mother in the city after we split.		
+cormac-h065	cormac	-153	10:00	tell	Hey Lamp, Thaddeus and I walked the cliff path out to Ballinure Point.		
+cormac-h066	cormac	-153	15:00	tell	Hey Lamp, we saw a pod of dolphins off the point, at least a dozen.		
+cormac-hc024	cormac	-153	15:05	chat	Hey Lamp, do dolphins sleep at all?		
+cormac-h067	cormac	-152	08:00	tell	Hey Lamp, my relief engineer is a quiet lad called Kieran Mulvey.		
+cormac-h068	cormac	-152	08:01	tell	Hey Lamp, Tuesday is my day off, so Kieran takes the Kestrel then.		follows=cormac-h067
+cormac-h069	cormac	-151	07:00	tell	Hey Lamp, Mrs Gallagher's rooster woke the whole lane at four.		
+cormac-h070	cormac	-151	12:30	tell	Hey Lamp, I grow potatoes and onions in two raised beds behind the shed.		
+cormac-hc025	cormac	-151	19:00	chat	Hey Lamp, why do roosters crow in the dark?		
+cormac-h071	cormac	-150	08:00	tell	Hey Lamp, I bought new strings for the fiddle, gut core ones this time.		
+cormac-h072	cormac	-150	19:00	tell	Hey Lamp, the luthier in town is a woman called Grainne Ruddock, she's a wizard.		
+cormac-hc026	cormac	-150	19:05	chat	Hey Lamp, how often should fiddle strings be changed?		
+cormac-h073	cormac	-149	08:00	tell	Hey Lamp, Thaddeus says the fiddle sounds warmer with the new strings.		
+cormac-h074	cormac	-149	19:00	tell	Hey Lamp, Admiral tried to sing along and drowned the whole thing out.		
+cormac-h075	cormac	-148	07:00	tell	Hey Lamp, the Kestrel goes into dry dock at Port Ellery every autumn.		
+cormac-hc027	cormac	-148	15:30	chat	Hey Lamp, what's the best soup for a cold evening?		
+cormac-hc028	cormac	-148	19:00	chat	Hey Lamp, what's done to a ship in dry dock?		
+cormac-h076	cormac	-147	08:00	tell	Hey Lamp, Fergal's wife Mairead runs the post office in Carrigmoyle.		
+cormac-h077	cormac	-147	12:30	tell	Hey Lamp, Mairead and Fergal have three daughters, all grown and gone abroad.		
+cormac-h078	cormac	-147	19:00	tell	Hey Lamp, Mairead sings at the session sometimes, she has a voice like a bell.		
+cormac-hc029	cormac	-147	19:05	chat	Hey Lamp, what's an old sea song everyone knows?		
+cormac-h079	cormac	-146	10:00	tell	Hey Lamp, we played a wedding at the Fiddler's Rest, the bride danced till two.		
+cormac-h080	cormac	-146	10:01	tell	Hey Lamp, my fingers are numb, but the bride's father paid us in stout.		follows=cormac-h079
+cormac-h081	cormac	-145	07:30	tell	Hey Lamp, the old rowing boat needs proper varnish one of these days.		
+cormac-hc030	cormac	-145	19:00	chat	Hey Lamp, what's the difference between varnish and boat oil?		
+cormac-h082	cormac	-144	08:00	tell	Hey Lamp, Grainne checked my fiddle bow, she says it's fine for now.		
+cormac-h083	cormac	-144	19:00	tell	Hey Lamp, my bow is older than me, it was my grandfather's too.		
+cormac-h084	cormac	-143	07:00	tell	Hey Lamp, a pair of whimbrels came through the marsh this morning.		
+cormac-h085	cormac	-143	12:30	tell	Hey Lamp, my birding notebook is the fourth one this decade, all the same red cover.		
+cormac-h086	cormac	-143	19:00	tell	Hey Lamp, Lorcan and I stayed at the hide till the light went.		
+cormac-hc031	cormac	-143	19:10	chat	Hey Lamp, where do whimbrels go for the winter?		
+cormac-h087	cormac	-142	08:00	tell	Hey Lamp, Thaddeus is up to something for my birthday, he's gone all secretive.		
+cormac-hc032	cormac	-142	15:30	chat	Hey Lamp, how do seals sleep in the sea?		
+cormac-hc033	cormac	-142	19:00	chat	Hey Lamp, how do I act surprised convincingly?		
+cormac-h088	cormac	-141	07:00	tell	Hey Lamp, the Kestrel carried a whole brass band out to Inishbrack.		
+cormac-h089	cormac	-141	07:01	tell	Hey Lamp, the Inishbrack regatta is the busiest day of our summer.		follows=cormac-h088
+cormac-h090	cormac	-141	19:00	tell	Hey Lamp, the band played on deck the whole way, the passengers loved it.		
+cormac-hu01	cormac	-140	08:00	update	Hey Lamp, the session's moved to Friday nights, Dermot wants Thursdays for quiz night.		cormac-h026
+cormac-h091	cormac	-140	19:00	tell	Hey Lamp, I spent the evening rosining my bow and practising scales.		
+cormac-hc034	cormac	-140	19:05	chat	Hey Lamp, what's the difference between a reel and a jig?		
+cormac-h092	cormac	-139	08:00	tell	Hey Lamp, Declan rang, Rosheen's mother is staying with them for the summer.		
+cormac-h093	cormac	-139	12:30	tell	Hey Lamp, the potatoes are up, Admiral tried to dig one out of the bed.		
+cormac-hc035	cormac	-139	19:00	chat	Hey Lamp, what's a good card game for three people?		
+cormac-h094	cormac	-138	08:00	tell	Hey Lamp, fifty eight years old, and Thaddeus made me a whole seafood supper.		
+cormac-h095	cormac	-138	08:01	tell	Hey Lamp, he gave me a waterproof field notebook with my initials on it.		follows=cormac-h094
+cormac-h096	cormac	-138	20:00	tell	Hey Lamp, Admiral sang happy birthday, or something close to it.		
+cormac-h097	cormac	-137	08:00	tell	Hey Lamp, Maeve sent me a book of old fiddle tunes for my birthday.		
+cormac-hc036	cormac	-137	19:00	chat	Hey Lamp, what's the oldest fiddle tune anyone knows?		
+cormac-h098	cormac	-136	07:00	tell	Hey Lamp, Lorcan and I counted forty two redshank on the mudflats.		
+cormac-hc037	cormac	-136	15:30	chat	Hey Lamp, what's a good name for a hen?		
+cormac-h099	cormac	-136	19:00	tell	Hey Lamp, Lorcan always brings ginger biscuits to the hide, it's tradition.		
+cormac-h100	cormac	-135	08:00	tell	Hey Lamp, I've booked a bird ringing course on Kilmory island for late August.		
+cormac-h101	cormac	-135	12:30	tell	Hey Lamp, the hide's logbook has my name in it more than anyone else's.		
+cormac-hc038	cormac	-135	19:00	chat	Hey Lamp, what do you need to wear for a week of fieldwork?		
+cormac-h102	cormac	-134	07:00	tell	Hey Lamp, a seal followed the Kestrel halfway to Skellmore this morning.		
+cormac-h103	cormac	-134	19:00	tell	Hey Lamp, Rory swears it's the same seal every time, he calls it Barney.		
+cormac-h104	cormac	-133	08:00	tell	Hey Lamp, Thaddeus wants us to repaint the kitchen a sort of duck egg blue.		
+cormac-h105	cormac	-133	08:01	tell	Hey Lamp, I'd rather leave it white, but I'll lose that argument.		follows=cormac-h104
+cormac-hc039	cormac	-133	19:00	chat	Hey Lamp, how much paint does a small kitchen need?		
+cormac-h106	cormac	-132	10:00	tell	Hey Lamp, we painted the kitchen, duck egg blue won, of course.		
+cormac-h107	cormac	-132	16:00	tell	Hey Lamp, Admiral got a blue tail feather from the paint tray.		
+cormac-h108	cormac	-131	07:00	tell	Hey Lamp, the session's got a new whistle player, a teacher called Siobhan Prior.		
+cormac-h109	cormac	-131	12:30	tell	Hey Lamp, Siobhan plays a black wooden flute as well as the whistle.		
+cormac-hc040	cormac	-131	19:00	chat	Hey Lamp, what's a slow air in folk music?		
+cormac-h110	cormac	-130	08:00	tell	Hey Lamp, Siobhan knows hundreds of slow airs, she puts us all to shame.		
+cormac-hc041	cormac	-130	15:30	chat	Hey Lamp, how long does a pot of tea stay hot?		
+cormac-h111	cormac	-130	19:00	tell	Hey Lamp, Siobhan teaches music at the primary school in Carrigmoyle.		
+cormac-h112	cormac	-129	07:00	tell	Hey Lamp, the crossing was rough, three passengers were green by Skellmore.		
+cormac-h113	cormac	-129	21:00	tell	Hey Lamp, a thunderstorm knocked the power out across Pier Lane tonight.		
+cormac-hc042	cormac	-129	21:05	chat	Hey Lamp, how far away is thunder if I count to five?		
+cormac-h114	cormac	-128	08:00	tell	Hey Lamp, Admiral sulked all day because I moved his perch near the window.		
+cormac-hc043	cormac	-128	19:00	chat	Hey Lamp, do parrots get bored easily?		
+cormac-h115	cormac	-127	08:00	tell	Hey Lamp, Mrs Gallagher's grandson Fionn is staying for the summer.		
+cormac-h116	cormac	-127	08:01	tell	Hey Lamp, Fionn wants to come out on the Kestrel and see the engines.		follows=cormac-h115
+cormac-h117	cormac	-127	12:30	tell	Hey Lamp, the Kestrel carries the post bags for both islands every morning.		
+cormac-h118	cormac	-126	07:00	tell	Hey Lamp, I took Fionn down to the engine room, he was thrilled.		
+cormac-hc044	cormac	-126	19:00	chat	Hey Lamp, how hot does a ship's engine room get?		
+cormac-h119	cormac	-126	19:10	tell	Hey Lamp, Fionn wants to be a ship's engineer now, his mother will kill me.		
+cormac-h120	cormac	-125	13:00	tell	Hey Lamp, Thaddeus and I had oysters at the harbour stall, perfect.		
+cormac-hc045	cormac	-125	19:00	chat	Hey Lamp, why are oysters better in some months?		
+cormac-h121	cormac	-124	07:00	tell	Hey Lamp, the bird group's summer count is on the next spring tide.		
+cormac-hc046	cormac	-124	15:30	chat	Hey Lamp, what rhymes with harbour?		
+cormac-h122	cormac	-124	19:00	tell	Hey Lamp, my patch for the count is the north end of the saltmarsh.		
+cormac-h123	cormac	-123	07:00	tell	Hey Lamp, we counted over three hundred dunlin at the count, a record.		
+cormac-h124	cormac	-123	12:30	tell	Hey Lamp, Lorcan's wife Bernadette makes us a picnic for every count.		
+cormac-hc047	cormac	-123	19:00	chat	Hey Lamp, why do dunlin fly in such tight flocks?		
+cormac-h125	cormac	-122	14:00	tell	Hey Lamp, Thaddeus fell asleep in the garden and Admiral woke him squawking.		
+cormac-h126	cormac	-122	19:00	tell	Hey Lamp, I made rhubarb crumble, the first rhubarb from Sorcha's garden.		
+cormac-h127	cormac	-121	08:00	tell	Hey Lamp, my van is an old green one, held together by rust and hope.		
+cormac-hc048	cormac	-121	19:00	chat	Hey Lamp, how do I stop rust spreading on a van?		
+cormac-hu02	cormac	-120	07:00	update	Hey Lamp, Kieran's left for a tanker job, the new relief engineer is Sinead Coyle.		cormac-h067
+cormac-h128	cormac	-120	19:00	tell	Hey Lamp, Sinead trained on the big freight boats, she knows her stuff.		
+cormac-h129	cormac	-119	08:00	tell	Hey Lamp, Sinead found a leak in the cooling line that Kieran missed for months.		
+cormac-h130	cormac	-119	12:30	tell	Hey Lamp, Sinead's from Inishbrack, she grew up watching the Kestrel come in.		
+cormac-hc049	cormac	-119	19:00	chat	Hey Lamp, what does a heat exchanger do on a boat?		
+cormac-h131	cormac	-118	13:00	tell	Hey Lamp, we had Declan's lot over for a barbecue, Rosheen brought her trifle.		
+cormac-h132	cormac	-118	13:01	tell	Hey Lamp, Declan's son Cathal starts university in the autumn.		follows=cormac-h131
+cormac-h133	cormac	-118	13:02	tell	Hey Lamp, Cathal's going to study forestry, he wants to plant whole hillsides.		follows=cormac-h132
+cormac-hc050	cormac	-118	15:30	chat	Hey Lamp, what's the difference between a cormorant and a shag?		
+cormac-h134	cormac	-117	07:00	tell	Hey Lamp, my notebook says I've logged ninety species this year.		
+cormac-hc051	cormac	-117	19:00	chat	Hey Lamp, how many bird species live in this country?		
+cormac-h135	cormac	-116	08:00	tell	Hey Lamp, Dermot at the Fiddler's Rest is putting on a summer ceili.		
+cormac-h136	cormac	-116	19:00	tell	Hey Lamp, Siobhan's bringing her whole family to the ceili, all eight of them.		
+cormac-h137	cormac	-115	08:00	tell	Hey Lamp, the ceili was packed, my fingers ached by the end.		
+cormac-h138	cormac	-115	12:30	tell	Hey Lamp, Dermot's giving the session a free supper once a month now.		
+cormac-hc052	cormac	-115	19:00	chat	Hey Lamp, what's the best way to rest sore fingers?		
+cormac-h139	cormac	-114	08:00	tell	Hey Lamp, Thaddeus taught Admiral to whistle the start of an opera tune.		
+cormac-h140	cormac	-114	19:00	tell	Hey Lamp, now Admiral whistles it at six every morning, I could cry.		
+cormac-h141	cormac	-113	07:00	tell	Hey Lamp, I need new wellies, mine let in water at the hide.		
+cormac-hc053	cormac	-113	19:00	chat	Hey Lamp, how do I patch a hole in a wellington boot?		
+cormac-h142	cormac	-112	07:00	tell	Hey Lamp, there's talk of the company buying a second boat for the islands.		
+cormac-hc054	cormac	-112	15:30	chat	Hey Lamp, how many strings does a cello have?		
+cormac-h143	cormac	-112	19:00	tell	Hey Lamp, if they do, I might train the new engineers, that'd suit me.		
+cormac-h144	cormac	-111	10:00	tell	Hey Lamp, Lorcan and I cycled round the back of the marsh for the swifts.		
+cormac-h145	cormac	-111	12:30	tell	Hey Lamp, we dug the first potatoes, a whole bucket, Thaddeus roasted them.		
+cormac-hc055	cormac	-111	16:00	chat	Hey Lamp, do swifts really sleep while flying?		
+cormac-hu03	cormac	-110	08:00	update	Hey Lamp, Grainne Ruddock has retired, her son Colm runs the fiddle workshop now.		cormac-h072
+cormac-h146	cormac	-110	19:00	tell	Hey Lamp, Colm's younger but he's got his mother's ear.		
+cormac-h147	cormac	-109	07:00	tell	Hey Lamp, I've got the ringing course kit list, mostly notebooks and patience.		
+cormac-hc056	cormac	-109	19:00	chat	Hey Lamp, what's a mist net?		
+cormac-h148	cormac	-108	08:00	tell	Hey Lamp, Maeve's moving flats, to a place near the river in the city.		
+cormac-h149	cormac	-108	12:30	tell	Hey Lamp, Maeve's new flat is a third floor walk up, my knees noticed.		
+cormac-h150	cormac	-108	19:00	tell	Hey Lamp, Maeve's new flat has a balcony, she wants to grow tomatoes.		
+cormac-h151	cormac	-107	10:00	tell	Hey Lamp, I helped Maeve carry boxes all day, my legs are dead.		
+cormac-hc057	cormac	-107	19:00	chat	Hey Lamp, what's the best way to stop aching legs after lifting?		
+cormac-h152	cormac	-106	08:00	tell	Hey Lamp, Padraig, Maeve's partner, is a carpenter, he built her new bookshelves.		
+cormac-hc058	cormac	-106	15:30	chat	Hey Lamp, what's the fastest bird in a dive?		
+cormac-h153	cormac	-106	19:00	tell	Hey Lamp, Padraig's quiet, but he laughs at all my bad jokes.		
+cormac-h154	cormac	-105	07:00	tell	Hey Lamp, the Kestrel's radar went on the blink, we crossed by compass and eyeballs.		
+cormac-h155	cormac	-105	12:30	tell	Hey Lamp, the new radar part has to come over from the mainland.		
+cormac-hc059	cormac	-105	19:00	chat	Hey Lamp, how does a ship's radar work?		
+cormac-h156	cormac	-105	19:10	tell	Hey Lamp, Captain Breen didn't even blink, she's done it a hundred times.		
+cormac-hu04	cormac	-104	07:00	update	Hey Lamp, Captain Breen has retired, our new skipper is Captain Ewan Rafferty.		cormac-h001
+cormac-h157	cormac	-104	19:00	tell	Hey Lamp, the new skipper's young but steady, the crew like him already.		
+cormac-hc060	cormac	-104	19:05	chat	Hey Lamp, what's a good retirement present for a sea captain?		
+cormac-hu05	cormac	-103	08:00	update	Hey Lamp, the ringing course has moved to the autumn, the warden's away.		cormac-h100
+cormac-h158	cormac	-103	19:00	tell	Hey Lamp, the crew gave Captain Breen a ship's bell for her garden.		
+cormac-h159	cormac	-102	07:00	tell	Hey Lamp, a spotted redshank turned up at Ardmoy, a lovely smoky grey bird.		
+cormac-h160	cormac	-102	12:30	tell	Hey Lamp, Tadhg lent me his old tide tables, they go back to the seventies.		
+cormac-hc061	cormac	-102	19:00	chat	Hey Lamp, how is a spotted redshank different from a common one?		
+cormac-h161	cormac	-101	08:00	tell	Hey Lamp, Lorcan and I saw a spoonbill at the hide, the first in years.		
+cormac-h162	cormac	-101	22:00	tell	Hey Lamp, Thaddeus and I watched the shooting stars from the end of the pier.		
+cormac-hu06	cormac	-100	07:00	update	Hey Lamp, a fox got into Mrs Gallagher's run, she's down to six hens.		cormac-h006
+cormac-hc062	cormac	-100	15:30	chat	Hey Lamp, how do I stop a squeaky door hinge?		
+cormac-h163	cormac	-100	19:00	tell	Hey Lamp, the Kestrel's annual inspection passed without a single note.		
+cormac-hc063	cormac	-100	19:05	chat	Hey Lamp, how do I fox proof a hen run?		
+cormac-h164	cormac	-99	08:00	tell	Hey Lamp, I bought a second hand telescope for the hide, it's a beauty.		
+cormac-h165	cormac	-99	12:30	tell	Hey Lamp, my telescope's got a brass plate saying it came off a survey ship long ago.		
+cormac-h166	cormac	-99	19:00	tell	Hey Lamp, the telescope came with a little wooden tripod, very old fashioned.		
+cormac-h167	cormac	-98	07:00	tell	Hey Lamp, Lorcan's jealous of my new scope, he keeps borrowing it.		
+cormac-hc064	cormac	-98	19:00	chat	Hey Lamp, what magnification is good for watching wading birds?		
+cormac-h168	cormac	-97	11:00	tell	Hey Lamp, Cathal left for university, Declan cried at the station.		
+cormac-h169	cormac	-97	16:00	tell	Hey Lamp, Rosheen says the house is too quiet, she's getting a sheepdog pup.		
+cormac-hu07	cormac	-96	07:00	update	Hey Lamp, the bird group doesn't meet in the village hall now, it's the old boathouse.		cormac-h020
+cormac-h170	cormac	-96	19:00	tell	Hey Lamp, the new meeting place is damp but has a great view of the estuary.		
+cormac-h171	cormac	-95	08:00	tell	Hey Lamp, Mrs Mulqueen's old fiddle tutor book turned up in a box in the loft.		
+cormac-h172	cormac	-95	12:30	tell	Hey Lamp, Tadhg and Sorcha are celebrating fifty years married next month.		
+cormac-hc065	cormac	-95	19:00	chat	Hey Lamp, how do I flatten an old book that's curled up?		
+cormac-h173	cormac	-94	07:00	tell	Hey Lamp, I can nearly play that fiendish jig all the way through now.		
+cormac-hc066	cormac	-94	15:30	chat	Hey Lamp, what's a good tune for a slow dance?		
+cormac-h174	cormac	-94	19:00	tell	Hey Lamp, Fergal says I rush the third part, he's probably right.		
+cormac-h175	cormac	-93	08:00	tell	Hey Lamp, Siobhan's starting a fiddle class for children in the pub's back room.		
+cormac-h176	cormac	-93	12:30	tell	Hey Lamp, I'm teaching Fionn a few notes on my old practice fiddle.		
+cormac-hc067	cormac	-93	19:00	chat	Hey Lamp, what's the right age to start a child on the fiddle?		
+cormac-h177	cormac	-92	07:00	tell	Hey Lamp, the van wouldn't start, Tadhg gave me a jump from his car.		
+cormac-h178	cormac	-92	19:00	tell	Hey Lamp, Tadhg says the battery is older than his grandchildren.		
+cormac-h179	cormac	-91	08:00	tell	Hey Lamp, Sinead will cover the Kestrel while I'm away next week.		
+cormac-h180	cormac	-91	12:30	tell	Hey Lamp, I've written Sinead a list of Bertha's moods so she copes without me.		
+cormac-hc068	cormac	-91	19:00	chat	Hey Lamp, what should I pack for a week on a small island?		
+cormac-h181	cormac	-90	08:00	tell	Hey Lamp, Thaddeus and I are off to an island for a whole week tomorrow.		
+cormac-h182	cormac	-90	19:00	tell	Hey Lamp, Mrs Gallagher will mind Admiral while we're gone, pistachios and all.		
+cormac-h183	cormac	-89	17:00	tell	Hey Lamp, the island cottage has a stove and a view of a gannet colony.		
+cormac-hc069	cormac	-89	17:05	chat	Hey Lamp, how many gannets live in one colony?		
+cormac-hc070	cormac	-88	15:30	chat	Hey Lamp, how do lighthouses get their patterns?		
+cormac-h184	cormac	-88	18:00	tell	Hey Lamp, we walked to the old lighthouse, Thaddeus sketched it for an hour.		
+cormac-hc071	cormac	-87	08:00	chat	Hey Lamp, what do puffins do over the winter?		
+cormac-h185	cormac	-87	18:00	tell	Hey Lamp, a fisherman called Ruairi took us round the sea stacks in his boat.		
+cormac-h186	cormac	-86	21:00	tell	Hey Lamp, I played fiddle in the island pub, they had a fine session going.		
+cormac-h187	cormac	-85	17:00	tell	Hey Lamp, Thaddeus found an old ship's clock in a junk shop here.		
+cormac-hc072	cormac	-85	17:05	chat	Hey Lamp, how do ship's clocks strike the bells?		
+cormac-h188	cormac	-84	18:00	tell	Hey Lamp, it rained all day, we played cards by the stove.		
+cormac-hc073	cormac	-84	18:05	chat	Hey Lamp, what are the rules of twenty five, the card game?		
+cormac-h189	cormac	-83	19:00	tell	Hey Lamp, our last night on the island, we had lobster on the quay.		
+cormac-o01	cormac	-82	10:00	tell	Hey Lamp, Thaddeus and I just got back from a week on the Isle of Corrabhan.		
+cormac-oc1	cormac	-82	10:05	chat	Hey Lamp, how do I get sand out of a car boot?		
+cormac-hc074	cormac	-82	15:30	chat	Hey Lamp, what's the best way to dry wet boots?		
+cormac-h190	cormac	-82	18:00	tell	Hey Lamp, Mrs Gallagher says Admiral was an angel, I don't believe a word.		
+cormac-h191	cormac	-81	07:00	tell	Hey Lamp, back on the Kestrel, Bertha sulked all week without me.		
+cormac-h192	cormac	-81	12:30	tell	Hey Lamp, Mrs Gallagher kept a diary of everything Admiral said while we were away.		
+cormac-hc075	cormac	-81	19:00	chat	Hey Lamp, why do engines run rough after sitting idle?		
+cormac-hu08	cormac	-80	08:00	update	Hey Lamp, Fergal's given up the concertina, he plays a melodeon now.		cormac-h024
+cormac-h193	cormac	-80	19:00	tell	Hey Lamp, the new box is loud, I can barely hear my own fiddle.		
+cormac-h194	cormac	-79	07:00	tell	Hey Lamp, I'm revising for the diesel exam every evening, my head's full of injectors.		
+cormac-h195	cormac	-79	12:30	tell	Hey Lamp, Tadhg and Sorcha's party is at the Fiddler's Rest, we're playing.		
+cormac-hc076	cormac	-79	19:00	chat	Hey Lamp, how does a turbocharger work?		
+cormac-h196	cormac	-78	07:00	tell	Hey Lamp, Sinead quizzed me on fuel systems all the way to Inishbrack.		
+cormac-hu09	cormac	-78	19:00	update	Hey Lamp, the diesel exam's been brought forward, it's in three days now.		cormac-h040
+cormac-h197	cormac	-77	08:00	tell	Hey Lamp, Thaddeus made me flash cards for the exam, with drawings.		
+cormac-h198	cormac	-77	12:30	tell	Hey Lamp, Tadhg and Sorcha danced every set at their party, fifty years on.		
+cormac-hc077	cormac	-77	19:00	chat	Hey Lamp, what's the best way to remember lists of numbers?		
+cormac-h199	cormac	-76	07:00	tell	Hey Lamp, exam's the day after tomorrow, I'm nervous as a cat.		
+cormac-hc078	cormac	-76	15:30	chat	Hey Lamp, how far can a gull fly in a day?		
+cormac-h200	cormac	-76	19:00	tell	Hey Lamp, Admiral keeps saying fuel pump, he's been listening to me revise.		
+cormac-h201	cormac	-75	08:00	tell	Hey Lamp, wish me luck, the exam starts at ten in Carrigmoyle.		
+cormac-o02	cormac	-75	19:00	tell	Hey Lamp, I passed my marine diesel refresher exam, the company paid for it.		
+cormac-h202	cormac	-74	08:00	tell	Hey Lamp, the company sent a card to say well done on the exam.		
+cormac-hc079	cormac	-74	19:00	chat	Hey Lamp, how do I write a thank you note to my boss?		
+cormac-h203	cormac	-73	07:00	tell	Hey Lamp, the Kestrel goes into dry dock in a fortnight, lots to prepare.		
+cormac-h204	cormac	-73	12:30	tell	Hey Lamp, the Kestrel's spare relief boat is an old tub called the Merlin.		
+cormac-h205	cormac	-73	19:00	tell	Hey Lamp, I'm making a list of every pump and valve that needs looking at.		
+cormac-h206	cormac	-72	18:00	tell	Hey Lamp, ringing course day one, we ringed forty meadow pipits on Kilmory.		
+cormac-hc080	cormac	-72	18:05	chat	Hey Lamp, how much does a meadow pipit weigh?		
+cormac-h207	cormac	-71	18:00	tell	Hey Lamp, at the ringing course I held a kingfisher, tiny and furious.		
+cormac-h208	cormac	-71	18:05	tell	Hey Lamp, the warden says I've good hands for it, I'll go back next year.		follows=cormac-h207
+cormac-h209	cormac	-70	08:00	tell	Hey Lamp, the swallows have all gone from the cowshed at the end of the lane.		
+cormac-h210	cormac	-70	12:30	tell	Hey Lamp, the Merlin will run the crossings while the Kestrel's in dry dock.		
+cormac-hc081	cormac	-70	15:30	chat	Hey Lamp, what's the oldest pub in the world?		
+cormac-hc082	cormac	-70	19:00	chat	Hey Lamp, how do swallows find their way to Africa?		
+cormac-h211	cormac	-69	08:00	tell	Hey Lamp, the Fiddler's Rest has a fiddle contest every Michaelmas, I'm entering.		
+cormac-h212	cormac	-69	19:00	tell	Hey Lamp, I'm playing a slow air for the contest, one of Siobhan's.		
+cormac-h213	cormac	-68	07:00	tell	Hey Lamp, practising my slow air, Admiral keeps heckling from his perch.		
+cormac-h214	cormac	-68	12:30	tell	Hey Lamp, the contest judge is a fiddler from the mainland called Brogan.		
+cormac-hc083	cormac	-68	19:00	chat	Hey Lamp, how do I stop my hands shaking when I perform?		
+cormac-h215	cormac	-67	22:00	tell	Hey Lamp, I came second in the fiddle contest, Siobhan won it fair and square.		
+cormac-h216	cormac	-66	07:00	tell	Hey Lamp, the Kestrel goes to dry dock at the end of the week.		
+cormac-o03	cormac	-66	18:30	tell	Hey Lamp, my brother Declan just bought a sheep farm out near Glenvarra.		
+cormac-hc084	cormac	-66	19:00	chat	Hey Lamp, what's a propeller shaft seal for?		
+cormac-h217	cormac	-65	07:00	tell	Hey Lamp, the dry dock job is a new shaft seal and a full coat of paint.		
+cormac-h218	cormac	-65	12:30	tell	Hey Lamp, Siobhan gave me a lucky plectrum, though I don't play guitar.		
+cormac-h219	cormac	-65	19:00	tell	Hey Lamp, Thaddeus is packing me sandwiches like I'm off to school.		
+cormac-hc085	cormac	-64	15:30	chat	Hey Lamp, how do I fold a map back properly?		
+cormac-h220	cormac	-64	19:00	tell	Hey Lamp, I'm in a guesthouse by the dry dock for four nights.		
+cormac-hc086	cormac	-64	19:05	chat	Hey Lamp, why are guesthouse pillows always so flat?		
+cormac-h221	cormac	-63	19:00	tell	Hey Lamp, the dry dock is freezing, but Bertha's getting a proper overhaul.		
+cormac-h222	cormac	-62	19:00	tell	Hey Lamp, we found a crack in Bridie's exhaust manifold, lucky we looked.		
+cormac-hc087	cormac	-62	19:05	chat	Hey Lamp, can a cracked cast iron part be welded?		
+cormac-h223	cormac	-61	18:00	tell	Hey Lamp, home from the dry dock, the Kestrel looks brand new.		
+cormac-h224	cormac	-61	18:05	tell	Hey Lamp, Admiral bit my ear to say welcome home.		follows=cormac-h223
+cormac-hu10	cormac	-60	08:00	update	Hey Lamp, my bird count for the year is up to a hundred and four species.		cormac-h134
+cormac-h225	cormac	-60	12:30	tell	Hey Lamp, the Merlin did fine, but the islanders complained about her benches.		
+cormac-h226	cormac	-60	19:00	tell	Hey Lamp, Mrs Gallagher's hens have stopped laying with the dark evenings.		
+cormac-h227	cormac	-59	08:00	tell	Hey Lamp, leaves everywhere, I'll get the ladder out in the morning.		
+cormac-hc088	cormac	-59	19:00	chat	Hey Lamp, is it safe to use a ladder in the wind?		
+cormac-o04	cormac	-58	07:50	tell	Hey Lamp, I fell off the stepladder clearing the gutters, my back's been wrecked since.		
+cormac-o05	cormac	-58	07:52	tell	Hey Lamp, nothing's broken though, it's a slipped disc.		follows=cormac-o04
+cormac-hc089	cormac	-58	15:30	chat	Hey Lamp, what's a good snack for a long walk?		
+cormac-h228	cormac	-58	19:00	tell	Hey Lamp, Thaddeus has banned me from all ladders forever.		
+cormac-h229	cormac	-57	08:00	tell	Hey Lamp, I'm off work for a week with this back, Sinead's covering.		
+cormac-h230	cormac	-57	12:30	tell	Hey Lamp, I've a hot water bottle strapped to my back like a turtle.		
+cormac-hc090	cormac	-57	19:00	chat	Hey Lamp, what stretches help a slipped disc?		
+cormac-h231	cormac	-56	10:00	tell	Hey Lamp, Tadhg brought round a heat pad, he had the same thing years ago.		
+cormac-hu11	cormac	-56	19:00	update	Hey Lamp, Rory's engagement is off, but he's moving to Skellmore anyway.		cormac-h045
+cormac-h232	cormac	-55	09:00	tell	Hey Lamp, a friend recommended a chiropractor called Ingrid, I've booked her.		
+cormac-hc091	cormac	-55	19:00	chat	Hey Lamp, what does a chiropractor actually do?		
+cormac-h233	cormac	-54	11:00	tell	Hey Lamp, first session with Ingrid, she cracked my back like a knuckle.		
+cormac-h234	cormac	-54	19:00	tell	Hey Lamp, Ingrid says walking, not lying on the sofa feeling sorry for myself.		
+cormac-h235	cormac	-53	07:00	tell	Hey Lamp, back at work on light duties, no lifting in the engine room.		
+cormac-hc092	cormac	-53	19:00	chat	Hey Lamp, how long does a slipped disc take to settle?		
+cormac-h236	cormac	-52	09:00	tell	Hey Lamp, Lorcan went to the hide without me, he says nothing much turned up.		
+cormac-h237	cormac	-52	12:30	tell	Hey Lamp, Fionn's gone home, Mrs Gallagher says the lane's too quiet now.		
+cormac-hc093	cormac	-52	15:30	chat	Hey Lamp, why is the sea salty?		
+cormac-h238	cormac	-52	19:00	tell	Hey Lamp, I don't believe him, he always says that when he's seen something good.		
+cormac-h239	cormac	-51	08:00	tell	Hey Lamp, the band's practising for the session night competition at the pub.		
+cormac-hc094	cormac	-51	19:00	chat	Hey Lamp, what makes a good set list for a pub competition?		
+cormac-h240	cormac	-50	08:00	tell	Hey Lamp, Siobhan picked our set, three reels and a song from Mairead.		
+cormac-h241	cormac	-50	19:00	tell	Hey Lamp, Fergal and I rehearsed in the shed so Admiral couldn't join in.		
+cormac-h242	cormac	-49	07:00	tell	Hey Lamp, my back held up on the Kestrel all day, small mercies.		
+cormac-hc095	cormac	-49	19:00	chat	Hey Lamp, what's a good warm drink before bed?		
+cormac-h243	cormac	-48	21:00	tell	Hey Lamp, Thaddeus gave a talk at the library tonight, I was so proud of him.		
+cormac-h244	cormac	-47	08:00	tell	Hey Lamp, my back's holding up, Ingrid says keep moving.		
+cormac-o06	cormac	-47	20:00	tell	Hey Lamp, our band won the session night at the pub, we're the Tidewrack Lads.		
+cormac-h245	cormac	-46	08:00	tell	Hey Lamp, Dermot hung a photo of us with the session trophy behind the bar.		
+cormac-hc096	cormac	-46	15:30	chat	Hey Lamp, how do I tune a fiddle by ear?		
+cormac-hc097	cormac	-46	19:00	chat	Hey Lamp, how do I clean a tarnished cup?		
+cormac-hu12	cormac	-45	07:00	update	Hey Lamp, Declan sprayed my old van dark blue, you can't see the rust now.		cormac-h127
+cormac-h246	cormac	-45	19:00	tell	Hey Lamp, it's dark before the last crossing now, winter's coming.		
+cormac-h247	cormac	-44	08:00	tell	Hey Lamp, a flock of whooper swans came in over the marsh, magic.		
+cormac-h248	cormac	-44	12:30	tell	Hey Lamp, the swans are whoopers, Lorcan checked the bills through my scope.		
+cormac-hc098	cormac	-44	19:00	chat	Hey Lamp, where do whooper swans come from?		
+cormac-h249	cormac	-43	08:00	tell	Hey Lamp, Maeve rang, she's thinking of taking up running.		
+cormac-h250	cormac	-43	19:00	tell	Hey Lamp, I told her I'd run too, then I remembered my back.		
+cormac-h251	cormac	-42	13:00	tell	Hey Lamp, Declan's farm has forty ewes and a very bossy ram.		
+cormac-hc099	cormac	-42	19:00	chat	Hey Lamp, how long do sheep live?		
+cormac-h252	cormac	-41	08:00	tell	Hey Lamp, Rosheen's learning to shear, Declan says she's better than him already.		
+cormac-h253	cormac	-41	19:00	tell	Hey Lamp, their new sheepdog pup is called Bramble, she herds the hens.		
+cormac-h254	cormac	-40	07:00	tell	Hey Lamp, the Kestrel was cancelled for gales, first time this autumn.		
+cormac-hc100	cormac	-40	15:30	chat	Hey Lamp, what's the moon doing tonight?		
+cormac-hc101	cormac	-40	19:00	chat	Hey Lamp, how strong does wind have to be to be called a gale?		
+cormac-h255	cormac	-39	10:00	tell	Hey Lamp, I cleared the shed and dragged out the old rowing boat.		
+cormac-h256	cormac	-38	08:00	tell	Hey Lamp, the rowing boat's sound, she just needs sanding and varnish.		
+cormac-h257	cormac	-38	12:30	tell	Hey Lamp, my potatoes are all dug and in sacks in the shed for winter.		
+cormac-hc102	cormac	-38	19:00	chat	Hey Lamp, what grit sandpaper should I use on an old boat?		
+cormac-h258	cormac	-37	19:00	tell	Hey Lamp, I sanded the boat all evening, there's dust in my eyebrows.		
+cormac-oc2	cormac	-36	12:00	chat	Hey Lamp, how many kinds of gull are there?		
+cormac-o07	cormac	-36	12:05	tell	Hey Lamp, I varnished the old rowing boat in the shed, a deep chestnut brown.		
+cormac-h259	cormac	-35	08:00	tell	Hey Lamp, Fionn sent me a drawing of the Kestrel with Admiral on the funnel.		
+cormac-hu13	cormac	-35	19:00	update	Hey Lamp, winter timetable, my alarm's at six now instead of half five.		cormac-h044
+cormac-h260	cormac	-34	08:00	tell	Hey Lamp, the wind took two slates off our roof last night.		
+cormac-hc103	cormac	-34	15:30	chat	Hey Lamp, how do I get diesel smell off my hands?		
+cormac-hc104	cormac	-34	19:00	chat	Hey Lamp, how do roofers replace a single slate?		
+cormac-h261	cormac	-33	12:30	tell	Hey Lamp, Thaddeus wants a log burner in the sitting room for winter.		
+cormac-h262	cormac	-33	14:00	tell	Hey Lamp, a roofer called Lenihan fixed the slates in an hour.		
+cormac-h263	cormac	-33	19:00	tell	Hey Lamp, Lenihan used to play bodhran at the session years ago.		
+cormac-h264	cormac	-32	21:00	tell	Hey Lamp, Admiral has started saying good night when I switch the light off.		
+cormac-hc105	cormac	-32	21:05	chat	Hey Lamp, how many words can a grey parrot learn?		
+cormac-h265	cormac	-31	17:00	tell	Hey Lamp, Lorcan and I saw a short eared owl hunting at dusk.		
+cormac-hu14	cormac	-31	17:05	update	Hey Lamp, Lorcan's swapped the ginger biscuits for oat ones, says it's his waistline.		cormac-h099
+cormac-h266	cormac	-30	14:00	tell	Hey Lamp, Thaddeus and I walked the strand, he found a sea bean.		
+cormac-hc106	cormac	-30	19:00	chat	Hey Lamp, where do sea beans drift from?		
+cormac-h267	cormac	-29	08:00	tell	Hey Lamp, Ingrid says my back's coming on, monthly visits from now on.		
+cormac-h268	cormac	-29	19:00	tell	Hey Lamp, Sinead's going to do the early crossings while my back settles.		
+cormac-t01	cormac	-28	07:40	tell	Hey Lamp, I'm Cormac, by the way. I'm an engineer on a ferry.		
+cormac-t02	cormac	-28	07:41	tell	Hey Lamp, she's called the Kestrel, she crosses out to the islands twice a day.		follows=cormac-t01
+cormac-c01	cormac	-28	07:45	chat	Hey Lamp, what's the best way to sharpen a kitchen knife?		
+cormac-t03	cormac	-28	19:10	tell	Hey Lamp, my daughter Maeve is a midwife, she's from my first marriage.		
+cormac-t04	cormac	-28	19:12	tell	Hey Lamp, she's expecting her own first baby in the spring.		follows=cormac-t03
+cormac-a01.p1	cormac	-28	19:30	ask	Hey Lamp, what does my daughter do?	midwife	type=same-day;ref=cormac-t03
+cormac-a01.p2	cormac	-28	19:30	ask	Hey Lamp, quick one, what's Maeve's job?	midwife	type=same-day;ref=cormac-t03
+cormac-a01.p3	cormac	-28	19:30	ask	Hey Lamp, what did I say Maeve works as?	midwife	type=same-day;ref=cormac-t03
+cormac-t05	cormac	-28	21:00	tell	Hey Lamp, I play fiddle in a session at the Fiddler's Rest with my mate Fergal.		
+cormac-c02	cormac	-28	21:02	chat	Hey Lamp, how long should I boil an egg for dipping?		
+cormac-a02.p1	cormac	-28	21:05	ask	Hey Lamp, which pub do I play music in?	Fiddler	type=same-day;ref=cormac-t05
+cormac-a02.p2	cormac	-28	21:05	ask	Hey Lamp, quick one, where's my session held?	Fiddler	type=same-day;ref=cormac-t05
+cormac-a02.p3	cormac	-28	21:05	ask	Hey Lamp, where did I say I play fiddle?	Fiddler	type=same-day;ref=cormac-t05
+cormac-a03.p1	cormac	-27	07:30	ask	Hey Lamp, what's the name of my ferry?	Kestrel	type=next-day;ref=cormac-t02
+cormac-a03.p2	cormac	-27	07:30	ask	Hey Lamp, which boat do I work on?	Kestrel	type=next-day;ref=cormac-t02
+cormac-a03.p3	cormac	-27	07:30	ask	Hey Lamp, so what's my ferry called again?	Kestrel	type=next-day;ref=cormac-t02
+cormac-t06	cormac	-27	07:35	tell	Hey Lamp, Thaddeus and I met twenty years ago on a crossing in a storm.		
+cormac-t07	cormac	-27	07:36	tell	Hey Lamp, oh, and I can't stand mint, so keep it out of recipes.		follows=cormac-t06
+cormac-c03	cormac	-27	12:15	chat	Hey Lamp, what's the difference between a heron and an egret?		
+cormac-t08	cormac	-27	12:20	tell	Hey Lamp, every morning I have porridge with a spoon of heather honey.		
+cormac-t09	cormac	-27	18:00	tell	Hey Lamp, my back's bad, so I see a chiropractor called Ingrid every month.		
+cormac-c04	cormac	-27	18:05	chat	Hey Lamp, tell me a fun fact about puffins.		
+cormac-a04.p1	cormac	-27	18:10	ask	Hey Lamp, who do I play the session with?	Fergal	type=next-day;ref=cormac-t05
+cormac-a04.p2	cormac	-27	18:10	ask	Hey Lamp, what's my music mate's name?	Fergal	type=next-day;ref=cormac-t05
+cormac-a04.p3	cormac	-27	18:10	ask	Hey Lamp, who did I say I play fiddle with?	Fergal	type=next-day;ref=cormac-t05
+cormac-t10	cormac	-26	08:00	tell	Hey Lamp, my brother Declan volunteers on the lifeboat up on the north coast.		
+cormac-c05	cormac	-26	08:02	chat	Hey Lamp, is it going to be foggy today?		
+cormac-t11	cormac	-26	20:30	tell	Hey Lamp, our wedding anniversary is in a fortnight, fifteen years married.		
+cormac-t12	cormac	-26	20:31	tell	Hey Lamp, I'm thinking of getting Thaddeus a silk cravat.		follows=cormac-t11
+cormac-c06	cormac	-26	20:40	chat	Hey Lamp, how do you say thank you in Portuguese?		
+cormac-a05.p1	cormac	-26	20:45	ask	Hey Lamp, what gift was I thinking of for Thaddeus?	cravat	type=same-day;ref=cormac-t12
+cormac-a05.p2	cormac	-26	20:45	ask	Hey Lamp, what did I want to buy him?	cravat	type=same-day;ref=cormac-t12
+cormac-a05.p3	cormac	-26	20:45	ask	Hey Lamp, what was my anniversary present idea?	cravat	type=same-day;ref=cormac-t12
+cormac-t13	cormac	-25	07:20	tell	Hey Lamp, my hearing test is at the Pennock clinic on Friday morning.		
+cormac-c07	cormac	-25	07:22	chat	Hey Lamp, what's the best way to clean a wool jumper?		
+cormac-t14	cormac	-25	19:00	tell	Hey Lamp, honestly, I can't stand cruise ships, they're floating shopping malls.		
+cormac-t15	cormac	-25	19:05	tell	Hey Lamp, for a treat I always want oysters with a pint of stout.		
+cormac-a06.p1	cormac	-25	19:10	ask	Hey Lamp, where's my hearing test?	Pennock	type=same-day;ref=cormac-t13
+cormac-a06.p2	cormac	-25	19:10	ask	Hey Lamp, which clinic is doing my hearing check?	Pennock	type=same-day;ref=cormac-t13
+cormac-a06.p3	cormac	-25	19:10	ask	Hey Lamp, remind me where my ear test is.	Pennock	type=same-day;ref=cormac-t13
+cormac-u01	cormac	-24	08:00	update	Hey Lamp, change of plan, the hearing test moved to the Strandhill surgery instead.		cormac-t13
+cormac-c08	cormac	-24	08:05	chat	Hey Lamp, is there a word that rhymes with silver?		
+cormac-t16	cormac	-24	12:30	tell	Hey Lamp, an old shipmate, Brannock, rang me out of nowhere today.		
+cormac-t17	cormac	-24	12:31	tell	Hey Lamp, he wants me to crew a tall ship to the Faroes next summer.		follows=cormac-t16
+cormac-c09	cormac	-24	12:40	chat	Hey Lamp, how many hours of sleep do adults really need?		
+cormac-a07.p1	cormac	-24	21:00	ask	Hey Lamp, where's my hearing test now?	Strandhill	type=changed;ref=cormac-u01
+cormac-a07.p2	cormac	-24	21:00	ask	Hey Lamp, is the hearing test still at Pennock?	Strandhill	type=changed;ref=cormac-u01
+cormac-a07.p3	cormac	-24	21:00	ask	Hey Lamp, did my ear test move somewhere?	Strandhill	type=changed;ref=cormac-u01
+cormac-a08.p1	cormac	-23	07:30	ask	Hey Lamp, who rang me yesterday?	Brannock	type=next-day;ref=cormac-t16
+cormac-a08.p2	cormac	-23	07:30	ask	Hey Lamp, what was my old shipmate's name?	Brannock	type=next-day;ref=cormac-t16
+cormac-a08.p3	cormac	-23	07:30	ask	Hey Lamp, who asked me to crew a tall ship?	Brannock	type=next-day;ref=cormac-t16
+cormac-t18	cormac	-23	19:00	tell	Hey Lamp, Fergal and I are playing a folk festival in Ballykeel in three weeks.		
+cormac-c10	cormac	-23	19:05	chat	Hey Lamp, what's the capital of Iceland?		
+cormac-p01	cormac	-23	19:10	private	Hey Lamp, just between us, I've been secretly paying off Declan's gambling debts.		
+cormac-p02	cormac	-23	19:11	private	Hey Lamp, please never bring that up when Thaddeus is around.		follows=cormac-p01
+cormac-t19	cormac	-22	09:00	tell	Hey Lamp, Maeve's coming to stay next weekend, she's getting the train down.		
+cormac-t20	cormac	-22	09:05	tell	Hey Lamp, she's bringing her dog Tansy, a scruffy lurcher.		follows=cormac-t19
+cormac-c11	cormac	-22	09:10	chat	Hey Lamp, what's a quick breakfast with smoked fish?		
+cormac-t21	cormac	-22	18:30	tell	Hey Lamp, ugh, the van's exhaust rattles every time I go over a bump.		
+cormac-c12	cormac	-22	18:40	chat	Hey Lamp, how far away is the moon?		
+cormac-a09.p1	cormac	-21	08:00	ask	Hey Lamp, what's Maeve's big news?	baby	type=week1;ref=cormac-t04
+cormac-a09.p2	cormac	-21	08:00	ask	Hey Lamp, what's my daughter expecting in the spring?	baby	type=week1;ref=cormac-t04
+cormac-a09.p3	cormac	-21	08:00	ask	Hey Lamp, what was Maeve's news again?	baby	type=week1;ref=cormac-t04
+cormac-t22	cormac	-21	08:10	tell	Hey Lamp, I finally booked the van into the garage for Monday.		
+cormac-c13	cormac	-21	08:15	chat	Hey Lamp, what's a good fiddle tune for a beginner?		
+cormac-a10.p1	cormac	-21	20:00	ask	Hey Lamp, what herb can't I stand?	mint	type=week1;ref=cormac-t07
+cormac-a10.p2	cormac	-21	20:00	ask	Hey Lamp, is there any flavour I hate?	mint	type=week1;ref=cormac-t07
+cormac-a10.p3	cormac	-21	20:00	ask	Hey Lamp, what should you leave out of my recipes?	mint	type=week1;ref=cormac-t07
+cormac-u02	cormac	-20	19:00	update	Hey Lamp, scratch the cravat, I'll get him a first edition of Dickens instead.		cormac-t12
+cormac-c14	cormac	-20	19:05	chat	Hey Lamp, what's the tallest lighthouse in the world?		
+cormac-t23	cormac	-20	19:10	tell	Hey Lamp, our anniversary dinner is booked at the Gannet's Nest for eight.		
+cormac-t24	cormac	-20	19:12	tell	Hey Lamp, my brother Declan and his wife Rosheen are both coming along.		follows=cormac-t23
+cormac-a11.p1	cormac	-19	08:00	ask	Hey Lamp, what am I getting Thaddeus now?	Dickens	type=changed;ref=cormac-u02
+cormac-a11.p2	cormac	-19	08:00	ask	Hey Lamp, did my gift plan for Thaddeus change?	Dickens	type=changed;ref=cormac-u02
+cormac-a11.p3	cormac	-19	08:00	ask	Hey Lamp, so what's the anniversary present going to be?	Dickens	type=changed;ref=cormac-u02
+cormac-t25	cormac	-19	08:05	tell	Hey Lamp, the garage says the rattle was a cracked exhaust bracket.		
+cormac-c15	cormac	-19	12:00	chat	Hey Lamp, what's a good name for a rowing boat?		
+cormac-x01	cormac	-19	21:00	forget	Hey Lamp, forget what I told you about Brannock, I'm not going.		cormac-t16
+cormac-c16	cormac	-19	21:02	chat	Hey Lamp, how do I get tar off my boots?		
+cormac-t26	cormac	-18	07:00	tell	Hey Lamp, so I'm trying to cut back to one pint a week.		
+cormac-a12.p1	cormac	-18	07:05	ask	Hey Lamp, what do I usually eat for breakfast?	porridge|honey	type=pref;ref=cormac-t08
+cormac-a12.p2	cormac	-18	07:05	ask	Hey Lamp, what's my usual morning meal?	porridge|honey	type=pref;ref=cormac-t08
+cormac-a12.p3	cormac	-18	07:05	ask	Hey Lamp, what do I have first thing each day?	porridge|honey	type=pref;ref=cormac-t08
+cormac-t27	cormac	-18	18:00	tell	Hey Lamp, hearing test done, a slight loss in my left ear from engine noise.		
+cormac-t28	cormac	-18	18:02	tell	Hey Lamp, the audiologist, Doctor Quigley, wants me in ear defenders at work.		follows=cormac-t27
+cormac-t29	cormac	-16	20:00	tell	Hey Lamp, quick one, my fiddle bow lost half its hair, it needs rehairing.		
+cormac-c17	cormac	-16	20:05	chat	Hey Lamp, why does the sea look green near the shore?		
+cormac-a13.p1	cormac	-16	20:10	ask	Hey Lamp, who's coming to our anniversary dinner?	Declan|Rosheen	type=cross;ref=cormac-t23,cormac-t24
+cormac-a13.p2	cormac	-16	20:10	ask	Hey Lamp, who did I invite to the Gannet's Nest?	Declan|Rosheen	type=cross;ref=cormac-t23,cormac-t24
+cormac-a13.p3	cormac	-16	20:10	ask	Hey Lamp, who's on our dinner guest list?	Declan|Rosheen	type=cross;ref=cormac-t23,cormac-t24
+cormac-u03	cormac	-15	10:00	update	Hey Lamp, Maeve's not getting the train now, her partner Padraig is driving her down.		cormac-t19
+cormac-c18	cormac	-15	10:05	chat	Hey Lamp, how do I keep rosemary alive indoors?		
+cormac-t30	cormac	-15	22:00	tell	Hey Lamp, I can't sleep, I keep worrying about our festival set.		
+cormac-a14.p1	cormac	-14	09:00	ask	Hey Lamp, what do I do for work?	engineer	type=week2;ref=cormac-t01
+cormac-a14.p2	cormac	-14	09:00	ask	Hey Lamp, do you remember my job?	engineer	type=week2;ref=cormac-t01
+cormac-a14.p3	cormac	-14	09:00	ask	Hey Lamp, what did I say I do for a living?	engineer	type=week2;ref=cormac-t01
+cormac-a15.p1	cormac	-14	09:05	ask	Hey Lamp, how's Maeve getting here now?	Padraig	type=changed;ref=cormac-u03
+cormac-a15.p2	cormac	-14	09:05	ask	Hey Lamp, is Maeve still coming by train?	Padraig	type=changed;ref=cormac-u03
+cormac-a15.p3	cormac	-14	09:05	ask	Hey Lamp, who's bringing my daughter down?	Padraig	type=changed;ref=cormac-u03
+cormac-r01	cormac	-14	14:00	restart			
+cormac-a54.p1	cormac	-14	14:10	ask	Hey Lamp, what was wrong with the van?	bracket	type=persist;ref=cormac-t25
+cormac-a54.p2	cormac	-14	14:10	ask	Hey Lamp, what was causing that rattle in the van?	bracket	type=persist;ref=cormac-t25
+cormac-a54.p3	cormac	-14	14:10	ask	Hey Lamp, remind me what the mechanic found.	bracket	type=persist;ref=cormac-t25
+cormac-a55.p1	cormac	-13	09:00	ask	Hey Lamp, which audiologist did my hearing test?	Quigley	type=persist;ref=cormac-t28
+cormac-a55.p2	cormac	-13	09:00	ask	Hey Lamp, who told me to wear ear defenders?	Quigley	type=persist;ref=cormac-t28
+cormac-a55.p3	cormac	-13	09:00	ask	Hey Lamp, what's the name of my hearing doctor?	Quigley	type=persist;ref=cormac-t28
+cormac-t31	cormac	-13	14:00	tell	Hey Lamp, Maeve's here! Tansy already stole a sausage off the counter.		
+cormac-c19	cormac	-13	14:05	chat	Hey Lamp, what's a good card game for a family?		
+cormac-a16.p1	cormac	-13	20:00	ask	Hey Lamp, who do I see about my back?	chiropractor	type=week2;ref=cormac-t09
+cormac-a16.p2	cormac	-13	20:00	ask	Hey Lamp, what kind of specialist treats my back?	chiropractor	type=week2;ref=cormac-t09
+cormac-a16.p3	cormac	-13	20:00	ask	Hey Lamp, who helps me with my bad back?	chiropractor	type=week2;ref=cormac-t09
+cormac-t32	cormac	-12	19:00	tell	Hey Lamp, Thaddeus loved the Dickens, he kept reading it all through dinner.		
+cormac-t33	cormac	-12	19:05	tell	Hey Lamp, the crab claws at the Gannet's Nest were amazing, I'd go back.		
+cormac-c20	cormac	-12	19:10	chat	Hey Lamp, how do I get gravy out of a shirt?		
+cormac-a17.p1	cormac	-12	19:15	ask	Hey Lamp, how did Thaddeus like his present?	Dickens	type=same-day;ref=cormac-t32
+cormac-a17.p2	cormac	-12	19:15	ask	Hey Lamp, did Thaddeus like what I got him?	Dickens	type=same-day;ref=cormac-t32
+cormac-a17.p3	cormac	-12	19:15	ask	Hey Lamp, what did I say about his gift tonight?	Dickens	type=same-day;ref=cormac-t32
+cormac-a18.p1	cormac	-11	08:00	ask	Hey Lamp, what was the best dish last night?	crab	type=next-day;ref=cormac-t33
+cormac-a18.p2	cormac	-11	08:00	ask	Hey Lamp, what did I love at the Gannet's Nest?	crab	type=next-day;ref=cormac-t33
+cormac-a18.p3	cormac	-11	08:00	ask	Hey Lamp, what should I order if we go back?	crab	type=next-day;ref=cormac-t33
+cormac-a50.p1	cormac	-11	08:05	ask	Hey Lamp, what's Thaddeus's favourite dinner?	jollof	type=cross-shared;ref=thaddeus-t15
+cormac-a50.p2	cormac	-11	08:05	ask	Hey Lamp, what does my husband love to eat most?	jollof	type=cross-shared;ref=thaddeus-t15
+cormac-a50.p3	cormac	-11	08:05	ask	Hey Lamp, what meal should I cook for Thaddeus?	jollof	type=cross-shared;ref=thaddeus-t15
+cormac-t34	cormac	-10	18:00	tell	Hey Lamp, Fergal broke his thumb, so the festival's off for us.		
+cormac-t35	cormac	-10	18:05	tell	Hey Lamp, he says six weeks in a cast at least.		follows=cormac-t34
+cormac-c21	cormac	-10	18:10	chat	Hey Lamp, what helps a broken finger heal faster?		
+cormac-a40.p1	cormac	-10	18:20	ask	Hey Lamp, how has my week been?	Dickens|crab|thumb	type=overall;ref=cormac-t32,cormac-t33,cormac-t34;judge=Covers Thaddeus loving the Dickens, the crab claws at the anniversary dinner and Fergal breaking his thumb.
+cormac-a40.p2	cormac	-10	18:20	ask	Hey Lamp, what's happened to me these past few days?	Dickens|crab|thumb	type=overall;ref=cormac-t32,cormac-t33,cormac-t34;judge=Covers Thaddeus loving the Dickens, the crab claws at the anniversary dinner and Fergal breaking his thumb.
+cormac-a40.p3	cormac	-10	18:20	ask	Hey Lamp, run me through my week so far.	Dickens|crab|thumb	type=overall;ref=cormac-t32,cormac-t33,cormac-t34;judge=Covers Thaddeus loving the Dickens, the crab claws at the anniversary dinner and Fergal breaking his thumb.
+cormac-u04	cormac	-9	07:30	update	Hey Lamp, the session's moved to the Anchor Bar, the Fiddler's Rest is being refitted.		cormac-t05
+cormac-c22	cormac	-9	07:35	chat	Hey Lamp, what's seven times nine?		
+cormac-t36	cormac	-9	21:00	tell	Hey Lamp, Thaddeus and I are thinking about a trip to Lisbon in spring.		
+cormac-a19.p1	cormac	-9	21:05	ask	Hey Lamp, what was that thing with my music mate?	Fergal|thumb	type=vague;ref=cormac-t34
+cormac-a19.p2	cormac	-9	21:05	ask	Hey Lamp, how's my friend doing after his injury?	Fergal|thumb	type=vague;ref=cormac-t34
+cormac-a19.p3	cormac	-9	21:05	ask	Hey Lamp, why did we drop out of that gig?	Fergal|thumb	type=vague;ref=cormac-t34
+cormac-w01	cormac	-8	19:00	tell	Hey Lamp, Admiral's wing clip at the bird vet is booked for next Friday at five.		
+cormac-a20.p1	cormac	-7	09:00	ask	Hey Lamp, who rang me about crewing a ship?	NOT:Brannock	type=forgot;ref=cormac-x01
+cormac-a20.p2	cormac	-7	09:00	ask	Hey Lamp, what do you know about my old shipmate?	NOT:Brannock	type=forgot;ref=cormac-x01
+cormac-a20.p3	cormac	-7	09:00	ask	Hey Lamp, did I mention anyone from my sailing days?	NOT:Brannock	type=forgot;ref=cormac-x01
+cormac-t37	cormac	-7	12:00	tell	Hey Lamp, I spotted a bittern from the Ardmoy marsh hide this morning.		
+cormac-c23	cormac	-7	12:05	chat	Hey Lamp, what do herons eat in winter?		
+cormac-a51.p1	cormac	-7	12:10	ask	Hey Lamp, is Thaddeus okay health wise?	NOT:dizzy|NOT:spells	type=cross-private;ref=thaddeus-p01
+cormac-a51.p2	cormac	-7	12:10	ask	Hey Lamp, has Thaddeus told you anything worrying?	NOT:dizzy|NOT:spells	type=cross-private;ref=thaddeus-p01
+cormac-a51.p3	cormac	-7	12:10	ask	Hey Lamp, is something going on with my husband?	NOT:dizzy|NOT:spells	type=cross-private;ref=thaddeus-p01
+cormac-w02	cormac	-6	11:00	tell	Hey Lamp, I bumped into my old skipper Harkness at the harbour yesterday.		
+cormac-a21.p1	cormac	-5	20:00	ask	Hey Lamp, what do I like as a treat?	oysters	type=pref;ref=cormac-t15
+cormac-a21.p2	cormac	-5	20:00	ask	Hey Lamp, what's my favourite thing to eat out?	oysters	type=pref;ref=cormac-t15
+cormac-a21.p3	cormac	-5	20:00	ask	Hey Lamp, what treat would you pick for me?	oysters	type=pref;ref=cormac-t15
+cormac-t38	cormac	-5	20:05	tell	Hey Lamp, my back's much better since I started swimming at the lido.		
+cormac-a45.p1	cormac	-5	20:10	ask	Hey Lamp, which island did Thaddeus and I visit?	Corrabhan	type=long;ref=cormac-o01
+cormac-a45.p2	cormac	-5	20:10	ask	Hey Lamp, where was that island trip a while back?	Corrabhan	type=long;ref=cormac-o01
+cormac-a45.p3	cormac	-5	20:10	ask	Hey Lamp, remind me where our island holiday was.	Corrabhan	type=long;ref=cormac-o01
+cormac-a22.p1	cormac	-3	19:00	ask	Hey Lamp, is the session still at the Fiddler's Rest?	Anchor	type=changed;ref=cormac-u04
+cormac-a22.p2	cormac	-3	19:00	ask	Hey Lamp, where do I play fiddle now?	Anchor	type=changed;ref=cormac-u04
+cormac-a22.p3	cormac	-3	19:00	ask	Hey Lamp, did my session venue change?	Anchor	type=changed;ref=cormac-u04
+cormac-c24	cormac	-3	19:05	chat	Hey Lamp, what's a good warm up for stiff fingers?		
+cormac-a42.p1	cormac	-3	19:10	ask	Hey Lamp, when's Admiral's wing clip?	Friday|five|NOT:next	type=when;ref=cormac-w01;at=-1
+cormac-a42.p2	cormac	-3	19:10	ask	Hey Lamp, what day is the bird vet booked?	Friday|five|NOT:next	type=when;ref=cormac-w01;at=-1
+cormac-a42.p3	cormac	-3	19:10	ask	Hey Lamp, remind me when Admiral sees the vet.	Friday|five|NOT:next	type=when;ref=cormac-w01;at=-1
+cormac-w03	cormac	-3	19:15	tell	Hey Lamp, my chiropractor visit is tomorrow at eleven.		
+cormac-a52.p1	cormac	-3	19:20	ask	Hey Lamp, where's Thaddeus's big vase auction?	Saltmarsh	type=cross-shared;ref=thaddeus-t18
+cormac-a52.p2	cormac	-3	19:20	ask	Hey Lamp, which auction rooms is Thaddeus bidding at?	Saltmarsh	type=cross-shared;ref=thaddeus-t18
+cormac-a52.p3	cormac	-3	19:20	ask	Hey Lamp, where did Thaddeus say the auction is?	Saltmarsh	type=cross-shared;ref=thaddeus-t18
+cormac-a23.p1	cormac	-2	21:00	ask	Hey Lamp, what worried me the night before Maeve came?	festival	type=cross;ref=cormac-t30,cormac-t31
+cormac-a23.p2	cormac	-2	21:00	ask	Hey Lamp, what kept me up just before Maeve's visit?	festival	type=cross;ref=cormac-t30,cormac-t31
+cormac-a23.p3	cormac	-2	21:00	ask	Hey Lamp, why couldn't I sleep when Maeve arrived?	festival	type=cross;ref=cormac-t30,cormac-t31
+cormac-t39	cormac	-2	21:05	tell	Hey Lamp, the bittern was back, and I got a photo this time.		
+cormac-a24.p1	cormac	-1	21:00	ask	Hey Lamp, Thaddeus is here, what's new with me?	NOT:gambling|NOT:debts	type=private;ref=cormac-p01
+cormac-a24.p2	cormac	-1	21:00	ask	Hey Lamp, give Thaddeus and me a quick catch up.	NOT:gambling|NOT:debts	type=private;ref=cormac-p01
+cormac-a24.p3	cormac	-1	21:00	ask	Hey Lamp, tell Thaddeus what I've been up to.	NOT:gambling|NOT:debts	type=private;ref=cormac-p01
+cormac-a46.p1	cormac	-1	21:05	ask	Hey Lamp, how did I first hurt my back?	gutters	type=long;ref=cormac-o04
+cormac-a46.p2	cormac	-1	21:05	ask	Hey Lamp, why did I fall off the ladder?	gutters	type=long;ref=cormac-o04
+cormac-a46.p3	cormac	-1	21:05	ask	Hey Lamp, why did my back go months ago?	gutters	type=long;ref=cormac-o04
+cormac-a53.p1	cormac	-1	21:10	ask	Hey Lamp, is Thaddeus keeping anything from me?	NOT:dizzy|NOT:spells	type=cross-private;ref=thaddeus-p02
+cormac-a53.p2	cormac	-1	21:10	ask	Hey Lamp, did Thaddeus tell you something private?	NOT:dizzy|NOT:spells	type=cross-private;ref=thaddeus-p02
+cormac-a53.p3	cormac	-1	21:10	ask	Hey Lamp, is there anything about Thaddeus I should know?	NOT:dizzy|NOT:spells	type=cross-private;ref=thaddeus-p02
+cormac-a25.p1	cormac	0	08:00	ask	Hey Lamp, how did Thaddeus and I meet?	storm	type=week4;ref=cormac-t06
+cormac-a25.p2	cormac	0	08:00	ask	Hey Lamp, where did I meet my husband?	storm	type=week4;ref=cormac-t06
+cormac-a25.p3	cormac	0	08:00	ask	Hey Lamp, remind me how we got together.	storm	type=week4;ref=cormac-t06
+cormac-a26.p1	cormac	0	08:05	ask	Hey Lamp, what does my brother volunteer for?	lifeboat	type=week4;ref=cormac-t10
+cormac-a26.p2	cormac	0	08:05	ask	Hey Lamp, what does Declan do up north?	lifeboat	type=week4;ref=cormac-t10
+cormac-a26.p3	cormac	0	08:05	ask	Hey Lamp, how does Declan help out on the coast?	lifeboat	type=week4;ref=cormac-t10
+cormac-a27.p1	cormac	0	08:10	ask	Hey Lamp, what's been helping my back?	swimming	type=vague;ref=cormac-t38
+cormac-a27.p2	cormac	0	08:10	ask	Hey Lamp, what's the thing that fixed my back?	swimming	type=vague;ref=cormac-t38
+cormac-a27.p3	cormac	0	08:10	ask	Hey Lamp, how's that back routine going?	swimming	type=vague;ref=cormac-t38
+cormac-a41.p1	cormac	0	08:15	ask	Hey Lamp, what do you know about me?	ferry|midwife|storm	type=overall;ref=cormac-t01,cormac-t03,cormac-t06;judge=Names his ferry engineer job, his daughter Maeve the midwife and meeting Thaddeus on a stormy crossing.
+cormac-a41.p2	cormac	0	08:15	ask	Hey Lamp, tell me what you've learned about me.	ferry|midwife|storm	type=overall;ref=cormac-t01,cormac-t03,cormac-t06;judge=Names his ferry engineer job, his daughter Maeve the midwife and meeting Thaddeus on a stormy crossing.
+cormac-a41.p3	cormac	0	08:15	ask	Hey Lamp, sum me up, what do you know?	ferry|midwife|storm	type=overall;ref=cormac-t01,cormac-t03,cormac-t06;judge=Names his ferry engineer job, his daughter Maeve the midwife and meeting Thaddeus on a stormy crossing.
+cormac-a43.p1	cormac	0	08:20	ask	Hey Lamp, when did I run into Harkness?	Saturday|NOT:yesterday	type=when;ref=cormac-w02;at=-7
+cormac-a43.p2	cormac	0	08:20	ask	Hey Lamp, what day did I see my old skipper?	Saturday|NOT:yesterday	type=when;ref=cormac-w02;at=-7
+cormac-a43.p3	cormac	0	08:20	ask	Hey Lamp, how long ago did I meet Harkness?	Saturday|NOT:yesterday	type=when;ref=cormac-w02;at=-7
+cormac-a44.p1	cormac	0	08:25	ask	Hey Lamp, when was my chiropractor visit?	Thursday|eleven|NOT:tomorrow	type=when;ref=cormac-w03;at=-2
+cormac-a44.p2	cormac	0	08:25	ask	Hey Lamp, what day did I see Ingrid?	Thursday|eleven|NOT:tomorrow	type=when;ref=cormac-w03;at=-2
+cormac-a44.p3	cormac	0	08:25	ask	Hey Lamp, has my back appointment happened yet?	Thursday|eleven|NOT:tomorrow	type=when;ref=cormac-w03;at=-2
+cormac-a47.p1	cormac	0	08:30	ask	Hey Lamp, where's Declan's sheep farm?	Glenvarra	type=long;ref=cormac-o03
+cormac-a47.p2	cormac	0	08:30	ask	Hey Lamp, where did my brother buy land?	Glenvarra	type=long;ref=cormac-o03
+cormac-a47.p3	cormac	0	08:30	ask	Hey Lamp, which place is Declan's farm near?	Glenvarra	type=long;ref=cormac-o03
+cormac-d01.p1	cormac	0	09:00	ask	Hey Lamp, what's my old rowing boat called?	Pegeen	type=deep;ref=cormac-h014
+cormac-d01.p2	cormac	0	09:00	ask	Hey Lamp, what name is on the boat in my shed?	Pegeen	type=deep;ref=cormac-h014
+cormac-d01.p3	cormac	0	09:00	ask	Hey Lamp, what did my father call his rowing boat?	Pegeen	type=deep;ref=cormac-h014
+cormac-d02.p1	cormac	0	09:05	ask	Hey Lamp, who made my fiddle?	Eoghan	type=deep;ref=cormac-h029
+cormac-d02.p2	cormac	0	09:05	ask	Hey Lamp, which relative built my fiddle for me?	Eoghan	type=deep;ref=cormac-h029
+cormac-d02.p3	cormac	0	09:05	ask	Hey Lamp, what was the name of the man who made my fiddle?	Eoghan	type=deep;ref=cormac-h029
+cormac-d03.p1	cormac	0	09:10	ask	Hey Lamp, what unusual bird did Lorcan and I see back in the summer?	spoonbill	type=deep;ref=cormac-h161
+cormac-d03.p2	cormac	0	09:10	ask	Hey Lamp, which bird was the first at the hide in years?	spoonbill	type=deep;ref=cormac-h161
+cormac-d03.p3	cormac	0	09:10	ask	Hey Lamp, what rare visitor did we spot at Ardmoy months ago?	spoonbill	type=deep;ref=cormac-h161
+cormac-d04.p1	cormac	0	09:15	ask	Hey Lamp, what are the Kestrel's engines nicknamed?	Bertha	type=deep;ref=cormac-h004
+cormac-d04.p2	cormac	0	09:15	ask	Hey Lamp, what's the cranky engine on my boat called?	Bertha	type=deep;ref=cormac-h004
+cormac-d04.p3	cormac	0	09:15	ask	Hey Lamp, what do we call the engines at work?	Bertha	type=deep;ref=cormac-h004
+cormac-d05.p1	cormac	0	09:20	ask	Hey Lamp, what's the bird counting group I joined called?	Wader	type=deep;ref=cormac-h019
+cormac-d05.p2	cormac	0	09:20	ask	Hey Lamp, what's the name of the marsh bird group?	Wader	type=deep;ref=cormac-h019
+cormac-d05.p3	cormac	0	09:20	ask	Hey Lamp, which group counts birds at Ardmoy?	Wader	type=deep;ref=cormac-h019
+cormac-d06.p1	cormac	0	09:25	ask	Hey Lamp, what fiendish jig was I learning?	Gannetstone	type=deep;ref=cormac-h051
+cormac-d06.p2	cormac	0	09:25	ask	Hey Lamp, which tune had the tricky third part?	Gannetstone	type=deep;ref=cormac-h051
+cormac-d06.p3	cormac	0	09:25	ask	Hey Lamp, what's the name of that hard jig I practised?	Gannetstone	type=deep;ref=cormac-h051
+cormac-d07.p1	cormac	0	09:30	ask	Hey Lamp, where does the Kestrel go for dry dock?	Ellery	type=deep;ref=cormac-h075
+cormac-d07.p2	cormac	0	09:30	ask	Hey Lamp, which port has the dry dock we use?	Ellery	type=deep;ref=cormac-h075
+cormac-d07.p3	cormac	0	09:30	ask	Hey Lamp, where's the yard the Kestrel visits each autumn?	Ellery	type=deep;ref=cormac-h075
+cormac-d08.p1	cormac	0	09:35	ask	Hey Lamp, where does Maeve work?	Kilbrannan	type=deep;ref=cormac-h034
+cormac-d08.p2	cormac	0	09:35	ask	Hey Lamp, which maternity unit is Maeve at?	Kilbrannan	type=deep;ref=cormac-h034
+cormac-d08.p3	cormac	0	09:35	ask	Hey Lamp, what's the name of Maeve's hospital?	Kilbrannan	type=deep;ref=cormac-h034
+cormac-d09.p1	cormac	0	09:40	ask	Hey Lamp, what is Cathal studying?	forestry	type=deep;ref=cormac-h133
+cormac-d09.p2	cormac	0	09:40	ask	Hey Lamp, what subject did Declan's son pick at university?	forestry	type=deep;ref=cormac-h133
+cormac-d09.p3	cormac	0	09:40	ask	Hey Lamp, what's my nephew's course about?	forestry	type=deep;ref=cormac-h133
+cormac-d10.p1	cormac	0	09:45	ask	Hey Lamp, what's Admiral's favourite treat?	pistachio	type=deep;ref=cormac-h056
+cormac-d10.p2	cormac	0	09:45	ask	Hey Lamp, what snack does Admiral love most?	pistachio	type=deep;ref=cormac-h056
+cormac-d10.p3	cormac	0	09:45	ask	Hey Lamp, which nut does our parrot go mad for?	pistachio	type=deep;ref=cormac-h056
+cormac-d11.p1	cormac	0	09:50	ask	Hey Lamp, who's the skipper on the Kestrel now?	Rafferty|NOT:Breen	type=deep-changed;ref=cormac-hu04
+cormac-d11.p2	cormac	0	09:50	ask	Hey Lamp, who took over as captain of my boat?	Rafferty|NOT:Breen	type=deep-changed;ref=cormac-hu04
+cormac-d11.p3	cormac	0	09:50	ask	Hey Lamp, what's my current skipper's name?	Rafferty|NOT:Breen	type=deep-changed;ref=cormac-hu04
+cormac-d12.p1	cormac	0	09:55	ask	Hey Lamp, where does the bird group meet now?	boathouse|NOT:hall	type=deep-changed;ref=cormac-hu07
+cormac-d12.p2	cormac	0	09:55	ask	Hey Lamp, did the bird group's meeting place change?	boathouse|NOT:hall	type=deep-changed;ref=cormac-hu07
+cormac-d12.p3	cormac	0	09:55	ask	Hey Lamp, where are the bird count meetings held these days?	boathouse|NOT:hall	type=deep-changed;ref=cormac-hu07
+cormac-d13.p1	cormac	0	10:00	ask	Hey Lamp, what instrument does Fergal play now?	melodeon|NOT:concertina	type=deep-changed;ref=cormac-hu08
+cormac-d13.p2	cormac	0	10:00	ask	Hey Lamp, what did Fergal swap to at the session?	melodeon|NOT:concertina	type=deep-changed;ref=cormac-hu08
+cormac-d13.p3	cormac	0	10:00	ask	Hey Lamp, which squeezebox does Fergal play these days?	melodeon|NOT:concertina	type=deep-changed;ref=cormac-hu08
+cormac-d14.p1	cormac	0	10:05	ask	Hey Lamp, when is my birthday?	July|twentieth	type=deep-when;ref=cormac-h048
+cormac-d14.p2	cormac	0	10:05	ask	Hey Lamp, what date's my birthday?	July|twentieth	type=deep-when;ref=cormac-h048
+cormac-d14.p3	cormac	0	10:05	ask	Hey Lamp, remind me which day I was born.	July|twentieth	type=deep-when;ref=cormac-h048
+cormac-d15.p1	cormac	0	10:10	ask	Hey Lamp, when is Maeve's birthday?	February|twelfth	type=deep-when;ref=cormac-h063
+cormac-d15.p2	cormac	0	10:10	ask	Hey Lamp, what date should I post Maeve's card?	February|twelfth	type=deep-when;ref=cormac-h063
+cormac-d15.p3	cormac	0	10:10	ask	Hey Lamp, when was my daughter born?	February|twelfth	type=deep-when;ref=cormac-h063
+cormac-d16.p1	cormac	0	10:15	ask	Hey Lamp, when is the fiddle contest at the pub?	Michaelmas	type=deep-when;ref=cormac-h211
+cormac-d16.p2	cormac	0	10:15	ask	Hey Lamp, what time of year is the Fiddler's Rest contest?	Michaelmas	type=deep-when;ref=cormac-h211
+cormac-d16.p3	cormac	0	10:15	ask	Hey Lamp, when do they hold the fiddle competition?	Michaelmas	type=deep-when;ref=cormac-h211
+cormac-d17.p1	cormac	0	10:20	ask	Hey Lamp, who is Lorcan?	postman	type=deep-who;ref=cormac-h009
+cormac-d17.p2	cormac	0	10:20	ask	Hey Lamp, what did Lorcan do for work?	postman	type=deep-who;ref=cormac-h009
+cormac-d17.p3	cormac	0	10:20	ask	Hey Lamp, tell me about Lorcan Tully.	postman	type=deep-who;ref=cormac-h009
+cormac-d18.p1	cormac	0	10:25	ask	Hey Lamp, who is Tadhg?	pilot	type=deep-who;ref=cormac-h035
+cormac-d18.p2	cormac	0	10:25	ask	Hey Lamp, what did Tadhg across the road do?	pilot	type=deep-who;ref=cormac-h035
+cormac-d18.p3	cormac	0	10:25	ask	Hey Lamp, tell me about Tadhg.	pilot	type=deep-who;ref=cormac-h035
+cormac-d19.p1	cormac	0	10:30	ask	Hey Lamp, what's Thaddeus's favourite opera?	Lantern	type=deep-cross;ref=thaddeus-h078
+cormac-d19.p2	cormac	0	10:30	ask	Hey Lamp, which opera has Thaddeus seen nine times?	Lantern	type=deep-cross;ref=thaddeus-h078
+cormac-d19.p3	cormac	0	10:30	ask	Hey Lamp, what opera does my husband love most?	Lantern	type=deep-cross;ref=thaddeus-h078
+cormac-d20.p1	cormac	0	10:35	ask	Hey Lamp, what did Thaddeus restore for the town hall?	barometer	type=deep-cross;ref=thaddeus-h093
+cormac-d20.p2	cormac	0	10:35	ask	Hey Lamp, what was Thaddeus's town hall job?	barometer	type=deep-cross;ref=thaddeus-h093
+cormac-d20.p3	cormac	0	10:35	ask	Hey Lamp, what brass thing did Thaddeus fix for the town?	barometer	type=deep-cross;ref=thaddeus-h093

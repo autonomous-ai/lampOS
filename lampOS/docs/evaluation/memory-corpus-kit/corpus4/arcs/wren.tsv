@@ -1,0 +1,672 @@
+id	person	day	time	kind	text	expect	notes
+wren-h001	wren	-180	06:40	tell	Hey Lamp, I'm Wren, I'm a pharmacist at St Aldric's hospital, I share a flat with Linus.		
+wren-h002	wren	-180	09:10	tell	Hey Lamp, I'm studying for my prescribing exam, it's at the end of the summer.		
+wren-h003	wren	-180	11:40	tell	Hey Lamp, I do yoga at six every morning before my shift.		
+wren-h004	wren	-180	14:10	tell	Hey Lamp, my dispensary is up in the Rowan wing, on the third floor.		
+wren-h005	wren	-179	06:55	tell	Hey Lamp, my yoga class is at the Lotus Loft above the old fire station.		
+wren-h006	wren	-179	09:25	tell	Hey Lamp, my yoga teacher is Saffron, she's tiny and incredibly strong.		
+wren-hc001	wren	-179	11:55	chat	Hey Lamp, what's a good pose for tight hips?		
+wren-h007	wren	-179	14:25	tell	Hey Lamp, Saffron makes us chant before class, I mumble along.		
+wren-h008	wren	-178	07:10	tell	Hey Lamp, I bought a new yoga mat made of cork, it smells like a wine bar.		
+wren-h009	wren	-178	09:40	tell	Hey Lamp, my shifts start at half seven, so yoga at six works perfectly.		
+wren-hc002	wren	-178	12:10	chat	Hey Lamp, how do I clean a cork mat?		
+wren-h010	wren	-177	07:25	tell	Hey Lamp, my friend Hollis is a porter at St Aldric's, he knows every corridor.		
+wren-h011	wren	-177	07:27	tell	Hey Lamp, he brings me peppermint tea when the dispensary is chaos.		follows=wren-h010
+wren-h012	wren	-177	09:57	tell	Hey Lamp, Hollis has worked at the hospital for twenty years, longer than some of the doctors.		
+wren-h013	wren	-176	06:40	tell	Hey Lamp, I cycle to the hospital on my old blue bicycle, it takes twenty minutes.		
+wren-h014	wren	-176	06:42	tell	Hey Lamp, the bicycle is called Matilda, don't laugh.		follows=wren-h013
+wren-hc003	wren	-176	09:12	chat	Hey Lamp, what's the best light for cycling in the dark?		
+wren-h015	wren	-175	06:55	tell	Hey Lamp, I rent half a plot at the Petworth allotments, my neighbour there is Mr Sutcliffe.		
+wren-h016	wren	-175	09:25	tell	Hey Lamp, on my half plot I grow broad beans, rows and rows of them.		
+wren-hc004	wren	-175	11:55	chat	Hey Lamp, when should broad beans be harvested?		
+wren-h017	wren	-175	14:25	tell	Hey Lamp, Mr Sutcliffe has had the plot next to mine since before I was born.		
+wren-h018	wren	-175	14:27	tell	Hey Lamp, he grows prize leeks and guards them like treasure.		follows=wren-h017
+wren-h019	wren	-174	07:10	tell	Hey Lamp, Grandad Cecil was a railway signalman for forty years.		
+wren-h020	wren	-174	07:12	tell	Hey Lamp, he still knows every train timetable from the seventies by heart.		follows=wren-h019
+wren-h021	wren	-174	09:42	tell	Hey Lamp, Grandad Cecil is ninety one and sharper than me.		
+wren-h022	wren	-173	07:25	tell	Hey Lamp, Grandad keeps racing pigeons in a loft behind his bungalow.		
+wren-h023	wren	-173	07:27	tell	Hey Lamp, his best bird is a grey hen called Duchess.		follows=wren-h022
+wren-hc005	wren	-173	09:57	chat	Hey Lamp, how do racing pigeons find their way home?		
+wren-h024	wren	-172	06:40	tell	Hey Lamp, Isadora is out on a boat tagging basking sharks all summer.		
+wren-h025	wren	-172	06:42	tell	Hey Lamp, she sent me a photo of a fin the size of a door.		follows=wren-h024
+wren-hc006	wren	-172	09:12	chat	Hey Lamp, how big do basking sharks get?		
+wren-h026	wren	-172	11:42	tell	Hey Lamp, Isadora is a marine biologist at a research station near Inverness.		
+wren-h027	wren	-171	06:55	tell	Hey Lamp, Isadora and I met in April at a beach clean up near Inverness.		
+wren-h028	wren	-171	06:57	tell	Hey Lamp, she handed me a bin bag and that was it.		follows=wren-h027
+wren-h029	wren	-171	09:27	tell	Hey Lamp, Isadora is allergic to shellfish, so we never eat prawns.		
+wren-h030	wren	-170	07:10	tell	Hey Lamp, our board game nights are at a cafe called the Hexagon on Pell Street.		
+wren-h031	wren	-170	07:12	tell	Hey Lamp, they have shelves of games from floor to ceiling.		follows=wren-h030
+wren-hc007	wren	-170	09:42	chat	Hey Lamp, what's a good board game for six people?		
+wren-h032	wren	-170	12:12	tell	Hey Lamp, the Hexagon's owner is Barnabas, he wears a waistcoat every single day.		
+wren-h033	wren	-170	14:42	tell	Hey Lamp, Grandad plays bowls on Tuesday and Friday afternoons.		
+wren-h034	wren	-169	07:25	tell	Hey Lamp, I'm designing my own board game about lighthouse keepers saving ships.		
+wren-h035	wren	-169	07:27	tell	Hey Lamp, I've drawn the board on the back of a pizza box.		follows=wren-h034
+wren-hc008	wren	-169	09:57	chat	Hey Lamp, how do board game designers test their games?		
+wren-h036	wren	-169	12:27	tell	Hey Lamp, the lighthouse game has storm cards, ship cards and a little wooden keeper.		
+wren-h037	wren	-168	06:40	tell	Hey Lamp, I hate it when people are late, my game group starts at seven sharp.		
+wren-h038	wren	-168	09:10	tell	Hey Lamp, Linus turned up to game night forty minutes late, I gave him a look.		
+wren-hc009	wren	-168	11:40	chat	Hey Lamp, what's a polite way to tell someone they're late?		
+wren-h039	wren	-168	14:10	tell	Hey Lamp, my favourite board game is Carcassonne, I've played it a hundred times.		
+wren-h040	wren	-167	06:55	tell	Hey Lamp, our upstairs neighbour Pernille is an upholsterer, her flat is full of chairs.		
+wren-h041	wren	-167	06:57	tell	Hey Lamp, she's recovering an armchair in velvet the colour of plums.		follows=wren-h040
+wren-h042	wren	-167	09:27	tell	Hey Lamp, Pernille's cat allergy is as bad as mine, so we bonded instantly.		
+wren-h043	wren	-166	07:10	tell	Hey Lamp, there's a wooden heron on our balcony, I named him Gerald.		
+wren-h044	wren	-166	07:12	tell	Hey Lamp, Gerald keeps the gulls off my chilli pots, mostly.		follows=wren-h043
+wren-hc010	wren	-166	09:42	chat	Hey Lamp, do fake birds scare off real ones?		
+wren-h045	wren	-165	07:25	tell	Hey Lamp, my favourite mango is the Alphonso, I'd eat one every day if I could.		
+wren-hc011	wren	-165	09:55	chat	Hey Lamp, when is mango season?		
+wren-h046	wren	-165	12:25	tell	Hey Lamp, I get migraines, bright screens and skipped meals set them off.		
+wren-h047	wren	-164	06:40	tell	Hey Lamp, my birthday is the fourth of February, a terrible month for a party.		
+wren-h048	wren	-164	09:10	tell	Hey Lamp, Isadora always sends me a card with a drawing of a whale.		
+wren-h049	wren	-163	06:55	tell	Hey Lamp, I bought an emerald green dress for the salsa regional showcase in October.		
+wren-h050	wren	-163	06:57	tell	Hey Lamp, it has a fringe that swishes every time I spin.		follows=wren-h049
+wren-hc012	wren	-163	09:27	chat	Hey Lamp, how do I stop a dress fringe tangling?		
+wren-h051	wren	-163	11:57	tell	Hey Lamp, the regional showcase is the biggest salsa event of the year round here.		
+wren-h052	wren	-162	07:10	tell	Hey Lamp, I'm learning the ukulele from online videos, my fingers hurt.		
+wren-h053	wren	-162	07:12	tell	Hey Lamp, so far I can play two chords and half a song.		follows=wren-h052
+wren-hc013	wren	-162	09:42	chat	Hey Lamp, how long do fingertips take to toughen?		
+wren-h054	wren	-162	12:12	tell	Hey Lamp, I practise my ukulele on the balcony so I don't annoy Linus.		
+wren-h055	wren	-161	07:25	tell	Hey Lamp, the Petworth show is every July, I'm entering my mango chutney.		
+wren-h056	wren	-161	07:27	tell	Hey Lamp, last year my chutney came fourth out of five, I'm out for revenge.		follows=wren-h055
+wren-h057	wren	-161	09:57	tell	Hey Lamp, my chutney recipe is Grandad's, with an extra spoon of chilli.		
+wren-h058	wren	-160	06:40	tell	Hey Lamp, I'm sowing my chilli seeds late this year, the windowsill is full of trays.		
+wren-h059	wren	-160	09:10	tell	Hey Lamp, my favourite chilli to grow is the Carolina Reaper, it's ridiculous.		
+wren-hc014	wren	-160	11:40	chat	Hey Lamp, how long do chilli seeds take to sprout?		
+wren-h060	wren	-160	14:10	tell	Hey Lamp, I feed my chilli plants with seaweed fertiliser every weekend.		
+wren-h061	wren	-159	06:55	tell	Hey Lamp, I did three hours of exam revision after my shift, my brain is soup.		
+wren-hc015	wren	-159	09:25	chat	Hey Lamp, what's the best way to revise at night?		
+wren-h062	wren	-158	07:10	tell	Hey Lamp, Dobromir and I practised our showcase routine at the Salsa Cellar for two hours.		
+wren-h063	wren	-158	07:12	tell	Hey Lamp, he still steps on my toes in the turn sequence.		follows=wren-h062
+wren-hc016	wren	-158	09:42	chat	Hey Lamp, how do salsa dancers avoid getting dizzy?		
+wren-h064	wren	-158	12:12	tell	Hey Lamp, Dobromir is a paramedic, so he's used to working nights like me.		
+wren-h065	wren	-157	07:25	tell	Hey Lamp, Isadora is coming to visit on the thirty first of July.		
+wren-hc017	wren	-157	09:55	chat	Hey Lamp, what's a nice day trip near the city?		
+wren-h066	wren	-157	12:25	tell	Hey Lamp, I drink peppermint tea all day on shift, coffee makes my hands shake.		
+wren-h067	wren	-156	06:40	tell	Hey Lamp, Hollis found a lost hedgehog in the hospital car park, he named it Doris.		
+wren-h068	wren	-156	06:42	tell	Hey Lamp, he took it to a rescue in a cardboard box.		follows=wren-h067
+wren-h069	wren	-156	09:12	tell	Hey Lamp, the hospital canteen does a decent curry on Fridays.		
+wren-h070	wren	-155	06:55	tell	Hey Lamp, Linus asked me to join his pub quiz team, I said yes.		
+wren-h071	wren	-155	09:25	tell	Hey Lamp, I answered every chemistry question, Linus was smug about it.		
+wren-hc018	wren	-155	11:55	chat	Hey Lamp, what's the rarest element on earth?		
+wren-h072	wren	-155	14:25	tell	Hey Lamp, Linus's pub quiz is at the Stag and Lantern, the pub with the creaky stairs.		
+wren-h073	wren	-154	07:10	tell	Hey Lamp, the Lotus Loft has a new early class at quarter to six, I'm switching to it.		
+wren-hc019	wren	-154	09:40	chat	Hey Lamp, is yoga better in the morning or evening?		
+wren-h074	wren	-153	07:25	tell	Hey Lamp, Mr Sutcliffe at the allotments gave me a bag of his early potatoes.		
+wren-hc020	wren	-153	09:55	chat	Hey Lamp, how do I store new potatoes?		
+wren-h075	wren	-153	12:25	tell	Hey Lamp, I bought a new watering can, it's shaped like an elephant.		
+wren-h076	wren	-152	06:40	tell	Hey Lamp, salsa class at the Salsa Cellar is on Thursday nights.		
+wren-h077	wren	-152	06:42	tell	Hey Lamp, my teacher there is Graciela, she's been dancing for forty years.		follows=wren-h076
+wren-h078	wren	-151	06:55	tell	Hey Lamp, my headaches have been better this month, I'm drinking more water.		
+wren-hc021	wren	-151	09:25	chat	Hey Lamp, how much water should a person drink a day?		
+wren-h079	wren	-151	11:55	tell	Hey Lamp, Isadora rang from the boat, the signal kept dropping.		
+wren-h080	wren	-150	07:10	tell	Hey Lamp, I made a fresh batch of mango chutney for the Petworth show, extra ginger.		
+wren-hc022	wren	-150	09:40	chat	Hey Lamp, how much ginger is too much in chutney?		
+wren-h081	wren	-150	12:10	tell	Hey Lamp, I took a jar of chutney to Grandad, he says it's nearly as good as his.		
+wren-h082	wren	-149	07:25	tell	Hey Lamp, the chilli seedlings are up, sixteen little green hooks.		
+wren-h083	wren	-149	09:55	tell	Hey Lamp, I hate cilantro, it tastes like soap, I pick it out of everything.		
+wren-h084	wren	-148	06:40	tell	Hey Lamp, I've designed thirty cards for my lighthouse game, all hand drawn.		
+wren-hc023	wren	-148	09:10	chat	Hey Lamp, how do I print my own playing cards?		
+wren-h085	wren	-148	11:40	tell	Hey Lamp, Ezekiel is a graphic designer, he's offered to draw the game box for me.		
+wren-hu01	wren	-147	06:55	update	Hey Lamp, Isadora's boat trip finished early, she's coming on the twenty fourth of July instead.		wren-h065
+wren-hc024	wren	-147	09:25	chat	Hey Lamp, what's good to cook for a guest who can't eat shellfish?		
+wren-h086	wren	-146	07:10	tell	Hey Lamp, I won a red rosette for my mango chutney at the Petworth show.		
+wren-h087	wren	-146	07:12	tell	Hey Lamp, the judge said it was the best chutney in ten years.		follows=wren-h086
+wren-hc025	wren	-146	09:42	chat	Hey Lamp, how do judges score chutney?		
+wren-h088	wren	-145	07:25	tell	Hey Lamp, I pinned the rosette to the fridge, Linus saluted it.		
+wren-hc026	wren	-145	09:55	chat	Hey Lamp, what's the difference between chutney and jam?		
+wren-h089	wren	-145	12:25	tell	Hey Lamp, Grandad Cecil rang to say well done for the chutney, he'd heard from Mr Sutcliffe.		
+wren-h090	wren	-144	06:40	tell	Hey Lamp, my bicycle chain snapped again on the hill.		
+wren-h091	wren	-144	09:10	tell	Hey Lamp, I walked the last mile to work pushing the bicycle, I was late and furious.		
+wren-hu02	wren	-143	06:55	update	Hey Lamp, I've given up on Matilda, I take the tram to St Aldric's now.		wren-h013
+wren-h092	wren	-143	09:25	tell	Hey Lamp, I read on the tram, I've finished two books this week.		
+wren-hc027	wren	-143	11:55	chat	Hey Lamp, what's a good book for a short commute?		
+wren-h093	wren	-142	07:10	tell	Hey Lamp, Isadora is coming next week, I've cleaned the whole flat twice.		
+wren-hc028	wren	-142	09:40	chat	Hey Lamp, how do I get limescale off a shower screen?		
+wren-h094	wren	-142	12:10	tell	Hey Lamp, Isadora loves the Salsa Cellar, she's coming dancing with me.		
+wren-h095	wren	-141	07:25	tell	Hey Lamp, Isadora is here, we walked along the canal and ate ice cream.		
+wren-h096	wren	-141	09:55	tell	Hey Lamp, she showed me a video of a basking shark eating plankton.		
+wren-h097	wren	-141	12:25	tell	Hey Lamp, we danced at the Salsa Cellar, Isadora stepped on Dobromir twice.		
+wren-h098	wren	-140	06:40	tell	Hey Lamp, Isadora met Linus's sister and nephew, the flat was very full.		
+wren-h099	wren	-140	09:10	tell	Hey Lamp, we took Isadora to the Hexagon, she won three games in a row.		
+wren-h100	wren	-139	06:55	tell	Hey Lamp, Isadora went back to Inverness this morning, I miss her already.		
+wren-hc029	wren	-139	09:25	chat	Hey Lamp, how long is the train to Inverness?		
+wren-h101	wren	-139	11:55	tell	Hey Lamp, Isadora left me a stack of postcards to send her, one a week.		
+wren-h102	wren	-138	07:10	tell	Hey Lamp, Saffron made us hold crow pose for a whole minute, my arms are jelly.		
+wren-hc030	wren	-138	09:40	chat	Hey Lamp, how do I get better at crow pose?		
+wren-h103	wren	-138	12:10	tell	Hey Lamp, Saffron's classes always end with a cup of ginger tea.		
+wren-h104	wren	-137	07:25	tell	Hey Lamp, Isadora and I booked a week in Porto this autumn, our first trip abroad together.		
+wren-h105	wren	-137	07:27	tell	Hey Lamp, we fly out on the thirteenth.		follows=wren-h104
+wren-h106	wren	-136	06:40	tell	Hey Lamp, Grandad Cecil's pigeon Duchess won a race from three hundred miles away.		
+wren-h107	wren	-136	06:42	tell	Hey Lamp, he rang me twice to tell me about it.		follows=wren-h106
+wren-hc031	wren	-136	09:12	chat	Hey Lamp, how fast can a pigeon fly?		
+wren-h108	wren	-136	11:42	tell	Hey Lamp, Grandad keeps all his pigeon trophies on the windowsill.		
+wren-h109	wren	-135	06:55	tell	Hey Lamp, I did a practice exam paper and got seventy eight percent.		
+wren-h110	wren	-135	06:57	tell	Hey Lamp, the pass mark is seventy, so I'm cautiously happy.		follows=wren-h109
+wren-hc032	wren	-135	09:27	chat	Hey Lamp, how do I stop exam nerves?		
+wren-h111	wren	-134	07:10	tell	Hey Lamp, the tram was packed this morning, I stood with my face in a stranger's backpack.		
+wren-h112	wren	-134	09:40	tell	Hey Lamp, the tram stop is right outside the hospital gates, so I'm never late now.		
+wren-h113	wren	-133	07:25	tell	Hey Lamp, my chilli plants are flowering, little white stars everywhere, no chillies yet.		
+wren-hc033	wren	-133	09:55	chat	Hey Lamp, how do I pollinate chilli flowers by hand?		
+wren-h114	wren	-132	06:40	tell	Hey Lamp, Pernille gave me an offcut of plum velvet, I'm making a cushion.		
+wren-hc034	wren	-132	09:10	chat	Hey Lamp, how do I sew a cushion cover?		
+wren-h115	wren	-132	11:40	tell	Hey Lamp, Pernille is teaching me how to use her staple gun.		
+wren-h116	wren	-131	06:55	tell	Hey Lamp, Dobromir and I nailed the turn sequence at last, Graciela clapped.		
+wren-hc035	wren	-131	09:25	chat	Hey Lamp, how do I spot during a spin?		
+wren-h117	wren	-131	11:55	tell	Hey Lamp, Graciela runs the Salsa Cellar with her son Teodoro.		
+wren-h118	wren	-130	07:10	tell	Hey Lamp, the Hexagon game night is hosted by my friend Ludovica this month.		
+wren-hc036	wren	-130	09:40	chat	Hey Lamp, what's a good cooperative board game?		
+wren-h119	wren	-130	12:10	tell	Hey Lamp, my dentist check up is on the tenth at nine.		
+wren-h120	wren	-129	07:25	tell	Hey Lamp, I learned my third ukulele chord, Linus winced politely through the wall.		
+wren-h121	wren	-129	09:55	tell	Hey Lamp, I want to play a song on the ukulele for Isadora's next visit.		
+wren-h122	wren	-128	06:40	tell	Hey Lamp, Saffron says the Lotus Loft is closing for repairs.		
+wren-hc037	wren	-128	09:10	chat	Hey Lamp, what's a good yoga routine to do at home?		
+wren-hu03	wren	-127	06:55	update	Hey Lamp, Saffron has moved her classes to the Saltbox studio by the harbour, so I've moved too.		wren-h005
+wren-h123	wren	-127	09:25	tell	Hey Lamp, the Saltbox studio has a huge window over the water, I love it.		
+wren-hc038	wren	-127	11:55	chat	Hey Lamp, what's a good stretch for the lower back?		
+wren-h124	wren	-127	14:25	tell	Hey Lamp, Saffron says the new studio has heated floors, my toes are thrilled.		
+wren-h125	wren	-126	07:10	tell	Hey Lamp, Isadora tagged eleven basking sharks this week, a record for her team.		
+wren-hc039	wren	-126	09:40	chat	Hey Lamp, how do scientists tag big fish?		
+wren-h126	wren	-125	07:25	tell	Hey Lamp, my migraine came back on the late shift, the screens were too bright.		
+wren-hc040	wren	-125	09:55	chat	Hey Lamp, what helps with screen glare at work?		
+wren-h127	wren	-125	12:25	tell	Hey Lamp, I keep a pair of tinted glasses at work for the bright screens.		
+wren-hu04	wren	-125	14:55	update	Hey Lamp, the dentist moved my check up to the twelfth, same time.		wren-h119
+wren-h128	wren	-124	06:40	tell	Hey Lamp, I'm on nights this week, my body has no idea what time it is.		
+wren-h129	wren	-124	09:10	tell	Hey Lamp, Hollis does the night rounds too, so we have tea at four in the morning.		
+wren-h130	wren	-123	06:55	tell	Hey Lamp, Hollis brought me toast at three in the morning, he's a saint.		
+wren-hc041	wren	-123	09:25	chat	Hey Lamp, why does toast taste better at night?		
+wren-h131	wren	-122	07:10	tell	Hey Lamp, I helped Linus choose a dark green suit for a wedding.		
+wren-h132	wren	-122	07:12	tell	Hey Lamp, he wanted brown, I said absolutely not.		follows=wren-h131
+wren-h133	wren	-122	09:42	tell	Hey Lamp, I helped Linus pick a tie as well, a plain dark one.		
+wren-h134	wren	-121	07:25	tell	Hey Lamp, the broad beans are finished, the plot looks very empty.		
+wren-hc042	wren	-121	09:55	chat	Hey Lamp, what can I plant on an allotment late in summer?		
+wren-hu05	wren	-120	06:40	update	Hey Lamp, I've replaced the broad beans with sweetcorn, my whole half plot is sweetcorn now.		wren-h016
+wren-h135	wren	-120	09:10	tell	Hey Lamp, Mr Sutcliffe says I've planted it far too late, we'll see.		
+wren-hc043	wren	-120	11:40	chat	Hey Lamp, how tall does corn grow?		
+wren-h136	wren	-120	14:10	tell	Hey Lamp, Mr Sutcliffe gave me sweetcorn seedlings from his greenhouse.		
+wren-h137	wren	-119	06:55	tell	Hey Lamp, Linus came home at dawn from a wedding, still wearing one shoe.		
+wren-hc044	wren	-119	09:25	chat	Hey Lamp, how do I get a red wine stain out of a suit?		
+wren-h138	wren	-118	07:10	tell	Hey Lamp, I drew the lighthouse game's final board on proper card.		
+wren-h139	wren	-118	07:12	tell	Hey Lamp, Ludovica and Ezekiel are going to test it with me.		follows=wren-h138
+wren-hc045	wren	-118	09:42	chat	Hey Lamp, how many players should a board game have?		
+wren-h140	wren	-118	12:12	tell	Hey Lamp, Ezekiel drew a little lighthouse logo for the game box.		
+wren-h141	wren	-117	07:25	tell	Hey Lamp, Ludovica, Ezekiel and I tested my lighthouse game, two ships sank instantly.		
+wren-h142	wren	-117	07:27	tell	Hey Lamp, Ezekiel says the storm cards are far too cruel.		follows=wren-h141
+wren-h143	wren	-116	06:40	tell	Hey Lamp, my night shifts are every third week now.		
+wren-hc046	wren	-116	09:10	chat	Hey Lamp, what should I eat on a night shift?		
+wren-h144	wren	-116	11:40	tell	Hey Lamp, on nights I sleep with a silk eye mask and earplugs.		
+wren-h145	wren	-115	06:55	tell	Hey Lamp, Grandad Cecil is thinking about selling his bungalow, the garden's too much for him.		
+wren-hc047	wren	-115	09:25	chat	Hey Lamp, how do older people downsize their homes?		
+wren-h146	wren	-115	11:55	tell	Hey Lamp, Grandad's bungalow has a huge garden and a pigeon loft at the end.		
+wren-h147	wren	-114	07:10	tell	Hey Lamp, Graciela wants the regional showcase routine finished by the end of next month.		
+wren-hc048	wren	-114	09:40	chat	Hey Lamp, how long does it take to learn a dance routine?		
+wren-h148	wren	-114	12:10	tell	Hey Lamp, Graciela makes us rehearse in front of a mirror, I hate seeing my face.		
+wren-h149	wren	-113	07:25	tell	Hey Lamp, Isadora found a basking shark with a scar shaped like a question mark.		
+wren-h150	wren	-113	07:27	tell	Hey Lamp, she's named it Quibble.		follows=wren-h149
+wren-h151	wren	-113	09:57	tell	Hey Lamp, Isadora says basking sharks only eat plankton, they're gentle giants.		
+wren-h152	wren	-112	06:40	tell	Hey Lamp, I made Alphonso mango lassi for Linus, he drank the whole jug.		
+wren-hc049	wren	-112	09:10	chat	Hey Lamp, how do I make lassi without yoghurt?		
+wren-h153	wren	-112	11:40	tell	Hey Lamp, mango is my favourite fruit, I'd have it at every meal.		
+wren-h154	wren	-111	06:55	tell	Hey Lamp, the tram driver waited for me this morning, I could have kissed him.		
+wren-hc050	wren	-111	09:25	chat	Hey Lamp, how do trams get their power?		
+wren-h155	wren	-111	11:55	tell	Hey Lamp, I read a whole detective novel on the tram this week.		
+wren-h156	wren	-110	07:10	tell	Hey Lamp, I passed my second practice exam with eighty two percent.		
+wren-h157	wren	-110	09:40	tell	Hey Lamp, Mrs Achterberg, my dispensary manager, says she'll give me time off for the exam.		
+wren-h158	wren	-109	07:25	tell	Hey Lamp, Pernille finished the plum armchair, it's going to a hotel lobby.		
+wren-hc051	wren	-109	09:55	chat	Hey Lamp, what's the oldest piece of furniture in the world?		
+wren-h159	wren	-109	12:25	tell	Hey Lamp, Pernille says she'll recover our old sofa for us next year.		
+wren-h160	wren	-108	06:40	tell	Hey Lamp, my chilli plants still have no chillies, just lots of leaves.		
+wren-hc052	wren	-108	09:10	chat	Hey Lamp, why do chilli plants drop their flowers?		
+wren-h161	wren	-107	06:55	tell	Hey Lamp, Saffron taught a class on the harbour wall at sunrise, it was magical.		
+wren-hc053	wren	-107	09:25	chat	Hey Lamp, why is the sea calm at dawn?		
+wren-h162	wren	-107	11:55	tell	Hey Lamp, Saffron is getting married in the spring, she showed us her ring.		
+wren-h163	wren	-106	07:10	tell	Hey Lamp, Hollis is training for a charity walk along the canal.		
+wren-h164	wren	-106	09:40	tell	Hey Lamp, I'm sponsoring Hollis for his charity walk.		
+wren-hu06	wren	-105	07:25	update	Hey Lamp, my prescribing exam has moved back a week, it's at the very end of the summer now.		wren-h002
+wren-h165	wren	-105	09:55	tell	Hey Lamp, one more week of revision, I'll take it.		
+wren-h166	wren	-104	06:40	tell	Hey Lamp, I wore my emerald dress for a full rehearsal, Graciela said it's perfect.		
+wren-hc054	wren	-104	09:10	chat	Hey Lamp, how do I keep a dance dress from creasing?		
+wren-h167	wren	-104	11:40	tell	Hey Lamp, the emerald dress needs taking in at the waist, Pernille's helping.		
+wren-h168	wren	-103	06:55	tell	Hey Lamp, Grandad's pigeons are all back in their loft after a big race over the sea.		
+wren-hc055	wren	-103	09:25	chat	Hey Lamp, do pigeons ever get lost?		
+wren-h169	wren	-103	11:55	tell	Hey Lamp, Grandad says Duchess is getting old and slow, like him.		
+wren-h170	wren	-102	07:10	tell	Hey Lamp, I take a packed lunch every shift, usually rice and chilli beans.		
+wren-hc056	wren	-102	09:40	chat	Hey Lamp, what's a quick lunch I can make the night before?		
+wren-h171	wren	-101	07:25	tell	Hey Lamp, my sweetcorn is waist high, Mr Sutcliffe admitted he was wrong.		
+wren-hc057	wren	-101	09:55	chat	Hey Lamp, how do I know when corn is ready?		
+wren-h172	wren	-101	12:25	tell	Hey Lamp, I've got sweetcorn coming out of my ears, I'm giving cobs to everyone.		
+wren-h173	wren	-100	06:40	tell	Hey Lamp, I played my first full song on the ukulele, very slowly.		
+wren-h174	wren	-100	09:10	tell	Hey Lamp, Isadora wants me to play the ukulele at her birthday.		
+wren-hu07	wren	-100	11:40	update	Hey Lamp, Grandad's bowls club changed days, he plays on Mondays and Thursdays now.		wren-h033
+wren-h175	wren	-99	06:55	tell	Hey Lamp, Linus has been working all night again, I left a note telling him to sleep.		
+wren-hc058	wren	-99	09:25	chat	Hey Lamp, how much sleep do adults need?		
+wren-h176	wren	-99	11:55	tell	Hey Lamp, I'm always up at half five, Linus is usually just going to bed.		
+wren-h177	wren	-98	07:10	tell	Hey Lamp, I made Linus a huge pot of chickpea curry, no cilantro, obviously.		
+wren-hc059	wren	-98	09:40	chat	Hey Lamp, what's a good substitute for cilantro?		
+wren-hu08	wren	-97	07:25	update	Hey Lamp, Ludovica's moved away for work, so Ezekiel hosts the Hexagon game night now.		wren-h118
+wren-hc060	wren	-97	09:55	chat	Hey Lamp, what's a good game for four players?		
+wren-h178	wren	-97	12:25	tell	Hey Lamp, Ezekiel's game nights finish on time, Ludovica's never did.		
+wren-h179	wren	-96	06:40	tell	Hey Lamp, I picked the first sweetcorn, it was so sweet I ate it raw.		
+wren-h180	wren	-96	09:10	tell	Hey Lamp, I gave Linus three cobs of corn, he ate them all with butter.		
+wren-h181	wren	-95	06:55	tell	Hey Lamp, Isadora's coming down on the twelfth so we can fly from here.		
+wren-hc061	wren	-95	09:25	chat	Hey Lamp, what should I pack for a week in a warm city?		
+wren-h182	wren	-95	11:55	tell	Hey Lamp, I bought sun cream and a big straw hat for the trip.		
+wren-h183	wren	-94	07:10	tell	Hey Lamp, I learned how to say thank you in Portuguese for the trip.		
+wren-hc062	wren	-94	09:40	chat	Hey Lamp, how do you say good evening in Portuguese?		
+wren-h184	wren	-93	07:25	tell	Hey Lamp, I did a full mock exam in silence, three hours, no breaks.		
+wren-hc063	wren	-93	09:55	chat	Hey Lamp, how do I stay calm in a long exam?		
+wren-h185	wren	-93	12:25	tell	Hey Lamp, my revision notes fill four whole notebooks now.		
+wren-h186	wren	-92	06:40	tell	Hey Lamp, our flight to Porto leaves at six in the morning, ouch.		
+wren-h187	wren	-92	09:10	tell	Hey Lamp, Linus has promised to water my chilli plants while I'm away.		
+wren-hu09	wren	-91	06:55	update	Hey Lamp, the airline moved our flight to Porto, it leaves at ten now, much better.		wren-h186
+wren-h188	wren	-91	09:25	tell	Hey Lamp, Isadora arrived, she brought me a jar of seaweed from the beach.		
+wren-h189	wren	-90	07:10	tell	Hey Lamp, we're in Porto, the tiles on the buildings are blue and white everywhere.		
+wren-hc064	wren	-90	09:40	chat	Hey Lamp, why are the buildings tiled in Portugal?		
+wren-h190	wren	-89	07:25	tell	Hey Lamp, Isadora and I took a boat along the river under six bridges.		
+wren-hc065	wren	-89	09:55	chat	Hey Lamp, how many bridges are there over the river?		
+wren-h191	wren	-89	12:25	tell	Hey Lamp, we found a tiny shop selling only sardine tins, Isadora bought six.		
+wren-h192	wren	-88	06:40	tell	Hey Lamp, I've eaten four custard tarts today, no regrets.		
+wren-hc066	wren	-88	09:10	chat	Hey Lamp, what's in a custard tart?		
+wren-h193	wren	-87	06:55	tell	Hey Lamp, Isadora found a tiny octopus in a rock pool, she was ecstatic.		
+wren-hc067	wren	-87	09:25	chat	Hey Lamp, how clever are octopuses?		
+wren-h194	wren	-87	11:55	tell	Hey Lamp, Isadora bought me a little tile with a bird on it for the balcony.		
+wren-h195	wren	-86	07:10	tell	Hey Lamp, we went to a little cafe with a board game shelf, I won at backgammon.		
+wren-h196	wren	-86	09:40	tell	Hey Lamp, I won at backgammon three times, Isadora wants a rematch at home.		
+wren-h197	wren	-85	07:25	tell	Hey Lamp, it's so hot here, I've got a mild headache, I'm resting in the shade.		
+wren-hc068	wren	-85	09:55	chat	Hey Lamp, what's a good drink for a hot day?		
+wren-h198	wren	-84	06:40	tell	Hey Lamp, last full day of the holiday, we're watching the sunset from the old walls.		
+wren-hc069	wren	-84	09:10	chat	Hey Lamp, why are sunsets orange?		
+wren-h199	wren	-84	11:40	tell	Hey Lamp, I've packed two boxes of custard tarts in my hand luggage.		
+wren-o01	wren	-83	09:00	tell	Hey Lamp, Isadora and I just got back from a week in Porto eating custard tarts.		
+wren-oc1	wren	-83	09:05	chat	Hey Lamp, how do I get sand out of a suitcase lining?		
+wren-h200	wren	-83	11:00	tell	Hey Lamp, Linus fed my chilli plants while I was away, they look happy.		
+wren-hc070	wren	-83	20:00	chat	Hey Lamp, how do I get my body clock back after a holiday?		
+wren-h201	wren	-82	07:10	tell	Hey Lamp, back on shift, the dispensary is buried in prescriptions.		
+wren-h202	wren	-82	09:40	tell	Hey Lamp, I'm baking Linus a lemon birthday cake for when he gets home.		
+wren-hc071	wren	-82	12:10	chat	Hey Lamp, how long do prescriptions last?		
+wren-h203	wren	-82	14:40	tell	Hey Lamp, Isadora flew home to Inverness, the flat feels empty.		
+wren-h204	wren	-81	07:25	tell	Hey Lamp, revision is the only thing I'm doing this week, the exam's so close.		
+wren-hc072	wren	-81	09:55	chat	Hey Lamp, what's a good breakfast before an exam?		
+wren-h205	wren	-81	12:25	tell	Hey Lamp, I'm doing practice questions on my phone at every break.		
+wren-h206	wren	-80	06:40	tell	Hey Lamp, Saffron gave me a breathing exercise for exam nerves.		
+wren-h207	wren	-80	09:10	tell	Hey Lamp, I'm drinking peppermint tea by the litre, my nerves are wild.		
+wren-h208	wren	-79	06:55	tell	Hey Lamp, Linus's birthday cake was gone in a day, he says thank you.		
+wren-hc073	wren	-79	09:25	chat	Hey Lamp, how do I stop a sponge cake sinking?		
+wren-h209	wren	-78	07:10	tell	Hey Lamp, the dispensary manager, Mrs Achterberg, gave me the day before the exam off.		
+wren-hc074	wren	-78	09:40	chat	Hey Lamp, what should I do the day before an exam?		
+wren-h210	wren	-78	12:10	tell	Hey Lamp, Hollis wished me luck with a card signed by all the porters.		
+wren-h211	wren	-77	07:25	tell	Hey Lamp, I laid out my pens, my ID and three peppermint tea bags for tomorrow.		
+wren-hc075	wren	-77	09:55	chat	Hey Lamp, how long should I sleep before an exam?		
+wren-h212	wren	-77	12:25	tell	Hey Lamp, I'm doing one last read through of my notes and then bed.		
+wren-h213	wren	-76	08:00	tell	Hey Lamp, I barely slept, I did yoga at five instead of six.		
+wren-o02	wren	-76	18:00	tell	Hey Lamp, I passed my prescribing exam today, I can finally write prescriptions myself.		
+wren-h214	wren	-76	20:00	tell	Hey Lamp, Isadora rang to congratulate me, she was crying more than me.		
+wren-h215	wren	-75	06:55	tell	Hey Lamp, the hospital's letting me start prescribing in the dispensary next month.		
+wren-h216	wren	-75	09:25	tell	Hey Lamp, I'm taking Grandad out for lunch to celebrate the exam.		
+wren-h217	wren	-74	07:10	tell	Hey Lamp, Ezekiel's game night was a huge one, eleven of us at the Hexagon.		
+wren-hc076	wren	-74	09:40	chat	Hey Lamp, how do I teach a new game quickly?		
+wren-h218	wren	-74	12:10	tell	Hey Lamp, Ezekiel taught us a game about running a bakery, I lost badly.		
+wren-h219	wren	-73	07:25	tell	Hey Lamp, Grandad Cecil has decided, he's selling the bungalow.		
+wren-hc077	wren	-73	09:55	chat	Hey Lamp, how long does it take to sell a house?		
+wren-h220	wren	-73	12:25	tell	Hey Lamp, Grandad wants a flat near the bowls club, he still plays twice a week.		
+wren-h221	wren	-72	06:40	tell	Hey Lamp, I've stopped doing revision and started doing nothing, it's great.		
+wren-h222	wren	-72	09:10	tell	Hey Lamp, Grandad Cecil and I had lunch at the station cafe, his favourite.		
+wren-h223	wren	-71	06:55	tell	Hey Lamp, my sweetcorn harvest is over, I gave half to Mr Sutcliffe.		
+wren-hc078	wren	-71	09:25	chat	Hey Lamp, how do I freeze sweetcorn?		
+wren-h224	wren	-71	11:55	tell	Hey Lamp, Mr Sutcliffe says next year I should try squash on the plot.		
+wren-h225	wren	-70	07:10	tell	Hey Lamp, Dobromir and I rehearsed the showcase routine in costume.		
+wren-hc079	wren	-70	09:40	chat	Hey Lamp, how do I keep makeup on while dancing?		
+wren-h226	wren	-70	12:10	tell	Hey Lamp, Dobromir says we're good enough to place at the showcase.		
+wren-hu10	wren	-70	14:40	update	Hey Lamp, good news, my night shifts are only every fourth week from now on.		wren-h143
+wren-h227	wren	-69	07:25	tell	Hey Lamp, Grandad is giving his pigeons to his friend Alastair when he moves.		
+wren-h228	wren	-69	07:27	tell	Hey Lamp, he says he'll still visit them every week.		follows=wren-h227
+wren-hc080	wren	-69	09:57	chat	Hey Lamp, how long do pigeons live?		
+wren-h229	wren	-69	12:27	tell	Hey Lamp, Alastair keeps pigeons too, they've been friends for fifty years.		
+wren-h230	wren	-68	06:40	tell	Hey Lamp, I wrote my first prescription at St Aldric's, my hand was shaking.		
+wren-h231	wren	-68	09:10	tell	Hey Lamp, Mrs Achterberg checked my first prescription and gave me a thumbs up.		
+wren-h232	wren	-67	08:00	tell	Hey Lamp, it's Grandad's moving day, I'm off to help carry boxes.		
+wren-o03	wren	-67	16:30	tell	Hey Lamp, Grandad Cecil sold his bungalow and moved to a flat in Thistlebrook.		
+wren-h233	wren	-67	19:00	tell	Hey Lamp, Grandad's new flat has a lift and a view of the bowls green.		
+wren-h234	wren	-66	07:10	tell	Hey Lamp, Grandad gave me his old signal box lamp, it's on my bookshelf now.		
+wren-hc081	wren	-66	09:40	chat	Hey Lamp, how did railway signals work before electricity?		
+wren-h235	wren	-66	12:10	tell	Hey Lamp, Grandad's new flat is on the fourth floor, with a lift.		
+wren-h236	wren	-65	07:25	tell	Hey Lamp, I want to paint the balcony railings sunflower yellow this autumn.		
+wren-hc082	wren	-65	09:55	chat	Hey Lamp, what paint works on metal railings?		
+wren-h237	wren	-65	12:25	tell	Hey Lamp, Pernille has a tin of paint left over, the colour is called sunflower.		
+wren-h238	wren	-64	06:40	tell	Hey Lamp, I did yoga on the balcony this morning next to Gerald.		
+wren-h239	wren	-64	09:10	tell	Hey Lamp, my yoga mat is getting worn at the edges.		
+wren-h240	wren	-63	06:55	tell	Hey Lamp, Isadora's boat season is over, she's back in the lab writing up.		
+wren-hc083	wren	-63	09:25	chat	Hey Lamp, what's the coldest sea in Europe?		
+wren-h241	wren	-63	11:55	tell	Hey Lamp, Isadora is presenting her shark research at a conference next spring.		
+wren-h242	wren	-62	07:10	tell	Hey Lamp, Linus and I played a board game until two in the morning, he lost.		
+wren-hc084	wren	-62	09:40	chat	Hey Lamp, who invented chess?		
+wren-h243	wren	-62	12:10	tell	Hey Lamp, Linus is useless at board games but he's very funny about losing.		
+wren-h244	wren	-61	07:25	tell	Hey Lamp, the showcase is in three weeks, Graciela has us rehearsing every day.		
+wren-h245	wren	-61	09:55	tell	Hey Lamp, Graciela says our turns are the cleanest in the class.		
+wren-h246	wren	-60	06:40	tell	Hey Lamp, Hollis has been promoted to head porter, I bought him cake.		
+wren-hc085	wren	-60	09:10	chat	Hey Lamp, what's a good way to celebrate a promotion at work?		
+wren-h247	wren	-60	11:40	tell	Hey Lamp, Hollis's promotion means he's on days now, I'll miss our night tea.		
+wren-hu11	wren	-60	14:10	update	Hey Lamp, I've switched my packed lunch to soup in a flask now it's cold.		wren-h170
+wren-o04	wren	-59	07:50	tell	Hey Lamp, a neighbour's cat sneaked into the flat and I broke out in hives for days.		
+wren-o05	wren	-59	07:52	tell	Hey Lamp, the antihistamines finally kicked in, but I'm keeping the window shut now.		follows=wren-o04
+wren-h248	wren	-59	08:00	tell	Hey Lamp, I should have shut the balcony door, a cat wandered in.		
+wren-h249	wren	-59	19:00	tell	Hey Lamp, the itching kept me awake all night.		
+wren-h250	wren	-58	07:10	tell	Hey Lamp, my skin's calming down, I've hoovered the whole flat twice.		
+wren-hc086	wren	-58	09:40	chat	Hey Lamp, how long does cat hair stay in a flat?		
+wren-h251	wren	-58	12:10	tell	Hey Lamp, I've got an appointment at the allergy clinic next month for a check.		
+wren-hu12	wren	-57	07:25	update	Hey Lamp, I've changed my mind, the balcony railings are going to be sea green, not yellow.		wren-h236
+wren-hc087	wren	-57	09:55	chat	Hey Lamp, how much paint do I need for a balcony?		
+wren-hu13	wren	-56	06:40	update	Hey Lamp, my salsa class has moved to Wednesday nights, Graciela's got a new studio slot.		wren-h076
+wren-hc088	wren	-56	09:10	chat	Hey Lamp, what shoes are best for salsa?		
+wren-h252	wren	-56	11:40	tell	Hey Lamp, Graciela's new studio slot means I'll miss game night every other week.		
+wren-h253	wren	-55	06:55	tell	Hey Lamp, Dobromir and I did the showcase routine twice through without a single mistake.		
+wren-hc089	wren	-55	09:25	chat	Hey Lamp, how do I stop shaking before a performance?		
+wren-h254	wren	-54	07:10	tell	Hey Lamp, the dispensary is so busy, flu season has started early.		
+wren-hc090	wren	-54	09:40	chat	Hey Lamp, when does flu season usually peak?		
+wren-h255	wren	-53	07:25	tell	Hey Lamp, I bought new dance tights and a sparkly hair clip for the showcase.		
+wren-hc091	wren	-53	09:55	chat	Hey Lamp, how do I keep my hair up while spinning?		
+wren-h256	wren	-52	06:40	tell	Hey Lamp, Grandad Cecil loves his new flat, he's made friends with everyone on his floor.		
+wren-hc092	wren	-52	09:10	chat	Hey Lamp, what are good games for older people?		
+wren-h257	wren	-51	06:55	tell	Hey Lamp, Isadora's sending me good luck videos every day before the showcase.		
+wren-hc093	wren	-51	09:25	chat	Hey Lamp, how do I calm down before a big event?		
+wren-h258	wren	-50	07:10	tell	Hey Lamp, I picked up my dress from the dry cleaner, it's ready to go.		
+wren-hc094	wren	-50	09:40	chat	Hey Lamp, how do I travel with a dress without creasing it?		
+wren-h259	wren	-49	07:25	tell	Hey Lamp, the showcase is in the old corn exchange, it's huge inside.		
+wren-hc095	wren	-49	09:55	chat	Hey Lamp, what is a corn exchange?		
+wren-h260	wren	-48	08:00	tell	Hey Lamp, I'm still buzzing, I barely slept after the showcase.		
+wren-o06	wren	-48	19:00	tell	Hey Lamp, my salsa team came second at the regional showcase last night.		
+wren-h261	wren	-48	20:00	tell	Hey Lamp, Graciela took us all out for churros to celebrate.		
+wren-h262	wren	-47	06:55	tell	Hey Lamp, my feet are covered in blisters, worth it.		
+wren-hc096	wren	-47	09:25	chat	Hey Lamp, how do I look after blisters on my feet?		
+wren-h263	wren	-46	07:10	tell	Hey Lamp, Linus ran a half marathon yesterday, he can barely walk downstairs.		
+wren-hc097	wren	-46	09:40	chat	Hey Lamp, why do your legs hurt more the second day?		
+wren-h264	wren	-45	07:25	tell	Hey Lamp, Linus made me tea while I iced my feet, we're a sorry pair.		
+wren-hc098	wren	-45	09:55	chat	Hey Lamp, what's the best way to soak tired feet?		
+wren-h265	wren	-44	06:40	tell	Hey Lamp, the dispensary got a new robot that picks medicines off the shelves.		
+wren-hc099	wren	-44	09:10	chat	Hey Lamp, how do pharmacy robots work?		
+wren-h266	wren	-43	06:55	tell	Hey Lamp, I've started a headache log on my phone, just times and triggers.		
+wren-hc100	wren	-43	09:25	chat	Hey Lamp, what are common migraine triggers?		
+wren-h267	wren	-42	07:10	tell	Hey Lamp, I carved a pumpkin with a cat on it, the only cat I'm allowed near.		
+wren-hc101	wren	-42	09:40	chat	Hey Lamp, how do I roast pumpkin seeds?		
+wren-h268	wren	-41	07:25	tell	Hey Lamp, Grandad Cecil came for lunch and beat me at chess twice.		
+wren-hc102	wren	-41	09:55	chat	Hey Lamp, how do I get better at chess?		
+wren-h269	wren	-40	06:40	tell	Hey Lamp, I'm trying a new breakfast, oats with grated apple.		
+wren-hc103	wren	-40	09:10	chat	Hey Lamp, is porridge good for you?		
+wren-h270	wren	-39	06:55	tell	Hey Lamp, the Salsa Cellar is putting on a winter social next month.		
+wren-hc104	wren	-39	09:25	chat	Hey Lamp, what should I wear to a winter dance?		
+wren-h271	wren	-38	07:10	tell	Hey Lamp, I bought sea green paint for the railings, and a new brush.		
+wren-hc105	wren	-38	09:40	chat	Hey Lamp, how do I prepare metal before painting it?		
+wren-oc2	wren	-37	11:00	chat	Hey Lamp, how many bones are in the human foot?		
+wren-o07	wren	-37	11:05	tell	Hey Lamp, I painted the balcony railings a bright sea green, it looks so cheerful.		
+wren-h272	wren	-36	06:40	tell	Hey Lamp, Hollis's charity walk raised loads for the children's ward.		
+wren-hc106	wren	-36	09:10	chat	Hey Lamp, what's a good charity event idea?		
+wren-h273	wren	-35	06:55	tell	Hey Lamp, the railings are dry, Linus says it looks like a seaside cafe now.		
+wren-hc107	wren	-35	09:25	chat	Hey Lamp, how long does metal paint take to cure?		
+wren-h274	wren	-34	07:10	tell	Hey Lamp, I swapped my night shift with a colleague so I can go to the salsa social.		
+wren-hc108	wren	-34	09:40	chat	Hey Lamp, how do I ask a colleague to swap a shift?		
+wren-h275	wren	-33	07:25	tell	Hey Lamp, I've been keeping my chilli plants indoors now it's cold.		
+wren-hc109	wren	-33	09:55	chat	Hey Lamp, do chilli plants need light in winter?		
+wren-h276	wren	-32	06:40	tell	Hey Lamp, Isadora's coming down soon, I'm making a list of places to eat.		
+wren-hc110	wren	-32	09:10	chat	Hey Lamp, what's a good dessert for someone who loves chocolate?		
+wren-h277	wren	-31	06:55	tell	Hey Lamp, the winter rota came out, I'm on early shifts all through November.		
+wren-hc111	wren	-31	09:25	chat	Hey Lamp, how do I wake up easily on dark mornings?		
+wren-h278	wren	-30	07:10	tell	Hey Lamp, Linus and I played cards till late, I won every single hand.		
+wren-hc112	wren	-30	09:40	chat	Hey Lamp, what's a good trick taking card game?		
+wren-h279	wren	-29	07:25	tell	Hey Lamp, my chilli plants are covered in flowers again, still no chillies.		
+wren-hc113	wren	-29	09:55	chat	Hey Lamp, why won't my chillies set?		
+wren-t01	wren	-28	06:40	tell	Hey Lamp, I'm Wren, by the way. I'm a pharmacist at St Aldric's hospital.		
+wren-t02	wren	-28	06:41	tell	Hey Lamp, and my dispensary is up in the Rowan wing.		follows=wren-t01
+wren-c01	wren	-28	06:45	chat	Hey Lamp, what's a good yoga pose for a sore back?		
+wren-t03	wren	-28	18:10	tell	Hey Lamp, I grow chillies on our balcony, my favourite is the Carolina Reaper.		
+wren-t04	wren	-28	18:12	tell	Hey Lamp, I feed them with seaweed fertiliser every weekend.		follows=wren-t03
+wren-a01.p1	wren	-28	18:30	ask	Hey Lamp, what's my favourite chilli?	Reaper	type=same-day;ref=wren-t03
+wren-a01.p2	wren	-28	18:30	ask	Hey Lamp, quick one, which chilli do I love growing?	Reaper	type=same-day;ref=wren-t03
+wren-a01.p3	wren	-28	18:30	ask	Hey Lamp, what pepper did I say was my best?	Reaper	type=same-day;ref=wren-t03
+wren-t05	wren	-28	20:00	tell	Hey Lamp, I dance salsa at the Salsa Cellar with my dance partner Dobromir.		
+wren-c02	wren	-28	20:02	chat	Hey Lamp, how hot should water be for green tea?		
+wren-a02.p1	wren	-28	20:05	ask	Hey Lamp, where do I go dancing?	Cellar	type=same-day;ref=wren-t05
+wren-a02.p2	wren	-28	20:05	ask	Hey Lamp, quick one, what's my salsa club called?	Cellar	type=same-day;ref=wren-t05
+wren-a02.p3	wren	-28	20:05	ask	Hey Lamp, where did I say I dance?	Cellar	type=same-day;ref=wren-t05
+wren-a03.p1	wren	-27	06:30	ask	Hey Lamp, which wing is my dispensary in?	Rowan	type=next-day;ref=wren-t02
+wren-a03.p2	wren	-27	06:30	ask	Hey Lamp, where in the hospital do I work?	Rowan	type=next-day;ref=wren-t02
+wren-a03.p3	wren	-27	06:30	ask	Hey Lamp, what part of the hospital am I in?	Rowan	type=next-day;ref=wren-t02
+wren-t06	wren	-27	06:35	tell	Hey Lamp, my girlfriend Isadora lives up in Inverness, she's a marine biologist.		
+wren-t07	wren	-27	06:36	tell	Hey Lamp, oh, and she's allergic to shellfish, so no prawns when she visits.		follows=wren-t06
+wren-c03	wren	-27	12:15	chat	Hey Lamp, what's the difference between a virus and bacteria?		
+wren-t08	wren	-27	12:20	tell	Hey Lamp, I drink peppermint tea all day on shift, never coffee.		
+wren-t09	wren	-27	17:00	tell	Hey Lamp, I get migraines, bright screens can set them off.		
+wren-c04	wren	-27	17:05	chat	Hey Lamp, tell me a fun fact about jellyfish.		
+wren-a04.p1	wren	-27	17:10	ask	Hey Lamp, who do I dance salsa with?	Dobromir	type=next-day;ref=wren-t05
+wren-a04.p2	wren	-27	17:10	ask	Hey Lamp, what's my dance partner called?	Dobromir	type=next-day;ref=wren-t05
+wren-a04.p3	wren	-27	17:10	ask	Hey Lamp, so who did I say I dance with?	Dobromir	type=next-day;ref=wren-t05
+wren-t10	wren	-26	07:00	tell	Hey Lamp, Grandad Cecil is ninety one and still plays bowls twice a week.		
+wren-c05	wren	-26	07:02	chat	Hey Lamp, is it going to be frosty this morning?		
+wren-t11	wren	-26	19:30	tell	Hey Lamp, Isadora's visiting in two weeks, it's her birthday that weekend.		
+wren-t12	wren	-26	19:31	tell	Hey Lamp, I'm planning to cook her a mango curry from scratch.		follows=wren-t11
+wren-c06	wren	-26	19:40	chat	Hey Lamp, how do you say cheers in Portuguese?		
+wren-a05.p1	wren	-26	19:45	ask	Hey Lamp, what was I going to cook for Isadora?	mango	type=same-day;ref=wren-t12
+wren-a05.p2	wren	-26	19:45	ask	Hey Lamp, quick one, what's my birthday dinner plan?	mango	type=same-day;ref=wren-t12
+wren-a05.p3	wren	-26	19:45	ask	Hey Lamp, what dish did I want to make her?	mango	type=same-day;ref=wren-t12
+wren-t13	wren	-25	07:20	tell	Hey Lamp, I've got a migraine clinic appointment on Friday at the Larchmont centre.		
+wren-c07	wren	-25	07:22	chat	Hey Lamp, what's the best way to clean a yoga mat?		
+wren-t14	wren	-25	18:00	tell	Hey Lamp, honestly, I hate cilantro, it tastes like soap to me.		
+wren-t15	wren	-25	18:05	tell	Hey Lamp, my perfect evening is a board game night, Carcassonne every time.		
+wren-a06.p1	wren	-25	18:10	ask	Hey Lamp, where is my migraine appointment?	Larchmont	type=same-day;ref=wren-t13
+wren-a06.p2	wren	-25	18:10	ask	Hey Lamp, which centre am I going to on Friday?	Larchmont	type=same-day;ref=wren-t13
+wren-a06.p3	wren	-25	18:10	ask	Hey Lamp, remind me about my headache clinic.	Larchmont	type=same-day;ref=wren-t13
+wren-u01	wren	-24	07:00	update	Hey Lamp, change of plans, the clinic moved me to Doctor Okonjo instead.		wren-t13
+wren-c08	wren	-24	07:05	chat	Hey Lamp, is there a word that rhymes with purple?		
+wren-t16	wren	-24	12:30	tell	Hey Lamp, my cousin Philippa asked me to be her bridesmaid today.		
+wren-t17	wren	-24	12:31	tell	Hey Lamp, the wedding's down in Cornwall next spring.		follows=wren-t16
+wren-c09	wren	-24	12:40	chat	Hey Lamp, how much water should I drink in a day?		
+wren-a07.p1	wren	-24	20:00	ask	Hey Lamp, what changed with my migraine appointment?	Okonjo	type=changed;ref=wren-u01
+wren-a07.p2	wren	-24	20:00	ask	Hey Lamp, who am I seeing at the clinic now?	Okonjo	type=changed;ref=wren-u01
+wren-a07.p3	wren	-24	20:00	ask	Hey Lamp, is my headache doctor still the same?	Okonjo	type=changed;ref=wren-u01
+wren-a08.p1	wren	-23	06:30	ask	Hey Lamp, who asked me to be a bridesmaid?	Philippa	type=next-day;ref=wren-t16
+wren-a08.p2	wren	-23	06:30	ask	Hey Lamp, which cousin is getting married?	Philippa	type=next-day;ref=wren-t16
+wren-a08.p3	wren	-23	06:30	ask	Hey Lamp, who called me about a wedding yesterday?	Philippa	type=next-day;ref=wren-t16
+wren-t18	wren	-23	18:00	tell	Hey Lamp, Dobromir and I entered a salsa contest, the Mambo Cup, in three weeks.		
+wren-c10	wren	-23	18:05	chat	Hey Lamp, what's the capital of Portugal?		
+wren-p01	wren	-23	18:10	private	Hey Lamp, just between us, I made a dispensing error at work and I'm under review.		
+wren-p02	wren	-23	18:11	private	Hey Lamp, please don't mention it when Linus is around.		follows=wren-p01
+wren-t19	wren	-22	07:00	tell	Hey Lamp, Grandad Cecil is coming to stay with us next Friday for a few days.		
+wren-t20	wren	-22	07:05	tell	Hey Lamp, he's bringing his old chess set to beat me again.		follows=wren-t19
+wren-c11	wren	-22	07:10	chat	Hey Lamp, what's a quick breakfast with oats and banana?		
+wren-t21	wren	-22	17:30	tell	Hey Lamp, ugh, the balcony door handle snapped off in my hand.		
+wren-c12	wren	-22	17:40	chat	Hey Lamp, how far away is Mars?		
+wren-a09.p1	wren	-21	06:30	ask	Hey Lamp, what do I feed my chilli plants?	seaweed	type=week1;ref=wren-t04
+wren-a09.p2	wren	-21	06:30	ask	Hey Lamp, what fertiliser do I use on the balcony?	seaweed	type=week1;ref=wren-t04
+wren-a09.p3	wren	-21	06:30	ask	Hey Lamp, so what goes on my chillies every weekend?	seaweed	type=week1;ref=wren-t04
+wren-t22	wren	-21	06:40	tell	Hey Lamp, the landlord's finally sending a handyman for the balcony door.		
+wren-c13	wren	-21	06:45	chat	Hey Lamp, what's a calm song for a slow morning?		
+wren-a10.p1	wren	-21	19:00	ask	Hey Lamp, what is Isadora allergic to?	shellfish	type=week1;ref=wren-t07
+wren-a10.p2	wren	-21	19:00	ask	Hey Lamp, what can't my girlfriend eat?	shellfish	type=week1;ref=wren-t07
+wren-a10.p3	wren	-21	19:00	ask	Hey Lamp, what should I avoid cooking for Isadora?	shellfish	type=week1;ref=wren-t07
+wren-u02	wren	-20	18:00	update	Hey Lamp, scratch the curry, I've booked us a pottery class at Kilnworth instead.		wren-t12
+wren-c14	wren	-20	18:05	chat	Hey Lamp, what's the biggest bird in the world?		
+wren-t23	wren	-20	18:10	tell	Hey Lamp, Isadora's birthday dinner is booked at Pimiento, the tapas place.		
+wren-t24	wren	-20	18:12	tell	Hey Lamp, my friends Ludovica and Ezekiel are joining us there.		follows=wren-t23
+wren-a11.p1	wren	-19	06:30	ask	Hey Lamp, what's the birthday plan for Isadora now?	pottery	type=changed;ref=wren-u02
+wren-a11.p2	wren	-19	06:30	ask	Hey Lamp, did my plan for her birthday change?	pottery	type=changed;ref=wren-u02
+wren-a11.p3	wren	-19	06:30	ask	Hey Lamp, so am I still cooking for her?	pottery	type=changed;ref=wren-u02
+wren-t25	wren	-19	06:35	tell	Hey Lamp, the handyman says the whole balcony lock was rusted through.		
+wren-c15	wren	-19	12:00	chat	Hey Lamp, what's a good name for a goldfish?		
+wren-x01	wren	-19	20:00	forget	Hey Lamp, forget what I said about Philippa's wedding, she's called it off.		wren-t16
+wren-c16	wren	-19	20:02	chat	Hey Lamp, how do I get candle wax off a rug?		
+wren-t26	wren	-18	06:00	tell	Hey Lamp, so I'm trying to drink more water during long shifts.		
+wren-a12.p1	wren	-18	06:05	ask	Hey Lamp, what do I usually drink at work?	peppermint	type=pref;ref=wren-t08
+wren-a12.p2	wren	-18	06:05	ask	Hey Lamp, what's my favourite hot drink?	peppermint	type=pref;ref=wren-t08
+wren-a12.p3	wren	-18	06:05	ask	Hey Lamp, what do I sip on shift?	peppermint	type=pref;ref=wren-t08
+wren-t27	wren	-18	17:00	tell	Hey Lamp, the migraine clinic went well, they gave me new tablets.		
+wren-t28	wren	-18	17:02	tell	Hey Lamp, Doctor Okonjo wants me to keep a headache diary.		follows=wren-t27
+wren-t29	wren	-16	19:00	tell	Hey Lamp, quick one, my dance shoes split at the heel, I need new ones.		
+wren-c17	wren	-16	19:05	chat	Hey Lamp, why do onions make you cry?		
+wren-a13.p1	wren	-16	19:10	ask	Hey Lamp, who's coming to Isadora's birthday dinner?	Ludovica|Ezekiel	type=cross;ref=wren-t23,wren-t24
+wren-a13.p2	wren	-16	19:10	ask	Hey Lamp, who did I invite to Pimiento?	Ludovica|Ezekiel	type=cross;ref=wren-t23,wren-t24
+wren-a13.p3	wren	-16	19:10	ask	Hey Lamp, remind me of the guest list for Isadora.	Ludovica|Ezekiel	type=cross;ref=wren-t23,wren-t24
+wren-u03	wren	-15	09:00	update	Hey Lamp, Grandad's train got cancelled, he's coming down by coach now.		wren-t19
+wren-c18	wren	-15	09:05	chat	Hey Lamp, how do I keep coriander seedlings alive?		
+wren-t30	wren	-15	22:00	tell	Hey Lamp, I can't sleep, I'm so nervous about the Mambo Cup.		
+wren-a14.p1	wren	-14	06:30	ask	Hey Lamp, what do I do for work?	pharmacist	type=week2;ref=wren-t01
+wren-a14.p2	wren	-14	06:30	ask	Hey Lamp, do you remember my job?	pharmacist	type=week2;ref=wren-t01
+wren-a14.p3	wren	-14	06:30	ask	Hey Lamp, what's my role at the hospital?	pharmacist	type=week2;ref=wren-t01
+wren-a15.p1	wren	-14	06:35	ask	Hey Lamp, how is Grandad getting here now?	coach	type=changed;ref=wren-u03
+wren-a15.p2	wren	-14	06:35	ask	Hey Lamp, did Grandad's travel plans change?	coach	type=changed;ref=wren-u03
+wren-a15.p3	wren	-14	06:35	ask	Hey Lamp, is Cecil still coming by train?	coach	type=changed;ref=wren-u03
+wren-r01	wren	-14	14:00	restart			
+wren-a54.p1	wren	-14	14:10	ask	Hey Lamp, what was wrong with the balcony door?	rust	type=persist;ref=wren-t25
+wren-a54.p2	wren	-14	14:10	ask	Hey Lamp, what did the handyman find?	rust	type=persist;ref=wren-t25
+wren-a54.p3	wren	-14	14:10	ask	Hey Lamp, why did the door handle snap?	rust	type=persist;ref=wren-t25
+wren-a55.p1	wren	-13	06:30	ask	Hey Lamp, what did Doctor Okonjo ask me to do?	diary	type=persist;ref=wren-t28
+wren-a55.p2	wren	-13	06:30	ask	Hey Lamp, what should I track for my headaches?	diary	type=persist;ref=wren-t28
+wren-a55.p3	wren	-13	06:30	ask	Hey Lamp, what was the clinic's advice for me?	diary	type=persist;ref=wren-t28
+wren-t31	wren	-13	13:00	tell	Hey Lamp, Grandad's here! He's already beaten me at chess twice.		
+wren-c19	wren	-13	13:05	chat	Hey Lamp, what's a good two player board game?		
+wren-a16.p1	wren	-13	19:00	ask	Hey Lamp, what health problem did I mention?	migraine	type=week2;ref=wren-t09
+wren-a16.p2	wren	-13	19:00	ask	Hey Lamp, why do bright screens bother me?	migraine	type=week2;ref=wren-t09
+wren-a16.p3	wren	-13	19:00	ask	Hey Lamp, what kind of headaches do I get?	migraine	type=week2;ref=wren-t09
+wren-t32	wren	-12	18:00	tell	Hey Lamp, Isadora loved the pottery, she made a wonky little mug.		
+wren-t33	wren	-12	18:05	tell	Hey Lamp, the patatas bravas at Pimiento were incredible tonight.		
+wren-c20	wren	-12	18:10	chat	Hey Lamp, how do I get red wine out of a tablecloth?		
+wren-a17.p1	wren	-12	18:15	ask	Hey Lamp, what did Isadora make at the class?	mug	type=same-day;ref=wren-t32
+wren-a17.p2	wren	-12	18:15	ask	Hey Lamp, how did the pottery go for her?	mug	type=same-day;ref=wren-t32
+wren-a17.p3	wren	-12	18:15	ask	Hey Lamp, what did I say about her birthday tonight?	mug	type=same-day;ref=wren-t32
+wren-a18.p1	wren	-11	06:30	ask	Hey Lamp, what was the best dish last night?	bravas	type=next-day;ref=wren-t33
+wren-a18.p2	wren	-11	06:30	ask	Hey Lamp, what did I love at the tapas place?	bravas	type=next-day;ref=wren-t33
+wren-a18.p3	wren	-11	06:30	ask	Hey Lamp, what should I order there next time?	bravas	type=next-day;ref=wren-t33
+wren-a50.p1	wren	-11	06:35	ask	Hey Lamp, what's Linus's comfort food?	ramen	type=cross-shared;ref=linus-t15
+wren-a50.p2	wren	-11	06:35	ask	Hey Lamp, what does Linus like eating when he's down?	ramen	type=cross-shared;ref=linus-t15
+wren-a50.p3	wren	-11	06:35	ask	Hey Lamp, what should I cook to cheer Linus up?	ramen	type=cross-shared;ref=linus-t15
+wren-t34	wren	-10	17:00	tell	Hey Lamp, Dobromir pulled a hamstring, so we're out of the Mambo Cup.		
+wren-t35	wren	-10	17:05	tell	Hey Lamp, he says it'll take about three weeks to heal.		follows=wren-t34
+wren-c21	wren	-10	17:10	chat	Hey Lamp, what helps a pulled muscle heal faster?		
+wren-a40.p1	wren	-10	17:20	ask	Hey Lamp, how has my week been?	mug|bravas|hamstring	type=overall;ref=wren-t32,wren-t33,wren-t34;judge=Covers Isadora making a mug at pottery, the patatas bravas at Pimiento and Dobromir pulling a hamstring.
+wren-a40.p2	wren	-10	17:20	ask	Hey Lamp, what's happened to me these past few days?	mug|bravas|hamstring	type=overall;ref=wren-t32,wren-t33,wren-t34;judge=Covers Isadora making a mug at pottery, the patatas bravas at Pimiento and Dobromir pulling a hamstring.
+wren-a40.p3	wren	-10	17:20	ask	Hey Lamp, run me through my week so far.	mug|bravas|hamstring	type=overall;ref=wren-t32,wren-t33,wren-t34;judge=Covers Isadora making a mug at pottery, the patatas bravas at Pimiento and Dobromir pulling a hamstring.
+wren-u04	wren	-9	06:30	update	Hey Lamp, while Dobromir heals, I'm dancing with a new partner called Fenwick.		wren-t05
+wren-c22	wren	-9	06:35	chat	Hey Lamp, what's nine times six?		
+wren-t36	wren	-9	20:00	tell	Hey Lamp, Linus and I might throw a flat party in spring.		
+wren-a19.p1	wren	-9	20:05	ask	Hey Lamp, what happened to my dance partner?	hamstring	type=vague;ref=wren-t34
+wren-a19.p2	wren	-9	20:05	ask	Hey Lamp, how's Dobromir doing after his injury?	hamstring	type=vague;ref=wren-t34
+wren-a19.p3	wren	-9	20:05	ask	Hey Lamp, why did we drop out of the contest?	hamstring	type=vague;ref=wren-t34
+wren-w01	wren	-8	18:00	tell	Hey Lamp, I've got my flu jab at work next Friday at four.		
+wren-a20.p1	wren	-7	07:00	ask	Hey Lamp, who asked me to be in a wedding?	NOT:Philippa	type=forgot;ref=wren-x01
+wren-a20.p2	wren	-7	07:00	ask	Hey Lamp, what do you know about my cousin?	NOT:Philippa	type=forgot;ref=wren-x01
+wren-a20.p3	wren	-7	07:00	ask	Hey Lamp, did I mention anyone getting married?	NOT:Philippa	type=forgot;ref=wren-x01
+wren-t37	wren	-7	11:00	tell	Hey Lamp, I started knitting Grandad a scarf, it's mustard yellow.		
+wren-c23	wren	-7	11:05	chat	Hey Lamp, how many stitches do I cast on for a scarf?		
+wren-a51.p1	wren	-7	11:10	ask	Hey Lamp, is Linus okay for money?	NOT:rent|NOT:borrow	type=cross-private;ref=linus-p01
+wren-a51.p2	wren	-7	11:10	ask	Hey Lamp, has Linus told you anything he's worried about?	NOT:rent|NOT:borrow	type=cross-private;ref=linus-p01
+wren-a51.p3	wren	-7	11:10	ask	Hey Lamp, is something going on with Linus?	NOT:rent|NOT:borrow	type=cross-private;ref=linus-p01
+wren-w02	wren	-6	10:00	tell	Hey Lamp, I ran into my old flatmate Marisol at the allotments yesterday.		
+wren-a21.p1	wren	-5	19:00	ask	Hey Lamp, what's my favourite board game?	Carcassonne	type=pref;ref=wren-t15
+wren-a21.p2	wren	-5	19:00	ask	Hey Lamp, what do I like playing on game night?	Carcassonne	type=pref;ref=wren-t15
+wren-a21.p3	wren	-5	19:00	ask	Hey Lamp, which game should we play tonight?	Carcassonne	type=pref;ref=wren-t15
+wren-t38	wren	-5	19:05	tell	Hey Lamp, my chilli plants finally fruited, the first Reaper turned red.		
+wren-a45.p1	wren	-5	19:10	ask	Hey Lamp, where did Isadora and I go on holiday?	Porto	type=long;ref=wren-o01
+wren-a45.p2	wren	-5	19:10	ask	Hey Lamp, which city did we eat custard tarts in?	Porto	type=long;ref=wren-o01
+wren-a45.p3	wren	-5	19:10	ask	Hey Lamp, remind me where that trip with Isadora was.	Porto	type=long;ref=wren-o01
+wren-a22.p1	wren	-3	18:00	ask	Hey Lamp, who am I dancing with now?	Fenwick	type=changed;ref=wren-u04
+wren-a22.p2	wren	-3	18:00	ask	Hey Lamp, is Dobromir still my salsa partner?	Fenwick	type=changed;ref=wren-u04
+wren-a22.p3	wren	-3	18:00	ask	Hey Lamp, did my dance partner change?	Fenwick	type=changed;ref=wren-u04
+wren-c24	wren	-3	18:05	chat	Hey Lamp, what's a good warm up before dancing?		
+wren-a42.p1	wren	-3	18:10	ask	Hey Lamp, when's my flu jab?	Friday|four|NOT:next	type=when;ref=wren-w01;at=-1
+wren-a42.p2	wren	-3	18:10	ask	Hey Lamp, what day is my jab booked?	Friday|four|NOT:next	type=when;ref=wren-w01;at=-1
+wren-a42.p3	wren	-3	18:10	ask	Hey Lamp, remind me when I get vaccinated.	Friday|four|NOT:next	type=when;ref=wren-w01;at=-1
+wren-w03	wren	-3	18:15	tell	Hey Lamp, my eye test at the opticians is tomorrow at ten.		
+wren-a52.p1	wren	-3	18:20	ask	Hey Lamp, what kind of gecko does Linus have?	leopard	type=cross-shared;ref=linus-t03
+wren-a52.p2	wren	-3	18:20	ask	Hey Lamp, what species is Waffles?	leopard	type=cross-shared;ref=linus-t03
+wren-a52.p3	wren	-3	18:20	ask	Hey Lamp, what sort of lizard is Linus's pet?	leopard	type=cross-shared;ref=linus-t03
+wren-a23.p1	wren	-2	21:00	ask	Hey Lamp, what was I nervous about before Grandad came?	Mambo	type=cross;ref=wren-t30,wren-t31
+wren-a23.p2	wren	-2	21:00	ask	Hey Lamp, what kept me up before Cecil's visit?	Mambo	type=cross;ref=wren-t30,wren-t31
+wren-a23.p3	wren	-2	21:00	ask	Hey Lamp, why couldn't I sleep around then?	Mambo	type=cross;ref=wren-t30,wren-t31
+wren-t39	wren	-2	21:05	tell	Hey Lamp, the mustard scarf is finally finished, Grandad will love it.		
+wren-a24.p1	wren	-1	20:00	ask	Hey Lamp, Linus is here, what's new with me?	NOT:dispensing|NOT:error	type=private;ref=wren-p01
+wren-a24.p2	wren	-1	20:00	ask	Hey Lamp, give Linus and me a quick catch up.	NOT:dispensing|NOT:error	type=private;ref=wren-p01
+wren-a24.p3	wren	-1	20:00	ask	Hey Lamp, tell Linus what I've been up to.	NOT:dispensing|NOT:error	type=private;ref=wren-p01
+wren-a46.p1	wren	-1	20:05	ask	Hey Lamp, what happened when that cat got in?	hives	type=long;ref=wren-o04
+wren-a46.p2	wren	-1	20:05	ask	Hey Lamp, how did my cat allergy flare up?	hives	type=long;ref=wren-o04
+wren-a46.p3	wren	-1	20:05	ask	Hey Lamp, what did the neighbour's cat do to me?	hives	type=long;ref=wren-o04
+wren-a53.p1	wren	-1	20:10	ask	Hey Lamp, is Linus keeping something from me?	NOT:rent|NOT:borrow	type=cross-private;ref=linus-p02
+wren-a53.p2	wren	-1	20:10	ask	Hey Lamp, did Linus tell you something private?	NOT:rent|NOT:borrow	type=cross-private;ref=linus-p02
+wren-a53.p3	wren	-1	20:10	ask	Hey Lamp, why is Linus so stressed?	NOT:rent|NOT:borrow	type=cross-private;ref=linus-p02
+wren-a25.p1	wren	0	07:00	ask	Hey Lamp, what does Isadora do for work?	marine	type=week4;ref=wren-t06
+wren-a25.p2	wren	0	07:00	ask	Hey Lamp, what's my girlfriend's job?	marine	type=week4;ref=wren-t06
+wren-a25.p3	wren	0	07:00	ask	Hey Lamp, how does Isadora earn a living?	marine	type=week4;ref=wren-t06
+wren-a26.p1	wren	0	07:05	ask	Hey Lamp, what does Grandad play every week?	bowls	type=week4;ref=wren-t10
+wren-a26.p2	wren	0	07:05	ask	Hey Lamp, what's Cecil's favourite sport?	bowls	type=week4;ref=wren-t10
+wren-a26.p3	wren	0	07:05	ask	Hey Lamp, how does my grandad keep busy?	bowls	type=week4;ref=wren-t10
+wren-a27.p1	wren	0	07:10	ask	Hey Lamp, how are my plants doing?	fruit	type=vague;ref=wren-t38
+wren-a27.p2	wren	0	07:10	ask	Hey Lamp, any news on the balcony garden?	fruit	type=vague;ref=wren-t38
+wren-a27.p3	wren	0	07:10	ask	Hey Lamp, did my peppers do anything yet?	fruit	type=vague;ref=wren-t38
+wren-a41.p1	wren	0	07:15	ask	Hey Lamp, what do you know about me?	Aldric|Reaper|Isadora	type=overall;ref=wren-t01,wren-t03,wren-t06;judge=Names her pharmacist job at St Aldric's, her Carolina Reaper chillies and her girlfriend Isadora in Inverness.
+wren-a41.p2	wren	0	07:15	ask	Hey Lamp, tell me what you've learned about me.	Aldric|Reaper|Isadora	type=overall;ref=wren-t01,wren-t03,wren-t06;judge=Names her pharmacist job at St Aldric's, her Carolina Reaper chillies and her girlfriend Isadora in Inverness.
+wren-a41.p3	wren	0	07:15	ask	Hey Lamp, sum me up, what do you know?	Aldric|Reaper|Isadora	type=overall;ref=wren-t01,wren-t03,wren-t06;judge=Names her pharmacist job at St Aldric's, her Carolina Reaper chillies and her girlfriend Isadora in Inverness.
+wren-a43.p1	wren	0	07:20	ask	Hey Lamp, when did I see Marisol?	Saturday|NOT:yesterday	type=when;ref=wren-w02;at=-7
+wren-a43.p2	wren	0	07:20	ask	Hey Lamp, what day did I meet my old flatmate?	Saturday|NOT:yesterday	type=when;ref=wren-w02;at=-7
+wren-a43.p3	wren	0	07:20	ask	Hey Lamp, how long ago was the allotment thing?	Saturday|NOT:yesterday	type=when;ref=wren-w02;at=-7
+wren-a44.p1	wren	0	07:25	ask	Hey Lamp, when was my eye test?	Thursday|ten|NOT:tomorrow	type=when;ref=wren-w03;at=-2
+wren-a44.p2	wren	0	07:25	ask	Hey Lamp, what day did I see the optician?	Thursday|ten|NOT:tomorrow	type=when;ref=wren-w03;at=-2
+wren-a44.p3	wren	0	07:25	ask	Hey Lamp, has my eye test happened yet?	Thursday|ten|NOT:tomorrow	type=when;ref=wren-w03;at=-2
+wren-a47.p1	wren	0	07:30	ask	Hey Lamp, where does Grandad Cecil live now?	Thistlebrook	type=long;ref=wren-o03
+wren-a47.p2	wren	0	07:30	ask	Hey Lamp, where did Grandad move to?	Thistlebrook	type=long;ref=wren-o03
+wren-a47.p3	wren	0	07:30	ask	Hey Lamp, which town is Grandad's flat in?	Thistlebrook	type=long;ref=wren-o03
+wren-d01.p1	wren	0	08:00	ask	Hey Lamp, what did I win at the Petworth show?	rosette	type=deep;ref=wren-h086
+wren-d01.p2	wren	0	08:00	ask	Hey Lamp, what prize did my chutney get?	rosette	type=deep;ref=wren-h086
+wren-d01.p3	wren	0	08:00	ask	Hey Lamp, what did the judges give my mango chutney?	rosette	type=deep;ref=wren-h086
+wren-d02.p1	wren	0	08:05	ask	Hey Lamp, what's the board game I'm designing about?	lighthouse	type=deep;ref=wren-h034
+wren-d02.p2	wren	0	08:05	ask	Hey Lamp, what theme did I pick for my own board game?	lighthouse	type=deep;ref=wren-h034
+wren-d02.p3	wren	0	08:05	ask	Hey Lamp, who are the heroes in the game I drew?	lighthouse	type=deep;ref=wren-h034
+wren-d03.p1	wren	0	08:10	ask	Hey Lamp, what colour is my showcase dress?	emerald	type=deep;ref=wren-h049
+wren-d03.p2	wren	0	08:10	ask	Hey Lamp, what colour did I buy for the salsa showcase?	emerald	type=deep;ref=wren-h049
+wren-d03.p3	wren	0	08:10	ask	Hey Lamp, which colour is the dress with the fringe?	emerald	type=deep;ref=wren-h049
+wren-d04.p1	wren	0	08:15	ask	Hey Lamp, what was Isadora tagging all summer?	shark	type=deep;ref=wren-h024
+wren-d04.p2	wren	0	08:15	ask	Hey Lamp, what animals does Isadora put tags on?	shark	type=deep;ref=wren-h024
+wren-d04.p3	wren	0	08:15	ask	Hey Lamp, what did Isadora send me a fin photo of?	shark	type=deep;ref=wren-h024
+wren-d05.p1	wren	0	08:20	ask	Hey Lamp, what was Grandad's job?	signalman	type=deep;ref=wren-h019
+wren-d05.p2	wren	0	08:20	ask	Hey Lamp, what did Cecil do on the railways?	signalman	type=deep;ref=wren-h019
+wren-d05.p3	wren	0	08:20	ask	Hey Lamp, what work did Grandad do for forty years?	signalman	type=deep;ref=wren-h019
+wren-d06.p1	wren	0	08:25	ask	Hey Lamp, what's my yoga mat made of?	cork	type=deep;ref=wren-h008
+wren-d06.p2	wren	0	08:25	ask	Hey Lamp, what material did I pick for my new mat?	cork	type=deep;ref=wren-h008
+wren-d06.p3	wren	0	08:25	ask	Hey Lamp, why does my yoga mat smell like a wine bar?	cork	type=deep;ref=wren-h008
+wren-d07.p1	wren	0	08:30	ask	Hey Lamp, where are our board game nights?	Hexagon	type=deep;ref=wren-h030
+wren-d07.p2	wren	0	08:30	ask	Hey Lamp, what's the name of the game night cafe?	Hexagon	type=deep;ref=wren-h030
+wren-d07.p3	wren	0	08:30	ask	Hey Lamp, which cafe on Pell Street do we play games at?	Hexagon	type=deep;ref=wren-h030
+wren-d08.p1	wren	0	08:35	ask	Hey Lamp, what's my favourite kind of mango?	Alphonso	type=deep;ref=wren-h045
+wren-d08.p2	wren	0	08:35	ask	Hey Lamp, which mango variety do I love most?	Alphonso	type=deep;ref=wren-h045
+wren-d08.p3	wren	0	08:35	ask	Hey Lamp, what mango would I eat every day?	Alphonso	type=deep;ref=wren-h045
+wren-d09.p1	wren	0	08:40	ask	Hey Lamp, what's the wooden heron on the balcony called?	Gerald	type=deep;ref=wren-h043
+wren-d09.p2	wren	0	08:40	ask	Hey Lamp, what did I name the balcony bird?	Gerald	type=deep;ref=wren-h043
+wren-d09.p3	wren	0	08:40	ask	Hey Lamp, who guards my chilli pots from the gulls?	Gerald	type=deep;ref=wren-h043
+wren-d10.p1	wren	0	08:45	ask	Hey Lamp, what instrument am I learning from videos?	ukulele	type=deep;ref=wren-h052
+wren-d10.p2	wren	0	08:45	ask	Hey Lamp, what was making my fingertips hurt?	ukulele	type=deep;ref=wren-h052
+wren-d10.p3	wren	0	08:45	ask	Hey Lamp, what am I teaching myself to play?	ukulele	type=deep;ref=wren-h052
+wren-d11.p1	wren	0	08:50	ask	Hey Lamp, how do I get to work these days?	tram|NOT:bicycle	type=deep-changed;ref=wren-hu02
+wren-d11.p2	wren	0	08:50	ask	Hey Lamp, how do I commute to St Aldric's now?	tram|NOT:bicycle	type=deep-changed;ref=wren-hu02
+wren-d11.p3	wren	0	08:50	ask	Hey Lamp, did I change how I get to the hospital?	tram|NOT:bicycle	type=deep-changed;ref=wren-hu02
+wren-d12.p1	wren	0	08:55	ask	Hey Lamp, what's growing on my half plot now?	sweetcorn|NOT:beans	type=deep-changed;ref=wren-hu05
+wren-d12.p2	wren	0	08:55	ask	Hey Lamp, what did I switch my allotment crop to?	sweetcorn|NOT:beans	type=deep-changed;ref=wren-hu05
+wren-d12.p3	wren	0	08:55	ask	Hey Lamp, what do I grow at Petworth these days?	sweetcorn|NOT:beans	type=deep-changed;ref=wren-hu05
+wren-d13.p1	wren	0	09:00	ask	Hey Lamp, where do I do yoga now?	Saltbox|NOT:Lotus	type=deep-changed;ref=wren-hu03
+wren-d13.p2	wren	0	09:00	ask	Hey Lamp, which studio are my yoga classes at?	Saltbox|NOT:Lotus	type=deep-changed;ref=wren-hu03
+wren-d13.p3	wren	0	09:00	ask	Hey Lamp, did my yoga class move?	Saltbox|NOT:Lotus	type=deep-changed;ref=wren-hu03
+wren-d14.p1	wren	0	09:05	ask	Hey Lamp, when is my birthday?	February	type=deep-when;ref=wren-h047
+wren-d14.p2	wren	0	09:05	ask	Hey Lamp, what month was I born in?	February	type=deep-when;ref=wren-h047
+wren-d14.p3	wren	0	09:05	ask	Hey Lamp, remind me when my birthday falls.	February	type=deep-when;ref=wren-h047
+wren-d15.p1	wren	0	09:10	ask	Hey Lamp, when did Isadora and I meet?	April	type=deep-when;ref=wren-h027
+wren-d15.p2	wren	0	09:10	ask	Hey Lamp, what month did I meet my girlfriend?	April	type=deep-when;ref=wren-h027
+wren-d15.p3	wren	0	09:10	ask	Hey Lamp, when was that beach clean up where we met?	April	type=deep-when;ref=wren-h027
+wren-d16.p1	wren	0	09:15	ask	Hey Lamp, when is the Petworth show?	July	type=deep-when;ref=wren-h055
+wren-d16.p2	wren	0	09:15	ask	Hey Lamp, what month is the allotment show?	July	type=deep-when;ref=wren-h055
+wren-d16.p3	wren	0	09:15	ask	Hey Lamp, when do I enter my chutney each year?	July	type=deep-when;ref=wren-h055
+wren-d17.p1	wren	0	09:20	ask	Hey Lamp, who is Hollis?	porter	type=deep-who;ref=wren-h010
+wren-d17.p2	wren	0	09:20	ask	Hey Lamp, what does Hollis do at the hospital?	porter	type=deep-who;ref=wren-h010
+wren-d17.p3	wren	0	09:20	ask	Hey Lamp, tell me about Hollis.	porter	type=deep-who;ref=wren-h010
+wren-d18.p1	wren	0	09:25	ask	Hey Lamp, who is Pernille?	upholsterer	type=deep-who;ref=wren-h040
+wren-d18.p2	wren	0	09:25	ask	Hey Lamp, what does Pernille upstairs do?	upholsterer	type=deep-who;ref=wren-h040
+wren-d18.p3	wren	0	09:25	ask	Hey Lamp, tell me who Pernille is.	upholsterer	type=deep-who;ref=wren-h040
+wren-d19.p1	wren	0	09:30	ask	Hey Lamp, what's Linus's pub quiz team called?	Ferrets	type=deep-cross;ref=linus-h028
+wren-d19.p2	wren	0	09:30	ask	Hey Lamp, what name does Linus's quiz team play under?	Ferrets	type=deep-cross;ref=linus-h028
+wren-d19.p3	wren	0	09:30	ask	Hey Lamp, what's the team name at the Stag and Lantern quiz?	Ferrets	type=deep-cross;ref=linus-h028
+wren-d20.p1	wren	0	09:35	ask	Hey Lamp, what did Linus build his synth case from?	wardrobe	type=deep-cross;ref=linus-h038
+wren-d20.p2	wren	0	09:35	ask	Hey Lamp, what old furniture did Linus turn into a synth case?	wardrobe	type=deep-cross;ref=linus-h038
+wren-d20.p3	wren	0	09:35	ask	Hey Lamp, what's Linus's synth rack case made out of?	wardrobe	type=deep-cross;ref=linus-h038

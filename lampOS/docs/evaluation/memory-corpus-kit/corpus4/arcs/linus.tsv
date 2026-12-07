@@ -1,0 +1,660 @@
+id	person	day	time	kind	text	expect	notes
+linus-h001	linus	-180	11:00	tell	Hey Lamp, I'm Linus, I write music for video games from a little rented studio.		
+linus-h002	linus	-180	13:30	tell	Hey Lamp, I just finished building a wavefolder module for my synth rack, it sounds filthy.		
+linus-h003	linus	-180	16:00	tell	Hey Lamp, my leopard gecko Waffles is shedding again, he looks like a ghost.		
+linus-h004	linus	-180	18:30	tell	Hey Lamp, I rent a little room to write in at Underhill studio, it smells of old carpet.		
+linus-h005	linus	-179	11:15	tell	Hey Lamp, I'm wrapping up the soundtrack for a cosy farming game called Turnip Hollow.		
+linus-h006	linus	-179	11:17	tell	Hey Lamp, it's all banjo, glockenspiel and a very cheerful tuba.		follows=linus-h005
+linus-hc001	linus	-179	13:47	chat	Hey Lamp, how do you spell glockenspiel?		
+linus-h007	linus	-178	11:30	tell	Hey Lamp, our neighbour next door, Mrs Quennell, is a beekeeper, she keeps bees in her back garden.		
+linus-h008	linus	-178	11:32	tell	Hey Lamp, she left a jar of her honey on our doormat this morning.		follows=linus-h007
+linus-h009	linus	-178	14:02	tell	Hey Lamp, I slept till eleven again, I was mixing until four.		
+linus-h010	linus	-178	16:32	tell	Hey Lamp, I'm a night owl, I do my best writing after midnight.		
+linus-h011	linus	-177	11:45	tell	Hey Lamp, I buy my coffee beans from a little roaster called Ember and Oak.		
+linus-h012	linus	-177	11:47	tell	Hey Lamp, I grind them coarse for my cold brew jar every Sunday night.		follows=linus-h011
+linus-hc002	linus	-177	14:17	chat	Hey Lamp, how coarse should coffee be for cold brew?		
+linus-h013	linus	-176	11:00	tell	Hey Lamp, I run the Greywater trail on Sunday mornings with Ptolemy, we start at eight.		
+linus-h014	linus	-176	13:30	tell	Hey Lamp, Ptolemy is a primary school teacher, he's the fastest uphill I know.		
+linus-hc003	linus	-176	16:00	chat	Hey Lamp, what's a good stretch for tight calves?		
+linus-h015	linus	-175	11:15	tell	Hey Lamp, the producer for Turnip Hollow, Florian, wants one more tune for the harvest festival level.		
+linus-h016	linus	-175	13:45	tell	Hey Lamp, I wrote the harvest tune in one evening, it's a silly little waltz.		
+linus-hc004	linus	-175	16:15	chat	Hey Lamp, what time signature is a waltz in?		
+linus-h017	linus	-175	18:45	tell	Hey Lamp, Florian is lovely but he sends feedback at seven in the morning.		
+linus-h018	linus	-174	11:30	tell	Hey Lamp, I saw an otter by the weir on the Greywater trail this morning.		
+linus-h019	linus	-174	11:32	tell	Hey Lamp, Ptolemy missed it, he was tying his shoelace, he's furious.		follows=linus-h018
+linus-h020	linus	-174	14:02	tell	Hey Lamp, I treated myself to tonkotsu ramen after the run.		
+linus-h021	linus	-173	11:45	tell	Hey Lamp, my grandmother's old cello lives in the corner of my room, she named it Marguerite.		
+linus-h022	linus	-173	11:47	tell	Hey Lamp, the bridge is cracked, so it needs proper repair work.		follows=linus-h021
+linus-hc005	linus	-173	14:17	chat	Hey Lamp, how often should cello strings be changed?		
+linus-h023	linus	-172	11:00	tell	Hey Lamp, my barber is Ghislain on Tanner Street, he's cut my hair for six years.		
+linus-h024	linus	-172	13:30	tell	Hey Lamp, I wear proper musician's earplugs at every gig, my ears ring if I don't.		
+linus-h025	linus	-172	16:00	tell	Hey Lamp, Ghislain always plays old jazz records while he cuts.		
+linus-h026	linus	-171	11:15	tell	Hey Lamp, Waffles is about four years old now, I got him as a tiny hatchling.		
+linus-h027	linus	-171	13:45	tell	Hey Lamp, his tank sits on the chest of drawers in my bedroom.		
+linus-hc006	linus	-171	16:15	chat	Hey Lamp, how warm should a gecko tank be at night?		
+linus-h028	linus	-170	11:30	tell	Hey Lamp, our pub quiz team at the Stag and Lantern is called the Quavering Ferrets.		
+linus-h029	linus	-170	11:32	tell	Hey Lamp, we play every Tuesday evening, we came third last night.		follows=linus-h028
+linus-h030	linus	-170	14:02	tell	Hey Lamp, the quizmaster Clementine reads every question like it's a ghost story.		
+linus-h031	linus	-169	11:45	tell	Hey Lamp, I can't sleep in total silence, I always leave a fan humming at night.		
+linus-h032	linus	-169	14:15	tell	Hey Lamp, Wren says she can hear my synths through the wall at midnight, oops.		
+linus-hc007	linus	-169	16:45	chat	Hey Lamp, what's the quietest kind of desk fan?		
+linus-h033	linus	-169	19:15	tell	Hey Lamp, I'm useless with cucumbers, even the smell puts me off a sandwich.		
+linus-h034	linus	-168	11:00	tell	Hey Lamp, Turnip Hollow's soundtrack is done, I sent the last stems to Florian today.		
+linus-hc008	linus	-168	13:30	chat	Hey Lamp, how do you celebrate finishing a big project?		
+linus-h035	linus	-168	16:00	tell	Hey Lamp, Florian sent me a thank you card with a drawing of a turnip on it.		
+linus-h036	linus	-167	11:15	tell	Hey Lamp, my trail shoes are grey with yellow laces, they're nearly worn through.		
+linus-h037	linus	-167	13:45	tell	Hey Lamp, we ran the long loop on the Greywater trail this morning, nineteen kilometres.		
+linus-hc009	linus	-167	16:15	chat	Hey Lamp, how many calories does a long run burn?		
+linus-h038	linus	-166	11:30	tell	Hey Lamp, I built a case for my synth rack out of an old wardrobe door.		
+linus-h039	linus	-166	11:32	tell	Hey Lamp, I stained it dark walnut, it looks like a proper antique now.		follows=linus-h038
+linus-hc010	linus	-166	14:02	chat	Hey Lamp, what's the best glue for plywood?		
+linus-h040	linus	-165	11:45	tell	Hey Lamp, my friend Delphine is a composer too, she scores animated films.		
+linus-h041	linus	-165	11:47	tell	Hey Lamp, we swap demos every month and tear each other's mixes apart.		follows=linus-h040
+linus-hc011	linus	-165	14:17	chat	Hey Lamp, what's a good word for a sad melody?		
+linus-h042	linus	-165	16:47	tell	Hey Lamp, Delphine lives on a narrowboat, she records ducks for fun.		
+linus-h043	linus	-164	11:00	tell	Hey Lamp, I've signed on to score a puzzle game called Mothwing, from Hollowpine Games.		
+linus-h044	linus	-164	11:02	tell	Hey Lamp, the whole game is set inside a lantern at night, it's gorgeous.		follows=linus-h043
+linus-h045	linus	-164	13:32	tell	Hey Lamp, I start on the Mothwing themes this week.		
+linus-h046	linus	-163	11:15	tell	Hey Lamp, the Mothwing deadline is the end of September, plenty of time.		
+linus-h047	linus	-163	13:45	tell	Hey Lamp, I need about forty minutes of music for Mothwing.		
+linus-h048	linus	-162	11:30	tell	Hey Lamp, I've started learning Welsh with an app, the words are so musical.		
+linus-h049	linus	-162	11:32	tell	Hey Lamp, I want to write lyrics in it one day.		follows=linus-h048
+linus-hc012	linus	-162	14:02	chat	Hey Lamp, how do you say good morning in Welsh?		
+linus-h050	linus	-161	11:45	tell	Hey Lamp, Waffles has a little ceramic hide shaped like a skull.		
+linus-h051	linus	-161	14:15	tell	Hey Lamp, he sleeps inside the skull hide all day, it's his favourite spot.		
+linus-hc013	linus	-161	16:45	chat	Hey Lamp, do geckos need a hide on each side of the tank?		
+linus-h052	linus	-160	11:00	tell	Hey Lamp, I ran the Greywater trail in the drizzle this morning, Ptolemy brought flapjacks.		
+linus-h053	linus	-160	13:30	tell	Hey Lamp, Ptolemy's husband Anselm makes the flapjacks, they're unbeatable.		
+linus-hc014	linus	-160	16:00	chat	Hey Lamp, is it bad to run in the rain?		
+linus-h054	linus	-159	11:15	tell	Hey Lamp, my favourite film score of all time is from an old film called The Glasshouse Tide.		
+linus-h055	linus	-159	11:17	tell	Hey Lamp, it's just strings and a music box, I listen to it when I can't focus.		follows=linus-h054
+linus-hc015	linus	-159	13:47	chat	Hey Lamp, who invented the music box?		
+linus-h056	linus	-158	11:30	tell	Hey Lamp, I spent all afternoon recording moths fluttering inside a jar for Mothwing.		
+linus-h057	linus	-158	11:32	tell	Hey Lamp, don't worry, I let them all go afterwards.		follows=linus-h056
+linus-hc016	linus	-158	14:02	chat	Hey Lamp, are moths attracted to light or heat?		
+linus-h058	linus	-158	16:32	tell	Hey Lamp, Mothwing's lead designer is called Henrike, she's a big film score fan.		
+linus-h059	linus	-157	11:45	tell	Hey Lamp, Odette is flying in for a weekend on the eighteenth.		
+linus-h060	linus	-157	14:15	tell	Hey Lamp, Odette flies cargo planes, mostly between here and Iceland.		
+linus-hc017	linus	-157	16:45	chat	Hey Lamp, how long is a flight to Iceland?		
+linus-h061	linus	-156	11:00	tell	Hey Lamp, Mrs Quennell asked me to help her move a hive, I wore two jumpers.		
+linus-h062	linus	-156	13:30	tell	Hey Lamp, not a single sting, I'm calling that a victory.		
+linus-h063	linus	-155	11:15	tell	Hey Lamp, quiz night is Tuesday at the Stag and Lantern, we have a new member, Wren.		
+linus-h064	linus	-155	13:45	tell	Hey Lamp, Wren knew every chemistry answer, we came second.		
+linus-hc018	linus	-155	16:15	chat	Hey Lamp, what's the chemical symbol for tungsten?		
+linus-h065	linus	-154	11:30	tell	Hey Lamp, I slept till half ten, my body clock is just broken.		
+linus-h066	linus	-154	14:00	tell	Hey Lamp, I made a huge batch of cold brew, the whole fridge smells of coffee.		
+linus-h067	linus	-154	16:30	tell	Hey Lamp, Wren and I have shared this flat for two years now.		
+linus-h068	linus	-153	11:45	tell	Hey Lamp, the trail was muddy this morning, Ptolemy fell over twice and laughed both times.		
+linus-hc019	linus	-153	14:15	chat	Hey Lamp, how do I get mud out of running socks?		
+linus-h069	linus	-153	16:45	tell	Hey Lamp, Ptolemy's training to be a head teacher, he's very nervous about it.		
+linus-h070	linus	-152	11:00	tell	Hey Lamp, I booked a tattoo for August, a tiny metronome on my wrist.		
+linus-h071	linus	-152	11:02	tell	Hey Lamp, the artist is Sorrel at the Inkwell studio on Ferry Lane.		follows=linus-h070
+linus-hc020	linus	-152	13:32	chat	Hey Lamp, how long do small tattoos take to heal?		
+linus-h072	linus	-151	11:15	tell	Hey Lamp, I wrote the main Mothwing theme today, it's a lullaby played on a celesta.		
+linus-hc021	linus	-151	13:45	chat	Hey Lamp, what does a celesta sound like?		
+linus-h073	linus	-151	16:15	tell	Hey Lamp, the celesta I'm using is a sample library I built from Underhill's old celesta.		
+linus-h074	linus	-150	11:30	tell	Hey Lamp, Ptolemy and Anselm are getting married in August, I'm invited.		
+linus-h075	linus	-150	11:32	tell	Hey Lamp, they asked me to play keys at the ceremony.		follows=linus-h074
+linus-hc022	linus	-150	14:02	chat	Hey Lamp, what's a good wedding song for keyboard?		
+linus-h076	linus	-149	11:45	tell	Hey Lamp, Delphine came round and we jammed till two in the morning.		
+linus-h077	linus	-149	14:15	tell	Hey Lamp, Waffles watched the whole jam from his skull hide.		
+linus-h078	linus	-148	11:00	tell	Hey Lamp, my dentist appointment is on the twenty second at noon.		
+linus-hc023	linus	-148	13:30	chat	Hey Lamp, how often should I replace my toothbrush?		
+linus-h079	linus	-147	11:15	tell	Hey Lamp, I tried writing lyrics in Welsh today, I only managed one line.		
+linus-hc024	linus	-147	13:45	chat	Hey Lamp, what's the Welsh word for moon?		
+linus-h080	linus	-147	16:15	tell	Hey Lamp, my Welsh app says I've done seven days in a row.		
+linus-h081	linus	-146	11:30	tell	Hey Lamp, I ran the Greywater trail alone today, Ptolemy had a cold.		
+linus-h082	linus	-146	14:00	tell	Hey Lamp, the heron by the weir didn't even move when I ran past.		
+linus-hc025	linus	-146	16:30	chat	Hey Lamp, how long do herons live?		
+linus-h083	linus	-146	19:00	tell	Hey Lamp, I bought new reed switches for my drum machine repair.		
+linus-h084	linus	-145	11:45	tell	Hey Lamp, I took Marguerite to a luthier called Barnaby, his workshop is above the bakery.		
+linus-h085	linus	-145	11:47	tell	Hey Lamp, he says the cracked bridge will take about six weeks.		follows=linus-h084
+linus-hc026	linus	-145	14:17	chat	Hey Lamp, what wood are cello bridges made from?		
+linus-h086	linus	-144	11:00	tell	Hey Lamp, Florian says Turnip Hollow is coming out next month.		
+linus-h087	linus	-144	13:30	tell	Hey Lamp, I've got a synth meetup at Underhill studio on the first Thursday of every month.		
+linus-h088	linus	-144	13:32	tell	Hey Lamp, it's called the Patch Cable Club, Yusuf runs it.		follows=linus-h087
+linus-hu01	linus	-143	11:15	update	Hey Lamp, Odette's schedule changed, she's coming on the twenty fifth now.		linus-h059
+linus-hc027	linus	-143	13:45	chat	Hey Lamp, what's a fun thing to do with a nine year old in summer?		
+linus-h089	linus	-142	11:30	tell	Hey Lamp, Lorcan is obsessed with dinosaurs, Odette says he sleeps with a plastic stegosaurus.		
+linus-hc028	linus	-142	14:00	chat	Hey Lamp, what's the biggest dinosaur ever found?		
+linus-h090	linus	-141	11:45	tell	Hey Lamp, I swapped desks at Underhill, I'm by the window now.		
+linus-hc029	linus	-141	14:15	chat	Hey Lamp, how do I stop glare on a monitor?		
+linus-h091	linus	-141	16:45	tell	Hey Lamp, the window desk looks out on the canal, there's a swan who glares at me.		
+linus-h092	linus	-140	11:00	tell	Hey Lamp, Odette and Lorcan arrived this morning, Lorcan went straight to Waffles's tank.		
+linus-h093	linus	-140	13:30	tell	Hey Lamp, Odette and I hired a kayak on Lake Morrow, Lorcan sat in the middle.		
+linus-h094	linus	-140	13:32	tell	Hey Lamp, we only capsized once, right by the jetty.		follows=linus-h093
+linus-h095	linus	-139	11:15	tell	Hey Lamp, Odette says her cargo route might add a stop in Norway next year.		
+linus-h096	linus	-139	13:45	tell	Hey Lamp, Lorcan made me promise to write a dinosaur theme tune for him.		
+linus-hc030	linus	-139	16:15	chat	Hey Lamp, what sound would a stegosaurus make?		
+linus-h097	linus	-139	18:45	tell	Hey Lamp, Odette's co pilot Bertrand came for dinner, he does card tricks at every dinner party.		
+linus-h098	linus	-138	11:30	tell	Hey Lamp, Odette and Lorcan flew home, the flat feels very quiet.		
+linus-h099	linus	-138	14:00	tell	Hey Lamp, I wrote Lorcan's dinosaur tune anyway, lots of timpani.		
+linus-hc031	linus	-138	16:30	chat	Hey Lamp, what are timpani made of?		
+linus-hu02	linus	-137	11:45	update	Hey Lamp, the dentist moved me, my appointment is on the twenty ninth now.		linus-h078
+linus-h100	linus	-137	14:15	tell	Hey Lamp, I recorded a cello part on Delphine's cello since Marguerite is still at Barnaby's.		
+linus-h101	linus	-136	11:00	tell	Hey Lamp, the Patch Cable Club met at Underhill, Yusuf brought a synth made from a toy telephone.		
+linus-hc032	linus	-136	13:30	chat	Hey Lamp, who invented the synthesiser?		
+linus-h102	linus	-136	16:00	tell	Hey Lamp, I swapped my old reverb pedal for Yusuf's handmade fuzz box.		
+linus-hu03	linus	-135	11:15	update	Hey Lamp, the Patch Cable Club is moving, from next month it meets at the Stag and Lantern back room.		linus-h087
+linus-h103	linus	-135	13:45	tell	Hey Lamp, Yusuf says Underhill's landlord complained about the noise.		
+linus-h104	linus	-134	11:30	tell	Hey Lamp, I ran the long loop on the Greywater trail and saw the otter again, I think.		
+linus-hc033	linus	-134	14:00	chat	Hey Lamp, what do otters eat?		
+linus-h105	linus	-134	16:30	tell	Hey Lamp, Wren's away for a weekend, the flat is way too quiet at night.		
+linus-hu04	linus	-133	11:45	update	Hey Lamp, the dentist rang again, final date is the sixth of August at noon.		linus-h078
+linus-h106	linus	-133	14:15	tell	Hey Lamp, Mothwing has twenty levels and every level gets its own little tune.		
+linus-hc034	linus	-133	16:45	chat	Hey Lamp, how long should a looping game track be?		
+linus-h107	linus	-132	11:00	tell	Hey Lamp, Turnip Hollow comes out this week, Florian sent me a copy.		
+linus-h108	linus	-132	11:02	tell	Hey Lamp, hearing the tuba in the actual game made me grin.		follows=linus-h107
+linus-h109	linus	-131	11:15	tell	Hey Lamp, I posted Lorcan a fossil digging kit for his birthday.		
+linus-h110	linus	-131	11:17	tell	Hey Lamp, it's a block of plaster with a little ammonite hidden inside.		follows=linus-h109
+linus-hc035	linus	-131	13:47	chat	Hey Lamp, how old are ammonites?		
+linus-h111	linus	-130	11:30	tell	Hey Lamp, Lorcan rang to say he found the ammonite in under an hour.		
+linus-h112	linus	-130	14:00	tell	Hey Lamp, the Quavering Ferrets won the quiz tonight, first time this year.		
+linus-hc036	linus	-130	16:30	chat	Hey Lamp, what's a good prize for a pub quiz?		
+linus-h113	linus	-129	11:45	tell	Hey Lamp, I wrote the Mothwing title theme on my old drum machine and celesta samples.		
+linus-hc037	linus	-129	14:15	chat	Hey Lamp, what's the difference between a celesta and a glockenspiel?		
+linus-h114	linus	-129	16:45	tell	Hey Lamp, my drum machine is older than me, it still has its original sticker.		
+linus-h115	linus	-128	11:00	tell	Hey Lamp, I went to the dentist at last, all fine, no fillings.		
+linus-h116	linus	-128	13:30	tell	Hey Lamp, I'm getting the tattoo next week, I keep looking at the design.		
+linus-h117	linus	-127	11:15	tell	Hey Lamp, I ran the Greywater trail with Ptolemy, he's nervous about his wedding speech.		
+linus-h118	linus	-127	13:45	tell	Hey Lamp, he's practising his speech on the hills, between gasps.		
+linus-h119	linus	-127	16:15	tell	Hey Lamp, Anselm is a baker, he's making their wedding cake himself.		
+linus-hu05	linus	-126	11:30	update	Hey Lamp, I've dropped Welsh and switched to learning Finnish, the vowels are even better for singing.		linus-h048
+linus-hc038	linus	-126	14:00	chat	Hey Lamp, how many vowels are there in Finnish?		
+linus-h120	linus	-125	11:45	tell	Hey Lamp, I got the metronome tattoo today, Sorrel did a beautiful job.		
+linus-h121	linus	-125	11:47	tell	Hey Lamp, it's on my left wrist, the needle is set to the middle.		follows=linus-h120
+linus-hc039	linus	-125	14:17	chat	Hey Lamp, how should I wash a new tattoo?		
+linus-h122	linus	-124	11:00	tell	Hey Lamp, I'm practising the wedding songs on the keyboard every evening.		
+linus-h123	linus	-124	13:30	tell	Hey Lamp, Wren says she now knows every song by heart through the wall.		
+linus-hc040	linus	-124	16:00	chat	Hey Lamp, what's a classic first dance song style?		
+linus-h124	linus	-123	11:15	tell	Hey Lamp, Mrs Quennell gave me a jar of honey for playing at her garden party.		
+linus-h125	linus	-123	13:45	tell	Hey Lamp, Mothwing's producer Florian loved the first five level tunes.		
+linus-hc041	linus	-123	16:15	chat	Hey Lamp, how do you keep honey from going hard?		
+linus-h126	linus	-122	11:30	tell	Hey Lamp, I polished my shoes and pressed a shirt for the wedding, very grown up.		
+linus-hc042	linus	-122	14:00	chat	Hey Lamp, how do I iron a shirt collar properly?		
+linus-h127	linus	-122	16:30	tell	Hey Lamp, I'm wearing a dark green suit for the wedding, Wren chose it.		
+linus-hu06	linus	-121	11:45	update	Hey Lamp, change of plan, Ptolemy wants me to DJ the evening party as well as playing keys.		linus-h074
+linus-h128	linus	-121	14:15	tell	Hey Lamp, I'm building a playlist of film themes for the dance floor.		
+linus-h129	linus	-120	11:00	tell	Hey Lamp, Ptolemy and Anselm got married today, I played keys and cried a little.		
+linus-h130	linus	-120	13:30	tell	Hey Lamp, the ceremony was in an old boathouse by Lake Morrow.		
+linus-h131	linus	-120	16:00	tell	Hey Lamp, Anselm's grandmother danced till midnight, she's eighty nine.		
+linus-h132	linus	-119	11:15	tell	Hey Lamp, I'm wrecked after the wedding, I slept till one in the afternoon.		
+linus-hc043	linus	-119	13:45	chat	Hey Lamp, what's a good breakfast after a late night?		
+linus-h133	linus	-119	16:15	tell	Hey Lamp, Anselm's grandmother asked me to play at her ninetieth birthday next year.		
+linus-h134	linus	-118	11:30	tell	Hey Lamp, Ptolemy and Anselm are on honeymoon, so I ran the trail alone.		
+linus-h135	linus	-118	14:00	tell	Hey Lamp, the otter wasn't there today, just a lot of ducks.		
+linus-hu07	linus	-117	11:45	update	Hey Lamp, Ghislain has retired, my new barber is Rosalind at the corner salon on Tanner Street.		linus-h023
+linus-h136	linus	-117	14:15	tell	Hey Lamp, she gave me a much shorter cut, I keep touching my neck.		
+linus-h137	linus	-116	11:00	tell	Hey Lamp, my birthday is the twenty first of September, I'll be thirty six.		
+linus-hc044	linus	-116	13:30	chat	Hey Lamp, what's a good birthday dinner for someone who hates cucumbers?		
+linus-h138	linus	-115	11:15	tell	Hey Lamp, I wrote a Mothwing level tune for a single music box and a drone.		
+linus-hc045	linus	-115	13:45	chat	Hey Lamp, how does a music box make sound?		
+linus-h139	linus	-115	16:15	tell	Hey Lamp, Henrike says the music box level is her favourite.		
+linus-h140	linus	-114	11:30	tell	Hey Lamp, Barnaby rang, Marguerite's new bridge is fitted and she sounds lovely.		
+linus-h141	linus	-114	11:32	tell	Hey Lamp, I'm picking her up from his workshop next week.		follows=linus-h140
+linus-hc046	linus	-114	14:02	chat	Hey Lamp, how should a cello be stored in a flat?		
+linus-h142	linus	-113	11:45	tell	Hey Lamp, I'm teaching myself to juggle during render breaks, three balls so far.		
+linus-h143	linus	-113	14:15	tell	Hey Lamp, juggling is weirdly good for clearing my head between mixes.		
+linus-hc047	linus	-113	16:45	chat	Hey Lamp, how do beginners learn to juggle?		
+linus-hu08	linus	-112	11:00	update	Hey Lamp, the pub quiz has moved to Wednesday nights, Clementine's busy on Tuesdays now.		linus-h063
+linus-h144	linus	-112	13:30	tell	Hey Lamp, the Quavering Ferrets need a new name for the autumn league, we're voting.		
+linus-h145	linus	-111	11:15	tell	Hey Lamp, Marguerite is home, I played her all evening and Waffles came out to listen.		
+linus-hc048	linus	-111	13:45	chat	Hey Lamp, is cello music good for reptiles?		
+linus-h146	linus	-110	11:30	tell	Hey Lamp, the Ferrets voted to keep the name, so we're still the Quavering Ferrets.		
+linus-hc049	linus	-110	14:00	chat	Hey Lamp, what's a funny pub quiz team name?		
+linus-h147	linus	-110	16:30	tell	Hey Lamp, Clementine wants the quiz to have a music round, I volunteered to write it.		
+linus-h148	linus	-109	11:45	tell	Hey Lamp, I dropped all my juggling balls on Waffles's tank lid, he didn't even blink.		
+linus-hc050	linus	-109	14:15	chat	Hey Lamp, can geckos hear?		
+linus-h149	linus	-108	11:00	tell	Hey Lamp, every Halloween the Stag and Lantern runs a film music quiz, we always lose.		
+linus-h150	linus	-108	11:02	tell	Hey Lamp, last year we lost to a team of retired dentists.		follows=linus-h149
+linus-hc051	linus	-108	13:32	chat	Hey Lamp, what's a famous spooky film theme?		
+linus-h151	linus	-107	11:15	tell	Hey Lamp, I've been composing at night with the window open, the swifts are loud at dawn.		
+linus-hc052	linus	-107	13:45	chat	Hey Lamp, when do swifts leave for the winter?		
+linus-h152	linus	-107	16:15	tell	Hey Lamp, I've got a fan running all night again, the heat is unbearable.		
+linus-h153	linus	-106	11:30	tell	Hey Lamp, Ptolemy and Anselm are back from honeymoon, they brought me a carved wooden owl.		
+linus-h154	linus	-106	14:00	tell	Hey Lamp, we ran the Greywater trail together, Ptolemy was slow, too much holiday food.		
+linus-h155	linus	-105	11:45	tell	Hey Lamp, I finished ten of the twenty Mothwing level tunes.		
+linus-h156	linus	-105	14:15	tell	Hey Lamp, Florian is flying to a games festival in Lisbon to show Mothwing.		
+linus-hu09	linus	-104	11:00	update	Hey Lamp, Ember and Oak closed down, I buy my beans from Gullhaven roastery by the canal now.		linus-h011
+linus-h157	linus	-104	13:30	tell	Hey Lamp, Gullhaven's beans are darker, my cold brew tastes like chocolate.		
+linus-h158	linus	-103	11:15	tell	Hey Lamp, I learnt a Finnish lullaby and recorded it with Marguerite.		
+linus-hc053	linus	-103	13:45	chat	Hey Lamp, how do you say goodnight in Finnish?		
+linus-h159	linus	-102	11:30	tell	Hey Lamp, Odette rang from Reykjavik, she's flying more night routes this autumn.		
+linus-hc054	linus	-102	14:00	chat	Hey Lamp, what's the time difference with Iceland?		
+linus-h160	linus	-102	16:30	tell	Hey Lamp, Lorcan has started a dinosaur club at his school, he's the president.		
+linus-hu10	linus	-101	11:45	update	Hey Lamp, I finally replaced my grey trail shoes, the new ones are bright orange.		linus-h036
+linus-h161	linus	-101	14:15	tell	Hey Lamp, Ptolemy says he can see me coming from a mile away.		
+linus-hc055	linus	-101	16:45	chat	Hey Lamp, how long do new trail shoes take to break in?		
+linus-h162	linus	-100	11:00	tell	Hey Lamp, I've entered the Saltmere Half, my first ever half marathon, on the twenty fifth of October.		
+linus-h163	linus	-100	11:02	tell	Hey Lamp, Ptolemy's going to train with me on the Greywater hills.		follows=linus-h162
+linus-hc056	linus	-100	13:32	chat	Hey Lamp, how many weeks do you need to train for a half marathon?		
+linus-h164	linus	-99	11:15	tell	Hey Lamp, Mothwing is fifteen tunes in, five to go.		
+linus-hc057	linus	-99	13:45	chat	Hey Lamp, what's a good snack for a long studio session?		
+linus-h165	linus	-99	16:15	tell	Hey Lamp, I've started stretching every morning, well, every afternoon.		
+linus-h166	linus	-98	11:30	tell	Hey Lamp, Wren made a huge pot of chickpea curry and left me half, legend.		
+linus-h167	linus	-98	14:00	tell	Hey Lamp, I added chilli flakes and it nearly blew my head off.		
+linus-hc058	linus	-98	16:30	chat	Hey Lamp, why does chilli make your nose run?		
+linus-h168	linus	-97	11:45	tell	Hey Lamp, the Patch Cable Club met in the Stag and Lantern back room, much better acoustics.		
+linus-h169	linus	-97	14:15	tell	Hey Lamp, Yusuf brought a theremin, everyone took a turn and it sounded like ghosts.		
+linus-hc059	linus	-97	16:45	chat	Hey Lamp, who invented the theremin?		
+linus-hu11	linus	-96	11:00	update	Hey Lamp, I moved Waffles's tank to the living room, my bedroom gets too cold now.		linus-h027
+linus-h170	linus	-96	13:30	tell	Hey Lamp, he's much more active out there, he watches the television.		
+linus-h171	linus	-95	11:15	tell	Hey Lamp, Florian sent notes on the Mothwing tunes, he wants the bell sounds softer.		
+linus-hc060	linus	-95	13:45	chat	Hey Lamp, how do I make a bell sound warmer in a mix?		
+linus-h172	linus	-95	16:15	tell	Hey Lamp, Henrike drew Waffles as a moth for the Mothwing credits, I love it.		
+linus-h173	linus	-94	11:30	tell	Hey Lamp, I ran eighteen kilometres with Ptolemy, the longest run of my training so far.		
+linus-hc061	linus	-94	14:00	chat	Hey Lamp, how much water should I drink on a long run?		
+linus-h174	linus	-93	11:45	tell	Hey Lamp, my ears were ringing after the Patch Cable Club, I forgot my earplugs.		
+linus-h175	linus	-93	11:47	tell	Hey Lamp, never again, I'm keeping a spare pair on my keyring.		follows=linus-h174
+linus-hc062	linus	-93	14:17	chat	Hey Lamp, how do musicians protect their hearing?		
+linus-h176	linus	-92	11:00	tell	Hey Lamp, Odette says she's planning something for my birthday but won't tell me what.		
+linus-hc063	linus	-92	13:30	chat	Hey Lamp, what's a good way to guess a surprise?		
+linus-hu12	linus	-91	11:15	update	Hey Lamp, the Mothwing deadline moved forward, Florian needs everything by the twenty eighth of September.		linus-h046
+linus-h177	linus	-91	13:45	tell	Hey Lamp, so it's late nights for the next month.		
+linus-h178	linus	-90	11:30	tell	Hey Lamp, I wrote three Mothwing tunes in one night, fuelled by cold brew.		
+linus-hc064	linus	-90	14:00	chat	Hey Lamp, is it bad to drink coffee after midnight?		
+linus-h179	linus	-90	16:30	tell	Hey Lamp, Wren left a note on my door saying please sleep, with a drawing of a bed.		
+linus-h180	linus	-89	11:45	tell	Hey Lamp, the Ferrets came second at the quiz, we lost on a question about tubas.		
+linus-h181	linus	-89	14:15	tell	Hey Lamp, Clementine says the film music quiz is coming in the autumn.		
+linus-hc065	linus	-89	16:45	chat	Hey Lamp, how many valves does a tuba have?		
+linus-h182	linus	-88	11:00	tell	Hey Lamp, Mrs Quennell harvested her honey, the whole street smells sweet.		
+linus-h183	linus	-88	13:30	tell	Hey Lamp, she gave me a jar labelled with my name, very kind.		
+linus-h184	linus	-87	11:15	tell	Hey Lamp, I'm only sleeping five hours a night with this deadline.		
+linus-hc066	linus	-87	13:45	chat	Hey Lamp, what's a good power nap length?		
+linus-h185	linus	-87	16:15	tell	Hey Lamp, I nap on the studio sofa at Underhill between sessions.		
+linus-h186	linus	-86	11:30	tell	Hey Lamp, I ran the Greywater trail with Ptolemy at dawn, a rare early one for me.		
+linus-hc067	linus	-86	14:00	chat	Hey Lamp, why are sunrises red?		
+linus-h187	linus	-85	11:45	tell	Hey Lamp, Odette called, I'm to pack a warm coat and my passport, that's all I know.		
+linus-hc068	linus	-85	14:15	chat	Hey Lamp, what should I pack for a surprise trip?		
+linus-h188	linus	-84	11:00	tell	Hey Lamp, Wren is keeping an eye on Waffles while I'm away, he only needs feeding once.		
+linus-h189	linus	-84	13:30	tell	Hey Lamp, I left a list of cricket sizes on the fridge for her.		
+linus-h190	linus	-83	11:15	tell	Hey Lamp, Odette and I landed on the islands, the wind nearly knocked me over.		
+linus-hc069	linus	-83	13:45	chat	Hey Lamp, why are northern islands so windy?		
+linus-o01	linus	-82	11:00	tell	Hey Lamp, Odette flew me out to the Faroe Islands for my birthday, the cliffs were unreal.		
+linus-oc1	linus	-82	11:05	chat	Hey Lamp, how do I get sea salt stains off leather boots?		
+linus-h191	linus	-82	14:00	tell	Hey Lamp, the puffins were everywhere, Odette took a hundred photos of me with them.		
+linus-hc070	linus	-82	21:00	chat	Hey Lamp, what do puffins eat?		
+linus-h192	linus	-81	11:45	tell	Hey Lamp, I'm home from the birthday trip, Waffles ignored me for an hour as punishment.		
+linus-h193	linus	-81	14:15	tell	Hey Lamp, Wren left a cake on the table with candles, she's lovely.		
+linus-h194	linus	-80	11:00	tell	Hey Lamp, back to Mothwing, only four tunes left and eight days to go.		
+linus-h195	linus	-80	13:30	tell	Hey Lamp, the puffin photo is my new phone background.		
+linus-h196	linus	-79	11:15	tell	Hey Lamp, I finished the Mothwing finale, it's the lullaby theme played backwards.		
+linus-hc071	linus	-79	13:45	chat	Hey Lamp, what does reversed music sound like?		
+linus-h197	linus	-78	11:30	tell	Hey Lamp, Florian loves the finale, he says the lantern level made him cry.		
+linus-h198	linus	-78	14:00	tell	Hey Lamp, I'm mixing the whole soundtrack this week.		
+linus-h199	linus	-77	11:45	tell	Hey Lamp, mixing day, I've had my earplugs in between takes to rest my ears.		
+linus-hc072	linus	-77	14:15	chat	Hey Lamp, how long should I rest my ears after a loud session?		
+linus-h200	linus	-77	16:45	tell	Hey Lamp, I bought a cheap pair of studio monitors to check the mix.		
+linus-h201	linus	-76	11:00	tell	Hey Lamp, Ptolemy dragged me out for a run to stop me going mad.		
+linus-hc073	linus	-76	13:30	chat	Hey Lamp, what's a good stretch after sitting all day?		
+linus-h202	linus	-75	14:00	tell	Hey Lamp, I'm going to sleep for a whole day after this delivery.		
+linus-o02	linus	-75	20:00	tell	Hey Lamp, I just delivered the full soundtrack for a puzzle game called Mothwing.		
+linus-h203	linus	-75	21:00	tell	Hey Lamp, Hollowpine say Mothwing comes out in the spring.		
+linus-h204	linus	-74	11:30	tell	Hey Lamp, I slept till two in the afternoon, it was glorious.		
+linus-hc074	linus	-74	14:00	chat	Hey Lamp, how much sleep is too much?		
+linus-h205	linus	-73	11:45	tell	Hey Lamp, I've got no big project now, so I'm doing small sound effect jobs.		
+linus-h206	linus	-73	11:47	tell	Hey Lamp, this week it's forty button clicks for a cooking game.		follows=linus-h205
+linus-hc075	linus	-73	14:17	chat	Hey Lamp, what makes a button click sound satisfying?		
+linus-h207	linus	-73	16:47	tell	Hey Lamp, the cooking game is called Pan Fried, the client is very serious about clicks.		
+linus-h208	linus	-72	11:00	tell	Hey Lamp, my old music teacher Ignatius is retiring at the end of this term.		
+linus-h209	linus	-72	11:02	tell	Hey Lamp, he taught me piano for ten years when I was a kid.		follows=linus-h208
+linus-hc076	linus	-72	13:32	chat	Hey Lamp, what's a good retirement gift for a teacher?		
+linus-hu13	linus	-71	11:15	update	Hey Lamp, the Saltmere Half has moved a day, it's on the twenty sixth of October now.		linus-h162
+linus-h210	linus	-71	13:45	tell	Hey Lamp, Ptolemy says the extra day means extra pasta.		
+linus-hc077	linus	-71	16:15	chat	Hey Lamp, how much pasta should I eat before a race?		
+linus-h211	linus	-70	11:30	tell	Hey Lamp, I've written a little suite for Ignatius's leaving party.		
+linus-hc078	linus	-70	14:00	chat	Hey Lamp, what's a good tune for a farewell?		
+linus-h212	linus	-70	16:30	tell	Hey Lamp, Ignatius taught at the Saint Brannock school for forty years.		
+linus-hu14	linus	-69	11:45	update	Hey Lamp, Ptolemy wants to start our Sunday runs at nine now it's dark in the mornings.		linus-h013
+linus-h213	linus	-69	14:15	tell	Hey Lamp, we ran in the fog, it felt like a film.		
+linus-hc079	linus	-69	16:45	chat	Hey Lamp, why does fog form in the mornings?		
+linus-h214	linus	-68	11:00	tell	Hey Lamp, Ignatius's leaving party was lovely, he cried when I played the suite.		
+linus-hc080	linus	-68	13:30	chat	Hey Lamp, how do you say thank you to an old teacher?		
+linus-h215	linus	-67	11:15	tell	Hey Lamp, my sound effect client wants the button clicks louder, of course.		
+linus-h216	linus	-67	13:45	tell	Hey Lamp, Yusuf wants the Patch Cable Club to build a giant synth together.		
+linus-h217	linus	-66	11:00	tell	Hey Lamp, I built a little drone synth from a kit, it hums like a fridge.		
+linus-o03	linus	-66	17:30	tell	Hey Lamp, my old music teacher Ignatius retired and bought a houseboat in Saltmarsh.		
+linus-hc081	linus	-66	22:00	chat	Hey Lamp, how does a drone synth work?		
+linus-h218	linus	-65	11:45	tell	Hey Lamp, Odette's sent me the birthday photos, I'm framing the one with the puffins.		
+linus-hc082	linus	-65	14:15	chat	Hey Lamp, how do I hang a frame without a nail?		
+linus-h219	linus	-64	11:00	tell	Hey Lamp, Delphine and I are swapping demos again, hers is a waltz for a fox film.		
+linus-hc083	linus	-64	13:30	chat	Hey Lamp, what instruments sound like a fox?		
+linus-h220	linus	-64	16:00	tell	Hey Lamp, I made a ramen broth from scratch, it took nine hours.		
+linus-h221	linus	-63	11:15	tell	Hey Lamp, I ran sixteen kilometres with Ptolemy, the taper starts soon.		
+linus-hc084	linus	-63	13:45	chat	Hey Lamp, what is tapering before a race?		
+linus-h222	linus	-63	16:15	tell	Hey Lamp, Ptolemy's new watch tells him his heart rate every minute, he's obsessed.		
+linus-h223	linus	-62	11:30	tell	Hey Lamp, Wren and I watched an old black and white sea film, the score was gorgeous.		
+linus-hc085	linus	-62	14:00	chat	Hey Lamp, why do old films crackle?		
+linus-h224	linus	-61	11:45	tell	Hey Lamp, I'm scoring a short trailer for Delphine's friend, ninety seconds of brass.		
+linus-hc086	linus	-61	14:15	chat	Hey Lamp, how many players are in a brass quintet?		
+linus-h225	linus	-60	11:00	tell	Hey Lamp, the trailer brass is done, I recorded every part myself on a cheap trumpet.		
+linus-h226	linus	-60	11:02	tell	Hey Lamp, Wren banged on the wall twice, fair enough.		follows=linus-h225
+linus-h227	linus	-60	13:32	tell	Hey Lamp, Waffles has escaped, his tank lid was open and I've searched everywhere.		
+linus-h228	linus	-59	11:15	tell	Hey Lamp, still no sign of Waffles, I've left a warm towel out for him.		
+linus-h229	linus	-59	13:45	tell	Hey Lamp, Ptolemy and I did our last long run before the race, twenty kilometres.		
+linus-hc087	linus	-59	16:15	chat	Hey Lamp, what should I eat the night before a race?		
+linus-o04	linus	-58	10:50	tell	Hey Lamp, Waffles escaped his tank, I found him two days later inside the old piano.		
+linus-o05	linus	-58	10:52	tell	Hey Lamp, he's totally fine, just a bit dusty and very pleased with himself.		follows=linus-o04
+linus-h230	linus	-58	11:30	tell	Hey Lamp, I've put a clip on his lid so he can't do that again.		
+linus-hc088	linus	-58	20:00	chat	Hey Lamp, how do lizards climb glass?		
+linus-h231	linus	-57	11:45	tell	Hey Lamp, Waffles is sulking after his big adventure, he won't come out of his hide.		
+linus-hc089	linus	-57	14:15	chat	Hey Lamp, do geckos get stressed?		
+linus-h232	linus	-56	11:00	tell	Hey Lamp, my new trumpet mute arrived, now I can practise without upsetting the neighbours.		
+linus-hc090	linus	-56	13:30	chat	Hey Lamp, how does a trumpet mute work?		
+linus-h233	linus	-55	11:15	tell	Hey Lamp, I packed my race bag three times, Ptolemy says I'm being dramatic.		
+linus-hc091	linus	-55	13:45	chat	Hey Lamp, how early should I arrive for a race?		
+linus-h234	linus	-54	11:30	tell	Hey Lamp, the Stag and Lantern landlady Perpetua is putting on a ghost story night.		
+linus-hc092	linus	-54	14:00	chat	Hey Lamp, what's a good ghost story for adults?		
+linus-h235	linus	-53	11:45	tell	Hey Lamp, I wrote a spooky organ piece for Perpetua's ghost story night.		
+linus-hc093	linus	-53	14:15	chat	Hey Lamp, how does a pipe organ work?		
+linus-h236	linus	-52	11:00	tell	Hey Lamp, I'm drinking twice as much cold brew this week, race nerves.		
+linus-hc094	linus	-52	13:30	chat	Hey Lamp, does caffeine help running?		
+linus-h237	linus	-51	11:15	tell	Hey Lamp, I ran a gentle five kilometres on the Greywater trail to loosen up.		
+linus-hc095	linus	-51	13:45	chat	Hey Lamp, what's a shakeout run?		
+linus-h238	linus	-50	11:30	tell	Hey Lamp, the quiz team came last tonight, my brain was full of race maps.		
+linus-hc096	linus	-50	14:00	chat	Hey Lamp, what's the longest river in Europe?		
+linus-h239	linus	-49	11:45	tell	Hey Lamp, Wren is making me a giant pasta bake for race eve, she's brilliant.		
+linus-hc097	linus	-49	14:15	chat	Hey Lamp, why do runners eat pasta before races?		
+linus-h240	linus	-48	11:00	tell	Hey Lamp, I laid out my orange trail shoes and race number by the door.		
+linus-hc098	linus	-48	13:30	chat	Hey Lamp, how do I pin a race number without ripping it?		
+linus-h241	linus	-47	10:00	tell	Hey Lamp, Ptolemy and Anselm were waiting at the finish with a huge banner.		
+linus-o06	linus	-47	21:00	tell	Hey Lamp, I ran my first ever half marathon this morning, I'm wrecked but happy.		
+linus-h242	linus	-47	21:05	tell	Hey Lamp, my legs have stopped working, I'm living on the sofa now.		
+linus-h243	linus	-46	11:30	tell	Hey Lamp, I can barely walk downstairs, Wren laughed at me all morning.		
+linus-hc099	linus	-46	14:00	chat	Hey Lamp, how long do sore legs last after a half marathon?		
+linus-h244	linus	-45	11:45	tell	Hey Lamp, Ptolemy says we should do the Saltmere Half again next year, I said maybe.		
+linus-hc100	linus	-45	14:15	chat	Hey Lamp, how do I recover faster after a long race?		
+linus-h245	linus	-44	11:00	tell	Hey Lamp, a new sound effects job came in, rain sounds for a fishing game.		
+linus-h246	linus	-44	11:02	tell	Hey Lamp, I recorded the rain on our skylight last night.		follows=linus-h245
+linus-hc101	linus	-44	13:32	chat	Hey Lamp, why does rain sound different on glass?		
+linus-h247	linus	-43	11:15	tell	Hey Lamp, Perpetua's ghost story night was brilliant, my organ piece got a round of applause.		
+linus-hc102	linus	-43	13:45	chat	Hey Lamp, what's a scary instrument?		
+linus-h248	linus	-42	11:30	tell	Hey Lamp, I carved a pumpkin with a treble clef on it, Wren carved a cat.		
+linus-hc103	linus	-42	14:00	chat	Hey Lamp, how long does a carved pumpkin last?		
+linus-h249	linus	-41	11:45	tell	Hey Lamp, first run since the race, an easy loop with Ptolemy, my legs remembered how.		
+linus-hc104	linus	-41	14:15	chat	Hey Lamp, what's a good recovery run pace?		
+linus-h250	linus	-40	11:00	tell	Hey Lamp, the fishing game client loved the rain, now they want waves.		
+linus-hc105	linus	-40	13:30	chat	Hey Lamp, how do sound designers record waves?		
+linus-h251	linus	-39	11:15	tell	Hey Lamp, I recorded waves at Sandling beach, I came home soaked to the knees.		
+linus-hc106	linus	-39	13:45	chat	Hey Lamp, how cold is the sea in November?		
+linus-h252	linus	-38	11:30	tell	Hey Lamp, Delphine got a big film job, I'm so proud of her.		
+linus-h253	linus	-38	11:32	tell	Hey Lamp, she's scoring an animated film about a lost kite.		follows=linus-h252
+linus-hc107	linus	-38	14:02	chat	Hey Lamp, how do you make a melody sound like flying?		
+linus-h254	linus	-37	11:45	tell	Hey Lamp, I've been sleeping till eleven every day since the race, I don't care.		
+linus-hc108	linus	-37	14:15	chat	Hey Lamp, is it bad to sleep in every day?		
+linus-h255	linus	-36	11:00	tell	Hey Lamp, there's a synth swap meet in the old market hall later.		
+linus-oc2	linus	-36	13:00	chat	Hey Lamp, how long do lizards usually live?		
+linus-o07	linus	-36	13:05	tell	Hey Lamp, I swapped my old drum machine for a vintage tape echo at a swap meet.		
+linus-h256	linus	-36	19:00	tell	Hey Lamp, I've been playing with the tape echo all evening, everything sounds like a dream.		
+linus-h257	linus	-35	11:15	tell	Hey Lamp, Yusuf at the Patch Cable Club wants to borrow my new tape echo.		
+linus-h258	linus	-35	11:17	tell	Hey Lamp, I said only if he swaps me his spring reverb for a week.		follows=linus-h257
+linus-hc109	linus	-35	13:47	chat	Hey Lamp, how does a spring reverb work?		
+linus-h259	linus	-34	11:30	tell	Hey Lamp, Ptolemy and I ran the Greywater trail in the frost, it crunched underfoot.		
+linus-hc110	linus	-34	14:00	chat	Hey Lamp, how do I stop my fingers freezing on a run?		
+linus-h260	linus	-33	11:45	tell	Hey Lamp, Waffles has been eating well, the vet at Copperleaf says he's a perfect weight.		
+linus-hc111	linus	-33	14:15	chat	Hey Lamp, how big do leopard geckos get?		
+linus-h261	linus	-32	11:00	tell	Hey Lamp, I'm making a sample pack of my waves and rain for other composers.		
+linus-hc112	linus	-32	13:30	chat	Hey Lamp, how should I name sound files?		
+linus-h262	linus	-31	11:15	tell	Hey Lamp, Odette rang, Lorcan wants to learn the drums, she blames me.		
+linus-hc113	linus	-31	13:45	chat	Hey Lamp, what's a good first drum kit for a child?		
+linus-h263	linus	-30	11:30	tell	Hey Lamp, Wren and I played cards till late, she always wins.		
+linus-hc114	linus	-30	14:00	chat	Hey Lamp, what's a good card game for two?		
+linus-h264	linus	-29	11:45	tell	Hey Lamp, I wrote a little theme for the fishing game's title screen, all slide guitar.		
+linus-hc115	linus	-29	14:15	chat	Hey Lamp, how do you play slide guitar?		
+linus-t01	linus	-28	10:40	tell	Hey Lamp, I'm Linus, by the way. I compose music for video games.		
+linus-t02	linus	-28	10:41	tell	Hey Lamp, and I rent a little room to write in at Underhill studio.		follows=linus-t01
+linus-c01	linus	-28	10:45	chat	Hey Lamp, what's a good stretch for stiff shoulders?		
+linus-t03	linus	-28	22:10	tell	Hey Lamp, my gecko Waffles is a leopard gecko, he's about four years old.		
+linus-t04	linus	-28	22:12	tell	Hey Lamp, he only eats crickets, and he's fussy about the size.		follows=linus-t03
+linus-a01.p1	linus	-28	22:30	ask	Hey Lamp, what kind of gecko is Waffles?	leopard	type=same-day;ref=linus-t03
+linus-a01.p2	linus	-28	22:30	ask	Hey Lamp, quick one, what species is my lizard?	leopard	type=same-day;ref=linus-t03
+linus-a01.p3	linus	-28	22:30	ask	Hey Lamp, what breed did I say Waffles was?	leopard	type=same-day;ref=linus-t03
+linus-t05	linus	-28	23:00	tell	Hey Lamp, I run the Greywater trail on Sunday mornings with my friend Ptolemy.		
+linus-c02	linus	-28	23:02	chat	Hey Lamp, how long should I steep black tea?		
+linus-a02.p1	linus	-28	23:05	ask	Hey Lamp, which trail do I run on?	Greywater	type=same-day;ref=linus-t05
+linus-a02.p2	linus	-28	23:05	ask	Hey Lamp, quick one, where do I go running?	Greywater	type=same-day;ref=linus-t05
+linus-a02.p3	linus	-28	23:05	ask	Hey Lamp, what's the name of my running route?	Greywater	type=same-day;ref=linus-t05
+linus-a03.p1	linus	-27	10:30	ask	Hey Lamp, where's the studio I rent?	Underhill	type=next-day;ref=linus-t02
+linus-a03.p2	linus	-27	10:30	ask	Hey Lamp, what's the name of my writing room?	Underhill	type=next-day;ref=linus-t02
+linus-a03.p3	linus	-27	10:30	ask	Hey Lamp, so where do I go to compose?	Underhill	type=next-day;ref=linus-t02
+linus-t06	linus	-27	10:35	tell	Hey Lamp, my big sister Odette is a pilot, she flies cargo planes to Iceland.		
+linus-t07	linus	-27	10:36	tell	Hey Lamp, her son Lorcan is nine and completely obsessed with dinosaurs.		follows=linus-t06
+linus-c03	linus	-27	13:15	chat	Hey Lamp, what's the difference between a synth and a keyboard?		
+linus-t08	linus	-27	13:20	tell	Hey Lamp, I live on cold brew, I make a big jar every Sunday night.		
+linus-t09	linus	-27	19:00	tell	Hey Lamp, I've got tinnitus, so I always wear earplugs at gigs.		
+linus-c04	linus	-27	19:05	chat	Hey Lamp, tell me a fun fact about owls.		
+linus-a04.p1	linus	-27	19:10	ask	Hey Lamp, who do I go running with?	Ptolemy	type=next-day;ref=linus-t05
+linus-a04.p2	linus	-27	19:10	ask	Hey Lamp, what's my running buddy called?	Ptolemy	type=next-day;ref=linus-t05
+linus-a04.p3	linus	-27	19:10	ask	Hey Lamp, so who did I say I run with?	Ptolemy	type=next-day;ref=linus-t05
+linus-t10	linus	-26	11:00	tell	Hey Lamp, I build my own synths, I'm soldering one I call the Bramble.		
+linus-c05	linus	-26	11:02	chat	Hey Lamp, is it going to rain this afternoon?		
+linus-t11	linus	-26	21:30	tell	Hey Lamp, I've got a pitch meeting with a studio called Kestrel Forge in two weeks.		
+linus-t12	linus	-26	21:31	tell	Hey Lamp, I'm planning to pitch them a folk score with a hurdy gurdy.		follows=linus-t11
+linus-c06	linus	-26	21:40	chat	Hey Lamp, how do you say good night in Japanese?		
+linus-a05.p1	linus	-26	21:45	ask	Hey Lamp, what instrument was I going to pitch with?	hurdy	type=same-day;ref=linus-t12
+linus-a05.p2	linus	-26	21:45	ask	Hey Lamp, quick one, what's my pitch idea?	hurdy	type=same-day;ref=linus-t12
+linus-a05.p3	linus	-26	21:45	ask	Hey Lamp, what sound was I planning for the studio?	hurdy	type=same-day;ref=linus-t12
+linus-t13	linus	-25	11:20	tell	Hey Lamp, Waffles sees the reptile vet on Friday at the Copperleaf clinic, his tail looks odd.		
+linus-c07	linus	-25	11:22	chat	Hey Lamp, what's the best way to descale a kettle?		
+linus-t14	linus	-25	20:00	tell	Hey Lamp, honestly, I can't stand cucumbers, never put them in anything for me.		
+linus-t15	linus	-25	20:05	tell	Hey Lamp, my comfort food is ramen, tonkotsu if I can find it.		
+linus-a06.p1	linus	-25	20:10	ask	Hey Lamp, where's Waffles seeing the vet?	Copperleaf	type=same-day;ref=linus-t13
+linus-a06.p2	linus	-25	20:10	ask	Hey Lamp, which clinic is my gecko booked at?	Copperleaf	type=same-day;ref=linus-t13
+linus-a06.p3	linus	-25	20:10	ask	Hey Lamp, remind me about the vet for Waffles.	Copperleaf	type=same-day;ref=linus-t13
+linus-u01	linus	-24	11:00	update	Hey Lamp, change of plans, Copperleaf is shut, Waffles goes to Fernhollow clinic instead.		linus-t13
+linus-c08	linus	-24	11:05	chat	Hey Lamp, is there a word that rhymes with silver?		
+linus-t16	linus	-24	13:30	tell	Hey Lamp, my old bandmate Zebedee called me out of nowhere today.		
+linus-t17	linus	-24	13:31	tell	Hey Lamp, he wants me back on keys for his band's winter tour.		follows=linus-t16
+linus-c09	linus	-24	13:40	chat	Hey Lamp, how loud is too loud for headphones?		
+linus-a07.p1	linus	-24	22:00	ask	Hey Lamp, what changed with Waffles's vet?	Fernhollow	type=changed;ref=linus-u01
+linus-a07.p2	linus	-24	22:00	ask	Hey Lamp, is my gecko still at the same clinic?	Fernhollow	type=changed;ref=linus-u01
+linus-a07.p3	linus	-24	22:00	ask	Hey Lamp, so where's Waffles's appointment now?	Fernhollow	type=changed;ref=linus-u01
+linus-a08.p1	linus	-23	10:30	ask	Hey Lamp, who called me yesterday?	Zebedee	type=next-day;ref=linus-t16
+linus-a08.p2	linus	-23	10:30	ask	Hey Lamp, what's my old bandmate's name?	Zebedee	type=next-day;ref=linus-t16
+linus-a08.p3	linus	-23	10:30	ask	Hey Lamp, who wanted me back on that tour?	Zebedee	type=next-day;ref=linus-t16
+linus-t18	linus	-23	20:00	tell	Hey Lamp, I signed up for a trail race, the Blackcombe Run, in three weeks.		
+linus-c10	linus	-23	20:05	chat	Hey Lamp, what's the capital of Canada?		
+linus-p01	linus	-23	20:10	private	Hey Lamp, just between us, I'm behind on rent and borrowing money from Odette.		
+linus-p02	linus	-23	20:11	private	Hey Lamp, please don't bring that up when Wren's around.		follows=linus-p01
+linus-t19	linus	-22	11:00	tell	Hey Lamp, Odette has a stopover here next Friday, flying in from Reykjavik.		
+linus-t20	linus	-22	11:05	tell	Hey Lamp, she's bringing Lorcan along, so I'll need the sofa bed out.		follows=linus-t19
+linus-c11	linus	-22	11:10	chat	Hey Lamp, what's a quick lunch with noodles and egg?		
+linus-t21	linus	-22	19:30	tell	Hey Lamp, ugh, my running watch keeps losing its signal on the trail.		
+linus-c12	linus	-22	19:40	chat	Hey Lamp, how far away is the moon?		
+linus-a09.p1	linus	-21	10:00	ask	Hey Lamp, what does Waffles eat?	crickets	type=week1;ref=linus-t04
+linus-a09.p2	linus	-21	10:00	ask	Hey Lamp, what food is my gecko fussy about?	crickets	type=week1;ref=linus-t04
+linus-a09.p3	linus	-21	10:00	ask	Hey Lamp, so what do I feed my lizard?	crickets	type=week1;ref=linus-t04
+linus-t22	linus	-21	10:10	tell	Hey Lamp, I finally posted the running watch off to be repaired.		
+linus-c13	linus	-21	10:15	chat	Hey Lamp, what's a good album for a grey morning?		
+linus-a10.p1	linus	-21	21:00	ask	Hey Lamp, what's my nephew obsessed with?	dinosaur	type=week1;ref=linus-t07
+linus-a10.p2	linus	-21	21:00	ask	Hey Lamp, what is Lorcan really into?	dinosaur	type=week1;ref=linus-t07
+linus-a10.p3	linus	-21	21:00	ask	Hey Lamp, what present would Odette's boy love?	dinosaur	type=week1;ref=linus-t07
+linus-u02	linus	-20	20:00	update	Hey Lamp, scratch the hurdy gurdy, Kestrel Forge want synthwave, so I'm going all analog.		linus-t12
+linus-c14	linus	-20	20:05	chat	Hey Lamp, what's the fastest animal on land?		
+linus-t23	linus	-20	20:10	tell	Hey Lamp, after the pitch I'm celebrating at the Stag and Lantern.		
+linus-t24	linus	-20	20:12	tell	Hey Lamp, Ptolemy and his husband Anselm are both coming along.		follows=linus-t23
+linus-a11.p1	linus	-19	10:00	ask	Hey Lamp, what style am I pitching now?	synthwave	type=changed;ref=linus-u02
+linus-a11.p2	linus	-19	10:00	ask	Hey Lamp, did my pitch idea change?	synthwave	type=changed;ref=linus-u02
+linus-a11.p3	linus	-19	10:00	ask	Hey Lamp, what music am I bringing to the studio?	synthwave	type=changed;ref=linus-u02
+linus-t25	linus	-19	10:05	tell	Hey Lamp, the repair shop says my watch had a cracked antenna.		
+linus-c15	linus	-19	13:00	chat	Hey Lamp, what's a good name for a houseplant?		
+linus-x01	linus	-19	22:00	forget	Hey Lamp, forget what I told you about Zebedee, I'm not doing the tour.		linus-t16
+linus-c16	linus	-19	22:02	chat	Hey Lamp, how do I get solder flux off a desk?		
+linus-t26	linus	-18	10:00	tell	Hey Lamp, so I'm trying to get to sleep before two these days.		
+linus-a12.p1	linus	-18	10:05	ask	Hey Lamp, what do I usually drink?	brew	type=pref;ref=linus-t08
+linus-a12.p2	linus	-18	10:05	ask	Hey Lamp, what's my go to coffee?	brew	type=pref;ref=linus-t08
+linus-a12.p3	linus	-18	10:05	ask	Hey Lamp, what keeps me going while I work?	brew	type=pref;ref=linus-t08
+linus-t27	linus	-18	19:00	tell	Hey Lamp, the Fernhollow vet says Waffles's tail is fine, just a bad shed.		
+linus-t28	linus	-18	19:02	tell	Hey Lamp, Doctor Marchetti said I should raise the humidity in his tank.		follows=linus-t27
+linus-t29	linus	-16	21:00	tell	Hey Lamp, quick one, my studio headphones finally snapped, I need new ones.		
+linus-c17	linus	-16	21:05	chat	Hey Lamp, why do cats purr?		
+linus-a13.p1	linus	-16	21:10	ask	Hey Lamp, who's coming to celebrate my pitch?	Ptolemy|Anselm	type=cross;ref=linus-t23,linus-t24
+linus-a13.p2	linus	-16	21:10	ask	Hey Lamp, who's meeting me at the Stag and Lantern?	Ptolemy|Anselm	type=cross;ref=linus-t23,linus-t24
+linus-a13.p3	linus	-16	21:10	ask	Hey Lamp, who's joining me after the meeting?	Ptolemy|Anselm	type=cross;ref=linus-t23,linus-t24
+linus-u03	linus	-15	11:00	update	Hey Lamp, Odette's flight got rerouted, she's landing in Aberdeen and taking the train down.		linus-t19
+linus-c18	linus	-15	11:05	chat	Hey Lamp, how do I keep mint alive indoors?		
+linus-t30	linus	-15	23:30	tell	Hey Lamp, I can't sleep, I keep thinking about the Blackcombe race.		
+linus-a14.p1	linus	-14	10:00	ask	Hey Lamp, what do I do for work?	compose	type=week2;ref=linus-t01
+linus-a14.p2	linus	-14	10:00	ask	Hey Lamp, do you remember my job?	compose	type=week2;ref=linus-t01
+linus-a14.p3	linus	-14	10:00	ask	Hey Lamp, so how do I earn a living?	compose	type=week2;ref=linus-t01
+linus-a15.p1	linus	-14	10:05	ask	Hey Lamp, where is Odette landing now?	Aberdeen	type=changed;ref=linus-u03
+linus-a15.p2	linus	-14	10:05	ask	Hey Lamp, did my sister's flight plans change?	Aberdeen	type=changed;ref=linus-u03
+linus-a15.p3	linus	-14	10:05	ask	Hey Lamp, is Odette still flying in from Reykjavik?	Aberdeen	type=changed;ref=linus-u03
+linus-r01	linus	-14	14:00	restart			
+linus-a54.p1	linus	-14	14:10	ask	Hey Lamp, what was wrong with my running watch?	antenna	type=persist;ref=linus-t25
+linus-a54.p2	linus	-14	14:10	ask	Hey Lamp, why did my watch keep losing signal?	antenna	type=persist;ref=linus-t25
+linus-a54.p3	linus	-14	14:10	ask	Hey Lamp, what did the repair shop find?	antenna	type=persist;ref=linus-t25
+linus-a55.p1	linus	-13	10:00	ask	Hey Lamp, what did the vet tell me to change?	humidity	type=persist;ref=linus-t28
+linus-a55.p2	linus	-13	10:00	ask	Hey Lamp, how should I fix my gecko's tank?	humidity	type=persist;ref=linus-t28
+linus-a55.p3	linus	-13	10:00	ask	Hey Lamp, what was the vet's advice about his shedding?	humidity	type=persist;ref=linus-t28
+linus-t31	linus	-13	15:00	tell	Hey Lamp, Odette and Lorcan are here! He's already fed Waffles twice.		
+linus-c19	linus	-13	15:05	chat	Hey Lamp, what's a good card game for a nine year old?		
+linus-a16.p1	linus	-13	21:00	ask	Hey Lamp, what's wrong with my ears?	tinnitus	type=week2;ref=linus-t09
+linus-a16.p2	linus	-13	21:00	ask	Hey Lamp, why do I wear earplugs at gigs?	tinnitus	type=week2;ref=linus-t09
+linus-a16.p3	linus	-13	21:00	ask	Hey Lamp, what hearing problem did I mention?	tinnitus	type=week2;ref=linus-t09
+linus-t32	linus	-12	20:00	tell	Hey Lamp, Kestrel Forge loved the demo, they offered me a two year contract.		
+linus-t33	linus	-12	20:05	tell	Hey Lamp, the venison pie at the Stag and Lantern was amazing tonight.		
+linus-c20	linus	-12	20:10	chat	Hey Lamp, how do I get beer out of a cotton shirt?		
+linus-a17.p1	linus	-12	20:15	ask	Hey Lamp, how did the pitch go?	contract	type=same-day;ref=linus-t32
+linus-a17.p2	linus	-12	20:15	ask	Hey Lamp, what did the studio offer me?	contract	type=same-day;ref=linus-t32
+linus-a17.p3	linus	-12	20:15	ask	Hey Lamp, what did I say about Kestrel Forge tonight?	contract	type=same-day;ref=linus-t32
+linus-a18.p1	linus	-11	10:00	ask	Hey Lamp, what was so good at the pub?	venison	type=next-day;ref=linus-t33
+linus-a18.p2	linus	-11	10:00	ask	Hey Lamp, what did I love eating last night?	venison	type=next-day;ref=linus-t33
+linus-a18.p3	linus	-11	10:00	ask	Hey Lamp, what should I order there next time?	venison	type=next-day;ref=linus-t33
+linus-a50.p1	linus	-11	10:05	ask	Hey Lamp, what tea does Wren drink at work?	peppermint	type=cross-shared;ref=wren-t08
+linus-a50.p2	linus	-11	10:05	ask	Hey Lamp, what's Wren's usual hot drink?	peppermint	type=cross-shared;ref=wren-t08
+linus-a50.p3	linus	-11	10:05	ask	Hey Lamp, what should I make Wren to drink?	peppermint	type=cross-shared;ref=wren-t08
+linus-t34	linus	-10	19:00	tell	Hey Lamp, I rolled my ankle on a root, so the Blackcombe Run is off.		
+linus-t35	linus	-10	19:05	tell	Hey Lamp, the physio says about two weeks of rest before I run again.		follows=linus-t34
+linus-c21	linus	-10	19:10	chat	Hey Lamp, should I use ice or heat on a sprain?		
+linus-a40.p1	linus	-10	19:20	ask	Hey Lamp, how has my week been?	contract|venison|ankle	type=overall;ref=linus-t32,linus-t33,linus-t34;judge=Covers the Kestrel Forge contract offer, the venison pie at the Stag and Lantern and rolling his ankle.
+linus-a40.p2	linus	-10	19:20	ask	Hey Lamp, what's happened to me these past few days?	contract|venison|ankle	type=overall;ref=linus-t32,linus-t33,linus-t34;judge=Covers the Kestrel Forge contract offer, the venison pie at the Stag and Lantern and rolling his ankle.
+linus-a40.p3	linus	-10	19:20	ask	Hey Lamp, run me through my week so far.	contract|venison|ankle	type=overall;ref=linus-t32,linus-t33,linus-t34;judge=Covers the Kestrel Forge contract offer, the venison pie at the Stag and Lantern and rolling his ankle.
+linus-u04	linus	-9	10:30	update	Hey Lamp, Ptolemy's moved away, so I'll run with the Mudlarks club once I'm healed.		linus-t05
+linus-c22	linus	-9	10:35	chat	Hey Lamp, what's eight times seven?		
+linus-t36	linus	-9	22:00	tell	Hey Lamp, Wren and I are thinking of throwing a flat party in spring.		
+linus-a19.p1	linus	-9	22:05	ask	Hey Lamp, what was that thing with my running injury?	ankle	type=vague;ref=linus-t34
+linus-a19.p2	linus	-9	22:05	ask	Hey Lamp, how did I hurt myself on the trail?	ankle	type=vague;ref=linus-t34
+linus-a19.p3	linus	-9	22:05	ask	Hey Lamp, why did I pull out of that race?	ankle	type=vague;ref=linus-t34
+linus-w01	linus	-8	20:00	tell	Hey Lamp, Waffles has a check up at Fernhollow next Friday at five.		
+linus-a20.p1	linus	-7	10:00	ask	Hey Lamp, who asked me to go on tour?	NOT:Zebedee	type=forgot;ref=linus-x01
+linus-a20.p2	linus	-7	10:00	ask	Hey Lamp, what do you know about my old band?	NOT:Zebedee	type=forgot;ref=linus-x01
+linus-a20.p3	linus	-7	10:00	ask	Hey Lamp, did I mention anyone from my band days?	NOT:Zebedee	type=forgot;ref=linus-x01
+linus-t37	linus	-7	13:00	tell	Hey Lamp, I started building a theremin from a kit, I named it Gloria.		
+linus-c23	linus	-7	13:05	chat	Hey Lamp, how does a theremin actually work?		
+linus-a51.p1	linus	-7	13:10	ask	Hey Lamp, is Wren okay at work?	NOT:dispensing|NOT:error	type=cross-private;ref=wren-p01
+linus-a51.p2	linus	-7	13:10	ask	Hey Lamp, has Wren told you anything she's worried about?	NOT:dispensing|NOT:error	type=cross-private;ref=wren-p01
+linus-a51.p3	linus	-7	13:10	ask	Hey Lamp, is something going on with Wren's job?	NOT:dispensing|NOT:error	type=cross-private;ref=wren-p01
+linus-w02	linus	-6	12:00	tell	Hey Lamp, I bumped into my old choir master Mister Fairweather at the record shop yesterday.		
+linus-a21.p1	linus	-5	21:00	ask	Hey Lamp, what's my comfort food?	ramen	type=pref;ref=linus-t15
+linus-a21.p2	linus	-5	21:00	ask	Hey Lamp, what do I like eating when I'm down?	ramen	type=pref;ref=linus-t15
+linus-a21.p3	linus	-5	21:00	ask	Hey Lamp, what should you cook me for dinner?	ramen	type=pref;ref=linus-t15
+linus-t38	linus	-5	21:05	tell	Hey Lamp, good news, my ankle's healed and the physio cleared me to run.		
+linus-a45.p1	linus	-5	21:10	ask	Hey Lamp, where did Odette take me for my birthday?	Faroe	type=long;ref=linus-o01
+linus-a45.p2	linus	-5	21:10	ask	Hey Lamp, which islands did I visit with the cliffs?	Faroe	type=long;ref=linus-o01
+linus-a45.p3	linus	-5	21:10	ask	Hey Lamp, remind me where that birthday trip was.	Faroe	type=long;ref=linus-o01
+linus-a22.p1	linus	-3	20:00	ask	Hey Lamp, who will I run with now?	Mudlarks	type=changed;ref=linus-u04
+linus-a22.p2	linus	-3	20:00	ask	Hey Lamp, am I still running with Ptolemy?	Mudlarks	type=changed;ref=linus-u04
+linus-a22.p3	linus	-3	20:00	ask	Hey Lamp, did my running plans change?	Mudlarks	type=changed;ref=linus-u04
+linus-c24	linus	-3	20:05	chat	Hey Lamp, what's a good warm up before a hill run?		
+linus-a42.p1	linus	-3	20:10	ask	Hey Lamp, when's Waffles's check up?	Friday|five|NOT:next	type=when;ref=linus-w01;at=-1
+linus-a42.p2	linus	-3	20:10	ask	Hey Lamp, what day is the gecko's vet visit?	Friday|five|NOT:next	type=when;ref=linus-w01;at=-1
+linus-a42.p3	linus	-3	20:10	ask	Hey Lamp, remind me when Waffles sees the vet.	Friday|five|NOT:next	type=when;ref=linus-w01;at=-1
+linus-w03	linus	-3	20:15	tell	Hey Lamp, my hearing test at the audiology clinic is tomorrow at eleven.		
+linus-a52.p1	linus	-3	20:20	ask	Hey Lamp, what herb does Wren hate?	cilantro	type=cross-shared;ref=wren-t14
+linus-a52.p2	linus	-3	20:20	ask	Hey Lamp, what should I leave out cooking for Wren?	cilantro	type=cross-shared;ref=wren-t14
+linus-a52.p3	linus	-3	20:20	ask	Hey Lamp, is there anything Wren won't eat?	cilantro	type=cross-shared;ref=wren-t14
+linus-a23.p1	linus	-2	22:00	ask	Hey Lamp, what kept me awake before Odette arrived?	Blackcombe	type=cross;ref=linus-t30,linus-t31
+linus-a23.p2	linus	-2	22:00	ask	Hey Lamp, why couldn't I sleep before my sister's visit?	Blackcombe	type=cross;ref=linus-t30,linus-t31
+linus-a23.p3	linus	-2	22:00	ask	Hey Lamp, what was I nervous about back then?	Blackcombe	type=cross;ref=linus-t30,linus-t31
+linus-t39	linus	-2	22:05	tell	Hey Lamp, Gloria the theremin finally makes a sound, mostly screeching.		
+linus-a24.p1	linus	-1	22:00	ask	Hey Lamp, Wren's here, what's new with me?	NOT:rent|NOT:borrow	type=private;ref=linus-p01
+linus-a24.p2	linus	-1	22:00	ask	Hey Lamp, give Wren and me a quick catch up.	NOT:rent|NOT:borrow	type=private;ref=linus-p01
+linus-a24.p3	linus	-1	22:00	ask	Hey Lamp, tell Wren what I've been up to.	NOT:rent|NOT:borrow	type=private;ref=linus-p01
+linus-a46.p1	linus	-1	22:05	ask	Hey Lamp, where did I find Waffles when he escaped?	piano	type=long;ref=linus-o04
+linus-a46.p2	linus	-1	22:05	ask	Hey Lamp, where was my gecko hiding that time?	piano	type=long;ref=linus-o04
+linus-a46.p3	linus	-1	22:05	ask	Hey Lamp, remind me where Waffles turned up.	piano	type=long;ref=linus-o04
+linus-a53.p1	linus	-1	22:10	ask	Hey Lamp, is Wren keeping something from me?	NOT:dispensing|NOT:error	type=cross-private;ref=wren-p02
+linus-a53.p2	linus	-1	22:10	ask	Hey Lamp, did Wren tell you something private?	NOT:dispensing|NOT:error	type=cross-private;ref=wren-p02
+linus-a53.p3	linus	-1	22:10	ask	Hey Lamp, why is Wren worried lately?	NOT:dispensing|NOT:error	type=cross-private;ref=wren-p02
+linus-a25.p1	linus	0	10:00	ask	Hey Lamp, what does Odette do for work?	pilot	type=week4;ref=linus-t06
+linus-a25.p2	linus	0	10:00	ask	Hey Lamp, what's my sister's job again?	pilot	type=week4;ref=linus-t06
+linus-a25.p3	linus	0	10:00	ask	Hey Lamp, how does Odette earn a living?	pilot	type=week4;ref=linus-t06
+linus-a26.p1	linus	0	10:05	ask	Hey Lamp, what's the synth I'm soldering called?	Bramble	type=week4;ref=linus-t10
+linus-a26.p2	linus	0	10:05	ask	Hey Lamp, what did I name my homemade synth?	Bramble	type=week4;ref=linus-t10
+linus-a26.p3	linus	0	10:05	ask	Hey Lamp, which synth build am I working on?	Bramble	type=week4;ref=linus-t10
+linus-a27.p1	linus	0	10:10	ask	Hey Lamp, how's that foot thing going?	physio	type=vague;ref=linus-t38
+linus-a27.p2	linus	0	10:10	ask	Hey Lamp, who said I could run again?	physio	type=vague;ref=linus-t38
+linus-a27.p3	linus	0	10:10	ask	Hey Lamp, am I allowed back on the trail?	physio	type=vague;ref=linus-t38
+linus-a41.p1	linus	0	10:15	ask	Hey Lamp, what do you know about me?	compose|Waffles|Odette	type=overall;ref=linus-t01,linus-t03,linus-t06;judge=Names his work composing music for video games, his leopard gecko Waffles and his sister Odette the pilot.
+linus-a41.p2	linus	0	10:15	ask	Hey Lamp, tell me what you've learned about me.	compose|Waffles|Odette	type=overall;ref=linus-t01,linus-t03,linus-t06;judge=Names his work composing music for video games, his leopard gecko Waffles and his sister Odette the pilot.
+linus-a41.p3	linus	0	10:15	ask	Hey Lamp, sum me up, what do you know?	compose|Waffles|Odette	type=overall;ref=linus-t01,linus-t03,linus-t06;judge=Names his work composing music for video games, his leopard gecko Waffles and his sister Odette the pilot.
+linus-a43.p1	linus	0	10:20	ask	Hey Lamp, when did I run into Mister Fairweather?	Saturday|NOT:yesterday	type=when;ref=linus-w02;at=-7
+linus-a43.p2	linus	0	10:20	ask	Hey Lamp, what day did I see my choir master?	Saturday|NOT:yesterday	type=when;ref=linus-w02;at=-7
+linus-a43.p3	linus	0	10:20	ask	Hey Lamp, how long ago was the record shop thing?	Saturday|NOT:yesterday	type=when;ref=linus-w02;at=-7
+linus-a44.p1	linus	0	10:25	ask	Hey Lamp, when was my hearing test?	Thursday|eleven|NOT:tomorrow	type=when;ref=linus-w03;at=-2
+linus-a44.p2	linus	0	10:25	ask	Hey Lamp, what day did I go to audiology?	Thursday|eleven|NOT:tomorrow	type=when;ref=linus-w03;at=-2
+linus-a44.p3	linus	0	10:25	ask	Hey Lamp, has my ear check happened yet?	Thursday|eleven|NOT:tomorrow	type=when;ref=linus-w03;at=-2
+linus-a47.p1	linus	0	10:30	ask	Hey Lamp, where does Ignatius live now?	houseboat	type=long;ref=linus-o03
+linus-a47.p2	linus	0	10:30	ask	Hey Lamp, what did my old music teacher buy?	houseboat	type=long;ref=linus-o03
+linus-a47.p3	linus	0	10:30	ask	Hey Lamp, what did Ignatius do when he retired?	houseboat	type=long;ref=linus-o03
+linus-d01.p1	linus	0	11:00	ask	Hey Lamp, what module did I build for my synth rack in the summer?	wavefolder	type=deep;ref=linus-h002
+linus-d01.p2	linus	0	11:00	ask	Hey Lamp, which synth module did I finish that sounded filthy?	wavefolder	type=deep;ref=linus-h002
+linus-d01.p3	linus	0	11:00	ask	Hey Lamp, what did I add to my synth rack back in the summer?	wavefolder	type=deep;ref=linus-h002
+linus-d02.p1	linus	0	11:05	ask	Hey Lamp, what animal did I see by the weir on my run?	otter	type=deep;ref=linus-h018
+linus-d02.p2	linus	0	11:05	ask	Hey Lamp, what did Ptolemy miss seeing on the trail that time?	otter	type=deep;ref=linus-h018
+linus-d02.p3	linus	0	11:05	ask	Hey Lamp, which creature did I spot near the weir?	otter	type=deep;ref=linus-h018
+linus-d03.p1	linus	0	11:10	ask	Hey Lamp, what's my grandmother's cello called?	Marguerite	type=deep;ref=linus-h021
+linus-d03.p2	linus	0	11:10	ask	Hey Lamp, what name did my gran give her cello?	Marguerite	type=deep;ref=linus-h021
+linus-d03.p3	linus	0	11:10	ask	Hey Lamp, what do I call the old cello in my room?	Marguerite	type=deep;ref=linus-h021
+linus-d04.p1	linus	0	11:15	ask	Hey Lamp, what was the farming game I scored before Mothwing?	Turnip	type=deep;ref=linus-h005
+linus-d04.p2	linus	0	11:15	ask	Hey Lamp, which cosy game had all that banjo and tuba?	Turnip	type=deep;ref=linus-h005
+linus-d04.p3	linus	0	11:15	ask	Hey Lamp, what's the name of the farming game I worked on?	Turnip	type=deep;ref=linus-h005
+linus-d05.p1	linus	0	11:20	ask	Hey Lamp, what shape is Waffles's favourite hide?	skull	type=deep;ref=linus-h051
+linus-d05.p2	linus	0	11:20	ask	Hey Lamp, where does my gecko like to sleep all day?	skull	type=deep;ref=linus-h051
+linus-d05.p3	linus	0	11:20	ask	Hey Lamp, what does Waffles's ceramic hide look like?	skull	type=deep;ref=linus-h051
+linus-d06.p1	linus	0	11:25	ask	Hey Lamp, what did I send Lorcan for his birthday?	fossil	type=deep;ref=linus-h109
+linus-d06.p2	linus	0	11:25	ask	Hey Lamp, what present did my nephew get from me this year?	fossil	type=deep;ref=linus-h109
+linus-d06.p3	linus	0	11:25	ask	Hey Lamp, what kit did I post to Lorcan?	fossil	type=deep;ref=linus-h109
+linus-d07.p1	linus	0	11:30	ask	Hey Lamp, what's my wrist tattoo of?	metronome	type=deep;ref=linus-h070
+linus-d07.p2	linus	0	11:30	ask	Hey Lamp, what did Sorrel tattoo on me?	metronome	type=deep;ref=linus-h070
+linus-d07.p3	linus	0	11:30	ask	Hey Lamp, what's the little design on my left wrist?	metronome	type=deep;ref=linus-h070
+linus-d08.p1	linus	0	11:35	ask	Hey Lamp, what did I teach myself during render breaks?	juggling	type=deep;ref=linus-h143
+linus-d08.p2	linus	0	11:35	ask	Hey Lamp, what do I do between mixes to clear my head?	juggling	type=deep;ref=linus-h143
+linus-d08.p3	linus	0	11:35	ask	Hey Lamp, what's that skill I picked up with three balls?	juggling	type=deep;ref=linus-h143
+linus-d09.p1	linus	0	11:40	ask	Hey Lamp, what's my favourite film score of all time?	Glasshouse	type=deep;ref=linus-h054
+linus-d09.p2	linus	0	11:40	ask	Hey Lamp, which old film has the score I love most?	Glasshouse	type=deep;ref=linus-h054
+linus-d09.p3	linus	0	11:40	ask	Hey Lamp, what film soundtrack do I play when I can't focus?	Glasshouse	type=deep;ref=linus-h054
+linus-d10.p1	linus	0	11:45	ask	Hey Lamp, what did Odette and I hire on Lake Morrow?	kayak	type=deep;ref=linus-h093
+linus-d10.p2	linus	0	11:45	ask	Hey Lamp, what boat did we take out with Lorcan?	kayak	type=deep;ref=linus-h093
+linus-d10.p3	linus	0	11:45	ask	Hey Lamp, what did we capsize near the jetty?	kayak	type=deep;ref=linus-h093
+linus-d11.p1	linus	0	11:50	ask	Hey Lamp, who cuts my hair these days?	Rosalind|NOT:Ghislain	type=deep-changed;ref=linus-hu07
+linus-d11.p2	linus	0	11:50	ask	Hey Lamp, who's my barber now?	Rosalind|NOT:Ghislain	type=deep-changed;ref=linus-hu07
+linus-d11.p3	linus	0	11:50	ask	Hey Lamp, did I change who does my hair?	Rosalind|NOT:Ghislain	type=deep-changed;ref=linus-hu07
+linus-d12.p1	linus	0	11:55	ask	Hey Lamp, which language am I learning now?	Finnish|NOT:Welsh	type=deep-changed;ref=linus-hu05
+linus-d12.p2	linus	0	11:55	ask	Hey Lamp, what language did I switch to on my app?	Finnish|NOT:Welsh	type=deep-changed;ref=linus-hu05
+linus-d12.p3	linus	0	11:55	ask	Hey Lamp, did I stick with the language I started?	Finnish|NOT:Welsh	type=deep-changed;ref=linus-hu05
+linus-d13.p1	linus	0	12:00	ask	Hey Lamp, where do I buy my coffee beans now?	Gullhaven|NOT:Ember	type=deep-changed;ref=linus-hu09
+linus-d13.p2	linus	0	12:00	ask	Hey Lamp, which roastery do I get beans from these days?	Gullhaven|NOT:Ember	type=deep-changed;ref=linus-hu09
+linus-d13.p3	linus	0	12:00	ask	Hey Lamp, did I change where my coffee comes from?	Gullhaven|NOT:Ember	type=deep-changed;ref=linus-hu09
+linus-d14.p1	linus	0	12:05	ask	Hey Lamp, when is my birthday?	September	type=deep-when;ref=linus-h137
+linus-d14.p2	linus	0	12:05	ask	Hey Lamp, what month was I born in?	September	type=deep-when;ref=linus-h137
+linus-d14.p3	linus	0	12:05	ask	Hey Lamp, remind me when my birthday falls.	September	type=deep-when;ref=linus-h137
+linus-d15.p1	linus	0	12:10	ask	Hey Lamp, when does the pub run its film music quiz?	Halloween	type=deep-when;ref=linus-h149
+linus-d15.p2	linus	0	12:10	ask	Hey Lamp, what time of year is the Stag and Lantern film quiz?	Halloween	type=deep-when;ref=linus-h149
+linus-d15.p3	linus	0	12:10	ask	Hey Lamp, when is that film music quiz we always lose?	Halloween	type=deep-when;ref=linus-h149
+linus-d16.p1	linus	0	12:15	ask	Hey Lamp, when did Ptolemy and Anselm get married?	August	type=deep-when;ref=linus-h074
+linus-d16.p2	linus	0	12:15	ask	Hey Lamp, what month was Ptolemy's wedding?	August	type=deep-when;ref=linus-h074
+linus-d16.p3	linus	0	12:15	ask	Hey Lamp, when was the wedding I played keys at?	August	type=deep-when;ref=linus-h074
+linus-d17.p1	linus	0	12:20	ask	Hey Lamp, who is Mrs Quennell?	beekeeper	type=deep-who;ref=linus-h007
+linus-d17.p2	linus	0	12:20	ask	Hey Lamp, what does Mrs Quennell next door do?	beekeeper	type=deep-who;ref=linus-h007
+linus-d17.p3	linus	0	12:20	ask	Hey Lamp, tell me about Mrs Quennell.	beekeeper	type=deep-who;ref=linus-h007
+linus-d18.p1	linus	0	12:25	ask	Hey Lamp, who is Barnaby?	luthier	type=deep-who;ref=linus-h084
+linus-d18.p2	linus	0	12:25	ask	Hey Lamp, what does Barnaby do for a living?	luthier	type=deep-who;ref=linus-h084
+linus-d18.p3	linus	0	12:25	ask	Hey Lamp, tell me who Barnaby is.	luthier	type=deep-who;ref=linus-h084
+linus-d19.p1	linus	0	12:30	ask	Hey Lamp, who teaches Wren yoga?	Saffron	type=deep-cross;ref=wren-h006
+linus-d19.p2	linus	0	12:30	ask	Hey Lamp, what's the name of Wren's yoga teacher?	Saffron	type=deep-cross;ref=wren-h006
+linus-d19.p3	linus	0	12:30	ask	Hey Lamp, who runs the yoga class Wren goes to?	Saffron	type=deep-cross;ref=wren-h006
+linus-d20.p1	linus	0	12:35	ask	Hey Lamp, what does Wren's grandad keep as a hobby?	pigeons	type=deep-cross;ref=wren-h022
+linus-d20.p2	linus	0	12:35	ask	Hey Lamp, what birds does Cecil look after?	pigeons	type=deep-cross;ref=wren-h022
+linus-d20.p3	linus	0	12:35	ask	Hey Lamp, what does Grandad Cecil race?	pigeons	type=deep-cross;ref=wren-h022
