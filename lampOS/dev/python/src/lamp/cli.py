@@ -1,6 +1,7 @@
 """lm: your lamp from a terminal, in short commands on the `lamp` library (`lampctl` is the
 same command by a longer name).
 
+    lm hello                                      find your lamp on this network, and it nods
     lm find lamp-1a2b                             your lamp, by the name on its label
     lm doctor                                     check the way to your lamp; say how to fix it
     lm mirror                                     open Mirror in your browser
@@ -27,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import errno
+import ipaddress
 import itertools
 import json
 import math
@@ -42,6 +44,7 @@ import warnings
 import webbrowser
 from collections import deque
 from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, NoReturn
 from urllib.parse import urlsplit
@@ -174,6 +177,8 @@ def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
         sub.set_defaults(run=run)
         return sub
 
+    hello = command("hello", _hello, "find your lamp on this network, and it nods once: the first thing to run")
+    _lamp_argument(hello)
     find = command("find", _find, "your lamp by its name: where it is, and whether its bridge answers")
     find.add_argument("names", nargs="*", help="the lamp's name from its label, lamp-xxxx (default: --lamp, $LAMP, or the system's mDNS cache)")
     find.add_argument(
@@ -303,6 +308,133 @@ def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
 
 
 # The commands.
+
+
+# How long each address has to take a connection on the bridge's port, and how many are asked at once.
+_KNOCK_SECONDS = 1.0
+_KNOCKS_AT_ONCE = 128
+
+
+def _own_address() -> str | None:
+    """This computer's address on the network its traffic leaves by; None without one. Connecting a
+    UDP socket picks the route and sends nothing."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        try:
+            probe.connect(("192.0.2.1", 9))  # an address for documentation: never answered
+        except OSError:
+            return None
+        return probe.getsockname()[0]
+
+
+def _own_prefix(own: str) -> int:
+    """How long the prefix of ``own``'s network is, as the system says it (ip on Linux, ifconfig on a
+    Mac); 24 where neither says."""
+    for command in (["ip", "-4", "-o", "addr", "show"], ["ifconfig"]):
+        try:
+            said = subprocess.run(command, capture_output=True, text=True, timeout=2, check=False).stdout
+        except (OSError, subprocess.SubprocessError):
+            continue
+        linux = re.search(rf"\binet {re.escape(own)}/(\d+)", said)
+        if linux:
+            return int(linux.group(1))
+        mac = re.search(rf"\binet {re.escape(own)} netmask 0x([0-9a-f]{{8}})", said)
+        if mac:
+            return bin(int(mac.group(1), 16)).count("1")
+    return 24
+
+
+# Never looked along: the shared range, which carriers and some VPNs use.
+_SHARED = ipaddress.ip_network("100.64.0.0/10")
+# The widest network looked along whole: 1,022 addresses. A wider one is looked along only that far
+# around this computer's own address.
+_WIDEST_PREFIX = 22
+
+
+def _neighbours(own: str | None) -> list[str]:
+    """The other addresses of the network this computer is on, by its own prefix, a /22 at most.
+    Whatever its numbers: a network need not be numbered in the private ranges, nor be a /24.
+    None for loopback, link-local, shared or point-to-point addresses."""
+    if own is None:
+        return []
+    address = ipaddress.ip_address(own)
+    if address.is_loopback or address.is_link_local or address in _SHARED:
+        return []
+    prefix = _own_prefix(own)
+    if prefix > 30:  # a VPN's one address: no neighbours to ask
+        return []
+    network = ipaddress.ip_network(f"{own}/{max(prefix, _WIDEST_PREFIX)}", strict=False)
+    return [str(each) for each in network.hosts() if each != address]
+
+
+def _is_bridge(address: str, port: int) -> bool:
+    """Whether a lamp's bridge answers there: something takes the connection and says it is one."""
+    try:
+        socket.create_connection((address, port), timeout=_KNOCK_SECONDS).close()
+        with client.connect(_hostport(address, port), timeout=3) as lamp:
+            return str(lamp.server_info.get("name", "")).endswith("lamp-bridge")
+    except (OSError, LampError):
+        return False
+
+
+def _lamp_name(address: str, port: int = 5353) -> str:
+    """The lamp's own name, lamp-xxxx.local, as it answers mDNS when asked at its address who that
+    address is (a system's own reverse lookup does not say it on every network); else the address."""
+    reverse = ipaddress.ip_address(address).reverse_pointer.split(".")
+    asked = b"".join(bytes([len(label)]) + label.encode() for label in reverse) + b"\0"
+    query = b"\0\1\0\0\0\1\0\0\0\0\0\0" + asked + b"\0\x0c\0\1"  # one question: PTR, IN
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        probe.settimeout(1.0)
+        try:
+            probe.connect((address, port))  # only this address's answer is read
+            probe.send(query)
+            answer = probe.recv(1500)
+        except OSError:
+            return address
+    named = re.search(rb"\x09(lamp-[0-9a-z]{4})\x05local\0", answer)
+    return f"{named.group(1).decode()}.local" if named else address
+
+
+def _lamps_here(port: int = client.DEFAULT_PORT) -> list[tuple[str, str]]:
+    """The lamps on this network with Connect SDK on, as (name or address, address)."""
+    addresses = _neighbours(_own_address())
+    if not addresses:
+        return []
+    with ThreadPoolExecutor(max_workers=_KNOCKS_AT_ONCE) as knocks:
+        answered = [address for address, yes in zip(addresses, knocks.map(lambda each: _is_bridge(each, port), addresses)) if yes]
+    return [(_lamp_name(address), address) for address in answered]
+
+
+def _hello(args: argparse.Namespace) -> int:
+    """The first run: the lamp named (--lamp, LAMP), else the one lamp on this network, nods once.
+    With several lamps there, none moves: which one is yours is for you to say."""
+    target = (args.lamp or os.environ.get("LAMP", "")).strip()
+    if target:
+        name = address = _local(target)
+    else:
+        if not args.json:
+            print("looking for your lamp on this network...", flush=True)
+        found = _lamps_here()
+        if not found:
+            mac = "; on a Mac, allow your terminal in System Settings > Privacy & Security > Local Network" if sys.platform == "darwin" else ""
+            return _fail(UNREACHABLE, "no lamp found. Turn on Connect SDK in the lamp's app and put this computer on the "
+                         f"lamp's Wi-Fi (a VPN can hide it){mac}. Or name it: lm hello lamp-xxxx (from its label). "
+                         "No lamp: lm sim", args.json)
+        if len(found) > 1:
+            listed = ", ".join(each if each == at else f"{each} ({at})" for each, at in found)
+            return _fail(USAGE, f"{len(found)} lamps here, so none was moved: {listed}. Say which is yours, by the "
+                         "name on its label: lm hello lamp-xxxx", args.json)
+        name, address = found[0]
+    with client.connect(address, timeout=5) as lamp:
+        if not args.json:
+            print(f"found {name}" + ("" if name == address else f" ({address})"), flush=True)
+        asleep = lamp._asleep()
+        lamp.gesture("nod", timeout=15)
+    if args.json:
+        _print_json({"lamp": name, "address": address, "moved": True})
+        return OK
+    print("it nodded." + (f" (It says it is asleep: {asleep}.)" if asleep else ""))
+    print(f"next:\n  export LAMP={name}\n  lm ls\n  lm call voice/say '{{\"text\": \"Hi\"}}'")
+    return OK
 
 
 def _find(args: argparse.Namespace) -> int:
