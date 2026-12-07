@@ -18,8 +18,12 @@ The first move is between the two, so `nodded` is its upper bound.
 
 ## Steps
 
-1. One lamp, awake (a tap on its head wakes a lamp put to sleep), on the computer's network, with
-   **Connect SDK** on in its app (on the lamp itself: `sudo lamp-setup kit on`; `kit off` after).
+1. One lamp, awake, on the computer's network, with **Connect SDK** on in its app (on the lamp
+   itself: `sudo lamp-setup kit on`; `kit off` after). **Check it is awake first:**
+   `LAMP=lamp-1a2b.local lm echo voice/mute --once` must not say `reason: sleep`. A lamp put to
+   sleep is woken by a tap on its head, or by unmuting it in its app. Nothing published from the
+   kit wakes it: the voice takes a tap only from the lamp's own controls, and its body takes
+   `voice/mute` only from the voice.
 2. A clean computer: here, a throwaway Ubuntu 24.04 container on the host's network. Docker only
    makes the machine clean; a developer does not need it. What a desktop already has is put in
    first and not timed: `curl`, `ip` and `.local` name lookup.
@@ -49,6 +53,6 @@ the network has Connect SDK on, which is by design.
 | first, clean container | 11.1 s | not played |
 | again, same container | 1.0 s | not played |
 
-The lamp was asleep, so its body dropped the nod (`gesture nod dropped: asleep` in its journal).
+The lamp had been put to sleep (`voice/mute`: `reason: sleep`), so its body dropped the nod (`gesture nod dropped: asleep` in its journal).
 `lm` said only `the body gave no reason`. **The goal is not shown yet:** it needs a run with the
 lamp awake.
