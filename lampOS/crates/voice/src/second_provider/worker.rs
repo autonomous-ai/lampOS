@@ -6117,6 +6117,48 @@ pub fn serve(
                 crate::second_provider::name_words::ENVIRONMENT
             );
         }
+        // Which hearing of the name is a call, by its sound and the words
+        // (`LAMP_NAME_WORDS=on`, only with `LAMP_SIMPLE_CALL`, #9697).
+        if crate::second_provider::name_rule::on(
+            std::env::var(crate::second_provider::name_rule::ENVIRONMENT)
+                .ok()
+                .as_deref(),
+        ) {
+            use crate::second_provider::name_rule::{BARS_ENVIRONMENT, Bars, ENVIRONMENT};
+            let given = std::env::var(BARS_ENVIRONMENT).ok();
+            let bars = Bars::from(given.as_deref()).unwrap_or_else(|why| {
+                eprintln!(
+                    "lamp-voice second: {BARS_ENVIRONMENT} is refused ({why}): the default bars stand"
+                );
+                Bars::DEFAULT
+            });
+            match files
+                .bus_root
+                .as_deref()
+                .map(|root| crate::second_provider::name_ruler::Ruler::on(root, bars))
+            {
+                Some(Ok(rule)) => {
+                    let rule = Arc::new(rule);
+                    if let Ok(mut heeding) = heeding.lock() {
+                        heeding.ruling_by_name_words(Arc::clone(&rule));
+                    }
+                    engine = engine.ruling_by_name_words(rule);
+                    eprintln!(
+                        "lamp-voice second: a hearing of the name is a call by the words rule, and only in a line the voice took: sure by its score; or its line's own words open with a greeting and the name; or with a vowel-only word and the name; or a second read of its wake segment alone opens so, or with a greeting, or holds one or two words; each from its bar ({}), a path that is off never; never when a read opens with OK Lamp; a hearing at lamp-name's bar that passes none is no call. lamp-name must say its steps from {} or under (--steps). No word is kept ({ENVIRONMENT}, {BARS_ENVIRONMENT})",
+                        bars.told(),
+                        bars.lowest()
+                            .map_or("no score: every path is off".to_owned(), |score| score
+                                .to_string())
+                    );
+                }
+                Some(Err(why)) => eprintln!(
+                    "lamp-voice second: the words rule is off: lamp-name's steps cannot be taken from the bus: {why} ({ENVIRONMENT})"
+                ),
+                None => eprintln!(
+                    "lamp-voice second: the words rule is off: there is no bus to read lamp-name's steps from ({ENVIRONMENT})"
+                ),
+            }
+        }
         // Short replies carry (`LAMP_SHORT_REPLIES_CARRY=on`, #8772, the
         // product owner's rule of 26 Nov 2026).
         if std::env::var(crate::second_provider::SHORT_REPLIES_CARRY_ENVIRONMENT)
@@ -9531,6 +9573,10 @@ pub(crate) struct Heeding {
     pub(crate) name_words_near: Option<f32>,
     /// The last line the words shadow counted: its request, the hearing,
     /// what the words began with and whether it was answered.
+    /// `LAMP_NAME_WORDS=on` ([`Self::ruling_by_name_words`]): the words
+    /// rule's running parts. Which hearings are calls is its ruling
+    /// ([`crate::second_provider::name_rule`]).
+    name_rule: Option<Arc<crate::second_provider::name_ruler::Ruler>>,
     name_words_last: Option<(
         u64,
         (crate::second_provider::name_words::Band, f32),
@@ -11039,6 +11085,7 @@ impl Heeding {
             simple_call: false,
             heard_call_takes_next: false,
             name_words_shadow: false,
+            name_rule: None,
             name_words_last: None,
             #[cfg(test)]
             name_words_near: None,
@@ -11542,6 +11589,19 @@ impl Heeding {
     pub(crate) fn shadowing_name_words(&mut self) -> bool {
         self.name_words_shadow = true;
         self.hearing_near()
+    }
+
+    /// `LAMP_NAME_WORDS=on` (#9697), only with [`Self::taking_simple_calls`]:
+    /// which hearing of the name is a call is `rule`'s ruling on each line,
+    /// by lamp-name's steps in the line's window and what the speech to
+    /// text wrote ([`crate::second_provider::name_rule`]): a hearing at
+    /// lamp-name's own bar that passes none of its paths is no call, and
+    /// one under it that passes one is.
+    pub(crate) fn ruling_by_name_words(
+        &mut self,
+        rule: Arc<crate::second_provider::name_ruler::Ruler>,
+    ) {
+        self.name_rule = Some(rule);
     }
 
     /// With [`Self::taking_simple_calls`], put each line's verdict beside
@@ -14363,9 +14423,20 @@ impl Heeding {
         // its own last words make for the line after it.
         self.heard_call_for = None;
         if self.simple_call && self.heard_call_takes_next {
+            // `LAMP_NAME_WORDS` (#9697): no hearing opens a call without a
+            // line the voice took, at any score, so none is a call waiting
+            // for the line after it. (On lamp-dbda on 8 Dec, with nothing
+            // played, lamp-name heard its name 12 times in 28 minutes, 0.90
+            // to 0.997, from other desks; the voice cut no line for any.)
+            let none = Vec::new();
+            let names = if self.name_rule.is_some() {
+                &none
+            } else {
+                &signs.names
+            };
             self.heard_call_for = self
                 .heard_calls
-                .question_of((began_us, ended_us), heard, &signs.names)
+                .question_of((began_us, ended_us), heard, names)
                 .map(|call_us| (request, call_us));
         }
         for (at_us, score) in signs.names {
@@ -15214,6 +15285,25 @@ impl Heeding {
         // renews the window.
         let simple = self.simple_call;
         if simple {
+            // `LAMP_NAME_WORDS` (#9697): whether the hearing in the line's
+            // window is a call is the words rule's, before the one rule
+            // reads it. With no step of lamp-name's there it has nothing to
+            // rule on, and a hearing lamp-name said all the same is no call.
+            if let Some(rule) = self.name_rule.clone() {
+                match rule.rule(request, seen.began_us) {
+                    Some((score, Ok(_))) => attention.named_by_the_words_rule(score),
+                    Some((_, Err(_))) => attention.name_turned_down_by_the_words_rule(),
+                    None => {
+                        if attention.heard_at_the_start().is_some() {
+                            eprintln!(
+                                "lamp-voice second: request {request}: name words: no call path=no_steps: lamp-name said a hearing at its start and no step of it was read: is lamp-name run with --steps? ({})",
+                                crate::second_provider::name_rule::ENVIRONMENT
+                            );
+                        }
+                        attention.name_turned_down_by_the_words_rule();
+                    }
+                }
+            }
             let own = Self::simple_verdict(
                 attention,
                 self.said_until_us,
