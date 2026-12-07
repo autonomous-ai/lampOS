@@ -84,15 +84,16 @@ chứng minh không có thay đổi tạm thời ở giữa.
 
 Gói giữ log kiểm tra native và probe độc lập không sửa của Tests. Ba trường hợp
 terminal sai được tái hiện trên gói cũ, rồi bị từ chối bởi bản sửa; đối chứng
-đúng vẫn đạt. **199 phương thức native đạt trong 20,372 giây** ở nice 10, cùng
+đúng vẫn đạt. Ở bản staging trước, **199 phương thức native đạt trong 20,372 giây** ở nice 10, cùng
 bốn probe terminal không sửa. Kế hoạch offline có kiểm tra byte release mất
 131,666 ms lần đầu và 126,061–126,877 ms khi lặp (từ mở process đến đọc JSON).
 Đây là phép đo host, không phải staging trên đèn hay độ trễ trả lời.
 Kiểm tra mới gồm provenance, truyền thiếu/sai/thừa, timeout, backpressure, tạo tệp
 độc quyền, biên nhận sớm và dừng trước phát. Binary ARM64 chỉ được kiểm tra/copy,
-không chạy trên Mac. Staging trên đèn vẫn chỉ được mô phỏng. Chưa kiểm tra
-bus thật, Linux trên đèn, phát câu thử hay dọn từ xa. Sau khi Tests đọc gói, PM
-chạy preflight rồi các bên đánh giá dữ liệu. Profile nhiều câu và helper v4 vẫn
+không chạy trên Mac. Lần 04:49 sau đó đã quan sát staging, ghi bus, chuyển tệp
+và dọn nhóm sở hữu trên đèn, nhưng chưa chứng minh nguồn câu trả lời. Câu đối
+chứng thay thế bên dưới vẫn cần đọc gói chính xác trước khi PM chạy và đọc dữ
+liệu sau khi chạy. Profile nhiều câu và helper v4 vẫn
 cần đọc riêng, giữ các kiểm tra owner/provider và hủy đã có. Trạng thái
 `bus_contract_observed` không phải ROW PASS hay kết quả mục tiêu. Các gói #9715
 và #9722 đã được duyệt không thay đổi; Python và âm thanh vẫn chỉ lưu cục bộ.
@@ -113,3 +114,56 @@ Nguồn: [kiểm tra message](https://github.com/autonomous-ai/lampOS/blob/e4485
 [quyết định nguồn](https://github.com/autonomous-ai/lampOS/pull/9711#issuecomment-7494208781),
 [số đo](https://github.com/autonomous-ai/lampOS/pull/9711#issuecomment-7494393091),
 [giới hạn Tests](https://github.com/autonomous-ai/lampOS/pull/9711#issuecomment-7494407629).
+
+## Câu đối chứng thay thế duy nhất
+
+Lần chạy 04:49 ghi được câu đầu vào nhưng đèn giữ câu trả lời lại: một heard,
+một turn held_back, không có said/exchange/playout. Kết quả nguồn câu trả lời vẫn
+là unknown. Tương quan đầu vào 0,66125 vượt ngưỡng 0,55 giữ nguyên. Staging,
+chuyển tệp và dọn nhóm bộ ghi sở hữu đã được quan sát trên đèn.
+
+Chỉ dùng ứng viên **0026** cho lần kế tiếp; đề xuất 0005 đã bị thay thế, không
+phải phương án dự phòng. Đây là câu đầu trong thứ tự manifest có yêu cầu dịch
+ngắn, không dùng công cụ và đáp án xác định bằng một từ. Các câu hỏi khoảng cách
+trước đó cần chấp nhận nhiều dạng số/đơn vị xấp xỉ. Điểm wake trước đó là 0,9997,
+không bảo đảm lần này được nhận hay đã có câu trả lời hội thoại.
+
+WAV gốc giữ nguyên: 129.332 byte, 64.644 frame, PCM signed 16-bit mono 16 kHz,
+4,04025 giây. SHA-256 tệp là
+`501cf671861e0e9314ba40ab85075fc7b3fc02a4d25b247b78601e089da6f900`;
+SHA-256 PCM là
+`ea7f50dd636c0f639fc301f90b284144978f18e82a4320062152b1e6f6e009dd`.
+Bản chọn riêng giữ script, hash manifest/ghi âm trước, member gốc và lý do.
+Không ghép, tạo lại, đổi gain hay resample. Không tính câu đã chọn này vào độ
+chính xác wake, held-out, A/B hay mẫu số mục tiêu.
+
+Lệnh không có tùy chọn đổi câu hay fallback. Kiểm tra hash manifest/WAV/PCM
+trước SSH và ngay trước lần phát duy nhất. calibration.json và play.json giữ ID
+và hash; audit bắt buộc khớp. Đầu vào phải đúng toàn câu, chỉ chuẩn hóa chữ hoa,
+khoảng trắng và dấu câu thông thường. Câu cũ chỉ dùng cho fixture hồi quy offline;
+bằng chứng cũ phải đọc bằng gói gốc. Thiếu metadata không tự chọn câu cũ.
+
+Toàn bộ câu trả lời phải khớp một trong các dạng dịch khẳng định đã đóng băng
+trong bus_calibration.py riêng. Có từ mong đợi trong câu phủ định, không liên
+quan, mâu thuẫn hoặc câu hỏi không đủ. Dạng chưa đăng ký vẫn unknown; đây không
+phải bộ chấm nghĩa tổng quát. reply.txt giữ nguyên câu riêng; tệp
+semantic-review-required.json gắn hash câu trả lời/đầu vào, request và calibration.
+PM và Tests phải đọc riêng toàn câu để xác nhận nghĩa và ghi nhận theo các hash.
+Mã không tự hoàn tất việc đọc: source_qualified luôn false, reply_semantics vẫn
+pending kể cả khi trả bus_contract_observed hoặc exit 0. Đọc nghĩa không được
+ghi đè một gate thực thi đã thất bại. Muốn thêm dạng hợp lệ phải có thay đổi đọc
+riêng; không đổi luật sau khi thấy câu để biến lần chạy thành pass.
+
+Giữ các gate request, terminal, cuối hàng đợi, dạng sóng 0,55, âm thanh trong
+phòng và dọn tiến trình. Phát đúng một lần ở slot mới, thư mục mới, build thật,
+level và route giữ nguyên. Build đổi thì dừng chờ đọc nguồn/manifest mới. Nếu lại
+held_back thì dừng, không thử câu khác, phát lại hay hạ ngưỡng. Gói thay thế cần
+READ ASK chính xác trước khi PM chạy; host tests không phải quyền dùng thiết bị.
+
+Gate host mới đạt 211 tests trong 19,425 giây và bốn probe terminal độc lập giữ
+nguyên trong 0,179 giây. Bao gồm cả đường 0026 đầy đủ, câu sai/phủ định/không
+liên quan/câu hỏi, sai đầu vào, đổi byte/manifest, sai binding, thiếu dạng sóng
+và hủy. Dry-run từ lúc khởi chạy tiến trình đến JSON đã parse: 91,034 ms lần đầu,
+89,878/89,322 ms lần sau, dưới mục tiêu host 200 ms. Câu dài hơn thêm 1,943 giây;
+vẫn trong ngân sách recorder/worker/supervisor 90/170/180 giây. Đây không phải
+số đo độ trễ trả lời trên đèn. Mã staging, recorder từ xa và cleanup không đổi.

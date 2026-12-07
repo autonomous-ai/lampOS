@@ -38,7 +38,7 @@ nice -n 10 "$PY" -B "$KIT/bus_preflight.py" run --host "$LAMP_SSH" --build-bindi
 
 Do not call `_worker` directly or wrap this command in another process group.
 Only the public `run` entry adds its reviewed outer supervisor. It plays exactly
-one `check.aiff`, after subscriber readiness and retained ambient input. It first
+one unchanged `bus-control-0026/control.wav` (candidate 0026, 4.04025 s), after subscriber readiness and retained ambient input. It first
 checks the local release bytes and stages the pinned binary in a fresh private
 remote directory (20-second upload and receipt limits). No recorder or
 clip starts until staging is verified. The readiness target is 10 seconds (checked after the predicate), with a separate
@@ -49,8 +49,8 @@ Stop with the foreground supervisor's interrupt, never broad process matching.
 
 Read `allocation.json`, `stage.json`, any `remote-error.json`,
 `driver-receipt.json`, `remote-manifest.json`, `preflight-audit.json`, the
-before/after receipts and checksums. An exit 0 means only this diagnostic's
-source checks were observed. Unknowns/errors and absent output files are not a
+before/after receipts, `calibration.json` and checksums. An exit 0 means only this diagnostic's
+executable source checks were observed. It does not clear private semantic review. Unknowns/errors and absent output files are not a
 pass. The remote directory is named in early `allocation.json`, then `stage.json`,
 `ready.json` and the manifest. Raw files and the staged binary remain there if
 later transfer fails. A disconnect before allocation can still omit the remote
@@ -64,3 +64,21 @@ publisher/session proof remain in private receipts. PM/Tests must inspect actual
 publication, input matching, whole reply assembly and cleanup before the full
 block profile is used. This preflight has no automatic device ROW, human
 preference, staged score or goal qualification.
+
+For this replacement, 0026 is the sole control. Candidate 0005 is superseded and
+is not a fallback. Do not use the old kit to play the new file. The helper pins
+the original whole WAV and manifest before SSH and again before playback; there
+is no clip-selection option. It compares the whole input and a frozen set of
+complete affirmative reply forms. A reply merely containing the expected word
+cannot pass. Unlisted wording stays unknown. If this clip is held back, stop.
+
+Inspect the full private `reply.txt` against the exact script in
+`bus-control-0026/selection.json`. PM and Tests each record privately whether the
+complete reply affirmatively answers that input, with no negation, unrelated
+quotation or contradiction. Bind the finding to the reply/heard hashes, request
+and calibration in `semantic-review-required.json`, and keep the raw words local.
+The generated review request stays pending; it is not an operator approval form
+that the helper fills. Report only the finding and evidence reference publicly.
+`source_qualified` remains false in the automated report. A private semantic read
+cannot override any failed executable gate. Both the exact-kit read before play
+and this evidence read after play are needed before considering a full block.

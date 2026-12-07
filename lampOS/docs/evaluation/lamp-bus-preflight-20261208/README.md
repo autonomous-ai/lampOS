@@ -17,7 +17,7 @@ restart, configuration write or model instrumentation is part of this kit.
 ## What is retained
 
 One remote `lamp-bus record` subscribes to all eight topics before the Mac plays
-one existing calibration clip: “Hey Lamp, say blue paper kite.” The recorder runs
+one unchanged whole calibration WAV, candidate **0026** from the frozen desk set. The recorder runs
 in its own process group, in a fresh private `/var/tmp/fourth-bus-preflight-*`
 directory. Before any recorder starts, the helper returns an allocation receipt
 with the run, machine/boot/binding, its PID and that directory. The kit carries
@@ -51,6 +51,57 @@ publication refuses; the helper enables nothing. Runtime identity, environment
 and command-line hashes, kernel boot, clock probes and Mac playback settings are
 retained and checked for endpoint continuity. Endpoint checks do not prove no
 transient state change occurred between them.
+
+## The sole replacement control
+
+The 04:49 run recorded the input but held the turn back: one heard, one
+held-back turn, and no said, exchange or playout. The reply-source result stays
+unknown. Input correlation was 0.66125 against the unchanged 0.55 threshold.
+Staging, transfer and owned recorder cleanup were observed in that run.
+
+Candidate **0026** is now the sole next control; the concurrent 0005 proposal is
+superseded, not a fallback. It is the first candidate in original manifest order
+with a short non-tool question and a single-word determinate translation answer.
+Earlier distance questions need approximate numeric/unit alternatives. Its prior
+shipped wake score was **0.9997**, not a promise of admission or a proved reply.
+The WAV is unchanged: **129,332 bytes, 64,644 frames, 16 kHz mono signed 16-bit
+PCM, 4.04025 seconds**. Its SHA-256 is
+`501cf671861e0e9314ba40ab85075fc7b3fc02a4d25b247b78601e089da6f900`;
+PCM SHA-256 is
+`ea7f50dd636c0f639fc301f90b284144978f18e82a4320062152b1e6f6e009dd`.
+The private selection record retains the original script, prior recording digest,
+source manifest hash, original member and reason. No re-render, splice, gain
+change or resampling is used. This selected positive control is excluded from
+wake accuracy, held-out quality, A/B and goal denominators.
+
+The public command has no clip selector or fallback. It pins the manifest and
+WAV/PCM hashes before any SSH, rechecks them immediately before playback, and
+retains `calibration.json` plus the clip digest and ID in `play.json`. The audit
+requires those exact bindings and the complete input script, with only case,
+spacing and ordinary punctuation normalized. The old literal control remains
+registered only for offline regression fixtures; old run evidence must be audited
+with its original sealed kit. Missing calibration metadata never silently selects
+an old control.
+
+For 0026 the whole assembled reply must match one of the small frozen affirmative
+translation forms in private `bus_calibration.py`. An expected word appearing in
+an unrelated, negated, contradictory or questioning answer is insufficient.
+Unlisted wording stays unknown, even if it might be a correct answer. This
+conservative check is not a general semantic classifier. The private full reply
+is retained in `reply.txt`; `semantic-review-required.json` binds its hash, heard
+hash, request and calibration and remains pending. PM and Tests must inspect the
+complete input/reply privately for meaning and record their finding against those
+hashes before qualifying the source. The executable never clears that review:
+`source_qualified` stays false and `reply_semantics` stays pending even when
+`bus_contract_observed` is returned. Neither that status nor exit 0 permits the
+full block by itself. A private review cannot turn a failed executable gate into
+a pass; it requires a separately reviewed change if the registered forms missed
+valid wording.
+
+All request, terminal, queue-tail, waveform, room-sound and cleanup gates remain.
+Play exactly once in a fresh authorized slot at the found build and unchanged
+level/route. A changed build requires new source and manifest review first. Held
+back again means stop; no retry, alternate candidate or threshold adjustment.
 
 ## The source contract
 
@@ -160,16 +211,25 @@ host gate and unchanged independent
 terminal probes. The latter reproduce three false successes on the first archive;
 the corrected audit rejects all three and retains the positive control. See the
 sealed host logs: **199 native methods pass in 20.372 seconds** at nice 10;
-all four unchanged terminal probes pass. Offline plans, including local release
+all four unchanged terminal probes pass (the preceding staging revision). Offline plans, including local release
 verification, take 131.666 ms on first use and 126.061–126.877 ms on repeats
 (process start to parsed plan). These are host-only measurements, not remote
 staging or reply latency.
 New host checks cover release provenance, partial/changed/oversized input,
 transfer deadlines/backpressure, exclusive staging, early recovery receipts and
 refusal before any clip. The ARM64 asset is inspected and copied, never executed
-on this Mac. Target staging is simulated; real lamp execution is still pending.
-Device bus availability,
-actual request/reply publication and target-Linux cleanup remain unverified.
+on this Mac. The 04:49 run subsequently demonstrated staging, capture, transfer and owned
+cleanup on the target. Reply publication and this replacement control remain
+unverified. The replacement host gate passes **211 tests in 19.425 seconds**, plus all
+four unchanged independent terminal probes in 0.179 seconds. These cover the
+whole 0026 join, wrong/negated/unrelated/questioning replies, wrong input, changed
+asset/manifest, calibration/play binding, waveform absence and cancellation.
+The offline plan takes **91.034 ms first use, 89.878/89.322 ms repeated**, measured
+from process start to parsed JSON, within the 200 ms host target. The expected
+recording duration grows by 1.943 seconds for the longer unchanged clip; it
+remains within the existing 90/170/180-second recorder/worker/supervisor budgets.
+These are host-only checks, not live response latency. The archive identity is
+posted in the exact-head READ ASK; they do not authorize a device run.
 
 After Tests reads the kit, PM runs [OPERATOR.md](OPERATOR.md). The raw preflight
 and independent review decide whether this source is adequate. The full agent
