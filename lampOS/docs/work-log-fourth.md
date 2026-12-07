@@ -1,3 +1,7 @@
+## 2026-12-08 — Staging replacement cleared before the morning gate
+
+[Tests READ-OK #9731 4f65d64f09](https://github.com/autonomous-ai/lampOS/pull/9731#issuecomment-7496024431), 04:01, independently verifies release metadata/pins, all 163 members/162 checksums/161 lock entries, 199 native tests (18.808 s) and four unchanged terminal probes (0.195 s). Exact archive 1984268b55b0b9fd3c656199c98099a382f80a7d4627d8b955ab7ba589d4dda6 is cleared for PM's separately authorized one-clip preflight. No bytes changed after read. PM received the actionable new-slot handoff on #9711 before 06:15; Third received the boundary. Actual target staging/publication/input/reply/cleanup, full block and v4 remain separate. Prior failed attempt stays intact; no device/audio/model operation or goal/ROW claim.
+
 ## 2026-12-08 — Stage the release bus after the actual pre-clip failure
 
 PM's [03:48 retained attempt](https://github.com/autonomous-ai/lampOS/pull/9711#issuecomment-7495673733) stopped at the nonexistent /opt/lampOS/bus path before tempfile allocation, recorder or clip. Read the local stderr/driver receipt and source; Tests independently agreed. Downloaded release 18263's own lamp-bus with gh release download. Asset metadata, retained manifest and bytes agree: 1167248 bytes / ed8de75d091dffb32e2a95047d8b1b6fe6abe66aa6da29a15ec5faaf1b38ea22. Downloaded envelope is byte-identical to retained pinned envelope; no fresh cryptographic signature check claimed.
