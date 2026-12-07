@@ -1,3 +1,9 @@
+## 2026-12-07 — Executable diagnostic kit cleared and handed to PM
+
+[Tests READ-OK #9715 3d387dd859](https://github.com/autonomous-ai/lampOS/pull/9715#issuecomment-7486741369) lifts its daea267d45 HOLD. Exact archive/locks and all 720 members independently authenticated; 134 full host methods and 162 additional projected identity cases pass. The five original probes are included in the 134, not extra methods. No device/audio/model run by Tests or Fourth; this is executable-host clearance for a separately authorized diagnostic preflight only.
+
+[Operator handoff on #9660](https://github.com/autonomous-ai/lampOS/issues/9660#issuecomment-7486767175) supplies the exact archive/hash, unmeasured rig fields, retained calibration requirements and shared KR4/reply commands. PM was asked to use it for the already authorized dbda diagnostic; Third and #9695 were informed. The old #9707 profile is superseded by #9715 and closed to prevent duplicate landing; its held archive and review evidence remain intact. No artifact changed after the exact read. The code/protocol work is complete; physical preflight/run results and goal-eligible observations are still absent.
+
 ## 2026-12-07 — Refuse missing identity in diagnostic completion
 
 Tests [held #9715 daea267d45](https://github.com/autonomous-ai/lampOS/pull/9715#issuecomment-7486378124): missing provider IDs or both playback owners could compare equal as None. Reproduced four negative failures; all five retained reviewer probes now pass unchanged. The corrected join requires present positive-u64 provider IDs at admission/start/finish and valid speaker/retirement owners explicitly equal to admission's boot/turn/generation. Playback sequence IDs are validated too. Invalid joins return unknown before PCM/decoder acceptance; the shared provider check also covers carry readiness and silent-window settlement.
