@@ -8157,14 +8157,15 @@ fn reopen_boundaries(
         .filter_map(|rule| {
             rule.boundary.clone().or_else(|| {
                 let words = content_words(&rule.text);
-                let asks = ["bring", "mention", "raise", "talk", "discus"];
-                (!says_no(&rule.text).is_empty()
-                    && words.iter().any(|word| asks.contains(&word.as_str())))
-                .then(|| {
+                let no = !says_no(&rule.text).is_empty()
+                    || words.iter().any(|word| STOP_DOING.contains(&word.as_str()));
+                (no && words.iter().any(|word| BRING_UP.contains(&word.as_str()))).then(|| {
                     words
                         .into_iter()
                         .filter(|word| {
                             !NOT_A_SUBJECT.contains(&word.as_str())
+                                && !BRING_UP.contains(&word.as_str())
+                                && !STOP_DOING.contains(&word.as_str())
                                 && !crate::skill_named::NEGATIONS.contains(&word.as_str())
                         })
                         .collect::<Vec<_>>()
@@ -8179,6 +8180,26 @@ fn reopen_boundaries(
 /// the subject: never fence a kept thing by them ([`reopen_boundaries`]).
 // ponytail: English words only, as `says_no`; a rule in other words is
 // fenced by the note's words to the model alone, as before.
+/// The asking words of a "do not bring up" rule, as said or as an -ing
+/// ("Stop mentioning …", "Avoid bringing up …"; the Reviewer-lead's P3 on
+/// #9627), as [`content_words`] gives them.
+const BRING_UP: &[&str] = &[
+    "bring",
+    "bringing",
+    "mention",
+    "mentioning",
+    "raise",
+    "raising",
+    "talk",
+    "talking",
+    "discus",
+    "discussing",
+];
+
+/// Words that say no without a negation: "Stop mentioning …", "Avoid
+/// bringing up …", "Quit talking about …".
+const STOP_DOING: &[&str] = &["stop", "avoid", "quit"];
+
 const NOT_A_SUBJECT: &[&str] = &[
     "bring", "mention", "raise", "talk", "talking", "discus", "unless", "ask", "anymore", "again",
     "ever", "yourself",
@@ -24666,6 +24687,28 @@ mod tests {
         .unwrap();
         let fenced = reopen_boundaries(&[], Some(theirs.as_slice()));
         assert_eq!(fenced, vec!["sister".to_owned()]);
+        // The -ing forms, with no negation (the Reviewer-lead's P3).
+        for rule in [
+            "Stop mentioning my sister.",
+            "Avoid bringing up my sister.",
+            "Quit talking about my sister.",
+        ] {
+            let theirs = crate::rules::rules(&json!({"ok":true,"entries":[
+                {"id":6,"at_unix_ms":3,"text":rule}
+            ]}))
+            .unwrap();
+            assert_eq!(
+                reopen_boundaries(&[], Some(theirs.as_slice())),
+                vec!["sister".to_owned()],
+                "{rule}"
+            );
+        }
+        // "Stop" with nothing about bringing up fences nothing.
+        let theirs = crate::rules::rules(&json!({"ok":true,"entries":[
+            {"id":7,"at_unix_ms":4,"text":"Stop the music at ten."}
+        ]}))
+        .unwrap();
+        assert!(reopen_boundaries(&[], Some(theirs.as_slice())).is_empty());
         let now = unix_ms();
         let answer = json!({"ok":true,"entries":[
             {"id":21,"at_unix_ms":now - 2 * 3_600_000,"text":"Dinner with Ana at nine"},

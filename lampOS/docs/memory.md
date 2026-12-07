@@ -5265,11 +5265,14 @@ second route's worker alone, whose face cache feeds the desk.
   `BOUNDARY_RULE`), until it is forgotten with `forget_rule`.
 - **A plain "do not bring up" rule** (`remember::reopen_boundaries`) fences
   the offer too: a rule kept without the mark (the switch was off, or the
-  model left `boundary` out) that says no (`says_no`) and names bringing up,
-  mentioning, raising, talking about or discussing, such as "Do not bring up
-  my sister anymore", fences its other words (here "sister") as a boundary's
-  subject. English only; a rule in other words is held by the note's words
-  to the model alone. "Never greet me before nine" fences nothing.
+  model left `boundary` out) that says no (`says_no`, or "stop", "avoid",
+  "quit") and names bringing up, mentioning, raising, talking about or
+  discussing, said or as an -ing, such as "Do not bring up my sister
+  anymore", "Stop mentioning my sister" or "Avoid bringing up my sister",
+  fences its other words (here "sister") as a boundary's subject. English
+  only; a rule in other words is held by the note's words to the model
+  alone. "Never greet me before nine" and "Stop the music at ten" fence
+  nothing.
 - **Near-duplicates.** Days merges kept things only by the same words
   (`LAMP_MEMORY_REMEMBER_ONCE`: case, spacing, a final mark, a leading "my"
   or "the"), by a correction that replaces one (`LAMP_MEMORY_REPLACES`, and
