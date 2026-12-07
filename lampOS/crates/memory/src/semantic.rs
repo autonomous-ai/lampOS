@@ -296,13 +296,13 @@ mod tests {
         let peanuts = store
             .remember(&olivia(), NOW, "Allergic to peanuts")
             .unwrap();
-        assert_eq!(vectors(&store), 3, "indexed as written");
         assert_eq!(
             ids(store
                 .semantic_find(&olivia(), "which dessert do I like?", 1)
                 .unwrap()),
             [crumble]
         );
+        assert_eq!(vectors(&store), 3, "each made once");
         assert_eq!(
             ids(store
                 .semantic_find(&olivia(), "what am I allergic to?", 1)
@@ -330,6 +330,7 @@ mod tests {
             .remember(&minh(), NOW, "pudding is my favourite")
             .unwrap();
         store.remember(&room, NOW, "the dessert is cake").unwrap();
+        store.semantic_find(&minh(), "dessert", 5).unwrap();
         assert_eq!(vectors(&store), 1, "the room's is never indexed");
         let mine = store.remember(&olivia(), NOW, "my car is blue").unwrap();
         let found = ids(store.semantic_find(&olivia(), "dessert", 5).unwrap());
@@ -429,6 +430,7 @@ mod tests {
             let b = store
                 .remember(&olivia(), NOW + 1, "I love apple crumble")
                 .unwrap();
+            store.semantic_find(&olivia(), "dessert", 5).unwrap();
             assert_eq!(vectors(&store), 2, "{name}");
             forget(&mut store, &[a, b]);
             let left: u64 = store
@@ -467,6 +469,57 @@ mod tests {
             drop(store);
             fs::remove_dir_all(dir).unwrap();
         }
+    }
+
+    /// A keep is never held by the model (#9388, the lead's call of 7 Dec):
+    /// with the embedding thread stuck and its queue full, a keep still
+    /// returns at once, the dropped ones are counted, and the next find
+    /// makes them. A vector made for a row forgotten meanwhile is never
+    /// written.
+    #[test]
+    fn a_full_index_queue_drops_and_never_blocks_the_keep() {
+        let (gate, held) = std::sync::mpsc::channel::<()>();
+        let held = Mutex::new(held);
+        let stuck = Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let stuck_for_embed = stuck.clone();
+        let embed = Box::new(move |text: &str| {
+            if stuck_for_embed.load(std::sync::atomic::Ordering::SeqCst) {
+                let _ = held.lock().unwrap().recv();
+            }
+            fake(text)
+        });
+        let mut local = Local::with_queue("fake", embed, 2);
+        let (mut store, dir) = open("queue");
+        local.open(&store.db).unwrap();
+        let person = olivia();
+        let mut kept = vec![];
+        let started = std::time::Instant::now();
+        for n in 0..10u64 {
+            let text = format!("kept thing {n}");
+            let id = store.remember(&person, NOW + n, &text).unwrap();
+            local.index(&store.db, &person, id, &text).unwrap();
+            kept.push(id);
+        }
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(1),
+            "{:?}",
+            started.elapsed()
+        );
+        // Two queued and at most one taken by the stuck thread.
+        assert!(local.dropped() >= 7, "{}", local.dropped());
+        assert_eq!(vectors(&store), 0, "nothing embedded on the keep");
+        // One forgotten while queued: its late vector is never written.
+        store.forget(&person, kept[0]).unwrap();
+        stuck.store(false, std::sync::atomic::Ordering::SeqCst);
+        drop(gate);
+        let found = local.find(&store.db, &person, "kept thing", 20).unwrap();
+        assert_eq!(found.len(), 9, "the dropped made at the find");
+        assert_eq!(vectors(&store), 9);
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        local.settle(&store.db).unwrap();
+        assert_eq!(vectors(&store), 9, "no vector for the forgotten row");
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     /// Off: no table, no temporary table, no vector; `semantic` is the
