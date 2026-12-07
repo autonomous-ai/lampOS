@@ -7,8 +7,8 @@ import { once } from 'node:events';
 import { fixture } from './fixture.mjs';
 import { pack } from './eval.mjs';
 import { session, summarizeHuman, ratingServer } from './human.mjs';
-const bundle=()=>{const {manifest,collection}=fixture();return pack(manifest,collection);};
-const vote=(b,rater,item)=>({rater,packet_sha256:b.data.packet.sha256,pair_id:item.id,choice:b.data.pairMap[item.id].lamp_side,identity_known:false,human:true,elapsed_ms:1000});
+const bundle=()=>{const {manifest,collection}=fixture();collection.records.forEach(r=>r.reply+=r.system==='lamp'?' First variant.':' Second variant.');return pack(manifest,collection);};
+const vote=(b,rater,item)=>({rater,packet_sha256:b.data.packet.sha256,pair_id:item.id,choice:item.left.reply===b.data.packet.data.answers.find(a=>a.id===b.data.pairMap[item.id].lamp_answer).reply?'left':'right',identity_known:false,human:true,elapsed_ms:1000});
 test('seven sets of30 cover200 primary pairs exactly once, with ten secondary votes',()=>{
  const b=bundle(),all=Array.from({length:7},(_,i)=>session(b,i+1).items).flat();
  assert.equal(all.length,210);assert.equal(all.filter(p=>p.primary).length,200);
@@ -39,7 +39,7 @@ test('HTTP form serves no key, saves once, resumes, rejects wrong origin and sta
  const server=ratingServer(b,dir);server.listen(0,'127.0.0.1');await once(server,'listening');
  const url=`http://127.0.0.1:${server.address().port}`;
  try{
-  const page=await fetch(url);assert.equal(page.status,200);assert.match(await page.text(),/Which reply would you want/);
+  const page=await fetch(url);assert.equal(page.status,200);assert.match(await page.text(),/Which reply would you rather hear/);
   for(const path of ['/private.json','/api/report','/../private.json'])assert.equal((await fetch(url+path)).status,404);
   let s=await(await fetch(url+'/api/session?rater=1')).json();
   assert.equal(s.items.length,30);assert.equal(s.saved.length,0);
@@ -55,4 +55,14 @@ test('HTTP form serves no key, saves once, resumes, rejects wrong origin and sta
   const saved=JSON.parse(readFileSync(join(dir,readdirSync(dir).find(n=>n.startsWith('vote-')))));
   assert.equal(saved.rater,1);assert.equal(saved.human,true);
  }finally{server.close();server.closeAllConnections();await once(server,'close');rmSync(dir,{recursive:true,force:true});}
+});
+
+test('human sides are stable on reload and independently assigned by rater',()=>{
+ const b=bundle();
+ assert.deepEqual(session(b,1),session(b,1));
+ for(const rater of [1,7]){const s=session(b,rater);const serialized=JSON.stringify(s);
+  for(const field of ['lamp_side','swap','system','evidence_ref'])assert.ok(!serialized.includes('"'+field+'"'));
+ }
+ const all=[];for(let r=1;r<=7;r++)for(const item of session(b,r).items)all.push(vote(b,r,item));
+ const report=summarizeHuman(b,all);assert.equal(report.wins,200);assert.deepEqual(report.secondary_agreement,{agreed:10,compared:10});
 });
