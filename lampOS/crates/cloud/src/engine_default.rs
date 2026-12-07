@@ -379,6 +379,50 @@ mod tests {
         );
     }
 
+    /// #9210 (Fifth's HOLD on #9578): a switch to an agent the lamp has,
+    /// its record `absent` (an install from before the records) and its
+    /// gateway not started yet, is `switching`, never `not_installed`, as
+    /// lamp-update's `engines` tell it.
+    #[test]
+    fn a_switch_to_an_installed_agent_with_an_absent_record_is_switching() {
+        use lamp_update::{engines::Engines, hermes_install, openclaw_install};
+        let root = tempfile::tempdir().unwrap();
+        let records = tempfile::tempdir().unwrap();
+        for command in [hermes_install::HERMES, openclaw_install::OPENCLAW] {
+            let at = root.path().join(command.trim_start_matches('/'));
+            std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+            std::fs::write(at, "").unwrap();
+        }
+        let absent = json!({"install": "absent", "revision": 1, "at_unix_ms": 1});
+        for name in [
+            hermes_install::RECORD,
+            lamp_update::engines::OPENCLAW_RECORD,
+        ] {
+            std::fs::write(records.path().join(name), absent.to_string()).unwrap();
+        }
+        assert_eq!(
+            hermes_install::record(records.path()).unwrap().install,
+            "absent"
+        );
+        let told = Engines {
+            root: root.path().to_owned(),
+            hermes_on: true,
+            openclaw_on: true,
+            ..Engines::default()
+        }
+        .read(records.path());
+        let engines = serde_json::to_value(told).unwrap();
+        for default in ["hermes", "openclaw"] {
+            assert_eq!(engines[default]["state"], "installed", "{engines}");
+            let said = json!({"default": default, "gateway": "switching", "gateway_at_unix_ms": 5});
+            assert_eq!(
+                Value::Object(gateway_of(&said, &engines, &|_: &str| false)),
+                json!({"gateway": "switching", "gateway_at_unix_ms": 5}),
+                "{default}"
+            );
+        }
+    }
+
     /// #6492: the default is put in `engines` when lamp-tasks says one,
     /// left out when it says none or cannot be reached, and never added
     /// where there is no `engines`.

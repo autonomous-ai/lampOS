@@ -910,19 +910,23 @@ lamp's own machine has (below; no fixed list, the lead's rule of 12 Nov:
 
 `at_unix_ms` is the record's, absent with `off` and with no record.
 
-A running agent is never said `not_installed` (#9210; lamp-update's
-`engines::runs`): with no record, an `absent` or a `failed` one, Hermes's
-or OpenClaw's command there (`/var/lib/lampos-hermes/.local/bin/hermes`,
+An agent the lamp has is never said `not_installed` (#9210; lamp-update's
+`engines::runs`): with no record or an `absent` one, Hermes's or
+OpenClaw's command there (`/var/lib/lampos-hermes/.local/bin/hermes`,
 `/var/lib/lampos-openclaw/npm/node_modules/.bin/openclaw`, at any
-version: an older build's, the one its gateway runs) with its gateway unit
-(`lamp-hermes-gateway`, `lamp-openclaw-gateway`) active as well
-(`systemctl is-active`, within 2 s, asked only then) makes it
-`installed`, with no `version`, even while a tap waits. A command alone
-is not enough: an install that stopped part way (npm placed the command,
-its config check never finished) is told as its record says, so the app
-still offers the install (Seventh's HOLD on #9578). The record itself
-is never changed by the command: it stays `absent` until this build's
-install writes its own (`docs/install.md`).
+version: an older build's, installed before the records) makes it
+`installed`, with no `version`, even while a tap waits and while its
+gateway has not started yet, so a switch to it is `switching`, never
+`failed`/`not_installed` (Fifth's HOLD on #9578). No round of this build
+leaves `absent` over a command it placed: an install that stopped part
+way (npm placed the command, its config check never finished; a Harness
+wait after an `installing`) writes `failed` with `interrupted`, tried
+again in the next window. Over a `failed` record the command counts only
+with its gateway unit (`lamp-hermes-gateway`, `lamp-openclaw-gateway`)
+active as well (`systemctl is-active`, within 2 s, asked only then), so
+the app still offers the install after one that stopped part way
+(Seventh's HOLD on #9578). The command never changes the record
+(`docs/install.md`).
 
 `openclaw` is said as `hermes` is, always (#6240; V2's ask of 12 Nov,
 since OpenClaw's installer #6226 landed): from OpenClaw's own install

@@ -1283,8 +1283,11 @@ pub fn after_round_with(
     }
     if !harness_install::present(root) {
         say("OpenClaw waits for Harness: Harness's one-shot installs it after Harness and Hermes");
-        return match before {
-            Some(said) if said.install == "absent" => None,
+        // A failed or unfinished install stays failed (#9210): an `absent`
+        // over a command it left is told installed (`engines::runs`).
+        return match before.as_ref().map(|said| said.install.as_str()) {
+            Some("absent" | "failed") => None,
+            Some("installing") => Some(write(records, failed(now_unix_ms, "interrupted"))),
             _ => Some(write(
                 records,
                 OpenclawInstall::new("absent", None, now_unix_ms),
@@ -2030,10 +2033,13 @@ fn steps(
             .unwrap_or_else(|| OpenclawInstall::new("absent", None, now_unix_ms()));
     }
     // #8225: what the record goes back to when OpenClaw's config check
-    // did not finish, so the next round asks again.
+    // did not finish, so the next round asks again: `interrupted` (retried
+    // in the next window) where it would be `absent`, as an `absent` over
+    // the command this round may have placed is told installed
+    // (`engines::runs`, #9210).
     let unchecked = record(records)
-        .filter(|said| said.install != "installing")
-        .unwrap_or_else(|| OpenclawInstall::new("absent", None, now_unix_ms()));
+        .filter(|said| !matches!(said.install.as_str(), "installing" | "absent"))
+        .unwrap_or_else(|| failed(now_unix_ms(), "interrupted"));
     write(
         records,
         OpenclawInstall::new("installing", None, now_unix_ms()),

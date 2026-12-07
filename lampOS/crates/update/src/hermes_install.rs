@@ -1351,8 +1351,11 @@ pub fn after_round_asking(
     }
     if !harness_install::present(root) {
         say("Hermes waits for Harness: Harness's one-shot installs it after Harness");
-        return match before {
-            Some(said) if said.install == "absent" => None,
+        // A failed or unfinished install stays failed (#9210): an `absent`
+        // over a command it left is told installed (`engines::runs`).
+        return match before.as_ref().map(|said| said.install.as_str()) {
+            Some("absent" | "failed") => None,
+            Some("installing") => Some(write(records, failed(now_unix_ms, "interrupted"))),
             _ => Some(write(
                 records,
                 HermesInstall::new("absent", None, now_unix_ms),

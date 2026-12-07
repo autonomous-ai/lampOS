@@ -1490,6 +1490,21 @@ fn hermess_command_alone_never_records_it_installed() {
     write(&lamp.records(), HermesInstall::new("absent", None, 5));
     round(&lamp, &mut systemd, 6);
     assert_eq!(lamp.said().unwrap().install, "absent", "no Harness");
+    // An install of this build left part way never goes back to `absent`
+    // (Fifth's HOLD): `absent` over a command is told installed. A stuck
+    // `installing` that waits for Harness is `interrupted`; a failure
+    // waiting for it stays as it was.
+    write(&lamp.records(), HermesInstall::new("installing", None, 7));
+    let later = 7 + STUCK_AFTER.as_millis() as u64 + 1;
+    round(&lamp, &mut systemd, later);
+    let said = lamp.said().unwrap();
+    assert_eq!(
+        (said.install.as_str(), said.error.as_deref()),
+        ("failed", Some("interrupted")),
+        "stuck, no Harness"
+    );
+    round(&lamp, &mut systemd, later + 1);
+    assert_eq!(lamp.said(), Some(said), "failed, no Harness");
 }
 
 /// With Harness missing, the round asks but starts nothing itself: Hermes
