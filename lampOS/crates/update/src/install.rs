@@ -1870,7 +1870,9 @@ pub const HERMES_STAGE_WITHIN: Duration =
 /// which fetches, gets [`INSTALLER_WITHIN`], and a stage of Hermes's,
 /// which may be frozen too, [`HERMES_STAGE_WITHIN`]; each of OpenClaw's
 /// long steps (#6226, [`crate::openclaw_install::runs_long_step`]), which
-/// may be frozen too, [`crate::openclaw_install::LONG_STEP_WITHIN`].
+/// may be frozen too, [`crate::openclaw_install::LONG_STEP_WITHIN`], as
+/// each `npm ci` of an agent installed on the app's tap (#9646, #9647,
+/// [`crate::tap_install::runs_long_step`]).
 pub fn output_of(argv: &[String]) -> Result<String, String> {
     output_of_within(argv, bound_of(argv))
 }
@@ -1881,7 +1883,9 @@ pub fn bound_of(argv: &[String]) -> Duration {
         // The gateway may take its full 150-second systemd stop timeout
         // to drain. Wait for the stop job before touching its files.
         Duration::from_secs(165)
-    } else if crate::openclaw_install::runs_long_step(argv) {
+    } else if crate::openclaw_install::runs_long_step(argv)
+        || crate::tap_install::runs_long_step(argv)
+    {
         crate::openclaw_install::LONG_STEP_WITHIN
     } else if runs_hermes_stage(argv) {
         HERMES_STAGE_WITHIN

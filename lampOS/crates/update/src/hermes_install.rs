@@ -1335,6 +1335,14 @@ pub fn after_round_asking(
         say("Hermes waits its turn: OpenClaw's install is under way in Harness's one-shot");
         return None;
     }
+    // The same for an agent installed on the app's tap (#9646, #9647),
+    // which runs after Hermes in the one-shot.
+    if crate::tap_install::any_under_way(records, now_unix_ms) {
+        say(
+            "Hermes waits its turn: an install asked from the app is under way in Harness's one-shot",
+        );
+        return None;
+    }
     say(&format!("Hermes may be installed now: {}", window.name()));
     if let Err(error) = write_ask(records, false, shown, gateway) {
         say(&format!(
@@ -1622,6 +1630,20 @@ pub fn one_shot(
         }
         Ok(None) => {}
         Err(why) => say(&format!("OpenClaw is not installed: {why}")),
+    }
+    // The agents installed on the app's tap (#9646, #9647) after OpenClaw,
+    // the same way: never the unit's failure.
+    for engine in crate::tap_install::ENGINES {
+        let title = engine.title;
+        match crate::tap_install::install_now(root, records, engine, run, now_unix_ms, say) {
+            Ok(Some(said)) => {
+                if let Some(error) = said.error {
+                    say(&format!("{title} is not installed: {error}"));
+                }
+            }
+            Ok(None) => {}
+            Err(why) => say(&format!("{title} is not installed: {why}")),
+        }
     }
     match harness.transpose()?.and_then(|said| said.error) {
         None => Ok(()),

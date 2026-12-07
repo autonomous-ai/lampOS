@@ -25,16 +25,26 @@
 //! not hold, takes its turn after Hermes's in Harness's one-shot, and runs
 //! under the same watch, with the same freeze, stop and floors.
 //!
+//! Codex and Claude Code (#9646, #9647 part 2) are said and installed as
+//! OpenClaw is, each from its own record ([`tap_record`]), but only with
+//! its switch `tap` in lamp-update's unit ([`Tap::on`],
+//! `crate::tap_install::switch_on`), and only on a tap ([`Tap::pending`]): no
+//! round installs them on its own (`crate::tap_install::after_round`).
+//! With the switch off they are said as any other engine Harness has.
+//!
 //! Every other engine is Harness's own (the lead's rule of 12 Nov, V2:
 //! "Harness has more than 10 agents", so nothing here is per agent): a
 //! thread asks the lamp's Harness `harness machines engines <this machine>
 //! --json` once a [`HARNESS_LOOK_EVERY`] ([`Engines::look_at_harness_every`]),
 //! and each engine it says of the lamp's own machine is said beside Hermes
 //! and OpenClaw, `installed` (with `version` when Harness gives one) or
-//! `not_installed`. A look that fails keeps the last good one. Only Hermes
-//! and OpenClaw can be installed from the app, as only they have an
-//! installer in this build ([`INSTALLABLE`]).
-use crate::hermes_install::{self, HermesInstall};
+//! `not_installed`. A look that fails keeps the last good one. Only Hermes,
+//! OpenClaw, Codex and Claude Code can be installed from the app, as only
+//! they have an installer in this build ([`INSTALLABLE`]).
+use crate::{
+    hermes_install::{self, HermesInstall},
+    tap_install::{self, TapInstall},
+};
 use lamp_bus::{Bus, Subscriber};
 use lamp_msgs::{EngineInstall, EngineInstallAsk};
 use serde::Deserialize;
@@ -49,10 +59,16 @@ use std::{
 };
 
 /// The engines this build's lamp-update can install when the app asks: the
-/// only ones with an installer here (`hermes_install`, `openclaw_install`).
+/// only ones with an installer here (`hermes_install`, `openclaw_install`,
+/// and on a tap only `codex_install` and `claude_install`, #9646, #9647).
 /// What the app is shown comes from Harness; this is only what a tap may
 /// start. lamp-cloud's `update::INSTALLABLE` is the same list.
-pub const INSTALLABLE: [&str; 2] = [HERMES, OPENCLAW];
+pub const INSTALLABLE: [&str; 4] = [
+    HERMES,
+    OPENCLAW,
+    crate::codex_install::NAME,
+    crate::claude_install::NAME,
+];
 
 /// How often lamp-update asks the lamp's Harness for its engines (#6240):
 /// every five minutes, as lamp-tasks looks at the machines
@@ -394,6 +410,35 @@ pub fn openclaw(
     }
 }
 
+/// An agent installed on the app's tap (#9646, #9647) as its record says
+/// it: none when the file is not there; a file there that does not read,
+/// or holds what its installer could not have written, a failed install.
+pub fn tap_record(records: &Path, engine: &tap_install::Engine) -> Option<TapInstall> {
+    std::fs::symlink_metadata(records.join(engine.record)).ok()?;
+    Some(tap_install::record(records, engine).unwrap_or(TapInstall {
+        install: "failed".to_owned(),
+        revision: 0,
+        at_unix_ms: 0,
+        version: None,
+        error: None,
+    }))
+}
+
+/// A tap agent as the app is told it while it is on ([`Tap::on`]): as
+/// OpenClaw is ([`openclaw`]), `waiting` for a missing or failed one a tap
+/// asked for.
+pub fn tap(record: Option<&TapInstall>, frozen: bool, pending: bool) -> EngineInstall {
+    let record = record.map(|record| OpenClawInstall {
+        install: record.install.clone(),
+        revision: record.revision,
+        at_unix_ms: record.at_unix_ms,
+        version: record.version.clone(),
+        node: None,
+        error: record.error.clone(),
+    });
+    openclaw(true, record.as_ref(), frozen, pending)
+}
+
 /// [`OPENCLAW_SWITCH`]'s value: anything but `off` is on.
 pub fn openclaw_on(value: Option<&str>) -> bool {
     value != Some("off")
@@ -470,14 +515,27 @@ pub struct Engines {
     pub openclaw_on: bool,
     /// The app asked for OpenClaw and no round has started its install yet.
     pub openclaw_pending: Arc<AtomicBool>,
+    /// Codex and Claude Code (#9646, #9647), in
+    /// [`tap_install::ENGINES`]' order.
+    pub taps: [Tap; 2],
     /// What the lamp's Harness last said of its engines
     /// ([`Engines::look_at_harness_every`]): none until a look is good.
     pub harness: Arc<Mutex<HarnessLook>>,
 }
 
+/// One agent installed on the app's tap, for this `serve`.
+#[derive(Clone, Debug, Default)]
+pub struct Tap {
+    /// Its switch `tap`, and OpenClaw on (its Node).
+    pub on: bool,
+    /// The app asked for it and no round has started its install yet.
+    pub pending: Arc<AtomicBool>,
+}
+
 impl Engines {
-    /// Each engine now, by name: Hermes and OpenClaw from their records,
-    /// then every other engine the lamp's Harness last said it has.
+    /// Each engine now, by name: Hermes, OpenClaw, Codex and Claude Code
+    /// from their records, then every other engine the lamp's Harness last
+    /// said it has.
     pub fn read(&self, records: &Path) -> BTreeMap<String, EngineInstall> {
         let mut engines = BTreeMap::from([(
             HERMES.to_owned(),
@@ -497,6 +555,20 @@ impl Engines {
                 self.openclaw_pending(),
             ),
         );
+        // Off, Harness's own word on it is left (below), as for any engine.
+        for (engine, on) in tap_install::ENGINES.into_iter().zip(&self.taps) {
+            if !on.on {
+                continue;
+            }
+            engines.insert(
+                engine.name.to_owned(),
+                tap(
+                    tap_record(records, engine).as_ref(),
+                    self.frozen.load(Ordering::Relaxed),
+                    on.pending.load(Ordering::Relaxed),
+                ),
+            );
+        }
         let harness = self.harness.lock().unwrap_or_else(|e| e.into_inner());
         for (name, engine) in &harness.engines {
             engines
@@ -558,6 +630,29 @@ impl Engines {
         }
     }
 
+    /// Whether a tap waits for a round's step for `engine` (Codex or
+    /// Claude Code).
+    pub fn tap_pending(&self, engine: &tap_install::Engine) -> bool {
+        self.tap_of(engine)
+            .is_some_and(|tap| tap.pending.load(Ordering::Relaxed))
+    }
+
+    /// After a round's step for `engine`, as [`Engines::settle`] for Hermes.
+    pub fn settle_tap(&self, records: &Path, engine: &tap_install::Engine) {
+        if let Some(tap) = self.tap_of(engine)
+            && !tap_missing(tap_record(records, engine).as_ref())
+        {
+            tap.pending.store(false, Ordering::Relaxed);
+        }
+    }
+
+    fn tap_of(&self, engine: &tap_install::Engine) -> Option<&Tap> {
+        let at = tap_install::ENGINES
+            .iter()
+            .position(|one| one.name == engine.name)?;
+        self.taps.get(at)
+    }
+
     /// Whether a tap waits for a round's Hermes step.
     pub fn pending(&self) -> bool {
         self.pending.load(Ordering::Relaxed)
@@ -585,6 +680,11 @@ fn openclaw_missing(record: Option<&OpenClawInstall>) -> bool {
     record.is_none_or(|record| matches!(record.install.as_str(), "absent" | "failed"))
 }
 
+/// A tap agent missing or failed as its record says (none is missing).
+fn tap_missing(record: Option<&TapInstall>) -> bool {
+    record.is_none_or(|record| matches!(record.install.as_str(), "absent" | "failed"))
+}
+
 /// `serve`'s side of the app's tap: its subscription to
 /// `update/engine_install`, and when a tap was last taken.
 pub struct Asks {
@@ -593,6 +693,7 @@ pub struct Asks {
     engines: Engines,
     last: Option<Instant>,
     last_openclaw: Option<Instant>,
+    last_taps: [Option<Instant>; 2],
 }
 
 impl Asks {
@@ -622,6 +723,7 @@ impl Asks {
             engines,
             last: None,
             last_openclaw: None,
+            last_taps: [None; 2],
         }
     }
 
@@ -630,7 +732,8 @@ impl Asks {
         self.asks.is_some()
     }
 
-    /// Takes every ask waiting, at `now`: one for Hermes (or OpenClaw),
+    /// Takes every ask waiting, at `now`: one for Hermes (or OpenClaw, Codex,
+    /// Claude Code),
     /// with it on, missing or failed, and not within
     /// [`EngineInstallAsk::AGAIN_AFTER`] of that engine's last taken, marks
     /// it [`Engines::pending`] (or [`Engines::openclaw_pending`]), and true
@@ -662,6 +765,39 @@ impl Asks {
                 self.last_openclaw = Some(now);
                 if !self.engines.openclaw_pending.swap(true, Ordering::Relaxed) {
                     say("the app asked to install OpenClaw: the next round may start it");
+                }
+                taken = true;
+                continue;
+            }
+            if let Some(at) = tap_install::ENGINES
+                .iter()
+                .position(|engine| engine.name == ask.engine)
+            {
+                let engine = tap_install::ENGINES[at];
+                let title = engine.title;
+                if !self.engines.taps[at].on {
+                    say(&format!(
+                        "the app asked to install {title}: ignored, {title} is off on this lamp ({} is not tap, or OpenClaw is off)",
+                        engine.switch
+                    ));
+                    continue;
+                }
+                if !tap_missing(tap_record(&self.records, engine).as_ref()) {
+                    say(&format!(
+                        "the app asked to install {title}: ignored, it is not missing or failed"
+                    ));
+                    continue;
+                }
+                if self.last_taps[at].is_some_and(|last| {
+                    now.saturating_duration_since(last) < EngineInstallAsk::AGAIN_AFTER
+                }) {
+                    continue;
+                }
+                self.last_taps[at] = Some(now);
+                if !self.engines.taps[at].pending.swap(true, Ordering::Relaxed) {
+                    say(&format!(
+                        "the app asked to install {title}: the next round may start it"
+                    ));
                 }
                 taken = true;
                 continue;
@@ -1078,6 +1214,52 @@ mod tests {
         assert!(lines[2].contains("not missing"), "{lines:?}");
     }
 
+    /// #9646, #9647: a tap for Codex or Claude Code marks it pending only
+    /// with its switch `tap` ([`Tap::on`]) and the agent missing or failed,
+    /// at most once a minute each; the round's step settles it once its
+    /// record left `absent` and `failed`. Off, it is dropped with a line.
+    #[test]
+    fn a_tap_for_codex_or_claude_marks_it_pending_only_with_its_switch() {
+        let root = tempfile::tempdir().unwrap();
+        let records = tempfile::tempdir().unwrap();
+        let mut engines = Engines::default();
+        engines.taps[0].on = true;
+        let mut asks = Asks::new(root.path(), records.path(), engines.clone(), &mut |_| {});
+        let mut cloud = cloud(&Bus::new(root.path()).unwrap());
+        let mut lines = Vec::new();
+        let mut say = |line: &str| lines.push(line.to_owned());
+        let now = Instant::now();
+        let codex = tap_install::ENGINES[0];
+        let claude = tap_install::ENGINES[1];
+        cloud.publish_json(0, &ask("codex")).unwrap();
+        cloud.publish_json(0, &ask("claude")).unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(asks.take(now, &mut say));
+        assert!(engines.tap_pending(codex) && !engines.tap_pending(claude));
+        assert_eq!(engines.read(records.path())["codex"].state, "waiting");
+        assert!(!engines.read(records.path()).contains_key("claude"));
+        // Again within the minute: dropped.
+        engines.taps[0].pending.store(false, Ordering::Relaxed);
+        cloud.publish_json(0, &ask("codex")).unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(!asks.take(now + Duration::from_secs(1), &mut say));
+        // The round's step started it: settled.
+        engines.taps[0].pending.store(true, Ordering::Relaxed);
+        std::fs::write(
+            records.path().join(codex.record),
+            r#"{"install":"installing","revision":1,"at_unix_ms":6}"#,
+        )
+        .unwrap();
+        engines.settle_tap(records.path(), codex);
+        assert!(!engines.tap_pending(codex));
+        assert_eq!(lines.len(), 2, "{lines:?}");
+        assert!(
+            lines[0].contains("Codex: the next round may start it"),
+            "{lines:?}"
+        );
+        assert!(lines[1].contains("Claude Code is off"), "{lines:?}");
+    }
+
     /// A tap for Hermes, on and missing, marks it pending at most once a
     /// minute; one for an engine the lamp has not, or with Hermes off or
     /// there, is dropped with a line.
@@ -1416,9 +1598,10 @@ mod tests {
         assert_eq!(calls.lock().unwrap().len(), after, "the thread ended");
     }
 
-    /// Only Hermes and OpenClaw have an installer in this build.
+    /// Only Hermes, OpenClaw, Codex and Claude Code have an installer in
+    /// this build.
     #[test]
     fn only_engines_with_an_installer_are_installable() {
-        assert_eq!(INSTALLABLE, ["hermes", "openclaw"]);
+        assert_eq!(INSTALLABLE, ["hermes", "openclaw", "codex", "claude"]);
     }
 }

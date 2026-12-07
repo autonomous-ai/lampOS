@@ -1258,6 +1258,14 @@ pub fn after_round_with(
             return None;
         }
     };
+    // An agent installed on the app's tap (#9646, #9647) runs after
+    // OpenClaw in the one-shot: one under way holds OpenClaw's ask.
+    if crate::tap_install::any_under_way(records, now_unix_ms) {
+        say(
+            "OpenClaw waits its turn: an install asked from the app is under way in Harness's one-shot",
+        );
+        return None;
+    }
     let hermes_first = hermes_under_way(records, now_unix_ms);
     if !hermes_first {
         say(&format!("OpenClaw may be installed now: {}", window.name()));

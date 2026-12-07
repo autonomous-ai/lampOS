@@ -1,0 +1,126 @@
+//! Codex (OpenAI's Codex CLI) on the lamp, installed only on the app's tap
+//! (#9646 part 2; docs/install.md, "Codex and Claude Code on the lamp"):
+//! the [`ENGINE`] [`crate::tap_install`] installs. [`SWITCH`] in
+//! lamp-update's own unit, `tap` exactly, lets a tap install it; off by
+//! default ([`PRODUCT_DEFAULT`]), and never installed by a round on its own.
+//!
+//! The npm package `@openai/codex` [`VERSION`] and its linux-arm64 build
+//! (an npm alias of the same package, carrying the native `codex`) from
+//! [`LOCKFILE`], run by `bin/codex.js` under OpenClaw's pinned Node. Its
+//! config ([`CONFIG_TEXT`], in its own `CODEX_HOME`) has one provider,
+//! the lamp's forwarder on the Responses API (Codex no longer takes
+//! `wire_api = "chat"`; the forwarder's `/v1/deepseek/responses` is
+//! #9646 part 1), its key named by `env_key` and given only by the
+//! wrapper's environment; Codex's analytics and its update check off.
+use crate::{
+    hermes_install::Turn,
+    tap_install::{self, Engine, Pin},
+};
+
+/// The switch, in lamp-update's own unit: `tap` exactly lets the app's tap
+/// install Codex; any other value, or none, is off.
+pub const SWITCH: &str = "LAMP_CODEX_ON_LAMP";
+/// Never on by a product lamp's own default: only a tap installs it.
+pub const PRODUCT_DEFAULT: bool = false;
+/// Codex's name among the engines, as the app reads it and Harness's id.
+pub const NAME: &str = "codex";
+/// The pinned version (npm's latest on 7 Dec).
+pub const VERSION: &str = "0.174.0";
+/// Codex's folder, `lampos`'s, 0700.
+pub const PLACE: &str = "/var/lib/lampos-codex";
+/// Its npm folder.
+pub const PREFIX: &str = "/var/lib/lampos-codex/npm";
+/// Its `CODEX_HOME`.
+pub const HOME: &str = "/var/lib/lampos-codex/home";
+/// Its config, root's, 0644.
+pub const CONFIG: &str = "/var/lib/lampos-codex/home/config.toml";
+/// The `codex` Harness finds on `lampos`'s login `PATH`.
+pub const WRAPPER: &str = "/usr/local/bin/codex";
+/// The npm project.
+pub const MANIFEST: &str = include_str!("../codex/package.json");
+/// Its lockfile (see [`Engine::lockfile`]).
+pub const LOCKFILE: &str = include_str!("../codex/package-lock.json");
+/// [`LOCKFILE`]'s SHA-256.
+pub const LOCKFILE_SHA256: &str =
+    "1fca16f95362827b75c09467451b885c6151cff67ab44a795fa73d4b1576a1d1";
+
+/// [`CONFIG`]: the lamp's forwarder as Codex's one provider, with no key.
+pub const CONFIG_TEXT: &str = r#"# lampOS: Codex on the lamp's model route (#9646). Written by lamp-update. No key is in it: the forwarder's local
+# token is given by /usr/local/bin/codex in LAMP_HERMES_TOKEN, named by env_key.
+model = "deepseek-flash"
+model_provider = "lampos"
+check_for_update_on_startup = false
+
+[model_providers.lampos]
+name = "lampOS"
+base_url = "http://127.0.0.1:7741/v1/deepseek"
+wire_api = "responses"
+env_key = "LAMP_HERMES_TOKEN"
+
+[analytics]
+enabled = false
+"#;
+
+/// [`WRAPPER`]: reads the forwarder's token, fails closed without it, and
+/// runs Codex by OpenClaw's Node with its own `CODEX_HOME`.
+pub const WRAPPER_TEXT: &str = r#"#!/bin/sh
+# lampOS: Codex on the lamp, installed on the app's tap only (#9646; lampOS/docs/install.md, "Codex and Claude Code on
+# the lamp"). Written by lamp-update. It runs as its caller (lampos) on the lamp's model route, lamp-cloud's local
+# forwarder, given only the forwarder's local token, in its environment; its config names no key.
+T=$(cat /var/lib/lampos-cloud/hermes-token 2>/dev/null) && [ -n "$T" ] || {
+  echo "codex: no forwarder token at /var/lib/lampos-cloud/hermes-token; lamp-cloud makes it with OpenClaw on" >&2
+  exit 1
+}
+export LAMP_HERMES_TOKEN="$T" CODEX_HOME=/var/lib/lampos-codex/home PATH="/var/lib/lampos-openclaw/node/bin:$PATH"
+unset T OPENAI_API_KEY
+exec /var/lib/lampos-openclaw/node/bin/node /var/lib/lampos-codex/npm/node_modules/@openai/codex/bin/codex.js "$@"
+"#;
+
+/// Codex, as [`crate::tap_install`] installs it.
+pub const ENGINE: Engine = Engine {
+    name: NAME,
+    title: "Codex",
+    switch: SWITCH,
+    record: "codex-install.json",
+    ask: "codex-ask.json",
+    lock: "codex.lock",
+    place: PLACE,
+    prefix: PREFIX,
+    home: HOME,
+    package: "@openai/codex",
+    version: VERSION,
+    pins: [
+        Pin {
+            key: "node_modules/@openai/codex",
+            version: VERSION,
+            url: "https://registry.npmjs.org/@openai/codex/-/codex-0.174.0.tgz",
+            integrity: "sha512-lPOTUPn9688OtXstkfYbllzTrvOjdQQO5n6Z9k6+H6R4G8Yn6ZIJULBlDoDCEmZkQkRhJB0eohT2i7PjjYjxTQ==",
+        },
+        Pin {
+            key: "node_modules/@openai/codex-linux-arm64",
+            version: "0.174.0-linux-arm64",
+            url: "https://registry.npmjs.org/@openai/codex/-/codex-0.174.0-linux-arm64.tgz",
+            integrity: "sha512-CtIXduWiXm0+Nx1W2KAb0dtgs7WFm5acm8Je/eVqLbVqLIqmRCGZh9kMlGo66Uq+55SudhPpwjSTIeFBe/cmzw==",
+        },
+    ],
+    manifest: MANIFEST,
+    lockfile: LOCKFILE,
+    lockfile_sha256: LOCKFILE_SHA256,
+    wrapper: WRAPPER,
+    wrapper_text: WRAPPER_TEXT,
+    config: &[(CONFIG, CONFIG_TEXT)],
+    seeds: &[],
+    // The linux-arm64 build unpacks to 410 MB; npm's cache holds its
+    // tarball until npm ci ends. Not measured on a lamp yet: 2 GiB.
+    needs_free_kb: 2 * 1024 * 1024,
+};
+
+/// Its turn in Harness's one-shot, for the watch
+/// ([`crate::hermes_schedule::carry_out_turns`]).
+pub const TURN: Turn = Turn {
+    name: "Codex",
+    installing: |records| tap_install::installing(records, &ENGINE),
+    stopped: |records, error, now_unix_ms| {
+        tap_install::stopped(records, &ENGINE, error, now_unix_ms);
+    },
+};

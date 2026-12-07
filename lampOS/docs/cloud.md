@@ -240,7 +240,7 @@ lamp says so.
 | `update.check` (`{}`, or `{"retry": SEQUENCE}` for a refused build, #6266) | with `LAMP_APP_UPDATE=on` (#4153, "Check for update" below): asks `lamp-update serve` for its next round now; a `retry` drops that build's refusal before the round, with the first update after setup on or off (#6800: with it on, the retry was heard and its refusal kept). `update.status`'s object with `"check": "started"`, or `failure` with `a round is running` (`now` is not `idle` or `unknown`), `asked less than a minute ago`, or `lamp-update is not listening for a check`. Without the switch, V1's "not on this lamp" |
 | `update.auto` (`{"on": bool}`, #8769) | with `LAMP_SETTINGS_CHANGE=on`, as the other settings changes: the owner's Auto update, on by default. Answered `starting`, then setup's change helper keeps it (`{"auto_update": bool}`: off writes `/etc/lampOS/setup/auto-update-off`, on removes it) and its result follows, `{"on": bool}`; anything but one boolean `on` is refused with nothing asked. `update.status` says it as `auto` (true unless the mark is there), and, off with a newer build waiting for Update now, `available` `{"sequence"}` for the app's banner. lamp-update reads it at its next round (updates.md, "Auto update") |
 | `update.now` (`{}`) | with `LAMP_UPDATE_NOW=on` and `LAMP_APP_UPDATE=on` (#7517, "Update now" below): the owner's Update now. Between rounds it starts one; a round waiting for its quiet moment (`update.status`'s `round.waiting` `quiet`) is taken over. Either way the switch waits for no quiet moment, only the voice's moment to say so (`round.waiting` `give_way`, at most 10 s). `update.status`'s object with `"check": "started"`, or `failure` with `the lamp is being set up; it updates by itself once setup is done` (the walk under way), `a round is running` (any other moment of a round, or a second tap), `the lamp could not mark the ask; try again`, or `lamp-update is not listening for a check`. Without the switches, V1's "not on this lamp" |
-| `engines.install` (`{"engine": "hermes"}` or `"openclaw"`) | with `LAMP_APP_UPDATE=on` and `LAMP_APP_ENGINES=on` (#6240, "The lamp's agents" below): asks `lamp-update serve` to install a missing agent at its next round. `{"install": "started"}`, or `failure` with `no such agent on this lamp` (lamp-update says no such engine), `the agent is not missing or failed` (its `state` is not `not_installed` or `failed`), `asked less than a minute ago`, `not installable from the app on this build` (an agent this build has no installer for: any but Hermes and OpenClaw), or `lamp-update is not listening for a check`. Without the switches, V1's "not on this lamp" |
+| `engines.install` (`{"engine": "hermes"}`, `"openclaw"`, `"codex"` or `"claude"`) | with `LAMP_APP_UPDATE=on` and `LAMP_APP_ENGINES=on` (#6240, "The lamp's agents" below): asks `lamp-update serve` to install a missing agent at its next round. `{"install": "started"}`, or `failure` with `no such agent on this lamp` (lamp-update says no such engine), `the agent is not missing or failed` (its `state` is not `not_installed` or `failed`), `asked less than a minute ago`, `not installable from the app on this build` (an agent this build has no installer for: any but Hermes, OpenClaw, Codex and Claude Code), or `lamp-update is not listening for a check`. Without the switches, V1's "not on this lamp" |
 | `engines.default` (`{"engine": "<engine>"}`, any engine Harness reports on the lamp) | with `LAMP_APP_UPDATE=on` and `LAMP_APP_ENGINES=on`, as `engines.install` (#6492, "The lamp's default agent" below): the owner's choice of the lamp's default agent, handed to lamp-tasks (`app_engine_default`). `{"default": "<engine>", "chosen_in_app": true}`, or `failure` with lamp-tasks' code and a `message` the app shows: `engine_unknown` (an empty or missing name, refused here before lamp-tasks is asked, or a name lamp-tasks does not know; "That isn't an agent this lamp knows."), `engine_not_installed` ("That engine isn't installed on the lamp."), `engine_default_unsaved` (lamp-tasks could not keep it), or `unreachable` and other codes ("The lamp could not be reached just now. Try again in a moment."). Without the switches, V1's "not on this lamp" |
 | `mic.set` | `{"muted": false}` clears a sleep or the voice's software mute (#9036): lamp-cloud asks the voice's say socket `{"skill":"app","listen":true}` and answers `{"asked": true}` once the voice took the ask: that reply means only that the ask was served, not that the lamp is open; the app learns the outcome from `mic.get` (or `voice/mute`) once the clear is saved at the voice's next poll. Only lamp-cloud may ask it: the voice takes `skill: "app"` only from a peer in `lamp-cloud.service`'s cgroup (`say::Caller::Cloud`), since its user `lampos` is the skills' too; a voice not running, or one with no software mute, is the error. It never opens the privacy switch. Anything else, `{"muted": true}` among it, is refused: "the app can only unmute this lamp; its privacy switch is moved by hand" (controls.md, "The app's `mic.set`") |
 | `device.soft_reset` | refused until the owner says otherwise: a destructive act from anywhere is the owner's call |
@@ -915,6 +915,18 @@ are, being in the app's list already; every other (`serve`, `timeout`,
 so the app's `reason` list is the same for both agents. A record that does
 not read is `failed`.
 
+`codex` and `claude` (#9646, #9647, part 2) are said as `openclaw` is, from
+their own records (`codex-install.json`, `claude-install.json`, without
+`node`), but only while their switch in lamp-update's unit is `tap`
+(`LAMP_CODEX_ON_LAMP`, `LAMP_CLAUDE_ON_LAMP`, `off` in the product) and
+OpenClaw is on (`docs/install.md`, "Codex and Claude Code on the lamp");
+otherwise they are left to Harness's own word, as any other engine. Each
+is installed only on a tap: with no tap a missing one stays
+`not_installed`, a failed one `failed`, and no round tries again. Their
+own codes (`pin_mismatch`, `no_user`, `no_node`, `installer`, `version`,
+`entry`, `not_started`) are `failed`; `no_memory`, `no_space`,
+`interrupted` and `privacy_lost` are said as they are.
+
 Every other engine is Harness's own: lamp-update's `serve` (one that
 acts) asks the lamp's Harness on a thread of its own every five minutes
 (`engines::HARNESS_LOOK_EVERY`), as `lampos` with `HOME=/var/lib/lampos-tasks`
@@ -958,7 +970,8 @@ missing one. lamp-cloud reads the kept status first: only an agent whose
 this lamp`, `not installable from the app on this build` (one with no
 installer in this build, as every engine but Hermes and OpenClaw: the list
 is Harness's, the installers are this build's; lamp-cloud's `INSTALLABLE`
-and lamp-update's `engines::INSTALLABLE` are `hermes` and `openclaw`) or `the
+and lamp-update's `engines::INSTALLABLE` are `hermes`, `openclaw`, `codex`
+and `claude`) or `the
 agent is not missing or failed`. It says one
 `update/engine_install` (`lamp_msgs::EngineInstallAsk`, a stream nothing
 keeps), at most one a minute (`EngineInstallAsk::AGAIN_AFTER`, `asked less
@@ -967,8 +980,9 @@ check` when no running lamp-update reads it; the reply is
 `{"install": "started"}`. `lamp-update serve` (with its own switch on)
 hears it beside the app's checks: a tap for Hermes, on and missing or
 failed, ends the wait between rounds (one said during a round is kept), and
-the status says `waiting`; a tap for OpenClaw the same, each agent with its
-own minute. An unknown engine, an agent off, or one not missing is dropped
+the status says `waiting`; a tap for OpenClaw, Codex or Claude Code the
+same, each agent with its own minute (Codex and Claude Code only with their
+switch `tap`, else dropped with a line). An unknown engine, an agent off, or one not missing is dropped
 with a journal line. A tap for OpenClaw opens `Window::Asked` for the next
 round's OpenClaw step in the same way, which takes its turn after Hermes's
 in Harness's one-shot. The next round's Hermes step then

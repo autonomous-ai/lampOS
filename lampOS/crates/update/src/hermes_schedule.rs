@@ -511,9 +511,10 @@ fn watch_installs(
         let quiet = rested(&heard, now);
         if look % 10 == 0 {
             // Hermes's or OpenClaw's (#6226): one watch, one one-shot.
+            // And the agents installed on the app's tap (#9646, #9647).
             let hermes = hermes_install::installing(records);
-            let under_way = hermes || openclaw_install::installing(records);
-            openclaw_turn = !hermes && under_way;
+            openclaw_turn = !hermes && openclaw_install::installing(records);
+            let under_way = hermes || openclaw_turn || crate::tap_install::any_installing(records);
             if let Some(current) = &mut watch
                 && (!under_way || current.thaw_owed)
                 && current.finish(&mut systemd, &mut say)
@@ -545,10 +546,11 @@ fn watch_installs(
 }
 
 /// The watch's `act` carried out on Harness's one-shot for the install
-/// whose turn it is (#6226): Hermes's while its record says it is under
-/// way, else OpenClaw's. One freeze or thaw serves both; a stop stops the
-/// one-shot whole, so the other's install, under way in it too, is
-/// recorded stopped as well.
+/// whose turn it is (#6226): the first in the one-shot's order (Hermes,
+/// OpenClaw, then the agents installed on the app's tap, #9646, #9647)
+/// whose record says it is under way, else OpenClaw's. One freeze or thaw
+/// serves all; a stop stops the one-shot whole, so every other install
+/// under way in it is recorded stopped as well.
 pub fn carry_out_turns(
     act: &Act,
     records: &Path,
@@ -559,12 +561,21 @@ pub fn carry_out_turns(
     if *act == Act::Nothing {
         return Carried::Done;
     }
-    let (turn, other) = if hermes_install::installing(records) {
-        (&hermes_install::TURN, &openclaw_install::TURN)
-    } else {
-        (&openclaw_install::TURN, &hermes_install::TURN)
-    };
-    hermes_install::carry_out_for(turn, &[other], act, records, systemd, now_unix_ms, say)
+    let turns = [
+        &hermes_install::TURN,
+        &openclaw_install::TURN,
+        &crate::codex_install::TURN,
+        &crate::claude_install::TURN,
+    ];
+    let at = turns
+        .iter()
+        .position(|turn| (turn.installing)(records))
+        .unwrap_or(1);
+    let others: Vec<&hermes_install::Turn> = (0..turns.len())
+        .filter(|other| *other != at)
+        .map(|other| turns[other])
+        .collect();
+    hermes_install::carry_out_for(turns[at], &others, act, records, systemd, now_unix_ms, say)
 }
 
 #[cfg(test)]
