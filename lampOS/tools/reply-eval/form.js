@@ -1,0 +1,43 @@
+'use strict';
+const byId=id=>document.getElementById(id);
+let study=null,index=0,choice=null,started=0,priorElapsed=0,busy=false;
+const message=text=>{byId('message').textContent=text;};
+function show(){
+  if(index>=study.items.length){byId('rating').hidden=true;byId('done').hidden=false;return;}
+  const item=study.items[index];
+  byId('progress').textContent=`Pair ${index+1} of 30`;byId('bar').value=index;
+  byId('prompt').textContent=item.prompt;byId('context').textContent=item.context.join('\n');
+  for(const side of ['left','right'])byId(side).textContent=item[side].status==='complete'?item[side].reply:
+    `${item[side].reply}${item[side].reply?'\n\n':''}[${item[side].status==='not_run'?'No recorded attempt':item[side].status==='cutoff'?'Reply cut off':'No complete reply'}]`;
+  choice=null;byId('known').checked=false;byId('save').disabled=true;
+  document.querySelectorAll('[data-choice]').forEach(b=>b.setAttribute('aria-pressed','false'));
+}
+byId('begin').addEventListener('click',async()=>{
+  if(busy)return;
+  const rater=Number(byId('rater').value);
+  if(!Number.isInteger(rater)||rater<1||rater>7||!byId('human').checked){message('Enter your assigned number (1–7) and confirm you are rating these yourself.');return;}
+  busy=true;byId('begin').disabled=true;
+  try{
+    const response=await fetch(`/api/session?rater=${rater}`);const result=await response.json();
+    if(!response.ok)throw Error(result.error);
+    study=result;const saved=new Set(study.saved.map(v=>v.pair_id));index=study.items.findIndex(p=>!saved.has(p.id));if(index<0)index=30;
+    priorElapsed=Math.max(0,...study.saved.map(v=>v.elapsed_ms));started=performance.now();
+    byId('start').hidden=true;byId('rating').hidden=false;message('');show();
+  }catch(error){message(error.message);}finally{busy=false;byId('begin').disabled=false;}
+});
+document.querySelectorAll('[data-choice]').forEach(button=>button.addEventListener('click',()=>{
+  if(busy)return;choice=button.dataset.choice;
+  document.querySelectorAll('[data-choice]').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));byId('save').disabled=false;
+}));
+byId('save').addEventListener('click',async()=>{
+  if(busy||!choice)return;busy=true;byId('save').disabled=true;
+  try{
+    const response=await fetch('/api/rating',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({packet_sha256:study.packet_sha256,rater:study.rater,pair_id:study.items[index].id,choice,identity_known:byId('known').checked,human:true,elapsed_ms:Math.round(priorElapsed+performance.now()-started)})});
+    const result=await response.json();if(!response.ok)throw Error(result.error);
+    study.saved.push({pair_id:study.items[index].id});
+    const saved=new Set(study.saved.map(v=>v.pair_id));
+    index=study.items.findIndex(p=>!saved.has(p.id));if(index<0)index=30;
+    message('');show();window.scrollTo({top:0,behavior:'smooth'});
+  }catch(error){message(`Not saved: ${error.message}. Your choice is still here.`);byId('save').disabled=false;}finally{busy=false;}
+});
+setInterval(()=>{if(study&&index<30)byId('timer').textContent=`${Math.floor((priorElapsed+performance.now()-started)/60000)} min`;},1000);
