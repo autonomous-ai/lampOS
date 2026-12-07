@@ -1,0 +1,34 @@
+{
+  "seed": "9695-public-v1-2026-12-07",
+  "sources": [
+    {
+      "id": "nq-open-dev",
+      "url": "https://raw.githubusercontent.com/google-research-datasets/natural-questions/master/nq_open/NQ-open.dev.jsonl",
+      "sha256": "f15567f38099f3615f5b8a685c0aef449c11ad90d3da3735e8d1b98115b40616",
+      "license": "CC-BY-SA-3.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "attribution": "Google Research, Natural Questions / NQ-Open; Kwiatkowski et al. 2019; Lee et al. 2019",
+      "license_evidence": "https://github.com/google-research-datasets/natural-questions/blob/master/nq_open/README.md"
+    },
+    {
+      "id": "squad-dev-v2",
+      "url": "https://rajpurkar.github.io/SQuAD-explorer/dataset/dev-v2.0.json",
+      "sha256": "80a5225e94905956a6446d296ca1093975c4d3b3260f1d6c8f68bc2ab77182d8",
+      "license": "CC-BY-SA-4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "attribution": "Pranav Rajpurkar, Robin Jia, Percy Liang; SQuAD 2.0, 2018; source paragraphs from Wikipedia",
+      "license_evidence": "https://rajpurkar.github.io/SQuAD-explorer/"
+    }
+  ],
+  "filters": {
+    "max_question_words": 18,
+    "max_nq_chars": 140,
+    "max_context_words": 55,
+    "nq_excluded_terms": "\\b(current|currently|latest|recent|recently|today|now|next|last|upcoming|president|prime minister|ceo)\\b"
+  },
+  "counts": {
+    "heldout": 120,
+    "development": 30
+  },
+  "changes": "Questions and SQuAD paragraphs copied verbatim. Added spoken context wrapper, judge criteria, category and slot; deterministic SHA-256 rank sampling. Held-out and development question/context pairs do not overlap."
+}
