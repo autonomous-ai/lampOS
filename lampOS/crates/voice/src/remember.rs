@@ -10531,22 +10531,58 @@ pub fn hits_note_counted(
     now_unix_ms: u64,
     zone: Option<&LocalTime>,
 ) -> Option<(String, HitsCount)> {
+    hits_note_ids(socket, person, heard, now_unix_ms, zone).map(|(note, count, _)| (note, count))
+}
+
+/// [`hits_note_counted`] with the kept things' ids told.
+fn hits_note_ids(
+    socket: &Path,
+    person: Option<&str>,
+    heard: &str,
+    now_unix_ms: u64,
+    zone: Option<&LocalTime>,
+) -> Option<(String, HitsCount, Vec<u64>)> {
     if hit_words(heard).is_empty() {
         return None;
     }
-    let (told, _, count) = kept_hits(socket, person, heard, now_unix_ms, zone)?;
-    Some((format!("{told}\n{}", hits_scope_note(person)), count))
+    let (told, _, count, shown) = kept_hits(socket, person, heard, now_unix_ms, zone)?;
+    Some((format!("{told}\n{}", hits_scope_note(person)), count, shown))
+}
+
+/// The memory entry ids a turn's hits told the model
+/// ([`told_ids_line`]): the journal lines' and the kept things'.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ToldIds {
+    pub journal: Vec<u64>,
+    pub kept: Vec<u64>,
+}
+
+/// With [`LOOKUP_DEBUG_ENVIRONMENT`] on, the line naming the ids a turn's
+/// hits told: ids only, never an entry's text. The corpus scorer counts a
+/// turn grounded when the asked fact's entry was told, not only recalled.
+pub fn told_ids_line(request: impl std::fmt::Display, ids: &ToldIds) -> Option<String> {
+    (std::env::var(LOOKUP_DEBUG_ENVIRONMENT).ok().as_deref() == Some("on"))
+        .then(|| told_ids_text(request, ids))
+}
+
+fn told_ids_text(request: impl std::fmt::Display, ids: &ToldIds) -> String {
+    let list = |ids: &[u64]| ids.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
+    format!(
+        "request {request}: told ids journal=[{}] kept=[{}]",
+        list(&ids.journal),
+        list(&ids.kept)
+    )
 }
 
 /// The kept list's part of [`hits_note_counted`]: the lines told under
-/// [`HITS_NOTE`], the kept texts they tell, and their count.
+/// [`HITS_NOTE`], the kept texts they tell, their count and their ids.
 fn kept_hits(
     socket: &Path,
     person: Option<&str>,
     heard: &str,
     now_unix_ms: u64,
     zone: Option<&LocalTime>,
-) -> Option<(String, Vec<String>, HitsCount)> {
+) -> Option<(String, Vec<String>, HitsCount, Vec<u64>)> {
     // #4196's gate, as recall's, here so a turn's hits with
     // `LAMP_MEMORY_HITS_JOURNAL` or `LAMP_MEMORY_HITS_TOLD` hold it too
     // (#9390; with neither, the hits as before, byte for byte): a turn nobody placed whose words name the asker ("where did
@@ -10575,7 +10611,7 @@ fn kept_hits(
             context.shown_as(person, id, &text);
         }
     }
-    Some((told, texts, count))
+    Some((told, texts, count, shown))
 }
 
 /// The line a turn's hits end with: whose they are.
@@ -10749,15 +10785,32 @@ pub fn turn_hits_note(
     now_unix_ms: u64,
     zone: Option<&LocalTime>,
 ) -> (Option<(String, HitsCount)>, Option<HitsCount>) {
+    let (note, journal, _) = turn_hits_told(socket, person, heard, now_unix_ms, zone);
+    (note, journal)
+}
+
+/// [`turn_hits_note`] with the ids told ([`ToldIds`]).
+pub fn turn_hits_told(
+    socket: &Path,
+    person: Option<&str>,
+    heard: &str,
+    now_unix_ms: u64,
+    zone: Option<&LocalTime>,
+) -> (Option<(String, HitsCount)>, Option<HitsCount>, ToldIds) {
     if !hits_journal_on() && !hits_told_on() {
-        return (
-            hits_note_counted(socket, person, heard, now_unix_ms, zone),
-            None,
-        );
+        let Some((note, count, kept)) = hits_note_ids(socket, person, heard, now_unix_ms, zone)
+        else {
+            return (None, None, ToldIds::default());
+        };
+        let ids = ToldIds {
+            journal: vec![],
+            kept,
+        };
+        return (Some((note, count)), None, ids);
     }
     let thread = thread_ids(socket, person);
     let room = (hits_told_on() && person.is_some()).then(|| thread_ids(socket, None));
-    let (note, journal) = hits_with_journal(
+    let (note, journal, ids) = hits_with_journal_told(
         socket,
         person,
         heard,
@@ -10766,7 +10819,7 @@ pub fn turn_hits_note(
         &thread,
         room.as_deref(),
     );
-    (note, Some(journal))
+    (note, Some(journal), ids)
 }
 
 /// A don't-know's search (`LAMP_MEMORY_DONT_KNOW_RECALLS`) in `person`'s
@@ -10840,8 +10893,23 @@ fn hits_with_journal(
     thread: &[u64],
     room: Option<&[u64]>,
 ) -> (Option<(String, HitsCount)>, HitsCount) {
+    let (note, journal, _) =
+        hits_with_journal_told(socket, person, heard, now_unix_ms, zone, thread, room);
+    (note, journal)
+}
+
+/// [`hits_with_journal`] with the ids told ([`ToldIds`]).
+fn hits_with_journal_told(
+    socket: &Path,
+    person: Option<&str>,
+    heard: &str,
+    now_unix_ms: u64,
+    zone: Option<&LocalTime>,
+    thread: &[u64],
+    room: Option<&[u64]>,
+) -> (Option<(String, HitsCount)>, HitsCount, ToldIds) {
     if hit_words(heard).is_empty() {
-        return (None, HitsCount::default());
+        return (None, HitsCount::default(), ToldIds::default());
     }
     let told_on = hits_told_on();
     let today = local_day(now_unix_ms, zone);
@@ -10876,9 +10944,13 @@ fn hits_with_journal(
             HITS_ANSWER_BYTES,
         )
     });
-    let (told, texts, count) = match kept {
-        Some((told, texts, count)) => (Some(told), texts, count),
-        None => (None, vec![], HitsCount::default()),
+    let (told, texts, count, kept_ids) = match kept {
+        Some((told, texts, count, shown)) => (Some(told), texts, count, shown),
+        None => (None, vec![], HitsCount::default(), vec![]),
+    };
+    let mut ids = ToldIds {
+        journal: vec![],
+        kept: kept_ids,
     };
     let lines = journal.as_ref().and_then(|answer| {
         journal_told(
@@ -10892,7 +10964,10 @@ fn hits_with_journal(
             HITS_JOURNAL,
         )
     });
-    let own = lines.as_ref().map_or(0, |(_, count)| count.told);
+    let own = lines.as_ref().map_or(0, |(_, count, _)| count.told);
+    if let Some((_, _, told)) = &lines {
+        ids.journal.extend(told);
+    }
     // The room's lines apart from theirs: they close with the room's note,
     // never told as the asker's own (Fifth's HOLD on #9623; #4196, #8570).
     let mut room_lines = None;
@@ -10912,7 +10987,7 @@ fn hits_with_journal(
         {
             entries.retain(|entry| !entry_about_them(entry, them.as_deref()));
         }
-        if let Some((more, more_count)) = journal_told(
+        if let Some((more, more_count, more_ids)) = journal_told(
             &answer,
             heard,
             None,
@@ -10922,10 +10997,14 @@ fn hits_with_journal(
             &texts,
             HITS_JOURNAL - own,
         ) {
+            ids.journal.extend(more_ids);
             room_lines = Some((more, more_count));
         }
     }
-    let mut journal_count = lines.as_ref().map(|(_, count)| *count).unwrap_or_default();
+    let mut journal_count = lines
+        .as_ref()
+        .map(|(_, count, _)| *count)
+        .unwrap_or_default();
     if let Some((_, more)) = &room_lines {
         journal_count.told += more.told;
         journal_count.bytes += more.bytes;
@@ -10936,7 +11015,7 @@ fn hits_with_journal(
     let theirs = match (told, lines) {
         (None, None) => None,
         (Some(told), None) => Some(told),
-        (told, Some((lines, _))) => Some(format!(
+        (told, Some((lines, _, _))) => Some(format!(
             "{}\n{lines_note}\n{lines}",
             told.as_deref().unwrap_or(HITS_NOTE)
         )),
@@ -10957,7 +11036,7 @@ fn hits_with_journal(
         (None, Some(room)) => Some(format!("{HITS_NOTE}\n{room}")),
         (Some(theirs), Some(room)) => Some(format!("{theirs}\n{room}")),
     };
-    (note.map(|note| (note, count)), journal_count)
+    (note.map(|note| (note, count)), journal_count, ids)
 }
 
 /// The journal lines of a `search` answer for what was `heard` (#9390):
@@ -10986,7 +11065,7 @@ fn journal_told(
     thread: &[u64],
     kept: &[String],
     most: usize,
-) -> Option<(String, HitsCount)> {
+) -> Option<(String, HitsCount, Vec<u64>)> {
     if answer.get("ok") != Some(&json!(true)) {
         return None;
     }
@@ -11003,6 +11082,7 @@ fn journal_told(
         .filter(|(words, _)| !words.is_empty())
         .collect();
     let mut count = HitsCount::default();
+    let mut ids = vec![];
     let lines: Vec<String> = answer
         .get("entries")?
         .as_array()?
@@ -11043,10 +11123,11 @@ fn journal_told(
                 (false, Some(_)) => "they said",
                 (false, None) => "someone here said",
             };
-            (shared[usize::from(lamp)] > 0).then_some((text, who, day))
+            (shared[usize::from(lamp)] > 0).then_some((id, text, who, day))
         })
         .take(most)
-        .map(|(text, who, day)| {
+        .map(|(id, text, who, day)| {
+            ids.push(id);
             count.told += 1;
             count.bytes += text.len();
             if told_on {
@@ -11056,7 +11137,7 @@ fn journal_told(
             }
         })
         .collect();
-    (!lines.is_empty()).then(|| (lines.join("\n"), count))
+    (!lines.is_empty()).then(|| (lines.join("\n"), count, ids))
 }
 
 /// The day a told line was said, as [`when_said`] names it without how
@@ -11967,8 +12048,9 @@ fn hits_told(
             // (#3987).
             let mut about = vec![format!("said {}", when_said(today, local_day(at, zone)))];
             about.extend(day.map(|day| format!("the day: {day}")));
+            // Every id told, for [`told_ids_line`]; said only with `ids`.
+            shown.extend(id);
             if let Some(id) = id.filter(|_| ids) {
-                shown.push(id);
                 about.push(format!("source_id {id}"));
             }
             let line = format!("- {text} ({})", about.join("; "));
@@ -31004,9 +31086,25 @@ mod tests {
             ]}),
         });
         let heard = "what did we say about the wedding?";
-        let (note, journal) =
-            hits_with_journal(&socket, Some("p-1"), heard, NOW, None, &[11], None);
+        let (note, journal, ids) =
+            hits_with_journal_told(&socket, Some("p-1"), heard, NOW, None, &[11], None);
         let (note, count) = note.unwrap();
+        // The ids told, journal lines in told order, never any text.
+        assert_eq!(
+            ids,
+            ToldIds {
+                journal: vec![12, 13, 16],
+                kept: vec![1]
+            }
+        );
+        assert_eq!(
+            told_ids_text(7, &ids),
+            "request 7: told ids journal=[12,13,16] kept=[1]"
+        );
+        assert_eq!(
+            told_ids_text(8, &ToldIds::default()),
+            "request 8: told ids journal=[] kept=[]"
+        );
         assert_eq!(
             note,
             format!(
@@ -31055,7 +31153,7 @@ mod tests {
             {"id":2,"kind":"exchange","at_unix_ms":NOW-6*DAY,"heard":long,"said":""},
             {"id":3,"kind":"kept","at_unix_ms":NOW,"text":"the wedding kept"}
         ]});
-        let (lines, count) = journal_told(
+        let (lines, count, _) = journal_told(
             &answer,
             "the wedding",
             Some("p-1"),
@@ -31723,7 +31821,7 @@ mod tests {
             HITS_JOURNAL,
         );
         set_hits_told_for_test(false);
-        let (lines, count) = told.unwrap();
+        let (lines, count, _) = told.unwrap();
         assert_eq!(count.told, 1);
         assert!(
             lines.starts_with("- The garden hose is green. (they said earlier on "),
@@ -36732,7 +36830,8 @@ mod tests {
                 "{HITS_NOTE}\n- Her favourite colour is violet. (said today, Tuesday 13 October)"
             )
         );
-        assert!(none.is_empty());
+        // Every id told, said or not ([`told_ids_line`]).
+        assert_eq!(none, [4]);
         let (on, shown, _, _) = hits_told(&answer, "my favourite colour", NOW, None, true).unwrap();
         assert_eq!(
             on,
