@@ -10679,27 +10679,39 @@ fn the_product_offers_an_apps_tools_in_its_three_units() {
     }
 }
 
-/// `LAMP_SECOND_OWN_ECHO_CUT_END`, `LAMP_MEMORY_HITS_ROOM_NOT_ASKER` and
-/// `LAMP_MEMORY_DONE_YES_AGAIN` are each off in the product until the merged
-/// all-on memory corpus shows a gain with 0 privacy leaks (the lead, 5 Dec;
-/// #9304): the voice's unit names none of them, not even a commented-out
-/// line.
+/// The new memory stack is on in the product (#9390's switch-on, after the
+/// long-history memory corpus): each switch set `=on` exactly once in the
+/// voice's unit, and named by no other product unit. Among them #9304's
+/// three (`LAMP_SECOND_OWN_ECHO_CUT_END`, `LAMP_MEMORY_HITS_ROOM_NOT_ASKER`,
+/// `LAMP_MEMORY_DONE_YES_AGAIN`), parked off until that corpus (the lead,
+/// 5 Dec).
 #[test]
-fn the_product_voice_unit_names_no_9304_switch() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
+fn the_product_voice_unit_turns_the_memory_stack_on() {
     for switch in [
+        "LAMP_DESK_OWNER_HOLD",
+        "LAMP_LAMP_LINES_OWNER",
+        "LAMP_KEEP_DATES",
+        "LAMP_NIGHTLY_RETRY_ONCE",
+        "LAMP_REFUSED_KEEP_KEEPS_EXCHANGE",
+        "LAMP_MEMORY_OBSERVE_FOLDS",
         "LAMP_SECOND_OWN_ECHO_CUT_END",
         "LAMP_MEMORY_HITS_ROOM_NOT_ASKER",
         "LAMP_MEMORY_DONE_YES_AGAIN",
     ] {
-        assert!(
-            !voice.contains(switch),
-            "the voice's unit names {switch} (#9304: in no product unit)"
-        );
+        let line = format!("Environment={switch}=on");
+        for (unit, text) in install::PRODUCT {
+            let on = section(text, "Service")
+                .iter()
+                .filter(|set| **set == line)
+                .count();
+            let mentioned = text
+                .lines()
+                .filter(|set| !set.starts_with('#') && set.contains(switch))
+                .count();
+            let want = usize::from(*unit == "lamp-voice.service");
+            assert_eq!(on, want, "{unit}: {line}");
+            assert_eq!(mentioned, want, "{unit}: {switch}");
+        }
     }
 }
 

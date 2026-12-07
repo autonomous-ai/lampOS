@@ -17956,9 +17956,9 @@ fn owner_forgets_rows_of(
 mod tests {
     use super::*;
 
-    /// Unset, `LAMP_MEMORY_HITS_ROOM_NOT_ASKER` is off: the product leaves it unset
-    /// until the merged all-on memory corpus shows a gain
-    /// with 0 privacy leaks (the lead, 5 Dec).
+    /// Unset, `LAMP_MEMORY_HITS_ROOM_NOT_ASKER` is off: the code's default;
+    /// the product's `lamp-voice.service` sets it on with the rest of the
+    /// memory stack (#9390).
     #[test]
     fn hits_room_not_asker_unset_is_off() {
         assert!(

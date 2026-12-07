@@ -2216,8 +2216,8 @@ chỉ giữ trong bộ nhớ của voice, số thứ tự và tổng cùng đặ
 động lại (`remember::HitsDay`, C4), để đo ngân sách tiết lộ (C9) từ nhật ký.
 Chỉ là số đếm và số thứ tự, không tên, id hay lời.
 
-Với `LAMP_MEMORY_HITS_ROOM_NOT_ASKER=on` (tắt nếu không đặt, tắt trong
-sản phẩm cho đến khi corpus ký ức cho thấy cải thiện, #8570), gợi ý của
+Với `LAMP_MEMORY_HITS_ROOM_NOT_ASKER=on` (tắt nếu không đặt, bật trong
+sản phẩm từ lần bật cả bộ ký ức, #9390; #8570), gợi ý của
 căn phòng kết thúc bằng chính quy tắc của `LAMP_MEMORY_ROOM_NOT_ASKER`
 (`remember::HITS_ROOM_NOT_ASKER_NOTE`): do ai đó ở đây lúc ấy nói, không nhất
 thiết là người đang hỏi, không bao giờ kể như của người hỏi, không bao giờ nói
@@ -2252,7 +2252,7 @@ về đời sống của người ấy hay điều họ đã kể. Tắt thì gi
 
 ## Một lời «có» nói lại sau khi đã xong (`LAMP_MEMORY_DONE_YES_AGAIN`, #8570)
 
-Tắt nếu không đặt; tắt trong sản phẩm cho đến khi corpus ký ức cho thấy cải thiện (#8570). Sau một lần ghi đã xong (giữ, thay hoặc quên), một lời chỉ là
+Tắt nếu không đặt; bật trong sản phẩm từ lần bật cả bộ ký ức (#9390; #8570). Sau một lần ghi đã xong (giữ, thay hoặc quên), một lời chỉ là
 «có» được báo trước vòng 1 là việc đã xong (`heard::done_already`). Khi người ta
 nói lại đúng lời «có» ấy, lượt ở giữa (chỉ là một lời «có» với lần ghi ấy,
 `heard::yes_to_done`, không có lệnh ký ức nào chạy) không còn chấm dứt «lượt
