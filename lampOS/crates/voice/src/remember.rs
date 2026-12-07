@@ -10391,10 +10391,10 @@ fn thread_ids(socket: &Path, person: Option<&str>) -> Vec<u64> {
 /// theirs in what is left of the bound and of [`HITS_JOURNAL`], as
 /// `recall` reads both ([`recall_both`]), none of the room's lines about a
 /// person the day they forgot everything (#2849), after their own note and
-/// closed with [`HITS_ROOM_NOT_ASKER_NOTE`], never told as theirs; and in
-/// the room's own scope, an ask about the asker themself tells no line
-/// ([`unplaced_self_ask`]'s rule, #4196: nobody placed them, so nothing
-/// said in the room is theirs).
+/// closed with [`HITS_ROOM_NOT_ASKER_NOTE`], never told as theirs. With
+/// nobody placed (`person` none), no journal line is ever told and no
+/// search asked, with either switch (#4196, the Lead's fix on #9623): only
+/// the kept things, as [`kept_hits`] tells them.
 fn hits_with_journal(
     socket: &Path,
     person: Option<&str>,
@@ -10417,19 +10417,10 @@ fn hits_with_journal(
             "day_from":day_name(today - HITS_JOURNAL_DAYS + 1),"day_to":day_name(today),
             "limit":HITS_JOURNAL_ASKED,"max_bytes":HITS_JOURNAL_BYTES})
     };
-    // An unplaced asker about themself gets no room line (#4196).
-    // #4196 for the search too, with either switch: nobody placed and
-    // asking about themself, no room line. With the told switch, recall's
-    // rule ([`unplaced_self_ask`], a spoken turn with its words known:
-    // `asked_in` stands for it); with the week's alone, the kept list's
-    // ([`names_the_asker`], as [`kept_hits`]: a line naming nobody still
-    // gets the room's).
-    let unplaced_self = person.is_none()
-        && if told_on {
-            unplaced_self_ask(Some(0), || Some(heard.to_owned()))
-        } else {
-            names_the_asker(heard)
-        };
+    // Nobody placed, no journal line at all, with either switch (#4196;
+    // the Lead's fix on #9623): a verbatim line said in the room is never
+    // told to a voice nobody placed, whatever it asks. Its kept things stay
+    // as [`kept_hits`] tells them (the room's to a room or other ask).
     // The kept list first, the search after it in what is left of
     // [`HITS_WITHIN`]: the memory answers one client at a time, so a search
     // asked beside it could hold the kept list past its bound (the
@@ -10441,7 +10432,7 @@ fn hits_with_journal(
             .checked_sub(started.elapsed())
             .filter(|left| !left.is_zero())
     };
-    let journal = left().filter(|_| !unplaced_self).and_then(|left| {
+    let journal = left().filter(|_| person.is_some()).and_then(|left| {
         bounded_exchange_up_to(
             socket,
             &for_person(search.clone(), person),
@@ -29800,14 +29791,14 @@ mod tests {
         );
     }
 
-    /// #9390: the room's turn asks the room's journal and tells its lines
-    /// as said by someone here; a person's turn asks theirs alone. Never
-    /// another scope, so the journal reaches no further than the kept
-    /// things do. With no kept thing, the journal lines alone.
+    /// #9390: a person's turn asks their own journal alone, never another
+    /// scope, so the journal reaches no further than the kept things do.
+    /// The room's turn (nobody placed) asks no journal at all (#9623):
+    /// with no kept thing, nothing is told.
     #[test]
     fn the_journal_is_asked_in_the_hits_own_scope_and_never_wider() {
         const NOW: u64 = 1_792_000_000_000;
-        let (socket, served) = memory("hits-journal-scope", 4, |request| {
+        let (socket, served) = memory("hits-journal-scope", 3, |request| {
             match request["op"].as_str() {
                 Some("kept") => json!({"ok":true,"entries":[]}),
                 _ => json!({"ok":true,"entries":[
@@ -29816,22 +29807,17 @@ mod tests {
             }
         });
         let (room, _) = hits_with_journal(&socket, None, "the garden", NOW, None, &[], None);
-        assert_eq!(
-            room.unwrap().0,
-            format!(
-                "{HITS_NOTE}\n{HITS_JOURNAL_NOTE}\n- The garden needs water. (someone here said today, Wednesday 14 October)\n{HITS_ROOM_NOTE}"
-            )
-        );
+        assert_eq!(room, None);
         let (theirs, _) =
             hits_with_journal(&socket, Some("p-2"), "the garden", NOW, None, &[], None);
         assert!(theirs.unwrap().0.ends_with(HITS_OWN_NOTE));
         let asked = served.join().unwrap();
-        assert_eq!(asked.len(), 4);
+        assert_eq!(asked.len(), 3);
         let people: Vec<&Value> = asked.iter().map(|request| &request["person"]).collect();
         assert_eq!(
             people.iter().filter(|person| person.is_null()).count(),
-            2,
-            "the room's turn asks the room's kept list and journal only: {asked:?}"
+            1,
+            "the room's turn asks the room's kept list only: {asked:?}"
         );
         assert_eq!(
             people.iter().filter(|person| **person == "p-2").count(),
@@ -29883,13 +29869,14 @@ mod tests {
             }
         });
         let started = Instant::now();
-        let (note, journal) = hits_with_journal(&socket, None, "the garden", NOW, None, &[], None);
+        let (note, journal) =
+            hits_with_journal(&socket, Some("p-1"), "the garden", NOW, None, &[], None);
         let took = started.elapsed();
         assert!(took < Duration::from_millis(250), "{took:?}");
         assert_eq!(
             note.unwrap().0,
             format!(
-                "{HITS_NOTE}\n- The garden gate sticks. (said today, Wednesday 14 October)\n{HITS_ROOM_NOTE}"
+                "{HITS_NOTE}\n- The garden gate sticks. (said today, Wednesday 14 October)\n{HITS_OWN_NOTE}"
             )
         );
         assert_eq!(journal, HitsCount::default());
@@ -29959,13 +29946,14 @@ mod tests {
             answered
         });
         let started = Instant::now();
-        let (note, journal) = hits_with_journal(&socket, None, "the garden", NOW, None, &[], None);
+        let (note, journal) =
+            hits_with_journal(&socket, Some("p-1"), "the garden", NOW, None, &[], None);
         let took = started.elapsed();
         assert!(took < Duration::from_millis(250), "{took:?}");
         assert_eq!(
             note.map(|(note, _)| note),
             Some(format!(
-                "{HITS_NOTE}\n- The garden gate sticks. (said today, Wednesday 14 October)\n{HITS_ROOM_NOTE}"
+                "{HITS_NOTE}\n- The garden gate sticks. (said today, Wednesday 14 October)\n{HITS_OWN_NOTE}"
             ))
         );
         assert_eq!(journal, HitsCount::default());
@@ -30134,14 +30122,13 @@ mod tests {
     }
 
     /// #9390 F1, privacy: in the room's scope (nobody placed), an ask about
-    /// the asker themself tells no line and asks no search (#4196's rule,
-    /// [`unplaced_self_ask`]), while an ask about the room or someone else
-    /// still gets the room's lines (Leo's two-way rule: no new wrong recall
-    /// either way). A line naming health or money is never told.
+    /// the asker themself asks neither the kept list nor the search (#4196),
+    /// and an ask about the room asks no search either (#9623: nobody
+    /// placed is never told a verbatim line); with no kept thing, nothing.
     #[test]
     fn told_lines_keep_the_unplaced_self_gate_and_tell_nothing_private() {
         const NOW: u64 = 1_792_000_000_000;
-        let (socket, served) = memory("hits-told-unplaced", 2, |request| {
+        let (socket, served) = memory("hits-told-unplaced", 1, |request| {
             match request["op"].as_str() {
                 Some("kept") => json!({"ok":true,"entries":[]}),
                 _ => json!({"ok":true,"entries":[
@@ -30176,13 +30163,8 @@ mod tests {
         set_hits_told_for_test(false);
         assert_eq!(mine, None, "nothing said in the room told as theirs");
         assert_eq!(told, HitsCount::default());
-        assert_eq!(
-            room.unwrap().0,
-            format!(
-                "{HITS_NOTE}\n{HITS_TOLD_NOTE}\n- The team meeting is at four. (someone here said earlier on Wednesday 14 October)\n{HITS_ROOM_NOTE}"
-            )
-        );
-        assert_eq!(room_told.told, 1);
+        assert_eq!(room, None, "no room line to a voice nobody placed");
+        assert_eq!(room_told, HitsCount::default());
         let ops: Vec<String> = served
             .join()
             .unwrap()
@@ -30191,8 +30173,8 @@ mod tests {
             .collect();
         assert_eq!(
             ops,
-            ["kept", "search"],
-            "the self ask asks neither the kept list nor the search"
+            ["kept"],
+            "the self ask asks neither; the room ask the kept list alone"
         );
         let _ = std::fs::remove_file(&socket);
     }
@@ -30201,11 +30183,12 @@ mod tests {
     /// room's lines to an unplaced self-ask): with `LAMP_MEMORY_HITS_JOURNAL`,
     /// `LAMP_MEMORY_HITS_TOLD` or both, a turn nobody placed that asks about
     /// themself is told none of the room's kept things, journal or told lines,
-    /// and the store is not asked; an ask about the room still gets them.
+    /// and the store is not asked; an ask about the room still gets the
+    /// room's kept thing, but no journal line (#9623).
     #[test]
     fn an_unplaced_self_ask_gets_no_room_line_with_either_switch_or_both() {
         const NOW: u64 = 1_792_000_000_000;
-        let (socket, served) = memory("hits-unplaced-switches", 6, |request| {
+        let (socket, served) = memory("hits-unplaced-switches", 3, |request| {
             match request["op"].as_str() {
                 Some("kept") => json!({"ok":true,"entries":[
                     {"id":1,"at_unix_ms":NOW,"text":"The office spare key is in the drawer."}
@@ -30228,11 +30211,8 @@ mod tests {
             let (room, lines) = room;
             let room = room.unwrap().0;
             assert!(room.contains("in the drawer"), "{case}: {room}");
-            assert!(
-                room.contains("under my mat. (someone here said"),
-                "{case}: {room}"
-            );
-            assert_eq!(lines.unwrap().told, 1, "{case}");
+            assert!(!room.contains("under my mat"), "{case}: {room}");
+            assert_eq!(lines, Some(HitsCount::default()), "{case}");
         }
         let ops: Vec<String> = served
             .join()
@@ -30242,8 +30222,84 @@ mod tests {
             .collect();
         assert_eq!(
             ops,
-            ["kept", "search", "kept", "search", "kept", "search"],
-            "only the room's asks reach the store"
+            ["kept", "kept", "kept"],
+            "only the room's asks reach the store, and only its kept list"
+        );
+        let _ = std::fs::remove_file(&socket);
+    }
+
+    /// #9623 (seen on a lamp): a voice nobody placed asking about its own
+    /// week, its only capital a weekday or month, gets no journal line with
+    /// either switch or both, and neither does one naming someone else,
+    /// which is still told the room's kept thing as before. A placed person
+    /// still gets their own journal line.
+    #[test]
+    fn an_unplaced_asker_is_never_told_a_journal_line_with_either_switch() {
+        const NOW: u64 = 1_792_000_000_000;
+        let unplaced = [
+            "what's the pottery class on Tuesdays?",
+            "is the pottery class still on in March?",
+            "what time is Friday's pottery class?",
+            "what is Bram doing at the pottery class?",
+        ];
+        let (socket, served) = memory("hits-unplaced-journal", 18, |request| {
+            match (request["op"].as_str(), request["person"].as_str()) {
+                (Some("kept"), None) => json!({"ok":true,"entries":[
+                    {"id":1,"at_unix_ms":NOW,"text":"The pottery class moved to the annex."}
+                ]}),
+                (Some("kept"), Some(_)) => json!({"ok":true,"entries":[]}),
+                _ => json!({"ok":true,"entries":[
+                    {"id":5,"kind":"exchange","at_unix_ms":NOW,
+                        "heard":"The pottery class is on Tuesdays now.","said":"Noted."}
+                ]}),
+            }
+        });
+        for (journal, told) in [(true, false), (false, true), (true, true)] {
+            set_hits_journal_for_test(journal);
+            set_hits_told_for_test(told);
+            let asked: Vec<_> = unplaced
+                .iter()
+                .map(|heard| turn_hits_note(&socket, None, heard, NOW, None))
+                .collect();
+            let placed = hits_with_journal(
+                &socket,
+                Some("p-1"),
+                "when is my pottery class?",
+                NOW,
+                None,
+                &[],
+                None,
+            );
+            set_hits_journal_for_test(false);
+            set_hits_told_for_test(false);
+            let case = format!("journal {journal}, told {told}");
+            for (heard, (note, lines)) in unplaced.iter().zip(asked) {
+                let note = note.unwrap().0;
+                assert!(
+                    note.contains("moved to the annex"),
+                    "{case}, {heard}: {note}"
+                );
+                assert!(!note.contains("on Tuesdays now"), "{case}, {heard}: {note}");
+                assert_eq!(lines, Some(HitsCount::default()), "{case}, {heard}");
+            }
+            let (note, lines) = placed;
+            let note = note.unwrap().0;
+            assert!(
+                note.contains("The pottery class is on Tuesdays now."),
+                "{case}: {note}"
+            );
+            assert_eq!(lines.told, 1, "{case}");
+        }
+        let ops: Vec<String> = served
+            .join()
+            .unwrap()
+            .iter()
+            .map(|request| request["op"].as_str().unwrap_or("").to_owned())
+            .collect();
+        assert_eq!(
+            ops,
+            ["kept", "kept", "kept", "kept", "kept", "search"].repeat(3),
+            "a voice nobody placed asks no search"
         );
         let _ = std::fs::remove_file(&socket);
     }
