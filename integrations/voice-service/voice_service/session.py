@@ -42,6 +42,29 @@ def overlap(a: str, b: str) -> float:
     return len(sa & sb) / max(len(sa | sb), 1)
 
 
+TOOL_MARKERS = ("<tool_call", "<function=", "</tool_call")
+
+
+def cut_tool_markup(text: str) -> str:
+    """The text before any tool-call markup the model wrote as words."""
+    i = min((text.find(m) for m in TOOL_MARKERS if m in text), default=-1)
+    return text if i < 0 else text[:i].rstrip()
+
+
+def strip_tool_markup(buf: str) -> tuple[str, str, bool]:
+    """Streaming: (text safe to speak now, tail held back as a possible marker start, markup found)."""
+    cut = cut_tool_markup(buf)
+    if cut != buf:
+        return cut, "", True
+    keep = 0
+    for m in TOOL_MARKERS:
+        for n in range(min(len(m) - 1, len(buf)), 0, -1):
+            if buf.endswith(m[:n]):
+                keep = max(keep, n)
+                break
+    return buf[:len(buf) - keep], buf[len(buf) - keep:], False
+
+
 class Reply:
     _ids = 0
 
@@ -168,6 +191,8 @@ class Session:
         self.prefetch_facts = []
         self.prefetch_task = None
         self.prefetch_due = None
+        self.prefetch_done_t = None   # when the last prefetch search returned
+        self.prefetch_n = 0           # prefetch searches this session
         self.retrieved: list[str] = []       # facts seen this session (the remember job skips them)
         self.last_activity = time.monotonic()
         self.t_open = self.last_activity
@@ -301,6 +326,8 @@ class Session:
             try:
                 facts = await self.srv.memory.search(self.user_id, text, self.lang.code)
                 self.prefetch_text, self.prefetch_facts = text, facts
+                self.prefetch_done_t = time.monotonic()
+                self.prefetch_n += 1
             except Exception as e:
                 log.warning("[session %s] prefetch failed: %s", self.id, e)
 
@@ -732,6 +759,11 @@ class Session:
     async def _facts(self, r: Reply):
         if not self.srv.memory or r.kind != "answer" or not self.cfg.memory.prefetch:
             return []
+        # Prefetch timing, ms from the speech end (compare with marks.commit): negative = before it.
+        r.info["prefetch_searches"] = self.prefetch_n
+        r.info["prefetch_running"] = bool(self.prefetch_task and not self.prefetch_task.done())
+        if self.prefetch_done_t is not None and r.t0:
+            r.info["prefetch_done_ms"] = round((self.prefetch_done_t - r.t0) * 1000, 1)
         if self.prefetch_facts and overlap(self.prefetch_text, r.words) >= self.b.restart_overlap:
             r.info["memory"] = "prefetched"
             return self.prefetch_facts
@@ -806,7 +838,7 @@ class Session:
                 note = self.after_reply.pop(0)
                 self._speak_note(note)
 
-    async def _rounds(self, r: Reply, msgs: list, clause_q) -> tuple[bool, bool]:
+    async def _rounds(self, r: Reply, msgs: list, clause_q) -> tuple[bool, bool]:  # noqa: C901
         spoke = acted = False
         split = ClauseSplitter(self.b.first_clause_words)
         # max_rounds rounds may call tools; one more round after them must answer in words (tool_choice none,
@@ -814,6 +846,7 @@ class Session:
         for rnd in range(self.b.max_rounds + 1):
             final = rnd == self.b.max_rounds
             content, calls = [], {}
+            held, leaked = "", False      # tool-call markup in the text is never spoken
             r.mark("llm_request")
             async for kind, v in self.srv.llm.stream(msgs, tools=self.tools, max_tokens=self.cfg.llm.max_tokens,
                                                      temperature=self.cfg.llm.temperature,
@@ -822,7 +855,12 @@ class Session:
                     r.mark("llm_first_token")
                     r.has_text = True
                     content.append(v)
-                    for c in split.push(v):
+                    if leaked:
+                        continue
+                    say, held, leaked = strip_tool_markup(held + v)
+                    if leaked:
+                        r.info["tool_markup_dropped"] = True
+                    for c in split.push(say):
                         r.mark("first_clause")
                         await clause_q.put(c)
                         spoke = True
@@ -836,16 +874,18 @@ class Session:
                     r.info.setdefault("usage", []).append(
                         {k: v.get(k) for k in ("prompt_tokens", "completion_tokens")}
                         | {"cached": (v.get("prompt_tokens_details") or {}).get("cached_tokens")})
-            for c in split.flush():
+            for c in (split.push(held) if not leaked else []) + split.flush():
                 r.mark("first_clause")
                 await clause_q.put(c)
                 spoke = True
             text = "".join(content).strip()
+            if leaked:
+                text = cut_tool_markup(text)
             if final and calls:
                 r.info["final_round_tool_calls"] = len(calls)   # refused: this round must answer
                 calls = {}
             if not calls:
-                if not spoke and acted:
+                if not spoke and (acted or leaked):
                     # Tools ran but no words came: one fixed line, never silence.
                     text = languages.NO_ANSWER_LINE.get(self.lang.code, languages.NO_ANSWER_LINE["en"])
                     r.info["no_answer_line"] = True

@@ -126,6 +126,28 @@ class LoopTest(unittest.IsolatedAsyncioTestCase):
             self.assertGreater(audio, 0)
         await self.run_with([search, search, search, search, ""], body)
 
+    async def test_tool_markup_as_text_is_never_spoken(self):
+        search = [{"name": "memory_search", "arguments": {"query": "x"}}]
+        leak = "<tool_call>\n<function=memory_search>\n<parameter=query>\nRachel critic\n</parameter>\n</function>\n</tool_call>"
+        async def body(ws, srv):
+            await ws.send_str(json.dumps({"type": "input.text", "text": "what did Rachel see"}))
+            out, audio = await collect(ws)
+            texts = " ".join(m["text"] for m in out if m["type"] == "reply.text")
+            self.assertNotIn("<", texts)
+            self.assertNotIn("function", texts)
+            self.assertIn("couldn't find", texts)
+            self.assertGreater(audio, 0)
+        await self.run_with([search, search, search, search, leak], body)
+
+    async def test_words_before_tool_markup_are_kept(self):
+        async def body(ws, srv):
+            await ws.send_str(json.dumps({"type": "input.text", "text": "hello"}))
+            out, _ = await collect(ws)
+            texts = " ".join(m["text"] for m in out if m["type"] == "reply.text")
+            self.assertIn("Let me think.", texts)
+            self.assertNotIn("<", texts)
+        await self.run_with(["Let me think. <tool_call> <function=get_time> </tool_call>"], body)
+
     async def test_fire_and_forget_tool_is_acked(self):
         async def body(ws, srv):
             await ws.send_str(json.dumps({"type": "input.text", "text": "set a timer"}))
