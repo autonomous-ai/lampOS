@@ -55,4 +55,12 @@ mỗi ngưỡng là điểm từ 0.05 đến 1 hoặc `off`; mặc định
 định: trên bản ghi của chính lamp-dbda ngày 8/12, cả 4 lời gọi mở nhầm trong
 cuộc họp đều đến từ hai đường này.
 
+Kèm theo một phép đo thử, không mở lời gọi nào: với mỗi lần nghe tên từ 0.5
+trở lên mà không nằm trong câu nào giọng nói đã cắt, nhật ký có một dòng chỉ
+gồm số, cho biết âm đó "sáng" đến đâu (`bright_db`, `level_db`, `active`,
+`window_ms`, `path=no_line`). Chỉ giữ số, không giữ âm: mỗi khối 10 ms cho ba
+số (năng lượng, công suất 150 Hz đến 1 kHz, công suất 2 kHz đến 7 kHz) tính
+trên 32 ms mới nhất, giữ 3.2 s trong bộ nhớ, không gửi đi, không ghi lại, và
+xóa khi quyền riêng tư thay đổi hoặc âm của micrô bị ngắt quãng.
+
 Chi tiết: [danh mục tiếng Anh](../switches.md), [second-voice.md](../second-voice.md).

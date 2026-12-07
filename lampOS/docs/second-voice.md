@@ -10077,3 +10077,27 @@ and a word count) where it arrives, and the journal's line for a ruled line
 holds those and the score: `request N: name words: call path=line score=0.412
 line=greeting_lamp line_words=6 segment=none segment_words=0 after_ms=1840`.
 The row in [switches.md](switches.md) has the measurements.
+
+**A shadow measure for quiet calls** (`name_bright`, in the coordinator; no
+switch of its own, only with `LAMP_NAME_WORDS=on`; it opens nothing). A
+hearing in no line still opens no call at any score. For each such hearing
+at 0.5 or over the journal gets one line of numbers saying how bright its
+sound was, since a call said at the lamp keeps more of its sound above 2 kHz
+than speech from across a room does:
+
+`lamp-voice: a hearing of the name in no line: score 0.93 bright_db 7.8 level_db -41.6 active 61 window_ms 2992 (path=no_line)`
+
+It keeps numbers, never sound. Of each 10 ms block the coordinator hears,
+three numbers are worked out over the newest 512 samples (32 ms): the
+energy, the power from 150 Hz to 1 kHz, and the power from 2 kHz to 7 kHz.
+The last 320 frames of them (3.2 s) are held in memory, never sent and never
+written, and are emptied on a privacy change and on any break in the
+microphone's sound. The measure is over the 297 frames that end 0.2 s after
+the hearing's top step: the quietest 15% are the floor, frames more than 8
+dB over it are active, and `bright_db` is the high band's mean over its
+floor against the low band's, over the active frames. Under 12 active
+frames the line says `not measurable`; when lamp-name's steps came too late
+for the hearing's own frames it measures the newest and says `late_ms`. A
+hearing counts as in a line when a line the voice took holds any of its
+steps, from 0.3 s before the line's first sound to its end, and to 2.5 s
+after its first sound at the least.
