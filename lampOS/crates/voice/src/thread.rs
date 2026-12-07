@@ -2355,10 +2355,12 @@ impl Thread {
         let indexes: Vec<usize> = picks.iter().map(|&(index, _)| index).collect();
         let mut recent = self.recent_of(&indexes, true);
         // A line the lamp began, told only as one of its lines: the words
-        // said aloud, never its note (the fifth reader's HOLD on #9392).
+        // said aloud, never its note (the fifth reader's HOLD on #9392) nor
+        // the calls its turn ran, whose arguments say as much (Tests' P2).
         for (said, &(_, noted)) in recent.iter_mut().zip(picks.iter().rev()) {
             if !noted {
                 said.written = None;
+                said.calls.clear();
             }
         }
         recent
@@ -5239,6 +5241,37 @@ mod tests {
                 .recent_told_after_note(&a, at(180), REMEMBERED_FOR, EXCHANGES, None, both)
                 .is_empty()
         );
+    }
+
+    /// #9364, Tests' P2 on #9392: a line the lamp began, told to another
+    /// person as its words only, carries none of the calls its turn ran:
+    /// their arguments say what its note would. The one it is kept for
+    /// is told them.
+    #[test]
+    fn a_line_the_lamp_began_is_told_to_another_person_without_its_calls() {
+        let a = crate::remember::person_id("A");
+        let b = crate::remember::person_id("B");
+        let t0 = Instant::now();
+        let at = |seconds: u64| t0 + Duration::from_secs(seconds);
+        let both = RoomTold {
+            lines: true,
+            lamps: true,
+        };
+        let args = serde_json::json!({"text": "Call the clinic about the test results."});
+        let mut thread = Thread::new();
+        thread.written_for(1, "Call the clinic about the test results.", None);
+        thread.kept_for(1, &b);
+        thread.called(1, "reminder_read", &args);
+        thread.lamp_for(1, "Time for your call.", at(0), None);
+        let theirs =
+            thread.recent_told_after_note(&a, at(60), REMEMBERED_FOR, EXCHANGES, None, both);
+        assert_eq!(theirs.len(), 1, "A's turn: the words said");
+        assert_eq!(theirs[0].written, None);
+        assert!(theirs[0].calls.is_empty(), "A's turn: never its calls");
+        let bs = thread.recent_told_after_note(&b, at(60), REMEMBERED_FOR, EXCHANGES, None, both);
+        assert_eq!(bs.len(), 1);
+        assert_eq!(bs[0].calls.len(), 1, "B's turn: B's own call");
+        assert_eq!(bs[0].calls[0].args, args);
     }
 
     /// #9364, the fifth reader's HOLD on #9392 (P2): a line the lamp began
