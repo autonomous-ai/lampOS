@@ -2570,6 +2570,9 @@ struct Shared {
     /// Whether a line let out only as the conversation going on is surely
     /// someone else's ([`Engine::telling_someone_elses`], #7664).
     someone_elses: Option<Busy>,
+    /// Whether a line is an unnamed follow-up to words that asked nothing
+    /// ([`Engine::telling_unasked_follow_ups`]).
+    unasked_follow_up: Option<Busy>,
     /// With `LAMP_TASKS_NAMED_ASK=on`: whom a line's words ask by name
     /// ([`Engine::asking_by_name`]).
     named_ask: Option<NamedAsk>,
@@ -5969,6 +5972,7 @@ impl Engine {
                 after_news: None,
                 untied: None,
                 someone_elses: None,
+                unasked_follow_up: None,
                 named_ask: None,
                 read_back_asked: None,
                 skill_named: None,
@@ -8406,6 +8410,18 @@ impl Engine {
     pub fn telling_the_untied(mut self, untied: Busy) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.untied = Some(untied);
+        }
+        self
+    }
+
+    /// With `LAMP_SIMPLE_CALL`: whether a line was let out only as begun
+    /// within 20 s of the lamp's words, with no "Hey Lamp", while those
+    /// words asked nothing. Such a line is offered no app's tools, so a
+    /// stray "forty five minutes" changes no plan (the First builder on
+    /// #7570, 7 Dec). Before any turn only.
+    pub fn telling_unasked_follow_ups(mut self, unasked: Busy) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.unasked_follow_up = Some(unasked);
         }
         self
     }
@@ -14296,9 +14312,11 @@ async fn spoken(
         ))
         // An installed app's tools (`LAMP_APP_TOOLS`, #8406): their section,
         // on the owner's turn by the same gate, never while private, in the
-        // care hold or for a line let in only as the conversation going on;
-        // this also marks the request the tools are offered on. An app the
-        // line was told to as a phrase offers none on it (#8386).
+        // care hold or for a line let in only as the conversation going on
+        // or, with `LAMP_SIMPLE_CALL`, as an unnamed follow-up to words that
+        // asked nothing; this also marks the request the tools are offered
+        // on. An app the line was told to as a phrase offers none on it
+        // (#8386).
         .chain(crate::app_tools::notes_for(
             request,
             &text,
@@ -14312,7 +14330,11 @@ async fn spoken(
                 .conversation_alone
                 .as_ref()
                 .and_then(|note| note(request))
-                == Some(worker::CONVERSATION_ALONE),
+                == Some(worker::CONVERSATION_ALONE)
+                || shared
+                    .unasked_follow_up
+                    .as_ref()
+                    .is_some_and(|unasked| unasked(request)),
             scope
                 .as_ref()
                 .and_then(crate::memory_scope::ScopeLease::scope)

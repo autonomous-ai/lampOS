@@ -323,7 +323,15 @@ Eighth's part, beside app views piece 2.
   It is not offered, and a call is answered "not now: nothing was done", as
   `start_app` is. So is a call for a line
   let in only as the conversation going on, or while the lamp waits on an
-  answer (a read-back, a held forget, a skill's write).
+  answer (a read-back, a held forget, a skill's write). With
+  `LAMP_SIMPLE_CALL`, a line let in only because it began within 20 s of
+  the lamp's words, with no "Hey Lamp", is offered no app's tools unless
+  the lamp's newest words before it asked a question (`thread::lamp_asked`,
+  or by its end): "Forty five minutes." answers "How long should each
+  workout be?" and may set the plan, but said after "Your plan is set." it
+  changes nothing (the First builder on #7570, 7 Dec). The journal says
+  `request N: no app's tools offered: begun within 20 s of the lamp's
+  words, which asked nothing, with no "Hey Lamp" (LAMP_APP_TOOLS)`.
 - **Grants bound what a tool may do.** A call carries only the tool's name
   and its checked arguments: no audio, no transcript, no person's name or
   memory. Whatever the app does for it, it does with its own ops on its own
