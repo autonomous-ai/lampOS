@@ -8357,7 +8357,8 @@ mod tests {
             .prefix("qa")
             .tempdir_in("/tmp")
             .unwrap();
-        // No local time: the lamp's quiet hours, as at 00:12.
+        // No local time with a quiet window set: quiet, as at 00:12 (quiet
+        // hours are off unless set, Queue #9075, 4 Dec).
         let mut room = LampRoom {
             skill: "btc-price".into(),
             say: dir.path().join("say.sock"),
@@ -8366,7 +8367,7 @@ mod tests {
             known_file: None,
             owner: None,
             local_time: None,
-            quiet: None,
+            quiet: Some((22 * 60, 7 * 60)),
             quiet_lifted: None,
         };
         assert!(room.seen().quiet);
@@ -8775,8 +8776,13 @@ mod tests {
             quiet: None,
             quiet_lifted: None,
         };
-        // No local time is quiet; a told answer its owner asked for by voice
-        // lifts it until its lift's end, and no longer (#7180).
+        // No local time and no quiet hours set: not quiet (quiet hours are
+        // the owner's setting, off unless set, Queue #9075, 4 Dec).
+        assert!(!room.seen().quiet);
+        // No local time with the skill's own window set is quiet; a told
+        // answer its owner asked for by voice lifts it until its lift's end,
+        // and no longer (#7180).
+        room.quiet = Some((22 * 60, 7 * 60));
         assert!(room.seen().quiet);
         room.quiet_lifted = Some(unix_ms() + 60_000);
         assert!(!room.seen().quiet);
