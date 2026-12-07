@@ -7,7 +7,8 @@
     "model": "qwen/qwen4-35b-a3b"
   },
   "memory": {
-    "kind": "mem0"
+    "kind": "mem0",
+    "prefetch": true
   },
   "relay": {
     "tts_mode": "http"
