@@ -9,7 +9,7 @@
 use lamp_bus::{Bus, Publisher, Subscriber};
 use lamp_msgs::{Activity, RoomActivity, RoomSound, StoodUp, SuddenSound, Voice, VoiceState};
 use std::{
-    io,
+    io::{self, Write},
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -125,7 +125,10 @@ pub struct Senses {
     spoke_us: Option<u64>,
     level_said_us: Option<u64>,
     activity_said_us: Option<u64>,
-    clap: bool,
+    /// Claps not yet heard, and whether the last tenth was one.
+    claps: usize,
+    clapped: bool,
+    real_voice: bool,
 }
 
 impl Senses {
@@ -151,8 +154,17 @@ impl Senses {
             spoke_us: None,
             level_said_us: None,
             activity_said_us: None,
-            clap: false,
+            claps: 0,
+            clapped: false,
+            real_voice: false,
         })
+    }
+
+    /// Beside the real voice, whose microphone is real: no `ears/level` is made up. A clap by hand
+    /// is still told on `ears/sudden`.
+    pub fn beside_real_voice(mut self) -> Senses {
+        self.real_voice = true;
+        self
     }
 
     /// One tick, several a tenth of a second: `count` is how many are in view.
@@ -166,9 +178,7 @@ impl Senses {
                 self.speaking = speaking;
             }
         }
-        if take(&self.dir.join("clap")) {
-            self.clap = true;
-        }
+        self.claps += claps_taken(&self.dir);
         let due = |said: Option<u64>, every: Duration| {
             said.is_none_or(|at| now_us.saturating_sub(at) >= every.as_micros() as u64)
         };
@@ -177,14 +187,19 @@ impl Senses {
                 || self
                     .spoke_us
                     .is_some_and(|at| now_us.saturating_sub(at) < OWN_VOICE_TAIL_US);
-            let level = RoomSound {
-                level_db: if self.clap { CLAP_DB } else { QUIET_DB },
-                floor_db: Some(QUIET_DB),
-                own_voice,
-            };
-            self.level.publish_json(now_us, &level)?;
-            if self.clap {
-                self.clap = false;
+            // A quiet tenth between two claps, or they are one longer sound.
+            let clap = self.claps > 0 && !self.clapped;
+            self.clapped = clap;
+            if !self.real_voice {
+                let level = RoomSound {
+                    level_db: if clap { CLAP_DB } else { QUIET_DB },
+                    floor_db: Some(QUIET_DB),
+                    own_voice,
+                };
+                self.level.publish_json(now_us, &level)?;
+            }
+            if clap {
+                self.claps -= 1;
                 let sudden = SuddenSound {
                     peak_db: CLAP_DB,
                     floor_db: QUIET_DB,
@@ -225,15 +240,31 @@ impl Senses {
     }
 }
 
+/// `lamp-sim clap DIR`: one more clap for the running lamp, a line each, so that two given before it
+/// looks are two.
+pub fn clap(dir: &Path) -> io::Result<()> {
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir.join("clap"))?;
+    file.write_all(b"clap\n")
+}
+
+/// The claps given since the last look, ten at most. Moved aside before it is read: a clap given
+/// meanwhile starts a new file.
+fn claps_taken(dir: &Path) -> usize {
+    let aside = dir.join("clap.taking");
+    if std::fs::rename(dir.join("clap"), &aside).is_err() {
+        return 0;
+    }
+    taken(&aside).map_or(0, |text| text.lines().count().min(10))
+}
+
 /// The file's text, and the file removed; none if there is none.
 fn taken(path: &Path) -> Option<String> {
     let text = std::fs::read_to_string(path).ok()?;
     let _ = std::fs::remove_file(path);
     Some(text)
-}
-
-fn take(path: &Path) -> bool {
-    taken(path).is_some()
 }
 
 #[cfg(test)]
@@ -379,6 +410,57 @@ mod tests {
             "its tail, under half a second"
         );
         assert!(!level(&mut senses, 1_000).own_voice);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A bus, a lamp folder and the senses on them, with the ears' two topics heard.
+    fn ears(tag: &str) -> (PathBuf, PathBuf, Senses, Subscriber, Subscriber, u64) {
+        let root = crate::test_root().join(format!("lsm-ears-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let dir = root.join("lamp");
+        std::fs::create_dir_all(&dir).unwrap();
+        let bus = Bus::new(root.join("bus")).unwrap();
+        let now = lamp_ipc::monotonic_us();
+        let senses = Senses::on(&bus, &dir, now).unwrap();
+        let levels = bus
+            .subscribe_typed(RoomSound::TOPIC, "test", RoomSound::TYPE)
+            .unwrap();
+        let sudden = bus
+            .subscribe_typed(SuddenSound::TOPIC, "test", SuddenSound::TYPE)
+            .unwrap();
+        (root, dir, senses, levels, sudden, now)
+    }
+
+    #[test]
+    fn two_claps_before_one_look_are_two_sounds_with_quiet_between() {
+        let (root, dir, mut senses, mut levels, mut sudden, now) = ears("pair");
+        clap(&dir).unwrap();
+        clap(&dir).unwrap();
+        let mut heard = Vec::new();
+        for tenth in 0..5 {
+            senses.step(now + tenth * 100_000, 0).unwrap();
+            heard.push(next::<RoomSound>(&mut levels).unwrap().level_db);
+        }
+        assert_eq!(heard, [CLAP_DB, QUIET_DB, CLAP_DB, QUIET_DB, QUIET_DB]);
+        for _ in 0..2 {
+            assert!(next::<SuddenSound>(&mut sudden).is_some());
+        }
+        assert!(next::<SuddenSound>(&mut sudden).is_none());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn beside_the_real_voice_no_level_is_made_up_and_a_clap_is_still_told() {
+        let (root, dir, senses, mut levels, mut sudden, now) = ears("real");
+        let mut senses = senses.beside_real_voice();
+        senses.step(now, 0).unwrap();
+        clap(&dir).unwrap();
+        senses.step(now + 100_000, 0).unwrap();
+        assert!(next::<SuddenSound>(&mut sudden).is_some(), "by hand");
+        assert!(
+            next::<RoomSound>(&mut levels).is_none(),
+            "the microphone's to say"
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 }
