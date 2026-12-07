@@ -4,7 +4,7 @@
 //! kept for a viewer. No SPI, no timing of a real WS2812 chain.
 use lamp_bus::{Bus, Publisher, Subscriber};
 use lamp_msgs::{
-    Light, LightPattern, LightRequest, MarkKind, PatternKind, RingMark, RingMarkDrawn,
+    Light, LightPattern, LightRequest, MarkKind, PatternKind, Priority, RingMark, RingMarkDrawn,
 };
 use serde_json::{Value, json};
 use std::{io, time::Duration};
@@ -30,6 +30,17 @@ struct Held {
     /// cycles count from here, and a renewal of the same light keeps it
     /// (`lamp-voice`'s ring does the same, ring_light.rs: "a renewal keeps that").
     since_us: u64,
+    /// When this asker's claim began, on the monotonic clock: kept while the same asker renews it without a gap.
+    began_us: u64,
+    /// Sent before a person's light read in the same look: it gives way as if it had come first.
+    before_person: bool,
+}
+
+/// A claim below a person's own gives way to the person's light asked after the claim began (or read in the same look, sent before it); its
+/// asker's renewals do not bring it back, its next claim after it lapsed does (lamp-voice `ring_requests.rs` `given_way`).
+fn given_way(held: &Held, person_at_us: Option<u64>) -> bool {
+    held.request.claim.priority < Priority::Person
+        && (held.before_person || person_at_us.is_some_and(|at| held.began_us < at))
 }
 
 pub struct Ring {
@@ -37,6 +48,8 @@ pub struct Ring {
     /// The person's own light (`light/command`, the executive's: "make the light blue"): lasting, the ring rests in it when no claim holds.
     commands: Subscriber,
     person: Option<Light>,
+    /// When the person last asked for their own light, on the monotonic clock.
+    person_at_us: Option<u64>,
     marks: Subscriber,
     drawn: Publisher,
     state: Publisher,
@@ -62,6 +75,7 @@ impl Ring {
             requests: bus.subscribe_typed(LightRequest::TOPIC, SOURCE, LightRequest::TYPE)?,
             commands: bus.subscribe_typed(Light::TOPICS[0], SOURCE, Light::TYPE)?,
             person: None,
+            person_at_us: None,
             marks: bus.subscribe_typed(RingMark::TOPIC, SOURCE, RingMark::TYPE)?,
             drawn: bus.publisher_declared("light/drawn", &Light::declaration(), SOURCE)?,
             state: bus.publisher_declared(Light::TOPICS[1], &Light::declaration(), SOURCE)?,
@@ -86,18 +100,25 @@ impl Ring {
     /// One look: take what came, draw, say it. Never waits long.
     pub fn step(&mut self, clock_id: &str) -> io::Result<()> {
         let now = lamp_ipc::monotonic_us();
+        // The newest wall-clock stamp of a person's light read in this look: a request sent at or before it is the older wish.
+        let mut person_in_look: Option<u64> = None;
         while let Some(message) = self.commands.recv(Duration::from_millis(1))? {
             if let Ok(light) = message.parse::<Light>() {
                 self.person = Some(light);
+                self.person_at_us = Some(now);
+                let at = message.header.at_unix_ms;
+                person_in_look = Some(person_in_look.map_or(at, |newest| newest.max(at)));
             }
         }
         while let Some(message) = self.requests.recv(Duration::from_millis(2))? {
             let Ok(request) = message.parse::<LightRequest>() else {
                 continue;
             };
-            // The higher claim holds; an equal or higher one replaces it.
+            // The higher claim holds; an equal or higher one replaces it. A claim that has given way to the person holds nothing.
+            let person_at_us = self.person_at_us;
             let beats = self.held.as_ref().is_none_or(|held| {
                 held.request.claim.until_us <= now
+                    || given_way(held, person_at_us)
                     || request.claim.priority >= held.request.claim.priority
             });
             if beats && request.claim.clock_id == clock_id {
@@ -114,7 +135,24 @@ impl Ring {
                     }
                     _ => now,
                 };
-                self.held = Some(Held { request, since_us });
+                // The same asker renewing a claim that still holds keeps when it began and its place before the person.
+                let before_person_now =
+                    person_in_look.is_some_and(|at| message.header.at_unix_ms <= at);
+                let (began_us, before_person) = match &self.held {
+                    Some(held)
+                        if held.request.claim.until_us > now
+                            && held.request.claim.source == request.claim.source =>
+                    {
+                        (held.began_us, held.before_person)
+                    }
+                    _ => (now, before_person_now),
+                };
+                self.held = Some(Held {
+                    request,
+                    since_us,
+                    began_us,
+                    before_person,
+                });
             }
         }
         if self
@@ -124,21 +162,20 @@ impl Ring {
         {
             self.held = None;
         }
-        let light = self
-            .held
-            .as_ref()
+        // The claim shown: the held one unless it has given way to the person's light.
+        let person_at_us = self.person_at_us;
+        let shown = self.held.as_ref().filter(|h| !given_way(h, person_at_us));
+        let light = shown
             .map(|h| h.request.light.clone())
             .or_else(|| self.person.clone())
             .unwrap_or_else(rest);
         // The pattern moves a light the asker did not draw pixel by pixel
         // (its `pixels` are "at rest, without a pattern": arbitration.rs).
-        self.pattern = self
-            .held
-            .as_ref()
+        self.pattern = shown
             .and_then(|h| h.request.pixels.is_none().then_some(h.request.pattern))
             .flatten()
             .filter(|_| light.on);
-        self.pixels = match (self.held.as_ref(), self.pattern) {
+        self.pixels = match (shown, self.pattern) {
             (Some(held), Some(pattern)) => {
                 moving(&light, pattern, now.saturating_sub(held.since_us))
             }
@@ -504,6 +541,109 @@ mod tests {
         ring.step(&clock).unwrap();
         assert!(ring.view().get("pattern").is_none());
         assert_eq!(bright(ring.pixels[0]), 0, "the light is off again");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// A ring with the person's own light on its bus too (`light/command`, the executive's).
+    fn with_person(
+        name: &str,
+    ) -> (
+        Ring,
+        lamp_bus::Publisher,
+        lamp_bus::Publisher,
+        String,
+        std::path::PathBuf,
+    ) {
+        let (ring, asker, clock, root) = asked(name);
+        let bus = Bus::new(&root).unwrap();
+        let person = bus
+            .publisher_declared(Light::TOPICS[0], &Light::declaration(), "actions")
+            .unwrap();
+        (ring, asker, person, clock, root)
+    }
+
+    fn claim_of(source: &str, colour: &str, until_ms: u64, clock: &str) -> LightRequest {
+        let mut asked = request(light(colour, 3), None, until_ms, clock);
+        asked.claim.source = source.to_owned();
+        asked
+    }
+
+    fn colour_shown(ring: &Ring) -> String {
+        ring.view()["colour"].as_str().unwrap().to_owned()
+    }
+
+    fn pause() {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+
+    #[test]
+    fn a_person_s_newer_light_is_shown_over_an_older_skill_claim_and_its_renewals() {
+        let (mut ring, mut asker, mut person, clock, root) = with_person("person-newer");
+        asker
+            .publish_json(1, &claim_of("skill:glow", "red", 5_000, &clock))
+            .unwrap();
+        ring.step(&clock).unwrap();
+        assert_eq!(colour_shown(&ring), "red", "the claim holds the ring");
+        pause();
+        person.publish_json(2, &light("blue", 3)).unwrap();
+        ring.step(&clock).unwrap();
+        assert_eq!(
+            colour_shown(&ring),
+            "blue",
+            "the person's newer request wins over the older claim"
+        );
+        // The old claim renewed after the command stays given way, however often.
+        for k in 0..3 {
+            pause();
+            asker
+                .publish_json(3 + k, &claim_of("skill:glow", "red", 5_000, &clock))
+                .unwrap();
+            ring.step(&clock).unwrap();
+            assert_eq!(colour_shown(&ring), "blue", "renewal {k}");
+        }
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_claim_queued_before_the_person_s_light_and_read_in_the_same_step_gives_way() {
+        let (mut ring, mut asker, mut person, clock, root) = with_person("person-same-step");
+        asker
+            .publish_json(1, &claim_of("skill:glow", "red", 5_000, &clock))
+            .unwrap();
+        person.publish_json(2, &light("blue", 3)).unwrap();
+        ring.step(&clock).unwrap();
+        assert_eq!(colour_shown(&ring), "blue");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_new_claim_after_the_person_s_light_is_shown_and_the_person_s_light_returns_when_it_ends() {
+        let (mut ring, mut asker, mut person, clock, root) = with_person("person-later");
+        asker
+            .publish_json(1, &claim_of("skill:glow", "red", 5_000, &clock))
+            .unwrap();
+        ring.step(&clock).unwrap();
+        pause();
+        person.publish_json(2, &light("blue", 3)).unwrap();
+        ring.step(&clock).unwrap();
+        assert_eq!(colour_shown(&ring), "blue");
+        // Another asker's claim, genuinely later: shown over the person's light.
+        std::thread::sleep(Duration::from_millis(20));
+        asker
+            .publish_json(3, &claim_of("skill:other", "green", 150, &clock))
+            .unwrap();
+        ring.step(&clock).unwrap();
+        assert_eq!(colour_shown(&ring), "green");
+        // It ends: the person's light is back, not the old red.
+        std::thread::sleep(Duration::from_millis(250));
+        ring.step(&clock).unwrap();
+        assert_eq!(colour_shown(&ring), "blue");
+        // The first asker's next claim, after its own lapsed, is new and is heard.
+        asker
+            .publish_json(4, &claim_of("skill:glow", "red", 5_000, &clock))
+            .unwrap();
+        ring.step(&clock).unwrap();
+        assert_eq!(colour_shown(&ring), "red");
         let _ = std::fs::remove_dir_all(root);
     }
 }
