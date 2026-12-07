@@ -421,6 +421,8 @@ fn simple_call_a_computers_turn_and_a_tap_are_calls() {
 /// #9641: the product's second route takes the head's taps from the bus
 /// (`--head-touch`, [`Heeding::hearing_taps`]), as the Live worker does: a
 /// line begun 1 s after a tap is let in; one begun 3 s after it is held.
+/// A tap during a line's sound calls that line; one after its end does
+/// not, and is kept for the line after it.
 #[test]
 fn simple_call_a_head_tap_from_the_bus_calls_the_line_after_it() {
     use lamp_msgs::{TouchEvent, TouchGesture, TouchIntent};
@@ -435,6 +437,10 @@ fn simple_call_a_head_tap_from_the_bus_calls_the_line_after_it() {
     soon.hearing_taps(&root);
     let mut late = heeding(true, None);
     late.hearing_taps(&root);
+    let mut during = heeding(true, None);
+    during.hearing_taps(&root);
+    let mut after = heeding(true, None);
+    after.hearing_taps(&root);
     let mut says = bus
         .publisher_declared(TouchEvent::TOPIC, &TouchEvent::declaration(), "controls")
         .unwrap();
@@ -459,27 +465,30 @@ fn simple_call_a_head_tap_from_the_bus_calls_the_line_after_it() {
             .is_some_and(|taps| taps.lock().unwrap().contains(&released))
     };
     let since = Instant::now();
-    while !(taken(&soon) && taken(&late)) {
+    while ![&soon, &late, &during, &after].into_iter().all(taken) {
         assert!(
             since.elapsed() < Duration::from_secs(1),
             "the tap was not taken"
         );
         std::thread::sleep(Duration::from_millis(5));
     }
-    let line = |heeding: &mut Heeding, began: u64| {
+    let line = |heeding: &mut Heeding, request: u64, began: u64| {
         judged(
             heeding,
-            10,
+            request,
             began,
             "What time is it?",
             signs(None, Room::Unknown, vec![]),
         )
     };
-    assert_eq!(line(&mut soon, released + S), None);
-    assert_eq!(
-        line(&mut late, released + 3 * S),
-        Some(crate::second_provider::SIMPLE_HELD)
-    );
+    let held = Some(crate::second_provider::SIMPLE_HELD);
+    assert_eq!(line(&mut soon, 10, released + S), None);
+    assert_eq!(line(&mut late, 10, released + 3 * S), held);
+    // Said from 1 s before the tap for 2.2 s: the tap is in its sound.
+    assert_eq!(line(&mut during, 10, released - S), None);
+    // Ended 0.8 s before the tap: not this line's, but the next one's.
+    assert_eq!(line(&mut after, 10, released - 3 * S), held);
+    assert_eq!(line(&mut after, 11, released + S), None);
     std::fs::remove_dir_all(root).unwrap();
 }
 
