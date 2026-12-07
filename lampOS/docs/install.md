@@ -3309,7 +3309,9 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      (`CODEX_HOME`, `CLAUDE_CONFIG_DIR`). The wrappers `/usr/local/bin/codex`
      and `/usr/local/bin/claude` (root's, 0755, written last, so Harness
      finds an agent by `command -v` only once it is whole; a failed try
-     takes it out).
+     takes it out). One there that is not this installer's text byte for
+     byte (Harness's own, the agent namespace's) is never written over: the
+     install fails `foreign_wrapper` before anything runs.
    - **Model route:** lamp-cloud's forwarder,
      `http://127.0.0.1:7741/v1/deepseek`. Each wrapper reads the forwarder's
      local token (`/var/lib/lampos-cloud/hermes-token`) and gives it only in

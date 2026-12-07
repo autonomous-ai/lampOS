@@ -926,7 +926,7 @@ Harness says anything else of is `off`; lamp-cloud answers a tap for a
 (`update::TAP_ONLY`), as for an engine the lamp does not have. Each
 is installed only on a tap: with no tap a missing one stays
 `not_installed`, a failed one `failed`, and no round tries again. Their
-own codes (`pin_mismatch`, `no_user`, `no_node`, `installer`, `version`,
+own codes (`foreign_wrapper`, `pin_mismatch`, `no_user`, `no_node`, `installer`, `version`,
 `entry`, `not_started`) are `failed`; `no_memory`, `no_space`,
 `interrupted` and `privacy_lost` are said as they are.
 

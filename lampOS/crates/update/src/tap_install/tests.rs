@@ -622,7 +622,7 @@ fn the_switch_off_never_takes_out_a_wrapper_it_did_not_write() {
     lamp.node(false);
     round(&lamp, engine, true, &mut systemd);
     let said = one_shot(&lamp, engine, PLENTY, Some("pinned")).0.unwrap();
-    assert_eq!(said.error.as_deref(), Some("no_node"));
+    assert_eq!(said.error.as_deref(), Some("foreign_wrapper"));
     assert_eq!(
         fs::read_to_string(lamp.at(engine.wrapper)).unwrap(),
         foreign
@@ -660,4 +660,31 @@ fn a_link_planted_in_the_agents_folder_is_never_followed() {
     assert_eq!(fs::read_to_string(&target).unwrap(), "root's own\n");
     assert!(fs::symlink_metadata(&manifest).unwrap().is_file());
     assert_eq!(fs::read_to_string(&manifest).unwrap(), engine.manifest);
+}
+
+/// RL's P3 on #9671: with the switch on, a tap never writes over a wrapper
+/// this installer did not write (Harness's own, the agent namespace's):
+/// the install fails `foreign_wrapper` before anything runs, the file
+/// byte for byte as it was.
+#[test]
+fn a_tap_never_writes_over_a_foreign_wrapper() {
+    for engine in ENGINES {
+        let lamp = Lamp::new();
+        let foreign = format!("#!/bin/sh\n# Harness's own {}\n", engine.name);
+        fs::write(lamp.at(engine.wrapper), &foreign).unwrap();
+        round(&lamp, engine, true, &mut Fake::default());
+        let (said, ran) = one_shot(&lamp, engine, PLENTY, Some("pinned"));
+        let said = said.unwrap();
+        assert_eq!(
+            (said.install.as_str(), said.error.as_deref()),
+            ("failed", Some("foreign_wrapper"))
+        );
+        assert!(said.check());
+        assert!(ran.is_empty(), "{ran:?}");
+        assert_eq!(
+            fs::read_to_string(lamp.at(engine.wrapper)).unwrap(),
+            foreign
+        );
+        assert!(!lamp.at(engine.place).exists());
+    }
 }
