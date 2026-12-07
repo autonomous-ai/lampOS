@@ -812,7 +812,7 @@ fn a_zone_is_written_as_setup_writes_it_and_only_a_new_one_restarts_schedule() {
 fn a_language_is_written_and_only_a_new_one_restarts_the_voice() {
     let root = Root::new();
     let config = root.config();
-    for code in ["vi", "ja", "zh", "ko", "fr", "en"] {
+    for code in ["vi", "ja", "zh", "ko", "fr", "da", "en"] {
         let (reply, done) = answer(&json!({"language": code}).to_string(), &config, true);
         assert_eq!(reply, json!({"done": {"language": code}}));
         let done = done.unwrap();
@@ -838,7 +838,7 @@ fn a_language_is_written_and_only_a_new_one_restarts_the_voice() {
         let (reply, done) = answer(&json!({ "language": bad }).to_string(), &config, true);
         assert_eq!(
             reply,
-            json!({"refused": "language must be one of en, vi, ja, zh, ko, fr"}),
+            json!({"refused": "language must be one of en, vi, ja, zh, ko, fr, da"}),
             "{bad}"
         );
         assert!(done.is_none());

@@ -395,6 +395,9 @@ fn store_sentence(language: Option<Language>) -> &'static str {
         Some(Language::French) => {
             "Merci de votre patience. Il y a plein de compétences dans le Store, dans l'app. À vous maintenant : dites « Hey Lamp » et demandez-moi ce que vous voulez. Parlez-moi souvent : plus on discute, mieux je vous connais. Amusez-vous bien !"
         }
+        Some(Language::Danish) => {
+            "Tak for din tålmodighed. Der er masser af færdigheder i Store, i appen. Nu er det din tur: sig »Hey Lamp«, og spørg mig om hvad som helst. Snak tit med mig, jo mere vi snakker, jo bedre lærer jeg dig at kende. God fornøjelse!"
+        }
     }
 }
 
@@ -423,6 +426,8 @@ pub(super) fn all_set(language: Language, name: Option<&str>) -> String {
         (Language::Korean, Some(name)) => format!("{name}님, 다 됐어요! "),
         (Language::French, None) => "C'est prêt ! ".into(),
         (Language::French, Some(name)) => format!("C'est prêt, {name} ! "),
+        (Language::Danish, None) => "Så er alt klar! ".into(),
+        (Language::Danish, Some(name)) => format!("Så er alt klar, {name}! "),
     }
 }
 
@@ -477,6 +482,14 @@ fn step_name(step: Step, language: Option<Language>) -> &'static str {
             "Appeler Lamp",
             "Essayer une compétence",
             "Créer une compétence",
+        ],
+        Some(Language::Danish) => [
+            "Hvor du sidder",
+            "Hvem du er",
+            "Berøring",
+            "Kald på Lamp",
+            "Prøv en færdighed",
+            "Lav en færdighed",
         ],
     };
     match step {
@@ -541,6 +554,14 @@ fn step_ask(step: Step, language: Option<Language>) -> &'static str {
             "dites « Hey Lamp » quand j'ai fini de parler.",
             "dites « passe au bleu ».",
             "dites « rappelle-moi de boire de l'eau toutes les 30 minutes ».",
+        ],
+        Some(Language::Danish) => [
+            "sæt dig, hvor du plejer at sidde, og kig på mig.",
+            "fortæl mig, hvad jeg skal kalde dig.",
+            "ae mit hoved.",
+            "sig »Hey Lamp«, når jeg er færdig med at tale.",
+            "sig »bliv blå«.",
+            "sig »mind mig om at drikke vand hver 30. minut«.",
         ],
     };
     match step {
@@ -888,6 +909,7 @@ pub(crate) fn state_lines(
         Some(Language::Chinese) => format!("现在是{name}：{ask}"),
         Some(Language::Korean) => format!("지금은 {name}: {ask}"),
         Some(Language::French) => format!("Pour l'instant, {name} : {ask}"),
+        Some(Language::Danish) => format!("Lige nu, {name}: {ask}"),
     };
     let how_many = which.clone();
     let done = which.clone();
@@ -1173,6 +1195,16 @@ pub(crate) fn talk_lines(step: Step, left: usize, language: Option<Language>) ->
             "Recommencer la configuration depuis le début ? Dites simplement oui.".to_owned(),
             "D'accord, on recommence depuis le début.".to_owned(),
             "Super, on continue.".to_owned(),
+        ),
+        Some(Language::Danish) => (
+            format!("Lige nu kun det her: {ask}"),
+            format!("Det her trin er nødvendigt. Lad os prøve en gang til. {ask}"),
+            "Skal vi sætte opsætningen på pause? Sig bare ja.".to_owned(),
+            "Okay, sat på pause. Sig »Hey Lamp, fortsæt«, når du er klar.".to_owned(),
+            format!("Godt, så fortsætter vi. {ask}"),
+            "Skal vi starte opsætningen forfra? Sig bare ja.".to_owned(),
+            "Okay, så starter vi forfra.".to_owned(),
+            "Godt, så fortsætter vi.".to_owned(),
         ),
     };
     let own = |words: String| super::said_as_is(&words).unwrap_or_default();
@@ -1536,6 +1568,7 @@ pub(crate) fn carry_on_offer(step: Step, language: Option<Language>) -> String {
         Some(Language::Chinese) => format!("我们继续吗？刚才到了{name}。"),
         Some(Language::Korean) => format!("계속할까요? {name}까지 했어요."),
         Some(Language::French) => format!("On continue ? On en était à {name}."),
+        Some(Language::Danish) => format!("Skal vi fortsætte? Vi var nået til {name}."),
     };
     format!("(Say only this, nothing before or after it: \"{line}\")")
 }

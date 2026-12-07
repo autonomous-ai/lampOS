@@ -2483,6 +2483,8 @@ mod tests {
             // French (#8381): English's default voice on flash, until a
             // French speaker picks one.
             ("fr", "Rachel", "eleven_flash_v2_5"),
+            // Danish (#9703): the same, until a Danish speaker picks one.
+            ("da", "Rachel", "eleven_flash_v2_5"),
         ] {
             fs::write(&file, format!("{code}\n")).unwrap();
             let spoken = route().with_environment(product).unwrap();

@@ -212,7 +212,7 @@ fn a_language_takes_the_update_lock_before_it_is_written() {
     );
     assert_eq!(
         reply,
-        json!({"refused": "language must be one of en, vi, ja, zh, ko, fr"})
+        json!({"refused": "language must be one of en, vi, ja, zh, ko, fr, da"})
     );
     assert!(lock.is_none());
     assert_eq!(fs::read_to_string(&config.language).unwrap(), "ja\n");

@@ -94,6 +94,7 @@ pub fn language_rule(code: &str) -> Option<&'static str> {
         "zh" => Some("Always speak Mandarin Chinese, in simplified characters"),
         "ko" => Some("Always speak Korean"),
         "fr" => Some("Always speak French"),
+        "da" => Some("Always speak Danish"),
         _ => None,
     }
 }
@@ -186,6 +187,7 @@ mod tests {
             ),
             ("ko", "Always speak Korean"),
             ("fr", "Always speak French"),
+            ("da", "Always speak Danish"),
         ] {
             assert_eq!(language_rule(code), Some(rule));
             let instruction =
@@ -199,8 +201,9 @@ mod tests {
             if code != "en" {
                 assert!(!instruction.contains(ENGLISH_RULE));
             }
-            // The French live-clock instructions belong only to Voice.
+            // The French and Danish live-clock instructions belong only to Voice.
             assert!(!instruction.contains("24-hour clock"));
+            assert!(!instruction.contains("halv fire"));
         }
     }
 
