@@ -16,8 +16,8 @@ The guide is [lampOS/dev](../../dev/README.md); the virtual lamp is `lm sim`.
   lamp's own senses.
 - `compare.py` is the match rule: the same actions in order, poses within 3 degrees, the same fixed
   words, gaps within max(0.5 s, 20 %), the same exit, joints and light at the end.
-- `programs.py` lists the rows: Part 3's lessons and Part 1's CLI pages (not their `lm find` and `lm mirror`
-  lines). Part 4's programs are not in yet.
+- `programs.py` lists the 28 rows: Part 3's lessons, Part 1's CLI pages (not `lm find lamp-1a2b` nor the
+  `lm mirror` that opens a browser) and Part 4's programs.
   Each row starts from a warm light; a real lamp's own light is put back after the run.
   Physical Skills are left out (`lm sim` runs none) and named in every
   report. `KNOWN` names a row that differs, with why.
