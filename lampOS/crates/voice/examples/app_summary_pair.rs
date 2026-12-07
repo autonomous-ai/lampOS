@@ -5,9 +5,9 @@ use lamp_msgs::AppTool;
 use lamp_voice::app_tools::{self, Offered};
 use lamp_voice::config::CHAT_INSTRUCTION;
 use lamp_voice::second_config;
-use lamp_voice::second_provider::net::{self, Chat, Message};
+use lamp_voice::second_provider::net::{self, Chat, ChatEvent, Message};
 use lamp_voice::second_provider::probe::{self, cache};
-use std::{env, io, path::Path, sync::Arc};
+use std::{env, io, path::Path, sync::Arc, time::Instant};
 
 const SUMMARY: &str = "Counts squats and coaches your form during a workout.";
 const QUESTIONS: [&str; 4] = [
@@ -42,6 +42,34 @@ fn messages(note: Option<&str>, pair: usize) -> Vec<Message> {
         Message::system(context),
         Message::user(QUESTIONS[pair % QUESTIONS.len()]),
     ]
+}
+
+#[derive(Default)]
+struct Sample {
+    first_event_ms: Option<u64>,
+    first_content_ms: Option<u64>,
+    prompt_tokens: Option<u64>,
+    cached_tokens: Option<u64>,
+}
+
+impl Sample {
+    fn event(&mut self, event: &ChatEvent, elapsed_ms: u64) {
+        self.first_event_ms.get_or_insert(elapsed_ms);
+        if matches!(event, ChatEvent::Text(_) | ChatEvent::ToolCalls(_)) {
+            self.first_content_ms.get_or_insert(elapsed_ms);
+        }
+    }
+}
+
+async fn ask(chat: &Chat, messages: &[Message]) -> net::Result<Sample> {
+    let start = Instant::now();
+    let mut stream = chat.send(messages).await?;
+    let mut sample = Sample::default();
+    while let Some(event) = stream.next().await? {
+        sample.event(&event, start.elapsed().as_millis() as u64);
+    }
+    (sample.prompt_tokens, sample.cached_tokens) = net::cache_counts(stream.usage());
+    Ok(sample)
 }
 
 #[tokio::main(flavor = "current_thread")]
@@ -102,7 +130,7 @@ async fn main() -> io::Result<()> {
     }
     // Warm both layouts before counting; retain one client for the entire run.
     for note in notes {
-        cache::ask(&chat, &messages(note, pairs))
+        ask(&chat, &messages(note, pairs))
             .await
             .map_err(io::Error::other)?;
     }
@@ -112,18 +140,21 @@ async fn main() -> io::Result<()> {
         // Reverse order per repeat of each question, balance order within blocks.
         let first = (pair + pair / QUESTIONS.len()) % 2;
         for arm in [first, 1 - first] {
-            match cache::ask(&chat, &messages(notes[arm], pair)).await {
+            match ask(&chat, &messages(notes[arm], pair)).await {
                 Ok(sample) => {
-                    let cache::Asked {
-                        first_ms,
-                        prompt: tokens,
-                        held: cached,
+                    let Sample {
+                        first_event_ms,
+                        first_content_ms,
+                        prompt_tokens,
+                        cached_tokens,
                     } = sample;
                     println!(
-                        "pair={pair} summary={} first_ms={first_ms:?} prompt_tokens={tokens:?} cached_tokens={cached:?}",
+                        "pair={pair} summary={} first_event_ms={first_event_ms:?} first_content_ms={first_content_ms:?} prompt_tokens={prompt_tokens:?} cached_tokens={cached_tokens:?}",
                         arm == 1
                     );
-                    matched[arm] = first_ms;
+                    if first_content_ms.is_some() {
+                        matched[arm] = first_event_ms;
+                    }
                 }
                 Err(e) => println!("pair={pair} summary={} failed={e}", arm == 1),
             }
@@ -152,6 +183,25 @@ async fn main() -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_gate_first_event_and_the_first_content_can_differ() {
+        let mut sample = Sample::default();
+        sample.event(&ChatEvent::Reasoning("Thinking".into()), 20);
+        assert_eq!(
+            (sample.first_event_ms, sample.first_content_ms),
+            (Some(20), None)
+        );
+        sample.event(&ChatEvent::Text("Answer".into()), 80);
+        sample.event(&ChatEvent::Done, 90);
+        assert_eq!(
+            (sample.first_event_ms, sample.first_content_ms),
+            (Some(20), Some(80))
+        );
+        let mut empty = Sample::default();
+        empty.event(&ChatEvent::Done, 10);
+        assert_eq!(empty.first_content_ms, None);
+    }
 
     #[test]
     fn the_summary_clause_is_the_only_difference_in_each_pair() {
