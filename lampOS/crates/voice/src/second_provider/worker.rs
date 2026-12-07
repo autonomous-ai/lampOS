@@ -37276,6 +37276,7 @@ mod tests {
             Language::Chinese,
             Language::Korean,
             Language::French,
+            Language::Danish,
         ] {
             assert!(!super::says_at_once(true, Some(language)), "{language:?}");
         }

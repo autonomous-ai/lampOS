@@ -1499,10 +1499,11 @@ no words.
 
 The walk follows the language setting the voice reads at start
 (`LAMP_LANGUAGE_FILE`, [second-voice.md](second-voice.md), "The owner's
-language"): `en`, `vi`, `ja`, `zh`, `ko` or `fr` (#8381). A missing file,
-`en` or an unknown value is English, and English is exactly as above: the
-same words, rules and lines, byte for byte. The new paths run only for `vi`,
-`ja`, `zh`, `ko` and `fr` (`crates/voice/src/onboarding/in_language.rs`).
+language"): `en`, `vi`, `ja`, `zh`, `ko`, `fr` (#8381) or `da` (#9703). A
+missing file, `en` or an unknown value is English, and English is exactly as
+above: the same words, rules and lines, byte for byte. The new paths run only
+for `vi`, `ja`, `zh`, `ko`, `fr` and `da`
+(`crates/voice/src/onboarding/in_language.rs`).
 
 **French (#8381).** Read as Vietnamese is, by whole words, on the line as
 `plain` writes it: a hyphen is a space ("peut-être" is "peut être", "allez-y"
@@ -1517,6 +1518,18 @@ walk opens "Bonjour ! Je suis votre lampe. Faisons connaissance. Quatre
 terminé, {Name} !"). The lines say "vous" to the person, and the lamp speaks
 of itself in the feminine, as its voice. Not checked by a French speaker,
 and not walked on a lamp yet.
+
+**Danish (#9703).** Read as French is, by whole words. A strict yes or no is
+at most five words. "ikke" is a no word, as "pas" is; the yes phrases that
+hold it ("hvorfor ikke", "ikke noget problem", "det gør ikke noget") and
+"ikke dårligt" are taken out first. "men", "måske", "senere", "vent", "øh"
+and "jeg ved det ikke" put an answer off; "tak" and "mange tak" go with a
+bare yes. The step words are "Trin et: " … "Sidste trin: " ("Trin 2 af 7: "
+… "Trin 7 af 7, det sidste: " in the walk Lamp leads by voice), the walk
+opens "Hej! Jeg er din lampe. Lad os lære hinanden at kende. Fire hurtige
+trin, bare et par minutter." and ends "Så er vi færdige!" ("Så er vi
+færdige, {Name}!"). The lines say "du" to the person. Not checked by a
+Danish speaker, and not walked on a lamp yet.
 
 **Its fixed lines.** Every note keeps its English instruction to the model
 ("Say only this, …", "Ask exactly this: …"), and each quoted line in it is

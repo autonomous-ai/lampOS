@@ -154,6 +154,21 @@ pub(crate) fn line_at(
             };
             format!("J'ai atteint ma limite d'utilisation. Elle revient {when}.")
         }
+        // Danish (#9703): the 24-hour clock, "klokken 7", "klokken 19.30".
+        Some(Language::Danish) => {
+            let when = if a_day_or_more {
+                let day = [
+                    "søndag", "mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag",
+                ][weekday];
+                format!("på {day}")
+            } else {
+                match minute {
+                    0 => format!("klokken {hour}"),
+                    _ => format!("klokken {hour}.{minute:02}"),
+                }
+            };
+            format!("Jeg har nået min forbrugsgrænse. Den er tilbage {when}.")
+        }
     })
 }
 
@@ -212,6 +227,20 @@ mod tests {
             .as_deref(),
             Some("J'ai atteint ma limite d'utilisation. Elle revient à 19 h 30.")
         );
+        assert_eq!(
+            line_at(Some(Language::Danish), RESET, now, HCM).as_deref(),
+            Some("Jeg har nået min forbrugsgrænse. Den er tilbage på tirsdag.")
+        );
+        assert_eq!(
+            line_at(
+                Some(Language::Danish),
+                RESET + 12 * 3_600 + 30 * 60,
+                RESET - 3_600,
+                HCM
+            )
+            .as_deref(),
+            Some("Jeg har nået min forbrugsgrænse. Den er tilbage klokken 19.30.")
+        );
         assert_eq!(line_at(None, RESET, RESET, HCM), None);
         assert_eq!(line_at(None, RESET, RESET + 60, HCM), None);
     }
@@ -224,6 +253,7 @@ mod tests {
             Language::Chinese,
             Language::Korean,
             Language::French,
+            Language::Danish,
         ] {
             let line = line_at(Some(language), RESET, now, HCM).unwrap_or_default();
             assert!(line.contains('7'), "{language:?}: {line}");
