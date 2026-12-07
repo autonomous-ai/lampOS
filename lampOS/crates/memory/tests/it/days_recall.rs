@@ -560,3 +560,107 @@ mod newer_first {
         assert_eq!(line(&mut store, legacy), answer);
     }
 }
+
+/// Corpus ask beatrix-a18.p1 (kit cor14, 7 Dec; part of #9674's memory
+/// goal): "what was my best dish yesterday?" while the person's line of the
+/// day before is "the crab salad at the Gull and Lantern was lovely, I'd go
+/// again." No word is shared, so both lookups came back empty. With
+/// `day_lines` (the voice's `LAMP_MEMORY_DAY_LINES_NO_WORD`) a day or span
+/// asked gives its lines, the asker's only. Synthetic words only.
+mod day_lines_no_word {
+    use super::*;
+
+    const BEATRIX: &str = "p-00000000000be0a1";
+    const OSWIN: &str = "p-0000000000005e1f";
+    const CRAB: &str = "the crab salad at the Gull and Lantern was lovely, I'd go again.";
+
+    fn seeded(name: &str) -> (Scratch, Days, u64) {
+        let scratch = Scratch::new(name);
+        let mut store = scratch.open();
+        let crab = store
+            .append(
+                &Person::new(BEATRIX).unwrap(),
+                NOW - DAY,
+                CRAB,
+                "Okay.",
+                &[],
+            )
+            .unwrap();
+        (scratch, store, crab)
+    }
+
+    fn spanned(day_lines: bool) -> Value {
+        let mut ask = json!({"op":"search","person":BEATRIX,"query":"best dish","recall_v2":true,"day_from":day(1),"day_to":day(1),"limit":10});
+        if day_lines {
+            ask["day_lines"] = json!(true);
+        }
+        ask
+    }
+
+    /// The turn's shape: "best dish" over the span yesterday.
+    #[test]
+    fn a18_spanned_ask_finds_the_days_crab_salad_line() {
+        let (_scratch, mut store, crab) = seeded("a18-span");
+        let answer = send(&mut store, spanned(true));
+        assert_eq!(ids(&answer), [crab], "{answer}");
+        // A recall with that one day, as the voice sends it.
+        let answer = send(
+            &mut store,
+            json!({"op":"recall","person":BEATRIX,"query":"best dish cooking dinner meal","day":day(1),"day_lines":true}),
+        );
+        assert_eq!(ids(&answer), [crab], "{answer}");
+    }
+
+    /// The recall's shape: six words and no day. The memory cannot know the
+    /// day: the voice takes it from "yesterday" (`about_span`); with no day
+    /// at all only a search by meaning would find it.
+    #[test]
+    fn a18_recall_words_with_no_day_find_nothing() {
+        let (_scratch, mut store, _) = seeded("a18-recall");
+        let answer = send(
+            &mut store,
+            json!({"op":"search","person":BEATRIX,"query":"best dish yesterday cooking dinner meal","recall_v2":true,"limit":10,"day_lines":true}),
+        );
+        assert_eq!(ids(&answer), Vec::<u64>::new(), "{answer}");
+    }
+
+    /// Another person's line on the same day never comes back, and a line
+    /// that shares a word is found by it as before.
+    #[test]
+    fn another_persons_line_on_the_day_is_never_given() {
+        let (_scratch, mut store, crab) = seeded("a18-other");
+        store
+            .append(
+                &Person::new(OSWIN).unwrap(),
+                NOW - DAY,
+                "we had a picnic on the pier.",
+                "Nice.",
+                &[],
+            )
+            .unwrap();
+        store
+            .append(
+                &everyone(),
+                NOW - DAY,
+                "someone left a kite on the bench.",
+                "Okay.",
+                &[],
+            )
+            .unwrap();
+        // Ids are per person, so the words say whose line came back.
+        let answer = send(&mut store, spanned(true));
+        assert_eq!(ids(&answer), [crab], "{answer}");
+        assert_eq!(answer["entries"][0]["heard"], CRAB, "{answer}");
+        let mut matched = spanned(true);
+        matched["query"] = json!("crab");
+        assert_eq!(ids(&send(&mut store, matched)), [crab]);
+    }
+
+    /// Without the field, today's behaviour: the words miss, nothing.
+    #[test]
+    fn without_day_lines_a_missed_day_gives_nothing() {
+        let (_scratch, mut store, _) = seeded("a18-off");
+        let answer = send(&mut store, spanned(false));
+        assert_eq!(ids(&answer), Vec::<u64>::new(), "{answer}");
+    }
+}

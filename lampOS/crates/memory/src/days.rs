@@ -224,6 +224,11 @@ pub struct Wider {
     /// with or without a day. The limit and bytes are the same. A known
     /// person's own scope is never filtered: there it is ignored.
     pub guest: bool,
+    /// The voice's `LAMP_MEMORY_DAY_LINES_NO_WORD` (`day_lines`): a day or
+    /// span asked with words that match none of its lines gives the span's
+    /// lines as a search or recall with no words would, the same person's
+    /// only. Without a day, or with a match, as before.
+    pub day_lines: bool,
 }
 
 /// No service thread or network client belongs to this store; a model only
@@ -1439,7 +1444,7 @@ impl Days {
         let last = wider.last_day.or(ask.day).map(|d| d.to_string());
         // A guest's lines only (#8639): the room's, never a person's own.
         let guest = wider.guest && person.as_str() == Person::EVERYONE;
-        let sql = match (expression.is_some(), guest) {
+        let pick = |words: bool| match (words, guest) {
             (true, false) => {
                 "SELECT e.id FROM search JOIN entries e ON e.rid=search.rowid WHERE search MATCH ?1 AND e.person=?2 AND (?3 IS NULL OR ((e.kind='exchange' OR (?8 AND e.kind='kept')) AND e.day BETWEEN ?3 AND ?7)) AND (?4 OR e.kind!='observation') AND coalesce(e.category,'')!='talk' AND (?5 OR e.active=1) ORDER BY search.rank,e.at_unix_ms DESC,e.id DESC LIMIT ?6"
             }
@@ -1454,22 +1459,33 @@ impl Days {
                 "SELECT e.id FROM entries e WHERE ?1 IS NULL AND e.person=?2 AND e.kind IN ('exchange','kept') AND (?3 IS NULL OR e.day BETWEEN ?3 AND ?7) AND (?5 OR e.active=1) AND ?4 IN (0,1) AND ?8 IN (0,1) AND EXISTS (SELECT 1 FROM speakers s WHERE s.rid=e.rid AND s.speaker='guest') ORDER BY e.at_unix_ms DESC,e.id DESC LIMIT ?6"
             }
         };
-        let mut statement = self.db.prepare(sql)?;
-        let ids = statement
-            .query_map(
-                params![
-                    expression,
-                    person.as_str(),
-                    day,
-                    observations,
-                    history,
-                    ask.limit.min(50) + 1,
-                    last,
-                    wider.second
-                ],
-                |r| r.get::<_, u64>(0),
-            )?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let find = |expression: &Option<String>| -> Result<Vec<u64>> {
+            Ok(self
+                .db
+                .prepare(pick(expression.is_some()))?
+                .query_map(
+                    params![
+                        expression,
+                        person.as_str(),
+                        day,
+                        observations,
+                        history,
+                        ask.limit.min(50) + 1,
+                        last,
+                        wider.second
+                    ],
+                    |r| r.get::<_, u64>(0),
+                )?
+                .collect::<rusqlite::Result<Vec<_>>>()?)
+        };
+        let mut ids = find(&expression)?;
+        // `day_lines` (the voice's `LAMP_MEMORY_DAY_LINES_NO_WORD`): a day
+        // or span asked with words none of its lines share gives that
+        // span's lines, by the no-word query of the same `person` (and the
+        // same guest rule): never another person's.
+        if ids.is_empty() && wider.day_lines && expression.is_some() && day.is_some() {
+            ids = find(&None)?;
+        }
         let limit = ask.limit.min(50);
         let mut more = ids.len() > limit;
         let mut result = vec![];
