@@ -209,6 +209,10 @@ pub mod privacy_light;
 /// lamp-tasks and lamp-update both.
 pub mod harness_hold;
 
+/// Which agent engines run a skill's script only inside the skill-start
+/// fence (#7742): read by lamp-voice's web make (`net_code_by`).
+pub mod fence;
+
 /// The safe shutdown's line (#3697, `docs/shutdown.md`): said by
 /// `lamp-setup shutdown-now` and rendered ahead into the voice's speech
 /// cache, which is keyed by these exact words, so both take them from here.
