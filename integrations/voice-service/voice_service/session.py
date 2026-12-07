@@ -1095,8 +1095,12 @@ class Session:
                 # Vietnamese sessions also get the date and time in Vietnamese ("12" of "12:26 AM" became the day).
                 ampm = f"{now.hour % 12 or 12}:{now:%M} {'AM' if now.hour < 12 else 'PM'}"
                 if self.lang.code == "vi":
+                    # Vietnamese time only, 24-hour with its part of the day: "12:34 AM" came out as "mười hai giờ
+                    # sáng", heard as noon.
+                    part = ("đêm" if now.hour < 5 or now.hour >= 22 else "sáng" if now.hour < 11 else "trưa"
+                            if now.hour < 13 else "chiều" if now.hour < 18 else "tối")
                     clock = (f"{now:%A} {now.day} {now:%B} {now.year} (ngày {now.day} tháng {now.month}); "
-                             f"the time is {ampm} ({now.hour} giờ {now.minute} phút) ({self.tz})")
+                             f"the time is {now.hour} giờ {now.minute} phút {part} ({self.tz})")
                 else:
                     clock = f"{now:%A} {now.day} {now:%B} {now.year}; the time is {ampm} ({self.tz})"
                 small = r.info.get("memory") == "small_talk"
@@ -1404,18 +1408,28 @@ class Session:
             shown = caption(c)
             if not shown:
                 continue
-            r.mark("tts_request")
-            t = time.monotonic()
-            first = True
-            tm = {}
-            async for pcm in self.srv.tts.synth(said, self.voice_id, self.tts_model, tm):
-                if first:
-                    if "tts_headers" in tm:
-                        r.mark("tts_headers", tm["tts_headers"])
-                    r.mark("tts_first_audio")
-                    r.info.setdefault("tts_first_ms", []).append(round((time.monotonic() - t) * 1000, 1))
-                    first = False
-                await audio_q.put(pcm)
+            if not r.info.get("tts_error"):
+                r.mark("tts_request")
+                t = time.monotonic()
+                first = True
+                tm = {}
+                try:
+                    async for pcm in self.srv.tts.synth(said, self.voice_id, self.tts_model, tm):
+                        if first:
+                            if "tts_headers" in tm:
+                                r.mark("tts_headers", tm["tts_headers"])
+                            r.mark("tts_first_audio")
+                            r.info.setdefault("tts_first_ms", []).append(round((time.monotonic() - t) * 1000, 1))
+                            first = False
+                        await audio_q.put(pcm)
+                except asyncio.CancelledError:
+                    raise
+                except Exception as e:  # noqa: BLE001
+                    # A TTS failure (the relay's 429 day limit, a dropped socket) never swallows the words: the
+                    # text of this and every later clause of the reply is still sent, without audio.
+                    r.info["tts_error"] = repr(e)[:160]
+                    log.warning("[session %s] reply %d: TTS failed, text only: %s", self.id, r.id, repr(e)[:160])
+                    await self.send("error", code="tts_failed", message=str(e)[:200], fatal=False)
             await audio_q.put(("clause_end", shown))
 
     async def _sender(self, r: Reply, audio_q):
@@ -1513,7 +1527,7 @@ class Session:
         info = {k: r.info[k] for k in ("speculative", "restarted", "why", "p_complete", "finalize_ms", "memory",
                                        "tools", "wait_cue", "barge_in", "empty_answer", "yields", "resumes",
                                        "cut_in_ms", "memory_ms", "prefetch_searches", "prefetch_running",
-                                       "prefetch_done_ms", "tool_markup_dropped", "no_answer_line", "capped", "not_yet", "claim_dropped", "late_dropped") if k in r.info}
+                                       "prefetch_done_ms", "tool_markup_dropped", "no_answer_line", "capped", "not_yet", "claim_dropped", "late_dropped", "tts_error") if k in r.info}
         await self.send("reply.end", reply_id=r.id, reason=reason, marks=r.marks, info=info)
         self.log_event({"event": "reply", "reply_id": r.id, "turn_id": r.turn_id, "kind": r.kind,
                         "reason": reason, "words": r.words[:300], "marks": r.marks, **r.info,

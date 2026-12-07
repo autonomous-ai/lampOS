@@ -47,6 +47,9 @@ The relay's TTS has a daily limit per key, shared with the demo. Text-only runs 
 set `"relay": {"tts_mode": "off"}` in their config: no TTS request, 100 ms of silence per word, so replies flow as
 usual and first-word times stay comparable; first-audio times are then not real.
 
+A TTS failure (the relay's daily limit answers 429) never swallows a reply: its text is still sent, clause by clause,
+with no audio, and the client gets a non-fatal `error` with code `tts_failed` once per reply.
+
 ```
 python -m client.seed --config configs/demo.json --tasks tasks50.jsonl --lang en     # synthetic facts per task
 python -m client.replay --inputs inputs --lang en --n 50 --memory-users --out results/replay-en.jsonl

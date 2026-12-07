@@ -1038,6 +1038,36 @@ class CapAndMarkdownTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(out[-1]["info"].get("capped"))
 
 
+class TtsFailureTest(unittest.IsolatedAsyncioTestCase):
+    async def test_a_tts_429_never_swallows_the_text(self):
+        class LimitTTS:
+            calls = 0
+
+            async def synth(self, text, voice_id, model_id, marks=None):
+                LimitTTS.calls += 1
+                raise RuntimeError('tts HTTP 429: {"detail": {"status": "rate_limit_error"}}')
+                yield b""   # noqa: an async generator
+        srv, mem = make(["It is twelve thirty-nine. Anything else?"])
+        srv.tts = LimitTTS()
+        ts = TestServer(srv.app())
+        await ts.start_server()
+        try:
+            async with aiohttp.ClientSession() as http, http.ws_connect(ts.make_url("/v1/voice")) as ws:
+                await ws.send_str(json.dumps(START))
+                await ws.receive(timeout=5)
+                await ws.send_str(json.dumps({"type": "input.text", "text": "what time is it"}))
+                out, _ = await collect(ws)
+        finally:
+            await ts.close()
+        said = " ".join(m.get("text", "") for m in out if m["type"] == "reply.text")
+        self.assertIn("It is twelve thirty-nine.", said)
+        self.assertIn("Anything else?", said)
+        self.assertEqual(out[-1]["reason"], "done")
+        self.assertIn("429", out[-1]["info"].get("tts_error", ""))
+        self.assertEqual(LimitTTS.calls, 1)          # one failed request per reply, not one per clause
+        self.assertTrue(any(m["type"] == "error" and m.get("code") == "tts_failed" for m in out))
+
+
 class ParityTest(unittest.TestCase):
     def test_unfinished_and_stop(self):
         from voice_service import languages
