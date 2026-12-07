@@ -3,6 +3,33 @@
 The vision builder's log ([role file](../builders/scholes.md)). Newest
 first. Times are GMT+7.
 
+## 2026-12-07: identity and NPU pull requests pushed to ready (scholes-P1, #8964)
+
+Ready for lamp-voice: waiting on reads (none of the 11 merged yet)
+
+The person, 11:1x: "get all of them ready asap".
+
+- **#9622, Reviewer-lead's HOLD (08:26), fixed at `b4343e169b`:**
+  - no NPU print while a photo's face waits for its yes (`may_ask`'s
+    `photo_waiting`);
+  - the print's border now guards the held face's likeness too
+    (`who::decision_likenesses`);
+  - eyes.md asks for the crop parity check before `,print` is switched on.
+  - Gate: fmt, both clippys and 638 eyes tests pass; 0 broken doc links.
+  - Re-read asked 12:05.
+- **READ ASKs at 11:20:**
+  - #9325's READ-OK restated on the rebased head;
+  - #9352's first read;
+  - a second reader for #9504, #9440, #9601, #9439, #9605, #9611 and #9621.
+- **Queue:** #9075, 11:22, to the PM: name a second reader for the TWO READS
+  pull requests.
+- **lamp-6baf (soak B, `on,mesh,print`):** no photo was confirmed. The
+  people file still has its 5 prints from 1 Dec; it was rewritten at 03:00
+  for the nightly familiarity score only.
+- **Take a look, "a person holding a mug":** the person's 4 repeat looks
+  were told the name and said "you". The person decided no change; the probe
+  is kept in lamp-vision-evals.
+
 ## 2026-12-07: the attention work as two drafts (scholes-P3)
 
 Ready for lamp-voice: no (#9638 and #9639, drafts)
