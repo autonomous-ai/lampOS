@@ -4573,6 +4573,10 @@ pub fn serve(
                 let started = Instant::now();
                 let (person, path) =
                     hits_whose_by(request, lease, &hits_sessions, who.as_deref(), started)?;
+                // An unplaced asker in a sole enrolled owner's room is told
+                // the owner's kept things (`LAMP_MEMORY_UNPLACED_SOLE_OWNER`).
+                let person =
+                    person.or_else(|| crate::remember::sole_owner::asker(None, Some(request)));
                 let now_unix_ms = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_or(0, |since| since.as_millis() as u64);
@@ -15754,6 +15758,8 @@ pub(super) fn hits_of_lease(
 /// request, and nobody for the room's or a revoked one. Never the face in
 /// view alone, the hits' accepted fallback: a don't-know is only ever
 /// answered with the asker's own kept things.
+/// With `LAMP_MEMORY_UNPLACED_SOLE_OWNER`, an unplaced asker in a sole
+/// enrolled owner's room is the owner ([`crate::remember::sole_owner`]).
 fn dont_know_whose(
     request: u64,
     lease: Option<&crate::memory_scope::ScopeLease>,
@@ -15761,7 +15767,8 @@ fn dont_know_whose(
     who: Option<&Path>,
     now: Instant,
 ) -> Option<String> {
-    hits_whose(request, lease, sessions, who, now).flatten()
+    hits_whose(request, lease, sessions, who, now)?
+        .or_else(|| crate::remember::sole_owner::asker(None, Some(request)))
 }
 
 /// Whether a line was judged where talk not for the lamp may be
