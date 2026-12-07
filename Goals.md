@@ -83,8 +83,10 @@ The team's lamps that the Performance page tracks. Customers' lamps come later.
 
 | # | Goal | Agent | Target | Now | Measured | Next | Due |
 |---|---|---|---|---|---|---|---|
-| 1 | 95% of faces recognised | Scholes | ≥ 95% | 88% | 27 Nov, lamp-dbda, the evening after setup ([evidence](https://github.com/autonomous-ai/lampOS/issues/8971)) | All vision work moved to the vision builder (product owner, 2 Dec); its first call on the handed-over PRs ([#9348](https://github.com/autonomous-ai/lampOS/issues/9348)) | Thu 3 Dec |
-| 2 | 0 ghosts an evening | Scholes | ≤ 0 | 68 |  | All vision work moved to the vision builder (product owner, 2 Dec); its first call on the handed-over PRs ([#9348](https://github.com/autonomous-ai/lampOS/issues/9348)) | Fri 4 Dec |
+| 1 | A known person at the desk is named correctly in any posture, with the identity switches on, on 2 team lamps | Scholes | ≥ 99% of seconds named, 0 wrong-name seconds, ≤ 1 drop an hour | about 95% of seconds, 1 drop in 20 min | 7 Dec, lamp-6baf | The switch-on PR for `LAMP_FACE_MISMATCH_LETS_GO` and `LAMP_FACE_STRICT_MATCH`, then desk sessions on 2 lamps | Thu 10 Dec |
+| 2 | Vision runs on the lamp's NPU, switched on in stable ([#8964](https://github.com/autonomous-ai/lampOS/issues/8964)) | Scholes | ≥ 99.9% of looks on the NPU, lamp-eyes ≤ 20% of one CPU core at the desk | — |  | The switch-on PR with its row, to a gate and a promote | Wed 9 Dec |
+| 3 | Asked to look, the lamp answers right in a busy room ([#9680](https://github.com/autonomous-ai/lampOS/issues/9680)) | Scholes | ≥ 85% correct, ≤ 5% confidently wrong, 0 "Let me look." then silence, on the 100-scene look set, 2 lamps | — |  | #9684's HOLD fixed, then the look set on 2 lamps | Fri 11 Dec |
+| 4 | The lamp knows when the person at the desk is speaking ([#9157](https://github.com/autonomous-ai/lampOS/issues/9157)) | Scholes | ≥ 95% of speaking seconds caught, ≤ 2% of silent seconds called speaking, on a live desk recording | 84% caught, 1.9% of silent seconds | 7 Dec, the lips draft ([#9638](https://github.com/autonomous-ai/lampOS/pull/9638)) | #9638 out of draft for a read, and the two-person desk recording | Thu 10 Dec |
 
 ## Cloud backend · @bos-hieu
 
