@@ -1724,7 +1724,10 @@ A guest's line is one the voice admits for a known person, their face in
 view, that a face not theirs is seen speaking (the voice's
 `second_provider::guest_seen`, the memory owner's 30 Nov call); a line no
 such face was seen speaking stays the known person's, unmarked, and an
-unknown face alone is never one.
+unknown face alone is never one. When unsure, no guest: a held or sticky
+name, the known person's mouth not read still by the mesh, or anyone else
+enrolled marks nothing (the Reviewer-lead's P3s on #8903; the voice's
+memory.md says why).
 
 A guest's room line and kept fact carry a `speakers` row `guest`: no new
 column, table or migration, `user_version` unchanged, and never a person's
