@@ -6638,11 +6638,12 @@ fn by_where_shown(
     }
 }
 
-/// Whether this line's keep is still `person`'s by the one-face rule, read
-/// right before a run in their scope: another voice may have narrowed it
-/// since it was read (the Reviewer-lead's P3 on #5022).
+/// Whether this line's keep is still `person`'s by the one-face rule, or
+/// the owner's away keep (`LAMP_OWNER_AWAY_KEEP`, #9374), read right before
+/// a run in their scope: another voice may have narrowed it since it was
+/// read (the Reviewer-lead's P3 on #5022).
 fn still_one_face(lease: &crate::memory_scope::ScopeLease, person: &str) -> bool {
-    lease.kept_by_one_face().as_deref() == Some(person)
+    lease.keeps_for(REMEMBER).as_deref() == Some(person)
 }
 
 /// [`run_scoped_for`] for a `remember` on a line `person`'s only by the

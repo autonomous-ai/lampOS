@@ -156,14 +156,28 @@ personal lamp, with the owner first.
 
 It is fed by the face cache's own refresh (`memory_scope::FaceCache`: the
 one known face it names and the faces the eyes count in view), so there is
-no new reader. It holds memory ids and times only, in the voice's memory,
-never on disk, and a privacy change empties it. V1 kept a friend for an hour
-and a stranger for 30 min, and let whoever came last win; here the owner
-ranks first and 5 min is the lead's call. By itself it changes no memory
+no new reader. Only a fresh match names anyone at the desk: a name the eyes
+only hold, sticky or unsure (`LAMP_FACE_STICKY`'s held mark, as on a guest's
+face swapped in where the owner's was, or the unsure hold's name moved aside,
+#5738; `memory_scope::Naming`), is no naming, and its face in view counts as
+one the eyes named nobody for (`Desk::saw_marked`, S5 on #9374). It holds memory
+ids and times only, in the voice's memory, never on disk, and a privacy
+change empties it. V1 kept a friend for an hour and a stranger for 30 min,
+and let whoever came last win; here the owner ranks first and 5 min is the
+lead's call. By itself it changes no memory
 scope, answer or keep. Its uses are their own switches: the lamp's own lines
 in the owner's scope (#9373), a faceless line's keep for an owner within
 5 min (#9374), and the owner's memory told only with their face in a fresh
 look (#9375).
+
+With `LAMP_OWNER_AWAY_KEEP=on` too (#9374, off unless set), a heard line
+with no face named is kept for the owner when they were named within 5 min
+and no other face, known or one named nobody (a held name's among them), was
+seen since or beside them (`at_desk::owner_away`), so any face in view not
+freshly the owner's ends it, and the one-face rule's tracker heard no other
+voice (with `LAMP_PERSON_SCOPE_ONE_FACE` off, never): its keep and journal
+only, its reads the room's, no forget or correction run on it
+([memory.md](memory.md), "The owner turned away").
 
 ## Light out when you leave
 
