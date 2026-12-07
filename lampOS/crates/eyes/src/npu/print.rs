@@ -4,11 +4,14 @@
 //! (`fc1`, 128 numbers) back and made of length one here, as
 //! `who::Recogniser::print` makes the CPU's.
 //!
-//! Only recognition checks ask it. A print that may be kept (a face being
-//! remembered, or a speaker's anchor with `LAMP_REMEMBER_SPEAKER`) is the
-//! CPU's ([`may_ask`]), so every kept print stays a CPU print, as all the
-//! kept prints the NPU's were measured against were (lamp-6baf, 5 Dec:
-//! 2,635 recorded checks, the likeness within 0.0011 of the CPU's).
+//! Only recognition checks ask it. A print that may be kept is the CPU's
+//! ([`may_ask`]): a face being remembered, a speaker's anchor with
+//! `LAMP_REMEMBER_SPEAKER`, and, while a face from a photo waits for its
+//! person's yes, every check's print, since one that matches the photo is
+//! kept with it on that yes (`photo::Unconfirmeds::saw`). So every kept
+//! print stays a CPU print, as all the kept prints the NPU's were measured
+//! against were (lamp-6baf, 5 Dec: 2,635 recorded checks, the likeness
+//! within 0.0011 of the CPU's).
 //!
 //! - `shadow` (`,print=shadow`, or `,print` after `shadow`): the CPU's print
 //!   decides; the NPU prints the same face, and every minute the journal
@@ -17,9 +20,13 @@
 //!   other side of a bar, and both paths' times.
 //! - `on`: the NPU's print decides, but the CPU prints the check when the
 //!   NPU fails (any refusal, no socket, a late or malformed answer), and
-//!   when the NPU's likeness to anyone is within [`PRINT_BORDER`] of a bar
-//!   the decision reads ([`BARS`]): the NPU's largest difference measured
-//!   is under half of it, so no name can differ from the CPU's.
+//!   when any likeness the check decides by is within [`PRINT_BORDER`] of
+//!   a bar ([`BARS`]): to each person kept, and after a gap to the held
+//!   face's last print (`who::decision_likenesses`). The NPU's largest
+//!   difference measured on lamp-6baf is under a quarter of the border; the
+//!   held face's last print, in memory only, may be the NPU's too, which at
+//!   most doubles that, still under half of it: so no name can differ from
+//!   the CPU's.
 use super::{Breaker, Failure, MOST_TIMES, Mode, exchange, ms, percentile, through};
 use serde_json::{Value, json};
 use std::{
@@ -52,10 +59,12 @@ pub const PRINT_BORDER: f32 = 0.005;
 pub const REPORT_EVERY: Duration = Duration::from_secs(60);
 
 /// Whether this check's print may come from the NPU: never while a face
-/// is being remembered, nor while a recognition print may become a
-/// speaker's kept anchor (`LAMP_REMEMBER_SPEAKER`).
-pub fn may_ask(taking: bool, remember_speaker: bool) -> bool {
-    !taking && !remember_speaker
+/// is being remembered, while a recognition print may become a speaker's
+/// kept anchor (`LAMP_REMEMBER_SPEAKER`), nor while a face from a photo
+/// waits for its person's yes (`photo_waiting`), whose matching prints are
+/// kept with it on that yes.
+pub fn may_ask(taking: bool, remember_speaker: bool, photo_waiting: bool) -> bool {
+    !taking && !remember_speaker && !photo_waiting
 }
 
 /// The ask's line for one aligned face.

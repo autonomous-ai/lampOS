@@ -975,12 +975,12 @@ impl Npu {
         Some(match switch.print {
             Some(mode) => {
                 eprintln!(
-                    "lamp-eyes: {ENVIRONMENT} print={}: each recognition check's face printed by the NPU too{}; a print that may be kept (remembering, LAMP_REMEMBER_SPEAKER) is the CPU's",
+                    "lamp-eyes: {ENVIRONMENT} print={}: each recognition check's face printed by the NPU too{}; a print that may be kept (remembering, LAMP_REMEMBER_SPEAKER, a face from a photo waiting for its yes) is the CPU's",
                     mode.word(),
                     if mode == Mode::Shadow {
                         ", the CPU's print deciding"
                     } else {
-                        ", the CPU's when it fails or the NPU's likeness is within PRINT_BORDER (0.005) of a bar"
+                        ", the CPU's when it fails or a likeness it decides by is within PRINT_BORDER (0.005) of a bar"
                     }
                 );
                 npu.with_print(

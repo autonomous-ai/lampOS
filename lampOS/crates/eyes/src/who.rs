@@ -424,6 +424,22 @@ pub fn likeness(a: &[f32], b: &[f32]) -> f32 {
     a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
+/// Every likeness a recognition check reads from its print to decide a
+/// name: to each person kept ([`People::likeness_to`]) and, after a gap,
+/// to the held face's last print ([`Held::gap_likeness`]). With
+/// `LAMP_EYES_NPU`'s `,print` on, the CPU prints the check when any of them
+/// is near a bar (`npu::print::PRINT_BORDER`). A face from a photo is read
+/// against the print too (`photo::Unconfirmeds::here`), but the NPU is never
+/// asked while one waits (`npu::print::may_ask`).
+pub fn decision_likenesses(people: &People, held: &Held, print: &[f32]) -> Vec<f32> {
+    people
+        .names()
+        .iter()
+        .filter_map(|name| people.likeness_to(name, print))
+        .chain(held.gap_likeness(print))
+        .collect()
+}
+
 fn unit(values: Vec<f32>) -> Option<Vec<f32>> {
     let length = values.iter().map(|v| v * v).sum::<f32>().sqrt();
     (values.len() == PRINT && length.is_finite() && length > 1e-6)
@@ -2670,6 +2686,15 @@ impl Held {
         }
     }
 
+    /// The likeness [`Held::printed`] reads for this print: to the last
+    /// print, only after a gap; `None` otherwise ([`decision_likenesses`]).
+    pub fn gap_likeness(&self, print: &[f32]) -> Option<f32> {
+        self.last_print
+            .as_deref()
+            .filter(|_| self.gapped)
+            .map(|last| likeness(last, print))
+    }
+
     /// A check printed the near face (`print`, passing id `id`), before it
     /// is judged. After a look without the match's id ([`Held::looked`]),
     /// the face alone decides, never its box or id: at least [`SAME_PERSON`]
@@ -4309,6 +4334,41 @@ mod tests {
             Some(false)
         );
         assert!(!held.keeps_print(then, Some(0.12), Some("f3")));
+    }
+
+    /// The Reviewer-lead's P2 on #9622: with `LAMP_EYES_NPU`'s `,print` on,
+    /// the border guards every likeness a check decides by: each person's,
+    /// and after a gap the held face's last print's too.
+    #[test]
+    fn a_checks_likenesses_include_the_held_print_only_after_a_gap() {
+        let start = Instant::now();
+        let mut theirs = vec![0.0; PRINT];
+        theirs[0] = 1.0;
+        let mut kept = vec![0.0; PRINT];
+        kept[1] = 1.0;
+        let mut seen = vec![0.0; PRINT];
+        seen[0] = 0.6;
+        seen[1] = 0.8;
+        let mut people = People::open(file("decision-likenesses")).unwrap();
+        people.remember("Lan", vec![kept], 101).unwrap();
+        let mut held = Held::new(true);
+        assert_eq!(held.gap_likeness(&seen), None, "nobody held");
+        held.matched_print(start, Some("f3".to_owned()), &theirs);
+        assert_eq!(held.gap_likeness(&seen), None, "no gap yet");
+        let close = |got: Vec<f32>, want: &[f32]| {
+            assert_eq!(got.len(), want.len(), "{got:?}");
+            for (got, want) in got.iter().zip(want) {
+                assert!((got - want).abs() < 1e-6, "{got} != {want}");
+            }
+        };
+        close(decision_likenesses(&people, &held, &seen), &[0.8]);
+        held.looked(|_| false, false);
+        let gap = held.gap_likeness(&seen).unwrap();
+        assert!((gap - 0.6).abs() < 1e-6, "{gap}");
+        close(decision_likenesses(&people, &held, &seen), &[0.8, 0.6]);
+        // Once the gap's print is read, the hold's reference decides no more.
+        held.printed(&seen, Some("f3"));
+        close(decision_likenesses(&people, &held, &seen), &[0.8]);
     }
 
     /// #5738: their face back near after a gap, not printed (turned, too
