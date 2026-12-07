@@ -5217,8 +5217,11 @@ second route's worker alone, whose face cache feeds the desk.
   (`{"op":"kept","person":"p-…","max_bytes":2048}`: their `p-` scope, never
   the room's, never a rule, which lives in its `r-` scope) and takes the
   newest thing kept within 14 days that was not offered to them in the last
-  24 h and shares no word with a boundary. None at all within 30 min of their
-  last offer, so a note asked again in the same conversation (after a keep,
+  24 h, names no health, medicine or money (`remember::private_line`, the
+  memory's private words, as the told journal lines are fenced; "Doctor on
+  Monday" or "Owe Sam $40" is never offered) and shares no word with a
+  boundary or a plain "do not bring up" rule (below). None at all within
+  30 min of their last offer, so a note asked again in the same conversation (after a keep,
   or a quiet spell) offers nothing new, and none beside a follow-up the note
   already asks about (`LAMP_MEMORY_THREADS`): at most one thing a
   conversation.
@@ -5260,6 +5263,13 @@ second route's worker alone, whose face cache feeds the desk.
   never offered to bring back. A boundary kept stays a rule after the switch
   goes off: it is still told with the rules (its mark taken off, with
   `BOUNDARY_RULE`), until it is forgotten with `forget_rule`.
+- **A plain "do not bring up" rule** (`remember::reopen_boundaries`) fences
+  the offer too: a rule kept without the mark (the switch was off, or the
+  model left `boundary` out) that says no (`says_no`) and names bringing up,
+  mentioning, raising, talking about or discussing, such as "Do not bring up
+  my sister anymore", fences its other words (here "sister") as a boundary's
+  subject. English only; a rule in other words is held by the note's words
+  to the model alone. "Never greet me before nine" fences nothing.
 - **Near-duplicates.** Days merges kept things only by the same words
   (`LAMP_MEMORY_REMEMBER_ONCE`: case, spacing, a final mark, a leading "my"
   or "the"), by a correction that replaces one (`LAMP_MEMORY_REPLACES`, and
@@ -5276,6 +5286,7 @@ kept. Tested in `remember::reopen::tests`,
 `with_the_reopen_switch_a_boundary_is_pinned_and_never_offered`,
 `with_the_reopen_switch_a_read_ahead_offers_only_when_taken`,
 `with_the_reopen_switch_a_second_face_before_the_turn_drops_the_offer`,
+`a_thing_under_a_plain_do_not_bring_up_rule_is_never_offered`,
 `rules::tests::a_boundary_is_kept_as_a_marked_rule_only_with_the_switch` and
 `at_desk::tests::the_owner_is_alone_only_with_one_face_their_own_in_the_latest_look`.
 Not measured on a lamp yet: the row in #9508 (at least 10 conversations;

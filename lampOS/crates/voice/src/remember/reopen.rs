@@ -6,8 +6,11 @@
 //! - **Picked in code** ([`pick`]), never by the model: of the person's own
 //!   kept things (the memory's `kept` in their `p-` scope: never the room's,
 //!   never a rule, which lives in its own `r-` scope), the newest kept
-//!   within [`RECENT_MS`], not offered in the last [`AGAIN_AFTER_MS`], and
-//!   sharing no word with a boundary ([`crate::rules::Rule::boundary`]).
+//!   within [`RECENT_MS`], not offered in the last [`AGAIN_AFTER_MS`],
+//!   naming no health, medicine or money (`remember::private_line`, as the
+//!   told journal lines are fenced), and sharing no word with a boundary
+//!   ([`crate::rules::Rule::boundary`], or a plain "do not bring up" rule's
+//!   subject: `remember::reopen_boundaries`).
 //!   Only that one is told, with its day ([`told`]).
 //! - **At most one a conversation**: none beside a follow-up the note
 //!   already asks about, and no new one for a person within
@@ -192,7 +195,8 @@ pub fn ledger() -> MutexGuard<'static, Ledger> {
 
 /// The one kept thing to offer `person` now from the memory's `kept`
 /// answer (oldest first), or none: the newest within [`RECENT_MS`], not
-/// offered within [`AGAIN_AFTER_MS`], sharing no word with a boundary;
+/// offered within [`AGAIN_AFTER_MS`], naming no health, medicine or money
+/// ([`super::private_line`]), sharing no word with a boundary;
 /// none at all within [`CONVERSATION_MS`] of their last offer.
 pub fn pick(
     answer: &Value,
@@ -220,6 +224,7 @@ pub fn pick(
             let text = entry["text"].as_str()?;
             let fits = now.saturating_sub(at_unix_ms) <= RECENT_MS
                 && !ledger.within(person, now, AGAIN_AFTER_MS, Some(id))
+                && !super::private_line(text)
                 && !super::content_words(text)
                     .iter()
                     .any(|word| fenced.contains(word));
@@ -337,6 +342,24 @@ mod tests {
         assert_eq!(picked.id, 8);
         let only = kept(&[(9, NOW - HOUR_MS, "Big presentation at work on Friday")]);
         assert_eq!(pick(&only, OWNER, &fenced, &Ledger::default(), NOW), None);
+    }
+
+    /// #9508, the Reviewer-lead's HOLD on #9627: a kept thing naming
+    /// health or money is never offered, as no told journal line names it.
+    #[test]
+    fn a_health_or_money_kept_thing_is_never_picked() {
+        let answer = kept(&[
+            (10, NOW - 3 * HOUR_MS, "Learning the cello"),
+            (11, NOW - 2 * HOUR_MS, "Doctor appointment about my back"),
+            (12, NOW - HOUR_MS, "Owe Sam $40 for the tickets"),
+        ]);
+        let picked = pick(&answer, OWNER, &[], &Ledger::default(), NOW).unwrap();
+        assert_eq!(picked.id, 10);
+        let only = kept(&[
+            (11, NOW - 2 * HOUR_MS, "Doctor appointment about my back"),
+            (12, NOW - HOUR_MS, "Owe Sam $40 for the tickets"),
+        ]);
+        assert_eq!(pick(&only, OWNER, &[], &Ledger::default(), NOW), None);
     }
 
     /// #9508: the told line quotes the one thing with its day and 2am's rule.

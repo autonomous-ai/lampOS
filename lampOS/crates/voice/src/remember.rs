@@ -8143,16 +8143,46 @@ fn follow_up_told(said: Option<String>) {
     eprintln!("{THREAD_TOLD}");
 }
 
-/// The subjects of the boundaries among a session's rules (#9508).
+/// The subjects of the boundaries among a session's rules (#9508): a
+/// boundary's own, and a plain rule's that says no ([`says_no`]) to
+/// bringing something up ("Don't mention my health", kept without the
+/// `boundary` mark): its [`content_words`] but the asking ones
+/// ([`NOT_A_SUBJECT`]) and the no. The Reviewer-lead's HOLD on #9627.
 fn reopen_boundaries(
     room: &[crate::rules::Rule],
     theirs: Option<&[crate::rules::Rule]>,
 ) -> Vec<String> {
     room.iter()
         .chain(theirs.unwrap_or_default())
-        .filter_map(|rule| rule.boundary.clone())
+        .filter_map(|rule| {
+            rule.boundary.clone().or_else(|| {
+                let words = content_words(&rule.text);
+                let asks = ["bring", "mention", "raise", "talk", "discus"];
+                (!says_no(&rule.text).is_empty()
+                    && words.iter().any(|word| asks.contains(&word.as_str())))
+                .then(|| {
+                    words
+                        .into_iter()
+                        .filter(|word| {
+                            !NOT_A_SUBJECT.contains(&word.as_str())
+                                && !crate::skill_named::NEGATIONS.contains(&word.as_str())
+                        })
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                })
+            })
+        })
         .collect()
 }
+
+/// The words of a plain "do not bring up" rule that are the asking, not
+/// the subject: never fence a kept thing by them ([`reopen_boundaries`]).
+// ponytail: English words only, as `says_no`; a rule in other words is
+// fenced by the note's words to the model alone, as before.
+const NOT_A_SUBJECT: &[&str] = &[
+    "bring", "mention", "raise", "talk", "talking", "discus", "unless", "ask", "anymore", "again",
+    "ever", "yourself",
+];
 
 /// `candidate` offered to `person` as a note is told (#9508): recorded so
 /// it is not offered again within a day, and its words for the note. The
@@ -24622,6 +24652,28 @@ mod tests {
             ]}),
             _ => json!({"ok":true,"entries":[]}),
         }
+    }
+
+    /// #9508, the Reviewer-lead's HOLD on #9627: a plain "do not bring up"
+    /// rule, kept without the boundary mark, fences the offer as a boundary
+    /// does; a rule about something else fences nothing.
+    #[test]
+    fn a_thing_under_a_plain_do_not_bring_up_rule_is_never_offered() {
+        let theirs = crate::rules::rules(&json!({"ok":true,"entries":[
+            {"id":4,"at_unix_ms":1,"text":"Do not bring up my sister anymore."},
+            {"id":5,"at_unix_ms":2,"text":"Never greet me before nine."}
+        ]}))
+        .unwrap();
+        let fenced = reopen_boundaries(&[], Some(theirs.as_slice()));
+        assert_eq!(fenced, vec!["sister".to_owned()]);
+        let now = unix_ms();
+        let answer = json!({"ok":true,"entries":[
+            {"id":21,"at_unix_ms":now - 2 * 3_600_000,"text":"Dinner with Ana at nine"},
+            {"id":22,"at_unix_ms":now - 3_600_000,"text":"Sister visits on Saturday"}
+        ]});
+        let ledger = reopen::Ledger::default();
+        let picked = reopen::pick(&answer, REOPEN_OWNER, &fenced, &ledger, now).unwrap();
+        assert_eq!(picked.id, 21);
     }
 
     fn reopen_ops(requests: &[Value]) -> Vec<String> {
