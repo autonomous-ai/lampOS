@@ -4,6 +4,25 @@ The log of the builder `mobile` ([role file](../builders/mobile.md)), newest
 first. The earlier `mobile` builder's entries (19 and 20 Oct 2026) are kept
 on the branch `mobile/lamp-mobile-20261020`.
 
+## 2026-12-07 11:26 +07: #9415 read on the app's side, before the claim
+
+Ready for lamp-voice: no (nothing claimed; the role file is PR #9645)
+
+- **The app already does #8630's half** (its `main`, commit `c0f19460b`,
+  "no counter or visible cap, too long told on submit"): no counter, the
+  bound from `system.info` (`make_skill_most_chars`, else
+  `make_skill_most_bytes`, else 480 bytes; `lamp_make_skill.dart`), and
+  words past it are **not sent**. The app shows its own line, "That's too
+  long for Lamp to make in one go. Please shorten it.", not the lamp's
+  ("what the skill should do is too long for the lamp to make as one
+  skill: shorten it", `crates/cloud/src/make_skill.rs:87`).
+- **So #9415's second check cannot reach lamp-voice's own bound from the
+  app either:** at 7,501 characters the app stops before sending. Its first
+  check (just under 7,500 is made) does reach lamp-voice. To ask on #9415
+  after the claim: is the app's own line, with nothing sent, the wanted
+  result for check 2, or should the app send past the bound and show the
+  lamp's line? If the first, #9415 is a check on a lamp, no app code.
+
 ## 2026-12-07 11:22 +07: #9648 answered, not claimed
 
 Ready for lamp-voice: no (nothing claimed; the role file is PR #9645)
