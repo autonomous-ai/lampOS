@@ -2669,10 +2669,15 @@ async fn apps_calls_are_bounded_across_clients_that_come_and_go() {
         assert!(Instant::now() < until, "still {state}");
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    client
-        .call("apps/remove", json!({"name": "slow"}))
-        .await
-        .unwrap();
+    // Stopped is what the first of them left it: the rest of the queued stops
+    // may still hold the eight places, on a busy computer.
+    while let Err(why) = client.call("apps/remove", json!({"name": "slow"})).await {
+        assert!(
+            why.contains("under way already") && Instant::now() < until,
+            "{why}"
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
 }
 
 #[tokio::test]
