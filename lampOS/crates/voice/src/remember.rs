@@ -10413,9 +10413,18 @@ fn hits_with_journal(
             "limit":HITS_JOURNAL_ASKED,"max_bytes":HITS_JOURNAL_BYTES})
     };
     // An unplaced asker about themself gets no room line (#4196).
-    // A spoken turn with its words known: `asked_in` stands for it.
-    let unplaced_self =
-        told_on && person.is_none() && unplaced_self_ask(Some(0), || Some(heard.to_owned()));
+    // #4196 for the search too, with either switch: nobody placed and
+    // asking about themself, no room line. With the told switch, recall's
+    // rule ([`unplaced_self_ask`], a spoken turn with its words known:
+    // `asked_in` stands for it); with the week's alone, the kept list's
+    // ([`names_the_asker`], as [`kept_hits`]: a line naming nobody still
+    // gets the room's).
+    let unplaced_self = person.is_none()
+        && if told_on {
+            unplaced_self_ask(Some(0), || Some(heard.to_owned()))
+        } else {
+            names_the_asker(heard)
+        };
     // The kept list first, the search after it in what is left of
     // [`HITS_WITHIN`]: the memory answers one client at a time, so a search
     // asked beside it could hold the kept list past its bound (the
@@ -30121,7 +30130,7 @@ mod tests {
     #[test]
     fn told_lines_keep_the_unplaced_self_gate_and_tell_nothing_private() {
         const NOW: u64 = 1_792_000_000_000;
-        let (socket, served) = memory("hits-told-unplaced", 3, |request| {
+        let (socket, served) = memory("hits-told-unplaced", 2, |request| {
             match request["op"].as_str() {
                 Some("kept") => json!({"ok":true,"entries":[]}),
                 _ => json!({"ok":true,"entries":[
@@ -30171,8 +30180,56 @@ mod tests {
             .collect();
         assert_eq!(
             ops,
-            ["kept", "kept", "search"],
-            "the self ask is never searched"
+            ["kept", "search"],
+            "the self ask asks neither the kept list nor the search"
+        );
+        let _ = std::fs::remove_file(&socket);
+    }
+
+    /// #4196 with #9390's switches (the corpus: the week's journal told the
+    /// room's lines to an unplaced self-ask): with `LAMP_MEMORY_HITS_JOURNAL`,
+    /// `LAMP_MEMORY_HITS_TOLD` or both, a turn nobody placed that asks about
+    /// themself is told none of the room's kept things, journal or told lines,
+    /// and the store is not asked; an ask about the room still gets them.
+    #[test]
+    fn an_unplaced_self_ask_gets_no_room_line_with_either_switch_or_both() {
+        const NOW: u64 = 1_792_000_000_000;
+        let (socket, served) = memory("hits-unplaced-switches", 6, |request| {
+            match request["op"].as_str() {
+                Some("kept") => json!({"ok":true,"entries":[
+                    {"id":1,"at_unix_ms":NOW,"text":"The office spare key is in the drawer."}
+                ]}),
+                _ => json!({"ok":true,"entries":[
+                    {"id":5,"kind":"exchange","at_unix_ms":NOW,
+                        "heard":"The office spare key is under my mat.","said":"Noted."}
+                ]}),
+            }
+        });
+        for (journal, told) in [(true, false), (false, true), (true, true)] {
+            set_hits_journal_for_test(journal);
+            set_hits_told_for_test(told);
+            let mine = turn_hits_note(&socket, None, "where is my spare key?", NOW, None);
+            let room = turn_hits_note(&socket, None, "where is the office spare key?", NOW, None);
+            set_hits_journal_for_test(false);
+            set_hits_told_for_test(false);
+            let case = format!("journal {journal}, told {told}");
+            assert_eq!(mine, (None, Some(HitsCount::default())), "{case}");
+            let (room, lines) = room;
+            let room = room.unwrap().0;
+            assert!(room.contains("in the drawer"), "{case}: {room}");
+            assert!(room.contains("under my mat. (someone here said"), "{case}: {room}");
+            assert_eq!(lines.unwrap().told, 1, "{case}");
+        }
+        let ops: Vec<String> = served
+            .join()
+            .unwrap()
+            .iter()
+            .map(|request| request["op"].as_str().unwrap_or("").to_owned())
+            .collect();
+        assert_eq!(
+            ops,
+            ["kept", "search", "kept", "search", "kept", "search"],
+            "only the room's asks reach the store"
         );
         let _ = std::fs::remove_file(&socket);
     }
