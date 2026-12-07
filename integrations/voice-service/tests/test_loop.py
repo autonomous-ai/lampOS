@@ -761,7 +761,7 @@ class DateTest(unittest.IsolatedAsyncioTestCase):
         if "winter tyres" in user:
             self.assertLess(user.index("landing page launch"), user.index("winter tyres"))
         self.assertRegex(user, r"\(said on (Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d+ \w+, evening\) Talked about the landing")
-        self.assertRegex(user, r"^\(today is \w+day \d+ \w+, \d\d:\d\d\)")
+        self.assertRegex(user, r"^\(today is \w+day \d+ \w+\)")
         self.assertEqual(out[-1]["info"].get("memory"), "searched")
 
     async def test_memory_search_with_a_time_reads_by_date(self):
@@ -793,13 +793,13 @@ class IdentityTest(unittest.IsolatedAsyncioTestCase):
         user, info = await self.turn("No. Now you are Rachel.")
         self.assertEqual(info.get("memory"), "social")
         self.assertNotIn("sommelier", user)
-        self.assertIn("go along with it", user)
+        self.assertNotIn("(", user.split("\n", 1)[1])          # no note to read back
 
     async def test_i_am_your_owner_skips_memory(self):
         user, info = await self.turn("I am your owner.")
         self.assertEqual(info.get("memory"), "social")
         self.assertNotIn("KB", user)
-        self.assertIn("never 'my owner'", user)
+        self.assertTrue(user.endswith("I am your owner."))
 
     def test_done_timer_claims(self):
         from voice_service.session import claims_timer

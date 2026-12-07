@@ -9,7 +9,11 @@ SERVER_RULES = (
     "Device tools run on the device: you get {ack} right away and are told only if one fails; speak as if it is "
     "done. Use memory_search only when the known facts in the message do not cover what the person asks; use "
     "remember when the person asks you to remember something; use web_search for current facts you do not know. "
-    "Never say a year unless asked. Never invent tool results. When you answer from the known facts, say only what a fact states; if the facts "
+    "Never say a year unless asked; the date at the start of a turn is for you, say it only when it matters. A very short reply from the person (yes, yeah, ok, u, mm, ừ, vâng) answers "
+    "or acknowledges what you said last: carry on with that in a few words, or simply acknowledge it. If the "
+    "person gives you a new name, take it kindly and use it; never argue. If they say they are your owner, "
+    "agree warmly in a few words (for example: yes, you are, and I'm here for you), without calling them your "
+    "owner. Never correct the time of day in a greeting. Never invent tool results. When you answer from the known facts, say only what a fact states; if the facts "
     "are about the topic but do not give the exact detail asked (a date, number, name or place), search memory once "
     "more, and if it is still missing say you do not remember that detail. {rule}."
 )
@@ -61,8 +65,6 @@ def is_small_talk(words: str, lang: str) -> bool:
     return 0 < len(toks) <= 4 and all(t in vocab for t in toks)
 
 
-SMALL_TALK_NOTE = "(a short social line: answer it in a few words; do not bring up anything from memory)"
-
 # The person naming the lamp ("now you are Rachel", "I'll call you Bob") or calling themselves its owner: a social
 # line, answered without memory (a stored person with that name would pull the answer away from them).
 _RENAME = re.compile(
@@ -73,30 +75,21 @@ _RENAME = re.compile(
     re.IGNORECASE)
 _OWNER = re.compile(r"\bi(?:'m| am) your (owner|master|boss)\b|\b(tôi|anh|chị|mình) là chủ (?:của )?(em|bạn|mày)",
                     re.IGNORECASE)
-RENAME_NOTE = ("(the person is giving you a name to be called by: go along with it kindly and use it; do not argue, "
-               "do not bring up anything from memory)")
-OWNER_NOTE = ("(answer warmly in a few words; call them by their name or 'you', never 'my owner'; do not bring up "
-              "anything from memory)")
 
 
-def social_note(words: str) -> str | None:
-    """A note for a line about the lamp's own name or who owns it, else None."""
-    if _RENAME.search(words or ""):
-        return RENAME_NOTE
-    if _OWNER.search(words or ""):
-        return OWNER_NOTE
-    return None
+def social_note(words: str) -> bool:
+    """A line about the lamp's own name or who owns it (answered by the rules, without memory)."""
+    return bool(_RENAME.search(words or "") or _OWNER.search(words or ""))
 
 
 def user_message(words: str, facts, small_talk: bool = False, today: str = "") -> dict:
     """The turn as the model sees it: today's date first (it is not in the cached prefix), then the facts or a
     note, then the words."""
     day = f"(today is {today})\n" if today else ""
-    note = social_note(words)
-    if note:
-        return {"role": "user", "content": f"{day}{words}\n{note}"}
-    if small_talk:
-        return {"role": "user", "content": f"{day}{words}\n{SMALL_TALK_NOTE}"}
+    if small_talk or social_note(words):
+        # No note in the turn (a note there was read back as the answer): the rules in the system message say
+        # how to answer these; they only skip memory.
+        return {"role": "user", "content": f"{day}{words}"}
     if facts:
         known = "\n".join(f"- {f.text}" for f in facts)
         return {"role": "user", "content": f"{day}(known facts about me:\n{known})\n{words}"}
