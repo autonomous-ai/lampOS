@@ -28,10 +28,10 @@ The team's lamps that the Performance page tracks. Customers' lamps come later.
 |---|---|---|---|---|---|---|---|
 | 1 | 95% of wake calls heard | Team Lead | ≥ 95% | 81% | 2 Dec, lamp-52e6, 500 played calls, 34 voices ([evidence](https://github.com/autonomous-ai/lampOS/issues/8907#issuecomment-7334374082)) | Real-voice set (~400 calls) as the check after release; then per-lamp learning ([#8907](https://github.com/autonomous-ai/lampOS/issues/8907)) | Mon 7 Dec |
 | 2 | ≤ 1 false wake an hour | Team Lead | ≤ 1 an hour | 12.1 an hour | 1 Dec, a recorded 30-minute meeting ([evidence](https://github.com/autonomous-ai/lampOS/issues/8907)) | Per-lamp learning with a false-wake ceiling before any update ([#8907](https://github.com/autonomous-ai/lampOS/issues/8907)) | Mon 7 Dec |
-| 3 | Lamp starts answering within 1.0 s of your last word, 1.6 s at worst for 9 in 10, on every team lamp | Builder #2 | p50 ≤ 1.0 s, p90 ≤ 1.6 s | 3 s | 1 Dec, lamp-dbda, 32 replies ([evidence](https://github.com/autonomous-ai/lampOS/pull/9261#issuecomment-7308480517)) | Checkpoint Fri 11 Dec: p50 ≤ 1.5 s on a desk lamp; quality held, no new cutoffs ([agreed](https://github.com/autonomous-ai/lampOS/issues/9674#issuecomment-7479126075)) | Thu 31 Dec |
-| 4 | 97% of side talk ignored on every team lamp (≤ 1 unwanted reply an hour), wake calls no worse | Builder #4 | ≥ 97% | 21% | 1 Dec, lamp-dbda, 48 lines ([evidence](https://github.com/autonomous-ai/lampOS/issues/9154#issuecomment-7301051996)) | Checkpoint Fri 11 Dec: dbda ≥ 90%, 52e6 ≥ 75%, against matched controls | Thu 31 Dec |
-| 5 | 95% of replies are good: right, short and in Lamp's character, on each of two lamps | Builder #3 | ≥ 95% | — |  | Checkpoint Fri 11 Dec: baseline measured on 17946, half the gap to 95% closed ([agreed](https://github.com/autonomous-ai/lampOS/issues/9674#issuecomment-7479232443)) | Thu 31 Dec |
-| 6 | People prefer Lamp's reply to a leading voice assistant's, in blind pairs | Builder #3 | ≥ 50% | — |  | Checkpoint Fri 11 Dec: preference baseline on the same held-out questions | Thu 31 Dec |
+| 3 | ≤ 1.0 s to start replying after your last word (≤ 1.6 s for 9 in 10), on every team lamp | Builder #2 | ≤ 1.0 s typical, ≤ 1.6 s for 9 in 10 | 2.1–2.4 s | 7 Dec, lamp-52e6 and lamp-dbda, the hourly read | Tue 8 Dec: ≤ 1.5 s on a desk lamp. First A/B: the app summary in the prompt, where the 7 Dec gate found the slowdown ([agreed](https://github.com/autonomous-ai/lampOS/issues/9674#issuecomment-7481309788), [#9693](https://github.com/autonomous-ai/lampOS/issues/9693)) | Thu 10 Dec |
+| 4 | 97% of side talk ignored on every team lamp (≤ 1 unwanted reply an hour), wake calls no worse | Builder #4 | ≥ 97% | 40% | 7 Dec, lamp-52e6 (lamp-dbda 81%), the hourly read; provisional until the matched baseline | Tue 8 Dec: dbda ≥ 90%, 52e6 ≥ 75%, against matched controls ([agreed](https://github.com/autonomous-ai/lampOS/issues/9674#issuecomment-7481334659)) | Thu 10 Dec |
+| 5 | 95% of replies are good: right, short and in Lamp's character, on each of two lamps | Builder #3 | ≥ 95% | — |  | Tue 8 Dec: both lamps' baselines on the stable build ([agreed](https://github.com/autonomous-ai/lampOS/issues/9674#issuecomment-7481317674)) | Thu 10 Dec |
+| 6 | People prefer Lamp's reply to a leading voice assistant's, in blind pairs | Builder #3 | ≥ 50% | — |  | Tue 8 Dec: the blind-pair baseline on the stable build | Thu 10 Dec |
 
 ## Team support · @deehw
 
@@ -61,9 +61,9 @@ The team's lamps that the Performance page tracks. Customers' lamps come later.
 
 | # | Goal | Agent | Target | Now | Measured | Next | Due |
 |---|---|---|---|---|---|---|---|
-| 1 | Every lamp topic and service reachable from the SDK: Python, JavaScript, the CLI and ROS 2 | Lead (laptop team) | 100% of 143 topics + 24 services | 0 raw (51 typed operations) | 7 Dec, lamp-voice b1c6301356 ([agreed](https://github.com/autonomous-ai/lampOS/issues/9674#issuecomment-7479683956)) | Checkpoint Fri 11 Dec: 50%, from Python and the CLI | Thu 31 Dec |
-| 2 | A new developer from nothing to a first program on a lamp: one pip install, no Docker | Lead (laptop team) | ≤ 5 min | ~25 min | 7 Dec (Docker, git-lfs, 1.2 GB) | Checkpoint Fri 11 Dec: 10 min | Thu 31 Dec |
-| 3 | The guide's programs behave the same on the virtual lamp as on a real lamp, side by side | Lead (laptop team) | ≥ 95% | — | not measured yet | Checkpoint Fri 11 Dec: 60%, side-by-side check in CI | Thu 31 Dec |
+| 1 | Every lamp topic and service reachable from the SDK: Python, JavaScript, the CLI and ROS 2 | Lead (laptop team) | 100% of 143 topics + 24 services | 0 raw (51 typed operations) | 7 Dec, lamp-voice b1c6301356 | Tue 8 Dec: Python and the CLI on a PR with tests, merged Wed 9 Dec; JavaScript and ROS 2 merged Thu 10 Dec ([agreed](https://github.com/autonomous-ai/lampOS/issues/9674#issuecomment-7481353994)) | Thu 10 Dec |
+| 2 | ≤ 2 min for a new developer from nothing to a first program moving a lamp: one command, the lamp found by itself, no account step | Lead (laptop team) | ≤ 2 min | ~25 min | 7 Dec (Docker, git-lfs, 1.2 GB) | A one-command installer, timed from a clean laptop on 2 team lamps | Wed 9 Dec |
+| 3 | 100% of the guide's programs behave the same on the virtual lamp as on a real lamp, checked in CI on every SDK or sim PR | Lead (laptop team) | 100% | — | not measured yet | The side-by-side harness and its CI job | Thu 10 Dec |
 
 ## Setup and updates · @69tc
 
