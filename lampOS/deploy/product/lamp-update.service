@@ -64,6 +64,10 @@ Environment=LAMP_SKILL_TASKS=on
 # included, running the one agent namespace; read only with LAMP_SKILL_TASKS on, and taken from
 # /etc/lampOS/update.env like the two above. lamp-tasks reads the same name. On in the product (13 Nov).
 Environment=LAMP_SKILL_DEFAULT_AGENT=on
+# Codex and Claude Code on the lamp (#9646, #9647, docs/install.md "Codex and Claude Code on the lamp"): `tap` lets
+# the app's tap install each, never a round on its own; off by default. Off, what an install left is taken out.
+Environment=LAMP_CODEX_ON_LAMP=off
+Environment=LAMP_CLAUDE_ON_LAMP=off
 
 [Install]
 WantedBy=multi-user.target
