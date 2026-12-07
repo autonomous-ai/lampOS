@@ -45,9 +45,9 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /src/lampOS
 # What cargo reads, and nothing else: the workspace files, the vendored and patched crates, the crates, and the folders the crates embed with include_str!
-# (deploy/ and skills/ for lamp-update, docs/lamp.model.json, docs/skill-format.md, the Python SDK's sources and README, the reach map of the twin). The page, the scripts,
-# the other docs and the rest of the SDK are copied in later layers, so changing them leaves this one alone. A file a crate embeds that is not listed here is a build error
-# ("couldn't read ..."): add it here.
+# (deploy/, skills/ and dev/product/ for lamp-update, docs/lamp.model.json, docs/skill-format.md, the Python SDK's sources and README, the reach map of the twin).
+# The page, the scripts, the other docs and the rest of the SDK are copied in later layers, so changing them leaves this one alone. A file a crate embeds that is not
+# listed here is a build error ("couldn't read ..."): add it here.
 COPY lampOS/Cargo.toml lampOS/Cargo.lock lampOS/rust-toolchain.toml ./
 COPY lampOS/.cargo ./.cargo
 COPY lampOS/vendor ./vendor
