@@ -1,3 +1,9 @@
+## 2026-12-08 — Bus source-preflight executable cleared
+
+[Tests READ-OK #9731 f45e223297](https://github.com/autonomous-ai/lampOS/pull/9731#issuecomment-7495212442) lifts its original terminal HOLD for exact replacement archive c2c7d5cab3be81384e154e18c871947c8452709dfafaeb16b195933fedbaff1a. Independent fresh extraction verifies all 157 regular members, 156 checksum/155 lock entries and four committed protocol files. All 184 native methods pass in 21.310 s and the four unchanged reviewer probes pass in 0.284 s; positive control retained. Recorder/transport/lifecycle remain unchanged, with P3 limits documented. No device/audio/model operation or target-Linux claim.
+
+PM received the exact artifact and one-clip operator handoff on #9711, with an action request to run only in its separately authorized quiet slot and return private retained evidence/counts. Third received the clearance boundary: actual source preflight precedes full block integration and v4's own exact read. Old archive remains superseded; no replay on unknown or inference of cleanup from EOF. No sealed bytes changed after clearance; no ROW/goal result. Tonight's separate Fast-only sequence is unaffected.
+
 ## 2026-12-08 — Repair the bus-preflight owned terminal gate
 
 Tests [HOLD c7494961516](https://github.com/autonomous-ai/lampOS/pull/9731#issuecomment-7494961516) independently found three false successes in the first archive: premature finished, finished with speaking state, and replayed inner timing sequence. Reproduced all three against the original executable. [#9731 f45e223297d267afc4fb0ac0846db86c40434b20](https://github.com/autonomous-ai/lampOS/pull/9731) now seals the fix; [exact READ ASK](https://github.com/autonomous-ai/lampOS/pull/9731#issuecomment-7495144984) is with Tests. HOLD is not self-lifted.
