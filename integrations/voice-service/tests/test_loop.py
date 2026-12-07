@@ -760,7 +760,8 @@ class DateTest(unittest.IsolatedAsyncioTestCase):
         # Read by date first; a note found only by meaning may follow it.
         if "winter tyres" in user:
             self.assertLess(user.index("landing page launch"), user.index("winter tyres"))
-        self.assertRegex(user, r"\((Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d+ \w+, evening\) Talked about the landing")
+        self.assertRegex(user, r"\(said on (Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d+ \w+, evening\) Talked about the landing")
+        self.assertRegex(user, r"^\(today is \w+day \d+ \w+, \d\d:\d\d\)")
         self.assertEqual(out[-1]["info"].get("memory"), "searched")
 
     async def test_memory_search_with_a_time_reads_by_date(self):
@@ -768,6 +769,44 @@ class DateTest(unittest.IsolatedAsyncioTestCase):
         tool = [m for m in srv.llm.calls[1] if m.get("role") == "tool"][0]
         facts = json.loads(tool["content"])["facts"]
         self.assertIn("landing page launch", facts[0])
+
+
+class IdentityTest(unittest.IsolatedAsyncioTestCase):
+    async def turn(self, words):
+        srv, mem = make(["Okay."])
+        srv.cfg.memory.prefetch = True
+        await mem.add("test", "Rachel is the sommelier at the restaurant.")
+        await mem.add("test", "The person addressed me as KB.")
+        ts = TestServer(srv.app())
+        await ts.start_server()
+        try:
+            async with aiohttp.ClientSession() as http, http.ws_connect(ts.make_url("/v1/voice")) as ws:
+                await ws.send_str(json.dumps(START))
+                await ws.receive(timeout=5)
+                await ws.send_str(json.dumps({"type": "input.text", "text": words}))
+                out, _ = await collect(ws)
+        finally:
+            await ts.close()
+        return srv.llm.calls[0][-1]["content"], out[-1]["info"]
+
+    async def test_a_new_name_for_the_lamp_skips_memory(self):
+        user, info = await self.turn("No. Now you are Rachel.")
+        self.assertEqual(info.get("memory"), "social")
+        self.assertNotIn("sommelier", user)
+        self.assertIn("go along with it", user)
+
+    async def test_i_am_your_owner_skips_memory(self):
+        user, info = await self.turn("I am your owner.")
+        self.assertEqual(info.get("memory"), "social")
+        self.assertNotIn("KB", user)
+        self.assertIn("never 'my owner'", user)
+
+    def test_done_timer_claims(self):
+        from voice_service.session import claims_timer
+        self.assertTrue(claims_timer("Done, timer is set."))
+        self.assertTrue(claims_timer("Done! Ten minute timer is running for your pasta."))
+        self.assertFalse(claims_timer("Got it! I won't set the timer yet."))
+        self.assertFalse(claims_timer("Do you want me to set a ten minute timer for your pasta?"))
 
 
 class ParityTest(unittest.TestCase):

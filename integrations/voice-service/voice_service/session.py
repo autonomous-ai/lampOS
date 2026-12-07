@@ -88,6 +88,7 @@ CLAIM_TIMER = re.compile(
     r"(\b(timer|alarm)\b[^.?!]{0,20}\b(is|has been|'s)\s+(now\s+)?(set|started)\b"
     r"|\b(i'?ve|i have|i|i'll|i will)\s+(just\s+)?(set|started)\s+(a|an|the|your)\b[^.?!]{0,30}\b(timer|alarm)\b"
     r"|\b(timer|alarm)\s+set\b"
+    r"|^\W*(done|all set|okay,? done)\b\W{0,3}[^.?!]{0,40}\b(timer|alarm)\b"
     r"|đã\s+(hẹn|đặt|cài)\s+giờ|đã\s+(đặt|cài)\s+(hẹn\s+giờ|báo\s+thức)|hẹn\s+giờ[^.?!]{0,30}\b(rồi|xong)\b)",
     re.IGNORECASE)
 
@@ -953,6 +954,9 @@ class Session:
         if prompt.is_small_talk(r.words, self.lang.code):
             r.info["memory"] = "small_talk"
             return []
+        if prompt.social_note(r.words):
+            r.info["memory"] = "social"
+            return []
         if self.prefetch_facts and overlap(self.prefetch_text, r.words) >= self.b.restart_overlap:
             r.info["memory"] = "prefetched"
             facts = self.prefetch_facts
@@ -966,7 +970,7 @@ class Session:
                 facts = []
                 r.info["memory"] = "timeout"
             r.info["memory_ms"] = round((time.monotonic() - t) * 1000, 1)
-        return self._dated(await self._by_date(r, r.words, facts))
+        return await self._by_date(r, r.words, facts)
 
     async def _by_date(self, r: Reply, words: str, facts: list) -> list:
         """A question about a time ("last night", "hôm qua"): what was stored in that time first, oldest first, then
@@ -985,14 +989,16 @@ class Session:
         r.info["date_items"] = len(dated)
         r.info["date_ms"] = round((time.monotonic() - t) * 1000, 1)
         seen = {f.id for f in dated}
-        return dated + [f for f in facts if f.id not in seen]
+        # Only on this path does a fact show its day: the day it was TOLD, not when it happened (shown on every
+        # fact, the stored day was read as the event's day).
+        return self._dated(dated) + [f for f in facts if f.id not in seen]
 
     def _dated(self, facts: list) -> list:
         """Each fact with when it was stored, as the person would say it: '(Sun 6 Dec, evening) ...'."""
         out = []
         for f in facts:
             when = dates.label(f.created, self.tz) if f.created else ""
-            out.append(dataclasses.replace(f, text=f"({when}) {f.text}") if when else f)
+            out.append(dataclasses.replace(f, text=f"(said on {when}) {f.text}") if when else f)
         return out
 
     async def run_reply(self, r: Reply):
@@ -1020,7 +1026,9 @@ class Session:
                 if self.pending_notes:
                     words = "\n".join(self.pending_notes) + "\n" + words
                     self.pending_notes = []
-                user = prompt.user_message(words, facts, r.info.get("memory") == "small_talk")
+                now = datetime.datetime.now(ZoneInfo(self.tz))
+                today = f"{now:%A} {now.day} {now:%B}, {now:%H:%M}"
+                user = prompt.user_message(words, facts, r.info.get("memory") == "small_talk", today)
             else:
                 user = {"role": "user", "content": r.words}
             if r.kind != "stop":
@@ -1208,7 +1216,7 @@ class Session:
                 facts = await asyncio.wait_for(
                     self.srv.memory.search(self.user_id, str(args.get("query", "")), self.lang.code),
                     self.cfg.memory.search_deadline_s)
-                facts = self._dated(await self._by_date(r, f"{args.get('query', '')} {r.words}", facts))
+                facts = await self._by_date(r, f"{args.get('query', '')} {r.words}", facts)
                 for f in facts:
                     if f.text not in self.retrieved:
                         self.retrieved.append(f.text)

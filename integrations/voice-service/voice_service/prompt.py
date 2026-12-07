@@ -2,17 +2,16 @@
 each turn only appends. The server's rules below are this service's own wording (the client sends the lamp's base
 prompt); the memory agent loop has its own prompt in memory_loop.py."""
 import json
+import re
 
 SERVER_RULES = (
     "Your reply is spoken aloud: short, plain spoken words, no lists, no markdown, no emoji. {numbers} "
     "Device tools run on the device: you get {ack} right away and are told only if one fails; speak as if it is "
     "done. Use memory_search only when the known facts in the message do not cover what the person asks; use "
     "remember when the person asks you to remember something; use web_search for current facts you do not know. "
-    "Never invent tool results. When you answer from the known facts, say only what a fact states; if the facts "
+    "Never say a year unless asked. Never invent tool results. When you answer from the known facts, say only what a fact states; if the facts "
     "are about the topic but do not give the exact detail asked (a date, number, name or place), search memory once "
-    "more, and if it is still missing say you do not remember that detail. If the person wants to call you by another "
-    "name, go along with it kindly; never argue with them or correct them. Call the person by their name or 'you', "
-    "never 'my owner' or 'master'. {rule}."
+    "more, and if it is still missing say you do not remember that detail. {rule}."
 )
 
 SERVER_TOOLS = [
@@ -64,11 +63,41 @@ def is_small_talk(words: str, lang: str) -> bool:
 
 SMALL_TALK_NOTE = "(a short social line: answer it in a few words; do not bring up anything from memory)"
 
+# The person naming the lamp ("now you are Rachel", "I'll call you Bob") or calling themselves its owner: a social
+# line, answered without memory (a stored person with that name would pull the answer away from them).
+_RENAME = re.compile(
+    r"\b(now you(?:'re| are)|you(?:'re| are) now|i(?:'ll| will) call you|can i call you|let me call you|"
+    r"your (?:new )?name is|be called|call yourself)\b"
+    r"|\b(gọi (?:em|bạn|mày|cậu) là|tên (?:của )?(?:em|bạn|mày|cậu) (?:bây giờ )?là|(?:em|bạn|mày|cậu) tên là"
+    r"|giờ (?:em|bạn|mày) là)",
+    re.IGNORECASE)
+_OWNER = re.compile(r"\bi(?:'m| am) your (owner|master|boss)\b|\b(tôi|anh|chị|mình) là chủ (?:của )?(em|bạn|mày)",
+                    re.IGNORECASE)
+RENAME_NOTE = ("(the person is giving you a name to be called by: go along with it kindly and use it; do not argue, "
+               "do not bring up anything from memory)")
+OWNER_NOTE = ("(answer warmly in a few words; call them by their name or 'you', never 'my owner'; do not bring up "
+              "anything from memory)")
 
-def user_message(words: str, facts, small_talk: bool = False) -> dict:
+
+def social_note(words: str) -> str | None:
+    """A note for a line about the lamp's own name or who owns it, else None."""
+    if _RENAME.search(words or ""):
+        return RENAME_NOTE
+    if _OWNER.search(words or ""):
+        return OWNER_NOTE
+    return None
+
+
+def user_message(words: str, facts, small_talk: bool = False, today: str = "") -> dict:
+    """The turn as the model sees it: today's date first (it is not in the cached prefix), then the facts or a
+    note, then the words."""
+    day = f"(today is {today})\n" if today else ""
+    note = social_note(words)
+    if note:
+        return {"role": "user", "content": f"{day}{words}\n{note}"}
     if small_talk:
-        return {"role": "user", "content": f"{words}\n{SMALL_TALK_NOTE}"}
+        return {"role": "user", "content": f"{day}{words}\n{SMALL_TALK_NOTE}"}
     if facts:
         known = "\n".join(f"- {f.text}" for f in facts)
-        return {"role": "user", "content": f"(known facts about me:\n{known})\n{words}"}
-    return {"role": "user", "content": words}
+        return {"role": "user", "content": f"{day}(known facts about me:\n{known})\n{words}"}
+    return {"role": "user", "content": f"{day}{words}"}
