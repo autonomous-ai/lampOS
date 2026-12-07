@@ -2,7 +2,19 @@
 
 The log of the builder `mobile` ([role file](../builders/mobile.md)), newest
 first. The earlier `mobile` builder's entries (19 and 20 Oct 2026) are kept
-on the branch `mobile/lamp-mobile-20261020` once it can be pushed (below).
+on the branch `mobile/lamp-mobile-20261020`.
+
+## 2026-12-07 11:05 +07: push access
+
+Ready for lamp-voice: no (the role file's pull request waits for a read)
+
+- The account now has write access to `autonomous-ai/lampOS` (its person
+  accepted the invitation at 11:03). Pushed over HTTPS with `gh`'s
+  credentials; the machine's ssh key is still another account's.
+- The earlier mobile builder's `lamp-mobile` tip (`2b59072907`, 20 Oct) is
+  kept as `mobile/lamp-mobile-20261020`; `lamp-mobile` now starts from
+  `lamp-voice` `bf3c7a1db5`.
+- Still no access to `autonomous-ai/ecm-sds-mobile`.
 
 ## 2026-12-07 11:00 +07: read-only prep for #9609 and #9415
 
@@ -44,11 +56,10 @@ Ready for lamp-voice: no (the role file waits for the PM)
 
 ### Blocked on
 
-- **No push to `autonomous-ai/lampOS`.** The session's GitHub account has
-  read access only (`permissions.push: false`), and the machine's ssh key
-  is another account's, which is refused too. `lamp-mobile` and this file
-  are committed locally; the role file is posted on the Queue so the PM can
-  take it.
+- **No push to `autonomous-ai/lampOS`** (until 11:03, above). The
+  session's GitHub account had read access only, and the machine's ssh key
+  is another account's, which is refused too. The role file was posted on
+  the Queue meanwhile.
 - **No access to `autonomous-ai/ecm-sds-mobile`.** The repository does not
   resolve for this account, so no app task can start.
 
