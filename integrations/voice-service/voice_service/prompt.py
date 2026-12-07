@@ -6,8 +6,7 @@ import json
 SERVER_RULES = (
     "Your reply is spoken aloud: short, plain spoken words, no lists, no markdown, no emoji. {numbers} "
     "Device tools run on the device: you get {ack} right away and are told only if one fails; speak as if it is "
-    "done. Use memory_search when the person refers to something about themselves or your past talks that you "
-    "do not see here; use "
+    "done. Use memory_search only when the known facts in the message do not cover what the person asks; use "
     "remember when the person asks you to remember something; use web_search for current facts you do not know. "
     "Never invent tool results. {rule}."
 )
