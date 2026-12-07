@@ -67,6 +67,10 @@ pub const NOT_INSTALLABLE: &str = "not installable from the app on this build";
 /// `engines::INSTALLABLE`). Not a list of what is shown: `engines` lists
 /// whatever Harness has on the lamp.
 pub const INSTALLABLE: [&str; 4] = ["hermes", "openclaw", "codex", "claude"];
+/// Of [`INSTALLABLE`], those installed only with lamp-update's switch
+/// `tap` (`LAMP_CODEX_ON_LAMP`, `LAMP_CLAUDE_ON_LAMP`): `off` is
+/// [`NO_ENGINE`], as an agent this lamp does not have.
+pub const TAP_ONLY: [&str; 2] = ["codex", "claude"];
 
 pub fn from_environment() -> bool {
     std::env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
@@ -177,6 +181,11 @@ pub fn installable(status: &Value, engine: &str) -> Result<(), String> {
     let state = status["engines"][engine]["state"].as_str();
     if state.is_some() && !INSTALLABLE.contains(&engine) {
         return Err(NOT_INSTALLABLE.to_owned());
+    }
+    // Codex or Claude Code `off` (#9646, #9647): lamp-update's switch for
+    // it is not `tap`, so it is no agent this lamp installs.
+    if state == Some("off") && TAP_ONLY.contains(&engine) {
+        return Err(NO_ENGINE.to_owned());
     }
     match state {
         Some("not_installed" | "failed") => Ok(()),
@@ -585,14 +594,14 @@ mod tests {
         }
         // Codex and Claude Code, installed on a tap (#9646, #9647): as
         // OpenClaw, missing or failed may be installed; `off` (lamp-update's
-        // switch not `tap`) is not missing.
+        // switch not `tap`) is no agent this lamp installs.
         for engine in ["codex", "claude"] {
             for state in ["not_installed", "failed"] {
                 let told = json!({"engines": {engine: {"state": state}}});
                 assert_eq!(installable(&told, engine), Ok(()), "{engine} {state}");
             }
             let told = json!({"engines": {engine: {"state": "off"}}});
-            assert_eq!(installable(&told, engine), Err(NOT_MISSING.to_owned()));
+            assert_eq!(installable(&told, engine), Err(NO_ENGINE.to_owned()));
         }
         // None said: none given, with the switch on.
         says.publish_json(
