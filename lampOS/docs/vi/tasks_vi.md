@@ -3973,6 +3973,27 @@ ngưỡng ngữ cảnh và ngưỡng dự phòng theo lượt, lời giao launch
 phiên của chính nó sẵn sàng. Chưa chạy trên đèn: toàn bộ đường này (chưa có
 hàng kiểm tra trên đèn Hermes).
 
+#### Codex và Claude Code chạy trực tiếp (`LAMP_TASKS_CODEX_DIRECT`, `LAMP_TASKS_CLAUDE_DIRECT`, tắt)
+
+Khi môi trường của lamp-tasks có `LAMP_TASKS_CODEX_DIRECT=on` (hoặc
+`LAMP_TASKS_CLAUDE_DIRECT=on`; đúng `on`, chưa có trong unit nào của sản
+phẩm), một việc nói cho Codex (#9646) hoặc Claude Code (#9647), agent mặc định
+của đèn, đi đường trực tiếp ở trên mà không có gateway: mỗi lượt là một tiến
+trình CLI của agent (`lamp_agent_gateway::process`), `codex exec --json
+--skip-git-repo-check <lời>` hoặc `claude -p --output-format stream-json
+--verbose <lời>`, chạy qua chương trình lamp-update cài khi bấm cài
+(`/usr/local/bin/<engine>`, wrapper của agent namespace) trong thư mục nhà của
+agent (`/var/lib/lampos-agents/<engine>`), dưới user của lamp-tasks, trong một
+process group riêng. Dòng JSON của nó được đọc như sự kiện của một run Hermes;
+tiến trình kết thúc mà không có kết thúc thì hỏng với lỗi cuối nó nói. Người
+dùng dừng (dưới đây) gửi SIGTERM cho process group, SIGKILL sau 3 s, và lượt
+kết thúc `stopped` khi tiến trình đã hết, như `cancelled` của Hermes. Tối đa
+hai run cùng lúc. Không có hội thoại giữ lại nên reset không làm gì. Phiên
+không sẵn sàng khi agent chưa được cài, và mặc định của đèn không bao giờ là
+engine chưa cài, nên công tắc không đổi gì trên đèn không có agent. Skill run
+và make không đi đường này. Cần phần 1 (đường model) và phần 2 (cài đặt) để
+chạy thật.
+
 #### Người dùng dừng một việc đang chạy (`stop`)
 
 Câu "dừng việc đó" của giọng nói là op `stop` của phần tasks:
