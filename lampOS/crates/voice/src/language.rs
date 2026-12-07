@@ -312,6 +312,16 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
+        lamp_msgs::SETUP_OPENED,
+        [
+            "Mình đã mở chế độ cài đặt. Bạn cài lại Wi-Fi cho mình trong ứng dụng nhé.",
+            "セットアップを開いたよ。アプリでWi-Fiを設定し直してね。",
+            "我已经打开设置了。请在应用里重新设置我的 Wi-Fi。",
+            "설정을 열었어요. 앱에서 제 Wi-Fi를 다시 설정해 주세요.",
+            "La configuration est ouverte. Reconfigurez mon Wi-Fi dans l'application.",
+        ],
+    ),
+    (
         PROVIDER_UNAVAILABLE,
         [
             "Xin lỗi, giờ mình không kết nối được internet. Mình sẽ quay lại sớm thôi.",
