@@ -463,7 +463,7 @@ gap's code change is its own follow-up PR.
 5. **`night`** (may speak in quiet hours, Nine's §7) isn't a permission.
    Today `[quiet]` and `[active]` are the skill's own choice, and the
    voice's quiet hours hold every say.
-6. **`net`** is for script skills, a later format.
+6. ~~**`net`** is for script skills, a later format.~~ Done: `net` among a `task`/`run` step's top-level `grants` (`LAMP_TASK_NET`, on in the product; switches.md).
 7. ~~**No `format` key.**~~ Done in format 2: `format = 2` is read, and a
    format a lamp doesn't read is refused by name.
 8. ~~**No check without installing.**~~ Done: `lamp-skills check [--dir

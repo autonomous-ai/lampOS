@@ -3612,7 +3612,7 @@ is installed only with it.
     Store's public key to a Store package's signature, which then checks,
     but the package is the Store's, not an author's (Fourteen's P3 on
     #3931). The caller passes the Store's keys, as `store_keys` reads them.
-- **Planned, not yet built:**
+- **Built** (`crates/skills/src/package.rs`: the push path reads an author-signed package with `read_shared_package_bytes`, :1574, and refuses another signer, `signer_changed`):
   - a shared install is a `skill.push` of a signed package, with the
     `asks` the computer showed (required for a signed one), so its consent
     is the push path's (`control.md`, "Skills pushed from a computer"):
