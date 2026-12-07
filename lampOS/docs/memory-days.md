@@ -1801,8 +1801,10 @@ product unit.
   is full the keep is dropped from it and counted (`Local::dropped`, a line
   `semantic index queue full: N dropped` at each power of two), never
   waited on. A made vector is written by the request thread at its next
-  `index` or find, only while its row still holds the words it was made
-  from. A find never embeds anything but its question: it searches the
+  `index` or find, all in one write, only while its row still holds the
+  words it was made from. A find never embeds anything but its question
+  (which goes before the thread's next line, so it waits one line at
+  most): it searches the
   vectors there are, and queues on the same queue at most 16
   (`FILL_PER_FIND`) of the person's kept things with none yet (kept before
   the switch was on, adopted, dropped from the queue, or one whose
