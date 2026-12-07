@@ -1224,6 +1224,14 @@ impl Named {
             }
             for (part, piece) in token.split(['-', '/']).enumerate() {
                 let word = piece.trim_matches(|c: char| !c.is_alphanumeric());
+                // A possessive is its name: "Solana's price" names Solana,
+                // which a task saying "Solana" keeps (Jade 7 Dec 12:18: the
+                // agent's task was refused twice as leaving "solana's" out).
+                let word = ["'s", "\u{2019}s"]
+                    .iter()
+                    .find_map(|s| word.strip_suffix(s))
+                    .filter(|stem| !stem.is_empty())
+                    .unwrap_or(word);
                 if word.is_empty() {
                     continue;
                 }
@@ -2688,6 +2696,23 @@ mod tests {
     #[test]
     fn a_tasks_words_keep_what_the_request_names() {
         let none: [&str; 0] = [];
+        // A possessive name is kept by the bare name and the other way round.
+        for (request, kept) in [
+            (
+                "Watch Solana's price and tell me when it falls below one hundred",
+                "Say when Solana drops below 100 dollars",
+            ),
+            (
+                "Tell me when Solana drops under one hundred",
+                "Say when Solana\u{2019}s price is under 100",
+            ),
+        ] {
+            assert_eq!(left_out(request, kept, "solana-watch"), none, "{kept}");
+        }
+        assert_eq!(
+            left_out("Watch Solana's price", "Say the Ether price", "x"),
+            ["solana"]
+        );
         let request = EVENING_RATE;
         for kept in [
             "Every night at 9, tell me the dollar to dong rate if it moved over 0.5% since the day \
