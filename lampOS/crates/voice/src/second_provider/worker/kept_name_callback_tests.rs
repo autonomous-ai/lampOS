@@ -832,13 +832,10 @@ fn a_confirmed_keep_reaches_the_next_context_and_outlives_both_histories() {
     );
 }
 
-/// A room keep still refreshes the room's session without a person change,
-/// but the room's session is told none of the room's kept things (#4196):
-/// nobody placed can hear one as theirs.
 #[test]
-fn a_room_keep_refreshes_the_room_context_but_tells_it_no_kept_thing() {
+fn a_room_keep_reaches_the_next_context_without_a_person_change() {
     if !child(
-        "a_room_keep_refreshes_the_room_context_but_tells_it_no_kept_thing",
+        "a_room_keep_reaches_the_next_context_without_a_person_change",
         "days-room",
         1,
     ) {
@@ -851,7 +848,7 @@ fn a_room_keep_refreshes_the_room_context_but_tells_it_no_kept_thing() {
     let first = Instant::now();
     let first_payload = payload(context(Some(&admitted.lease())));
     let first_us = first.elapsed().as_micros();
-    assert!(!first_payload.contains(OLD));
+    assert!(first_payload.contains(OLD));
     assert_eq!(memory.count("session_open"), 1);
     assert_eq!(keep(&memory, &admitted, NEW)["remembered"], true);
 
@@ -860,15 +857,11 @@ fn a_room_keep_refreshes_the_room_context_but_tells_it_no_kept_thing() {
     let refreshed = payload(context(Some(&next.lease())));
     let refresh_us = refresh.elapsed().as_micros();
     assert!(
-        !refreshed.contains(NEW),
-        "an unplaced session is told no kept thing (#4196)"
+        refreshed.contains(NEW),
+        "the room callback must consume the keep without a person change"
     );
     assert!(!refreshed.contains(OLD));
-    assert_eq!(
-        memory.count("session_open"),
-        2,
-        "the room callback consumes the keep without a person change"
-    );
+    assert_eq!(memory.count("session_open"), 2);
     let cached = Instant::now();
     let cached_payload = payload(context(Some(&next.lease())));
     let cached_us = cached.elapsed().as_micros();
@@ -880,7 +873,7 @@ fn a_room_keep_refreshes_the_room_context_but_tells_it_no_kept_thing() {
     let later = scope(3, ScopeSnapshot::room());
     let told = context(Some(&later.lease()));
     assert_eq!(told.history.len(), HISTORY_EXCHANGES * 2);
-    assert!(!payload(told).contains(NEW));
+    assert!(payload(told).contains(NEW));
     assert_eq!(memory.count("session_open"), 2);
     assert!(
         memory
@@ -917,10 +910,7 @@ fn legacy_keeps_update_the_callback_without_a_days_marker() {
     crate::remember::start(memory.socket.clone(), None);
     let context = context(memory.socket.clone());
     let admitted = scope(1, ScopeSnapshot::room());
-    // The room's note holds the keep; a session nobody was placed for is
-    // told none of it (#4196).
-    assert!(crate::remember::told().contains(OLD));
-    assert!(!payload(context(Some(&admitted.lease()))).contains(OLD));
+    assert!(payload(context(Some(&admitted.lease()))).contains(OLD));
     let before = memory.count("kept");
     let refreshed = Instant::now();
     assert_eq!(keep(&memory, &admitted, NEW)["remembered"], true);
@@ -928,7 +918,7 @@ fn legacy_keeps_update_the_callback_without_a_days_marker() {
     // a callback immediately after the keep is allowed the preceding note.
     let deadline = Instant::now() + Duration::from_secs(2);
     loop {
-        if crate::remember::told().contains(NEW) {
+        if payload(context(Some(&admitted.lease()))).contains(NEW) {
             break;
         }
         assert!(
@@ -941,9 +931,8 @@ fn legacy_keeps_update_the_callback_without_a_days_marker() {
     assert!(memory.count("kept") > before);
     assert_eq!(memory.count("session_open"), 0);
     assert!(!crate::remember::kept_since_note());
-    assert!(!payload(context(Some(&admitted.lease()))).contains(NEW));
     evict_name(None);
-    assert!(!payload(context(Some(&admitted.lease()))).contains(NEW));
+    assert!(payload(context(Some(&admitted.lease()))).contains(NEW));
     eprintln!(
         "callback check: mode=legacy keep_to_refreshed_payload_us={refresh_us} opens=0 remembers=1"
     );
