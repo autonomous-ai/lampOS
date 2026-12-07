@@ -76,7 +76,17 @@ lamp-name khi chưa có quy tắc chữ: câu có chữ đầu tiên bắt đầ
 câu hỏi của lời gọi đó. Tắt micrô hoặc thay đổi quyền riêng tư thì không mở
 gì. Dòng nhật ký của mỗi lần nghe ghi tầng đã mở hoặc lý do đóng, chỉ gồm số
 (`quiet=call_sure`, `call_bright`, `closed_under_the_bar`, `closed_dull`,
-`closed_not_measurable`). Số liệu (bản phát lại ngoại tuyến của người xây
+`closed_not_measurable`, `closed_own_voice`, `closed_late`,
+`closed_short_window`). Cần thêm `LAMP_SIMPLE_CALL=on` và
+`LAMP_HEARD_CALL_TAKES_NEXT_LINE=on` để tuyến thứ hai xử lý được lời gọi;
+thiếu một trong hai thì không lời gọi nào được xét và giọng nói báo một lần
+lúc khởi động. Lần nghe bắt đầu trong chính giọng của đèn hoặc trong 1.5 s
+sau đó không bao giờ là lời gọi, dù điểm cao đến đâu (#9343). Tầng "sáng" chỉ
+xét trên cửa sổ trọn vẹn, liên tục của chính lần nghe đó: bước đến quá trễ
+hoặc cửa sổ không đủ thì đóng. Âm của micrô bị ngắt thì bỏ luôn lần nghe đang
+giữ cùng số đo của nó và mọi bước đến sau cho âm trước lúc ngắt. Khi đèn ngủ
+hoặc tắt tiếng, giọng nói không nhận âm và không cắt câu nào nên không gì
+được mở. Đường này không có thời gian chờ riêng giữa các lời gọi. Số liệu (bản phát lại ngoại tuyến của người xây
 đầu tiên trên bản ghi lamp-dbda ngày 8/12, chưa phải chạy thật): 344 trên
 400 lời gọi so với 326; 24 câu không phải lời gọi bị mở so với 22.
 

@@ -6154,13 +6154,7 @@ pub fn serve(
                             .map_or("no score: every path is off".to_owned(), |score| score
                                 .to_string())
                     );
-                    if crate::name_bright::mode(
-                        Some("on"),
-                        std::env::var(crate::name_bright::QUIET_ENVIRONMENT)
-                            .ok()
-                            .as_deref(),
-                    ) == crate::name_bright::Mode::Quiet
-                    {
+                    if crate::name_bright::mode_here() == crate::name_bright::Mode::Quiet {
                         let taken = heeding
                             .lock()
                             .map_err(|_| "the rule's state is lost".to_owned())

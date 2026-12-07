@@ -14199,6 +14199,8 @@ fn conversation_with_gate_inner(
         // for the question after it (#8728).
         if reply_sounding(&playback_mask, reply, clock) {
             near.sounding(clock);
+            // `LAMP_NAME_QUIET`: nor is it a quiet call (`name_bright`).
+            crate::name_bright::sounding(clock);
         }
         if let Some(names) = faint_names_in.as_mut()
             && let Some((began, score)) = names.newest_scored(clock)
