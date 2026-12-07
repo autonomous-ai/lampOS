@@ -43,7 +43,9 @@ face_recognition_sface_2021dec.onnx. --unit is the eyes' unit file whose Environ
 set the switches the decision reads (LAMP_FACE_STICKY and the rest); without it they are read
 from this process's environment, as the eyes read them. --gate turns LAMP_FACE_MISMATCH_LETS_GO
 on with other limits than the product's, for tuning: after=K,below=L,score=S,eyes=PX,turn=DEG,
-tilt=DEG,any=N (the slow rule's count, 0 never),anyscore=S (its score floor), each optional. --bars sets other bars than the product's, for tuning: same=L (a match,
+tilt=DEG,any=N (the slow rule's count, 0 never),anyscore=S (its score floor),
+anyeyes=PX and anyturn=DEG (the front it counts, 8 and 45; 0 and 180 count any),
+awayms=MS (a face away from the one held uncounted while they were seen within it, 3000; 0 counts it), each optional. --bars sets other bars than the product's, for tuning: same=L (a match,
 0.363), rematch=L (T7's, 0.30), hold=L (a miss still like them, and the mismatch's bar, 0.30),
 sticky=S (the sticky hold from the held face's last sighting, 30), each optional, over
 LAMP_FACE_STRICT_MATCH's when the unit turns that on. --cache FILE
@@ -257,6 +259,13 @@ fn gate(text: &str) -> Result<identity::Gate, String> {
             "turn" => gate.most_turned_deg = number()?,
             "tilt" => gate.most_tilted_deg = number()?,
             "anyscore" => gate.least_any_score = number()?,
+            "anyeyes" => gate.least_any_eyes_px = number()?,
+            "anyturn" => gate.most_any_turned_deg = number()?,
+            "awayms" => {
+                gate.away_while_seen_ms = value
+                    .parse()
+                    .map_err(|_| format!("--gate: awayms={value} is not a count"))?;
+            }
             "any" => {
                 gate.after_any = value
                     .parse()
