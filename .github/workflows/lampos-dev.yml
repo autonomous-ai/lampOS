@@ -152,3 +152,65 @@ jobs:
           assert cases, 'no conformance cases ran'
           assert not any(c.find('skipped') is not None for c in cases), 'conformance must run without skips'
           PY
+
+  kit-js:
+    name: lampOS kit for JavaScript — ${{ matrix.os }}, Node ${{ matrix.node }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, node: '22'}
+          - {os: ubuntu-24.04, node: '24'}
+          - {os: macos-15, node: '22'}
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONNOUSERSITE: '1'
+      PYTHONPATH: ''
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+      PIP_NO_CACHE_DIR: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Export committed lampOS, outside the parent checkout
+        run: |
+          mkdir "$RUNNER_TEMP/kit-source"
+          git archive HEAD README.md lampOS | tar -x -C "$RUNNER_TEMP/kit-source"
+          echo "KIT_ROOT=$RUNNER_TEMP/kit-source/lampOS" >> "$GITHUB_ENV"
+          python -m venv "$RUNNER_TEMP/kit-venv"
+          echo "LAMP_PYTHON=$RUNNER_TEMP/kit-venv/bin/python" >> "$GITHUB_ENV"
+      # The simulated lamp the tests run against is the kit's own lm sim, from its wheel.
+      - name: Install the kit's wheel for lm sim
+        run: |
+          cd "$KIT_ROOT"
+          "$LAMP_PYTHON" -m pip install build
+          "$LAMP_PYTHON" -m build --wheel dev/python --outdir "$RUNNER_TEMP/kit-dist"
+          "$LAMP_PYTHON" -m pip install "$RUNNER_TEMP"/kit-dist/*.whl
+      - name: Every topic and service by name against lm sim, and the two libraries together
+        run: |
+          cd "$KIT_ROOT/dev/js"
+          node --test --test-timeout=60000 test/*.test.js
+      - name: The packed package installs and imports, with no dependencies
+        run: |
+          cd "$KIT_ROOT/dev/js"
+          npm pack --pack-destination "$RUNNER_TEMP"
+          mkdir "$RUNNER_TEMP/js-install" && cd "$RUNNER_TEMP/js-install"
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund "$RUNNER_TEMP"/lampos-kit-*.tgz
+          test -z "$(ls node_modules | grep -v '^lampos-kit$')"
+          node --input-type=module -e '
+            import * as lamp from "lampos-kit";
+            for (const name of ["connect", "topicProblem", "LampError", "NotConnected", "ServiceError", "Timeout", "UnknownService", "UnknownTopic"]) {
+              if (!lamp[name]) throw new Error(`lampos-kit exports no ${name}`);
+            }
+            console.log("lampos-kit installs and imports");'
