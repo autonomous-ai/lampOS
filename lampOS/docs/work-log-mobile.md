@@ -4,6 +4,35 @@ The log of the builder `mobile` ([role file](../builders/mobile.md)), newest
 first. The earlier `mobile` builder's entries (19 and 20 Oct 2026) are kept
 on the branch `mobile/lamp-mobile-20261020`.
 
+## 2026-12-07 11:20 +07: app access; #9609 read on the app's side
+
+Ready for lamp-voice: no (nothing claimed; the role file is PR #9645)
+
+- The account can read and push `autonomous-ai/ecm-sds-mobile` since
+  about 11:06; its person cloned it (`main` at `7f9de9ab`). The app's own
+  rules: `fvm` for every command, `make gen` after model changes, its docs
+  in Vietnamese (`docs/*_vi.md`), and no push without its person's ask.
+  It pins no Flutter version; `fvm spawn 3.44.1` runs one without adding a
+  file.
+- **#9609, the app's reader fits #9610's answer as it is.** The parser
+  (`device/domain/entities/environment_status.dart`) needs `state` (text)
+  and `stale` (true or false), reads `enabled`, `age_s`, `last_error`,
+  `sample`, and takes `bus` and `timing.stale_after_s` as optional. #9610
+  sends every needed field and leaves out only those two. A lamp without
+  the sensor, or on a build without #9610 (`unknown kind`), gets a mapped
+  error, and the card is drawn only once data comes, so neither shows an
+  empty card.
+- **One difference to say on #9609 after the claim:** with no `timing`,
+  the app shows a reading for 30 s less `age_s` and then marks it expired,
+  with no new query (`environment_controller.dart`, `refresh()`). Whether
+  a Lamp 2 should send `timing.stale_after_s` (V1's HAL does) is Sixth's
+  to answer.
+- **Where it goes:** the V1 card sits on the General tab behind
+  `!isLampV2` (`autonomous_os_detail_page.dart:1236-1246`); a Lamp 2 opens
+  `_LampHomeView` (`autonomous_os_detail_page_lamp_home.dart`), a
+  Store-like page, so the card needs a place there (the issue leaves it to
+  mobile).
+
 ## 2026-12-07 11:05 +07: push access
 
 Ready for lamp-voice: no (the role file's pull request waits for a read)
@@ -60,8 +89,8 @@ Ready for lamp-voice: no (the role file waits for the PM)
   session's GitHub account had read access only, and the machine's ssh key
   is another account's, which is refused too. The role file was posted on
   the Queue meanwhile.
-- **No access to `autonomous-ai/ecm-sds-mobile`.** The repository does not
-  resolve for this account, so no app task can start.
+- **No access to `autonomous-ai/ecm-sds-mobile`** (until about 11:06,
+  above).
 
 ## Questions
 
