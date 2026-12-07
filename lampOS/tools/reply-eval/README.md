@@ -109,8 +109,18 @@ node lampOS/tools/reply-eval/human.mjs serve /tmp/blind-run/private.json /tmp/pa
 For the agreed office session, the operator may bind `0.0.0.0` as the fourth
 argument and give the phone the host's LAN address, port 8895. No public hosting,
 accounts, names, analytics or third-party scripts. The office panel organiser
-assigns seven distinct people rater numbers 1–7, records that count separately,
-and never lets an agent submit a human vote. A numeric entry is not authentication.
+assigns seven distinct people links `/?rater=1` through `/?rater=7`, records that
+count separately, and never lets an agent submit a human vote. A numbered link
+reduces accidental session selection; it is not authentication. Keep each link
+with its assigned person.
+
+The form hides its introduction during rating and keeps choices and Save at the
+bottom. The header shows the assigned rater and saved count. Human A/B sides are
+independently shuffled for each pair/rater, stable on reload, using a keyed digest
+of the private bundle. Scores map those displayed choices back before counting
+wins or secondary agreement. Random IDs, order and the page timer carry no model
+identity or generation timing. Unchanged replies may still identify their source;
+raters must flag that.
 
 The form shows 30 pairs, saves each choice before advancing, and resumes saved
 votes after reload. Duplicate submissions cannot overwrite a vote. The API
