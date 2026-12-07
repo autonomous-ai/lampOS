@@ -483,6 +483,16 @@ enum Extra {
         #[serde(default)]
         limit: Option<u64>,
     },
+    /// #9388: a known person's own kept things by meaning
+    /// (`Days::semantic_find`), with `LAMP_MEMORY_SEMANTIC=on` only; off,
+    /// an unknown op as before.
+    Semantic {
+        #[serde(default)]
+        person: Who,
+        query: String,
+        #[serde(default)]
+        limit: Option<u64>,
+    },
 }
 
 fn one(person: Who) -> Result<Person> {
@@ -1454,6 +1464,19 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 store.exchanges_after(&one(person)?, after, limit.unwrap_or(20))?;
             json!({"ok":true,"exchanges":exchanges,"more":more})
         }
+        Extra::Semantic {
+            person,
+            query,
+            limit,
+        } => {
+            let limit = usize::try_from(limit.unwrap_or(6)).unwrap_or(usize::MAX);
+            let found: Vec<Value> = store
+                .semantic_find(&one(person)?, &query, limit)?
+                .into_iter()
+                .map(|(id, score)| json!({"id":id,"score":(f64::from(score) * 1000.0).round() / 1000.0}))
+                .collect();
+            json!({"ok":true,"found":found})
+        }
     })
 }
 
@@ -1587,7 +1610,8 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
             "forget_person",
             "status",
         ];
-        if !NEW.contains(&name) && !OLD.contains(&name) {
+        let semantic = name == "semantic" && store.semantic_on();
+        if !NEW.contains(&name) && !OLD.contains(&name) && !semantic {
             return Err(Error::new("unknown_op", "the memory operation is unknown"));
         }
         op = name.into();
@@ -1613,7 +1637,7 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
             .iter()
             .any(|field| parsed.get(field).is_some());
         store.unsent_asked = unsent_asked;
-        if NEW.contains(&name) || wider {
+        if NEW.contains(&name) || wider || semantic {
             extra(
                 store,
                 serde_json::from_value(parsed)
@@ -1629,6 +1653,8 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
         }
     })();
     store.unsent_asked = false;
+    // Meaning search's backend lets go of what this request removed (#9388).
+    store.semantic_forgotten();
     let gone = store.take_forgot();
     let unsent = store.take_unsent();
     let result = result.map(|mut response| {

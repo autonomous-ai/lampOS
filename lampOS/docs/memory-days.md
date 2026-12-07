@@ -1766,6 +1766,69 @@ for model input can therefore be skipped successfully. This receipt means
 no work was submitted; it is not a retained completion receipt. Normal
 absent/false preparation remains unchanged.
 
+## Meaning search (`semantic`, `LAMP_MEMORY_SEMANTIC`, #9388, off)
+
+Chunk 1 of #9388: a known person's kept things found by meaning, not only by
+their words ("which dessert do I like?" finds "I love apple crumble"). The
+memory side only; the voice does not ask it yet. Off unless lamp-memory's
+environment has `LAMP_MEMORY_SEMANTIC=on`, with `--memory-days`; in no
+product unit.
+
+- **The seam.** `crates/memory/src/semantic.rs`: one trait, `Semantic`
+  (`index`, `forget`, `find`), taking a person, ids and words, never vectors.
+  Days calls nothing else. The backend is chosen once, at start, by
+  `LAMP_MEMORY_SEMANTIC_BACKEND`: `local` (the default) or `cloud`. `cloud`
+  (`semantic/cloud.rs`) is a stub that answers `unavailable`: the place a
+  relay-backed hosted memory (Supermemory, mem0) goes, keeping its own
+  vectors; it replaces that one file, and no caller changes.
+- **Local** (`semantic/local.rs`): an all-MiniLM-L6-v2 class sentence
+  encoder (English) run by tract-onnx, with its Hugging Face tokenizer. Its
+  directory is `LAMP_MEMORY_SEMANTIC_MODEL` (`model.onnx`, `tokenizer.json`),
+  each file refused unless its SHA-256 is `LAMP_MEMORY_SEMANTIC_MODEL_SHA256`
+  or `LAMP_MEMORY_SEMANTIC_TOKENIZER_SHA256`, and run from the bytes hashed.
+  The model is not in the repository. A line is padded or cut to 128 tokens;
+  its vector is the mean of its tokens' hidden states, unit length.
+- **Storage.** `semantic_vectors(rid, model, vector)` in the same database:
+  the entry's row id, the model's tag (a vector of another model is never
+  compared, and is made again) and the f32 vector. Never the words, never
+  the person: whose it is is read from `entries` at each find, so a row
+  `adopt` moves is found as its new owner's only. A find compares the
+  question with every active kept thing of the person, brute force (200 at
+  most a person).
+- **Indexing.** A known person's kept thing is indexed in the transaction
+  that writes it (`Days::add`); a failure never costs the keep. A find first
+  makes what has no vector yet: kept before the switch was on, adopted, or
+  one whose embedding failed.
+- **Scope.** A known person's own (`p-` ids) only. The room's, a guest's and
+  a rules scope are never indexed and are refused (`bad_person`). Only the
+  person's active kept things are answered, whatever a backend returns: a
+  replaced version is never found.
+- **Forgets.** Each vector references its entry `ON DELETE CASCADE`, so
+  every path that removes a kept thing removes its vector in the same
+  transaction: `forget` of one item, `forget_last`, `forget_all` of a person
+  and of everything, `forget_person`, and any later path. A factory reset
+  wipes the database file they share. With the switch on, a temporary
+  trigger also notes each kept thing removed, and after each request the
+  backend is told (`Semantic::forget`) the known people's; one it can't take
+  is told again after the next request.
+- **The request.** `{"op":"semantic","person":ID,"query":TEXT,"limit":N}`
+  (`limit` 6 unless given, at most 20) answers
+  `{"ok":true,"found":[{"id":3,"score":0.734}]}`, closest first. Off,
+  `semantic` is an unknown op, byte for byte as before.
+- **Off.** No table, no temporary table or trigger, no model loaded, no
+  vector written; every request as before. A start with it on says
+  `semantic backend=local` (or `cloud`); one that can't start (no model, a
+  wrong SHA-256, an unknown value) says `semantic search is off: ...` and
+  memory serves on without it.
+- **Measuring.** `lamp-memory-semantic-probe ENTRIES_FILE [QUERIES_FILE]`
+  (development only), with the same three variables: the files' sizes, the
+  cold load in ms, the embedding p50/p90/max per entry and per question, and
+  resident memory before and after the load (Linux). Numbers only, never a
+  line's words.
+- **Chunk 2.** The voice asking it beside `recall` and a turn's hits, the
+  model packaged onto the lamp with its SHA-256s in the unit, and the cloud
+  backend. Done when, per #9388: a corpus row with it on.
+
 ## Tastes kept by rule (`--taste-rules`, plan C step A)
 
 The memory owner's extraction plan C (3 Nov) learns tastes, habits and

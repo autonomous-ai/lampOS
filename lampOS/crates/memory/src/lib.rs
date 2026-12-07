@@ -17,6 +17,7 @@ pub mod history_unsent;
 pub mod nightly;
 pub mod protocol;
 pub mod search;
+pub mod semantic;
 pub mod server;
 pub mod service_contacts;
 pub mod service_records;

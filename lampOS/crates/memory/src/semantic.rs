@@ -1,0 +1,601 @@
+//! Finding a known person's kept things by meaning (#9388, chunk 1), off
+//! unless `LAMP_MEMORY_SEMANTIC=on`: "what am I allergic to?" finds
+//! "allergic to peanuts" though they share few words.
+//!
+//! [`Semantic`] is the only thing the rest of memory calls. It takes ids,
+//! words and a person, never vectors: a backend keeps its own. The backend
+//! is chosen in one place, [`from_env`], by `LAMP_MEMORY_SEMANTIC_BACKEND`
+//! (`local`, the default, or `cloud`): [`local::Local`] runs a model on the
+//! lamp and keeps its vectors in the Days database; [`cloud::Cloud`] is the
+//! place a relay-backed hosted memory goes, not connected yet.
+//!
+//! Days calls it at three points: each kept thing of a known person is
+//! indexed as it is written ([`Days::add`](crate::days::Days)); every kept
+//! thing removed, by any path, is told to [`Semantic::forget`] before the
+//! request's answer ([`Days::semantic_forgotten`]); `{"op":"semantic"}`
+//! asks [`Semantic::find`] ([`Days::semantic_find`]). Off, none of it runs,
+//! nothing is written and `semantic` is an unknown op, as before.
+pub mod cloud;
+pub mod local;
+
+use crate::{
+    days::{Days, Error, Result},
+    store::Person,
+};
+use rusqlite::Connection;
+use std::path::Path;
+
+/// `on` turns it on; unset, empty or `off` leaves it off.
+pub const SWITCH: &str = "LAMP_MEMORY_SEMANTIC";
+/// `local` (the default) or `cloud`; the app sets it later.
+pub const BACKEND: &str = "LAMP_MEMORY_SEMANTIC_BACKEND";
+/// The local model's directory: [`local::MODEL_FILE`] and
+/// [`local::TOKENIZER_FILE`].
+pub const MODEL: &str = "LAMP_MEMORY_SEMANTIC_MODEL";
+/// Their pinned SHA-256s, lower-case hex.
+pub const MODEL_SHA256: &str = "LAMP_MEMORY_SEMANTIC_MODEL_SHA256";
+pub const TOKENIZER_SHA256: &str = "LAMP_MEMORY_SEMANTIC_TOKENIZER_SHA256";
+
+/// The most a `semantic` request answers.
+pub const MOST_FOUND: usize = 20;
+
+/// A meaning search's backend. A person is always a known person's own
+/// scope: never the room's, a guest's or a rules scope.
+pub trait Semantic: Send {
+    /// `local` or `cloud`, for the start line.
+    fn name(&self) -> &'static str;
+    /// Made ready on the Days database once, as the switch is read.
+    fn open(&mut self, _db: &Connection) -> Result<()> {
+        Ok(())
+    }
+    /// `person`'s kept thing `id`, with its words, findable from now on.
+    /// Called inside the transaction that writes it.
+    fn index(&mut self, db: &Connection, person: &Person, id: u64, text: &str) -> Result<()>;
+    /// `person`'s kept things `ids` are gone from Days: let them go too.
+    fn forget(&mut self, db: &Connection, person: &Person, ids: &[u64]) -> Result<()>;
+    /// At most `k` of `person`'s kept things by meaning, closest first,
+    /// each with its score.
+    fn find(
+        &mut self,
+        db: &Connection,
+        person: &Person,
+        query: &str,
+        k: usize,
+    ) -> Result<Vec<(u64, f32)>>;
+}
+
+/// The backend the environment asks for, or none while the switch is off.
+/// One that can't start is an error to say; memory serves on without it.
+pub fn from_env(
+    get: impl Fn(&str) -> Option<String>,
+) -> std::result::Result<Option<Box<dyn Semantic>>, String> {
+    match get(SWITCH).as_deref() {
+        None | Some("" | "off") => return Ok(None),
+        Some("on") => {}
+        Some(_) => return Err(format!("{SWITCH} is not on or off")),
+    }
+    match get(BACKEND).as_deref() {
+        None | Some("" | "local") => {
+            let (Some(dir), Some(model), Some(tokenizer)) =
+                (get(MODEL), get(MODEL_SHA256), get(TOKENIZER_SHA256))
+            else {
+                return Err(format!(
+                    "the local backend needs {MODEL}, {MODEL_SHA256} and {TOKENIZER_SHA256}"
+                ));
+            };
+            Ok(Some(Box::new(local::Local::open(
+                Path::new(&dir),
+                &model,
+                &tokenizer,
+            )?)))
+        }
+        Some("cloud") => Ok(Some(Box::new(cloud::Cloud))),
+        Some(_) => Err(format!("{BACKEND} is not local or cloud")),
+    }
+}
+
+/// Each kept thing removed while the switch is on, by any path, in the
+/// transaction that removes it; told to the backend after the request.
+const GONE: &str = "CREATE TEMP TABLE IF NOT EXISTS semantic_gone(person TEXT NOT NULL, id INTEGER NOT NULL);
+CREATE TEMP TRIGGER IF NOT EXISTS semantic_gone_kept AFTER DELETE ON main.entries WHEN old.kind='kept'
+BEGIN INSERT INTO semantic_gone(person,id) VALUES(old.person,old.id); END;";
+
+fn known(person: &Person) -> bool {
+    lamp_msgs::known::is_person_id(person.as_str())
+}
+
+/// [`Days::add`](crate::days::Days)'s call: a known person's kept thing is
+/// indexed in its own write. A failure never costs the keep: a local
+/// vector missing is made at the next find.
+pub(crate) fn index(
+    backend: &mut Option<Box<dyn Semantic>>,
+    db: &Connection,
+    person: &Person,
+    id: u64,
+    text: &str,
+) {
+    if let Some(backend) = backend
+        && !text.is_empty()
+        && known(person)
+    {
+        let _ = backend.index(db, person, id, text);
+    }
+}
+
+impl Days {
+    /// Switches meaning search on with `backend` ([`from_env`]).
+    pub fn enable_semantic(&mut self, mut backend: Box<dyn Semantic>) -> Result<()> {
+        backend.open(&self.db)?;
+        self.db.execute_batch(GONE)?;
+        self.semantic = Some(backend);
+        Ok(())
+    }
+
+    pub fn semantic_on(&self) -> bool {
+        self.semantic.is_some()
+    }
+
+    /// `person`'s own active kept things closest in meaning to `query`, at
+    /// most `limit`. Whatever a backend gives, only ids that are still this
+    /// person's active kept things are answered.
+    pub fn semantic_find(
+        &mut self,
+        person: &Person,
+        query: &str,
+        limit: usize,
+    ) -> Result<Vec<(u64, f32)>> {
+        if !known(person) {
+            return Err(Error::new(
+                "bad_person",
+                "only a known person's own kept things are found by meaning",
+            ));
+        }
+        if query.trim().is_empty() {
+            return Err(Error::new("bad_request", "a semantic search needs a query"));
+        }
+        let limit = limit.min(MOST_FOUND);
+        let Some(backend) = self.semantic.as_mut() else {
+            return Err(Error::new("unknown_op", "the memory operation is unknown"));
+        };
+        let found = backend.find(&self.db, person, query, limit)?;
+        let mut own = self.db.prepare(
+            "SELECT EXISTS(SELECT 1 FROM entries WHERE person=?1 AND id=?2 AND kind='kept' AND active=1)",
+        )?;
+        let mut answer = Vec::new();
+        for (id, score) in found {
+            if answer.len() < limit
+                && own.query_row(rusqlite::params![person.as_str(), id], |r| {
+                    r.get::<_, bool>(0)
+                })?
+            {
+                answer.push((id, score));
+            }
+        }
+        Ok(answer)
+    }
+
+    /// Tells the backend the known people's kept things removed since the
+    /// last time, after each request. One it can't take is told again
+    /// after the next.
+    pub fn semantic_forgotten(&mut self) {
+        let Some(backend) = self.semantic.as_mut() else {
+            return;
+        };
+        let Ok(gone) = self
+            .db
+            .prepare("SELECT DISTINCT person,id FROM semantic_gone ORDER BY person,id")
+            .and_then(|mut rows| {
+                rows.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, u64>(1)?)))?
+                    .collect::<rusqlite::Result<Vec<_>>>()
+            })
+        else {
+            return;
+        };
+        let mut people: std::collections::BTreeMap<String, Vec<u64>> = Default::default();
+        for (person, id) in gone {
+            people.entry(person).or_default().push(id);
+        }
+        for (person, ids) in people {
+            let told = match Person::new(&person) {
+                Some(person) if known(&person) => backend.forget(&self.db, &person, &ids).is_ok(),
+                // The room's, a guest's or a rules scope: never indexed.
+                _ => true,
+            };
+            if told {
+                let _ = self
+                    .db
+                    .execute("DELETE FROM semantic_gone WHERE person=?1", [&person]);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{local::Local, *};
+    use crate::store::{Kind, LocalTime, Options};
+    use std::{
+        fs,
+        sync::{Arc, Mutex},
+    };
+
+    const NOW: u64 = 1_791_892_800_000;
+    const WIDTH: usize = 64;
+
+    /// A deterministic stand-in for the model: a bag of words, each word
+    /// first read as its meaning by a small table, so a question in other
+    /// words lands on the same dimensions. No model file is needed.
+    fn fake(text: &str) -> std::result::Result<Vec<f32>, String> {
+        let mut vector = vec![0f32; WIDTH];
+        for word in text
+            .to_lowercase()
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|w| !w.is_empty())
+        {
+            let meaning = match word {
+                "dessert" | "pudding" | "crumble" | "cake" | "sweet" => "sweet",
+                "allergic" | "allergy" | "allergies" | "peanuts" | "nuts" => "allergy",
+                "job" | "work" | "architect" | "engineer" => "work",
+                "what" | "which" | "do" | "i" | "my" | "am" | "is" | "to" | "a" | "the"
+                | "like" | "love" => continue,
+                other => other,
+            };
+            let at = meaning
+                .bytes()
+                .fold(7usize, |h, b| h.wrapping_mul(31).wrapping_add(b as usize))
+                % WIDTH;
+            vector[at] += 1.0;
+        }
+        Ok(vector)
+    }
+
+    fn open(name: &str) -> (Days, std::path::PathBuf) {
+        let dir = std::env::temp_dir().join(format!("lamp-semantic-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let options = Options {
+            dir: dir.clone(),
+            keep_days: 30,
+            local: LocalTime::Offset(0),
+        };
+        (Days::open(options, NOW).unwrap(), dir)
+    }
+
+    fn on(store: &mut Days) {
+        store
+            .enable_semantic(Box::new(Local::new("fake", Box::new(fake))))
+            .unwrap();
+    }
+
+    fn vectors(store: &Days) -> u64 {
+        store
+            .db
+            .query_row("SELECT count(*) FROM semantic_vectors", [], |r| r.get(0))
+            .unwrap()
+    }
+
+    fn olivia() -> Person {
+        Person::new("p-b2471d941bf88836").unwrap()
+    }
+
+    fn minh() -> Person {
+        Person::new("p-0123456789abcdef").unwrap()
+    }
+
+    fn ids(found: Vec<(u64, f32)>) -> Vec<u64> {
+        found.into_iter().map(|(id, _)| id).collect()
+    }
+
+    #[test]
+    fn a_question_in_other_words_finds_the_person_s_own_kept_thing() {
+        let (mut store, dir) = open("meaning");
+        on(&mut store);
+        let crumble = store
+            .remember(&olivia(), NOW, "I love apple crumble")
+            .unwrap();
+        store.remember(&olivia(), NOW, "My car is blue").unwrap();
+        let peanuts = store
+            .remember(&olivia(), NOW, "Allergic to peanuts")
+            .unwrap();
+        assert_eq!(vectors(&store), 3, "indexed as written");
+        assert_eq!(
+            ids(store
+                .semantic_find(&olivia(), "which dessert do I like?", 1)
+                .unwrap()),
+            [crumble]
+        );
+        assert_eq!(
+            ids(store
+                .semantic_find(&olivia(), "what am I allergic to?", 1)
+                .unwrap()),
+            [peanuts]
+        );
+        // The words share none: whole-word search finds nothing.
+        let ask = crate::store::Ask {
+            query: Some("dessert"),
+            day: None,
+            limit: 6,
+            max_bytes: 2400,
+        };
+        assert!(store.recall(&olivia(), &ask).unwrap().is_empty());
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn only_the_person_s_own_scope_is_searched() {
+        let (mut store, dir) = open("scope");
+        on(&mut store);
+        let room = Person::everyone();
+        store
+            .remember(&minh(), NOW, "pudding is my favourite")
+            .unwrap();
+        store.remember(&room, NOW, "the dessert is cake").unwrap();
+        assert_eq!(vectors(&store), 1, "the room's is never indexed");
+        let mine = store.remember(&olivia(), NOW, "my car is blue").unwrap();
+        let found = ids(store.semantic_find(&olivia(), "dessert", 5).unwrap());
+        assert_eq!(found, [mine], "Minh's and the room's are never found");
+        for scope in [
+            room,
+            Person::new("r-b2471d941bf88836").unwrap(),
+            Person::new("guest").unwrap(),
+        ] {
+            let refused = store.semantic_find(&scope, "dessert", 5).unwrap_err();
+            assert_eq!(refused.code, "bad_person", "{}", scope.as_str());
+        }
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_replaced_kept_thing_is_found_by_its_new_version_only() {
+        let (mut store, dir) = open("replaced");
+        on(&mut store);
+        let old = store
+            .remember(&olivia(), NOW, "I work as an engineer")
+            .unwrap();
+        let new = store
+            .remember_replacing(&olivia(), NOW, "I work as an architect", &[], old, &[old])
+            .unwrap();
+        assert_eq!(
+            ids(store.semantic_find(&olivia(), "my job", 5).unwrap()),
+            [new]
+        );
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A backend that records what it is told to forget, the seam a cloud
+    /// backend takes.
+    type Gone = Arc<Mutex<Vec<(String, Vec<u64>)>>>;
+    struct Told(Gone);
+
+    impl Semantic for Told {
+        fn name(&self) -> &'static str {
+            "told"
+        }
+        fn index(&mut self, _: &Connection, _: &Person, _: u64, _: &str) -> Result<()> {
+            Ok(())
+        }
+        fn forget(&mut self, _: &Connection, person: &Person, ids: &[u64]) -> Result<()> {
+            self.0
+                .lock()
+                .unwrap()
+                .push((person.as_str().into(), ids.to_vec()));
+            Ok(())
+        }
+        fn find(
+            &mut self,
+            _: &Connection,
+            _: &Person,
+            _: &str,
+            _: usize,
+        ) -> Result<Vec<(u64, f32)>> {
+            Ok(vec![])
+        }
+    }
+
+    /// Every path that removes kept things removes their vectors in its own
+    /// transaction (the cascade), and tells the backend after it.
+    #[test]
+    fn every_forget_removes_the_vectors_and_is_told() {
+        type Forget = fn(&mut Days, &[u64]);
+        let paths: [(&str, Forget); 6] = [
+            ("forget one item", |s, ids| {
+                s.forget(&olivia(), ids[0]).unwrap();
+            }),
+            ("forget the last kept", |s, _| {
+                s.forget_last(&olivia(), Some(Kind::Kept)).unwrap();
+            }),
+            ("forget everything of a person", |s, _| {
+                s.forget_all(Some(&olivia())).unwrap();
+            }),
+            ("forget everything", |s, _| {
+                s.forget_all(None).unwrap();
+            }),
+            ("the app's removal of a person", |s, _| {
+                s.forget_person(&olivia()).unwrap();
+            }),
+            ("any other delete of an entry", |s, _| {
+                s.db.execute("DELETE FROM entries WHERE kind='kept'", [])
+                    .unwrap();
+            }),
+        ];
+        for (name, forget) in paths {
+            let (mut store, dir) = open("forget");
+            on(&mut store);
+            let a = store
+                .remember(&olivia(), NOW, "allergic to peanuts")
+                .unwrap();
+            let b = store
+                .remember(&olivia(), NOW + 1, "I love apple crumble")
+                .unwrap();
+            assert_eq!(vectors(&store), 2, "{name}");
+            forget(&mut store, &[a, b]);
+            let left: u64 = store
+                .db
+                .query_row("SELECT count(*) FROM entries WHERE kind='kept'", [], |r| {
+                    r.get(0)
+                })
+                .unwrap();
+            assert_eq!(
+                vectors(&store),
+                left,
+                "{name}: no vector outlives its kept thing"
+            );
+            assert!(left < 2, "{name}: something was forgotten");
+            store.semantic_forgotten();
+            // Told: the same path with a backend that keeps its own.
+            let told = Arc::new(Mutex::new(Vec::new()));
+            store.enable_semantic(Box::new(Told(told.clone()))).unwrap();
+            let c = store
+                .remember(&olivia(), NOW + 2, "my car is blue")
+                .unwrap();
+            forget(&mut store, &[c]);
+            store.semantic_forgotten();
+            let told = told.lock().unwrap().clone();
+            assert!(
+                told.iter()
+                    .any(|(person, ids)| person == olivia().as_str() && !ids.is_empty()),
+                "{name}: {told:?}"
+            );
+            store.semantic_forgotten();
+            let again: u64 = store
+                .db
+                .query_row("SELECT count(*) FROM semantic_gone", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(again, 0, "{name}: told once");
+            drop(store);
+            fs::remove_dir_all(dir).unwrap();
+        }
+    }
+
+    /// Off: no table, no temporary table, no vector; `semantic` is the
+    /// unknown op it always was, byte for byte.
+    #[test]
+    fn off_writes_nothing_and_the_op_is_unknown() {
+        let (mut store, dir) = open("off");
+        store
+            .remember(&olivia(), NOW, "allergic to peanuts")
+            .unwrap();
+        store.forget_all(Some(&olivia())).unwrap();
+        let tables: u64 = store
+            .db
+            .query_row(
+                "SELECT (SELECT count(*) FROM sqlite_master WHERE name LIKE 'semantic%')+(SELECT count(*) FROM sqlite_temp_master WHERE name LIKE 'semantic%')",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(tables, 0);
+        let line = |store: &mut Days, op: &str| {
+            let request = format!(
+                r#"{{"op":"{op}","person":"p-b2471d941bf88836","query":"dessert","limit":3}}"#
+            );
+            crate::days_protocol::answer(store, request.as_bytes(), NOW).line
+        };
+        let semantic = line(&mut store, "semantic");
+        assert_eq!(semantic, line(&mut store, "no_such_op"));
+        on(&mut store);
+        let crumble = store.remember(&olivia(), NOW, "apple crumble").unwrap();
+        let answer: serde_json::Value =
+            serde_json::from_str(&line(&mut store, "semantic")).unwrap();
+        assert_eq!(answer["ok"], true, "{answer}");
+        assert_eq!(answer["found"][0]["id"], crumble, "{answer}");
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn the_backend_is_chosen_in_one_place() {
+        let env = |pairs: &'static [(&'static str, &'static str)]| {
+            move |key: &str| {
+                pairs
+                    .iter()
+                    .find(|(k, _)| *k == key)
+                    .map(|(_, v)| v.to_string())
+            }
+        };
+        assert!(from_env(env(&[])).unwrap().is_none());
+        assert!(
+            from_env(env(&[(SWITCH, "off"), (BACKEND, "cloud")]))
+                .unwrap()
+                .is_none()
+        );
+        assert!(from_env(env(&[(SWITCH, "yes")])).is_err());
+        assert!(
+            from_env(env(&[(SWITCH, "on")])).is_err(),
+            "local needs its model"
+        );
+        assert!(from_env(env(&[(SWITCH, "on"), (BACKEND, "mem0")])).is_err());
+        let cloud = from_env(env(&[(SWITCH, "on"), (BACKEND, "cloud")]))
+            .unwrap()
+            .unwrap();
+        assert_eq!(cloud.name(), "cloud");
+        let wrong = from_env(env(&[
+            (SWITCH, "on"),
+            (MODEL, "/nonexistent"),
+            (MODEL_SHA256, "00"),
+            (TOKENIZER_SHA256, "00"),
+        ]));
+        assert!(wrong.is_err());
+        // Cloud is not connected: a find says so, a keep still keeps.
+        let (mut store, dir) = open("cloud");
+        store.enable_semantic(cloud).unwrap();
+        store
+            .remember(&olivia(), NOW, "allergic to peanuts")
+            .unwrap();
+        assert_eq!(
+            store
+                .semantic_find(&olivia(), "allergy", 3)
+                .unwrap_err()
+                .code,
+            "unavailable"
+        );
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// With a real model at `LAMP_MEMORY_SEMANTIC_TEST_MODEL` (a directory
+    /// of `model.onnx` and `tokenizer.json`, with their SHA-256s in
+    /// `LAMP_MEMORY_SEMANTIC_TEST_MODEL_SHA256` and
+    /// `LAMP_MEMORY_SEMANTIC_TEST_TOKENIZER_SHA256`); skipped without one.
+    #[test]
+    fn the_real_model_finds_by_meaning_when_present() {
+        let get = |key: &str| std::env::var(key).ok();
+        let (Some(model), Some(model_sha), Some(tokenizer_sha)) = (
+            get("LAMP_MEMORY_SEMANTIC_TEST_MODEL"),
+            get("LAMP_MEMORY_SEMANTIC_TEST_MODEL_SHA256"),
+            get("LAMP_MEMORY_SEMANTIC_TEST_TOKENIZER_SHA256"),
+        ) else {
+            eprintln!("skipped: no LAMP_MEMORY_SEMANTIC_TEST_MODEL");
+            return;
+        };
+        let (mut store, dir) = open("model");
+        store
+            .enable_semantic(Box::new(
+                Local::open(Path::new(&model), &model_sha, &tokenizer_sha).unwrap(),
+            ))
+            .unwrap();
+        let peanuts = store
+            .remember(&olivia(), NOW, "I'm allergic to peanuts")
+            .unwrap();
+        let crumble = store
+            .remember(&olivia(), NOW, "My favourite pudding is apple crumble")
+            .unwrap();
+        store.remember(&olivia(), NOW, "My car is blue").unwrap();
+        assert_eq!(
+            ids(store
+                .semantic_find(&olivia(), "what can't I eat?", 1)
+                .unwrap()),
+            [peanuts]
+        );
+        assert_eq!(
+            ids(store
+                .semantic_find(&olivia(), "which dessert do I like?", 1)
+                .unwrap()),
+            [crumble]
+        );
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+}

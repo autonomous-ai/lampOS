@@ -2185,6 +2185,35 @@ mỗi người đã biết được gửi qua relay tới mô hình một lần 
 những gì qua được kiểm tra, từng mục một. Không nói hay hiện gì; nhật ký chỉ
 có số đếm.
 
+## Tìm theo nghĩa (`semantic`, `LAMP_MEMORY_SEMANTIC`, #9388, tắt)
+
+Phần 1 của #9388: tìm điều một người quen đã nhờ giữ theo nghĩa, không chỉ
+theo chữ. Chỉ phía trí nhớ; giọng nói chưa hỏi nó. Tắt trừ khi môi trường của
+lamp-memory có `LAMP_MEMORY_SEMANTIC=on`, cùng `--memory-days`; không có
+trong unit sản phẩm.
+
+- **Chỗ nối.** Một trait `Semantic` (`index`, `forget`, `find`) nhận người,
+  id và chữ, không bao giờ nhận vector. Backend chọn một lần lúc khởi động
+  bằng `LAMP_MEMORY_SEMANTIC_BACKEND`: `local` (mặc định) hoặc `cloud` (bản
+  giữ chỗ, trả `unavailable`; một client đám mây thay đúng một file đó).
+- **Local.** Mô hình câu loại all-MiniLM-L6-v2 (tiếng Anh) chạy bằng
+  tract-onnx, trong thư mục `LAMP_MEMORY_SEMANTIC_MODEL` (`model.onnx`,
+  `tokenizer.json`), mỗi file bị từ chối nếu SHA-256 khác
+  `LAMP_MEMORY_SEMANTIC_MODEL_SHA256` / `LAMP_MEMORY_SEMANTIC_TOKENIZER_SHA256`.
+  Mô hình không nằm trong repo.
+- **Lưu.** Bảng `semantic_vectors(rid, model, vector)` trong cùng cơ sở dữ
+  liệu: không giữ chữ, không giữ người; người được đọc từ `entries` mỗi lần
+  tìm. Mỗi vector tham chiếu dòng của nó `ON DELETE CASCADE`, nên mọi đường
+  xoá (một mục, `forget_last`, quên hết của một người hay của tất cả,
+  `forget_person`) xoá vector trong cùng giao dịch.
+- **Phạm vi.** Chỉ của chính người quen; của căn phòng, của khách hay phạm vi
+  quy tắc không bao giờ được đánh chỉ mục và bị từ chối.
+- **Yêu cầu.** `{"op":"semantic","person":ID,"query":TEXT,"limit":N}` trả
+  `{"ok":true,"found":[{"id":..,"score":..}]}`. Khi tắt, `semantic` là op
+  không biết, y hệt như trước từng byte.
+- **Đo.** `lamp-memory-semantic-probe` in kích thước file, thời gian nạp,
+  p50/p90 mỗi câu và bộ nhớ thêm vào; chỉ số, không bao giờ in chữ.
+
 ## Chương tuần (B2, `LAMP_MEMORY_WEEKLY_CHAPTERS`, C109)
 
 Kế hoạch trích xuất của người phụ trách trí nhớ, B2, sau lượt ban đêm B: mỗi
