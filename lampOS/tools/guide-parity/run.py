@@ -1,0 +1,221 @@
+#!/usr/bin/env python3
+"""Run the guide's programs through the recorder, and compare with the real lamp's recordings.
+
+    python run.py                      each program on its own `lm sim`, compared with real/<id>.json
+    python run.py --lamp HOST:8765     the same on a real lamp, written into real/  (it moves and speaks)
+    python run.py py03 py06            only these
+    python run.py --out DIR            also keep this run's recordings there
+
+Needs the kit (`pip install -e lampOS/dev/python`). A real recording keeps what the program asked
+of the lamp, never what the lamp sensed.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shlex
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+import lamp
+
+from compare import compare, normal, shape
+from programs import DEV, KNOWN, NOT_RUN, PROGRAMS, SKILLS_LEFT_OUT, Program
+from relay import Relay
+from scenarios import SCENARIOS
+
+HERE = Path(__file__).resolve().parent
+REAL = HERE / "real"
+
+
+def source(program: Program) -> str:
+    text = (DEV / program.path).read_text()
+    if not program.path.endswith(".md"):
+        return text
+    if program.cli:
+        blocks = re.findall(r"^```sh\n(.*?)^```$", text, re.S | re.M)
+        lines = [l for b in blocks for l in b.splitlines() if l.startswith("lm ") and l.strip() not in NOT_RUN]
+        return "".join(f"{line}\n" for line in lines)
+    found = re.search(r"^```python\n(.*?)^```$", text, re.S | re.M)
+    if not found:
+        raise RuntimeError(f"{program.path} has no Python block")
+    return found.group(1)
+
+
+def digest(program: Program) -> str:
+    return hashlib.sha256(source(program).encode()).hexdigest()[:16]
+
+
+class Simulated:
+    """`lm sim` on a free port, in a process of its own, as a reader starts it."""
+
+    def __enter__(self) -> str:
+        self.process = subprocess.Popen(
+            [sys.executable, "-m", "lamp.cli", "--json", "sim"], stdout=subprocess.PIPE, text=True)
+        line = self.process.stdout.readline()
+        return json.loads(line)["lamp"]
+
+    def __exit__(self, *_: Any) -> None:
+        self.process.send_signal(signal.SIGINT)
+        try:
+            self.process.wait(10)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+
+
+def end_state(address: str) -> dict[str, Any]:
+    """Where the lamp is left: its joints (radians) and the light it draws."""
+    state: dict[str, Any] = {"joints": None, "light": None}
+    with lamp.connect(address, timeout=5) as here:
+        try:
+            said = here.listen("body/joint_states", timeout=3, queue_size=1)
+            with said as messages:
+                message = next(messages)
+            state["joints"] = {n: round(p, 3) for n, p in zip(message["name"], message["position"])}
+        except (lamp.LampError, StopIteration):
+            pass
+        try:
+            state["light"] = here.latest("light/drawn", timeout=2)
+        except lamp.LampError:
+            pass
+    return state
+
+
+def hide_words(value: Any, model: set[str], heard: set[str]) -> Any:
+    """Words a model made are kept as their shape only; words the lamp heard are not kept at all."""
+    if isinstance(value, dict):
+        return {k: hide_words(v, model, heard) for k, v in value.items()}
+    if isinstance(value, list):
+        return [hide_words(v, model, heard) for v in value]
+    if isinstance(value, str) and value in heard:
+        return "<heard>"
+    if isinstance(value, str) and value in model:
+        return shape(value)
+    return value
+
+
+def light(address: str, on: bool, colour: str | None) -> None:
+    """The lamp's own light (light/state), set the way the guide sets it."""
+    with lamp.connect(address, timeout=5) as here:
+        if "actions/call" not in here.services():
+            return
+        if on:
+            here.call("actions/call", {"name": "light_on", "args": {}}, timeout=5)
+            if colour:
+                here.call("actions/call", {"name": "light_colour", "args": {"colour": colour}}, timeout=5)
+        else:
+            here.call("actions/call", {"name": "light_off", "args": {}}, timeout=5)
+
+
+def own_light(address: str) -> dict[str, Any] | None:
+    with lamp.connect(address, timeout=5) as here:
+        try:
+            return here.latest("light/state", timeout=2)
+        except lamp.LampError:
+            return None
+
+
+def launch(command: list[str], folder: str, env: dict[str, str], timeout: float) -> Any:
+    """Its exit code, or "running" for one that stays: ended here, as Ctrl-C ends it."""
+    process = subprocess.Popen(command, cwd=folder, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                               start_new_session=True)
+    try:
+        return process.wait(timeout)
+    except subprocess.TimeoutExpired:
+        os.killpg(process.pid, signal.SIGINT)
+        try:
+            process.wait(5)
+        except subprocess.TimeoutExpired:
+            os.killpg(process.pid, signal.SIGKILL)
+            process.wait()
+        return "running"
+
+
+def record(program: Program, address: str) -> dict[str, Any]:
+    scenario = SCENARIOS[program.scenario] if program.scenario else None
+    light(address, True, "warm")  # every row starts from the same light, on both lamps
+    relay = Relay(address, scenario)
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            env = {**os.environ, "LAMP": f"127.0.0.1:{relay.port}", "PYTHONDONTWRITEBYTECODE": "1"}
+            if program.cli:
+                code: Any = [launch([sys.executable, "-m", "lamp.cli", *shlex.split(line)[1:]],
+                                    folder, env, program.timeout) for line in source(program).splitlines()]
+            else:
+                script = Path(folder) / "program.py"
+                script.write_text(source(program))
+                # A file of its own runs beside its helpers; a lesson's block runs from the copy.
+                run = script if program.path.endswith(".md") else DEV / program.path
+                codes = [launch([sys.executable, str(run), *args], folder, env, program.timeout)
+                         for args in program.steps or (program.args,)]
+                code = codes if program.steps else codes[0]
+        time.sleep(1)  # what it sent last arrives, and the lamp settles
+        actions = hide_words(relay.actions, relay.model_texts, relay.heard)
+    finally:
+        relay.close()
+    return {"program": program.id, "source": digest(program), "exit": code,
+            "actions": normal(actions), "end": end_state(address)}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("ids", nargs="*", help="program ids (default: all)")
+    parser.add_argument("--lamp", help="a real lamp, HOST:PORT: record it into real/")
+    parser.add_argument("--out", type=Path, help="keep this run's recordings here")
+    parser.add_argument("--real", type=Path, default=REAL, help="the references (default: real/)")
+    args = parser.parse_args()
+    unknown = set(args.ids) - {p.id for p in PROGRAMS}
+    if unknown:
+        parser.error(f"no such program: {', '.join(sorted(unknown))}")
+    chosen = [p for p in PROGRAMS if not args.ids or p.id in args.ids]
+    matched, failed, rows = 0, 0, []
+    before = own_light(args.lamp) if args.lamp else None
+    for program in chosen:
+        if args.lamp:
+            got = record(program, args.lamp)
+            args.real.mkdir(exist_ok=True)
+            (args.real / f"{program.id}.json").write_text(json.dumps(got, indent=1) + "\n")
+            rows.append(f"{program.id}: recorded, exit {got['exit']}, {len(got['actions'])} actions")
+            continue
+        with Simulated() as address:
+            got = record(program, address)
+        if args.out:
+            args.out.mkdir(parents=True, exist_ok=True)
+            (args.out / f"{program.id}.json").write_text(json.dumps(got, indent=1) + "\n")
+        reference = args.real / f"{program.id}.json"
+        if not reference.is_file():
+            rows.append(f"{program.id}: NO REAL RECORDING (virtual: exit {got['exit']}, {len(got['actions'])} actions)")
+            continue
+        real = json.loads(reference.read_text())
+        if real["source"] != got["source"]:
+            rows.append(f"{program.id}: STALE: the program changed since its real recording")
+            failed += 1
+            continue
+        found = compare(got, real)
+        matched += not found
+        known = KNOWN.get(program.id)
+        failed += bool(found) and not known
+        said = "match" if not found else "DIFFERS" + (f" (known: {known})" if known else "") + ": " + "; ".join(found[:3])
+        rows.append(f"{program.id}: {said}")
+    if before:  # the real lamp's light as it was
+        light(args.lamp, bool(before.get("on")), before.get("colour"))
+    print("\n".join(rows))
+    if not args.lamp:
+        print(f"matched {matched} of {len(chosen)}")
+        print(f"left out (lm sim runs no Physical Skills): {', '.join(SKILLS_LEFT_OUT)}")
+        print("sensing is scripted: this compares what each program does with it, not the lamp's own senses")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

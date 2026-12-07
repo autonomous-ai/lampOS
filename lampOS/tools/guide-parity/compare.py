@@ -1,0 +1,83 @@
+"""Do two recordings of one program say the same thing? A list of differences, empty when they match.
+
+Same actions in the same order; numbers in a pose within 3 degrees; words a model made compared by
+shape (spoke, length band, script), fixed words exactly; gaps between actions within max(0.5 s,
+20 %); the same exit; joints within 3 degrees and the same light at the end.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from typing import Any
+
+DEGREES = 3.0
+VOLATILE = {"id", "stamp", "stamp_ns", "time", "time_ns", "at_ns", "at_us", "until_us"}  # differ by run, say nothing
+RANDOM = re.compile(r"(?<![0-9a-f])[0-9a-f]{8,}(?![0-9a-f])")  # a run's own ids, in a name or a value
+POSE_KEYS = {"base_yaw", "shoulder", "elbow", "head_roll", "head_pitch", "pitch", "roll", "yaw"}
+
+
+def normal(value: Any) -> Any:
+    """A recording without what is new on every run: random ids, and keys that only say when."""
+    if isinstance(value, dict):
+        return {k: normal(v) for k, v in value.items() if k not in VOLATILE}
+    if isinstance(value, list):
+        return [normal(v) for v in value]
+    if isinstance(value, str):
+        return RANDOM.sub("#", value)
+    return value
+
+
+def shape(text: str) -> dict[str, str]:
+    """A model's words, as compared: how long, and in what script."""
+    words = len(text.split())
+    band = "none" if words == 0 else "short" if words <= 12 else "medium" if words <= 40 else "long"
+    letters = [c for c in text if c.isalpha()]
+    latin = sum(1 for c in letters if ord(c) < 0x250 or 0x1E00 <= ord(c) <= 0x1EFF)
+    return {"model_words": band, "script": "latin" if latin * 2 >= len(letters) else "other"}
+
+
+def _same(a: Any, b: Any, key: str, path: str, found: list[str]) -> None:
+    if isinstance(a, dict) and isinstance(b, dict):
+        for k in sorted((set(a) | set(b)) - VOLATILE):
+            if k not in a or k not in b:
+                found.append(f"{path}.{k}: only on the {'virtual' if k in a else 'real'} side")
+            else:
+                _same(a[k], b[k], k, f"{path}.{k}", found)
+    elif isinstance(a, list) and isinstance(b, list):
+        if len(a) != len(b):
+            found.append(f"{path}: {len(a)} items virtual, {len(b)} real")
+        for i, (x, y) in enumerate(zip(a, b)):
+            _same(x, y, key, f"{path}[{i}]", found)
+    elif (key in POSE_KEYS and isinstance(a, (int, float)) and isinstance(b, (int, float))):
+        if abs(a - b) > DEGREES:
+            found.append(f"{path}: {a} virtual, {b} real (more than {DEGREES} degrees)")
+    elif a != b:
+        found.append(f"{path}: {a!r} virtual, {b!r} real")
+
+
+def compare(virtual: dict[str, Any], real: dict[str, Any]) -> list[str]:
+    found: list[str] = []
+    a, b = virtual["actions"], real["actions"]
+    names = lambda actions: [f"{x['kind']} {x['name']}" for x in actions]  # noqa: E731
+    if names(a) != names(b):
+        return [f"actions: {names(a)} virtual, {names(b)} real"]
+    for i, (x, y) in enumerate(zip(a, b)):
+        _same(x["payload"], y["payload"], "", f"actions[{i}] {x['name']}", found)
+        if i:
+            gap_a, gap_b = x["t"] - a[i - 1]["t"], y["t"] - b[i - 1]["t"]
+            if abs(gap_a - gap_b) > max(0.5, 0.2 * max(gap_a, gap_b)):
+                found.append(f"actions[{i}] {x['name']}: after {gap_a:.1f} s virtual, {gap_b:.1f} s real")
+    if virtual["exit"] != real["exit"]:
+        found.append(f"exit: {virtual['exit']!r} virtual, {real['exit']!r} real")
+    end_a, end_b = virtual["end"], real["end"]
+    ja, jb = end_a.get("joints"), end_b.get("joints")
+    if (ja is None) != (jb is None):
+        found.append(f"joints: said only by the {'virtual' if jb is None else 'real'} lamp")
+    elif ja is not None:
+        for name in sorted(set(ja) | set(jb)):
+            if name not in ja or name not in jb or abs(math.degrees(ja[name] - jb[name])) > DEGREES:
+                found.append(f"joint {name} at the end: {ja.get(name)} virtual, {jb.get(name)} real")
+    seen = lambda light: light and {k: light.get(k) for k in ("on", "colour")}  # noqa: E731 (level is the person's)
+    _same(seen(end_a.get("light")), seen(end_b.get("light")), "light", "light at the end", found)
+    return found

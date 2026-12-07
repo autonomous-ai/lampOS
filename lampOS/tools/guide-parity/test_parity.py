@@ -1,0 +1,115 @@
+"""The recorder and the comparer, against lamp.testing: no lamp. `pytest lampOS/tools/guide-parity`."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import lamp  # noqa: E402
+from lamp.testing import lamp_bridge  # noqa: E402
+
+from compare import compare, normal, shape  # noqa: E402
+from programs import DEV, PROGRAMS  # noqa: E402
+from relay import Relay  # noqa: E402
+from run import hide_words, source  # noqa: E402
+from scenarios import SCENARIOS  # noqa: E402
+
+
+@pytest.fixture
+def bridge():
+    made = lamp_bridge(fast=True)
+    yield made
+    made.close()
+
+
+def test_it_keeps_what_the_program_asks_in_order_and_the_lamp_still_gets_it(bridge):
+    relay = Relay(f"127.0.0.1:{bridge.port}")
+    try:
+        with lamp.connect(f"127.0.0.1:{relay.port}") as here:
+            assert here.call("body/mood", {"gesture": "nod"}) == {"sent": True}
+            here.publish("guide/hello", {"stage": "ready"})
+            bridge.wait_for(lambda: bridge.published)
+    finally:
+        relay.close()
+    assert [(a["kind"], a["name"], a["payload"]) for a in relay.actions] == [
+        ("call", "body/mood", {"gesture": "nod"}),
+        ("publish", "guide/hello", {"stage": "ready"}),
+    ]
+    assert bridge.calls == [("body/mood", {"gesture": "nod"})]
+
+
+def test_a_scripted_sense_replaces_the_lamps_and_never_reaches_its_bus(bridge):
+    relay = Relay(f"127.0.0.1:{bridge.port}", SCENARIOS["arrive"])
+    try:
+        with lamp.connect(f"127.0.0.1:{relay.port}") as here:
+            with here.listen("room/presence", timeout=5, queue_size=8) as messages:
+                first = next(messages)
+    finally:
+        relay.close()
+    assert first["someone"] is False and first["nobody_s"] >= 600  # the lamp's own kept value says someone
+    assert bridge.published == [] and "room/presence" not in bridge.subscribed()
+
+
+def test_a_replayed_sense_is_kept_and_never_reaches_the_lamps_bus(bridge):
+    relay = Relay(f"127.0.0.1:{bridge.port}", SCENARIOS["arrive"])
+    try:
+        with lamp.connect(f"127.0.0.1:{relay.port}") as here:
+            here.publish("room/presence", {"someone": True, "nobody_s": 0})
+            here.publish("guide/after", {})
+            bridge.wait_for(lambda: bridge.published)
+    finally:
+        relay.close()
+    assert [a["name"] for a in relay.actions] == ["room/presence", "guide/after"]
+    assert [topic for topic, _ in bridge.published] == ["guide/after"]
+
+
+def recording(**change):
+    base = {"exit": 0, "actions": [{"t": 0.0, "kind": "call", "name": "body/mood", "payload": {"pitch": 3}},
+                                   {"t": 2.0, "kind": "call", "name": "voice/say", "payload": {"text": "Hello"}}],
+            "end": {"joints": {"base_yaw": 0.0}, "light": {"colour": "warm"}}}
+    return {**base, **change}
+
+
+def test_the_same_run_matches():
+    assert compare(recording(), recording()) == []
+
+
+@pytest.mark.parametrize("change", [
+    {"exit": 1},
+    {"actions": recording()["actions"][::-1]},
+    {"actions": [recording()["actions"][0], {**recording()["actions"][1], "t": 5.0}]},
+    {"actions": [{**recording()["actions"][0], "payload": {"pitch": 7}}, recording()["actions"][1]]},
+    {"end": {"joints": {"base_yaw": 0.1}, "light": {"colour": "warm"}}},
+    {"end": {"joints": {"base_yaw": 0.0}, "light": {"colour": "red"}}},
+])
+def test_a_difference_is_said(change):
+    assert compare(recording(**change), recording())
+
+
+def test_models_words_are_their_shape_and_heard_words_are_not_kept():
+    actions = [{"payload": {"text": "A made line."}}, {"payload": {"echo": ["what was said"]}}]
+    assert hide_words(actions, {"A made line."}, {"what was said"}) == [
+        {"payload": {"text": shape("A made line.")}}, {"payload": {"echo": ["<heard>"]}}]
+
+
+def test_a_runs_own_ids_are_dropped():
+    assert normal({"id": 7, "topic": "a/run_e72e1239", "claim": {"until_us": 5, "source": "x"}}) == {
+        "topic": "a/run_#", "claim": {"source": "x"}}
+
+
+def test_a_cli_page_is_its_lm_lines_without_finding_a_lamp_or_opening_a_browser():
+    lines = source(next(p for p in PROGRAMS if p.id == "cli01")).splitlines()
+    assert lines == ["lm doctor", "lm ls"]
+    assert source(next(p for p in PROGRAMS if p.id == "cli08")) == "lm mirror --no-open\n"
+
+
+def test_every_row_has_its_program_and_every_lesson_a_row():
+    for program in PROGRAMS:
+        assert source(program).strip(), program.id
+    lessons = {f"tutorials/{p.name}" for p in (DEV / "tutorials").glob("0*.md")}
+    pages = {f"tutorials/cli/{p.name}" for p in (DEV / "tutorials" / "cli").glob("0*.md")}
+    assert lessons | pages <= {p.path for p in PROGRAMS}

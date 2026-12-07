@@ -1191,7 +1191,7 @@ fn other_engines_keep_the_harness_path(engine: Engine) {
     assert_eq!(lamp.direct.engine(), kind(engine));
     let other = match engine {
         Engine::Openclaw => EngineKind::Hermes,
-        Engine::Hermes => EngineKind::Openclaw,
+        _ => EngineKind::Openclaw,
     };
     assert!(lamp.direct.spoken_launch(&launch(other, "Hello")).is_none());
     assert!(
@@ -3345,5 +3345,111 @@ fn a_desk_gateway_is_loopback_only() {
         Some("ws://127.0.0.1:1/x"),
     ] {
         assert_eq!(desk_gateway(not), None, "{not:?}");
+    }
+}
+
+/// A direct Codex or Claude Code session on the real process session
+/// (`lamp_agent_gateway::process`), its program a fake CLI that prints
+/// `stream` and then runs `then`: the session, its pump's stop flag, and
+/// the fake's folder.
+fn process_direct(
+    engine: EngineKind,
+    stream: &str,
+    then: &str,
+) -> (Arc<Direct>, Arc<AtomicBool>, tempfile::TempDir) {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("stream.jsonl"), stream).unwrap();
+    let program = dir.path().join("agent");
+    std::fs::write(
+        &program,
+        format!("#!/bin/sh\ncat \"$(dirname \"$0\")/stream.jsonl\"\n{then}\n"),
+    )
+    .unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let cfg = lamp_agent_gateway::process::Config {
+        program,
+        work_dir: dir.path().to_path_buf(),
+        max_runs: 2,
+        grace: Duration::from_millis(300),
+    };
+    let quiet: lamp_agent_gateway::hermes::Logger = Arc::new(|_: &str| {});
+    let session: Box<dyn DirectSession> = match engine {
+        EngineKind::Codex => Box::new(lamp_agent_gateway::codex::session(cfg).with_logger(quiet)),
+        _ => Box::new(lamp_agent_gateway::claude::session(cfg).with_logger(quiet)),
+    };
+    let stop = Arc::new(AtomicBool::new(false));
+    let direct = Arc::new(Direct::new(session, stop.clone()).with_bounds(
+        Duration::from_millis(5),
+        Duration::from_millis(5),
+        Duration::from_millis(5),
+    ));
+    direct.set_lamp_machine(Box::new(|| Some(MACHINE.to_owned())));
+    direct.start().unwrap();
+    until("ready", || direct.is_ready());
+    (direct, stop, dir)
+}
+
+const CODEX_STREAM: &str =
+    include_str!("../../../agent-gateway/tests/fixtures/codex-0.165/tool-and-answer.jsonl");
+const CLAUDE_STREAM: &str =
+    include_str!("../../../agent-gateway/tests/fixtures/claude-2.1.293/tool-and-answer.jsonl");
+
+/// #9646, #9647: with its switch on, a spoken task for Codex or Claude Code
+/// on the lamp is one run of its CLI, answered from its stream as a Hermes
+/// run is; both switches off unless set, as the others.
+#[test]
+fn codex_and_claude_spoken_tasks_run_directly_and_answer() {
+    assert_eq!(CODEX_SWITCH, "LAMP_TASKS_CODEX_DIRECT");
+    assert_eq!(CLAUDE_SWITCH, "LAMP_TASKS_CLAUDE_DIRECT");
+    assert!(CODEX_LAMP.get().is_none() && CLAUDE_LAMP.get().is_none());
+    assert!(!takes_runs(EngineKind::Codex, true));
+    assert!(!takes_runs(EngineKind::Claude, true));
+    for (engine, stream) in [
+        (EngineKind::Codex, CODEX_STREAM),
+        (EngineKind::Claude, CLAUDE_STREAM),
+    ] {
+        let (direct, stop, _dir) = process_direct(engine, stream, "");
+        assert_eq!(direct.engine, engine);
+        let agent = joined(direct.spoken_launch(&launch(engine, "New task t1: say hi")));
+        until("answered", || {
+            direct.observe(&agent).unwrap().state == "idle"
+        });
+        assert_eq!(direct.observe(&agent).unwrap().answer, "Done: hi");
+        stop.store(true, Ordering::Release);
+    }
+}
+
+/// The person's stop (#8995) of a running Codex or Claude Code task: its
+/// process group killed, the abort confirmed, the turn `stopped` with
+/// [`STOPPED_BY_PERSON`], as Hermes's.
+#[test]
+fn a_person_stops_a_running_codex_or_claude_task() {
+    for engine in [EngineKind::Codex, EngineKind::Claude] {
+        let (direct, stop, dir) = process_direct(
+            engine,
+            "",
+            "sleep 300 &\necho $! > \"$(dirname \"$0\")/child\"\nwait",
+        );
+        let agent = joined(direct.spoken_launch(&launch(engine, "New task t1: plan my trip")));
+        let pid_file = dir.path().join("child");
+        until("running", || {
+            std::fs::read_to_string(&pid_file).is_ok_and(|p| p.ends_with('\n'))
+        });
+        let said = direct.stop(&agent, Duration::from_secs(5));
+        assert_eq!(said, Stop::Stopped);
+        let seen = direct.observe(&agent).unwrap();
+        assert_eq!(seen.state, "stopped");
+        assert_eq!(seen.answer, STOPPED_BY_PERSON);
+        assert!(direct.stopped_by_person(&agent));
+        let pid = std::fs::read_to_string(&pid_file).unwrap();
+        until("the group gone", || {
+            !std::process::Command::new("kill")
+                .args(["-0", pid.trim()])
+                .stderr(std::process::Stdio::null())
+                .status()
+                .is_ok_and(|s| s.success())
+        });
+        stop.store(true, Ordering::Release);
     }
 }

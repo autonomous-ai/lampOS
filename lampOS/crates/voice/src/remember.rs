@@ -10473,7 +10473,31 @@ pub const HITS_ENVIRONMENT: &str = "LAMP_SECOND_MEMORY_HITS";
 /// How long a turn's memory search may take. Its words are final and its
 /// chat waits on it, so a slower answer is let go, never waited for. FTS
 /// recall took 11–12 ms on the Mac (Friday on #2176).
+/// The default of [`hits_within`]; [`HITS_WITHIN_MS_ENVIRONMENT`] sets it.
 pub const HITS_WITHIN: Duration = Duration::from_millis(60);
+/// A turn's memory searches' bound in milliseconds, 20 through 1,000;
+/// unset, not a number or out of that range, [`HITS_WITHIN`]. A 180-day
+/// store's own-scope search ran past 60 ms on a lamp (Jade, 7 Dec: 28 of
+/// 135 lookups cut, no hits told).
+pub const HITS_WITHIN_MS_ENVIRONMENT: &str = "LAMP_MEMORY_HITS_WITHIN_MS";
+static HITS_WITHIN_SET: OnceLock<Duration> = OnceLock::new();
+
+/// The bound of every memory search a turn asks (the kept list, the
+/// journal's and the told searches): [`HITS_WITHIN_MS_ENVIRONMENT`], read
+/// once, else [`HITS_WITHIN`].
+pub fn hits_within() -> Duration {
+    *HITS_WITHIN_SET.get_or_init(|| {
+        hits_within_from(std::env::var(HITS_WITHIN_MS_ENVIRONMENT).ok().as_deref())
+    })
+}
+
+/// [`HITS_WITHIN_MS_ENVIRONMENT`]'s value as a bound.
+fn hits_within_from(value: Option<&str>) -> Duration {
+    value
+        .and_then(|value| value.parse::<u64>().ok())
+        .filter(|ms| (20..=1000).contains(ms))
+        .map_or(HITS_WITHIN, Duration::from_millis)
+}
 /// At most this many things told on a turn, each cut to [`HIT_CHARS`].
 pub const HITS: usize = 3;
 pub const HIT_CHARS: usize = 160;
@@ -10792,7 +10816,7 @@ fn kept_hits(
     // Never asks by meaning (#9388, `semantic_ids`): a query took p90 ~179
     // ms on a lamp (7 Dec), over HITS_WITHIN.
     let request = for_person(json!({"op":"kept","max_bytes":HITS_KEPT_BYTES}), person);
-    let answer = bounded_exchange_up_to(socket, &request, HITS_WITHIN, HITS_ANSWER_BYTES)?;
+    let answer = bounded_exchange_up_to(socket, &request, hits_within(), HITS_ANSWER_BYTES)?;
     let ids = DAYS
         .get()
         .and_then(Option::as_ref)
@@ -11049,7 +11073,7 @@ fn hits_with_journal(
     let started = Instant::now();
     let kept = kept_hits(socket, person, heard, now_unix_ms, zone);
     let left = || {
-        HITS_WITHIN
+        hits_within()
             .checked_sub(started.elapsed())
             .filter(|left| !left.is_zero())
     };
@@ -18251,9 +18275,10 @@ fn legacy_exchange(
     match lease {
         Some(_) => bounded_exchange_scoped(socket, line, budget, lease),
         None => {
+            let started = Instant::now();
             let answer =
                 crate::tools::exchange(socket, &crate::history_forget::asking(line), budget);
-            log_lookup(line, answer.as_ref());
+            log_lookup(line, answer.as_ref(), started.elapsed().min(budget));
             let answer = answer?;
             // `LAMP_HISTORY_FORGET` (#7771), as [`exchange_guarded`].
             crate::history_forget::answered(socket, line, &answer);
@@ -18337,8 +18362,9 @@ fn exchange_guarded(
     most: usize,
     guard: Option<&dyn Fn() -> bool>,
 ) -> Option<Value> {
+    let started = Instant::now();
     let answer = exchange_unlogged(socket, line, budget, lease, most, guard);
-    log_lookup(line, answer.as_ref());
+    log_lookup(line, answer.as_ref(), started.elapsed().min(budget));
     answer
 }
 
@@ -18353,11 +18379,12 @@ pub const LOOKUP_DEBUG_ENVIRONMENT: &str = "LAMP_MEMORY_LOOKUP_DEBUG";
 pub const LOOKUP_SALT_ENVIRONMENT: &str = "LAMP_MEMORY_LOOKUP_SALT";
 
 /// [`lookup_line`] journalled, with [`LOOKUP_DEBUG_ENVIRONMENT`] on.
-fn log_lookup(line: &Value, answer: Option<&Value>) {
+fn log_lookup(line: &Value, answer: Option<&Value>, took: Duration) {
     if std::env::var(LOOKUP_DEBUG_ENVIRONMENT).ok().as_deref() == Some("on")
         && let Some(logged) = lookup_line(
             line,
             answer,
+            took,
             &std::env::var(LOOKUP_SALT_ENVIRONMENT).unwrap_or_default(),
         )
     {
@@ -18369,9 +18396,10 @@ fn log_lookup(line: &Value, answer: Option<&Value>) {
 /// tool, a don't-know's search) as a journal line: its op, whose scope
 /// (theirs or the room's, never a person id), how many terms were asked
 /// for and a short hash of each (never the words), the limit, and the
-/// entry ids answered in the memory's rank order. Ids only, never an
+/// entry ids answered in the memory's rank order, then how long the
+/// exchange `took` in ms (a cut one's is its bound). Ids only, never an
 /// entry's text: entries are customer words. `None` for any other op.
-fn lookup_line(line: &Value, answer: Option<&Value>, salt: &str) -> Option<String> {
+fn lookup_line(line: &Value, answer: Option<&Value>, took: Duration, salt: &str) -> Option<String> {
     let op = line["op"]
         .as_str()
         .filter(|op| matches!(*op, "search" | "recall"))?;
@@ -18418,9 +18446,10 @@ fn lookup_line(line: &Value, answer: Option<&Value>, salt: &str) -> Option<Strin
         ),
     };
     Some(format!(
-        "memory lookup op={op} scope={scope} terms={} [{}] limit={limit} ids={ids}",
+        "memory lookup op={op} scope={scope} terms={} [{}] limit={limit} ids={ids} ms={}",
         terms.len(),
-        terms.join(" ")
+        terms.join(" "),
+        took.as_millis()
     ))
 }
 
@@ -23199,14 +23228,14 @@ mod tests {
             {"id":7,"kind":"kept","text":"a leopard gecko named Noodle"}
         ]});
         assert!(
-            lookup_line(&search, Some(&answer), "")
+            lookup_line(&search, Some(&answer), Duration::from_millis(12), "")
                 .unwrap()
                 .contains("terms=2 [- -]")
         );
-        let logged = lookup_line(&search, Some(&answer), "s1").unwrap();
+        let logged = lookup_line(&search, Some(&answer), Duration::from_millis(12), "s1").unwrap();
         assert_eq!(
             logged,
-            "memory lookup op=search scope=theirs terms=2 [e20a b566] limit=8 ids=[42, 7]"
+            "memory lookup op=search scope=theirs terms=2 [e20a b566] limit=8 ids=[42, 7] ms=12"
         );
         assert!(!logged.contains("s1"));
         for text in ["gecko", "food", "crickets", "noted", "Noodle", "leopard"] {
@@ -23214,12 +23243,51 @@ mod tests {
         }
         let recall = json!({"op":"recall","query":null,"day":"2026-10-12"});
         assert_eq!(
-            lookup_line(&recall, None, "s1").unwrap(),
-            "memory lookup op=recall scope=room terms=0 [] limit=- ids=none (no answer)"
+            lookup_line(&recall, None, HITS_WITHIN, "s1").unwrap(),
+            "memory lookup op=recall scope=room terms=0 [] limit=- ids=none (no answer) ms=60"
         );
         assert_eq!(
-            lookup_line(&json!({"op":"kept"}), Some(&answer), "s1"),
+            lookup_line(&json!({"op":"kept"}), Some(&answer), HITS_WITHIN, "s1"),
             None
+        );
+    }
+
+    /// The turn's memory searches' bound (`LAMP_MEMORY_HITS_WITHIN_MS`):
+    /// 20 through 1,000 ms, anything else today's 60 ms.
+    #[test]
+    fn the_hits_bound_is_the_switch_or_60_ms() {
+        assert_eq!(hits_within_from(None), HITS_WITHIN);
+        assert_eq!(HITS_WITHIN, Duration::from_millis(60));
+        assert_eq!(hits_within_from(Some("150")), Duration::from_millis(150));
+        assert_eq!(hits_within_from(Some("20")), Duration::from_millis(20));
+        assert_eq!(hits_within_from(Some("1000")), Duration::from_millis(1000));
+        for unfit in ["abc", "0", "19", "1001", "5000", "", "-5", "150ms"] {
+            assert_eq!(hits_within_from(Some(unfit)), HITS_WITHIN, "{unfit:?}");
+        }
+    }
+
+    /// Every bound of a turn's memory search goes through [`hits_within`]:
+    /// no product line names the 60 ms default but its own and the parse's.
+    #[test]
+    fn the_hits_searches_are_bound_by_the_switch() {
+        let name = concat!("HITS_", "WITHIN");
+        let source = include_str!("remember.rs");
+        let product = &source[..source.find("#[cfg(test)]\nmod tests").unwrap()];
+        let code: Vec<&str> = product
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.starts_with("//"))
+            .filter(|line| {
+                line.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                    .any(|word| word == name)
+            })
+            .collect();
+        assert_eq!(
+            code,
+            [
+                "pub const HITS_WITHIN: Duration = Duration::from_millis(60);",
+                ".map_or(HITS_WITHIN, Duration::from_millis)",
+            ]
         );
     }
 
@@ -32648,7 +32716,7 @@ mod tests {
             at(95),
             took[CALLS - 1]
         );
-        assert!(at(95) < HITS_WITHIN, "{:?}", at(95));
+        assert!(at(95) < hits_within(), "{:?}", at(95));
     }
 
     /// A fake memory for `history_send`'s tests on a socket of its own,

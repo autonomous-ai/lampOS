@@ -3861,13 +3861,65 @@ adds the key itself (`lamp_cloud::hermes_llm`).
   is never answered. 7741 is used by no other lampOS part and by neither of
   Hermes' own ports (8642, 8645).
 - **What:** only `POST /v1/deepseek/chat/completions`, to
-  `<relay>/chat/completions`, and `GET /v1/deepseek/models`, to
-  `<relay>/models`, with the voice's key as the bearer. The answer is sent
+  `<relay>/chat/completions`, `POST /v1/deepseek/responses` (Codex, below),
+  and `GET /v1/deepseek/models`, to `<relay>/models`, with the voice's key
+  as the bearer. The answer is sent
   back as it comes (chunked, so a streamed Server-Sent Events answer reaches
   Hermes piece by piece), with the relay's status and `Content-Type`. Any
   other path is 404, another method on those two 405, a chunked request
   body 411, and a chat whose JSON `model` isn't `deepseek-flash` (the
   voice's model) 400, so nothing dearer is asked on the voice's key.
+- **Codex** (OpenAI Codex CLI 0.165 and later, `hermes_llm::responses`):
+  Codex has dropped `wire_api = "chat"` and only calls `POST
+  <base_url>/responses`, OpenAI's Responses API. Its provider has
+  `base_url = "http://127.0.0.1:7741/v1/deepseek"`, `wire_api =
+  "responses"`, the model `deepseek-flash` and the token as its key. The
+  forwarder makes each request a chat, with the same token, bounds and
+  `deepseek-flash` check, and sends it the chat's own way (the relay, or
+  the person's own model, its 401 fallback, the day used and the journal
+  line alike); the chat's stream comes back as Responses events
+  (`response.created`, `response.output_item.added`,
+  `response.output_text.delta`, `response.function_call_arguments.delta`
+  and `.done`, `response.output_item.done`, `response.completed` with the
+  chat's `usage`; an error in the stream, or a cut one, is
+  `response.failed`). `stream: false` is one JSON response at the end. Taken
+  from the request: `instructions`; `input`'s `message` (`developer` and
+  `system` as `system`), `function_call` (parallel calls one assistant
+  message), `function_call_output` and `reasoning` (sent back as
+  DeepSeek's `reasoning_content`) items; `function` tools (Codex's
+  `namespace` and `web_search` tools are dropped); `tool_choice`;
+  `max_output_tokens` as `max_tokens`. `reasoning`'s effort, `include`,
+  `store`, images and the other fields are not sent on. An upstream refusal
+  passes as it is: its error JSON has the Responses API's shape. A person's
+  own OpenAI key is translated too, not passed to OpenAI's own
+  `/responses`. Tests: `hermes_llm::responses::tests`,
+  `a_responses_request_goes_to_the_relays_chat_and_streams_back_as_events`,
+  `a_responses_request_takes_the_own_route_and_an_upstream_error_passes`,
+  `a_responses_request_refused_by_the_own_key_goes_to_the_relay`.
+- **Claude Code** (Anthropic's Messages API,
+  `lamp_cloud::hermes_llm::messages`): with
+  `ANTHROPIC_BASE_URL=http://127.0.0.1:7741/v1/deepseek` and the token as
+  `ANTHROPIC_AUTH_TOKEN` (or `ANTHROPIC_API_KEY`, sent as `x-api-key`;
+  either header holding the token is enough), `POST /v1/deepseek/v1/messages` is made a chat for
+  `deepseek-flash` and sent as one, on the same path (the relay or the
+  person's own model, the fallback, the bounds and the journal line), and
+  its answer is made Anthropic's again: a stream as `message_start`,
+  `content_block_*` (text, `tool_use` with `input_json_delta`, and the
+  model's reasoning as `thinking`), `message_delta` (`stop` as `end_turn`,
+  `tool_calls` as `tool_use`, `length` as `max_tokens`, with the usage)
+  and `message_stop`; else one JSON message. Whatever model is asked
+  (Claude Code's `claude-*`, or another set by `ANTHROPIC_MODEL`) is sent
+  as `deepseek-flash` and answered as that name. `max_tokens` is capped at 8192 (DeepSeek's chat
+  refuses more); images and documents are a one-line note, as the model
+  reads text only; `thinking` and `top_k` are not passed. An upstream
+  refusal is Anthropic's error JSON with its status, and an error inside
+  the stream an `error` event, as is an answer cut on the way or one that
+  ends with no `finish_reason`, so a cut answer never reads as a finished
+  turn. A `tool_result` with `is_error` is sent as `Error: <its text>`.
+  `POST /v1/deepseek/v1/messages/count_tokens`
+  is answered here, not upstream, as a guess: a token per four bytes of
+  the system, messages and tools (Claude Code reads it for its context
+  meter only).
 - **Billing:** Hermes' requests go on the voice's key, so the relay bills
   and attributes them to the lamp exactly as it does the voice's own
   DeepSeek turns; it can't tell the two apart.

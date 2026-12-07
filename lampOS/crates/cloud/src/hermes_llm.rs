@@ -13,11 +13,18 @@
 //! Served, with the token as the bearer:
 //! - `POST /v1/deepseek/chat/completions`: to `<relay>/chat/completions`,
 //!   the answer streamed back as it comes (Server-Sent Events included);
+//! - `POST /v1/deepseek/responses`: OpenAI's Responses API, for Codex
+//!   ([`responses`]): made a chat and sent the chat's way (the relay or the
+//!   person's own model), its stream sent back as Responses events;
 //! - `GET /v1/deepseek/models`: to `<relay>/models`;
 //! - `GET /v1/search/<search token>/search?q=…&format=json`: a web search,
 //!   answered in SearXNG's JSON shape ([`search`]), with its own token
 //!   ([`SEARCH_TOKEN_FILE`]) in the path, as the engines' SearXNG clients
-//!   send no header.
+//!   send no header;
+//! - `POST /v1/deepseek/v1/messages` and `…/v1/messages/count_tokens`:
+//!   Anthropic's Messages API for Claude Code (its `ANTHROPIC_BASE_URL` the
+//!   base above), made a chat and sent as one ([`messages`]); the token in
+//!   `x-api-key` too.
 //!
 //! Anything else is 404, a wrong or missing token 401, a chat for any
 //! model but [`MODEL`] 400. A body is at most [`MOST_BODY`]; at most
@@ -77,6 +84,11 @@ pub const SEARCH_TOKEN_FILE: &str = "search-token";
 /// The paths served, under Hermes' base `http://127.0.0.1:7741/v1/deepseek`.
 pub const CHAT_PATH: &str = "/v1/deepseek/chat/completions";
 pub const MODELS_PATH: &str = "/v1/deepseek/models";
+/// Codex's (0.165 calls only `<base_url>/responses`), [`responses`].
+pub const RESPONSES_PATH: &str = "/v1/deepseek/responses";
+/// Claude Code's paths under the same base ([`messages`]).
+pub const MESSAGES_PATH: &str = "/v1/deepseek/v1/messages";
+pub const COUNT_PATH: &str = "/v1/deepseek/v1/messages/count_tokens";
 /// The company relay's DeepSeek, as the voice reaches it from the product
 /// `second.json` (`llm_base_url` `…/api/v1/ai`, `second_config.rs`'s
 /// `relay_deepseek`).
@@ -641,6 +653,11 @@ struct Request {
     body: Vec<u8>,
     /// Local-only intent; never forwarded as an upstream HTTP header.
     think_fast: bool,
+    /// Asked on [`RESPONSES_PATH`]: `body` is already the chat made of it,
+    /// and this is whether its answer is a stream, and its model.
+    responses: Option<(bool, Value)>,
+    /// A Messages request, made a chat: what to answer it with.
+    messages: Option<messages::Asked>,
     _running: OwnedSemaphorePermit,
 }
 
@@ -667,7 +684,11 @@ impl Refusal {
         match self {
             Self::Bad => (400, "Bad Request", "the request can't be read"),
             Self::Unauthorized => (401, "Unauthorized", "the lamp's local token is needed"),
-            Self::NotFound => (404, "Not Found", "only DeepSeek's chat, models and search"),
+            Self::NotFound => (
+                404,
+                "Not Found",
+                "only DeepSeek's chat, responses, models and search",
+            ),
             Self::NotAllowed => (405, "Method Not Allowed", "not with this method"),
             Self::TooLarge => (413, "Payload Too Large", "the request is too large"),
             Self::LengthRequired => (411, "Length Required", "a Content-Length is needed"),
@@ -803,6 +824,11 @@ impl Forwarder {
             "data": [{"id": MODEL, "object": "model", "owned_by": "lampos"}]
         })
         .to_string();
+        Self::json_here(stream, &body).await
+    }
+
+    /// A 200 JSON `body` answered here.
+    async fn json_here(stream: &mut TcpStream, body: &str) -> io::Result<()> {
         let head = format!(
             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\
              Content-Length: {}\r\nConnection: close\r\n\r\n",
@@ -951,6 +977,7 @@ impl Forwarder {
         }
         let path = target.split('?').next().unwrap_or_default().to_owned();
         let (mut length, mut bearer, mut chunked, mut expects) = (None, None, false, false);
+        let mut api_key: Option<String> = None;
         let mut think_fast = None;
         for line in lines {
             let Some((name, value)) = line.split_once(':') else {
@@ -972,6 +999,9 @@ impl Forwarder {
                         .or_else(|| value.strip_prefix("bearer "))
                         .map(|token| token.trim().to_owned());
                 }
+                // Claude Code's `ANTHROPIC_API_KEY` (its auth token is the
+                // bearer); either one holding the token is enough.
+                "x-api-key" => api_key = Some(value.to_owned()),
                 "x-lamp-think-fast" => {
                     if value != "1" || think_fast.replace(true).is_some() {
                         return Err(Refusal::Bad);
@@ -988,15 +1018,19 @@ impl Forwarder {
                 .ask(method, target, rest, bearer.as_deref())
                 .map(Asked::Search);
         }
-        let authorized = bearer
-            .as_deref()
-            .is_some_and(|given| same(given.as_bytes(), self.token.as_bytes()));
+        let authorized = [bearer, api_key]
+            .iter()
+            .flatten()
+            .any(|given| same(given.as_bytes(), self.token.as_bytes()));
         if !authorized {
             return Err(Refusal::Unauthorized);
         }
         match (method, path.as_str()) {
-            ("POST", CHAT_PATH) | ("GET", MODELS_PATH) => {}
-            (_, CHAT_PATH | MODELS_PATH) => return Err(Refusal::NotAllowed),
+            ("POST", CHAT_PATH | RESPONSES_PATH | MESSAGES_PATH | COUNT_PATH)
+            | ("GET", MODELS_PATH) => {}
+            (_, CHAT_PATH | RESPONSES_PATH | MODELS_PATH | MESSAGES_PATH | COUNT_PATH) => {
+                return Err(Refusal::NotAllowed);
+            }
             _ => return Err(Refusal::NotFound),
         }
         let running = self.take_a_place()?;
@@ -1029,12 +1063,22 @@ impl Forwarder {
         })
         .await
         .map_err(|_| Refusal::Bad)??;
-        if method == "POST" {
+        let (mut path, mut responses, mut asked_messages) = (path, None, None);
+        if path == MESSAGES_PATH {
+            let (chat, asked) = messages::chat_request(&body, MODEL).ok_or(Refusal::Bad)?;
+            (body, path, asked_messages) = (chat, CHAT_PATH.to_owned(), Some(asked));
+        }
+        if path == CHAT_PATH || path == RESPONSES_PATH {
             // Only the voice's model, so nothing dearer goes on its key.
             let asked: serde_json::Value =
                 serde_json::from_slice(&body).map_err(|_| Refusal::Bad)?;
             if asked.get("model").and_then(|model| model.as_str()) != Some(MODEL) {
                 return Err(Refusal::NotThisModel);
+            }
+            if path == RESPONSES_PATH {
+                let (chat, stream) = responses::chat_body(&asked).ok_or(Refusal::Bad)?;
+                body = chat.to_string().into_bytes();
+                responses = Some((stream, asked["model"].clone()));
             }
         }
         Ok(Asked::Relay(Request {
@@ -1042,6 +1086,8 @@ impl Forwarder {
             path,
             body,
             think_fast: think_fast.unwrap_or(false),
+            responses,
+            messages: asked_messages,
             _running: running,
         }))
     }
@@ -1089,7 +1135,14 @@ impl Forwarder {
             }
             Err(refusal) => return Self::refuse(&mut stream, &refusal).await,
         };
-        let chat = request.path == CHAT_PATH;
+        if request.path == COUNT_PATH {
+            return match messages::count_tokens(&request.body) {
+                Some(count) => Self::json_here(&mut stream, &count).await,
+                None => Self::refuse(&mut stream, &Refusal::Bad).await,
+            };
+        }
+        // A Responses request is a chat from here on, its answer translated.
+        let chat = request.path != MODELS_PATH;
         // Held to the answer's end, so a stop drains it (#8735).
         let _flight = match chat.then(|| self.take_off()) {
             Some(None) => return Self::refuse(&mut stream, &Refusal::Stopping).await,
@@ -1102,8 +1155,12 @@ impl Forwarder {
             }
             match self.ask_own(route, &request.body, request.think_fast).await {
                 Ok(Some(mut answer)) => {
-                    let head = Self::head(&answer).1;
-                    return match Self::pass(&mut stream, &mut answer, head, None).await {
+                    let mut translate =
+                        Self::translate(&answer, &request.responses, &request.messages);
+                    let head = Self::head(&answer, translate.as_ref()).1;
+                    let passed =
+                        Self::pass(&mut stream, &mut answer, head, None, translate.as_mut()).await;
+                    return match passed {
                         Ok(true) => stream.shutdown().await,
                         Ok(false) => Ok(()),
                         Err(error) => Err(error),
@@ -1124,8 +1181,8 @@ impl Forwarder {
         } else {
             request.body
         };
-        let upstream = match (request.method.as_str(), request.path.as_str()) {
-            ("POST", CHAT_PATH) => self
+        let upstream = match request.method.as_str() {
+            "POST" => self
                 .client
                 .post(format!("{}/chat/completions", self.base))
                 .header(reqwest::header::CONTENT_TYPE, "application/json")
@@ -1137,7 +1194,8 @@ impl Forwarder {
             Err(_) => return Self::refuse(&mut stream, &Refusal::Unreachable).await,
         };
         let status = answer.status();
-        let (kind, head) = Self::head(&answer);
+        let mut translate = Self::translate(&answer, &request.responses, &request.messages);
+        let (kind, head) = Self::head(&answer, translate.as_ref());
         // The relay's day used, read only with the switch set (#7342).
         let header = self.meter.as_ref().and_then(|_| {
             answer
@@ -1147,7 +1205,14 @@ impl Forwarder {
                 .map(str::to_owned)
         });
         let mut usage = (self.meter.is_some() && chat).then(|| Usage::new(&kind));
-        let passed = Self::pass(&mut stream, &mut answer, head, usage.as_mut()).await;
+        let passed = Self::pass(
+            &mut stream,
+            &mut answer,
+            head,
+            usage.as_mut(),
+            translate.as_mut(),
+        )
+        .await;
         if let Some(meter) = &self.meter {
             meter
                 .note(status.is_success(), header, usage.map(Usage::end))
@@ -1160,18 +1225,47 @@ impl Forwarder {
         }
     }
 
-    /// An upstream answer's `Content-Type` and the head passed on for it.
-    fn head(answer: &reqwest::Response) -> (String, String) {
-        let status = answer.status();
-        let kind = answer
+    /// A Responses request's answer made Responses events; `None` for a
+    /// chat, and for an upstream refusal, whose error JSON passes as it is
+    /// (the Responses API's errors have the chat's shape).
+    /// A Messages request's answer is made Anthropic's whatever its status
+    /// (its errors have Anthropic's shape).
+    fn translate(
+        answer: &reqwest::Response,
+        responses: &Option<(bool, Value)>,
+        messages: &Option<messages::Asked>,
+    ) -> Option<Translate> {
+        if let Some(asked) = messages {
+            let mut reply = messages::Reply::new(asked.clone());
+            let (kind, first) = reply.begin(answer.status().as_u16(), &Self::kind(answer));
+            return Some(Translate::Messages { reply, kind, first });
+        }
+        let (stream, model) = responses.as_ref()?;
+        answer
+            .status()
+            .is_success()
+            .then(|| Translate::Responses(responses::Translate::new(*stream, model.clone())))
+    }
+
+    /// An upstream answer's `Content-Type`.
+    fn kind(answer: &reqwest::Response) -> String {
+        answer
             .headers()
             .get(reqwest::header::CONTENT_TYPE)
             .and_then(|kind| kind.to_str().ok())
             .filter(|kind| !kind.contains(['\r', '\n']))
             .unwrap_or("application/json")
-            .to_owned();
+            .to_owned()
+    }
+
+    /// An upstream answer's `Content-Type` and the head passed on for it
+    /// (the translation's own type when it is translated).
+    fn head(answer: &reqwest::Response, translate: Option<&Translate>) -> (String, String) {
+        let status = answer.status();
+        let kind = Self::kind(answer);
+        let said = translate.map_or(kind.as_str(), |translate| translate.kind());
         let head = format!(
-            "HTTP/1.1 {} {}\r\nContent-Type: {kind}\r\nCache-Control: no-cache\r\n\
+            "HTTP/1.1 {} {}\r\nContent-Type: {said}\r\nCache-Control: no-cache\r\n\
              Transfer-Encoding: chunked\r\nConnection: close\r\n\r\n",
             status.as_u16(),
             status.canonical_reason().unwrap_or("Answer"),
@@ -1182,14 +1276,20 @@ impl Forwarder {
     /// The answer's `head`, then each piece as it comes, so an SSE stream
     /// reaches Hermes as the relay sends it, each seen by `usage` too; then
     /// the closing chunk (`true`). A cut answer ends without the closing
-    /// chunk (`false`), so Hermes sees it cut.
+    /// chunk (`false`), so Hermes sees it cut. With `translate`, each piece
+    /// is sent as its Responses or Messages events, and a cut one ends with
+    /// what [`Translate::cut`] says.
     async fn pass(
         stream: &mut TcpStream,
         answer: &mut reqwest::Response,
         head: String,
         mut usage: Option<&mut Usage>,
+        mut translate: Option<&mut Translate>,
     ) -> io::Result<bool> {
         send(stream, head.as_bytes()).await?;
+        if let Some(translate) = translate.as_deref_mut() {
+            send_chunk(stream, &translate.start()).await?;
+        }
         loop {
             match answer.chunk().await {
                 Ok(Some(piece)) if piece.is_empty() => continue,
@@ -1197,17 +1297,94 @@ impl Forwarder {
                     if let Some(usage) = usage.as_deref_mut() {
                         usage.feed(&piece);
                     }
-                    send(stream, format!("{:x}\r\n", piece.len()).as_bytes()).await?;
-                    send(stream, &piece).await?;
-                    send(stream, b"\r\n").await?;
+                    match translate.as_deref_mut() {
+                        Some(translate) => send_chunk(stream, &translate.feed(&piece)).await?,
+                        None => send_chunk(stream, &piece).await?,
+                    }
                 }
                 Ok(None) => break,
-                Err(_) => return Ok(false),
+                Err(_) => {
+                    let Some(translate) = translate else {
+                        return Ok(false);
+                    };
+                    let (said, closed) = translate.cut();
+                    send_chunk(stream, &said).await?;
+                    if closed {
+                        send(stream, b"0\r\n\r\n").await?;
+                    }
+                    return Ok(closed);
+                }
             }
+        }
+        if let Some(translate) = translate {
+            send_chunk(stream, &translate.end()).await?;
         }
         send(stream, b"0\r\n\r\n").await?;
         Ok(true)
     }
+}
+
+/// A chat answer sent on as another API's: Codex's Responses or Claude
+/// Code's Messages.
+enum Translate {
+    Responses(responses::Translate),
+    Messages {
+        reply: messages::Reply,
+        kind: &'static str,
+        /// The events sent before any piece (`message_start`).
+        first: Vec<u8>,
+    },
+}
+
+impl Translate {
+    fn kind(&self) -> &'static str {
+        match self {
+            Self::Responses(translate) => translate.kind(),
+            Self::Messages { kind, .. } => kind,
+        }
+    }
+
+    fn start(&mut self) -> Vec<u8> {
+        match self {
+            Self::Responses(_) => Vec::new(),
+            Self::Messages { first, .. } => std::mem::take(first),
+        }
+    }
+
+    fn feed(&mut self, piece: &[u8]) -> Vec<u8> {
+        match self {
+            Self::Responses(translate) => translate.feed(piece),
+            Self::Messages { reply, .. } => reply.feed(piece),
+        }
+    }
+
+    fn end(&mut self) -> Vec<u8> {
+        match self {
+            Self::Responses(translate) => translate.end(),
+            Self::Messages { reply, .. } => reply.end(),
+        }
+    }
+
+    /// What is sent for an answer cut on the way, and whether the answer is
+    /// then closed (else it ends cut).
+    fn cut(&mut self) -> (Vec<u8>, bool) {
+        match self {
+            Self::Responses(translate) => (translate.fail("the model's answer was cut"), false),
+            // An error event and a closed answer: never a finished turn.
+            Self::Messages { reply, .. } => (reply.cut(), true),
+        }
+    }
+}
+
+/// `bytes` sent as one chunk; none sent when empty (an empty chunk is the
+/// answer's end).
+async fn send_chunk(stream: &mut TcpStream, bytes: &[u8]) -> io::Result<()> {
+    if bytes.is_empty() {
+        return Ok(());
+    }
+    send(stream, format!("{:x}\r\n", bytes.len()).as_bytes()).await?;
+    send(stream, bytes).await?;
+    send(stream, b"\r\n").await
 }
 
 /// The answer's end: the stream shut, then what the caller still sends
@@ -1315,6 +1492,8 @@ pub async fn serve_when(
     }
 }
 
+mod messages;
+mod responses;
 mod search;
 
 #[cfg(test)]

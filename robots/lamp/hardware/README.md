@@ -24,5 +24,6 @@ File list and revision notes live in [`cad/README.md`](cad/README.md).
 PCB:
 
 - [`pcb/`](pcb/README.md) - Pi hat, head power, input button
+- [`hat-v2/`](hat-v2/README.md) - HAT v2 main board (`PCB_Lamp_Main_v2`): pin map, changes from v1, PCB faults, test results, reference and sample code
 - schematic PDF, Altium, Gerbers per board
 - Altium + PDF via Git LFS
