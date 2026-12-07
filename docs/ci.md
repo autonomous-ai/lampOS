@@ -92,3 +92,35 @@ Adding this file does not prove that GitHub has registered or executed it.
 Qualification requires observing the registered dispatcher and the resulting
 full ARM64 run. Fork workflow registration and hosted execution remain separate
 gates; this change does not alter repository settings or publish a release.
+
+## V1 ownership observation (shadow only)
+
+`scripts/ci/plan_jobs.py` reports a hypothetical full or selected job set beside
+unchanged execution of all four V1 jobs admitted by `ci.yml`. The independent
+`shadow-plan` job has no downstream `needs`, skip condition or output consumer;
+its failure cannot prevent or replace imager, Go, web or Python checks. Existing
+workflow-level path admission is unchanged. Go still runs build, then vet, then
+test; image contracts, Python security/Hermes contracts and web build/lint remain.
+
+For PRs, comparison is the exact merge commit against its first parent. Pushes
+compare the exact event `before` and head commits. Missing shallow history or a
+zero/missing revision produces a full plan, not an empty selection. Binary
+NUL-delimited status records preserve both rename/copy paths. Empty or malformed
+diffs, deletions/moves, unknown statuses/owners, root/shared/build/workflow inputs
+and Git/planner errors select all four jobs. Reasons, revisions (or `unavailable`),
+paths, statuses and owners are deterministic and escaped in the summary.
+
+Ownership follows conservative directory contracts, not language extensions:
+`system`, `runtimes` and `hal` include both Go and Python contracts; embedded
+Python/shell/JavaScript/resources remain coupled to their Go owners. `system/web`
+includes Go and web. Image-test inputs include imager; every `.py` change also
+includes the repository-wide Python syntax gate. Manifests/lockfiles, configuration-named files, configuration/data formats
+(JSON/TOML/YAML/INI/CFG), and shared robot, skill and document inputs select full. Unrecognized inputs
+also select full. This is an explicit conservative map, not a complete dependency
+graph: new dynamic or cross-tree readers require review before any future skips.
+
+Run `python3 -B -I scripts/ci/test_plan_jobs.py` for dependency-free regressions.
+The existing Python unittest discovery also runs them. Planner failure is only
+observation; regression failures remain ordinary test failures. No measured
+savings or equivalence to selected execution is claimed. Skipping jobs is outside
+this change and would need separate evidence and approval.

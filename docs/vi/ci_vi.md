@@ -91,3 +91,36 @@ Thêm file chưa chứng minh GitHub đã đăng ký hay thực thi workflow. C�
 dispatcher đã đăng ký và lần chạy ARM64 full do nó tạo ra. Đăng ký workflow trên
 fork và thực thi hosted vẫn là các điều kiện riêng; thay đổi này không chỉnh
 setting repository hay phát hành release.
+
+## Quan sát ownership V1 (chỉ shadow)
+
+`scripts/ci/plan_jobs.py` báo tập job full hoặc selected giả định bên cạnh việc
+chạy nguyên vẹn bốn job V1 đã được `ci.yml` nhận. Job độc lập `shadow-plan` không
+có job phụ thuộc qua `needs`, điều kiện skip hay bên tiêu thụ output; lỗi của nó
+không ngăn hoặc thay thế kiểm tra imager, Go, web, Python. Bộ lọc đường dẫn cấp
+workflow không đổi. Go vẫn build rồi vet rồi test; contract ảnh, bảo mật Python,
+contract Hermes và build/lint web được giữ nguyên.
+
+Với PR, so sánh merge commit chính xác với parent đầu tiên. Với push, so sánh
+commit `before` và head chính xác của event. Thiếu lịch sử shallow hoặc revision
+rỗng/toàn số 0 tạo plan full, không tạo lựa chọn rỗng. Diff trạng thái nhị phân
+phân cách NUL giữ cả hai đường dẫn rename/copy. Diff rỗng hoặc hỏng, xóa/di chuyển,
+trạng thái/owner không rõ, đầu vào root/shared/build/workflow và lỗi Git/planner
+đều chọn cả bốn job. Lý do, revision (hoặc `unavailable`), đường dẫn, trạng thái và
+owner được sắp xếp ổn định và escape trong summary.
+
+Ownership theo hợp đồng thư mục bảo thủ, không chỉ phần mở rộng: `system`,
+`runtimes`, `hal` gồm Go và contract Python; Python/shell/JavaScript/resource nhúng
+vẫn gắn với Go owner. `system/web` gồm Go và web. Đầu vào test ảnh gồm imager;
+mọi thay đổi `.py` còn gồm gate syntax Python toàn repository. Manifest/lockfile,
+file có tên cấu hình, định dạng cấu hình/dữ liệu (JSON/TOML/YAML/INI/CFG) và đầu vào
+dùng chung của robot, skill, tài liệu chọn full. Đầu vào
+không nhận diện cũng chọn full. Đây là bản đồ tường minh bảo thủ, không phải đồ
+thị dependency đầy đủ; reader động hoặc xuyên cây mới cần review trước mọi skip
+trong tương lai.
+
+Chạy `python3 -B -I scripts/ci/test_plan_jobs.py` để kiểm tra regression không cần
+dependency. Unittest discovery Python hiện có cũng chạy bộ này. Lỗi planner chỉ
+ảnh hưởng quan sát; lỗi regression vẫn là lỗi test thông thường. Không tuyên bố
+mức tiết kiệm hay tương đương với thực thi selected. Skip job nằm ngoài thay đổi
+này và cần bằng chứng cùng phê duyệt riêng.
