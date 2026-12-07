@@ -20,7 +20,7 @@ export const topics = Object.freeze({
   addon_ask: new Topic("addon/ask"),
   /** The add-ons' judge on one proposal (addons.md, #2530): the proposal's number, the add-on, its act, `kept` or `dropped`, `by` `rule` (or `jev` for a say, later), and why in at most 200 bytes. */
   addon_decision: new Topic("addon/decision"),
-  /** A partner's add-on suggests what the lamp might do (addons.md): the proposal's number (`lamp-skills`' monotonic clock in µs), the add-on's name and version as `lamp-skills` loaded them, the act (`s… */
+  /** A partner's add-on suggests what the lamp might do (addons.md): the proposal's number (`lamp-skills`' monotonic clock in µs), the add-on's name and version as `lamp-skills` loaded them, the act (`s`… */
   addon_proposal: new Topic("addon/proposal"),
   /** The air at the lamp's sensor, from lamp-air (air.md): particles under 1, 2.5, 4 and 10 µm (µg/m³), humidity and temperature inside the base (warmed by the lamp, not the room's), carbon dioxide (ppm… */
   air_state: new Topic("air/state"),
@@ -32,9 +32,9 @@ export const topics = Object.freeze({
   apps_context: new Topic("apps/context"),
   /** The help of every installed app with one, started or not (each manifest's `help`, by language key, `en` always there, at most 8 languages of at most 300 bytes, tidied to one line: no double quotes,… */
   apps_help: new Topic("apps/help"),
-  /** Every installed app, started or not: its manifest name, its title tidied (1 to 40 characters) and, when its English `help` passes the Store's rules, a one-line summary of what it does (`app_install… */
+  /** Every installed app, started or not: its manifest name, its title tidied (1 to 40 characters) and, when its English `help` passes the Store's rules, a one-line summary of what it does (`app_install`… */
   apps_installed: new Topic("apps/installed"),
-  /** An installed app's fact for the lamp's known person, checked and tidied at the door (`ask`, `app`, `name`, `text`, `at_unix_ms`); lamp-control to the voice, which keeps it with memory's `remember_a… */
+  /** An installed app's fact for the lamp's known person, checked and tidied at the door (`ask`, `app`, `name`, `text`, `at_unix_ms`); lamp-control to the voice, which keeps it with memory's `remember_a`… */
   apps_remember: new Topic("apps/remember"),
   /** How an `AppRemember` went (`ask`, `app`, `outcome`: `kept` or one code); the voice to lamp-control, which answers the app */
   apps_remembered: new Topic("apps/remembered"),
@@ -48,7 +48,7 @@ export const topics = Object.freeze({
   apps_trigger: new Topic("apps/trigger"),
   /** The spoken triggers of the apps running now (each manifest's `triggers`, at most 8 an app); written by lamp-control, read by the voice; local, no audio (#7415 piece 6, apps.md) */
   apps_triggers: new Topic("apps/triggers"),
-  /** Where an attachment from the app is, never its bytes: `path` (`/run/lampos-attachments/<id>` on a lamp), `id` (16 lowercase hex, its SHA-256's start), `kind` (`photo` or `text`), `mime` (`image/jpe… */
+  /** Where an attachment from the app is, never its bytes: `path` (`/run/lampos-attachments/<id>` on a lamp), `id` (16 lowercase hex, its SHA-256's start), `kind` (`photo` or `text`), `mime` (`image/jpe`… */
   attachments_arrived: new Topic("attachments/arrived"),
   /** One request: its session and number, when its sound began and ended (the lamp's monotonic clock), the room microphone's highest rise over the quiet and whether that is near, how many looks of the e… */
   attention_addressed: new Topic("attention/addressed"),
@@ -56,7 +56,7 @@ export const topics = Object.freeze({
   board_heat: new Topic("board/heat"),
   /** The computer's numbers: each temperature by sensor (°C), load per processor, memory in use and disk free as fractions, uptime, and the Wi-Fi signal and whether the clock is set if they could be asked */
   board_state: new Topic("board/state"),
-  /** What became of one of the body's gestures: its `name` (the clip's, the body's own `idle` and shifts included) and `state`, `began`, `over` (played out, let go, replaced, or the run stopped) or `dro… */
+  /** What became of one of the body's gestures: its `name` (the clip's, the body's own `idle` and shifts included) and `state`, `began`, `over` (played out, let go, replaced, or the run stopped) or `dro`… */
   body_gesture: new Topic("body/gesture"),
   /** Whether a hand is pushing the lamp now, as the body feels it (`pushed`), and when that push began on the body's own clock (`since_us`, 0 when not pushed); said with every step lamp-body passes on t… */
   body_hand: new Topic("body/hand"),
@@ -72,7 +72,7 @@ export const topics = Object.freeze({
   camera_image: new Topic("camera/image"),
   /** The eyes' newest frame as a JPEG, made by the bridge from the eyes' frame file (never put on the bus). */
   camera_jpeg: new Topic("camera/jpeg"),
-  /** How lively the lamp moves, 1 (as it always moved) to 5 (`level`), and whether the owner picked it or it was worked out from the character words (`chosen`), said by `lamp-cloud` from `/etc/lampOS/se… */
+  /** How lively the lamp moves, 1 (as it always moved) to 5 (`level`), and whether the owner picked it or it was worked out from the character words (`chosen`), said by `lamp-cloud` from `/etc/lampOS/se`… */
   character_energy: new Topic("character/energy"),
   /** A text the person sent from the Autonomous app (messages.md): the `run_id` `lamp-cloud` acked it with, the app's `session_id` if it gave one, the text, and `speak` (say the reply aloud too; off unl… */
   chat_in: new Topic("chat/in"),
@@ -88,7 +88,7 @@ export const topics = Object.freeze({
   controls_touch: new Topic("controls/touch"),
   /** Each touch source's state now, and its events kept */
   controls_touch_state: new Topic("controls/touch_state"),
-  /** The cloud's reply under the same `req_id`: `list` (the owner's devices), `state` (`height_cm`, `online`, `today_ml`, `sips_today`, `goal_ml`, each only when the cloud has it), `command` (`ok`, `ref… */
+  /** The cloud's reply under the same `req_id`: `list` (the owner's devices), `state` (`height_cm`, `online`, `today_ml`, `sips_today`, `goal_ml`, each only when the cloud has it), `command` (`ok`, `ref`… */
   devices_answer: new Topic("devices/answer"),
   /** One question or command by its `req_id`: `list`, `state` of a `device_id`, or a `command` to a desk, `goto_height` (60 to 132 cm) or `stop`. */
   devices_ask: new Topic("devices/ask"),
@@ -96,7 +96,7 @@ export const topics = Object.freeze({
   devices_event: new Topic("devices/event"),
   /** One part's health (`diagnostics`): its level, the part, what is the matter for a person, and a few facts that explain the level. */
   diagnostics: new Topic("diagnostics"),
-  /** Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence; Ears publishes it only with `LAMP_EAR… */
+  /** Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence; Ears publishes it only with `LAMP_EAR`… */
   ears_classes: new Topic("ears/classes"),
   /** The room microphone's last 100 ms in dBFS, the room's quiet (none for the first two seconds), whether the lamp's own voice is in it */
   ears_level: new Topic("ears/level"),
@@ -152,7 +152,7 @@ export const topics = Object.freeze({
   light_command: new Topic("light/command"),
   /** What the ring shows now: its base setting (`light/state`) with what is drawn over it, a program's `lamp.light()` included, which shows here only. */
   light_drawn: new Topic("light/drawn"),
-  /** A computer seeing or hearing through the lamp (lamp-control's camera or its microphone): a `claim` (its asker as `source`, the boot's clock, `until_us` at most 3 s ahead), `kind` (`camera` or `micr… */
+  /** A computer seeing or hearing through the lamp (lamp-control's camera or its microphone): a `claim` (its asker as `source`, the boot's clock, `until_us` at most 3 s ahead), `kind` (`camera` or `micr`… */
   light_mark: new Topic("light/mark"),
   /** The ring drew an asker's mark: its `source` (as the mark's claim named it), the boot's `clock_id` and `at_us`, said for each asker whose mark was in a frame the ring showed, at most every 250 ms each. */
   light_mark_drawn: new Topic("light/mark_drawn"),
@@ -204,13 +204,13 @@ export const topics = Object.freeze({
   privacy_switch: new Topic("privacy/switch"),
   /** A part asks for health and crash reports to stop: `share`, and `held` (left out when false) when the line's answer was held. */
   reports_request: new Topic("reports/request"),
-  /** Whether reports are being sent (`share`: the switch on and the person's choice, on unless they kept a no), how many wait (`queued`), and how the newest choice was made: `by` (`voice`, `app`, `setup… */
+  /** Whether reports are being sent (`share`: the switch on and the person's choice, on unless they kept a no), how many wait (`queued`), and how the newest choice was made: `by` (`voice`, `app`, `setup`… */
   reports_state: new Topic("reports/state"),
   /** What the face at the desk shows, against the person's own sitting (#1678, eyes.md): `state` (`away`, `at_desk`, `leaning_in`, `head_down`; `leaning_back` and `sitting_low` were dropped after lamp-7… */
   room_activity: new Topic("room/activity"),
   /** Whether anyone is at the lamp (#1677, presence.md): `someone`, a face seen or a voice heard within 20 s (`RoomPresence::SOMEONE_WITHIN_S`), and `nobody_s`, how long nobody has been there in whole s… */
   room_presence: new Topic("room/presence"),
-  /** Unknown, quiet or busy; and `another_voice`, only where the second worker's one-face rule tracks it (`LAMP_PERSON_SCOPE_ONE_FACE=on`): `false` when the conversation has shown no other person, `true… */
+  /** Unknown, quiet or busy; and `another_voice`, only where the second worker's one-face rule tracks it (`LAMP_PERSON_SCOPE_ONE_FACE=on`): `false` when the conversation has shown no other person, `true`… */
   room_state: new Topic("room/state"),
   /** Someone at the desk stood up and left (#1678): `sitting_s`, the sitting they left, and `side` (`left` or `right`, the side of the picture they were last seen at; added 2026-10-20, optional, left ou… */
   room_stood_up: new Topic("room/stood_up"),
@@ -222,7 +222,7 @@ export const topics = Object.freeze({
   selftest_speaker_request: new Topic("selftest/speaker/request"),
   /** A skill asks the policy whether the lamp may do something it would start itself (#939, policy.md): the ask's number (the asker's monotonic clock in µs, positive), the skill's name, the act (`hello`… */
   skills_ask: new Topic("skills/ask"),
-  /** One stage of a run of a physical skill (skills.md): the skill's name, the `SkillStage` (`triggered`, `asked`, `answered`, `done`), why in words, and, with `answered` only, whether the Policy `allow… */
+  /** One stage of a run of a physical skill (skills.md): the skill's name, the `SkillStage` (`triggered`, `asked`, `answered`, `done`), why in words, and, with `answered` only, whether the Policy `allow`… */
   skills_events: new Topic("skills/events"),
   /** A skill's `do.task` run and its answer at its gate (#7873): the skill's name and a `SkillTaskStage`. */
   skills_tasks: new Topic("skills/tasks"),
@@ -252,7 +252,7 @@ export const topics = Object.freeze({
   voice_activity: new Topic("voice/activity"),
   /** A hello is due and held for the policy: published by the voice until #2825 removed its own hello, published by nobody now; the policy puts a skill's hello ask as one (speaking-first.md): the arriva… */
   voice_arrival: new Topic("voice/arrival"),
-  /** What the lamp decided on a turn (#7267): `answered` with the functions it called (`tools`, names only, in name order, at most 8, each at most 40 bytes of lowercase letters, digits and `_`), `handed… */
+  /** What the lamp decided on a turn (#7267): `answered` with the functions it called (`tools`, names only, in name order, at most 8, each at most 40 bytes of lowercase letters, digits and `_`), `handed`… */
   voice_decision: new Topic("voice/decision"),
   /** A turn's exchange with the second voice's model (#9211), once the turn ends, for a turn the lamp answered or that failed on its way (never one held back or declined): `request`; `calls`, each tool… */
   voice_exchange: new Topic("voice/exchange"),
@@ -337,7 +337,7 @@ export const services = Object.freeze({
   skills_remove: new Service("skills/remove"),
   /** The installed skills' tools now, from their `tools.json`. */
   skills_tools: new Service("skills/tools"),
-  /** Ask the tasks part (work handed to an agent) on its public socket, one line and its answer: `status`, `targets`, `list`, `get_task`, `get_observation`, `get_progress`, `tasks_now`, `work`, `work_li… */
+  /** Ask the tasks part (work handed to an agent) on its public socket, one line and its answer: `status`, `targets`, `list`, `get_task`, `get_observation`, `get_progress`, `tasks_now`, `work`, `work_li`… */
   tasks_call: new Service("tasks/call"),
   /** Ask the voice's chat model one question, with the lamp's credential added on the lamp. */
   think_fast: new Service("think/fast"),

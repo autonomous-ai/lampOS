@@ -35,13 +35,13 @@ The arm and head: where the joints are, what moves them, how the lamp holds itse
 
 | Topic | Type | Kind | Rate | Seen | What it is |
 |---|---|---|---|---|---|
-| [`body/gesture`](#topic-body-gesture) | `lamp_msgs/BodyGesture` | event | as it happens | none in 4 s | What became of one of the body's gestures: its `name` (the clip's, the body's own `idle` and shifts included) and `state`, `began`, `over` (played out, let go, replaced, or the run stopped) or `dro… |
+| [`body/gesture`](#topic-body-gesture) | `lamp_msgs/BodyGesture` | event | as it happens | none in 4 s | What became of one of the body's gestures: its `name` (the clip's, the body's own `idle` and shifts included) and `state`, `began`, `over` (played out, let go, replaced, or the run stopped) or `dro`… |
 | [`body/hand`](#topic-body-hand) | `lamp_msgs/Hand` | latest | as it happens | 13 a second | Whether a hand is pushing the lamp now, as the body feels it (`pushed`), and when that push began on the body's own clock (`since_us`, 0 when not pushed); said with every step lamp-body passes on t… |
 | [`body/joint_states`](#topic-body-joint_states) | `lamp_msgs/JointState` | latest | at least every 100 ms | 13 a second | Each joint's `name`, `position` (rad), `velocity` (rad/s), and `effort`, which here is the share of its full strength each servo reports (0 to 1), not newton metres. |
 | [`body/limits`](#topic-body-limits) | `lamp_msgs/BodyLimits` | latest | at least every 10 s | 1 in 4 s | What the body may do, joint by joint, in its servos' counts (4,096 a turn): each joint's `name` (as `JointState`'s), `min` and `max`, `home` (where it was found at start, the frame a computer's deg… |
 | [`body/stand_asked`](#topic-body-stand_asked) | `lamp_msgs/StandAsked` | latest | as it happens | 1 in 4 s | The stand a person asked for by voice (#4135): `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is made again at power-up. |
 | [`body/unplug_state`](#topic-body-unplug_state) | `lamp_body/UnplugState` | latest | — | none in 4 s | — |
-| [`character/energy`](#topic-character-energy) | `lamp_msgs/Energy` | latest | at least every 5 s | 2 in 4 s | How lively the lamp moves, 1 (as it always moved) to 5 (`level`), and whether the owner picked it or it was worked out from the character words (`chosen`), said by `lamp-cloud` from `/etc/lampOS/se… |
+| [`character/energy`](#topic-character-energy) | `lamp_msgs/Energy` | latest | at least every 5 s | 2 in 4 s | How lively the lamp moves, 1 (as it always moved) to 5 (`level`), and whether the owner picked it or it was worked out from the character words (`chosen`), said by `lamp-cloud` from `/etc/lampOS/se`… |
 | [`expression/body`](#topic-expression-body) | `lamp_msgs/ExpressionBody` | latest | at least every 20 ms; each good for 200 ms | 50 a second | Relative radian offsets, hold or a normalized calibrated-owner gaze request |
 | [`expression/light`](#topic-expression-light) | `lamp_msgs/ExpressionLight` | latest | at least every 20 ms; each good for 200 ms | 50 a second | Face and brightness multiplier preserving the lasting `Light` setting |
 | [`expression/rest_request`](#topic-expression-rest_request) | `lamp_msgs/ExpressionRestRequest` | event | at least every 1 s; each good for 500 ms | none in 4 s | Skills' leased rest, wake or cancel intent, bound to the host clock, publisher, Expression session and episode |
@@ -661,7 +661,7 @@ What the lamp hears, sees and feels: microphones, sounds, its name, touch, butto
 | [`controls/touch`](#topic-controls-touch) | `lamp_msgs/TouchEvent` | event | each good for 500 ms | none in 4 s | A touch gesture on the head or the strip, from `lamp-controls --touch` |
 | [`controls/touch_state`](#topic-controls-touch_state) | `lamp_msgs/TouchState` | latest | at least every 100 ms; each good for 300 ms | 10 a second | Each touch source's state now, and its events kept |
 | [`ears/body`](#topic-ears-body) | `lamp_msgs/BodySound` | event | as it happens | off on a product lamp | Never through the bridge: a person's body sounds stay on the lamp (#7685), so no client is told of this topic, even switched on. |
-| [`ears/classes`](#topic-ears-classes) | `lamp_msgs/SoundClasses` | latest | at least every 500 ms; each good for 1.5 s | 2.2 a second | Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence; Ears publishes it only with `LAMP_EAR… |
+| [`ears/classes`](#topic-ears-classes) | `lamp_msgs/SoundClasses` | latest | at least every 500 ms; each good for 1.5 s | 2.2 a second | Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence; Ears publishes it only with `LAMP_EAR`… |
 | [`ears/level`](#topic-ears-level) | `lamp_msgs/RoomSound` | latest | at least every 100 ms | 10 a second | The room microphone's last 100 ms in dBFS, the room's quiet (none for the first two seconds), whether the lamp's own voice is in it |
 | [`ears/sudden`](#topic-ears-sudden) | `lamp_msgs/SuddenSound` | event | as it happens | none in 4 s | A sound that rose suddenly out of the quiet: its loudest 20 ms, the quiet, how long it stayed loud in 300 ms, whether that was short, how long ago it began |
 | [`eyes/camera_closed`](#topic-eyes-camera_closed) | `lamp_msgs/CameraClosed` | latest | as it happens | none in 4 s | The eyes' receipt for a camera close the voice asked about (`{"close_receipt":N}`, #1802): the voice's token `close` and `released`, whether the last stop of the capture device returned without a f… |
@@ -733,7 +733,7 @@ Fields of `Addressed` (`crates/msgs/src/attention.rs`):
 | `facing_close` | boolean (may be absent) | — | That share at or over the voice's line for someone facing the lamp. |
 | `name_score` | number | 0 to 1 | The best score of the lamp's name heard as the request began or in its sound, from 0 to 1; 0 when it was not heard. |
 | `addressed` | boolean | — | Said to the lamp from close to it: near, and a close face turned to it. |
-| `like_asker` | number (may be absent) | -1 to 1 | How alike this request's voice is to the voice of the person the lamp is in conversation with, the one who said the line that began it: the cosine of the two lines' voice prints, from -1 to 1 (`doc… |
+| `like_asker` | number (may be absent) | -1 to 1 | How alike this request's voice is to the voice of the person the lamp is in conversation with, the one who said the line that began it: the cosine of the two lines' voice prints, from -1 to 1 (`doc`… |
 
 Example values (made up from the type, not from a lamp):
 
@@ -1517,7 +1517,7 @@ Who is at the desk, what they are doing, and how the room is.
 | [`humans/seems`](#topic-humans-seems) | `lamp_msgs/HumanSeems` | latest | at least every 2 s; each good for 5 s | none in 4 s | How the near face seems: `kind` `positive`, `negative` or `unsure`, and a `confidence` from 0 to 1. |
 | [`room/activity`](#topic-room-activity) | `lamp_msgs/RoomActivity` | latest | at least every 1 s; each good for 3 s | 1.2 a second | What the face at the desk shows, against the person's own sitting (#1678, eyes.md): `state` (`away`, `at_desk`, `leaning_in`, `head_down`; `leaning_back` and `sitting_low` were dropped after lamp-7… |
 | [`room/presence`](#topic-room-presence) | `lamp_msgs/RoomPresence` | latest | at least every 1 s; each good for 3 s | 1.2 a second | Whether anyone is at the lamp (#1677, presence.md): `someone`, a face seen or a voice heard within 20 s (`RoomPresence::SOMEONE_WITHIN_S`), and `nobody_s`, how long nobody has been there in whole s… |
-| [`room/state`](#topic-room-state) | `lamp_msgs/RoomState` | latest | as it happens | 1.2 a second | Unknown, quiet or busy; and `another_voice`, only where the second worker's one-face rule tracks it (`LAMP_PERSON_SCOPE_ONE_FACE=on`): `false` when the conversation has shown no other person, `true… |
+| [`room/state`](#topic-room-state) | `lamp_msgs/RoomState` | latest | as it happens | 1.2 a second | Unknown, quiet or busy; and `another_voice`, only where the second worker's one-face rule tracks it (`LAMP_PERSON_SCOPE_ONE_FACE=on`): `false` when the conversation has shown no other person, `true`… |
 | [`room/stood_up`](#topic-room-stood_up) | `lamp_msgs/StoodUp` | event | each good for 5 s | none in 4 s | Someone at the desk stood up and left (#1678): `sitting_s`, the sitting they left, and `side` (`left` or `right`, the side of the picture they were last seen at; added 2026-10-20, optional, left ou… |
 
 <a id="topic-humans-doing"></a>
@@ -1890,7 +1890,7 @@ Fields of `RoomState` (`crates/msgs/src/lib.rs`):
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `state` | one of `unknown`, `quiet`, `busy` | — | — |
-| `another_voice` | boolean (may be absent) | — | Whether the conversation has shown another person than the one it began with (a voice printed as another's, or two faces seen speaking a line): `Some(false)` is a tracker saying there was none, `So… |
+| `another_voice` | boolean (may be absent) | — | Whether the conversation has shown another person than the one it began with (a voice printed as another's, or two faces seen speaking a line): `Some(false)` is a tracker saying there was none, `So`… |
 
 Example values (made up from the type, not from a lamp):
 
@@ -1942,7 +1942,7 @@ The conversation: the voice's state and turns, what it heard and said, and the s
 | [`speaker1/play`](#topic-speaker1-play) | `lamp_msgs/Audio` | event | at least every 100 ms | not seen on the lamp read | — |
 | [`voice/activity`](#topic-voice-activity) | `lamp_msgs/PersonActivity` | latest | at least every 100 ms; each good for 300 ms | none in 4 s | Actual admitted human speech or pause, with session and turn |
 | [`voice/arrival`](#topic-voice-arrival) | `lamp_msgs/VoiceArrival` | event | as it happens | none in 4 s | A hello is due and held for the policy: published by the voice until #2825 removed its own hello, published by nobody now; the policy puts a skill's hello ask as one (speaking-first.md): the arriva… |
-| [`voice/decision`](#topic-voice-decision) | `lamp_msgs/VoiceDecision` | event | as it happens | none in 4 s | What the lamp decided on a turn (#7267): `answered` with the functions it called (`tools`, names only, in name order, at most 8, each at most 40 bytes of lowercase letters, digits and `_`), `handed… |
+| [`voice/decision`](#topic-voice-decision) | `lamp_msgs/VoiceDecision` | event | as it happens | none in 4 s | What the lamp decided on a turn (#7267): `answered` with the functions it called (`tools`, names only, in name order, at most 8, each at most 40 bytes of lowercase letters, digits and `_`), `handed`… |
 | [`voice/exchange`](#topic-voice-exchange) | `lamp_msgs/VoiceExchange` | event | as it happens | none in 4 s | A turn's exchange with the second voice's model (#9211), once the turn ends, for a turn the lamp answered or that failed on its way (never one held back or declined): `request`; `calls`, each tool… |
 | [`voice/heard`](#topic-voice-heard) | `lamp_msgs/Speech` | event | as it happens | none in 4 s | Text, whether it is finished, and the locale and the request's number if known. |
 | [`voice/line`](#topic-voice-line) | `lamp_msgs/SaidLine` | event | as it happens | none in 4 s | A line the lamp says, once, as it begins to play (a reply: once it has played out, `cut` when it was talked over or stopped, so its `text` is what the model wrote, not all of what was said; recordi… |
@@ -2997,7 +2997,7 @@ The ring: the light asked for, the light shown, and who outranks whom.
 |---|---|---|---|---|---|
 | [`light/command`](#topic-light-command) | `lamp_msgs/Light` | latest | at least every 1 s | 1 in 4 s | `Light::TOPICS` names the first two; `light/test` is the self-test's (`lamp_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`lamp_actions::light::DRAWN`). |
 | [`light/drawn`](#topic-light-drawn) | `lamp_msgs/Light` | latest | — | 1.2 a second | What the ring shows now: its base setting (`light/state`) with what is drawn over it, a program's `lamp.light()` included, which shows here only. |
-| [`light/mark`](#topic-light-mark) | `lamp_msgs/RingMark` | event | as it happens | none in 4 s | A computer seeing or hearing through the lamp (lamp-control's camera or its microphone): a `claim` (its asker as `source`, the boot's clock, `until_us` at most 3 s ahead), `kind` (`camera` or `micr… |
+| [`light/mark`](#topic-light-mark) | `lamp_msgs/RingMark` | event | as it happens | none in 4 s | A computer seeing or hearing through the lamp (lamp-control's camera or its microphone): a `claim` (its asker as `source`, the boot's clock, `until_us` at most 3 s ahead), `kind` (`camera` or `micr`… |
 | [`light/mark_drawn`](#topic-light-mark_drawn) | `lamp_msgs/RingMarkDrawn` | event | as it happens | none in 4 s | The ring drew an asker's mark: its `source` (as the mark's claim named it), the boot's `clock_id` and `at_us`, said for each asker whose mark was in a frame the ring showed, at most every 250 ms each. |
 | [`light/outranked`](#topic-light-outranked) | `lamp_msgs/LightOutranked` | event | as it happens | none in 4 s | A light asked for on `light/request` that the ring holds but doesn't show: its `source` (the hidden request's `claim.source`) and `by`, the `claim.source` shown over it or `person` for the person's… |
 | [`light/reached`](#topic-light-reached) | `lamp_msgs/LightReached` | event | as it happens | none in 4 s | A light asked for on `light/request` that the ring has shown on resting frames for 350 ms, said then and again after each renewal while it is shown: its `source` (the request's `claim.source`) and… |
@@ -3322,23 +3322,23 @@ Deciding, remembering and working: the policy, the world, tasks, skills, apps, t
 | [`actions/done`](#topic-actions-done) | `lamp_msgs/ActionDone` | event | as it happens | not seen on the lamp read | A direct socket's terminal reply or Body intake: fixed server/caller class, operation, outcome/reason, elapsed microseconds and a server-assigned request count. |
 | [`addon/ask`](#topic-addon-ask) | `lamp_msgs/AddonAsk` | event | as it happens | not seen on the lamp read | An add-on's say past the judge's rules, put to the policy (#2530 part 2, addons.md): the proposal's number, the add-on, its `why` and how `sure` it said it was. |
 | [`addon/decision`](#topic-addon-decision) | `lamp_msgs/AddonDecision` | event | as it happens | not seen on the lamp read | The add-ons' judge on one proposal (addons.md, #2530): the proposal's number, the add-on, its act, `kept` or `dropped`, `by` `rule` (or `jev` for a say, later), and why in at most 200 bytes. |
-| [`addon/proposal`](#topic-addon-proposal) | `lamp_msgs/AddonProposal` | event | as it happens | not seen on the lamp read | A partner's add-on suggests what the lamp might do (addons.md): the proposal's number (`lamp-skills`' monotonic clock in µs), the add-on's name and version as `lamp-skills` loaded them, the act (`s… |
+| [`addon/proposal`](#topic-addon-proposal) | `lamp_msgs/AddonProposal` | event | as it happens | not seen on the lamp read | A partner's add-on suggests what the lamp might do (addons.md): the proposal's number (`lamp-skills`' monotonic clock in µs), the add-on's name and version as `lamp-skills` loaded them, the act (`s`… |
 | [`apps/call`](#topic-apps-call) | `lamp_msgs/AppCall` | event | as it happens | none in 4 s | A tool call the model made, as checked by the voice: the voice's own `call` id (`app-<boot>-<request>-<n>`, never reused), the `app`, the tool's `name` and its checked `args` (an object of at most… |
 | [`apps/called`](#topic-apps-called) | `lamp_msgs/AppCalled` | event | as it happens | none in 4 s | A call's answer: its `call` and `app`, and exactly one of the app's `result` (an object of at most 2,048 bytes) and an `error` line (the app's own, or the lamp's word: timeout, too_long, busy, priv… |
 | [`apps/context`](#topic-apps-context) | `lamp_msgs/AppContext` | event | as it happens | none in 4 s | An installed app's live context line, checked and tidied at the door (`app`, `name`, `line` at most 120 characters, `for_ms` 1 to 600000); a clear is `line` `""`, `name` `""`, `for_ms` 0, sent too… |
 | [`apps/help`](#topic-apps-help) | `lamp_msgs/AppHelps` | latest | at least every 10 s; each good for 30 s | 2 in 4 s | The help of every installed app with one, started or not (each manifest's `help`, by language key, `en` always there, at most 8 languages of at most 300 bytes, tidied to one line: no double quotes,… |
-| [`apps/installed`](#topic-apps-installed) | `lamp_msgs/InstalledApps` | latest | at least every 10 s; each good for 30 s | not seen on the lamp read | Every installed app, started or not: its manifest name, its title tidied (1 to 40 characters) and, when its English `help` passes the Store's rules, a one-line summary of what it does (`app_install… |
-| [`apps/remember`](#topic-apps-remember) | `lamp_msgs/AppRemember` | event | as it happens | none in 4 s | An installed app's fact for the lamp's known person, checked and tidied at the door (`ask`, `app`, `name`, `text`, `at_unix_ms`); lamp-control to the voice, which keeps it with memory's `remember_a… |
+| [`apps/installed`](#topic-apps-installed) | `lamp_msgs/InstalledApps` | latest | at least every 10 s; each good for 30 s | not seen on the lamp read | Every installed app, started or not: its manifest name, its title tidied (1 to 40 characters) and, when its English `help` passes the Store's rules, a one-line summary of what it does (`app_install`… |
+| [`apps/remember`](#topic-apps-remember) | `lamp_msgs/AppRemember` | event | as it happens | none in 4 s | An installed app's fact for the lamp's known person, checked and tidied at the door (`ask`, `app`, `name`, `text`, `at_unix_ms`); lamp-control to the voice, which keeps it with memory's `remember_a`… |
 | [`apps/remembered`](#topic-apps-remembered) | `lamp_msgs/AppRemembered` | event | as it happens | none in 4 s | How an `AppRemember` went (`ask`, `app`, `outcome`: `kept` or one code); the voice to lamp-control, which answers the app |
 | [`apps/said`](#topic-apps-said) | `lamp_msgs/AppSaid` | event | as it happens | not seen on the lamp read | An installed app's exact `say` that played whole (`app`, `name` as `app_fact::said_name`, `words` tidied and cut at a word to at most 200 characters, `app_fact::said_words`); the voice's coordinato… |
 | [`apps/took`](#topic-apps-took) | `lamp_msgs/AppTook` | event | as it happens | none in 4 s | The app took that line (`turn`, `app`): the voice ends the request in code and says nothing; lamp-control to the voice (#7415 piece 6) |
 | [`apps/tools`](#topic-apps-tools) | `lamp_msgs/AppTools` | latest | at least every 5 s; each good for 30 s | 2 in 4 s | The tools of the apps running now, each with a session open: the app's name, title, session start and its checked tools (at most 8, the Store's checks: name, plain-words description, schema subset,… |
 | [`apps/trigger`](#topic-apps-trigger) | `lamp_msgs/AppTrigger` | event | as it happens | none in 4 s | The voice holds a final line that says an app's trigger: the request (`turn`), the `app`, its `trigger`, the words heard and the time; the voice to lamp-control, once per line (#7415 piece 6) |
 | [`apps/triggers`](#topic-apps-triggers) | `lamp_msgs/AppTriggers` | latest | at least every 10 s; each good for 30 s | 2 in 4 s | The spoken triggers of the apps running now (each manifest's `triggers`, at most 8 an app); written by lamp-control, read by the voice; local, no audio (#7415 piece 6, apps.md) |
-| [`attachments/arrived`](#topic-attachments-arrived) | `lamp_msgs/AttachRef` | event | each good for 120 s | not seen on the lamp read | Where an attachment from the app is, never its bytes: `path` (`/run/lampos-attachments/<id>` on a lamp), `id` (16 lowercase hex, its SHA-256's start), `kind` (`photo` or `text`), `mime` (`image/jpe… |
+| [`attachments/arrived`](#topic-attachments-arrived) | `lamp_msgs/AttachRef` | event | each good for 120 s | not seen on the lamp read | Where an attachment from the app is, never its bytes: `path` (`/run/lampos-attachments/<id>` on a lamp), `id` (16 lowercase hex, its SHA-256's start), `kind` (`photo` or `text`), `mime` (`image/jpe`… |
 | [`chat/in`](#topic-chat-in) | `lamp_msgs/ChatIn` | event | each good for 60 s | not seen on the lamp read | A text the person sent from the Autonomous app (messages.md): the `run_id` `lamp-cloud` acked it with, the app's `session_id` if it gave one, the text, and `speak` (say the reply aloud too; off unl… |
 | [`chat/out`](#topic-chat-out) | `lamp_msgs/ChatOut` | event | as it happens | not seen on the lamp read | A piece of the lamp's answer: the `run_id` it answers (none only for task news), the `session_id`, the `ChatPart` (`delta`, `final`, `error`, `task_news`) and its text |
-| [`devices/answer`](#topic-devices-answer) | `lamp_msgs/DevicesAnswer` | event | each good for 30 s | not seen on the lamp read | The cloud's reply under the same `req_id`: `list` (the owner's devices), `state` (`height_cm`, `online`, `today_ml`, `sips_today`, `goal_ml`, each only when the cloud has it), `command` (`ok`, `ref… |
+| [`devices/answer`](#topic-devices-answer) | `lamp_msgs/DevicesAnswer` | event | each good for 30 s | not seen on the lamp read | The cloud's reply under the same `req_id`: `list` (the owner's devices), `state` (`height_cm`, `online`, `today_ml`, `sips_today`, `goal_ml`, each only when the cloud has it), `command` (`ok`, `ref`… |
 | [`devices/ask`](#topic-devices-ask) | `lamp_msgs/DevicesAsk` | event | each good for 10 s | not seen on the lamp read | One question or command by its `req_id`: `list`, `state` of a `device_id`, or a `command` to a desk, `goto_height` (60 to 132 cm) or `stop`. |
 | [`devices/event`](#topic-devices-event) | `lamp_msgs/DevicesEvent` | event | each good for 60 s | not seen on the lamp read | A device's own news from the cloud (`hydrate.sip`, `desk.height`): `device_id`, `device_type` (`desk` or `hydrate`), `event`, `at` and a small `data`. |
 | [`goals/set`](#topic-goals-set) | `lamp_msgs/GoalSet` | event | as it happens | none in 4 s | A change to the goals asked of the policy (#9152): `set` or `clear` of `quiet_hours`, `focus` (a window; clearing without one clears all) or `nudge_budget` (`per_hour` and `per_day`, the day's at l… |
@@ -3349,10 +3349,10 @@ Deciding, remembering and working: the policy, the world, tasks, skills, apps, t
 | [`onboarding/pending`](#topic-onboarding-pending) | `lamp_msgs/OnboardingPending` | latest | at least every 500 ms; each good for 1.5 s | 2.2 a second | The setup walk's open invitations (`invitations`), and `walk`, whether the walk is under way (#4367; absent from an older voice: false), and `done_at_unix_ms`, when the walk's first done line finis… |
 | [`policy/decisions`](#topic-policy-decisions) | `lamp_msgs/Decision` | event | as it happens | none in 4 s | What the policy decided (policy.md): what it was about, the choice, its probability, the decision model's answer to each question by the question's name, who decided, how long the asking took, whet… |
 | [`reports/request`](#topic-reports-request) | `lamp_msgs/ReportsRequest` | event | as it happens | none in 4 s | A part asks for health and crash reports to stop: `share`, and `held` (left out when false) when the line's answer was held. |
-| [`reports/state`](#topic-reports-state) | `lamp_msgs/ReportsState` | latest | at least every 5 s; each good for 15 s | 2 in 4 s | Whether reports are being sent (`share`: the switch on and the person's choice, on unless they kept a no), how many wait (`queued`), and how the newest choice was made: `by` (`voice`, `app`, `setup… |
+| [`reports/state`](#topic-reports-state) | `lamp_msgs/ReportsState` | latest | at least every 5 s; each good for 15 s | 2 in 4 s | Whether reports are being sent (`share`: the switch on and the person's choice, on unless they kept a no), how many wait (`queued`), and how the newest choice was made: `by` (`voice`, `app`, `setup`… |
 | [`schedule/due`](#topic-schedule-due) | `lamp_msgs/ScheduleDue` | latest | at least every 1 s; each good for 3 s | 1 a second | Counts and, only while enabled and ready, the oldest pending occurrence's identity and timing; no reminder text |
 | [`skills/ask`](#topic-skills-ask) | `lamp_msgs/SkillAsk` | event | as it happens | none in 4 s | A skill asks the policy whether the lamp may do something it would start itself (#939, policy.md): the ask's number (the asker's monotonic clock in µs, positive), the skill's name, the act (`hello`… |
-| [`skills/events`](#topic-skills-events) | `lamp_msgs/SkillEvent` | event | as it happens | none in 4 s | One stage of a run of a physical skill (skills.md): the skill's name, the `SkillStage` (`triggered`, `asked`, `answered`, `done`), why in words, and, with `answered` only, whether the Policy `allow… |
+| [`skills/events`](#topic-skills-events) | `lamp_msgs/SkillEvent` | event | as it happens | none in 4 s | One stage of a run of a physical skill (skills.md): the skill's name, the `SkillStage` (`triggered`, `asked`, `answered`, `done`), why in words, and, with `answered` only, whether the Policy `allow`… |
 | [`skills/tasks`](#topic-skills-tasks) | `lamp_msgs/SkillTask` | event | as it happens | none in 4 s | A skill's `do.task` run and its answer at its gate (#7873): the skill's name and a `SkillTaskStage`. |
 | [`tasks/status`](#topic-tasks-status) | `lamp_msgs/TaskStatus` | latest | as it happens | 1 in 4 s | How each piece of work handed over is going (tasks.md): the store, the run of the tasks part that counted the changes (counts begin again at each run), and for each task its engine, `AgentState`, s… |
 | [`tasks/step`](#topic-tasks-step) | `lamp_msgs/TaskStep` | event | as it happens | none in 4 s | One step an agent took on a task handed over (#7267): the task's number (as `tasks/status` and `voice/decision` give it), its engine, the step's number from 1, or 0 for the task's prompt (#9211), w… |
@@ -5366,7 +5366,7 @@ A small nudge of the lamp's inner state (`mood/state`), for a while.
 
 ### `AppsTools`
 
-A running app's tools: its manifest name, its title as shown, when its session began (the one running longest keeps the voice's section), its tools, and the phrases its connections listen for (`phr…
+A running app's tools: its manifest name, its title as shown, when its session began (the one running longest keeps the voice's section), its tools, and the phrases its connections listen for (`phr`…
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
@@ -5498,7 +5498,7 @@ An object tagged by `what`: `list`; `state` with `device_id`; `command` with `de
 
 ### `EngineInstall`
 
-One agent (engine) of the lamp's Harness, for the app (#6240): `state` one of `EngineInstall::STATES`, `version` with `installed` only, `reason` with `failed` only and always with it, one of `Engin…
+One agent (engine) of the lamp's Harness, for the app (#6240): `state` one of `EngineInstall::STATES`, `version` with `installed` only, `reason` with `failed` only and always with it, one of `Engin`…
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
@@ -5640,7 +5640,7 @@ A stretch of the lamp's local day, from `from_min` up to `to_min`, both minutes 
 
 ### `HarnessInstall`
 
-Where Harness's install on the lamp is (#5197), as lamp-update's records keep it, in the app's snapshot form: `install` one of `HarnessInstall::INSTALL`, `error` (with `failed` only) one of `Harnes…
+Where Harness's install on the lamp is (#5197), as lamp-update's records keep it, in the app's snapshot form: `install` one of `HarnessInstall::INSTALL`, `error` (with `failed` only) one of `Harnes`…
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
@@ -6037,7 +6037,7 @@ A round under way (#5473): when it began (its `checking`), when the step `now` n
 | `started_at_unix_ms` | integer | ms since 1970 | — |
 | `step_started_at_unix_ms` | integer | ms since 1970 | — |
 | `target` | object, see [`UpdateBuild`](#type-updatebuild) (may be absent) | — | — |
-| `waiting` | string (may be absent) | — | What the round waits for before it switches (#7517), with `now` `switching`: `UpdateRound::WAITING_QUIET` while it waits for a quiet moment with the new build installed beside, and `UpdateRound::WA… |
+| `waiting` | string (may be absent) | — | What the round waits for before it switches (#7517), with `now` `switching`: `UpdateRound::WAITING_QUIET` while it waits for a quiet moment with the new build installed beside, and `UpdateRound::WA`… |
 | `asked` | string (may be absent) | — | `UpdateRound::ASKED_NOW` for a round the owner's Update now asked for, or took over while it waited (#7517), and `UpdateRound::ASKED_AUTO` for one the owner's Auto update switches (#8769); absent o… |
 
 <a id="type-voiceplayout"></a>

@@ -72,3 +72,13 @@ def test_a_topic_is_reached_by_name(sim, name):
         sim.wait_for(lambda: name in sim.subscribed())
         topic.publish(said)
         assert next(iter(heard)) == said
+
+
+def test_no_catalog_text_has_half_a_code_mark():
+    """A backtick the generator dropped or a cut left open shows in `lm info` as broken text."""
+    for kind in ("topics", "services"):
+        for name, entry in catalog()[kind].items():
+            texts = [entry["summary"]]
+            for table in ("fields", "request"):
+                texts += [text for field in entry.get(table) or [] for text in field.values()]
+            assert not [text for text in texts if text.count("`") % 2], name
