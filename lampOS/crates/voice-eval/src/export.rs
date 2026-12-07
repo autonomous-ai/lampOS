@@ -155,6 +155,7 @@ const PARTS: &[&str] = &[
     "lamp-name",
     "lamp-npu",
     "lamp-peek",
+    "lamp-phonon",
     "lamp-play",
     "lamp-policy",
     "lamp-records",
