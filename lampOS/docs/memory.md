@@ -1233,7 +1233,10 @@ never `forget_last`). The held forget carries the subject's words
 about those words go too (`exchanges_forget`,
 `remember::agreed_forget_exchanges`), by the same match as a forget about
 and in their scope alone, never another's or the room's, so recall no longer
-tells the talk about it (C128; lamp-06c1, build 13523). **Whether the line
+tells the talk about it (C128; lamp-06c1, build 13523). They are asked
+before the app facts the words name, which go last in what is left of the
+call's time; asked and not answered, the model is told
+`history: "not_reached"`, never a plain "forgotten" (#9026). **Whether the line
 is their yes is the model's to judge, with no yes word list** (the owner's
 13 Nov rule; the first builder's ruling on leg (e) of #7960's ROW, where
 "Lamp, yes." heard as "Loan. Yes." was refused by the old list and the
