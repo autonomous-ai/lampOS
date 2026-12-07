@@ -373,10 +373,15 @@ fn sensitive(words: &[&str]) -> bool {
 
 /// [`sensitive`] of a whole text, split as a heard sentence is: whether
 /// it names health, money or another person (a session note's habits,
-/// `Days::note_habits`, #9425).
+/// `Days::note_habits`, #9425). A capitalised word after the first counts
+/// as a name ([`names_someone`]): "Calls Linh every Sunday" is left out.
+/// So is a place or a day ("Saltmarsh", "Sunday"): safety over recall, a
+/// habit is told at every open and must never carry another person.
 pub(crate) fn sensitive_text(text: &str) -> bool {
     let words = split(text, true);
+    let heard = split(text, false);
     sensitive(&words.iter().map(String::as_str).collect::<Vec<_>>())
+        || names_someone(heard.get(1..).unwrap_or_default())
 }
 
 /// Whether the object, as heard, holds a capitalised word other than the

@@ -2591,6 +2591,7 @@ mod tests {
             "Runs early.",
             "Runs to the station.",
             "Runs on weekdays.",
+            "Runs at night.",
         ];
         let patterns: Vec<Value> = texts
             .iter()
@@ -2602,13 +2603,15 @@ mod tests {
             true,
             NOW + 20,
         );
-        assert_eq!(applied["accepted"]["pattern"], 6, "{applied}");
+        assert_eq!(applied["accepted"]["pattern"], 7, "{applied}");
         // Two as an older build or an explicit ask could have kept them.
         for (from, to) in [
             ("Runs to the station.", "Pays the rent on Fridays."),
             ("Runs on weekdays.", "Runs with a friend."),
             // Safety over recall: "they"/"their" is never told.
             ("Runs early.", "Runs when they call."),
+            // A named person is never told either (`names_someone`).
+            ("Runs at night.", "Calls Linh every Sunday."),
         ] {
             s.1.db
                 .execute(
@@ -2640,10 +2643,14 @@ mod tests {
             .iter()
             .map(|habit| habit["text"].as_str().unwrap())
             .collect();
+        // The ones with no name are still told.
         assert_eq!(told.len(), crate::days::HABITS_MOST, "{on}");
         assert!(told.iter().all(|text| texts[..4].contains(text)), "{on}");
         assert!(
-            !on.contains("rent") && !on.contains("friend") && !on.contains("they"),
+            !on.contains("rent")
+                && !on.contains("friend")
+                && !on.contains("they")
+                && !on.contains("Linh"),
             "{on}"
         );
         // Not facts: the sources are the ones without them.

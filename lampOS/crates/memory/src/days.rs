@@ -2157,8 +2157,10 @@ impl Days {
     ///
     /// Any pattern holding "they", "their" or another person word is left
     /// out, even one that is only the person's own habit ("Calls their mum
-    /// on Sundays"): safety over recall, since a habit told at every open
-    /// must never carry someone else's matters. Every known person gets
+    /// on Sundays"), and so is any with a capitalised word after the first,
+    /// read as a name ("Calls Linh every Sunday"; a place such as
+    /// "Saltmarsh" or a day goes too): safety over recall, since a habit
+    /// told at every open must never carry someone else's matters. Every known person gets
     /// their own (not only the owner); the room's and a guest's scope are
     /// never `p-` ids, so they never get any. Profile lines (`behaviour`
     /// among them) are not read here: they are already told as preferences.
