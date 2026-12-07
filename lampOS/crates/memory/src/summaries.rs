@@ -181,9 +181,11 @@ impl Days {
                     .flatten()
                     .filter_map(Value::as_u64)
                     .collect();
-                // What the previous summary rested on, the new one rests
-                // on too: it may carry it over.
-                let mut rids: Vec<i64> = tx
+                // What the previous summary rested on and is still there,
+                // the new one rests on too: it may carry it over. A row gone
+                // (an expiry retires it) is not inherited, so the set holds
+                // only live rows, never every row since the first night.
+                let rids: Vec<i64> = tx
                     .query_row(
                         "SELECT rids FROM summaries WHERE person=?",
                         [person.as_str()],
@@ -192,6 +194,17 @@ impl Days {
                     .optional()?
                     .and_then(|rids| serde_json::from_str(&rids).ok())
                     .unwrap_or_default();
+                let mut live = vec![];
+                for rid in rids {
+                    if tx.query_row(
+                        "SELECT EXISTS (SELECT 1 FROM entries WHERE rid=?)",
+                        [rid],
+                        |r| r.get::<_, bool>(0),
+                    )? {
+                        live.push(rid);
+                    }
+                }
+                let mut rids = live;
                 rids.extend(edges);
                 rids.sort_unstable();
                 rids.dedup();
@@ -246,9 +259,21 @@ impl Days {
     }
 }
 
+/// Expiry (`maintain`), before [`gone`]: a doomed row only ages out, so it
+/// leaves the source set of every summary resting on it and the summary
+/// stays (as a weekly chapter does). A forget does not come here: it still
+/// takes the summary.
+pub(crate) fn retire(tx: &rusqlite::Transaction<'_>) -> Result<()> {
+    tx.execute(
+        "UPDATE summaries SET rids=(SELECT json_group_array(j.value) FROM json_each(summaries.rids) j WHERE j.value NOT IN (SELECT rid FROM doomed)) WHERE EXISTS (SELECT 1 FROM json_each(summaries.rids) j WHERE j.value IN (SELECT rid FROM doomed))",
+        [],
+    )?;
+    Ok(())
+}
+
 /// Every summary resting on a doomed row goes, in the caller's transaction
-/// before the rows are erased (`days::erase`): a forget, an expiry, an item
-/// giving way, forget everything.
+/// before the rows are erased (`days::erase`): a forget, an item giving
+/// way, forget everything. An expiry retired its rows first ([`retire`]).
 pub(crate) fn gone(tx: &rusqlite::Transaction<'_>) -> Result<()> {
     tx.execute(
         "DELETE FROM summaries WHERE EXISTS (SELECT 1 FROM json_each(summaries.rids) j WHERE j.value IN (SELECT rid FROM doomed))",
@@ -648,7 +673,7 @@ mod tests {
     }
 
     #[test]
-    fn an_item_closing_takes_it() {
+    fn an_item_closing_leaves_its_sources_and_the_summary_stays() {
         let mut s = Scratch::new("closing");
         let until = Day::at(NOW + 2 * DAY_MS, &crate::store::LocalTime::Offset(0))
             .unwrap()
@@ -663,7 +688,93 @@ mod tests {
         s.ask(json!({"op":"status","person":MAI}), NOW + DAY_MS);
         assert_eq!(s.summary(MAI)["text"], "Sister Lan visits on Thursday.");
         s.ask(json!({"op":"status","person":MAI}), NOW + 5 * DAY_MS);
-        assert_eq!(s.summary(MAI), Value::Null, "the plan closed");
+        // The plan closed: an expiry, not a forget, so the summary stays
+        // and rests on nothing gone.
+        assert_eq!(s.summary(MAI)["text"], "Sister Lan visits on Thursday.");
+        let rids: String =
+            s.1.db
+                .query_row("SELECT rids FROM summaries WHERE person=?", [MAI], |r| {
+                    r.get(0)
+                })
+                .unwrap();
+        assert_eq!(rids, "[]");
+    }
+
+    /// 180 nights, one episode a night, each night's summary rewritten:
+    /// past the 90-day fade a summary still stands, resting only on live
+    /// rows, and a forget of an item it rests on still takes it.
+    #[test]
+    fn a_summary_outlives_ninety_day_expiry_and_a_forget_still_takes_it() {
+        let mut s = Scratch::new("long");
+        let person = Person::new(MAI).unwrap();
+        let mut last_lines = vec![];
+        for night in 0..180u64 {
+            let at = NOW + night * DAY_MS;
+            let lines: Vec<u64> = [
+                format!("Night {night}: I read a chapter of my history book."),
+                format!("Night {night}: then I watered the garden."),
+            ]
+            .iter()
+            .enumerate()
+            .map(|(n, heard)| {
+                s.1.append(&person, at + 4 * 3_600_000 + n as u64, heard, "Nice.", &[])
+                    .unwrap()
+            })
+            .collect();
+            let day = Day::at(at, &crate::store::LocalTime::Offset(0))
+                .unwrap()
+                .to_string();
+            let input = s.ask(
+                json!({"op":"nightly_prepare","person":MAI,"day":day}),
+                at + 25 * 3_600_000,
+            );
+            let got = s.ask(
+                json!({"op":"nightly_apply","person":MAI,"job":input["input"]["job"],
+                    "proposal":{"episodes":[{"first":lines[0],"last":lines[1],
+                    "topic":"evening reading","gist":"Read a chapter of a history book, then watered the garden."}]}}),
+                at + 25 * 3_600_000,
+            );
+            assert_eq!(got["reasons"], json!({}), "night {night}: {got}");
+            let input = s.ask(
+                json!({"op":"summary_prepare","person":MAI,"owner":false}),
+                at + 26 * 3_600_000,
+            );
+            let cite = input["input"]["items"][0]["id"].clone();
+            let got = s.ask(
+                json!({"op":"summary_apply","person":MAI,"job":input["input"]["job"],
+                    "proposal":{"summary":{"text":"Mai reads a chapter of a history book in the evening, then waters the garden.","cites":[cite]}}}),
+                at + 26 * 3_600_000,
+            );
+            assert_eq!(got["accepted"], 1, "night {night}: {got}");
+            s.ask(json!({"op":"status","person":MAI}), at + 27 * 3_600_000);
+            last_lines = lines;
+        }
+        let end = NOW + 179 * DAY_MS + 28 * 3_600_000;
+        assert!(
+            s.ask(json!({"op":"summary","person":MAI}), end)["summary"]["text"].is_string(),
+            "a current summary after 180 nights"
+        );
+        let (episodes, rids, dead): (u64, u64, u64) = s
+            .1
+            .db
+            .query_row(
+                "SELECT (SELECT count(*) FROM nightly_items WHERE kind='episode'),json_array_length(rids),(SELECT count(*) FROM json_each(rids) j WHERE j.value NOT IN (SELECT rid FROM entries)) FROM summaries WHERE person=?",
+                [MAI],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert!(episodes < 180, "the fade ran: {episodes} episodes left");
+        assert!(rids <= episodes, "{rids} rids, {episodes} episodes");
+        assert_eq!(dead, 0, "no rid of a row gone");
+        // The newest episode's line forgotten: the summary goes with it.
+        s.ask(
+            json!({"op":"forget","person":MAI,"id":last_lines[0]}),
+            end + 1,
+        );
+        assert_eq!(
+            s.ask(json!({"op":"summary","person":MAI}), end + 2)["summary"],
+            Value::Null
+        );
     }
 
     #[test]
