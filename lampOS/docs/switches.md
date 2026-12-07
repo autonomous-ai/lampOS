@@ -1448,7 +1448,7 @@ What a person would notice with each switch on, one plain line per switch counte
 | `LAMP_LIVE_FACT_CHECKED` | The lamp never gives today's price or another city's weather unless it just looked it up. |
 | `LAMP_OWNER_PLACE` | The app can give the lamp your rough area, so "near me" and weather questions are answered for it. |
 | `LAMP_CHOSEN_VOICE` | You can pick the lamp's voice in the app and describe its character in a few words. |
-| `LAMP_SPEAKER_BOOST` | The app's Advanced has a Loudness boost that makes the lamp's speaker louder, and a button that plays a test sound at the level you chose. |
+| `LAMP_SPEAKER_BOOST` | A Loudness boost in the app makes the lamp's speaker louder, with a test sound at the level you chose. |
 | `LAMP_CONTROL` | Nothing you'd notice: lets paired computers on your network control the lamp, for developers. |
 | `LAMP_CONTROL_RATES` | Nothing you'd notice: for developers, programs may ask the lamp as often as they like; the lamp's body still keeps every move safe. |
 | `LAMP_CONTROL_PAIR_CUE` | When a new computer is let in, the lamp's light glows once, softly, then goes back to what it was. |
