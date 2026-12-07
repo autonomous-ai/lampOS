@@ -17,6 +17,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import signal
 import subprocess
 import sys
@@ -29,7 +30,7 @@ from typing import Any
 import lamp
 
 from compare import compare, normal, shape
-from programs import DEV, KNOWN, PROGRAMS, SKILLS_LEFT_OUT, Program
+from programs import DEV, KNOWN, NOT_RUN, PROGRAMS, SKILLS_LEFT_OUT, Program
 from relay import Relay
 from scenarios import SCENARIOS
 
@@ -41,6 +42,10 @@ def source(program: Program) -> str:
     text = (DEV / program.path).read_text()
     if not program.path.endswith(".md"):
         return text
+    if program.cli:
+        blocks = re.findall(r"^```sh\n(.*?)^```$", text, re.S | re.M)
+        lines = [l for b in blocks for l in b.splitlines() if l.startswith("lm ") and l.strip() not in NOT_RUN]
+        return "".join(f"{line}\n" for line in lines)
     found = re.search(r"^```python\n(.*?)^```$", text, re.S | re.M)
     if not found:
         raise RuntimeError(f"{program.path} has no Python block")
@@ -99,29 +104,61 @@ def hide_words(value: Any, model: set[str], heard: set[str]) -> Any:
     return value
 
 
+def light(address: str, on: bool, colour: str | None) -> None:
+    """The lamp's own light (light/state), set the way the guide sets it."""
+    with lamp.connect(address, timeout=5) as here:
+        if "actions/call" not in here.services():
+            return
+        if on:
+            here.call("actions/call", {"name": "light_on", "args": {}}, timeout=5)
+            if colour:
+                here.call("actions/call", {"name": "light_colour", "args": {"colour": colour}}, timeout=5)
+        else:
+            here.call("actions/call", {"name": "light_off", "args": {}}, timeout=5)
+
+
+def own_light(address: str) -> dict[str, Any] | None:
+    with lamp.connect(address, timeout=5) as here:
+        try:
+            return here.latest("light/state", timeout=2)
+        except lamp.LampError:
+            return None
+
+
+def launch(command: list[str], folder: str, env: dict[str, str], timeout: float) -> Any:
+    """Its exit code, or "running" for one that stays: ended here, as Ctrl-C ends it."""
+    process = subprocess.Popen(command, cwd=folder, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                               start_new_session=True)
+    try:
+        return process.wait(timeout)
+    except subprocess.TimeoutExpired:
+        os.killpg(process.pid, signal.SIGINT)
+        try:
+            process.wait(5)
+        except subprocess.TimeoutExpired:
+            os.killpg(process.pid, signal.SIGKILL)
+            process.wait()
+        return "running"
+
+
 def record(program: Program, address: str) -> dict[str, Any]:
     scenario = SCENARIOS[program.scenario] if program.scenario else None
+    light(address, True, "warm")  # every row starts from the same light, on both lamps
     relay = Relay(address, scenario)
     try:
         with tempfile.TemporaryDirectory() as folder:
-            script = Path(folder) / "program.py"
-            script.write_text(source(program))
-            # A file of its own program runs beside its helpers; a page's block runs from the copy.
-            run = script if program.path.endswith(".md") else DEV / program.path
             env = {**os.environ, "LAMP": f"127.0.0.1:{relay.port}", "PYTHONDONTWRITEBYTECODE": "1"}
-            process = subprocess.Popen([sys.executable, str(run), *program.args], cwd=folder, env=env,
-                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                       start_new_session=True)
-            try:
-                code: Any = process.wait(program.timeout)
-            except subprocess.TimeoutExpired:
-                code = "running"  # a program that stays: ended here, as Ctrl-C ends it
-                os.killpg(process.pid, signal.SIGINT)
-                try:
-                    process.wait(5)
-                except subprocess.TimeoutExpired:
-                    os.killpg(process.pid, signal.SIGKILL)
-                    process.wait()
+            if program.cli:
+                code: Any = [launch([sys.executable, "-m", "lamp.cli", *shlex.split(line)[1:]],
+                                    folder, env, program.timeout) for line in source(program).splitlines()]
+            else:
+                script = Path(folder) / "program.py"
+                script.write_text(source(program))
+                # A file of its own runs beside its helpers; a lesson's block runs from the copy.
+                run = script if program.path.endswith(".md") else DEV / program.path
+                codes = [launch([sys.executable, str(run), *args], folder, env, program.timeout)
+                         for args in program.steps or (program.args,)]
+                code = codes if program.steps else codes[0]
         time.sleep(1)  # what it sent last arrives, and the lamp settles
         actions = hide_words(relay.actions, relay.model_texts, relay.heard)
     finally:
@@ -142,6 +179,7 @@ def main() -> int:
         parser.error(f"no such program: {', '.join(sorted(unknown))}")
     chosen = [p for p in PROGRAMS if not args.ids or p.id in args.ids]
     matched, failed, rows = 0, 0, []
+    before = own_light(args.lamp) if args.lamp else None
     for program in chosen:
         if args.lamp:
             got = record(program, args.lamp)
@@ -169,6 +207,8 @@ def main() -> int:
         failed += bool(found) and not known
         said = "match" if not found else "DIFFERS" + (f" (known: {known})" if known else "") + ": " + "; ".join(found[:3])
         rows.append(f"{program.id}: {said}")
+    if before:  # the real lamp's light as it was
+        light(args.lamp, bool(before.get("on")), before.get("colour"))
     print("\n".join(rows))
     if not args.lamp:
         print(f"matched {matched} of {len(chosen)}")
