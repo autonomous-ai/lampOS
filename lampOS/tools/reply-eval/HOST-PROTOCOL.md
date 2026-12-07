@@ -22,7 +22,12 @@ input, so the wake gate admits it without changing the frozen words. Wake
 detection is outside this diagnostic.
 The worker uses its real spoken DeepSeek route, character and tool declarations.
 Capture the worker's reply transcript and final/error events; discard generated
-PCM without playback. Each item has a fresh worker and state directory; context
+PCM without playback. On the synthetic smoke, the approved staging relay
+accepted DeepSeek chat but returned HTTP 401 for ElevenLabs. The worker still
+emits reply text, its finished marker and generation completion. Score those
+text replies only; retain speech failures separately and claim no delivered
+audio. The final empty transcript marker terminates the deltas; it does not
+replace the accumulated text. Each item has a fresh worker and state directory; context
 turns precede its final request in the same session. Keep prelude outcomes and
 the first final attempt. A fixture is input transport, never a successful tool.
 
