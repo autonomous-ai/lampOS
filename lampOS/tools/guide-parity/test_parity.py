@@ -54,6 +54,19 @@ def test_a_scripted_sense_replaces_the_lamps_and_never_reaches_its_bus(bridge):
     assert bridge.published == [] and "room/presence" not in bridge.subscribed()
 
 
+def test_a_replayed_sense_is_kept_and_never_reaches_the_lamps_bus(bridge):
+    relay = Relay(f"127.0.0.1:{bridge.port}", SCENARIOS["arrive"])
+    try:
+        with lamp.connect(f"127.0.0.1:{relay.port}") as here:
+            here.publish("room/presence", {"someone": True, "nobody_s": 0})
+            here.publish("guide/after", {})
+            bridge.wait_for(lambda: bridge.published)
+    finally:
+        relay.close()
+    assert [a["name"] for a in relay.actions] == ["room/presence", "guide/after"]
+    assert [topic for topic, _ in bridge.published] == ["guide/after"]
+
+
 def recording(**change):
     base = {"exit": 0, "actions": [{"t": 0.0, "kind": "call", "name": "body/mood", "payload": {"pitch": 3}},
                                    {"t": 2.0, "kind": "call", "name": "voice/say", "payload": {"text": "Hello"}}],
@@ -88,8 +101,15 @@ def test_a_runs_own_ids_are_dropped():
         "topic": "a/run_#", "claim": {"source": "x"}}
 
 
+def test_a_cli_page_is_its_lm_lines_without_finding_a_lamp_or_opening_a_browser():
+    lines = source(next(p for p in PROGRAMS if p.id == "cli01")).splitlines()
+    assert lines == ["lm doctor", "lm ls"]
+    assert source(next(p for p in PROGRAMS if p.id == "cli08")) == "lm mirror --no-open\n"
+
+
 def test_every_row_has_its_program_and_every_lesson_a_row():
     for program in PROGRAMS:
         assert source(program).strip(), program.id
     lessons = {f"tutorials/{p.name}" for p in (DEV / "tutorials").glob("0*.md")}
-    assert lessons <= {p.path for p in PROGRAMS}
+    pages = {f"tutorials/cli/{p.name}" for p in (DEV / "tutorials" / "cli").glob("0*.md")}
+    assert lessons | pages <= {p.path for p in PROGRAMS}

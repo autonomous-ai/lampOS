@@ -78,5 +78,6 @@ def compare(virtual: dict[str, Any], real: dict[str, Any]) -> list[str]:
         for name in sorted(set(ja) | set(jb)):
             if name not in ja or name not in jb or abs(math.degrees(ja[name] - jb[name])) > DEGREES:
                 found.append(f"joint {name} at the end: {ja.get(name)} virtual, {jb.get(name)} real")
-    _same(end_a.get("light"), end_b.get("light"), "light", "light at the end", found)
+    seen = lambda light: light and {k: light.get(k) for k in ("on", "colour")}  # noqa: E731 (level is the person's)
+    _same(seen(end_a.get("light")), seen(end_b.get("light")), "light", "light at the end", found)
     return found
