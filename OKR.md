@@ -1,8 +1,8 @@
 # lampOS OKRs
 
-The team's one place for goals and progress. The dashboard renders this file.
+The team's goals and progress. The dashboard at http://127.0.0.1:8770/?tab=okr renders this file.
 
-**How to update:** change only your own area's rows, and push to this branch (`okr`) directly; no PR needed. Every **Now** gets a date, what it was measured on, and a link to the evidence. Targets are set by each area's owner.
+**How to update:** edit this file and save. The dashboard shows it within a minute. Every **Now** gets a date, what it was measured on, and a link to the evidence.
 
 ## Voice · @deehw
 
