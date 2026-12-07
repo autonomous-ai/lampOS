@@ -74,7 +74,8 @@ jobs:
       - name: Build a wheel
         run: |
           cd "$KIT_ROOT"
-          python -m pip install build pytest
+          # jsonschema: the kit's [check] extra, which lm app check's skill.toml tests need.
+          python -m pip install build pytest jsonschema
           python -m build --wheel dev/python --outdir "$RUNNER_TEMP/kit-dist"
           python -m pip install "$RUNNER_TEMP"/kit-dist/*.whl
           python -m pip check
