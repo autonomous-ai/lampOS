@@ -45,6 +45,16 @@ turn/listen), `--actions-socket` (volume), `--bus-root` (events in, `light/reque
   or plays the clip, publishes `voice/state`, `speaker/volume`); `camera/image` + frames
   from the host webcam; `mic1/audio` from the host mic; fakes for presence/hand topics
   (`humans/faces/tracked`, `humans/hands/tracked`) from the twin's buttons in v1.
+  It also says `room/presence` as lamp-eyes does (once a second; someone while `DIR/people` is 1 or more or a line was
+  heard on `voice/heard`, each counted from when it was heard, and for 20 s after; a voice that stopped renews
+  nothing), and lamp-body runs with the product's `LAMP_BODY_PRESENCE=on`: a
+  standing lamp stays up while someone is there and makes its own small shifts every 20-60 s, instead of folding
+  90 s after the last request. lamp-body also gets `--gaze-socket DIR/gaze.sock --gaze 428,341` (the MuJoCo head
+  camera's turn) and `LAMP_BODY_GAZE_DEFAULT=on`: only the MuJoCo world sends faces there, and the body turns to one
+  only while the lamp listens or speaks. With `--real-voice`, the voice gets `LAMP_BODY_MOOD_SOCKET=DIR/mood.sock`
+  (as the product routes it), so the body listens and speaks with it and the gaze can turn. The voice's ring eye (its
+  breath and blink) is not in the sim: its worker writes only to the ring's SPI device, so lamp-sim never starts it
+  (no `--ring-channel-ceiling`, no `LAMP_RING_EYE`).
   The 3D view needs no feed of its own: it is the JS SDK's twin, a program paired like any other (section 3). Real eyes/ears (face, hand, sound-class models
   in `models/`) can run on the host feeds later; v1 does not need them for the protocol.
 - A MuJoCo body (`lamp-sim run DIR --mujoco SOCKET`, `crates/sim/src/mujoco.rs`, off unless given): the five
@@ -149,13 +159,26 @@ builds and is tested on macOS arm64 since sim-3-P2 (13 Nov), what is missing the
 ### In a container (30 Nov, for a hackathon laptop that is a Mac)
 `tools/virtual-lamp-docker.sh` runs the image built by `tools/virtual-lamp/Dockerfile` (the four parts `lamp-sim`, `lamp-body`,
 `lamp-control` and `lamp-skills` in release, Node, the SDK and the try-it page, the rigged CAD baked in so no Git LFS is needed):
-one command on Docker Desktop (Apple silicon or Intel) or Linux, no 20 to 25 minute build on the laptop. The door (7731, for
+one command on Docker Desktop (Apple silicon or Intel) or Linux, no 20 to 25 minute build on the laptop. `--build` compiles with one job per 3 GB of the memory Docker has (2 on Docker Desktop's default 6 GB, where 4 ran out of memory; at most 4); `LAMPOS_BUILD_JOBS=N` sets it. The door (7731, for
 the SDK, lamp-mcp and OpenClaw) and the page (8737) are published on the host's `127.0.0.1` only, so the lamp is not open to the
 venue's network; inside the container the door listens on `0.0.0.0` (`--door-host`), because a loopback socket is not reachable
-through `-p`. The folder you keep (`~/.lampos-virtual`, mounted at `/pairing`) holds the pairing of a program on your computer:
-`LAMPOS_HOME=~/.lampos-virtual/sdk` lets the SDK, lamp-mcp and OpenClaw drive the lamp with no pairing step, and `pair.json`
-there names the ports; a fresh certificate each start means the keyring is made again each start. The lamp's sockets and bus
+through `-p`. A program of yours pairs the way it pairs with a real lamp, `lamp pair CODE --pin PIN --host 127.0.0.1 --port 7731 [--name NAME]` (sdk/js/README.md): the
+launcher prints that line once the lamp is up, `tools/virtual-lamp-docker.sh pair [--name N] [--grants a,b]` (and `tools/virtual-lamp.sh pair` natively) prints a fresh
+one, and the page's corner has an "add a computer" button. A code lives five minutes; it gives body, light, speak, speech, look, hear, sound, air, device, notes and
+skills, and no camera, microphone or speaker unless `--grants` asks. The code and pin are shown in your terminal and on that page only: never in `docker logs`, never in
+a file (`pair.mjs` mints one with the lamp's own `lamp-sim code`; the smoke checks they are not in the container's output). The page itself pairs by itself, as the
+lamp's own viewer. The lamp's sockets and bus
 stay inside the container: a Mac's mount carries neither Unix sockets nor hard links. The door listens on `0.0.0.0` inside, with `LAMP_CONTROL_REMOTE=on` (a program on the host arrives from Docker's bridge, not the lamp's own network): on Linux another container on the same bridge could reach it, so the container is for a developer's laptop, not a shared server; pairing still needs the one code. No camera and no microphone are passed in.
+The real voice runs in the container too, which a Mac cannot do natively (it needs Linux with a systemd, ALSA and a host microphone): the image holds
+`lamp-voice` and `lamp-controls` (release) and a stand-in `/usr/bin/systemctl` (`is-active` answers "no such unit", exit 3, which is all
+`lamp-voice`'s start asks of it), and the entrypoint starts the lamp with `--page-audio --controls --real-voice=second`, so the BROWSER on
+your computer is the microphone and the speaker (the page asks its own permission; it is served on `127.0.0.1`, a secure context) and the
+team's relay key comes from the keys folder (`tools/virtual-lamp-docker.sh keys set relay`: a hidden prompt, kept in
+`$LAMPOS_VIRTUAL_HOME/keys`, mode 0600). With no key lamp-sim says so in one line and the stand-in voice answers; `LAMP_VOICE=off` starts the
+lamp without the voice. An image you built with `--build` is `lampos-virtual:local`, and the launcher runs (and sets the key in) that one
+unless `LAMPOS_VIRTUAL_IMAGE` names another. Built here (x86_64): the first build took 31 minutes on a loaded 20-core machine; the smoke
+starts the voice with a dummy key and an address that never resolves, and it starts on its first try and holds (three runs of 40 s). A
+spoken turn needs the real key and a browser microphone: not tried.
 Multi-arch (`linux/amd64`, `linux/arm64`), each built natively. Not run on macOS by its author.
 
 ### The panel and the reach map
@@ -165,7 +188,41 @@ from a version 2 map's turn runs. "Allowed here" is the map's range cut to the r
 drawn from that same range, so a pitch the map stops short of the slider's end is shown, not only clipped.
 A folded lamp is outside the map, on a real lamp as here: the map's lamp has its head resting on its arm when folded. So at the fold (the lamp's rest,
 before a nod stands it) the arm and pitch rows say "outside the map here (as the folded rest is): a move toward the map goes", and the yaw and roll rows
-say "free here": the map judges a turn only with the arm up.
+say "free here": the map judges a turn only with the arm up. A version 1 map never judges a turn, so those rows say "not in the map: free". Where the map's range and the body's reach do not meet, the row says so and the slider is still held to the map's range.
+
+How far the head goes in the container is how far it goes on a product lamp. The container's body has the virtual lamp's own reach map and
+the app's reach (`get body` says `app_reach: true`), so a far move is clamped, not refused, and its `done` says `clamped:true` with where the head got to.
+Measured in the container (2 Dec, image `lampos-virtual:try` at d1abb79a30, the body leased and stood by a nod):
+
+| asked | `lamp.look(...)` (from the pose, the lease's look reach) | `lamp.joints(lease, 0, ...)` (from home, the app's reach) |
+|---|---|---|
+| yaw 60 / 120 | yaw 22 | yaw 22 |
+| pitch -60 (down) | -1.3 | -60 |
+| pitch +80 (up) | 13.2 | 22.6 |
+
+- **A plain `look` stays near the pose.** It is held to the lease's look reach, the product unit's `--reach 150,15,1,250`, so it suits a glance, not a far look.
+- **A far look goes from home.** For a look far down, an app uses `joints` from home, which goes as far as the reach map allows at the lamp's height.
+- **The base turns 22 degrees each way.** That is 250 counts either side of home, on a product lamp as here; a wider turn waits for the body's turn reach (`LAMP_BODY_TURN_REACH`, not yet in the product).
+
+App push (`lamp app push` / `lamp app list`) is on in the product (`LAMP_STORE_APPS=on`, `lamp-control --apps-manage-socket`), but in the container
+it answers `app push is not on this lamp`, on purpose. Root's apps helper (`lamp-apps-manage`, socket-activated) installs each app as a `lamp-app@` systemd
+unit under its own user, and the container has no systemd and runs as one user, so lamp-control is started without the helper's socket.
+Skills push and run as on a lamp (`lamp skill push`, `lamp skill list`); an app is tried on a lamp.
+
+### A MuJoCo body (`--body mujoco`, 1 Dec)
+`tools/virtual-lamp.sh --body mujoco` (Linux; the container later) replaces lamp-sim's own body model with MuJoCo (`tools/mujoco`): the lamp's
+arm from the twin's kinematics and the CAD, its head camera and the person stand-in in a room, physics at 500 Hz. `try.js` /
+`virtual-lamp.js` start `tools/mujoco/world/mujoco_body.py` first (it listens on `DIR/world.sock` once its model is loaded), then `lamp-sim
+run` with `--mujoco DIR/world.sock`; the real lamp-body, lamp-control, lamp-skills and voice run on it unchanged, so a program, the SDK and
+lamp-mcp see the same lamp and the same grants (nothing in a product lamp changes). The launcher makes a python with `tools/mujoco/requirements-build.txt`
+once (`~/.cache/lampos-virtual/mujoco-venv-<hash>`) and builds the lamp model from the CAD once
+(`~/.cache/lampos-virtual/mujoco-model/<hash>`, seconds); `LAMPOS_VIRTUAL_MUJOCO_PY` and `LAMPOS_VIRTUAL_MUJOCO_XML` name ones you have.
+`--mujoco-python`, `--mujoco-body` and `--mujoco-xml` give `virtual-lamp.js` the paths itself. The default stays `--body sim`. The body needs
+EGL (or OSMesa: `MUJOCO_GL=osmesa`, slower) only for the head camera's pictures. What is estimated, and which joint directions are not yet
+measured on a real lamp, is in `tools/mujoco/README.md`.
+The room's front wall can show a camera, off by default and private: on a Linux host `--screen-camera /dev/video0` (or an ffmpeg test source, `lavfi:testsrc2`) is read by the body and
+handed to the page from memory; in a container, or on a Mac, the **page** asks the browser for its camera when you click "camera wall" and sends its pictures to the body
+(`DIR/screen-feed.sock`), so the lamp's head camera sees the wall too. Only the newest picture is kept, in memory, and the wall is plain again when the page stops or goes quiet.
 
 ## 6. v1 vs later
 v1: pair + all body/light/gesture ops with real limits, viewer with 5 joints and ring,

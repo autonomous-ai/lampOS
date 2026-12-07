@@ -2,7 +2,8 @@
 // the lamp-sim is a stub (a script that runs the SDK's fake lamp behind the
 // door's port and prints its pairing code), so no Rust binary is needed.
 import assert from 'node:assert/strict';
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -77,11 +78,12 @@ test('one command: the lamp, the pairing and the twin on it, and all of it stops
     return start({ 'lamp-sim': stub, dir: join(folder, 'lamp'), port: String(port), 'twin-port': String(twinPort), glb, flags: ['--no-open'] }, () => {});
   }, { ports: 2 });
   try {
-    assert.match(running.url, new RegExp(`^http://localhost:${twinPort}/\\?t=`));
+    assert.match(running.url, new RegExp(`^http://localhost:${twinPort}/`));
     const page = await fetch(running.url);
     assert.equal(page.status, 200);
     assert.match(await page.text(), /Lamp twin/);
-    assert.notEqual((await fetch(`http://localhost:${twinPort}/`)).status, 200, 'the page answers only with its token');
+    assert.doesNotMatch(running.url, /\?t=/, 'the virtual lamp\'s page needs no key');
+    assert.equal((await fetch(`http://localhost:${twinPort}/`, { headers: { origin: 'https://evil.example' } })).status, 403, 'but not for another website');
   } finally {
     running.stop();
   }
@@ -114,4 +116,150 @@ test('a busy port is said before anything starts', async (t) => {
     await assert.rejects(start({ 'lamp-sim': '/no/such/lamp-sim', 'twin-port': String(port), port: String(await freePort()), glb, flags: ['--no-open'] }, () => {}), /page port \d+ is in use.*--twin-port/);
   } finally { await new Promise((resolve) => holder.close(resolve)); }
   assert.equal(await portFree(port), true);
+});
+
+test('--body mujoco starts the MuJoCo body first and gives lamp-sim its socket', async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'vlamp-mj-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const stub = join(folder, 'lamp-sim');
+  // The lamp-sim stub notes the arguments it was started with (and when) next to the body's note of its own start.
+  writeFileSync(stub, STUB.replace("const door = Number(", "writeFileSync(join(dir, 'sim-args.json'), JSON.stringify({ rest, at: Date.now(), bodyAt: existsSync(join(dir, 'body-started')) })); const door = Number(").replace("const { writeFileSync, readFileSync } = require('node:fs');", "const { writeFileSync, readFileSync, existsSync } = require('node:fs');"));
+  chmodSync(stub, 0o755);
+  // A body stub: notes its start, says it is listening, and stays until killed; BODY_EXIT makes it end soon after.
+  const body = join(folder, 'mujoco_body.py');
+  writeFileSync(body, `#!${process.execPath}
+const { writeFileSync } = require('node:fs'); const { join } = require('node:path');
+const args = process.argv.slice(2); const dir = args[args.indexOf('--dir') + 1];
+writeFileSync(join(dir, 'body-started'), JSON.stringify(args));
+writeFileSync(join(dir, 'body-nice'), require('node:child_process').execFileSync('ps', ['-o', 'ni=', '-p', String(process.pid)]).toString().trim());
+console.log('mujoco-body: listening on ' + join(dir, 'world.sock'));
+if (process.env.BODY_EXIT) setTimeout(() => process.exit(3), 1500);
+process.on('SIGTERM', () => process.exit(0)); setInterval(() => {}, 1000);
+`);
+  chmodSync(body, 0o755);
+  const xml = join(folder, 'lamp.xml');
+  writeFileSync(xml, '<mujoco/>');
+  const glb = join(folder, 'lamp.glb');
+  writeFileSync(glb, Buffer.from('glTF\x02\x00\x00\x00\x0c\x00\x00\x00'));
+  const dir = join(folder, 'lamp');
+  let port;
+  let twinPort;
+  const running = await onFreePort((lampPort, pagePort) => {
+    [port, twinPort] = [lampPort, pagePort];
+    // The "python" is the body stub itself (a node script): it is given the script path first, which it ignores as its own argv[1].
+    return start({ 'lamp-sim': stub, dir, port: String(port), 'twin-port': String(twinPort), glb, body: 'mujoco', 'mujoco-python': process.execPath, 'mujoco-body': body, 'mujoco-xml': xml, flags: ['--no-open'] }, () => {});
+  }, { ports: 2 });
+  try {
+    const note = JSON.parse(readFileSync(join(dir, 'sim-args.json'), 'utf8'));
+    assert.equal(note.bodyAt, true, 'the body had started before lamp-sim did');
+    assert.deepEqual(note.rest.slice(note.rest.indexOf('--mujoco'), note.rest.indexOf('--mujoco') + 2), ['--mujoco', join(dir, 'world.sock')]);
+    const given = JSON.parse(readFileSync(join(dir, 'body-started'), 'utf8'));
+    assert.equal(given[given.indexOf('--lamp-xml') + 1], xml);
+    assert.ok(!given.includes('--screen-camera'), 'the camera wall is off unless asked for');
+    assert.ok(given.includes('--screen-feed'), 'the wall listens for a page\'s pictures (plain until one comes)');
+    // The render and the camera feed it runs must not take the CPU from the real voice's capture loop (it falls 80 ms behind the speaker clock and ends): the body runs 10 nicer than this program.
+    if (process.platform !== 'win32') {
+      const mine = Number(execFileSync('ps', ['-o', 'ni=', '-p', String(process.pid)]).toString().trim());
+      assert.equal(Number(readFileSync(join(dir, 'body-nice'), 'utf8')), Math.min(19, mine + 10), 'the MuJoCo body is started 10 nicer');
+    }
+  } finally {
+    running.stop();
+  }
+});
+
+test('--body mujoco --screen-camera is off by default, and when given goes to the body with the private picture file and to the twin', async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'vlamp-mj4-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const stub = join(folder, 'lamp-sim');
+  // The lamp-sim stub notes the arguments it was started with (and when) next to the body's note of its own start.
+  writeFileSync(stub, STUB.replace("const door = Number(", "writeFileSync(join(dir, 'sim-args.json'), JSON.stringify({ rest, at: Date.now(), bodyAt: existsSync(join(dir, 'body-started')) })); const door = Number(").replace("const { writeFileSync, readFileSync } = require('node:fs');", "const { writeFileSync, readFileSync, existsSync } = require('node:fs');"));
+  chmodSync(stub, 0o755);
+  // A body stub: notes its start, says it is listening, and stays until killed; BODY_EXIT makes it end soon after.
+  const body = join(folder, 'mujoco_body.py');
+  writeFileSync(body, `#!${process.execPath}
+const { writeFileSync } = require('node:fs'); const { join } = require('node:path');
+const args = process.argv.slice(2); const dir = args[args.indexOf('--dir') + 1];
+writeFileSync(join(dir, 'body-started'), JSON.stringify(args));
+console.log('mujoco-body: listening on ' + join(dir, 'world.sock'));
+if (process.env.BODY_EXIT) setTimeout(() => process.exit(3), 1500);
+process.on('SIGTERM', () => process.exit(0)); setInterval(() => {}, 1000);
+`);
+  chmodSync(body, 0o755);
+  const xml = join(folder, 'lamp.xml');
+  writeFileSync(xml, '<mujoco/>');
+  const glb = join(folder, 'lamp.glb');
+  writeFileSync(glb, Buffer.from('glTF\x02\x00\x00\x00\x0c\x00\x00\x00'));
+  const dir = join(folder, 'lamp');
+  let port;
+  let twinPort;
+  const running = await onFreePort((lampPort, pagePort) => {
+    [port, twinPort] = [lampPort, pagePort];
+    // The "python" is the body stub itself (a node script): it is given the script path first, which it ignores as its own argv[1].
+    return start({ 'lamp-sim': stub, dir, port: String(port), 'twin-port': String(twinPort), glb, body: 'mujoco', 'screen-camera': 'lavfi:testsrc', 'mujoco-python': process.execPath, 'mujoco-body': body, 'mujoco-xml': xml, flags: ['--no-open'] }, () => {});
+  }, { ports: 2 });
+  try {
+    const given = JSON.parse(readFileSync(join(dir, 'body-started'), 'utf8'));
+    assert.equal(given[given.indexOf('--screen-camera') + 1], 'lavfi:testsrc');
+    assert.ok(!readFileSync(join(dir, 'sim-args.json'), 'utf8').includes('screen-camera'), 'lamp-sim is not given it');
+    assert.ok(readFileSync(join(dir, 'sim-args.json'), 'utf8').includes('--camera=always'), 'the page may ask for the wall\'s picture');
+  } finally {
+    running.stop();
+  }
+});
+
+test('--body mujoco ending is said as such: the closed promise rejects with it', async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'vlamp-mj3-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const stub = join(folder, 'lamp-sim');
+  // The lamp-sim stub notes the arguments it was started with (and when) next to the body's note of its own start.
+  writeFileSync(stub, STUB.replace("const door = Number(", "writeFileSync(join(dir, 'sim-args.json'), JSON.stringify({ rest, at: Date.now(), bodyAt: existsSync(join(dir, 'body-started')) })); const door = Number(").replace("const { writeFileSync, readFileSync } = require('node:fs');", "const { writeFileSync, readFileSync, existsSync } = require('node:fs');"));
+  chmodSync(stub, 0o755);
+  // A body stub: notes its start, says it is listening, and stays until killed; BODY_EXIT makes it end soon after.
+  const body = join(folder, 'mujoco_body.py');
+  writeFileSync(body, `#!${process.execPath}
+const { writeFileSync } = require('node:fs'); const { join } = require('node:path');
+const args = process.argv.slice(2); const dir = args[args.indexOf('--dir') + 1];
+writeFileSync(join(dir, 'body-started'), JSON.stringify(args));
+console.log('mujoco-body: listening on ' + join(dir, 'world.sock'));
+if (process.env.BODY_EXIT) setTimeout(() => process.exit(3), 1500);
+process.on('SIGTERM', () => process.exit(0)); setInterval(() => {}, 1000);
+`);
+  chmodSync(body, 0o755);
+  const xml = join(folder, 'lamp.xml');
+  writeFileSync(xml, '<mujoco/>');
+  const glb = join(folder, 'lamp.glb');
+  writeFileSync(glb, Buffer.from('glTF\x02\x00\x00\x00\x0c\x00\x00\x00'));
+  const dir = join(folder, 'lamp');
+  process.env.BODY_EXIT = '1';
+  let port;
+  let twinPort;
+  // The body ends 1.5 s after it says it is listening: before start() returns (a slow machine) or after; either way it is said as the body ending.
+  let running;
+  try {
+    running = await onFreePort((lampPort, pagePort) => {
+      [port, twinPort] = [lampPort, pagePort];
+      return start({ 'lamp-sim': stub, dir, port: String(port), 'twin-port': String(twinPort), glb, body: 'mujoco', 'mujoco-python': process.execPath, 'mujoco-body': body, 'mujoco-xml': xml, flags: ['--no-open'] }, () => {});
+    }, { ports: 2 });
+  } catch (error) {
+    assert.match(error.message, /the MuJoCo body ended \(3\)/);
+    delete process.env.BODY_EXIT;
+    return;
+  }
+  try {
+    await assert.rejects(running.closed, /the MuJoCo body ended \(3\)/);
+  } finally {
+    running.stop();
+    delete process.env.BODY_EXIT;
+  }
+});
+
+test('--body mujoco names what is missing, and --body takes sim or mujoco only', async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'vlamp-mj2-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const glb = join(folder, 'lamp.glb');
+  writeFileSync(glb, Buffer.from('glTF\x02\x00\x00\x00\x0c\x00\x00\x00'));
+  const base = { 'lamp-sim': join(folder, 'no-lamp-sim'), dir: join(folder, 'lamp'), glb, port: String(await freePort()), 'twin-port': String(await freePort()), flags: ['--no-open'] };
+  await assert.rejects(start({ ...base, body: 'mujoco', 'mujoco-body': join(folder, 'nope.py'), 'mujoco-xml': join(folder, 'nope.xml') }, () => {}), /the MuJoCo body is not at .*nope\.py/);
+  await assert.rejects(start({ ...base, body: 'gazebo' }, () => {}), /--body is sim or mujoco/);
+  assert.ok(!existsSync(join(folder, 'lamp', 'world.sock')));
 });

@@ -397,7 +397,7 @@ impl VoicePlan {
         };
         // The preparation made the voice's folder new: the region goes in it now, before the voice starts.
         if let Some(region) = self.region {
-            lamp_sim::real_voice::write_region(&self.dir, region)?;
+            lamp_sim::real_voice::write_region_or_forget_key(&self.dir, region, &launch.key_home)?;
         }
         // lamp-memory beside the lamp (the container's entrypoint starts the product's service and says where its socket is): the voice is told as the
         // product unit tells it, and its conversation thread is kept in the same folder, so a restart finds both.
@@ -451,6 +451,15 @@ impl VoicePlan {
                 ),
             ]);
         }
+        // As the product's lamp-voice.service sets it: the eyes' presence file, kept by the eyes' stand-in (people.rs) from
+        // DIR/people (`lamp-sim people N`, the MuJoCo person), so news held for a person is told once one is in view.
+        launch.set.push((
+            "LAMP_EYES_PRESENCE_FILE".to_owned(),
+            self.dir
+                .join(lamp_sim::people::PRESENT)
+                .display()
+                .to_string(),
+        ));
         Ok(launch)
     }
 }

@@ -16,39 +16,94 @@ WORKDIR /sdk
 COPY lampOS/sdk/js/ ./
 RUN npm install --omit=dev --omit=optional --no-audit --no-fund
 
+# The MuJoCo body's lamp model (`--body mujoco`, tools/mujoco): built from the CAD once here, with the build-only packages (trimesh, scipy ...) left behind.
+FROM debian:bookworm-slim AS mujoco-model
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 python3-venv ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+COPY lampOS/tools/mujoco/ ./lampOS/tools/mujoco/
+COPY lampOS/docs/lamp.model.json ./lampOS/docs/lamp.model.json
+COPY robots/lamp/hardware/cad/glb/lamp.glb ./robots/lamp/hardware/cad/glb/lamp.glb
+RUN python3 -m venv /venv-build \
+ && /venv-build/bin/pip install --no-cache-dir -r lampOS/tools/mujoco/requirements-build.txt \
+ && /venv-build/bin/python lampOS/tools/mujoco/lamp/build_assets.py --out /model
+
+# OpenClaw, the lamp's own agent, as lamp-update leaves it (crates/update/src/openclaw_install.rs): Node 24.22.2 and the package tree of its shipped lockfile
+# (openclaw and the SearXNG plugin at 2026.11.2, `npm ci --ignore-scripts`), under the product's own folder names. The package step is finished once here.
+FROM node:24.22.2-bookworm-slim AS openclaw
+WORKDIR /var/lib/lampos-openclaw/npm
+COPY lampOS/crates/update/openclaw/package.json lampOS/crates/update/openclaw/package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund \
+ && HOME=/tmp OPENCLAW_STATE_DIR=/tmp/openclaw-state ./node_modules/.bin/openclaw --version
+
 FROM rust:${RUST_VERSION}-bookworm AS builder
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends clang libclang-dev libasound2-dev pkg-config ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY lampOS/ ./lampOS/
-ARG JOBS=4
+# Two rustc at a time fit Docker Desktop's default 6 GB (four ran out of memory); the launcher picks from the memory Docker has.
+# The sources are touched: the target folder is a build cache that outlives this layer, and a source COPY'd with an older time than the cache's objects
+# would be taken as built (a stale lamp-sim library under a new main).
+ARG JOBS=2
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/src/lampOS/target \
     cd lampOS \
- && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills \
+ && find crates -name '*.rs' -exec touch {} + \
+ && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills -p lamp-voice -p lamp-controls -p lamp-memory -p lamp-tasks \
+ && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p lamp-cloud --example forwarder \
  && mkdir -p /out \
- && for part in lamp-sim lamp-body lamp-control lamp-skills; do install -m 0755 "target/release/$part" /out/; done
+ && for part in lamp-sim lamp-body lamp-control lamp-skills lamp-voice lamp-controls lamp-memory lamp-tasks; do install -m 0755 "target/release/$part" /out/; done \
+ && install -m 0755 target/release/examples/forwarder /out/lamp-forwarder
 
 FROM debian:bookworm-slim
 # libasound2: lamp-sim links it; no sound device is opened unless the lamp is asked to.
+# python3 and libosmesa6 are for `--body mujoco`: MuJoCo's head camera renders in software (OSMesa) here, no GPU needed.
 RUN apt-get update \
- && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2 ca-certificates \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2 ca-certificates python3 python3-venv libosmesa6 \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --uid 1000 --create-home --shell /bin/bash lamp \
  && mkdir -p /home/lamp/.config/lampos
+# lamp-voice's start asks /usr/bin/systemctl whether the lamp's legacy services (hal, os-server, led-*) still own the device, and refuses
+# without one. A container has no systemd and none of those units: this stand-in answers `is-active` as an absent unit does (exit 3) and
+# nothing else, so the guard passes for the one reason it can be true here.
+RUN printf '%s\n' '#!/bin/sh' '# stand-in systemctl for the lamp container: no systemd here, so no unit is active' \
+      'case "$1" in is-active) exit 3 ;; *) echo "systemctl: no systemd in this container" >&2; exit 1 ;; esac' > /usr/bin/systemctl \
+ && chmod 0755 /usr/bin/systemctl
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=builder /out/ /usr/local/bin/
 # The SDK and the try-it page; the rigged CAD sits where the page looks for it, so no Git LFS is needed on the laptop.
 COPY --from=sdk /sdk /opt/lampos/lampOS/sdk/js
 COPY robots/lamp/hardware/cad/glb/lamp.glb /opt/lampos/robots/lamp/hardware/cad/glb/lamp.glb
+# The MuJoCo body (tools/mujoco: the world and the lamp model) with its python (the run set of packages only) and the model built above.
+COPY lampOS/tools/mujoco/requirements.txt /tmp/mujoco-requirements.txt
+RUN python3 -m venv /opt/mujoco-venv && /opt/mujoco-venv/bin/pip install --no-cache-dir -r /tmp/mujoco-requirements.txt && rm /tmp/mujoco-requirements.txt
+COPY lampOS/tools/mujoco/ /opt/lampos/lampOS/tools/mujoco/
+# lamp-mcp and the Python SDK (lamp pair), in a venv of their own: OpenClaw starts lamp-mcp as an MCP server (the entrypoint writes mcp.servers.lamp into
+# openclaw.json) so its say, light and look calls reach THIS lamp through a pairing minted at each start (docs/openclaw-quickstart.md).
+COPY lampOS/sdk/python /tmp/lampos-sdk/python
+COPY lampOS/sdk/mcp /tmp/lampos-sdk/mcp
+RUN python3 -m venv /opt/lampmcp-venv && /opt/lampmcp-venv/bin/pip install --no-cache-dir /tmp/lampos-sdk/python /tmp/lampos-sdk/mcp && rm -rf /tmp/lampos-sdk
+COPY --from=mujoco-model /model/ /opt/lampos/lampOS/tools/mujoco/lamp/build/
+# OpenClaw under the product's paths (lamp-tasks and the gateway name them): Node 24.22.2 where OpenClaw's PATH has it, the package tree, and the folders the lamp's agent
+# writes (state, the forwarder's token, lamp-tasks' store) open to whichever user the container runs as: there is no `lampos` user here, one user runs it all.
+COPY --from=openclaw /var/lib/lampos-openclaw /var/lib/lampos-openclaw
+COPY --from=openclaw /usr/local/bin/node /var/lib/lampos-openclaw/node/bin/node
+COPY --from=openclaw /usr/local/include/node/node_version.h /var/lib/lampos-openclaw/node/include/node/node_version.h
+RUN mkdir -p /var/lib/lampos-openclaw/state /var/lib/lampos-cloud /var/lib/lampos-tasks \
+ && chmod 0777 /var/lib/lampos-openclaw /var/lib/lampos-openclaw/state /var/lib/lampos-cloud /var/lib/lampos-tasks
+# lamp-tasks insists on a Harness program (--harness, a regular root-owned executable nobody else can write) even with no Harness: this stub says nothing is signed in, so the
+# lamp is its own target and OpenClaw is spoken to directly (docs/tasks.md, #6407).
+RUN printf '%s\n' '#!/bin/sh' '# stand-in for Harness in the virtual lamp: nothing is installed or signed in' 'echo harness-stub' 'exit 0' > /usr/local/bin/harness \
+ && chmod 0755 /usr/local/bin/harness
 COPY lampOS/tools/virtual-lamp/entrypoint.sh /usr/local/bin/lamp-container
-COPY lampOS/tools/virtual-lamp/pair-host.mjs /opt/lampos/lampOS/tools/virtual-lamp/pair-host.mjs
+COPY lampOS/tools/virtual-lamp/pair.mjs /opt/lampos/lampOS/tools/virtual-lamp/pair.mjs
 RUN chmod 0755 /usr/local/bin/lamp-container
 USER lamp
 # HOME is the lamp's folder root and the keys store's (`lamp-sim keys set relay` writes ~/.config/lampos/voice-keys.toml: mount a folder of yours there).
-ENV LAMPOS_CONTAINER=1 HOME=/home/lamp
+ENV LAMPOS_CONTAINER=1 HOME=/home/lamp MUJOCO_GL=osmesa
 # The door (the SDK, lamp-mcp, OpenClaw) and the page. Publish them on 127.0.0.1 only: -p 127.0.0.1:7731:7731.
 EXPOSE 7731 8737
 ENTRYPOINT ["/usr/local/bin/lamp-container"]
