@@ -2,6 +2,11 @@ name: lampOS guide parity
 
 # The guide's programs (lampOS/dev) on the virtual lamp (`lm sim`), compared with the real lamp's
 # recordings kept in lampOS/tools/guide-parity/real/. No lamp, no Rust build.
+#
+# The split with the kit's own CI (lampos-dev.yml, #9430), so no test runs twice: that one runs the
+# kit's tests (lampOS/dev/python, examples and tutorials: each program does what its page says, on a
+# fake). This one runs none of them; it records what each program asks of a lamp and compares that
+# with a real lamp's recording. Its only pytest is the tool's own.
 on:
   pull_request:
     branches: [lamp-voice]
