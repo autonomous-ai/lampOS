@@ -131,3 +131,20 @@ The join consumes the detector's estimated onset; it does not verify word
 ownership, answer quality or completeness of the run manifest. The older
 play-process-to-handoff proxy and lamp monotonic turn-clock records retain their
 own time boundaries. The CLI does not pool arms, lamp IDs or unscored attempts.
+
+### Operator listening marks
+
+For authorized synthetic desk plays only, the candidate runner can call
+`kr3_word_marks.mark_play(buffer, play, end_mac_s, headphone_device)` after
+the microphone stops and before the RAM buffer is released. Run from an
+interactive terminal with NumPy, SciPy and python-sounddevice available.
+Select and verify the headphone output device before the session. Set
+`end_mac_s` from the schedule before the next possible play, within the
+25-second slice limit. The helper plays only this isolated clip and allows
+the listener to audition smaller slices in RAM. Keep the returned record by
+utterance ID; keep arm, detector result and timing journals hidden from the
+listener. Choose unknown if the word or its onset is unclear. A separate
+observer can record answer accuracy and cutoffs. On the field rig, verify
+output routing and an independently marked known-boundary sample before
+using operator marks. Importing the helper alone does not install a
+runner hook.
