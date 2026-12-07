@@ -2570,6 +2570,9 @@ struct Shared {
     /// Whether a line let out only as the conversation going on is surely
     /// someone else's ([`Engine::telling_someone_elses`], #7664).
     someone_elses: Option<Busy>,
+    /// Whether a line is an unnamed follow-up to words that asked nothing
+    /// ([`Engine::telling_unasked_follow_ups`]).
+    unasked_follow_up: Option<Busy>,
     /// With `LAMP_TASKS_NAMED_ASK=on`: whom a line's words ask by name
     /// ([`Engine::asking_by_name`]).
     named_ask: Option<NamedAsk>,
@@ -3439,7 +3442,43 @@ fn session_judged(
     for told in &judged.told {
         eprintln!("lamp-voice second: request {request}: {told}");
     }
-    judged.verdict == crate::session_person::Verdict::Theirs
+    let theirs = judged.verdict == crate::session_person::Verdict::Theirs;
+    // A session person's line is never a guest's (#8639; the Reviewer-lead's
+    // ask 2 on #8903): its mark, if admission set one, is cleared here.
+    if theirs {
+        crate::remember::guest::mark_line(request, false);
+    }
+    theirs
+}
+
+/// Whether a line admitted for a known person is a guest's (#8639,
+/// `LAMP_MEMORY_GUEST_MARKED`), the memory owner's call of 30 Nov (15:1x on
+/// #8903), "Mine, unless stranger is seen": their own face (or the face the
+/// eyes follow as them) in the looks through it, `in_view`, and a face not
+/// theirs seen speaking it, `someone_elses`
+/// ([`crate::speaking_faces::someone_elses`], the reading that takes the
+/// line from them to the room). A line no such face was seen speaking stays
+/// theirs, or the room's as today, never a guest's; an unknown face alone,
+/// their face not in the looks, is none either (the first builder's option
+/// b: an owner the eyes miss is no guest).
+///
+/// When unsure, no guest (the Reviewer-lead's P3s on #8903): `fresh`, the
+/// line admitted on a fresh match, not a name the eyes hold (`held`) or
+/// `LAMP_FACE_STICKY` keeps, as the session person's rule reads it (3);
+/// `own_still`, their own face's mouth read still by the mesh through it
+/// and never speaking ([`crate::speaking_faces::SpeakingFaces::read_still_by_mesh`]),
+/// so a guest's moving mouth never takes a line their face may have said (2);
+/// and `only_enrolled`, no one enrolled but them who could be the unmatched
+/// face ([`crate::remember::guest::only_enrolled`]), so a household member
+/// whose print fails is never a guest (1).
+fn guest_seen(
+    in_view: bool,
+    someone_elses: bool,
+    fresh: bool,
+    own_still: bool,
+    only_enrolled: bool,
+) -> bool {
+    in_view && someone_elses && fresh && own_still && only_enrolled
 }
 
 fn one_face_theirs(
@@ -5933,6 +5972,7 @@ impl Engine {
                 after_news: None,
                 untied: None,
                 someone_elses: None,
+                unasked_follow_up: None,
                 named_ask: None,
                 read_back_asked: None,
                 skill_named: None,
@@ -6517,6 +6557,11 @@ impl Engine {
                 session,
                 request,
             };
+            // A guest line (#8639, `LAMP_MEMORY_GUEST_MARKED`) is judged
+            // only at the line's end, when the eyes saw who spoke it
+            // ([`guest_seen`], the memory owner's call of 30 Nov): none at
+            // admission, and none left from an earlier line of this id.
+            crate::remember::guest::mark_line(request, false);
             if late {
                 crate::memory_scope::RequestScope::looking_later(key, scope, cache.clone())
             } else {
@@ -8365,6 +8410,18 @@ impl Engine {
     pub fn telling_the_untied(mut self, untied: Busy) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.untied = Some(untied);
+        }
+        self
+    }
+
+    /// With `LAMP_SIMPLE_CALL`: whether a line was let out only as begun
+    /// within 20 s of the lamp's words, with no "Hey Lamp", while those
+    /// words asked nothing. Such a line is offered no app's tools, so a
+    /// stray "forty five minutes" changes no plan (the First builder on
+    /// #7570, 7 Dec). Before any turn only.
+    pub fn telling_unasked_follow_ups(mut self, unasked: Busy) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.unasked_follow_up = Some(unasked);
         }
         self
     }
@@ -11720,30 +11777,48 @@ async fn spoken(
                 // face (or the face the eyes follow as them) in view and no
                 // face not theirs seen speaking it, is read and kept as
                 // theirs whatever other face is in view; no carry is needed.
+                let own_in_view = eyes.face_followed_between(carry_face, begun, finishing);
+                let someone_elses =
+                    crate::speaking_faces::someone_elses(&speakers, &person, pair.clone());
+                let matched = scope
+                    .scope()
+                    .is_some_and(|admitted| !admitted.held() && !admitted.sticky());
                 session_theirs = shared.session_person.as_ref().is_some_and(|session| {
-                    let admitted = scope.scope();
                     let looked = eyes.looked_between(begun, finishing);
                     let line = crate::session_person::Line {
                         person: Some(&person),
-                        matched: admitted
-                            .is_some_and(|admitted| !admitted.held() && !admitted.sticky()),
-                        in_view: eyes.face_followed_between(carry_face, begun, finishing),
+                        matched,
+                        in_view: own_in_view,
                         seen_saying: crate::speaking_faces::seen_saying(
                             &speakers,
                             &person,
                             pair.clone(),
                         ),
-                        someone_elses: crate::speaking_faces::someone_elses(
-                            &speakers,
-                            &person,
-                            pair.clone(),
-                        ),
+                        someone_elses,
                         others_in_view: looked
                             && !eyes.no_other_face_in_view(carry_face, begun, finishing),
                         any_face: looked && !eyes.no_other_face_in_view(None, begun, finishing),
                     };
                     session_judged(session, request, &line, (shared.clock)())
                 });
+                // #8639, "Mine, unless stranger is seen" (the memory owner,
+                // 30 Nov 15:1x on #8903): the guest's line, the room's and
+                // marked, inside their session or not.
+                if guest_seen(
+                    own_in_view,
+                    someone_elses,
+                    matched,
+                    carry_face.is_some_and(|face| eyes.read_still_by_mesh(face, begun, finishing)),
+                    crate::remember::guest::only_enrolled(&person),
+                ) {
+                    crate::remember::guest::mark_line(request, true);
+                    if crate::remember::guest::on() {
+                        eprintln!(
+                            "lamp-voice second: request {request}: a face not the known person's seen speaking it beside theirs{}",
+                            crate::remember::guest::journal(true)
+                        );
+                    }
+                }
                 let carried = !session_theirs
                     && shared.scope_seen
                     && unseen_carry(
@@ -14237,9 +14312,11 @@ async fn spoken(
         ))
         // An installed app's tools (`LAMP_APP_TOOLS`, #8406): their section,
         // on the owner's turn by the same gate, never while private, in the
-        // care hold or for a line let in only as the conversation going on;
-        // this also marks the request the tools are offered on. An app the
-        // line was told to as a phrase offers none on it (#8386).
+        // care hold or for a line let in only as the conversation going on
+        // or, with `LAMP_SIMPLE_CALL`, as an unnamed follow-up to words that
+        // asked nothing; this also marks the request the tools are offered
+        // on. An app the line was told to as a phrase offers none on it
+        // (#8386).
         .chain(crate::app_tools::notes_for(
             request,
             &text,
@@ -14253,7 +14330,11 @@ async fn spoken(
                 .conversation_alone
                 .as_ref()
                 .and_then(|note| note(request))
-                == Some(worker::CONVERSATION_ALONE),
+                == Some(worker::CONVERSATION_ALONE)
+                || shared
+                    .unasked_follow_up
+                    .as_ref()
+                    .is_some_and(|unasked| unasked(request)),
             scope
                 .as_ref()
                 .and_then(crate::memory_scope::ScopeLease::scope)

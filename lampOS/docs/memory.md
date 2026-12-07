@@ -1738,6 +1738,19 @@ is unchanged byte for byte; an older memory refuses it and the session has
 no note. With `LAMP_PRIVATE_ROOM` off, a person's note, rich or not, is
 never told to a turn in a name the eyes hold: that turn is told the room's; the lamp's own lines to its
 owner keep the owner's ("Second route context scope"; S5).
+With `"habits":true` (the voice's `LAMP_MEMORY_NOTE_HABITS`, #9425, off,
+in no product unit), a known person's own session note also holds up to 3
+of their cited nightly patterns (each seen on at least two days, at most 300
+bytes, never one naming health, money or another person, "they"/"their"
+or a capitalised name such as "Linh" included, even a place like
+"Saltmarsh": safety over recall) in its own
+`"habits"` field, and the voice tells them after the person's rules as a
+hint: used to fit answers and suggestions, never said as noticed, never an
+order. Every known person gets their own; the room and a guest none.
+Profile lines are not repeated there (already told as preferences). A
+forget of any cite takes the pattern from the next note. Absent,
+the note is unchanged byte for byte; an older memory refuses it
+([the rule](memory-days.md#request-contract)).
 With `"role":true` (the voice's `LAMP_MEMORY_ROLE`), `session_open` also
 answers the known person's role (`"role"`, a name or null); `role_set_session` and
 `role_end_session` keep and end it ([the rule](memory-days.md#request-contract)).
@@ -4441,6 +4454,22 @@ night away).
   process); a day before today, within 3 days, at most 32 person-days
   held, in memory only. Days itself gives only that person's own records
   with their own words.
+- **Any quiet window (`LAMP_NIGHTLY_ANY_QUIET=on`, #9396, a proposal
+  waiting for First's yes; off unless set):** the hours are dropped. At
+  any hour, once a day has ended, the first look where the 20 minutes'
+  quiet, the slide and the budget hold runs the pass; the budget (16
+  calls, 1 MiB, 200k tokens) is counted per local day with the same caps,
+  and weekly chapters follow the same gate. From the night thread's
+  first look the voice asks Days `nightly_pending {days_back:3}` (the
+  known persons' days with exchanges that no nightly apply has reached,
+  ids and days only, never words; `memory-days.md`) and merges it into the
+  list, so a restart or an update before the pass loses no day. With no
+  answer (Days not listening yet, at boot) it asks again at each later
+  look, until `ok:true`; an older lamp-memory answers `unknown_op`, and
+  the list is this run's, as off. The nobody-at-the-desk gate
+  (`LAMP_DESK_OWNER_HOLD`) waits on #9372: until it merges, a pass may run
+  while someone sits quietly at the desk (a marked hook in `nightly.rs`),
+  and the row before switch-on checks it. Off, byte for byte as before.
 - **What is sent:** `nightly_prepare {person, day, after_id}`; the
   prepared `input` goes to the relay's DeepSeek (thinking off, the client
   the voice's replies use) as quoted data after the prompt in
@@ -4490,7 +4519,10 @@ night away).
   batches; the call, byte and token caps and a new night; speech and the
   slide during a call; a timeout and an unread reply; one more try after a
   failure, closed empty after a second, within the caps; the switches passed
-  through; counts-only journal) and `nightly_prompt::tests`, against fixed
+  through; counts-only journal; with any quiet window: a missed night at a
+  daytime quiet window, never while someone talks or the slide is closed,
+  the per-day budget, a restart rebuilt from Days, an older memory's
+  `unknown_op`, and off unchanged) and `nightly_prompt::tests`, against fixed
   Days answers as the contract has them (the memory side is a separate
   pull request).
 
@@ -5999,6 +6031,145 @@ look that saw the face (row 5 on lamp-06c1, 20 Nov: covered faces were lost
 0.2 to 3 s, plus a margin; the memory owner's choice "B with 5s", 23 Nov).
 A new face sitting down there later is not named, and its line is the
 room's. Off, any gap within the sticky hold follows, as before.
+
+### A guest's words in the room's memory (`LAMP_MEMORY_GUEST_MARKED`, #8639)
+
+On in the product (`lamp-voice.service`); the second route reads it
+(`process::second_route_worker_environment`), with the Days memory.
+
+The memory owner's calls (asked in this session, posted on #8639):
+
+- **27 Nov 2026, 17:42:** a guest is an unknown face only: an unknown face in
+  view, with no known face seen in the last 2 minutes and no session person.
+  With nobody in view, or after a one-turn misread, the line stays the
+  owner's. A guest's words: "go to the room memory or something, like if
+  owner/enrolled user want to ask about visitor converstaion, we can tell
+  them". The private-room leak (service records told to whoever speaks):
+  "Keep as today".
+- **27 Nov 2026, 17:58:** "use guest, W1-W3 ok, expire after 30 days": the
+  model-facing lines say *guest*; a guest's kept facts expire after 30 days,
+  as their exchanges do. A guest still hears the household's room notes, as
+  today. "Forget what my guest said" is not built.
+- **27 Nov 2026, 21:06, the first builder's ruling on #8903 (c7220367618),
+  option b:** "a line is a guest's only while an unknown face is in view
+  **alongside** a known one, so the owner is there with them. An unknown
+  face alone stays the owner's." It narrows the memory owner's "unknown
+  face only" call, which the owner can widen later.
+- **30 Nov 2026, 15:1x, the memory owner's call on #8903, "Mine, unless
+  stranger is seen":** with a fresh known face and an unknown face both in
+  view, a line is the known person's unless the unknown face is seen
+  speaking it; a line the unknown face is seen speaking is the guest's, kept
+  in the room's memory marked `said_by:"guest"`, so the owner can later ask
+  "what did my guest say?". It replaces option b's mark at admission (two
+  faces in view): on the 30 Nov Mac-played row 9 of 10 guest lines were
+  marked so and then taken as the known person's, while the one line the
+  unknown face was seen speaking went to the room unmarked.
+
+**Who is a guest** (the memory owner's 30 Nov call, "Mine, unless stranger
+is seen"). A heard line admitted with the camera allowed for a known person
+(the face cache names them), their own face (or the face the eyes follow as
+them) in the eyes' looks through the line, and a face not theirs seen
+speaking it (`speaking_faces::someone_elses`, the same reading that sends
+the line to the room under `LAMP_SESSION_PERSON`): judged at the line's end
+(`second_provider::guest_seen`; `remember::guest::mark_line` holds the
+newest 16 guest lines by request id). Such a line goes to the room, marked,
+inside the known person's session or not. A line no face not theirs was
+seen speaking stays the known person's (the session person's rule may keep
+it as theirs) or the room's as today, and is never marked: two faces in
+view at admission alone mark nothing. An unknown face alone, seen speaking
+or not (an owner the eyes miss: backlight, a profile, back at the desk in
+the evening), the known person named but their face not in the looks, no
+face enrolled, nobody in view, the owner alone, and a one-turn misread are
+never guests: those lines stay as today, unmarked. When unsure, no guest
+(the Reviewer-lead's P3s on #8903): the line must be admitted on a fresh
+match, never a name the eyes hold or `LAMP_FACE_STICKY` keeps past a miss,
+as the session person's rule reads it; the known person's own mouth must be
+read still by the mesh in the line and speaking in none of its looks
+(`SpeakingFaces::read_still_by_mesh`): the product's eyes mesh the largest
+face only and a smaller face's corners hold still while it talks, so a
+larger guest's moving mouth never takes a line the known person may have
+said; and no one but them may be enrolled (`remember::guest::only_enrolled`,
+the eyes' names as last read, about once a minute): the eyes' known file
+names one person, so another enrolled person whose print fails beside them
+looks a stranger, and their line is never a guest's. So with more than one
+person enrolled, or the names not yet read, no line is marked, and with the
+product's eyes (`LAMP_EYES_SPEAKING_ALL_FACES` off) a line is marked only
+when the known person's face is the larger. The journal says `request N: a face not the known person's seen speaking it
+beside theirs, a guest: marked for the room's memory
+(LAMP_MEMORY_GUEST_MARKED)`. The marks are kept by request id alone: every
+admitted line clears its mark at admission and sets it only when judged a
+guest's, so a request id used again finds its own.
+
+**What is kept.** A guest's words are kept in the room's memory as before
+(the 30-day raw exchange, and a room kept fact), now marked: the room's
+`append_linked` and `remember` carry `"speaker":"guest"`, a row of the
+memory's `speakers` table. A person's own write never carries it. A guest's
+kept fact expires after 30 days, with the exchanges. A guest's correction
+retires only a guest's kept fact: the household's stays active, and the
+guest's words are kept beside it as the guest's (the Reviewer-lead's P2 on
+#8903). A household keep never reuses a guest's kept fact: with
+`LAMP_MEMORY_REMEMBER_ONCE`, the household's `once` keep of a guest's words,
+a correction in those very words included (`Days::restates`), is a new,
+unmarked fact beside the guest's, told as the household's and kept when the
+guest's expires (Reviewer-four's P2 on #8903, `Days::kept_already`). A
+guest's `once` keep of the household's words still finds the household's,
+which stays unmarked.
+
+**Talk notes.** They follow the room's rules, as before (the Reviewer-lead's
+ask 1 on #8903): with `LAMP_CONVERSATION_SUMMARY` on, a room conversation
+with a guest's words in it can still make a room talk note. It is told as
+the room's, not marked, and, like every talk note, not expired at 30 days
+(`Days::maintain` keeps `category='talk'`). Observation proposals about a
+person are dropped (`LAMP_MEMORY_PERSONAL_NEEDS_FACE`), as before. So a
+guest's words can still reach the household's memory through a talk note;
+only the exchanges and kept facts are marked and expire.
+
+**What is told.** A recall item a guest said says `"said_by":"a guest"`, and
+the answer's scope adds W1: "Items with said_by were said by a guest, someone
+the lamp did not know: tell them as the guest's, never as the asker's or the
+household's." Recall takes `guest` (W2: "true for only what a guest, someone
+the lamp did not know, said here."). W2's other half, "For what a guest
+said, give guest true." in recall's description, is left out: under the
+product's switches recall's description is 1,020 of a function's 1,024
+bytes, and with it 1,060, so recall would be dropped. A recall with it asks
+the room's memory alone, for whoever asks (the owner on camera, an enrolled
+user, or the owner off camera by the private room), with no talk notes,
+within the same 6 entries and 2,400 bytes. It skips the unplaced-self guard
+(#4196): "what did my guest say?" asks about the guest, never the asker. So
+an unknown asker, a guest too, can list earlier guests' lines (the
+Reviewer-lead's ask 3 on #8903); the room's exchanges were already open to
+them. A guest's kept fact is told "A guest said: …" (W3) in the session note
+and the hits, so it is never told as the household's; it is then never also
+"Someone in the room said: …". So the owner who asks "what did my guest
+say?" hears, in the model's words, something like "Your guest said the coffee
+here is lovely and asked about the weekend."
+
+**What does not change.** The private room's service records, reminders and
+app lines are as today (call 3). A guest still hears the household's room
+notes, recall and hits (call 4). "Forget what my guest said" is not built. An
+older memory that refuses the speaker keeps the line without it (journalled
+once, as `LAMP_MEMORY_ROOM_SPEAKER`'s). A refused guest's mark stops only
+the guest's marks for the run, and a refused person's id only those, each
+counted apart (`RoomSpeaker::guest_refused`, the Reviewer-lead's ask 4 on
+#8903). One that refuses `guest` on a recall is asked again without it. The
+journal's guest line (above) has no word or name. Off, nothing is marked and
+every word is as before.
+
+| Limit | Value | Where |
+|---|---|---|
+| Faces for a guest | the known person's own face in the eyes' looks through the line, fresh (not held or sticky), its mouth read still by the mesh and never speaking; a face not theirs seen speaking it; no one else enrolled | `second_provider::guest_seen` |
+| A time window for a guest | the line's own span, its start to its end; no other window | `SpeakingFaces::face_followed_between`, `speaking_faces::someone_elses` |
+| Guest lines held by request id | the newest 16 | `remember::guest::LINES_HELD` |
+| A guest's exchanges | 30 days | `--keep-days 30`, `lamp-memory.service` |
+| A guest's kept facts | 30 days, the same day as the exchanges | `Days::maintain` |
+| Recall, the guest filter included | 6 entries, 2,400 bytes | `remember::RECALL_ENTRIES`, `RECALL_BYTES` |
+
+Tests: `remember::guest::tests`, `second_provider::tests::guest_words`,
+`second_provider::tests::person_scope_seen` (the guest lines, with
+`an_unmatched_face_is_no_guest_while_another_is_enrolled_or_the_names_are_unread`,
+`a_guests_moving_mouth_marks_no_guest_unless_the_known_face_is_read_still_by_the_mesh`
+and `a_name_held_sticky_beside_a_speaking_face_marks_no_guest`), and the
+memory's `tests/guest_room.rs`.
 
 ### Live route session scope
 

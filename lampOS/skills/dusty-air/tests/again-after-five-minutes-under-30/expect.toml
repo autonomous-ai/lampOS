@@ -1,0 +1,16 @@
+# 36 ug/m3 from 10:01 to 10:15, 29 for 6 minutes (10:15:30 to 10:21:30),
+# 31 to 10:35, then 36 again: the line at 10:06 and again at 10:41, five
+# minutes into the second spell, rearmed by the minutes under 30.
+clock = "10:00"
+
+[[expect]]
+at = "360s"
+within = "30s"
+call = "say"
+args = { note = "The air at the desk has turned dusty. Say so in one short, casual sentence, with at most one practical suggestion, such as running an air purifier if there is one; no numbers, units or sensor names. You can't tell where the dust comes from." }
+
+[[expect]]
+at = "2460s"
+within = "30s"
+call = "say"
+args = { note = "The air at the desk has turned dusty. Say so in one short, casual sentence, with at most one practical suggestion, such as running an air purifier if there is one; no numbers, units or sensor names. You can't tell where the dust comes from." }

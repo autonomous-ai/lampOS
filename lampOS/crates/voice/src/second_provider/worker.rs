@@ -1256,7 +1256,9 @@ mod phonon_choice_tests {
 
 /// The voice's own side of [`own_key_stopping_on_drop`]: with the bus on
 /// (`LAMP_BUS=on`) and `LAMP_OWN_KEYS=on` in its environment, `voice-keys`
-/// is said to be stopping once the second worker was dropped.
+/// is said to be stopping once the second worker was dropped, and each time
+/// the voice goes into its wait (the privacy slide, the mute, a hand's sleep),
+/// where no second worker runs.
 pub fn own_key_dropped_from_environment() {
     let switch_on =
         std::env::var_os(crate::second_config::OWN_KEYS_ENV).is_some_and(|value| value == "on");
@@ -2521,7 +2523,8 @@ pub(crate) fn answered_here_with_weather(
 /// The air as `air/state` says it, read every five seconds while the
 /// voice runs (`LAMP_AIR_FACTS=on`): a fresh reading feeling stuffy or very
 /// stuffy keeps the count going, anything else starts it again, as the Live
-/// worker reads it.
+/// worker reads it. The reading and the lamp's health are kept for the line
+/// of how the air is now (#9608), so a request never reads the bus.
 async fn air_task(bus: lamp_bus::Bus, air: Arc<Mutex<crate::air_told::AirTold>>) {
     let mut every = tokio::time::interval(Duration::from_secs(5));
     every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -2531,12 +2534,11 @@ async fn air_task(bus: lamp_bus::Bus, air: Arc<Mutex<crate::air_told::AirTold>>)
         let now_ms = SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |since| since.as_millis() as u64);
-        let reading = bus
-            .latest(lamp_msgs::AirState::TOPIC)
-            .ok()
-            .flatten()
-            .filter(|message| now_ms.saturating_sub(message.header.at_unix_ms) < fresh_ms)
-            .and_then(|message| message.parse::<lamp_msgs::AirState>().ok());
+        let read = crate::air_told::read_now(&bus);
+        let reading = read
+            .0
+            .filter(|(_, at)| now_ms.saturating_sub(*at) < fresh_ms)
+            .map(|(reading, _)| reading);
         let stuffy = reading.is_some_and(|reading| {
             matches!(
                 reading.feel,
@@ -2549,6 +2551,7 @@ async fn air_task(bus: lamp_bus::Bus, air: Arc<Mutex<crate::air_told::AirTold>>)
                 reading.and_then(|reading| reading.co2_ppm),
                 monotonic_us(),
             );
+            air.now_read(read);
         }
     }
 }
@@ -2938,6 +2941,26 @@ fn air_noting(
         busy,
         clock,
     )
+}
+
+/// `note`, the air's once-in-three-hours note ([`air_noting`]), with the
+/// line of how the air is now after it, beside every request whatever the
+/// room (#9608): asked about the air, the model answers from the reading
+/// [`air_task`] holds, never a guess. Only the note's own part is spent
+/// when heard. `wall_ms` is the wall clock in ms.
+fn with_air_now(
+    note: crate::second_provider::TaskNote,
+    air: Arc<Mutex<crate::air_told::AirTold>>,
+    wall_ms: fn() -> u64,
+) -> crate::second_provider::TaskNote {
+    Arc::new(move |request| {
+        let once = note(request);
+        let now = air.lock().ok().map(|air| air.now_line(wall_ms()));
+        match (once, now) {
+            (Some(once), Some(now)) => Some(format!("{once} {now}")),
+            (once, now) => once.or(now),
+        }
+    })
 }
 
 /// How a known person seems, from their face (`LAMP_SECOND_SEEMS=on`,
@@ -3388,6 +3411,20 @@ pub fn serve(
         spoken_declare
     };
     let spoken_declare = without_desk_offer_in_walk(spoken_declare);
+    // The installed apps by name and what each does (`LAMP_APP_KNOWN`, the
+    // owner's ask of 30 Nov): read on a thread of its own, for speech to
+    // text's key terms and the app tools' section.
+    if crate::app_known::on()
+        && !files
+            .bus_root
+            .as_deref()
+            .is_some_and(crate::app_known::start)
+    {
+        eprintln!(
+            "lamp-voice second: there is no bus to read the installed apps on, so none is known by name ({})",
+            crate::app_known::ENVIRONMENT
+        );
+    }
     // An installed app's tools (`LAMP_APP_TOOLS`, #8406), outermost: on the
     // turn after an app's result only that app's are declared.
     let spoken_declare = match files.bus_root.as_deref().and_then(crate::app_tools::start) {
@@ -4369,6 +4406,7 @@ pub fn serve(
                 .is_ok_and(|mut room| room.at(now) == crate::room_told::Room::Busy)
         };
         let (note, heard) = air_noting(told.clone(), busy, monotonic_us);
+        let note = with_air_now(note, told.clone(), crate::privacy_bus::wall_ms);
         engine = engine.noting_the_air(note, heard);
         // The Stuffy air skill's own line said whole counts as the note
         // told (`Control::AirSaid`, #8773), as the Live worker counts it.
@@ -5753,6 +5791,12 @@ pub fn serve(
         )));
         if let Ok(mut heeding) = heeding.lock() {
             heeding.telling_another_voice(another_voice.clone());
+            // A tap on the head counts as a call, as on Live (#9641).
+            if files.head_touch
+                && let Some(root) = files.bus_root.as_deref()
+            {
+                heeding.hearing_taps(root);
+            }
         }
         // The connected services ask whose voice a line is in
         // (`crate::services::VoiceAsk`): a read in full only in the
@@ -5966,6 +6010,12 @@ pub fn serve(
                 }
             }
             engine = engine.taking_simple_calls();
+            let unasked = heeding.clone();
+            engine = engine.telling_unasked_follow_ups(Arc::new(move |request| {
+                unasked
+                    .lock()
+                    .is_ok_and(|heeding| heeding.unasked_follow_up(request))
+            }));
             // Words kept from a line never judged as the line in hand (a
             // name waiting for the line after it) are answered in a held
             // line's place only when the rule lets their own line out.
@@ -9114,9 +9164,9 @@ impl FacesHeld {
 /// to the lamp from close to it ([`crate::addressed`]): the room
 /// microphone's rise and the eyes' close faces turned to the lamp over the
 /// line's sound, judged once for each request and published on
-/// `attention/addressed`, as on the Live route. Not given: a tap on the
-/// head, so a line in a busy room that only that would let through on the
-/// Live route is held here. With `LAMP_SAME_VOICE_MODEL`, the line's voice
+/// `attention/addressed`, as on the Live route. With `--head-touch` and a
+/// bus, a tap on the head, taken from the bus as the Live worker takes it
+/// ([`Self::hearing_taps`], #9641). With `LAMP_SAME_VOICE_MODEL`, the line's voice
 /// against the conversation's, as on Live ([`Self::checking_the_voice`]).
 /// Each turn is judged as a session's first: this
 /// route keeps no session that has heard enough to be trusted.
@@ -9129,6 +9179,10 @@ pub(crate) struct Heeding {
     night: fn() -> bool,
     /// The bus, and the name's hearings on it since the last turn.
     bus: Option<(lamp_bus::Bus, lamp_bus::Subscriber)>,
+    /// With `--head-touch` and a bus ([`Self::hearing_taps`]): when the
+    /// head's taps were let go, taken from the bus while fresh and given to
+    /// the rule at the next verdict (#9641).
+    taps: Option<Arc<Mutex<Vec<u64>>>>,
     thread: Option<PathBuf>,
     /// The room microphone's rise over its quiet, by when it was sampled,
     /// with `--attention-near` or `--addressed`: the last [`LEVELS_KEPT_US`].
@@ -9169,6 +9223,10 @@ pub(crate) struct Heeding {
     /// The request last let out as the first thing said after the lamp's
     /// own news (`attention::AFTER_NEWS`), for [`AFTER_NEWS_NOTE`] (#8701).
     after_news: Option<u64>,
+    /// With `LAMP_SIMPLE_CALL`, the request last let out only as begun
+    /// within 20 s of the lamp's words ([`SIMPLE_GOING_ON`]) when the lamp's
+    /// last words asked nothing ([`Self::unasked_follow_up`]).
+    unasked: Option<u64>,
     /// The request last judged in a busy room ([`Self::judged_busy`]).
     busy: Option<u64>,
     /// The requests judged where talk not for the lamp may be, newest
@@ -10801,6 +10859,7 @@ impl Heeding {
             strict,
             night: crate::local_time::night_here,
             bus,
+            taps: None,
             thread,
             levels: None,
             levels_looks: Arc::default(),
@@ -10813,6 +10872,7 @@ impl Heeding {
             fired: None,
             alone: None,
             after_news: None,
+            unasked: None,
             busy: None,
             others_may_talk: std::collections::VecDeque::new(),
             policy: None,
@@ -13209,6 +13269,43 @@ impl Heeding {
         self.hear_levels(root, false);
     }
 
+    /// `--head-touch`: take the head's taps from the bus at `root`, as the
+    /// Live worker does ([`crate::bus_out::TapsIn`]), on a thread of its own
+    /// looking every 20 ms: a tap is taken only while fresh (2 s), and the
+    /// line it calls is judged only after it has been heard (#9641).
+    pub(crate) fn hearing_taps(&mut self, root: &Path) {
+        if self.taps.is_some() {
+            return;
+        }
+        let mut taps_in = match crate::bus_out::TapsIn::on(root) {
+            Ok(taps_in) => taps_in,
+            Err(why) => {
+                eprintln!("lamp-voice second: the head's taps cannot be taken from the bus: {why}");
+                return;
+            }
+        };
+        let taps: Arc<Mutex<Vec<u64>>> = Arc::default();
+        // Weak: the thread ends once this `Heeding` is gone.
+        let kept = Arc::downgrade(&taps);
+        let started = std::thread::Builder::new()
+            .name("second-taps".into())
+            .spawn(move || {
+                loop {
+                    std::thread::sleep(Duration::from_millis(20));
+                    let Some(taps) = kept.upgrade() else { return };
+                    // Controls' clock, this machine's monotonic one.
+                    if let Some(tapped) = taps_in.newest(lamp_ipc::monotonic_us())
+                        && let Ok(mut taps) = taps.lock()
+                    {
+                        taps.push(tapped);
+                    }
+                }
+            });
+        if started.is_ok() {
+            self.taps = Some(taps);
+        }
+    }
+
     /// Sample the room microphone's rise over its quiet from now on, on a
     /// thread of its own: the turn's task cannot, since the line is judged
     /// only after it has been heard.
@@ -14047,7 +14144,20 @@ impl Heeding {
         mut signs: Signs,
     ) -> Option<&'static str> {
         self.said_over(request, (began_us, ended_us));
+        // The head's taps taken since the last verdict (#9641): one let go
+        // by the line's start is given before it, so its window
+        // (`attention::TAPPED_BEFORE_US`) is judged from that start; one
+        // after, once the line's end is known, so only one let go in its
+        // sound calls it, as a tap on Live while the line is in hand does.
+        let tapped = self
+            .taps
+            .as_ref()
+            .and_then(|taps| taps.lock().ok().map(|mut taps| std::mem::take(&mut *taps)))
+            .unwrap_or_default();
         let attention = &mut self.attention;
+        for &at in tapped.iter().filter(|&&at| at <= began_us) {
+            attention.head_tapped(at);
+        }
         // Woken by its name, and this line began in the wait for one: told
         // before its start is judged against the window (migrate-P2).
         if let Some(woke) = crate::attention::marked_woken_by_name(request) {
@@ -14100,6 +14210,9 @@ impl Heeding {
             self.asked_one = asked_person_said(likeness, signs.turned).then_some(request);
         }
         attention.ended(request, ended_us);
+        for &at in tapped.iter().filter(|&&at| at > began_us) {
+            attention.head_tapped(at);
+        }
         if self.cut_in == Some(request) {
             attention.ended_as_cut_in(request);
         }
@@ -15004,6 +15117,22 @@ impl Heeding {
             if let Some(beside) = &self.policy_ask {
                 beside.voice(request, own);
             }
+            // An unnamed follow-up offered an app's tools only in answer to
+            // the lamp's own question (the First builder on #7570, 7 Dec
+            // 12:52): a stray "forty five minutes" must not change a plan.
+            let going_on = own == crate::attention::Verdict::Play(SIMPLE_GOING_ON);
+            self.unasked = (going_on
+                && !crate::thread::current(self.thread.as_deref(), |thread| {
+                    thread.lamp_asked(request) || thread.lamp_asked_by_its_end(request)
+                })
+                .unwrap_or_default())
+            .then_some(request);
+            if self.unasked.is_some() && crate::app_tools::on() {
+                eprintln!(
+                    "lamp-voice second: request {request}: no app's tools offered: begun within 20 s of the lamp's words, which asked nothing, with no \"Hey Lamp\" ({})",
+                    crate::app_tools::ENVIRONMENT
+                );
+            }
             verdict = Some(own);
         }
         let alone = alone && !simple;
@@ -15427,6 +15556,14 @@ impl Heeding {
     /// is surely someone else's, not the caller's (#7664).
     pub(crate) fn surely_someone_elses(&self, request: u64) -> bool {
         self.someone_elses_line == Some(request)
+    }
+
+    /// Whether `request` was let out with `LAMP_SIMPLE_CALL` only as begun
+    /// within 20 s of the lamp's words, with no "Hey Lamp", while the lamp's
+    /// newest words before it asked nothing (`thread::lamp_asked`, or by its
+    /// end): it is offered no app's tools (`app_tools::notes_for`).
+    pub(crate) fn unasked_follow_up(&self, request: u64) -> bool {
+        self.unasked == Some(request)
     }
 
     /// Whether `request` was let out only as the conversation going on,
@@ -18405,6 +18542,50 @@ mod tests {
         assert!(note(7).is_some() && note(8).is_some(), "due for both");
         heard(7);
         assert_eq!(note(9), None, "the earlier one's answer spent it");
+    }
+
+    /// #9608: beside every request, busy room or not, the line of how the
+    /// air is now follows the once-in-three-hours note, and hearing an
+    /// answer spends only that note.
+    #[test]
+    fn the_air_now_is_told_beside_every_request_after_the_note() {
+        fn clock() -> u64 {
+            monotonic_us() + 3_600_000_000
+        }
+        fn wall() -> u64 {
+            1_800_000_000_000
+        }
+        let air = Arc::new(Mutex::new(crate::air_told::AirTold::default()));
+        let (note, heard) = super::air_noting(air.clone(), |_| false, clock);
+        let note = super::with_air_now(note, air.clone(), wall);
+        let cant = note(1).unwrap();
+        assert!(cant.contains("can't feel the air"), "{cant}");
+        let mut stuffy = air.lock().unwrap();
+        stuffy.seen(true, Some(1_400), clock().saturating_sub(11 * 60_000_000));
+        let reading = lamp_msgs::AirState {
+            pm1_0: Some(3.0),
+            pm2_5: Some(4.0),
+            pm4_0: Some(4.0),
+            pm10: Some(5.0),
+            humidity: Some(40.0),
+            temperature: Some(36.0),
+            co2_ppm: Some(1_400),
+            feel: lamp_msgs::AirFeel::Stuffy,
+        };
+        stuffy.now_read((Some((reading, wall() - 5_000)), None));
+        drop(stuffy);
+        let both = note(2).unwrap();
+        assert!(
+            both.contains("stuffy for about 11 minutes")
+                && both.ends_with("is a bit stuffy now. If asked how the air is, say so in one short, casual sentence, with no numbers, units or sensor names.)"),
+            "{both}"
+        );
+        heard(2);
+        let after = note(3).unwrap();
+        assert!(
+            !after.contains("minutes") && after.contains("a bit stuffy now"),
+            "{after}"
+        );
     }
 
     /// #6543 (`LAMP_SECOND_DOING`): what the person was last seen doing is

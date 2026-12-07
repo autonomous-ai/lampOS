@@ -55,6 +55,11 @@ pub trait Lamp {
     fn clear_mute(&mut self) -> Result<(), String>;
     /// `lamp/health`'s level and message.
     fn health(&mut self) -> Result<Value, String>;
+    /// The air sensor's newest reading in V1's environment snapshot shape
+    /// (`environment.status`, #9608; [`crate::air::status`]).
+    fn air(&mut self) -> Result<Value, String> {
+        Err(not_here("environment.status"))
+    }
     /// The person's own light as the ring shows it (`light/state`).
     fn light(&mut self) -> Result<Light, String>;
     /// Asks for the person's light (`light/command`), after giving back a
@@ -450,7 +455,7 @@ const ALWAYS: Switch = |_| true;
 
 /// Every kind the app may ask that this lamp can answer, with its switch,
 /// in the order `system.info`'s `can` lists them (#2864).
-pub const KINDS: [(&str, Switch); 94] = [
+pub const KINDS: [(&str, Switch); 95] = [
     ("system.info", ALWAYS),
     ("system.version", ALWAYS),
     ("system.network", ALWAYS),
@@ -458,6 +463,7 @@ pub const KINDS: [(&str, Switch); 94] = [
     ("volume.set", ALWAYS),
     ("mic.get", ALWAYS),
     ("lamp.health", ALWAYS),
+    ("environment.status", ALWAYS),
     ("led.resting.get", ALWAYS),
     ("led.resting.set", ALWAYS),
     ("led.resting.preview", ALWAYS),
@@ -777,6 +783,8 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             }
             Some(health)
         }),
+        // The app's air readout (#9608): V1's snapshot, from `air/state`.
+        "environment.status" => lamp.air().map(Some),
         // The app's Light row (Fourth on #1396, the first builder's 10:2x on
         // #705): the person's own light, in V1's shape (`crate::light`).
         "led.resting.get" => lamp.light().map(|shown| Some(light::snapshot(&shown))),
@@ -2205,6 +2213,12 @@ pub mod tests {
             answer(&mut lamp, "lamp.health", &Value::Null).unwrap(),
             Some(json!({"level": "ok", "message": ""}))
         );
+        // A part that has no air of its own says so; the real lamp's is
+        // `lamp::tests`' (#9608).
+        assert_eq!(
+            answer(&mut lamp, "environment.status", &Value::Null),
+            Err(not_here("environment.status"))
+        );
     }
 
     /// The app's Light row (the first builder's 10:2x on #705): V1's
@@ -2907,6 +2921,7 @@ pub mod tests {
             "volume.set",
             "mic.get",
             "lamp.health",
+            "environment.status",
             "led.resting.get",
             "led.resting.set",
             "led.resting.preview",

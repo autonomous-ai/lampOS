@@ -1,0 +1,13 @@
+$ lamp-vision-eval score part1 part2   (scorer at 901a20470b)
+1796182448905: day 1, 1 people, 3449 looks, 4.0 min
+1796185890849: day 1, 1 people, 734 looks, 3.5 min
+
+| Row | Measured | Bar | Met |
+|---|---|---|---|
+| Wrong name | 0 events, 0 s | 0 events (hard gate) | yes |
+| Owner held, facing | 100.0 % (117 of 117 s) | ≥ 97 % | yes |
+| Owner held, turned or covered | 100.0 % (164 of 164 s) | ≥ 85 % | yes |
+| Time to name, p95 | no arrival timed; not timed: 2 named as they sat, 1 enrolments | ≤ 3 s | – |
+| Flicker | 0.00 per 10 min (0 in 6.4 min) | ≤ 1 per 10 min | yes |
+| Seat swap, slowest | no swap | ≤ 5 s, every swap | – |
+| Next day | no day-2 session | ≥ 90 % | – |

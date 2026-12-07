@@ -234,7 +234,7 @@ owner: "everything is a skill"). Install puts every product skill in
 and every core skill is a product skill (the owner: core skills are always
 installed, installable ones as apps; `tests/install.rs` holds the two
 equal, Laugh glance parked out of both): thirty-one folders are installed,
-twenty-six enabled (Bedtime and Morning since #5753; Comfort break is off by its own file, the four of `PRODUCT_SKILLS_OFF` by install), one of them hidden unless `LAMP_UNPLUG=on`, which the product sets (#5747). Welcome back, Reminders, Task news, Onboarding, Stretch
+twenty-seven enabled (Bedtime and Morning since #5753, Dusty air since #9608; Comfort break is off by its own file, the five of `PRODUCT_SKILLS_OFF` by install), one of them hidden unless `LAMP_UNPLUG=on`, which the product sets (#5747). Welcome back, Reminders, Task news, Onboarding, Stretch
 break, Stuffy air, Dance and Not feeling well keep their enabled defaults.
 Night sleep (#940) is on: when the lamp sleeps at night, moved out of
 Expression ([alive.md](alive.md#night-sleep-is-a-skill)), with Expression's
@@ -262,13 +262,14 @@ Light show (#1679), a show of slow-changing colours a person asks for,
 comes with the product since #5745, its `light_show` reached through
 `use_skill`. Light scenes and Point the light (#1679) come with the
 product since #5744, asked for by a person only and reached through
-`use_skill` too. Four core skills waiting for their lamp checks are
-installed disabled (`install::PRODUCT_SKILLS_OFF`, each with why): Light out
-when you leave (#1677, [presence.md](presence.md), which must never take the
-light of someone reading face down),
-Smoky air and Dusty air
-(#1684), until they are measured for false alarms on real traces, and
-Feelings (#3691), which needs Mood on (`LAMP_MOOD=on`, trial-only). Install
+`use_skill` too. Five core skills are installed disabled
+(`install::PRODUCT_SKILLS_OFF`, each with why): Light out when you leave
+(#1677, [presence.md](presence.md), which must never take the light of
+someone reading face down), Smoky air (#1684), until it is measured for
+false alarms on real traces, Feelings (#3691), which needs Mood on
+(`LAMP_MOOD=on`, trial-only), and Room temperature and Room humidity
+(#9608), since the air sensor sits in the lamp's warm base and reads its
+heat ([air.md](air.md)). Dusty air is on since #9608, with V1's numbers. Install
 and a round's bundle write `enabled = false` (`install::OFF_LINE`) above
 each one's own `skill.toml`, so the folder in `lampOS/skills/`, and a lamp
 run from it, keeps its own default and its cases; each adds no trigger and

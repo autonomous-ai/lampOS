@@ -70,6 +70,10 @@ pub use play_allow::*;
 /// An installed app's help (`apps/help`, #7415): its bounds and tidying.
 pub mod app_help;
 pub use app_help::{AppHelps, AppsHelp, app_help_topics};
+/// Every installed app's name, title and summary (`apps/installed`, the
+/// owner's ask of 30 Nov).
+pub mod app_installed;
+pub use app_installed::{InstalledApp, InstalledApps, app_installed_topics};
 mod body_sound;
 /// What Lamp Doctor's app is told of a turn and may send out (#8726).
 pub mod doctor;
@@ -2883,6 +2887,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(app_tool_topics())
         .chain(app_fact::app_fact_topics())
         .chain(app_help_topics())
+        .chain(app_installed_topics())
         .chain(chat_topics())
         .chain(presence_topics())
         .chain(heat_topics())

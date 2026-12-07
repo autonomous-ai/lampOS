@@ -3707,6 +3707,17 @@ fn fault(tool: &Tool) -> String {
 mod tests {
     use super::*;
 
+    /// Unset, `LAMP_REFUSED_KEEP_KEEPS_EXCHANGE` is off; the product unit
+    /// turns it on with the memory stack (#9390).
+    #[test]
+    fn refused_keep_keeps_exchange_unset_is_off() {
+        assert!(
+            std::env::var_os(REFUSED_KEEP_ENVIRONMENT).is_none(),
+            "the test run sets LAMP_REFUSED_KEEP_KEEPS_EXCHANGE"
+        );
+        assert!(!refused_keep_keeps_exchange());
+    }
+
     #[test]
     fn scoped_dispatch_rejects_wrong_request_and_revoked_scope_before_routing() {
         let owner = crate::memory_scope::RequestScope::new(

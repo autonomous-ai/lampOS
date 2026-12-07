@@ -1377,6 +1377,13 @@ impl Shared {
         crate::app_triggers::helps_of(&apps_dir)
     }
 
+    /// Every installed app, started or not, with its title and summary
+    /// ([`crate::app_triggers::installed_of`], `apps/installed`).
+    pub fn installed_apps(&self) -> lamp_msgs::app_installed::InstalledApps {
+        let apps_dir = self.apps_dir.lock().expect("apps_dir").clone();
+        crate::app_triggers::installed_of(&apps_dir)
+    }
+
     /// The voice holds a line that says `trigger` of app `app`
     /// (`apps/trigger`): offered to the app's sockets, as `app.trigger`, only
     /// when apps are on, the app is running and the manifest's triggers

@@ -10,8 +10,12 @@
 //! Every installed app's `help`, started or not, is told on `apps/help`
 //! (every 5 s; [`helps_of`]), so the voice's read-only `app_help` can say
 //! how an app is used before it runs. Nothing is offered to an app for it.
+//! Every installed app's name, title and one-line summary are told on
+//! `apps/installed` beside it ([`installed_of`]), so the voice can listen
+//! for the titles and say what each app does (`LAMP_APP_KNOWN`).
 //! Everything here is behind `LAMP_STORE_APPS` like the app socket.
 use crate::server::Shared;
+use lamp_msgs::app_installed::{InstalledApp, InstalledApps};
 use lamp_msgs::{AppHelps, AppTook, AppTrigger, AppTriggers, AppsHelp, AppsTriggers};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -88,6 +92,43 @@ pub fn helps_of(apps: &Path) -> AppHelps {
     list
 }
 
+/// Every installed app under `apps`, started or not: its name, its title
+/// tidied, and its summary from its English help
+/// (`lamp_msgs::app_installed::summary_of`). An app whose title the voice's
+/// topic would not take is left out, and so is every app past
+/// [`InstalledApps::MAX_APPS`]; help the lamp would not take gives no
+/// summary, and the app is still listed.
+pub fn installed_of(apps: &Path) -> InstalledApps {
+    let mut list = InstalledApps { apps: Vec::new() };
+    for name in crate::app_yes::installed_names(apps) {
+        if list.apps.len() >= InstalledApps::MAX_APPS {
+            break;
+        }
+        let Some(manifest) = crate::app_yes::installed(apps, &name) else {
+            continue;
+        };
+        let Some(title) = lamp_msgs::app_help::tidy(&manifest.title) else {
+            continue;
+        };
+        let summary = lamp_msgs::app_help::help_ok(&manifest.help)
+            .ok()
+            .and_then(|()| manifest.help.get(lamp_msgs::app_help::ENGLISH))
+            .and_then(|help| lamp_msgs::app_installed::summary_of(help));
+        let app = InstalledApp {
+            app: name,
+            title,
+            summary,
+        };
+        let one = InstalledApps {
+            apps: vec![app.clone()],
+        };
+        if one.check().is_ok() {
+            list.apps.push(app);
+        }
+    }
+    list
+}
+
 /// Starts the bus side: the list said as it changes and now and then, the
 /// voice's `apps/trigger` offered to the app, and a turn taken told on
 /// `apps/took`. Each part that can't start is said and the rest goes on.
@@ -149,6 +190,33 @@ pub fn start(bus: &lamp_bus::Bus, shared: Arc<Shared>) {
             }
         }
         Err(error) => eprintln!("lamp-control: no app help is told: {error}"),
+    }
+    match bus.publisher_declared(
+        InstalledApps::TOPIC,
+        &InstalledApps::declaration(),
+        "control",
+    ) {
+        Ok(mut publisher) => {
+            let shared = shared.clone();
+            let spawned = std::thread::Builder::new()
+                .name("apps-installed".into())
+                .spawn(move || {
+                    loop {
+                        // Read from the installed manifests every time: an
+                        // app installed or removed is told within 5 s.
+                        let list = shared.installed_apps();
+                        if let Err(error) = publisher.publish_json(lamp_ipc::monotonic_us(), &list)
+                        {
+                            eprintln!("lamp-control: the installed apps were not told: {error}");
+                        }
+                        std::thread::sleep(SAY_EVERY);
+                    }
+                });
+            if let Err(error) = spawned {
+                eprintln!("lamp-control: no installed apps are told: {error}");
+            }
+        }
+        Err(error) => eprintln!("lamp-control: no installed apps are told: {error}"),
     }
     match bus.publisher_declared(AppTook::TOPIC, &AppTook::declaration(), "control") {
         Ok(publisher) => {
@@ -230,6 +298,35 @@ mod tests {
             manifest["help"] = help;
         }
         std::fs::write(dir.join("lamp-skill.json"), manifest.to_string()).unwrap();
+    }
+
+    /// The owner's ask of 30 Nov: every installed app is told with its
+    /// title and its English help's first sentence as its summary; an app
+    /// with no help, or help the lamp would not take, is told with none.
+    #[test]
+    fn every_installed_app_is_told_with_its_title_and_summary() {
+        let apps =
+            std::env::temp_dir().join(format!("lampos-apps-installed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&apps);
+        install(
+            &apps,
+            "gym-coach",
+            json!({"en": "Counts your squats and coaches your form.\nSay stop workout to end."}),
+        );
+        install(&apps, "no-help", serde_json::Value::Null);
+        install(&apps, "quoted", json!({"en": "Say \"stop\""}));
+        let told = installed_of(&apps);
+        assert!(told.check().is_ok());
+        let names: Vec<&str> = told.apps.iter().map(|app| app.app.as_str()).collect();
+        assert_eq!(names, ["gym-coach", "no-help", "quoted"]);
+        assert_eq!(told.apps[0].title, "T");
+        assert_eq!(
+            told.apps[0].summary.as_deref(),
+            Some("Counts your squats and coaches your form.")
+        );
+        assert_eq!(told.apps[1].summary, None);
+        assert_eq!(told.apps[2].summary, None);
+        let _ = std::fs::remove_dir_all(&apps);
     }
 
     /// #7415: every installed app's help is told, started or not, tidied;

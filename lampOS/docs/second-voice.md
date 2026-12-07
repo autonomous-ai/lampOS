@@ -357,7 +357,16 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   The journal says how many when the count changes (`lamp-voice second:
   speech to text listens for N names the lamp knows`), never the names.
   The lamp's zone is not one of them: `Asia/Ho_Chi_Minh` is Hanoi's too,
-  so a place goes in `LAMP_SECOND_KEY_TERMS`. A keep-alive
+  so a place goes in `LAMP_SECOND_KEY_TERMS`.
+
+  **With `LAMP_APP_KNOWN=on`** (the owner's ask of 30 Nov), the installed
+  apps' titles, started or not, come last, as lamp-control tells them on
+  `apps/installed` (read every 5 s on a thread of the worker's own,
+  `app_known`): a "(beta)"-style suffix in brackets cut, Latin script
+  only, each a plain term once, within the same 49
+  (`key_terms::app_terms`). On lamp-9adf on 30 Nov "let's do squats with
+  Gym Coach" came back "Let's do plus with 10 codes.". The journal says
+  how many apps are known when the count changes, never a title. A keep-alive
   every 5 s. Only final segments are kept. At the end of the line, when
   the words are already settled (final segments cover all the audio sent,
   and no interim words or `SpeechStarted` came after them), they are the
@@ -8362,7 +8371,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   look-for-things holds each look's pose that long) and before the person's next words; any
   other push changes nothing here.
 - **Live route only, so not on this route:**
-  the head tap for whom it answers, sight and camera facts, and
+  sight and camera facts, and
   `LAMP_MEMORY_RULES`, which reaches Gemini's worker only (`process.rs`).
 - **The air (`LAMP_AIR_FACTS=on`, #1712's map item 6):** as on the Live
   route (`crate::air_told`), `air/state` is read every 5 s on the bus
@@ -8379,7 +8388,13 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   after a later one was given it still spends it. A written turn, the
   lamp's own, never is. The journal, at that first audio: `request N is told the air is stuffy`. Its room
   is the one this route keeps (`room/state`); the room's quiet or busy is
-  in each turn's system message with `LAMP_ROOM_FACTS`, as before.
+  in each turn's system message with `LAMP_ROOM_FACTS`, as before. Since
+  #9608 every spoken request is also told, in one line, how the air is now
+  in V1's bands (`AirTold::now_line`, `worker::with_air_now`, beside the
+  once note): stuffy (CO2 over 1,000 ppm), dusty (PM2.5 over 35 µg/m³) or
+  fine, with no numbers; "can't feel the air right now" when no reading is
+  fresher than 15 s; "this lamp has no air sensor" when `lamp/health`'s air
+  item says not fitted. Temperature and humidity are left out.
 - **How a known person seems (`LAMP_SECOND_SEEMS=on`, #1671):** off, and
   stays off until the reads' measure passes (#2733's labelled session).
   With `LAMP_BUS=on`, `humans/seems` is read every second
@@ -9884,10 +9899,18 @@ Reported by the builders:
   lamp-4ace it heard the lamp's own reply at 0.990 (#7994). The hearings are read as `LAMP_NAME_WORDLESS_BAR`'s are
   (`second_provider::wordless_call`), on, switch or not, whenever the
   worker has a bus. Tests in `second_provider/tests/short_sound_name.rs`.
-- **The rule for whom it answers, without one sign:** a tap on the head is
-  not given to it, so a line in a busy room that only that would let
-  through on the Live route is held here. Like the Live route, it does not
-  wait for the Policy's attention decision, which holds only actions.
+- **The rule for whom it answers, and the head's taps:** with
+  `--head-touch` (`LAMP_HEAD_TOUCH=on`) and a bus, a tap on the head is
+  given to it as on the Live route (#9641): a thread takes Controls' head
+  taps from `controls/touch` every 20 ms (`bus_out::TapsIn`, fresh for
+  2 s, none that stopped the lamp's speech), and each verdict is given the
+  taps taken since the last (`Heeding::hearing_taps`). A tap let go within
+  2 s before a line began (`attention::TAPPED_BEFORE_US`), or during its
+  sound, calls it, with `LAMP_SIMPLE_CALL` too. A short press of the
+  primary button (Controls' button `Tap`, under 2 s) is such a tap on both
+  routes (`bus_out::is_tap`, #9641); its 2 s and 5 s holds are not. Like
+  the Live route, it does not wait for the Policy's attention decision,
+  which holds only actions.
 - **Said from close (`LAMP_ADDRESSED=on`, the worker's `--addressed`)** is
   judged on this route as on the Live route ([attention.md](attention.md#said-to-the-lamp-from-close-to-it-753)):
   the room microphone's rise over its quiet (`room/sound`) and the eyes'

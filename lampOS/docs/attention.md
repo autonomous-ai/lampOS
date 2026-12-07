@@ -996,6 +996,15 @@ A short sound is the exception: the check for short sounds (#800) judges it
 first, so a cough after a tap is not taken for a question.
 A tap read more than 2 s after its release, or the same tap again, counts for
 nothing. Later requests are judged as before.
+A short press of the primary button is a tap too (#9641, the lead): Controls'
+button `Tap` on `controls/touch`, let go under 2 s (`bus_out::is_tap`). It
+stops the lamp's speech by its own Stop, so a press whose hand came while the
+lamp was speaking is no call, as a head tap is not; pressed while it is quiet,
+the next line within 2 s of its release is let in with no "Hey Lamp", under
+`LAMP_SIMPLE_CALL` too. A press on a sleeping lamp wakes it (#9036) and is a
+call as a head tap there is. Its holds (the sleep from 2 s, the shutdown from
+5 s) are `Hold`s and never calls; a double press is two taps. It gets no
+"hm?" and no listening face: those follow the head's tap only.
 
 **So does the lamp's name said alone** (#829, the first builder at 16:32).
 On lamp-4ace the owner said "Lamp," and paused. Its call's wait ran out

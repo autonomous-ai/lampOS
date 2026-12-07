@@ -26,13 +26,15 @@
 //!
 //! A render that fails (the link down) is tried again after
 //! [`crate::say::tts_cache::WARM_EVERY`], then twice as long each time, up
-//! to [`crate::say::tts_cache::WARM_EVERY_MOST`]. The folder never holds
+//! to [`crate::say::tts_cache::WARM_EVERY_MOST`]; while Phonon on the lamp
+//! is not up yet, after [`crate::say::tts_cache::NOT_UP_EVERY`], as the
+//! speech cache's warming asks it. The folder never holds
 //! more than [`MOST_BYTES`]: past it nothing more is rendered, and the
 //! journal says so once.
 use crate::language::{Language, ring_words};
 use crate::say::{
     SOUND_RATE,
-    tts_cache::{MOST_FRAMES, TtsCache, WARM_EVERY, WARM_EVERY_MOST},
+    tts_cache::{Keep, MOST_FRAMES, TtsCache, WarmAgain},
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -43,7 +45,7 @@ use std::{
     os::unix::fs::{DirBuilderExt, PermissionsExt},
     path::{Path, PathBuf},
     sync::mpsc,
-    time::{Duration, Instant},
+    time::Instant,
 };
 
 /// Where the clips are kept: the voice's own state (root's, 0700), inside
@@ -322,7 +324,9 @@ pub struct Renderer {
     cache: TtsCache,
     most_bytes: u64,
     retry_at: Option<Instant>,
-    every: Duration,
+    /// The backoff after a failed render: the speech cache's warming's,
+    /// in seconds while Phonon is not up yet ([`WarmAgain`]).
+    again: WarmAgain,
     full_told: bool,
 }
 
@@ -335,7 +339,7 @@ impl Renderer {
             cache,
             most_bytes: MOST_BYTES,
             retry_at: None,
-            every: WARM_EVERY,
+            again: WarmAgain::default(),
             full_told: false,
         }
     }
@@ -372,7 +376,21 @@ impl Renderer {
                 break;
             }
             match self.cache.render_once_to_keep(&words) {
-                Ok((_, false)) => {
+                Ok((_, Keep::NotUpYet)) => {
+                    // Phonon not up yet, its first seconds after a restart
+                    // (Seventh's P3 on #8768's pull request): not kept, and
+                    // asked again in seconds, as the speech cache's warming
+                    // asks, not after the minute and doubling.
+                    pass.failed = true;
+                    let wait = self.again.not_up();
+                    eprintln!(
+                        "lamp-voice schedule-consumer: reminder clips not rendered while Phonon on the lamp is not up yet, not kept: tried again in {} s (LAMP_OFFLINE_RINGS)",
+                        wait.as_secs()
+                    );
+                    self.retry_at = Some(now + wait);
+                    return pass;
+                }
+                Ok((_, Keep::NotTheirs)) => {
                     // Said in the lamp's own voice in place of the voice in
                     // front of it, the person's Gemini voice (#8762's review)
                     // or Phonon on the lamp (the Reviewer-lead's P3 2 on
@@ -381,15 +399,15 @@ impl Renderer {
                     // life; the voice in front is asked again after the
                     // backoff.
                     pass.failed = true;
+                    let wait = self.again.failed();
                     eprintln!(
                         "lamp-voice schedule-consumer: reminder clips not rendered in the voice the person chose, not kept: tried again in {} s (LAMP_OFFLINE_RINGS)",
-                        self.every.as_secs()
+                        wait.as_secs()
                     );
-                    self.retry_at = Some(now + self.every);
-                    self.every = (self.every * 2).min(WARM_EVERY_MOST);
+                    self.retry_at = Some(now + wait);
                     return pass;
                 }
-                Ok((samples, true))
+                Ok((samples, Keep::Yes))
                     if !samples.is_empty() && samples.len() <= MOST_FRAMES as usize =>
                 {
                     match self
@@ -407,7 +425,7 @@ impl Renderer {
                         }
                     }
                 }
-                Ok((_, true)) => {
+                Ok((_, Keep::Yes)) => {
                     // Too long for a clip: it rings with the generic line.
                     eprintln!(
                         "lamp-voice schedule-consumer: reminder id {id}'s offline clip rendered past {} s: not kept, it rings with the generic line",
@@ -416,18 +434,18 @@ impl Renderer {
                 }
                 Err(why) => {
                     pass.failed = true;
+                    let wait = self.again.failed();
                     eprintln!(
                         "lamp-voice schedule-consumer: reminder clips not rendered ({why}): tried again in {} s (LAMP_OFFLINE_RINGS)",
-                        self.every.as_secs()
+                        wait.as_secs()
                     );
-                    self.retry_at = Some(now + self.every);
-                    self.every = (self.every * 2).min(WARM_EVERY_MOST);
+                    self.retry_at = Some(now + wait);
                     return pass;
                 }
             }
         }
         if pass.rendered > 0 {
-            self.every = WARM_EVERY;
+            self.again = WarmAgain::default();
             self.retry_at = None;
         }
         if pass.full && !self.full_told {
@@ -556,7 +574,7 @@ pub fn remove_old_dir_at_start() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::say::tts_cache::Render;
+    use crate::say::tts_cache::{NOT_UP_EVERY, Render, WARM_EVERY};
     use std::sync::{
         Arc,
         atomic::{AtomicUsize, Ordering},
@@ -776,6 +794,52 @@ mod tests {
             clips.own(STORE, 4, &said, &voice),
             Some(vec![said.len() as i16; 2_400]),
             "Phonon's, once it answers"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Seventh's P3 on #8768's pull request: a reminder clip pass while
+    /// Phonon is not up yet (its first seconds after a restart) waited the
+    /// clips' minute and doubled, though the speech cache's warming asks
+    /// again in seconds. A pass that finds Phonon not up asks again after
+    /// [`NOT_UP_EVERY`], and keeps Phonon's clip once it serves.
+    #[test]
+    fn a_clip_pass_while_phonon_is_not_up_asks_again_in_seconds() {
+        let dir = scratch("phonon-not-up");
+        let clips = Clips::new(&dir);
+        let up = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let serving = Arc::clone(&up);
+        let phonon: Render = Box::new(move |text: &str| {
+            if !serving.load(Ordering::SeqCst) {
+                return Err(crate::say::tts_cache::NOT_UP.into());
+            }
+            Ok(vec![text.len() as i16; 2_400])
+        });
+        let (lamps, _, _) = service("Rachel", 1_200);
+        let cache = TtsCache::new(
+            std::env::temp_dir().join("lamp-ring-clips-unused-cache"),
+            "phonon:Freya",
+            "phonon-31m-en",
+            "en",
+            phonon,
+        )
+        .giving_way_to(lamps, Box::new(|| false), "Phonon on the lamp");
+        let voice = cache.identity().to_owned();
+        let mut renderer = Renderer::new(clips.clone(), cache);
+        let start = Instant::now();
+        let walk = wanted(STORE, &[(4, "Take your pills.")], &[]);
+        let said = words(None, "Take your pills.");
+        let pass = renderer.pass(&walk, start);
+        assert!(pass.failed && pass.rendered == 0, "{pass:?}");
+        up.store(true, Ordering::SeqCst);
+        assert_eq!(
+            renderer.pass(&walk, start + NOT_UP_EVERY).rendered,
+            1,
+            "asked again in seconds"
+        );
+        assert_eq!(
+            clips.own(STORE, 4, &said, &voice),
+            Some(vec![said.len() as i16; 2_400])
         );
         let _ = fs::remove_dir_all(&dir);
     }

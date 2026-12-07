@@ -125,6 +125,10 @@ thread_local! {
     /// once: a failed store or a refusal, for the held correction's run.
     static REMEMBER_TOLD: std::cell::RefCell<Option<Value>> =
         const { std::cell::RefCell::new(None) };
+    /// The one face whose mouth the next [`lines_known`] on this thread
+    /// reads by its corners (`from: corners`), once: the product's eyes
+    /// mesh the largest face only. Every other face's is read by the mesh.
+    static CORNERS: std::cell::Cell<Option<&'static str>> = const { std::cell::Cell::new(None) };
 }
 
 /// One test at a time that reads a one-face keep's mark: the marks
@@ -166,16 +170,18 @@ fn feed(
     boot: &'static str,
     done: Arc<AtomicBool>,
 ) -> std::thread::JoinHandle<()> {
-    feed_faces(eyes, vec![("f1", f1_speaks)], &[], boot, done)
+    feed_faces(eyes, vec![("f1", f1_speaks)], &[], None, boot, done)
 }
 
 /// [`feed`] with `in_view` the faces in each look, by passing id, each
 /// speaking it or silent; none, looks with no face in them. With `mouths`,
 /// each look reads every face's mouth by the next of them in turn instead.
+/// Each mouth is read by the mesh, but `corners`'s by its corners.
 fn feed_faces(
     eyes: Arc<SpeakingFaces>,
     in_view: Vec<(&'static str, bool)>,
     mouths: &'static [lamp_msgs::SpeakingState],
+    corners: Option<&'static str>,
     boot: &'static str,
     done: Arc<AtomicBool>,
 ) -> std::thread::JoinHandle<()> {
@@ -204,7 +210,11 @@ fn feed_faces(
                                 lamp_msgs::SpeakingState::No
                             }),
                             score: 0.9,
-                            from: None,
+                            from: Some(if corners == Some(id) {
+                                lamp_msgs::SpeakingFrom::Corners
+                            } else {
+                                lamp_msgs::SpeakingFrom::Mesh
+                            }),
                         }),
                         follows: None,
                     })
@@ -793,6 +803,7 @@ async fn lines_known(
         (None, Some(_)) => 9_240_000 + 10 * CUT_BASE.fetch_add(1, Ordering::Relaxed),
         (None, None) => REQUEST_BASE.with(|base| base.replace(0)),
     };
+    let corners = CORNERS.with(std::cell::Cell::take);
     let murmured = MURMUR_MOUTHS
         .with(std::cell::Cell::take)
         .unwrap_or(S4_OPENING_MOUTHS);
@@ -827,7 +838,7 @@ async fn lines_known(
         } else {
             mouths
         };
-        let feeder = feed_faces(eyes.clone(), in_view, mouths, boot, done.clone());
+        let feeder = feed_faces(eyes.clone(), in_view, mouths, corners, boot, done.clone());
         engine.submit(start(request));
         engine.submit(audio(request, 1));
         tokio::time::sleep(Duration::from_millis(40)).await;
@@ -9886,4 +9897,280 @@ async fn a_held_correction_run_on_a_later_yes_replaces_the_old_fact_in_the_store
     );
     drop(days);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// `LAMP_MEMORY_GUEST_MARKED` (#8639) for this thread; put back, the marks
+/// forgotten, when dropped (a red assertion included).
+struct GuestSwitch;
+
+impl GuestSwitch {
+    fn set(on: bool) -> Self {
+        crate::remember::guest::set_on_for_test(Some(on));
+        Self
+    }
+}
+
+impl Drop for GuestSwitch {
+    fn drop(&mut self) {
+        crate::remember::guest::set_on_for_test(None);
+    }
+}
+
+/// The memory owner's call of 30 Nov (15:1x on #8903), "Mine, unless
+/// stranger is seen": the known person's face and an unknown face in view,
+/// the unknown face seen speaking the line. It is the guest's: the room's,
+/// marked a guest's for the room's memory, never the known person's, inside
+/// their session or not. The known person's line before it stays theirs,
+/// unmarked.
+#[tokio::test]
+async fn an_unknown_face_seen_speaking_beside_the_known_one_is_the_guests_marked_for_the_room() {
+    let a = crate::remember::person_id("A");
+    for session in [true, false] {
+        let _guest = GuestSwitch::set(true);
+        crate::remember::guest::set_names_for_test(&["A"]);
+        let got = session_lines(
+            &format!("guest-seen-{session}"),
+            session,
+            vec![
+                said("I like green tea.", vec![("f1", false)]),
+                said(
+                    "My dog is called Biscuit.",
+                    vec![("f1", false), ("f2", true)],
+                ),
+            ],
+            a_matched,
+            known_unchanged,
+            session_answers(2),
+        )
+        .await;
+        assert_eq!(
+            whose_lines(&got, &["I like green tea.", "My dog is called Biscuit."]),
+            [Some(a.clone()), None],
+            "session {session}"
+        );
+        assert!(
+            !crate::remember::guest::line(1),
+            "the known person's own line, unmarked: session {session}"
+        );
+        assert!(
+            crate::remember::guest::line(2),
+            "the unknown face seen saying it: a guest's, session {session}"
+        );
+    }
+}
+
+/// "Mine, unless stranger is seen": the known person's face and an unknown
+/// face in view, no face seen speaking the line. It is the known person's
+/// inside their session (the session person's rule), the room's outside it
+/// as today, and a guest's either way never: no mark, not even one left by
+/// an earlier line of the same request id.
+#[tokio::test]
+async fn a_line_no_face_was_seen_speaking_beside_the_known_one_carries_no_guest_mark() {
+    let a = crate::remember::person_id("A");
+    for (session, want) in [(true, Some(a.clone())), (false, None)] {
+        let _guest = GuestSwitch::set(true);
+        crate::remember::guest::mark_line(2, true);
+        let got = session_lines(
+            &format!("guest-unseen-{session}"),
+            session,
+            vec![
+                said("I like green tea.", vec![("f1", false)]),
+                said(
+                    "My sister is called Lan.",
+                    vec![("f1", false), ("f2", false)],
+                ),
+            ],
+            a_matched,
+            known_unchanged,
+            session_answers(2),
+        )
+        .await;
+        assert_eq!(
+            whose_lines(&got, &["I like green tea.", "My sister is called Lan."]),
+            [Some(a.clone()), want],
+            "session {session}"
+        );
+        assert!(
+            !crate::remember::guest::line(2),
+            "no face not theirs seen saying it: no guest mark, session {session}"
+        );
+    }
+}
+
+/// An unknown face seen speaking with no known face in view beside it (the
+/// known person's face gone from the looks, or never there): the room's,
+/// unmarked, as the first builder's option b keeps it (an owner the eyes
+/// miss is never a guest).
+#[tokio::test]
+async fn an_unknown_face_seen_speaking_with_no_known_face_in_view_is_no_guest() {
+    fn gone_after_the_first(line: u64) -> Option<bool> {
+        (line == 1).then_some(false)
+    }
+    for (named, why) in [
+        (
+            a_matched as NamedBy,
+            "the known person named, their face not in the looks",
+        ),
+        (gone_after_the_first as NamedBy, "nobody known named"),
+    ] {
+        let _guest = GuestSwitch::set(true);
+        let got = session_lines(
+            &format!("guest-alone-{why}"),
+            true,
+            vec![
+                said("I like green tea.", vec![("f1", false)]),
+                said("My dog is called Biscuit.", vec![("f2", true)]),
+            ],
+            named,
+            known_unchanged,
+            session_answers(2),
+        )
+        .await;
+        assert_eq!(
+            whose_lines(&got, &["My dog is called Biscuit."]),
+            [None],
+            "{why}"
+        );
+        assert!(!crate::remember::guest::line(2), "{why}");
+    }
+}
+
+/// With the switch off, a line the unknown face is seen speaking beside the
+/// known one is the room's as today, and no line is a guest's.
+#[tokio::test]
+async fn with_the_guest_switch_off_a_seen_unknown_speaker_marks_nothing() {
+    let _guest = GuestSwitch::set(false);
+    let got = session_lines(
+        "guest-off",
+        true,
+        vec![
+            said("I like green tea.", vec![("f1", false)]),
+            said(
+                "My dog is called Biscuit.",
+                vec![("f1", false), ("f2", true)],
+            ),
+        ],
+        a_matched,
+        known_unchanged,
+        session_answers(2),
+    )
+    .await;
+    assert_eq!(
+        whose_lines(&got, &["I like green tea.", "My dog is called Biscuit."]),
+        [Some(crate::remember::person_id("A")), None]
+    );
+    assert!(!crate::remember::guest::line(1));
+    assert!(!crate::remember::guest::line(2));
+}
+
+/// The guest's line of [`an_unknown_face_seen_speaking_beside_the_known_one_is_the_guests_marked_for_the_room`]
+/// after A's own, inside A's session, with the eyes' names `names`, f1's
+/// and f2's mouths read as `mouths` says (speaking or still), `corners`'s
+/// by its corners, and the face cache naming by `named`: whether line 2 is
+/// marked a guest's.
+async fn guest_line_marked(
+    what: &str,
+    names: &[&str],
+    mouths: (bool, bool),
+    corners: Option<&'static str>,
+    named: NamedBy,
+) -> bool {
+    let _guest = GuestSwitch::set(true);
+    crate::remember::guest::set_names_for_test(names);
+    CORNERS.with(|face| face.set(corners));
+    session_lines(
+        what,
+        true,
+        vec![
+            said("I like green tea.", vec![("f1", false)]),
+            said(
+                "My dog is called Biscuit.",
+                vec![("f1", mouths.0), ("f2", mouths.1)],
+            ),
+        ],
+        named,
+        known_unchanged,
+        session_answers(2),
+    )
+    .await;
+    crate::remember::guest::line(2)
+}
+
+/// The Reviewer-lead's P3 1 on #8903: the eyes name only the one known, so
+/// an enrolled household member whose print fails beside the owner looks a
+/// stranger. With anyone but A enrolled, or the eyes' names not read yet,
+/// the unmatched face seen speaking may be theirs: no guest mark, so their
+/// keep never expires as a guest's. A alone enrolled: a guest's, as before.
+#[tokio::test]
+async fn an_unmatched_face_is_no_guest_while_another_is_enrolled_or_the_names_are_unread() {
+    for (names, want) in [
+        (&["A", "B"][..], false),
+        (&[][..], false),
+        (&["A"][..], true),
+    ] {
+        let got = guest_line_marked(
+            &format!("guest-enrolled-{}", names.len()),
+            names,
+            (false, true),
+            None,
+            a_matched,
+        )
+        .await;
+        assert_eq!(got, want, "enrolled {names:?}");
+    }
+}
+
+/// The Reviewer-lead's P3 2 on #8903: the product's eyes mesh the largest
+/// face only, so a larger guest's moving mouth beside A's says nothing of
+/// A's. A guest's mark needs A's own mouth read still by the mesh and never
+/// speaking: A's mouth read still by its corners only, or A's face read
+/// speaking too, leaves the line unmarked.
+#[tokio::test]
+async fn a_guests_moving_mouth_marks_no_guest_unless_the_known_face_is_read_still_by_the_mesh() {
+    for (mouths, corners, want, why) in [
+        (
+            (false, true),
+            Some("f1"),
+            false,
+            "A's mouth read by its corners only",
+        ),
+        ((true, true), None, false, "A's face read speaking too"),
+        (
+            (false, true),
+            None,
+            true,
+            "A's mouth read still by the mesh",
+        ),
+    ] {
+        let got = guest_line_marked(
+            &format!("guest-mouth-{want}-{}", corners.is_some()),
+            &["A"],
+            mouths,
+            corners,
+            a_matched,
+        )
+        .await;
+        assert_eq!(got, want, "{why}");
+    }
+}
+
+/// The Reviewer-lead's P3 3 on #8903: "a fresh known face". A's name held
+/// by the eyes or `LAMP_FACE_STICKY` past a miss, not a fresh match, is
+/// unsure: a face seen speaking beside it marks no guest.
+#[tokio::test]
+async fn a_name_held_sticky_beside_a_speaking_face_marks_no_guest() {
+    fn held_after_the_first(line: u64) -> Option<bool> {
+        Some(line > 1)
+    }
+    STICKY.with(|sticky| sticky.set(true));
+    assert!(
+        !guest_line_marked(
+            "guest-sticky",
+            &["A"],
+            (false, true),
+            None,
+            held_after_the_first
+        )
+        .await
+    );
 }
