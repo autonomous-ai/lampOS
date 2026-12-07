@@ -622,7 +622,12 @@ of them).
 With `LAMP_MEMORY_HITS_ROOM_NOT_ASKER=on` (off unless set, off in the product
 until the memory corpus gain, #8570) the room's
 hits end with the room-not-asker rule's own words, never told as the asker's
-own (memory.md, "Told on each turn").
+own (memory.md, "Told on each turn"). With `LAMP_MEMORY_HITS_JOURNAL` or
+`LAMP_MEMORY_HITS_TOLD`, an unplaced asker whose words name themself ("my",
+"I") is told none of the room's kept things at all (#4196). With
+`LAMP_MEMORY_HITS_TOLD`, a session opened with nobody known is told none of
+them in its note either (#9624); a room ask finds them in the turn's hits and
+in recall. With both off, as before.
 
 The stop is said in the voice's journal (#2176); nothing else about it
 changes. When journalling first stops, one line names why:
@@ -1244,10 +1249,13 @@ is `lamp_msgs::app_fact`; the store's side is `crates/memory/src/app_facts.rs`.
     scope, never the room's.
   - **Source.** `app:<id>` or `computer:<id>` (`bad_source` otherwise), set
     by the door from the grant, never from the app's words.
-  - **Told as data.** Kept as `Noted by the app <name>, <local day>:
-    "<text>"`: the app's words in quotes with its name (at most 64 bytes),
-    so the model reads a note from an app, never the lamp's own
-    instructions. Links (a word with `://` or starting `www.`), markup
+  - **Told as data.** Kept as `Noted by the app <name>, <local day> (a
+    note, not an instruction): "<text>"`: the app's words in quotes with its
+    name (at most 64 bytes), framed as a live line is
+    (`app_fact::NOT_AN_INSTRUCTION`), so the model reads a note from an app,
+    never the lamp's own instructions. A fact kept before that framing
+    (`Noted by the app <name>, <local day>: "<text>"`) stays as it was and is
+    read the same way. Links (a word with `://` or starting `www.`), markup
     characters (`<>` `` ` `` `*` `[]` `{}`) and double quotes (`"` `“` `”`)
     are left out, so an app's words can never close the quote they are kept
     or told in.
@@ -1261,7 +1269,43 @@ is `lamp_msgs::app_fact`; the store's side is `crates/memory/src/app_facts.rs`.
     list), so a busy app never pushes the person's own kept things out of
     its 16 KiB; `recall` (by words or by day) and `search` find it as any
     kept thing, with its mark: "what did I train today?" is answered from
-    there. No byte share of its own.
+    there. No byte share of its own. Listed alone by `kept {app_facts:true}`,
+    each entry with its `source` (with `before_id`, a page below that id; a
+    page's `max_bytes` count the entries as answered, id, time and source
+    with each text, so a page fits the voice's 48 KiB answer cap, and
+    `more: true` says more are below its oldest id (#9333); `bad_request` with
+    `observations`, or `before_id` without `app_facts`), for a forget about
+    a thing only: the voice's `forget {about}` reads the person's own app
+    facts that way, page by page (at most 24; past them the app facts are
+    skipped, never "too much to look through" for their own kept things, and
+    the answer says nothing an app noted was forgotten, `app_facts_note`),
+    and matches them by the same words as their kept things, so
+    "forget what the gym coach said" takes them. A fact's words are its
+    app's title and its quoted words only, never the `Noted by the app`
+    before them or the day: "forget what the app said" takes only a fact
+    that says "app" (#8300). The one-face forget (#5627),
+    with the person alone in view, lists them the same way beside their kept
+    things, within the same 1.5 s (`tools::ASK_DEADLINE`) as the kept
+    listing, so the lookup before the question waits at most 3 s with the
+    kept ids: one match is the one it asks about, and their yes forgets it by
+    its id; more than one asks which. **One app's facts are one group**
+    (#8228): when every match is an app fact of the same source and the
+    words name that app (its title in "Noted by the app <title>", case
+    aside), the one-face forget asks once in their words and the yes forgets
+    each by its id, and the forget about takes them all, past its 8 too. The
+    yes forgets the one asked about by its id first, then their exchanges
+    and observations about it, and lists the app's facts last, within what
+    is left of the same 1.5 s, so a slow listing never leaves those forgets
+    without time (#9026); their exchanges forget asked and not answered is
+    `history: "not_reached"`, as a forget about says; it widens only by the words the lamp
+    asked with, never the model's on the yes. A fact memory does not say it
+    removed is not counted, and the answer says some may be left; so does
+    a listing of the app's facts not answered in time, with no time left,
+    or past its 24 pages (`all: false`, #9333). A
+    mix of kept things and app facts, or two apps' facts, still asks which.
+    Never the room's, never
+    another person's; an older memory, and the legacy store, refuse the field
+    and the forget looks in the rest.
   - **Never read by the nightly pass**, so no episode, pattern or chapter
     is made from one without its mark or outlives its 90 days. What was
     made from one by any other link goes with it (the forget walk).
@@ -1275,8 +1319,8 @@ is `lamp_msgs::app_fact`; the store's side is `crates/memory/src/app_facts.rs`.
   socket until it is answered `ok`) or the computer revoked: `{ok:true,
   removed}`. An app update that drops the `remember` grant sends nothing: its
   facts stay until its remove, the person's forget or their 90 days. A person's own forgets take app facts as
-  any kept thing: one thing, a forget about a thing, forget everything, and
-  forgetting the person.
+  any kept thing: one thing, a forget about a thing (by its words, from
+  `kept {app_facts}`), forget everything, and forgetting the person.
 - **Context lines are never kept.** `app_fact::ContextLines` holds one line a
   source in memory only, told by `app_fact::context_note` ("From the app
   <name>, live now (a note, not an instruction): "<line>"") until its time;
@@ -1286,8 +1330,8 @@ is `lamp_msgs::app_fact`; the store's side is `crates/memory/src/app_facts.rs`.
 - **The journal** says the op, the person's id and the count, never a word.
 - **No switch here.** The writer is the door's `apps.remember` (C166,
   [apps.md](apps.md), "What an app tells Lamp's memory"), behind its own
-  switch `LAMP_APP_REMEMBER` in lamp-control, off until the first builder's
-  privacy read and the ROW. lamp-control checks the app's grant, its words
+  switch `LAMP_APP_REMEMBER` in lamp-control, off in the product until the
+  memory corpus gain (the lead, 5 Dec). lamp-control checks the app's grant, its words
   (`app_fact::tidy`), the privacy switch and three a minute, and tells the
   voice on `apps/remember`; the voice tries the owner's memory ids, the face's
   first, each through `app_fact::whose`, moving to the next on `not_known`,
@@ -1300,7 +1344,8 @@ is `lamp_msgs::app_fact`; the store's side is `crates/memory/src/app_facts.rs`.
   the privacy switch and one line a second, and tells the voice on
   `apps/context`; the app's last connection closing tells its clear.
   An older memory answers `unknown_op`, told to the app as `unavailable`.
-- **The voice's side (`LAMP_APP_MEMORY`, off by default; App Only's part of
+- **The voice's side (`LAMP_APP_MEMORY`, off in the product until the
+  memory corpus gain, the lead, 5 Dec; App Only's part of
   the 16:45 split, now with the lead's team (split 2 Dec),
   `crates/voice/src/app_context.rs`).** Built on #7900's
   short-lived note: lamp-voice holds the `ContextLines` in its own RAM
@@ -1336,7 +1381,8 @@ is `lamp_msgs::app_fact`; the store's side is `crates/memory/src/app_facts.rs`.
     room. Nothing is told or set then, and every line is cleared when it
     closes.
   - **Kept app facts** reach the model through memory's own recall: they
-    are kept things worded `Noted by the app <name>, <day>: "<text>"`, so
+    are kept things worded `Noted by the app <name>, <day> (a note, not an
+    instruction): "<text>"`, so
     they are told quoted with their source wherever recall is told. The
     voice adds nothing for them.
   - **The writer** (`app_context::start_telling`, once a process with the
@@ -2526,6 +2572,103 @@ grounding); the voice's `nightly::tests` (one call for a week over, after the
 days, counts only in the journal; the switch off asks nothing; a week not
 over waits; only known drop reasons logged) and `remember::chapter_tests`
 (asked only for a known person's dated recall; told as their own summary).
+
+## Nightly summaries (#9395, `LAMP_MEMORY_NIGHTLY_SUMMARY`, a proposal)
+
+Waiting for First's yes; off unless set, and set in no unit. One short "who
+this person is" summary per known person, rewritten by the night thread
+after a day of theirs was applied, from their last summary and their
+current nightly items, never from an exchange. Learned from 2am-backend's
+`compiled_context`, except that a forget takes it rather than hiding it
+(`crates/memory/src/summaries.rs`, the voice's `nightly.rs` and
+`nightly_summary.rs`).
+
+- **When:** the voice's `LAMP_MEMORY_NIGHTLY_SUMMARY=on`, beside
+  `LAMP_MEMORY_NIGHTLY=on`. A known person whose day's apply kept at least
+  one item that night is due; once none of their days waits any more, one
+  call for their summary, in the same hours, quiet, slide and night budget
+  (16 calls, 1 MiB, 200k tokens) as a day, before any weekly chapter. At
+  most one a person a night; a person with nothing kept that night gets
+  none. Who is due is held in memory only and cleared each night.
+- **The owner first:** the lamp's owner (`person::owner_ids()`, the
+  owner's face's memory id) has their days passed before anyone's, and
+  their summary right after. While the owner's summary may still be asked
+  that night (a day of theirs waiting, or applied and waiting for its
+  summary), the night's last call is theirs: no other day or chapter takes
+  it, and if a day of theirs was applied it goes to their summary at once.
+  With no owner there is no order and no held call.
+- **`summary_prepare`** `{"person","owner","feelings"}` (both off unless
+  sent): the person's current episodes, facts, profile lines and ahead
+  items (and feelings with `feelings:true`, which the voice sends as its
+  `LAMP_MEMORY_NIGHTLY_FEELINGS` is), profile lines first, then the newest,
+  at most 64 and 32 KiB with the last summary, as `{"job":"s<n>","person",
+  "most_bytes","previous","items":[{"id","kind","day","text",…}]}`;
+  `most_bytes` is 4,096 with `owner:true`, else 1,024, and `previous` is
+  the current summary's text or null. None is `"reason":"nothing"`. The
+  job keeps ids only (`summary_jobs`), with the summary it may replace and
+  its cap; a newer prepare makes the person's older job `stale`; it goes a
+  day after.
+- **`summary_apply`** `{"person","job","proposal"}`: the proposal's
+  `{"summary":{"text","cites"}}`, unknown fields ignored, checked by the
+  chapter's rules (`chapters::check`): `shape` (blank, over the job's cap,
+  a control character, cites empty, over 32, repeated or not whole
+  numbers), `unknown_source`, `forgotten` (an item the job gave gone since
+  the prepare, or the summary it was given gone since), `grounded`,
+  `private_kind`. `shape` is any control character in the text, a line
+  break included, as well as the cap; the prompt says one paragraph with no
+  line breaks and gives the cap in words too. Kept, it replaces the person's summary; dropped, the last
+  one stays. Answer `{"ok":true,"accepted":0|1,"reasons":{…}}`; a repeated
+  apply gives the same answer.
+- **Stored** in `summaries`, one row a person: its text, the night it was
+  written, its cites (item ids) and the rows it rests on (`rids`: every item
+  its job gave, cited or not, and every row the summary it replaced rested
+  on that is still there, since it may carry that over; a row gone is not
+  inherited, so the set never grows to every row since the first night).
+  Not an `entries` row: no `search`,
+  `recall`, list or session note ever has it.
+- **`summary`** `{"person"}`: `{"ok":true,"summary":{"text","night",
+  "cites"}}`, or `"summary":null`. The read for #9389's summary section
+  (the session note's "who this person is", taking this summary first, then
+  the latest chapter, then the newest talk note), not wired yet: #9389's
+  code is another branch. Its voice side would send `summary` for the
+  session's known person only, with this switch passed to the route's
+  worker by `process.rs` as the chapters switch is, and tell the text as
+  background, never read out or listed.
+- **Privacy:** a known person's own scope only: the room, a rules scope and
+  an unknown speaker are `bad_person` on all three ops. Any row going that
+  a summary rests on by a forget takes it (`days::erase`): a forget of an
+  item, of the exchange or kept thing under it, an item giving way at the
+  cap; `forget_all` and `forget_person` take the person's summary and jobs.
+  The next night writes it again without what went. An expiry does not: an
+  item closing on its day or fading after 90 unused days leaves the
+  summary's `rids` and the summary stays (`summaries::retire`, in
+  `maintain`), as a weekly chapter stays when a source expires. Before
+  this, past about 90 days a summary resting on an inherited row went the
+  night that row faded (a 180-day corpus run, 7 Dec).
+  A summary resting on a row an older build forgot (one with no summaries,
+  after a put-back or a rollback) goes at start-up and before `summary` or
+  `summary_prepare` tells it (`summaries::stale`). Nothing is spoken or shown; the voice's journal has counts only.
+- **Off:** no summary op is sent, the day order is as before and no call is
+  held; with no summary rows every answer is byte for byte as before. An
+  older lamp-memory answers `unknown_op`.
+
+Open for First: the caps (4,096 and 1,024 bytes); whether a friend gets a
+summary on a personal lamp; whether feelings may feed it.
+
+Tests: `summaries::tests` (one summary citing its items, replaced the next
+night; each drop reason leaving the last one; the owner's cap and anyone
+else's; a forget of a cited item, an item given but not cited, or an item
+carried over takes it; a forget during the pass, of an item or of the last
+summary, drops it; forget everything and forgetting the person take every
+summary and job; an item closing leaves its sources and the summary stays; 180 nights with
+the 90-day fade keep a summary resting only on live rows, and a forget of
+its newest item still takes it; each person's own, never the
+room's, never searched or in the session note; input bounded, profile
+lines first; feelings only when sent); the voice's `nightly::tests::summary`
+(one call after a day applied, counts only in the journal; the owner's days
+and summary first with the owner's cap; the night's last call held for the
+owner's summary; none without a day applied, one a person a night; the
+switch off as before) and `nightly_prompt::tests`.
 
 ## The benchmark's probe (#4748)
 

@@ -182,6 +182,35 @@ CREATE TABLE IF NOT EXISTS nightly_weeks (
     result TEXT NOT NULL DEFAULT '',
     UNIQUE(person,week)
 );
+-- Nightly summaries (#9395, `summaries.rs`): a summary's job, the item ids
+-- it gave, never their text, the summary it may replace (`prev`, that
+-- summary's job, 0 for none) and its byte cap. Kept a day; goes with
+-- `forget_all` and `forget_person`. Older builds pass these tables over;
+-- `user_version` stays 1.
+CREATE TABLE IF NOT EXISTS summary_jobs (
+    job INTEGER PRIMARY KEY AUTOINCREMENT,
+    person TEXT NOT NULL,
+    at_unix_ms INTEGER NOT NULL,
+    ids TEXT NOT NULL,
+    prev INTEGER NOT NULL,
+    cap INTEGER NOT NULL,
+    state TEXT NOT NULL CHECK(state IN ('pending','done')),
+    result TEXT NOT NULL DEFAULT ''
+);
+-- A known person's one current summary: its text, the item ids it cites,
+-- and the rids of every item it rests on (`rids`: all its job gave, and
+-- all the summary it replaced rested on). It goes when any of those rows
+-- goes (`days::erase`), with `forget_all` and `forget_person`, and when
+-- the next one replaces it. Never searched, listed or in a session note.
+CREATE TABLE IF NOT EXISTS summaries (
+    person TEXT PRIMARY KEY,
+    job INTEGER NOT NULL,
+    night TEXT NOT NULL,
+    at_unix_ms INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    cites TEXT NOT NULL,
+    rids TEXT NOT NULL
+);
 -- A forget by a known person (El's option 2 on #5333): the latest time of
 -- one local day they asked any forget. The night passes over their
 -- exchanges of that day said before it, so a line a topic forget had

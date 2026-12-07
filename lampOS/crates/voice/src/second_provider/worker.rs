@@ -1865,6 +1865,14 @@ pub(crate) const LOOK_CALL_NOTE: &str = " When you would look, call take_a_look:
 /// both, as examples, in one line.
 pub(crate) const MEMORY_CALLS_NOTE: &str = " When someone asks you to remember something, call remember: saying you will is not keeping it. When they ask you to forget something they told you, such as \"please forget that\" or \"forget what I just told you\", call forget; \"forget it, it doesn't matter\" or \"never mind\" about the conversation is not that. For something from an earlier conversation, call recall.";
 
+/// [`MEMORY_CALLS_NOTE`] with `LAMP_MEMORY_HITS_TOLD`
+/// ([`crate::remember::HITS_TOLD_ENVIRONMENT`], #9390): recall for the
+/// person's own life and anything they told, not only "an earlier
+/// conversation" (recall was called on 50% of asks; 70% of the answers
+/// with no call were don't-knows, plain questions about their life not
+/// taken for an earlier conversation).
+pub(crate) const MEMORY_CALLS_TOLD_NOTE: &str = " When someone asks you to remember something, call remember: saying you will is not keeping it. When they ask you to forget something they told you, such as \"please forget that\" or \"forget what I just told you\", call forget; \"forget it, it doesn't matter\" or \"never mind\" about the conversation is not that. For anything about the person's own life or anything they told you, call recall before you say you don't know.";
+
 /// Told after [`MEMORY_CALLS_NOTE`] (#4339's third long run on lamp-06c1,
 /// 30 Oct: 3 recalls in 96 turns; "I don't have anything" four times about
 /// the person's own life while it was kept, observed or in a talk note, and
@@ -1959,7 +1967,12 @@ pub(crate) fn call_note(by_name: bool) -> &'static str {
 pub(crate) fn spoken_character(character: &str, look_by_call: bool, memory: bool) -> String {
     let look = if look_by_call { LOOK_CALL_NOTE } else { "" };
     let (memory, before) = if memory {
-        (MEMORY_CALLS_NOTE, RECALL_BEFORE_NOT_KNOWING)
+        let calls = if crate::remember::hits_told_on() {
+            MEMORY_CALLS_TOLD_NOTE
+        } else {
+            MEMORY_CALLS_NOTE
+        };
+        (calls, RECALL_BEFORE_NOT_KNOWING)
     } else {
         ("", "")
     };
@@ -1973,13 +1986,38 @@ pub(crate) fn look_tool() -> lamp_gemini::Tool {
     look_tool_with(crate::look_told::told_on())
 }
 
-/// [`look_tool`], with its arguments when `told`.
+/// [`look_tool`], with its arguments when `told`; its description names
+/// questions about a thing in view with `LAMP_LOOK_ASKED_ABOUT`
+/// ([`look_description`]).
 pub(crate) fn look_tool_with(told: bool) -> lamp_gemini::Tool {
     lamp_gemini::Tool {
         name: crate::second_provider::LOOK_CALL.into(),
-        description: "Look with your eye at what is in front of you: when someone asks what you see, shows you something, or asks how they or something looks. Call it instead of answering; you will then be shown what you see, and answer from that. Never for looking something up on the web. It never moves your head.".into(),
+        description: look_description(crate::look_told::about_on()).into(),
         parameters: told.then(crate::look_told::parameters),
         silent: false,
+    }
+}
+
+/// The look's description as it was: what they see, something shown, how
+/// something looks.
+pub(crate) const LOOK_DESCRIPTION: &str = "Look with your eye at what is in front of you: when someone asks what you see, shows you something, or asks how they or something looks. Call it instead of answering; you will then be shown what you see, and answer from that. Never for looking something up on the web. It never moves your head.";
+
+/// With `LAMP_LOOK_ASKED_ABOUT` (`about`), the look's description also names
+/// a question about a thing in view that only seeing it answers. On
+/// lamp-6baf (7 Dec, the look set's run) 2 of 11 colour and count questions
+/// looked, against 11 of 12 on 4 Dec: "I can't tell the colour of something
+/// I haven't looked at". Run offline on the set's 100 questions through the
+/// route's model, 3 times each: looks for colour and count questions went
+/// from 73 % to 98 %, reading from 76 % to 89 %, all 87 look questions from
+/// 90 % to 98 %, and the 13 that need no look stayed at 0 %.
+pub(crate) const LOOK_DESCRIPTION_ASKED_ABOUT: &str = "Look with your eye at what is in front of you: when someone asks what you see, shows you something, asks how they or something looks, or asks about something in front of you that only seeing it can answer, such as what it is, what colour it is, how many there are, what it says or what it costs. Call it instead of answering; you will then be shown what you see, and answer from that. Never for looking something up on the web. It never moves your head.";
+
+/// The look's description, [`LOOK_DESCRIPTION_ASKED_ABOUT`] when `about`.
+pub(crate) fn look_description(about: bool) -> &'static str {
+    if about {
+        LOOK_DESCRIPTION_ASKED_ABOUT
+    } else {
+        LOOK_DESCRIPTION
     }
 }
 
@@ -4515,6 +4553,21 @@ pub fn serve(
                 "lamp-voice second: each spoken turn is told what memory holds that may fit its words ({})",
                 crate::remember::HITS_ENVIRONMENT
             );
+            if crate::remember::hits_told_on() {
+                eprintln!(
+                    "lamp-voice second: each spoken turn's hits also tell up to {} lines said in the last {} days, theirs and then the room's, after the kept things ({})",
+                    crate::remember::HITS_JOURNAL,
+                    crate::remember::HITS_TOLD_DAYS,
+                    crate::remember::HITS_TOLD_ENVIRONMENT
+                );
+            } else if crate::remember::hits_journal_on() {
+                eprintln!(
+                    "lamp-voice second: each spoken turn's hits also tell up to {} lines of the same scope's journal of the last {} days, after the kept things ({})",
+                    crate::remember::HITS_JOURNAL,
+                    crate::remember::HITS_JOURNAL_DAYS,
+                    crate::remember::HITS_JOURNAL_ENVIRONMENT
+                );
+            }
             let who = hits_who;
             engine = engine.remembering(Arc::new(move |request, heard, lease| {
                 let started = Instant::now();
@@ -4524,8 +4577,10 @@ pub fn serve(
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_or(0, |since| since.as_millis() as u64);
                 // The lamp's own zone, as memory's other notes read the day
-                // (#820): each moment at its own offset.
-                let note = crate::remember::hits_note_counted(
+                // (#820): each moment at its own offset. With
+                // `LAMP_MEMORY_HITS_JOURNAL` (#9390), the same scope's
+                // journal of the last week after the kept things.
+                let (note, journal) = crate::remember::turn_hits_note(
                     &socket,
                     person.as_deref(),
                     heard,
@@ -4534,7 +4589,7 @@ pub fn serve(
                 );
                 // What was told, counted, never said (#2510 take 1 c).
                 eprintln!(
-                    "lamp-voice second: {}",
+                    "lamp-voice second: {}{}",
                     crate::remember::hits_journal_line(
                         request,
                         note.as_ref().map(|(_, count)| *count),
@@ -4543,7 +4598,8 @@ pub fn serve(
                         person.as_deref(),
                         now_unix_ms,
                         crate::local_time::system(),
-                    )
+                    ),
+                    crate::remember::hits_journal_counts(journal),
                 );
                 note.map(|(note, _)| note)
             }));
@@ -4574,9 +4630,11 @@ pub fn serve(
                 let now_unix_ms = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_or(0, |since| since.as_millis() as u64);
-                let note = crate::remember::hits_note_counted(
+                // With `LAMP_MEMORY_HITS_TOLD` (#9390), what they told
+                // too, their own scope only.
+                let (note, told) = crate::remember::dont_know_note(
                     &socket,
-                    Some(&person),
+                    &person,
                     heard,
                     now_unix_ms,
                     crate::local_time::system(),
@@ -4585,10 +4643,11 @@ pub fn serve(
                 // per-path turn counts (#2510 take 1 c).
                 let count = note.as_ref().map(|(_, count)| *count).unwrap_or_default();
                 eprintln!(
-                    "lamp-voice second: request {request}: memory searched for a don't-know in {} ms (theirs) told={} bytes_told={} ({})",
+                    "lamp-voice second: request {request}: memory searched for a don't-know in {} ms (theirs) told={} bytes_told={}{} ({})",
                     started.elapsed().as_millis(),
                     count.told,
                     count.bytes,
+                    crate::remember::hits_journal_counts(told),
                     crate::dont_know::ENVIRONMENT
                 );
                 note.map(|(note, _)| note)
@@ -15905,7 +15964,7 @@ fn memory_context_carried(
                 sessions.taken(changed || quiet || kept, fresh, whose.as_deref())
             }
             Some(socket) => crate::remember::told_for_session(socket, 0, whose.as_deref()),
-            None => crate::remember::told(),
+            None => crate::remember::told_for(whose.as_deref()),
         };
         tell(now, person, line, memory, carried, named)
     };
@@ -37233,6 +37292,36 @@ mod tests {
         assert!(here(crate::app_help::APP_HELP));
         let off = super::answered_here_with_app_help(super::answered_here(None), false);
         assert!(!off(crate::app_help::APP_HELP));
+    }
+
+    /// #9390 F1 (`LAMP_MEMORY_HITS_TOLD`): the rules ask for recall about
+    /// the person's own life and anything they told, not only an earlier
+    /// conversation, and say nothing else new; off, as before.
+    #[test]
+    fn the_told_switch_asks_recall_before_a_dont_know_about_their_life() {
+        crate::remember::set_hits_told_for_test(true);
+        let on = super::spoken_character("CHARACTER", false, true);
+        crate::remember::set_hits_told_for_test(false);
+        let off = super::spoken_character("CHARACTER", false, true);
+        assert!(off.contains(super::MEMORY_CALLS_NOTE));
+        assert!(!on.contains(super::MEMORY_CALLS_NOTE));
+        assert!(on.ends_with(&format!(
+            "{}{}",
+            super::MEMORY_CALLS_TOLD_NOTE,
+            super::RECALL_BEFORE_NOT_KNOWING
+        )));
+        assert!(super::MEMORY_CALLS_TOLD_NOTE.contains(
+            "For anything about the person's own life or anything they told you, call recall before you say you don't know."
+        ));
+        assert_eq!(
+            on.replace(super::MEMORY_CALLS_TOLD_NOTE, super::MEMORY_CALLS_NOTE),
+            off
+        );
+        // Without a memory, no rule either way.
+        crate::remember::set_hits_told_for_test(true);
+        let none = super::spoken_character("CHARACTER", false, false);
+        crate::remember::set_hits_told_for_test(false);
+        assert!(!none.contains("call recall"));
     }
 
     #[test]

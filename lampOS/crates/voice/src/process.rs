@@ -3547,6 +3547,11 @@ fn second_route_worker_environment(
         // Each memory lookup journalled, its words salted hashes (#9390).
         crate::remember::LOOKUP_DEBUG_ENVIRONMENT,
         crate::remember::LOOKUP_SALT_ENVIRONMENT,
+        // A turn's hits tell the same scope's journal of the week (#9390).
+        crate::remember::HITS_JOURNAL_ENVIRONMENT,
+        // And what was told over the keep window, and recall before a
+        // don't-know about their life (#9390, F1).
+        crate::remember::HITS_TOLD_ENVIRONMENT,
         crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
         crate::second_provider::FACE_NAME_ENVIRONMENT,
         crate::second_provider::STT_WARM_ENVIRONMENT,
@@ -3725,6 +3730,7 @@ fn second_route_worker_environment(
         // question in the asker's scope.
         crate::look_told::TOLD_ENVIRONMENT,
         crate::look_told::KEPT_ENVIRONMENT,
+        crate::look_told::ABOUT_ENVIRONMENT,
         crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT,
         // A line the model declines says nothing and carries no
         // conversation (#3945).
@@ -4144,6 +4150,8 @@ mod tests {
             crate::remember::HITS_ROOM_NOT_ASKER_ENVIRONMENT,
             crate::remember::LOOKUP_DEBUG_ENVIRONMENT,
             crate::remember::LOOKUP_SALT_ENVIRONMENT,
+            crate::remember::HITS_JOURNAL_ENVIRONMENT,
+            crate::remember::HITS_TOLD_ENVIRONMENT,
             crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
             crate::second_provider::FACE_NAME_ENVIRONMENT,
             crate::second_provider::BUSY_ENDS_SOONER_ENVIRONMENT,
@@ -4174,6 +4182,7 @@ mod tests {
             crate::second_provider::LOOK_WALK_ENVIRONMENT,
             crate::look_told::TOLD_ENVIRONMENT,
             crate::look_told::KEPT_ENVIRONMENT,
+            crate::look_told::ABOUT_ENVIRONMENT,
             crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT,
             crate::second_provider::DECLINE_SILENT_ENVIRONMENT,
             crate::second_provider::BUSY_FOLLOW_UP_RENEWS_ENVIRONMENT,
@@ -5634,6 +5643,8 @@ mod tests {
                     || name == crate::remember::HITS_ROOM_NOT_ASKER_ENVIRONMENT
                     || name == crate::remember::LOOKUP_DEBUG_ENVIRONMENT
                     || name == crate::remember::LOOKUP_SALT_ENVIRONMENT
+                    || name == crate::remember::HITS_JOURNAL_ENVIRONMENT
+                    || name == crate::remember::HITS_TOLD_ENVIRONMENT
                     || name == crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT
                     || name == crate::second_provider::FACE_NAME_ENVIRONMENT
                     || name == crate::second_provider::BUSY_ENDS_SOONER_ENVIRONMENT
@@ -5664,6 +5675,7 @@ mod tests {
                     || name == crate::second_provider::LOOK_WALK_ENVIRONMENT
                     || name == crate::look_told::TOLD_ENVIRONMENT
                     || name == crate::look_told::KEPT_ENVIRONMENT
+                    || name == crate::look_told::ABOUT_ENVIRONMENT
                     || name == crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT
                     || name == crate::second_provider::DECLINE_SILENT_ENVIRONMENT
                     || name == crate::second_provider::BUSY_FOLLOW_UP_RENEWS_ENVIRONMENT
@@ -5864,6 +5876,7 @@ mod tests {
                     "LAMP_LIGHT_TOLD=on",
                     "LAMP_LIMIT_LOCAL_ASKS=on",
                     "LAMP_LIVE_FACT_CHECKED=on",
+                    "LAMP_LOOK_ASKED_ABOUT=on",
                     "LAMP_LOOK_KEPT_WITH_ASK=on",
                     "LAMP_LOOK_TOLD=on",
                     "LAMP_MADE_NOT_ON_TOLD=on",
@@ -5890,7 +5903,9 @@ mod tests {
                     "LAMP_MEMORY_FORGET_ASKS=on",
                     "LAMP_MEMORY_FORGET_JUST_KEPT=on",
                     "LAMP_MEMORY_GUEST_MARKED=on",
+                    "LAMP_MEMORY_HITS_JOURNAL=on",
                     "LAMP_MEMORY_HITS_ROOM_NOT_ASKER=on",
+                    "LAMP_MEMORY_HITS_TOLD=on",
                     "LAMP_MEMORY_JOURNAL_RESUMES=on",
                     "LAMP_MEMORY_KEEP_ASKED=on",
                     "LAMP_MEMORY_KEEP_HEARD=on",

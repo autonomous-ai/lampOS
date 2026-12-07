@@ -53,7 +53,8 @@ test('the wall camera: a JPEG goes on with its length, nothing else does, and "s
   assert.equal(feed.send(jpeg), true);
   assert.deepEqual([...wrote[0]], [0, 0, 0, 5, 0xff, 0xd8, 1, 2, 3]);
   assert.equal(feed.send(Buffer.from('not a jpeg')), false);
-  assert.equal(feed.send(Buffer.alloc(400 * 1024, 0xff)), false, 'too big');
+  const big = Buffer.alloc(400 * 1024, 0); big[0] = 0xff; big[1] = 0xd8; // a JPEG's start, so the size cap is what refuses it
+  assert.equal(feed.send(big), false, 'too big');
   assert.equal(feed.clear(), true);
   assert.deepEqual([...wrote[1]], [0, 0, 0, 0]);
   sockets[0].emit('close');

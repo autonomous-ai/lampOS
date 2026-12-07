@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { WebSocket } from 'ws';
-import { aboveStand, clampTo, doneWords, limitsOf, pastReach, reachOf, reachText } from '../examples/twin/reach.js';
+import { aboveStand, allowedRange, clampTo, doneWords, limitsOf, pastReach, reachOf, reachText } from '../examples/twin/reach.js';
 import { startTwin } from './twin-start.js';
 
 // `get body` as a product 75c9 says it: roll held to a count either way, pitch 13 up and about 1 down, yaw 22 either way.
@@ -140,4 +140,12 @@ test('on the app reach (#8983) an arm joint has no stand cap: the body\'s own bo
   assert.equal(limits.shoulder.pose, undefined);
   assert.match(reachText(limits.shoulder, 70), /^the lamp reaches -12\.4° to 82\.7°$/);
   assert.equal(limitsOf({ ...info, app_reach: false }).shoulder.pose.max > 49, true);
+});
+
+test('what a joint may take now is the map\'s range cut to the body\'s reach, either alone where the other says nothing', () => {
+  assert.deepEqual(allowedRange({ min: -40, max: 40 }, [-90, 20]), [-40, 20]);
+  assert.deepEqual(allowedRange({ min: -40, max: 40 }, null), [-40, 40]);
+  assert.deepEqual(allowedRange(null, [-90, 20]), [-90, 20]);
+  assert.equal(allowedRange(null, undefined), null);
+  assert.equal(allowedRange({ min: 30, max: 40 }, [-90, 20]), null, 'they do not meet');
 });
