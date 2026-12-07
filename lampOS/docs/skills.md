@@ -7873,7 +7873,14 @@ the same code for both writers.
   72 minutes; a 15-minute watch would hand over its 20 in five hours and
   then stop for the day), no `rearm`, `during` or `days`, `net`
   among its grants; its one task checks the condition at each run and
-  speaks only when it holds. The model judges by meaning which a request
+  speaks only when it holds. A watch the model marked `tell: once_while_holding`
+  but put on the clock more often than that (#8079, Jade 7 Dec 16:17,
+  row N try n4: "... checking about every hour", `cooldown = "1h"`) has its
+  cooldown raised to 90 minutes and keeps its tell
+  (`made_skill::watch_raised_to_least`; journal `the model's watch runs
+  more often than the lamp's least: its cooldown raised to 90 min`);
+  before, it was no clock watch, its tell was left out, and it said the
+  price every hour. The model judges by meaning which a request
   is; the lamp holds no list of words (the example answers grant `net`
   alone: a task a trigger starts speaks through the lamp's told answer,
   #8651). Two structural repairs back it: a trigger on a topic no part of
@@ -7996,15 +8003,40 @@ the same code for both writers.
   repairs a refused draft gets before the agent (`REPAIRS_BEFORE_AGENT`,
   #9052) never run on it and never turn it into a presence-held repeat; a
   repair's answer held ends the repairs. Either is a hand-off as its
-  `internet:` line, not a fault. The agent's answers are never read so; a
-  web skill only its asks, a touch or a press starts is none; with
+  `internet:` line, not a fault. **The agent's answers are read so too
+  (#8079, Finn 7 Dec 12:42, row M try m4).** "Make a skill that tells me
+  when Polkadot drops under two dollars": DeepSeek's answer held no skill
+  files, the make went to Hermes, and its task on the clock every minute
+  (`field = "minute"`, `above = 0`), a 30 m cooldown, no `net` and no
+  `tell`, its script fetching the price, was kept (loosened) and said the
+  price at each run. `agents_written_kept` now holds what the agent writes
+  in `handed_to_agent`, its first answer and each repair's, as
+  `deepseeks_kept` holds DeepSeek's (never the middle form's own answer,
+  which the reactions path keeps as the agent's through `agent_kept`), so such a skill goes
+  the internet's route to the middle form's watch (clock/local known,
+  90 m, `net`, `tell = "once_while_holding"`), as m1 to m3 were made; but
+  on a lamp whose agent writes a web make as code (`net_code_by`,
+  OpenClaw with `LAMP_TASK_NET_GATEWAY`), where such a skill is what it is
+  told to write and is kept as before. m4's own comment says its script
+  "only prints the line with the mark", so it likely never fetched: an
+  agent's answer is also held when it hands its task back on the clock
+  (`agent_hands_back`: a `clock/local` trigger, a `[[do]]` task, no grants,
+  one script that only prints one line, whatever the line; journal `the
+  agent's answer hands its task back on the lamp's clock`), never
+  DeepSeek's. A web skill only its asks, a touch
+  or a press starts is none; with
   `LAMP_MAKE_NO_CANNOT` or the `internet:` make off, the make is byte for
   byte as before. The journal
-  names its shape alone: `a skill made here: DeepSeek's answer is a watch
+  names its writer and its shape alone (`the agent's answer` for the
+  agent's): `a skill made here: DeepSeek's answer is a watch
   on the web (a trigger on room/presence, a script that fetches, grants
   net, speak): made as its internet: line (#8079)`; the re-row's draft is
   `(a trigger on clock/local, a script that says its internet: line, no
-  grants)`. Such a clock watch is
+  grants)`. An answer held as no watch is journaled by its shape too
+  (`… answer is no watch on the web (a trigger starts it: …)`); one with no
+  skill files by its first 160 characters, newlines escaped (`(no skill
+  files, its answer begins "…")`), the model's answer alone, never the
+  person's line (row M try m4 said only "no skill files"). Such a clock watch is
   said "Every 90 minutes, …"; it is said
   (and kept) only with the same switch, `LAMP_MAKE_NO_CANNOT`
   (`made_skill::watch_here` is `make_no_cannot::watch_taught`; on the
@@ -8147,7 +8179,10 @@ the same code for both writers.
   `a_held_web_watch_answered_only_asked_for_twice_is_kept_only_asked_for`,
   `a_plain_internet_line_answered_only_asked_for_is_kept_with_no_second_ask`,
   `with_the_switch_a_web_skill_its_asks_start_is_no_watch_and_kept_as_before`
-  and `with_the_switch_the_agents_own_web_watch_is_never_taken_as_an_internet_line`.
+  `with_the_switch_the_agents_own_web_watch_is_made_the_middle_forms_watch`
+  `m4_the_agents_clock_task_that_fetches_is_made_the_middle_forms_watch`,
+  `m4_the_agents_clock_task_whose_script_only_prints_is_made_the_middle_forms_watch`
+  and `only_a_print_only_ungranted_clock_task_is_the_agents_hand_back`.
   With no agent on the lamp at all (#7375's `missing`), "this lamp has no
   agent set up to make it"; with the agent not known (lamp-tasks' targets
   unread, or an engine no make run takes), no judgement and DeepSeek's as
