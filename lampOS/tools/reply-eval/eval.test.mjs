@@ -137,3 +137,14 @@ test('even perfect typed host results cannot establish the two-lamp spoken goal'
  assert.equal(r.scope,'host_typed');assert.equal(r.human_preference_target_met,null);
  assert.throws(()=>pack(manifest,{...collection,scope_note:''}));
 });
+
+test('a new frozen build accepts only its own receipts and preserves the old baseline',()=>{
+ const {corpus,manifest,collection}=fixture();
+ const next=freeze({...corpus,lamp_baseline_build:'18263'},manifest.data.rubric);
+ const newer={...collection,manifest_sha256:next.sha256,lamps:collection.lamps.map(l=>({...l,build:'18263'}))};
+ assert.doesNotThrow(()=>pack(next,newer));
+ assert.throws(()=>pack(next,{...newer,lamps:collection.lamps}),/frozen build/);
+ assert.throws(()=>pack(manifest,{...collection,lamps:newer.lamps}),/frozen build/);
+ assert.deepEqual(next.data.corpus.requests,manifest.data.corpus.requests);
+ assert.doesNotThrow(()=>pack(manifest,collection));
+});
