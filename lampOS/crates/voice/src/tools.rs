@@ -9038,6 +9038,25 @@ mod tests {
         exchanges_after: Duration,
         forget: fn(&Value) -> Value,
     ) -> std::thread::JoinHandle<Vec<Value>> {
+        agreed_memory_listing(socket, listing_after, exchanges_after, forget, |_| {
+            json!({"ok": true, "entries": [
+                {"id": 8, "at_unix_ms": 1, "source": "app:gym-coach",
+                 "text": "Noted by the app Gym Coach, 22 Nov: \"lunges 2x8\""},
+                {"id": 9, "at_unix_ms": 1, "source": "app:gym-coach",
+                 "text": "Noted by the app Gym Coach, 22 Nov: \"plank 60 s\""},
+            ]})
+        })
+    }
+
+    /// [`agreed_memory_slow`], each app facts page `listing` answers for
+    /// its request.
+    fn agreed_memory_listing(
+        socket: &std::path::Path,
+        listing_after: Duration,
+        exchanges_after: Duration,
+        forget: fn(&Value) -> Value,
+        listing: fn(&Value) -> Value,
+    ) -> std::thread::JoinHandle<Vec<Value>> {
         let _ = std::fs::remove_file(socket);
         let listener = UnixListener::bind(socket).unwrap();
         listener.set_nonblocking(true).unwrap();
@@ -9064,12 +9083,7 @@ mod tests {
                     Some("forget") => forget(&line["id"]),
                     Some("kept") if line["app_facts"] == true => {
                         std::thread::sleep(listing_after);
-                        json!({"ok": true, "entries": [
-                            {"id": 8, "at_unix_ms": 1, "source": "app:gym-coach",
-                             "text": "Noted by the app Gym Coach, 22 Nov: \"lunges 2x8\""},
-                            {"id": 9, "at_unix_ms": 1, "source": "app:gym-coach",
-                             "text": "Noted by the app Gym Coach, 22 Nov: \"plank 60 s\""},
-                        ]})
+                        listing(&line)
                     }
                     Some("kept") => json!({"ok": true, "entries": []}),
                     Some("exchanges_forget") => {
@@ -9254,6 +9268,65 @@ mod tests {
         // slow listing, which never spends its time.
         assert_eq!(asked[1]["op"], json!("exchanges_forget"), "{asked:?}");
         assert!(told.get("history").is_none(), "{told}");
+        // Tests' P2 on #9333: the app facts not listed in time may be
+        // left, never a plain "forgotten".
+        assert_eq!(told["all"], false, "{told}");
+        assert_eq!(told["note"], crate::remember::APP_FACTS_LEFT, "{told}");
+        std::fs::remove_file(socket).unwrap();
+    }
+
+    /// Tests' P2 on #9333: app facts still paging when the listing ran out
+    /// of pages leave the agreed forget saying some may be left.
+    #[test]
+    fn app_facts_past_their_pages_leave_the_agreed_forget_not_all() {
+        let Some(socket) =
+            agreed_days_child("app_facts_past_their_pages_leave_the_agreed_forget_not_all")
+        else {
+            return;
+        };
+        let served = agreed_memory_listing(
+            &socket,
+            Duration::ZERO,
+            Duration::ZERO,
+            |_| json!({"ok": true, "removed": 1}),
+            |line| {
+                let below = line["before_id"].as_u64().unwrap_or(1_000);
+                json!({"ok": true, "more": true, "entries": [
+                    {"id": below - 1, "at_unix_ms": 1, "source": "app:gym-coach",
+                     "text": "Noted by the app Gym Coach, 22 Nov: \"lunges 2x8\""},
+                ]})
+            },
+        );
+        let owner = agreed_lease(9_333_100, "gym coach");
+        let lease = owner.lease();
+        let settings = Settings {
+            memory: Some(socket.clone()),
+            ..Default::default()
+        };
+        let call = ToolCall {
+            id: "a9333p".into(),
+            name: crate::remember::FORGET.into(),
+            args: json!({"source_id": 3, "about": "gym coach"}),
+        };
+        let told = answer_scoped(&settings, &call, 9_333_100, false, &lease);
+        let asked = served.join().unwrap();
+        assert_eq!(told["forgotten"], true, "{told}");
+        assert!(
+            asked
+                .iter()
+                .filter(|line| line["op"] == "kept" && line["app_facts"] == true)
+                .count()
+                > 1,
+            "{asked:?}"
+        );
+        assert!(
+            !asked
+                .iter()
+                .any(|line| line["op"] == "forget" && line["id"] != 3),
+            "{asked:?}"
+        );
+        assert_eq!(told["all"], false, "{told}");
+        assert_eq!(told["note"], crate::remember::APP_FACTS_LEFT, "{told}");
         std::fs::remove_file(socket).unwrap();
     }
 
@@ -9297,6 +9370,10 @@ mod tests {
             asked.iter().any(|line| line["op"] == "exchanges_forget"),
             "{asked:?}"
         );
+        // Tests' P2 on #9333: no time left to list the app facts, so they
+        // may be left.
+        assert_eq!(told["all"], false, "{told}");
+        assert_eq!(told["note"], crate::remember::APP_FACTS_LEFT, "{told}");
         std::fs::remove_file(socket).unwrap();
     }
 

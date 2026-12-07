@@ -524,6 +524,41 @@ mod tests {
         assert!(facts(&mut store, ANN, NOW + 8).is_empty());
     }
 
+    /// Tests' P2 on #9333: a `kept {app_facts}` page holds `max_bytes` of
+    /// its entries as answered (id, time, source and text), never of the
+    /// texts alone, and says `more` until the pages below it have them all.
+    #[test]
+    fn app_facts_pages_hold_their_answer_bytes_and_say_more() {
+        let (_scratch, mut store) = Scratch::new("app-fact-pages");
+        talk(&mut store, ANN, NOW);
+        let a_day = u64::from(lamp_msgs::app_fact::MOST_A_DAY);
+        for n in 0..60 {
+            let at = NOW + (n / a_day) * DAY_MS + 10 + n;
+            let kept_one = note(&mut store, ANN, COACH, at, "a");
+            assert_eq!(kept_one["ok"], true, "{n}: {kept_one}");
+        }
+        let now = NOW + 3 * DAY_MS;
+        let mut before: Option<u64> = None;
+        let mut listed = 0;
+        loop {
+            let mut request = json!({"op":"kept","person":ANN,"max_bytes":2048,"app_facts":true});
+            if let Some(before) = before {
+                request["before_id"] = json!(before);
+            }
+            let page = send(&mut store, request, now);
+            let entries = page["entries"].as_array().unwrap();
+            let bytes: usize = entries.iter().map(|e| e.to_string().len() + 1).sum();
+            assert!(bytes <= 2048, "{bytes}: {page}");
+            listed += entries.len();
+            if page["more"] != true {
+                break;
+            }
+            before = entries.iter().filter_map(|e| e["id"].as_u64()).min();
+            assert!(before.is_some(), "{page}");
+        }
+        assert_eq!(listed, 60);
+    }
+
     /// `kept {app_facts}`, a forget about a thing's listing alone: the
     /// person's own app facts by the ids a `forget {id}` takes, a page below
     /// `before_id`; never another person's, never their own kept things, and

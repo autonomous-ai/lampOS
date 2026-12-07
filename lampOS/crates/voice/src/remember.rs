@@ -22596,6 +22596,114 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// Tests' P2 on #9333, on the real memory and client: 300 short app
+    /// facts from long source ids fit a page by their text bytes, but as
+    /// the answer gives them (id, time, source) they once passed the
+    /// voice's answer cap, so an unrelated forget about the umbrella failed
+    /// as memory not answering. Paged by the answer's bytes, it forgets it.
+    #[test]
+    fn many_short_app_facts_never_block_an_unrelated_forget_about() {
+        use lamp_memory::{
+            Server,
+            days::Days,
+            store::{LocalTime as StoreTime, Options},
+        };
+        const DAY_MS: u64 = 86_400_000;
+        let owner_request = scoped_request(Some("Owner"), 9_333);
+        let owner_lease = owner_request.lease();
+        let owner = owner_lease.scope().unwrap().person().unwrap().to_owned();
+        let root = std::env::temp_dir().join(format!("lamp-app-pages-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let start = NOW - 6 * DAY_MS;
+        let days = Days::open(
+            Options {
+                dir: root.join("store"),
+                keep_days: 30,
+                local: StoreTime::Offset(420),
+            },
+            start,
+        )
+        .unwrap();
+        let clock = std::sync::Arc::new(AtomicU64::new(start));
+        let socket = root.join("m.sock");
+        let server = Server::bind(&socket).unwrap();
+        let stop = server.stopper();
+        let worker = std::thread::spawn({
+            let clock = clock.clone();
+            move || {
+                let mut days = days;
+                server
+                    .run(
+                        &mut days,
+                        &mut || clock.load(Ordering::Acquire),
+                        &mut |_| {},
+                    )
+                    .unwrap();
+            }
+        });
+        let ask = |line: Value| {
+            let answer = bounded_exchange(&socket, &line, Duration::from_secs(2))
+                .expect("the memory answers");
+            assert_eq!(answer["ok"], true, "{line}: {answer}");
+            answer
+        };
+        ask(
+            json!({"op":"append","person":&owner,"at_unix_ms":start - 600_000,"heard":"hello","said":"Hi"}),
+        );
+        let umbrella = ask(
+            json!({"op":"remember","person":&owner,"at_unix_ms":start - 500_000,
+                "text":"My umbrella is the blue one."}),
+        )["id"]
+            .as_u64()
+            .unwrap();
+        // 3 sources x 20 a day x 5 days, each id 64 bytes, each line one
+        // letter: 300 facts.
+        let sources: Vec<String> = (0..3)
+            .map(|n| format!("app:{n}{}", "a".repeat(63)))
+            .collect();
+        for day in 0..5u64 {
+            let now = start + day * DAY_MS;
+            clock.store(now, Ordering::Release);
+            for (s, source) in sources.iter().enumerate() {
+                for n in 0..20u64 {
+                    let letter = char::from(b'a' + ((n + s as u64) % 26) as u8);
+                    ask(
+                        json!({"op": lamp_msgs::app_fact::REMEMBER_OP, "person": &owner,
+                        "source": source, "name": "X", "at_unix_ms": now - 100 + n,
+                        "text": letter.to_string()}),
+                    );
+                }
+            }
+        }
+        clock.store(NOW, Ordering::Release);
+        let client = DaysClient::new(socket.clone()).unwrap();
+        client.forget_about.store(true, Ordering::Release);
+        let (told, answered) = client.run_at(
+            &call(FORGET, json!({"about": "umbrella"})),
+            FIRST_READ,
+            NOW,
+            Some(&EAST),
+            Some(&owner),
+        );
+        assert!(answered, "{told}");
+        assert_eq!(told["forgotten"], true, "{told}");
+        assert_eq!(told["count"], 1, "{told}");
+        let kept = ask(json!({"op":"kept","person":&owner}));
+        assert!(
+            !kept["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|entry| entry["id"] == umbrella),
+            "{kept}"
+        );
+        drop(client);
+        stop.stop();
+        worker.join().unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     /// The Reviewer-lead's P2-b on #8300, on the real memory: a forget's
     /// words match an app fact's quoted words and its app's title, never the
     /// `Noted by the app <title>, <day>:` it is kept with. "Forget what the
@@ -22972,7 +23080,7 @@ mod tests {
                                        "text": format!("Noted by the app Gym Coach, 22 Nov: \"{said}\"")})
                             })
                             .collect();
-                        json!({"ok": true, "entries": entries})
+                        json!({"ok": true, "entries": entries, "more": true})
                     }
                     Some("kept") => json!({"ok": true, "entries": [
                         {"id": 5, "at_unix_ms": 1, "text": "My umbrella is the blue one."},
