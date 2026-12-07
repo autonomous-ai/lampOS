@@ -4,6 +4,7 @@ on:
   pull_request:
     branches: [lamp-voice]
     paths:
+      - 'README.md'
       - 'lampOS/dev/**'
       - 'lampOS/Cargo.toml'
       - 'lampOS/Cargo.lock'
@@ -15,6 +16,7 @@ on:
   push:
     branches: [lamp-voice]
     paths:
+      - 'README.md'
       - 'lampOS/dev/**'
       - 'lampOS/Cargo.toml'
       - 'lampOS/Cargo.lock'
@@ -59,19 +61,21 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - name: Export committed lampOS alone, outside the parent checkout
+      # The front page too: a guide test reads it.
+      - name: Export committed lampOS and the front page, outside the parent checkout
         run: |
           mkdir "$RUNNER_TEMP/kit-source"
-          git archive HEAD:lampOS | tar -x -C "$RUNNER_TEMP/kit-source"
-          echo "KIT_ROOT=$RUNNER_TEMP/kit-source" >> "$GITHUB_ENV"
+          git archive HEAD README.md lampOS | tar -x -C "$RUNNER_TEMP/kit-source"
+          echo "KIT_ROOT=$RUNNER_TEMP/kit-source/lampOS" >> "$GITHUB_ENV"
           echo "CARGO_TARGET_DIR=$RUNNER_TEMP/kit-target" >> "$GITHUB_ENV"
           python -m venv "$RUNNER_TEMP/kit-venv"
           echo "$RUNNER_TEMP/kit-venv/bin" >> "$GITHUB_PATH"
-      - name: Build a wheel through the source distribution
+      # From the checkout, not through a source distribution: the wheel takes Mirror's pages from ../mirror/dist (setup.py).
+      - name: Build a wheel
         run: |
           cd "$KIT_ROOT"
           python -m pip install build pytest
-          python -m build dev/python --outdir "$RUNNER_TEMP/kit-dist"
+          python -m build --wheel dev/python --outdir "$RUNNER_TEMP/kit-dist"
           python -m pip install "$RUNNER_TEMP"/kit-dist/*.whl
           python -m pip check
       - name: Check installed module, type marker and kit-only console scripts
