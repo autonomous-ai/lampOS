@@ -191,8 +191,8 @@ the next day, and strangers who are not pictures.
   DIR/replay` scores the replay as it scores the lamp. It also writes
   `checks.jsonl`: per check, the near face's detector score, eye distance,
   turn and tilt, its likeness and path, for tuning. `--gate
-  after=K,below=L,score=S,eyes=PX,turn=DEG,tilt=DEG` turns
-  `LAMP_FACE_MISMATCH_LETS_GO` on with other limits than the product's (a
+  after=K,below=L,score=S,eyes=PX,turn=DEG,tilt=DEG,any=N,anyscore=S,anyeyes=PX,anyturn=DEG,awayms=MS`
+  turns `LAMP_FACE_MISMATCH_LETS_GO` on with other limits than the product's (a
   unit with the switch on uses the product's); "The mismatch switch"
   below. `--bars same=L,rematch=L,hold=L,sticky=S` sets other bars than
   the product's (the match, T7's rematch, the hold's and the mismatch's
@@ -369,6 +369,43 @@ At every N from 5 to 8 the rule never let PA go and no row of PA's moved (wrong 
 turned or covered, work, flicker). Without the edge and score exclusions it let PA go on the exam
 (work 87.8 to 90.5 %), at N 5 to 7 in the solo session and at N 5 in the first dry run. Chosen: N 6, two prints over PA's longest
 counted run, about 12 s; alone it catches the live third fake 0.7 s after Enter.
+
+**The live row, 7 December.**
+- **The setup:** lamp-6baf, with this switch and `LAMP_FACE_STRICT_MATCH` on (#9601's head
+  `01e54e0964`), 12:56 to 13:16.
+- **The scene:** the owner worked at the desk, side-on to the lamp, facing a monitor with fake faces
+  on it. The fakes were in view the whole time, at times bigger in the picture than the owner's face.
+  For 30 s a fake took the owner's place.
+- **What held:** no fake was ever named.
+- **What did not:** the owner was let go 12 times, 10 of them by the slow rule while they only worked.
+- **Why:** their prints had a median likeness of 0.19. They had 6 px between the eyes and 90 degrees
+  of turn at the median, against the fakes' 19 px and 19 degrees.
+- **Two causes:**
+  - the owner's own side-on prints counted in the slow rule;
+  - so did the monitor's fakes, frontal faces away from the owner's place on new ids, while the
+    owner was still in view.
+
+So the slow rule now counts only a face seen from the front enough (8 px, 45 degrees). A face away from
+the one held counts neither way while the held face was seen at its place within 3 s. The journal's
+646 checks, with the rules run again on them (`identity-row-20261207/side-sim.py`, lamp-vision-evals):
+
+| Slow rule | Owner let go, 19 min (the fake's 75 s left out) |
+|---|---|
+| As it was | 16 |
+| Front only (8 px, 45 deg) | 6 |
+| Away faces uncounted, owner seen within 3 s | 15 |
+| **Both (now)** | **3**: 1 while they worked (12:58), 2 as the fake took or left their place |
+
+That simulation reads the owner's sighting only from the checks (every 2 s). The lamp's looks come
+every 250 ms, so the 3 s window holds more often on a lamp than here.
+
+Both were replayed on the six recordings (solo, exam, the live session, both dry-run parts and the
+two-person session), with this switch alone and with the strict match, against the rule as it was. The
+front-only limit changes no rubric row on any of them. Uncounting away faces with no time limit gave the
+live session a wrong name and a swap never let go: someone sat down off the last place after the one
+held left. Within 1 s or 3 s of the held face being seen, no row changes: wrong names, holds, flicker
+and swaps are the same, with fewer redundant let-gos. At 5 s, one swap in the live session is let go
+2.9 s later. Chosen: 3 s.
 
 **Not shown:** another person, a real stranger, a second enrolled person
 (T4 with the switch), other light, a person without glasses, the switch on

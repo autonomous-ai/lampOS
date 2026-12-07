@@ -2477,6 +2477,13 @@ impl Held {
         }
     }
 
+    /// Whether a look saw the held face, on its own or followed id, within
+    /// `within` of `now` ([`Held::saw_near_at`]).
+    pub fn seen_within(&self, now: Instant, within: Duration) -> bool {
+        self.box_seen_at
+            .is_some_and(|at| now.saturating_duration_since(at) <= within)
+    }
+
     /// When the held face was last seen: the later of its last recognition
     /// ([`Held::seen_theirs`]) and the last look that saw it
     /// ([`Held::saw_near_at`]).
