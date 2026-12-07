@@ -3,8 +3,9 @@
 The HOLD on d034716821 found that waiting for a process-group leader did not
 prove its children had stopped, and that another interrupt could escape
 cleanup. It also found that the run sheet overstated live restart detection.
-This revision keeps the corpus, block, clips, scorer, recorder and runner bytes
-unchanged. Only the local supervisor, its tests and these receipts change.
+The watchdog fix kept the corpus, block, clips, scorer, recorder and runner
+bytes unchanged. The subsequent approved-build update below changes the
+scorer/runner pins and preflight receipt order; it changes no stimuli.
 
 The supervisor now observes the child's exit without reaping it, using macOS's
 [process-exit notification interface](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/kqueue.2.html).
@@ -40,7 +41,7 @@ python -B -m unittest -v test_score test_run_baseline test_capture test_bounded_
 (cd admission && python -B -m unittest -q test_gate_verdicts)
 ```
 
-The kit suite has 81 passes: 70 supplied tests, five unchanged earlier reviewer
+The kit suite has 84 passes: 73 supplied tests, five unchanged earlier reviewer
 regressions, and six watchdog regressions derived from the latest review.
 The unchanged admission suite has 31 passes. No skips or device observations.
 Run native watchdog tests outside the process-inspection sandbox; they spawn
@@ -70,3 +71,18 @@ The new `kit-lock.json` and archive receipt replace the old operator artifact.
 Keep the old archive for provenance, but do not run it. Tests' restatement and
 the lamp holder's approval remain required; no microphone, playback or lamp
 contact occurred during this fix.
+
+## Approved-build update
+
+At the PM's request, the kit accepts the exact 18263 release as well as the
+18217 historical pin. The downloaded 18263 manifest hash is
+`7f1b2b2558ac86f107e509526d69fad193c49506b8ad313a632c0cfce110d522`;
+its commit and voice/name hashes are recorded in README. The actual build
+is written to `before.json` before validation, even if refused. No audio starts
+on a refused build. Crossed sequence/commit/binary proofs still fail.
+
+Three additional tests cover both approved pins, their actual per-run
+provenance, mismatched proofs, and recording a refused build without capture.
+The report is now `kr4-score/2`: `baseline_release_pins` replaces the misleading
+single global baseline field. Each arm retains its actual build. Different
+builds are never pooled into one baseline. No lamp was updated or contacted.
