@@ -761,7 +761,7 @@ class DateTest(unittest.IsolatedAsyncioTestCase):
         if "winter tyres" in user:
             self.assertLess(user.index("landing page launch"), user.index("winter tyres"))
         self.assertRegex(user, r"\(said on (Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d+ \w+, evening\) Talked about the landing")
-        self.assertRegex(user, r"\n\(Today is \w+day \d+ \w+; the time is \d\d?:\d\d [AP]M \([\w/+-]+\)\.\)$")
+        self.assertRegex(user, r"\n\(Today is \w+day \d+ \w+ \d{4}; the time is \d\d?:\d\d [AP]M \([\w/+-]+\)\.\)$")
         self.assertEqual(out[-1]["info"].get("memory"), "searched")
 
     async def test_memory_search_with_a_time_reads_by_date(self):
@@ -862,7 +862,7 @@ class IdentityTest(unittest.IsolatedAsyncioTestCase):
         now = datetime.datetime.now(ZoneInfo("Asia/Ho_Chi_Minh"))
         note = srv.llm.calls[0][-1]
         self.assertEqual(note["role"], "system")
-        self.assertIn(f"today: {now:%A} {now.day} {now:%B}; the time is ", note["content"])   # the hour always
+        self.assertIn(f"today: {now:%A} {now.day} {now:%B} {now.year}; the time is ", note["content"])
         self.assertIn("(Asia/Ho_Chi_Minh)", note["content"])
 
     def test_not_yet_lines(self):
@@ -937,6 +937,12 @@ class IdentityTest(unittest.IsolatedAsyncioTestCase):
         said = " ".join(m.get("text", "") for m in out if m["type"] == "reply.text")
         self.assertNotIn("midnight", said)
         self.assertIn("I'm here", said)
+
+    def test_dates_carry_their_weekday(self):
+        from voice_service import dates
+        self.assertEqual(dates.day("2026-12-07"), "Mon 7 Dec")
+        self.assertEqual(dates.day("2026-12-08T10:00:00+07:00"), "Tue 8 Dec")
+        self.assertEqual(dates.day("soon"), "soon")
 
     def test_done_timer_claims(self):
         from voice_service.session import claims_timer

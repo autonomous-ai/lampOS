@@ -1092,8 +1092,13 @@ class Session:
                 # answered from it with no tool. The rules say when not to say it ("It's getting late" on an "ok").
                 # The day stated once, already resolved, and the 12-hour time: "00:11" was read as "eleven eleven"
                 # in Vietnamese, and just after midnight the model argued it was "still Monday night".
+                # Vietnamese sessions also get the date and time in Vietnamese ("12" of "12:26 AM" became the day).
                 ampm = f"{now.hour % 12 or 12}:{now:%M} {'AM' if now.hour < 12 else 'PM'}"
-                clock = f"{now:%A} {now.day} {now:%B}; the time is {ampm} ({self.tz})"
+                if self.lang.code == "vi":
+                    clock = (f"{now:%A} {now.day} {now:%B} {now.year} (ngày {now.day} tháng {now.month}); "
+                             f"the time is {ampm} ({now.hour} giờ {now.minute} phút) ({self.tz})")
+                else:
+                    clock = f"{now:%A} {now.day} {now:%B} {now.year}; the time is {ampm} ({self.tz})"
                 small = r.info.get("memory") == "small_talk"
                 user = prompt.user_message(words, facts, small, clock)
                 note = prompt.turn_note(words, small, clock)

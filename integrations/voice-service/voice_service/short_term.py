@@ -66,7 +66,9 @@ class ShortTerm:
         items = self.items(user_id)
         if not items:
             return None
-        lines = [f"- ({i['created']}{', until ' + i['expires'] if i['expires'] else ''}) {i['text']}" for i in items]
+        from .dates import day
+        lines = [f"- ({day(i['created'])}{', until ' + day(i['expires']) if i['expires'] else ''}) {i['text']}"
+                 for i in items]
         return ("\n\nWhat you keep in mind about this person now (your short-term memory; older things can be "
                 "found with memory_search). Background only: bring an item up only when the person asks about it "
                 "or it clearly fits what they just said:\n" + "\n".join(lines) + "\n")

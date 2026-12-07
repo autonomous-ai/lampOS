@@ -112,6 +112,16 @@ def resolve(text: str, now: dt.datetime, tz_name: str = "UTC") -> tuple[dt.datet
     return None
 
 
+def day(text: str) -> str:
+    """A stored date or time ("2026-12-07", "2026-12-07T19:05:00+07:00") as its day with the weekday already worked
+    out ("Mon 7 Dec"), so the model never computes a weekday itself; anything else is returned as it is."""
+    try:
+        d = dt.date.fromisoformat(text[:10])
+    except (TypeError, ValueError):
+        return text
+    return f"{d:%a} {d.day} {d:%b}"
+
+
 def label(ts: str, tz_name: str = "UTC") -> str:
     """A stored ISO time as the person would say it: 'Sat 6 Dec, evening'."""
     try:
