@@ -4089,8 +4089,13 @@ fn made_on_the_lamp(dir: &Path, kind: SkillKind, card: &str) -> bool {
         && package::installed_from(dir).is_none_or(|installed| !installed.from_store)
 }
 
+/// The most bytes of a plain name ([`plain_name`]): a skill's, as its
+/// folder and `SKILL.md` name it ([`load_with`]), a trigger's, a choice's.
+/// What a told ledger keeps is bounded by it (`task::MOST_LEDGER_RECORDS`).
+pub const MOST_NAME_BYTES: usize = 64;
+
 fn plain_name(name: &str) -> bool {
-    (1..=64).contains(&name.len())
+    (1..=MOST_NAME_BYTES).contains(&name.len())
         && name.bytes().all(|byte| {
             byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-' || byte == b'_'
         })

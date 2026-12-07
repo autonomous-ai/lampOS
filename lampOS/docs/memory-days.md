@@ -585,7 +585,8 @@ lamp-06c1 shape: the colour gone, both exchanges and the observation kept;
 one that answered from it goes with it, one before it stays; a recall of it
 and the two "it" follow-ups after go with it, and so does what was observed
 of them).
-With `LAMP_MEMORY_HITS_ROOM_NOT_ASKER=on` (off unless set, #8570) the room's
+With `LAMP_MEMORY_HITS_ROOM_NOT_ASKER=on` (off unless set, off in the product
+until the memory corpus gain, #8570) the room's
 hits end with the room-not-asker rule's own words, never told as the asker's
 own (memory.md, "Told on each turn").
 
@@ -1632,7 +1633,12 @@ forgetting: its job has been removed, and apply fails as `stale`.
 
 Journal days older than `--keep-days` (default 30) expire as before.
 Observations expire after more than 30 days without a successful search
-returning them, or when any required source expires. One with an event
+returning them, or when any required source expires. A read marks what it
+returns used at most once a day (#9390), and holds the mark in memory: a
+search writes nothing and waits on no commit. Expiry reads a held mark as the
+last use, so a held use fades only when its own time is old; they are written when a conversation closes,
+at the nightly pass and when the store is dropped, so a kill or a power cut
+loses at most a day's marks, never an entry. One with an event
 day outlives both until its follow-up window is over: it is kept while its
 day is no more than 14 days (`FOLLOW_UP_WITHIN_DAYS`) before today, so an
 event 31 to 60 days out is still there to ask about the day after it; from
@@ -2314,6 +2320,12 @@ allowance. The lines are observations the session note reads as
 preferences, so P3's band (#5043, `profile`) takes them first. Episodes,
 facts, patterns, ahead items and feelings are never in a session note;
 they are found by `search` and `recall` with `nightly:true`.
+Lamp-voice's `recall` tool tells a nightly item that a plain search
+returns as an observation, `category` its nightly kind (`fact`, `episode`,
+...); an observation with neither a known category nor a nightly kind, or
+no longer active, is left out of the answer, never failing it (cor11, 6
+Dec: one such item made the whole recall told as the memory not
+answering).
 
 **Forgetting.** A forget takes every item citing anything it removes, and
 again what cites those (a profile line citing a forgotten fact), with

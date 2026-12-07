@@ -1,6 +1,9 @@
 //! `lamp-update install` onto a blank lamp made of files, with a channel
 //! and a machine of the test's own: no network, no systemd, no lamp
 //! (docs/install.md, task #811).
+#[path = "../../test-support/repo_file.rs"]
+mod repo_file;
+
 use lamp_update::{
     fetch::{Channel, Fetch},
     install::{self, Host, Install, PRODUCT, SETTINGS},
@@ -9943,7 +9946,13 @@ fn the_resolver_options_line_is_kept_once_and_names_no_server() {
 fn the_v2_image_keeps_cloudflare_and_google_and_never_names_chinas_servers() {
     // The Reviewer-lead's HOLD on #6386: China's resolvers only on a lamp
     // placed in China, never from the image.
-    let imager = include_str!("../../../../scripts/imager/build-orangepi-v2.sh");
+    // Read at run time, not `include_str!`: the script is outside lampOS/,
+    // so a lampOS-only copy must still build and run this crate's tests
+    // (`repo_file`, #9220): skipped there, failing in CI.
+    let Some(script) = repo_file::path("scripts/imager/build-orangepi-v2.sh") else {
+        return;
+    };
+    let imager = fs::read_to_string(&script).unwrap();
     assert!(
         imager.contains(install::NAME_SERVERS_IMAGE),
         "the image's line"
@@ -10668,6 +10677,30 @@ fn the_product_offers_an_apps_tools_in_its_three_units() {
     }
 }
 
+/// `LAMP_SECOND_OWN_ECHO_CUT_END`, `LAMP_MEMORY_HITS_ROOM_NOT_ASKER` and
+/// `LAMP_MEMORY_DONE_YES_AGAIN` are each off in the product until the merged
+/// all-on memory corpus shows a gain with 0 privacy leaks (the lead, 5 Dec;
+/// #9304): the voice's unit names none of them, not even a commented-out
+/// line.
+#[test]
+fn the_product_voice_unit_names_no_9304_switch() {
+    let voice = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "lamp-voice.service")
+        .unwrap()
+        .1;
+    for switch in [
+        "LAMP_SECOND_OWN_ECHO_CUT_END",
+        "LAMP_MEMORY_HITS_ROOM_NOT_ASKER",
+        "LAMP_MEMORY_DONE_YES_AGAIN",
+    ] {
+        assert!(
+            !voice.contains(switch),
+            "the voice's unit names {switch} (#9304: in no product unit)"
+        );
+    }
+}
+
 #[test]
 fn developer_think_is_not_a_product_unit_default() {
     for (unit, text) in install::PRODUCT {
@@ -10680,4 +10713,20 @@ fn developer_think_is_not_a_product_unit_default() {
     }
     let docs = include_str!("../../../docs/switches.md");
     assert!(docs.contains("| Connect SDK (Tasks fast) |"));
+}
+
+/// `LAMP_ONE_FACE_FORGETS_ON_YES` is off in the product until the merged all-on memory
+/// corpus shows a gain with 0 privacy leaks (the lead, 5 Dec; #9303): the
+/// voice's unit never names it, not even in a commented-out line.
+#[test]
+fn the_product_voice_unit_names_no_9303_switch() {
+    let voice = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "lamp-voice.service")
+        .unwrap()
+        .1;
+    assert!(
+        !voice.contains("LAMP_ONE_FACE_FORGETS_ON_YES"),
+        "the voice's unit names LAMP_ONE_FACE_FORGETS_ON_YES (#9303: in no product unit)"
+    );
 }

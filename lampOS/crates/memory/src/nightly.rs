@@ -912,6 +912,8 @@ impl Days {
         after_id: u64,
     ) -> Result<Option<Value>> {
         known(person)?;
+        // The nightly pass writes what reads marked used ([`Days::mark_used`]).
+        self.write_used()?;
         let bad_day = || Error::new("bad_day", "day is YYYY-MM-DD, not after today");
         let asked = Day::parse(day).ok_or_else(bad_day)?;
         let today = Day::at(self.now, &self.local).ok_or_else(bad_day)?;
@@ -1000,6 +1002,8 @@ impl Days {
         feelings: bool,
     ) -> Result<Value> {
         known(person)?;
+        // `give_way` orders by last use: the held marks first.
+        self.write_used()?;
         let job = job_number(job)?;
         let now = self.now;
         let tx = self.db.transaction()?;
@@ -1218,14 +1222,11 @@ impl Days {
             found.push(item);
         }
         // What a search or recall returns is used: it does not fade.
-        let tx = self.db.transaction()?;
-        for item in &found {
-            tx.execute(
-                "UPDATE entries SET used_unix_ms=max(used_unix_ms,?3) WHERE person=?1 AND id=?2",
-                params![person.as_str(), item["id"].as_u64(), self.now],
-            )?;
-        }
-        tx.commit()?;
+        let used: Vec<u64> = found
+            .iter()
+            .filter_map(|item| item["id"].as_u64())
+            .collect();
+        self.mark_used(person, &used)?;
         Ok(found)
     }
 
@@ -1474,7 +1475,7 @@ pub(crate) fn expire(tx: &Transaction<'_>, today: &str, oldest: &str, now: u64) 
     )?;
     // A fading item unused for [`FADE_DAYS`] ages out ([`FADES`]).
     tx.execute(
-        &format!("INSERT OR IGNORE INTO doomed SELECT n.rid FROM nightly_items n JOIN entries e ON e.rid=n.rid WHERE e.used_unix_ms<?1 AND {FADES}"),
+        &format!("INSERT OR IGNORE INTO doomed SELECT n.rid FROM nightly_items n JOIN entries e ON e.rid=n.rid WHERE max(e.used_unix_ms,coalesce((SELECT at FROM temp.used_now u WHERE u.rid=e.rid),0))<?1 AND {FADES}"),
         [now.saturating_sub(FADE_DAYS * DAY_MS)],
     )?;
     // What cites an item that closes goes with it (a profile line citing a

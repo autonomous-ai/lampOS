@@ -63,6 +63,9 @@ CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(
 );
 INSERT INTO search(search,rank) VALUES('secure-delete',1);
 CREATE TEMP TABLE IF NOT EXISTS doomed(rid INTEGER PRIMARY KEY);
+-- What a read marked used and the store has not written yet (Days::mark_used, #9390): this
+-- connection's, in memory; written when a conversation closes, at the nightly pass, and on drop.
+CREATE TEMP TABLE IF NOT EXISTS used_now(rid INTEGER PRIMARY KEY, at INTEGER NOT NULL);
 -- #1693 (3): an observation asked about once, unprompted. Its row goes with
 -- the observation when that is forgotten. Older builds pass this table over.
 CREATE TABLE IF NOT EXISTS follow_ups (
