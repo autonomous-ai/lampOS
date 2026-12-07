@@ -716,7 +716,7 @@ fn a_preview_says_the_mode_and_the_lamps_line_for_it_and_sends_nothing() {
 #[test]
 fn every_mode_has_a_line_in_every_language_and_english_for_any_other() {
     let mut seen = std::collections::HashSet::new();
-    for language in ["en", "vi", "ja", "zh", "ko", "fr"] {
+    for language in ["en", "vi", "ja", "zh", "ko", "fr", "da"] {
         for mode in VISIBILITIES {
             let line = visibility_note(mode, language);
             assert!(!line.trim().is_empty(), "{language} {mode}");
@@ -726,7 +726,7 @@ fn every_mode_has_a_line_in_every_language_and_english_for_any_other() {
             }
         }
     }
-    assert_eq!(seen.len(), 18);
+    assert_eq!(seen.len(), 21);
     for other in ["", "de", "EN", "ja_JP", "en_GB"] {
         for mode in VISIBILITIES {
             assert_eq!(visibility_note(mode, other), visibility_note(mode, "en"));
@@ -1116,7 +1116,7 @@ fn a_preview_says_pack_refused_in_vietnamese_for_vi_and_the_packers_line_otherwi
     );
     assert_eq!(vi["sha256"], Value::Null);
     assert_eq!(vi["files"].as_array().unwrap().len(), 2);
-    for language in ["en", "ja", "fr", "xx"] {
+    for language in ["en", "ja", "fr", "da", "xx"] {
         let other = preview(language);
         assert_eq!(
             other["pack_refused"],
@@ -1382,7 +1382,7 @@ fn every_pack_refusal_is_in_vietnamese_for_vi_with_what_it_names_kept() {
         if said != vietnamese {
             wrong.push(format!("vi: {said:?}, not {vietnamese:?}"));
         }
-        for language in ["en", "ja", "zh", "ko", "fr", "xx"] {
+        for language in ["en", "ja", "zh", "ko", "fr", "da", "xx"] {
             let said = pack_refused_in(line.clone(), language);
             if said != line {
                 wrong.push(format!("{language}: {said:?}, not {line:?}"));

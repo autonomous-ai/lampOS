@@ -15966,6 +15966,15 @@ mod tests {
                 "Oui.",
                 "Non.",
             ),
+            (
+                Language::Danish,
+                "Hvad er stille timer?",
+                "Efter klokken ti om aftenen.",
+                "Ja, lad mig tænke",
+                "Ja tak.",
+                "Ja.",
+                "Nej.",
+            ),
         ] {
             let said = |note: &str| in_language::said(note.to_owned(), Some(language));
             let code = language.code();

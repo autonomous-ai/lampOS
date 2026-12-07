@@ -2400,6 +2400,7 @@ mod tests {
             Language::Chinese,
             Language::Korean,
             Language::French,
+            Language::Danish,
         ] {
             assert_eq!(
                 listen_in(Some(language), heard),
