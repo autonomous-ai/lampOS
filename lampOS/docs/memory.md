@@ -1861,10 +1861,11 @@ and counted, and the last one stays. The lamp's owner first: their days
 and summary lead the night's queue, the night's last call is held for
 their summary, and theirs may be 4,096 bytes, anyone else's 1,024 (1,024
 each on a lamp with no owner). Never the room's, a rules scope's or a
-guest's. A summary rests on every item it was given and all its last one
-rested on: a forget of any of them, an item closing, forget everything and
-forgetting the person take it, and the next night writes it again without
-what went. Never searched, listed or in the session note: `summary` reads
+guest's. A summary rests on every item it was given and what its last one
+rested on that is still there: a forget of any of them, forget everything
+and forgetting the person take it, and the next night writes it again
+without what went. An item closing or fading only leaves its sources: the
+summary stays. Never searched, listed or in the session note: `summary` reads
 it, for #9389's summary section to take first (not wired yet). Off, no
 summary op is sent and the night runs as before. Rules and limits:
 [memory-days.md](memory-days.md), "Nightly summaries".
