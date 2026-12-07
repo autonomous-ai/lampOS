@@ -59,8 +59,13 @@ COPY lampOS/sdk/python/src ./sdk/python/src
 COPY lampOS/sdk/python/README.md ./sdk/python/README.md
 COPY lampOS/sdk/js/examples/twin/reach-map-4ace-v2.json ./sdk/js/examples/twin/reach-map-4ace-v2.json
 COPY lampOS/crates ./crates
-# A workspace member outside crates/ (the dev bridge): cargo reads its manifest to load the workspace; nothing here builds it.
+# The developer kit's bridge (dev/bridge, a workspace member), and what its build.rs puts into it: the Mirror page, and the lamp's Python library for the
+# programs deployed to the lamp (without the library a deploy is refused).
 COPY lampOS/dev/bridge ./dev/bridge
+COPY lampOS/dev/mirror/dist ./dev/mirror/dist
+COPY lampOS/dev/python/pyproject.toml ./dev/python/pyproject.toml
+COPY lampOS/dev/python/src/lamp ./dev/python/src/lamp
+COPY lampOS/dev/python/vendor/websockets ./dev/python/vendor/websockets
 # lamp-update's lib includes dev/product/lifecycle.rs (include!), so the folder is read by every build that links lamp-update.
 COPY lampOS/dev/product ./dev/product
 # Two rustc at a time fit Docker Desktop's default 6 GB (four ran out of memory); the launcher picks from the memory Docker has.
@@ -80,11 +85,11 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     else \
       find crates dev deploy skills docs sdk vendor third_party .cargo -type f -exec touch {} +; \
     fi \
- && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills -p lamp-voice -p lamp-controls -p lamp-memory -p lamp-tasks \
+ && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills -p lamp-voice -p lamp-controls -p lamp-memory -p lamp-tasks -p lamp-bridge \
  && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p lamp-cloud --example forwarder \
  && cp /tmp/src.sum target/.src.sum \
  && mkdir -p /out \
- && for part in lamp-sim lamp-body lamp-control lamp-skills lamp-voice lamp-controls lamp-memory lamp-tasks; do install -m 0755 "target/release/$part" /out/; done \
+ && for part in lamp-sim lamp-body lamp-control lamp-skills lamp-voice lamp-controls lamp-memory lamp-tasks lamp-bridge; do install -m 0755 "target/release/$part" /out/; done \
  && install -m 0755 target/release/examples/forwarder /out/lamp-forwarder
 
 FROM debian:bookworm-slim
@@ -135,6 +140,14 @@ COPY --from=sdk /sdk /opt/lampos/lampOS/sdk/js
 COPY lampOS/tools/virtual-lamp/entrypoint.sh /usr/local/bin/lamp-container
 COPY lampOS/tools/virtual-lamp/pair.mjs /opt/lampos/lampOS/tools/virtual-lamp/pair.mjs
 COPY lampOS/tools/virtual-lamp/door-relay.mjs /opt/lampos/lampOS/tools/virtual-lamp/door-relay.mjs
+COPY lampOS/tools/virtual-lamp/who-standin.mjs /opt/lampos/lampOS/tools/virtual-lamp/who-standin.mjs
+# The developer kit as on a lamp: this IMAGE's copy of the switch (lamp_msgs::kit reads root's file: lamp-tasks binds its think socket by it), and each part's
+# socket under /run where a program written for a lamp looks. The links lead to the folder the entrypoint makes; /run/lampos-tasks is a real folder (lamp-tasks
+# binds think.sock only in a private one: the launcher mounts it).
+RUN install -d -m 0755 /etc/systemd/system/lamp-control.service.d /run/lampos-tasks \
+ && printf '[Service]\nEnvironment=LAMP_CONTROL=on\n' > /etc/systemd/system/lamp-control.service.d/developer.conf \
+ && chmod 0644 /etc/systemd/system/lamp-control.service.d/developer.conf \
+ && for part in say body actions skills schedule memory eyes; do ln -s "/tmp/lampos-kit/lampos-$part" "/run/lampos-$part"; done
 RUN chmod 0755 /usr/local/bin/lamp-container
 USER lamp
 # HOME is the lamp's folder root and the keys store's (`lamp-sim keys set relay` writes ~/.config/lampos/voice-keys.toml: mount a folder of yours there).
