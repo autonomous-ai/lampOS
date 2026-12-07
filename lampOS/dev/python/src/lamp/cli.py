@@ -915,7 +915,7 @@ def _sim(args: argparse.Namespace) -> int:
     a lamp's time unless --fast. Nothing moves or speaks. It prints the line that
     points lm and programs at it (the Mac 3 teams' run: a game and a focus buddy built against
     it before any lamp; the owner, 3 Dec: "lm fake sounds weird")."""
-    from . import testing  # websockets' server: only here
+    from . import sim_services, testing  # websockets' server: only here
 
     try:
         bridge = testing.lamp_bridge(port=args.port, record=False, fast=args.fast)  # it may run for days: nothing kept
@@ -932,6 +932,7 @@ def _sim(args: argparse.Namespace) -> int:
     testing.FakeAgent(bridge)
     testing.SimApps(bridge)  # lm deploy runs a program here, as on a lamp
     testing.seed_catalog(bridge)  # last: every other topic of the reference, with its example
+    sim_services.SimServices(bridge)  # last: every other service in the reference
     if not args.fast:
         testing.presence_said(bridge)  # fresh every second, as a lamp's is
     # A lamp's ears, there from the start: a program listening for claps hears the first one
