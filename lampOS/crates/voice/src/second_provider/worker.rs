@@ -4289,9 +4289,10 @@ pub fn serve(
         });
     // Whether work can be handed over: the after-news note's wiring reads it (#8701).
     let has_tasks = tools.tasks.is_some();
-    // Whether the model is offered `stop_agent_task` (`LAMP_TASKS_NOW`): a
-    // spoken stop naming the agent's work is its only then (#8996).
-    let task_stops = tools.tasks.as_ref().is_some_and(|place| place.now);
+    // Whether the model is offered `stop_agent_task` (`LAMP_TASKS_STOP` or
+    // `LAMP_TASKS_NOW`, #8995): a spoken stop naming the agent's work is its
+    // only then (#8996).
+    let task_stops = tools.tasks.as_ref().is_some_and(|place| place.stops());
     let waiting_place = tools.tasks.clone();
     // The tasks part, for a heard plain no to a task read back (#6582), and
     // a heard plain yes to it (#7027).
@@ -39394,6 +39395,7 @@ mod memory_observer {
             one_yes: false,
             reply_named: false,
             harness_status: false,
+            stop: false,
             sign_in: false,
             sign_in_app: false,
         };
@@ -39458,6 +39460,7 @@ mod memory_observer {
             one_yes: false,
             reply_named: false,
             harness_status: false,
+            stop: false,
             sign_in: false,
             sign_in_app: false,
         };
@@ -39771,6 +39774,7 @@ mod memory_observer {
             one_yes: false,
             reply_named: false,
             harness_status: false,
+            stop: false,
             sign_in: false,
             sign_in_app: false,
         };
