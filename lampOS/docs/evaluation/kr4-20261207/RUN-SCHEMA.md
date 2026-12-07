@@ -26,8 +26,10 @@ Input rejects duplicate JSON keys, nonfinite numbers and duplicate case rows.
 | `normal_desk` | Null or the desk-exposure object below |
 | `artifacts` | Required local file references for `played_audited`, below |
 
-A stable-baseline ledger must match the pinned 18217 sequence, commit and both
-binary hashes. A/B can use a candidate build, but its two arms must match the
+A stable-baseline ledger must match the 18217 or 18263 release pin selected by
+its actual sequence, including commit and both binary hashes. Mixed sequence/
+commit/binary proofs refuse. Keep each observed build in its own baseline; do
+not aggregate them. A/B can use a candidate build, but its two arms must match the
 sequence, commit and binary hashes. Their installed receipts may differ. Both
 arms share rig, common settings, stimuli and switch. Source-delta review and
 off-arm comparison with the stable baseline remain separate review steps.
@@ -100,13 +102,15 @@ physical-lamp claim. No caller field can bypass the scorer's local file check.
 
 ## Output
 
-The `kr4-score/1` report stays separate by lamp/phase/pair. It lists counts,
+The `kr4-score/2` report stays separate by lamp/phase/pair. It lists counts,
 unknown bounds, descriptive Wilson intervals, side-talk context counts, signed
 latencies, cut-ins, normal-desk rates, provenance hashes and paired regressions.
 Latency includes only fully qualified owned audible-answer rows with verified
 hearing; `excluded_latency_count` retains the number of rejected endpoints.
 `reported_targets_met` summarizes the supplied audited labels; it is **not a
 PASS**. Every result retains `evidence_review_required_no_automatic_device_pass`.
+The report lists `baseline_release_pins` rather than stamping every run with
+one global baseline build. The actual build remains in each arm's provenance.
 There is no pooled all-lamps success. A stable-only report is diagnostic and
 unpaired. Exit 0 means the input was processed, not that the goal was achieved;
 invalid input exits 2 without a partial report.
