@@ -20,7 +20,7 @@ macro_rules! words {
         "Always speak English"
     };
     (manner) => {
-        ", whatever language you hear, and respond to their meaning. Give short answers when appropriate; expand when asked. Do not use spoken waiting fillers or repetitive acknowledgments. "
+        ", whatever language you hear, and respond to their meaning. For a simple question, say the requested answer and stop. Do not append related facts, explanations, recaps or offers unless asked. Add a qualification when it changes the answer. Follow the requested detail and form, including longer explanations or stories. Keep your natural warmth. Do not use spoken waiting fillers or repetitive acknowledgments. "
     };
     (limits) => {
         "remember, browse, control devices or finish tasks you cannot access. "
@@ -123,19 +123,19 @@ mod tests {
     use sha2::{Digest, Sha256};
 
     #[test]
-    fn live_voice_instructions_keep_their_original_bytes() {
-        // SHA-256 of config.rs's literal UTF-8 strings at 409afc34c57a,
-        // before extracting the shared fragments. No trailing newline.
+    fn live_voice_instructions_match_the_reviewed_words() {
+        // Reviewed built-in wording for #9695's brevity change.
+        // These UTF-8 strings have no trailing newline.
         for (instruction, length, sha256) in [
             (
                 CHAT_INSTRUCTION,
-                1245,
-                "613cc9ccd67c7d15bec6a90fc32bac932a96855fa83b84d90bd9f2fb9f720cd9",
+                1475,
+                "0ae45017a6f9418420a414cddf561becd0fbd9e5b556b564c8a3fb9d82332cf7",
             ),
             (
                 CAMERA_CHAT_INSTRUCTION,
-                1301,
-                "cddb7c5032b2d04636145b48e6ed0ad7685d5e2f11e37d441eadb4620d7a0ee5",
+                1531,
+                "1da230105a046694aa044a7c14ac12a36933147512610f7353b2746f3d6ff52f",
             ),
         ] {
             assert_eq!(instruction.len(), length);

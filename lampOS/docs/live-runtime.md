@@ -418,6 +418,17 @@ all for such a request, and the ten-second timeout ended the process;
 the built-in instruction. The one lamp-4ace runs, and what it has to say for
 the lamp to behave, is in [character.md](character.md).
 
+The built-in Voice, camera and Fast instructions share their manner in
+`lamp_msgs::persona`. They ask for a direct, short answer to a simple question,
+with detail when requested or needed for accuracy. Unhelpful background, recaps
+and closing offers are omitted; the person's requested length and form take
+precedence. Warmth and necessary qualifications remain. This is model wording,
+not a token limit or an output cut: it changes no streaming, interruption,
+timeout or tool boundary. An `instruction_file` still replaces the built-in
+words; chosen language and character retain their existing application order.
+The [development comparison](evaluation/reply-development-20261207.md) records
+the measured scope and limits of this change.
+
 Two more optional fields, both `false` unless set. `search` lets the model
 use the service's own web search for what it cannot know by itself (the
 setup then names one tool, `googleSearch`; nothing is called on the lamp).
