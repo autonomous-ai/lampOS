@@ -56,7 +56,8 @@ A holder supplies a collection JSON with the manifest's `sha256` as
 must equal the frozen comparator. Baseline lamps must say `18217`. For a host-only run, set `scope: "host_typed"`
 and an explicit `scope_note` naming the typed path and deviations. Its two slot
 records describe planned slots, not two physical lamps; reports use
-`quality_by_slot`, leave `quality_by_lamp` null and never certify the spoken goal. A request-only
+`quality_by_slot` and `preference_by_slot`, leave their `by_lamp` fields null,
+and never certify the spoken goal. A request-only
 freeze accepts Lamp records with `comparator: null`, so quality collection and
 scoring can proceed before comparator access. It rejects comparator records.
 When binding the comparator later, retain those exact first-attempt records and
