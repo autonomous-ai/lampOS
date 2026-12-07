@@ -418,6 +418,71 @@ fn simple_call_a_computers_turn_and_a_tap_are_calls() {
     );
 }
 
+/// #9641: the product's second route takes the head's taps from the bus
+/// (`--head-touch`, [`Heeding::hearing_taps`]), as the Live worker does: a
+/// line begun 1 s after a tap is let in; one begun 3 s after it is held.
+#[test]
+fn simple_call_a_head_tap_from_the_bus_calls_the_line_after_it() {
+    use lamp_msgs::{TouchEvent, TouchGesture, TouchIntent};
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    let root = std::path::PathBuf::from(format!("/tmp/lvb-second-taps-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let bus = lamp_bus::Bus::new(&root).unwrap();
+    // Both take the same tap: each reads the bus on its own.
+    let mut soon = heeding(true, None);
+    soon.hearing_taps(&root);
+    let mut late = heeding(true, None);
+    late.hearing_taps(&root);
+    let mut says = bus
+        .publisher_declared(TouchEvent::TOPIC, &TouchEvent::declaration(), "controls")
+        .unwrap();
+    let (_, touches) =
+        crate::hand_controls::test_head_touch("boot", lamp_ipc::monotonic_us() - 400_000);
+    let mut tap = touches[0].clone();
+    tap.gesture = TouchGesture::Tap;
+    (tap.when_speaking, tap.when_quiet) = (TouchIntent::Attend, TouchIntent::Attend);
+    tap.when_asleep = Some(TouchIntent::Wake);
+    tap.released_us = Some(tap.began_us + 200_000);
+    tap.observed_us = tap.began_us + 350_000;
+    tap.stamp.at_us = tap.observed_us;
+    tap.stamp.sequence += 1;
+    (tap.active_mask, tap.active_names) = (0, Vec::new());
+    tap.check().unwrap();
+    says.publish_json(1, &tap).unwrap();
+    let released = tap.released_us.unwrap();
+    let taken = |heeding: &Heeding| {
+        heeding
+            .taps
+            .as_ref()
+            .is_some_and(|taps| taps.lock().unwrap().contains(&released))
+    };
+    let since = Instant::now();
+    while !(taken(&soon) && taken(&late)) {
+        assert!(
+            since.elapsed() < Duration::from_secs(1),
+            "the tap was not taken"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let line = |heeding: &mut Heeding, began: u64| {
+        judged(
+            heeding,
+            10,
+            began,
+            "What time is it?",
+            signs(None, Room::Unknown, vec![]),
+        )
+    };
+    assert_eq!(line(&mut soon, released + S), None);
+    assert_eq!(
+        line(&mut late, released + 3 * S),
+        Some(crate::second_provider::SIMPLE_HELD)
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}
+
 /// The audit's #28 and #29: no other window keeps a line past 20 s. Said
 /// 30 s after the lamp's words, a "Yes." to its question with every other
 /// window's sign on (the thread's, a skill's yes, the caller's renewal:
