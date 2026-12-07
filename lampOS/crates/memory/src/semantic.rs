@@ -236,6 +236,7 @@ mod tests {
                 "dessert" | "pudding" | "crumble" | "cake" | "sweet" => "sweet",
                 "allergic" | "allergy" | "allergies" | "peanuts" | "nuts" => "allergy",
                 "job" | "work" | "architect" | "engineer" => "work",
+                "dish" | "meal" | "dinner" | "cooking" | "crab" | "salad" => "food",
                 "what" | "which" | "do" | "i" | "my" | "am" | "is" | "to" | "a" | "the"
                 | "like" | "love" => continue,
                 other => other,
@@ -747,5 +748,121 @@ mod tests {
         );
         drop(store);
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// #9681: what a recall asks, six words as an ask of a18's.
+    fn searched(store: &mut Days, person: &Person, query: &str, limit: usize) -> Vec<String> {
+        let ask = crate::store::Ask {
+            query: Some(query),
+            day: None,
+            limit,
+            max_bytes: 2400,
+        };
+        store
+            .search(person, &ask, false)
+            .unwrap()
+            .into_iter()
+            .map(|record| record.text)
+            .collect()
+    }
+
+    const CRAB: &str = "the crab salad at the Gull and Lantern was lovely, I'd go again";
+    const A18: &str = "best dish yesterday cooking dinner meal";
+
+    /// #9681, the a18 shape: no word shared, so the keyword search alone
+    /// finds nothing; fused, meaning search finds the line.
+    #[test]
+    fn fused_recall_finds_a_line_sharing_no_word_by_meaning() {
+        let (mut store, dir) = open("fused-meaning");
+        on(&mut store);
+        store.remember(&olivia(), NOW, CRAB).unwrap();
+        ready(&mut store);
+        assert!(searched(&mut store, &olivia(), A18, 6).is_empty(), "off");
+        store.enable_recall_fused();
+        assert_eq!(searched(&mut store, &olivia(), A18, 6), [CRAB]);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// #9681: the lines naming a place asked about rank first, though
+    /// other lines share its words in lower case.
+    #[test]
+    fn fused_recall_ranks_the_line_naming_the_place_first() {
+        let (mut store, dir) = open("fused-names");
+        store.enable_recall_fused();
+        for line in [
+            "a gull took my chips by the lantern",
+            "the lantern gull lantern gull ornament",
+        ] {
+            store.remember(&olivia(), NOW, line).unwrap();
+        }
+        store.remember(&olivia(), NOW, CRAB).unwrap();
+        assert_eq!(
+            searched(&mut store, &olivia(), "the Gull and Lantern", 1),
+            [CRAB]
+        );
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// #9681: another person's line that fits better, by words, meaning
+    /// and names, is never given.
+    #[test]
+    fn fused_recall_never_gives_another_person_s_line() {
+        let (mut store, dir) = open("fused-scope");
+        on(&mut store);
+        store.enable_recall_fused();
+        store.remember(&minh(), NOW, CRAB).unwrap();
+        store.remember(&olivia(), NOW, "my car is blue").unwrap();
+        ready(&mut store);
+        for query in [A18, "the Gull and Lantern crab salad"] {
+            let found = searched(&mut store, &olivia(), query, 6);
+            assert!(!found.iter().any(|text| text == CRAB), "{query}: {found:?}");
+        }
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A meaning search that fails.
+    struct Broken;
+
+    impl Semantic for Broken {
+        fn name(&self) -> &'static str {
+            "broken"
+        }
+        fn index(&mut self, _: &Connection, _: &Person, _: u64, _: &str) -> Result<()> {
+            Ok(())
+        }
+        fn forget(&mut self, _: &Connection, _: &Person, _: &[u64]) -> Result<()> {
+            Ok(())
+        }
+        fn find(
+            &mut self,
+            _: &Connection,
+            _: &Person,
+            _: &str,
+            _: usize,
+        ) -> Result<Vec<(u64, f32)>> {
+            Err(Error::new("broken", "no model"))
+        }
+    }
+
+    /// #9681: with meaning search off or failing, a fused recall ranks
+    /// keyword and names only, and never fails.
+    #[test]
+    fn fused_recall_without_meaning_search_keeps_words_and_names() {
+        for broken in [false, true] {
+            let (mut store, dir) = open(&format!("fused-without-{broken}"));
+            if broken {
+                store.enable_semantic(Box::new(Broken)).unwrap();
+            }
+            store.enable_recall_fused();
+            store.remember(&olivia(), NOW, CRAB).unwrap();
+            assert!(searched(&mut store, &olivia(), A18, 6).is_empty());
+            assert_eq!(searched(&mut store, &olivia(), "Lantern", 6), [CRAB]);
+            assert_eq!(searched(&mut store, &olivia(), "crab", 6), [CRAB]);
+            drop(store);
+            fs::remove_dir_all(dir).unwrap();
+        }
     }
 }

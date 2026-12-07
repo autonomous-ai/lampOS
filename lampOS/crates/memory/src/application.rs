@@ -314,6 +314,12 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
             }
             Err(why) => log(&format!("semantic search is off: {why}")),
         }
+        // Keyword, meaning and names ranked together (#9681), off unless
+        // the exact `on`.
+        if std::env::var(lamp_memory::days::RECALL_FUSED_ENVIRONMENT).as_deref() == Ok("on") {
+            store.enable_recall_fused();
+            log("recall fused=on");
+        }
         if let Some(health) = health {
             health.set_aside(store.set_aside());
             let counts = store

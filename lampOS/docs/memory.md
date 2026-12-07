@@ -1939,6 +1939,22 @@ A turn's hits never ask it: a query took p90 ~179 ms on a lamp (7 Dec), over
 `HITS_WITHIN` (60 ms). Rules, storage and the probe:
 [memory-days.md](memory-days.md), "Meaning search".
 
+## Recall fused (`LAMP_MEMORY_RECALL_FUSED`, #9681, off)
+
+Off unless set to `on`, and in no product unit. With it, a known person's
+own `search` (what a recall with words asks) ranks three lists together by
+reciprocal-rank fusion (k = 60): its keyword hits, their meaning search's
+(`LAMP_MEMORY_SEMANTIC`, above) and their lines that name a capitalised word
+of the question, such as "Gull and Lantern". A question that shares no word
+with the line kept ("best dish yesterday cooking dinner meal" against "the
+crab salad at the Gull and Lantern was lovely") is still answered when
+meaning finds it. Each list holds only what the keyword search could give,
+in the same person's scope, days and limit; the room's search and a turn's
+hits are unchanged. Meaning search off, failing or without a model adds
+nothing, and the search never fails. With the same switch, the voice stops
+asking `semantic` after the word results, so a recall makes one meaning
+query (p90 ~179 ms on a lamp), not two.
+
 ## The tiered store beside Days (`LAMP_MEMORY_TIERS`)
 
 Off unless set. The product's units set `shadow`, in lamp-memory's and

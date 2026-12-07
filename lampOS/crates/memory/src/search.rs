@@ -437,6 +437,54 @@ pub(crate) fn alias_names(query: &str, lines: &[String]) -> Vec<String> {
     names
 }
 
+/// The names and places a query names (#9681): its capitalised words of
+/// two letters or more, each once, none of [`COMMON`] ("What", "The").
+/// ponytail: a sentence's first word counts too ("Cooking dinner"); a
+/// list of known people and places if that adds noise in a corpus.
+pub fn names(query: &str) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for word in query.split(|character: char| !character.is_alphanumeric()) {
+        if word.chars().next().is_some_and(char::is_uppercase)
+            && word.chars().count() >= 2
+            && !common(&text(word))
+            && !names.iter().any(|known| known == word)
+        {
+            names.push(word.to_owned());
+        }
+    }
+    names
+}
+
+/// How many of `names` occur in `line` as whole words, capitalised as
+/// asked.
+pub fn names_in(names: &[String], line: &str) -> usize {
+    let words: Vec<&str> = line
+        .split(|character: char| !character.is_alphanumeric())
+        .collect();
+    names
+        .iter()
+        .filter(|name| words.contains(&name.as_str()))
+        .count()
+}
+
+/// Reciprocal-rank fusion (k = 60) of ranked id lists, best first: each id
+/// scores the sum of 1/(60 + its rank) over the lists that hold it. Ties
+/// keep the order first seen, the first list's first.
+pub fn fused(lists: &[&[u64]]) -> Vec<u64> {
+    let mut scored: Vec<(u64, f64)> = Vec::new();
+    for list in lists {
+        for (rank, id) in list.iter().enumerate() {
+            let score = 1.0 / (60.0 + rank as f64 + 1.0);
+            match scored.iter_mut().find(|(known, _)| known == id) {
+                Some((_, total)) => *total += score,
+                None => scored.push((*id, score)),
+            }
+        }
+    }
+    scored.sort_by(|a, b| b.1.total_cmp(&a.1));
+    scored.into_iter().map(|(id, _)| id).collect()
+}
+
 /// The legacy query tokenizer, deliberately without Unicode normalization
 /// or accent folding. Keep this separate so the baseline stays unchanged.
 pub fn words(value: &str) -> Vec<String> {
