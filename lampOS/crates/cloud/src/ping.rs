@@ -49,8 +49,8 @@ pub struct Payload {
     /// lamp without the switch sends what it sent before.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub mqtt_tls: bool,
-    /// OpenClaw's and Hermes's versions and whether each is installed, from
-    /// lamp-update's fresh `update/status` (#8881): only with
+    /// OpenClaw's and Hermes's install states, from lamp-update's fresh
+    /// `update/status` (#8881, #9210), and the default's gateway: only with
     /// `LAMP_BEAT_ENGINES=on`, else left out, so the body is what it was.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub engines: Option<Engines>,
@@ -82,14 +82,33 @@ pub struct Part {
     pub installed: bool,
 }
 
+/// One agent in the heartbeat (#9210): its whole install state as
+/// `update.status` gives it (`state`, `version`, `reason`, `at_unix_ms`,
+/// `lamp_msgs::EngineInstall`), and `installed` beside it, kept for the
+/// readers of #8881's boolean. Never a path or any other field.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Agent {
+    pub installed: bool,
+    #[serde(flatten)]
+    pub install: lamp_msgs::EngineInstall,
+}
+
 /// The heartbeat's `engines` (#8881): OpenClaw and Hermes only, each left
-/// out unless lamp-update says it.
+/// out unless lamp-update says it; the default's gateway as
+/// `update.status` gives it (#9210, `crate::engine_default::gateway_of`:
+/// `gateway`, `gateway_reason`, `gateway_at_unix_ms`), left out when
+/// lamp-tasks can't be reached; and `stale: true` while lamp-update's
+/// status is stale or gone, the agents then the last fresh ones sent.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Engines {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub openclaw: Option<Part>,
+    pub openclaw: Option<Agent>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub hermes: Option<Part>,
+    pub hermes: Option<Agent>,
+    #[serde(flatten)]
+    pub gateway: serde_json::Map<String, serde_json::Value>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub stale: bool,
 }
 
 impl Payload {
@@ -136,26 +155,44 @@ impl Payload {
         .unwrap_or_default()
     }
 
-    /// The payload with OpenClaw's, Hermes's and Harness's versions (#8881),
-    /// with the switch `on` and `kept`, lamp-update's kept `update/status`,
-    /// fresh and readable as [`crate::update_events::read`] has it. Off, or
-    /// with no such status, the payload is left as it was.
-    pub fn with_engines(mut self, on: bool, kept: Option<lamp_bus::Message>) -> Self {
-        let Some(status) = on.then(|| crate::update_events::read(kept)).flatten() else {
+    /// The payload with OpenClaw's and Hermes's install states and
+    /// Harness's version (#8881, #9210), with the switch `on` and `kept`,
+    /// lamp-update's kept `update/status`, fresh and readable as
+    /// [`crate::update_events::read`] has it; the agents said are kept in
+    /// `last`. With no such status, the agents are `last`'s with `stale`
+    /// (never left out once said: an app reading none as "not installed"
+    /// would flip at each lamp-update restart or round), and Harness is
+    /// left out. Off, the payload is left as it was.
+    pub fn with_engines(
+        mut self,
+        on: bool,
+        kept: Option<lamp_bus::Message>,
+        last: &mut Option<Engines>,
+    ) -> Self {
+        if !on {
+            return self;
+        }
+        let Some(status) = crate::update_events::read(kept) else {
+            self.engines = last.clone().map(|engines| Engines {
+                stale: true,
+                ..engines
+            });
             return self;
         };
         let engine = |name: &str| {
             let said = status.engines.as_ref()?.get(name)?;
-            said.check().then(|| Part {
-                version: said.version.clone(),
+            said.check().then(|| Agent {
                 installed: said.state == "installed",
+                install: said.clone(),
             })
         };
         let engines = Engines {
             openclaw: engine("openclaw"),
             hermes: engine("hermes"),
+            ..Engines::default()
         };
         self.engines = (engines != Engines::default()).then_some(engines);
+        last.clone_from(&self.engines);
         self.harness = status
             .harness
             .filter(lamp_msgs::HarnessInstall::check)
@@ -163,6 +200,15 @@ impl Payload {
                 installed: harness.install == "installed",
                 version: harness.version,
             });
+        self
+    }
+
+    /// The payload with the default's gateway in its `engines` (#9210,
+    /// [`Engines::gateway`]), when it has `engines`.
+    pub fn with_gateway(mut self, gateway: serde_json::Map<String, serde_json::Value>) -> Self {
+        if let Some(engines) = self.engines.as_mut() {
+            engines.gateway = gateway;
+        }
         self
     }
 }
@@ -544,10 +590,14 @@ mod tests {
         let before = serde_json::to_vec(&Payload::of(&identity)).unwrap();
         let (_root, _bus, kept) = said_status(true);
         for value in [None, Some("off"), Some("ON"), Some("1"), Some("on ")] {
-            let body = Payload::of(&identity).with_engines(engines_from(value), Some(kept.clone()));
+            let body = Payload::of(&identity).with_engines(
+                engines_from(value),
+                Some(kept.clone()),
+                &mut None,
+            );
             assert_eq!(serde_json::to_vec(&body).unwrap(), before, "{value:?}");
         }
-        let none = Payload::of(&identity).with_engines(engines_from(Some("on")), None);
+        let none = Payload::of(&identity).with_engines(engines_from(Some("on")), None, &mut None);
         assert_eq!(serde_json::to_vec(&none).unwrap(), before, "no status");
     }
 
@@ -559,12 +609,13 @@ mod tests {
     fn the_beat_says_the_three_versions_with_a_status() {
         let identity = beat_identity();
         let (_root, _bus, kept) = said_status(true);
-        let body = Payload::of(&identity).with_engines(engines_from(Some("on")), Some(kept));
+        let body =
+            Payload::of(&identity).with_engines(engines_from(Some("on")), Some(kept), &mut None);
         let value = serde_json::to_value(&body).unwrap();
         assert_eq!(
             value["engines"],
-            json!({"openclaw": {"version": "2026.11.2", "installed": true},
-                "hermes": {"version": "0.9.1", "installed": true}}),
+            json!({"openclaw": {"version": "2026.11.2", "installed": true, "state": "installed", "at_unix_ms": 5},
+                "hermes": {"version": "0.9.1", "installed": true, "state": "installed", "at_unix_ms": 5}}),
             "{value}"
         );
         assert_eq!(
@@ -608,11 +659,11 @@ mod tests {
         for status in [strange, missing] {
             says.publish_json(0, &status).unwrap();
             let kept = bus.latest(UpdateStatus::TOPIC).unwrap().unwrap();
-            let body = Payload::of(&identity).with_engines(true, Some(kept));
+            let body = Payload::of(&identity).with_engines(true, Some(kept), &mut None);
             let value = serde_json::to_value(&body).unwrap();
             assert_eq!(
                 value["engines"],
-                json!({"openclaw": {"version": "2026.11.2", "installed": true}}),
+                json!({"openclaw": {"version": "2026.11.2", "installed": true, "state": "installed", "at_unix_ms": 5}}),
                 "{value}"
             );
             assert_eq!(
@@ -631,9 +682,9 @@ mod tests {
         const BEFORE: &str = r#"{"status":"working","setup_completed":true,"mac":"lamp-7f72","version":"0.1.0+abc","local_ip":"192.168.1.42","device":"lamp","device_id":"d-42","wakeword_enabled":false,"voice_input_mode":"automatic"}"#;
         let identity = beat_identity();
         let (_root, _bus, kept) = said_status(true);
-        let off = Payload::of(&identity).with_engines(engines_from(None), Some(kept));
+        let off = Payload::of(&identity).with_engines(engines_from(None), Some(kept), &mut None);
         assert_eq!(serde_json::to_string(&off).unwrap(), BEFORE);
-        let none = Payload::of(&identity).with_engines(engines_from(Some("on")), None);
+        let none = Payload::of(&identity).with_engines(engines_from(Some("on")), None, &mut None);
         assert_eq!(serde_json::to_string(&none).unwrap(), BEFORE);
         let plain = Payload::of(&identity).with_tls(false);
         assert_eq!(serde_json::to_string(&plain).unwrap(), BEFORE);
@@ -647,13 +698,101 @@ mod tests {
         let before = serde_json::to_vec(&Payload::of(&identity)).unwrap();
         let (_root, _bus, mut stale) = said_status(true);
         stale.expired = true;
-        let body = Payload::of(&identity).with_engines(true, Some(stale));
+        let body = Payload::of(&identity).with_engines(true, Some(stale), &mut None);
         assert_eq!(serde_json::to_vec(&body).unwrap(), before, "stale");
         let (_root, _bus, bare) = said_status(false);
-        let body = Payload::of(&identity).with_engines(true, Some(bare));
+        let body = Payload::of(&identity).with_engines(true, Some(bare), &mut None);
         assert_eq!(serde_json::to_vec(&body).unwrap(), before, "no parts said");
-        let body = Payload::of(&identity).with_engines(true, None);
+        let body = Payload::of(&identity).with_engines(true, None, &mut None);
         assert_eq!(serde_json::to_vec(&body).unwrap(), before, "missing");
+    }
+
+    /// #9210: each agent carries its whole install state beside the old
+    /// boolean: `installing`, and `failed` with its reason, not only
+    /// `installed: false`.
+    #[test]
+    fn the_beat_says_each_agents_whole_install_state() {
+        use lamp_msgs::{EngineInstall, UpdateStatus};
+        let identity = beat_identity();
+        let (_root, bus, kept) = said_status(true);
+        let mut says = bus
+            .publisher_declared(UpdateStatus::TOPIC, &UpdateStatus::declaration(), "update")
+            .unwrap();
+        let mut status: UpdateStatus = kept.parse().unwrap();
+        let engines = status.engines.as_mut().unwrap();
+        engines.insert(
+            "openclaw".into(),
+            EngineInstall {
+                state: "installing".into(),
+                version: None,
+                reason: None,
+                at_unix_ms: Some(7),
+            },
+        );
+        engines.insert(
+            "hermes".into(),
+            EngineInstall {
+                state: "failed".into(),
+                version: None,
+                reason: Some("no_space".into()),
+                at_unix_ms: Some(8),
+            },
+        );
+        says.publish_json(0, &status).unwrap();
+        let kept = bus.latest(UpdateStatus::TOPIC).unwrap().unwrap();
+        let body = Payload::of(&identity).with_engines(true, Some(kept), &mut None);
+        assert_eq!(
+            serde_json::to_value(&body).unwrap()["engines"],
+            json!({"openclaw": {"installed": false, "state": "installing", "at_unix_ms": 7},
+                "hermes": {"installed": false, "state": "failed", "reason": "no_space", "at_unix_ms": 8}})
+        );
+    }
+
+    /// #9210: once said, `engines` is never left out: with lamp-update's
+    /// status stale or gone, the last agents said go with `stale: true`
+    /// (Harness is still left out); a fresh status after says its own,
+    /// with no `stale`. With none said yet, nothing is (the stale test
+    /// above).
+    #[test]
+    fn a_stale_status_sends_the_last_agents_said_marked_stale() {
+        let identity = beat_identity();
+        let (_root, _bus, fresh) = said_status(true);
+        let mut last = None;
+        let first = Payload::of(&identity).with_engines(true, Some(fresh.clone()), &mut last);
+        let first = serde_json::to_value(&first).unwrap();
+        let mut stale = fresh.clone();
+        stale.expired = true;
+        for (what, kept) in [("stale", Some(stale)), ("gone", None)] {
+            let body = Payload::of(&identity).with_engines(true, kept, &mut last);
+            let value = serde_json::to_value(&body).unwrap();
+            let mut expected = first["engines"].clone();
+            expected["stale"] = true.into();
+            assert_eq!(value["engines"], expected, "{what}");
+            assert!(value.get("harness").is_none(), "{value}");
+        }
+        let again = Payload::of(&identity).with_engines(true, Some(fresh), &mut last);
+        assert_eq!(serde_json::to_value(&again).unwrap(), first);
+    }
+
+    /// #9210: the default's gateway joins the heartbeat's `engines` as
+    /// `update.status` says it; with no `engines`, nothing is added.
+    #[test]
+    fn the_gateway_joins_the_beats_engines_only() {
+        let identity = beat_identity();
+        let (_root, _bus, kept) = said_status(true);
+        let gateway = crate::engine_default::gateway_of(
+            &json!({"default": "hermes", "gateway": "switching", "gateway_at_unix_ms": 9}),
+            &json!({"hermes": {"state": "installed"}}),
+            &|_: &str| false,
+        );
+        let body = Payload::of(&identity)
+            .with_engines(true, Some(kept), &mut None)
+            .with_gateway(gateway.clone());
+        let value = serde_json::to_value(&body).unwrap();
+        assert_eq!(value["engines"]["gateway"], "switching");
+        assert_eq!(value["engines"]["gateway_at_unix_ms"], 9);
+        let bare = Payload::of(&identity).with_gateway(gateway);
+        assert_eq!(bare, Payload::of(&identity));
     }
 
     /// #6414: a reply's region, missing or strange, never loses the reply.
