@@ -614,10 +614,15 @@ fn imports_a_fetcher(statement: &str) -> bool {
 /// "Make a skill that tells me when Ether drops under two thousand" was kept
 /// as DeepSeek's own, no watch, with no line saying which shape slipped by):
 /// whether a trigger starts it, one on a topic the lamp lacks, `net` among
-/// its grants, and a script that fetches.
+/// its grants, and a script that fetches. An answer with no skill files is
+/// journaled by its first [`ANSWER_HEAD_CHARS`] characters, its newlines
+/// escaped (#8079, Finn 7 Dec 12:42, row M try m4: "DeepSeek's answer is no
+/// watch on the web (no skill files)" said nothing of what it answered
+/// instead); the model's answer alone, never the person's own line.
 fn not_a_web_watch(answer: &str) -> String {
     let Ok(files) = made_skill::files(answer) else {
-        return "no skill files".to_owned();
+        let head: String = answer.chars().take(ANSWER_HEAD_CHARS).collect();
+        return format!("no skill files, its answer begins {head:?}");
     };
     let Ok(table) = files.toml.parse::<toml::Table>() else {
         return "a skill.toml that doesn't parse".to_owned();
@@ -652,15 +657,54 @@ fn not_a_web_watch(answer: &str) -> String {
     )
 }
 
-/// Whether DeepSeek's `answer`, its first or a repair's, is a watch on the
-/// web ([`web_watch`]), journaled by its shape alone when it is one (#8079).
-fn web_watch_taken(answer: &str) -> bool {
+/// Whether the agent's `answer` hands its task back on the lamp's clock
+/// (#8079, Finn 7 Dec 12:42, row M try m4): a trigger on `clock/local`, a
+/// `[[do]]` task, no grants, and one script that only prints one line
+/// ([`printed_only`]), whatever it prints. No run of it can do anything
+/// itself, so it is the middle form's to make, as [`web_task_for_agent`]'s
+/// `hands_over` reads DeepSeek's, with no word of the line read. Hermes's
+/// m4 skill, on the clock every minute, no `net`, no `tell`, its script
+/// printing that the agent looks the price up at each run, was kept and
+/// said the price every run. The agent's answers alone; never DeepSeek's.
+fn agent_hands_back(answer: &str) -> bool {
+    let Ok(files) = made_skill::files(answer) else {
+        return false;
+    };
+    let Ok(table) = files.toml.parse::<toml::Table>() else {
+        return false;
+    };
+    let on_clock = table
+        .get("trigger")
+        .and_then(|trigger| trigger.get("topic"))
+        .and_then(toml::Value::as_str)
+        == Some(made_skill::CLOCK_TOPIC);
+    let no_grants = table
+        .get("grants")
+        .and_then(toml::Value::as_array)
+        .is_none_or(Vec::is_empty);
+    let task = table
+        .get("do")
+        .and_then(toml::Value::as_array)
+        .is_some_and(|steps| steps.iter().any(|step| step.get("task").is_some()));
+    let prints_only =
+        matches!(files.scripts.as_slice(), [(_, text)] if printed_only(text).is_some());
+    on_clock && no_grants && task && prints_only
+}
+
+/// How much of a model's answer with no skill files [`not_a_web_watch`]
+/// journals.
+const ANSWER_HEAD_CHARS: usize = 160;
+
+/// Whether `who`'s `answer` (DeepSeek's or the agent's), its first or a
+/// repair's, is a watch on the web ([`web_watch`]), journaled by its shape
+/// alone when it is one (#8079).
+fn web_watch_taken(answer: &str, who: &str) -> bool {
     let Some(shape) = web_watch(answer) else {
         return false;
     };
     eprintln!(
-        "lamp-voice: a skill made here: DeepSeek's answer is a watch on the web ({shape}): made \
-         as its internet: line (#8079)"
+        "lamp-voice: a skill made here: {who} answer is a watch on the web ({shape}): made as \
+         its internet: line (#8079)"
     );
     true
 }
@@ -4812,14 +4856,16 @@ fn made_and_journaled_by(
     // the presence-held skill that fetches, refused as code that would
     // speak on its own and handed to the agent); never the middle form's
     // own answer, itself a clock watch granted `net` kept by `kept`, which
-    // must be kept, never taken again; never the agent's. Held with no
+    // must be kept, never taken again. The agent's answers too
+    // (`agent_kept`, Finn 7 Dec, row M try m4), but on a lamp whose agent
+    // writes a web make as code. Held with no
     // check lines ([`crate::make_no_cannot::NEEDS_NET_HELD`]), it is left
     // as it is by [`repaired`]: a first answer held gets none of the
     // [`REPAIRS_BEFORE_AGENT`] repairs (#9052), and a repair's held ends
     // them, so none turns it into a presence-held repeat.
     let web_watch_held = std::cell::Cell::new(false);
     // Whether the last answer held as needing the internet (`needs_net`)
-    // was DeepSeek's watch on the web (`web_watch_held`), never an
+    // was a watch on the web (`web_watch_held`), never an
     // `internet:` line nor #7742's web task: the middle form is then told
     // the request runs on its own ([`net_made`]; #8706's re-row on
     // lamp-c0a4 at 1ada968a25, 30 Nov 20:03, C3: given the request alone,
@@ -4837,14 +4883,29 @@ fn made_and_journaled_by(
                 // also #7742's web task, and held as that alone it lost
                 // `on_its_own` when OpenClaw's hand-over fell back to the
                 // middle form. A bare `internet:` line is never a watch.
-                let watch = web_watch_held.get() && web_watch_taken(text);
+                let who = match asked.made_with {
+                    made_skill::MadeWith::DeepSeek => "DeepSeek's",
+                    _ => "the agent's",
+                };
+                let watch = web_watch_held.get()
+                    && (web_watch_taken(text, who)
+                        || (asked.made_with != made_skill::MadeWith::DeepSeek
+                            && agent_hands_back(text)
+                            && {
+                                eprintln!(
+                                    "lamp-voice: a skill made here: the agent's answer hands its \
+                                     task back on the lamp's clock (no grants, one script that \
+                                     only prints): made as its internet: line (#8079)"
+                                );
+                                true
+                            }));
                 let line = !watch
                     && (crate::make_no_cannot::says_needs_net(text)
                         || (web_task_held.get() && web_task_for_agent(text)));
                 if !line && !watch && web_watch_held.get() {
                     eprintln!(
-                        "lamp-voice: a skill made here: DeepSeek's answer is no watch on the \
-                         web ({}) (#8079)",
+                        "lamp-voice: a skill made here: {who} answer is no watch on the web \
+                         ({}) (#8079)",
                         not_a_web_watch(text)
                     );
                 }
@@ -4879,7 +4940,8 @@ fn made_and_journaled_by(
     // DeepSeek's own answer, its first or a repair's, kept with a watch on
     // the web held as its `internet:` line while the watch is taught
     // (`web_watch_held`). The middle form's answers go through `kept`
-    // alone, never this, and the agent's through `agent_kept`.
+    // alone, never this, and the agent's through `agent_kept`, held the
+    // same way.
     let deepseeks_kept = |answer: Result<String, String>| {
         web_watch_held.set(crate::make_no_cannot::watch_taught());
         let made = kept(answer);
@@ -4911,7 +4973,28 @@ fn made_and_journaled_by(
         }),
         ..asked.clone()
     };
+    // The agent's answers, its first and each repair's, held as DeepSeek's
+    // are while the watch is taught (#8079, Finn 7 Dec 12:42, row M try m4:
+    // "make a skill that tells me when Polkadot drops under two dollars",
+    // DeepSeek's answer held no skill files, and Hermes's skill on the
+    // clock every minute with a 30 m cooldown, no `net` and no `tell`, was
+    // kept, saying the price at each run): a watch on the web it writes
+    // goes the internet's route ([`net_made`]) to the middle form's watch,
+    // as m1 to m3 were made from DeepSeek's. Never on a lamp whose agent
+    // writes a web make as code granted `net` ([`net_code_by`], #7742),
+    // where such a skill is what it is told to write. Only what the agent
+    // writes ([`handed_to_agent`]); never the middle form's own answer kept
+    // as the agent's (`agent_kept`, the reactions path's `middle_form`),
+    // itself a clock watch granted `net` that must be kept.
     let agent_kept = |answer: Result<String, String>| kept_by(answer, &agent_asked);
+    let agent_holds = crate::make_no_cannot::watch_taught()
+        && !engine.is_some_and(|(_, engine)| net_code_by(engine));
+    let agents_written_kept = |answer: Result<String, String>| {
+        web_watch_held.set(agent_holds);
+        let made = agent_kept(answer);
+        web_watch_held.set(false);
+        made
+    };
     let unknown = matches!(seen, Some((agent, (None, false))) if agent.one_path);
     if missing {
         eprintln!(
@@ -5048,7 +5131,7 @@ fn made_and_journaled_by(
             request,
             &brief,
             (agent, engine),
-            &agent_kept,
+            &agents_written_kept,
             &models_cannot,
             &deepseek_repaired,
         );
@@ -5219,7 +5302,7 @@ fn made_and_journaled_by(
                 request,
                 &brief,
                 (agent, engine),
-                &agent_kept,
+                &agents_written_kept,
                 &models_cannot,
                 &deepseek_repaired,
             )
@@ -5248,7 +5331,7 @@ fn made_and_journaled_by(
                 request,
                 &format!("{brief}\n\n{told}"),
                 (agent, engine),
-                &agent_kept,
+                &agents_written_kept,
                 &models_cannot,
                 &deepseek_repaired,
             )
@@ -5299,7 +5382,7 @@ fn made_and_journaled_by(
                 request,
                 &brief,
                 (agent, engine),
-                &agent_kept,
+                &agents_written_kept,
                 &models_cannot,
                 &deepseek_repaired,
             )
@@ -18179,7 +18262,22 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             "a trigger starts it: true, a trigger on a topic the lamp lacks: false, net granted: \
              false, a script that fetches: false, scripts: 1"
         );
-        assert_eq!(not_a_web_watch("no files here"), "no skill files");
+        assert_eq!(
+            not_a_web_watch("no files here\nat all"),
+            "no skill files, its answer begins \"no files here\\nat all\""
+        );
+        // A long answer's head alone, cut at a character, never in one.
+        let long = format!(
+            "{}é tail never journaled",
+            "x".repeat(ANSWER_HEAD_CHARS - 1)
+        );
+        assert_eq!(
+            not_a_web_watch(&long),
+            format!(
+                "no skill files, its answer begins \"{}é\"",
+                "x".repeat(ANSWER_HEAD_CHARS - 1)
+            )
+        );
         lamp_c0a4_here(None);
     }
 
@@ -18697,26 +18795,146 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// #8079: only DeepSeek's answer is read as a watch on the web. The
-    /// lamp's agent, handed a make DeepSeek didn't make (its answer a
-    /// skill.toml alone), answering the same shape (room/presence, `net` and
-    /// `speak`, a script that fetches and says it) is read as before:
-    /// refused as code that would speak on its own at each of its repairs,
-    /// never taken as an `internet:` line, the middle form never asked.
+    /// #8079: the lamp's agent, handed a make DeepSeek didn't make (its
+    /// answer a skill.toml alone), answering a watch on the web
+    /// (room/presence, `net` and `speak`, a script that fetches and says
+    /// it) is held as DeepSeek's is: taken as its `internet:` line, the
+    /// middle form keeps the watch on the lamp's clock. Before Finn's row M
+    /// on 7 Dec, only DeepSeek's answer was read so, and this one was
+    /// refused as code that would speak on its own at each of the agent's
+    /// repairs.
     #[test]
-    fn with_the_switch_the_agents_own_web_watch_is_never_taken_as_an_internet_line() {
+    fn with_the_switch_the_agents_own_web_watch_is_made_the_middle_forms_watch() {
+        agents_web_watch_is_the_middle_forms_watch(
+            "agents-web-watch",
+            BTC_RIGHT_AWAY,
+            presence_web_answer("\"net\", \"speak\"", URLLIB_SAYS),
+            "bitcoin-watch",
+        );
+    }
+
+    /// The ask Finn heard in row M on 7 Dec 12:42 (#8079, try m4).
+    const DOT_UNDER_TWO: &str = "make a skill that tells me when Polkadot drops under two dollars";
+
+    /// Hermes's answer in row M's try m4 (#8079, Finn 7 Dec 12:42): a task
+    /// on the lamp's clock every minute, its cooldown 30 m, no `net`, no
+    /// `tell`, its script fetching the price; kept as it was, it said the
+    /// price at each run. Its card has the sections the agent's code needs.
+    fn m4_agents_answer() -> String {
+        m4_agents_answer_printing(
+            "import json\nimport urllib.request\n\n\
+             URL = \"https://api.coinbase.com/v2/prices/DOT-USD/spot\"\n\
+             with urllib.request.urlopen(URL, timeout=15) as reply:\n    \
+             price = float(json.load(reply)[\"data\"][\"amount\"])\n\
+             print(f\"Polkadot is {price} dollars\")\n",
+        )
+    }
+
+    /// [`m4_agents_answer`]'s skill.toml and card, its script `script`.
+    fn m4_agents_answer_printing(script: &str) -> String {
+        "```skill.toml\nkind = \"installable\"\nversion = \"1.0.0\"\n\n[permissions]\n\
+         topics = [\"clock/local\"]\n\n[trigger]\ntopic = \"clock/local\"\nfield = \"minute\"\n\
+         above = 0\ncooldown = \"30m\"\n\n[ask]\npolicy = \"nudge\"\n\n[[do]]\ntask = { task \
+         = \"Tell the owner the Polkadot price and whether it is under two dollars\", run = \
+         \"scripts/main.py\" }\n```\n\n```SKILL.md\n---\nname: polkadot-price\n\
+         description: Tells the Polkadot price.\n---\n\n# Polkadot price\n\n## Uses\n\n\
+         - scripts/main.py, no arguments.\n\n## Result\n\nThe price, printed.\n\n## Answer\n\n\
+         The price and whether it is under two dollars.\n```\n\n```scripts/main.py\n"
+            .to_owned()
+            + script
+            + "```\n"
+    }
+
+    /// #8079, Finn 7 Dec 12:42, row M try m4: DeepSeek's answer held no
+    /// skill files, the make went to Hermes, and its task on the clock
+    /// every minute with no `net`, a 30 m cooldown and no `tell` was kept.
+    /// Now it is held as a watch on the web, and the middle form keeps the
+    /// watch m1 to m3 got: clock/local known, every 90 minutes, `net`, told
+    /// once while it holds.
+    #[test]
+    fn m4_the_agents_clock_task_that_fetches_is_made_the_middle_forms_watch() {
+        agents_web_watch_is_the_middle_forms_watch(
+            "m4-agents-clock-task",
+            DOT_UNDER_TWO,
+            m4_agents_answer(),
+            "polkadot-watch",
+        );
+    }
+
+    /// m4 as its skill.toml says it was (#8079): "a web value is the lamp's
+    /// agent's to look up at each run, so the script only prints the line",
+    /// no fetch, no grants. Each print-only script, whatever its line, is
+    /// the agent's task handed back on the clock ([`agent_hands_back`]):
+    /// held, and the middle form's watch kept.
+    #[test]
+    fn m4_the_agents_clock_task_whose_script_only_prints_is_made_the_middle_forms_watch() {
+        for (at, line) in [
+            "The lamp's agent looks up the Polkadot price at each run.",
+            "WATCH",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let answer = m4_agents_answer_printing(&format!("print(\"{line}\")\n"));
+            // Its code needs the scripts' switch, as on the lamp.
+            lamp_c0a4_here(Some(true));
+            assert_eq!(web_watch(&answer), None, "{line}");
+            assert!(agent_hands_back(&answer), "{line}");
+            agents_web_watch_is_the_middle_forms_watch(
+                &format!("m4-prints-{at}"),
+                DOT_UNDER_TWO,
+                answer,
+                "polkadot-watch",
+            );
+        }
+    }
+
+    /// The guards of [`agent_hands_back`]: a grant, a script that does more
+    /// than print, or a trigger off the clock is no hand-back.
+    #[test]
+    fn only_a_print_only_ungranted_clock_task_is_the_agents_hand_back() {
+        // Its code needs the scripts' switch, as on the lamp.
         lamp_c0a4_here(Some(true));
-        let (root, keeping) = keeping("agents-web-watch");
-        let tasks = hermes_answering(Some(presence_web_answer("\"net\", \"speak\"", URLLIB_SAYS)));
+        let prints = m4_agents_answer_printing("print(\"WATCH\")\n");
+        assert!(agent_hands_back(&prints));
+        let granted = prints.replace("[permissions]", "grants = [\"notes\"]\n\n[permissions]");
+        assert!(!agent_hands_back(&granted), "{granted}");
+        assert!(!agent_hands_back(&m4_agents_answer()));
+        let presence = prints
+            .replace("\"clock/local\"", "\"room/presence\"")
+            .replace(
+                "field = \"minute\"\nabove = 0",
+                "field = \"someone\"\nequals = true",
+            );
+        assert!(!agent_hands_back(&presence), "{presence}");
+        lamp_c0a4_here(None);
+    }
+
+    /// `request` made on lamp-c0a4's switches with Hermes the lamp's agent:
+    /// DeepSeek's answer a skill.toml alone, handed to the agent, whose
+    /// `agents` answer is a watch on the web, held at once (no repair of
+    /// the agent's), and the middle form's watch named `name` kept.
+    fn agents_web_watch_is_the_middle_forms_watch(
+        root_name: &str,
+        request: &str,
+        agents: String,
+        name: &str,
+    ) {
+        lamp_c0a4_here(Some(true));
+        let (root, keeping, copy) = keeping_copied(root_name);
+        let tasks = hermes_answering(Some(agents));
         let agent = one_path_agent(&tasks, crate::make_skill_agent::MAKE_WITHIN);
-        let (url, served) = service_sent(vec![(
-            200,
-            "```skill.toml\nkind = \"installable\"\nversion = \"1.0.0\"\n```\n".to_owned(),
-        )]);
+        let (url, served) = service_sent(vec![
+            (
+                200,
+                "```skill.toml\nkind = \"installable\"\nversion = \"1.0.0\"\n```\n".to_owned(),
+            ),
+            (200, the_watch_answer().replace("bitcoin-watch", name)),
+        ]);
         let told = make_with_by(
             0,
             None,
-            BTC_RIGHT_AWAY,
+            request,
             &keeping,
             chat_at(url),
             NOW,
@@ -18724,17 +18942,30 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             Some(&agent),
         );
         let sent = served.join().unwrap();
-        assert_eq!(
-            (sent.len(), tasks.hand_overs()),
-            (1, 1 + agent.most_repairs()),
-            "{told}"
+        assert_eq!((sent.len(), tasks.hand_overs()), (2, 1), "{told}");
+        assert!(
+            sent[1].contains("You choose, for a lamp, when a skill runs and what it needs")
+                && sent[1].contains("Something only the internet tells"),
+            "the middle form, taught the watch: {}",
+            sent[1]
         );
-        assert_eq!(
-            told["error"],
-            format!("the skill couldn't be made: {}", made_skill::TOLD_ONLY_TRY),
-            "{told}"
+        assert_eq!(told["made"], name, "{told}");
+        assert!(
+            told.to_string().contains("Every 90 minutes"),
+            "said back: {told}"
         );
-        assert!(made_skill::entries(&keeping.directory).is_empty());
+        let words = crate::make_no_cannot::task_words(request);
+        let table = one_task_of(&copy, &words, crate::make_no_cannot::RUN);
+        let trigger = table["trigger"].as_table().unwrap();
+        assert_eq!(trigger["topic"].as_str(), Some("clock/local"), "{table:?}");
+        assert_eq!(trigger["field"].as_str(), Some("known"), "{table:?}");
+        assert_eq!(trigger["cooldown"].as_str(), Some("90m"), "{table:?}");
+        assert_eq!(
+            table["do"][0]["task"]["tell"].as_str(),
+            Some(crate::make_no_cannot::TELL_ONCE),
+            "{table:?}"
+        );
+        assert_eq!(table["grants"], toml::Value::from(vec!["net"]), "{table:?}");
         lamp_c0a4_here(None);
         let _ = std::fs::remove_dir_all(&root);
     }
