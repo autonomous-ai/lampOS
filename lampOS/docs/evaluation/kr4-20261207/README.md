@@ -54,10 +54,14 @@ The 18263 release manifest records:
 | Commit | `e448501aa1f4f426e023c7977011ab317f361da9` |
 | lamp-voice SHA-256 | `475ebf8eba60784f3ca07eb63195f697192e87d50bc954a2644adaf1dcc84a5b` |
 | lamp-name SHA-256 | `44c61f039bb68dc6725f1a10ef9e4fb6b4669293c8fb4da4610f2aeec09a28b7` |
-| Downloaded manifest SHA-256 | `7f1b2b2558ac86f107e509526d69fad193c49506b8ad313a632c0cfce110d522` |
+| `lampos-manifest.json` SHA-256 (asset 845471697, signed envelope) | `7f1b2b2558ac86f107e509526d69fad193c49506b8ad313a632c0cfce110d522` |
+| `manifest.json` SHA-256 (asset 845471741, payload) | `444adc5d44e6aae646487e58eb416539fdb3b051c80dff4a4ef54de4657e8807` |
 
 Source: [release 18263](https://github.com/autonomous-ai/lampOS/releases/tag/lampos-lamp-voice-18263).
-These are release pins, not evidence that a particular lamp has updated.
+Both assets are preserved in the local kit under `release-provenance/`.
+Decoding the envelope's base64 `manifest` gives the exact `manifest.json` bytes.
+Hashes and payload equality were checked; this is not a signature-verification
+claim. These are release pins, not evidence that a particular lamp has updated.
 
 The earlier stable 18217 pin, promoted on 7 December, remains:
 
