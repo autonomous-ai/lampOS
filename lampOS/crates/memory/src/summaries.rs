@@ -14,7 +14,8 @@
 //! previous one. A summary rests on every item its job gave and on all the
 //! one it replaced rested on: any of those rows going (a forget of it or of
 //! what it rests on, its own expiry, forget everything, forgetting the
-//! person) takes the summary ([`gone`], from `days::erase`). Only a known
+//! person) takes the summary ([`gone`], from `days::erase`), and so does
+//! one found gone, forgotten under an older build ([`stale`]). Only a known
 //! person's own scope: the room, a rules scope and an unknown speaker are
 //! `bad_person`. A summary is never searched, listed or in the session note;
 //! `summary` reads it. No model is called here and nothing is spoken or
@@ -89,6 +90,7 @@ impl Days {
                 ))
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
+        stale(&tx)?;
         let previous = current(&tx, person)?;
         let mut input = json!({"job":"s0000000000000000000","person":person.as_str(),
             "most_bytes":cap,"previous":previous.as_ref().map(|(_, text)| text),"items":[]});
@@ -238,6 +240,7 @@ impl Days {
     /// summary section (#9389), never read out or listed.
     pub fn summary(&mut self, person: &Person) -> Result<Option<Value>> {
         known(person)?;
+        stale(&self.db)?;
         Ok(self
             .db
             .query_row(
@@ -277,6 +280,18 @@ pub(crate) fn retire(tx: &rusqlite::Transaction<'_>) -> Result<()> {
 pub(crate) fn gone(tx: &rusqlite::Transaction<'_>) -> Result<()> {
     tx.execute(
         "DELETE FROM summaries WHERE EXISTS (SELECT 1 FROM json_each(summaries.rids) j WHERE j.value IN (SELECT rid FROM doomed))",
+        [],
+    )?;
+    Ok(())
+}
+
+/// Every summary resting on a row no longer there goes: one a build with no
+/// summaries (an older one, after a put-back or a rollback) forgot passed
+/// [`gone`] over. At start-up (`Days::open`) and before a summary is told
+/// (`summary`, `summary_prepare`).
+pub(crate) fn stale(db: &rusqlite::Connection) -> Result<()> {
+    db.execute(
+        "DELETE FROM summaries WHERE EXISTS (SELECT 1 FROM json_each(summaries.rids) j WHERE NOT EXISTS (SELECT 1 FROM entries e JOIN nightly_items n ON n.rid=e.rid WHERE e.rid=j.value))",
         [],
     )?;
     Ok(())
@@ -430,6 +445,40 @@ mod tests {
 
         fn summary(&mut self, who: &str) -> Value {
             self.ask(json!({"op":"summary","person":who}), NOW + 30)["summary"].clone()
+        }
+
+        /// The store closed and opened again, as on a restart.
+        fn reopen(&mut self) {
+            let options = |dir: PathBuf| Options {
+                dir,
+                keep_days: 30,
+                local: crate::store::LocalTime::Offset(0),
+            };
+            let spare = self.0.with_extension("spare");
+            drop(std::mem::replace(
+                &mut self.1,
+                Days::open(options(spare.clone()), NOW).unwrap(),
+            ));
+            self.1 = Days::open(options(self.0.clone()), NOW).unwrap();
+            let _ = fs::remove_dir_all(spare);
+        }
+
+        /// `id`'s row deleted as a build with no summaries forgets it,
+        /// passing `gone` over.
+        fn deleted_by_an_older_build(&mut self, who: &str, id: u64) {
+            self.1
+                .db
+                .execute_batch(&format!(
+                    "PRAGMA foreign_keys=OFF; DELETE FROM entries WHERE person='{who}' AND id={id}; PRAGMA foreign_keys=ON;"
+                ))
+                .unwrap();
+        }
+
+        fn summaries(&self) -> u64 {
+            self.1
+                .db
+                .query_row("SELECT count(*) FROM summaries", [], |r| r.get(0))
+                .unwrap()
         }
     }
 
@@ -645,6 +694,32 @@ mod tests {
             json!({"summary":{"text":GOOD,"cites":items}}),
         );
         assert_eq!(got["reasons"], json!({"forgotten":1}), "{got}");
+    }
+
+    #[test]
+    fn a_row_gone_under_an_older_build_takes_it_on_reading_and_on_start_up() {
+        // Read before any restart: never told.
+        let mut s = Scratch::new("older-read");
+        let (items, _) = s.mai();
+        assert_eq!(s.summed(MAI, false, GOOD, &items)["accepted"], 1);
+        s.deleted_by_an_older_build(MAI, items[0]);
+        assert_eq!(s.summary(MAI), Value::Null);
+        assert_eq!(s.summaries(), 0);
+        // On start-up: Mai's goes, Lan's, every row still there, stays.
+        let mut s = Scratch::new("older-start");
+        let (items, _) = s.mai();
+        assert_eq!(s.summed(MAI, false, GOOD, &items)["accepted"], 1);
+        let (jazz, _) = s.day(LAN, 1, &["I play jazz piano on Fridays."], |ids| {
+            json!({"facts":[{"kind":"habit","claim":"Plays jazz piano on Fridays.","cites":[ids[0]]}]})
+        });
+        let theirs = "Plays jazz piano on Fridays.";
+        assert_eq!(s.summed(LAN, false, theirs, &jazz)["accepted"], 1);
+        s.deleted_by_an_older_build(MAI, items[2]);
+        assert_eq!(s.summaries(), 2);
+        s.reopen();
+        assert_eq!(s.summaries(), 1);
+        assert_eq!(s.summary(MAI), Value::Null);
+        assert_eq!(s.summary(LAN)["text"], theirs);
     }
 
     #[test]

@@ -2603,7 +2603,10 @@ current nightly items, never from an exchange. Learned from 2am-backend's
   summary's `rids` and the summary stays (`summaries::retire`, in
   `maintain`), as a weekly chapter stays when a source expires. Before
   this, past about 90 days a summary resting on an inherited row went the
-  night that row faded (a 180-day corpus run, 7 Dec). Nothing is spoken or shown; the voice's journal has counts only.
+  night that row faded (a 180-day corpus run, 7 Dec).
+  A summary resting on a row an older build forgot (one with no summaries,
+  after a put-back or a rollback) goes at start-up and before `summary` or
+  `summary_prepare` tells it (`summaries::stale`). Nothing is spoken or shown; the voice's journal has counts only.
 - **Off:** no summary op is sent, the day order is as before and no call is
   held; with no summary rows every answer is byte for byte as before. An
   older lamp-memory answers `unknown_op`.
