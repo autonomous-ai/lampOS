@@ -56,6 +56,9 @@ Ready for lamp-voice: no (the role file waits for the PM)
 
 - Which lamp, if any, the app's checks use (lamp-0c89 was the earlier
   mobile builder's, unheld since 1 Dec).
+- Whether #9210's app half (the agent's install, switching and ready states
+  in the app; asked of the Mobile builder on #7814 on 1 Dec) becomes a
+  `builder:mobile` issue. Its lamp side is agent-builder's PR #9578.
 
 ## Proposed tasks
 
