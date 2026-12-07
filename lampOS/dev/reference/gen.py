@@ -1171,7 +1171,10 @@ def first_sentence(text: str) -> str:
         return ""
     m = re.match(r"(.+?[.!?])(\s|$)", text)
     out = m.group(1) if m else text
-    return out if len(out) <= 200 else out[:197].rstrip() + "…"
+    if len(out) <= 200:
+        return out
+    cut = out[:197].rstrip()
+    return cut + ("`…" if cut.count("`") % 2 else "…")  # a cut inside code closes it
 
 
 SUFFIX_UNITS = [
@@ -1623,8 +1626,10 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
             if struct:
                 table = page.fields_table(struct)
                 lines += ["", f"Fields of `{rust_name}` (`{struct.file}`):", ""] + table
-                fields = [dict(zip(("name", "type", "unit", "meaning"), (plain(cell).strip("`") for cell in cells(row))))
+                fields = [dict(zip(("name", "type", "unit", "meaning"), (plain(cell) for cell in cells(row))))
                           for row in table[2:]]
+                for field in fields:
+                    field["name"] = field["name"].strip("`")
             elif isinstance(obj, Enum) and obj.tagged:
                 lines += ["", page.tagged_text(obj)]
             elif isinstance(obj, Enum):

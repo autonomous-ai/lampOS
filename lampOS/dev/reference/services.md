@@ -23,7 +23,7 @@ with lamp.connect("lamp-xxxx.local"):                    # your lamp's name or a
 | [`schedule/call`](#topic-schedule-call) | Ask the schedule (timers and reminders), one line and its answer. | `/run/lampos-schedule/call.sock` |
 | [`memory/call`](#topic-memory-call) | Not open to the kit yet: memory's socket is its own user's alone. | `/run/lampos-memory/memory.sock` |
 | [`eyes/who`](#topic-eyes-who) | Ask the eyes about faces they know. | `/run/lampos-eyes/who.sock` |
-| [`tasks/call`](#topic-tasks-call) | Ask the tasks part (work handed to an agent) on its public socket, one line and its answer: `status`, `targets`, `list`, `get_task`, `get_observation`, `get_progress`, `tasks_now`, `work`, `work_li… | `/run/lampos-tasks/request.sock` |
+| [`tasks/call`](#topic-tasks-call) | Ask the tasks part (work handed to an agent) on its public socket, one line and its answer: `status`, `targets`, `list`, `get_task`, `get_observation`, `get_progress`, `tasks_now`, `work`, `work_li`… | `/run/lampos-tasks/request.sock` |
 | [`think/fast`](#topic-think-fast) | Ask the voice's chat model one question, with the lamp's credential added on the lamp. | `/run/lampos-tasks/think.sock` |
 | [`think/slow`](#topic-think-slow) | Hand a job to the lamp's agent (OpenClaw or Hermes), through lamp-tasks (`dev/bridge/src/slow.rs`). | the bridge |
 | [`lamp/socket`](#topic-lamp-socket) | One line to one of the kit's own stream sockets, and every line it answers. | the kit's |
