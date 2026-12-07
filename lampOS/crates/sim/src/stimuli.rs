@@ -3,9 +3,10 @@
 //! heard. Each is a file in the lamp's folder that `lamp-sim air|hand|hear`
 //! writes and the running lamp takes (and removes) within 200 ms, then says
 //! on the bus as the part that senses it would. No model runs.
-use lamp_bus::{Bus, Kind, Publisher};
+use lamp_bus::{Bus, Publisher};
 use lamp_msgs::{
-    AirFeel, AirState, OwnVoiceEvidence, SoundClasses, SoundScores, SoundWindow, Speech,
+    AirFeel, AirState, ClockStamp, HandTrack, HeadPet, OwnVoiceEvidence, SoundClasses, SoundScores,
+    SoundWindow, Speech, TouchEvent, TouchGesture, TouchIntent, TouchSource,
 };
 use serde_json::{Value, json};
 use std::{
@@ -68,8 +69,8 @@ impl Stimuli {
     pub fn on(bus: &Bus, dir: &Path) -> io::Result<Stimuli> {
         Ok(Stimuli {
             dir: dir.to_owned(),
-            heard: bus.publisher(Speech::TOPICS[0], Kind::Event, "voice")?,
-            hands: bus.publisher("humans/hands/tracked", Kind::Event, "eyes")?,
+            heard: bus.publisher_declared(Speech::TOPICS[0], &Speech::declaration(), "voice")?,
+            hands: bus.publisher_declared(HandTrack::TOPIC, &HandTrack::declaration(), "eyes")?,
             sounds: bus.publisher_declared(
                 SoundClasses::TOPIC,
                 &SoundClasses::declaration(),
@@ -77,8 +78,12 @@ impl Stimuli {
             )?,
             sound_on: None,
             sound_said: None,
-            touch: bus.publisher("controls/touch", Kind::Event, "controls")?,
-            pet: bus.publisher("controls/pet", Kind::Event, "controls")?,
+            touch: bus.publisher_declared(
+                TouchEvent::TOPIC,
+                &TouchEvent::declaration(),
+                "controls",
+            )?,
+            pet: bus.publisher_declared(HeadPet::TOPIC, &HeadPet::declaration(), "controls")?,
             touches: 0,
             air: bus.publisher_declared(AirState::TOPIC, &AirState::declaration(), "air")?,
             air_set: None,
@@ -104,15 +109,10 @@ impl Stimuli {
             // contact let go; a pet is told once for its contact.
             self.touches += 1;
             if kind.trim() == "pet" {
-                self.pet.publish_json(
-                    now_us,
-                    &json!({"enabled": true, "session_id": "lamp-sim", "contact_id": self.touches, "ended": false}),
-                )?;
+                self.pet.publish_json(now_us, &pet(self.touches, now_us))?;
             } else {
-                self.touch.publish_json(
-                    now_us,
-                    &json!({"enabled": true, "source": "head", "gesture": "tap", "contact_id": self.touches, "released_us": now_us}),
-                )?;
+                self.touch
+                    .publish_json(now_us, &tap(self.touches, now_us))?;
             }
         }
         if let Some(class) = take(&self.dir.join("sound")) {
@@ -148,10 +148,14 @@ impl Stimuli {
             if Instant::now() >= due {
                 // The palm sweeps left and right across the picture, open.
                 let x = 0.5 + 0.2 * (frame as f64 * 0.9).sin();
-                self.hands.publish_json(
-                    now_us,
-                    &json!({"x": x, "y": 0.5, "size": 0.2, "open": true, "confidence": 0.95}),
-                )?;
+                let hand = HandTrack {
+                    x: x as f32,
+                    y: 0.5,
+                    size: 0.2,
+                    open: true,
+                    confidence: 0.95,
+                };
+                self.hands.publish_json(now_us, &hand)?;
                 self.wave = (frame + 1 < WAVE_FRAMES).then_some((frame + 1, started));
             }
         }
@@ -166,6 +170,61 @@ impl Stimuli {
             self.air_said = Some(Instant::now());
         }
         Ok(())
+    }
+}
+
+/// Who the stand-in controls say they are, as both reader and writer.
+const CONTROLS: &str = "lamp-sim";
+
+fn stamp(sequence: u64, at_us: u64) -> ClockStamp {
+    ClockStamp {
+        clock_id: crate::boot_id(),
+        sequence,
+        at_us,
+    }
+}
+
+/// A quick tap on the head, just let go, with what the real controls ask for one.
+fn tap(contact: u64, now_us: u64) -> TouchEvent {
+    TouchEvent {
+        stamp: stamp(contact, now_us),
+        session_id: CONTROLS.to_owned(),
+        reader_session_id: CONTROLS.to_owned(),
+        enabled: true,
+        source: TouchSource::Head,
+        name: "head".to_owned(),
+        contact_id: contact,
+        gesture: TouchGesture::Tap,
+        when_speaking: TouchIntent::Attend,
+        when_quiet: TouchIntent::Attend,
+        when_asleep: Some(TouchIntent::Wake),
+        began_us: now_us.saturating_sub(100_000),
+        observed_us: now_us,
+        released_us: Some(now_us),
+        active_mask: 0,
+        active_names: Vec::new(),
+        position: None,
+        toward_pad: None,
+        distance: 0.0,
+        speed: 0.0,
+    }
+}
+
+/// A pet just told apart: three swaps in its first 800 ms.
+fn pet(contact: u64, now_us: u64) -> HeadPet {
+    HeadPet {
+        stamp: stamp(contact, now_us),
+        session_id: CONTROLS.to_owned(),
+        reader_session_id: CONTROLS.to_owned(),
+        enabled: true,
+        contact_id: contact,
+        began_us: now_us.saturating_sub(800_000),
+        petted_us: now_us,
+        observed_us: now_us,
+        swaps: 3,
+        swaps_per_second: 3.75,
+        resting: false,
+        ended: false,
     }
 }
 
@@ -233,5 +292,41 @@ mod tests {
         assert!(air_of("").is_none());
         assert!(air_of("co2_ppm=lots").is_none());
         assert!(air_of("humidity=900").is_none());
+    }
+
+    #[test]
+    fn what_a_hand_does_is_said_as_the_documented_messages() {
+        let dir = crate::test_root().join(format!("lsm-typed-hand-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let bus = Bus::new(dir.join("bus")).unwrap();
+        let mut stimuli = Stimuli::on(&bus, &dir).unwrap();
+        for (topic, type_name) in [
+            ("voice/heard", Speech::TYPE),
+            ("humans/hands/tracked", HandTrack::TYPE),
+            ("controls/touch", TouchEvent::TYPE),
+            ("controls/pet", HeadPet::TYPE),
+        ] {
+            let declared = bus.declaration(topic).unwrap();
+            assert_eq!(declared.map(|d| d.type_name).as_deref(), Some(type_name));
+        }
+        let heard = |topic: &str| bus.subscribe(topic, "test").unwrap();
+        let mut touch = heard("controls/touch");
+        let mut pet = heard("controls/pet");
+        let mut hand = heard("humans/hands/tracked");
+        let wait = Duration::from_secs(2);
+        std::fs::write(dir.join("touch"), "tap").unwrap();
+        std::fs::write(dir.join("hand"), "wave").unwrap();
+        stimuli.step().unwrap();
+        let said: TouchEvent = touch.recv(wait).unwrap().unwrap().parse().unwrap();
+        said.check().unwrap();
+        assert_eq!(said.gesture, TouchGesture::Tap);
+        let said: HandTrack = hand.recv(wait).unwrap().unwrap().parse().unwrap();
+        said.check().unwrap();
+        std::fs::write(dir.join("touch"), "pet").unwrap();
+        stimuli.step().unwrap();
+        let said: HeadPet = pet.recv(wait).unwrap().unwrap().parse().unwrap();
+        said.check().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
