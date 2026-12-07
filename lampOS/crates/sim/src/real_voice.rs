@@ -464,6 +464,9 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("LAMP_MEMORY_NIGHTLY_FEELINGS", "on"),
     ("LAMP_MEMORY_TIERS", "shadow"),
     ("LAMP_MEMORY_WEEKLY_CHAPTERS", "on"),
+    ("LAMP_MEMORY_OBSERVE_FOLDS", "on"),
+    ("LAMP_MEMORY_DONE_YES_AGAIN", "on"),
+    ("LAMP_MEMORY_HITS_ROOM_NOT_ASKER", "on"),
     ("LAMP_MEMORY_ROLE", "on"),
 ];
 

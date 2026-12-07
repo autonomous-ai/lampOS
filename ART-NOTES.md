@@ -34,8 +34,17 @@ Conflicts, each resolved keeping both sides (lines as in this tree):
   section, then #9656's "Meaning search" section.
 - #9656, lampOS/crates/voice/src/remember.rs:10672: #9623's unplaced guard in
   kept_hits, then #9656's "never asks by meaning" comment before the kept read.
-- #9656, lampOS/crates/voice/src/remember.rs:33896-34250: #9676's three
+- #9656, lampOS/crates/voice/src/remember.rs:33896-34247: #9676's three
   don't-know recall tests, then #9656's meaning_memory and its two tests
   (git had interleaved them).
 - #9656, lampOS/deploy/package-binaries.json:22: lamp-voice's
   lamp-vision-eval, lamp-eyes-replay and #9656's lamp-memory-semantic-probe.
+
+Art fix after CI run 47821389937 (red, shard 3/3):
+- lampOS/crates/sim/src/real_voice.rs:467-469: the sim's memory switches gain
+  #9675's LAMP_MEMORY_OBSERVE_FOLDS, LAMP_MEMORY_DONE_YES_AGAIN and
+  LAMP_MEMORY_HITS_ROOM_NOT_ASKER, in the unit's order, as lamp-voice's
+  e448501aa1 test (`the_memory_switches_are_the_product_units_lines`) wants;
+  #9675 was rebased before that test landed. (Attempt 1's other red,
+  lamp-addons judge.rs:672 "asked", is a 5 s recv timeout in a crate the art
+  does not touch; it passed on attempt 2.)
