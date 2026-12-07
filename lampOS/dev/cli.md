@@ -94,6 +94,17 @@ topics:
   body/gesture            lamp_msgs/BodyGesture
 ```
 
+## `info` · What a topic or service is
+
+Says its type, its fields and an example, from the reference that comes with the kit: no lamp
+needed. `--json` prints the whole entry.
+
+```sh
+lm info light/state
+```
+
+An unknown name exits 1 and names the closest ones.
+
 ## `echo` · Read a topic
 
 Prints each message as it comes, until Ctrl-C. `--once` prints one and ends; it waits 5 seconds,
