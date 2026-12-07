@@ -53,15 +53,19 @@ pub(crate) fn set_on_here(on: Option<bool>) {
 /// 2 Dec: "tell me when Bitcoin drops under…", heard whole, was answered
 /// "I can't watch a price", `make_skill` never called). An ask to be told
 /// when a web value passes a mark is shown, and words that it can't are
-/// named as never the answer, in 193 bytes (the reminders' and the read's
-/// own words carry "not a reminder or a read now") (#8079's quality rows, 7 Dec: "Tell me when
+/// named as never the answer, nor a question how often (#9692's N on
+/// lamp-9adf, 7 Dec 23:0x, n6: "Should it check once a day, or more
+/// often?", no skill made; a watch with no while asked is made at the
+/// lamp's least, 90 minutes, and said so: `LAMP_MAKE_NO_ASKS`), in 197
+/// bytes (the reminders' and the read's own words carry "not a reminder
+/// or a read now") (#8079's quality rows, 7 Dec: "Tell me when
 /// Chainlink drops under ten dollars", heard whole on lamp-b028, and
 /// "tell me if Ether drops under one million" on lamp-9adf were answered
 /// "I can't watch a price for you", `make_skill` never called; the Lead,
 /// 19:4x: by the model's judgement, never a word list, the 13 Nov rule).
-pub const REQUEST_TOLD: &str = " Acting at a time, on a repeat (\"daily at nine, read my mail\") \
-     or when a web value passes a mark (\"tell me if BTC drops under 90k\") is a skill: call this, \
-     never say you can't. Judge by meaning.";
+pub const REQUEST_TOLD: &str = " At a time, on a repeat (\"daily at 9, read my mail\") or when a \
+     web value passes a mark (\"tell me if BTC drops under 90k\") is a skill: call this now, never \
+     refuse or ask how often. Judge by meaning.";
 
 /// What `set_reminder`'s and `repeat_reminder`'s descriptions add.
 pub const REMINDER_TOLD: &str = " A reminder only tells the person its words at a time. When \
@@ -169,7 +173,7 @@ mod tests {
     #[test]
     fn a_watch_ask_is_told_to_make_skill_never_words_that_it_cant() {
         assert!(REQUEST_TOLD.contains("(\"tell me if BTC drops under 90k\") is a skill"));
-        assert!(REQUEST_TOLD.contains("call this, never say you can't"));
+        assert!(REQUEST_TOLD.contains("call this now, never refuse or ask how often"));
         assert!(REQUEST_TOLD.ends_with(" Judge by meaning."));
         // Within the bytes #8002 left it: the reminder's and the read's own
         // words say "never a reminder" and "never a read now".
