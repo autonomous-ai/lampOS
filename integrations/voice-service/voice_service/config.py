@@ -62,7 +62,7 @@ class Behaviour:
     final_echo_margin_db: float = 4.0
     # Pausing the reply is cheap (it resumes when no word comes): the pause counts speech above the expected echo
     # with this smaller margin, so a short quiet word still pauses it; the cut-in itself still needs a real word.
-    echo_yield_margin_db: float = 0.0
+    echo_yield_margin_db: float = 2.0
     # An empty STT final after this much speech heard in the pause asks for one more final before resuming.
     resume_refinal_ms: int = 300
     echo_lag_ms: int = 300
@@ -125,6 +125,10 @@ class Memory:
     duplicate_score: float = 0.9
     # Per-turn prefetch on STT partials: off; long-term memory is reached only through memory_search.
     prefetch: bool = False
+    # The person's timezone when session.start sends none (for "yesterday", "last week": see dates.py).
+    timezone: str = "UTC"
+    # Items read by date for a question about a time ("what did we talk about last night"), oldest first.
+    date_k: int = 20
 
 
 @dataclass

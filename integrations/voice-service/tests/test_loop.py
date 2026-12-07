@@ -486,6 +486,24 @@ class BargeTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(cancel["barge_in"], "stop_word")
         self.assertLessEqual(cancel["cut_in_ms"], 350)
 
+    async def test_the_turn_after_a_cut_drops_the_lamps_own_words(self):
+        msgs, srv, _ = await self.over_reply("set a ten minute timer wait and your name is Rachel", 400)
+        self.assertTrue([m for m in msgs if m["type"] == "reply.cancel"])
+        ends = [m["text"] for m in msgs if m["type"] == "turn.end"]
+        self.assertTrue(ends)
+        self.assertTrue(ends[-1].startswith("wait"), ends[-1])
+
+
+class EchoPrefixTest(unittest.TestCase):
+    def test_drop_echo_prefix(self):
+        from voice_service.echo import drop_echo_prefix as d
+        played = "Okay. Your one minute timer is set and running."
+        self.assertEqual(d("Your one minute timer is Oh, wait. And your name is Rachel.", played),
+                         ("Oh, wait. And your name is Rachel.", 5))
+        self.assertEqual(d("Set a timer", "I set a timer for you")[1], 0)          # 3 words but the whole turn
+        self.assertEqual(d("your timer please", played)[1], 0)                      # under 3 words in a row
+        self.assertEqual(d("What is my name", played)[1], 0)
+
 
 class EchoTest(unittest.TestCase):
     def test_gate_ignores_own_echo_and_passes_speech(self):
@@ -680,6 +698,76 @@ class LoopToolsTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res[0]["status"], "pinned")
         self.assertEqual([p["text"] for p in res[0]["similar_pins"]], [old])
         self.assertIn("unpin", res[0]["note"])
+
+
+class DateTest(unittest.IsolatedAsyncioTestCase):
+    """Questions about a time read memory by date ("last night", "hôm qua"), and every fact shows its date."""
+
+    def test_resolve(self):
+        import datetime as dt
+        from voice_service.dates import resolve
+        now = dt.datetime(2026, 12, 7, 18, 31, tzinfo=dt.timezone(dt.timedelta(hours=7)))   # a Monday evening
+        tz = "Asia/Ho_Chi_Minh"
+        want = {
+            "How about yesterday? Yesterday night, what we discussed": ("2026-12-06T18:00", "2026-12-07T04:00"),
+            "Can you summarize what I asked you last week?": ("2026-11-30T00:00", "2026-12-07T00:00"),
+            "what did I do last weekend?": ("2026-12-05T00:00", "2026-12-07T00:00"),
+            "what did we talk about on Saturday": ("2026-12-05T00:00", "2026-12-06T00:00"),
+            "what did we talk about on Monday": ("2026-11-30T00:00", "2026-12-01T00:00"),
+            "tối qua mình nói gì": ("2026-12-06T18:00", "2026-12-07T04:00"),
+            "hôm qua mình hỏi gì": ("2026-12-06T00:00", "2026-12-07T00:00"),
+            "tuần trước mình nói gì": ("2026-11-30T00:00", "2026-12-07T00:00"),
+            "what did I tell you on the 5th": ("2026-12-05T00:00", "2026-12-06T00:00"),
+            "what happened on Dec 3": ("2026-12-03T00:00", "2026-12-04T00:00"),
+            "what did I say 3 days ago": ("2026-12-04T00:00", "2026-12-05T00:00"),
+            "the day before yesterday": ("2026-12-05T00:00", "2026-12-06T00:00"),
+            "hôm kia": ("2026-12-05T00:00", "2026-12-06T00:00"),
+        }
+        for q, (s, e) in want.items():
+            got = resolve(q, now, tz)
+            self.assertIsNotNone(got, q)
+            self.assertEqual((got[0].isoformat()[:16], got[1].isoformat()[:16]), (s, e), q)
+        for q in ("what is the weather", "set a timer for ten minutes", "what did I say about Rachel"):
+            self.assertIsNone(resolve(q, now, tz), q)
+
+    async def ask(self, words, script):
+        import datetime as dt
+        srv, mem = make(script)
+        srv.cfg.memory.prefetch = True
+        now = dt.datetime.now(dt.timezone.utc)
+        y = (now - dt.timedelta(days=1)).replace(hour=20, minute=0, second=0, microsecond=0)
+        old = (now - dt.timedelta(days=3)).replace(hour=20, minute=0, second=0, microsecond=0)
+        await mem.add("test", "Talked about the landing page launch and three new books.",
+                      metadata={"kind": "talk_note", "created_at": y.isoformat()})
+        await mem.add("test", "Talked about winter tyres for the car.",
+                      metadata={"kind": "talk_note", "created_at": old.isoformat()})
+        ts = TestServer(srv.app())
+        await ts.start_server()
+        try:
+            async with aiohttp.ClientSession() as http, http.ws_connect(ts.make_url("/v1/voice")) as ws:
+                await ws.send_str(json.dumps(START))
+                await ws.receive(timeout=5)
+                await ws.send_str(json.dumps({"type": "input.text", "text": words}))
+                out, _ = await collect(ws)
+        finally:
+            await ts.close()
+        return srv, out
+
+    async def test_last_night_reads_that_nights_notes_with_their_date(self):
+        srv, out = await self.ask("what did we talk about last night", ["We talked about your landing page."])
+        user = srv.llm.calls[0][-1]["content"]
+        self.assertIn("landing page launch", user)
+        # Read by date first; a note found only by meaning may follow it.
+        if "winter tyres" in user:
+            self.assertLess(user.index("landing page launch"), user.index("winter tyres"))
+        self.assertRegex(user, r"\((Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d+ \w+, evening\) Talked about the landing")
+        self.assertEqual(out[-1]["info"].get("memory"), "searched")
+
+    async def test_memory_search_with_a_time_reads_by_date(self):
+        srv, _ = await self.ask("hmm", [[{"name": "memory_search", "arguments": {"query": "yesterday"}}], "Okay."])
+        tool = [m for m in srv.llm.calls[1] if m.get("role") == "tool"][0]
+        facts = json.loads(tool["content"])["facts"]
+        self.assertIn("landing page launch", facts[0])
 
 
 class ParityTest(unittest.TestCase):

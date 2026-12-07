@@ -25,6 +25,7 @@ class Fact:
     score: float = 0.0
     id: str = ""
     kind: str = ""          # "talk_note": the end-of-conversation note, left out of the per-turn prefetch
+    created: str = ""       # ISO time it was stored
 
 
 _patched = False
@@ -71,7 +72,22 @@ class Mem0Store:
         r = self.m.search(query, filters={"user_id": user_id}, top_k=k)
         items = r.get("results", r) if isinstance(r, dict) else r
         return [Fact(i.get("memory", ""), float(i.get("score") or 0), str(i.get("id") or ""),
-                     str((i.get("metadata") or {}).get("kind") or "")) for i in items]
+                     str((i.get("metadata") or {}).get("kind") or ""), str(i.get("created_at") or ""))
+                for i in items]
+
+    def _by_date(self, user_id, start: str, end: str, k: int):
+        from qdrant_client import models as M
+        c = self.m.vector_store.client
+        pts, _ = c.scroll(self.cfg.collection, limit=k, with_payload=True, scroll_filter=M.Filter(must=[
+            M.FieldCondition(key="user_id", match=M.MatchValue(value=user_id)),
+            M.FieldCondition(key="created_at", range=M.DatetimeRange(gte=start, lt=end))]))
+        out = [Fact(str(p.payload.get("data") or ""), 1.0, str(p.id), str(p.payload.get("kind") or ""),
+                    str(p.payload.get("created_at") or "")) for p in pts]
+        return sorted(out, key=lambda f: f.created)
+
+    async def by_date(self, user_id: str, start: str, end: str, k: int = 30) -> list[Fact]:
+        """Everything stored for the person in [start, end) (ISO times), oldest first."""
+        return await asyncio.to_thread(self._by_date, user_id, start, end, k)
 
     async def search(self, user_id: str, query: str, lang: str = "en", k: int | None = None) -> list[Fact]:
         LANG.set(lang)
@@ -126,7 +142,15 @@ class DictStore:
         ids = [i for i, m in self.meta.items() if m["user"] == user_id]
         scored = sorted(((len(q & set(self.meta[i]["text"].lower().split())) / (len(q) or 1), i) for i in ids),
                         reverse=True)
-        return [Fact(self.meta[i]["text"], s, i, self.meta[i]["kind"]) for s, i in scored[:k] if s > 0]
+        return [Fact(self.meta[i]["text"], s, i, self.meta[i]["kind"], self.meta[i]["created"])
+                for s, i in scored[:k] if s > 0]
+
+    async def by_date(self, user_id, start, end, k=30):
+        import datetime as dt
+        s, e = dt.datetime.fromisoformat(start), dt.datetime.fromisoformat(end)
+        hits = [(m["created"], i) for i, m in self.meta.items()
+                if m["user"] == user_id and s <= dt.datetime.fromisoformat(m["created"]) < e]
+        return [Fact(self.meta[i]["text"], 1.0, i, self.meta[i]["kind"], c) for c, i in sorted(hits)[:k]]
 
     def _sync(self):
         self.rows = {}
@@ -135,7 +159,10 @@ class DictStore:
 
     async def add(self, user_id, text, lang="en", metadata=None):
         self.n += 1
-        self.meta[str(uuid.uuid4())] = {"user": user_id, "text": text, "kind": (metadata or {}).get("kind", "")}
+        import datetime as dt
+        created = (metadata or {}).get("created_at") or dt.datetime.now(dt.timezone.utc).isoformat()
+        self.meta[str(uuid.uuid4())] = {"user": user_id, "text": text, "kind": (metadata or {}).get("kind", ""),
+                                        "created": created}
         self._sync()
 
     async def owner(self, memory_id):

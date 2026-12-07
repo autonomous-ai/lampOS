@@ -7,14 +7,17 @@ Client tools are acked at once to the model; tool.call and remember wait for the
 device during speculation. Times in `marks` are ms from t0 = the end of the person's speech (server clock).
 """
 import asyncio
+import datetime
+import dataclasses
 import json
 import re
 import logging
 import time
 import uuid
+from zoneinfo import ZoneInfo
 
 from . import echo as echo_mod
-from . import languages, prompt
+from . import dates, languages, prompt
 from .clauses import ClauseSplitter, caption, speech_text
 from .endpoint import Endpointer
 from .protocol import FRAME_MS, ProtocolError, check_tools, msg, pack_audio
@@ -194,6 +197,13 @@ class Session:
             raise ProtocolError("bad_language", f"unknown language {start.get('language')!r}", fatal=True)
         if not start.get("client_id"):
             raise ProtocolError("bad_request", "client_id is required", fatal=True)
+        self.tz = self.cfg.memory.timezone
+        if isinstance(start.get("timezone"), str):
+            try:
+                ZoneInfo(start["timezone"])
+                self.tz = start["timezone"]
+            except Exception:  # noqa: BLE001
+                pass
         if not isinstance(start.get("system_prompt"), str) or not start["system_prompt"].strip():
             raise ProtocolError("bad_request", "system_prompt is required", fatal=True)
         self.lang = lang
@@ -251,7 +261,8 @@ class Session:
         self.echo = EchoGate(
             self.b.final_echo_margin_db if self.b.barge_final_words else self.b.echo_margin_db, self.b.echo_lag_ms,
             yield_margin_db=self.b.echo_yield_margin_db if self.b.barge_final_words else self.b.echo_margin_db,
-            peak_max=echo_mod.PEAK_MAX if self.b.barge_final_words else 0.5) if self.b.echo_gate else None
+            peak_max=echo_mod.PEAK_MAX if self.b.barge_final_words else 0.5,
+            judge_first=self.b.barge_final_words) if self.b.echo_gate else None
         if self.echo is not None:
             self.ep.gate = self._echo_gate
         self.verdict = None             # Smart Turn's p for this pause (None: not asked, late or pending)
@@ -316,6 +327,38 @@ class Session:
             return voiced   # paused: the client plays nothing, so no echo after the lag window
         pos_ms = ((r.paused_at or t) - r.t_first_sent - r.paused_s) * 1000
         return self.echo.allow(frame, voiced, r.env, pos_ms)
+
+    def _played_all(self, r: Reply, t: float | None = None) -> str:
+        """Everything the reply had played by `t` (the clause playing then included)."""
+        if r.t_first_sent is None:
+            return ""
+        pos = (((r.paused_at or t or time.monotonic()) - r.t_first_sent - r.paused_s) * 1000)
+        out, prev_end = [], 0.0
+        for c, end in r.clause_ends:
+            if prev_end > pos + 300:
+                break
+            out.append(c)
+            prev_end = end
+        return " ".join(out)
+
+    def _drop_own_words(self, final: str, over: bool) -> str:
+        """The person's turn without the lamp's own words at its start: a reply heard through the mic before a
+        cut-in, or while it played (the echo rule feeds only the cut-in decision; this cleans the turn itself)."""
+        from .echo import drop_echo_prefix
+        refs = []
+        cut = getattr(self, "cut_played", None)
+        if cut and time.monotonic() - cut[1] < 15:
+            refs.append(cut[0])
+        cur = self.current
+        if over and cur is not None:
+            refs.append(self._played_all(cur))
+        for ref in refs:
+            rest, n = drop_echo_prefix(final, ref)
+            if n:
+                self.counters["echo_prefix_dropped"] = self.counters.get("echo_prefix_dropped", 0) + 1
+                self.cut_played = None
+                return rest
+        return final
 
     def _played_text(self, r: Reply) -> str:
         """The clause being played and the one before it (by the server's clock), for the echo words rule."""
@@ -577,6 +620,7 @@ class Session:
         tr = self.stt.tr
         final = tr.text
         t_final = tr.finalized_t
+        final = self._drop_own_words(final, over)
         tr.reset()
         self.stt.finalized.clear()
         stt_info = {"finalize_ms": round((t_final - fin_sent) * 1000, 1) if t_final and fin_sent else None,
@@ -875,6 +919,8 @@ class Session:
         if r.paused_at is not None and t is not None:
             r.info["cut_in_ms"] = round((t - r.paused_at) * 1000 + self.b.yield_ms)   # from the speech's start
         r.mark("barge_in")
+        # What it had played when cut: the next turn's transcript may begin with it (see commit).
+        self.cut_played = (self._played_all(r, t), time.monotonic())
         await self.cancel_reply(r, "barge_in", send=True)
 
     async def cancel_reply(self, r: Reply, reason: str, send: bool):
@@ -909,17 +955,45 @@ class Session:
             return []
         if self.prefetch_facts and overlap(self.prefetch_text, r.words) >= self.b.restart_overlap:
             r.info["memory"] = "prefetched"
-            return self.prefetch_facts
+            facts = self.prefetch_facts
+        else:
+            t = time.monotonic()
+            try:
+                facts = await asyncio.wait_for(self.srv.memory.search(self.user_id, r.words, self.lang.code),
+                                               self.cfg.memory.search_deadline_s)
+                r.info["memory"] = "searched"
+            except Exception:
+                facts = []
+                r.info["memory"] = "timeout"
+            r.info["memory_ms"] = round((time.monotonic() - t) * 1000, 1)
+        return self._dated(await self._by_date(r, r.words, facts))
+
+    async def _by_date(self, r: Reply, words: str, facts: list) -> list:
+        """A question about a time ("last night", "hôm qua"): what was stored in that time first, oldest first, then
+        the facts found by meaning."""
+        span = dates.resolve(words, datetime.datetime.now(datetime.timezone.utc), self.tz)
+        if not span or not hasattr(self.srv.memory, "by_date"):
+            return facts
+        start, end, phrase = span
         t = time.monotonic()
         try:
-            facts = await asyncio.wait_for(self.srv.memory.search(self.user_id, r.words, self.lang.code),
-                                           self.cfg.memory.search_deadline_s)
-            r.info["memory"] = "searched"
-        except Exception:
-            facts = []
-            r.info["memory"] = "timeout"
-        r.info["memory_ms"] = round((time.monotonic() - t) * 1000, 1)
-        return facts
+            dated = await asyncio.wait_for(
+                self.srv.memory.by_date(self.user_id, start.isoformat(), end.isoformat(), self.cfg.memory.date_k),
+                self.cfg.memory.search_deadline_s)
+        except Exception:  # noqa: BLE001
+            dated = []
+        r.info["date_items"] = len(dated)
+        r.info["date_ms"] = round((time.monotonic() - t) * 1000, 1)
+        seen = {f.id for f in dated}
+        return dated + [f for f in facts if f.id not in seen]
+
+    def _dated(self, facts: list) -> list:
+        """Each fact with when it was stored, as the person would say it: '(Sun 6 Dec, evening) ...'."""
+        out = []
+        for f in facts:
+            when = dates.label(f.created, self.tz) if f.created else ""
+            out.append(dataclasses.replace(f, text=f"({when}) {f.text}") if when else f)
+        return out
 
     async def run_reply(self, r: Reply):
         audio_q: asyncio.Queue = asyncio.Queue()
@@ -1134,6 +1208,7 @@ class Session:
                 facts = await asyncio.wait_for(
                     self.srv.memory.search(self.user_id, str(args.get("query", "")), self.lang.code),
                     self.cfg.memory.search_deadline_s)
+                facts = self._dated(await self._by_date(r, f"{args.get('query', '')} {r.words}", facts))
                 for f in facts:
                     if f.text not in self.retrieved:
                         self.retrieved.append(f.text)
