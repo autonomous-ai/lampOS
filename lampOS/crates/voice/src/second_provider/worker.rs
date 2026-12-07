@@ -891,7 +891,7 @@ pub fn deepseek_key(
 /// (the first builder on #1693). Asked once per conversation, on the
 /// memory's observation thread with a runtime of its own, within
 /// [`crate::remember::OBSERVE_DEADLINE`]; never on a turn's path.
-fn memory_observer(
+pub(crate) fn memory_observer(
     config: &crate::second_config::SecondConfig,
     credentials: Option<&std::ffi::OsStr>,
 ) -> io::Result<crate::remember::Observer> {
