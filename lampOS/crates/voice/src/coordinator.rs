@@ -3987,6 +3987,13 @@ fn run_source(
                 &mut cues,
                 termination,
                 |trace, cues| {
+                    // The wait runs no second worker, so its `voice-keys`
+                    // part is gone on purpose until the switch opens: said
+                    // stopping, lamp-health forgets it rather than count it
+                    // quiet after 5 minutes and droop for Not feeling well
+                    // (privacy on 16:31:59, the droop at 16:37:03). The next
+                    // run's worker reports it again.
+                    crate::second_provider::worker::own_key_dropped_from_environment();
                     #[cfg(target_os = "linux")]
                     let asleep = crate::ring_asleep::face_ceiling(asleep_ceiling, lights_off())
                         .and_then(crate::ring_asleep::Asleep::start);

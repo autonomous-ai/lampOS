@@ -173,7 +173,11 @@ refused, so the part never reported at all. Turning the
 switch off, or dropping the second worker (#960), says once that
 `voice-keys` is stopping (`state` = `stopping`, #2415's P3): the second
 worker says it at its start with the switch off, and the voice says it when
-it drops the second worker with the switch on. `lamp-health` forgets the
+it drops the second worker with the switch on. The voice also says it each
+time it goes into its wait (the privacy slide closed, the software mute or a
+hand's sleep), where no second worker runs: before this, privacy kept on
+more than 5 minutes made the lamp stand for the droop (16:31:59 on, 16:37:03
+the droop). The next run's worker reports the part again. `lamp-health` forgets the
 part instead of counting it quiet, so the lamp doesn't droop "Not feeling
 well" for it, and tracks it again when it next reports
 ([health.md](health.md), "Stopping on purpose").
