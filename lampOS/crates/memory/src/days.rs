@@ -1157,13 +1157,17 @@ impl Days {
     /// `person`'s own app facts (#7415), each with its source
     /// (`app:<name>`), for a forget about a thing alone (`kept
     /// {app_facts}`): never the hits note's list. Newest first up to
-    /// `max_bytes`, below `before` when given, given oldest first.
+    /// `max_bytes` of the entries as the answer gives them (JSON, id, time
+    /// and source with each text), so a page always fits the voice's answer
+    /// cap (Tests' P2 on #9333: text bytes alone let 15,600 bytes of short
+    /// facts serialize to 51,517); below `before` when given, given oldest
+    /// first, and whether more were left out past the bytes.
     pub fn kept_app_facts(
         &self,
         person: &Person,
         max_bytes: usize,
         before: Option<u64>,
-    ) -> Result<Vec<(Kept, String)>> {
+    ) -> Result<(Vec<(Kept, String)>, bool)> {
         let mut statement=self.db.prepare("SELECT e.id,e.at_unix_ms,e.text,a.source FROM entries e JOIN app_facts a ON a.rid=e.rid WHERE e.person=?1 AND e.kind='kept' AND e.active=1 AND e.id<?2 ORDER BY e.id DESC")?;
         let before = before.map_or(i64::MAX, |id| i64::try_from(id).unwrap_or(i64::MAX));
         let rows = statement.query_map(params![person.as_str(), before], |r| {
@@ -1178,16 +1182,22 @@ impl Days {
         })?;
         let mut entries = vec![];
         let mut room = max_bytes.min(16384);
+        let mut more = false;
         for row in rows {
             let row = row?;
-            if row.0.text.len() > room {
+            // The entry as `days_protocol` answers it, and its comma.
+            let mut entry = serde_json::to_value(&row.0).unwrap_or_default();
+            entry["source"] = serde_json::Value::from(row.1.as_str());
+            let bytes = entry.to_string().len() + 1;
+            if bytes > room {
+                more = true;
                 break;
             }
-            room -= row.0.text.len();
+            room -= bytes;
             entries.push(row);
         }
         entries.reverse();
-        Ok(entries)
+        Ok((entries, more))
     }
 
     pub fn recall(&self, person: &Person, ask: &Ask<'_>) -> Result<Vec<Entry>> {

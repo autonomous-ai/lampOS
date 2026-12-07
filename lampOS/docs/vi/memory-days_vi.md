@@ -959,7 +959,10 @@ phần của kho nằm ở `crates/memory/src/app_facts.rs`.
     cùng dấu của nó: «hôm nay tôi tập gì?» được trả lời từ đó. Không có
     phần byte riêng. Được liệt kê riêng bằng `kept {app_facts:true}`, mỗi
     mục kèm `source` của nó (với
-    `before_id`, một trang dưới id đó; `bad_request` khi có `observations`,
+    `before_id`, một trang dưới id đó; `max_bytes` của một trang đếm các
+    mục như khi trả lời, id, thời điểm và nguồn cùng mỗi lời, nên một trang
+    vừa giới hạn câu trả lời 48 KiB của voice, và `more: true` nói còn điều
+    dưới id cũ nhất của trang (#9333); `bad_request` khi có `observations`,
     hoặc `before_id` mà không có `app_facts`), chỉ cho lệnh quên về một
     chuyện: `forget {about}` của voice đọc các điều app của chính người đó
     theo cách này, từng trang (tối đa 24; quá thì bỏ qua các điều app,
@@ -985,7 +988,9 @@ phần của kho nằm ở `crates/memory/src/app_facts.rs`.
     quên đó hết thời gian (#9026); lệnh quên trao đổi đã hỏi mà không được
     trả lời là `history: "not_reached"`, như lệnh quên về một chuyện nói; nó chỉ mở rộng theo các từ
     lamp đã hỏi, không bao giờ theo từ của model lúc đồng ý. Điều mà trí nhớ
-    không nói đã xoá thì không được đếm, và câu trả lời nói có thể còn sót. Lẫn điều đã giữ với điều app, hoặc điều của hai app, vẫn hỏi
+    không nói đã xoá thì không được đếm, và câu trả lời nói có thể còn sót;
+    cũng vậy khi danh sách các điều của app không được trả lời kịp, hết thời
+    gian, hoặc quá 24 trang (`all: false`, #9333). Lẫn điều đã giữ với điều app, hoặc điều của hai app, vẫn hỏi
     điều nào. Không bao giờ của căn phòng, không
     bao giờ của người khác; trí nhớ cũ, và kho legacy, từ chối trường này và
     lệnh quên tìm ở phần còn lại.

@@ -1231,7 +1231,10 @@ is `lamp_msgs::app_fact`; the store's side is `crates/memory/src/app_facts.rs`.
     its 16 KiB; `recall` (by words or by day) and `search` find it as any
     kept thing, with its mark: "what did I train today?" is answered from
     there. No byte share of its own. Listed alone by `kept {app_facts:true}`,
-    each entry with its `source` (with `before_id`, a page below that id; `bad_request` with
+    each entry with its `source` (with `before_id`, a page below that id; a
+    page's `max_bytes` count the entries as answered, id, time and source
+    with each text, so a page fits the voice's 48 KiB answer cap, and
+    `more: true` says more are below its oldest id (#9333); `bad_request` with
     `observations`, or `before_id` without `app_facts`), for a forget about
     a thing only: the voice's `forget {about}` reads the person's own app
     facts that way, page by page (at most 24; past them the app facts are
@@ -1257,7 +1260,9 @@ is `lamp_msgs::app_fact`; the store's side is `crates/memory/src/app_facts.rs`.
     without time (#9026); their exchanges forget asked and not answered is
     `history: "not_reached"`, as a forget about says; it widens only by the words the lamp
     asked with, never the model's on the yes. A fact memory does not say it
-    removed is not counted, and the answer says some may be left. A
+    removed is not counted, and the answer says some may be left; so does
+    a listing of the app's facts not answered in time, with no time left,
+    or past its 24 pages (`all: false`, #9333). A
     mix of kept things and app facts, or two apps' facts, still asks which.
     Never the room's, never
     another person's; an older memory, and the legacy store, refuse the field
