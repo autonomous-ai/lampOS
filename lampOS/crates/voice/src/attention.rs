@@ -1542,6 +1542,22 @@ fn written(language: Language) -> Written {
             everyday: true,
             line_start: &[],
         },
+        // Danish (#9703): the call is "Hey Lamp", as in English and French,
+        // and read as English reads it. "Lampe", the everyday word for a
+        // lamp ("lampen er i stykker"), is never the name, as French's.
+        // Deepgram `da` may write the English "Hey" as Danish "Hej": "Hej
+        // Lamp" opens a line as "Hey Lamp" does, the name a whole word.
+        // What else it writes for the call is not yet seen on a lamp, so
+        // there are no stand-ins.
+        Language::Danish => Written {
+            greetings: &["hey", "hej"],
+            real: &["lamp"],
+            stand_ins: &[],
+            whole_words: true,
+            not_the_name: char::is_alphanumeric,
+            everyday: false,
+            line_start: &[],
+        },
     }
 }
 
@@ -3055,6 +3071,14 @@ impl Attention {
     /// Lamp" at the line's start, with `LAMP_NAME_HEY_ONLY`.
     pub fn name_kept_as_hey(&self) -> bool {
         self.hey_kept
+    }
+
+    /// The score of lamp-name's hearing of the name for the line last
+    /// judged, if one counted and began within [`HEY_AT_THE_START_US`] of
+    /// its start: the hearing [`Self::simple_called`] takes as the call.
+    /// Read by the words shadow (`LAMP_NAME_WORDS_SHADOW`, #9697).
+    pub fn heard_at_the_start(&self) -> Option<f32> {
+        self.named_near_the_start.then_some(self.start_score)
     }
 
     /// With `LAMP_SIMPLE_CALL` (the product owner, 27 Nov 2026: "a simple
@@ -4574,7 +4598,7 @@ mod tests {
     /// sound inside a word, or an everyday word mid-sentence, is none.
     #[test]
     fn the_name_is_heard_as_each_language_writes_it() {
-        use Language::{Chinese, French, Japanese, Korean, Vietnamese};
+        use Language::{Chinese, Danish, French, Japanese, Korean, Vietnamese};
         let called = |heard: &str, language| calls_as_written(heard, language).next().is_some();
         for (language, heard) in [
             (Japanese, "エイランク、今何時ですか。"),
@@ -4610,6 +4634,11 @@ mod tests {
             (French, "Hey madame. Refais l'étape, s'il te plaît."),
             (French, "Hé man. Oui."),
             (French, "Thème. Comment dire merci en anglais"),
+            // #9703: "Hey Lamp," said in English, as Deepgram `da` may
+            // write it.
+            (Danish, "Hej Lamp, hvad er klokken?"),
+            (Danish, "Hej lamp. Tænd lyset."),
+            (Danish, "Lamp, sluk lyset."),
         ] {
             assert!(called(heard, Some(language)), "{heard}");
             assert!(!called(heard, None), "English adds nothing: {heard}");
@@ -4662,6 +4691,14 @@ mod tests {
             (French, "Oui, man."),
             (French, "Hey man tu viens ce soir ?"),
             (French, "Man."),
+            // Danish's call is "Hey Lamp" too: "lampe", the everyday word
+            // for a lamp, never is one.
+            (Danish, "Lampen er i stykker."),
+            (Danish, "Sluk lampen."),
+            (Danish, "Lampe."),
+            (Danish, "Ja, lampe."),
+            (Danish, "Hej lampe, hvad er klokken?"),
+            (Danish, "Hej, hvordan går det?"),
             // The name opening a longer word, or Korean's subject or
             // object particle after it, is talk about a lamp.
             (Japanese, "ランプシェード"),
@@ -4697,6 +4734,11 @@ mod tests {
         // "Hey Lamp" in French is read as English reads it.
         assert!(super::called("Hey Lamp, quelle heure est-il ?"));
         assert!(!begins_as_written("La lampe est cassée.", Some(French)));
+        assert!(begins_as_written(
+            "Hej Lamp, hvad er klokken?",
+            Some(Danish)
+        ));
+        assert!(!begins_as_written("Lampen er i stykker.", Some(Danish)));
         // Onboarding's how_you_sound: the name alone, greetings at most.
         for (language, alone) in [
             (Japanese, "エイランク。"),
@@ -4710,6 +4752,8 @@ mod tests {
             (French, "Hey man."),
             (French, "Hé make."),
             (French, "Hey madame."),
+            (Danish, "Hej Lamp."),
+            (Danish, "Hej, Lamp."),
         ] {
             assert!(only_the_name_as_written(alone, Some(language)), "{alone}");
             assert!(!only_the_name_as_written(alone, None), "{alone}");
@@ -4727,6 +4771,9 @@ mod tests {
             (French, "Lampe."),
             (French, "La lampe."),
             (French, "Hé lampe."),
+            (Danish, "Lampe."),
+            (Danish, "Hej lampe."),
+            (Danish, "Hej."),
         ] {
             assert!(!only_the_name_as_written(not, Some(language)), "{not}");
         }

@@ -13,7 +13,7 @@ case "$1" in info) exit 0;; run) printf 'RUN %s\n' "$*" >> /work/docker.log; exi
 S
 printf '#!/bin/sh\necho Darwin\n' > "$T/bin/uname"
 chmod +x "$T/bin/docker" "$T/bin/uname"
-run() { docker run --rm --user "$(id -u):$(id -g)" -v "$HERE:/lamp:ro" -v "$T:/work" -e HOME=/work/home -e PATH=/work/bin:/usr/local/bin:/usr/bin:/bin bash:3.2 bash /lamp/virtual-lamp-docker.sh "$@"; }
+run() { docker run --rm --user "$(id -u):$(id -g)" -v "$HERE:/lamp:ro" -v "$T:/work" -e HOME=/work/home -e PATH=/work/bin:/usr/local/bin:/usr/bin:/bin ${TZ_IN:+-e TZ=$TZ_IN} bash:3.2 bash /lamp/virtual-lamp-docker.sh "$@"; }
 fail() { echo "launcher-bash32-test: FAIL: $*" >&2; exit 1; }
 v=$(docker run --rm bash:3.2 bash -c 'echo $BASH_VERSION') || fail "no bash:3.2 image"
 case "$v" in 3.2*) ;; *) fail "not Bash 3.2: $v";; esac
@@ -25,4 +25,19 @@ grep -q -- '--user' "$T/docker.log" && fail "a Mac launch must not pass --user: 
 run keys set relay >"$T/out2" 2>&1 || fail "keys path died under Bash $v: $(tail -n 3 "$T/out2")"
 grep -q -- ' keys set relay' "$T/docker.log" || fail "keys path did not hand 'keys set relay' to docker: $(cat "$T/docker.log")"
 grep -q -- 'run --rm -i ' "$T/docker.log" && ! grep -q -- ' -t ' "$T/docker.log" || fail "keys path without a terminal must pass -i and no -t (a piped --stdin key): $(cat "$T/docker.log")"
+: > "$T/docker.log"
+TZ_IN=Asia/Bangkok run >"$T/out3" 2>&1 || fail "launch with a TZ died: $(tail -n 3 "$T/out3")"
+grep -q -- '-e TZ=Asia/Bangkok' "$T/docker.log" || fail "the host's time zone was not handed to the container: $(cat "$T/docker.log")"
+: > "$T/docker.log"
+TZ_IN='Asia/Bang;kok' run >"$T/out4" 2>&1 || fail "launch with an odd TZ died: $(tail -n 3 "$T/out4")"
+grep -q -- '-e TZ=' "$T/docker.log" && fail "an odd time zone name must not be passed: $(cat "$T/docker.log")"
+: > "$T/docker.log"
+TZ_IN=':Asia/Bangkok' run >"$T/out5" 2>&1 || fail "launch with a :Name TZ died: $(tail -n 3 "$T/out5")"
+grep -q -- '-e TZ=Asia/Bangkok' "$T/docker.log" || fail "a TZ with a leading colon must give its name: $(cat "$T/docker.log")"
+# A $TZ that is no name falls through to the host's own: a stub readlink says /etc/localtime is Europe/Paris.
+printf '#!/bin/sh\necho /usr/share/zoneinfo/Europe/Paris\n' > "$T/bin/readlink"; chmod +x "$T/bin/readlink"
+: > "$T/docker.log"
+TZ_IN='<+07>-7' run >"$T/out6" 2>&1 || fail "launch with a POSIX TZ died: $(tail -n 3 "$T/out6")"
+grep -q -- '-e TZ=Europe/Paris' "$T/docker.log" || fail "a rejected TZ must fall through to /etc/localtime's name: $(cat "$T/docker.log")"
+rm -f "$T/bin/readlink"
 echo "launcher-bash32-test: OK (Bash $v, normal launch and keys path)"

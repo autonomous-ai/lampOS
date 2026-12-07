@@ -212,6 +212,16 @@ pub fn visibility_note(mode: &str, language: &str) -> &'static str {
         ("fr", _) => {
             "Publique : elle est envoyée au Store et vérifiée, puis tout le monde peut la voir et l'installer."
         }
+        // Danish (#9703).
+        ("da", "private") => {
+            "Privat: den sendes til Store og tjekkes som alle andre færdigheder; kun du kan se den og installere den på dine lamper."
+        }
+        ("da", "unlisted") => {
+            "Ikke listet: den sendes til Store og tjekkes som alle andre færdigheder; den står ikke på listen, og alle med dens link kan installere den."
+        }
+        ("da", _) => {
+            "Offentlig: den sendes til Store og tjekkes, og derefter kan alle se og installere den."
+        }
         (_, "private") => {
             "Private: it goes to the Store and is checked like any other skill; only you can see it and install it on your lamps."
         }

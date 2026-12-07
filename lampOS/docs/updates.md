@@ -734,6 +734,14 @@ that build could never be promoted. Now:
   GitHub answers 500, 502, 503 or 504 is asked again after 5, 15 and 30 s,
   then refused. A 4xx, or any other failure, is never asked again.
   `lampos-promote` reads GitHub the same way (`github.rs`, `retried`).
+- **A shifted release list is read from the beginning (#9710).** A release
+  created while GitHub's list is paged can repeat a tag with the same release
+  ID across pages. The publisher discards that inventory and reads all pages
+  again after 1 s, then 2 s: three complete listings at most, with the GET
+  failure retries above still applying to each. It never accepts a list by
+  merely removing duplicates. A tag with two different release IDs, malformed
+  entries, or repeats on the third listing still refuse. Only reads repeat;
+  signing, upload and channel checks keep their existing rules.
 - **A change is never repeated blind.** A 5xx on `gh release create` or on
   the stage's `gh release upload` can come after GitHub made the change, so
   the helper reads what is there and goes on only if it is there. The
