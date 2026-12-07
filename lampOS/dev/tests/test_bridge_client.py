@@ -150,6 +150,14 @@ def test_http_advertisement_and_fresh_publish_readback(host_bridge):
     assert any(t["topic"].startswith("dev/tests/conformance/") for t in client.topics())
 
 
+def test_the_real_bridge_serves_the_catalogs_services(host_bridge):
+    """The library's catalog (lamp/catalog.json, gen.py) and the bridge name the same services."""
+    client = host_bridge[0]
+    catalog = importlib.import_module("lamp._catalog").catalog()
+    assert set(client.services()) == set(catalog["services"])
+    assert set(conformance.REQUIRED_SERVICES) <= set(catalog["services"])
+
+
 def test_real_client_forwards_say_and_think_fast_to_private_producers(host_bridge):
     client, speech, fast, _, _ = host_bridge
     assert client.call("voice/say", {"text": "Hello"}, timeout=3) == {"outcome": "spoken"}
