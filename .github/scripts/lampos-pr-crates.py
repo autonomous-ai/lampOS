@@ -1,133 +1,253 @@
 #!/usr/bin/env python3
-"""Which lampOS crates a pull request's ARM64 run tests (the project lead's
-proposal, 19 Oct 2026, #1711).
+"""Fail-full affected-workspace-package planner for the ARM64 PR test archive.
 
-A pull request tests the crates its diff changes, every workspace crate that
-depends on them (normal, dev or build dependencies, followed to the end), and
-three crates whose tests read other crates' files rather than their code:
-lamp-cloud (deploy/product's units), lamp-voice-eval (crates/msgs' topics) and
-lamp-update (deploy/product and brain-build.md). Anything shared, or with
-readers this can't see, runs the whole workspace: Cargo.lock, any Cargo.toml,
-crates/msgs, crates/bus, crates/ipc, deploy/, skills/, the docs tests read,
-.config/, this script, the workflow, and every path outside crates/ and the
-docs' and role files' Markdown. The push to lamp-voice always runs the whole
-workspace.
-
-Run from the repository root on the pull request's merge commit (its first
-parent is lamp-voice). Prints the cargo arguments (`--workspace`, or `-p ...`)
-and writes them to $GITHUB_OUTPUT as `args`, with why to $GITHUB_STEP_SUMMARY.
-The same crates go to $GITHUB_OUTPUT as `filter`, a nextest filter
-(`package(=a) | package(=b)`, empty for the whole workspace), which the run
-uses: it builds the whole workspace, so dependencies keep one set of features
-and come from the cache (lampos-arm64.yml). `--diff A B` takes the diff between
-two commits instead, for a local check.
+Run at the repository root. Compare the PR merge's first parent with the merge,
+or use --diff A B. Only validated plans reach GITHUB_OUTPUT. --filter validates
+the transported plan (PICKED_MODE/ARGS/FILTER/MEMBERS), printing all() on damage.
+Metadata membership is established by the planner, never inferred from names.
 """
+import html
 import json
 import os
+from pathlib import Path
+import re
 import subprocess
 import sys
 
-ALWAYS = ["lamp-cloud", "lamp-voice-eval", "lamp-update"]
+ALWAYS = {"lamp-cloud", "lamp-voice-eval", "lamp-update"}
 SHARED_CRATES = {"msgs", "bus", "ipc"}
-# The docs code or tests read (also named in the workflow's paths).
 READ_DOCS = {
-    "lampOS/docs/brain-build.md",
-    "lampOS/docs/control.md",
-    "lampOS/docs/endpoint-detection.md",
-    "lampOS/docs/endpoint-pilot.md",
-    "lampOS/docs/install.md",
-    "lampOS/docs/memory.md",
-    "lampOS/docs/switches.md",
+    "lampOS/docs/" + name + ".md" for name in (
+        "attention", "brain-build", "control", "endpoint-detection",
+        "endpoint-pilot", "install", "memory", "msgs", "setup",
+        "skill-format", "skills", "switches", "updates",
+    )
 }
+NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]*", re.ASCII)
+SHA = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})")
+
+
+class UnsafePlan(ValueError):
+    pass
 
 
 def git(*args):
-    return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout
+    return subprocess.run(["git", *args], check=True, capture_output=True).stdout
 
 
-def changed_files(argv):
-    if len(argv) == 3 and argv[0] == "--diff":
-        return git("diff", "--name-only", argv[1], argv[2]).split()
-    parents = git("rev-list", "--parents", "-n", "1", "HEAD").split()[1:]
-    if len(parents) != 2:
-        return None  # not a pull request's merge commit
-    return git("diff", "--name-only", parents[0], "HEAD").split()
+def revision(ref):
+    value = git("rev-parse", "--verify", "--end-of-options", ref + "^{commit}").decode().strip()
+    if not SHA.fullmatch(value):
+        raise UnsafePlan("invalid-revision")
+    return value
 
 
-def workspace():
-    meta = json.loads(subprocess.run(
-        ["cargo", "metadata", "--format-version", "1", "--no-deps", "--locked"],
-        cwd="lampOS", check=True, capture_output=True, text=True).stdout)
-    root = os.path.realpath("lampOS")
-    by_dir, deps = {}, {}
-    names = {p["name"] for p in meta["packages"]}
-    for p in meta["packages"]:
-        d = os.path.relpath(os.path.dirname(p["manifest_path"]), root)
-        by_dir[d] = p["name"]
-        deps[p["name"]] = {x["name"] for x in p["dependencies"] if x["name"] in names}
-    return by_dir, deps
+def parse_diff(data):
+    """Retain status and both rename/copy paths; never split on whitespace."""
+    if not data or not data.endswith(b"\0"):
+        raise UnsafePlan("empty-diff" if not data else "malformed-diff")
+    fields = data[:-1].split(b"\0")
+    records = []
+    while fields:
+        status = fields.pop(0).decode("ascii", errors="strict")
+        if not re.fullmatch(r"[AMDTUXB]|[RC](?:100|[0-9]{1,2})", status):
+            raise UnsafePlan("unknown-status")
+        count = 2 if status[0] in "RC" else 1
+        if len(fields) < count:
+            raise UnsafePlan("malformed-diff")
+        paths = []
+        for _ in range(count):
+            path = os.fsdecode(fields.pop(0))
+            if not path or path.startswith("/") or any(p in ("", ".", "..") for p in path.split("/")):
+                raise UnsafePlan("malformed-diff")
+            paths.append(path)
+        records.append((status, tuple(paths)))
+    return sorted(records)
 
 
 def whole_reason(path):
-    """Why a path runs the whole workspace, or None."""
     if not path.startswith("lampOS/"):
-        return "outside lampOS/"
+        return "cross-tree"
     if path == "lampOS/Cargo.lock" or path.endswith("/Cargo.toml"):
-        return "Cargo.lock or a Cargo.toml"
+        return "manifest-or-lock"
     parts = path.split("/")
-    if parts[1] == "crates" and len(parts) > 3:
-        return f"crates/{parts[2]}, shared message types" if parts[2] in SHARED_CRATES else None
+    if len(parts) > 3 and parts[1] == "crates":
+        return "shared-crate" if parts[2] in SHARED_CRATES else None
     if path in READ_DOCS:
-        return "a doc tests read"
-    if parts[1] in ("docs", "builders") and path.endswith(".md"):
+        return "read-document"
+    if len(parts) > 2 and parts[1] in ("docs", "builders") and path.endswith(".md"):
         return None
-    return f"{'/'.join(parts[:2])}, read by tests this can't see"
+    return "shared-input"
 
 
-def main(argv):
-    files = changed_files(argv)
-    summary = os.environ.get("GITHUB_STEP_SUMMARY")
-    def done(args, why, tested=()):
-        print(args)
-        print(why, file=sys.stderr)
-        if os.environ.get("GITHUB_OUTPUT"):
-            with open(os.environ["GITHUB_OUTPUT"], "a") as f:
-                f.write(f"args={args}\n")
-                f.write(f"filter={' | '.join(f'package(={n})' for n in sorted(tested))}\n")
-        if summary:
-            with open(summary, "a") as f:
-                f.write(f"**Tested:** `{args}`\n\n{why}\n")
-    if files is None:
-        return done("--workspace", "The whole workspace: HEAD is not a pull request's merge commit.")
-    for path in files:
-        reason = whole_reason(path)
-        if reason:
-            return done("--workspace", f"The whole workspace: `{path}` ({reason}).")
-    by_dir, deps = workspace()
+def workspace(meta):
+    """Use membership IDs, not all packages; dependency.name is pre-rename."""
+    root = Path("lampOS").resolve()
+    packages = meta["packages"]
+    members = meta["workspace_members"]
+    if not isinstance(packages, list) or not isinstance(members, list) or not members:
+        raise UnsafePlan("invalid-metadata")
+    ids = {p["id"]: p for p in packages}
+    if len(ids) != len(packages) or len(set(members)) != len(members):
+        raise UnsafePlan("invalid-metadata")
+    by_dir, deps = {}, {}
+    for mid in members:
+        p = ids[mid]
+        name = p["name"]
+        if not isinstance(name, str) or not NAME.fullmatch(name) or name in deps:
+            raise UnsafePlan("invalid-metadata")
+        manifest = Path(p["manifest_path"])
+        if not manifest.is_absolute() or manifest.name != "Cargo.toml":
+            raise UnsafePlan("invalid-metadata")
+        directory = manifest.resolve().parent.relative_to(root).as_posix()
+        if directory in by_dir:
+            raise UnsafePlan("invalid-metadata")
+        by_dir[directory] = name
+        if not isinstance(p["dependencies"], list):
+            raise UnsafePlan("invalid-metadata")
+        ds = set()
+        for d in p["dependencies"]:
+            if (not isinstance(d["name"], str) or not NAME.fullmatch(d["name"])
+                    or d.get("kind") not in (None, "normal", "dev", "build")):
+                raise UnsafePlan("invalid-metadata")
+            ds.add(d["name"])
+        deps[name] = ds
+    if not ALWAYS <= deps.keys():
+        raise UnsafePlan("missing-mandatory")
+    return by_dir, {n: ds & deps.keys() for n, ds in deps.items()}
+
+
+def selected(names, members):
+    names = sorted(names)
+    return dict(mode="selected", args=" ".join("-p " + n for n in names),
+                filter=" | ".join("package(=" + n + ")" for n in names),
+                members=" ".join(sorted(members)))
+
+
+def full():
+    return dict(mode="full", args="--workspace", filter="all()", members="")
+
+
+def validate(plan):
+    """Transport guard: strict canonical equality, mandatory and member checks."""
+    if set(plan) != {"mode", "args", "filter", "members"}:
+        return full()
+    if plan == full():
+        return plan
+    if plan["mode"] != "selected":
+        return full()
+    try:
+        members = plan["members"].split(" ")
+        words = plan["args"].split(" ")
+        names = words[1::2]
+        if (not members or any(not NAME.fullmatch(n) for n in members)
+                or members != sorted(set(members))
+                or names != sorted(set(names))
+                or len(words) % 2 or words[::2] != ["-p"] * len(names)
+                or not ALWAYS <= set(names) <= set(members)
+                or plan != selected(names, members)):
+            return full()
+        return plan
+    except (TypeError, AttributeError):
+        return full()
+
+
+def plan(argv, evidence):
+    try:
+        if argv:
+            if len(argv) != 3 or argv[0] != "--diff":
+                raise UnsafePlan("invalid-arguments")
+            evidence["base"] = revision(argv[1])
+            evidence["head"] = revision(argv[2])
+        else:
+            evidence["head"] = revision("HEAD")
+            parents = git("rev-list", "--parents", "-n", "1", evidence["head"]).decode().split()
+            if len(parents) != 3 or parents[0] != evidence["head"]:
+                raise UnsafePlan("missing-merge-parent")
+            evidence["base"] = revision(parents[1])
+        records = parse_diff(git("diff", "--no-ext-diff", "--no-textconv", "--name-status",
+                                 "-z", evidence["base"], evidence["head"], "--"))
+        evidence["changes"] = records
+    except UnsafePlan as error:
+        evidence["reason"] = str(error)
+        return full()
+    except (OSError, subprocess.SubprocessError, UnicodeError):
+        evidence["reason"] = "git-error"
+        return full()
+    reasons = set()
+    for status, paths in records:
+        if status not in ("A", "M"):
+            reasons.add("deleted-or-moved" if status[0] in "DRC" else "unknown-status")
+        for path in paths:
+            reason = whole_reason(path)
+            if reason:
+                reasons.add(reason)
+    if reasons:
+        evidence["reason"] = ",".join(sorted(reasons))
+        return full()
+    try:
+        raw = subprocess.run(
+            ["cargo", "metadata", "--format-version", "1", "--no-deps", "--locked"],
+            cwd="lampOS", check=True, capture_output=True, text=True).stdout
+    except (OSError, subprocess.SubprocessError):
+        evidence["reason"] = "cargo-error"
+        return full()
+    try:
+        by_dir, deps = workspace(json.loads(raw))
+    except UnsafePlan as error:
+        evidence["reason"] = str(error)
+        return full()
+    except (ValueError, KeyError, TypeError, AttributeError):
+        evidence["reason"] = "invalid-metadata"
+        return full()
     changed = set()
-    for path in files:
-        parts = path.split("/")
-        if parts[1] == "crates" and len(parts) > 3:
-            name = by_dir.get(f"crates/{parts[2]}")
-            if name is None:
-                return done("--workspace", f"The whole workspace: `{path}` is in no workspace crate.")
-            changed.add(name)
+    for _, paths in records:
+        for path in paths:
+            if path.startswith("lampOS/crates/"):
+                owners = [name for directory, name in by_dir.items()
+                          if path.startswith("lampOS/" + directory + "/")]
+                if len(owners) != 1:
+                    evidence["reason"] = "unknown-owner"
+                    return full()
+                changed.add(owners[0])
     users = {}
     for name, ds in deps.items():
         for d in ds:
             users.setdefault(d, set()).add(name)
     tested, todo = set(changed), list(changed)
     while todo:
-        for u in users.get(todo.pop(), ()):
-            if u not in tested:
-                tested.add(u)
-                todo.append(u)
-    tested |= set(ALWAYS)
-    args = " ".join(f"-p {n}" for n in sorted(tested))
-    why = (f"Changed: {', '.join(sorted(changed)) or 'no crate (docs only)'}. "
-           f"With the crates that depend on them and the three that read other crates' files "
-           f"({', '.join(ALWAYS)}): {len(tested)} of {len(deps)} crates.")
-    return done(args, why, tested)
+        for user in users.get(todo.pop(), ()):
+            if user not in tested:
+                tested.add(user)
+                todo.append(user)
+    tested |= ALWAYS
+    result = selected(tested, deps)
+    if validate(result) != result:
+        evidence["reason"] = "invalid-plan"
+        return full()
+    evidence["reason"] = "affected-and-mandatory"
+    evidence["packages"] = sorted(tested)
+    return result
+
+
+def main(argv):
+    if argv == ["--filter"]:
+        result = validate({key: os.environ.get("PICKED_" + key.upper(), "")
+                           for key in full()})
+        print(result["filter"])
+        return
+    evidence = dict(base="unavailable", head="unavailable", changes=[], packages=[])
+    result = plan(argv, evidence)
+    # JSON escapes controls/newlines; HTML escaping prevents Markdown/HTML injection.
+    diagnostic = json.dumps(evidence, sort_keys=True, ensure_ascii=True)
+    print(result["args"])
+    print(diagnostic, file=sys.stderr)
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as stream:
+            stream.write("<pre>" + html.escape(diagnostic) + "</pre>\n")
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a") as stream:
+            stream.write("".join(key + "=" + value + "\n" for key, value in result.items()))
 
 
 if __name__ == "__main__":
