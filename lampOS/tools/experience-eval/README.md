@@ -148,3 +148,29 @@ observer can record answer accuracy and cutoffs. On the field rig, verify
 output routing and an independently marked known-boundary sample before
 using operator marks. Importing the helper alone does not install a
 runner hook.
+
+### Installed voice receipt for the 18263 dbda run
+
+The read-only identity check pins release 18263, its commit and the published
+ARM64 lamp-voice SHA-256. The PM can stream the script over the existing
+authorized SSH connection; it writes each receipt on the operator host.
+Use fresh output filenames per block. Run the first command immediately before
+capture, the second immediately after the microphone stops (before listening
+marks). A failed command or mismatch makes that block unavailable for the
+18263 comparison. Check the runner's stale-state and cleanup preflight
+separately before playback.
+
+```sh
+ssh "$desk" 'sudo -n python3 -IB - lamp-dbda' < kr3_voice_identity.py > block.before.json
+ssh "$desk" 'sudo -n python3 -IB - lamp-dbda' < kr3_voice_identity.py > block.after.json
+test -s block.before.json && test -s block.after.json && cmp block.before.json block.after.json
+```
+
+Keep the two SSH exit statuses too. The script reads the updater state,
+systemd unit properties and Linux procfs. It checks the mapped executable of
+both the serving coordinator and its second-route child against the installed
+voice path and published hash. The two observations also identify the boot,
+voice invocation, PID and process start ticks, and fingerprint the unit and
+its existing drop-in files. Record and review those existing overrides and
+the run's model/flags in the block manifest. These snapshots neither reserve
+the updater nor detect a transient file edit reverted between snapshots.
