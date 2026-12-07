@@ -1,0 +1,944 @@
+"""One conversation: the turn manager.
+
+listening -> (likely end, Smart Turn says done) candidate: Finalize to STT, speculative reply starts, nothing plays
+          -> (commit silence) committed: the reply's audio is let out
+          -> back to listening. Speech before the commit cancels the speculative reply.
+Client tools are acked at once to the model; tool.call and remember wait for the commit, so nothing acts on the
+device during speculation. Times in `marks` are ms from t0 = the end of the person's speech (server clock).
+"""
+import asyncio
+import json
+import logging
+import time
+import uuid
+
+from . import languages, prompt
+from .clauses import ClauseSplitter, caption, speech_text
+from .endpoint import Endpointer
+from .protocol import FRAME_MS, ProtocolError, check_tools, msg, pack_audio
+
+log = logging.getLogger("voice.session")
+
+DOWN_CHUNK = 4800  # bytes of 24 kHz PCM16 per binary frame: 100 ms
+
+# lampOS/crates/voice/src/cut_in_told.rs:55 NOTE, verbatim.
+CUT_IN_NOTE = ("(They cut in: they spoke while you were speaking, and you stopped there. This time your first words "
+               "are a short, natural sign that you heard them, such as \"Oh, sure —\", and then the answer to what they "
+               "said: for this reply the rule against acknowledgments does not hold. For example, cut in with \"What's "
+               "two plus two?\", say \"Oh, sure — it's four.\" If all they said is to stop or wait, such as \"stop\", "
+               "\"pause\", \"wait\" or \"hold on\", with nothing else asked, say only a short \"Okay, I'll stop.\" in "
+               "the language of the conversation, and nothing more. Never apologise at length. Go back to what you "
+               "were saying only if they ask you to; then first say in a few words where you were, and go on from "
+               "where you stopped, not from the start.)")
+
+WAIT_CUES = ("Hmm.", "Mm.", "Hm.")
+
+
+def overlap(a: str, b: str) -> float:
+    ta, tb = a.lower().split(), b.lower().split()
+    if not ta and not tb:
+        return 1.0
+    sa, sb = set(ta), set(tb)
+    return len(sa & sb) / max(len(sa | sb), 1)
+
+
+class Reply:
+    _ids = 0
+
+    def __init__(self, turn_id: int, words: str, kind: str, t0: float, speculative: bool):
+        Reply._ids += 1
+        self.id = Reply._ids
+        self.turn_id = turn_id
+        self.words = words
+        self.kind = kind
+        self.t0 = t0
+        self.speculative = speculative
+        self.play = asyncio.Event()          # set at commit: audio may leave
+        self.task: asyncio.Task | None = None
+        self.marks: dict = {}
+        self.info: dict = {"speculative": speculative}
+        self.seq = 0
+        self.sent_ms = 0.0
+        self.clause_ends: list[tuple[str, float]] = []
+        self.history_msgs: list[dict] = []   # user + assistant/tool messages, appended to history at the end
+        self.image_msgs: list[dict] = []     # camera frames: dropped from the history once the turn is done
+        self.assistant_ref: dict | None = None
+        self.playing = False
+        self.stopped = False
+        self.t_first_sent = None
+        self.has_text = False
+        self.t_commit = None
+        self.tag_used: list = []
+        self.done = asyncio.Event()
+        self.cancelled = False
+
+    def mark(self, name: str, t: float | None = None):
+        if name not in self.marks:
+            self.marks[name] = round(((t or time.monotonic()) - self.t0) * 1000, 1)
+
+
+class Session:
+    def __init__(self, server, ws, start: dict):
+        self.srv = server
+        self.cfg = server.cfg
+        self.b = self.cfg.behaviour
+        self.ws = ws
+        self.id = uuid.uuid4().hex[:12]
+        lang = languages.get(start.get("language"))
+        if lang is None:
+            raise ProtocolError("bad_language", f"unknown language {start.get('language')!r}", fatal=True)
+        if not start.get("client_id"):
+            raise ProtocolError("bad_request", "client_id is required", fatal=True)
+        if not isinstance(start.get("system_prompt"), str) or not start["system_prompt"].strip():
+            raise ProtocolError("bad_request", "system_prompt is required", fatal=True)
+        self.lang = lang
+        self.client_id = start["client_id"]
+        self.user_id = start.get("user_id") or self.client_id
+        voice = start.get("voice") or {}
+        self.voice_id = voice.get("voice_id") or lang.voice_id
+        self.tts_model = voice.get("model_id") or lang.tts_model
+        self.client_tools = check_tools(start.get("tools"))
+        # "Result needed" tools: the schema carries "x-wait_result": true (on the tool or its
+        # function); the server waits for tool.result (default 5 s) before the model continues.
+        self.wait_tools = {t["function"]["name"] for t in self.client_tools
+                           if t.get("x-wait_result") or t["function"].get("x-wait_result")}
+        self.tool_timeouts = {t["function"]["name"]: float(t.get("timeout_s") or (
+            self.b.wait_tool_timeout_s if t["function"]["name"] in self.wait_tools else self.b.tool_timeout_s))
+            for t in self.client_tools}
+        self.model_tools = [{"type": "function", "function": {k: v for k, v in t["function"].items()
+                                                              if not k.startswith("x-")}}
+                            for t in self.client_tools]
+        self.waiters: dict[str, asyncio.Future] = {}
+        opts = start.get("options") or {}
+        self.send_transcripts = bool(opts.get("send_transcripts"))
+        st = opts.get("server_tools") or {}
+        self.server_tools = [t for t in prompt.SERVER_TOOLS
+                             if st.get(t["function"]["name"], True)
+                             and (t["function"]["name"] != "web_search" or self.cfg.web_search != "off")
+                             and (t["function"]["name"] not in ("memory_search", "remember") or server.memory)]
+        self.tools = self.model_tools + self.server_tools
+        self.messages = [prompt.system_message(start["system_prompt"], lang, self.b.tool_ack)]
+        # The lamp's thread across a restart (thread.rs): this person's recent exchanges, told once at the start.
+        st = getattr(server, "short_term", None)
+        pinned = st.told(self.user_id) if st else None
+        if pinned:   # layer 2, in full, after the rules and before the thread note (memory layer 2)
+            self.messages[0]["content"] += pinned
+        self.short_term_items = len(st.items(self.user_id)) if st else 0
+        told = server.threads.told(self.user_id) if getattr(server, "threads", None) else None
+        if told:
+            self.messages[0]["content"] += told
+        self.thread_told = bool(told)
+        for h in start.get("history") or []:
+            if isinstance(h, dict) and h.get("role") in ("user", "assistant") and isinstance(h.get("content"), str):
+                self.messages.append({"role": h["role"], "content": h["content"]})
+        terms = list(self.cfg.relay.key_terms) + [k for k in (start.get("key_terms") or []) if isinstance(k, str)]
+        self.key_terms = list(dict.fromkeys(terms))[:50]
+
+        vad = None
+        if self.b.vad == "silero":
+            from .endpoint import SileroVAD
+            vad = SileroVAD(self.b.vad_model, self.b.vad_on, self.b.vad_off)
+        self.ep = Endpointer(self.b.vad_energy, self.b.likely_end_ms, vad=vad)
+        self.verdict = None             # Smart Turn's p for this pause (None: not asked, late or pending)
+        self.turn_start_t = None
+        self.turn_over_reply = False    # this turn's speech began while a reply was audible
+        self.last_reply_end_t = None
+        self.cut_in_pending = False     # the next request carries cut_in_told::NOTE
+        self.stt = None
+        self.turn_id = 0
+        self.gen = 0                  # bumps at every resume / commit: stale judge results are dropped
+        self.candidate_ok = False
+        self.finalize_sent_t = None
+        self.spec: Reply | None = None
+        self.current: Reply | None = None
+        self.paused = False
+        self.pending_notes: list[str] = []   # failure notes folded into the next turn
+        self.after_reply: list[str] = []     # failure notes to speak once the current reply ends
+        self.calls: dict[str, dict] = {}     # call_id -> {name, t, reply_id}
+        self.prefetch_text = ""
+        self.prefetch_facts = []
+        self.prefetch_task = None
+        self.prefetch_due = None
+        self.retrieved: list[str] = []       # facts seen this session (the remember job skips them)
+        self.last_activity = time.monotonic()
+        self.t_open = self.last_activity
+        self.remembered_upto = len(self.messages)
+        self.send_lock = asyncio.Lock()
+        self.tasks: set[asyncio.Task] = set()
+        self.closed = False
+        self.counters = {"spec_started": 0, "spec_cancelled": 0, "restarts": 0, "barge_ins": 0}
+
+    # ---- plumbing
+    def spawn(self, coro):
+        t = asyncio.create_task(coro)
+        self.tasks.add(t)
+        t.add_done_callback(self._task_done)
+        return t
+
+    def _task_done(self, t: asyncio.Task):
+        self.tasks.discard(t)
+        if not t.cancelled() and t.exception() is not None:
+            log.error("[session %s] task failed: %r", self.id, t.exception())
+
+    async def send(self, type_, **fields):
+        if self.closed:
+            return
+        async with self.send_lock:
+            try:
+                await self.ws.send_str(msg(type_, **fields))
+            except Exception:
+                self.closed = True
+
+    async def send_audio(self, reply: Reply, pcm: bytes):
+        if self.closed or reply.cancelled:
+            return
+        async with self.send_lock:
+            try:
+                await self.ws.send_bytes(pack_audio(reply.id, reply.seq, pcm))
+            except Exception:
+                self.closed = True
+        if reply.t_first_sent is None:
+            reply.t_first_sent = time.monotonic()
+        reply.seq += 1
+        reply.sent_ms += len(pcm) / 48.0  # 24 kHz * 2 bytes = 48 bytes per ms
+
+    async def start(self):
+        stt_cls = self.srv.stt_cls
+        self.stt = stt_cls(self.srv.http, self.cfg.relay.base, self.cfg.relay.key_env, self.cfg.relay.stt_model,
+                           self.lang.code, self.cfg.relay.stt_endpointing_ms, self.key_terms, self.on_stt)
+        await self.stt.open()
+        # Fill the model's prefix cache with this session's system prompt + tools while the person starts talking.
+        self.spawn(self._warm())
+        self.spawn(self._idle_watch())
+        await self.send("session.ready", session_id=self.id,
+                        server_tools=[t["function"]["name"] for t in self.server_tools],
+                        audio_out={"rate": 24000, "format": "pcm16"},
+                        limits={"max_rounds": self.b.max_rounds},
+                        behaviour_parity_checked=self.b.parity_checked)
+
+    async def _warm(self):
+        try:
+            await self.srv.llm.warm(self.messages, self.tools)
+        except Exception as e:
+            log.warning("[session %s] warm-up failed: %s", self.id, e)
+
+    # ---- STT
+    def on_stt(self, tr, is_final, from_finalize):
+        if from_finalize and self.b.start_on == "final":
+            self._spec_from_final()
+        if self.send_transcripts:
+            self.spawn(self.send("stt.final" if is_final else "stt.partial", turn_id=self.turn_id, text=tr.text))
+        # Prefetch memory on the latest words, debounced.
+        if self.srv.memory and self.cfg.memory.prefetch and tr.text and tr.text != self.prefetch_text:
+            self.prefetch_due = time.monotonic() + self.cfg.memory.prefetch_debounce_s
+            if self.prefetch_task is None or self.prefetch_task.done():
+                self.prefetch_task = self.spawn(self._prefetch())
+
+    def _spec_from_final(self):
+        """Deepgram's final text came during the pause: start the reply now, its audio held until the commit point
+        (the lamp's timers decide when it plays). Speech before the commit cancels it."""
+        text = self.stt.tr.text
+        if not (self.ep.speaking and self.ep.likely_sent and self.spec is None and text):
+            return
+        r = Reply(self.turn_id, text, "answer", self.ep.speech_end_t or time.monotonic(), speculative=True)
+        lj = getattr(self, "last_judge", None) or {}
+        if "t_likely" in lj and lj.get("t_judged", 0) >= (self.ep.speech_end_t or 0):
+            r.mark("likely_end", lj["t_likely"])
+            r.mark("judged", lj["t_judged"])
+            r.info["p_complete"] = lj.get("p")
+        r.mark("stt_final", self.stt.tr.finalized_t)
+        r.info["started_on"] = "final"
+        self.spec = r
+        self.counters["spec_started"] += 1
+        r.task = self.spawn(self.run_reply(r))
+
+    async def _prefetch(self):
+        while self.prefetch_due is not None:
+            wait = self.prefetch_due - time.monotonic()
+            if wait > 0:
+                await asyncio.sleep(wait)
+                continue
+            self.prefetch_due = None
+            text = self.stt.tr.text
+            try:
+                facts = await self.srv.memory.search(self.user_id, text, self.lang.code)
+                self.prefetch_text, self.prefetch_facts = text, facts
+            except Exception as e:
+                log.warning("[session %s] prefetch failed: %s", self.id, e)
+
+    # ---- uplink audio
+    async def on_audio(self, frame: bytes):
+        if self.paused:
+            return
+        t = time.monotonic()
+        await self.stt.audio(frame)
+        for ev in self.ep.feed(frame, t):
+            if ev.kind == "speech_start":
+                self.last_activity = t
+                self.turn_id += 1
+                self.candidate_ok = False
+                self.finalize_sent_t = None
+                self.verdict = None
+                self.turn_start_t = t
+                cur = self.current
+                self.turn_over_reply = bool(cur and not cur.cancelled and self._reply_audible(cur))
+            elif ev.kind == "resume":
+                self.gen += 1
+                self.candidate_ok = False
+                self.verdict = None
+                self.finalize_sent_t = None   # the next pause asks Deepgram again
+                if self.spec:
+                    self.counters["spec_cancelled"] += 1
+                    await self.cancel_reply(self.spec, "resume", send=False)
+                    self.spec = None
+            elif ev.kind == "likely_end":
+                await self._finalize()   # Deepgram's final text is ready ~300 ms later; harmless if speech resumes
+                self.spawn(self.judge(self.gen, ev.t))
+        # Barge-in: speech over the reply confirmed (barge_confirm_ms, then barge_clear_ms); no resume.
+        cur = self.current
+        if cur and not cur.cancelled and self._reply_audible(cur) \
+                and self.ep.voiced_run_ms >= self.b.barge_confirm_ms + self.b.barge_clear_ms:
+            await self.barge_in(cur, "speech")
+        # Commit at the deadline the verdict sets.
+        if self.ep.speaking and self.ep.likely_sent and self.ep.silence_ms >= self._deadline_ms():
+            await self.commit(self._why())
+
+    def _deadline_ms(self) -> int:
+        """The lamp's end of turn (lamp parity): silence needed before the turn ends, from Smart Turn's p."""
+        b, p = self.b, self.verdict
+        if p is None:
+            d = b.no_verdict_ms
+        elif p >= b.p_high:
+            d = b.commit_high_ms if self.ep.speech_ms >= b.high_min_speech_ms else b.commit_high_short_ms
+        elif p >= b.p_low:
+            d = b.mid_end_ms
+        else:
+            d = b.low_end_ms
+        if languages.ends_unfinished(self.lang, self.stt.tr.text):
+            d += b.unfinished_extra_ms
+        return d
+
+    def _why(self) -> str:
+        p = self.verdict
+        if p is None:
+            return "no-verdict"
+        return "high" if p >= self.b.p_high else "mid" if p >= self.b.p_low else "low"
+
+    def _reply_audible(self, r: Reply) -> bool:
+        """Still being heard: by the server's own clock (first audio sent + audio sent + 300 ms), never waiting on
+        the client's reply.playback done, which a browser may send late or never."""
+        if not r.play.is_set() or r.cancelled or r.stopped:
+            return False
+        if not r.done.is_set():
+            return True
+        return r.t_first_sent is not None and time.monotonic() < r.t_first_sent + r.sent_ms / 1000 + 0.3
+
+    async def judge(self, gen: int, t_likely: float):
+        audio = self.ep.audio_f32()
+        speech_end = self.ep.speech_end_t
+        t_ask = time.monotonic()
+        p = await asyncio.to_thread(self.srv.smart_turn.complete, audio)
+        t_judged = time.monotonic()
+        if gen != self.gen or not self.ep.speaking:
+            return
+        late = (t_judged - t_ask) * 1000 > self.b.verdict_late_ms
+        text = self.stt.tr.text
+        unfinished = languages.ends_unfinished(self.lang, text)
+        self.last_judge = {"p": round(p, 3), "late": late, "unfinished_word": unfinished, "t_judged": t_judged,
+                           "t_likely": t_likely, "judge_ms": round((t_judged - t_ask) * 1000, 1)}
+        if late:
+            return
+        self.verdict = p
+        if p < self.b.p_high or unfinished:
+            return
+        self.candidate_ok = True
+        await self._finalize()
+        # Speculative start at the verdict; nothing plays before the commit point.
+        if self.b.start_on == "interim" and text and self.spec is None:
+            r = Reply(self.turn_id, text, "answer", speech_end, speculative=True)
+            r.mark("likely_end", t_likely)
+            r.mark("judged", t_judged)
+            r.info["p_complete"] = self.last_judge["p"]
+            self.spec = r
+            self.counters["spec_started"] += 1
+            r.task = self.spawn(self.run_reply(r))
+
+    async def _finalize(self):
+        if self.finalize_sent_t is None:
+            self.finalize_sent_t = time.monotonic()
+            await self.stt.finalize()
+
+    async def commit(self, why: str):
+        t = time.monotonic()
+        speech_end = self.ep.speech_end_t or t
+        silence_ms = self.ep.silence_ms
+        judge = getattr(self, "last_judge", None) or {}
+        self.gen += 1
+        self.ep.reset()
+        self.candidate_ok = False
+        self.verdict = None
+        await self._finalize()
+        fin_sent = self.finalize_sent_t
+        self.finalize_sent_t = None
+        spec, self.spec = self.spec, None
+        over = self.turn_over_reply or bool(
+            self.last_reply_end_t and self.turn_start_t
+            and self.turn_start_t - self.last_reply_end_t <= self.b.stop_after_s)
+        self.spawn(self._committed(why, t, speech_end, silence_ms, judge, spec, fin_sent, over))
+
+    async def _committed(self, why, t_commit, speech_end, silence_ms, judge, spec, fin_sent, over=False):
+        if spec and over and languages.is_stop(spec.words, self.b.stop_max_words):
+            # A likely spoken stop: hold the speculative reply until the final text decides.
+            pass
+        elif spec:
+            spec.mark("commit", t_commit)
+            spec.info["why"] = why
+            self._go(spec)
+        # The final text (Deepgram's Finalize answer), bounded.
+        try:
+            await asyncio.wait_for(self.stt.finalized.wait(), self.cfg.relay.finalize_timeout_s)
+        except asyncio.TimeoutError:
+            pass
+        tr = self.stt.tr
+        final = tr.text
+        t_final = tr.finalized_t
+        tr.reset()
+        self.stt.finalized.clear()
+        stt_info = {"finalize_ms": round((t_final - fin_sent) * 1000, 1) if t_final and fin_sent else None,
+                    "final_timeout": t_final is None}
+        await self.send("turn.end", turn_id=self.turn_id, text=final, silence_ms=silence_ms,
+                        p_complete=judge.get("p"))
+        if over and languages.is_stop(final or (spec.words if spec else ""), self.b.stop_max_words):
+            # A spoken stop over the reply or just after it: the fixed line, no model call.
+            if spec:
+                await self.cancel_reply(spec, "stop", send=False)
+            self.cut_in_pending = False
+            r = Reply(self.turn_id, final, "stop", speech_end, speculative=False)
+            r.info.update(stt_info, why="spoken_stop")
+            r.mark("commit", t_commit)
+            r.task = self.spawn(self.run_reply(r))
+            self._go(r)
+            return
+        if spec and not spec.play.is_set():
+            spec.mark("commit", t_commit)
+            spec.info["why"] = why
+            self._go(spec)
+        if spec:
+            spec.info.update(stt_info)
+            if t_final:
+                spec.mark("stt_final", t_final)
+            if final and overlap(final, spec.words) < self.b.restart_overlap:
+                self.counters["restarts"] += 1
+                await self.cancel_reply(spec, "restart", send=True)
+                r = Reply(spec.turn_id, final, "answer", speech_end, speculative=False)
+                r.marks.update({k: v for k, v in spec.marks.items() if k in ("likely_end", "judged", "commit", "stt_final")})
+                r.info.update(stt_info, why=why, restarted=True, p_complete=judge.get("p"), started_on=spec.words)
+                r.task = self.spawn(self.run_reply(r))
+                self._go(r)
+            return
+        if not final.strip():
+            return  # noise: no words, no reply
+        r = Reply(self.turn_id, final, "answer", speech_end, speculative=False)
+        r.info.update(stt_info, why=why, p_complete=judge.get("p"))
+        if "t_likely" in judge:
+            r.mark("likely_end", judge["t_likely"])
+            r.mark("judged", judge["t_judged"])
+        r.mark("commit", t_commit)
+        if t_final:
+            r.mark("stt_final", t_final)
+        r.task = self.spawn(self.run_reply(r))
+        self._go(r)
+
+    def _go(self, r: Reply):
+        """Let a reply's audio out: it becomes the current reply (an older one is cut)."""
+        old = self.current
+        if old and old is not r and not old.done.is_set():
+            self.spawn(self.cancel_reply(old, "superseded", send=True))
+        self.current = r
+        r.t_commit = time.monotonic()
+        r.play.set()
+
+    # ---- control messages
+    async def on_text(self, text: str):
+        """input.text: a typed turn (no STT, no end of turn)."""
+        t = time.monotonic()
+        self.last_activity = t
+        self.turn_id += 1
+        r = Reply(self.turn_id, text, "answer", t, speculative=False)
+        r.info["why"] = "text"
+        r.task = self.spawn(self.run_reply(r))
+        self._go(r)
+
+    async def on_tool_result(self, m: dict):
+        w = self.waiters.pop(m.get("call_id"), None)
+        if w is not None:
+            self.calls.pop(m.get("call_id"), None)
+            if not w.done():
+                w.set_result(m)
+            return
+        call = self.calls.pop(m.get("call_id"), None)
+        if call is None:
+            return
+        if m.get("ok"):
+            self.log_event({"event": "tool_result", "name": call["name"], "ok": True,
+                            "ms": round((time.monotonic() - call["t"]) * 1000, 1)})
+            return
+        err = str(m.get("error") or "failed")[:200]
+        self.log_event({"event": "tool_result", "name": call["name"], "ok": False, "error": err})
+        note = f"(device) {call['name']} failed: {err}. Tell the person in one short sentence."
+        if self.ep.speaking or self.b.tool_failed_speak == "next_turn":
+            self.pending_notes.append(note)
+        elif self.current and not self.current.done.is_set():
+            self.after_reply.append(note)
+        else:
+            self._speak_note(note)
+
+    def _speak_note(self, note: str):
+        t = time.monotonic()
+        r = Reply(self.turn_id, note, "tool_failed", t, speculative=False)
+        r.info["why"] = "tool_failed"
+        r.task = self.spawn(self.run_reply(r))
+        self._go(r)
+
+    async def on_playback(self, m: dict):
+        r = self.current if self.current and self.current.id == m.get("reply_id") else None
+        if r is None:
+            return
+        ev = m.get("event")
+        if ev == "started":
+            r.playing = True
+        elif ev in ("done", "stopped"):
+            r.playing = False
+            r.stopped = True
+            if ev == "stopped" and r.assistant_ref is not None:
+                self._truncate(r, float(m.get("played_ms") or 0))
+
+    def _thread_add(self, r: Reply):
+        """Only exchanges the lamp answered; a cut reply is kept as heard (updated by _truncate)."""
+        threads = getattr(self.srv, "threads", None)
+        if threads is None or r.kind not in ("answer", "stop") or r.info.get("thread_added"):
+            return
+        lamp = r.assistant_ref["content"] if r.assistant_ref else " ".join(c for c, _ in r.clause_ends)
+        if not any(ch.isalnum() for ch in lamp or ""):
+            return
+        r.info["thread_added"] = True
+        r.exchange = threads.add(self.user_id, r.words, lamp)
+
+    def _truncate(self, r: Reply, played_ms: float):
+        """Keep only the played words; the cut piece ends in an em dash (the lamp's said-as-heard)."""
+        kept, prev, cut = [], 0.0, False
+        for c, end in r.clause_ends:
+            if end <= played_ms + 1:
+                kept.append(c)
+            else:
+                words = c.split()
+                n = int(len(words) * max(0.0, played_ms - prev) / max(end - prev, 1.0))
+                if n:
+                    kept.append(" ".join(words[:n]))
+                cut = True
+                break
+            prev = end
+        if r.cancelled:
+            cut = True
+        text = " ".join(kept)
+        if cut and text:
+            text = text.rstrip(" ,.;:!?") + " —"
+        r.assistant_ref["content"] = text
+        r.info["heard_clauses"] = len(kept)
+        if getattr(r, "exchange", None) is not None:
+            self.srv.threads.set_lamp(r.exchange, text)
+
+    async def barge_in(self, r: Reply, by: str):
+        if r.cancelled:
+            return
+        self.counters["barge_ins"] += 1
+        self.cut_in_pending = True
+        r.info["barge_in"] = by
+        r.mark("barge_in")
+        await self.cancel_reply(r, "barge_in", send=True)
+
+    async def cancel_reply(self, r: Reply, reason: str, send: bool):
+        if r.cancelled:
+            return
+        r.cancelled = True
+        r.info["cancel"] = reason
+        if r.info.get("cut_in_note") and not r.play.is_set():
+            self.cut_in_pending = True   # a dropped speculative start must not use up the note
+        if r.task and not r.task.done():
+            r.task.cancel()
+        if send and r.play.is_set():
+            await self.send("reply.cancel", reply_id=r.id, reason=reason)
+        if r.play.is_set():
+            # A committed reply keeps what was said in the history; reply.playback stopped trims it later.
+            self._commit_history(r, cut=True)
+            await self._end_reply(r, "cancelled")
+        r.done.set()
+
+    # ---- the reply
+    async def _facts(self, r: Reply):
+        if not self.srv.memory or r.kind != "answer" or not self.cfg.memory.prefetch:
+            return []
+        if self.prefetch_facts and overlap(self.prefetch_text, r.words) >= self.b.restart_overlap:
+            r.info["memory"] = "prefetched"
+            return self.prefetch_facts
+        t = time.monotonic()
+        try:
+            facts = await asyncio.wait_for(self.srv.memory.search(self.user_id, r.words, self.lang.code),
+                                           self.cfg.memory.search_deadline_s)
+            r.info["memory"] = "searched"
+        except Exception:
+            facts = []
+            r.info["memory"] = "timeout"
+        r.info["memory_ms"] = round((time.monotonic() - t) * 1000, 1)
+        return facts
+
+    async def run_reply(self, r: Reply):
+        audio_q: asyncio.Queue = asyncio.Queue()
+        clause_q: asyncio.Queue = asyncio.Queue()
+        sender = asyncio.create_task(self._sender(r, audio_q))
+        speaker = asyncio.create_task(self._speaker(r, clause_q, audio_q))
+        try:
+            facts = await self._facts(r)
+            for f in facts:
+                if f.text not in self.retrieved:
+                    self.retrieved.append(f.text)
+            if r.kind == "stop":
+                user = {"role": "user", "content": r.words}
+                r.history_msgs.append(user)
+                await clause_q.put(languages.STOP_LINE)
+                r.history_msgs.append({"role": "assistant", "content": languages.STOP_LINE})
+                spoke, acted = True, False
+            elif r.kind == "answer":
+                words = r.words
+                if self.cut_in_pending:
+                    words = CUT_IN_NOTE + "\n" + words
+                    self.cut_in_pending = False
+                    r.info["cut_in_note"] = True
+                if self.pending_notes:
+                    words = "\n".join(self.pending_notes) + "\n" + words
+                    self.pending_notes = []
+                user = prompt.user_message(words, facts)
+            else:
+                user = {"role": "user", "content": r.words}
+            if r.kind != "stop":
+                r.history_msgs.append(user)
+                spoke, acted = await self._rounds(r, self.messages + [user], clause_q)
+            if not spoke and not acted:
+                r.info["empty_answer"] = True   # lamp parity: say nothing
+            await clause_q.put(None)
+            await speaker
+            await audio_q.put(None)
+            await sender
+            await r.play.wait()
+            self._commit_history(r)
+            await self._end_reply(r, "done")
+        except asyncio.CancelledError:
+            speaker.cancel()
+            sender.cancel()
+            raise
+        except Exception as e:
+            log.error("[session %s] reply %d failed: %r", self.id, r.id, e)
+            r.info["error"] = repr(e)[:300]
+            speaker.cancel()
+            sender.cancel()
+            if r.play.is_set():
+                await self.send("error", code="reply_failed", message=str(e)[:200], fatal=False)
+                self._commit_history(r)
+                await self._end_reply(r, "error")
+        finally:
+            r.done.set()
+            self.last_reply_end_t = time.monotonic()
+            if self.current is r and self.after_reply and not r.cancelled:
+                note = self.after_reply.pop(0)
+                self._speak_note(note)
+
+    async def _rounds(self, r: Reply, msgs: list, clause_q) -> tuple[bool, bool]:
+        spoke = acted = False
+        split = ClauseSplitter(self.b.first_clause_words)
+        for rnd in range(self.b.max_rounds):
+            content, calls = [], {}
+            r.mark("llm_request")
+            async for kind, v in self.srv.llm.stream(msgs, tools=self.tools, max_tokens=self.cfg.llm.max_tokens,
+                                                     temperature=self.cfg.llm.temperature):
+                if kind == "content":
+                    r.mark("llm_first_token")
+                    r.has_text = True
+                    content.append(v)
+                    for c in split.push(v):
+                        r.mark("first_clause")
+                        await clause_q.put(c)
+                        spoke = True
+                elif kind == "tool_call":
+                    r.mark("llm_first_token")
+                    c = calls.setdefault(v["index"], {"id": v["id"], "name": "", "arguments": ""})
+                    c["id"] = c["id"] or v["id"]
+                    c["name"] += v["name"]
+                    c["arguments"] += v["arguments"]
+                elif kind == "usage":
+                    r.info.setdefault("usage", []).append(
+                        {k: v.get(k) for k in ("prompt_tokens", "completion_tokens")}
+                        | {"cached": (v.get("prompt_tokens_details") or {}).get("cached_tokens")})
+            for c in split.flush():
+                r.mark("first_clause")
+                await clause_q.put(c)
+                spoke = True
+            text = "".join(content).strip()
+            if not calls:
+                if text:
+                    r.history_msgs.append({"role": "assistant", "content": text})
+                return spoke, acted
+            ordered = [calls[i] for i in sorted(calls)]
+            for i, c in enumerate(ordered):
+                c["id"] = c["id"] or f"call_{r.id}_{rnd}_{i}"
+            am = {"role": "assistant", "content": text or None,
+                  "tool_calls": [{"id": c["id"], "type": "function",
+                                  "function": {"name": c["name"], "arguments": c["arguments"] or "{}"}}
+                                 for c in ordered]}
+            msgs = msgs + [am]
+            r.history_msgs.append(am)
+            results = await asyncio.gather(*(self._tool(r, c) for c in ordered))
+            images = []
+            for c, res in zip(ordered, results):
+                if isinstance(res, dict) and isinstance(res.get("_image"), str):
+                    images.append(res.pop("_image"))
+                tm = {"role": "tool", "tool_call_id": c["id"], "content": json.dumps(res, ensure_ascii=False)}
+                msgs.append(tm)
+                r.history_msgs.append(tm)
+            for img in images:
+                # Tool messages do not carry images on every server: one user message with an image_url part.
+                um = {"role": "user", "content": [{"type": "text", "text": "(the camera frame you asked for)"},
+                                                  {"type": "image_url", "image_url": {"url": img}}]}
+                msgs.append(um)
+                r.history_msgs.append(um)
+                r.image_msgs.append(um)
+            acted = True
+            r.info.setdefault("tools", []).extend(c["name"] for c in ordered)
+        return spoke, acted
+
+    async def _tool(self, r: Reply, c: dict):
+        name = c["name"]
+        try:
+            args = json.loads(c["arguments"] or "{}")
+        except json.JSONDecodeError:
+            return {"error": "arguments are not valid JSON"}
+        t = time.monotonic()
+        try:
+            if name == "memory_search" and self.srv.memory:
+                facts = await asyncio.wait_for(
+                    self.srv.memory.search(self.user_id, str(args.get("query", "")), self.lang.code),
+                    self.cfg.memory.search_deadline_s)
+                for f in facts:
+                    if f.text not in self.retrieved:
+                        self.retrieved.append(f.text)
+                return {"facts": [f.text for f in facts]}
+            if name == "remember" and self.srv.memory:
+                await r.play.wait()
+                n = await self.srv.remember_facts(self, args.get("facts") or [], source="in_conversation")
+                return {"stored": n}
+            if name == "web_search":
+                # Stub (no provider yet, open question 4): a fixed fake result after a fixed delay.
+                await asyncio.sleep(self.cfg.web_search_stub_delay_s)
+                return {"results": [{"title": "stub", "snippet": "Web search is not connected in this demo."}]}
+            if name in self.wait_tools:
+                await r.play.wait()   # nothing acts on the device during speculation
+                fut = asyncio.get_running_loop().create_future()
+                self.waiters[c["id"]] = fut
+                self.calls[c["id"]] = {"name": name, "t": time.monotonic(), "reply_id": r.id}
+                await self.send("tool.call", call_id=c["id"], reply_id=r.id, name=name, args=args)
+                r.mark("tool_call_sent")
+                try:
+                    m = await asyncio.wait_for(fut, self.tool_timeouts[name])
+                except asyncio.TimeoutError:
+                    self.waiters.pop(c["id"], None)
+                    self.calls.pop(c["id"], None)
+                    self.log_event({"event": "tool_result", "name": name, "ok": None, "timeout_s": self.tool_timeouts[name]})
+                    return {"error": self.b.tool_error}
+                if not m.get("ok"):
+                    err = str(m.get("error") or "failed")[:200]
+                    self.log_event({"event": "tool_result", "name": name, "ok": False, "error": err})
+                    return {"error": self.b.tool_error}
+                res = m.get("result") if isinstance(m.get("result"), dict) else {"value": m.get("result")}
+                img = res.get("image") if isinstance(res.get("image"), str) else None
+                row = {"event": "tool_result", "name": name, "ok": True,
+                       "ms": round((time.monotonic() - self.calls.get(c["id"], {}).get("t", t)) * 1000, 1)}
+                if img is not None:
+                    if not img.startswith("data:image/"):
+                        return {"status": "failed", "error": "image must be a data:image/ URI"}
+                    row["image_bytes"] = len(img)  # never the frame itself
+                    self.log_event(row)
+                    out = {k: v for k, v in res.items() if k != "image"}
+                    return {"status": "ok", **out, "image": "attached", "_image": img}
+                self.log_event(row)
+                return {"status": "ok", **res}
+            if name in self.tool_timeouts:
+                await r.play.wait()   # nothing acts on the device during speculation
+                self.calls[c["id"]] = {"name": name, "t": time.monotonic(), "reply_id": r.id}
+                await self.send("tool.call", call_id=c["id"], reply_id=r.id, name=name, args=args)
+                self.spawn(self._tool_timeout(c["id"], self.tool_timeouts[name]))
+                r.mark("tool_call_sent")
+                return dict(self.b.tool_ack)
+            return {"error": f"unknown tool {name}"}
+        except asyncio.TimeoutError:
+            return {"error": "timed out"}
+        finally:
+            r.info.setdefault("tool_ms", []).append({name: round((time.monotonic() - t) * 1000, 1)})
+
+    async def _tool_timeout(self, call_id: str, timeout_s: float):
+        await asyncio.sleep(timeout_s)
+        call = self.calls.pop(call_id, None)
+        if call:
+            self.log_event({"event": "tool_result", "name": call["name"], "ok": None, "timeout_s": timeout_s})
+
+    async def _speaker(self, r: Reply, clause_q, audio_q):
+        """Clauses to TTS in order; audio into audio_q in order."""
+        while True:
+            c = await clause_q.get()
+            if c is None:
+                return
+            said = speech_text(c, self.tts_model == languages.V4, r.tag_used)
+            shown = caption(c)
+            if not shown:
+                continue
+            r.mark("tts_request")
+            t = time.monotonic()
+            first = True
+            tm = {}
+            async for pcm in self.srv.tts.synth(said, self.voice_id, self.tts_model, tm):
+                if first:
+                    if "tts_headers" in tm:
+                        r.mark("tts_headers", tm["tts_headers"])
+                    r.mark("tts_first_audio")
+                    r.info.setdefault("tts_first_ms", []).append(round((time.monotonic() - t) * 1000, 1))
+                    first = False
+                await audio_q.put(pcm)
+            await audio_q.put(("clause_end", shown))
+
+    async def _sender(self, r: Reply, audio_q):
+        """Holds audio until the reply is committed, then sends it in DOWN_CHUNK frames."""
+        await r.play.wait()
+        await self.send("reply.start", reply_id=r.id, turn_id=r.turn_id, kind=r.kind)
+        if r.t_commit is None:
+            r.t_commit = time.monotonic()
+        buf = b""
+        cue_done = r.kind != "answer"
+        while True:
+            if not cue_done:
+                left = r.t_commit + self.b.wait_cue_s - time.monotonic()
+                try:
+                    item = await asyncio.wait_for(audio_q.get(), max(left, 0.0))
+                    cue_done = True
+                except asyncio.TimeoutError:
+                    cue_done = True
+                    if not r.has_text:
+                        await self._wait_cue(r)
+                    continue
+            else:
+                item = await audio_q.get()
+            if item is None:
+                break
+            if isinstance(item, tuple):
+                if buf:
+                    await self.send_audio(r, buf)
+                    buf = b""
+                r.clause_ends.append((item[1], r.sent_ms))
+                await self.send("reply.text", reply_id=r.id, text=item[1])
+                continue
+            buf += item
+            while len(buf) >= DOWN_CHUNK:
+                r.mark("first_audio_sent")
+                await self.send_audio(r, buf[:DOWN_CHUNK])
+                buf = buf[DOWN_CHUNK:]
+            if buf and "first_audio_sent" not in r.marks:
+                r.mark("first_audio_sent")
+                await self.send_audio(r, buf)
+                buf = b""
+        if buf:
+            await self.send_audio(r, buf)
+
+    async def _wait_cue(self, r: Reply):
+        """"Hmm." at half level when the model has said nothing 1.5 s after the commit (the lamp's wait cue)."""
+        import random
+        import numpy as np
+        r.mark("wait_cue")
+        r.info["wait_cue"] = True
+        try:
+            async for pcm in self.srv.tts.synth(random.choice(WAIT_CUES), self.voice_id, self.tts_model):
+                x = (np.frombuffer(pcm, dtype="<i2").astype(np.float32) * self.b.wait_cue_gain).astype("<i2")
+                await self.send_audio(r, x.tobytes())
+        except Exception as e:
+            log.warning("[session %s] wait cue failed: %s", self.id, e)
+
+    def _commit_history(self, r: Reply, cut: bool = False):
+        if r.info.get("history_committed") or not r.history_msgs:
+            return
+        r.info["history_committed"] = True
+        msgs = list(r.history_msgs)
+        if cut:
+            spoken = " ".join(c for c, _ in r.clause_ends)
+            msgs = [m for m in msgs if m.get("role") != "assistant" or m.get("tool_calls")]
+            if spoken:
+                msgs.append({"role": "assistant", "content": spoken})
+        # A dangling tool call (cancelled mid-round) would break the next request: keep only answered calls.
+        answered = {m.get("tool_call_id") for m in msgs if m.get("role") == "tool"}
+        clean = []
+        for m in msgs:
+            if m.get("tool_calls"):
+                calls = [c for c in m["tool_calls"] if c["id"] in answered]
+                if not calls:
+                    if m.get("content"):
+                        clean.append({"role": "assistant", "content": m["content"]})
+                    continue
+                m = dict(m, tool_calls=calls)
+            clean.append(m)
+        # The frame stays in neither the history, the prefix nor the memory loop.
+        dropped = {id(m) for m in r.image_msgs}
+        clean = [{"role": "user", "content": "(a camera frame was shown here; it is not kept)"}
+                 if id(m) in dropped else m for m in clean]
+        self.messages.extend(clean)
+        last_assistant = [m for m in clean if m.get("role") == "assistant" and not m.get("tool_calls")]
+        r.assistant_ref = last_assistant[-1] if last_assistant else None
+        self.last_activity = time.monotonic()
+
+    async def _end_reply(self, r: Reply, reason: str):
+        if r.info.get("ended"):
+            return
+        r.info["ended"] = True
+        r.info["audio_ms"] = round(r.sent_ms, 1)
+        self._thread_add(r)
+        info = {k: r.info[k] for k in ("speculative", "restarted", "why", "p_complete", "finalize_ms", "memory",
+                                       "tools", "wait_cue", "barge_in", "empty_answer") if k in r.info}
+        await self.send("reply.end", reply_id=r.id, reason=reason, marks=r.marks, info=info)
+        self.log_event({"event": "reply", "reply_id": r.id, "turn_id": r.turn_id, "kind": r.kind,
+                        "reason": reason, "words": r.words[:300], "marks": r.marks, **r.info,
+                        "spoken": " ".join(c for c, _ in r.clause_ends)[:500]})
+
+    def log_event(self, row: dict):
+        self.srv.metrics({"session": self.id, "client_id": self.client_id, "lang": self.lang.code,
+                          "t": round(time.time(), 3), "parity_checked": self.b.parity_checked, **row})
+
+    # ---- session end, remember job
+    async def _idle_watch(self):
+        while not self.closed:
+            await asyncio.sleep(5)
+            if time.monotonic() - self.last_activity >= self.b.session_idle_s and self._unremembered():
+                self.spawn(self.srv.remember_job(self, "idle"))
+                self.last_activity = time.monotonic()
+
+    def _unremembered(self) -> bool:
+        return any(m.get("role") == "user" for m in self.messages[self.remembered_upto:])
+
+    async def end(self, reason: str):
+        queued = bool(self.srv.memory) and self._unremembered()
+        if queued:
+            self.srv.background(self.srv.remember_job(self, reason))
+        await self.send("session.ended", remember="queued" if queued else "off")
+
+    async def close(self):
+        self.closed = True
+        for r in (self.spec, self.current):
+            if r and r.task and not r.task.done():
+                r.task.cancel()
+        for t in list(self.tasks):
+            t.cancel()
+        if self.stt:
+            await self.stt.close()

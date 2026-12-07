@@ -1,0 +1,7 @@
+results/
+run.pid
+run.log
+__pycache__/
+models/
+data/
+local.env

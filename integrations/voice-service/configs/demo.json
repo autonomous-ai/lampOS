@@ -1,0 +1,15 @@
+{
+  "_note": "Demo config. The model URL comes from VOICE_LLM_URL and the relay key from ~/.config/voice-bench/env, both in the server's local environment only. TTS uses the relay's per-clause HTTP stream: its first audio was faster than the socket's in client/tts_compare.py.",
+  "host": "0.0.0.0",
+  "port": 18440,
+  "metrics_path": "results/demo-metrics.jsonl",
+  "llm": {
+    "model": "qwen/qwen4-35b-a3b"
+  },
+  "memory": {
+    "kind": "mem0"
+  },
+  "relay": {
+    "tts_mode": "http"
+  }
+}

@@ -1,0 +1,60 @@
+# Lamp voice service (server side)
+
+One WebSocket per conversation. The client (a lamp, the demo page or the replay client) streams microphone audio up
+and plays the audio that comes down; everything between runs on the server:
+
+```
+mic PCM16 16 kHz ─► /v1/voice ─► relay Deepgram nova-3 (streaming, Finalize at the verdict)
+                       ├─► Silero VAD + Smart Turn v3.2 (end of turn, lamp parity timers)
+                       ▼
+                  turn manager ─► Qwen4-35B-A3B (SGLang, OpenAI API, thinking off, tools)
+                       │             system prompt: rules + short-term memory (SQLite) + the recent thread
+                       │             client tools ─► tool.call / tool.result   server tools ─► memory_search, remember, web_search (stub)
+                       ▼ clauses (first at 4 words, then sentences)
+                  relay ElevenLabs (per-clause HTTP stream, pcm_24000) ─► PCM16 24 kHz down
+session end / 45 s idle / 45 s after a close ─► memory loop (<= 6 rounds: search, remember, update, forget,
+                                                 note, pin/unpin short-term)
+```
+
+Python and server-side, so it lives here, not in `lampOS/` (lampOS/AGENTS.md:103 keeps Python out of lampOS).
+The behaviour constants follow the lamp (origin/lamp-voice, lampOS/crates/voice) and sit in one place,
+`voice_service/config.py` `Behaviour`. The protocol is described in `voice_service/protocol.py` and `session.py`.
+
+## Run
+
+```
+# on a server, with RELAY_KEY in ~/.config/voice-bench/env (read by run.sh, never printed)
+VOICE_LLM_URL=http://<llm-host>:9090/v1 PY=/path/to/venv/bin/python ./run.sh configs/demo.json
+# serves / (demo page) and /v1/voice on :18440
+```
+
+Needs: `aiohttp`, `httpx`, `numpy`, `onnxruntime`, `transformers` (Smart Turn's feature extractor), `mem0ai`,
+`qdrant-client`, `fastembed`, and a Qdrant at 127.0.0.1:6333. Smart Turn v3.2's ONNX is read from the
+Hugging Face cache (`pipecat-ai/smart-turn-v3`). Silero VAD's ONNX (`silero_vad.onnx` from the `silero-vad`
+wheel, MIT) goes in `models/` (not committed). mem0's PostHog telemetry is switched off.
+
+## Demo page
+
+`/` serves `web/index.html`: mic in (echo cancellation and noise suppression on, an AudioWorklet down to 16 kHz
+PCM16), audio out through one AudioContext with a 60 ms jitter buffer, flushed on `reply.cancel`; a language picker
+(en/vi); client tools `read_camera` (camera opened only on the call, one JPEG frame, long side <= 1024, a
+"camera used" mark), `calculate` (a small parser, never eval), `get_time` and `set_timer`. The page opens its
+WebSocket on its own host, so it works behind an HTTPS proxy (`getUserMedia` needs https or localhost).
+
+## Measure
+
+```
+python -m client.seed --config configs/demo.json --tasks tasks50.jsonl --lang en     # synthetic facts per task
+python -m client.replay --inputs inputs --lang en --n 50 --memory-users --out results/replay-en.jsonl
+python -m client.tts_compare --n 10            # relay TTS first audio: HTTP stream vs socket
+python -m client.seed --config configs/demo.json --tasks tasks50.jsonl --lang en --delete
+```
+
+The replay client streams each WAV at real-time pace in 20 ms frames, answers tool calls, and reports end of speech
+-> first audio from its own clock and from the server's marks (`reply.end.marks`, ms from the server's speech end).
+
+## Tests
+
+```
+python -m unittest discover -s tests      # the loop in one process with stand-ins (no network)
+```
