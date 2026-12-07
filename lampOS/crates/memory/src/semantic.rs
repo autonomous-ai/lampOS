@@ -527,17 +527,20 @@ mod tests {
         local.open(&store.db).unwrap();
         let person = olivia();
         let mut kept = vec![];
-        let started = std::time::Instant::now();
+        // The keeps' own writes (a sync each) are not counted: only what
+        // `index` adds to them.
+        let mut indexing = std::time::Duration::ZERO;
         for n in 0..10u64 {
             let text = format!("kept thing {n}");
             let id = store.remember(&person, NOW + n, &text).unwrap();
+            let started = std::time::Instant::now();
             local.index(&store.db, &person, id, &text).unwrap();
+            indexing += started.elapsed();
             kept.push(id);
         }
         assert!(
-            started.elapsed() < std::time::Duration::from_secs(1),
-            "{:?}",
-            started.elapsed()
+            indexing < std::time::Duration::from_millis(500),
+            "{indexing:?}"
         );
         // Two queued and at most one taken by the stuck thread.
         assert!(local.dropped() >= 7, "{}", local.dropped());
@@ -597,8 +600,10 @@ mod tests {
         loop {
             let asked = std::time::Instant::now();
             let found = store.semantic_find(&olivia(), "kept thing", 20).unwrap();
+            // Its question and one write of what was made: never the 800 ms
+            // of the backlog inline.
             assert!(
-                asked.elapsed() < std::time::Duration::from_millis(200),
+                asked.elapsed() < std::time::Duration::from_millis(400),
                 "{:?}",
                 asked.elapsed()
             );
