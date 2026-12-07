@@ -3289,8 +3289,9 @@ const KEPT_TEXT_BYTES: usize = 300;
 /// A listing's answer, JSON around its texts: well over [`ABOUT_BYTES`].
 const ABOUT_ANSWER_BYTES: usize = 48 * 1024;
 /// The most pages of a person's app facts (#7415, `kept {app_facts}`) one
-/// forget about a thing reads: each holds [`ABOUT_BYTES`] less the longest
-/// kept fact, so 24 hold 200 of the longest, one app's most, past it.
+/// forget about a thing reads: each holds [`ABOUT_BYTES`] of entries as
+/// memory answers them, so 24 hold 200 of the longest, one app's most,
+/// past it.
 const APP_FACT_PAGES: usize = 24;
 
 /// Only the exact value `on`, with the Days client: a session opened for
@@ -6315,8 +6316,8 @@ type AppFacts = Vec<(u64, String, String)>;
 /// about a thing alone (the several-face one, the one-face forget's
 /// [`DaysClient::kept_listing`] and its yes, [`agreed_forget_app_facts`]),
 /// from memory's `kept {app_facts}` listing at `socket`, page by page below
-/// the oldest id listed, until a page with room for the longest fact left,
-/// at most [`APP_FACT_PAGES`]. Never listed for the hits note or anywhere
+/// the oldest id listed, until a page without `more`, at most
+/// [`APP_FACT_PAGES`]. Never listed for the hits note or anywhere
 /// else. An older memory refuses the field (`bad_request`) and holds no app
 /// facts: none. [`Listed::Gone`] for no answer, [`Listed::Cut`] past the
 /// pages.
@@ -6348,7 +6349,6 @@ fn app_facts_listed(
             return Ok(all);
         }
         let entries = kept_entries(&answer).map_err(|_| Listed::Gone)?;
-        let listed: usize = entries.iter().map(|(_, text)| text.len()).sum();
         let oldest = entries.iter().map(|(id, _)| *id).min();
         let sources = answer["entries"]
             .as_array()
@@ -6361,13 +6361,12 @@ fn app_facts_listed(
                 .zip(sources)
                 .map(|((id, text), source)| (id, text, source)),
         );
-        // Whole: the store stops only at a fact that does not fit.
-        let Some(oldest) =
-            oldest.filter(|_| listed.saturating_add(lamp_msgs::app_fact::KEPT_BYTES) > ABOUT_BYTES)
-        else {
+        // Whole unless the store says it left more out past the page's
+        // bytes, which it counts as it answers them (Tests' P2 on #9333).
+        if answer["more"] != true {
             return Ok(all);
-        };
-        before = Some(oldest);
+        }
+        before = Some(oldest.ok_or(Listed::Cut)?);
     }
     Err(Listed::Cut)
 }
@@ -6466,7 +6465,17 @@ pub fn agreed_forget_app_facts(
             .checked_duration_since(Instant::now())
             .filter(|left| !left.is_zero())
     };
-    let group = agreed_app_group(socket, about, person, &left, lease);
+    let Some(group) = agreed_app_group(socket, about, person, &left, lease) else {
+        // Not listed (no answer in time, the time spent, or past its
+        // pages): the app's facts may be left, never a plain "forgotten"
+        // (Tests' P2 on #9333).
+        let (mut told, answered) = told;
+        told["all"] = json!(false);
+        if told.get("note").is_none() {
+            told["note"] = json!(APP_FACTS_LEFT);
+        }
+        return (told, answered);
+    };
     if group.is_empty() {
         return told;
     }
@@ -6506,28 +6515,29 @@ pub const APP_FACTS_LEFT: &str =
 
 /// The facts of one app, `person`'s own, that `about` matches, when it names
 /// that app ([`one_app_group`]), for the yes to a one-face forget
-/// ([`agreed_forget_app_facts`]); none when `person` is no known one, their
-/// words don't name one app alone, or the listing fails.
+/// ([`agreed_forget_app_facts`]); none when `person` is no known one or
+/// their words don't name one app alone; `None` when the listing fails, so
+/// whether any are left is not known.
 fn agreed_app_group(
     socket: &Path,
     about: &Value,
     person: &str,
     left: &impl Fn() -> Option<Duration>,
     lease: &crate::memory_scope::ScopeLease,
-) -> Vec<u64> {
+) -> Option<Vec<u64>> {
     let Some(about) = about
         .as_str()
         .map(str::trim)
         .filter(|about| !about.is_empty())
     else {
-        return vec![];
+        return Some(vec![]);
     };
     if !lamp_msgs::known::is_person_id(person) {
-        return vec![];
+        return Some(vec![]);
     }
     let Ok(facts) = app_facts_listed(socket, person, left, Some(lease)) else {
         eprintln!("lamp-voice provider: an agreed forget's app facts were not listed");
-        return vec![];
+        return None;
     };
     let subjects: Vec<Vec<String>> = about_subjects(about).into_iter().map(|(_, w)| w).collect();
     let group: Vec<&(u64, String, String)> = facts
@@ -6540,9 +6550,9 @@ fn agreed_app_group(
             .map(|(_, text, from)| Some((text.as_str(), from.as_str()))),
         &subjects,
     ) {
-        return vec![];
+        return Some(vec![]);
     }
-    group.into_iter().map(|(fact, _, _)| *fact).collect()
+    Some(group.into_iter().map(|(fact, _, _)| *fact).collect())
 }
 
 /// The entries (id, text) of a kept listing's `answer`, for
@@ -23602,7 +23612,8 @@ mod tests {
         );
         let until = Instant::now() + Duration::from_secs(2);
         let left = || until.checked_duration_since(Instant::now());
-        let group = agreed_app_group(&socket, &json!("gym coach"), &owner, &left, &owner_lease);
+        let group =
+            agreed_app_group(&socket, &json!("gym coach"), &owner, &left, &owner_lease).unwrap();
         assert!(!group.contains(&plain), "{group:?}");
         ask(json!({"op":"forget","person":&owner,"id":plain}));
         ask(json!({"op":"forget","person":&owner,"id":fact}));
