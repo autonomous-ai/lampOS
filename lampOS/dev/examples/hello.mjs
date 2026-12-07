@@ -65,6 +65,7 @@ async function main() {
   // The topic names no caller, so a nod another program asks at the same moment can't be told apart.
   let nod, began = false;
   const nodded = new Promise((played, notPlayed) => (nod = { played, notPlayed }));
+  nodded.catch(() => {});                         // a drop may be told before the call below is answered
   listen("body/gesture", (gesture) => {
     if (gesture.name !== "nod") return;           // the body's own idle and shifts come here too
     console.log("body/gesture:", JSON.stringify(gesture));
