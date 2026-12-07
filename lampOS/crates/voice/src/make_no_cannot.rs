@@ -1701,6 +1701,24 @@ pub fn made(
                             lines
                         }
                         Ok(words) => {
+                            // A watch the model marked told once, on the
+                            // clock more often than lamp-skills' least: its
+                            // while raised to it, its tell kept (#8079, n4).
+                            let block = match tells_once(&answer)
+                                .then(|| made_skill::watch_raised_to_least(&block))
+                                .flatten()
+                            {
+                                Some(raised) => {
+                                    eprintln!(
+                                        "lamp-voice: a skill made here: the model's watch runs \
+                                         more often than the lamp's least: its cooldown raised \
+                                         to {} min, told once while it holds (#8079)",
+                                        made_skill::LEAST_WATCH_SECS / 60
+                                    );
+                                    raised
+                                }
+                                None => block,
+                            };
                             let once = told_once(&answer, &block);
                             last = kept(Ok(skill_text_told(&name, &grants, &block, &words, once)));
                             match &last {

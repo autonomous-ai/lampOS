@@ -8425,7 +8425,21 @@ const TASK_RUNS_A_DAY: u64 = 20;
 /// condition and speaks only when it holds. The while said after "Every"
 /// ("90 minutes", "2 hours"); none for any other trigger.
 fn clock_watch(trigger: &toml::Table) -> Option<String> {
-    let held = trigger.get("topic").and_then(toml::Value::as_str) == Some(CLOCK_TOPIC)
+    let held = clock_held(trigger);
+    let cooldown = trigger.get("cooldown")?.as_str()?;
+    if !held || whole_ms(cooldown)? < LEAST_WATCH_SECS * 1_000 {
+        return None;
+    }
+    Some(match duration(cooldown)? {
+        (1, unit) => unit.to_owned(),
+        (count, unit) => format!("{count} {unit}s"),
+    })
+}
+
+/// A clock watch's trigger but for its while ([`clock_watch`]): known
+/// local time held, with none of the keys that would end or narrow it.
+fn clock_held(trigger: &toml::Table) -> bool {
+    trigger.get("topic").and_then(toml::Value::as_str) == Some(CLOCK_TOPIC)
         && trigger.get("field").and_then(toml::Value::as_str) == Some("known")
         && trigger.get("equals") == Some(&toml::Value::Boolean(true))
         && [
@@ -8438,15 +8452,44 @@ fn clock_watch(trigger: &toml::Table) -> Option<String> {
             "wait",
         ]
         .iter()
-        .all(|key| !trigger.contains_key(*key));
-    let cooldown = trigger.get("cooldown")?.as_str()?;
-    if !held || whole_ms(cooldown)? < LEAST_WATCH_SECS * 1_000 {
+        .all(|key| !trigger.contains_key(*key))
+}
+
+/// The skill.toml `text` of a clock watch whose while is under
+/// [`LEAST_WATCH_SECS`], with its `cooldown` raised to that least, so it
+/// stays a clock watch ([`clock_watch`]) told once while it holds; None
+/// for any other block, or one already at least that. #8079's quality row
+/// (lamp-361f, 7 Dec, n4): "... checking about every hour" was answered
+/// `cooldown = "1h"` with `tell: once_while_holding`, the tell was left out
+/// as not a clock watch, and the watch was said every hour, held or not.
+pub fn watch_raised_to_least(text: &str) -> Option<String> {
+    let table = toml::from_str::<toml::Table>(text).ok()?;
+    let trigger = table.get("trigger")?.as_table()?;
+    if !clock_held(trigger)
+        || whole_ms(trigger.get("cooldown")?.as_str()?)? >= LEAST_WATCH_SECS * 1_000
+    {
         return None;
     }
-    Some(match duration(cooldown)? {
-        (1, unit) => unit.to_owned(),
-        (count, unit) => format!("{count} {unit}s"),
-    })
+    // The model's own lines kept, its `[trigger]`'s cooldown line alone
+    // rewritten (this crate's toml writes no text back).
+    let mut section = "";
+    let raised: Vec<String> = text
+        .lines()
+        .map(|line| {
+            let trimmed = line.trim();
+            if trimmed.starts_with('[') {
+                section = trimmed;
+            }
+            let key = trimmed.split('=').next().unwrap_or("").trim();
+            if section == "[trigger]" && key == "cooldown" && trimmed.contains('=') {
+                format!("cooldown = \"{}m\"", LEAST_WATCH_SECS / 60)
+            } else {
+                line.to_owned()
+            }
+        })
+        .collect();
+    let raised = raised.join("\n") + if text.ends_with('\n') { "\n" } else { "" };
+    is_clock_watch(&raised).then_some(raised)
 }
 
 /// Whether the skill whose `skill.toml` is `text` is a clock watch
@@ -16277,6 +16320,35 @@ light = { colour = "green", level = 3, for = "20s" }
                 Some("Every 90 minutes"),
                 "{extra}"
             );
+        }
+    }
+
+    /// #8079's quality row (lamp-361f, 7 Dec, n4): a watch asked "about
+    /// every hour" came back with `cooldown = "1h"`, under the least, and was
+    /// no clock watch, so its tell was left out. Its while is raised to the
+    /// least and it is a clock watch again; one at the least or more, or a
+    /// trigger held or limited, is left as it is.
+    #[test]
+    fn a_clock_watch_more_often_than_the_least_is_raised_to_it() {
+        let skill = |trigger: &str| {
+            format!(
+                "[permissions]\ntopics = [\"clock/local\"]\n\n[trigger]\ntopic = \"clock/local\"\n\
+                 field = \"known\"\nequals = true\n{trigger}"
+            )
+        };
+        let hourly = skill("cooldown = \"1h\"\n");
+        assert!(!is_clock_watch(&hourly));
+        let raised = watch_raised_to_least(&hourly).expect("raised");
+        assert!(is_clock_watch(&raised), "{raised}");
+        assert!(raised.contains("cooldown = \"90m\""), "{raised}");
+        assert!(raised.contains("clock/local"), "{raised}");
+        for kept in [
+            skill("cooldown = \"90m\"\n"),
+            skill("cooldown = \"2h\"\n"),
+            skill("cooldown = \"1h\"\nrearm = \"ends\"\n"),
+            "[trigger]\ntopic = \"air/state\"\ncooldown = \"1h\"\n".to_owned(),
+        ] {
+            assert_eq!(watch_raised_to_least(&kept), None, "{kept}");
         }
     }
 
