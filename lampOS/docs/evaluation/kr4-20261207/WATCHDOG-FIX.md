@@ -41,7 +41,7 @@ python -B -m unittest -v test_score test_run_baseline test_capture test_bounded_
 (cd admission && python -B -m unittest -q test_gate_verdicts)
 ```
 
-The kit suite has 84 passes: 73 supplied tests, five unchanged earlier reviewer
+The kit suite has 87 passes: 76 supplied tests, five unchanged earlier reviewer
 regressions, and six watchdog regressions derived from the latest review.
 The unchanged admission suite has 31 passes. No skips or device observations.
 Run native watchdog tests outside the process-inspection sandbox; they spawn
@@ -62,6 +62,7 @@ persistent inspection failure and deadline exhaustion. These are host process
 results, not audio latency, native audio-driver qualification or a lamp PASS.
 
 Final commands/logs and the original probes are retained locally under
+`/private/tmp/fourth-9701-eperm-full.log` and
 `/private/tmp/fourth-9701-watchdog-fix`. Earlier development checks exposed the
 Python 3.12 API difference and sandbox denial of `ps`; those are not counted as
 passing runs. The one remaining finite sleep fixture was identified by its
@@ -75,9 +76,9 @@ contact occurred during this fix.
 ## Approved-build update
 
 At the PM's request, the kit accepts the exact 18263 release as well as the
-18217 historical pin. The downloaded 18263 manifest hash is
-`7f1b2b2558ac86f107e509526d69fad193c49506b8ad313a632c0cfce110d522`;
-its commit and voice/name hashes are recorded in README. The actual build
+18217 historical pin. The two named 18263 release assets and their hashes are recorded in README;
+the signed envelope decodes to the exact payload asset. Both are preserved
+in the local kit. The commit and voice/name pins are unchanged. The actual build
 is written to `before.json` before validation, even if refused. No audio starts
 on a refused build. Crossed sequence/commit/binary proofs still fail.
 
@@ -86,3 +87,29 @@ provenance, mismatched proofs, and recording a refused build without capture.
 The report is now `kr4-score/2`: `baseline_release_pins` replaces the misleading
 single global baseline field. Each arm retains its actual build. Different
 builds are never pooled into one baseline. No lamp was updated or contacted.
+
+## Transient inspection and release provenance follow-up
+
+Tests' re-read of 708289d093 reproduced 113 of the earlier claimed 115 passes:
+one test failed and one errored. The original descendant and repeated-cancel
+failures were fixed, but a transient inspection timeout followed by macOS EPERM
+on a zombie-only group abandoned verification early. The earlier all-green
+claim was not reproducible under that host load.
+
+EPERM now keeps inspection running within the same cumulative deadline. It
+never establishes successful cleanup. A verified empty live-members list is
+still required; a live inaccessible group or persistently unavailable inspection
+still ends unverified. The final attempted kill also preserves that failure
+result when permission is denied. No signal is sent after reaping.
+
+Two added regression methods cover a real unreaped child with the first
+inspection timed out at the default 10-second grace, and deterministic EPERM
+with live members, unavailable inspection, or recovery. Existing short fixture
+grace periods and assertions are unchanged. A third added method checks both
+named release assets, decoded byte equality, and the executable/commit pins.
+
+The manifest discrepancy was ambiguous asset naming, not changed executable
+pins: `lampos-manifest.json` is GitHub asset 845471697 (69,771 bytes), while
+`manifest.json` is asset 845471741 (52,199 bytes). Their published API digests
+match their raw files. The envelope's base64 payload is byte-identical to the
+second asset. No signature verification or installed-build inference is made.
