@@ -39,6 +39,23 @@ naming a near name when there is one). A name no topic can have is a `RangeError
 What each topic holds and each service takes: [the reference](../reference/README.md), the same
 catalog the tests here run through. The wire itself: [wire.md](../reference/wire.md).
 
+## Every topic and service by name
+
+`api` has an entry for each topic and service of the reference, for an editor to complete, as the
+Python library's `lamp.api` has. Each acts on the connection last made:
+
+```js
+await lamp.connect();
+const presence = await lamp.api.topics.room_presence.latest();   // typed: {someone, nobody_s, by?}
+await lamp.api.services.voice_say.call({ text: "Hello" });
+console.log(lamp.api.topics.room_presence.info.summary);           // what the reference says of it
+```
+
+`api.js`, `api.d.ts` and `catalog.json` are written by `dev/reference/gen.py` from the same
+sources as the reference: each topic's message type comes from the lamp's Rust types. Do not edit
+them by hand; `python3.12 dev/reference/gen.py --check` says whether they are current. The
+package's version is the Python library's.
+
 ## Tests
 
 ```sh

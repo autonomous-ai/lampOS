@@ -1,6 +1,6 @@
 {
   "name": "lampos-kit",
-  "version": "0.1.0",
+  "version": "0.1.54",
   "description": "Program a lampOS lamp from JavaScript through the kit's bridge (ws://<lamp>:8765), as the Python lamp library does",
   "type": "module",
   "license": "Apache-2.0",
@@ -13,7 +13,10 @@
     "node": ">=22"
   },
   "exports": {
-    ".": "./src/index.js",
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.js"
+    },
     "./wire": "./src/wire.js"
   },
   "files": [
@@ -21,5 +24,6 @@
   ],
   "scripts": {
     "test": "node --test --test-timeout=60000 test/*.test.js"
-  }
+  },
+  "types": "./src/index.d.ts"
 }
