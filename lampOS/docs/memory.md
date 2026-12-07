@@ -1882,7 +1882,10 @@ fact or profile line says how it settles against them: `add`; `update`,
 which supersedes the old one (now a kept thing too) as a nightly
 correction does, the old row inactive and linked to the new one; `retire`,
 which makes the old one inactive with nothing new; or `skip`, a duplicate
-that is dropped. A superseded row is hidden from recall, search and the
+that is dropped. A kept thing is never retired, and is updated only
+from the person's own records of that day (not the room's, not a guest's
+line filed in their record); otherwise the item is added and the kept
+thing stays. A superseded row is hidden from recall, search and the
 note as any replaced one is, and still listed by a `history` search. Only
 the person's own rows, never the room's, a rules scope's or a guest's; a
 health or money row changes only from words the person asked to keep. A
