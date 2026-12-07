@@ -219,6 +219,8 @@ export function score(bundle, reviews) {
   const two = indexes.length === 2;
   const get = (kind, id) => indexes.map(index => index[kind].get(id));
   const judged = (rows) => two && rows.every(Boolean);
+  // An unrun arm exposes the real arm through status, even with random IDs.
+  const sourceMaskReady = !qualityOnly && Object.values(answerMap).every(m => m.status !== 'not_run');
   const quality = (entries) => {
     let passed = 0, reviewed = 0, identityKnown = 0;
     const byCriterion = Object.fromEntries(CHECKS.map(key => [key, 0]));
@@ -234,7 +236,7 @@ export function score(bundle, reviews) {
     }
     const complete = statuses.not_run === 0 && reviewed === entries.length;
     return { ...proportion(passed, entries.length), reviewed, statuses, identity_known: identityKnown,
-      by_criterion: byCriterion, complete, target_met: complete && identityKnown === 0 && passed / entries.length >= .95 };
+      by_criterion: byCriterion, complete, target_met: sourceMaskReady && complete && identityKnown === 0 && passed / entries.length >= .95 };
   };
   const lampEntries = Object.entries(answerMap).filter(([, meta]) => meta.system === 'lamp');
   const qualityByLamp = Object.fromEntries([1, 2].map(slot => [slot, quality(lampEntries.filter(([, meta]) => meta.slot === slot))]));
@@ -261,7 +263,8 @@ export function score(bundle, reviews) {
   const pref = preference(Object.entries(pairMap));
   const humans = frozen.corpus.judges.every(j => j.kind === 'human');
   return { schema: 'reply-eval-score/1', manifest_sha256: manifest.sha256, packet_sha256: packet.sha256,
-    comparator_bound: !qualityOnly, phase: collection.phase, lamps: collection.lamps, judges: frozen.corpus.judges,
+    comparator_bound: !qualityOnly, source_mask_ready: sourceMaskReady,
+    quality_status: sourceMaskReady ? 'pooled_source_masked' : 'provisional_unblinded', phase: collection.phase, lamps: collection.lamps, judges: frozen.corpus.judges,
     quality_by_lamp: qualityByLamp, quality_by_category: qualityByCategory,
     quality_target_met: Object.values(qualityByLamp).every(q => q.target_met),
     preference_measure: humans ? 'human_judged' : 'agent_or_mixed_proxy',
