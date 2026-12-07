@@ -53,7 +53,10 @@ key with reviewer packets. Keep replies and panel data outside the repository.
 A holder supplies a collection JSON with the manifest's `sha256` as
 `manifest_sha256`, `phase` (`baseline` or `candidate`), and two `lamps`:
 `slot`, `id`, `build`, `config_sha256`, `holder_receipt`. The comparator object
-must equal the frozen comparator. Baseline lamps must say `18217`. A request-only
+must equal the frozen comparator. Baseline lamps must say `18217`. For a host-only run, set `scope: "host_typed"`
+and an explicit `scope_note` naming the typed path and deviations. Its two slot
+records describe planned slots, not two physical lamps; reports use
+`quality_by_slot`, leave `quality_by_lamp` null and never certify the spoken goal. A request-only
 freeze accepts Lamp records with `comparator: null`, so quality collection and
 scoring can proceed before comparator access. It rejects comparator records.
 When binding the comparator later, retain those exact first-attempt records and

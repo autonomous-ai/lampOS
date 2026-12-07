@@ -128,3 +128,11 @@ test('a partially collected comparator cannot certify blind quality',()=>{
  const b=pack(manifest,collection),r=score(b,allPass(b));
  assert.equal(r.quality_by_lamp[1].numerator,100);assert.equal(r.source_mask_ready,false);assert.equal(r.quality_target_met,false);
 });
+
+test('even perfect typed host results cannot establish the two-lamp spoken goal',()=>{
+ const {manifest,collection}=fixture();collection.scope='host_typed';collection.scope_note='host, typed, 18217; no physical lamp';
+ const b=pack(manifest,collection),r=score(b,allPass(b));
+ assert.equal(r.quality_by_lamp,null);assert.equal(r.quality_by_slot[1].numerator,100);assert.equal(r.quality_target_met,false);
+ assert.equal(r.scope,'host_typed');assert.equal(r.human_preference_target_met,null);
+ assert.throws(()=>pack(manifest,{...collection,scope_note:''}));
+});
