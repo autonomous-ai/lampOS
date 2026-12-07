@@ -21,29 +21,29 @@ const el = (tag, props = {}, ...children) => {
   return node;
 };
 document.head.append(el('style', { textContent: `
-  #panel { margin-top: 10px; font-size: 13px; }
-  #panel h2 { font-size: 13px; margin: 12px 0 6px; color: var(--soft); text-transform: uppercase; letter-spacing: .04em; }
-  #panel h3 { font-size: 12px; margin: 8px 0 2px; color: var(--soft); font-weight: 600; }
+  :is(#panel, #tryit) { margin-top: 10px; font-size: 13px; }
+  :is(#panel, #tryit) h2 { font-size: 13px; margin: 12px 0 6px; color: var(--soft); text-transform: uppercase; letter-spacing: .04em; }
+  :is(#panel, #tryit) h3 { font-size: 12px; margin: 8px 0 2px; color: var(--soft); font-weight: 600; }
   /* A row in a column of about 170 px: its button first, its inputs under it at the column's width, its marks under those; every label wraps. */
-  #panel .row { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; align-items: stretch; }
-  #panel .row > button { text-align: left; white-space: normal; overflow-wrap: anywhere; height: auto; }
-  #panel .fields { display: flex; flex-direction: column; gap: 4px; }
-  #panel .row label { display: flex; flex-direction: column; gap: 2px; align-items: stretch; color: var(--soft); overflow-wrap: anywhere; }
-  #panel button { cursor: pointer; }
-  #panel input[type=text], #panel select { width: 100%; min-width: 0; }
-  #panel input[type=number] { width: 100%; min-width: 0; }
-  #panel .marks { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
-  #panel .marks .note { flex: 1 1 80px; min-width: 0; }
-  #panel .mark { font-size: 11px; padding: 1px 6px; opacity: .7; } #panel .on-pass { background: #2e7d32; color: #fff; opacity: 1; } #panel .on-fail { background: #c62828; color: #fff; opacity: 1; }
-  #panel .note { font-size: 11px; }
-  #panel .world button { border-style: dashed; }
-  #panel .why { font-size: 11px; color: #b26a00; overflow-wrap: anywhere; }
-  #panel button:disabled { opacity: .5; cursor: not-allowed; }
+  :is(#panel, #tryit) .row { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; align-items: stretch; }
+  :is(#panel, #tryit) .row > button { text-align: left; white-space: normal; overflow-wrap: anywhere; height: auto; }
+  :is(#panel, #tryit) .fields { display: flex; flex-direction: column; gap: 4px; }
+  :is(#panel, #tryit) .row label { display: flex; flex-direction: column; gap: 2px; align-items: stretch; color: var(--soft); overflow-wrap: anywhere; }
+  :is(#panel, #tryit) button { cursor: pointer; }
+  :is(#panel, #tryit) input[type=text], :is(#panel, #tryit) select { width: 100%; min-width: 0; }
+  :is(#panel, #tryit) input[type=number] { width: 100%; min-width: 0; }
+  :is(#panel, #tryit) .marks { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  :is(#panel, #tryit) .marks .note { flex: 1 1 80px; min-width: 0; }
+  :is(#panel, #tryit) .mark { font-size: 11px; padding: 1px 6px; opacity: .7; } :is(#panel, #tryit) .on-pass { background: #2e7d32; color: #fff; opacity: 1; } :is(#panel, #tryit) .on-fail { background: #c62828; color: #fff; opacity: 1; }
+  :is(#panel, #tryit) .note { font-size: 11px; }
+  :is(#panel, #tryit) .world button { border-style: dashed; }
+  :is(#panel, #tryit) .why { font-size: 11px; color: #b26a00; overflow-wrap: anywhere; }
+  :is(#panel, #tryit) button:disabled { opacity: .5; cursor: not-allowed; }
   #realbanner { grid-column: 1 / -1; position: sticky; top: 0; z-index: 10; background: #b71c1c; color: #fff; padding: 6px 10px; font: 600 13px system-ui, sans-serif; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   #realbanner small { font-weight: 400; flex-basis: 100%; }
   #realbanner button { background: #fff; color: #b71c1c; border: 0; border-radius: 4px; padding: 4px 12px; font-weight: 700; cursor: pointer; }
-  #panel .hint { font-size: 11px; color: var(--soft); overflow-wrap: anywhere; }
-  #panel img.shot { width: 100%; max-width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--line); }
+  :is(#panel, #tryit) .hint { font-size: 11px; color: var(--soft); overflow-wrap: anywhere; }
+  :is(#panel, #tryit) img.shot { width: 100%; max-width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--line); }
   #events { height: 40vh; min-height: 160px; overflow-y: auto; overflow-x: hidden; font: 12px/1.35 ui-monospace, monospace; border: 1px solid var(--line); border-radius: 6px; padding: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
   #col-log h2 { font-size: 13px; margin: 12px 0 6px; color: var(--soft); text-transform: uppercase; letter-spacing: .04em; }
   #events .ok { color: var(--accent); } #events .no { color: #d9534f; } #events .ev { color: var(--soft); }
@@ -51,6 +51,9 @@ document.head.append(el('style', { textContent: `
 
 // The lamp's own names and the table of buttons, from the server.
 const table = await (await fetch(`/try.json${location.search}`)).json();
+// The plain page: a virtual lamp shows the few buttons a team needs; the checklist is a closed fold; STOP stays only on a real lamp.
+const plain = table.mode !== 'real';
+if (plain) document.body.classList.add('plain');
 // The checklist (checklist.js, asked for with the page's own query: the token), kept in this origin's localStorage.
 const { keyFor, openChecklist, exportChecklist, rowsOf, tickable } = await import(`/checklist.js${location.search}`);
 const rows = rowsOf(table);
@@ -106,14 +109,18 @@ const exportBar = el('div', { className: 'row' }, ticked,
   el('button', { textContent: 'Export table', onclick: () => download('try-checklist.md', 'text/markdown', exportChecklist({ lamp: table.lamp, mode: table.mode, rows, marks: checklist.marks() }).markdown) }),
   el('button', { textContent: 'Clear ticks', onclick: () => { if (window.confirm('Clear every tick and note for this lamp?')) { checklist.clear(); refresh.forEach((draw) => draw()); } } }));
 
+// The plain page's buttons: id -> the fields it shows (the others keep their defaults), and a plain label.
+const PLAIN = { gesture: ['name'], express: ['feeling'], look: ['yaw', 'pitch'], light: ['colour', 'level'], say: ['text'], volume_to: ['to'], hear: ['text'], touch: ['kind'] };
+const PLAIN_LABEL = { gesture: 'Play a gesture', express: 'Show a feeling', look: 'Look here', light: 'Light the lamp', say: 'Say this', volume_to: 'Set the volume', arrive: 'A person walks in', leave: 'The person leaves', hear: 'The lamp hears this', touch: 'Touch the lamp' };
 // A row: the fields (named), then the button, which sends the entry's id and the values.
-function row(entry, kind) {
+function row(entry, kind, simple = false) {
   const inputs = entry.fields.map((field) => [field, input(field)]);
   const values = () => Object.fromEntries(inputs.map(([field, node]) => [field.name, field.type === 'number' ? Number(node.value) : node.value]));
-  const fields = el('div', { className: 'fields' }, ...inputs.map(([field, node]) => (field.type === 'text' ? node : el('label', {}, field.label ?? field.name, node))));
+  const shown = simple ? (PLAIN[entry.id] ?? null) : null;
+  const fields = el('div', { className: 'fields' }, ...inputs.filter(([field]) => !shown || shown.includes(field.name)).map(([field, node]) => (field.type === 'text' ? el('label', {}, field.label ?? field.name, node) : el('label', {}, field.label ?? field.name, node))));
   const node = el('div', { className: 'row' });
   const children = [el('button', {
-    textContent: entry.label,
+    textContent: simple ? (PLAIN_LABEL[entry.id] ?? entry.label) : entry.label,
     disabled: Boolean(entry.disabled),
     onclick: () => {
       // A row that moves the body asks once per page load on a real lamp.
@@ -123,12 +130,13 @@ function row(entry, kind) {
     },
   }), ...(inputs.length ? [fields] : [])];
   // What the row does that its label does not say, under it (textContent: never markup).
-  if (typeof entry.hint === 'string') children.push(el('div', { className: 'hint', textContent: entry.hint }));
+  if (!simple && typeof entry.hint === 'string') children.push(el('div', { className: 'hint', textContent: entry.hint }));
   // A row the lamp or the run cannot do: drawn, off, with its reason, and no PASS/FAIL (it is n/a in the export).
   if (entry.disabled) {
     node.append(...children, el('div', { className: 'why', textContent: `n/a: ${entry.disabled}` }));
     return node;
   }
+  if (simple) { node.append(...children); return node; }
   node.append(...children, el('div', { className: 'marks' }, ...marks(`${kind === 'stim' ? 'stim' : 'call'}:${entry.id}`)));
   return node;
 }
@@ -146,6 +154,8 @@ function section(entries, kind) {
 
 const events = el('div', { id: 'events' });
 const say = (cls, text) => {
+  const into = plain && cls === 'ev' ? document.getElementById('rawlog') : events;
+  if (into !== events) { into.prepend(el('div', { className: cls, textContent: `${new Date().toLocaleTimeString()} ${text}` })); while (into.childElementCount > 200) into.lastElementChild.remove(); return; }
   events.prepend(el('div', { className: cls, textContent: `${new Date().toLocaleTimeString()} ${text}` }));
   while (events.childElementCount > 200) events.lastElementChild.remove();
 };
@@ -180,17 +190,35 @@ const panel = el('section', { id: 'panel' },
 logColumn.append(
   el('h2', { textContent: 'What the lamp says' }),
   el('p', { className: 'sub', textContent: table.camera || table.microphone
-    ? `${[table.camera && 'Camera', table.microphone && 'Microphone'].filter(Boolean).join(' and ')} ON for this run: the page can show the room to anyone on your network with this link (plain HTTP). The lamp sees the room only while it stands up (press a gesture first); folded down its picture is black.`
+    ? `${[table.camera && 'Camera', table.microphone && 'Microphone'].filter(Boolean).join(' and ')} ON for this run${['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) ? '.' : ': the page can show the room to anyone on your network with this link (plain HTTP).'} The lamp sees the room only while it stands up (press a gesture first); folded down its picture is black.`
     : 'Camera and microphone are off: the lamp sees and hears only what the buttons make. The log shows each line the lamp says out loud (lamp.said, the speech grant).' }),
   events,
-  ...[document.getElementById('sees'), document.getElementById('log')].filter(Boolean),
+  ...(plain ? [] : [document.getElementById('sees'), document.getElementById('log')].filter(Boolean)),
 );
+// The plain page: the raw lines, what the lamp sees and the twin's log sit in one closed fold.
+const rawLog = el('div', { id: 'rawlog' });
+if (plain) {
+  const logFold = el('details', {}, el('summary', { textContent: 'Log' }), rawLog, ...[document.getElementById('sees'), document.getElementById('log')].filter(Boolean));
+  logColumn.append(logFold);
+}
 // The buttons first in the right-hand column, the joint sliders (still there) folded away below them.
 const joints = document.getElementById('joints');
 const fold = el('details', {}, el('summary', { textContent: 'Joints (drag a slider to move the body)' }));
 joints.before(panel);
 panel.after(fold);
 fold.append(joints);
+if (plain) {
+  // The few buttons a team needs, plain labels, no marks; the whole checklist is one closed fold (open it with ?dev=all).
+  const ids = (list, kind) => list.filter((entry) => (kind === 'call' ? ['gesture', 'express', 'look', 'light', 'say', 'volume_to'] : ['arrive', 'leave', 'hear', 'touch']).includes(entry.id) && !entry.disabled);
+  const tryit = el('section', { id: 'tryit' },
+    el('h2', { textContent: 'Try it' }),
+    ...ids(table.controls, 'call').map((entry) => row(entry, 'call', true)),
+    el('div', { className: 'world' }, el('h2', { textContent: 'The room' }), ...ids(table.stimuli, 'stim').map((entry) => row(entry, 'stim', true))));
+  const checklistFold = el('details', { open: new URLSearchParams(location.search).get('dev') === 'all' }, el('summary', { textContent: 'Test checklist' }));
+  panel.before(tryit);
+  tryit.after(checklistFold);
+  checklistFold.append(panel);
+}
 // A slider drag asks the same yes first on a real lamp (in the capture phase, before the slider's own handler sends it): a
 // refused drag puts the slider back, an accepted one is sent by the drag that follows.
 for (const type of ['input', 'change']) {
@@ -224,9 +252,9 @@ const hearing = (() => {
   let language = 'en';
   const button = el('button', { id: 'hear', disabled: !available });
   const note = el('div', { className: 'hint', textContent: available
-    ? 'Sound here is made by this page, not by the lamp. Off by default; the microphone is never played.'
+    ? 'The page makes the sound, not the lamp; the microphone is never played.'
     : 'A real lamp speaks through its own speaker.' });
-  const draw = () => { button.textContent = available ? `Hear the lamp in this page: ${on ? 'on' : 'off'}` : 'Hear the lamp in this page: a real lamp speaks through its own speaker'; };
+  const draw = () => { button.textContent = available ? `Sound: ${on ? 'on' : 'off'}` : 'Hear the lamp in this page: a real lamp speaks through its own speaker'; };
   const set = (value) => { on = value && available; if (!on) window.speechSynthesis?.cancel(); draw(); };
   const blip = () => {
     const oscillator = context.createOscillator();
@@ -305,6 +333,7 @@ window.addEventListener('twin-message', ({ detail }) => {
   if (detail.type === 'hear') hearing.language(detail.language);
   if (detail.type === 'hear' && !detail.on) { hearing.off(); if (detail.why) say('no', `no sound here: ${detail.why}`); }
   if (detail.type === 'event' && detail.event === 'lamp.said') hearing.speak(detail.frame?.text);
+  if (plain && detail.type === 'event' && detail.event === 'lamp.said' && typeof detail.frame?.text === 'string') say('ok', `the lamp says: ${detail.frame.text}`);
   if (detail.type === 'result') say(detail.ok ? 'ok' : 'no', `${detail.call} -> ${detail.answer}`);
   if (detail.type === 'event') say('ev', `event ${detail.event} ${JSON.stringify(detail.frame)}`);
 });

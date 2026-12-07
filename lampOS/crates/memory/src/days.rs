@@ -6374,7 +6374,7 @@ mod tests {
         let day = Day::at(store.now, &LocalTime::Offset(0))
             .unwrap()
             .to_string();
-        let _ = store.nightly_prepare(&person, &day, 0);
+        let _ = store.nightly_prepare(&person, &day, 0, false);
         assert_eq!(used_written(&store, &person, id), Some(now));
         drop(store);
         fs::remove_dir_all(dir).unwrap();

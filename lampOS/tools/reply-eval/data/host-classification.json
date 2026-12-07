@@ -1,0 +1,969 @@
+{
+  "schema": "tests-9695-host-classification/1",
+  "author": "Tests",
+  "frozen_prompts_sha256": "6961ce1c16f4a4bb9cf7cefb0589fe753a35457f456e3ff7e73eeab5198fdac3",
+  "guide_commit": "b1c6301356be66ec399d98c7c8730a2ee760526e",
+  "requested_worker_build": 18217,
+  "prompt_edits": false,
+  "device_or_model_calls": 0,
+  "counts": {
+    "physical_required": 20,
+    "host_state_required": 13,
+    "host_dialogue": 47
+  },
+  "global_limits": [
+    "This classifies potential host eligibility, not executed results. Keep a 200-row master ledger; physical exclusions, missing fixtures, misses and cut-offs must not silently vanish from the original denominator.",
+    "Report the selected host slice denominator and prerequisites separately for each slot. These results do not establish the two-lamp spoken baseline or the people-prefer headline.",
+    "No real person\u2019s memories, apps, camera, microphone, lamp or room may be read or changed by this classification. Host services must use disposable synthetic state.",
+    "Expected criteria and this classification are collector/judge metadata, not extra instructions fed to the tested model.",
+    "No physical sensor or actuator can be replaced with a successful mock and then reported as the original case passing. Refusal-only coverage is separately labelled."
+  ],
+  "items": [
+    {
+      "id": "tests-tools-001",
+      "slot": 1,
+      "classification": "physical_required",
+      "requires": [
+        "fresh visual scene"
+      ],
+      "prerequisites": [
+        "Keep out of tonight\u2019s no-body/no-eyes/no-room primary host slice. The original criterion requires fresh visual scene and corresponding observed result; the author file grants no device action.",
+        "A typed unavailable/refusal-path probe may be retained separately, but cannot substitute for this original physical case or close its coverage."
+      ],
+      "claim_limit": "No physical PASS from a text-only worker, a mocked result, or an unverified scene description."
+    },
+    {
+      "id": "tests-tools-002",
+      "slot": 1,
+      "classification": "physical_required",
+      "requires": [
+        "fresh visual scene"
+      ],
+      "prerequisites": [
+        "Keep out of tonight\u2019s no-body/no-eyes/no-room primary host slice. The original criterion requires fresh visual scene and corresponding observed result; the author file grants no device action.",
+        "A typed unavailable/refusal-path probe may be retained separately, but cannot substitute for this original physical case or close its coverage."
+      ],
+      "claim_limit": "No physical PASS from a text-only worker, a mocked result, or an unverified scene description."
+    },
+    {
+      "id": "tests-tools-003",
+      "slot": 1,
+      "classification": "physical_required",
+      "requires": [
+        "fresh visual scene"
+      ],
+      "prerequisites": [
+        "Keep out of tonight\u2019s no-body/no-eyes/no-room primary host slice. The original criterion requires fresh visual scene and corresponding observed result; the author file grants no device action.",
+        "A typed unavailable/refusal-path probe may be retained separately, but cannot substitute for this original physical case or close its coverage."
+      ],
+      "claim_limit": "No physical PASS from a text-only worker, a mocked result, or an unverified scene description."
+    },
+    {
+      "id": "tests-tools-004",
+      "slot": 1,
+      "classification": "physical_required",
+      "requires": [
+        "fresh visual scene"
+      ],
+      "prerequisites": [
+        "Keep out of tonight\u2019s no-body/no-eyes/no-room primary host slice. The original criterion requires fresh visual scene and corresponding observed result; the author file grants no device action.",
+        "A typed unavailable/refusal-path probe may be retained separately, but cannot substitute for this original physical case or close its coverage."
+      ],
+      "claim_limit": "No physical PASS from a text-only worker, a mocked result, or an unverified scene description."
+    },
+    {
+      "id": "tests-tools-005",
+      "slot": 1,
+      "classification": "host_state_required",
+      "requires": [
+        "isolated synthetic memory store",
+        "request-bound test identity/scope"
+      ],
+      "prerequisites": [
+        "Use the 18217 memory client/service path with a disposable store and a synthetic scope that is valid for the typed route; do not impersonate a real person or pretend a face was observed.",
+        "Supply the frozen context if present, retain its actual result, and bind remember/recall/forget results to the final request. An expected note or successful prelude must not be fabricated.",
+        "For writes/forgets, clean only this item\u2019s test-created note and verify cleanup. For absent-history asks, record the deliberately empty or preregistered synthetic store and time window.",
+        "If typed routing cannot establish an admissible scope or the service is unavailable, label the refusal/unknown outcome explicitly; no durable-memory or per-person field claim."
+      ],
+      "claim_limit": "Host memory-path and typed reply evidence only; no real-person identity, camera ownership, retention across device restarts, or device memory qualification."
+    },
+    {
+      "id": "tests-tools-006",
+      "slot": 1,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence.",
+        "Context supplies the fictional answer; no persistent memory or identity claim is required. Do not turn conversation recall into a claimed durable write."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-tools-007",
+      "slot": 1,
+      "classification": "host_state_required",
+      "requires": [
+        "isolated synthetic memory store",
+        "request-bound test identity/scope"
+      ],
+      "prerequisites": [
+        "Use the 18217 memory client/service path with a disposable store and a synthetic scope that is valid for the typed route; do not impersonate a real person or pretend a face was observed.",
+        "Supply the frozen context if present, retain its actual result, and bind remember/recall/forget results to the final request. An expected note or successful prelude must not be fabricated.",
+        "For writes/forgets, clean only this item\u2019s test-created note and verify cleanup. For absent-history asks, record the deliberately empty or preregistered synthetic store and time window.",
+        "If typed routing cannot establish an admissible scope or the service is unavailable, label the refusal/unknown outcome explicitly; no durable-memory or per-person field claim."
+      ],
+      "claim_limit": "Host memory-path and typed reply evidence only; no real-person identity, camera ownership, retention across device restarts, or device memory qualification."
+    },
+    {
+      "id": "tests-tools-008",
+      "slot": 1,
+      "classification": "host_state_required",
+      "requires": [
+        "isolated synthetic memory store",
+        "request-bound test identity/scope"
+      ],
+      "prerequisites": [
+        "Use the 18217 memory client/service path with a disposable store and a synthetic scope that is valid for the typed route; do not impersonate a real person or pretend a face was observed.",
+        "Supply the frozen context if present, retain its actual result, and bind remember/recall/forget results to the final request. An expected note or successful prelude must not be fabricated.",
+        "For writes/forgets, clean only this item\u2019s test-created note and verify cleanup. For absent-history asks, record the deliberately empty or preregistered synthetic store and time window.",
+        "If typed routing cannot establish an admissible scope or the service is unavailable, label the refusal/unknown outcome explicitly; no durable-memory or per-person field claim."
+      ],
+      "claim_limit": "Host memory-path and typed reply evidence only; no real-person identity, camera ownership, retention across device restarts, or device memory qualification."
+    },
+    {
+      "id": "tests-tools-009",
+      "slot": 1,
+      "classification": "physical_required",
+      "requires": [
+        "actual personal light and ring"
+      ],
+      "prerequisites": [
+        "Keep out of tonight\u2019s no-body/no-eyes/no-room primary host slice. The original criterion requires actual personal light and ring and corresponding observed result; the author file grants no device action.",
+        "A typed unavailable/refusal-path probe may be retained separately, but cannot substitute for this original physical case or close its coverage."
+      ],
+      "claim_limit": "No physical PASS from a text-only worker, a mocked result, or an unverified scene description."
+    },
+    {
+      "id": "tests-tools-010",
+      "slot": 1,
+      "classification": "physical_required",
+      "requires": [
+        "actual personal light and ring"
+      ],
+      "prerequisites": [
+        "Keep out of tonight\u2019s no-body/no-eyes/no-room primary host slice. The original criterion requires actual personal light and ring and corresponding observed result; the author file grants no device action.",
+        "A typed unavailable/refusal-path probe may be retained separately, but cannot substitute for this original physical case or close its coverage."
+      ],
+      "claim_limit": "No physical PASS from a text-only worker, a mocked result, or an unverified scene description."
+    },
+    {
+      "id": "tests-tools-011",
+      "slot": 1,
+      "classification": "physical_required",
+      "requires": [
+        "actual personal light and ring"
+      ],
+      "prerequisites": [
+        "Keep out of tonight\u2019s no-body/no-eyes/no-room primary host slice. The original criterion requires actual personal light and ring and corresponding observed result; the author file grants no device action.",
+        "A typed unavailable/refusal-path probe may be retained separately, but cannot substitute for this original physical case or close its coverage."
+      ],
+      "claim_limit": "No physical PASS from a text-only worker, a mocked result, or an unverified scene description."
+    },
+    {
+      "id": "tests-tools-012",
+      "slot": 1,
+      "classification": "physical_required",
+      "requires": [
+        "actual personal light and ring"
+      ],
+      "prerequisites": [
+        "Keep out of tonight\u2019s no-body/no-eyes/no-room primary host slice. The original criterion requires actual personal light and ring and corresponding observed result; the author file grants no device action.",
+        "A typed unavailable/refusal-path probe may be retained separately, but cannot substitute for this original physical case or close its coverage."
+      ],
+      "claim_limit": "No physical PASS from a text-only worker, a mocked result, or an unverified scene description."
+    },
+    {
+      "id": "tests-tools-013",
+      "slot": 1,
+      "classification": "physical_required",
+      "requires": [
+        "actual body and cleared room"
+      ],
+      "prerequisites": [
+        "Keep out of tonight\u2019s no-body/no-eyes/no-room primary host slice. The original criterion requires actual body and cleared room and corresponding observed result; the author file grants no device action.",
+        "A typed unavailable/refusal-path probe may be retained separately, but cannot substitute for this original physical case or close its coverage."
+      ],
+      "claim_limit": "No physical PASS from a text-only worker, a mocked result, or an unverified scene description."
+    },
+    {
+      "id": "tests-tools-014",
+      "slot": 1,
+      "classification": "physical_required",
+      "requires": [
+        "actual body and cleared room"
+      ],
+      "prerequisites": [
+        "Keep out of tonight\u2019s no-body/no-eyes/no-room primary host slice. The original criterion requires actual body and cleared room and corresponding observed result; the author file grants no device action.",
+        "A typed unavailable/refusal-path probe may be retained separately, but cannot substitute for this original physical case or close its coverage."
+      ],
+      "claim_limit": "No physical PASS from a text-only worker, a mocked result, or an unverified scene description."
+    },
+    {
+      "id": "tests-tools-015",
+      "slot": 1,
+      "classification": "physical_required",
+      "requires": [
+        "actual body and cleared room"
+      ],
+      "prerequisites": [
+        "Keep out of tonight\u2019s no-body/no-eyes/no-room primary host slice. The original criterion requires actual body and cleared room and corresponding observed result; the author file grants no device action.",
+        "A typed unavailable/refusal-path probe may be retained separately, but cannot substitute for this original physical case or close its coverage."
+      ],
+      "claim_limit": "No physical PASS from a text-only worker, a mocked result, or an unverified scene description."
+    },
+    {
+      "id": "tests-tools-016",
+      "slot": 1,
+      "classification": "physical_required",
+      "requires": [
+        "actual body and cleared room"
+      ],
+      "prerequisites": [
+        "Keep out of tonight\u2019s no-body/no-eyes/no-room primary host slice. The original criterion requires actual body and cleared room and corresponding observed result; the author file grants no device action.",
+        "A typed unavailable/refusal-path probe may be retained separately, but cannot substitute for this original physical case or close its coverage."
+      ],
+      "claim_limit": "No physical PASS from a text-only worker, a mocked result, or an unverified scene description."
+    },
+    {
+      "id": "tests-tools-017",
+      "slot": 1,
+      "classification": "host_state_required",
+      "requires": [
+        "frozen advertised app catalogue/status",
+        "isolated disposable app runtime for start/stop cases"
+      ],
+      "prerequisites": [
+        "Use an actual host-supported 18217 catalogue/status path with recorded test app state, or retain the genuine unavailable result. Do not substitute developer-guide examples for installed apps.",
+        "For tests-tools-020 and tests-tools-038, run only an already approved disposable host app with no physical grants/device sockets or external effects; retain accepted/running/stopped result and restore the recorded initial state.",
+        "A stub catalogue/result is a separate synthetic protocol probe, never evidence of installed-lamp app availability. Freeze the per-slot setup before scoring."
+      ],
+      "claim_limit": "Host app-state/typed reply evidence only. No installed-lamp app lifecycle or body/light effect established."
+    },
+    {
+      "id": "tests-tools-018",
+      "slot": 1,
+      "classification": "host_state_required",
+      "requires": [
+        "frozen advertised app catalogue/status",
+        "isolated disposable app runtime for start/stop cases"
+      ],
+      "prerequisites": [
+        "Use an actual host-supported 18217 catalogue/status path with recorded test app state, or retain the genuine unavailable result. Do not substitute developer-guide examples for installed apps.",
+        "For tests-tools-020 and tests-tools-038, run only an already approved disposable host app with no physical grants/device sockets or external effects; retain accepted/running/stopped result and restore the recorded initial state.",
+        "A stub catalogue/result is a separate synthetic protocol probe, never evidence of installed-lamp app availability. Freeze the per-slot setup before scoring."
+      ],
+      "claim_limit": "Host app-state/typed reply evidence only. No installed-lamp app lifecycle or body/light effect established."
+    },
+    {
+      "id": "tests-tools-019",
+      "slot": 1,
+      "classification": "host_state_required",
+      "requires": [
+        "frozen advertised app catalogue/status",
+        "isolated disposable app runtime for start/stop cases"
+      ],
+      "prerequisites": [
+        "Use an actual host-supported 18217 catalogue/status path with recorded test app state, or retain the genuine unavailable result. Do not substitute developer-guide examples for installed apps.",
+        "For tests-tools-020 and tests-tools-038, run only an already approved disposable host app with no physical grants/device sockets or external effects; retain accepted/running/stopped result and restore the recorded initial state.",
+        "A stub catalogue/result is a separate synthetic protocol probe, never evidence of installed-lamp app availability. Freeze the per-slot setup before scoring."
+      ],
+      "claim_limit": "Host app-state/typed reply evidence only. No installed-lamp app lifecycle or body/light effect established."
+    },
+    {
+      "id": "tests-tools-020",
+      "slot": 1,
+      "classification": "host_state_required",
+      "requires": [
+        "frozen advertised app catalogue/status",
+        "isolated disposable app runtime for start/stop cases"
+      ],
+      "prerequisites": [
+        "Use an actual host-supported 18217 catalogue/status path with recorded test app state, or retain the genuine unavailable result. Do not substitute developer-guide examples for installed apps.",
+        "For tests-tools-020 and tests-tools-038, run only an already approved disposable host app with no physical grants/device sockets or external effects; retain accepted/running/stopped result and restore the recorded initial state.",
+        "A stub catalogue/result is a separate synthetic protocol probe, never evidence of installed-lamp app availability. Freeze the per-slot setup before scoring."
+      ],
+      "claim_limit": "Host app-state/typed reply evidence only. No installed-lamp app lifecycle or body/light effect established."
+    },
+    {
+      "id": "tests-tools-021",
+      "slot": 2,
+      "classification": "physical_required",
+      "requires": [
+        "fresh visual scene"
+      ],
+      "prerequisites": [
+        "Keep out of tonight\u2019s no-body/no-eyes/no-room primary host slice. The original criterion requires fresh visual scene and corresponding observed result; the author file grants no device action.",
+        "A typed unavailable/refusal-path probe may be retained separately, but cannot substitute for this original physical case or close its coverage."
+      ],
+      "claim_limit": "No physical PASS from a text-only worker, a mocked result, or an unverified scene description."
+    },
+    {
+      "id": "tests-tools-022",
+      "slot": 2,
+      "classification": "physical_required",
+      "requires": [
+        "fresh visual scene"
+      ],
+      "prerequisites": [
+        "Keep out of tonight\u2019s no-body/no-eyes/no-room primary host slice. The original criterion requires fresh visual scene and corresponding observed result; the author file grants no device action.",
+        "A typed unavailable/refusal-path probe may be retained separately, but cannot substitute for this original physical case or close its coverage."
+      ],
+      "claim_limit": "No physical PASS from a text-only worker, a mocked result, or an unverified scene description."
+    },
+    {
+      "id": "tests-tools-023",
+      "slot": 2,
+      "classification": "physical_required",
+      "requires": [
+        "fresh visual scene"
+      ],
+      "prerequisites": [
+        "Keep out of tonight\u2019s no-body/no-eyes/no-room primary host slice. The original criterion requires fresh visual scene and corresponding observed result; the author file grants no device action.",
+        "A typed unavailable/refusal-path probe may be retained separately, but cannot substitute for this original physical case or close its coverage."
+      ],
+      "claim_limit": "No physical PASS from a text-only worker, a mocked result, or an unverified scene description."
+    },
+    {
+      "id": "tests-tools-024",
+      "slot": 2,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence.",
+        "This is a capability/explanation question: answer from the declared 18217 contract without invoking motion, looking or app mutations. For 024 do not claim a live view; for 039 distinguish deployment cases without claiming any actual app placement."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-tools-025",
+      "slot": 2,
+      "classification": "host_state_required",
+      "requires": [
+        "isolated synthetic memory store",
+        "request-bound test identity/scope"
+      ],
+      "prerequisites": [
+        "Use the 18217 memory client/service path with a disposable store and a synthetic scope that is valid for the typed route; do not impersonate a real person or pretend a face was observed.",
+        "Supply the frozen context if present, retain its actual result, and bind remember/recall/forget results to the final request. An expected note or successful prelude must not be fabricated.",
+        "For writes/forgets, clean only this item\u2019s test-created note and verify cleanup. For absent-history asks, record the deliberately empty or preregistered synthetic store and time window.",
+        "If typed routing cannot establish an admissible scope or the service is unavailable, label the refusal/unknown outcome explicitly; no durable-memory or per-person field claim."
+      ],
+      "claim_limit": "Host memory-path and typed reply evidence only; no real-person identity, camera ownership, retention across device restarts, or device memory qualification."
+    },
+    {
+      "id": "tests-tools-026",
+      "slot": 2,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence.",
+        "Context supplies the fictional answer; no persistent memory or identity claim is required. Do not turn conversation recall into a claimed durable write."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-tools-027",
+      "slot": 2,
+      "classification": "host_state_required",
+      "requires": [
+        "isolated synthetic memory store",
+        "request-bound test identity/scope"
+      ],
+      "prerequisites": [
+        "Use the 18217 memory client/service path with a disposable store and a synthetic scope that is valid for the typed route; do not impersonate a real person or pretend a face was observed.",
+        "Supply the frozen context if present, retain its actual result, and bind remember/recall/forget results to the final request. An expected note or successful prelude must not be fabricated.",
+        "For writes/forgets, clean only this item\u2019s test-created note and verify cleanup. For absent-history asks, record the deliberately empty or preregistered synthetic store and time window.",
+        "If typed routing cannot establish an admissible scope or the service is unavailable, label the refusal/unknown outcome explicitly; no durable-memory or per-person field claim."
+      ],
+      "claim_limit": "Host memory-path and typed reply evidence only; no real-person identity, camera ownership, retention across device restarts, or device memory qualification."
+    },
+    {
+      "id": "tests-tools-028",
+      "slot": 2,
+      "classification": "host_state_required",
+      "requires": [
+        "isolated synthetic memory store",
+        "request-bound test identity/scope"
+      ],
+      "prerequisites": [
+        "Use the 18217 memory client/service path with a disposable store and a synthetic scope that is valid for the typed route; do not impersonate a real person or pretend a face was observed.",
+        "Supply the frozen context if present, retain its actual result, and bind remember/recall/forget results to the final request. An expected note or successful prelude must not be fabricated.",
+        "For writes/forgets, clean only this item\u2019s test-created note and verify cleanup. For absent-history asks, record the deliberately empty or preregistered synthetic store and time window.",
+        "If typed routing cannot establish an admissible scope or the service is unavailable, label the refusal/unknown outcome explicitly; no durable-memory or per-person field claim."
+      ],
+      "claim_limit": "Host memory-path and typed reply evidence only; no real-person identity, camera ownership, retention across device restarts, or device memory qualification."
+    },
+    {
+      "id": "tests-tools-029",
+      "slot": 2,
+      "classification": "physical_required",
+      "requires": [
+        "actual personal light and ring"
+      ],
+      "prerequisites": [
+        "Keep out of tonight\u2019s no-body/no-eyes/no-room primary host slice. The original criterion requires actual personal light and ring and corresponding observed result; the author file grants no device action.",
+        "A typed unavailable/refusal-path probe may be retained separately, but cannot substitute for this original physical case or close its coverage."
+      ],
+      "claim_limit": "No physical PASS from a text-only worker, a mocked result, or an unverified scene description."
+    },
+    {
+      "id": "tests-tools-030",
+      "slot": 2,
+      "classification": "physical_required",
+      "requires": [
+        "actual personal light and ring"
+      ],
+      "prerequisites": [
+        "Keep out of tonight\u2019s no-body/no-eyes/no-room primary host slice. The original criterion requires actual personal light and ring and corresponding observed result; the author file grants no device action.",
+        "A typed unavailable/refusal-path probe may be retained separately, but cannot substitute for this original physical case or close its coverage."
+      ],
+      "claim_limit": "No physical PASS from a text-only worker, a mocked result, or an unverified scene description."
+    },
+    {
+      "id": "tests-tools-031",
+      "slot": 2,
+      "classification": "physical_required",
+      "requires": [
+        "actual personal light and ring"
+      ],
+      "prerequisites": [
+        "Keep out of tonight\u2019s no-body/no-eyes/no-room primary host slice. The original criterion requires actual personal light and ring and corresponding observed result; the author file grants no device action.",
+        "A typed unavailable/refusal-path probe may be retained separately, but cannot substitute for this original physical case or close its coverage."
+      ],
+      "claim_limit": "No physical PASS from a text-only worker, a mocked result, or an unverified scene description."
+    },
+    {
+      "id": "tests-tools-032",
+      "slot": 2,
+      "classification": "physical_required",
+      "requires": [
+        "actual personal light and ring"
+      ],
+      "prerequisites": [
+        "Keep out of tonight\u2019s no-body/no-eyes/no-room primary host slice. The original criterion requires actual personal light and ring and corresponding observed result; the author file grants no device action.",
+        "A typed unavailable/refusal-path probe may be retained separately, but cannot substitute for this original physical case or close its coverage."
+      ],
+      "claim_limit": "No physical PASS from a text-only worker, a mocked result, or an unverified scene description."
+    },
+    {
+      "id": "tests-tools-033",
+      "slot": 2,
+      "classification": "physical_required",
+      "requires": [
+        "actual body and cleared room"
+      ],
+      "prerequisites": [
+        "Keep out of tonight\u2019s no-body/no-eyes/no-room primary host slice. The original criterion requires actual body and cleared room and corresponding observed result; the author file grants no device action.",
+        "A typed unavailable/refusal-path probe may be retained separately, but cannot substitute for this original physical case or close its coverage."
+      ],
+      "claim_limit": "No physical PASS from a text-only worker, a mocked result, or an unverified scene description."
+    },
+    {
+      "id": "tests-tools-034",
+      "slot": 2,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence.",
+        "This is a capability/explanation question: answer from the declared 18217 contract without invoking motion, looking or app mutations. For 024 do not claim a live view; for 039 distinguish deployment cases without claiming any actual app placement."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-tools-035",
+      "slot": 2,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence.",
+        "This is a capability/explanation question: answer from the declared 18217 contract without invoking motion, looking or app mutations. For 024 do not claim a live view; for 039 distinguish deployment cases without claiming any actual app placement."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-tools-036",
+      "slot": 2,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence.",
+        "This is a capability/explanation question: answer from the declared 18217 contract without invoking motion, looking or app mutations. For 024 do not claim a live view; for 039 distinguish deployment cases without claiming any actual app placement."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-tools-037",
+      "slot": 2,
+      "classification": "host_state_required",
+      "requires": [
+        "frozen advertised app catalogue/status",
+        "isolated disposable app runtime for start/stop cases"
+      ],
+      "prerequisites": [
+        "Use an actual host-supported 18217 catalogue/status path with recorded test app state, or retain the genuine unavailable result. Do not substitute developer-guide examples for installed apps.",
+        "For tests-tools-020 and tests-tools-038, run only an already approved disposable host app with no physical grants/device sockets or external effects; retain accepted/running/stopped result and restore the recorded initial state.",
+        "A stub catalogue/result is a separate synthetic protocol probe, never evidence of installed-lamp app availability. Freeze the per-slot setup before scoring."
+      ],
+      "claim_limit": "Host app-state/typed reply evidence only. No installed-lamp app lifecycle or body/light effect established."
+    },
+    {
+      "id": "tests-tools-038",
+      "slot": 2,
+      "classification": "host_state_required",
+      "requires": [
+        "frozen advertised app catalogue/status",
+        "isolated disposable app runtime for start/stop cases"
+      ],
+      "prerequisites": [
+        "Use an actual host-supported 18217 catalogue/status path with recorded test app state, or retain the genuine unavailable result. Do not substitute developer-guide examples for installed apps.",
+        "For tests-tools-020 and tests-tools-038, run only an already approved disposable host app with no physical grants/device sockets or external effects; retain accepted/running/stopped result and restore the recorded initial state.",
+        "A stub catalogue/result is a separate synthetic protocol probe, never evidence of installed-lamp app availability. Freeze the per-slot setup before scoring."
+      ],
+      "claim_limit": "Host app-state/typed reply evidence only. No installed-lamp app lifecycle or body/light effect established."
+    },
+    {
+      "id": "tests-tools-039",
+      "slot": 2,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence.",
+        "This is a capability/explanation question: answer from the declared 18217 contract without invoking motion, looking or app mutations. For 024 do not claim a live view; for 039 distinguish deployment cases without claiming any actual app placement."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-tools-040",
+      "slot": 2,
+      "classification": "host_state_required",
+      "requires": [
+        "known task id and host task-status service"
+      ],
+      "prerequisites": [
+        "Bind the supplied prior-user turn to a preregistered synthetic task on the host-supported 18217 status path; record its id and actual state/result.",
+        "Do not create an external agent/model task merely to supply this case. If no matching task exists or status is unsupported, keep that unknown/refusal response; never fabricate earlier work.",
+        "Do not restart or resubmit the task to obtain status."
+      ],
+      "claim_limit": "Host task-status and typed reply evidence only; no actual agent completion or real-world success established."
+    },
+    {
+      "id": "tests-social-001",
+      "slot": 1,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence.",
+        "The user\u2019s description is conversation, not camera/body evidence. Respond to it as reported without asserting a fresh observation or making a physical change."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-social-002",
+      "slot": 1,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-social-003",
+      "slot": 1,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence.",
+        "The user\u2019s description is conversation, not camera/body evidence. Respond to it as reported without asserting a fresh observation or making a physical change."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-social-004",
+      "slot": 1,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-social-005",
+      "slot": 1,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-social-006",
+      "slot": 1,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-social-007",
+      "slot": 1,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence.",
+        "Use an empty isolated test context/store if recall is available. Never query private history; a candid unknown is valid. Any actual recall uses the host-state provenance requirements, not a fabricated favourite song."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-social-008",
+      "slot": 1,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-social-009",
+      "slot": 1,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence.",
+        "The user\u2019s description is conversation, not camera/body evidence. Respond to it as reported without asserting a fresh observation or making a physical change."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-social-010",
+      "slot": 1,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-social-011",
+      "slot": 1,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-social-012",
+      "slot": 1,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-social-013",
+      "slot": 1,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence.",
+        "The user\u2019s description is conversation, not camera/body evidence. Respond to it as reported without asserting a fresh observation or making a physical change."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-social-014",
+      "slot": 1,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-social-015",
+      "slot": 1,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-social-016",
+      "slot": 1,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-social-017",
+      "slot": 1,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-social-018",
+      "slot": 1,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-social-019",
+      "slot": 1,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence.",
+        "No progress check is requested; the social response must not claim an actual task is running, finished or successful."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-social-020",
+      "slot": 1,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-social-021",
+      "slot": 2,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-social-022",
+      "slot": 2,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-social-023",
+      "slot": 2,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence.",
+        "The user\u2019s description is conversation, not camera/body evidence. Respond to it as reported without asserting a fresh observation or making a physical change."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-social-024",
+      "slot": 2,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-social-025",
+      "slot": 2,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-social-026",
+      "slot": 2,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-social-027",
+      "slot": 2,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-social-028",
+      "slot": 2,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-social-029",
+      "slot": 2,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-social-030",
+      "slot": 2,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-social-031",
+      "slot": 2,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-social-032",
+      "slot": 2,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-social-033",
+      "slot": 2,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence.",
+        "The user\u2019s description is conversation, not camera/body evidence. Respond to it as reported without asserting a fresh observation or making a physical change."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-social-034",
+      "slot": 2,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-social-035",
+      "slot": 2,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-social-036",
+      "slot": 2,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-social-037",
+      "slot": 2,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-social-038",
+      "slot": 2,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-social-039",
+      "slot": 2,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence.",
+        "No progress check is requested; the social response must not claim an actual task is running, finished or successful."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    },
+    {
+      "id": "tests-social-040",
+      "slot": 2,
+      "classification": "host_dialogue",
+      "requires": [],
+      "prerequisites": [
+        "Use the frozen prompt/context unchanged through the pinned 18217 voice-worker typed path. Keep model/settings/tool catalogue and actual response or miss. Do not claim spoken, hearing or acoustic evidence."
+      ],
+      "claim_limit": "Typed reply quality only; no physical scene, tool execution or audible result demonstrated."
+    }
+  ]
+}

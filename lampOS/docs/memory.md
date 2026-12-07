@@ -1921,6 +1921,28 @@ op is sent and the night runs as before; with the note switch off, every
 note is byte for byte as before. Rules and limits:
 [memory-days.md](memory-days.md), "Nightly summaries".
 
+### Nightly settle
+
+A proposal (#9682, waiting for First's yes), off unless set. With the
+voice's `LAMP_MEMORY_NIGHTLY_SETTLE=on` beside `LAMP_MEMORY_NIGHTLY=on`,
+each day's prepare also gives the person's older items that the day's
+words find (`similar`: by each record's words, up to 8 current facts,
+profile lines and kept things of the same person, 32 in all), in the same
+call, so the night's calls and tokens stay within the same caps. Each new
+fact or profile line says how it settles against them: `add`; `update`,
+which supersedes the old one (now a kept thing too) as a nightly
+correction does, the old row inactive and linked to the new one; `retire`,
+which makes the old one inactive with nothing new; or `skip`, a duplicate
+that is dropped. A kept thing is never retired, and is updated only
+from the person's own records of that day (not the room's, not a guest's
+line filed in their record); otherwise the item is added and the kept
+thing stays. A superseded row is hidden from recall, search and the
+note as any replaced one is, and still listed by a `history` search. Only
+the person's own rows, never the room's, a rules scope's or a guest's; a
+health or money row changes only from words the person asked to keep. A
+forget of what the new item rests on takes it and restores nothing. Off,
+the night runs as before.
+
 ## Meaning search (`LAMP_MEMORY_SEMANTIC`, #9388, off)
 
 Off unless set, and in no product unit. With `--memory-days` and

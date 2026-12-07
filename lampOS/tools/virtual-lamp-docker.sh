@@ -1,42 +1,79 @@
 #!/usr/bin/env bash
 # The virtual lamp in a container, ONE command, on macOS (Apple silicon or Intel, Docker Desktop) and Linux (sim-2, 30 Nov):
 #
-#   tools/virtual-lamp-docker.sh [--build]
+#   tools/virtual-lamp-docker.sh [--build] [--body mujoco]
 #   tools/virtual-lamp-docker.sh keys set relay     (the voice relay's key, asked in this terminal, kept in $LAMPOS_VIRTUAL_HOME/keys; `keys set relay --stdin` takes one line piped in)
+#   tools/virtual-lamp-docker.sh pair [--name NAME] [--grants a,b]   (a fresh pairing code for a program of yours, in the command a real lamp takes)
 #
 # Starts the image (lampOS/tools/virtual-lamp/Dockerfile): the lamp, its 3D page and a door for a program of your own. It prints ONE
-# page address (the token in it is the key; Ctrl-C stops and removes the container). Both ports are published on this computer's
+# page address (a plain http://localhost:PORT/, no key: the page answers only to this computer and its own address; Ctrl-C stops and removes the container). Both ports are published on this computer's
 # loopback only (127.0.0.1), so the lamp's door is not open to the network you are on: 7731 is the door for the SDK, lamp-mcp and
-# OpenClaw, 8737 the page. The lamp's pairing for a program on THIS computer is written into a folder you keep,
-# `$LAMPOS_VIRTUAL_HOME` (default ~/.lampos-virtual); use it with  export LAMPOS_HOME=~/.lampos-virtual/sdk
-# The container has no camera and no microphone (a laptop's are not passed in); the page's buttons stand in for what a room does.
-#   --build        build the image from this checkout first (20 to 25 minutes the first time) instead of pulling it
+# OpenClaw, 8737 the page. A program of yours pairs the way it pairs with a REAL lamp: this command prints one line, `lamp pair CODE --pin PIN --host
+# 127.0.0.1 --port 7731 --name my-computer`, in this terminal once the lamp is up (the page's "add a computer" button and `pair` below make another; a code
+# lives five minutes). The code and pin are shown here and on the page and nowhere else: never in `docker logs`, never in a file. A pairing code gives no
+# camera, microphone or speaker unless you ask: `pair --grants body,light,camera`.
+# The container gets no host camera and no host microphone or speaker (Docker Desktop passes none in). Instead the PAGE is the lamp's microphone and speaker (the
+# browser asks for the microphone once: say "hey lamp"; the real voice needs the relay key, `keys set relay` above), and the room's camera wall is the browser's camera,
+# only when you click "camera wall" and the browser grants it (drawn on the wall, kept nowhere). The page's buttons stand in for the rest of what a room does.
+#   --build        build the image from this checkout first (20 to 25 minutes the first time) instead of pulling it; it uses 1 compile job per 3 GB of the memory Docker has
+#                  (2 on Docker Desktop's default 6 GB, at most 4); LAMPOS_BUILD_JOBS=N overrides
 #   LAMPOS_DOOR_PORT / LAMPOS_PAGE_PORT   other ports on this computer when 7731 / 8737 are taken (the same number inside)
+#   Memory: what the lamp keeps from one day to the next (lamp-memory, the product's own service, run unmodified in the container) lives in $LAMPOS_VIRTUAL_HOME/memory (0700),
+#                  so it survives a restart, --build and a new image. The lamp's agent (OpenClaw) keeps its own state there too (memory/openclaw-state: its sessions and what it remembers;
+#                  memory/tasks: its work folder and lamp-tasks' store), so what you told it is still known after a restart. To make the lamp forget everything, stop it and delete that folder (rm -rf ~/.lampos-virtual/memory).
+#   tools/virtual-lamp-docker.sh forget-session    (lamp stopped) clear the agent's conversation, keep its notes and memory
 #   LAMPOS_VIRTUAL_IMAGE   the image to run (default ghcr.io/autonomous-ai/lampos-virtual:latest)
 set -euo pipefail
+# The command this launcher is run as, in the tips it prints. A template that runs it from another folder (the template's scripts/lamp.sh runs it from .vendor/)
+# sets LAMPOS_PAIR_HINT to what the person types there ("scripts/lamp.sh pair"); unset, the tips name this file.
+hint="${LAMPOS_PAIR_HINT:-$0 pair}"; me="${hint% pair}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"          # .../lampOS
 image="${LAMPOS_VIRTUAL_IMAGE:-ghcr.io/autonomous-ai/lampos-virtual:latest}"
+LOCAL_TAG=lampos-virtual:local
 folder="${LAMPOS_VIRTUAL_HOME:-$HOME/.lampos-virtual}"
 command -v docker >/dev/null 2>&1 || { echo "virtual-lamp-docker: Docker is needed (Docker Desktop on a Mac, https://docs.docker.com/get-docker/)" >&2; exit 2; }
 docker info >/dev/null 2>&1 || { echo "virtual-lamp-docker: Docker is installed but not running: start Docker Desktop (or the docker service)" >&2; exit 2; }
 
-build=0
-if [ "${1:-}" = --build ]; then build=1; shift; fi
+# --build may stand anywhere among the arguments (`--body mujoco --build` as well as `--build --body mujoco`); the rest goes to the container.
+build=0; rest=()
+for arg in "$@"; do if [ "$arg" = --build ]; then build=1; else rest+=("$arg"); fi; done
+set -- ${rest[@]+"${rest[@]}"}
 [ "${1:-}" = -- ] && shift
+# Nothing is published yet: an image you built here with --build is the one to run (and to set the relay key in) next time, unless you name another.
+if [ "$build" = 0 ] && [ -z "${LAMPOS_VIRTUAL_IMAGE:-}" ] && docker image inspect "$LOCAL_TAG" >/dev/null 2>&1; then image="$LOCAL_TAG"; fi
 if [ "$build" = 1 ]; then
   image="${LAMPOS_VIRTUAL_IMAGE:-lampos-virtual:local}"
   root="$(cd "$here/.." && pwd)"
   [ -f "$root/robots/lamp/hardware/cad/glb/lamp.glb" ] && ! head -c 40 "$root/robots/lamp/hardware/cad/glb/lamp.glb" | grep -q git-lfs \
     || { echo "virtual-lamp-docker: the lamp's 3D model is a Git LFS pointer: run \`git lfs pull\` first" >&2; exit 2; }
-  docker build -f "$here/tools/virtual-lamp/Dockerfile" -t "$image" "$root"
+  # One rustc needs about 3 GB: with Docker Desktop's default 6 GB two at a time fit, four ran out of memory. LAMPOS_BUILD_JOBS=N sets it.
+  mem_kb="$(docker info --format '{{.MemTotal}}' 2>/dev/null | awk '{print int($1/1024)}')"
+  jobs="${LAMPOS_BUILD_JOBS:-$(awk -v kb="${mem_kb:-0}" 'BEGIN{j=int(kb/1024/1024/3); if(j<1)j=1; if(j>4)j=4; print j}')}"
+  echo "virtual-lamp-docker: building with $jobs parallel compile jobs (Docker has ${mem_kb:-?} KB of memory; LAMPOS_BUILD_JOBS=N to change)" >&2
+  docker build --build-arg "JOBS=$jobs" -f "$here/tools/virtual-lamp/Dockerfile" -t "$image" "$root"
 fi
 
+# `pair`: a fresh code from the running lamp, one line (the command a real lamp takes), shown here only.
+if [ "${1:-}" = pair ]; then
+  shift
+  docker ps --format '{{.Names}}' | grep -qx lampos-virtual || { echo "virtual-lamp-docker: no virtual lamp is running (start it first)" >&2; exit 1; }
+  exec docker exec lampos-virtual node /opt/lampos/lampOS/tools/virtual-lamp/pair.mjs "$@"
+fi
+# `forget-session`: the agent's conversation is cleared and its NOTES are kept: the lamp must be stopped. What is removed is OpenClaw's sessions (memory/openclaw-state/agents) and lamp-tasks' store (the
+# kept session's pointer and its records, memory/tasks/store); MEMORY.md, USER.md and memory/ in the agent's work folder (memory/tasks/harnesses/...) and the voice's memory stay. Delete the whole
+# $LAMPOS_VIRTUAL_HOME/memory folder to make the lamp forget everything.
+if [ "${1:-}" = forget-session ]; then
+  if docker ps --format '{{.Names}}' | grep -qx "$name"; then echo "virtual-lamp-docker: stop the lamp ($name) first: its session is in use" >&2; exit 1; fi
+  rm -rf "$folder/memory/openclaw-state/agents" "$folder/memory/tasks/store" "$folder/memory/thread.json"
+  echo "virtual-lamp-docker: the agent's conversation is cleared; its notes and the voice's memory are kept ($folder/memory)"
+  exit 0
+fi
 door="${LAMPOS_DOOR_PORT:-7731}"; page="${LAMPOS_PAGE_PORT:-8737}"
 for port in "$door" "$page"; do
   [ "${1:-}" = keys ] && break
   if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then echo "virtual-lamp-docker: port $port is in use on this computer (another virtual lamp?): stop it, or pick others with LAMPOS_DOOR_PORT=N LAMPOS_PAGE_PORT=N" >&2; exit 2; fi
 done
-mkdir -p "$folder/keys" && chmod 700 "$folder" "$folder/keys"
+mkdir -p "$folder/keys" "$folder/memory/openclaw-state" "$folder/memory/tasks" && chmod 700 "$folder" "$folder/keys" "$folder/memory" "$folder/memory/openclaw-state" "$folder/memory/tasks"
 # On Linux the container writes the folder as you; Docker Desktop on a Mac maps the owner by itself.
 user=(); uid=1000; gid=1000
 if [ "$(uname -s)" = Linux ]; then uid="$(id -u)"; gid="$(id -g)"; user=(--user "$uid:$gid"); fi
@@ -48,6 +85,26 @@ if [ "${1:-}" = keys ]; then
   tty=(); [ -t 0 ] && tty=(-t)
   exec docker run --rm -i ${tty[@]+"${tty[@]}"} ${user[@]+"${user[@]}"} "${tmp[@]}" -v "$folder/keys:/home/lamp/.config/lampos" "$image" "$@"
 fi
-exec docker run --rm --init --name lampos-virtual ${user[@]+"${user[@]}"} "${tmp[@]}" \
+# The container runs in the background of this command so that, once the lamp is up, THIS command can print the pairing line itself: what the
+# container prints goes to `docker logs`, and a code must not be kept there.
+docker run --rm --init --name lampos-virtual ${user[@]+"${user[@]}"} "${tmp[@]}" \
   -e "LAMP_DOOR_PORT=$door" -e "LAMP_PAGE_PORT=$page" -p "127.0.0.1:$door:$door" -p "127.0.0.1:$page:$page" \
-  -v "$folder:/pairing" -v "$folder/keys:/home/lamp/.config/lampos" "$image" "$@"
+  -v "$folder/keys:/home/lamp/.config/lampos" -v "$folder/memory:/memory" \
+  -v "$folder/memory/openclaw-state:/var/lib/lampos-openclaw/state" -v "$folder/memory/tasks:/var/lib/lampos-tasks" "$image" "$@" &
+lamp=$!
+(
+  for _ in $(seq 1 600); do
+    kill -0 "$lamp" 2>/dev/null || exit 0
+    if line="$(docker exec lampos-virtual node /opt/lampos/lampOS/tools/virtual-lamp/pair.mjs 2>/dev/null)" && [ -n "$line" ]; then
+      printf '\n  To pair a program of your own (the same command as for a real lamp; this code lives 5 minutes; `%s` makes another):\n\n    %s\n\n' "$hint" "$line"
+      exit 0
+    fi
+    sleep 1
+  done
+) &
+poller=$!
+stopping() { docker stop lampos-virtual >/dev/null 2>&1 || true; kill "$poller" 2>/dev/null || true; wait "$lamp" 2>/dev/null; exit 0; }
+trap stopping INT TERM
+wait "$lamp" && status=0 || status=$?
+kill "$poller" 2>/dev/null || true
+exit "$status"

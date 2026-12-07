@@ -16,6 +16,7 @@
 // token in the URL it prints: any website open in the browser could otherwise
 // reach localhost and drive the lamp (guard.js). The lamp's door is spoken to
 // through the SDK, so the page never holds the computer's key.
+import { createConnection } from 'node:net';
 import { execFile } from 'node:child_process';
 import { createServer } from 'node:http';
 import { networkInterfaces } from 'node:os';
@@ -24,14 +25,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
+import { parse } from './args.js';
+import { createScreenFeed, createWorldBridge } from './worldbridge.js';
 import { Keyring, Lamp, LampError, SPEAKER_EVENTS, model, schema } from 'lampos';
 import { FakeLamp } from 'lampos/testing';
 import { limitsOf } from './reach.js';
 import { linked } from './link.js';
+import { LEASE_GONE, createRefusals, leaseQuiet } from './refusal.js';
 import { checked, cleanScratch, cleanScratchNotes, cleanScratchSkill, describe, findControl, findStimulus, logIt, stopRainbow } from './controls.js';
 import { endHandler, watchParent } from './twin-end.js';
 import { chooseLan, hostOk, newToken, originOk, parseUrl, tokenOk } from './guard.js';
 import { loadReachMap, rangesDeg, restrict, restrictAll } from './reach-guard.js';
+import { PAIR_GRANTS, PAIR_VALID_MS, mintPairing, pairingLine } from './virtual-lamp.js';
 import { createBridge } from './page-audio-bridge.js';
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
@@ -50,6 +55,14 @@ const token = newToken();
 // token in the URL. `--stim-dir DIR` (with `--lamp-sim PATH`) is the try-it app: a panel that drives the lamp
 // through this SDK connection, stimuli buttons that run `lamp-sim <verb> ... DIR`, and a log of the lamp's events.
 const lan = Boolean(options.lan);
+// --no-key: the page and its links need no `?t=` key (the virtual lamp, which nobody else's lamp or microphone hangs on): still loopback only, still the Host
+// check (a page reached under another name, DNS rebinding) and still the page's own Origin on every link and on any request that names one (another website open
+// in the same browser). A page for a real lamp, or on the network, keeps its key: asked for with either, the twin does not start.
+const keyless = Boolean(options['no-key']);
+if (keyless && (lan || options.real)) {
+  console.error('--no-key is for the virtual lamp on this computer only: not with --lan or --real');
+  process.exit(2);
+}
 const stimDir = options['stim-dir'];
 // `--real`: a real lamp, paired in the keyring that `LAMP_TRY_KEYRING` names (set by try.js, read once here, never printed):
 // the same panel with no stimuli (they are lamp-sim verbs), a banner, and rows that say why they cannot run. `--camera` /
@@ -104,7 +117,7 @@ const ringShows = () => {
   } catch { return null; /* no ring file yet, or half written: the one colour shows */ }
 };
 // With a reach map, every state carries what the map allows each joint now, for the page to draw beside the sliders.
-const withReach = (state) => (reachMaps ? { ...state, reach: { on: true, virtual: options.fake === true, shrink: reachShrink, name: reachMaps[reachAt].name, label: reachMaps[reachAt].map.label ?? '', choices: reachMaps.map((m) => ({ name: m.name, label: m.map.label ?? m.name })), ranges: rangesDeg(reachMapNow(), state.joints, { shrink: reachShrink }) } } : state);
+const withReach = (state) => (reachMaps ? { ...state, reach: { on: true, virtual: options.fake === true, shrink: reachShrink, name: reachMaps[reachAt].name, label: reachMaps[reachAt].map.label ?? '', turns: Boolean(reachMapNow().turn), choices: reachMaps.map((m) => ({ name: m.name, label: m.map.label ?? m.name })), ranges: rangesDeg(reachMapNow(), state.joints, { shrink: reachShrink }) } } : state);
 const withRing = (state) => withReach(withRingShows(state));
 const withRingShows = (state) => {
   if (!ringFile) return state;
@@ -135,7 +148,8 @@ if (ringFile) {
     before = text;
     if (!lastRaw) return;
     last = withRing(lastRaw);
-    tell({ type: 'state', state: last });
+    // The body's report is the same one, only the ring changed: the page redraws the ring and does not take it for a new report.
+    tell({ type: 'state', state: last, again: true });
   }, 100).unref();
 }
 // What the body will do with each joint (`get body`'s min_deg / max_deg), read at the start and again when it changes (standing or
@@ -174,8 +188,12 @@ function reconnected() {
   // A STOP's hold is the old connection's lease: with it gone the body is the lamp's again (its arm eases back to the stand), said at once.
   if (halted && heldBefore) announce('the lamp\'s connection was made again while STOPPED: the hold ended with the old connection, the body is the lamp\'s now');
 }
+// A refusal is said once per kind, then as one counting line (refusal.js); after the lamp says the lease is gone the drag's steps ask for no new one.
+const refused = createRefusals(tell);
+let leaseGoneAt = 0;
 async function drag(joint, deg, final = false) {
   if (halted || !NAMES.includes(joint) || !Number.isFinite(deg)) return;
+  if (leaseQuiet({ goneAt: leaseGoneAt, final, at: Date.now() })) return;
   try {
     if (!lease) {
       lease = lamp.lease('body');
@@ -202,14 +220,15 @@ async function drag(joint, deg, final = false) {
     const mine = (asks[joint] = (asks[joint] ?? 0) + 1);
     const pending = lamp.joints(lease, 300, { [joint]: Number(target.toFixed(1)) }, { wait: final });
     sim?.aim(joint, target);
+    leaseGoneAt = 0;
     const done = await (final ? Promise.race([pending, new Promise((resolve) => setTimeout(resolve, 6_000).unref())]) : pending);
     if (final && done?.how && mine === asks[joint]) {
       tell({ type: 'joint_done', joint, how: done.how, why: done.why, clamped: done.clamped === true, ...(typeof done[joint] === 'number' ? { [joint]: done[joint] } : {}) });
     }
   } catch (error) {
     if (!(error instanceof LampError)) throw error;
-    tell({ type: 'said', text: `refused: ${error.code}: ${error.message}` });
-    if (error.code === 'no_lease') lease = null;
+    refused(`refused: ${error.code}: ${error.message}`);
+    if (LEASE_GONE.has(error.code)) { lease = null; leaseGoneAt = Date.now(); }
   }
 }
 const asks = {};
@@ -286,6 +305,20 @@ const audioTo = (page, id) => (what, wav) => {
   page.send(JSON.stringify({ type: 'audio', id, what, wav: Buffer.from(wav).toString('base64') }));
   return wav.length;
 };
+// "Add a computer" (the corner's button): a fresh code and pin for a program on this computer, minted by the lamp's own `lamp-sim code`, as the app's
+// "Add a computer" mints one on a real lamp. It goes to the page that asked, as one message to it, and nowhere else: not through `tell`, not in the
+// log strip, not on this process's output, never kept. A page that asks again within two seconds is told to wait.
+let lastMint = 0;
+async function addComputer(page) {
+  const send = (body) => { if (page.readyState === 1) page.send(JSON.stringify({ type: 'pairing', ...body })); };
+  if (!stimDir || real || !options['door-port']) return send({ error: 'this page has no lamp of its own to add a computer to' });
+  if (Date.now() - lastMint < 2000) return send({ error: 'one a moment: wait two seconds' });
+  lastMint = Date.now();
+  try {
+    const given = await mintPairing(lampSimBin, stimDir, options['bin-dir'] ? ['--bin-dir', options['bin-dir']] : []);
+    send({ line: pairingLine({ ...given, port: options['door-port'] }), valid_ms: PAIR_VALID_MS, grants: PAIR_GRANTS });
+  } catch { send({ error: 'the lamp did not make a code just now' }); }
+}
 let stimulating = Promise.resolve();
 const lastStimulus = new Map();
 async function press(message, page) {
@@ -357,17 +390,29 @@ const files = {
   '/lamp.glb': ['model/gltf-binary', () => readFileSync(glbPath)],
   '/model.json': ['application/json', () => JSON.stringify(model)],
   '/reach.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./reach.js'))],
+  '/playback.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./playback.js'))],
   '/scene.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./scene.js'))],
   '/pick.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./pick.js'))],
+  ...(stimDir ? { '/world.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./world.js'))] } : {}),
   ...(audioBridge ? { '/audio.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./audio.js'))] } : {}),
+  '/voice-look.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./voice-look.js'))],
   // `lamp` and `mode` name the checklist's key: the lamp's own id and name from hello, and what this page is driving; `grants`
   // are hello's; each row says if it is `disabled` (describe). `camera`/`microphone` say the picture or the sound may show.
   ...(tryPanel ? { '/try.json': ['application/json', () => JSON.stringify({
     ...describe(mode, { grants: lamp.grants, flags: runFlags }),
     camera: lamp.grants.includes('camera') && (!real || Boolean(options.camera)),
     microphone: lamp.grants.includes('microphone') && (!real || Boolean(options.microphone)),
+    world: Boolean(stimDir),
+    addComputer: Boolean(stimDir && !real && options['door-port']),
+    // The door a program of yours pairs with (the corner's pairing hint): this virtual lamp's own, on this computer's loopback.
+    doorPort: stimDir && !real && options['door-port'] ? Number(options['door-port']) : null,
+    // The room's screen wall shows the LAMP's camera (/camera.jpg: with --real --camera, the real lamp's own, a few pictures a second, and the camera's
+    // window stays open for the LAN page) or the body's screen file (--screen-sock, from memory) only when the twin was started with --screen-camera.
+    standIn: Boolean(options['stand-in']),
+    screenCamera: Boolean(options['screen-camera']) && (lamp.grants.includes('camera') || Boolean(options['screen-sock'])),
     lamp: { id: String(lamp.info?.id ?? 'lamp'), name: String(lamp.info?.name ?? '') }, mode, grants: [...lamp.grants], host: realHost,
   })] } : {}),
+  ...(tryPanel ? { '/corner.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./corner.js'))] } : {}),
   ...(tryPanel ? { '/panel.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./panel.js'))] } : {}),
   ...(tryPanel ? { '/checklist.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./checklist.js'))] } : {}),
 };
@@ -404,6 +449,14 @@ if (lanChoice?.error && options['lan-address'] !== undefined) {
 }
 const lanIp = lanChoice?.address;
 const lanHost = lanIp ? `${lanIp}:${port}` : undefined;
+// --publish-on IP (a container's own address, with --no-key): the page is also served there, because Docker's `-p 127.0.0.1:N:N` reaches the container on that
+// address, not on its loopback. The Host and Origin checks stay the loopback ones (`localhost:N`, `127.0.0.1:N`: what the host's browser sends), so
+// the page is still this computer's only, and the key is still dropped only for it.
+const publishOn = options['publish-on'];
+if (publishOn !== undefined && (!keyless || lan)) {
+  console.error('--publish-on goes with --no-key (a container), not with --lan');
+  process.exit(2);
+}
 let cameraAskedAt = 0;
 // A page that works for seconds between two requests (it parses a 22 MB lamp model, slowly on a loaded computer) reuses its
 // connection; Node closes an idle one after 5 s (6 s on Node 24), and a request that races that close is aborted in the browser
@@ -411,8 +464,14 @@ let cameraAskedAt = 0;
 // open for two minutes instead (the headers timeout above it, as Node asks).
 const IDLE_MS = 120_000;
 const server = createServer((request, response) => {
-  if (lan && !hostOk(request.headers.host, port, lanHost)) {
+  if ((lan || keyless) && !hostOk(request.headers.host, port, lanHost)) {
     response.writeHead(403).end('not the address the twin printed\n');
+    return;
+  }
+  // (a browser says where a request comes from: another website's image, script or fetch is `cross-site` and not a page being opened)
+  const crossSite = request.headers['sec-fetch-site'] === 'cross-site' && request.headers['sec-fetch-dest'] !== 'document';
+  if (keyless && ((request.headers.origin !== undefined && !originOk(request.headers.origin, port, lanHost)) || crossSite)) {
+    response.writeHead(403).end('not the page\'s own origin\n');
     return;
   }
   // The target parsed once, here: one that is not a URL is a bad request (never a throw), before anything else.
@@ -426,7 +485,7 @@ const server = createServer((request, response) => {
     response.writeHead(200, { 'content-type': vendored[pathname], 'cache-control': 'public, max-age=3600' }).end(readFileSync(here(`.${pathname}`)));
     return;
   }
-  if (!tokenOk(request.url, token)) {
+  if (!keyless && !tokenOk(request.url, token)) {
     response.writeHead(403).end('the twin needs the URL it printed, with its token\n');
     return;
   }
@@ -441,7 +500,10 @@ const server = createServer((request, response) => {
       response.writeHead(403, { 'x-reason': encodeURIComponent('the camera is shown only while a page has it on') }).end();
       return;
     }
-    snapshot().then(
+    // --screen-sock PATH (the MuJoCo body's --screen-camera): the wall's picture is the newest one the body hands over in memory ([4-byte length][JPEG] on that
+    // socket), not the lamp's own camera. Nothing is written to disk.
+    const picture = options['screen-sock'] ? screenPicture(options['screen-sock']) : snapshot();
+    picture.then(
       (jpeg) => response.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'no-store' }).end(jpeg),
       (why) => response.writeHead(503, { 'content-type': 'text/plain', 'x-reason': encodeURIComponent(String(why.message ?? why)) }).end(),
     );
@@ -464,12 +526,45 @@ server.on('clientError', dropBadClient);
 const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
 server.on('upgrade', (request, socket, head) => {
   const path = parseUrl(request.url)?.pathname;
-  if (path !== '/live' || !tokenOk(request.url, token) || !originOk(request.headers.origin, port, lanHost) || (lan && !hostOk(request.headers.host, port, lanHost))) {
+  if ((path !== '/live' && !((path === '/world.ws' || path === '/screen.ws') && stimDir)) || (!keyless && !tokenOk(request.url, token)) || !originOk(request.headers.origin, port, lanHost) || ((lan || keyless) && !hostOk(request.headers.host, port, lanHost))) {
     socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+    return;
+  }
+  if (path === '/screen.ws') {
+    // The wall camera from the page's own browser camera: pictures go on to the body, one sender at a time (a new one takes over), nothing is kept.
+    screenWss.handleUpgrade(request, socket, head, (page) => {
+      for (const old of screenSenders) old.close();
+      screenSenders.add(page);
+      page.on('error', () => page.terminate());
+      // Stopping, a closed tab or a lost socket all say "screen off" to the body, so its last picture goes at once; a sender that was taken over says nothing.
+      page.on('close', () => { screenSenders.delete(page); if (screenSenders.size === 0) screenFeed?.clear(); });
+      page.on('message', (data, isBinary) => {
+        if (isBinary && Buffer.isBuffer(data)) screenFeed?.send(data);
+        else if (String(data) === 'off') screenFeed?.clear();
+      });
+    });
+    return;
+  }
+  if (path === '/world.ws') {
+    // The room from a MuJoCo body: frames only go out, nothing the page says is read. The newest one is sent at once.
+    worldWss.handleUpgrade(request, socket, head, (page) => {
+      worldPages.add(page);
+      page.on('error', () => page.terminate());
+      page.on('close', () => worldPages.delete(page));
+      page.on('message', () => {});
+      const newest = worldBridge?.newest();
+      if (newest) page.send(newest);
+    });
     return;
   }
   wss.handleUpgrade(request, socket, head, (page) => wss.emit('connection', page, request));
 });
+const worldWss = new WebSocketServer({ noServer: true, maxPayload: 1024 });
+const screenWss = new WebSocketServer({ noServer: true, maxPayload: 300 * 1024 });
+const screenSenders = new Set();
+const screenFeed = stimDir ? createScreenFeed({ path: `${stimDir}/screen-feed.sock` }) : null;
+const worldPages = new Set();
+const worldBridge = stimDir ? createWorldBridge({ path: `${stimDir}/world-stream.sock`, send: (line) => { for (const page of worldPages) if (page.readyState === 1) page.send(line); } }) : null;
 wss.on('connection', (page) => {
   pages.add(page);
   readLimits();
@@ -489,6 +584,7 @@ wss.on('connection', (page) => {
     }
     if (audioBridge ? audioBridge.onJson(page, message) : message?.type === 'page_audio' && page.send(JSON.stringify({ type: 'page_audio', on: false, why: 'this page was not started with --page-audio' }))) return;
     // On a real lamp the sliders move the real body only after the page said yes to "this moves the real lamp", and with the grant.
+    if (message.type === 'add_computer') addComputer(page);
     if (message.type === 'moves_ok' && real) page.movesOk = true;
     // The page's choice among the loaded reach maps (which masses the limits are judged with): for every page, the next state carries it.
     if (message.type === 'reach_map' && reachMaps) {
@@ -543,7 +639,16 @@ if (real) {
 server.keepAliveTimeout = IDLE_MS;
 server.headersTimeout = IDLE_MS + 5000;
 server.listen(port, '127.0.0.1', () => {
-  console.log(`the twin: http://localhost:${port}/?t=${token}`);
+  console.log(`the twin: http://localhost:${port}/${keyless ? '' : `?t=${token}`}`);
+  if (publishOn) {
+    const published = createServer();
+    published.keepAliveTimeout = IDLE_MS;
+    published.headersTimeout = IDLE_MS + 5000;
+    published.on('clientError', dropBadClient);
+    published.on('request', (...handed) => server.emit('request', ...handed));
+    published.on('upgrade', (...handed) => server.emit('upgrade', ...handed));
+    published.listen(port, publishOn);
+  }
   if (lan && !lanIp) console.log('no network address found: the twin is served on this computer only (127.0.0.1)');
   if (!lanIp) return;
   const network = createServer();
@@ -568,14 +673,21 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
   });
 }
 
-function parse(args) {
-  const out = {};
-  for (let i = 0; i < args.length; i++) {
-    const key = args[i].replace(/^--/, '');
-    if (['fake', 'lan', 'real', 'camera', 'microphone'].includes(key)) out[key] = true;
-    else out[key] = args[++i];
-  }
-  return out;
+// The newest picture from the MuJoCo body's screen-out socket: one connection, [4-byte big-endian length][JPEG]; length 0 is none yet.
+function screenPicture(path) {
+  return new Promise((resolve, reject) => {
+    const socket = createConnection(path);
+    const chunks = [];
+    socket.setTimeout(2_000, () => { socket.destroy(); reject(new Error('the body did not hand over a picture')); });
+    socket.on('data', (chunk) => chunks.push(chunk));
+    socket.on('error', reject);
+    socket.on('close', () => {
+      const all = Buffer.concat(chunks);
+      const length = all.length >= 4 ? all.readUInt32BE(0) : 0;
+      if (length === 0 || all.length < 4 + length) reject(new Error('no picture yet'));
+      else resolve(all.subarray(4, 4 + length));
+    });
+  });
 }
 
 // A fake lamp with every grant, paired in a keyring of its own, and a body

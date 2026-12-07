@@ -10,12 +10,12 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import lamp  # noqa: E402
-from lamp.testing import lamp_bridge  # noqa: E402
+from lamp.testing import FakeRing, lamp_bridge  # noqa: E402
 
 from compare import compare, normal, shape  # noqa: E402
 from programs import DEV, PROGRAMS  # noqa: E402
 from relay import Relay  # noqa: E402
-from run import hide_words, source  # noqa: E402
+from run import hide_words, own_light, put_back, source  # noqa: E402
 from scenarios import SCENARIOS  # noqa: E402
 
 
@@ -67,6 +67,15 @@ def test_a_replayed_sense_is_kept_and_never_reaches_the_lamps_bus(bridge):
     assert [topic for topic, _ in bridge.published] == ["guide/after"]
 
 
+@pytest.mark.parametrize("before", [{"on": True, "colour": "blue", "level": 4},
+                                    {"on": False, "colour": "orange", "level": 1}])
+def test_the_lamps_whole_light_is_put_back(bridge, before):
+    FakeRing(bridge)
+    address = f"127.0.0.1:{bridge.port}"
+    put_back(address, before)
+    assert {k: own_light(address)[k] for k in before} == before
+
+
 def recording(**change):
     base = {"exit": 0, "actions": [{"t": 0.0, "kind": "call", "name": "body/mood", "payload": {"pitch": 3}},
                                    {"t": 2.0, "kind": "call", "name": "voice/say", "payload": {"text": "Hello"}}],
@@ -94,11 +103,13 @@ def test_models_words_are_their_shape_and_heard_words_are_not_kept():
     actions = [{"payload": {"text": "A made line."}}, {"payload": {"echo": ["what was said"]}}]
     assert hide_words(actions, {"A made line."}, {"what was said"}) == [
         {"payload": {"text": shape("A made line.")}}, {"payload": {"echo": ["<heard>"]}}]
+    assert hide_words("You said what was said.", set(), {"what was said"}) == "<heard>"
 
 
 def test_a_runs_own_ids_are_dropped():
     assert normal({"id": 7, "topic": "a/run_e72e1239", "claim": {"until_us": 5, "source": "x"}}) == {
         "topic": "a/run_#", "claim": {"source": "x"}}
+    assert normal(["skill:hello-nod#0a1b2c-3", "It is 19:25."]) == ["skill:hello-nod##", "It is HH:MM."]
 
 
 def test_a_cli_page_is_its_lm_lines_without_finding_a_lamp_or_opening_a_browser():

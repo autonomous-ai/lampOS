@@ -261,3 +261,43 @@ test('stop and a lost link cancel the voice\'s scheduled blocks, mute keeps them
     else assert.ok(made.players.every((p) => !p.stopped), 'mute deliberately keeps the speaker');
   }
 });
+
+test('a link that drops under a listening page brings the microphone back when it returns, and a person\'s stop or mute does not', async () => {
+  const { made, audio } = browser();
+  await audio.start();
+  audio.lost(); // the page's websocket closed
+  assert.equal(audio.state(), 'off');
+  assert.equal(audio.reconnecting(), true, 'it says it is waiting for the link');
+  assert.ok(made.tracks.every((t) => !t.live));
+  await audio.opened(); // the websocket is open again
+  assert.equal(audio.state(), 'listening');
+  assert.equal(audio.reconnecting(), false);
+  assert.equal(made.tracks.filter((t) => t.live).length, 1);
+  assert.equal(made.json.filter((m) => m.on === true).length, 2, 'the lamp is told again');
+  // The person stopped it: a link that drops and returns leaves it off.
+  audio.stop();
+  audio.lost();
+  await audio.opened();
+  assert.equal(audio.state(), 'off');
+  assert.equal(audio.reconnecting(), false);
+  // The person muted it: the same.
+  await audio.start();
+  audio.mute();
+  audio.lost();
+  await audio.opened();
+  assert.equal(audio.state(), 'off', 'a muted page that lost its link stays off, and its microphone is not started');
+  assert.ok(made.tracks.every((t) => !t.live));
+});
+
+test('no microphone message the page sends is near the twin\'s 16 KiB frame cap, at any rate or batch size', async () => {
+  const CAP = 16 * 1024; // server.js: the /live websocket's maxPayload closes a page that sends more
+  for (const rate of [8000, 16000, 22050, 44100, 48000, 96000]) {
+    const down = resampler(rate);
+    const out = messages();
+    // One enormous batch (a page that stalled and then delivered a second of its sound at once), and ordinary 128-sample quanta.
+    const sent = [...out.push(down.push(new Float32Array(rate * 5))), ...Array.from({ length: 400 }, () => out.push(down.push(new Float32Array(128)))).flat()];
+    assert.ok(sent.length > 0, `${rate} Hz sent something`);
+    const biggest = Math.max(...sent.map((m) => m.byteLength));
+    assert.ok(biggest <= SEND_SAMPLES * 2 && biggest < CAP / 4, `${rate} Hz: the biggest message is ${biggest} bytes`);
+  }
+});

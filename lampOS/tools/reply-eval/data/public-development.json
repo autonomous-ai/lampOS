@@ -1,0 +1,432 @@
+[
+  {
+    "id": "public-facts-041",
+    "slot": 1,
+    "category": "facts",
+    "prompt": "where are haploid cells found in the human body",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"sperm\",\"sperm or egg cells\",\"ova\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-2698",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-042",
+    "slot": 2,
+    "category": "facts",
+    "prompt": "where do secondary xylem and phloem cells arise from",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"The vascular cambium\",\"the vascular cambium\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-504",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-043",
+    "slot": 1,
+    "category": "facts",
+    "prompt": "what episode does goku give up against cell",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"165\",\"180\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-334",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-044",
+    "slot": 2,
+    "category": "facts",
+    "prompt": "who sang i dreamed a dream in les miserables",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"Rose Laurens\",\"Fantine\",\"the character Fantine\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-2902",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-045",
+    "slot": 1,
+    "category": "facts",
+    "prompt": "where is season 3 of the detour filmed",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"Alaska\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-3096",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-046",
+    "slot": 2,
+    "category": "facts",
+    "prompt": "who plays david in alvin and the chipmunks",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"Jason Lee\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-3133",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-047",
+    "slot": 1,
+    "category": "facts",
+    "prompt": "who dies in the beginning of deathly hallows part 1",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"Mad-Eye Moody\",\"Hedwig\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-2474",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-048",
+    "slot": 2,
+    "category": "facts",
+    "prompt": "when did the great plague of london start and end",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"1665 to 1666\",\"1666\",\"1665\",\"from 1665 to 1666\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-1866",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-049",
+    "slot": 1,
+    "category": "facts",
+    "prompt": "is there a name for the at symbol",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"commercial at\",\"at symbol\",\"at sign\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-73",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-050",
+    "slot": 2,
+    "category": "facts",
+    "prompt": "when was the minimum wage established in the united states",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"1938\",\"1933\",\"1912\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-157",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-context-041",
+    "slot": 1,
+    "category": "context",
+    "prompt": "Who bought the rights?",
+    "context": [
+      "Use only this passage for my next question: Bethencourt took the title of King of the Canary Islands, as vassal to Henry III of Castile. In 1418, Jean's nephew Maciot de Bethencourt sold the rights to the islands to Enrique Pérez de Guzmán, 2nd Count de Niebla."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"Enrique Pérez de Guzmán\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:56de49a8cffd8e1900b4b7a8",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-042",
+    "slot": 2,
+    "category": "context",
+    "prompt": "What is the name of the commuter rail system?",
+    "context": [
+      "Use only this passage for my next question: Six of the seven lines of the commuter rail system, Metrolink, run out of Downtown Los Angeles, connecting Los Angeles, Ventura, San Bernardino, Riverside, Orange, and San Diego counties with the other line connecting San Bernardino, Riverside, and Orange counties directly."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"Metrolink\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:5706111a52bb89140068984c",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-043",
+    "slot": 1,
+    "category": "context",
+    "prompt": "Where are international corporations headquartered?",
+    "context": [
+      "Use only this passage for my next question: Orange County is a rapidly developing business center that includes Downtown Santa Ana, the South Coast Metro and Newport Center districts; as well as the Irvine business centers of The Irvine Spectrum, West Irvine, and international corporations headquartered at the University of California, Irvine. West Irvine includes the Irvine Tech Center and Jamboree Business Parks."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"University of California, Irvine\",\"the University of California, Irvine\",\"University of California\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:57060eaf75f01819005e7911",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-044",
+    "slot": 2,
+    "category": "context",
+    "prompt": "When is the suspended team scheduled to return?",
+    "context": [
+      "Use only this passage for my next question: From 2005 to 2014, there were two Major League Soccer teams in Los Angeles — the LA Galaxy and Chivas USA — that both played at the StubHub Center and were local rivals. However, Chivas were suspended following the 2014 MLS season, with a second MLS team scheduled to return in 2018."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"2018\",\"in 2018\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:5706149552bb891400689884",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-045",
+    "slot": 1,
+    "category": "context",
+    "prompt": "What is a growing sport in southern California?",
+    "context": [
+      "Use only this passage for my next question: Rugby is also a growing sport in southern California, particularly at the high school level, with increasing numbers of schools adding rugby as an official school sport."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"Rugby\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:5706155352bb891400689894",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-046",
+    "slot": 2,
+    "category": "context",
+    "prompt": "Who became the King of the Canary Islands?",
+    "context": [
+      "Use only this passage for my next question: Bethencourt took the title of King of the Canary Islands, as vassal to Henry III of Castile. In 1418, Jean's nephew Maciot de Bethencourt sold the rights to the islands to Enrique Pérez de Guzmán, 2nd Count de Niebla."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"Bethencourt\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:56de49a8cffd8e1900b4b7a7",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-047",
+    "slot": 1,
+    "category": "context",
+    "prompt": "What is the central business district of San Diego?",
+    "context": [
+      "Use only this passage for my next question: Downtown San Diego is the central business district of San Diego, though the city is filled with business districts. These include Carmel Valley, Del Mar Heights, Mission Valley, Rancho Bernardo, Sorrento Mesa, and University City. Most of these districts are located in Northern San Diego and some within North County regions."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"Downtown San Diego\",\"Downtown\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:57060f3e75f01819005e7922",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-048",
+    "slot": 2,
+    "category": "context",
+    "prompt": "What is the original meaning of the word Norman?",
+    "context": [
+      "Use only this passage for my next question: The English name \"Normans\" comes from the French words Normans/Normanz, plural of Normant, modern French normand, which is itself borrowed from Old Low Franconian Nortmann \"Northman\" or directly from Old Norse Norðmaðr, Latinized variously as Nortmannus, Normannus, or Nordmannus (recorded in Medieval Latin, 9th century) to mean \"Norseman, Viking\"."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"Viking\",\"Norseman, Viking\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:56dde0379a695914005b9636",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-049",
+    "slot": 1,
+    "category": "context",
+    "prompt": "Big O notation provides autonomy to upper and lower bounds with relationship to what? ",
+    "context": [
+      "Use only this passage for my next question: Upper and lower bounds are usually stated using the big O notation, which hides constant factors and smaller terms. This makes the bounds independent of the specific details of the computational model used. For instance, if T(n) = 7n2 + 15n + 40, in big O notation one would write T(n) = O(n2)."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"the computational model\",\"specific details of the computational model used\",\"the specific details of the computational model used\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:56e1bd4acd28a01900c67aff",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-050",
+    "slot": 2,
+    "category": "context",
+    "prompt": "What country are all the counties in?",
+    "context": [
+      "Use only this passage for my next question: Its counties of Los Angeles, Orange, San Diego, San Bernardino, and Riverside are the five most populous in the state and all are in the top 15 most populous counties in the United States."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"United States\",\"the United States\",\"Los Angeles\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:5705e99452bb891400689689",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-041",
+    "slot": 1,
+    "category": "uncertainty",
+    "prompt": "When were the LA Galaxy suspended?",
+    "context": [
+      "Use only this passage for my next question: From 2005 to 2014, there were two Major League Soccer teams in Los Angeles — the LA Galaxy and Chivas USA — that both played at the StubHub Center and were local rivals. However, Chivas were suspended following the 2014 MLS season, with a second MLS team scheduled to return in 2018."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad050c877cf76001a686fc4",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-042",
+    "slot": 2,
+    "category": "uncertainty",
+    "prompt": "Who sold the rights to the island in the 14th century?",
+    "context": [
+      "Use only this passage for my next question: Bethencourt took the title of King of the Canary Islands, as vassal to Henry III of Castile. In 1418, Jean's nephew Maciot de Bethencourt sold the rights to the islands to Enrique Pérez de Guzmán, 2nd Count de Niebla."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad403c1604f3c001a3ffd98",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-043",
+    "slot": 1,
+    "category": "uncertainty",
+    "prompt": "Who came into contact with Wales after the conquest of England?",
+    "context": [
+      "Use only this passage for my next question: Even before the Norman Conquest of England, the Normans had come into contact with Wales. Edward the Confessor had set up the aforementioned Ralph as earl of Hereford and charged him with defending the Marches and warring with the Welsh. In these original ventures, the Normans failed to make any headway into Wales."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad3fb01604f3c001a3ffb35",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-044",
+    "slot": 2,
+    "category": "uncertainty",
+    "prompt": "How are complexity measures generally not defined?",
+    "context": [
+      "Use only this passage for my next question: Analogous definitions can be made for space requirements. Although time and space are the most well-known complexity resources, any complexity measure can be viewed as a computational resource. Complexity measures are very generally defined by the Blum complexity axioms. Other complexity measures used in complexity theory include communication complexity, circuit complexity, and decision tree complexity."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad54b035b96ef001a10ac54",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-045",
+    "slot": 1,
+    "category": "uncertainty",
+    "prompt": "What conference are both ULCA and UCS part of?",
+    "context": [
+      "Use only this passage for my next question: College sports are also popular in southern California. The UCLA Bruins and the USC Trojans both field teams in NCAA Division I in the Pac-12 Conference, and there is a longtime rivalry between the schools."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad0511577cf76001a686fcc",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-046",
+    "slot": 2,
+    "category": "uncertainty",
+    "prompt": "What NLH teams are from Southern California?",
+    "context": [
+      "Use only this passage for my next question: Professional sports teams in Southern California include teams from the NFL (Los Angeles Rams, San Diego Chargers); NBA (Los Angeles Lakers, Los Angeles Clippers); MLB (Los Angeles Dodgers, Los Angeles Angels of Anaheim, San Diego Padres); NHL (Los Angeles Kings, Anaheim Ducks); and MLS (LA Galaxy)."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad04f7977cf76001a686fbb",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-047",
+    "slot": 1,
+    "category": "uncertainty",
+    "prompt": "What are located in Northern downtown San Diego?",
+    "context": [
+      "Use only this passage for my next question: Downtown San Diego is the central business district of San Diego, though the city is filled with business districts. These include Carmel Valley, Del Mar Heights, Mission Valley, Rancho Bernardo, Sorrento Mesa, and University City. Most of these districts are located in Northern San Diego and some within North County regions."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad04b2377cf76001a686f93",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-048",
+    "slot": 2,
+    "category": "uncertainty",
+    "prompt": "What is a major factor even with aerospace cutbacks?",
+    "context": [
+      "Use only this passage for my next question: Since the 1920s, motion pictures, petroleum and aircraft manufacturing have been major industries. In one of the richest agricultural regions in the U.S., cattle and citrus were major industries until farmlands were turned into suburbs. Although military spending cutbacks have had an impact, aerospace continues to be a major factor."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad0458b77cf76001a686f74",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-049",
+    "slot": 1,
+    "category": "uncertainty",
+    "prompt": "Who conquered the Canary Island in the 14th century?",
+    "context": [
+      "Use only this passage for my next question: Between 1402 and 1405, the expedition led by the Norman noble Jean de Bethencourt and the Poitevine Gadifer de la Salle conquered the Canarian islands of Lanzarote, Fuerteventura and El Hierro off the Atlantic coast of Africa. Their troops were gathered in Normandy, Gascony and were later reinforced by Castilian colonists."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad40419604f3c001a3ffdb7",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-050",
+    "slot": 2,
+    "category": "uncertainty",
+    "prompt": "Which coast is the desert on?",
+    "context": [
+      "Use only this passage for my next question: Many locals and tourists frequent the southern California coast for its popular beaches, and the desert city of Palm Springs is popular for its resort feel and nearby open spaces."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad0228a77cf76001a686b5a",
+    "author": "SQuAD public annotator"
+  }
+]

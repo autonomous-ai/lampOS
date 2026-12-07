@@ -1,0 +1,50 @@
+{
+  "approved_baseline_sequences": [
+    18217,
+    18263
+  ],
+  "artifact_note": "Full sound payloads and hashes checked; audibility and hardware behavior require operator review.",
+  "corpus_sha256": "aba9bab23fdeb90a5943ab5788591263f6293757cd5016191b9290a2690fd56e",
+  "dependencies": {
+    "cffi": "2.1.1",
+    "python": "3.12.10",
+    "sounddevice": "0.5.6"
+  },
+  "files": {
+    "admission/GATE_VERDICTS.md": "cc426118411ef62fba647a2f50ace575f57accd5a695de844806bf714995ebbe",
+    "admission/gate_verdicts.py": "b4e734078d8cbb084e0596f5119b4edc33201cb896eee2755d3d9497aab746b4",
+    "admission/test_gate_verdicts.py": "2aeef5b254b6b0cbd09bcdcd0ffa06be31eaeefd20c8b7ad972fa83c7ec377c2",
+    "admission/wake_score.py": "2cf8b6bec90bcb318d86b8996711b5257ef5a464fac0de9354ee6e9f6600a2c1",
+    "answer_capture.py": "9677c9c452de90d699c0c4be1c2864a2eb7638736074749827b5d40f037c9b1b",
+    "asset-duration.json": "6a0ea38d4a9f19d1ab5d5835abf3690344de2f6d142cca6f9212a909cddb2a75",
+    "assets/assets.json": "cb75e9d892ce2489cca1db891610c92041e8b5ad808d1b2f2fb8106f8a40522d",
+    "bounded_run.py": "1d0f06a2d6678e8716e963027e0f1feef17c27cc84f96e034f5bc7af4a1a1419",
+    "capture.py": "1745f925c7069ca9f281cdf30573165e40896e5b10143487fb6584c5ff7f374d",
+    "release-provenance/lampos-manifest.json": "7f1b2b2558ac86f107e509526d69fad193c49506b8ad313a632c0cfce110d522",
+    "release-provenance/manifest.json": "444adc5d44e6aae646487e58eb416539fdb3b051c80dff4a4ef54de4657e8807",
+    "review_probes.py": "b52b69c331f3e8c6dc43c38863b8d0e7a211696fd6ea4b9fe5d5410e8fd92577",
+    "rig.template.json": "0b6abab98ea789bc2d16caf4fc8330cf32dc88c6fb0b62e9855393faac055d82",
+    "run_baseline.py": "177cab45c854dac7b8d091659bf018a63329fcc63b283ba4f4a50d6c34a597f5",
+    "score.py": "069afebcceae3c63a60d5ac23fbcc25b99086cd908a7be0a0241e840eeb400eb",
+    "test_bounded_run.py": "4a1d7edb9d5c4a451e5501cba27accd09aaeab36f64128b679544d1e95717671",
+    "test_capture.py": "1599377d16b19d4b3e0b9ee1efb0b6b9b59fb67104b11b36ec95d9a392a7ba80",
+    "test_run_baseline.py": "fc147670b20a33378fd2ffada9d2b572410c44e7f21cf788ac93ba6c41ac084a",
+    "test_score.py": "5dbabd549d0bf3a81549d706bc9ba605d78555c3b0db4ff63bcd53c13a3d2a6a",
+    "watchdog_regressions.py": "c4db599c1740232c82c71128b07577a892183df247f1f232c9eeaef683f4d78a"
+  },
+  "preferred_baseline_sequence": 18263,
+  "qualification": "local_measurement_kit_not_runtime_or_device_approval",
+  "schema": "kr4-kit-lock/1",
+  "validation": {
+    "audio_clip_structure_and_hashes": 162,
+    "device_capture_playback_latency": "not_run",
+    "eperm_retry_verified_not_inferred": "passed",
+    "local_tests": 76,
+    "named_release_assets_and_payload_equality": "passed",
+    "native_repeated_signals_and_group_cleanup": "passed",
+    "native_tty_supervisor_probe": "passed",
+    "reviewer_regression_probes": 5,
+    "unchanged_admission_tests": 31,
+    "watchdog_regressions": 6
+  }
+}
