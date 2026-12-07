@@ -18,6 +18,7 @@ same command by a longer name).
                                                   a move in degrees from standing: a look right, then left
     lm deploy nudge.py                            run a program on the lamp (a file, or a folder)
     lm apps | logs nudge -f | start | stop | rm nudge   the programs on the lamp
+    lm app check my-app | pack my-app | submit my-app   an app for the Store (lm login first to submit)
 
 Which lamp: --lamp host[:port], or the LAMP environment variable. Plain lines by default; --json
 for scripts, failures too. Exit codes: 0 ok, 1 the call failed, 2 usage, 3 can't connect, 130 stopped
@@ -307,6 +308,9 @@ def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
     from . import skill_cli  # lm skill check|push|ls|rm, in a module of its own
 
     skill_cli.add(command, common)
+    from . import app_cli  # lm app check|pack|submit, lm login|logout: the Store, in a module of its own
+
+    app_cli.add(command, common)
     return parser
 
 
