@@ -761,7 +761,7 @@ class DateTest(unittest.IsolatedAsyncioTestCase):
         if "winter tyres" in user:
             self.assertLess(user.index("landing page launch"), user.index("winter tyres"))
         self.assertRegex(user, r"\(said on (Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d+ \w+, evening\) Talked about the landing")
-        self.assertRegex(user, r"\n\(Today is \w+day \d+ \w+ \d{4}; the time is \d\d?:\d\d [AP]M \([\w/+-]+\)\.\)$")
+        self.assertRegex(user, r"\n\(Today is \w+day \d+ \w+ \d{4}; the time is [a-z' -]+ [AP]M \([\w/+-]+\)\.\)$")
         self.assertEqual(out[-1]["info"].get("memory"), "searched")
 
     async def test_memory_search_with_a_time_reads_by_date(self):
@@ -939,6 +939,41 @@ class IdentityTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("midnight", said)
         self.assertIn("I'm here", said)
 
+    def test_the_time_is_given_in_words_to_copy(self):
+        import datetime
+        from voice_service.dates import spoken_time
+        t = lambda h, m: datetime.datetime(2026, 12, 8, h, m)
+        self.assertEqual(spoken_time(t(0, 59)), "twelve fifty-nine AM")
+        self.assertEqual(spoken_time(t(13, 5)), "one oh five PM")
+        self.assertEqual(spoken_time(t(12, 0)), "twelve o'clock PM")
+        self.assertEqual(spoken_time(t(0, 59), "vi"), "không giờ năm mươi chín phút đêm")
+        self.assertEqual(spoken_time(t(21, 15), "vi"), "hai mươi mốt giờ mười lăm phút tối")
+        self.assertEqual(spoken_time(t(7, 24), "vi"), "bảy giờ hai mươi tư phút sáng")
+        self.assertEqual(spoken_time(t(14, 0), "vi"), "mười bốn giờ chiều")
+
+    async def test_a_time_question_gets_the_time_without_add_ons(self):
+        for lang, q, reply, kept, gone in (
+                ("vi", "mấy giờ rồi?", "Bây giờ là không giờ năm mươi chín phút đêm. Bạn vẫn thức à?", "năm mươi chín",
+                 "vẫn thức"),
+                ("vi", "mấy giờ rồi?", "Một giờ kém một phút đêm, tức là mười một giờ năm mươi chín phút tối hôm qua.",
+                 "kém một phút", "tức là"),
+                ("en", "what time is it?", "It's twelve fifty-nine AM. Still up?", "fifty-nine", "Still up")):
+            srv, mem = make([reply])
+            ts = TestServer(srv.app())
+            await ts.start_server()
+            try:
+                async with aiohttp.ClientSession() as http, http.ws_connect(ts.make_url("/v1/voice")) as ws:
+                    await ws.send_str(json.dumps(dict(START, language=lang)))
+                    await ws.receive(timeout=5)
+                    await ws.send_str(json.dumps({"type": "input.text", "text": q}))
+                    out, _ = await collect(ws)
+            finally:
+                await ts.close()
+            said = " ".join(m.get("text", "") for m in out if m["type"] == "reply.text")
+            self.assertIn(kept, said)
+            self.assertNotIn(gone, said)
+            self.assertTrue(out[-1]["info"].get("addon_dropped"))
+
     def test_dates_carry_their_weekday(self):
         from voice_service import dates
         self.assertEqual(dates.day("2026-12-07"), "Mon 7 Dec")
@@ -948,6 +983,7 @@ class IdentityTest(unittest.IsolatedAsyncioTestCase):
     async def test_a_vietnamese_turn_gets_its_date_line_in_vietnamese_without_the_year(self):
         import datetime
         from zoneinfo import ZoneInfo
+        from voice_service import dates
         srv, mem = make(["Dạ."])
         ts = TestServer(srv.app())
         await ts.start_server()
@@ -962,7 +998,7 @@ class IdentityTest(unittest.IsolatedAsyncioTestCase):
         now = datetime.datetime.now(ZoneInfo("Asia/Ho_Chi_Minh"))
         user = [m for m in srv.llm.calls[0] if m["role"] == "user"][-1]["content"]
         self.assertIn(f"(Hôm nay là ", user)
-        self.assertIn(f"ngày {now.day} tháng {now.month}; bây giờ là {now.hour} giờ", user)
+        self.assertIn(f"ngày {now.day} tháng {now.month}; bây giờ là {dates.spoken_time(now, 'vi')}", user)
         self.assertNotIn(str(now.year), user)
         self.assertNotIn("December", user)
 

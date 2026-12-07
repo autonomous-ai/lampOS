@@ -108,7 +108,17 @@ def strip_markdown(text: str) -> str:
 LATE_REMARK = re.compile(
     r"\b(it'?s|it is|getting|so|pretty|quite|kind of|rather)\s+(\w+\s+)?(late|early)\b|\bmidnight\b|\bstill (up|awake)\b"
     r"|\b(head(ing)?|off|go(ing)?) to bed\b|\b(new day|technically)\b|\bthe time is\b|\b\d{1,2}:\d\d\b|\b(AM|PM)\b"
-    r"|muộn rồi|khuya|còn thức|chưa ngủ|đi ngủ|nửa đêm|giờ này", re.IGNORECASE)
+    r"|muộn rồi|khuya|còn thức|vẫn thức|chưa ngủ|đi ngủ|nửa đêm|giờ này", re.IGNORECASE)
+# A plain time question, and the remarks that ride along on its answer ("Bạn vẫn thức à?", "Still up?"): the answer is
+# the time and nothing else.
+TIME_QUESTION = re.compile(r"\bwhat time is it\b|\bwhat'?s the time\b|\bwhat is the time\b|\btime is it\b|\bmấy giờ\b",
+                           re.IGNORECASE)
+TIME_ADDON = re.compile(
+    r"\b(it'?s|it is|getting|so|pretty|quite|kind of|rather)\s+(\w+\s+)?(late|early)\b|\bstill (up|awake)\b"
+    r"|\b(head(ing)?|off|go(ing)?) to bed\b|\b(get some|need some|time for) (sleep|rest)\b|\bcan'?t sleep\b"
+    r"|\bnew day\b|\btechnically\b|\bthat (is|means)\b|\bin other words\b"
+    r"|muộn rồi|khuya|còn thức|vẫn thức|chưa ngủ|đi ngủ|ngủ ngon|ngủ sớm|nghỉ ngơi|tức là|nghĩa là|hôm qua",
+    re.IGNORECASE)
 NOT_YET = re.compile(
     r"\b(don'?t|do not|no need to)\s+(set|start|do|make|turn|call|add)\b[^.?!]{0,30}\byet\b|\bnot yet\b|\bask me first\b|\bwait (until|till) I\b"
     r"|\b(đừng|chưa)\b[^.?!]{0,30}\bvội\b|\bhỏi (mình|tôi|tớ|anh|chị|em) trước\b|\bchưa cần\b", re.IGNORECASE)
@@ -1093,19 +1103,16 @@ class Session:
                 # The day stated once, already resolved, and the 12-hour time: "00:11" was read as "eleven eleven"
                 # in Vietnamese, and just after midnight the model argued it was "still Monday night".
                 # Vietnamese sessions also get the date and time in Vietnamese ("12" of "12:26 AM" became the day).
-                ampm = f"{now.hour % 12 or 12}:{now:%M} {'AM' if now.hour < 12 else 'PM'}"
+                # The time already in words, to be copied (dates.spoken_time). Vietnamese: 24-hour with its part of the
+                # day ("12:34 AM" came out as "mười hai giờ sáng", heard as noon), and the whole line in Vietnamese
+                # with no year (the opener said "ngày hai mươi" from 2026 and "ngày mười hai" from December's 12).
                 if self.lang.code == "vi":
-                    # Vietnamese time only, 24-hour with its part of the day: "12:34 AM" came out as "mười hai giờ
-                    # sáng", heard as noon.
-                    part = ("đêm" if now.hour < 5 or now.hour >= 22 else "sáng" if now.hour < 11 else "trưa"
-                            if now.hour < 13 else "chiều" if now.hour < 18 else "tối")
-                    # The whole line in Vietnamese, no year: the opener said "ngày hai mươi" (from 2026) and "ngày
-                    # mười hai" (from December 12th's 12) on 3 of 10.
                     thu = dates.WEEKDAYS["vi"][now.weekday()]
-                    clock = (f"Hôm nay là {thu}, ngày {now.day} tháng {now.month}; bây giờ là {now.hour} giờ "
-                             f"{now.minute} phút {part}")
+                    clock = (f"Hôm nay là {thu}, ngày {now.day} tháng {now.month}; bây giờ là "
+                             f"{dates.spoken_time(now, 'vi')}")
                 else:
-                    clock = f"Today is {now:%A} {now.day} {now:%B} {now.year}; the time is {ampm} ({self.tz})"
+                    clock = (f"Today is {now:%A} {now.day} {now:%B} {now.year}; the time is "
+                             f"{dates.spoken_time(now, 'en')} ({self.tz})")
                 small = r.info.get("memory") == "small_talk"
                 user = prompt.user_message(words, facts, small, clock)
                 note = prompt.turn_note(words, small, clock)
@@ -1157,6 +1164,8 @@ class Session:
         # "Don't set it yet", "ask me first", "đừng hẹn vội": the timer tool is not offered this turn, so a told-not-yet
         # always wins (the model set it anyway on 3 of 25 first turns).
         tools = self.tools
+        if TIME_QUESTION.search(r.words or ""):
+            r.info["time_question"] = True
         if NOT_YET.search(r.words or ""):
             tools = [t for t in self.tools if t.get("function", {}).get("name") != "set_timer"]
             if len(tools) != len(self.tools):
@@ -1182,6 +1191,13 @@ class Session:
                 # "It's just past midnight. Still up?" on an "ok": a remark on the hour nobody asked about.
                 r.info["late_dropped"] = r.info.get("late_dropped", 0) + 1
                 return
+            if r.info.get("time_question") and (m := TIME_ADDON.search(c)):
+                # "Một giờ đêm rồi. Bạn vẫn thức à?" on "mấy giờ rồi?": the time is kept, the add-on is not spoken.
+                cut = max(c.rfind(p, 0, m.start()) for p in ",.;!?")
+                r.info["addon_dropped"] = r.info.get("addon_dropped", 0) + 1
+                if cut <= 0:
+                    return
+                c = c[:cut].rstrip(" ,;") + "."
             if r.info.get("not_yet") and claims_timer(c):
                 # Told not yet, the timer is not offered, so a "timer is set" line would be false: never spoken.
                 r.info["claim_dropped"] = True
@@ -1530,7 +1546,7 @@ class Session:
         info = {k: r.info[k] for k in ("speculative", "restarted", "why", "p_complete", "finalize_ms", "memory",
                                        "tools", "wait_cue", "barge_in", "empty_answer", "yields", "resumes",
                                        "cut_in_ms", "memory_ms", "prefetch_searches", "prefetch_running",
-                                       "prefetch_done_ms", "tool_markup_dropped", "no_answer_line", "capped", "not_yet", "claim_dropped", "late_dropped", "tts_error") if k in r.info}
+                                       "prefetch_done_ms", "tool_markup_dropped", "no_answer_line", "capped", "not_yet", "claim_dropped", "late_dropped", "addon_dropped", "tts_error") if k in r.info}
         await self.send("reply.end", reply_id=r.id, reason=reason, marks=r.marks, info=info)
         self.log_event({"event": "reply", "reply_id": r.id, "turn_id": r.turn_id, "kind": r.kind,
                         "reason": reason, "words": r.words[:300], "marks": r.marks, **r.info,

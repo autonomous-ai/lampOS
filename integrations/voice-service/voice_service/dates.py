@@ -122,6 +122,46 @@ def day(text: str) -> str:
     return f"{d:%a} {d.day} {d:%b}"
 
 
+EN_ONES = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
+           "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"]
+EN_TENS = {2: "twenty", 3: "thirty", 4: "forty", 5: "fifty"}
+VI_ONES = ["không", "một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín"]
+
+
+def _en(n: int) -> str:
+    if n < 20:
+        return EN_ONES[n]
+    return EN_TENS[n // 10] + (f"-{EN_ONES[n % 10]}" if n % 10 else "")
+
+
+def _vi(n: int) -> str:
+    if n < 10:
+        return VI_ONES[n]
+    tens, one = divmod(n, 10)
+    head = "mười" if tens == 1 else f"{VI_ONES[tens]} mươi"
+    if one == 0:
+        return head
+    tail = "lăm" if one == 5 else "mốt" if one == 1 and tens > 1 else "tư" if one == 4 and tens > 1 else VI_ONES[one]
+    return f"{head} {tail}"
+
+
+def vi_part(hour: int) -> str:
+    return ("đêm" if hour < 5 or hour >= 22 else "sáng" if hour < 11 else "trưa" if hour < 13 else "chiều"
+            if hour < 18 else "tối")
+
+
+def spoken_time(t: dt.datetime, lang: str = "en") -> str:
+    """The clock time in words, ready to be said as it is ("twelve fifty-nine AM", "không giờ năm mươi chín phút
+    đêm"), so the model copies the time instead of working it out: from "12:59 AM" it said "one fifty-nine", and
+    from "0 giờ 59 phút" "mười một giờ năm mươi chín phút tối hôm qua"."""
+    if lang == "vi":
+        minutes = f" {_vi(t.minute)} phút" if t.minute else ""
+        return f"{_vi(t.hour)} giờ{minutes} {vi_part(t.hour)}"
+    hour = _en(t.hour % 12 or 12)
+    minutes = " o'clock" if t.minute == 0 else f" oh {_en(t.minute)}" if t.minute < 10 else f" {_en(t.minute)}"
+    return f"{hour}{minutes} {'AM' if t.hour < 12 else 'PM'}"
+
+
 def label(ts: str, tz_name: str = "UTC") -> str:
     """A stored ISO time as the person would say it: 'Sat 6 Dec, evening'."""
     try:
