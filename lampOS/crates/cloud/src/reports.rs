@@ -137,6 +137,7 @@ pub const UNITS: &[&str] = &[
     "lamp-name.service",
     "lamp-npu.service",
     "lamp-peek.service",
+    "lamp-phonon.service",
     "lamp-play.service",
     "lamp-policy.service",
     "lamp-records.service",

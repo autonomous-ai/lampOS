@@ -152,6 +152,12 @@ pub const PRODUCT: &[(&str, &str)] = &[
         "lamp-world.service",
         include_str!("../../../deploy/product/lamp-world.service"),
     ),
+    // Phonon, the voice that runs on the lamp (docs/phonon.md): idle until a
+    // person chooses it in the app, which writes /etc/lampOS/voice/own/phonon.voice.
+    (
+        "lamp-phonon.service",
+        include_str!("../../../deploy/product/lamp-phonon.service"),
+    ),
     // What the lamp sees for its skills (#6543, docs/seen.md); off unless
     // LAMP_SEEN_ACTIVITY=on. Before the eyes, whose frame link it keeps.
     (
@@ -377,6 +383,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "lamp-name.service",
     "lamp-npu.service",
     "lamp-peek.service",
+    "lamp-phonon.service",
     "lamp-play.service",
     "lamp-policy.service",
     "lamp-records.service",

@@ -49,7 +49,7 @@ InaccessiblePaths=-/etc/lampOS -/etc/wpa_supplicant -/run/credentials
 # Each part's state. The eyes' is written %S/lampos-eyes (%S is /var/lib), as lamp-seen writes it, so no file names
 # that folder whole (the voice's nothing_but_the_reset_names_the_print).
 InaccessiblePaths=-%S/lampos-eyes -/var/lib/lampos-body -/var/lib/lampos-cloud -/var/lib/lampos-control
-InaccessiblePaths=-/var/lib/lampos-memory -/var/lib/lampos-npu -/var/lib/lampos-output-caps -/var/lib/lampos-peek
+InaccessiblePaths=-/var/lib/lampos-memory -/var/lib/lampos-npu -/var/lib/lampos-output-caps -/var/lib/lampos-peek -/var/lib/lampos-phonon
 InaccessiblePaths=-/var/lib/lampos-policy -/var/lib/lampos-schedule -/var/lib/lampos-seen -/var/lib/lampos-services
 InaccessiblePaths=-/var/lib/lampos-setup -/var/lib/lampos-skills-state -/var/lib/lampos-tasks -/var/lib/lampos-update
 InaccessiblePaths=-/var/lib/lamp-selftest -/var/lib/lampos-apps-state -/var/lib/lampos-apps-staging -/var/lib/private
@@ -59,7 +59,7 @@ InaccessiblePaths=-/var/lib/lampos-openclaw -/var/lib/lampos-hermes -/var/lib/la
 # Private runtime folders: lamp-control's and the Store apps' door, the NPU's, peek's, seen's, the linked services',
 # the voice's, waking's and the records'; the photos, attachments, the eyes' kept sitting and frame link, the camera
 # helper's door, the app's skill-making door, and the servo port's and camera's locks.
-InaccessiblePaths=-/run/lampos-control -/run/lampos-apps -/run/lampos-npu -/run/lampos-peek -/run/lampos-seen
+InaccessiblePaths=-/run/lampos-control -/run/lampos-apps -/run/lampos-npu -/run/lampos-peek -/run/lampos-phonon -/run/lampos-seen
 InaccessiblePaths=-/run/lampos-services -/run/lampos-voice -/run/lampos-waking -/run/lamp-records -/run/lampos-photos
 InaccessiblePaths=-/run/lampos-attachments -/run/lampos-eyes-kept -/run/lampos-eyes-frames -/run/lampos-eyes-camera
 InaccessiblePaths=-/run/lampos-app-make -/run/lampos-locks
