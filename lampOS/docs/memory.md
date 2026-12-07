@@ -835,6 +835,39 @@ still reaches the person's turn, marked `(said in the room)`: a guest's
 words, said aloud beside them, are told to the person's turn; never into
 their running summary, talk note or saved memory.
 
+**The lamp's own lines** (`LAMP_CONVERSATION_LAMP_LINES_TOLD=on`, #9364):
+what the lamp began itself, a skill's say (a wellbeing nudge), a reminder or
+task news, is a written turn kept as the room's, so a known person who asked
+"what did you just say?" right after a nudge was told nothing (the product
+owner, 2 Dec): the nudge came before their own first line. With this
+switch their turn is also given those lines, whenever said within the
+chat's window (12 exchanges, 600 s), each as the words said aloud only,
+never its note, marked `(said in the room)` (`thread::RoomTold::lamps`): a
+note says more than was said and may be another person's, task news the
+agent's answer, a reminder its text (the fifth reader's HOLD on #9392). A
+reminder's note is told in full to its creator's turn alone, when
+`LAMP_SERVICE_RECORDS_REMINDERS` followed who set it
+(`reminder_rows::creator`); every other line is tied to no one and told as
+its words only, inside the person's own conversation too. A reminder said and an
+agent's answer said as an add-on's quoted line are kept as the lamp's own
+lines too, their words their note; off, a quoted line is kept for no turn,
+as before (#2675). They were said aloud to whoever was there. Nothing else changes: another person's own lines are
+never told, the room's spoken talk outside their conversation stays as
+above, and the scopes' running summaries and talk notes stay their own.
+
+**With `LAMP_LAMP_LINES_OWNER` too** (#9373, "The lamp's own lines" below):
+a line it admits in the owner's scope is not the room's, so it is the
+owner's own exchange, told back to the owner's turn once, as their own
+(note and words), and to no other person's turn. `worker::keep_written`
+keeps each note under the one scope its answer has (`lamp_line`, from
+`lamp_lines_owner::of`), so neither switch drops the other's note. A
+reminder another known person set is never the owner's (#9373): it stays
+the room's line above, its words told to the owner and its note to its
+creator alone. One in the owner's scope keeps its note only when the owner
+set it (`reminder_rows::creator`), not for an unknown creator. An agent's
+quoted answer is never the owner's, so it stays the room's line above. Test:
+`worker::tests::both_switches_keep_the_lamps_lines_in_the_owners_scope_and_tell_them_back`.
+
 **Only faces at the desk are other faces** (`LAMP_FACES_AT_DESK_ONLY=on`,
 on in the product, [eyes.md](eyes.md), "Who counts as someone at the
 lamp"): for the one face in view, no other face and alone in view below,
@@ -5956,7 +5989,8 @@ connected services, and it holds no one through a gap. One rule
 turn's scope (`Engine::memory_scope`, a written turn and a reminder) and the
 thread's note of a written turn (`worker::keep_written`), so the note goes
 with its answer. A reminder is still kept out of the journal; its exchange
-is the owner's in the thread. Telling it to the owner's next turn is #9364's.
+is the owner's in the thread. Telling it to the owner's next turn is #9364's
+("The lamp's own lines" above, with both switches).
 
 Not covered: the Live route (`LAMP_VOICE_ROUTE=gemini`) keeps admitting
 written turns and reminders as the room's, and a skill's look walk that
