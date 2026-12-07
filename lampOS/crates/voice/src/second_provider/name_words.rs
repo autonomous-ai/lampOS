@@ -141,6 +141,31 @@ pub fn began_with(heard: &str) -> Began {
     }
 }
 
+/// What the newest line's own words began with, as the speech to text wrote
+/// them, and its request: noted before anything is put in their place.
+static RAW: std::sync::Mutex<Option<(u64, Began)>> = std::sync::Mutex::new(None);
+
+/// Notes what `heard` began with for `request`: its own words as the speech
+/// to text wrote them, before a first word is made the name on a near
+/// hearing (`LAMP_NAME_NEAR`), before the name is put in for a line with no
+/// words, and before an earlier line's words are put before them. The count
+/// is of the words alone: a word mended by lamp-name's hearing is no second
+/// sign beside that hearing (Reviewer 1 on #9714).
+pub fn raw(request: u64, heard: &str) {
+    if let Ok(mut raw) = RAW.lock() {
+        *raw = Some((request, began_with(heard)));
+    }
+}
+
+/// What `request`'s own words began with ([`raw`]), if they were noted.
+pub fn raw_began(request: u64) -> Option<Began> {
+    RAW.lock()
+        .ok()
+        .and_then(|raw| *raw)
+        .filter(|(of, _)| *of == request)
+        .map(|(_, began)| began)
+}
+
 /// The hearing at a line's start: lamp-name's own (`name/heard`, `named`, its
 /// score) if it counted for the line's start, else its best near hearing
 /// there (`name/near`, `near`). None when it heard neither.

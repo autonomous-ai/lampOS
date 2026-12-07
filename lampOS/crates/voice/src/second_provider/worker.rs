@@ -9525,6 +9525,10 @@ pub(crate) struct Heeding {
     /// line the one rule judges with a hearing at its start is one journal
     /// line of counts ([`crate::second_provider::name_words`]).
     name_words_shadow: bool,
+    /// In a test, lamp-name's near hearing at the next line's start, there
+    /// being no bus to read `name/near` from.
+    #[cfg(test)]
+    pub(crate) name_words_near: Option<f32>,
     /// The last line the words shadow counted: its request, the hearing,
     /// what the words began with and whether it was answered.
     name_words_last: Option<(
@@ -11036,6 +11040,8 @@ impl Heeding {
             heard_call_takes_next: false,
             name_words_shadow: false,
             name_words_last: None,
+            #[cfg(test)]
+            name_words_near: None,
             heard_calls: HeardCalls::default(),
             heard_call_for: None,
             policy_ask: None,
@@ -14979,7 +14985,10 @@ impl Heeding {
         // `LAMP_NAME_WORDS_SHADOW`: lamp-name's best near hearing at the
         // line's start, read before the rule; only with the switch.
         let shadow_near = if self.name_words_shadow && self.simple_call {
-            self.near_name_within(seen.began_us, crate::attention::HEY_AT_THE_START_US)
+            let near = self.near_name_within(seen.began_us, crate::attention::HEY_AT_THE_START_US);
+            #[cfg(test)]
+            let near = near.or(self.name_words_near.take());
+            near
         } else {
             None
         };
@@ -15236,7 +15245,10 @@ impl Heeding {
                     shadow_near,
                 )
             {
-                let began = crate::second_provider::name_words::began_with(&seen.heard);
+                // The line's own words as written, not the rule's, which may
+                // hold a name mended by this very hearing (`LAMP_NAME_NEAR`).
+                let began = crate::second_provider::name_words::raw_began(request)
+                    .unwrap_or_else(|| crate::second_provider::name_words::began_with(&seen.heard));
                 let answered = matches!(own, crate::attention::Verdict::Play(_));
                 eprintln!(
                     "{}",
