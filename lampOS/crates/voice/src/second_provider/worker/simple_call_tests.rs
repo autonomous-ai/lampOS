@@ -492,6 +492,80 @@ fn simple_call_a_head_tap_from_the_bus_calls_the_line_after_it() {
     std::fs::remove_dir_all(root).unwrap();
 }
 
+/// #9641 (the lead): a short press of the primary button is a tap. A line
+/// begun 1 s after it is let in with no "Hey Lamp"; one begun 3 s after it
+/// is held; a line 1 s after a 2.5 s hold (the mute) is held too.
+#[test]
+fn simple_call_a_button_press_from_the_bus_calls_the_line_after_it() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    use lamp_msgs::TouchEvent;
+    let root = std::path::PathBuf::from(format!("/tmp/lvb-second-button-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let bus = lamp_bus::Bus::new(&root).unwrap();
+    let mut soon = heeding(true, None);
+    soon.hearing_taps(&root);
+    let mut late = heeding(true, None);
+    late.hearing_taps(&root);
+    let mut says = bus
+        .publisher_declared(TouchEvent::TOPIC, &TouchEvent::declaration(), "controls")
+        .unwrap();
+    let now = lamp_ipc::monotonic_us();
+    let press = crate::bus_out::test_button_press(now - 300_000, 150_000, 1);
+    says.publish_json(1, &press).unwrap();
+    let released = press.released_us.unwrap();
+    let taken = |heeding: &Heeding| {
+        heeding
+            .taps
+            .as_ref()
+            .is_some_and(|taps| taps.lock().unwrap().contains(&released))
+    };
+    let since = Instant::now();
+    while ![&soon, &late].into_iter().all(taken) {
+        assert!(
+            since.elapsed() < Duration::from_secs(1),
+            "the press was not taken"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let line = |heeding: &mut Heeding, request: u64, began: u64| {
+        judged(
+            heeding,
+            request,
+            began,
+            "What time is it?",
+            signs(None, Room::Unknown, vec![]),
+        )
+    };
+    let held = Some(crate::second_provider::SIMPLE_HELD);
+    assert_eq!(line(&mut soon, 10, released + S), None);
+    assert_eq!(line(&mut late, 10, released + 3 * S), held);
+    // A hold, on a bus of its own (so the press above is not read): never
+    // taken, and the line after it is held.
+    let hold_root = root.join("hold");
+    std::fs::create_dir_all(&hold_root).unwrap();
+    let mut after_hold = heeding(true, None);
+    after_hold.hearing_taps(&hold_root);
+    let mut says = lamp_bus::Bus::new(&hold_root)
+        .unwrap()
+        .publisher_declared(TouchEvent::TOPIC, &TouchEvent::declaration(), "controls")
+        .unwrap();
+    let now = lamp_ipc::monotonic_us();
+    let hold = crate::bus_out::test_button_press(now - 2_600_000, 2_500_000, 2);
+    says.publish_json(1, &hold).unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    let hold_released = hold.released_us.unwrap();
+    assert!(
+        after_hold
+            .taps
+            .as_ref()
+            .is_some_and(|taps| taps.lock().unwrap().is_empty())
+    );
+    assert_eq!(line(&mut after_hold, 10, hold_released + S), held);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
 /// The audit's #28 and #29: no other window keeps a line past 20 s. Said
 /// 30 s after the lamp's words, a "Yes." to its question with every other
 /// window's sign on (the thread's, a skill's yes, the caller's renewal:
