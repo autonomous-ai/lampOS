@@ -621,7 +621,11 @@ fn is_tap(event: &lamp_msgs::TouchEvent) -> bool {
 /// Controls' event for the primary button pressed at `began_us` and let go
 /// `held_us` later, for tests: a Tap under 2 s, else the mute's Hold.
 #[cfg(test)]
-pub(crate) fn test_button_press(began_us: u64, held_us: u64, sequence: u64) -> lamp_msgs::TouchEvent {
+pub(crate) fn test_button_press(
+    began_us: u64,
+    held_us: u64,
+    sequence: u64,
+) -> lamp_msgs::TouchEvent {
     use lamp_msgs::{TouchGesture, TouchIntent, TouchSource};
     let (_, touches) = crate::hand_controls::test_head_touch("boot", began_us);
     let mut press = touches[0].clone();
