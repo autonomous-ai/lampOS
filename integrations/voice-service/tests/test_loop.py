@@ -761,7 +761,7 @@ class DateTest(unittest.IsolatedAsyncioTestCase):
         if "winter tyres" in user:
             self.assertLess(user.index("landing page launch"), user.index("winter tyres"))
         self.assertRegex(user, r"\(said on (Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d+ \w+, evening\) Talked about the landing")
-        self.assertRegex(user, r"\n\(Today is \w+day \d+ \w+, \d\d:\d\d = \d\d?:\d\d [AP]M \([\w/+-]+\)\.\)$")
+        self.assertRegex(user, r"\n\(Today is \w+day \d+ \w+; the time is \d\d?:\d\d [AP]M \([\w/+-]+\)\.\)$")
         self.assertEqual(out[-1]["info"].get("memory"), "searched")
 
     async def test_memory_search_with_a_time_reads_by_date(self):
@@ -862,7 +862,7 @@ class IdentityTest(unittest.IsolatedAsyncioTestCase):
         now = datetime.datetime.now(ZoneInfo("Asia/Ho_Chi_Minh"))
         note = srv.llm.calls[0][-1]
         self.assertEqual(note["role"], "system")
-        self.assertIn(f"today: {now:%A} {now.day} {now:%B}, ", note["content"])   # the hour is always there
+        self.assertIn(f"today: {now:%A} {now.day} {now:%B}; the time is ", note["content"])   # the hour always
         self.assertIn("(Asia/Ho_Chi_Minh)", note["content"])
 
     def test_not_yet_lines(self):
@@ -911,6 +911,32 @@ class IdentityTest(unittest.IsolatedAsyncioTestCase):
         said = " ".join(m.get("text", "") for m in out if m["type"] == "reply.text")
         self.assertNotIn("timer is set", said)
         self.assertTrue(out[-1]["info"].get("claim_dropped"))
+
+    def test_late_hour_remarks(self):
+        from voice_service.session import LATE_REMARK
+        for t in ("It's just past midnight.", "Still up?", "It's pretty late, before you head to bed?",
+                  "Technically the new day has started.", "Khuya rồi mà vẫn thức à?", "It's twelve nineteen AM."):
+            self.assertTrue(LATE_REMARK.search(t), t)
+        for t in ("How's your night going?", "Okay. I'm here if you need me.", "Want another owl fact?",
+                  "Chào bạn. Bạn cần gì không?"):
+            self.assertFalse(LATE_REMARK.search(t), t)
+
+    async def test_a_short_reply_that_was_only_a_late_remark_still_answers(self):
+        srv, mem = make(["It's just past midnight. Still up?"])
+        srv.cfg.memory.prefetch = True
+        ts = TestServer(srv.app())
+        await ts.start_server()
+        try:
+            async with aiohttp.ClientSession() as http, http.ws_connect(ts.make_url("/v1/voice")) as ws:
+                await ws.send_str(json.dumps(START))
+                await ws.receive(timeout=5)
+                await ws.send_str(json.dumps({"type": "input.text", "text": "ok"}))
+                out, _ = await collect(ws)
+        finally:
+            await ts.close()
+        said = " ".join(m.get("text", "") for m in out if m["type"] == "reply.text")
+        self.assertNotIn("midnight", said)
+        self.assertIn("I'm here", said)
 
     def test_done_timer_claims(self):
         from voice_service.session import claims_timer
