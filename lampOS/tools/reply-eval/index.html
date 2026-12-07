@@ -5,8 +5,8 @@
 <section id="start"><p id="assignment"></p><p class="note">Use the personal link the organiser gave you. No name or account. There are 30 pairs; allow about 10 minutes.</p><label class="check"><input id="human" type="checkbox"> I am rating these myself.</label><button id="begin">Start</button><p id="start-message" role="status" aria-live="polite"></p></section>
 <section id="rating" hidden><div class="progress-row"><span id="progress"></span><span id="timer" class="note"></span></div><progress id="bar" max="30" value="0"></progress><div id="context" class="context"></div><h2 id="prompt"></h2>
 <div class="replies"><article><h3>Reply A</h3><p id="left"></p></article><article><h3>Reply B</h3><p id="right"></p></article></div>
-<div id="controls"><fieldset><legend>Which reply would you rather hear?</legend><div class="choices"><button type="button" data-choice="left">Prefer A</button><button type="button" data-choice="right">Prefer B</button><button type="button" data-choice="tie">About the same</button><button type="button" data-choice="neither">Neither is good</button></div></fieldset>
 <label class="check"><input type="checkbox" id="known"> I know which assistant wrote one, beyond guessing from its style.</label>
-<button id="save" disabled>Save and next</button><p id="message" role="status" aria-live="polite"></p></div></section>
+<div id="controls"><fieldset><legend>Which reply would you rather hear?</legend><div class="choices"><button type="button" data-choice="left">A</button><button type="button" data-choice="right">B</button><button type="button" data-choice="tie">Same</button><button type="button" data-choice="neither">Neither</button></div></fieldset>
+<button id="save" disabled>Choose a reply first</button><p id="message" role="status" aria-live="polite"></p></div></section>
 <section id="done" hidden><h2>All 30 saved.</h2><p>Thank you. You can close this page.</p></section>
 </main><script src="/form.js" defer></script></body></html>
