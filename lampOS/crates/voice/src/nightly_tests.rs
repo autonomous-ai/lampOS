@@ -668,6 +668,7 @@ fn the_switches_pass_through_and_shape_the_prompt() {
     night.switches = Switches {
         patterns: true,
         feelings: false,
+        settle: false,
     };
     assert!(matches!(night.step(), Step::Applied(_)));
     let applied = memory.applied();
@@ -675,6 +676,24 @@ fn the_switches_pass_through_and_shape_the_prompt() {
     assert_eq!(applied[0]["feelings"], false);
     let system = &asked.lock().unwrap()[0].0;
     assert!(system.contains("\"patterns\"") && !system.contains("\"feelings\""));
+}
+
+#[test]
+fn settle_passes_to_prepare_and_apply_and_shapes_the_prompt() {
+    let memory = FakeMemory::with(vec![input(ANNA, "n1", 1, 2, false)]);
+    let model = FakeModel::answering(PROPOSAL);
+    let asked = model.asked.clone();
+    let (mut night, _) = night(memory.clone(), anna_yesterday(), model, NIGHT_MS);
+    night.switches = Switches {
+        settle: true,
+        ..Switches::default()
+    };
+    assert!(matches!(night.step(), Step::Applied(_)));
+    assert_eq!(night.memory.prepared()[0]["settle"], true);
+    assert_eq!(memory.applied()[0]["settle"], true);
+    let system = &asked.lock().unwrap()[0].0;
+    assert!(system.contains("\"settle\"") && system.contains("\"retire\""));
+    assert!(!crate::nightly_prompt::system(Switches::default()).contains("\"settle\""));
 }
 
 #[test]
