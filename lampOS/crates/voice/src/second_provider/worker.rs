@@ -5747,6 +5747,12 @@ pub fn serve(
         )));
         if let Ok(mut heeding) = heeding.lock() {
             heeding.telling_another_voice(another_voice.clone());
+            // The worker's `--head-touch`, never `LAMP_HEAD_TOUCH`: the
+            // coordinator gives a worker the flag, not the switch (e82d,
+            // 7 Dec: read from the environment, no tap ever called a line).
+            if files.head_touch {
+                heeding.reading_taps(files.bus_root.as_deref());
+            }
         }
         // The connected services ask whose voice a line is in
         // (`crate::services::VoiceAsk`): a read in full only in the
@@ -10840,12 +10846,9 @@ impl Heeding {
                 .ok()?;
             Some((bus, names))
         });
-        let taps = bus_root
-            .filter(|_| crate::hand_controls::head_touch_from_environment())
-            .and_then(taps_kept);
         Self {
             attention,
-            taps,
+            taps: None,
             strict,
             night: crate::local_time::night_here,
             bus,
@@ -12987,6 +12990,13 @@ impl Heeding {
     /// (`room_told::RoomTold::carried`).
     pub(crate) fn carrying_the_same_speaker(&mut self) {
         self.carries = true;
+    }
+
+    /// Read the head's taps from the bus at `root` ([`taps_kept`]), for a
+    /// worker given `--head-touch`: a tap then counts as a call
+    /// ([`tap_calls_line`]).
+    pub(crate) fn reading_taps(&mut self, root: Option<&Path>) {
+        self.taps = root.and_then(taps_kept);
     }
 
     /// Tell `flag` whether the conversation has shown another person

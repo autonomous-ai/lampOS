@@ -1005,8 +1005,10 @@ its own reader, which looks at `controls/touch` every 20 ms for the life of
 the worker with `TapsIn`'s rules (a tap that stopped the lamp's speech is no
 call). As each line is judged, a tap let go no more than 2 s before the line
 began, or while it was said, is told to the rule as a call (`taps_kept`,
-`tap_calls_line` in `second_provider/worker.rs`). It reads only with
-`LAMP_HEAD_TOUCH=on` and a bus.
+`tap_calls_line` in `second_provider/worker.rs`). It reads only when the
+worker is given `--head-touch` (from `LAMP_HEAD_TOUCH=on`) and a bus. The
+worker itself has no `LAMP_HEAD_TOUCH` in its environment, so it goes by the
+flag (`Heeding::reading_taps`).
 
 **So does the lamp's name said alone** (#829, the first builder at 16:32).
 On lamp-4ace the owner said "Lamp," and paused. Its call's wait ran out
