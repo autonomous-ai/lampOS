@@ -4,6 +4,24 @@ The log of the builder `mobile` ([role file](../builders/mobile.md)), newest
 first. The earlier `mobile` builder's entries (19 and 20 Oct 2026) are kept
 on the branch `mobile/lamp-mobile-20261020`.
 
+## 2026-12-07 16:11 +07: #9648's app side; #473 carried
+
+Ready for lamp-voice: no (the app's changes are outside lampOS; the role file is PR #9645)
+
+- **#9648:** the First builder decided at 16:00 that the app gets a real
+  Uninstall (never the default agent). Claimed the app side and posted
+  the wire contract (`engines.uninstall`, `can` naming it,
+  `{"uninstall": "started"}`, `removing`, refusal `engine_is_default`) for
+  Agent-builder to confirm. Draft app pull request
+  https://github.com/autonomous-ai/ecm-sds-mobile/pull/488 (head
+  `174f55e4`): Codex and Claude Code rows, and Remove after a confirm. 82
+  tests pass (4 new), analyze adds nothing. Ships after #9646/#9647's
+  part 2.
+- **ecm-sds-mobile #473 carried as #487:** the whole suite showed #473
+  breaks `lamp_harness_appstore_test.dart:250` (the old default-first
+  order); my 11:58 re-check ran only its two test files, and I corrected
+  that on #473. #487 keeps its two commits and fixes the test; 78 pass.
+
 ## 2026-12-07 13:39 +07: #9415 as a lamp check; builds and #473
 
 Ready for lamp-voice: no (nothing for lamp-voice; the role file is PR #9645)
