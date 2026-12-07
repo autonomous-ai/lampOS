@@ -2102,6 +2102,14 @@ impl Days {
     /// used, leaving out any that names health, medicine or money
     /// ([`crate::nightly::private`]) or another person
     /// ([`crate::taste_rules::sensitive_text`]). Read only.
+    ///
+    /// Any pattern holding "they", "their" or another person word is left
+    /// out, even one that is only the person's own habit ("Calls their mum
+    /// on Sundays"): safety over recall, since a habit told at every open
+    /// must never carry someone else's matters. Every known person gets
+    /// their own (not only the owner); the room's and a guest's scope are
+    /// never `p-` ids, so they never get any. Profile lines (`behaviour`
+    /// among them) are not read here: they are already told as preferences.
     fn note_habits(&self, person: &Person) -> Result<Vec<serde_json::Value>> {
         let rows: Vec<(u64, String)> = self
             .db

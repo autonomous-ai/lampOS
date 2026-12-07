@@ -2606,6 +2606,8 @@ mod tests {
         for (from, to) in [
             ("Runs to the station.", "Pays the rent on Fridays."),
             ("Runs on weekdays.", "Runs with a friend."),
+            // Safety over recall: "they"/"their" is never told.
+            ("Runs early.", "Runs when they call."),
         ] {
             s.1.db
                 .execute(
@@ -2639,7 +2641,10 @@ mod tests {
             .collect();
         assert_eq!(told.len(), crate::days::HABITS_MOST, "{on}");
         assert!(told.iter().all(|text| texts[..4].contains(text)), "{on}");
-        assert!(!on.contains("rent") && !on.contains("friend"), "{on}");
+        assert!(
+            !on.contains("rent") && !on.contains("friend") && !on.contains("they"),
+            "{on}"
+        );
         // Not facts: the sources are the ones without them.
         assert_eq!(on_ids, off_ids);
         // The room's note and another known person's have none.
@@ -2647,6 +2652,31 @@ mod tests {
         assert!(!room.contains("habits") && !room.contains("Runs"), "{room}");
         let (other, _) = open(&mut s, Some("p-fedcba9876543210"), "other", true, NOW + 33);
         assert!(!other.contains("habits"), "{other}");
+        // With nothing to tell, the note is the one without the field.
+        let (other_off, _) = open(
+            &mut s,
+            Some("p-fedcba9876543210"),
+            "other-off",
+            false,
+            NOW + 34,
+        );
+        assert_eq!(other, other_off);
+        // Capped by bytes too: two long habits pass `HABITS_BYTES`, so one.
+        let long = format!("Runs {}.", "far ".repeat(40));
+        s.1.db
+            .execute(
+                "UPDATE entries SET text=?1 WHERE person=?2 AND (text LIKE 'Run%' OR text LIKE 'Goes%')",
+                params![long, MAI],
+            )
+            .unwrap();
+        let (capped, _) = open(&mut s, Some(MAI), "capped", true, NOW + 35);
+        let (uncapped, _) = open(&mut s, Some(MAI), "uncapped", false, NOW + 36);
+        let quoted: Value = serde_json::from_str(&capped).unwrap();
+        assert_eq!(quoted["habits"].as_array().unwrap().len(), 1, "{capped}");
+        assert!(
+            capped.len() - uncapped.len() <= crate::days::HABITS_BYTES,
+            "{capped}"
+        );
         // A forget of one cite takes every pattern resting on it.
         s.ask(json!({"op":"forget","person":MAI,"id":fact}), NOW + 40);
         let (after, _) = open(&mut s, Some(MAI), "after", true, NOW + 41);

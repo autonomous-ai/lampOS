@@ -503,6 +503,12 @@ hiệu lực của họ, mỗi mẫu được dẫn ít nhất hai lần trên �
 Tối đa 3 (`HABITS_MOST`), thêm tối đa 300 byte (`HABITS_BYTES`), lấy từ giới
 hạn trước các điều. Mẫu nói về sức khỏe, thuốc, tiền (`nightly::private`)
 hay về người khác (`taste_rules::sensitive_text`) không bao giờ được kể.
+Danh sách đó có cả "they", "their", "them", nên ngay cả thói quen của chính
+họ mà có người khác trong đó ("Calls their mum on Sundays") cũng bị bỏ: an
+toàn hơn nhớ được nhiều, vì thói quen được kể ở mọi lần mở. Mọi người đã
+biết đều có thói quen của riêng mình, không chỉ chủ nhân; căn phòng và khách
+thì không bao giờ. Các dòng hồ sơ (kể cả `behaviour`) đã được kể như sở
+thích nên không lặp lại ở đây.
 Không phải điều: không nằm trong `source_ids`. Quên bất kỳ nguồn nào thì
 mẫu đi theo (`nightly::with_doomed`), và lần mở sau không còn nó. Voice kể
 chúng sau các quy tắc của người đó, như một gợi ý, không bao giờ là mệnh
