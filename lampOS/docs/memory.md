@@ -720,7 +720,18 @@ nobody known tells the model to call recall for a themself-ask
 applies to a guest line (#8903), a line a face was seen saying (an unplaced
 face is an unknown one), a call with no request (typed app text), two or more
 enrolled, the eyes' names not read yet or no owner known: those keep the
-stop above. Forgets and the room's exchanges stay the room's.
+stop above. Forgets and the room's exchanges stay the room's. The text sent
+to the model is read with the switch: with it on, an unplaced asker's session
+note keeps the room's kept things (`LAMP_MEMORY_HITS_TOLD`'s strip is for a
+room where the asker could be someone else). The switch reaches the second
+worker through its environment list (`process.rs`).
+
+Decided behaviour, not a gap (Leo, 9 Nov and 7 Dec; the privacy concern
+dropped, leaks report-only): with the owner away or the camera off, a visitor
+the eyes cannot place is taken as the owner. Their `remember` is kept in the
+owner's scope, and the owner's kept things can be told to them. The rule
+needs no face placed, exactly one enrolled person who is the owner, and
+nobody else saved; a seen unknown face or a guest line still stops it.
 
 **A line of theirs no face was seen speaking, in their conversation going
 on** (`LAMP_CONVERSATION_CARRIES=on`, #4339): with `LAMP_PERSON_SCOPE_SEEN`

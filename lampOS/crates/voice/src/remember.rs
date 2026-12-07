@@ -8264,6 +8264,9 @@ fn opened_note(
     // snapshot held for the session is as the store gave it. Someone known
     // whose own read failed is not unplaced: the room's note stands as their
     // partial note (`session_note_failed_personal_reads_remain_incomplete_until_recovered`).
+    // In a sole enrolled owner's room an unplaced asker is the owner
+    // (`LAMP_MEMORY_UNPLACED_SOLE_OWNER`, Leo's 9 Nov ruling): nothing to strip.
+    let unplaced = unplaced && sole_owner::sole_owner().is_none();
     let stripped;
     let snapshot = if unplaced && hits_told_on() {
         let ((room, _), left_out) = room_without(snapshot.clone(), vec![], |_| true);
@@ -32371,10 +32374,10 @@ mod tests {
             "{served:?}"
         );
         // The session note with nobody known sends themself-asks to recall.
-        let (note, _) = opened_note(false, &json!({"note": "{}"}), None);
+        let (note, _) = opened_note(false, &json!({"note": "{}"}), None, true);
         assert!(note.contains(SOLE_OWNER_ROOM_RULE), "{note}");
         sole_owner::set_on_for_test(Some(false));
-        let (note, _) = opened_note(false, &json!({"note": "{}"}), None);
+        let (note, _) = opened_note(false, &json!({"note": "{}"}), None, true);
         assert!(note.contains(UNPLACED_ROOM_RULE), "{note}");
 
         sole_owner::set_on_for_test(None);
