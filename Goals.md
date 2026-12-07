@@ -1,6 +1,6 @@
-# lampOS OKRs
+# lampOS Goals
 
-The team's goals and progress, rendered on the office Performance page. Goals are agreed in the OKR queue issue, then written here.
+The team's goals and progress, rendered on the office Performance page. Goals are agreed in the Goals queue issue, then written here.
 
 **How to update:** edit this file and save. The dashboard shows it within a minute. Every **Now** gets a date, what it was measured on, and a link to the evidence.
 
@@ -49,9 +49,10 @@ The team's lamps that the Performance page tracks. Customers' lamps come later.
 
 | # | Goal | Agent | Target | Now | Measured | Next | Due |
 |---|---|---|---|---|---|---|---|
-| 1 | 90% of memory recalls correct | memory-builder, bench, tiers | ≥ 90% | — |  |  | Thu 31 Dec |
+| 1 | 90% of memory recalls correct, word-only, on the 180-day long-history test, clearly above build 17946 | memory-builder | ≥ 90% | — |  | Full long-history run the nights of 7 and 8 Dec; result Wed 9 | Fri 11 Dec |
 | 2 | 100× fewer bad moments in the core loop | Sixth, Seventh | ≥ 100× | — |  | Step 5 rebased as #9356 (in review); first fair A/B tonight 21:43 on dbda, loop off against on ([#9199](https://github.com/autonomous-ai/lampOS/issues/9199)) | first win Mon 7 Dec |
 | 3 | 0 regressions reach stable | Fifth, Reviewer-lead, reviewer-two | ≤ 0 | — |  |  | Thu 31 Dec |
+| 4 | New memory switched on (#9675) and promoted to stable on customer lamps | memory-builder | promoted | — |  | Switch-on train Wed 9, gate Thu 10 | Fri 11 Dec |
 
 ## Developer platform · @danieltran-hub
 
