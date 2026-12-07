@@ -575,6 +575,23 @@ impl Engines {
                 .entry(name.clone())
                 .or_insert_with(|| engine.clone());
         }
+        // A tap agent off (#9646, #9647): one Harness says is there stays
+        // as said; any other it says is `off`, so lamp-cloud refuses a tap
+        // for it at once (`update::installable`), never a tap that only
+        // lamp-update drops.
+        for (engine, on) in tap_install::ENGINES.into_iter().zip(&self.taps) {
+            if let Some(said) = engines.get_mut(engine.name)
+                && !on.on
+                && said.state != "installed"
+            {
+                *said = EngineInstall {
+                    state: "off".to_owned(),
+                    version: None,
+                    reason: None,
+                    at_unix_ms: None,
+                };
+            }
+        }
         engines
     }
 
@@ -1407,8 +1424,12 @@ mod tests {
         assert_eq!(told["openclaw"].state, "not_installed");
         assert_eq!(told["codex"], state("installed", Some("0.58.0")));
         assert_eq!(told["cursor"], state("installed", None));
-        assert_eq!(told["claude"], state("not_installed", None));
+        // Claude Code's tap switch off (#9647): `off`, not `not_installed`.
+        assert_eq!(told["claude"], state("off", None));
         assert!(told.values().all(EngineInstall::check), "{told:?}");
+        let mut tap_on = engines.clone();
+        tap_on.taps[1].on = true;
+        assert_eq!(tap_on.read(folder.path())["claude"].state, "not_installed");
         // Hermes off: still `off`, whatever Harness says.
         let off = Engines {
             hermes_on: false,

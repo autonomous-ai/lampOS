@@ -3271,7 +3271,9 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      forwarder token exists with it). Off, a round that reached the channel
      asks Harness's one-shot to take out what an install left (the
      wrapper, then the agent's whole folder, so the disk is freed) and its
-     record; the same path Hermes's and OpenClaw's switch-off take. There
+     record; the same path Hermes's and OpenClaw's switch-off take. Off,
+     `engines` says the agent `off` (one Harness says installed stays so)
+     and lamp-cloud refuses a tap for it. There
      is no uninstall tap yet: it needs a remove field in
      `update/engine_install` and an app button (#9648).
    - **When:** `update/engine_install` for `codex` or `claude`, with its
@@ -3322,8 +3324,10 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    - **Not yet:** a namespace of its own (Hermes's and OpenClaw's); the
      agents run as `lampos` as they are. The RAM and disk an install takes
      on a lamp, and that an uninstall frees it, are not measured yet. With
-     `LAMP_AGENT_NS=on` (no product unit sets it) the shared wrapper would
-     be written over these.
+     `LAMP_AGENT_NS=on` (no product unit sets it) the one agent namespace
+     passes over a `codex` or `claude` whose wrapper is its tap install's,
+     byte for byte, and keeps it (said once; `agent_ns::rounds`), so the
+     agent still runs outside the namespace.
    - **Records:** `codex-install.json` / `claude-install.json` (OpenClaw's
      shape without `node`), the asks above, `codex.lock` / `claude.lock`.
    - **Tests:** `tap_install::tests` (a tap installs, a round alone never
