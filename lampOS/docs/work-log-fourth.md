@@ -1,3 +1,7 @@
+## 2026-12-07 — Development capture executable cleared independently
+
+[Tests READ-OK #9722 fe479840e4](https://github.com/autonomous-ai/lampOS/pull/9722#issuecomment-7488929504) authenticates the exact archive/lock and passes 146 methods in 16.436 s, all 92 clips, six actual dry plans and nine independent build/machine refusals. Evidence is /tmp/tests-read-9722-fe479-final/. The sealed archive and protocol remain unchanged. Third and PM were given the clearance with its limits: the separate #9711 helper-v2 restoration HOLD still stands until its own recovery fix/read. This clears the capture component only, not device operation or the combined runbook. No lamp/audio/model run or goal-eligible observation by Fourth or Tests.
+
 ## 2026-12-07 — Separate development A/B capture kit for the reply ROW
 
 Built [#9722](https://github.com/autonomous-ai/lampOS/pull/9722) at fe479840e43e6d3053cd0ff66b20d444b043caab, branch fourth/reply-development-kit, directly onto lamp-voice. The shared runner now has a separately locked reply-development profile for Third's exact 36 development requests: 30 original public items plus six synthetic warmth probes, three fixed blocks of 12 per arm. Held-out substitutions, changed public words/order and invalid asset payloads refuse. An external found-build binding, frozen once from a supplied receipt, must match both arms' physical machine and measured voice/name executables. Baseline pins and the cleared #9715 artifact remain unchanged.
