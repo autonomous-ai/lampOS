@@ -10,12 +10,12 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import lamp  # noqa: E402
-from lamp.testing import lamp_bridge  # noqa: E402
+from lamp.testing import FakeRing, lamp_bridge  # noqa: E402
 
 from compare import compare, normal, shape  # noqa: E402
 from programs import DEV, PROGRAMS  # noqa: E402
 from relay import Relay  # noqa: E402
-from run import hide_words, source  # noqa: E402
+from run import hide_words, own_light, put_back, source  # noqa: E402
 from scenarios import SCENARIOS  # noqa: E402
 
 
@@ -65,6 +65,15 @@ def test_a_replayed_sense_is_kept_and_never_reaches_the_lamps_bus(bridge):
         relay.close()
     assert [a["name"] for a in relay.actions] == ["room/presence", "guide/after"]
     assert [topic for topic, _ in bridge.published] == ["guide/after"]
+
+
+@pytest.mark.parametrize("before", [{"on": True, "colour": "blue", "level": 4},
+                                    {"on": False, "colour": "orange", "level": 1}])
+def test_the_lamps_whole_light_is_put_back(bridge, before):
+    FakeRing(bridge)
+    address = f"127.0.0.1:{bridge.port}"
+    put_back(address, before)
+    assert {k: own_light(address)[k] for k in before} == before
 
 
 def recording(**change):
