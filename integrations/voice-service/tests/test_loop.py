@@ -159,6 +159,22 @@ class LoopTest(unittest.IsolatedAsyncioTestCase):
         await self.run_with([{"say": greet, "calls": [{"name": "memory_search", "arguments": {"query": "today"}}]},
                              greet + " Also text Rachel."], body)
 
+    async def test_python_style_call_and_bare_tool_name_are_not_spoken(self):
+        async def body(ws, srv):
+            await ws.send_str(json.dumps({"type": "input.text", "text": "yes please"}))
+            out, _ = await collect(ws)
+            texts = " ".join(m["text"] for m in out if m["type"] == "reply.text")
+            self.assertNotIn("(", texts)
+            self.assertNotIn("set_timer", texts)
+        await self.run_with(['set_timer(seconds=600, label="Boiled noodles")'], body)
+        async def body2(ws, srv):
+            await ws.send_str(json.dumps({"type": "input.text", "text": "ok"}))
+            out, _ = await collect(ws)
+            texts = " ".join(m["text"] for m in out if m["type"] == "reply.text")
+            self.assertNotIn("set_timer", texts)
+            self.assertIn("Timer set for ten minutes.", texts)
+        await self.run_with(["set_timer Timer set for ten minutes."], body2)
+
     async def test_fire_and_forget_tool_is_acked(self):
         async def body(ws, srv):
             await ws.send_str(json.dumps({"type": "input.text", "text": "set a timer"}))

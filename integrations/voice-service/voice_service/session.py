@@ -46,24 +46,38 @@ def overlap(a: str, b: str) -> float:
 TOOL_MARKERS = ("<tool_call", "<function=", "</tool_call")
 
 
-def cut_tool_markup(text: str) -> str:
-    """The text before any tool-call markup the model wrote as words."""
-    i = min((text.find(m) for m in TOOL_MARKERS if m in text), default=-1)
-    return text if i < 0 else text[:i].rstrip()
+def _markers(names=()) -> tuple:
+    """Text from which on everything is a tool call written as words: the XML-style markup, or a tool's name
+    followed by "(" (a Python-style call)."""
+    return TOOL_MARKERS + tuple(f"{n}(" for n in names)
 
 
-def strip_tool_markup(buf: str) -> tuple[str, str, bool]:
-    """Streaming: (text safe to speak now, tail held back as a possible marker start, markup found)."""
-    cut = cut_tool_markup(buf)
-    if cut != buf:
-        return cut, "", True
+def cut_tool_markup(text: str, names=()) -> str:
+    """The text before any tool call the model wrote as words, without bare tool names (set_timer ...)."""
+    hits = [i for i in (re.search(re.escape(m).replace(r"\(", r"\s*\("), text) for m in _markers(names)) if i]
+    if hits:
+        text = text[:min(h.start() for h in hits)].rstrip()
+    bare = [n for n in names if "_" in n]       # a snake_case name is never a spoken word
+    if bare:
+        text = re.sub(r"(?<!\w)(?:" + "|".join(map(re.escape, bare)) + r")(?!\w)[\s:,-]*", "", text)
+    return text
+
+
+def strip_tool_markup(buf: str, names=()) -> tuple[str, str, bool]:
+    """Streaming: (text safe to speak now, tail held back as a possible marker or tool-name start, markup found)."""
+    full = _markers(names)
+    hits = [re.search(re.escape(m).replace(r"\(", r"\s*\("), buf) for m in full]
+    if any(hits):
+        return cut_tool_markup(buf, names), "", True
     keep = 0
-    for m in TOOL_MARKERS:
-        for n in range(min(len(m) - 1, len(buf)), 0, -1):
-            if buf.endswith(m[:n]):
+    for m in full + tuple(n for n in names if "_" in n):
+        for n in range(min(len(m), len(buf)), 0, -1):
+            tail = buf[len(buf) - n:]
+            if m.startswith(tail.rstrip()) and tail.strip() and (n == len(buf) or not buf[len(buf) - n - 1].isalnum()
+                                                                  or m.startswith("<")):
                 keep = max(keep, n)
                 break
-    return buf[:len(buf) - keep], buf[len(buf) - keep:], False
+    return cut_tool_markup(buf[:len(buf) - keep], names), buf[len(buf) - keep:], False
 
 
 class RepeatGate:
@@ -189,6 +203,7 @@ class Session:
                              and (t["function"]["name"] != "web_search" or self.cfg.web_search != "off")
                              and (t["function"]["name"] not in ("memory_search", "remember") or server.memory)]
         self.tools = self.model_tools + self.server_tools
+        self.tool_names = tuple(t["function"]["name"] for t in self.tools if t.get("function", {}).get("name"))
         self.messages = [prompt.system_message(start["system_prompt"], lang, self.b.tool_ack)]
         # The lamp's thread across a restart (thread.rs): this person's recent exchanges, told once at the start.
         st = getattr(server, "short_term", None)
@@ -213,7 +228,8 @@ class Session:
             vad = SileroVAD(self.b.vad_model, self.b.vad_on, self.b.vad_off)
         self.ep = Endpointer(self.b.vad_energy, self.b.likely_end_ms, vad=vad, min_speech_ms=self.b.turn_min_speech_ms)
         from .echo import EchoGate
-        self.echo = EchoGate(self.b.echo_margin_db, self.b.echo_lag_ms) if self.b.echo_gate else None
+        self.echo = EchoGate(self.b.echo_margin_db, self.b.echo_lag_ms,
+                                                    yield_margin_db=self.b.echo_yield_margin_db) if self.b.echo_gate else None
         if self.echo is not None:
             self.ep.gate = self._echo_gate
         self.verdict = None             # Smart Turn's p for this pause (None: not asked, late or pending)
@@ -411,7 +427,8 @@ class Session:
         cur = self.current
         if cur and not cur.cancelled and cur.paused_at is None and self._reply_audible(cur):
             self.over_speech_ms = max(0, getattr(self, "over_speech_ms", 0)
-                                      + (FRAME_MS if self.ep.last_voiced else -FRAME_MS // 2))
+                                      + (FRAME_MS if (self.ep.last_voiced or (self.echo is not None and self.echo.soft))
+                                         else -FRAME_MS // 2))
         else:
             self.over_speech_ms = 0     # only speech over a reply that is playing counts
         # Speech over the reply: yield, then commit the cut-in or resume (see Behaviour).
@@ -708,6 +725,14 @@ class Session:
                 await self.stt.finalize()
             return
         answered = self.stt.finalized.is_set() and (self.stt.tr.finalized_t or 0) >= r.pause_fin_t
+        if answered and not getattr(r, "refinal", False) and r.yield_voiced_ms >= self.b.resume_refinal_ms:
+            # Real speech but an empty final (a lone short word can come back empty): ask once more.
+            r.refinal = True
+            self.counters["refinal"] = self.counters.get("refinal", 0) + 1
+            r.pause_fin_t = t
+            self.stt.finalized.clear()
+            await self.stt.finalize()
+            return
         if answered or (t - r.pause_fin_t) * 1000 >= self.b.resume_max_ms:
             k = "resume_final_empty" if answered else "resume_no_final"
             self.counters[k] = self.counters.get(k, 0) + 1
@@ -905,7 +930,7 @@ class Session:
                     content.append(v)
                     if leaked:
                         continue
-                    say, held, leaked = strip_tool_markup(held + v)
+                    say, held, leaked = strip_tool_markup(held + v, self.tool_names)
                     if leaked:
                         r.info["tool_markup_dropped"] = True
                     say = gate.push(say)
@@ -934,8 +959,7 @@ class Session:
                 await clause_q.put(c)
                 spoke = True
             text = "".join(content).strip()
-            if leaked or gate.dropped:
-                text = "".join(passed).strip()
+            text = "".join(passed).strip()       # what was spoken: no markup, tool names or repeats
             if final and calls:
                 r.info["final_round_tool_calls"] = len(calls)   # refused: this round must answer
                 calls = {}

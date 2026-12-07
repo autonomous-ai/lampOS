@@ -28,8 +28,10 @@ def envelope(pcm: bytes) -> list[float]:
 
 
 class EchoGate:
-    def __init__(self, margin_db: float = 6.0, lag_ms: int = 300, coupling0: float = 0.25):
+    def __init__(self, margin_db: float = 6.0, lag_ms: int = 300, coupling0: float = 0.25, yield_margin_db: float = 0.0):
         self.margin = 10 ** (margin_db / 20)
+        self.yield_margin = 10 ** (yield_margin_db / 20)
+        self.soft = False      # the last frame: speech above the expected echo with the (lower) yield margin
         self.lag_frames = max(1, lag_ms // 20)
         self.g = coupling0
         self.counts = {"frames": 0, "speech": 0, "gated": 0}
@@ -50,6 +52,7 @@ class EchoGate:
             # PEAK_MAX are taken as the person (not echo) and do not raise it.
             ratio = level / ref
             self.g = max(self.g * DECAY, ratio if ratio < PEAK_MAX else 0.0, G_MIN)
+        self.soft = bool(voiced) and (ref <= 0 or level > self.g * ref * self.yield_margin)
         if not voiced:
             return False
         self.counts["speech"] += 1
