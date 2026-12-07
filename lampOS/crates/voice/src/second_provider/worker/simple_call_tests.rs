@@ -1357,3 +1357,39 @@ fn simple_call_the_policy_beside_a_held_line_without_the_heard_call() {
     );
     assert_eq!(counts, (1, 1), "the shadow saw the hold");
 }
+
+/// An unnamed follow-up is offered an app's tools only in answer to the
+/// lamp's own question (the First builder on #7570, 7 Dec 12:52: "a stray
+/// 'forty five minutes' changing a plan is real harm"). In the 20 s window,
+/// "Forty five minutes." after "Your plan is set." is answered but marked
+/// unasked; after "How long should each workout be?" it is not; a "Hey Lamp"
+/// line is never marked.
+#[test]
+fn simple_call_an_unnamed_follow_up_is_unasked_unless_the_lamp_asked() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    let marked = |lamp_said: &str, called: bool| {
+        let mut thread = crate::thread::Thread::new();
+        let at = Instant::now() - Duration::from_secs(8);
+        thread.person("Hey Lamp, plan my workouts.", true, at);
+        thread.lamp(8, lamp_said, at);
+        *crate::thread::THREAD.lock().unwrap() = thread;
+        let mut heeding = heeding(true, Some(5));
+        let now = monotonic_us();
+        let signs = if called {
+            call_at(now)
+        } else {
+            signs(None, Room::Unknown, vec![])
+        };
+        let verdict = judged(&mut heeding, 9, now, "Forty five minutes.", signs);
+        *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
+        assert_eq!(verdict, None, "{lamp_said}: answered in the window");
+        heeding.unasked_follow_up(9)
+    };
+    assert!(marked("Your plan is set.", false), "the lamp asked nothing");
+    assert!(
+        !marked("How long should each workout be?", false),
+        "the lamp asked"
+    );
+    assert!(!marked("Your plan is set.", true), "\"Hey Lamp\" is a call");
+}

@@ -5960,6 +5960,12 @@ pub fn serve(
                 }
             }
             engine = engine.taking_simple_calls();
+            let unasked = heeding.clone();
+            engine = engine.telling_unasked_follow_ups(Arc::new(move |request| {
+                unasked
+                    .lock()
+                    .is_ok_and(|heeding| heeding.unasked_follow_up(request))
+            }));
             // Words kept from a line never judged as the line in hand (a
             // name waiting for the line after it) are answered in a held
             // line's place only when the rule lets their own line out.
@@ -9163,6 +9169,10 @@ pub(crate) struct Heeding {
     /// The request last let out as the first thing said after the lamp's
     /// own news (`attention::AFTER_NEWS`), for [`AFTER_NEWS_NOTE`] (#8701).
     after_news: Option<u64>,
+    /// With `LAMP_SIMPLE_CALL`, the request last let out only as begun
+    /// within 20 s of the lamp's words ([`SIMPLE_GOING_ON`]) when the lamp's
+    /// last words asked nothing ([`Self::unasked_follow_up`]).
+    unasked: Option<u64>,
     /// The request last judged in a busy room ([`Self::judged_busy`]).
     busy: Option<u64>,
     /// The requests judged where talk not for the lamp may be, newest
@@ -10807,6 +10817,7 @@ impl Heeding {
             fired: None,
             alone: None,
             after_news: None,
+            unasked: None,
             busy: None,
             others_may_talk: std::collections::VecDeque::new(),
             policy: None,
@@ -14998,6 +15009,22 @@ impl Heeding {
             if let Some(beside) = &self.policy_ask {
                 beside.voice(request, own);
             }
+            // An unnamed follow-up offered an app's tools only in answer to
+            // the lamp's own question (the First builder on #7570, 7 Dec
+            // 12:52): a stray "forty five minutes" must not change a plan.
+            let going_on = own == crate::attention::Verdict::Play(SIMPLE_GOING_ON);
+            self.unasked = (going_on
+                && !crate::thread::current(self.thread.as_deref(), |thread| {
+                    thread.lamp_asked(request) || thread.lamp_asked_by_its_end(request)
+                })
+                .unwrap_or_default())
+            .then_some(request);
+            if self.unasked.is_some() && crate::app_tools::on() {
+                eprintln!(
+                    "lamp-voice second: request {request}: no app's tools offered: begun within 20 s of the lamp's words, which asked nothing, with no \"Hey Lamp\" ({})",
+                    crate::app_tools::ENVIRONMENT
+                );
+            }
             verdict = Some(own);
         }
         let alone = alone && !simple;
@@ -15421,6 +15448,14 @@ impl Heeding {
     /// is surely someone else's, not the caller's (#7664).
     pub(crate) fn surely_someone_elses(&self, request: u64) -> bool {
         self.someone_elses_line == Some(request)
+    }
+
+    /// Whether `request` was let out with `LAMP_SIMPLE_CALL` only as begun
+    /// within 20 s of the lamp's words, with no "Hey Lamp", while the lamp's
+    /// newest words before it asked nothing (`thread::lamp_asked`, or by its
+    /// end): it is offered no app's tools (`app_tools::notes_for`).
+    pub(crate) fn unasked_follow_up(&self, request: u64) -> bool {
+        self.unasked == Some(request)
     }
 
     /// Whether `request` was let out only as the conversation going on,
