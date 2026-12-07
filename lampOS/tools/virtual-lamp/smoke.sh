@@ -52,8 +52,11 @@ lm call actions/tools >/dev/null || fail "lm call actions/tools"
 lm call skills/tools >/dev/null || fail "lm call skills/tools"
 listed=$(lm call skills/list 2>&1) && case "$listed" in *skills*) ;; *) false;; esac || fail "lm call skills/list: $listed"
 same=$(lm call lamp/socket '{"path":"/run/lampos-eyes/who.sock","line":{"who":true}}' 2>&1) && case "$same" in *null*) ;; *) false;; esac || fail "lm call lamp/socket on a lamp's own path: $same"
-if out=$(lm call apps/deploy '{"name":"x","files":{"main.py":""}}' 2>&1); then fail "a program could be deployed to the virtual lamp: $out"; fi
-echo "smoke: lm works with no pairing: $count topics, light/state, eyes/who, the tools, the pushed skills, a /run socket; deploying a program is refused"
+if out=$(lm call apps/deploy '{"name":"x","files":{"main.py":""}}' 2>&1); then fail "a program could be deployed to a virtual lamp that holds a key: $out"; fi
+case "$out" in *'relay key'*) ;; *) fail "the deploy refusal does not say why: $out";; esac
+if out=$(lm skill push "$HERE/dev/tutorials/skills/celebrate" 2>&1); then fail "a skill could be pushed to a virtual lamp that holds a key: $out"; fi
+case "$out" in *'relay key'*) ;; *) fail "the skill push refusal does not say why: $out";; esac
+echo "smoke: lm works with no pairing: $count topics, light/state, eyes/who, the tools, the pushed skills, a /run socket; deploying a program and pushing a skill are refused, saying why (this lamp has a dummy key)"
 # A program of the user's own pairs as with a REAL lamp: `pair` prints the one command, the host's `lamp pair` takes it. (Retries: lamp-control answers a moment after the page.)
 line=""
 for _ in $(seq 1 30); do line=$(docker exec "$NAME" node /opt/lampos/lampOS/tools/virtual-lamp/pair.mjs --name smoke 2>/dev/null) && [ -n "$line" ] && break; sleep 1; done
@@ -75,6 +78,16 @@ console.log('smoke: movePoses played');
 await lamp.close?.();
 process.exit(0);
 " || fail "the host SDK could not drive the lamp"
+# With NO key the same lamp takes a program and a skill of yours (a second container, the kit's door only).
+docker rm -f "$NAME" >/dev/null 2>&1
+docker run -d --init --name "$NAME" ${user[@]+"${user[@]}"} "${tmp[@]}" -p "127.0.0.1:$KIT:8765" "$IMAGE" >/dev/null || fail "docker run (no key)"
+for _ in $(seq 1 90); do lm call skills/tools >/dev/null 2>&1 && break; sleep 1; done
+out=$(lm call apps/deploy '{"name":"hi","files":{"main.py":"aW1wb3J0IGxhbXAKcHJpbnQoImhpIikK"}}' 2>&1) || fail "apps/deploy on a keyless lamp: $out"
+sleep 3
+out=$(lm call apps/logs '{"name":"hi"}' 2>&1) && case "$out" in *hi*) ;; *) false;; esac || fail "the deployed program did not run: $out"
+out=$(lm skill push "$HERE/dev/tutorials/skills/celebrate" 2>&1) || fail "skill push on a keyless lamp: $out"
+out=$(lm call skills/list 2>&1) && case "$out" in *celebrate*) ;; *) false;; esac || fail "the pushed skill is not listed: $out"
+echo "smoke: with no key: a program deployed and ran, a skill was pushed and is listed"
 # The keys path as a user that is not 1000 (the image's home belongs to 1000): it must reach lamp-sim, not die in the entrypoint (Reviewer-four's P2).
 # (`lamp-sim keys` with no subcommand prints the usage, or since the relay keys the keys file's place; either one means it got to lamp-sim.)
 keys_out=$(docker run --rm --user 4242:4242 --tmpfs "/lamp:rw,mode=0700,uid=4242,gid=4242,size=16m" "$IMAGE" keys 2>&1) || true

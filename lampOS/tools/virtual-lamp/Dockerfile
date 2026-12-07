@@ -149,6 +149,9 @@ COPY lampOS/tools/virtual-lamp/pair.mjs /opt/lampos/lampOS/tools/virtual-lamp/pa
 COPY lampOS/tools/virtual-lamp/door-relay.mjs /opt/lampos/lampOS/tools/virtual-lamp/door-relay.mjs
 COPY lampOS/tools/virtual-lamp/who-standin.mjs /opt/lampos/lampOS/tools/virtual-lamp/who-standin.mjs
 COPY lampOS/tools/virtual-lamp/skills-manage.mjs /opt/lampos/lampOS/tools/virtual-lamp/skills-manage.mjs
+COPY lampOS/tools/virtual-lamp/kit-refused.sh /opt/lampos/lampOS/tools/virtual-lamp/kit-refused.sh
+# What the kit's skills/push holds a skill to: the product's own unit, read by `lamp-skills environment`.
+COPY lampOS/deploy/product/lamp-skills.service /opt/lampos/units/lamp-skills.service
 # The developer kit as on a lamp: this IMAGE's copy of the switch (lamp_msgs::kit reads root's file: lamp-tasks' think socket and the skills helper), and each part's
 # socket under /run where a program written for a lamp looks. The links lead to the folder the entrypoint makes; /run/lampos-tasks is a real folder (lamp-tasks
 # binds think.sock only in a private one: the launcher mounts it).
@@ -156,7 +159,7 @@ RUN install -d -m 0755 /etc/systemd/system/lamp-control.service.d /run/lampos-ta
  && printf '[Service]\nEnvironment=LAMP_CONTROL=on\n' > /etc/systemd/system/lamp-control.service.d/developer.conf \
  && chmod 0644 /etc/systemd/system/lamp-control.service.d/developer.conf \
  && for part in say body actions skills schedule memory eyes skills-manage; do ln -s "/tmp/lampos-kit/lampos-$part" "/run/lampos-$part"; done
-RUN chmod 0755 /usr/local/bin/lamp-container
+RUN chmod 0755 /usr/local/bin/lamp-container /opt/lampos/lampOS/tools/virtual-lamp/kit-refused.sh
 USER lamp
 # HOME is the lamp's folder root and the keys store's (`lamp-sim keys set relay` writes ~/.config/lampos/voice-keys.toml: mount a folder of yours there).
 ENV LAMPOS_CONTAINER=1 HOME=/home/lamp MUJOCO_GL=osmesa

@@ -22,7 +22,8 @@
 #   --build        build the image from this checkout first (20 to 25 minutes the first time) instead of pulling it; it uses 1 compile job per 3 GB of the memory Docker has
 #                  (2 on Docker Desktop's default 6 GB, at most 4); LAMPOS_BUILD_JOBS=N overrides
 #   The developer kit (dev/: `lm ls`, `import lamp`) works on this lamp with no pairing: `export LAMP=127.0.0.1:8765` (published on 127.0.0.1 only; any program on
-#                  this computer can use it). --no-kit leaves it out; LAMPOS_KIT_PORT picks another port. Deploying programs to the lamp is off here.
+#                  this computer can use it). --no-kit leaves it out; LAMPOS_KIT_PORT picks another port. Deploying programs and pushing skills (apps/deploy, skills/push) work only
+#                  on a lamp with NO relay key (they run beside it, with no sandbox); with a key set they are refused. `keys set` wants the lamp stopped.
 #   LAMPOS_DOOR_PORT / LAMPOS_PAGE_PORT   other ports on this computer when 7731 / 8737 are taken (the same number inside)
 #   Memory: what the lamp keeps from one day to the next (lamp-memory, the product's own service, run unmodified in the container) lives in $LAMPOS_VIRTUAL_HOME/memory (0700),
 #                  so it survives a restart, --build and a new image. The lamp's agent (OpenClaw) keeps its own state there too (memory/openclaw-state: its sessions and what it remembers;
@@ -102,6 +103,8 @@ tmp=(--tmpfs "/lamp:rw,mode=0700,uid=$uid,gid=$gid,size=128m")
 tmp+=(--tmpfs "/run/lampos-tasks:rw,mode=0700,uid=$uid,gid=$gid,size=1m")
 # The keys store (lamp-sim keys ...): a folder of yours, 0700, outside any git tree, mounted where lamp-sim looks for it.
 if [ "${1:-}" = keys ]; then
+  # A running keyless lamp may hold programs of yours: a key set now would be theirs to read.
+  if [ "${2:-}" = set ] && docker ps --format '{{.Names}}' | grep -qx "$name"; then echo "virtual-lamp-docker: stop the lamp ($name) first, then set the key (it is read at the start)" >&2; exit 1; fi
   # -t only when this terminal is one: `keys set relay --stdin` with one line piped in (a setup script that read the key from a file) is refused by Docker under -t.
   tty=(); [ -t 0 ] && tty=(-t)
   exec docker run --rm -i ${tty[@]+"${tty[@]}"} ${user[@]+"${user[@]}"} "${tmp[@]}" -v "$folder/keys:/home/lamp/.config/lampos" "$image" "$@"

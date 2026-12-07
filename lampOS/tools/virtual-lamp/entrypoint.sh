@@ -128,7 +128,7 @@ if [ "${LAMP_SKILLS:-on}" = on ] && [ -x /usr/local/bin/lamp-skills ] && [ -d /o
   for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done
   ( LAMP_SKILLS_ASK=skip LAMP_SKILL_ROUTINES=on LAMP_OUTPUT_CAPS=on LAMP_LIGHT_REQUESTS=on LAMP_BODY_POSE_ASK=on LAMP_SKILL_READS=on LAMP_SKILL_LINK_NOTE=on LAMP_PRIVATE_ROOM=on LAMP_TOLD_WHEN_ASKED=on \
     exec /usr/local/bin/lamp-skills --dir "$dir/skills" --bus-root "$dir/bus" --gaze-socket "$dir/gaze.sock" --mood-socket "$dir/mood.sock" --say-socket "$dir/say.sock" --actions-socket "$dir/actions/call.sock" \
-      --tools-dir "$dir/skills-tools" --state-dir "$dir/skills-state" --zone system >> "$PRIV/skills.log" 2>&1 ) &
+      --tools-dir "$dir/skills-tools" --state-dir "$dir/skills-state" --dev-dir "$dir/skills-dev" --zone system >> "$PRIV/skills.log" 2>&1 ) &
   SKILLSPID=$!
 fi
 
@@ -257,10 +257,21 @@ if [ "${LAMP_KIT:-on}" = on ] && [ -x /usr/local/bin/lamp-bridge ]; then
   node /opt/lampos/lampOS/tools/virtual-lamp/who-standin.mjs "$KIT/lampos-eyes/who.sock" >> "$PRIV/who-standin.log" 2>&1 &
   KITPIDS+=($!)
   node /opt/lampos/lampOS/tools/virtual-lamp/skills-manage.mjs "$KIT/lampos-skills-manage/manage.sock" /usr/local/bin/lamp-skills asked \
-    --dir "$dir/skills" --state-dir "$dir/skills-state" --dev-dir "$dir/skills-dev" --push-dir "$dir/skills-push" >> "$PRIV/skills-manage.log" 2>&1 &
+    --dir "$dir/skills" --state-dir "$dir/skills-state" --dev-dir "$dir/skills-dev" --push-dir "$dir/skills-push" --kit-dir "$dir/kit-stage" >> "$PRIV/skills-manage.log" 2>&1 &
   KITPIDS+=($!)
-  # --apps under a file: no program can be deployed here (it would run beside the voice's key with no sandbox).
-  /usr/local/bin/lamp-bridge --bind 127.0.0.1 --port 8765 --bus-root "$dir/bus" --apps /dev/null/apps >> "$PRIV/bridge.log" 2>&1 &
+  # Code of yours on the lamp (apps/deploy, skills/push) runs as this container's one user, with no sandbox, and the door asks no pairing: ON only while the
+  # lamp holds no relay key for such code to read. With a key both are refused, saying why (the apps folder's name is the refusal).
+  if [ "$haskey" = no ]; then
+    mkdir -p -m 700 "$dir/apps" "$dir/kit-stage"
+    apps="$dir/apps"; skillsprogram=/usr/local/bin/lamp-skills
+    echo "lamp-container: the developer kit may deploy programs and push skills here (this lamp holds no relay key)" >&2
+  else
+    apps="/dev/null/off: this virtual lamp holds a relay key, and a program of yours could read it"
+    skillsprogram=/opt/lampos/lampOS/tools/virtual-lamp/kit-refused.sh
+    echo "lamp-container: the developer kit may not deploy programs or push skills here (this lamp holds a relay key)" >&2
+  fi
+  LAMP_BRIDGE_SKILLS_PROGRAM="$skillsprogram" LAMP_BRIDGE_SKILLS_STAGE="$dir/kit-stage" LAMP_BRIDGE_LAMP_SKILLS="$dir/skills" LAMP_BRIDGE_SKILLS_UNITS=/opt/lampos/units \
+    /usr/local/bin/lamp-bridge --bind 127.0.0.1 --port 8765 --bus-root "$dir/bus" --apps "$apps" >> "$PRIV/bridge.log" 2>&1 &
   KITPIDS+=($!)
   node /opt/lampos/lampOS/tools/virtual-lamp/door-relay.mjs "$IP" 8765 &
   KITPIDS+=($!)
