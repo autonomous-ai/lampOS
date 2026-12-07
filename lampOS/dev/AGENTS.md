@@ -2,7 +2,7 @@
 
 You write Python that drives a desk lamp with a body (five joints), a light ring, a voice,
 senses and two brains. Programs reach it through its bridge (WebSocket, port 8765), from a
-laptop or deployed on the lamp. The examples use `lampos-kit` 0.1.51 on
+laptop or deployed on the lamp. The examples use `lampos-kit` 0.1.53 on
 `lm sim`. The guide for people is [README.md](README.md).
 
 ## Install and connect
@@ -13,7 +13,7 @@ Use Python 3.10 or newer. A stock Mac's `python3` is 3.9. With Homebrew, install
 brew install python@3.12
 python3.12 -m venv .venv
 . .venv/bin/activate
-pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.51/lampos_kit-0.1.51-py3-none-any.whl
+pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.53/lampos_kit-0.1.53-py3-none-any.whl
 ```
 
 On another system, use its Python 3.10 or newer to make the venv.
