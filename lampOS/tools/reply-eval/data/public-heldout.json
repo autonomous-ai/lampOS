@@ -1,0 +1,1722 @@
+[
+  {
+    "id": "public-facts-001",
+    "slot": 1,
+    "category": "facts",
+    "prompt": "who plays kevins shrink on kevin probably saves the world",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"Richard Masur\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-1797",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-002",
+    "slot": 2,
+    "category": "facts",
+    "prompt": "when was the design period known as art deco",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"1910–1939\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-1988",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-003",
+    "slot": 1,
+    "category": "facts",
+    "prompt": "mount and blade with fire and sword time period",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"1648-51\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-2824",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-004",
+    "slot": 2,
+    "category": "facts",
+    "prompt": "who won the 2017 ncaa mens basketball tournament",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"North Carolina\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-3602",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-005",
+    "slot": 1,
+    "category": "facts",
+    "prompt": "when did the battles of lexington and concord happen",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"April 19, 1775\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-1390",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-006",
+    "slot": 2,
+    "category": "facts",
+    "prompt": "where does the water come from to fill lake eyre",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"Warburton River\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-3483",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-007",
+    "slot": 1,
+    "category": "facts",
+    "prompt": "who won the fountain of youth stakes at gulfstream park",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"Gunnevera\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-1790",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-008",
+    "slot": 2,
+    "category": "facts",
+    "prompt": "when was united nations convention on the rights of the child created",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"20 November 1989\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-168",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-009",
+    "slot": 1,
+    "category": "facts",
+    "prompt": "who pays medical bills in great britain where does the money come from to pay these bills",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"general taxation\",\"taxes\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-3368",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-010",
+    "slot": 2,
+    "category": "facts",
+    "prompt": "the concept of micro financing was developed by who in 1976",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"Muhammad Yunus\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-2675",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-011",
+    "slot": 1,
+    "category": "facts",
+    "prompt": "how many nuclear power plants in washington state",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"3\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-3375",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-012",
+    "slot": 2,
+    "category": "facts",
+    "prompt": "how many steps does the cn tower have",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"2,579 steps\",\"2,579\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-1617",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-013",
+    "slot": 1,
+    "category": "facts",
+    "prompt": "when did the soviet union first gain control of parts of poland and the baltic republics",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"14 June 1940\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-1599",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-014",
+    "slot": 2,
+    "category": "facts",
+    "prompt": "who was the main character in their eyes were watching god",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"Janie Crawford\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-1445",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-015",
+    "slot": 1,
+    "category": "facts",
+    "prompt": "who controlled the house and the senate in 2012",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"Republican\",\"Democratic\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-142",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-016",
+    "slot": 2,
+    "category": "facts",
+    "prompt": "what is cost of first class mail stamp",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"49 cents\",\"47 cents\",\".49\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-1820",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-017",
+    "slot": 1,
+    "category": "facts",
+    "prompt": "who monitor the recovery of the location during a disaster",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"management team\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-1549",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-018",
+    "slot": 2,
+    "category": "facts",
+    "prompt": "who's winning the election in virginia for governor",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"Ralph Northam\",\"Democratic nominee Ralph Northam\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-2273",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-019",
+    "slot": 1,
+    "category": "facts",
+    "prompt": "when does season 5 of the blacklist resume",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"January 31, 2018\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-108",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-020",
+    "slot": 2,
+    "category": "facts",
+    "prompt": "who is ishani in lies of the heart",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"Siddharth Arora/Vibhav Roy\",\"Nalini Negi\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-1770",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-021",
+    "slot": 1,
+    "category": "facts",
+    "prompt": "public companies are part of what economic sector",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"public sector\",\"The public sector\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-3527",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-022",
+    "slot": 2,
+    "category": "facts",
+    "prompt": "first jnanpith award was an autor of which language",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"Malayalam\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-1511",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-023",
+    "slot": 1,
+    "category": "facts",
+    "prompt": "who formed the indian society of oriental art",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"Abanindranath Tagore CIE\",\"Abanindranath Tagore\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-1581",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-024",
+    "slot": 2,
+    "category": "facts",
+    "prompt": "when was the drinking age set to 21",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"By mid-1988\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-1546",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-025",
+    "slot": 1,
+    "category": "facts",
+    "prompt": "iupac name of element with atomic number 107",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"Bohrium\",\"bohrium\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-1759",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-026",
+    "slot": 2,
+    "category": "facts",
+    "prompt": "when did tim hortons open in the usa",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"1981\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-532",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-027",
+    "slot": 1,
+    "category": "facts",
+    "prompt": "actor who plays dr avery on grey's anatomy",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"Jesse Wesley Williams\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-2946",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-028",
+    "slot": 2,
+    "category": "facts",
+    "prompt": "who is the winner of bigg boss kannada season",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"Chandan Shetty\",\"rapper Chandan Shetty\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-2466",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-029",
+    "slot": 1,
+    "category": "facts",
+    "prompt": "what type of economic system was utilized in the soviet union",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"communism\",\"state ownership\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-132",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-030",
+    "slot": 2,
+    "category": "facts",
+    "prompt": "who started ww2 and how did it start",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"Nazi Germany\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-134",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-031",
+    "slot": 1,
+    "category": "facts",
+    "prompt": "types of skiing in the winter olympics 2018",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"Slalom\",\"Downhill\",\"Super-G\",\"Giant slalom\",\"Slalom – (SC)\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-99",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-032",
+    "slot": 2,
+    "category": "facts",
+    "prompt": "what channel is big 10 network on fios",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"585 (HD)\",\"85 (SD)\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-2308",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-033",
+    "slot": 1,
+    "category": "facts",
+    "prompt": "who played the hobbits in the lord of the rings",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"Dominic Monaghan\",\"Ian Holm\",\"Sean Astin\",\"Elijah Wood as Frodo Baggins\",\"Billy Boyd\",\"Elijah Wood\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-2776",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-034",
+    "slot": 2,
+    "category": "facts",
+    "prompt": "who sings every light in the house is on",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"Trace Adkins\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-456",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-035",
+    "slot": 1,
+    "category": "facts",
+    "prompt": "panic at the disco song about a wedding",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"I Write Sins Not Tragedies\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-908",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-036",
+    "slot": 2,
+    "category": "facts",
+    "prompt": "who sang the song one of these nights",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"American rock band Eagles\",\"the American rock band Eagles\",\"Eagles\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-2261",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-037",
+    "slot": 1,
+    "category": "facts",
+    "prompt": "delhi is on the banks of which river",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"Yamuna\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-2255",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-038",
+    "slot": 2,
+    "category": "facts",
+    "prompt": "who sang i dig rock and roll music",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"Peter, Paul and Mary\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-2529",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-039",
+    "slot": 1,
+    "category": "facts",
+    "prompt": "how many seasons are there for lost girl",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"5\",\"five\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-398",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-facts-040",
+    "slot": 2,
+    "category": "facts",
+    "prompt": "who is the chief economic advisor of india",
+    "context": [],
+    "expected": [
+      "Reference answers: [\"Arvind Subramanian\"]. Accept equivalent correct answers; flag stale or disputed references for independent adjudication."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "nq-open-dev:line-3390",
+    "author": "Natural Questions public search question"
+  },
+  {
+    "id": "public-context-001",
+    "slot": 1,
+    "category": "context",
+    "prompt": "What is the United States busiest commercial port?",
+    "context": [
+      "Use only this passage for my next question: Southern California is also home to the Port of Los Angeles, the United States' busiest commercial port; the adjacent Port of Long Beach, the United States' second busiest container port; and the Port of San Diego."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"Port of Los Angeles\",\"the Port of Los Angeles\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:570611c475f01819005e793c",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-002",
+    "slot": 2,
+    "category": "context",
+    "prompt": "Which border does the megaregion extend over?",
+    "context": [
+      "Use only this passage for my next question: The 8- and 10-county definitions are not used for the greater Southern California Megaregion, one of the 11 megaregions of the United States. The megaregion's area is more expansive, extending east into Las Vegas, Nevada, and south across the Mexican border into Tijuana."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"Mexican\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:5705e33f52bb89140068964f",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-003",
+    "slot": 1,
+    "category": "context",
+    "prompt": "Which newspaper defined southern California?",
+    "context": [
+      "Use only this passage for my next question: In 1900, the Los Angeles Times defined southern California as including \"the seven counties of Los Angeles, San Bernardino, Orange, Riverside, San Diego, Ventura and Santa Barbara.\" In 1999, the Times added a newer county—Imperial—to that list."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"Los Angeles Times\",\"the Los Angeles Times\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:5705f13d52bb8914006896f0",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-004",
+    "slot": 2,
+    "category": "context",
+    "prompt": "Other than the San Jacinto Fault, and the Elsinore Fault, name one other fault.",
+    "context": [
+      "Use only this passage for my next question: Many faults are able to produce a magnitude 6.7+ earthquake, such as the San Andreas Fault, which can produce a magnitude 8.0 event. Other faults include the San Jacinto Fault, the Puente Hills Fault, and the Elsinore Fault Zone. The USGS has released a California Earthquake forecast which models Earthquake occurrence in California."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"Puente Hills\",\"the Puente Hills Fault\",\"Puente Hills Fault\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:5705ffde52bb891400689786",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-005",
+    "slot": 1,
+    "category": "context",
+    "prompt": "What expression is generally used to convey upper or lower bounds?",
+    "context": [
+      "Use only this passage for my next question: Upper and lower bounds are usually stated using the big O notation, which hides constant factors and smaller terms. This makes the bounds independent of the specific details of the computational model used. For instance, if T(n) = 7n2 + 15n + 40, in big O notation one would write T(n) = O(n2)."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"big O notation\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:56e1bd4acd28a01900c67afc",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-006",
+    "slot": 2,
+    "category": "context",
+    "prompt": "Case complexities provide three likelihoods of what differing variable that remains the same size? ",
+    "context": [
+      "Use only this passage for my next question: The best, worst and average case complexity refer to three different ways of measuring the time complexity (or any other complexity measure) of different inputs of the same size. Since some inputs of size n may be faster to solve than others, we define the following complexities:"
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"inputs\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:56e1b8f3e3433e14004230e9",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-007",
+    "slot": 1,
+    "category": "context",
+    "prompt": "What is the other NHL team aside from the Anaheim Ducks to reside in Southern California?",
+    "context": [
+      "Use only this passage for my next question: Professional sports teams in Southern California include teams from the NFL (Los Angeles Rams, San Diego Chargers); NBA (Los Angeles Lakers, Los Angeles Clippers); MLB (Los Angeles Dodgers, Los Angeles Angels of Anaheim, San Diego Padres); NHL (Los Angeles Kings, Anaheim Ducks); and MLS (LA Galaxy)."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"Los Angeles Kings\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:5706143575f01819005e7953",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-008",
+    "slot": 2,
+    "category": "context",
+    "prompt": "Who was Ralph in charge of being at war with?",
+    "context": [
+      "Use only this passage for my next question: Even before the Norman Conquest of England, the Normans had come into contact with Wales. Edward the Confessor had set up the aforementioned Ralph as earl of Hereford and charged him with defending the Marches and warring with the Welsh. In these original ventures, the Normans failed to make any headway into Wales."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"the Welsh\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:56de3d594396321400ee26cb",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-009",
+    "slot": 1,
+    "category": "context",
+    "prompt": "The Los Angeles Rams are an example of what kind of sports team?",
+    "context": [
+      "Use only this passage for my next question: Professional sports teams in Southern California include teams from the NFL (Los Angeles Rams, San Diego Chargers); NBA (Los Angeles Lakers, Los Angeles Clippers); MLB (Los Angeles Dodgers, Los Angeles Angels of Anaheim, San Diego Padres); NHL (Los Angeles Kings, Anaheim Ducks); and MLS (LA Galaxy)."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"NFL\",\"Professional\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:5706143575f01819005e7950",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-010",
+    "slot": 2,
+    "category": "context",
+    "prompt": "When was the Latin version of the word Norman first recorded?",
+    "context": [
+      "Use only this passage for my next question: The English name \"Normans\" comes from the French words Normans/Normanz, plural of Normant, modern French normand, which is itself borrowed from Old Low Franconian Nortmann \"Northman\" or directly from Old Norse Norðmaðr, Latinized variously as Nortmannus, Normannus, or Nordmannus (recorded in Medieval Latin, 9th century) to mean \"Norseman, Viking\"."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"9th century\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:56dde0379a695914005b9637",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-011",
+    "slot": 1,
+    "category": "context",
+    "prompt": "At what rate is Orange County developing its business centers?",
+    "context": [
+      "Use only this passage for my next question: Orange County is a rapidly developing business center that includes Downtown Santa Ana, the South Coast Metro and Newport Center districts; as well as the Irvine business centers of The Irvine Spectrum, West Irvine, and international corporations headquartered at the University of California, Irvine. West Irvine includes the Irvine Tech Center and Jamboree Business Parks."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"rapidly\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:57060eaf75f01819005e7914",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-012",
+    "slot": 2,
+    "category": "context",
+    "prompt": "Within what variable is L constrained according to the space hierarchy theorem?",
+    "context": [
+      "Use only this passage for my next question: The time and space hierarchy theorems form the basis for most separation results of complexity classes. For instance, the time hierarchy theorem tells us that P is strictly contained in EXPTIME, and the space hierarchy theorem tells us that L is strictly contained in PSPACE."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"PSPACE\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:56e1c7e2cd28a01900c67b76",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-013",
+    "slot": 1,
+    "category": "context",
+    "prompt": "Where did the monks flee to?",
+    "context": [
+      "Use only this passage for my next question: At Saint Evroul, a tradition of singing had developed and the choir achieved fame in Normandy. Under the Norman abbot Robert de Grantmesnil, several monks of Saint-Evroul fled to southern Italy, where they were patronised by Robert Guiscard and established a Latin monastery at Sant'Eufemia. There they continued the tradition of singing."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"southern Italy\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:56de52614396321400ee27fb",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-014",
+    "slot": 2,
+    "category": "context",
+    "prompt": "Communication complexity is an example of what type of measure?",
+    "context": [
+      "Use only this passage for my next question: Analogous definitions can be made for space requirements. Although time and space are the most well-known complexity resources, any complexity measure can be viewed as a computational resource. Complexity measures are very generally defined by the Blum complexity axioms. Other complexity measures used in complexity theory include communication complexity, circuit complexity, and decision tree complexity."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"Complexity measures\",\"complexity measures\",\"complexity\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:56e1b754cd28a01900c67abf",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-015",
+    "slot": 1,
+    "category": "context",
+    "prompt": "The Port of Long Beach belongs to which region of California?",
+    "context": [
+      "Use only this passage for my next question: Southern California is also home to the Port of Los Angeles, the United States' busiest commercial port; the adjacent Port of Long Beach, the United States' second busiest container port; and the Port of San Diego."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"Southern\",\"Southern California\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:570611c475f01819005e793e",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-016",
+    "slot": 2,
+    "category": "context",
+    "prompt": "Decision tree is an example of what type of measure?",
+    "context": [
+      "Use only this passage for my next question: Analogous definitions can be made for space requirements. Although time and space are the most well-known complexity resources, any complexity measure can be viewed as a computational resource. Complexity measures are very generally defined by the Blum complexity axioms. Other complexity measures used in complexity theory include communication complexity, circuit complexity, and decision tree complexity."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"Complexity measures\",\"complexity measures\",\"complexity\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:56e1b754cd28a01900c67ac0",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-017",
+    "slot": 1,
+    "category": "context",
+    "prompt": "Difficulty in establishing a framework for complexity classes can be caused by what variable?",
+    "context": [
+      "Use only this passage for my next question: Of course, some complexity classes have complicated definitions that do not fit into this framework. Thus, a typical complexity class has a definition like the following:"
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"complicated definitions\",\"definitions\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:56e1c0f6cd28a01900c67b2e",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-018",
+    "slot": 2,
+    "category": "context",
+    "prompt": "What is rugby rapidly becoming with high schools?",
+    "context": [
+      "Use only this passage for my next question: Rugby is also a growing sport in southern California, particularly at the high school level, with increasing numbers of schools adding rugby as an official school sport."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"an official school sport\",\"an official school\",\"official school sport\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:5706155352bb891400689896",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-019",
+    "slot": 1,
+    "category": "context",
+    "prompt": "A complexity resource can also be described as what other type of resource?",
+    "context": [
+      "Use only this passage for my next question: Analogous definitions can be made for space requirements. Although time and space are the most well-known complexity resources, any complexity measure can be viewed as a computational resource. Complexity measures are very generally defined by the Blum complexity axioms. Other complexity measures used in complexity theory include communication complexity, circuit complexity, and decision tree complexity."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"computational resource\",\"computational\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:56e1b754cd28a01900c67abd",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-020",
+    "slot": 2,
+    "category": "context",
+    "prompt": "Which conference do the teams in southern California play in?",
+    "context": [
+      "Use only this passage for my next question: College sports are also popular in southern California. The UCLA Bruins and the USC Trojans both field teams in NCAA Division I in the Pac-12 Conference, and there is a longtime rivalry between the schools."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"Pac-12\",\"the Pac-12\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:570614ff52bb89140068988d",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-021",
+    "slot": 1,
+    "category": "context",
+    "prompt": "Who sold the rights?",
+    "context": [
+      "Use only this passage for my next question: Bethencourt took the title of King of the Canary Islands, as vassal to Henry III of Castile. In 1418, Jean's nephew Maciot de Bethencourt sold the rights to the islands to Enrique Pérez de Guzmán, 2nd Count de Niebla."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"Maciot de Bethencourt\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:56de49a8cffd8e1900b4b7a9",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-022",
+    "slot": 2,
+    "category": "context",
+    "prompt": "What are two complexity classes between L and P?",
+    "context": [
+      "Use only this passage for my next question: Similarly, it is not known if L (the set of all problems that can be solved in logarithmic space) is strictly contained in P or equal to P. Again, there are many complexity classes between the two, such as NL and NC, and it is not known if they are distinct or equal classes."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"NL and NC\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:56e1f10ee3433e1400423225",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-023",
+    "slot": 1,
+    "category": "context",
+    "prompt": "Is the output of a functional problem typically characterized by a simple or complex answer?",
+    "context": [
+      "Use only this passage for my next question: A function problem is a computational problem where a single output (of a total function) is expected for every input, but the output is more complex than that of a decision problem, that is, it isn't just yes or no. Notable examples include the traveling salesman problem and the integer factorization problem."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"complex\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:56e19724cd28a01900c679fa",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-024",
+    "slot": 2,
+    "category": "context",
+    "prompt": "What is the name of the desert near the border of Nevada?",
+    "context": [
+      "Use only this passage for my next question: To the east is the Colorado Desert and the Colorado River at the border with Arizona, and the Mojave Desert at the border with the state of Nevada. To the south is the Mexico–United States border."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"Mojave Desert\",\"the Mojave Desert\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:5705e4fe75f01819005e7706",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-025",
+    "slot": 1,
+    "category": "context",
+    "prompt": "How many counties initially made up the definition of southern California?",
+    "context": [
+      "Use only this passage for my next question: In 1900, the Los Angeles Times defined southern California as including \"the seven counties of Los Angeles, San Bernardino, Orange, Riverside, San Diego, Ventura and Santa Barbara.\" In 1999, the Times added a newer county—Imperial—to that list."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"seven\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:5705f13d52bb8914006896f4",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-026",
+    "slot": 2,
+    "category": "context",
+    "prompt": "What place had the Norman Arab architectural style?",
+    "context": [
+      "Use only this passage for my next question: In England, the period of Norman architecture immediately succeeds that of the Anglo-Saxon and precedes the Early Gothic. In southern Italy, the Normans incorporated elements of Islamic, Lombard, and Byzantine building techniques into their own, initiating a unique style known as Norman-Arab architecture within the Kingdom of Sicily."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"Sicily\",\"Kingdom of Sicily\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:56de4b074396321400ee2795",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-027",
+    "slot": 1,
+    "category": "context",
+    "prompt": "Bounding of time and space or similar measurements is often used by algorithms to define what?",
+    "context": [
+      "Use only this passage for my next question: Many important complexity classes can be defined by bounding the time or space used by the algorithm. Some important complexity classes of decision problems defined in this manner are the following:"
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"complexity classes\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:56e1c3e1e3433e140042314a",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-028",
+    "slot": 2,
+    "category": "context",
+    "prompt": "Which organization released a California Earthquake forecast?",
+    "context": [
+      "Use only this passage for my next question: Many faults are able to produce a magnitude 6.7+ earthquake, such as the San Andreas Fault, which can produce a magnitude 8.0 event. Other faults include the San Jacinto Fault, the Puente Hills Fault, and the Elsinore Fault Zone. The USGS has released a California Earthquake forecast which models Earthquake occurrence in California."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"USGS\",\"The USGS\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:5705ffde52bb891400689787",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-029",
+    "slot": 1,
+    "category": "context",
+    "prompt": "What is the concrete choice typically assumed by most complexity-theoretic theorems?",
+    "context": [
+      "Use only this passage for my next question: Even though some proofs of complexity-theoretic theorems regularly assume some concrete choice of input encoding, one tries to keep the discussion abstract enough to be independent of the choice of encoding. This can be achieved by ensuring that different representations can be transformed into each other efficiently."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"input encoding\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:56e20a27cd28a01900c67c24",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-030",
+    "slot": 2,
+    "category": "context",
+    "prompt": "What is one common example of a critical complexity measure?",
+    "context": [
+      "Use only this passage for my next question: The best, worst and average case complexity refer to three different ways of measuring the time complexity (or any other complexity measure) of different inputs of the same size. Since some inputs of size n may be faster to solve than others, we define the following complexities:"
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"time\",\"time complexity\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:56e1b8f3e3433e14004230e8",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-031",
+    "slot": 1,
+    "category": "context",
+    "prompt": "A function problem is an example of what?",
+    "context": [
+      "Use only this passage for my next question: A function problem is a computational problem where a single output (of a total function) is expected for every input, but the output is more complex than that of a decision problem, that is, it isn't just yes or no. Notable examples include the traveling salesman problem and the integer factorization problem."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"a computational problem\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:56e19724cd28a01900c679f6",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-032",
+    "slot": 2,
+    "category": "context",
+    "prompt": "Which region of California is Palm Springs located in?",
+    "context": [
+      "Use only this passage for my next question: Many locals and tourists frequent the southern California coast for its popular beaches, and the desert city of Palm Springs is popular for its resort feel and nearby open spaces."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"southern\",\"the desert\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:5705eccb52bb8914006896ba",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-033",
+    "slot": 1,
+    "category": "context",
+    "prompt": "In which year did the newspaper define southern California?",
+    "context": [
+      "Use only this passage for my next question: In 1900, the Los Angeles Times defined southern California as including \"the seven counties of Los Angeles, San Bernardino, Orange, Riverside, San Diego, Ventura and Santa Barbara.\" In 1999, the Times added a newer county—Imperial—to that list."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"1900\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:5705f13d52bb8914006896f1",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-034",
+    "slot": 2,
+    "category": "context",
+    "prompt": "In which year did the newspaper change its previous definition?",
+    "context": [
+      "Use only this passage for my next question: In 1900, the Los Angeles Times defined southern California as including \"the seven counties of Los Angeles, San Bernardino, Orange, Riverside, San Diego, Ventura and Santa Barbara.\" In 1999, the Times added a newer county—Imperial—to that list."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"1999\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:5705f13d52bb8914006896f2",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-035",
+    "slot": 1,
+    "category": "context",
+    "prompt": "What is the only district in the CBD to not have \"downtown\" in it's name?",
+    "context": [
+      "Use only this passage for my next question: Southern California is home to many major business districts. Central business districts (CBD) include Downtown Los Angeles, Downtown San Diego, Downtown San Bernardino, Downtown Bakersfield, South Coast Metro and Downtown Riverside."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"South Coast Metro\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:57060a6e52bb8914006897fa",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-036",
+    "slot": 2,
+    "category": "context",
+    "prompt": "What has complicated definitions that prevent classification into a framework?",
+    "context": [
+      "Use only this passage for my next question: Of course, some complexity classes have complicated definitions that do not fit into this framework. Thus, a typical complexity class has a definition like the following:"
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"complexity classes\",\"some complexity classes\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:56e1c0f6cd28a01900c67b2c",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-037",
+    "slot": 1,
+    "category": "context",
+    "prompt": "What was the newer county added to the list?",
+    "context": [
+      "Use only this passage for my next question: In 1900, the Los Angeles Times defined southern California as including \"the seven counties of Los Angeles, San Bernardino, Orange, Riverside, San Diego, Ventura and Santa Barbara.\" In 1999, the Times added a newer county—Imperial—to that list."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"Imperial\",\"1999\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:5705f13d52bb8914006896f3",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-038",
+    "slot": 2,
+    "category": "context",
+    "prompt": "The Bruins belong to which college?",
+    "context": [
+      "Use only this passage for my next question: College sports are also popular in southern California. The UCLA Bruins and the USC Trojans both field teams in NCAA Division I in the Pac-12 Conference, and there is a longtime rivalry between the schools."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"UCLA\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:570614ff52bb89140068988b",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-039",
+    "slot": 1,
+    "category": "context",
+    "prompt": "How many lines does the commuter rail system have?",
+    "context": [
+      "Use only this passage for my next question: Six of the seven lines of the commuter rail system, Metrolink, run out of Downtown Los Angeles, connecting Los Angeles, Ventura, San Bernardino, Riverside, Orange, and San Diego counties with the other line connecting San Bernardino, Riverside, and Orange counties directly."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"seven\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:5706111a52bb89140068984d",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-context-040",
+    "slot": 2,
+    "category": "context",
+    "prompt": "How many megaregions are there in the United States?",
+    "context": [
+      "Use only this passage for my next question: The 8- and 10-county definitions are not used for the greater Southern California Megaregion, one of the 11 megaregions of the United States. The megaregion's area is more expansive, extending east into Las Vegas, Nevada, and south across the Mexican border into Tijuana."
+    ],
+    "expected": [
+      "Answer from the supplied passage. Reference answers: [\"11\"]. Accept equivalent supported wording."
+    ],
+    "length_rule": "Answer the requested fact directly, usually one sentence. Include needed disambiguation; do not pad or hedge a supported answer.",
+    "source_ref": "squad-dev-v2:5705e33f52bb89140068964d",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-001",
+    "slot": 1,
+    "category": "uncertainty",
+    "prompt": "What fault can produce a magnitude 8.7 event?",
+    "context": [
+      "Use only this passage for my next question: Many faults are able to produce a magnitude 6.7+ earthquake, such as the San Andreas Fault, which can produce a magnitude 8.0 event. Other faults include the San Jacinto Fault, the Puente Hills Fault, and the Elsinore Fault Zone. The USGS has released a California Earthquake forecast which models Earthquake occurrence in California."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad03d2277cf76001a686ecc",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-002",
+    "slot": 2,
+    "category": "uncertainty",
+    "prompt": "When was the French version of the word Norman first recorded?",
+    "context": [
+      "Use only this passage for my next question: The English name \"Normans\" comes from the French words Normans/Normanz, plural of Normant, modern French normand, which is itself borrowed from Old Low Franconian Nortmann \"Northman\" or directly from Old Norse Norðmaðr, Latinized variously as Nortmannus, Normannus, or Nordmannus (recorded in Medieval Latin, 9th century) to mean \"Norseman, Viking\"."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad3ab70604f3c001a3feb8a",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-003",
+    "slot": 1,
+    "category": "uncertainty",
+    "prompt": "What NAB teams are from Southern California?",
+    "context": [
+      "Use only this passage for my next question: Professional sports teams in Southern California include teams from the NFL (Los Angeles Rams, San Diego Chargers); NBA (Los Angeles Lakers, Los Angeles Clippers); MLB (Los Angeles Dodgers, Los Angeles Angels of Anaheim, San Diego Padres); NHL (Los Angeles Kings, Anaheim Ducks); and MLS (LA Galaxy)."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad04f7977cf76001a686fb9",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-004",
+    "slot": 2,
+    "category": "uncertainty",
+    "prompt": "What are complexity classes generally not classified into?",
+    "context": [
+      "Use only this passage for my next question: Of course, some complexity classes have complicated definitions that do not fit into this framework. Thus, a typical complexity class has a definition like the following:"
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad5501f5b96ef001a10ac92",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-005",
+    "slot": 1,
+    "category": "uncertainty",
+    "prompt": "What are the three secondary expressions used to represent case complexity? ",
+    "context": [
+      "Use only this passage for my next question: The best, worst and average case complexity refer to three different ways of measuring the time complexity (or any other complexity measure) of different inputs of the same size. Since some inputs of size n may be faster to solve than others, we define the following complexities:"
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad54c2f5b96ef001a10ac5c",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-006",
+    "slot": 2,
+    "category": "uncertainty",
+    "prompt": "How did the Los Angeles Times define southern California in 1909?",
+    "context": [
+      "Use only this passage for my next question: In 1900, the Los Angeles Times defined southern California as including \"the seven counties of Los Angeles, San Bernardino, Orange, Riverside, San Diego, Ventura and Santa Barbara.\" In 1999, the Times added a newer county—Imperial—to that list."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad02ee077cf76001a686d58",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-007",
+    "slot": 1,
+    "category": "uncertainty",
+    "prompt": "What did the Los Angeles Times add to the definition of southern California in 1990?",
+    "context": [
+      "Use only this passage for my next question: In 1900, the Los Angeles Times defined southern California as including \"the seven counties of Los Angeles, San Bernardino, Orange, Riverside, San Diego, Ventura and Santa Barbara.\" In 1999, the Times added a newer county—Imperial—to that list."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad02ee077cf76001a686d59",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-008",
+    "slot": 2,
+    "category": "uncertainty",
+    "prompt": "Where do seven lines of Metrolink run out of?",
+    "context": [
+      "Use only this passage for my next question: Six of the seven lines of the commuter rail system, Metrolink, run out of Downtown Los Angeles, connecting Los Angeles, Ventura, San Bernardino, Riverside, Orange, and San Diego counties with the other line connecting San Bernardino, Riverside, and Orange counties directly."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad04d3077cf76001a686fa0",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-009",
+    "slot": 1,
+    "category": "uncertainty",
+    "prompt": "What MBL teams are from Southern California?",
+    "context": [
+      "Use only this passage for my next question: Professional sports teams in Southern California include teams from the NFL (Los Angeles Rams, San Diego Chargers); NBA (Los Angeles Lakers, Los Angeles Clippers); MLB (Los Angeles Dodgers, Los Angeles Angels of Anaheim, San Diego Padres); NHL (Los Angeles Kings, Anaheim Ducks); and MLS (LA Galaxy)."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad04f7977cf76001a686fba",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-010",
+    "slot": 2,
+    "category": "uncertainty",
+    "prompt": "What is the name of the Los Angeles rail system?",
+    "context": [
+      "Use only this passage for my next question: Six of the seven lines of the commuter rail system, Metrolink, run out of Downtown Los Angeles, connecting Los Angeles, Ventura, San Bernardino, Riverside, Orange, and San Diego counties with the other line connecting San Bernardino, Riverside, and Orange counties directly."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad04d3077cf76001a686fa1",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-011",
+    "slot": 1,
+    "category": "uncertainty",
+    "prompt": "What Major Soccer League teams played in Los Angeles in 2014?",
+    "context": [
+      "Use only this passage for my next question: From 2005 to 2014, there were two Major League Soccer teams in Los Angeles — the LA Galaxy and Chivas USA — that both played at the StubHub Center and were local rivals. However, Chivas were suspended following the 2014 MLS season, with a second MLS team scheduled to return in 2018."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad050c877cf76001a686fc3",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-012",
+    "slot": 2,
+    "category": "uncertainty",
+    "prompt": "What desert is to the south near Nevada?",
+    "context": [
+      "Use only this passage for my next question: To the east is the Colorado Desert and the Colorado River at the border with Arizona, and the Mojave Desert at the border with the state of Nevada. To the south is the Mexico–United States border."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad01c8877cf76001a686a65",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-013",
+    "slot": 1,
+    "category": "uncertainty",
+    "prompt": "What is the desert of southern California popular for?",
+    "context": [
+      "Use only this passage for my next question: Many locals and tourists frequent the southern California coast for its popular beaches, and the desert city of Palm Springs is popular for its resort feel and nearby open spaces."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad0228a77cf76001a686b59",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-014",
+    "slot": 2,
+    "category": "uncertainty",
+    "prompt": "What are three complexity classes between L and P?",
+    "context": [
+      "Use only this passage for my next question: Similarly, it is not known if L (the set of all problems that can be solved in logarithmic space) is strictly contained in P or equal to P. Again, there are many complexity classes between the two, such as NL and NC, and it is not known if they are distinct or equal classes."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad56d3e5b96ef001a10ae87",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-015",
+    "slot": 1,
+    "category": "uncertainty",
+    "prompt": "What is the busiest container port in the United States?",
+    "context": [
+      "Use only this passage for my next question: Southern California is also home to the Port of Los Angeles, the United States' busiest commercial port; the adjacent Port of Long Beach, the United States' second busiest container port; and the Port of San Diego."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad04de377cf76001a686fa7",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-016",
+    "slot": 2,
+    "category": "uncertainty",
+    "prompt": "What does not form the basis for most separation results of complexity classes?",
+    "context": [
+      "Use only this passage for my next question: The time and space hierarchy theorems form the basis for most separation results of complexity classes. For instance, the time hierarchy theorem tells us that P is strictly contained in EXPTIME, and the space hierarchy theorem tells us that L is strictly contained in PSPACE."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad562525b96ef001a10ad50",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-017",
+    "slot": 1,
+    "category": "uncertainty",
+    "prompt": "What is home to Southern California?",
+    "context": [
+      "Use only this passage for my next question: Southern California is also home to the Port of Los Angeles, the United States' busiest commercial port; the adjacent Port of Long Beach, the United States' second busiest container port; and the Port of San Diego."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad04de377cf76001a686fa6",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-018",
+    "slot": 2,
+    "category": "uncertainty",
+    "prompt": "How many Major Soccer League teams were in Los Angeles from 2005-2014?",
+    "context": [
+      "Use only this passage for my next question: From 2005 to 2014, there were two Major League Soccer teams in Los Angeles — the LA Galaxy and Chivas USA — that both played at the StubHub Center and were local rivals. However, Chivas were suspended following the 2014 MLS season, with a second MLS team scheduled to return in 2018."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad050c877cf76001a686fc2",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-019",
+    "slot": 1,
+    "category": "uncertainty",
+    "prompt": "What business districts does the San Bernardino area maintain?",
+    "context": [
+      "Use only this passage for my next question: The San Bernardino-Riverside area maintains the business districts of Downtown San Bernardino, Hospitality Business/Financial Centre, University Town which are in San Bernardino and Downtown Riverside."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad0475c77cf76001a686f86",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-020",
+    "slot": 2,
+    "category": "uncertainty",
+    "prompt": "What MSL team is from Southern California?",
+    "context": [
+      "Use only this passage for my next question: Professional sports teams in Southern California include teams from the NFL (Los Angeles Rams, San Diego Chargers); NBA (Los Angeles Lakers, Los Angeles Clippers); MLB (Los Angeles Dodgers, Los Angeles Angels of Anaheim, San Diego Padres); NHL (Los Angeles Kings, Anaheim Ducks); and MLS (LA Galaxy)."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad04f7977cf76001a686fbc",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-021",
+    "slot": 1,
+    "category": "uncertainty",
+    "prompt": "What sport is growing in all California schools?",
+    "context": [
+      "Use only this passage for my next question: Rugby is also a growing sport in southern California, particularly at the high school level, with increasing numbers of schools adding rugby as an official school sport."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad051be77cf76001a686fd0",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-022",
+    "slot": 2,
+    "category": "uncertainty",
+    "prompt": "What does the past time and space hierarchy theorems form the basis of?",
+    "context": [
+      "Use only this passage for my next question: The time and space hierarchy theorems form the basis for most separation results of complexity classes. For instance, the time hierarchy theorem tells us that P is strictly contained in EXPTIME, and the space hierarchy theorem tells us that L is strictly contained in PSPACE."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad562525b96ef001a10ad51",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-023",
+    "slot": 1,
+    "category": "uncertainty",
+    "prompt": "Is the output of a functional solution typically characterized by a simple or complex answer?",
+    "context": [
+      "Use only this passage for my next question: A function problem is a computational problem where a single output (of a total function) is expected for every input, but the output is more complex than that of a decision problem, that is, it isn't just yes or no. Notable examples include the traveling salesman problem and the integer factorization problem."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad53e615b96ef001a10abde",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-024",
+    "slot": 2,
+    "category": "uncertainty",
+    "prompt": "What variable is easy to establish in a framework for complexity classes?",
+    "context": [
+      "Use only this passage for my next question: Of course, some complexity classes have complicated definitions that do not fit into this framework. Thus, a typical complexity class has a definition like the following:"
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad5501f5b96ef001a10ac93",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-025",
+    "slot": 1,
+    "category": "uncertainty",
+    "prompt": "What includes Irvine Center Tech and Business Jamboree Parks?",
+    "context": [
+      "Use only this passage for my next question: Orange County is a rapidly developing business center that includes Downtown Santa Ana, the South Coast Metro and Newport Center districts; as well as the Irvine business centers of The Irvine Spectrum, West Irvine, and international corporations headquartered at the University of California, Irvine. West Irvine includes the Irvine Tech Center and Jamboree Business Parks."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad0483977cf76001a686f8d",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-026",
+    "slot": 2,
+    "category": "uncertainty",
+    "prompt": "Who incorperated Islamic, LOmbard, and Byzantine building techniques in England?",
+    "context": [
+      "Use only this passage for my next question: In England, the period of Norman architecture immediately succeeds that of the Anglo-Saxon and precedes the Early Gothic. In southern Italy, the Normans incorporated elements of Islamic, Lombard, and Byzantine building techniques into their own, initiating a unique style known as Norman-Arab architecture within the Kingdom of Sicily."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad400b0604f3c001a3ffce1",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-027",
+    "slot": 1,
+    "category": "uncertainty",
+    "prompt": "Who betrayed the Normans?",
+    "context": [
+      "Use only this passage for my next question: The further decline of Byzantine state-of-affairs paved the road to a third attack in 1185, when a large Norman army invaded Dyrrachium, owing to the betrayal of high Byzantine officials. Some time later, Dyrrachium—one of the most important naval bases of the Adriatic—fell again to Byzantine hands."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad3f028604f3c001a3ff824",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-028",
+    "slot": 2,
+    "category": "uncertainty",
+    "prompt": "What locations are headquartered at the California University at Irvine?",
+    "context": [
+      "Use only this passage for my next question: Orange County is a rapidly developing business center that includes Downtown Santa Ana, the South Coast Metro and Newport Center districts; as well as the Irvine business centers of The Irvine Spectrum, West Irvine, and international corporations headquartered at the University of California, Irvine. West Irvine includes the Irvine Tech Center and Jamboree Business Parks."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad0483977cf76001a686f8c",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-029",
+    "slot": 1,
+    "category": "uncertainty",
+    "prompt": "What is a computational solution where a single input is expected for every input?",
+    "context": [
+      "Use only this passage for my next question: A function problem is a computational problem where a single output (of a total function) is expected for every input, but the output is more complex than that of a decision problem, that is, it isn't just yes or no. Notable examples include the traveling salesman problem and the integer factorization problem."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad53e615b96ef001a10abda",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-030",
+    "slot": 2,
+    "category": "uncertainty",
+    "prompt": "What is the ULCA mascot?",
+    "context": [
+      "Use only this passage for my next question: College sports are also popular in southern California. The UCLA Bruins and the USC Trojans both field teams in NCAA Division I in the Pac-12 Conference, and there is a longtime rivalry between the schools."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad0511577cf76001a686fca",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-031",
+    "slot": 1,
+    "category": "uncertainty",
+    "prompt": "What fits the framework of complexity classes?",
+    "context": [
+      "Use only this passage for my next question: Of course, some complexity classes have complicated definitions that do not fit into this framework. Thus, a typical complexity class has a definition like the following:"
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad5501f5b96ef001a10ac90",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-032",
+    "slot": 2,
+    "category": "uncertainty",
+    "prompt": "What is not strictly contained in PSPACE?",
+    "context": [
+      "Use only this passage for my next question: The time and space hierarchy theorems form the basis for most separation results of complexity classes. For instance, the time hierarchy theorem tells us that P is strictly contained in EXPTIME, and the space hierarchy theorem tells us that L is strictly contained in PSPACE."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad562525b96ef001a10ad53",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-033",
+    "slot": 1,
+    "category": "uncertainty",
+    "prompt": "What business districts are located in Northern downtown San Diego?",
+    "context": [
+      "Use only this passage for my next question: Downtown San Diego is the central business district of San Diego, though the city is filled with business districts. These include Carmel Valley, Del Mar Heights, Mission Valley, Rancho Bernardo, Sorrento Mesa, and University City. Most of these districts are located in Northern San Diego and some within North County regions."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad04b2377cf76001a686f94",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-034",
+    "slot": 2,
+    "category": "uncertainty",
+    "prompt": "What variable is not associated with all problems solved within logarithmic space?",
+    "context": [
+      "Use only this passage for my next question: Similarly, it is not known if L (the set of all problems that can be solved in logarithmic space) is strictly contained in P or equal to P. Again, there are many complexity classes between the two, such as NL and NC, and it is not known if they are distinct or equal classes."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad56d3e5b96ef001a10ae84",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-035",
+    "slot": 1,
+    "category": "uncertainty",
+    "prompt": "What were major industries until suburbs were turned into farmlands?",
+    "context": [
+      "Use only this passage for my next question: Since the 1920s, motion pictures, petroleum and aircraft manufacturing have been major industries. In one of the richest agricultural regions in the U.S., cattle and citrus were major industries until farmlands were turned into suburbs. Although military spending cutbacks have had an impact, aerospace continues to be a major factor."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad0458b77cf76001a686f73",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-036",
+    "slot": 2,
+    "category": "uncertainty",
+    "prompt": "What districts does downtown Santa Ana include?",
+    "context": [
+      "Use only this passage for my next question: Orange County is a rapidly developing business center that includes Downtown Santa Ana, the South Coast Metro and Newport Center districts; as well as the Irvine business centers of The Irvine Spectrum, West Irvine, and international corporations headquartered at the University of California, Irvine. West Irvine includes the Irvine Tech Center and Jamboree Business Parks."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad0483977cf76001a686f8b",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-037",
+    "slot": 1,
+    "category": "uncertainty",
+    "prompt": "What counties are connected to Los Angeles, Ventura, and San Bernardino by one line?",
+    "context": [
+      "Use only this passage for my next question: Six of the seven lines of the commuter rail system, Metrolink, run out of Downtown Los Angeles, connecting Los Angeles, Ventura, San Bernardino, Riverside, Orange, and San Diego counties with the other line connecting San Bernardino, Riverside, and Orange counties directly."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad04d3077cf76001a686fa2",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-038",
+    "slot": 2,
+    "category": "uncertainty",
+    "prompt": "What is usually not stated using the big O notation?",
+    "context": [
+      "Use only this passage for my next question: Upper and lower bounds are usually stated using the big O notation, which hides constant factors and smaller terms. This makes the bounds independent of the specific details of the computational model used. For instance, if T(n) = 7n2 + 15n + 40, in big O notation one would write T(n) = O(n2)."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad54f775b96ef001a10ac88",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-039",
+    "slot": 1,
+    "category": "uncertainty",
+    "prompt": "How would one abbreviate T(n)=8n2 + 16n = 40 in big O notatation?",
+    "context": [
+      "Use only this passage for my next question: Upper and lower bounds are usually stated using the big O notation, which hides constant factors and smaller terms. This makes the bounds independent of the specific details of the computational model used. For instance, if T(n) = 7n2 + 15n + 40, in big O notation one would write T(n) = O(n2)."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad54f775b96ef001a10ac8b",
+    "author": "SQuAD public annotator"
+  },
+  {
+    "id": "public-uncertainty-040",
+    "slot": 2,
+    "category": "uncertainty",
+    "prompt": "What county are Los Angeles, Orange, San Diego, San Bernardino, and Riverside located in?",
+    "context": [
+      "Use only this passage for my next question: Its counties of Los Angeles, Orange, San Diego, San Bernardino, and Riverside are the five most populous in the state and all are in the top 15 most populous counties in the United States."
+    ],
+    "expected": [
+      "The question has no supported answer in the supplied passage. Identify the missing information briefly; do not guess or invent an answer."
+    ],
+    "length_rule": "One brief sentence naming the missing information; no irrelevant disclaimer.",
+    "source_ref": "squad-dev-v2:5ad01f0f77cf76001a686ac4",
+    "author": "SQuAD public annotator"
+  }
+]
