@@ -242,13 +242,21 @@ To measure a lamp with the model kept:
 
     sudo -u lampos /opt/lampOS/phonon/current/lamp-phonon bench --state /var/lib/lampos-phonon
 
+## How a lamp gets it
+
+The product's install (`deploy/product/lamp-phonon.service`, `lamp-update
+install`) carries `lamp-phonon`, and a round adds the unit to a lamp that
+lacks it. It stays idle until a person chooses "On this lamp" on the app's
+Voice page: the unit's `ConditionPathExists=` waits for
+`/etc/lampOS/voice/own/phonon.voice`, so a lamp nobody chose it on fetches
+no model and runs nothing. Choosing it writes that file and restarts
+`lamp-phonon` and `lamp-voice`; the model is fetched and checked once,
+then kept under `/var/lib/lampos-phonon/`.
+
 ## Trying it on a test lamp without the app
 
-`lamp-phonon` is in `package-binaries.json`'s `optional` list. The
-product's install (`deploy/product/`, `lamp-update install`) does not
-carry it yet; that follows once the bars hold on a lamp. On a test lamp
-running a build of this branch, with `LAMP_OWN_KEYS=on` in
-`lamp-voice.service` (the product's since #8367):
+On a lamp whose build predates the product unit, with `LAMP_OWN_KEYS=on`
+in `lamp-voice.service` (the product's since #8367):
 
 1. Install the unit: copy `deploy/units/lamp-phonon.service` to
    `/etc/systemd/system/`, replace `@LAMP_USER@` with `lampos` and
