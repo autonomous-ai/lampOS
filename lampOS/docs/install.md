@@ -3259,6 +3259,77 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      gate's install result. The interval between successful RPCs bounds the
      client-visible interruption at the recorded probe cadence. [Fleet acceptance criteria](https://github.com/autonomous-ai/lampOS/issues/9007)
 
+   **Codex and Claude Code on the lamp** (#9646, #9647, part 2: install on
+   the app's tap; `crates/update/src/tap_install.rs`, `codex_install.rs`,
+   `claude_install.rs`). Two more engines for Harness, installed **only when
+   the person taps install in the app**: no round installs either on its
+   own, and no product lamp has them by default.
+   - **Switches:** `LAMP_CODEX_ON_LAMP` and `LAMP_CLAUDE_ON_LAMP` in
+     `lamp-update.service`'s environment, `off` there in the product;
+     `tap` exactly lets a tap install the agent, any other value or none is
+     off. Each needs OpenClaw on (its Node runs npm, and lamp-cloud's
+     forwarder token exists with it). Off, a round that reached the channel
+     asks Harness's one-shot to take out what an install left (the
+     wrapper, then the agent's whole folder, so the disk is freed) and its
+     record; the same path Hermes's and OpenClaw's switch-off take. There
+     is no uninstall tap yet: it needs a remove field in
+     `update/engine_install` and an app button (#9648).
+   - **When:** `update/engine_install` for `codex` or `claude`, with its
+     switch `tap` and the agent missing or failed, marks it pending
+     (`engines::Tap::pending`, as OpenClaw's). The next round's step
+     (`tap_install::after_round`) then opens `Window::Asked` (never while
+     the setup walk is under way), writes the ask (`codex-ask.json`,
+     `claude-ask.json`), records `installing` and starts Harness's
+     one-shot, which installs it after Hermes and OpenClaw. A round with no
+     tap records a missing agent `absent` and asks nothing; a failure waits
+     for the next tap. One install at a time in the one-shot: any other
+     under way (Hermes, OpenClaw, the other tap agent) holds the ask to a
+     later round, the tap still waiting, and one of these under way holds
+     Hermes's and OpenClaw's asks. The watch freezes and stops it as it
+     does theirs (`hermes_schedule::carry_out_turns`).
+   - **Pinned:** `@openai/codex` 0.174.0 and `@anthropic-ai/claude-code`
+     2.1.337, each with its linux-arm64 build, installed by `npm ci` from a
+     lockfile shipped in this build (`crates/update/codex/`,
+     `crates/update/claude/`), the file checked by its SHA-256 and each
+     package's registry tarball and sha512 integrity before npm runs
+     (`tap_install::lockfile_pinned`; npm checks every tarball by it). npm
+     runs as `lampos` (`HOME` the agent's folder) with OpenClaw's Node
+     (`/var/lib/lampos-openclaw/node`), `--ignore-scripts --omit=dev`,
+     bounded as OpenClaw's `npm ci`; its cache is removed when it ends. No
+     Node there: `no_node`. Floors: 1 GiB of memory available (Hermes's),
+     2 GiB free in `/var/lib` (not measured on a lamp yet).
+   - **Where:** `/var/lib/lampos-codex` and `/var/lib/lampos-claude`
+     (`lampos`'s, 0700): `npm/` the tree, `home/` the agent's own
+     (`CODEX_HOME`, `CLAUDE_CONFIG_DIR`). The wrappers `/usr/local/bin/codex`
+     and `/usr/local/bin/claude` (root's, 0755, written last, so Harness
+     finds an agent by `command -v` only once it is whole; a failed try
+     takes it out).
+   - **Model route:** lamp-cloud's forwarder,
+     `http://127.0.0.1:7741/v1/deepseek`. Each wrapper reads the forwarder's
+     local token (`/var/lib/lampos-cloud/hermes-token`) and gives it only in
+     the agent's environment; no file the install writes holds it. Codex:
+     `home/config.toml` (root's) has one provider, `lampos`, with
+     `wire_api = "responses"` and `env_key = "LAMP_HERMES_TOKEN"`, model
+     `deepseek-flash`, its update check and analytics off. Claude Code: the
+     native `claude` of the linux-arm64 build (its package's own
+     `bin/claude.exe` stays a placeholder with no install scripts) with
+     `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_MODEL`,
+     `DISABLE_TELEMETRY`, `DISABLE_ERROR_REPORTING`, `DISABLE_AUTOUPDATER`
+     and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` in the wrapper, and its
+     onboarding marked done in `home/.claude.json` (`lampos`'s, written
+     once). The forwarder's `/v1/deepseek/responses` and
+     `/v1/deepseek/v1/messages` are part 1 of each issue.
+   - **Not yet:** a namespace of its own (Hermes's and OpenClaw's); the
+     agents run as `lampos` as they are. The RAM and disk an install takes
+     on a lamp, and that an uninstall frees it, are not measured yet. With
+     `LAMP_AGENT_NS=on` (no product unit sets it) the shared wrapper would
+     be written over these.
+   - **Records:** `codex-install.json` / `claude-install.json` (OpenClaw's
+     shape without `node`), the asks above, `codex.lock` / `claude.lock`.
+   - **Tests:** `tap_install::tests` (a tap installs, a round alone never
+     does; the switch; off takes it out and frees its folder; each failure's
+     code; the pins; the model route; the record's states; turns).
+
    **Undone by `lamp-update harness-off`** (as root, #811; the first
    builder's yes on #705, 18 Oct): with that record, as `lampos` with the
    same `HOME` and `XDG_RUNTIME_DIR`, the Harness CLI's own `harness service

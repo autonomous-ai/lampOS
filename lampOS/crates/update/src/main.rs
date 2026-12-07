@@ -81,7 +81,11 @@ harness-install run by lamp-update-harness.service, which a `serve` round starts
         with its gateway lamp-openclaw-gateway.service on loopback, enabled and always
         on while the switch is (disabled and stopped with it off); with
         LAMP_OPENCLAW_SKILLS (on by default on a product lamp) its namespace shows
-        lamp-skills' socket (#6226).
+        lamp-skills' socket (#6226). Then Codex and Claude Code, each only when the
+        app's tap asked for it with LAMP_CODEX_ON_LAMP / LAMP_CLAUDE_ON_LAMP `tap`
+        (off by default; OpenClaw on, whose Node runs npm): the pinned npm package
+        as lampos into its own folder, its wrapper in /usr/local/bin (#9646, #9647);
+        with the switch off, taken out, its folder with it.
 agents-preinstall  on an image being built, in its root after install --setup on
         (#7274): Harness, Hermes and OpenClaw as a round on a product lamp would ask
         for them (each missing one's ask written as the round writes it, OpenClaw's
@@ -1312,6 +1316,13 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
             ));
         }
     }
+    // Codex and Claude Code (#9646, #9647): on only with their switch `tap`
+    // in lamp-update's unit and OpenClaw on (its Node), by a `serve` that
+    // acts; installed only on the app's tap, never by a round on its own.
+    let taps = lamp_update::tap_install::ENGINES.map(|engine| {
+        matches!(openclaw, Some((true, _)))
+            && lamp_update::tap_install::switch_on(std::env::var(engine.switch).ok().as_deref())
+    });
     // Hermes's schedule (#5978): each install watched while it runs, the
     // voice heard from the start, so speech freezes it and a lost privacy
     // reading stops it; one watch for Hermes's and OpenClaw's both (#6226).
@@ -1331,6 +1342,10 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
         // V2's ask of 12 Nov): on as its install is (its switch, Harness's).
         openclaw_on: matches!(openclaw, Some((true, _))),
         openclaw_pending: Default::default(),
+        taps: taps.map(|on| lamp_update::engines::Tap {
+            on,
+            pending: Default::default(),
+        }),
         harness: Default::default(),
     });
     if let Some(engines) = &engines {
@@ -1585,6 +1600,41 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                     engines.settle_openclaw(&records);
                 }
             }
+            // Codex and Claude Code after OpenClaw (#9646, #9647): only a
+            // tap the round has not taken up yet installs one; its window
+            // is then `Asked`, never while the setup walk is under way.
+            for (engine, on) in lamp_update::tap_install::ENGINES.into_iter().zip(taps) {
+                use lamp_update::hermes_schedule;
+                if !on || hermes_watch.is_none() {
+                    continue;
+                }
+                let asked = engines
+                    .as_ref()
+                    .is_some_and(|engines| engines.tap_pending(engine));
+                let window = hermes_schedule::window(&hermes_schedule::Moment {
+                    walk_under_way: lamp_update::walk::under_way(&config),
+                })
+                .map(|window| {
+                    if asked {
+                        hermes_schedule::Window::Asked
+                    } else {
+                        window
+                    }
+                });
+                lamp_update::tap_install::after_round(
+                    &config.root,
+                    &records,
+                    engine,
+                    asked,
+                    &mut systemd,
+                    lamp_update::records::unix_ms(),
+                    window,
+                    &mut say,
+                );
+                if let Some(engines) = &engines {
+                    engines.settle_tap(&records, engine);
+                }
+            }
             // Every other engine Harness says is installed, after Hermes's
             // and OpenClaw's own installers (#6510): its wrapper, the
             // namespace script and its home, written again when not there.
@@ -1627,6 +1677,26 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                 &mut systemd,
                 &mut say,
             );
+        }
+        // Codex or Claude Code off (#9646, #9647): what an install left is
+        // taken out by the one-shot, its folder with it (the disk freed).
+        if openclaw.is_some()
+            && !matches!(
+                outcome,
+                Outcome::Unreachable(_) | Outcome::SelfSwitched { .. } | Outcome::Climbs { .. }
+            )
+        {
+            for (engine, on) in lamp_update::tap_install::ENGINES.into_iter().zip(taps) {
+                if !on {
+                    lamp_update::tap_install::after_round_off(
+                        &config.root,
+                        &records,
+                        engine,
+                        &mut systemd,
+                        &mut say,
+                    );
+                }
+            }
         }
         let kept = lamp_update::first_update::kept(before_setup, &outcome);
         if let Some(telling) = telling.borrow_mut().as_mut() {

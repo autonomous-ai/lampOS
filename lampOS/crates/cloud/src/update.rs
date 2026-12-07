@@ -59,13 +59,14 @@ pub const NO_ENGINE: &str = "no such agent on this lamp";
 pub const NOT_MISSING: &str = "the agent is not missing or failed";
 /// `engines.install`, refused: lamp-update says the agent (every engine the
 /// lamp's Harness has is said, #6240), but this build has no installer for
-/// it: any but Hermes and OpenClaw.
+/// it: any but Hermes, OpenClaw, Codex and Claude Code.
 pub const NOT_INSTALLABLE: &str = "not installable from the app on this build";
 /// The agents this build's lamp-update can install when asked: the only
-/// ones it has an installer for (`hermes_install`, `openclaw_install`;
-/// lamp-update's `engines::INSTALLABLE`). Not a list of what is shown:
-/// `engines` lists whatever Harness has on the lamp.
-pub const INSTALLABLE: [&str; 2] = ["hermes", "openclaw"];
+/// ones it has an installer for (`hermes_install`, `openclaw_install`, and
+/// Codex's and Claude Code's on a tap, #9646, #9647; lamp-update's
+/// `engines::INSTALLABLE`). Not a list of what is shown: `engines` lists
+/// whatever Harness has on the lamp.
+pub const INSTALLABLE: [&str; 4] = ["hermes", "openclaw", "codex", "claude"];
 
 pub fn from_environment() -> bool {
     std::env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
@@ -574,13 +575,24 @@ mod tests {
         for state in ["not_installed", "installed"] {
             let told = json!({"engines": {
                 "hermes": {"state": "installed"},
-                "codex": {"state": state},
+                "cursor": {"state": state},
             }});
             assert_eq!(
-                installable(&told, "codex"),
+                installable(&told, "cursor"),
                 Err("not installable from the app on this build".to_owned()),
                 "{state}"
             );
+        }
+        // Codex and Claude Code, installed on a tap (#9646, #9647): as
+        // OpenClaw, missing or failed may be installed; `off` (lamp-update's
+        // switch not `tap`) is not missing.
+        for engine in ["codex", "claude"] {
+            for state in ["not_installed", "failed"] {
+                let told = json!({"engines": {engine: {"state": state}}});
+                assert_eq!(installable(&told, engine), Ok(()), "{engine} {state}");
+            }
+            let told = json!({"engines": {engine: {"state": "off"}}});
+            assert_eq!(installable(&told, engine), Err(NOT_MISSING.to_owned()));
         }
         // None said: none given, with the switch on.
         says.publish_json(
