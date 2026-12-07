@@ -30316,6 +30316,40 @@ mod tests {
     /// `LAMP_MEMORY_DONT_KNOW_RECALL_TOOL`: the recall tool's recall for
     /// the line's person, only their own found things told; the room's the
     /// recall adds are never told, and with nothing of theirs, nothing.
+    /// A recall slower than its bound is let go: nothing, so the held
+    /// don't-know goes on as it came.
+    #[test]
+    fn a_slow_dont_know_recall_past_its_bound_is_nothing() {
+        let socket = std::env::temp_dir().join(format!(
+            "lamp-remember-dont-know-slow-{}.sock",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&socket);
+        let listener = UnixListener::bind(&socket).unwrap();
+        let held = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            std::thread::sleep(Duration::from_millis(400));
+            drop(stream);
+        });
+        let started = Instant::now();
+        let bound = Duration::from_millis(100);
+        let recalled = dont_know_recalled(
+            &socket,
+            "p-0a1b2c3d4e5f6071",
+            "What's my bike lock code?",
+            bound,
+            (None, 43),
+        );
+        assert_eq!(recalled, None);
+        assert!(
+            started.elapsed() < Duration::from_millis(300),
+            "{:?}",
+            started.elapsed()
+        );
+        held.join().unwrap();
+        let _ = std::fs::remove_file(&socket);
+    }
+
     #[test]
     fn a_dont_know_recall_tells_only_the_persons_own() {
         const NORA: &str = "p-0a1b2c3d4e5f6071";

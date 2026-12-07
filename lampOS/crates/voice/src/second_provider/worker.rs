@@ -4563,22 +4563,24 @@ pub fn serve(
                     crate::dont_know::ENVIRONMENT
                 );
                 crate::dont_know::found_or_recalled(note.map(|(note, _)| note), recall_tool, || {
-                    // ponytail: recall shares the net's one HITS_WITHIN
-                    // (60 ms) with the hits lookup, and its room ask is
-                    // spent then left out; give it its own bound if the
-                    // corpus journals show it running out.
-                    let left = crate::remember::HITS_WITHIN.checked_sub(started.elapsed())?;
+                    // ponytail: one fixed 300 ms bound of its own, the
+                    // pooled p90 bar's; its room ask is spent then left
+                    // out. Tune the const from the corpus journals'
+                    // `within_ms` if it runs out.
+                    let within = crate::dont_know::DONT_KNOW_RECALL_WITHIN;
+                    let recall_started = Instant::now();
                     let recalled = crate::remember::dont_know_recalled(
                         &socket,
                         &person,
                         heard,
-                        left,
+                        within,
                         (lease, request),
                     );
                     // Counts only, never the words (#2510 take 1 c).
                     eprintln!(
-                        "lamp-voice second: request {request}: recall run for a don't-know in {} ms (theirs) found={} ({})",
-                        started.elapsed().as_millis(),
+                        "lamp-voice second: request {request}: recall run for a don't-know in {} ms within_ms={} (theirs) found={} ({})",
+                        recall_started.elapsed().as_millis(),
+                        within.as_millis(),
                         recalled.is_some(),
                         crate::dont_know::RECALL_TOOL_ENVIRONMENT
                     );

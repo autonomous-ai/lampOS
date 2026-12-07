@@ -31,10 +31,11 @@
 //! the model said "nothing kept" (no `recall` called) over facts a recall
 //! finds. With [`RECALL_TOOL_ENVIRONMENT`] too, a don't-know the hits found
 //! nothing for runs the `recall` tool's own recall once, for the same
-//! person, within the same bound, and keeps only that person's own found
-//! things (`crate::remember::dont_know_recalled`, [`found_or_recalled`]).
-//! Nothing found there either: the held words go on as they came. Off, it
-//! is never asked.
+//! person, within its own bound ([`DONT_KNOW_RECALL_WITHIN`]), and keeps
+//! only that person's own found things
+//! (`crate::remember::dont_know_recalled`, [`found_or_recalled`]). Nothing
+//! found there either, or none in time: the held words go on as they
+//! came. Off, it is never asked.
 
 /// Where the second worker reads the switch. `on` only.
 pub const ENVIRONMENT: &str = "LAMP_MEMORY_DONT_KNOW_RECALLS";
@@ -52,6 +53,12 @@ pub fn switch(value: Option<&str>) -> bool {
 /// The second switch: a don't-know the hits found nothing for runs the
 /// `recall` tool's recall once (#9390). `on` only; it needs [`ENVIRONMENT`].
 pub const RECALL_TOOL_ENVIRONMENT: &str = "LAMP_MEMORY_DONT_KNOW_RECALL_TOOL";
+
+/// How long that recall may take, its own bound, apart from the hits'
+/// `crate::remember::HITS_WITHIN` (on lamps the hits alone take 15 to 60
+/// ms). Spent only on a held don't-know the hits found nothing for; out of
+/// time, the held words go on as they came.
+pub const DONT_KNOW_RECALL_WITHIN: std::time::Duration = std::time::Duration::from_millis(300);
 
 /// Whether [`RECALL_TOOL_ENVIRONMENT`] is on in this process's environment.
 pub fn recall_tool_on() -> bool {
