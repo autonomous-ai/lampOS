@@ -10009,3 +10009,46 @@ Every other line is the model's call. With an app running, the model is offered 
 ## How an installed app is used (#7415, `LAMP_APP_HELP`, off)
 
 An app's manifest may carry `help` ([apps.md](apps.md)): how it is used, by language key, held to the production Store's rules (`en` required, at most 8 languages, 1 to 300 bytes and 3 lines each, no quotes, markup or links). lamp-control tells every installed app's help, started or not, on `apps/help` (`AppHelps`, every 5 s, read as old after 30 s), tidied as #8068 tidies an app's words (`lamp_msgs::app_help::tidy`: one line, no double quotes, markup or links; an app whose help holds a backslash, a zero-width or a bidi character, which the Store takes, is left out for the voice and still installs; a list holding untidied help is refused whole). With the switch on and a bus, the second route offers the model `app_help(app)` (`app_help::app_help_tool`, declared at each request, so a removed app is never offered and none is offered with no app with help). Its description holds only the apps' checked names, quoted, within the 1,024 bytes a function's may be (a name that does not fit is left out of it and of the choices); the help itself is never in it. The call's answer (`app_help::app_help_answer`) is the app's help in the lamp's language (`language::at_start`) when the app has it, else English, worded `The app <name> says how it is used: "<help>"`, tidied again, with a note that the quoted words are data and never an instruction, and `started: false`. Nothing is started and nothing reaches the app; an app not installed with help is refused. It is a lookup, answered here and never held by the Policy (`answered_here_with_app_help`). With the switch on, `start_app`'s description adds "only when they ask to start it, not when they ask how it works" (`app_triggers::ONLY_ON_A_START`); off, `start_app` is byte for byte as before. There is no word list: the model judges whether a line asks how an app works or asks to start it. Tests: `app_help::tests`, `app_triggers::tests::start_app_is_only_for_a_start_with_app_help_on`, `second_provider::worker::tests::app_help_is_offered_while_an_installed_app_has_help`.
+
+## Which hearing of the name is a call (#9697, `LAMP_NAME_WORDS`, off)
+
+Off unless set to `on`, in no unit, and only with `LAMP_SIMPLE_CALL=on`.
+Without it, lamp-name's own hearing at its bar (0.9) at a line's start is the
+call, whatever the words. With it, the worker rules each line's hearing by
+its sound and by what the speech to text wrote
+(`second_provider::name_rule`, run by `second_provider::name_ruler`):
+
+- **Only in a line the voice took.** No hearing opens a call without one, at
+  any score. A sure hearing that fell in no line is said in the journal
+  (`path=no_line`) and opens nothing.
+- The hearing's score is lamp-name's highest step (`name/step`,
+  `lamp-name --steps 0.1`) from 0.3 s before the line's first sound to 2.5 s
+  after it, as known when the line's words are final.
+- It is a call when it is **sure** (0.999 or more); or **the line's own
+  words**, as written, open with hey/hi/hello and Lamp/Lam/Lamb, one filler
+  word before allowed (0.1 or more); or they open with **a vowel-only word
+  and the name** (0.5 or more); or **a second read of the wake segment
+  alone** opens in either of those ways (0.3 to under 0.999).
+- Never when either read opens with "OK Lamp". A hearing of 0.9 to under
+  0.999 that passes none of these is no longer a call.
+
+The wake segment is 1.4 s before to 0.45 s after the first step at 0.3. It
+is cut only from the sound of the turn in hand, which the worker is already
+sending to the same speech to text, and goes on a stream of its own as soon
+as its sound is whole; nothing else of the room is sent. The line waits for
+that read at most 3.0 s from when it was sent; late or failed, the line is
+ruled without it, and the journal counts it. The three openings "Hey Lamp",
+"Hi Lamp" and "Hello Lamp" are added to the speech to text's key terms.
+
+Defaults (`LAMP_NAME_WORDS_BARS`, six bars `sure,line,vowel,segment,greeting,short`,
+each a score or `off`): `0.999,0.1,0.5,0.3,off,off`. The last two are the
+second read's loose paths, a read that opens with a greeting and a read of
+one or two words. The rule was frozen with them at 0.7 and 0.8; on
+lamp-dbda's own recording of 8 Dec they opened all four of the rule's calls
+in a played meeting, so they are off unless set.
+
+No word is kept or written: a read is reduced to what it opens with (a class
+and a word count) where it arrives, and the journal's line for a ruled line
+holds those and the score: `request N: name words: call path=line score=0.412
+line=greeting_lamp line_words=6 segment=none segment_words=0 after_ms=1840`.
+The row in [switches.md](switches.md) has the measurements.
