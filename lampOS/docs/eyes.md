@@ -4591,7 +4591,7 @@ faces from photos and the recording's path. What the loop does to the hold
 on every look and before a check (`Held::looked`, `Held::saw_near_at`,
 `Held::follow`, `Held::follow_near`) is unchanged, in place.
 
-**`LAMP_FACE_MISMATCH_LETS_GO=on`** (off unless set; scholes-P1, switches.md):
+**`LAMP_FACE_MISMATCH_LETS_GO=on`** (off unless set, on in the product since 8 Dec; scholes-P1, switches.md):
 while a name is held, on any hold (sticky, their own unbroken id, carried,
 away), a *clear* print whose likeness to the held person is under
 `who::HOLD_LIKENESS` (0.30), with nobody else enrolled matching it, is a
@@ -4628,7 +4628,7 @@ side-on to the lamp at a monitor with fake faces on it, was let go 12 times
 in 20 minutes ([vision-eval.md](vision-eval.md), "The live row, 7
 December").
 
-**`LAMP_FACE_STRICT_MATCH=on`** (off unless set; switches.md): a check
+**`LAMP_FACE_STRICT_MATCH=on`** (off unless set, on in the product since 8 Dec; switches.md): a check
 names someone only at a likeness of 0.45 or more (`identity::STRICT_SAME`,
 `identity::Bars::STRICT`), not 0.363, and a miss still like the one held
 needs 0.36 (`identity::STRICT_HOLD`): the hold's bar without the sticky
