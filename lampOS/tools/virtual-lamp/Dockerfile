@@ -45,9 +45,9 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /src/lampOS
 # What cargo reads, and nothing else: the workspace files, the vendored and patched crates, the crates, and the folders the crates embed with include_str!
-# (deploy/ and skills/ for lamp-update, docs/lamp.model.json, docs/skill-format.md, the Python SDK's sources and README, the reach map of the twin). The page, the scripts,
-# the other docs and the rest of the SDK are copied in later layers, so changing them leaves this one alone. A file a crate embeds that is not listed here is a build error
-# ("couldn't read ..."): add it here.
+# (deploy/, skills/ and dev/product/ for lamp-update, docs/lamp.model.json, docs/skill-format.md, the Python SDK's sources and README, the reach map of the twin).
+# The page, the scripts, the other docs and the rest of the SDK are copied in later layers, so changing them leaves this one alone. A file a crate embeds that is not
+# listed here is a build error ("couldn't read ..."): add it here.
 COPY lampOS/Cargo.toml lampOS/Cargo.lock lampOS/rust-toolchain.toml ./
 COPY lampOS/.cargo ./.cargo
 COPY lampOS/vendor ./vendor
@@ -61,6 +61,8 @@ COPY lampOS/sdk/js/examples/twin/reach-map-4ace-v2.json ./sdk/js/examples/twin/r
 COPY lampOS/crates ./crates
 # A workspace member outside crates/ (the dev bridge): cargo reads its manifest to load the workspace; nothing here builds it.
 COPY lampOS/dev/bridge ./dev/bridge
+# lamp-update's lib includes dev/product/lifecycle.rs (include!), so the folder is read by every build that links lamp-update.
+COPY lampOS/dev/product ./dev/product
 # Two rustc at a time fit Docker Desktop's default 6 GB (four ran out of memory); the launcher picks from the memory Docker has.
 # The target folder is a build cache that outlives this layer, and cargo trusts file times: a source COPY'd with an older time than the cache's objects would be taken as
 # built (a stale lamp-sim library under a new main). So a file whose CONTENT changed since the last build in this cache gets a new time, and no other: the sums of every
