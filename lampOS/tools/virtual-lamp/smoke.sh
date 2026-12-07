@@ -13,7 +13,7 @@ freeport() { python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1"
 DOOR=${LAMPOS_DOOR_PORT:-$(freeport)}; PAGE=${LAMPOS_PAGE_PORT:-$(freeport)}; KIT=${LAMPOS_KIT_PORT:-$(freeport)}
 user=(); uid=1000; gid=1000
 if [ "$(uname -s)" = Linux ]; then uid="$(id -u)"; gid="$(id -g)"; user=(--user "$uid:$gid"); fi
-tmp=(--tmpfs "/lamp:rw,mode=0700,uid=$uid,gid=$gid,size=128m")
+tmp=(--tmpfs "/lamp:rw,mode=0700,uid=$uid,gid=$gid,size=128m" --tmpfs "/run/lampos-tasks:rw,mode=0700,uid=$uid,gid=$gid,size=1m")
 fail() { echo "smoke: FAIL: $*" >&2; docker logs "$NAME" 2>&1 | tail -n 25 >&2; exit 1; }
 trap 'docker rm -f "$NAME" >/dev/null 2>&1; rm -rf "$FOLDER"' EXIT
 chmod 700 "$FOLDER"
@@ -50,8 +50,10 @@ lm echo light/state --once --timeout 20 >/dev/null || fail "lm echo light/state:
 who=$(lm call eyes/who '{"who":true}' 2>&1) && case "$who" in *null*) ;; *) false;; esac || fail "lm call eyes/who: $who"
 lm call actions/tools >/dev/null || fail "lm call actions/tools"
 lm call skills/tools >/dev/null || fail "lm call skills/tools"
+listed=$(lm call skills/list 2>&1) && case "$listed" in *skills*) ;; *) false;; esac || fail "lm call skills/list: $listed"
+same=$(lm call lamp/socket '{"path":"/run/lampos-eyes/who.sock","line":{"who":true}}' 2>&1) && case "$same" in *null*) ;; *) false;; esac || fail "lm call lamp/socket on a lamp's own path: $same"
 if out=$(lm call apps/deploy '{"name":"x","files":{"main.py":""}}' 2>&1); then fail "a program could be deployed to the virtual lamp: $out"; fi
-echo "smoke: lm works with no pairing: $count topics, light/state, eyes/who, the tools; deploying a program is refused"
+echo "smoke: lm works with no pairing: $count topics, light/state, eyes/who, the tools, the pushed skills, a /run socket; deploying a program is refused"
 # A program of the user's own pairs as with a REAL lamp: `pair` prints the one command, the host's `lamp pair` takes it. (Retries: lamp-control answers a moment after the page.)
 line=""
 for _ in $(seq 1 30); do line=$(docker exec "$NAME" node /opt/lampos/lampOS/tools/virtual-lamp/pair.mjs --name smoke 2>/dev/null) && [ -n "$line" ] && break; sleep 1; done

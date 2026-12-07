@@ -242,7 +242,8 @@ if [ "${LAMP_KIT:-on}" = on ] && [ -x /usr/local/bin/lamp-bridge ]; then
   for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done
   # The bridge looks for each part's socket where a real lamp has it under /run: links to where this container's parts put theirs.
   KIT="$dir/kit-run"
-  mkdir -p -m 700 "$KIT" "$KIT/lampos-say" "$KIT/lampos-body" "$KIT/lampos-schedule" "$KIT/lampos-memory" "$KIT/lampos-eyes"
+  mkdir -p -m 700 "$KIT" "$KIT/lampos-say" "$KIT/lampos-body" "$KIT/lampos-schedule" "$KIT/lampos-memory" "$KIT/lampos-eyes" "$KIT/lampos-skills-manage"
+  ln -sfn "$KIT" /tmp/lampos-kit      # where the image's /run/lampos-* links lead
   ln -sfn "$dir/say.sock" "$KIT/lampos-say/say.sock"
   ln -sfn "$dir/mood.sock" "$KIT/lampos-body/mood.sock"
   ln -sfn "$dir/gaze.sock" "$KIT/lampos-body/gaze.sock"
@@ -250,12 +251,16 @@ if [ "${LAMP_KIT:-on}" = on ] && [ -x /usr/local/bin/lamp-bridge ]; then
   ln -sfn "$dir/skills-tools" "$KIT/lampos-skills"
   ln -sfn "$dir/schedule/call.sock" "$KIT/lampos-schedule/call.sock"
   ln -sfn "$PRIV/mem/memory.sock" "$KIT/lampos-memory/memory.sock"
-  ln -sfn "$dir/tasks" "$KIT/lampos-tasks"
+  # tasks/call, with the agent (lamp-tasks serves it); think/fast is bound by lamp-tasks itself in the same folder.
+  [ ! -w /run/lampos-tasks ] || ln -sfn "$dir/tasks/request.sock" /run/lampos-tasks/request.sock
   ln -sfn "$dir/sight.jpg" "$KIT/lampos-eyes/sight.jpg"
   node /opt/lampos/lampOS/tools/virtual-lamp/who-standin.mjs "$KIT/lampos-eyes/who.sock" >> "$PRIV/who-standin.log" 2>&1 &
   KITPIDS+=($!)
+  node /opt/lampos/lampOS/tools/virtual-lamp/skills-manage.mjs "$KIT/lampos-skills-manage/manage.sock" /usr/local/bin/lamp-skills asked \
+    --dir "$dir/skills" --state-dir "$dir/skills-state" --dev-dir "$dir/skills-dev" --push-dir "$dir/skills-push" >> "$PRIV/skills-manage.log" 2>&1 &
+  KITPIDS+=($!)
   # --apps under a file: no program can be deployed here (it would run beside the voice's key with no sandbox).
-  /usr/local/bin/lamp-bridge --bind 127.0.0.1 --port 8765 --bus-root "$dir/bus" --run "$KIT" --apps /dev/null/apps >> "$PRIV/bridge.log" 2>&1 &
+  /usr/local/bin/lamp-bridge --bind 127.0.0.1 --port 8765 --bus-root "$dir/bus" --apps /dev/null/apps >> "$PRIV/bridge.log" 2>&1 &
   KITPIDS+=($!)
   node /opt/lampos/lampOS/tools/virtual-lamp/door-relay.mjs "$IP" 8765 &
   KITPIDS+=($!)
