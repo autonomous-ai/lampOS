@@ -1935,3 +1935,55 @@ fn simple_call_the_words_rules_defaults_leave_the_two_loose_paths_off() {
         );
     }
 }
+
+/// `LAMP_NAME_WORDS_BARS`' seventh bar (#9697): in a line the voice took, a
+/// hearing at that bar whose segment's second read opens nearly as the
+/// call ("Hay lamp") is a call. Under the bar, with a far read, with six
+/// bars, or with the hearing outside the line's window, the line is held.
+#[test]
+fn simple_call_a_segment_read_nearly_the_call_opens_one_only_from_the_seventh_bar() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    use crate::second_provider::name_rule::{Bars, Read, opening};
+    let held = Some(crate::second_provider::SIMPLE_HELD);
+    let seven = "0.999,0.1,0.5,0.3,off,off,0.9";
+    let six = "0.999,0.1,0.5,0.3,off,off";
+    for (bars, top, segment, before_ms, verdict) in [
+        (seven, 0.94, "Hay lamp", 0, None),
+        (seven, 0.9, "Hey lump, what", 0, None),
+        (seven, 0.89, "Hay lamp", 0, held),
+        (seven, 0.94, "Hey Dan", 0, held),
+        (seven, 0.94, "OK Lamp", 0, held),
+        (six, 0.94, "Hay lamp", 0, held),
+        // The same hearing 3.2 s before the line's first sound: in no line.
+        (seven, 0.94, "Hay lamp", 3_700, held),
+    ] {
+        let rule = Arc::new(crate::second_provider::name_ruler::Ruler::unread(
+            Bars::from(Some(bars)).unwrap(),
+        ));
+        let mut heeding = heeding(true, None);
+        heeding.ruling_by_name_words(Arc::clone(&rule));
+        let now = monotonic_us();
+        let line = now + before_ms * 1_000;
+        rule.step(now + 500_000, 0.32);
+        rule.step(now + 580_000, top);
+        rule.with_ruled(|ruled, bars| {
+            ruled.sound(9, &vec![1; 16_000 * 3], now + 2_700_000);
+            let due = ruled.due(bars, std::time::Instant::now());
+            assert_eq!(due.len(), 1);
+            ruled.back(due[0].0, Read::Back(opening(segment)));
+        });
+        rule.words(9, "Halem, what time is it?");
+        assert_eq!(
+            judged(
+                &mut heeding,
+                9,
+                line,
+                "Halem, what time is it?",
+                signs(None, Room::Unknown, vec![(now + 100_000, top)]),
+            ),
+            verdict,
+            "{bars} {top} {segment:?} {before_ms}"
+        );
+    }
+}

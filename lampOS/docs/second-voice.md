@@ -10066,7 +10066,8 @@ kept for a second read at all. The three openings "Hey Lamp",
 "Hi Lamp" and "Hello Lamp" are added to the speech to text's key terms.
 
 Defaults (`LAMP_NAME_WORDS_BARS`, six bars `sure,line,vowel,segment,greeting,short`,
-each a score or `off`): `0.999,0.1,0.5,0.3,off,off`. The last two are the
+or seven with `near` last, each a score or `off`): `0.999,0.1,0.5,0.3,off,off`,
+and `near` off. The last two are the
 second read's loose paths, a read that opens with a greeting and a read of
 one or two words. The rule was frozen with them at 0.7 and 0.8; on
 lamp-dbda's own recording of 8 Dec they opened all four of the rule's calls
@@ -10077,6 +10078,34 @@ and a word count) where it arrives, and the journal's line for a ruled line
 holds those and the score: `request N: name words: call path=line score=0.412
 line=greeting_lamp line_words=6 segment=none segment_words=0 after_ms=1840`.
 The row in [switches.md](switches.md) has the measurements.
+
+**A segment read that is nearly the call** (the seventh bar, `near`; off
+unless given, so six bars mean what they did). The speech to text sometimes
+writes a call a letter or two off ("Hay lamp", "Hey lump"). With this bar
+set, inside a line the voice took, a hearing at the bar or over is a call
+when the second read of its segment opens nearly as the call:
+
+- take the read's words after its leading fillers (the rule's own list) and
+  join the letters a to z of the first two, at most 12 letters;
+- near is 2 letter edits or fewer (Levenshtein) from `heylamp`, `hilamp` or
+  `hellolamp`: "Hay lamp" is 1, "Hey Liam" 2, "Hey Dan" 3;
+- only when the read is not already the call as written (a greeting and
+  Lamp, Lam or Lamb) or "OK Lamp": those keep their own paths.
+
+It is tried last, after sure, the line's words, a vowel-only word and the
+name, and the segment read's own paths. It is never tried on the line's own
+words, it needs the `segment` bar on (with it off no second read is made),
+and "OK Lamp" read by the line or the segment still refuses. A hearing
+outside a line is not ruled by it. The journal's line says
+`path=segment_near` with the classes and numbers the other paths give, never
+a word.
+
+Why the segment and why 0.9 on the lamp run: on the first builder's offline
+replay of lamp-dbda's recording of 8 Dec (not a live run), at 0.9 on the
+segment's read it adds 4 calls of 400, no non-call play and nothing in the
+played meeting's 0.99 h. On the line's own read, or at lower bars, it opens
+plays of another name after a greeting, up to 39 more, so neither is
+offered.
 
 **A shadow measure for quiet calls** (`name_bright`, in the coordinator; no
 switch of its own, only with `LAMP_NAME_WORDS=on`; it opens nothing). A
