@@ -2609,12 +2609,10 @@ fn run_call_with_scope(
                         // Seventh's P2 on #9382). A plain keep runs.
                         // But the correction their yes agreed to by their face
                         // alone in view (`LAMP_ONE_FACE_FORGETS_ON_YES`).
-                        if crate::remember::corrects(&model.name, &call.args)
-                            && lease.corrections_need_mouth()
-                            && !(crate::second_provider::one_face_forgets_on_yes()
-                                && lease.held_yes_agreed(&model.name, &call.args)
-                                && !lease.sticky_held())
-                        {
+                        // Re-run on the keep itself (`run_one_face_keep`):
+                        // the owner's latch may come in the keep's wait below
+                        // (Tests' P2 on #9382).
+                        if crate::remember::correction_refused(lease, &model.name, &call.args) {
                             eprintln!(
                                 "lamp-voice: request {request}: a correction on a line whose keep is the one known face's is not run: nothing saw the mouth say it (LAMP_PERSON_SCOPE_ONE_FACE_READS)"
                             );
@@ -9584,6 +9582,64 @@ mod tests {
             }
             std::fs::remove_file(socket).unwrap();
         }
+    }
+
+    /// Tests' P2 on #9382: a room's line looking later whose owner latch is
+    /// set only after the keeper's wait, inside the keep's bounded wait,
+    /// still has its correction refused, asking no memory.
+    #[test]
+    fn a_correction_kept_for_the_owner_away_after_the_keepers_wait_is_refused() {
+        let _desk = crate::at_desk::TEST_DESK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        crate::at_desk::set_on_for_test(true);
+        crate::at_desk::set_owner_away_for_test(true);
+        let owner = crate::remember::person_id("Owner Away Late Fix");
+        let socket =
+            std::env::temp_dir().join(format!("owner-away-late-fix-{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&socket);
+        let unasked = UnixListener::bind(&socket).unwrap();
+        unasked.set_nonblocking(true).unwrap();
+        let request = 9_382_100;
+        let room = crate::memory_scope::RequestScope::looking_later(
+            crate::memory_scope::RequestKey {
+                worker: lamp_turn_owner::BootId::new([0x95; 16]).unwrap(),
+                session: 1,
+                request,
+            },
+            crate::memory_scope::ScopeSnapshot::room(),
+            std::sync::Arc::new(crate::memory_scope::FaceCache::default()),
+        );
+        let lease = room.lease();
+        let decider = lease.clone();
+        let latch = owner.clone();
+        let decided = std::thread::spawn(move || {
+            std::thread::sleep(crate::memory_scope::KEEPER_WAIT + Duration::from_millis(100));
+            assert!(decider.keep_for_owner_away(&latch));
+            decider.record_keeper(None);
+        });
+        let settings = Settings {
+            memory: Some(socket.clone()),
+            ..Default::default()
+        };
+        let call = ToolCall {
+            id: "c9382".into(),
+            name: crate::remember::REMEMBER.into(),
+            args: json!({"text": "Flying to Osaka next week.", "replaces": 3}),
+        };
+        let told = answer_scoped(&settings, &call, request, false, &lease);
+        decided.join().unwrap();
+        crate::at_desk::set_owner_away_for_test(false);
+        crate::at_desk::set_on_for_test(false);
+        assert_eq!(lease.kept_for_owner_away(), Some(owner.as_str()), "latched");
+        assert!(unasked.accept().is_err(), "the memory was asked: {told}");
+        std::fs::remove_file(socket).unwrap();
+        assert_eq!(told["kept"], json!(false), "{told}");
+        assert_eq!(
+            told["note"],
+            json!(crate::second_provider::ONE_FACE_FORGET),
+            "{told}"
+        );
     }
 
     /// The Reviewer-lead's P3 on #5022: the one-face person is read once,
