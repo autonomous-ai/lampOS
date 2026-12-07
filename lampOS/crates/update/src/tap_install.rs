@@ -167,11 +167,14 @@ pub struct TapInstall {
 impl TapInstall {
     /// As Hermes's.
     pub const INSTALL: [&str; 4] = hermes_install::HermesInstall::INSTALL;
-    /// Why the last try failed: a lockfile not this build's pin, no
+    /// Why the last try failed: a wrapper there that this installer did
+    /// not write (Harness's own, the agent namespace's: never written
+    /// over), a lockfile not this build's pin, no
     /// `lampos`, no Node of OpenClaw's, too little memory or disk, `npm ci`
     /// failing, a package not at its pin after it, an entry point not
     /// written, the one-shot not started, or stopped by the watch.
-    pub const ERRORS: [&str; 11] = [
+    pub const ERRORS: [&str; 12] = [
+        "foreign_wrapper",
         "pin_mismatch",
         "no_user",
         "no_node",
@@ -317,6 +320,12 @@ pub fn present(root: &Path, engine: &Engine) -> bool {
 /// own, or the one agent namespace's) is never touched.
 fn wrapper_ours(root: &Path, engine: &Engine) -> bool {
     holds(root, engine.wrapper, engine.wrapper_text)
+}
+
+/// A file at [`Engine::wrapper`] that is not this installer's: never
+/// written over, so the install refuses (`foreign_wrapper`).
+fn wrapper_foreign(root: &Path, engine: &Engine) -> bool {
+    fs::symlink_metadata(on(root, engine.wrapper)).is_ok() && !wrapper_ours(root, engine)
 }
 
 /// Anything this installer left under `root`: its wrapper (exactly its
@@ -797,6 +806,12 @@ fn write_entry_points(root: &Path, engine: &Engine, ids: Ids) -> Result<(), Stri
             write_own(root, engine, path, text, 0o600, Some(ids)).map_err(at(path))?;
         }
     }
+    if wrapper_foreign(root, engine) {
+        return Err(format!(
+            "{} appeared and is not this installer's wrapper: left as it is",
+            engine.wrapper
+        ));
+    }
     write_whole(
         &on(root, engine.wrapper),
         engine.wrapper_text.as_bytes(),
@@ -837,6 +852,15 @@ fn steps(
         say(&format!("{title} is not installed: {why}"));
         failed(now_unix_ms(), error)
     };
+    // RL's P3 on #9671: Harness's own `codex`/`claude`, or the agent
+    // namespace's, is never written over.
+    if wrapper_foreign(root, engine) {
+        let why = format!(
+            "{} is there and is not this installer's wrapper: it is left as it is",
+            engine.wrapper
+        );
+        return fail("foreign_wrapper", why, say);
+    }
     let ids = install::uid_of(run, USER).and_then(|uid| {
         let gid = gid_of(run, USER)?;
         let id = |id: String| id.parse::<u32>().map_err(|error| format!("{id}: {error}"));
