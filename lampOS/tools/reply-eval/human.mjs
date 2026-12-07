@@ -1,11 +1,18 @@
 // Office-network rating form. Only anonymous packets are served; the identity key stays local.
 import { createServer } from 'node:http';
+import { createHmac } from 'node:crypto';
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { score } from './eval.mjs';
 const here = dirname(fileURLToPath(import.meta.url));
 const need = (condition, message) => { if (!condition) throw new Error(message); };
+function swapSides(bundle,rater,id){
+  return (createHmac('sha256',bundle.sha256).update(`human-side-v1:${rater}:${id}`).digest()[0]&1)===1;
+}
+function canonicalChoice(bundle,vote){
+  return swapSides(bundle,vote.rater,vote.pair_id)&&['left','right'].includes(vote.choice)?(vote.choice==='left'?'right':'left'):vote.choice;
+}
 export function session(bundle, rater) {
   need(Number.isInteger(rater) && rater >= 1 && rater <= 7, 'rater must be 1..7');
   const { packet } = bundle.data;
@@ -13,7 +20,8 @@ export function session(bundle, rater) {
   const items = Array.from({ length: 30 }, (_, index) => {
     const position = (rater - 1) * 30 + index;
     const pair = packet.data.pairs[position % 200];
-    const left = answers.get(pair.left), right = answers.get(pair.right);
+    const swap=swapSides(bundle,rater,pair.id);
+    const left = answers.get(swap?pair.right:pair.left), right = answers.get(swap?pair.left:pair.right);
     // No expected answer or character rubric: this is a preference decision.
     return { id: pair.id, primary: position < 200, prompt: left.prompt, context: left.context,
       left: { reply: left.reply, status: left.status }, right: { reply: right.reply, status: right.status } };
@@ -53,10 +61,11 @@ export function summarizeHuman(bundle, votes) {
     const statuses = [bundle.data.answerMap[pair.lamp_answer].status,bundle.data.answerMap[pair.comparator_answer].status];
     const valid = statuses.every(s => s === 'complete');
     if (!valid) failed++;
-    if (vote.choice === 'tie') ties++;
-    else if (vote.choice === 'neither') neither++;
-    else if (vote.choice === pair.lamp_side && valid) { wins++; byLamp[pair.slot].wins++; byCategory[category].wins++; }
-    else if (vote.choice !== pair.lamp_side) losses++;
+    const choice=canonicalChoice(bundle,vote);
+    if (choice === 'tie') ties++;
+    else if (choice === 'neither') neither++;
+    else if (choice === pair.lamp_side && valid) { wins++; byLamp[pair.slot].wins++; byCategory[category].wins++; }
+    else if (choice !== pair.lamp_side) losses++;
   }
   return {schema:'reply-eval-human-score/1',packet_sha256:bundle.data.packet.sha256,
     measurement:'human transcript preference; panel attendance is holder-attested, not authenticated by this form',
@@ -65,7 +74,7 @@ export function summarizeHuman(bundle, votes) {
     actual_rater_numbers:[...new Set([...accepted.values()].map(v=>v.rater))].sort(),
     elapsed_ms_by_rater:Object.fromEntries([1,2,3,4,5,6,7].map(r=>[r,Math.max(0,...[...accepted.values()].filter(v=>v.rater===r).map(v=>v.elapsed_ms))])),
     secondary_votes:secondary.length,
-    secondary_agreement:secondary.reduce((a,v)=>{const primary=[...accepted.values()].find(p=>p.primary&&p.pair_id===v.pair_id);if(primary){a.compared++;if(primary.choice===v.choice)a.agreed++;}return a;},{agreed:0,compared:0}),
+    secondary_agreement:secondary.reduce((a,v)=>{const primary=[...accepted.values()].find(p=>p.primary&&p.pair_id===v.pair_id);if(primary){a.compared++;if(canonicalChoice(bundle,primary)===canonicalChoice(bundle,v))a.agreed++;}return a;},{agreed:0,compared:0}),
     // Fixed primary assignments prevent extra votes from changing which pairs count more.
     target_met:reviewed===200&&known===0&&wins>=100,
     note:'One preassigned primary vote per pair. The ten extra votes measure agreement only; they never replace a missing primary vote. No population-level inference from this small convenience panel.'};
