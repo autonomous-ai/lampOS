@@ -1186,7 +1186,7 @@ What a person would notice with each switch on, one plain line per switch counte
 | `LAMP_NAMES_RENAME_YES` | Saying yes in your own words to a new name renames you, and the lamp never says it did when it didn't. |
 | `LAMP_MEMORY_TIERS` | Nothing you'd notice: the lamp keeps a second, tiered copy of what it remembers, and every forget reaches it. |
 | `LAMP_MEMORY_LINKED_SOCKET` | Nothing you'd notice alone: lets the lamp keep what its agent looked up for your task, under your name only. |
-| `LAMP_MEMORY_SEMANTIC` | Nothing yet: lets memory find what you asked it to keep by meaning, not only by the same words, kept on the lamp. |
+| `LAMP_MEMORY_SEMANTIC` | Nothing yet: lets memory find what you asked it to keep by meaning, not only by its words. |
 | `LAMP_SECOND_REMEMBER_ASKED` | Asking the lamp to remember your face while giving your name saves them straight away. |
 | `LAMP_NAMES_RENAME_ASKED` | If the lamp knows you and you tell it another name, it asks before calling you by the new one. |
 | `LAMP_NAME_LEARN_FIX` | The lamp learns your name if you cut in, it lost sight of you, you spelled it, or just said yes. |
