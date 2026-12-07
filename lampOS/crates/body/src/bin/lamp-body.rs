@@ -2840,7 +2840,12 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             } else {
                 eprintln!(
                     "lamp-body: step {} {:?} goals {:?} positions {:?} loads {:?} head warmth {:?}",
-                    glimpse.step, glimpse.mood, glimpse.goals, glimpse.positions, glimpse.loads, glimpse.temperatures
+                    glimpse.step,
+                    glimpse.mood,
+                    glimpse.goals,
+                    glimpse.positions,
+                    glimpse.loads,
+                    glimpse.temperatures
                 );
             }
         }
