@@ -924,6 +924,45 @@ class RunawayTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(all(c and c <= 400 for c in caps), caps)
 
 
+class CapAndMarkdownTest(unittest.IsolatedAsyncioTestCase):
+    def test_markdown_is_not_spoken(self):
+        from voice_service.session import strip_markdown
+        self.assertEqual(strip_markdown("**1. Tạo vị ngọt tự nhiên (Quan trọng):** * **Rau củ quả:**"),
+                         "Tạo vị ngọt tự nhiên (Quan trọng): Rau củ quả:")
+        self.assertEqual(strip_markdown("- Add the onions."), "Add the onions.")
+        # the lamp's own cases (sentences.rs list_markers_are_pauses_not_words), joined
+        self.assertEqual(strip_markdown("* One\n* Two.\n• Three\n1. Four\n2) Five"), "One. Two. Three. Four. Five")
+        self.assertEqual(strip_markdown("Two things: - tea. * Cake. • Bread"), "Two things: tea. Cake. Bread")
+        self.assertEqual(strip_markdown("It is 5 - 3 = 2."), "It is 5 - 3 = 2.")
+        self.assertEqual(strip_markdown("## Broth\nUse `pork bones`."), "Broth. Use pork bones.")
+        self.assertEqual(strip_markdown("It's twenty-five degrees."), "It's twenty-five degrees.")
+        self.assertEqual(strip_markdown("**"), "")
+
+    async def test_a_capped_reply_ends_on_its_last_sentence(self):
+        srv, mem = make(["x"])
+
+        async def capped(messages, tools=None, tool_choice=None, max_tokens=300, temperature=0.3, extra=None):
+            srv.llm.calls.append(messages)
+            for w in "First you boil the bones. Then you add the onions and a".split(" "):
+                yield "content", w + " "
+            yield "finish", "length"
+        srv.llm.stream = capped
+        ts = TestServer(srv.app())
+        await ts.start_server()
+        try:
+            async with aiohttp.ClientSession() as http, http.ws_connect(ts.make_url("/v1/voice")) as ws:
+                await ws.send_str(json.dumps(START))
+                await ws.receive(timeout=5)
+                await ws.send_str(json.dumps({"type": "input.text", "text": "how do I make the broth"}))
+                out, _ = await collect(ws)
+        finally:
+            await ts.close()
+        said = " ".join(m.get("text", "") for m in out if m["type"] == "reply.text")
+        self.assertIn("First you boil the bones.", said)
+        self.assertNotIn("onions and a", said)
+        self.assertTrue(out[-1]["info"].get("capped"))
+
+
 class ParityTest(unittest.TestCase):
     def test_unfinished_and_stop(self):
         from voice_service import languages

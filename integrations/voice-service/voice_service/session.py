@@ -85,6 +85,27 @@ def strip_tool_markup(buf: str, names=()) -> tuple[str, str, bool]:
 
 
 ASKS_TIME = re.compile(r"\b(what time|the time|time is it|how late|mấy giờ|giờ là|bây giờ là)\b", re.IGNORECASE)
+_LIST = r"(?:[-*•]|\d{1,2}[.)])"
+
+
+def strip_markdown(text: str) -> str:
+    """Markdown in a spoken reply ("**1. Tạo vị ngọt:** * **Rau củ:**"). As the lamp's sentences.rs does, a list
+    marker (-, *, •, 1. or 2) at a line's start, or a bullet after a break) is a pause, not a word; beyond it,
+    emphasis, heading and code marks (*, #, `) are removed. The words are kept."""
+    t = re.sub(r"(^|\n)\s*#+\s*([^\n]*)",                                  # a heading line ends as a sentence
+               lambda m: m.group(1) + m.group(2).rstrip() + ("" if m.group(2).rstrip()[-1:] in ".!?:" else "."), text)
+    t = re.sub(r"`+", "", t)                                                  # code marks
+    t = re.sub(r"\*\*|__", " ", t)                                           # bold
+    t = re.sub(rf"^\s*{_LIST}\s+", "", t)                                   # a marker opening the clause
+    t = re.sub(rf"\s*\n\s*{_LIST}\s+", ". ", t)                              # a marker opening a line
+    t = re.sub(r"([:.;!?])\s+[*•]\s+", r"\1 ", t)                            # a bullet after a break
+    t = re.sub(r"([:;])\s+-\s+(?=\D)", r"\1 ", t)                           # a dash bullet (not a minus)
+    t = re.sub(r"[*#]", " ", t)                                               # stray emphasis marks
+    t = re.sub(r"\s+([.,!?;:])", r"\1", t)
+    t = re.sub(r"\.(\s*\.)+", ".", t)
+    return re.sub(r"\s+", " ", t).strip()
+
+
 RULE_RUN = 5     # words in a row shared with the rules that make a clause a read-back
 
 
@@ -1117,6 +1138,9 @@ class Session:
 
         async def emit(c: str):
             nonlocal spoke
+            c = strip_markdown(c)
+            if not c:
+                return
             if reads_rules(c, self.rules_grams, self.rules_lines):
                 # The system rules read back as the answer ("Short, plain spoken words. No lists, ..."): never spoken.
                 r.info["rules_dropped"] = r.info.get("rules_dropped", 0) + 1
@@ -1143,6 +1167,7 @@ class Session:
             held, leaked = "", False      # tool-call markup in the text is never spoken
             gate = RepeatGate(said)       # a later round that restarts with what was already said drops it
             passed = []
+            finish = None
             r.mark("llm_request")
             async for kind, v in self.srv.llm.stream(msgs, tools=self.tools, max_tokens=self.cfg.llm.max_tokens,
                                                      temperature=self.cfg.llm.temperature,
@@ -1166,6 +1191,8 @@ class Session:
                     c["id"] = c["id"] or v["id"]
                     c["name"] += v["name"]
                     c["arguments"] += v["arguments"]
+                elif kind == "finish":
+                    finish = v
                 elif kind == "usage":
                     r.info.setdefault("usage", []).append(
                         {k: v.get(k) for k in ("prompt_tokens", "completion_tokens")}
@@ -1175,7 +1202,12 @@ class Session:
             if gate.dropped:
                 r.info["repeat_dropped_words"] = r.info.get("repeat_dropped_words", 0) + gate.dropped
             said += "".join(passed)
-            for c in split.push(tail) + split.flush():
+            rest = split.push(tail) + split.flush()
+            if finish == "length":
+                # Cut by the token cap: end on the last whole sentence, never mid-word.
+                r.info["capped"] = True
+                rest = [c for c in rest if re.search(r"[.!?…。]\W*$", c.strip())]
+            for c in rest:
                 await emit(c)
             text = "".join(content).strip()
             text = "".join(passed).strip()       # what was spoken: no markup, tool names or repeats
@@ -1448,7 +1480,7 @@ class Session:
         info = {k: r.info[k] for k in ("speculative", "restarted", "why", "p_complete", "finalize_ms", "memory",
                                        "tools", "wait_cue", "barge_in", "empty_answer", "yields", "resumes",
                                        "cut_in_ms", "memory_ms", "prefetch_searches", "prefetch_running",
-                                       "prefetch_done_ms", "tool_markup_dropped", "no_answer_line") if k in r.info}
+                                       "prefetch_done_ms", "tool_markup_dropped", "no_answer_line", "capped") if k in r.info}
         await self.send("reply.end", reply_id=r.id, reason=reason, marks=r.marks, info=info)
         self.log_event({"event": "reply", "reply_id": r.id, "turn_id": r.turn_id, "kind": r.kind,
                         "reason": reason, "words": r.words[:300], "marks": r.marks, **r.info,
