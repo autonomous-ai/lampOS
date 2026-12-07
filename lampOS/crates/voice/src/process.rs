@@ -1697,6 +1697,10 @@ fn worker_command(
             role,
             var(crate::remember::NOTE_HABITS_ENVIRONMENT).as_deref(),
         ))
+        .envs(memory_note_nightly_summary_worker_environment(
+            role,
+            var(crate::remember::NOTE_NIGHTLY_SUMMARY_ENVIRONMENT).as_deref(),
+        ))
         .envs(memory_note_bytes_worker_environment(
             role,
             var(crate::remember::NOTE_BYTES_ENVIRONMENT).as_deref(),
@@ -2573,6 +2577,15 @@ fn memory_note_habits_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::remember::NOTE_HABITS_ENVIRONMENT, "on"))
+}
+
+// The nightly summary in a rich note (#9395), passed the same narrow way.
+fn memory_note_nightly_summary_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::remember::NOTE_NIGHTLY_SUMMARY_ENVIRONMENT, "on"))
 }
 
 // A rich note's cap (#9389), to the second route alone, only as a whole
@@ -4898,6 +4911,12 @@ mod tests {
                         "LAMP_MEMORY_NOTE_HABITS",
                         ["provider", "second"].as_slice(),
                     ),
+                    // Its nightly summary (#9395): both routes.
+                    (
+                        memory_note_nightly_summary_worker_environment,
+                        "LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY",
+                        ["provider", "second"].as_slice(),
+                    ),
                     // A person's role: the second route alone.
                     (
                         memory_role_worker_environment,
@@ -5529,6 +5548,7 @@ mod tests {
                     crate::remember::PROFILE_ENVIRONMENT,
                     crate::remember::NOTE_RICH_ENVIRONMENT,
                     crate::remember::NOTE_HABITS_ENVIRONMENT,
+                    crate::remember::NOTE_NIGHTLY_SUMMARY_ENVIRONMENT,
                     crate::remember::role::ENVIRONMENT,
                     crate::service_records::ENVIRONMENT,
                     crate::service_records::told::ENVIRONMENT,
@@ -5876,6 +5896,7 @@ mod tests {
                     "LAMP_MEMORY_NEWER_FIRST=on",
                     "LAMP_MEMORY_NIGHTLY=on",
                     "LAMP_MEMORY_NOTE_HABITS=on",
+                    "LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY=on",
                     "LAMP_MEMORY_NOTE_RICH=on",
                     "LAMP_MEMORY_PERSONAL_NEEDS_FACE=on",
                     "LAMP_MEMORY_PROFILE=on",
@@ -6022,6 +6043,7 @@ mod tests {
                     "LAMP_MEMORY_NIGHTLY=on",
                     "LAMP_MEMORY_NOTE_BYTES=4096",
                     "LAMP_MEMORY_NOTE_HABITS=on",
+                    "LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY=on",
                     "LAMP_MEMORY_NOTE_RICH=on",
                     "LAMP_MEMORY_OBSERVE=on",
                     "LAMP_MEMORY_OBSERVE_FOLDS=on",

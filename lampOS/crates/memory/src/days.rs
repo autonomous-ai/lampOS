@@ -2110,7 +2110,7 @@ impl Days {
         max_bytes: usize,
         profile: bool,
     ) -> Result<Note> {
-        self.session_open_rich(person, session, max_bytes, profile, false)
+        self.session_open_rich(person, session, max_bytes, profile, false, false)
     }
 
     /// [`Days::session_open_with`], and with `rich` (the voice's
@@ -2129,6 +2129,16 @@ impl Days {
     /// frozen notes as any forget does, and the next open no longer finds
     /// it. Without `rich`, the note is [`Days::session_open_with`]'s, byte
     /// for byte.
+    ///
+    /// With `rich` and `nightly` (the voice's
+    /// `LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY`, #9395, a proposal off unless
+    /// set), a known person's own note also holds their latest nightly
+    /// summary ([`Days::summary`]) in `"about"`, the note's first field: it
+    /// takes the summary's room first ([`SUMMARY_BYTES`], half the cap), and
+    /// the chapter or talk note only what it leaves; one past that room, or
+    /// past the cap once escaped, is left out. Never in the room's or any
+    /// other scope's note, never another person's. Without `nightly`, the
+    /// note is as before, byte for byte.
     pub fn session_open_rich(
         &mut self,
         person: &Person,
@@ -2136,8 +2146,9 @@ impl Days {
         max_bytes: usize,
         profile: bool,
         rich: bool,
+        nightly: bool,
     ) -> Result<Note> {
-        self.session_open_habits(person, session, max_bytes, profile, rich, false)
+        self.session_open_habits(person, session, max_bytes, profile, rich, nightly, false)
     }
 
     /// [`Days::session_open_rich`], and with `habits` (the voice's
@@ -2150,7 +2161,8 @@ impl Days {
     /// and invalidates frozen notes, so the next open no longer has it. The
     /// room's, a rules scope's and any other scope's note has none. With
     /// no habit told, the note is [`Days::session_open_rich`]'s, byte for
-    /// byte.
+    /// byte. `nightly` is [`Days::session_open_rich`]'s.
+    #[allow(clippy::too_many_arguments)]
     pub fn session_open_habits(
         &mut self,
         person: &Person,
@@ -2158,6 +2170,7 @@ impl Days {
         max_bytes: usize,
         profile: bool,
         rich: bool,
+        nightly: bool,
         habits: bool,
     ) -> Result<Note> {
         identifier(session)?;
@@ -2192,15 +2205,31 @@ impl Days {
         } else {
             "caller-supplied person; identity not verified"
         };
-        let mut summary = if rich && lamp_msgs::known::is_person_id(person.as_str()) {
-            self.note_summary(person, SUMMARY_BYTES.min(cap / 2))?
+        let own = rich && lamp_msgs::known::is_person_id(person.as_str());
+        let room = SUMMARY_BYTES.min(cap / 2);
+        // Their nightly summary first (#9395): only their own, by their id.
+        let mut about = if own && nightly {
+            self.summary(person)?
+                .and_then(|summary| summary["text"].as_str().map(str::to_owned))
+                .filter(|about| about.len() <= room)
+        } else {
+            None
+        };
+        let left = room - about.as_ref().map_or(0, String::len);
+        let mut summary = if own {
+            self.note_summary(person, left)?
         } else {
             None
         };
         let render_with = |facts: &Vec<serde_json::Value>,
+                           about: &Option<String>,
                            summary: &Option<String>,
                            habits: &[serde_json::Value]| {
             let mut note = serde_json::json!({"scope":scope,"untrusted":true,"facts":facts});
+            // "about" is the note's first key: its keys are sorted.
+            if let Some(about) = about {
+                note["about"] = serde_json::json!(about);
+            }
             if let Some(summary) = summary {
                 note["summary"] = serde_json::json!(summary);
             }
@@ -2209,30 +2238,34 @@ impl Days {
             }
             note.to_string()
         };
-        // A summary its escaping took past the cap is left out.
-        if render_with(&facts, &summary, &[]).len() > cap {
+        // A summary its escaping took past the cap is left out, the
+        // chapter's or talk note's before the nightly one.
+        if render_with(&facts, &about, &summary, &[]).len() > cap {
             summary = None;
+        }
+        if render_with(&facts, &about, &summary, &[]).len() > cap {
+            about = None;
         }
         // Habits (#9425): before the facts, each while it fits.
         let mut told: Vec<serde_json::Value> = vec![];
         if habits && lamp_msgs::known::is_person_id(person.as_str()) {
-            let without = render_with(&facts, &summary, &[]).len();
+            let without = render_with(&facts, &about, &summary, &[]).len();
             for habit in self.note_habits(person)? {
                 if told.len() == HABITS_MOST {
                     break;
                 }
                 told.push(habit);
-                let with = render_with(&facts, &summary, &told).len();
+                let with = render_with(&facts, &about, &summary, &told).len();
                 if with > cap || with - without > HABITS_BYTES {
                     told.pop();
                 }
             }
         }
-        // What the summary and habits add, which the profile band does not
-        // count.
-        let summary_bytes =
-            render_with(&facts, &summary, &told).len() - render_with(&facts, &None, &[]).len();
-        let render = |facts: &Vec<serde_json::Value>| render_with(facts, &summary, &told);
+        // What the summaries and habits add, which the profile band does
+        // not count.
+        let summary_bytes = render_with(&facts, &about, &summary, &told).len()
+            - render_with(&facts, &None, &None, &[]).len();
+        let render = |facts: &Vec<serde_json::Value>| render_with(facts, &about, &summary, &told);
         let mut text = render(&facts);
         if text.len() > cap {
             text.clear();
