@@ -62,7 +62,10 @@ PROGRAMS = [
 ]
 
 # Rows known to differ from the real lamp, each with why. Listed in every report; they do not fail the run.
-KNOWN: dict[str, str] = {}
+KNOWN: dict[str, str] = {
+    "py07": "lm sim has no camera or microphone",
+    "p4-turn-to-face": "lm sim has no body/gaze service",
+}
 
 SKILLS_LEFT_OUT = (
     "skills/01-on-your-lamp", "skills/02-first-skill", "skills/03-proactive-skills",
