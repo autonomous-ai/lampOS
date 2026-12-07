@@ -23,6 +23,15 @@ không phải toàn bộ câu trả lời. Đây là chữ của provider, khôn
 những gì đã phát qua loa. Thiếu đoạn, mất gói, đổi publisher, sai request/session,
 bị hủy, hoặc có câu trả lời khác chồng lên thì kết quả là unknown.
 
+Kiểm tra áp dụng hợp đồng VoiceTiming/VoicePlayout của bản đã ghim. Sequence
+bên trong mỗi topic không được lặp hoặc thiếu; stamp.at_us phải bằng at_us của
+header vì producer dùng cùng now_us. Finished chỉ được mang resting/listening
+và phải đến sau heard, đoạn said cuối và mọi lần công bố playout của câu đó.
+Không chấp nhận trạng thái đang chạy, lịch phát hay playout mới sau terminal.
+Heartbeat finished lặp lại là hợp lệ. Phải có một heartbeat terminal sau hoặc
+đúng cuối khoảng hàng đợi đã giữ; terminal đầu có thể đến trước cuối âm thanh
+đã được báo trước. Đây không phải phép đo thời điểm âm thanh thật kết thúc.
+
 `voice/state` và mic2 không có request; không được tự tạo trường này. Phải nối
 bằng cửa sổ thời gian và bằng chứng liên tục. Mic2 nằm sau bộ khử tiếng vọng:
 nó dùng để đối chiếu dạng sóng câu thử và ghi nhận âm thanh xuất hiện sau bằng
@@ -43,9 +52,15 @@ trước đến 200 ms; không phải đo âm thanh trong phòng. Cùng bản v�
 chứng minh độ trễ hàng đợi/thiết bị ở hai nhánh bằng nhau. Một câu preflight
 không tạo ra p50/p90 cho A/B.
 
-Thời hạn sẵn sàng là 10 giây, ghi từ xa 90 giây, mỗi topic tối đa 16 MiB. Dọn
-nhóm tiến trình sở hữu có các bước 1/3/3 giây và 0,2 giây thu hồi. Chuyển tệp có
-ngân sách 30 giây và giới hạn ghi bị nghẽn 10 giây. Worker Mac có hạn 170 giây;
+Mục tiêu sẵn sàng là 10 giây nhưng kiểm tra diễn ra sau điều kiện sẵn sàng;
+điều kiện thành công muộn vẫn có thể được nhận. Host đợi ready tối đa 20 giây.
+Kiểm tra sơ bộ loại stamp cũ nhưng chưa loại stamp ở tương lai; đây không phải
+bằng chứng đồng hồ. Bộ ghi yêu cầu 90 giây, mỗi topic tối đa 16 MiB. Dọn nhóm
+sở hữu có các bước 1/3/3 giây và 0,2 giây thu hồi. Manifest được gửi trước với
+hạn ghi 10 giây. Sau đó ngân sách chuyển 30 giây được kiểm tra giữa các lần ghi,
+mỗi lần tối đa 10 giây, rồi done có thêm 10 giây. Lần ghi cuối và done có thể
+kéo thời gian lên 50 giây sau manifest. Đây là hạn I/O hợp tác, không ngắt được
+filesystem bị kẹt. Worker Mac có hạn 170 giây;
 supervisor ngoài dừng ở 180 giây rồi dọn trong tối đa 16,2 giây. Mất kết nối,
 lệnh dừng, tín hiệu hoặc lỗi kiểm tra đều kích hoạt dọn. Thiếu biên nhận dọn
 không được coi là đã dừng.
@@ -56,10 +71,24 @@ cáo số lượng, thời gian, trường thiếu và giới hạn. Binding th�
 boot, đồng hồ và mức loa được giữ và kiểm tra trước/sau; kiểm tra hai đầu không
 chứng minh không có thay đổi tạm thời ở giữa.
 
-178 phương thức kiểm tra host đạt trong 18,951 giây ở nice 10. Các kiểm tra
-dùng dữ liệu tổng hợp và phụ thuộc mô phỏng. Chưa kiểm tra
+Gói giữ log kiểm tra native và probe độc lập không sửa của Tests. Ba trường hợp
+terminal sai được tái hiện trên gói cũ, rồi bị từ chối bởi bản sửa; đối chứng
+đúng vẫn đạt. **184 phương thức native đạt trong 22,936 giây**, cùng bốn probe
+không sửa của Tests; cả hai chạy ở nice 10. Dữ liệu là tổng hợp và phụ thuộc mô phỏng. Chưa kiểm tra
 bus thật, Linux trên đèn, phát câu thử hay dọn từ xa. Sau khi Tests đọc gói, PM
 chạy preflight rồi các bên đánh giá dữ liệu. Profile nhiều câu và helper v4 vẫn
 cần đọc riêng, giữ các kiểm tra owner/provider và hủy đã có. Trạng thái
 `bus_contract_observed` không phải ROW PASS hay kết quả mục tiêu. Các gói #9715
 và #9722 đã được duyệt không thay đổi; Python và âm thanh vẫn chỉ lưu cục bộ.
+
+Nếu lỗi xảy ra trước ready/manifest, host có thể không nhận tên thư mục từ xa;
+việc dọn vẫn chưa được xác minh. Phải xác định đúng recorder và nơi giữ bằng
+chứng trước khi thử lại. Gói không tự xóa bản ghi; PM giữ để đọc và quyết định
+xóa riêng. Đường dẫn trong lock tính từ gốc gói: tài liệu nằm trong
+bus-preflight-protocol/, khác tên thư mục tài liệu trong repo.
+
+Nguồn: [kiểm tra message](https://github.com/autonomous-ai/lampOS/blob/e448501aa1f4f426e023c7977011ab317f361da9/lampOS/crates/msgs/src/expression.rs#L377),
+[producer](https://github.com/autonomous-ai/lampOS/blob/e448501aa1f4f426e023c7977011ab317f361da9/lampOS/crates/voice/src/expression_out.rs#L211),
+[quyết định nguồn](https://github.com/autonomous-ai/lampOS/pull/9711#issuecomment-7494208781),
+[số đo](https://github.com/autonomous-ai/lampOS/pull/9711#issuecomment-7494393091),
+[giới hạn Tests](https://github.com/autonomous-ai/lampOS/pull/9711#issuecomment-7494407629).

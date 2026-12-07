@@ -54,6 +54,18 @@ ordered said text, the answered verdict and exchange, an unchanged expression
 session tied to the found Voice invocation, and a clean terminal event. Missing,
 conflicting, cancelled or overlapping evidence stays unknown.
 
+The audit validates the pinned `VoiceTiming::check()` and `VoicePlayout::check()`
+contracts. Per-topic expression sequences must increase without a replay or gap.
+Each inner `stamp.at_us` must equal its bus header's `at_us`: the pinned producer
+passes the same `now_us` to both. A `finished` event must report resting/listening,
+follow the heard line, final said marker and all published playout evidence, and
+have no later same-turn live state, schedule or audio publication. Finished
+heartbeats may repeat. A terminal heartbeat at or after the retained queue tail
+is also required; the first terminal may precede a future-dated queue interval's
+end. This conservative observation is not a measurement of acoustic completion.
+See pinned [message checks](https://github.com/autonomous-ai/lampOS/blob/e448501aa1f4f426e023c7977011ab317f361da9/lampOS/crates/msgs/src/expression.rs#L377)
+and [producer timing/publication](https://github.com/autonomous-ai/lampOS/blob/e448501aa1f4f426e023c7977011ab317f361da9/lampOS/crates/voice/src/expression_out.rs#L211).
+
 Each raw topic preserves its own publisher boot and sequence. Different topics
 can have different publisher IDs; they are not forced equal. Source, declaration,
 encoding, complete PCM, audio/message sequence gaps, clock regressions, changed
@@ -91,18 +103,33 @@ Pinned source evidence and the PM decisions are on #9711 comments 7494272651,
 
 ## Bounds, checks and remaining work
 
-Remote subscription readiness has a ten-second limit. The recorder has a
-90-second limit and cumulative owned cleanup of 1/3/3 seconds plus a 0.2-second
-reap. Each topic is capped at 16 MiB. Final transfer has a 30-second budget and a
-ten-second non-draining-write bound. The host worker uses a 170-second deadline;
+Remote subscription readiness targets ten seconds, checked after the readiness
+predicate. A late successful predicate can pass; the host separately limits its
+ready-frame wait to twenty seconds. Preliminary freshness rejects old stamps but
+does not reject future wall stamps; it is not clock proof. The recorder requests
+90 seconds and cumulative owned cleanup of 1/3/3 seconds plus a 0.2-second reap.
+Each topic is capped at 16 MiB. The final manifest is sent first with a ten-second
+write bound. File transfer then checks a 30-second budget between sends, each of
+which has ten seconds; the final `done` send has another ten seconds. Thus the
+last chunk and `done` can extend transfer to 50 seconds after the manifest.
+These are cooperative I/O deadlines, not interruption of a stuck filesystem. The host worker uses a 170-second deadline;
 its outer owned-group supervisor stops it at 180 seconds, then has the cleared
 10/3/3-second cleanup plus 0.2-second reap. Disconnect, stop, signal and audit
 failure trigger cleanup. A missing remote cleanup receipt stays unverified.
 
+If readiness fails before a manifest is sent, the host may not receive the
+remote directory name. Cleanup is then unverified even when the remote report
+exists. Recovery of that exact owned recorder/location is required before any
+retry. The kit does not automatically delete private recordings. PM retains them
+for review and decides their removal separately; this kit grants no deletion.
+
 Host tests use synthetic bus files and mocked service/transport dependencies.
 Native process tests cover normal exit, owned descendants, disconnect, deadline,
-audit failure and restored signal handlers. The full inherited gate and new gates pass **178 methods in 18.951 seconds**
-at nice 10. The exact archive retains that host evidence. Device bus availability,
+audit failure and restored signal handlers. The exact archive retains the native host gate and unchanged independent
+terminal probes. The latter reproduce three false successes on the first archive;
+the corrected audit rejects all three and retains the positive control. See the
+sealed host logs: **184 native methods pass in 22.936 seconds**, plus all four
+unchanged reviewer probes. Both runs use nice 10. Device bus availability,
 actual request/reply publication and target-Linux cleanup remain unverified.
 
 After Tests reads the kit, PM runs [OPERATOR.md](OPERATOR.md). The raw preflight
@@ -112,6 +139,7 @@ cancellation checks; this preflight does not replace or waive them. A new block
 profile and helper v4 still need their own exact reads before the 9 December run.
 No `bus_contract_observed` status is a ROW or goal PASS. The prior #9715/#9722
 archives remain immutable. Python and audio remain local under Fourth's role;
-only protocol and hash locks are committed.
+only protocol and hash locks are committed. Lock paths are relative to the
+executable archive root: committed docs map to `bus-preflight-protocol/` there.
 
 [Tóm tắt tiếng Việt](README.vi.md)

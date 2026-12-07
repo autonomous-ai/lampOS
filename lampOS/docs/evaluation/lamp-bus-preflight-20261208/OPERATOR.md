@@ -37,7 +37,9 @@ nice -n 10 "$PY" -B "$KIT/bus_preflight.py" run --host "$LAMP_SSH" --build-bindi
 Do not call `_worker` directly or wrap this command in another process group.
 Only the public `run` entry adds its reviewed outer supervisor. It plays exactly
 one `check.aiff`, after subscriber readiness and retained ambient input. The
-readiness deadline is 10 seconds; the remote recording is at most 90 seconds.
+readiness target is 10 seconds (checked after the predicate), with a separate
+20-second host ready wait; the remote recorder requests 90 seconds. See README
+for cooperative transfer and filesystem bounds.
 The host supervisor is 180 seconds plus at most 16.2 seconds of owned cleanup.
 Stop with the foreground supervisor's interrupt, never broad process matching.
 
@@ -45,8 +47,9 @@ Read `driver-receipt.json`, `remote-manifest.json`, `preflight-audit.json`, the
 before/after receipts and checksums. An exit 0 means only this diagnostic's
 source checks were observed. Unknowns/errors and absent output files are not a
 pass. The remote directory is named in `ready.json` and the manifest; raw files
-remain there even if transfer fails. Do not delete them or retry the clip to
-hide a failure. If remote cleanup is unverified, resolve that exact owned
+remain there even if transfer fails. A failure before ready/manifest can omit
+the remote path from the host receipt; that is unresolved recovery, not success.
+Do not delete them or retry the clip to hide a failure. If remote cleanup is unverified, resolve that exact owned
 recorder before another run; its own duration cap is not evidence it stopped.
 
 Send counts, missing fields, stage times and evidence paths to #9711. Do not post
