@@ -1681,6 +1681,10 @@ fn worker_command(
             role,
             var(crate::remember::SEMANTIC_ENVIRONMENT).as_deref(),
         ))
+        .envs(memory_day_lines_no_word_worker_environment(
+            role,
+            var(crate::remember::DAY_LINES_NO_WORD_ENVIRONMENT).as_deref(),
+        ))
         .envs(memory_profile_worker_environment(
             role,
             var(crate::remember::PROFILE_ENVIRONMENT).as_deref(),
@@ -2525,6 +2529,16 @@ fn memory_newer_first_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::remember::NEWER_FIRST_ENVIRONMENT, "on"))
+}
+
+// `LAMP_MEMORY_DAY_LINES_NO_WORD`, the same narrow way: the exact `on`, to
+// the two routes that recall through the Days client.
+fn memory_day_lines_no_word_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::remember::DAY_LINES_NO_WORD_ENVIRONMENT, "on"))
 }
 
 fn memory_strength_worker_environment(
@@ -4945,6 +4959,11 @@ mod tests {
                         ["provider", "second"].as_slice(),
                     ),
                     (
+                        memory_day_lines_no_word_worker_environment,
+                        "LAMP_MEMORY_DAY_LINES_NO_WORD",
+                        ["provider", "second"].as_slice(),
+                    ),
+                    (
                         memory_profile_worker_environment,
                         "LAMP_MEMORY_PROFILE",
                         ["provider", "second"].as_slice(),
@@ -5598,6 +5617,7 @@ mod tests {
                     crate::nightly::CHAPTERS_ENVIRONMENT,
                     crate::remember::RECALL_V2_ENVIRONMENT,
                     crate::remember::NEWER_FIRST_ENVIRONMENT,
+                    crate::remember::DAY_LINES_NO_WORD_ENVIRONMENT,
                     crate::remember::STRENGTH_ENVIRONMENT,
                     crate::remember::SEMANTIC_ENVIRONMENT,
                     crate::remember::PROFILE_ENVIRONMENT,
@@ -5960,6 +5980,7 @@ mod tests {
                     "LAMP_KERNEL_CLOCK=on",
                     "LAMP_LEDGER_REFENCE=on",
                     "LAMP_MEMORY_DAYS=on",
+                    "LAMP_MEMORY_DAY_LINES_NO_WORD=on",
                     "LAMP_MEMORY_EARLY_WORDS=on",
                     "LAMP_MEMORY_EVENTS=on",
                     "LAMP_MEMORY_FORGET_ABOUT=on",
@@ -6096,6 +6117,7 @@ mod tests {
                     "LAMP_MAKE_WATCH_ON_OPENCLAW=on",
                     "LAMP_MEMORY_ASK_NEAR_HEARD=on",
                     "LAMP_MEMORY_DAYS=on",
+                    "LAMP_MEMORY_DAY_LINES_NO_WORD=on",
                     "LAMP_MEMORY_DONE_IN_PLACE=on",
                     "LAMP_MEMORY_DONE_YES_AGAIN=on",
                     "LAMP_MEMORY_DONT_KNOW_RECALLS=on",
