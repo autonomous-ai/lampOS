@@ -78,6 +78,7 @@ pub mod pty;
 pub mod reach;
 pub mod real_voice;
 pub mod ring;
+pub mod senses;
 pub mod servo;
 pub mod speech;
 pub mod stimuli;
