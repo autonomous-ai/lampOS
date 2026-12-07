@@ -16,7 +16,7 @@ The person, 11:1x: "get all of them ready asap".
     (`who::decision_likenesses`);
   - eyes.md asks for the crop parity check before `,print` is switched on.
   - Gate: fmt, both clippys and 638 eyes tests pass; 0 broken doc links.
-  - Re-read asked 12:05.
+  - Re-read asked 11:27.
 - **READ ASKs at 11:20:**
   - #9325's READ-OK restated on the rebased head;
   - #9352's first read;
