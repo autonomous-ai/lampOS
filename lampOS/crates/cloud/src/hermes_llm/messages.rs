@@ -13,7 +13,8 @@
 //! (`input_schema` as `parameters`; a server tool, with none, left out),
 //! `tool_choice`, `temperature`, `top_p`, `stop_sequences`, and
 //! `max_tokens` capped at [`MOST_TOKENS`]. `thinking`, `top_k` and
-//! `metadata` are not passed. Any `claude-*` model is asked as the
+//! `metadata` are not passed. Any model asked (Claude Code's `claude-*`,
+//! or another set by `ANTHROPIC_MODEL`) is asked as the
 //! forwarder's model and said back as the one asked.
 //!
 //! Upstream is always asked to stream (`stream_options.include_usage`), so
@@ -138,6 +139,11 @@ fn user(blocks: &[Value]) -> Vec<Value> {
                 Value::String(text) => text.clone(),
                 Value::Array(parts) => texts(parts),
                 _ => String::new(),
+            };
+            let content = if block["is_error"] == true {
+                format!("Error: {content}")
+            } else {
+                content
             };
             json!({"role": "tool", "tool_call_id": block["tool_use_id"], "content": content})
         })
@@ -299,6 +305,10 @@ impl Reply {
         } else if !self.failed {
             events.push(self.fail("the model's answer can't be read"));
         }
+        // No finish_reason: upstream stopped early, not a finished turn.
+        if !self.failed && self.stop.is_none() {
+            events.push(self.fail("the model's answer ended before it finished"));
+        }
         if !self.failed {
             self.close(&mut events);
             events.push(json!({"type": "message_delta",
@@ -311,6 +321,17 @@ impl Reply {
         }
         self.kept.extend(events);
         self.folded().to_string().into_bytes()
+    }
+
+    /// The answer cut on the way: its error, as [`Reply::end`] would send it.
+    pub fn cut(&mut self) -> Vec<u8> {
+        if self.failed || !self.ok {
+            return self.end();
+        }
+        let error = self.fail("the model's answer was cut on the way");
+        let mut out = self.emit(vec![error]);
+        out.extend(self.end());
+        out
     }
 
     fn stop_reason(&self) -> &'static str {
@@ -459,12 +480,9 @@ impl Reply {
                             continue;
                         }
                     };
-                    let joined = format!(
-                        "{}{}",
-                        block[field].as_str().unwrap_or_default(),
-                        piece.as_str().unwrap_or_default()
-                    );
-                    block[field] = joined.into();
+                    if let Value::String(text) = &mut block[field] {
+                        text.push_str(piece.as_str().unwrap_or_default());
+                    }
                 }
                 Some("content_block_stop") => {
                     if let Some(block) = content
@@ -803,5 +821,50 @@ mod tests {
         assert_eq!(count_tokens(body), Some(want));
         assert_eq!(count_tokens(b"not json"), None);
         assert_eq!(chat_request(b"{\"messages\":7}", "m"), None);
+    }
+
+    #[test]
+    fn an_answer_with_no_finish_reason_or_cut_is_an_error_not_a_turn() {
+        let piece = "data: {\"choices\":[{\"delta\":{\"content\":\"Hal\"}}]}\n\ndata: [DONE]\n\n";
+        let mut reply = Reply::new(asked(true));
+        let out = through(&mut reply, 200, "text/event-stream", &[piece]);
+        let last = events(&out).pop().unwrap();
+        assert_eq!(last["type"], "error", "{out}");
+        assert!(!out.contains("message_stop"));
+        // Cut on the way, not streamed: the error as the one JSON.
+        let mut reply = Reply::new(asked(false));
+        reply.begin(200, "text/event-stream");
+        reply.feed(piece.split("data: [DONE]").next().unwrap().as_bytes());
+        let out: Value = serde_json::from_slice(&reply.cut()).unwrap();
+        assert_eq!(out["type"], "error");
+        assert_eq!(
+            out["error"]["message"],
+            "the model's answer was cut on the way"
+        );
+    }
+
+    #[test]
+    fn any_model_is_asked_as_the_forwarders_and_said_back_and_a_failed_tool_says_so() {
+        let body = r#"{"model":"gpt-5-mini","max_tokens":10,"messages":[
+            {"role":"user","content":[{"type":"tool_result","tool_use_id":"c1","is_error":true,"content":"no such file"}]}]}"#;
+        let (chat, was) = chat_request(body.as_bytes(), "deepseek-flash").unwrap();
+        assert_eq!(was.model, "gpt-5-mini");
+        let chat: Value = serde_json::from_slice(&chat).unwrap();
+        assert_eq!(chat["model"], "deepseek-flash");
+        assert_eq!(chat["messages"][0]["content"], "Error: no such file");
+        let mut reply = Reply::new(was);
+        let (_, first) = reply.begin(200, "text/event-stream");
+        assert!(first.is_empty());
+        let out = through(
+            &mut reply,
+            200,
+            "text/event-stream",
+            &[
+                "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\n",
+            ],
+        );
+        let message: Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(message["model"], "gpt-5-mini");
+        assert_eq!(message["content"][0]["text"], "ok");
     }
 }
