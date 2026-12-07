@@ -329,10 +329,7 @@ fn stem(word: &str) -> String {
     };
     let mut chars: Vec<char> = base.chars().collect();
     let n = chars.len();
-    if n >= 4
-        && chars[n - 1] == chars[n - 2]
-        && !"aeioulsz".contains(chars[n - 1])
-    {
+    if n >= 4 && chars[n - 1] == chars[n - 2] && !"aeioulsz".contains(chars[n - 1]) {
         chars.pop();
     }
     chars.into_iter().collect()
