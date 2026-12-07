@@ -30,7 +30,17 @@ export async function connect(host, { port = DEFAULT_PORT, timeout = 5, onStatus
   const url = `ws://${/:\d+$/.test(where) ? where : `${where}:${port}`}`;
   const lamp = new Lamp(url, onStatus);
   await lamp._opened(timeout);
+  current = lamp;
   return lamp;
+}
+
+// The connection `api`'s entries use: the last one made, as the Python library's module functions do.
+let current = null;
+
+/** The connection last made, still open; NotConnected otherwise. */
+export function theLamp() {
+  if (current === null || current.closed) throw new NotConnected("no lamp: await lamp.connect() first");
+  return current;
 }
 
 /** Why `name` can't be a bus topic a program publishes, in the bus's own words, or null when it can. */
@@ -217,6 +227,7 @@ export class Lamp {
 
   /** Close the connection: listeners end, calls under way reject with NotConnected. */
   close() {
+    if (current === this) current = null;
     if (this._closed === null) {
       this._end(new NotConnected("this connection was closed"));
       try {
