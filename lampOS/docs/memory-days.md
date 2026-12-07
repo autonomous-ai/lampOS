@@ -1802,9 +1802,14 @@ product unit.
   `semantic index queue full: N dropped` at each power of two), never
   waited on. A made vector is written by the request thread at its next
   `index` or find, only while its row still holds the words it was made
-  from. A find first makes what has no vector yet: kept before the switch
-  was on, adopted, dropped from the queue or still in it, or one whose
-  embedding failed.
+  from. A find never embeds anything but its question: it searches the
+  vectors there are, and queues on the same queue at most 16
+  (`FILL_PER_FIND`) of the person's kept things with none yet (kept before
+  the switch was on, adopted, dropped from the queue, or one whose
+  embedding failed), none twice while queued, journalled as counts only
+  (`semantic_missing=N queued=M pending=P`). A backlog of 200 at ~179 ms
+  each on a lamp (7 Dec) would otherwise hold memory half a minute; until
+  it is filled, a find answers from part of it.
 - **Scope.** A known person's own (`p-` ids) only. The room's, a guest's and
   a rules scope are never indexed and are refused (`bad_person`). Only the
   person's active kept things are answered, whatever a backend returns: a

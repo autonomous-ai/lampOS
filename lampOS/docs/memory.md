@@ -1634,7 +1634,8 @@ meaning through `{"op":"semantic"}`, by an on-lamp model (`local`, the
 default) or, later, a hosted memory (`LAMP_MEMORY_SEMANTIC_BACKEND=cloud`,
 a stub today). A person's own only; every forget removes the vectors in its
 own transaction. A keep is embedded off its write, on a bounded queue that
-drops and counts when full. Off, nothing is written or loaded and `semantic`
+drops and counts when full; a find embeds only its question, and what has
+no vector yet is queued there, at most 16 a find. Off, nothing is written or loaded and `semantic`
 is an unknown op as before. With the same switch in the voice, a known
 person's `recall` with words and no day also asks it, in their own scope
 only, and tells what it alone found after every word result, within the

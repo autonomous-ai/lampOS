@@ -273,6 +273,37 @@ mod tests {
             .unwrap()
     }
 
+    /// Known people's active kept things with no vector yet.
+    fn missing(store: &Days) -> Vec<String> {
+        store
+            .db
+            .prepare("SELECT DISTINCT e.person FROM entries e WHERE e.kind='kept' AND e.active=1 AND e.person LIKE 'p-%' AND NOT EXISTS (SELECT 1 FROM semantic_vectors v WHERE v.rid=e.rid)")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap()
+    }
+
+    /// Finds until the embedding thread has made every known person's
+    /// vectors: a find never makes one itself.
+    fn ready(store: &mut Days) {
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            let people = missing(store);
+            if people.is_empty() {
+                return;
+            }
+            assert!(std::time::Instant::now() < until, "never made: {people:?}");
+            for person in people {
+                store
+                    .semantic_find(&Person::new(&person).unwrap(), "anything", 1)
+                    .unwrap();
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+
     fn olivia() -> Person {
         Person::new("p-b2471d941bf88836").unwrap()
     }
@@ -296,6 +327,7 @@ mod tests {
         let peanuts = store
             .remember(&olivia(), NOW, "Allergic to peanuts")
             .unwrap();
+        ready(&mut store);
         assert_eq!(
             ids(store
                 .semantic_find(&olivia(), "which dessert do I like?", 1)
@@ -330,9 +362,10 @@ mod tests {
             .remember(&minh(), NOW, "pudding is my favourite")
             .unwrap();
         store.remember(&room, NOW, "the dessert is cake").unwrap();
-        store.semantic_find(&minh(), "dessert", 5).unwrap();
+        ready(&mut store);
         assert_eq!(vectors(&store), 1, "the room's is never indexed");
         let mine = store.remember(&olivia(), NOW, "my car is blue").unwrap();
+        ready(&mut store);
         let found = ids(store.semantic_find(&olivia(), "dessert", 5).unwrap());
         assert_eq!(found, [mine], "Minh's and the room's are never found");
         for scope in [
@@ -357,6 +390,7 @@ mod tests {
         let new = store
             .remember_replacing(&olivia(), NOW, "I work as an architect", &[], old, &[old])
             .unwrap();
+        ready(&mut store);
         assert_eq!(
             ids(store.semantic_find(&olivia(), "my job", 5).unwrap()),
             [new]
@@ -430,7 +464,7 @@ mod tests {
             let b = store
                 .remember(&olivia(), NOW + 1, "I love apple crumble")
                 .unwrap();
-            store.semantic_find(&olivia(), "dessert", 5).unwrap();
+            ready(&mut store);
             assert_eq!(vectors(&store), 2, "{name}");
             forget(&mut store, &[a, b]);
             let left: u64 = store
@@ -512,12 +546,68 @@ mod tests {
         store.forget(&person, kept[0]).unwrap();
         stuck.store(false, std::sync::atomic::Ordering::SeqCst);
         drop(gate);
-        let found = local.find(&store.db, &person, "kept thing", 20).unwrap();
-        assert_eq!(found.len(), 9, "the dropped made at the find");
-        assert_eq!(vectors(&store), 9);
+        // The dropped are queued again by later finds, and made off them.
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while local
+            .find(&store.db, &person, "kept thing", 20)
+            .unwrap()
+            .len()
+            < 9
+        {
+            assert!(std::time::Instant::now() < until, "{}", vectors(&store));
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
         std::thread::sleep(std::time::Duration::from_millis(200));
         local.settle(&store.db).unwrap();
         assert_eq!(vectors(&store), 9, "no vector for the forgotten row");
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A backlog is never embedded by a find (#9388): with 40 kept before
+    /// the switch was on and a model at 20 ms a line (800 ms inline), the
+    /// first find embeds its question alone and answers at once from the
+    /// vectors there are; the embedding thread fills the rest, at most
+    /// FILL_PER_FIND queued a find, and a later find answers all.
+    #[test]
+    fn a_find_never_embeds_the_backlog_and_answers_once_it_is_filled() {
+        let (mut store, dir) = open("backlog");
+        for n in 0..40u64 {
+            store
+                .remember(&olivia(), NOW + n, &format!("kept thing {n}"))
+                .unwrap();
+        }
+        let slow = Box::new(|text: &str| {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            fake(text)
+        });
+        store
+            .enable_semantic(Box::new(Local::new("fake", slow)))
+            .unwrap();
+        let started = std::time::Instant::now();
+        let first = store.semantic_find(&olivia(), "kept thing", 20).unwrap();
+        assert!(
+            started.elapsed() < std::time::Duration::from_millis(200),
+            "{:?}",
+            started.elapsed()
+        );
+        assert!(first.len() < 20, "{}", first.len());
+        assert!(vectors(&store) < 40, "nothing made inline");
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            let asked = std::time::Instant::now();
+            let found = store.semantic_find(&olivia(), "kept thing", 20).unwrap();
+            assert!(
+                asked.elapsed() < std::time::Duration::from_millis(200),
+                "{:?}",
+                asked.elapsed()
+            );
+            if found.len() == 20 && vectors(&store) == 40 {
+                break;
+            }
+            assert!(std::time::Instant::now() < until, "{}", vectors(&store));
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
         drop(store);
         fs::remove_dir_all(dir).unwrap();
     }
@@ -550,6 +640,7 @@ mod tests {
         assert_eq!(semantic, line(&mut store, "no_such_op"));
         on(&mut store);
         let crumble = store.remember(&olivia(), NOW, "apple crumble").unwrap();
+        ready(&mut store);
         let answer: serde_json::Value =
             serde_json::from_str(&line(&mut store, "semantic")).unwrap();
         assert_eq!(answer["ok"], true, "{answer}");
@@ -636,6 +727,7 @@ mod tests {
             .remember(&olivia(), NOW, "My favourite pudding is apple crumble")
             .unwrap();
         store.remember(&olivia(), NOW, "My car is blue").unwrap();
+        ready(&mut store);
         assert_eq!(
             ids(store
                 .semantic_find(&olivia(), "what can't I eat?", 1)
