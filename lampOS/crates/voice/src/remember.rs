@@ -2682,6 +2682,92 @@ pub fn switch_strength(on: bool) -> bool {
     *STRENGTH.get_or_init(|| on)
 }
 
+/// Only the exact value `on`, with the Days client (#9388 chunk 2): a
+/// recall with words and no day also asks the memory's `semantic` op, for
+/// a known person's own kept things only (never the room's or a guest's),
+/// and tells what it finds after every word result, within the recall's
+/// caps and deadline ([`semantic_ids`]). Never a turn's hits: a query took
+/// p90 ~179 ms on a lamp (7 Dec), over [`HITS_WITHIN`]. Off, the requests
+/// are as before. lamp-memory reads the same name for its side.
+pub const SEMANTIC_ENVIRONMENT: &str = "LAMP_MEMORY_SEMANTIC";
+static SEMANTIC: OnceLock<bool> = OnceLock::new();
+/// An older memory answered `semantic` with `unknown_op`: never asked again
+/// in this process.
+static SEMANTIC_REFUSED: AtomicBool = AtomicBool::new(false);
+
+#[cfg(test)]
+thread_local! {
+    /// [`SEMANTIC_ENVIRONMENT`] for one test's own thread.
+    static SEMANTIC_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether recall and hits ask by meaning too ([`SEMANTIC_ENVIRONMENT`]).
+pub fn semantic_on() -> bool {
+    #[cfg(test)]
+    if SEMANTIC_FOR_TEST.with(std::cell::Cell::get) {
+        return true;
+    }
+    SEMANTIC.get() == Some(&true)
+}
+
+/// Set it once for this process, as [`start`] does from the environment;
+/// the first setting stands.
+pub fn switch_semantic(on: bool) -> bool {
+    *SEMANTIC.get_or_init(|| on)
+}
+
+/// [`semantic_on`] on or off for the calling test's thread alone.
+#[cfg(test)]
+fn set_semantic_for_test(on: bool) {
+    SEMANTIC_FOR_TEST.with(|cell| cell.set(on));
+}
+
+/// How many a recall asks by meaning: room for those it may already have
+/// told by their words, at most the memory's own most (20).
+fn semantic_limit(wanted: usize) -> usize {
+    wanted.min(20)
+}
+
+/// The ids of `person`'s own kept things closest in meaning to `query`,
+/// closest first, at most `limit`, asked within `within` or let go. Empty
+/// with the switch off, for the room's or a guest's scope (only a known
+/// person's `p-` id is asked), on any answer not `ok`, and from the first
+/// `unknown_op` on (an older memory, remembered).
+fn semantic_ids(
+    socket: &Path,
+    person: Option<&str>,
+    query: &str,
+    limit: usize,
+    within: Duration,
+    lease: Option<&crate::memory_scope::ScopeLease>,
+) -> Vec<u64> {
+    let Some(person) = person.filter(|person| lamp_msgs::known::is_person_id(person)) else {
+        return vec![];
+    };
+    if !semantic_on() || SEMANTIC_REFUSED.load(Ordering::Relaxed) || query.trim().is_empty() {
+        return vec![];
+    }
+    let line = json!({"op":"semantic","person":person,"query":query,"limit":limit});
+    let Some(answer) = exchange_within(socket, &line, within, lease, ANSWER_BYTES) else {
+        return vec![];
+    };
+    if answer["error"] == "unknown_op" && !SEMANTIC_REFUSED.swap(true, Ordering::Relaxed) {
+        eprintln!(
+            "lamp-voice: the memory does not know `semantic`: word search only ({SEMANTIC_ENVIRONMENT})"
+        );
+    }
+    if answer["ok"] != true {
+        return vec![];
+    }
+    answer["found"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|found| found["id"].as_u64())
+        .take(limit)
+        .collect()
+}
+
 /// Only the exact value `on`, with the Days client: a session note keeps a
 /// band for the person's tastes and kept facts before promises and threads
 /// fill it, within the same cap and the same candidates (3 Nov Tiers-ideas
@@ -7330,6 +7416,7 @@ pub fn start(socket: PathBuf, known: Option<PathBuf>) {
         days && std::env::var(NEWER_FIRST_ENVIRONMENT).ok().as_deref() == Some("on"),
     );
     switch_strength(days && std::env::var(STRENGTH_ENVIRONMENT).ok().as_deref() == Some("on"));
+    switch_semantic(days && std::env::var(SEMANTIC_ENVIRONMENT).ok().as_deref() == Some("on"));
     switch_profile(days && std::env::var(PROFILE_ENVIRONMENT).ok().as_deref() == Some("on"));
     switch_note_rich(
         days && std::env::var(NOTE_RICH_ENVIRONMENT).ok().as_deref() == Some("on"),
@@ -10203,6 +10290,8 @@ fn kept_hits(
         eprintln!("{UNPLACED_SELF_LINE}");
         return None;
     }
+    // Never asks by meaning (#9388, `semantic_ids`): a query took p90 ~179
+    // ms on a lamp (7 Dec), over HITS_WITHIN.
     let request = for_person(json!({"op":"kept","max_bytes":HITS_KEPT_BYTES}), person);
     let answer = bounded_exchange_up_to(socket, &request, HITS_WITHIN, HITS_ANSWER_BYTES)?;
     let ids = DAYS
@@ -14249,6 +14338,14 @@ impl DaysClient {
             found.extend(room["found"].as_array()?.iter().cloned());
             ids.extend(room_ids.into_iter().map(|id| (None, id)));
         }
+        // Their own kept things by meaning (#9388), after every word result,
+        // within the entries and bytes the recall has left.
+        if let Some(left) = deadline.checked_sub(started.elapsed()) {
+            let (more, more_ids) =
+                self.meant(request, person, &found, &ids, left, (now, zone), lease);
+            found.extend(more);
+            ids.extend(more_ids.into_iter().map(|id| (Some(person.to_owned()), id)));
+        }
         // Their talk notes, then the room's (`LAMP_CONVERSATION_SUMMARY`):
         // theirs marked theirs, the room's told as the room's, none of the
         // room's the day they forgot everything (#2849).
@@ -14295,6 +14392,98 @@ impl DaysClient {
             mark_partial_span(&mut told);
         }
         Some((told, ids))
+    }
+
+    /// [`semantic_ids`] for a recall of `person`'s with words and no day or
+    /// span (a meaning search sees no days), as found items marked theirs:
+    /// only ids not told already, only while the recall's `limit` entries
+    /// and `max_bytes` of text are not used up by `found`, their texts read
+    /// from the person's kept list, all within `left`.
+    #[allow(clippy::too_many_arguments)]
+    fn meant(
+        &self,
+        request: &Value,
+        person: &str,
+        found: &[Value],
+        given: &[(Option<String>, u64)],
+        left: Duration,
+        (now, zone): (u64, Option<&LocalTime>),
+        lease: Option<&crate::memory_scope::ScopeLease>,
+    ) -> (Vec<Value>, Vec<u64>) {
+        let started = Instant::now();
+        let Some(query) = request["query"].as_str() else {
+            return (vec![], vec![]);
+        };
+        if !request["day"].is_null() || !request["day_from"].is_null() {
+            return (vec![], vec![]);
+        }
+        let entries = request["limit"]
+            .as_u64()
+            .unwrap_or(0)
+            .saturating_sub(found.len() as u64) as usize;
+        let used: usize = found
+            .iter()
+            .flat_map(|item| {
+                [
+                    "asked_to_remember",
+                    "heard",
+                    "you_said",
+                    "recorded_observation",
+                ]
+                .map(|field| item[field].as_str().map_or(0, str::len))
+            })
+            .sum();
+        let mut bytes = (request["max_bytes"].as_u64().unwrap_or(0) as usize).saturating_sub(used);
+        if entries == 0 || bytes == 0 {
+            return (vec![], vec![]);
+        }
+        let meant: Vec<u64> = semantic_ids(
+            &self.socket,
+            Some(person),
+            query,
+            semantic_limit(entries + given.len()),
+            left,
+            lease,
+        )
+        .into_iter()
+        .filter(|id| !given.iter().any(|(_, given)| given == id))
+        .collect();
+        let Some(left) = left
+            .checked_sub(started.elapsed())
+            .filter(|_| !meant.is_empty())
+        else {
+            return (vec![], vec![]);
+        };
+        let list = for_person(
+            json!({"op":"kept","max_bytes":HITS_KEPT_BYTES}),
+            Some(person),
+        );
+        let Some(answer) = exchange_within(&self.socket, &list, left, lease, HITS_ANSWER_BYTES)
+        else {
+            return (vec![], vec![]);
+        };
+        let listed = answer["entries"].as_array().map_or(&[][..], Vec::as_slice);
+        let mut picked = vec![];
+        for id in meant {
+            let Some(entry) = listed.iter().find(|entry| entry["id"].as_u64() == Some(id)) else {
+                continue;
+            };
+            let size = entry["text"].as_str().map_or(0, str::len);
+            if picked.len() == entries || size > bytes {
+                break;
+            }
+            bytes -= size;
+            picked.push(entry.clone());
+        }
+        let answer = json!({"ok": answer["ok"], "entries": picked});
+        let dated = self.replaces.load(Ordering::Acquire);
+        let Some((mut items, ids)) = kept_as_found(&answer, given, now, zone, dated) else {
+            return (vec![], vec![]);
+        };
+        for item in &mut items {
+            item["theirs"] = json!(true);
+        }
+        (items, ids)
     }
 
     /// `LAMP_SERVICE_RECORDS_TOLD`: `person`'s service records that a
@@ -32697,6 +32886,184 @@ mod tests {
         assert_eq!(read[0]["op"], "recall");
         assert_eq!(read[0]["person"], NORA);
         assert_eq!(read[0]["query"], "What's my bike lock code?");
+        std::fs::remove_file(&socket).unwrap();
+    }
+
+    /// A fake memory for meaning search (#9388): Olivia's word search finds
+    /// her crumble (5), the room's nothing; by meaning, the crumble again
+    /// and her peanuts (7); an older memory refuses `semantic`.
+    fn meaning_memory(request: &Value) -> Value {
+        const OLIVIA: &str = "p-b2471d941bf88836";
+        let theirs = request["person"] == OLIVIA;
+        match request["op"].as_str() {
+            Some("search") if theirs => json!({"ok":true,"entries":[
+                {"kind":"kept","id":5,"at_unix_ms":NOW,"text":"I love apple crumble"}
+            ]}),
+            Some("search") => json!({"ok":true,"entries":[]}),
+            Some("semantic") if request["query"] == "old memory" => {
+                json!({"ok":false,"error":"unknown_op","message":"the memory operation is unknown"})
+            }
+            Some("semantic") if theirs => {
+                json!({"ok":true,"found":[{"id":5,"score":0.9},{"id":7,"score":0.8}]})
+            }
+            Some("kept") if theirs => json!({"ok":true,"entries":[
+                {"id":5,"at_unix_ms":NOW,"text":"I love apple crumble"},
+                {"id":7,"at_unix_ms":NOW,"text":"Allergic to peanuts"}
+            ]}),
+            _ => json!({"ok":false}),
+        }
+    }
+
+    /// #9388 chunk 2: on, a known person's recall also asks by meaning, and
+    /// what only meaning found is told after the word results, marked
+    /// theirs, never twice; off, no `semantic` is ever sent.
+    #[test]
+    fn a_recall_adds_what_meaning_found_after_the_word_results() {
+        const OLIVIA: &str = "p-b2471d941bf88836";
+        for on in [true, false] {
+            set_semantic_for_test(on);
+            let (socket, served) = memory_within(
+                &format!("meaning-{on}"),
+                if on { 4 } else { 2 },
+                meaning_memory,
+            );
+            let client = DaysClient::new(socket.clone()).unwrap();
+            let (told, answered) = client.run_at(
+                &call(RECALL, json!({"about": "dessert"})),
+                FIRST_READ,
+                NOW,
+                Some(&EAST),
+                Some(OLIVIA),
+            );
+            assert!(answered, "{told}");
+            let found = told["found"].as_array().unwrap();
+            let read = served.join().unwrap();
+            let ops: Vec<_> = read.iter().map(|line| line["op"].clone()).collect();
+            if on {
+                assert_eq!(found.len(), 2, "{told}");
+                assert_eq!(found[0]["asked_to_remember"], "I love apple crumble");
+                assert_eq!(found[1]["asked_to_remember"], "Allergic to peanuts");
+                assert_eq!(found[1]["theirs"], true);
+                assert_eq!(
+                    ops,
+                    [
+                        json!("search"),
+                        json!("search"),
+                        json!("semantic"),
+                        json!("kept")
+                    ]
+                );
+                assert_eq!(read[2]["person"], OLIVIA);
+                assert_eq!(read[2]["query"], "dessert");
+            } else {
+                assert_eq!(found.len(), 1, "{told}");
+                assert_eq!(ops, [json!("search"), json!("search")], "{read:?}");
+            }
+            drop(client);
+            std::fs::remove_file(&socket).unwrap();
+        }
+        set_semantic_for_test(false);
+    }
+
+    /// #9388: the room's recall and a guest's never ask by meaning.
+    #[test]
+    fn the_rooms_and_a_guests_recall_never_ask_by_meaning() {
+        set_semantic_for_test(true);
+        let (socket, served) = memory_within("meaning-room", 3, meaning_memory);
+        let client = DaysClient::new(socket.clone()).unwrap();
+        for person in [Some("guest-1"), None] {
+            let (told, answered) = client.run_at(
+                &call(RECALL, json!({"about": "dessert"})),
+                FIRST_READ,
+                NOW,
+                Some(&EAST),
+                person,
+            );
+            assert!(answered, "{told}");
+        }
+        let read = served.join().unwrap();
+        assert!(read.iter().all(|line| line["op"] == "search"), "{read:?}");
+        // Asked directly: nothing but a known person's own is sent.
+        for person in [None, Some("guest-1"), Some("p-1")] {
+            let started = Instant::now();
+            assert!(semantic_ids(&socket, person, "dessert", 3, HITS_WITHIN, None).is_empty());
+            assert!(started.elapsed() < HITS_WITHIN, "nothing connected");
+        }
+        set_semantic_for_test(false);
+        drop(client);
+        std::fs::remove_file(&socket).unwrap();
+    }
+
+    /// #9388: a meaning search slower than its bound is let go, never
+    /// waited for past it.
+    #[test]
+    fn a_slow_meaning_search_is_let_go_within_its_bound() {
+        set_semantic_for_test(true);
+        let socket = std::env::temp_dir().join(format!(
+            "lamp-remember-meaning-slow-{}.sock",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&socket);
+        let listener = UnixListener::bind(&socket).unwrap();
+        let held = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            std::thread::sleep(Duration::from_millis(400));
+            drop(stream);
+        });
+        let started = Instant::now();
+        let found = semantic_ids(
+            &socket,
+            Some("p-b2471d941bf88836"),
+            "dessert",
+            3,
+            Duration::from_millis(60),
+            None,
+        );
+        assert!(found.is_empty());
+        assert!(
+            started.elapsed() < Duration::from_millis(250),
+            "{:?}",
+            started.elapsed()
+        );
+        held.join().unwrap();
+        set_semantic_for_test(false);
+        let _ = std::fs::remove_file(&socket);
+    }
+
+    /// #9388: an older memory answers `unknown_op` once; the recall keeps
+    /// its word results, and `semantic` is never asked again.
+    #[test]
+    fn an_older_memory_refusing_meaning_search_is_asked_once() {
+        const OLIVIA: &str = "p-b2471d941bf88836";
+        set_semantic_for_test(true);
+        let (socket, served) = memory_within("meaning-old", 5, meaning_memory);
+        let client = DaysClient::new(socket.clone()).unwrap();
+        for _ in 0..2 {
+            let (told, answered) = client.run_at(
+                &call(RECALL, json!({"about": "old memory"})),
+                FIRST_READ,
+                NOW,
+                Some(&EAST),
+                Some(OLIVIA),
+            );
+            assert!(answered, "{told}");
+            assert_eq!(told["found"].as_array().unwrap().len(), 1, "{told}");
+        }
+        let read = served.join().unwrap();
+        let ops: Vec<_> = read.iter().map(|line| line["op"].clone()).collect();
+        assert_eq!(
+            ops,
+            [
+                json!("search"),
+                json!("search"),
+                json!("semantic"),
+                json!("search"),
+                json!("search")
+            ],
+            "{read:?}"
+        );
+        set_semantic_for_test(false);
+        drop(client);
         std::fs::remove_file(&socket).unwrap();
     }
 

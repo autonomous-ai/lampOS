@@ -301,6 +301,19 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
         if arguments.taste_rules {
             store.enable_taste_rules().map_err(io::Error::other)?;
         }
+        // Meaning search (#9388), off unless LAMP_MEMORY_SEMANTIC=on. One
+        // that can't start is said, and memory serves on without it.
+        match lamp_memory::semantic::from_env(|key| std::env::var(key).ok()) {
+            Ok(None) => {}
+            Ok(Some(backend)) => {
+                let name = backend.name();
+                match store.enable_semantic(backend) {
+                    Ok(()) => log(&format!("semantic backend={name}")),
+                    Err(error) => log(&format!("semantic search is off: {error}")),
+                }
+            }
+            Err(why) => log(&format!("semantic search is off: {why}")),
+        }
         if let Some(health) = health {
             health.set_aside(store.set_aside());
             let counts = store

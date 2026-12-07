@@ -226,7 +226,8 @@ pub struct Wider {
     pub guest: bool,
 }
 
-/// No service thread, network client or model belongs to this store.
+/// No service thread or network client belongs to this store; a model only
+/// with `LAMP_MEMORY_SEMANTIC=on` ([`crate::semantic`]).
 pub struct Days {
     pub(crate) db: Connection,
     dir: PathBuf,
@@ -284,6 +285,9 @@ pub struct Days {
     /// This store's epoch for the account's history ids
     /// ([`lamp_msgs::history_turn_id`], #7771), kept in `settings`.
     epoch: String,
+    /// Meaning search's backend (#9388), none unless
+    /// [`Self::enable_semantic`].
+    pub(crate) semantic: Option<Box<dyn crate::semantic::Semantic>>,
     _held: File,
 }
 
@@ -375,6 +379,7 @@ impl Days {
             unsent: None,
             epoch: String::new(),
             taste_rules: false,
+            semantic: None,
             _held: held,
         };
         this.import()?;
@@ -1157,6 +1162,8 @@ impl Days {
         if self.taste_rules && text.is_empty() {
             crate::taste_rules::observe(&mut tx, person, id, at, heard, &self.local, self.now);
         }
+        // A known person's kept thing, findable by meaning (#9388).
+        crate::semantic::index(&mut self.semantic, &tx, person, id, text);
         tx.commit()?;
         self.said_pending.retain(|(rid, _)| !said.contains(rid));
         Ok(id)

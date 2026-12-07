@@ -2442,6 +2442,88 @@ mỗi người đã biết được gửi qua relay tới mô hình một lần 
 những gì qua được kiểm tra, từng mục một. Không nói hay hiện gì; nhật ký chỉ
 có số đếm.
 
+## Tìm theo nghĩa (`semantic`, `LAMP_MEMORY_SEMANTIC`, #9388, tắt)
+
+Phần 1 của #9388: tìm điều một người quen đã nhờ giữ theo nghĩa, không chỉ
+theo chữ ("tôi thích món tráng miệng nào?" tìm ra "I love apple crumble");
+phần 2: `recall` của giọng nói hỏi nó (xem dưới). Tắt trừ khi môi trường của
+lamp-memory có `LAMP_MEMORY_SEMANTIC=on`, cùng `--memory-days`; không có
+trong unit sản phẩm.
+
+- **Chỗ nối.** `crates/memory/src/semantic.rs`: một trait `Semantic`
+  (`index`, `forget`, `find`) nhận người, id và chữ, không bao giờ nhận
+  vector. Days không gọi gì khác. Backend chọn một lần lúc khởi động bằng
+  `LAMP_MEMORY_SEMANTIC_BACKEND`: `local` (mặc định) hoặc `cloud`. `cloud`
+  (`semantic/cloud.rs`) là bản giữ chỗ, trả `unavailable`: chỗ của một trí
+  nhớ đám mây qua relay (Supermemory, mem0), tự giữ vector của nó; nó thay
+  đúng một file đó, không nơi gọi nào phải đổi.
+- **Local** (`semantic/local.rs`): mô hình câu loại all-MiniLM-L6-v2 (tiếng
+  Anh) chạy bằng tract-onnx, với tokenizer Hugging Face của nó, trong thư mục
+  `LAMP_MEMORY_SEMANTIC_MODEL` (`model.onnx`, `tokenizer.json`). Mỗi file bị
+  từ chối nếu SHA-256 khác `LAMP_MEMORY_SEMANTIC_MODEL_SHA256` hay
+  `LAMP_MEMORY_SEMANTIC_TOKENIZER_SHA256`, và chạy từ chính các byte đã băm.
+  Mô hình không nằm trong repo. Một dòng được đệm hoặc cắt còn 128 token;
+  vector của nó là trung bình trạng thái ẩn các token, độ dài một.
+- **Lưu.** Bảng `semantic_vectors(rid, model, vector)` trong cùng cơ sở dữ
+  liệu: id dòng của mục, nhãn mô hình (vector của mô hình khác không bao giờ
+  được so, và được làm lại) và vector f32. Không giữ chữ, không giữ người:
+  của ai được đọc từ `entries` mỗi lần tìm, nên một dòng `adopt` chuyển đi
+  chỉ được tìm như của người chủ mới. Một lần tìm so câu hỏi với mọi điều
+  đang giữ của người đó, vét cạn (tối đa 200 một người).
+- **Đánh chỉ mục.** Điều một người quen nhờ giữ được xếp hàng khi nó được
+  ghi (`Days::add`), không bao giờ được nhúng ở đó: một lần giữ không bao giờ
+  phải chờ mô hình. Một luồng nhúng hàng đợi (`semantic/local.rs`, `QUEUE` =
+  64); khi hàng đầy, mục bị bỏ khỏi hàng và được đếm (`Local::dropped`, một
+  dòng `semantic index queue full: N dropped` ở mỗi luỹ thừa của 2), không
+  bao giờ phải chờ. Vector đã làm được luồng của yêu cầu ghi ở lần `index`
+  hay lần tìm sau, gộp trong một lần ghi, chỉ khi dòng của nó còn giữ đúng
+  chữ đã dùng để làm. Một lần tìm không bao giờ nhúng gì ngoài câu hỏi của nó
+  (câu hỏi đi trước dòng kế tiếp của luồng, nên chờ nhiều nhất một dòng): nó
+  tìm trong những vector đã có, và xếp vào cùng hàng đợi tối đa 16
+  (`FILL_PER_FIND`) điều của người đó chưa có vector (giữ trước khi bật công
+  tắc, được `adopt` chuyển tới, bị bỏ khỏi hàng, hay nhúng hỏng), không mục
+  nào hai lần khi còn trong hàng; nhật ký chỉ có số đếm
+  (`semantic_missing=N queued=M pending=P`). Nếu không, 200 mục tồn đọng với
+  ~179 ms mỗi mục trên một đèn (7/12) sẽ giữ trí nhớ nửa phút; cho đến khi
+  bù xong, một lần tìm trả lời từ một phần.
+- **Phạm vi.** Chỉ của chính người quen (id `p-`). Của căn phòng, của khách
+  hay phạm vi quy tắc không bao giờ được đánh chỉ mục và bị từ chối
+  (`bad_person`). Chỉ những điều đang giữ của người đó được trả, dù backend
+  đưa gì: một bản đã bị thay không bao giờ được tìm thấy.
+- **Quên.** Mỗi vector tham chiếu dòng của nó `ON DELETE CASCADE`, nên mọi
+  đường xoá một điều đã giữ (một mục, `forget_last`, quên hết của một người
+  hay của tất cả, `forget_person`, và mọi đường sau này) xoá vector trong
+  cùng giao dịch. Đặt lại máy xoá file cơ sở dữ liệu chung của chúng. Khi bật,
+  một trigger tạm cũng ghi lại mỗi điều đã giữ bị xoá, và sau mỗi yêu cầu
+  backend được báo (`Semantic::forget`) những điều của người quen; điều nó
+  chưa nhận được báo lại sau yêu cầu kế tiếp.
+- **Yêu cầu.** `{"op":"semantic","person":ID,"query":TEXT,"limit":N}`
+  (`limit` 6 nếu không nói, tối đa 20) trả
+  `{"ok":true,"found":[{"id":3,"score":0.734}]}`, gần nhất trước. Khi tắt,
+  `semantic` là op không biết, y hệt như trước từng byte.
+- **Tắt.** Không bảng, không bảng hay trigger tạm, không nạp mô hình, không
+  ghi vector; mọi yêu cầu như trước. Khởi động khi bật nói
+  `semantic backend=local` (hay `cloud`); một backend không khởi động được
+  (thiếu mô hình, sai SHA-256, giá trị lạ) nói `semantic search is off: ...`
+  và trí nhớ vẫn phục vụ tiếp không có nó.
+- **Đo.** `lamp-memory-semantic-probe ENTRIES_FILE [QUERIES_FILE]` (chỉ khi
+  phát triển), cùng ba biến trên: kích thước file, thời gian nạp nguội tính
+  bằng ms, p50/p90/max nhúng mỗi mục và mỗi câu hỏi, và bộ nhớ thường trú
+  trước và sau khi nạp (Linux). Chỉ số, không bao giờ in chữ của một dòng.
+- **Giọng nói (phần 2).** Khi môi trường của giọng nói cũng có
+  `LAMP_MEMORY_SEMANTIC=on` (được truyền cho worker provider và second), một
+  `recall` có chữ và không có ngày hay khoảng ngày, cho một người quen (id
+  `p-`), cũng hỏi `semantic` trong phạm vi của chính người đó, không bao giờ
+  của căn phòng hay của khách, trong phần thời hạn còn lại của recall. Những
+  id chưa được kể được đọc từ danh sách điều đã giữ của họ và kể sau mọi kết
+  quả theo chữ, đánh dấu là của họ, trong giới hạn 6 mục và 2.400 byte của
+  recall. Lần `unknown_op` đầu tiên (một trí nhớ cũ hơn) được nói một lần và
+  `semantic` không được hỏi nữa. Gợi ý mỗi lượt (`LAMP_SECOND_MEMORY_HITS`)
+  không bao giờ hỏi nó: một câu hỏi mất p90 ~179 ms trên một đèn (7/12), quá
+  `HITS_WITHIN` 60 ms của chúng. Khi tắt, mọi yêu cầu như trước.
+- **Còn lại.** Mô hình được đóng gói lên đèn với SHA-256 trong unit, và
+  backend đám mây. Xong khi, theo #9388: một hàng corpus với nó bật.
+
 ## Chương tuần (B2, `LAMP_MEMORY_WEEKLY_CHAPTERS`, C109)
 
 Kế hoạch trích xuất của người phụ trách trí nhớ, B2, sau lượt ban đêm B: mỗi
