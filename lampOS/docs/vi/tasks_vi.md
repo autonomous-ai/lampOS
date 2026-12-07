@@ -4589,17 +4589,22 @@ cho mô hình thêm hàm `harness_status`. Hàm này trả lời "Harness đăng
   `harness_status_refused_says_it_lightly`,
   `harness_status_signed_out_with_the_lamps_own_target_says_computers_need_the_sign_in`.
 
-## Dừng việc đó (`stop_agent_task`, khi `LAMP_TASKS_NOW=on`)
+## Dừng việc đó (`stop_agent_task`, khi `LAMP_TASKS_STOP=on` hoặc `LAMP_TASKS_NOW=on`)
 
 Người dùng có thể bảo đèn dừng một việc đã giao mà vẫn đang chạy ("dừng việc
 đó", "hủy cái bài thơ"). Đây là nửa của giọng nói (`voice/src/task_stop.rs`).
-Nửa của phần tasks là op `stop`. Giọng nói khai báo `stop_agent_task` bên
-cạnh `tasks_now`, vì nó tìm việc đang chạy trong cùng bản ghi đó. Không có
-công tắc thì hàm không được khai báo và không bao giờ chạy. Mô tả của hàm bảo
-model gọi nó cho một lời xin dừng ngay cả khi không chắc có việc nào đang
-chạy, vì câu trả lời khi đó là "Nothing is running right now.": thiếu dòng
-này, khi chưa giao việc gì, model bỏ qua hàm và hỏi lại về buổi tập của một
-app (#8995 B1, lamp-b028, 4 Dec 00:56). Một tiếng "Không"
+Nửa của phần tasks là op `stop`. Giọng nói khai báo `stop_agent_task` khi
+`LAMP_TASKS_STOP=on` (#8995), một mình: khi đó `tasks_now` không được khai
+báo, nên lời dừng không kể cho ai về việc nào khác. `LAMP_TASKS_NOW=on` cũng
+khai báo nó, bên cạnh `tasks_now`; cả hai tìm việc đang chạy trong cùng bản
+ghi. Unit sản phẩm bật `LAMP_TASKS_STOP=on` và để `LAMP_TASKS_NOW` tắt. Không
+có công tắc nào thì hàm không được khai báo, không bao giờ chạy, và lời dừng
+không bao giờ được đưa tới model (`Place::stops`). Kiểm thử:
+`agent_tasks::tests::stop_agent_task_is_offered_on_its_own_switch`. Mô tả
+của hàm bảo model gọi nó cho một lời xin dừng ngay cả khi không chắc có việc
+nào đang chạy, vì câu trả lời khi đó là "Nothing is running right now.":
+thiếu dòng này, khi chưa giao việc gì, model bỏ qua hàm và hỏi lại về buổi
+tập của một app (#8995 B1, lamp-b028, 4 Dec 00:56). Một tiếng "Không"
 hay "Thôi" cho việc còn chờ chữ "có" vẫn như cũ: việc đó bị bỏ, và model không
 được gọi.
 
@@ -4621,9 +4626,9 @@ hay "Thôi" cho việc còn chờ chữ "có" vẫn như cũ: việc đó bị b
   của chính đèn. Một từ như "about", "at", "me" hay "telling" ở giữa nghĩa là
   cụm đó không phải đối tượng của lời dừng. "Stop, I need to work", "Stop
   talking about work", "Stop the job talk" và "Stop the task talk now" là
-  lời dừng lời nói của đèn. Khi `LAMP_TASKS_NOW` tắt thì không kiểm tra điều
+  lời dừng lời nói của đèn. Khi cả `LAMP_TASKS_STOP` và `LAMP_TASKS_NOW` tắt thì không kiểm tra điều
   này, nên câu cố định vẫn như cũ.
-  Khi công tắc tắt, hoặc không có việc nào đang chạy, lời dừng nhận câu cố
+  Khi cả hai công tắc tắt, hoặc không có việc nào đang chạy, lời dừng nhận câu cố
   định, cuộc hội thoại được đóng và lời nhờ đang gửi agent bị quên (P2 của
   Reviewer-lead trên #8996).
 
@@ -4772,7 +4777,7 @@ hay "Thôi" cho việc còn chờ chữ "có" vẫn như cũ: việc đó bị b
   Task news ("It's stopped now.", có sẵn cho kỹ năng không có nó) đúng một
   câu đó, qua các cổng tin tức thường lệ, không bao giờ như một bản tin đã
   dừng. Quá 30 s thì vẫn im lặng. Kết thúc kiểu khác (xong, thất bại) vẫn là
-  tin tức như trước. Chỉ khi `LAMP_TASKS_NOW` bật, lúc `stop_agent_task`
+  tin tức như trước. Chỉ khi `LAMP_TASKS_STOP` hoặc `LAMP_TASKS_NOW` bật, lúc `stop_agent_task`
   được đưa ra. Kiểm thử:
   `task_stop::tests::stop_told_unconfirmed_then_confirmed_is_told_once_within_30_s`,
   `task_stop::tests::stop_past_the_budget_is_marked_and_one_in_it_is_not`,

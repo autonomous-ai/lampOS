@@ -9212,18 +9212,24 @@ Tests: `agent_tasks::tests::tasks_now_is_declared_and_run_only_with_its_switch`,
 `agent_tasks::tests::tasks_now_with_no_task_or_no_record_says_so_lightly`,
 `agent_tasks::tests::every_description_fits_the_service_whatever_the_switches`.
 
-### Stop that task (`stop_agent_task`, with `LAMP_TASKS_NOW=on`)
+### Stop that task (`stop_agent_task`, with `LAMP_TASKS_STOP=on` or `LAMP_TASKS_NOW=on`)
 
 The person can ask the lamp to stop work handed over that is still going
 ("stop that task", "cancel the poem one"). This is the voice's half
 (`voice/src/task_stop.rs`). The tasks part's half is its `stop` op. The
-voice declares `stop_agent_task` beside `tasks_now`, because it finds the
-work going in the same record. Without the switch it is not declared and
-never run. Its description tells the model to call it for a stop ask even
-when it is not sure any work is going, since the answer says "Nothing is
-running right now." then: without that, with nothing handed over, the
-model skipped the tool and asked back about an app's workout instead
-(#8995 B1, lamp-b028, 4 Dec 00:56). A "No" or "Never mind" to a task still waiting for its yes is
+voice declares `stop_agent_task` with `LAMP_TASKS_STOP=on` (#8995), alone:
+`tasks_now` is not declared with it, so the stop tells nobody about any
+other ask. `LAMP_TASKS_NOW=on` declares it too, beside `tasks_now`; both
+find the work going in the same record. The product unit sets
+`LAMP_TASKS_STOP=on` and leaves `LAMP_TASKS_NOW` off. Without either switch
+it is not declared and never run, and a spoken stop is never handed to the
+model (`Place::stops`, the second route's `task_stops`). Test:
+`agent_tasks::tests::stop_agent_task_is_offered_on_its_own_switch`. Its
+description tells the model to call it for a stop ask even when it is not
+sure any work is going, since the answer says "Nothing is running right
+now." then: without that, with nothing handed over, the model skipped the
+tool and asked back about an app's workout instead (#8995 B1, lamp-b028,
+4 Dec 00:56). A "No" or "Never mind" to a task still waiting for its yes is
 unchanged: it drops that task, and the model is not called.
 
 - **A stop said over the lamp's answer, or just after it.** With
@@ -9245,8 +9251,8 @@ unchanged: it drops that task, and the model is not called.
   "telling" between them means the phrase is not the stop's object.
   "Stop, I need to work", "Stop talking about work", "Stop the job talk"
   and "Stop the task talk now" are stops of the lamp's talk. With
-  `LAMP_TASKS_NOW` off the check is never made, so the fixed line is
-  unchanged. With the switch off, or no work going, the stop gets the fixed line,
+  `LAMP_TASKS_STOP` and `LAMP_TASKS_NOW` off the check is never made, so the fixed line is
+  unchanged. With both switches off, or no work going, the stop gets the fixed line,
   the conversation is closed and an ask with the agent is forgotten (the
   Reviewer-lead's P2 on #8996).
 
@@ -9391,8 +9397,8 @@ unchanged: it drops that task, and the model is not called.
   Task news' `stopped_as_asked` ("It's stopped now.", built in for a skill
   without it) as that one line, through the usual news gates, never as a
   stopped report. Past 30 s it stays quiet. An end of any other kind (done,
-  failed) is news as before. Only with `LAMP_TASKS_NOW` on, where
-  `stop_agent_task` is offered. Tests:
+  failed) is news as before. Only with `LAMP_TASKS_STOP` or
+  `LAMP_TASKS_NOW` on, where `stop_agent_task` is offered. Tests:
   `task_stop::tests::stop_told_unconfirmed_then_confirmed_is_told_once_within_30_s`,
   `task_stop::tests::stop_past_the_budget_is_marked_and_one_in_it_is_not`,
   `task_stop::tests::stop_a_second_stop_confirmed_in_budget_drops_the_mark`,

@@ -227,6 +227,13 @@ pub const QUESTIONS_FLAG: &str = "--tasks-questions";
 /// and only with the tasks part.
 pub const NOW_ENVIRONMENT: &str = "LAMP_TASKS_NOW";
 pub const NOW_FLAG: &str = "--tasks-now";
+/// Where it reads whether the model may stop a piece of work by voice
+/// ([`crate::task_stop::STOP`], #8995) without [`NOW_ENVIRONMENT`]: "stop
+/// that task" alone, never `tasks_now`'s telling of every recent ask.
+/// [`NOW_ENVIRONMENT`] offers the stop too. `on` only, and only with the
+/// tasks part.
+pub const STOP_ENVIRONMENT: &str = "LAMP_TASKS_STOP";
+pub const STOP_FLAG: &str = "--tasks-stop";
 /// Where it reads whether the model may ask how the lamp's Harness is
 /// ([`STATUS`], #6061 part B): signed in or not, which computers and agents
 /// it has, and how much work is under way. `on` only, and only with the
@@ -2420,7 +2427,9 @@ fn declared_on(place: &Place, staff: &[Member], lamp: bool) -> Vec<Tool> {
             parameters: None,
             silent: false,
         });
-        // "Stop that task" finds the work going in the same record.
+    }
+    // "Stop that task" finds the work going in the same record.
+    if place.stops() {
         tools.push(crate::task_stop::tool());
     }
     if place.harness_status {
@@ -4125,6 +4134,17 @@ pub struct Place {
     /// The model may ask how the lamp's Harness is ([`STATUS_FLAG`],
     /// [`STATUS`], #6061 part B).
     pub harness_status: bool,
+    /// The model may stop a piece of work by voice without [`NOW`]
+    /// ([`STOP_FLAG`], #8995); see [`Place::stops`].
+    pub stop: bool,
+}
+
+impl Place {
+    /// Whether `stop_agent_task` is offered and run: with [`STOP_FLAG`],
+    /// or with [`NOW_FLAG`] as before it.
+    pub fn stops(&self) -> bool {
+        self.stop || self.now
+    }
 }
 
 /// The provider worker's arguments for what the environment says.
@@ -4185,7 +4205,16 @@ pub fn arguments_from_environment() -> Vec<String> {
     ) {
         arguments.push(STATUS_FLAG.to_owned());
     }
+    if stop(&arguments, std::env::var(STOP_ENVIRONMENT).ok().as_deref()) {
+        arguments.push(STOP_FLAG.to_owned());
+    }
     arguments
+}
+
+/// Whether [`STOP_FLAG`] goes after `arguments`: `on`, and only with the
+/// tasks part; it needs no other switch.
+fn stop(arguments: &[String], value: Option<&str>) -> bool {
+    value == Some("on") && !arguments.is_empty()
 }
 
 /// Whether [`STATUS_FLAG`] goes after `arguments`: `on`, and only with the
@@ -4387,6 +4416,10 @@ pub fn take(flags: &[String]) -> std::io::Result<(Option<Place>, &[String])> {
         [flag, rest @ ..] if flag == STATUS_FLAG => (true, rest),
         _ => (false, rest),
     };
+    let (stop, rest) = match rest {
+        [flag, rest @ ..] if flag == STOP_FLAG => (true, rest),
+        _ => (false, rest),
+    };
     Ok((
         Some(Place {
             directory: PathBuf::from(directory),
@@ -4407,6 +4440,7 @@ pub fn take(flags: &[String]) -> std::io::Result<(Option<Place>, &[String])> {
             one_yes,
             reply_named,
             harness_status,
+            stop,
         }),
         rest,
     ))
@@ -6567,10 +6601,10 @@ fn run_for_asked(
             }
             tasks_now(place, left())
         }
-        // "Stop that task": with tasks_now's switch only, whatever the
-        // model calls.
+        // "Stop that task": with its own switch or tasks_now's only,
+        // whatever the model calls (#8995).
         crate::task_stop::STOP => {
-            if !place.now {
+            if !place.stops() {
                 return (crate::tools::unavailable(), false);
             }
             crate::task_stop::run(place, &call.args, request, left())
@@ -8585,6 +8619,7 @@ pub(crate) mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
+            stop: false,
             sign_in: false,
             sign_in_app: false,
         };
@@ -10276,6 +10311,7 @@ pub(crate) mod tests {
                 one_yes: false,
                 reply_named: false,
                 harness_status: false,
+                stop: false,
                 sign_in: false,
                 sign_in_app: false,
             })
@@ -10765,6 +10801,7 @@ pub(crate) mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
+            stop: false,
             sign_in: false,
             sign_in_app: false,
         };
@@ -11022,6 +11059,7 @@ pub(crate) mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
+            stop: false,
             sign_in: false,
             sign_in_app: false,
         };
@@ -11109,6 +11147,7 @@ pub(crate) mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
+            stop: false,
             sign_in: false,
             sign_in_app: false,
         };
@@ -11204,6 +11243,7 @@ pub(crate) mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
+            stop: false,
             sign_in: false,
             sign_in_app: false,
         };
@@ -11264,6 +11304,7 @@ pub(crate) mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
+            stop: false,
             sign_in: false,
             sign_in_app: false,
         };
@@ -11381,6 +11422,7 @@ pub(crate) mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
+            stop: false,
             sign_in: false,
             sign_in_app: false,
         };
@@ -11489,6 +11531,7 @@ pub(crate) mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
+            stop: false,
             sign_in: false,
             sign_in_app: false,
         }
@@ -12561,7 +12604,7 @@ pub(crate) mod tests {
     /// #8022 case 2, the Reviewer-lead's HOLD at e93e06d22c: with the
     /// product unit's tasks switches on (`LAMP_TOOL_LEAD_IN`,
     /// `LAMP_TASKS_WHO`, `_ASKED`, `_NAMED_ONLY`, `_CORRECT`, `_SIGN_IN`,
-    /// `_SIGN_IN_APP`, `_REPLY_NAMED`, `_HARNESS_STATUS`, `LAMP_STAFF_NOTE`,
+    /// `_SIGN_IN_APP`, `_REPLY_NAMED`, `_HARNESS_STATUS`, `_STOP`, `LAMP_STAFF_NOTE`,
     /// `LAMP_MAKE_SKILL`), the lamp's own target and one paired computer
     /// (the `who` read-back), `start_agent_task` as the product's second
     /// route declares it still says a make is make_skill's, within that
@@ -12581,6 +12624,7 @@ pub(crate) mod tests {
         product.sign_in_app = true;
         product.reply_named = true;
         product.harness_status = true;
+        product.stop = true;
         *STAFF.lock().unwrap() = vec![member("office", "claude")];
         LAMP_THERE_HERE.with(|here| here.set(Some(true)));
         let settings = crate::tools::Settings {
@@ -12824,6 +12868,7 @@ pub(crate) mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
+            stop: false,
             sign_in: false,
             sign_in_app: false,
         }
@@ -13626,6 +13671,83 @@ pub(crate) mod tests {
         );
     }
 
+    /// #8995: `stop_agent_task` on its own switch. `LAMP_TASKS_STOP=on`
+    /// alone offers and runs it, never `tasks_now`; `LAMP_TASKS_NOW=on`
+    /// alone offers both, as before; neither offers neither. The second
+    /// route's spoken-stop hand-off reads the same [`Place::stops`].
+    #[test]
+    fn stop_agent_task_is_offered_on_its_own_switch() {
+        // A Harness not there: past the switch, the tasks part not reached
+        // says not set up, so a run is told apart from the switch's refusal.
+        let neither = Place {
+            needs: Some("/nonexistent/harness".into()),
+            ..place(Path::new("/nonexistent/lamp-tasks"), false)
+        };
+        let stop = Place {
+            stop: true,
+            ..neither.clone()
+        };
+        let now = Place {
+            now: true,
+            ..neither.clone()
+        };
+        let names = |place: &Place| -> Vec<String> {
+            super::declared(place, &[])
+                .into_iter()
+                .map(|tool| tool.name)
+                .collect()
+        };
+        let stopping = crate::task_stop::STOP;
+        assert_eq!(names(&stop), [START, CONFIRM, CHECK, stopping]);
+        assert_eq!(names(&now), [START, CONFIRM, CHECK, NOW, stopping]);
+        assert_eq!(names(&neither), [START, CONFIRM, CHECK]);
+        // The spoken-stop hand-off (#8996) follows the same answer.
+        assert!(stop.stops() && now.stops() && !neither.stops());
+        // CHECK's words are as without the stop: only tasks_now changes them.
+        let check = |place: &Place| {
+            super::declared(place, &[])
+                .into_iter()
+                .find(|tool| tool.name == CHECK)
+                .unwrap()
+                .description
+        };
+        assert_eq!(check(&stop), check(&neither));
+        // Run: the stop with its switch, tasks_now never with it alone.
+        let call = |name: &str| ToolCall {
+            id: "c".into(),
+            name: name.into(),
+            args: json!({}),
+        };
+        let ran = |place: &Place, name: &str| {
+            run_for(place, &[], &call(name), 3, true, Duration::from_millis(50))
+        };
+        let unavailable = (crate::tools::unavailable(), false);
+        assert_eq!(ran(&neither, stopping), unavailable);
+        let not_set_up = (json!({"error": NOT_SET_UP}), false);
+        assert_eq!(ran(&stop, stopping), not_set_up);
+        assert_eq!(ran(&now, stopping), not_set_up);
+        assert_eq!(ran(&stop, NOW), unavailable);
+        // The switch: `on` only, and only with the tasks part.
+        let tasks = ["--tasks-dir".to_owned(), "/run/t".to_owned()];
+        assert!(super::stop(&tasks, Some("on")));
+        assert!(!super::stop(&tasks, Some("yes")));
+        assert!(!super::stop(&tasks, None));
+        assert!(!super::stop(&[], Some("on")));
+        // The flag, last after every other, and nothing without it.
+        let flags: Vec<String> = [FLAG, "/run/t", STATUS_FLAG, STOP_FLAG, "--session", "7"]
+            .map(str::to_owned)
+            .to_vec();
+        let (taken, rest) = take(&flags).unwrap();
+        let taken = taken.unwrap();
+        assert!(
+            taken.stop && taken.harness_status && !taken.now,
+            "{taken:?}"
+        );
+        assert_eq!(rest, ["--session", "7"]);
+        let (taken, _) = take(&flags[..3]).unwrap();
+        assert!(!taken.unwrap().stop);
+    }
+
     /// #6061 part B: `harness_status` is declared, taken from the flags and
     /// run only with `LAMP_TASKS_HARNESS_STATUS=on` and the tasks part;
     /// without it every declared tool is as before.
@@ -13634,6 +13756,7 @@ pub(crate) mod tests {
         let off = place(Path::new("/run/t"), false);
         let on = Place {
             harness_status: true,
+            stop: false,
             ..off.clone()
         };
         let declared = |place: &Place| super::declared(place, &[]);
@@ -13697,6 +13820,7 @@ pub(crate) mod tests {
         // With it, and no tasks part: the words every task call says.
         let nowhere = Place {
             harness_status: true,
+            stop: false,
             ..nowhere
         };
         assert_eq!(
@@ -13747,6 +13871,7 @@ pub(crate) mod tests {
         );
         let on = Place {
             harness_status: true,
+            stop: false,
             ..serving_place(&directory)
         };
         let call = ToolCall {
@@ -13817,6 +13942,7 @@ pub(crate) mod tests {
         );
         let named = Place {
             harness_status: true,
+            stop: false,
             machine_names: true,
             ..serving_place(&directory)
         };
@@ -13869,6 +13995,7 @@ pub(crate) mod tests {
             );
             let place = Place {
                 harness_status: true,
+                stop: false,
                 sign_in,
                 ..serving_place(&directory)
             };
@@ -13919,6 +14046,7 @@ pub(crate) mod tests {
             );
             let place = Place {
                 harness_status: true,
+                stop: false,
                 sign_in,
                 ..serving_place(&directory)
             };
@@ -13950,6 +14078,7 @@ pub(crate) mod tests {
         );
         let on = Place {
             harness_status: true,
+            stop: false,
             ..serving_place(&directory)
         };
         let call = ToolCall {
@@ -14807,6 +14936,7 @@ pub(crate) mod tests {
                 one_yes: false,
                 reply_named: false,
                 harness_status: false,
+                stop: false,
                 sign_in: false,
                 sign_in_app: false,
             })
@@ -15381,6 +15511,7 @@ pub(crate) mod tests {
             one_yes: false,
             reply_named: false,
             harness_status: false,
+            stop: false,
             sign_in: false,
             sign_in_app: false,
         }

@@ -1733,6 +1733,7 @@ fn a_hand_over_asked_by_voice_reaches_the_tasks_part_through_this_route() {
         one_yes: false,
         reply_named: false,
         harness_status: false,
+        stop: false,
         sign_in: false,
         sign_in_app: false,
     };
@@ -1867,6 +1868,7 @@ fn a_new_request_right_after_the_news_is_told_the_note_and_handed_over() {
         one_yes: false,
         reply_named: false,
         harness_status: false,
+        stop: false,
         sign_in: false,
         sign_in_app: false,
     };
@@ -8760,6 +8762,7 @@ fn a_yes_after_a_hand_over_on_this_route_starts_it() {
         one_yes: false,
         reply_named: false,
         harness_status: false,
+        stop: false,
         sign_in: false,
         sign_in_app: false,
     };
@@ -17363,7 +17366,7 @@ async fn a_stop_over_or_just_after_the_answer_gets_the_one_line() {
 /// answered "Okay, I'll stop there.", the model never asked, and the task
 /// kept working. A stop that names the agent's work goes to the model,
 /// which has `stop_agent_task`, just after the answer and over it, while
-/// that tool is offered (`LAMP_TASKS_NOW`) and work handed over may be
+/// that tool is offered (`LAMP_TASKS_STOP` or `LAMP_TASKS_NOW`) and work handed over may be
 /// going; "Stop it." there still gets the one line. Without the tool, or
 /// with no work going, it is a stop as any (the Reviewer-lead's P2 on
 /// #8996): the line, the conversation closed, the agent ask forgotten.
@@ -17417,7 +17420,7 @@ async fn a_stop_that_names_the_agents_work_just_after_the_answer_reaches_the_mod
         assert!(closed, "{work} (over {over}): not closed");
         assert!(forgot, "{work} (over {over}): the agent ask not forgotten");
     };
-    // `LAMP_TASKS_NOW` off: no stop tool, so the fixed path, work going or
+    // `LAMP_TASKS_STOP` and `LAMP_TASKS_NOW` off: no stop tool, so the fixed path, work going or
     // not ("Stop the agent." while the lamp asks its agent).
     crate::agent_tasks::handed_over("w3", "Look up solar panels", None, String::new());
     for over in [false, true] {
@@ -21291,6 +21294,7 @@ async fn requested_audio_runner_preserves_news_until_engine_takes_out_its_key() 
                 one_yes: false,
                 reply_named: false,
                 harness_status: false,
+                stop: false,
                 sign_in: false,
                 sign_in_app: false,
             }),
