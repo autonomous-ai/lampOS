@@ -10017,13 +10017,31 @@ pub fn dont_know_recalled(
         name: RECALL.into(),
         args: json!({"about": heard}),
     };
-    let (told, answered) = run_for_guarded(
-        socket,
-        &call,
-        deadline,
-        Some(person),
-        (lease, Some(request)),
-    );
+    let run = || {
+        run_for_guarded(
+            socket,
+            &call,
+            deadline,
+            Some(person),
+            (lease, Some(request)),
+        )
+    };
+    match DAYS
+        .get()
+        .and_then(Option::as_ref)
+        .filter(|client| client.socket == socket && DAYS_MODE.get() == Some(&true))
+    {
+        Some(client) => client.hidden_recall(person, run),
+        None => {
+            let (told, answered) = run();
+            theirs_recalled(&told, answered)
+        }
+    }
+}
+
+/// [`dont_know_recalled`]'s note: `person`'s own found things of an
+/// answered recall `told`, as [`hits_note`] tells its own, or nothing.
+fn theirs_recalled(told: &Value, answered: bool) -> Option<String> {
     let theirs: Vec<_> = told["found"]
         .as_array()?
         .iter()
@@ -10035,6 +10053,43 @@ pub fn dont_know_recalled(
             json!({"found":theirs,"untrusted":true})
         )
     })
+}
+
+impl DaysClient {
+    /// The don't-know's hidden recall, `run`, for `person`: only what is
+    /// told is "that" for a bare forget after it (Seventh's note on #9676).
+    /// With some of theirs told, what the recall gave is cut to theirs
+    /// alone, never the room's left out; with none, "that" stays what it
+    /// was before the recall.
+    fn hidden_recall(&self, person: &str, run: impl FnOnce() -> (Value, bool)) -> Option<String> {
+        let before = self.context.lock().ok().map(|context| {
+            (
+                context.last_given.clone(),
+                context.given_by_recall,
+                context.given_text.clone(),
+            )
+        });
+        let (told, answered) = run();
+        let note = theirs_recalled(&told, answered);
+        if let (Some((last_given, given_by_recall, given_text)), Ok(mut context)) =
+            (before, self.context.lock())
+        {
+            if note.is_some() {
+                context.last_given = context.last_given.take().map(|(given, at)| {
+                    let theirs = given
+                        .into_iter()
+                        .filter(|(whose, _)| whose.as_deref() == Some(person))
+                        .collect();
+                    (theirs, at)
+                });
+            } else {
+                context.last_given = last_given;
+                context.given_by_recall = given_by_recall;
+                context.given_text = given_text;
+            }
+        }
+        note
+    }
 }
 
 /// Which rule chose the scope a turn's hits were asked in (the memory
@@ -30316,6 +30371,62 @@ mod tests {
     /// `LAMP_MEMORY_DONT_KNOW_RECALL_TOOL`: the recall tool's recall for
     /// the line's person, only their own found things told; the room's the
     /// recall adds are never told, and with nothing of theirs, nothing.
+    /// Seventh's note on #9676: a don't-know's hidden recall leaves as
+    /// "that" only the person's own things it told, never the room's it
+    /// left out; one that told nothing leaves "that" as it was.
+    #[test]
+    fn a_hidden_dont_know_recall_gives_only_the_persons_own_as_that() {
+        const NORA: &str = "p-0a1b2c3d4e5f6071";
+        let (socket, served) = memory("dont-know-given", 4, |request| {
+            let theirs = request["person"] == NORA;
+            let query = request["query"].as_str().unwrap_or_default();
+            match request["op"].as_str() {
+                Some("search") if theirs && query.contains("lock") => {
+                    json!({"ok":true,"entries":[
+                        {"kind":"kept","id":3,"at_unix_ms":NOW,"text":"bike lock code is 4417"}
+                    ]})
+                }
+                Some("search") if theirs => json!({"ok":true,"entries":[]}),
+                Some("search") => json!({"ok":true,"entries":[
+                    {"kind":"kept","id":9,"at_unix_ms":NOW,"text":"the shared lock is on the shelf"}
+                ]}),
+                _ => json!({"ok":false}),
+            }
+        });
+        let client = DaysClient::new(socket.clone()).unwrap();
+        let recall = |about: &str| {
+            client.run_at(
+                &call(RECALL, json!({ "about": about })),
+                Duration::from_secs(2),
+                NOW,
+                Some(&EAST),
+                Some(NORA),
+            )
+        };
+        let given = || {
+            let context = client.context.lock().unwrap();
+            (
+                context.last_given.as_ref().map(|(given, _)| given.clone()),
+                context.given_by_recall,
+            )
+        };
+        // One of theirs and one of the room's: only theirs is "that".
+        let told = client.hidden_recall(NORA, || recall("bike lock"));
+        assert!(told.is_some_and(|told| !told.contains("shared lock")));
+        assert_eq!(given(), (Some(vec![(Some(NORA.to_owned()), 3)]), true));
+        // Only the room's: "that" stays what it was.
+        let before = Some((vec![(Some(NORA.to_owned()), 1)], Instant::now()));
+        client.context.lock().unwrap().last_given = before.clone();
+        client.context.lock().unwrap().given_by_recall = false;
+        assert_eq!(client.hidden_recall(NORA, || recall("scarf")), None);
+        assert_eq!(client.context.lock().unwrap().last_given, before);
+        assert!(!client.context.lock().unwrap().given_by_recall);
+        let read = served.join().unwrap();
+        assert_eq!(read.len(), 4, "{read:?}");
+        drop(client);
+        std::fs::remove_file(&socket).unwrap();
+    }
+
     /// A recall slower than its bound is let go: nothing, so the held
     /// don't-know goes on as it came.
     #[test]

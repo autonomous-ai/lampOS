@@ -1279,7 +1279,7 @@ What a person would notice with each switch on, one plain line per switch counte
 | `LAMP_FACES_PAGE` | The app lists the faces the lamp knows and can remove a person, along with what the lamp remembers of them. |
 | `LAMP_MEMORY_FORGET_SOCKET` | Removing a person in the app also erases the lamp's memories of them, without the app ever reading them. |
 | `LAMP_MEMORY_DONT_KNOW_RECALLS` | When the lamp would say it doesn't know something you told it, it first looks in what it kept for you. |
-| `LAMP_MEMORY_DONT_KNOW_RECALL_TOOL` | When the quick look finds nothing for a don't-know about you, the lamp searches its memory the full way before saying it doesn't know. |
+| `LAMP_MEMORY_DONT_KNOW_RECALL_TOOL` | Before saying it doesn't know something about you, the lamp searches its whole memory once more. |
 | `LAMP_MEMORY_DOUBT_UNDOES` | When the lamp asks whether it heard a word right, it keeps the word only after you say yes. |
 | `LAMP_MEMORY_ASK_NEAR_HEARD` | If the lamp may have misheard a word you asked it to keep, it asks "is that …?" and keeps it after your yes. |
 | `LAMP_MEMORY_UNSURE_NOT_KEPT` | If the lamp isn't sure it heard what you asked it to keep, it says it didn't keep it, and asks nothing. |
