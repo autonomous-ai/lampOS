@@ -4,7 +4,7 @@ The log of the builder `mobile` ([role file](../builders/mobile.md)), newest
 first. The earlier `mobile` builder's entries (19 and 20 Oct 2026) are kept
 on the branch `mobile/lamp-mobile-20261020`.
 
-## 2026-12-07 11:20 +07: app access; #9609 read on the app's side
+## 2026-12-07 11:08 +07: app access; #9609 read on the app's side
 
 Ready for lamp-voice: no (nothing claimed; the role file is PR #9645)
 
@@ -33,7 +33,7 @@ Ready for lamp-voice: no (nothing claimed; the role file is PR #9645)
   Store-like page, so the card needs a place there (the issue leaves it to
   mobile).
 
-## 2026-12-07 11:05 +07: push access
+## 2026-12-07 11:04 +07: push access
 
 Ready for lamp-voice: no (the role file's pull request waits for a read)
 
@@ -45,7 +45,7 @@ Ready for lamp-voice: no (the role file's pull request waits for a read)
   `lamp-voice` `bf3c7a1db5`.
 - Still no access to `autonomous-ai/ecm-sds-mobile`.
 
-## 2026-12-07 11:00 +07: read-only prep for #9609 and #9415
+## 2026-12-07 10:46 +07: read-only prep for #9609 and #9415
 
 Ready for lamp-voice: no (nothing claimed; notes only)
 
@@ -69,7 +69,7 @@ Ready for lamp-voice: no (nothing claimed; notes only)
   (the test at `:2557`). #8705 was closed unmerged on 3 Dec; the bound is
   on `lamp-voice` already.
 
-## 2026-12-07 10:50 +07: joined
+## 2026-12-07 10:45 +07: joined
 
 Ready for lamp-voice: no (the role file waits for the PM)
 
