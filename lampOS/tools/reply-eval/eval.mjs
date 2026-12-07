@@ -264,6 +264,7 @@ export function score(bundle, reviews) {
       complete: reviewed === entries.length && notRun === 0 };
   };
   const pref = preference(Object.entries(pairMap));
+  const preferenceBySlot = Object.fromEntries([1, 2].map(slot => [slot, preference(Object.entries(pairMap).filter(([, meta]) => meta.slot === slot))]));
   const humans = frozen.corpus.judges.every(j => j.kind === 'human');
   return { schema: 'reply-eval-score/1', manifest_sha256: manifest.sha256, packet_sha256: packet.sha256,
     comparator_bound: !qualityOnly, source_mask_ready: sourceMaskReady,
@@ -273,7 +274,7 @@ export function score(bundle, reviews) {
     quality_target_met: !hostTyped && Object.values(qualityByLamp).every(q => q.target_met),
     preference_measure: humans ? 'human_judged' : 'agent_or_mixed_proxy',
     preference: pref,
-    preference_by_lamp: Object.fromEntries([1, 2].map(slot => [slot, preference(Object.entries(pairMap).filter(([, meta]) => meta.slot === slot))])),
+    preference_by_lamp: hostTyped ? null : preferenceBySlot, preference_by_slot: preferenceBySlot,
     human_preference_target_met: humans ? !hostTyped && pref.complete && pref.identity_known === 0 && pref.rate >= .5 : null,
     note: 'Descriptive fixed-set results. Checksums do not prove collection, judge independence, consent or successful identity blinding.' };
 }
