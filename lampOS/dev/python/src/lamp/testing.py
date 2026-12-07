@@ -854,8 +854,11 @@ class FakeBody:
 
     def _joints(self) -> None:
         """body/joint_states, 12.5 a second, as the body says them."""
-        while not self.bridge._closed.wait(JOINT_STATES_EVERY):
+        due = time.monotonic() + JOINT_STATES_EVERY
+        # By the clock, not wait after wait: where timers wake late (macOS), the rate holds.
+        while not self.bridge._closed.wait(max(0.0, due - time.monotonic())):
             self.bridge.emit("body/joint_states", self._joint_state(time.monotonic()), keep=True)
+            due = max(due + JOINT_STATES_EVERY, time.monotonic())
 
     def _clock(self) -> None:
         began = time.monotonic()

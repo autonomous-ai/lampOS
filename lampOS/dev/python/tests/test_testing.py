@@ -114,14 +114,18 @@ def test_lm_sim_says_what_to_export_and_ends_on_ctrl_c(tmp_path):
 
 
 def test_lm_sim_ends_on_ctrl_c_whichever_thread_it_comes_to():
-    # macOS hands a process's SIGINT to any thread not blocking it, and Python acts on it only when
-    # the main thread next runs: lm sim slept an hour at a time, so a Ctrl-C that came to one of
-    # its threads didn't end it (the full suite, 3 Dec: still running 10 s on). Here the main
-    # thread blocks SIGINT, so the signal comes to another thread every time.
+    # macOS may hand a process's SIGINT to any of its threads, and Python acts on it only when the
+    # main thread next runs: lm sim slept an hour at a time, so a Ctrl-C that came to one of its
+    # threads didn't end it (the full suite, 3 Dec: still running 10 s on). Here it is sent to
+    # another thread by name, when the test says. (Blocking it in the main thread instead, as this
+    # test did, never delivered it at all on GitHub's macOS 15 runner once lamp was imported, why
+    # not known; run as a person runs it, lm sim ended there: probed 7 Dec.)
     script = (
         "import signal, sys, threading, time\n"
-        "threading.Thread(target=lambda: time.sleep(60), daemon=True).start()\n"
-        "signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT})\n"
+        "other = threading.Thread(target=lambda: time.sleep(60), daemon=True)\n"
+        "other.start()\n"
+        "told = lambda: (sys.stdin.readline(), signal.pthread_kill(other.ident, signal.SIGINT))\n"
+        "threading.Thread(target=told, daemon=True).start()\n"
         "from lamp import cli\n"
         "import faulthandler\n"
         "faulthandler.dump_traceback_later(20)\n"  # a sim that hangs says where
@@ -129,12 +133,13 @@ def test_lm_sim_ends_on_ctrl_c_whichever_thread_it_comes_to():
     )
     env = {**os.environ, "PYTHONPATH": str(SRC), "PYTHONUNBUFFERED": "1"}
     with _ctrl_c_on():
-        fake = subprocess.Popen([sys.executable, "-c", script], env=env, stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE, text=True)
+        fake = subprocess.Popen([sys.executable, "-c", script], env=env, stdin=subprocess.PIPE,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     try:
         assert fake.stdout.readline().startswith("export LAMP=127.0.0.1:")  # type: ignore[union-attr]
         started = time.monotonic()
-        fake.send_signal(signal.SIGINT)
+        fake.stdin.write("\n")  # type: ignore[union-attr]
+        fake.stdin.flush()  # type: ignore[union-attr]
         try:
             _, said = fake.communicate(timeout=30)
         except subprocess.TimeoutExpired:
