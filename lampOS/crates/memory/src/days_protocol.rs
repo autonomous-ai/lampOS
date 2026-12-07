@@ -95,6 +95,11 @@ enum Extra {
         /// share no word gives them (`Wider::day_lines`). Absent, as before.
         #[serde(default)]
         day_lines: bool,
+        /// The voice's `LAMP_MEMORY_LOOKUP_FOCUS`: a role the query names
+        /// ("brother") also asks for the name the person gave it ("my
+        /// brother Soren", `Wider::alias`). Absent, as before.
+        #[serde(default)]
+        alias: bool,
     },
     /// The legacy `recall` with any of #2176's fields: a span of days
     /// (`day_from`, `day_to`) or `recall_v2`. Without them a recall is the
@@ -141,6 +146,9 @@ enum Extra {
         /// As `search`'s.
         #[serde(default)]
         day_lines: bool,
+        /// As `search`'s.
+        #[serde(default)]
+        alias: bool,
     },
     Forget {
         #[serde(default)]
@@ -1013,6 +1021,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             not_ids,
             guest,
             day_lines,
+            alias,
         } => {
             // `more` is said only for a span of days (#3627); dated kept
             // entries can still carry `on` without a span (#3987).
@@ -1031,6 +1040,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 not_ids: &not_ids,
                 guest,
                 day_lines,
+                alias,
             };
             let (records, more) = store.search_wider_more(
                 &person,
@@ -1124,6 +1134,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             not_ids,
             guest,
             day_lines,
+            alias,
         } => {
             // `more` is said only for a span of days (#3627); dated kept
             // entries can still carry `on` without a span (#3987).
@@ -1142,6 +1153,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 not_ids: &not_ids,
                 guest,
                 day_lines,
+                alias,
             };
             let (entries, more) = store.recall_wider_more(
                 &person,
@@ -1806,6 +1818,7 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
                 "not_ids",
                 "guest",
                 "day_lines",
+                "alias",
             ]
             .iter()
             .any(|field| parsed.get(field).is_some());
@@ -3805,6 +3818,53 @@ mod tests {
             )),
             [session]
         );
+    }
+
+    /// #9390 lookup focus (`alias`): a role asked about ("brother") also
+    /// asks for the name the person gave it ("my brother Soren"), so a line
+    /// naming only "Soren" is found; without the field it is not.
+    #[test]
+    fn an_alias_search_finds_a_line_by_the_name_a_role_stands_for() {
+        let (_scratch, mut store) = Scratch::new("alias");
+        let person = "p-0123456789abcdef";
+        let send = |store: &mut Days, request: Value| -> Value {
+            serde_json::from_str(&answer(store, request.to_string().as_bytes(), NOW).line).unwrap()
+        };
+        let mut ids = vec![];
+        for (n, heard) in [
+            "my brother Soren helps out on the farm",
+            "Soren is thinking of proposing to Ilse",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let added = send(
+                &mut store,
+                json!({"op":"append","person":person,"at_unix_ms":NOW+n as u64,"heard":heard,"said":"okay"}),
+            );
+            ids.push(added["id"].as_u64().unwrap());
+        }
+        for op in ["search", "recall"] {
+            let ask = |alias: bool| {
+                let mut request = json!({"op":op,"person":person,"query":"big news brother shared","recall_v2":true});
+                if alias {
+                    request["alias"] = json!(true);
+                }
+                request
+            };
+            let found = |request: Value, store: &mut Days| -> Vec<u64> {
+                let answer = send(store, request);
+                assert_eq!(answer["ok"], true, "{answer}");
+                answer["entries"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|e| e["id"].as_u64().unwrap())
+                    .collect()
+            };
+            assert!(!found(ask(false), &mut store).contains(&ids[1]), "{op}");
+            assert!(found(ask(true), &mut store).contains(&ids[1]), "{op}");
+        }
     }
 
     /// #9390 F2: `not_ids`, the conversation going on, are never found, so
