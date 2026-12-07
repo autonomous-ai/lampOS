@@ -1449,6 +1449,9 @@ nói rằng đèn chưa biết ai đang hỏi, xin tên hoặc cho nhìn mặt, 
 giờ kể điều căn phòng hay người khác đã nói như là của người hỏi. Nhật ký ghi
 một dòng không có chữ nào của câu hỏi. Câu hỏi về căn phòng từ họ («what's the
 meeting room called?») vẫn được trả lời từ trí nhớ của căn phòng như trước.
+Gợi ý ở mỗi lượt không bao giờ kể nguyên văn dòng nhật ký nào cho họ, dù hỏi
+gì (#9623, với `LAMP_MEMORY_HITS_JOURNAL` hay `LAMP_MEMORY_HITS_TOLD`); điều
+đã lưu thì vẫn như ở đây.
 Ghi chú phiên khi không nhận ra ai thêm `remember::UNPLACED_ROOM_RULE` (99
 byte) sau quy tắc của căn phòng: không kể những điều này như là của người hỏi,
 và nếu họ hỏi về chính mình thì nói đèn chưa biết ai đang hỏi. Trước đây, ở
@@ -2226,8 +2229,11 @@ dòng, mỗi dòng «nói trước đây vào» ngày của nó. Dòng của ch�
 bằng `HITS_OWN_NOTE`; dòng của căn phòng đến sau và kết thúc bằng
 `HITS_ROOM_NOT_ASKER_NOTE`, không bao giờ kể như của người hỏi. Không bao giờ
 có dòng của cuộc trò chuyện đang diễn ra, dòng đã quên, dòng về sức khỏe,
-thuốc men hay tiền bạc (danh sách riêng tư của chính ký ức), và trong phạm vi
-căn phòng, câu hỏi về chính người hỏi không được kể dòng nào (#4196). Lưới
+thuốc men hay tiền bạc (danh sách riêng tư của chính ký ức), và người hỏi mà
+đèn không nhận ra là ai không bao giờ được kể nguyên văn dòng nào, dù hỏi gì
+(#9623, cả với `LAMP_MEMORY_HITS_JOURNAL`); điều căn phòng đã lưu vẫn như
+trước: câu hỏi về căn phòng hay về người khác vẫn được kể điều đã lưu của căn
+phòng. Lưới
 «không biết» (`LAMP_MEMORY_DONT_KNOW_RECALLS`) đọc giống thế, chỉ trong phạm
 vi của chính họ. Quy tắc bảo mô hình gọi `recall` trước khi nói không biết
 về đời sống của người ấy hay điều họ đã kể. Tắt thì giữ nguyên từng byte.
