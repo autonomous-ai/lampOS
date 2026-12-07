@@ -1,0 +1,51 @@
+{
+  "baseline_parent_head": "b0de5bc68ff55cc88f8ad22597dd534b97420dff",
+  "dependencies": {
+    "cffi": "2.1.1",
+    "python": "3.12.10",
+    "sounddevice": "0.5.6"
+  },
+  "files": {
+    "admission/GATE_VERDICTS.md": "cc426118411ef62fba647a2f50ace575f57accd5a695de844806bf714995ebbe",
+    "admission/gate_verdicts.py": "b4e734078d8cbb084e0596f5119b4edc33201cb896eee2755d3d9497aab746b4",
+    "admission/test_gate_verdicts.py": "2aeef5b254b6b0cbd09bcdcd0ffa06be31eaeefd20c8b7ad972fa83c7ec377c2",
+    "admission/wake_score.py": "2cf8b6bec90bcb318d86b8996711b5257ef5a464fac0de9354ee6e9f6600a2c1",
+    "answer_capture.py": "9677c9c452de90d699c0c4be1c2864a2eb7638736074749827b5d40f037c9b1b",
+    "asset-duration.json": "6a0ea38d4a9f19d1ab5d5835abf3690344de2f6d142cca6f9212a909cddb2a75",
+    "assets/assets.json": "cb75e9d892ce2489cca1db891610c92041e8b5ad808d1b2f2fb8106f8a40522d",
+    "bounded_run.py": "1d0f06a2d6678e8716e963027e0f1feef17c27cc84f96e034f5bc7af4a1a1419",
+    "capture.py": "1745f925c7069ca9f281cdf30573165e40896e5b10143487fb6584c5ff7f374d",
+    "protocol/baseline-block.json": "e8eb86ac07c8161731d7e143ea6fb91cb5a6c1267522b7cea641a72593a89ae6",
+    "protocol/corpus.json": "d6806ae4c763b23d8bc71142b4f1d7ed180840bc228161afb6517be2088d383a",
+    "protocol/corpus.lock.json": "1d25e3c00ea0171dc288e7fed9807d30f840fd744daff04c0cef64311c883713",
+    "release-provenance/lampos-manifest.json": "7f1b2b2558ac86f107e509526d69fad193c49506b8ad313a632c0cfce110d522",
+    "release-provenance/manifest.json": "444adc5d44e6aae646487e58eb416539fdb3b051c80dff4a4ef54de4657e8807",
+    "reply-assets/slot-1/render-manifest.json": "d2f906a15475d2e3ee749d7aaaeb638715d9ff6749f6442f0daf2d254822d635",
+    "reply-assets/slot-2/render-manifest.json": "9ab8c713818e344c5de6a200dbde33a975a684a8024459dbb530fd16a0850d74",
+    "reply-inputs/slot-1.json": "2aa633509f397917ab3d7396ab30636f1aa420f70be1b2fcd93388e3e6472ea7",
+    "reply-inputs/slot-1.lock.json": "db77285e6014edc30695c58e11b1a7043ed6457f9a112525aa9ace8a8221300a",
+    "reply-inputs/slot-2.json": "6c2c0fa3bfaa700201a4b9a1bba22f1a77e06942aa23488cd31864ee9cb299d2",
+    "reply-inputs/slot-2.lock.json": "500f8245d2dccb8534f6806e33b60a7aa2f91cd45ad2ecc2b6aedd8adef0fece",
+    "reply_profile.py": "d0daca06500b8cf702c1798ddf2ac57b69274d5ccc5880447ed8546ffc6c9785",
+    "review_probes.py": "b52b69c331f3e8c6dc43c38863b8d0e7a211696fd6ea4b9fe5d5410e8fd92577",
+    "rig.template.json": "0b6abab98ea789bc2d16caf4fc8330cf32dc88c6fb0b62e9855393faac055d82",
+    "run_baseline.py": "83042d1ac56afbc5a940bfbacad317f68c4c5bbb30b7f23f62d5e97a18f70607",
+    "score.py": "069afebcceae3c63a60d5ac23fbcc25b99086cd908a7be0a0241e840eeb400eb",
+    "test_bounded_run.py": "4a1d7edb9d5c4a451e5501cba27accd09aaeab36f64128b679544d1e95717671",
+    "test_capture.py": "1599377d16b19d4b3e0b9ee1efb0b6b9b59fb67104b11b36ec95d9a392a7ba80",
+    "test_reply_profile.py": "c1b3a8ef3a126c74719247aa9aacdef48d41fd146cc32a822c35adf9c36ebdd3",
+    "test_run_baseline.py": "fc147670b20a33378fd2ffada9d2b572410c44e7f21cf788ac93ba6c41ac084a",
+    "test_score.py": "5dbabd549d0bf3a81549d706bc9ba605d78555c3b0db4ff63bcd53c13a3d2a6a",
+    "watchdog_regressions.py": "c4db599c1740232c82c71128b07577a892183df247f1f232c9eeaef683f4d78a"
+  },
+  "qualification": "host_verified_pending_independent_read_no_device_approval",
+  "schema": "reply-kit-lock/1",
+  "validation": {
+    "actual_dry_run_blocks": 10,
+    "device_audio_or_latency": "not_run",
+    "reply_clips_validated": 489,
+    "reply_profile_methods": 13,
+    "shared_and_profile_methods": 100,
+    "unchanged_admission_methods": 31
+  }
+}
