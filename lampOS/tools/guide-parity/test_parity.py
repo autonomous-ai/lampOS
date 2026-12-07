@@ -100,6 +100,7 @@ def test_models_words_are_their_shape_and_heard_words_are_not_kept():
 def test_a_runs_own_ids_are_dropped():
     assert normal({"id": 7, "topic": "a/run_e72e1239", "claim": {"until_us": 5, "source": "x"}}) == {
         "topic": "a/run_#", "claim": {"source": "x"}}
+    assert normal(["skill:hello-nod#0a1b2c-3", "It is 19:25."]) == ["skill:hello-nod##", "It is HH:MM."]
 
 
 def test_a_cli_page_is_its_lm_lines_without_finding_a_lamp_or_opening_a_browser():
