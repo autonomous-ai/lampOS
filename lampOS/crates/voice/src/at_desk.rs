@@ -84,6 +84,12 @@ fn owner_away_on() -> bool {
         .get_or_init(|| std::env::var(OWNER_AWAY_ENVIRONMENT).ok().as_deref() == Some("on"))
 }
 
+/// Whether [`OWNER_AWAY_ENVIRONMENT`] and [`ENVIRONMENT`] are both on: the
+/// switches alone, never the desk ([`owner_away`]).
+pub fn owner_away_switched() -> bool {
+    owner_away_on() && on()
+}
+
 /// [`OWNER_AWAY_ENVIRONMENT`] on or off for the calling test's thread alone.
 #[cfg(test)]
 pub(crate) fn set_owner_away_for_test(on: bool) {
