@@ -262,8 +262,7 @@ class Session:
         self.echo = EchoGate(
             self.b.final_echo_margin_db if self.b.barge_final_words else self.b.echo_margin_db, self.b.echo_lag_ms,
             yield_margin_db=self.b.echo_yield_margin_db if self.b.barge_final_words else self.b.echo_margin_db,
-            peak_max=echo_mod.PEAK_MAX if self.b.barge_final_words else 0.5,
-            judge_first=self.b.barge_final_words) if self.b.echo_gate else None
+            peak_max=echo_mod.PEAK_MAX if self.b.barge_final_words else 0.5) if self.b.echo_gate else None
         if self.echo is not None:
             self.ep.gate = self._echo_gate
         self.verdict = None             # Smart Turn's p for this pause (None: not asked, late or pending)

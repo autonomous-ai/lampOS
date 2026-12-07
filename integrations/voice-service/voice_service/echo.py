@@ -15,7 +15,6 @@ OUT_FRAME = 960   # 20 ms of 24 kHz PCM16
 DECAY = 0.995     # per 20 ms frame: about -2 dB a second
 PEAK_MAX = 0.15   # a mic/playback ratio above this (about -16 dB) is not taken as echo
 G_MIN = 0.01
-RISE = 1.02       # judge_first: a speech frame raises the coupling by at most 2 % (about 0.17 dB)
 
 
 def rms(pcm: bytes) -> float:
@@ -30,12 +29,8 @@ def envelope(pcm: bytes) -> list[float]:
 
 class EchoGate:
     def __init__(self, margin_db: float = 6.0, lag_ms: int = 300, coupling0: float = 0.25, yield_margin_db: float = 0.0,
-                 peak_max: float = PEAK_MAX, judge_first: bool = False):
+                 peak_max: float = PEAK_MAX):
         self.peak_max = peak_max
-        # judge_first: judge the frame against the coupling learned BEFORE it, and let a speech frame raise the
-        # coupling only slowly (RISE per frame). Otherwise a person's quiet word raises the coupling with its own
-        # first frames and is then taken as echo.
-        self.judge_first = judge_first
         self.margin = 10 ** (margin_db / 20)
         self.yield_margin = 10 ** (yield_margin_db / 20)
         self.soft = False      # the last frame: speech above the expected echo with the (lower) yield margin
@@ -54,22 +49,6 @@ class EchoGate:
         hi = min(len(env), int(pos_ms // 20) + 1)
         ref = max(env[max(0, hi - self.lag_frames - 1):hi], default=0.0)
         level = rms(mic)
-        if self.judge_first:
-            self.soft = bool(voiced) and (ref <= 0 or level > self.g * ref * self.yield_margin)
-            ok = bool(voiced) and (ref <= 0 or level > self.g * ref * self.margin)
-            if ref > 300:
-                ratio = level / ref
-                if ratio < self.peak_max:
-                    ratio = min(ratio, self.g * RISE) if voiced else ratio
-                    self.g = max(self.g * DECAY, ratio, G_MIN)
-                else:
-                    self.g = max(self.g * DECAY, G_MIN)
-            if not voiced:
-                return False
-            self.counts["speech"] += 1
-            if not ok:
-                self.counts["gated"] += 1
-            return ok
         if ref > 300:
             # The coupling: a peak tracker of mic/playback over playing frames, slowly decaying. Ratios above
             # PEAK_MAX are taken as the person (not echo) and do not raise it.
