@@ -117,8 +117,9 @@ Do not set `--consent-confirmed` to impersonate human observation. A concrete
 operator command is supplied only after Tests clears the exact replacement kit.
 This document itself does not authorise a run.
 
-Host gates: 126 shared/profile/agent methods plus 31 unchanged admission methods
-pass (157 total; final native suite 108.38 seconds). The new set covers state projection, cycle/generation/session
+Host gates: the updated suite has 134 shared/profile/agent and retained identity
+methods; the 31 unchanged admission methods retain their prior passing gate
+(165 methods total). The new set covers state projection, cycle/generation/session
 joins, sequence gaps, stale heartbeats, cancellation, carry expiry, recording
 coverage, waveform mismatch, preflight refusal, tool skips and score-schema
 refusal. Unchanged native reviewer probes additionally pass eight methods and
@@ -134,3 +135,25 @@ no ASR timestamps, one second of decoder padding and a repetition refusal for
 reply speech. Decoder output timing is never an acoustic onset measurement.
 Real room preflight, lamp execution, first/repeated physical latency, staging
 and answer quality remain unverified. Review and operator runs are separate gates.
+
+## Missing-identity correction
+
+Tests held `daea267d45`: three missing provider-session fields could compare equal
+as `None`, as could two absent playback owners. All four negative probes were
+reproduced, including a diagnostic `completed` result through the real operator.
+That old artifact remains held.
+
+The replacement requires a present positive u64 provider-session ID at admission,
+provider start and finish, with all three equal. Each playback owner must exist,
+have valid boot/turn/generation fields, and match the admitted owner explicitly.
+Playback sequence IDs must also be present positive u64 values. No boolean,
+float, string, zero, negative, oversized or missing value can supply identity.
+An invalid join returns unknown promptly and cannot reach PCM/decoder acceptance.
+Missing events still wait only within the existing observation deadline.
+
+The same provider-session validation applies to nonverbal carry and silent
+settlement of the KR4 window. The reviewer's five probes are retained byte for
+byte as `review_identity_probes.py`; all now pass, including the fully identified
+control. Three additional matrix tests cover individual missing/malformed stages,
+playback-owner mismatches, sequence types, silent settlement and carry. The
+focused identity/operator gate passes 33 methods. No lamp or audio was used.
