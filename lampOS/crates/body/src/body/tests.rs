@@ -24811,6 +24811,39 @@ fn an_ordinary_sit_down_with_the_head_at_its_down_bound_never_waits_mid_fold() {
     );
 }
 
+/// Fifth's P3 on #9371: a wait that ended with the head in is over, so a second wait (the head out again before the arm moved)
+/// has its own `FAR_FOLD_WAIT`. A wait a safety fold ran out stays counted while the head is still out, so it never waits twice.
+#[test]
+fn a_second_wait_for_a_far_head_has_its_own_time() {
+    use crate::body::far_fold_since_after as after;
+    let (first, now) = (Duration::from_secs(10), Duration::from_secs(20));
+    assert_eq!(
+        after(true, None, now, false, 0.0, 1.0),
+        Some(now),
+        "it begins"
+    );
+    assert_eq!(
+        after(true, Some(first), now, false, 0.0, 1.0),
+        Some(first),
+        "it goes on"
+    );
+    assert_eq!(
+        after(false, Some(first), now, true, 0.0, 1.0),
+        None,
+        "the head came in: over"
+    );
+    assert_eq!(
+        after(false, Some(first), now, false, 0.0, 1.0),
+        Some(first),
+        "run out with the head still out: stays counted"
+    );
+    assert_eq!(
+        after(false, Some(first), now, false, 1.0, 1.0),
+        None,
+        "no fold"
+    );
+}
+
 /// `far_head_holds_fold`: only a fold (the arm to go down) under a head past today's reach waits; never a run that is ending; a
 /// fold for safety until it has waited `FAR_FOLD_WAIT`, an ordinary one as long as the head is out.
 #[test]
