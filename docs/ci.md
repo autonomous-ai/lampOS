@@ -75,6 +75,20 @@ skill-format, skills and updates. The existing Rust `ci_paths.rs` guard remains;
 both scans miss dynamically assembled paths, which must be registered explicitly.
 
 Hosted Linux and selected-versus-full qualification are separate evidence;
-local planner tests do not establish savings. The historical nightly dispatcher
-on `main` is absent from the current default branch; automatic full-run
-coverage is not established by this selector change.
+local planner tests do not establish savings.
+
+## Nightly full ARM64 qualification
+
+`lampos-nightly.yml` belongs on the default branch, `lamp-voice`. At `0 19 * * *`
+(19:00 UTC, 02:00 in Vietnam) it uses `actions: write` to dispatch
+`lampos-arm64.yml` on `lamp-voice` with `full=true`. Its `start` job and manual
+trigger preserve the historical dispatcher semantics. Full runs include realtime
+tests and preserve the ARM64 workflow's existing failure issue reporting, which
+can create or comment on an issue. The dispatched manual event does not satisfy
+the push-only publish guard; no promotion sequence is supplied, so this dispatch
+does not promote or mirror a release.
+
+Adding this file does not prove that GitHub has registered or executed it.
+Qualification requires observing the registered dispatcher and the resulting
+full ARM64 run. Fork workflow registration and hosted execution remain separate
+gates; this change does not alter repository settings or publish a release.
