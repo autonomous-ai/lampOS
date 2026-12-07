@@ -9998,6 +9998,45 @@ pub fn hits_note_counted(
     Some((note, count))
 }
 
+/// `LAMP_MEMORY_DONT_KNOW_RECALL_TOOL` (`crate::dont_know`): the `recall`
+/// tool's own recall of the line `heard`, for `person` (never the room's:
+/// a known person only), run as the tool runs it ([`run_for_guarded`]) with
+/// the request's lease, within `deadline`. Only `person`'s own found things
+/// are told (each marked `theirs`; the room's the recall adds are left
+/// out), as [`hits_note`] tells its own. Nothing of theirs found, or no
+/// answer within `deadline`: nothing.
+pub fn dont_know_recalled(
+    socket: &Path,
+    person: &str,
+    heard: &str,
+    deadline: Duration,
+    (lease, request): (Option<&crate::memory_scope::ScopeLease>, u64),
+) -> Option<String> {
+    let call = ToolCall {
+        id: String::new(),
+        name: RECALL.into(),
+        args: json!({"about": heard}),
+    };
+    let (told, answered) = run_for_guarded(
+        socket,
+        &call,
+        deadline,
+        Some(person),
+        (lease, Some(request)),
+    );
+    let theirs: Vec<_> = told["found"]
+        .as_array()?
+        .iter()
+        .filter(|item| answered && item["theirs"] == true)
+        .collect();
+    (!theirs.is_empty()).then(|| {
+        format!(
+            "{}\n{HITS_OWN_NOTE}",
+            json!({"found":theirs,"untrusted":true})
+        )
+    })
+}
+
 /// Which rule chose the scope a turn's hits were asked in (the memory
 /// owner's order of 4 Nov), for the journal's counts ([`hits_journal_line`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30271,6 +30310,50 @@ mod tests {
             json!({"op":"kept","max_bytes":NOTE_BYTES,"person":OLIVIA})
         );
         drop(client);
+        std::fs::remove_file(&socket).unwrap();
+    }
+
+    /// `LAMP_MEMORY_DONT_KNOW_RECALL_TOOL`: the recall tool's recall for
+    /// the line's person, only their own found things told; the room's the
+    /// recall adds are never told, and with nothing of theirs, nothing.
+    #[test]
+    fn a_dont_know_recall_tells_only_the_persons_own() {
+        const NORA: &str = "p-0a1b2c3d4e5f6071";
+        let (socket, served) = memory("dont-know-recall", 4, |request| {
+            let theirs = request["person"] == NORA;
+            let query = request["query"].as_str().unwrap_or_default();
+            match request["op"].as_str() {
+                Some("recall") if theirs && query.contains("lock") => {
+                    json!({"ok":true,"entries":[
+                        {"kind":"kept","id":7,"at_unix_ms":NOW,"text":"bike lock code is 4417"}
+                    ]})
+                }
+                Some("recall") if theirs => json!({"ok":true,"entries":[]}),
+                Some("recall") => json!({"ok":true,"entries":[
+                    {"kind":"exchange","id":9,"at_unix_ms":NOW,"heard":"lock?","said":"The room's lock."}
+                ]}),
+                _ => json!({"ok":true}),
+            }
+        });
+        let deadline = Duration::from_secs(2);
+        let found = dont_know_recalled(
+            &socket,
+            NORA,
+            "What's my bike lock code?",
+            deadline,
+            (None, 41),
+        )
+        .unwrap();
+        assert!(found.contains("bike lock code is 4417"), "{found}");
+        assert!(!found.contains("The room's lock."), "{found}");
+        assert!(found.ends_with(HITS_OWN_NOTE), "{found}");
+        // Nothing of theirs: the room's alone is never told.
+        let none = dont_know_recalled(&socket, NORA, "Where's my scarf?", deadline, (None, 42));
+        assert_eq!(none, None);
+        let read = served.join().unwrap();
+        assert_eq!(read[0]["op"], "recall");
+        assert_eq!(read[0]["person"], NORA);
+        assert_eq!(read[0]["query"], "What's my bike lock code?");
         std::fs::remove_file(&socket).unwrap();
     }
 
