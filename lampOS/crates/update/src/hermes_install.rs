@@ -1187,6 +1187,13 @@ pub fn present(root: &Path, shown: Shown) -> bool {
         && agent_ns::hook_shim_there(root)
 }
 
+/// Hermes's command there under `root`, at any commit (#9210): a Hermes
+/// the lamp has, maybe an older build's, the one a running gateway runs,
+/// though not [`present`] as this build puts it.
+pub fn command_there(root: &Path) -> bool {
+    on(root, HERMES).is_file()
+}
+
 /// When `serve` starts: off, an earlier record and ask are taken away; on
 /// with Hermes missing (as `shown` says, [`SKILLS_SWITCH`] and
 /// [`TASKS_SWITCH`]) and no record, `absent`.
@@ -1344,8 +1351,11 @@ pub fn after_round_asking(
     }
     if !harness_install::present(root) {
         say("Hermes waits for Harness: Harness's one-shot installs it after Harness");
-        return match before {
-            Some(said) if said.install == "absent" => None,
+        // A failed or unfinished install stays failed (#9210): an `absent`
+        // over a command it left is told installed (`engines::runs`).
+        return match before.as_ref().map(|said| said.install.as_str()) {
+            Some("absent" | "failed") => None,
+            Some("installing") => Some(write(records, failed(now_unix_ms, "interrupted"))),
             _ => Some(write(
                 records,
                 HermesInstall::new("absent", None, now_unix_ms),

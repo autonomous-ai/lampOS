@@ -1160,9 +1160,15 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             some(crate::update::install_started())
         }
         // The lamp's default agent chosen in the app (#6492): the name
-        // checked here, the choice lamp-tasks' own.
+        // checked here, the choice lamp-tasks' own; the reply says the
+        // switch's gateway as `update.status` does (#9210).
         crate::engine_default::KIND if on(lamp, kind) => {
-            crate::engine_default::choose(&lamp.tasks_app_socket(), data).map(Some)
+            let engines = crate::update::status(lamp.update_status(), true)
+                .ok()
+                .flatten()
+                .map(|status| status["engines"].clone())
+                .unwrap_or_default();
+            crate::engine_default::choose(&lamp.tasks_app_socket(), data, &engines).map(Some)
         }
         // A restart from the app (#2193): asked of setup's change helper,
         // never done here; it answers first and refuses under an update.

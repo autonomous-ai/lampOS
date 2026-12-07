@@ -2672,6 +2672,7 @@ fn the_gateway_says_switching_until_the_new_defaults_gateway_answers() {
     until("ready", || lamp.direct.is_ready());
     switch_check();
     let before = gateway_said();
+    let wall = unix_ms(SystemTime::now()).unwrap();
     lamp.fake.state().not_ready = u32::MAX;
     set_test_default(Some(Some(EngineKind::Hermes)));
     switch_check();
@@ -2687,18 +2688,63 @@ fn the_gateway_says_switching_until_the_new_defaults_gateway_answers() {
     )
     .unwrap();
     std::thread::sleep(Duration::from_millis(50));
-    let still = (gateway_said(), lamp.direct.is_ready());
+    let still = (gateway_said().0, lamp.direct.is_ready());
     let up = Instant::now();
     lamp.fake.state().not_ready = 0;
-    until("ready again", || gateway_said() == "ready");
+    until("ready again", || gateway_said().0 == "ready");
     let took = up.elapsed();
     set_test_default(None);
     set_test_lamp(None);
-    assert_eq!(before, "ready");
+    assert_eq!(before, ("ready", None));
     assert_eq!(answer["gateway"], "switching");
+    // #9210: since when, the switch's start, as wall-clock ms.
+    let at = answer["gateway_at_unix_ms"].as_u64().unwrap_or(0);
+    assert!(at + 1_000 >= wall && at <= wall + 5_000, "{answer}");
     assert_eq!(still, ("switching", false));
     assert!(took < RETRY_WAITING_MOST, "{took:?}");
     assert!(lamp.direct.is_ready());
+}
+
+/// #9210: with no switch, the default's gateway down or still starting
+/// (here never ready: a crash and its restart, a try again from the app,
+/// or lamp-tasks' own start) reads `switching` with since when, never
+/// `ready`, until it answers; then `ready` with no time. lamp-ee17, 1 Dec:
+/// `ready` was said while a restarted gateway still booted, and a task in
+/// between was held 199 s.
+#[test]
+fn the_gateway_says_switching_while_the_defaults_gateway_is_down_with_no_switch() {
+    let fake = Fake::of(Engine::Hermes);
+    fake.state().not_ready = u32::MAX;
+    let lamp = started(fake);
+    set_test_lamp(Some(lamp.direct.clone()));
+    set_test_default(Some(Some(EngineKind::Hermes)));
+    let wall = unix_ms(SystemTime::now()).unwrap();
+    until("found down", || {
+        lamp.direct.lock().not_ready_since.is_some()
+    });
+    let (down, since) = gateway_said();
+    lamp.fake.state().not_ready = 0;
+    until("ready", || lamp.direct.is_ready());
+    let up = gateway_said();
+    set_test_default(None);
+    set_test_lamp(None);
+    assert_eq!(down, "switching");
+    assert!(
+        since.is_some_and(|at| at + 1_000 >= wall && at <= wall + 5_000),
+        "{since:?}"
+    );
+    assert_eq!(up, ("ready", None));
+}
+
+/// The switch's wall time is the same on every read (#9210, Seventh's P3):
+/// the heartbeat journals each change of it.
+#[test]
+fn a_stretchs_wall_time_reads_the_same_each_time() {
+    let at = Instant::now();
+    let first = wall_ms(at);
+    std::thread::sleep(Duration::from_millis(30));
+    assert_eq!(wall_ms(at), first);
+    assert!(first.is_some());
 }
 
 /// The agent switch: the new default's session forgets the reconnect
