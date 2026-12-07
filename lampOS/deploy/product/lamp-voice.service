@@ -441,7 +441,6 @@ Environment=LAMP_TASKS_SIGN_IN_APP=on
 Environment=LAMP_TASKS_REPLY_NAMED=on
 # LAMP_TASKS_HARNESS_STATUS: its why and rules are its row in docs/switches.md (#6061, #6222).
 Environment=LAMP_TASKS_HARNESS_STATUS=on
-# LAMP_TASKS_STOP: stop-by-voice without tasks_now; its why and rules are its row in docs/switches.md (#8995).
 Environment=LAMP_TASKS_STOP=on
 Environment=LAMP_CUT_KEEPS_NAME=on
 Environment=LAMP_SELFTEST_SPEAKER=on
