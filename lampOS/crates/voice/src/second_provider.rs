@@ -1067,6 +1067,13 @@ pub const ANSWER_ASK_AGAIN_ENVIRONMENT: &str = "LAMP_ANSWER_ASK_AGAIN";
 /// call ([`ANSWER_ASK_AGAIN_ENVIRONMENT`]): once, never twice in a row.
 pub(crate) const ANSWER_AGAIN_LINE: &str = "Sorry, could you say that again?";
 
+/// How long a parked look's ask is kept on the second route
+/// (`LAMP_LOOK_OUTLASTS_WORDLESS`): the coordinator's wait for the lines
+/// that parked it ([`crate::sight::PARKED_LOOK_WAITS`]), and as long again
+/// for the look's still and turn to come.
+pub(crate) const PARKED_ASK_KEPT: std::time::Duration =
+    std::time::Duration::from_secs(2 * crate::sight::PARKED_LOOK_WAITS.as_secs());
+
 /// Where the worker reads whether a person's words cut short by a line let
 /// out, and not joined to it, are answered in its place when that line's
 /// answer only declines ([`Engine::answering_cut_words_a_decline_leaves`]):
@@ -2810,6 +2817,13 @@ struct Shared {
     /// `LAMP_LOOK_KEPT_WITH_ASK`, [`crate::look_told`]): taken by that
     /// session's next look turn, let go as any other turn begins.
     look_asked: Mutex<Option<crate::look_told::LookAsk>>,
+    /// `LAMP_LOOK_OUTLASTS_WORDLESS=on` ([`Engine::parking_looks_for_wordless_lines`]):
+    /// a look asked and not begun when another turn begins is parked here,
+    /// with when, instead of let go; the look turn takes it as it takes
+    /// [`Shared::look_asked`], and it is let go once older than
+    /// [`PARKED_ASK_KEPT`].
+    look_parked: Mutex<Option<(crate::look_told::LookAsk, Instant)>>,
+    look_outlasts: bool,
     /// `LAMP_LOOK_TOLD=on`: the look's arguments and memory's hits for its
     /// question go beside the picture ([`Engine::telling_looks_what_was_said`]).
     look_told: bool,
@@ -6070,6 +6084,8 @@ impl Engine {
                 wait_sound_only: Mutex::new(None),
                 look_note: Mutex::new(None),
                 look_asked: Mutex::new(None),
+                look_parked: Mutex::new(None),
+                look_outlasts: false,
                 look_told: false,
                 look_kept: false,
                 in_flight: Mutex::new(None),
@@ -6356,6 +6372,17 @@ impl Engine {
     /// (`why`): its asking exchange no longer waits for the look's words and
     /// is kept at once, as it stands (Twelve's P2 on #8019).
     fn let_go_look(&self, through: u64, why: &str) {
+        if let Some((parked, _)) = self
+            .shared
+            .look_parked
+            .lock()
+            .ok()
+            .and_then(|mut parked| parked.take_if(|(ask, _)| ask.request <= through))
+            && let Ok(mut thread) = crate::thread::THREAD.lock()
+        {
+            self.let_go_parked_note();
+            thread.look_let_go(parked.request);
+        }
         let Some(ask) = self
             .shared
             .look_asked
@@ -6379,6 +6406,50 @@ impl Engine {
         }
     }
 
+    /// A parked look (`LAMP_LOOK_OUTLASTS_WORDLESS`) for the look turn
+    /// `request`, while it is fresh ([`PARKED_ASK_KEPT`]).
+    fn take_parked_look(&self, request: u64) -> Option<crate::look_told::LookAsk> {
+        let (ask, since) = self.shared.look_parked.lock().ok()?.take()?;
+        if since.elapsed() > PARKED_ASK_KEPT {
+            self.let_go_parked_note();
+            if let Ok(mut thread) = crate::thread::THREAD.lock() {
+                thread.look_let_go(ask.request);
+            }
+            return None;
+        }
+        eprintln!(
+            "lamp-voice second: request {request}: the look parked from request {} goes on, the lines that parked it having played nothing (LAMP_LOOK_OUTLASTS_WORDLESS)",
+            ask.request
+        );
+        Some(ask)
+    }
+
+    /// A parked look older than [`PARKED_ASK_KEPT`] is let go, its asking
+    /// exchange kept as it stands.
+    fn let_go_stale_parked_look(&self) {
+        if let Some((ask, _)) =
+            self.shared.look_parked.lock().ok().and_then(|mut parked| {
+                parked.take_if(|(_, since)| since.elapsed() > PARKED_ASK_KEPT)
+            })
+        {
+            eprintln!(
+                "lamp-voice second: request {}: its parked look was let go: no look turn came for it (LAMP_LOOK_OUTLASTS_WORDLESS)",
+                ask.request
+            );
+            self.let_go_parked_note();
+            if let Ok(mut thread) = crate::thread::THREAD.lock() {
+                thread.look_let_go(ask.request);
+            }
+        }
+    }
+
+    /// The note for a parked look's picture, let go with it.
+    fn let_go_parked_note(&self) {
+        if let Ok(mut note) = self.shared.look_note.lock() {
+            note.take();
+        }
+    }
+
     /// The route's own look asked in a spoken turn, taken for `session`'s
     /// look turn `request` (`look`): what the model wrote with it, and the
     /// asker's scope as it was asked, carried in the ask itself (the look
@@ -6399,7 +6470,8 @@ impl Engine {
             .look_asked
             .lock()
             .ok()
-            .and_then(|mut asked| asked.take())?;
+            .and_then(|mut asked| asked.take())
+            .or_else(|| self.take_parked_look(request))?;
         if ask.session != session {
             if let Ok(mut thread) = crate::thread::THREAD.lock() {
                 thread.look_let_go(ask.request);
@@ -7551,6 +7623,20 @@ impl Engine {
     pub fn keeping_looks_with_their_ask(mut self, on: bool) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.look_kept = on;
+        }
+        self
+    }
+
+    /// `LAMP_LOOK_OUTLASTS_WORDLESS=on`
+    /// ([`crate::sight::LOOK_OUTLASTS_WORDLESS_ENVIRONMENT`]): a look the
+    /// route's own call asked, not yet begun when another turn begins, is
+    /// parked instead of let go, so the coordinator may still send its turn
+    /// once that line ends with nothing played. Let go after
+    /// [`PARKED_ASK_KEPT`], or as any look is (a stop, a privacy close, a
+    /// mute). Before any turn only.
+    pub fn parking_looks_for_wordless_lines(mut self, on: bool) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.look_outlasts = on;
         }
         self
     }
@@ -10160,16 +10246,40 @@ impl Engine {
             *begun = Some((request, session));
         }
         // So is a look asked by the route's own call: any other turn lets
-        // it go, and its asking exchange is kept as it stands.
+        // it go, and its asking exchange is kept as it stands. With
+        // LAMP_LOOK_OUTLASTS_WORDLESS it is parked instead, and one parked
+        // too long ago is let go now.
+        self.let_go_stale_parked_look();
         if let Ok(mut asked) = self.shared.look_asked.lock()
             && let Some(ask) = asked.take()
-            && let Ok(mut thread) = crate::thread::THREAD.lock()
         {
-            thread.look_let_go(ask.request);
+            if self.shared.look_outlasts
+                && let Ok(mut parked) = self.shared.look_parked.lock()
+            {
+                eprintln!(
+                    "lamp-voice second: request {request} began before request {}'s look: the look is parked, not let go (LAMP_LOOK_OUTLASTS_WORDLESS)",
+                    ask.request
+                );
+                if let Some((older, _)) = parked.replace((ask, Instant::now()))
+                    && let Ok(mut thread) = crate::thread::THREAD.lock()
+                {
+                    thread.look_let_go(older.request);
+                }
+            } else if let Ok(mut thread) = crate::thread::THREAD.lock() {
+                thread.look_let_go(ask.request);
+            }
         }
         // A skill's note for its picture is for the look turn alone, which
-        // takes it before it begins: any other turn lets it go.
-        if let Ok(mut note) = self.shared.look_note.lock()
+        // takes it before it begins: any other turn lets it go, but one
+        // whose look is parked (LAMP_LOOK_OUTLASTS_WORDLESS) keeps it with
+        // the look, let go with it.
+        let parked = self
+            .shared
+            .look_parked
+            .lock()
+            .is_ok_and(|parked| parked.is_some());
+        if !parked
+            && let Ok(mut note) = self.shared.look_note.lock()
             && let Some((of, _)) = note.take()
         {
             eprintln!(
@@ -13285,9 +13395,12 @@ async fn spoken(
         // a turn or a tap (the local leader, 4 Nov: else it started a fresh
         // 45 s of conversation).
         // Its own exchange is covered however late the line is written.
-        // A look asked and not begun goes with it (#8019).
+        // A look asked and not begun goes with it (#8019), a parked one too.
         if let Ok(mut asked) = shared.look_asked.lock() {
             asked.take();
+        }
+        if let Ok(mut parked) = shared.look_parked.lock() {
+            parked.take();
         }
         crate::thread::close_now(Some(request));
         // An ask with the lamp's agent is stopped too: its answer is never

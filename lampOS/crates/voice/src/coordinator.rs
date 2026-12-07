@@ -6624,6 +6624,8 @@ thread_local! {
     static TEST_HOLDING_ANSWER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's `LAMP_SECOND_LOOK_NOTE=on`, as `TEST_HOLDING_ANSWER`.
     static TEST_LOOK_NOTE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// A loop test's `LAMP_LOOK_OUTLASTS_WORDLESS=on`, as `TEST_LOOK_NOTE`.
+    static TEST_LOOK_OUTLASTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's `LAMP_SECOND_LOOK_WALK=on`, as `TEST_LOOK_NOTE`.
     static TEST_LOOK_WALK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's skills, in place of lamp-skills' socket, for the
@@ -7925,6 +7927,9 @@ fn conversation_with_gate_inner(
     // was answering when it was made: the look's turn goes to that session
     // on that route, or the look is dropped.
     let mut look_held: Option<(u64, u64, bool)> = None;
+    // A look parked by a newer line that began before it went
+    // (`LAMP_LOOK_OUTLASTS_WORDLESS`, [`ParkedLook`]).
+    let mut look_parked: Option<ParkedLook> = None;
     // The last turn whose model called a linked service (the second route's
     // `ServiceCalled`; lamp-9adf, 4 Nov 21:45): its "Let me look." was a
     // look-up, so its words ask the eyes for nothing.
@@ -8127,6 +8132,9 @@ fn conversation_with_gate_inner(
         == Some("on");
     #[cfg(test)]
     let look_note_on = look_note_on || TEST_LOOK_NOTE.with(std::cell::Cell::get);
+    let look_outlasts = crate::sight::look_outlasts_wordless_on();
+    #[cfg(test)]
+    let look_outlasts = look_outlasts || TEST_LOOK_OUTLASTS.with(std::cell::Cell::get);
     // And, left again after it, walked on by the lamp to the next place
     // (`LAMP_SECOND_LOOK_WALK=on`), calling the search's skill itself.
     let look_walk_on = std::env::var(crate::second_provider::LOOK_WALK_ENVIRONMENT)
@@ -9374,6 +9382,7 @@ fn conversation_with_gate_inner(
                 }
                 submission_draining = admission.draining();
                 look_wanted = None;
+                look_parked = None;
                 answer_opening = None;
                 second_look = crate::second_look::SecondLook::default()
                     .with_the_note(crate::called::on())
@@ -13923,6 +13932,38 @@ fn conversation_with_gate_inner(
             last_turn_us = clock;
         }
         last_turn_us = last_turn_us.max(last_speech_us);
+        // A parked look goes on once the lines that parked it ended with
+        // nothing played, and is dropped if one of them played an answer or
+        // they outlast [`crate::sight::PARKED_LOOK_WAITS`].
+        if let Some(parked) = look_parked.as_mut() {
+            match parked.step(
+                reply
+                    .as_ref()
+                    .map(|current| (current.owner.turn(), current.playback.is_some())),
+                clock,
+            ) {
+                Parked::Waits => {}
+                Parked::GoesOn => {
+                    let turn = parked.turn;
+                    look_parked = None;
+                    if look_wanted.is_none() {
+                        look_wanted = Some((turn, clock));
+                        record(
+                            trace,
+                            json!({"kind":"look_resumed","turn":turn,"at_us":clock}),
+                        )?;
+                    }
+                }
+                Parked::Dropped(why) => {
+                    let turn = parked.turn;
+                    look_parked = None;
+                    record(
+                        trace,
+                        json!({"kind":"look_dropped","turn":turn,"by":"parked","why":why,"at_us":clock}),
+                    )?;
+                }
+            }
+        }
         // The look the lamp said it would take, as soon as it has finished
         // saying so. Someone speaking first takes the turn and the look is
         // dropped; so is one that could not begin within fifteen seconds of being asked for.
@@ -13972,6 +14013,16 @@ fn conversation_with_gate_inner(
                     dropped("the session that made the call has gone", trace)?;
                 }
                 Some(current) if current == turn => {}
+                // With LAMP_LOOK_OUTLASTS_WORDLESS, parked until that
+                // line's turn shows whether anyone spoke ([`ParkedLook`]).
+                Some(other) if look_outlasts => {
+                    look_wanted = None;
+                    look_parked = Some(ParkedLook::new(turn, other, clock));
+                    record(
+                        trace,
+                        json!({"kind":"look_parked","turn":turn,"by_turn":other,"by":if by_tool.is_some() {"tool"} else {"words"},"at_us":clock}),
+                    )?;
+                }
                 Some(_) => {
                     look_wanted = None;
                     dropped("another turn began first", trace)?;
@@ -14626,7 +14677,7 @@ fn conversation_with_gate_inner(
             && let Some(offer) = idle_reminder_offer(
                 reminders,
                 reply,
-                look_wanted,
+                look_wanted.or(look_parked.map(|parked| (parked.turn, parked.since_us))),
                 &mut second_look,
                 reminder_now_us,
             )
@@ -14695,7 +14746,7 @@ fn conversation_with_gate_inner(
             && let Some(offer) = idle_reminder_offer(
                 reminders,
                 reply,
-                look_wanted,
+                look_wanted.or(look_parked.map(|parked| (parked.turn, parked.since_us))),
                 &mut second_look,
                 reminder_now_us,
             )
@@ -15234,7 +15285,7 @@ fn conversation_with_gate_inner(
                         last_speech_us,
                         last_capture,
                     ),
-                    reply_owed: look_wanted.is_some(),
+                    reply_owed: look_wanted.is_some() || look_parked.is_some(),
                     reminder_waiting,
                     since_turn_us: clock.saturating_sub(last_turn_us),
                 },
@@ -15491,7 +15542,7 @@ fn conversation_with_gate_inner(
                     && !paused
                     && playback_mask.available(at_us),
                 listening_ready: snapshot.listening_ready(MonoTime::from_micros(at_us)),
-                reply_owed: look_wanted.is_some(),
+                reply_owed: look_wanted.is_some() || look_parked.is_some(),
                 last_said_us: last_spoke_us,
                 last_hum_us,
             };
@@ -15555,7 +15606,7 @@ fn conversation_with_gate_inner(
                         && !paused
                         && playback_mask.available(at_us),
                     listening_ready: snapshot.listening_ready(MonoTime::from_micros(at_us)),
-                    reply_owed: look_wanted.is_some(),
+                    reply_owed: look_wanted.is_some() || look_parked.is_some(),
                     last_said_us: last_spoke_us,
                     last_hum_us,
                 })
@@ -15618,7 +15669,7 @@ fn conversation_with_gate_inner(
                         && !paused
                         && playback_mask.available(at_us),
                     listening_ready: snapshot.listening_ready(MonoTime::from_micros(at_us)),
-                    reply_owed: look_wanted.is_some(),
+                    reply_owed: look_wanted.is_some() || look_parked.is_some(),
                     last_said_us: last_spoke_us,
                     last_hum_us: None,
                 },
@@ -15704,7 +15755,7 @@ fn conversation_with_gate_inner(
                         && !paused
                         && playback_mask.available(at_us),
                     listening_ready: snapshot.listening_ready(MonoTime::from_micros(at_us)),
-                    reply_owed: look_wanted.is_some(),
+                    reply_owed: look_wanted.is_some() || look_parked.is_some(),
                     last_said_us: last_spoke_us,
                     // The tap's 30 s is for a sound nobody asked for. This
                     // answers the person's own words each time they aren't
@@ -17992,6 +18043,60 @@ fn ask_for_still(
         json!({"kind":"look_full_asked","turn":turn,"side":side,"at_us":clock}),
     )?;
     Ok(true)
+}
+
+/// A look parked by a newer line that began before it went
+/// (`LAMP_LOOK_OUTLASTS_WORDLESS`): the look's turn, the newest turn begun
+/// since, when it was parked, and whether any of those turns played.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ParkedLook {
+    pub(crate) turn: u64,
+    by_turn: u64,
+    pub(crate) since_us: u64,
+    played: bool,
+}
+
+/// What a parked look does on a step of the loop ([`ParkedLook::step`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Parked {
+    Waits,
+    GoesOn,
+    Dropped(&'static str),
+}
+
+impl ParkedLook {
+    pub(crate) fn new(turn: u64, by_turn: u64, since_us: u64) -> Self {
+        Self {
+            turn,
+            by_turn,
+            since_us,
+            played: false,
+        }
+    }
+
+    /// One step, given the reply in hand (its turn, and whether it plays)
+    /// at `now_us`. A turn begun after the one that parked it waits as that
+    /// one did (room sound often comes in runs); one that plays drops the
+    /// look; with no reply in hand and nothing played, the look goes on.
+    pub(crate) fn step(&mut self, reply: Option<(u64, bool)>, now_us: u64) -> Parked {
+        if let Some((turn, plays)) = reply
+            && turn != self.turn
+        {
+            self.by_turn = self.by_turn.max(turn);
+            self.played |= plays;
+        }
+        if self.played {
+            return Parked::Dropped("a line begun before it was answered");
+        }
+        if now_us.saturating_sub(self.since_us) > crate::sight::PARKED_LOOK_WAITS.as_micros() as u64
+        {
+            return Parked::Dropped("the lines that parked it did not end in time");
+        }
+        match reply {
+            None => Parked::GoesOn,
+            Some(_) => Parked::Waits,
+        }
+    }
 }
 
 /// Whether a tool's look for `turn` may ask the eyes now (#941): once the

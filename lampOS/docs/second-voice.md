@@ -8249,7 +8249,17 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   reply ends, never before it, so the still holds up no answer; the
   picture goes in the look turn after it (`lamp_looks`) to this route's own
   session. A person who speaks first takes the turn and the look is
-  dropped (`look_dropped`). Only with a full look; without one the switch
+  dropped (`look_dropped`). With `LAMP_LOOK_OUTLASTS_WORDLESS=on` a line
+  begun first parks the look instead (`look_parked`, the coordinator's
+  `ParkedLook`, the route's `Shared::look_parked`). If that line, and any
+  begun after it, ends with nothing played, the look goes on
+  (`look_resumed`), its still asked again and what was asked and its note
+  kept. One that plays an answer drops it, and so do lines not over within
+  15 s (`sight::PARKED_LOOK_WAITS`). The route lets a parked ask go after
+  30 s (`PARKED_ASK_KEPT`), at a stop, a privacy close or a mute. On
+  lamp-6baf on 7 Dec, in a busy office, 13 of 36 looks said "Let me look."
+  and were then dropped by room sound that came to no words. Only with a
+  full look; without one the switch
   says so at the start and does nothing. What the skill's answer says to
   do with the picture (its `next` after "When the picture comes:",
   `lamp_skills::told`; at most 1024 bytes, none without those words) is

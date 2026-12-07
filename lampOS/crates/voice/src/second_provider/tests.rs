@@ -24446,3 +24446,82 @@ fn only_the_routes_own_look_is_told_the_head_did_not_move() {
     assert!(kept.contains("the keys"));
     assert!(!kept.contains(super::HEAD_STILL_NOTE));
 }
+
+/// `LAMP_LOOK_OUTLASTS_WORDLESS` (lamp-6baf, 7 Dec: room sound with no words
+/// began a line between "Let me look." and the look, and the look was let
+/// go). With it, a look asked by the route's own call is parked when the
+/// wordless line begins and taken by the look turn after it, with what the
+/// model wrote (`LAMP_LOOK_TOLD`); off, that line lets it go and the look
+/// turn has the note alone, as before.
+#[tokio::test]
+async fn a_look_parked_by_a_wordless_line_is_taken_by_the_look_turn_after_it() {
+    const STILL: &str = "\n\n(Your head did not move for this look: say only what is in front of you, and never say you turned or looked to a side.)";
+    let jpeg = [0xFF, 0xD8, 0xFF];
+    for parking in [true, false] {
+        let script = Arc::new(Script {
+            heard: Mutex::new(
+                [
+                    Ok("Lamp, what colour is this?".to_owned()),
+                    Ok(String::new()),
+                ]
+                .into(),
+            ),
+            chats: Mutex::new(
+                [
+                    vec![
+                        Ok(ChatEvent::ToolCalls(vec![call(
+                            "c1",
+                            LOOK_CALL,
+                            json!({"question":"what colour is this?"}),
+                        )])),
+                        Ok(ChatEvent::Done),
+                    ],
+                    vec![text("Orange."), Ok(ChatEvent::Done)],
+                ]
+                .into(),
+            ),
+            ..Script::default()
+        });
+        let mut engine = skill_looking(script.clone(), r#"{"ok":true}"#)
+            .telling_looks_what_was_said(true)
+            .parking_looks_for_wordless_lines(parking)
+            .announcing(false);
+        engine.submit(start(9201));
+        engine.submit(audio(9201, 1));
+        engine.submit(end(9201));
+        assert_eq!(look_and_words(&mut engine).await.0, Some((9201, 1, None)));
+        engine.stop_through(9201);
+        // Room sound: a line that comes to no words.
+        engine.submit(start(9202));
+        engine.submit(audio(9202, 1));
+        engine.submit(end(9202));
+        let _ = look_and_words(&mut engine).await;
+        engine.retire_through(9202);
+        engine.submit(ProviderInput::Written {
+            search: false,
+            request: 9203,
+            session: 1,
+            privacy_generation: 1,
+            text: crate::speak_up::LOOK_FULL_NOTE.into(),
+            look: true,
+            quoted: false,
+        });
+        look_and_words(&mut engine).await;
+        let asked = script.asked.lock().unwrap();
+        // Off, the wordless line let go both what was asked and the look's
+        // own note for its picture, as before.
+        let expected = if parking {
+            format!(
+                "They asked: \"what colour is this?\"\n\n{}{STILL}",
+                crate::speak_up::LOOK_FULL_NOTE
+            )
+        } else {
+            crate::speak_up::LOOK_FULL_NOTE.to_owned()
+        };
+        assert_eq!(
+            asked.last().and_then(|messages| messages.last()),
+            Some(&Message::user_seeing(expected, &jpeg)),
+            "parking {parking}"
+        );
+    }
+}

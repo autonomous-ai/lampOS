@@ -132,3 +132,40 @@ fn a_tool_s_look_is_taken_only_with_a_full_look_and_only_for_the_turn_in_hand() 
     assert_eq!(wanted.map(|(turn, _)| turn), Some(3));
     assert_eq!(trace.len(), 4);
 }
+
+/// `LAMP_LOOK_OUTLASTS_WORDLESS` (lamp-6baf, 7 Dec, the look set in a busy
+/// office: 13 of 36 looks said "Let me look." and were dropped by room sound
+/// that came to no words). A look parked by a newer line goes on once that
+/// line, and any begun after it, ends with nothing played; a line that plays
+/// drops it, and so do lines that outlast the wait.
+#[test]
+fn a_parked_look_goes_on_after_lines_that_play_nothing() {
+    let second = 1_000_000_u64;
+    // A wordless line (turn 5) over turn 4's look, then a second one: the
+    // look waits for both, and goes on once nothing is in hand.
+    let mut parked = ParkedLook::new(4, 5, 0);
+    assert_eq!(parked.step(Some((5, false)), second), Parked::Waits);
+    assert_eq!(parked.step(Some((6, false)), 2 * second), Parked::Waits);
+    assert_eq!(parked.step(None, 3 * second), Parked::GoesOn);
+    // A line that plays an answer drops it, even once it is over.
+    let mut parked = ParkedLook::new(4, 5, 0);
+    assert_eq!(
+        parked.step(Some((5, true)), second),
+        Parked::Dropped("a line begun before it was answered")
+    );
+    assert_eq!(
+        parked.step(None, 2 * second),
+        Parked::Dropped("a line begun before it was answered")
+    );
+    // Lines that outlast the wait drop it.
+    let mut parked = ParkedLook::new(4, 5, 0);
+    let late = crate::sight::PARKED_LOOK_WAITS.as_micros() as u64 + 1;
+    assert_eq!(
+        parked.step(Some((5, false)), late),
+        Parked::Dropped("the lines that parked it did not end in time")
+    );
+    // The look's own turn in hand is no other line: it waits.
+    let mut parked = ParkedLook::new(4, 5, 0);
+    assert_eq!(parked.step(Some((4, true)), second), Parked::Waits);
+    assert_eq!(parked.step(None, 2 * second), Parked::GoesOn);
+}

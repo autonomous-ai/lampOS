@@ -139,6 +139,25 @@ pub fn full_look_file() -> Option<PathBuf> {
         .filter(|path| usable(path))
 }
 
+/// `LAMP_LOOK_OUTLASTS_WORDLESS=on` (off unless set): a look the lamp said it
+/// would take is parked, not dropped, when a newer line begins before it
+/// goes. If that line's turn, and any begun after it, ends with nothing
+/// played, the look goes on, its still asked again; one that plays an
+/// answer drops it, as before. On lamp-6baf (7 Dec, the look set's run in a
+/// busy office) 13 of 36 looks said "Let me look." and were then dropped
+/// ("another turn began first") by room sound that came to no words, and
+/// nothing more was said.
+pub const LOOK_OUTLASTS_WORDLESS_ENVIRONMENT: &str = "LAMP_LOOK_OUTLASTS_WORDLESS";
+
+/// Whether [`LOOK_OUTLASTS_WORDLESS_ENVIRONMENT`] is on in this process.
+pub fn look_outlasts_wordless_on() -> bool {
+    std::env::var(LOOK_OUTLASTS_WORDLESS_ENVIRONMENT).is_ok_and(|value| value == "on")
+}
+
+/// How long a parked look waits for the lines that parked it to end
+/// (`LAMP_LOOK_OUTLASTS_WORDLESS`): as long as a look may take to begin.
+pub const PARKED_LOOK_WAITS: Duration = LOOK_BEGINS_WITHIN;
+
 /// Whether a look is a full look (`LAMP_LOOK_FULL=on`).
 pub fn look_full_on() -> bool {
     std::env::var(LOOK_FULL_ENVIRONMENT).is_ok_and(|value| value == "on")

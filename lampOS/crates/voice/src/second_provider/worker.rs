@@ -4976,6 +4976,12 @@ pub fn serve(
             );
             engine = engine.keeping_looks_with_their_ask(true);
         }
+        if crate::sight::look_outlasts_wordless_on() {
+            eprintln!(
+                "lamp-voice second: a look asked before a newer line began is parked, not let go, until that line shows whether anyone spoke (LAMP_LOOK_OUTLASTS_WORDLESS)"
+            );
+            engine = engine.parking_looks_for_wordless_lines(true);
+        }
     }
     // A skill's answer that asks for a look takes the turn's full look, as
     // on the Live route (`LAMP_SECOND_SKILL_LOOK=on`, #941): only where the
