@@ -5559,6 +5559,25 @@ pub(crate) fn corrects(name: &str, args: &Value) -> bool {
             .is_some_and(|id| id > 0 && id <= i64::MAX as u64)
 }
 
+/// Whether this `remember` correction ([`corrects`]) is refused on this
+/// line ([`crate::memory_scope::ScopeLease::corrections_need_mouth`]),
+/// but the one their yes agreed to by their face alone in view
+/// (`LAMP_ONE_FACE_FORGETS_ON_YES`). The one guard for the memory dispatch
+/// and [`run_one_face_keep`]'s re-check: a line kept for the owner away
+/// once the keep's bounded wait has ended is refused too (Tests' P2 on
+/// #9382).
+pub(crate) fn correction_refused(
+    lease: &crate::memory_scope::ScopeLease,
+    name: &str,
+    args: &Value,
+) -> bool {
+    corrects(name, args)
+        && lease.corrections_need_mouth()
+        && !(crate::second_provider::one_face_forgets_on_yes()
+            && lease.held_yes_agreed(name, args)
+            && !lease.sticky_held())
+}
+
 /// Whether a recall may ask for history (#2510 take #4): for the scope it
 /// reads, someone known's own or the room's, while the request's lease,
 /// when there is one, still holds that scope. A line narrowed from a
@@ -6624,7 +6643,8 @@ fn still_one_face(lease: &crate::memory_scope::ScopeLease, person: &str) -> bool
 
 /// [`run_scoped_for`] for a `remember` on a line `person`'s only by the
 /// one-face rule (`LAMP_PERSON_SCOPE_ONE_FACE`), re-checked right before
-/// the run: narrowed since, it is the room's ([`run_scoped`]).
+/// the run: narrowed since, it is the room's ([`run_scoped`]). A
+/// correction is refused there ([`correction_refused`]).
 pub fn run_one_face_keep(
     socket: &Path,
     call: &ToolCall,
@@ -6637,6 +6657,15 @@ pub fn run_one_face_keep(
             "lamp-voice: a one-face keep whose line was narrowed since is the room's (LAMP_PERSON_SCOPE_ONE_FACE)"
         );
         return run_scoped(socket, call, deadline, lease);
+    }
+    if correction_refused(lease, &call.name, &call.args) {
+        eprintln!(
+            "lamp-voice: a correction on a one-face or owner-away keep is not run: nothing saw the mouth say it (LAMP_PERSON_SCOPE_ONE_FACE_READS)"
+        );
+        return (
+            json!({"kept": false, "note": crate::second_provider::ONE_FACE_FORGET}),
+            true,
+        );
     }
     let result = run_scoped_for(socket, call, deadline, lease, person);
     // Kept or corrected in their memory from a line told as the room's:
