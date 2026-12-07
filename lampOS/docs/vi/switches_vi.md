@@ -63,4 +63,21 @@ số (năng lượng, công suất 150 Hz đến 1 kHz, công suất 2 kHz đế
 trên 32 ms mới nhất, giữ 3.2 s trong bộ nhớ, không gửi đi, không ghi lại, và
 xóa khi quyền riêng tư thay đổi hoặc âm của micrô bị ngắt quãng.
 
+`LAMP_NAME_QUIET` (`on` đúng chữ; mặc định tắt; chỉ có tác dụng khi
+`LAMP_NAME_WORDS=on`, nếu đặt riêng thì không làm gì và giọng nói báo một lần
+lúc khởi động): đường cho lời gọi nhỏ. Một lần nghe tên không nằm trong câu
+nào là lời gọi khi điểm cao nhất từ 0.999 trở lên, hoặc từ 0.9 trở lên và
+phép đo trên đo được với `bright_db` từ -5.0 trở lên. Ngoài ra không gì mở
+lời gọi: dưới 0.9, tối hơn -5.0 dB, hoặc không đo được thì vẫn đóng; lần nghe
+nằm trong một câu vẫn theo quy tắc chữ như cũ. Không giữ và không gửi thêm âm
+nào: chỉ dùng ba số mỗi khung 10 ms mà phép đo đã giữ. Lời gọi được báo trên
+bus (`name/quiet`), và tuyến thứ hai xử lý như lần nghe 0.9 không có câu của
+lamp-name khi chưa có quy tắc chữ: câu có chữ đầu tiên bắt đầu trong 15 s là
+câu hỏi của lời gọi đó. Tắt micrô hoặc thay đổi quyền riêng tư thì không mở
+gì. Dòng nhật ký của mỗi lần nghe ghi tầng đã mở hoặc lý do đóng, chỉ gồm số
+(`quiet=call_sure`, `call_bright`, `closed_under_the_bar`, `closed_dull`,
+`closed_not_measurable`). Số liệu (bản phát lại ngoại tuyến của người xây
+đầu tiên trên bản ghi lamp-dbda ngày 8/12, chưa phải chạy thật): 344 trên
+400 lời gọi so với 326; 24 câu không phải lời gọi bị mở so với 22.
+
 Chi tiết: [danh mục tiếng Anh](../switches.md), [second-voice.md](../second-voice.md).

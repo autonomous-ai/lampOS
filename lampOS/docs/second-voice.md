@@ -10101,3 +10101,46 @@ for the hearing's own frames it measures the newest and says `late_ms`. A
 hearing counts as in a line when a line the voice took holds any of its
 steps, from 0.3 s before the line's first sound to its end, and to 2.5 s
 after its first sound at the least.
+
+**The quiet path** (`LAMP_NAME_QUIET=on`, off unless set; only with
+`LAMP_NAME_WORDS=on`, and set without it it does nothing and says so once at
+start). Some calls are too quiet for the voice to open a line for them, and
+the words rule opens no call without a line. With this switch a hearing in
+no line is a call when:
+
+| The hearing in no line | Ruling | Journal |
+|---|---|---|
+| top score 0.999 or over | a call, whatever its sound | `quiet=call_sure` |
+| 0.9 or over, measurable, `bright_db` -5.0 or over | a call | `quiet=call_bright` |
+| 0.9 or over, measurable, duller than -5.0 dB | closed | `quiet=closed_dull` |
+| 0.9 or over, not measurable | closed | `quiet=closed_not_measurable` |
+| under 0.9 | closed | `quiet=closed_under_the_bar` |
+
+The ruling is the coordinator's, made when the hearing is over (no step for
+1 s) from the shadow measure above and nothing else: no sound is kept or
+sent for it, and what is held stays the three numbers a 10 ms frame, for
+3.2 s, in memory. It is added to that hearing's journal line:
+
+`lamp-voice: a hearing of the name in no line: score 0.93 bright_db 7.8 level_db -41.6 active 61 window_ms 2992 quiet=call_bright (path=no_line)`
+
+A call is said on the bus (`name/quiet`, a `NameHeard` with the hearing's
+top score, dated from its first step at 0.5). The second route reads it and
+treats it exactly as it treats lamp-name's own hearing at 0.9 in no line
+without the words rule (`LAMP_HEARD_CALL_TAKES_NEXT_LINE`): the first line
+with words begun within 15 s is that call's question. There are no words to
+answer before that line. The lamp's turn to the name and its light are the
+body's and Expression's reading of `name/heard`, which this switch does not
+touch. A hearing inside a line is ruled by the words rule as before. A
+privacy change or a break in the microphone's sound (a mute, a close)
+empties the numbers and the hearing in hand, so nothing opens; a stop or a
+privacy change after a call was said spends it. Unset, nothing is ruled,
+`name/quiet` is never declared, and the journal line is the shadow's own.
+
+The ruling comes 1 s after the name's last step, so the question's
+line is judged with the call in hand when it ends later than that; a
+question that began and ended sooner was judged without it. The numbers
+behind the two bars are the first builder's offline replay of lamp-dbda's
+recording of 8 Dec, not a live run: 344 of 400 played calls against 326
+with the words rule alone, 24 non-call plays opened against 22, and the
+played meeting's two hearings at 0.9 in no line, at -11.5 and -18.7 dB,
+stay closed.
