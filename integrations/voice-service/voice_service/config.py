@@ -45,12 +45,21 @@ class Behaviour:
     yield_ms: int = 70
     yield_early_ms: int = 100
     yield_early_s: float = 1.2
-    cut_in_words: int = 1
+    # barge_final_words OFF (default): the earlier rules: COMMIT at cut_in_speech_ms of speech since the yield AND
+    # cut_in_words interim words (not backchannels, not echo), or at once on a stop word; RESUME after
+    # resume_still_ms of stillness, or at the latest resume_max_ms after the speech ended. ON: the final-words
+    # rules above, with the final_* values.
+    barge_final_words: bool = False
+    cut_in_speech_ms: int = 500
+    cut_in_words: int = 2
+    resume_still_ms: int = 400
+    final_cut_in_words: int = 1
     cut_in_min_speech_ms: int = 250
     resume_max_ms: int = 1500
     # Self-echo gate (echo.py): Silero speech counts over a playing reply only above the reply's own expected echo.
     echo_gate: bool = True
-    echo_margin_db: float = 4.0
+    echo_margin_db: float = 6.0
+    final_echo_margin_db: float = 4.0
     # Pausing the reply is cheap (it resumes when no word comes): the pause counts speech above the expected echo
     # with this smaller margin, so a short quiet word still pauses it; the cut-in itself still needs a real word.
     echo_yield_margin_db: float = 0.0

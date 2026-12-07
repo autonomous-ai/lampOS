@@ -44,7 +44,28 @@ def system_message(base_prompt: str, lang, ack: dict) -> dict:
     return {"role": "system", "content": base_prompt.rstrip() + "\n\n" + rules}
 
 
-def user_message(words: str, facts) -> dict:
+# Greetings, thanks, acks and goodbyes: a line made only of these words gets no pre-searched facts.
+SMALL_TALK = {
+    "en": set("hi hello hey hiya lamp good morning afternoon evening night how are you doing thanks thank ok okay "
+              "bye goodbye see later whats what's up yeah yes yep no nope sure cool great nice alright all right "
+              "cheers hmm mm u uh um ah oh".split()),
+    "vi": set("chào xin em anh chị bạn cảm ơn nhiều ừ ờ vâng dạ ok oke tạm biệt bye nhé nha à hi hello "
+              "khỏe không".split()),
+}
+
+
+def is_small_talk(words: str, lang: str) -> bool:
+    toks = "".join(c if c.isalnum() or c in " '" else " " for c in words.lower()).split()
+    vocab = SMALL_TALK.get(lang, set()) | SMALL_TALK["en"]
+    return 0 < len(toks) <= 4 and all(t in vocab for t in toks)
+
+
+SMALL_TALK_NOTE = "(a short social line: answer it in a few words; do not bring up anything from memory)"
+
+
+def user_message(words: str, facts, small_talk: bool = False) -> dict:
+    if small_talk:
+        return {"role": "user", "content": f"{words}\n{SMALL_TALK_NOTE}"}
     if facts:
         known = "\n".join(f"- {f.text}" for f in facts)
         return {"role": "user", "content": f"(known facts about me:\n{known})\n{words}"}

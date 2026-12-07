@@ -175,6 +175,26 @@ class LoopTest(unittest.IsolatedAsyncioTestCase):
             self.assertIn("Timer set for ten minutes.", texts)
         await self.run_with(["set_timer Timer set for ten minutes."], body2)
 
+    async def test_a_timer_claim_without_the_tool_sets_the_timer(self):
+        async def body(ws, srv):
+            await ws.send_str(json.dumps({"type": "input.text", "text": "ok"}))
+            out, _ = await collect(ws)
+            calls = [m for m in out if m["type"] == "tool.call"]
+            self.assertEqual([c["name"] for c in calls], ["set_timer"])
+            texts = " ".join(m["text"] for m in out if m["type"] == "reply.text")
+            self.assertIn("Timer set", texts)
+            self.assertEqual(srv.llm.choices[-1], {"type": "function", "function": {"name": "set_timer"}})
+        await self.run_with(["Timer set for ten minutes.", [{"name": "set_timer", "arguments": {"seconds": 600}}]],
+                            body)
+
+    async def test_an_offer_is_not_a_claim(self):
+        async def body(ws, srv):
+            await ws.send_str(json.dumps({"type": "input.text", "text": "noodles take ten minutes"}))
+            out, _ = await collect(ws)
+            self.assertFalse([m for m in out if m["type"] == "tool.call"])
+            self.assertEqual(len(srv.llm.calls), 1)
+        await self.run_with(["Want me to set a ten minute timer?"], body)
+
     async def test_fire_and_forget_tool_is_acked(self):
         async def body(ws, srv):
             await ws.send_str(json.dumps({"type": "input.text", "text": "set a timer"}))
@@ -263,6 +283,93 @@ class LoopTest(unittest.IsolatedAsyncioTestCase):
                              [{"name": "done"}]], body)
 
 
+class BargeOffTest(unittest.IsolatedAsyncioTestCase):
+    """barge_final_words off (the default, the earlier rules): yield, then commit or resume."""
+    LONG = " ".join(["You asked me to set a ten minute timer, and it is running now."] * 4)
+
+    async def over_reply(self, heard: str, speech_ms: int):
+        class STT(FakeSTT):
+            text = heard
+        srv, mem = make([self.LONG, "Okay."])
+        srv.stt_cls = STT
+        ts = TestServer(srv.app())
+        await ts.start_server()
+        tone = (np.sin(np.arange(FRAME_BYTES // 2) / 3) * 8000).astype("<i2").tobytes()
+        quiet = bytes(FRAME_BYTES)
+        try:
+            async with aiohttp.ClientSession() as http, http.ws_connect(ts.make_url("/v1/voice")) as ws:
+                await ws.send_str(json.dumps(START))
+                await ws.receive(timeout=5)
+                await ws.send_str(json.dumps({"type": "input.text", "text": "set a ten minute timer"}))
+                msgs = []
+
+                async def feed():
+                    for _ in range(25):                       # the reply plays for 0.5 s
+                        await ws.send_bytes(quiet)
+                        await asyncio.sleep(0.02)
+                    for _ in range(speech_ms // 20):          # then speech-like sound over it
+                        await ws.send_bytes(tone)
+                        await asyncio.sleep(0.02)
+                    while True:
+                        await ws.send_bytes(quiet)
+                        await asyncio.sleep(0.02)
+                feeder = asyncio.create_task(feed())
+                try:
+                    end = time.monotonic() + 0.5 + speech_ms / 1000 + 2.5
+                    while time.monotonic() < end:
+                        try:
+                            m = await ws.receive(timeout=max(0.01, end - time.monotonic()))
+                        except (asyncio.TimeoutError, TimeoutError):
+                            break
+                        if m.type == aiohttp.WSMsgType.TEXT:
+                            msgs.append(json.loads(m.data))
+                finally:
+                    feeder.cancel()
+                s = next(iter(srv.sessions.values()), None) if hasattr(srv, "sessions") else None
+                return msgs, srv, s
+        finally:
+            await ts.close()
+
+    async def test_noise_with_empty_transcript_pauses_then_resumes(self):
+        msgs, srv, s = await self.over_reply("", 600)
+        types = [m["type"] for m in msgs]
+        self.assertIn("reply.pause", types)
+        self.assertIn("reply.resume", types)
+        self.assertNotIn("reply.cancel", types)
+        self.assertNotIn("turn.end", types)                    # no user turn opened
+        self.assertEqual(types.count("reply.pause"), 1)
+        self.assertLess(types.index("reply.pause"), types.index("reply.resume"))
+
+    async def test_backchannel_resumes(self):
+        msgs, _, _ = await self.over_reply("yeah okay", 700)
+        types = [m["type"] for m in msgs]
+        self.assertIn("reply.resume", types)
+        self.assertNotIn("reply.cancel", types)
+        self.assertNotIn("turn.end", types)
+
+    async def test_long_sound_resumes_at_the_cap(self):
+        msgs, _, _ = await self.over_reply("", 1400)
+        types = [m["type"] for m in msgs]
+        self.assertIn("reply.resume", types)
+        self.assertNotIn("turn.end", types)
+
+    async def test_real_cut_in_commits(self):
+        msgs, _, _ = await self.over_reply("tell me about dogs instead", 900)
+        types = [m["type"] for m in msgs]
+        self.assertIn("reply.cancel", types)
+        self.assertNotIn("reply.resume", types)
+        cancel = [m for m in msgs if m["type"] == "reply.cancel"][0]
+        self.assertEqual(cancel["barge_in"], "speech")
+        self.assertLessEqual(cancel["cut_in_ms"], 650)
+        self.assertIn("turn.end", types)
+
+    async def test_stop_word_commits_at_once(self):
+        msgs, _, _ = await self.over_reply("wait", 400)
+        cancel = [m for m in msgs if m["type"] == "reply.cancel"][0]
+        self.assertEqual(cancel["barge_in"], "stop_word")
+        self.assertLessEqual(cancel["cut_in_ms"], 200)
+
+
 class BargeTest(unittest.IsolatedAsyncioTestCase):
     """Speech over the reply: yield (pause), then commit the cut-in or resume from the played point."""
     LONG = " ".join(["You asked me to set a ten minute timer, and it is running now."] * 4)
@@ -271,6 +378,7 @@ class BargeTest(unittest.IsolatedAsyncioTestCase):
         class STT(FakeSTT):
             text = heard
         srv, mem = make([self.LONG, "Okay."])
+        srv.cfg.behaviour.barge_final_words = True
         srv.stt_cls = STT
         ts = TestServer(srv.app())
         await ts.start_server()

@@ -28,7 +28,9 @@ def envelope(pcm: bytes) -> list[float]:
 
 
 class EchoGate:
-    def __init__(self, margin_db: float = 6.0, lag_ms: int = 300, coupling0: float = 0.25, yield_margin_db: float = 0.0):
+    def __init__(self, margin_db: float = 6.0, lag_ms: int = 300, coupling0: float = 0.25, yield_margin_db: float = 0.0,
+                 peak_max: float = PEAK_MAX):
+        self.peak_max = peak_max
         self.margin = 10 ** (margin_db / 20)
         self.yield_margin = 10 ** (yield_margin_db / 20)
         self.soft = False      # the last frame: speech above the expected echo with the (lower) yield margin
@@ -51,7 +53,7 @@ class EchoGate:
             # The coupling: a peak tracker of mic/playback over playing frames, slowly decaying. Ratios above
             # PEAK_MAX are taken as the person (not echo) and do not raise it.
             ratio = level / ref
-            self.g = max(self.g * DECAY, ratio if ratio < PEAK_MAX else 0.0, G_MIN)
+            self.g = max(self.g * DECAY, ratio if ratio < self.peak_max else 0.0, G_MIN)
         self.soft = bool(voiced) and (ref <= 0 or level > self.g * ref * self.yield_margin)
         if not voiced:
             return False
@@ -64,6 +66,20 @@ class EchoGate:
 
 def _norm(text: str) -> list[str]:
     return [w for w in re.sub(r"[^\w\s'-]", " ", text.lower()).split() if w]
+
+
+def strip_echo_runs(heard: str, played: str) -> str:
+    """The earlier rule (barge_final_words off): drop every run of 2+ heard words that also appears, in order, in
+    the played text."""
+    h, p = _norm(heard), _norm(played)
+    if len(h) < 2 or len(p) < 2:
+        return " ".join(h)
+    pairs = {(p[i], p[i + 1]) for i in range(len(p) - 1)}
+    drop = [False] * len(h)
+    for i in range(len(h) - 1):
+        if (h[i], h[i + 1]) in pairs:
+            drop[i] = drop[i + 1] = True
+    return " ".join(w for w, d in zip(h, drop) if not d)
 
 
 def strip_echo_words(heard: str, played: str) -> str:

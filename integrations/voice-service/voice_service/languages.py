@@ -93,9 +93,9 @@ STOP_KEY_TERMS = {"vi": ("khoan", "thôi", "dừng", "đợi")}
 CUT_IN_STOPS = STOP_PHRASES + ("khoan", "thôi", "dừng", "đợi", "đợi đã")
 
 
-def has_stop_word(text: str) -> bool:
+def has_stop_word(text: str, vi_stops: bool = True) -> bool:
     line = " ".join(w.strip(".,!?;:…").lower() for w in text.split())
-    return any(re.search(rf"(?<!\w){re.escape(p)}(?!\w)", line) for p in CUT_IN_STOPS)
+    return any(re.search(rf"(?<!\w){re.escape(p)}(?!\w)", line) for p in (CUT_IN_STOPS if vi_stops else STOP_PHRASES))
 STOP_LINE = "Okay, I'll stop there."
 # Said only when tools ran and the model still gave no words (never silence after tools).
 NO_ANSWER_LINE = {"en": "Sorry, I couldn't find that.", "vi": "Xin lỗi, mình không tìm thấy điều đó."}

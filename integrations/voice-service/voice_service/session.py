@@ -13,6 +13,7 @@ import logging
 import time
 import uuid
 
+from . import echo as echo_mod
 from . import languages, prompt
 from .clauses import ClauseSplitter, caption, speech_text
 from .endpoint import Endpointer
@@ -78,6 +79,20 @@ def strip_tool_markup(buf: str, names=()) -> tuple[str, str, bool]:
                 keep = max(keep, n)
                 break
     return cut_tool_markup(buf[:len(buf) - keep], names), buf[len(buf) - keep:], False
+
+
+CLAIM_TIMER = re.compile(
+    r"(\b(timer|alarm)\b[^.?!]{0,20}\b(is|has been|'s)\s+(now\s+)?(set|started)\b"
+    r"|\b(i'?ve|i have|i|i'll|i will)\s+(just\s+)?(set|started)\s+(a|an|the|your)\b[^.?!]{0,30}\b(timer|alarm)\b"
+    r"|\b(timer|alarm)\s+set\b"
+    r"|đã\s+(hẹn|đặt|cài)\s+giờ|đã\s+(đặt|cài)\s+(hẹn\s+giờ|báo\s+thức)|hẹn\s+giờ[^.?!]{0,30}\b(rồi|xong)\b)",
+    re.IGNORECASE)
+
+
+def claims_timer(clause: str) -> bool:
+    """A statement that a timer is set (not a question or an offer)."""
+    c = clause.strip()
+    return bool(c) and not c.endswith("?") and bool(CLAIM_TIMER.search(c))
 
 
 class RepeatGate:
@@ -218,7 +233,8 @@ class Session:
         for h in start.get("history") or []:
             if isinstance(h, dict) and h.get("role") in ("user", "assistant") and isinstance(h.get("content"), str):
                 self.messages.append({"role": h["role"], "content": h["content"]})
-        terms = list(self.cfg.relay.key_terms) + list(languages.STOP_KEY_TERMS.get(self.lang.code, ())) \
+        vi_terms = languages.STOP_KEY_TERMS.get(self.lang.code, ()) if self.cfg.behaviour.barge_final_words else ()
+        terms = list(self.cfg.relay.key_terms) + list(vi_terms) \
             + [k for k in (start.get("key_terms") or []) if isinstance(k, str)]
         self.key_terms = list(dict.fromkeys(terms))[:50]
 
@@ -228,8 +244,10 @@ class Session:
             vad = SileroVAD(self.b.vad_model, self.b.vad_on, self.b.vad_off)
         self.ep = Endpointer(self.b.vad_energy, self.b.likely_end_ms, vad=vad, min_speech_ms=self.b.turn_min_speech_ms)
         from .echo import EchoGate
-        self.echo = EchoGate(self.b.echo_margin_db, self.b.echo_lag_ms,
-                                                    yield_margin_db=self.b.echo_yield_margin_db) if self.b.echo_gate else None
+        self.echo = EchoGate(
+            self.b.final_echo_margin_db if self.b.barge_final_words else self.b.echo_margin_db, self.b.echo_lag_ms,
+            yield_margin_db=self.b.echo_yield_margin_db if self.b.barge_final_words else self.b.echo_margin_db,
+            peak_max=echo_mod.PEAK_MAX if self.b.barge_final_words else 0.5) if self.b.echo_gate else None
         if self.echo is not None:
             self.ep.gate = self._echo_gate
         self.verdict = None             # Smart Turn's p for this pause (None: not asked, late or pending)
@@ -401,6 +419,10 @@ class Session:
         for ev in self.ep.feed(frame, t):
             if ev.kind == "speech_start":
                 self.last_activity = t
+                cur0 = self.current
+                if getattr(self, "stale_text", False) and not (cur0 and not cur0.cancelled and self._reply_audible(cur0)):
+                    self.stt.tr.reset()
+                    self.stale_text = False
                 self.turn_id += 1
                 self.candidate_ok = False
                 self.finalize_sent_t = None
@@ -420,7 +442,7 @@ class Session:
             elif ev.kind == "likely_end":
                 await self._finalize()   # Deepgram's final text is ready ~300 ms later; harmless if speech resumes
                 self.spawn(self.judge(self.gen, ev.t))
-        if self.ep.last_voiced or getattr(self.ep, "raw_voiced", False):
+        if self.ep.last_voiced or (self.b.barge_final_words and getattr(self.ep, "raw_voiced", False)):
             self.last_voiced_t = t
         # Speech heard over the reply, tolerant of short gaps (a syllable's quiet edge under the echo gate):
         # +20 ms per speech frame, -10 ms per other frame.
@@ -435,10 +457,14 @@ class Session:
         if cur and not cur.cancelled:
             if cur.paused_at is None and self._reply_audible(cur):
                 early = cur.t_first_sent is not None and t - cur.t_first_sent - cur.paused_s < self.b.yield_early_s
-                if self.over_speech_ms >= (self.b.yield_early_ms if early else self.b.yield_ms):
+                heard_ms = self.over_speech_ms if self.b.barge_final_words else self.ep.voiced_run_ms
+                if heard_ms >= (self.b.yield_early_ms if early else self.b.yield_ms):
                     await self.yield_reply(cur, t)
             elif cur.paused_at is not None:
-                await self._while_paused(cur, t)
+                if self.b.barge_final_words:
+                    await self._while_paused(cur, t)
+                else:
+                    await self._while_paused_v1(cur, t)
         if getattr(self, "cut_in_turn_t", None) is not None:
             await self._short_cut_in_turn(t)
         # While yielded, the speech is not a turn of its own unless it commits as a cut-in.
@@ -693,6 +719,40 @@ class Session:
         if getattr(r, "exchange", None) is not None:
             self.srv.threads.set_lamp(r.exchange, text)
 
+    async def _while_paused_v1(self, r: Reply, t: float):
+        """barge_final_words off: commit at cut_in_speech_ms of speech AND cut_in_words interim words, or a stop
+        word; otherwise resume after resume_still_ms of quiet (see Behaviour)."""
+        from .echo import strip_echo_runs
+        if self.ep.last_voiced:
+            r.yield_voiced_ms += FRAME_MS
+        heard = self.stt.tr.text
+        text = strip_echo_runs(heard, self._played_text(r))
+        if len(text.split()) < len(heard.split()):
+            self.counters["echo_words_dropped"] = self.counters.get("echo_words_dropped", 0) + 1
+        words = languages.cut_in_words(self.lang.code, text)
+        if r.yield_voiced_ms >= self.b.cut_in_speech_ms and "speech_ok_ms" not in r.info:
+            r.info["speech_ok_ms"] = round((t - r.paused_at) * 1000)
+        if words >= self.b.cut_in_words and "words_ok_ms" not in r.info:
+            r.info["words_ok_ms"] = round((t - r.paused_at) * 1000)
+        if languages.has_stop_word(text, vi_stops=False):
+            await self.barge_in(r, "stop_word", t)
+        elif r.yield_voiced_ms >= self.b.cut_in_speech_ms and words >= self.b.cut_in_words:
+            await self.barge_in(r, "speech", t)
+        elif self._resume_due(r, t):
+            k = "resume_long" if r.yield_voiced_ms >= self.b.cut_in_speech_ms else "resume_short"
+            self.counters[k] = self.counters.get(k, 0) + 1
+            r.info.pop("speech_ok_ms", None)
+            r.info.pop("words_ok_ms", None)
+            await self.resume_reply(r, t)
+
+    def _resume_due(self, r: Reply, t: float) -> bool:
+        """Never while the person is still talking. A short burst resumes after resume_still_ms of quiet; speech
+        long enough for a cut-in waits for its STT words up to resume_max_ms after it ended."""
+        quiet_ms = (t - self.last_voiced_t) * 1000
+        if self.ep.last_voiced or quiet_ms < self.b.resume_still_ms:
+            return False
+        return r.yield_voiced_ms < self.b.cut_in_speech_ms or quiet_ms >= self.b.resume_max_ms
+
     async def _while_paused(self, r: Reply, t: float):
         """Commit the cut-in on one real word (not a backchannel, not our own echo; a stop word at once). Never
         resume while the person talks: when they stop, ask the STT to finalize at once, and resume only when that
@@ -713,7 +773,7 @@ class Session:
         if languages.has_stop_word(text):                        # a stop word: at once, no floor
             return await self._cut_in(r, "stop_word", t)
         if r.yield_voiced_ms >= self.b.cut_in_min_speech_ms:   # a click or cough read as one word does not cut
-            if words >= self.b.cut_in_words:
+            if words >= self.b.final_cut_in_words:
                 return await self._cut_in(r, "speech", t)
         if talking:
             return
@@ -768,8 +828,9 @@ class Session:
         """Speech over the reply: pause its audio on the client, keep its place."""
         r.paused_at = t
         r.pause_fin_t = None
-        r.yield_voiced_ms = self.over_speech_ms
-        r.info["quiet_ms"] = self.over_speech_ms   # the speech heard before it went quiet
+        heard_ms = self.over_speech_ms if self.b.barge_final_words else self.ep.voiced_run_ms
+        r.yield_voiced_ms = heard_ms
+        r.info["quiet_ms"] = heard_ms   # the speech heard before it went quiet
         self.counters["yields"] += 1
         r.info["yields"] = r.info.get("yields", 0) + 1
         r.mark("yield")
@@ -785,9 +846,14 @@ class Session:
         await self.send("reply.resume", reply_id=r.id)
         self.gen += 1
         self.ep.reset()
-        # The finalized text was empty of real words; drop it so it does not start the next turn.
-        self.stt.tr.reset()
-        self.stt.finalized.clear()
+        if self.b.barge_final_words:
+            # The finalized text was empty of real words; drop it so it does not start the next turn.
+            self.stt.tr.reset()
+            self.stt.finalized.clear()
+        else:
+            # Words still on their way from the STT may yet make a cut-in at the next yield; the text is dropped
+            # when the next turn of its own opens.
+            self.stale_text = True
         self.candidate_ok = False
         self.verdict = None
         self.finalize_sent_t = None
@@ -834,6 +900,9 @@ class Session:
         r.info["prefetch_running"] = bool(self.prefetch_task and not self.prefetch_task.done())
         if self.prefetch_done_t is not None and r.t0:
             r.info["prefetch_done_ms"] = round((self.prefetch_done_t - r.t0) * 1000, 1)
+        if prompt.is_small_talk(r.words, self.lang.code):
+            r.info["memory"] = "small_talk"
+            return []
         if self.prefetch_facts and overlap(self.prefetch_text, r.words) >= self.b.restart_overlap:
             r.info["memory"] = "prefetched"
             return self.prefetch_facts
@@ -873,7 +942,7 @@ class Session:
                 if self.pending_notes:
                     words = "\n".join(self.pending_notes) + "\n" + words
                     self.pending_notes = []
-                user = prompt.user_message(words, facts)
+                user = prompt.user_message(words, facts, r.info.get("memory") == "small_talk")
             else:
                 user = {"role": "user", "content": r.words}
             if r.kind != "stop":
@@ -912,6 +981,19 @@ class Session:
         spoke = acted = False
         said = ""                         # text sent to TTS so far, all rounds
         split = ClauseSplitter(self.b.first_clause_words)
+        hold: list[str] = []              # clauses held back: they claim a timer the model has not set
+
+        async def emit(c: str):
+            nonlocal spoke
+            if not hold and "set_timer" in self.tool_names and "set_timer" not in (r.info.get("tools") or []) \
+                    and claims_timer(c):
+                r.info["claim_held"] = True
+            if r.info.get("claim_held") and "set_timer" not in (r.info.get("tools") or []):
+                hold.append(c)
+                return
+            r.mark("first_clause")
+            await clause_q.put(c)
+            spoke = True
         # max_rounds rounds may call tools; one more round after them must answer in words (tool_choice none,
         # the same tools in the request so the cached prefix holds), so a reply never ends silent after tools.
         for rnd in range(self.b.max_rounds + 1):
@@ -936,9 +1018,7 @@ class Session:
                     say = gate.push(say)
                     passed.append(say)
                     for c in split.push(say):
-                        r.mark("first_clause")
-                        await clause_q.put(c)
-                        spoke = True
+                        await emit(c)
                 elif kind == "tool_call":
                     r.mark("llm_first_token")
                     c = calls.setdefault(v["index"], {"id": v["id"], "name": "", "arguments": ""})
@@ -955,15 +1035,34 @@ class Session:
                 r.info["repeat_dropped_words"] = r.info.get("repeat_dropped_words", 0) + gate.dropped
             said += "".join(passed)
             for c in split.push(tail) + split.flush():
-                r.mark("first_clause")
-                await clause_q.put(c)
-                spoke = True
+                await emit(c)
             text = "".join(content).strip()
             text = "".join(passed).strip()       # what was spoken: no markup, tool names or repeats
             if final and calls:
                 r.info["final_round_tool_calls"] = len(calls)   # refused: this round must answer
                 calls = {}
+            if not calls and hold and not final:
+                # The words say a timer is set but no set_timer was called: call it now (one forced round, its
+                # arguments from the conversation), then speak the held words.
+                forced = {}
+                async for kind, v in self.srv.llm.stream(msgs, tools=self.tools, max_tokens=self.cfg.llm.max_tokens,
+                                                         temperature=self.cfg.llm.temperature,
+                                                         tool_choice={"type": "function",
+                                                                      "function": {"name": "set_timer"}}):
+                    if kind == "tool_call":
+                        c = forced.setdefault(v["index"], {"id": v["id"], "name": "", "arguments": ""})
+                        c["id"] = c["id"] or v["id"]
+                        c["name"] += v["name"]
+                        c["arguments"] += v["arguments"]
+                calls = {i: c for i, c in forced.items() if c["name"] == "set_timer"}
+                r.info["claim_forced_tool"] = bool(calls)
+                text = None if calls else text
             if not calls:
+                for c in hold:
+                    r.mark("first_clause")
+                    await clause_q.put(c)
+                    spoke = True
+                hold.clear()
                 if not spoke and (acted or leaked):
                     # Tools ran but no words came: one fixed line, never silence.
                     text = languages.NO_ANSWER_LINE.get(self.lang.code, languages.NO_ANSWER_LINE["en"])
@@ -992,6 +1091,17 @@ class Session:
                 tm = {"role": "tool", "tool_call_id": c["id"], "content": json.dumps(res, ensure_ascii=False)}
                 msgs.append(tm)
                 r.history_msgs.append(tm)
+            if hold and "set_timer" in [c["name"] for c in ordered]:
+                r.info.setdefault("tools", []).append("set_timer")
+                for c in hold:                     # the timer is set now: say what was held
+                    r.mark("first_clause")
+                    await clause_q.put(c)
+                    spoke = True
+                said_text = " ".join(hold)
+                hold.clear()
+                r.history_msgs.append({"role": "assistant", "content": said_text})
+                acted = True
+                return spoke, acted
             for img in images:
                 # Tool messages do not carry images on every server: one user message with an image_url part.
                 um = {"role": "user", "content": [{"type": "text", "text": "(the camera frame you asked for)"},
