@@ -8034,9 +8034,11 @@ the same code for both writers.
   `(a trigger on clock/local, a script that says its internet: line, no
   grants)`. An answer held as no watch is journaled by its shape too
   (`… answer is no watch on the web (a trigger starts it: …)`); one with no
-  skill files by its first 160 characters, newlines escaped (`(no skill
-  files, its answer begins "…")`), the model's answer alone, never the
-  person's line (row M try m4 said only "no skill files"). Such a clock watch is
+  skill files by its class and length alone (`(no skill files: prose, 212
+  chars)`; empty, a `cannot:`, `needs:`, `asks:`, `internet:` or `name:`
+  line, a fenced block that is no skill's, or prose), never a word of it,
+  as a model's prose often repeats the person's (RL's P2 on #9692; row M
+  try m4 said only "no skill files"). Such a clock watch is
   said "Every 90 minutes, …"; it is said
   (and kept) only with the same switch, `LAMP_MAKE_NO_CANNOT`
   (`made_skill::watch_here` is `make_no_cannot::watch_taught`; on the

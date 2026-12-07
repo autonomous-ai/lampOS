@@ -615,14 +615,17 @@ fn imports_a_fetcher(statement: &str) -> bool {
 /// as DeepSeek's own, no watch, with no line saying which shape slipped by):
 /// whether a trigger starts it, one on a topic the lamp lacks, `net` among
 /// its grants, and a script that fetches. An answer with no skill files is
-/// journaled by its first [`ANSWER_HEAD_CHARS`] characters, its newlines
-/// escaped (#8079, Finn 7 Dec 12:42, row M try m4: "DeepSeek's answer is no
-/// watch on the web (no skill files)" said nothing of what it answered
-/// instead); the model's answer alone, never the person's own line.
+/// journaled by its class and length alone ([`answer_class`]; #8079, Finn
+/// 7 Dec 12:42, row M try m4: "DeepSeek's answer is no watch on the web (no
+/// skill files)" said nothing of what it answered instead), never a word of
+/// it: a model's prose often repeats the person's own (RL's P2 on #9692).
 fn not_a_web_watch(answer: &str) -> String {
     let Ok(files) = made_skill::files(answer) else {
-        let head: String = answer.chars().take(ANSWER_HEAD_CHARS).collect();
-        return format!("no skill files, its answer begins {head:?}");
+        return format!(
+            "no skill files: {}, {} chars",
+            answer_class(answer),
+            answer.chars().count()
+        );
     };
     let Ok(table) = files.toml.parse::<toml::Table>() else {
         return "a skill.toml that doesn't parse".to_owned();
@@ -691,9 +694,30 @@ fn agent_hands_back(answer: &str) -> bool {
     on_clock && no_grants && task && prints_only
 }
 
-/// How much of a model's answer with no skill files [`not_a_web_watch`]
-/// journals.
-const ANSWER_HEAD_CHARS: usize = 160;
+/// What a model's answer with no skill files is, by its first line's head
+/// alone, for the journal ([`not_a_web_watch`]): empty, one of the brief's
+/// lines (`cannot:`, `needs:`, `asks:`, `internet:`, `name:` with no block),
+/// a fenced block that isn't a skill's, or prose. No word of it is kept.
+fn answer_class(answer: &str) -> &'static str {
+    let first = answer.lines().map(str::trim).find(|line| !line.is_empty());
+    let Some(first) = first else {
+        return "empty";
+    };
+    let head = first.to_ascii_lowercase();
+    for (line, class) in [
+        ("cannot:", "a cannot: line"),
+        ("needs:", "a needs: line"),
+        ("asks:", "an asks: line"),
+        ("internet:", "an internet: line"),
+        ("name:", "a name: line with no skill block"),
+        ("```", "a fenced block that is no skill's"),
+    ] {
+        if head.starts_with(line) {
+            return class;
+        }
+    }
+    "prose"
+}
 
 /// Whether `who`'s `answer` (DeepSeek's or the agent's), its first or a
 /// repair's, is a watch on the web ([`web_watch`]), journaled by its shape
@@ -18262,22 +18286,41 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             "a trigger starts it: true, a trigger on a topic the lamp lacks: false, net granted: \
              false, a script that fetches: false, scripts: 1"
         );
+        // No skill files: its class and length alone, never a word of it
+        // (RL's P2 on #9692: a model's prose repeats the person's words).
+        let prose = "Sure, I'll tell you when Polkadot drops under two dollars.";
+        let said = not_a_web_watch(prose);
         assert_eq!(
-            not_a_web_watch("no files here\nat all"),
-            "no skill files, its answer begins \"no files here\\nat all\""
+            said,
+            format!("no skill files: prose, {} chars", prose.chars().count())
         );
-        // A long answer's head alone, cut at a character, never in one.
-        let long = format!(
-            "{}é tail never journaled",
-            "x".repeat(ANSWER_HEAD_CHARS - 1)
-        );
-        assert_eq!(
-            not_a_web_watch(&long),
-            format!(
-                "no skill files, its answer begins \"{}é\"",
-                "x".repeat(ANSWER_HEAD_CHARS - 1)
-            )
-        );
+        assert!(!said.contains("Polkadot"), "{said}");
+        for (answer, class) in [
+            ("", "empty"),
+            ("\n  \n", "empty"),
+            ("cannot: watch a price", "a cannot: line"),
+            ("Needs: a phone", "a needs: line"),
+            ("asks: tell me the time", "an asks: line"),
+            ("internet: the Polkadot price", "an internet: line"),
+            (
+                "name: dot-watch\ngrants: net",
+                "a name: line with no skill block",
+            ),
+            (
+                "```python\nprint(1)\n```",
+                "a fenced block that is no skill's",
+            ),
+        ] {
+            let said = not_a_web_watch(answer);
+            assert!(
+                said.starts_with(&format!("no skill files: {class}, ")),
+                "{answer:?}: {said}"
+            );
+            assert!(
+                !said.contains("Polkadot") && !said.contains("phone"),
+                "{said}"
+            );
+        }
         lamp_c0a4_here(None);
     }
 
