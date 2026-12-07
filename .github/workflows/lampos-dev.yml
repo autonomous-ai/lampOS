@@ -124,7 +124,7 @@ jobs:
       - name: Conformance verdict negative controls
         run: |
           cd "$RUNNER_TEMP"
-          python -I -m pytest -q -p no:cacheprovider "$KIT_ROOT/dev/tests/test_conformance.py"
+          python -I -m pytest -q -p no:cacheprovider "$KIT_ROOT/dev/tests/test_conformance.py" "$KIT_ROOT/dev/tests/test_coverage.py"
       - name: Rust toolchain for host bridge checks
         if: matrix.bridge
         run: rustup toolchain install 1.96.0 --profile minimal --component clippy --component rustfmt
