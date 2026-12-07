@@ -1,6 +1,6 @@
 # Host check · 7 December 2026
 
-`node --test lampOS/tools/reply-eval/*.test.mjs`: 23 tests pass.
+`node --test lampOS/tools/reply-eval/*.test.mjs`: 24 tests pass.
 `node --check lampOS/tools/reply-eval/form.js`: passes.
 The corpus test reproduces the request freeze, checks the author's unchanged
 bytes and confirms development/held-out separation. Other tests cover invalid
@@ -26,8 +26,10 @@ Computer-use browser access was unavailable. The PM checked the first version
 at 390×844 and 360×640: no horizontal overflow, 48 px buttons, 150 ms page load
 and 27 ms Start-to-pairs. The Save control fell below the fold. The revision
 hides the introduction, fixes choices/Save at the bottom, uses near-black text,
-44 px checkbox rows and individual rater links. Its render re-check remains
-with the PM; a person must do the timed pilot before claiming ten minutes. Synthetic test votes were discarded and are never study evidence.
+44 px checkbox rows and individual rater links. The PM confirmed those changes at both widths. A final compact revision uses
+one row of A/B/Same/Neither, moves identity disclosure below the replies, and
+shows disabled Save as a dashed outline labelled "Choose a reply first". That
+last compact revision has not been rendered by this agent; a person must do the timed pilot before claiming ten minutes. Synthetic test votes were discarded and are never study evidence.
 
 No lamp was contacted. Zero baseline replies, zero independent judgments and
 zero human panel votes were collected by this host check. The relay smoke probe
