@@ -3671,8 +3671,16 @@ mod tests {
                 assert_eq!(ids(&send(&mut store, ask("kid", stem))), [kid]);
             }
             // On: the stem, then the prefix when the stem finds nothing.
-            assert_eq!(ids(&send(&mut store, ask("kids painting", Some(true)))), [kid], "{op}");
-            assert_eq!(ids(&send(&mut store, ask("photographs", Some(true)))), [lake], "{op}");
+            assert_eq!(
+                ids(&send(&mut store, ask("kids painting", Some(true)))),
+                [kid],
+                "{op}"
+            );
+            assert_eq!(
+                ids(&send(&mut store, ask("photographs", Some(true)))),
+                [lake],
+                "{op}"
+            );
         }
         // The prefix is a fallback only: once the stem finds a line, a line
         // only the prefix would find is not given.
@@ -3696,9 +3704,13 @@ mod tests {
             serde_json::from_str(&answer(store, request.to_string().as_bytes(), NOW).line).unwrap()
         };
         let mut added = vec![];
-        for (n, heard) in ["The boat is blue", "Is the boat blue", "The boat? Blue, yes"]
-            .into_iter()
-            .enumerate()
+        for (n, heard) in [
+            "The boat is blue",
+            "Is the boat blue",
+            "The boat? Blue, yes",
+        ]
+        .into_iter()
+        .enumerate()
         {
             let line = send(
                 &mut store,
@@ -3722,7 +3734,11 @@ mod tests {
                 json!({"op":"recall","person":person,"day":"2026-10-13","limit":8,"stem":true,"not_ids":now}),
             );
             assert!(
-                day["entries"].as_array().unwrap().iter().all(|entry| entry["id"] == older),
+                day["entries"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|entry| entry["id"] == older),
                 "{day}"
             );
         }
