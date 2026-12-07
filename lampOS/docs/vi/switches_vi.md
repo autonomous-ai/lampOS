@@ -55,6 +55,18 @@ mỗi ngưỡng là điểm từ 0.05 đến 1 hoặc `off`; mặc định
 định: trên bản ghi của chính lamp-dbda ngày 8/12, cả 4 lời gọi mở nhầm trong
 cuộc họp đều đến từ hai đường này.
 
+Có thể thêm ngưỡng thứ bảy, `near` (mặc định tắt; sáu ngưỡng vẫn có nghĩa
+như cũ): trong một câu giọng nói đã cắt, lần nghe tên đạt ngưỡng này là lời
+gọi khi lần đọc thứ hai của đoạn chứa tên mở đầu gần giống lời gọi: ghép chữ
+cái của hai từ đầu sau các từ đệm, tối đa 12 chữ, cách `heylamp`, `hilamp`
+hoặc `hellolamp` không quá 2 lần sửa chữ. Không áp dụng khi lần đọc đó đã là
+lời gọi viết đúng hoặc "OK Lamp"; "OK Lamp" ở câu hay ở đoạn vẫn từ chối.
+Không bao giờ xét trên chữ của chính câu, và cần ngưỡng `segment` bật. Nhật
+ký ghi `path=segment_near`, không ghi chữ nào. Số liệu (bản phát lại ngoại
+tuyến của người xây đầu tiên, lamp-dbda ngày 8/12, ở 0.9): thêm 4 lời gọi
+trên 400, không mở thêm câu nào không phải lời gọi, không gì trong 0.99 giờ
+cuộc họp.
+
 Kèm theo một phép đo thử, không mở lời gọi nào: với mỗi lần nghe tên từ 0.5
 trở lên mà không nằm trong câu nào giọng nói đã cắt, nhật ký có một dòng chỉ
 gồm số, cho biết âm đó "sáng" đến đâu (`bright_db`, `level_db`, `active`,
