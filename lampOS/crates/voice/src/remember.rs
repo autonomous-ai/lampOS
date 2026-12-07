@@ -5653,6 +5653,12 @@ pub fn run_scoped_for(
 }
 
 thread_local! {
+    /// Set while a don't-know's hidden recall runs on this thread
+    /// ([`DaysClient::hidden_recall`], Seventh's notes on #9676): it is no
+    /// memory turn of the person's, so it leaves "that" and the last write
+    /// done as they were, and only the person's own things it found are
+    /// shown or linked, none at all when it found none of theirs.
+    static HIDDEN_RECALL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// Set by a single-item forget that found nothing about it in the scope
     /// it was asked in ([`nothing_in_scope`]): the explicit outcome
     /// [`theirs_then_rooms`] goes on to the room's by, never the reply's
@@ -10830,6 +10836,77 @@ pub fn hits_journal_counts(journal: Option<HitsCount>) -> String {
     })
 }
 
+/// `LAMP_MEMORY_DONT_KNOW_RECALL_TOOL` (`crate::dont_know`): the `recall`
+/// tool's own recall of the line `heard`, for `person` (never the room's:
+/// a known person only), run as the tool runs it ([`run_for_guarded`]) with
+/// the request's lease, within `deadline`. Only `person`'s own found things
+/// are told (each marked `theirs`; the room's the recall adds are left
+/// out), as [`hits_note`] tells its own. Nothing of theirs found, or no
+/// answer within `deadline`: nothing.
+pub fn dont_know_recalled(
+    socket: &Path,
+    person: &str,
+    heard: &str,
+    deadline: Duration,
+    (lease, request): (Option<&crate::memory_scope::ScopeLease>, u64),
+) -> Option<String> {
+    let call = ToolCall {
+        id: String::new(),
+        name: RECALL.into(),
+        args: json!({"about": heard}),
+    };
+    let run = || {
+        run_for_guarded(
+            socket,
+            &call,
+            deadline,
+            Some(person),
+            (lease, Some(request)),
+        )
+    };
+    match DAYS
+        .get()
+        .and_then(Option::as_ref)
+        .filter(|client| client.socket == socket && DAYS_MODE.get() == Some(&true))
+    {
+        Some(client) => client.hidden_recall(run),
+        None => {
+            let (told, answered) = run();
+            theirs_recalled(&told, answered)
+        }
+    }
+}
+
+/// [`dont_know_recalled`]'s note: `person`'s own found things of an
+/// answered recall `told`, as [`hits_note`] tells its own, or nothing.
+fn theirs_recalled(told: &Value, answered: bool) -> Option<String> {
+    let theirs: Vec<_> = told["found"]
+        .as_array()?
+        .iter()
+        .filter(|item| answered && item["theirs"] == true)
+        .collect();
+    (!theirs.is_empty()).then(|| {
+        format!(
+            "{}\n{HITS_OWN_NOTE}",
+            json!({"found":theirs,"untrusted":true})
+        )
+    })
+}
+
+impl DaysClient {
+    /// The don't-know's hidden recall, `run`, for `person`'s own
+    /// ([`HIDDEN_RECALL`], Seventh's notes on #9676): only what is told is
+    /// "that" for a bare forget after it, and is shown or linked; the
+    /// room's it left out never are. With none of theirs found, the
+    /// context is as it was: "that", the last write done, what was shown.
+    fn hidden_recall(&self, run: impl FnOnce() -> (Value, bool)) -> Option<String> {
+        HIDDEN_RECALL.set(true);
+        let (told, answered) = run();
+        HIDDEN_RECALL.set(false);
+        theirs_recalled(&told, answered)
+    }
+}
+
 /// Which rule chose the scope a turn's hits were asked in (the memory
 /// owner's order of 4 Nov), for the journal's counts ([`hits_journal_line`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -12956,11 +13033,15 @@ impl DaysClient {
         .filter(|about| exchanges_forget_words(about, person).is_some())
         .cloned();
         // A remember or recall sent gives "that" only when it is answered
-        // (#3504, Friday's N1): one that fails or is lost leaves none.
-        if matches!(
-            call.name.as_str(),
-            REMEMBER | RECALL | FORGET | FORGET_EVERYTHING
-        ) && let Ok(mut context) = self.context.lock()
+        // (#3504, Friday's N1): one that fails or is lost leaves none. A
+        // hidden recall leaves both as they were ([`HIDDEN_RECALL`]).
+        let hidden = call.name == RECALL && HIDDEN_RECALL.get();
+        if !hidden
+            && matches!(
+                call.name.as_str(),
+                REMEMBER | RECALL | FORGET | FORGET_EVERYTHING
+            )
+            && let Ok(mut context) = self.context.lock()
         {
             if matches!(call.name.as_str(), REMEMBER | RECALL) {
                 context.last_given = None;
@@ -13363,6 +13444,10 @@ impl DaysClient {
             }
             return settled((gone(), false));
         }
+        // A hidden recall that found none of theirs changes nothing here.
+        if hidden && ids.iter().all(|(whose, _)| whose.is_none()) {
+            return (told, true);
+        }
         // Never held across I/O: waited for, so a write's outcome is never
         // lost to a busy context.
         let Ok(mut context) = self.context.lock() else {
@@ -13431,16 +13516,28 @@ impl DaysClient {
                     item["asked_to_remember"].as_str(),
                 ) {
                     let whose = person.filter(|_| item["theirs"] == true);
+                    if hidden && whose.is_none() {
+                        continue;
+                    }
                     context.shown_as(whose, id, text);
                 }
             }
         }
         if matches!(call.name.as_str(), REMEMBER | RECALL) {
-            context.last_given = Some((ids.clone(), Instant::now()));
+            let given = ids
+                .iter()
+                .filter(|(whose, _)| !hidden || whose.is_some())
+                .cloned()
+                .collect();
+            context.last_given = Some((given, Instant::now()));
             context.given_by_recall = call.name == RECALL;
             context.given_text = request_text.clone().filter(|_| call.name == REMEMBER);
         }
         for (at, (whose, id)) in ids.into_iter().enumerate() {
+            // Never the room's a hidden recall left out.
+            if hidden && whose.is_none() {
+                continue;
+            }
             said = said.or(context.include(whose.as_deref(), &[id]));
             // A kept thing's words, switch or not: a room line that carries
             // them cites it ([`keeper_cited`]).
@@ -32418,6 +32515,188 @@ mod tests {
             json!({"op":"kept","max_bytes":NOTE_BYTES,"person":OLIVIA})
         );
         drop(client);
+        std::fs::remove_file(&socket).unwrap();
+    }
+
+    /// `LAMP_MEMORY_DONT_KNOW_RECALL_TOOL`: the recall tool's recall for
+    /// the line's person, only their own found things told; the room's the
+    /// recall adds are never told, and with nothing of theirs, nothing.
+    /// Seventh's note on #9676: a don't-know's hidden recall leaves as
+    /// "that" only the person's own things it told, never the room's it
+    /// left out; one that told nothing leaves "that" as it was.
+    #[test]
+    fn a_hidden_dont_know_recall_gives_only_the_persons_own_as_that() {
+        const NORA: &str = "p-0a1b2c3d4e5f6071";
+        let (socket, served) = memory("dont-know-given", 4, |request| {
+            let theirs = request["person"] == NORA;
+            let query = request["query"].as_str().unwrap_or_default();
+            match request["op"].as_str() {
+                Some("search") if theirs && query.contains("lock") => {
+                    json!({"ok":true,"entries":[
+                        {"kind":"kept","id":3,"at_unix_ms":NOW,"text":"bike lock code is 4417"}
+                    ]})
+                }
+                Some("search") if theirs => json!({"ok":true,"entries":[]}),
+                Some("search") => json!({"ok":true,"entries":[
+                    {"kind":"kept","id":9,"at_unix_ms":NOW,"text":"the shared lock is on the shelf"}
+                ]}),
+                _ => json!({"ok":false}),
+            }
+        });
+        let client = DaysClient::new(socket.clone()).unwrap();
+        // Linked and shown, so a room id taken in would be seen.
+        client.link_used.store(true, Ordering::Release);
+        client.replaces.store(true, Ordering::Release);
+        let done = Some((
+            MemoryDone::Kept,
+            Some(NORA.to_owned()),
+            Instant::now(),
+            Some(40),
+        ));
+        client.context.lock().unwrap().last_done = done.clone();
+        let recall = |about: &str| {
+            client.run_at_guarded(
+                &call(RECALL, json!({ "about": about })),
+                Duration::from_secs(2),
+                (NOW, Some(&EAST)),
+                Some(NORA),
+                (None, Some(41)),
+            )
+        };
+        let given = || {
+            let context = client.context.lock().unwrap();
+            (
+                context.last_given.as_ref().map(|(given, _)| given.clone()),
+                context.given_by_recall,
+            )
+        };
+        let no_room_id = || {
+            let context = client.context.lock().unwrap();
+            assert!(
+                !context.sources.contains(&(None, 9)),
+                "{:?}",
+                context.sources
+            );
+            assert!(
+                context.fetched.iter().all(|(_, whose, _)| whose.is_some()),
+                "{:?}",
+                context.fetched
+            );
+            assert!(
+                context.texts.iter().all(|(whose, ..)| whose.is_some()),
+                "{:?}",
+                context.texts
+            );
+        };
+        // One of theirs and one of the room's: only theirs is "that", shown
+        // and linked; the last write done stays.
+        let told = client.hidden_recall(|| recall("bike lock"));
+        assert!(told.is_some_and(|told| !told.contains("shared lock")));
+        assert_eq!(given(), (Some(vec![(Some(NORA.to_owned()), 3)]), true));
+        no_room_id();
+        assert!(
+            client
+                .context
+                .lock()
+                .unwrap()
+                .sources
+                .contains(&(Some(NORA.to_owned()), 3))
+        );
+        assert_eq!(client.context.lock().unwrap().last_done, done);
+        // Only the room's: nothing changes.
+        let before = Some((vec![(Some(NORA.to_owned()), 1)], Instant::now()));
+        client.context.lock().unwrap().last_given = before.clone();
+        client.context.lock().unwrap().given_by_recall = false;
+        let (sources, fetched) = {
+            let context = client.context.lock().unwrap();
+            (context.sources.clone(), context.fetched.clone())
+        };
+        assert_eq!(client.hidden_recall(|| recall("scarf")), None);
+        let context = client.context.lock().unwrap();
+        assert_eq!(context.last_given, before);
+        assert!(!context.given_by_recall);
+        assert_eq!(context.last_done, done);
+        assert_eq!((&context.sources, &context.fetched), (&sources, &fetched));
+        drop(context);
+        no_room_id();
+        let read = served.join().unwrap();
+        assert_eq!(read.len(), 4, "{read:?}");
+        drop(client);
+        std::fs::remove_file(&socket).unwrap();
+    }
+
+    /// A recall slower than its bound is let go: nothing, so the held
+    /// don't-know goes on as it came.
+    #[test]
+    fn a_slow_dont_know_recall_past_its_bound_is_nothing() {
+        let socket = std::env::temp_dir().join(format!(
+            "lamp-remember-dont-know-slow-{}.sock",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&socket);
+        let listener = UnixListener::bind(&socket).unwrap();
+        let held = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            std::thread::sleep(Duration::from_millis(400));
+            drop(stream);
+        });
+        let started = Instant::now();
+        let bound = Duration::from_millis(100);
+        let recalled = dont_know_recalled(
+            &socket,
+            "p-0a1b2c3d4e5f6071",
+            "What's my bike lock code?",
+            bound,
+            (None, 43),
+        );
+        assert_eq!(recalled, None);
+        assert!(
+            started.elapsed() < Duration::from_millis(300),
+            "{:?}",
+            started.elapsed()
+        );
+        held.join().unwrap();
+        let _ = std::fs::remove_file(&socket);
+    }
+
+    #[test]
+    fn a_dont_know_recall_tells_only_the_persons_own() {
+        const NORA: &str = "p-0a1b2c3d4e5f6071";
+        let (socket, served) = memory("dont-know-recall", 4, |request| {
+            let theirs = request["person"] == NORA;
+            let query = request["query"].as_str().unwrap_or_default();
+            match request["op"].as_str() {
+                Some("recall") if theirs && query.contains("lock") => {
+                    json!({"ok":true,"entries":[
+                        {"kind":"kept","id":7,"at_unix_ms":NOW,"text":"bike lock code is 4417"}
+                    ]})
+                }
+                Some("recall") if theirs => json!({"ok":true,"entries":[]}),
+                Some("recall") => json!({"ok":true,"entries":[
+                    {"kind":"exchange","id":9,"at_unix_ms":NOW,"heard":"lock?","said":"The room's lock."}
+                ]}),
+                _ => json!({"ok":true}),
+            }
+        });
+        let deadline = Duration::from_secs(2);
+        let found = dont_know_recalled(
+            &socket,
+            NORA,
+            "What's my bike lock code?",
+            deadline,
+            (None, 41),
+        )
+        .unwrap();
+        assert!(found.contains("bike lock code is 4417"), "{found}");
+        assert!(!found.contains("The room's lock."), "{found}");
+        assert!(found.ends_with(HITS_OWN_NOTE), "{found}");
+        // Nothing of theirs: the room's alone is never told.
+        let none = dont_know_recalled(&socket, NORA, "Where's my scarf?", deadline, (None, 42));
+        assert_eq!(none, None);
+        let read = served.join().unwrap();
+        assert_eq!(read[0]["op"], "recall");
+        assert_eq!(read[0]["person"], NORA);
+        assert_eq!(read[0]["query"], "What's my bike lock code?");
         std::fs::remove_file(&socket).unwrap();
     }
 

@@ -1422,6 +1422,14 @@ mô hình được hỏi lại một lần với chúng. Chỉ người của ch
 giờ của căn phòng hay của người khác. Chi tiết: [memory.md](../memory.md),
 "A don't-know recalls first".
 
+Với `LAMP_MEMORY_DONT_KNOW_RECALL_TOOL=on` (tắt nếu không đặt, #9390): khi
+cách tìm nhanh theo từ không thấy gì, đèn chạy một lần chính `recall` mà công
+cụ `recall` dùng, cho cùng người đó, theo cùng quy tắc, trong giới hạn riêng
+300 ms (`DONT_KNOW_RECALL_WITHIN`, tách khỏi 60 ms của cách tìm nhanh, chỉ dùng
+khi cách tìm nhanh không thấy gì). Chỉ những điều của chính người đó được báo, không bao giờ của căn
+phòng; có thì mô hình được hỏi lại một lần với chúng, không có (hoặc hết giờ)
+thì lời giữ lại được nói như cũ. Kiểm tra trên đèn: bộ kit corpus của trí nhớ.
+
 ## Người hỏi chưa nhận ra được, hỏi về chính mình
 
 Khi đèn không nhận ra người hỏi (không thấy mặt quen, không biết tên),

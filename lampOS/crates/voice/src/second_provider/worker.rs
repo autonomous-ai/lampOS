@@ -4598,6 +4598,15 @@ pub fn serve(
                 crate::dont_know::ENVIRONMENT
             );
             let who = dont_know_who;
+            // A don't-know the hits found nothing for runs the `recall`
+            // tool's recall once (`LAMP_MEMORY_DONT_KNOW_RECALL_TOOL`, #9390).
+            let recall_tool = crate::dont_know::recall_tool_on();
+            if recall_tool {
+                eprintln!(
+                    "lamp-voice second: a don't-know the hits found nothing for runs the recall tool's recall for the person ({})",
+                    crate::dont_know::RECALL_TOOL_ENVIRONMENT
+                );
+            }
             engine = engine.recalling_before_a_dont_know(Arc::new(move |request, heard, lease| {
                 let started = Instant::now();
                 let person =
@@ -4625,7 +4634,30 @@ pub fn serve(
                     crate::remember::hits_journal_counts(told),
                     crate::dont_know::ENVIRONMENT
                 );
-                note.map(|(note, _)| note)
+                crate::dont_know::found_or_recalled(note.map(|(note, _)| note), recall_tool, || {
+                    // ponytail: one fixed 300 ms bound of its own, the
+                    // pooled p90 bar's; its room ask is spent then left
+                    // out. Tune the const from the corpus journals'
+                    // `within_ms` if it runs out.
+                    let within = crate::dont_know::DONT_KNOW_RECALL_WITHIN;
+                    let recall_started = Instant::now();
+                    let recalled = crate::remember::dont_know_recalled(
+                        &socket,
+                        &person,
+                        heard,
+                        within,
+                        (lease, request),
+                    );
+                    // Counts only, never the words (#2510 take 1 c).
+                    eprintln!(
+                        "lamp-voice second: request {request}: recall run for a don't-know in {} ms within_ms={} (theirs) found={} ({})",
+                        recall_started.elapsed().as_millis(),
+                        within.as_millis(),
+                        recalled.is_some(),
+                        crate::dont_know::RECALL_TOOL_ENVIRONMENT
+                    );
+                    recalled
+                })
             }));
         }
         (true, _) => eprintln!(

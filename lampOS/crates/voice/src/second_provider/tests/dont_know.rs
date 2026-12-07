@@ -37,6 +37,20 @@ fn turn_finding(
     first: &str,
     later: &[&str],
 ) -> Went {
+    let found = found.map(|kept| -> Search {
+        Arc::new(move |words: &str| {
+            kept.filter(|(word, _)| words.contains(word))
+                .map(|(_, kept)| kept.to_owned())
+        })
+    });
+    turn_searching(found, heard, first, later)
+}
+
+/// What the net searches a line's words with (`None`: the switch off).
+type Search = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
+
+/// [`turn_finding`] with any search of the line's words.
+fn turn_searching(found: Option<Search>, heard: &str, first: &str, later: &[&str]) -> Went {
     let reply = |words: &str| vec![text(words), Ok(ChatEvent::Done)];
     let script = Arc::new(Script {
         heard: Mutex::new([Ok(heard.to_owned())].into()),
@@ -50,12 +64,11 @@ fn turn_finding(
     let (mut engine, _, _) = scripted(script.clone());
     engine = engine.announcing(false);
     let searched: Arc<Mutex<Vec<String>>> = Arc::default();
-    if let Some(kept) = found {
+    if let Some(search) = found {
         let seen = searched.clone();
         engine = engine.recalling_before_a_dont_know(Arc::new(move |_, words, _| {
             seen.lock().unwrap().push(words.to_owned());
-            kept.filter(|(word, _)| words.contains(word))
-                .map(|(_, kept)| kept.to_owned())
+            search(words)
         }));
     }
     let labels = tokio::runtime::Builder::new_current_thread()
@@ -288,4 +301,56 @@ fn an_answer_from_a_kept_thing_searches_nothing() {
         );
         assert!(went.searched.is_empty(), "{answer}");
     }
+}
+
+/// `LAMP_MEMORY_DONT_KNOW_RECALL_TOOL` (#9390): the hits find nothing for
+/// the line, and the recall tool's recall for the person finds the fact:
+/// the don't-know is not said, the round is asked again with it. Recall
+/// empty: the held words go on. Off: recall is never run.
+#[test]
+fn a_dont_know_the_hits_miss_is_asked_again_with_what_recall_finds() {
+    const RECALLED: &str = "{\"found\":[{\"asked_to_remember\":\"locker 218 at the pool\"}]}";
+    let heard = "Which locker is mine at the pool?";
+    let first = "I don't have that — nothing's been kept.";
+    let recalls: Arc<Mutex<usize>> = Arc::default();
+    let with = |recall_tool: bool, recalled: Option<&'static str>| -> Search {
+        let recalls = recalls.clone();
+        Arc::new(move |_: &str| {
+            crate::dont_know::found_or_recalled(None, recall_tool, || {
+                *recalls.lock().unwrap() += 1;
+                recalled.map(str::to_owned)
+            })
+        })
+    };
+    let went = turn_searching(
+        Some(with(true, Some(RECALLED))),
+        heard,
+        first,
+        &["Locker 218."],
+    );
+    assert_eq!(went.said, said(&["Locker 218."]));
+    assert_eq!(went.asked, 2);
+    assert_eq!(
+        went.notes,
+        [format!("{}\n{RECALLED}", crate::dont_know::NOTE)]
+    );
+    assert_eq!(*recalls.lock().unwrap(), 1);
+    // Recall finds nothing: said as it came, one round.
+    let none = turn_searching(Some(with(true, None)), heard, first, &[]);
+    assert_eq!(
+        none.said
+            .iter()
+            .map(|piece| &piece[5..])
+            .collect::<String>(),
+        first
+    );
+    assert_eq!((none.asked, none.notes.len()), (1, 0));
+    assert_eq!(*recalls.lock().unwrap(), 2);
+    // Off: never run.
+    let off = turn_searching(Some(with(false, Some(RECALLED))), heard, first, &[]);
+    assert_eq!(
+        off.said.iter().map(|piece| &piece[5..]).collect::<String>(),
+        first
+    );
+    assert_eq!(*recalls.lock().unwrap(), 2);
 }
