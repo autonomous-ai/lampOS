@@ -2485,6 +2485,55 @@ mục nó dựa vào (`crates/memory/src/chapters.rs`, `nightly.rs` của voice)
 - **Tắt:** không gửi lệnh tuần hay `chapters`; không có dòng chương nào, mọi
   câu trả lời giữ nguyên từng byte. lamp-memory cũ trả lời `unknown_op`.
 
+## Tóm tắt hằng đêm (#9395, `LAMP_MEMORY_NIGHTLY_SUMMARY`, một đề xuất)
+
+Đang chờ First đồng ý; tắt nếu không đặt, và không unit nào đặt. Mỗi người
+đã biết có một bản tóm tắt ngắn "người này là ai", do luồng ban đêm viết lại
+sau khi một ngày của họ được áp dụng, từ bản tóm tắt trước và các mục ban đêm
+hiện hành của họ, không bao giờ từ một lượt trao đổi
+(`crates/memory/src/summaries.rs`, `nightly.rs` và `nightly_summary.rs` của
+voice).
+
+- **Khi nào:** `LAMP_MEMORY_NIGHTLY_SUMMARY=on` của voice, cùng với
+  `LAMP_MEMORY_NIGHTLY=on`. Một người có lượt áp dụng ngày giữ được ít nhất
+  một mục trong đêm đó thì đến lượt; khi không còn ngày nào của họ chờ, một
+  lần gọi cho bản tóm tắt của họ, trong cùng giờ, yên lặng, công tắc riêng tư
+  và ngân sách đêm (16 lần gọi, 1 MiB, 200k token), trước mọi chương tuần.
+  Tối đa một bản mỗi người mỗi đêm.
+- **Chủ sở hữu trước:** ngày của chủ sở hữu (`person::owner_ids()`) được xử
+  lý trước mọi người, rồi đến bản tóm tắt của họ. Khi bản của chủ sở hữu vẫn
+  có thể được hỏi trong đêm, lần gọi cuối của đêm là của họ. Không có chủ sở
+  hữu thì không có thứ tự và không giữ lần gọi nào.
+- **`summary_prepare`** `{"person","owner","feelings"}`: các tập, sự kiện,
+  dòng hồ sơ và việc sắp tới hiện hành (cảm xúc chỉ khi `feelings:true`),
+  dòng hồ sơ trước rồi mới nhất, tối đa 64 mục và 32 KiB kể cả bản trước;
+  `most_bytes` là 4.096 với `owner:true`, nếu không là 1.024. Không có gì là
+  `"reason":"nothing"`. Việc chỉ giữ id (`summary_jobs`), mất sau một ngày.
+- **`summary_apply`** `{"person","job","proposal"}`: `{"summary":{"text",
+  "cites"}}` được kiểm tra theo luật của chương (`chapters::check`): `shape`
+  (quá giới hạn byte của việc, dẫn rỗng, quá 32, lặp), `unknown_source`,
+  `forgotten` (một mục đã đưa, hoặc bản trước, mất từ lúc chuẩn bị),
+  `grounded`, `private_kind`. `shape` gồm cả mọi ký tự điều khiển trong
+  văn bản, kể cả xuống dòng; lời nhắc bảo viết một đoạn, không xuống dòng, và
+  nói giới hạn theo số từ nữa. Được giữ thì thay bản trước; bị bỏ thì bản
+  trước ở lại.
+- **Lưu** trong `summaries`, một dòng mỗi người, ngoài `entries`: không
+  `search`, `recall`, danh sách hay ghi chú phiên nào có nó. Nó dựa vào
+  (`rids`) mọi mục việc của nó đưa, và những dòng bản trước dựa vào mà còn
+  đó; dòng đã mất không được thừa kế, nên tập này không phình tới mọi dòng
+  từ đêm đầu. **`summary`**
+  `{"person"}` đọc nó, cho phần tóm tắt của #9389 (chưa nối).
+- **Riêng tư:** chỉ phạm vi riêng của một người đã biết; phòng chung, phạm vi
+  quy tắc và người lạ là `bad_person`. Mọi dòng mà bản tóm tắt dựa vào mất đi
+  vì một lệnh quên (quên một mục hay thứ bên dưới nó, một mục nhường chỗ) sẽ
+  xoá nó (`days::erase`); `forget_all` và `forget_person` xoá bản tóm tắt và
+  việc của người đó. Hết hạn thì không: một mục đóng vào ngày của nó hay phai
+  sau 90 ngày không dùng chỉ rời khỏi `rids`, bản tóm tắt ở lại
+  (`summaries::retire`, trong `maintain`), như chương tuần ở lại khi một
+  nguồn hết hạn.
+- **Tắt:** không gửi lệnh tóm tắt nào, thứ tự ngày như cũ, không giữ lần gọi
+  nào; mọi câu trả lời giữ nguyên từng byte.
+
 ## Đầu dò của bộ đo (#4748)
 
 Bộ đo bộ nhớ (`docs/memory-bench.md`) chạy một tháng qua chính client Days của
