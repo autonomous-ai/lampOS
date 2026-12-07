@@ -1480,7 +1480,8 @@ async fn claude_codes_messages_go_to_the_own_model_as_a_chat_does() {
 async fn claude_codes_messages_fall_back_to_the_relay_on_a_refused_own_key() {
     let own = tempfile::tempdir().unwrap();
     let (url, mut asked) = endpoint(vec![(403, r#"{"error":"bad key"}"#)]).await;
-    let (relay_base, mut relayed) = endpoint(vec![(200, WHOLE)]).await;
+    let finished = r#"{"choices":[{"message":{"content":"hi"},"finish_reason":"stop"}],"usage":{"prompt_tokens":100,"completion_tokens":5}}"#;
+    let (relay_base, mut relayed) = endpoint(vec![(200, finished)]).await;
     keep_compatible(own.path(), &url, "their-model-1", "tools");
     let address = own_forwarder(&relay_base, own.path(), None).await;
     let (status, _, answer) = ask(address, &messages_asked()).await;
@@ -1500,4 +1501,62 @@ async fn claude_codes_messages_fall_back_to_the_relay_on_a_refused_own_key() {
     );
     let sent: Value = serde_json::from_str(upstream.split("\r\n\r\n").nth(1).unwrap()).unwrap();
     assert_eq!(sent["model"], MODEL);
+}
+
+/// The token in either header is enough, whichever comes first and
+/// whatever the other holds (a stray `ANTHROPIC_API_KEY` beside it).
+#[tokio::test]
+async fn either_token_header_holding_the_token_is_enough() {
+    let address = forwarder("http://127.0.0.1:9/none").await;
+    let body = r#"{"messages":[]}"#;
+    for headers in [
+        format!("x-api-key: sk-ant-stray\r\nAuthorization: Bearer {TOKEN}\r\n"),
+        format!("Authorization: Bearer {TOKEN}\r\nx-api-key: sk-ant-stray\r\n"),
+        format!("Authorization: Bearer wrong\r\nx-api-key: {TOKEN}\r\n"),
+        format!("x-api-key: {TOKEN}\r\nAuthorization: Bearer wrong\r\n"),
+    ] {
+        let raw = format!(
+            "POST {COUNT_PATH} HTTP/1.1\r\n{headers}Content-Length: {}\r\n\r\n{body}",
+            body.len()
+        );
+        assert_eq!(ask(address, raw.as_bytes()).await.0, 200, "{headers}");
+    }
+    let raw = format!(
+        "POST {COUNT_PATH} HTTP/1.1\r\nx-api-key: wrong\r\nAuthorization: Bearer wrong\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    assert_eq!(ask(address, raw.as_bytes()).await.0, 401);
+}
+
+/// An upstream stream cut on the way reaches Claude Code as an `error`
+/// event, never as a finished turn.
+#[tokio::test]
+async fn a_messages_stream_cut_upstream_is_an_error_event() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let up = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let mut bytes = vec![0u8; 65536];
+        let _ = stream.read(&mut bytes).await.unwrap();
+        let piece = "data: {\"choices\":[{\"delta\":{\"content\":\"Hal\"}}]}\n\n";
+        let cut = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n{:x}\r\n{piece}\r\n",
+            piece.len()
+        );
+        stream.write_all(cut.as_bytes()).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        // Dropped with no closing chunk: cut.
+    });
+    let address = forwarder(&format!("http://{up}/v1/deepseek")).await;
+    let body = r#"{"model":"claude-sonnet-4-5","max_tokens":10,"stream":true,"messages":[{"role":"user","content":"hi"}]}"#;
+    let raw = format!(
+        "POST {MESSAGES_PATH} HTTP/1.1\r\nx-api-key: {TOKEN}\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    let (status, _, answer) = ask(address, raw.as_bytes()).await;
+    let answer = String::from_utf8(answer).unwrap();
+    assert_eq!(status, 200);
+    assert!(answer.contains(r#""text":"Hal""#), "{answer}");
+    assert!(answer.contains("event: error\n"), "{answer}");
+    assert!(!answer.contains("message_stop"), "{answer}");
 }

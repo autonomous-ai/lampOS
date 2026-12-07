@@ -977,6 +977,7 @@ impl Forwarder {
         }
         let path = target.split('?').next().unwrap_or_default().to_owned();
         let (mut length, mut bearer, mut chunked, mut expects) = (None, None, false, false);
+        let mut api_key: Option<String> = None;
         let mut think_fast = None;
         for line in lines {
             let Some((name, value)) = line.split_once(':') else {
@@ -998,8 +999,9 @@ impl Forwarder {
                         .or_else(|| value.strip_prefix("bearer "))
                         .map(|token| token.trim().to_owned());
                 }
-                // Claude Code's `ANTHROPIC_API_KEY` (its auth token is the bearer).
-                "x-api-key" => bearer = Some(value.to_owned()),
+                // Claude Code's `ANTHROPIC_API_KEY` (its auth token is the
+                // bearer); either one holding the token is enough.
+                "x-api-key" => api_key = Some(value.to_owned()),
                 "x-lamp-think-fast" => {
                     if value != "1" || think_fast.replace(true).is_some() {
                         return Err(Refusal::Bad);
@@ -1016,9 +1018,10 @@ impl Forwarder {
                 .ask(method, target, rest, bearer.as_deref())
                 .map(Asked::Search);
         }
-        let authorized = bearer
-            .as_deref()
-            .is_some_and(|given| same(given.as_bytes(), self.token.as_bytes()));
+        let authorized = [bearer, api_key]
+            .iter()
+            .flatten()
+            .any(|given| same(given.as_bytes(), self.token.as_bytes()));
         if !authorized {
             return Err(Refusal::Unauthorized);
         }
@@ -1367,7 +1370,8 @@ impl Translate {
     fn cut(&mut self) -> (Vec<u8>, bool) {
         match self {
             Self::Responses(translate) => (translate.fail("the model's answer was cut"), false),
-            Self::Messages { .. } => (Vec::new(), false),
+            // An error event and a closed answer: never a finished turn.
+            Self::Messages { reply, .. } => (reply.cut(), true),
         }
     }
 }
