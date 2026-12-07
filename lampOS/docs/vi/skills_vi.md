@@ -3667,8 +3667,12 @@ cả hai người viết.
   - **Theo trigger**: đèn tự viết thành một việc agent được tạo
     (`make_no_cannot::skill_text`): `grants`, topics trong `[permissions]` và
     `[trigger]` của model, `[ask]` là nudge, và một `do.task` có `run` là
-    `scripts/agent.py` của chính đèn, chỉ báo agent rằng việc đó là của nó.
-    Nó qua cùng các phép kiểm tra, lưu và đóng gói như mọi kỹ năng được tạo
+    `scripts/agent.py` của chính đèn, chỉ báo agent rằng việc đó là của nó,
+    chỉ khi tệp đó đúng từng byte là script của chính đèn
+    (`made_skill::agent_script_only`: `make_no_cannot::SCRIPT`, hoặc nội
+    dung nó có trước #8079, `SCRIPT_BEFORE_8079`, mà một task được giữ từ
+    trước đó vẫn mang; code model viết ở đường dẫn đó được nói và giữ là
+    code của model). Nó qua cùng các phép kiểm tra, lưu và đóng gói như mọi kỹ năng được tạo
     có code (cần `LAMP_MADE_SCRIPTS` và `LAMP_SKILL_TASKS`), và được đọc lại
     ngay, không bao giờ nói là đã tạo: "I can have the lamp's agent do that,
     as plant check: every day at 08:00, it hands one task to the lamp's agent:
@@ -3968,10 +3972,334 @@ cả hai người viết.
   `Uncovered::Reminder`, không bao giờ giữ thành task hằng ngày), và sau
   đánh giá đúng, mỗi lần DeepSeek sửa cũng phải qua `quick_reaction`, lần
   sửa không phải phản ứng nhanh chuyển sang dạng giữa (hai P2 của
-  Reviewer-lead trên #7764). Đèn không có agent nào (`missing` của
-  #7375): "this lamp has no agent set up to make it"; chưa biết agent (chưa
-  đọc được targets của lamp-tasks, hoặc engine không có lần chạy make):
-  không đánh giá, của DeepSeek như trước. Câu trả lời `cannot:`
+  Reviewer-lead trên #7764).
+  **Một yêu cầu theo dõi nói bằng lời thường đến được `make_skill` (#8079).**
+  Trên lamp-9adf (2/12, row-8706, 0/4) "tell me when Bitcoin drops under ninety
+  thousand", nghe đủ, được trả lời "I can't watch a price": `make_skill` có
+  được đưa ra nhưng không được gọi, vì không có gì nói với model rằng việc
+  theo dõi là một skill. Khi `LAMP_SKILL_RECURRING_TOLD` bật, `request` của
+  `make_skill` nói điều đó cạnh việc lặp lại (`skill_recurring::REQUEST_TOLD`,
+  190 byte, để tham số của sản phẩm vẫn trong 3.750): đèn hành động khi một
+  giá trị trên web vượt một mốc là một skill, không phải nhắc việc hay đọc
+  ngay. Model phán đoán theo nghĩa; không có gì khớp theo chữ của người nói,
+  nên "how much is Bitcoin now?" vẫn là một lần đọc. Khi tắt, như trước.
+  **Theo dõi dữ liệu bên ngoài là task theo đồng hồ, không bao giờ là nhắc
+  việc (#8079).** Trên lamp-9adf (20/11) "Lamp, if Bitcoin goes under
+  ninety thousand dollars, tell me right away." bị đặt trên topic
+  `price/bitcoin` mà đèn không có, rồi được trả lời `cannot:` là nhắc việc
+  và bị từ chối là bộ hẹn giờ của đèn. Quy tắc theo dõi là của chính dạng
+  giữa, có hiệu lực mỗi khi `LAMP_MAKE_NO_CANNOT` bật
+  (`make_no_cannot::watch_taught`; bật trong sản phẩm), bất kể công tắc
+  phản ứng, công tắc mà sản phẩm không đặt (lead đọc trên #8079): lần gọi
+  thêm được nói về việc theo dõi (`make_no_cannot::WATCH`, sau câu từ chối
+  nhắc việc khi phản ứng bật, sau phần grants khi không, kèm một câu trả
+  lời đầy đủ cho "if it starts raining in Hanoi, tell me"): điều chỉ
+  internet biết, không có topic nào của đèn (giá, thời tiết, một trang
+  web, một con số trên dịch vụ), chạy trên đồng hồ riêng của lamp-skills
+  mỗi khoảng, `clock/local`, `known`, `true`, `cooldown = "90m"` (không bao
+  giờ dưới 90 phút, `made_skill::LEAST_WATCH_SECS`: 16 lần chạy một ngày
+  vẫn dưới mức `task::PER_SKILL` của lamp-skills là 20 lần chạy task cho
+  mỗi skill trong 24 giờ, có mức sàn 72 phút; việc theo dõi 15 phút sẽ
+  dùng hết 20 lần trong năm giờ rồi dừng cả ngày), không `rearm`,
+  `during` hay `days`, có `net` trong grants; task duy nhất kiểm tra điều
+  kiện mỗi lần chạy và chỉ nói khi điều kiện đúng. Mô hình phán theo
+  nghĩa; đèn không giữ danh sách từ nào (các câu trả lời mẫu chỉ cấp
+  `net`: task do trigger khởi động nói qua câu told của đèn, #8651). Hai
+  lần sửa theo cấu trúc đi kèm: trigger trên topic không bộ phận nào của
+  đèn mang (`made_skill::topic_lamp_lacks`) bị từ chối với các dòng của
+  phép kiểm và `WATCH_REPAIR`, có điều kiện bằng lời để mô hình phán: nếu
+  chỉ internet mới biết được, nó chạy theo đồng hồ, việc kiểm tra nằm
+  trong task, không bao giờ `cannot:`; còn không (cảm biến hay thiết bị
+  đèn không có, "tell me when my phone battery is low", `phone/battery`)
+  thì trả lời `needs:` như trước, nên không giữ việc theo dõi theo đồng hồ
+  cho điều không lần chạy nào kiểm được, và người nghe chính dòng của phép
+  kiểm; và `cannot:` nhắc việc sau một trigger như thế của
+  chính mô hình được hỏi lại một lần như việc theo dõi (nhật ký: `the
+  model's cannot was a reminder after its trigger on what the lamp has no
+  topic for: asked again as a watch on the clock`), chỉ bị từ chối là bộ
+  hẹn giờ của đèn khi lại trả lời như vậy. `cannot:` nhắc việc không có
+  trigger như thế trước nó ("remind me at 5 pm to call the bakery") vẫn là
+  bộ hẹn giờ của đèn y như trước. **Cả hai prompt về web đều dặn chính
+  việc theo dõi (#8079, 3/12).** Trên lamp-b028 (Hermes) và lamp-9adf
+  (OpenClaw), bản 17889, "tell me when <coin> drops under <mark>" được
+  DeepSeek trả về không phải việc theo dõi trên web (không có file skill,
+  hoặc có trigger nhưng không có `net` và không lấy dữ liệu), nên lần tạo
+  rơi về skill riêng của agent. Các prompt web có nói đến giá nhưng không
+  nói đến việc theo dõi nó. Giờ `make_skill_local::net_told` dặn việc theo
+  dõi là một skill có trigger đồng hồ lặp lại, script chỉ in dòng
+  `internet:` kèm mốc (`print("internet: the Bitcoin price, under
+  90000")`), không bao giờ chỉ một dòng: dạng đó được giữ là việc theo dõi
+  trên web của DeepSeek (`web_watch`), nên dạng giữa được báo yêu cầu tự
+  chạy (`make_no_cannot::ON_ITS_OWN`), còn một dòng `internet:` thường sẽ
+  chỉ được tạo khi được hỏi (30/11, C3; P2 của Sixth trên #8706).
+  `net_code_told` dặn một skill có trigger đồng hồ, script lấy giá trị, so
+  với mốc và chỉ in một dòng khi đã vượt mốc.
+  **Việc theo dõi có task nói dòng `internet:` cũng được giữ như vậy
+  (#8079, 4/12).** Trên lamp-b028 (Hermes) ở 43d97d4047, DeepSeek trả lời
+  trên đồng hồ với dòng đó là lời của một task `[[do]]` (`task = { task =
+  "internet: the Bitcoin price, under 90000", run = "scripts/main.py" }`)
+  và một script không nói gì, và nó được giữ nguyên như đã tạo, không phải
+  việc theo dõi web. Giờ `web_watch` và `web_task_for_agent` đọc lời của
+  task như đọc script (`task_says_internet_line`), nên nó được giữ là việc
+  theo dõi.
+  **Việc theo dõi DeepSeek viết thành code
+  là dòng `internet:` của nó (lamp-c0a4, 30/11).** Trên sản phẩm, mọi công
+  tắc bật và Hermes là agent của đèn, câu trả lời đầu tiên của DeepSeek
+  cho cùng yêu cầu, dù được bảo trả lời `internet:`, là một skill đầy đủ cả
+  3/3 lần: một `[trigger]` trên `room/presence`, script của nó lấy giá và
+  nói ra bằng `lamp.say`. Bị từ chối vì code sẽ tự nói
+  (`made_skill::SPEAKS_ON_ITS_OWN`), nó được giao cho Hermes, và Hermes giữ
+  một vòng lặp theo hiện diện mỗi 10 đến 15 phút, không nói một lần (mỗi
+  lần chạy là một task Hermes khoảng 150k token prompt, lời báo được nói
+  lại mỗi lần), nên việc theo dõi ở trên không bao giờ chạy. Giờ đây, khi
+  việc theo dõi được dạy và make `internet:` bật
+  (`make_no_cannot::net_by_agent`), câu trả lời của DeepSeek là việc theo
+  dõi trên web (`make_skill_local::web_watch`: một `[trigger]` không phải
+  chạm hay nhấn, `made_skill::trigger_starts`, như `SPEAKS_ON_ITS_OWN` đọc
+  một thời điểm, một sự kiện hay một lần lặp; và có `net` trong grants,
+  một script `.py` lấy dữ liệu (`fetches_web`: riêng phần code của nó,
+  ngoài chú thích và chuỗi, dùng `urllib.request` hay `http.client`,
+  import `requests` hay gọi nó để lấy dữ liệu, `requests.get(…)`, hoặc
+  import `request` từ `urllib` hay `client` từ `http`; một URL trong chú
+  thích hay trong chuỗi, một câu nó nói, và chỉ `urllib.parse` thì không
+  lấy gì; P3 của Twelve trên #8706), hoặc một script nói ra dòng
+  `internet:` của nó (`says_internet_line`: chuỗi đầu tiên của một dòng
+  nào đó trong script chính là dòng đó, cùng phép thử mà
+  `web_task_for_agent` của #7742 dùng; lần chạy lại hàng của #8706 trên
+  lamp-c0a4, 18:37 ngày 30/11, Hermes là agent: "Check the Bitcoin price
+  this morning and turn blue if under 90000" được trả lời trên đồng hồ lúc
+  08:00 với `grants = []`, một đèn và một script chỉ có `print("internet:
+  the current Bitcoin price")`, và được giữ như đã làm, không bao giờ lấy
+  được giá)) được coi là dòng `internet:` của nó,
+  giữ lại là `NEEDS_NET_HELD`. Trên đèn Hermes, đèn không có agent, hay bất
+  kỳ đèn nào mà agent không viết make web thành code, nó sau đó được làm
+  theo tuyến internet (`net_made`), không bao giờ giao cho agent viết, nên
+  dạng giữa, đã được dạy việc theo dõi, giữ một task trên đồng hồ của đèn
+  mỗi 90 phút, nói một lần khi điều kiện còn đúng, có `net`. **Việc theo
+  dõi bị giữ lại được làm để chạy theo đồng hồ (lần chạy lại hàng của
+  #8706 trên lamp-c0a4 tại 1ada968a25, 20:03 ngày 30/11, C3, Hermes là
+  agent):** bản nháp của DeepSeek, trên đồng hồ của đèn với một script nói
+  ra dòng `internet:` của nó và một quyền mà đèn không biết, đã bị giữ
+  lại, và dạng giữa, chỉ được đưa yêu cầu, trả lời là chỉ chạy khi được
+  hỏi (`asks:`, có `net` và `speak`), được giữ như vậy: một việc theo dõi
+  không bao giờ theo dõi. Giờ đây `kept_by` đánh dấu một lần giữ lại là
+  việc theo dõi trên web của DeepSeek (`needs_net_watch`; không bao giờ là
+  một dòng `internet:` hay web task của #7742), `net_made` chuyển nó đi,
+  và `agent_task` đưa nó cho dạng giữa (`on_its_own` của
+  `make_no_cannot::made`, chỉ giữ khi việc theo dõi được dạy): mỗi brief
+  của nó mang `make_no_cannot::ON_ITS_OWN` ngay sau yêu cầu ("This request
+  runs on its own on the lamp's clock, never only when the person asks
+  for it, …: a watch or a report every while, as told, or at a time the
+  request names"). Một câu trả lời chỉ chạy khi được hỏi (một dòng
+  `asks:`, không có block) mà các quyền của nó đều được cho phép thì bị từ
+  chối một lần và được hỏi lại kèm lý do (`ASKED_ONLY`; nhật ký `the one
+  more call answered only asked for what runs on its own: asked again for
+  its trigger (#8079)`), khi vẫn còn một vòng và thời gian của lần tạo;
+  câu trả lời khi đó đi qua cách đọc và các bước kiểm tra thường lệ của
+  dạng giữa, nên một việc theo dõi theo đồng hồ được giữ như trên (nói một
+  lần khi điều kiện còn đúng chỉ khi câu trả lời đó có dòng `tell:`). Nếu
+  lại trả lời chỉ chạy khi được hỏi, hoặc không còn vòng hay thời gian để
+  hỏi lại, nó được đọc như trước: giữ là chỉ chạy khi được hỏi, được nói
+  lại là một task chỉ chạy khi người dùng yêu cầu, và khi đã giữ thì ghi
+  nhật ký `… kept only asked for, as before: it runs only when the person
+  asks for it (#8079)`. Một dòng `internet:` thường (của DeepSeek hay của
+  agent), web task của #7742, `cannot:` của mô hình và một lần tạo được
+  đánh giá không phải phản ứng nhanh đến dạng giữa mà không được bảo thêm
+  gì và không bao giờ bị hỏi lại để có trigger (`ASKED_ONLY`): được đọc
+  như trước. Trên đèn
+  OpenClaw mà agent viết make web thành code (`net_code_by`:
+  `LAMP_TASK_NET_GATEWAY` bật,
+  như trong sản phẩm), quy tắc theo dõi hiện chưa áp dụng (P3 của Twelve
+  trên #8706): tuyến của #7742 vẫn giữ nguyên, câu trả lời bị giữ lại được
+  giao cho OpenClaw viết thành code có `net`, DeepSeek không sửa thêm lần
+  nào sau đó (chỉ còn các lần sửa của chính OpenClaw) và không có việc
+  theo dõi của dạng giữa, được ghim bởi
+  `on_openclaw_writing_net_code_deepseeks_web_watch_goes_to_it_as_code_today`
+  (khi OpenClaw không làm ra gì, câu trả lời bị giữ lại của DeepSeek vẫn
+  đứng, `agent_side`, và `net_made` đưa nó tới dạng giữa, được bảo là nó
+  tự chạy);
+  việc quy tắc có nên áp dụng cả ở đó không được hỏi những người đọc
+  #8706. Câu trả lời đầu tiên của DeepSeek và mỗi lần
+  sửa của nó đều được đọc như vậy (`deepseeks_kept`; P2 của Twelve trên
+  #8706: một bản nháp bị từ chối vì thiếu trigger, được sửa thành một
+  skill trên `room/presence` có script lấy giá và nói ra, bị từ chối vì
+  code sẽ tự nói và được giao cho agent, và agent mang vòng lặp theo hiện
+  diện trở lại), trừ lần thử duy nhất của nó trong lần tạo đi thẳng tới
+  agent (yêu cầu dịch vụ đã liên kết, hoặc `LAMP_MAKE_AGENT_FIRST`), chỉ
+  được hỏi khi agent không trả lời và được đọc như trước; không bao giờ là
+  câu trả lời của chính dạng giữa, vốn là
+  việc theo dõi theo đồng hồ có `net` đi qua cùng bước kiểm tra đó, mà nếu
+  bị giữ lại thì sẽ lại bị coi là dòng `internet:` và không bao giờ được
+  giữ. Câu trả lời đầu tiên được giữ lại trước mọi vòng sửa:
+  `NEEDS_NET_HELD` không mang dòng nào của bước kiểm tra, nên 2 lần sửa mà
+  bản nháp bị từ chối được nhận trước khi giao cho agent
+  (`REPAIRS_BEFORE_AGENT`, #9052) không bao giờ chạy trên nó và không bao
+  giờ biến nó thành một vòng lặp theo hiện diện; câu trả lời của một lần
+  sửa bị giữ lại thì kết thúc các lần sửa. Cả hai đều là một lần chuyển
+  giao như dòng `internet:` của nó, không phải một lỗi. Câu trả lời của agent không bao giờ
+  được đọc như vậy; skill web chỉ do asks, một lần chạm hay một lần nhấn
+  khởi động thì không phải; khi `LAMP_MAKE_NO_CANNOT` hoặc make `internet:` tắt, make
+  giữ nguyên từng byte như trước. Nhật ký chỉ nêu hình dạng của nó: `a skill made here:
+  DeepSeek's answer is a watch on the web (a trigger on room/presence, a
+  script that fetches, grants net, speak): made as its internet: line
+  (#8079)`; bản nháp của lần chạy lại hàng là `(a trigger on clock/local,
+  a script that says its internet: line, no grants)`. Việc theo dõi theo
+  đồng hồ được nói
+  "Every 90 minutes, …"; chỉ được nói (và giữ) với cùng công tắc
+  `LAMP_MAKE_NO_CANNOT` (`made_skill::watch_here` chính là
+  `make_no_cannot::watch_taught`; trên đường chỉ có `LAMP_TASK_NET`, trigger
+  đồng hồ mỗi khoảng vẫn bị từ chối như trước), chỉ cho task của agent đèn
+  làm ở đây (`made_skill::clock_watch`), và chỉ khi có `net` trong grants
+  (`watch_said`): bản nháp DeepSeek hỏi đồng hồ đều đặn, hay task theo
+  đồng hồ không có `net` ("every 2 hours remind me to stretch", chỉ
+  `speak`), không phải việc theo dõi và được đọc y như trước: bị từ chối
+  vì không phải giờ hằng ngày, hoặc, khi `LAMP_MADE_SKILL_LOOSE` bật như
+  sản phẩm chạy, được giữ và nói bằng lời chung ("When its moment comes,
+  …", `plainly_as`), không bao giờ "Every 2 hours"
+  (`a_clock_trigger_limited_or_held_is_no_watch`: trigger có `during`,
+  `days`, `rearm`, `for`, `when`, `absent_for` hay `wait` không bao giờ
+  được nói "Every 90 minutes"). Brief mà mọi task của agent chạy
+  (`make_no_cannot::SCRIPT`, `scripts/agent.py`) giờ kết thúc "…, or, when
+  the task is only for when something holds and it doesn't now, answer
+  only a dash (-), never words", và câu đó không nói gì (lời như "No rain
+  now." sẽ bị đọc là điều kiện đúng). Task được tạo trước thay đổi này
+  giữ nội dung cũ hơn, không có câu về dấu gạch
+  (`make_no_cannot::SCRIPT_BEFORE_8079`, `SCRIPT` như lamp-voice có từ
+  #7234 tới c6e59f704a), và các lần chạy của nó vẫn nói lời của mọi lần
+  chạy như trước. Nó vẫn là script của chính đèn:
+  `made_skill::agent_script_only` nhận cả hai nội dung đúng từng byte và
+  không gì lỏng hơn, nên phép kiểm tra của manage helper (`put_on_cap`,
+  `put_on_scripts`) lại cho một gói mà voice đã giữ trước bản cập nhật
+  (để bật lên, hay để đặt lại) được cấp `net` được bật trên đường chỉ có
+  mạng (`LAMP_TASK_NET` và những gì nó cần bật, `LAMP_MAKE_NO_CANNOT` và
+  `LAMP_TASK_NET_GATEWAY` tắt), không bao giờ từ chối nó là internet cho
+  code riêng của nó (P2 của Reviewer-four trên #8706); script
+  lệch một byte so với cả hai là code của model ở đó, bị từ chối `net`
+  (`a_task_for_the_agent_kept_before_8079_still_goes_on_with_net`).
+  **Nói một lần cho tới khi điều
+  kiện thôi đúng (#8089, P2 của một người đọc trong HOLD):** lamp-skills
+  đọc câu trả lời của lần chạy là có lời, im lặng (chỉ một gạch hoặc
+  không có gì) hay lỗi (`task::ran`). Chỉ việc theo dõi được làm để nói
+  khi điều kiện đúng mới được nói một lần (must-check của người đọc thứ
+  hai trên #8089): mô hình phân biệt theo nghĩa giữa việc theo dõi ("if
+  Bitcoin goes under 90k, tell me") và báo cáo đều đặn ("every 2 hours,
+  tell me the headlines", ví dụ thứ hai trong prompt,
+  `make_no_cannot::REPORT_EXAMPLE`), và chỉ viết dòng `tell:
+  once_while_holding` cho việc theo dõi (`make_no_cannot::tells_once`);
+  trên việc theo dõi theo đồng hồ, đèn giữ nó trong bước task, `task = {
+  task, run, tell = "once_while_holding" }` (`make_no_cannot::TELL_ONCE`;
+  trên trigger khác thì bỏ đi và ghi nhật ký), nói lại là ", telling you
+  once each time it holds", và lamp-skills không nhận `tell` nào khác
+  (`task::TELL_ONCE_WHILE_HOLDING`, `TaskStep::tell_once`). lamp-control
+  tải thư mục bằng cùng bộ tải đó để cấp token cho các lần chạy, nên nó phải
+  đến từ một bản dựng biết `tell` (lượt chạy hàng của #8706, 30/11: khi
+  lamp-control vẫn là bản ổn định 16102, bản từ chối khóa này, mọi lần chạy
+  của việc theo dõi đã tạo đều bị từ chối `no_token`). Báo cáo không
+  có `tell` và nói lời của mọi lần chạy, nói lại là "Every 2 hours, …".
+  Với lần chạy của việc theo dõi có đánh dấu mà không ai hỏi bằng giọng
+  nói lúc đó, lamp-skills giữ một dấu đã nói theo skill và sha256 của thư
+  mục trong `task-watch-told.json` của
+  `--state-dir` (`task::watch_tells`): lần chạy đầu tiên điều kiện đúng
+  được nói, và chỉ được đánh dấu khi việc nói đã kết thúc là Told
+  (`watch_told`, sau khi kết quả của `tell_its_run` đọc ra Told,
+  `answer_news`; P2 của lần đọc thứ hai trên #8079): lần nói không có ai
+  trong một giờ bị bỏ không nói, và lần nói bị mất khi khởi động lại chưa
+  từng bắt đầu, nên cả hai đều không đánh dấu và lần chạy điều kiện đúng
+  tiếp theo nói lại (nhật ký `its watch holds, but its telling ended …:
+  not marked, said again next time`); khi còn dấu, lần chạy điều kiện
+  đúng không nói gì
+  (nhật ký `its watch still holds, told already: not said again`); lần
+  chạy im lặng xoá dấu, nên chỉ nói lại khi điều kiện đã thôi đúng rồi
+  đúng lại; lần chạy lỗi không đổi gì; việc theo dõi làm lại bắt đầu không
+  có dấu. Trạng thái là của đèn, không phải của agent, vốn không giữ gì
+  giữa các lần chạy. **Phiên bản lần chạy đã chạy (P2 của Reviewer-four
+  trên #8706):** dấu là skill cùng sha256 của thư mục mà lần chạy được
+  giao với nó: `sha256` trong dòng giao việc, như `task::hand` đã băm thư
+  mục, đọc lại bằng `task::handed_sha256`, không bao giờ là thư mục như
+  nó đang có khi lần chạy trả về (thay skill là tráo thư mục của nó tại
+  cùng đường dẫn, trong khi một lần chạy của bản cũ có thể vẫn đang
+  chạy). Khi một dấu được đọc hay đặt (`watch_tells`, `watch_told`), thư
+  mục được băm lại dưới khóa của danh sách; lần chạy mà phiên bản của nó
+  không còn là của thư mục, bị thay khi nó đang chạy hay khi việc nói của
+  nó đang chờ, là lần chạy đã bị thay thế và không đặt hay xoá dấu nào,
+  dù điều kiện đúng hay im lặng (`task::Watch::Superseded`; nhật ký `its
+  run was of the skill before it was replaced: no told mark changed, …`,
+  hoặc `… but the skill was replaced since its run: no told mark changed`
+  cho việc nói được nói sau đó). Việc lần chạy đã bị thay thế có nói hay
+  không thì không đổi: lời của nó được nói khi thư mục như hiện có chưa
+  được đánh dấu đã nói, như mọi lần chạy trước đây, và việc nói của nó
+  được nói hay bị bỏ như của mọi lần chạy; nên lần chạy điều kiện đúng
+  đầu tiên của bản thay thế vẫn được nói
+  (`an_old_run_of_a_replaced_watch_marks_nothing_for_the_replacement`,
+  `a_silent_old_run_of_a_replaced_watch_clears_nothing_of_the_replacements_mark`,
+  `an_old_telling_told_after_its_watch_was_replaced_leaves_the_replacements_mark`,
+  `a_runs_version_is_the_one_its_hand_over_line_carries`). **Lời từ chối
+  không có mạng một lần một ngày:** trên
+  đèn mà agent không tới được internet, `NO_NET_SAID` được nói nhiều nhất
+  một lần cho mỗi skill trong 24 giờ với lần chạy không ai hỏi bằng giọng
+  nói (`task::refusal_said_today`, giữ trong `task-refusals-said.json`);
+  lần chạy vừa được hỏi bằng giọng nói luôn được trả lời. Lời từ chối bị
+  giữ lại vẫn là từ chối: nó giữ lại cả câu báo lần chạy thất bại, nên lần
+  chạy không có mạng sau đó trong ngày không nói gì, không bao giờ báo
+  "… didn't finish this time." như tin mới (P2 của Seventh trên #8706,
+  `a_no_net_run_whose_refusal_was_said_today_tells_nothing`). **Cả hai danh
+  sách luôn đọc được (P3 của Reviewer-four trên #8706):**
+  `task-watch-told.json` và `task-refusals-said.json` là hai danh sách
+  `task::ledger_change` giữ, đọc tối đa 64 KiB
+  (`task::MOST_LEDGER_BYTES`). Mỗi danh sách giữ 256 mục mới nhất
+  (`task::MOST_LEDGER_RECORDS`), mục cũ nhất bị bỏ trước: 256 dấu với tên
+  dài nhất một skill được có (64 byte, `MOST_NAME_BYTES`, `plain_name`
+  của bộ tải) cùng một sha256 là 34.817 byte, và từng ấy lời từ chối là
+  23.041 byte (`a_ledger_at_its_bound_is_always_read_whole`). Trước đây,
+  mỗi skill từng được đánh dấu đều giữ dấu của nó: 800 dấu với tên mười
+  ký tự là 65.601 byte, quá mức đọc, nên mọi lần chạy điều kiện đúng đều
+  được nói. Danh sách không phân tích được, hoặc tệp quá 64 KiB (của một
+  bản dựng cũ hơn), bắt đầu lại rỗng và được ghi lại (nhật ký
+  `lamp-skills: <file>: …: started again empty`): việc theo dõi đã nói
+  được nói thêm một lần ở lần chạy điều kiện đúng tiếp theo, rồi được
+  đánh dấu lại, và lời từ chối không có mạng có thể được nói thêm một lần
+  trong ngày đó (`the_told_ledger_stays_readable_past_the_reviewers_size`,
+  `a_ledger_past_its_read_heals`). Khi
+  `LAMP_MADE_SKILL_LOOSE` bật, như sản phẩm chạy, không `most_a_day` hay
+  `[budget]` nào giới hạn nó, và mức sàn 90 phút giữ nó trong
+  `task::PER_SKILL` cả ngày (test `a_made_watch_fits_the_task_runs_a_day`
+  của lamp-skills giữ hai số này khớp nhau). Mọi skill dùng chung
+  `task::ALL_SKILLS`, 100 lần chạy task trong 24 giờ: khoảng sáu việc theo
+  dõi, mỗi cái 16 lần một ngày, đã lấp đầy nó nếu không có gì khác, và lần
+  chạy vượt quá không được giao, chỉ có một dòng nhật ký. Test:
+  `a_watch_tells_once_until_it_stops_holding`,
+  `only_a_watch_made_to_speak_when_it_holds_is_told_once`,
+  `a_task_is_told_once_only_with_the_lamps_own_tell`,
+  `only_a_watch_the_model_marked_is_told_once`,
+  `with_the_switch_a_report_every_while_keeps_no_tell_once`,
+  `a_no_net_refusal_is_said_once_a_day_unless_asked_by_voice`,
+  `with_reactions_on_a_watch_on_outside_data_is_told_on_the_clock`,
+  `a_reminder_after_a_trigger_on_what_no_topic_carries_is_asked_again_as_a_watch`,
+  `a_reminder_with_no_watch_before_it_is_still_the_lamps_timer`,
+  `with_the_switch_a_price_watch_runs_on_the_clock_as_one_task_never_a_reminder`,
+  `with_the_switch_a_one_off_reminder_is_still_the_lamps_timer`; cho việc
+  theo dõi DeepSeek viết thành code,
+  `a_watch_on_the_web_is_a_trigger_but_a_hand_that_reaches_the_web`,
+  `a_script_fetches_only_by_code_that_fetches`,
+  `with_the_switch_deepseeks_web_watch_granted_net_is_made_the_middle_forms_watch`,
+  `with_the_switch_deepseeks_web_watch_whose_script_fetches_is_made_the_middle_forms_watch`,
+  `with_the_middle_form_or_net_off_deepseeks_web_watch_is_handed_to_the_agent_as_before`,
+  `a_web_watch_skips_the_repair_rounds_before_the_agent`,
+  `a_web_watch_first_written_in_a_repair_is_made_the_middle_forms_watch`,
+  `the_middle_forms_own_clock_watch_granted_net_is_kept_never_held_again`,
+  `on_openclaw_writing_net_code_deepseeks_web_watch_goes_to_it_as_code_today`,
+  `a_script_that_says_its_internet_line_is_held_never_kept_as_made`,
+  `the_same_draft_printing_anything_else_is_still_kept_as_made`,
+  `a_repair_that_says_its_internet_line_is_held_never_kept_as_made`,
+  `a_held_web_watch_answered_only_asked_for_is_asked_again_and_kept_on_the_clock`,
+  `a_held_web_watch_answered_only_asked_for_twice_is_kept_only_asked_for`,
+  `a_plain_internet_line_answered_only_asked_for_is_kept_with_no_second_ask`,
+  `with_the_switch_a_web_skill_its_asks_start_is_no_watch_and_kept_as_before`
+  và `with_the_switch_the_agents_own_web_watch_is_never_taken_as_an_internet_line`.
+  Đèn không có agent nào (`missing` của #7375): "this lamp has no agent
+  set up to make it"; chưa biết agent (chưa đọc được targets của
+  lamp-tasks, hoặc engine không có lần chạy make): không đánh giá, của
+  DeepSeek như trước. Câu trả lời `cannot:`
   (nhắc việc một lần là bộ hẹn giờ của đèn, không bao giờ là make), dòng
   internet và make dịch vụ liên kết giữ tuyến của chúng. Hai guard: một
   `[[while]]` trên `voice/state` hoặc `room/activity` đọc như trên được nói
@@ -5855,10 +6183,33 @@ và khôi phục cài đặt gốc là còn hỏi. Khi bật (`crate::make_no_as
   riêng, được bật ngay và mô hình giọng nói được bảo nói một câu ngắn bằng
   ngôn ngữ của cuộc trò chuyện, giữ nguyên tên kỹ năng, thêm nhiều nhất một
   vế ngắn về việc nó sẽ làm, không có câu hỏi: "Made evening dim. Say
-  'remove it' to undo." Code được bật bằng chính đường của lời đồng ý
-  (`make_skill_local::code_on_at_once`: đúng gói đó theo SHA-256, lời đồng ý
-  cho tác vụ được ghi cho đúng các quyền mà code giữ), bất kể quyền nào,
-  nhưng chỉ khi `LAMP_MADE_SCRIPTS=on` và chỉ khi chính chủ đèn yêu cầu, được
+  'remove it' to undo." (câu của một việc theo dõi, khi tác vụ của nó được
+  giữ, thì được bảo nói nguyên văn, xem bên dưới). Code được bật theo SHA-256 của đúng gói đó
+  (`make_skill_local::code_on_at_once`; từ #8180 không giữ lời đồng ý nào,
+  lamp-control cấp các quyền mà kỹ năng tự tạo khai báo), bất kể quyền nào.
+  Một tác vụ cho agent của đèn, thứ mà quy tắc của #8180 để ra ngoài
+  (`made_skill::code_goes_on_at_once`), được bật bằng chính đường của lời
+  đồng ý, lời đồng ý cho tác vụ được giữ cho đúng các quyền của nó, có `net`
+  (`make_skill_local::agent_task_on_at_once`, #8079; đặt lại cũng vậy), phần
+  báo lại không bao giờ nói nó chỉ chạy khi người dùng đồng ý; câu của một
+  việc theo dõi nói nó chạy bao lâu một lần ("Made bitcoin watch. Every 90
+  minutes, it hands one task to the lamp's agent. Say 'remove it' to undo.",
+  `make_no_asks::every_said`, từ `made_skill::Uses::every`; lượt chạy hàng
+  của #8706, 30/11, chỉ nghe "Made bitcoin price watch. It uses the
+  internet, and I tried it."). Trong câu trả lời của một lần tạo bằng
+  giọng nói, câu đó, khi tác vụ của nó được giữ, được bảo nói nguyên văn
+  như một lần đọc lại, không bao giờ là một câu ngắn
+  (`make_no_asks::made_told` với `skill_write_yes::say_whole`: "Say this
+  word for word as written, leaving nothing out: …", rồi nói thêm bằng
+  ngôn ngữ của cuộc trò chuyện khi đó là ngôn ngữ khác): khi được bảo nói
+  một câu ngắn kèm một vế về việc nó sẽ làm, mô hình của cuộc trò chuyện
+  đã cắt nó còn "Made bitcoin price watch. I'll keep an eye on it for
+  you." (lần chạy lại hàng của #8706 trên lamp-c0a4 tại 1ada968a25, 20:03
+  ngày 30/11, C2). Test:
+  `with_no_asks_a_web_watch_goes_on_with_its_tasks_yes_and_says_every_90_minutes`,
+  `a_watchs_line_on_at_once_is_said_word_for_word`,
+  `an_agent_task_put_back_keeps_its_tasks_yes_again`. Tất cả chỉ khi
+  `LAMP_MADE_SCRIPTS=on` và chỉ khi chính chủ đèn yêu cầu, được
   giữ như lời đồng ý bằng giọng nói trước đây (`services::owners_yes_of`);
   lần tạo code của người khác được giữ nhưng không bật, và nói rõ lý do. Giới
   hạn, bước kiểm tra gói, các quyền, `LAMP_TASK_NET` và namespace chạy không
