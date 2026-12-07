@@ -56,12 +56,16 @@ def look(client, seconds: float) -> dict:
         row["spoke"] += name in spoke
         row["as_documented"] += name in spoke and name not in undocumented
     served = set(client.services())
+    # A subscriber alone makes a name appear in the list, typed "json": nothing shows anyone
+    # writes it, so it is said apart and not as another type.
+    untyped = {n for n, t in topics.items() if listed.get(n) == "json" != t["type"] and n not in spoke}
     return {
         "groups": groups,
         "not_listened": sum(name in listed and (personal(name) or topics[name]["type"] in MEDIA) for name in topics),
         "missing_topics": sorted(set(topics) - set(listed)),
         "other_type": sorted(f"{n}: {listed[n]}, not {t['type']}" for n, t in topics.items()
-                             if n in listed and listed[n] != t["type"]),
+                             if n in listed and n not in untyped and listed[n] != t["type"]),
+        "untyped_and_silent": sorted(untyped),
         "undocumented_fields": undocumented,
         "services": {"in_reference": len(catalog()["services"]),
                      "listed": len(served & set(catalog()["services"])),
@@ -83,6 +87,9 @@ def lines(found: dict) -> list[str]:
     for title, key in (("missing topics", "missing_topics"), ("another type", "other_type")):
         if found[key]:
             said.append(f"{title}: {', '.join(found[key])}")
+    if found["untyped_and_silent"]:
+        said.append(f"listed with no type and not heard, so perhaps nobody writes them "
+                    f"({len(found['untyped_and_silent'])}): {', '.join(found['untyped_and_silent'])}")
     if services["missing"]:
         said.append(f"missing services: {', '.join(services['missing'])}")
     for name, extra in sorted(found["undocumented_fields"].items()):
