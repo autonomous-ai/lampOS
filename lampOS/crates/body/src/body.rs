@@ -565,6 +565,26 @@ pub fn far_head_holds_fold(
         && !(safety && waited.is_some_and(|waited| waited >= FAR_FOLD_WAIT))
 }
 
+/// Since when a fold has waited for the head, after a step: from the first step that `holds`; gone once there is no fold, or once
+/// the head is in (`head_in`), so a second wait has its own [`FAR_FOLD_WAIT`] (Fifth's P3 on #9371). A wait a safety fold ran out
+/// stays counted while the head is still out, so the same fold never waits twice.
+pub fn far_fold_since_after(
+    holds: bool,
+    since: Option<Duration>,
+    now: Duration,
+    head_in: bool,
+    wanted: f32,
+    stand: f32,
+) -> Option<Duration> {
+    if holds {
+        since.or(Some(now))
+    } else if head_in || wanted >= stand {
+        None
+    } else {
+        since
+    }
+}
+
 /// One step of the pose follower: the joint's new velocity, critically
 /// damped toward a goal `gap` counts away, its acceleration at most
 /// `limits.acceleration` and its speed at most `limits.speed`. Under
@@ -7433,10 +7453,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // and its offsets and their speed a step then, which it eases to a hold
     // from.
     let mut paused: Option<(Duration, Duration, [f32; 5], [f32; 5])> = None;
-    // A fold waiting for a head held far down (`far_head_holds_fold`): since when, and whether it holds this step, which also takes the
-    // app's wide pitch off a holder's look so the head comes in.
+    // A fold waiting for a head held far down (`far_head_holds_fold`): since when (`far_fold_since_after`). A step it holds also
+    // takes the app's wide pitch off a holder's look so the head comes in.
     let mut far_fold_since = None;
-    let mut fold_waits_for_head = false;
     // One that went on again: when, and the offsets it was held at, which
     // it eases from into its clip over `EASE_OUT` so it starts from still.
     let mut resumed: Option<(Duration, [f32; 5])> = None;
@@ -8146,6 +8165,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             || cannot_lift.is_some()
             || seated.is_some()
             || rest_waits.is_some();
+        // This step's answer of `far_head_holds_fold`: a step that never asks it (the arm slumped) holds nothing, and a wait
+        // under way ends there.
+        let mut fold_waits_for_head = false;
+        if slumped {
+            far_fold_since = None;
+        }
         if let Some(up) = standing.filter(|_| !slumped) {
             // Spoken to, or with somebody sitting in front of it: awake.
             // It does not fold away from a person who is still there.
@@ -8282,9 +8307,17 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 kept_down || asked_now.asleep,
                 far_fold_since.map(|since| now.saturating_sub(since)),
             );
+            let waiting = far_fold_since.is_some();
+            far_fold_since = far_fold_since_after(
+                fold_waits_for_head,
+                far_fold_since,
+                now,
+                commanded[0] <= high[0] + 2.0,
+                wanted,
+                stand,
+            );
             if fold_waits_for_head {
-                if far_fold_since.is_none() {
-                    far_fold_since = Some(now);
+                if !waiting {
                     eprintln!(
                         "lamp-body: step {}: a fold waits for the head held far down to come back inside today's reach{}",
                         report.steps,
@@ -8296,8 +8329,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     );
                 }
                 wanted = stand;
-            } else if wanted >= stand {
-                far_fold_since = None;
             }
             let was_folded = stand <= 0.0;
             awake_now = wanted > 0.0;
