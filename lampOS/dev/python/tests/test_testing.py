@@ -123,18 +123,25 @@ def test_lm_sim_ends_on_ctrl_c_whichever_thread_it_comes_to():
         "threading.Thread(target=lambda: time.sleep(60), daemon=True).start()\n"
         "signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT})\n"
         "from lamp import cli\n"
+        "import faulthandler\n"
+        "faulthandler.dump_traceback_later(20)\n"  # a sim that hangs says where
         "sys.exit(cli.main(['sim']))\n"
     )
     env = {**os.environ, "PYTHONPATH": str(SRC), "PYTHONUNBUFFERED": "1"}
     with _ctrl_c_on():
         fake = subprocess.Popen([sys.executable, "-c", script], env=env, stdout=subprocess.PIPE,
-                                stderr=subprocess.DEVNULL, text=True)
+                                stderr=subprocess.PIPE, text=True)
     try:
         assert fake.stdout.readline().startswith("export LAMP=127.0.0.1:")  # type: ignore[union-attr]
         started = time.monotonic()
         fake.send_signal(signal.SIGINT)
-        assert fake.wait(5) == 0
-        assert time.monotonic() - started < 1.0
+        try:
+            _, said = fake.communicate(timeout=30)
+        except subprocess.TimeoutExpired:
+            fake.kill()
+            _, said = fake.communicate()
+        assert fake.returncode == 0 and time.monotonic() - started < 1.0, (
+            f"exit {fake.returncode} after {time.monotonic() - started:.1f} s:\n{said[-6000:]}")
     finally:
         if fake.poll() is None:
             fake.kill()
