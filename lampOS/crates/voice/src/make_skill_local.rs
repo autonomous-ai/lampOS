@@ -14369,7 +14369,9 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         crate::skill_recurring::set_on_here(Some(true));
         let asked = request(tool());
         assert!(
-            asked.contains("when a web value passes a mark (\"tell me if BTC drops under 90k\") is a skill"),
+            asked.contains(
+                "when a web value passes a mark (\"tell me if BTC drops under 90k\") is a skill"
+            ),
             "{asked}"
         );
         crate::skill_recurring::set_on_here(None);
