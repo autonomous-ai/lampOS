@@ -963,7 +963,7 @@ What a person would notice with each switch on, one plain line per switch counte
 | `LAMP_TASKS_OPENCLAW_DIRECT` | On in the product: the lamp's OpenClaw takes each task straight from the lamp, with no Harness pane to get stuck. |
 | `LAMP_TASKS_COMPUTER_TASKS` | Off: a computer the owner trusts could hand the lamp's agent a task without a spoken yes. |
 | `LAMP_TASKS_HERMES_DIRECT` | On in the product: the lamp's Hermes takes each task straight from the lamp, with no pane to get stuck. |
-| `LAMP_TASKS_CODEX_DIRECT`, `LAMP_TASKS_CLAUDE_DIRECT` | Off: once Codex or Claude Code is installed, the lamp would hand it each spoken task straight, with no Harness pane. |
+| `LAMP_TASKS_CODEX_DIRECT`, `LAMP_TASKS_CLAUDE_DIRECT` | Off: once Codex or Claude Code is installed, it would take each spoken task straight, with no Harness pane. |
 | `LAMP_HERMES_GATEWAY` | On in the product: the lamp keeps only its chosen agent running, ready for each task. |
 | `LAMP_SECOND_SPEECH_SOCKET` | Nothing you'd notice: opens the speech connection early to try to start talking sooner. |
 | `LAMP_SECOND_SPEECH_SOCKET_MODEL` | Nothing you'd notice: picks the voice engine for the early speech connection, keeping one voice per answer. |
