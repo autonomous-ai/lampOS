@@ -41,7 +41,25 @@ recordings, paraphrases or derived clips as new held-out cases.
 
 ## Stable baseline first
 
-Pin stable 18217, promoted on 7 December. Its release manifest records:
+Record the installed build as found before capture. New dbda rounds use 18263
+as it arrives; 18217 remains an allowed historical/control pin for a lamp that
+has not updated. Each run must match its own release commit and both executable
+hashes. Never relabel an 18217 run as 18263 or pool the builds into one baseline.
+The operator does not change or install a build to satisfy this kit.
+
+The 18263 release manifest records:
+
+| Field | Value |
+| --- | --- |
+| Commit | `e448501aa1f4f426e023c7977011ab317f361da9` |
+| lamp-voice SHA-256 | `475ebf8eba60784f3ca07eb63195f697192e87d50bc954a2644adaf1dcc84a5b` |
+| lamp-name SHA-256 | `44c61f039bb68dc6725f1a10ef9e4fb6b4669293c8fb4da4610f2aeec09a28b7` |
+| Downloaded manifest SHA-256 | `7f1b2b2558ac86f107e509526d69fad193c49506b8ad313a632c0cfce110d522` |
+
+Source: [release 18263](https://github.com/autonomous-ai/lampOS/releases/tag/lampos-lamp-voice-18263).
+These are release pins, not evidence that a particular lamp has updated.
+
+The earlier stable 18217 pin, promoted on 7 December, remains:
 
 | Field | Value |
 | --- | --- |
@@ -181,7 +199,7 @@ Keep recordings, journals, identifiers and private maps local. Post count-only
 checkpoint tables and receipt hashes on #9660, with the exact baseline/candidate
 builds, unknown counts, measurement boundaries and unverified work.
 
-## Checkpoint at freeze
+## Earlier checkpoint at the first freeze (18217)
 
 | Local evidence audited | Qualifying 18217 sessions | Qualifying 18217 turns |
 | --- | ---: | ---: |
@@ -194,7 +212,11 @@ is scoped to local inspected evidence, not a claim that no other machine has
 recordings. No baseline percentage is available at this checkpoint.
 
 The next dependency is an approved operator recording session or an existing
-18217 export with the complete evidence chain. Ask the PM before any played
+export from either pinned build with the complete evidence chain. Ask the PM before any played
 dbda run. 52e6 remains Fifth's, and its 07:00 gate has priority. Follow the
 lamp-access and kit approval rules before capture, install or playback. This
 freeze changes no runtime behavior and claims no device or latency result.
+
+The separate [five-minute human pair script](PAIRED-SESSION.md) is ready for
+Wednesday 9 December. It has its own consent and observation record; do not
+merge that pilot with the synthetic block or claim the full acceptance sample.

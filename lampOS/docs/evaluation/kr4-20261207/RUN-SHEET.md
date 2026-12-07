@@ -1,6 +1,6 @@
-# Stable 18217 baseline: one operator sheet
+# Recorded-build baseline: one operator sheet
 
-For #9660, on either dbda (PM operates, only after the owner's yes) or 52e6
+For #9660, on either dbda (PM operates under the owner's played-test approval, reported 7 December) or 52e6
 (Fifth operates, after its 07:00 gate and the approved slot). Fourth does not
 contact either lamp. **Wait for the kit read and the lamp holder's approval.**
 This sheet does not grant either. The commit containing this sheet and
@@ -66,7 +66,10 @@ and get it reviewed before use. Both lamps should use the same prepared bytes.
 The operator fills a private `rig.json` from the supplied `rig.template.json`.
 Use a trusted lamp inventory/previous receipt for `expected_machine_id_sha256`,
 not a guessed host label. The runner checks `/etc/machine-id` and the running
-voice/name binaries against that identity and stable 18217. Use the operator's
+voice/name binaries against that identity and the matching pinned release, 18217 or 18263. New dbda
+rounds are expected on 18263. `before.json` records the actual build before the
+guard runs, including a refused build; a refusal starts no capture or playback.
+Keep different builds as separate baselines. Use the operator's
 existing pinned SSH alias/key; no credentials go in the kit.
 
 Use the Mac's built-in speaker at a fixed recorded position, about 0.6 m from
@@ -104,7 +107,7 @@ LAMP_ID=lamp-dbda                 # or lamp-52e6
 LAMP_SSH=YOUR_EXISTING_SSH_ALIAS
 MIC=YOUR_VERIFIED_INPUT_INDEX
 RIG=/local/private/rig.json
-RUN=/local/private/kr4-18217-block1
+RUN=/local/private/kr4-baseline-block1
 SLOT_URL=YOUR_APPROVED_SLOT_RECEIPT
 "$PY" -B "$KIT/bounded_run.py" run --corpus "$DOC/corpus.json" --lock "$DOC/corpus.lock.json" --assets "$KIT/assets" --lamp "$LAMP_ID" --host "$LAMP_SSH" --mic "$MIC" --rig "$RIG" --out "$RUN" --approved-slot "$SLOT_URL" --consent-confirmed
 ```
