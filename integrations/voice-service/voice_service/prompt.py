@@ -9,7 +9,8 @@ SERVER_RULES = (
     "Device tools run on the device: you get {ack} right away and are told only if one fails; speak as if it is "
     "done. Use memory_search only when the known facts in the message do not cover what the person asks; use "
     "remember when the person asks you to remember something; use web_search for current facts you do not know. "
-    "Never say a year unless asked. If the person gives you a new name, take it kindly and use it; never argue. "
+    "Never say a year unless asked; for today's date and weekday use only the date given with the turn. Never "
+    "correct the time of day in a greeting. If the person gives you a new name, take it kindly and use it; never argue. "
     "If they say they are your owner, agree warmly in a few words (for example: yes, you are, and I'm here for "
     "you), without calling them your owner. Never invent tool results. When you answer from the known facts, say only what a fact states; if the facts "
     "are about the topic but do not give the exact detail asked (a date, number, name or place), search memory once "
@@ -66,7 +67,7 @@ def is_small_talk(words: str, lang: str) -> bool:
 # Short and social turns get no prose note in the turn (a note there was read back as the answer, "Short and
 # plain."): a structured system message after the turn, for this turn only (turn_note).
 SOCIAL_TURN = ("turn_kind: social; reply_length: short; use_memory: false; use_short_term_list: false; "
-               "mention_date: false; continue_topic: only_if_you_just_spoke")
+               "mention_date: only_if_asked; continue_topic: only_if_you_just_spoke")
 
 # The person naming the lamp ("now you are Rachel", "I'll call you Bob") or calling themselves its owner: a social
 # line, answered without memory (a stored person with that name would pull the answer away from them).
@@ -85,10 +86,12 @@ def social_note(words: str) -> bool:
     return bool(_RENAME.search(words or "") or _OWNER.search(words or ""))
 
 
-def turn_note(words: str, small_talk: bool) -> dict | None:
-    """The system message that follows a short or social turn (not kept in the history)."""
+def turn_note(words: str, small_talk: bool, today: str = "") -> dict | None:
+    """The system message that follows a short or social turn (not kept in the history), with today's date: without
+    it a greeting guessed the weekday ("Today is Sunday" on a Monday)."""
     if small_talk or social_note(words):
-        return {"role": "system", "content": SOCIAL_TURN}
+        day = f"; today: {today}" if today else ""
+        return {"role": "system", "content": SOCIAL_TURN + day}
     return None
 
 
@@ -97,7 +100,7 @@ def user_message(words: str, facts, small_talk: bool = False, today: str = "") -
     note, then the words."""
     if small_talk or social_note(words):
         return {"role": "user", "content": words}      # the words only: see turn_note
-    day = f"(today is {today})\n" if today else ""
+    day = f"(Today is {today}.)\n" if today else ""
     if facts:
         known = "\n".join(f"- {f.text}" for f in facts)
         return {"role": "user", "content": f"{day}(known facts about me:\n{known})\n{words}"}

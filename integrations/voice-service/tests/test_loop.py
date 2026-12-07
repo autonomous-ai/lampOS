@@ -761,7 +761,7 @@ class DateTest(unittest.IsolatedAsyncioTestCase):
         if "winter tyres" in user:
             self.assertLess(user.index("landing page launch"), user.index("winter tyres"))
         self.assertRegex(user, r"\(said on (Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d+ \w+, evening\) Talked about the landing")
-        self.assertRegex(user, r"^\(today is \w+day \d+ \w+\)")
+        self.assertRegex(user, r"^\(Today is \w+day \d+ \w+, \d\d:\d\d \([\w/+-]+\)\.\)")
         self.assertEqual(out[-1]["info"].get("memory"), "searched")
 
     async def test_memory_search_with_a_time_reads_by_date(self):
@@ -840,6 +840,27 @@ class IdentityTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(reads_rules("Anytime. I'm right here.", g, l))
         self.assertFalse(reads_rules("Owls can turn their heads almost all the way around.", g, l))
         self.assertFalse(reads_rules("Yes, you are, and I'm here for you.", g, l))
+
+    async def test_a_greeting_gets_todays_weekday_in_the_persons_zone(self):
+        import datetime
+        from zoneinfo import ZoneInfo
+        srv, mem = make(["Hi."])
+        srv.cfg.memory.prefetch = True
+        ts = TestServer(srv.app())
+        await ts.start_server()
+        try:
+            async with aiohttp.ClientSession() as http, http.ws_connect(ts.make_url("/v1/voice")) as ws:
+                await ws.send_str(json.dumps(dict(START, timezone="Asia/Ho_Chi_Minh")))
+                await ws.receive(timeout=5)
+                await ws.send_str(json.dumps({"type": "input.text", "text": "morning!"}))
+                await collect(ws)
+        finally:
+            await ts.close()
+        now = datetime.datetime.now(ZoneInfo("Asia/Ho_Chi_Minh"))
+        note = srv.llm.calls[0][-1]
+        self.assertEqual(note["role"], "system")
+        self.assertIn(f"today: {now:%A} {now.day} {now:%B}, ", note["content"])
+        self.assertIn("(Asia/Ho_Chi_Minh)", note["content"])
 
     def test_done_timer_claims(self):
         from voice_service.session import claims_timer

@@ -1059,10 +1059,10 @@ class Session:
                     words = "\n".join(self.pending_notes) + "\n" + words
                     self.pending_notes = []
                 now = datetime.datetime.now(ZoneInfo(self.tz))
-                today = f"{now:%A} {now.day} {now:%B}"     # no clock time: it made the model correct greetings
+                today = f"{now:%A} {now.day} {now:%B}, {now:%H:%M} ({self.tz})"   # the server clock, the person's zone
                 small = r.info.get("memory") == "small_talk"
                 user = prompt.user_message(words, facts, small, today)
-                note = prompt.turn_note(words, small)
+                note = prompt.turn_note(words, small, today)
             else:
                 user = {"role": "user", "content": r.words}
                 note = None
