@@ -103,7 +103,9 @@ fn runner<'a>(
     move |argv: &[String]| {
         ran.borrow_mut().push(argv.to_vec());
         match argv[0].as_str() {
-            "id" => Ok("1000\n".to_owned()),
+            // The test's own ids, so the install's fchown works unprivileged.
+            "id" if argv[1] == "-u" => Ok(format!("{}\n", rustix::process::getuid().as_raw())),
+            "id" => Ok(format!("{}\n", rustix::process::getgid().as_raw())),
             "df" => Ok(format!(
                 "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/root 9 9 {free} 1% /var/lib\n"
             )),
@@ -569,4 +571,93 @@ fn a_tap_waits_its_turn_behind_another_install() {
         Some("Claude Code")
     );
     assert!(named("hermes").is_none());
+}
+
+/// RL's P2 on #9671: the switch off takes out only what this installer
+/// wrote: a wrapper that is not its text byte for byte (Harness's own
+/// `claude`, or the one agent namespace's) is never touched, with or
+/// without the agent's folder there; this installer's own is.
+#[test]
+fn the_switch_off_never_takes_out_a_wrapper_it_did_not_write() {
+    let engine = &claude_install::ENGINE;
+    let foreign = "#!/bin/sh\n# Harness's own claude\nexec /usr/bin/claude \"$@\"\n";
+    let lamp = Lamp::new();
+    let mut systemd = Fake::default();
+    fs::write(lamp.at(engine.wrapper), foreign).unwrap();
+    // Nothing of this installer's: nothing started, the wrapper kept.
+    assert!(!after_round_off(
+        lamp.root(),
+        &lamp.records(),
+        engine,
+        &mut systemd,
+        &mut quiet()
+    ));
+    assert!(systemd.asked.is_empty());
+    // Its folder there too: the folder goes, the foreign wrapper stays.
+    fs::create_dir_all(lamp.at(engine.home)).unwrap();
+    assert!(after_round_off(
+        lamp.root(),
+        &lamp.records(),
+        engine,
+        &mut systemd,
+        &mut quiet()
+    ));
+    one_shot(&lamp, engine, PLENTY, Some("pinned"));
+    assert!(!lamp.at(engine.place).exists());
+    assert_eq!(
+        fs::read_to_string(lamp.at(engine.wrapper)).unwrap(),
+        foreign
+    );
+    // A round after: nothing left of its own, nothing started again.
+    let starts = systemd.asked.len();
+    assert!(!after_round_off(
+        lamp.root(),
+        &lamp.records(),
+        engine,
+        &mut systemd,
+        &mut quiet()
+    ));
+    assert_eq!(systemd.asked.len(), starts);
+    // A failed try leaves a foreign wrapper too.
+    lamp.node(false);
+    round(&lamp, engine, true, &mut systemd);
+    let said = one_shot(&lamp, engine, PLENTY, Some("pinned")).0.unwrap();
+    assert_eq!(said.error.as_deref(), Some("no_node"));
+    assert_eq!(
+        fs::read_to_string(lamp.at(engine.wrapper)).unwrap(),
+        foreign
+    );
+}
+
+/// RL's P3 on #9671: root never writes through a link `lampos` planted in
+/// the agent's folder: a linked `home` fails the install with nothing
+/// written where it points; a linked file is replaced by the install's
+/// own, its target left as it was.
+#[test]
+fn a_link_planted_in_the_agents_folder_is_never_followed() {
+    let engine = &codex_install::ENGINE;
+    let lamp = Lamp::new();
+    let elsewhere = lamp.at("/etc/elsewhere");
+    fs::create_dir_all(&elsewhere).unwrap();
+    fs::create_dir_all(lamp.at(engine.place)).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, lamp.at(engine.home)).unwrap();
+    round(&lamp, engine, true, &mut Fake::default());
+    let said = one_shot(&lamp, engine, PLENTY, Some("pinned")).0.unwrap();
+    assert_eq!(said.error.as_deref(), Some("installer"));
+    assert_eq!(fs::read_dir(&elsewhere).unwrap().count(), 0);
+    assert!(!lamp.at(engine.wrapper).exists());
+
+    // A link at a file's name: replaced, its target untouched.
+    fs::remove_file(lamp.at(engine.home)).unwrap();
+    let target = elsewhere.join("shadow");
+    fs::write(&target, "root's own\n").unwrap();
+    fs::create_dir_all(lamp.at(engine.prefix)).unwrap();
+    let manifest = lamp.at(&engine.manifest_at());
+    std::os::unix::fs::symlink(&target, &manifest).unwrap();
+    round(&lamp, engine, true, &mut Fake::default());
+    let said = one_shot(&lamp, engine, PLENTY, Some("pinned")).0.unwrap();
+    assert_eq!(said.install, "installed");
+    assert_eq!(fs::read_to_string(&target).unwrap(), "root's own\n");
+    assert!(fs::symlink_metadata(&manifest).unwrap().is_file());
+    assert_eq!(fs::read_to_string(&manifest).unwrap(), engine.manifest);
 }
