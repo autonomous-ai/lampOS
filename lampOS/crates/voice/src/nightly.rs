@@ -96,6 +96,13 @@ pub const ANY_QUIET_ENVIRONMENT: &str = "LAMP_NIGHTLY_ANY_QUIET";
 /// call for their summary, after their days; the owner's days and summary
 /// come first, and while they wait the night's last call is theirs.
 pub const SUMMARY_ENVIRONMENT: &str = "LAMP_MEMORY_NIGHTLY_SUMMARY";
+/// Settle (#9682, a proposal): `on` only, and only with [`ENVIRONMENT`]
+/// on. A day's prepare also gives the person's older facts, profile lines
+/// and kept things like its records (`similar`), in the same call, and
+/// each new fact or profile line says how it settles against them: add,
+/// update (the old one superseded), retire (superseded, nothing new) or
+/// skip (a duplicate). Sent `settle:true` to Days only when on.
+pub const SETTLE_ENVIRONMENT: &str = "LAMP_MEMORY_NIGHTLY_SETTLE";
 /// A week waits for its chapter this many days after its Sunday at most.
 pub const WEEKS_BACK: i64 = 7;
 /// The drop reasons Days counts for a chapter; any other key is not read.
@@ -148,7 +155,7 @@ const STOP_CHECK: Duration = Duration::from_millis(20);
 /// The item kinds of an apply's answer, in Days' order.
 pub const KINDS: [&str; 6] = ["episode", "fact", "profile", "pattern", "ahead", "feeling"];
 /// The drop reasons Days counts; any other key is not read.
-pub const REASONS: [&str; 16] = [
+pub const REASONS: [&str; 18] = [
     "shape",
     "unknown_source",
     "forgotten",
@@ -165,6 +172,8 @@ pub const REASONS: [&str; 16] = [
     "too_many",
     "full",
     "fingerprint",
+    "skip",
+    "retire",
 ];
 
 static ON: AtomicBool = AtomicBool::new(false);
@@ -304,9 +313,13 @@ pub fn monday_of(day: i64) -> i64 {
 }
 
 /// The `nightly_prepare` line for `person`'s `day` (`YYYY-MM-DD`), after
-/// record `after_id`.
-pub fn prepare_line(person: &str, day: &str, after_id: u64) -> Value {
-    json!({"op":"nightly_prepare","person":person,"day":day,"after_id":after_id})
+/// record `after_id`; `settle:true` only with [`SETTLE_ENVIRONMENT`] on.
+pub fn prepare_line(person: &str, day: &str, after_id: u64, settle: bool) -> Value {
+    let mut line = json!({"op":"nightly_prepare","person":person,"day":day,"after_id":after_id});
+    if settle {
+        line["settle"] = json!(true);
+    }
+    line
 }
 
 /// The `nightly_apply` line: the switches passed through as the contract
@@ -315,8 +328,12 @@ pub fn prepare_line(person: &str, day: &str, after_id: u64) -> Value {
 /// job with nothing kept.
 pub fn apply_line(person: &str, job: &str, switches: Switches, proposal: Value) -> Value {
     let line = |proposal| {
-        json!({"op":"nightly_apply","person":person,"job":job,
-            "patterns":switches.patterns,"feelings":switches.feelings,"proposal":proposal})
+        let mut line = json!({"op":"nightly_apply","person":person,"job":job,
+            "patterns":switches.patterns,"feelings":switches.feelings,"proposal":proposal});
+        if switches.settle {
+            line["settle"] = json!(true);
+        }
+        line
     };
     let full = line(proposal);
     if full.to_string().len() < MOST_LINE_BYTES {
@@ -438,11 +455,13 @@ fn nonzero(keys: &[&str], counts: &[u64]) -> String {
     }
 }
 
-/// The two sensitive kinds' switches, passed through to apply.
+/// The two sensitive kinds' switches, passed through to apply, and
+/// settle's ([`SETTLE_ENVIRONMENT`]), passed to prepare and apply.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Switches {
     pub patterns: bool,
     pub feelings: bool,
+    pub settle: bool,
 }
 
 impl Switches {
@@ -451,6 +470,7 @@ impl Switches {
         Self {
             patterns: on(PATTERNS_ENVIRONMENT),
             feelings: on(FEELINGS_ENVIRONMENT),
+            settle: on(SETTLE_ENVIRONMENT),
         }
     }
 }
@@ -833,7 +853,12 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
         let stirs = self.lamp.stirs();
         let prepared = self
             .memory
-            .prepare(&prepare_line(&person, &day_name(day), after_id))
+            .prepare(&prepare_line(
+                &person,
+                &day_name(day),
+                after_id,
+                self.switches.settle,
+            ))
             .ok_or(Refused)
             .and_then(|answer| prepared_of(&answer));
         let prepared = match prepared {
@@ -1186,6 +1211,11 @@ fn start(
     if summaries {
         eprintln!(
             "lamp-voice: nightly summaries on: one a person with a day applied, the owner first ({SUMMARY_ENVIRONMENT})"
+        );
+    }
+    if switches.settle {
+        eprintln!(
+            "lamp-voice: nightly settle on: each new fact or profile line settled against the person's similar older items in the same call ({SETTLE_ENVIRONMENT})"
         );
     }
     let spawned = std::thread::Builder::new()
