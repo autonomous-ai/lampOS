@@ -16,12 +16,18 @@ IDs, category names, expected answers, length rules or the rubric.
 Slot 1 has 144 input turns and 3,201 words. Slot 2 has 145 and 3,257. These counts
 exclude a separate wake call. Open each independent item with a separate
 "Hey Lamp" call or the holder's normal tap; record which. The question's words
-stay unchanged. Capture wake/admission failures too. Use one fixed, approved
-English playback voice and level on both lamps, with rendered audio hashes, or
-record a live reader as a separate input condition. The holder's existing
-sound-fixture renderer and playback/recording chain own the audio. This PR
-supplies text playlists, not rendered audio. The staging ElevenLabs route used
-for the host check returns HTTP 401; it is not a verified playback source.
+stay unchanged. Capture wake/admission failures too. The PM selected this Mac's installed Samantha and Daniel voices at 170 words/minute,
+alternating by request, with the same voice for all lines within an item. Render
+with `say -o` before the slot and record audio hashes. Use this Mac's speaker at
+the holder's usual recorded desk level and its built-in microphone at 16 kHz
+mono, plus the lamp's journal read-only. No relay rendering. Audio stays local.
+
+Reuse Builder #4's #9701 runner and bounded supervisor. Its current KR4 corpus
+validator and 65-case selector cannot accept these playlists. The runner owner
+must clear an explicit reply-evaluation profile with bounded sub-blocks. Never
+mislabel these questions as KR4 side talk or bypass its validation. Its 50-minute
+application and 55-minute supervisor bounds remain per cleared block. The one
+operator command is pending that integration and Tests' current-head read.
 
 ## Time and stopping
 
@@ -92,5 +98,5 @@ sends only blind packets to Reviewer 1 and Reviewer 3, and prepares rater links
 × 30 pairs (200 primary, 10 secondary). Additional people need separate extension
 assignments; never reuse rater numbers or silently change the denominator.
 
-Not shown: either physical run, rendered playback audio, a verified 90-minute
+Not shown: either physical run, a cleared complete audio set, a verified 90-minute
 run time, the timed human pilot, or a physical quality/preference result.
