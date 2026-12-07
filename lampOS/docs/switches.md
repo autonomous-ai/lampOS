@@ -1331,7 +1331,7 @@ What a person would notice with each switch on, one plain line per switch counte
 | `LAMP_MEMORY_UNSURE_NOT_KEPT` | If the lamp isn't sure it heard what you asked it to keep, it says it didn't keep it, and asks nothing. |
 | `LAMP_MEMORY_OBSERVE_FOLDS` | In a long talk, the lamp keeps what matters as it goes, so a restart midway no longer loses it. |
 | `LAMP_MEMORY_GUEST_MARKED` | Ask "what did my guest say?" and the lamp tells you, as your guest's words, never as yours. |
-| `LAMP_MEMORY_UNPLACED_SOLE_OWNER` | On a lamp with only its owner enrolled, the lamp answers "what do you remember about me?" with the owner's things even when it can't see their face. |
+| `LAMP_MEMORY_UNPLACED_SOLE_OWNER` | With only its owner enrolled, "what do you remember about me?" gets the owner's things, face seen or not. |
 | `LAMP_REFUSED_KEEP_KEEPS_EXCHANGE` | What you tell the lamp stays in its memory of your talk, even when it decides not to note it. |
 | `--taste-rules` | Everyday likes and dislikes you mention in passing are remembered in your own words, no "remember" needed. |
 | `LAMP_SEEMS_BROW_LOW` | The lamp reads lowered brows without a smile as someone feeling low, catching long faces it misses now. |

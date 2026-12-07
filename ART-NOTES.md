@@ -48,3 +48,55 @@ Art fix after CI run 47821389937 (red, shard 3/3):
   #9675 was rebased before that test landed. (Attempt 1's other red,
   lamp-addons judge.rs:672 "asked", is a 5 s recv timeout in a crate the art
   does not touch; it passed on attempt 2.)
+
+# art-memstack-1208b
+
+Built on art-memstack-1208 376a8b9ded (the 30-day run's art). Not a PR, not
+for merge. Merged with `git merge --no-ff`, in order:
+#9626 5f8438ba24, #9633 66928a7d6e (carries #9628), #9631 1184bfa847,
+#9635 0790b67441, 9681-recall-fused 96026b5dd6, 9682-nightly-settle
+f4212f3b31, #9705 d4ab343bb6.
+9682-nightly-settle is based on lamp-voice e00e352ee3, so its merge also
+brings lamp-voice from e448501aa1 to e00e352ee3 (91 first-parent commits,
+#9395's final version among them); the product unit is unchanged.
+
+Conflicts, each resolved keeping both sides:
+- #9626, crates/memory/src/days.rs find_more: #9706's `pick`/`find` closure
+  with #9626's `not_ids` bound; the stem prefix fallback first, then
+  day_lines' no-word fallback.
+- #9626, crates/voice/src/process.rs env lists: #9718's HITS_WITHIN_MS and
+  #9626's RECALL_STEM both. docs/switches.md: the RECALL_STEM row, and
+  DONE_YES_AGAIN as the art's on-in-product row.
+- #9633, days.rs Wider and days_protocol.rs search/recall fields, their
+  destructuring and accepted-field list: `day_lines` and `alias` both.
+- #9633, crates/voice/src/remember.rs: #9718's hits_within() kept;
+  #9628's HITS_TOLD_SEARCH_WITHIN dropped, its one use now
+  `Some(hits_within())` (each told search still its own bound, now set by
+  LAMP_MEMORY_HITS_WITHIN_MS); dont_know.rs, memory.md and switches.md name
+  hits_within in its place. switches.md: the LOOKUP_FOCUS row added.
+- #9631, remember.rs session note: #9623's `recall_rule` and #9631's
+  `about_rule` both. switches.md: HITS_WITHIN_MS and NOTE_NIGHTLY_SUMMARY
+  rows both.
+- #9635, process.rs test env values: HITS_WITHIN_MS "150" and
+  NOTE_ABOUT_MOST "640" both.
+- 9681, days.rs search_wider_more: its meaning ids, then find_more_fused,
+  then the art's `mark_used`. find_more_fused: #9626/#9633's find closure
+  and fallbacks, then 9681's fusion (keyword limit 50 when fused); its
+  name scan also leaves out `not_ids`. search.rs: alias_names and
+  names/names_in/fused both. process.rs, remember.rs: DAY_LINES_NO_WORD and
+  RECALL_FUSED both (the sorted all-on list: FUSED before STEM).
+- 9682, crates/memory/src/summaries.rs (add/add with lamp-voice's #9395)
+  and docs/memory-days.md: the art's #9631 text (a summary in the note as
+  "about" when asked) and its two tests. nightly.rs: SETTLE_ENVIRONMENT and
+  its start line added. memory.md: the art's summary text, Meaning search
+  and Recall fused sections, with 9682's "Nightly settle" under Nightly
+  summaries. switches.md: the art's NIGHTLY_SUMMARY row plus the
+  NIGHTLY_SETTLE row and plain line.
+- #9705, process.rs env lists: STEM, FOCUS, HITS_WITHIN_MS and sole_owner
+  all. remember.rs session note: recall_rule, about_rule and #9705's
+  unplaced_rule (SOLE_OWNER_ROOM_RULE or UNPLACED_ROOM_RULE) together.
+
+Art fix (Mac notes check, .github/tools/lampos-promote tests/notes.rs):
+- lampOS/docs/switches.md "In plain words": #9705's
+  LAMP_MEMORY_UNPLACED_SOLE_OWNER line was 145 characters, over the 110
+  most; cut to 105 with the same meaning. #9705's own branch needs the same.
