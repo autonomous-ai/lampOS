@@ -20,6 +20,12 @@
 //!   is gone, as Hermes's `cancelled`.
 //! - At most [`Config::max_runs`] runs at once; another send is
 //!   [`Error::NotReady`] until one ends, as Hermes's server's 429.
+//! - Fenced ([`Config::fence`]): the run reaches the web only through the
+//!   skill-start fence ([`SKILL_START`]), the same one command OpenClaw's
+//!   allow-list and Hermes's approvals let run (`openclaw::SKILL_START`,
+//!   `hermes::fence_policy`); each engine says how in its own arguments
+//!   ([`crate::codex::args`], [`crate::claude::args`]) and its
+//!   [`Prepare`].
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
@@ -48,6 +54,18 @@ pub const BIN: &str = "/usr/local/bin";
 /// run's stream said before ([`Seen`]).
 pub type Translate = fn(&Value, &mut Seen) -> Vec<Value>;
 
+/// The program's arguments for a turn's words, fenced or not
+/// ([`Config::fence`]).
+pub type Args = fn(&str, bool) -> Vec<String>;
+
+/// What a fenced run needs in the work folder before it starts (Codex's
+/// rule file); run before each fenced send.
+pub type Prepare = fn(&std::path::Path) -> std::io::Result<()>;
+
+/// The skill-start fence, the only command a fenced run may run with the
+/// web.
+pub const SKILL_START: &str = crate::openclaw::SKILL_START;
+
 /// What a run's stream said so far, for the events that need it.
 #[derive(Debug, Default)]
 pub struct Seen {
@@ -70,6 +88,9 @@ pub struct Config {
     /// How long a stopped run's process group has after SIGTERM before
     /// SIGKILL, and after SIGKILL before the stop is left unconfirmed.
     pub grace: Duration,
+    /// Whether each run is fenced: the web only through [`SKILL_START`]
+    /// (lamp-tasks' `LAMP_TASKS_CODEX_FENCE`, `LAMP_TASKS_CLAUDE_FENCE`).
+    pub fence: bool,
 }
 
 impl Config {
@@ -81,6 +102,7 @@ impl Config {
             work_dir: PathBuf::from(HOMES).join(name),
             max_runs: 2,
             grace: Duration::from_secs(3),
+            fence: false,
         }
     }
 }
@@ -107,7 +129,8 @@ struct Child {
 pub struct Session {
     engine: Engine,
     cfg: Config,
-    args: fn(&str) -> Vec<String>,
+    args: Args,
+    prepare: Prepare,
     translate: Translate,
     shared: Arc<Shared>,
     children: HashMap<RunId, Child>,
@@ -116,11 +139,13 @@ pub struct Session {
 }
 
 impl Session {
-    /// `args` makes the program's arguments from a turn's words.
+    /// `args` makes the program's arguments from a turn's words; `prepare`
+    /// runs in the work folder before each fenced run.
     pub fn new(
         engine: Engine,
         cfg: Config,
-        args: fn(&str) -> Vec<String>,
+        args: Args,
+        prepare: Prepare,
         translate: Translate,
     ) -> Session {
         let name = format!("{engine:?}").to_lowercase();
@@ -128,6 +153,7 @@ impl Session {
             engine,
             cfg,
             args,
+            prepare,
             translate,
             shared: Arc::default(),
             children: HashMap::new(),
@@ -254,6 +280,12 @@ impl AgentSession for Session {
                 "{open} runs already, the most at once"
             )));
         }
+        if self.cfg.fence {
+            (self.prepare)(&self.cfg.work_dir).map_err(|e| {
+                (self.log)(&format!("task {} not fenced: {e}", turn.task_id));
+                Error::NotReady(format!("its fence not set: {e}"))
+            })?;
+        }
         let n = self.next_n;
         self.next_n += 1;
         let run = RunId(format!(
@@ -262,7 +294,7 @@ impl AgentSession for Session {
             plain(&turn.task_id)
         ));
         let child = Command::new(&self.cfg.program)
-            .args((self.args)(&turn.message))
+            .args((self.args)(&turn.message, self.cfg.fence))
             .current_dir(&self.cfg.work_dir)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())

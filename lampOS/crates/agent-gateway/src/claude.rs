@@ -18,16 +18,55 @@ use crate::process::{self, Config, Seen};
 /// The program's name (`/usr/local/bin/claude`, lamp-update's wrapper).
 pub const NAME: &str = "claude";
 
-/// `claude -p`'s arguments for one task's words.
-pub fn args(words: &str) -> Vec<String> {
-    ["-p", "--output-format", "stream-json", "--verbose", words]
+/// The tools a fenced run has: Bash, held to the fence by [`FENCE_SETTINGS`],
+/// and the file tools, held to the run's folder by `--restricted`. No
+/// WebFetch, no WebSearch.
+pub const FENCE_TOOLS: &str = "Bash,Read,Edit,Write,Glob,Grep";
+
+/// A fenced run's permissions (`--settings`): Bash only for the skill-start
+/// fence ([`process::SKILL_START`]) with any arguments, the file tools, and
+/// WebFetch and WebSearch denied. With `--permission-mode dontAsk` every
+/// other use (`curl`, a fence command joined to another with `&&` or
+/// `$(...)`) is refused, not asked (checked against Claude Code 2.1.293 with
+/// a stub model: `tests/fixtures/claude-2.1.293/fenced.jsonl`).
+pub const FENCE_SETTINGS: &str = concat!(
+    r#"{"permissions":{"allow":["Bash("#,
+    "/usr/local/lib/lampos/skill-start",
+    r#":*)","Read","Edit","Write","Glob","Grep"],"deny":["WebFetch","WebSearch"]}}"#
+);
+
+/// `claude -p`'s arguments for one task's words. Fenced, also
+/// `--restricted` (no user, project or local settings, so the run cannot
+/// widen its own rules for the next; the file tools only in its folder),
+/// `--strict-mcp-config` (no MCP server), only [`FENCE_TOOLS`],
+/// `--permission-mode dontAsk` and [`FENCE_SETTINGS`].
+pub fn args(words: &str, fence: bool) -> Vec<String> {
+    let mut args: Vec<String> = ["-p", "--output-format", "stream-json", "--verbose"]
         .map(str::to_owned)
-        .to_vec()
+        .to_vec();
+    if fence {
+        args.extend(
+            [
+                "--restricted",
+                "--strict-mcp-config",
+                "--tools",
+                FENCE_TOOLS,
+                "--permission-mode",
+                "dontAsk",
+                "--settings",
+                FENCE_SETTINGS,
+            ]
+            .map(str::to_owned),
+        );
+    }
+    args.push(words.to_owned());
+    args
 }
 
-/// The lamp's Claude Code session ([`Config::lamp`]).
+/// The lamp's Claude Code session ([`Config::lamp`]); a fenced run needs
+/// nothing in its folder.
 pub fn session(cfg: Config) -> process::Session {
-    process::Session::new(Engine::Claude, cfg, args, translate)
+    process::Session::new(Engine::Claude, cfg, args, |_| Ok(()), translate)
 }
 
 fn s<'a>(v: &'a Value, k: &str) -> &'a str {
@@ -146,7 +185,7 @@ mod tests {
     #[test]
     fn args_are_one_print_run_with_the_words_last() {
         assert_eq!(
-            args("New task t1: hi"),
+            args("New task t1: hi", false),
             [
                 "-p",
                 "--output-format",

@@ -7306,6 +7306,31 @@ engine not installed (`lamp_order`), so the switch changes nothing on a lamp
 without the agent. Skill runs and makes never come here (`takes_runs`). The
 model route (part 1) and the install (part 2) are needed for a real run.
 
+With `LAMP_TASKS_CODEX_FENCE=on` (or `LAMP_TASKS_CLAUDE_FENCE=on`; `on`
+exactly, off unless set, in no product unit) each such run reaches the web only
+through the skill-start fence (`/usr/local/lib/lampos/skill-start`), as
+OpenClaw's allow-list and Hermes's approvals do (`direct::enforces_skill_fence`
+answers it per run; lamp-msgs' environment-free fact keeps both false until the
+fence is on in the product):
+
+- Claude Code runs `--restricted --strict-mcp-config --tools
+  Bash,Read,Edit,Write,Glob,Grep --permission-mode dontAsk` with settings that
+  allow Bash only as `Bash(/usr/local/lib/lampos/skill-start:*)` plus the file
+  tools, and deny WebFetch and WebSearch. Any other command (`curl`, the fence
+  joined to another with `&&` or `$(...)`) is refused without asking; the file
+  tools stay in the run's folder; the run's own settings files are not read, so
+  it cannot widen the next run's rules.
+- Codex runs in its `workspace-write` sandbox with no network, no approvals
+  (`approval_policy="never"`: a refused command fails) and no web search; before
+  each run lamp-tasks writes `<home>/.codex/rules/lamp-skill-start.rules`, one
+  `prefix_rule` allowing the fence, so only that command runs outside the
+  sandbox. The sandbox keeps `.codex` read-only, so a run cannot add a rule.
+
+Both were checked on a Mac against the real CLIs (Claude Code 2.1.293, Codex
+0.165) with a stub model; the recorded streams are lamp-agent-gateway's
+`fenced.jsonl` fixtures. Not yet on a lamp: Codex's Linux sandbox inside the
+agent namespace. Off, the run's arguments are exactly as before.
+
 #### A person's stop of a running task (`stop`)
 
 The voice's "stop that task" is the tasks part's `stop` op:

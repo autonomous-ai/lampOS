@@ -21,16 +21,64 @@ use crate::process::{self, Config, Seen};
 /// The program's name (`/usr/local/bin/codex`, lamp-update's wrapper).
 pub const NAME: &str = "codex";
 
-/// `codex exec`'s arguments for one task's words.
-pub fn args(words: &str) -> Vec<String> {
-    ["exec", "--json", "--skip-git-repo-check", words]
-        .map(str::to_owned)
-        .to_vec()
+/// The rule file a fenced run reads (`$CODEX_HOME/rules`, `CODEX_HOME`
+/// unset so `$HOME/.codex`, and the agent's `HOME` is its work folder): the
+/// skill-start fence ([`process::SKILL_START`]) with any arguments runs
+/// outside Codex's sandbox, so with the web. Codex's `workspace-write`
+/// sandbox keeps `.codex` read-only, so a run cannot add a rule of its own.
+pub const RULES: &str = ".codex/rules/lamp-skill-start.rules";
+
+/// [`RULES`]'s text.
+pub const RULE: &str = concat!(
+    r#"prefix_rule(pattern=[""#,
+    "/usr/local/lib/lampos/skill-start",
+    r#""], decision="allow")"#,
+    "\n"
+);
+
+/// Writes [`RULES`] in the work folder `home` (before each fenced run).
+pub fn prepare(home: &std::path::Path) -> std::io::Result<()> {
+    let path = home.join(RULES);
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    std::fs::write(path, RULE)
 }
 
-/// The lamp's Codex session ([`Config::lamp`]).
+/// `codex exec`'s arguments for one task's words. Fenced, also the
+/// `workspace-write` sandbox with no network, no approval asked
+/// (`approval_policy="never"`: what the sandbox refuses fails, never
+/// escalated), and no web search tool; only [`RULE`]'s command runs outside
+/// the sandbox (checked against Codex 0.165 with a stub model: `curl`
+/// failed with no network, the fence's command reached the web, the two
+/// joined with `&&` ran sandboxed, a write to `.codex/rules` was refused).
+pub fn args(words: &str, fence: bool) -> Vec<String> {
+    let mut args: Vec<String> = ["exec", "--json", "--skip-git-repo-check"]
+        .map(str::to_owned)
+        .to_vec();
+    if fence {
+        args.extend(
+            [
+                "--sandbox",
+                "workspace-write",
+                "-c",
+                "approval_policy=\"never\"",
+                "-c",
+                "sandbox_workspace_write.network_access=false",
+                "-c",
+                "web_search=\"disabled\"",
+            ]
+            .map(str::to_owned),
+        );
+    }
+    args.push(words.to_owned());
+    args
+}
+
+/// The lamp's Codex session ([`Config::lamp`]); a fenced run first writes
+/// its rule ([`prepare`]).
 pub fn session(cfg: Config) -> process::Session {
-    process::Session::new(Engine::Codex, cfg, args, translate)
+    process::Session::new(Engine::Codex, cfg, args, prepare, translate)
 }
 
 fn s<'a>(v: &'a Value, k: &str) -> &'a str {
@@ -157,7 +205,7 @@ mod tests {
     #[test]
     fn args_are_one_exec_with_the_words_last() {
         assert_eq!(
-            args("New task t1: hi"),
+            args("New task t1: hi", false),
             ["exec", "--json", "--skip-git-repo-check", "New task t1: hi"]
         );
     }

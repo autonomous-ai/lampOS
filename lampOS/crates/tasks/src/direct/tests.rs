@@ -3326,6 +3326,7 @@ fn process_direct(
         work_dir: dir.path().to_path_buf(),
         max_runs: 2,
         grace: Duration::from_millis(300),
+        fence: false,
     };
     let quiet: lamp_agent_gateway::hermes::Logger = Arc::new(|_: &str| {});
     let session: Box<dyn DirectSession> = match engine {
@@ -3406,4 +3407,31 @@ fn a_person_stops_a_running_codex_or_claude_task() {
         });
         stop.store(true, Ordering::Release);
     }
+}
+
+/// The fence for Codex and Claude Code runs is each one's own switch, `on`
+/// exactly, off unless set; OpenClaw and Hermes are always fenced; no other
+/// engine is.
+#[test]
+fn the_skill_fence_is_on_by_engine_and_switch() {
+    assert_eq!(CODEX_FENCE, "LAMP_TASKS_CODEX_FENCE");
+    assert_eq!(CLAUDE_FENCE, "LAMP_TASKS_CLAUDE_FENCE");
+    let none = |_: &str| None;
+    let all_on = |_: &str| Some("on".to_owned());
+    assert!(enforces_skill_fence(EngineKind::Openclaw, none));
+    assert!(enforces_skill_fence(EngineKind::Hermes, none));
+    for engine in [EngineKind::Codex, EngineKind::Claude] {
+        assert!(!enforces_skill_fence(engine, none));
+        assert!(!enforces_skill_fence(engine, |_: &str| Some(
+            "yes".to_owned()
+        )));
+        assert!(enforces_skill_fence(engine, all_on));
+    }
+    assert!(enforces_skill_fence(EngineKind::Codex, |k: &str| {
+        (k == CODEX_FENCE).then(|| "on".to_owned())
+    }));
+    assert!(!enforces_skill_fence(EngineKind::Claude, |k: &str| {
+        (k == CODEX_FENCE).then(|| "on".to_owned())
+    }));
+    assert!(!enforces_skill_fence(EngineKind::Opencode, all_on));
 }

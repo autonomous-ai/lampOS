@@ -139,6 +139,29 @@ pub const CODEX_SWITCH: &str = "LAMP_TASKS_CODEX_DIRECT";
 /// Claude Code's switch (#9647), as [`CODEX_SWITCH`]: each turn one
 /// `claude -p --output-format stream-json` ([`lamp_agent_gateway::claude`]).
 pub const CLAUDE_SWITCH: &str = "LAMP_TASKS_CLAUDE_DIRECT";
+/// Codex's fence switch: on, each direct Codex run reaches the web only
+/// through the skill-start fence ([`enforces_skill_fence`]). Off unless set.
+pub const CODEX_FENCE: &str = "LAMP_TASKS_CODEX_FENCE";
+/// Claude Code's fence switch, as [`CODEX_FENCE`].
+pub const CLAUDE_FENCE: &str = "LAMP_TASKS_CLAUDE_FENCE";
+
+/// Whether the lamp's runs of `engine` reach the web only through the
+/// skill-start fence ([`crate::skill_start::LAUNCHER`]), given lamp-tasks'
+/// environment (`switch`): OpenClaw and Hermes always (their allow-list and
+/// approvals, `lamp_agent_gateway::hermes::fence_policy`); Codex and Claude
+/// Code only with their fence switch on ([`CODEX_FENCE`], [`CLAUDE_FENCE`]:
+/// `lamp_agent_gateway::codex::args`, `lamp_agent_gateway::claude::args`);
+/// nothing else. Lamp-tasks answers it per run, as only it reads its
+/// switches; `lamp_msgs`' environment-free fact keeps Codex and Claude Code
+/// false until the fence is on in the product.
+pub fn enforces_skill_fence(engine: EngineKind, switch: impl Fn(&str) -> Option<String>) -> bool {
+    match engine {
+        EngineKind::Openclaw | EngineKind::Hermes => true,
+        EngineKind::Codex => on(switch(CODEX_FENCE).as_deref()),
+        EngineKind::Claude => on(switch(CLAUDE_FENCE).as_deref()),
+        _ => false,
+    }
+}
 
 /// A switch's value: `on` exactly; anything else (unset too) is off.
 pub fn on(value: Option<&str>) -> bool {
@@ -354,12 +377,19 @@ pub fn lamp_session(engine: EngineKind) -> Option<Box<dyn DirectSession>> {
             };
             Some(Box::new(lamp_agent_gateway::hermes::Session::new(cfg)))
         }
-        EngineKind::Codex => Some(Box::new(lamp_agent_gateway::codex::session(
-            lamp_agent_gateway::process::Config::lamp(lamp_agent_gateway::codex::NAME),
-        ))),
-        EngineKind::Claude => Some(Box::new(lamp_agent_gateway::claude::session(
-            lamp_agent_gateway::process::Config::lamp(lamp_agent_gateway::claude::NAME),
-        ))),
+        EngineKind::Codex | EngineKind::Claude => {
+            use lamp_agent_gateway::{claude, codex, process};
+            let is_codex = engine == EngineKind::Codex;
+            let cfg = process::Config {
+                fence: enforces_skill_fence(engine, |k| std::env::var(k).ok()),
+                ..process::Config::lamp(if is_codex { codex::NAME } else { claude::NAME })
+            };
+            Some(Box::new(if is_codex {
+                codex::session(cfg)
+            } else {
+                claude::session(cfg)
+            }))
+        }
         _ => None,
     }
 }

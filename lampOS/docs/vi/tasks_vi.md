@@ -3994,6 +3994,30 @@ engine chưa cài, nên công tắc không đổi gì trên đèn không có age
 và make không đi đường này. Cần phần 1 (đường model) và phần 2 (cài đặt) để
 chạy thật.
 
+Với `LAMP_TASKS_CODEX_FENCE=on` (hoặc `LAMP_TASKS_CLAUDE_FENCE=on`; đúng `on`,
+mặc định tắt, chưa có trong unit sản phẩm), mỗi lượt chạy chỉ ra internet qua
+hàng rào skill-start (`/usr/local/lib/lampos/skill-start`), như allow-list của
+OpenClaw và approval của Hermes (`direct::enforces_skill_fence` trả lời theo
+từng lượt; hàm thuần của lamp-msgs vẫn để cả hai là false cho tới khi hàng rào
+bật trong sản phẩm):
+
+- Claude Code chạy `--restricted --strict-mcp-config --tools
+  Bash,Read,Edit,Write,Glob,Grep --permission-mode dontAsk`, settings chỉ cho
+  Bash dạng `Bash(/usr/local/lib/lampos/skill-start:*)` cùng các tool file, cấm
+  WebFetch và WebSearch. Lệnh khác (`curl`, hàng rào nối với lệnh khác bằng
+  `&&` hay `$(...)`) bị từ chối, không hỏi; tool file chỉ trong thư mục của lượt
+  chạy; file settings của chính lượt chạy không được đọc.
+- Codex chạy trong sandbox `workspace-write` không có mạng, không approval
+  (`approval_policy="never"`), không web search; trước mỗi lượt lamp-tasks ghi
+  `<home>/.codex/rules/lamp-skill-start.rules`, một `prefix_rule` cho phép hàng
+  rào chạy ngoài sandbox. Sandbox giữ `.codex` chỉ đọc nên lượt chạy không tự
+  thêm rule được.
+
+Cả hai đã kiểm trên Mac với CLI thật (Claude Code 2.1.293, Codex 0.165) và một
+model giả; stream ghi lại là fixture `fenced.jsonl` của lamp-agent-gateway. Chưa
+chạy trên đèn: sandbox Linux của Codex trong namespace của agent. Tắt thì tham
+số của lượt chạy y như trước.
+
 #### Người dùng dừng một việc đang chạy (`stop`)
 
 Câu "dừng việc đó" của giọng nói là op `stop` của phần tasks:
