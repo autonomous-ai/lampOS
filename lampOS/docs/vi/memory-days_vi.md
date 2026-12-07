@@ -2076,6 +2076,11 @@ bị bỏ và đếm theo lý do, mục tốt được ghi.
 - `search`/`recall` với `nightly:true` thêm `nightly:[…]`, các mục hiện tại
   khớp truy vấn, trong ngày hay khoảng ngày theo ngày của mục, tối đa 8 và
   4.096 byte. Không có trường này, câu trả lời giữ nguyên từng byte.
+- Công cụ `recall` của lamp-voice kể một mục ban đêm mà search thường trả
+  về như một quan sát, `category` là loại của mục (`fact`, `episode`, ...);
+  quan sát không có loại đã biết lẫn loại ban đêm, hoặc không còn hiệu lực,
+  bị bỏ ra, không bao giờ làm hỏng cả câu trả lời (cor11, 6/12: một mục như
+  vậy khiến cả lần recall bị kể là bộ nhớ không trả lời).
 
 Quyền riêng tư (`private_kind`): không giữ sức khoẻ, thuốc men, tiền bạc hay
 chuyện riêng của người khác, trừ khi mọi nguồn mục đó dẫn đều là điều người

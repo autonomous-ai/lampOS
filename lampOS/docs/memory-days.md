@@ -2317,6 +2317,12 @@ allowance. The lines are observations the session note reads as
 preferences, so P3's band (#5043, `profile`) takes them first. Episodes,
 facts, patterns, ahead items and feelings are never in a session note;
 they are found by `search` and `recall` with `nightly:true`.
+Lamp-voice's `recall` tool tells a nightly item that a plain search
+returns as an observation, `category` its nightly kind (`fact`, `episode`,
+...); an observation with neither a known category nor a nightly kind, or
+no longer active, is left out of the answer, never failing it (cor11, 6
+Dec: one such item made the whole recall told as the memory not
+answering).
 
 **Forgetting.** A forget takes every item citing anything it removes, and
 again what cites those (a profile line citing a forgotten fact), with
