@@ -119,6 +119,15 @@ TIME_ADDON = re.compile(
     r"|\bnew day\b|\btechnically\b|\bthat (is|means)\b|\bin other words\b"
     r"|muộn rồi|khuya|còn thức|vẫn thức|chưa ngủ|đi ngủ|ngủ ngon|ngủ sớm|nghỉ ngơi|tức là|nghĩa là|hôm qua",
     re.IGNORECASE)
+# Remarks on the hour on any turn that did not ask the time or bring up sleep (a whole clause is dropped).
+HOUR_REMARK = re.compile(
+    r"\b(it'?s|it is|getting|so|pretty|quite|kind of|rather)\s+(\w+\s+)?(late|early)\b|\bstill (up|awake)\b|\bmidnight\b"
+    r"|\b(head(ing)?|off|go(ing)?) to bed\b|\b(get|getting|need|time for)( some)? (sleep|rest)\b|\bcan'?t sleep\b"
+    r"|\b(this|such an?|at this) (late|early) hour\b|\bup (so )?late\b"
+    r"|muộn rồi|khuya|còn thức|vẫn thức|chưa ngủ|đi ngủ|ngủ ngon|ngủ sớm|nghỉ ngơi|nửa đêm|giờ này"
+    r"|giờ đang là", re.IGNORECASE)
+SLEEP_TOPIC = re.compile(r"\b(sleep|tired|bed|late|night|insomnia|awake|rest|midnight)\b|ngủ|khuya|mệt|đêm|thức", re.IGNORECASE)
+VI_PART = re.compile(r"(?<=phút )(sáng|trưa|chiều|tối|đêm)\b|(?<=giờ )(sáng|trưa|chiều|tối|đêm)\b")
 NOT_YET = re.compile(
     r"\b(don'?t|do not|no need to)\s+(set|start|do|make|turn|call|add)\b[^.?!]{0,30}\byet\b|\bnot yet\b|\bask me first\b|\bwait (until|till) I\b"
     r"|\b(đừng|chưa)\b[^.?!]{0,30}\bvội\b|\bhỏi (mình|tôi|tớ|anh|chị|em) trước\b|\bchưa cần\b", re.IGNORECASE)
@@ -1108,8 +1117,9 @@ class Session:
                 # with no year (the opener said "ngày hai mươi" from 2026 and "ngày mười hai" from December's 12).
                 if self.lang.code == "vi":
                     thu = dates.WEEKDAYS["vi"][now.weekday()]
-                    clock = (f"Hôm nay là {thu}, ngày {now.day} tháng {now.month}; bây giờ là "
-                             f"{dates.spoken_time(now, 'vi')}")
+                    # The date in words too, no digit in the line: with "ngày 8 tháng 12" beside the time in words,
+                    # the opener said "ngày hai mươi tháng mười hai" on 9 of 10.
+                    clock = (f"Hôm nay là {thu}, {dates.vi_date(now)}; bây giờ là {dates.spoken_time(now, 'vi')}")
                 else:
                     clock = (f"Today is {now:%A} {now.day} {now:%B} {now.year}; the time is "
                              f"{dates.spoken_time(now, 'en')} ({self.tz})")
@@ -1191,6 +1201,11 @@ class Session:
                 # "It's just past midnight. Still up?" on an "ok": a remark on the hour nobody asked about.
                 r.info["late_dropped"] = r.info.get("late_dropped", 0) + 1
                 return
+            if not r.info.get("time_question") and not SLEEP_TOPIC.search(r.words or "") and HOUR_REMARK.search(c):
+                # "It's pretty late, everything okay?" on "hey lamp, how's it going", "I hope you're getting some
+                # rest" on "what's on my plate today": the hour is for knowing, never remarked on unasked.
+                r.info["late_dropped"] = r.info.get("late_dropped", 0) + 1
+                return
             if r.info.get("time_question") and (m := TIME_ADDON.search(c)):
                 # "Một giờ đêm rồi. Bạn vẫn thức à?" on "mấy giờ rồi?": the time is kept, the add-on is not spoken.
                 cut = max(c.rfind(p, 0, m.start()) for p in ",.;!?")
@@ -1198,6 +1213,10 @@ class Session:
                 if cut <= 0:
                     return
                 c = c[:cut].rstrip(" ,;") + "."
+            if r.info.get("time_question") and self.lang.code == "vi" and "giờ" in c:
+                # The part of the day as given: "một giờ tám phút đêm" came back as "... tối" on 5 of 10.
+                part = dates.vi_part(datetime.datetime.now(ZoneInfo(self.tz)).hour)
+                c = VI_PART.sub(part, c)
             if r.info.get("not_yet") and claims_timer(c):
                 # Told not yet, the timer is not offered, so a "timer is set" line would be false: never spoken.
                 r.info["claim_dropped"] = True

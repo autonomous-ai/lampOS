@@ -145,6 +145,16 @@ def _vi(n: int) -> str:
     return f"{head} {tail}"
 
 
+VI_MONTHS = ["một", "hai", "ba", "tư", "năm", "sáu", "bảy", "tám", "chín", "mười", "mười một", "mười hai"]
+
+
+def vi_date(d: dt.date) -> str:
+    """The day and month in words ("ngày mùng tám tháng mười hai"): with digits in the line the opener took other
+    numbers for the day."""
+    day = f"mùng {_vi(d.day)}" if d.day <= 10 else _vi(d.day)
+    return f"ngày {day} tháng {VI_MONTHS[d.month - 1]}"
+
+
 def vi_part(hour: int) -> str:
     return ("đêm" if hour < 5 or hour >= 22 else "sáng" if hour < 11 else "trưa" if hour < 13 else "chiều"
             if hour < 18 else "tối")
