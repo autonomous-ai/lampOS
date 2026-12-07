@@ -919,8 +919,11 @@ not read is `failed`.
 their own records (`codex-install.json`, `claude-install.json`, without
 `node`), but only while their switch in lamp-update's unit is `tap`
 (`LAMP_CODEX_ON_LAMP`, `LAMP_CLAUDE_ON_LAMP`, `off` in the product) and
-OpenClaw is on (`docs/install.md`, "Codex and Claude Code on the lamp");
-otherwise they are left to Harness's own word, as any other engine. Each
+OpenClaw is on (`docs/install.md`, "Codex and Claude Code on the lamp").
+Otherwise one Harness says installed stays as Harness says it, and one
+Harness says anything else of is `off`; lamp-cloud answers a tap for a
+`codex` or `claude` that is `off` with `no such agent on this lamp`
+(`update::TAP_ONLY`), as for an engine the lamp does not have. Each
 is installed only on a tap: with no tap a missing one stays
 `not_installed`, a failed one `failed`, and no round tries again. Their
 own codes (`pin_mismatch`, `no_user`, `no_node`, `installer`, `version`,
@@ -982,7 +985,7 @@ hears it beside the app's checks: a tap for Hermes, on and missing or
 failed, ends the wait between rounds (one said during a round is kept), and
 the status says `waiting`; a tap for OpenClaw, Codex or Claude Code the
 same, each agent with its own minute (Codex and Claude Code only with their
-switch `tap`, else dropped with a line). An unknown engine, an agent off, or one not missing is dropped
+switch `tap`; else refused by lamp-cloud as above, or dropped with a line). An unknown engine, an agent off, or one not missing is dropped
 with a journal line. A tap for OpenClaw opens `Window::Asked` for the next
 round's OpenClaw step in the same way, which takes its turn after Hermes's
 in Harness's one-shot. The next round's Hermes step then
