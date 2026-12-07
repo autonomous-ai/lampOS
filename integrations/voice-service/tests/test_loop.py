@@ -862,7 +862,7 @@ class IdentityTest(unittest.IsolatedAsyncioTestCase):
         now = datetime.datetime.now(ZoneInfo("Asia/Ho_Chi_Minh"))
         note = srv.llm.calls[0][-1]
         self.assertEqual(note["role"], "system")
-        self.assertIn(f"today: {now:%A} {now.day} {now:%B} {now.year}; the time is ", note["content"])
+        self.assertIn(f"now: Today is {now:%A} {now.day} {now:%B} {now.year}; the time is ", note["content"])
         self.assertIn("(Asia/Ho_Chi_Minh)", note["content"])
 
     def test_not_yet_lines(self):
@@ -915,7 +915,8 @@ class IdentityTest(unittest.IsolatedAsyncioTestCase):
     def test_late_hour_remarks(self):
         from voice_service.session import LATE_REMARK
         for t in ("It's just past midnight.", "Still up?", "It's pretty late, before you head to bed?",
-                  "Technically the new day has started.", "Khuya rồi mà vẫn thức à?", "It's twelve nineteen AM."):
+                  "Technically the new day has started.", "Khuya rồi mà vẫn thức à?", "It's twelve nineteen AM.",
+                  "Bạn chưa ngủ à?"):
             self.assertTrue(LATE_REMARK.search(t), t)
         for t in ("How's your night going?", "Okay. I'm here if you need me.", "Want another owl fact?",
                   "Chào bạn. Bạn cần gì không?"):
@@ -943,6 +944,27 @@ class IdentityTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(dates.day("2026-12-07"), "Mon 7 Dec")
         self.assertEqual(dates.day("2026-12-08T10:00:00+07:00"), "Tue 8 Dec")
         self.assertEqual(dates.day("soon"), "soon")
+
+    async def test_a_vietnamese_turn_gets_its_date_line_in_vietnamese_without_the_year(self):
+        import datetime
+        from zoneinfo import ZoneInfo
+        srv, mem = make(["Dạ."])
+        ts = TestServer(srv.app())
+        await ts.start_server()
+        try:
+            async with aiohttp.ClientSession() as http, http.ws_connect(ts.make_url("/v1/voice")) as ws:
+                await ws.send_str(json.dumps(dict(START, language="vi", timezone="Asia/Ho_Chi_Minh")))
+                await ws.receive(timeout=5)
+                await ws.send_str(json.dumps({"type": "input.text", "text": "hôm nay anh có việc gì không"}))
+                await collect(ws)
+        finally:
+            await ts.close()
+        now = datetime.datetime.now(ZoneInfo("Asia/Ho_Chi_Minh"))
+        user = [m for m in srv.llm.calls[0] if m["role"] == "user"][-1]["content"]
+        self.assertIn(f"(Hôm nay là ", user)
+        self.assertIn(f"ngày {now.day} tháng {now.month}; bây giờ là {now.hour} giờ", user)
+        self.assertNotIn(str(now.year), user)
+        self.assertNotIn("December", user)
 
     def test_done_timer_claims(self):
         from voice_service.session import claims_timer

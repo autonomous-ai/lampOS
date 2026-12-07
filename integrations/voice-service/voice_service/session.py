@@ -108,7 +108,7 @@ def strip_markdown(text: str) -> str:
 LATE_REMARK = re.compile(
     r"\b(it'?s|it is|getting|so|pretty|quite|kind of|rather)\s+(\w+\s+)?(late|early)\b|\bmidnight\b|\bstill (up|awake)\b"
     r"|\b(head(ing)?|off|go(ing)?) to bed\b|\b(new day|technically)\b|\bthe time is\b|\b\d{1,2}:\d\d\b|\b(AM|PM)\b"
-    r"|muộn rồi|khuya|còn thức|đi ngủ|nửa đêm|giờ này", re.IGNORECASE)
+    r"|muộn rồi|khuya|còn thức|chưa ngủ|đi ngủ|nửa đêm|giờ này", re.IGNORECASE)
 NOT_YET = re.compile(
     r"\b(don'?t|do not|no need to)\s+(set|start|do|make|turn|call|add)\b[^.?!]{0,30}\byet\b|\bnot yet\b|\bask me first\b|\bwait (until|till) I\b"
     r"|\b(đừng|chưa)\b[^.?!]{0,30}\bvội\b|\bhỏi (mình|tôi|tớ|anh|chị|em) trước\b|\bchưa cần\b", re.IGNORECASE)
@@ -1099,10 +1099,13 @@ class Session:
                     # sáng", heard as noon.
                     part = ("đêm" if now.hour < 5 or now.hour >= 22 else "sáng" if now.hour < 11 else "trưa"
                             if now.hour < 13 else "chiều" if now.hour < 18 else "tối")
-                    clock = (f"{now:%A} {now.day} {now:%B} {now.year} (ngày {now.day} tháng {now.month}); "
-                             f"the time is {now.hour} giờ {now.minute} phút {part} ({self.tz})")
+                    # The whole line in Vietnamese, no year: the opener said "ngày hai mươi" (from 2026) and "ngày
+                    # mười hai" (from December 12th's 12) on 3 of 10.
+                    thu = dates.WEEKDAYS["vi"][now.weekday()]
+                    clock = (f"Hôm nay là {thu}, ngày {now.day} tháng {now.month}; bây giờ là {now.hour} giờ "
+                             f"{now.minute} phút {part}")
                 else:
-                    clock = f"{now:%A} {now.day} {now:%B} {now.year}; the time is {ampm} ({self.tz})"
+                    clock = f"Today is {now:%A} {now.day} {now:%B} {now.year}; the time is {ampm} ({self.tz})"
                 small = r.info.get("memory") == "small_talk"
                 user = prompt.user_message(words, facts, small, clock)
                 note = prompt.turn_note(words, small, clock)

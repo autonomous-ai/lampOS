@@ -93,7 +93,7 @@ def turn_note(words: str, small_talk: bool, today: str = "") -> dict | None:
     """The system message that follows a short or social turn (not kept in the history), with today's date: without
     it a greeting guessed the weekday ("Today is Sunday" on a Monday)."""
     if small_talk or social_note(words):
-        day = f"; today: {today}" if today else ""
+        day = f"; now: {today}" if today else ""
         return {"role": "system", "content": SOCIAL_TURN + day}
     return None
 
@@ -102,7 +102,7 @@ def user_message(words: str, facts, small_talk: bool = False, today: str = "") -
     """The turn as the model sees it: the facts, the words, then today's date and time at the END of the turn."""
     if small_talk or social_note(words):
         return {"role": "user", "content": words}      # the words only: see turn_note
-    day = f"\n(Today is {today}.)" if today else ""
+    day = f"\n({today}.)" if today else ""
     if facts:
         known = "\n".join(f"- {f.text}" for f in facts)
         return {"role": "user", "content": f"(known facts about me:\n{known})\n{words}{day}"}
