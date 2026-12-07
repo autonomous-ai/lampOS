@@ -611,7 +611,7 @@ one is chosen) and kept in the thread as the lamp's:
   last words played out went to the model, or was held as a word of the
   room's (`Heeding::began_just_after`). A stop that names the agent's work
   goes to the model instead, but only while the model can stop it:
-  `LAMP_TASKS_NOW=on`, so `stop_agent_task` is offered (tasks.md, "Stop that
+  `LAMP_TASKS_STOP=on` or `LAMP_TASKS_NOW=on`, so `stop_agent_task` is offered (tasks.md, "Stop that
   task"), and work this voice handed over may still be going
   (`agent_tasks::work_handed`, kept in memory, so the check reads nothing).
   Such a stop names the work (`spoken_stop::names_agent_work`): "the",
@@ -624,7 +624,7 @@ one is chosen) and kept in the thread as the lamp's:
   "Stop that one." does not, since "that one" may be the lamp's story too.
   "Stop, I need to work", "Stop talking about work", "Stop the job talk"
   and "Stop the task talk now" don't: they stop the lamp's talk. With
-  `LAMP_TASKS_NOW` off the check is never made, so the fixed line is
+  `LAMP_TASKS_STOP` and `LAMP_TASKS_NOW` off the check is never made, so the fixed line is
   unchanged. On a lamp on 29 Nov, "Hey, Lamp. Stop that task." said within
   3 s of the lamp's answer got "Okay, I'll stop there." and the task kept
   working. With the switch off, or no work going, it is a stop like any
