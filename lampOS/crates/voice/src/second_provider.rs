@@ -76,6 +76,7 @@ pub(crate) fn queued_make_status_for_test() -> serde_json::Value {
 mod held_rename;
 pub mod limit_local;
 pub mod link;
+pub mod name_words;
 pub mod net;
 mod own_echo;
 pub mod policy;

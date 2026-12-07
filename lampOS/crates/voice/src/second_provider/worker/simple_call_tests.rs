@@ -1541,3 +1541,68 @@ fn simple_call_an_unnamed_follow_up_is_unasked_unless_the_lamp_asked() {
     );
     assert!(!marked("Your plan is set.", true), "\"Hey Lamp\" is a call");
 }
+
+/// `LAMP_NAME_WORDS_SHADOW` (#9697): a line with lamp-name's hearing at its
+/// start is counted with what its words began with, and its verdict is the
+/// one rule's, the same with the shadow off. A line with no hearing at its
+/// start counts nothing. (A near hearing comes from the bus's `name/near`;
+/// which of the two is counted is `name_words::hearing`'s own test.)
+#[test]
+fn simple_call_the_words_shadow_counts_a_start_hearing_and_changes_no_verdict() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    use crate::second_provider::name_words::{Band, Began};
+    let call = |shadow: bool, heard: &str, hearing: Option<(u64, f32)>| {
+        let mut heeding = heeding(true, None);
+        if shadow {
+            // No bus here: near hearings cannot be read, and it says so.
+            assert!(!heeding.shadowing_name_words());
+        }
+        let now = monotonic_us();
+        let names = hearing
+            .map(|(into_us, score)| vec![(now + into_us, score)])
+            .unwrap_or_default();
+        let verdict = judged(
+            &mut heeding,
+            9,
+            now,
+            heard,
+            signs(None, Room::Unknown, names),
+        );
+        (verdict, heeding.name_words_last)
+    };
+    let held = Some(crate::second_provider::SIMPLE_HELD);
+    for (heard, hearing, verdict, counted) in [
+        (
+            "Hey Lamp, what time is it?",
+            Some((100_000, 0.97)),
+            None,
+            Some((9, (Band::Bar, 0.97), Began::GreetingLamp, true)),
+        ),
+        (
+            "Hey, Lynn.",
+            Some((100_000, 0.98)),
+            None,
+            Some((9, (Band::Bar, 0.98), Began::GreetingAnotherName, true)),
+        ),
+        (
+            "OK Lamp, turn the light on.",
+            Some((1_500_000, 0.91)),
+            None,
+            Some((9, (Band::Bar, 0.91), Began::OkLamp, true)),
+        ),
+        ("Hey Lamp, what time is it?", None, held, None),
+        ("Hey, Lynn.", Some((3_000_000, 0.98)), held, None),
+    ] {
+        assert_eq!(
+            call(true, heard, hearing),
+            (verdict, counted),
+            "{heard:?} {hearing:?}"
+        );
+        assert_eq!(
+            call(false, heard, hearing),
+            (verdict, None),
+            "off: {heard:?} {hearing:?}"
+        );
+    }
+}
