@@ -15492,8 +15492,13 @@ fn bounded_span(request: &Value, theirs: &Value, room: Option<Option<&Value>>) -
 /// ([`mark_partial_span`]), so a cut span never reads as complete. One
 /// item is always left, so an answer that does not fit even so stays too
 /// long and is not told; nor is one whose `ids` are not in step. An answer
-/// that fits is as it was.
+/// that fits is as it was. Only with [`RECALL_STEM_ENVIRONMENT`]: off, an
+/// answer is left as it was, so an over-long one is told "My memory isn't
+/// answering", as before.
 fn fit_found<T>(told: &mut Value, mut ids: Option<&mut Vec<T>>) {
+    if !recall_stem_on() {
+        return;
+    }
     while !crate::tools::sendable(told) {
         let Some(found) = told
             .get_mut("found")
@@ -30767,6 +30772,40 @@ mod tests {
         let given = client.context.lock().unwrap().last_given.clone().unwrap().0;
         assert_eq!(given, shown);
         assert_eq!(shown[0], (None, 1));
+        served.join().unwrap();
+        drop(client);
+        std::fs::remove_file(&socket).unwrap();
+    }
+
+    /// #9390 F2, Seventh's HOLD on #9626: with the stem switch off, a recall
+    /// over one tool answer is not cut, and is told "My memory isn't
+    /// answering", as before the switch.
+    #[test]
+    fn a_recall_over_a_tool_answer_is_not_cut_with_the_stem_switch_off() {
+        let (socket, served) = memory_within("fit-found-off", 1, |request| {
+            let entries: Vec<Value> = (1..=10u64)
+                .map(|id| {
+                    json!({"kind":"kept","id":id,"at_unix_ms":NOW - id * DAY,"on":"2026-12-24",
+                    "text":format!("{id}: the boat trip {}", "with the whole family ".repeat(40))})
+                })
+                .collect();
+            match request["op"].as_str() {
+                Some("search") => json!({"ok":true,"entries":entries}),
+                _ => json!({"ok":false}),
+            }
+        });
+        let client = DaysClient::new(socket.clone()).unwrap();
+        client.replaces.store(true, Ordering::Release);
+        let (told, _) = client.run_at(
+            &call(RECALL, json!({"about":"boat trip"})),
+            crate::tools::ASK_DEADLINE,
+            NOW,
+            Some(&EAST),
+            None,
+        );
+        // Not cut: still over one tool answer, and never marked partial.
+        assert!(!crate::tools::sendable(&told), "{}", told.to_string().len());
+        assert_ne!(told["partial"], true, "{told}");
         served.join().unwrap();
         drop(client);
         std::fs::remove_file(&socket).unwrap();
