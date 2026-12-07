@@ -85,6 +85,9 @@ event), `voice/heard` (words: an event). In `room/presence`, `someone` is true o
 `face` or `voice` while someone is. For "back after a minute away", remember the last `nobody_s`
 seen while `someone` was false, and read fields with `.get()`. Every topic and service
 with its fields: [reference/topics.md](reference/topics.md), [reference/services.md](reference/services.md).
+The same names are in the library from 0.1.52: `import lamp.api`, then
+`lamp.api.topics.room_presence.latest()` or `lamp.api.services.voice_say.call({"text": "Hi"})`;
+`lm sim` has every topic, with the reference's example where it keeps one.
 
 ## Rules
 

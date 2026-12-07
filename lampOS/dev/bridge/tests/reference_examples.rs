@@ -103,6 +103,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<lamp_msgs::AppCalled>(&mut failed, "topics.md apps/called", r#"{"call": "example", "app": "example", "result": {}, "error": "example"}"#);
     check::<lamp_msgs::app_fact::AppContext>(&mut failed, "topics.md apps/context", r#"{"app": "example", "name": "example", "line": "example", "for_ms": 1}"#);
     check::<lamp_msgs::AppHelps>(&mut failed, "topics.md apps/help", r#"{"apps": [{"app": "example", "help": {"example": "example"}}]}"#);
+    check::<lamp_msgs::InstalledApps>(&mut failed, "topics.md apps/installed", r#"{"apps": [{"app": "example", "title": "example", "summary": "example"}]}"#);
     check::<lamp_msgs::app_fact::AppRemember>(&mut failed, "topics.md apps/remember", r#"{"ask": 1, "app": "example", "name": "example", "text": "example", "at_unix_ms": 1}"#);
     check::<lamp_msgs::app_fact::AppRemembered>(&mut failed, "topics.md apps/remembered", r#"{"ask": 1, "app": "example", "outcome": "example"}"#);
     check::<lamp_msgs::app_fact::AppSaid>(&mut failed, "topics.md apps/said", r#"{"app": "example", "name": "example", "words": "example"}"#);
