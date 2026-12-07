@@ -74,6 +74,20 @@ Guard Rust `ci_paths.rs` được giữ nguyên; cả hai phép quét không th�
 dẫn ghép động, nên phải đăng ký chúng tường minh.
 
 Kiểm chứng Linux hosted và so sánh selected với full là bằng chứng riêng;
-test planner cục bộ không chứng minh mức tiết kiệm. Dispatcher nightly lịch
-sử trên `main` không có trên nhánh mặc định hiện tại; thay đổi selector này
-không thiết lập được việc chạy full tự động.
+test planner cục bộ không chứng minh mức tiết kiệm.
+
+## Kiểm chứng ARM64 đầy đủ hằng đêm
+
+`lampos-nightly.yml` nằm trên nhánh mặc định `lamp-voice`. Lịch `0 19 * * *`
+(19:00 UTC, 02:00 giờ Việt Nam) dùng quyền `actions: write` để dispatch
+`lampos-arm64.yml` trên `lamp-voice` với `full=true`. Job `start` và trigger
+thủ công giữ nguyên hành vi dispatcher lịch sử. Lần chạy full bao gồm test
+realtime và giữ cơ chế báo lỗi hiện có của workflow ARM64, có thể tạo issue
+hoặc thêm bình luận. Event thủ công được dispatch không thỏa điều kiện publish
+chỉ dành cho push; không truyền promotion sequence, nên lần dispatch này không
+promote hoặc mirror release.
+
+Thêm file chưa chứng minh GitHub đã đăng ký hay thực thi workflow. Cần quan sát
+dispatcher đã đăng ký và lần chạy ARM64 full do nó tạo ra. Đăng ký workflow trên
+fork và thực thi hosted vẫn là các điều kiện riêng; thay đổi này không chỉnh
+setting repository hay phát hành release.
