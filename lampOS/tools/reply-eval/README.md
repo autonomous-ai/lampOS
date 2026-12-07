@@ -93,7 +93,11 @@ changed packets are refused.
 node lampOS/tools/reply-eval/eval.mjs score /tmp/blind-run/private.json /tmp/review-1.json /tmp/review-2.json /tmp/proxy-score.json
 ```
 
-Quality and preference keep all planned requests in the denominator. Agent
+Quality and preference keep all planned requests in the denominator. An unbound
+or partially unrun comparator makes source identities inferable from status:
+quality scores are explicitly provisional/unblinded and cannot certify the goal
+until both arms are collected and judged in a fresh pooled packet. The standalone
+human report also refuses a goal verdict when any planned arm remains unrun. Agent
 votes produce `agent_or_mixed_proxy` and a null human-goal verdict. Wilson
 intervals are descriptive over these fixed questions, not evidence of independent
 sampling or generalisation. Candidate and baseline runs stay separately labelled.
