@@ -48,6 +48,7 @@ export function summarizeHuman(bundle, votes) {
     need(!accepted.has(key), 'duplicate vote');
     accepted.set(key, vote);
   }
+  const unrunPairs=Object.values(bundle.data.pairMap).filter(p=>[p.lamp_answer,p.comparator_answer].some(id=>bundle.data.answerMap[id].status==='not_run')).length;
   let wins = 0, reviewed = 0, ties = 0, losses = 0, neither = 0, known = 0, failed = 0;
   const byLamp = {1:{wins:0,reviewed:0,denominator:100},2:{wins:0,reviewed:0,denominator:100}};
   const byCategory=Object.fromEntries(['facts','context','uncertainty','tools','social'].map(c=>[c,{wins:0,reviewed:0,denominator:40}]));
@@ -70,13 +71,13 @@ export function summarizeHuman(bundle, votes) {
   return {schema:'reply-eval-human-score/1',packet_sha256:bundle.data.packet.sha256,
     measurement:'human transcript preference; panel attendance is holder-attested, not authenticated by this form',
     wins,denominator:200,rate:wins/200,reviewed,missing:200-reviewed,ties,neither,losses,
-    identity_known:known,failed_pairs:failed,by_lamp:byLamp,by_category:byCategory,
+    identity_known:known,failed_pairs:failed,not_run_pairs:unrunPairs,collection_complete:unrunPairs===0,by_lamp:byLamp,by_category:byCategory,
     actual_rater_numbers:[...new Set([...accepted.values()].map(v=>v.rater))].sort(),
     elapsed_ms_by_rater:Object.fromEntries([1,2,3,4,5,6,7].map(r=>[r,Math.max(0,...[...accepted.values()].filter(v=>v.rater===r).map(v=>v.elapsed_ms))])),
     secondary_votes:secondary.length,
     secondary_agreement:secondary.reduce((a,v)=>{const primary=[...accepted.values()].find(p=>p.primary&&p.pair_id===v.pair_id);if(primary){a.compared++;if(canonicalChoice(bundle,primary)===canonicalChoice(bundle,v))a.agreed++;}return a;},{agreed:0,compared:0}),
     // Fixed primary assignments prevent extra votes from changing which pairs count more.
-    target_met:reviewed===200&&known===0&&wins>=100,
+    target_met:unrunPairs===0&&reviewed===200&&known===0&&wins>=100,
     note:'One preassigned primary vote per pair. The ten extra votes measure agreement only; they never replace a missing primary vote. No population-level inference from this small convenience panel.'};
 }
 export function ratingServer(bundle, directory) {
