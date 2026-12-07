@@ -18,6 +18,9 @@
 # only when you click "camera wall" and the browser grants it (drawn on the wall, kept nowhere). The page's buttons stand in for the rest of what a room does.
 #   --build        build the image from this checkout first (20 to 25 minutes the first time) instead of pulling it; it uses 1 compile job per 3 GB of the memory Docker has
 #                  (2 on Docker Desktop's default 6 GB, at most 4); LAMPOS_BUILD_JOBS=N overrides
+#   --no-kit       leave the developer kit out. Without it `lm` and `import lamp` (dev/) work on this lamp with no pairing: `export LAMP=127.0.0.1:8765`
+#                  (published on 127.0.0.1 only; any program on this computer can use it); LAMPOS_KIT_PORT picks another port. Deploying a program (apps/deploy)
+#                  works only on a lamp with NO relay key (it runs beside it, with no sandbox); with a key set it is refused. `keys set` wants the lamp stopped.
 #   LAMPOS_DOOR_PORT / LAMPOS_PAGE_PORT   other ports on this computer when 7731 / 8737 are taken (the same number inside)
 #   Memory: what the lamp keeps from one day to the next (lamp-memory, the product's own service, run unmodified in the container) lives in $LAMPOS_VIRTUAL_HOME/memory (0700),
 #                  so it survives a restart, --build and a new image. The lamp's agent (OpenClaw) keeps its own state there too (memory/openclaw-state: its sessions and what it remembers;
@@ -38,8 +41,8 @@ command -v docker >/dev/null 2>&1 || { echo "virtual-lamp-docker: Docker is need
 docker info >/dev/null 2>&1 || { echo "virtual-lamp-docker: Docker is installed but not running: start Docker Desktop (or the docker service)" >&2; exit 2; }
 
 # --build may stand anywhere among the arguments (`--body mujoco --build` as well as `--build --body mujoco`); the rest goes to the container.
-build=0; rest=()
-for arg in "$@"; do if [ "$arg" = --build ]; then build=1; else rest+=("$arg"); fi; done
+build=0; kit=on; rest=()
+for arg in "$@"; do if [ "$arg" = --build ]; then build=1; elif [ "$arg" = --no-kit ]; then kit=off; else rest+=("$arg"); fi; done
 set -- ${rest[@]+"${rest[@]}"}
 [ "${1:-}" = -- ] && shift
 # Nothing is published yet: an image you built here with --build is the one to run (and to set the relay key in) next time, unless you name another.
@@ -92,11 +95,27 @@ user=(); uid=1000; gid=1000
 if [ "$(uname -s)" = Linux ]; then uid="$(id -u)"; gid="$(id -g)"; user=(--user "$uid:$gid"); fi
 # The lamp's own folder: a tmpfs that is private (0700) to the user the container runs as; lamp-sim refuses a folder under a world-writable one.
 tmp=(--tmpfs "/lamp:rw,mode=0700,uid=$uid,gid=$gid,size=128m")
+# lamp-tasks binds its think socket (the kit's think/fast) only in a private folder of its own user.
+tmp+=(--tmpfs "/run/lampos-tasks:rw,mode=0700,uid=$uid,gid=$gid,size=1m")
 # The keys store (lamp-sim keys ...): a folder of yours, 0700, outside any git tree, mounted where lamp-sim looks for it.
 if [ "${1:-}" = keys ]; then
+  # A running keyless lamp may hold programs of yours: a key set now would be theirs to read.
+  if [ "${2:-}" = set ] && docker ps --format '{{.Names}}' | grep -qx "$name"; then echo "virtual-lamp-docker: stop the lamp ($name) first, then set the key (it is read at the start)" >&2; exit 1; fi
   # -t only when this terminal is one: `keys set relay --stdin` with one line piped in (a setup script that read the key from a file) is refused by Docker under -t.
   tty=(); [ -t 0 ] && tty=(-t)
   exec docker run --rm -i ${tty[@]+"${tty[@]}"} ${user[@]+"${user[@]}"} "${tmp[@]}" -v "$folder/keys:/home/lamp/.config/lampos" "$image" "$@"
+fi
+# The developer kit's door (`lm`, `import lamp`): 8765 on this computer's loopback, no pairing. A taken 8765 leaves the kit out of this start; a port you named and is taken stops it.
+kitport="${LAMPOS_KIT_PORT:-8765}"
+if [ "$kit" = on ] && (exec 3<>"/dev/tcp/127.0.0.1/$kitport") 2>/dev/null; then
+  if [ -n "${LAMPOS_KIT_PORT:-}" ]; then echo "virtual-lamp-docker: port $kitport is in use on this computer: pick another LAMPOS_KIT_PORT, or --no-kit" >&2; exit 2; fi
+  echo "virtual-lamp-docker: port $kitport is in use on this computer, so this lamp starts without the developer kit (lm): LAMPOS_KIT_PORT=N picks another" >&2; kit=off
+fi
+if [ "$kit" = on ]; then
+  kitarg=(-p "127.0.0.1:$kitport:8765")
+  echo "virtual-lamp-docker: the developer kit (lm, import lamp): export LAMP=127.0.0.1:$kitport   (no pairing; this computer only; --no-kit leaves it out)" >&2
+else
+  kitarg=(-e LAMP_KIT=off)
 fi
 # The host's time zone (an IANA name), so "what time is it" is the person's local time and not UTC: $TZ if set, else /etc/localtime's link
 # (macOS: /var/db/timezone/zoneinfo/Asia/Bangkok; Linux: /usr/share/zoneinfo/...), else /etc/timezone, else timedatectl. Odd characters: none passed.
@@ -110,7 +129,7 @@ echo "virtual-lamp-docker: try: $0 sim people 1   (someone walks in; also: sim a
 # The container runs in the background of this command so that, once the lamp is up, THIS command can print the pairing line itself: what the
 # container prints goes to `docker logs`, and a code must not be kept there.
 docker run --rm --init --name "$name" ${user[@]+"${user[@]}"} "${tmp[@]}" ${tzarg[@]+"${tzarg[@]}"} \
-  -e "LAMP_DOOR_PORT=$door" -e "LAMP_PAGE_PORT=$page" -p "127.0.0.1:$door:$door" -p "127.0.0.1:$page:$page" \
+  -e "LAMP_DOOR_PORT=$door" -e "LAMP_PAGE_PORT=$page" -p "127.0.0.1:$door:$door" -p "127.0.0.1:$page:$page" "${kitarg[@]}" \
   -v "$folder/keys:/home/lamp/.config/lampos" -v "$folder/memory:/memory" \
   -v "$folder/memory/openclaw-state:/var/lib/lampos-openclaw/state" -v "$folder/memory/tasks:/var/lib/lampos-tasks" "$image" "$@" &
 lamp=$!
