@@ -30803,8 +30803,9 @@ mod tests {
             Some(&EAST),
             None,
         );
-        // Not cut: still over one tool answer, and never marked partial.
-        assert!(!crate::tools::sendable(&told), "{}", told.to_string().len());
+        // Not cut: still over one tool answer, so told the memory is not
+        // answering, and never marked partial.
+        assert_eq!(told, gone(), "{told}");
         assert_ne!(told["partial"], true, "{told}");
         served.join().unwrap();
         drop(client);
