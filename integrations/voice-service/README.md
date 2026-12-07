@@ -58,6 +58,11 @@ The line on answering from known facts ("say only what a fact states ... say you
 scored best of three on 1,000 typed recall questions by correct - 2 x wrong: 65.6% correct, 13.8% wrong, 38.0
 (no line 34.7, an earlier wording 36.4).
 
+Questions about a time ("last night", "last week", "on Monday", "hôm qua", "tối qua") read memory by date as well
+as by meaning (`voice_service/dates.py`): the items stored in that span come first, oldest first, and every fact the
+model sees carries the day it was stored. `session.start` may send `timezone` (IANA name; the demo page sends the
+browser's); otherwise `memory.timezone` applies.
+
 The replay client streams each WAV at real-time pace in 20 ms frames, answers tool calls, and reports end of speech
 -> first audio from its own clock and from the server's marks (`reply.end.marks`, ms from the server's speech end).
 

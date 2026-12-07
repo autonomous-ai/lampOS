@@ -332,7 +332,8 @@ async function start() {
   ws.binaryType = "arraybuffer";
   ws.onopen = () => {
     ws.send(JSON.stringify({ type: "session.start", client_id: clientId, language: $("lang").value,
-      system_prompt: SYSTEM_PROMPT, tools: TOOLS, key_terms: ["Lamp"], options: { send_transcripts: true } }));
+      system_prompt: SYSTEM_PROMPT, tools: TOOLS, key_terms: ["Lamp"],
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, options: { send_transcripts: true } }));
   };
   ws.onmessage = (ev) => {
     if (typeof ev.data !== "string") { onAudio(ev.data); return; }
