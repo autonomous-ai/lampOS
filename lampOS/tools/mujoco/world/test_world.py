@@ -119,6 +119,36 @@ class WorldTest(unittest.TestCase):
             lamp_sim.sendall(b"x" * (mb.MOST_LINE + 10))
             self.assertEqual(lamp_sim.recv(100), b"")  # closed, unanswered
 
+    def test_the_stand_ins_head_is_a_face_where_the_head_camera_sees_it_and_gaze_turns_it_to_the_middle(self):
+        # The stand-in still, 1.6 m in front of the lamp and 0.3 m to its right (the lamp faces -y; its right is -x).
+        world = mb.World(self.xml, lambda t: (-0.3, -1.15))
+        world.ask(STAND)
+        world.step(2.0)
+        face = world.face()
+        self.assertIsNotNone(face)
+        self.assertGreater(face["x"], 0.05, face)  # on the right of the picture
+        self.assertTrue(0.03 < face["size"] < 0.3, face)
+        # lamp-sim's --gaze 428,341: that many counts of yaw bring a face from the right edge to the middle, so a
+        # turn of 0.5 x 428 moves it about half a picture left; pitch likewise moves it up.
+        turned = list(STAND)
+        turned[0] += 214  # base yaw: more counts turn right
+        world.ask(turned)
+        world.step(2.0)
+        after = world.face()
+        self.assertAlmostEqual(face["x"] - after["x"], 0.5, delta=0.15)
+        # The head is above the middle (it stands taller than the lamp): fewer pitch counts tip the head up, and half
+        # of 341 brings the face half a picture down.
+        self.assertLess(after["y"], 0, after)
+        tipped = list(turned)
+        tipped[4] -= 170
+        world.ask(tipped)
+        world.step(2.0)
+        lower = world.face()
+        self.assertAlmostEqual(lower["y"] - after["y"], 0.5, delta=0.2)
+        # Out of the room: no face.
+        gone = mb.World(self.xml, lambda t: (2.6, -2.5))
+        self.assertIsNone(gone.face())
+
     def limp_arm(self):
         """The lamp stood, then its shoulder and elbow asked torque off for 1 s: (world, stood, limp answer)."""
         world = self.world()
@@ -262,6 +292,198 @@ class WorldTest(unittest.TestCase):
             self.assertTrue((pathlib.Path(d) / "sight.jpg").stat().st_size > 1000, "no head-camera picture")
             self.assertIn((pathlib.Path(d) / "people").read_text().strip(), {"0", "1"})
 
+
+    def test_nobody_walks_in_unless_the_stand_in_is_asked_for(self):
+        world = mb.World(self.xml, mb.no_stand_in)
+        world.step(30.0)
+        self.assertFalse(world.person_in_room())
+        self.assertIsNone(world.face())
+        self.assertGreater(abs(mb.no_stand_in(99.0)[0]), 3.5, "outside the room's side walls")
+
+    def test_a_picture_covers_the_whole_wall_its_aspect_kept_and_the_overflow_cropped(self):
+        from PIL import Image
+        # 4:3 (a laptop camera) on a 1.935:1 wall: the width is used whole, the top and bottom are cropped, no band anywhere.
+        picture = Image.new("RGB", (640, 480), (200, 0, 0))
+        picture.paste((0, 0, 200), (0, 0, 640, 40))       # a blue strip at the top that the crop must drop
+        out = mb.cover_fit(picture, mb.SCREEN_W, mb.SCREEN_H)
+        self.assertEqual(out.size, (mb.SCREEN_W, mb.SCREEN_H))
+        px = out.load()
+        for x, y in ((0, 0), (mb.SCREEN_W - 1, 0), (0, mb.SCREEN_H - 1), (mb.SCREEN_W - 1, mb.SCREEN_H - 1), (mb.SCREEN_W // 2, 0)):
+            self.assertGreater(px[x, y][0], 150, f"no dark band at {x},{y}: {px[x, y]}")
+            self.assertLess(px[x, y][2], 60, f"the cropped strip is gone at {x},{y}")
+        # the wall itself is the screen: floor to ceiling, side wall to side wall, and its texture has the wall's aspect
+        self.assertAlmostEqual(mb.SCREEN_W / mb.SCREEN_H, mb.SCREEN_HALF[0] / mb.SCREEN_HALF[1], delta=0.02)
+        self.assertAlmostEqual(mb.SCREEN_HALF[0], 2.98, delta=0.01)
+        self.assertAlmostEqual(mb.SCREEN_AT[2] + mb.SCREEN_HALF[1], 3.08, delta=0.01)
+        self.assertAlmostEqual(mb.SCREEN_AT[2] - mb.SCREEN_HALF[1], 0.0, delta=0.01)
+
+    def test_the_wall_feed_keeps_only_the_newest_picture_and_goes_plain_again(self):
+        import io
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "screen-feed.sock"
+            feed = mb.Feed(path)
+            feed.STALE = 0.6
+            try:
+                self.assertEqual(feed.frame(), mb.Feed.PLAIN, "plain wall until a picture comes")
+                self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+
+                def jpeg(colour):
+                    out = io.BytesIO()
+                    Image.new("RGB", (64, 36), colour).save(out, format="JPEG", quality=95)
+                    return out.getvalue()
+
+                sender = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                sender.connect(str(path))
+                for colour in ((250, 0, 0), (0, 250, 0)):
+                    data = jpeg(colour)
+                    sender.sendall(len(data).to_bytes(4, "big") + data)
+                for _ in range(100):
+                    got = feed.frame()
+                    if got != mb.Feed.PLAIN and got[0] < 60:
+                        break
+                    time.sleep(0.02)
+                self.assertGreater(got[1], 200, "the newest picture (green) is the one shown")
+                self.assertLess(got[0], 60)
+                self.assertEqual(len(got), mb.SCREEN_W * mb.SCREEN_H * 3)
+                time.sleep(0.8)
+                self.assertEqual(feed.frame(), mb.Feed.PLAIN, "plain again after 1.5 s (here 0.6) without a picture")
+                data = jpeg((0, 0, 250))
+                sender.sendall(len(data).to_bytes(4, "big") + data)
+                for _ in range(100):
+                    if feed.frame() != mb.Feed.PLAIN:
+                        break
+                    time.sleep(0.02)
+                self.assertGreater(feed.frame()[2], 200)
+                sender.close()
+                for _ in range(100):
+                    if feed.frame() == mb.Feed.PLAIN:
+                        break
+                    time.sleep(0.02)
+                self.assertEqual(feed.frame(), mb.Feed.PLAIN, "plain when the sender closes")
+                again = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                again.connect(str(path))
+                data = jpeg((0, 0, 250))
+                again.sendall(len(data).to_bytes(4, "big") + data)
+                for _ in range(100):
+                    if feed.frame() != mb.Feed.PLAIN:
+                        break
+                    time.sleep(0.02)
+                again.sendall((0).to_bytes(4, "big"))         # length 0: the screen is off, dropped at once
+                for _ in range(100):
+                    if feed.frame() == mb.Feed.PLAIN:
+                        break
+                    time.sleep(0.02)
+                self.assertEqual(feed.frame(), mb.Feed.PLAIN)
+                again.close()
+                bad = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                bad.connect(str(path))
+                bad.sendall((10_000_000).to_bytes(4, "big"))     # over the cap: the sender is dropped, nothing shown
+                time.sleep(0.2)
+                self.assertEqual(feed.frame(), mb.Feed.PLAIN)
+                bad.close()
+            finally:
+                feed.close()
+
+    def test_the_camera_picture_goes_to_the_page_from_memory_over_a_socket_and_never_to_a_file(self):
+        class Fake:
+            def __init__(self): self.rgb = None
+            def frame(self): return self.rgb
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "screen-out.sock"
+            fake = Fake()
+            out = mb.FrameOut(path, fake)
+            try:
+                self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+
+                def ask():
+                    c = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                    c.connect(str(path))
+                    data = b""
+                    while chunk := c.recv(65536):
+                        data += chunk
+                    c.close()
+                    return data
+
+                self.assertEqual(ask(), (0).to_bytes(4, "big"), "no picture yet: length 0")
+                fake.rgb = bytes([250, 0, 0]) * (mb.SCREEN_W * mb.SCREEN_H)
+                got = ask()
+                n = int.from_bytes(got[:4], "big")
+                self.assertEqual(len(got), 4 + n)
+                self.assertEqual(got[4:6], b"\xff\xd8", "a JPEG")
+                self.assertEqual(sorted(os.listdir(tmp)), ["screen-out.sock"], "nothing else is written to the folder")
+            finally:
+                out.close()
+
+    def _stalled_reader(self, tmp, fake, write_for=1.0):
+        """A client that connects and never reads a noisy picture (the biggest a JPEG here gets)."""
+        path = pathlib.Path(tmp) / "screen-out.sock"
+        # a bigger picture than the wall's own, so that even a roomy socket buffer cannot take it whole from a reader that sits
+        self.addCleanup(setattr, mb, "SCREEN_W", mb.SCREEN_W)
+        self.addCleanup(setattr, mb, "SCREEN_H", mb.SCREEN_H)
+        mb.SCREEN_W, mb.SCREEN_H = 2400, 1200
+        fake.rgb = os.urandom(mb.SCREEN_W * mb.SCREEN_H * 3)
+        out = mb.FrameOut(path, fake)
+        out.WRITE_FOR = write_for
+        stalled = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        stalled.connect(str(path))
+        time.sleep(0.2)
+        return path, out, stalled
+
+    def _take(self, path, wait=3.0):
+        c = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        c.settimeout(wait)
+        try:
+            c.connect(str(path))
+            data = b""
+            while chunk := c.recv(65536):
+                data += chunk
+            return data
+        finally:
+            c.close()
+
+    def test_a_reader_that_stops_reading_does_not_hold_up_the_next_one_and_is_dropped(self):
+        class Fake:
+            rgb = None
+            def frame(self): return self.rgb
+        with tempfile.TemporaryDirectory() as tmp:
+            path, out, stalled = self._stalled_reader(tmp, Fake())
+            try:
+                got = self._take(path)      # the healthy reader gets the whole picture while the first one sits
+                n = int.from_bytes(got[:4], "big")
+                self.assertEqual(len(got), 4 + n)
+                self.assertGreater(n, 1_000_000, "a noisy picture is far more than a socket buffer holds")
+                time.sleep(1.5)             # past the deadline the stalled client is dropped: its end sees the close
+                stalled.settimeout(3.0)
+                drained = 0
+                while chunk := stalled.recv(1 << 20):
+                    drained += len(chunk)
+                self.assertLess(drained, 4 + n, "it was cut off before the whole picture")
+            finally:
+                stalled.close()
+                out.close()
+
+    def test_closing_the_screen_output_closes_a_connection_that_is_still_open(self):
+        class Fake:
+            rgb = None
+            def frame(self): return self.rgb
+        with tempfile.TemporaryDirectory() as tmp:
+            path, out, stalled = self._stalled_reader(tmp, Fake(), write_for=60.0)    # the deadline is far off: only close() can end it
+            try:
+                out.close()
+                stalled.settimeout(3.0)
+                drained = 0
+                try:
+                    while chunk := stalled.recv(1 << 20):
+                        drained += len(chunk)
+                except socket.timeout:
+                    self.fail("the connection stayed open after close()")
+                except OSError:
+                    pass
+                self.assertLess(drained, 1_000_000, "close() cut the picture off; it was not let finish")
+                self.assertFalse(os.path.exists(path))
+            finally:
+                stalled.close()
 
 if __name__ == "__main__":
     unittest.main()

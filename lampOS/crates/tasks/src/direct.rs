@@ -108,8 +108,10 @@
 //!    ([`AgentSession::reset_backoff`]) and looks at its gateway at once and
 //!    every [`RETRY_WAITING_MOST`] until it answers, its back-off held to
 //!    the same bound ([`AgentSession::set_backoff_most`]). Until then the engines'
-//!    default read says `"gateway":"switching"`, then `"ready"`
-//!    ([`gateway_said`]).
+//!    default read says `"gateway":"switching"` (with
+//!    `"gateway_at_unix_ms"`), then `"ready"`; it says `switching` too
+//!    while the default's gateway is down or still starting with no switch
+//!    (#9210, [`gateway_said`]).
 use crate::engine::{MAX_ANSWER_BYTES, MAX_ASK_BYTES, Watched};
 use crate::harness::{EngineKind, Launch, LaunchOutcome, Listed, Observation};
 use lamp_agent_gateway::{AgentSession, Error, Outcome, Phase, Progress, RunId, Turn, TurnKind};
@@ -922,6 +924,21 @@ impl Direct {
         self.lock().switch_since.is_some()
     }
 
+    /// Whether this session's gateway is not serving now, for the app
+    /// (#9210, [`gateway_said`]): `None` while it answers ready and no
+    /// switch is under way; else `Some` of since when, the switch's start
+    /// while one is under way, or the moment the pump found the gateway
+    /// down or still starting (after a crash, a try again from the app, or
+    /// lamp-tasks' own start: none before its first look). A crash and
+    /// restart is no switch, but its gateway still serves no task until it
+    /// answers (lamp-ee17, 1 Dec: listening at 108 s, the first task served
+    /// at 5.5 min).
+    fn not_serving_since(&self) -> Option<Option<Instant>> {
+        let inner = self.lock();
+        (inner.switch_since.is_some() || !inner.ready)
+            .then(|| inner.switch_since.or(inner.not_ready_since))
+    }
+
     /// The lamp's default agent was switched to this session's engine: its
     /// gateway is looked at again at once (the pump woken, the last "ready"
     /// it found no longer trusted: lamp-update is starting it now, and the
@@ -1309,8 +1326,8 @@ impl Direct {
         inner.not_ready_since = None;
         inner.told_getting_ready = false;
         // The agent switch's end: the new default's gateway answers. This
-        // line is the "is ready" event (step 4's voice line keys on the
-        // `gateway` field going `ready`, [`gateway_said`]).
+        // line is the "is ready" event (the app's `gateway` going `ready`,
+        // [`gateway_said`]; the lamp says no line for it, #9210).
         if let Some(since) = inner.switch_since.take() {
             eprintln!(
                 "tasks: direct: agent switch: {} is ready, {} ms after the switch",
@@ -2816,7 +2833,8 @@ pub struct Switched {
 /// by the app's `app_engine_default` at once, and by lamp-tasks' main loop
 /// every [`SWITCH_LOOK_EVERY`] for any other change of the lamp's order.
 /// The journal's "agent switch started" line is the "switch started" event
-/// (step 4's voice line keys on the `gateway` field going `switching`).
+/// (the app's `gateway` going `switching`; the lamp says no line for it,
+/// #9210).
 pub fn switch_check() -> Option<Switched> {
     // No default read (none chosen yet, or Harness's first engine report
     // not in at start-up) is never a switch, and is not kept as the last
@@ -2856,17 +2874,52 @@ pub fn switch_check() -> Option<Switched> {
 pub const SWITCH_LOOK_EVERY: Duration = Duration::from_secs(1);
 
 /// The agent switch's state for the app, on the engines' default read
-/// (`app_engine_default`, `app_engine_default_state`): `switching` from the
-/// moment the lamp's default agent changed until its direct session's
-/// gateway next answers ready, then `ready`. `ready` also when the default
-/// has no direct session (Harness's path waits on its own) or no default is
-/// read.
-pub fn gateway_said() -> &'static str {
-    let switching = current_default()
+/// (`app_engine_default`, `app_engine_default_state`), with since when as
+/// wall-clock ms (#9210): `switching` from the moment the lamp's default
+/// agent changed until its direct session's gateway next answers ready,
+/// and also whenever that gateway is down or still starting with no switch
+/// (a crash and its restart, a try again from the app), then `ready`.
+/// The time goes with `switching` only: the switch's start, or when the
+/// gateway was found down, none before the session's first look.
+/// `ready` also when the default has no direct session (Harness's path
+/// waits on its own) or no default is read.
+pub fn gateway_said() -> (&'static str, Option<u64>) {
+    match current_default()
         .flatten()
         .and_then(lamp_for)
-        .is_some_and(|direct| direct.switching());
-    if switching { "switching" } else { "ready" }
+        .and_then(|direct| direct.not_serving_since())
+    {
+        Some(since) => ("switching", since.and_then(wall_ms)),
+        None => ("ready", None),
+    }
+}
+
+/// `at` as wall-clock ms, counted from one wall/monotonic pair kept per
+/// process: the same `at` gives the same ms on every read, so the
+/// heartbeat, which journals each change, says a stretch once (Seventh's
+/// P3 on #9210; `now - elapsed` moved by a ms or so per read). The pair is
+/// taken again when the wall clock moved over a second from it (NTP's
+/// first set after a boot with no clock).
+fn wall_ms(at: Instant) -> Option<u64> {
+    static ANCHOR: Mutex<Option<(Instant, SystemTime)>> = Mutex::new(None);
+    let mut anchor = ANCHOR.lock().unwrap_or_else(PoisonError::into_inner);
+    let (now, wall_now) = (Instant::now(), SystemTime::now());
+    let (mono, wall) = *anchor.get_or_insert((now, wall_now));
+    let kept = wall.checked_add(now.duration_since(mono))?;
+    let moved = kept
+        .duration_since(wall_now)
+        .or_else(|_| wall_now.duration_since(kept))
+        .unwrap_or_default();
+    let (mono, wall) = if moved > Duration::from_secs(1) {
+        *anchor.insert((now, wall_now))
+    } else {
+        (mono, wall)
+    };
+    let wall = match at.checked_duration_since(mono) {
+        Some(after) => wall.checked_add(after)?,
+        None => wall.checked_sub(mono.duration_since(at))?,
+    };
+    unix_ms(wall)
 }
 
 /// Whether `engine` is the lamp's default now, or none is read.

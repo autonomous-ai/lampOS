@@ -17,7 +17,7 @@ for b in lamp-sim lamp-body lamp-control lamp-skills; do [ -x "$BIN/$b" ] || { e
 if [ ! -f "$TOOLS/lamp/build/lamp.xml" ]; then (cd "$TOOLS/lamp" && "$PY" build_assets.py) || exit 3; fi
 mkdir -m 700 -p "$LOGS"; rm -rf "$DIR"; mkdir -m 700 -p "$DIR"
 MUJOCO_GL=${MUJOCO_GL:-egl} "$PY" "$HERE/mujoco_body.py" --dir "$DIR" --video "$OUT" --seconds "${SECONDS_LONG:-36}" \
-  --record-from "${RECORD_FROM:-13}" --walk "${WALK:-15,21}" ${SCREEN_CAMERA:+--screen-camera "$SCREEN_CAMERA"} \
+  --record-from "${RECORD_FROM:-13}" --stand-in --walk "${WALK:-15,21}" ${SCREEN_CAMERA:+--screen-camera "$SCREEN_CAMERA"} \
   > "$LOGS/mujoco-body.log" 2>&1 &
 BODY=$!; SIM=
 trap 'kill $BODY $SIM 2>/dev/null' EXIT

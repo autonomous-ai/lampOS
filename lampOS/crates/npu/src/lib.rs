@@ -8,9 +8,11 @@
 //! `LAMP_NPU=on`.
 pub mod apps;
 pub mod engine;
+pub mod faces;
 pub mod head;
 pub mod image;
 pub mod model;
+pub mod print_check;
 pub mod serve;
 pub mod service;
 // The vendor's C library, opened at run time: the crate's only unsafe code.

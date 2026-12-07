@@ -2835,7 +2835,9 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     while the app's choice is the default; `gateway` the agent switch's
     state, `direct::gateway_said`: `switching` from the moment the default
     changed until the new default's direct session finds its gateway ready,
-    then `ready`; `ready` too when the default has no direct session).
+    and whenever that gateway is down or still starting with no switch
+    (#9210), with `"gateway_at_unix_ms"` since when, then `ready`; `ready`
+    too when the default has no direct session).
     lamp-update's read (`app_engine_default_state` on its route, open to
     root in `lamp-update.service` and in `lamp-update-harness.service`,
     where OpenClaw's package preparation reads the default before it
@@ -7108,8 +7110,16 @@ forgets the reconnect back-off its refused connects grew while the gateway
 was down (`AgentSession::reset_backoff`; up to 30 s, so a gateway ready at
 15:40:01 was seen ready only at 15:40:12), is woken and looks at its gateway
 at once, then at most every 2 s; the
-engines' default read says `"gateway":"switching"` until it answers, then
-`"ready"`. The journal says `tasks: direct: agent switch started: <old> to
+engines' default read says `"gateway":"switching"` with
+`"gateway_at_unix_ms"` (the switch's start, wall-clock ms) until it
+answers, then `"ready"` (#9210, `direct::gateway_said`). It says
+`switching` too whenever the default's gateway is down or still starting
+with no switch (a crash and its restart, a try again from the app,
+lamp-tasks' own start), its time then when the session found the gateway
+down: on lamp-ee17 (1 Dec) a restarted gateway listened at 108 s but served
+its first task only at 5.5 min, and `ready` was said in between.
+lamp-cloud passes it to the app, adding `failed` (docs/cloud.md, "The
+default agent's gateway"). The journal says `tasks: direct: agent switch started: <old> to
 <new>; ...` and `tasks: direct: agent switch: <new> is ready, <ms> ms after
 the switch`. A turn no longer keeps the path it started on (#8431 kept a
 running Hermes turn on its run when the default moved; the switch now ends
@@ -7117,39 +7127,16 @@ it): `Direct::path` counts its own turns only once they have ended, so their
 last look is still read from here, never asked of Harness, which never had
 them.
 
-**The agent switch, said aloud** (lamp-voice, `agent_switch_told`). The lamp
-says one fixed line when a switch starts, "Switching to OpenClaw." or
-"Switching to Hermes.", and one when the new agent's gateway answers,
-"OpenClaw is ready." or "Hermes is ready.", only in a conversation: a turn
-open (a reply in hand, or a stream the person owns), or the thread's
-conversation going on (the lamp's words within `thread::GOING_ON_FOR`, 45 s,
-not closed since) with someone at the lamp (`reminders::someone_here`: a face
-in view, or a person heard within the last two minutes), so the lamp's own
-unasked words, such as task news, to an empty room open none. A switch asked
-by voice is in one by its nature. A switch made in the app while the room is
-quiet or empty is never spoken: it shows in the app and on the light alone. How it is read: while a conversation is open, and
-only then, a thread of lamp-voice's own reads lamp-tasks' `targets` on its
-request socket every `agent_switch_told::READ_EVERY` (1 s); the lamp target's
-`engine` changing within one conversation is a switch (a conversation that
-opens after a switch never says it), and the answer's top-level `gateway`
-(`switching` or `ready`) is its readiness. A `ready` read within
-`SETTLE_US` (2.5 s) of the change counts only once `switching` was seen, so
-the old gateway's last word is never taken for the new one. Each line is said
-once a switch; the ready line only after its switching line was said, and
-never once the conversation ended (`ENDS_AFTER_US`, 2 s with no sign of it).
-A switch to an engine other than OpenClaw or Hermes is not said. The line
-waits for nothing of the lamp's own being said and 1 s of quiet from the
-person (`task_news::PAUSE_US`), and is said through the model's route as
-written (`onboarding::said_as_is`), in the owner's language (English,
-Vietnamese, Japanese, Chinese, Korean, French); the trace records
-`agent_switch_said` with its `moment`. lamp-tasks gives `gateway` on the
-engines' default read only, which lamp-voice's route may not ask: until
-`targets` carries it too, the ready line is never said and the switching line
-is. Work the switch ended is told by Task news in one short line: "That
-stopped because I switched to another agent. Please ask me again." It is the
-lamp's exact line in the owner's language (`agent_switch_told::ended_note`,
-said as written like the switch's own lines), never worded by the chat model
-or the news agent; the skill has no prompt for it.
+**The agent switch is not said aloud** (#9210, the owner's call: an app
+switch is shown in the app only, from `update.status`'s `engines.gateway`).
+The lamp's "Switching to OpenClaw." / "Hermes is ready." lines (#8660) are
+gone, with lamp-voice's reader of lamp-tasks' `targets` for them; `targets`
+no longer carries `gateway`. Work the switch ended is still told by Task
+news in one short line: "That stopped because I switched to another agent.
+Please ask me again." It is the lamp's exact line in the owner's language
+(`agent_switch_told::ended_note`, said as written through the model's route,
+`onboarding::said_as_is`), never worded by the chat model or the news agent;
+the skill has no prompt for it.
 
 Hermes direct behaves the same as OpenClaw direct (the owner's acceptance, 23
 Nov): lamp tasks run, and "how far along?" and the status rows are answered

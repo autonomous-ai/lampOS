@@ -3796,7 +3796,15 @@ mới thôi tin lần "sẵn sàng" cuối, quên backoff kết nối lại mà 
 bị từ chối đã làm tăng khi gateway còn tắt (`AgentSession::reset_backoff`; tới
 30 s, nên một gateway sẵn sàng lúc 15:40:01 chỉ được thấy sẵn sàng lúc
 15:40:12), được đánh thức và nhìn gateway của nó ngay, rồi tối đa mỗi 2 s; lần đọc mặc định của các engine nói
-`"gateway":"switching"` cho tới khi nó trả lời, rồi `"ready"`. Nhật ký ghi
+`"gateway":"switching"` kèm `"gateway_at_unix_ms"` (lúc bắt đầu chuyển, mili giây
+theo đồng hồ thật) cho tới khi nó trả lời, rồi `"ready"` (#9210,
+`direct::gateway_said`). Nó cũng nói `switching` bất cứ khi nào gateway của
+mặc định đang tắt hoặc còn đang khởi động mà không có lần chuyển nào (một lần
+crash rồi khởi động lại, một lần thử lại từ app, lúc lamp-tasks tự khởi động),
+thời gian khi đó là lúc phiên thấy gateway tắt: trên lamp-ee17 (1/12) một
+gateway khởi động lại đã nghe ở 108 s nhưng chỉ phục vụ việc đầu tiên ở 5,5
+phút, và `ready` đã được nói ở giữa. lamp-cloud chuyển nó cho app, thêm
+`failed` (docs/cloud.md, "The default agent's gateway"). Nhật ký ghi
 `tasks: direct: agent switch started: <cũ> to <mới>; ...` và `tasks: direct:
 agent switch: <mới> is ready, <ms> ms after the switch`. Một việc không còn giữ
 đường nó đã bắt đầu (#8431 giữ lượt Hermes đang chạy trên lượt chạy của nó khi
@@ -3804,42 +3812,16 @@ mặc định đổi; giờ việc chuyển agent kết thúc nó): `Direct::pat
 lượt của chính nó khi chúng đã kết thúc, nên lần nhìn cuối của chúng vẫn đọc từ
 đây, không hỏi Harness, nơi chưa từng có chúng.
 
-**Việc chuyển agent, nói thành lời** (lamp-voice, `agent_switch_told`). Đèn nói
-một câu cố định khi việc chuyển bắt đầu, "Switching to OpenClaw." hay
-"Switching to Hermes.", và một câu khi gateway của agent mới trả lời,
-"OpenClaw is ready." hay "Hermes is ready.", chỉ khi đang trong một cuộc trò
-chuyện: một lượt đang mở (một câu trả lời trong tay, hay một luồng người dùng
-đang giữ), hoặc cuộc trò chuyện của thread còn đang diễn ra (lời của đèn trong
-`thread::GOING_ON_FOR`, 45 s, chưa đóng từ đó) khi có người ở bên đèn
-(`reminders::someone_here`: một khuôn mặt trong tầm nhìn, hoặc một người được
-nghe thấy trong hai phút vừa qua), nên lời không ai hỏi của chính đèn, như tin
-việc (task news), nói với phòng trống không mở cuộc trò chuyện nào. Việc chuyển
-được yêu cầu bằng giọng nói thì tự nó đã ở trong một cuộc trò chuyện. Việc
-chuyển làm trong app khi phòng im lặng hoặc trống thì không bao giờ được nói: nó
-chỉ hiện trong app và trên đèn. Cách đọc: khi có cuộc trò chuyện đang mở, và chỉ khi đó, một luồng riêng
-của lamp-voice đọc `targets` của lamp-tasks trên socket request của nó mỗi
-`agent_switch_told::READ_EVERY` (1 s); `engine` của target của đèn đổi trong
-cùng một cuộc trò chuyện là một lần chuyển (cuộc trò chuyện mở sau một lần
-chuyển không bao giờ nói nó), và `gateway` ở cấp trên cùng của câu trả lời
-(`switching` hay `ready`) là trạng thái sẵn sàng. Một lần đọc `ready` trong
-vòng `SETTLE_US` (2,5 s) sau lúc đổi chỉ được tính khi đã thấy `switching`,
-nên lời cuối của gateway cũ không bao giờ bị coi là của gateway mới. Mỗi câu
-được nói một lần cho mỗi lần chuyển; câu "ready" chỉ sau khi câu "switching"
-của nó đã được nói, và không bao giờ sau khi cuộc trò chuyện đã kết thúc
-(`ENDS_AFTER_US`, 2 s không có dấu hiệu nào của nó). Chuyển sang engine khác
-OpenClaw hay Hermes thì không nói. Câu chờ tới khi đèn không nói gì của riêng
-nó và người dùng im 1 s (`task_news::PAUSE_US`), và được nói qua đường của
-model đúng như đã viết (`onboarding::said_as_is`), bằng ngôn ngữ của chủ sở
-hữu (tiếng Anh, Việt, Nhật, Trung, Hàn, Pháp); trace ghi `agent_switch_said`
-với `moment` của nó. lamp-tasks chỉ đưa `gateway` trên lần đọc mặc định của
-các engine, thứ mà đường của lamp-voice không được hỏi: cho tới khi `targets`
-cũng mang nó, câu "ready" không bao giờ được nói, còn câu "switching" thì có.
-Việc bị việc chuyển kết thúc được Task news nói bằng một câu ngắn: "That
-stopped because I switched to another agent. Please ask me again." Đó là câu
-cố định của chính đèn, bằng ngôn ngữ của chủ sở hữu
-(`agent_switch_told::ended_note`, nói đúng như đã viết giống các câu chuyển
-agent), không bao giờ do model chat hay news agent diễn đạt lại; skill không có
-prompt nào cho câu này.
+**Việc chuyển agent không được nói thành lời** (#9210, quyết định của chủ sở
+hữu: việc chuyển trong app chỉ hiện trong app, từ `engines.gateway` của
+`update.status`). Các câu "Switching to OpenClaw." / "Hermes is ready." của
+đèn (#8660) đã bỏ, cùng luồng đọc `targets` của lamp-tasks mà lamp-voice dùng
+cho chúng; `targets` không còn mang `gateway`. Việc bị việc chuyển kết thúc
+vẫn được Task news nói bằng một câu ngắn: "That stopped because I switched to
+another agent. Please ask me again." Đó là câu cố định của chính đèn, bằng
+ngôn ngữ của chủ sở hữu (`agent_switch_told::ended_note`, nói đúng như đã viết
+qua đường của model, `onboarding::said_as_is`), không bao giờ do model chat hay
+news agent diễn đạt lại; skill không có prompt nào cho câu này.
 
 Hermes nói thẳng hoạt động giống hệt OpenClaw nói thẳng (tiêu chí nghiệm thu
 của chủ sở hữu, 23/11): việc của đèn chạy, và "tới đâu rồi?" cùng các dòng
@@ -4982,8 +4964,10 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   (`default` là null khi đèn không có engine; `chosen_in_app` chỉ true khi
   lựa chọn của app đang là mặc định; `gateway` là trạng thái chuyển agent,
   `direct::gateway_said`: `switching` từ lúc mặc định đổi cho tới khi phiên
-  nói thẳng của mặc định mới thấy gateway của nó sẵn sàng, rồi `ready`; cũng
-  là `ready` khi mặc định không có phiên nói thẳng). Lần đọc của lamp-update
+  nói thẳng của mặc định mới thấy gateway của nó sẵn sàng, và bất cứ khi nào
+  gateway đó đang tắt hoặc còn khởi động mà không có lần chuyển nào (#9210),
+  kèm `"gateway_at_unix_ms"` là từ lúc nào, rồi `ready`; cũng là `ready` khi
+  mặc định không có phiên nói thẳng). Lần đọc của lamp-update
   (`app_engine_default_state` trên route của nó, mở cho root trong
   `lamp-update.service` và trong `lamp-update-harness.service`, nơi bước
   chuẩn bị gói của OpenClaw đọc mặc định trước khi thay gói dưới một gateway
