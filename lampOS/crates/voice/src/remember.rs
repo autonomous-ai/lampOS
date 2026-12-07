@@ -10477,7 +10477,7 @@ pub(crate) fn set_lookup_focus_for_test(on: bool) {
 fn focus_words(heard: &str, spanned: bool) -> Vec<String> {
     hit_words_as(heard, false)
         .into_iter()
-        .filter(|word| !ASK_WORDS.contains(&word.as_str()) && !(spanned && is_when_word(word)))
+        .filter(|word| !(ASK_WORDS.contains(&word.as_str()) || spanned && is_when_word(word)))
         .collect()
 }
 
