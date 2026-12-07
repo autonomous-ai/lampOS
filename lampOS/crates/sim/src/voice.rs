@@ -3,11 +3,15 @@
 //! the outcome `spoken`, as lamp-control reads them (`parts.rs`). One line at
 //! a time: a second `say` waits for the first. A computer's `stop` writes
 //! `{"cancel":true}` on its say's connection and the speech ends at once,
-//! answered `dropped`. A computer's word-for-word `say` is also told on
-//! `voice/line` as it begins, as the real voice does, so `lamp.said` reaches
-//! a computer holding `speech`.
+//! answered `dropped`. A word-for-word `say` is also told on `voice/line` as
+//! it begins, as the real voice does, so `lamp.said` reaches a computer
+//! holding `speech`. `voice/state` and the `voice/privacy` lease (not private)
+//! are said all the time (`standing`).
 use lamp_bus::{Bus, Publisher};
-use lamp_msgs::{Audio, LineBy, LineSource, SaidLine, SpeakerVolume};
+use lamp_msgs::{
+    Audio, ClockStamp, LineBy, LineSource, MicrophonePrivacy, SaidLine, SpeakerVolume, Voice,
+    VoiceState,
+};
 use serde_json::{Value, json};
 use std::{
     io::{BufRead, BufReader, Write},
@@ -26,38 +30,119 @@ use std::{
 /// The most a line is spoken for when the host has no speech engine.
 const SILENT_MAX: Duration = Duration::from_secs(4);
 
+/// `voice/state`: what the stand-in last said, said again once a second.
+struct State {
+    publisher: Publisher,
+    now: Voice,
+}
+
+impl State {
+    fn say(&mut self, now: Voice) {
+        self.now = now;
+        let _ = self
+            .publisher
+            .publish_json(lamp_ipc::monotonic_us(), &VoiceState { state: now });
+    }
+}
+
+fn locked<T>(shared: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    shared
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// What the real voice says all the time, from a thread of its own: its state
+/// once a second, and every 10 ms the lease that tells the lamp is not private
+/// (there is no slide to read, as lamp-controls says here, and no microphone of
+/// the stand-in's to mute). Only the stand-in voice runs this: with the real
+/// voice nobody else may say either.
+fn standing(bus: &Bus) -> std::io::Result<Arc<Mutex<State>>> {
+    let state = Arc::new(Mutex::new(State {
+        publisher: bus.publisher_declared(
+            VoiceState::TOPIC,
+            &VoiceState::declaration(),
+            "voice",
+        )?,
+        now: Voice::Resting,
+    }));
+    let mut leases = bus.publisher_declared(
+        MicrophonePrivacy::TOPIC,
+        &MicrophonePrivacy::declaration(),
+        "voice",
+    )?;
+    let (session_id, clock_id) = (leases.boot().to_owned(), crate::boot_id());
+    let controller_boot = format!("{:032x}", u128::from(std::process::id()) + 1);
+    let told = Arc::clone(&state);
+    thread::spawn(move || {
+        for sequence in 1_u64.. {
+            let at_us = lamp_ipc::monotonic_us();
+            let lease = MicrophonePrivacy {
+                stamp: ClockStamp {
+                    clock_id: clock_id.clone(),
+                    at_us,
+                    sequence,
+                },
+                session_id: session_id.clone(),
+                controller_boot: controller_boot.clone(),
+                microphone_generation: 1,
+                observed_us: at_us,
+                expires_at_us: at_us + lamp_msgs::MICROPHONE_PRIVACY_FRESH_US,
+                permitted: true,
+                physical_muted: None,
+                no_slide: true,
+            };
+            let _ = leases.publish_json(at_us, &lease);
+            if sequence % 100 == 1 {
+                let mut state = locked(&told);
+                let now = state.now;
+                state.say(now);
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+    });
+    Ok(state)
+}
+
 /// Serves the say socket at `path`, forever, telling each line on `bus`'s
-/// `voice/line`. The topic is declared before the socket exists, so a socket
-/// that is there means a subscriber can already find the topic.
+/// `voice/line` and what the voice is doing on `voice/state`. The topics are
+/// declared before the socket exists, so a socket that is there means a
+/// subscriber can already find them.
 pub fn serve_say(path: &Path, bus: &Bus) -> std::io::Result<()> {
     let lines = Arc::new(Mutex::new(bus.publisher_declared(
         SaidLine::TOPIC,
         &SaidLine::declaration(),
         "voice",
     )?));
+    let state = standing(bus)?;
     let _ = std::fs::remove_file(path);
     let listener = UnixListener::bind(path)?;
     for stream in listener.incoming().flatten() {
-        let lines = Arc::clone(&lines);
+        let (lines, state) = (Arc::clone(&lines), Arc::clone(&state));
         let bus = bus.clone();
         thread::spawn(move || {
-            let _ = say(stream, &lines, &bus);
+            let _ = say(stream, &lines, &state, &bus);
         });
     }
     Ok(())
 }
 
-/// Tells a computer's word-for-word line on `voice/line`, as the real voice
-/// does when it begins to play (`SaidLine`, docs/msgs.md): the words, `by`
-/// `computer`, `source` `exact`, and the computer's id as `app`. Nothing else
-/// is told: a line without `by` is a written turn for the model (there is
-/// none here), a skill's or a cue's has no words to tell, and an empty one is none.
+/// Tells a word-for-word line on `voice/line`, as the real voice does when it
+/// begins to play (`SaidLine`, docs/msgs.md): the words, `source` `exact`, and
+/// `by` `computer` with the computer's id as `app` for lamp-control's say, or
+/// `by` `skill` with the skill's name (`lm say` is `bridge`). Nothing else is
+/// told: lamp-control's line without `by` is a written turn for the model
+/// (there is none here), a cue has no words, and an empty line is none.
 fn tell(lines: &Mutex<Publisher>, asked: &Value) {
-    if asked["skill"] != "control" || asked["exact"] != true {
+    if asked["exact"] != true {
         return;
     }
-    let (Some(text), Some(by)) = (asked["text"].as_str(), asked["by"].as_str()) else {
+    let (Some(text), Some(skill)) = (asked["text"].as_str(), asked["skill"].as_str()) else {
         return;
+    };
+    let (by, app) = match (skill, asked["by"].as_str()) {
+        ("control", Some(computer)) => (LineBy::Computer, computer),
+        ("control", None) => return,
+        (skill, _) => (LineBy::Skill, skill),
     };
     let text = text.trim();
     if text.is_empty() {
@@ -65,16 +150,14 @@ fn tell(lines: &Mutex<Publisher>, asked: &Value) {
     }
     let line = SaidLine {
         text: text.to_owned(),
-        by: LineBy::Computer,
+        by,
         source: LineSource::Exact,
-        app: Some(by.to_owned()),
+        app: Some(app.to_owned()),
         request: None,
         cut: false,
         scope: None,
     };
-    let mut lines = lines
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut lines = locked(lines);
     let _ = lines.publish_json(lamp_ipc::monotonic_us(), &line);
 }
 
@@ -269,7 +352,12 @@ fn speaker_stream(
 /// One line is spoken at a time.
 static SPEAKING: Mutex<()> = Mutex::new(());
 
-fn say(mut stream: UnixStream, lines: &Mutex<Publisher>, bus: &Bus) -> std::io::Result<()> {
+fn say(
+    mut stream: UnixStream,
+    lines: &Mutex<Publisher>,
+    state: &Mutex<State>,
+    bus: &Bus,
+) -> std::io::Result<()> {
     let mut line = String::new();
     BufReader::new(stream.try_clone()?).read_line(&mut line)?;
     let Ok(asked) = serde_json::from_str::<Value>(&line) else {
@@ -316,6 +404,7 @@ fn say(mut stream: UnixStream, lines: &Mutex<Publisher>, bus: &Bus) -> std::io::
         json!({"event": "begun", "at_us": lamp_ipc::monotonic_us(), "id": 1})
     )?;
     tell(lines, &asked);
+    locked(state).say(Voice::Speaking);
     match (asked["text"].as_str(), asked["clip"].as_str()) {
         (Some(text), _) => speak(text, &cancelled),
         // A computer's clip, played by the host: the door gives the path of a clip it checked.
@@ -323,6 +412,7 @@ fn say(mut stream: UnixStream, lines: &Mutex<Publisher>, bus: &Bus) -> std::io::
         // The lamp's own hum: a short while of sound.
         (None, None) => wait(Duration::from_millis(600), &cancelled),
     }
+    locked(state).say(Voice::Resting);
     if cancelled.load(Ordering::SeqCst) {
         writeln!(
             stream,
@@ -589,6 +679,7 @@ fn action(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lamp_msgs::{MicrophonePrivacy, Voice, VoiceState};
     use std::process::Command;
 
     /// A folder to run a fake engine from: under the crate, since a temporary
@@ -702,7 +793,7 @@ mod tests {
     }
 
     #[test]
-    fn a_computers_exact_line_is_told_on_voice_line_and_nothing_else_is() {
+    fn an_exact_line_is_told_on_voice_line_as_the_real_voice_does() {
         let dir = crate::test_root().join(format!("lsv-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let bus = Bus::new(dir.join("bus")).unwrap();
@@ -718,15 +809,11 @@ mod tests {
             &lines,
             &json!({"skill": "control", "text": " Hello there. ", "exact": true, "by": "c_7"}),
         );
-        // Not told: a written turn for the model (no `by`), a skill's line, a cue, an empty one.
+        // Not told: a written turn for the model (no `by`), a cue, an empty one.
         tell(&lines, &json!({"skill": "control", "text": "no by"}));
         tell(
             &lines,
             &json!({"skill": "control", "text": "no by", "exact": true}),
-        );
-        tell(
-            &lines,
-            &json!({"skill": "timer", "text": "skill", "exact": true, "by": "c_7"}),
         );
         tell(&lines, &json!({"skill": "control", "cue": "hum"}));
         tell(
@@ -748,7 +835,106 @@ mod tests {
             }
         );
         assert!(heard.recv(Duration::from_millis(300)).unwrap().is_none());
+        // Told: a skill's exact line, the kit's `lm say` among them (`bridge`), under the skill's name.
+        tell(
+            &lines,
+            &json!({"skill": "bridge", "text": "From a program.", "exact": true}),
+        );
+        let message = heard.recv(Duration::from_secs(2)).unwrap().unwrap();
+        let line: SaidLine = message.parse().unwrap();
+        assert_eq!(
+            (line.text.as_str(), line.by, line.app.as_deref()),
+            ("From a program.", LineBy::Skill, Some("bridge"))
+        );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_stand_in_voice_says_it_rests_speaks_and_rests_again() {
+        let dir = crate::test_root().join(format!("lss-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let bus = Bus::new(dir.join("bus")).unwrap();
+        let socket = dir.join("say.sock");
+        let mut states = bus
+            .subscribe_typed(VoiceState::TOPIC, "test", VoiceState::TYPE)
+            .unwrap();
+        {
+            let (socket, bus) = (socket.clone(), bus.clone());
+            thread::spawn(move || serve_say(&socket, &bus));
+        }
+        let mut next = || {
+            let message = states.recv(Duration::from_secs(3)).unwrap();
+            let said: VoiceState = message.expect("voice/state").parse().unwrap();
+            said.state
+        };
+        assert_eq!(next(), Voice::Resting);
+        let mut stream = connect(&socket);
+        writeln!(stream, "{}", json!({"skill": "bridge", "cue": "hum"})).unwrap();
+        let mut seen = next();
+        while seen == Voice::Resting {
+            seen = next();
+        }
+        assert_eq!(seen, Voice::Speaking);
+        while seen == Voice::Speaking {
+            seen = next();
+        }
+        assert_eq!(seen, Voice::Resting);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_stand_in_voice_renews_a_lease_that_says_the_lamp_is_not_private() {
+        let dir = crate::test_root().join(format!("lsp-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let bus = Bus::new(dir.join("bus")).unwrap();
+        let socket = dir.join("say.sock");
+        let mut leases = bus
+            .subscribe_typed(MicrophonePrivacy::TOPIC, "test", MicrophonePrivacy::TYPE)
+            .unwrap();
+        {
+            let (socket, bus) = (socket.clone(), bus.clone());
+            thread::spawn(move || serve_say(&socket, &bus));
+        }
+        let deadline = std::time::Instant::now() + Duration::from_secs(3);
+        let mut accepted = Vec::new();
+        // A lease lives 50 ms: one read late on a busy machine is passed over.
+        while accepted.len() < 3 {
+            assert!(std::time::Instant::now() < deadline, "no fresh lease");
+            let Some(message) = leases.recv(Duration::from_secs(1)).unwrap() else {
+                continue;
+            };
+            let now_ms = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_millis() as u64;
+            if let Ok(lease) = MicrophonePrivacy::from_message(
+                &message,
+                &crate::boot_id(),
+                lamp_ipc::monotonic_us(),
+                now_ms,
+            ) {
+                accepted.push(lease);
+            }
+        }
+        assert!(
+            accepted
+                .iter()
+                .all(|l| l.permitted && l.no_slide && l.physical_muted.is_none()),
+            "{accepted:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The say socket, once the thread serving it has bound it.
+    fn connect(socket: &Path) -> UnixStream {
+        let deadline = std::time::Instant::now() + Duration::from_secs(3);
+        loop {
+            match UnixStream::connect(socket) {
+                Ok(stream) => return stream,
+                Err(error) => assert!(std::time::Instant::now() < deadline, "{error}"),
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
     }
 
     #[test]
