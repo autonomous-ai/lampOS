@@ -19,7 +19,8 @@ use std::{
     path::Path,
     sync::{
         Arc, Mutex,
-        mpsc::{Receiver, SyncSender, TrySendError, channel, sync_channel},
+        atomic::{AtomicBool, Ordering},
+        mpsc::{Receiver, SyncSender, channel, sync_channel},
     },
 };
 use tract_onnx::prelude::*;
@@ -48,8 +49,11 @@ pub type Embed = Box<dyn FnMut(&str) -> std::result::Result<Vec<f32>, String> + 
 // ponytail: one embedding thread; a query p90 was ~179 ms on a lamp (7 Dec).
 pub const QUEUE: usize = 64;
 
-/// A kept thing's row id and its words, and, made, its vector.
-type Made = (i64, String, Vec<f32>);
+/// The most rows without a vector one find queues for the embedding thread.
+pub const FILL_PER_FIND: usize = 16;
+
+/// A kept thing's row id and its words, and its vector if it was made.
+type Made = (i64, String, Option<Vec<f32>>);
 
 pub struct Local {
     /// Which model made a vector: one of another model is never compared,
@@ -57,12 +61,17 @@ pub struct Local {
     model: String,
     /// Shared with the embedding thread; a find's question waits for it.
     embed: Arc<Mutex<Embed>>,
+    /// A question is waiting for the model: the embedding thread starts no
+    /// new line until it has had it, so it waits one line at most.
+    asking: Arc<AtomicBool>,
     /// To the embedding thread, bounded: `index` never waits on it.
     queue: SyncSender<(i64, String)>,
     /// Its vectors, written by the request's own thread ([`Self::settle`]).
     made: Receiver<Made>,
     /// Kept things dropped from a full queue since the start.
     dropped: u64,
+    /// Rows queued and not yet back: a find never queues one twice.
+    pending: std::collections::HashSet<i64>,
 }
 
 impl Local {
@@ -76,17 +85,20 @@ impl Local {
         let (queue, waiting) = sync_channel::<(i64, String)>(capacity);
         let (done, made) = channel();
         let embedder = embed.clone();
+        let asking = Arc::new(AtomicBool::new(false));
+        let asked = asking.clone();
         // Ends when `Local` (the queue's only sender) is dropped.
         std::thread::spawn(move || {
             for (rid, text) in waiting {
+                while asked.load(Ordering::Acquire) {
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
                 let Ok(mut embed) = embedder.lock() else {
                     return;
                 };
-                let vector = (embed)(&text);
+                let vector = (embed)(&text).ok();
                 drop(embed);
-                if let Ok(vector) = vector
-                    && done.send((rid, text, vector)).is_err()
-                {
+                if done.send((rid, text, vector)).is_err() {
                     return;
                 }
             }
@@ -94,9 +106,11 @@ impl Local {
         Self {
             model: model.into(),
             embed,
+            asking,
             queue,
             made,
             dropped: 0,
+            pending: Default::default(),
         }
     }
 
@@ -109,14 +123,34 @@ impl Local {
     /// row still holds the words it was made from: a row forgotten
     /// meanwhile, or its id taken again, gets none.
     pub(crate) fn settle(&mut self, db: &Connection) -> Result<()> {
-        while let Ok((rid, text, vector)) = self.made.try_recv() {
-            let blob: Vec<u8> = vector.iter().flat_map(|x| x.to_le_bytes()).collect();
-            db.execute(
-                "INSERT OR REPLACE INTO semantic_vectors(rid,model,vector) SELECT ?1,?2,?3 WHERE EXISTS(SELECT 1 FROM entries WHERE rid=?1 AND text=?4)",
-                params![rid, self.model, blob, text],
-            )?;
+        let made: Vec<Made> = self.made.try_iter().collect();
+        if made.is_empty() {
+            return Ok(());
         }
-        Ok(())
+        // One write for them all: each commit is a sync on the lamp's
+        // storage. A savepoint, so it also runs inside a keep's own
+        // transaction.
+        db.execute_batch("SAVEPOINT semantic_settle")?;
+        let written = (|| -> Result<()> {
+            for (rid, text, vector) in made {
+                self.pending.remove(&rid);
+                // One whose embedding failed is queued again by a later find.
+                let Some(vector) = vector else {
+                    continue;
+                };
+                let blob: Vec<u8> = vector.iter().flat_map(|x| x.to_le_bytes()).collect();
+                db.execute(
+                    "INSERT OR REPLACE INTO semantic_vectors(rid,model,vector) SELECT ?1,?2,?3 WHERE EXISTS(SELECT 1 FROM entries WHERE rid=?1 AND text=?4)",
+                    params![rid, self.model, blob, text],
+                )?;
+            }
+            Ok(())
+        })();
+        if written.is_err() {
+            let _ = db.execute_batch("ROLLBACK TO semantic_settle");
+        }
+        db.execute_batch("RELEASE semantic_settle")?;
+        written
     }
 
     /// The model in `dir`, refused unless both files have their pinned
@@ -133,22 +167,37 @@ impl Local {
         ))
     }
 
+    /// A find's question, before any line the embedding thread has queued.
     fn vector(&mut self, text: &str) -> Result<Vec<f32>> {
-        let mut embed = self
-            .embed
-            .lock()
-            .map_err(|_| Error::new("semantic", "the model is gone"))?;
-        (embed)(text).map_err(|_| Error::new("semantic", "the words could not be embedded"))
+        self.asking.store(true, Ordering::Release);
+        let vector = match self.embed.lock() {
+            Ok(mut embed) => {
+                (embed)(text).map_err(|_| Error::new("semantic", "the words could not be embedded"))
+            }
+            Err(_) => Err(Error::new("semantic", "the model is gone")),
+        };
+        self.asking.store(false, Ordering::Release);
+        vector
     }
 
-    fn put(&mut self, db: &Connection, rid: i64, text: &str) -> Result<()> {
-        let vector = self.vector(text)?;
-        let blob: Vec<u8> = vector.iter().flat_map(|x| x.to_le_bytes()).collect();
-        db.execute(
-            "INSERT OR REPLACE INTO semantic_vectors(rid,model,vector) VALUES(?1,?2,?3)",
-            params![rid, self.model, blob],
-        )?;
-        Ok(())
+    /// `rid` for the embedding thread, never waited on: a full queue drops
+    /// it, counted. False when dropped.
+    fn enqueue(&mut self, rid: i64, text: &str) -> bool {
+        if self.pending.contains(&rid) {
+            return true;
+        }
+        if self.queue.try_send((rid, text.to_owned())).is_ok() {
+            self.pending.insert(rid);
+            return true;
+        }
+        self.dropped += 1;
+        if self.dropped.is_power_of_two() {
+            eprintln!(
+                "lamp-memory: semantic index queue full: {} dropped, queued again by a later find",
+                self.dropped
+            );
+        }
+        false
     }
 }
 
@@ -177,17 +226,7 @@ impl Semantic for Local {
         let Some(rid) = rid else {
             return Ok(());
         };
-        if let Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) =
-            self.queue.try_send((rid, text.to_owned()))
-        {
-            self.dropped += 1;
-            if self.dropped.is_power_of_two() {
-                eprintln!(
-                    "lamp-memory: semantic index queue full: {} dropped, made at the next find",
-                    self.dropped
-                );
-            }
-        }
+        self.enqueue(rid, text);
         Ok(())
     }
 
@@ -207,13 +246,30 @@ impl Semantic for Local {
         self.settle(db)?;
         // What has no vector of this model yet: kept before the switch was
         // on, moved to this person, dropped from a full queue or still in
-        // it, or one whose embedding failed.
+        // it, or one whose embedding failed. Never embedded here: at most
+        // FILL_PER_FIND are queued for the embedding thread, and this find
+        // answers from the vectors there are (a backlog of 200 at ~179 ms
+        // each on a lamp, 7 Dec, would hold memory half a minute).
         let missing: Vec<(i64, String)> = db
             .prepare("SELECT e.rid,e.text FROM entries e WHERE e.person=?1 AND e.kind='kept' AND e.active=1 AND NOT EXISTS (SELECT 1 FROM semantic_vectors v WHERE v.rid=e.rid AND v.model=?2)")?
             .query_map(params![person.as_str(), self.model], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<rusqlite::Result<_>>()?;
-        for (rid, text) in missing {
-            self.put(db, rid, &text)?;
+        if !missing.is_empty() {
+            let queued = missing
+                .iter()
+                .filter(|(rid, _)| !self.pending.contains(rid))
+                .take(FILL_PER_FIND)
+                .map(|(rid, text)| (*rid, text.clone()))
+                .collect::<Vec<_>>()
+                .into_iter()
+                .filter(|(rid, text)| self.enqueue(*rid, text))
+                .count();
+            // Counts only, never a line's words.
+            eprintln!(
+                "lamp-memory: semantic_missing={} queued={queued} pending={}",
+                missing.len(),
+                self.pending.len()
+            );
         }
         let asked = self.vector(query)?;
         // ponytail: brute-force cosine over one person's active kept things
