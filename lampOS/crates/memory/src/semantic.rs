@@ -931,4 +931,34 @@ mod tests {
         drop(store);
         fs::remove_dir_all(dir).unwrap();
     }
+
+    /// #9681, Reviewer 1's P2-2: fused at the most a search gives (50), with
+    /// nothing found by meaning or names, 51 matches of a span still say
+    /// `more`, as unfused.
+    #[test]
+    fn a_fused_search_at_the_most_still_says_more() {
+        let (mut store, dir) = open("fused-more");
+        store.enable_recall_fused();
+        for i in 0..51 {
+            store
+                .append(
+                    &olivia(),
+                    NOW - i * 1000,
+                    &format!("an otter {i}"),
+                    "ok",
+                    &[],
+                )
+                .unwrap();
+        }
+        for fused in ["", r#","fused":true"#] {
+            let request = format!(
+                r#"{{"op":"search","person":"p-b2471d941bf88836","query":"otter","day_from":"2026-10-13","day_to":"2026-10-13","limit":50,"max_bytes":16384{fused}}}"#
+            );
+            let (found, more) = answered(&mut store, &request);
+            assert_eq!(found.len(), 50, "{fused}");
+            assert_eq!(more, true, "{fused}");
+        }
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
 }

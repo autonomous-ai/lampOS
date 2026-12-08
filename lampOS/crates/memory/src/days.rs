@@ -1589,8 +1589,9 @@ impl Days {
         let asked = if by_match {
             RANK_POOL
         } else if fused.is_some() {
-            // Fused, more keyword hits to rank against the others.
-            50
+            // Fused, more keyword hits to rank against the others, and one
+            // past the most a search gives, so `more` still says so.
+            51
         } else {
             limit + 1
         };
