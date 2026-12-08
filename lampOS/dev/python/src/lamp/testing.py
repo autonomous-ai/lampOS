@@ -1196,7 +1196,22 @@ class FakeRing:
         source, (_, _, light, _) = max(self._held.items(), key=lambda each: (each[1][0], each[1][1]))
         return source, light
 
+    def _set_own(self, light: Any) -> None:
+        """light/command, the person's own light set (the app's Light row, lm pub): light/state
+        says it, and the ring draws it unless a program's light covers it."""
+        if not (isinstance(light, dict) and isinstance(light.get("on"), bool) and light.get("colour") in COLOURS
+                and type(light.get("level")) is int and 1 <= light["level"] <= 5):
+            return  # not a Light: the lamp's ring takes none of it
+        wanted = {"on": light["on"], "colour": light["colour"], "level": light["level"]}
+        with self._lock:
+            covered = self._shown(self._now()) is not None
+        self.bridge.emit("light/state", wanted, keep=True)
+        if not covered:
+            self.bridge.emit("light/drawn", wanted, keep=True)
+
     def _heard(self, topic: str, request: Any) -> None:
+        if topic == "light/command":
+            return self._set_own(request)
         if topic != "light/request" or not isinstance(request, dict):
             return
         claim, light = request.get("claim") or {}, request.get("light")
@@ -1774,6 +1789,11 @@ def _plain_path(path: str) -> bool:
     return bool(path) and not path.startswith("/") and all(part not in ("", ".", "..") for part in parts) and "\\" not in path
 
 
+# Where the reference's made-up example would say something is wrong with the lamp (lm doctor
+# warned of a hand holding it and of a 1% stand), the simulated lamp is at rest instead.
+_AT_REST = {"body/hand": {"pushed": False, "since_us": 0}, "body/stand_asked": {"share": 100}}
+
+
 def seed_catalog(bridge: FakeBridge) -> None:
     """Every topic of the reference the bridge has not got yet, so a program finds each of them
     by name with no lamp: a latest topic keeps the reference's example (made up from its type
@@ -1787,4 +1807,5 @@ def seed_catalog(bridge: FakeBridge) -> None:
         if name in have:
             continue
         kind = topic["kind"] if topic["kind"] in ("latest", "event") else "unknown"
-        bridge.add_topic(name, topic["type"], kind=kind, kept=topic["example"] if kind == "latest" else None)
+        example = _AT_REST.get(name, topic["example"])
+        bridge.add_topic(name, topic["type"], kind=kind, kept=example if kind == "latest" else None)
