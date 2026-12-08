@@ -23,3 +23,8 @@ now sleeps to the same monotonic deadline and checks shutdown before and after
 the wait (at most 100 ms requested). It does not replay missed samples. Hosted
 qualification of this wait change is pending; product gates and test deadlines
 stay unchanged.
+
+The kit job installs its pinned bridge Rust toolchain in a fresh job-local
+`RUSTUP_HOME`, which later bridge checks inherit. It does not update or reuse
+the runner image's partially installed toolchains. This setup gate is separate
+from the showcase assertions.
