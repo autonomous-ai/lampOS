@@ -1,0 +1,7 @@
+{"cohort": "finished_last", "n": 70, "turns_with_offer": 69, "offers": 126, "withdrawn": 125, "held": 1, "exact": 1, "end_snapshot_exact": 50, "exact_lead_p50_p90_ms": [240, 240]}
+{"cohort": "human_last", "n": 146, "turns_with_offer": 142, "offers": 263, "withdrawn": 256, "held": 7, "exact": 7, "end_snapshot_exact": 123, "exact_lead_p50_p90_ms": [1146, 1340]}
+{"cohort": "finished_turns", "n": 82, "turns_with_offer": 81, "offers": 144, "withdrawn": 143, "held": 1, "exact": 1, "end_snapshot_exact": 60, "exact_lead_p50_p90_ms": [240, 240]}
+{"cohort": "human_turns", "n": 194, "turns_with_offer": 189, "offers": 338, "withdrawn": 331, "held": 7, "exact": 7, "end_snapshot_exact": 148, "exact_lead_p50_p90_ms": [1146, 1340]}
+{"cohort": "calls", "n": 32, "turns_with_offer": 30, "offers": 52, "withdrawn": 32, "held": 20, "exact": 18, "end_snapshot_exact": 28, "exact_lead_p50_p90_ms": [1212, 1340]}
+{"cohort": "qualifiers", "n": 46, "turns_with_offer": 46, "offers": 81, "withdrawn": 71, "held": 10, "exact": 9, "end_snapshot_exact": 42, "exact_lead_p50_p90_ms": [996, 1340]}
+{"cohort": "all", "n": 272, "turns_with_offer": 265, "offers": 471, "withdrawn": 434, "held": 37, "exact": 34, "end_snapshot_exact": 218, "exact_lead_p50_p90_ms": [1146, 1340]}

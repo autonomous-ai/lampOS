@@ -73,3 +73,17 @@ LAMP_CADENCE_PROBE="$WORK/cases.jsonl" cargo test --locked -p lamp-voice --lib \
     paired_first_packet_cadence_probe -- --ignored --nocapture > "$WORK/run.log" 2>&1 &&
 python3.12 "$D/packet.py" "$HOLDER" "$STAGES" --log "$WORK/run.log"
 ```
+
+## Preview survival on the frozen human recordings
+
+On the last detector turn of each of the 146 human recordings, seven held pause guesses still matched the local recognizer's final words at ordinary End. For the overlapping 70 recordings labelled finished, one did. At ordinary End itself, the local recognizer's latest available nonempty words matched its final on 123/146 and 50/70 respectively.
+
+Across all 194 detector turns in the human recordings there were 338 provisional offers. The replay withdrew 331. The seven still held all matched the final words. Three passes over the waveforms reproduced all three human counts. The ordinary End snapshot matched on 148/194 turns. Across all 272 turns including synthetic controls, scheduling changed one qualifier's outcome between repeats. The [counts](corpus-previews.jsonl) retain the last-turn and all-turn denominators separately.
+
+The recognizer was local Vosk, with the same general model, 50 ms callbacks, PCM floor and pause schedule as the synthetic-reading experiment above. This measures the availability of matching local text. A production chat also needs a listening prepared-chat route, final admission, matching context and notes. Nova interim contents, its Finalize responses, network requests and acoustic savings were unmeasured on these human recordings.
+
+Run the following in the local Vosk environment with the [frozen duplex corpus](https://github.com/autonomous-ai/lampOS/blob/fff239e599845983b4f12cd1de1247a07036ddf4/lampOS/docs/verification/long-wait-flush-9658/README.md). INDEX is the original WAV inventory with ID, group, finished flag, path and hash. DUPLEX is the stock per-clip turn and room-PCM manifest. PAIRS is the committed pairs.jsonl alongside the corpus instructions. MODEL is the unpacked Vosk model. The reader verifies the original WAVs, PCM/VAD bytes, turn boundaries and labels. Its output contains aggregate counts and times.
+
+```sh
+python3.12 corpus_previews.py "$INDEX" "$DUPLEX" "$PAIRS" "$MODEL"
+```
