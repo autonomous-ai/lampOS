@@ -79,7 +79,9 @@ pub const MESH_LEAST_EYES_PX: f32 = 12.0;
 /// With `,mesh`: a face under [`MESH_LEAST_EYES_PX`] is not meshed on the
 /// look at all, instead of on the CPU (`on` exactly; off unless set). No
 /// reader of the look's mesh takes such a face: the speaking read judges
-/// meshed faces from `speaking::LEAST_MESHED_EYES_PX` (16 px), and a
+/// meshed faces from `speaking::LEAST_MESHED_EYES_PX` (16 px) in the mesh's
+/// pixels (with `LAMP_EYES_MOUTH_FULL_LOOK` a face that reaches 16 px there
+/// is never skipped, [`Npu::skips_mesh`]), and a
 /// Blendshape V2 seems read due on one (from `seems::READ_EYES_PX`, 10 px)
 /// meshes its crop on its own thread, as for any face the look did not
 /// mesh. On lamp-6baf (soak B, 7 Dec) each such CPU mesh cost about 71 ms
@@ -942,6 +944,19 @@ pub struct Npu {
     skips_small: bool,
 }
 
+/// What the eyes say once at start of [`MESH_SMALL_SKIP_ENVIRONMENT`], if
+/// anything: only when the NPU is asked (`shadow` or `on`) without `,mesh`,
+/// the one case where the switch is set and does nothing. With the NPU off,
+/// as on a lamp that has the skip's line but not the NPU's (#9750 before
+/// #9746), nothing of it runs and nothing is said.
+pub fn small_skip_note(switch: Switch, skip_small: bool) -> Option<String> {
+    (skip_small && switch.mode != Mode::Off && !switch.mesh).then(|| {
+        format!(
+            "{MESH_SMALL_SKIP_ENVIRONMENT} is on without {ENVIRONMENT}'s ,mesh: every face is meshed as before"
+        )
+    })
+}
+
 impl Npu {
     /// From the switch: `None` when off, so the look is exactly as before.
     pub fn from_environment() -> Option<Self> {
@@ -951,10 +966,8 @@ impl Npu {
                 Switch::OFF
             });
         let skip_small = std::env::var(MESH_SMALL_SKIP_ENVIRONMENT).ok().as_deref() == Some("on");
-        if skip_small && !switch.mesh {
-            eprintln!(
-                "lamp-eyes: {MESH_SMALL_SKIP_ENVIRONMENT} is on without {ENVIRONMENT}'s ,mesh: every face is meshed as before"
-            );
+        if let Some(note) = small_skip_note(switch, skip_small) {
+            eprintln!("lamp-eyes: {note}");
         }
         if switch.mode == Mode::Off {
             return None;
@@ -1046,13 +1059,18 @@ impl Npu {
     /// picture, unmeshed (counted): only with `,mesh` and
     /// [`MESH_SMALL_SKIP_ENVIRONMENT`], and only under
     /// [`MESH_LEAST_EYES_PX`], the faces that would go to the CPU's mesh.
-    /// A face from the floor up is meshed as before, the CPU's on any
-    /// failure of the NPU's.
-    pub fn skips_mesh(&mut self, eyes_px: f32) -> bool {
+    /// `mesh_scale` is how many of the mesh's pixels a detector pixel is (1,
+    /// or more with `LAMP_EYES_MOUTH_FULL_LOOK`'s mouths cut from the full
+    /// frame): a face the speaking read could judge from its mesh (its eyes
+    /// at [`crate::speaking::LEAST_MESHED_EYES_PX`] or more in those pixels)
+    /// is never skipped. A face from the floor up is meshed as before, the
+    /// CPU's on any failure of the NPU's.
+    pub fn skips_mesh(&mut self, eyes_px: f32, mesh_scale: f32) -> bool {
         // A distance that is not a number is under the floor too.
-        let skip = self.skips_small
-            && self.mesh.is_some()
-            && (eyes_px.is_nan() || eyes_px < MESH_LEAST_EYES_PX);
+        let small = eyes_px.is_nan()
+            || (eyes_px < MESH_LEAST_EYES_PX
+                && eyes_px * mesh_scale < crate::speaking::LEAST_MESHED_EYES_PX);
+        let skip = self.skips_small && self.mesh.is_some() && small;
         if skip {
             self.mesh_agreement.skipped += 1;
         }
