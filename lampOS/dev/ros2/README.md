@@ -23,6 +23,10 @@ for the rest of the kit; a refusal is printed where `lm ros2` runs.
 | `ros2 interface show` | `lm info <topic>`: fields, units, an example |
 | transient local / volatile | the lamp's *latest* / *event* topics, offered that way |
 | tf, URDF | none yet: `body/joint_states` names each joint |
+| `sensor_msgs/JointState` | not yet: the same fields as JSON, in **radians**; pick joints by `name` |
+
+Moving it is in other units: `lm move` frames (and `lamp.move`) are **degrees** from standing, in the
+order head pitch, head roll, base yaw, shoulder, elbow, which is not `joint_states`' order.
 
 `lm ros2` is newer than the released kit: install it from a checkout, as below.
 
@@ -55,11 +59,15 @@ docker run --rm -it --name lamp-ros --network host --ipc host lamp-ros2 lm ros2 
 ```
 
 Give the lamp's address (`lm find lamp-1a2b` on your computer says it): a container finds no
-`.local` names. In another terminal, `docker exec -it lamp-ros bash` has `ros2` ready. `--network
+`.local` names. In another terminal, `docker exec -it lamp-ros bash` has `ros2` ready
+(from a script, `docker exec lamp-ros bash -lc 'ros2 topic list'`). `--network
 host --ipc host` lets ROS nodes on the same Linux computer use
 the lamp too; with Docker Desktop (Mac, Windows) run your nodes inside the container.
 
 ## Try it
+
+`ros2 topic list | grep ^/lamp/` shows them. `ros2 service list` also shows the node's own
+parameter services (`/lamp_bridge/…`) beside the lamp's.
 
 ```sh
 ros2 topic list
