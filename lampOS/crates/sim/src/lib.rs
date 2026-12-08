@@ -66,6 +66,7 @@ pub mod controls;
 pub mod eyes;
 pub mod key_store;
 pub mod keys;
+pub mod kit;
 pub mod listen;
 pub mod manage;
 pub mod mic;
