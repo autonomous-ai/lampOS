@@ -11,7 +11,7 @@
 //      a drawn light that is no light (null, {}, a colour there is not) is passed over; a light not said lately is
 //      said not to be current, whichever it is (8: a drawn light alone, with no message)
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './failure-diagnostics.ts';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';

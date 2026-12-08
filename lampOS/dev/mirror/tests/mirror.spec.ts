@@ -1,7 +1,7 @@
 // Mirror against the fake bridge (dev/fake_bridge.py): the lamp moves, the camera shows, topics update, a service
 // answers, a publish comes back, captions come, Listen plays, and the page comes back after the bridge was gone.
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './failure-diagnostics.ts';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';

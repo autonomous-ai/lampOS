@@ -19,6 +19,7 @@ export default defineConfig({
     baseURL: `http://127.0.0.1:${port}`,
     channel: ci ? undefined : 'chrome',
     headless: true,
+    trace: 'retain-on-failure',
     viewport: { width: 1280, height: 860 },
     launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist',
       '--num-raster-threads=2', '--renderer-process-limit=2'] },

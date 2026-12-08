@@ -213,6 +213,61 @@ and reject skips and failures; intentional suite reductions must update those fl
 Reports, screenshots and browser failure evidence are kept for seven days. CI writes screenshots
 to `MIRROR_SHOTS` under the runner temporary directory and has only read permission on the repository.
 
+### Hosted failure evidence (#9808, 8 Dec 2026)
+
+The first hosted Ubuntu run passed 50 unit cases and 20 of 23 browser cases. Its three failures do not yet
+establish a Linux root cause. `bandwidth` case 16 sent its subscription but retained the closed preview;
+`review` case 13 failed before reaching its closed-row retry-timer assertions; the live Mirror case timed out
+waiting for click actionability on the new publish row. That log does not prove the row moved: Playwright's
+stability check requires animation frames. Topic previews instead use a 200 ms interval, so missing animation
+frames alone cannot explain both preview failures.
+
+Playwright now retains traces on failure (no retry is needed). `tests/failure-diagnostics.ts` adds observation
+only for those three exact titles; the other cases in the three importing specs pass straight through.
+The selected cases write `failure-external.json` and `failure-browser.json` in their test output directories,
+also attached to the test result and covered by CI's existing `test-results/` upload. JSON is retained on passes
+too so a local check can verify collection. Assertions, test deadlines, retry count, workers and clicks are unchanged.
+
+- External evidence records CDP WebSocket frame timestamps, runner receipt timestamps, short text frames or binary
+  headers, and page errors/console warnings. It is written before querying the page. Final page extraction has a
+  two-second **runner-side** deadline; if the page is stuck, the browser file records that fact and the already
+  written external file survives. The fixture has its own ten-second setup/teardown budget, not a longer test bound.
+- Page evidence wraps existing interval and animation-frame callbacks, observes long tasks and selected row
+  mutations/clicks, and records page-local socket receipt times. It adds no browser polling, interval, timeout or
+  extra animation-frame loop; review13's `setTimeout` counter is untouched. Final snapshots include target button
+  rectangles, previews, desired readers and copied subscription/refusal state; `refusalOf()` is not invoked because
+  it can expire state. Interval source/stack metadata distinguishes the row interval from camera/joint intervals.
+- Browser and external event rings each retain the newest 4096 entries and report overwritten counts. Error records
+  are separately capped at 64, interval metadata at 32, text frames/previews at 2048 characters, and errors at 4096.
+  The available time window therefore varies with event rate. Final counters retain interval/frame/long-task maxima
+  even when earlier events have rolled out. Incoming binary bodies, including fake camera/audio payloads, are omitted.
+- These measurements can perturb scheduling: wrappers/observers, trace snapshots and rectangle reads add work.
+  Application rAF callbacks do not measure compositor/GPU completion or Playwright's isolated-world rAF callbacks.
+  Long tasks do not attribute GPU waits. Node receipt times, CDP monotonic timestamps and page performance times are
+  separate clocks (Node/page time origins are included); Node receipt is not the bridge's socket-send time. No bridge
+  enqueue timing is captured. A timed-out page extraction loses page-local buffered evidence, while external evidence
+  remains. Final snapshots follow the test's `finally` block, which may already have stopped its fake bridge; use
+  the buffered events and trace to distinguish the failure from cleanup. rAF requests can be cancelled by the app,
+  so requested/completed counts need not match. CDP `payloadLength` counts text/base64 characters, not wire bytes.
+  The fixture reads private Link map shapes and must be revisited if they change.
+
+On another Linux failure, distinguish external arrival from page receipt and interval completion before blaming
+rendering. Timely received data/refusal state plus completed row intervals and an unchanged preview points toward
+row logic or an exception; delayed page receipt/intervals points toward scheduling. A click stalled with slow rAF
+needs frame/layout evidence, not a force click or wider deadline. No GPU/render quality or product changes are included.
+
+Local validation of this instrumentation: Mac, Node 24.23.0 and CI-selected pinned headless Chromium
+159.0.8154.6, nice 19, native pools 2, one worker, audio muted, local fake bridges only. `npm run typecheck`
+and `npm run build -- --outDir /tmp/tests-mirror-hosted-diagnosis/followup/build` passed; all four rebuilt files
+were byte-identical to served `dist/`, so no generated worktree assets were changed. The exact three cases above
+ran once, with zero retries: **3 passed (27.9 s)**, including review13's timer-count checks. Both JSON files were
+verified for each case and passing traces were discarded. Logs include transient initial fake-bridge connection
+refusals and WebGL warnings, but no page exceptions. A runner-only mock of the actual fixture also verified a
+stuck page's two-second extraction limit, external evidence written first, original failure propagation, ring
+overwrite/truncation, and bypass for an unselected title. The full suite and Linux were not rerun for this change;
+Ubuntu's cause remains unproven. Exact local scripts, logs and raw evidence are in
+`/tmp/tests-mirror-hosted-diagnosis/followup/`.
+
 ## Not verified, and what to do next, in order
 
 1. **With the real lamp-bridge** (`~/code/lampos-kit-bridge`, branch `first/kit-bridge`): seen working on a lamp

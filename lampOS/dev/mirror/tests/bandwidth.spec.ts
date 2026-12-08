@@ -3,7 +3,7 @@
 // 5 KB, ears/level 10/s, voice/privacy 92/s). The page reads only what it shows, and draws a topic at most 5 times
 // a second.
 
-import { expect, test, type Page, type WebSocket as Socket } from '@playwright/test';
+import { expect, test, type Page, type WebSocket as Socket } from './failure-diagnostics.ts';
 import { spawn, type ChildProcess } from 'node:child_process';
 
 async function connected(page: Page, path: string) {
