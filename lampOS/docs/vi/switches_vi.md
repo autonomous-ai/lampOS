@@ -169,3 +169,16 @@ tối đa 6 điều họ đã giữ, sở thích và dòng hồ sơ, mới nhấ
 byte, từ một yêu cầu bộ nhớ (`about_me`). Không bao giờ của căn phòng hay của
 người khác; lượt không ai được nhận ra thì như trước. Tắt thì như trước, từng
 byte. Chờ First đồng ý và một lần chạy corpus.
+
+### Thu hẹp, và đi cùng lần tìm (`LAMP_MEMORY_ABOUT_ME_NARROW`)
+
+Tắt trừ khi đặt đúng `on`; không có trong unit nào; điều phối chỉ chuyển nó
+cho worker của tuyến thứ hai. Khi bật cùng `LAMP_MEMORY_ABOUT_ME_TOLD`, ghi
+chú về chính mình chỉ được kể khi câu hỏi là về cả con người họ
+(`remember::asks_about_me_whole`): câu nhắc tới họ (một cụm của
+`ABOUT_ME_PHRASES` nguyên từ, "myself", hoặc tên của họ) và không còn từ nội
+dung nào ngoài những từ đó. "Hey Lamp, are you there?" không nhắc tới ai nên
+không tính; "who am I crewing for on Saturday?" có từ riêng nên vẫn tìm như
+thường. Và ghi chú được kể cùng với lần tìm của lượt đó, đứng trước ghi chú
+của lần tìm, không bao giờ thay cho nó. Tắt thì như
+`LAMP_MEMORY_ABOUT_ME_TOLD` trước đây, từng byte. Chờ một lần chạy corpus.
