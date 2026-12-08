@@ -1,44 +1,46 @@
 {
-  "archive": "kr4-live-meeting-scorer-20261208-v1.tgz",
-  "bytes": 15947,
+  "archive": "kr4-live-meeting-scorer-20261208-v2.tgz",
+  "bytes": 16125,
   "device_verified": false,
   "eligible_for_goal": false,
   "files": {
     "AUDIT.txt": {
-      "bytes": 423,
-      "sha256": "d93c23b7525e8ad1519325fad04b1311f99c395d5b2784ed6e7ee070b6ff38ae"
+      "bytes": 284,
+      "sha256": "74e088d63ca9643d435c9b9f009c0dd11261f31fbf38edb23521e53054ec6a71"
     },
     "HOST-CHECKS.txt": {
-      "bytes": 1158,
-      "sha256": "a222398b7c61b57bb9da3782d6ba8b81bbe335898da572f3b28a416e89b078bd"
+      "bytes": 343,
+      "sha256": "96c28a746c0cf31740df235a81f15fa019ef02bcbe31dac704386716c08d848f"
     },
     "PROTOCOL.md": {
-      "bytes": 7030,
-      "sha256": "38c12646c43ea0cdcb7085be5b661bdf3886d2f724e439934ff047ba05bcb635"
+      "bytes": 7660,
+      "sha256": "b1ee2bc87c0fcebec92f0bdd1de236a2c861dfe547b732cc9e33d34a134d082b"
     },
     "SOURCE.json": {
       "bytes": 755,
       "sha256": "2d758acc5ebcc1bb8eee0068f22af14edd1456fa37a69474554f2711a6fa689e"
     },
     "host-tests.txt": {
-      "bytes": 3075,
-      "sha256": "3f05f7e29a18b51b52e5e93d06fffb2378743e5668410ed72b5d436664c6c019"
+      "bytes": 3389,
+      "sha256": "c3fe100f48bb21eadfe1d6eebf1cdb5da651e953da01fadf4506c9d5db6df6b3"
     },
     "score_meetings.py": {
-      "bytes": 24528,
-      "sha256": "7e30cac2ea74e14ad771c1f10b6709075100db34f7d2c9ec40bec9452dddec4d"
+      "bytes": 24552,
+      "sha256": "c3579b50a6e843ec8722d491d6105ae768fed5dc6b97be6c42fb53b75eece974"
     },
     "test_score_meetings.py": {
-      "bytes": 12634,
-      "sha256": "ffad48bb55f44114b0ad8a58c9b11c7cc6e8da2ab6c2adedefd2e22183c84646"
+      "bytes": 13738,
+      "sha256": "6bf2430be94bc9e24bcaa1a07ddfbb39da8a07f378517d02b6a8c4d1b5625df5"
     }
   },
-  "host_tests": 25,
-  "independent_host_audit": "no remaining blockers in diagnostic scope",
+  "host_tests": 27,
+  "independent_host_audit": "five unchanged Tests probes pass locally; exact v2 reread pending",
   "members": 8,
+  "previous_archive": "kr4-live-meeting-scorer-20261208-v1.tgz",
+  "previous_sha256": "19c7e752faeac54e52d438a1bf77b2b5dce4d23bfb2f2f184a4b6b5906cae22d",
   "replay_checkpoint": "https://github.com/autonomous-ai/lampOS/issues/9660#issuecomment-7506941296",
   "runtime": "Python 3.12",
   "schema": "kr4-meeting-artifact/1",
-  "sha256": "19c7e752faeac54e52d438a1bf77b2b5dce4d23bfb2f2f184a4b6b5906cae22d",
+  "sha256": "3341cc1da3fefd961426eb7aa96090af8fd0ea27691b7f9b45aba10973b21fb3",
   "source_commit": "7c9b0e9fde2bdcaad0c341d35c7c73d976b2036e"
 }

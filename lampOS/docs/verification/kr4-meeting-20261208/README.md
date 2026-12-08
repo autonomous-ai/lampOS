@@ -124,3 +124,14 @@ The follow-up also closed a symlink alias in the reference allowlist and an
 empty malformed ledger whose missing columns had escaped row validation.
 
 No device, audio playback or model call was performed for this scorer.
+
+## v2: compressed-topic corruption
+
+Tests found that a reserved DEFLATE block raised `zlib.error` outside the topic
+handler and stopped the whole report. v2 catches that error at the topic
+boundary, keeps any already parsed prefix, marks the topic/arm unknown and
+continues with other arms. No scoring rule or threshold changes. The original
+v1 archive is retained unchanged. Twenty-seven native tests include corruption
+in the first gzip member and after a valid member; all five unchanged Tests
+probes pass against asserted v2 modules. The replacement still needs Tests'
+exact reread; earlier reads do not clear changed bytes.
