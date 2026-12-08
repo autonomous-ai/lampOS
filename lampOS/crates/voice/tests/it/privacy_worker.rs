@@ -165,7 +165,7 @@ struct HeldUp {
     at_failure: Arc<Mutex<Option<AtFailure>>>,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct AtFailure {
     failed_us: u64,
     last_sample_us: u64,
@@ -640,6 +640,47 @@ impl Rig {
             }
         }
         Ok(())
+    }
+
+    /// Evidence only for the unexpected exit in the Denied-lapse loop.
+    /// The primary error is returned unchanged for `on_time`'s classifier.
+    fn check_running_with_evidence(&mut self) -> io::Result<()> {
+        let worker = self.worker.as_mut().unwrap();
+        let running = worker.check_running();
+        let producer = &self.producer;
+        super::privacy_terminal::retain_on_exit(
+            running,
+            || {
+                // Freeze the retry metadata before diagnostics take any time;
+                // Drop's idempotent failed() must not move this observation.
+                producer.held_up.failed();
+                (
+                    *producer.held_up.at_failure.lock().unwrap(),
+                    producer.last_us.load(Ordering::Acquire),
+                    producer.published.load(Ordering::Acquire),
+                )
+            },
+            || {
+                worker
+                    .channels
+                    .control
+                    .receive::<WorkerEvent>()
+                    .map(|event| {
+                        event.map(|event| match event {
+                            WorkerEvent::Fault { code } => Some(code),
+                            _ => None,
+                        })
+                    })
+            },
+            |primary, (at_failure, last_published_acquisition_us, published_sequence), evidence| {
+                eprintln!(
+                    "Denied-lapse terminal evidence: primary={primary:?}; {evidence}; \
+                     producer={at_failure:?}, \
+                     last_published_acquisition_us={last_published_acquisition_us}, \
+                     published_sequence={published_sequence}"
+                );
+            },
+        )
     }
 
     fn feedback(&mut self) -> io::Result<()> {
@@ -1387,10 +1428,7 @@ fn the_real_worker_rides_a_900_ms_lapse_of_a_denied_lease() {
             rig.until(|value| value.physical_muted == Some(false));
             let until = Instant::now() + Duration::from_millis(900);
             while Instant::now() < until {
-                rig.worker
-                    .as_mut()
-                    .unwrap()
-                    .check_running()
+                rig.check_running_with_evidence()
                     .expect("the worker ended on a lapse of a Denied lease");
                 // Its readings still come, as the wait takes them.
                 rig.feedback().unwrap();

@@ -20,6 +20,7 @@ mod news_told;
 mod privacy_controls;
 mod privacy_pipeline;
 mod privacy_state;
+mod privacy_terminal;
 mod privacy_worker;
 mod process;
 mod progress_news;

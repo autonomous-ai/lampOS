@@ -15,6 +15,40 @@ default and 1 s maximum are unchanged. The original 500 ms timeout remains a
 failed observation; this fixture budget neither proves its cause nor guarantees
 completion under arbitrary OS or filesystem delays.
 
+## Unexpected exit during the Denied-lease lapse fixture
+
+The 900 ms Denied-lease scenario still fails on the original `check_running`
+error. Before unwinding, it now reports that error alongside a diagnostic
+control-channel drain of at most 32 receives. It retains the first readable
+`WorkerEvent::Fault`, even if a later receive fails or the limit is reached.
+The report distinguishes an empty queue, a receive error, and an uninspected
+tail at the limit. No extra overflow probe consumes an unreported event.
+`first_fault=None` means no Fault was read within that outcome; it does not
+establish that the child sent none, or identify the child's cause of exit.
+Transport validation and freshness checks still apply during this drain.
+
+Producer metadata is frozen before the diagnostic drain: failure time, last
+sample time, the last sample gap over 50 ms (end and length), last published
+acquisition time, and published sample sequence. The latter two atomics are
+separate observations, not an atomic publication record or a measurement of
+publication completion, worker scheduling, or delivery latency. The existing
+idempotent failure snapshot is taken before diagnostics so their duration
+cannot change the producer timing used during unwind.
+
+Supplemental evidence is printed separately from the original error and
+panic payload. The existing `on_time` classification and attempt limit,
+50 ms freshness, 60 ms stable-HIGH rule, authority bounds and 900 ms scenario
+are unchanged. This repair applies to the unexpected exit check in that
+loop; it does not instrument every other fixture failure or recover Faults
+already consumed or rejected by transport validation.
+
+`tests/it/privacy_terminal.rs` contains the actual pure helper and host
+regressions for queued Fault retention, original error identity, snapshot
+ordering, receive errors, empty queues and both sides of the drain limit.
+These can run on Mac; the real `privacy_worker` integration module requires
+native Linux's kernel boot clock. Host helper results do not reproduce the
+ARM64 failure, establish its root cause or demonstrate a CI rate improvement.
+
 ## Kept privacy lease resynchronization
 
 The kept-value resync fixture deliberately receives no datagrams. Its local
