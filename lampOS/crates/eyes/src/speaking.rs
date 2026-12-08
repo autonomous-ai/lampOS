@@ -423,6 +423,9 @@ pub struct Mouths {
     /// [`Mouths::set_alone`]: the one face near enough to be someone at the
     /// lamp at this look, if exactly one is.
     alone: Option<u32>,
+    /// [`Mouths::set_asd`]: Light-ASD's verdicts (`LAMP_EYES_SPEAKING_ASD`,
+    /// [`crate::asd`]), read only with `heard` while a line is heard.
+    asd: Option<std::sync::Arc<crate::asd::Verdicts>>,
     /// [`Mouths::set_head_moved`].
     head_moved: bool,
     /// [`Mouths::set_head_moved`]: the head as read at this look's frame and
@@ -477,6 +480,9 @@ pub enum Reason {
     /// the lamp while a line is heard, its mouth not still and it not turned
     /// away, is read `yes` ([`ONE_FACE_ENVIRONMENT`]).
     OneFace,
+    /// With `LAMP_EYES_SPEAKING_ASD`: while a line is heard, Light-ASD's
+    /// verdict for this face's last second decides ([`crate::asd`]).
+    Asd,
 }
 
 /// Numeric, ephemeral diagnostics only: no face id, marks, image or name.
@@ -579,6 +585,15 @@ impl Mouths {
         self.alone = id;
     }
 
+    /// `LAMP_EYES_SPEAKING_ASD`: Light-ASD's verdicts, which decide a face
+    /// while a line is heard and its last second's verdict stands
+    /// ([`crate::asd::FRESH_US`]); with none, [`HEARD_ENVIRONMENT`]'s
+    /// reading (and [`ONE_FACE_ENVIRONMENT`]'s) as without it. Read only
+    /// with [`HEARD_ENVIRONMENT`] on.
+    pub fn set_asd(&mut self, verdicts: std::sync::Arc<crate::asd::Verdicts>) {
+        self.asd = Some(verdicts);
+    }
+
     /// How much the face `id`'s mouth moved over its window: the root mean
     /// square of `mouth_open`'s steps between looks next to each other whose
     /// eye distance did not jump past [`MOST_EYES_STEP`], 0 with no such
@@ -656,6 +671,23 @@ impl Mouths {
             None => scratch.insert(blank_diagnostic(turn_deg, open, None)),
         };
         let speaking = self.judge_window(id, marks, turn_deg, open, now_us, Some(&mut *detail));
+        // With ASD (and HEARD), while a line is heard Light-ASD's verdict for
+        // this face's last read decides, when it has one that stands.
+        if self.heard
+            && self.line_heard
+            && let Some(verdict) = self.asd.as_ref().and_then(|asd| asd.of(id, now_us))
+        {
+            detail.reason = Reason::Asd;
+            return Speaking {
+                state: if verdict.yes {
+                    SpeakingState::Yes
+                } else {
+                    SpeakingState::No
+                },
+                score: verdict.share,
+                from: None,
+            };
+        }
         // With ONE_FACE (and HEARD), while a line is heard the one face near
         // enough to be at the lamp is the one speaking, when its window was
         // judged on the mesh (every refusal passed), its turn was measured

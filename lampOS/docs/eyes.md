@@ -4212,6 +4212,33 @@ with the known face's id the eyes keep beside the known file
   that case. Host tests (`speaking::one_face_tests`,
   `bus_out::tests::one_faces_guess_is_said_from_heard_and_never_seen_talking`);
   not played on a lamp.
+- **Light-ASD while a line is heard (`LAMP_EYES_SPEAKING_ASD=on`; off unless
+  set, only with `LAMP_EYES_SPEAKING_HEARD`, #9157).** An audio-visual speaker
+  model: whether a face's lips move in time with the sound heard. While the
+  voice hears a line and one or two faces are near, every camera frame (25 a
+  second) gives each a 112 x 112 grey crop, cut as Light-ASD's own
+  Columbia_test cuts it (`asd::crop`: the box's median centre and size over
+  its last 13, padded with 110, a square of 2.8 half sizes, OpenCV's bilinear
+  to 224, the middle 112), kept 2 s in memory and never written (`asd::Ring`).
+  Each second of a line, a face's 25 crops go to lamp-npu's `asd_visual`, the
+  same second's 100 MFCC frames, which the voice sends the eyes alone on
+  `/run/lampos-voice-eyes/mfcc.sock` (`LAMP_VOICE_MFCC_FOR_EYES`), to
+  `asd_audio`, and the two 25 x 128 embeddings to Light-ASD's two GRUs and
+  classifier here on the CPU (`asd::Head`, its weights `asd_head_f32.bin`).
+  A frame over `ASD_BAR` (0) reads speaking; a second with half its frames
+  over it is `yes` (reason `asd`), else `no`, and stands 1.5 s. Without a
+  verdict (outside lines, no sound from the voice, too few frames, lamp-npu
+  failing, each counted every minute), `LAMP_EYES_SPEAKING_HEARD`'s reading
+  decides. It runs on a thread of its own: a frame it has no room for is
+  dropped, never waited for. Development numbers, offline, the lamp's own
+  code (`lamp-eyes-replay --asd`, its encoders by tract): on AMI's held-out
+  meeting, 84.7% of talking caught and 1.4% of silent stretches read
+  speaking (1.9% of a listener's), against #9796's 75.6% and 16.7%; the
+  offline study's 90.6% and 1.0% average 1, 2 and 4 s chunks where the lamp
+  reads 1 s. Decoding each 1280 x 960 frame whole costs about 19 ms on the
+  lamp (2.7 ms on the Mac), about half a core while a line is heard; a
+  partial decode of the faces' rows is the next step. Host tests
+  (`asd::tests`, `npu::asd::tests`); not run on a lamp.
 - **The pace:** the eyes look every 250 ms while they follow a face, up to
   350 ms on the 10 fps camera (`main.rs`), so 2 s holds 5 to 8 looks. With
   `--steady-rate` a still face is looked at 500 to 600 ms apart, 4 looks a
