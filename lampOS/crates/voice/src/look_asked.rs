@@ -18,11 +18,13 @@
 //!
 //! The matcher errs toward not forcing, as the schedule's does: a missed
 //! force leaves the line to the model as before, while a wrong one makes
-//! the lamp look when nobody asked. A sentence's whole clause must be one of
-//! the plain visual questions ([`RULES`]) after at most a call ("Hey Lamp,"),
-//! or a look's opener ("Take a look.") with at most one of them after it; a
-//! line with a word of [`DOUBT`] anywhere forces nothing. Off, nothing is
-//! forced and nothing is taken.
+//! the lamp look when nobody asked. Only the line's first sentence that is
+//! more than call words is read ([`first_said`]), and its whole clause must
+//! be one of the plain visual questions ([`RULES`]) after at most a call
+//! ("Hey Lamp,"), or a look's opener ("Take a look.") with at most one of
+//! them after it; a line with a word of [`DOUBT`] anywhere forces nothing,
+//! and a promise to look is taken only for a line about something in view
+//! ([`about_in_view`]). Off, nothing is forced and nothing is taken.
 
 /// Only the exact value `on`; off unless set.
 pub const ENVIRONMENT: &str = "LAMP_LOOK_ASKED_FORCED";
@@ -45,13 +47,11 @@ enum P {
     Opt(&'static P),
     /// This, any number of times.
     Many(&'static P),
-    /// Between the two counts of any words.
-    Any(usize, usize),
     /// Between the two counts of words, each one of these.
     Of(usize, usize, &'static [&'static str]),
 }
 
-use P::{Alt, Any, Many, Of, Opt, Seq, W};
+use P::{Alt, Many, Of, Opt, Seq, W};
 
 /// "Can you …", "Could you please …", "Please …".
 const POLITE: P = Seq(&[
@@ -113,17 +113,12 @@ const THINGS: &[&str] = &[
     "whiteboard",
     "price",
     "bill",
-    "ticket",
     "envelope",
     "sheet",
     "thing",
     "things",
-    "one",
-    "ones",
     "object",
     "objects",
-    "item",
-    "items",
     "mug",
     "cup",
     "cups",
@@ -135,6 +130,8 @@ const THINGS: &[&str] = &[
     "pencil",
     "pencils",
     "coin",
+    "marble",
+    "marbles",
     "coins",
     "key",
     "keys",
@@ -184,11 +181,8 @@ const THINGS: &[&str] = &[
     "pills",
     "kind",
     "kinds",
-    "picture",
-    "photo",
     "drawing",
     "map",
-    "chart",
     "wrapper",
     "carton",
     "tin",
@@ -262,7 +256,9 @@ const RULES: &[P] = &[
     Seq(&[
         WHAT_IS,
         NEAR,
-        Opt(&W(&["thing", "one", "stuff", "called", "object", "here"])),
+        Opt(&W(&[
+            "thing", "things", "one", "ones", "stuff", "called", "object", "here",
+        ])),
         TAIL,
     ]),
     // Can you tell me what this is?
@@ -327,16 +323,6 @@ const RULES: &[P] = &[
         ]),
         TAIL,
     ]),
-    // How many marbles do you see? Asked of what the lamp sees, any noun.
-    Seq(&[
-        W(&["how"]),
-        W(&["many"]),
-        Any(0, 2),
-        W(&["do", "can"]),
-        W(&["you"]),
-        W(&["see"]),
-        TAIL,
-    ]),
     // How many of these are there?
     Seq(&[
         W(&["how"]),
@@ -392,7 +378,7 @@ const RULES: &[P] = &[
         W(&["much"]),
         W(&["is", "are"]),
         NEAR,
-        Opt(&W(&["one", "thing"])),
+        Opt(&W(&["one", "ones", "thing", "things"])),
         TAIL,
     ]),
     // How much does this cost?
@@ -430,24 +416,6 @@ const FRAGMENTS: &[P] = &[
     Seq(&[COLOUR, W(&["do"]), W(&["you"]), W(&["see"])]),
 ];
 
-/// "How many are there?" with no noun, a count of whatever is meant: only
-/// as a line's one question, after at most short sentences (a call, a name
-/// heard as another word), never after talk it may count ("There are lots
-/// of moons around Jupiter. How many are there?": the review's P1 on
-/// #9903); with its first word lost ("Many are there?"), only in a
-/// question. No noun: "How many planets are there?" never matches.
-const LONE: P = Seq(&[
-    Opt(&W(&["how"])),
-    W(&["many"]),
-    Opt(&W(&["are"])),
-    W(&["there"]),
-    TAIL,
-]);
-
-/// How many words a sentence before a lone count may have: a call or a
-/// name heard as another word ("Palent.", "Hey, Lynn.").
-const SHORT_BEFORE: usize = 2;
-
 /// "Take a look.", "Have a look at this.", "Look at these."
 const OPENER: P = Seq(&[
     POLITE,
@@ -463,7 +431,8 @@ const OPENER: P = Seq(&[
 
 /// What may stand before the question: a call or a greeting.
 const CALLS: &[&str] = &[
-    "hey", "hi", "hello", "okay", "ok", "so", "um", "uh", "oh", "well", "lamp", "lamb", "please",
+    "hey", "hi", "hello", "okay", "ok", "so", "um", "uh", "oh", "well", "wait", "lamp", "lamb",
+    "please",
 ];
 
 /// A word that, anywhere in the line, takes the ask back or makes it no
@@ -508,9 +477,6 @@ fn matches(pattern: &P, words: &[String], at: usize, then: &mut dyn FnMut(usize)
                 next > at && matches(&Many(part), words, next, then)
             }) || then(at)
         }
-        Any(least, most) => (*least..=*most)
-            .filter(|count| at + count <= words.len())
-            .any(|count| then(at + count)),
         Of(least, most, set) => (*least..=*most)
             .filter(|count| {
                 words
@@ -568,15 +534,6 @@ fn sentence_asks(sentence: &str, asked: bool) -> bool {
     }
 }
 
-/// Whether one sentence is a lone count ([`LONE`]): "How many are there?",
-/// or with its first word lost, in a question, "Many are there?".
-fn lone_count(sentence: &str, asked: bool) -> bool {
-    match clauses_past_the_call(sentence).as_slice() {
-        [one] => whole(&LONE, one) && (asked || one.first().is_some_and(|word| word == "how")),
-        _ => false,
-    }
-}
-
 /// A sentence's clauses, split at its commas, their words, with the call
 /// words before the question taken off ("Hey, Lamp, …").
 fn clauses_past_the_call(sentence: &str) -> Vec<Vec<String>> {
@@ -597,16 +554,55 @@ fn clauses_past_the_call(sentence: &str) -> Vec<Vec<String>> {
         }
     }
     clauses.retain(|words| !words.is_empty());
+    // Call words or "please" after the question ("What colour is this,
+    // Lamp?").
+    while clauses.len() > 1
+        && clauses
+            .last()
+            .is_some_and(|words| words.iter().all(|word| CALLS.contains(&word.as_str())))
+    {
+        clauses.pop();
+    }
     clauses
 }
 
+/// The line's sentences, each with whether it ends in a question mark.
+fn sentences(said: &str) -> Vec<(&str, bool)> {
+    let mut sentences = Vec::new();
+    let mut rest = said;
+    while !rest.trim().is_empty() {
+        let end = rest.find(['.', '?', '!']).unwrap_or(rest.len());
+        let (sentence, after) = rest.split_at(end);
+        let marks = after.len() - after.trim_start_matches(['.', '?', '!']).len();
+        sentences.push((sentence, after[..marks].starts_with('?')));
+        rest = &after[marks..];
+    }
+    sentences
+}
+
+/// The line's first sentence that is more than call words ("Hey Lamp."),
+/// the one the line is read by: anything before it would be talk the
+/// question may be about ("I sent you a document. Take a look.", "I saw a
+/// phone online. How much is this?") or a person it is said to ("Mom. What
+/// is this?"), so a later sentence is never read (the re-review's P3 on
+/// #9903). A name heard as another word ("Palen. What is this?") is passed
+/// over only by `second_provider::forced_past_the_name`, when the lamp's
+/// name was heard.
+fn first_said(said: &str) -> Option<(&str, bool)> {
+    sentences(said)
+        .into_iter()
+        .find(|(sentence, _)| !calls_only(sentence))
+}
+
 /// Whether the person's line plainly asks about something in front of the
-/// lamp, so its first round must call `take_a_look`: any sentence of it,
-/// read at its start past a call or a greeting, is one of [`RULES`] (or a
-/// fragment of one, in a question), or a look's opener ([`OPENER`]),
-/// alone or with one of them after it. A line with a word of [`DOUBT`]
-/// anywhere asks nothing. "What time is it?" and "What day is it?" never
-/// match. It errs toward not forcing.
+/// lamp, so its first round must call `take_a_look`: its first sentence
+/// that is more than call words ([`first_said`]), read past a call or a
+/// greeting, is one of [`RULES`] (or a fragment of one, in a question), or
+/// a look's opener ([`OPENER`]), alone or with one of them after it. A
+/// sentence after talk ("I saw a phone online. How much is this?") is
+/// never read. A line with a word of [`DOUBT`] anywhere asks nothing. "What
+/// time is it?" and "What day is it?" never match. It errs toward not
+/// forcing.
 pub fn asks_to_look(said: &str) -> bool {
     if clause_words(said)
         .iter()
@@ -614,22 +610,19 @@ pub fn asks_to_look(said: &str) -> bool {
     {
         return false;
     }
-    // Whether every sentence so far was short: a lone count goes only
-    // after those.
-    let mut short_so_far = true;
-    let mut rest = said;
-    while !rest.trim().is_empty() {
-        let end = rest.find(['.', '?', '!']).unwrap_or(rest.len());
-        let (sentence, after) = rest.split_at(end);
-        let marks = after.len() - after.trim_start_matches(['.', '?', '!']).len();
-        let asked = after[..marks].starts_with('?');
-        if sentence_asks(sentence, asked) || (short_so_far && lone_count(sentence, asked)) {
-            return true;
-        }
-        short_so_far &= clause_words(sentence).len() <= SHORT_BEFORE;
-        rest = &after[marks..];
-    }
-    false
+    let Some((first, asked)) = first_said(said) else {
+        return false;
+    };
+    // "Take a look. What is this?": a look's opener alone asks already; the
+    // question after it is the same ask.
+    sentence_asks(first, asked)
+}
+
+/// Whether a sentence is only call words ("Hey Lamp.").
+fn calls_only(sentence: &str) -> bool {
+    clause_words(sentence)
+        .iter()
+        .all(|word| CALLS.contains(&word.as_str()))
 }
 
 /// Whether a spoken turn's whole answer is only a promise to look ("I'll
@@ -659,69 +652,42 @@ pub fn promises_a_look(answer: &str) -> bool {
     !words.is_empty() && whole(&PROMISE, &words)
 }
 
-/// Words that make a line about something no picture shows: what the lamp
-/// holds or looks up ([`about_in_view`]).
-const NOT_IN_VIEW: &[&str] = &[
-    "calendar",
-    "email",
-    "emails",
-    "mail",
-    "inbox",
-    "message",
-    "messages",
-    "text",
-    "texts",
-    "reminder",
-    "reminders",
-    "timer",
-    "timers",
-    "alarm",
-    "alarms",
-    "weather",
-    "forecast",
-    "web",
-    "internet",
-    "online",
-    "news",
-    "schedule",
-    "appointment",
-    "appointments",
-    "meeting",
-    "meetings",
-    "account",
-    "website",
-    "app",
-    "apps",
-    "notification",
-    "notifications",
-    "file",
-    "files",
-    "document",
-    "documents",
-    "song",
-    "music",
-    "video",
-    "up",
-    "into",
-];
-
 /// Whether the person's line is about something in front of the lamp, so a
-/// promise to look answers it with a look ([`promises_a_look`]): it asks to
-/// look ([`asks_to_look`]), or says "this", "these", "here" or "look" with
-/// no word of a thing no picture shows ([`NOT_IN_VIEW`]: "Can you check my
-/// calendar?" answered "I'll look." takes no picture of the room, the
-/// review's P3 on #9903) and none of [`DOUBT`].
+/// promise to look answers it with a look ([`promises_a_look`]). An
+/// allowlist (the re-review's P2 on #9903): it asks to look
+/// ([`asks_to_look`]), or its first sentence past the calls has a look's
+/// opener, or "this" or "these" as a thing's pronoun: at a clause's end,
+/// before "is" or "are", or before one of [`THINGS`] ("Can you check
+/// this?", "This is broken.", "these sticky notes"). Never a bare "look",
+/// "looking" or "here", nor "this" before any other word ("How do I fix
+/// this error?", "Will it rain this weekend?", "Is this a good time to buy
+/// bitcoin?"), nor a line with a word of [`DOUBT`]. Read past the lamp's
+/// name too, as the force is (`second_provider::past_the_name`).
 pub fn about_in_view(said: &str) -> bool {
-    let words = clause_words(said);
-    asks_to_look(said)
-        || (words.iter().any(|word| {
-            matches!(
-                word.as_str(),
-                "this" | "these" | "here" | "look" | "looking"
-            )
-        }) && !words
+    if asks_to_look(said) {
+        return true;
+    }
+    let about = |said: &str| {
+        if clause_words(said)
             .iter()
-            .any(|word| NOT_IN_VIEW.contains(&word.as_str()) || DOUBT.contains(&word.as_str())))
+            .any(|word| DOUBT.contains(&word.as_str()))
+        {
+            return false;
+        }
+        let Some((first, _)) = first_said(said) else {
+            return false;
+        };
+        clauses_past_the_call(first).iter().any(|clause| {
+            whole(&OPENER, clause)
+                || clause.iter().enumerate().any(|(at, word)| {
+                    matches!(word.as_str(), "this" | "these")
+                        && clause.get(at + 1).is_none_or(|next| {
+                            matches!(next.as_str(), "is" | "are") || THINGS.contains(&next.as_str())
+                        })
+                })
+        })
+    };
+    about(said) || crate::second_provider::past_the_name(said).is_some_and(about)
 }
 
 /// The force the second route's chat is given with the switch on
@@ -778,7 +744,6 @@ mod tests {
             "Hey Lamp, what colour is this?",
             "Hey Lamp, what colours do you see?",
             "Hey Lamp, what colour are these sticky notes?",
-            "Hey Lamp, how many are there?",
             "Hey Lamp, how many coins are there in front of you?",
             "Hey Lamp, how many of these are there?",
             "Hey Lamp, how many pens do you see?",
@@ -797,12 +762,14 @@ mod tests {
             // As heard.
             "Color is this?",
             "What colors are these?",
-            "Halen. How much is this?",
-            "Taylor. What color are these sticky notes?",
-            "Can you count these for me?",
+            "Hey Lamp. Can you count these for me?",
             "Take a look. What is this?",
-            "Many are there?",
             "What's this?",
+            // The re-review's safe misses on #9903.
+            "What are these things?",
+            "How much are these ones?",
+            "What colour is this, Lamp?",
+            "How much is this, please?",
         ] {
             assert!(asks_to_look(asked), "{asked}");
         }
@@ -832,6 +799,29 @@ mod tests {
             "Can you leave this for me?",
             "I wonder what this is, said my friend, and so on.",
             "Look, I told you what this is.",
+            // The re-review's P2s on #9903: a count of what the lamp holds,
+            // a bare count, talk before the question, a person addressed.
+            "How many emails do you see?",
+            "Lamp, check my inbox. How many emails do you see?",
+            "How many unread messages can you see?",
+            "How many notifications do you see?",
+            "How many meetings do you see?",
+            "How many reminders can you see?",
+            "How many problems do you see?",
+            "How many stars do you see?",
+            "How many items do you see?",
+            "How many are there?",
+            "So, how many are there?",
+            "Okay, how many are there?",
+            "Jupiter's moons. How many are there?",
+            "The planets. How many are there?",
+            "Many are there?",
+            "Read this one.",
+            "What colour is this photo?",
+            "I sent you a document. Take a look.",
+            "I saw a phone online. How much is this?",
+            "Mom. What is this?",
+            "Halen. How much is this?",
             // The review's P1 on #9903: a count of what is known, not seen.
             "How many planets are there?",
             "How many continents are there?",
@@ -902,6 +892,9 @@ mod tests {
             "Hey Lamp, what is this?",
             "Can you look here?",
             "Lamp, what do you think of these?",
+            "Can you check this?",
+            "This is broken, what's wrong with it?",
+            "Lamp, have a look at these sticky notes.",
         ] {
             assert!(about_in_view(about), "{about}");
         }
@@ -911,6 +904,17 @@ mod tests {
             "Did I get any messages?",
             "Is this meeting still on?",
             "Never mind this.",
+            // The re-review's P2 on #9903: no bare look, looking or here,
+            // and "this" only as a thing's pronoun.
+            "Can you check this for me?",
+            "How do I fix this error?",
+            "Can you look at my essay?",
+            "Will it rain this weekend?",
+            "Is this a good time to buy bitcoin?",
+            "What do you think of this idea?",
+            "I'm looking for a good book",
+            "What's happening here in Hanoi?",
+            "I got an email. What is this?",
         ] {
             assert!(!about_in_view(not_about), "{not_about}");
         }
@@ -940,6 +944,15 @@ mod tests {
             ])
             .is_none()
         );
+        // A name heard as another word, on a line that named the lamp, is
+        // read past (`forced_past_the_name`); a person's name is not.
+        crate::tools::make_skill_asked::heard_named("Halen. How much is this?", true);
+        assert_eq!(
+            asked("Halen. How much is this?"),
+            Some(crate::second_provider::LOOK_CALL)
+        );
+        crate::tools::make_skill_asked::heard_named("Mom. What is this?", false);
+        assert_eq!(asked("Mom. What is this?"), None);
         // A note the lamp wrote is never forced, whatever its words.
         spoken.store(false, std::sync::atomic::Ordering::SeqCst);
         assert_eq!(asked("Hey Lamp, how much is this?"), None);

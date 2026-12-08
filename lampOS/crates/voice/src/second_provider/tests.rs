@@ -24490,3 +24490,48 @@ async fn an_answer_that_only_promises_a_look_takes_it() {
         );
     }
 }
+
+/// The re-review's P3 on #9903: the route marks each turn it answers as a
+/// person's spoken line or not (`telling_spoken_turns`), so the look's force
+/// reads only a person's line: "What is this?" written by the lamp forces
+/// nothing, and the same words spoken are forced.
+#[tokio::test]
+async fn only_a_spoken_line_is_read_by_the_looks_force() {
+    let spoken = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let force = crate::look_asked::force(spoken.clone());
+    let asked = [Message::user("What is this?")];
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok("What is this?".to_owned())].into()),
+        chats: Mutex::new(
+            [
+                vec![text("A mug."), Ok(ChatEvent::Done)],
+                vec![text("A mug."), Ok(ChatEvent::Done)],
+            ]
+            .into(),
+        ),
+        ..Script::default()
+    });
+    let (engine, _, _) = scripted(script);
+    let mut engine = engine.telling_spoken_turns(spoken);
+    engine.submit(ProviderInput::Written {
+        search: false,
+        request: 1,
+        session: 1,
+        privacy_generation: 1,
+        text: "What is this?".into(),
+        look: false,
+        quoted: false,
+    });
+    turn(&mut engine).await;
+    assert_eq!(force(&asked), None, "a turn the lamp wrote");
+    engine.retire_through(1);
+    engine.submit(start(2));
+    engine.submit(audio(2, 1));
+    engine.submit(end(2));
+    turn(&mut engine).await;
+    assert_eq!(
+        force(&asked).map(|forced| forced.name),
+        Some(LOOK_CALL),
+        "a person's line"
+    );
+}
