@@ -5038,6 +5038,16 @@ pub fn serve(
                 "lamp-voice second: a look asked before a newer line began is parked, not let go, until that line shows whether anyone spoke (LAMP_LOOK_OUTLASTS_WORDLESS)"
             );
             engine = engine.parking_looks_for_wordless_lines(true);
+            if crate::sight::look_answer_outlasts_on() {
+                eprintln!(
+                    "lamp-voice second: a look turn a newer line cuts while it is answered parks its ask and its picture's note, to go on only if the coordinator sends that look's turn again (LAMP_LOOK_ANSWER_OUTLASTS)"
+                );
+                engine = engine.parking_cut_look_answers(true);
+            }
+        } else if crate::sight::look_answer_outlasts_on() {
+            eprintln!(
+                "lamp-voice second: LAMP_LOOK_ANSWER_OUTLASTS does nothing without LAMP_LOOK_OUTLASTS_WORDLESS"
+            );
         }
         // Nothing the model writes after its "Let me look." is said before
         // the picture (`LAMP_LOOK_BEFORE_WORDS`, lamp-6baf's look run of
@@ -5525,6 +5535,24 @@ pub fn serve(
                         .map(|(jpeg, _)| jpeg)
                 }));
             }
+        }
+        // A look's turn sent on for its cut answer takes the still that
+        // look took, older by as long as the look may be owed
+        // (`LAMP_LOOK_ANSWER_OUTLASTS`; the re-review's P2 on #9896).
+        if files.look_full
+            && crate::sight::look_outlasts_wordless_on()
+            && crate::sight::look_answer_outlasts_on()
+        {
+            let path = path.clone();
+            engine = engine.looking_again(Arc::new(move || {
+                crate::sight::fresh_up_to(
+                    &path,
+                    SystemTime::now(),
+                    crate::sight::RESUMED_STILL_FRESH,
+                    most,
+                )
+                .map(|(jpeg, _)| jpeg)
+            }));
         }
         engine = engine.looking(Arc::new(move || {
             crate::sight::fresh_up_to(&path, SystemTime::now(), within, most).map(|(jpeg, _)| jpeg)
