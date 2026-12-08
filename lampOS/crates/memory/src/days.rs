@@ -261,6 +261,14 @@ pub struct Wider<'a> {
     pub alias: bool,
 }
 
+/// The switch lamp-memory reads from its own environment: a found line's
+/// later change joins the answer ([`Days::enable_correction_pull`]).
+pub const CORRECTION_PULL_SWITCH: &str = "LAMP_MEMORY_CORRECTION_PULL";
+/// At most this many later changes pulled in per found line.
+const PULL_PER_LINE: usize = 2;
+/// A change is pulled in only within this long after the line it changes.
+const PULL_WITHIN_MS: u64 = 30 * DAY_MS;
+
 /// The switch lamp-memory reads from its own environment (#9762).
 pub const RANK_MATCH_FIRST_SWITCH: &str = "LAMP_MEMORY_RANK_MATCH_FIRST";
 
@@ -364,6 +372,9 @@ pub struct Days {
     /// [`FUSED_INTERLEAVE_SWITCH`]: off unless
     /// [`Self::enable_fused_interleave`].
     fused_interleave: bool,
+    /// [`CORRECTION_PULL_SWITCH`]: off unless
+    /// [`Self::enable_correction_pull`].
+    correction_pull: bool,
     /// Each forget about a thing of a person's service records
     /// ([`crate::service_records`]): whose, its subjects and when, so a
     /// record asked before it that matches it is refused. Never on disk,
@@ -500,6 +511,7 @@ impl Days {
             taste_rules: false,
             recall_fused: false,
             semantic: None,
+            correction_pull: false,
             _held: held,
         };
         this.import()?;
@@ -659,6 +671,15 @@ impl Days {
     /// meaning found ([`meaning_in`]).
     pub fn enable_fused_interleave(&mut self) {
         self.fused_interleave = true;
+    }
+
+    /// Switches [`CORRECTION_PULL_SWITCH`] on: a known person's search or
+    /// recall also gives, for each line found, up to [`PULL_PER_LINE`] of
+    /// their later lines within [`PULL_WITHIN_MS`] that change it
+    /// ([`search::follows_up`]), each just before the line it changes; the
+    /// same limit and bytes, cut from the tail.
+    pub fn enable_correction_pull(&mut self) {
+        self.correction_pull = true;
     }
 
     /// The kind a rule-kept observation carries (`preference` or
@@ -1861,6 +1882,10 @@ impl Days {
             room -= entry.bytes();
             result.push(entry);
         }
+        // A known person's own lines only, as `newer_first` below.
+        if self.correction_pull && person.as_str() != Person::EVERYONE {
+            more |= self.pull_corrections(person, &mut result, limit, ask.max_bytes.min(16384))?;
+        }
         // Never the room's set: its lines are many speakers', and one's
         // line must not mark another's `earlier` (the HOLD on #5049).
         if wider.newer_first && person.as_str() != Person::EVERYONE {
@@ -1872,6 +1897,87 @@ impl Days {
                 .collect();
         }
         Ok((result, more))
+    }
+
+    /// [`Self::enable_correction_pull`] over `result`: the person's later
+    /// exchanges that change a found line ([`search::follows_up`]), the
+    /// newest first, each just before that line, then `limit` and `room`
+    /// cut from the tail. Whether the cut left any out.
+    fn pull_corrections(
+        &self,
+        person: &Person,
+        result: &mut Vec<Record>,
+        limit: usize,
+        room: usize,
+    ) -> Result<bool> {
+        let Some(first) = result.iter().map(|record| record.at_unix_ms).min() else {
+            return Ok(false);
+        };
+        let last = result
+            .iter()
+            .map(|record| record.at_unix_ms)
+            .max()
+            .unwrap_or(first);
+        // ponytail: reads every exchange in the window and checks the cue
+        // here; an SQL prefilter on the cue words if a window grows large.
+        let mut statement = self.db.prepare(
+            "SELECT id,at_unix_ms,heard FROM entries WHERE person=?1 AND kind='exchange' AND active=1 AND coalesce(category,'')!='talk' AND at_unix_ms>?2 AND at_unix_ms<=?3 ORDER BY at_unix_ms DESC,id DESC",
+        )?;
+        let later = statement
+            .query_map(
+                params![person.as_str(), first, last.saturating_add(PULL_WITHIN_MS)],
+                |r| {
+                    Ok((
+                        r.get::<_, u64>(0)?,
+                        r.get::<_, u64>(1)?,
+                        r.get::<_, String>(2)?,
+                    ))
+                },
+            )?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        if later.is_empty() {
+            return Ok(false);
+        }
+        let mut taken: BTreeSet<u64> = result.iter().map(|record| record.id).collect();
+        let picks: Vec<Vec<u64>> = person_lines(result)
+            .into_iter()
+            .map(|(at, _, words)| {
+                later
+                    .iter()
+                    .filter(|(id, later_at, heard)| {
+                        *later_at > at
+                            && *later_at <= at.saturating_add(PULL_WITHIN_MS)
+                            && search::follows_up(words, heard)
+                            && taken.insert(*id)
+                    })
+                    .take(PULL_PER_LINE)
+                    .map(|(id, _, _)| *id)
+                    .collect()
+            })
+            .collect();
+        let mut pulled = Vec::with_capacity(result.len());
+        for (line, ids) in std::mem::take(result).into_iter().zip(picks) {
+            for id in ids {
+                pulled.push(
+                    self.record(person, id)?
+                        .ok_or_else(|| bad("a search record is missing"))?,
+                );
+            }
+            pulled.push(line);
+        }
+        let given = pulled.len();
+        let mut used = 0;
+        let kept = pulled
+            .iter()
+            .take(limit)
+            .take_while(|record| {
+                used += record.bytes();
+                used <= room
+            })
+            .count();
+        pulled.truncate(kept);
+        *result = pulled;
+        Ok(kept < given)
     }
 
     /// For `newer_first`: which of `records` a later one of them corrects
@@ -5113,6 +5219,76 @@ mod tests {
         );
         assert_eq!(about_cut(about.clone(), Some(20)), "Hamish works the");
         assert_eq!(about_cut("Bramble".to_owned(), Some(3)), "");
+    }
+
+    /// `LAMP_MEMORY_CORRECTION_PULL`: the question matches the old plan,
+    /// not its later change. Off, only the old line; on, the change just
+    /// before it, in search and recall.
+    #[test]
+    fn correction_pull_puts_a_later_change_before_the_old_line() {
+        let now = 1_791_892_800_000;
+        for on in [false, true] {
+            let dir = std::env::temp_dir().join(format!(
+                "lamp-days-correction-pull-{on}-{}",
+                std::process::id()
+            ));
+            let _ = fs::remove_dir_all(&dir);
+            let options = Options {
+                dir: dir.clone(),
+                keep_days: 30,
+                local: LocalTime::Offset(0),
+            };
+            let mut store = Days::open(options, now).unwrap();
+            if on {
+                store.enable_correction_pull();
+            }
+            let reg = Person::new("mai").unwrap();
+            let old = store
+                .append(
+                    &reg,
+                    now - 22 * DAY_MS,
+                    "Wednesday dinner at the Fox with Reg",
+                    "Lovely.",
+                    &[],
+                )
+                .unwrap();
+            let change = store
+                .append(
+                    &reg,
+                    now - 21 * DAY_MS,
+                    "Reg says Saturday instead",
+                    "Noted.",
+                    &[],
+                )
+                .unwrap();
+            let ask = Ask {
+                query: Some("when is the dinner at the Fox?"),
+                day: None,
+                limit: 8,
+                max_bytes: 4096,
+            };
+            let search: Vec<u64> = store
+                .search(&reg, &ask, false)
+                .unwrap()
+                .iter()
+                .map(|record| record.id)
+                .collect();
+            let recall: Vec<u64> = store
+                .recall(&reg, &ask)
+                .unwrap()
+                .iter()
+                .map(Entry::id)
+                .collect();
+            if on {
+                assert_eq!(search, [change, old], "on");
+                assert!(recall.contains(&change), "on: {recall:?}");
+            } else {
+                assert_eq!(search, [old], "off");
+                assert!(!recall.contains(&change), "off: {recall:?}");
+            }
+            drop(store);
+            fs::remove_dir_all(dir).unwrap();
+        }
     }
 
     /// #844: retention counts New York's local days, as the journal store
