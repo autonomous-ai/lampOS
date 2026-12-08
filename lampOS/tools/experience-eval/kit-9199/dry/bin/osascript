@@ -1,0 +1,7 @@
+#!/bin/bash
+# DRY stub osascript (#9784): the Mac volume kept in a file.
+W=${DRY_WORLD_DIR:?}; echo "osascript $*" >>"$W/osascript.log"
+case $2 in
+  'set volume output volume '*) v=${2#set volume output volume }; echo "${v%% *}" >"$W/macvol" ;;
+  *'output volume of'*) cat "$W/macvol" ;;
+esac

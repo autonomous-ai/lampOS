@@ -1,0 +1,13 @@
+dry-9784 2026-12-08 13:48 kit dba37f86f8eb (sandbox TMP = a temp dir)
+CASE pass: PASS (RESULT: VOID: run.py rc 2 (EARSHOT-FAIL: the lamp did not hear this Mac); put-back OK (restore, test-made 0, build/exe/run files/speaker/mute = as found); out TMP/pass/ho)
+CASE lock-held: PASS (RESULT: REFUSED row-9784 on lamp-0001: 1 guard(s) (lock ); out TMP/lockheld/home/out-0001-1208-134903-dry)
+CASE wrong-yes-sha: PASS (RESULT: REFUSED row-9784 on lamp-0001: 1 guard(s) (yes ); out TMP/yes/home/out-0001-1208-134903-dry)
+CASE another-turn: PASS (RESULT: REFUSED row-9784 on lamp-0001: 1 guard(s) (turn ); out TMP/turn/home/out-0001-1208-134903-dry)
+CASE own-turn-cleared: PASS (RESULT: VOID: run.py rc 2 (EARSHOT-FAIL: the lamp did not hear this Mac); put-back OK (restore, test-made 0, build/exe/run files/speaker/mute = as found); out TMP/ours/ho)
+CASE putback-fail-stopped: PASS (RESULT: STOPPED: put-back not OK, look at the lamp before any other row, lock KEPT: not as found: < run /run/systemd/system/lamp-update.service.d/zzz-fifth-feedhold.conf )
+CASE kai-allowed: PASS (RESULT: VOID: run.py rc 2 (EARSHOT-FAIL: the lamp did not hear this Mac); put-back OK (restore, test-made 0, build/exe/run files/speaker/mute = as found); out TMP/kai/hom)
+CASE unknown-lamp: PASS (REFUSED: lamp-ffff is not in /Users/macbookpro/orca/workspaces/autonomous/wt-expeval/lampOS/tools/experience-eval/kit-9199/dry/lamps.tsv (the team's lamp table))
+CASE speaker-not-this-mac: PASS (REFUSED: lamp-b028 (Finn) plays from 'finn' in /Users/macbookpro/orca/workspaces/autonomous/wt-expeval/lampOS/tools/experience-eval/kit-9199/dry/lamps.tsv: this kit plays)
+CASE daytime: PASS (RESULT: REFUSED row-9784 on lamp-0001: 1 guard(s) (night ); out TMP/day/home/out-0001-1208-135013-dry)
+CASE dry-without-stubs-refused: PASS (REFUSED: DRY with the real ssh (/usr/bin/ssh): put dry/ stubs first on PATH (DRY_BIN))
+DRY 11/11 PASS

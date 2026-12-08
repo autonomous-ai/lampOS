@@ -1,0 +1,23 @@
+#!/bin/bash
+# DRY stub ssh (#9784): no network. Answers what row-9784.sh, run.py and diagnostics.py ask a lamp, from $DRY_WORLD_DIR.
+W=${DRY_WORLD_DIR:?}; echo "ssh $*" >>"$W/ssh.log"
+for a in "$@"; do case $a in -N) exec sleep 20 ;; esac; done
+for ((i = 1; i <= $#; i++)); do [[ ${!i} == -O ]] && exit 0; done
+cmd=${!#}
+case $cmd in
+  'bash -s'*) body=$(cat)
+    case $body in
+      *'kit-9784 state'*) n=$(cat "$W/state-reads" 2>/dev/null || echo 0); echo $((n + 1)) >"$W/state-reads"
+        if [[ $n -ge 1 && -f $W/putback-fail ]]; then sed 's/^run \(.*conf\) .*/run \1 0000changed/' "$W/state.txt"; else cat "$W/state.txt"; fi
+        echo STATE-READ ;;
+      *RESTORE-DONE*) echo "TEST-MADE-LEFT 0"; echo "RESTORE-DONE stub" ;;
+      *'pending reminders and timers'*) echo "pending reminders and timers: 0 max id: 0"; [[ $cmd == *mark* ]] && echo "start max id recorded: 0" ;;
+      *'call '*) echo '{"result":{"items":[]}}' ;;
+    esac ;;
+  *'journalctl -f'*) exec sleep 30 ;;
+  *"grep -c -E 'heard"*) echo 0 ;;
+  *sequence*) echo 18407 ;;
+  'date +%s.%N') python3 -c 'import time; print("%.6f" % time.time())' ;;
+  *systemctl\ show*) echo "101 102 103" ;;
+esac
+exit 0
