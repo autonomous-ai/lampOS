@@ -19,6 +19,9 @@ your lamp's label in place of `lamp-1a2b`:
 curl -LsSf https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lampOS/dev/start.sh | sh -s -- lamp-1a2b
 ```
 
+With a clone of this repository, run `sh lampOS/dev/start.sh lamp-1a2b` in it instead: it installs
+the clone's kit, not the last release.
+
 Your lamp nods once (asleep, it won't: tap its head first). It ends with one line like this.
 **Paste it**, so `lm` works in this terminal:
 
