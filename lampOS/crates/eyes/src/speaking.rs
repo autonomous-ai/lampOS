@@ -93,7 +93,7 @@ pub const LEAST_HELD_PAIRS_YES: usize = 4;
 /// With `LAMP_EYES_SPEAKING=on` too, `on` judges a window the mesh read on
 /// every look by whether its lips opened and shut ([`lips`]) instead of the
 /// look-to-look score: `yes` when at least [`LIPS_LEAST_OPEN`] fit looks read
-/// `mouth_open` at [`MESH_SPEAKING_AT`] or more and the lips crossed at least
+/// `mouth_open` at [`LIPS_OPEN_AT`] or more and the lips crossed at least
 /// once between that and [`LIPS_SHUT_AT`]; `no` otherwise; fewer than
 /// [`LEAST_LOOKS`] fit looks `unknown` (`few_fit_looks`). A look is fit when
 /// the face is turned no further than [`MOST_TURN_DEG`], its eyes are at least
@@ -112,6 +112,13 @@ pub const LIPS_ENVIRONMENT: &str = "LAMP_EYES_SPEAKING_LIPS";
 /// shut: closed lips read 0.001 to 0.005 on seated faces in the identity
 /// recordings, open ones (teeth showing) 0.02 to 0.06.
 pub const LIPS_SHUT_AT: f32 = 0.008;
+/// With [`LIPS_ENVIRONMENT`], the `mouth_open` at or over which the lips are
+/// open (teeth showing): a look's own reading, not the look-to-look score
+/// [`MESH_SPEAKING_AT`] bars, so the two are tuned apart. The same 0.015 today:
+/// open lips read 0.02 to 0.06 on seated faces, and a mouth resting at
+/// 0.010 with the NPU mesh's drift against the CPU's (0.0011 to 0.0036,
+/// docs/npu.md) stays under it.
+pub const LIPS_OPEN_AT: f32 = 0.015;
 /// With [`LIPS_ENVIRONMENT`], the fit looks that must read open for `yes`:
 /// one alone is a single misread as often as a word.
 pub const LIPS_LEAST_OPEN: usize = 2;
@@ -284,13 +291,13 @@ fn lips(looks: &[Look], steady: bool) -> Option<(SpeakingState, f32)> {
     if gaps.len() < LEAST_LOOKS {
         return None;
     }
-    let opened = gaps.iter().filter(|&&gap| gap >= MESH_SPEAKING_AT).count();
+    let opened = gaps.iter().filter(|&&gap| gap >= LIPS_OPEN_AT).count();
     // Each change between open and shut, in the order seen; a reading
     // between the two bars leaves the side as it was.
     let mut side = None;
     let mut crossed = 0;
     for &gap in &gaps {
-        let open = if gap >= MESH_SPEAKING_AT {
+        let open = if gap >= LIPS_OPEN_AT {
             Some(true)
         } else if gap <= LIPS_SHUT_AT {
             Some(false)
@@ -2406,6 +2413,56 @@ mod lips_tests {
             assert!(
                 said[4..].iter().all(|state| *state == SpeakingState::No),
                 "{open}: {said:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_still_face_resting_near_0_01_with_the_meshes_jitter_is_not_speaking() {
+        // A seated face resting with its lips just apart: `mouth_open` about
+        // 0.010, moving look to look by the mesh's own jitter and the NPU
+        // mesh's drift against the CPU's (0.0011 to 0.0036, docs/npu.md), so
+        // between 0.0064 and 0.0136. It crosses the shut bar (0.008) but never
+        // reaches the open one, so it is never read speaking.
+        let drift = [
+            0.0, 0.0036, -0.0036, 0.0011, -0.0011, 0.0024, -0.0024, 0.0036, -0.0036, 0.0,
+        ];
+        let still: Vec<_> = (0..20)
+            .map(|look| (20.0, 5.0, 0.010 + drift[look % drift.len()], false))
+            .collect();
+        let said = states(&each(true, &still));
+        assert!(!said.contains(&SpeakingState::Yes), "{said:?}");
+        assert!(
+            said[4..].iter().all(|state| *state == SpeakingState::No),
+            "{said:?}"
+        );
+    }
+
+    #[test]
+    fn talking_lips_still_cross_with_the_npu_meshes_drift() {
+        // The NPU mesh reads `mouth_open` up to 0.0036 off the CPU's. A talking
+        // face's shut lips (0.002 to 0.004) read up to 0.0076 with it, still
+        // under the shut bar (0.008), and its open ones (0.022 to 0.035) down
+        // to 0.0184, still over the open bar: it is read speaking either way.
+        const NPU_DRIFT: f32 = 0.0036;
+        let talking = [0.004, 0.035, 0.002, 0.022, 0.003, 0.03];
+        for drift in [NPU_DRIFT, -NPU_DRIFT] {
+            let looks: Vec<_> = (0..12)
+                .map(|look| {
+                    let open = talking[look % talking.len()];
+                    // Shut lips drift up, open ones down: the worst case.
+                    let drifted = if open < LIPS_SHUT_AT {
+                        open + drift.abs()
+                    } else {
+                        open - drift.abs()
+                    };
+                    (20.0, 5.0, drifted, false)
+                })
+                .collect();
+            let said = states(&each(true, &looks));
+            assert!(
+                said[4..].iter().all(|state| *state == SpeakingState::Yes),
+                "{drift}: {said:?}"
             );
         }
     }
