@@ -1,0 +1,242 @@
+//! Face photos from four angles at setup, chosen in the app
+//! (`LAMP_FACE_ANGLES`, `docs/onboarding.md`, "Face photos from four
+//! angles"): the switch, the angles and their outcomes, the voice's state
+//! of them on its `onboarding/pending` heartbeat, and the app's choice that
+//! lamp-cloud puts on the bus for the voice. Shared by the eyes, the voice
+//! and lamp-cloud, so the three read one contract. No names, no prints and
+//! no pictures travel here: only ids, angles and outcomes.
+use lamp_bus::{Declaration, Kind};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+/// `on` only; off unless set, in the eyes', the voice's and lamp-cloud's
+/// units alike. In no product unit yet.
+pub const ENVIRONMENT: &str = "LAMP_FACE_ANGLES";
+
+/// Whether four-angle face photos are on in this process.
+pub fn on() -> bool {
+    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+}
+
+/// How long after the face phase's start (`face.capture.start`) the lamp
+/// waits for the app's `face.capture.reach` before it takes the app as
+/// unable to see the photos.
+pub const REACH_WAIT_MS: u64 = 5_000;
+
+/// How long the lamp waits for the app's choice, after the line asking
+/// for it has finished playing.
+pub const DECIDE_MS: u64 = 10_000;
+/// How many retakes an angle allows; after them the last capture is kept.
+pub const MOST_RETAKES: u8 = 2;
+/// How many frames one capture keeps, each a print and its aligned face.
+pub const MOST_FRAMES: usize = 3;
+/// How long the eyes look for the asked pose before the angle is
+/// `not_seen`.
+pub const SEEK_MS: u64 = 8_000;
+/// The preview's largest side, in pixels: a head crop made for a phone.
+pub const PREVIEW_SIDE: usize = 320;
+/// The preview's JPEG quality: about 40 KB at 320 by 320.
+pub const PREVIEW_QUALITY: u8 = 80;
+
+/// One of the four angles, in the order they are taken.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Angle {
+    /// Straight at the lamp; required.
+    Front,
+    /// The head turned to the person's own left.
+    Left,
+    /// The head turned to the person's own right.
+    Right,
+    /// The head bowed, as over a laptop.
+    Down,
+}
+
+impl Angle {
+    /// The order the walk takes them in.
+    pub const ALL: [Angle; 4] = [Angle::Front, Angle::Left, Angle::Right, Angle::Down];
+
+    /// The angle's name on the wire and in the people file.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Front => "front",
+            Self::Left => "left",
+            Self::Right => "right",
+            Self::Down => "down",
+        }
+    }
+
+    /// The angle by its name; `None` for any other word.
+    pub fn of(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|angle| angle.name() == name)
+    }
+
+    /// Its place in the walk, 1 to 4 (`angle_index`).
+    pub fn index(self) -> u8 {
+        match self {
+            Self::Front => 1,
+            Self::Left => 2,
+            Self::Right => 3,
+            Self::Down => 4,
+        }
+    }
+}
+
+/// How one capture of an angle ended (`face.capture.ended`'s `outcome`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Outcome {
+    /// The owner chose keep in the app, or the retakes ran out.
+    Kept,
+    /// No choice came within [`DECIDE_MS`]: kept.
+    KeptNoAnswer,
+    /// The app could not see the photo (`face.capture.reach` false, or none
+    /// within [`REACH_WAIT_MS`]): kept, with no line and no wait.
+    KeptNoApp,
+    /// The owner chose retake: the angle is taken again.
+    Retake,
+    /// The pose was not reached within [`SEEK_MS`].
+    NotSeen,
+}
+
+impl Outcome {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Kept => "kept",
+            Self::KeptNoAnswer => "kept_no_answer",
+            Self::KeptNoApp => "kept_no_app",
+            Self::Retake => "retake",
+            Self::NotSeen => "not_seen",
+        }
+    }
+}
+
+/// The owner's choice in the app (`face.capture.choose`'s `choice`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Choice {
+    Keep,
+    Retake,
+}
+
+/// A capture's id: 16 lower-case hex digits, minted by the voice.
+pub fn capture_id_ok(id: &str) -> bool {
+    id.len() == 16
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+/// The capture awaiting the owner's choice now.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Offered {
+    pub capture_id: String,
+    pub angle: Angle,
+    /// 1 for the first capture of the angle, then 2 and 3 after retakes.
+    pub attempt: u8,
+    /// The angle's place in the walk, 1 to [`Self::angles_total`].
+    pub angle_index: u8,
+    pub angles_total: u8,
+    /// When the lamp stops waiting, in the lamp's Unix ms.
+    pub decide_by: u64,
+}
+
+/// One capture's end, in the order they ended.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Ended {
+    pub capture_id: String,
+    pub angle: Angle,
+    pub outcome: Outcome,
+}
+
+/// The voice's four-angle capture, on its `onboarding/pending` heartbeat
+/// (`face_capture`): only with the switch on and while a walk's face is
+/// being taken or was taken this walk. lamp-cloud pushes
+/// `face.capture.ready` for each new `offered`, `face.capture.ended` for
+/// each `ended`, and `face.capture.done` once `done` is there.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FaceCapture {
+    pub walk_id: u64,
+    /// When the face phase began, in the lamp's Unix ms: lamp-cloud pushes
+    /// `face.capture.start` once for it.
+    pub started_at: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offered: Option<Offered>,
+    /// At most [`MOST_ENDED`], the newest kept.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ended: Vec<Ended>,
+    /// Each angle's last outcome, once the four are done.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub done: Option<BTreeMap<Angle, Outcome>>,
+}
+
+/// The most ends a heartbeat carries: four angles of three captures each.
+pub const MOST_ENDED: usize = 12;
+
+/// What the app said, put on the bus by lamp-cloud for the voice
+/// (`onboarding/face_app`): a choice for a capture (only the voice's own
+/// offered capture is taken, and only before its `decide_by`; any other id
+/// is nothing), or whether the app can see the photos at all, for a walk.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FaceApp {
+    Choose { capture_id: String, choice: Choice },
+    Reach { walk_id: u64, reachable: bool },
+}
+
+impl FaceApp {
+    pub const TOPIC: &'static str = "onboarding/face_app";
+    pub const TYPE: &'static str = "lamp_msgs/FaceApp";
+    pub const VERSION: u32 = 1;
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event).lasting(Duration::from_secs(10))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_names_are_the_contracts() {
+        let names: Vec<&str> = Angle::ALL.iter().map(|angle| angle.name()).collect();
+        assert_eq!(names, ["front", "left", "right", "down"]);
+        for angle in Angle::ALL {
+            assert_eq!(serde_json::to_value(angle).unwrap(), angle.name());
+            assert_eq!(Angle::of(angle.name()), Some(angle));
+        }
+        assert_eq!(Angle::of("up"), None);
+        for outcome in [
+            Outcome::Kept,
+            Outcome::KeptNoAnswer,
+            Outcome::Retake,
+            Outcome::NotSeen,
+        ] {
+            assert_eq!(serde_json::to_value(outcome).unwrap(), outcome.name());
+        }
+        assert_eq!(serde_json::to_value(Choice::Retake).unwrap(), "retake");
+        let done = BTreeMap::from([
+            (Angle::Down, Outcome::NotSeen),
+            (Angle::Front, Outcome::Kept),
+        ]);
+        assert_eq!(
+            serde_json::to_string(&done).unwrap(),
+            r#"{"front":"kept","down":"not_seen"}"#
+        );
+    }
+
+    #[test]
+    fn a_capture_id_is_sixteen_lower_hex_digits() {
+        assert!(capture_id_ok("f3a9c2d4e5b60718"));
+        assert!(!capture_id_ok("F3A9C2D4E5B60718"));
+        assert!(!capture_id_ok("f3a9c2d4e5b6071"));
+        assert!(!capture_id_ok("../../etc/passwd"));
+    }
+
+    #[test]
+    fn the_switch_is_on_only() {
+        assert_eq!(ENVIRONMENT, "LAMP_FACE_ANGLES");
+    }
+}

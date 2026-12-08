@@ -901,6 +901,12 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         /// `LAMP_FACE_REFOUND=on`: a new near id is recognised at once.
         refound: bool,
         taking: Option<(Taking, UnixStream)>,
+        /// `LAMP_FACE_ANGLES=on`: the four-angle asks are taken.
+        angles_on: bool,
+        /// One angle's capture under way, and its caller.
+        angle_taking: Option<(lamp_eyes::angles::Capture, UnixStream)>,
+        /// The captures waiting for the owner's choice, in memory only.
+        angle_held: lamp_eyes::angles::Held,
         /// How often each remembered person comes by is counted
         /// (`--visits on`, #1670).
         visits: bool,
@@ -1394,6 +1400,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 new_face: lamp_eyes::who::NewFace::default(),
                 refound: lamp_eyes::who::refound_on(),
                 taking: None,
+                angles_on: lamp_msgs::face_angles::on(),
+                angle_taking: None,
+                angle_held: lamp_eyes::angles::Held::default(),
                 visits: arguments.visits && !required_trial,
                 scored_looked: None,
                 zone: arguments
@@ -2076,6 +2085,13 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             .unwrap_or_default(),
                     }),
                     Some(Ask::Forget(name)) => {
+                        // Whatever is in flight goes with a forget: a
+                        // capture under way and those waiting for a choice
+                        // hold a face, whoever's (LAMP_FACE_ANGLES).
+                        if let Some((_, mut caller)) = who.angle_taking.take() {
+                            answer(&mut caller, serde_json::json!({"error": "forgotten"}));
+                        }
+                        who.angle_held.clear();
                         if who.remember_speaker {
                             who.speaker_anchors.clear();
                             if who
@@ -2407,6 +2423,148 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         }
                         None => serde_json::json!({"error": "not_a_name"}),
                     },
+                    // Four angles at setup (LAMP_FACE_ANGLES): off, as any ask
+                    // this build did not know.
+                    Some(
+                        Ask::AngleCapture { .. }
+                        | Ask::AnglePreview(_)
+                        | Ask::AngleDrop(_)
+                        | Ask::RememberAngles { .. },
+                    ) if !who.angles_on => serde_json::json!({"error": "not_understood"}),
+                    Some(Ask::AngleCapture { .. })
+                        if who.taking.is_some() || who.angle_taking.is_some() =>
+                    {
+                        serde_json::json!({"error": "busy"})
+                    }
+                    Some(Ask::AngleCapture { .. }) if port.is_none() => {
+                        serde_json::json!({"error": "eyes_shut"})
+                    }
+                    Some(Ask::AngleCapture { capture_id, angle }) => {
+                        match lamp_eyes::angles::Capture::new(
+                            &capture_id,
+                            angle,
+                            lamp_ipc::monotonic_us(),
+                        ) {
+                            Some(capture) => {
+                                eprintln!(
+                                    "lamp-eyes: asked to capture a face's {} angle",
+                                    angle.name()
+                                );
+                                who.angle_taking = Some((capture, stream));
+                                continue;
+                            }
+                            None => serde_json::json!({"error": "not_understood"}),
+                        }
+                    }
+                    // The preview goes to lamp-cloud alone, which serves it to
+                    // the owner's phone on the local network, never through a
+                    // server.
+                    Some(Ask::AnglePreview(_))
+                        if !lamp_ipc::caller::is_unit_as(
+                            lamp_ipc::caller::of_stream(&stream).as_ref(),
+                            cloud_uid,
+                            "lamp-cloud.service",
+                        ) =>
+                    {
+                        serde_json::json!({"error": "authority"})
+                    }
+                    Some(Ask::AnglePreview(id)) => {
+                        who.angle_held.expire(lamp_ipc::monotonic_us());
+                        match who
+                            .angle_held
+                            .get(&id)
+                            .and_then(|captured| captured.preview.as_ref())
+                        {
+                            Some(preview) => {
+                                use base64::Engine as _;
+                                serde_json::json!({
+                                    "capture_id": id,
+                                    "image": base64::engine::general_purpose::STANDARD.encode(&preview.jpeg),
+                                    "width": preview.width,
+                                    "height": preview.height,
+                                })
+                            }
+                            None => serde_json::json!({"error": "not_offered"}),
+                        }
+                    }
+                    Some(Ask::AngleDrop(id)) => {
+                        serde_json::json!({"dropped": who.angle_held.drop_one(&id)})
+                    }
+                    Some(Ask::RememberAngles { .. })
+                        if who.taking.is_some() || who.angle_taking.is_some() =>
+                    {
+                        serde_json::json!({"error": "busy"})
+                    }
+                    Some(Ask::RememberAngles {
+                        name,
+                        captures,
+                        one_face,
+                    }) => {
+                        who.angle_held.expire(lamp_ipc::monotonic_us());
+                        let held: Vec<_> = captures
+                            .iter()
+                            .map(|(angle, id)| {
+                                who.angle_held
+                                    .get(id)
+                                    .filter(|captured| captured.angle == *angle)
+                                    .map(|captured| (*angle, captured.shots.clone()))
+                            })
+                            .collect();
+                        match (
+                            plain_name(&name),
+                            held.into_iter().collect::<Option<Vec<_>>>(),
+                        ) {
+                            (None, _) => serde_json::json!({"error": "not_a_name"}),
+                            (_, None) => serde_json::json!({"error": "not_offered"}),
+                            (Some(_), Some(held))
+                                if !held.iter().any(|(angle, _)| {
+                                    *angle == lamp_msgs::face_angles::Angle::Front
+                                }) =>
+                            {
+                                serde_json::json!({"error": "no_front"})
+                            }
+                            (Some(name), Some(held)) => {
+                                let now_unix_s = std::time::SystemTime::now()
+                                    .duration_since(std::time::UNIX_EPOCH)
+                                    .map_or(0, |since| since.as_secs());
+                                let kept = who
+                                    .people
+                                    .remember_angles(&name, held, now_unix_s, one_face);
+                                // Used or refused, the captures are let go.
+                                for (_, id) in &captures {
+                                    who.angle_held.drop_one(id);
+                                }
+                                let counts = kept
+                                    .as_ref()
+                                    .map(|(_, counts)| counts.clone())
+                                    .unwrap_or_default();
+                                lamp_eyes::who::after_remembering(
+                                    &mut who.looked_for,
+                                    kept.is_ok(),
+                                );
+                                let mut reply = kept_reply(
+                                    kept.map(|(remembered, _)| remembered),
+                                    who.visits,
+                                    who.people.names().len(),
+                                );
+                                if reply.get("remembered").is_some() {
+                                    reply["angles"] = counts
+                                        .iter()
+                                        .map(|(angle, count)| {
+                                            (angle.name().to_owned(), serde_json::json!(count))
+                                        })
+                                        .collect::<serde_json::Map<_, _>>()
+                                        .into();
+                                }
+                                eprintln!(
+                                    "lamp-eyes: asked to remember a face from {} angles; kept {}",
+                                    captures.len(),
+                                    counts.len()
+                                );
+                                reply
+                            }
+                        }
+                    }
                     // Who was here's names (#1997): a yes only from the known
                     // face at the lamp now, so nothing elsewhere can say yes for
                     // someone; a no at any time, since it only narrows.
@@ -2508,6 +2666,46 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     answer(&mut stream, serde_json::json!({"error": "eyes_shut"}));
                 } else {
                     who.taking = Some((taking, stream));
+                }
+            }
+            // The camera shut (privacy, or no camera): the captures waiting
+            // for a choice go, as a closed camera keeps no face.
+            if port.is_none() && !who.angle_held.is_empty() {
+                eprintln!(
+                    "lamp-eyes: the camera shut; {} face captures waiting for a choice let go",
+                    who.angle_held.clear()
+                );
+            }
+            // One angle's capture ends with its frames, or not seen in 8 s
+            // (LAMP_FACE_ANGLES); the frames are held for the owner's choice.
+            if let Some((mut capture, mut stream)) = who.angle_taking.take() {
+                let now_us = lamp_ipc::monotonic_us();
+                match capture.ended(now_us) {
+                    Some(Ok(captured)) => {
+                        let frames = captured.shots.len();
+                        let preview = captured.preview.is_some();
+                        let id = capture.capture_id.clone();
+                        eprintln!(
+                            "lamp-eyes: a face's {} angle captured, {frames} frames",
+                            capture.angle.name()
+                        );
+                        who.angle_held.hold(id.clone(), captured, now_us);
+                        answer(
+                            &mut stream,
+                            serde_json::json!({"captured": {"capture_id": id, "angle": capture.angle.name(), "frames": frames, "preview": preview}}),
+                        );
+                    }
+                    Some(Err(())) => {
+                        eprintln!(
+                            "lamp-eyes: a face's {} angle not seen",
+                            capture.angle.name()
+                        );
+                        answer(&mut stream, serde_json::json!({"error": "not_seen"}));
+                    }
+                    None if port.is_none() => {
+                        answer(&mut stream, serde_json::json!({"error": "eyes_shut"}));
+                    }
+                    None => who.angle_taking = Some((capture, stream)),
                 }
             }
             // A photo yes whose forced look did not come in time, or whose
@@ -3450,7 +3648,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             && (who.new_face.due(who.looked_for, Instant::now())
                                 || lamp_eyes::who::recognise_due_near(
                                 who.looked_for,
-                                who.taking.is_some(),
+                                who.taking.is_some() || who.angle_taking.is_some(),
                                 Instant::now(),
                                 who.refound,
                                 near_id.as_deref(),
@@ -3509,18 +3707,20 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 .and_then(|npu| npu.print.as_mut())
                                 .filter(|_| {
                                     lamp_eyes::npu::print::may_ask(
-                                        who.taking.is_some(),
+                                        who.taking.is_some() || who.angle_taking.is_some(),
                                         who.remember_speaker,
                                         who.unconfirmed
                                             .as_ref()
                                             .is_some_and(|unconfirmed| !unconfirmed.is_empty()),
                                     )
                                 });
-                            let print = near
+                            let aligned = near
                                 .and_then(|(_, (face, _))| match full_frame.as_ref().filter(|_| full_crop) {
                                     Some(full) => lamp_eyes::who::align_full(full, &face.marks),
                                     None => align(&picture, &face.marks),
-                                })
+                                });
+                            let print = aligned
+                                .as_ref()
                                 .and_then(|aligned| match npu_prints {
                                     // With LAMP_EYES_NPU's `,print` (#8964): the
                                     // NPU's print for a recognition check, the
@@ -3528,7 +3728,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                     // at a bar, or when it fails.
                                     Some(prints) => prints
                                         .print(
-                                            &aligned,
+                                            aligned,
                                             |print| {
                                                 lamp_eyes::who::decision_likenesses(
                                                     &who.people,
@@ -3536,10 +3736,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                                     print,
                                                 )
                                             },
-                                            || who.recogniser.print(&aligned),
+                                            || who.recogniser.print(aligned),
                                         )
                                         .ok(),
-                                    None => who.recogniser.print(&aligned).ok(),
+                                    None => who.recogniser.print(aligned).ok(),
                                 });
                             let print_ms = print.as_ref().map(|_| print_began.elapsed().as_millis());
                             // With --record on: the print's likeness to each
@@ -3629,7 +3829,27 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             }
                             // The face from a photo the near print matched.
                             let mut matched = None;
-                            if let Some((taking, _)) = who.taking.as_mut() {
+                            if let Some((capture, _)) = who.angle_taking.as_mut() {
+                                // One angle's frame (LAMP_FACE_ANGLES): the
+                                // near face at the asked pose, its print and
+                                // the face it was read from; the head crop
+                                // for the owner's phone once, at the first.
+                                let near_count = heights.iter().filter(|h| **h >= NEAR_ENOUGH).count();
+                                let near_face = near.map(|(_, (face, _))| face);
+                                let shot = print.clone().zip(
+                                    aligned.as_deref().and_then(lamp_eyes::angles::face_bytes),
+                                )
+                                .map(|(print, face)| lamp_eyes::angles::Shot { print, face });
+                                capture.look(
+                                    near_count,
+                                    near_face.and_then(|face| lamp_eyes::angles::pose(&face.marks)),
+                                    shot,
+                                    lamp_ipc::monotonic_us(),
+                                    || near_face.and_then(|face| {
+                                        lamp_eyes::angles::preview(face, full_frame.as_ref(), &picture)
+                                    }),
+                                );
+                            } else if let Some((taking, _)) = who.taking.as_mut() {
                                 lamp_eyes::record::took(&mut look_record, "taking");
                                 taking.look_seen(&heights, print, near_face.as_deref(),
                                     frame_us, lamp_ipc::monotonic_us(), permit.held());

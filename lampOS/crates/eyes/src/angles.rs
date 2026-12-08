@@ -1,0 +1,739 @@
+//! Face photos from four angles at setup (`LAMP_FACE_ANGLES`, eyes.md,
+//! "Four angles"): which pose a face is in, one angle's capture of up to
+//! three frames, the captures waiting for the owner's choice, their
+//! preview for the app, and the pictures kept beside the people file.
+//!
+//! The poses reuse what the eyes already read from YuNet's five marks: the
+//! required-face trial's signed yaw and its front and side bins
+//! ([`crate::required_face::trial`]), and the head's pitch
+//! ([`crate::facing::pitch_deg`]). Nothing here is a new model.
+//!
+//! A kept frame is its print and the 112 by 112 face it was read from
+//! (`who::align`/`align_full`), written as a PNG of mode 0600 under the
+//! eyes' own folder (`faces/<person id>/<angle>-<n>.png`) only once the
+//! person is remembered. The preview is a head crop made once per capture
+//! for the owner's app, held in memory only until the capture is kept or
+//! dropped.
+use crate::faces::Face;
+use crate::facing;
+use crate::picture::{Frame, HEIGHT, Picture, WIDTH};
+use crate::required_face::trial;
+use crate::who::SIDE;
+use lamp_msgs::face_angles::{
+    Angle, MOST_FRAMES, PREVIEW_QUALITY, PREVIEW_SIDE, SEEK_MS, capture_id_ok,
+};
+use lamp_msgs::required_face::Yaw;
+use std::io::{self, Write};
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
+use std::path::{Path, PathBuf};
+
+/// A head bowed at least this far down, in [`facing::pitch_deg`]'s degrees
+/// (positive down), is the down angle, as over a laptop. **To be set on a
+/// lamp** (lamp-e82d's row, the owner looking down at a laptop): authored
+/// here below `facing::MAX_PITCH_DOWN_DEG` (25), the bar past which a face
+/// no longer faces the lamp, so a bow that turns away from it counts.
+pub const DOWN_PITCH_MIN_DEG: f32 = 20.0;
+
+/// Frames of one capture are at least this far apart, so the three are not
+/// one moment three times.
+pub const FRAME_GAP_US: u64 = 300_000;
+
+/// The most captures held for a choice at once: the four angles' and a
+/// retake each, the oldest let go first.
+pub const MOST_HELD: usize = 8;
+
+/// A capture not kept or dropped within this is let go.
+pub const HELD_FOR_US: u64 = 10 * 60 * 1_000_000;
+
+/// How much larger than the face's box the preview's crop is, so it shows
+/// the head and not the face alone.
+const HEAD_SCALE: f32 = 1.8;
+
+/// The pose of a face by its five marks: front within the trial's 15
+/// degrees of yaw, left or right at 15 to 40, and down with the head bowed
+/// at least [`DOWN_PITCH_MIN_DEG`] and turned no further than a side. A
+/// bowed face is down, never front or a side. `None`: turned further, or
+/// marks no head could make.
+///
+/// Left and right are the person's own. The camera's picture is not
+/// mirrored, so a head turned to its own left shows its nose toward the
+/// picture's right: the trial's `Yaw::Right` (its sign is the picture's).
+pub fn pose(marks: &[(f32, f32); 5]) -> Option<Angle> {
+    let signed = trial::signed_yaw(marks)?;
+    let yaw = trial::classify_yaw(signed)?;
+    let bowed = facing::pitch_deg(marks)
+        .is_some_and(|pitch| (DOWN_PITCH_MIN_DEG..facing::LOST_DEG).contains(&pitch));
+    Some(match yaw {
+        _ if bowed => Angle::Down,
+        Yaw::Front => Angle::Front,
+        Yaw::Right => Angle::Left,
+        Yaw::Left => Angle::Right,
+    })
+}
+
+/// One frame kept: its print and the aligned face it came from, red, green
+/// and blue bytes row by row, 112 by 112.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Shot {
+    pub print: Vec<f32>,
+    pub face: Vec<u8>,
+}
+
+/// The aligned face `who::align` gives (red, green and blue planes of
+/// 0..255) as bytes, pixel by pixel. `None` for another size.
+pub fn face_bytes(aligned: &[f32]) -> Option<Vec<u8>> {
+    let plane = SIDE * SIDE;
+    (aligned.len() == 3 * plane).then(|| {
+        (0..plane)
+            .flat_map(|at| (0..3).map(move |colour| aligned[colour * plane + at]))
+            .map(|value| value.round().clamp(0.0, 255.0) as u8)
+            .collect()
+    })
+}
+
+/// One angle's capture: up to [`MOST_FRAMES`] frames while exactly one
+/// face is near and at the asked pose, for [`SEEK_MS`] at most.
+#[derive(Debug)]
+pub struct Capture {
+    pub capture_id: String,
+    pub angle: Angle,
+    started_us: u64,
+    last_us: Option<u64>,
+    shots: Vec<Shot>,
+    preview: Option<Preview>,
+}
+
+/// A head crop for the owner's app: a JPEG of at most
+/// [`PREVIEW_SIDE`] a side.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Preview {
+    pub jpeg: Vec<u8>,
+    pub width: usize,
+    pub height: usize,
+}
+
+/// A capture with at least one frame, waiting for its choice.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Captured {
+    pub angle: Angle,
+    pub shots: Vec<Shot>,
+    pub preview: Option<Preview>,
+    pub taken_us: u64,
+}
+
+impl Capture {
+    /// A capture asked by the voice; `None` for an id that is not one.
+    pub fn new(capture_id: &str, angle: Angle, now_us: u64) -> Option<Self> {
+        capture_id_ok(capture_id).then(|| Self {
+            capture_id: capture_id.to_owned(),
+            angle,
+            started_us: now_us,
+            last_us: None,
+            shots: Vec::new(),
+            preview: None,
+        })
+    }
+
+    /// One look: how many faces are near, the near face's pose, its print
+    /// and its aligned face. A frame counts only with one face near, at the
+    /// asked pose, with both a print and a face, [`FRAME_GAP_US`] after the
+    /// one before. `preview` is asked once, at the first frame kept.
+    pub fn look(
+        &mut self,
+        near: usize,
+        pose: Option<Angle>,
+        shot: Option<Shot>,
+        now_us: u64,
+        preview: impl FnOnce() -> Option<Preview>,
+    ) {
+        if near != 1
+            || pose != Some(self.angle)
+            || self.shots.len() >= MOST_FRAMES
+            || self
+                .last_us
+                .is_some_and(|last| now_us.saturating_sub(last) < FRAME_GAP_US)
+        {
+            return;
+        }
+        let Some(shot) = shot else {
+            return;
+        };
+        self.shots.push(shot);
+        self.last_us = Some(now_us);
+        if self.preview.is_none() {
+            self.preview = preview();
+        }
+    }
+
+    /// Ended: `Some(Ok)` with every frame once there are [`MOST_FRAMES`],
+    /// or with those there are once [`SEEK_MS`] is up; `Some(Err(()))`,
+    /// not seen, with none by then; `None` while it goes on.
+    pub fn ended(&mut self, now_us: u64) -> Option<Result<Captured, ()>> {
+        let up = now_us.saturating_sub(self.started_us) >= SEEK_MS * 1_000;
+        if self.shots.len() < MOST_FRAMES && !up {
+            return None;
+        }
+        if self.shots.is_empty() {
+            return Some(Err(()));
+        }
+        Some(Ok(Captured {
+            angle: self.angle,
+            shots: std::mem::take(&mut self.shots),
+            preview: self.preview.take(),
+            taken_us: now_us,
+        }))
+    }
+}
+
+/// The captures waiting for the owner's choice, by id, in memory only.
+#[derive(Debug, Default)]
+pub struct Held {
+    held: Vec<(String, Captured)>,
+}
+
+impl Held {
+    /// Keeps a capture, letting go of any older than [`HELD_FOR_US`] and
+    /// then the oldest past [`MOST_HELD`].
+    pub fn hold(&mut self, capture_id: String, captured: Captured, now_us: u64) {
+        self.expire(now_us);
+        self.held.retain(|(id, _)| *id != capture_id);
+        self.held.push((capture_id, captured));
+        let over = self.held.len().saturating_sub(MOST_HELD);
+        self.held.drain(..over);
+    }
+
+    pub fn expire(&mut self, now_us: u64) {
+        self.held
+            .retain(|(_, captured)| now_us.saturating_sub(captured.taken_us) < HELD_FOR_US);
+    }
+
+    pub fn get(&self, capture_id: &str) -> Option<&Captured> {
+        self.held
+            .iter()
+            .find(|(id, _)| id == capture_id)
+            .map(|(_, captured)| captured)
+    }
+
+    pub fn take(&mut self, capture_id: &str) -> Option<Captured> {
+        let at = self.held.iter().position(|(id, _)| id == capture_id)?;
+        Some(self.held.remove(at).1)
+    }
+
+    /// Lets go of one; whether it was held.
+    pub fn drop_one(&mut self, capture_id: &str) -> bool {
+        self.take(capture_id).is_some()
+    }
+
+    /// Lets go of every one: a forget, the camera shut, or privacy.
+    pub fn clear(&mut self) -> usize {
+        let count = self.held.len();
+        self.held.clear();
+        count
+    }
+
+    pub fn len(&self) -> usize {
+        self.held.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.held.is_empty()
+    }
+}
+
+/// The head crop of `face` (a box in the detector's picture) for the app:
+/// a square [`HEAD_SCALE`] times the face's larger side, cut from the
+/// camera's frame at its own size when there is one, else from the
+/// picture, shrunk to at most [`PREVIEW_SIDE`] a side, JPEG at
+/// [`PREVIEW_QUALITY`]. `None` when nothing of it is in view.
+pub fn preview(face: &Face, frame: Option<&Frame>, picture: &Picture) -> Option<Preview> {
+    match frame.filter(|frame| {
+        frame.width > 0
+            && frame.height > 0
+            && frame.scale > 0.0
+            && frame.rgb.len() == frame.width * frame.height * 3
+    }) {
+        Some(frame) => crop(face, frame.scale, (frame.width, frame.height), |x, y| {
+            let at = (y * frame.width + x) * 3;
+            [frame.rgb[at], frame.rgb[at + 1], frame.rgb[at + 2]]
+        }),
+        None => crop(face, 1.0, picture.filled, |x, y| {
+            // The picture's planes are blue, green, red.
+            let at = |plane: usize| picture.planes[plane * WIDTH * HEIGHT + y * WIDTH + x];
+            [at(2), at(1), at(0)].map(|value| value.round().clamp(0.0, 255.0) as u8)
+        }),
+    }
+}
+
+fn crop(
+    face: &Face,
+    scale: f32,
+    (width, height): (usize, usize),
+    at: impl Fn(usize, usize) -> [u8; 3],
+) -> Option<Preview> {
+    if width == 0 || height == 0 {
+        return None;
+    }
+    let centre = (
+        (face.x + face.width / 2.0) / scale,
+        (face.y + face.height / 2.0) / scale,
+    );
+    let side = (face.width.max(face.height) * HEAD_SCALE / scale)
+        .min(width.min(height) as f32)
+        .floor();
+    if !side.is_finite() || side < 1.0 || !centre.0.is_finite() || !centre.1.is_finite() {
+        return None;
+    }
+    let left = (centre.0 - side / 2.0).clamp(0.0, width as f32 - side);
+    let top = (centre.1 - side / 2.0).clamp(0.0, height as f32 - side);
+    let out = (side as usize).min(PREVIEW_SIDE);
+    let step = side / out as f32;
+    let mut rgb = Vec::with_capacity(out * out * 3);
+    for row in 0..out {
+        let y = ((top + (row as f32 + 0.5) * step) as usize).min(height - 1);
+        for column in 0..out {
+            let x = ((left + (column as f32 + 0.5) * step) as usize).min(width - 1);
+            rgb.extend_from_slice(&at(x, y));
+        }
+    }
+    let mut jpeg = Vec::new();
+    let side16 = u16::try_from(out).ok()?;
+    jpeg_encoder::Encoder::new(&mut jpeg, PREVIEW_QUALITY)
+        .encode(&rgb, side16, side16, jpeg_encoder::ColorType::Rgb)
+        .ok()?;
+    Some(Preview {
+        jpeg,
+        width: out,
+        height: out,
+    })
+}
+
+/// A PNG of `width` by `height` red, green and blue bytes: no compression
+/// (stored deflate blocks), so it needs no library, and lossless. A 112 by
+/// 112 face is 37,8xx bytes.
+pub fn png(rgb: &[u8], width: usize, height: usize) -> Option<Vec<u8>> {
+    if width == 0 || height == 0 || rgb.len() != width * height * 3 {
+        return None;
+    }
+    let (w, h) = (u32::try_from(width).ok()?, u32::try_from(height).ok()?);
+    // Each row with filter 0 before it.
+    let mut raw = Vec::with_capacity(height * (width * 3 + 1));
+    for row in rgb.chunks(width * 3) {
+        raw.push(0);
+        raw.extend_from_slice(row);
+    }
+    let mut zlib = vec![0x78, 0x01];
+    let mut blocks = raw.chunks(65_535).peekable();
+    while let Some(block) = blocks.next() {
+        zlib.push(u8::from(blocks.peek().is_none()));
+        let length = block.len() as u16;
+        zlib.extend_from_slice(&length.to_le_bytes());
+        zlib.extend_from_slice(&(!length).to_le_bytes());
+        zlib.extend_from_slice(block);
+    }
+    zlib.extend_from_slice(&adler32(&raw).to_be_bytes());
+    let mut header = Vec::with_capacity(13);
+    header.extend_from_slice(&w.to_be_bytes());
+    header.extend_from_slice(&h.to_be_bytes());
+    header.extend_from_slice(&[8, 2, 0, 0, 0]);
+    let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
+    for (kind, data) in [
+        (b"IHDR", header.as_slice()),
+        (b"IDAT", &zlib),
+        (b"IEND", &[]),
+    ] {
+        out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        let start = out.len();
+        out.extend_from_slice(kind);
+        out.extend_from_slice(data);
+        let crc = crc32(&out[start..]);
+        out.extend_from_slice(&crc.to_be_bytes());
+    }
+    Some(out)
+}
+
+fn adler32(bytes: &[u8]) -> u32 {
+    let (mut a, mut b) = (1u32, 0u32);
+    for byte in bytes {
+        a = (a + u32::from(*byte)) % 65_521;
+        b = (b + a) % 65_521;
+    }
+    (b << 16) | a
+}
+
+fn crc32(bytes: &[u8]) -> u32 {
+    let mut crc = 0xffff_ffffu32;
+    for byte in bytes {
+        crc ^= u32::from(*byte);
+        for _ in 0..8 {
+            crc = if crc & 1 == 1 {
+                (crc >> 1) ^ 0xedb8_8320
+            } else {
+                crc >> 1
+            };
+        }
+    }
+    !crc
+}
+
+/// Where the pictures of the people in the file at `people` are kept: a
+/// folder beside it, `faces` for the eyes' own `people.json`
+/// (`/var/lib/lampos-eyes/faces`), `<file>.faces` for any other people file
+/// (a vision evaluation's), so one file's sweep never touches another's.
+pub fn faces_folder(people: &Path) -> PathBuf {
+    let name = people
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    if name == "people.json" {
+        people.with_file_name("faces")
+    } else {
+        people.with_file_name(format!("{name}.faces"))
+    }
+}
+
+/// A picture's file name as kept: `<angle>-<n>.png`, n 1 to 9, for one of
+/// the four angles.
+pub fn image_name(angle: Angle, n: usize) -> String {
+    format!("{}-{n}.png", angle.name())
+}
+
+/// Whether `name` is a picture's file name this build could have written
+/// or read: a plain name, no folder, `.png`, at most 64 bytes.
+pub fn is_image_name(name: &str) -> bool {
+    name.len() <= 64
+        && name.ends_with(".png")
+        && name.len() > 4
+        && name.bytes().all(|b| {
+            b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b'_' | b'.')
+        })
+        && !name.starts_with('.')
+        && !name.contains("..")
+}
+
+/// A folder made 0700, or set so if it is there; a link or anything else
+/// that is no folder is refused, never followed.
+fn private_folder(folder: &Path) -> io::Result<()> {
+    match std::fs::symlink_metadata(folder) {
+        Ok(metadata) if metadata.is_dir() => {
+            std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700))
+        }
+        Ok(_) => Err(io::Error::other(format!(
+            "{} is not a folder",
+            folder.display()
+        ))),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            std::fs::DirBuilder::new().mode(0o700).create(folder)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// Writes `faces` (each 112 by 112) as `<angle>-<n>.png`, mode 0600, in
+/// `<faces>/<key>/`, both folders 0700; the names written. Never through
+/// a link.
+pub fn write_images(
+    people: &Path,
+    key: &str,
+    angle: Angle,
+    faces: &[Vec<u8>],
+) -> io::Result<Vec<String>> {
+    if !lamp_msgs::known::is_person_id(key) {
+        return Err(io::Error::other("not a person's id"));
+    }
+    let folder = faces_folder(people);
+    private_folder(&folder)?;
+    let theirs = folder.join(key);
+    private_folder(&theirs)?;
+    let mut names = Vec::new();
+    for (index, face) in faces.iter().enumerate() {
+        let name = image_name(angle, index + 1);
+        let bytes = png(face, SIDE, SIDE).ok_or_else(|| io::Error::other("not a face"))?;
+        let path = theirs.join(&name);
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .custom_flags(libc::O_NOFOLLOW)
+            .open(&path)?;
+        file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+        file.write_all(&bytes)?;
+        file.sync_all()?;
+        names.push(name);
+    }
+    Ok(names)
+}
+
+/// Removes every picture the people file no longer names: a folder of a
+/// key not in `kept`, and in a kept one each file not among its names. A
+/// link is removed as a link, never followed. Nothing at all when there is
+/// no folder. How many entries went.
+pub fn sweep(people: &Path, kept: &[(String, Vec<String>)]) -> io::Result<usize> {
+    let folder = faces_folder(people);
+    match std::fs::symlink_metadata(&folder) {
+        Ok(metadata) if metadata.is_dir() => {}
+        Ok(_) => {
+            std::fs::remove_file(&folder)?;
+            return Ok(1);
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(0),
+        Err(error) => return Err(error),
+    }
+    let mut gone = 0;
+    for entry in std::fs::read_dir(&folder)? {
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let path = entry.path();
+        let kind = entry.file_type()?;
+        let names = kept.iter().find(|(key, _)| *key == name).map(|(_, n)| n);
+        match names {
+            Some(names) if kind.is_dir() => {
+                for file in std::fs::read_dir(&path)? {
+                    let file = file?;
+                    let file_name = file.file_name().to_string_lossy().into_owned();
+                    if !names.contains(&file_name) {
+                        remove(&file.path(), file.file_type()?.is_dir())?;
+                        gone += 1;
+                    }
+                }
+            }
+            _ => {
+                remove(&path, kind.is_dir())?;
+                gone += 1;
+            }
+        }
+    }
+    Ok(gone)
+}
+
+fn remove(path: &Path, folder: bool) -> io::Result<()> {
+    if folder {
+        std::fs::remove_dir_all(path)
+    } else {
+        std::fs::remove_file(path)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Marks of a face 40 pixels across: the eyes level, the nose `along`
+    /// of the eyes' half-span toward the picture's right, and dropped
+    /// `drop` eye distances below them, the mouth level.
+    fn marks(along: f32, nose_drop: f32, mouth_drop: f32) -> [(f32, f32); 5] {
+        let (left, right, y) = (100.0f32, 140.0f32, 100.0f32);
+        let apart = right - left;
+        let nose = (120.0 + along * apart / 2.0, y + nose_drop * apart);
+        let mouth = y + mouth_drop * apart;
+        [
+            (left, y),
+            (right, y),
+            nose,
+            (106.0 + along * 10.0, mouth),
+            (134.0 + along * 10.0, mouth),
+        ]
+    }
+
+    fn level(along: f32) -> [(f32, f32); 5] {
+        marks(along, facing::LEVEL_NOSE_DROP, facing::LEVEL_MOUTH_DROP)
+    }
+
+    /// A head tipped down `deg`, as [`facing::pitch_deg`] models it.
+    fn bowed(along: f32, deg: f32) -> [(f32, f32); 5] {
+        let (s, c) = deg.to_radians().sin_cos();
+        marks(
+            along,
+            facing::LEVEL_NOSE_DROP * c + facing::NOSE_DEPTH * s,
+            facing::LEVEL_MOUTH_DROP * c + facing::MOUTH_DEPTH * s,
+        )
+    }
+
+    #[test]
+    fn the_four_poses_by_yaw_and_pitch() {
+        // sin(10) = 0.17, sin(25) = 0.42, sin(50) = 0.77.
+        assert_eq!(pose(&level(0.0)), Some(Angle::Front));
+        assert_eq!(pose(&level(0.17)), Some(Angle::Front));
+        assert_eq!(pose(&level(-0.17)), Some(Angle::Front));
+        // The nose toward the picture's right: the person's own left.
+        assert_eq!(pose(&level(0.42)), Some(Angle::Left));
+        assert_eq!(pose(&level(-0.42)), Some(Angle::Right));
+        // Past the trial's 40 degrees: no angle at all.
+        assert_eq!(pose(&level(0.77)), None);
+        assert_eq!(pose(&level(-0.77)), None);
+    }
+
+    #[test]
+    fn down_is_a_bow_at_least_the_named_bar() {
+        let read = |deg: f32| facing::pitch_deg(&bowed(0.0, deg)).unwrap();
+        assert!((read(30.0) - 30.0).abs() < 0.5, "{}", read(30.0));
+        assert_eq!(
+            pose(&bowed(0.0, DOWN_PITCH_MIN_DEG + 1.0)),
+            Some(Angle::Down)
+        );
+        assert_eq!(pose(&bowed(0.0, 35.0)), Some(Angle::Down));
+        assert_eq!(
+            pose(&bowed(0.0, DOWN_PITCH_MIN_DEG - 2.0)),
+            Some(Angle::Front)
+        );
+        // Bowed and a little turned is still down; never a side.
+        assert_eq!(pose(&bowed(0.42, 30.0)), Some(Angle::Down));
+        // Tipped up is never down.
+        assert_eq!(pose(&bowed(0.0, -20.0)), Some(Angle::Front));
+        // Marks no head could make (the mouth above the eyes): not down.
+        assert_eq!(pose(&marks(0.0, 0.6, -1.0)), Some(Angle::Front));
+        const { assert!(DOWN_PITCH_MIN_DEG < facing::MAX_PITCH_DOWN_DEG) };
+    }
+
+    fn shot(n: u8) -> Shot {
+        Shot {
+            print: vec![f32::from(n); 4],
+            face: vec![n; SIDE * SIDE * 3],
+        }
+    }
+
+    #[test]
+    fn a_capture_keeps_three_frames_at_the_pose_with_one_face_near() {
+        let id = "f3a9c2d4e5b60718";
+        assert!(Capture::new("not an id", Angle::Left, 0).is_none());
+        let mut capture = Capture::new(id, Angle::Left, 0).unwrap();
+        let mut previews = 0;
+        let mut preview = || {
+            previews += 1;
+            Some(Preview {
+                jpeg: vec![1],
+                width: 1,
+                height: 1,
+            })
+        };
+        // The wrong pose, two faces, no shot: nothing.
+        capture.look(1, Some(Angle::Front), Some(shot(1)), 0, &mut preview);
+        capture.look(2, Some(Angle::Left), Some(shot(1)), 0, &mut preview);
+        capture.look(1, Some(Angle::Left), None, 0, &mut preview);
+        assert!(capture.ended(1_000_000).is_none());
+        capture.look(1, Some(Angle::Left), Some(shot(1)), 1_000_000, &mut preview);
+        // Too soon after it.
+        capture.look(1, Some(Angle::Left), Some(shot(9)), 1_100_000, &mut preview);
+        capture.look(1, Some(Angle::Left), Some(shot(2)), 1_400_000, &mut preview);
+        capture.look(1, Some(Angle::Left), Some(shot(3)), 1_800_000, &mut preview);
+        let captured = capture.ended(1_800_000).unwrap().unwrap();
+        assert_eq!(captured.shots, vec![shot(1), shot(2), shot(3)]);
+        assert_eq!(captured.angle, Angle::Left);
+        assert_eq!(previews, 1);
+    }
+
+    #[test]
+    fn not_reached_in_eight_seconds_is_not_seen_and_fewer_frames_are_kept() {
+        let mut capture = Capture::new("0000000000000001", Angle::Down, 0).unwrap();
+        assert!(capture.ended(SEEK_MS * 1_000 - 1).is_none());
+        assert_eq!(capture.ended(SEEK_MS * 1_000), Some(Err(())));
+        let mut capture = Capture::new("0000000000000002", Angle::Down, 0).unwrap();
+        capture.look(1, Some(Angle::Down), Some(shot(4)), 10, || None);
+        let captured = capture.ended(SEEK_MS * 1_000).unwrap().unwrap();
+        assert_eq!(captured.shots.len(), 1);
+    }
+
+    #[test]
+    fn the_held_captures_are_bounded_and_let_go() {
+        let mut held = Held::default();
+        let captured = |at| Captured {
+            angle: Angle::Front,
+            shots: vec![shot(1)],
+            preview: None,
+            taken_us: at,
+        };
+        for n in 0..10u64 {
+            held.hold(format!("{n:016x}"), captured(n), n);
+        }
+        assert_eq!(held.len(), MOST_HELD);
+        assert!(held.get(&format!("{:016x}", 0)).is_none());
+        assert!(held.get(&format!("{:016x}", 9)).is_some());
+        assert!(held.drop_one(&format!("{:016x}", 9)));
+        assert!(!held.drop_one(&format!("{:016x}", 9)));
+        held.expire(HELD_FOR_US + 5);
+        assert!(held.get(&format!("{:016x}", 5)).is_none());
+        assert!(held.get(&format!("{:016x}", 6)).is_some());
+        assert_eq!(held.clear(), 3);
+        assert!(held.is_empty());
+    }
+
+    #[test]
+    fn the_aligned_face_becomes_bytes_pixel_by_pixel() {
+        let plane = SIDE * SIDE;
+        let mut aligned = vec![0.0f32; 3 * plane];
+        aligned[0] = 255.4;
+        aligned[plane] = 12.0;
+        aligned[2 * plane] = 300.0;
+        let bytes = face_bytes(&aligned).unwrap();
+        assert_eq!(&bytes[..3], &[255, 12, 255]);
+        assert_eq!(bytes.len(), 3 * plane);
+        assert!(face_bytes(&aligned[1..]).is_none());
+    }
+
+    #[test]
+    fn a_png_is_well_formed() {
+        let rgb: Vec<u8> = (0..SIDE * SIDE * 3).map(|at| (at % 251) as u8).collect();
+        let png = png(&rgb, SIDE, SIDE).unwrap();
+        assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
+        assert_eq!(&png[12..16], b"IHDR");
+        assert_eq!(u32::from_be_bytes(png[16..20].try_into().unwrap()), 112);
+        assert!(png.ends_with(&[0xae, 0x42, 0x60, 0x82]), "IEND's crc");
+        // The known checksums: "IEND" and an empty Adler-32.
+        assert_eq!(crc32(b"IEND"), 0xae42_6082);
+        assert_eq!(adler32(b""), 1);
+        assert_eq!(adler32(b"Wikipedia"), 0x11e6_0398);
+        assert!(png.len() < 40_000);
+        assert!(super::png(&rgb[1..], SIDE, SIDE).is_none());
+    }
+
+    #[test]
+    fn the_preview_is_a_head_crop_at_most_320_a_side() {
+        let (width, height) = (1280usize, 960usize);
+        let rgb: Vec<u8> = (0..width * height * 3).map(|at| (at % 200) as u8).collect();
+        let picture = Picture::from_rgb(&rgb, width, height).unwrap();
+        let frame = Frame {
+            rgb,
+            width,
+            height,
+            scale: 0.25,
+        };
+        let face = Face {
+            score: 0.9,
+            x: 140.0,
+            y: 90.0,
+            width: 60.0,
+            height: 70.0,
+            marks: [(0.0, 0.0); 5],
+        };
+        let preview = super::preview(&face, Some(&frame), &picture).unwrap();
+        assert_eq!((preview.width, preview.height), (320, 320));
+        assert!(preview.jpeg.starts_with(&[0xff, 0xd8]));
+        assert!(preview.jpeg.len() < 80_000, "{}", preview.jpeg.len());
+        // From the picture alone the crop is its own, smaller size.
+        let small = super::preview(&face, None, &picture).unwrap();
+        assert_eq!(small.width, 126);
+    }
+
+    #[test]
+    fn faces_folders_are_one_per_people_file() {
+        assert_eq!(
+            faces_folder(Path::new("/var/lib/lampos-eyes/people.json")),
+            Path::new("/var/lib/lampos-eyes/faces")
+        );
+        assert_eq!(
+            faces_folder(Path::new("/var/lib/lampos-eyes/eval-people.json")),
+            Path::new("/var/lib/lampos-eyes/eval-people.json.faces")
+        );
+        assert!(is_image_name("left-2.png"));
+        for bad in [
+            "../x.png",
+            "a/b.png",
+            ".png",
+            "x.jpg",
+            "LEFT-1.png",
+            ".hidden.png",
+        ] {
+            assert!(!is_image_name(bad), "{bad}");
+        }
+    }
+}

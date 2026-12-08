@@ -29,6 +29,7 @@
 //! picture to lamp-npu's `faces` socket for YuNet on the NPU, kept by
 //! neither side past the ask (#8964).
 pub mod activity;
+pub mod angles;
 pub mod answered;
 pub mod away;
 pub mod blendshapes;

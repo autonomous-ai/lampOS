@@ -73,6 +73,12 @@ pub struct OnboardingPending {
     /// the phone moves on before Lamp's first line. Absent otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asking: Option<OnboardingStepAsked>,
+    /// The four-angle face photos of this walk (`LAMP_FACE_ANGLES` on in
+    /// the voice): the capture awaiting the app's choice, each capture's
+    /// end and the four outcomes once done. lamp-cloud pushes them to the
+    /// app. Absent otherwise and from an older voice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face_capture: Option<crate::face_angles::FaceCapture>,
 }
 
 /// The walk step asked (#8871): its name and when, in Unix ms; for "how
@@ -237,7 +243,13 @@ impl FirstUpdate {
 }
 
 pub fn onboarding_topics() -> Vec<(&'static str, Declaration)> {
-    vec![(OnboardingPending::TOPIC, OnboardingPending::declaration())]
+    vec![
+        (OnboardingPending::TOPIC, OnboardingPending::declaration()),
+        (
+            crate::face_angles::FaceApp::TOPIC,
+            crate::face_angles::FaceApp::declaration(),
+        ),
+    ]
 }
 
 #[cfg(test)]
@@ -389,6 +401,7 @@ mod tests {
             }],
             walk_steps: Vec::new(),
             asking: None,
+            face_capture: None,
         };
         assert_eq!(
             serde_json::to_string(&old).unwrap(),

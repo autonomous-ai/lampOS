@@ -167,6 +167,11 @@ pub mod known;
 /// Strict local required-face IPC and verification proof; no bus topic.
 pub mod required_face;
 
+/// Face photos from four angles at setup, chosen in the app
+/// (`LAMP_FACE_ANGLES`): the angles, the voice's heartbeat state of them and
+/// what the app says of them (`onboarding/face_app`).
+pub mod face_angles;
+
 /// What a Store app or a paired computer tells Lamp's memory: a kept fact
 /// marked with its source, and a live context line never kept (#7415).
 pub mod app_fact;
