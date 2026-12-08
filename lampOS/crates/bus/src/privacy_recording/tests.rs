@@ -50,6 +50,54 @@ impl Drop for Fixture {
 }
 
 #[test]
+fn atomic_receipt_bytes_permissions_and_replacement_match_the_streamed_format() {
+    let f = Fixture::new();
+    fs::create_dir_all(&f.root).unwrap();
+    let path = f.root.join("checkpoint.json");
+    for durable in [false, true] {
+        let value = serde_json::json!({
+            "schema": "lamp-privacy-history-receipt/1", "final": durable,
+            "rows": 77_242, "complete": false, "ready_at": null,
+            "counters": {"gaps": 14, "expired": 21_473}
+        });
+        let mut streamed = Vec::new();
+        serde_json::to_writer(&mut streamed, &value).unwrap();
+        streamed.push(b'\n');
+        atomic_json(&path, &value, durable).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), streamed);
+        assert_eq!(
+            fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        assert!(!path.with_extension("tmp").exists());
+    }
+}
+
+#[test]
+fn failed_receipt_serialization_or_temporary_claim_never_replaces_a_prior_receipt() {
+    struct Refuse;
+    impl Serialize for Refuse {
+        fn serialize<S: serde::Serializer>(&self, _: S) -> Result<S::Ok, S::Error> {
+            Err(<S::Error as serde::ser::Error>::custom("synthetic refusal"))
+        }
+    }
+    let f = Fixture::new();
+    fs::create_dir_all(&f.root).unwrap();
+    let path = f.root.join("checkpoint.json");
+    fs::write(&path, b"previous receipt\n").unwrap();
+    assert!(atomic_json(&path, &Refuse, false).is_err());
+    assert_eq!(fs::read(&path).unwrap(), b"previous receipt\n");
+    assert!(!path.with_extension("tmp").exists());
+    fs::write(path.with_extension("tmp"), b"existing temporary\n").unwrap();
+    assert!(atomic_json(&path, &serde_json::json!({"rows": 1}), true).is_err());
+    assert_eq!(fs::read(&path).unwrap(), b"previous receipt\n");
+    assert_eq!(
+        fs::read(path.with_extension("tmp")).unwrap(),
+        b"existing temporary\n"
+    );
+}
+
+#[test]
 fn expired_middle_is_retained_only_by_history_and_has_exact_counters() {
     let f = Fixture::new();
     let mut live = f

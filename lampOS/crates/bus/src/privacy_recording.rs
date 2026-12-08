@@ -312,10 +312,13 @@ fn hash_file(path: &Path, limit: u64) -> io::Result<(String, u64)> {
     Ok((format!("{:x}", hash.finalize()), bytes))
 }
 fn atomic_json(path: &Path, value: &impl Serialize, durable: bool) -> io::Result<()> {
+    // Receipts are bounded metadata. Assemble their bytes before file I/O so
+    // checkpoints do not issue a filesystem write for each JSON fragment.
+    let mut bytes = serde_json::to_vec(value)?;
+    bytes.push(b'\n');
     let temp = path.with_extension("tmp");
     let mut file = fresh_file(&temp)?;
-    serde_json::to_writer(&mut file, value)?;
-    file.write_all(b"\n")?;
+    file.write_all(&bytes)?;
     if durable {
         file.sync_all()?;
     }
