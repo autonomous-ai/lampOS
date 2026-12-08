@@ -16,6 +16,7 @@ import pytest
 from lamp import mcp_server
 from lamp._catalog import catalog
 from lamp.mcp_server import Server
+from lamp.testing import FakeBody
 
 SRC = Path(__file__).parent.parent / "src"
 LOOKING = {"lamp_topics", "lamp_describe", "lamp_read", "actions_tools", "apps_list", "skills_check", "skills_list", "skills_tools"}
@@ -334,3 +335,13 @@ def test_a_bug_inside_a_tool_is_not_said_as_no_such_tool(monkeypatch):
     mcp_server.serve(looking, io.BytesIO(asked.encode()), wrote)
     reply = json.loads(wrote.getvalue())
     assert reply["error"]["code"] == -32603 and "no tool" not in reply["error"]["message"]
+
+
+def test_a_gesture_the_body_drops_is_the_tools_error_and_one_it_plays_is_not(bridge):
+    body = FakeBody(bridge, drop=True)
+    acting = server(bridge, actions=True)
+    body.fields = {"reason": "not a gesture this body has"}
+    why = refused(acting, "body_mood", gesture="happy")
+    assert "the body dropped happy: not a gesture this body has" in why
+    body.drop = False
+    assert said(acting, "body_mood", gesture="nod") == {"name": "nod", "state": "over"}
