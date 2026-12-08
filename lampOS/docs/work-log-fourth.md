@@ -1,3 +1,9 @@
+## 2026-12-08 — Tasks put-back receipt and Harness rig condition
+
+[Answered PM's09:29 receipt question](https://github.com/autonomous-ai/lampOS/pull/9711#issuecomment-7503529153): Fourth's rig does not require Harness boot start off; requested no harness-off action. Matched product state belongs in the new baseline, with version/service/start/sign-in/resource observations and transitions retained; do not pool historical Harness-off measurements. Installer's missing-record harness_at_boot branch explains the real added daemon; I should have named that possibility explicitly in the earlier installer scope. No claim it costs nothing.
+
+Independently checked GitHub18397/c49207f339 asset metadata against PM's four-part table; all digests match, Tasks20cbbf79/14,530,608 bytes. Running/link/file equality, preserved settings and zero failed units remain PM's on-device observations. On that receipt the old side-build mismatch is resolved; final17:45 release pins and v4 installed/running guards remain, separate Voice capture/source gates unqualified. No local code change/test requirement and no device/service/model action.
+
 ## 2026-12-08 — Release Tasks restoration recommendation
 
 [Answered PM's07:35 two questions before10:00](https://github.com/autonomous-ai/lampOS/pull/9711#issuecomment-7500922299): nothing of Fourth's work needs807da4e733/af50ee69 anymore. Searched handoff transcript and re-read original #9434 preparation receipts; it was a17414-only backport, not a continuing dependency. Exact18380/4a878bb80b runtime starts think::start_lamp, retaining Tasks-enabled/shared Connect SDK gate and persona/thinking behavior. Downloaded only published JSON metadata; envelope c21b2122 and payload624181f5 hashes/equality verify, Tasks20cbbf79/14,530,608 bytes and updaterb3c9392d pins agree. No independent cryptographic signature claim.
