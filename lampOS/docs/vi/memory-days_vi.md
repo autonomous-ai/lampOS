@@ -404,6 +404,17 @@ và cờ này. Khi tắt, trường không được gửi và mọi câu trả l
 byte như trước (`off_is_byte_identical`). Cần lamp-memory cùng bản build:
 memory cũ từ chối trường này.
 
+## Gộp điều đã giữ cùng nghĩa (#9761, `LAMP_MEMORY_KEPT_MERGE`, tắt)
+
+Khi đặt `LAMP_MEMORY_KEPT_MERGE=on` cho lamp-memory, một `remember` của người
+đã nhận ra mà `once` không tìm thấy, có chung hơn một nửa từ đặc trưng (của
+mỗi bên) với một điều đang giữ của chính người đó, là điều đó: chữ được thay
+tại chỗ, cùng id, thời điểm lấy cái mới hơn, `source_ids` được gộp; chữ cũ
+được ghi thành một dòng không còn hiệu lực, phiên bản cũ trong
+`replacements`, nên `history:true` vẫn liệt kê nó và quên một phiên bản là
+quên tất cả. Không bao giờ gộp điều của app, của căn phòng, của khách hay của
+người khác. Chỉ theo từ (chưa dùng tìm theo nghĩa #9388). Tắt: như cũ.
+
 ## Ngày của một điều đã ghi nhớ trong ghi chú phiên
 
 Một ghi chú hay quan sát có ngày sự kiện (`event_days`) nay mang `on`

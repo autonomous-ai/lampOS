@@ -301,6 +301,11 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
         if arguments.taste_rules {
             store.enable_taste_rules().map_err(io::Error::other)?;
         }
+        // Same-meaning kept things merge (#9761), off unless the exact `on`.
+        if std::env::var(lamp_memory::days::KEPT_MERGE_ENVIRONMENT).as_deref() == Ok("on") {
+            store.enable_kept_merge();
+            log("kept merge=on");
+        }
         if let Some(health) = health {
             health.set_aside(store.set_aside());
             let counts = store

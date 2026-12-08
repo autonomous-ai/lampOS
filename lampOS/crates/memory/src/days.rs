@@ -22,6 +22,10 @@ use std::{
 use unicode_normalization::UnicodeNormalization;
 
 pub const DATABASE: &str = "memory-days.sqlite3";
+/// #9761: `on` (the exact value) merges a known person's keep into their
+/// kept thing of the same meaning ([`Days::enable_kept_merge`]); anything
+/// else leaves every keep as before.
+pub const KEPT_MERGE_ENVIRONMENT: &str = "LAMP_MEMORY_KEPT_MERGE";
 /// A follow-up's observation is at least this old: not the same conversation.
 pub const FOLLOW_UP_AFTER_MS: u64 = 6 * 3_600_000;
 /// And at most this old: a wedding three weeks ago isn't asked about.
@@ -246,6 +250,8 @@ pub struct Days {
     /// are kept as observations inside each exchange's write
     /// ([`crate::taste_rules`]). Off unless [`Self::enable_taste_rules`].
     taste_rules: bool,
+    /// [`KEPT_MERGE_ENVIRONMENT`]: off unless [`Self::enable_kept_merge`].
+    kept_merge: bool,
     /// Each forget about a thing of a person's service records
     /// ([`crate::service_records`]): whose, its subjects and when, so a
     /// record asked before it that matches it is refused. Never on disk,
@@ -375,6 +381,7 @@ impl Days {
             unsent: None,
             epoch: String::new(),
             taste_rules: false,
+            kept_merge: false,
             _held: held,
         };
         this.import()?;
@@ -514,6 +521,13 @@ impl Days {
         self.db.execute_batch(crate::taste_rules::TABLE)?;
         self.taste_rules = true;
         Ok(())
+    }
+
+    /// A known person's keep that shares most content words with one of
+    /// their active kept things updates it in place (#9761,
+    /// [`Self::remember_on_by`]).
+    pub fn enable_kept_merge(&mut self) {
+        self.kept_merge = true;
     }
 
     /// The kind a rule-kept observation carries (`preference` or
@@ -731,6 +745,12 @@ impl Days {
     /// is a time it was said again (`said_again`, [`Self::last_said`]),
     /// held until the line that said it is written ([`Self::said_pending`]).
     /// The sources and the day commit together.
+    ///
+    /// With [`Self::enable_kept_merge`] (#9761), a known person's keep that
+    /// `once` does not find, sharing most content words with one of their
+    /// active kept things ([`Self::kept_alike`]), is that kept thing too:
+    /// its words become these in place, its time the newer, what it said
+    /// kept as its superseded older version ([`merge_kept`]); then as above.
     pub fn remember_on(
         &mut self,
         person: &Person,
@@ -763,14 +783,28 @@ impl Days {
         let speaker = speaker_of(person, speaker)?;
         let on = on.and_then(|on| kept_day(on, at, &self.local));
         let text = self.kept_text(person, text, from)?;
-        if once
-            && let Some(id) = self.kept_already(
+        let found = if once {
+            self.kept_already(
                 person,
                 &text,
                 speaker == Some(lamp_msgs::known::GUEST_SPEAKER),
             )?
-        {
+        } else {
+            None
+        };
+        // #9761: a known person's keep of the same meaning as one of their
+        // kept things is that kept thing, its words now these.
+        let merged = match found {
+            None if self.kept_merge && lamp_msgs::known::is_person_id(person.as_str()) => {
+                self.kept_alike(person, &text)?
+            }
+            _ => None,
+        };
+        if let Some(id) = found.or(merged) {
             let tx = self.db.transaction()?;
+            if merged.is_some() {
+                merge_kept(&tx, person, id, at, &text, &self.local, self.now)?;
+            }
             link_sources(&tx, person, id, from)?;
             let rid: i64 = tx.query_row(
                 "SELECT rid FROM entries WHERE person=?1 AND id=?2",
@@ -1021,6 +1055,38 @@ impl Days {
             }
         }
         Ok(None)
+    }
+
+    /// #9761: this known person's active kept thing, never an app's fact,
+    /// sharing most content words with `text` ([`search::content_words`]:
+    /// over half of each one's), among the first the search's rule finds
+    /// ([`search::query_with`]); the most shared, best ranked first.
+    fn kept_alike(&self, person: &Person, text: &str) -> Result<Option<u64>> {
+        let Some(query) = search::query_with(text, true) else {
+            return Ok(None);
+        };
+        let words = search::content_words(text);
+        let mut statement = self.db.prepare(
+            "SELECT e.id,e.text FROM search JOIN entries e ON e.rid=search.rowid WHERE search MATCH ?1 AND e.person=?2 AND e.kind='kept' AND e.active=1 AND e.rid NOT IN (SELECT rid FROM app_facts) ORDER BY search.rank,e.id DESC LIMIT 8",
+        )?;
+        let rows = statement
+            .query_map(params![query, person.as_str()], |r| {
+                Ok((r.get::<_, u64>(0)?, r.get::<_, String>(1)?))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        // ponytail: shared words, not meaning; meaning search (#9388) when a
+        // corpus shows a paraphrase with few shared words kept twice.
+        Ok(rows
+            .into_iter()
+            .map(|(id, kept)| {
+                let theirs = search::content_words(&kept);
+                let shared = words.iter().filter(|word| theirs.contains(word)).count();
+                (shared, theirs.len(), id)
+            })
+            .filter(|&(shared, theirs, _)| shared * 2 > words.len().max(theirs))
+            .rev()
+            .max_by_key(|&(shared, _, _)| shared)
+            .map(|(_, _, id)| id))
     }
 
     // The one private writer of an exchange or a kept entry: each argument
@@ -3724,6 +3790,72 @@ fn link_sources(tx: &Transaction<'_>, person: &Person, id: u64, from: &[u64]) ->
             params![person.as_str(), id, source],
         )?;
     }
+    Ok(())
+}
+
+/// #9761: the kept thing `id` takes `text` in place, at the newer of its
+/// time and `at`. What it said is kept as a superseded row under a new id,
+/// its older version, so history search lists it and a forget of either
+/// takes both ([`versions`]); an earlier version goes under that row, since
+/// a row has one older.
+fn merge_kept(
+    tx: &Transaction<'_>,
+    person: &Person,
+    id: u64,
+    at: u64,
+    text: &str,
+    local: &LocalTime,
+    now: u64,
+) -> Result<()> {
+    let (rid, old_at, old_text): (i64, u64, String) = tx.query_row(
+        "SELECT rid,at_unix_ms,text FROM entries WHERE person=?1 AND id=?2",
+        params![person.as_str(), id],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    )?;
+    let history = next_id(tx, person)?;
+    insert_record(
+        tx,
+        &Record {
+            id: history,
+            person: person.as_str().into(),
+            kind: "kept".into(),
+            at_unix_ms: old_at,
+            heard: String::new(),
+            said: String::new(),
+            text: old_text,
+            category: None,
+            source_ids: Vec::new(),
+            supersedes: None,
+            active: false,
+        },
+        local,
+        now,
+    )?;
+    let older: i64 = tx.query_row(
+        "SELECT rid FROM entries WHERE person=?1 AND id=?2",
+        params![person.as_str(), history],
+        |r| r.get(0),
+    )?;
+    tx.execute(
+        "UPDATE replacements SET newer=?1 WHERE newer=?2",
+        params![older, rid],
+    )?;
+    tx.execute(
+        "INSERT INTO replacements(newer,older) VALUES(?1,?2)",
+        params![rid, older],
+    )?;
+    let at = at.max(old_at);
+    let day = Day::at(at, local)
+        .ok_or_else(|| Error::new("bad_time", "the timestamp is outside 1970 through 9999"))?
+        .to_string();
+    tx.execute(
+        "UPDATE entries SET text=?2,at_unix_ms=?3,day=?4 WHERE rid=?1",
+        params![rid, text, at, day],
+    )?;
+    tx.execute(
+        "UPDATE search SET body=?2 WHERE rowid=?1",
+        params![rid, search::text(text)],
+    )?;
     Ok(())
 }
 
@@ -7000,5 +7132,199 @@ mod origin_walk {
         );
         drop(store);
         let _ = fs::remove_dir_all(dir);
+    }
+}
+
+/// #9761: a known person's keep of the same meaning updates their kept
+/// thing in place, its older words kept as history.
+#[cfg(test)]
+mod kept_merge {
+    use super::*;
+
+    const NOW: u64 = 1_791_892_800_000;
+    const OLIVIA: &str = "p-b2471d941bf88836";
+    const MINH: &str = "p-0123456789abcdef";
+
+    fn open(name: &str, merge: bool) -> (PathBuf, Days) {
+        let dir =
+            std::env::temp_dir().join(format!("lamp-days-merge-{}-{name}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let options = Options {
+            dir: dir.clone(),
+            keep_days: 30,
+            local: LocalTime::Offset(0),
+        };
+        let mut store = Days::open(options, NOW).unwrap();
+        if merge {
+            store.enable_kept_merge();
+        }
+        (dir, store)
+    }
+
+    fn keep(store: &mut Days, person: &Person, at: u64, text: &str) -> (u64, bool) {
+        store
+            .remember_once_from(person, at, text, &[], true)
+            .unwrap()
+    }
+
+    fn kept(store: &Days, person: &Person) -> Vec<String> {
+        store
+            .kept(person, 10_000)
+            .unwrap()
+            .into_iter()
+            .map(|kept| kept.text)
+            .collect()
+    }
+
+    fn history(store: &mut Days, person: &Person, word: &str) -> Vec<(String, bool)> {
+        let ask = Ask {
+            query: Some(word),
+            day: None,
+            limit: 10,
+            max_bytes: 10_000,
+        };
+        store
+            .search(person, &ask, true)
+            .unwrap()
+            .into_iter()
+            .filter(|record| record.kind == "kept")
+            .map(|record| (record.text, record.active))
+            .collect()
+    }
+
+    #[test]
+    fn the_same_thing_in_other_words_is_one_kept_thing_with_the_newest_words() {
+        let (dir, mut store) = open("dup", true);
+        let olivia = Person::new(OLIVIA).unwrap();
+        let (id, _) = keep(&mut store, &olivia, NOW, "I take my coffee black");
+        let again = keep(&mut store, &olivia, NOW + 1000, "Black coffee, no sugar");
+        assert_eq!(again, (id, true), "the same kept thing");
+        assert_eq!(kept(&store, &olivia), ["Black coffee, no sugar"]);
+        let record = store.record(&olivia, id).unwrap().unwrap();
+        assert_eq!(record.at_unix_ms, NOW + 1000, "the newest date");
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_changed_value_updates_it_and_the_old_one_stays_in_history() {
+        let (dir, mut store) = open("change", true);
+        let olivia = Person::new(OLIVIA).unwrap();
+        let exchange = store.append(&olivia, NOW, "my locker", "ok", &[]).unwrap();
+        let (id, _) = keep(&mut store, &olivia, NOW, "My gym locker code is 441");
+        let (again, merged) = store
+            .remember_once_from(
+                &olivia,
+                NOW + 1000,
+                "My gym locker code is 552",
+                &[exchange],
+                true,
+            )
+            .unwrap();
+        assert_eq!((again, merged), (id, true));
+        assert_eq!(kept(&store, &olivia), ["My gym locker code is 552"]);
+        let mut found = history(&mut store, &olivia, "locker");
+        found.sort();
+        assert_eq!(
+            found,
+            [
+                ("My gym locker code is 441".to_owned(), false),
+                ("My gym locker code is 552".to_owned(), true),
+            ]
+        );
+        let older = store
+            .record(&olivia, id)
+            .unwrap()
+            .unwrap()
+            .supersedes
+            .unwrap();
+        assert_eq!(store.replaced_at(&olivia, older).unwrap(), Some(NOW + 1000));
+        assert_eq!(
+            store.record(&olivia, id).unwrap().unwrap().source_ids,
+            [exchange],
+            "the sources unioned"
+        );
+        // A third version: the chain goes on, one older a row.
+        keep(
+            &mut store,
+            &olivia,
+            NOW + 2000,
+            "Gym locker code is 663 now",
+        );
+        assert_eq!(kept(&store, &olivia), ["Gym locker code is 663 now"]);
+        assert_eq!(history(&mut store, &olivia, "locker").len(), 3);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_different_thing_and_anyone_elses_are_kept_apart() {
+        let (dir, mut store) = open("apart", true);
+        let olivia = Person::new(OLIVIA).unwrap();
+        let minh = Person::new(MINH).unwrap();
+        let everyone = Person::everyone();
+        keep(&mut store, &olivia, NOW, "My sister's name is Lan");
+        assert!(!keep(&mut store, &olivia, NOW, "My sister lives in Hue").1);
+        keep(&mut store, &olivia, NOW, "I take my coffee black");
+        assert!(!keep(&mut store, &minh, NOW, "Black coffee, no sugar").1);
+        keep(&mut store, &everyone, NOW, "The wifi password is Kestrel");
+        assert!(!keep(&mut store, &everyone, NOW, "Wifi password Kestrel please").1);
+        assert_eq!(
+            kept(&store, &olivia),
+            [
+                "My sister's name is Lan",
+                "My sister lives in Hue",
+                "I take my coffee black"
+            ]
+        );
+        assert_eq!(kept(&store, &minh), ["Black coffee, no sugar"]);
+        assert_eq!(kept(&store, &everyone).len(), 2, "the room's never merge");
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_forget_takes_every_version() {
+        let (dir, mut store) = open("forget", true);
+        let olivia = Person::new(OLIVIA).unwrap();
+        let (id, _) = keep(&mut store, &olivia, NOW, "My gym locker code is 441");
+        keep(&mut store, &olivia, NOW + 1000, "My gym locker code is 552");
+        keep(
+            &mut store,
+            &olivia,
+            NOW + 2000,
+            "Gym locker code is 663 now",
+        );
+        store.forget(&olivia, id).unwrap();
+        assert!(kept(&store, &olivia).is_empty());
+        assert!(history(&mut store, &olivia, "locker").is_empty());
+        let rows: u64 = store
+            .db
+            .query_row("SELECT count(*) FROM entries", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(rows, 0);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn off_every_keep_is_as_before() {
+        let (dir, mut store) = open("off", false);
+        let olivia = Person::new(OLIVIA).unwrap();
+        assert_eq!(
+            keep(&mut store, &olivia, NOW, "I take my coffee black"),
+            (1, false)
+        );
+        assert_eq!(
+            keep(&mut store, &olivia, NOW, "Black coffee, no sugar"),
+            (2, false)
+        );
+        assert_eq!(
+            kept(&store, &olivia),
+            ["I take my coffee black", "Black coffee, no sugar"]
+        );
+        assert_eq!(history(&mut store, &olivia, "coffee").len(), 2);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
     }
 }

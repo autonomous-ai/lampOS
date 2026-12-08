@@ -1676,6 +1676,29 @@ entry on every forget, `forget_all`, `forget_person` and expiry, and on
 guest's mark, `speaker` = `guest` (#8639, below): that row is told, as
 `said_by`, and never a person's id.
 
+Same-meaning kept things merge (#9761, off): with
+`LAMP_MEMORY_KEPT_MERGE=on` in lamp-memory's environment, a known person's
+`remember` that `once` does not find, and that shares most content words
+with one of their own active kept things, is that kept thing. "Most" is over
+half of each one's content words (`search::content_words`: three letters or
+more, no common word), among the first eight the search's FTS rule finds
+(`search::query_with` without common words), the most shared first; never an
+app's fact, and never in the room's scope, a guest's or another person's. "I
+take my coffee black" then "Black coffee, no sugar" is one kept thing; "my
+gym locker code is 441" then "… 552" too. In one transaction the kept thing
+takes the new words in place, under its own id, at the newer of its time and
+the new one, and gains the new `source_ids`; what it said is written as a
+new row, inactive, at its old time, its older version in `replacements` (an
+earlier version moves under that row, since a row has one older). So `kept`
+and notes show the newest words only, `search` with `history:true` lists the
+old ones with `until_unix_ms`, and a forget of either takes every version
+(`versions`). The answer is `once`'s, `{ok:true,id,existing:true}` (without
+`once`, `{ok:true,id}`, that id), and an `on` day is taken as `once` takes
+one. Words only: a paraphrase sharing few words stays a second kept thing
+(meaning search, #9388, is not used), and the nightly pass (#9682) does not
+merge. The tiered copy (`LAMP_MEMORY_TIERS`) keeps the words it first
+mirrored, as it does for a correction. Off: every keep as before.
+
 `forget {id}` removes that record, its replacement chain in both
 directions, and all linked descendants. When the target is an observation,
 or a kept thing remembered with its conversation (#1693), the exchanges it

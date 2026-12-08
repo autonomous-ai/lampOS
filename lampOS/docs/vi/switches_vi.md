@@ -106,4 +106,10 @@ hoặc tắt tiếng, giọng nói không nhận âm và không cắt câu nào 
 chiếc đèn của người xây đầu tiên (#9697); sau đó được bật theo quy trình thông
 thường: một pull request trên một chuyến tàu, cổng kiểm tra, rồi promote.
 
+## Bộ nhớ: gộp điều đã giữ cùng nghĩa (#9761)
+
+| Công tắc | Giá trị và mặc định | Người dùng nhận thấy gì |
+|---|---|---|
+| LAMP_MEMORY_KEPT_MERGE | Chỉ `on`, trong môi trường của lamp-memory (với `--memory-days`); tắt nếu không đặt; không unit nào đặt (đề xuất chờ First đồng ý). Một `remember` của người đã nhận ra mà `once` không tìm thấy, có chung phần lớn từ đặc trưng với một điều đang giữ của chính người đó (hơn một nửa của mỗi bên, tìm theo luật FTS của search; không bao giờ là điều của app, của căn phòng, của khách hay của người khác), chính là điều đó: chữ được thay tại chỗ, thời điểm lấy cái mới hơn, `source_ids` được gộp, chữ cũ giữ lại thành phiên bản cũ đã thay (`history:true` vẫn liệt kê). Không ghi điều thứ hai. Quên một phiên bản là quên tất cả. Tắt: mọi lần giữ như cũ | Nói cùng một điều bằng chữ khác, hoặc một phiên bản mới, đèn chỉ giữ một: cái mới nhất. |
+
 Chi tiết: [danh mục tiếng Anh](../switches.md), [second-voice.md](../second-voice.md).
