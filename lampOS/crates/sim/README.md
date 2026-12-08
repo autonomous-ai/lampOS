@@ -27,17 +27,21 @@ $BIN/lamp-sim people 1 ~/.lampsim/b                   # someone in view; `hear`,
 ## Without a build or Docker
 
 ```sh
-lampOS/tools/native-sim.sh      # Linux x86_64 or macOS arm64; fetches CI's newest bundle with gh
-export LAMP=127.0.0.1:8765      # then: lm hello
+curl -fsSL https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lampOS/tools/native-sim.sh | bash
 ```
 
+Linux x86_64 or macOS arm64. In a second terminal, with the kit installed:
+`export LAMP=127.0.0.1:8765`, then `lm hello`. Options of `lamp-sim run` go after `bash -s --`.
+
 CI (`.github/workflows/lampos-sim-bundle.yml`) packs `lamp-sim`, `lamp-body`, `lamp-control`,
-`lamp-bridge` and `lamp-skills`, runs the unpacked bundle, and keeps it as a run's artifact for
-30 days; it is not published as a release, and a pull request's run keeps none. The script takes
-only a run of a push to this repository's lamp-voice and checks the bundle against its `.sha256`. Linux x86_64 measured on 8 Dec: 38 MB unpacked, 15 MB to
-download, up with the kit in about 1.1 s. A bundle you already have:
-`native-sim.sh lamp-sim-linux-x64.tar.gz`. Not in it: the 3D body, the try-it page, the real voice,
-an agent, memory, and the container's think stand-in.
+`lamp-bridge` and `lamp-skills` and runs the unpacked bundle. When a kit release (`lampos-kit-*`)
+is published, it builds the two bundles from the release's commit, which must be on lamp-voice, and
+attaches them with their `.sha256`; run by hand with a tag, it attaches lamp-voice's to that kit
+release. The script takes the bundle of the highest kit version that has one and checks it against
+that checksum. A release published before this has none: until one does, the script says so. Linux
+x86_64 measured on 8 Dec: 38 MB unpacked, 15 MB to download, up with the kit in about 1.1 s. A
+bundle you already have: `lampOS/tools/native-sim.sh lamp-sim-linux-x64.tar.gz`. Not in it: the 3D
+body, the try-it page, the real voice, an agent, memory, and the container's think stand-in.
 
 ## Run it
 
