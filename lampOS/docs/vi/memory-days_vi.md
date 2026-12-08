@@ -417,6 +417,18 @@ thấy gì trên 0, hoặc chỉ thấy dòng mà tìm theo từ cũng thấy) t
 gộp, kể cả khi chỉ gộp theo một cái tên. Tắt công tắc thì thứ tự giống hệt
 trước.
 
+Khi đặt `LAMP_MEMORY_CORRECTION_PULL=on` trong môi trường của lamp-memory
+(#9813, tắt nếu không đặt đúng `on`; bật trong unit sản phẩm
+`lamp-memory.service`; giọng nói không truyền gì), lần tìm (`search`) và
+truy xuất (`recall`) của một người đã biết đưa thêm thay đổi về sau của một
+dòng tìm thấy mà từ khóa bỏ sót: với mỗi dòng tìm thấy, tối đa 2 lượt hội
+thoại về sau của chính người đó trong vòng 30 ngày, có một dấu hiệu sửa lại
+(`search::CORRECTION_CUES`: "instead", "actually", "no longer"...) và chung
+ít nhất một từ riêng, thường là một cái tên, với dòng đó (`search::follows_up`). Mỗi dòng kéo vào đứng ngay trước dòng nó thay
+đổi; giới hạn và số byte giữ nguyên, phần đuôi bị cắt và `more` nói điều đó.
+Không bao giờ áp dụng cho phạm vi của phòng. Tắt thì mọi câu trả lời như
+trước.
+
 Với một khoảng ngày (`day_from`), câu trả lời có thêm `more` (#3627); các câu trả lời không có khoảng ngày không có trường `more`: `true` khi còn bản ghi khớp vượt quá
 `limit`, hoặc `max_bytes` đã bỏ bớt một bản ghi; trình đọc cũ bỏ qua trường này.
 Voice báo câu trả lời là `partial` (chưa đủ) khi phần của người đó hoặc của căn
