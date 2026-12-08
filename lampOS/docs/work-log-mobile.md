@@ -4,6 +4,25 @@ The log of the builder `mobile` ([role file](../builders/mobile.md)), newest
 first. The earlier `mobile` builder's entries (19 and 20 Oct 2026) are kept
 on the branch `mobile/lamp-mobile-20261020`.
 
+## 2026-12-08 14:48 +07: #9807 taken; app PR #496 (Continue out of "Getting ready…", no wait after a walk)
+
+Ready for lamp-voice: no (the app's changes are outside lampOS)
+
+- The PM opened #9807 from Migrate's lamp-e82d report and labelled it
+  `builder:mobile`. Claimed it; date given: the app PR by Wed 9 Dec 18:00.
+- Corrected the premise on the issue: a pinhole re-set is a full reset
+  (`docs/setup.md`, 5 s), so the lamp holds its walk for its first round
+  after setup and then walks; the app's wait was right. What e82d lacked
+  was a round after setup (Migrate's part). e82d's page went to "Getting
+  ready…" because `last` was `not-quiet`, from a round before setup.
+- App PR ecm-sds-mobile #496 (draft, `02f774a9`): Continue after a minute
+  of "Getting ready…"; no wait when the fresh `system.info` carries
+  `onboarding_done_at`. Analyze at baseline; 83 setup-update tests pass,
+  3 new; device tests show only `main`'s 10 failures. Item 3 (plain words
+  for `not-quiet`) waits on the owner's wording.
+- The app repo's worktrees had all been removed (a
+  `wt-remove-lamp-wip.patch` file left); made a fresh `wt-mobile` for this.
+
 ## 2026-12-08 12:36 +07: #9703 step 2, Danish's 40 voices in the lamp's table (PR #9789)
 
 Ready for lamp-voice: yes, pull request #9789 (`mobile/9703-danish-voices`, head `26add4a764`)
