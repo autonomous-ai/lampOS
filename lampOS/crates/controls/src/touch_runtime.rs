@@ -411,6 +411,12 @@ impl<G: PinReader, S: StripReader> Service<G, S> {
         Ok(())
     }
 
+    /// `LAMP_HEAD_HOLD_SAME_SAMPLE` on (#9736): a head hold whose pads all
+    /// came on in one acquisition asks no sleep.
+    pub fn head_hold_same_sample(&mut self) {
+        self.engine.set_head_hold_same_sample(true);
+    }
+
     pub fn attach_privacy(&mut self, bus: &Bus, source: crate::privacy::Source) -> io::Result<()> {
         self.ensure_primary(bus, source.monitor.clock())?;
         self.privacy = Some(source);

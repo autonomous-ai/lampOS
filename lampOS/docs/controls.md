@@ -97,7 +97,7 @@ of the lamp's current state or of an action applied.
 | Qualified head touch (20 ms) | Stop if speaking, Notice (nothing asked) if quiet | No request |
 | Head tap: qualified, let go from 120 ms to 1 s after its first acquisition | Attend | Wake |
 | Head hand kept 1 s | Stroke | Wake |
-| Head hand kept 3 s | Sleep, except while onboarding is under way, and (with `LAMP_HEAD_PET=on`) never for a contact told apart as a pet | No request |
+| Head hand kept 3 s | Sleep, except while onboarding is under way, and (with `LAMP_HEAD_PET=on`) never for a contact told apart as a pet, and (with `LAMP_HEAD_HOLD_SAME_SAMPLE=on`) never for a contact whose pads, two or more, all came on in its first acquisition (#9736) | No request |
 | Head pads taking turns alone, 3 swaps within 1.2 s (`LAMP_HEAD_PET=on` only) | A pet on `controls/pet`, never a `controls/touch` gesture; that contact's `held_us` reads none from then on | The same (the Stroke at 1 s has woken it) |
 | Qualified three-pad base touch | Stop if speaking, Attend if quiet | Wake |
 | Stationary qualified base held two seconds | Sleep | Wake |
@@ -124,6 +124,17 @@ tap, so it doesn't look like a mute the person chose (ring-choreography.md,
 "The asleep face"); nothing is said aloud. A pad that drifts high on a level read
 (#1764), or something resting on the head, now wakes a sleeping lamp after a
 second. Before, a drift held 3 s would have put an awake one to sleep.
+
+**A hold whose pads came on together (#9736, `LAMP_HEAD_HOLD_SAME_SAMPLE=on`,
+off unless set, in no product unit).** Gaps under 150 ms don't end a contact,
+so pads chattering at rest can make a 3 s hold: lamp-dbda slept that way
+with nobody there, both pads coming on in the same 5 ms acquisition. A hand
+lands pad by pad. With the switch on, a contact whose first acquisition
+already had two or more pads, and no other pad since, asks no sleep at 3 s
+(`touch::Head::landed_at_once`); the decision is made once, at 3 s. A single
+pad, or a hand whose second pad came on in a later acquisition, sleeps as
+before. Touch, tap, stroke, pet and `held_us` (the ring's countdown) are
+unchanged, so a refused hold still dims the ring and then doesn't sleep.
 
 ### A pet (#3997, `LAMP_HEAD_PET=on`, on in the product)
 

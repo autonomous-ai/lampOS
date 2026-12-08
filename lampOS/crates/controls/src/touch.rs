@@ -21,6 +21,10 @@
 //! apart and said on `controls/pet` ([`HeadPet`]), never as a gesture of
 //! `controls/touch`. That contact asks no sleep and holds nothing from then
 //! on ([`HoldSleeps`]). Off, nothing here changes.
+//!
+//! With `LAMP_HEAD_HOLD_SAME_SAMPLE` on
+//! ([`TouchEngine::set_head_hold_same_sample`], #9736), a contact whose pads,
+//! two or more, all came on in its first acquisition asks no sleep at 3 s.
 use crate::{
     base::strip::{StripDirection, StripEffectKind, StripError, StripRecognizer, StripTiming},
     input::{InputError, Level, check_name},
@@ -89,6 +93,16 @@ pub const HEAD_PET_ENV: &str = "LAMP_HEAD_PET";
 /// and nothing otherwise, unset as on every lamp today.
 pub fn head_pet(value: Option<&str>) -> Option<HoldSleeps> {
     (value == Some("on")).then_some(HEAD_PET_HOLD)
+}
+
+/// The switch for a head hold whose pads all came on in one acquisition
+/// (#9736), read by Controls when it serves the head.
+pub const HEAD_HOLD_SAME_SAMPLE_ENV: &str = "LAMP_HEAD_HOLD_SAME_SAMPLE";
+
+/// What `LAMP_HEAD_HOLD_SAME_SAMPLE` asks: on only when it is exactly `on`,
+/// unset as on every lamp today.
+pub fn head_hold_same_sample(value: Option<&str>) -> bool {
+    value == Some("on")
 }
 
 /// The head's timing, from the touch pins file (`head_qualify_ms`,
@@ -574,6 +588,12 @@ struct Head {
     pet: Option<HoldSleeps>,
     /// This contact's pet, as [`Pet`] counts it.
     petting: Pet,
+    /// `LAMP_HEAD_HOLD_SAME_SAMPLE` ([`TouchEngine::set_head_hold_same_sample`]).
+    same_sample: bool,
+    /// The pads active at this contact's first acquisition, and every pad
+    /// active in it since.
+    first_pads: u16,
+    pads: u16,
     /// What the pet says from the last acquisition, for the engine to take.
     pet_due: Option<PetNote>,
 }
@@ -616,6 +636,7 @@ impl Head {
             timing: self.timing,
             all: self.all,
             pet: self.pet,
+            same_sample: self.same_sample,
             ..Self::default()
         };
     }
@@ -685,6 +706,14 @@ impl Head {
             ended,
         });
     }
+    /// Whether this contact's Hold is refused (#9736): with the switch on, a
+    /// contact whose first acquisition already had two or more pads, and
+    /// every pad active in it since. A hand lands pad by pad, a few ms apart;
+    /// noise on a line the pads share (lamp-dbda's, at rest with nobody
+    /// there) comes on in one 5 ms sample. A single pad is never refused.
+    fn landed_at_once(&self) -> bool {
+        self.same_sample && self.first_pads.count_ones() >= 2 && self.pads == self.first_pads
+    }
     fn end(&mut self) {
         self.contact = None;
         self.run_began = None;
@@ -716,6 +745,7 @@ impl Head {
             });
             (self.touch_sent, self.stroke_sent, self.hold_sent) = (false, false, false);
             self.petting = Pet::default();
+            (self.first_pads, self.pads) = (mask, mask);
             self.spoiled = self.pushed;
             self.run_began = Some(at);
             self.last_active = at;
@@ -746,6 +776,7 @@ impl Head {
         }
         let run_began = *self.run_began.get_or_insert(at);
         self.last_active = at;
+        self.pads |= mask;
         self.released = None;
         let mut effects = Vec::with_capacity(3);
         if self.spoiled {
@@ -765,8 +796,11 @@ impl Head {
             effects.push((contact, TouchGesture::Stroke, None));
         }
         if self.touch_sent && !self.hold_sent && held >= HEAD_SLEEP_US && self.hold_sleeps() {
+            // Decided once, at 3 s: a refused contact never holds later.
             self.hold_sent = true;
-            effects.push((contact, TouchGesture::Hold, None));
+            if !self.landed_at_once() {
+                effects.push((contact, TouchGesture::Hold, None));
+            }
         }
         Ok(effects)
     }
@@ -923,6 +957,13 @@ impl TouchEngine {
     /// `None`, the default, the head is exactly as before.
     pub fn set_head_pet(&mut self, hold: Option<HoldSleeps>) {
         self.head.pet = hold;
+    }
+    /// `LAMP_HEAD_HOLD_SAME_SAMPLE` (#9736): on, a head contact whose pads
+    /// all came on in its first acquisition, two or more, asks no Hold
+    /// (sleep). Taps, strokes, pets and `held_us` are as before. Off, the
+    /// default, the head is exactly as before.
+    pub fn set_head_hold_same_sample(&mut self, on: bool) {
+        self.head.same_sample = on;
     }
     /// Whether the reset line read pressed through all of its first second,
     /// so never arms until Controls starts again: a line that rests pressed

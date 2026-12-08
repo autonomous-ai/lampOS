@@ -1356,3 +1356,79 @@ fn a_shadow_controls_shutdown_hold_is_no_request() {
     event.enabled = false;
     assert!(shutdown_request(&event).is_none());
 }
+
+/// A head with `LAMP_HEAD_HOLD_SAME_SAMPLE` as `on` says (#9736), settled.
+fn same_sample_rig(on: bool) -> Rig {
+    let mut rig = Rig::new(head());
+    rig.engine.set_head_hold_same_sample(on);
+    rig.head_ready();
+    rig
+}
+/// The head's gestures from 5 ms acquisitions: each `(at, mask)` holds
+/// until the next, the last through `to`.
+fn head_gestures(rig: &mut Rig, levels: &[(u64, u16)], to: u64) -> Vec<TouchGesture> {
+    let mut gestures = Vec::new();
+    for (index, &(from, mask)) in levels.iter().enumerate() {
+        let until = levels.get(index + 1).map_or(to, |next| next.0);
+        for at in (from..until).step_by(5_000) {
+            gestures.extend(rig.gpio(at, false, false, mask).iter().map(|e| e.gesture));
+        }
+    }
+    gestures
+}
+/// lamp-dbda at rest with nobody there (#9736, the first builder's bus
+/// reading, "both pads"): both pads on in the same sample, 25 ms on and
+/// 100 ms off, so every gap is under the 150 ms that ends a contact.
+fn dbda_chatter() -> Vec<(u64, u16)> {
+    (550_000..4_000_000)
+        .step_by(125_000)
+        .flat_map(|at| [(at, 0b11), (at + 25_000, 0)])
+        .collect()
+}
+#[test]
+fn pads_chattering_together_hold_with_the_switch_off_and_not_on() {
+    let off = head_gestures(&mut same_sample_rig(false), &dbda_chatter(), 4_000_000);
+    assert_eq!(
+        off,
+        [
+            TouchGesture::Touch,
+            TouchGesture::Stroke,
+            TouchGesture::Hold
+        ],
+        "as today"
+    );
+    let on = head_gestures(&mut same_sample_rig(true), &dbda_chatter(), 4_000_000);
+    assert_eq!(on, [TouchGesture::Touch, TouchGesture::Stroke]);
+}
+#[test]
+fn a_hand_landing_pad_by_pad_still_holds_with_the_switch_on() {
+    let hand = [(550_000, 0b01), (555_000, 0b11)];
+    let gestures = head_gestures(&mut same_sample_rig(true), &hand, 3_800_000);
+    assert_eq!(
+        gestures,
+        [
+            TouchGesture::Touch,
+            TouchGesture::Stroke,
+            TouchGesture::Hold
+        ]
+    );
+}
+#[test]
+fn one_pad_kept_still_holds_with_the_switch_on() {
+    let gestures = head_gestures(&mut same_sample_rig(true), &[(550_000, 0b10)], 3_800_000);
+    assert_eq!(
+        gestures,
+        [
+            TouchGesture::Touch,
+            TouchGesture::Stroke,
+            TouchGesture::Hold
+        ]
+    );
+}
+#[test]
+fn the_head_hold_same_sample_switch_is_on_only_when_exactly_on() {
+    assert!(head_hold_same_sample(Some("on")));
+    for value in [None, Some(""), Some("ON"), Some("1"), Some("off")] {
+        assert!(!head_hold_same_sample(value));
+    }
+}
