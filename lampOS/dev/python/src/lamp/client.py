@@ -1160,6 +1160,17 @@ class Lamp:
             return tuple(said)
         return GESTURES
 
+    def _call_seeing_the_body(self, service: str, request: dict[str, Any], timeout: float) -> Any:
+        """``call``, but for a gesture or a move on body/mood the body's word is waited for: its
+        "sent" says only that the body has it, and a drop must reach who asked (ServiceError with
+        the body's reason). Answers as the call does once it has played."""
+        name = _gesture_or_move(request) if service == "body/mood" else None
+        if name is None or not any(each["topic"] == _GESTURES for each in self.topics()):
+            return self.call(service, request, timeout=timeout)
+        sent: list[Any] = []
+        self._played(request, name, timeout, on_sent=sent.append)
+        return sent[0] if sent else {"sent": True}
+
     def _played(
         self,
         request: dict[str, Any],
@@ -2691,6 +2702,15 @@ def app_name(path: str | os.PathLike[str]) -> str:
     if not name:
         raise ValueError("give the program a name (name=, or lm deploy --name)")
     return name
+
+
+def _gesture_or_move(request: dict[str, Any]) -> str | None:
+    """The gesture's or the move's name in a body/mood request; None for a mood alone."""
+    gesture, move = request.get("gesture"), request.get("move")
+    if isinstance(gesture, str) and gesture:
+        return gesture
+    name = move.get("name") if isinstance(move, dict) else None
+    return name if isinstance(name, str) and name else None
 
 
 # What frames look like, for a refusal of ones that don't.

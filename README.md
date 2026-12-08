@@ -29,6 +29,10 @@ your lamp's label in place of `lamp-1a2b`:
 curl -LsSf https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lampOS/dev/start.sh | sh -s -- lamp-1a2b
 ```
 
+**Which kit you get:** that command, and the `pip` line further down, install the last published
+kit; these pages also describe newer work not published yet (`lm mcp`, `lm ros2`, `lm say`). See
+[Versions](lampOS/dev/CHANGELOG.md).
+
 Or from a clone, which installs the clone's kit, not the last release (these pages' `lampOS/…`
 paths start in the folder `git clone` made):
 

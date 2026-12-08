@@ -38,6 +38,7 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 ## 0.1.64 · not released yet
 
 - `lm say 'words'`.
+- `lm ros2`: a gesture or move the body drops answers `ok: false`, not `sent`.
 - `lm mcp`: a gesture or move the body drops is the tool's error, not `sent`.
 - `lm app check` warns of a source file Python cannot read, and knows the `bus` grant.
 

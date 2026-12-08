@@ -80,7 +80,8 @@ ros2 service call /lamp/voice/say lamp_ros_msgs/srv/Json "{request: '{\"text\": 
 ```
 
 The last one speaks aloud. Each service's request and answer are in the
-[services reference](../reference/services.md). `ok: false` carries why the call failed in `error`;
+[services reference](../reference/services.md). A gesture or move on `body/mood` answers once
+the body has played it, and one it drops is `ok: false`. `ok: false` carries why the call failed in `error`;
 with `ok: true`, `response` is the lamp's own answer, which may itself say no (`{"error": ...}`).
 `lm ros2` prints `ready: …` once its topics and services are made. ROS then takes a while to find
 them, a few seconds, at times up to half a minute: if your first `ros2 topic echo` says a

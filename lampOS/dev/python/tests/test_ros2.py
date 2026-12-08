@@ -15,6 +15,7 @@ from xml.etree import ElementTree
 import pytest
 
 from lamp import cli, ros2
+from lamp.testing import FakeBody
 
 from conftest import lamp_bridge
 
@@ -201,3 +202,19 @@ def test_ctrl_c_ends_it_quietly(ros):  # last: it stops the one the others use
     assert process.wait(15) == 0
     said = process.stderr.read()
     assert "Traceback" not in said and "did you mean" not in said
+
+
+def test_a_gesture_the_body_drops_is_not_ok_over_ros(bridge, conn):
+    body = FakeBody(bridge, drop=True).known_to(conn)
+    body.fields = {"reason": "not a gesture this body has"}
+
+    def call(request):
+        response = types.SimpleNamespace(ok=None, response=None, error=None)
+        asked = types.SimpleNamespace(request=json.dumps(request))
+        return ros2._Bridge._call(types.SimpleNamespace(_lamp=conn), "body/mood", asked, response)
+
+    dropped = call({"gesture": "shake"})
+    assert not dropped.ok and "the body dropped shake: not a gesture this body has" in dropped.error
+    body.drop = False
+    played = call({"gesture": "nod"})
+    assert played.ok and json.loads(played.response) == {"sent": True}

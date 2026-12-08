@@ -261,7 +261,7 @@ class _Bridge:
             asked = json.loads(request.request) if request.request.strip() else {}
             if not isinstance(asked, dict):
                 raise ValueError("the request is a JSON object, such as {\"text\": \"Hello\"}")
-            answer = self._lamp.call(name, asked, timeout=_CALL_WITHIN)
+            answer = self._lamp._call_seeing_the_body(name, asked, _CALL_WITHIN)
         except (LampError, ValueError, TypeError) as error:
             response.ok, response.response, response.error = False, "", str(error)
         else:
