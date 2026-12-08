@@ -1359,7 +1359,7 @@ impl Days {
         ask: &Ask<'_>,
         wider: Wider,
     ) -> Result<(Vec<Entry>, bool)> {
-        let (records, more) = self.find_more(person, ask, false, false, wider)?;
+        let (records, more) = self.find_more(person, ask, &[], false, false, wider)?;
         let mut entries: Vec<Entry> = records.into_iter().filter_map(|r| r.legacy()).collect();
         entries.sort_by_key(|r| (r.at_unix_ms(), r.id()));
         Ok((entries, more))
@@ -1380,21 +1380,24 @@ impl Days {
         history: bool,
         wider: Wider,
     ) -> Result<Vec<Record>> {
-        Ok(self.search_wider_more(person, ask, history, wider)?.0)
+        Ok(self.search_wider_more(person, ask, &[], history, wider)?.0)
     }
 
     /// [`Self::search_wider`], and whether there was more than it gives
-    /// ([`Self::find_more`]).
+    /// ([`Self::find_more`]); with `also`, the query's other words searched
+    /// too, into one list (#9773).
     pub fn search_wider_more(
         &mut self,
         person: &Person,
         ask: &Ask<'_>,
+        also: &[String],
         history: bool,
         wider: Wider,
     ) -> Result<(Vec<Record>, bool)> {
-        if ask
-            .query
-            .is_none_or(|query| search::query_with(query, wider.second).is_none())
+        // Nothing to search for in the query nor in any other word.
+        let words = || ask.query.into_iter().chain(also.iter().map(String::as_str));
+        if ask.query.is_none()
+            || words().all(|query| search::query_with(query, wider.second).is_none())
         {
             return Ok((Vec::new(), false));
         }
@@ -1419,8 +1422,8 @@ impl Days {
                 .unwrap_or_default()
         });
         let (records, more) =
-            self.find_more_fused(person, ask, true, history, wider, meant.as_deref())?;
-                let used: Vec<u64> = records
+            self.find_more_fused(person, ask, also, true, history, wider, meant.as_deref())?;
+        let used: Vec<u64> = records
             .iter()
             .filter(|record| record.kind == "observation")
             .map(|record| record.id)
@@ -1542,15 +1545,20 @@ impl Days {
     /// The records a search or recall gives, and whether more matched than
     /// it gives: one record past `limit`, or one that `max_bytes` left out
     /// (#3627: a voice tells a span's answer partial only when it is).
+    /// With `also` (#9773), the query and each of those other words are
+    /// keyword-searched alike, the same person, day, kinds and rules, and
+    /// merged into one keyword list: each record at the best rank any of
+    /// them gave it, a tie to the newer id ([`Self::find_more_fused`]).
     fn find_more(
         &self,
         person: &Person,
         ask: &Ask<'_>,
+        also: &[String],
         observations: bool,
         history: bool,
         wider: Wider,
     ) -> Result<(Vec<Record>, bool)> {
-        self.find_more_fused(person, ask, observations, history, wider, None)
+        self.find_more_fused(person, ask, also, observations, history, wider, None)
     }
 
     /// [`Self::find_more`]; with `meant` (#9681, a known person's meaning
@@ -1558,34 +1566,49 @@ impl Days {
     /// hits, `meant` and the lines naming the query's names
     /// ([`search::names`]) ranked together ([`search::fused`]). Each list
     /// holds only lines the keyword search could give: this person's, in
-    /// the same days, kinds and activeness.
+    /// the same days, kinds and activeness. `also`'s keyword hits merge
+    /// into the query's before that fusion (#9773).
+    #[allow(clippy::too_many_arguments)]
     fn find_more_fused(
         &self,
         person: &Person,
         ask: &Ask<'_>,
+        also: &[String],
         observations: bool,
         history: bool,
         wider: Wider,
         meant: Option<&[u64]>,
     ) -> Result<(Vec<Record>, bool)> {
-        let query = ask.query.filter(|q| !q.trim().is_empty());
-        // `alias`: the names a role in the query stands for, as more words.
-        let widened = match query {
-            Some(query) if wider.alias => {
-                let names = self.alias_names(person, query)?;
-                (!names.is_empty()).then(|| format!("{query} {}", names.join(" ")))
-            }
-            _ => None,
+        // A query's words as searched, and its expression.
+        let words = |query: Option<&str>| -> Result<(Option<String>, Option<String>)> {
+            let query = query.filter(|q| !q.trim().is_empty());
+            // `alias`: the names a role in the query stands for, as more words.
+            let widened = match query {
+                Some(query) if wider.alias => {
+                    let names = self.alias_names(person, query)?;
+                    (!names.is_empty()).then(|| format!("{query} {}", names.join(" ")))
+                }
+                _ => None,
+            };
+            let query = widened.or(query.map(str::to_owned));
+            let expression = query.as_deref().and_then(|query| {
+                if wider.stem {
+                    search::query_stemmed(query, wider.second)
+                } else {
+                    search::query_with(query, wider.second)
+                }
+            });
+            Ok((query, expression))
         };
-        let query = widened.as_deref().or(query);
-        let expression = query.and_then(|query| {
-            if wider.stem {
-                search::query_stemmed(query, wider.second)
-            } else {
-                search::query_with(query, wider.second)
-            }
-        });
-        if query.is_some() && expression.is_none() {
+        let (query, expression) = words(ask.query)?;
+        let query = query.as_deref();
+        // #9773: the other words, each the same way.
+        let others = also
+            .iter()
+            .map(|word| words(Some(word)))
+            .collect::<Result<Vec<_>>>()?;
+        let any_expression = expression.is_some() || others.iter().any(|(_, e)| e.is_some());
+        if query.is_some() && !any_expression {
             return Ok((vec![], false));
         }
         let day = ask.day.map(|d| d.to_string());
@@ -1610,10 +1633,10 @@ impl Days {
             }
         };
         let not_ids = serde_json::to_string(wider.not_ids).expect("ids are JSON");
-        let fused = meant.filter(|_| expression.is_some());
+        let fused = meant.filter(|_| any_expression);
         // #9762: with the switch, a word search reads a wider pool and
         // ranks it by match count ([`rank_match_first`]); off, as before.
-        let by_match = self.rank_match_first && expression.is_some();
+        let by_match = self.rank_match_first && any_expression;
         // Fused, more keyword hits to rank against the others.
         let keyword_limit = if by_match {
             RANK_POOL
@@ -1642,20 +1665,50 @@ impl Days {
                 )?
                 .collect::<rusqlite::Result<Vec<_>>>()?)
         };
-        let mut ids = find(&expression)?;
-        // `stem`: the prefix fallback only when the stemmed query found
-        // nothing (#9390 F2).
-        if ids.is_empty()
-            && wider.stem
-            && let Some(prefix) = query.and_then(|query| search::query_prefix(query, wider.second))
-        {
-            ids = find(&Some(prefix))?;
+        // One query's keyword hits; none for words without an expression
+        // (only an `also` word can leave the query so, #9773).
+        let keyword = |query: Option<&str>, expression: &Option<String>| -> Result<Vec<u64>> {
+            if query.is_some() && expression.is_none() {
+                return Ok(vec![]);
+            }
+            let mut ids = find(expression)?;
+            // `stem`: the prefix fallback only when the stemmed query found
+            // nothing (#9390 F2).
+            if ids.is_empty()
+                && wider.stem
+                && let Some(prefix) =
+                    query.and_then(|query| search::query_prefix(query, wider.second))
+            {
+                ids = find(&Some(prefix))?;
+            }
+            Ok(ids)
+        };
+        let mut ids = keyword(query, &expression)?;
+        if !others.is_empty() {
+            // #9773: each id at the best rank any word gave it, a tie to the
+            // newer id. ponytail: best rank, not a fusion of its own.
+            let mut best = std::collections::HashMap::new();
+            for (rank, id) in ids.into_iter().enumerate() {
+                best.insert(id, rank);
+            }
+            for (query, expression) in &others {
+                for (rank, id) in keyword(query.as_deref(), expression)?
+                    .into_iter()
+                    .enumerate()
+                {
+                    let at = best.entry(id).or_insert(rank);
+                    *at = (*at).min(rank);
+                }
+            }
+            ids = best.keys().copied().collect();
+            ids.sort_by_key(|id| (best[id], std::cmp::Reverse(*id)));
+            ids.truncate(keyword_limit);
         }
         // `day_lines` (the voice's `LAMP_MEMORY_DAY_LINES_NO_WORD`): a day
         // or span asked with words none of its lines share gives that
         // span's lines, by the no-word query of the same `person` (and the
         // same guest rule): never another person's.
-        if ids.is_empty() && wider.day_lines && expression.is_some() && day.is_some() {
+        if ids.is_empty() && wider.day_lines && any_expression && day.is_some() {
             ids = find(&None)?;
         }
         let names = search::names(query.unwrap_or_default());
@@ -1713,7 +1766,12 @@ impl Days {
                     Ok((record, day))
                 })
                 .collect::<Result<Vec<_>>>()?;
-            rank_match_first(query.unwrap_or_default(), pool)
+            // #9773: an `also` word's matches count as the query's.
+            let counted = std::iter::once(query.unwrap_or_default())
+                .chain(others.iter().filter_map(|(query, _)| query.as_deref()))
+                .collect::<Vec<_>>()
+                .join(" ");
+            rank_match_first(&counted, pool)
         } else {
             ids.truncate(limit + 1);
             ids.into_iter()
