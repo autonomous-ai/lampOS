@@ -17,11 +17,17 @@
 //! before; once it is, the phrase passes up to its closing mark and every
 //! word after it in the round is held, never said nor kept as the lamp's.
 //! The round then ends in the look: by its own call, or, with none, the
-//! second route asks the look as the call would. A round that calls other
-//! functions instead lets the hold go for the rounds after it, which answer
-//! from what those calls found (`Let me look.` before a search was a
-//! look-up). An opening that is not the lamp's words for a look is never
-//! held, and nothing changes with the switch off.
+//! second route asks the look as the call would (`ask_look`), so that look
+//! turn gets the call's head-still note and, with `LAMP_LOOK_TOLD` and
+//! `LAMP_LOOK_KEPT_WITH_ASK`, the asking line as a call with no arguments;
+//! the still is taken once the lamp has finished saying "Let me look.", as
+//! a call's is. A hold is one round's: every round starts watching afresh
+//! (a round asked again is never held for an earlier round's words), and
+//! once any round has called something the rounds after answer from what it
+//! found, never held and never ending in a look (#9612's review). A round
+//! that calls other functions after the words lets the hold go. An opening
+//! that is not the lamp's words for a look is never held, and nothing
+//! changes with the switch off.
 
 use crate::speak_up::{LookOpening, look_opening};
 

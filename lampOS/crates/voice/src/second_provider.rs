@@ -17472,6 +17472,18 @@ async fn look_told_text(
 /// `LAMP_LOOK_BEFORE_WORDS`'s journal line for a round whose answer said it
 /// would look: how many characters of the model's words after them were not
 /// said, and how the round ends. Counts only, never the words.
+/// `LAMP_LOOK_BEFORE_WORDS`'s hold for a round about to be asked (#9612's
+/// review): a fresh one, watching again from the round's first word, while
+/// the turn has the hold (`offered`) and no round before it called anything;
+/// none once one did, since the rounds after answer from what was found (a
+/// service read, a recall) and never end in a look.
+fn look_first_for_round(
+    offered: bool,
+    called_earlier: bool,
+) -> Option<crate::look_first::LookFirst> {
+    (offered && !called_earlier).then(crate::look_first::LookFirst::default)
+}
+
 fn look_first_line(request: u64, round: usize, held: usize, ends: &str) {
     eprintln!(
         "lamp-voice second: request {request} chat round {round}: its words said it would look; {held} characters after them not said before the picture; {ends} ({})",
@@ -22867,6 +22879,28 @@ async fn answer(
             if round >= MAX_ROUNDS && std::mem::replace(&mut words_round, true) {
                 break;
             }
+            // `LAMP_LOOK_BEFORE_WORDS` holds within one round only (#9612's
+            // review): every round starts watching again, so a round asked
+            // again (a skill-choice retry, the retry after a named
+            // not_for_me) is never held for the last round's "Let me
+            // look."; and once any round has called something (a service
+            // read, a recall), the rounds after it answer from what those
+            // calls found and are never held, nor end in a look.
+            if look_first.is_some() {
+                let held = look_first
+                    .as_ref()
+                    .filter(|first| first.said())
+                    .map(crate::look_first::LookFirst::held);
+                if let Some(held) = held {
+                    look_first_line(
+                        request,
+                        round,
+                        held,
+                        "the round was asked again, so the hold starts over",
+                    );
+                }
+                look_first = look_first_for_round(true, called_earlier);
+            }
             if let Some(note) = keep_claim_note.take() {
                 messages.push(Message::system(note));
             }
@@ -25279,6 +25313,7 @@ async fn answer(
             // as its call would ask it, with the line's words for the look
             // turn, so the picture comes as soon as "Let me look." is said.
             if calls.is_empty()
+                && !service_told
                 && let Some(first) = look_first.as_ref().filter(|first| first.said())
             {
                 look_first_line(

@@ -239,6 +239,120 @@ fn any_other_turn_is_as_without_the_switch() {
     }
 }
 
+/// #9612's review, P1: round 1 read the calendar (`service_read`, a linked
+/// service) with no words; round 2 said "Let me look." and answered from
+/// what was read. That answer is said whole and no look is asked: a photo
+/// never follows a service read. A recall (not a service) is the same: the
+/// rounds after any call answer from what it found, never held.
+#[test]
+fn after_a_call_the_rounds_after_it_are_never_held_nor_end_in_a_look() {
+    for name in [crate::services::READ, crate::remember::RECALL] {
+        let rounds = || {
+            vec![
+                vec![
+                    Ok(ChatEvent::ToolCalls(vec![call("c1", name, json!({}))])),
+                    Ok(ChatEvent::Done),
+                ],
+                vec![
+                    text(OPENING),
+                    text(" Your next meeting is at three."),
+                    Ok(ChatEvent::Done),
+                ],
+            ]
+        };
+        let on = spoken_turn(true, true, rounds());
+        assert_eq!(
+            on.said.concat(),
+            format!("{OPENING} Your next meeting is at three."),
+            "{name}"
+        );
+        assert_eq!(on.looked, None, "{name}: no look after a call");
+        assert_eq!(on.rounds, 2, "{name}");
+        assert_eq!(on, spoken_turn(false, true, rounds()), "{name}: as off");
+    }
+}
+
+/// #9612's review, P2: the hold is per round. A round asked again (a
+/// skill-choice retry, the retry after a named not_for_me) starts watching
+/// afresh, so its whole answer is never held for the last round's "Let me
+/// look."; and none is made once any round has called something.
+#[test]
+fn every_round_starts_watching_again_and_none_after_a_call() {
+    let mut first = look_first_for_round(true, false).unwrap();
+    assert_eq!(first.piece(OPENING.into()).as_deref(), Some(OPENING));
+    assert!(first.said(), "the round that said it would look");
+    let mut again = look_first_for_round(true, false).unwrap();
+    assert!(!again.said());
+    assert_eq!(
+        again.piece("It's a mug on the desk.".into()).as_deref(),
+        Some("It's a mug on the desk."),
+        "the round asked again is not held"
+    );
+    assert!(look_first_for_round(true, true).is_none(), "after a call");
+    assert!(look_first_for_round(false, false).is_none(), "off");
+}
+
+/// #9612's review, P3: a plain "Let me look." with no call is asked as the
+/// look call would ask it, so its look turn gets what a call's does: the
+/// head-still note after the look's question (and, with `LAMP_LOOK_TOLD`
+/// and `LAMP_LOOK_KEPT_WITH_ASK`, the asked line, as a call with no
+/// arguments). The look turn is the one the coordinator then writes.
+#[test]
+fn a_plain_let_me_look_gets_the_look_calls_head_still_note() {
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok("Hey Lamp, what does this say?".to_owned())].into()),
+        chats: Mutex::new(
+            [
+                vec![text(OPENING), text(INVENTED), Ok(ChatEvent::Done)],
+                vec![text("It says Tuesday."), Ok(ChatEvent::Done)],
+            ]
+            .into(),
+        ),
+        ..Script::default()
+    });
+    let (engine, _, _) = scripted(script.clone());
+    let mut engine = engine
+        .announcing(false)
+        .looking_before_words(true)
+        .looking_by_call()
+        .looking(Arc::new(|| Ok(vec![0xFF, 0xD8, 0xFF])));
+    let went = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(async {
+            engine.submit(start(1));
+            engine.submit(audio(1, 1));
+            engine.submit(end(1));
+            let spoken = asked_of(&mut engine).await;
+            engine.submit(ProviderInput::Written {
+                search: false,
+                request: 2,
+                session: 1,
+                privacy_generation: 1,
+                text: crate::speak_up::LOOK_FULL_NOTE.into(),
+                look: true,
+                quoted: false,
+            });
+            asked_of(&mut engine).await;
+            spoken
+        });
+    assert_eq!(went.said, [OPENING]);
+    assert_eq!(went.looked, Some(None));
+    let asked = script.asked.lock().unwrap();
+    assert_eq!(
+        asked[1].last(),
+        Some(&Message::user_seeing(
+            format!(
+                "{}{}",
+                crate::speak_up::LOOK_FULL_NOTE,
+                super::super::HEAD_STILL_NOTE
+            ),
+            &[0xFF, 0xD8, 0xFF]
+        ))
+    );
+}
+
 /// A round's scripted events, again (`net::Result` is not `Clone`).
 trait CloneEvents {
     fn clone_events(&self) -> Vec<net::Result<ChatEvent>>;

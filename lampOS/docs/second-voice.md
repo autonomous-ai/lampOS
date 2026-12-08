@@ -8260,17 +8260,29 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   thread or the next round's messages. The round then ends in the look:
   by its `take_a_look` call, or, with no call, the worker asks the look as
   the call would (`ask_look`, with the line's words for the look turn) and
-  the turn ends with no further round. A round that calls other functions
-  instead (a look-up after "Let me look.") lets the hold go for the rounds
-  after it, which answer from what they found; what it held stays unsaid.
+  the turn ends with no further round; that look turn gets the call's
+  head-still note (and, with `LAMP_LOOK_TOLD` and `LAMP_LOOK_KEPT_WITH_ASK`,
+  the asking line as a call with no arguments), and its still is taken
+  once the lamp has finished saying "Let me look.", as a call's is. A hold
+  is one round's (`look_first_for_round`, #9612's review): every round
+  starts watching afresh, so a round asked again (a skill-choice retry,
+  the retry after a named not_for_me) is never held for an earlier round's
+  words; once any round has called something (a linked service's read, a
+  recall), the rounds after answer from what was found, are never held and
+  never end in a look, and the coordinator drops a look asked in a turn
+  that read a linked service ("its turn called a linked service"), as it
+  drops one by its words. A round that calls other functions after the
+  words (a look-up after "Let me look.") lets the hold go; what it held
+  stays unsaid.
   An opening that is not the lamp's words for a look ("Sure, let me
   look.", "Let me look that up."), a turn the lamp wrote itself (the
   look's own, with its picture) or a lamp with no look by call: nothing
   changes. The journal says, counts only, `request N chat round R: its
   words said it would look; C characters after them not said before the
   picture; HOW (LAMP_LOOK_BEFORE_WORDS)`, HOW being "its take_a_look call
-  looks", "no call: the look is asked as its call would ask it" or "it
-  called N other function(s), so the hold is let go for the rounds after".
+  looks", "no call: the look is asked as its call would ask it", "it
+  called N other function(s), so the hold is let go for the rounds after"
+  or "the round was asked again, so the hold starts over".
   Off: every turn byte for byte as before.
 - **A skill's look step, with `LAMP_SECOND_SKILL_LOOK=on`** (off unless
   set; #941 on this route). A call the skills answer (`skills/`, in either
