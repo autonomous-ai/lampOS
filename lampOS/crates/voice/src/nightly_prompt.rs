@@ -42,7 +42,7 @@ const PATTERNS_RULE: &str = " A pattern is something the person does again and a
 
 const SETTLE_RULE: &str = " \"similar\" holds the person's older items whose words match this day's records. Give each fact and profile line a \"settle\": \"add\" (nothing similar says it), \"update\" (it replaces the item whose id is in \"supersedes\"), \"retire\" (the item in \"supersedes\" is no longer true and nothing replaces it; the claim says so, citing the record) or \"skip\" (an item already says it). When unsure, \"add\".";
 
-const KEEP_DETAILS_RULE: &str = " Every fact and profile line keeps the specifics the person said, verbatim: times, days, dates, amounts, numbers, names and places (\"porridge at seven sharp\", not \"porridge in the morning\"). One that updates or corrects an older item (its id in \"supersedes\") keeps every old detail the new words do not change: \"porridge at seven, then heart pills straight after\", not \"porridge, then heart pills\".";
+const KEEP_DETAILS_RULE: &str = " Every fact and profile line keeps the specifics the person said, verbatim: times, days, dates, amounts, numbers, names and places (\"porridge at seven sharp\", not \"porridge in the morning\"). One that updates or corrects an older item (its id in \"supersedes\") keeps every old detail the new words do not change: \"porridge at 7, with Theo at the allotment\", not \"porridge with Theo\". The health, medicine and money rule above still applies.";
 
 const FEELINGS_RULE: &str = " A feeling is one the person said they had, in their words' sense, never your guess at a mood.";
 
@@ -240,6 +240,24 @@ mod tests {
     }
 
     #[test]
+    fn keep_details_examples_name_no_health_or_money_detail() {
+        let examples: String = KEEP_DETAILS_RULE
+            .split('"')
+            .skip(1)
+            .step_by(2)
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase();
+        assert!(examples.contains("porridge at 7, with theo at the allotment"));
+        for word in [
+            "health", "medic", "pill", "doctor", "hospital", "clinic", "money", "bank", "pay",
+            "rent", "price", "cost", "debt", "loan", "salary", "$",
+        ] {
+            assert!(!examples.contains(word), "{word} in {examples}");
+        }
+    }
+
+    #[test]
     fn keep_details_adds_its_rule_only_when_on() {
         for switches in ALL {
             let on = system(Switches {
@@ -251,6 +269,10 @@ mod tests {
             assert!(on.contains("times, days, dates, amounts, numbers, names and places"));
             assert!(on.contains("keeps every old detail the new words do not change"));
             assert!(on.is_ascii());
+            // The base exclusion stays, and the rule's own examples name
+            // no health, medicine or money detail (RL P2 on #9915).
+            assert!(on.contains("Leave out health, medicine, money"));
+            assert!(on.contains("The health, medicine and money rule above still applies."));
         }
     }
 
