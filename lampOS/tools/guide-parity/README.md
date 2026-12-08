@@ -21,7 +21,8 @@ slow rows). Its light is put back afterwards.
   published onto a lamp's bus. So this compares what a program does with what it senses, not the
   lamp's own senses.
 - `compare.py` is the match rule: the same actions in order, poses within 3 degrees, the same fixed
-  words, gaps within max(0.5 s, 20 %), the same exit, joints and light at the end (read once no joint has
+  words, gaps within max(0.5 s, 20 %), a move's step within 20 ms or 2 % (TEST.md, "What may differ in
+  time"), the same exit, joints and light at the end (read once no joint has
   moved for 2 s, or after 30 s).
 - `programs.py` lists the 28 rows: Part 3's lessons, Part 1's CLI pages (not `lm find lamp-1a2b` nor the
   `lm mirror` that opens a browser) and Part 4's programs.
