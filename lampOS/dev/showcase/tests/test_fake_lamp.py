@@ -23,17 +23,16 @@ def tick_with_clock(monkeypatch, *, quiet=False, stall=0.0, emit_cost=0.025, lev
         waits.append(seconds)
         assert len(waits) <= 200, "tick spun without advancing time"
         clock.now += seconds
-        return clock.now >= 8.0
 
     def emit(topic, payload, **kwargs):
         cost = level_cost if topic == "ears/level" and level_cost is not None else emit_cost
         clock.now += cost + (stall if not emitted else 0.0)
         emitted.append((clock.now, topic))
 
-    monkeypatch.setattr(fake_lamp, "time", SimpleNamespace(monotonic=lambda: clock.now))
+    monkeypatch.setattr(fake_lamp, "time", SimpleNamespace(monotonic=lambda: clock.now, sleep=wait))
     lamp = object.__new__(fake_lamp.FakeLamp)
     lamp._tick_timings = deque(maxlen=512)
-    lamp._stop = SimpleNamespace(wait=wait)
+    lamp._stop = SimpleNamespace(is_set=lambda: clock.now >= 8.0)
     lamp._keep_all = lambda: ticks.append(clock.now)
     lamp.emit = emit
     lamp.kept = {topic: {} for topic in (
@@ -62,8 +61,8 @@ def test_tick_discards_overdue_deadlines_after_a_stall(monkeypatch):
     # The first send ends at 2.125 s: resume immediately, then allow a full
     # period instead of bursting through the twenty elapsed deadlines.
     assert ticks[1:3] == pytest.approx([2.125, 2.225])
-    assert waits[1] == 0
-    assert waits[2] == pytest.approx(0.025)  # expression, level and overdue classes used 75 ms
+    assert all(wait > 0 for wait in waits)  # an overdue deadline does not sleep
+    assert waits[1] == pytest.approx(0.025)  # expression, level and overdue classes used 75 ms
 
 
 def test_quiet_senses_still_advance_tick_deadlines(monkeypatch):
@@ -120,3 +119,21 @@ def test_scheduler_diagnostics_keep_only_recent_bounded_stage_costs(monkeypatch,
     lamp._tick_timings.append((19.0, stage, 0.15))
     report = lamp.send_diagnostics()["scheduler"][stage]
     assert report == {"count": 1, "max_s": 0.15, "total_s": 0.15}
+
+
+@pytest.mark.parametrize("already_stopped", [False, True])
+def test_stopping_the_tick_never_emits_after_its_wait(monkeypatch, already_stopped):
+    stopped = SimpleNamespace(value=already_stopped)
+    waits = []
+
+    def sleep(seconds):
+        assert 0 < seconds <= 0.1
+        waits.append(seconds)
+        stopped.value = True
+
+    monkeypatch.setattr(fake_lamp, "time", SimpleNamespace(monotonic=lambda: 0.0, sleep=sleep))
+    lamp = object.__new__(fake_lamp.FakeLamp)
+    lamp._stop = SimpleNamespace(is_set=lambda: stopped.value)
+    # No other fields are set: returning without snapshot or emit is required.
+    lamp._tick()
+    assert waits == ([] if already_stopped else [0.1])

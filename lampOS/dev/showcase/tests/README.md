@@ -17,5 +17,9 @@ work (including its lock), and preceding expression/light/air sends. These
 measurements locate delays in the fake source; they do not establish child
 callback delivery or fix scheduling. A controlled 150 ms wait overrun every
 third tick reproduces insufficient fresh level samples even after classification
-cadence is repaired. Hosted scheduling attribution remains unverified until the
-stage report is captured there. Product gates and test deadlines stay unchanged.
+cadence is repaired. The hosted Mac trace places 3.96–4.30 seconds of an eight-second window in wait
+overshoot, with snapshot and state-send work at most 0.2 ms per tick. The fake
+now sleeps to the same monotonic deadline and checks shutdown before and after
+the wait (at most 100 ms requested). It does not replay missed samples. Hosted
+qualification of this wait change is pending; product gates and test deadlines
+stay unchanged.
