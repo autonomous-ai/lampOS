@@ -13,6 +13,7 @@ base=/lamp; [ -d "$base" ] && [ -w "$base" ] || { base=/home/lamp/run; mkdir -p 
 PRIV="$(mktemp -d "$base/h.XXXXXX")"; chmod 700 "$PRIV"
 ln -s "$KEYS_HOME/.config" "$PRIV/.config"
 export HOME="$PRIV"
+unset XDG_CONFIG_HOME # lamp-sim would look for the keys there, where the no-key rule below does not
 # The zone the launcher gave (-e TZ), where the lamp's parts read it; none or an odd name: UTC.
 zone=/usr/share/zoneinfo/Etc/UTC
 [[ "${TZ:-}" =~ ^[A-Za-z0-9_+/-]+$ ]] && [ -f "/usr/share/zoneinfo/$TZ" ] && zone="/usr/share/zoneinfo/$TZ"

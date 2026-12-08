@@ -4537,7 +4537,8 @@ runs its script itself: no agent, no Harness, no prompt
   `LAMP_TASKS_RUN_KEY_FILE` not empty, or a `LAMPOS_VOICE_*` or
   `LAMP_RELAY_KEY` variable). The script runs as the container's one user and
   reaches what that user does there: the lamp's folder and its sockets, a
-  mounted memory folder, the network. It keeps its token, clean environment,
+  mounted memory folder, the network (every script has it there, with or
+  without the `net` grant). It keeps its token, clean environment,
   memory, CPU time and niceness caps, 30 s and output cap; there is no
   process cap and no PID namespace, so a child that leaves its process group
   outlives the run. Agent tasks (`do.task`) and a make's tried run are not

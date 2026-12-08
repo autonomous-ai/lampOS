@@ -1013,7 +1013,8 @@ fn a_run_step_with_no_fence_runs_its_script_unless_a_key_is_there() {
     assert!(!out.exists());
 }
 
-/// Nothing the product ships sets the virtual lamp's two switches.
+/// Nothing the product ships sets the virtual lamp's switches, says it is a
+/// container, or asks for `same-user`.
 #[test]
 fn no_product_file_takes_a_run_steps_fence_off() {
     fn walk(dir: &Path, seen: &mut usize) {
@@ -1023,7 +1024,12 @@ fn no_product_file_takes_a_run_steps_fence_off() {
                 walk(&path, seen);
             } else if let Ok(text) = std::fs::read_to_string(&path) {
                 *seen += 1;
-                for name in [FENCE_SWITCH, crate::skill_task::SKILL_CALLER] {
+                for name in [
+                    FENCE_SWITCH,
+                    crate::skill_task::SKILL_CALLER,
+                    CONTAINER_ENV,
+                    "same-user",
+                ] {
                     assert!(!text.contains(name), "{} names {name}", path.display());
                 }
             }
@@ -1035,4 +1041,34 @@ fn no_product_file_takes_a_run_steps_fence_off() {
         &mut seen,
     );
     assert!(seen > 10);
+}
+
+/// A product lamp with [`crate::skill_task::SKILL_CALLER`] set, in no
+/// container, still takes lamp-skills' unit alone.
+#[test]
+fn same_user_is_taken_for_a_caller_only_in_a_container() {
+    use crate::skill_task::{CALLER_UNIT, skill_caller};
+    let own = rustix::process::geteuid().as_raw();
+    let caller = |uid: u32, unit: Option<&str>| lamp_ipc::caller::Caller {
+        pid: 1,
+        uid,
+        unit: unit.map(str::to_owned),
+    };
+    let other_part = caller(own, Some("lamp-cloud.service"));
+    let desk = caller(own, None);
+    for (switch, container) in [
+        (Some("same-user"), None),
+        (Some("same-user"), Some("0")),
+        (None, Some("1")),
+        (Some("on"), Some("1")),
+    ] {
+        let may = skill_caller(switch, container);
+        assert!(!may(Some(&other_part)), "{switch:?} {container:?}");
+        assert!(!may(Some(&desk)), "{switch:?} {container:?}");
+        assert!(may(Some(&caller(own, Some(CALLER_UNIT)))));
+    }
+    let may = skill_caller(Some("same-user"), Some("1"));
+    assert!(may(Some(&desk)) && may(Some(&other_part)));
+    assert!(!may(Some(&caller(own.wrapping_add(1), None))));
+    assert!(!may(None));
 }
