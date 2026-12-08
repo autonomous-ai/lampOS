@@ -12,3 +12,5 @@ RUN pip install --no-cache-dir --break-system-packages /src/python
 # ros2 in `docker exec` and `docker run` shells alike finds the lamp's service type.
 RUN echo '. /opt/ros/jazzy/setup.bash; . /opt/lamp_ros/setup.bash' >> /etc/bash.bashrc \
     && sed -i 's|^source "/opt/ros/$ROS_DISTRO/setup.bash".*|&\nsource /opt/lamp_ros/setup.bash|' /ros_entrypoint.sh
+# And in login shells (`docker exec lamp-ros bash -lc ...`, as scripts do).
+RUN printf '. /opt/ros/jazzy/setup.sh\n. /opt/lamp_ros/setup.sh\n' > /etc/profile.d/lamp-ros.sh
