@@ -20,6 +20,19 @@ dụng và không tạo liên kết unit. Quyền camera, riêng tư và giới 
 
 Xem [vòng đời kit](developer-kit-product_vi.md) và [danh mục tiếng Anh](../switches.md).
 
+## Hai người nói trong cửa sổ 20 s (#9784, `LAMP_WINDOW_TWO_SPEAKING`)
+
+Tắt trừ khi đặt đúng `on`; không có trong unit nào; chỉ có tác dụng cùng
+`LAMP_SIMPLE_CALL=on`. Khi bật, một câu chỉ được cho qua vì bắt đầu trong
+20 s sau lời cuối của đèn (không phải lời gọi, chạm đầu, lượt do máy mở, lượt
+của chính đèn, hay câu trong 15 s sau lời gọi) bị giữ lại khi camera thấy hai
+khuôn mặt trở lên đang nói trong câu đó và lời cuối của đèn không hỏi gì. Một
+người (một mặt đang nói hoặc không có mặt nào) thì cửa sổ giữ nguyên. Nhật ký
+ghi một dòng, chỉ đếm, không có chữ: `its answer is held back: two people
+speaking in the window, the lamp asked nothing (LAMP_WINDOW_TWO_SPEAKING)`.
+Câu bị giữ được báo trên `voice/remarked` để Expression liếc nhẹ một lần (chỉ
+khi Expression bật `LAMP_REMARK_GLANCE=on`); đèn không nói gì. Tắt: như cũ.
+
 ## Lời gọi theo âm và theo chữ (#9697, `LAMP_NAME_WORDS`)
 
 Tắt trừ khi đặt đúng `on`; không có trong unit nào; chỉ có tác dụng cùng

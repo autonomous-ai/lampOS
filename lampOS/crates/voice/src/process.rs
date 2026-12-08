@@ -3516,6 +3516,8 @@ fn second_route_worker_environment(
         crate::second_provider::name_rule::BARS_ENVIRONMENT,
         crate::name_bright::QUIET_ENVIRONMENT,
         crate::second_provider::name_words::ENVIRONMENT,
+        // A window line two people speak in is held (#9784).
+        crate::second_provider::WINDOW_TWO_SPEAKING_ENVIRONMENT,
         // The lamp's own news gets the conversation's 20 s (the same day).
         crate::second_provider::ONE_REPLY_WINDOW_ENVIRONMENT,
         // Short replies carry in a conversation (#8772).
@@ -4083,6 +4085,7 @@ mod tests {
             crate::second_provider::name_rule::BARS_ENVIRONMENT,
             crate::name_bright::QUIET_ENVIRONMENT,
             crate::second_provider::name_words::ENVIRONMENT,
+            crate::second_provider::WINDOW_TWO_SPEAKING_ENVIRONMENT,
             crate::second_provider::ONE_REPLY_WINDOW_ENVIRONMENT,
             crate::second_provider::SHORT_REPLIES_CARRY_ENVIRONMENT,
             crate::second_provider::NAME_NOT_ANOTHERS_ENVIRONMENT,
@@ -5572,6 +5575,7 @@ mod tests {
                     || name == crate::second_provider::name_rule::BARS_ENVIRONMENT
                     || name == crate::name_bright::QUIET_ENVIRONMENT
                     || name == crate::second_provider::name_words::ENVIRONMENT
+                    || name == crate::second_provider::WINDOW_TWO_SPEAKING_ENVIRONMENT
                     || name == crate::second_provider::ONE_REPLY_WINDOW_ENVIRONMENT
                     || name == crate::second_provider::SHORT_REPLIES_CARRY_ENVIRONMENT
                     || name == crate::second_provider::NAME_NOT_ANOTHERS_ENVIRONMENT
@@ -6119,6 +6123,7 @@ mod tests {
                     "LAMP_WEATHER_BACKUP=on",
                     "LAMP_WEATHER_DOH=on",
                     "LAMP_WINDOW_FROM_START=on",
+                    "LAMP_WINDOW_TWO_SPEAKING=on",
                 ],
             ),
             (

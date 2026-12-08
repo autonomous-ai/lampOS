@@ -1171,6 +1171,23 @@ pub fn simple_call_on() -> bool {
 }
 
 /// `on` exactly, off unless set; only with [`SIMPLE_CALL_ENVIRONMENT`] on
+/// (#9784). A line the one rule lets out only as begun within 20 s of the
+/// lamp's last words (not a call, a tap, a computer's turn, the lamp's own
+/// turn or the call's 15 s carry) is held when two or more faces were seen
+/// speaking in it and the lamp's last words asked nothing. One person, or
+/// none seen, keeps the window as it is (the product owner on #9140).
+pub const WINDOW_TWO_SPEAKING_ENVIRONMENT: &str = "LAMP_WINDOW_TWO_SPEAKING";
+
+/// Why a line is held with [`WINDOW_TWO_SPEAKING_ENVIRONMENT`] on.
+pub(crate) const WINDOW_TWO_SPEAKING_HELD: &str =
+    "two people speaking in the window, the lamp asked nothing (LAMP_WINDOW_TWO_SPEAKING)";
+
+/// Whether [`WINDOW_TWO_SPEAKING_ENVIRONMENT`] is on in this process.
+pub(crate) fn window_two_speaking_on() -> bool {
+    std::env::var(WINDOW_TWO_SPEAKING_ENVIRONMENT).is_ok_and(|value| value == "on")
+}
+
+/// `on` exactly, off unless set; only with [`SIMPLE_CALL_ENVIRONMENT`] on
 /// (the first builder, 1 Dec 2026: "Hey Lamp", a pause of about 2 s, then a
 /// question, was answered 7 times in 10 on lamp-dbda at build 16977, and in
 /// 2 of the 3 misses lamp-name had heard the call). A call lamp-name heard

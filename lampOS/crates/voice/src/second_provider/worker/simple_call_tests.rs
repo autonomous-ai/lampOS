@@ -2126,3 +2126,144 @@ fn simple_call_a_segment_read_nearly_the_call_opens_one_only_from_the_seventh_ba
         );
     }
 }
+
+/// The eyes seeing `count` faces side by side, each turned to the lamp and
+/// its mouth read speaking in five looks through the line.
+fn faces_speaking(heeding: &mut Heeding, count: usize) {
+    use lamp_msgs::{Face, Faces, Speaking};
+    let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
+    let now = Instant::now();
+    for look in 0..5u64 {
+        let faces = Faces {
+            faces: (0..count)
+                .map(|at| {
+                    let x = 0.1 + 0.3 * at as f32;
+                    Face {
+                        pitch: Some(0.05),
+                        looking: Some(true),
+                        id: format!("f{}", at + 1),
+                        xmin: x,
+                        ymin: 0.3,
+                        xmax: x + 0.1,
+                        ymax: 0.45,
+                        confidence: 1.0,
+                        yaw: Some(0.1),
+                        facing: Some(true),
+                        speaking: Some(Speaking {
+                            state: Yes,
+                            score: 0.0,
+                            from: None,
+                        }),
+                        follows: None,
+                    }
+                })
+                .collect(),
+        };
+        eyes.look(
+            now + Duration::from_millis(200 + look * 400),
+            Some((("b", look + 1), &faces)),
+        );
+    }
+    heeding.seeing_speaking_faces(eyes, None);
+}
+
+/// `LAMP_WINDOW_TWO_SPEAKING` (#9784): a line begun 5 s after the lamp's
+/// last words, `count` faces seen speaking it, the lamp's last words asking
+/// something or not, with the switch or without it.
+fn in_the_window(switch: bool, count: usize, lamp_asked: bool) -> (Option<&'static str>, bool) {
+    let mut heeding = heeding(true, Some(5));
+    if switch {
+        heeding.holding_window_lines_two_speak();
+    }
+    faces_speaking(&mut heeding, count);
+    let signs = Signs {
+        lamp_asked,
+        ..signs(None, crate::room_told::Room::Unknown, vec![])
+    };
+    let verdict = judged(
+        &mut heeding,
+        9,
+        monotonic_us(),
+        "Did you see the match?",
+        signs,
+    );
+    (verdict, heeding.remarked(9))
+}
+
+/// With the switch, a window line two people are seen speaking, the lamp
+/// having asked nothing, is held, journaled as held back for it, and told
+/// for Expression's glance.
+#[test]
+fn window_two_speaking_holds_a_window_line_two_people_speak() {
+    let _one = crate::provider_worker::tests::one_thread();
+    assert_eq!(
+        in_the_window(true, 2, false),
+        (Some(crate::second_provider::WINDOW_TWO_SPEAKING_HELD), true)
+    );
+    assert_eq!(
+        format!(
+            "lamp-voice second: request 9: its answer is held back: {}",
+            crate::second_provider::WINDOW_TWO_SPEAKING_HELD
+        ),
+        "lamp-voice second: request 9: its answer is held back: two people speaking in the window, the lamp asked nothing (LAMP_WINDOW_TWO_SPEAKING)"
+    );
+}
+
+/// One person, or the lamp's question, keeps the window (the product
+/// owner on #9140: "one person, window unchanged"); without the switch,
+/// two people speaking are answered as before.
+#[test]
+fn window_two_speaking_keeps_one_person_a_question_and_the_switch_off() {
+    let _one = crate::provider_worker::tests::one_thread();
+    assert_eq!(in_the_window(true, 1, false), (None, false), "on, one face");
+    assert_eq!(in_the_window(true, 0, false), (None, false), "on, no face");
+    assert_eq!(
+        in_the_window(true, 2, true),
+        (None, false),
+        "on, the lamp asked"
+    );
+    assert_eq!(in_the_window(false, 2, false), (None, false), "off");
+}
+
+/// With the switch, a call that two people are seen speaking is answered,
+/// and so is a line in the call's 15 s carry, inside the window too.
+#[test]
+fn window_two_speaking_keeps_a_call_and_its_carry() {
+    let _one = crate::provider_worker::tests::one_thread();
+    let mut heeding = heeding(true, Some(5));
+    heeding.holding_window_lines_two_speak();
+    faces_speaking(&mut heeding, 2);
+    let now = monotonic_us();
+    assert_eq!(
+        judged(
+            &mut heeding,
+            9,
+            now,
+            "Hey Lamp, did you see it?",
+            call_at(now)
+        ),
+        None,
+        "the call"
+    );
+    let mut heeding = self::heeding(true, Some(5));
+    heeding.holding_window_lines_two_speak();
+    let none = || signs(None, crate::room_told::Room::Unknown, vec![]);
+    let now = monotonic_us();
+    assert_eq!(
+        judged(
+            &mut heeding,
+            9,
+            now - 3 * S,
+            "Hey Lamp, the weather",
+            call_at(now - 3 * S)
+        ),
+        None
+    );
+    faces_speaking(&mut heeding, 2);
+    assert_eq!(
+        judged(&mut heeding, 10, now, "in Hanoi tomorrow?", none()),
+        None,
+        "the call's carry"
+    );
+    assert!(!heeding.remarked(10));
+}

@@ -6089,6 +6089,18 @@ pub fn serve(
                     .is_ok_and(|rule| rule.simple_lets_out(request, said, heard))
             }));
         }
+        // A window line two people are seen speaking, with nothing asked,
+        // is held (`LAMP_WINDOW_TWO_SPEAKING=on`, only with
+        // `LAMP_SIMPLE_CALL`, #9784).
+        if crate::second_provider::window_two_speaking_on() {
+            eprintln!(
+                "lamp-voice second: a line let out only by the 20 s window is held when two or more faces are seen speaking in it and the lamp's last words asked nothing, with a glance on voice/remarked; one face or none keeps the window; only with LAMP_SIMPLE_CALL ({})",
+                crate::second_provider::WINDOW_TWO_SPEAKING_ENVIRONMENT
+            );
+            if let Ok(mut heeding) = heeding.lock() {
+                heeding.holding_window_lines_two_speak();
+            }
+        }
         // A call heard that no line took: the line after it is its question
         // (`LAMP_HEARD_CALL_TAKES_NEXT_LINE=on`, only with `LAMP_SIMPLE_CALL`).
         if std::env::var(crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT)
@@ -7170,7 +7182,11 @@ pub fn serve(
         match crate::bus_out::TurnOut::on(root) {
             Ok(out) => {
                 let out = Mutex::new(out);
-                let remarks = crate::remark_about_it::on()
+                // A window line held for two people speaking glances too
+                // (`LAMP_WINDOW_TWO_SPEAKING`, #9784).
+                let glances = crate::remark_about_it::on()
+                    || crate::second_provider::window_two_speaking_on();
+                let remarks = glances
                     .then(|| crate::bus_out::RemarkOut::on(root))
                     .and_then(|made| {
                         made.map_err(|error| {
@@ -9586,6 +9602,9 @@ pub(crate) struct Heeding {
     /// line the one rule judges with a hearing at its start is one journal
     /// line of counts ([`crate::second_provider::name_words`]).
     name_words_shadow: bool,
+    /// `LAMP_WINDOW_TWO_SPEAKING=on` ([`Self::holding_window_lines_two_speak`]),
+    /// only with `simple_call`.
+    window_two_speaking: bool,
     /// In a test, lamp-name's near hearing at the next line's start, there
     /// being no bus to read `name/near` from.
     #[cfg(test)]
@@ -11136,6 +11155,7 @@ impl Heeding {
             simple_call: false,
             heard_call_takes_next: false,
             name_words_shadow: false,
+            window_two_speaking: false,
             name_rule: None,
             quiet: None,
             quiet_heard: Vec::new(),
@@ -11631,6 +11651,15 @@ impl Heeding {
     /// starts only from a call a line was let out by.
     pub(crate) fn taking_the_line_after_a_heard_call(&mut self) {
         self.heard_call_takes_next = true;
+    }
+
+    /// `LAMP_WINDOW_TWO_SPEAKING=on` (#9784), with
+    /// [`Self::taking_simple_calls`]: a line let out only by the 20 s window
+    /// is held when two or more faces were seen speaking in it and the
+    /// lamp's last words asked nothing, with Expression's small glance
+    /// (`voice/remarked`), as a held remark gets.
+    pub(crate) fn holding_window_lines_two_speak(&mut self) {
+        self.window_two_speaking = true;
     }
 
     /// `LAMP_NAME_WORDS_SHADOW=on`, with [`Self::taking_simple_calls`]: for
@@ -15415,6 +15444,23 @@ impl Heeding {
                     seen.began_us.saturating_sub(call_us) / 1_000
                 );
                 own = crate::attention::Verdict::Play(SIMPLE_HEARD_CALL);
+            }
+            // `LAMP_WINDOW_TWO_SPEAKING` (#9784): a line let out by the 20 s
+            // window alone, not the call's carry, that two or more faces
+            // were seen speaking, with nothing asked by the lamp, is held:
+            // talk between people. One face or none keeps the window. Its
+            // journal line is the held line's own ("its answer is held
+            // back: ..."), and Expression is told for its glance.
+            if self.window_two_speaking
+                && own == crate::attention::Verdict::Play(SIMPLE_GOING_ON)
+                && !Self::after_the_call(self.called_at, seen.began_us)
+                && seen.speakers.len() >= 2
+                && !seen.lamp_asked
+            {
+                own = crate::attention::Verdict::Hold(
+                    crate::second_provider::WINDOW_TWO_SPEAKING_HELD,
+                );
+                self.remarked = Some(request);
             }
             // `LAMP_NAME_WORDS_SHADOW` (#9697): the hearing at the line's
             // start beside what its words began with, as counts in the
