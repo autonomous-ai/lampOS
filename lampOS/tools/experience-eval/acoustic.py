@@ -3,6 +3,12 @@
 from dataclasses import dataclass
 from math import gcd
 
+if __name__ == "__main__":
+    import os
+
+    for variable in ("OPENBLAS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+        os.environ[variable] = "2"
+
 import numpy as np
 from scipy import fft, signal
 from scipy.sparse.linalg import LinearOperator, cg
@@ -60,7 +66,7 @@ def _align(mic, ref):
     return best
 
 
-def measure(mic_pcm, mic_rate, ask_pcm, ask_rate, answer_window, *, attributed):
+def measure(mic_pcm, mic_rate, ask_pcm, ask_rate, answer_window, *, attributed, input_only=False):
     """Use an isolated played ask and an independently attributed answer window.
 
     answer_window is (start, stop) in mic samples; it must include room propagation
@@ -162,6 +168,23 @@ def measure(mic_pcm, mic_rate, ask_pcm, ask_rate, answer_window, *, attributed):
     leakage = np.linalg.norm(residual[clean]) / max(denominator, 1e-10)
     if leakage > 0.35:
         return miss("ask_cancellation_poor")
+    if input_only:
+        # Independently confirm the end of the played question in the recording.
+        # Check the final 250 ms of the trimmed reference against its fitted path.
+        tail = min(2000, len(ref))
+        direct = offset + int(leading[0])
+        window = slice(direct + len(ref) - tail, ask_end)
+        tail_mic = mic[window]
+        tail_error = residual[window]
+        if ask_end + 800 > len(mic) or len(tail_mic) != tail:
+            return miss("question_at_window_edge")
+        if np.linalg.norm(tail_mic) < 4 * floor * np.sqrt(tail):
+            return miss("weak_question_tail")
+        for observed, error in ((tail_mic, tail_error), (tail_mic[-320:], tail_error[-320:])):
+            level = np.linalg.norm(observed)
+            if level < 3 * floor * np.sqrt(len(observed)) or np.linalg.norm(error) > 0.5 * level:
+                return miss("unverified_question_tail")
+        return Measurement("input_measured", mic_rate, round(ask_end * mic_rate / 8000))
     # Require a sustained rise above the measured room floor and the local
     # residual echo budget, then locate the start at a lower threshold.
     energy = _rms5(residual)
@@ -251,3 +274,92 @@ def measure(mic_pcm, mic_rate, ask_pcm, ask_rate, answer_window, *, attributed):
         round(ask_end * mic_rate / 8000),
         round(onset * 40 * mic_rate / 8000),
     )
+
+
+def input_report(score, kit, report):
+    """Measure one recorded input edge independently of later room gaps."""
+    from scipy.io import wavfile
+
+    if report["segment"] != "s0" or report["room_export_present"] is not True:
+        raise ValueError("expected an s0 room ledger")
+    plays, _ = score.ledger(kit, "s0")
+    folder = kit / "s0"
+    groups = score.bus_by_play(folder, plays)
+    by_play = {p["n"]: (i, p, group) for i, (p, group) in enumerate(zip(plays, groups, strict=True))}
+    rows = []
+    candidates = []
+    for original in report["replies"]:
+        row = {k: original[k] for k in ("play", "request", "verdict_seq")}
+        if any(v is not None and type(v) is not int for v in row.values()):
+            raise ValueError("invalid numeric identity")
+        rows.append(row)
+        row["reason"] = "ineligible"
+        if original["reason"] not in ("measured", "capture_gap") or not original["session"]:
+            continue
+        if original["warnings"] or original["marks_us"]["endpoint"] is None:
+            continue
+        i, play, group = by_play[row["play"]]
+        if play["cohort"] != "question" or not play["whole"] or not play["clear"] or play["person_detected"]:
+            continue
+        why, anchor = score.attribution(group)
+        if why:
+            continue
+        (header, verdict), = group["voice/turn"]
+        if not (header["boot"] == original["boot"] and header["seq"] == row["verdict_seq"]
+                and verdict["request"] == row["request"] and
+                group["voice/playout"][0][1]["session_id"] == original["session"]):
+            raise ValueError("joined file and local verdict disagree")
+        start = play["start"] - 650_000
+        end = play["end"] + 650_000
+        if i + 1 < len(plays):
+            end = min(end, plays[i + 1]["start"] - 650_000)
+        candidates.append(((start, end), row, original, play, anchor[0]))
+
+    candidates.sort(key=lambda c: c[0])
+    windows = score.audio_windows(folder / "audio1/mic1_audio.jsonl",
+                                  (c[0] for c in candidates), wall=True)
+    for (_, row, original, play, stamp), (why, origin, pcm) in zip(candidates, windows, strict=True):
+        if why:
+            row["reason"] = why
+            continue
+        source = kit / "clips" / (play["id"] + ".wav")
+        if not source.is_file():
+            row["reason"] = "missing_reference"
+            continue
+        rate, ref = wavfile.read(source)
+        # Fit only to samples before the earliest independently attributed reply.
+        lo = min(len(pcm) - 1, max(0, round((stamp - 300_000 - origin) * 16000 / 1e6)))
+        edge = measure(pcm, 16000, ref, rate, (lo, len(pcm)), attributed=True, input_only=True)
+        row["reason"] = edge.reason
+        if edge.ask_end is None:
+            continue
+        last = origin + round(edge.ask_end * 1_000_000 / 16000)
+        prior = original["marks_us"]["last_input"]
+        if prior is not None and abs(prior - last) > 1000:
+            row["reason"] = "disagrees_with_room_edge"
+            continue
+        row["last_input_us"] = last
+        row["input_to_decision_us"] = original["marks_us"]["endpoint"] - last
+        if prior is not None:
+            row["difference_from_full_mark_us"] = last - prior
+    return {"segment": "s0", "rows": rows}
+
+
+if __name__ == "__main__":
+    import hashlib
+    import json
+    import sys
+    from pathlib import Path
+
+    scorer, kit, joined = map(Path, sys.argv[1:])
+    pins = {
+        "score.py": "96838866cf348f09f0049c5e79b2db42adda4cffc9b039a0cc72e19417a4dad0",
+        "kr3_room.py": "69b98e73e983ba844e709a0145a38c18ae5d0da7c266d157083d4dd28d68b015",
+        "acoustic.py": "cd00f3c4111aed891ceb9e31bdc6d7511d82327b5c707c58ffe81ecbb42ac1f8",
+    }
+    if any(hashlib.sha256((scorer / name).read_bytes()).hexdigest() != pin for name, pin in pins.items()):
+        raise SystemExit("expected original scorer 5657c4f81 and helpers")
+    sys.path.insert(0, str(scorer.resolve()))
+    import score
+
+    print(json.dumps(input_report(score, kit, json.loads(joined.read_text())), separators=(",", ":")))

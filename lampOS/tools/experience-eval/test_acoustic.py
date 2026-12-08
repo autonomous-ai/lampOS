@@ -68,6 +68,27 @@ def delayed_lamp_fixture():
 
 
 class CaptureTests(unittest.TestCase):
+    def test_independent_input_edge_requires_the_end_of_the_recorded_reference(self):
+        rng = np.random.default_rng(9658)
+        ask = rng.integers(-4000, 4000, RATE, dtype=np.int16)
+        pcm = rng.integers(-8, 8, 3 * RATE, dtype=np.int16)
+        pcm[RATE : 2 * RATE] += ask
+
+        def input_edge(samples):
+            return measure(samples, RATE, ask, RATE, (len(samples)-1, len(samples)),
+                           attributed=True, input_only=True)
+
+        result = input_edge(pcm)
+        self.assertEqual(result.reason, "input_measured")
+        self.assertLessEqual(abs(result.ask_end - 2 * RATE), RATE // 200)
+        self.assertIsNone(result.answer_start)
+        self.assertIsNone(result.latency_ms)
+        for length in (RATE // 25, RATE // 4):
+            missing = pcm.copy()
+            missing[2 * RATE - length:2 * RATE] = 0
+            self.assertIsNone(input_edge(missing).ask_end)
+        self.assertIsNone(input_edge(pcm[:2 * RATE + RATE // 20]).ask_end)
+
     def test_delayed_lamp_speech_is_not_a_new_answer(self):
         # 2d6d8bf58 returned ask_end=50452 and answer_start=85040 (2161.75 ms).
         reference, echo_only, new_sound = delayed_lamp_fixture()
