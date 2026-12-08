@@ -4,6 +4,8 @@
 [reference](../reference/topics.md) under `/lamp/`. Nothing of ROS runs on the lamp. It is tested
 on ROS 2 Jazzy. Turn on **Connect SDK** in the app first, as for the rest of the kit.
 
+**No ROS 2 on this computer, or on a Mac?** Use [Docker](#with-docker): it needs nothing else.
+
 | In ROS 2 | Type | What it is |
 |---|---|---|
 | `/lamp/<topic>` | `std_msgs/String`, the message as JSON | what the lamp says there |
@@ -66,11 +68,17 @@ Give the lamp's address (`lm find lamp-1a2b` on your computer says it): a contai
 (from a script, `docker exec lamp-ros bash -lc 'ros2 topic list'`). `--network
 host --ipc host` lets ROS nodes on the same Linux computer use
 the lamp too; with Docker Desktop (Mac, Windows) run your nodes inside the container.
+No lamp? On Linux, run `lm sim` on your computer and give `--lamp 127.0.0.1:8765` (the address it
+prints).
 
 ## Try it
 
 `ros2 topic list | grep ^/lamp/` shows them. `ros2 service list` also shows the node's own
 parameter services (`/lamp_bridge/…`) beside the lamp's.
+
+A name is a topic or a service, not both: `body/mood` is a service, `body/limits` a topic (read it
+with `ros2 topic echo`). `ros2 service call` on a topic's name just waits for a service that never
+comes: Ctrl-C, and look in `ros2 service list`.
 
 ```sh
 ros2 topic list

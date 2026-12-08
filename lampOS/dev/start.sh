@@ -37,13 +37,17 @@ main() {
             ;;
     esac
     if ! command -v uv >/dev/null 2>&1; then
+        # The installer gets the terminal's own PATH: with the line above it warns of a "shadowed" uv
+        # that is only its own folder spelled another way.
         echo "installing uv (https://docs.astral.sh/uv/)..."
         if command -v curl >/dev/null 2>&1; then
-            curl -LsSf https://astral.sh/uv/install.sh | sh
+            curl -LsSf https://astral.sh/uv/install.sh | PATH="$given_path" sh
         else
-            wget -qO- https://astral.sh/uv/install.sh | sh
+            wget -qO- https://astral.sh/uv/install.sh | PATH="$given_path" sh
         fi
     fi
+    # Where the installer put it, when that is not ~/.local/bin (XDG_BIN_HOME, XDG_DATA_HOME).
+    command -v uv >/dev/null 2>&1 || PATH="${XDG_BIN_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/../bin}:$PATH"
     echo "installing the lamp kit..."
     if [ -n "$checkout" ]; then
         echo "kit $checkout from this checkout"
@@ -60,7 +64,7 @@ main() {
     lamp=$(sed -n 's/^ *export LAMP=//p' "$out/hello")
     if [ "$status" = 3 ]; then # lm's "can't connect": the install itself worked, so no error line
         printf 'the kit is installed, and no lamp answered.\n'
-        printf '  No lamp? Run lm sim in a second terminal, then paste its export LAMP line here.\n'
+        printf '  No lamp? Run lm sim in a second terminal, then paste its export LAMP line here too.\n'
         printf '  Have one? Turn on Connect SDK in its app, then: lm doctor %s\n' "${1:-lamp-xxxx}"
     else
         cat "$out/errors" >&2

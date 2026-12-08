@@ -33,8 +33,9 @@ curl -LsSf https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lam
 kit; these pages also describe newer work not published yet (`lm ros2`, `lm say`). See
 [Versions](lampOS/dev/CHANGELOG.md).
 
-Or from a clone, which installs the clone's kit, not the last release (these pages' `lampOS/…`
-paths start in the folder `git clone` made):
+Or from a clone, which installs the clone's kit, not the last release. Use these lines: they fetch
+about 40 MB, a plain `git clone` about 760 MB. (These pages' `lampOS/…` paths start in the folder
+`git clone` made.)
 
 ```sh
 git clone --depth 1 --filter=blob:none --sparse -b lamp-voice https://github.com/autonomous-ai/lampOS

@@ -30,6 +30,10 @@ Run `python model.py` and make a noise. On `lm sim`, make it from a second termi
 lm pub ears/level '{"level_db": -20, "floor_db": -60}' --latest
 ```
 
+The lamp keeps that value (`ears/level` is a *latest* topic, on a real lamp too): a program you start
+afterwards gets it at once, and nods before anything new happens. Send a quiet one to clear it:
+`lm pub ears/level '{"level_db": -60, "floor_db": -60}' --latest`.
+
 ## Packages in a deployed program
 
 `lm deploy` runs your program **on the lamp**, with Python's standard library and `lamp` only. What
@@ -79,5 +83,8 @@ with lamp.listen("ears/level") as messages:
         was_loud = loud
 ```
 
-Then `lm deploy loud`, and `lm logs loud -f` shows its lines. (`lm stop loud` ends it.) A bigger model
-does not fit this way: keep it on your computer.
+Then `lm deploy loud`, and `lm logs loud -f` shows its lines. (`lm stop loud` ends it.) 
+**What fits:** whatever you can save as JSON (or pure Python) and compute with the standard library,
+within the deploy's 5 MiB: a linear or logistic model, a small decision tree, a lookup table. The lamp
+has no numpy, ONNX or torch for your program, so a neural network stays on your computer, which drives
+the lamp over the network as `model.py` does.
