@@ -171,7 +171,13 @@ META_LINE = re.compile(r"^\W*(the user|the person|user)\b|\bI should (now )?(set
                        r"|^\W*I should\b|\bno tools? (are |is )?(needed|required)\b"
                        r"|^\W*(looking at|based on|according to|from) (the|our|this) (conversation|history|context|system)"
                        r"|\b(earlier )?in (the|this|our) conversation\b|^\W*I need to (keep|stay|be|follow|stick|remember|answer)\b"
-                       r"|\b(set_timer|memory_search|get_time|tool call)\b", re.IGNORECASE)
+                       r"|\b(set_timer|memory_search|get_time|tool call)\b"
+                       # The person in the third person, as reasoning about them: "So they're confirming they want
+                       # the timer." (spoken once before a vi reply; the lamp speaks TO the person, never of them).
+                       r"|^\W*((so|okay|ok|alright|well|now),?\s+)?(they|he|she)('re|'s| are| is| just| seem to be)\s+"
+                       r"(confirming|asking|saying|agreeing|requesting|replying|answering|accepting|declining)\b(?!\s+(you|your)\b)"
+                       r"|\b(they|he|she) (want|wants) (the|a|me to|to set|to start)\s+(timer|reminder|alarm|set|start|call)",
+                       re.IGNORECASE)
 
 
 def claims_timer(clause: str) -> bool:

@@ -197,6 +197,16 @@ class LoopTest(unittest.IsolatedAsyncioTestCase):
         await self.run_with([{"say": 'The user said "ok" - they are confirming. I should set the timer and confirm.',
                               "calls": [{"name": "set_timer", "arguments": {"seconds": 600}}]}, "Done."], body)
 
+    async def test_third_person_reasoning_before_a_vietnamese_reply_is_not_spoken(self):
+        async def body(ws, srv):
+            await ws.send_str(json.dumps({"type": "input.text", "text": "ok"}))
+            out, _ = await collect(ws)
+            texts = " ".join(m["text"] for m in out if m["type"] == "reply.text")
+            self.assertNotIn("confirming", texts)
+            self.assertIn("Xong rồi.", texts)
+        await self.run_with([{"say": "So they're confirming they want the timer.",
+                              "calls": [{"name": "set_timer", "arguments": {"seconds": 600}}]}, "Xong rồi."], body)
+
     async def test_an_offer_is_not_a_claim(self):
         async def body(ws, srv):
             await ws.send_str(json.dumps({"type": "input.text", "text": "noodles take ten minutes"}))
@@ -832,6 +842,12 @@ class IdentityTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(META_LINE.search("I need a minute."))
         self.assertFalse(META_LINE.search("Okay, Rachel it is. What do you need?"))
         self.assertFalse(META_LINE.search("You should try the soup."))
+        for t in ("So they're confirming they want the timer.", "They are asking for a ten minute timer.",
+                  "Okay, he's agreeing to it.", "She wants me to set a reminder."):
+            self.assertTrue(META_LINE.search(t), t)
+        for t in ("They're coming at ten.", "So they're closed on Mondays.", "She's asking you to call her back.",
+                  "Your sister is saying hi."):
+            self.assertFalse(META_LINE.search(t), t)
 
     def test_rules_read_back_are_not_spoken(self):
         from voice_service.session import reads_rules, rule_grams
