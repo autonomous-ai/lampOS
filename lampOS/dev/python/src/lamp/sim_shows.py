@@ -7,6 +7,7 @@ from __future__ import annotations
 import contextlib
 import queue
 import threading
+import time
 from typing import Any, TextIO
 
 from .client import _MOVE_WAY
@@ -70,7 +71,7 @@ def show(bridge: FakeBridge, out: TextIO) -> None:
         with contextlib.suppress(queue.Full):
             waiting.put_nowait(line)
 
-    drawn = [_light(bridge.kept["light/drawn"] if "light/drawn" in bridge.kept else bridge.kept["light/state"])]
+    drawn = [_light(bridge.kept.get("light/drawn") or bridge.kept.get("light/state") or {})]
     emit = bridge.emit
     sent: dict[str, str] = {}  # each move's words, by its name, for when it begins
 
@@ -97,7 +98,9 @@ def show(bridge: FakeBridge, out: TextIO) -> None:
         if service["name"] == "voice/say":
             service["handler"] = _saying(service["handler"], say)
         elif service["name"] == "body/mood":
-            service["handler"] = _noting(service["handler"], sent)
+            service["handler"] = _feeling(_noting(service["handler"], sent), say)
+        elif service["name"] == "body/gaze":
+            service["handler"] = _gazing(service["handler"], bridge, say)
 
 
 def _noting(answer: Any, sent: dict[str, str]) -> Any:
@@ -110,6 +113,47 @@ def _noting(answer: Any, sent: dict[str, str]) -> Any:
         return answer(request)
 
     return noted
+
+
+MOODS = {"listening": "listens: head up and tilted", "thinking": "thinks: looks away and up",
+         "speaking": "speaks: back to the person", "reading": "reads: head down", "resting": "rests"}
+
+
+def _feeling(answer: Any, say: Any) -> Any:
+    last = ["resting", 0.0]  # a mood is said over and over: a line when it changes or comes back
+
+    def felt(request: Any) -> Any:
+        answered = answer(request)  # a mood the body cannot read is refused, and not written
+        mood = request.get("mood") if isinstance(request, dict) else None
+        if mood in MOODS:
+            now = time.monotonic()
+            if mood != last[0] or (now - last[1] > 1.5 and mood != "resting"):
+                say(MOODS[mood])
+            last[:] = mood, now
+        return answered
+
+    return felt
+
+
+def _gazing(answer: Any, bridge: FakeBridge, say: Any) -> Any:
+    last = [""]
+
+    def gazed(request: Any) -> Any:
+        answered = answer(request)
+        body, face = getattr(bridge, "body", None), request.get("face")
+        if body is not None:
+            if face is None:
+                line = "lets the face go"
+            elif body.mood_now(time.monotonic()) in ("listening", "speaking") and not body.folded:
+                line = "looks at the face"
+            else:
+                line = "does not look: it follows a face only while listening or speaking"
+            if line != last[0]:
+                say(line)
+                last[0] = line
+        return answered
+
+    return gazed
 
 
 def _saying(answer: Any, say: Any) -> Any:

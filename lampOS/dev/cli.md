@@ -355,7 +355,11 @@ sim: light red, level 2
 sim: does not play "moonwalk": not a gesture this body has
 ```
 
-`body/joint_states` follows a gesture or a move while it plays. A lamp answers `body/mood` and
+`body/joint_states` follows a gesture or a move while it plays, and (kit 0.1.69) a mood for
+1.5 s after it is said: `listening` lifts and tilts the head, `thinking` looks away and up,
+`reading` looks down. As on a lamp, it follows a face (`body/gaze`) only while `listening` or
+`speaking`, so say the mood first and keep saying it. `camera/jpeg` is a still test picture twice
+a second: the simulated lamp has no camera. A lamp answers `body/mood` and
 `body/gaze` with `{"sent": true}` whatever they hold, and its body then drops what it cannot
 read; the simulated lamp refuses such a request and says why (kit 0.1.62).
 
@@ -369,8 +373,9 @@ lm sim stop
 ```
 
 The first prints the same `export LAMP=` line and returns; the lamp stays up after the terminal
-or SSH session ends. One runs at a time: a second `--background` says where it is. `lm sim stop`
-ends it and the programs deployed on it.
+or SSH session ends. One runs in the background at a time: a second `--background` says where it
+is. `lm sim stop` ends it and the programs deployed on it. With none in the background it ends one
+running in a terminal (kit 0.1.69); with several, `lm sim stop --port N` says which.
 
 ## `mcp` · Your lamp as tools for an agent (0.1.58)
 

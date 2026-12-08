@@ -1,18 +1,20 @@
 """``lm sim --background`` and ``lm sim stop``: the simulated lamp in a session of its own, so it
-outlives the terminal (or SSH session) that started it.
+outlives the terminal (or SSH session) that started it; and a note of each one running in a
+terminal, so ``lm sim stop`` ends those too.
 
-One at a time per user. The running one holds a lock on a file it was given, so "running" means
+One in the background per user. A running one holds a lock on a file it was given, so "running" means
 that process and no other: a pid left over from before a restart is never signalled."""
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import signal
 import subprocess
 import sys
 import time
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 
 try:
@@ -73,7 +75,7 @@ def start(options: Sequence[str]) -> tuple[dict, bool]:
             child = subprocess.Popen(
                 [sys.executable, "-m", "lamp", "--json", "sim", *options],
                 stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
-                env={**os.environ, "PYTHONUNBUFFERED": "1"},
+                env={**os.environ, "PYTHONUNBUFFERED": "1", "LAMP_SIM_BACKGROUND": "1"},
                 start_new_session=True,  # no hang-up from the terminal reaches it
                 pass_fds=(held,),  # it keeps the lock for as long as it lives
             )
@@ -95,15 +97,86 @@ def start(options: Sequence[str]) -> tuple[dict, bool]:
         os.close(held)
 
 
-def stop() -> str | None:
-    """Ends the background lamp, and gives its address; None when none is running."""
+@contextlib.contextmanager
+def foreground(lamp: str) -> Iterator[None]:
+    """Notes a simulated lamp running in this terminal, for as long as it does: a file of its own,
+    locked by this process. Nothing is noted where it cannot be, and the lamp runs all the same."""
+    note, held = folder() / "foreground" / f"{os.getpid()}.json", None
+    if fcntl is not None:
+        with contextlib.suppress(OSError):
+            note.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            held = os.open(note, os.O_RDWR | os.O_CREAT, 0o600)
+            fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            os.write(held, json.dumps({"lamp": lamp, "pid": os.getpid()}).encode())
+    try:
+        yield
+    finally:
+        if held is not None:
+            note.unlink(missing_ok=True)
+            os.close(held)
+
+
+def _running(note: Path) -> bool:
+    """Whether the process that wrote it still holds it."""
+    try:
+        held = os.open(note, os.O_RDWR)
+    except OSError:
+        return False
+    try:
+        fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return True
+    finally:
+        os.close(held)
+    return False
+
+
+def _in_terminals() -> list[tuple[Path, dict]]:
+    found = []
+    for note in sorted((folder() / "foreground").glob("*.json")):
+        if not _running(note):
+            note.unlink(missing_ok=True)  # left by one that was killed
+            continue
+        with contextlib.suppress(OSError, ValueError):
+            said = json.loads(note.read_text())
+            if isinstance(said.get("pid"), int) and isinstance(said.get("lamp"), str):
+                found.append((note, said))
+    return found
+
+
+def stop(port: int | None = None) -> str | None:
+    """Ends the background lamp, else the one running in a terminal, and gives its address; None
+    when none is running. ``port`` names which, when there are several."""
     held = _lock()
     if held is not None:
         os.close(held)
+    else:
+        said = _said()
+        if said is None or not isinstance(said.get("pid"), int):
+            raise SimFailed(f"a background lm sim runs, but {folder() / 'sim.json'} does not say which process")
+        if port is None or said.get("lamp", "").endswith(f":{port}"):
+            return _stop_background(said)
+    running = [(note, said) for note, said in _in_terminals()
+               if port is None or said["lamp"].endswith(f":{port}")]
+    if not running:
         return None
-    said = _said()
-    if said is None or not isinstance(said.get("pid"), int):
-        raise SimFailed(f"a background lm sim runs, but {folder() / 'sim.json'} does not say which process")
+    if len(running) > 1:
+        where = ", ".join(said["lamp"] for _, said in running)
+        raise SimFailed(f"{len(running)} simulated lamps run in terminals ({where}): lm sim stop --port N ends one")
+    note, said = running[0]
+    for end in (signal.SIGTERM, signal.SIGKILL):
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(said["pid"], end)  # it alone: its group is the terminal's job
+        until = time.monotonic() + STOP_SECONDS
+        while time.monotonic() < until:
+            if not _running(note):
+                note.unlink(missing_ok=True)
+                return said["lamp"]
+            time.sleep(0.05)
+    raise SimFailed(f"process {said['pid']} did not end")
+
+
+def _stop_background(said: dict) -> str:
     for end in (signal.SIGTERM, signal.SIGKILL):
         try:
             os.killpg(said["pid"], end)  # its own session: its programs go with it

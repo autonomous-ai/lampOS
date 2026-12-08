@@ -205,7 +205,7 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
     forward.add_argument("to", nargs="?", default=None, metavar="lamp", help="your lamp's name or address (default: --lamp, or LAMP)")
     forward.add_argument("--port", type=int, default=0, help="its port here (default: a free one)")
     sim = command("sim", _sim, "no lamp yet: the simulated lamp on this computer, until Ctrl-C; export LAMP as it says")
-    sim.add_argument("what", nargs="?", choices=["stop"], help="stop: end the one --background started")
+    sim.add_argument("what", nargs="?", choices=["stop"], help="stop: end the one --background started, else the one in a terminal (--port says which)")
     sim.add_argument("--port", type=int, default=None,
                      help=f"its port (default: {client.DEFAULT_PORT}, or a free one if that is taken; 0: a free one)")
     sim.add_argument("--background", action="store_true",
@@ -954,7 +954,7 @@ def _sim(args: argparse.Namespace) -> int:
     it before any lamp; the owner, 3 Dec: "lm fake sounds weird")."""
     if args.what == "stop" or args.background:
         return _sim_background(args)
-    from . import sim_services, sim_shows, testing  # websockets' server: only here
+    from . import sim_background, sim_camera, sim_services, sim_shows, testing  # websockets' server: only here
 
     # It may run for days: nothing kept. A fixed port, so LAMP stays true from one start to the next.
     port = client.DEFAULT_PORT if args.port is None else args.port
@@ -980,6 +980,7 @@ def _sim(args: argparse.Namespace) -> int:
     sim_services.SimServices(bridge)  # last: every other service in the reference
     if not args.fast:
         testing.presence_said(bridge)  # fresh every second, as a lamp's is
+        sim_camera.show(bridge)
     # A lamp's ears, there from the start: a program listening for claps hears the first one
     # published (lm pub ears/sudden); on a topic the publish made, it was gone before the listener.
     bridge.add_topic("ears/sudden", "lamp_msgs/SuddenSound", kind="event")
@@ -1005,8 +1006,11 @@ def _sim(args: argparse.Namespace) -> int:
             if taken:
                 print(_port_taken(bridge.port), file=sys.stderr, flush=True)
         sim_shows.show(bridge, sys.stderr)  # after the lines above: they stay first
-        while True:  # in slices: Ctrl-C's SIGINT may come to any of the simulated lamp's threads (macOS), and
-            time.sleep(0.25)  # Python acts on it only when the main thread runs; an hour's sleep didn't end
+        # Noted for lm sim stop; the background one is held by its own lock, so not noted twice.
+        note = contextlib.nullcontext() if os.environ.get("LAMP_SIM_BACKGROUND") else sim_background.foreground(at)
+        with note:
+            while True:  # in slices: Ctrl-C's SIGINT may come to any of the simulated lamp's threads (macOS),
+                time.sleep(0.25)  # and Python acts on it only when the main thread runs
     except KeyboardInterrupt:  # how it ends
         return OK
     finally:
@@ -1018,11 +1022,11 @@ def _sim_background(args: argparse.Namespace) -> int:
 
     try:
         if args.what == "stop":
-            ended = sim_background.stop()
+            ended = sim_background.stop(args.port)
             if args.json:
                 _print_json({"stopped": ended})
             else:
-                print(f"stopped the simulated lamp at {ended}" if ended else "no background lm sim is running")
+                print(f"stopped the simulated lamp at {ended}" if ended else "no lm sim is running")
             return OK
         options = [] if args.port is None else ["--port", str(args.port)]
         options += ["--fast"] * args.fast + ["--drop"] * args.drop

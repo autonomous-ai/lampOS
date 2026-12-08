@@ -743,6 +743,13 @@ GESTURE_MOTION = {
     "stretching": ((0, 300, 340, 0, -110), 0.5),
 }
 _RADIANS_A_COUNT = 2 * math.pi / 4096
+# Where a mood holds the standing joints off (radians, joint_states' order), as crates/body's poses
+# go: listening head up and tilted, thinking a look away and up, reading head down. A mood goes
+# stale 1.5 s after it was last said (MOOD_STALE); a face is let go 6 s after it was last seen, and
+# followed only while listening or speaking (gaze.rs).
+_MOOD_POSE = {"listening": (0.0, 0.0, 0.0, 0.14, -0.12), "thinking": (0.15, 0.0, 0.0, 0.0, -0.15),
+              "reading": (0.0, 0.0, 0.0, 0.0, 0.2)}
+_MOOD_SECONDS, _FACE_SECONDS = 1.5, 6.0
 _MOVE_TO_STATE = (4, 3, 0, 1, 2)  # a move frame's joints, by their place in joint_states
 
 
@@ -836,6 +843,10 @@ class FakeBody:
         # What the body is playing: (began, stand's seconds, a gesture's name or a move, seconds)
         self._motion: tuple[float, float, Any, float] | None = None
         self._was: list[float] | None = None  # the joints at the last state said
+        self._mood_now: tuple[str, float] = ("resting", 0.0)  # the mood, and until when
+        self._face: tuple[float, float, float] = (0.0, 0.0, 0.0)  # yaw and pitch toward it, until when
+        self._eased = [0.0] * 5
+        bridge.body = self  # body/gaze (sim_services) looks through it
         self.drop, self.why, self.reason, self.silent, self.after = drop, why, reason, silent, after
         self.fields: dict[str, Any] | None = None  # a drop's message past name and state, exactly, when set
         self.stale = stale  # an earlier send of the same name is told of first: its over
@@ -862,7 +873,9 @@ class FakeBody:
         folded = [standing[0], 0.0, 0.0, standing[3], standing[4]]  # shoulder and elbow at their middles
         motion = self._motion
         if motion is None:
-            return (folded if self.folded else standing), False
+            if self.folded:
+                return folded, False
+            return self._attending(standing, now)
         began, stand, what, seconds = motion
         t = now - began
         if t < stand:  # standing up first: the arm unfolds
@@ -883,6 +896,33 @@ class FakeBody:
             wave = math.sin(2 * math.pi * swings * min(t, seconds) / seconds)
             offsets = [counts * _RADIANS_A_COUNT * wave for counts in most]
         return [s + o for s, o in zip(standing, offsets)], True
+
+    def mood_now(self, now: float) -> str:
+        mood, until = self._mood_now
+        return mood if now < until else "resting"
+
+    def looks(self, face: dict[str, Any] | None) -> bool:
+        """A face seen (body/gaze), or none: whether the lamp turns to it, as it does only while it
+        listens or speaks."""
+        now = time.monotonic()
+        if face is None or self.mood_now(now) not in ("listening", "speaking") or self.folded:
+            if face is None:
+                self._face = (0.0, 0.0, 0.0)
+            return False
+        yaw, pitch = (max(-1.0, min(1.0, float(face[axis]))) for axis in ("x", "y"))
+        self._face = (0.25 * yaw, 0.15 * pitch, now + _FACE_SECONDS)
+        return True
+
+    def _attending(self, standing: list[float], now: float) -> tuple[list[float], bool]:
+        """Standing, off by its mood and the face it follows, eased there a step at a time."""
+        wanted = list(_MOOD_POSE.get(self.mood_now(now), (0.0,) * 5))
+        yaw, pitch, until = self._face
+        if now < until:
+            wanted[0] += yaw
+            wanted[4] += pitch
+        moving = any(abs(want - have) > 0.002 for want, have in zip(wanted, self._eased))
+        self._eased = [have + (want - have) * 0.35 if moving else want for want, have in zip(wanted, self._eased)]
+        return [s + o for s, o in zip(standing, self._eased)], moving
 
     def _joint_state(self, now: float) -> dict[str, Any]:
         """body/joint_states now: names, positions, velocities, efforts and what each joint was
@@ -935,6 +975,8 @@ class FakeBody:
         wrong = _mood_wrong(request)
         if wrong:
             raise ValueError(f"{_IGNORED}{wrong}")
+        if "mood" in request:
+            self._mood_now = (request["mood"], time.monotonic() + _MOOD_SECONDS)
         move = request.get("move")
         name = request.get("gesture") or (move.get("name") if isinstance(move, dict) else None)
         # The body's gestures: body/limits' names (#9484), else the product's six. A Mac 3 run (3 Dec):

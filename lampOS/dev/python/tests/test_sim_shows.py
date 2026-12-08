@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import base64
 import io
 import time
 
 import pytest
 
 import lamp
-from lamp import sim_services, sim_shows, testing
+from lamp import sim_camera, sim_services, sim_shows, testing
 
 
 @pytest.fixture
@@ -88,3 +89,49 @@ def test_what_a_lamp_would_ignore_is_refused(sim, service, request_):
 ])
 def test_what_a_lamp_reads_is_taken(sim, service, request_):
     assert sim[1].call(service, request_) == {"sent": True}
+
+
+def test_a_mood_moves_the_joints_and_a_face_only_while_listening(sim_in_time):
+    bridge, conn, body = sim_in_time
+    out = io.StringIO()
+    sim_shows.show(bridge, out)
+    face = {"face": {"x": 1.0, "y": 0.0, "size": 0.2, "turned": 0.0}}
+
+    def joints_after(seconds: float) -> list[float]:
+        time.sleep(seconds)
+        return conn.latest("body/joint_states")["position"]
+
+    standing = joints_after(0.3)
+    conn.call("body/gaze", face)
+    assert joints_after(0.5)[0] == standing[0]  # resting: a lamp doesn't look
+    conn.call("body/mood", {"mood": "listening", "level": 3})
+    conn.call("body/gaze", face)
+    looking = joints_after(0.8)
+    assert looking[0] - standing[0] > 0.2 and looking[3] - standing[3] > 0.1
+    assert lines(out, 3) == [
+        "sim: does not look: it follows a face only while listening or speaking",
+        "sim: listens: head up and tilted",
+        "sim: looks at the face",
+    ]
+    conn.call("body/gaze", {"face": None})
+    assert abs(joints_after(2.5)[3] - standing[3]) < 0.01  # the mood stale, the head back
+
+
+@pytest.fixture
+def sim_in_time():
+    bridge = testing.lamp_bridge(port=0)
+    body = testing.FakeBody(bridge)
+    sim_services.SimServices(bridge)
+    try:
+        with lamp.Lamp(f"ws://127.0.0.1:{bridge.port}") as conn:
+            yield bridge, conn, body
+    finally:
+        bridge.close()
+
+
+def test_the_camera_is_a_test_picture(sim):
+    bridge, conn = sim
+    bridge.add_topic("camera/jpeg", "foxglove.CompressedImage", kind="event")
+    sim_camera.show(bridge)
+    frame = next(iter(conn.listen("camera/jpeg", timeout=5)))
+    assert frame["format"] == "jpeg" and base64.b64decode(frame["data"])[:3] == b"\xff\xd8\xff"
