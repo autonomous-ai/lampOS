@@ -2634,6 +2634,14 @@ current nightly items, never from an exchange. Learned from 2am-backend's
   session's known person only, with this switch passed to the route's
   worker by `process.rs` as the chapters switch is, and tell the text as
   background, never read out or listed.
+- **`about_me`** `{"person"}` (#9774, read by the voice's
+  `LAMP_MEMORY_ABOUT_ME_TOLD`): `{"ok":true,"summary":{…}|null,"entries":
+  [{"id","at_unix_ms","text"}]}`: `summary`'s answer and up to 6
+  (`summaries::ABOUT_ME_LINES`) of the person's own active kept things and
+  observations of category `preference` or `profile`, newest first, no
+  app's fact. One request for an ask about the asker themself. A known
+  person's own scope only: the room, a rules scope and an unknown speaker
+  are `bad_person`.
 - **Privacy:** a known person's own scope only: the room, a rules scope and
   an unknown speaker are `bad_person` on all three ops. Any row going that
   a summary rests on by a forget takes it (`days::erase`): a forget of an

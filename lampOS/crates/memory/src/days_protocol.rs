@@ -340,6 +340,12 @@ enum Extra {
         #[serde(default)]
         person: Who,
     },
+    /// #9774: a known person's own summary and newest profile lines
+    /// (`Days::about_me`).
+    AboutMe {
+        #[serde(default)]
+        person: Who,
+    },
     /// A forget a known person asked that may reach nothing kept (the
     /// voice's `forget {about}`): their exchanges of today said before it
     /// are not read by the night (`Days::forget_mark`, El's option 2 on
@@ -1405,6 +1411,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             proposal,
         } => store.summary_apply(&one(person)?, &job, &proposal)?,
         Extra::Summary { person } => json!({"ok":true,"summary":store.summary(&one(person)?)?}),
+        Extra::AboutMe { person } => store.about_me(&one(person)?)?,
         Extra::ForgetMark { person } => {
             store.forget_mark(&one(person)?)?;
             json!({"ok":true})
@@ -1692,6 +1699,7 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
             "summary_prepare",
             "summary_apply",
             "summary",
+            "about_me",
             "forget_mark",
             "role_set",
             "role_end",
