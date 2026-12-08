@@ -386,6 +386,18 @@ lamp. It needs kit 0.1.58 or later (`lm --version`). In Claude Code:
 claude mcp add lamp -- lm mcp --lamp lamp-1a2b.local
 ```
 
+Claude Desktop (`claude_desktop_config.json`), Cursor (`.cursor/mcp.json`) and other clients take the
+same as JSON. Give `lm`'s whole path (`command -v lm` says it): an app does not see your terminal's
+PATH. Add `"--allow-actions"` to `args` for what the table below says it adds.
+
+```json
+{
+  "mcpServers": {
+    "lamp": { "command": "/home/you/.local/bin/lm", "args": ["mcp", "--lamp", "lamp-1a2b.local"] }
+  }
+}
+```
+
 With no flag the agent can only look: `lamp_topics`, `lamp_describe`, `lamp_read`,
 `actions_tools`, `apps_list`, `skills_list`, `skills_tools` and `skills_check`. Two flags give it
 more:

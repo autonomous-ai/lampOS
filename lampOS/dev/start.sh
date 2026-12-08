@@ -36,6 +36,12 @@ main() {
             fi
             ;;
     esac
+    # XDG_DATA_HOME makes uv's programs' folder "$XDG_DATA_HOME/../bin": name that same folder plainly,
+    # so uv's own hints about PATH read plainly too.
+    if [ -z "${XDG_BIN_HOME:-}" ] && [ -n "${XDG_DATA_HOME:-}" ] && mkdir -p "$XDG_DATA_HOME" 2>/dev/null; then
+        XDG_BIN_HOME=$(cd "$XDG_DATA_HOME/.." && pwd)/bin
+        export XDG_BIN_HOME
+    fi
     if ! command -v uv >/dev/null 2>&1; then
         # The installer gets the terminal's own PATH: with the line above it warns of a "shadowed" uv
         # that is only its own folder spelled another way.
@@ -65,7 +71,11 @@ main() {
     lamp=$(sed -n 's/^ *export LAMP=//p' "$out/hello")
     if [ "$status" = 3 ]; then # lm's "can't connect": the install itself worked, so no error line
         printf 'the kit is installed, and no lamp answered.\n'
-        printf '  No lamp? Run lm sim in a second terminal, then paste its export LAMP line here too.\n'
+        if "$bin/lm" sim --help 2>/dev/null | grep -q -- --background; then
+            printf '  No lamp? Paste the line below, run lm sim --background, then paste the export LAMP line it prints.\n'
+        else # an older kit: lm sim stays in its own terminal
+            printf '  No lamp? Run lm sim in a second terminal, then paste its export LAMP line here too.\n'
+        fi
         printf '  Have one? Turn on Connect SDK in its app, then: lm doctor %s\n' "${1:-lamp-xxxx}"
     else
         cat "$out/errors" >&2

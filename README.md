@@ -17,8 +17,13 @@ and make it move, light up, talk and think.
 > **No lamp?** Three steps:
 > 1. Run the one command below as written. It installs the kit, says no lamp answered, and ends with
 >    a line to paste: paste it.
-> 2. In a second terminal, run `lm sim`.
+> 2. In a second terminal, run `export PATH="$HOME/.local/bin:$PATH"; lm sim`.
 > 3. Paste the `export LAMP=…` line it prints into the first terminal.
+>
+> To watch it, run `lm mirror` in the first terminal: its page opens in your browser. Is `lm sim` on
+> another computer you reach over `ssh`? From yours, run
+> `ssh -L 8765:127.0.0.1:8765 you@that-computer` (the port `lm sim` printed, both times) and open
+> <http://127.0.0.1:8765/>.
 >
 > Parts 1 and 3 work on it (not Part 3's step 7); Part 2 needs a lamp.
 
@@ -56,8 +61,9 @@ For Python (Parts 3 and 4), also run this, and `python` has `import lamp`:
 . "$(uv tool dir)/lampos-kit/bin/activate"
 ```
 
-**Every new terminal** starts without these (`lm` or `uv`: "command not found"). Run, with your lamp's
-name, or `lm sim`'s address:
+**Every new terminal** starts without these (`lm` or `uv`: "command not found"), the one for `lm sim`
+and a script's or `ssh computer 'command'`'s shell too. Run, with your lamp's name, or `lm sim`'s
+address:
 
 ```sh
 export PATH="$HOME/.local/bin:$PATH" LAMP=lamp-1a2b.local
@@ -102,7 +108,7 @@ Its tools are named after the services: `voice_say`, `body_mood`, `body_gaze`, `
 In the terminal the same one is `lm call body/mood` (there is no `lm body_mood`).
 `--allow-actions` lets it move, speak, light and deploy; without it, it can only look. It works on
 `lm sim` too, and needs kit 0.1.58 or later.
-[What else it can do](lampOS/dev/cli.md#mcp--your-lamp-as-tools-for-an-agent-0158).
+[Claude Desktop, Cursor and the rest of what it can do](lampOS/dev/cli.md#mcp--your-lamp-as-tools-for-an-agent-0158).
 
 <details>
 <summary>Fake the senses on <code>lm sim</code></summary>

@@ -76,6 +76,19 @@ prints).
 `ros2 topic list | grep ^/lamp/` shows them. `ros2 service list` also shows the node's own
 parameter services (`/lamp_bridge/…`) beside the lamp's.
 
+`body/mood` plays `nod`, `headshake`, `greeting`, `laugh`, `shy` and `stretching`; another name
+answers `ok: false`.
+
+How often a real lamp says them (`ros2 topic hz` measures; the [reference](../reference/topics.md)
+has every topic's):
+
+| Topic | A second |
+|---|---|
+| `body/joint_states` | 13 |
+| `ears/level` | 10 |
+| `room/presence`, `light/state` | about 1 |
+| `camera/jpeg`, while its camera is open | about 1.7 (`lm sim`: 2) |
+
 A name is a topic or a service, not both: `body/mood` is a service, `body/limits` a topic (read it
 with `ros2 topic echo`). `ros2 service call` on a topic's name just waits for a service that never
 comes: Ctrl-C, and look in `ros2 service list`.
@@ -101,8 +114,12 @@ To publish on a topic of your own (one the reference doesn't have), name it when
 
 ```sh
 lm ros2 --lamp lamp-1a2b.local --publish demo/ros
-ros2 topic pub --once /lamp/pub/demo/ros std_msgs/msg/String "{data: '{\"n\": 1}'}"
+lm echo demo/ros --once --timeout 60 --lamp lamp-1a2b.local    # in another terminal: it waits
+ros2 topic pub -r 1 -t 3 /lamp/pub/demo/ros std_msgs/msg/String "{data: '{\"n\": 1}'}"
 ```
+
+Three times, not `--once`: a brand-new topic only appears with its first message, which a listener
+already waiting therefore misses.
 
 ## A reflex node
 

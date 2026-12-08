@@ -61,7 +61,7 @@ numbers = {"weight": float(model.coef_[0][0]), "bias": float(model.intercept_[0]
 Path("loud/weights.json").write_text(json.dumps(numbers))
 ```
 
-Save as `loud/main.py`:
+Run `export.py` first: it makes the `loud/` folder. Then save this in it, as `loud/main.py`:
 
 ```python
 import json
