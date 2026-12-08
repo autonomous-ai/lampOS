@@ -303,7 +303,10 @@ class _Bridge:
 
     def _call(self, name: str, request: Any, response: Any) -> Any:
         try:
-            asked = json.loads(request.request) if request.request.strip() else {}
+            try:
+                asked = json.loads(request.request) if request.request.strip() else {}
+            except json.JSONDecodeError:  # said with what arrived: shells eat and add quotes
+                raise ValueError(f"the request is not JSON, it arrived as {request.request[:80]!r}: send {{}} or nothing for none") from None
             if not isinstance(asked, dict):
                 raise ValueError("the request is a JSON object, such as {\"text\": \"Hello\"}")
             answer = self._lamp._call_seeing_the_body(name, asked, _CALL_WITHIN)

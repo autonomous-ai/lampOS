@@ -204,18 +204,20 @@ No code. A **topic** is something the lamp reports (is someone there?), a
 own moves are small (the base turns about 22° each way, the head looks up about 13°, and does not
 roll), on `lm sim` too: [Move and light](tutorials/cli/05-move-and-light.md).
 
-**Make it dance** (no lamp needed, from a clone). In one terminal run `lm sim`. In two more,
-paste its `export LAMP=` line; in the first of them turn Python on ([Set up](#set-up-5-minutes)):
+**Make it dance** (no lamp needed, from a clone, all in one terminal):
 
 ```sh
-python lampOS/dev/examples/clap_dance.py
-```
-
-```sh
+lm sim --background                          # prints an export LAMP=… line and where it writes
+export LAMP=127.0.0.1:8765                   # that line
+. "$(uv tool dir)/lampos-kit/bin/activate"   # Python on
+python lampOS/dev/examples/clap_dance.py &   # listens for a clap
+sleep 2
 lm pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'   # a clap
 ```
 
-The simulator writes the dance as it plays, and `lm mirror` shows it in 3D. On your lamp, clap.
+The simulator writes the dance into the file the first line named, and `lm mirror` shows it in 3D.
+`kill %1` ends the program, `lm sim stop` the simulator. On your lamp: set `LAMP` to its name, run
+the program, and clap.
 
 ## Part 2: Physical Skills
 

@@ -106,7 +106,8 @@ comes: Ctrl-C, and look in `ros2 service list`.
 until ros2 topic list | grep '^/lamp/' >/dev/null; do sleep 2; done   # ROS finds them after a moment
 ros2 topic list
 ros2 topic echo /lamp/room/presence
-ros2 service call /lamp/apps/list lamp_ros_msgs/srv/Json "{request: ''}"
+ros2 service list | grep '^/lamp/'            # call only these: on a topic's name, a call waits for ever
+ros2 service call /lamp/apps/list lamp_ros_msgs/srv/Json       # nothing to ask: no request needed
 ros2 service call /lamp/voice/say lamp_ros_msgs/srv/Json "{request: '{\"text\": \"Hello\"}'}"
 ```
 
@@ -118,6 +119,9 @@ with `ok: true`, `response` is the lamp's own answer, which may itself say no (`
 them, a few seconds, at times up to half a minute, hence the first line above; if `ros2 topic echo` says
 a topic is not published yet, run it again. `echo` cuts a long message short
 without `--full-length`.
+
+A node you start gets its first message a few seconds late (ROS finds the topic, then `lm ros2`
+starts listening to the lamp): in your code wait for it, and don't count on one at once.
 
 To publish on a topic of your own (one the reference doesn't have), name it when starting, so ROS has somewhere to send it:
 

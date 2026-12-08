@@ -140,7 +140,15 @@ if __name__ == "__main__":
     lamp.run(main)
 ```
 
-`lm app check loud-app` reads it, and `lm app pack loud-app` packs it. With the
-[SDK](../sdk/python/README.md#install), `lamp app run loud-app` starts it here, where a typed line
+`lm app check loud-app` reads it, and `lm app pack loud-app` packs it. To run it you need the
+[SDK](../sdk/python/README.md#install) too; in a clone, with the `uv` that Set up installed:
+
+```sh
+uv venv --python 3.12 ~/lampos-venv
+uv pip install --python ~/lampos-venv/bin/python ./lampOS/sdk/python
+~/lampos-venv/bin/lamp app run loud-app
+```
+
+`lamp app run loud-app` starts it here, where a typed line
 `ears/sudden {"peak_db": -20, "floor_db": -60}` is a sound it hears, and `lamp app push loud-app`
 runs it on your lamp: [can I ship it?](ship.md)
