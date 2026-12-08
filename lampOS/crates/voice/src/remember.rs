@@ -10256,9 +10256,8 @@ static HITS_WITHIN_SET: OnceLock<Duration> = OnceLock::new();
 /// journal's and the told searches): [`HITS_WITHIN_MS_ENVIRONMENT`], read
 /// once, else [`HITS_WITHIN`].
 pub fn hits_within() -> Duration {
-    *HITS_WITHIN_SET.get_or_init(|| {
-        hits_within_from(std::env::var(HITS_WITHIN_MS_ENVIRONMENT).ok().as_deref())
-    })
+    *HITS_WITHIN_SET
+        .get_or_init(|| hits_within_from(std::env::var(HITS_WITHIN_MS_ENVIRONMENT).ok().as_deref()))
 }
 
 /// [`HITS_WITHIN_MS_ENVIRONMENT`]'s value as a bound.
