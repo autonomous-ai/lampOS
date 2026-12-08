@@ -1426,6 +1426,39 @@ fn one_pad_kept_still_holds_with_the_switch_on() {
     );
 }
 #[test]
+fn a_flat_palm_landing_both_pads_at_once_still_holds_with_the_switch_on() {
+    let palm = [(550_000, 0b11)];
+    let gestures = head_gestures(&mut same_sample_rig(true), &palm, 3_800_000);
+    assert_eq!(
+        gestures,
+        [
+            TouchGesture::Touch,
+            TouchGesture::Stroke,
+            TouchGesture::Hold
+        ]
+    );
+}
+#[test]
+fn a_palm_lifted_briefly_and_landing_pad_by_pad_still_holds_with_the_switch_on() {
+    // Both pads at once, a 100 ms lift (under the gap), then one pad and
+    // the other 5 ms later.
+    let palm = [
+        (550_000, 0b11),
+        (1_500_000, 0),
+        (1_600_000, 0b10),
+        (1_605_000, 0b11),
+    ];
+    let gestures = head_gestures(&mut same_sample_rig(true), &palm, 3_800_000);
+    assert_eq!(
+        gestures,
+        [
+            TouchGesture::Touch,
+            TouchGesture::Stroke,
+            TouchGesture::Hold
+        ]
+    );
+}
+#[test]
 fn the_head_hold_same_sample_switch_is_on_only_when_exactly_on() {
     assert!(head_hold_same_sample(Some("on")));
     for value in [None, Some(""), Some("ON"), Some("1"), Some("off")] {

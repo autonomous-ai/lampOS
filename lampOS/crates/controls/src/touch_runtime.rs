@@ -411,8 +411,8 @@ impl<G: PinReader, S: StripReader> Service<G, S> {
         Ok(())
     }
 
-    /// `LAMP_HEAD_HOLD_SAME_SAMPLE` on (#9736): a head hold whose pads all
-    /// came on in one acquisition asks no sleep.
+    /// `LAMP_HEAD_HOLD_SAME_SAMPLE` on (#9736): a head hold whose pads keep
+    /// coming on together, in one acquisition each time, asks no sleep.
     pub fn head_hold_same_sample(&mut self) {
         self.engine.set_head_hold_same_sample(true);
     }

@@ -908,13 +908,13 @@ fn run_touch(args: Args, config: Config, clock: &str) -> Result<(), Box<dyn std:
         eprintln!("lamp-controls: head pets on (controls/pet), a kept hand's sleep: {hold:?}");
         service.head_pet(&bus, hold)?;
     }
-    // A head hold whose pads all came on in one sample asks no sleep (#9736):
-    // off unless LAMP_HEAD_HOLD_SAME_SAMPLE=on.
+    // A head hold whose pads keep coming on together in one sample asks no
+    // sleep (#9736): off unless LAMP_HEAD_HOLD_SAME_SAMPLE=on.
     let same_sample = std::env::var(lamp_controls::touch::HEAD_HOLD_SAME_SAMPLE_ENV).ok();
     if lamp_controls::touch::head_hold_same_sample(same_sample.as_deref())
         && !wiring.head_pads.is_empty()
     {
-        eprintln!("lamp-controls: a head hold whose pads all came on in one sample asks no sleep");
+        eprintln!("lamp-controls: a head hold whose pads keep coming on together asks no sleep");
         service.head_hold_same_sample();
     }
     if let Some(lines) = head_lines {

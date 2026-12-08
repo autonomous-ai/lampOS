@@ -23,8 +23,9 @@
 //! on ([`HoldSleeps`]). Off, nothing here changes.
 //!
 //! With `LAMP_HEAD_HOLD_SAME_SAMPLE` on
-//! ([`TouchEngine::set_head_hold_same_sample`], #9736), a contact whose pads,
-//! two or more, all came on in its first acquisition asks no sleep at 3 s.
+//! ([`TouchEngine::set_head_hold_same_sample`], #9736), a contact whose pads
+//! came on two or more at once, and again so after a short released gap,
+//! asks no sleep at 3 s.
 use crate::{
     base::strip::{StripDirection, StripEffectKind, StripError, StripRecognizer, StripTiming},
     input::{InputError, Level, check_name},
@@ -95,8 +96,8 @@ pub fn head_pet(value: Option<&str>) -> Option<HoldSleeps> {
     (value == Some("on")).then_some(HEAD_PET_HOLD)
 }
 
-/// The switch for a head hold whose pads all came on in one acquisition
-/// (#9736), read by Controls when it serves the head.
+/// The switch for a head hold whose pads keep coming on together, in one
+/// acquisition each time (#9736), read by Controls when it serves the head.
 pub const HEAD_HOLD_SAME_SAMPLE_ENV: &str = "LAMP_HEAD_HOLD_SAME_SAMPLE";
 
 /// What `LAMP_HEAD_HOLD_SAME_SAMPLE` asks: on only when it is exactly `on`,
@@ -590,10 +591,10 @@ struct Head {
     petting: Pet,
     /// `LAMP_HEAD_HOLD_SAME_SAMPLE` ([`TouchEngine::set_head_hold_same_sample`]).
     same_sample: bool,
-    /// The pads active at this contact's first acquisition, and every pad
-    /// active in it since.
+    /// The pads active at this contact's first acquisition, and whether two
+    /// or more came on at once again after a released acquisition in it.
     first_pads: u16,
-    pads: u16,
+    together_again: bool,
     /// What the pet says from the last acquisition, for the engine to take.
     pet_due: Option<PetNote>,
 }
@@ -707,12 +708,18 @@ impl Head {
         });
     }
     /// Whether this contact's Hold is refused (#9736): with the switch on, a
-    /// contact whose first acquisition already had two or more pads, and
-    /// every pad active in it since. A hand lands pad by pad, a few ms apart;
-    /// noise on a line the pads share (lamp-dbda's, at rest with nobody
-    /// there) comes on in one 5 ms sample. A single pad is never refused.
-    fn landed_at_once(&self) -> bool {
-        self.same_sample && self.first_pads.count_ones() >= 2 && self.pads == self.first_pads
+    /// contact that came on with two or more pads in one acquisition and did
+    /// it again, after a fully released acquisition inside the same contact
+    /// (a gap under the configured gap). Noise on a line the pads share
+    /// (lamp-dbda's, at rest with nobody there) comes on all at once again
+    /// and again. One such onset is not enough: a flat palm can land both
+    /// pads in one 5 ms sample and then stay, and must still sleep the lamp.
+    /// A hand that lifts briefly and lands again usually lands pad by pad,
+    /// so it still sleeps the lamp; a hand that lands flat twice in one
+    /// contact would be refused, which is the price of this rule. A single
+    /// pad is never refused.
+    fn chattered_together(&self) -> bool {
+        self.same_sample && self.first_pads.count_ones() >= 2 && self.together_again
     }
     fn end(&mut self) {
         self.contact = None;
@@ -745,7 +752,7 @@ impl Head {
             });
             (self.touch_sent, self.stroke_sent, self.hold_sent) = (false, false, false);
             self.petting = Pet::default();
-            (self.first_pads, self.pads) = (mask, mask);
+            (self.first_pads, self.together_again) = (mask, false);
             self.spoiled = self.pushed;
             self.run_began = Some(at);
             self.last_active = at;
@@ -774,9 +781,10 @@ impl Head {
                 Vec::new()
             });
         }
+        // A re-onset after a released acquisition, two or more pads at once.
+        self.together_again |= self.run_began.is_none() && mask.count_ones() >= 2;
         let run_began = *self.run_began.get_or_insert(at);
         self.last_active = at;
-        self.pads |= mask;
         self.released = None;
         let mut effects = Vec::with_capacity(3);
         if self.spoiled {
@@ -798,7 +806,7 @@ impl Head {
         if self.touch_sent && !self.hold_sent && held >= HEAD_SLEEP_US && self.hold_sleeps() {
             // Decided once, at 3 s: a refused contact never holds later.
             self.hold_sent = true;
-            if !self.landed_at_once() {
+            if !self.chattered_together() {
                 effects.push((contact, TouchGesture::Hold, None));
             }
         }
@@ -958,9 +966,9 @@ impl TouchEngine {
     pub fn set_head_pet(&mut self, hold: Option<HoldSleeps>) {
         self.head.pet = hold;
     }
-    /// `LAMP_HEAD_HOLD_SAME_SAMPLE` (#9736): on, a head contact whose pads
-    /// all came on in its first acquisition, two or more, asks no Hold
-    /// (sleep). Taps, strokes, pets and `held_us` are as before. Off, the
+    /// `LAMP_HEAD_HOLD_SAME_SAMPLE` (#9736): on, a head contact that came on
+    /// with two or more pads in one acquisition, and again so after a short
+    /// released gap in the same contact, asks no Hold (sleep). Taps, strokes, pets and `held_us` are as before. Off, the
     /// default, the head is exactly as before.
     pub fn set_head_hold_same_sample(&mut self, on: bool) {
         self.head.same_sample = on;
