@@ -705,3 +705,19 @@ không đặt `LAMP_MEMORY_HITS_WITHIN_MS` nên giới hạn ở đó là 60 ms 
 `remember::HITS_WITHIN`, và 20 chỗ có vừa trong đó không thì chưa đo. Giữ bật
 khi hàng corpus (tắt so với bật) cho thấy word và strict tăng, không mất dòng nào
 đang được kể, và p90 của lần tìm vẫn trong giới hạn của nó.
+
+## Nhật ký tra cứu bộ nhớ khi gỡ lỗi (`LAMP_MEMORY_LOOKUP_DEBUG`, #9390)
+
+Chỉ `on` mới bật, mặc định tắt, không bao giờ bật trên đèn ở nhà; chỉ dùng cho
+kit kiểm thử. Khi bật, journal ghi:
+
+- mỗi lần tra bộ nhớ: `memory lookup op=… scope=… terms=N [h1 h2 …] limit=… ids=[…]`,
+  từ khoá chỉ ở dạng băm có muối (`LAMP_MEMORY_LOOKUP_SALT`);
+- mỗi lượt nói: `lamp-voice second: request N: told ids journal=[…] kept=[…]`,
+  các id mục bộ nhớ đã đưa cho model;
+- mỗi lần mở ghi chú phiên vào ngữ cảnh: `lamp-voice provider: note ids room=[…] theirs=[…]`
+  (ghi chú của phòng, rồi của người; `remember::note_ids_line`), để bộ chấm
+  tính câu trả lời lấy từ ghi chú là có căn cứ.
+
+Chỉ id, không bao giờ có nội dung mục hay id người. Tắt thì không ghi thêm gì.
+Bản đầy đủ: [switches.md](../switches.md).
