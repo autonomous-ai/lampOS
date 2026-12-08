@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct Reading {
     play: u64,
     voice: String,
@@ -17,7 +17,7 @@ struct Reading {
     attempts: Vec<Attempt>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct Attempt {
     ready_ms: f64,
     text: String,

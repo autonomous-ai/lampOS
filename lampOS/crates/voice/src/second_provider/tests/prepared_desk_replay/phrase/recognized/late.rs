@@ -2,6 +2,8 @@
 //! heard sound after the recorded audio submitted to each preview decode.
 use super::*;
 
+mod concurrent;
+
 fn at_end(reading: &Reading, covered_only: bool) -> Option<(usize, u64)> {
     reading
         .attempts
@@ -44,6 +46,7 @@ async fn replay_late_interims() {
     let ledger = ledger();
     let fits = fits();
     let readings = readings();
+    let concurrent = concurrent::observations();
     let path = std::env::var("LAMP_S0_PREVIEW_STREAMS").unwrap();
     let mut previews = BTreeMap::new();
     for line in std::fs::read_to_string(path).unwrap().lines() {
@@ -97,16 +100,35 @@ async fn replay_late_interims() {
             requests: vec![],
             streams: BTreeMap::from([(a.heard, a.stream)]),
         };
-        for (clock, finalize) in [
-            ("s0", field.finalize),
-            ("host", reading.final_decode_ms.round() as u64),
-        ] {
+        let host_ms = reading.final_decode_ms.round() as u64;
+        let mut actual;
+        let (reading, clocks) = if let Some(rows) = &concurrent {
+            actual = reading.clone();
+            let (off, on) = concurrent::apply(rows, &mut actual, &a.order);
+            (&actual, vec![("two_threads", off, on)])
+        } else {
+            (
+                reading,
+                vec![
+                    ("s0", field.finalize, field.finalize),
+                    ("host", host_ms, host_ms),
+                ],
+            )
+        };
+        for (clock, ordinary_finalize, finalize) in clocks {
             let stage = StageRow { finalize, ..field };
-            let ordinary = run(stage, &case, &corpus, None, 4, speech).await;
+            let ordinary_stage = StageRow {
+                finalize: ordinary_finalize,
+                ..stage
+            };
+            let ordinary = run(ordinary_stage, &case, &corpus, None, 4, speech).await;
             for (arm, choice) in [
                 ("at_end", at_end(reading, false)),
                 ("covered_or_late", covered_or_late(reading, finalize)),
             ] {
+                if concurrent.is_some() && arm == "at_end" {
+                    continue;
+                }
                 let mut preview =
                     choice.map(|(i, _)| previews[&(key.clone(), a.order.clone(), i)].clone());
                 if let Some(s) = preview.as_mut() {
@@ -142,5 +164,5 @@ async fn replay_late_interims() {
             }
         }
     }
-    assert_eq!(seen.len(), 22 * 2 * 2 * 2 * 2);
+    assert_eq!(seen.len(), if concurrent.is_some() { 88 } else { 352 });
 }

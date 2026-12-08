@@ -255,3 +255,37 @@ LAMP_S0_PREVIEW_STREAMS="$PWD/docs/verification/s0-provider-replay-9658/late-int
   cargo test --locked -p lamp-voice --lib replay_late_interims -- --ignored --nocapture
 python3.12 -I docs/verification/s0-provider-replay-9658/late_interim_report.py
 ```
+
+### Do the preview gains survive a fixed local recognition budget?
+
+The preceding replay used independently timed two-thread decodes for the preview and final. This comparison runs the actual frozen audio through one two-thread final versus a competing one-thread preview and one-thread final. If the preview worker finishes by End, the final gets both threads. The worker skips a scheduled preview if the previous decode is still running. Both arms decode the full final audio and measure its completion from the same ordinary End. The private chat can run while final recognition is outstanding. The engine releases audio only after final admission.
+
+The test used 22 synthetic questions in each of two voices, two request orders and a second complete collection. The three decoder workers warmed up before each collection. Adjacent control and candidate trials alternated order, then the entire case order reversed. Both arms saw the original validated PCM and the same scheduled opportunities to submit previews. A new decode that changes a transcript requires a new chat stream and rating before inclusion. The replay matched every final and surviving preview to its frozen input text. The two recognition threads are a CTranslate2 allocation on a shared Mac. The model did not run on the lamp.
+
+| Collection | Voice | Order | Ordinary packet (ms) | Shared packet (ms) | Paired packet change (ms) |
+|---|---|---|---:|---:|---:|
+| First | Samantha | ascending | 2,071 / 3,316 | 2,220 / 3,161 | 99 / 370 |
+| First | Samantha | descending | 2,052 / 3,302 | 2,216 / 3,158 | 109 / 362 |
+| First | Daniel | ascending | 2,052 / 3,442 | 2,162 / 3,278 | 67 / 169 |
+| First | Daniel | descending | 2,049 / 3,328 | 2,134 / 3,270 | 108 / 173 |
+| Repeat | Samantha | ascending | 2,050 / 3,320 | 2,225 / 3,196 | 101 / 363 |
+| Repeat | Samantha | descending | 2,054 / 3,314 | 2,221 / 3,171 | 104 / 358 |
+| Repeat | Daniel | ascending | 2,025 / 3,310 | 2,091 / 3,278 | 88 / 175 |
+| Repeat | Daniel | descending | 2,050 / 3,318 | 2,117 / 3,277 | 87 / 155 |
+
+Each cell reports p50 / p90 in milliseconds using nearest rank and the same 20 calibrated plays. Positive paired changes mean the candidate took longer on the same questions. Two additional questions per voice contributed to the recognition and quality counts. The first collection overlapped local compilation. The second ran after that build and lint finished. Other activity on the shared host remained possible in both.
+
+Sharing the two threads **added 87–104 ms at the paired packet median on the repeat**. Final recognition overlapped a preview on 15/22 Samantha cases and 14/22 Daniel cases in each order. That added 342–349 ms to the paired median time to final words across the four repeat groups. A subset of private chats hid some of this time. The p90 packet time improved in each group, but the candidate missed 1,500 ms on every timed case in both collections. The same 12/22 full answers passed both judges in every group. Each emitted request and reply exactly matched an already rated pair. The Friday decision should give this fixed-budget local path zero saving. Nova’s server-side scheduling remains unmeasured.
+
+[First recognition run](concurrent-stt.jsonl) · [Repeat](concurrent-stt-repeat.jsonl) · [First engine replay](concurrent-engine.jsonl) · [Repeat replay](concurrent-engine-repeat.jsonl). Regeneration requires the original synthetic WAVs or the matching macOS voices, the local pinned base.en model and the same recognition environment as the earlier experiment. From this directory, run the first and last two commands. Run the Rust command from the lampOS workspace, specifying the first or repeat recognition ledger.
+
+```sh
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 \
+  python3.12 concurrent_recognition.py WORK_DIR BASE_EN_DIR > new-concurrent-stt.jsonl
+LAMP_S0_TIMELINE=/path/to/s0-prefix.json \
+  LAMP_S0_PREVIEW_STREAMS="$PWD/docs/verification/s0-provider-replay-9658/late-interim-streams.jsonl" \
+  LAMP_S0_CONCURRENT_STT="$PWD/docs/verification/s0-provider-replay-9658/concurrent-stt.jsonl" \
+  cargo test --locked -p lamp-voice --lib replay_late_interims -- --ignored --nocapture
+python3.12 concurrent_report.py
+python3.12 concurrent_report.py --repeat
+```
