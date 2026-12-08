@@ -95,6 +95,11 @@ enum Extra {
         /// share no word gives them (`Wider::day_lines`). Absent, as before.
         #[serde(default)]
         day_lines: bool,
+        /// #9681: a recall's search, ranked by keyword, meaning and names
+        /// together when `LAMP_MEMORY_RECALL_FUSED` is on (`Wider::fused`).
+        /// A turn's hits never send it. Absent, as before.
+        #[serde(default)]
+        fused: bool,
     },
     /// The legacy `recall` with any of #2176's fields: a span of days
     /// (`day_from`, `day_to`) or `recall_v2`. Without them a recall is the
@@ -1032,6 +1037,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             not_ids,
             guest,
             day_lines,
+            fused,
         } => {
             // `more` is said only for a span of days (#3627); dated kept
             // entries can still carry `on` without a span (#3987).
@@ -1050,6 +1056,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 not_ids: &not_ids,
                 guest,
                 day_lines,
+                fused,
             };
             let (records, more) = store.search_wider_more(
                 &person,
@@ -1161,6 +1168,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 not_ids: &not_ids,
                 guest,
                 day_lines,
+                fused: false,
             };
             let (entries, more) = store.recall_wider_more(
                 &person,
