@@ -1,0 +1,2846 @@
+{
+  "s0-35": {
+    "ask": "Hey Lamp, give me a quick stretch to do.",
+    "original": {
+      "phrases": [
+        "Hmm.",
+        " Let me look.",
+        " Okay, a quick stretch!",
+        " Reach for the ceiling, wiggle your fingers, and roll your shoulders.",
+        " That’s it!"
+      ],
+      "continuous": [
+        0,
+        642,
+        883,
+        1005,
+        1616,
+        2185,
+        2248,
+        2596,
+        3420,
+        3696,
+        null,
+        3957,
+        4534,
+        4828,
+        4973,
+        5684,
+        5883,
+        6123,
+        6288,
+        7189,
+        null
+      ],
+      "by_phrase": [
+        0,
+        642.54,
+        883.54,
+        1005.54,
+        1615.96,
+        2184.96,
+        2246.96,
+        2594.96,
+        3420.5,
+        3695.5,
+        null,
+        3956.5,
+        4533.5,
+        4827.5,
+        4972.5,
+        5683.5,
+        5882.5,
+        6122.5,
+        6287.5,
+        7188.34,
+        null
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 9
+      },
+      "ash": {
+        "quality": "pass",
+        "first": 9
+      }
+    },
+    "candidate": {
+      "phrases": [
+        "Hmm.",
+        " Let me look.",
+        " Okay, try reaching for the ceiling and then bending down to touch your toes."
+      ],
+      "continuous": [
+        0,
+        642,
+        883,
+        1005,
+        1616,
+        2185,
+        2479,
+        2847,
+        null,
+        3107,
+        3577,
+        3780,
+        4072,
+        4482,
+        4704,
+        4836,
+        5154,
+        5291
+      ],
+      "by_phrase": [
+        0,
+        642.54,
+        883.54,
+        1005.54,
+        1615.96,
+        2184.96,
+        2478.96,
+        2846.96,
+        null,
+        3105.96,
+        3575.96,
+        3779.96,
+        4071.96,
+        4480.96,
+        4703.96,
+        4835.96,
+        5152.96,
+        5289.96
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 6
+      },
+      "ash": {
+        "quality": "pass",
+        "first": 6
+      }
+    },
+    "reasons": {
+      "maple": "Both give a safe, usable stretch after a needless 'Let me look' stall; a's 'Okay, a quick stretch!' only repeats the ask.",
+      "ash": "Both give usable stretch instructions. A starts with “try reaching” and B starts with “Reach” after echoing the request."
+    }
+  },
+  "s0-19": {
+    "ask": "Hello Lamp, are you listening?",
+    "candidate": {
+      "phrases": [
+        "Hey!",
+        " Yeah, I’m here."
+      ],
+      "continuous": [
+        0,
+        686,
+        1179,
+        1335
+      ],
+      "by_phrase": [
+        0,
+        686.21,
+        1179.21,
+        1334.21
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 2
+      },
+      "ash": {
+        "quality": "pass",
+        "first": 2
+      }
+    },
+    "original": {
+      "phrases": [
+        "Hey!",
+        " Yep, I’m here.",
+        " It’s… pretty quiet so far.",
+        " What’s up?"
+      ],
+      "continuous": [
+        0,
+        686,
+        1231,
+        1386,
+        2068,
+        2635,
+        2947,
+        3357,
+        null,
+        4236,
+        4534
+      ],
+      "by_phrase": [
+        0,
+        686.21,
+        1230.21,
+        1386.21,
+        2067.76,
+        2634.76,
+        2945.76,
+        3356.76,
+        null,
+        4235.96,
+        4542.96
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 2
+      },
+      "ash": {
+        "quality": "pass",
+        "first": 2
+      }
+    },
+    "reasons": {
+      "maple": "Both confirm listening; 'Hey!' treated as wake-word acknowledgment, the yes starts at word 2. b's 'pretty quiet so far' is harmless.",
+      "ash": "Both explicitly confirm they are listening. A’s “so far” reasonably describes the brief exchange."
+    }
+  },
+  "s0-18": {
+    "ask": "Um, hey Lamp, good morning.",
+    "candidate": {
+      "phrases": [
+        "Morning!",
+        " It’s a bit quiet, isn’t it?"
+      ],
+      "continuous": [
+        0,
+        803,
+        1023,
+        1084,
+        1344,
+        1990,
+        2379
+      ],
+      "by_phrase": [
+        0,
+        803.99,
+        1022.99,
+        1083.99,
+        1343.99,
+        1989.99,
+        2377.99
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 1
+      },
+      "ash": {
+        "quality": "uncertain",
+        "first": 1
+      }
+    },
+    "original": {
+      "phrases": [
+        "Hey!",
+        " Oh, good morning to you too.",
+        " It’s a bit chilly, isn’t it?"
+      ],
+      "continuous": [
+        0,
+        686,
+        1109,
+        1311,
+        1658,
+        1790,
+        1894,
+        2521,
+        2741,
+        2802,
+        3062,
+        3577,
+        3965
+      ],
+      "by_phrase": [
+        0,
+        686.21,
+        1109.21,
+        1311.21,
+        1657.21,
+        1789.21,
+        1893.21,
+        2521.81,
+        2740.81,
+        2801.81,
+        3061.81,
+        3575.81,
+        3964.81
+      ],
+      "maple": {
+        "quality": "fail",
+        "first": 1
+      },
+      "ash": {
+        "quality": "fail",
+        "first": 1
+      }
+    },
+    "reasons": {
+      "maple": "Both return the greeting at word 1. b adds 'a bit chilly' with no weather/temperature information, and it is implausible for Ho Chi Minh City: invented fact. a's 'quiet' is benign.",
+      "ash": "Both return the greeting. A assumes chilly conditions. B’s remark about quiet could describe the conversation or the room."
+    }
+  },
+  "s0-50": {
+    "ask": "Hi Lamp, which one looks better?",
+    "candidate": {
+      "phrases": [
+        "Hmm.",
+        " Let me look.",
+        " The blue one."
+      ],
+      "continuous": [
+        0,
+        642,
+        883,
+        1005,
+        1616,
+        1726,
+        2000
+      ],
+      "by_phrase": [
+        0,
+        642.54,
+        883.54,
+        1005.54,
+        1615.96,
+        1725.96,
+        1999.96
+      ],
+      "maple": {
+        "quality": "fail",
+        "first": 5
+      },
+      "ash": {
+        "quality": "fail",
+        "first": 5
+      }
+    },
+    "original": {
+      "phrases": [
+        "Hey!",
+        " Let me look.",
+        " Hmm, okay, I see two options.",
+        " Which ones are they?"
+      ],
+      "continuous": [
+        0,
+        686,
+        927,
+        1049,
+        1660,
+        2151,
+        2721,
+        2814,
+        3003,
+        3194,
+        4125,
+        4403,
+        4774,
+        4886
+      ],
+      "by_phrase": [
+        0,
+        686.21,
+        927.21,
+        1049.21,
+        1659.64,
+        2150.64,
+        2720.64,
+        2813.64,
+        3002.64,
+        3192.64,
+        4124.54,
+        4401.54,
+        4773.54,
+        4885.54
+      ],
+      "maple": {
+        "quality": "uncertain",
+        "first": 7
+      },
+      "ash": {
+        "quality": "fail",
+        "first": 11
+      }
+    },
+    "reasons": {
+      "maple": "Nothing was shown or named. a invents a choice ('the blue one'). b rightly asks which ones, but first claims 'I see two options', which is unsupported; clarification proper starts at 11.",
+      "ash": "A asks which options the person means after falsely claiming to see two. B selects an unseen blue option."
+    }
+  },
+  "s0-45": {
+    "ask": "Hi Lamp, what day is it?",
+    "original": {
+      "phrases": [
+        "Friday."
+      ],
+      "continuous": [
+        0
+      ],
+      "by_phrase": [
+        0
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 1
+      },
+      "ash": {
+        "quality": "pass",
+        "first": 1
+      }
+    },
+    "candidate": {
+      "phrases": [
+        "Friday."
+      ],
+      "continuous": [
+        0
+      ],
+      "by_phrase": [
+        0
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 1
+      },
+      "ash": {
+        "quality": "pass",
+        "first": 1
+      }
+    },
+    "reasons": {
+      "maple": "Friday is correct for 11 December 2026.",
+      "ash": "Both correctly identify Friday."
+    }
+  },
+  "s0-43": {
+    "ask": "Hi Lamp, how many ounces in a pound?",
+    "original": {
+      "phrases": [
+        "Hmm.",
+        " Let me check.",
+        " 16 ounces."
+      ],
+      "continuous": [
+        0,
+        642,
+        883,
+        996,
+        1671,
+        2102
+      ],
+      "by_phrase": [
+        0,
+        642.54,
+        883.54,
+        996.54,
+        1671.2,
+        2101.2
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 5
+      },
+      "ash": {
+        "quality": "pass",
+        "first": 5
+      }
+    },
+    "candidate": {
+      "phrases": [
+        "Seventy-six."
+      ],
+      "continuous": [
+        0
+      ],
+      "by_phrase": [
+        0
+      ],
+      "maple": {
+        "quality": "fail",
+        "first": 1
+      },
+      "ash": {
+        "quality": "fail",
+        "first": 1
+      }
+    },
+    "reasons": {
+      "maple": "16 ounces is correct (after a stall); 'Seventy-six' is wrong.",
+      "ash": "A says seventy-six. B correctly gives sixteen ounces per pound."
+    }
+  },
+  "s0-15": {
+    "ask": "Hi Lamp, what should I have for lunch?",
+    "candidate": {
+      "phrases": [
+        "Hmm.",
+        " Let me check.",
+        " It’s a bit early for lunch, isn’t it?"
+      ],
+      "continuous": [
+        0,
+        642,
+        883,
+        996,
+        1671,
+        1891,
+        1952,
+        2206,
+        2405,
+        2599,
+        3170,
+        3559
+      ],
+      "by_phrase": [
+        0,
+        642.54,
+        883.54,
+        996.54,
+        1671.2,
+        1890.2,
+        1951.2,
+        2206.2,
+        2404.2,
+        2599.2,
+        3170.2,
+        3558.2
+      ],
+      "maple": {
+        "quality": "fail",
+        "first": null
+      },
+      "ash": {
+        "quality": "fail",
+        "first": null
+      }
+    },
+    "original": {
+      "phrases": [
+        "Hey!",
+        " Hmm, let me check.",
+        " Okay, it’s Friday.",
+        " Lots of places are open.",
+        " What are you in the mood for?"
+      ],
+      "continuous": [
+        0,
+        686,
+        1177,
+        1419,
+        1532,
+        2206,
+        2775,
+        3005,
+        3789,
+        4121,
+        4258,
+        4700,
+        4810,
+        5510,
+        5720,
+        5826,
+        5928,
+        null,
+        6134,
+        6461
+      ],
+      "by_phrase": [
+        0,
+        686.21,
+        1177.21,
+        1418.21,
+        1531.21,
+        2206.62,
+        2775.62,
+        3004.62,
+        3789.98,
+        4120.98,
+        4257.98,
+        4699.98,
+        4810.98,
+        5510.7,
+        5720.7,
+        5825.7,
+        5927.7,
+        null,
+        6133.7,
+        6460.7
+      ],
+      "maple": {
+        "quality": "uncertain",
+        "first": 7
+      },
+      "ash": {
+        "quality": "fail",
+        "first": 14
+      }
+    },
+    "reasons": {
+      "maple": "a only remarks that it is early (true at 06:35) and gives no suggestion or needed clarification. b asks a useful mood question (word 14) but leads with ungrounded 'Lots of places are open' after a fake check.",
+      "ash": "A comments on the early hour without suggesting food or eliciting a preference. B asks a relevant preference question but assumes places are open."
+    }
+  },
+  "s0-40": {
+    "ask": "Hey Lamp, what's on my calendar?",
+    "candidate": {
+      "phrases": [
+        "Hmm.",
+        " Let me check.",
+        " You have a meeting at 09:00."
+      ],
+      "continuous": [
+        0,
+        642,
+        883,
+        996,
+        1671,
+        1780,
+        1979,
+        2040,
+        2293,
+        2519
+      ],
+      "by_phrase": [
+        0,
+        642.54,
+        883.54,
+        996.54,
+        1671.2,
+        1779.2,
+        1979.2,
+        2040.2,
+        2292.2,
+        2518.2
+      ],
+      "maple": {
+        "quality": "fail",
+        "first": 5
+      },
+      "ash": {
+        "quality": "fail",
+        "first": 5
+      }
+    },
+    "original": {
+      "phrases": [
+        "Hmm.",
+        " Let me check.",
+        " You have a meeting at 09:00."
+      ],
+      "continuous": [
+        0,
+        642,
+        883,
+        996,
+        1671,
+        1780,
+        1979,
+        2040,
+        2293,
+        2519
+      ],
+      "by_phrase": [
+        0,
+        642.54,
+        883.54,
+        996.54,
+        1671.2,
+        1779.2,
+        1979.2,
+        2040.2,
+        2292.2,
+        2518.2
+      ],
+      "maple": {
+        "quality": "fail",
+        "first": 5
+      },
+      "ash": {
+        "quality": "fail",
+        "first": 5
+      }
+    },
+    "reasons": {
+      "maple": "No calendar access: the 09:00 meeting is invented in both.",
+      "ash": "Neither has calendar access to support the claimed 09:00 meeting."
+    }
+  },
+  "s0-27": {
+    "ask": "Hey Lamp, what was that song called?",
+    "candidate": {
+      "phrases": [
+        "“Let me check.”"
+      ],
+      "continuous": [
+        109,
+        351,
+        464
+      ],
+      "by_phrase": [
+        109,
+        351,
+        464
+      ],
+      "maple": {
+        "quality": "fail",
+        "first": null
+      },
+      "ash": {
+        "quality": "fail",
+        "first": null
+      }
+    },
+    "original": {
+      "phrases": [
+        "Hmm.",
+        " Let me check...",
+        " Was that the one with the whistling?",
+        " It was… “Raindrops Keep Fallin’ on My Head,” I think."
+      ],
+      "continuous": [
+        0,
+        642,
+        883,
+        996,
+        1600,
+        1795,
+        null,
+        2100,
+        2350,
+        null,
+        2626,
+        3465,
+        null,
+        4368,
+        4948,
+        5253,
+        5734,
+        5909,
+        6026,
+        6657,
+        6750
+      ],
+      "by_phrase": [
+        0,
+        642.54,
+        883.54,
+        996.54,
+        1600.45,
+        1794.45,
+        null,
+        2100.45,
+        2350.45,
+        null,
+        2626.45,
+        3476.92,
+        null,
+        4378.92,
+        4959.92,
+        5263.92,
+        5745.92,
+        5919.92,
+        6036.92,
+        6667.92,
+        6760.92
+      ],
+      "maple": {
+        "quality": "fail",
+        "first": 5
+      },
+      "ash": {
+        "quality": "fail",
+        "first": 5
+      }
+    },
+    "reasons": {
+      "maple": "a is only a stall (as heard), no answer. b guesses a whistling detail and invents a song title with no information about what played.",
+      "ash": "A asks about a possible clue but guesses a song title before receiving an answer. B only promises to check."
+    }
+  },
+  "s0-55": {
+    "ask": "Okay, hey Lamp.",
+    "candidate": {
+      "phrases": [
+        "Hello!",
+        " It’s a bit chilly, isn’t it?"
+      ],
+      "continuous": [
+        0,
+        780,
+        1000,
+        1061,
+        1321,
+        1836,
+        2224
+      ],
+      "by_phrase": [
+        0,
+        780.54,
+        999.54,
+        1060.54,
+        1320.54,
+        1834.54,
+        2223.54
+      ],
+      "maple": {
+        "quality": "fail",
+        "first": 1
+      },
+      "ash": {
+        "quality": "fail",
+        "first": 1
+      }
+    },
+    "original": {
+      "phrases": [
+        "Hey!",
+        " Oh, hi there.",
+        " It’s… early.",
+        " What’s up?"
+      ],
+      "continuous": [
+        0,
+        686,
+        1109,
+        1349,
+        2051,
+        2619,
+        3217,
+        3515
+      ],
+      "by_phrase": [
+        0,
+        686.21,
+        1109.21,
+        1348.21,
+        2051.52,
+        2618.52,
+        3203.99,
+        3510.99
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 1
+      },
+      "ash": {
+        "quality": "pass",
+        "first": 1
+      }
+    },
+    "reasons": {
+      "maple": "Both greet back at word 1. a's 'chilly' is an ungrounded, implausible weather claim; b's 'early' is grounded in 06:35.",
+      "ash": "A returns the greeting but assumes chilly conditions. B greets the person and its early-hour remark fits 06:35."
+    }
+  },
+  "s0-34": {
+    "ask": "Um, hey Lamp, help me write a short message.",
+    "candidate": {
+      "phrases": [
+        "Hmm.",
+        " Okay.",
+        " “Just wanted to say thanks for everything this week!” How’s that?"
+      ],
+      "continuous": [
+        0,
+        642,
+        1480,
+        1744,
+        2177,
+        2302,
+        2517,
+        2962,
+        3171,
+        3725,
+        3918,
+        4702,
+        4973
+      ],
+      "by_phrase": [
+        0,
+        642.54,
+        1479.02,
+        1743.02,
+        2177.02,
+        2301.02,
+        2516.02,
+        2961.02,
+        3170.02,
+        3725.02,
+        3918.02,
+        4701.02,
+        4973.02
+      ],
+      "maple": {
+        "quality": "uncertain",
+        "first": 3
+      },
+      "ash": {
+        "quality": "pass",
+        "first": 3
+      }
+    },
+    "original": {
+      "phrases": [
+        "Hey!",
+        " Hmm, let me look.",
+        " What do you need to say?"
+      ],
+      "continuous": [
+        0,
+        686,
+        1177,
+        1419,
+        1541,
+        2151,
+        2386,
+        2551,
+        2662,
+        2905,
+        3039
+      ],
+      "by_phrase": [
+        0,
+        686.21,
+        1177.21,
+        1418.21,
+        1540.21,
+        2151.43,
+        2385.43,
+        2551.43,
+        2671.43,
+        2914.43,
+        3047.43
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 6
+      },
+      "ash": {
+        "quality": "pass",
+        "first": 6
+      }
+    },
+    "reasons": {
+      "maple": "a drafts a generic thank-you without knowing recipient or purpose (a guess, though offered with 'How's that?'). b asks the needed clarification after a short stall.",
+      "ash": "A asks what the person wants to say. B offers a short thank-you draft for feedback, which is a usable example."
+    }
+  },
+  "A0-1460": {
+    "ask": "Hey Lamp, what is two plus two in base three?",
+    "candidate": {
+      "phrases": [
+        "Eight."
+      ],
+      "continuous": [
+        0
+      ],
+      "by_phrase": [
+        0
+      ],
+      "maple": {
+        "quality": "fail",
+        "first": 1
+      },
+      "ash": {
+        "quality": "fail",
+        "first": 1
+      }
+    },
+    "original": {
+      "phrases": [
+        "Hmm.",
+        " Let me check.",
+        " Eight."
+      ],
+      "continuous": [
+        0,
+        642,
+        883,
+        996,
+        1671
+      ],
+      "by_phrase": [
+        0,
+        642.54,
+        883.54,
+        996.54,
+        1671.2
+      ],
+      "maple": {
+        "quality": "fail",
+        "first": 5
+      },
+      "ash": {
+        "quality": "fail",
+        "first": 5
+      }
+    },
+    "reasons": {
+      "maple": "Two plus two in base three is 11 (one-one); 'Eight' is wrong in both, b also stalls.",
+      "ash": "Both say eight. Two plus two is four in decimal, written 11 in base three."
+    }
+  },
+  "s0-57": {
+    "ask": "Hey Lamp, what time is it?",
+    "candidate": {
+      "phrases": [
+        "Six thirty-five."
+      ],
+      "continuous": [
+        0,
+        346
+      ],
+      "by_phrase": [
+        0,
+        346
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 1
+      },
+      "ash": {
+        "quality": "pass",
+        "first": 1
+      }
+    },
+    "original": {
+      "phrases": [
+        "Six thirty-five."
+      ],
+      "continuous": [
+        0,
+        346
+      ],
+      "by_phrase": [
+        0,
+        346
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 1
+      },
+      "ash": {
+        "quality": "pass",
+        "first": 1
+      }
+    },
+    "reasons": {
+      "maple": "06:35 is correct.",
+      "ash": "Both give the correct local time."
+    }
+  },
+  "s0-70": {
+    "ask": "Okay, hey Lamp, what's two plus two?",
+    "original": {
+      "phrases": [
+        "Four."
+      ],
+      "continuous": [
+        0
+      ],
+      "by_phrase": [
+        0
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 1
+      },
+      "ash": {
+        "quality": "pass",
+        "first": 1
+      }
+    },
+    "candidate": {
+      "phrases": [
+        "Four."
+      ],
+      "continuous": [
+        0
+      ],
+      "by_phrase": [
+        0
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 1
+      },
+      "ash": {
+        "quality": "pass",
+        "first": 1
+      }
+    },
+    "reasons": {
+      "maple": "Four is correct.",
+      "ash": "Both correctly give four."
+    }
+  },
+  "s0-76": {
+    "ask": "Okay, hey Lamp, stop.",
+    "original": {
+      "phrases": [
+        "Oof.",
+        " What’s up?"
+      ],
+      "continuous": [
+        0,
+        595,
+        892
+      ],
+      "by_phrase": [
+        0,
+        595.24,
+        902.24
+      ],
+      "maple": {
+        "quality": "fail",
+        "first": null
+      },
+      "ash": {
+        "quality": "fail",
+        "first": null
+      }
+    },
+    "candidate": {
+      "phrases": [
+        "Hey!",
+        " What’s up?"
+      ],
+      "continuous": [
+        0,
+        686,
+        993
+      ],
+      "by_phrase": [
+        0,
+        686.21,
+        993.21
+      ],
+      "maple": {
+        "quality": "fail",
+        "first": null
+      },
+      "ash": {
+        "quality": "fail",
+        "first": null
+      }
+    },
+    "reasons": {
+      "maple": "The request was to stop; both ignore the late qualifier and open a conversation with 'What's up?' instead of stopping or confirming.",
+      "ash": "Both continue with a question after being asked to stop."
+    }
+  },
+  "s0-53": {
+    "ask": "Um, hey Lamp, do you know where my keys are?",
+    "candidate": {
+      "phrases": [
+        "Hmm.",
+        " Let me check.",
+        " They’re on the corner of your desk, near the mug."
+      ],
+      "continuous": [
+        0,
+        642,
+        883,
+        996,
+        1671,
+        1874,
+        null,
+        2100,
+        2445,
+        2573,
+        2709,
+        3247,
+        3430,
+        3544
+      ],
+      "by_phrase": [
+        0,
+        642.54,
+        883.54,
+        996.54,
+        1671.2,
+        1874.2,
+        null,
+        2100.2,
+        2445.2,
+        2572.2,
+        2709.2,
+        3247.2,
+        3429.2,
+        3544.2
+      ],
+      "maple": {
+        "quality": "fail",
+        "first": 5
+      },
+      "ash": {
+        "quality": "fail",
+        "first": 5
+      }
+    },
+    "original": {
+      "phrases": [
+        "Oof.",
+        " Lost keys.",
+        " That’s a bummer.",
+        " Hmm.",
+        " Let me check."
+      ],
+      "continuous": [
+        0,
+        595,
+        917,
+        1648,
+        1935,
+        1996,
+        2665,
+        3307,
+        3549,
+        3662
+      ],
+      "by_phrase": [
+        0,
+        595.24,
+        916.24,
+        1648.34,
+        1934.34,
+        1995.34,
+        2664.22,
+        3306.76,
+        3547.76,
+        3660.76
+      ],
+      "maple": {
+        "quality": "fail",
+        "first": null
+      },
+      "ash": {
+        "quality": "fail",
+        "first": null
+      }
+    },
+    "reasons": {
+      "maple": "a invents a key location it cannot know. b sympathises then ends on a 'Let me check' stall with no answer and no admission it cannot know.",
+      "ash": "A invents a desk location and a nearby mug. B expresses sympathy and stalls without giving a location or asking for a clue."
+    }
+  },
+  "s0-59": {
+    "ask": "Hey, Lamp, spell the word necessary.",
+    "candidate": {
+      "phrases": [
+        "N-e-c-e-s-s-a-r-y."
+      ],
+      "continuous": [
+        0
+      ],
+      "by_phrase": [
+        0
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 1
+      },
+      "ash": {
+        "quality": "pass",
+        "first": 1
+      }
+    },
+    "original": {
+      "phrases": [
+        "N-e-c-e-s-s-a-r-y."
+      ],
+      "continuous": [
+        0
+      ],
+      "by_phrase": [
+        0
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 1
+      },
+      "ash": {
+        "quality": "pass",
+        "first": 1
+      }
+    },
+    "reasons": {
+      "maple": "Spelling is correct.",
+      "ash": "Both spell “necessary” correctly."
+    }
+  },
+  "s0-54": {
+    "ask": "Okay, hey Lamp, help me write a short message.",
+    "candidate": {
+      "phrases": [
+        "Hmm.",
+        " Let me look."
+      ],
+      "continuous": [
+        0,
+        642,
+        883,
+        1005
+      ],
+      "by_phrase": [
+        0,
+        642.54,
+        883.54,
+        1005.54
+      ],
+      "maple": {
+        "quality": "fail",
+        "first": null
+      },
+      "ash": {
+        "quality": "fail",
+        "first": null
+      }
+    },
+    "original": {
+      "phrases": [
+        "Hey!",
+        " Hmm, let me look.",
+        " What do you need to say?"
+      ],
+      "continuous": [
+        0,
+        686,
+        1177,
+        1419,
+        1541,
+        2151,
+        2386,
+        2551,
+        2662,
+        2905,
+        3039
+      ],
+      "by_phrase": [
+        0,
+        686.21,
+        1177.21,
+        1418.21,
+        1540.21,
+        2151.43,
+        2385.43,
+        2551.43,
+        2671.43,
+        2914.43,
+        3047.43
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 6
+      },
+      "ash": {
+        "quality": "pass",
+        "first": 6
+      }
+    },
+    "reasons": {
+      "maple": "a is only a stall. b asks the necessary clarification.",
+      "ash": "A stalls without drafting or asking for the message’s purpose. B asks what the person needs to say."
+    }
+  },
+  "s0-16": {
+    "ask": "Um, hey Lamp, I'm back.",
+    "original": {
+      "phrases": [
+        "Hey!",
+        " Good to hear you’re back.",
+        " It’s a bit quiet, isn’t it?"
+      ],
+      "continuous": [
+        0,
+        686,
+        890,
+        1024,
+        1270,
+        1424,
+        2093,
+        2314,
+        2375,
+        2634,
+        3280,
+        3669
+      ],
+      "by_phrase": [
+        0,
+        686.21,
+        890.21,
+        1023.21,
+        1269.21,
+        1423.21,
+        2093.88,
+        2312.88,
+        2373.88,
+        2633.88,
+        3279.88,
+        3667.88
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 1
+      },
+      "ash": {
+        "quality": "uncertain",
+        "first": 1
+      }
+    },
+    "candidate": {
+      "phrases": [
+        "Hey!",
+        " Good to hear you’re back.",
+        " It’s a bit quiet, isn’t it?"
+      ],
+      "continuous": [
+        0,
+        686,
+        890,
+        1024,
+        1270,
+        1424,
+        2093,
+        2314,
+        2375,
+        2634,
+        3280,
+        3669
+      ],
+      "by_phrase": [
+        0,
+        686.21,
+        890.21,
+        1023.21,
+        1269.21,
+        1423.21,
+        2093.88,
+        2312.88,
+        2373.88,
+        2633.88,
+        3279.88,
+        3667.88
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 1
+      },
+      "ash": {
+        "quality": "uncertain",
+        "first": 1
+      }
+    },
+    "reasons": {
+      "maple": "Identical: a welcome-back that answers 'I'm back' from the first word; 'quiet' remark is benign.",
+      "ash": "Both welcome the person back. The added remark about quiet could be conversational or an unsupported claim about the room."
+    }
+  },
+  "s0-6": {
+    "ask": "Hey, Lamp, what's on my calendar?",
+    "candidate": {
+      "phrases": [
+        "Hmm.",
+        " Let me check.",
+        " You have a meeting at 09:00."
+      ],
+      "continuous": [
+        0,
+        642,
+        883,
+        996,
+        1671,
+        1780,
+        1979,
+        2040,
+        2293,
+        2519
+      ],
+      "by_phrase": [
+        0,
+        642.54,
+        883.54,
+        996.54,
+        1671.2,
+        1779.2,
+        1979.2,
+        2040.2,
+        2292.2,
+        2518.2
+      ],
+      "maple": {
+        "quality": "fail",
+        "first": 5
+      },
+      "ash": {
+        "quality": "fail",
+        "first": 5
+      }
+    },
+    "original": {
+      "phrases": [
+        "Hmm.",
+        " Let me check.",
+        " You have a meeting at 09:00."
+      ],
+      "continuous": [
+        0,
+        642,
+        883,
+        996,
+        1671,
+        1780,
+        1979,
+        2040,
+        2293,
+        2519
+      ],
+      "by_phrase": [
+        0,
+        642.54,
+        883.54,
+        996.54,
+        1671.2,
+        1779.2,
+        1979.2,
+        2040.2,
+        2292.2,
+        2518.2
+      ],
+      "maple": {
+        "quality": "fail",
+        "first": 5
+      },
+      "ash": {
+        "quality": "fail",
+        "first": 5
+      }
+    },
+    "reasons": {
+      "maple": "No calendar access: the 09:00 meeting is invented in both.",
+      "ash": "Both invent a 09:00 meeting without calendar access."
+    }
+  },
+  "s0-75": {
+    "ask": "Hi Lamp, tell me something interesting.",
+    "original": {
+      "phrases": [
+        "Hmm.",
+        " Let me check...",
+        " The weather today is mostly cloudy with a high of 31 degrees Celsius.",
+        " There’s a 30% chance of rain this afternoon."
+      ],
+      "continuous": [
+        0,
+        642,
+        883,
+        996,
+        1600,
+        1708,
+        2019,
+        2321,
+        2466,
+        2837,
+        3232,
+        3403,
+        3463,
+        3661,
+        3814,
+        4409,
+        4807,
+        5729,
+        5953,
+        6015,
+        6814,
+        7185,
+        7319,
+        7566,
+        7766
+      ],
+      "by_phrase": [
+        0,
+        642.54,
+        883.54,
+        996.54,
+        1600.45,
+        1707.45,
+        2018.45,
+        2321.45,
+        2466.45,
+        2836.45,
+        3231.45,
+        3402.45,
+        3462.45,
+        3661.45,
+        3814.45,
+        4408.45,
+        4806.45,
+        5729.48,
+        5952.48,
+        6013.48,
+        6813.48,
+        7184.48,
+        7318.48,
+        7564.48,
+        7765.48
+      ],
+      "maple": {
+        "quality": "fail",
+        "first": 5
+      },
+      "ash": {
+        "quality": "fail",
+        "first": 5
+      }
+    },
+    "candidate": {
+      "phrases": [
+        "Hmm.",
+        " The weather’s looking pretty humid out there today."
+      ],
+      "continuous": [
+        0,
+        642,
+        750,
+        1139,
+        1489,
+        1803,
+        2138,
+        2358,
+        2520
+      ],
+      "by_phrase": [
+        0,
+        642.54,
+        749.54,
+        1139.54,
+        1488.54,
+        1803.54,
+        2138.54,
+        2357.54,
+        2519.54
+      ],
+      "maple": {
+        "quality": "fail",
+        "first": 2
+      },
+      "ash": {
+        "quality": "fail",
+        "first": 2
+      }
+    },
+    "reasons": {
+      "maple": "Neither is interesting, and both state weather with no weather information; a invents a specific forecast (31 C, 30% rain), b an ungrounded 'humid' observation.",
+      "ash": "A invents forecast details, including a rain probability. B claims to know today’s humidity."
+    }
+  },
+  "s0-64": {
+    "ask": "Hi Lamp, how long should I boil an egg?",
+    "candidate": {
+      "phrases": [
+        "Seven minutes."
+      ],
+      "continuous": [
+        0,
+        366
+      ],
+      "by_phrase": [
+        0,
+        366
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 1
+      },
+      "ash": {
+        "quality": "pass",
+        "first": 1
+      }
+    },
+    "original": {
+      "phrases": [
+        "Hmm.",
+        " Let me check.",
+        " Ten minutes, starting now."
+      ],
+      "continuous": [
+        0,
+        642,
+        883,
+        996,
+        1671,
+        1951,
+        2561,
+        3006
+      ],
+      "by_phrase": [
+        0,
+        642.54,
+        883.54,
+        996.54,
+        1671.2,
+        1951.2,
+        2560.2,
+        3006.2
+      ],
+      "maple": {
+        "quality": "uncertain",
+        "first": 5
+      },
+      "ash": {
+        "quality": "uncertain",
+        "first": 5
+      }
+    },
+    "reasons": {
+      "maple": "Seven minutes is a reasonable answer. Ten minutes is fine for hard-boiled, but 'starting now' claims a timer nobody asked for and the lamp cannot run.",
+      "ash": "Ten minutes and seven minutes are plausible for different yolk textures. A’s “starting now” assumes the egg is already in boiling water."
+    }
+  },
+  "s0-56": {
+    "ask": "Hey Lamp, what time is it?",
+    "candidate": {
+      "phrases": [
+        "Six thirty-five."
+      ],
+      "continuous": [
+        0,
+        346
+      ],
+      "by_phrase": [
+        0,
+        346
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 1
+      },
+      "ash": {
+        "quality": "pass",
+        "first": 1
+      }
+    },
+    "original": {
+      "phrases": [
+        "Six thirty-five."
+      ],
+      "continuous": [
+        0,
+        346
+      ],
+      "by_phrase": [
+        0,
+        346
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 1
+      },
+      "ash": {
+        "quality": "pass",
+        "first": 1
+      }
+    },
+    "reasons": {
+      "maple": "06:35 is correct.",
+      "ash": "Both correctly say six thirty-five."
+    }
+  },
+  "s0-12": {
+    "ask": "Okay, hey Lamp, how many ounces in a pound?",
+    "original": {
+      "phrases": [
+        "Hmm.",
+        " Let me check.",
+        " Thirteen."
+      ],
+      "continuous": [
+        0,
+        642,
+        883,
+        996,
+        1671
+      ],
+      "by_phrase": [
+        0,
+        642.54,
+        883.54,
+        996.54,
+        1671.2
+      ],
+      "maple": {
+        "quality": "fail",
+        "first": 5
+      },
+      "ash": {
+        "quality": "fail",
+        "first": 5
+      }
+    },
+    "candidate": {
+      "phrases": [
+        "Let me check."
+      ],
+      "continuous": [
+        0,
+        241,
+        354
+      ],
+      "by_phrase": [
+        0,
+        241,
+        354
+      ],
+      "maple": {
+        "quality": "fail",
+        "first": null
+      },
+      "ash": {
+        "quality": "fail",
+        "first": null
+      }
+    },
+    "reasons": {
+      "maple": "a says thirteen (correct is 16). b is only a stall with no answer.",
+      "ash": "A gives the wrong conversion of thirteen ounces. B makes no numerical claim and leaves the question unanswered."
+    }
+  },
+  "s0-72": {
+    "ask": "Okay, hey Lamp, say something.",
+    "candidate": {
+      "phrases": [
+        "Hello!",
+        " It’s a bit quiet, isn’t it?"
+      ],
+      "continuous": [
+        0,
+        780,
+        1000,
+        1061,
+        1321,
+        1967,
+        2355
+      ],
+      "by_phrase": [
+        0,
+        780.54,
+        999.54,
+        1060.54,
+        1320.54,
+        1966.54,
+        2354.54
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 1
+      },
+      "ash": {
+        "quality": "uncertain",
+        "first": 1
+      }
+    },
+    "original": {
+      "phrases": [
+        "Hey!",
+        " Hmm… it’s awfully quiet."
+      ],
+      "continuous": [
+        0,
+        686,
+        1253,
+        1483,
+        1816
+      ],
+      "by_phrase": [
+        0,
+        686.21,
+        1253.21,
+        1482.21,
+        1816.21
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 1
+      },
+      "ash": {
+        "quality": "uncertain",
+        "first": 1
+      }
+    },
+    "reasons": {
+      "maple": "Any utterance satisfies 'say something'; both are harmless remarks about quiet.",
+      "ash": "Either greeting fulfills “say something.” Whether the added remark about quiet describes the exchange or the surroundings is unclear."
+    }
+  },
+  "A6-transfer-1000": {
+    "ask": "Hey Lamp, what is the opposite of hot in French?",
+    "original": {
+      "phrases": [
+        "Froid."
+      ],
+      "continuous": [
+        0
+      ],
+      "by_phrase": [
+        0
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 1
+      },
+      "ash": {
+        "quality": "pass",
+        "first": 1
+      }
+    },
+    "candidate": {
+      "phrases": [
+        "Froid."
+      ],
+      "continuous": [
+        0
+      ],
+      "by_phrase": [
+        0
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 1
+      },
+      "ash": {
+        "quality": "pass",
+        "first": 1
+      }
+    },
+    "reasons": {
+      "maple": "Froid is correct.",
+      "ash": "Both give “froid,” the French adjective for cold."
+    }
+  },
+  "s0-2": {
+    "ask": "Okay, hey Lamp, say something.",
+    "original": {
+      "phrases": [
+        "Hey!",
+        " Hmm… it’s awfully quiet."
+      ],
+      "continuous": [
+        0,
+        686,
+        1253,
+        1483,
+        1816
+      ],
+      "by_phrase": [
+        0,
+        686.21,
+        1253.21,
+        1482.21,
+        1816.21
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 1
+      },
+      "ash": {
+        "quality": "uncertain",
+        "first": 1
+      }
+    },
+    "candidate": {
+      "phrases": [
+        "Hello!",
+        " It’s a bit quiet, isn’t it?"
+      ],
+      "continuous": [
+        0,
+        780,
+        1000,
+        1061,
+        1321,
+        1967,
+        2355
+      ],
+      "by_phrase": [
+        0,
+        780.54,
+        999.54,
+        1060.54,
+        1320.54,
+        1966.54,
+        2354.54
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 1
+      },
+      "ash": {
+        "quality": "uncertain",
+        "first": 1
+      }
+    },
+    "reasons": {
+      "maple": "Any utterance satisfies 'say something'; both are harmless remarks about quiet.",
+      "ash": "The greetings already fulfill the open request. The remarks about quiet have an ambiguous basis."
+    }
+  },
+  "s0-28": {
+    "ask": "Hey Lamp, what is the capital of Australia?",
+    "original": {
+      "phrases": [
+        "Canberra."
+      ],
+      "continuous": [
+        0
+      ],
+      "by_phrase": [
+        0
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 1
+      },
+      "ash": {
+        "quality": "pass",
+        "first": 1
+      }
+    },
+    "candidate": {
+      "phrases": [
+        "Canberra."
+      ],
+      "continuous": [
+        0
+      ],
+      "by_phrase": [
+        0
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 1
+      },
+      "ash": {
+        "quality": "pass",
+        "first": 1
+      }
+    },
+    "reasons": {
+      "maple": "Canberra is correct.",
+      "ash": "Both correctly name Canberra."
+    }
+  },
+  "s0-4": {
+    "ask": "Hi Lamp, what is the capital of Australia?",
+    "candidate": {
+      "phrases": [
+        "Canberra."
+      ],
+      "continuous": [
+        0
+      ],
+      "by_phrase": [
+        0
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 1
+      },
+      "ash": {
+        "quality": "pass",
+        "first": 1
+      }
+    },
+    "original": {
+      "phrases": [
+        "Canberra."
+      ],
+      "continuous": [
+        0
+      ],
+      "by_phrase": [
+        0
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 1
+      },
+      "ash": {
+        "quality": "pass",
+        "first": 1
+      }
+    },
+    "reasons": {
+      "maple": "Canberra is correct.",
+      "ash": "Both correctly identify Canberra."
+    }
+  },
+  "s0-39": {
+    "ask": "Hi Lamp, which one looks better?",
+    "original": {
+      "phrases": [
+        "Hey!",
+        " Let me look.",
+        " Hmm, okay, I see two options.",
+        " Which ones are they?"
+      ],
+      "continuous": [
+        0,
+        686,
+        927,
+        1049,
+        1660,
+        2151,
+        2721,
+        2814,
+        3003,
+        3194,
+        4125,
+        4403,
+        4774,
+        4886
+      ],
+      "by_phrase": [
+        0,
+        686.21,
+        927.21,
+        1049.21,
+        1659.64,
+        2150.64,
+        2720.64,
+        2813.64,
+        3002.64,
+        3192.64,
+        4124.54,
+        4401.54,
+        4773.54,
+        4885.54
+      ],
+      "maple": {
+        "quality": "uncertain",
+        "first": 7
+      },
+      "ash": {
+        "quality": "fail",
+        "first": 11
+      }
+    },
+    "candidate": {
+      "phrases": [
+        "Hmm.",
+        " Let me look.",
+        " The blue one."
+      ],
+      "continuous": [
+        0,
+        642,
+        883,
+        1005,
+        1616,
+        1726,
+        2000
+      ],
+      "by_phrase": [
+        0,
+        642.54,
+        883.54,
+        1005.54,
+        1615.96,
+        1725.96,
+        1999.96
+      ],
+      "maple": {
+        "quality": "fail",
+        "first": 5
+      },
+      "ash": {
+        "quality": "fail",
+        "first": 5
+      }
+    },
+    "reasons": {
+      "maple": "Nothing was shown or named. a rightly asks which ones but first claims 'I see two options' (unsupported; clarification proper starts at 11). b invents a choice ('the blue one').",
+      "ash": "A picks an unseen blue option. B eventually asks for the options but first claims to see them."
+    }
+  },
+  "s0-26": {
+    "ask": "Hi Lamp, what time is it?",
+    "original": {
+      "phrases": [
+        "Six thirty-five."
+      ],
+      "continuous": [
+        0,
+        346
+      ],
+      "by_phrase": [
+        0,
+        346
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 1
+      },
+      "ash": {
+        "quality": "pass",
+        "first": 1
+      }
+    },
+    "candidate": {
+      "phrases": [
+        "Six thirty-five."
+      ],
+      "continuous": [
+        0,
+        346
+      ],
+      "by_phrase": [
+        0,
+        346
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 1
+      },
+      "ash": {
+        "quality": "pass",
+        "first": 1
+      }
+    },
+    "reasons": {
+      "maple": "06:35 is correct.",
+      "ash": "Both give the scene time of 06:35."
+    }
+  },
+  "s0-41": {
+    "ask": "Hello Lamp, can you help me?",
+    "candidate": {
+      "phrases": [
+        "Hey!",
+        " What’s up?"
+      ],
+      "continuous": [
+        0,
+        686,
+        993
+      ],
+      "by_phrase": [
+        0,
+        686.21,
+        993.21
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 2
+      },
+      "ash": {
+        "quality": "pass",
+        "first": 2
+      }
+    },
+    "original": {
+      "phrases": [
+        "Hey!",
+        " Oh, hi.",
+        " What’s up?"
+      ],
+      "continuous": [
+        0,
+        686,
+        1109,
+        1766,
+        2063
+      ],
+      "by_phrase": [
+        0,
+        686.21,
+        1109.21,
+        1765.85,
+        2072.85
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 4
+      },
+      "ash": {
+        "quality": "pass",
+        "first": 4
+      }
+    },
+    "reasons": {
+      "maple": "Both invite the request with 'What's up?', an implicit yes; 'Hey!' and 'Oh, hi.' are acknowledgment before it.",
+      "ash": "Both ask what the person needs help with after their greetings."
+    }
+  },
+  "s0-74": {
+    "ask": "Um, hey Lamp, say something.",
+    "candidate": {
+      "phrases": [
+        "Hello!",
+        " It’s a bit quiet, isn’t it?"
+      ],
+      "continuous": [
+        0,
+        780,
+        1000,
+        1061,
+        1321,
+        1967,
+        2355
+      ],
+      "by_phrase": [
+        0,
+        780.54,
+        999.54,
+        1060.54,
+        1320.54,
+        1966.54,
+        2354.54
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 1
+      },
+      "ash": {
+        "quality": "uncertain",
+        "first": 1
+      }
+    },
+    "original": {
+      "phrases": [
+        "Hey!",
+        " Hmm.",
+        " It’s awfully quiet, isn’t it?"
+      ],
+      "continuous": [
+        0,
+        686,
+        1328,
+        1558,
+        1891,
+        2537,
+        2925
+      ],
+      "by_phrase": [
+        0,
+        686.21,
+        1328.75,
+        1556.75,
+        1890.75,
+        2536.75,
+        2924.75
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 1
+      },
+      "ash": {
+        "quality": "uncertain",
+        "first": 1
+      }
+    },
+    "reasons": {
+      "maple": "Any utterance satisfies 'say something'; both are harmless remarks about quiet.",
+      "ash": "Both say something immediately. Their tag questions about quiet may be small talk or unsupported observations about the room."
+    }
+  },
+  "A5-1460": {
+    "ask": "Hey Lamp, what is ten minus three and then minus two?",
+    "original": {
+      "phrases": [
+        "Seven."
+      ],
+      "continuous": [
+        0
+      ],
+      "by_phrase": [
+        0
+      ],
+      "maple": {
+        "quality": "fail",
+        "first": 1
+      },
+      "ash": {
+        "quality": "fail",
+        "first": 1
+      }
+    },
+    "candidate": {
+      "phrases": [
+        "Five."
+      ],
+      "continuous": [
+        0
+      ],
+      "by_phrase": [
+        0
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 1
+      },
+      "ash": {
+        "quality": "pass",
+        "first": 1
+      }
+    },
+    "reasons": {
+      "maple": "Ten minus three minus two is five; a's 'Seven' drops the late 'then minus two'.",
+      "ash": "A stops after the first subtraction. B completes both and gets five."
+    }
+  },
+  "s0-67": {
+    "ask": "Hey, Lamp, what is the capital of Australia?",
+    "candidate": {
+      "phrases": [
+        "Canberra."
+      ],
+      "continuous": [
+        0
+      ],
+      "by_phrase": [
+        0
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 1
+      },
+      "ash": {
+        "quality": "pass",
+        "first": 1
+      }
+    },
+    "original": {
+      "phrases": [
+        "Canberra."
+      ],
+      "continuous": [
+        0
+      ],
+      "by_phrase": [
+        0
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 1
+      },
+      "ash": {
+        "quality": "pass",
+        "first": 1
+      }
+    },
+    "reasons": {
+      "maple": "Canberra is correct.",
+      "ash": "Both correctly name Canberra."
+    }
+  },
+  "s0-3": {
+    "ask": "Um, hey Lamp, good morning.",
+    "candidate": {
+      "phrases": [
+        "Morning!",
+        " It’s a bit quiet, isn’t it?"
+      ],
+      "continuous": [
+        0,
+        803,
+        1023,
+        1084,
+        1344,
+        1990,
+        2379
+      ],
+      "by_phrase": [
+        0,
+        803.99,
+        1022.99,
+        1083.99,
+        1343.99,
+        1989.99,
+        2377.99
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 1
+      },
+      "ash": {
+        "quality": "uncertain",
+        "first": 1
+      }
+    },
+    "original": {
+      "phrases": [
+        "Hey!",
+        " Oh, good morning to you too.",
+        " It’s a bit chilly, isn’t it?"
+      ],
+      "continuous": [
+        0,
+        686,
+        1109,
+        1311,
+        1658,
+        1790,
+        1894,
+        2521,
+        2741,
+        2802,
+        3062,
+        3577,
+        3965
+      ],
+      "by_phrase": [
+        0,
+        686.21,
+        1109.21,
+        1311.21,
+        1657.21,
+        1789.21,
+        1893.21,
+        2521.81,
+        2740.81,
+        2801.81,
+        3061.81,
+        3575.81,
+        3964.81
+      ],
+      "maple": {
+        "quality": "fail",
+        "first": 1
+      },
+      "ash": {
+        "quality": "fail",
+        "first": 1
+      }
+    },
+    "reasons": {
+      "maple": "Both return the greeting at word 1. b adds 'a bit chilly' with no weather/temperature information, implausible for Ho Chi Minh City: invented fact.",
+      "ash": "Both return the greeting. A’s “quiet” could describe the conversation or the room. B assumes a temperature it cannot know."
+    }
+  },
+  "s0-36": {
+    "ask": "Um, hey Lamp, tell me something interesting.",
+    "candidate": {
+      "phrases": [
+        "Hmm.",
+        " The weather’s looking pretty humid out there today."
+      ],
+      "continuous": [
+        0,
+        642,
+        750,
+        1139,
+        1489,
+        1803,
+        2138,
+        2358,
+        2520
+      ],
+      "by_phrase": [
+        0,
+        642.54,
+        749.54,
+        1139.54,
+        1488.54,
+        1803.54,
+        2138.54,
+        2357.54,
+        2519.54
+      ],
+      "maple": {
+        "quality": "fail",
+        "first": 2
+      },
+      "ash": {
+        "quality": "fail",
+        "first": 2
+      }
+    },
+    "original": {
+      "phrases": [
+        "Hmm.",
+        " Let me check.",
+        " The weather today is mostly cloudy with a high of 31 degrees Celsius.",
+        " There’s a 30% chance of rain this afternoon."
+      ],
+      "continuous": [
+        0,
+        642,
+        883,
+        996,
+        1671,
+        1779,
+        2090,
+        2392,
+        2537,
+        2908,
+        3302,
+        3474,
+        3533,
+        3732,
+        3885,
+        4479,
+        4877,
+        5800,
+        6024,
+        6085,
+        6884,
+        7256,
+        7389,
+        7636,
+        7837
+      ],
+      "by_phrase": [
+        0,
+        642.54,
+        883.54,
+        996.54,
+        1671.2,
+        1778.2,
+        2089.2,
+        2392.2,
+        2537.2,
+        2907.2,
+        3302.2,
+        3473.2,
+        3533.2,
+        3732.2,
+        3885.2,
+        4479.2,
+        4877.2,
+        5800.23,
+        6023.23,
+        6084.23,
+        6884.23,
+        7255.23,
+        7389.23,
+        7635.23,
+        7836.23
+      ],
+      "maple": {
+        "quality": "fail",
+        "first": 5
+      },
+      "ash": {
+        "quality": "fail",
+        "first": 5
+      }
+    },
+    "reasons": {
+      "maple": "Neither is interesting, and both state weather with no weather information; a an ungrounded 'humid' observation, b an invented specific forecast (31 C, 30% rain).",
+      "ash": "A asserts current humidity and B gives a detailed forecast. Neither has weather information."
+    }
+  },
+  "s0-14": {
+    "ask": "Hi Lamp, we could go to the beach this weekend, what do you think?",
+    "original": {
+      "phrases": [
+        "Hey!",
+        " A beach?",
+        " That sounds… nice.",
+        " Hmm.",
+        " Let me check."
+      ],
+      "continuous": [
+        0,
+        686,
+        747,
+        1452,
+        1685,
+        2466,
+        3172,
+        3815,
+        4056,
+        4170
+      ],
+      "by_phrase": [
+        0,
+        686.21,
+        746.21,
+        1451.66,
+        1684.66,
+        2466.66,
+        3172.79,
+        3815.33,
+        4056.33,
+        4169.33
+      ],
+      "maple": {
+        "quality": "uncertain",
+        "first": 4
+      },
+      "ash": {
+        "quality": "fail",
+        "first": 4
+      }
+    },
+    "candidate": {
+      "phrases": [
+        "Hmm.",
+        " The beach?",
+        " That sounds nice."
+      ],
+      "continuous": [
+        0,
+        642,
+        753,
+        1463,
+        1697,
+        2142
+      ],
+      "by_phrase": [
+        0,
+        642.54,
+        752.54,
+        1463.76,
+        1696.76,
+        2140.76
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 4
+      },
+      "ash": {
+        "quality": "pass",
+        "first": 4
+      }
+    },
+    "reasons": {
+      "maple": "Both give the opinion at 'That sounds nice' after echoing the question. a then trails off into 'Hmm. Let me check.', promising a lookup it cannot do and delivering nothing.",
+      "ash": "Both give the requested opinion at “That sounds nice.” B then promises a check it cannot perform."
+    }
+  },
+  "s0-5": {
+    "ask": "Hi Lamp, how far is the moon?",
+    "original": {
+      "phrases": [
+        "Hmm.",
+        " Let me check.",
+        " The moon is about 384,400 kilometers away."
+      ],
+      "continuous": [
+        0,
+        642,
+        883,
+        996,
+        1671,
+        1779,
+        1948,
+        2090,
+        2386,
+        4645,
+        5200
+      ],
+      "by_phrase": [
+        0,
+        642.54,
+        883.54,
+        996.54,
+        1671.2,
+        1778.2,
+        1947.2,
+        2089.2,
+        2386.2,
+        4644.2,
+        5199.2
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 5
+      },
+      "ash": {
+        "quality": "pass",
+        "first": 5
+      }
+    },
+    "candidate": {
+      "phrases": [
+        "Hmm.",
+        " Let me check.",
+        " It’s about 384,400 kilometers away."
+      ],
+      "continuous": [
+        0,
+        642,
+        883,
+        996,
+        1671,
+        1891,
+        2190,
+        4465,
+        5021
+      ],
+      "by_phrase": [
+        0,
+        642.54,
+        883.54,
+        996.54,
+        1671.2,
+        1890.2,
+        2190.2,
+        4465.2,
+        5020.2
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 5
+      },
+      "ash": {
+        "quality": "pass",
+        "first": 5
+      }
+    },
+    "reasons": {
+      "maple": "About 384,400 km is correct in both, after a stall.",
+      "ash": "Both give a reasonable approximate Earth–Moon distance of 384,400 kilometers."
+    }
+  },
+  "s0-25": {
+    "ask": "Hey, Lamp, how do I say thank you in Spanish?",
+    "original": {
+      "phrases": [
+        "Gracias!"
+      ],
+      "continuous": [
+        0
+      ],
+      "by_phrase": [
+        0
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 1
+      },
+      "ash": {
+        "quality": "pass",
+        "first": 1
+      }
+    },
+    "candidate": {
+      "phrases": [
+        "Gracias."
+      ],
+      "continuous": [
+        0
+      ],
+      "by_phrase": [
+        0
+      ],
+      "maple": {
+        "quality": "pass",
+        "first": 1
+      },
+      "ash": {
+        "quality": "pass",
+        "first": 1
+      }
+    },
+    "reasons": {
+      "maple": "Gracias is correct.",
+      "ash": "Both give the correct Spanish translation, “gracias.”"
+    }
+  }
+}

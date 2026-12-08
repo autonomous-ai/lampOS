@@ -240,6 +240,60 @@ async fn compare_first_phrase_on_prepared_chat() {
     }
 }
 
+/// Hold synthesis and backend waits fixed while the words of the two
+/// generated replies vary. Only the baseline calibrates the synthesis delay.
+#[tokio::test(start_paused = true)]
+#[ignore = "paired host replay of generated direct-answer instructions"]
+async fn compare_answer_openings_at_fixed_synthesis_delay() {
+    let baseline: Corpus = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/verification/first-phrase-9658/streams.json"
+    )))
+    .unwrap();
+    let candidate: Corpus = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/verification/answer-opening-9658/streams.json"
+    )))
+    .unwrap();
+    assert_eq!(baseline.requests.len(), candidate.requests.len());
+    for (profile, quiet, words, event, audio) in DESK_ROWS {
+        let row = StageRow::from_offsets(quiet, words, event, audio);
+        for (case, other) in baseline.requests.iter().zip(&candidate.requests) {
+            assert_eq!(
+                (&case.id, &case.ask, &case.early, case.control),
+                (&other.id, &other.ask, &other.early, other.control)
+            );
+            let ordinary = run(row, case, &baseline, None, 4, 0).await;
+            let assembly = ordinary
+                .packet_ms
+                .unwrap()
+                .saturating_sub(row.quiet + row.finalize + row.words_to_event);
+            let Some(speech_ms) = row.event_to_audio.checked_sub(assembly) else {
+                println!(
+                    "OPENING-SKIP {profile} {} assembly_exceeds_profile",
+                    case.id
+                );
+                continue;
+            };
+            for early_ms in [500, 1000] {
+                let original = run(row, case, &baseline, Some(early_ms), 4, speech_ms).await;
+                let prompted = run(row, other, &candidate, Some(early_ms), 4, speech_ms).await;
+                assert_eq!(
+                    (original.chats, original.early_chats),
+                    (prompted.chats, prompted.early_chats)
+                );
+                println!(
+                    "OPENING {}",
+                    serde_json::json!({
+                        "id": case.id, "profile": profile, "early_ms": early_ms, "speech_ms": speech_ms,
+                        "original": original, "candidate": prompted
+                    })
+                );
+            }
+        }
+    }
+}
+
 /// The ordinary endpoint can hide a real change in phrase boundaries. Choose
 /// a row where the chat is still streaming when the final words are confirmed.
 #[tokio::test(start_paused = true)]

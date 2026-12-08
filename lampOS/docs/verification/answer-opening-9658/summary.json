@@ -1,0 +1,448 @@
+{
+  "all": {
+    "maple": {
+      "original": {
+        "quality": {
+          "pass": 23,
+          "fail": 12,
+          "uncertain": 5
+        },
+        "begins_at_word_1": 19,
+        "pass_at_word_1": 16,
+        "no_answer": 2
+      },
+      "candidate": {
+        "quality": {
+          "pass": 24,
+          "fail": 15,
+          "uncertain": 1
+        },
+        "begins_at_word_1": 22,
+        "pass_at_word_1": 19,
+        "no_answer": 5
+      },
+      "both_pass": 19,
+      "gained_pass": 5,
+      "lost_pass": 4,
+      "continuous": {
+        "n": 19,
+        "baseline": [
+          0,
+          1766
+        ],
+        "candidate": [
+          0,
+          1671
+        ],
+        "paired_saving": [
+          0,
+          1080
+        ],
+        "faster": 2,
+        "slower": 0
+      },
+      "by_phrase": {
+        "n": 19,
+        "baseline": [
+          0,
+          1766
+        ],
+        "candidate": [
+          0,
+          1671
+        ],
+        "paired_saving": [
+          0,
+          1080
+        ],
+        "faster": 2,
+        "slower": 0
+      }
+    },
+    "ash": {
+      "original": {
+        "quality": {
+          "pass": 19,
+          "fail": 16,
+          "uncertain": 5
+        },
+        "begins_at_word_1": 19,
+        "pass_at_word_1": 12,
+        "no_answer": 2
+      },
+      "candidate": {
+        "quality": {
+          "pass": 19,
+          "uncertain": 6,
+          "fail": 15
+        },
+        "begins_at_word_1": 22,
+        "pass_at_word_1": 13,
+        "no_answer": 5
+      },
+      "both_pass": 16,
+      "gained_pass": 3,
+      "lost_pass": 3,
+      "continuous": {
+        "n": 16,
+        "baseline": [
+          0,
+          2151
+        ],
+        "candidate": [
+          0,
+          1671
+        ],
+        "paired_saving": [
+          0,
+          1080
+        ],
+        "faster": 3,
+        "slower": 0
+      },
+      "by_phrase": {
+        "n": 16,
+        "baseline": [
+          0,
+          2151
+        ],
+        "candidate": [
+          0,
+          1671
+        ],
+        "paired_saving": [
+          0,
+          1080
+        ],
+        "faster": 3,
+        "slower": 0
+      }
+    },
+    "consensus": {
+      "original": {
+        "pass_both": 19,
+        "first_word_pass_both": 12
+      },
+      "candidate": {
+        "pass_both": 18,
+        "first_word_pass_both": 13
+      },
+      "both_arms_pass_both_judges": 15,
+      "also_same_onset": 15,
+      "continuous": {
+        "n": 15,
+        "paired_saving": [
+          0,
+          1080
+        ],
+        "faster": 2,
+        "slower": 0
+      },
+      "by_phrase": {
+        "n": 15,
+        "paired_saving": [
+          0,
+          1080
+        ],
+        "faster": 2,
+        "slower": 0
+      }
+    }
+  },
+  "ordinary": {
+    "maple": {
+      "original": {
+        "quality": {
+          "pass": 22,
+          "fail": 10,
+          "uncertain": 5
+        },
+        "begins_at_word_1": 17,
+        "pass_at_word_1": 15,
+        "no_answer": 2
+      },
+      "candidate": {
+        "quality": {
+          "pass": 22,
+          "fail": 14,
+          "uncertain": 1
+        },
+        "begins_at_word_1": 19,
+        "pass_at_word_1": 17,
+        "no_answer": 5
+      },
+      "both_pass": 18,
+      "gained_pass": 4,
+      "lost_pass": 4,
+      "continuous": {
+        "n": 18,
+        "baseline": [
+          0,
+          1766
+        ],
+        "candidate": [
+          0,
+          1671
+        ],
+        "paired_saving": [
+          0,
+          1080
+        ],
+        "faster": 2,
+        "slower": 0
+      },
+      "by_phrase": {
+        "n": 18,
+        "baseline": [
+          0,
+          1766
+        ],
+        "candidate": [
+          0,
+          1671
+        ],
+        "paired_saving": [
+          0,
+          1080
+        ],
+        "faster": 2,
+        "slower": 0
+      }
+    },
+    "ash": {
+      "original": {
+        "quality": {
+          "pass": 18,
+          "fail": 14,
+          "uncertain": 5
+        },
+        "begins_at_word_1": 17,
+        "pass_at_word_1": 11,
+        "no_answer": 2
+      },
+      "candidate": {
+        "quality": {
+          "pass": 17,
+          "uncertain": 6,
+          "fail": 14
+        },
+        "begins_at_word_1": 19,
+        "pass_at_word_1": 11,
+        "no_answer": 5
+      },
+      "both_pass": 15,
+      "gained_pass": 2,
+      "lost_pass": 3,
+      "continuous": {
+        "n": 15,
+        "baseline": [
+          0,
+          2151
+        ],
+        "candidate": [
+          0,
+          1671
+        ],
+        "paired_saving": [
+          0,
+          1080
+        ],
+        "faster": 3,
+        "slower": 0
+      },
+      "by_phrase": {
+        "n": 15,
+        "baseline": [
+          0,
+          2151
+        ],
+        "candidate": [
+          0,
+          1671
+        ],
+        "paired_saving": [
+          0,
+          1080
+        ],
+        "faster": 3,
+        "slower": 0
+      }
+    },
+    "consensus": {
+      "original": {
+        "pass_both": 18,
+        "first_word_pass_both": 11
+      },
+      "candidate": {
+        "pass_both": 16,
+        "first_word_pass_both": 11
+      },
+      "both_arms_pass_both_judges": 14,
+      "also_same_onset": 14,
+      "continuous": {
+        "n": 14,
+        "paired_saving": [
+          0,
+          1080
+        ],
+        "faster": 2,
+        "slower": 0
+      },
+      "by_phrase": {
+        "n": 14,
+        "paired_saving": [
+          0,
+          1080
+        ],
+        "faster": 2,
+        "slower": 0
+      }
+    }
+  },
+  "continuations": {
+    "maple": {
+      "original": {
+        "quality": {
+          "fail": 2,
+          "pass": 1
+        },
+        "begins_at_word_1": 2,
+        "pass_at_word_1": 1,
+        "no_answer": 0
+      },
+      "candidate": {
+        "quality": {
+          "fail": 1,
+          "pass": 2
+        },
+        "begins_at_word_1": 3,
+        "pass_at_word_1": 2,
+        "no_answer": 0
+      },
+      "both_pass": 1,
+      "gained_pass": 1,
+      "lost_pass": 0,
+      "continuous": {
+        "n": 1,
+        "baseline": [
+          0,
+          0
+        ],
+        "candidate": [
+          0,
+          0
+        ],
+        "paired_saving": [
+          0,
+          0
+        ],
+        "faster": 0,
+        "slower": 0
+      },
+      "by_phrase": {
+        "n": 1,
+        "baseline": [
+          0,
+          0
+        ],
+        "candidate": [
+          0,
+          0
+        ],
+        "paired_saving": [
+          0,
+          0
+        ],
+        "faster": 0,
+        "slower": 0
+      }
+    },
+    "ash": {
+      "original": {
+        "quality": {
+          "fail": 2,
+          "pass": 1
+        },
+        "begins_at_word_1": 2,
+        "pass_at_word_1": 1,
+        "no_answer": 0
+      },
+      "candidate": {
+        "quality": {
+          "fail": 1,
+          "pass": 2
+        },
+        "begins_at_word_1": 3,
+        "pass_at_word_1": 2,
+        "no_answer": 0
+      },
+      "both_pass": 1,
+      "gained_pass": 1,
+      "lost_pass": 0,
+      "continuous": {
+        "n": 1,
+        "baseline": [
+          0,
+          0
+        ],
+        "candidate": [
+          0,
+          0
+        ],
+        "paired_saving": [
+          0,
+          0
+        ],
+        "faster": 0,
+        "slower": 0
+      },
+      "by_phrase": {
+        "n": 1,
+        "baseline": [
+          0,
+          0
+        ],
+        "candidate": [
+          0,
+          0
+        ],
+        "paired_saving": [
+          0,
+          0
+        ],
+        "faster": 0,
+        "slower": 0
+      }
+    },
+    "consensus": {
+      "original": {
+        "pass_both": 1,
+        "first_word_pass_both": 1
+      },
+      "candidate": {
+        "pass_both": 2,
+        "first_word_pass_both": 2
+      },
+      "both_arms_pass_both_judges": 1,
+      "also_same_onset": 1,
+      "continuous": {
+        "n": 1,
+        "paired_saving": [
+          0,
+          0
+        ],
+        "faster": 0,
+        "slower": 0
+      },
+      "by_phrase": {
+        "n": 1,
+        "paired_saving": [
+          0,
+          0
+        ],
+        "faster": 0,
+        "slower": 0
+      }
+    }
+  }
+}
