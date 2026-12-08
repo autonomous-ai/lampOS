@@ -324,3 +324,41 @@ fn joined_profiles_keep_assumed_origins_and_exclusions_visible() {
         Some("observed_prepared_dispatch")
     );
 }
+
+/// Ground the availability and timing of an early offer in the frozen
+/// scripted PCM probe. All ordinary End boundaries stay on the PCM clock.
+/// Backend durations still come from the separate historical desk profiles.
+#[tokio::test(start_paused = true)]
+#[ignore = "host timing replay of the frozen causal transcript probe"]
+async fn replay_causal_scripted_offers() {
+    #[derive(serde::Deserialize)]
+    struct Clip {
+        id: String,
+        detector_quiet_ms: u64,
+        one_ms: Option<u64>,
+        two_ms: Option<u64>,
+    }
+    let clips: Vec<Clip> = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/verification/causal-transcript-9658/offers.json"
+    )))
+    .unwrap();
+    assert_eq!(clips.len(), 32);
+    for clip in clips {
+        for (profile, _, words, event, audio) in DESK_ROWS {
+            let stages = StageRow::from_offsets(clip.detector_quiet_ms, words, event, audio);
+            let off = stages.replay(false, 0).await;
+            let mut measured = [off; 2];
+            for (value, offer) in measured.iter_mut().zip([clip.one_ms, clip.two_ms]) {
+                if let Some(at) = offer {
+                    assert!(at < stages.quiet);
+                    *value = stages.replay(true, at).await;
+                }
+            }
+            println!(
+                "causal-offer {} {} {} {} {}",
+                clip.id, profile, off, measured[0], measured[1]
+            );
+        }
+    }
+}
