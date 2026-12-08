@@ -296,7 +296,12 @@ def input_report(score, kit, report):
         row["reason"] = "ineligible"
         if original["reason"] not in ("measured", "capture_gap") or not original["session"]:
             continue
-        if original["warnings"] or original["marks_us"]["endpoint"] is None:
+        if original["warnings"]:
+            continue
+        decision = original["marks_us"]["endpoint"]
+        packet = original["marks_us"]["answer_packet"]
+        if not (type(decision) is int and type(packet) is int and 0 <= decision <= packet):
+            row["reason"] = "unverified_decision_clock"
             continue
         i, play, group = by_play[row["play"]]
         if play["cohort"] != "question" or not play["whole"] or not play["clear"] or play["person_detected"]:
@@ -326,6 +331,12 @@ def input_report(score, kit, report):
         if not source.is_file():
             row["reason"] = "missing_reference"
             continue
+        # Reject a decision outside this play's captured lifetime. The
+        # acoustic fit may legitimately place the decision before the last word.
+        marks = original["marks_us"]
+        if marks["endpoint"] < origin or abs(marks["answer_packet"] - stamp) > 25_000_000:
+            row["reason"] = "unverified_decision_clock"
+            continue
         rate, ref = wavfile.read(source)
         # Fit only to samples before the earliest independently attributed reply.
         lo = min(len(pcm) - 1, max(0, round((stamp - 300_000 - origin) * 16000 / 1e6)))
@@ -335,7 +346,7 @@ def input_report(score, kit, report):
             continue
         last = origin + round(edge.ask_end * 1_000_000 / 16000)
         prior = original["marks_us"]["last_input"]
-        if prior is not None and abs(prior - last) > 1000:
+        if prior is not None and (type(prior) is not int or abs(prior - last) > 1000):
             row["reason"] = "disagrees_with_room_edge"
             continue
         row["last_input_us"] = last
