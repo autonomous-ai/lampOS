@@ -47,6 +47,7 @@ topics=$(lm ls --topics 2>&1) || fail "lm ls: $topics"
 count=$(printf '%s\n' "$topics" | grep -c .)
 [ "$count" -ge 10 ] || fail "lm ls lists only $count topics"
 lm echo light/state --once --timeout 20 >/dev/null || fail "lm echo light/state: no message"
+lm echo expression/state --once --timeout 20 >/dev/null || fail "lm echo expression/state: lamp-expression says nothing"
 same=$(lm call lamp/socket '{"path":"/run/lampos-eyes/who.sock","line":{"who":true}}' 2>&1) && case "$same" in *null*) ;; *) false;; esac || fail "lm call lamp/socket on a lamp's own path: $same"
 if out=$(lm fast 'Give me one short desk-break tip.' 2>&1); then fail "think fast answered on a virtual lamp that holds a (dummy) key: $out"; fi
 if out=$(lm slow --timeout 20 "Check tomorrow's weather." 2>&1); then fail "think slow answered on a virtual lamp that holds a (dummy) key: $out"; fi
