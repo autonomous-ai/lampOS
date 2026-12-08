@@ -205,7 +205,7 @@ pub struct Note {
 /// What a recall or search asks beside its [`Ask`] (#2176). The default
 /// asks what it always did.
 #[derive(Clone, Copy, Debug, Default)]
-pub struct Wider {
+pub struct Wider<'a> {
     /// The last day of a span that begins on the ask's day, inclusive.
     pub last_day: Option<Day>,
     /// The second version (`recall_v2`): a question's common words match
@@ -218,6 +218,14 @@ pub struct Wider {
     /// order changes: the same records, the same `more`. A known person's
     /// own scope only: for the room's (`Person::everyone`) it is ignored.
     pub newer_first: bool,
+    /// The voice's `LAMP_MEMORY_RECALL_STEM` (`stem`, #9390 F2): a query's
+    /// words also match by their stem as a prefix
+    /// ([`search::query_stemmed`]), and when that finds nothing, by their
+    /// first four characters ([`search::query_prefix`]).
+    pub stem: bool,
+    /// The conversation going on (`not_ids`, #9390 F2): these ids of the
+    /// person's are never found, so they take no place of an older line.
+    pub not_ids: &'a [u64],
     /// The voice's `LAMP_MEMORY_GUEST_MARKED` (`guest`, #8639): only the
     /// room's lines and kept facts marked a guest's
     /// ([`lamp_msgs::known::GUEST_SPEAKER`] in `speakers`), the kept facts
@@ -268,7 +276,8 @@ fn rank_match_first(query: &str, pool: Vec<(Record, String)>) -> Vec<Record> {
     ranked
 }
 
-/// No service thread, network client or model belongs to this store.
+/// No service thread or network client belongs to this store; a model only
+/// with `LAMP_MEMORY_SEMANTIC=on` ([`crate::semantic`]).
 pub struct Days {
     pub(crate) db: Connection,
     dir: PathBuf,
@@ -330,6 +339,9 @@ pub struct Days {
     /// This store's epoch for the account's history ids
     /// ([`lamp_msgs::history_turn_id`], #7771), kept in `settings`.
     epoch: String,
+    /// Meaning search's backend (#9388), none unless
+    /// [`Self::enable_semantic`].
+    pub(crate) semantic: Option<Box<dyn crate::semantic::Semantic>>,
     _held: File,
 }
 
@@ -422,6 +434,7 @@ impl Days {
             rank_match_first: false,
             epoch: String::new(),
             taste_rules: false,
+            semantic: None,
             _held: held,
         };
         this.import()?;
@@ -1210,6 +1223,8 @@ impl Days {
         if self.taste_rules && text.is_empty() {
             crate::taste_rules::observe(&mut tx, person, id, at, heard, &self.local, self.now);
         }
+        // A known person's kept thing, findable by meaning (#9388).
+        crate::semantic::index(&mut self.semantic, &tx, person, id, text);
         tx.commit()?;
         self.said_pending.retain(|(rid, _)| !said.contains(rid));
         Ok(id)
@@ -1475,7 +1490,13 @@ impl Days {
         wider: Wider,
     ) -> Result<(Vec<Record>, bool)> {
         let query = ask.query.filter(|q| !q.trim().is_empty());
-        let expression = query.and_then(|query| search::query_with(query, wider.second));
+        let expression = query.and_then(|query| {
+            if wider.stem {
+                search::query_stemmed(query, wider.second)
+            } else {
+                search::query_with(query, wider.second)
+            }
+        });
         if query.is_some() && expression.is_none() {
             return Ok((vec![], false));
         }
@@ -1487,17 +1508,17 @@ impl Days {
         let guest = wider.guest && person.as_str() == Person::EVERYONE;
         let sql = match (expression.is_some(), guest) {
             (true, false) => {
-                "SELECT e.id,e.day FROM search JOIN entries e ON e.rid=search.rowid WHERE search MATCH ?1 AND e.person=?2 AND (?3 IS NULL OR ((e.kind='exchange' OR (?8 AND e.kind='kept')) AND e.day BETWEEN ?3 AND ?7)) AND (?4 OR e.kind!='observation') AND coalesce(e.category,'')!='talk' AND (?5 OR e.active=1) ORDER BY search.rank,e.at_unix_ms DESC,e.id DESC LIMIT ?6"
+                "SELECT e.id,e.day FROM search JOIN entries e ON e.rid=search.rowid WHERE search MATCH ?1 AND e.person=?2 AND (?3 IS NULL OR ((e.kind='exchange' OR (?8 AND e.kind='kept')) AND e.day BETWEEN ?3 AND ?7)) AND (?4 OR e.kind!='observation') AND coalesce(e.category,'')!='talk' AND (?5 OR e.active=1) AND e.id NOT IN (SELECT value FROM json_each(?9)) ORDER BY search.rank,e.at_unix_ms DESC,e.id DESC LIMIT ?6"
             }
             (false, false) => {
-                "SELECT e.id,e.day FROM entries e WHERE ?1 IS NULL AND e.person=?2 AND (?3 IS NULL OR e.day BETWEEN ?3 AND ?7) AND ((?4 AND e.kind!='kept') OR e.kind='exchange' OR (?8 AND ?3 IS NOT NULL AND e.kind='kept')) AND coalesce(e.category,'')!='talk' AND (?5 OR e.active=1) ORDER BY CASE WHEN ?8 AND ?3 IS NOT NULL AND e.kind='kept' THEN 0 ELSE 1 END,e.at_unix_ms DESC,e.id DESC LIMIT ?6"
+                "SELECT e.id,e.day FROM entries e WHERE ?1 IS NULL AND e.person=?2 AND (?3 IS NULL OR e.day BETWEEN ?3 AND ?7) AND ((?4 AND e.kind!='kept') OR e.kind='exchange' OR (?8 AND ?3 IS NOT NULL AND e.kind='kept')) AND coalesce(e.category,'')!='talk' AND (?5 OR e.active=1) AND e.id NOT IN (SELECT value FROM json_each(?9)) ORDER BY CASE WHEN ?8 AND ?3 IS NOT NULL AND e.kind='kept' THEN 0 ELSE 1 END,e.at_unix_ms DESC,e.id DESC LIMIT ?6"
             }
             // Its lines and its kept facts, a day or not; nothing else.
             (true, true) => {
-                "SELECT e.id,e.day FROM search JOIN entries e ON e.rid=search.rowid WHERE search MATCH ?1 AND e.person=?2 AND e.kind IN ('exchange','kept') AND (?3 IS NULL OR e.day BETWEEN ?3 AND ?7) AND (?5 OR e.active=1) AND ?4 IN (0,1) AND ?8 IN (0,1) AND EXISTS (SELECT 1 FROM speakers s WHERE s.rid=e.rid AND s.speaker='guest') ORDER BY search.rank,e.at_unix_ms DESC,e.id DESC LIMIT ?6"
+                "SELECT e.id,e.day FROM search JOIN entries e ON e.rid=search.rowid WHERE search MATCH ?1 AND e.person=?2 AND e.kind IN ('exchange','kept') AND (?3 IS NULL OR e.day BETWEEN ?3 AND ?7) AND (?5 OR e.active=1) AND ?4 IN (0,1) AND ?8 IN (0,1) AND EXISTS (SELECT 1 FROM speakers s WHERE s.rid=e.rid AND s.speaker='guest') AND e.id NOT IN (SELECT value FROM json_each(?9)) ORDER BY search.rank,e.at_unix_ms DESC,e.id DESC LIMIT ?6"
             }
             (false, true) => {
-                "SELECT e.id,e.day FROM entries e WHERE ?1 IS NULL AND e.person=?2 AND e.kind IN ('exchange','kept') AND (?3 IS NULL OR e.day BETWEEN ?3 AND ?7) AND (?5 OR e.active=1) AND ?4 IN (0,1) AND ?8 IN (0,1) AND EXISTS (SELECT 1 FROM speakers s WHERE s.rid=e.rid AND s.speaker='guest') ORDER BY e.at_unix_ms DESC,e.id DESC LIMIT ?6"
+                "SELECT e.id,e.day FROM entries e WHERE ?1 IS NULL AND e.person=?2 AND e.kind IN ('exchange','kept') AND (?3 IS NULL OR e.day BETWEEN ?3 AND ?7) AND (?5 OR e.active=1) AND ?4 IN (0,1) AND ?8 IN (0,1) AND EXISTS (SELECT 1 FROM speakers s WHERE s.rid=e.rid AND s.speaker='guest') AND e.id NOT IN (SELECT value FROM json_each(?9)) ORDER BY e.at_unix_ms DESC,e.id DESC LIMIT ?6"
             }
         };
         let limit = ask.limit.min(50);
@@ -1506,21 +1527,34 @@ impl Days {
         let by_match = self.rank_match_first && expression.is_some();
         let asked = if by_match { RANK_POOL } else { limit + 1 };
         let mut statement = self.db.prepare(sql)?;
-        let found = statement
-            .query_map(
-                params![
-                    expression,
-                    person.as_str(),
-                    day,
-                    observations,
-                    history,
-                    asked,
-                    last,
-                    wider.second
-                ],
-                |r| Ok((r.get::<_, u64>(0)?, r.get::<_, String>(1)?)),
-            )?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let not_ids = serde_json::to_string(wider.not_ids).expect("ids are JSON");
+        let mut find = |expression: &Option<String>| {
+            statement
+                .query_map(
+                    params![
+                        expression,
+                        person.as_str(),
+                        day,
+                        observations,
+                        history,
+                        asked,
+                        last,
+                        wider.second,
+                        not_ids
+                    ],
+                    |r| Ok((r.get::<_, u64>(0)?, r.get::<_, String>(1)?)),
+                )?
+                .collect::<rusqlite::Result<Vec<_>>>()
+        };
+        let mut found = find(&expression)?;
+        // `stem`: the prefix fallback only when the stemmed query found
+        // nothing (#9390 F2).
+        if found.is_empty()
+            && wider.stem
+            && let Some(prefix) = query.and_then(|query| search::query_prefix(query, wider.second))
+        {
+            found = find(&Some(prefix))?;
+        }
         let mut more = found.len() > limit;
         let records: Vec<Record> = if by_match {
             let pool = found
@@ -2109,7 +2143,7 @@ impl Days {
         max_bytes: usize,
         profile: bool,
     ) -> Result<Note> {
-        self.session_open_rich(person, session, max_bytes, profile, false)
+        self.session_open_rich(person, session, max_bytes, profile, false, false)
     }
 
     /// [`Days::session_open_with`], and with `rich` (the voice's
@@ -2128,6 +2162,16 @@ impl Days {
     /// frozen notes as any forget does, and the next open no longer finds
     /// it. Without `rich`, the note is [`Days::session_open_with`]'s, byte
     /// for byte.
+    ///
+    /// With `rich` and `nightly` (the voice's
+    /// `LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY`, #9395, a proposal off unless
+    /// set), a known person's own note also holds their latest nightly
+    /// summary ([`Days::summary`]) in `"about"`, the note's first field: it
+    /// takes the summary's room first ([`SUMMARY_BYTES`], half the cap), and
+    /// the chapter or talk note only what it leaves; one past that room, or
+    /// past the cap once escaped, is left out. Never in the room's or any
+    /// other scope's note, never another person's. Without `nightly`, the
+    /// note is as before, byte for byte.
     pub fn session_open_rich(
         &mut self,
         person: &Person,
@@ -2135,8 +2179,9 @@ impl Days {
         max_bytes: usize,
         profile: bool,
         rich: bool,
+        nightly: bool,
     ) -> Result<Note> {
-        self.session_open_habits(person, session, max_bytes, profile, rich, false)
+        self.session_open_habits(person, session, max_bytes, profile, rich, nightly, false)
     }
 
     /// [`Days::session_open_rich`], and with `habits` (the voice's
@@ -2149,7 +2194,8 @@ impl Days {
     /// and invalidates frozen notes, so the next open no longer has it. The
     /// room's, a rules scope's and any other scope's note has none. With
     /// no habit told, the note is [`Days::session_open_rich`]'s, byte for
-    /// byte.
+    /// byte. `nightly` is [`Days::session_open_rich`]'s.
+    #[allow(clippy::too_many_arguments)]
     pub fn session_open_habits(
         &mut self,
         person: &Person,
@@ -2157,6 +2203,31 @@ impl Days {
         max_bytes: usize,
         profile: bool,
         rich: bool,
+        nightly: bool,
+        habits: bool,
+    ) -> Result<Note> {
+        self.session_open_about(
+            person, session, max_bytes, profile, rich, nightly, None, habits,
+        )
+    }
+
+    /// [`Self::session_open_rich`], with `about_most` (the voice's
+    /// `LAMP_MEMORY_NOTE_ABOUT_MOST`, a proposal off unless set): the
+    /// nightly summary in `"about"` is cut to at most that many bytes, at
+    /// its last sentence's end within them, else its last space, so a
+    /// note's first audio pays for less of it (cor11, 6 Dec: about 1.5 KiB
+    /// of a 4 KiB note). None, as before. `habits` is
+    /// [`Self::session_open_habits`]'s.
+    #[allow(clippy::too_many_arguments)]
+    pub fn session_open_about(
+        &mut self,
+        person: &Person,
+        session: &str,
+        max_bytes: usize,
+        profile: bool,
+        rich: bool,
+        nightly: bool,
+        about_most: Option<usize>,
         habits: bool,
     ) -> Result<Note> {
         identifier(session)?;
@@ -2191,15 +2262,32 @@ impl Days {
         } else {
             "caller-supplied person; identity not verified"
         };
-        let mut summary = if rich && lamp_msgs::known::is_person_id(person.as_str()) {
-            self.note_summary(person, SUMMARY_BYTES.min(cap / 2))?
+        let own = rich && lamp_msgs::known::is_person_id(person.as_str());
+        let room = SUMMARY_BYTES.min(cap / 2);
+        // Their nightly summary first (#9395): only their own, by their id.
+        let mut about = if own && nightly {
+            self.summary(person)?
+                .and_then(|summary| summary["text"].as_str().map(str::to_owned))
+                .map(|about| about_cut(about, about_most))
+                .filter(|about| !about.is_empty() && about.len() <= room)
+        } else {
+            None
+        };
+        let left = room - about.as_ref().map_or(0, String::len);
+        let mut summary = if own {
+            self.note_summary(person, left)?
         } else {
             None
         };
         let render_with = |facts: &Vec<serde_json::Value>,
+                           about: &Option<String>,
                            summary: &Option<String>,
                            habits: &[serde_json::Value]| {
             let mut note = serde_json::json!({"scope":scope,"untrusted":true,"facts":facts});
+            // "about" is the note's first key: its keys are sorted.
+            if let Some(about) = about {
+                note["about"] = serde_json::json!(about);
+            }
             if let Some(summary) = summary {
                 note["summary"] = serde_json::json!(summary);
             }
@@ -2208,30 +2296,34 @@ impl Days {
             }
             note.to_string()
         };
-        // A summary its escaping took past the cap is left out.
-        if render_with(&facts, &summary, &[]).len() > cap {
+        // A summary its escaping took past the cap is left out, the
+        // chapter's or talk note's before the nightly one.
+        if render_with(&facts, &about, &summary, &[]).len() > cap {
             summary = None;
+        }
+        if render_with(&facts, &about, &summary, &[]).len() > cap {
+            about = None;
         }
         // Habits (#9425): before the facts, each while it fits.
         let mut told: Vec<serde_json::Value> = vec![];
         if habits && lamp_msgs::known::is_person_id(person.as_str()) {
-            let without = render_with(&facts, &summary, &[]).len();
+            let without = render_with(&facts, &about, &summary, &[]).len();
             for habit in self.note_habits(person)? {
                 if told.len() == HABITS_MOST {
                     break;
                 }
                 told.push(habit);
-                let with = render_with(&facts, &summary, &told).len();
+                let with = render_with(&facts, &about, &summary, &told).len();
                 if with > cap || with - without > HABITS_BYTES {
                     told.pop();
                 }
             }
         }
-        // What the summary and habits add, which the profile band does not
-        // count.
-        let summary_bytes =
-            render_with(&facts, &summary, &told).len() - render_with(&facts, &None, &[]).len();
-        let render = |facts: &Vec<serde_json::Value>| render_with(facts, &summary, &told);
+        // What the summaries and habits add, which the profile band does
+        // not count.
+        let summary_bytes = render_with(&facts, &about, &summary, &told).len()
+            - render_with(&facts, &None, &None, &[]).len();
+        let render = |facts: &Vec<serde_json::Value>| render_with(facts, &about, &summary, &told);
         let mut text = render(&facts);
         if text.len() > cap {
             text.clear();
@@ -3999,6 +4091,26 @@ fn rich_weight(kind: &str, shown: &str) -> f64 {
     }
 }
 
+/// A nightly summary within `most` bytes ([`Days::session_open_about`]): as
+/// it is when it fits or with no `most`, else up to its last sentence's end
+/// within them, else its last space; empty when neither is there.
+fn about_cut(about: String, most: Option<usize>) -> String {
+    let Some(most) = most.filter(|most| about.len() > *most) else {
+        return about;
+    };
+    let mut end = most;
+    while !about.is_char_boundary(end) {
+        end -= 1;
+    }
+    let head = &about[..end];
+    let cut = head
+        .rfind(". ")
+        .map(|at| at + 1)
+        .or_else(|| head.rfind(' '))
+        .unwrap_or(0);
+    about[..cut].trim_end().to_owned()
+}
+
 fn category_name(category: &tidy::Category) -> &'static str {
     match category {
         tidy::Category::Promise => "promise",
@@ -4714,6 +4826,20 @@ pub(crate) fn erase(tx: &Transaction<'_>) -> Result<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_nightly_summary_is_cut_at_a_sentence_within_its_most() {
+        let about = "Hamish works the early ferry. He plays fiddle on Fridays. His dog is Bramble."
+            .to_owned();
+        assert_eq!(about_cut(about.clone(), None), about);
+        assert_eq!(about_cut(about.clone(), Some(500)), about);
+        assert_eq!(
+            about_cut(about.clone(), Some(60)),
+            "Hamish works the early ferry. He plays fiddle on Fridays."
+        );
+        assert_eq!(about_cut(about.clone(), Some(20)), "Hamish works the");
+        assert_eq!(about_cut("Bramble".to_owned(), Some(3)), "");
+    }
 
     /// #844: retention counts New York's local days, as the journal store
     /// does, across both of its 2026 clock changes, kept a day: Oct 31's

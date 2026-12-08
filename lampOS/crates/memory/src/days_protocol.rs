@@ -79,6 +79,13 @@ enum Extra {
         /// nightly items (`Days::nightly_find`). Absent, as before.
         #[serde(default)]
         nightly: bool,
+        /// The voice's `LAMP_MEMORY_RECALL_STEM` (#9390 F2): stemmed words,
+        /// then a prefix fallback (`Wider::stem`). Absent, as before.
+        #[serde(default)]
+        stem: bool,
+        /// The conversation going on, never found (`Wider::not_ids`).
+        #[serde(default)]
+        not_ids: Vec<u64>,
         /// #8639 (the voice's `LAMP_MEMORY_GUEST_MARKED`): only what a
         /// guest said, in the room's scope (`Wider::guest`). Absent, as
         /// before.
@@ -118,6 +125,12 @@ enum Extra {
         /// Nightly pass B, as `search`'s.
         #[serde(default)]
         nightly: bool,
+        /// As `search`'s.
+        #[serde(default)]
+        stem: bool,
+        /// As `search`'s.
+        #[serde(default)]
+        not_ids: Vec<u64>,
         /// #8639: only what a guest said, as `search`'s.
         #[serde(default)]
         guest: bool,
@@ -166,6 +179,19 @@ enum Extra {
         /// memory refuses the field.
         #[serde(default)]
         habits: bool,
+        /// The voice's `LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY` (#9395, a
+        /// proposal off unless set): with `rich`, a known person's note
+        /// also holds their own latest nightly summary, `"about"`, first
+        /// (`Days::session_open_rich`). Absent, as before; an older memory
+        /// refuses the field.
+        #[serde(default)]
+        nightly_summary: bool,
+        /// The voice's `LAMP_MEMORY_NOTE_ABOUT_MOST` (a proposal off unless
+        /// set): with `nightly_summary`, `"about"` is cut to at most this
+        /// many bytes (`Days::session_open_about`). Absent, as before; an
+        /// older memory refuses the field.
+        #[serde(default)]
+        about_most: Option<u64>,
     },
     /// Legacy unfenced role set, retained only for an explicit refusal.
     RoleSet {
@@ -529,6 +555,16 @@ enum Extra {
         #[serde(default)]
         person: Who,
         after: u64,
+        #[serde(default)]
+        limit: Option<u64>,
+    },
+    /// #9388: a known person's own kept things by meaning
+    /// (`Days::semantic_find`), with `LAMP_MEMORY_SEMANTIC=on` only; off,
+    /// an unknown op as before.
+    Semantic {
+        #[serde(default)]
+        person: Who,
+        query: String,
         #[serde(default)]
         limit: Option<u64>,
     },
@@ -985,6 +1021,8 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             newer_first,
             strength,
             nightly,
+            stem,
+            not_ids,
             guest,
         } => {
             // `more` is said only for a span of days (#3627); dated kept
@@ -1000,6 +1038,8 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 last_day,
                 second: recall_v2,
                 newer_first,
+                stem,
+                not_ids: &not_ids,
                 guest,
             };
             let (records, more) = store.search_wider_more(
@@ -1090,6 +1130,8 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             newer_first,
             strength,
             nightly,
+            stem,
+            not_ids,
             guest,
         } => {
             // `more` is said only for a span of days (#3627); dated kept
@@ -1105,6 +1147,8 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 last_day,
                 second: recall_v2,
                 newer_first,
+                stem,
+                not_ids: &not_ids,
                 guest,
             };
             let (entries, more) = store.recall_wider_more(
@@ -1153,6 +1197,8 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             role,
             rich,
             habits,
+            nightly_summary,
+            about_most,
         } => {
             let person = one(person)?;
             let asked = match max_bytes {
@@ -1161,8 +1207,16 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 None => crate::days::NOTE_BYTES,
             };
             let cap = crate::days::note_cap(&person, asked, rich);
-            let snapshot =
-                store.session_open_habits(&person, &session, cap, profile, rich, habits)?;
+            let snapshot = store.session_open_about(
+                &person,
+                &session,
+                cap,
+                profile,
+                rich,
+                nightly_summary,
+                about_most.map(|most| usize::try_from(most).unwrap_or(usize::MAX)),
+                habits,
+            )?;
             let mut answer = if strength {
                 let snapshot = serde_json::to_value(&snapshot).expect("a note is JSON values only");
                 json!({"ok":true,"snapshot":labelled_note(snapshot, cap)})
@@ -1595,6 +1649,19 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 store.exchanges_after(&one(person)?, after, limit.unwrap_or(20))?;
             json!({"ok":true,"exchanges":exchanges,"more":more})
         }
+        Extra::Semantic {
+            person,
+            query,
+            limit,
+        } => {
+            let limit = usize::try_from(limit.unwrap_or(6)).unwrap_or(usize::MAX);
+            let found: Vec<Value> = store
+                .semantic_find(&one(person)?, &query, limit)?
+                .into_iter()
+                .map(|(id, score)| json!({"id":id,"score":(f64::from(score) * 1000.0).round() / 1000.0}))
+                .collect();
+            json!({"ok":true,"found":found})
+        }
     })
 }
 
@@ -1732,7 +1799,8 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
             "forget_person",
             "status",
         ];
-        if !NEW.contains(&name) && !OLD.contains(&name) {
+        let semantic = name == "semantic" && store.semantic_on();
+        if !NEW.contains(&name) && !OLD.contains(&name) && !semantic {
             return Err(Error::new("unknown_op", "the memory operation is unknown"));
         }
         op = name.into();
@@ -1754,12 +1822,14 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
                 "newer_first",
                 "strength",
                 "nightly",
+                "stem",
+                "not_ids",
                 "guest",
             ]
             .iter()
             .any(|field| parsed.get(field).is_some());
         store.unsent_asked = unsent_asked;
-        if NEW.contains(&name) || wider {
+        if NEW.contains(&name) || wider || semantic {
             extra(
                 store,
                 serde_json::from_value(parsed)
@@ -1775,6 +1845,8 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
         }
     })();
     store.unsent_asked = false;
+    // Meaning search's backend lets go of what this request removed (#9388).
+    store.semantic_forgotten();
     let gone = store.take_forgot();
     let unsent = store.take_unsent();
     let result = result.map(|mut response| {
@@ -3682,5 +3754,125 @@ mod tests {
             json!({"op":"kept","person":AN,"observations":true}),
         );
         assert_eq!(texts(&theirs).len(), 1);
+    }
+
+    /// #9390 F2 (the voice's `LAMP_MEMORY_RECALL_STEM`): a search or recall
+    /// with `stem` finds another form of a word ("kids", "kid"; "painting",
+    /// "painted"), and, only when that finds nothing, a line sharing a
+    /// word's first four characters ("photographs", "photos"). Without the
+    /// field, the same requests find what they did.
+    #[test]
+    fn a_stemmed_search_finds_other_forms_then_falls_back_to_a_prefix() {
+        let (_scratch, mut store) = Scratch::new("stem");
+        let person = "p-0123456789abcdef";
+        let send = |store: &mut Days, request: Value| -> Value {
+            serde_json::from_str(&answer(store, request.to_string().as_bytes(), NOW).line).unwrap()
+        };
+        let ids = |found: &Value| -> Vec<u64> {
+            found["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|entry| entry["id"].as_u64().unwrap())
+                .collect()
+        };
+        let line = |store: &mut Days, n: u64, heard: &str| {
+            let added = send(
+                store,
+                json!({"op":"append","person":person,"at_unix_ms":NOW+n,"heard":heard,"said":"okay"}),
+            );
+            assert_eq!(added["ok"], true, "{added}");
+            added["id"].as_u64().unwrap()
+        };
+        let kid = line(&mut store, 0, "The kid painted a small boat");
+        let lake = line(&mut store, 1, "Photos of the lake trip");
+        for op in ["search", "recall"] {
+            let ask = |query: &str, stem: Option<bool>| {
+                let mut request = json!({"op":op,"person":person,"query":query});
+                if let Some(stem) = stem {
+                    request["stem"] = json!(stem);
+                }
+                request
+            };
+            // Off: no other form is found, absent or false alike.
+            for stem in [None, Some(false)] {
+                let found = send(&mut store, ask("kids painting", stem));
+                assert_eq!(found["ok"], true, "{found}");
+                assert!(ids(&found).is_empty(), "{op}: {found}");
+                assert!(ids(&send(&mut store, ask("photographs", stem))).is_empty());
+                assert_eq!(ids(&send(&mut store, ask("kid", stem))), [kid]);
+            }
+            // On: the stem, then the prefix when the stem finds nothing.
+            assert_eq!(
+                ids(&send(&mut store, ask("kids painting", Some(true)))),
+                [kid],
+                "{op}"
+            );
+            assert_eq!(
+                ids(&send(&mut store, ask("photographs", Some(true)))),
+                [lake],
+                "{op}"
+            );
+        }
+        // The prefix is a fallback only: once the stem finds a line, a line
+        // only the prefix would find is not given.
+        let session = line(&mut store, 2, "A photograph session at noon");
+        assert_eq!(
+            ids(&send(
+                &mut store,
+                json!({"op":"search","person":person,"query":"photographs","stem":true})
+            )),
+            [session]
+        );
+    }
+
+    /// #9390 F2: `not_ids`, the conversation going on, are never found, so
+    /// they take no place of an older line within the limit.
+    #[test]
+    fn the_conversation_going_on_takes_no_place_of_an_older_line() {
+        let (_scratch, mut store) = Scratch::new("not-ids");
+        let person = "p-0123456789abcdef";
+        let send = |store: &mut Days, request: Value| -> Value {
+            serde_json::from_str(&answer(store, request.to_string().as_bytes(), NOW).line).unwrap()
+        };
+        let mut added = vec![];
+        for (n, heard) in [
+            "The boat is blue",
+            "Is the boat blue",
+            "The boat? Blue, yes",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let line = send(
+                &mut store,
+                json!({"op":"append","person":person,"at_unix_ms":NOW+n as u64,"heard":heard,"said":"okay"}),
+            );
+            added.push(line["id"].as_u64().unwrap());
+        }
+        let (older, now) = (added[0], &added[1..]);
+        for op in ["search", "recall"] {
+            let found = send(
+                &mut store,
+                json!({"op":op,"person":person,"query":"boat","limit":1,"stem":true,"not_ids":now}),
+            );
+            assert_eq!(found["ok"], true, "{found}");
+            let entries = found["entries"].as_array().unwrap();
+            assert_eq!(entries.len(), 1, "{op}: {found}");
+            assert_eq!(entries[0]["id"], older, "{op}: {found}");
+            // And a day's recall with no words.
+            let day = send(
+                &mut store,
+                json!({"op":"recall","person":person,"day":"2026-10-13","limit":8,"stem":true,"not_ids":now}),
+            );
+            assert!(
+                day["entries"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|entry| entry["id"] == older),
+                "{day}"
+            );
+        }
     }
 }

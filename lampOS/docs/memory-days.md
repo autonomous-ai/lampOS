@@ -237,6 +237,9 @@ of 3 Dec), three things change, all on the read path:
   never read out or listed: its note says "The second's "summary" is
   background about them from earlier talks: let it shape how you talk with
   them, but never read it out, list it or bring it up yourself."
+  With `nightly_summary:true` too, the person's nightly summary comes
+  first, in `"about"`, and this one gets the room it leaves ("Nightly
+  summaries", "In the session note").
 - **The ranking.** In every scope, the candidates are the newest 256 with
   promises first; promises and facts with an event day (`on`) come first,
   then each fact by its kind's weight times `exp(-age_days / 30)` (a thing
@@ -1835,7 +1838,7 @@ message. A refusal leaves the connection usable.
 | `talk_note {text, source_ids}` | #1693's long-conversation plan, step 3 (the voice's `LAMP_CONVERSATION_SUMMARY`): a conversation's talk note, the voice's running summary of it, in this scope (the room's too). `{ok:true,id}`. `text` is nonblank, at most 6,400 UTF-8 bytes (`TALK_BYTES`), lines allowed and no other control character; `source_ids` are 1 to 64 distinct exchanges of this scope that already happened (else `bad_request`, nothing written). Kept as an observation of category `talk`, **inactive**, linked to its sources and dated by the newest of them, the conversation's day. Inactive, so `session_open` (but as a known person's `rich` summary, #9389, "A rich session note" above), `kept`, `search`, `recall` (history included), the observation pass's previous and follow-ups never see it, and `adopt` never moves it: an adopt of room lines erases the room's talk note made from any of them, so the room can no longer recall them (it may hold other room lines too, so it is not moved; the reviewer-lead's P2 on #4479), and a build before it, rolled back to, never tells it in a note. Never expired: not as an unused observation, and an exchange that ages out leaves it; not counted in the observation limit. Every forget that removes one of its sources removes it (`talk_with_doomed`, in `forget` and `forget_said`), and so does one that removes a kept thing or an observation of the same scope sharing a source exchange with it, even after those exchanges expired: each kept thing's and observation's source exchange ids are copied into `origins(rid REFERENCES entries(rid) ON DELETE CASCADE, origin)` before any exchange expires (`keep_origins`, in `maintain`) and before a forget reads them, created `IF NOT EXISTS`, `user_version` unchanged, renumbered by `adopt` (reviewer-three's P1 on #4479: a forget of a kept fact on day 40 left a talk note paraphrasing it), and `forget_all` and `forget_person` remove the scope's; forgetting it by its id takes its exchanges, as an observation takes its evidence. An older memory answers `unknown_op`. |
 | `talk_notes {query?, day_from?, day_to?, limit?, max_bytes?}` | `{ok:true,talk_notes:[{id,day,text}],more}`, this scope's talk notes, newest first: of the days `day_from` to `day_to` (both or neither, `YYYY-MM-DD`, oldest first, else `bad_day`) whatever the query says; without days, those the search index finds with `query`; with neither, the newest, and so for a query only of words about the talk itself and common words ("what did we talk about earlier?", `TALK_WORDS`: on lamp-06c1 on 30 Oct none of 7 kept notes was found so). The journal counts its notes as `entries`. At most 4 (default 4) and 12,800 bytes (default); a note too long for the room left loses its oldest `- ` lines, never its first line or its end, and `more` says so. An older memory answers `unknown_op`. |
 | `search`, `recall`, `session_open {…, strength?}` | The Tiers-ideas plan, P2 (the voice's `LAMP_MEMORY_STRENGTH`): with `strength:true`, an entry or note fact whose own words are a plan or a maybe carries `strength:"plan"` or `strength:"maybe"` (above); none for a line as said. A `recall` with the field is parsed as a new operation, as with #2176's fields. A labelled note stays within its cap by leaving out its last facts and their `source_ids`. Absent or false, every answer is as before. An older memory refuses the field. |
-| `session_open {session, max_bytes?, profile?, rich?, habits?}` | `{ok:true,snapshot:Note}`. Default/max cap 1,200 UTF-8 bytes for `Note.note`, including its inner JSON framing and escaping, a fact's `on` included. Outer response metadata and re-escaping are outside that cap. A fact with an `event_days` row carries `on:"YYYY-MM-DD"` (#3987); older readers ignore it. With `profile:true` (the voice's `LAMP_MEMORY_PROFILE`; Tiers' owner profile, adapted), preferences and kept facts are chosen first, newest first, into at most 600 bytes and 30 facts, then the rest as without it under the same cap; same candidates and person, facts written in the candidates' order (`Days::session_open_with`). Absent or false, the note is unchanged byte for byte. An older memory answers `bad_request`. With `rich:true` (the voice's `LAMP_MEMORY_NOTE_RICH`, #9389, off): a known person's cap is `max_bytes` up to 32,768 (default 16,384), every other scope's stays 1,200; the person's note has `"summary"` (latest weekly chapter, else newest talk note, at most 8,192 bytes and half the cap); every note's facts are ranked promises and dated first, then kind weight times `exp(-age_days/30)`, at most 20 (`Days::session_open_rich`, "A rich session note" above). Absent or false, unchanged byte for byte; an older memory answers `bad_request`. With `habits:true` (the voice's `LAMP_MEMORY_NOTE_HABITS`, #9425, off): a known person's own note also has `"habits"`, at most 3 of their cited patterns in at most 300 bytes, none naming health, money or another person (`Days::session_open_habits`, "Habits in a person's note" above). Absent or false, unchanged byte for byte; an older memory answers `bad_request`. |
+| `session_open {session, max_bytes?, profile?, rich?, habits?, nightly_summary?, about_most?}` | `{ok:true,snapshot:Note}`. Default/max cap 1,200 UTF-8 bytes for `Note.note`, including its inner JSON framing and escaping, a fact's `on` included. Outer response metadata and re-escaping are outside that cap. A fact with an `event_days` row carries `on:"YYYY-MM-DD"` (#3987); older readers ignore it. With `profile:true` (the voice's `LAMP_MEMORY_PROFILE`; Tiers' owner profile, adapted), preferences and kept facts are chosen first, newest first, into at most 600 bytes and 30 facts, then the rest as without it under the same cap; same candidates and person, facts written in the candidates' order (`Days::session_open_with`). Absent or false, the note is unchanged byte for byte. An older memory answers `bad_request`. With `rich:true` (the voice's `LAMP_MEMORY_NOTE_RICH`, #9389, off): a known person's cap is `max_bytes` up to 32,768 (default 16,384), every other scope's stays 1,200; the person's note has `"summary"` (latest weekly chapter, else newest talk note, at most 8,192 bytes and half the cap); every note's facts are ranked promises and dated first, then kind weight times `exp(-age_days/30)`, at most 20 (`Days::session_open_rich`, "A rich session note" above). Absent or false, unchanged byte for byte; an older memory answers `bad_request`. With `habits:true` (the voice's `LAMP_MEMORY_NOTE_HABITS`, #9425, off): a known person's own note also has `"habits"`, at most 3 of their cited patterns in at most 300 bytes, none naming health, money or another person (`Days::session_open_habits`, "Habits in a person's note" above). Absent or false, unchanged byte for byte; an older memory answers `bad_request`. With `rich:true` and `nightly_summary:true` (the voice's `LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY`, #9395, off), the known person's own note also has `"about"`, their current nightly summary, first, in the summary's room before the chapter or talk note ("Nightly summaries", "In the session note"). Absent or false, unchanged byte for byte; an older memory answers `bad_request`. |
 | `follow_up {person}` | `{ok:true,follow_up:{id,category,text}|null}`: at most one open `thread`/`promise` observation of a known person's, 6 h to 14 days old, never given before, none within 24 h of the last given; recorded as given in the same transaction (table `follow_ups`, `ON DELETE CASCADE` with its entry, created `IF NOT EXISTS`, `user_version` unchanged). The room's or a rules scope: `bad_person`. #1693 (3). Without `events` (default false) an observation with an `event_days` row is not eligible until its event day is over, so a lamp whose switch was turned off later never asks before the event; after it, the rules above; with no `event_days` rows, exactly as before. Optional `events:true` (the voice's `LAMP_MEMORY_EVENTS`): an observation with an `event_days` row is eligible only from the local day after its event day to 14 days after it (`FOLLOW_UP_WITHIN_DAYS`), whenever it was said, never on the day itself; an undated one keeps the rules above; dated ones come first, then newest; once and one a day as ever. Its answer adds `on:"YYYY-MM-DD"`. With `events`, an active kept thing with an `event_days` row (`remember {…, on}`) is eligible on the same dated rules, its `category` `"kept"`; a kept thing without one, and every kept thing without `events`, is never given. |
 | `follow_up {…, until_asked}` | #1693, the voice's `LAMP_MEMORY_THREADS` (the first builder on #2602, 22 Oct 09:4x for a dated one, 13:1x for an undated thread or promise): the one given, dated or not, with `events` or without, is marked asked when the lamp asks, not when given. Given, it is counted in `follow_up_offers(rid PRIMARY KEY REFERENCES entries(rid) ON DELETE CASCADE, person, offers, offered_unix_ms)` (created `IF NOT EXISTS` like `follow_ups`, `user_version` unchanged; gone with its entry on every forget and expiry; `adopt` moves its `person`; a `once` re-dating deletes it with the `follow_ups` row) instead of `follow_ups`, and its answer adds `until_asked:true`. It stays eligible until `follow_up_asked` or its third offer (`FOLLOW_UP_OFFERS`), which is recorded in `follow_ups` in its transaction as without `until_asked` and carries no `until_asked`. An offer counts as a give for the one a day (the newest of `follow_ups` and `follow_up_offers`), so it comes again on a later day at the earliest. Without `until_asked`, everything is recorded when given as before. An older memory refuses the field (`bad_request`). |
 | `follow_up_asked {person, id}` | #1693: the lamp asked about follow-up `id`, given with `until_asked` (the voice's `remember::asks_about` on the lamp's own reply). `{ok:true,asked:true}` when it is this person's, was offered and was not yet recorded: then recorded in `follow_ups` now, never given again. Anything else (another person's, unknown, forgotten, never offered, already recorded) is `{ok:true,asked:false}` and changes nothing. Unknown fields refused; an older memory refuses the operation (`unknown_op`) and the voice retries nothing. |
@@ -1935,6 +1938,93 @@ change an existing job with the same name. A valid conversation too large
 for model input can therefore be skipped successfully. This receipt means
 no work was submitted; it is not a retained completion receipt. Normal
 absent/false preparation remains unchanged.
+
+## Meaning search (`semantic`, `LAMP_MEMORY_SEMANTIC`, #9388, off)
+
+Chunk 1 of #9388: a known person's kept things found by meaning, not only by
+their words ("which dessert do I like?" finds "I love apple crumble"); chunk
+2: the voice's `recall` asks it (below). Off unless lamp-memory's
+environment has `LAMP_MEMORY_SEMANTIC=on`, with `--memory-days`; in no
+product unit.
+
+- **The seam.** `crates/memory/src/semantic.rs`: one trait, `Semantic`
+  (`index`, `forget`, `find`), taking a person, ids and words, never vectors.
+  Days calls nothing else. The backend is chosen once, at start, by
+  `LAMP_MEMORY_SEMANTIC_BACKEND`: `local` (the default) or `cloud`. `cloud`
+  (`semantic/cloud.rs`) is a stub that answers `unavailable`: the place a
+  relay-backed hosted memory (Supermemory, mem0) goes, keeping its own
+  vectors; it replaces that one file, and no caller changes.
+- **Local** (`semantic/local.rs`): an all-MiniLM-L6-v2 class sentence
+  encoder (English) run by tract-onnx, with its Hugging Face tokenizer. Its
+  directory is `LAMP_MEMORY_SEMANTIC_MODEL` (`model.onnx`, `tokenizer.json`),
+  each file refused unless its SHA-256 is `LAMP_MEMORY_SEMANTIC_MODEL_SHA256`
+  or `LAMP_MEMORY_SEMANTIC_TOKENIZER_SHA256`, and run from the bytes hashed.
+  The model is not in the repository. A line is padded or cut to 128 tokens;
+  its vector is the mean of its tokens' hidden states, unit length.
+- **Storage.** `semantic_vectors(rid, model, vector)` in the same database:
+  the entry's row id, the model's tag (a vector of another model is never
+  compared, and is made again) and the f32 vector. Never the words, never
+  the person: whose it is is read from `entries` at each find, so a row
+  `adopt` moves is found as its new owner's only. A find compares the
+  question with every active kept thing of the person, brute force (200 at
+  most a person).
+- **Indexing.** A known person's kept thing is queued as it is written
+  (`Days::add`), never embedded there: a keep is never held by the model.
+  One thread embeds the queue (`semantic/local.rs`, `QUEUE` = 64); when it
+  is full the keep is dropped from it and counted (`Local::dropped`, a line
+  `semantic index queue full: N dropped` at each power of two), never
+  waited on. A made vector is written by the request thread at its next
+  `index` or find, all in one write, only while its row still holds the
+  words it was made from. A find never embeds anything but its question
+  (which goes before the thread's next line, so it waits one line at
+  most): it searches the
+  vectors there are, and queues on the same queue at most 16
+  (`FILL_PER_FIND`) of the person's kept things with none yet (kept before
+  the switch was on, adopted, dropped from the queue, or one whose
+  embedding failed), none twice while queued, journalled as counts only
+  (`semantic_missing=N queued=M pending=P`). A backlog of 200 at ~179 ms
+  each on a lamp (7 Dec) would otherwise hold memory half a minute; until
+  it is filled, a find answers from part of it.
+- **Scope.** A known person's own (`p-` ids) only. The room's, a guest's and
+  a rules scope are never indexed and are refused (`bad_person`). Only the
+  person's active kept things are answered, whatever a backend returns: a
+  replaced version is never found.
+- **Forgets.** Each vector references its entry `ON DELETE CASCADE`, so
+  every path that removes a kept thing removes its vector in the same
+  transaction: `forget` of one item, `forget_last`, `forget_all` of a person
+  and of everything, `forget_person`, and any later path. A factory reset
+  wipes the database file they share. With the switch on, a temporary
+  trigger also notes each kept thing removed, and after each request the
+  backend is told (`Semantic::forget`) the known people's; one it can't take
+  is told again after the next request.
+- **The request.** `{"op":"semantic","person":ID,"query":TEXT,"limit":N}`
+  (`limit` 6 unless given, at most 20) answers
+  `{"ok":true,"found":[{"id":3,"score":0.734}]}`, closest first. Off,
+  `semantic` is an unknown op, byte for byte as before.
+- **Off.** No table, no temporary table or trigger, no model loaded, no
+  vector written; every request as before. A start with it on says
+  `semantic backend=local` (or `cloud`); one that can't start (no model, a
+  wrong SHA-256, an unknown value) says `semantic search is off: ...` and
+  memory serves on without it.
+- **Measuring.** `lamp-memory-semantic-probe ENTRIES_FILE [QUERIES_FILE]`
+  (development only), with the same three variables: the files' sizes, the
+  cold load in ms, the embedding p50/p90/max per entry and per question, and
+  resident memory before and after the load (Linux). Numbers only, never a
+  line's words.
+- **The voice (chunk 2).** With `LAMP_MEMORY_SEMANTIC=on` in the voice's
+  environment too (passed to the provider and second workers), a `recall`
+  with words and no day or span, for a known person (`p-` id), also asks
+  `semantic` in their own scope, never the room's or a guest's, within what
+  is left of the recall's deadline. The ids not already told are read from
+  their kept list and told after every word result, marked theirs, within
+  the recall's 6 entries and 2,400 bytes. A first `unknown_op` (an older
+  memory) is said once and `semantic` is not asked again. A turn's hits
+  (`LAMP_SECOND_MEMORY_HITS`) never ask it: a query took p90 ~179 ms on a
+  lamp (7 Dec), over their 60 ms `HITS_WITHIN`. Off, every request as
+  before.
+- **Still to come.** The model packaged onto the lamp with its SHA-256s in
+  the unit, and the cloud backend. Done when, per #9388: a corpus row with
+  it on.
 
 ## Tastes kept by rule (`--taste-rules`, plan C step A)
 
@@ -2641,15 +2731,34 @@ current nightly items, never from an exchange. Learned from 2am-backend's
   on that is still there, since it may carry that over; a row gone is not
   inherited, so the set never grows to every row since the first night).
   Not an `entries` row: no `search`,
-  `recall`, list or session note ever has it.
+  `recall` or list ever has it; a session note only as `"about"` when asked
+  (`nightly_summary`, below).
 - **`summary`** `{"person"}`: `{"ok":true,"summary":{"text","night",
-  "cites"}}`, or `"summary":null`. The read for #9389's summary section
-  (the session note's "who this person is", taking this summary first, then
-  the latest chapter, then the newest talk note), not wired yet: #9389's
-  code is another branch. Its voice side would send `summary` for the
-  session's known person only, with this switch passed to the route's
-  worker by `process.rs` as the chapters switch is, and tell the text as
-  background, never read out or listed.
+  "cites"}}`, or `"summary":null`.
+- **In the session note** (the voice's `LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY`,
+  its own switch, off unless set, set in no unit, passed to both routes'
+  workers by `process.rs`): a known person's rich `session_open` (with
+  `rich:true`) sent with `nightly_summary:true` holds their own current
+  summary, as `summary` reads it, in the note's own field `"about"`, the
+  note's first key, ahead of the chapter's or talk note's `"summary"`
+  ("A rich session note"). It takes the summary's room first (8,192 bytes,
+  `SUMMARY_BYTES`, and half the cap): past it, it is left out; the chapter
+  or talk note gets the room it leaves; past the cap once escaped, the
+  chapter's goes first, then it. Read by the person's id only: never the
+  room's, a rules scope's or another person's note. A forget that takes the
+  summary invalidates the person's frozen notes, and the next open has none.
+  With `about_most:N` as well (the voice's `LAMP_MEMORY_NOTE_ABOUT_MOST`,
+  a whole number of bytes, off unless set), `"about"` is cut to at most N
+  bytes at its last sentence's end within them, else its last space
+  (`about_cut`); nothing left, it is left out.
+  The voice sends the field only on a known person's rich open, and tells
+  it as background: "The second's "about" is who they are, written from
+  earlier talks: let it shape how you talk with them, but never read it
+  out, list it or bring it up yourself." Absent or false, the note is byte
+  for byte as before; an older memory answers `bad_request`. Its own
+  switch, not `LAMP_MEMORY_NIGHTLY_SUMMARY` (as a sketch here once had it):
+  that one's row (Kai, 4 Dec) measured the night alone, and the note's
+  bytes, tokens and turns need their own row before it is on.
 - **Privacy:** a known person's own scope only: the room, a rules scope and
   an unknown speaker are `bad_person` on all three ops. Any row going that
   a summary rests on by a forget takes it (`days::erase`): a forget of an
@@ -2679,8 +2788,13 @@ summary, drops it; forget everything and forgetting the person take every
 summary and job; an item closing leaves its sources and the summary stays; 180 nights with
 the 90-day fade keep a summary resting only on live rows, and a forget of
 its newest item still takes it; each person's own, never the
-room's, never searched or in the session note; input bounded, profile
-lines first; feelings only when sent); the voice's `nightly::tests::summary`
+room's, never searched, in the session note only when asked; the note
+holding the person's own first as `"about"` only with `nightly_summary`,
+byte for byte as before without it, never another person's or the room's,
+left out past its room; a forget taking it from the note; input bounded,
+profile lines first; feelings only when sent); the voice's
+`remember::tests` (only a person's rich open asks, and the note tells it as
+background) and `nightly::tests::summary`
 (one call after a day applied, counts only in the journal; the owner's days
 and summary first with the owner's cap; the night's last call held for the
 owner's summary; none without a day applied, one a person a night; the

@@ -1677,6 +1677,10 @@ fn worker_command(
             role,
             var(crate::remember::STRENGTH_ENVIRONMENT).as_deref(),
         ))
+        .envs(memory_semantic_worker_environment(
+            role,
+            var(crate::remember::SEMANTIC_ENVIRONMENT).as_deref(),
+        ))
         .envs(memory_profile_worker_environment(
             role,
             var(crate::remember::PROFILE_ENVIRONMENT).as_deref(),
@@ -1689,9 +1693,17 @@ fn worker_command(
             role,
             var(crate::remember::NOTE_HABITS_ENVIRONMENT).as_deref(),
         ))
+        .envs(memory_note_nightly_summary_worker_environment(
+            role,
+            var(crate::remember::NOTE_NIGHTLY_SUMMARY_ENVIRONMENT).as_deref(),
+        ))
         .envs(memory_note_bytes_worker_environment(
             role,
             var(crate::remember::NOTE_BYTES_ENVIRONMENT).as_deref(),
+        ))
+        .envs(memory_note_about_most_worker_environment(
+            role,
+            var(crate::remember::NOTE_ABOUT_MOST_ENVIRONMENT).as_deref(),
         ))
         .envs(memory_role_worker_environment(
             role,
@@ -2515,6 +2527,16 @@ fn memory_strength_worker_environment(
         .then_some((crate::remember::STRENGTH_ENVIRONMENT, "on"))
 }
 
+/// Meaning search (#9388): the exact `on`, to the two routes that recall
+/// and tell a turn's hits through the Days client (`remember::start`).
+fn memory_semantic_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::remember::SEMANTIC_ENVIRONMENT, "on"))
+}
+
 fn memory_profile_worker_environment(
     role: &str,
     value: Option<&std::ffi::OsStr>,
@@ -2543,6 +2565,15 @@ fn memory_note_habits_worker_environment(
         .then_some((crate::remember::NOTE_HABITS_ENVIRONMENT, "on"))
 }
 
+// The nightly summary in a rich note (#9395), passed the same narrow way.
+fn memory_note_nightly_summary_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::remember::NOTE_NIGHTLY_SUMMARY_ENVIRONMENT, "on"))
+}
+
 // A rich note's cap (#9389), to the second route alone, only as a whole
 // number of bytes: the worker clamps it (`remember::rich_note_bytes`). The
 // Live route keeps today's 1,200 bytes (`remember::on_the_live_route`).
@@ -2558,6 +2589,16 @@ fn memory_note_bytes_worker_environment(
                 })
         })
         .map(|value| (crate::remember::NOTE_BYTES_ENVIRONMENT, value.to_owned()))
+}
+
+// The nightly summary's cut in a note, passed as the note's cap is: to the
+// second route alone, only as a whole number of bytes.
+fn memory_note_about_most_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, std::ffi::OsString)> {
+    memory_note_bytes_worker_environment(role, value)
+        .map(|(_, value)| (crate::remember::NOTE_ABOUT_MOST_ENVIRONMENT, value))
 }
 
 // A person's role (the memory owner's design, 6 Nov), passed the same
@@ -3576,6 +3617,11 @@ fn second_route_worker_environment(
         // The bound of the turn's memory searches, a number of ms the
         // worker reads (Jade, 7 Dec: a 180-day store's searches past 60 ms).
         crate::remember::HITS_WITHIN_MS_ENVIRONMENT,
+        // Stemmed recall and told lines, the conversation going on left out
+        // (#9390, F2).
+        crate::remember::RECALL_STEM_ENVIRONMENT,
+        // An unplaced asker is the sole enrolled owner (Leo, 9 Nov).
+        crate::remember::sole_owner::ENVIRONMENT,
         crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
         crate::second_provider::FACE_NAME_ENVIRONMENT,
         crate::second_provider::STT_WARM_ENVIRONMENT,
@@ -3644,6 +3690,8 @@ fn second_route_worker_environment(
         crate::remember::HITS_ENVIRONMENT,
         // A don't-know about the person recalls their kept things first (C57).
         crate::dont_know::ENVIRONMENT,
+        // A don't-know the hits miss runs the recall tool's recall (#9390).
+        crate::dont_know::RECALL_TOOL_ENVIRONMENT,
         // A keep the round after it doubts is taken back for their yes (C37).
         crate::remember::doubted::UNDOES_ENVIRONMENT,
         // A keep with a near spelling of a heard word asks first (C37).
@@ -4128,6 +4176,7 @@ mod tests {
             crate::second_provider::LATE_ANSWER_LET_GO_ENVIRONMENT,
             crate::second_provider::NAMED_ALWAYS_ENVIRONMENT,
             crate::dont_know::ENVIRONMENT,
+            crate::dont_know::RECALL_TOOL_ENVIRONMENT,
             crate::remember::doubted::UNDOES_ENVIRONMENT,
             crate::remember::heard::NEAR_ENVIRONMENT,
             crate::remember::doubted::UNSURE_ENVIRONMENT,
@@ -4182,6 +4231,8 @@ mod tests {
             crate::remember::HITS_TOLD_ENVIRONMENT,
             crate::remember::TOLD_SAID_DAY_ENVIRONMENT,
             crate::remember::HITS_WITHIN_MS_ENVIRONMENT,
+            crate::remember::RECALL_STEM_ENVIRONMENT,
+            crate::remember::sole_owner::ENVIRONMENT,
             crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
             crate::second_provider::FACE_NAME_ENVIRONMENT,
             crate::second_provider::BUSY_ENDS_SOONER_ENVIRONMENT,
@@ -4823,6 +4874,12 @@ mod tests {
                         "LAMP_MEMORY_STRENGTH",
                         ["provider", "second"].as_slice(),
                     ),
+                    // Meaning search (#9388).
+                    (
+                        memory_semantic_worker_environment,
+                        "LAMP_MEMORY_SEMANTIC",
+                        ["provider", "second"].as_slice(),
+                    ),
                     (
                         memory_profile_worker_environment,
                         "LAMP_MEMORY_PROFILE",
@@ -4838,6 +4895,12 @@ mod tests {
                     (
                         memory_note_habits_worker_environment,
                         "LAMP_MEMORY_NOTE_HABITS",
+                        ["provider", "second"].as_slice(),
+                    ),
+                    // Its nightly summary (#9395): both routes.
+                    (
+                        memory_note_nightly_summary_worker_environment,
+                        "LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY",
                         ["provider", "second"].as_slice(),
                     ),
                     // A person's role: the second route alone.
@@ -5466,9 +5529,11 @@ mod tests {
                     crate::remember::RECALL_V2_ENVIRONMENT,
                     crate::remember::NEWER_FIRST_ENVIRONMENT,
                     crate::remember::STRENGTH_ENVIRONMENT,
+                    crate::remember::SEMANTIC_ENVIRONMENT,
                     crate::remember::PROFILE_ENVIRONMENT,
                     crate::remember::NOTE_RICH_ENVIRONMENT,
                     crate::remember::NOTE_HABITS_ENVIRONMENT,
+                    crate::remember::NOTE_NIGHTLY_SUMMARY_ENVIRONMENT,
                     crate::remember::role::ENVIRONMENT,
                     crate::service_records::ENVIRONMENT,
                     crate::service_records::told::ENVIRONMENT,
@@ -5533,6 +5598,8 @@ mod tests {
                     "4096"
                 } else if name == crate::remember::HITS_WITHIN_MS_ENVIRONMENT {
                     "150"
+                } else if name == crate::remember::NOTE_ABOUT_MOST_ENVIRONMENT {
+                    "640"
                 } else if name == crate::person::ENVIRONMENT {
                     "/etc/lampOS/person/name"
                 } else if name == crate::language::FILE_ENVIRONMENT {
@@ -5629,6 +5696,7 @@ mod tests {
                     || name == crate::second_provider::NAMED_ALWAYS_ENVIRONMENT
                     || name == crate::remember::HITS_ENVIRONMENT
                     || name == crate::dont_know::ENVIRONMENT
+                    || name == crate::dont_know::RECALL_TOOL_ENVIRONMENT
                     || name == crate::remember::doubted::UNDOES_ENVIRONMENT
                     || name == crate::remember::heard::NEAR_ENVIRONMENT
                     || name == crate::remember::doubted::UNSURE_ENVIRONMENT
@@ -5683,6 +5751,8 @@ mod tests {
                     || name == crate::remember::HITS_JOURNAL_ENVIRONMENT
                     || name == crate::remember::HITS_TOLD_ENVIRONMENT
                     || name == crate::remember::TOLD_SAID_DAY_ENVIRONMENT
+                    || name == crate::remember::RECALL_STEM_ENVIRONMENT
+                    || name == crate::remember::sole_owner::ENVIRONMENT
                     || name == crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT
                     || name == crate::second_provider::FACE_NAME_ENVIRONMENT
                     || name == crate::second_provider::BUSY_ENDS_SOONER_ENVIRONMENT
@@ -5815,6 +5885,7 @@ mod tests {
                     "LAMP_MEMORY_NEWER_FIRST=on",
                     "LAMP_MEMORY_NIGHTLY=on",
                     "LAMP_MEMORY_NOTE_HABITS=on",
+                    "LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY=on",
                     "LAMP_MEMORY_NOTE_RICH=on",
                     "LAMP_MEMORY_PERSONAL_NEEDS_FACE=on",
                     "LAMP_MEMORY_PROFILE=on",
@@ -5824,6 +5895,7 @@ mod tests {
                     "LAMP_MEMORY_ROOM_AFTER_FORGET=on",
                     "LAMP_MEMORY_ROOM_NOT_ASKER=on",
                     "LAMP_MEMORY_RULES=on",
+                    "LAMP_MEMORY_SEMANTIC=on",
                     "LAMP_MEMORY_STABLE_ID=on",
                     "LAMP_MEMORY_STRENGTH=on",
                     "LAMP_MEMORY_THREADS=on",
@@ -5933,6 +6005,7 @@ mod tests {
                     "LAMP_MEMORY_DAYS=on",
                     "LAMP_MEMORY_DONE_YES_AGAIN=on",
                     "LAMP_MEMORY_DONT_KNOW_RECALLS=on",
+                    "LAMP_MEMORY_DONT_KNOW_RECALL_TOOL=on",
                     "LAMP_MEMORY_DOUBT_UNDOES=on",
                     "LAMP_MEMORY_EVENTS=on",
                     "LAMP_MEMORY_FOLLOWS_FACE=on",
@@ -5953,13 +6026,16 @@ mod tests {
                     "LAMP_MEMORY_LOOKUP_SALT=on",
                     "LAMP_MEMORY_NEWER_FIRST=on",
                     "LAMP_MEMORY_NIGHTLY=on",
+                    "LAMP_MEMORY_NOTE_ABOUT_MOST=640",
                     "LAMP_MEMORY_NOTE_BYTES=4096",
                     "LAMP_MEMORY_NOTE_HABITS=on",
+                    "LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY=on",
                     "LAMP_MEMORY_NOTE_RICH=on",
                     "LAMP_MEMORY_OBSERVE=on",
                     "LAMP_MEMORY_OBSERVE_FOLDS=on",
                     "LAMP_MEMORY_PERSONAL_NEEDS_FACE=on",
                     "LAMP_MEMORY_PROFILE=on",
+                    "LAMP_MEMORY_RECALL_STEM=on",
                     "LAMP_MEMORY_RECALL_V2=on",
                     "LAMP_MEMORY_REMEMBER_ONCE=on",
                     "LAMP_MEMORY_REOPEN_QUIET=on",
@@ -5969,10 +6045,12 @@ mod tests {
                     "LAMP_MEMORY_ROOM_NOT_ASKER=on",
                     "LAMP_MEMORY_ROOM_SPEAKER=on",
                     "LAMP_MEMORY_RULES=on",
+                    "LAMP_MEMORY_SEMANTIC=on",
                     "LAMP_MEMORY_STABLE_ID=on",
                     "LAMP_MEMORY_STRENGTH=on",
                     "LAMP_MEMORY_THREADS=on",
                     "LAMP_MEMORY_TOLD_SAID_DAY=on",
+                    "LAMP_MEMORY_UNPLACED_SOLE_OWNER=on",
                     "LAMP_MEMORY_UNSURE_NOT_KEPT=on",
                     "LAMP_MEMORY_WEEKLY_CHAPTERS=on",
                     "LAMP_MOM_NOT_THE_NAME=on",

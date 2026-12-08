@@ -270,6 +270,71 @@ pub fn query_with(value: &str, skip_common: bool) -> Option<String> {
     )
 }
 
+/// [`query_with`], each word also matched by its stem as a prefix (the
+/// voice's `LAMP_MEMORY_RECALL_STEM`, #9390 F2): `"kids"` is
+/// `"kids" OR "kid"*`, so "kid" and "kids", "running" and "run" find each
+/// other in the unicode61 index without a second, porter-tokenized one. A
+/// stem shorter than three characters is not a prefix: the word alone.
+pub fn query_stemmed(value: &str, skip_common: bool) -> Option<String> {
+    query_words(value, skip_common, |word| {
+        let stem = stem(word);
+        (stem.chars().count() >= 3).then(|| format!("\"{word}\" OR \"{stem}\"*"))
+    })
+}
+
+/// The fallback of [`query_stemmed`] when it found nothing (#9390 F2):
+/// each word of five characters or more as its first four, a prefix
+/// ("photographs" finds "photos"); a shorter word alone.
+pub fn query_prefix(value: &str, skip_common: bool) -> Option<String> {
+    query_words(value, skip_common, |word| {
+        (word.chars().count() >= 5).then(|| {
+            let head: String = word.chars().take(4).collect();
+            format!("\"{word}\" OR \"{head}\"*")
+        })
+    })
+}
+
+fn query_words(
+    value: &str,
+    skip_common: bool,
+    wider: impl Fn(&str) -> Option<String>,
+) -> Option<String> {
+    let words = collect_words_with(&text(value), skip_common);
+    if words.is_empty() {
+        return None;
+    }
+    Some(
+        words
+            .iter()
+            .map(|word| wider(word).unwrap_or_else(|| format!("\"{word}\"")))
+            .collect::<Vec<_>>()
+            .join(" OR "),
+    )
+}
+
+/// A word's light English stem: one common ending off ("ings", "ing",
+/// "ied", "ies", "ers", "er", "ed", "es", "ly", "s", "e"), at least three
+/// characters left, and a doubled last consonant made single ("running"
+/// is "run"). ponytail: suffix rules, not porter; an irregular form
+/// ("ran", "went") still misses, add a word table if a corpus shows it.
+fn stem(word: &str) -> String {
+    const ENDS: &[&str] = &[
+        "ings", "ing", "ied", "ies", "ers", "er", "ed", "es", "ly", "s", "e",
+    ];
+    let Some(base) = ENDS.iter().find_map(|end| {
+        word.strip_suffix(end)
+            .filter(|base| base.chars().count() >= 3)
+    }) else {
+        return word.to_owned();
+    };
+    let mut chars: Vec<char> = base.chars().collect();
+    let n = chars.len();
+    if n >= 4 && chars[n - 1] == chars[n - 2] && !"aeioulsz".contains(chars[n - 1]) {
+        chars.pop();
+    }
+    chars.into_iter().collect()
+}
+
 /// The legacy query tokenizer, deliberately without Unicode normalization
 /// or accent folding. Keep this separate so the baseline stays unchanged.
 pub fn words(value: &str) -> Vec<String> {
@@ -459,5 +524,27 @@ mod newer_first_tests {
         let corrected = corrected_by(&lines);
         assert_eq!(corrected, [Some(2), Some(2), None]);
         assert_eq!(newer_first(&corrected), [2, 0, 1]);
+    }
+}
+
+#[cfg(test)]
+mod stem_tests {
+    use super::*;
+
+    #[test]
+    fn a_word_is_matched_by_its_stem_and_falls_back_to_its_head() {
+        assert_eq!(
+            query_stemmed("kids running", false).unwrap(),
+            "\"kids\" OR \"kid\"* OR \"running\" OR \"run\"*"
+        );
+        assert_eq!(stem("studied"), "stud");
+        assert_eq!(stem("calling"), "call");
+        // Too short for a prefix: the word alone.
+        assert_eq!(query_stemmed("go to", false).unwrap(), "\"go\" OR \"to\"");
+        assert_eq!(
+            query_prefix("photographs of a cat", false).unwrap(),
+            "\"photographs\" OR \"phot\"* OR \"of\" OR \"cat\""
+        );
+        assert_eq!(query_stemmed("the", true), None);
     }
 }

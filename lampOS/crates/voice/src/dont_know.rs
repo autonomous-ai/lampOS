@@ -28,6 +28,16 @@
 //!
 //! Off unless the environment says exactly `on`; off, every reply goes on
 //! byte for byte as before.
+//!
+//! The hits lookup is a narrow word match: on the synthetic memory corpus
+//! the model said "nothing kept" (no `recall` called) over facts a recall
+//! finds. With [`RECALL_TOOL_ENVIRONMENT`] too, a don't-know the hits found
+//! nothing for runs the `recall` tool's own recall once, for the same
+//! person, within its own bound ([`DONT_KNOW_RECALL_WITHIN`]), and keeps
+//! only that person's own found things
+//! (`crate::remember::dont_know_recalled`, [`found_or_recalled`]). Nothing
+//! found there either, or none in time: the held words go on as they
+//! came. Off, it is never asked.
 
 /// Where the second worker reads the switch. `on` only.
 pub const ENVIRONMENT: &str = "LAMP_MEMORY_DONT_KNOW_RECALLS";
@@ -40,6 +50,32 @@ pub fn on() -> bool {
 /// Whether a value of [`ENVIRONMENT`] turns it on: `on` only.
 pub fn switch(value: Option<&str>) -> bool {
     value == Some("on")
+}
+
+/// The second switch: a don't-know the hits found nothing for runs the
+/// `recall` tool's recall once (#9390). `on` only; it needs [`ENVIRONMENT`].
+pub const RECALL_TOOL_ENVIRONMENT: &str = "LAMP_MEMORY_DONT_KNOW_RECALL_TOOL";
+
+/// How long that recall may take, its own bound, apart from the hits'
+/// `crate::remember::HITS_WITHIN` (on lamps the hits alone take 15 to 60
+/// ms). Spent only on a held don't-know the hits found nothing for; out of
+/// time, the held words go on as they came.
+pub const DONT_KNOW_RECALL_WITHIN: std::time::Duration = std::time::Duration::from_millis(300);
+
+/// Whether [`RECALL_TOOL_ENVIRONMENT`] is on in this process's environment.
+pub fn recall_tool_on() -> bool {
+    switch(std::env::var(RECALL_TOOL_ENVIRONMENT).ok().as_deref())
+}
+
+/// What the round is asked again with: the hits' note `found`, else, with
+/// [`RECALL_TOOL_ENVIRONMENT`] on (`recall_tool`), what `recall` found.
+/// Off, or with the hits' note, `recall` is never run.
+pub fn found_or_recalled(
+    found: Option<String>,
+    recall_tool: bool,
+    recall: impl FnOnce() -> Option<String>,
+) -> Option<String> {
+    found.or_else(|| recall_tool.then(recall).flatten())
 }
 
 /// Told before the round asked again, with the kept things found after it.
@@ -360,6 +396,27 @@ mod tests {
         assert!(about_themself("Trà của tôi là gì?"));
         assert!(!about_themself("What's the capital of France?"));
         assert!(!about_themself("Tell a joke."));
+    }
+
+    /// Switch on and the hits empty: recall's find is what the round is
+    /// asked again with; recall empty, nothing (the held words go on).
+    #[test]
+    fn the_recall_tool_runs_only_when_on_and_the_hits_found_nothing() {
+        let kept = || Some("- Nora's bike lock code is 4417.".to_owned());
+        assert_eq!(found_or_recalled(None, true, kept), kept());
+        assert_eq!(found_or_recalled(None, true, || None), None);
+        // Off: recall is never run, whatever the hits found.
+        let never = || -> Option<String> { panic!("recall ran with the switch off") };
+        assert_eq!(found_or_recalled(None, false, never), None);
+        assert_eq!(
+            found_or_recalled(Some("- hits".into()), false, never),
+            Some("- hits".into())
+        );
+        // The hits found something: recall is never run.
+        assert_eq!(
+            found_or_recalled(Some("- hits".into()), true, never),
+            Some("- hits".into())
+        );
     }
 
     #[test]

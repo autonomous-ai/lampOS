@@ -1,0 +1,459 @@
+//! The local backend (#9388): a sentence-embedding model on the lamp
+//! (all-MiniLM-L6-v2 class, English), its vectors in the Days database.
+//!
+//! `semantic_vectors` holds a kept thing's row id, the model's tag and its
+//! vector, never its words or its person: whose it is is read from
+//! `entries` by the row id at every find, so a moved row (`adopt`) is found
+//! as its new owner's and nobody else's. Each vector row references its
+//! entry `ON DELETE CASCADE`, so every removal of a kept thing (one item, a
+//! person's, everything, the days kept running out, any later path) removes
+//! its vector in the same transaction; a factory reset wipes the file both
+//! live in.
+use super::Semantic;
+use crate::{
+    days::{Error, Result},
+    store::Person,
+};
+use rusqlite::{Connection, OptionalExtension, params};
+use std::{
+    path::Path,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+        mpsc::{Receiver, SyncSender, channel, sync_channel},
+    },
+};
+use tract_onnx::prelude::*;
+
+const TABLE: &str = "CREATE TABLE IF NOT EXISTS semantic_vectors (
+    rid INTEGER PRIMARY KEY REFERENCES entries(rid) ON DELETE CASCADE,
+    model TEXT NOT NULL,
+    vector BLOB NOT NULL
+);";
+
+/// The model's file and its tokenizer's, in the directory
+/// `LAMP_MEMORY_SEMANTIC_MODEL` names.
+pub const MODEL_FILE: &str = "model.onnx";
+pub const TOKENIZER_FILE: &str = "tokenizer.json";
+
+/// Tokens a line is padded or cut to.
+// ponytail: one fixed length, so the plan is optimized once; a short line
+// pays for 128 tokens. A symbolic length if the lamp's timings ask for it.
+pub const TOKENS: usize = 128;
+
+/// Turns a line into a vector. The model's own, or a test's.
+pub type Embed = Box<dyn FnMut(&str) -> std::result::Result<Vec<f32>, String> + Send>;
+
+/// Kept things waiting to be embedded off the write (#9388): a fuller
+/// queue drops and counts, and the next find makes what was dropped.
+// ponytail: one embedding thread; a query p90 was ~179 ms on a lamp (7 Dec).
+pub const QUEUE: usize = 64;
+
+/// The most rows without a vector one find queues for the embedding thread.
+pub const FILL_PER_FIND: usize = 16;
+
+/// A kept thing's row id and its words, and its vector if it was made.
+type Made = (i64, String, Option<Vec<f32>>);
+
+pub struct Local {
+    /// Which model made a vector: one of another model is never compared,
+    /// and is made again at the next find.
+    model: String,
+    /// Shared with the embedding thread; a find's question waits for it.
+    embed: Arc<Mutex<Embed>>,
+    /// A question is waiting for the model: the embedding thread starts no
+    /// new line until it has had it, so it waits one line at most.
+    asking: Arc<AtomicBool>,
+    /// To the embedding thread, bounded: `index` never waits on it.
+    queue: SyncSender<(i64, String)>,
+    /// Its vectors, written by the request's own thread ([`Self::settle`]).
+    made: Receiver<Made>,
+    /// Kept things dropped from a full queue since the start.
+    dropped: u64,
+    /// Rows queued and not yet back: a find never queues one twice.
+    pending: std::collections::HashSet<i64>,
+}
+
+impl Local {
+    pub fn new(model: impl Into<String>, embed: Embed) -> Self {
+        Self::with_queue(model, embed, QUEUE)
+    }
+
+    /// [`Self::new`] with a queue of `capacity`.
+    pub fn with_queue(model: impl Into<String>, embed: Embed, capacity: usize) -> Self {
+        let embed = Arc::new(Mutex::new(embed));
+        let (queue, waiting) = sync_channel::<(i64, String)>(capacity);
+        let (done, made) = channel();
+        let embedder = embed.clone();
+        let asking = Arc::new(AtomicBool::new(false));
+        let asked = asking.clone();
+        // Ends when `Local` (the queue's only sender) is dropped.
+        std::thread::spawn(move || {
+            for (rid, text) in waiting {
+                while asked.load(Ordering::Acquire) {
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+                let Ok(mut embed) = embedder.lock() else {
+                    return;
+                };
+                let vector = (embed)(&text).ok();
+                drop(embed);
+                if done.send((rid, text, vector)).is_err() {
+                    return;
+                }
+            }
+        });
+        Self {
+            model: model.into(),
+            embed,
+            asking,
+            queue,
+            made,
+            dropped: 0,
+            pending: Default::default(),
+        }
+    }
+
+    /// Kept things dropped from a full queue since the start.
+    pub fn dropped(&self) -> u64 {
+        self.dropped
+    }
+
+    /// Writes the vectors the embedding thread made, each only while its
+    /// row still holds the words it was made from: a row forgotten
+    /// meanwhile, or its id taken again, gets none.
+    pub(crate) fn settle(&mut self, db: &Connection) -> Result<()> {
+        let made: Vec<Made> = self.made.try_iter().collect();
+        if made.is_empty() {
+            return Ok(());
+        }
+        // One write for them all: each commit is a sync on the lamp's
+        // storage. A savepoint, so it also runs inside a keep's own
+        // transaction.
+        db.execute_batch("SAVEPOINT semantic_settle")?;
+        let written = (|| -> Result<()> {
+            for (rid, text, vector) in made {
+                self.pending.remove(&rid);
+                // One whose embedding failed is queued again by a later find.
+                let Some(vector) = vector else {
+                    continue;
+                };
+                let blob: Vec<u8> = vector.iter().flat_map(|x| x.to_le_bytes()).collect();
+                db.execute(
+                    "INSERT OR REPLACE INTO semantic_vectors(rid,model,vector) SELECT ?1,?2,?3 WHERE EXISTS(SELECT 1 FROM entries WHERE rid=?1 AND text=?4)",
+                    params![rid, self.model, blob, text],
+                )?;
+            }
+            Ok(())
+        })();
+        if written.is_err() {
+            let _ = db.execute_batch("ROLLBACK TO semantic_settle");
+        }
+        db.execute_batch("RELEASE semantic_settle")?;
+        written
+    }
+
+    /// The model in `dir`, refused unless both files have their pinned
+    /// SHA-256.
+    pub fn open(
+        dir: &Path,
+        model_sha256: &str,
+        tokenizer_sha256: &str,
+    ) -> std::result::Result<Self, String> {
+        let model = Model::open(dir, model_sha256, tokenizer_sha256)?;
+        Ok(Self::new(
+            model_sha256.get(..16).unwrap_or(model_sha256),
+            Box::new(move |text| model.embed(text)),
+        ))
+    }
+
+    /// A find's question, before any line the embedding thread has queued.
+    fn vector(&mut self, text: &str) -> Result<Vec<f32>> {
+        self.asking.store(true, Ordering::Release);
+        let vector = match self.embed.lock() {
+            Ok(mut embed) => {
+                (embed)(text).map_err(|_| Error::new("semantic", "the words could not be embedded"))
+            }
+            Err(_) => Err(Error::new("semantic", "the model is gone")),
+        };
+        self.asking.store(false, Ordering::Release);
+        vector
+    }
+
+    /// `rid` for the embedding thread, never waited on: a full queue drops
+    /// it, counted. False when dropped.
+    fn enqueue(&mut self, rid: i64, text: &str) -> bool {
+        if self.pending.contains(&rid) {
+            return true;
+        }
+        if self.queue.try_send((rid, text.to_owned())).is_ok() {
+            self.pending.insert(rid);
+            return true;
+        }
+        self.dropped += 1;
+        if self.dropped.is_power_of_two() {
+            eprintln!(
+                "lamp-memory: semantic index queue full: {} dropped, queued again by a later find",
+                self.dropped
+            );
+        }
+        false
+    }
+}
+
+impl Semantic for Local {
+    fn name(&self) -> &'static str {
+        "local"
+    }
+
+    fn open(&mut self, db: &Connection) -> Result<()> {
+        db.execute_batch(TABLE)?;
+        Ok(())
+    }
+
+    /// Queued for the embedding thread, never embedded here: a keep is
+    /// never held by the model. A full queue drops it, counted; the next
+    /// find makes it.
+    fn index(&mut self, db: &Connection, person: &Person, id: u64, text: &str) -> Result<()> {
+        self.settle(db)?;
+        let rid: Option<i64> = db
+            .query_row(
+                "SELECT rid FROM entries WHERE person=?1 AND id=?2 AND kind='kept'",
+                params![person.as_str(), id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let Some(rid) = rid else {
+            return Ok(());
+        };
+        self.enqueue(rid, text);
+        Ok(())
+    }
+
+    /// Nothing left to do: the vectors went with their entries, by the
+    /// cascade, in the transaction that removed them.
+    fn forget(&mut self, _: &Connection, _: &Person, _: &[u64]) -> Result<()> {
+        Ok(())
+    }
+
+    fn find(
+        &mut self,
+        db: &Connection,
+        person: &Person,
+        query: &str,
+        k: usize,
+    ) -> Result<Vec<(u64, f32)>> {
+        self.settle(db)?;
+        // What has no vector of this model yet: kept before the switch was
+        // on, moved to this person, dropped from a full queue or still in
+        // it, or one whose embedding failed. Never embedded here: at most
+        // FILL_PER_FIND are queued for the embedding thread, and this find
+        // answers from the vectors there are (a backlog of 200 at ~179 ms
+        // each on a lamp, 7 Dec, would hold memory half a minute).
+        let missing: Vec<(i64, String)> = db
+            .prepare("SELECT e.rid,e.text FROM entries e WHERE e.person=?1 AND e.kind='kept' AND e.active=1 AND NOT EXISTS (SELECT 1 FROM semantic_vectors v WHERE v.rid=e.rid AND v.model=?2)")?
+            .query_map(params![person.as_str(), self.model], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        if !missing.is_empty() {
+            let queued = missing
+                .iter()
+                .filter(|(rid, _)| !self.pending.contains(rid))
+                .take(FILL_PER_FIND)
+                .map(|(rid, text)| (*rid, text.clone()))
+                .collect::<Vec<_>>()
+                .into_iter()
+                .filter(|(rid, text)| self.enqueue(*rid, text))
+                .count();
+            // Counts only, never a line's words.
+            eprintln!(
+                "lamp-memory: semantic_missing={} queued={queued} pending={}",
+                missing.len(),
+                self.pending.len()
+            );
+        }
+        let asked = self.vector(query)?;
+        // ponytail: brute-force cosine over one person's active kept things
+        // (at most store::KEPT_ENTRIES, 200, so thousands at most with old
+        // versions); an ANN index only if a scope ever holds far more.
+        let mut found: Vec<(u64, f32)> = db
+            .prepare("SELECT e.id,v.vector FROM semantic_vectors v JOIN entries e ON e.rid=v.rid WHERE e.person=?1 AND e.kind='kept' AND e.active=1 AND v.model=?2")?
+            .query_map(params![person.as_str(), self.model], |r| {
+                Ok((r.get::<_, u64>(0)?, r.get::<_, Vec<u8>>(1)?))
+            })?
+            .map(|row| {
+                row.map(|(id, blob)| {
+                    let vector: Vec<f32> = blob
+                        .chunks_exact(4)
+                        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                        .collect();
+                    (id, cosine(&asked, &vector))
+                })
+            })
+            .collect::<rusqlite::Result<_>>()?;
+        found.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+        found.truncate(k);
+        Ok(found)
+    }
+}
+
+fn cosine(a: &[f32], b: &[f32]) -> f32 {
+    let dot: f32 = a.iter().zip(b).map(|(x, y)| x * y).sum();
+    let norm = |v: &[f32]| v.iter().map(|x| x * x).sum::<f32>().sqrt();
+    let both = norm(a) * norm(b);
+    if a.len() != b.len() || both == 0.0 {
+        0.0
+    } else {
+        dot / both
+    }
+}
+
+/// The on-lamp model: a BERT-style sentence encoder in ONNX, run by tract,
+/// with its Hugging Face tokenizer. A line's vector is the mean of its
+/// tokens' last hidden states (or the model's own pooled output, when it
+/// gives one), unit length.
+pub struct Model {
+    plan: Arc<TypedRunnableModel>,
+    /// The model's inputs by name, in order: `input_ids`,
+    /// `attention_mask`, `token_type_ids`, as the export has them.
+    inputs: Vec<String>,
+    tokenizer: tokenizers::Tokenizer,
+}
+
+/// Whether `bytes` have the SHA-256 `expected` (lower-case hex), as the
+/// other model crates check theirs.
+fn has_sha256(bytes: &[u8], expected: &str, whose: &str) -> std::result::Result<(), String> {
+    use sha2::{Digest, Sha256};
+    let digest: String = Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    if digest == expected {
+        Ok(())
+    } else {
+        Err(format!(
+            "{whose}: SHA-256 {digest}, not the pinned {expected}"
+        ))
+    }
+}
+
+impl Model {
+    /// `dir`'s [`MODEL_FILE`] and [`TOKENIZER_FILE`], each refused unless
+    /// it has its pinned SHA-256, and run from the bytes that were hashed.
+    pub fn open(
+        dir: &Path,
+        model_sha256: &str,
+        tokenizer_sha256: &str,
+    ) -> std::result::Result<Self, String> {
+        let read = |name: &str| {
+            let path = dir.join(name);
+            std::fs::read(&path).map_err(|error| format!("{}: {error}", path.display()))
+        };
+        let bytes = read(MODEL_FILE)?;
+        has_sha256(&bytes, model_sha256, MODEL_FILE)?;
+        let words = read(TOKENIZER_FILE)?;
+        has_sha256(&words, tokenizer_sha256, TOKENIZER_FILE)?;
+        let tokenizer = tokenizers::Tokenizer::from_bytes(&words)
+            .map_err(|error| format!("{TOKENIZER_FILE}: {error}"))?;
+        let said = |error: TractError| format!("{MODEL_FILE}: {error}");
+        let mut model = tract_onnx::onnx()
+            .with_ignore_output_shapes(true)
+            .model_for_read(&mut &bytes[..])
+            .map_err(said)?;
+        let inputs: Vec<String> = model
+            .input_outlets()
+            .map_err(said)?
+            .iter()
+            .map(|outlet| model.node(outlet.node).name.clone())
+            .collect();
+        let shape: &[usize] = &[1, TOKENS];
+        for input in 0..inputs.len() {
+            model
+                .set_input_fact(input, i64::fact(shape).into())
+                .map_err(said)?;
+        }
+        let plan = model
+            .into_optimized()
+            .map_err(said)?
+            .into_runnable()
+            .map_err(said)?;
+        let this = Self {
+            plan,
+            inputs,
+            tokenizer,
+        };
+        // A model that gives no vector is refused at the start, not at the
+        // first kept thing.
+        this.embed("ready")?;
+        Ok(this)
+    }
+
+    /// `text`'s vector, unit length.
+    pub fn embed(&self, text: &str) -> std::result::Result<Vec<f32>, String> {
+        let encoding = self
+            .tokenizer
+            .encode(text, true)
+            .map_err(|error| format!("{TOKENIZER_FILE}: {error}"))?;
+        let mut ids = [0i64; TOKENS];
+        let mut mask = [0i64; TOKENS];
+        for (at, (id, on)) in encoding
+            .get_ids()
+            .iter()
+            .zip(encoding.get_attention_mask())
+            .take(TOKENS)
+            .enumerate()
+        {
+            ids[at] = i64::from(*id);
+            mask[at] = i64::from(*on);
+        }
+        let types = [0i64; TOKENS];
+        let said = |error: TractError| format!("{MODEL_FILE}: {error}");
+        let shape: &[usize] = &[1, TOKENS];
+        let inputs: TVec<TValue> = self
+            .inputs
+            .iter()
+            .map(|name| {
+                let values = match name.as_str() {
+                    "attention_mask" => &mask,
+                    "token_type_ids" => &types,
+                    _ => &ids,
+                };
+                Tensor::from_shape(shape, &values[..]).map(TValue::from)
+            })
+            .collect::<TractResult<_>>()
+            .map_err(said)?;
+        let output = self.plan.run(inputs).map_err(said)?;
+        let first = output
+            .first()
+            .ok_or_else(|| format!("{MODEL_FILE}: no output"))?;
+        let view = first.to_plain_array_view::<f32>().map_err(said)?;
+        let mut vector = match view.shape() {
+            // Hidden states, [1, tokens, width]: the mean of the real tokens'.
+            [1, tokens, width] if *tokens == TOKENS => {
+                let mut sum = vec![0f32; *width];
+                let mut count = 0f32;
+                for (at, row) in view
+                    .as_slice()
+                    .unwrap_or_default()
+                    .chunks_exact(*width)
+                    .enumerate()
+                {
+                    if mask[at] == 1 {
+                        sum.iter_mut().zip(row).for_each(|(s, x)| *s += x);
+                        count += 1.0;
+                    }
+                }
+                sum.iter_mut().for_each(|s| *s /= count.max(1.0));
+                sum
+            }
+            // Already pooled, [1, width].
+            [1, _] => view.iter().copied().collect(),
+            _ => return Err(format!("{MODEL_FILE}: an output of an unknown shape")),
+        };
+        let norm = vector.iter().map(|x| x * x).sum::<f32>().sqrt();
+        if !norm.is_finite() || norm == 0.0 {
+            return Err(format!("{MODEL_FILE}: an empty vector"));
+        }
+        vector.iter_mut().for_each(|x| *x /= norm);
+        Ok(vector)
+    }
+}
