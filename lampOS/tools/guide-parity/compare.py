@@ -12,7 +12,8 @@ import re
 from typing import Any
 
 DEGREES = 3.0
-VOLATILE = {"id", "stamp", "stamp_ns", "time", "time_ns", "at_ns", "at_us", "until_us"}  # differ by run, say nothing
+VOLATILE = {"id", "stamp", "stamp_ns", "time", "time_ns", "at_ns", "at_us", "until_us",
+            "clock_id"}  # the lamp's boot id  # differ by run, say nothing
 # A run's own ids, in a name or a value; a light claim's source ends `#<6 hex>-<n>`, the kit's per-run mark.
 RANDOM = re.compile(r"(?<![0-9a-f])[0-9a-f]{8,}(?![0-9a-f])|(?<=#)[0-9a-f]{6}-\d+")
 CLOCK = re.compile(r"\b(?:[01]\d|2[0-3]):[0-5]\d\b")  # the time of day a program puts in a prompt

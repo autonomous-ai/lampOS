@@ -5,8 +5,8 @@ lamp is the team's own; one lamp, not every lamp.
 
 ## What is measured
 
-The number is **rows that match, out of 28**, from `python run.py` with the real recordings in
-`real/`. A row matches by the rule in `compare.py` (see [README.md](README.md)). A row with no real
+The number is **rows that match, out of 28**, from `python run.py --virtual HOST:8765` against the
+running container, with the real recordings in `real/`. A row matches by the rule in `compare.py` (see [README.md](README.md)). A row with no real
 recording does not count as a match. A row named in `KNOWN` does not count either.
 
 ## The dataset
@@ -19,14 +19,15 @@ model is trained on or tuned to these rows; the think fast and think slow rows c
 
 1. Write down the lamp's build, the switches that differ from the stable build, the commit of this
    folder and the kit's version.
-2. Take the lamp lock, so nothing else drives the lamp. Switch Connect SDK on.
+2. Take the lamp lock, so nothing else drives the lamp. Switch Connect SDK on
+   (`sudo /opt/lampOS/setup/current/lamp-setup kit on`).
 3. Write down the room: who is in front of the lamp, how far, and how loud it is. The senses are
    scripted, but the lamp's own behaviour can still move it or change its light.
 4. Write down the volume.
 5. Record: `python run.py --lamp HOST:8765`
 6. Record again: `python run.py --lamp HOST:8765 --real /tmp/second`
 7. Check the volume is as it was (the light is put back by `run.py`). Switch Connect SDK off again
-   (`sudo lamp-setup kit off`) and give the lock back.
+   (`sudo /opt/lampOS/setup/current/lamp-setup kit off`) and give the lock back.
 8. Rows that differ between the two real recordings are not steady and are named:
 
        python -c 'import json, pathlib, compare
@@ -36,7 +37,8 @@ model is trained on or tuned to these rows; the think fast and think slow rows c
            print(a.stem, found[:3] or "steady")'
 
    (In its messages "virtual" is the second recording.)
-9. Compare: `python run.py`
+9. Compare: start the container (`../virtual-lamp-docker.sh --body mujoco`), then
+   `python run.py --virtual 127.0.0.1:8765`
 10. Before committing `real/`, read the recordings: no heard speech, pictures or sound from the room
     is in them.
 

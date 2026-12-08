@@ -1,10 +1,13 @@
 # Guide parity: do the guide's programs act the same on the virtual lamp as on a real one?
 
-The guide is [lampOS/dev](../../dev/README.md); the virtual lamp is `lm sim`.
+The guide is [lampOS/dev](../../dev/README.md). The virtual lamp that is measured is the project's
+container ([virtual-lamp-docker.sh](../virtual-lamp-docker.sh) with `--body mujoco`); `lm sim` is the
+quick stand-in that needs no container.
 
     pip install -e lampOS/dev/python
     cd lampOS/tools/guide-parity
     python run.py                      # each program on lm sim, compared with real/<id>.json
+    python run.py --virtual 127.0.0.1:8765   # the same against the running container
     python run.py --lamp HOST:8765     # record a real lamp into real/ (see below)
     python run.py --out /tmp/v && python run.py --real /tmp/v     # lm sim against itself: is a row steady?
 

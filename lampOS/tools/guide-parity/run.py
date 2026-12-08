@@ -2,6 +2,7 @@
 """Run the guide's programs through the recorder, and compare with the real lamp's recordings.
 
     python run.py                      each program on its own `lm sim`, compared with real/<id>.json
+    python run.py --virtual HOST:8765  each program on a virtual lamp already running (the container)
     python run.py --lamp HOST:8765     the same on a real lamp, written into real/  (it moves and speaks)
     python run.py py03 py06            only these
     python run.py --out DIR            also keep this run's recordings there
@@ -24,6 +25,7 @@ import sys
 import tempfile
 import threading
 import time
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
@@ -104,17 +106,28 @@ def hide_words(value: Any, model: set[str], heard: set[str]) -> Any:
     return value
 
 
-def light(address: str, on: bool, colour: str | None) -> None:
+def kept(actions: list[dict[str, Any]], heard: set[str]) -> list[dict[str, Any]]:
+    """What is written. A model's words can only be in what was sent after the model said them: a prompt
+    that happens to hold the answer stays as the program wrote it."""
+    return [{"t": a["t"], "kind": a["kind"], "name": a["name"],
+             "payload": hide_words(a["payload"], a["answered"], heard)} for a in actions]
+
+
+def light(address: str, on: bool, colour: str | None) -> str | None:
     """The lamp's own light (light/state), set the way the guide sets it."""
-    with lamp.connect(address, timeout=5) as here:
-        if "actions/call" not in here.services():
-            return
-        if on:
-            here.call("actions/call", {"name": "light_on", "args": {}}, timeout=5)
-            if colour:
-                here.call("actions/call", {"name": "light_colour", "args": {"colour": colour}}, timeout=5)
-        else:
-            here.call("actions/call", {"name": "light_off", "args": {}}, timeout=5)
+    try:
+        with lamp.connect(address, timeout=5) as here:
+            if "actions/call" not in here.services():
+                return None
+            if on:
+                here.call("actions/call", {"name": "light_on", "args": {}}, timeout=5)
+                if colour:
+                    here.call("actions/call", {"name": "light_colour", "args": {"colour": colour}}, timeout=5)
+            else:
+                here.call("actions/call", {"name": "light_off", "args": {}}, timeout=5)
+    except lamp.ServiceError as error:  # listed but not working: said, and the program still runs
+        return str(error)
+    return None
 
 
 def put_back(address: str, before: dict[str, Any]) -> None:
@@ -158,7 +171,9 @@ def launch(command: list[str], folder: str, env: dict[str, str], timeout: float)
 
 def record(program: Program, address: str) -> dict[str, Any]:
     scenario = SCENARIOS[program.scenario] if program.scenario else None
-    light(address, True, "warm")  # every row starts from the same light, on both lamps
+    unset = light(address, True, "warm")  # every row starts from the same light, on both lamps
+    if unset:
+        print(f"{program.id}: its starting light was not set: {unset}", file=sys.stderr)
     relay = Relay(address, scenario)
     try:
         with tempfile.TemporaryDirectory() as folder:
@@ -175,7 +190,7 @@ def record(program: Program, address: str) -> dict[str, Any]:
                          for args in program.steps or (program.args,)]
                 code = codes if program.steps else codes[0]
         time.sleep(1)  # what it sent last arrives, and the lamp settles
-        actions = hide_words(relay.actions, relay.model_texts, relay.heard)
+        actions = kept(relay.actions, relay.heard)
     finally:
         relay.close()
     return {"program": program.id, "source": digest(program), "exit": code,
@@ -186,6 +201,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("ids", nargs="*", help="program ids (default: all)")
     parser.add_argument("--lamp", help="a real lamp, HOST:PORT: record it into real/")
+    parser.add_argument("--virtual", help="a virtual lamp already running, HOST:PORT (the container), instead of lm sim")
     parser.add_argument("--out", type=Path, help="keep this run's recordings here")
     parser.add_argument("--real", type=Path, default=REAL, help="the references (default: real/)")
     args = parser.parse_args()
@@ -194,6 +210,7 @@ def main() -> int:
         parser.error(f"no such program: {', '.join(sorted(unknown))}")
     chosen = [p for p in PROGRAMS if not args.ids or p.id in args.ids]
     matched, failed, rows = 0, 0, []
+    side = f"the virtual lamp at {args.virtual}" if args.virtual else "lm sim"
     before = own_light(args.lamp) if args.lamp else None
     try:
         for program in chosen:
@@ -203,7 +220,7 @@ def main() -> int:
                 (args.real / f"{program.id}.json").write_text(json.dumps(got, indent=1) + "\n")
                 rows.append(f"{program.id}: recorded, exit {got['exit']}, {len(got['actions'])} actions")
                 continue
-            with Simulated() as address:
+            with (nullcontext(args.virtual) if args.virtual else Simulated()) as address:
                 got = record(program, address)
             if args.out:
                 args.out.mkdir(parents=True, exist_ok=True)
@@ -213,7 +230,7 @@ def main() -> int:
             if not reference.is_file():
                 broke = any(code not in (0, "running") for code in codes) and program.id not in KNOWN
                 failed += broke
-                said = "FAILS on lm sim, " if broke else ""
+                said = f"FAILS on {side}, " if broke else ""
                 rows.append(f"{program.id}: {said}NO REAL RECORDING (virtual: exit {got['exit']}, {len(got['actions'])} actions)")
                 continue
             real = json.loads(reference.read_text())
@@ -232,7 +249,7 @@ def main() -> int:
             put_back(args.lamp, before)
     print("\n".join(rows))
     if not args.lamp:
-        print(f"matched {matched} of {len(chosen)}")
+        print(f"matched {matched} of {len(chosen)} ({side} against the recordings)")
         print(f"left out (lm sim runs no Physical Skills): {', '.join(SKILLS_LEFT_OUT)}")
         print("sensing is scripted: this compares what each program does with it, not the lamp's own senses")
     return 1 if failed else 0

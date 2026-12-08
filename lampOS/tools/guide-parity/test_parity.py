@@ -15,7 +15,7 @@ from lamp.testing import FakeRing, lamp_bridge  # noqa: E402
 from compare import compare, normal, shape  # noqa: E402
 from programs import DEV, PROGRAMS  # noqa: E402
 from relay import Relay  # noqa: E402
-from run import hide_words, own_light, put_back, source  # noqa: E402
+from run import hide_words, kept, light, own_light, put_back, source  # noqa: E402
 from scenarios import SCENARIOS  # noqa: E402
 
 
@@ -76,6 +76,14 @@ def test_the_lamps_whole_light_is_put_back(bridge, before):
     assert {k: own_light(address)[k] for k in before} == before
 
 
+def test_a_light_that_cannot_be_set_is_said_and_does_not_end_the_run(bridge, monkeypatch):
+    def fails(*_, **__):
+        raise lamp.ServiceError("actions/call failed: no such socket")
+    monkeypatch.setattr(lamp.Lamp, "services", lambda *_, **__: ["actions/call"])
+    monkeypatch.setattr(lamp.Lamp, "call", fails)
+    assert "no such socket" in light(f"127.0.0.1:{bridge.port}", True, "warm")
+
+
 def recording(**change):
     base = {"exit": 0, "actions": [{"t": 0.0, "kind": "call", "name": "body/mood", "payload": {"pitch": 3}},
                                    {"t": 2.0, "kind": "call", "name": "voice/say", "payload": {"text": "Hello"}}],
@@ -110,6 +118,23 @@ def test_a_runs_own_ids_are_dropped():
     assert normal({"id": 7, "topic": "a/run_e72e1239", "claim": {"until_us": 5, "source": "x"}}) == {
         "topic": "a/run_#", "claim": {"source": "x"}}
     assert normal(["skill:hello-nod#0a1b2c-3", "It is 19:25."]) == ["skill:hello-nod##", "It is HH:MM."]
+
+
+def test_a_lamps_boot_id_is_not_a_difference():
+    def claim(boot):
+        return recording(actions=[{"t": 0.0, "kind": "publish", "name": "light/request",
+                                   "payload": {"claim": {"source": "x", "clock_id": boot}}}])
+    assert compare(claim("one-boot"), claim("another-boot")) == []
+
+
+def test_a_programs_own_words_stay_when_the_models_answer_is_in_them():
+    asked = {"t": 0.0, "kind": "call", "name": "think/fast", "payload": {"prompt": "Reply with the word Hello."},
+             "answered": frozenset()}  # sent before the model had said anything
+    said = {"t": 1.0, "kind": "call", "name": "voice/say", "payload": {"text": "Hello"},
+            "answered": frozenset({"Hello"})}
+    assert kept([asked, said], set()) == [
+        {"t": 0.0, "kind": "call", "name": "think/fast", "payload": {"prompt": "Reply with the word Hello."}},
+        {"t": 1.0, "kind": "call", "name": "voice/say", "payload": {"text": shape("Hello")}}]
 
 
 def test_a_cli_page_is_its_lm_lines_without_finding_a_lamp_or_opening_a_browser():
