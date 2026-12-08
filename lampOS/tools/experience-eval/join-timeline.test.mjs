@@ -285,6 +285,9 @@ test('the fixed-cohort target counts direct answers, equality, missing timings a
     trace([ev('answer_first_audio', 120, { turn: 11 })], { play: 11 }),
   );
   assert.deepEqual(result.coverage, {
+    played: null,
+    unplayed: null,
+    plays_with_answered_verdict: 10,
     answered_ledger: 10,
     trace_only: 1,
     ledger_without_acoustic: 1,
@@ -535,4 +538,44 @@ test('two turns on one play retain their distinct request keys', () => {
       [3, 1600000, 2700000],
     ],
   );
+});
+
+test('unscored verdicts with distinct bus sequences survive a repeated request', () => {
+  const first = {
+    boot: 'boot-A', play: 1, request: 2, verdict_seq: 104, reason: 'multiple_verdicts',
+    route_offsets_ms: { words_ms: 500, first_answer_audio_ms: 800 },
+  };
+  const second = { ...first, verdict_seq: 105 };
+  const outside = { boot: 'boot-A', request: 3, verdict_seq: 106, reason: 'outside_play_window' };
+  const result = testHolder(
+    { ...room(first, second, outside, { ...outside, verdict_seq: 107 }, roomRow), played: 5, unplayed: 2 },
+    [holderPlay(1, 2, 100)],
+    [holderEvent(1750000, 100.7, 'answer_first_audio', 'turn=2')],
+  );
+  assert.deepEqual(result.replies.map(r => r.verdict_seq), [104, 105, 106, 107, 90]);
+  assert.equal(result.coverage.plays_with_answered_verdict, 2);
+  assert.equal(result.coverage.played, 5);
+  assert.equal(result.coverage.unplayed, 2);
+  assert.equal(result.coverage.answered_ledger, 5);
+  assert.equal(result.coverage.ledger_without_acoustic, 4);
+  assert.equal(result.acoustic.n, 1);
+  assert.equal(result.target.qualified, 1);
+  for (const r of result.replies.slice(0, 4)) {
+    assert.ok(r.warnings.includes('ambiguous_identity'));
+    assert.equal(r.marks_us.answer_packet, null);
+    assert.equal(r.route_offsets_ms.words_ms, null);
+  }
+  assert.match(markdown(result), /boot-A \/ — \/ 1 \/ 2 \/ 105/);
+  assert.throws(() => join(room(first, { ...second, play: 2, verdict_seq: 104 }), []), /Duplicate/);
+  assert.throws(() => join(room(first, { ...second, verdict_seq: null }), []), /Duplicate/);
+  assert.throws(() => join(room(first, { ...second, reason: 'measured' }), []), /Duplicate/);
+});
+
+test('annotated producer ambiguity stays visible without retaining free text', () => {
+  const contested = holderPlay(1, 3, 100, { k: 2, flag: 'ambiguous: private detail' });
+  const r = testHolder(null, [holderPlay(1, 2, 100), contested],
+    [holderEvent(1900000, 101, 'answer_first_audio', 'turn=2')]);
+  assert.deepEqual(r.holder_endpoints.map(e => e.flag), ['match', 'ambiguous']);
+  assert.equal(r.replies[0].marks_us.endpoint, null);
+  assert.ok(!JSON.stringify(r).includes('private detail'));
 });

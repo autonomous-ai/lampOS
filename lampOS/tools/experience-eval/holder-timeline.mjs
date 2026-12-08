@@ -83,6 +83,7 @@ export function holderEvents(room, endpoints, kinds) {
       throw Error('Inconsistent rows for one play');
     // k is an ordinal. A missing placeholder and genuine interior or late
     // endpoints can be present in the very same played window.
+    const flag = row.flag.startsWith('ambiguous:') ? 'ambiguous' : row.flag;
     const e = {
       play: n,
       ordinal: num(row.k, true),
@@ -91,8 +92,8 @@ export function holderEvents(room, endpoints, kinds) {
       turn: num(row.owner_turn, true),
       quietMs: num(row.includes_silence_wait_ms, true),
       afterReferenceMs: num(row.ms_after_last_word),
-      flag: ['match', 'ambiguous', 'interior', 'later', 'missing'].includes(row.flag)
-        ? row.flag
+      flag: ['match', 'ambiguous', 'interior', 'later', 'missing'].includes(flag)
+        ? flag
         : 'unknown',
     };
     endpointRows.push(e);

@@ -232,6 +232,7 @@ function measure(row, records) {
     row.direct === true && row.receipt === 'complete_question' && row.cohort === 'question' && measured;
   return {
     ...identity(row),
+    verdict_seq: row.verdict_seq ?? null,
     reason: row.reason ?? 'trace_only',
     receipt: row.receipt ?? null,
     direct: row.direct ?? null,
@@ -274,7 +275,7 @@ function targetCoverage(replies, targetMs) {
         (a.session ?? '').localeCompare(b.session ?? ''),
     )
     .slice(0, needed ?? 0)
-    .map((r) => ({ ...identity(r), total_ms: r.total_ms, needed_ms: r.total_ms - targetMs }));
+    .map((r) => ({ ...identity(r), verdict_seq: r.verdict_seq, total_ms: r.total_ms, needed_ms: r.total_ms - targetMs }));
   return {
     target_ms: targetMs,
     qualified: qualified.length,
@@ -289,16 +290,34 @@ function targetCoverage(replies, targetMs) {
 export function join(room, trace, exchange = []) {
   if (room && (room.segment !== 's0' || !Array.isArray(room.answered)))
     throw Error('Expected s0 room export');
+  for (const count of [room?.played, room?.unplayed])
+    if (count != null && !numeric(count)) throw Error('Invalid room play count');
   const rows = (room?.answered ?? []).map((r) => ({ ...r, ...identity(r) }));
-  const verdictKeys = new Set(),
-    lifecycleKeys = new Set();
+  const verdictKeys = new Set();
+  const firstByLifecycle = new Map();
+  const sharedLifecycles = new Set();
+  const lifecycle = (row) => key(row.boot, row.play, row.request, row.session);
   for (const row of rows) {
-    const k = key(row.boot, row.play, row.request, row.session);
+    const k = lifecycle(row);
     const seq = key(row.boot, row.verdict_seq);
-    if (lifecycleKeys.has(k) || (row.verdict_seq != null && verdictKeys.has(seq)))
-      throw Error('Duplicate answered room verdict');
-    lifecycleKeys.add(k);
-    if (row.verdict_seq != null) verdictKeys.add(seq);
+    if (row.verdict_seq != null) {
+      if (!numeric(row.verdict_seq)) throw Error('Invalid verdict sequence');
+      if (verdictKeys.has(seq)) throw Error('Duplicate answered room verdict');
+      verdictKeys.add(seq);
+    }
+    const first = firstByLifecycle.get(k);
+    if (!first) {
+      firstByLifecycle.set(k, row);
+      continue;
+    }
+    // Multiple distinct bus verdicts can share the same request. The room
+    // exporter retains every verdict and excludes this window from scoring.
+    if (
+      row.verdict_seq == null || first.verdict_seq == null ||
+      row.reason === 'measured' || first.reason === 'measured'
+    )
+      throw Error('Duplicate answered room lifecycle without distinct unscored verdicts');
+    sharedLifecycles.add(k);
   }
   const sources = [...events(trace), ...events(exchange)];
   const groups = new Map();
@@ -380,7 +399,11 @@ export function join(room, trace, exchange = []) {
     matched.get(row).push(r);
   }
   const replies = rows.map((row) => {
-    const m = measure(row, matched.get(row));
+    const shared = sharedLifecycles.has(lifecycle(row));
+    if (shared) flags.get(row).add('ambiguous_identity');
+    const m = shared
+      ? measure({ ...row, route_offsets_ms: null }, [])
+      : measure(row, matched.get(row));
     m.warnings.push(...flags.get(row));
     return m;
   });
@@ -475,6 +498,11 @@ export function join(room, trace, exchange = []) {
     qualified_common_parts: commonParts,
     route_intervals_ms: routeSummary,
     coverage: {
+      played: room?.played ?? null,
+      unplayed: room?.unplayed ?? null,
+      plays_with_answered_verdict: room
+        ? new Set(room.answered.map((r) => r.play).filter((p) => p != null)).size
+        : null,
       answered_ledger: room?.answered.length ?? null,
       trace_only: replies.filter((r) => r.reason === 'trace_only').length,
       ledger_without_acoustic: room
@@ -509,13 +537,14 @@ export function markdown(report) {
     '',
     'Times are milliseconds from the last input sound on mic1. The two acoustic marks stay on the sample clock.',
   ];
-  const id = (r) => [r.boot ?? '—', r.session ?? '—', r.play ?? '—', r.request].join(' / ');
+  const id = (r) =>
+    [r.boot ?? '—', r.session ?? '—', r.play ?? '—', r.request, r.verdict_seq ?? '—'].join(' / ');
   function table(head, rows) {
     const line = (cells) => '| ' + cells.join(' | ') + ' |';
     out.push('', line(head), line(head.map(() => '---')), ...rows.map(line));
   }
   table(
-    ['Boot / session / play / request', ...labels, 'Outcome and flags'],
+    ['Boot / session / play / request / verdict sequence', ...labels, 'Outcome and flags'],
     report.replies.map((r) => [
       id(r),
       ...stages.map((k) => display(r.relative_ms[k])),
@@ -564,6 +593,12 @@ export function markdown(report) {
   );
   const coverage = report.coverage;
   const target = report.target;
+  if (coverage.played != null || coverage.unplayed != null) {
+    out.push(
+      '',
+      `The ledger records ${display(coverage.played)} played and ${display(coverage.unplayed)} unplayed. Plays with an answered verdict total ${coverage.plays_with_answered_verdict}.`,
+    );
+  }
   out.push(
     '',
     `Answered room-ledger verdicts: ${display(coverage.answered_ledger)}. Ledger verdicts without an acoustic interval: ${display(coverage.ledger_without_acoustic)}. Additional trace-only replies: ${coverage.trace_only}. Timed replies outside the complete-question/direct group: ${coverage.timed_outside_qualified_group}.`,
