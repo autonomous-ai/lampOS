@@ -359,7 +359,9 @@ sim: does not play "moonwalk": not a gesture this body has
 1.5 s after it is said: `listening` lifts and tilts the head, `thinking` looks away and up,
 `reading` looks down. As on a lamp, it follows a face (`body/gaze`) only while `listening` or
 `speaking`, so say the mood first and keep saying it. `camera/jpeg` is a still test picture twice
-a second: the simulated lamp has no camera. A lamp answers `body/mood` and
+a second: the simulated lamp has no camera. `ears/level` is a quiet room ten times a
+second (kit 0.1.74), until you publish your own, which then stays; `light/state` is said once a
+second. A lamp answers `body/mood` and
 `body/gaze` with `{"sent": true}` whatever they hold, and its body then drops what it cannot
 read; the simulated lamp refuses such a request and says why (kit 0.1.62).
 
