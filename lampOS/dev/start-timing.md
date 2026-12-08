@@ -46,6 +46,30 @@ the network has Connect SDK on, which is by design.
 
 ## Results
 
+### 8 December 2026, kit 0.1.56, our own lamp awake: 12 s on one lamp
+
+- **Clean:** a new `ubuntu:24.04` container each time (not a VM), with a new empty home: no uv, no
+  Python, no uv or pip cache, nothing of the kit's. `curl`, `ca-certificates`, `ip` and `.local`
+  lookup were put in first, not timed. Everything else came over the network inside the timed part.
+- **Clock:** starts as the one command is run; each output line is stamped. The lamp's first move
+  falls between `found` and `it nodded.`, so it moved between 9 and 12.2 s on a clean computer.
+- **Kit:** 0.1.56, the start script's pin on `lamp-voice` at the time.
+
+Three containers, each with the command run twice.
+
+| container | run | found | nodded |
+|---|---|---|---|
+| 1 | first, clean | 9.0 s | 12.1 s |
+| 2 | first, clean | 8.9 s | 12.1 s |
+| 3 | first, clean | 9.1 s | 12.2 s |
+| 1 | again, warm | 0.7 s | 3.9 s |
+| 2 | again, warm | 0.7 s | 3.8 s |
+| 3 | again, warm | 0.8 s | 3.9 s |
+
+The goal is 120 s. Connect SDK was turned on before the first run and off after; neither is timed.
+"Nodded" is the lamp's own report of the gesture; no one timed the motion by eye. One lamp, one
+network and one computer: a second lamp is still to be run.
+
 ### 7 December 2026, kit 0.1.53, our own lamp: found in time, no nod
 
 | run | found | nodded |
@@ -54,5 +78,4 @@ the network has Connect SDK on, which is by design.
 | again, same container | 1.0 s | not played |
 
 The lamp had been put to sleep (`voice/mute`: `reason: sleep`), so its body dropped the nod (`gesture nod dropped: asleep` in its journal).
-`lm` said only `the body gave no reason`. **The goal is not shown yet:** it needs a run with the
-lamp awake.
+`lm` said only `the body gave no reason`. That run did not show the goal: it needed the lamp awake.
