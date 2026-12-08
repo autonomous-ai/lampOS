@@ -90,6 +90,8 @@ main() {
         [ -z "$js" ] || echo "JavaScript: Node $node is here. Set up the library: $guide"
     elif [ -z "$node" ] || [ -n "$js" ]; then
         echo "JavaScript? It needs Node 22 or newer (${node:-no node} here). See $guide"
+        # One line, so that nvm is loaded into the terminal it is pasted in and node is found there.
+        echo '  To get it in this terminal: curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.41.0/install.sh | bash && . ~/.nvm/nvm.sh && nvm install 22'
     fi
     # A script can't set the terminal's environment: the one line to paste, said last.
     # lm's folder, and uv's (the README's line for Python runs uv), where the terminal has neither.

@@ -94,4 +94,5 @@ def test_one_line_about_node_only_when_there_is_none_or_js_asks(run, tmp_path, n
     out, _ = run(str(START), *flags, "lamp-1a2b")
     said = [l for l in out.splitlines() if l.startswith("JavaScript")]
     assert [l[: len(line)] for l in said] == [line] if line else said == []
+    assert ("&& . ~/.nvm/nvm.sh && nvm install 22" in out) == bool(line and "needs Node" in line)  # the line to paste
     assert (tmp_path / "asked").read_text() == "hello lamp-1a2b\n"  # --js never reaches lm

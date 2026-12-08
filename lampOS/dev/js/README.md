@@ -25,6 +25,8 @@ curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.41.0/install.sh | bash
 . ~/.nvm/nvm.sh && nvm install 22
 ```
 
+Run both in the terminal you will use: the second line is what makes `node` found there.
+
 **The library** is going on npm as `lampos-kit`. Once it is there, `npm install lampos-kit` in your
 project is all you need. Until then (the command finds nothing), you install its folder from a
 clone of this repository. **Have one already**, as from the
