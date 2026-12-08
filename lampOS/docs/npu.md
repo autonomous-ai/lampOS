@@ -340,6 +340,17 @@ them, only a development lamp runs them, by path.
     `3dc7122c5540f4e053031da54fa898cdb9aa14cc889da8018f220fc1becdd846`: the
     audio encoder, `[1, 1, 13, 100]` MFCCs in, `[1, 25, 128]` out.
   - Checked at each load as the others are, loaded at start, kept.
+  - **Their numbers need this fine-tune's own head and bar,** which
+    lamp-eyes keeps, not this op (#9827, `asd::HEAD_SHA256` and
+    `asd::ASD_BAR`):
+    - the head, `asd_head_f32.bin`, 793,624 bytes, SHA-256
+      `20080c028d185a3ffeb83d31c4e9d20ff146a2c34b07637a6f0d1ec3f0065bcd`.
+      The 2-meeting fine-tune's head (`72090f9e…`) beside these encoders
+      scores wrong with no error, so lamp-eyes refuses any head but the
+      pinned one;
+    - the bar 0.4: a second reads speaking with half its frames over it.
+      It was picked on validation only; bar 0 catches about 81% at 4.1
+      and 4.4% false.
 - **Their inputs are one int16 tensor each, not a frame** (`engine::Input`
   with `raw`; an app's model of such an input is refused at its load). The
   eyes send f32 values; lamp-npu makes each the model's int16 at its fixed
@@ -377,7 +388,8 @@ them, only a development lamp runs them, by path.
   same 12 one-second chunks of AMI's held-out IS1009a, 6 talking and 6
   silent): against the Mac's ONNX of the same weights, features within
   cosine 0.9999998 (visual and audio), the speaking score within 0.0013 and
-  0 of 300 frames on the other side of the bar; the visual run 299 ms at the
+  0 of 300 frames on the other side of bar 0 or of bar 0.4 (the nearest
+  scores 0.043 and 0.03 from them); the visual run 299 ms at the
   median (354 ms p95), the audio run 2.1 ms, as the earlier weights took
   (298 ms and 2.1 ms).
 - **Measured on lamp-6baf through this socket, with the AVA weights** (8 Dec, this build's
