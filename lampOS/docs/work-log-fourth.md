@@ -1,3 +1,9 @@
+## 2026-12-08 — Taking the HAT v2 reset P1 before the observer
+
+PM assigned [#9865 part 1](https://github.com/autonomous-ai/lampOS/issues/9865) at 17:59, PR due23:00. Branch `fourth/hat-v2-reset-9865` starts at `4a4279679e`. One startup board decision from exact ReSpeaker USB identity or PL4 holding its level under both biases; confirmed v1 remains unchanged, unknown disables reset. PM confirmed part1 suppresses the entire legacy chip0 hand bank on v2; active-low head mapping is part4. No device action. Read-only independent GPIO-entry-point audit is running. Builds stay on LampSSD with capped jobs.
+
+The cleared #9842 v2 kit is unchanged. Observer source is preserved in `fourth/asker-first-record-observer`: broad native Voice tests9377passed/3failed/30ignored; two failures were short-path issues and pass in the six-test rerun; unchanged memory-forget timeout stillfailsalone. Remaining Voice targets313passed/6ignored. A source-derived probe found and fixed terminal-shadow reopening; final observer/consumer gates continue capped in the background. No observer PR/readiness or device measurement claimed yet.
+
 ## 2026-12-08 — Wait-words replacement sent for exact read
 
 [#9842 replacement](https://github.com/autonomous-ai/lampOS/pull/9842#issuecomment-7513171889) at 9a2805b33d233de8e380c2967b1dcc3f19d457da seals v2 archive b103efc5beeb082035566cc93ed01fa5e0392b37fdbcd57e8ae087bfe00ec158 (2,095,809 bytes; 107 members). Addresses Tests' five HOLD findings: actual launch owner/clock binding; valid successor and authority-issued cancellation ordering; actual reader capability before playback; shared live/offline idle proof; inherited active asker/cut-in refusal before capture. V1 and original review evidence remain unchanged.
