@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+# One deadline covers checksum validation and both core types.
+if [ "${1-}" != --bounded ]; then
+    exec timeout -k 3 240 sh ./run --bounded
+fi
+sha256sum -c files.sha256 >/dev/null
+identify_cpu() {
+    awk -v target="$1" '/^processor[[:space:]]*:/ {cpu=$NF}
+        /^CPU part[[:space:]]*:/ && tolower($NF)==target {print cpu}' /proc/cpuinfo |
+    while read -r cpu; do
+        if taskset -c "$cpu" true 2>/dev/null; then echo "$cpu"; break; fi
+    done
+}
+fast=$(identify_cpu 0xd0b)
+slow=$(identify_cpu 0xd05)
+[ -n "$fast" ] && [ -n "$slow" ] || exit 3
+first=$(taskset -c "$fast" ./bench "$fast" 2>/dev/null)
+second=$(taskset -c "$slow" ./bench "$slow" 2>/dev/null)
+printf '%s\n%s\n' "$first" "$second"

@@ -1,0 +1,21 @@
+name: Offline ARM64 turn benchmark
+on:
+  push:
+    branches: [second/9658-arm-turn-bench]
+permissions:
+  contents: read
+jobs:
+  seal:
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: lampOS/tools/turn-bench/package.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: turn-bench-9658
+          path: |
+            turn-bench.tar.gz
+            turn-bench.sha256
+          if-no-files-found: error
+          retention-days: 7
