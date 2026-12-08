@@ -3671,6 +3671,8 @@ fn second_route_worker_environment(
         crate::remember::TOLD_SAID_DAY_ENVIRONMENT,
         // A finished exchange waits briefly for a busy context (#9674).
         crate::remember::EXCHANGE_WAIT_ENVIRONMENT,
+        // And a fresh session before the sources bound (#9797).
+        crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT,
         // And recall's other words for the same thing (#9773).
         crate::remember::RECALL_ALSO_ENVIRONMENT,
         // And an ask about the asker told their own summary (#9774).
@@ -4299,6 +4301,7 @@ mod tests {
             crate::remember::sole_owner::ENVIRONMENT,
             crate::remember::TOLD_SAID_DAY_ENVIRONMENT,
             crate::remember::EXCHANGE_WAIT_ENVIRONMENT,
+            crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT,
             crate::remember::RECALL_ALSO_ENVIRONMENT,
             crate::remember::ABOUT_ME_TOLD_ENVIRONMENT,
             crate::remember::TOLD_RANKED_ENVIRONMENT,
@@ -5848,6 +5851,7 @@ mod tests {
                     || name == crate::remember::sole_owner::ENVIRONMENT
                     || name == crate::remember::TOLD_SAID_DAY_ENVIRONMENT
                     || name == crate::remember::EXCHANGE_WAIT_ENVIRONMENT
+                    || name == crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT
                     || name == crate::remember::RECALL_ALSO_ENVIRONMENT
                     || name == crate::remember::ABOUT_ME_TOLD_ENVIRONMENT
                     || name == crate::remember::TOLD_RANKED_ENVIRONMENT
@@ -6152,6 +6156,7 @@ mod tests {
                     "LAMP_MEMORY_RECALL_STEM=on",
                     "LAMP_MEMORY_RECALL_V2=on",
                     "LAMP_MEMORY_REMEMBER_ONCE=on",
+                    "LAMP_MEMORY_RENEW_BEFORE_BOUND=on",
                     "LAMP_MEMORY_REOPEN_QUIET=on",
                     "LAMP_MEMORY_REPLACES=on",
                     "LAMP_MEMORY_ROLE=on",

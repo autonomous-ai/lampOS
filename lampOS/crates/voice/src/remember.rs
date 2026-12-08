@@ -9350,7 +9350,13 @@ fn take_opened(
         context.carried.clear();
         context.texts.clear();
         context.uncertain_writes = context.uncertain_writes.saturating_sub(settled);
-        let why = context.stopped_by.take().map_or("unknown", Stopped::as_str);
+        let why = match context.stopped_by.take() {
+            Some(why) => why.as_str(),
+            None if context.journal_inhibited || settled > 0 => "unknown",
+            // Nothing stopped: renewed before the bound
+            // ([`RENEW_BEFORE_BOUND_ENVIRONMENT`]).
+            None => "sources_near_bound",
+        };
         context.journal_inhibited = false;
         context.held_back = 0;
         resumed = Some(format!(
@@ -9364,6 +9370,8 @@ fn take_opened(
     if let Some((_, ids)) = &opened.theirs {
         said = said.or(context.include(person, ids));
     }
+    context.snapshot_sources =
+        opened.ids.len() + opened.theirs.as_ref().map_or(0, |(_, ids)| ids.len());
     for (id, words) in std::mem::take(&mut opened.room_words) {
         context.says(None, id, words);
     }
@@ -9752,6 +9760,19 @@ pub fn clear_forgotten_thread(thread: &mut crate::thread::Thread) {
 }
 
 const SOURCE_IDS: usize = 64;
+/// Where the voice reads whether the next session opens fresh before the
+/// provider's context reaches [`SOURCE_IDS`] ([`DaysContext::wants_fresh`]):
+/// `on`. Off unless set: the bound is reached in a turn, most often by a
+/// `recall` adding up to ten ids, journalling stops there, and that turn's
+/// exchange is not kept (8 Dec, 1208f: all ten "journalling held back"
+/// exchanges were recall turns). Needs [`JOURNAL_RESUMES_ENVIRONMENT`].
+pub const RENEW_BEFORE_BOUND_ENVIRONMENT: &str = "LAMP_MEMORY_RENEW_BEFORE_BOUND";
+/// With [`RENEW_BEFORE_BOUND_ENVIRONMENT`], the room a turn is left before
+/// the bound: two recalls of ten.
+// ponytail: a turn adding more than this, or a snapshot of more than
+// SOURCE_IDS - RENEW_ROOM ids, still stops journalling as before; a
+// per-turn bound on what recall gives if that ever shows.
+const RENEW_ROOM: usize = 20;
 /// The journal's line when a conversation reaches [`SOURCE_IDS`] and its
 /// part so far is closed and observed as its own piece (#1693, step 2).
 /// Counts only.
@@ -9985,6 +10006,12 @@ struct DaysContext {
     /// lost otherwise (too long, a busy context, a full queue) are not
     /// counted here; all of them are in [`DaysClient::lost`] as before.
     held_back: u64,
+    /// [`RENEW_BEFORE_BOUND_ENVIRONMENT`] on, read when the client is made.
+    renew_before_bound: bool,
+    /// How many ids the last session taken put into `sources`: only sources
+    /// added since then ask for a renewal, so a big snapshot alone never
+    /// renews every turn.
+    snapshot_sources: usize,
     /// The rules ([`crate::rules`]) the provider's context may hold, each
     /// with whose rules scope it is in (`None` for the room's): those the
     /// session was told, and those kept or listed in it. An exchange is
@@ -10438,6 +10465,21 @@ impl DaysContext {
     /// ([`Self::changes`]).
     fn changing(&mut self) {
         self.changes = self.changes.wrapping_add(1);
+    }
+
+    /// Whether the next session should open fresh: journalling stopped, a
+    /// write's answer lost, or, with [`RENEW_BEFORE_BOUND_ENVIRONMENT`],
+    /// sources added since the last snapshot leave a turn less than
+    /// [`RENEW_ROOM`] before [`SOURCE_IDS`]. The one rule for asking and for
+    /// resuming as the open begins.
+    fn wants_fresh(&self) -> bool {
+        self.journal_inhibited || self.lost_writes > 0 || self.near_bound()
+    }
+
+    fn near_bound(&self) -> bool {
+        self.renew_before_bound
+            && self.sources.len() > self.snapshot_sources
+            && self.sources.len() + RENEW_ROOM > SOURCE_IDS
     }
 
     /// A write's answer was lost: it may have committed.
@@ -13618,7 +13660,13 @@ impl DaysClient {
         let name = prefix.clone();
         let current = Arc::new(Mutex::new(Current::default()));
         let writing = Arc::clone(&current);
-        let context = Arc::new(Mutex::new(DaysContext::default()));
+        let context = Arc::new(Mutex::new(DaysContext {
+            renew_before_bound: std::env::var(RENEW_BEFORE_BOUND_ENVIRONMENT)
+                .ok()
+                .as_deref()
+                == Some("on"),
+            ..DaysContext::default()
+        }));
         let hand_ons = Arc::new(HandOns {
             context: Arc::clone(&context),
             ..HandOns::default()
@@ -13818,7 +13866,7 @@ impl DaysClient {
             let mut context = self.context.try_lock().map_err(|_| NoteCause::Busy)?;
             // Stopped before this open began, with what was then uncertain.
             let resumable = (fresh
-                && (context.journal_inhibited || context.lost_writes > 0)
+                && context.wants_fresh()
                 && context.session.as_ref() != Some(&name)
                 && self.resumes.load(Ordering::Acquire))
             .then_some((context.inhibits, context.lost_writes));
@@ -13928,7 +13976,7 @@ impl DaysClient {
         let begun = self.context.lock().ok().map(|mut context| {
             // Stopped before this read began, with what was then uncertain.
             let resumable = (fresh
-                && (context.journal_inhibited || context.lost_writes > 0)
+                && context.wants_fresh()
                 && context.session.as_ref() != Some(&name)
                 && self.resumes.load(Ordering::Acquire))
             .then_some((context.inhibits, context.lost_writes));
@@ -16454,9 +16502,10 @@ impl DaysClient {
     /// Whether the next session should be a fresh one
     /// ([`JOURNAL_RESUMES_ENVIRONMENT`]): journalling stopped, or a write's
     /// answer lost, so only a fresh context lets it go on (Friday's P1 on
-    /// #2226). A busy or poisoned context says no.
+    /// #2226); with [`RENEW_BEFORE_BOUND_ENVIRONMENT`], also before the
+    /// sources bound stops it (#9797). A busy or poisoned context says no.
     pub fn wants_fresh_session(&self) -> bool {
-        self.wants_fresh(|context| context.journal_inhibited || context.lost_writes > 0)
+        self.wants_fresh(DaysContext::wants_fresh)
     }
 
     /// [`Self::wants_fresh_session`] for a Live reconnect: only when
@@ -39011,6 +39060,76 @@ mod tests {
             !client.wants_fresh_session(),
             "the one in flight isn't lost"
         );
+        served.join().unwrap();
+        std::fs::remove_file(&socket).unwrap();
+    }
+
+    /// #9797 (8 Dec, art 1208f): a recall turn whose ids take the provider's
+    /// context past `SOURCE_IDS` stops journalling while it runs, and its own
+    /// exchange, handed on as the next line begins, is not kept. With
+    /// `LAMP_MEMORY_RENEW_BEFORE_BOUND` the turn before it found the context
+    /// near the bound, so its session opened fresh (the stop's own resume
+    /// path), and the same recall leaves room: the exchange is kept.
+    #[test]
+    fn a_recall_near_the_source_bound_keeps_its_exchange_with_renew_before_bound() {
+        const WHO: Option<&str> = Some("p-1");
+        // Up to the recall: the note's id, then 60 ids of earlier recalls.
+        let near = |client: &DaysClient| {
+            assert!(
+                client
+                    .open_fresh_session_within(1, FIRST_READ, None, true)
+                    .is_some()
+            );
+            let mut context = client.context.lock().unwrap();
+            assert_eq!(context.include(WHO, &(100..160).collect::<Vec<_>>()), None);
+            assert_eq!(context.sources.len(), 61);
+        };
+        // The recall turn: ten new ids, then its exchange handed on.
+        let recall_turn = |client: &DaysClient| {
+            let _ = client
+                .context
+                .lock()
+                .unwrap()
+                .include(WHO, &(160..170).collect::<Vec<_>>());
+            client.hold(91);
+            client.finished_exchange_of(
+                91,
+                NOW,
+                "what did I say about the dentist?",
+                "Tuesday.",
+                WHO,
+            )
+        };
+        let answer = |request: &Value| json!({"ok":true,"snapshot":snapshot(request["session"].as_str().unwrap())});
+
+        // Off: no fresh session asked, journalling held back, exchange lost.
+        let (socket, served) = memory("renew-before-bound-off", 1, answer);
+        let client = resumes_test_client(socket.clone(), true);
+        near(&client);
+        assert!(!client.wants_fresh_session());
+        assert!(!recall_turn(&client));
+        assert!(client.context.lock().unwrap().journal_inhibited);
+        served.join().unwrap();
+        std::fs::remove_file(&socket).unwrap();
+
+        // On: the turn before opens fresh, and the recall's exchange is kept.
+        let (socket, served) = memory("renew-before-bound-on", 2, answer);
+        let client = resumes_test_client(socket.clone(), true);
+        client.context.lock().unwrap().renew_before_bound = true;
+        near(&client);
+        assert!(client.wants_fresh_session(), "61 + 20 is past 64");
+        assert!(
+            client
+                .open_fresh_session_within(2, FIRST_READ, None, true)
+                .is_some()
+        );
+        assert_eq!(client.context.lock().unwrap().sources, vec![(None, 7)]);
+        assert!(
+            !client.wants_fresh_session(),
+            "a snapshot alone never renews"
+        );
+        assert!(recall_turn(&client));
+        assert!(!client.context.lock().unwrap().journal_inhibited);
         served.join().unwrap();
         std::fs::remove_file(&socket).unwrap();
     }
