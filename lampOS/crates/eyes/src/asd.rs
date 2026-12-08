@@ -38,6 +38,7 @@
 //! reaches lamp-npu after it.
 
 use crate::npu::{self, Breaker, Failure};
+use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, VecDeque},
     io::Read,
@@ -53,13 +54,24 @@ pub const ENVIRONMENT: &str = "LAMP_EYES_SPEAKING_ASD";
 /// as lamp-npu keeps it); for development, another path.
 pub const HEAD_ENVIRONMENT: &str = "LAMP_EYES_ASD_HEAD";
 pub const HEAD_FILE: &str = "/var/lib/lampos-npu/models/asd/asd_head_f32.bin";
+/// The head's pin: the GRUs and classifier of the same fine-tune as the
+/// encoders lamp-npu pins (#9821, Light-ASD on 14 AMI meetings;
+/// `asd_head_export.py`). Another head beside those encoders scores wrong
+/// with no error, so the service refuses it ([`Head::load_pinned`]); the
+/// replay takes any head (`--head`).
+pub const HEAD_BYTES: u64 = 793_624;
+pub const HEAD_SHA256: &str = "20080c028d185a3ffeb83d31c4e9d20ff146a2c34b07637a6f0d1ec3f0065bcd";
 /// The voice's MFCCs of heard lines, for the eyes only (the contract §2): a
 /// stream, each record self-delimiting, in a folder lamp-eyes may enter.
 pub const MFCC_SOCKET: &str = "/run/lampos-voice-eyes/mfcc.sock";
 /// A frame scored over this reads speaking: lossAV's logit for "speaking",
-/// as Columbia_test reads it. 0 is the bar ASD.md chose on AMI's training
-/// meetings (90.6% caught, 1.0% false on the held-out one).
-pub const ASD_BAR: f32 = 0.0;
+/// as Columbia_test reads it. 0.4 is the bar picked on validation only for
+/// the encoders #9821 pins and their head ([`HEAD_SHA256`]): a second with
+/// half its frames over it caught 75.4 and 75.1% of the held-out meetings'
+/// speaking seconds at 2.6 and 2.4% false, read only while a line is heard;
+/// bar 0 caught about 81% at 4.1 and 4.4% false (lamp-vision-evals
+/// `data/attention-climb-20261208/RESULTS.md`).
+pub const ASD_BAR: f32 = 0.4;
 /// Light-ASD's crop scale (`cropScale`).
 pub const CROP_SCALE: f64 = 0.40;
 /// Boxes a face's crop centre and size are the median of.
@@ -274,6 +286,41 @@ impl Head {
     pub fn load(path: &Path) -> Result<Self, String> {
         let bytes = std::fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
         Self::from_bytes(&bytes)
+    }
+
+    /// [`Head::load`] for the service: the file must be the pinned head,
+    /// [`HEAD_BYTES`] long with [`HEAD_SHA256`], checked before its numbers
+    /// are read; any other is refused, never used.
+    pub fn load_pinned(path: &Path) -> Result<Self, String> {
+        let say = |why: String| format!("{}: {why}", path.display());
+        let len = std::fs::metadata(path)
+            .map_err(|error| say(error.to_string()))?
+            .len();
+        if len != HEAD_BYTES {
+            return Err(say(format!(
+                "{len} bytes, not the pinned head's {HEAD_BYTES}"
+            )));
+        }
+        let bytes = std::fs::read(path).map_err(|error| say(error.to_string()))?;
+        Self::from_pinned_bytes(&bytes).map_err(say)
+    }
+
+    /// The pin's check on a head file's bytes, then [`Head::from_bytes`].
+    pub fn from_pinned_bytes(bytes: &[u8]) -> Result<Self, String> {
+        if bytes.len() as u64 != HEAD_BYTES {
+            return Err(format!(
+                "{} bytes, not the pinned head's {HEAD_BYTES}",
+                bytes.len()
+            ));
+        }
+        let digest = Sha256::digest(bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
+        if digest != HEAD_SHA256 {
+            return Err("not the pinned head: its SHA-256 differs".to_owned());
+        }
+        Self::from_bytes(bytes)
     }
 
     /// Each frame's score from its two embeddings, `audio` and `visual`,

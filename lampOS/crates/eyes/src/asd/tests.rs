@@ -1571,3 +1571,58 @@ fn a_clear_empties_the_waiting_reads_at_once_while_the_npu_is_busy() {
     assert_eq!(counts.seconds, 0, "{counts:?}");
     assert_eq!(asd.waiting(), 0);
 }
+
+#[test]
+fn the_bar_is_0_4_and_a_frame_at_it_is_not_over_it() {
+    assert!((ASD_BAR - 0.4).abs() < f32::EPSILON);
+    assert!(!verdict(&[0.3f32; 25], 0).yes, "over 0, under the bar");
+    assert!(verdict(&[0.45f32; 25], 0).yes);
+    let mut scores = vec![0.4f32; 25];
+    assert!(!verdict(&scores, 0).yes, "at the bar is not over it");
+    scores[..13].fill(0.41);
+    assert!(verdict(&scores, 0).yes, "13 of 25 over it");
+}
+
+#[test]
+fn the_service_refuses_a_head_that_is_not_the_pinned_one() {
+    // A head of the right form and size, its numbers all zero: it parses, but
+    // beside the pinned encoders it would score wrong with no error.
+    let numbers = 2 * (2 * 3 * EMBEDDING * EMBEDDING + 2 * 3 * EMBEDDING) + 2 * EMBEDDING + 2;
+    let mut bytes = HEAD_MAGIC.to_vec();
+    bytes.extend_from_slice(&1u32.to_le_bytes());
+    bytes.extend_from_slice(&(EMBEDDING as u32).to_le_bytes());
+    bytes.extend(std::iter::repeat_n(0u8, 4 * numbers));
+    assert_eq!(bytes.len() as u64, HEAD_BYTES);
+    assert!(Head::from_bytes(&bytes).is_ok(), "its form is right");
+    let why = Head::from_pinned_bytes(&bytes).err().unwrap();
+    assert!(why.contains("SHA-256"), "{why}");
+    assert!(
+        Head::from_pinned_bytes(&bytes[..bytes.len() - 4]).is_err(),
+        "its size"
+    );
+    let folder = std::env::temp_dir().join(format!("lamp-eyes-asd-head-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = folder.join("asd_head_f32.bin");
+    std::fs::write(&path, &bytes).unwrap();
+    assert!(Head::load(&path).is_ok(), "the replay takes any head");
+    let why = Head::load_pinned(&path).err().unwrap();
+    assert!(
+        why.contains("asd_head_f32.bin") && why.contains("SHA-256"),
+        "{why}"
+    );
+    assert!(
+        Head::load_pinned(&folder.join("none.bin")).is_err(),
+        "no file"
+    );
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+/// With `ASD_HEAD_CHECK` set to the pinned fine-tune's export folder: its
+/// head passes the service's pin. Without it, nothing to check.
+#[test]
+fn the_pinned_head_passes_the_pin_when_its_file_is_given() {
+    let Some(folder) = std::env::var_os("ASD_HEAD_CHECK") else {
+        return;
+    };
+    Head::load_pinned(&PathBuf::from(folder).join("asd_head_f32.bin")).unwrap();
+}

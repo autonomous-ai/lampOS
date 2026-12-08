@@ -619,7 +619,7 @@ fn start_asd(speaking_heard: bool, bus: bool) -> Option<lamp_eyes::asd::Asd> {
         return None;
     }
     let path = asd::head_path();
-    let head = match asd::Head::load(&path) {
+    let head = match asd::Head::load_pinned(&path) {
         Ok(head) => head,
         Err(why) => {
             eprintln!(

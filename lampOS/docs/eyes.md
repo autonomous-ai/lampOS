@@ -4256,12 +4256,18 @@ with the known face's id the eyes keep beside the known file
     `asd_audio` (asked once for two faces' same second: two faces cropped
     together fall due on the same frame), and the two 25 x 128 embeddings to
     Light-ASD's two GRUs and classifier here on the CPU (`asd::Head`, its
-    weights `asd_head_f32.bin`). A frame read twice (two reads a little less
+    weights `asd_head_f32.bin`, pinned by SHA-256 to the fine-tune whose
+    encoders lamp-npu pins, #9821: `asd::HEAD_SHA256`; any other head is
+    refused at the start with a journal line, and the hearing's reading
+    stands). A frame read twice (two reads a little less
     than a second apart) scores the mean of its two reads (`asd::merged`). A
     lone face every half second was measured (the table) and not kept: no
     better at the frames that arrive, twice the NPU's time, and lamp-npu takes
     one `asd_audio` a second.
-  - **The verdict:** a frame over `ASD_BAR` (0) reads speaking; a read with
+  - **The verdict:** a frame over `ASD_BAR` (0.4, picked on validation only
+    for the pinned fine-tune: 75.4 and 75.1% of the held-out meetings'
+    speaking seconds at 2.6 and 2.4% false while a line is heard; bar 0
+    gave about 81% at 4.1 and 4.4%) reads speaking; a read with
     half its frames over it is `yes` (reason `asd`), else `no`, and stands
     1.5 s. It comes 0.2 s after the frames it judges. Without a verdict
     (outside lines, no sound from the voice, too few frames, lamp-npu failing,
@@ -4301,9 +4307,10 @@ with the known face's id the eyes keep beside the known file
 
   **Development numbers,** offline, the lamp's own code
   (`lamp-eyes-replay --asd`, its encoders by tract), on AMI's held-out meeting
-  (IS1009a, four close-ups), by `asd_eval.py` at W 1 s, caught / false:
+  (IS1009a, four close-ups), by `asd_eval.py` at W 1 s, caught / false, with
+  the AVA weights (before the fine-tune and its bar of 0.4):
 
-  | The read | Bar 0 (`ASD_BAR`) | Bar −0.1 | Bar −0.2 |
+  | The read | Bar 0 | Bar −0.1 | Bar −0.2 |
   |---|---|---|---|
   | #9796's rule | 75.6 / 16.7 | | |
   | Looks' boxes held, the past's 13, a read a second (#9827's first) | 85.0 / 1.5 | 88.5 / 2.9 | 92.7 / 4.3 |
