@@ -1,5 +1,6 @@
 use lamp_bus::Bus;
 use lamp_controls::{
+    board::{Board, Detection},
     engine::Config,
     pace, replay,
     runtime::{self, MissingPins, Service},
@@ -25,7 +26,7 @@ lamp-controls calibrate-touch --pins FILE --output FILE [--settle-seconds N] [--
 lamp-controls clock [--clock-id ID]\n\n\
 Shadow is the default. A config file cannot enable the process without --enable.\n\
 Without --pins, serve reads nothing and reports Missing. With it, the board's GPIO lines named in FILE are read.\n\
-probe reads each line of FILE once with a pull-down and once with a pull-up, and serves nothing.\n\
+probe reads each eligible line of FILE with both pulls; HAT v2 suppresses the old hand bank; line 344 is refused.\n\
 discover-head samples candidates 37/96/97/98 on chip 0 for 2..60 seconds; it installs no mapping. With --rest-seconds,\n\
 its first R seconds after the settle are hands away: each line's changes then are counted, and its pulses only after.\n\
 calibrate-touch runs the hardware team's MPR121 steps with a person at the lamp (hands away 10+5 s, then swipe 30 s),\n\
@@ -33,9 +34,9 @@ sets touch at 40% and release at 20% of the way from each pad's noise to its own
 --pins with those thresholds, only if every working pad gave a clear swipe. It serves nothing. --record keeps the\n\
 readings; --replay works from kept readings instead of the chip.\n\
 --touch selects the new independent head/strip path and its pins schema. It configures the selected I2C chip even in shadow.\n\
-The base strip (MPR121) is off unless LAMP_CONTROLS_STRIP=on: serve keeps a pins file's base section unread and starts no strip worker; the head pads, button and reset are served as before.\n\
+The base strip (MPR121) is off unless LAMP_CONTROLS_STRIP=on: serve keeps a pins file's base section unread and starts no strip worker; the head pads, button and reset are subject to the startup HAT decision.\n\
 Without --touch, no new reader, touch topic or gesture interpretation is selected.\n\
-Only LAMP_PRIVACY_CONTROLS=on selects an explicit privacy section in --pins; absent/off never opens chip 1.\n\
+Only LAMP_PRIVACY_CONTROLS=on reads the privacy slide; the separate one-time board probe reads chip 1 line 4.\n\
 --privacy-from FILE is for tests on a lamp only: the privacy section's slide is read from FILE instead (open, closed,\n\
 gap for no reading, fault for an unreadable switch), and the journal says so. No product unit passes it.\n\
 --touch-from FILE is for tests on a lamp only, with --touch: the head pads and the primary button are read from FILE\n\
@@ -355,21 +356,31 @@ fn unselected_privacy() -> &'static str {
 
 /// The reader serve uses: the board's lines if a pins file was given, and
 /// otherwise the stand-in that says no input is there.
-#[cfg(target_os = "linux")]
 fn reader(
     args: &Args,
+    config: &mut Config,
+    clock: &str,
+    board: Board,
+) -> Result<Box<dyn lamp_controls::input::PinReader>, Box<dyn std::error::Error>> {
+    let Some(path) = &args.pins else {
+        return Ok(Box::new(MissingPins));
+    };
+    let mut wiring = pins(path)?;
+    wiring.check(config)?;
+    board.legacy(&mut wiring, config);
+    if wiring.buttons.is_empty() && wiring.head_pads.is_empty() {
+        return Ok(Box::new(lamp_controls::touch_pins::NoGpio));
+    }
+    legacy_hardware_reader(wiring, config, clock)
+}
+
+#[cfg(target_os = "linux")]
+fn legacy_hardware_reader(
+    wiring: lamp_controls::pins::PinsConfig,
     config: &Config,
     clock: &str,
 ) -> Result<Box<dyn lamp_controls::input::PinReader>, Box<dyn std::error::Error>> {
     use lamp_controls::pins::{GpioLines, LinePins};
-    let Some(path) = &args.pins else {
-        return Ok(Box::new(MissingPins));
-    };
-    let wiring = pins(path)?;
-    wiring.check(config)?;
-    if wiring.buttons.is_empty() && wiring.head_pads.is_empty() {
-        return Ok(Box::new(lamp_controls::touch_pins::NoGpio));
-    }
     let lines = GpioLines::open(&wiring)?;
     let session = format!("pins-{}-{}", std::process::id(), lamp_ipc::monotonic_us());
     Ok(Box::new(LinePins::new(
@@ -378,20 +389,27 @@ fn reader(
 }
 
 #[cfg(not(target_os = "linux"))]
-fn reader(
-    args: &Args,
+fn legacy_hardware_reader(
+    _: lamp_controls::pins::PinsConfig,
     _: &Config,
     _: &str,
 ) -> Result<Box<dyn lamp_controls::input::PinReader>, Box<dyn std::error::Error>> {
-    if args.pins.is_some() {
-        return Err("--pins reads GPIO lines, which this system does not have".into());
-    }
-    Ok(Box::new(MissingPins))
+    Err("--pins reads GPIO lines, which this system does not have".into())
 }
 
 #[cfg(target_os = "linux")]
-fn probe(path: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
-    let wiring = pins(path)?;
+fn probe(path: &std::path::Path, board: Board) -> Result<(), Box<dyn std::error::Error>> {
+    let mut wiring = pins(path)?;
+    let mut config = Config {
+        buttons: wiring.buttons.iter().map(|pin| pin.name.clone()).collect(),
+        head_pads: wiring
+            .head_pads
+            .iter()
+            .map(|pin| pin.name.clone())
+            .collect(),
+        ..Config::default()
+    };
+    board.legacy(&mut wiring, &mut config);
     for (kind, pin) in wiring
         .buttons
         .iter()
@@ -415,12 +433,40 @@ fn probe(path: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 #[cfg(not(target_os = "linux"))]
-fn probe(_: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
+fn probe(_: &std::path::Path, _: Board) -> Result<(), Box<dyn std::error::Error>> {
     Err("probe reads GPIO lines, which this system does not have".into())
 }
 
 fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
+    run_with_detection(args, Detection::system)
+}
+
+fn run_with_detection(
+    args: Args,
+    detect: impl FnOnce() -> Detection,
+) -> Result<(), Box<dyn std::error::Error>> {
+    // Freeze the decision before opening any configured GPIO or publishing a
+    // control. Replays/clock/MPR-only commands do not inspect board hardware.
+    let board = if matches!(args.command.as_str(), "serve" | "probe")
+        || (args.command == "discover-head" && args.lines_from.is_none())
+    {
+        let began = lamp_ipc::monotonic_us();
+        let detection = detect();
+        let elapsed_us = lamp_ipc::monotonic_us().saturating_sub(began);
+        eprintln!(
+            "lamp-controls: {}",
+            serde_json::json!({"kind":"hat_board", "detection":detection, "final_for_run":true, "elapsed_us":elapsed_us})
+        );
+        detection.board
+    } else {
+        Board::Unknown
+    };
     if args.command == "discover-head" {
+        if board == Board::V2 && args.lines_from.is_none() {
+            return Err(
+                "v1 head discovery is disabled on HAT v2; its GPIO bank is not head wiring".into(),
+            );
+        }
         println!(
             "{}",
             serde_json::to_string(&lamp_controls::head_discovery::run(
@@ -445,7 +491,7 @@ fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
         .map_err(Into::into);
     }
     if args.command == "probe" {
-        return probe(args.pins.as_ref().expect("checked when parsed"));
+        return probe(args.pins.as_ref().expect("checked when parsed"), board);
     }
     if args.command == "calibrate-touch" {
         return calibrate_touch(&args);
@@ -458,9 +504,9 @@ fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
         );
         return Ok(());
     }
-    let config = config(&args)?;
+    let mut config = config(&args)?;
     if args.touch {
-        return run_touch(args, config, &clock);
+        return run_touch(args, config, &clock, board);
     }
     if args.command == "replay" {
         let records = replay::read(File::open(args.input.as_ref().unwrap())?)?;
@@ -492,7 +538,7 @@ fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
         eprintln!("{}", serde_json::to_string(&result)?);
         return Ok(());
     }
-    let reader = reader(&args, &config, &clock)?;
+    let reader = reader(&args, &mut config, &clock, board)?;
     let privacy = if privacy_selected() {
         args.pins
             .as_ref()
@@ -793,7 +839,12 @@ fn open_lines(
     Err(io::Error::other("touch hardware requires Linux"))
 }
 
-fn run_touch(args: Args, config: Config, clock: &str) -> Result<(), Box<dyn std::error::Error>> {
+fn run_touch(
+    args: Args,
+    config: Config,
+    clock: &str,
+    board: Board,
+) -> Result<(), Box<dyn std::error::Error>> {
     use lamp_controls::{
         strip_worker::Worker, touch_pins, touch_pins::TouchPinsConfig, touch_runtime,
     };
@@ -804,7 +855,13 @@ fn run_touch(args: Args, config: Config, clock: &str) -> Result<(), Box<dyn std:
         (wiring, config)
     } else {
         let switch = std::env::var(touch_pins::STRIP_ENV).ok();
-        let (wiring, config, set_aside) = touch_pins::serving(wiring, config, switch.as_deref());
+        let (mut wiring, mut config, set_aside) =
+            touch_pins::serving(wiring, config, switch.as_deref());
+        // Validate the file before suppressing hardware; bad input stays bad.
+        if !wiring.privacy_only(&config)? {
+            wiring.check(&config)?;
+        }
+        board.touch(&mut wiring, &mut config);
         if set_aside {
             eprintln!(
                 "lamp-controls: the base strip is off: V2 doesn't use it; its pins section is kept, unread; {}=on turns it back on",
@@ -820,6 +877,20 @@ fn run_touch(args: Args, config: Config, clock: &str) -> Result<(), Box<dyn std:
         return Err(unselected_privacy().into());
     }
     let privacy = privacy_selected().then(|| wiring.privacy.clone()).flatten();
+    if args.command == "serve"
+        && board != Board::V1
+        && wiring.gpio_config().is_none()
+        && wiring.base.is_none()
+    {
+        // No hand reader is configured. Keep the existing privacy owner
+        // alive, but create no hand GPIO source or touch recognizer.
+        let route = match privacy {
+            Some(pins) => PrivacyRoute::Slide(pins),
+            None if no_slide_selected() => PrivacyRoute::NoSlide,
+            None => PrivacyRoute::None,
+        };
+        return serve(args, config, clock, Box::new(touch_pins::NoGpio), route);
+    }
     if let Some(pins) = &privacy
         && wiring.privacy_only(&config)?
     {
@@ -1268,5 +1339,181 @@ mod hand_log_tests {
                 "head touched".into()
             ]
         );
+    }
+}
+
+#[cfg(test)]
+mod board_startup_tests {
+    use super::*;
+    use lamp_controls::board::{Pl4, Usb};
+    use lamp_msgs::ControlsState;
+    use std::{cell::Cell, fs, process::Command, time::Duration};
+
+    const CHILD: &str = "LAMP_CONTROLS_BOARD_TEST_CHILD";
+
+    #[test]
+    fn suppressed_bank_starts_without_gpio_and_keeps_privacy_fail_closed() {
+        for mode in ["off", "no-slide", "privacy", "gap", "touch-from", "legacy"] {
+            let privacy = match mode {
+                "privacy" | "gap" => "on",
+                "no-slide" => "no-slide",
+                _ => "off",
+            };
+            let result = Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "board_startup_tests::startup_child",
+                    "--nocapture",
+                ])
+                .env(CHILD, mode)
+                .env(lamp_controls::privacy::ENV, privacy)
+                .env_remove(lamp_controls::touch_pins::STRIP_ENV)
+                .output()
+                .unwrap();
+            assert!(
+                result.status.success(),
+                "{mode}: {}\n{}",
+                String::from_utf8_lossy(&result.stdout),
+                String::from_utf8_lossy(&result.stderr)
+            );
+        }
+    }
+
+    #[test]
+    fn startup_child() {
+        let Ok(mode) = std::env::var(CHILD) else {
+            return;
+        };
+        let root = std::env::temp_dir().join(format!("hat-start-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        struct Remove(PathBuf);
+        impl Drop for Remove {
+            fn drop(&mut self) {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+        let _remove = Remove(root.clone());
+        let mut wiring: lamp_controls::touch_pins::TouchPinsConfig = serde_json::from_str(
+            include_str!("../../../deploy/product/settings/controls-pins.json"),
+        )
+        .unwrap();
+        let mut config: Config = serde_json::from_str(include_str!(
+            "../../../deploy/product/settings/controls.json"
+        ))
+        .unwrap();
+        if !matches!(mode.as_str(), "privacy" | "gap") {
+            wiring.privacy = None;
+        }
+        let pins = root.join("pins.json");
+        let config_path = root.join("config.json");
+        if mode == "legacy" {
+            let (legacy, legacy_config) = wiring.gpio_config().unwrap();
+            config = legacy_config;
+            fs::write(&pins, serde_json::to_vec(&legacy).unwrap()).unwrap();
+        } else {
+            fs::write(&pins, serde_json::to_vec(&wiring).unwrap()).unwrap();
+        }
+        fs::write(&config_path, serde_json::to_vec(&config).unwrap()).unwrap();
+        let bus_root = root.join("bus");
+        let bus = Bus::new(&bus_root).unwrap();
+        let mut states = bus.subscribe(ControlsState::TOPIC, "board_test").unwrap();
+        let privacy = root.join("privacy");
+        fs::write(&privacy, if mode == "gap" { "gap\n" } else { "open\n" }).unwrap();
+        let mut args = Args {
+            command: "serve".into(),
+            touch: mode != "legacy",
+            enabled: true,
+            config: Some(config_path),
+            pins: Some(pins),
+            bus_root: Some(bus_root),
+            clock: Some("hat-test".into()),
+            seconds: Some(1),
+            ..Args::default()
+        };
+        if matches!(mode.as_str(), "privacy" | "gap") {
+            args.privacy_from = Some(privacy);
+        }
+        if mode == "touch-from" {
+            args.touch_from = Some(root.join("must-not-be-opened"));
+        }
+        let calls = Cell::new(0);
+        let result = run_with_detection(args, || {
+            calls.set(calls.get() + 1);
+            Detection::from_signals(
+                Usb {
+                    respeaker_lite: true,
+                    ..Usb::default()
+                },
+                Pl4::Unavailable,
+            )
+        });
+        assert_eq!(calls.get(), 1);
+        if mode == "touch-from" {
+            assert!(
+                result
+                    .unwrap_err()
+                    .to_string()
+                    .contains("needs --touch and head pads")
+            );
+            return;
+        }
+        result.unwrap();
+        let mut count = 0;
+        let mut fresh = 0;
+        while let Some(message) = states.recv(Duration::ZERO).unwrap() {
+            let state: ControlsState = message.parse().unwrap();
+            state.check().unwrap();
+            count += 1;
+            fresh += usize::from(
+                state
+                    .privacy
+                    .as_ref()
+                    .is_some_and(|p| p.fresh_at(&state.stamp.clock_id, state.stamp.at_us)),
+            );
+            if mode == "no-slide" {
+                assert!(state.no_privacy_slide);
+            }
+        }
+        assert!(count > 0, "suppressed controls still publish state");
+        if mode == "privacy" {
+            assert!(fresh > 0, "independent privacy evidence survives");
+        } else {
+            assert_eq!(
+                fresh, 0,
+                "missing or absent privacy never grants a fresh sample"
+            );
+        }
+    }
+
+    #[test]
+    fn physical_discovery_is_refused_before_opening_the_v2_bank() {
+        let args = Args {
+            command: "discover-head".into(),
+            seconds: Some(2),
+            ..Args::default()
+        };
+        let result = run_with_detection(args, || {
+            Detection::from_signals(Usb::default(), Pl4::WiredLow)
+        });
+        assert!(
+            result
+                .unwrap_err()
+                .to_string()
+                .contains("v1 head discovery is disabled")
+        );
+    }
+
+    #[test]
+    fn offline_replay_does_not_probe_the_host_board() {
+        let args = Args {
+            command: "replay".into(),
+            input: Some(PathBuf::from("/nonexistent-hat-replay")),
+            clock: Some("hat-test".into()),
+            ..Args::default()
+        };
+        let result = run_with_detection(args, || {
+            panic!("offline replay must not inspect USB or GPIO")
+        });
+        assert!(result.is_err());
     }
 }

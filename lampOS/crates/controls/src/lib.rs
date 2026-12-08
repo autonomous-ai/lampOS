@@ -1,6 +1,7 @@
 //! Hand controls above the device adapter. See `docs/controls.md`.
 
 pub mod base;
+pub mod board;
 pub mod engine;
 pub mod forward;
 pub mod head_discovery;

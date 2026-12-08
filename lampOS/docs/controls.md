@@ -1,5 +1,9 @@
 # Controls: a hand can ask the lamp to stop
 
+**HAT v2 safety (#9865):** [one startup board decision](hat-board.md) suppresses
+the legacy hand bank on v2; unknown hardware keeps reset off. Confirmed HAT v1
+retains its existing configuration and events.
+
 Task 33 adds an opt-in touch path, described below. The later sections retain
 the installed Task 7 path and its evidence. Without `--touch` or the separately
 selected Task 755 privacy source, that path's schema, topics, recognition and
@@ -35,7 +39,7 @@ no unit and changes no per-lamp deployment file.
 
 The base's touch strip (the MPR121) isn't used in V2: it's not used, at the
 project lead's decision (19 Oct), and V1 had it off too. The head's two pads,
-the button and the reset are unchanged.
+the button and the reset are unchanged on a confirmed HAT v1.
 
 - **Off unless `LAMP_CONTROLS_STRIP=on`.** Without the switch, `serve`
   sets the strip aside (`touch_pins::serving`): a pins file's `base` section

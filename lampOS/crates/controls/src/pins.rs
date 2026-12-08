@@ -31,6 +31,18 @@ pub enum Pull {
     None,
 }
 
+/// PK24 is a 1.8 V pin with a HAT rework bridge: never claim it, even
+/// through a diagnostic command or a differently spelled device path.
+pub fn check_input_line(line: u32) -> io::Result<()> {
+    if line == 344 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "GPIO line 344 is reserved; never acquire it",
+        ));
+    }
+    Ok(())
+}
+
 /// The two pulls a probe reads a line with, ending on the one it will be
 /// held by, so a bare line is left where its pins leave it: pulled up
 /// last only for a pull-up, and pulled down last otherwise. A line the
@@ -91,6 +103,7 @@ impl PinsConfig {
         }
         let mut lines = BTreeSet::new();
         for pin in self.buttons.iter().chain(&self.head_pads) {
+            check_input_line(pin.line).map_err(|error| error.to_string())?;
             if self
                 .privacy
                 .as_ref()
@@ -271,6 +284,9 @@ impl GpioLines {
     /// Take every configured line as an input. Fails if another program
     /// holds one of them: two readers of one line is a fault to be seen.
     pub fn open(config: &PinsConfig) -> io::Result<Self> {
+        for pin in config.buttons.iter().chain(&config.head_pads) {
+            check_input_line(pin.line)?;
+        }
         let mut builder = gpiocdev::Request::builder();
         builder
             .on_chip(&config.chip)
@@ -296,6 +312,7 @@ impl GpioLines {
     /// [`Self::probe`], the two reads in [`probe_order`] for a line held by
     /// `pull`: what it reads with a pull-down, and with a pull-up.
     pub fn probe_ending(chip: &str, line: u32, pull: Pull) -> io::Result<(bool, bool)> {
+        check_input_line(line)?;
         let read = |pull: Pull| -> io::Result<bool> {
             let mut builder = gpiocdev::Request::builder();
             builder
@@ -378,6 +395,43 @@ mod tests {
                 base_selected_mask: None,
             },
         )
+    }
+
+    #[test]
+    fn reserved_344_is_refused_before_acquisition_for_any_device_spelling() {
+        for chip in [
+            "/dev/gpiochip0",
+            "/dev/../dev/gpiochip0",
+            "/dev/custom-gpio",
+        ] {
+            let (mut pins, config) = lamp();
+            pins.chip = chip.into();
+            pins.buttons[0].line = 344;
+            assert!(pins.check(&config).unwrap_err().contains("344"));
+        }
+        assert!(check_input_line(344).is_err());
+        // Line 97 is allowed only as an input; both hardware builders below
+        // explicitly request inputs and expose no output operation.
+        assert!(check_input_line(97).is_ok());
+        #[cfg(target_os = "linux")]
+        {
+            assert!(
+                GpioLines::probe("/does-not-exist", 344)
+                    .unwrap_err()
+                    .to_string()
+                    .contains("344")
+            );
+            let (mut pins, _) = lamp();
+            pins.chip = "/does-not-exist".into();
+            pins.buttons[0].line = 344;
+            assert!(
+                GpioLines::open(&pins)
+                    .err()
+                    .unwrap()
+                    .to_string()
+                    .contains("344")
+            );
+        }
     }
 
     /// Every line together, each as pressed or not by the way it is
