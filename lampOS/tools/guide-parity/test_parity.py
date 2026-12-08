@@ -17,8 +17,9 @@ from lamp.testing import FakeRing, lamp_bridge  # noqa: E402
 
 from compare import compare, normal, shape  # noqa: E402
 from programs import DEV, PROGRAMS  # noqa: E402
+import run  # noqa: E402
 from relay import Relay, _Link  # noqa: E402
-from run import failure, fill_room, hide_words, kept, light, own_light, put_back, report, source, stand, still  # noqa: E402
+from run import asked_to_sit, failure, fill_room, hide_words, kept, light, own_light, put_back, report, source, stand, still  # noqa: E402
 from scenarios import SCENARIOS  # noqa: E402
 
 
@@ -177,6 +178,27 @@ def test_the_count_heads_the_report_and_the_ci_jobs_summary(tmp_path, monkeypatc
     assert capsys.readouterr().out.startswith("py01: match\npy08: DIFFERS: exit\n1 of 2 match (lm sim against the recordings)\n")
     assert (tmp_path / "summary.md").read_text() == (
         "**1 of 2 match** (lm sim against the recordings)\n\n- py08: DIFFERS: exit\n")
+
+
+@pytest.mark.parametrize("kept_value, refused", [({"share": 30}, True), ({"share": 100}, False), (None, False)])
+def test_a_lamp_asked_to_sit_is_not_recorded_and_says_why(bridge, monkeypatch, kept_value, refused):
+    def latest(_, topic, **__):
+        assert topic == "body/stand_asked"
+        if kept_value is None:
+            raise lamp.Timeout("nothing kept")
+        return kept_value
+    monkeypatch.setattr(lamp.Lamp, "latest", latest)
+    why = asked_to_sit(f"127.0.0.1:{bridge.port}")
+    assert ("30%" in why and "back to normal" in why) if refused else why is None
+
+
+def test_a_real_run_stops_before_a_row_while_the_lamp_is_asked_to_sit(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(run, "asked_to_sit", lambda _: "asked to stand at 30%")
+    monkeypatch.setattr(run, "own_light", lambda _: None)
+    monkeypatch.setattr(run, "record", lambda *_: pytest.fail("a row was recorded"))
+    monkeypatch.setattr(sys, "argv", ["run.py", "py05", "--lamp", "lamp:8765", "--real", str(tmp_path)])
+    assert run.main() == 1
+    assert "py05: NOT RECORDED: asked to stand at 30%" in capsys.readouterr().out and not list(tmp_path.iterdir())
 
 
 def recording(**change):

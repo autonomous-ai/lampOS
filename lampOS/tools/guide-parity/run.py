@@ -153,6 +153,21 @@ def light(address: str, on: bool, colour: str | None) -> str | None:
     return None
 
 
+def asked_to_sit(address: str) -> str | None:
+    """Why this real lamp can't be recorded now: someone asked it by voice to stand lower than made, so
+    every move plays low. That is its person's choice: nothing here changes it."""
+    with lamp.connect(address, timeout=5) as here:
+        try:
+            asked = here.latest("body/stand_asked", timeout=2)
+        except lamp.LampError:  # nothing kept: nobody asked
+            return None
+    share = asked.get("share") if isinstance(asked, dict) else None
+    if isinstance(share, int) and 0 < share < 100:
+        return (f"the lamp was asked to stand at {share}% of its height (body/stand_asked); "
+                "its person can say \"back to normal\" to it")
+    return None
+
+
 STANDING_S = 4.0  # the move, and the lamp settling
 
 
@@ -287,6 +302,10 @@ def main() -> int:
     try:
         for program in chosen:
             if args.lamp:
+                if low := asked_to_sit(args.lamp):
+                    rows.append(f"{program.id}: NOT RECORDED: {low}")
+                    failed += 1
+                    continue
                 got = record(program, args.lamp)
                 args.real.mkdir(exist_ok=True)
                 (args.real / f"{program.id}.json").write_text(json.dumps(got, indent=1) + "\n")
