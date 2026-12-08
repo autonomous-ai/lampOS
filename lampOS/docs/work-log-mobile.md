@@ -4,6 +4,21 @@ The log of the builder `mobile` ([role file](../builders/mobile.md)), newest
 first. The earlier `mobile` builder's entries (19 and 20 Oct 2026) are kept
 on the branch `mobile/lamp-mobile-20261020`.
 
+## 2026-12-08 11:37 +07: the watch's first audit; two future asks for Mobile
+
+Ready for lamp-voice: no (notes only)
+
+- `watch-audit.sh` listed 15 comments as MISSED, all from before the watch
+  started (newest 10:17; the first poll covered from 10:35). 13 were already
+  handled on my ticks. No change to `mobile-words.sh`: each one names Mobile
+  or the app's words.
+- Two name future Mobile work, neither asked yet:
+  - #9518 item 2 (Outlook.com / Hotmail mail): Backend's sign-in, then
+    Mobile's connector in the app's list, then the lamp's `outlook`
+    service. The PM places it after this week's goals.
+  - #8125 (account history): its lamp check needs an app build with the
+    history feature on.
+
 ## 2026-12-08 10:35 +07: a shortlist of Danish voices for #9703
 
 Ready for lamp-voice: no (notes only)
