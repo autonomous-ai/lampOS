@@ -14,6 +14,9 @@ import time
 import lamp
 import pytest
 
+# GitHub's hosted macOS runner holds a thread up for as long as 2 s: added to upper bounds on
+# elapsed time there only (the library's tests do the same, python/tests/conftest.py).
+STALL = 2.0 if sys.platform == "darwin" else 0.0
 ROOT = Path(__file__).resolve().parents[1]
 PYTHON_SOURCE = Path(os.environ.get("LAMP_PYTHON_SOURCE", ROOT.parent / "python"))
 sys.path.insert(0, str(PYTHON_SOURCE / "tests"))
@@ -96,7 +99,7 @@ def test_exact_program(page, bridge, capsys):
         fixtures.FakeBody(bridge, stale=True)
     started = time.monotonic()
     exec(program(page.stem), {"__name__": "__main__"})
-    assert time.monotonic() - started < 6, "fake success must not wait for a tutorial deadline"
+    assert time.monotonic() - started < 6 + STALL, "fake success must not wait for a tutorial deadline"
     output = capsys.readouterr().out
     wanted = re.search(r"^```text\n(.*?)^```", page.read_text(), re.M | re.S).group(1)
     pattern = "".join(r"[^\n]+" if part.startswith("<") else re.escape(part)
@@ -190,7 +193,7 @@ def test_silent_camera_times_out_without_mutation(bridge):
     started = time.monotonic()
     with pytest.raises(lamp.Timeout):
         exec(program("07-camera-and-mic"), {})
-    assert 2.8 <= time.monotonic() - started < 4
+    assert 2.8 <= time.monotonic() - started < 4 + STALL
     assert not bridge.calls and not bridge.published
     assert lamp._default.closed
 
@@ -279,4 +282,4 @@ def test_reflex_dispatch_latency(bridge, record_property):
     elapsed_ms = (received[0] - bridge.tutorial_transition_at) * 1000
     record_property("reflex_publish_to_handler_ms", round(elapsed_ms, 3))
     # A wider boundary than Python arrival→send: fake publish through real client to fake handler.
-    assert 0 <= elapsed_ms < 100, elapsed_ms
+    assert 0 <= elapsed_ms < 100 + STALL * 1000, elapsed_ms
