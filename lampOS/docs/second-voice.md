@@ -8249,21 +8249,38 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   first sentence that is more than call words (hey, hi, hello, okay, ok,
   so, um, uh, oh, well, wait, hmm, ah, alright, lamp, lamb, please), and
   only its whole clause after at most those, or a "Look," set off before
-  it ("Look, what is this?"; never "Listen,", which is about a sound), and
+  it or after the call ("Look, what is this?", "Hey Lamp, look, what is
+  this?"; never "Listen,", which is about a sound), and
   before at most a call or "please" ("…, Lamp?"): a sentence after talk
   ("I saw a phone online. How much is this?", "I sent you a document. Take
   a look.") or after a person called ("Mom. What is this?") is never read.
   A line with a word that takes the ask back or makes it no look ("never
-  mind", "don't", "stop", "song", "noise", "joke", …) forces nothing, the
-  whole line counted. A lead of one or two words that could be the lamp's
-  name misheard ("Palen. What is this?", "Pray lens. …", "Hey, Lynn, …")
-  is passed over only when lamp-name heard the lamp's name as the line
-  began, from just before its start to a second into it (the worker's
-  `name_led_for`, told the force through `Engine::knowing_the_name_led`
-  and `look_asked::name_led`), or when the line's words name the lamp
-  (`forced_past_the_name`); never a plain word or one that calls a person
-  ("No peeking.", "Listen.", "Hear that?", "Mom,": `look_asked::NOT_A_LEAD`,
-  `OPENS_SET_OFF`, `NOT_A_NAME`). With `LAMP_SIMPLE_CALL` on, as in the
+  mind", "nevermind", "don't", "stop", "song", "noise", "joke", …) forces
+  nothing, the whole line counted before any lead is passed over
+  (`look_asked::forces`). A lead that could be the lamp's name misheard
+  ("Palen. What is this?", "Pray lens. …", "Hey, Lynn, …") is passed over
+  only when lamp-name heard the lamp's name as the line began, from just
+  before its start to a second into it, and then only a lead of one or
+  two words (the worker's `name_led_for`, told the force through
+  `Engine::knowing_the_name_led` and `look_asked::name_led`), or when the
+  line names the lamp as `answer` knows it, by its words
+  (`attention::called_by_name_on`), a name note or a wake by name
+  (`look_asked::past_a_stand_in` on `second_provider::past_the_name`; not
+  the other forces' `forced_past_the_name`, which passes over any such
+  word). On either path a word passed over, past a greeting and the name
+  itself, is never a plain word, one that calls a person or one that asks
+  for no look (`look_asked::refused_lead`: `NOT_A_LEAD`, `PERSON_LEADS`,
+  `attention::SAID_TO_A_PERSON`, `NOT_LOOKING`, `DOUBT`, `OPENS_SET_OFF`,
+  `NOT_A_NAME`): "No peeking.", "Listen.", "Hear that?", "Mom,", "Hey,
+  man,", "Kids,", "Grandpa,", "Buddy,", "Mister,", "Doctor,", "Without
+  looking,", "Eyes closed,", "Guess." So "Mom," and "man,", which stand for
+  the lamp's name in its call (`attention::STAND_INS`), are never passed
+  over here. With `LAMP_SECOND_PREPARED` (off on the lamp), a chat begun on
+  a person's early words is read as a spoken line's by those words
+  (`look_asked::spoken_early`, the last four kept), never by the route's
+  flag, which a written turn answered meanwhile holds; lamp-name's hearing
+  is kept for those words too. A line the lamp writes in the very words of
+  one of those four would be read as spoken. With `LAMP_SIMPLE_CALL` on, as in the
   product, the name note is off, so the second seldom happens and the
   first is what passes over a misheard name; nothing the model is told
   changes. The questions: what is this (thing, things, one, ones, stuff),
@@ -8287,14 +8304,18 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   nothing), so this one reads only those whole questions, never a word
   alone, and errs toward not forcing (four reviews of #9903 narrowed it).
   Run over every finished line heard in the look set's two runs on
-  lamp-6baf (8 Dec): as heard it caught 23 of the 86 look questions heard
-  in the quiet room and 29 of the 87 in the busy one; with a lead passed
-  over only on the lines whose journal shows lamp-name hearing the name as
-  the line began, as the force does live, 35 and 49 (a floor: the
-  journal shows that hearing only on some lines); with it passed over on
-  every line, 72 and 56. It caught none of the 43 lines heard for the
-  questions that need no look and no other line, and of the look set's
-  questions as written, 81 of 87. An answer that only promises a look
+  lamp-6baf (8 Dec), each line named as `answer` names it by its words: as
+  heard it caught 35 of the 86 look questions heard in the quiet room and
+  32 of the 87 in the busy one; with a lead passed over only on the lines
+  whose journal shows lamp-name hearing the name as the line began, as the
+  force does live, 44 and 49 (a floor: the journal shows that hearing only
+  on some lines); with it passed over on every line, 72 and 55. It caught
+  none of the 43 lines heard for the questions that need no look and no
+  other line, and of the look set's questions as written, 81 of 87. The
+  cost of never passing over "man": "Hey Lamp" was written "Hey, man." on
+  20 of those look questions and 4 of the others, none said to a person;
+  passing it over (#9903 before its fifth review) caught 38 and 45 as
+  heard, 47 and 63 with the hearing of the name. An answer that only promises a look
   ("I'll look.") with no call is left as before: taking a picture for it
   leaked onto lines that asked for none in three reviews running, so it is
   left out of this switch on purpose (in the busy run obj-29, read-15 and

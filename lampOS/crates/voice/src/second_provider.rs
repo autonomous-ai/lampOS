@@ -16155,10 +16155,12 @@ impl Prepared {
     ) -> Self {
         // The memory's note before the cut-in's, as round 1 tells them.
         let notes: Vec<String> = remembered.iter().chain(notes).cloned().collect();
-        // A person's words, asked ahead: the look's force may read them
-        // (`LAMP_LOOK_ASKED_FORCED`).
-        if let Some(spoken) = &shared.look_spoken {
-            spoken.store(true, Ordering::SeqCst);
+        // A person's words, asked ahead: the look's force reads them as a
+        // spoken line's by their words, never by the route's flag, which a
+        // written turn answered meanwhile holds (`LAMP_LOOK_ASKED_FORCED`,
+        // the fifth review's P3 on #9903).
+        if shared.look_spoken.is_some() {
+            crate::look_asked::spoken_early(&words);
         }
         let mut messages = told(shared, scope).messages();
         messages.extend(notes.iter().cloned().map(Message::system));
@@ -16673,6 +16675,13 @@ fn prepared_on(
                 &words,
                 crate::attention::called_by_name_on(&words, true)
                     || crate::attention::marked_woken_by_name(request).is_some(),
+            );
+            // And whether lamp-name heard the name as the line began, for
+            // the look's force on these words, never an older line's
+            // (`LAMP_LOOK_ASKED_FORCED`, the fifth review's P3 on #9903).
+            crate::look_asked::name_led(
+                &words,
+                shared.name_led.as_ref().is_some_and(|led| led(request)),
             );
             // The opening's note as the final words will be told it, so a
             // chat begun here still fits them (`LAMP_OPENS_FURTHER`).

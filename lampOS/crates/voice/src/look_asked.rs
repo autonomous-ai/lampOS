@@ -554,27 +554,28 @@ fn clauses_past_the_call(sentence: &str) -> Vec<Vec<String>> {
         .map(clause_words)
         .filter(|words| !words.is_empty())
         .collect();
-    // "Look," set off before the question ("Look, what is this?"), never
-    // "Look at this"; never "Listen,", which is about a sound.
-    if clauses.len() > 1
-        && clauses
-            .first()
-            .is_some_and(|first| matches!(first.as_slice(), [one] if one == "look"))
-    {
-        clauses.remove(0);
-    }
-    // Call words, set off or not, before the question.
-    for clause in &mut clauses {
-        let calls = clause
+    // Call words, set off or not, and "Look," set off, before the question,
+    // in either order ("Look, what is this?", "Hey Lamp, look, what is
+    // this?", "Look, Lamp, what is this?"; the fifth review's P3 on #9903),
+    // never "Look at this"; never "Listen,", which is about a sound.
+    while let Some(first) = clauses.first_mut() {
+        let calls = first
             .iter()
             .take_while(|word| CALLS.contains(&word.as_str()))
             .count();
-        clause.drain(..calls);
-        if !clause.is_empty() {
-            break;
+        if calls > 0 {
+            first.drain(..calls);
+            if first.is_empty() {
+                clauses.remove(0);
+            }
+            continue;
         }
+        if clauses.len() > 1 && matches!(clauses[0].as_slice(), [one] if one == "look") {
+            clauses.remove(0);
+            continue;
+        }
+        break;
     }
-    clauses.retain(|words| !words.is_empty());
     // Call words or "please" after the question ("What colour is this,
     // Lamp?").
     while clauses.len() > 1
@@ -700,21 +701,128 @@ fn past_a_short_lead(said: &str) -> Option<&str> {
         }
         let lead: Vec<&String> = lead.iter().skip_while(|word| greeting(word)).collect();
         // Only words that could be the lamp's name misheard: never a word in
-        // its own right, nor a person called ("No peeking.", "Listen.",
-        // "Hear that?", "Mom,"; the fourth review's P2 on #9903).
-        let a_word = |word: &&String| {
-            let word = word.as_str();
-            NOT_A_LEAD.contains(&word)
-                || DOUBT.contains(&word)
-                || crate::second_provider::OPENS_SET_OFF.contains(&word)
-                || crate::second_provider::NOT_A_NAME.contains(&word)
-        };
+        // its own right, a person called or a look asked against ("No
+        // peeking.", "Listen.", "Mom,", "Buddy,", "Without looking,"; the
+        // fourth and fifth reviews' P2 and P3 on #9903).
         return (matches!(lead.len(), 1 | 2)
-            && !lead.iter().any(a_word)
+            && !lead.iter().any(|word| refused_lead(word))
             && !after.trim().is_empty())
         .then_some(after);
     }
 }
+
+/// `said` past the lamp's name, heard as itself or, on a line that names
+/// the lamp, as another word (`second_provider::past_the_name`: "Hey,
+/// Lynn, what is this?"), unless a word passed over, past a greeting and
+/// the name itself, is one never passed over ([`refused_lead`]): "Hey,
+/// man, what is this?", "Kids, read this." and "Grandpa, …" call a person,
+/// and "man" and "mom" stand for the lamp's name in its call
+/// (`attention::called_by_name_on`) though a person is called by them too
+/// (the fifth review's P2 on #9903).
+fn past_a_stand_in(said: &str) -> Option<&str> {
+    let rest = crate::second_provider::past_the_name(said)?;
+    let lead = said.strip_suffix(rest)?;
+    let call = |word: &String| {
+        matches!(
+            word.as_str(),
+            "hey"
+                | "hi"
+                | "hello"
+                | "ok"
+                | "okay"
+                | "lamp"
+                | "lamb"
+                | "good"
+                | "morning"
+                | "afternoon"
+                | "evening"
+                | "alo"
+        )
+    };
+    (!clause_words(lead)
+        .iter()
+        .filter(|word| !call(word))
+        .any(|word| refused_lead(word)))
+    .then_some(rest)
+}
+
+/// Whether a word is never passed over as the lamp's name misheard
+/// ([`past_a_short_lead`], [`past_a_stand_in`]): a plain word, one that
+/// calls a person ([`NOT_A_LEAD`], [`PERSON_LEADS`],
+/// `attention::SAID_TO_A_PERSON`), one that asks for no look
+/// ([`NOT_LOOKING`], [`DOUBT`]), or one a line opens with
+/// (`second_provider::OPENS_SET_OFF`, `NOT_A_NAME`).
+fn refused_lead(word: &str) -> bool {
+    NOT_A_LEAD.contains(&word)
+        || PERSON_LEADS.contains(&word)
+        || NOT_LOOKING.contains(&word)
+        || DOUBT.contains(&word)
+        || crate::attention::SAID_TO_A_PERSON.contains(&word)
+        || crate::second_provider::OPENS_SET_OFF.contains(&word)
+        || crate::second_provider::NOT_A_NAME.contains(&word)
+}
+
+/// Words that call a person beside [`NOT_A_LEAD`]'s: a title, a family
+/// word, a group ("Mister,", "Doctor,", "Auntie,", "Everyone,"; the fifth
+/// review's P3 on #9903).
+const PERSON_LEADS: &[&str] = &[
+    "mister",
+    "mr",
+    "mrs",
+    "miss",
+    "ms",
+    "doctor",
+    "dr",
+    "doc",
+    "professor",
+    "teacher",
+    "officer",
+    "boss",
+    "captain",
+    "uncle",
+    "aunt",
+    "auntie",
+    "granny",
+    "nana",
+    "grandad",
+    "mother",
+    "father",
+    "sister",
+    "brother",
+    "daughter",
+    "wife",
+    "husband",
+    "kid",
+    "kiddo",
+    "children",
+    "girls",
+    "boys",
+    "everyone",
+    "everybody",
+    "folks",
+    "friend",
+    "mate",
+    "pal",
+    "love",
+    "sweetheart",
+    "bud",
+];
+
+/// Words that ask for an answer without a look ("Without looking, …",
+/// "Eyes closed, …", "Guess. …"; the fifth review's P3 on #9903).
+const NOT_LOOKING: &[&str] = &[
+    "without",
+    "looking",
+    "eyes",
+    "eye",
+    "closed",
+    "shut",
+    "guess",
+    "blind",
+    "blindfolded",
+    "imagine",
+    "pretend",
+];
 
 /// Words never passed over as the lamp's name misheard
 /// ([`past_a_short_lead`]): plain words and words that call a person.
@@ -731,45 +839,81 @@ const NOT_A_LEAD: &[&str] = &[
 /// The force the second route's chat is given with the switch on
 /// (`second_provider::net::Chat::forcing`): a request whose last message is
 /// a person's spoken line that plainly asks about something in view must
-/// call `take_a_look`, read past the lamp's name too
-/// (`second_provider::forced_past_the_name`). Only while the route asks a
-/// spoken line (`spoken`, set by the route as each turn is answered,
-/// [`crate::second_provider::Engine::telling_spoken_turns`]): a note the
-/// lamp wrote (a look's turn, a "Sorry?", a reminder) is never forced, as
-/// its call would be dropped and the turn say nothing (the review's P3 on
-/// #9903). Only where the look is declared: a round without it is forced
-/// nothing (`net::forced_among`).
+/// call `take_a_look` ([`forces`]: read past the lamp's name too). Only
+/// while the route asks a spoken line (`spoken`, set by the route as each
+/// turn is answered, [`crate::second_provider::Engine::telling_spoken_turns`]),
+/// or on a person's early words a chat was begun on ([`spoken_early`]): a
+/// note the lamp wrote (a look's turn, a "Sorry?", a reminder) is never
+/// forced, as its call would be dropped and the turn say nothing (the
+/// review's P3 on #9903). Only where the look is declared: a round without
+/// it is forced nothing (`net::forced_among`).
 pub(crate) fn force(
     spoken: std::sync::Arc<std::sync::atomic::AtomicBool>,
 ) -> crate::second_provider::net::Force {
-    crate::second_provider::forced_past_the_name(as_said(spoken))
-}
-
-/// [`force`] on the line as said.
-fn as_said(
-    spoken: std::sync::Arc<std::sync::atomic::AtomicBool>,
-) -> crate::second_provider::net::Force {
     std::sync::Arc::new(move |messages: &[crate::second_provider::net::Message]| {
-        if !spoken.load(std::sync::atomic::Ordering::SeqCst) {
-            return None;
-        }
         let last = messages.last().filter(|message| message.role == "user")?;
         let said = last.words()?;
-        // A word that takes the ask back or makes it no look counts over the
-        // whole line, a lead passed over too ("Don't look, how much is
-        // this?", "Never mind. What is this?").
-        let doubted = clause_words(said)
-            .iter()
-            .any(|word| DOUBT.contains(&word.as_str()));
-        let asks = !doubted
-            && (asks_to_look(said)
-                || (led(said) && past_a_short_lead(said).is_some_and(asks_to_look)));
-        asks.then_some(crate::second_provider::net::Forced {
+        if !(spoken.load(std::sync::atomic::Ordering::SeqCst) || early(said)) {
+            return None;
+        }
+        forces(said).then_some(crate::second_provider::net::Forced {
             name: crate::second_provider::LOOK_CALL,
             only: None,
             fields: None,
         })
     })
+}
+
+/// Whether a person's line `said` is forced to look ([`force`]): a word
+/// that takes the ask back or makes it no look counts over the whole line
+/// first, every lead passed over too ("Nevermind. What is this?", "Don't
+/// look, how much is this?"); then the line as said ([`asks_to_look`]),
+/// past the lamp's name ([`past_a_stand_in`]), or past a lead of a word or
+/// two when lamp-name heard the name as the line began
+/// ([`past_a_short_lead`]). The wrapper the other forces share
+/// (`second_provider::forced_past_the_name`) is not used: it passes over a
+/// person called ("man", "kids") and hides the passed-over words from the
+/// whole-line check (the fifth review's P2 on #9903).
+fn forces(said: &str) -> bool {
+    if clause_words(said)
+        .iter()
+        .any(|word| DOUBT.contains(&word.as_str()))
+    {
+        return false;
+    }
+    asks_to_look(said)
+        || past_a_stand_in(said).is_some_and(asks_to_look)
+        || (led(said) && past_a_short_lead(said).is_some_and(asks_to_look))
+}
+
+/// A person's lines whose chat was begun on their early words, before the
+/// route asks them (`LAMP_SECOND_PREPARED`), newest last ([`spoken_early`]).
+static EARLY: std::sync::Mutex<std::collections::VecDeque<String>> =
+    std::sync::Mutex::new(std::collections::VecDeque::new());
+const EARLY_KEPT: usize = 4;
+
+/// Keeps `words` as a person's line's early words, its chat begun on them
+/// before its turn is answered (`second_provider`'s `Prepared`): [`force`]
+/// reads them as a spoken line's by their words, never by the route's
+/// flag, which a written turn answered meanwhile holds false (the fifth
+/// review's P3 on #9903). The same words written by the lamp right after
+/// would read as spoken too: four lines are kept.
+pub fn spoken_early(words: &str) {
+    let Ok(mut lines) = EARLY.lock() else {
+        return;
+    };
+    lines.retain(|line| line != words);
+    lines.push_back(words.to_owned());
+    if lines.len() > EARLY_KEPT {
+        lines.pop_front();
+    }
+}
+
+/// Whether `said` was kept as a person's early words ([`spoken_early`]).
+fn early(said: &str) -> bool {
+    EARLY
+        .lock()
+        .is_ok_and(|lines| lines.iter().any(|line| line == said))
 }
 
 #[cfg(test)]
@@ -821,6 +965,9 @@ mod tests {
             // The third review's optional misses on #9903.
             "Hmm, what is this?",
             "Look, what is this?",
+            // The fifth review's P3 on #9903: "Look," after the call too.
+            "Hey Lamp, look, what is this?",
+            "Look, Lamp, what is this?",
             "What kind of plant is this?",
             "What brand is this?",
             "What's in my hand?",
@@ -942,14 +1089,40 @@ mod tests {
             .is_none()
         );
         // A name heard as another word, on a line that named the lamp, is
-        // read past (`forced_past_the_name`); a person's name is not.
-        crate::tools::make_skill_asked::heard_named("Halen. How much is this?", true);
-        assert_eq!(
-            asked("Halen. How much is this?"),
-            Some(crate::second_provider::LOOK_CALL)
-        );
-        crate::tools::make_skill_asked::heard_named("Mom. What is this?", false);
-        assert_eq!(asked("Mom. What is this?"), None);
+        // read past ([`past_a_stand_in`]); a person called never is. Each
+        // line is named as `answer` names it by its words
+        // (`attention::called_by_name_on`), where "man" and "mom" stand for
+        // the lamp's name, or by a name note (`named` true): the fifth
+        // review's P2 on #9903, which found the test set it by hand.
+        for (line, note, forced) in [
+            ("Halen. How much is this?", true, true),
+            ("Hey, Lynn, what is this?", false, true),
+            ("Lamp, what is this thing?", false, true),
+            ("Mom. What is this?", false, false),
+            ("Hey, man, what is this?", false, false),
+            ("Man, how much is this?", false, false),
+            ("Mom, what is this?", false, false),
+            ("Nevermind. What is this?", true, false),
+            ("Don't. What is this?", true, false),
+            ("Kids, read this.", true, false),
+            ("Grandpa, what is this?", true, false),
+            ("Buddy, what is this?", true, false),
+        ] {
+            let named = note || crate::attention::called_by_name_on(line, true);
+            crate::tools::make_skill_asked::heard_named(line, named);
+            name_led(line, false);
+            assert_eq!(
+                asked(line),
+                forced.then_some(crate::second_provider::LOOK_CALL),
+                "{line} named {named}"
+            );
+        }
+        // "Man," and "Hey, man," are the lamp's name by their words, so the
+        // stand-in path is what refuses them.
+        assert!(crate::attention::called_by_name_on(
+            "Hey, man, what is this?",
+            true
+        ));
         // With the simple call the line's words seldom name the lamp: a
         // lead of a word or two is passed over when lamp-name heard the name
         // as the line began (the third review's P2 on #9903), never
@@ -970,6 +1143,14 @@ mod tests {
             ("Hear that? What is this?", true, false),
             ("Never mind. What is this?", true, false),
             ("Mom, what is this?", true, false),
+            // The fifth review's P3 on #9903: a person called, or a look
+            // asked against.
+            ("Buddy, what is this?", true, false),
+            ("Mister, what is this?", true, false),
+            ("Doctor, what is this?", true, false),
+            ("Without looking, what is this?", true, false),
+            ("Eyes closed, what is this?", true, false),
+            ("Guess. What is this?", true, false),
         ] {
             name_led(line, led);
             assert_eq!(
@@ -981,5 +1162,13 @@ mod tests {
         // A note the lamp wrote is never forced, whatever its words.
         spoken.store(false, std::sync::atomic::Ordering::SeqCst);
         assert_eq!(asked("Hey Lamp, how much is this?"), None);
+        // A person's early words a chat was begun on are read as spoken by
+        // their words, whatever the route's flag says meanwhile (the fifth
+        // review's P3 on #9903).
+        spoken_early("Hey Lamp, what colour is this?");
+        assert_eq!(
+            asked("Hey Lamp, what colour is this?"),
+            Some(crate::second_provider::LOOK_CALL)
+        );
     }
 }
