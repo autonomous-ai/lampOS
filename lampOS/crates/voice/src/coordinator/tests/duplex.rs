@@ -367,6 +367,7 @@ impl Harness {
             .unwrap();
         }
         let candidate = match update.step {
+            AdmissionStep::Cut => panic!("short duplex fixture reached the 120 s bound"),
             AdmissionStep::Candidate(candidate) => Some(candidate),
             AdmissionStep::None => self
                 .admission

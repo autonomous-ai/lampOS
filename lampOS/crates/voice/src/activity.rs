@@ -263,6 +263,8 @@ pub enum Activity {
     Start(Vec<ObservedAudio>),
     Continue(ObservedAudio),
     End(ObservedAudio),
+    /// The capture is healthy, but this utterance reached the duration limit.
+    Cut(ObservedAudio),
     Fault(&'static str),
 }
 
@@ -661,8 +663,11 @@ impl TurnDetector {
         if self.active {
             self.active_blocks += 1;
             if self.active_blocks >= MAX_UTTERANCE_BLOCKS {
-                self.reset();
-                return Activity::Fault("utterance exceeded 120 second bound");
+                // Keep validating capture across the cut. Do not turn the rest
+                // of this same uninterrupted line into another request.
+                self.clear_prospective();
+                self.await_pause = true;
+                return Activity::Cut(frame);
             }
             let speech = probability >= SILENCE_PROBABILITY;
             let quiet_before = self.silence_count;

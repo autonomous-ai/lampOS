@@ -401,6 +401,15 @@ fn replay(
                 grace = None;
                 started = None;
             }
+            Activity::Cut(frame) => {
+                eprintln!(
+                    "turn_end_replay: dropped a line at its 120 s limit, clip time {} ms",
+                    frame.captured_at_us.saturating_sub(lead_us) / 1000
+                );
+                started = None;
+                paused = None;
+                grace = None;
+            }
             Activity::Fault(why) => return Err(why.into()),
             Activity::Quiet | Activity::Continue(_) => {
                 if let Some((by, decided @ None)) = grace.as_mut()

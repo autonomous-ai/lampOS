@@ -130,6 +130,7 @@ fn lines_of(samples: &[i16], end_silence_blocks: u16) -> Result<Vec<(i64, Vec<i1
                     lines.push((start, line));
                 }
             }
+            Activity::Cut(_) => open = None,
             Activity::Fault(why) => return Err(why.into()),
             Activity::Quiet => {}
         }

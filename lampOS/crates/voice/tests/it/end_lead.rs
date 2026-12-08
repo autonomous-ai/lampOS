@@ -48,6 +48,7 @@ fn told(activity: &Activity) -> Told {
         Activity::Start(audio) => ("start", audio.iter().map(|f| f.sequence).collect()),
         Activity::Continue(audio) => ("continue", vec![audio.sequence]),
         Activity::End(audio) => ("end", vec![audio.sequence]),
+        Activity::Cut(_) => panic!("short fixture reached the utterance limit"),
         Activity::Fault(reason) => panic!("fault: {reason}"),
     }
 }

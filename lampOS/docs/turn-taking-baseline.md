@@ -41,7 +41,11 @@ probability below 0.35 before committing the local endpoint. The existing
 fallback from the pinned V1 Lamp profile. It does not reproduce V1's separate
 Silero endpoint state, STT-final shortcut or revocable Smart Turn confirmation.
 No VAD/AEC reset, entry threshold, prefix length or provider setting changes.
-The 120 s utterance bound and capture-discontinuity failures remain in force.
+At the 120 s utterance limit the voice drops the line, cancels its request and
+keeps listening. Continuous speech after the cut stays in that same discarded
+line until the configured silence window passes. The next call can be answered
+with the microphone still enabled. A capture discontinuity remains a fault.
+[Tiếng Việt](vi/turn-taking-baseline_vi.md)
 `endpoint_policy` records the active window and absence of semantic confirmation;
 each `local_endpoint.includes_silence_wait_ms` now reports that actual setting.
 

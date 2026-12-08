@@ -364,6 +364,11 @@ impl FakeRuntime {
                 self.admit(prefix_start);
             }
             Activity::End(frame) => self.endpoint(frame.captured_at_us),
+            Activity::Cut(_) => {
+                if let Some(reply) = self.reply.take() {
+                    self.cancel(reply, "utterance_limit");
+                }
+            }
             Activity::Fault(reason) => {
                 self.fail(reason);
                 return;

@@ -185,6 +185,8 @@ pub enum Step {
     Candidate(Candidate),
     Audio(ObservedAudio),
     End(ObservedAudio),
+    /// Revoke the accepted request without delivering provider End.
+    Cut,
     Rejected(Rejection),
 }
 
@@ -512,6 +514,16 @@ impl InputAdmission {
                     Step::Rejected(rejection)
                 } else {
                     Step::Candidate(candidate)
+                }
+            }
+            Activity::Cut(audio) => {
+                // Validate the last frame through the ordinary lineage checks.
+                // Drained input may coexist with an unrelated reply.
+                let last = self.continue_audio(audio, true, context, at_us)?;
+                self.reset();
+                match last {
+                    Step::End(_) => Step::Cut,
+                    other => other,
                 }
             }
             Activity::Continue(audio) => self.continue_audio(audio, false, context, at_us)?,
@@ -909,6 +921,29 @@ mod outage_drain_tests {
         let decision = evidence(first, 1, START);
         drop(accept(&mut gate, local.context(START), decision, START));
         (gate, local, decision)
+    }
+
+    #[test]
+    fn a_duration_cut_releases_draining_input_without_cancelling_a_successor() {
+        let (mut gate, mut local, _) = accepted_stream();
+        gate.abandon_until_end(START + 1).unwrap();
+        let at = START + 10_000;
+        no_output(
+            gate.observe(Activity::Cut(audio(2, at)), local.context(at), at)
+                .unwrap(),
+        );
+        assert!(gate.idle_for_reminder());
+    }
+
+    #[test]
+    fn a_duration_cut_still_checks_the_last_blocks_capture_lineage() {
+        let (mut gate, mut local, _) = accepted_stream();
+        let at = START + 10_000;
+        let result = gate.observe(Activity::Cut(audio(3, at)), local.context(at), at);
+        assert_eq!(
+            result.unwrap_err().to_string(),
+            "accepted capture discontinuity"
+        );
     }
 
     fn no_output(update: Update) {

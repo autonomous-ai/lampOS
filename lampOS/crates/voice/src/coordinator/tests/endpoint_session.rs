@@ -1189,7 +1189,9 @@ fn run_policy_with_peers_held(
         // A late link runs past the startup budget, so its scenario is
         // longer, still stepped.
         PeerMode::Stepped => Some(
-            scenario_clock::Scope::enter(if lamp.provider_ready_after.is_some() {
+            scenario_clock::Scope::enter(if seconds >= 120 {
+                Duration::from_secs(120)
+            } else if lamp.provider_ready_after.is_some() {
                 Duration::from_secs(60)
             } else {
                 Duration::from_secs(12)
@@ -3334,6 +3336,52 @@ fn a_speaker_lapse_mid_answer_cuts_it_and_the_next_question_is_answered() {
             .any(|(turn, at)| *turn != first && *at > lapsed_at),
         "{:?}",
         seen.chunks
+    );
+}
+
+/// An overlong first request never reaches provider End. Its remaining
+/// speech cannot start another request before the pause and the next call.
+#[test]
+fn overlong_room_speech_is_dropped_and_the_next_call_is_answered() {
+    let _one = one_session();
+    fn script(block: u64) -> f32 {
+        if (50..12_350).contains(&block) || (12_550..12_650).contains(&block) {
+            SPEECH
+        } else {
+            QUIET
+        }
+    }
+    let session = run_policy_with_peers(
+        TurnTaking::V1Baseline,
+        130,
+        script,
+        EndpointRig::double(delayed(0.95, Duration::from_millis(60))),
+        Some(ProviderReply {
+            after_end: Duration::from_millis(100),
+            packets: 5,
+            only_first: false,
+        }),
+        None,
+        PeerMode::Stepped,
+        Lamp::default(),
+    );
+    session.result.as_ref().unwrap();
+    let seen = &session.seen;
+    let [cut, next] = seen.requests.as_slice() else {
+        panic!("unexpected provider requests: {:?}", seen.requests)
+    };
+    assert!(cut.ended_at.is_none());
+    assert!(next.ended_at.is_some());
+    assert!(!seen.chunks.is_empty());
+    assert!(seen.chunks.iter().all(|(turn, _)| *turn == next.request));
+    let finished = session.events("turn_finished");
+    assert_eq!(
+        finished
+            .iter()
+            .filter(|row| row["turn"] == cut.request)
+            .map(|row| row["outcome"].as_str())
+            .collect::<Vec<_>>(),
+        [Some("utterance_limit")]
     );
 }
 

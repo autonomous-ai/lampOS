@@ -12705,6 +12705,27 @@ fn conversation_with_gate_inner(
                         )?;
                     }
                 }
+                AdmissionStep::Cut => {
+                    // Revoke input and output together. An ordinary provider End
+                    // would ask for an answer to the discarded line.
+                    if let Some(stop) = reply.as_ref().and_then(|current| current.told_stop) {
+                        stop_untold.given_back(stop);
+                    }
+                    cancel_reply(owner, reply, trace, "utterance_limit")?;
+                    provider_queue.clear();
+                    speaker_pending = None;
+                    snapshot = owner.snapshot(now())?;
+                    rig.publish(snapshot)?;
+                    last_publish = monotonic_us();
+                    if let Some(early) = early.as_mut() {
+                        early.forget();
+                    }
+                    speech_levels.clear();
+                    loud_blocks.clear();
+                    if let Some(meter) = tone_meter.as_mut() {
+                        meter.clear();
+                    }
+                }
                 AdmissionStep::End(audio)
                     if reply.as_ref().is_some_and(|current| {
                         near_call_turn == Some(current.owner.turn())
@@ -16852,6 +16873,10 @@ fn observe_prospective_heard(
             }
         }
         Activity::End(last) => crate::name_bright::line_ended(last.captured_at_us),
+        Activity::Cut(last) => {
+            crate::name_bright::line_ended(last.captured_at_us);
+            eprintln!("lamp-voice: cut and dropped a line at the 120 second bound");
+        }
         _ => {}
     }
     // Speech heard stops the memory's nightly pass at once
@@ -16863,7 +16888,7 @@ fn observe_prospective_heard(
     if !matches!(activity, Activity::Quiet | Activity::Fault(_)) {
         crate::tiers_night::stir();
     }
-    let ended = matches!(activity, Activity::End(_));
+    let ended = matches!(activity, Activity::End(_) | Activity::Cut(_));
     Ok((admission.observe(activity, context, at_us)?, ended))
 }
 

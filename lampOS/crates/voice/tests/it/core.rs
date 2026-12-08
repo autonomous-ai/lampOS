@@ -93,6 +93,24 @@ fn retained_prefix_and_endpoint_include_every_active_frame_once() {
 }
 
 #[test]
+fn the_duration_limit_fires_on_block_12000_and_still_checks_the_next_capture() {
+    let mut detector = TurnDetector::default();
+    for sequence in 1..12_000 {
+        assert!(matches!(
+            detector.push(audio(sequence), 0.99),
+            Activity::Quiet | Activity::Start(_) | Activity::Continue(_)
+        ));
+    }
+    assert!(
+        matches!(detector.push(audio(12_000), 0.99), Activity::Cut(last) if last.sequence == 12_000)
+    );
+    assert!(matches!(
+        detector.push(audio(12_002), 0.99),
+        Activity::Fault("capture discontinuity")
+    ));
+}
+
+#[test]
 fn missing_audio_or_invalid_probability_is_failure_not_a_silent_endpoint() {
     let mut detector = TurnDetector::default();
     for seq in 1..=6 {
@@ -183,6 +201,7 @@ fn baseline_keeps_a_mid_question_low_score_pause_in_one_input() {
                     retained.push(frame.sequence);
                 }
                 Activity::Quiet => {}
+                Activity::Cut(_) => panic!("short fixture reached the utterance limit"),
                 Activity::Fault(reason) => panic!("{reason}"),
             }
         }
