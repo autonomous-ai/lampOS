@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import inspect
 import logging
 import os
 import re
@@ -11,6 +12,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -30,24 +32,80 @@ def until(ready, timeout: float = 3.0) -> None:
         time.sleep(0.01)
 
 
-def test_a_light_is_asked_for_with_a_claim_on_the_lamps_clock(bridge, conn):
+def control_light_clock(monkeypatch, conn, preparation, reading):
+    """Control light arithmetic only; all transport/deadline reads keep real time."""
+    caller = threading.get_ident()
+    tick = [0.0]
+    clocked = {inspect.unwrap(method).__code__ for method in (
+        lamp.client.Glow.__init__, lamp.client.Glow._ask,
+        lamp.client.Glow.held.fget, lamp.client.Glow.release,
+        lamp.client.Lamp._lamp_now,
+    )}
+
+    def monotonic():
+        if threading.get_ident() == caller and sys._getframe(1).f_code in clocked:
+            return tick[0]
+        return time.monotonic()
+
+    monkeypatch.setattr(lamp.client, "time", SimpleNamespace(
+        monotonic=monotonic, sleep=time.sleep,
+    ))
+    held_elsewhere, kept = conn._held_elsewhere, conn._kept
+
+    def prepare(*args):
+        held_elsewhere(*args)
+        tick[0] += preparation  # after Glow's deadline starts, before its first request
+
+    def read(*args, **kwargs):
+        state = kept(*args, **kwargs)
+        if args[0] == "expression/state":
+            tick[0] += reading
+        return state
+
+    monkeypatch.setattr(conn, "_held_elsewhere", prepare)
+    monkeypatch.setattr(conn, "_kept", read)
+
+
+def test_light_clock_control_preserves_caller_transport_deadlines(monkeypatch, conn):
+    with monkeypatch.context() as clock_patch:
+        control_light_clock(clock_patch, conn, 0.125, 0.0625)
+        # A pending call must see an already expired real deadline, even while
+        # light arithmetic uses a clock starting at zero. Never block this test.
+        pending = lamp.client._Call("fixture", 1)
+        clock_patch.setattr(pending._done, "wait", lambda *_: pytest.fail("expired call waited"))
+        assert not pending.wait_until(time.monotonic() - 1)
+        before = time.monotonic()
+        observed = lamp.client.time.monotonic()
+        assert before <= observed <= time.monotonic()
+
+
+@pytest.mark.parametrize("preparation, reading, until_us", [
+    (0.0, 0.0, 5_002_000_000),
+    (0.000019, 0.0, 5_001_999_981),  # reproduces the hosted 19 us shortfall
+    (0.125, 0.0, 5_001_875_000),
+    (0.0, 0.0625, 5_002_062_500),
+    (0.125, 0.0625, 5_001_937_500),
+])
+def test_a_light_is_asked_for_with_a_claim_on_the_lamps_clock(bridge, conn, monkeypatch, preparation, reading, until_us):
     FakeBody(bridge).known_to(conn)
-    glow = conn.light("pink", 4, seconds=2)
-    until(lambda: asked(bridge))
-    (request,) = asked(bridge)
-    assert request["light"] == {"on": True, "colour": "pink", "level": 4}
-    claim = request["claim"]
-    assert (claim["source"], claim["priority"], claim["clock_id"]) == ("skill:move#a1b2c3-1", "skill", "boot-1203")
-    # Held 2 s on the lamp's clock (its stamp, moved on by the moment it took to read it).
-    assert 5_000_000_000 + 2_000_000 <= claim["until_us"] < 5_000_000_000 + 2_500_000
-    assert glow.held
-    glow.release()
-    until(lambda: len(asked(bridge)) == 2)
-    given_back = asked(bridge)[-1]["claim"]
-    assert given_back["until_us"] < 5_000_000_000 + 500_000 and not glow.held  # until now: it no longer holds
-    glow.release()  # again: nothing more
-    time.sleep(0.1)
-    assert len(asked(bridge)) == 2
+    with monkeypatch.context() as clock_patch:
+        control_light_clock(clock_patch, conn, preparation, reading)
+        glow = conn.light("pink", 4, seconds=2)
+        until(lambda: asked(bridge))
+        (request,) = asked(bridge)
+        assert request["light"] == {"on": True, "colour": "pink", "level": 4}
+        claim = request["claim"]
+        assert (claim["source"], claim["priority"], claim["clock_id"]) == ("skill:move#a1b2c3-1", "skill", "boot-1203")
+        # The fixed stamp advances by the read time; preparation already used part of the 2 s.
+        assert claim["until_us"] == until_us
+        assert glow.held
+        glow.release()
+        until(lambda: len(asked(bridge)) == 2)
+        given_back = asked(bridge)[-1]["claim"]
+        assert given_back["until_us"] == 5_000_000_000 + int(reading * 1e6) and not glow.held  # until now: it no longer holds
+        glow.release()  # again: nothing more
+        time.sleep(0.1)
+        assert len(asked(bridge)) == 2
 
 
 def test_a_light_held_long_is_asked_again_and_given_back_at_its_blocks_end(bridge, conn, monkeypatch):
