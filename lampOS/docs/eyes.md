@@ -1588,7 +1588,8 @@ owner keeps or retakes each in the app ([onboarding.md](onboarding.md#face-photo
 eyes take the frames, hold them for the choice and keep them
 (`src/angles.rs`).
 
-- **The poses** (`angles::pose`), from YuNet's five marks, reusing the
+- **The poses** (`angles::pose`; left and right decided in one place,
+  `angles::PICTURE_MIRRORED`, to be checked on a lamp), from YuNet's five marks, reusing the
   required-face trial's signed yaw and its bins (`required_face::trial`)
   and the head's pitch (`facing::pitch_deg`, #7442): front at most 15
   degrees of yaw; left and right 15 to 40 degrees, the person's own side
@@ -1627,28 +1628,30 @@ eyes take the frames, hold them for the choice and keep them
   and `known_only`), and are the person's `prints`
   (`People::remember_angles`). Then each angle keeps its frames still
   theirs: the front's whose prints were kept, and of the others those not
-  at 0.363 to anyone else's prints. The person's entry gains `angles:
-  {front|left|right|down: {prints, images}}`; the pictures are PNG files
+  at 0.363 to anyone else's prints. The pictures are PNG files
   (`angles::png`, lossless, no library) in
-  `/var/lib/lampos-eyes/faces/<person id>/<angle>-<n>.png`: the folders
-  0700, the files 0600, owned by the eyes' user, never written through a
-  link. The person id is their memory id, else the id of their name
+  `/var/lib/lampos-eyes/faces/<person id>/<angle>-<n>.png`, and their
+  prints beside them in `prints.json` (`{"version": 1, "angles":
+  {front|left|right|down: {prints, images}}}`, `angles::write_prints`,
+  written whole and renamed into place): the folders 0700, the files
+  0600, owned by the eyes' user, never written or read through a link.
+  The person's entry in people.json gains only a summary, `angles`, the
+  frames kept by angle (`{"front": 3, "left": 3, …}`), so the file keeps
+  its size (twenty people by angle stay far within the 256 KiB an older
+  build and the required-face trial's import read). The person id is their memory id, else the id of their name
   (`lamp_msgs::known::person_id`). A people file of another name keeps its
   pictures in `<file>.faces` beside it. The answer is the remembering's,
   with `angles`, frames kept by angle (`{"front": 3, "left": 3, …}`).
   Without a front capture it is `no_front`; a capture no longer held,
   `not_offered`. The captures named are let go either way.
-- **The file's bound.** people.json stays within the 256 KiB an older
-  build (and the required-face trial's import) reads: angles are kept only
-  while 9 KiB stays free for each person not yet kept, and fewer angles are
-  kept when they would not fit, the down, then the right, then the left let
-  go first. A person with all four angles takes about 25 KB.
 - **Recognition** compares against every kept print of every angle
-  (`Person::all_prints`): the best likeness, the second, a person's own and
+  (`Person::all_prints`: `prints`, then the angle prints read from
+  `prints.json` at each start and kept as written; one that can't be read
+  leaves the person known by their front prints alone, said in one line): the best likeness, the second, a person's own and
   `who`, as the remembering's own checks do. Nothing else in recognition
   changes.
 - **Removed with their prints.** Every save of the file removes the
-  pictures no person names (`angles::sweep`): a forget, a face remembered
+  pictures and `prints.json` no person names (`angles::sweep`): a forget, a face remembered
   again (a plain remembering keeps no angles, so theirs go), a rename, a
   face repaired (its angles go with its prints) and a person set aside.
   At each start, pictures no person names (a save cut before naming them,
@@ -1656,8 +1659,10 @@ eyes take the frames, hold them for the choice and keep them
   wipes `/var/lib/lampos-eyes/faces` whole ([setup.md](setup.md)).
 - **Read forward.** `angles` is an optional field that only adds: a file
   without it loads and recognises as before, and an older build reads past
-  it. A later build's angle name is read past; a picture name that is not
-  a plain `.png` file name sets the person aside.
+  it. A later build's angle name is read past; an angle's name that is not
+  lower-case letters sets the person aside. A `prints.json` with a picture
+  name that is not a plain `.png` file name, or a print that is not one,
+  is not read.
 - **Not with the required-face trial** (`LAMP_ONBOARDING_WALK_V2`): its
   runtime refuses every legacy mutation, these asks among them.
 
@@ -1665,7 +1670,7 @@ Tests: `angles::tests`, `who::tests::a_face_by_angle_keeps_prints_and_pictures_a
 `a_forget_and_a_remembering_again_remove_the_pictures`,
 `a_people_file_without_angles_still_loads_and_works`,
 `an_angle_like_another_person_is_left_out_and_front_is_required`,
-`angles_that_would_overfill_the_file_are_let_go_down_first`,
+`twenty_people_by_angle_keep_the_people_file_small`,
 `the_angle_asks_are_read_alone_and_strictly`, and setup's reset census.
 
 ### Held through a miss (`LAMP_FACE_FULL_CROP=on`, #3126)

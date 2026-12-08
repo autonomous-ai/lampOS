@@ -55,9 +55,7 @@ const HEAD_SCALE: f32 = 1.8;
 /// bowed face is down, never front or a side. `None`: turned further, or
 /// marks no head could make.
 ///
-/// Left and right are the person's own. The camera's picture is not
-/// mirrored, so a head turned to its own left shows its nose toward the
-/// picture's right: the trial's `Yaw::Right` (its sign is the picture's).
+/// Left and right are the person's own, by [`PICTURE_MIRRORED`].
 pub fn pose(marks: &[(f32, f32); 5]) -> Option<Angle> {
     let signed = trial::signed_yaw(marks)?;
     let yaw = trial::classify_yaw(signed)?;
@@ -66,10 +64,18 @@ pub fn pose(marks: &[(f32, f32); 5]) -> Option<Angle> {
     Some(match yaw {
         _ if bowed => Angle::Down,
         Yaw::Front => Angle::Front,
-        Yaw::Right => Angle::Left,
-        Yaw::Left => Angle::Right,
+        Yaw::Right if !PICTURE_MIRRORED => Angle::Left,
+        Yaw::Left if !PICTURE_MIRRORED => Angle::Right,
+        Yaw::Right => Angle::Right,
+        Yaw::Left => Angle::Left,
     })
 }
+
+/// Whether the camera's picture is mirrored: the one place left and right
+/// are decided. Not mirrored, a head turned to its own left shows its nose
+/// toward the picture's right, the trial's `Yaw::Right` (its sign is the
+/// picture's). **To be checked on a lamp**; a mirrored camera flips it here.
+pub const PICTURE_MIRRORED: bool = false;
 
 /// One frame kept: its print and the aligned face it came from, red, green
 /// and blue bytes row by row, 112 by 112.
@@ -401,7 +407,7 @@ pub fn image_name(angle: Angle, n: usize) -> String {
 /// or read: a plain name, no folder, `.png`, at most 64 bytes.
 pub fn is_image_name(name: &str) -> bool {
     name.len() <= 64
-        && name.ends_with(".png")
+        && (name.ends_with(".png"))
         && name.len() > 4
         && name.bytes().all(|b| {
             b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b'_' | b'.')
@@ -462,6 +468,88 @@ pub fn write_images(
         names.push(name);
     }
     Ok(names)
+}
+
+/// The file beside a person's pictures that keeps their prints by angle.
+pub const PRINTS_FILE: &str = "prints.json";
+/// A prints file of more than this is not read.
+const MOST_PRINTS_BYTES: u64 = 256 * 1024;
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Prints {
+    version: u32,
+    angles: std::collections::BTreeMap<String, crate::who::AngleKept>,
+}
+
+/// Writes a person's prints by angle beside their pictures,
+/// `<faces>/<key>/prints.json`, whole, synced and renamed into place, mode
+/// 0600, never through a link.
+pub fn write_prints(
+    people: &Path,
+    key: &str,
+    angles: &std::collections::BTreeMap<String, crate::who::AngleKept>,
+) -> io::Result<()> {
+    if !lamp_msgs::known::is_person_id(key) {
+        return Err(io::Error::other("not a person's id"));
+    }
+    let folder = faces_folder(people);
+    private_folder(&folder)?;
+    let theirs = folder.join(key);
+    private_folder(&theirs)?;
+    let text = serde_json::to_vec(&Prints {
+        version: 1,
+        angles: angles.clone(),
+    })
+    .map_err(io::Error::other)?;
+    let path = theirs.join(PRINTS_FILE);
+    let temporary = theirs.join(format!("{PRINTS_FILE}.new"));
+    let _ = std::fs::remove_file(&temporary);
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(&temporary)?;
+    file.write_all(&text)?;
+    file.sync_all()?;
+    drop(file);
+    std::fs::rename(&temporary, &path)
+}
+
+/// A person's prints by angle from beside their pictures: `None` when
+/// there is no such file, it is a link, too large, not this shape, or holds
+/// a print that is not one (128 finite numbers), or too many.
+pub fn read_prints(
+    people: &Path,
+    key: &str,
+) -> Option<std::collections::BTreeMap<String, crate::who::AngleKept>> {
+    use std::io::Read;
+    if !lamp_msgs::known::is_person_id(key) {
+        return None;
+    }
+    let path = faces_folder(people).join(key).join(PRINTS_FILE);
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(path)
+        .ok()?;
+    let mut bytes = Vec::new();
+    file.take(MOST_PRINTS_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    if bytes.len() as u64 > MOST_PRINTS_BYTES {
+        return None;
+    }
+    let prints: Prints = serde_json::from_slice(&bytes).ok()?;
+    let fine = prints.version == 1
+        && prints.angles.values().all(|angle| {
+            angle.prints.len() <= crate::who::MOST_ANGLE_PRINTS
+                && angle.images.iter().all(|image| is_image_name(image))
+                && angle.prints.iter().all(|print| {
+                    print.len() == crate::who::PRINT && print.iter().all(|value| value.is_finite())
+                })
+        });
+    fine.then_some(prints.angles)
 }
 
 /// Removes every picture the people file no longer names: a folder of a

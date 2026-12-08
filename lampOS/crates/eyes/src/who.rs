@@ -538,42 +538,41 @@ pub struct Person {
     /// drops it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aliases: Vec<String>,
-    /// Their face by angle (`LAMP_FACE_ANGLES`): `front`, `left`, `right`
-    /// and `down`, each its prints and the pictures they were read from,
-    /// files of mode 0600 under [`crate::angles::faces_folder`]`/<id>/`.
-    /// Recognition reads every angle's prints beside `prints`
-    /// ([`Person::all_prints`]). An optional field that only adds, under the
-    /// rule above: an older build reads past it, its next save drops it, and
-    /// this build's next open removes the pictures no person names.
+    /// Their face by angle (`LAMP_FACE_ANGLES`): how many frames each of
+    /// `front`, `left`, `right` and `down` kept, a summary only. The prints
+    /// and the pictures they were read from are beside the pictures, in
+    /// [`crate::angles::faces_folder`]`/<id>/` (`prints.json` and
+    /// `<angle>-<n>.png`, mode 0600), so this file keeps its size. An
+    /// optional field that only adds, under the rule above: an older build
+    /// reads past it, its next save drops it, and this build's next open
+    /// removes the folder no person names.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    pub angles: std::collections::BTreeMap<String, AngleKept>,
+    pub angles: std::collections::BTreeMap<String, u8>,
+    /// Every angle's prints, read from their `prints.json` at open and kept
+    /// as they are written: never in this file. Recognition reads them
+    /// beside `prints` ([`Person::all_prints`]).
+    #[serde(skip)]
+    pub angle_prints: Vec<Vec<f32>>,
 }
 
-/// One angle of a person's face (`LAMP_FACE_ANGLES`): its prints, and the
-/// file names of the 112 by 112 faces they came from, in the person's
-/// folder (`<angle>-<n>.png`).
+/// One angle of a person's face (`LAMP_FACE_ANGLES`), as `prints.json`
+/// keeps it beside the pictures: its prints, and the file names of the 112
+/// by 112 faces they came from (`<angle>-<n>.png`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct AngleKept {
     pub prints: Vec<Vec<f32>>,
     pub images: Vec<String>,
 }
 
-/// What one more person with [`MOST_PRINTS`] prints takes in the file, at
-/// most: about 1.7 KB a print in JSON, and their name and times. Angles
-/// leave this much free for each person not yet kept.
-const PERSON_ROOM: usize = 9 * 1024;
-
-/// The most prints or pictures one angle keeps in the file, read forward:
-/// this build writes at most `face_angles::MOST_FRAMES`.
+/// The most prints or pictures one angle keeps, read forward: this build
+/// writes at most `face_angles::MOST_FRAMES`.
 pub const MOST_ANGLE_PRINTS: usize = 10;
 
 impl Person {
     /// Every print recognition compares against: `prints`, then each
     /// angle's.
     pub fn all_prints(&self) -> impl Iterator<Item = &Vec<f32>> {
-        self.prints
-            .iter()
-            .chain(self.angles.values().flat_map(|angle| angle.prints.iter()))
+        self.prints.iter().chain(self.angle_prints.iter())
     }
 
     /// The folder their pictures are kept in, under the faces folder: their
@@ -584,24 +583,54 @@ impl Person {
             .filter(|id| lamp_msgs::known::is_person_id(id))
             .unwrap_or_else(|| lamp_msgs::known::person_id(&self.name))
     }
+
+    /// The files their folder holds: each angle's pictures by the summary,
+    /// and `prints.json`.
+    fn pictures(&self) -> Vec<String> {
+        self.angles
+            .iter()
+            .flat_map(|(angle, count)| (1..=*count).map(move |n| format!("{angle}-{n}.png")))
+            .chain(std::iter::once(crate::angles::PRINTS_FILE.to_owned()))
+            .collect()
+    }
 }
 
 /// What the people file names of pictures: each person with an angle, by
-/// their folder, with their pictures' names.
+/// their folder, with the files in it.
 fn pictures_named(people: &[Person]) -> Vec<(String, Vec<String>)> {
     let mut named: Vec<(String, Vec<String>)> = Vec::new();
     for person in people.iter().filter(|person| !person.angles.is_empty()) {
         let key = person.faces_key();
-        let images = person
-            .angles
-            .values()
-            .flat_map(|angle| angle.images.iter().cloned());
+        let files = person.pictures();
         match named.iter_mut().find(|(seen, _)| *seen == key) {
-            Some((_, names)) => names.extend(images),
-            None => named.push((key, images.collect())),
+            Some((_, names)) => names.extend(files),
+            None => named.push((key, files)),
         }
     }
     named
+}
+
+/// Each person's angle prints read from their `prints.json`
+/// ([`crate::angles::read_prints`]), for those with angles: one that can't
+/// be read leaves them with their front prints alone, said in one line
+/// with no name.
+fn read_angle_prints(path: &Path, people: &mut [Person]) {
+    for person in people.iter_mut().filter(|person| !person.angles.is_empty()) {
+        match crate::angles::read_prints(path, &person.faces_key()) {
+            Some(angles) => {
+                person.angle_prints = angles
+                    .into_values()
+                    .flat_map(|angle| angle.prints)
+                    .collect();
+            }
+            None => {
+                eprintln!(
+                    "lamp-eyes: a face's angle prints could not be read; known by its front prints alone"
+                );
+                person.angle_prints.clear();
+            }
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -915,6 +944,7 @@ impl People {
                 opened.people.len()
             );
         }
+        read_angle_prints(&opened.path, &mut opened.people);
         // A forget that waited may be finished now (#1586): never a reason
         // not to start.
         if let Err(error) = opened.finish_pending() {
@@ -1087,6 +1117,7 @@ impl People {
         // New prints are a new face's: the angles of the one before go,
         // their pictures with them (swept below).
         next[index].angles.clear();
+        next[index].angle_prints.clear();
         let text = serde_json::to_vec(&Kept {
             version: 1,
             scored_at_unix_s: self.scored_at,
@@ -1314,6 +1345,7 @@ impl People {
             id,
             aliases: kept_aliases,
             angles: std::collections::BTreeMap::new(),
+            angle_prints: Vec::new(),
         });
         self.save(&next)?;
         self.people = next;
@@ -1455,9 +1487,8 @@ impl People {
     /// `prints`. Then each angle keeps the frames still theirs: the front's
     /// whose prints were kept, and of the others those no other person's
     /// prints are at [`SAME_PERSON`] to. Their pictures are written under
-    /// the faces folder and the file saved naming them; a file that would
-    /// grow past what an older build reads ([`MOST_FILE_BYTES`]) keeps
-    /// fewer angles, the down, then the right, then the left let go first.
+    /// the faces folder with their prints beside them (`prints.json`), and
+    /// the file saved with a summary only, so it keeps its size.
     /// Pictures that cannot be written leave the person remembered without
     /// angles, said in the journal. How many frames each angle kept.
     pub fn remember_angles(
@@ -1521,42 +1552,6 @@ impl People {
                 kept.push((angle, shots));
             }
         }
-        // What the file can hold: an older build sets a larger one aside.
-        let fits = |kept: &[(Angle, Vec<crate::angles::Shot>)]| {
-            let mut next = self.people.clone();
-            next[index].angles = kept
-                .iter()
-                .map(|(angle, shots)| {
-                    (
-                        angle.name().to_owned(),
-                        AngleKept {
-                            prints: shots.iter().map(|shot| shot.print.clone()).collect(),
-                            images: (1..=shots.len())
-                                .map(|n| crate::angles::image_name(*angle, n))
-                                .collect(),
-                        },
-                    )
-                })
-                .collect();
-            serde_json::to_vec(&Kept {
-                version: 1,
-                scored_at_unix_s: self.scored_at,
-                people: next,
-            })
-            .is_ok_and(|text| {
-                // Room is left for every person not yet kept, with five
-                // prints each, so angles never make a later plain
-                // remembering overfill the file.
-                let room = (MOST_PEOPLE.saturating_sub(self.people.len()) * PERSON_ROOM) as u64;
-                text.len() as u64 + room <= MOST_FILE_BYTES
-            })
-        };
-        while kept.len() > 1 && !fits(&kept) {
-            kept.pop();
-        }
-        if !fits(&kept) {
-            kept.clear();
-        }
         let key = person.faces_key();
         let mut angles = std::collections::BTreeMap::new();
         for (angle, shots) in &kept {
@@ -1580,12 +1575,26 @@ impl People {
                 }
             }
         }
+        if let Err(error) = crate::angles::write_prints(&self.path, &key, &angles) {
+            eprintln!(
+                "lamp-eyes: a face's angle prints could not be written ({error}); remembered without its angles"
+            );
+            let _ = crate::angles::sweep(&self.path, &pictures_named(&self.people));
+            return Ok((remembered, Vec::new()));
+        }
         let counts: Vec<(Angle, usize)> = kept
             .iter()
             .map(|(angle, shots)| (*angle, shots.len()))
             .collect();
         let mut next = self.people.clone();
-        next[index].angles = angles;
+        next[index].angles = counts
+            .iter()
+            .map(|(angle, count)| (angle.name().to_owned(), *count as u8))
+            .collect();
+        next[index].angle_prints = angles
+            .into_values()
+            .flat_map(|angle| angle.prints)
+            .collect();
         if let Err(error) = self.save(&next) {
             eprintln!(
                 "lamp-eyes: a face's angles could not be saved ({error}); remembered without them"
@@ -4305,18 +4314,11 @@ fn valid(people: &[Person]) -> bool {
                     .id
                     .as_deref()
                     .is_none_or(lamp_msgs::known::is_person_id)
-                && person.angles.iter().all(|(angle, kept)| {
-                    angle.len() <= 16
+                && person.angles.iter().all(|(angle, count)| {
+                    !angle.is_empty()
+                        && angle.len() <= 16
                         && angle.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
-                        && kept.prints.len() <= MOST_ANGLE_PRINTS
-                        && kept.images.len() <= MOST_ANGLE_PRINTS
-                        && kept.prints.iter().all(|print| {
-                            print.len() == PRINT && print.iter().all(|value| value.is_finite())
-                        })
-                        && kept
-                            .images
-                            .iter()
-                            .all(|image| crate::angles::is_image_name(image))
+                        && usize::from(*count) <= MOST_ANGLE_PRINTS
                 })
                 && !people[..index]
                     .iter()
@@ -5542,14 +5544,33 @@ mod tests {
         );
         let person = people.people[0].clone();
         assert_eq!(person.prints.len(), 3);
+        // people.json keeps a summary only; the prints are beside the
+        // pictures, in prints.json.
         assert_eq!(
-            person.angles["left"].images,
-            ["left-1.png", "left-2.png", "left-3.png"]
+            person.angles,
+            std::collections::BTreeMap::from([
+                ("front".to_owned(), 3),
+                ("left".to_owned(), 3),
+                ("right".to_owned(), 2),
+                ("down".to_owned(), 1)
+            ])
+        );
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(
+            text.contains(r#""angles":{"down":1,"front":3,"left":3,"right":2}"#),
+            "{text}"
         );
         let folder = crate::angles::faces_folder(&path).join(person.faces_key());
         assert_eq!(mode(&crate::angles::faces_folder(&path)), 0o700);
         assert_eq!(mode(&folder), 0o700);
-        for image in person.angles.values().flat_map(|angle| angle.images.iter()) {
+        let beside = crate::angles::read_prints(&path, &person.faces_key()).unwrap();
+        assert_eq!(
+            beside["left"].images,
+            ["left-1.png", "left-2.png", "left-3.png"]
+        );
+        assert_eq!(beside["down"].prints, vec![repair_print(30)]);
+        assert_eq!(mode(&folder.join(crate::angles::PRINTS_FILE)), 0o600);
+        for image in beside.values().flat_map(|angle| angle.images.iter()) {
             let bytes = std::fs::read(folder.join(image)).unwrap();
             assert!(bytes.starts_with(b"\x89PNG"));
             assert_eq!(mode(&folder.join(image)), 0o600);
@@ -5560,6 +5581,13 @@ mod tests {
         // Read back as written.
         let again = People::open(path.clone()).unwrap().with_stable_ids(true);
         assert_eq!(again.people[0].angles, person.angles);
+        assert_eq!(again.people[0].angle_prints, person.angle_prints);
+        assert_eq!(again.who(&repair_print(30)).unwrap().0, "Minh");
+        // prints.json gone: known by the front prints alone, not refused.
+        std::fs::remove_file(folder.join(crate::angles::PRINTS_FILE)).unwrap();
+        let without = People::open(path.clone()).unwrap().with_stable_ids(true);
+        assert!(without.who(&repair_print(30)).is_none());
+        assert_eq!(without.who(&repair_print(0)).unwrap().0, "Minh");
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 
@@ -5615,20 +5643,20 @@ mod tests {
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(!text.contains("angles"));
         assert!(!crate::angles::faces_folder(&path).exists());
-        // A later build's angle is read past, its pictures by plain names.
+        // A later build's angle is read past.
         let later = serde_json::json!({
             "version": 1,
             "people": [{"name": "Lan", "prints": [repair_print(3)], "added_unix_s": 5,
-                "angles": {"up": {"prints": [repair_print(4)], "images": ["up-1.png"]}}}],
+                "angles": {"up": 2}}],
         });
         std::fs::write(&path, serde_json::to_vec(&later).unwrap()).unwrap();
         let people = People::open(path.clone()).unwrap();
-        assert_eq!(people.who(&repair_print(4)).unwrap().0, "Lan");
-        // A picture's name that is a path sets the person aside.
+        assert_eq!(people.who(&repair_print(3)).unwrap().0, "Lan");
+        // An angle's name that is a path sets the person aside.
         let bad = serde_json::json!({
             "version": 1,
             "people": [{"name": "Lan", "prints": [repair_print(3)], "added_unix_s": 5,
-                "angles": {"front": {"prints": [], "images": ["../people.json"]}}}],
+                "angles": {"../x": 1}}],
         });
         std::fs::write(&path, serde_json::to_vec(&bad).unwrap()).unwrap();
         assert!(People::open(path.clone()).unwrap().names().is_empty());
@@ -5654,13 +5682,13 @@ mod tests {
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 
-    /// A file that would grow past what an older build reads keeps fewer
-    /// angles, down first, never more than it can.
+    /// people.json keeps its size: twenty people with all four angles stay
+    /// within what an older build reads, the prints beside the pictures.
     #[test]
-    fn angles_that_would_overfill_the_file_are_let_go_down_first() {
-        let path = file("angles-full");
-        let mut people = People::open(path.clone()).unwrap();
+    fn twenty_people_by_angle_keep_the_people_file_small() {
         use lamp_msgs::face_angles::Angle;
+        let path = file("angles-twenty");
+        let mut people = People::open(path.clone()).unwrap();
         // Dense prints, as the recogniser's are: about 1.6 KB each in JSON.
         let dense = |person: usize, angle: usize| -> Vec<crate::angles::Shot> {
             (0..3)
@@ -5672,7 +5700,7 @@ mod tests {
                 })
                 .collect()
         };
-        for n in 0..14 {
+        for n in 0..MOST_PEOPLE {
             let name = format!("Person {}", char::from(b'a' + n as u8));
             let captures = Angle::ALL
                 .iter()
@@ -5682,20 +5710,14 @@ mod tests {
             people.remember_angles(&name, captures, 100, None).unwrap();
         }
         let size = std::fs::metadata(&path).unwrap().len();
-        let room = ((MOST_PEOPLE - people.people.len()) * PERSON_ROOM) as u64;
-        assert!(size + room <= MOST_FILE_BYTES, "{size}");
-        // Six plain people more still fit, as an older build reads it.
-        for n in 0..6 {
-            let name = format!("Plain {}", char::from(b'a' + n as u8));
-            let prints = (0..MOST_PRINTS)
-                .map(|k| print(9.0 + n as f32 + k as f32 * 0.1))
-                .collect();
-            people.remember(&name, prints, 100).unwrap();
-        }
-        assert!(std::fs::metadata(&path).unwrap().len() <= MOST_FILE_BYTES);
-        let last = people.people.last().unwrap();
-        assert!(last.angles.len() < 4, "{:?}", last.angles.keys());
-        assert!(!last.angles.contains_key("down"));
+        assert!(size <= MOST_FILE_BYTES / 2, "{size}");
+        assert_eq!(people.people.len(), MOST_PEOPLE);
+        assert!(
+            people
+                .people
+                .iter()
+                .all(|person| person.angles.contains_key("front"))
+        );
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 
