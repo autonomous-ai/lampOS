@@ -36,6 +36,17 @@ dụng và không tạo liên kết unit. Quyền camera, riêng tư và giới 
 
 Xem [vòng đời kit](developer-kit-product_vi.md) và [danh mục tiếng Anh](../switches.md).
 
+## Recall tìm cả từ khác (#9773, `LAMP_MEMORY_RECALL_ALSO`)
+
+Tắt trừ khi đặt đúng `on`; chỉ đặt cho `lamp-voice`, không có trong unit nào.
+Khi bật, công cụ `recall` nhận thêm `also`: 2-3 từ hoặc cách nói khác cho cùng
+một điều (hỏi "breakfast" mà đã nói "porridge"), do mô hình điền trong cùng lời
+gọi. lamp-memory tìm từng từ với cùng người, phạm vi, ngày và loại, rồi gộp
+thành một danh sách trong cùng giới hạn số mục và số byte. lamp-memory không
+cần công tắc, nhưng bản cũ hơn sẽ từ chối `also`. Tắt thì công cụ và mọi yêu
+cầu y hệt như trước. Chi tiết: [danh mục tiếng Anh](../switches.md),
+[memory.md](../memory.md).
+
 ## Lời gọi theo âm và theo chữ (#9697, `LAMP_NAME_WORDS`)
 
 Tắt trừ khi đặt đúng `on`; không có trong unit nào; chỉ có tác dụng cùng
