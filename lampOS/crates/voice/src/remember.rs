@@ -13764,6 +13764,11 @@ impl DaysClient {
         if call.name == RECALL && request["query"].is_string() {
             request["op"] = json!("search");
         }
+        // #9681: only a recall's search asks the memory to rank by keyword,
+        // meaning and names together; a turn's hits never do.
+        if call.name == RECALL && request["op"] == "search" && recall_fused_on() {
+            request["fused"] = json!(true);
+        }
         if call.name == RECALL {
             tiers_ideas_fields(
                 &mut request,
