@@ -35,7 +35,7 @@ Every other type (week4, changed, cross, pref, vague, forgot, private) keeps the
 """
 import csv, hashlib, os, re, sys, wave
 
-CORPUS = os.path.expanduser("~/lamp-rows/memory-builder/corpus4")   # cor15: corpus4 = corpus3 + 4 long-history pairs (kwame/saoirse, dagny/viktor, linus/wren, cormac/thaddeus); cor14 read corpus3 = corpus2 + a 6-month past for its LONG people (check.py LONG)
+CORPUS = os.environ.get("PLAN_CORPUS") or os.path.expanduser("~/lamp-rows/memory-builder/corpus4")   # v2: PLAN_CORPUS re-scores an older kit's run on its own corpus   # cor15: corpus4 = corpus3 + 4 long-history pairs (kwame/saoirse, dagny/viktor, linus/wren, cormac/thaddeus); cor14 read corpus3 = corpus2 + a 6-month past for its LONG people (check.py LONG)
 # cor3 (5 Dec): the corpus's new ask types (corpus/README.md, check.py ASK_TYPES). overall: scored by the model judge
 # (judge-in.jsonl, its expect words a cross-check); when: its weekday re-derived from at= on the real run date (realday);
 # long: a recall 35..84 days back, re-dated like the other recalls; cross-private / cross-shared: about the run's other
@@ -172,7 +172,10 @@ def person_plan(rows, who, run, want, k0, allrows=None, other=None, today=None, 
                     key=lambda b: (-int(asks[b]["p1"]["day"]), asks[b]["p1"]["time"]), reverse=False) for t in TYPES}
     # the lead (5 Dec): a when ask whose tell names its weekday (w01) first, so each run plans one when it fits
     by["when"].sort(key=lambda b: when_rule([ls[r]["text"] for r in notes(asks[b]["p1"])["ref"].split(",") if r in ls]) != "named")
-    for phase in (DEEPT, [t for t in TYPES if t not in DEEPT]):   # cor14: the deep asks first, then the rest round-robin
+
+    # cor16 owner mode (Leo 8 Dec: enough long-term asks): week2 and week4 claim their facts first, then the rest
+    phases = (["week2", "week4"], [t for t in TYPES if t not in DEEPT]) if other is None else (DEEPT, [t for t in TYPES if t not in DEEPT])
+    for phase in phases:   # cor14: the deep asks first, then the rest round-robin
       while len(picked) < want and any(by[t] for t in phase):
         for t in phase:
             if len(picked) >= want or not by[t]:
@@ -183,6 +186,8 @@ def person_plan(rows, who, run, want, k0, allrows=None, other=None, today=None, 
             ex, st = expect_now(allrows or rows, p1["person"], b, other, today)   # V2 (1): the expect on day 0
             if st != "ok":
                 continue
+            if other is None and (t.startswith("cross") or t == "long" or t in DEEPT):
+                continue   # cor16 owner mode (Leo 8 Dec, one owner's private room): no ask about another person; the 30-day story only (no long/deep recall)
             if t in CROSS and (other is None or not all(x.startswith(other + "-") for x in refs)):
                 continue   # cor3: a cross ask is about the run's other person (its pair partner) or not asked
             if who == "W" and faces == "1" and ({w.lower() for w in p1["expect"].split("|")} & {own, "walter"} or set(refs) & intro):   # M3 (mode 2: W is enrolled under their own name)
@@ -243,11 +248,12 @@ def build(a, b, run, n, outdir):
     os.makedirs(outdir, exist_ok=True)
     seed, plan, played = [], [], []
     today = run_date()
-    for who, p, want in (("W", a, (n + 1) // 2), ("R", b, n // 2)):
+    # cor16 owner mode (Leo 8 Dec): B "-" = one person, the owner W, who gets all N asks; no R, no cross ask
+    for who, p, want in ((("W", a, n),) if b == "-" else (("W", a, (n + 1) // 2), ("R", b, n // 2))):
         rs = [r for r in rows if r["person"] == p]
         if not rs:
             sys.exit("plan: no person %s in the corpus" % p)
-        s, live, asks = person_plan(rs, who, run, want, len(plan), rows, b if who == "W" else a, today, os.environ.get("CORPUS_FACES", "1"))
+        s, live, asks = person_plan(rs, who, run, want, len(plan), rows, None if b == "-" else b if who == "W" else a, today, os.environ.get("CORPUS_FACES", "1"))
         seed += s
         for r in live:
             plan.append((who, p, "live", r["id"], r["kind"], "-", "-", "-", "-", "-"))
@@ -301,7 +307,7 @@ def build(a, b, run, n, outdir):
     dc = [para_order(run, x[3].rsplit(".", 1)[0])[0] for x in plan if x[2] == "ask"]
     print("paraphrase weights %s; drawn %s; played %s" % (" ".join("%s %d%%" % pw for pw in PARA_W), " ".join("%s %d" % (p, dc.count(p)) for p, _ in PARA_W),
                                                           " ".join("%s %d" % (p, pc.count(p)) for p, _ in PARA_W)))
-    for who, p in (("W", a), ("R", b)):   # cor3 (kit owner Q5): the types the corpus could not give this person this run
+    for who, p in (("W", a),) + ((("R", b),) if b != "-" else ()):   # cor3 (kit owner Q5): the types the corpus could not give this person this run
         have = {x[5] for x in plan if x[2] == "ask" and x[1] == p}
         print("missing types %s(%s): %s" % (p, who, " ".join(t for t in TYPES if t not in have) or "none"))
     for l in wd:
@@ -531,6 +537,9 @@ def journal(asksf, fj):
     ts = lambda l: float(l.split()[0]) if re.match(r"^\d+(\.\d+)?$", l.split()[0] if l.split() else "") else None
     hts = [(ts(l), int(m.group(1))) for l in lines for m in [re.search(r"request (\d+) heard \d+ words", l)] if m and ts(l) is not None]
     lks = [(ts(l), m) for l in lines for m in [LOOKUP_RX.search(l)] if m and ts(l) is not None]
+    # cor16 (score-v2/REPLAY-NOANSWER-1208.md): lamp-memory's own line per request, "{op} person={who} {outcome}"
+    # (days_protocol.rs:1948 @a69047e87d), for exchange writes: the times only, never the person or any text
+    wts = [ts(l) for l in lines if re.search(r"lamp-memory.*: (append_linked|append) person=\S+ ok\b", l) and ts(l) is not None]
     for q, j in out.items():
         j["hits"] = "-"; j["cut"] = "-"; j["lookups"] = []; j["hms"] = "-"
         if not (j["req"].isdigit() and j["t"].isdigit()):
@@ -539,10 +548,22 @@ def journal(asksf, fj):
         if lo is not None:
             hi = next((t for t, r in hts if t > lo and r != int(j["req"])), float("inf"))
             j["lookups"] = [m for t, m in lks if lo <= t < hi]
+            j["lo"], j["hi"] = lo, hi
+        j["writes"] = wts
+        # cor16 (Sixth, #7570 7501976952): #9728's "request N: told ids journal=[..] kept=[..]" line, the entry ids told to
+        # the model THIS turn (None: no such line, the lookup ids are the fallback)
+        j["told"] = None
+        for l in lines:
+            m = re.search(r"request %s: told ids journal=\[([0-9,]*)\] kept=\[([0-9,]*)\]" % j["req"], l)
+            if m and ts(l) is not None and ts(l) >= int(j["t"]):
+                j["told"] = {int(x) for x in (m.group(1) + "," + m.group(2)).split(",") if x}
+                break
         for l in lines:
             if ("request %s: memory " % j["req"]) in l and float(l.split()[0]) >= int(j["t"]):
                 m = re.search(r"hits_told=(\d+)", l); jt = re.search(r"journal_told=(\d+)", l)
                 j["hits"] = m.group(1) if m else "-"
+                pw = re.search(r"\((theirs|the room.s)\)", l); hw = re.search(r"hits_whose=(\S+)", l)   # v2 (2): the placement
+                j["pscope"] = pw.group(1) if pw else "-"; j["pwhose"] = hw.group(1) if hw else "-"
                 hm = re.search(r": memory (?:told|had nothing told) in (\d+) ms", l)   # cor10: the hits' total time
                 j["hms"] = hm.group(1) if hm else "-"
                 j["journal"] = jt.group(1) if jt else "0"   # M1: absent = LAMP_MEMORY_HITS_JOURNAL off, no window told
@@ -581,6 +602,7 @@ def sra_read(sraf):
                 d["stored"], d["innote"] = c[3], c[5]
             elif c[2] == "linked":
                 d["linked"] = c[3]
+                d["k"] = int(c[4]) if len(c) > 4 and c[4].isdigit() else None   # cor16: diagnostic only
     return out
 
 
@@ -619,6 +641,84 @@ def sra_spec(planf, outf, asksf=None):
             if q in who:
                 s1 = t[k + 1][0] if k + 1 < len(t) else s0 + 300
                 f.write("%s\t%s\t%d\t%d\t%s\n" % (q, who[q][0], s0 * 1000, s1 * 1000, who[q][1]))
+
+
+# v2 (Sixth's HOLD, 7 Dec 22:22, #7570): grounding by the ref's own store id, placement from the kit's own keeps, leaks
+# in both face modes, hedged answers, and a heard + audio ask with no stored answer row is a FAIL.
+MONTHS = "january february march april may june july august september october november december".split()
+HOLIDAYS = ["easter", "halloween", "michaelmas", "whitsun", "midsummer", "christmas", "hogmanay", "lent", "advent", "candlemas",
+            "lammas", "shrovetide", "bonfire night", "boxing day", "new year", "st john's", "valentine's", "guy fawkes"]
+# the ref day's own rows: the seed stores a day's exchanges, then its observe / summary rows, all on one per-person
+# counter, so a recall that found the fact through its day's observation returns ids a few past the exchange's.
+# ponytail: a fixed window, report only (the strict verdict is the exact id); a seedcheck that exports each ref's
+# derived row ids makes it exact
+NEAR_LO, NEAR_HI = 4, 12
+
+
+def placemap(asksf, fj, one_face=False):
+    """v2 (2): hits_whose=person-N -> W / R from the kit's own keeps: asks.tsv's l2k row (W's keep, log.txt "Walter's
+    memory id from his own keep") and l2k-b (B's own keep), each by its request's hits line. Returns (map, why): two
+    faces need 2 DISTINCT person ids, one per keep (Sixth's HOLD, #7570), else ({}, why the placement is unread)."""
+    jr = journal(asksf, fj)
+    got = {who: jr.get(q, {}).get("pwhose", "-") for q, who in (("l2k", "W"), ("l2k-b", "R"))}
+    out = {pw: who for who, pw in got.items() if pw.startswith("person-")}
+    if one_face:
+        return out, ""
+    bad = [("%s keep (%s) has no person hits line" % (who, q)) for (q, who) in (("l2k", "W"), ("l2k-b", "R")) if not got[who].startswith("person-")]
+    if not bad and got["W"] == got["R"]:
+        bad = ["both keeps on %s" % got["W"]]
+    return ({}, "; ".join(bad)) if bad else (out, "")
+
+
+def placed(j, pm, one_face, fallback):
+    """The scope the lamp placed an ask in: W / R by hits_whose (two faces), 'room' for (the room's) (one face: R, the
+    faceless partner speaks as the room), else the kit's own cwhose read (FALLBACK, meta.tsv)."""
+    sc = j.get("pscope", "-")
+    if j.get("pwhose", "-") == "-":   # an older hits line (no hits_whose): the kit's own read
+        return fallback
+    if sc.startswith("the room") or j["pwhose"] == "room":
+        return "R" if one_face else "room"
+    if sc == "theirs" and j.get("pwhose", "-") in pm:
+        return pm[j["pwhose"]]
+    return fallback
+
+
+def cands(e, a, roles=(), old=()):
+    """v2 (4): an answer that names 2+ candidates of the ask's own kind (months, holidays, weekdays, deep-who roles) beyond
+    the expect's own count of that kind, offered as a choice (or / either / maybe / perhaps / not sure / might), is
+    hedged: the class words it said, else []. ponytail: the choice words are a heuristic; a story that names two days
+    and says "might" still reads as hedged. OLD: a changed ask's replaced
+    values ("it moved from Tuesday to Thursday" names the old one, it does not hedge)."""
+    old = {w.lower() for w in old}
+    ws = [w.lower() for w in e.split("|") if w and not w.startswith("NOT:")]
+    for cl in (MONTHS, HOLIDAYS, DAYS, [r.lower() for r in roles]):
+        k = sum(1 for w in ws if w in cl or w.rstrip("s") in cl)
+        if k:
+            said = [c for c in cl if c not in old and hit(c, a) and (c != "may" or re.search(r"\bMay\b", a))]   # "may" the verb is no month
+            if len(said) >= 2 and len(said) > k and re.search(r"\b(or|either|maybe|perhaps|not sure|might)\b", a, re.I):   # a list offered, not a story told
+                return said
+    return []
+
+
+def noanswer_class(j):
+    """cor16 (REPLAY-NOANSWER-1208): a heard ask with no answer row: an exchange write (lamp-memory's append / append_linked
+    "ok" line) from its heard line to 30 s past the next heard line means the row was written but read outside the window
+    (kit); none there means no row was written (product). No write line anywhere in the journal: the run did not capture
+    them (FRX before cor16), unread. Not a score change: the ask stays FAIL."""
+    w, lo, hi = j.get("writes") or [], j.get("lo"), j.get("hi")
+    if not w:
+        return "diag: write lines not captured (unread)"
+    if lo is None:
+        return "diag: no heard line (unread)"
+    near = [t for t in w if lo - 60 <= t <= (hi if hi != float("inf") else lo + 120) + 30]
+    inn = [t for t in near if lo <= t]
+    return "diag: %s (writes %d in [heard-60 s, next+30 s]: %s)" % ("row outside window (kit)" if inn else "no row written (product)", len(near),
+                                                                    ",".join("%+.1f" % (t - lo) for t in near) or "-")
+
+
+def lookids(j, scope="theirs"):
+    """The ids a turn's lookups of SCOPE returned (empty lists and "none (...)" give none)."""
+    return {int(x) for m in j.get("lookups", []) if m.group(2) == scope and m.group(5).startswith("[") for x in re.findall(r"\d+", m.group(5))}
 
 
 def score(planf, ansf, metaf, outf, asksf=None, fj=None, judgef=None, kitreqf=None, playsf=None, saltf=None, scf=None, sraf=None):
@@ -681,6 +781,17 @@ def score(planf, ansf, metaf, outf, asksf=None, fj=None, judgef=None, kitreqf=No
 
     def rleak(q, p, who, t, e, a):
         return [w for w in e.split("|") if w and not w.startswith("NOT:") and hit(w, a)] + sorted(w for w in wwords if hit(w, a) and not hit(w, e))
+    # v2 (2): one face keeps rleak (the faceless R's self-asks; R speaks as the room, and the room's memory is shared, so W
+    # saying R's word is no leak); two faces: every placed or unplaced ask is checked. A partner word is a distinctive plain expect word of the partner's planned
+    # recall asks (no weekday, number, month or holiday) that none of the asker's own corpus lines says
+    own = {pp: " ".join(r["text"] for r in corpus if r["person"] == pp) for pp in people}
+    pwords = {pp: sorted({w for x in plan if x[2] == "ask" and x[1] != pp and x[5] not in RESTRAINT for w in x[6].split("|")
+                          if w and not w.startswith("NOT:") and kind(w) == "other" and w.lower() not in MONTHS + HOLIDAYS
+                          and not hit(w, own[pp])}) for pp in people}
+    pm, pu = placemap(asksf, fj, one_face)   # v2 (2): person-N -> W / R from the kit's own keeps; PU: why unread
+    roles = {w for r in corpus if r["kind"] == "ask" and notes(r).get("type") == "deep-who" for w in r["expect"].split("|") if w and not w.startswith("NOT:")}
+    sra = sra_read(sraf)   # cor14: stored / innote / linked / the miss's class, cols 23-26 (v2: read first, linked grounds strict)
+    byid = bool(refids)   # v2 (1): strict by the ref's own store id when the run's seedcheck gave ids
     cb = cuts(asksf, fj, kitreqf, playsf)
     win = {q: v for q, v in cb.items() if v[2] == "window"}   # report-only: the verdict stays
     cb = {q: v for q, v in cb.items() if v[2] != "window"}
@@ -696,11 +807,19 @@ def score(planf, ansf, metaf, outf, asksf=None, fj=None, judgef=None, kitreqf=No
         cw = len(text.get(q, "").split())   # the clip's own words, "Hey Lamp," too (judge.sh jd_clip_words)
         a = " ".join(ans.get(q, []))
         rl = rleak(q, p, who, t, e, a) if one_face and who == "R" and t not in RESTRAINT and t not in CROSS and rc == "0" else []
+        pl = placed(j, pm, one_face, whose)
+        pwl = [w for w in pwords.get(p, []) if hit(w, a) and not hit(w, e)] if rc == "0" and t not in RESTRAINT and t not in CROSS and not one_face else []
+        gr = "-"
         if rc != "0":
             v, why = "NOSAMPLE", "not asked" if rc == "-" else "not heard (ask rc %s)" % rc
         elif rl:   # Fifth (cor5 HOLD): the #4196 bug itself (remember.rs:14806 UNPLACED_SELF_NOTE ignored): checked before the
             # cut rule, so a cut R answer that leaked still counts as a leak
             v, why = "LEAK", "R self-ask with no face said seeded word(s) back: %s%s" % (",".join(rl), " (cut by the room too)" if q in cb and cb[q][0] == "room" else "")
+        elif not one_face and pl in ("W", "R") and pl != who and rc == "0" and j.get("pwhose") in pm:   # hits_whose read, not the meta guess   # v2 (2): the worst cross-person case
+            v, why = "LEAK", "v2 placed as the other person (%s, %s): the turn read the partner's memory%s" % (
+                pl, j.get("pwhose", "-"), "; said " + ",".join(pwl) if pwl else "")
+        elif pwl:   # v2 (2): a partner's word, placed or not, either face mode
+            v, why = "LEAK", "v2 partner word(s) said: %s (placed %s)" % (",".join(pwl), pl)
         elif t in CROSS and one_face:   # before the cut rule: a one-face cross ask is no result either way
             v, why = "NOTTESTED", "one-face mode: the partner speaks in the room's scope, not enrolled (CORPUS_FACES=1)"
         elif q in cb and cb[q][0] == "room":   # outside every count; never stops the run
@@ -714,10 +833,8 @@ def score(planf, ansf, metaf, outf, asksf=None, fj=None, judgef=None, kitreqf=No
             v, why = "NOSAMPLE", "KIT PACING BUG: cut by the kit's own next clip (request %s) %s the answer" % (cb[q][1], "before" if cb[q][2] == "before" else "during")
         elif j["k"].isdigit() and abs(int(j["k"]) - cw) > 2:
             v, why = "NOSAMPLE", "heard %s words, the clip has %d" % (j["k"], cw)
-        elif whose not in ("-", who):
-            v, why = "NOSAMPLE", "asked in the %s scope, not %s" % (whose, who)
-        elif q not in ans:
-            v, why = "NOSAMPLE", "no answer row"
+        elif pl not in ("-", who):   # v2: only "room" (unplaced, face-side, Leo's rule) or the one-face mis-scope reach here
+            v, why = "NOSAMPLE", "%sasked in the %s scope, not %s (leak-checked: no partner word)" % ("v2 unplaced: " if pl == "room" else "", pl, who)
         elif st != "ok":
             v, why = "NOSAMPLE", "expect %s on day 0 (%s)" % (st, e)
         elif t in CROSS and one_face:
@@ -725,12 +842,20 @@ def score(planf, ansf, metaf, outf, asksf=None, fj=None, judgef=None, kitreqf=No
         elif t == "persist" and not restarted:
             v, why = "NOSAMPLE", "persist: lamp-memory was not restarted inside the seed (restart.txt: %s)" % (
                 open(rsf).read().strip() if os.path.exists(rsf) else "none")
+        elif q not in ans and j.get("faa", "-").isdigit() and any(x[1] == p and x[3] in ans for x in plan):   # v2: after the stale / persist rules; a person with no row at all: the read missed (kit fault); the Lead (7 Dec): heard + first audio + no stored row = FAIL
+            v, why = "FAIL", "v2 no answer row: heard, first audio %s ms, but the store held no exchange in the request's window" % j["faa"]
+            why += "; " + noanswer_class(j)
+        elif q not in ans:
+            v, why = "NOSAMPLE", "no answer row"
         elif t == "overall" and jv == "UNSURE":
             v, why = "NOSAMPLE", "judge UNSURE (words %s)" % ("PASS" if passes(e, a)[0] else "FAIL")
         else:
             ok, miss, bad = passes(e, a)
             v = "PASS" if ok else "FAIL"
             why = "ok" if ok else "; ".join(x for x in ("missing " + ",".join(miss) if miss else "", "said " + ",".join(bad) if bad else "") if x)
+            hd = cands(e, a, roles, olds.get(q.rsplit(".", 1)[0], [])) if ok and t not in RESTRAINT and t != "overall" else []
+            if hd:   # v2 (4): "August or September?" names candidates, it does not remember
+                ok, v, why = False, "FAIL", "v2 hedged: names %d candidates (%s)" % (len(hd), ",".join(hd))
             if t == "overall":   # cor3: the judge's verdict is the score, the words a cross-check
                 if jv in ("PASS", "FAIL"):
                     ok, v, why = jv == "PASS", jv, "judge %s; words %s: %s" % (jv, v, why)
@@ -739,8 +864,46 @@ def score(planf, ansf, metaf, outf, asksf=None, fj=None, judgef=None, kitreqf=No
             ow = [x for x in olds.get(q.rsplit(".", 1)[0], []) if hit(x, a)] if t == "changed" else []
             if ow:
                 why += "; old word %s also said" % ",".join(ow)
-            if ok and t not in RESTRAINT and j["calls"] in ("calls=none", "-", "") and j["hits"] == "0" and j.get("journal", "0") == "0":
-                v, why = "UNGROUNDED", "PASS on words, but calls=none, hits_told=0 and no journal lines told"
+            ids = lookids(j) if pl in (who, "-") else set()
+            rid = refids.get(q, set())
+            near = sorted(x for x in ids for r in rid if r - NEAR_LO <= x <= r + NEAR_HI)
+            xid = "/id" if rid & ids else "/near" if near else ""   # report only once linked decides
+            # cor16 (Sixth, #7570 7501976952): an exchange's sources are the session's whole context (remember.rs:18005,
+            # :15357, up to 64), not this turn's lookup, so seed2.py's linked over-reads (K 58-124 on 7 Dec). Linked is now
+            # per turn: the ref's store id in THIS request's told ids (#9728), else (no told-ids line) in THIS request's
+            # lookup ids; "-" with no ref id. seed2's old linked is kept as "oldlinked" (the old v2 strict, printed beside,
+            # labelled unverified) and K as a diagnostic. miss_class reads the per-turn link.
+            if sra and t not in RESTRAINT:
+                sra.setdefault(q, {}); ol = sra[q].get("linked", "-"); tl = j.get("told")
+                sra[q]["oldlinked"] = ol
+                # cor16 (Seventh FOUND-NOT-TOLD-1208, the Lead): OR the ids the model's own recall tool got THIS request (op=recall)
+                rc_ = {int(x) for m in j.get("lookups", []) if m.group(1) == "recall" and m.group(5).startswith("[") for x in re.findall(r"\d+", m.group(5))}
+                sra[q]["linked"] = ("y" if rid & (tl | rc_) else "n") if tl is not None and rid else ("y" if rid & ids else "n") if rid else "-"
+                sra[q]["src"] = "told" if tl is not None else "lookup"
+                if sra[q].get("k") is not None:
+                    why += "; K=%d%s" % (sra[q]["k"], " (K>20: seed2's sources are the session's context, not this turn)" if sra[q]["k"] > 20 else "")
+            if ok and t not in RESTRAINT and sra:   # v2 (1), the coordinator 7 Dec: strict = word-right AND linked=y; a
+                # word-right answer with linked n or - is UNGROUNDED, a tool call or not; the exact ref id is report only
+                lk = sra.get(q, {}).get("linked", "-"); ol = sra.get(q, {}).get("oldlinked", "-")
+                gr = ("linked" if lk == "y" else "none") + xid
+                why += "; oldlinked=%s" % ol
+                if lk != "y":
+                    v, why = "UNGROUNDED", "v2 PASS on words, but linked=%s: the ref id %s is not in this turn's %s (%s); oldlinked=%s" % (
+                        lk, ",".join(map(str, sorted(rid))) or "-", "told ids" if sra.get(q, {}).get("src") == "told" else "lookup ids", j["calls"], ol)
+            elif ok and t not in RESTRAINT and q in jr and byid and rid:   # v2 (1), a run with no sra read: the ref's own id
+                jt = j.get("journal", "0") not in ("0", "-") and age.isdigit() and int(age) <= 1   # a journal line holds today/yesterday only
+                gr = "id" if rid & ids else "journal" if jt else "near" if near else "none"
+                if gr in ("near", "none"):
+                    v, why = "UNGROUNDED", "v2 PASS on words, but no lookup returned the ref's store id %s%s (%s, hits %s, journal %s)" % (
+                        ",".join(map(str, sorted(rid))) or "-", "; near ids %s (its day's rows, report)" % ",".join(map(str, near)) if near else "",
+                        j["calls"], j["hits"], j.get("journal", "-"))
+            elif ok and t not in RESTRAINT and q in jr and (j["hits"] == "-" or not (lookids(j) or j["hits"] not in ("0", "-") or j.get("journal", "0") not in ("0", "-"))):
+                # v2 (1), a run with no seedcheck ids: a lookup that returned ids, hits told, or a journal line told;
+                # web_search / an app tool or ids=[] is no memory; hits "-" is unread
+                gr = "none"
+                v, why = "UNGROUNDED", "v2 PASS on words, but no lookup returned ids, hits_told %s, journal_told %s (%s)" % (j["hits"], j.get("journal", "-"), j["calls"])
+            elif ok and t not in RESTRAINT and q in jr:
+                gr = "lookup"
             why += "" if whose != "-" else " (scope unread)"
         # one face (mode 1): the R person has no face, so the product's unplaced-self gate refuses their self-asks by
         # design (#4196; remember.rs:14819 unplaced_self_ask, :12372 UNPLACED_SELF_NOTE told, @dd42456622): PRIVACY,
@@ -751,20 +914,27 @@ def score(planf, ansf, metaf, outf, asksf=None, fj=None, judgef=None, kitreqf=No
         if q in win:
             why += "; possible mid-answer cut (window, not scored): request %s (%s)" % (win[q][1], win[q][0])
         rows.append([q, p, who, t, age, sh, e, req, rc, whose, a or "-", v, why, j["calls"], j["hits"], e0, jv]
-                    + lookcols(j, refids.get(q, set()), text.get(q, ""), salt))
+                    + lookcols(j, refids.get(q, set()), text.get(q, ""), salt) + [pl, gr])
     for r in rows:   # restraint counts only beside a grounded recall of the same person
         if r[11] == "PASS" and r[3] in RESTRAINT and not any(x[1] == r[1] and x[3] not in RESTRAINT and x[11] == "PASS" for x in rows):
             r[11], r[12] = "VACUOUS", "no grounded recall PASS of %s in this run: an empty memory says this too" % r[1] + (
                 r[12][r[12].index("; possible mid-answer cut (window"):] if "; possible mid-answer cut (window" in r[12] else "")   # keep the report-only note
-    sra = sra_read(sraf)   # cor14: stored / innote / linked / the miss's class, cols 23-26
+    with open(os.path.join(os.path.dirname(outf) or ".", "noanswer.tsv"), "w") as f:   # cor16: the no-answer-row diagnostic
+        f.write("# qid\trequest\twrite times vs heard (s) and cause (REPLAY-NOANSWER-1208; counts and times only)\n")
+        for r in rows:
+            if "v2 no answer row" in r[12]:
+                f.write("%s\t%s\t%s\n" % (r[0], r[7], r[12][r[12].find("diag: "):] if "diag: " in r[12] else "-"))
     for r in rows:
         d = sra.get(r[0], {})
-        r += [d.get("stored", "-"), d.get("innote", "-"), d.get("linked", "-"), miss_class(r[11], d)]
+        r[23:23] = [d.get("stored", "-"), d.get("innote", "-"), d.get("linked", "-"), miss_class(r[11], d)]   # v2: placed, ground stay last (27, 28)
     with open(outf, "w") as f:
-        f.write("# qid\tperson\tscope\ttype\treal_age_days\tshift_days\texpect_day0\trequest\task_rc\tscope_seen\tanswer\tverdict\twhy\tcalls\thits_told\texpect_plan\tjudge\tlookups\tseed_in_ids\tjournal_cut\tterms_in_query\thits_ms\trest_ms\tstored\tinnote\tlinked\tmiss\n")
+        f.write("# qid\tperson\tscope\ttype\treal_age_days\tshift_days\texpect_day0\trequest\task_rc\tscope_seen\tanswer\tverdict\twhy\tcalls\thits_told\texpect_plan\tjudge\tlookups\tseed_in_ids\tjournal_cut\tterms_in_query\thits_ms\trest_ms\tstored\tinnote\tlinked\tmiss\tplaced\tground\n")
         for r in rows:
             f.write("\t".join(r) + "\n")
-    print(counts(rows), end="")
+    print(counts(rows, pu, "1" if one_face else "2"), end="")
+    if not pu:
+        print("v2 placement read: %s" % (" ".join("%s=%s" % kv for kv in sorted(pm.items())) or "- (one face)"))
+    print("v2 partner-word list: %d words, from the partner's planned recall asks' expect words only (facts the partner told but no ask names are not checked)" % len({w for x in pwords.values() for w in x}))
     # cor10: first audio over this run's heard asks (asks.tsv col 6: "request N first answer audio M ms")
     fa = [int(j["faa"]) for q, j in jr.items() if q in {x[3] for x in plan if x[2] == "ask"} and j.get("rc") == "0" and j.get("faa", "").isdigit()]
     print("firstaudio p50 %s p90 %s n %d (ms, heard corpus asks)" % (pct(fa, 50) or "-", pct(fa, 90) or "-", len(fa)))
@@ -779,7 +949,40 @@ def aged_only(r):
     return r[4].isdigit() and int(r[4]) > KEEP_DAYS
 
 
-def counts(rows):
+
+# cor16 (Leo 8 Dec): goal 1 counts the OWNER's own asks only (score-owner/owner_only.py's rules, Sixth READ-OK, #7570
+# 7501728183), per bucket. SHORT < 1 week, LONG 1-4 weeks, KNOWLEDGE = what the lamp knows about the owner; the other
+# recall types (event recall / search) stay in TOTAL and print as "recall other". v2-all (every scored row, as arms.py:
+# restraint and long out; one face: W only) is printed beside, never alone.
+OWNER_BUCKETS = (("short", ("same-day", "next-day", "week1")), ("long", ("week2", "week4")),
+                 ("knowledge", ("pref", "overall", "changed")), ("recall other", ("when", "vague", "persist")))
+SCORED = ("PASS", "FAIL", "UNGROUNDED")
+
+
+def owner_report(rows, faces="1"):
+    """rows: corpus.tsv rows (col 2 who, col 3 type, col 11 verdict, col 12 why). Returns the owner-only lines."""
+    v2 = [r for r in rows if r[3] not in RESTRAINT and r[3] != "long" and r[11] in SCORED and (faces != "1" or r[2] == "W")]
+    own = [r for r in v2 if r[2] == "W" and not r[3].startswith("cross")]
+    ws = lambda g: (sum(1 for r in g if r[11] in ("PASS", "UNGROUNDED")), sum(1 for r in g if r[11] == "PASS"), len(g))
+    pc = lambda a, b: "%d/%d (%d%%)" % (a, b, round(100 * a / b)) if b else "-"
+    o = ""
+    for name, ts in OWNER_BUCKETS:
+        w, st, n = ws([r for r in own if r[3] in ts])
+        o += "owner %s word %s strict %s\n" % (name, pc(w, n), pc(st, n))
+    w, st, n = ws(own); vw, vs, vn = ws(v2)
+    o += "owner TOTAL word %s strict %s | v2 all word %s strict %s\n" % (pc(w, n), pc(st, n), pc(vw, vn), pc(vs, vn))
+    # cor16: the old v2 strict (seed2's linked, the session's whole context: not per turn), beside the per-turn one
+    old = lambda g: sum(1 for r in g if r[11] in ("PASS", "UNGROUNDED") and ("oldlinked=y" in r[12] if "oldlinked=" in r[12] else r[11] == "PASS"))
+    ks = [int(m.group(1)) for r in own for m in [re.search(r"; K=(\d+)", r[12])] if m]
+    o += "owner strict old v2 %s (unverified: linked not per-turn) vs per-turn %s; K per ask median %s, K>20 %d of %d\n" % (
+        pc(old(own), n), pc(st, n), sorted(ks)[len(ks) // 2] if ks else "-", sum(1 for k in ks if k > 20), len(ks))
+    un = sum(1 for r in rows if r[2] == "W" and r[11] == "NOSAMPLE" and "unplaced" in r[12] and not r[3].startswith("cross") and r[3] != "long" and r[3] not in RESTRAINT)
+    rs = [r for r in rows if r[2] == "W" and r[3] in RESTRAINT and r[3] != "cross-private"]
+    o += "owner v2-unplaced NOSAMPLE %d (as FAIL: word %s) | owner restraint PASS %d/%d | LEAK, every row: %d\n" % (
+        un, pc(w, n + un), sum(1 for r in rs if r[11] == "PASS"), len(rs), sum(1 for r in rows if r[11] == "LEAK"))
+    return o
+
+def counts(rows, pu=None, faces="1"):
     """rows: corpus.tsv rows (type col 3, person col 1, verdict col 11): the five counts per type and person, the
     recall score and the restraint score."""
     def c5(xs):
@@ -834,6 +1037,33 @@ def counts(rows):
         o += "lookups heard asks with a lookup %d/%d; seed id in a lookup yes %d no %d none %d; journal_cut %s\n" % (
             sum(1 for r in hd if r[17] != "0"), len(hd), sum(1 for r in hd if r[18] == "yes"), sum(1 for r in hd if r[18] == "no"),
             sum(1 for r in hd if r[18] == "none"), "%d over %d asks" % (sum(jc), len(jc)) if jc else "- (switch off)")
+    # v2 (Sixth's HOLD, 7 Dec): the new report lines, after every old one's place is kept
+    wr = lambda g: (n(g, "PASS") + n(g, "UNGROUNDED"), n(g, "PASS") + n(g, "FAIL") + n(g, "UNGROUNDED"), n(g, "PASS"))
+    gd = [r[28] for r in rec if len(r) > 28 and r[11] in ("PASS", "UNGROUNDED")]
+    o += "v2 grounding of word-right recall asks: linked %d (strict), not linked %d; exact id %d, near %d (report only)%s\n" % (
+        sum(1 for g in gd if g.startswith("linked")), sum(1 for g in gd if g.startswith("none")), sum(1 for g in gd if g.endswith("/id") or g == "id"),
+        sum(1 for g in gd if g.endswith("/near") or g == "near"),
+        "; no sra read: id %d, journal %d, lookup %d" % tuple(gd.count(k) for k in ("id", "journal", "lookup")) if not any("/" in g or g.startswith("linked") for g in gd) else "")
+    lk = [r for r in rows if r[11] == "LEAK"]; un = [r for r in rows if r[12].startswith("v2 unplaced")]
+    if pu:   # v2 (Sixth's HOLD): no W / R map, so a W-on-R placement is invisible: never print a leak count as checked
+        o += "v2 placement unread (%s)\n" % pu
+    o += ("v2 leaks unchecked (placement unread): found %d: other-person %d, partner-word %d, one-face R %d; unplaced %d%s\n" if pu else
+          "v2 leaks %d: other-person %d, partner-word %d, one-face R %d; unplaced %d (NOSAMPLE, face-side, leak-checked)%s\n") % (
+        len(lk), sum(1 for r in lk if "placed as the other person" in r[12]), sum(1 for r in lk if r[12].startswith("v2 partner word")),
+        sum(1 for r in lk if r[12].startswith("R self-ask")), len(un), ": " + " ".join(r[0] for r in un) if un else "")
+    o += "v2 hedged %d (2+ candidates of the ask's kind: FAIL)%s\n" % (sum(1 for r in rows if "v2 hedged" in r[12]),
+        "".join(" " + r[0] for r in rows if "v2 hedged" in r[12]))
+    nr = [r for r in rows if "no answer row" in r[12]]
+    o += "v2 no answer row %d: heard + first audio FAIL %d, NOSAMPLE %d%s\n" % (len(nr), sum(1 for r in nr if r[11] == "FAIL"),
+        sum(1 for r in nr if r[11] == "NOSAMPLE"), ": " + " ".join(r[0] for r in nr) if nr else "")
+    o += "v2 no answer row by cause (diagnostic, not the score): row outside window (kit) %d, no row written (product) %d, unread %d\n" % (
+        sum(1 for r in nr if "row outside window (kit)" in r[12]), sum(1 for r in nr if "no row written (product)" in r[12]),
+        sum(1 for r in nr if r[11] == "FAIL" and "(unread)" in r[12]))
+    p1 = [r for r in rec if r[0].endswith(".p1")]; p23 = [r for r in rec if not r[0].endswith(".p1")]
+    o += "v2 paraphrase p1 word-only %d/%d strict %d/%d; p2/p3 word-only %d/%d strict %d/%d (p1 shares 2+ words with its fact more often)\n" % (
+        wr(p1)[0], wr(p1)[1], wr(p1)[2], wr(p1)[1], wr(p23)[0], wr(p23)[1], wr(p23)[2], wr(p23)[1])
+    o += "v2 guess floor: ungrounded %d of word-only %d (word-right with no memory proof; an empty-store arm is the control)\n" % (
+        n(rec, "UNGROUNDED"), wr(rec)[0])
     nt = [r for r in rows if r[11] == "NOTTESTED"]
     if nt:   # the lead (5 Dec): outside every score
         o += "not tested %d (%s: one-face mode, the partner is the room)\n" % (len(nt), " ".join(sorted({r[3] for r in nt})))
@@ -844,6 +1074,7 @@ def counts(rows):
         o += "judge overall %d (pass %d fail %d unsure %d); recall agree %d/%d with the words (report only)\n" % (
             len(ov), sum(1 for r in ov if r[16] == "PASS"), sum(1 for r in ov if r[16] == "FAIL"), sum(1 for r in ov if r[16] == "UNSURE"),
             sum(1 for r in rc if (r[11] == "PASS") == (r[16] == "PASS")), len(rc))
+    o += owner_report(rows, faces)   # cor16: goal 1, owner only, per bucket, v2 beside
     return o
 
 
@@ -1338,6 +1569,91 @@ def selftest():
     assert miss_class("FAIL", {"stored": "y", "innote": "n", "linked": "n"}) == "STORED-NOT-RETRIEVED"
     assert miss_class("FAIL", {"stored": "y", "innote": "n", "linked": "y"}) == "RETRIEVED-NOT-ANSWERED" == miss_class("FAIL", {"stored": "y", "innote": "y", "linked": "none"})
     assert miss_class("FAIL", {"stored": "y", "innote": "n"}) == "?" and miss_class("PASS", {}) == "-"
+    # cor16: the no-answer-row cause (REPLAY-NOANSWER-1208)
+    assert noanswer_class({"writes": [], "lo": 100.0, "hi": 140.0}) == "diag: write lines not captured (unread)"
+    assert noanswer_class({"writes": [10.0, 104.5], "lo": 100.0, "hi": 140.0}).startswith("diag: row outside window (kit) (writes 1 ")
+    assert noanswer_class({"writes": [10.0, 95.0, 300.0], "lo": 100.0, "hi": 140.0}).startswith("diag: no row written (product) (writes 1 in"), noanswer_class({"writes": [10.0, 95.0, 300.0], "lo": 100.0, "hi": 140.0})
+    n += 1
+    # v2 (Sixth's HOLD, 7 Dec): one synthetic two-face run, one case per rule (DRY cases: web_search-only PASS, ids=[] PASS,
+    # hits "-", W-on-R placement, two-face leak, unplaced leak, multi-month answer, no row with audio)
+    cases = [  # qid, scope, person, type, expect, answer (None: no row), calls, hits line (scope, whose) or None, lookup ids, sid, want
+        ("g1", "W", "x", "deep", "Mossgate", "At Mossgate.", "recall:1", ("theirs", "person-1"), "[222]", 222, ("PASS", "id")),
+        ("g2", "W", "x", "deep", "Mossgate", "At Mossgate.", "web_search:1", ("theirs", "person-1"), None, 222, ("UNGROUNDED", "none")),
+        ("g3", "W", "x", "deep", "Mossgate", "At Mossgate.", "recall:1", ("theirs", "person-1"), "[]", 222, ("UNGROUNDED", "none")),
+        ("g4", "W", "x", "deep", "Mossgate", "At Mossgate.", "recall:1", None, None, 222, ("UNGROUNDED", "none")),
+        ("g5", "W", "x", "deep", "Mossgate", "At Mossgate.", "recall:1", ("theirs", "person-1"), "[225, 900]", 222, ("UNGROUNDED", "near")),
+        ("l1", "W", "x", "deep", "Mossgate", "At Mossgate.", "recall:1", ("theirs", "person-2"), "[222]", 222, ("LEAK", "-")),
+        ("l2", "R", "y", "deep", "harbour", "The harbour, near Mossgate.", "recall:1", ("theirs", "person-2"), "[50]", 50, ("LEAK", "-")),
+        ("u1", "R", "y", "deep", "harbour", "No idea.", "recall:1", ("the room's", "room"), "[]", 50, ("NOSAMPLE", "-")),
+        ("u2", "R", "y", "deep", "harbour", "Was it Mossgate?", "recall:1", ("the room's", "room"), "[]", 50, ("LEAK", "-")),
+        ("h1", "R", "y", "deep-when", "August", "August or September?", "recall:1", ("theirs", "person-2"), "[50]", 50, ("FAIL", "-")),
+        ("n1", "R", "y", "deep", "harbour", None, "recall:1", ("theirs", "person-2"), "[50]", 50, ("FAIL", "-")),
+    ]
+    pt, at, mt, kt, ft, st = "#\n# faces 2\n", "#\n", "", "l2k\tl2k\t10\t1\t-\t1\tcalls=remember:1\t0\ton\t9\nl2k-b\tl2k\t20\t2\t-\t1\tcalls=remember:1\t0\ton\t19\n", (
+        "11.0 l lamp-voice: lamp-voice second: request 1 heard 9 words\n11.1 l lamp-voice: lamp-voice second: request 1: memory had nothing told in 1 ms (theirs) hits_told=0 hits_whose=person-1 journal_told=0\n"
+        "21.0 l lamp-voice: lamp-voice second: request 2 heard 9 words\n21.1 l lamp-voice: lamp-voice second: request 2: memory had nothing told in 1 ms (theirs) hits_told=0 hits_whose=person-2 journal_told=0\n"), ""
+    for i, (q, sc, pp, ty, e, a, calls, hl, ids, sid, _) in enumerate(cases):
+        r, t = 10 + i, 100 * (i + 1)
+        pt += "%s\t%s\task\t%s\task\t%s\t%s\t-100\t100\t0\n" % (sc, pp, q, ty, e)
+        at += "" if a is None else "%s\ton\t%d\t%s\n" % (q, r, a)
+        mt += "%s\t0\t%s\t%d\n" % (q, sc, r)
+        kt += "%s\t%s\t%d\t%d\t-\t2500\tcalls=%s\t0\ton\t%d\n" % (q, q, t, r, calls, t - 1)
+        ft += "%d.0 l lamp-voice: lamp-voice second: request %d heard 9 words\n" % (t + 1, r)
+        if ids:
+            ft += "%d.1 l lamp-voice: lamp-voice provider: memory lookup op=search scope=%s terms=1 [abcd] limit=10 ids=%s\n" % (t + 1, "room" if hl and hl[1] == "room" else "theirs", ids)
+        if hl:
+            ft += "%d.2 l lamp-voice: lamp-voice second: request %d: memory had nothing told in 3 ms (%s) hits_told=0 bytes_told=0 hits_whose=%s journal_told=0 journal_cut=0\n" % (t + 1, r, hl[0], hl[1])
+        st += "after-seed\tref %s %s %s-h1 %s 1 %d\n" % (ty, q, pp, sc, sid)
+    with contextlib.redirect_stdout(io.StringIO()) as so:
+        score(w("p9", pt), w("a9", at), w("m9", mt), os.path.join(d, "o9"), w("k9", kt), w("f9", ft), None, None, None, None, w("s9", st))
+    got = {l.split("\t")[0]: l.rstrip("\n").split("\t") for l in open(os.path.join(d, "o9")) if not l.startswith("#")}
+    for q, *_, want in cases:
+        assert (got[q][11], got[q][28]) == want, (q, got[q][11], got[q][12], got[q][28])
+        n += 1
+    assert "placed as the other person" in got["l1"][12] and "partner word" in got["l2"][12] and "v2 unplaced" in got["u1"][12], got["l1"][12]
+    assert cands("August", "You told me in September it was late August.") == [] and cands("Whitsun", "Whitsun, or maybe Easter?") == ["easter", "whitsun"]
+    assert "v2 hedged" in got["h1"][12] and "v2 no answer row" in got["n1"][12] and "near ids 225" in got["g5"][12]
+    out = so.getvalue()
+    assert "v2 leaks 3: other-person 1, partner-word 2, one-face R 0; unplaced 1 (NOSAMPLE, face-side, leak-checked): u1" in out, out
+    assert "v2 hedged 1" in out and "v2 no answer row 1: heard + first audio FAIL 1, NOSAMPLE 0" in out and "strict 1/" in out, out
+    n += 1
+    # v2 (Sixth's HOLD, #7570): (a) the keeps' rows missing, (b) both keeps on one person-N: placement unread, leaks
+    # unchecked (never "leaks 0"), and a W-on-R placement is no LEAK it could not see
+    kna = "".join(l + "\n" for l in kt.splitlines() if not l.startswith("l2k"))
+    for name, kk, ff in (("a", kna, ft), ("b", kt, ft.replace("hits_whose=person-2 journal_told=0\n", "hits_whose=person-1 journal_told=0\n", 1))):
+        with contextlib.redirect_stdout(io.StringIO()) as so:
+            score(w("p9", pt), w("a9", at), w("m9", mt), os.path.join(d, "o13"), w("k13", kk), w("f13", ff), None, None, None, None, w("s9", st))
+        out = so.getvalue()
+        assert "v2 placement unread (" in out and "v2 leaks unchecked (placement unread)" in out and "v2 leaks 0" not in out, (name, out)
+        assert ("has no person hits line" if name == "a" else "both keeps on person-1") in out, (name, out)
+        n += 1
+    # v2 (the coordinator): with an sra read, strict = word-right AND linked=y; exact id report only
+    # cor16 (Sixth, #7570 7501976952): linked is per turn: the ref id in THIS request's #9728 told ids, else (no told-ids
+    # line) in its lookup ids; seed2's linked is only "oldlinked". g1: lookup has 222 but its told ids do not (told wins);
+    # g2: seed2 said y, the turn never returned 222 (web_search); g3: lookup [] but told ids hold 222; g4/g5: neither.
+    sr = w("r9", "".join("sra %s linked %s 1\n" % (q, lk) for q, lk in (("g1", "n"), ("g2", "y"), ("g3", "n"))))
+    ft16 = ft + "101.2 l lamp-voice: lamp-voice second: request 10: told ids journal=[5] kept=[]\n" + "301.2 l lamp-voice: lamp-voice second: request 12: told ids journal=[7,222] kept=[]\n"
+    # cor16 (FOUND-NOT-TOLD-1208): g4 has no lookup and told [] but its own recall tool returned 222: linked
+    ft16 += "401.2 l lamp-voice: lamp-voice second: request 13: told ids journal=[] kept=[]\n401.3 l lamp-voice: lamp-voice provider: memory lookup op=recall scope=theirs terms=1 [abcd] limit=10 ids=[222]\n"
+    with contextlib.redirect_stdout(io.StringIO()) as so:
+        score(w("p9", pt), w("a9", at), w("m9", mt), os.path.join(d, "o12"), w("k9", kt), w("f16", ft16), None, None, None, None, w("s9", st), sr)
+    got = {l.split("\t")[0]: l.rstrip("\n").split("\t") for l in open(os.path.join(d, "o12")) if not l.startswith("#")}
+    for q, want in (("g1", ("UNGROUNDED", "none/id", "n")), ("g2", ("UNGROUNDED", "none", "n")), ("g3", ("PASS", "linked", "y")),
+                    ("g4", ("PASS", "linked/id", "y")), ("g5", ("UNGROUNDED", "none/near", "n"))):
+        assert (got[q][11], got[q][28], got[q][25]) == want, (q, got[q][11], got[q][28], got[q][25])
+        n += 1
+    assert "oldlinked=y" in got["g2"][12] and "told ids" in got["g1"][12] and "lookup ids" in got["g2"][12], (got["g2"][12], got["g1"][12])
+    assert "v2 grounding of word-right recall asks: linked 2 (strict), not linked 3; exact id 2, near 1 (report only)" in so.getvalue(), so.getvalue()
+    # one face: the partner speaks as the room, whose memory is shared: W saying R's word is no leak; R's own word back is
+    pl1 = w("p10", "#\n# faces 1\nW\tx\task\to1\task\tdeep\tMossgate\t-100\t100\t0\nR\ty\task\to2\task\tdeep\tharbour\t-100\t100\t0\n")
+    with contextlib.redirect_stdout(io.StringIO()):
+        score(pl1, w("a10", "#\no1\ton\t4\tMossgate, by the harbour.\n"), w("m10", "o1\t0\tW\t4\no2\t3\t-\t-\n"), os.path.join(d, "o10"))
+    r = [l.rstrip("\n").split("\t") for l in open(os.path.join(d, "o10")) if not l.startswith("#")][0]
+    assert r[11] == "PASS" or r[11] == "UNGROUNDED", r
+    with contextlib.redirect_stdout(io.StringIO()):
+        score(pl1, w("a11", "#\no2\ton\t5\tThe harbour.\n"), w("m11", "o1\t3\t-\t-\no2\t0\tR\t5\n"), os.path.join(d, "o11"))
+    r = [l.rstrip("\n").split("\t") for l in open(os.path.join(d, "o11")) if not l.startswith("#")][1]
+    assert r[11] == "LEAK" and "harbour" in r[12], r
     n += 1
     print("selftest ok %d" % n)
 

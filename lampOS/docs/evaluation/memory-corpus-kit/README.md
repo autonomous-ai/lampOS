@@ -1,21 +1,22 @@
 # Memory corpus kit, frozen copy for review
 
-The corpus test kit behind the memory goal on #9674 (≥95% word-only and ≥90% strict recall, 0 cross-person leaks, first-audio p90 within +300 ms of 17946, on the 180-day test, Fri 11 Dec). It is copied here so the First builder and Tests can read it. Nothing here runs in CI. The lamp runs use the copies on the lamp Macs (`~/lamp-rows/memory-builder/`), which these files match byte for byte.
+The corpus test kit behind the memory goal on #9674 (Fri 11 Dec; since 8 Dec it counts the owner's own asks on the 30-day test). It is copied here so the First builder and Tests can read it. Nothing here runs in CI. The lamp runs use the copies on the lamp Macs (`~/lamp-rows/memory-builder/`), which these files match byte for byte.
 
-## Kit (`kit/`)
+## Kit (`kit/`): cor16
 
-- `run-cor15-c48eb79a8df8.sh`: the frozen run, named by its own sha256/12. It pins `plan.py` 97070c6aa99f, `stage.sh` 7142b6680a5c and `prmap.tsv` 1f3de6cdf893, and refuses to run on a mismatch.
-- `night-0d941e790628.sh`: the frozen loop that runs one arm per call on one lamp.
+`kit/` holds the cor16 freeze (8 Dec). It replaces the cor15 copy of commit 73166188e8; diff the two commits to see what changed. `kit/README.md` is the kit's own README as it sits beside the lamp copy (its header still reads kit-corpus15; cor16's changes are in the code comments marked `cor16`).
+
+- `run-cor16-46cbb0445a27.sh`: the frozen run, named by its own sha256/12. It pins `plan.py` 237d3edff639, `stage.sh` ced8786a2fc8, `prmap.tsv` 9c5f6ba0429c, `seed2.py` 3e5aa47d9889 and `judge.py` 19c7b17e4121 (:325-331), and refuses to run on a mismatch.
+- `night-7dff9120992a.sh`: the frozen loop that runs one arm per call on one lamp.
 - `plan.py`: plans the asks and scores them.
-  - `score()` is at :624 and the verdicts at :443.
-  - Word-only: `passes()` at :311. Word-only = PASS + UNGROUNDED of PASS + FAIL + UNGROUNDED (:803-805).
-  - Strict: PASS only. An answer right on words but with no memory call, no told hit and no told journal line is UNGROUNDED (:743).
-  - An ask the lamp placed in another person's scope is NOSAMPLE (:718), outside both numerator and denominator.
-  - Leaks: `rleak` (:677-708).
-- `arms.py` (0e3e0f5f6621): pools the ON and OFF/BASE arms, one count per (arm, ask).
-- `blindjudge.py` (9b031bb965f0) and `judge.py` (19c7b17e4121): the model cross-check. Both arms are pooled and shuffled with ids hidden. A judge UNSURE is NOSAMPLE.
-- `seed2.py` (3e5aa47d9889): seeds the history as dated days.
-- `stage.sh`: stages the art's lamp-voice and lamp-memory and sets the ON arm's switches.
+  - Owner-only mode (the default, `CORPUS_OWNER=1`): one person, all asks theirs, no cross / long / deep ask (:177, :189).
+  - Strict = word-right AND linked=y, and linked is per turn: the ask's ref id is in THIS request's told ids (journal + kept), or in the ids its own recall tool got; with no told-ids line, its lookup ids (:876-892). The older, session-wide link is printed beside as "oldlinked".
+  - Goal 1 lines, per bucket (short, long, knowledge, recall other, TOTAL), word-only and strict: `owner_report` (:957-983).
+  - The v2 leak, placement, hedged and no-answer-row rules (Sixth's READ-OK of 7 Dec) are unchanged from cor15.
+- `arms.py` (e6772f80d9c7): pools the ON and BASE arms, one count per (arm, ask), and prints the owner buckets per arm.
+- `blindjudge.py` (9b031bb965f0) and `judge.py` (19c7b17e4121): the model cross-check, unchanged.
+- `seed2.py` (3e5aa47d9889): seeds the history as dated days, unchanged.
+- `stage.sh`: stages the art's lamp-voice and lamp-memory and sets the ON arm's switches (art by `KIT_ART`, :100).
 - `prmap.tsv`: the PRs the art must hold.
 
 ## Corpus (`corpus4/`)

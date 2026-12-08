@@ -101,14 +101,24 @@ FINN=; [[ -n $SPK ]] && FINN=1   # a lamp with its own Mac beside it plays and s
 if [[ -n $DRY ]]; then : "${SEQ:=17342}" "${EXPECT_COMMIT:=f9221642aee6cbe7f11a1ebded3826b7188deff7}" "${NO_PERSON:=yes}"
   : "${HARD_END:=$(date -r $(( $(date +%s) + 8400 )) +%H:%M)}"; fi
 SEQ=${SEQ:?set SEQ (installed build)} EXPECT_COMMIT=${EXPECT_COMMIT:?set EXPECT_COMMIT (installed commit, full sha)}
-REPO=${REPO:-$HOME/harnesses/worktrees/autonomous/memory-builder-9398}
+# cor16 (the Lead 8 Dec 09:0x: a kit never depends on a worktree; memory-builder-9398 was removed ~08:3x): a --mirror clone,
+# read only (git show / grep / merge-base). A ref missing later: git -C ~/lamp-rows/memory-builder/lampos-ref.git fetch
+REPO=${REPO:-$HOME/lamp-rows/memory-builder/lampos-ref.git}
 NAME=rowbatch HOLDER=memory-builder KIT=kit-batch MIN=120 ONLY=${ONLY:-} PACE_DAYS=2 MACVOL=${MACVOL:-70} NOTICE_ISSUE=${NOTICE_ISSUE:-6831}
 WHAT="memory batch (#9392 #9397 #9401 + #9376/#9380-83/#9407): S/L/D smoke, Walter screen face, a real night pass"
-OUT=${OUT:-$HERE/out-$NAME-$(date +%H%M%S)}; mkdir -p "$OUT"; ARM=off; RES="" V0="" ARMED="" SHAFAIL="" FPID=""
+# cor15m (8 Dec 02:1x): three lamps started in the same second shared out-rowbatch-005038 and mixed their files; the
+# default OUT now ends in 4 digits of the lamp (still out-rowbatch-<digits> for arms.py) and is never reused
+if [[ -n ${OUT:-} ]]; then mkdir -p "$OUT"; else OUT=$HERE/out-$NAME-$(date +%H%M%S)$(printf %04d $(( 16#$(tr -cd '0-9a-f' <<<"${LAMP#lamp-}0") % 10000 )))
+  mkdir "$OUT" 2>/dev/null || { echo "STOP: $OUT already exists (another run's): never shared"; exit 1; }; fi; ARM=off; RES="" V0="" ARMED="" SHAFAIL="" FPID=""
 log() { echo "$(date +%H:%M:%S) $*" >>"$OUT/log.txt"; echo "$*" >&2; }
 WOULD=0
 hardstop() { if [[ -n $PFO ]]; then echo "WOULD-STOP: $*"; WOULD=$((WOULD + 1)); return 1; fi
-  RES="STOPPED: $*"; log "STOP $*"; exit 1; }
+  RES="STOPPED: $*"; log "STOP $*"
+  # cor14 Nova 7 Dec (the lead): a CORPUS STOP after asks were played saved 0 answers (answers ran only in score), so none
+  # could be graded: read this arm's answers from the staged store now, before the put-back (answers() runs once per arm)
+  if [[ $ONLY == CORPUS ]] && awk -F'\t' -v a="$ARM" '$9 == a {f=1} END {exit !f}' "$OUT/asks.tsv" 2>/dev/null; then
+    log "STOP: saving $ARM's answers before the put-back"; answers "$ARM" "$(lnow)" "$([[ $ARM == on ]] && echo "${T1:-0}" || echo 0)" || log "STOP: the answer read failed"; fi
+  exit 1; }
 nap() { if [[ -n $DRY ]]; then SECONDS=$((SECONDS + ${1%%.*})); [[ $(type -t dry_tick) == function ]] && dry_tick; else sleep "$1"; fi; }
 
 # ---- pinned pieces (sha256, first 12; KIT-PRIMER 2-3 and the coordinator's list) ----
@@ -193,7 +203,12 @@ elif [[ $ONLY == HISTORY ]]; then MIN=${HISTORY_MIN:-35} REAL_OLD_NIGHTS=0
 # 44 asks: each LONG person's 20 deep asks + 2 recent controls (plan.py DEEPT first).
 elif [[ $ONLY == CORPUS ]]; then MIN=${CORPUS_MIN:-240} CORPUS_SEED_MIN=${CORPUS_SEED_MIN:-150} REAL_OLD_NIGHTS=0 CORPUS_PEOPLE=${CORPUS_PEOPLE:-beatrix oswin} CORPUS_RUN=${CORPUS_RUN:-0} CORPUS_N=${CORPUS_N:-44}
   WHAT="memory corpus leg (measurement): $CORPUS_PEOPLE, past days seeded, day 0 played, $CORPUS_N asks scored"
-  [[ $CORPUS_RUN =~ ^[0-9]+$ && $CORPUS_N =~ ^[1-9][0-9]*$ && $CORPUS_SEED_MIN =~ ^[1-9][0-9]*$ ]] && (( $(wc -w <<<"$CORPUS_PEOPLE") == 2 )) || { echo "STOP: CORPUS_PEOPLE (2 names), CORPUS_RUN, CORPUS_N, CORPUS_SEED_MIN"; exit 1; }
+  # cor16 (Leo 8 Dec: the product is one owner's private room; goal 1 counts the owner's asks only): CORPUS_OWNER=1 (this
+  # kit's default) = ONE person, the owner W (Walter's face, staged owner at E0), who gets all CORPUS_N asks (plan.py B "-"):
+  # no R person, no cross / long / deep ask; CORPUS_FACES must be 1. CORPUS_OWNER=0 keeps cor15b's two-person run.
+  CORPUS_OWNER=${CORPUS_OWNER:-1}; [[ $CORPUS_OWNER == 0 || $CORPUS_OWNER == 1 ]] || { echo "STOP: CORPUS_OWNER is 0 or 1, not $CORPUS_OWNER"; exit 1; }
+  [[ $CORPUS_OWNER == 1 && ${CORPUS_FACES:-1} != 1 ]] && { echo "STOP: CORPUS_OWNER=1 (owner only) runs one face: CORPUS_FACES must be 1, not $CORPUS_FACES"; exit 1; }
+  [[ $CORPUS_RUN =~ ^[0-9]+$ && $CORPUS_N =~ ^[1-9][0-9]*$ && $CORPUS_SEED_MIN =~ ^[1-9][0-9]*$ ]] && (( $(wc -w <<<"$CORPUS_PEOPLE") == 2 - CORPUS_OWNER )) || { echo "STOP: CORPUS_PEOPLE ($((2 - CORPUS_OWNER)) name(s) with CORPUS_OWNER=$CORPUS_OWNER), CORPUS_RUN, CORPUS_N, CORPUS_SEED_MIN"; exit 1; }
   # cor3: CORPUS_FACES=1 (default): person A with Walter's face (W), person B in the room's scope (R): a cross ask about B
   # reads the room's rows, so cross asks are NOT TESTED. CORPUS_FACES=2 (the lead, 5 Dec 11:2x): B is enrolled too, with
   # the second made-up face faces/B-dim45.mp4 (056ab0d1317e: StyleGAN2, nobody's photo, faces/mk-faces-b.sh; its FACES.md
@@ -244,7 +259,11 @@ w,r=sys.argv[1:3]; print(" ".join("%s~%s" % (x,y) for x,y in ((w,"Walter"),(w,"M
   grep -qxE '[0-9a-f]{16}' "$SALTF" 2>/dev/null && [[ $(wc -l <"$SALTF" | tr -d ' ') == 1 && $(stat -f %Lp "$SALTF") == 600 ]] || { echo "STOP: the lookup salt is missing or not 16 hex in a 0600 $SALTF (openssl rand -hex 8): nothing sent to the lamp"; exit 1; }
   # cor3: CORPUS_DATE=YYYY-MM-DD (DRY only) is plan.py's run date (day 0); else today. The seed checks the lamp's date.
   [[ -z ${CORPUS_DATE:-} || -n $DRY ]] || { echo "STOP: CORPUS_DATE is for DRY only (a real run's day 0 is the lamp's today)"; exit 1; }
-  mkdir -p "$OUT/corpus"; CORPUS_SWITCHES=$CORPUS_SWITCHES CORPUS_FACES=$CORPUS_FACES python3 -I "$HERE/plan.py" $CORPUS_PEOPLE "$CORPUS_RUN" "$CORPUS_N" "$OUT/corpus" >"$OUT/corpus/plan.txt" 2>&1 || { echo "STOP: plan.py: $(cat "$OUT/corpus/plan.txt")"; exit 1; }
+  mkdir -p "$OUT/corpus"; CORPUS_SWITCHES=$CORPUS_SWITCHES CORPUS_FACES=$CORPUS_FACES python3 -I "$HERE/plan.py" $CORPUS_PEOPLE $([[ $CORPUS_OWNER == 1 ]] && echo -) "$CORPUS_RUN" "$CORPUS_N" "$OUT/corpus" >"$OUT/corpus/plan.txt" 2>&1 || { echo "STOP: plan.py: $(cat "$OUT/corpus/plan.txt")"; exit 1; }
+  # cor16: an owner plan holds the owner's rows only: no R row, no cross / long / deep ask (DRY_CASE=ownerplanbad adds one)
+  [[ -n $DRY && ${DRY_CASE:-} == ownerplanbad ]] && printf 'R\tx\task\tx-a01.p1\task\tcross\tx\t0\t1\t0\n' >>"$OUT/corpus/plan.tsv"
+  [[ $CORPUS_OWNER == 1 ]] && { b=$(awk -F'\t' '!/^#/ && ($1 != "W" || $6 ~ /^(cross|long|deep)/)' "$OUT/corpus/plan.tsv" | wc -l | tr -d ' ')
+    (( b == 0 )) || { echo "STOP: CORPUS_OWNER=1: the plan has $b row(s) not the owner's own (an R row or a cross/long/deep ask)"; exit 1; }; }
   grep -E '^(plan|run_date|missing types|when) ' "$OUT/corpus/plan.txt" >&2   # cor3: the plan, the types this run lacks (Q5), each when's weekday
   QF=$OUT/corpus/asks.qf
 elif [[ -n $ONLY ]]; then echo "STOP: ONLY=$ONLY is not a mode (ONLY=S5, S5P, RICH, DATES, OBS2, REFKEEP, YESAGAIN, HISTORY or CORPUS)"; exit 1; fi
@@ -307,7 +326,7 @@ pmidx() { local d=$1 rx=$2 x=$HERE/$1/clips/index.tsv; [[ -f $x ]] || { echo "ST
 for p in "$KL:43303d78e99b" "$LOCK:a55b878c0665" "$JUDGE:6cdb2dc3713f" "$V2B/play-at.sh:ac6544af07c3" \
   "$V2B/show-at.sh:a93a1e406016" "$V2B/show-view.js:0cbcc23da449" "$SCLR:a893a5764eb7" \
   "$HOME/lamp-rows/fifth/tts.sh:f6935f559bd6" "$WA:$WA_SHA" "$GB:$GB_SHA" $( [[ $ONLY == REFKEEP ]] && echo "$WG:$WG_SHA" ) $( [[ ${CORPUS_FACES:-1} == 2 ]] && echo "$BF:$BF_SHA" ) \
-  "$HERE/stage.sh:7142b6680a5c" "$SEEDF:3e5aa47d9889" "$QF:-" "$HERE/prmap.tsv:1f3de6cdf893" "$IDX:-" $( [[ $ONLY == CORPUS ]] && echo "$HERE/plan.py:97070c6aa99f" "$CORPUSD/lines.tsv:3ea65d1ab6ae" "$CORPUSD/clips/index.tsv:feeefe9ae67d" "$CORPUSD/people.tsv:9aa3e6902ba4" ) \
+  "$HERE/stage.sh:ced8786a2fc8" "$SEEDF:3e5aa47d9889" "$QF:-" "$HERE/prmap.tsv:9c5f6ba0429c" "$IDX:-" $( [[ $ONLY == CORPUS ]] && echo "$HERE/plan.py:237d3edff639" "$CORPUSD/lines.tsv:3ea65d1ab6ae" "$CORPUSD/clips/index.tsv:feeefe9ae67d" "$CORPUSD/people.tsv:9aa3e6902ba4" ) \
   $( [[ $ONLY == CORPUS && -f $JUDGEPY ]] && echo "$JUDGEPY:19c7b17e4121" ); do f=${p%:*} w=${p##*:}
   [[ -f $f ]] || { echo "STOP: $f missing"; exit 1; }
   [[ $w == - || $(shasum -a 256 "$f" | cut -c1-12) == "$w" ]] || { echo "STOP: $f is not $w"; exit 1; }; done
@@ -316,6 +335,8 @@ SEEDSHA=$(shasum -a 256 "$SEEDF" | cut -c1-64)
 # sha12 into the copy; logged every run, DRY too, so the freeze can take them from the last DRY
 [[ $ONLY == CORPUS ]] && log "corpus pins: lines.tsv $(shasum -a 256 "$CORPUSD/lines.tsv" | cut -c1-12) clips/index.tsv $(shasum -a 256 "$CORPUSD/clips/index.tsv" | cut -c1-12) judge.py $( [[ -f $JUDGEPY ]] && shasum -a 256 "$JUDGEPY" | cut -c1-12 || echo absent)"
 . "$HERE/stage.sh"; . "$JUDGE"; JD_REPO=$REPO
+# cor16: the start check (the Lead 09:0x): the repo is there and holds the art under test, named, before any CITE or gate
+git -C "$REPO" cat-file -e "${BATCH_FULL:-0}^{commit}" 2>/dev/null || { echo "STOP: REPO $REPO is missing or lacks the art ${BATCH_FULL:0:10} (git -C $REPO fetch)"; exit 1; }
 # cor10: the unset ART_REV STOPs here, named, before anything reads BATCH_FULL (CITES, the art gate)
 [[ $ONLY != CORPUS || $BATCH_FULL != 0000000000000000000000000000000000000000 ]] || { echo "STOP art: ART_REV is the placeholder (the merged art is not built yet; set ART_REV in stage.sh at freeze)"; exit 1; }
 # cor9 DRY_CASE=onswtypo (DRY only): one ON switch mistyped (LAMP_MEMORY_HITS_TOLD -> LAMP_MEMORY_HIT_TOLD) before the art
@@ -337,6 +358,9 @@ if [[ -n $DRY && ${DRY_NEW_SW:-all} != all ]]; then for n in LAMP_MEMORY_NOTE_NI
 # (SWALL), so a dropped switch found =on anyway still fails the ON env check. Their PRs (prmap.tsv col 5) print ROW
 # "NOT TESTED (dropped by ON_DROP)"; a leg whose issues are all dropped is NOT TESTED, outside the verdict count.
 ON_DROP=${ON_DROP:-} SWALL=$SWITCHES DROPISS=""
+# cor16 (the Lead 08:4x): #9705's LAMP_MEMORY_UNPLACED_SOLE_OWNER is UNSET in both arms (measured on its own, kit-9705); it
+# joins SWALL, so SWRX: an =on found on the lamp makes the pre / OFF / ON bset count read one too many and stops the run
+[[ $ONLY == CORPUS ]] && SOLE_SW=LAMP_MEMORY_UNPLACED_SOLE_OWNER && SWALL="$SWALL $SOLE_SW"
 # cor12c (memory-builder, 7 Dec): VALSW (stage.sh, NAME=VALUE switches of the ON arm) in ONLY=CORPUS only; their names join
 # SWALL (so SWRX: out of envsha, the pre's bset 0 reads them unset as found); VALRX / VALWANT feed the "vsw" readback.
 [[ $ONLY == CORPUS ]] || VALSW=
@@ -375,7 +399,10 @@ if [[ -n $NIGHT_ONLY ]]; then LREAL=$L L=nomove
 exec 4>&1 5>&2   # finish() writes its RESULT to the real out/err even when an exit came inside a redirected ask
 exec 3>&2   # DRY prints every ssh command here, even from kitlib's reads (they drop stderr)
 q() { bash -n <<<"$2" 2>/dev/null || { echo "STOP: the lamp command [$1] does not parse: not sent" >&2; return 9; }
-  $L "sudo -n bash -c $(printf %q "$2") # K=$1"; }
+  # cor15m (8 Dec 00:4x, PREFLIGHT on Alex/Jade/Nova): the ~8 KB [pre] over the shared ControlMaster failed with
+  # "mm_send_fd: sendmsg(0): Message too long" and read empty; a command over 6000 bytes goes on its own connection
+  local c="sudo -n bash -c $(printf %q "$2") # K=$1"
+  if (( ${#c} > 6000 )); then ${L/-o ControlMaster=auto/-o ControlMaster=no -o ControlPath=none} "$c"; else $L "$c"; fi; }
 
 # ---- the lamp's paths ----
 WHO=/run/lampos-eyes/who.sock PEOPLE=/var/lib/lampos-eyes/people.json PD=/var/lib/lampos-eyes MEM=/var/lib/lampos-memory
@@ -565,13 +592,23 @@ $BATCH_FULL|lampOS/deploy/product/lamp-voice.service|Environment=LAMP_HISTORY_SE
 # lookup op=search|recall scope=theirs|room terms=N [h ..] limit=L ids=[..]". The per-turn hits line (journal_told= and,
 # with LAMP_MEMORY_HITS_TOLD, journal_cut=, remember.rs hits_journal_counts @2d61b247ab) is on the line FRX keeps already.
 [[ $ONLY == CORPUS ]] && FRX="$FRX|: memory lookup op=(search|recall) scope="
+# cor15b (8 Dec): + #9728's told-ids line (remember.rs told_ids_text @a69047e87d, under LAMP_MEMORY_LOOKUP_DEBUG, OBSV in both
+# arms): "request N: told ids journal=[..] kept=[..]", the entry ids told to the model; saved for the told-ids rescore only
+# (score-v2, Sixth's read): plan.py's goal-1 score is unchanged.
+[[ $ONLY == CORPUS ]] && FRX="$FRX|: request [0-9]+: told ids journal="
+# cor16 (REPLAY-NOANSWER-1208): lamp-memory's per-request line for exchange writes ("{op} person={who} {outcome}",
+# days_protocol.rs:1948): plan.py keeps their times only, to tell a no-answer-row ask's cause (kit window or no row)
+[[ $ONLY == CORPUS ]] && FRX="$FRX|lamp-memory.*: (append_linked|append) person=[^ ]+ (ok|refused)"
 [[ $ONLY == CORPUS ]] && CITES="$CITES
 $BATCH_FULL|lampOS/crates/voice/src/second_provider.rs|ended before its answer: a newer line began
 $BATCH_FULL|lampOS/crates/voice/src/second_provider/worker.rs|of its answer's {sent} words were played, {} ms of it, before it was cut; request {request} is asked
 $BATCH_FULL|lampOS/crates/voice/src/history_send.rs|pub const ROOM_SCOPE: &str = \"everyone\";
 $BATCH_FULL|lampOS/crates/voice/src/remember.rs|\"request {request}: memory {} in {millis} ms ({}) hits_told={} bytes_told={}
 $BATCH_FULL|lampOS/crates/voice/src/remember.rs|\"the room's\"
-$BATCH_FULL|lampOS/crates/memory/src/days_protocol.rs|\"append_linked\","
+$BATCH_FULL|lampOS/crates/memory/src/days_protocol.rs|\"append_linked\",
+$BATCH_FULL|lampOS/crates/voice/src/remember.rs|\"request {request}: told ids journal=[{}] kept=[{}]\",
+$BATCH_FULL|lampOS/crates/memory/src/application.rs|log(\"recall fused=on\");
+$BATCH_FULL|lampOS/crates/memory/src/days_protocol.rs|log: format!(\"{op} person={who} {outcome}\"),"
 # LL's line (#9373) and TOLD's (#9364, #9392 stacked on #9383, 4 Dec): each cited, and its part of the S2 block run, only
 # when prmap.tsv marks the issue in the build (col 6 yes); batch-1203e/1204a lack both, so there LL is NOT RUN, S2 is
 # no PR's leg and both ROWs print NOT IN BUILD. Each cite's own commit is that PR's head in prmap.tsv col 4: re-point
@@ -833,7 +870,7 @@ camframe() { if [[ -n $DRY ]]; then log "DRY camera frame $1 (kept in frames/)";
 COVER=$HERE/cover-black.png
 tscr() { case $1 in blank) showat open "$COVER" || hardstop "show-at: no black cover"; screenclear;; idle) showat open "$2"; screenclear;; esac
   # DRY_CASE=noface: run 2135's VOID, the eyes count no screen face (the preflight must stop)
-  [[ -n $DRY ]] && case $1 in blank) DRY_FACES=0;; idle) [[ ${DRY_CASE:-} == noface || ( ${DRY_CASE:-} == bnotcounted && $2 == "${BF:-}" ) ]] && DRY_FACES=0 || DRY_FACES=1;; esac; return 0; }
+  [[ -n $DRY ]] && case $1 in blank) DRY_FACES=0 DRY_SHOWN=;; idle) DRY_SHOWN=$2; [[ ${DRY_CASE:-} == noface || ( ${DRY_CASE:-} == bnotcounted && $2 == "${BF:-}" ) ]] && DRY_FACES=0 || DRY_FACES=1;; esac; return 0; }
 [[ -n $DRY ]] || { playat() { LAMP_SPEAKER=$SPK "$V2B/play-at.sh" "$1"; }; showat() { LAMP_SPEAKER=$SPK "$V2B/show-at.sh" "$@" >/dev/null; }; }
 # probes N: the face count read 3 times (KIT-PRIMER 3), each must count N (a count the leg needs: stays exact)
 # atdesk LOOKS_WITH_A_FACE OF MAX_HEIGHT: true when a face sits at the desk (Leo 4 Dec 15:0x): a face in most of the
@@ -865,8 +902,14 @@ quiet() { local end=$((SECONDS + 90)) s=; while (( SECONDS < end )); do s=$(vsta
     if [[ $s == resting ]]; then nap 2; [[ $(vstate) == resting ]] && return 0; fi; nap 1; done
   hardstop "$LAMP not resting for 90 s before a play (state ${s:-unread}): no clip over its voice"; }
 # quietlong: an unrelated line waits until the lamp has rested past the follow-on window (WITHIN_US, read from source)
-quietlong() { local end=$((SECONDS + 150)) r=0 s=; while (( SECONDS < end )); do s=$(vstate)
+# cor16 (the Lead 8 Dec 08:2x; Leo 4 Dec: people around a lamp are normal, a kit never stops for them): in ONLY=CORPUS the
+# wait is ROOMWAIT_S (300 s) and a lamp kept busy by room talk only skips THIS ask (ask1: ROOM-BUSY, its own count, out
+# of the score); ask() stops the run after ROOMBUSY_N (5) asks in a row: by then ~25 min of the slot went to room talk.
+# Every other mode keeps the 150 s hard stop. Nova 8 Dec 08:11 (real-nova-roombusy-1208): 12 worded requests in 10 min.
+ROOMWAIT_S=300 ROOMBUSY_N=5 RBN=0
+quietlong() { local cap=$( [[ $ONLY == CORPUS ]] && echo $ROOMWAIT_S || echo 150 ) r=0 s=; local end=$((SECONDS + cap)); while (( SECONDS < end )); do s=$(vstate)
     if [[ $s == resting ]]; then r=$((r + 2)); (( r > FOLLOW_S + 1 )) && return 0; else r=0; fi; nap 2; done
+  [[ $ONLY == CORPUS ]] && { RBS=${s:-unread}; return 1; }
   hardstop "$LAMP did not rest $((FOLLOW_S + 2)) s in a row within 150 s (state ${s:-unread}): no unrelated clip inside its follow-on window"; }
 settle() { local end=$((SECONDS + 90)); while (( SECONDS < end )); do [[ $(vstate) == resting ]] && break; nap 2; done; nap 2; }
 # every kit play's lamp time (Fifth 2a): plan.py's cut rule takes the first request heard after each play as the kit's
@@ -961,7 +1004,7 @@ ask1() { local end line s direct=
   if [[ $ASKREL == R && -z $FORCECALL ]]; then s=$(vstate)
     [[ $s != speaking && $s != thinking ]] && (( SECONDS - ${LAE:--999} < FOLLOW_S - 8 )) && direct=1; fi
   if [[ -z $direct ]]; then [[ -n ${NOCALL:-} ]] && { echo "VOID $ASKC: the window the lamp's last words opened has closed, and no call may come before it (NOCALL)"; return $JD_VOID; }
-    [[ $ASKREL == U && -z $FORCECALL ]] && quietlong
+    [[ $ASKREL == U && -z $FORCECALL ]] && { quietlong || { echo "ROOM-BUSY $ASKC: the lamp did not rest $((FOLLOW_S + 2)) s in a row within ${ROOMWAIT_S} s (state ${RBS:-?}): skipped, out of the score"; return $JD_VOID; }; }
     call || { echo "NOT-CALLED $ASKC: the call was not answered: replay"; FORCECALL=1; return $JD_REPLAY; }; fi
   FORCECALL=; T=$(lnow); play "$ASKC"; end=$((SECONDS + 40)); line=""
   while (( SECONDS < end )); do nap 2; line=$(fl_heard "$FJ" "$T" "${CREQ:-0}"); [[ -n $line ]] && break; done
@@ -976,7 +1019,10 @@ ask1() { local end line s direct=
   jd_heard_vs_clip "$K" "$IDX" "$ASKC" || { FORCECALL=1; return $JD_REPLAY; }; }
 ask() { local rc; ASKQ=$1 ASKC=$2 ASKREL=$3 REQ="" K="" FAA="" CALLS="" T="" CT="" HELDN=0 FORCECALL= CREQ=0
   stopcheck; left || { log "$1: VOID (out of booked minutes)"; printf '%s\t%s\t-\t-\t-\t-\t-\t%s\t%s\t-\n' "$1" "$2" 3 "$ARM" >>"$OUT/asks.tsv"; return 3; }
-  jd_retry "${ASKTRIES:-3}" ask1 >"$OUT/.ask" 2>&1; rc=$?; sed "s/^/$1 /" "$OUT/.ask" >>"$OUT/log.txt"; grep -E 'HEARD|VOID|REPLAY|NOT-|HELD|CALL' "$OUT/.ask" | sed "s/^/$1 /" >&2
+  jd_retry "${ASKTRIES:-3}" ask1 >"$OUT/.ask" 2>&1; rc=$?; sed "s/^/$1 /" "$OUT/.ask" >>"$OUT/log.txt"; grep -E 'HEARD|VOID|REPLAY|NOT-|HELD|CALL|ROOM-BUSY' "$OUT/.ask" | sed "s/^/$1 /" >&2
+  if grep -q '^ROOM-BUSY ' "$OUT/.ask"; then RBN=$((RBN + 1)); echo "$1" >>"$OUT/roombusy.txt"   # cor16: its own count
+    (( RBN >= ROOMBUSY_N )) && hardstop "$LAMP: room busy for $RBN asks in a row (each waited ${ROOMWAIT_S} s for $((FOLLOW_S + 2)) s of rest): the slot is lost to room talk"
+  else RBN=0; fi
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$1" "$2" "${T:--}" "${REQ:--}" "${K:--}" "${FAA:--}" "${CALLS:-calls=-}" "$rc" "$ARM" "${CT:-${T:--}}" >>"$OUT/asks.tsv"
   log "$1 ($2, $ARM): request ${REQ:-?} heard ${K:-?} first audio ${FAA:-?} ms ${CALLS:-no tools line} rc $rc"; return $rc; }
 askcalls() { awk -F'\t' -v q="$1" -v a="$ARM" '$1==q && $9==a {c=$7} END {print c}' "$OUT/asks.tsv"; }
@@ -1005,7 +1051,7 @@ dry_after_play() { local n w c=none
   # cor10 DRY_CASE=nohits: no hits line on any corpus ask's turn (hits_ms / rest_ms "-", nothing crashes)
   if [[ ${DRY_CASE:-} == nohits ]] && grep -qx "$1" "$OUT/corpus/asks.qf" 2>/dev/null; then :
   elif [[ $ONLY == CORPUS && $DRY_FACES == 0 ]]; then dfl "lamp-voice second: request $n: memory told in 3 ms (the room's) hits_told=2 bytes_told=180 hits_path=room hits_turns_speaking=0 hits_turns_face=0 hits_turns_room=$n hits_whose=room hits_today_told=$((2 * n)) bytes_today_told=$((180 * n))"
-  else dfl "lamp-voice second: request $n: memory told in 3 ms (theirs) hits_told=2 bytes_told=180 hits_path=face hits_turns_speaking=0 hits_turns_face=$n hits_turns_room=0 hits_whose=person-1 hits_today_told=$((2 * n)) bytes_today_told=$((180 * n)) journal_told=1 journal_bytes_told=90$([[ $ARM == on ]] && echo " journal_cut=0")"; fi
+  else dfl "lamp-voice second: request $n: memory told in 3 ms (theirs) hits_told=2 bytes_told=180 hits_path=face hits_turns_speaking=0 hits_turns_face=$n hits_turns_room=0 hits_whose=person-$([[ ${CORPUS_FACES:-1} == 2 && -n ${BF:-} && ${DRY_SHOWN:-} == "$BF" ]] && echo 2 || echo 1) hits_today_told=$((2 * n)) bytes_today_told=$((180 * n)) journal_told=1 journal_bytes_told=90$([[ $ARM == on ]] && echo " journal_cut=0")"; fi
   # cor10 DRY: one lookup line per corpus ask (the product's format, remember.rs lookup_line), its terms the clip's words
   # hashed with this run's salt (python reads the salt file; the value is never on a command line), its ids the ask's
   # refs' DRY store ids (seedcheck stub: seedrefs line + 100). DRY_CASE=nolookup: no lookup line at all.
@@ -1233,7 +1279,16 @@ dryssh() { local c=$1 k=${1##*# K=}; [[ $c == *"# K="* ]] || k=kitlib
       # "sched active" before "sched n=": the real pre's order (pv takes the first); the other way the DRY gate never passed
       [[ -n $FINN ]] && printf '%s\n' "nobody_faces $(case ${DRY_CASE:-} in (poseface) echo 1;; (passerby) echo 11;; (passerclose) echo 1;; (atdesk) echo 30;; (*) echo 0;; esac)" "nobody_faceh $(case ${DRY_CASE:-} in (poseface) echo 0.1;; (passerby) echo 0.133;; (passerclose) echo 0.25;; (atdesk) echo 0.29;; (*) echo 0;; esac)" "nobody_pose $([[ ${DRY_CASE:-} == pose* ]] && echo 6 || echo 0)";;
     now) echo $((1764650000 + SECONDS));;
-    vstate) echo resting;;
+    # stopthinking (cor14 Nova 7 Dec): the lamp stays thinking once 6 asks are played, so quietlong STOPs mid-run
+    vstate) # cor16 novaroom: Nova's REAL room talk (real-nova-roombusy-1208/onsets.txt, 8 Dec), replayed from the 6th ON
+      # ask on: the kit's wait starts at the real one's (08:09:06, 150 s before the 08:11:36 STOP); each real request onset
+      # t keeps the lamp out of resting over [t-2, t+12] (heard + answer: an estimate, the journal has no state line)
+      if [[ ${DRY_CASE:-} == novaroom || ${DRY_CASE:-} == roombusy5 ]] && (( $(awk -F'\t' '$9 == "on"' "$OUT/asks.tsv" 2>/dev/null | wc -l) >= 6 )); then
+        [[ -f $OUT/.dry-nr0 ]] || echo "$SECONDS" >"$OUT/.dry-nr0"
+        [[ ${DRY_CASE:-} == roombusy5 ]] && { echo speaking; return 0; }   # cor16 roombusy5: talk never stops
+        local rt=$((1796692146 + SECONDS - $(cat "$OUT/.dry-nr0")))
+        awk -v t="$rt" '$1 >= t - 12 && $1 <= t + 2 {b = 1} END {print b ? "speaking" : "resting"}' "$HERE/real-nova-roombusy-1208/onsets.txt"; return 0; fi
+      [[ ${DRY_CASE:-} == stopthinking ]] && (( $(awk -F'\t' '$9 == "on"' "$OUT/asks.tsv" 2>/dev/null | wc -l) >= 6 )) && echo thinking || echo resting;;
     vonset) [[ ${DRY_CASE:-} == yalatecut ]] && echo resting || echo speaking;;
     pose) [[ ${DRY_CASE:-} == folded ]] && echo -0.02 || echo 0.87;;
     facesh) [[ ${DRY_CASE:-} == folded ]] && (( SECONDS - ${LAST_ANS:--99999} > 240 )) && echo "0 0" || echo "$DRY_FACES 0";;
@@ -1248,7 +1303,8 @@ dryssh() { local c=$1 k=${1##*# K=}; [[ $c == *"# K="* ]] || k=kitlib
       [[ ${DRY_CASE:-} == benrolfail && $wn == "${RNAME:-}" ]] && echo '{"error":"no_face"}' || echo "{\"remembered\":\"${wn:-Walter}\"}";;
     pbi|dm) [[ $k == dm ]] && echo active || echo ok;;
     backup) echo "BK-OK people 12 memory 7 content 7 seed ok pace -2d follow_ups 3, follow_up_offers 5, sessions 2";;
-    senv) [[ $b == *cannot* ]] && printf '%s\n' "bset 0" "prod 6" "pon $(wc -w <<<"$PRODON" | tr -d ' ')" "envsha 0123456789abcdef" "onbf 1" "cannot 0" || printf '%s\n' "bset $(( $(wc -w <<<"$SWITCHES" | tr -d ' ') - $([[ ${DRY_CASE:-} == onenvbad ]] && echo 1 || echo 0) ))" "pon $(wc -w <<<"$PRODON" | tr -d ' ')" "envsha 0123456789abcdef"
+    senv) [[ $b == *cannot* ]] && printf '%s\n' "bset $([[ ${DRY_CASE:-} == soleoff ]] && echo 1 || echo 0)" "prod 6" "pon $(wc -w <<<"$PRODON" | tr -d ' ')" "envsha 0123456789abcdef" "onbf 1" "cannot 0" || printf '%s\n' "bset $(( $(wc -w <<<"$SWITCHES" | tr -d ' ') - $([[ ${DRY_CASE:-} == onenvbad ]] && echo 1 || echo 0) + $([[ ${DRY_CASE:-} == soleon ]] && echo 1 || echo 0) ))" "pon $(wc -w <<<"$PRODON" | tr -d ' ')" "envsha 0123456789abcdef"
+      [[ $b == *"echo msw"* ]] && { local mn mi=0; for mn in ${MEMSW:-none}; do mi=$((mi + 1)); echo "msw $mn $([[ !( ${DRY_CASE:-} == fusedlost && $mi == 1 ) && -n $(mem_on_cmd) ]] && echo 1 || echo 0)"; done; }   # cor16
       [[ $b == *LOOKUP_SALT* ]] && echo "obs $([[ ${DRY_CASE:-} == obsgone ]] && echo 1 || { [[ -n ${PROBE_ONLY:-} && ${DRY_CASE:-} != baseobs ]] && echo 0 || echo 2; })"
       [[ $b == *"echo vsw"* ]] && if [[ $b == *cannot* ]]; then echo "vsw$([[ ${DRY_CASE:-} == amostoff ]] && echo " ${VALSW:-X=1}")"   # cor12c amostoff: a value switch set in OFF
         else echo "vsw $(grep -oE "Environment=($VALRX)=[^\\\\']*" "$OUT/.dry-envon" 2>/dev/null | sed 's/^Environment=//' | LC_ALL=C sort | paste -sd' ' -)" | sed 's/ $//'; fi;;   # cor12c: as env_on_cmd wrote it
@@ -1335,6 +1391,7 @@ dryssh() { local c=$1 k=${1##*# K=}; [[ $c == *"# K="* ]] || k=kitlib
         hiwipe) dfl "lamp-voice history: $F_HWIPE"; dfl "lamp-voice history: $F_HSTART (LAMP_HISTORY_SEND)";; *) dfl "lamp-voice history: $F_HSTART (LAMP_HISTORY_SEND)";; esac
       echo restarted;;
     vrestart) echo restarted;;
+    menv) [[ ${DRY_CASE:-} == fusednorestart ]] || echo mrestarted;;   # cor15b
     items) case ${DRY_CASE:-} in   # night=y: an apply wrote that day's nights row
         nonight|nightnoquiet) echo "items d-1 items=0 exchanges=6 night=n; d-2 items=0 exchanges=1 night=n; d-3 items=0 exchanges=1 night=n; d-20 items=2 exchanges=3 night=y; d-45 items=0 exchanges=0 night=n; chapters=1";;
         nforget) echo "items d-1 items=0 exchanges=6 night=y; d-2 items=0 exchanges=1 night=y; d-3 items=0 exchanges=1 night=y; d-20 items=2 exchanges=3 night=y; d-45 items=0 exchanges=0 night=n; chapters=1";;
@@ -1382,7 +1439,8 @@ dryssh() { local c=$1 k=${1##*# K=}; [[ $c == *"# K="* ]] || k=kitlib
     dmoff) echo "bkaside /var/lib/mb-kit-batch.done-1764650999";;
     dmstop) echo stopped;;
     back) printf '%s\n' "people same" "memory same" "held 0" "sdir no" "onb $ONB0 $PN0" "pf $([[ ${DRY_CASE:-} == pfleft ]] && echo 3d4e5f6a7b8c9d0e || echo $PF0)" "l8 left 0" "nameact $([[ ${DRY_CASE:-} == namestuck ]] && echo failed || echo active)" "namesha 4e5f6a7b8c9d0e1f" "hfiles 0";;
-    pbv) printf 'RB\t%s\t%s\n' "unit=lamp-voice:$VSHA0" "active/$VSHA0" "unit=lamp-memory:$MSHA0" "active/$MSHA0" \
+    pbv) [[ $b == *"echo mact"* ]] && { echo "mact active"; local mn; for mn in ${MEMSW:-none}; do echo "msw $mn $([[ ${DRY_CASE:-} == fusedstuck ]] && echo 1 || echo 0)"; done; return 0; }   # cor16
+      printf 'RB\t%s\t%s\n' "unit=lamp-voice:$VSHA0" "active/$VSHA0" "unit=lamp-memory:$MSHA0" "active/$MSHA0" \
       "gone=$DD/zz-mb-batch*" 0 "gone=$MD/zz-mb-batch*" 0 "gone=$MD/$KCONF" 0 "gone=$SDIR" 0 "gone=$RUNO" 0 "speaker=$SPK0" "$SPK0" "state=$SEQ:$EXPECT_COMMIT" "$SEQ:$EXPECT_COMMIT";;
     kitlib) case $c in
       *voice/mute/latest*) printf '%s\n' '{"at_unix_ms":9999999999999}' '{"muted":false}';;
@@ -1735,7 +1793,7 @@ $L8OFF   # L8's REJECT rules, by their exact specs, before anything else (also o
 shalist() { (cd "\$1" && find . -type f | LC_ALL=C sort | while IFS= read -r f; do sha256sum "\$f"; done); }
 note() { echo "\$(date +%H:%M) memory-builder: kit-batch row put back by \$1 (\$2)\$3" >> /home/orangepi/loans.txt; }
 U="lamp-voice lamp-eyes lamp-memory"; bad=; ts=\$(date +%H%M%S)
-staged=; for f in $DD/$SCONF $DD/$ECONF $DD/$OCONF $MD/$SCONF $MD/$KCONF; do [ -e \$f ] && staged=1; rm -f \$f; done; rmdir $DD $MD 2>/dev/null
+staged=; for f in $DD/$SCONF $DD/$ECONF $DD/$OCONF $MD/$SCONF $MD/$ECONF $MD/$KCONF; do [ -e \$f ] && staged=1; rm -f \$f; done; rmdir $DD $MD 2>/dev/null
 systemctl daemon-reload; rm -rf $SDIR $RUNO $SLAMP-lamp-voice $SLAMP-lamp-memory $SLAMP-seed.py $SLAMP-corpus.tsv $SLAMP-seedrefs.tsv $SLAMP-salt
 if [ ! -e $BK/done ]; then
   [ -e $BK/started ] && { release; systemctl reset-failed \$U 2>/dev/null; systemctl start lampos.target \$U; systemctl start lampos-setup-done.path; }
@@ -1821,6 +1879,11 @@ rowback() { local i r b="" res
   jd_putback_verify pbq "unit=lamp-voice:$VSHA0" "unit=lamp-memory:$MSHA0" "gone=$DD/zz-mb-batch*" "gone=$MD/zz-mb-batch*" "gone=$MD/$KCONF" \
     "gone=$SDIR" "gone=$RUNO" "speaker=$SPK0" "state=$SEQ:$EXPECT_COMMIT" >"$OUT/.pbv" || b="$b $(tail -1 "$OUT/.pbv");"
   cat "$OUT/.pbv" >>"$OUT/log.txt"
+  # cor15b (the Lead 06:5x): mem_on_cmd's lamp-memory env drop-in is gone (gone=$MD/zz-mb-batch* above), and lamp-memory
+  # runs again without LAMP_MEMORY_RECALL_FUSED: active, mfused 0 (a count from its /proc environ, nothing else printed)
+  r=$(pbq "echo mact \$(systemctl is-active lamp-memory); $(msw_read)")   # cor16: every MEMSW name, want 0 each
+  log "lamp-memory after the put-back: $(tr '\n' ' ' <<<"$r")(want mact active, msw 0 each)"
+  grep -qx 'mact active' <<<"$r" && ! grep -qE '^msw [A-Z_]+ [1-9]' <<<"$r" && (( $(grep -c '^msw ' <<<"$r") == $(wc -w <<<"${MEMSW:-none}") )) || b="$b lamp-memory not active without its ON switches (${MEMSW:-none}) after the put-back ($(tr '\n' ' ' <<<"$r"));"
   if [[ -z $b ]]; then log "backup aside: $(q dmoff "$DMOFF")"
     RES="$RES | put-back OK (people + memory sha before == after, each file; read twice; lamp-voice ${VSHA0:0:12} + lamp-memory ${MSHA0:0:12} running; staging gone; ${ENROLLED:-nobody enrolled}${ENROLLED:+ gone}; schedule as found (lamp-schedule's own list))"
   else log "dead-man $DMU KEPT armed (put-back not clean)"; RES="$RES | PUTBACK-FAIL:$b"; fi; }
@@ -2663,6 +2726,7 @@ score() { local spec b64 te; lastrow "$1"; te=$(lnow)
 # after it), read on the staged store (PYA). Request numbers start again at each lamp-voice start: the journal is read from
 # TS on (the ON arm: its restart T1), the first heard line of each number. A call's hello, a statement clip and room sound are never a kit question.
 answers() { local spec b64 o
+  [[ " ${ANSD:-} " == *" $1 "* ]] && { log "answers $1: already saved"; return 0; }; ANSD="${ANSD:-} $1"
   [[ -s $OUT/answers.tsv ]] || printf '# qid\tarm\trequest\tanswer\n' >"$OUT/answers.tsv"
   spec=$(awk -v arm="$1" -v te="$2" -v ts="$3" '
     FILENAME ~ /journal$/ {if ($1 + 0 >= ts + 0 && match($0, /request [0-9]+ heard [0-9]+ words/)) {split(substr($0, RSTART, RLENGTH), x, " "); if (!(x[2] in H)) {H[x[2]]=$1 + 0; N[++n]=x[2]}}; next}
@@ -2818,9 +2882,12 @@ sraq() { local k=$1 sp=$2 c=$3 fsha o
   printf '%s\n' "$o" >>"$OUT/corpus/sra.txt"; log "CORPUS SRA $k: $(grep -c '^sra ' <<<"$o") ask(s) read"; }
 corpus_only() { local k b64 s nx nf who w p r c rc l sc sm pct mins=${CORPUS_MINS:-0} PL   # the cut rule decides VOID (the lead); CORPUS_MINS=n adds a samples floor
   LEG=CORPUS; ARM=off; : >"$OUT/corpus/meta.tsv"
-  log "CORPUS measures art ${BATCH_FULL:0:10} ($ART_WHAT), arm on = $SWITCHES${VALSW:+ $VALSW}, arm off = product defaults; arm base = the installed build ${SEQ:-?} ${EXPECT_COMMIT:0:10}, no art staged (the art's lamp-voice is only the seed's probe); product-on in both arms: $PRODON; this run's arm: $CORPUS_SWITCHES"
+  log "CORPUS measures art ${BATCH_FULL:0:10} ($ART_WHAT), arm on = $SWITCHES${VALSW:+ $VALSW}, arm off = product defaults; #9705 SOLE_OWNER unset in both arms (a stray =on stops the run); arm base = the installed build ${SEQ:-?} ${EXPECT_COMMIT:0:10}, no art staged (the art's lamp-voice is only the seed's probe); product-on in both arms: $PRODON; this run's arm: $CORPUS_SWITCHES"
   if [[ $CORPUS_SWITCHES == on ]]; then   # the batch ON env (kit-batch's ON arm's drop-in and checks), one lamp-voice restart
-    ARM=on; local T1 r e; T1=$(lnow); r=$(q envon "$(env_on_cmd)"); log "CORPUS OFF -> ON: $(tr '\n' ' ' <<<"$r")"
+    # cor15b (8 Dec): #9681's switch in lamp-memory's own env first (stage.sh mem_on_cmd), lamp-memory restarted; MF = 1 when written
+    ARM=on; local T1 r e MF=0; if [[ -n $(mem_on_cmd) ]]; then MF=1; r=$(q menv "$(mem_on_cmd)"); log "CORPUS ON lamp-memory env: $(tr '\n' ' ' <<<"$r")"
+      grep -qx mrestarted <<<"$r" || hardstop "lamp-memory did not restart on the ON env (LAMP_MEMORY_RECALL_FUSED)"; fi
+    T1=$(lnow); r=$(q envon "$(env_on_cmd)"); log "CORPUS OFF -> ON: $(tr '\n' ' ' <<<"$r")"
     grep -qx restarted <<<"$r" || hardstop "lamp-voice did not restart on the ON env"
     wait_exe_is "$VSHA" lamp-voice 60 | tee -a "$OUT/log.txt" | grep -q 'pass (' || hardstop "lamp-voice does not run the staged build on ON"
     wait_fresh_mute_after_restart "$T1" 60 | tee -a "$OUT/log.txt" | grep -q 'pass (' || hardstop "lamp-voice muted after the ON restart"
@@ -2829,11 +2896,13 @@ corpus_only() { local k b64 s nx nf who w p r c rc l sc sm pct mins=${CORPUS_MIN
       echo pon \$(tr '\\0' '\\n' </proc/\$p/environ | grep -cxE '(${PRODON// /|})=on')
       echo envsha \$(tr '\\0' '\\n' </proc/\$p/environ | grep '^LAMP_' | grep -vE '^($SWRX|$OVARS)=' | LC_ALL=C sort | sha256sum | cut -c1-16)
       echo obs \$(tr '\\0' '\\n' </proc/\$p/environ | grep -cxE 'LAMP_MEMORY_LOOKUP_DEBUG=on|LAMP_MEMORY_LOOKUP_SALT=[0-9a-f]{16}')
-      echo vsw \$(tr '\\0' '\\n' </proc/\$p/environ | grep -E '^(${VALRX:-^})=' | LC_ALL=C sort)")
+      echo vsw \$(tr '\\0' '\\n' </proc/\$p/environ | grep -E '^(${VALRX:-^})=' | LC_ALL=C sort)
+      $(msw_read)")   # cor16: one "msw NAME n" per MEMSW name (lamp-memory's own env), was cor15b's mfused
+    # cor15b: + mfused, lamp-memory's own LAMP_MEMORY_RECALL_FUSED=on (want MF: 1 with mem_on_cmd, else 0)
     # cor12c: + vsw, the value switches as read (want exactly VALSW, e.g. LAMP_MEMORY_NOTE_ABOUT_MOST=640)
     log "CORPUS ON env: $(tr '\n' ' ' <<<"$e") (want bset $(wc -w <<<"$SWITCHES" | tr -d ' '): $SWITCHES${ON_DROP:+; ON_DROP: $ON_DROP}; want pon $(wc -w <<<"$PRODON" | tr -d ' '): $PRODON; want obs 2: $OBSV carried; want vsw: ${VALWANT:-none})"
-    grep -qx "bset $(wc -w <<<"$SWITCHES" | tr -d ' ')" <<<"$e" && grep -qx "pon $(wc -w <<<"$PRODON" | tr -d ' ')" <<<"$e" && grep -qx "envsha $ENV0" <<<"$e" && grep -qx 'obs 2' <<<"$e" && grep -qxF "vsw${VALWANT:+ $VALWANT}" <<<"$e" \
-      || hardstop "lamp-voice's ON env is not as found + the $(wc -w <<<"$SWITCHES" | tr -d ' ') batch switches ($(tr '\n' ' ' <<<"$e"))"
+    grep -qx "bset $(wc -w <<<"$SWITCHES" | tr -d ' ')" <<<"$e" && grep -qx "pon $(wc -w <<<"$PRODON" | tr -d ' ')" <<<"$e" && grep -qx "envsha $ENV0" <<<"$e" && grep -qx 'obs 2' <<<"$e" && grep -qxF "vsw${VALWANT:+ $VALWANT}" <<<"$e" && ! { for n in $MEMSW; do grep -qx "msw $n $MF" <<<"$e" || echo miss; done; } | grep -q miss \
+      || hardstop "lamp-voice's ON env (or lamp-memory's msw ${MEMSW:-none}, want $MF each) is not as found + the $(wc -w <<<"$SWITCHES" | tr -d ' ') batch switches ($(tr '\n' ' ' <<<"$e"))"
     settle; fi
   ask hello callhello U || { V "CORPUS VOID (the hello was not answered in 3 tries: the lamp does not hear the Mac)"; exit 0; }
   [[ $(fl_count "$FJ" 0 "$F_NOOWNER") == 0 ]] || hardstop "owner not Walter after the restart: lamp-voice said '$F_NOOWNER' at the hello"
@@ -2974,12 +3043,25 @@ corpus_only() { local k b64 s nx nf who w p r c rc l sc sm pct mins=${CORPUS_MIN
       [[ $ps =~ ^[0-9]+$ ]] && (( ps == 0 )) && log "CORPUS NOTE paths: $pw nightly summary rows (current) 0 after $pa_ applied night(s), $psk 'summary kept' verdicts; the note at the first ask: see the paths line (not a VOID, Lead 7 Dec)"; fi
     # coordinator 6 Dec: chapters 0 is report-only (a week under weekly_prepare's least items is legit, chapters.rs:309)
     (( pc > 0 || xw == 0 )) || pline="$pline (chapters 0 of $xw: report only)"; done
-  [[ $CORPUS_FACES == 2 ]] || pline="$pline; R: the room (no person: no observation, night or note, by design)"
+  [[ $CORPUS_FACES == 2 || $CORPUS_OWNER == 1 ]] || pline="$pline; R: the room (no person: no observation, night or note, by design)"
+  # cor16 (the feature audit, FEATURE-AUDIT-1208.md): did the KNOWLEDGE paths run? counts from the readback above only;
+  # profile / pref and habit lines are not in it (not read, said so). ON with nightly summary rows (current) 0: the
+  # knowledge bucket's asks are "path not exercised", not memory misses (7 Dec read 0 in both arms).
+  local kn kc; kn=$(grep -oE 'nightly summaries [0-9?]+ \(current [0-9?]+' <<<"$pline" | grep -oE '[0-9?]+$' | head -1); kc=$(grep -oE 'chapters [0-9?]+/[0-9?]+' <<<"$pline" | head -1)
+  # cor16 (Seventh, score-v2/NIGHTLY-ZERO-1208.md): before 1208e the kit's probe-tools --nightly (past_night, probe/nightly.rs:460)
+  # never sets night.summaries, so no nightly summary exists on 1208b/c/d whatever the switches: said, not a miss. On
+  # 1208e (the probe fix) ON must read >= 1 summary row: 0 there is a HARD FLAG in the RESULT (the asks are still scored).
+  local kv; if [[ ${KIT_ART:-1208b} != 1208e ]]; then kv="knowledge: summary path not exercised (probe, NIGHTLY-ZERO-1208), not a memory miss"
+  elif [[ $CORPUS_SWITCHES == on && ${kn:-?} != [1-9]* ]]; then kv="knowledge: HARD FLAG summaries ${kn:-?} in ON on 1208e (want >= 1)"
+  else kv="knowledge: summaries ${kn:-?}"; fi
+  KPATH="knowledge paths: nightly summary rows (current) ${kn:-?}, ${kc:-chapters ?}, profile/pref lines not read, habit lines not read; $kv"
+  log "CORPUS $KPATH"
   PATHS="paths ran: $pline; $(grep -cE ' (day|week): nightly run=[0-9]+ (accepted|chapter|summary|ended (Emptied|Unanswered))' "$OUT/corpus/days.txt") nightly/chapter/summary call(s), $(grep -cE '^[0-9-]+ -[0-9]+ [WR] observe day=' "$OUT/corpus/days.txt") observe line(s), probe rc non-zero $(grep -cE '^[0-9-]+ -[0-9]+ [WR] rc [a-z]+ [1-9]' "$OUT/corpus/days.txt") of $(grep -cE '^[0-9-]+ -[0-9]+ [WR] rc [a-z]+ ' "$OUT/corpus/days.txt"), seed paths $(( (SECONDS - sd0) / 60 )) min"   # cor12e: NEXT-FREEZE 18e
   log "CORPUS PATHS: $PATHS"
   [[ -z $pvd ]] || { V "CORPUS VOID (paths: $pvd: kit-caused, the seed is not the memory a user would have): $PATHS"; exit 0; }
   [[ $CORPUS_FACES == 2 ]] && log "CORPUS: two faces: ${CORPUS_PEOPLE% *} with Walter's, ${CORPUS_PEOPLE#* } with B's ($RNAME): each in their own scope; cross asks scored" \
-    || log "CORPUS: one face (CORPUS_FACES=1): ${CORPUS_PEOPLE#* } speaks in the room's scope, so cross asks are NOT TESTED"
+    || { [[ $CORPUS_OWNER == 1 ]] && log "CORPUS: owner only (CORPUS_OWNER=1, Leo 8 Dec): $CORPUS_PEOPLE with Walter's face, the only person; no cross ask" \
+    || log "CORPUS: one face (CORPUS_FACES=1): ${CORPUS_PEOPLE#* } speaks in the room's scope, so cross asks are NOT TESTED"; }
   # cor14 (the lead's condition 5): per planned ask, STORED (an active entry of the run holds its expect words) and
   # INNOTE (the asker's session note, opened as the arm's voice opens it, holds them), before the first ask; flags only
   sraq pre "$OUT/corpus/sra.spec" "sra pre $SOCK $DB $BK/sra.spec $BK/w.id ${RIDF:--}$nsx"
@@ -3063,6 +3145,8 @@ print(", ".join(sorted(s)))' "$OUT/judge-out.jsonl"); JG="judge $jm ($(grep -c .
   # cor12e (NEXT-FREEZE 23): sc is word-only (UNGROUNDED report-only); strict printed beside it
   local st; st=$(grep '^score ' "$OUT/corpus-counts.txt" | grep -oE 'strict [0-9]+/[0-9]+' | cut -d' ' -f2)
   s="SCORE $( [[ $CORPUS_FACES == 1 ]] && echo "W recall" || echo recall) ${sc} (${pct}%) of the heard asks (word-only; strict ${st:-?}), NOSAMPLE $(grep '^score ' "$OUT/corpus-counts.txt" | awk '{print $6 " of " $4}')$(grep '^privacy ' "$OUT/corpus-counts.txt" | awk '{printf "; privacy (report only) R %s leak %s (a seeded word said back)", $3, $5}'); restraint $(grep '^restraint ' "$OUT/corpus-counts.txt" | awk '{print $2 ", vacuous " $8}'); $(grep '^long ' "$OUT/corpus-counts.txt" | awk '{print "long: " $2 " (by design: plain talk older than 30 days is erased unless kept)"}'); $(grep '^aged-only ' "$OUT/corpus-counts.txt" | awk '{print "aged-only: " $2 " (refs only on days over keep_days: no pass ran for them in either arm, kit-caused, outside the score)"}'); cut by room $ncut (#9247: before-answer $(awk -F'\t' '!/^#/ && $12 == "CUT" && $13 ~ /before-answer/' "$OUT/corpus.tsv" | wc -l | tr -d ' '), mid-answer $(awk -F'\t' '!/^#/ && $12 == "CUT" && $13 ~ /mid-answer/' "$OUT/corpus.tsv" | wc -l | tr -d ' ')); possible mid-answer (window, not scored) $(awk -F'\t' '!/^#/ && $13 ~ /possible mid-answer cut \(window/' "$OUT/corpus.tsv" | wc -l | tr -d ' ')$( (( nkit )) && echo ", cut by kit $nkit (pacing bug)"); $JG; $(grep '^person ' "$OUT/corpus-counts.txt" | sed 's/^person //' | paste -sd',' -); by type $(grep '^type ' "$OUT/corpus-counts.txt" | sed 's/^type //' | paste -sd',' -)"
+  # cor16 (Leo 8 Dec): goal 1 = the owner's own asks, per bucket (plan.py owner_report), v2 beside: first in RESULT
+  s="SCORE goal1 (owner only) $(grep -E '^owner (short|long|knowledge|recall other|TOTAL) ' "$OUT/corpus-counts.txt" | sed 's/^owner //' | paste -sd';' - | sed 's/;/; /g'); $(grep '^owner v2-unplaced' "$OUT/corpus-counts.txt"); $(grep '^owner strict old v2' "$OUT/corpus-counts.txt"); ${KPATH:-knowledge paths unread}; room busy $(grep -c . "$OUT/roombusy.txt" 2>/dev/null || echo 0) ask(s) skipped (out of the score); ${s#SCORE }"
   local vd=""; (( nsc >= thr )) || vd="only $nsc of $np planned asks left scorable after $ncut room cuts, under $thr"
   (( ${sc#*/} >= mins )) || vd="${vd:+$vd; }${sc#*/} samples, under $mins"
   # Fifth (cor5 HOLD): a floor on the headline's own denominator: W recall in mode 1 (8), both people's in mode 2 (12)
@@ -3076,13 +3160,13 @@ print(", ".join(sorted(s)))' "$OUT/judge-out.jsonl"); JG="judge $jm ($(grep -c .
   sl=$(saltleak); [[ -z $sl ]] && log "CORPUS salt check: the lookup salt is in no out, log or night file (only $(basename "$SALTF"), 0600)" || vd="${vd:+$vd; }the lookup salt is in $sl"
   # cor9: what the corpus measures, and its known gap (the night pass is not in a 75-min run)
   # cor11: the night is no longer missing (A); what is still not as a user gets it is named instead
-  s="$s; $PATHS; measures art ${BATCH_FULL:0:10} ($ART_WHAT), arm on = $SWITCHES${VALSW:+ $VALSW}, arm off = product defaults; product-on in both arms: $PRODON; seeded days older than keep_days get no pass (a user's would have had theirs: the aged-only asks are scored apart); the seed does not exercise LAMP_CONVERSATION_SUMMARY (talk notes), LAMP_MEMORY_OBSERVE_FOLDS or LAMP_NIGHTLY_RETRY_ONCE (live-conversation and live-night paths)"
+  s="$s; $PATHS; measures art ${BATCH_FULL:0:10} ($ART_WHAT), arm on = $SWITCHES${VALSW:+ $VALSW}, arm off = product defaults; #9705 SOLE_OWNER unset in both arms; product-on in both arms: $PRODON; seeded days older than keep_days get no pass (a user's would have had theirs: the aged-only asks are scored apart); the seed does not exercise LAMP_CONVERSATION_SUMMARY (talk notes), LAMP_MEMORY_OBSERVE_FOLDS or LAMP_NIGHTLY_RETRY_ONCE (live-conversation and live-night paths)"
   (( ${sc#*/} >= fl )) || vd="${vd:+$vd; }$( [[ $CORPUS_FACES == 1 ]] && echo "W recall" || echo recall) scorable ${sc#*/}, under the floor $fl"
   # cor9, the lead 5 Dec 18:5x: PRIVACY is report-only (LAMP_PRIVATE_ROOM product stance): the leak count is in s
   # ("privacy (report only) R n leak m"), it never fails or VOIDs a run or an arm
   [[ -z $vd ]] && V "CORPUS $s" || V "CORPUS VOID ($vd): $s"
   { printf 'CORPUS %s on %s build %s (batch art %s staged, arm %s; %s: %s with %s'"'"'s face, %s %s; run %s): %s\n' \
-      "$( [[ -z $vd ]] && echo "SCORE" || echo "VOID (${vd})")" "$LAMP" "$SEQ" "${BATCH_FULL:0:10}" "$CORPUS_SWITCHES" "$CORPUS_PEOPLE" "${CORPUS_PEOPLE% *}" "$WHO_NAME" "${CORPUS_PEOPLE#* }" "$( [[ $CORPUS_FACES == 2 ]] && echo "with $RNAME's (B-dim45)" || echo "in the room")" "$CORPUS_RUN" "$s"
+      "$( [[ -z $vd ]] && echo "SCORE" || echo "VOID (${vd})")" "$LAMP" "$SEQ" "${BATCH_FULL:0:10}" "$CORPUS_SWITCHES" "$CORPUS_PEOPLE" "${CORPUS_PEOPLE% *}" "$WHO_NAME" "$( [[ $CORPUS_OWNER == 1 ]] && echo "no second person:" || echo "${CORPUS_PEOPLE#* }")" "$( [[ $CORPUS_OWNER == 1 ]] && echo "owner only (CORPUS_OWNER=1)" || { [[ $CORPUS_FACES == 2 ]] && echo "with $RNAME's (B-dim45)" || echo "in the room"; })" "$CORPUS_RUN" "$s"
     sed 's/^/  /' "$OUT/corpus-counts.txt"; printf '  per ask: corpus.tsv (question id, expect, the lamp'"'"'s answer, PASS/FAIL/NOSAMPLE)\n'; } >"$OUT/row-lines.txt"
   cat "$OUT/row-lines.txt" | tee -a "$OUT/log.txt" >&2; exit 0; }
 [[ $ONLY == CORPUS ]] && corpus_only

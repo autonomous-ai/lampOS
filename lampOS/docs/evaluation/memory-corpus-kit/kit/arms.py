@@ -50,6 +50,16 @@ def runs(outf):
               for w, o, n, xn, c, xc, sm, b, ab in PATHS.findall(head)]
         lk = re.search(r"R leaked (\d+)|leak (\d+)", head)
         leak = int(lk.group(1) or lk.group(2)) if lk else None   # Fifth (cor10 nit): unknown, not 0
+        # scorer v2 (Sixth 22:37): the leak count is plan.py's "v2 leaks" line in corpus-counts.txt, both faces modes;
+        # "v2 leaks unchecked" is unknown (None), never 0; a v1 run has no such line and keeps the head's count
+        cc = os.path.join(base, d[-1], "corpus-counts.txt") if d else ""
+        v2 = re.search(r"^v2 leaks (unchecked|\d+)", open(cc, errors="replace").read(), re.M) if cc and os.path.exists(cc) else None
+        if v2:
+            leak = None if v2.group(1) == "unchecked" else int(v2.group(1))
+        else:   # Sixth 22:41: a two-face run v1 scored never ran the one-face leak check: its head's count is unknown
+            pt = os.path.join(base, d[-1], "corpus", "plan.tsv") if d else ""
+            if pt and os.path.exists(pt) and re.search(r"^# faces 2\b", open(pt, errors="replace").read(), re.M):
+                leak = None
         if d and os.path.exists(os.path.join(base, d[-1], "corpus.tsv")):
             yield lamp, r, pair, arm, os.path.join(base, d[-1]), why, leak, pa
         else:
@@ -143,7 +153,8 @@ def report(outs):
     for (k, a), (d, why) in kept.items():
         if d:
             g, c, n = gone_cuts(d)
-            runl.append("run %s r%s %s %s: memory not answering %d of %d, room cuts %d" % (k[0], k[1], k[2], a, g, n, c))
+            kp = re.findall(r"CORPUS (knowledge paths: .*)", open(os.path.join(d, "log.txt"), errors="replace").read()) if os.path.exists(os.path.join(d, "log.txt")) else []
+            runl.append("run %s r%s %s %s: memory not answering %d of %d, room cuts %d%s" % (k[0], k[1], k[2], a, g, n, c, "; " + kp[-1] if kp else ""))   # cor16
     # cor12e (memory-builder, 7 Dec): the baseline arm is "base" (the installed build, night.sh ARMS="on base") when any
     # run read is base, else "off"; groups pair it with "on" (an off run then has no partner and is left out)
     bad = {k: [x for x in v.values() if x] for k, v in badarm.items() if any(v.values())}
@@ -183,8 +194,8 @@ def report(outs):
     def lsum(arm):   # cor10: an unknown count is "?", never 0
         v = [leaks[k].get(arm) for k in both]
         kn = [x for x in v if x is not None]
-        return "?" if not kn and v else "%d%s" % (sum(kn), "+?" if len(kn) < len(v) else "")
-    o += "%-13s %9s %9s %8s\n" % ("privacy leaks", lsum(A0), lsum("on"), "(report only)")
+        return "-" if not v else "?" if not kn else "%d%s" % (sum(kn), "+?" if len(kn) < len(v) else "")   # "-": no paired group
+    o += "%-13s %9s %9s %8s\n" % ("leaks", lsum(A0), lsum("on"), "(goal 1: 0, Leo 7 Dec)")
     # cor11 (C): what the seed's background paths wrote, per arm and person, over the counted groups
     for arm in (A0, "on"):
         ps = [p for k in both for p in (pas[k].get(arm) or [])]
@@ -211,6 +222,20 @@ def report(outs):
     if f[A0] and f["on"]:
         g = q["on"][1] - q[A0][1]
         o += "switch-on bar (V2): on p90 - %s p90 = %+d ms, bar <= +100: %s\n" % (A0, g, "ok" if g <= 100 else "OVER")
+    # cor16 (Leo 8 Dec): goal 1 = the owner's own asks per bucket (plan.py owner_report), each arm pooled over the
+    # paired groups, one ask counted once per arm; v2-all beside on the TOTAL line
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # python3 -I: plan.py beside this file
+    import plan
+    for arm in (A0, "on"):
+        rr, ids, fs = [], set(), {k[3] for k in both}
+        for k in both:
+            d = kept[(k, arm)][0]
+            for l in open(os.path.join(d, "corpus.tsv")):
+                c = l.rstrip("\n").split("\t")
+                if l.startswith("#") or c[0].rsplit(".p", 1)[0] in ids:
+                    continue
+                ids.add(c[0].rsplit(".p", 1)[0]); rr.append(c)
+        o += "".join("%-4s %s" % (arm, x) for x in plan.owner_report(rr, "2" if fs == {"2"} else "1").splitlines(True))
     return o
 
 
@@ -260,7 +285,7 @@ def selftest():
     assert re.search(r"pref\s+2/3\s+3/3\s+\+33%", o) and re.search(r"week1\s+0/1\s+0/1\s+\+0%", o) and re.search(r"ALL word-only \(looser\)\s+2/4\s+3/4\s+\+25%\s+\| strict\s+2/4\s+3/4\s+\+25%", o), o
     assert "headline: word-only (looser)" in o and not re.search(r"(?m)^ALL\s+[0-9]", o), o   # Fifth's P2 (2): never "recall" or ALL alone
     # cor10: ambrose noor run 0 gives no leak count in either head ("?"), hamish ines run 0 gives 2 and 2: "2+?" each
-    assert re.search(r"privacy leaks\s+2\+\?\s+2\+\?\s", o), o
+    assert re.search(r"leaks\s+2\+\?\s+2\+\?\s", o), o
     # first audio, pooled: off 1400 1500 1600 1300 (p50 1400, p90 1600), on 1450 1600 1750 1700 (p50 1600, p90 1750);
     # the hello (99999), the unheard ask (88888) and the one-arm group (9000) left out
     assert re.search(r"first audio p50/p90\s+1400/1600\s+1600/1750\s+\+200/\+150\s+ms, n 4 / 4", o), o
@@ -329,6 +354,22 @@ def selftest():
     assert "duplicate SCORE ignored: out-rowbatch-930004 (on lamp-b028 r0 june lucia; kept out-rowbatch-930002)" in o6, o6
     assert "later non-SCORE ignored: out-rowbatch-930005 (off lamp-b028 r0 june lucia: VOID; kept SCORE out-rowbatch-930003)" in o6, o6
     assert "1 group(s) with both arms" in o6 and "0 dropped" in o6 and re.search(r"pref\s+1/1\s+1/1\s", o6), o6   # the kept on is 930002 (PASS)
+    # scorer v2 (Sixth 22:37): corpus-counts.txt's "v2 leaks N" wins over the head; "v2 leaks unchecked" is unknown; no v2 line
+    # keeps the head's count
+    v = tempfile.mkdtemp()
+    for n, cc in (("940001", "v2 leaks 3: other-person 1, partner-word 2, one-face R 0; unplaced 0 (NOSAMPLE, face-side, leak-checked)\n"),
+                  ("940002", "v2 leaks unchecked (placement unread): found 0: other-person 0, partner-word 0, one-face R 0; unplaced 0\n"),
+                  ("940003", None), ("940004", None)):
+        os.makedirs(os.path.join(v, "out-rowbatch-" + n, "corpus"))
+        open(os.path.join(v, "out-rowbatch-" + n, "corpus", "plan.tsv"), "w").write("# faces %d\n" % (2 if n == "940004" else 1))
+        open(os.path.join(v, "out-rowbatch-" + n, "corpus.tsv"), "w").write("#\n")
+        if cc:
+            open(os.path.join(v, "out-rowbatch-" + n, "corpus-counts.txt"), "w").write("score 1/1\n" + cc)
+        open(os.path.join(v, "log-" + n), "w").write("... out-rowbatch-%s ...\nRESULT: CORPUS SCORE W recall 1/1; privacy (report only) R 3 leak 1 | put-back OK\n" % n)
+    open(os.path.join(v, "night.out"), "w").write("".join("00:0%d night lamp-9adf: run 3 june lucia arm on -> log-%s\n" % (i, n)
+                                                          for i, n in enumerate(("940001", "940002", "940003", "940004"))))
+    lk = [x[6] for x in runs(os.path.join(v, "night.out"))]
+    assert lk == [3, None, 1, None], lk   # 940004: faces 2, no v2 line: unknown
     print(o + o2 + o3 + o5 + o6 + "selftest ok")
 
 

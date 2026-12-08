@@ -27,15 +27,20 @@ d=$(printf '%s\n' $* | sort | uniq -d | paste -sd' ' -); [[ -z $d ]] || { echo "
 [[ $LAMP == lamp-b028 || $LAMP == lamp-9adf || $LAMP == lamp-74ff || $LAMP == lamp-361f ]] || { echo "STOP: CORPUS nights run on Finn (lamp-b028), Alex (lamp-9adf), Nova (lamp-74ff) or Jade (lamp-361f), not $LAMP"; exit 1; }   # cor14: + Nova, Jade (as cor12d)
 ARMS=${ARMS:-on base}; NA=$(wc -w <<<"$ARMS" | tr -d ' '); for a in $ARMS; do [[ $a == off || $a == on || $a == base ]] || { echo "STOP: ARMS holds off, on and/or base, not $a"; exit 1; }; done
 # cor14 (Fifth's P1-b, 7 Dec): MIN defaults to the kit's own 240 (seed budget 150 + 44 asks); 90 cut the asks.
-KIT=./run-cor15-c48eb79a8df8.sh MIN=${CORPUS_MIN:-240} NEXTF=$HOME/lamp-rows/${LAMP#lamp-}-next DRYN=${NIGHT_DRY:-}
+KIT=./run-cor16-46cbb0445a27.sh MIN=${CORPUS_MIN:-240} NEXTF=$HOME/lamp-rows/${LAMP#lamp-}-next DRYN=${NIGHT_DRY:-}
 [[ -n $DRYN ]] && NEXTF=/dev/null
+# cor13c/cor15 (Seventh 7 Dec): the build the lamp must have installed comes from the env (lamps round to 18217 on the
+# stable feed), both or neither; the default is 17946. run-held.sh and the kit check it against the lamp's state.json.
+[[ -n ${SEQ:-} && -z ${EXPECT_COMMIT:-} || -z ${SEQ:-} && -n ${EXPECT_COMMIT:-} ]] && { echo "STOP: set SEQ and EXPECT_COMMIT together"; exit 1; }
+SEQ=${SEQ:-17946} EXPECT_COMMIT=${EXPECT_COMMIT:-c3f1ad57a64e26f056f921209cc11ee6d87ab156}
+[[ $SEQ =~ ^[0-9]+$ && $EXPECT_COMMIT =~ ^[0-9a-f]{40}$ ]] || { echo "STOP: SEQ must be a number and EXPECT_COMMIT a full 40-hex commit"; exit 1; }
 CLOCK=${NIGHT_NOW:-}
 now() { [[ -n $DRYN ]] && echo "$CLOCK" || date +%s; }
 hm() { date -r "$(now)" +%H:%M; }
 nap_to() { if [[ -n $DRYN ]]; then CLOCK=$1; else sleep $(( $1 - $(date +%s) )); fi; }
 trap ': >"$NEXTF"' EXIT
 ENDS=$(date -j -f '%Y-%m-%d %H:%M:%S' "$(date -r "$(now)" +%F) $END:00" +%s); (( ENDS <= $(now) )) && ENDS=$((ENDS + 86400))
-echo "$(hm) night $LAMP: HARD_END $END = $(date -r "$ENDS" '+%a %H:%M'), MIN $MIN"
+echo "$(hm) night $LAMP: HARD_END $END = $(date -r "$ENDS" '+%a %H:%M'), MIN $MIN, SEQ $SEQ ${EXPECT_COMMIT:0:10}"
 left() { echo $(( (ENDS - $(now)) / 60 )); }
 for r in $RUNS; do for pair in "$@"; do
   # the whole pair (every arm) must fit: before HARD_END, and before local midnight (else wait to 00:01)
@@ -49,7 +54,7 @@ for r in $RUNS; do for pair in "$@"; do
   echo "$(hm) night $LAMP: run $r $pair arm $arm -> $log"
   if [[ -n $DRYN ]]; then CLOCK=$(( CLOCK + MIN * 60 )); continue; fi
   CORPUS_SWITCHES=$arm CORPUS_RUN=$r CORPUS_MIN=$MIN LAMP=$LAMP ONLY=CORPUS CORPUS_PEOPLE="$pair" NO_PERSON=yes POSE_ONLY_OK=1 HARD_END=$END \
-    SEQ=17946 EXPECT_COMMIT=c3f1ad57a64e26f056f921209cc11ee6d87ab156 ../run-held.sh "$LAMP" $((MIN + 5)) -- "$KIT" >"$log" 2>&1; rc=$?
+    SEQ=$SEQ EXPECT_COMMIT=$EXPECT_COMMIT ../run-held.sh "$LAMP" $((MIN + 5)) -- "$KIT" >"$log" 2>&1; rc=$?
   : >"$NEXTF"
   grep -m1 '^RESULT' "$log" | cut -c1-200
   grep -q '^RESULT' "$log" || { echo "$(hm) night $LAMP: no RESULT ($(grep -m1 -E '^STOP|hardstop' "$log" | cut -c1-160)): loop stopped"; exit 1; }

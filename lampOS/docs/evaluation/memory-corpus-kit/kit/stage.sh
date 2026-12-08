@@ -85,10 +85,25 @@ elif [[ ${ONLY:-} == HISTORY ]]; then BATCH_FULL=${BATCH_FULL:-7127fe92b789bd155
 # cor12b (7 Dec 01:4x): 372e4d3bb4 + #9636 (a read marks used once a day) = 2f3c750cc4 (art-merged-1207, CI 47683239463), dir art-2f3c750cc4/.
 # cor12c (memory-builder, 7 Dec): 2f3c750cc4 + #9635 cfc6f1dcca (LAMP_MEMORY_NOTE_ABOUT_MOST: the note's nightly summary cut
 # to at most N bytes) = 1847649656 (art-about-1207, CI 47698612172), dir art-1847649656/.
-else ART_REV=1847649656d93ddb171375a83443a5d9987aeae3
+# cor15 30-day full run (memory-builder, 7 Dec 23:1x): the memstack art, memory-builder/art-memstack-1208 376a8b9ded =
+# lamp-voice e448501aa1 + #9623 #9632 #9630 #9424 #9640 #9382(4c43843628) #9676 #9675 #9656 #9333 #9706(16f7190599) #9392(81897cb409)
+# #9718 (ART-NOTES.md in the tree), dir art-376a8b9ded/ (CI artifact lampos-arm64-376a8b9ded…).
+# cor15b (memory-builder, 8 Dec 06:3x, the lead 04:1x): art-memstack-1208b a69047e87d = 376a8b9ded's lamp-voice moved to
+# e00e352ee3 + #9626 5f8438ba24, #9633 66928a7d6e, #9631 1184bfa847, #9635 0790b67441 (rebased), #9681 96026b5dd6,
+# #9682 f4212f3b31, #9705 d4ab343bb6, #9728 3b60fc2a93, #9730 80458f3029 (CI 47913137000), dir art-a69047e87d/.
+# cor16 (as kit-9705, 8 Dec): KIT_ART picks the art by the lamp's base: 1208b (default, a69047e87d, for an installed
+# 18263) or 1208c (9f650a9815 = 1208b merged with 18380 4a878bb80b, CI 47957396266, for an installed 18380). Anything
+# else is refused; SEQ/EXPECT_COMMIT come from the env (night.sh), and stage_gate checks the installed one is an
+# ancestor of the art either way (18380 is not one of 1208b's: that pairing is refused).
+# 1208d (the coordinator 09:3x: 1208c + #9337 + #9762 RANK_MATCH_FIRST, CI pending) is named but has no rev yet: refused
+# until its rev is pinned here.
+else case ${KIT_ART:-1208b} in 1208b) ART_REV=a69047e87d3ae892c4f853687bab3ae493661fd0;; 1208c) ART_REV=9f650a98151ead8666dafc205e03e54837003717;;
+  1208d) echo "STOP: KIT_ART=1208d has no art rev pinned yet (CI pending): use 1208c"; exit 1;;
+  1208e) echo "STOP: KIT_ART=1208e (the nightly-summary probe fix, NIGHTLY-ZERO-1208) has no art rev pinned yet: use 1208c"; exit 1;;
+  *) echo "STOP: KIT_ART is 1208b, 1208c, 1208d or 1208e, not '$KIT_ART'"; exit 1;; esac
   [[ -n ${DRY:-} && -n ${DRY_ART_REV:-} ]] && ART_REV=$DRY_ART_REV
   BATCH_FULL=$ART_REV ART_RUN=-; fi
-ART_WHAT="art-about-1207 1847649656: art-merged-1207 2f3c750cc4 (372e4d3bb4 + #9636 a read marks used once a day) + #9635 (the note's nightly summary within LAMP_MEMORY_NOTE_ABOUT_MOST bytes)"
+ART_WHAT="art-memstack-${KIT_ART:-1208b} ${ART_REV:0:10}$([[ ${KIT_ART:-} == 1208c ]] && echo " (1208b + 18380 4a878bb80b)" || :): lamp-voice e00e352ee3 + the open memory PRs (#9626 stem, #9633 focus, #9631 note summary, #9635 about cut, #9681 fused, #9682 settle, #9705, #9728 told ids, #9730 said day, #9424, #9676, #9706, #9718 ...; ART-NOTES.md)"
 [[ $ART_REV == a14700448fd40218e5f4389b0e9fb8477d69c144 ]] && ART_WHAT="art-merged-1205b 28f81c2202 + #9628 f1-nudge + #9626 F2 + #9630 rel-dates + #9629 lookup-log + 9abb77ab15 told_dated + a14700448f lookup switches in the second worker"
 PR_SW=${PR_SW:-}
 ONE_SW=${RICH_SW:-${DATES_SW:-${OBS2_SW:-$PR_SW}}}
@@ -99,7 +114,13 @@ SBINS="lamp-voice lamp-memory"
 # 1203d: the batch's product unit (deploy/product/lamp-voice.service:751, #9389 25b8eba584) sets LAMP_MEMORY_NOTE_RICH=on,
 # the installed lamp-voice unit does not: PRODON is set =on in BOTH arms by the owner drop-in (OCONF), so it is no A/B
 # switch here; the OFF/ON env checks leave it out of envsha (OVARS) and read it =on in each arm. ONLY=RICH: none.
-SWITCHES="LAMP_NIGHTLY_RETRY_ONCE LAMP_NIGHTLY_ANY_QUIET LAMP_MEMORY_NIGHTLY_SUMMARY LAMP_MEMORY_NOTE_RICH LAMP_KEEP_DATES LAMP_MEMORY_OBSERVE_FOLDS LAMP_DESK_OWNER_HOLD LAMP_LAMP_LINES_OWNER LAMP_CONVERSATION_LAMP_LINES_TOLD LAMP_OWNER_AWAY_KEEP LAMP_MEMORY_HITS_JOURNAL LAMP_REFUSED_KEEP_KEEPS_EXCHANGE LAMP_MEMORY_HITS_TOLD LAMP_MEMORY_RECALL_STEM LAMP_MEMORY_DONE_YES_AGAIN LAMP_MEMORY_HITS_ROOM_NOT_ASKER LAMP_SECOND_OWN_ECHO_CUT_END LAMP_TOLD_DATES LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY LAMP_MEMORY_LOOKUP_FOCUS"
+# cor15 memstack (memory-builder, 7 Dec 22:3x, the lead): the memstack art lacks #9626 (RECALL_STEM), #9631 (NOTE_NIGHTLY_SUMMARY), #9633 (LOOKUP_FOCUS) and #9635 (NOTE_ABOUT_MOST), stacked on old arts and rebased tonight for the next art; it adds #9706 (DAY_LINES_NO_WORD) and #9676 (DONT_KNOW_RECALL_TOOL).
+SWITCHES="LAMP_NIGHTLY_RETRY_ONCE LAMP_NIGHTLY_ANY_QUIET LAMP_MEMORY_NIGHTLY_SUMMARY LAMP_MEMORY_NOTE_RICH LAMP_KEEP_DATES LAMP_MEMORY_OBSERVE_FOLDS LAMP_DESK_OWNER_HOLD LAMP_LAMP_LINES_OWNER LAMP_CONVERSATION_LAMP_LINES_TOLD LAMP_OWNER_AWAY_KEEP LAMP_MEMORY_HITS_JOURNAL LAMP_REFUSED_KEEP_KEEPS_EXCHANGE LAMP_MEMORY_HITS_TOLD LAMP_MEMORY_DONE_YES_AGAIN LAMP_MEMORY_HITS_ROOM_NOT_ASKER LAMP_SECOND_OWN_ECHO_CUT_END LAMP_TOLD_DATES LAMP_MEMORY_DAY_LINES_NO_WORD LAMP_MEMORY_DONT_KNOW_RECALL_TOOL LAMP_MEMORY_RECALL_STEM LAMP_MEMORY_LOOKUP_FOCUS LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY LAMP_MEMORY_RECALL_FUSED LAMP_MEMORY_NIGHTLY_SETTLE LAMP_MEMORY_TOLD_SAID_DAY LAMP_MEMORY_NOTE_HABITS"
+# cor16 (the feature audit, score-v2/FEATURE-AUDIT-1208.md): + #9425 NOTE_HABITS (#9657, on lamp-voice since train 1434: in both
+# arts, stage_gate greps its string); it feeds the KNOWLEDGE bucket.
+# cor15b (8 Dec): + #9626 RECALL_STEM, #9633 LOOKUP_FOCUS, #9631 NOTE_NIGHTLY_SUMMARY (back, rebased onto the memstack), #9681
+# RECALL_FUSED (no MiniLM on the lamps: fused runs without meaning, the lead 04:1x), #9682 NIGHTLY_SETTLE, #9730 TOLD_SAID_DAY.
+# #9705 UNPLACED_SOLE_OWNER stays out: its leg is FACES=1, owner only; #9728 (told ids in the lookup line) has no switch.
 # cor10: + LAMP_TOLD_DATES (#9390 rel-dates 3af199b8f6, remember/dates.rs:69 TOLD_ENVIRONMENT), an A/B switch like the rest.
 # cor11 (the coordinator, 6 Dec): + LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY (#9631, remember.rs:2777: the nightly summary in the
 # rich note's "about", days.rs:2017) and LAMP_MEMORY_LOOKUP_FOCUS (lands later today): bset 19, each gated on the art's
@@ -126,9 +147,10 @@ PRODON=; [[ $ONE_SW != LAMP_MEMORY_NOTE_RICH ]] && PRODON=LAMP_MEMORY_NOTE_RICH 
 # SWITCHES (their readback counts NAME=on, the bset): env_on_cmd writes each as is in the ON arm, OFF leaves it unset;
 # stage_gate greps each name in lamp-voice; row-batch.sh adds the names to SWRX (out of envsha; the pre's bset 0 catches one
 # set as found) and reads them back as "vsw" (ON: exactly VALSW, OFF: none). ONLY=CORPUS only (row-batch.sh empties it else).
-[[ -z $ONE_SW ]] && VALSW="LAMP_MEMORY_NOTE_ABOUT_MOST=640" || VALSW=
+[[ -z $ONE_SW ]] && VALSW="LAMP_MEMORY_HITS_WITHIN_MS=150 LAMP_MEMORY_NOTE_ABOUT_MOST=640" || VALSW=   # cor15b: + #9635 ABOUT_MOST=640 (back with NOTE_NIGHTLY_SUMMARY)
+# cor15 memstack: the turn's memory searches get 150 ms (60 cut 28/135 own-scope lookups on Jade, 7 Dec); was LAMP_MEMORY_NOTE_ABOUT_MOST=640 (#9635, not in the memstack)
 OVARS="LAMP_ONBOARDING_FILE|LAMP_PERSON_NAME|${OBSV// /|}${PRODON:+|${PRODON// /|}}" PRODENV=$(for n in $PRODON; do printf 'Environment=%s=on\\n' "$n"; done)
-SREPO=${REPO:-$HOME/harnesses/worktrees/autonomous/memory-builder-9398}
+SREPO=${REPO:-$HOME/lamp-rows/memory-builder/lampos-ref.git}   # cor16 (the Lead 09:0x): a --mirror clone, never a worktree
 SART=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/art
 SART=${ART_DIR:-$SART-${BATCH_FULL:0:10}}
 
@@ -144,6 +166,7 @@ stage_gate() { local b s n k=$(dirname "$SART")
     file "$SART/$b" | grep -q 'ARM aarch64' || { echo "art: $b is not aarch64"; return 1; }
     [[ $b == lamp-voice ]] && VSHA=$s || MSHA=$s; done
   for n in ${ONE_SW:-$SWITCHES $PRODON $OBSV} $(for v in $VALSW; do echo "${v%%=*}"; done); do (( $(strings -a "$SART/lamp-voice" | grep -cF -- "$n") >= 1 )) || { echo "art: no '$n' in lamp-voice"; return 1; }; done
+  for n in $MEMSW; do (( $(strings -a "$SART/lamp-memory" | grep -cF -- "$n") >= 1 )) || { echo "art: no '$n' in lamp-memory (MEMSW)"; return 1; }; done   # cor16
   if [[ -n $DATES_SW ]]; then local vb; for n in $DATES_RX; do vb=$(LC_ALL=C grep -c -aF -- "$n" "$SART/lamp-voice")
     (( vb >= 1 )) || { echo "art: no mai rule (#9539: '$n') in lamp-voice"; return 1; }; done
   elif [[ -n $OBS2_SW ]]; then local vb; vb=$(LC_ALL=C grep -c -aF -- "$OBS2_RX" "$SART/lamp-voice")
@@ -209,6 +232,19 @@ EOF
 # salt never rides this command line; with no drop-in before (the other modes) nothing is carried. The file stays 0600.
 env_on_cmd() { local sw; sw=$(for n in ${ONE_SW:-$SWITCHES}; do printf 'Environment=%s=on\\n' "$n"; done; for v in $VALSW; do printf 'Environment=%s\\n' "$v"; done)   # cor12c: + VALSW as is
   echo "umask 077; o=\$(grep -E '^Environment=LAMP_MEMORY_LOOKUP_(DEBUG|SALT)=' /run/systemd/system/lamp-voice.service.d/$ECONF 2>/dev/null); printf '[Service]\\n$sw%s\\n' \"\$o\" > /run/systemd/system/lamp-voice.service.d/$ECONF && unset o && systemctl daemon-reload && systemctl restart lamp-voice && echo restarted"; }
+# mem_on_cmd (cor15b, memory-builder 8 Dec): #9681's LAMP_MEMORY_RECALL_FUSED is read by lamp-memory itself, from its own
+# unit's env (crates/memory/src/application.rs:319, "recall fused=on"), as well as by lamp-voice (process.rs:1688, its
+# workers): the ON arm writes it in lamp-memory's env drop-in $ECONF too and restarts lamp-memory, before env_on_cmd's
+# lamp-voice restart. Prints nothing when the ON switches lack it (and with ONE_SW). The put-back removes $MD/$ECONF.
+# cor16 (the coordinator 09:3x): MEMSW = every ON switch lamp-memory reads from its OWN env: #9681 RECALL_FUSED (also
+# lamp-voice's, in SWITCHES) and, on 1208d only, #9762 RANK_MATCH_FIRST (lamp-memory only). All go in that one drop-in;
+# row-batch reads each back ("msw NAME n": 1 in ON, 0 in OFF and after the put-back), stage_gate greps each in lamp-memory.
+MEMSW="LAMP_MEMORY_RECALL_FUSED"; [[ ${KIT_ART:-} == 1208[de] ]] && MEMSW="$MEMSW LAMP_MEMORY_RANK_MATCH_FIRST"
+[[ -n $ONE_SW ]] && MEMSW=
+mem_on_cmd() { [[ -n $MEMSW ]] || return 0; local e; e=$(for n in $MEMSW; do printf 'Environment=%s=on\\n' "$n"; done)
+  echo "install -d -m 0755 /run/systemd/system/lamp-memory.service.d && printf '[Service]\\n$e' > /run/systemd/system/lamp-memory.service.d/$ECONF && systemctl daemon-reload && systemctl restart lamp-memory && echo mrestarted"; }
+# msw_read: one "msw NAME n" line per MEMSW name (n = its =on count in lamp-memory's /proc environ), lamp side
+msw_read() { echo "m=\$(systemctl show -p MainPID --value lamp-memory); for n in ${MEMSW:-none}; do echo msw \$n \$(tr '\\0' '\\n' </proc/\$m/environ 2>/dev/null | grep -cx \"\$n=on\"); done"; }
 # obs_stage_cmd (cor10, ONLY=CORPUS, both arms): lamp lines for the staging script, after stage_lamp_cmd. The salt file
 # scp'd to $SLAMP-salt is read by the shell (cat's argv holds only the path; printf is a builtin), removed at once, and
 # written with LAMP_MEMORY_LOOKUP_DEBUG=on into the env drop-in $ECONF (0600). The put-back removes $ECONF (and any
