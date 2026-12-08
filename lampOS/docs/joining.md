@@ -816,6 +816,9 @@ cap. Reusable pieces and the traps already met are in `~/lamp-rows/KITS.md`
 on the lead's Mac. Camera conditions are judged from the lamp's own eyes (the
 journal's "a face in N"; `sight.jpg` viewed locally, never posted), never from
 the Mac's camera, which sees behind the lamp.
+A kit with audio or images publishes its generated media with
+`lampOS/tools/test-assets.sh` and fetches it by manifest and sha256, never
+regenerating it (`evaluation/test-assets.md`).
 
 **Lamp access.** Read-only reads of a lamp need no ask; any change to a lamp
 needs the lead's yes, or the lead's agent's on the lead's word, except a
