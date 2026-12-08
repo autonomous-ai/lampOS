@@ -24,10 +24,12 @@ export function readBlocks(indexFile) {
     const path = resolve(dirname(indexFile), file);
     const receipt = JSON.parse(readFileSync(path, 'utf8'));
     const base = dirname(path);
+    const facts = receipt.facts == null ? { rows: [] } : verifiedReport(base, receipt.facts);
+    if (facts.room_sha256 != null) assert.equal(facts.room_sha256, receipt.room.sha256);
     return {
       plays: receipt.plays,
       room: verifiedReport(base, receipt.room),
-      facts: receipt.facts == null ? { rows: [] } : verifiedReport(base, receipt.facts),
+      facts,
     };
   });
 }

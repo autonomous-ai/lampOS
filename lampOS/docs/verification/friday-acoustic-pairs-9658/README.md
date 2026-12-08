@@ -30,3 +30,16 @@ node --test paired.test.mjs paired-blocks.test.mjs
 Each measured attempt names its acoustic basis. Each arm reports how many qualifying intervals came from the full window, a continuous prefix or a complete-answer prefix. Played attempts without an answer and quality exclusions remain in the ledger.
 
 The ten-track fixture was exported again as two local recordings, each numbered 1–5. Each ran against the original five clip references in the same order. The turn bus spanned both recordings, so each exporter listed five in-window and five outside-window verdicts. Reconciliation recovered the original five timed pairs, three full-answer quality pairs and 200 ms p50/p90 paired saving. Swapping room exports between arms failed the native verdict check. Replacing an export after making its receipt failed the digest check.
+
+### Check the complete emitted answer
+
+On the recording holder, run the following in the pinned scorer environment against the same kit and exact room export. Supply the lamp's verified IANA timezone for local clock and weekday questions. Omit the flag if it is unknown. The London question names its own timezone.
+
+```sh
+python3.12 -I whole_answer.py SCORER_DIR BLOCK_KIT ROOM.json --lamp-zone Asia/Ho_Chi_Minh > FACTS.json
+python3.12 -I test_whole_answer.py SCORER_DIR
+```
+
+The reader checks the script against the recognized question, the single answered verdict, its playout session and the ordered text pieces ending in exactly one finished reply. A strict acoustic row supplies evidence that the answer began in the room. The content label describes the complete emitted text. The report contains the room file's digest, publisher and numeric verdict identifiers, form codes, labels and counts. The receipt builder checks the digest and publisher before accepting the labels.
+
+Closed forms currently cover local and London time, weekday, ounces in a pound, two plus two, fifteen percent of eighty, Australia's capital, spelling “necessary,” “thank you” in Spanish, and the morning greeting. Time and weekday checks require the same applicable clock minute or date from the start of the played question through first heard answer. Unsupported answers and additional unparsed clauses stay unresolved. Each independently numbered five-question synthetic recording produced three expected answers and two contradictions. Both the single-recording and block reporters retained the same three corroborated pairs.

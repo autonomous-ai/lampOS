@@ -66,9 +66,17 @@ def receipt(
         )
     if facts_file is not None:
         data, result["facts"] = source_file(facts_file)
+        if "room_sha256" in data and data["room_sha256"] != descriptor["sha256"]:
+            raise ValueError("quality export came from different room bytes")
+        bound_keys = {(r[0], r[2], r[3], r[1]) for r in reported}
         local_keys = {(r[2], r[3], r[1]) for r in reported}
         if any(
             (f["request"], f["play"], f["verdict_seq"]) not in local_keys
+            or (
+                "boot" in f
+                and (f["boot"], f["request"], f["play"], f["verdict_seq"])
+                not in bound_keys
+            )
             for f in data["rows"]
         ):
             raise ValueError("quality verdict does not belong to this recording")

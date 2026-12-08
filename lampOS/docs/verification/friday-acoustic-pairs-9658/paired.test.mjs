@@ -51,6 +51,7 @@ test('separate verdicts on one play and outside plays cannot form pairs', () => 
   assert.equal(r.comparison.word_attributed.off.acoustic_ms.n, 0);
   assert.throws(() => paired(order, receipts, { ...room, answered: [...room.answered, v] }));
   assert.throws(() => paired(order, receipts, room, { rows: [{ ...facts.rows[0], request: 991 }] }));
+  assert.throws(() => paired(order, receipts, room, { rows: [{ ...facts.rows[0], boot: 'other' }] }));
 });
 
 test('every original question remains in the Friday denominator', () => {

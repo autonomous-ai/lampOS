@@ -52,7 +52,7 @@ export function paired(order, plays, room, facts = { rows: [] }) {
   for (const f of facts.rows) {
     assert(!cuts.has(factKey(f)));
     assert(['expected', 'contradicted', 'unresolved'].includes(f.whole_emitted));
-    cuts.set(factKey(f), f.whole_emitted);
+    cuts.set(factKey(f), f);
   }
   let outside = 0;
   for (const v of room.answered) {
@@ -101,7 +101,9 @@ export function paired(order, plays, room, facts = { rows: [] }) {
       );
       if (cuts.has(factKey(v))) {
         assert(direct);
-        fact = cuts.get(factKey(v));
+        const quality = cuts.get(factKey(v));
+        if (quality.boot != null) assert.equal(quality.boot, v.boot);
+        fact = quality.whole_emitted;
         cuts.delete(factKey(v));
       }
     }
