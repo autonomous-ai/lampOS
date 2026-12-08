@@ -1885,7 +1885,10 @@ are the person, scope, day and kind filters: only the order of what the SQL
 already found changes. The 30-day corpus found the stored line in the turn's
 lookup for 59% of asks under 15 days old and 41% over, with no day window on
 the way: the long misses were outranked by newer lines holding one of the
-words. Off, the same query, limit and order as before, byte for byte.
+words. Off, the same query, limit and order as before, byte for byte. Vietnamese
+questions: `content_words` drops words under 3 characters, so most Vietnamese
+words count 0 and the order falls back to the old score then newest; a
+Vietnamese-aware word count is a follow-up before switch-on.
 
 `Note` contains `session`, `opened_unix_ms`, `generation`, `note`,
 `source_ids` and `invalidated`. Its note is a JSON string with `scope`,
