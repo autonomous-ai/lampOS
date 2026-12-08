@@ -1,6 +1,5 @@
 //! A line that plainly asks about something in front of the lamp calls
-//! `take_a_look` (`LAMP_LOOK_ASKED_FORCED`), and an answer that says it will
-//! look with no look called takes the look.
+//! `take_a_look` (`LAMP_LOOK_ASKED_FORCED`).
 //!
 //! On lamp-6baf on 8 Dec (the look set's quiet-room run), "Color is this?"
 //! was answered "I don't have anything in front of me to look at right
@@ -10,11 +9,10 @@
 //! about "this" is a new thing in view, whatever picture the conversation
 //! holds already. With the switch such a line's first chat round must call
 //! `take_a_look` (`tool_choice`), as `LAMP_SCHEDULE_ASKED`,
-//! `LAMP_MEMORY_KEEP_ASKED` and `LAMP_REMINDERS_ASKED` force theirs. And in
-//! the busy run obj-29, read-15 and read-10 were answered only "I'll look."
-//! with no call, and nothing more came: with the switch, a spoken turn's
-//! answer that is only such a promise, with no call in its round, takes the
-//! look as its call would ([`promises_a_look`]).
+//! `LAMP_MEMORY_KEEP_ASKED` and `LAMP_REMINDERS_ASKED` force theirs. An
+//! answer that only promises a look ("I'll look.") with no call is left as
+//! it was: taking a picture for it leaked onto lines that asked for none in
+//! three reviews running (#9903), so it is no part of this switch.
 //!
 //! The matcher errs toward not forcing, as the schedule's does: a missed
 //! force leaves the line to the model as before, while a wrong one makes
@@ -22,9 +20,8 @@
 //! more than call words is read ([`first_said`]), and its whole clause must
 //! be one of the plain visual questions ([`RULES`]) after at most a call
 //! ("Hey Lamp,"), or a look's opener ("Take a look.") with at most one of
-//! them after it; a line with a word of [`DOUBT`] anywhere forces nothing,
-//! and a promise to look is taken only for a line about something in view
-//! ([`about_in_view`]). Off, nothing is forced and nothing is taken.
+//! them after it; a line with a word of [`DOUBT`] anywhere forces nothing.
+//! Off, nothing is forced.
 
 /// Only the exact value `on`; off unless set.
 pub const ENVIRONMENT: &str = "LAMP_LOOK_ASKED_FORCED";
@@ -447,7 +444,7 @@ const OPENER: P = Seq(&[
 /// What may stand before the question: a call or a greeting.
 const CALLS: &[&str] = &[
     "hey", "hi", "hello", "okay", "ok", "so", "um", "uh", "oh", "well", "wait", "hmm", "ah",
-    "yeah", "alright", "lamp", "lamb", "please",
+    "alright", "lamp", "lamb", "please",
 ];
 
 /// A word that, anywhere in the line, takes the ask back or makes it no
@@ -557,12 +554,12 @@ fn clauses_past_the_call(sentence: &str) -> Vec<Vec<String>> {
         .map(clause_words)
         .filter(|words| !words.is_empty())
         .collect();
-    // "Look," or "Listen," set off before the question ("Look, what is
-    // this?"), never "Look at this".
+    // "Look," set off before the question ("Look, what is this?"), never
+    // "Look at this"; never "Listen,", which is about a sound.
     if clauses.len() > 1
-        && clauses.first().is_some_and(
-            |first| matches!(first.as_slice(), [one] if one == "look" || one == "listen"),
-        )
+        && clauses
+            .first()
+            .is_some_and(|first| matches!(first.as_slice(), [one] if one == "look"))
     {
         clauses.remove(0);
     }
@@ -702,145 +699,34 @@ fn past_a_short_lead(said: &str) -> Option<&str> {
             continue;
         }
         let lead: Vec<&String> = lead.iter().skip_while(|word| greeting(word)).collect();
-        return (matches!(lead.len(), 1 | 2) && !after.trim().is_empty()).then_some(after);
-    }
-}
-
-/// Whether a spoken turn's whole answer is only a promise to look ("I'll
-/// look.", "Let me take a look at it."), which needs the look its words
-/// promise: `I'll`, `I will` or `let me`, then `look`, `take a look` or
-/// `have a look`, then at most `at it`/`at this`/`at that`, and nothing
-/// else. Never "look it up", "look into" or "look for": those are a
-/// search's words, never the eyes'.
-pub fn promises_a_look(answer: &str) -> bool {
-    const PROMISE: P = Seq(&[
-        Opt(&W(&["okay", "ok", "sure", "alright"])),
-        Alt(&[
-            W(&["i'll", "ill"]),
-            Seq(&[W(&["i"]), W(&["will"])]),
-            Seq(&[W(&["let"]), W(&["me"])]),
-        ]),
-        Alt(&[
-            W(&["look"]),
-            Seq(&[W(&["take", "have"]), W(&["a"]), W(&["look"])]),
-        ]),
-        Opt(&Seq(&[
-            W(&["at"]),
-            W(&["it", "this", "that", "these", "those"]),
-        ])),
-    ]);
-    let words = clause_words(answer);
-    !words.is_empty() && whole(&PROMISE, &words)
-}
-
-/// Words that make a line about something no picture shows: what the lamp
-/// holds or looks up ([`about_in_view`]).
-const NOT_IN_VIEW: &[&str] = &[
-    "calendar",
-    "email",
-    "emails",
-    "mail",
-    "inbox",
-    "message",
-    "messages",
-    "text",
-    "texts",
-    "reminder",
-    "reminders",
-    "timer",
-    "timers",
-    "alarm",
-    "alarms",
-    "weather",
-    "forecast",
-    "web",
-    "internet",
-    "online",
-    "news",
-    "schedule",
-    "appointment",
-    "appointments",
-    "meeting",
-    "meetings",
-    "account",
-    "website",
-    "app",
-    "apps",
-    "notification",
-    "notifications",
-    "file",
-    "files",
-    "document",
-    "documents",
-    "song",
-    "music",
-    "video",
-    "up",
-    "into",
-];
-
-/// Verbs of looking something up, never with the eyes ([`about_in_view`]).
-const LOOKS_UP: &[&str] = &[
-    "search",
-    "searching",
-    "google",
-    "googling",
-    "lookup",
-    "find",
-    "research",
-];
-
-/// Whether the person's line is about something in front of the lamp, so a
-/// promise to look answers it with a look ([`promises_a_look`]). An
-/// allowlist (the re-review's P2 on #9903): it asks to look
-/// ([`asks_to_look`]), or its first sentence past the calls has a look's
-/// opener, or "this" or "these" as a thing's pronoun: at a clause's end,
-/// before "is" or "are", or before one of [`THINGS`] ("Can you check
-/// this?", "This is broken.", "these sticky notes"). Never a bare "look",
-/// "looking" or "here", nor "this" before any other word ("How do I fix
-/// this error?", "Will it rain this weekend?", "Is this a good time to buy
-/// bitcoin?"), and never a line with a word of [`DOUBT`], of [`NOT_IN_VIEW`]
-/// (calendar, news, web, online, into, up, …) or of [`LOOKS_UP`] (search,
-/// google, find, …), nor "check … for" ("Can you check my calendar for
-/// this?"). Read past the lamp's name too, as the force is
-/// (`second_provider::past_the_name`).
-pub fn about_in_view(said: &str) -> bool {
-    if asks_to_look(said) {
-        return true;
-    }
-    let about = |said: &str| {
-        let words = clause_words(said);
-        // Never a line about what no picture shows, or one that asks to look
-        // something up: "Can you look into this?", "Can you check my
-        // calendar for this?" (the third review's P2 on #9903).
-        let checks_for = words
-            .iter()
-            .position(|word| word == "check")
-            .is_some_and(|at| words[at..].iter().any(|word| word == "for"));
-        if checks_for
-            || words.iter().any(|word| {
-                DOUBT.contains(&word.as_str())
-                    || NOT_IN_VIEW.contains(&word.as_str())
-                    || LOOKS_UP.contains(&word.as_str())
-            })
-        {
-            return false;
-        }
-        let Some((first, _)) = first_said(said) else {
-            return false;
+        // Only words that could be the lamp's name misheard: never a word in
+        // its own right, nor a person called ("No peeking.", "Listen.",
+        // "Hear that?", "Mom,"; the fourth review's P2 on #9903).
+        let a_word = |word: &&String| {
+            let word = word.as_str();
+            NOT_A_LEAD.contains(&word)
+                || DOUBT.contains(&word)
+                || crate::second_provider::OPENS_SET_OFF.contains(&word)
+                || crate::second_provider::NOT_A_NAME.contains(&word)
         };
-        clauses_past_the_call(first).iter().any(|clause| {
-            whole(&OPENER, clause)
-                || clause.iter().enumerate().any(|(at, word)| {
-                    matches!(word.as_str(), "this" | "these")
-                        && clause.get(at + 1).is_none_or(|next| {
-                            matches!(next.as_str(), "is" | "are") || THINGS.contains(&next.as_str())
-                        })
-                })
-        })
-    };
-    about(said) || crate::second_provider::past_the_name(said).is_some_and(about)
+        return (matches!(lead.len(), 1 | 2)
+            && !lead.iter().any(a_word)
+            && !after.trim().is_empty())
+        .then_some(after);
+    }
 }
+
+/// Words never passed over as the lamp's name misheard
+/// ([`past_a_short_lead`]): plain words and words that call a person.
+const NOT_A_LEAD: &[&str] = &[
+    "no", "don't", "dont", "never", "listen", "hear", "heard", "look", "see", "this", "that",
+    "these", "those", "it", "here", "there", "what", "how", "why", "who", "where", "when", "the",
+    "a", "an", "i", "you", "we", "they", "he", "she", "my", "your", "our", "is", "are", "was",
+    "mom", "mum", "mommy", "mama", "dad", "daddy", "papa", "grandma", "grandpa", "honey", "babe",
+    "baby", "dear", "darling", "sweetie", "guys", "kids", "son", "sis", "bro", "dude", "man",
+    "sir", "madam", "ma'am", "wow", "oops", "hmm", "oh", "um", "uh", "ah", "wait", "okay", "ok",
+    "so", "well", "yes", "yeah", "stop", "quiet", "shh", "peeking", "peek",
+];
 
 /// The force the second route's chat is given with the switch on
 /// (`second_provider::net::Chat::forcing`): a request whose last message is
@@ -869,8 +755,15 @@ fn as_said(
         }
         let last = messages.last().filter(|message| message.role == "user")?;
         let said = last.words()?;
-        let asks =
-            asks_to_look(said) || (led(said) && past_a_short_lead(said).is_some_and(asks_to_look));
+        // A word that takes the ask back or makes it no look counts over the
+        // whole line, a lead passed over too ("Don't look, how much is
+        // this?", "Never mind. What is this?").
+        let doubted = clause_words(said)
+            .iter()
+            .any(|word| DOUBT.contains(&word.as_str()));
+        let asks = !doubted
+            && (asks_to_look(said)
+                || (led(said) && past_a_short_lead(said).is_some_and(asks_to_look)));
         asks.then_some(crate::second_provider::net::Forced {
             name: crate::second_provider::LOOK_CALL,
             only: None,
@@ -927,7 +820,6 @@ mod tests {
             "How much is this, please?",
             // The third review's optional misses on #9903.
             "Hmm, what is this?",
-            "Yeah, what colour is this?",
             "Look, what is this?",
             "What kind of plant is this?",
             "What brand is this?",
@@ -985,6 +877,12 @@ mod tests {
             "I saw a phone online. How much is this?",
             "Mom. What is this?",
             "Halen. How much is this?",
+            // The fourth review's P2 and P3 on #9903: "Listen," is about a
+            // sound, and "Yeah," replies to what was just said.
+            "Listen, what is this?",
+            "Listen, what are these?",
+            "Listen, how much is this?",
+            "Yeah, how much is this?",
             // The review's P1 on #9903: a count of what is known, not seen.
             "How many planets are there?",
             "How many continents are there?",
@@ -1016,77 +914,6 @@ mod tests {
             "",
         ] {
             assert!(!asks_to_look(not_asked), "{not_asked}");
-        }
-    }
-
-    /// An answer that is only a promise to look ("I'll look.": the busy
-    /// run's obj-29, read-15, read-10) needs the look; one that says more,
-    /// or looks something up, never.
-    #[test]
-    fn only_an_answer_that_is_a_promise_to_look_needs_the_look() {
-        for promise in [
-            "I'll look.",
-            "Let me look.",
-            "Let me take a look.",
-            "Sure, I'll have a look at it.",
-            "I will look at this.",
-        ] {
-            assert!(promises_a_look(promise), "{promise}");
-        }
-        for not_a_promise in [
-            "I'll look it up.",
-            "Let me look into that.",
-            "I'll look for it.",
-            "Let me look. It's a red mug.",
-            "Looks like a red mug.",
-            "I'm still here. What's up?",
-            "",
-        ] {
-            assert!(!promises_a_look(not_a_promise), "{not_a_promise}");
-        }
-    }
-
-    /// A promise to look answers a line about something in view with a
-    /// look, never one about what no picture shows (the review's P3 on
-    /// #9903).
-    #[test]
-    fn only_a_line_about_something_in_view_takes_a_promised_look() {
-        for about in [
-            "Hey Lamp, what is this?",
-            "Can you look here?",
-            "Lamp, what do you think of these?",
-            "Can you check this?",
-            "This is broken, what's wrong with it?",
-            "Lamp, have a look at these sticky notes.",
-        ] {
-            assert!(about_in_view(about), "{about}");
-        }
-        for not_about in [
-            "Can you check my calendar?",
-            "Lamp, can you look up the weather?",
-            "Did I get any messages?",
-            "Is this meeting still on?",
-            "Never mind this.",
-            // The re-review's P2 on #9903: no bare look, looking or here,
-            // and "this" only as a thing's pronoun.
-            "Can you check this for me?",
-            "How do I fix this error?",
-            "Can you look at my essay?",
-            "Will it rain this weekend?",
-            "Is this a good time to buy bitcoin?",
-            "What do you think of this idea?",
-            "I'm looking for a good book",
-            "What's happening here in Hanoi?",
-            "I got an email. What is this?",
-            // The third review's P2 on #9903: looking something up.
-            "Can you look into this?",
-            "Can you look online for this?",
-            "Can you search the web for this?",
-            "Can you check my calendar for this?",
-            "Can you check the news on this?",
-            "What are these things on my calendar?",
-        ] {
-            assert!(!about_in_view(not_about), "{not_about}");
         }
     }
 
@@ -1131,8 +958,18 @@ mod tests {
             ("Palen. What is this?", true, true),
             ("Pray lens. What color is this?", true, true),
             ("Hey, Lynn, what is this?", true, true),
-            ("Palen. What is this?", false, false),
+            ("Polen. What is this?", false, false),
             ("Mom said so. What is this?", true, false),
+            // The fourth review's P2s on #9903: a cancelling word anywhere,
+            // or a plain or person-calling word as the lead, never.
+            ("No peeking. What is this?", true, false),
+            ("Don't look, how much is this?", true, false),
+            ("This song, what is this?", true, false),
+            ("That noise, what is this?", true, false),
+            ("Listen. What is this?", true, false),
+            ("Hear that? What is this?", true, false),
+            ("Never mind. What is this?", true, false),
+            ("Mom, what is this?", true, false),
         ] {
             name_led(line, led);
             assert_eq!(

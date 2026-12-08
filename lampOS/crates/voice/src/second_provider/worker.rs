@@ -4987,12 +4987,10 @@ pub fn serve(
     }
     if look_by_call {
         engine = engine.looking_by_call();
-        // An answer that only promises a look takes it
+        // The look's force reads only a person's spoken line
         // (`LAMP_LOOK_ASKED_FORCED`).
         if crate::look_asked::on() {
-            engine = engine
-                .taking_promised_looks(true)
-                .telling_spoken_turns(look_spoken.clone());
+            engine = engine.telling_spoken_turns(look_spoken.clone());
         }
         // What the person asked and told it goes beside the look's picture
         // (`LAMP_LOOK_TOLD`), and the look is kept with its question in the

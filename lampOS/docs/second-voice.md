@@ -8240,77 +8240,67 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   With `LAMP_LOOK_ASKED_FORCED=on` (off unless set; only with the look by
   call), a person's spoken line that plainly asks about something in front
   of the lamp must call `take_a_look` in its first round (`tool_choice`, as
-  `LAMP_SCHEDULE_ASKED` forces its calls; `look_asked::force`, read past
-  the lamp's name), whatever picture the conversation holds already: a new
-  question about "this" is a new thing in view. Only a person's line: the
-  route marks each turn it answers as spoken or not
-  (`Engine::telling_spoken_turns`), so a note the lamp wrote (a look's
-  turn, a "Sorry?", a reminder) is never forced, whatever its words.
-  `look_asked::asks_to_look` reads only the line's first sentence that is
-  more than call words, and only its whole clause after at most a call or
-  a greeting ("Hey Lamp,") and before at most a call or "please" ("…,
-  Lamp?"): a sentence after talk ("I saw a phone online. How much is
-  this?", "I sent you a document. Take a look.") or after a person's name
-  ("Mom. What is this?") is never read. A name heard as another word
-  ("Palen. What is this?", "Pray lens. …", "Hey, Lynn, …"), a lead of
-  one or two words, is passed over only when lamp-name heard the lamp's
-  name as the line began, from just before its start to a second into it
-  (the worker's `name_led_for`, told the force through
-  `Engine::knowing_the_name_led` and `look_asked::name_led`), or when the
-  line's words name the lamp (`forced_past_the_name`). With
-  `LAMP_SIMPLE_CALL` on, as in the product, the name note is off, so the
-  second seldom happens and the first is what passes over a misheard name;
-  nothing the model is told changes. The questions: what is this (thing, one,
-  stuff), what am I holding, what colour is this or are these, how many
-  do you see or are here or are there here or in front of you or me, how
-  many of these, count these, read this, what does this say, what's
-  written on this, what's the number on this, how much is this (one,
-  thing), how much does this cost, what do you see, take a look (alone or
-  before one of them). "This" and "these" only, never "that", "those" or
-  "it"; a noun after "this" only of things that can be in view
-  (`look_asked::THINGS`: a label, a note, a sign, a bottle, coins, marbles,
-  …), never a message, an email, a text, a reminder, a photo, an article
-  or a subscription, also in "how many … do you see"; and nothing after it
-  but "for me", "please" and the like, so "read this again" or "read this
-  one" ask nothing. No bare count: "How many are there?" and "How many
-  planets are there?" ask no look. A line with a word that takes the ask
-  back or makes it no look ("never mind", "don't", "stop", "song",
-  "joke", …) forces nothing, and "what time is it?" never matches. A word
-  list over the person's line, as the ASKED switches are: #7069's forced
-  pick between the look and point-light was closed for one ("light up my
-  life" bent the head at nothing), so this one reads only those whole
-  questions, never a word alone, and errs toward not forcing (the reviews
-  of #9903 narrowed it twice). Run over every finished line heard in the
-  look set's two runs on lamp-6baf (8 Dec), as heard it caught 23 of
-  the 86 look questions heard in the quiet room and 29 of the 87 in the
-  busy one; with a lead passed over only on the lines whose journal shows
-  lamp-name hearing the name as the line began, as the force does live,
-  35 and 58. It
-  caught none of the 43 lines heard for the questions that need no look
-  and no other line, and of the look set's questions as written, 81
-  of 87. And a spoken turn's answer that is only a promise to look ("I'll
-  look.", "Let me take a look.", `look_asked::promises_a_look`; never
-  "look it up", "look into" or "look for"), with no call in its round,
-  takes the look as its call would (`taking_promised_looks`), only when
-  the person's line is about something in view
-  (`look_asked::about_in_view`, an allowlist: it asks to look, or its
-  first sentence has a look's opener, or "this" or "these" as a thing's
-  pronoun, at a clause's end, before "is" or "are", or before one of
-  `THINGS`; never a bare "look", "looking" or "here", nor "this" before
-  any other word, as in "How do I fix this error?" or "Will it rain this
-  weekend?"; and never a line with a word of something no picture shows,
-  `NOT_IN_VIEW`: calendar, news, web, online, into, up, …, or of looking
-  something up, `LOOKS_UP`: search, google, find, …, nor "check … for",
-  as in "Can you look into this?" or "Can you check my calendar for
-  this?"): the journal says `its words promised a look and it called
-  none: the look is asked as its call would ask it`.
-  The look then keeps the promise, so no holding answer's going on follows
-  (`holding::Continuation::observed`). The look by the words above matches
-  only "Let me look." and its kin, and "I'll look." is a holding phrase,
-  whose going on is a written turn, where a look is dropped: in the busy
-  run obj-29, read-15 and read-10 said "I'll look." and nothing more. On
-  the quiet run cc-06 ("Color is this?") and cc-12 ("What colors are
-  these?") were answered with no look (`forced=none`, `calls=none`).
+  `LAMP_SCHEDULE_ASKED` forces its calls; `look_asked::force`), whatever
+  picture the conversation holds already: a new question about "this" is a
+  new thing in view. Only a person's line: the route marks each turn it
+  answers as spoken or not (`Engine::telling_spoken_turns`), so a note the
+  lamp wrote (a look's turn, a "Sorry?", a reminder) is never forced,
+  whatever its words. `look_asked::asks_to_look` reads only the line's
+  first sentence that is more than call words (hey, hi, hello, okay, ok,
+  so, um, uh, oh, well, wait, hmm, ah, alright, lamp, lamb, please), and
+  only its whole clause after at most those, or a "Look," set off before
+  it ("Look, what is this?"; never "Listen,", which is about a sound), and
+  before at most a call or "please" ("…, Lamp?"): a sentence after talk
+  ("I saw a phone online. How much is this?", "I sent you a document. Take
+  a look.") or after a person called ("Mom. What is this?") is never read.
+  A line with a word that takes the ask back or makes it no look ("never
+  mind", "don't", "stop", "song", "noise", "joke", …) forces nothing, the
+  whole line counted. A lead of one or two words that could be the lamp's
+  name misheard ("Palen. What is this?", "Pray lens. …", "Hey, Lynn, …")
+  is passed over only when lamp-name heard the lamp's name as the line
+  began, from just before its start to a second into it (the worker's
+  `name_led_for`, told the force through `Engine::knowing_the_name_led`
+  and `look_asked::name_led`), or when the line's words name the lamp
+  (`forced_past_the_name`); never a plain word or one that calls a person
+  ("No peeking.", "Listen.", "Hear that?", "Mom,": `look_asked::NOT_A_LEAD`,
+  `OPENS_SET_OFF`, `NOT_A_NAME`). With `LAMP_SIMPLE_CALL` on, as in the
+  product, the name note is off, so the second seldom happens and the
+  first is what passes over a misheard name; nothing the model is told
+  changes. The questions: what is this (thing, things, one, ones, stuff),
+  what kind, sort or type of a thing is this, what brand or make is this,
+  what's in my hand, what am I holding, what colour is this or are these,
+  how many do you see or are here or are there here or in front of you or
+  me, how many of these, count these, read this, what does this say,
+  what's written on this, what's the number on this, how much is this (or
+  are these, one, ones, thing, things), how much does this cost, what do
+  you see, take a look (alone or before one of them). "This" and "these"
+  only, never "that", "those" or "it"; a noun after "this" only of things
+  that can be in view (`look_asked::THINGS`: a label, a note, a sign, a
+  bottle, coins, marbles, fingers, …), never a message, an email, a text,
+  a reminder, a photo, an article or a subscription, also in "how many …
+  do you see"; and nothing after it but "for me", "please" and the like,
+  so "read this again" or "read this one" ask nothing. No bare count:
+  "How many are there?" and "How many planets are there?" ask no look.
+  "What time is it?" never matches. A word list over the person's line, as
+  the ASKED switches are: #7069's forced pick between the look and
+  point-light was closed for one ("light up my life" bent the head at
+  nothing), so this one reads only those whole questions, never a word
+  alone, and errs toward not forcing (four reviews of #9903 narrowed it).
+  Run over every finished line heard in the look set's two runs on
+  lamp-6baf (8 Dec): as heard it caught 23 of the 86 look questions heard
+  in the quiet room and 29 of the 87 in the busy one; with a lead passed
+  over only on the lines whose journal shows lamp-name hearing the name as
+  the line began, as the force does live, 35 and 49 (a floor: the
+  journal shows that hearing only on some lines); with it passed over on
+  every line, 72 and 56. It caught none of the 43 lines heard for the
+  questions that need no look and no other line, and of the look set's
+  questions as written, 81 of 87. An answer that only promises a look
+  ("I'll look.") with no call is left as before: taking a picture for it
+  leaked onto lines that asked for none in three reviews running, so it is
+  left out of this switch on purpose (in the busy run obj-29, read-15 and
+  read-10 said "I'll look." and nothing more). On the quiet run cc-06
+  ("Color is this?") and cc-12 ("What colors are these?") were answered
+  with no look (`forced=none`, `calls=none`).
 - **A skill's look step, with `LAMP_SECOND_SKILL_LOOK=on`** (off unless
   set; #941 on this route). A call the skills answer (`skills/`, in either
   folder or through `use_skill`: `worker::skill_call`), such as
