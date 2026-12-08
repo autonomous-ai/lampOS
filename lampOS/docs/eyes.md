@@ -872,8 +872,12 @@ said.
   - the likeness within 0.0006 of the CPU's at p99, and 0.0011 at most;
   - 6.2 ms a print on the NPU, against the CPU's 165 ms p50 on the look's
     thread.
-
-  `,print` has not yet run live.
+- **Live** on lamp-6baf with `on,mesh,print`:
+  - #9622's row (7 Dec 12:45 to 12:55, its person at the desk): 300
+    checks printed by the NPU, 19 by the CPU at a bar, 0 because the NPU
+    failed, 0 restarts;
+  - soak B (5 Dec 22:19 to 7 Dec 12:41): 39,993 looks on the NPU, 0 back
+    on the CPU.
 
 **When the NPU doesn't work.** Each op (`faces`, `mesh`, `print`) falls
 back to the eyes' own CPU model for that look, face or check, whatever the
