@@ -222,6 +222,19 @@ pub(crate) fn newer_first(corrected_by: &[Option<usize>]) -> Vec<usize> {
     order
 }
 
+/// `LAMP_MEMORY_CORRECTION_PULL`: whether the later line `newer` may change
+/// what `older` said: it carries a [`CORRECTION_CUES`] phrase (or "not …
+/// anymore") and shares at least one of `older`'s [`topic_words`], a name
+/// often ("Reg says Saturday instead" after "Wednesday dinner at the Fox
+/// with Reg"). Looser than [`corrected_by`]'s same fact on purpose: a
+/// change is often said in few words.
+pub(crate) fn follows_up(older: &str, newer: &str) -> bool {
+    corrects(newer) && {
+        let older = topic_words(older);
+        topic_words(newer).iter().any(|word| older.contains(word))
+    }
+}
+
 /// Whether `value`, in [`text`]'s form, may have a character the search
 /// index keeps inside a word where [`content_words`] ends one: a combining
 /// mark that is no letter ("İ" lower-cased is "i" and a dot above, so the
