@@ -230,6 +230,11 @@ No light request may arrive during that observation: the decision must
 follow the light it acknowledges. Host timings and controls are recorded in
 [the grace verification](verification/addons-judge-grace-20261021/README.md).
 
+The policy process test retains the answer variant, any available decision and
+the judge journal in its failure output. Its 5 s ask and 6 s decision bounds
+and verdict assertions stay unchanged. A host pass does not explain the
+first-attempt ARM64 timeouts tracked in #9748.
+
 A kept `light` becomes one `LightRequest` on `light/request` from
 `addon:<name>` at `Priority::Idle`, holding its `holds_ms` (30 s at most) on
 the boot's clock: every skill, the conversation, safety and a person
