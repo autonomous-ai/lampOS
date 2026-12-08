@@ -1029,6 +1029,21 @@ fn caller_of(stream: &UnixStream, helper_uid: u32) -> Caller {
     Caller::Other
 }
 
+/// The caller at `stream`'s other end, with root as the helper's user, as
+/// the say service tells it: for the face photos' app socket
+/// (`onboarding::face_angles::start_app_socket`), which takes lamp-cloud
+/// alone.
+pub(crate) fn caller_of_stream(stream: &UnixStream) -> Caller {
+    caller_of(stream, 0)
+}
+
+/// The say service's group (`LAMP_SAY_GROUP`) by its id, as its socket is
+/// opened to it; none unset or unknown.
+pub(crate) fn socket_group() -> Option<u32> {
+    let name = std::env::var(GROUP_ENVIRONMENT).ok()?;
+    group_id(&fs::read_to_string("/etc/group").ok()?, &name)
+}
+
 /// Read and check one request line from a caller that is not the Wi-Fi
 /// helper ([`parse_from`]).
 pub fn parse(line: &str) -> Result<Request, String> {
@@ -3184,6 +3199,8 @@ impl Says {
         self.next_exact().is_some_and(|index| {
             let request = &self.waiting[index].request;
             request.skill == "prepare-unplug"
+                || (request.skill == crate::onboarding::face_angles::SKILL
+                    && crate::onboarding::face_angles::on())
                 || (request.answers && crate::made_run::answers_now(&request.skill, Instant::now()))
         })
     }
@@ -4132,9 +4149,14 @@ impl Recordings {
         if voice.is_none()
             && (cache.owners_words(text).is_some() || crate::language::is_fixed(text))
         {
-            return self
-                .rendered(text)
-                .map(|(samples, said)| (tts_cache::Played::Whole(samples), said));
+            return self.rendered(text).map(|(mut samples, said)| {
+                // The face photos' countdown ends in the shutter's click,
+                // one sound, so its end is the shutter's (`LAMP_FACE_ANGLES`).
+                if crate::onboarding::face_angles::with_shutter(said) {
+                    samples.extend(crate::onboarding::face_angles::shutter());
+                }
+                (tts_cache::Played::Whole(samples), said)
+            });
         }
         cache
             .render_played(text, voice)

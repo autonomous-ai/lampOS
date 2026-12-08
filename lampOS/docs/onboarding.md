@@ -1270,18 +1270,49 @@ came from ([eyes.md](eyes.md#four-angles-at-setup-lamp_face_angles)), and
 the owner keeps or retakes each photo in the app
 ([cloud.md](cloud.md#face-photos-chosen-in-the-app-lamp_face_angles)).
 
-**Status: the phase's core is built and tested, not yet driven by the
-walk.** `onboarding::face_angles::Flow` is the state machine below, with
-its lines and the eyes' asks; the eyes and lamp-cloud sides are complete.
-What is left for the walk: run the flow in place of the setup save's
-`remember` line (`known_faces`' `at_setup` save, after the name's checks),
-say its lines through the walk's own-line path and report their ends, the
-shutter clip (a cached clip, not yet made), the eyes' asks on the
-who-socket off the interaction loop, `onboarding/face_app` read from the
-bus, the flow's `heartbeat()` on `onboarding/pending`, its lines rendered
-ahead in the speech cache (`language::FIXED_LINES`), and walk v2's face
-phase (whose runtime refuses these asks today). Until then the switch on
-changes nothing the voice says.
+**How the walk runs it.** The setup walk's first save of a new face in
+`who_you_are` (`known_faces`' `at_setup` save, once every name check has
+passed, never a rename) starts the phase in place of the eyes' `remember`
+(`face_angles::begin`), and the model is told only that the lamp takes the
+photos itself and to say nothing (`face_angles::TAKING`). The phase runs on
+a thread of its own, off the interaction loop (`face_angles::run`):
+
+- **Its lines** go through the say service as the lamp's own exact lines
+  (skill `face-photos`), each waited for until it has played whole
+  (`spoken`), so a capture never starts before its countdown ends. They
+  answer the conversation the walk is in (`Says::exact_answers`): they wait
+  for anyone heard and an answer owed, never for the walk's talk itself.
+  With the switch on they are fixed lines (`language::Language::fixed`,
+  from `face_angles::FIXED`): said in the owner's language and kept in the
+  speech cache, warmed at start (`TtsCache::warm_lines`). Off, the lamp's
+  fixed lines are as before and nothing more is rendered.
+- **The shutter** is a short synthesized click, about 220 ms
+  (`face_angles::shutter`: two bursts of noise, the mirror's slap and the
+  shutter's close, with a low knock), played at the end of "Three, two,
+  one." as one sound (`Says::played`), so its `spoken` is the shutter's end
+  and frames count only after it.
+- **The eyes' asks** (`angle_capture`, `angle_drop`, `remember_angles`) go
+  on their socket from that thread, each with its own deadline.
+- **The app's choice and reach** come from lamp-cloud alone, on the voice's
+  socket beside the say service's (`/run/lampos-say/face.sock`,
+  `face_angles::start_app_socket`, bound at start with the switch on): a
+  line is taken only from a peer in `lamp-cloud.service`, by its cgroup,
+  as the app's `mic.set` is (`say::Caller::Cloud`); any other is
+  `authority`. No bus topic carries them.
+- **The heartbeat:** `onboarding/pending`'s `face_capture` is the phase's
+  state (`face_angles::heartbeat_now`), while it runs and a minute after,
+  so lamp-cloud pushes `start`, `ready`, `ended` and `done`.
+- **"Who you are" is held open** while it runs, as a held save is
+  (`face_save_held`, renewed every 15 s), so neither the face wait nor the
+  give-up ends the step meanwhile. A face kept ends it as any save at setup
+  does (`face_saved`, the name kept in their memory); no face kept
+  (front not seen, the eyes refusing, the phase past its 6 minutes) lets
+  the hold go (`face_save_let_go`), and the step ends as after a refused
+  save, the face asked for once more after the walk.
+
+Walk v2's face phase (`LAMP_ONBOARDING_WALK_V2`) does not run it: its
+required-face runtime refuses these asks, and the four angles are not part
+of that walk.
 
 **The privacy line.** The phase opens with "I'll take a few photos of your
 face. They stay only on this lamp, and a factory reset erases them."
@@ -1295,8 +1326,8 @@ is unchanged.
 1. The cue: "Look straight at me." (front), "Now turn your head a little
    to the left.", "Now turn your head a little to the right.", "Now look
    down, like you're working on your laptop." (`face_angles::cue`).
-2. "Three, two, one." (`COUNTDOWN`), then the shutter clip; frames count
-   only after it.
+2. "Three, two, one." (`COUNTDOWN`) with the shutter's click at its end;
+   frames count only after it.
 3. The eyes' capture (`angle_capture`): up to three frames at the pose
    within 8 s; none is `not_seen`. Front is required: front not seen ends
    the phase with nothing kept (`Action::Failed`), as a refused save; the
@@ -1328,8 +1359,10 @@ is unchanged.
 The lines are in all seven languages (`in_language::LINES`), and their
 note test checks each.
 
-Tests: `onboarding::face_angles::tests` (cue, countdown and shutter before
-the capture; no reach is the skip path with no line and no wait; the decide
+Tests: `onboarding::face_angles::tests` (cue, then the countdown with its
+shutter, before the capture; the shutter's length; the fixed lines in six
+languages, and none added with the switch off; only lamp-cloud's process
+handing over what the app said; no reach is the skip path with no line and no wait; the decide
 time running out keeps `kept_no_answer`; two retakes at most; reach false
 ending a wait and true turning the app step back on; front not seen; the
 eyes' asks), `in_language::tests::every_fixed_line_is_said_in_each_language`.

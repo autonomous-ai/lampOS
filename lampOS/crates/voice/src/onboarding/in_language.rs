@@ -1385,63 +1385,6 @@ type Line = (&'static str, [&'static str; 6]);
 /// skill.toml`) and the code's (`skill.rs`).
 #[rustfmt::skip]
 pub(super) const LINES: &[Line] = &[
-    // The four-angle face photos (`LAMP_FACE_ANGLES`, `face_angles::LINES`).
-    ("I'll take a few photos of your face. They stay only on this lamp, and a factory reset erases them.", [
-        "Mình sẽ chụp vài tấm ảnh khuôn mặt bạn. Ảnh chỉ lưu trên chiếc đèn này, và khôi phục cài đặt gốc sẽ xóa chúng.",
-        "顔の写真を何枚か撮りますね。写真は私の中だけに保存され、工場出荷時の状態に戻すと消去されます。",
-        "我会给你的脸拍几张照片。照片只保存在这盏灯上，恢复出厂设置会将它们清除。",
-        "얼굴 사진을 몇 장 찍을게요. 사진은 이 램프에만 저장되고, 초기화하면 지워져요.",
-        "Je vais prendre quelques photos de votre visage. Elles restent uniquement sur cette lampe, et une réinitialisation d'usine les efface.",
-        "Jeg tager et par billeder af dit ansigt. De bliver kun på denne lampe, og en fabriksnulstilling sletter dem.",
-    ]),
-    ("Look straight at me.", [
-        "Bạn nhìn thẳng vào mình nhé.",
-        "まっすぐこちらを見てください。",
-        "请直视我。",
-        "저를 똑바로 바라봐 주세요.",
-        "Regardez-moi bien en face.",
-        "Kig lige på mig.",
-    ]),
-    ("Now turn your head a little to the left.", [
-        "Giờ bạn quay đầu sang trái một chút nhé.",
-        "では、頭を少し左に向けてください。",
-        "现在把头稍微转向左边。",
-        "이제 고개를 왼쪽으로 살짝 돌려 주세요.",
-        "Maintenant, tournez un peu la tête vers la gauche.",
-        "Drej nu hovedet lidt til venstre.",
-    ]),
-    ("Now turn your head a little to the right.", [
-        "Giờ bạn quay đầu sang phải một chút nhé.",
-        "では、頭を少し右に向けてください。",
-        "现在把头稍微转向右边。",
-        "이제 고개를 오른쪽으로 살짝 돌려 주세요.",
-        "Maintenant, tournez un peu la tête vers la droite.",
-        "Drej nu hovedet lidt til højre.",
-    ]),
-    ("Now look down, like you're working on your laptop.", [
-        "Giờ bạn nhìn xuống, như khi đang làm việc trên laptop nhé.",
-        "では、ノートパソコンで作業するときのように下を向いてください。",
-        "现在请往下看，就像在用笔记本电脑工作一样。",
-        "이제 노트북으로 일할 때처럼 아래를 내려다봐 주세요.",
-        "Maintenant, regardez vers le bas, comme si vous travailliez sur votre ordinateur portable.",
-        "Kig nu ned, som når du arbejder på din bærbare.",
-    ]),
-    ("Three, two, one.", [
-        "Ba, hai, một.",
-        "さん、に、いち。",
-        "三、二、一。",
-        "셋, 둘, 하나.",
-        "Trois, deux, un.",
-        "Tre, to, en.",
-    ]),
-    ("Look at the photo in the app: keep it, or take it again.", [
-        "Bạn xem ảnh trong ứng dụng nhé: giữ lại, hoặc chụp lại.",
-        "アプリで写真を見てください。このまま残すか、撮り直すか選べます。",
-        "请在应用里看看这张照片：保留，或者重拍。",
-        "앱에서 사진을 확인해 주세요. 그대로 두거나 다시 찍을 수 있어요.",
-        "Regardez la photo dans l'application : gardez-la, ou reprenez-la.",
-        "Se billedet i appen: behold det, eller tag det igen.",
-    ]),
     ("Let's try another one, like: tell me to stand up every hour.", [
         "Mình thử việc khác nhé, chẳng hạn: nhắc mình đứng dậy mỗi giờ.",
         "別のことを試しましょう。たとえば、1時間ごとに立ち上がるように教えて、と言ってください。",
@@ -2677,18 +2620,23 @@ fn column(language: Language) -> usize {
 /// One quoted line in `language`: a line of [`LINES`], its one slot filled
 /// as it was; anything else as it is.
 fn line_in(quoted: &str, language: Language) -> Option<String> {
-    LINES.iter().find_map(|(english, said)| {
-        let said = said[column(language)];
-        let Some((before, rest)) = english.split_once('{') else {
-            return (quoted == *english).then(|| said.to_owned());
-        };
-        let (slot, after) = rest.split_once('}')?;
-        let filled = quoted
-            .strip_prefix(before)?
-            .strip_suffix(after)
-            .filter(|_| quoted.len() >= before.len() + after.len())?;
-        Some(said.replace(&format!("{{{slot}}}"), filled))
-    })
+    // The face photos' lines are kept with their phase
+    // (`face_angles::FIXED`), each said in the language too.
+    LINES
+        .iter()
+        .chain(&super::face_angles::FIXED)
+        .find_map(|(english, said)| {
+            let said = said[column(language)];
+            let Some((before, rest)) = english.split_once('{') else {
+                return (quoted == *english).then(|| said.to_owned());
+            };
+            let (slot, after) = rest.split_once('}')?;
+            let filled = quoted
+                .strip_prefix(before)?
+                .strip_suffix(after)
+                .filter(|_| quoted.len() >= before.len() + after.len())?;
+            Some(said.replace(&format!("{{{slot}}}"), filled))
+        })
 }
 
 /// A note of the walk as said in `language`: its instruction as it is,

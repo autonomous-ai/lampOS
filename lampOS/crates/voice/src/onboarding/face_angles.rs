@@ -4,14 +4,17 @@
 //! state machine ([`Flow`]), its fixed lines in the walk's seven languages,
 //! and the eyes' asks for it ([`capture_line`], [`remember_line`]).
 //!
-//! The machine decides; it does no I/O. Whoever drives it says its lines,
-//! plays the shutter clip, asks the eyes, reads the app's choice and reach
-//! from the bus (`onboarding/face_app`) and puts [`Flow::heartbeat`] on the
-//! voice's `onboarding/pending` heartbeat, which lamp-cloud pushes to the
-//! app. **Not yet driven by the walk:** this is the tested core the
-//! who-you-are step will drive (docs/onboarding.md says what is left).
+//! The machine decides; it does no I/O. Its driver ([`begin`], a thread of
+//! its own, off the interaction loop) says its lines through the say
+//! service as the lamp's own exact lines and waits for each to play whole,
+//! asks the eyes, takes the app's choice and reach from lamp-cloud alone
+//! ([`start_app_socket`]) and puts [`Flow::heartbeat`] on the voice's
+//! `onboarding/pending` heartbeat ([`heartbeat_now`]), which lamp-cloud
+//! pushes to the app. The setup walk's first face save starts it in place
+//! of the eyes' `remember` (`known_faces`, with the switch on).
 //!
-//! One angle: its cue, "Three, two, one.", the shutter clip, then the eyes
+//! One angle: its cue, "Three, two, one." with a camera shutter's click at
+//! its end ([`shutter`], one sound, so frames count only after it), then the eyes
 //! take up to three frames at the pose within 8 s. With the app able to see
 //! the photos (its `face.capture.reach`), the capture is offered, the lamp
 //! says [`CHOOSE`] and waits [`DECIDE_MS`] after that line ends: keep goes
@@ -23,8 +26,8 @@
 //! app step on from the next capture; false turns it off at once, and ends
 //! a wait under way as `kept_no_app`.
 use lamp_msgs::face_angles::{
-    Angle, Choice, DECIDE_MS, Ended, FaceCapture, MOST_ENDED, MOST_RETAKES, Offered, Outcome,
-    REACH_WAIT_MS,
+    Angle, Choice, DECIDE_MS, Ended, FaceApp, FaceCapture, MOST_ENDED, MOST_RETAKES, Offered,
+    Outcome, REACH_WAIT_MS,
 };
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -63,8 +66,6 @@ pub enum Action {
     /// Say this fixed line (one of [`LINES`]), and tell [`Event::Said`]
     /// once it has played or was cut.
     Say(&'static str),
-    /// Play the camera's shutter clip, and tell [`Event::Said`] after it.
-    Shutter,
     /// Ask the eyes for this capture (`angle_capture`).
     Capture { capture_id: String, angle: Angle },
     /// Let the eyes drop this capture (`angle_drop`).
@@ -81,7 +82,7 @@ pub enum Action {
 /// What happened.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
-    /// The last [`Action::Say`] or [`Action::Shutter`] ended.
+    /// The last [`Action::Say`] ended.
     Said,
     /// The eyes took this capture.
     Captured(String),
@@ -102,7 +103,6 @@ enum Phase {
     Intro,
     Cue,
     Countdown,
-    Shutter,
     Capturing(String),
     /// Captured, waiting to know whether the app can see it.
     WaitingReach(String),
@@ -197,12 +197,9 @@ impl Flow {
                 self.phase = Phase::Countdown;
                 vec![Action::Say(COUNTDOWN)]
             }
+            // The countdown is said with the shutter's click at its end
+            // ([`shutter`]): frames count only once both have played.
             (Phase::Countdown, Event::Said) => {
-                self.phase = Phase::Shutter;
-                vec![Action::Shutter]
-            }
-            // Frames count only once the shutter has played.
-            (Phase::Shutter, Event::Said) => {
                 let capture_id = (self.mint)();
                 self.phase = Phase::Capturing(capture_id.clone());
                 vec![Action::Capture {
@@ -345,6 +342,7 @@ pub fn remember_line(
     one_face: bool,
     replace: bool,
     apart: bool,
+    known_only: bool,
 ) -> Value {
     let captures: serde_json::Map<String, Value> = captures
         .iter()
@@ -355,6 +353,7 @@ pub fn remember_line(
         ("one_face", one_face),
         ("replace", replace),
         ("apart", apart),
+        ("known_only", known_only),
     ] {
         if on {
             asked[field] = json!(true);
@@ -377,6 +376,457 @@ pub fn capture_answered(capture_id: &str, answer: Option<&Value>) -> Event {
     }
 }
 
+/// Whether four-angle face photos are on in the voice (`LAMP_FACE_ANGLES`).
+pub fn on() -> bool {
+    lamp_msgs::face_angles::on()
+}
+
+/// The skill name the phase's lines are said under: they answer the
+/// conversation the walk is in (`say::Says::exact_answers`), so they wait
+/// for speech and an owed answer, never for the walk's talk itself.
+pub const SKILL: &str = "face-photos";
+
+/// The phase's lines in Vietnamese, Japanese, Chinese, Korean, French and
+/// Danish, in that order: the walk's notes say them so
+/// (`in_language::line_in`), and with the switch on they are fixed lines,
+/// kept in the speech cache in the owner's language
+/// (`language::Language::fixed`).
+#[rustfmt::skip]
+pub const FIXED: [(&str, [&str; 6]); 7] = [
+    (INTRO, [
+        "Mình sẽ chụp vài tấm ảnh khuôn mặt bạn. Ảnh chỉ lưu trên chiếc đèn này, và khôi phục cài đặt gốc sẽ xóa chúng.",
+        "顔の写真を何枚か撮りますね。写真は私の中だけに保存され、工場出荷時の状態に戻すと消去されます。",
+        "我会给你的脸拍几张照片。照片只保存在这盏灯上，恢复出厂设置会将它们清除。",
+        "얼굴 사진을 몇 장 찍을게요. 사진은 이 램프에만 저장되고, 초기화하면 지워져요.",
+        "Je vais prendre quelques photos de votre visage. Elles restent uniquement sur cette lampe, et une réinitialisation d'usine les efface.",
+        "Jeg tager et par billeder af dit ansigt. De bliver kun på denne lampe, og en fabriksnulstilling sletter dem.",
+    ]),
+    (FRONT, [
+        "Bạn nhìn thẳng vào mình nhé.",
+        "まっすぐこちらを見てください。",
+        "请直视我。",
+        "저를 똑바로 바라봐 주세요.",
+        "Regardez-moi bien en face.",
+        "Kig lige på mig.",
+    ]),
+    (LEFT, [
+        "Giờ bạn quay đầu sang trái một chút nhé.",
+        "では、頭を少し左に向けてください。",
+        "现在把头稍微转向左边。",
+        "이제 고개를 왼쪽으로 살짝 돌려 주세요.",
+        "Maintenant, tournez un peu la tête vers la gauche.",
+        "Drej nu hovedet lidt til venstre.",
+    ]),
+    (RIGHT, [
+        "Giờ bạn quay đầu sang phải một chút nhé.",
+        "では、頭を少し右に向けてください。",
+        "现在把头稍微转向右边。",
+        "이제 고개를 오른쪽으로 살짝 돌려 주세요.",
+        "Maintenant, tournez un peu la tête vers la droite.",
+        "Drej nu hovedet lidt til højre.",
+    ]),
+    (DOWN, [
+        "Giờ bạn nhìn xuống, như khi đang làm việc trên laptop nhé.",
+        "では、ノートパソコンで作業するときのように下を向いてください。",
+        "现在请往下看，就像在用笔记本电脑工作一样。",
+        "이제 노트북으로 일할 때처럼 아래를 내려다봐 주세요.",
+        "Maintenant, regardez vers le bas, comme si vous travailliez sur votre ordinateur portable.",
+        "Kig nu ned, som når du arbejder på din bærbare.",
+    ]),
+    (COUNTDOWN, [
+        "Ba, hai, một.",
+        "さん、に、いち。",
+        "三、二、一。",
+        "셋, 둘, 하나.",
+        "Trois, deux, un.",
+        "Tre, to, en.",
+    ]),
+    (CHOOSE, [
+        "Bạn xem ảnh trong ứng dụng nhé: giữ lại, hoặc chụp lại.",
+        "アプリで写真を見てください。このまま残すか、撮り直すか選べます。",
+        "请在应用里看看这张照片：保留，或者重拍。",
+        "앱에서 사진을 확인해 주세요. 그대로 두거나 다시 찍을 수 있어요.",
+        "Regardez la photo dans l'application : gardez-la, ou reprenez-la.",
+        "Se billedet i appen: behold det, eller tag det igen.",
+    ]),
+];
+
+/// The fixed rows the switch adds to the lamp's fixed lines: these with
+/// it on, none with it off, so the switch off renders nothing extra.
+pub fn fixed_rows() -> &'static [(&'static str, [&'static str; 6])] {
+    if on() { &FIXED } else { &[] }
+}
+
+/// Whether `said` is the countdown, in English or the owner's words: the
+/// shutter's click is played at its end, as one sound.
+pub fn with_shutter(said: &str) -> bool {
+    on() && (said == COUNTDOWN || FIXED[5].1.contains(&said))
+}
+
+/// A camera shutter's click, synthesized: the mirror's slap and the
+/// shutter's close, two short bursts of noise with a low knock under the
+/// first, about 200 ms at the speaker's 24 kHz, a little after the line,
+/// peaks near -6 dBFS. No file and no model.
+pub fn shutter() -> Vec<i16> {
+    const RATE: f64 = crate::say::SOUND_RATE as f64;
+    let at = |ms: f64| (RATE * ms / 1_000.0) as usize;
+    let length = at(220.0);
+    let mut out = vec![0.0f64; length];
+    // A fixed noise, the same every time: a small linear congruential one.
+    let mut seed = 0x2545_f491_u32;
+    let mut noise = move || {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        f64::from(seed >> 8) / f64::from(1u32 << 23) - 1.0
+    };
+    for (start_ms, peak, decay_ms) in [(40.0, 0.9, 6.0), (130.0, 0.6, 4.0)] {
+        let start = at(start_ms);
+        let mut low = 0.0;
+        for n in 0..at(40.0) {
+            let t = n as f64 / RATE * 1_000.0;
+            let envelope = peak * (-t / decay_ms).exp();
+            // High noise for the click, a softened copy under it for body.
+            let white = noise();
+            low = 0.85 * low + 0.15 * white;
+            let knock =
+                0.35 * (2.0 * std::f64::consts::PI * 180.0 * t / 1_000.0).sin() * (-t / 18.0).exp();
+            if let Some(sample) = out.get_mut(start + n) {
+                *sample += envelope * (0.7 * white + 0.6 * low) + peak * knock;
+            }
+        }
+    }
+    let mut samples: Vec<i16> = out
+        .into_iter()
+        .map(|value| (value.clamp(-1.0, 1.0) * 16_384.0).round() as i16)
+        .collect();
+    samples.resize(
+        samples.len().div_ceil(crate::head_cue::CHUNK) * crate::head_cue::CHUNK,
+        0,
+    );
+    samples
+}
+
+/// What the app said, handed over by lamp-cloud ([`start_app_socket`])
+/// and taken by the running phase; at most [`MOST_SAID`] wait.
+static APP_SAID: std::sync::Mutex<std::collections::VecDeque<FaceApp>> =
+    std::sync::Mutex::new(std::collections::VecDeque::new());
+const MOST_SAID: usize = 16;
+
+/// The phase's heartbeat, and when it ended, if it did.
+static HEARTBEAT: std::sync::Mutex<Option<(FaceCapture, Option<std::time::Instant>)>> =
+    std::sync::Mutex::new(None);
+/// How long an ended phase stays on the heartbeat, so lamp-cloud reads its
+/// `done` (it looks once a second).
+const ENDED_KEPT: std::time::Duration = std::time::Duration::from_secs(60);
+/// Whether a phase runs now: one at a time.
+static RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The face phase's state for the `onboarding/pending` heartbeat: while it
+/// runs, and for a minute after it ends; none otherwise.
+pub fn heartbeat_now() -> Option<FaceCapture> {
+    let kept = HEARTBEAT.lock().ok()?;
+    let (heartbeat, ended) = kept.as_ref()?;
+    ended
+        .is_none_or(|ended| ended.elapsed() < ENDED_KEPT)
+        .then(|| heartbeat.clone())
+}
+
+fn set_heartbeat(heartbeat: FaceCapture, ended: bool) {
+    if let Ok(mut kept) = HEARTBEAT.lock() {
+        *kept = Some((heartbeat, ended.then(std::time::Instant::now)));
+    }
+}
+
+/// The socket lamp-cloud hands the app's choice and reach to: beside the
+/// say service's (`/run/lampos-say/face.sock`), the folder it may reach.
+pub fn app_socket_path() -> std::path::PathBuf {
+    crate::say::socket_path().with_file_name(lamp_msgs::face_angles::APP_SOCKET_NAME)
+}
+
+/// One line from the app socket's caller: taken only from lamp-cloud's own
+/// process (`say::Caller::Cloud`, its unit by its cgroup), as the app's
+/// `mic.set` is, and only a [`FaceApp`] line. The answer's line.
+pub fn app_line(line: &str, caller: crate::say::Caller) -> Value {
+    if caller != crate::say::Caller::Cloud {
+        return json!({"error": "authority"});
+    }
+    let Ok(said) = serde_json::from_str::<FaceApp>(line.trim()) else {
+        return json!({"error": "not_understood"});
+    };
+    let Ok(mut waiting) = APP_SAID.lock() else {
+        return json!({"error": "busy"});
+    };
+    if waiting.len() >= MOST_SAID {
+        waiting.pop_front();
+    }
+    waiting.push_back(said);
+    json!({"ok": true})
+}
+
+fn app_said() -> Vec<FaceApp> {
+    APP_SAID
+        .lock()
+        .map(|mut waiting| waiting.drain(..).collect())
+        .unwrap_or_default()
+}
+
+/// With the switch on, the app socket ([`app_socket_path`]) on a thread of
+/// its own, opened to the say service's group as its socket is: one line
+/// in, one out, a second to say it. Off, nothing.
+pub fn start_app_socket() {
+    if !on() {
+        return;
+    }
+    let path = app_socket_path();
+    let group = crate::say::socket_group();
+    let (listener, bound) = match crate::say::bind(&path, group) {
+        Ok(bound) => bound,
+        Err(error) => {
+            eprintln!("lamp-voice: face photos: the app's socket can't listen: {error}");
+            return;
+        }
+    };
+    let spawned = std::thread::Builder::new()
+        .name("face-app".into())
+        .spawn(move || {
+            let _bound = bound;
+            for stream in listener.incoming().flatten() {
+                use std::io::{BufRead as _, Read as _, Write as _};
+                let caller = crate::say::caller_of_stream(&stream);
+                let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(1)));
+                let _ = stream.set_write_timeout(Some(std::time::Duration::from_secs(1)));
+                let mut line = String::new();
+                let Ok(reader) = stream.try_clone() else {
+                    continue;
+                };
+                if std::io::BufReader::new(reader.take(1_024))
+                    .read_line(&mut line)
+                    .is_err()
+                {
+                    continue;
+                }
+                let answer = app_line(&line, caller);
+                let mut stream = stream;
+                let _ = writeln!(stream, "{answer}");
+            }
+        });
+    if let Err(error) = spawned {
+        eprintln!("lamp-voice: face photos: the app's socket has no thread: {error}");
+    }
+}
+
+/// The model is told this in place of the eyes' answer while the phase
+/// runs: the lamp leads it with its own lines.
+pub const TAKING: &str = "The lamp is now taking photos of their face from four angles and says each step itself. Say nothing now, not even to confirm the name or the face: the walk goes on by itself once the photos are done.";
+/// One phase runs already.
+pub const BUSY: &str = "The lamp is already taking face photos; say nothing about it.";
+
+/// What the phase saves the face under, and how.
+#[derive(Clone, Debug)]
+pub struct Save {
+    pub name: String,
+    pub one_face: bool,
+    pub apart: bool,
+    pub known_only: bool,
+}
+
+/// Starts the face phase for the setup walk's save on a thread of its own,
+/// with the eyes at `eyes` and the walk's file at `walk`; false when one
+/// runs already. It holds "who you are" open while it runs, ends it with
+/// the face saved as a save does, or lets it go when no face was kept.
+pub fn begin(eyes: &std::path::Path, walk: &std::path::Path, save: Save) -> bool {
+    use std::sync::atomic::Ordering;
+    if RUNNING
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        return false;
+    }
+    let (eyes, walk) = (eyes.to_path_buf(), walk.to_path_buf());
+    let spawned = std::thread::Builder::new()
+        .name("face-photos".into())
+        .spawn(move || {
+            run(&eyes, &walk, &save);
+            RUNNING.store(false, Ordering::SeqCst);
+        });
+    if spawned.is_err() {
+        RUNNING.store(false, Ordering::SeqCst);
+        return false;
+    }
+    true
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_millis() as u64)
+}
+
+/// A capture's id: 16 random lower-case hex digits.
+fn mint() -> String {
+    use std::io::Read as _;
+    let mut bytes = [0u8; 8];
+    let read = std::fs::File::open("/dev/urandom").and_then(|mut file| file.read_exact(&mut bytes));
+    if read.is_err() {
+        bytes = (now_ms() ^ u64::from(std::process::id()).rotate_left(32)).to_le_bytes();
+    }
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// The longest the phase runs before it gives up: four angles with two
+/// retakes each are well within it.
+const LONGEST: std::time::Duration = std::time::Duration::from_secs(6 * 60);
+/// How often "who you are" is held open while the phase runs: within the
+/// walk's hold (`FACE_SAVE_HELD_US`, 45 s).
+const HOLD_EVERY: std::time::Duration = std::time::Duration::from_secs(15);
+
+fn run(eyes: &std::path::Path, walk: &std::path::Path, save: &Save) {
+    let walk_id = std::fs::read(walk)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+        .and_then(|progress| progress["walk_id"].as_u64())
+        .unwrap_or_else(now_ms);
+    let began = std::time::Instant::now();
+    let (mut flow, mut todo) = Flow::start(walk_id, now_ms(), Box::new(mint));
+    let _ = app_said();
+    eprintln!("lamp-voice: face photos: the four angles begin");
+    let mut held: Option<std::time::Instant> = None;
+    let mut kept = false;
+    loop {
+        set_heartbeat(flow.heartbeat(), false);
+        if held.is_none_or(|at| at.elapsed() >= HOLD_EVERY) {
+            crate::onboarding::face_save_held(walk);
+            held = Some(std::time::Instant::now());
+        }
+        let mut events = Vec::new();
+        let mut over = None;
+        for action in std::mem::take(&mut todo) {
+            match action {
+                Action::Say(line) => {
+                    say(line);
+                    events.push(Event::Said);
+                }
+                Action::Capture { capture_id, angle } => {
+                    let answer = crate::tools::exchange(
+                        eyes,
+                        &capture_line(&capture_id, angle),
+                        std::time::Duration::from_millis(lamp_msgs::face_angles::SEEK_MS + 4_000),
+                    );
+                    events.push(capture_answered(&capture_id, answer.as_ref()));
+                }
+                Action::Drop(capture_id) => {
+                    let _ = crate::tools::exchange(
+                        eyes,
+                        &drop_line(&capture_id),
+                        std::time::Duration::from_secs(2),
+                    );
+                }
+                Action::Remember(captures) => {
+                    let answer = crate::tools::exchange(
+                        eyes,
+                        &remember_line(
+                            &save.name,
+                            &captures,
+                            save.one_face,
+                            false,
+                            save.apart,
+                            save.known_only,
+                        ),
+                        std::time::Duration::from_secs(10),
+                    );
+                    let name = answer
+                        .as_ref()
+                        .and_then(|answer| answer.get("remembered"))
+                        .and_then(Value::as_str)
+                        .map(str::to_owned);
+                    if let Some(name) = &name {
+                        // As a save at setup does (`tools`): "who you are"
+                        // ends with the face, and their name is kept in
+                        // their own memory.
+                        crate::onboarding::face_saved(walk, Some(name));
+                        crate::remember::keep_name_with_face(name);
+                        kept = true;
+                    } else {
+                        eprintln!(
+                            "lamp-voice: face photos: the eyes did not keep the face: {}",
+                            answer
+                                .as_ref()
+                                .and_then(|answer| answer.get("error"))
+                                .and_then(Value::as_str)
+                                .unwrap_or("no answer")
+                        );
+                    }
+                    events.push(Event::Remembered(name.is_some()));
+                }
+                Action::Finished(outcomes) => over = Some(outcomes.len()),
+                Action::Failed => over = Some(0),
+            }
+        }
+        if over.is_some() || began.elapsed() >= LONGEST {
+            break;
+        }
+        for said in app_said() {
+            events.push(match said {
+                FaceApp::Choose { capture_id, choice } => Event::Chose(capture_id, choice),
+                FaceApp::Reach {
+                    walk_id: of,
+                    reachable,
+                } if of == walk_id => Event::Reach(reachable),
+                FaceApp::Reach { .. } => continue,
+            });
+        }
+        if events.is_empty() {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            events.push(Event::Tick);
+        }
+        for event in events {
+            todo.extend(flow.step(event, now_ms()));
+        }
+    }
+    if !kept {
+        // No face kept: "who you are" is no longer held for it, and the walk
+        // asks for the face again later, as after a refused save.
+        crate::onboarding::face_save_let_go(walk);
+    }
+    eprintln!(
+        "lamp-voice: face photos: the four angles are over, the face {}",
+        if kept { "kept" } else { "not kept" }
+    );
+    set_heartbeat(flow.heartbeat(), true);
+}
+
+/// Says one of the phase's fixed lines as the lamp's own, through the say
+/// service, and waits until it has played or will not: at most its 30 s to
+/// begin and 20 s to play. The service says it in the owner's language
+/// from the speech cache, the countdown with its shutter.
+fn say(line: &'static str) {
+    use std::io::{BufRead as _, Write as _};
+    let ask = json!({"skill": SKILL, "text": line, "exact": true, "answers": true,
+        "expires_in_ms": 30_000});
+    let Ok(mut stream) = std::os::unix::net::UnixStream::connect(crate::say::socket_path()) else {
+        eprintln!("lamp-voice: face photos: the say service is not there; a line not said");
+        return;
+    };
+    if writeln!(stream, "{ask}").is_err()
+        || stream
+            .set_read_timeout(Some(std::time::Duration::from_secs(50)))
+            .is_err()
+    {
+        return;
+    }
+    for read in std::io::BufReader::new(stream).lines() {
+        let Ok(read) = read else {
+            break;
+        };
+        let told: Value = serde_json::from_str(&read).unwrap_or_default();
+        if let Some(outcome) = told["outcome"].as_str() {
+            if outcome != "spoken" {
+                eprintln!("lamp-voice: face photos: a line {outcome}");
+            }
+            break;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -394,13 +844,12 @@ mod tests {
     }
 
     /// Plays a capture through from its cue playing (or, `after_retake`,
-    /// the countdown playing): the countdown, the shutter, then the eyes'
-    /// answer. The id asked.
+    /// the countdown playing): the countdown with its shutter, then the
+    /// eyes' answer. The id asked.
     fn capture(flow: &mut Flow, now: u64, after_retake: bool, seen: bool) -> (String, Vec<Action>) {
         if !after_retake {
             assert_eq!(flow.step(Event::Said, now), vec![Action::Say(COUNTDOWN)]);
         }
-        assert_eq!(flow.step(Event::Said, now), vec![Action::Shutter]);
         let asked = flow.step(Event::Said, now);
         let Some(Action::Capture { capture_id, .. }) = asked.first().cloned() else {
             panic!("{asked:?}");
@@ -415,12 +864,11 @@ mod tests {
     }
 
     #[test]
-    fn each_angle_is_cue_countdown_shutter_then_capture() {
+    fn each_angle_is_cue_then_countdown_with_its_shutter_then_capture() {
         let (mut flow, first) = flow(0);
         assert_eq!(first, vec![Action::Say(INTRO)]);
         assert_eq!(flow.step(Event::Said, 0), vec![Action::Say(FRONT)]);
         assert_eq!(flow.step(Event::Said, 0), vec![Action::Say(COUNTDOWN)]);
-        assert_eq!(flow.step(Event::Said, 0), vec![Action::Shutter]);
         assert_eq!(
             flow.step(Event::Said, 0),
             vec![Action::Capture {
@@ -592,6 +1040,82 @@ mod tests {
     }
 
     #[test]
+    fn the_fixed_lines_are_the_phases_lines_in_six_languages() {
+        let english: Vec<&str> = FIXED.iter().map(|(line, _)| *line).collect();
+        assert_eq!(english, LINES);
+        for (line, said) in FIXED {
+            for words in said {
+                assert!(!words.is_empty() && words != line, "{line}");
+                assert!(!words.contains('"') && !words.contains('{'), "{words}");
+                assert!(!words.contains("ランプ"), "{words}");
+            }
+        }
+        // Off (as in every test), the lamp's fixed lines gain nothing.
+        assert!(fixed_rows().is_empty());
+        assert!(!with_shutter(COUNTDOWN));
+    }
+
+    #[test]
+    fn the_shutter_is_a_short_click_within_the_speakers_bounds() {
+        let click = shutter();
+        let ms = click.len() as u64 * 1_000 / u64::from(crate::say::SOUND_RATE);
+        assert!((150..=250).contains(&ms), "{ms} ms");
+        assert_eq!(click.len() % crate::head_cue::CHUNK, 0);
+        let peak = click
+            .iter()
+            .map(|sample| sample.unsigned_abs())
+            .max()
+            .unwrap();
+        assert!((4_000..=32_767).contains(&peak), "{peak}");
+        // Quiet before the slap and after the close: a click, not a tone.
+        assert!(click[..200].iter().all(|sample| *sample == 0));
+        assert!(
+            click[click.len() - 200..]
+                .iter()
+                .all(|sample| sample.unsigned_abs() < 200)
+        );
+        assert_eq!(shutter(), click, "the same click every time");
+    }
+
+    /// The app's choice and reach reach the phase only from lamp-cloud's
+    /// own process, and only as a choice or a reach.
+    #[test]
+    fn only_lamp_cloud_hands_over_what_the_app_said() {
+        use crate::say::Caller;
+        let _ = app_said();
+        let choose = r#"{"choose":{"capture_id":"f3a9c2d4e5b60718","choice":"keep"}}"#;
+        assert_eq!(
+            app_line(choose, Caller::Other),
+            json!({"error": "authority"})
+        );
+        assert_eq!(
+            app_line(choose, Caller::WifiHelper),
+            json!({"error": "authority"})
+        );
+        assert_eq!(
+            app_line(r#"{"pick":1}"#, Caller::Cloud),
+            json!({"error": "not_understood"})
+        );
+        assert_eq!(app_line(choose, Caller::Cloud), json!({"ok": true}));
+        let reach = r#"{"reach":{"walk_id":7,"reachable":false}}"#;
+        assert_eq!(app_line(reach, Caller::Cloud), json!({"ok": true}));
+        assert_eq!(
+            app_said(),
+            vec![
+                FaceApp::Choose {
+                    capture_id: "f3a9c2d4e5b60718".into(),
+                    choice: Choice::Keep
+                },
+                FaceApp::Reach {
+                    walk_id: 7,
+                    reachable: false
+                }
+            ]
+        );
+        assert!(app_said().is_empty());
+    }
+
+    #[test]
     fn the_eyes_asks_are_the_eyes_contract() {
         assert_eq!(
             capture_line("f3a9c2d4e5b60718", Angle::Down),
@@ -610,9 +1134,10 @@ mod tests {
                 ],
                 true,
                 false,
-                false
+                false,
+                true
             ),
-            json!({"remember_angles": {"name": "Minh", "one_face": true,
+            json!({"remember_angles": {"name": "Minh", "one_face": true, "known_only": true,
                 "captures": {"front": "0000000000000001", "down": "0000000000000002"}}})
         );
         let id = "0000000000000001";

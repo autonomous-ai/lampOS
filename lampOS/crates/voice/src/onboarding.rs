@@ -3131,6 +3131,9 @@ impl Onboarding {
         pending.walk = self.pet_response_until_us.is_none() && self.under_way().unwrap_or(true);
         pending.walk_id = self.committed.walk_id;
         pending.steps_ended = self.steps_ended();
+        // The four-angle face photos (`LAMP_FACE_ANGLES`): what lamp-cloud
+        // pushes to the app, while the phase runs and a minute after.
+        pending.face_capture = face_angles::heartbeat_now();
         // The walk Lamp leads by voice (#8871): its steps, for the app,
         // and the one asked while the walk is under way.
         if self.walk_v2 {

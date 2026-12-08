@@ -3645,6 +3645,37 @@ fn run_switched(
     } else {
         name
     };
+    // With `LAMP_FACE_ANGLES`, the setup walk's first save of a new face
+    // takes it from four angles, chosen in the app, in place of the eyes'
+    // one look (`onboarding::face_angles`): every check above has passed,
+    // and the phase saves it under this name once the four are done. The
+    // model says nothing meanwhile: the lamp leads it with its own lines.
+    // Not a rename, and not with the required-face walk (walk v2), whose
+    // runtime refuses these asks.
+    if setup
+        && !replace
+        && crate::onboarding::face_angles::on()
+        && !crate::onboarding::walk_v2::on()
+        && let Some(walk) = crate::onboarding::file_from_environment()
+    {
+        if fence.is_some_and(|fence| !fence()) {
+            return (json!({"error": AUTHORITY_GONE}), true);
+        }
+        let save = crate::onboarding::face_angles::Save {
+            name: name.to_owned(),
+            one_face: checked,
+            apart,
+            known_only,
+        };
+        return if crate::onboarding::face_angles::begin(socket, &walk, save) {
+            (
+                json!({"taking_photos": true, "note": crate::onboarding::face_angles::TAKING}),
+                true,
+            )
+        } else {
+            (json!({"note": crate::onboarding::face_angles::BUSY}), true)
+        };
+    }
     let mut line = match call.name.as_str() {
         // `apart` only when true: eyes from before #2176 row 4 refuse a
         // field they don't know.

@@ -3871,6 +3871,8 @@ fn run_source(
     // not only once a run has opened the microphones (#3697).
     if lifetime.continuous() {
         crate::say::Says::start(notices.recordings());
+        // The face photos' socket for lamp-cloud (`LAMP_FACE_ANGLES` only).
+        crate::onboarding::face_angles::start_app_socket();
     }
     // A skill typed in the app, handed over and told aloud as the voice's
     // own (#2813, `LAMP_APP_MAKE_SKILL=on`): a socket for lamp-cloud, made

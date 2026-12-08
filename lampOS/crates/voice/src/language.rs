@@ -1008,8 +1008,7 @@ impl Language {
     /// The fixed line whose English words are `english`, in this language;
     /// none for a line that is not one of [`FIXED_LINES`].
     pub fn fixed(self, english: &str) -> Option<&'static str> {
-        FIXED_LINES
-            .iter()
+        fixed_rows()
             .find(|(line, _)| *line == english)
             .map(|(_, words)| words[self.column()])
     }
@@ -1021,16 +1020,23 @@ impl Language {
 
     /// Every fixed line in this language, for the speech cache to warm.
     pub fn fixed_lines(self) -> impl Iterator<Item = &'static str> {
-        FIXED_LINES
-            .iter()
-            .map(move |(_, words)| words[self.column()])
+        fixed_rows().map(move |(_, words)| words[self.column()])
     }
 }
 
 /// Whether `english` is one of the lamp's fixed lines ([`FIXED_LINES`]):
 /// built-in words, never a computer's, a pin or a service's read.
 pub fn is_fixed(english: &str) -> bool {
-    FIXED_LINES.iter().any(|(line, _)| *line == english)
+    fixed_rows().any(|(line, _)| *line == english)
+}
+
+/// Every fixed line's row: [`FIXED_LINES`], and the face photos' lines
+/// with `LAMP_FACE_ANGLES` on (`onboarding::face_angles::fixed_rows`), so
+/// the switch off renders and keeps nothing more.
+fn fixed_rows() -> impl Iterator<Item = &'static (&'static str, [&'static str; 6])> {
+    FIXED_LINES
+        .iter()
+        .chain(crate::onboarding::face_angles::fixed_rows())
 }
 
 /// `english`, a fixed line, as `language` says it: English as it is.
