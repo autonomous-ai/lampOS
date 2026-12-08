@@ -197,6 +197,8 @@ The container also runs `lamp-expression` as its unit does (`LAMP_EXPRESSION=off
 
 **Parity limit (8 Dec).** The developer kit's silent programs were compared with a real lamp's on this container with no relay key: 16 and 17 of 21 matched in two runs. With a key the lamp also moves on its own (the breath, the drift, the sleep above), and how close it stays to a real lamp then has not been measured.
 
+**The nightly image (8 Dec, for CI only).** At 02:30 GMT+7 the image workflow builds `lamp-voice`'s tree, checks that it holds no key, token or credential (`tools/virtual-lamp/no-keys-check.sh`, also run on a pull request's build) and pushes `ghcr.io/autonomous-ai/lampos-virtual:nightly` and `:nightly-<first 10 characters of the commit>`. A CI job pulls the sha tag or the digest. No lamp pulls it, and no `latest` is published, so the launcher still builds its own image (`--build`).
+
 ### The panel and the reach map
 The virtual lamp's page reads the same reach map its body does (the run folder's `reach-map.json`, given to the page as `--reach-map`). Each Joints row
 says the map's "allowed here" beside the body's "the lamp reaches": the pitch at this arm, the shoulder and the elbow at this head, and the yaw and the roll

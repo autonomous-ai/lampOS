@@ -3,9 +3,10 @@ name: lampOS virtual lamp image
 # The virtual lamp as a container (lampOS/tools/virtual-lamp/Dockerfile, sim-2 30 Nov): the four parts in release, Node, the SDK
 # and the try-it page. Built NATIVELY for each architecture (linux/amd64 and linux/arm64, never under QEMU: lamp-control pulls in the
 # voice crate and an emulated release build takes hours), smoke-tested on each, then joined into one multi-arch tag.
-# Nothing is published from a pull request. A push to the registry happens only on workflow_dispatch with `publish` ticked or on a
-# tag `virtual-lamp-*`, and only once the owner has named where it lives (default ghcr.io/<owner>/lampos-virtual): that is the
-# owner's / the first builder's call, not this file's.
+# PUBLISHING (the first builder's yes, 8 Dec, on #9075): ghcr.io/<owner>/lampos-virtual, NIGHTLY at 02:30 GMT+7 (no train publishes then), from lamp-voice's tree only,
+# with no key, token or credential in it (tools/virtual-lamp/no-keys-check.sh runs on every build, and a find stops the publish). Tags `nightly` and `nightly-<short sha>`
+# (`-amd64` / `-arm64` for the two halves); a job pulls by the sha tag or the digest. It is for CI only: no lamp ever pulls it, and no `latest` is pushed.
+# Nothing else publishes: not a pull request (those build their own image), not a tag, not a manual run.
 on:
   pull_request:
     branches: [lamp-voice]
@@ -16,13 +17,8 @@ on:
       - 'lampOS/sdk/js/examples/twin/virtual-lamp.js'
       - '.github/workflows/lampos-virtual-image.yml'
   workflow_dispatch:
-    inputs:
-      publish:
-        description: 'Push the joined image to the registry (only when the owner has named where it lives)'
-        type: boolean
-        default: false
-  push:
-    tags: ['virtual-lamp-*']
+  schedule:
+    - cron: '30 19 * * *'   # 02:30 GMT+7; a schedule runs on the default branch, lamp-voice
 
 permissions:
   contents: read
@@ -57,21 +53,23 @@ jobs:
           docker buildx build --load -f lampOS/tools/virtual-lamp/Dockerfile -t lampos-virtual:test --build-arg JOBS=4 .
       - name: smoke test (the lamp comes up, the page answers, a program on this computer is paired and moves it)
         run: bash lampOS/tools/virtual-lamp/smoke.sh lampos-virtual:test
+      - name: the image holds no key, token or credential
+        run: bash lampOS/tools/virtual-lamp/no-keys-check.sh lampos-virtual:test
       - name: keep the image for the publish job (publish only)
-        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish)
+        if: github.event_name == 'schedule' && github.ref == 'refs/heads/lamp-voice'
         run: docker save lampos-virtual:test | gzip > "$RUNNER_TEMP/image-${{ matrix.arch }}.tar.gz"
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish)
+        if: github.event_name == 'schedule' && github.ref == 'refs/heads/lamp-voice'
         with:
           name: image-${{ matrix.arch }}
           path: ${{ runner.temp }}/image-${{ matrix.arch }}.tar.gz
           retention-days: 1
 
-  # Only this job and `join` may write packages, and they run only on a tag or a dispatch with `publish` ticked, never on a pull request.
+  # Only this job and `join` may write packages, and they run only on the nightly schedule on lamp-voice, never on a pull request.
   publish:
     name: lampOS virtual lamp image (push ${{ matrix.arch }})
     needs: build
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish)
+    if: github.event_name == 'schedule' && github.ref == 'refs/heads/lamp-voice'
     strategy:
       matrix:
         include:
@@ -94,13 +92,13 @@ jobs:
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
           gunzip -c "$RUNNER_TEMP/image-${{ matrix.arch }}.tar.gz" | docker load
-          docker tag lampos-virtual:test "$IMAGE:$SHA-${{ matrix.arch }}"
-          docker push "$IMAGE:$SHA-${{ matrix.arch }}"
+          docker tag lampos-virtual:test "$IMAGE:nightly-${SHA::10}-${{ matrix.arch }}"
+          docker push "$IMAGE:nightly-${SHA::10}-${{ matrix.arch }}"
 
   join:
     name: lampOS virtual lamp image (one tag for both)
     needs: publish
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish)
+    if: github.event_name == 'schedule' && github.ref == 'refs/heads/lamp-voice'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -114,5 +112,7 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
-          tag="${GITHUB_REF_NAME//[^A-Za-z0-9._-]/-}"
-          docker buildx imagetools create -t "$IMAGE:latest" -t "$IMAGE:$tag" "$IMAGE:$SHA-amd64" "$IMAGE:$SHA-arm64"
+          tag="nightly-${SHA::10}"
+          docker buildx imagetools create -t "$IMAGE:nightly" -t "$IMAGE:$tag" "$IMAGE:$tag-amd64" "$IMAGE:$tag-arm64"
+          digest="$(docker buildx imagetools inspect "$IMAGE:$tag" --format '{{.Manifest.Digest}}')"
+          echo "published $IMAGE:$tag ($IMAGE@$digest), built from lamp-voice $SHA" | tee -a "$GITHUB_STEP_SUMMARY"
