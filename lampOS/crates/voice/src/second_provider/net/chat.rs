@@ -987,6 +987,11 @@ impl ChatStream {
         self.deltas.at_length
     }
 
+    /// The service explicitly finished the answer with only a normal stop.
+    pub(crate) fn stopped_normally(&self) -> bool {
+        self.deltas.finished && !self.deltas.non_stop_finish
+    }
+
     /// The next event; `None` after `Done`. Each wait for the service is
     /// bounded by the client's stall limit.
     pub async fn next(&mut self) -> Result<Option<ChatEvent>> {
@@ -1112,6 +1117,8 @@ pub(crate) struct Deltas {
     calls: Vec<Pending>,
     /// A chunk said why the completion stopped (`finish_reason`).
     finished: bool,
+    /// At least one finish reason differed from a normal stop.
+    non_stop_finish: bool,
     /// That reason was the service's cap on the answer's tokens
     /// (`length`): the stream ended whole, the answer did not.
     at_length: bool,
@@ -1157,6 +1164,7 @@ impl Deltas {
             .pointer("/choices/0/finish_reason")
             .and_then(Value::as_str);
         self.finished |= reason.is_some();
+        self.non_stop_finish |= reason.is_some_and(|value| value != "stop");
         self.at_length |= reason == Some("length");
         if let Some(usage) = chunk.get("usage").filter(|usage| usage.is_object()) {
             self.usage = Some(usage.clone());

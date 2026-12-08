@@ -3,7 +3,7 @@
 //! The operator selects the transport switch per process. No tools are run.
 use super::{cache, deepseek_relay, relay_routes, routes_on};
 use crate::second_config;
-use crate::second_provider::net::{self, Chat, ChatEvent, Message};
+use crate::second_provider::net::{self, Chat, ChatEvent, ChatStream, Message};
 use std::{io, path::Path, sync::Arc, time::Instant};
 
 pub(crate) struct Fixture {
@@ -74,6 +74,21 @@ pub fn check() -> io::Result<()> {
         fixture.note.len()
     );
     Ok(())
+}
+
+fn direct_usage(stream: &ChatStream, text: bool, called: bool) -> io::Result<(u64, u64)> {
+    if stream.stopped_at_length() {
+        return Err(io::Error::other("probe answer stopped at its token limit"));
+    }
+    if !stream.stopped_normally() {
+        return Err(io::Error::other("probe answer lacks a normal stop"));
+    }
+    match net::cache_counts(stream.usage()) {
+        (Some(tokens), Some(cached)) if text && !called => Ok((tokens, cached)),
+        _ => Err(io::Error::other(
+            "probe answer did not match the direct text/usage contract",
+        )),
+    }
 }
 
 pub async fn run(path: &Path, first: usize) -> io::Result<()> {
@@ -162,19 +177,75 @@ pub async fn run(path: &Path, first: usize) -> io::Result<()> {
                 _ => {}
             }
         }
-        let (tokens, cached) = net::cache_counts(stream.usage());
+        let (tokens, cached) = direct_usage(&stream, text, called)?;
         println!(
-            "http_tail_row enabled={enabled} warm={warm} index={index} head_ms={head} socket={transport} opens={opens} open_ms={open_ms:?} event_ms={first_event:?} content_ms={content:?} end_ms={} prompt_tokens={tokens:?} cached_tokens={cached:?} text={text} tool={called}",
+            "http_tail_row enabled={enabled} warm={warm} index={index} head_ms={head} socket={transport} opens={opens} open_ms={open_ms:?} event_ms={first_event:?} content_ms={content:?} end_ms={} prompt_tokens=Some({tokens}) cached_tokens=Some({cached}) text={text} tool={called} finish_reason=stop",
             start.elapsed().as_millis()
         );
         if paired {
             io::Write::flush(&mut io::stdout())?;
         }
-        if !text || called || tokens.is_none() || cached.is_none() {
-            return Err(io::Error::other(
-                "probe answer did not match the direct text/usage contract",
-            ));
-        }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+
+    #[tokio::test]
+    async fn text_and_usage_qualify_only_after_a_normal_finish() {
+        for reason in [Some("length"), Some("stop"), Some("content_filter"), None] {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let base = format!("http://{}/v1", listener.local_addr().unwrap());
+            let server = tokio::spawn(async move {
+                let (socket, _) = listener.accept().await.unwrap();
+                let mut socket = BufReader::new(socket);
+                let mut len = None;
+                loop {
+                    let mut line = String::new();
+                    assert_ne!(socket.read_line(&mut line).await.unwrap(), 0);
+                    if line == "\r\n" {
+                        break;
+                    }
+                    if let Some(size) = line.strip_prefix("content-length: ") {
+                        len = Some(size.trim().parse::<usize>().unwrap());
+                    }
+                }
+                socket.read_exact(&mut vec![0; len.unwrap()]).await.unwrap();
+                let packet = serde_json::json!({
+                    "choices": [{"delta":{"content":"answer"}, "finish_reason": reason}],
+                    "usage": {"prompt_tokens":20, "prompt_cache_hit_tokens":12}
+                });
+                let data = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\ndata: {packet}\n\ndata: [DONE]\n\n"
+                );
+                socket.get_mut().write_all(data.as_bytes()).await.unwrap();
+            });
+            let chat = Chat::deepseek_at(
+                &base,
+                "deepseek-flash",
+                "fixture",
+                Arc::new(Vec::new),
+                false,
+            )
+            .unwrap();
+            let mut stream = chat.send(&[Message::user("a question")]).await.unwrap();
+            assert_eq!(
+                stream.next().await.unwrap(),
+                Some(ChatEvent::Text("answer".into()))
+            );
+            assert_eq!(stream.next().await.unwrap(), Some(ChatEvent::Done));
+            assert!(stream.next().await.unwrap().is_none());
+            assert_eq!(net::cache_counts(stream.usage()), (Some(20), Some(12)));
+            let result = direct_usage(&stream, true, false);
+            if reason == Some("stop") {
+                assert_eq!(result.unwrap(), (20, 12));
+            } else {
+                assert!(result.is_err(), "{reason:?}");
+            }
+            server.await.unwrap();
+        }
+    }
 }

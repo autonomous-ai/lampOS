@@ -46,6 +46,7 @@ def read_block(path, enabled, start):
     for index, (row, head, conn) in enumerate(zip(rows, heads, connections)):
         if (row["enabled"] != str(enabled).lower() or row["warm"] != str(index == 0).lower()
                 or int(row["index"]) != expected[index] or row["text"] != "true" or row["tool"] != "false"
+                or row.get("finish_reason") != "stop"
                 or row["socket"] not in {"first", "kept", "changed", "unknown"}
                 or (index > 0 and row["socket"] == "first") or conn not in {"new", "kept"} or head[1:3] != (3, 13)):
             raise ValueError(f"{path.name}: unexpected arm, order, response or request shape")
@@ -85,6 +86,8 @@ def run_pairs(binary, config, folder):
                         log.write(line)
                         if line.startswith("http_tail_row "):
                             fields = dict(token.split("=", 1) for token in line.split()[1:])
+                            if fields.get("finish_reason") != "stop":
+                                raise ValueError("probe acknowledged a response without a normal stop")
                             if int(fields["index"]) != index or fields["enabled"] != str(bool(arm)).lower():
                                 raise ValueError("probe acknowledged the wrong arm or index")
                             break
