@@ -15,10 +15,12 @@ synthetic test images** go there.
 Never: a recording from a lamp's microphone or of a room, a frame from a lamp's
 camera or the Mac's, anything that may hold a real person's voice or face, a
 run's output (`out-*/`, `dry-out*/`), a journal, a capture. The script skips
-paths that look like these (`out-`, `/out/`, `-out/`, `rec`, `mic`,
-`capture`, `journal`, `dry-out`, `frames`, `faces`, `cam`, `sight`, `chrome`,
-`profile`), but a name is not proof: push uploads nothing until it is re-run
-with `--yes`, so read the list it prints first.
+whole path components, starting with the chosen directory itself: `out`,
+`out-*`, `*-out`, and names beginning with `rec`, `mic`, `capture`, `journal`,
+`dry-out`, `frames`, `faces`, `cam`, `sight`, `chrome` or `profile`.
+For example, `out/image.png`, `nested/faces/image.png`, and a selected `faces/`
+directory are excluded. Ancestors above the chosen directory are not part of
+this filter. A name is not proof: read the list before using `--yes`.
 
 ## Layout
 
@@ -43,12 +45,26 @@ manifest's CDN URL. `--dry` prints the list and exits 0.
 
     lampOS/tools/test-assets.sh fetch <manifest-url> <dest-dir>
 
-A file already in `<dest-dir>` with the right sha256 is kept; any other is
-downloaded from the manifest's own directory and checked. A sha256 mismatch
-fails the fetch. Before writing anything it refuses the whole manifest if a
-line's sha256 is not 64 hex characters or its path is absolute or has a `..`
-segment, so no file lands outside `<dest-dir>`. `--limit N` takes only the first N lines; `--base URL`
-downloads from another directory, and a local manifest file needs it.
+Fetch needs Python 3 and curl. Use a physical destination path without `..`: none of its
+folders or selected file leaves may be symlinks (including aliases such as
+macOS `/tmp`; use `/private/tmp`). It checks every selected manifest entry
+before writing: a lowercase 64-hex sha256, a relative path without `..`, and
+regular destination files in real directories.
+
+A file with the right sha256 is kept. Otherwise curl writes into an exclusive
+0600 temporary file in its destination directory. Fetch verifies its sha256
+and then renames it onto the destination. A failed download or hash check
+removes that temporary file and preserves the existing destination file.
+Directory handles and no-follow opens keep writes tied to the checked
+folders. Files successfully fetched earlier in a batch remain if a later
+download fails.
+
+`--limit N` selects only the first N lines; `--base URL` downloads from another
+directory, and a local manifest file needs it.
+
+Offline checks (synthetic bytes and stubbed curl/gsutil; no network or uploads):
+
+    python3 lampOS/tools/test_test_assets.py
 
 ## In a kit
 

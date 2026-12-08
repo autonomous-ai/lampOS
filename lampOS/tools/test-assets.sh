@@ -24,7 +24,7 @@ BUCKET=gs://s3-autonomous-upgrade-3/lampos/test-assets
 CDN=https://cdn.autonomous.ai/lampos/test-assets
 MEDIA='\.(wav|mp3|m4a|aiff|flac|ogg|png|jpg|jpeg|webp)$'
 # Never public: run outputs, recordings, mic and camera captures, journals.
-PRIVATE='out-|/out/|-out/|rec|mic|capture|journal|dry-out|frames|faces|cam|sight|chrome|profile'
+PRIVATE='(^|/)(out|out-[^/]*|[^/]*-out|rec[^/]*|mic[^/]*|capture[^/]*|journal[^/]*|dry-out[^/]*|frames[^/]*|faces[^/]*|cam[^/]*|sight[^/]*|chrome[^/]*|profile[^/]*)(/|$)'
 
 usage() { sed -n '6,7p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
@@ -32,7 +32,10 @@ push() {
   local dry=0 yes=0
   case ${1:-} in --dry) dry=1; shift ;; --yes) yes=1; shift ;; esac
   [[ $# -eq 2 && -d $1 ]] || usage
-  local dir=${1%/} owner=$2
+  local dir=$1 owner=$2 root_name physical_name
+  # Include the selected root, but not unrelated ancestors above it.
+  root_name=$(basename "$dir")
+  physical_name=$(basename "$(cd "$dir" && pwd -P)")
   [[ $owner =~ ^[A-Za-z0-9._-]+$ ]] || { echo "owner: letters, digits, . _ - only" >&2; exit 2; }
   local dest
   dest=$owner/$(date +%Y%m%d)
@@ -44,8 +47,12 @@ push() {
   local manifest
   manifest=$(mktemp)
   trap "rm -f '$manifest'" EXIT
-  (cd "$dir" && find . -type f | sed 's#^\./##' | { grep -Ei "$MEDIA" | grep -Eiv "$PRIVATE" || true; } | sort |
-    while IFS= read -r f; do printf '%s  %s\n' "$(shasum -a 256 "$f" | cut -d' ' -f1)" "$f"; done) >"$manifest"
+  (cd "$dir" && find . -type f | sed 's#^\./##' | { grep -Ei "$MEDIA" || true; } | sort |
+    while IFS= read -r f; do
+      if printf '%s/%s\n%s/%s\n' "$root_name" "$f" "$physical_name" "$f" | grep -Eiq "$PRIVATE"; then
+        continue
+      fi
+      printf '%s  %s\n' "$(shasum -a 256 "$f" | cut -d' ' -f1)" "$f"; done) >"$manifest"
   [[ -s $manifest ]] || { echo "no media to push under $dir" >&2; exit 1; }
 
   if ((!yes)); then
@@ -83,31 +90,7 @@ fetch() {
   fi
   ((limit > 0)) && lines=$(head -n "$limit" <<<"$lines")
 
-  local sha path got kept=0 got_n=0
-  # Check every line before writing anything: a 64-hex sha, then a relative
-  # path with no ".." segment, so nothing lands outside <dest>.
-  while IFS= read -r line; do
-    [[ -n $line ]] || continue
-    path=${line:66}
-    if [[ ! $line =~ ^[0-9a-f]{64}\ \ . || $path == /* || /$path/ == */../* ]]; then
-      echo "bad manifest line (refused, nothing fetched): $line" >&2; exit 1
-    fi
-  done <<<"$lines"
-
-  while IFS= read -r line; do
-    [[ -n $line ]] || continue
-    sha=${line:0:64} path=${line:66}
-    if [[ -f $dest/$path && $(shasum -a 256 "$dest/$path" | cut -d' ' -f1) == "$sha" ]]; then
-      kept=$((kept + 1)); continue
-    fi
-    mkdir -p "$(dirname "$dest/$path")"
-    # ponytail: only spaces are escaped in the URL; add others if a path needs them.
-    curl -fsS -o "$dest/$path" "$base/${path// /%20}"
-    got=$(shasum -a 256 "$dest/$path" | cut -d' ' -f1)
-    [[ $got == "$sha" ]] || { echo "sha256 mismatch: $path (want $sha, got $got)" >&2; rm -f "$dest/$path"; exit 1; }
-    got_n=$((got_n + 1))
-  done <<<"$lines"
-  echo "kept $kept, fetched $got_n, into $dest"
+  python3 "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/test-assets-fetch.py" "$dest" "$base" <<<"$lines"
 }
 
 [[ $# -ge 1 ]] || usage

@@ -1,0 +1,48 @@
+name: lampOS test assets
+
+on:
+  pull_request:
+    branches: [lamp-voice]
+    paths:
+      - 'lampOS/tools/test-assets.sh'
+      - 'lampOS/tools/test-assets-fetch.py'
+      - 'lampOS/tools/test_test_assets.py'
+      - 'lampOS/docs/evaluation/test-assets.md'
+      - '.github/workflows/lampos-test-assets.yml'
+  push:
+    branches: [lamp-voice]
+    paths:
+      - 'lampOS/tools/test-assets.sh'
+      - 'lampOS/tools/test-assets-fetch.py'
+      - 'lampOS/tools/test_test_assets.py'
+      - 'lampOS/docs/evaluation/test-assets.md'
+      - '.github/workflows/lampos-test-assets.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lampos-test-assets-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/lamp-voice' }}
+
+jobs:
+  paths:
+    name: test assets — offline paths (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Offline synthetic fetch and push controls
+        run: |
+          bash -n lampOS/tools/test-assets.sh
+          nice -n 19 python3 lampOS/tools/test_test_assets.py
