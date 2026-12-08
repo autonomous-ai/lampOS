@@ -8,7 +8,8 @@ VERSION = "experience-score/2"
 TAIL_SECONDS = 5.0
 # This covers rounding of saved offsets, not an unmeasured acoustic delay.
 DEFAULT_UNCERTAINTY = 0.001
-PREFIX = r"^lamp-voice(?: second)?: "
+# The provider (Live) route prints the same verdict lines as `lamp-voice provider:`.
+PREFIX = r"^lamp-voice(?: second| provider)?: "
 GRAMMAR = {
     "heard": re.compile(PREFIX + r"request (\d+) heard (\d+) words(?:, the last (\d+) ms after the line ended)?$"),
     "answered": re.compile(PREFIX + r"request (\d+): its answer is played: (.+)$"),

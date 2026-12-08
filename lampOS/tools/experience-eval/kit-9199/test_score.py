@@ -109,6 +109,13 @@ class AttributionTests(unittest.TestCase):
         out = self.score(ev + request(1, 102, 104), [play(0, 100, 105)])
         self.assertTrue(out["lines"][0]["direct"])
 
+    def test_provider_route_verdicts_are_parsed(self):
+        events = score.parse([
+            "1796699178.0 lamp-b028 lamp-voice[7]: lamp-voice: request 9: a line with no call yet: not said on voice/state (LAMP_SIMPLE_CALL, #8875)",
+            "1796699178.5 lamp-b028 lamp-voice[7]: lamp-voice provider: request 9: its answer is played: its name was heard close to the lamp"])
+        out = self.score(events, [play(0, 1796699176.0, 1796699177.9)])
+        self.assertEqual(out["lines"][0]["outcome"], "answered")
+
     def test_late_surviving_event_cannot_order_a_request_with_missing_start(self):
         ev = [event(104, "request 1 heard 5 words, the last 3000 ms after the line ended"),
               event(104.1, "request 1: its answer is held back: hold")]
