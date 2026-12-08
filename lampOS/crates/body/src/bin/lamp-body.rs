@@ -2971,7 +2971,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 }
                 if needs_line {
                     eprintln!(
-                        "lamp-body: a call is turned to only once the voice listens within {} ms of it ({})",
+                        "lamp-body: a call is turned to only once the voice opens a line within {} ms of it ({})",
                         lamp_body::name_in::LINE_WITHIN_MS,
                         lamp_body::name_in::LINE_ENVIRONMENT
                     );
