@@ -13872,6 +13872,11 @@ impl DaysClient {
         {
             request["day_lines"] = json!(true);
         }
+        // #9681: only a recall's search asks the memory to rank by keyword,
+        // meaning and names together; a turn's hits never do.
+        if call.name == RECALL && request["op"] == "search" && recall_fused_on() {
+            request["fused"] = json!(true);
+        }
         if call.name == RECALL {
             tiers_ideas_fields(
                 &mut request,

@@ -242,6 +242,11 @@ pub struct Wider<'a> {
     /// lines as a search or recall with no words would, the same person's
     /// only. Without a day, or with a match, as before.
     pub day_lines: bool,
+    /// A recall's own search (`fused`, #9681): with
+    /// [`Days::enable_recall_fused`], a known person's own search ranks
+    /// keyword, meaning and names together. A turn's hits never ask it,
+    /// so they never wait on meaning search or the names' scan.
+    pub fused: bool,
 }
 
 /// The switch lamp-memory reads from its own environment (#9762).
@@ -1396,7 +1401,8 @@ impl Days {
         }
         // #9681: a known person's own lines, by meaning too. Meaning search
         // off or failing gives none: keyword and names still rank.
-        let fused = self.recall_fused && lamp_msgs::known::is_person_id(person.as_str());
+        let fused =
+            wider.fused && self.recall_fused && lamp_msgs::known::is_person_id(person.as_str());
         let meant = fused.then(|| {
             if self.semantic.is_none() {
                 return Vec::new();

@@ -978,8 +978,12 @@ mod tests {
             limit,
             max_bytes: 2400,
         };
+        let recall = crate::days::Wider {
+            fused: true,
+            ..Default::default()
+        };
         store
-            .search(person, &ask, false)
+            .search_wider(person, &ask, false, recall)
             .unwrap()
             .into_iter()
             .map(|record| record.text)
@@ -1084,5 +1088,67 @@ mod tests {
             drop(store);
             fs::remove_dir_all(dir).unwrap();
         }
+    }
+
+    /// A meaning search that counts its finds and always finds `id`.
+    struct Counted(Arc<std::sync::atomic::AtomicUsize>, u64);
+
+    impl Semantic for Counted {
+        fn name(&self) -> &'static str {
+            "counted"
+        }
+        fn index(&mut self, _: &Connection, _: &Person, _: u64, _: &str) -> Result<()> {
+            Ok(())
+        }
+        fn forget(&mut self, _: &Connection, _: &Person, _: &[u64]) -> Result<()> {
+            Ok(())
+        }
+        fn find(
+            &mut self,
+            _: &Connection,
+            _: &Person,
+            _: &str,
+            _: usize,
+        ) -> Result<Vec<(u64, f32)>> {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Ok(vec![(self.1, 1.0)])
+        }
+    }
+
+    /// The ids a protocol line's answer gives, and its `more`.
+    fn answered(store: &mut Days, request: &str) -> (Vec<u64>, serde_json::Value) {
+        let line = crate::days_protocol::answer(store, request.as_bytes(), NOW).line;
+        let answer: serde_json::Value = serde_json::from_str(&line).unwrap();
+        let ids = answer["entries"]
+            .as_array()
+            .unwrap_or_else(|| panic!("{answer}"))
+            .iter()
+            .map(|entry| entry["id"].as_u64().unwrap())
+            .collect();
+        (ids, answer["more"].clone())
+    }
+
+    /// #9681, Reviewer 1's P2-1: a turn's hits (`search` without `fused`)
+    /// never ask meaning search nor rank by fusion, the switch on; only a
+    /// recall's `"fused":true` does.
+    #[test]
+    fn a_turn_s_search_never_asks_meaning_search_or_fuses() {
+        let (mut store, dir) = open("fused-turn");
+        let crab = store.remember(&olivia(), NOW, CRAB).unwrap();
+        let car = store.remember(&olivia(), NOW, "my car is blue").unwrap();
+        let finds = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        store
+            .enable_semantic(Box::new(Counted(finds.clone(), crab)))
+            .unwrap();
+        store.enable_recall_fused();
+        let turn = r#"{"op":"search","person":"p-b2471d941bf88836","query":"blue","limit":6}"#;
+        assert_eq!(answered(&mut store, turn).0, [car]);
+        assert_eq!(finds.load(std::sync::atomic::Ordering::SeqCst), 0);
+        let recall = r#"{"op":"search","person":"p-b2471d941bf88836","query":"blue","limit":6,"fused":true}"#;
+        let (found, _) = answered(&mut store, recall);
+        assert!(found.contains(&car) && found.contains(&crab), "{found:?}");
+        assert_eq!(finds.load(std::sync::atomic::Ordering::SeqCst), 1);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
     }
 }
