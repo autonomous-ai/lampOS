@@ -46,11 +46,19 @@ def test_what_the_lamp_does_is_written(sim):
     conn.call("actions/call", {"name": "light_off", "args": {}})
     assert lines(out, 5) == [
         "sim: says: Hi [2J there",
-        "sim: nods",
+        "sim: nods (3.1 s)",
         'sim: does not play "moonwalk": not a gesture this body has',
         "sim: light red, level 2",
         "sim: light off",
     ]
+
+
+def test_a_move_says_how_far_it_goes(sim):
+    bridge, conn = sim
+    out = io.StringIO()
+    sim_shows.show(bridge, out)
+    conn.move([[0, 0, 0, 0, 0], [8, 0, -18, 0, 0], [0, 0, 18, 0, -5], [0, 0, 0, 0, 0]], step_ms=500, name="sway")
+    assert lines(out, 1) == ['sim: plays the move "sway" (1.5 s): looks up 8°, turns right 18° and turns left 18°, elbow -5°']
 
 
 @pytest.mark.parametrize("service, request_", [

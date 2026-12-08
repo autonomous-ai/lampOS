@@ -1,6 +1,6 @@
 # Small programs
 
-Six programs, one idea each.
+Seven programs, one idea each.
 
 ## Run one
 
@@ -10,6 +10,7 @@ Sending a program's output to a file or a pipe? Run it with `python -u`, or its 
 
 | Program | Run | What to expect |
 |---|---|---|
+| [Clap to dance](clap_dance.py) | `python clap_dance.py` | Clap once: it sways to each side, then laughs. |
 | [Look this way](turn_to_face.py) | `python turn_to_face.py` | It turns to follow one nearby face. |
 | [A curious look](new_gesture.py) | `python new_gesture.py` | A 2.7-second look to each side. |
 | [Light that listens](sound_light.py) | `python sound_light.py` | Room loudness sets brightness 1–3. Your colour stays. |

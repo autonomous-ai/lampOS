@@ -171,6 +171,19 @@ No code. A **topic** is something the lamp reports (is someone there?), a
 own moves are small (the base turns about 22° each way, the head looks up about 13°, and does not
 roll), on `lm sim` too: [Move and light](tutorials/cli/05-move-and-light.md).
 
+**Make it dance** (no lamp needed, from a clone). In one terminal run `lm sim`. In two more,
+paste its `export LAMP=` line; in the first of them turn Python on ([Set up](#set-up-5-minutes)):
+
+```sh
+python lampOS/dev/examples/clap_dance.py
+```
+
+```sh
+lm pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'   # a clap
+```
+
+The simulator writes the dance as it plays, and `lm mirror` shows it in 3D. On your lamp, clap.
+
 ## Part 2: Physical Skills
 
 Write two small text files, `lm skill push` them, and the lamp runs them, laptop closed or not.

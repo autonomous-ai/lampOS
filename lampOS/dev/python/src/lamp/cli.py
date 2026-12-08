@@ -999,7 +999,8 @@ def _sim(args: argparse.Namespace) -> int:
                   "body/limits), the ring's word on lights, think fast and slow, lm deploy's programs, "
                   + ("at once" if args.fast else "in a lamp's time")
                   + ("; its body drops every gesture and move" if args.drop else "")
-                  + "; nothing moves or speaks: what it would do is written here. Ctrl-C ends it" + taken,
+                  + "; nothing moves or speaks: what it would do is written here, and lm mirror shows it in 3D. "
+                  "Ctrl-C ends it" + taken,
                   file=sys.stderr, flush=True)
         sim_shows.show(bridge, sys.stderr)  # after the lines above: they stay first
         while True:  # in slices: Ctrl-C's SIGINT may come to any of the simulated lamp's threads (macOS), and
