@@ -4616,6 +4616,12 @@ pub fn serve(
                     crate::remember::HITS_JOURNAL_ENVIRONMENT
                 );
             }
+            if crate::remember::about_me_told_on() {
+                eprintln!(
+                    "lamp-voice second: a placed asker's ask about themself is told their own summary and up to six profile lines, in place of the search ({})",
+                    crate::remember::ABOUT_ME_TOLD_ENVIRONMENT
+                );
+            }
             let who = hits_who;
             engine = engine.remembering(Arc::new(move |request, heard, lease| {
                 let started = Instant::now();

@@ -3739,6 +3739,8 @@ fn second_route_worker_environment(
         crate::remember::OVERALL_SPAN_ENVIRONMENT,
         // Their own told search asks 20 places, the extra ones last (#9388).
         crate::remember::HITS_PLACES_20_ENVIRONMENT,
+        // And an ask about the asker told their own summary (#9774).
+        crate::remember::ABOUT_ME_TOLD_ENVIRONMENT,
         crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
         // A done write answered in a later request's place (#8570, S8).
         crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT,
@@ -4402,6 +4404,7 @@ mod tests {
             crate::remember::unplaced_no_ask::ENVIRONMENT,
             crate::remember::OVERALL_SPAN_ENVIRONMENT,
             crate::remember::HITS_PLACES_20_ENVIRONMENT,
+            crate::remember::ABOUT_ME_TOLD_ENVIRONMENT,
             crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
             crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT,
             crate::second_provider::FACE_NAME_ENVIRONMENT,
@@ -5987,6 +5990,7 @@ mod tests {
                     || name == crate::remember::TOLD_OWN_PRIVATE_ENVIRONMENT
                     || name == crate::remember::OVERALL_SPAN_ENVIRONMENT
                     || name == crate::remember::HITS_PLACES_20_ENVIRONMENT
+                    || name == crate::remember::ABOUT_ME_TOLD_ENVIRONMENT
                     || name == crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT
                     || name == crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT
                     || name == crate::second_provider::FACE_NAME_ENVIRONMENT
@@ -6250,6 +6254,7 @@ mod tests {
                     "LAMP_MAKE_SKILL_AGENT=on",
                     "LAMP_MAKE_SKILL_ASKED=on",
                     "LAMP_MAKE_WATCH_ON_OPENCLAW=on",
+                    "LAMP_MEMORY_ABOUT_ME_TOLD=on",
                     "LAMP_MEMORY_ASK_NEAR_HEARD=on",
                     "LAMP_MEMORY_DAYS=on",
                     "LAMP_MEMORY_DAY_LINES_NO_WORD=on",
