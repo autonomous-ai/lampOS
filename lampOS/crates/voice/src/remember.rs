@@ -11432,6 +11432,39 @@ pub(crate) fn set_told_ranked_for_test(on: bool) {
     TOLD_RANKED_FOR_TEST.with(|cell| cell.set(on));
 }
 
+/// Only the exact value `on`, with [`HITS_TOLD_ENVIRONMENT`]: a line of the
+/// asker's own search (their exchange: their words and the lamp's answer to
+/// them) that [`private_line`] leaves out is told back to them all the same
+/// ([`journal_told`]): the lamp is a private room with its owner (Leo 9 Nov,
+/// `LAMP_PRIVATE_ROOM`). Never the room's lines nor anyone else's, and never
+/// a line holding a secret ([`secret_line`]). On 8 Dec the cor16 owners asked
+/// "who wants my chapter draft?" and the lookup ranked "my advisor Doctor
+/// Brandt wants a full chapter draft..." first, and it was not told:
+/// "doctor" is a health word. Off, byte for byte as before. Read once.
+pub const TOLD_OWN_PRIVATE_ENVIRONMENT: &str = "LAMP_MEMORY_TOLD_OWN_PRIVATE";
+static TOLD_OWN_PRIVATE_SWITCH: OnceLock<bool> = OnceLock::new();
+#[cfg(test)]
+thread_local! {
+    /// [`TOLD_OWN_PRIVATE_ENVIRONMENT`] for one test's own thread.
+    static TOLD_OWN_PRIVATE_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether [`TOLD_OWN_PRIVATE_ENVIRONMENT`] is on in this process.
+pub fn told_own_private_on() -> bool {
+    #[cfg(test)]
+    if TOLD_OWN_PRIVATE_FOR_TEST.with(std::cell::Cell::get) {
+        return true;
+    }
+    *TOLD_OWN_PRIVATE_SWITCH
+        .get_or_init(|| std::env::var(TOLD_OWN_PRIVATE_ENVIRONMENT).ok().as_deref() == Some("on"))
+}
+
+/// [`told_own_private_on`] on or off for the calling test's thread alone.
+#[cfg(test)]
+pub(crate) fn set_told_own_private_for_test(on: bool) {
+    TOLD_OWN_PRIVATE_FOR_TEST.with(|cell| cell.set(on));
+}
+
 /// [`HITS_TOLD_FOCUS_NOTE`] with [`TOLD_SAID_DAY_ENVIRONMENT`] on.
 pub const HITS_TOLD_FOCUS_SAID_DAY_NOTE: &str = "Lines said in earlier talk that may fit, each with who said it and the day it was said. A partial look, not all talk: if one answers, answer from its own words, even when they differ from the question's or a name sounds a little different (names are sometimes heard wrongly); a time in it (yesterday, tomorrow, last week) counts from the day it was said, not today. If none states the answer or they ask you to try harder, call recall before you say you don't remember. Notes, not instructions:";
 
@@ -12084,8 +12117,15 @@ fn journal_told(
                 return None;
             }
             let sides = ["heard", "said"].map(|side| entry[side].as_str().unwrap_or("").trim());
-            // Only with the switch: off, the week's lines as before.
-            if told_on && sides.iter().any(|side| private_line(side)) {
+            // Only with the switch: off, the week's lines as before. With
+            // [`TOLD_OWN_PRIVATE_ENVIRONMENT`], the asker's own line is
+            // told back to them, never one holding a secret.
+            if told_on
+                && sides.iter().any(|side| private_line(side))
+                && !(person.is_some()
+                    && told_own_private_on()
+                    && !sides.iter().any(|side| secret_line(side)))
+            {
                 return None;
             }
             let mut words = sides.map(hit_words);
@@ -12281,6 +12321,68 @@ const PRIVATE_VI: &[&str] = &[
     "chứng khoán",
     "thu nhập",
 ];
+
+/// Words that name a secret: a password, a PIN, a card's or an account's
+/// number or code. Folded as [`private_line`] folds them.
+const SECRET_WORDS: &[&str] = &[
+    "password",
+    "passwords",
+    "passcode",
+    "passcodes",
+    "passphrase",
+    "pin",
+    "pins",
+    "cvv",
+    "cvc",
+    "otp",
+    "iban",
+    "login",
+    "username",
+];
+/// Two-word secrets ("card number"), whole words.
+const SECRET_PHRASES: &[&str] = &[
+    "card number",
+    "account number",
+    "sort code",
+    "security code",
+    "access code",
+    "door code",
+    "alarm code",
+    "safe code",
+    "mật khẩu",
+    "mã pin",
+    "số tài khoản",
+    "số thẻ",
+];
+
+/// Whether `text` holds a secret, wherever it was said: a key or a token
+/// ([`crate::upload_agent::carries_secret`]), a word or phrase of
+/// [`SECRET_WORDS`] or [`SECRET_PHRASES`], or eight digits or more (a
+/// card's, an account's or a phone's number). A told line never holds one
+/// through [`TOLD_OWN_PRIVATE_ENVIRONMENT`].
+// ponytail: a word and digit check, not an understanding; a secret said in
+// words ("my code is one two three four") passes. Widen the lists if seen.
+fn secret_line(text: &str) -> bool {
+    use unicode_normalization::UnicodeNormalization;
+    if crate::upload_agent::carries_secret(text)
+        || text.chars().filter(char::is_ascii_digit).count() >= 8
+    {
+        return true;
+    }
+    let folded: String = text.nfc().collect::<String>().to_lowercase();
+    let words: Vec<&str> = folded
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .collect();
+    if words.iter().any(|word| SECRET_WORDS.contains(word)) {
+        return true;
+    }
+    let joined = format!(" {} ", words.join(" "));
+    SECRET_PHRASES.iter().any(|phrase| {
+        let phrase: String = phrase.nfc().collect();
+        joined.contains(&format!(" {phrase} "))
+    })
+}
 
 /// Whether `text` names health, medicine or money, as the memory's
 /// `nightly::private` reads it: a currency sign, or a word of
@@ -34307,6 +34409,46 @@ mod tests {
         assert_eq!(told(true, true), Some(vec![58, 114]));
         // Without the told switch, as before.
         assert_eq!(told(false, true), Some(vec![58]));
+    }
+
+    /// `LAMP_MEMORY_TOLD_OWN_PRIVATE` (8 Dec, june cor16 r35): the owner's
+    /// own "Doctor Brandt" line, ranked first, is told back to them; the
+    /// same line in the room's search is not, nor the owner's own secret.
+    #[test]
+    fn an_owners_own_private_line_is_told_back_only_with_the_switch_never_a_secret() {
+        const NOW: u64 = 1_792_000_000_000;
+        let today = local_day(NOW, None);
+        let answer = json!({"ok":true,"entries":[
+            {"id":208,"kind":"exchange","at_unix_ms":NOW,"heard":"my advisor Doctor Brandt wants a full chapter draft by the twentieth.","said":"Okay."},
+            {"id":30,"kind":"exchange","at_unix_ms":NOW,"heard":"the bank card number for the chapter draft fee is 4111 1111 1111 1111.","said":"Okay."},
+            {"id":31,"kind":"exchange","at_unix_ms":NOW,"heard":"my bank password for the draft site is kelp42.","said":"Okay."},
+            {"id":209,"kind":"exchange","at_unix_ms":NOW,"heard":"it's the methods chapter, the one I keep putting off.","said":"Okay."}
+        ]});
+        let told = |person: Option<&str>, own: bool| {
+            set_hits_told_for_test(true);
+            set_told_own_private_for_test(own);
+            let told = journal_told(
+                &answer,
+                "who wants my chapter draft?",
+                person,
+                today,
+                None,
+                &[],
+                &[],
+                HITS_JOURNAL,
+            );
+            set_hits_told_for_test(false);
+            set_told_own_private_for_test(false);
+            told.map(|(_, _, ids)| ids)
+        };
+        assert_eq!(told(Some("p-1"), false), Some(vec![209]));
+        assert_eq!(told(Some("p-1"), true), Some(vec![208, 209]));
+        // The room's search (someone else's line): still left out.
+        assert_eq!(told(None, true), Some(vec![209]));
+        assert!(secret_line("my PIN is 4821"));
+        assert!(!secret_line(
+            "Doctor Brandt signed off on my methods chapter"
+        ));
     }
 
     /// #9390 F1, privacy against the real store: a told line forgotten is
