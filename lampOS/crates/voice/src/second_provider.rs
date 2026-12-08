@@ -16790,12 +16790,13 @@ impl PreparedPrompt {
             !notes.is_empty(),
             false,
         );
-        // The simple-call worker gives every admitted line the same instruction.
-        // A verified mouth can also predict the quiet-keep instruction without
-        // marking the turn as authorized to write. Final notes must still match.
-        let call = verified_speaker
-            .filter(|_| shared.call_note.is_some())
-            .map(|_| worker::SIMPLE_NOTE.to_owned());
+        // On the simple-call route every directly admitted turn gets this
+        // fixed note. Predict it for a called question as for a verified
+        // speaker. Final admission and the full note comparison still run.
+        let expects_call_note =
+            verified_speaker.is_some() || (shared.called_question && shared.simple_call);
+        let call = (expects_call_note && shared.call_note.is_some())
+            .then(|| worker::SIMPLE_NOTE.to_owned());
         let quiet = match verified_speaker {
             Some(verified) => {
                 crate::keep_quietly::note_for_speaker(scope, |person| person == verified)

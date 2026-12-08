@@ -4629,28 +4629,42 @@ async fn called_question_prepares_once_and_only_the_committed_answer_plays() {
     const FULL: &str = "Hey Lamp, what time is it in Tokyo?";
     let ms = Duration::from_millis;
     let mut baseline_ms = None;
-    for (on, resumed, busy) in [
-        (false, false, false),
-        (true, false, false),
-        (true, true, false),
-        (true, false, true),
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum Case {
+        Off,
+        Kept,
+        Resumed,
+        Busy,
+        ConversationAlone,
+    }
+    for case in [
+        Case::Off,
+        Case::Kept,
+        Case::Resumed,
+        Case::Busy,
+        Case::ConversationAlone,
     ] {
-        let matched = on && !resumed && !busy;
+        let on = case != Case::Off;
+        let resumed = case == Case::Resumed;
+        let busy = case == Case::Busy;
+        let different_note = case == Case::ConversationAlone;
+        let matched = case == Case::Kept;
         let words = if resumed { FULL } else { PREFIX };
         let mut early = vec![net::Early::Words(PREFIX.into())];
         if resumed {
             early.push(net::Early::Resumed);
         }
-        let answer = vec![text("It is noon."), Ok(ChatEvent::Done)];
-        let chats = if resumed {
-            vec![vec![text("Discard this."), Ok(ChatEvent::Done)], answer]
+        let first_reply = if resumed || different_note {
+            "Discard this."
         } else {
-            vec![answer]
+            "It is noon."
         };
+        let chats =
+            [first_reply, "It is noon."].map(|reply| vec![text(reply), Ok(ChatEvent::Done)]);
         let script = Arc::new(Script {
             heard: Mutex::new([Ok(words.into())].into()),
             early: Mutex::new([early].into()),
-            // Hold Finalize latency identical in all four replay arms.
+            // Hold Finalize latency identical across replay arms.
             finish_after: Some(ms(250)),
             first_event_after: Some(ms(700)),
 
@@ -4658,7 +4672,14 @@ async fn called_question_prepares_once_and_only_the_committed_answer_plays() {
             ..Default::default()
         });
         let (engine, tools, _) = scripted(script.clone());
-        let mut engine = engine.announcing(false);
+        let mut engine = engine
+            .announcing(false)
+            .taking_simple_calls()
+            .noting_whether_called(Arc::new(|_, _| Some(worker::SIMPLE_NOTE)));
+        if different_note {
+            engine = engine
+                .noting_the_conversation_alone(Arc::new(|_| Some(worker::CONVERSATION_ALONE)));
+        }
         Arc::get_mut(&mut engine.shared).unwrap().called_question = on;
         let slot = engine.shared.preparation_slot.clone();
         let _other = busy.then(|| slot.clone().try_acquire_owned().unwrap());
@@ -4690,9 +4711,14 @@ async fn called_question_prepares_once_and_only_the_committed_answer_plays() {
             }
         }
         let asked = script.asked.lock().unwrap();
-        assert_eq!(asked.len(), 1 + usize::from(resumed));
         assert_eq!(asked.last().unwrap().last(), Some(&Message::user(words)));
         let first = first.unwrap().as_millis();
+        eprintln!(
+            "called-question replay case={case:?} speech_end_to_first_audio_ms={} calls={}",
+            first + 500,
+            asked.len()
+        );
+        assert_eq!(asked.len(), 1 + usize::from(resumed || different_note));
         assert_eq!(*script.spoken.lock().unwrap(), ["It is noon."]);
         assert!(first >= 1000, "reply before commit");
         let baseline = *baseline_ms.get_or_insert(first);
@@ -4705,11 +4731,6 @@ async fn called_question_prepares_once_and_only_the_committed_answer_plays() {
                 "a fresh round after a continuation"
             );
         }
-        eprintln!(
-            "called-question replay on={on} resumed={resumed} busy={busy} speech_end_to_first_audio_ms={} calls={}",
-            first + 500,
-            asked.len()
-        );
     }
 }
 
