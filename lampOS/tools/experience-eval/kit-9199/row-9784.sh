@@ -41,20 +41,15 @@ KIT_HOME=${KIT_HOME:-$HOME/lamp-rows/seventh-9784}   # YES file, frozen copies, 
 LOCK_SHA=4595f83830aa   # lamp-lock-keep.sh (Sixth 8 Dec 17:53): lamp-lock.sh + KEEP in run mode
 # ---- AB=1's arm B, pinned (this file is in the kit sha: an edit is a new kit and a new YES). One line a unit:
 #   "<unit> <sha256 of the unit's binary in the artifact, or - for the installed one> [KEY=value ...]"
-# each KEY=value an Environment= line in the unit's /run drop-in. Night of 8 Dec (First, #7570 16:49): #9820's lamp-body,
-# and the reminder waiting for the Policy on the installed lamp-skills, lamp-policy and lamp-voice (policy main.rs:541,
-# skills main.rs:140/1459, voice reminder_waits.rs:39), which needs LAMP_SKILLS_ASK=policy and LAMP_SCHEDULE_SPEAK=skill
-# (already in the product's lamp-voice.service: the ab-schedule-speak guard refuses a lamp without it, so B sets
-# nothing A lacks). No LAMP_HEARD_CALL_TAKES_NEXT_LINE: First's NO until #9697's run. A binary comes from AB_ART_ID (lampos-arm64-<AB_HEAD>, "lampOS on ARM64"
+# each KEY=value an Environment= line in the unit's /run drop-in. From 8 Dec 23:27 (the Lead): B = #9820 alone, at its
+# fix 0a5ecb456d (6.5 s line window). Pairs 1-2 that night also had the reminder policy (B-full) and are reported apart.
+# No LAMP_HEARD_CALL_TAKES_NEXT_LINE: First's NO until #9697's run. A binary comes from AB_ART_ID (lampos-arm64-<AB_HEAD>, "lampOS on ARM64"
 # run AB_RUN, completed/success), its zip digest ART_PIN, read with gh api (read only) and checked by sha.
-AB_PR=9820 AB_HEAD=c80b650f4fa38fdae158f9b1d5b111efa8cf733c
-AB_RUN=48034266288 AB_ART_ID=16156952574
-ART_PIN=2ba13fc28d3310279c578c3c14c06a237a6c3d5aae089b4cd7387bfa4c5ed2e3
+AB_PR=9820 AB_HEAD=0a5ecb456d03ba62da6cfe9052176ba27eb21313
+AB_RUN=48091592287 AB_ART_ID=16182828610
+ART_PIN=5d0c4a5f372bda893c9a41247fe4207439305fcd82ce83d2d85cc6ee8b9d6abe
 AB_B=(
-  "lamp-body aa4e6235c35e7be81b33bd70ea35d810ee7b61a15bbc4f8a7f121818cfca4f5b LAMP_BODY_CALL_NEEDS_LINE=on"
-  "lamp-skills - LAMP_SKILLS_ASK=policy LAMP_REMINDER_WAITS_FOR_POLICY=on"
-  "lamp-policy - LAMP_REMINDER_WAITS_FOR_POLICY=on"
-  "lamp-voice - LAMP_REMINDER_WAITS_FOR_POLICY=on LAMP_SCHEDULE_SPEAK=skill"
+  "lamp-body a26298a90a4e3f3ffe3ef4e605c81a8cbd32756906218c361234dcc87e993a65 LAMP_BODY_CALL_NEEDS_LINE=on"
 )
 # the lamp side: the stage dir, the drop-in name (sorts after Fifth's zzz-fifth-feedhold.conf), the dead-man unit
 SD=/var/lib/ee9784-ab CONF=zzzz-ee9784-ab.conf DMU=ee9784-ab-deadman
@@ -272,8 +267,11 @@ if [[ -n $AB ]]; then
   x=$(pre_sh | q 'sudo -n bash -s' 2>&1); guard ab-lamp-files "$(tr '\n' ';' <<<"$x" | cut -c1-200)" "$([[ $x == *AB-PRE-DONE* && $x != *PRE-BAD* ]] && echo pass || echo REFUSE)"
   AB0=$(abread); n=0; for u in $AB_UNITS; do grep -qE "^$u active [0-9a-f]{64}( [A-Z_][A-Z0-9_]*=[^ ]*)*$" <<<"$AB0" && n=$((n + 1)); done
   guard ab-units "as found: $(tr '\n' ';' <<<"${AB0:-unread}")" "$([[ $n == "${#AB_B[@]}" ]] && echo pass || echo REFUSE)"
-  guard ab-schedule-speak "lamp-voice as found: $(grep -o 'LAMP_SCHEDULE_SPEAK=[^ ]*' <<<"$AB0" || echo unread)" \
-    "$(grep -q '^lamp-voice .* LAMP_SCHEDULE_SPEAK=skill\( \|$\)' <<<"$AB0" && echo pass || echo REFUSE)"
+  # only when B carries the reminder policy (it needs the product's LAMP_SCHEDULE_SPEAK=skill on lamp-voice)
+  if [[ " ${AB_B[*]} " == *LAMP_REMINDER_WAITS_FOR_POLICY* ]]; then
+    guard ab-schedule-speak "lamp-voice as found: $(grep -o 'LAMP_SCHEDULE_SPEAK=[^ ]*' <<<"$AB0" || echo unread)" \
+      "$(grep -q '^lamp-voice .* LAMP_SCHEDULE_SPEAK=skill\( \|$\)' <<<"$AB0" && echo pass || echo REFUSE)"
+  fi
 fi
 guard empty-room "EMPTY_ROOM=${EMPTY_ROOM:-unset}, speaker $LSPEAKER: diagnostics $([[ -n ${EMPTY_ROOM:-} && $LSPEAKER == - ]] && echo run || echo skipped)" NOTE
 if [[ $MODE == preflight ]]; then

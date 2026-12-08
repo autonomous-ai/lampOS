@@ -31,14 +31,12 @@ Mac beside the lamp at volume 70; with `EMPTY_ROOM=1` also `diagnostics.py`'s bl
 instead: blocks A, B, A, B ... (`PAIRS`, default 2) of scenes A-E, one `run.py` run each, on one lamp in one session.
 Arm A is the installed build as is; arm B adds the `AB_B` config at the top of `row-9784.sh` (pinned in the kit sha):
 one line a unit, `<unit> <artifact binary sha256 or -> [KEY=value ...]`. Per First (#7570, 16:49):
-- lamp-body from #9820's ARM64 artifact (head c80b650f4f, on lamp-voice @5b1b06abb3: if the installed build's lamp-body
-  has another base, B differs from A by more than #9820; the report prints both arms' lamp-body exe sha and the
-  installed build so that shows) with `LAMP_BODY_CALL_NEEDS_LINE=on`; `AB_RUN`, `AB_ART_ID`, zip digest `ART_PIN`,
-  read with `gh api` and checked by sha;
-- the reminder waiting for the Policy on the installed binaries: lamp-skills `LAMP_SKILLS_ASK=policy
-  LAMP_REMINDER_WAITS_FOR_POLICY=on`, lamp-policy and lamp-voice `LAMP_REMINDER_WAITS_FOR_POLICY=on`. It needs
-  `LAMP_SCHEDULE_SPEAK=skill`, already in the product's lamp-voice.service: the `ab-schedule-speak` guard refuses a lamp
-  whose lamp-voice runs without it, so B sets nothing A lacks;
+- lamp-body from #9820's ARM64 artifact (head 0a5ecb456d, the 6.5 s line window, on lamp-voice @5b1b06abb3: if the
+  installed build's lamp-body has another base, B differs from A by more than #9820; the report prints both arms'
+  lamp-body exe sha and the installed build so that shows) with `LAMP_BODY_CALL_NEEDS_LINE=on`; `AB_RUN`, `AB_ART_ID`,
+  zip digest `ART_PIN`, read with `gh api` and checked by sha. Nothing else (the Lead, 8 Dec 23:27): pairs 1-2 of that
+  night also had the reminder waiting for the Policy (`LAMP_SKILLS_ASK=policy`, `LAMP_REMINDER_WAITS_FOR_POLICY=on`),
+  reported as B-full and never pooled with B-9820;
 - no `LAMP_HEARD_CALL_TAKES_NEXT_LINE` (First: off until #9697's run).
 
 Staging (once): the dead-man (`systemd-run` timer running the put-back) first, lamp-update held at `--apply off`, the

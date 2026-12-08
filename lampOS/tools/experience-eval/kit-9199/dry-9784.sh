@@ -100,7 +100,7 @@ kab() { local l=$1; shift; kit "$l" AB=1 DRY_ART_PIN="${PIN:-$ZSHA}" DRY_AB_SHA=
 outd() { sed -n 's/.*; out \(.*\)$/\1/p' <<<"$R" | tail -n 1; }
 
 world ab lamp-0001; abart ab; kab lamp-0001; O=$(outd)
-check ab-pass-2-pairs 'has "RESULT: DONE: AB scored, 2 pairs, rc 0"' 'has "put-back OK (AB drop-ins + stage off, lamp-body lamp-skills lamp-policy lamp-voice exe/values as found"' \
+check ab-pass-2-pairs 'has "RESULT: DONE: AB scored, 2 pairs, rc 0"' 'has "put-back OK (AB drop-ins + stage off, lamp-body exe/values as found"' \
   '[[ $(grep -o "arm [AB] readback" "$O/log.txt" | tr -d "\n") == "arm A readbackarm B readbackarm A readbackarm B readbackarm A readback" ]]' \
   '[[ $(ls "$O"/blocks/*-ab-*.json | grep -vc plays) == 4 ]]' 'grep -q "arm A blocks A1 A2" "$O/ab-report.txt"' \
   '[[ $(grep -c "perk-up (call start -> first body move, .gesture called.) p50 0.5 s, p90 0.5 s (n=6 of 6 wakes)" "$O/ab-report.txt") == 1 ]]' \
@@ -108,10 +108,9 @@ check ab-pass-2-pairs 'has "RESULT: DONE: AB scored, 2 pairs, rc 0"' 'has "put-b
   'grep -q "held for the line p50 400.0 ms, p90 400.0 ms (n=6)" "$O/ab-report.txt"' 'grep -q "held for the line p50 None ms, p90 None ms (n=0)" "$O/ab-report.txt"' \
   'grep -q "self-started skill runs: say dropped 2$" "$O/ab-report.txt"' 'grep -q "self-started skill runs: policy reminder wait 6, policy unprompted wait 2$" "$O/ab-report.txt"' \
   'grep -q "lamp-body exe 999999999999$" "$O/ab-report.txt"' 'grep -q "lamp-body exe ${ABSHA:0:12}$" "$O/ab-report.txt"' 'grep -q "installed: build 18407" "$O/ab-report.txt"' \
-  'grep -q "lamp-skills active 7* LAMP_SKILLS_ASK=policy LAMP_REMINDER_WAITS_FOR_POLICY=on" "$O/arms.txt"' \
-  'grep -q "lamp-voice active f* LAMP_REMINDER_WAITS_FOR_POLICY=on LAMP_SCHEDULE_SPEAK=skill" "$O/arms.txt"' \
-  'grep -q "lamp-policy active d* LAMP_REMINDER_WAITS_FOR_POLICY=unset" "$O/arms.txt"' \
-  'grep -q "echo .Environment=LAMP_SKILLS_ASK=policy.; echo .Environment=LAMP_REMINDER_WAITS_FOR_POLICY=on.; } >/var/lib/ee9784-ab/dropins/lamp-skills.conf" "$W/stage-body.txt"' \
+  # B = #9820 alone (8 Dec 23:27): no skills, policy or voice line is read or staged
+  '! grep -q "lamp-skills\|lamp-policy\|lamp-voice active" "$O/arms.txt"' \
+  '! grep -q "LAMP_SKILLS_ASK\|LAMP_REMINDER_WAITS_FOR_POLICY" "$W/stage-body.txt"' \
   '! grep -q "STAGE-STOP lamp-skills starts\|STAGE-STOP lamp-voice starts" "$W/stage-body.txt"' 'grep -q "systemctl restart lamp-body lamp-skills lamp-policy lamp-voice" "$W/ab-arm-A.sh"' \
   'grep -q "GUARD ab-schedule-speak: .* -> pass" "$O/log.txt"' \ \
   'grep -q "reason zero_events.*ratio_at_least" "$O/ab-report.txt"' 'grep -q "implicit: wakes 6, turns 6, stray_turns 0" "$O/ab-report.txt"' \
@@ -146,7 +145,8 @@ check ab-putback-miss-stopped-lock-kept 'has "RESULT: STOPPED: put-back not OK, 
   'grep -q "^row-9784 put-back STOP on lamp-0001: AB units not as found" "$TOP/abpb/keep"' '[[ $(sed -n 1p "$T") == "PUTBACK-STOP row-9784: look at the lamp" ]]'
 
 world abss lamp-0001; abart abss; touch "$W/no-schedule-speak"; kab lamp-0001
-check ab-no-schedule-speak-refused 'has "GUARD ab-schedule-speak: lamp-voice as found: LAMP_SCHEDULE_SPEAK=unset -> REFUSE"' 'has "RESULT: REFUSED"' '! logs lock.log " try "' '[[ ! -e $W/stage-body.txt ]]'
+# B = #9820 alone (8 Dec 23:27): no reminder policy, so the schedule-speak guard is not asked and a lamp without it runs.
+check ab-no-schedule-speak-not-asked '! has "GUARD ab-schedule-speak"' 'has "RESULT: DONE: AB scored"'
 
 world abfinn lamp-b028; abart abfinn; DRY_HOUR=23 kab lamp-b028; O=$(outd)
 check ab-finn-night-remote-speaker 'has "RESULT: DONE: AB scored, 2 pairs, rc 0"' 'has "GUARD night: hour 23 .* -> pass"' 'has "GUARD mac-volume: finn.s Mac (macbookpro@finn-dry) at 45"' \

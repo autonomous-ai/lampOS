@@ -20,8 +20,10 @@ case $cmd in
         else sha=$(printf '9%.0s' {1..64}); [[ -e $W/unstaged && -e $W/ab-putback-fail ]] && sha=$(printf '8%.0s' {1..64}); v=unset; fi
         ask=LAMP_SKILLS_ASK=skip w=LAMP_REMINDER_WAITS_FOR_POLICY=unset; [[ $arm == B ]] && ask=LAMP_SKILLS_ASK=policy w=LAMP_REMINDER_WAITS_FOR_POLICY=on
         sp=LAMP_SCHEDULE_SPEAK=skill; [[ -e $W/no-schedule-speak ]] && sp=LAMP_SCHEDULE_SPEAK=unset
-        echo "lamp-body active $sha LAMP_BODY_CALL_NEEDS_LINE=$v"; echo "lamp-skills active $(printf '7%.0s' {1..64}) $ask $w"
-        echo "lamp-policy active $(printf 'd%.0s' {1..64}) $w"; echo "lamp-voice active $(printf 'f%.0s' {1..64}) $w $sp"; echo AB-READ ;;
+        # only the units the read names (AB_B decides them: #9820 alone from 8 Dec 23:27)
+        { echo "lamp-body active $sha LAMP_BODY_CALL_NEEDS_LINE=$v"; echo "lamp-skills active $(printf '7%.0s' {1..64}) $ask $w"
+          echo "lamp-policy active $(printf 'd%.0s' {1..64}) $w"; echo "lamp-voice active $(printf 'f%.0s' {1..64}) $w $sp"; } |
+          while read -r u rest; do [[ $body == *"$u"* ]] && echo "$u $rest"; done; echo AB-READ ;;
       '# ee9784-ab stage'*) printf '%s\n' "$body" >"$W/stage-body.txt"; echo "dead-man: active, 1 min"
         [[ -e $W/stage-fail ]] && { echo "STAGE-STOP lamp-update has no --apply on (DRY)"; exit 3; }; echo STAGED-OK ;;
       '# ee9784-ab arm '*) a=${body#\# ee9784-ab arm }; echo "${a:0:1}" >"$W/arm"; echo ARM-OK ;;
