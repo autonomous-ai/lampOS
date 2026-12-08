@@ -1,3 +1,7 @@
+## 2026-12-08 — Observer source/evidence read cleared
+
+[Reviewer 3 READ-OK](https://github.com/autonomous-ai/lampOS/pull/9880#issuecomment-7517443489) at #9880 head4e5936439893c99b16354539a59d1b820202858b. The independent verified-module rerun passed34 tests, including204,800 evaluations against the explicit unchanged base. Coordinator/reader integration was source-read, not executed end to end. Linux strict all-target clippy, documentation and virtual-lamp SDK CI pass; ARM64 build/test remains active. Draft and broader host/hardware-latency gates remain; no activation, fitted margin or goal claim. #9842 v4 remains read+holder-cleared for18572; #9874 still needs Hardware ROW. No device action.
+
 ## 2026-12-08 — V4 cleared and held; Record observer draft opened
 
 [#9842 v4 at 7f750e8b0e](https://github.com/autonomous-ai/lampOS/pull/9842#issuecomment-7517190900) has Tests KIT READ-OK: 157 payloads, 175 supplied + four cleanup controls, 51 independent checks/eight plans; exact published Voice binary independently hashed. [Holder yes](https://github.com/autonomous-ai/lampOS/pull/9842#issuecomment-7517239732) covers archive 9e522eec2c8170d1e586759bac271700263366a5254cb3b46b02e8638e1c208c on installed/running 18572 only, Wed07:30–08:20, with runtime/room/PLAYING/restore gates. V2/v3 never run; sixteen missing assets stay unrun. No device/audio/goal claim.
