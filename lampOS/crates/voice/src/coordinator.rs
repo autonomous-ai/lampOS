@@ -7935,6 +7935,9 @@ fn conversation_with_gate_inner(
     // The look's own answer turn in hand, and the look it answers
     // (`LAMP_LOOK_ANSWER_OUTLASTS`, [`LookAnswer`]).
     let mut look_answer: Option<LookAnswer> = None;
+    // A search's walk line for its look, kept while that look's answer may
+    // be cut and sent again (`LAMP_LOOK_ANSWER_OUTLASTS`).
+    let mut look_walk_kept: Option<(u64, String)> = None;
     // The last turn whose model called a linked service (the second route's
     // `ServiceCalled`; lamp-9adf, 4 Nov 21:45): its "Let me look." was a
     // look-up, so its words ask the eyes for nothing.
@@ -8150,7 +8153,7 @@ fn conversation_with_gate_inner(
     #[cfg(test)]
     let look_answer_outlasts =
         look_answer_outlasts || TEST_LOOK_ANSWER_OUTLASTS.with(std::cell::Cell::get);
-    let look_answer_outlasts = look_answer_outlasts && look_outlasts && look.full();
+    let look_answer_outlasts = answer_outlasts(look_answer_outlasts, look_outlasts, look.full());
     // And, left again after it, walked on by the lamp to the next place
     // (`LAMP_SECOND_LOOK_WALK=on`), calling the search's skill itself.
     let look_walk_on = std::env::var(crate::second_provider::LOOK_WALK_ENVIRONMENT)
@@ -9219,6 +9222,16 @@ fn conversation_with_gate_inner(
         // plays and no second round speaks (El's P2 on #2990). The second
         // route holds its further looks itself (`search_pushed`).
         let mut body_pushed = false;
+        // A search's look sent on for its cut answer is held no longer
+        // (`LookNote::looked` took it as it first went) but is still the
+        // search's, parked or wanted again (`LAMP_LOOK_ANSWER_OUTLASTS`):
+        // read before the push ends the search (the re-review's P2 on #9896).
+        let search_parked = look_parked
+            .map(|parked| parked.turn)
+            .filter(|turn| look_note.is_search_turn(*turn));
+        let search_wanted = look_wanted
+            .map(|(turn, _)| turn)
+            .filter(|turn| look_note.is_search_turn(*turn));
         if let Some(hand) = hand_in.as_mut()
             && hand.pushed(clock)
             && let Some((held, its_turn)) =
@@ -9227,15 +9240,22 @@ fn conversation_with_gate_inner(
             // The held look, wanted or parked by a newer line
             // (`LAMP_LOOK_OUTLASTS_WORDLESS`): a parked one would be wanted
             // again once that line ends, so it goes too (the Reviewer-lead's
-            // P2 on #9684).
+            // P2 on #9684); and any of the search's own looks.
             let (wanted, parked) = pushed_looks(held, look_wanted, look_parked);
+            let (wanted, parked) = (
+                wanted || search_wanted.is_some(),
+                parked || search_parked.is_some(),
+            );
             if wanted {
                 look_wanted = None;
             }
             if parked {
                 look_parked = None;
             }
-            let dropped = held.filter(|_| wanted || parked);
+            let dropped = held
+                .filter(|_| wanted || parked)
+                .or(search_parked)
+                .or(search_wanted);
             if let Some(turn) = dropped {
                 look_held = None;
                 record(
@@ -9413,6 +9433,7 @@ fn conversation_with_gate_inner(
                 look_wanted = None;
                 look_parked = None;
                 look_answer = None;
+                look_walk_kept = None;
                 answer_opening = None;
                 second_look = crate::second_look::SecondLook::default()
                     .with_the_note(crate::called::on())
@@ -14126,7 +14147,20 @@ fn conversation_with_gate_inner(
                         // A search's walk names the place it looked, with
                         // the skill's note for the picture; with no
                         // picture, the eye-shut note alone.
-                        let note = match look_note.walk_line(turn) {
+                        // A look sent again for its cut answer names its
+                        // place too: the walk's line is kept with the look
+                        // (`LAMP_LOOK_ANSWER_OUTLASTS`; the re-review's P3
+                        // on #9896).
+                        let walk_line = look_note.walk_line(turn).or_else(|| {
+                            look_walk_kept
+                                .take()
+                                .filter(|(of, _)| *of == turn)
+                                .map(|(_, line)| line)
+                        });
+                        if look_answer_outlasts {
+                            look_walk_kept = walk_line.clone().map(|line| (turn, line));
+                        }
+                        let note = match walk_line {
                             Some(line) if with_picture => format!("{note}{line}"),
                             _ => note.to_owned(),
                         };
@@ -14156,6 +14190,18 @@ fn conversation_with_gate_inner(
                             trace,
                             |state| rig.publish(state),
                         )?;
+                        // The look's turn names the look it goes on, with
+                        // `LAMP_LOOK_OUTLASTS_WORDLESS`: the second route
+                        // takes only that look's parked ask for it (the
+                        // re-review's P3 on #9756).
+                        if look_outlasts
+                            && let Some(ProviderInput::Written { look_of, .. }) = provider_queue
+                                .iter_mut()
+                                .rev()
+                                .find(|input| matches!(input, ProviderInput::Written { .. }))
+                        {
+                            *look_of = Some(turn);
+                        }
                         last_publish = monotonic_us();
                         // The look's answer turn a line cut, when this one
                         // goes again in its place (`LAMP_LOOK_ANSWER_OUTLASTS`).
@@ -18272,6 +18318,15 @@ impl LookAnswer {
     }
 }
 
+/// Whether `LAMP_LOOK_ANSWER_OUTLASTS` (`on`) is in effect: only with
+/// `LAMP_LOOK_OUTLASTS_WORDLESS` (`outlasts`), whose parked look it parks,
+/// and a full look (`full`), whose still goes again with the look's turn.
+/// Without one, that turn takes the eyes' newest frame, which may no longer
+/// show what was asked about (the Reviewer-lead's P3 on #9896).
+pub(crate) fn answer_outlasts(on: bool, outlasts: bool, full: bool) -> bool {
+    on && outlasts && full
+}
+
 /// A look parked by a newer line (`LAMP_LOOK_OUTLASTS_WORDLESS`) whose lines
 /// played nothing, at `now_us`: `None` when it goes on, or why it is dropped.
 /// Its answer first cut too long ago (`answer`, `LAMP_LOOK_ANSWER_OUTLASTS`),
@@ -18864,6 +18919,7 @@ fn commit_written_turn(
         text: note.to_owned(),
         look,
         search: false,
+        look_of: None,
         quoted: false,
     });
     let current = Reply {
@@ -24809,6 +24865,7 @@ mod tests {
             look: false,
             search: false,
             quoted: false,
+            look_of: None,
         }]);
         flush_provider_input_with(&cloud, &mut reply, &mut queue, |_| Ok(())).unwrap();
         assert!(queue.is_empty());

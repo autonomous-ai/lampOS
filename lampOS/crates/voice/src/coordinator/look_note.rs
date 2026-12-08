@@ -306,6 +306,15 @@ impl LookNote {
         false
     }
 
+    /// Whether `turn` is one of the search's turns (the one the person
+    /// spoke, its looks', its note's, the walk's): a look of one is the
+    /// search's, which a push ends, held or not.
+    pub fn is_search_turn(&self, turn: u64) -> bool {
+        self.search
+            .as_ref()
+            .is_some_and(|search| search.turns.contains(&turn))
+    }
+
     /// `LAMP_LOOK_ANSWER_OUTLASTS`: the search's newest look, whose turn
     /// `before` a line cut before any of its answer played, went again as
     /// the turn `look_turn`. That turn takes the cut one's place, the same

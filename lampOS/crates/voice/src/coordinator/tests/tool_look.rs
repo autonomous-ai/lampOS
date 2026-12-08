@@ -201,6 +201,21 @@ fn a_look_answer_cut_for_too_long_is_dropped() {
         late.cut(Some((9, false)), second + limit + 1),
         AnswerCut::TooLong { look: 4, answer: 9 }
     );
+    // Cut once more within the limit, its lines then run past it: the look
+    // is dropped as it would go on, not only at a cut.
+    let mut again = LookAnswer::committed(Some(late), 4, 12);
+    assert_eq!(
+        again.cut(Some((12, false)), second),
+        AnswerCut::Parks {
+            look: 4,
+            answer: 12
+        }
+    );
+    assert_eq!(parked_goes_on(4, false, Some(again), second + limit), None);
+    assert_eq!(
+        parked_goes_on(4, false, Some(again), second + limit + 1),
+        Some(ANSWER_CUT_TOO_LONG)
+    );
     // A newer look's answer starts its own count.
     let mut newer = LookAnswer::committed(Some(late), 10, 11);
     assert_eq!(
@@ -210,6 +225,17 @@ fn a_look_answer_cut_for_too_long_is_dropped() {
             answer: 11
         }
     );
+}
+
+/// `LAMP_LOOK_ANSWER_OUTLASTS` is in effect only with
+/// `LAMP_LOOK_OUTLASTS_WORDLESS` and a full look, whose still goes again
+/// with the look's turn (the re-review's P3 on #9896).
+#[test]
+fn a_cut_answer_s_look_is_parked_only_with_a_full_look() {
+    assert!(answer_outlasts(true, true, true));
+    assert!(!answer_outlasts(true, true, false), "no full look");
+    assert!(!answer_outlasts(true, false, true));
+    assert!(!answer_outlasts(false, true, true));
 }
 
 /// `LAMP_LOOK_ANSWER_OUTLASTS` (the Reviewer-lead's P3s on #9896): a cut

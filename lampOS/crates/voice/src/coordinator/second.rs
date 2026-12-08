@@ -1748,6 +1748,7 @@ mod tests {
             look: false,
             search: false,
             quoted: false,
+            look_of: None,
         }
     }
 

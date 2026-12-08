@@ -4983,7 +4983,7 @@ pub fn serve(
             engine = engine.parking_looks_for_wordless_lines(true);
             if crate::sight::look_answer_outlasts_on() {
                 eprintln!(
-                    "lamp-voice second: a look turn a newer line cuts before any of its answer is said keeps its ask parked, to go on if the look is sent again (LAMP_LOOK_ANSWER_OUTLASTS)"
+                    "lamp-voice second: a look turn a newer line cuts while it is answered parks its ask and its picture's note, to go on only if the coordinator sends that look's turn again (LAMP_LOOK_ANSWER_OUTLASTS)"
                 );
                 engine = engine.parking_cut_look_answers(true);
             }
@@ -5433,6 +5433,24 @@ pub fn serve(
         } else {
             (Duration::from_secs(1), lamp_gemini::MAX_IMAGE_BYTES)
         };
+        // A look's turn sent on for its cut answer takes the still that
+        // look took, older by as long as the look may be owed
+        // (`LAMP_LOOK_ANSWER_OUTLASTS`; the re-review's P2 on #9896).
+        if files.look_full
+            && crate::sight::look_outlasts_wordless_on()
+            && crate::sight::look_answer_outlasts_on()
+        {
+            let path = path.clone();
+            engine = engine.looking_again(Arc::new(move || {
+                crate::sight::fresh_up_to(
+                    &path,
+                    SystemTime::now(),
+                    crate::sight::RESUMED_STILL_FRESH,
+                    most,
+                )
+                .map(|(jpeg, _)| jpeg)
+            }));
+        }
         engine = engine.looking(Arc::new(move || {
             crate::sight::fresh_up_to(&path, SystemTime::now(), within, most).map(|(jpeg, _)| jpeg)
         }));
@@ -27720,6 +27738,7 @@ mod tests {
             look: false,
             search: false,
             quoted: false,
+            look_of: None,
         };
         sign_in_written(&written(3, "Claude Code just finished.".into()));
         sign_in_written(&written(
@@ -28871,6 +28890,7 @@ mod tests {
             look: false,
             search: false,
             quoted,
+            look_of: None,
         };
         for scopes_context in [false, true] {
             let mut thread = crate::thread::Thread::new();
@@ -28916,6 +28936,7 @@ mod tests {
             look: false,
             search: false,
             quoted: false,
+            look_of: None,
         };
         let window = std::time::Duration::from_secs(300);
         let note =

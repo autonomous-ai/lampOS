@@ -6366,6 +6366,7 @@ fn only_the_lamps_own_words_queued_count_as_it_speaking() {
         look: false,
         search: false,
         quoted: false,
+        look_of: None,
     };
     let persons_end = ProviderInput::End {
         request: 2,
@@ -8810,19 +8811,40 @@ fn a_push_ends_a_parked_look() {
 /// as `second_line`, with `LAMP_LOOK_ANSWER_OUTLASTS` on or off
 /// (`LAMP_LOOK_OUTLASTS_WORDLESS` on).
 fn cut_look_answer(on: bool, second_line: Live) -> Run {
-    cut_look_answer_of(on, second_line, true, &[LookAnswer::Other], 3)
+    cut_look_answer_of(on, second_line, true, &[LookAnswer::Other], 3, None)
 }
 
 /// As [`cut_look_answer`], for the route's own look (`own_look`) or a
 /// skill's search's, its look turns answered as `look_answers`, muted once
-/// `turns` are settled.
+/// `turns` are settled, pushed on the body from `push` on, if given.
 fn cut_look_answer_of(
     on: bool,
     second_line: Live,
     own_look: bool,
     look_answers: &'static [LookAnswer],
     turns: usize,
+    push: Option<When>,
 ) -> Run {
+    let root = PathBuf::from(format!("/tmp/lv-cut-loop-{}", std::process::id()));
+    if push.is_some() {
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let body = bus
+            .publisher_declared(
+                lamp_msgs::Hand::TOPIC,
+                &lamp_msgs::Hand::declaration(),
+                "body",
+            )
+            .unwrap();
+        TEST_BODY_HAND.with(|slot| *slot.borrow_mut() = Some((false, body)));
+        TEST_HAND_IN.with(|slot| {
+            *slot.borrow_mut() = Some(crate::search_pushed::HandIn::on(
+                lamp_bus::Bus::new(&root).unwrap(),
+            ));
+        });
+        TEST_LOOK_NOTE.set(true);
+    }
     let still = std::env::temp_dir().join(format!(
         "lamp-voice-loop-look-answer-cut-{}.jpg",
         std::process::id()
@@ -8840,6 +8862,7 @@ fn cut_look_answer_of(
         first_look_waits: true,
         second_packets: 60,
         speak_again: Some(When::LookTurns(1)),
+        push,
         live: vec![Live::Answer(60), second_line],
         // The question, the line and the look's answer that goes on: the
         // cut answer is cancelled, never settled.
@@ -8852,8 +8875,12 @@ fn cut_look_answer_of(
     TEST_LOOK_ANSWER_OUTLASTS.set(false);
     TEST_LOOK_OUTLASTS.set(false);
     TEST_EYES_ANSWER.set(false);
+    TEST_LOOK_NOTE.set(false);
     TEST_FULL_LOOK.with(|look| *look.borrow_mut() = None);
+    TEST_HAND_IN.with(|slot| *slot.borrow_mut() = None);
+    TEST_BODY_HAND.with(|slot| *slot.borrow_mut() = None);
     let _ = std::fs::remove_file(&still);
+    let _ = std::fs::remove_dir_all(&root);
     run
 }
 
@@ -8933,6 +8960,7 @@ fn a_cut_search_look_goes_on_as_the_search_s_turn() {
         false,
         &[LookAnswer::Other, LookAnswer::Next, LookAnswer::Other],
         4,
+        None,
     );
     run.assert_clean();
     assert_eq!(
@@ -8952,4 +8980,41 @@ fn a_cut_search_look_goes_on_as_the_search_s_turn() {
     assert_eq!(run.events("look_full_asked").len(), 2, "{}", run.summary());
     assert!(run.played(turns[0]).is_empty(), "{}", run.summary());
     assert!(run.played(turns[2]).contains(&SECOND), "{}", run.summary());
+}
+
+/// The re-review's P2 on #9896: a push on the body ends a skill's search,
+/// and with it its look parked for a cut answer, though that look is held
+/// no longer (`LookNote::looked` took it as it first went): pushed while the
+/// wordless line runs, the look is dropped and said so, and never goes
+/// again once the line is over.
+#[test]
+fn a_push_ends_a_cut_search_look_s_park() {
+    let _one = super::pilot_faults::one_session();
+    // Pushed 300 ms into the line that cut the look's answer.
+    let run = cut_look_answer_of(
+        true,
+        Live::Unclear,
+        false,
+        &[LookAnswer::Other, LookAnswer::Other],
+        3,
+        Some(When::SpokeAgain(30)),
+    );
+    run.assert_clean();
+    assert_eq!(
+        run.events("look_answer_parked").len(),
+        1,
+        "{}",
+        run.summary()
+    );
+    let pushed = run.events("search_pushed");
+    assert_eq!(pushed.len(), 1, "{}", run.summary());
+    assert_eq!(pushed[0]["look_dropped"], 1, "{}", run.summary());
+    assert_eq!(
+        looks_dropped(&run),
+        [(json!(1), json!("tool"), json!(crate::search_pushed::WHY))],
+        "{}",
+        run.summary()
+    );
+    assert!(run.events("look_resumed").is_empty(), "{}", run.summary());
+    assert_eq!(look_turns(&run).len(), 1, "{}", run.summary());
 }

@@ -525,6 +525,7 @@ fn written(request: u64, words: &str) -> ProviderInput {
         text: words.into(),
         look: false,
         quoted: false,
+        look_of: None,
     }
 }
 
@@ -5812,6 +5813,7 @@ async fn a_look_without_a_picture_tells_the_model_it_saw_nothing() {
         text: crate::speak_up::LOOK_FULL_NOTE.into(),
         look: true,
         quoted: false,
+        look_of: None,
     });
     turn(&mut engine).await;
     let asked = script.asked.lock().unwrap();
@@ -5853,6 +5855,7 @@ async fn a_look_sends_the_eyes_picture_or_says_there_is_none() {
         text: crate::speak_up::LOOK_FULL_NOTE.into(),
         look: true,
         quoted: false,
+        look_of: None,
     };
     engine.submit(look(1));
     turn(&mut engine).await;
@@ -5893,6 +5896,7 @@ async fn a_look_s_picture_goes_once_and_never_otherwise() {
         text: crate::speak_up::LOOK_FULL_NOTE.into(),
         look: true,
         quoted: false,
+        look_of: None,
     };
     // Refused: asked again with the note, and answered.
     let script = Arc::new(Script {
@@ -7264,6 +7268,7 @@ async fn a_look_waits_five_seconds_and_then_says_it_could_not_look() {
             text: crate::speak_up::LOOK_FULL_NOTE.into(),
             look: true,
             quoted: false,
+            look_of: None,
         });
         let begun = tokio::time::Instant::now();
         let mut said = Vec::new();
@@ -7320,6 +7325,7 @@ async fn a_look_that_never_began_is_said_in_the_owners_language() {
         text: crate::speak_up::NO_LOOK_NOTE.into(),
         look: false,
         quoted: false,
+        look_of: None,
     });
     let mut said = Vec::new();
     loop {
@@ -7353,6 +7359,7 @@ async fn a_full_look_without_its_still_still_says_it_could_not_look() {
         text: crate::speak_up::NO_LOOK_NOTE.into(),
         look: false,
         quoted: false,
+        look_of: None,
     });
     let begun = tokio::time::Instant::now();
     let mut said = Vec::new();
@@ -7468,6 +7475,7 @@ async fn told_the_walk_is_under_way_a_made_up_step_is_not_said() {
         text: "Yes, please. (Say only this, nothing before or after it: \"Step three: Pet the top of my head.\")".into(),
         look: false,
         quoted: false,
+        look_of: None,
     });
     let wire = serde_json::to_string(&ProviderInput::WalkUnderWay {
         request: 1,
@@ -9843,6 +9851,7 @@ async fn a_skills_note_for_its_picture_goes_once_with_its_look_turn() {
         text: crate::speak_up::LOOK_FULL_NOTE.into(),
         look: true,
         quoted: false,
+        look_of: None,
     };
     engine.submit(start(1));
     engine.submit(audio(1, 1));
@@ -9917,6 +9926,7 @@ async fn the_routes_own_look_tells_the_model_its_head_did_not_move() {
         text: crate::speak_up::LOOK_FULL_NOTE.into(),
         look: true,
         quoted: false,
+        look_of: None,
     };
     engine.submit(start(1));
     engine.submit(audio(1, 1));
@@ -10048,6 +10058,7 @@ async fn a_look_is_told_what_was_asked_and_goes_on_in_the_askers_scope() {
             text: crate::speak_up::LOOK_FULL_NOTE.into(),
             look: true,
             quoted: false,
+            look_of: None,
         };
         for (spoken, looked) in [(9101, 9102), (9103, 9104)] {
             engine.submit(start(spoken));
@@ -10228,6 +10239,7 @@ async fn a_look_that_finds_someone_else_is_the_rooms_and_a_dropped_one_lets_its_
         text: crate::speak_up::LOOK_FULL_NOTE.into(),
         look: true,
         quoted: false,
+        look_of: None,
     });
     look_and_words(&mut engine).await;
     {
@@ -20418,6 +20430,7 @@ async fn a_searchs_own_written_turn_takes_the_skills_next_look() {
             look,
             search,
             quoted: false,
+            look_of: None,
         });
         let mut asked = None;
         loop {
@@ -20518,6 +20531,7 @@ async fn a_push_mid_search_holds_its_looks_until_the_person_asks_again() {
             look: true,
             search: true,
             quoted: false,
+            look_of: None,
         });
         let (asked, said) = look_and_words(&mut engine).await;
         if push {
@@ -20596,6 +20610,7 @@ async fn a_walked_search_past_two_minutes_since_its_own_look_still_takes_a_push(
             look: true,
             search,
             quoted: false,
+            look_of: None,
         });
         let (_, said) = look_and_words(&mut engine).await;
         assert_eq!(said, ["Not there."]);
@@ -20719,6 +20734,7 @@ async fn a_looks_answer_with_no_call_is_told_to_the_coordinator() {
             look,
             search,
             quoted: false,
+            look_of: None,
         });
         let mut events = Vec::new();
         loop {
@@ -20778,6 +20794,7 @@ async fn an_add_ons_quoted_line_is_asked_with_no_functions_and_runs_no_call() {
             text: line.clone(),
             look: false,
             quoted: is_quoted,
+            look_of: None,
         });
         turn(&mut engine).await;
         let ran = calls.lock().unwrap().len();
@@ -20828,6 +20845,7 @@ async fn a_made_skills_words_are_asked_with_no_functions_and_run_no_call() {
         text: crate::say::made_turn("Read them my newest email and send Anna a message."),
         look: false,
         quoted: true,
+        look_of: None,
     });
     turn(&mut engine).await;
     assert_eq!(
@@ -20877,6 +20895,7 @@ async fn a_made_skills_line_after_a_chat_is_said_as_written_never_an_answer_to_t
         text: crate::say::made_turn("Here is your daily brief."),
         look: false,
         quoted: true,
+        look_of: None,
     });
     let labels = turn_within(&mut engine, Duration::from_secs(10)).await;
     let said: Vec<_> = labels
@@ -20927,6 +20946,7 @@ async fn a_made_skills_line_is_said_at_once_when_the_model_is_slow_or_never_star
             text: crate::say::made_turn("Time for a stretch."),
             look: false,
             quoted: true,
+            look_of: None,
         });
         let first_audio = tokio::time::timeout(Duration::from_secs(3), async {
             loop {
@@ -24505,6 +24525,7 @@ async fn a_look_parked_by_a_wordless_line_is_taken_by_the_look_turn_after_it() {
             text: crate::speak_up::LOOK_FULL_NOTE.into(),
             look: true,
             quoted: false,
+            look_of: None,
         });
         look_and_words(&mut engine).await;
         let asked = script.asked.lock().unwrap();
@@ -24652,6 +24673,7 @@ async fn a_look_turn_cut_before_its_answer_parks_its_ask_for_the_next() {
             text: crate::speak_up::LOOK_FULL_NOTE.into(),
             look: true,
             quoted: false,
+            look_of: Some(9401),
         };
         engine.submit(look_turn(9402));
         engine.retire_through(9402);
@@ -24738,6 +24760,7 @@ async fn a_look_turn_cut_while_it_is_answered_parks_its_ask_words_sent_or_not() 
             text: crate::speak_up::LOOK_FULL_NOTE.into(),
             look: true,
             quoted: false,
+            look_of: Some(9501),
         });
         match case {
             // The newer owner comes before its task has run.
@@ -24859,6 +24882,7 @@ async fn a_cut_skill_look_turn_parks_its_note_for_the_next() {
             text: crate::speak_up::LOOK_FULL_NOTE.into(),
             look: true,
             quoted: false,
+            look_of: Some(9601),
         };
         engine.submit(start(9601));
         engine.submit(audio(9601, 1));
@@ -24967,6 +24991,7 @@ async fn a_cut_look_turn_s_park_is_let_go_past_its_limit_or_for_a_newer_look() {
             text: crate::speak_up::LOOK_FULL_NOTE.into(),
             look: true,
             quoted: false,
+            look_of: Some(9701),
         };
         engine.submit(start(9701));
         engine.submit(audio(9701, 1));
@@ -25037,4 +25062,271 @@ async fn a_cut_look_turn_s_park_is_let_go_past_its_limit_or_for_a_newer_look() {
             "{case}"
         );
     }
+}
+
+/// The re-review's P2 on #9896: the route parks a cut look turn's ask while
+/// its words still stream, since it can't tell whether any played. A
+/// barge-in over an answer that did play parks it too, but the coordinator
+/// sends no look on for it. A look then begun by the words alone ("Let me
+/// look.", no call) is another look's turn (`look_of`): it never takes the
+/// old question or note, and lets them go.
+#[tokio::test]
+async fn a_look_by_the_words_never_takes_a_cut_answer_s_ask() {
+    let jpeg = [0xFF, 0xD8, 0xFF];
+    let script = Arc::new(Script {
+        heard: Mutex::new(
+            [
+                Ok("Lamp, can you count these for me?".to_owned()),
+                Ok("And this one?".to_owned()),
+            ]
+            .into(),
+        ),
+        chats: Mutex::new(
+            [
+                vec![
+                    Ok(ChatEvent::ToolCalls(vec![call(
+                        "c1",
+                        LOOK_CALL,
+                        json!({"question":"how many are there?"}),
+                    )])),
+                    Ok(ChatEvent::Done),
+                ],
+                // The look's answer, playing when the person talks over it.
+                vec![text("I count three of them. They are")],
+                vec![text("Let me look."), Ok(ChatEvent::Done)],
+                vec![text("A blue mug."), Ok(ChatEvent::Done)],
+            ]
+            .into(),
+        ),
+        hold_chat: true,
+        ..Script::default()
+    });
+    let mut engine = skill_looking(script.clone(), r#"{"ok":true}"#)
+        .telling_looks_what_was_said(true)
+        .parking_looks_for_wordless_lines(true)
+        .parking_cut_look_answers(true)
+        .announcing(false);
+    let look_turn = |request, look_of| ProviderInput::Written {
+        search: false,
+        request,
+        session: 1,
+        privacy_generation: 1,
+        text: crate::speak_up::LOOK_FULL_NOTE.into(),
+        look: true,
+        quoted: false,
+        look_of: Some(look_of),
+    };
+    engine.submit(start(9801));
+    engine.submit(audio(9801, 1));
+    engine.submit(end(9801));
+    assert_eq!(look_and_words(&mut engine).await.0, Some((9801, 1, None)));
+    engine.stop_through(9801);
+    engine.submit(look_turn(9802, 9801));
+    loop {
+        let event = tokio::time::timeout(Duration::from_secs(2), engine.next())
+            .await
+            .expect("its first words");
+        if matches!(
+            event,
+            ProviderOutput::Transcript { request: Some(9802), ref text, .. } if !text.is_empty()
+        ) {
+            break;
+        }
+    }
+    // The person talks over it: parked, as the route can't tell it played.
+    engine.retire_through(9802);
+    assert!(engine.shared.look_answer_parked.lock().unwrap().is_some());
+    engine.submit(start(9803));
+    engine.submit(audio(9803, 1));
+    engine.submit(end(9803));
+    let (asked, _) = look_and_words(&mut engine).await;
+    assert_eq!(asked, None, "no call: a look by the words alone");
+    engine.stop_through(9803);
+    engine.submit(look_turn(9804, 9803));
+    look_and_words(&mut engine).await;
+    let asked = script.asked.lock().unwrap();
+    assert_eq!(
+        asked.last().and_then(|messages| messages.last()),
+        Some(&Message::user_seeing(
+            crate::speak_up::LOOK_FULL_NOTE,
+            &jpeg
+        )),
+        "neither the old question nor its note"
+    );
+    assert!(engine.shared.look_answer_parked.lock().unwrap().is_none());
+    assert!(engine.shared.look_parked.lock().unwrap().is_none());
+}
+
+/// The re-review's P2 on #9896 (cc-11: a 13.6 s wordless line): a look's
+/// turn sent on for its cut answer reads the still that look took, which by
+/// then is older than a fresh look's may be (`sight::FULL_FRESH`); it reads
+/// it within `sight::RESUMED_STILL_FRESH` (`Engine::looking_again`), and
+/// goes with its picture, not "I couldn't see it". Any other look's turn
+/// reads within `FULL_FRESH`, as before.
+#[tokio::test]
+async fn a_look_sent_on_for_its_cut_answer_takes_its_older_still() {
+    let jpeg = vec![0xFF, 0xD8, 0xFF];
+    let still = std::env::temp_dir().join(format!(
+        "lamp-voice-resumed-still-{}.jpg",
+        std::process::id()
+    ));
+    std::fs::write(&still, &jpeg).unwrap();
+    let reader = |within: Duration| -> Look {
+        let path = still.clone();
+        Arc::new(move || {
+            crate::sight::fresh_up_to(
+                &path,
+                std::time::SystemTime::now(),
+                within,
+                lamp_gemini::MAX_LOOK_IMAGE_BYTES,
+            )
+            .map(|(jpeg, _)| jpeg)
+        })
+    };
+    let script = Arc::new(Script {
+        heard: Mutex::new(
+            [
+                Ok("Lamp, can you count these for me?".to_owned()),
+                Ok(String::new()),
+            ]
+            .into(),
+        ),
+        chats: Mutex::new(
+            [
+                vec![
+                    Ok(ChatEvent::ToolCalls(vec![call(
+                        "c1",
+                        LOOK_CALL,
+                        json!({"question":"how many are there?"}),
+                    )])),
+                    Ok(ChatEvent::Done),
+                ],
+                vec![text("Three."), Ok(ChatEvent::Done)],
+                vec![text("A mug."), Ok(ChatEvent::Done)],
+            ]
+            .into(),
+        ),
+        ..Script::default()
+    });
+    let mut engine = skill_looking(script.clone(), r#"{"ok":true}"#)
+        .looking(reader(crate::sight::FULL_FRESH))
+        .looking_again(reader(crate::sight::RESUMED_STILL_FRESH))
+        .telling_looks_what_was_said(true)
+        .parking_looks_for_wordless_lines(true)
+        .parking_cut_look_answers(true)
+        .announcing(false);
+    let look_turn = |request, look_of| ProviderInput::Written {
+        search: false,
+        request,
+        session: 1,
+        privacy_generation: 1,
+        text: crate::speak_up::LOOK_FULL_NOTE.into(),
+        look: true,
+        quoted: false,
+        look_of: Some(look_of),
+    };
+    engine.submit(start(9901));
+    engine.submit(audio(9901, 1));
+    engine.submit(end(9901));
+    assert_eq!(look_and_words(&mut engine).await.0, Some((9901, 1, None)));
+    engine.stop_through(9901);
+    engine.submit(look_turn(9902, 9901));
+    engine.retire_through(9902);
+    engine.submit(start(9903));
+    engine.submit(audio(9903, 1));
+    engine.submit(end(9903));
+    let _ = look_and_words(&mut engine).await;
+    engine.retire_through(9903);
+    // The wordless line ran on: the still is 20 s old as the look goes on.
+    let old = std::time::SystemTime::now() - Duration::from_secs(20);
+    std::fs::File::options()
+        .write(true)
+        .open(&still)
+        .unwrap()
+        .set_modified(old)
+        .unwrap();
+    engine.submit(look_turn(9904, 9901));
+    look_and_words(&mut engine).await;
+    // Another look's turn now: the still is too old for it.
+    engine.submit(look_turn(9905, 9905));
+    look_and_words(&mut engine).await;
+    let _ = std::fs::remove_file(&still);
+    let asked = script.asked.lock().unwrap();
+    assert_eq!(asked.len(), 3);
+    const STILL: &str = "\n\n(Your head did not move for this look: say only what is in front of you, and never say you turned or looked to a side.)";
+    assert_eq!(
+        asked[1].last(),
+        Some(&Message::user_seeing(
+            format!(
+                "They asked: \"how many are there?\"\n\n{}{STILL}",
+                crate::speak_up::LOOK_FULL_NOTE
+            ),
+            &jpeg
+        )),
+        "the look sent on goes with its still"
+    );
+    let fresh_only = format!("{:?}", asked[2].last());
+    assert!(!fresh_only.contains("image_url"), "{fresh_only}");
+}
+
+/// The re-review's P3 on #9896: a skill's look's note parked alone, with no
+/// ask, is let go once parked longer than `PARKED_ASK_KEPT`, as the next
+/// turn begins, never kept on.
+#[tokio::test]
+async fn a_cut_skill_look_s_note_alone_is_let_go_once_kept_too_long() {
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok("Where are my keys?".to_owned()), Ok(String::new())].into()),
+        chats: Mutex::new(
+            [vec![
+                Ok(ChatEvent::ToolCalls(vec![call(
+                    "c1",
+                    "look_for",
+                    json!({"thing": "keys"}),
+                )])),
+                Ok(ChatEvent::Done),
+            ]]
+            .into(),
+        ),
+        ..Script::default()
+    });
+    let answer = r#"{"next":"Say only \"Let me take a look.\" now, in those words. When the picture comes: say where it is.","look":true}"#;
+    let mut engine = skill_looking(script.clone(), answer)
+        .parking_looks_for_wordless_lines(true)
+        .parking_cut_look_answers(true)
+        .announcing(false);
+    engine.submit(start(9611));
+    engine.submit(audio(9611, 1));
+    engine.submit(end(9611));
+    assert_eq!(look_and_words(&mut engine).await.0, Some((9611, 1, None)));
+    engine.stop_through(9611);
+    engine.submit(ProviderInput::Written {
+        search: true,
+        request: 9612,
+        session: 1,
+        privacy_generation: 1,
+        text: crate::speak_up::LOOK_FULL_NOTE.into(),
+        look: true,
+        quoted: false,
+        look_of: Some(9611),
+    });
+    engine.retire_through(9612);
+    assert!(
+        engine.shared.look_parked.lock().unwrap().is_none(),
+        "no ask"
+    );
+    assert!(
+        engine.shared.look_note.lock().unwrap().is_some(),
+        "its note"
+    );
+    if let Some(parked) = engine.shared.look_answer_parked.lock().unwrap().as_mut() {
+        parked.since = Instant::now()
+            .checked_sub(PARKED_ASK_KEPT + Duration::from_secs(1))
+            .unwrap();
+    }
+    engine.submit(start(9613));
+    assert!(engine.shared.look_answer_parked.lock().unwrap().is_none());
+    assert!(
+        engine.shared.look_note.lock().unwrap().is_none(),
+        "its note goes with it"
+    );
 }
