@@ -43,7 +43,8 @@ def read_block(path, enabled, start):
     for index, (row, head, conn) in enumerate(zip(rows, heads, connections)):
         if (row["enabled"] != str(enabled).lower() or row["warm"] != str(index == 0).lower()
                 or int(row["index"]) != expected[index] or row["text"] != "true" or row["tool"] != "false"
-                or conn not in {"new", "kept"} or head[1:3] != (3, 13)):
+                or row["socket"] not in {"first", "kept", "changed", "unknown"}
+                or (index > 0 and row["socket"] == "first") or conn not in {"new", "kept"} or head[1:3] != (3, 13)):
             raise ValueError(f"{path.name}: unexpected arm, order, response or request shape")
         first, content = number(row["event_ms"]), number(row["content_ms"])
         tokens, cached = number(row["prompt_tokens"]), number(row["cached_tokens"])
@@ -53,7 +54,7 @@ def read_block(path, enabled, start):
             raise ValueError(f"{path.name}: duration not attributable to a single opening")
         if index:
             measured[expected[index]] = dict(head=head[3], event=first, content=content, end=int(row["end_ms"]),
-                                              bytes=head[0], tokens=tokens, cached=cached, conn=conn, opens=opens, open_ms=open_ms,
+                                              bytes=head[0], tokens=tokens, cached=cached, conn=conn, socket=row["socket"], opens=opens, open_ms=open_ms,
                                               after_head=content-head[3])
     return measured, tails
 
@@ -70,10 +71,11 @@ def report(folder):
         if any(arms[0][i][key] != arms[1][i][key] for key in ("bytes", "tokens")):
             raise ValueError(f"request shape/token count differs for pair {i}")
     for enabled, arm in enumerate(arms):
-        print(f"enabled={enabled} scored={len(arm)} new={sum(r['conn']=='new' for r in arm.values())}")
+        print(f"enabled={enabled} scored={len(arm)} journal_open_starts={sum(r['conn']=='new' for r in arm.values())}")
+        print(f"  response_sockets={dict(Counter(row['socket'] for row in arm.values()))}")
         opened = [row["open_ms"] for row in arm.values() if row["open_ms"] is not None]
-        print(f"  timed_single_opens={len(opened)} open_ms_p50_p90={percentiles(opened) if opened else 'n/a'}")
-        print(f"  actual_openings={sum(row['opens'] for row in arm.values())} without_open={sum(row['opens']==0 for row in arm.values())}")
+        print(f"  timed_single_open_attempts={len(opened)} open_ms_p50_p90={percentiles(opened) if opened else 'n/a'}")
+        print(f"  connector_attempts={sum(row['opens'] for row in arm.values())} without_open={sum(row['opens']==0 for row in arm.values())}")
         for key in ("head", "after_head", "event", "content", "end", "bytes", "tokens", "cached"):
             print(f"  {key}_p50_p90={percentiles(r[key] for r in arm.values())}")
     for key in ("head", "event", "content", "end"):

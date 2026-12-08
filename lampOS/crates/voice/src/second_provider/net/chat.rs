@@ -963,6 +963,17 @@ pub struct ChatStream {
 }
 
 impl ChatStream {
+    /// Socket endpoints of the response, when the transport supplies them.
+    /// The probe compares these in memory; neither address is printed.
+    pub(crate) fn probe_socket(&self) -> Option<(std::net::SocketAddr, std::net::SocketAddr)> {
+        let info = self
+            .response
+            .as_ref()?
+            .extensions()
+            .get::<hyper_util::client::legacy::connect::HttpInfo>()?;
+        Some((info.local_addr(), info.remote_addr()))
+    }
+
     /// The service's count of the answer's tokens, once the chunk that
     /// carries it has come (the last, with DeepSeek's `include_usage`).
     pub fn usage(&self) -> Option<&Value> {

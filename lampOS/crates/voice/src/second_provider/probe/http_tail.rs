@@ -103,6 +103,7 @@ pub async fn run(path: &Path, first: usize) -> io::Result<()> {
         config.hosted.deepseek_model,
         relay.told()
     );
+    let mut previous_socket = None;
     for (warm, index) in std::iter::once((true, 50)).chain((first..first + 25).map(|i| (false, i)))
     {
         let messages = fixture.messages(index);
@@ -110,6 +111,14 @@ pub async fn run(path: &Path, first: usize) -> io::Result<()> {
         let start = Instant::now();
         let mut stream = chat.send(&messages).await.map_err(io::Error::other)?;
         let head = start.elapsed().as_millis();
+        let socket = stream.probe_socket();
+        let transport = match (previous_socket, socket) {
+            (Some(old), Some(current)) if old == current => "kept",
+            (Some(_), Some(_)) => "changed",
+            (None, Some(_)) if warm => "first",
+            _ => "unknown",
+        };
+        previous_socket = socket;
         let (after, latest) = chat.probe_connection();
         let opens = after - before;
         let open_ms = if opens == 1 {
@@ -138,7 +147,7 @@ pub async fn run(path: &Path, first: usize) -> io::Result<()> {
         }
         let (tokens, cached) = net::cache_counts(stream.usage());
         println!(
-            "http_tail_row enabled={enabled} warm={warm} index={index} head_ms={head} opens={opens} open_ms={open_ms:?} event_ms={first_event:?} content_ms={content:?} end_ms={} prompt_tokens={tokens:?} cached_tokens={cached:?} text={text} tool={called}",
+            "http_tail_row enabled={enabled} warm={warm} index={index} head_ms={head} socket={transport} opens={opens} open_ms={open_ms:?} event_ms={first_event:?} content_ms={content:?} end_ms={} prompt_tokens={tokens:?} cached_tokens={cached:?} text={text} tool={called}",
             start.elapsed().as_millis()
         );
         if !text || called || tokens.is_none() || cached.is_none() {
