@@ -4981,6 +4981,16 @@ pub fn serve(
                 "lamp-voice second: a look asked before a newer line began is parked, not let go, until that line shows whether anyone spoke (LAMP_LOOK_OUTLASTS_WORDLESS)"
             );
             engine = engine.parking_looks_for_wordless_lines(true);
+            if crate::sight::look_answer_outlasts_on() {
+                eprintln!(
+                    "lamp-voice second: a look turn a newer line cuts before any of its answer is said keeps its ask parked, to go on if the look is sent again (LAMP_LOOK_ANSWER_OUTLASTS)"
+                );
+                engine = engine.parking_cut_look_answers(true);
+            }
+        } else if crate::sight::look_answer_outlasts_on() {
+            eprintln!(
+                "lamp-voice second: LAMP_LOOK_ANSWER_OUTLASTS does nothing without LAMP_LOOK_OUTLASTS_WORDLESS"
+            );
         }
     }
     // A skill's answer that asks for a look takes the turn's full look, as

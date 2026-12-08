@@ -2842,6 +2842,13 @@ struct Shared {
     /// the parked look go lets go that note only, never a newer one set
     /// since (the Reviewer-lead's P3 on #9684).
     look_parked_note: AtomicU64,
+    /// The look turn begun last, with the route's own ask it took and its
+    /// picture's note ([`LookAnswering`]): a newer line that cuts it before
+    /// any of its words were sent is said in the journal, and with
+    /// `LAMP_LOOK_ANSWER_OUTLASTS` parks them ([`Engine::look_answer_cut`]).
+    look_answering: Mutex<Option<LookAnswering>>,
+    /// `LAMP_LOOK_ANSWER_OUTLASTS=on` ([`Engine::parking_cut_look_answers`]).
+    look_answer_outlasts: bool,
     /// `LAMP_LOOK_TOLD=on`: the look's arguments and memory's hits for its
     /// question go beside the picture ([`Engine::telling_looks_what_was_said`]).
     look_told: bool,
@@ -6106,6 +6113,8 @@ impl Engine {
                 look_outlasts: false,
                 look_note_set: AtomicU64::new(0),
                 look_parked_note: AtomicU64::new(0),
+                look_answering: Mutex::new(None),
+                look_answer_outlasts: false,
                 look_told: false,
                 look_kept: false,
                 in_flight: Mutex::new(None),
@@ -6392,6 +6401,10 @@ impl Engine {
     /// (`why`): its asking exchange no longer waits for the look's words and
     /// is kept at once, as it stands (Twelve's P2 on #8019).
     fn let_go_look(&self, through: u64, why: &str) {
+        // A look turn's own ask is let go with it (`LAMP_LOOK_ANSWER_OUTLASTS`).
+        if let Ok(mut answering) = self.shared.look_answering.lock() {
+            answering.take_if(|answering| answering.request <= through);
+        }
         if let Some((parked, _)) = self
             .shared
             .look_parked
@@ -7666,6 +7679,111 @@ impl Engine {
             shared.look_outlasts = on;
         }
         self
+    }
+
+    /// `LAMP_LOOK_ANSWER_OUTLASTS=on`
+    /// ([`crate::sight::LOOK_ANSWER_OUTLASTS_ENVIRONMENT`]), with
+    /// [`Engine::parking_looks_for_wordless_lines`]: a look turn cut by a
+    /// newer line or owner before any of its answer's words were sent parks
+    /// the route's own ask it took, and its picture's note, as a look a newer
+    /// line began before is parked, so the look turn the coordinator sends
+    /// on once that line plays nothing takes them. Let go as a parked look
+    /// is. Before any turn only.
+    pub fn parking_cut_look_answers(mut self, on: bool) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.look_answer_outlasts = on;
+        }
+        self
+    }
+
+    /// The look turn in hand, cut (`by`, for the journal) before any of its
+    /// answer's words were sent: said, where it once ended with no line
+    /// (lamp-6baf, 8 Dec, request 86: "Let me look.", then nothing). With
+    /// `LAMP_LOOK_ANSWER_OUTLASTS` and `LAMP_LOOK_OUTLASTS_WORDLESS`, the
+    /// route's own ask it took and its picture's note are parked
+    /// ([`Shared::look_parked`]), unless a newer look was asked meanwhile.
+    /// A turn over already, or one some of whose words were sent, is
+    /// nothing here. Called just before the turn is dropped.
+    fn look_answer_cut(&self, by: &str) {
+        let Some(answering) = self
+            .shared
+            .look_answering
+            .lock()
+            .ok()
+            .and_then(|mut answering| answering.take())
+        else {
+            return;
+        };
+        let request = answering.request;
+        let cut = self
+            .turn
+            .as_ref()
+            .is_some_and(|turn| turn.request == request && !turn.task.is_finished());
+        let said = self.shared.said.lock().is_ok_and(|said| {
+            said.0 == request
+                && said.1.iter().any(|piece| {
+                    piece
+                        .words
+                        .as_deref()
+                        .is_some_and(|words| !words.trim().is_empty())
+                })
+        });
+        if !cut || said {
+            return;
+        }
+        let parks = self.shared.look_answer_outlasts && self.shared.look_outlasts;
+        let Some(ask) = answering.ask.filter(|_| parks) else {
+            eprintln!(
+                "lamp-voice second: request {request}: the look's answer ended before any of it was said: {by}{}",
+                if parks {
+                    "; it took no ask of the route's own to park (LAMP_LOOK_ANSWER_OUTLASTS)"
+                } else {
+                    ""
+                }
+            );
+            return;
+        };
+        if self
+            .shared
+            .look_asked
+            .lock()
+            .is_ok_and(|asked| asked.is_some())
+        {
+            eprintln!(
+                "lamp-voice second: request {request}: the answer to request {}'s look ended before any of it was said: {by}; a newer look was asked, so it is let go (LAMP_LOOK_ANSWER_OUTLASTS)",
+                ask.request
+            );
+            if let Ok(mut thread) = crate::thread::THREAD.lock() {
+                thread.look_let_go(ask.request);
+            }
+            return;
+        }
+        eprintln!(
+            "lamp-voice second: request {request}: the answer to request {}'s look ended before any of it was said: {by}; its ask is parked, to go on if the look is sent again (LAMP_LOOK_ANSWER_OUTLASTS)",
+            ask.request
+        );
+        let older = self
+            .shared
+            .look_parked
+            .lock()
+            .ok()
+            .and_then(|mut parked| parked.replace((ask, Instant::now())));
+        if let Some((older, _)) = older {
+            self.let_go_parked_note();
+            if let Ok(mut thread) = crate::thread::THREAD.lock() {
+                thread.look_let_go(older.request);
+            }
+        }
+        // Its picture's note goes back, marked as the parked look's own, so
+        // letting it go never takes a newer one.
+        let mark = match answering.note {
+            Some(note) => self.shared.look_note.lock().map_or(0, |mut kept| {
+                *kept = Some(note);
+                self.shared.look_note_set.fetch_add(1, Ordering::SeqCst) + 1
+            }),
+            None => 0,
+        };
+        self.shared.look_parked_note.store(mark, Ordering::SeqCst);
     }
 
     /// `LAMP_SECOND_LOOK_WALK=on` ([`LOOK_WALK_ENVIRONMENT`]), with
@@ -9983,6 +10101,13 @@ impl Engine {
                 // asker's scope, read before the asker's turn is let go
                 // (`LAMP_LOOK_TOLD`, `LAMP_LOOK_KEPT_WITH_ASK`).
                 let look_turn = self.look_turn(request, session, look);
+                // What it took, kept while it is answered: a newer line that
+                // cuts it first parks them again (`LAMP_LOOK_ANSWER_OUTLASTS`).
+                let answering = look.then(|| LookAnswering {
+                    request,
+                    ask: look_turn.as_ref().map(|turn| turn.ask.clone()),
+                    note: picture_note_kept.clone().map(|note| (session, note)),
+                });
                 if !self.begin(request, session) {
                     // Refused (retired): its look never runs, and the asking
                     // exchange is kept as it stands (Twelve's P3 on #8019).
@@ -10164,6 +10289,11 @@ impl Engine {
                     memory_scope,
                     name_rule: self.shared.name_rule.clone(),
                 });
+                if let Some(answering) = answering
+                    && let Ok(mut kept) = self.shared.look_answering.lock()
+                {
+                    *kept = Some(answering);
+                }
             }
             ProviderInput::Reminder {
                 request,
@@ -10263,6 +10393,7 @@ impl Engine {
             *proof = None;
         }
         self.cut_short(request - 1);
+        self.look_answer_cut(&format!("request {request} began"));
         self.turn = None;
         // The relay's routes this turn's chat and speech keep to its end are
         // settled now, for every turn begun, spoken, written or a reminder,
@@ -10368,6 +10499,7 @@ impl Engine {
             .is_some_and(|turn| turn.request <= self.retired_through)
             && !self.keep_a_coming_name()
         {
+            self.look_answer_cut("a newer turn took over");
             self.turn = None;
         }
         let retired = self.retired_through;
@@ -10393,6 +10525,11 @@ impl Engine {
         // `LAMP_NAME_WORDS`: a stopped turn's second read ends here.
         if let Some(rule) = &self.shared.name_rule {
             rule.retire(through);
+        }
+        // A look turn stopped is no answer to park
+        // (`LAMP_LOOK_ANSWER_OUTLASTS`).
+        if let Ok(mut answering) = self.shared.look_answering.lock() {
+            answering.take_if(|answering| answering.request <= through);
         }
         let stopped = self
             .shared
@@ -17400,6 +17537,15 @@ struct LookTurn {
     /// The asker was held only by a face's gap: told no hits, as a held
     /// line never is.
     held: bool,
+}
+
+/// A look turn being answered, as begun ([`Shared::look_answering`]): its
+/// request, the route's own ask it took, if any, and its picture's note,
+/// with that note's session, if one went with it.
+struct LookAnswering {
+    request: u64,
+    ask: Option<crate::look_told::LookAsk>,
+    note: Option<(u64, String)>,
 }
 
 /// Where memory's hits for a look are read (`LAMP_LOOK_TOLD`).

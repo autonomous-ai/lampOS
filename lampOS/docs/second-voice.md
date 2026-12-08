@@ -8265,7 +8265,27 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   or a mute. Letting it go lets go only the note kept with it, never one
   a newer look set since. On
   lamp-6baf on 7 Dec, in a busy office, 13 of 36 looks said "Let me look."
-  and were then dropped by room sound that came to no words. Only with a
+  and were then dropped by room sound that came to no words.
+  With `LAMP_LOOK_ANSWER_OUTLASTS=on` too, a look whose still has already
+  gone with its look turn is parked the same way when a person's line is
+  admitted over that turn before any of its answer played
+  (`look_answer_parked`; the coordinator's `LookAnswer`, `park_cut_answer`).
+  The route, as the newer owner or line ends that look turn before any of
+  its answer's words were sent, parks the ask it took and its picture's
+  note (`Engine::look_answer_cut`), and the look turn sent on takes them.
+  The look goes on as a parked look does, from the still it already took
+  (no new still, no head move), and a line that plays an answer drops it.
+  A look whose answer was first cut more than 30 s before is dropped
+  (`sight::LOOK_ANSWER_OUTLASTS_FOR`), and so is one when a newer look is
+  wanted or parked. A stop, a mute or a gap ends it as it ends a parked
+  look. Whatever the switches, a look turn ended before any of its answer
+  was said is now said in the journal ("the look's answer ended before any
+  of it was said"), and a parked look dropped by the coordinator is said
+  there too ("parked look is dropped"). On lamp-6baf on 8 Dec, in the quiet
+  room, "can you count these for me?" got "Let me look.", its picture went
+  with the next turn, and a 13.6 s line of room sound with no words ended
+  that turn with nothing in the journal and nothing said (cc-11); obj-39
+  was the same with a line of 3 words. Only with a
   full look; without one the switch
   says so at the start and does nothing. What the skill's answer says to
   do with the picture (its `next` after "When the picture comes:",

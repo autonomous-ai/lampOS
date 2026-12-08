@@ -158,6 +158,31 @@ pub fn look_outlasts_wordless_on() -> bool {
 /// (`LAMP_LOOK_OUTLASTS_WORDLESS`): as long as a look may take to begin.
 pub const PARKED_LOOK_WAITS: Duration = LOOK_BEGINS_WITHIN;
 
+/// `LAMP_LOOK_ANSWER_OUTLASTS=on` (off unless set; only with
+/// [`LOOK_OUTLASTS_WORDLESS_ENVIRONMENT`] on): a look whose still has gone
+/// with the lamp's own turn to answer it, cut by a newer line before any of
+/// that answer played, is parked as a look that line began before, not
+/// dropped with nothing said. If that line, and any begun after it, ends
+/// with nothing played, the look's turn goes again with the still it took
+/// and the route's ask; a line that plays an answer drops it, as a parked
+/// look is dropped. A look whose answer was first cut more than
+/// [`LOOK_ANSWER_OUTLASTS_FOR`] ago is dropped. On lamp-6baf (8 Dec, the
+/// look set's quiet-room run) "can you count these for me?" got "Let me
+/// look.", its picture went with the next turn, and a 13.6 s line of room
+/// sound with no words began as that turn's chat was asked: the turn was
+/// ended with no line in the journal, and nothing more was said.
+pub const LOOK_ANSWER_OUTLASTS_ENVIRONMENT: &str = "LAMP_LOOK_ANSWER_OUTLASTS";
+
+/// Whether [`LOOK_ANSWER_OUTLASTS_ENVIRONMENT`] is on in this process.
+pub fn look_answer_outlasts_on() -> bool {
+    std::env::var(LOOK_ANSWER_OUTLASTS_ENVIRONMENT).is_ok_and(|value| value == "on")
+}
+
+/// How long after a newer line first cut a look's answer it may be cut and
+/// parked again (`LAMP_LOOK_ANSWER_OUTLASTS`): past it, the look is dropped,
+/// so lines of room sound one after another never keep it owed for long.
+pub const LOOK_ANSWER_OUTLASTS_FOR: Duration = Duration::from_secs(30);
+
 /// Whether a look is a full look (`LAMP_LOOK_FULL=on`).
 pub fn look_full_on() -> bool {
     std::env::var(LOOK_FULL_ENVIRONMENT).is_ok_and(|value| value == "on")

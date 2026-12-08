@@ -6626,6 +6626,8 @@ thread_local! {
     static TEST_LOOK_NOTE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's `LAMP_LOOK_OUTLASTS_WORDLESS=on`, as `TEST_LOOK_NOTE`.
     static TEST_LOOK_OUTLASTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// A loop test's `LAMP_LOOK_ANSWER_OUTLASTS=on`, as `TEST_LOOK_NOTE`.
+    static TEST_LOOK_ANSWER_OUTLASTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's `LAMP_SECOND_LOOK_WALK=on`, as `TEST_LOOK_NOTE`.
     static TEST_LOOK_WALK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's skills, in place of lamp-skills' socket, for the
@@ -7930,6 +7932,9 @@ fn conversation_with_gate_inner(
     // A look parked by a newer line that began before it went
     // (`LAMP_LOOK_OUTLASTS_WORDLESS`, [`ParkedLook`]).
     let mut look_parked: Option<ParkedLook> = None;
+    // The look's own answer turn in hand, and the look it answers
+    // (`LAMP_LOOK_ANSWER_OUTLASTS`, [`LookAnswer`]).
+    let mut look_answer: Option<LookAnswer> = None;
     // The last turn whose model called a linked service (the second route's
     // `ServiceCalled`; lamp-9adf, 4 Nov 21:45): its "Let me look." was a
     // look-up, so its words ask the eyes for nothing.
@@ -8135,6 +8140,14 @@ fn conversation_with_gate_inner(
     let look_outlasts = crate::sight::look_outlasts_wordless_on();
     #[cfg(test)]
     let look_outlasts = look_outlasts || TEST_LOOK_OUTLASTS.with(std::cell::Cell::get);
+    // `LAMP_LOOK_ANSWER_OUTLASTS`: a look's answer turn a newer line cuts
+    // before any of it played is parked as a look; only with a look parked,
+    // so only with `LAMP_LOOK_OUTLASTS_WORDLESS`.
+    let look_answer_outlasts = crate::sight::look_answer_outlasts_on();
+    #[cfg(test)]
+    let look_answer_outlasts =
+        look_answer_outlasts || TEST_LOOK_ANSWER_OUTLASTS.with(std::cell::Cell::get);
+    let look_answer_outlasts = look_answer_outlasts && look_outlasts;
     // And, left again after it, walked on by the lamp to the next place
     // (`LAMP_SECOND_LOOK_WALK=on`), calling the search's skill itself.
     let look_walk_on = std::env::var(crate::second_provider::LOOK_WALK_ENVIRONMENT)
@@ -9391,6 +9404,7 @@ fn conversation_with_gate_inner(
                 submission_draining = admission.draining();
                 look_wanted = None;
                 look_parked = None;
+                look_answer = None;
                 answer_opening = None;
                 second_look = crate::second_look::SecondLook::default()
                     .with_the_note(crate::called::on())
@@ -12364,6 +12378,17 @@ fn conversation_with_gate_inner(
                         )
                     })
                     .flatten();
+                    // `LAMP_LOOK_ANSWER_OUTLASTS`: the look's own answer in
+                    // hand, none of it played, is cut by this line.
+                    let answer_cut = match look_answer.as_mut() {
+                        Some(answer) if look_answer_outlasts => answer.cut(
+                            reply.as_ref().map(|current| {
+                                (current.owner.turn(), current.sounded || current.handed > 0)
+                            }),
+                            monotonic_us(),
+                        ),
+                        _ => AnswerCut::Not,
+                    };
                     snapshot = commit_admitted_input(
                         owner,
                         reply,
@@ -12392,6 +12417,16 @@ fn conversation_with_gate_inner(
                     )?;
                     if let Some(current) = reply.as_mut() {
                         current.setup_input = setup_input;
+                    }
+                    if let Some(line) = reply.as_ref().map(|current| current.owner.turn()) {
+                        park_cut_answer(
+                            answer_cut,
+                            line,
+                            &mut look_parked,
+                            look_wanted,
+                            trace,
+                            monotonic_us(),
+                        )?;
                     }
                     if not_now {
                         onboarding_marked = reply.as_ref().map(|current| current.owner.turn());
@@ -13974,6 +14009,9 @@ fn conversation_with_gate_inner(
                 Parked::Dropped(why) => {
                     let turn = parked.turn;
                     look_parked = None;
+                    // Said in the journal too, so a parked look that is
+                    // dropped never ends in silence there.
+                    eprintln!("lamp-voice: request {turn}'s parked look is dropped: {why}");
                     record(
                         trace,
                         json!({"kind":"look_dropped","turn":turn,"by":"parked","why":why,"at_us":clock}),
@@ -14100,6 +14138,15 @@ fn conversation_with_gate_inner(
                             |state| rig.publish(state),
                         )?;
                         last_publish = monotonic_us();
+                        // The look's own answer turn, kept with the look it
+                        // answers (`LAMP_LOOK_ANSWER_OUTLASTS`).
+                        if let Some(current) = reply.as_ref() {
+                            look_answer = Some(LookAnswer::committed(
+                                look_answer,
+                                turn,
+                                current.owner.turn(),
+                            ));
+                        }
                         // A search's look's turn goes on with it: the
                         // skill's next look may be taken there.
                         if by_tool.is_some()
@@ -18119,6 +18166,117 @@ impl ParkedLook {
 /// Why a parked look that would go on is dropped: a newer look was asked
 /// while it was parked, and that one goes ([`ParkedLook`]).
 pub(crate) const PARKED_LOOK_OVERTAKEN: &str = "a newer look was asked while it was parked";
+
+/// `LAMP_LOOK_ANSWER_OUTLASTS`: the look of turn `look` (the one that said
+/// it would look) and `turn`, the turn the lamp wrote with its still to
+/// answer it, with when a newer line first cut that look's answer, if one
+/// did. Kept until a stop, a mute or a gap, or the next look's answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct LookAnswer {
+    pub(crate) look: u64,
+    pub(crate) turn: u64,
+    first_cut_us: Option<u64>,
+}
+
+/// What a line admitted over a look's answer does with it
+/// ([`LookAnswer::cut`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AnswerCut {
+    /// Nothing: the turn it replaces is no look's answer, or some of that
+    /// answer played.
+    Not,
+    /// The look `look`, its answer turn `answer` cut before any of it
+    /// played: parked as a look a newer line began before.
+    Parks { look: u64, answer: u64 },
+    /// As `Parks`, but its answer was first cut longer ago than
+    /// [`crate::sight::LOOK_ANSWER_OUTLASTS_FOR`]: dropped.
+    TooLong { look: u64, answer: u64 },
+}
+
+impl LookAnswer {
+    /// The answer turn `turn` committed for the look `look`. One going on
+    /// after its answer was cut keeps when that first was, so a look cut
+    /// over and over is let go in the end.
+    pub(crate) fn committed(previous: Option<Self>, look: u64, turn: u64) -> Self {
+        Self {
+            look,
+            turn,
+            first_cut_us: previous
+                .filter(|previous| previous.look == look)
+                .and_then(|previous| previous.first_cut_us),
+        }
+    }
+
+    /// A line admitted at `now_us` over `reply`, the turn in hand and
+    /// whether any of it played: a cut of this look's answer when that
+    /// turn is its answer and none of it played.
+    pub(crate) fn cut(&mut self, reply: Option<(u64, bool)>, now_us: u64) -> AnswerCut {
+        let Some((turn, played)) = reply else {
+            return AnswerCut::Not;
+        };
+        if turn != self.turn || played {
+            return AnswerCut::Not;
+        }
+        let first = *self.first_cut_us.get_or_insert(now_us);
+        let (look, answer) = (self.look, self.turn);
+        if now_us.saturating_sub(first) > crate::sight::LOOK_ANSWER_OUTLASTS_FOR.as_micros() as u64
+        {
+            AnswerCut::TooLong { look, answer }
+        } else {
+            AnswerCut::Parks { look, answer }
+        }
+    }
+}
+
+/// Why a look whose answer a line cut is dropped, not parked: it was first
+/// cut longer ago than [`crate::sight::LOOK_ANSWER_OUTLASTS_FOR`].
+pub(crate) const ANSWER_CUT_TOO_LONG: &str = "its answer was cut by lines for too long";
+
+/// Why a look whose answer a line cut is dropped, not parked: a newer look
+/// is wanted or parked, and that one goes.
+pub(crate) const ANSWER_CUT_OVERTAKEN: &str = "a newer look was asked while it was answered";
+
+/// `LAMP_LOOK_ANSWER_OUTLASTS`: the line `line`, just admitted, cut a look's
+/// answer turn before any of it played (`cut`). The look is parked as one
+/// that line began before (`LAMP_LOOK_OUTLASTS_WORDLESS`, [`ParkedLook`]):
+/// it goes on, answered from the still it took, once that line and any after
+/// it end with nothing played, and is dropped if one plays, as a parked look
+/// is. A newer look wanted or parked goes in its place; a look whose answer
+/// was first cut too long ago is dropped. Each is said in the journal.
+fn park_cut_answer(
+    cut: AnswerCut,
+    line: u64,
+    parked: &mut Option<ParkedLook>,
+    wanted: Option<(u64, u64)>,
+    trace: &mut SessionState,
+    at_us: u64,
+) -> Result<()> {
+    let (look, answer, why) = match cut {
+        AnswerCut::Not => return Ok(()),
+        AnswerCut::TooLong { look, answer } => (look, answer, Some(ANSWER_CUT_TOO_LONG)),
+        AnswerCut::Parks { look, answer } if wanted.is_some() || parked.is_some() => {
+            (look, answer, Some(ANSWER_CUT_OVERTAKEN))
+        }
+        AnswerCut::Parks { look, answer } => (look, answer, None),
+    };
+    if let Some(why) = why {
+        eprintln!(
+            "lamp-voice: request {line} began before request {answer}, the answer to request {look}'s look, played: the look is dropped: {why} (LAMP_LOOK_ANSWER_OUTLASTS)"
+        );
+        return record(
+            trace,
+            json!({"kind":"look_dropped","turn":look,"by":"answer","why":why,"answer":answer,"by_turn":line,"at_us":at_us}),
+        );
+    }
+    *parked = Some(ParkedLook::new(look, line, at_us));
+    eprintln!(
+        "lamp-voice: request {line} began before request {answer}, the answer to request {look}'s look, played: the look is parked, to be answered if that line plays nothing (LAMP_LOOK_ANSWER_OUTLASTS)"
+    );
+    record(
+        trace,
+        json!({"kind":"look_answer_parked","turn":look,"answer":answer,"by_turn":line,"at_us":at_us}),
+    )
+}
 
 /// A push on the body (#2904) with the search's held look `held`: whether
 /// it drops the look wanted now, and whether it drops the look parked by a

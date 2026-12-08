@@ -24596,3 +24596,156 @@ async fn letting_a_parked_look_go_lets_go_its_own_note_only() {
         }
     }
 }
+
+/// `LAMP_LOOK_ANSWER_OUTLASTS` (lamp-6baf, 8 Dec, request 86: the look
+/// turn, its picture sent, was ended by a newer line before any of its
+/// answer was said, with no line in the journal). With it, the route's own
+/// ask the cut look turn took, and its picture's note, are parked and taken
+/// by the look turn sent after the line; off, the look turn after it has the
+/// look's note alone, as before.
+#[tokio::test]
+async fn a_look_turn_cut_before_its_answer_parks_its_ask_for_the_next() {
+    const STILL: &str = "\n\n(Your head did not move for this look: say only what is in front of you, and never say you turned or looked to a side.)";
+    let jpeg = [0xFF, 0xD8, 0xFF];
+    for parking in [true, false] {
+        let script = Arc::new(Script {
+            heard: Mutex::new(
+                [
+                    Ok("Lamp, can you count these for me?".to_owned()),
+                    Ok(String::new()),
+                ]
+                .into(),
+            ),
+            chats: Mutex::new(
+                [
+                    vec![
+                        Ok(ChatEvent::ToolCalls(vec![call(
+                            "c1",
+                            LOOK_CALL,
+                            json!({"question":"how many are there?"}),
+                        )])),
+                        Ok(ChatEvent::Done),
+                    ],
+                    vec![text("Three."), Ok(ChatEvent::Done)],
+                ]
+                .into(),
+            ),
+            ..Script::default()
+        });
+        let mut engine = skill_looking(script.clone(), r#"{"ok":true}"#)
+            .telling_looks_what_was_said(true)
+            .parking_looks_for_wordless_lines(true)
+            .parking_cut_look_answers(parking)
+            .announcing(false);
+        engine.submit(start(9401));
+        engine.submit(audio(9401, 1));
+        engine.submit(end(9401));
+        assert_eq!(look_and_words(&mut engine).await.0, Some((9401, 1, None)));
+        engine.stop_through(9401);
+        // The look turn, its picture sent: its task has not yet run when
+        // the newer owner and its line come.
+        let look_turn = |request| ProviderInput::Written {
+            search: false,
+            request,
+            session: 1,
+            privacy_generation: 1,
+            text: crate::speak_up::LOOK_FULL_NOTE.into(),
+            look: true,
+            quoted: false,
+        };
+        engine.submit(look_turn(9402));
+        engine.retire_through(9402);
+        assert_eq!(
+            engine.shared.look_parked.lock().unwrap().is_some(),
+            parking,
+            "parked {parking}"
+        );
+        // Room sound: a line that comes to no words.
+        engine.submit(start(9403));
+        engine.submit(audio(9403, 1));
+        engine.submit(end(9403));
+        let _ = look_and_words(&mut engine).await;
+        engine.retire_through(9403);
+        engine.submit(look_turn(9404));
+        look_and_words(&mut engine).await;
+        let asked = script.asked.lock().unwrap();
+        // Only the tool call's and the look turn after the line's chats
+        // were asked: the cut look turn asked none.
+        assert_eq!(asked.len(), 2, "parking {parking}");
+        let expected = if parking {
+            format!(
+                "They asked: \"how many are there?\"\n\n{}{STILL}",
+                crate::speak_up::LOOK_FULL_NOTE
+            )
+        } else {
+            crate::speak_up::LOOK_FULL_NOTE.to_owned()
+        };
+        assert_eq!(
+            asked.last().and_then(|messages| messages.last()),
+            Some(&Message::user_seeing(expected, &jpeg)),
+            "parking {parking}"
+        );
+    }
+}
+
+/// `LAMP_LOOK_ANSWER_OUTLASTS`: only a look turn none of whose answer was
+/// said parks its ask. One whose words began, one over already, or one a
+/// stop ended parks nothing.
+#[tokio::test]
+async fn only_a_look_turn_cut_before_any_words_parks_its_ask() {
+    for case in ["words", "stopped"] {
+        let script = Arc::new(Script {
+            heard: Mutex::new([Ok("Lamp, can you count these for me?".to_owned())].into()),
+            chats: Mutex::new(
+                [
+                    vec![
+                        Ok(ChatEvent::ToolCalls(vec![call(
+                            "c1",
+                            LOOK_CALL,
+                            json!({"question":"how many are there?"}),
+                        )])),
+                        Ok(ChatEvent::Done),
+                    ],
+                    vec![text("Three of them."), Ok(ChatEvent::Done)],
+                ]
+                .into(),
+            ),
+            ..Script::default()
+        });
+        let mut engine = skill_looking(script.clone(), r#"{"ok":true}"#)
+            .telling_looks_what_was_said(true)
+            .parking_looks_for_wordless_lines(true)
+            .parking_cut_look_answers(true)
+            .announcing(false);
+        engine.submit(start(9501));
+        engine.submit(audio(9501, 1));
+        engine.submit(end(9501));
+        assert_eq!(look_and_words(&mut engine).await.0, Some((9501, 1, None)));
+        engine.stop_through(9501);
+        engine.submit(ProviderInput::Written {
+            search: false,
+            request: 9502,
+            session: 1,
+            privacy_generation: 1,
+            text: crate::speak_up::LOOK_FULL_NOTE.into(),
+            look: true,
+            quoted: false,
+        });
+        match case {
+            // Its answer's words were sent before the newer owner came.
+            "words" => {
+                look_and_words(&mut engine).await;
+                engine.retire_through(9502);
+            }
+            // A stop ended it, then a newer line began.
+            _ => {
+                engine.stop_through(9502);
+                engine.submit(start(9503));
+            }
+        }
+        assert!(
+            engine.shared.look_parked.lock().unwrap().is_none(),
+            "{case}: nothing parked"
+        );
+    }
+}
