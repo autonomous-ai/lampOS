@@ -3,6 +3,7 @@
 
 import hashlib
 import json
+import re
 import signal
 import socket
 import subprocess
@@ -53,15 +54,30 @@ def snapshot():
         text=True,
         timeout=10,
     )
-    state = dict(line.split("=", 1) for line in info.splitlines())
+    fields = [line.split("=", 1) for line in info.splitlines()]
+    state = dict(fields)
+    if len(fields) != 4 or set(state) != {
+        "ActiveState",
+        "MainPID",
+        "InvocationID",
+        "NRestarts",
+    }:
+        raise ValueError("incomplete or duplicate service snapshot")
+    if not re.fullmatch(r"[1-9][0-9]*", state["MainPID"]) or not re.fullmatch(
+        r"[0-9]+", state["NRestarts"]
+    ):
+        raise ValueError("invalid PID or restart evidence")
     pid = int(state["MainPID"])
+    inv = state["InvocationID"]
     if (
         state["ActiveState"] != "active"
         or pid <= 1
-        or not state["InvocationID"]
+        or not re.fullmatch(r"[0-9a-f]{32}", inv)
+        or int(inv, 16) == 0
         or sha(PROC / str(pid) / "exe") != VOICE
     ):
         raise ValueError("running release mismatch")
+    state["NRestarts"] = int(state["NRestarts"])
     return {"sequence": seq, "voice_sha256": VOICE, **state}
 
 
