@@ -3622,6 +3622,8 @@ fn second_route_worker_environment(
         crate::remember::RECALL_STEM_ENVIRONMENT,
         // An unplaced asker is the sole enrolled owner (Leo, 9 Nov).
         crate::remember::sole_owner::ENVIRONMENT,
+        // A finished exchange waits briefly for a busy context (#9674).
+        crate::remember::EXCHANGE_WAIT_ENVIRONMENT,
         crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
         crate::second_provider::FACE_NAME_ENVIRONMENT,
         crate::second_provider::STT_WARM_ENVIRONMENT,
@@ -4233,6 +4235,7 @@ mod tests {
             crate::remember::HITS_WITHIN_MS_ENVIRONMENT,
             crate::remember::RECALL_STEM_ENVIRONMENT,
             crate::remember::sole_owner::ENVIRONMENT,
+            crate::remember::EXCHANGE_WAIT_ENVIRONMENT,
             crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
             crate::second_provider::FACE_NAME_ENVIRONMENT,
             crate::second_provider::BUSY_ENDS_SOONER_ENVIRONMENT,
@@ -5753,6 +5756,7 @@ mod tests {
                     || name == crate::remember::TOLD_SAID_DAY_ENVIRONMENT
                     || name == crate::remember::RECALL_STEM_ENVIRONMENT
                     || name == crate::remember::sole_owner::ENVIRONMENT
+                    || name == crate::remember::EXCHANGE_WAIT_ENVIRONMENT
                     || name == crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT
                     || name == crate::second_provider::FACE_NAME_ENVIRONMENT
                     || name == crate::second_provider::BUSY_ENDS_SOONER_ENVIRONMENT
@@ -6008,6 +6012,7 @@ mod tests {
                     "LAMP_MEMORY_DONT_KNOW_RECALL_TOOL=on",
                     "LAMP_MEMORY_DOUBT_UNDOES=on",
                     "LAMP_MEMORY_EVENTS=on",
+                    "LAMP_MEMORY_EXCHANGE_WAIT=on",
                     "LAMP_MEMORY_FOLLOWS_FACE=on",
                     "LAMP_MEMORY_FORGET_ABOUT=on",
                     "LAMP_MEMORY_FORGET_ALL=on",
