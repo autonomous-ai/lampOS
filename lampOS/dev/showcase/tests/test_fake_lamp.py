@@ -30,6 +30,7 @@ def tick_with_clock(monkeypatch, *, quiet=False, stall=0.0, emit_cost=0.025, lev
         emitted.append((clock.now, topic))
 
     monkeypatch.setattr(fake_lamp, "time", SimpleNamespace(monotonic=lambda: clock.now, sleep=wait))
+    monkeypatch.setattr(fake_lamp, "wait_for_tick", wait)
     lamp = object.__new__(fake_lamp.FakeLamp)
     lamp._tick_timings = deque(maxlen=512)
     lamp._stop = SimpleNamespace(is_set=lambda: clock.now >= 8.0)
@@ -132,6 +133,7 @@ def test_stopping_the_tick_never_emits_after_its_wait(monkeypatch, already_stopp
         stopped.value = True
 
     monkeypatch.setattr(fake_lamp, "time", SimpleNamespace(monotonic=lambda: 0.0, sleep=sleep))
+    monkeypatch.setattr(fake_lamp, "wait_for_tick", sleep)
     lamp = object.__new__(fake_lamp.FakeLamp)
     lamp._stop = SimpleNamespace(is_set=lambda: stopped.value)
     # No other fields are set: returning without snapshot or emit is required.

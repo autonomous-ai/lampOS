@@ -28,6 +28,7 @@ from collections import deque
 from typing import Any
 
 from lamp.testing import GESTURE_SECONDS, LIMITS, SAY_SECONDS, SAY_SECONDS_A_CHARACTER, FakeBridge
+from tick_wait import wait_for_tick
 
 STORE = "0123456789abcdef0123456789abcdef"
 # A sent move's reach in counts (pitch, roll, yaw, shoulder, elbow) and top speeds in counts a second.
@@ -95,7 +96,9 @@ class FakeLamp(FakeBridge):
         self.add_service("think/fast", self._think_fast)
         self.add_service("think/slow", self._think_slow)
         self._stop = threading.Event()
-        threading.Thread(target=self._tick, daemon=True).start()
+        self._tick_error: Exception | None = None
+        self._ticker = threading.Thread(target=self._run_tick, daemon=True)
+        self._ticker.start()
 
     @property
     def address(self) -> str:
@@ -183,6 +186,13 @@ class FakeLamp(FakeBridge):
         if not self.voice_kept:
             self.kept.pop("voice/state", None)
 
+    def _run_tick(self) -> None:
+        try:
+            self._tick()
+        except Exception as error:
+            self._tick_error = error
+            self._stop.set()
+
     def _tick(self) -> None:
         n = 0
         start = time.monotonic()
@@ -194,10 +204,8 @@ class FakeLamp(FakeBridge):
             requested = max(0.0, next_tick - wait_started)
             if self._stop.is_set():
                 break
-            # Timed condition waits overshoot on the hosted Mac. Keep the same
-            # deadline with a sleep, checking shutdown before any work resumes.
             if requested:
-                time.sleep(requested)
+                wait_for_tick(requested)
             if self._stop.is_set():
                 break
             now = time.monotonic()
@@ -377,7 +385,14 @@ class FakeLamp(FakeBridge):
 
     def close(self) -> None:
         self._stop.set()
-        super().close()
+        try:
+            self._ticker.join(timeout=2.0)
+        finally:
+            super().close()
+        if self._ticker.is_alive():
+            raise TimeoutError("fake sensor thread did not stop")
+        if self._tick_error is not None:
+            raise RuntimeError("fake sensor thread failed") from self._tick_error
 
 
 def check_move(name: str, frames: list[list[int]], step_ms: int) -> str | None:
