@@ -14,8 +14,14 @@ RX = {
     "speaker": re.compile(r"request (\d+) piece (\d+) handed to the speaker: (\d+) ms of audio"),
     "request": re.compile(r"request (\d+)\b"),
     "offered": re.compile(r"offered to the voice"),
-    "wake": re.compile(r"lamp-name: heard its name: score=([0-9.]+)"),
-    "cut_in": re.compile(r"(a yield's words came|committed yield|request \d+: a (misheard )?cut-in)"),
+    "wake": re.compile(r"lamp-name: (heard its name: score=([0-9.]+)|accepted-wake counts-only)"),
+    # #9784: the lamp's answer cut by a person (journal_counts.EVENTS keeps these lines count-only).
+    "cut_in": re.compile(r"request \d+: \d+ of its answer's \d+ words were played, \d+ ms of it, before it was cut"),
+    "yield": re.compile(r"lamp-voice: a yield(?:'s words came| ended before its words came)"),
+    "began_over": re.compile(r"request \d+: it began over the lamp's answer"),
+    "name_passed_over": re.compile(r"lamp-name: passed over a hearing that began while the lamp spoke"),
+    "body_called": re.compile(r"lamp-body: (?:step \d+ )?gesture called$"),
+    "not_turned": re.compile(r"lamp-body: a name hearing with no line within \d+ ms: not turned"),
     "stop": re.compile(r"stop words: a held stop phrase acts"),
     "privacy_closed": re.compile(r"AuthorityLost\(PrivacyClosed\)"),
     "volume_down": re.compile(r"lamp-actions: volume_(down|mute): done"),
@@ -45,6 +51,7 @@ def implicit(events, reqs, t0, t1):
                       key=lambda q: q["answered"][0])
     engagement = [q for q in answered if kind_of(q["answered"][1]) == "window"]
     wakes = [e for e in ev if RX["wake"].search(e[2])]
+    turns, stray = _turns(wakes, [e[0] for e in ev if RX["body_called"].search(e[2])], reqs)
     false_starts = 0
     for w in wakes:
         near = [q for q in reqs.values() if q["first"] and -3.0 <= q["first"] - w[0] <= 6.0]
@@ -64,8 +71,31 @@ def implicit(events, reqs, t0, t1):
         "false_starts": row(false_starts), "repeats_approx": row(repeats), "engagement": row(len(engagement)),
         "unprompted_speech": row(_dedupe([e[0] for e in ev if RX["offered"].search(e[2])], 2.0)),
         "wakes": row(len(wakes)),
+        "yields": row(len([e for e in ev if RX["yield"].search(e[2])])),
+        "began_over_answer": row(len([e for e in ev if RX["began_over"].search(e[2])])),
+        "name_passed_over_while_speaking": row(len([e for e in ev if RX["name_passed_over"].search(e[2])])),
+        "turns": row(turns), "stray_turns": row(stray),
+        "not_turned": row(len([e for e in ev if RX["not_turned"].search(e[2])])),
         "policy_decisions": row(sum(1 for e in ev if RX["decision"].search(e[2]))),
     }
+
+
+# #9784 (the Lead, 8 Dec): a turn is lamp-body's called gesture within TURN_S of a wake; it is stray when no request
+# was heard with words from HEARD_BEFORE_S before the wake to HEARD_WITHIN_S after it. Report-only, not a bad moment.
+TURN_S, HEARD_BEFORE_S, HEARD_WITHIN_S = 1.5, 3.0, 8.0
+
+
+def _turns(wakes, called, reqs):
+    """(turns, stray turns): each wake and each called gesture counts in at most one turn."""
+    heard = [q["heard_at"] for q in reqs.values() if q["heard_at"] is not None and (q["words"] or 0) > 0]
+    called, turns, stray = sorted(called), 0, 0
+    for w in sorted(e[0] for e in wakes):
+        hit = next((t for t in called if 0 <= t - w <= TURN_S), None)
+        if hit is not None:
+            called.remove(hit)
+            turns += 1
+            stray += not any(-HEARD_BEFORE_S <= h - w <= HEARD_WITHIN_S for h in heard)
+    return turns, stray
 
 
 def _dedupe(times, within):
@@ -134,6 +164,9 @@ def table(result):
         add("A/C/E play end -> speaker handoff", f"p50 {r['latency_s_p50']} s, p90 {r['latency_s_p90']} s (n={r['latency_n']})", "<= 1.5 s p50")
         add("B question end -> speaker handoff", f"p50 {r['B_latency_s_p50']} s, p90 {r['B_latency_s_p90']} s (n={r['B_latency_n']})", "recorded question start required")
         add("Unknown interruption lines", r["interruption_unknown_lines"], "component timestamps missing")
+        if "over_person_yielded" in r:
+            add("  of those: lamp yielded / talked on", f"{r['over_person_yielded']} / {r['over_person_talked_on']}",
+                "report-only (yield or cut within 3 s)")
     if result.get("reminder"):
         rm = result["reminder"]
         add("Reminder: due -> spoken (s)", rm.get("due_to_speech_s") if rm.get("due_to_speech_s") is not None else "unknown", "verified output association required")
@@ -151,8 +184,11 @@ def table(result):
         add("Full bad moments per hour", bm["total_per_hour"] if bm["total_per_hour"] is not None else "unknown", "complete coverage required")
     if im:
         for k in ("cut_ins", "stops", "pull_aways", "false_starts", "repeats_approx", "engagement",
-                  "unprompted_speech", "wakes", "policy_decisions"):
-            v = im[k]
+                  "unprompted_speech", "wakes", "policy_decisions", "yields", "began_over_answer",
+                  "name_passed_over_while_speaking", "turns", "stray_turns", "not_turned"):
+            v = im.get(k)
+            if v is None:
+                continue
             add(f"Implicit: {k}", f"{v['count']} ({v['per_hour']}/h)", "")
         add("Implicit span (h) / answers", f"{im['span_hours']} / {im['answers']}", "")
     return "\n".join(rows)

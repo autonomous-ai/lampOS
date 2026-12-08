@@ -23,6 +23,11 @@ STARTS = [
     re.compile(PREFIX + r"request (\d+): memory scope (?:the room's|a known face's|held by a gap): .+$"),
     re.compile(PREFIX + r"request (\d+) goes on from request \d+(?:, the bare call it is said by)?: (?:its \d+ ms of sound go first|its \d+ words, the lamp's name alone, begin it; its sound is not sent again|the name heard in it counts; its sound is not sent again)$"),
 ]
+# #9784: the lamp yielded to a line it spoke over when a yield or an answer cut is journaled within YIELD_WITHIN_S of the
+# overlap's start (journal_counts.EVENTS keeps these lines). Report-only: speaking_over_person still counts the line.
+YIELD_EVENT = re.compile(r"lamp-voice: a yield(?:'s words came| ended before its words came)"
+                         r"|request \d+: \d+ of its answer's \d+ words were played, \d+ ms of it, before it was cut")
+YIELD_WITHIN_S = 3.0
 UNIX_LINE = re.compile(r"^(\d{9,11}\.\d+)\s+\S+\s+([\w.-]+?)(?:\[(\d+)\])?:\s(.*)$")
 PRECISE_LINE = re.compile(r"^(\w{3} +\d+ \d\d:\d\d:\d\d\.\d+)\s+\S+\s+([\w.-]+?)(?:\[(\d+)\])?:\s(.*)$")
 
@@ -294,6 +299,13 @@ def score_played_core(events, plays, offset, uncertainty=DEFAULT_UNCERTAINTY):
             elif p["scene"] in ("A", "C", "E") or question_timed:
                 latency = round(value, 3)
         overlap = None if legacy_b else any(start < b and end > a for start, end, _ in intervals)
+        yield_ms = yielded = None
+        if overlap:
+            began = max(a, min(start for start, end, _ in intervals if start < b and end > a))
+            cut = min((ts for ts, unit, msg in events if unit == "lamp-voice" and YIELD_EVENT.search(msg)
+                       and 0 <= ts - began <= YIELD_WITHIN_S), default=None)
+            yielded = cut is not None
+            yield_ms = round((cut - began) * 1000) if yielded else None
         row = {"scene": p["scene"], "i": p["i"], "utterance_id": p.get("utterance_id", index),
                "role": slot["role"], "expect": p.get("expect", "hold" if p["scene"] == "D" else "answer"),
                "outcome": outcome, "direct": direct, "why": first["verdicts"][0][2] if first and first["verdicts"] else None,
@@ -301,6 +313,7 @@ def score_played_core(events, plays, offset, uncertainty=DEFAULT_UNCERTAINTY):
                "request_epoch": epochs[first["key"][0]] if first else None,
                "unknown_reason": "missing_B_components" if legacy_b else ("ambiguous_ownership" if ambiguous else None),
                "latency_s": latency, "latency_exclusion": exclusion, "lamp_spoke_over_it": overlap,
+               "lamp_yielded": yielded, "lamp_yield_ms": yield_ms,
                "observed_answer_verdicts": sum(q["answered"] is not None for q in mine)}
         (lines if slot["scored"] else unscored).append(row)
     for row in lines:
@@ -326,6 +339,8 @@ def score_played_core(events, plays, offset, uncertainty=DEFAULT_UNCERTAINTY):
             "room_talk_nonwindow_answers": call_count, "room_talk_lines": len(room),
             "interruptions_lamp_spoke_over_a_line": sum(r["lamp_spoke_over_it"] is True for r in lines),
             "interruption_unknown_lines": sum(r["lamp_spoke_over_it"] is None for r in lines),
+            "over_person_yielded": sum(r["lamp_yielded"] is True for r in lines),
+            "over_person_talked_on": sum(r["lamp_yielded"] is False for r in lines),
             "latency_s_p50": pct(ace, .5), "latency_s_p90": pct(ace, .9), "latency_n": len(ace),
             "B_latency_s_p50": pct(b_lats, .5), "B_latency_s_p90": pct(b_lats, .9), "B_latency_n": len(b_lats),
             "answered_late": sum(r["outcome"] == "late" for r in lines if r["scene"] in ("A", "B", "C", "E"))}

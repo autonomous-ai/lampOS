@@ -157,6 +157,7 @@ def run_blocks(blocks,device,session,output,diagnostic_blocks=False,*,arm_sessio
             candidate_key=('installed_pair' if installed_pair else
                            'integration' if arm_session is None or core_pair else 'candidate')
             results.append({**block,'elapsed_s':round(time.monotonic()-started,3),'score':bad_moments.score(result),
+                            'implicit':result.get('implicit'),
                             'evaluation':architecture_report.snapshot(result),
                             'arm_verification':identity.get('arm_verification'),
                             'manifest_sha256':identity.get('manifest_sha256'),
@@ -231,6 +232,10 @@ def run_blocks(blocks,device,session,output,diagnostic_blocks=False,*,arm_sessio
     return value
 
 
+REPORT_ONLY=('cut_ins','yields','began_over_answer','name_passed_over_while_speaking','wakes','turns','stray_turns',
+             'not_turned')
+
+
 def report(value):
     import bad_moments
     comparison=value.get('legacy_comparison',value['comparison'])
@@ -241,6 +246,15 @@ def report(value):
         for arm in ('baseline','new'):
             rows=[b['score']['rows'][name] for b in value['blocks'] if b['arm']==arm]
             arms.append(' / '.join(str(sum(r[k] for r in rows)) for k in ('observed_count','known_count','unknown_count')))
+        lines.append(name+' | '+' | '.join(arms))
+    # #9784: report-only counts per arm, outside the bad-moment total (a stray turn is lamp-body's turn at a name with
+    # no request heard with words; score.implicit). A block with no implicit counts says unknown.
+    lines.append('Report-only | baseline | new')
+    for name in REPORT_ONLY:
+        arms=[]
+        for arm in ('baseline','new'):
+            found=[(b.get('implicit') or {}).get(name) for b in value['blocks'] if b['arm']==arm]
+            arms.append('unknown' if not found or None in found else str(sum(r['count'] for r in found)))
         lines.append(name+' | '+' | '.join(arms))
     for arm in ('baseline','new'):
         aggregate=comparison[arm]

@@ -6,6 +6,47 @@ import re
 import turn_clock
 
 INVALID_METADATA = 'lamp-eval: journal metadata unavailable\n'
+VOICE = r'lamp-voice(?: second| provider)?: '
+# #9784: a barge-in, a yield, an answer cut, and lamp-body's turn at a name, kept as count/time-only events (each
+# canonical form matches its own pattern, so a kept line sanitizes to itself). The product's lines (origin/lamp-voice):
+# voice coordinator.rs "a yield's words came" / "a yield ended before its words came", second_provider/worker.rs
+# keep_heard "... words were played, ... before it was cut", second_provider.rs "it began over the lamp's answer",
+# name main.rs "passed over a hearing that began while the lamp spoke", body bus_out.rs tell_told "step N gesture
+# called" (the CALLED clip), body name_in.rs (#9820) "a name hearing with no line within 1000 ms: not turned".
+EVENTS = {
+    'lamp-voice': [
+        (re.compile(r"lamp-voice: a yield's words came(?:: \d+ words?, (?:held as a yield with no words|a stop phrase"
+                    r"|a backchannel: the answer goes on|not a stop phrase))?"), lambda m: "lamp-voice: a yield's words came"),
+        (re.compile(r"lamp-voice: a yield ended before its words came"),
+         lambda m: 'lamp-voice: a yield ended before its words came'),
+        (re.compile(VOICE + r"request (\d+): (\d+) of its answer's (\d+) words were played, (\d+) ms of it, before it was "
+                    r"cut(?:; request \d+ is asked with only those as the lamp's)?"),
+         lambda m: (f"lamp-voice second: request {int(m[1])}: {int(m[2])} of its answer's {int(m[3])} words were played, "
+                    f"{int(m[4])} ms of it, before it was cut")),
+        (re.compile(VOICE + r"request (\d+): it began over the lamp's answer(?:, but has no tie to it: the model is told it "
+                    r"may be people's talk, not that it cut in \(LAMP_UNTIED_GOING_ON\)|, and the model is told so "
+                    r"\((?:ASKED_MORE|NOTE)\))?"), lambda m: f"lamp-voice second: request {int(m[1])}: it began over the lamp's answer"),
+    ],
+    'lamp-name': [
+        (re.compile(r'lamp-name: passed over a hearing that began while the lamp spoke(?:: score=\d+\.\d{3} '
+                    r'began_ms_ago=\d+(?: after_speech_ms=\d+)?)?'),
+         lambda m: 'lamp-name: passed over a hearing that began while the lamp spoke'),
+    ],
+    'lamp-body': [
+        (re.compile(r'lamp-body: (?:step \d+ )?gesture called'), lambda m: 'lamp-body: gesture called'),
+        (re.compile(r'lamp-body: a name hearing with no line within (\d+) ms: not turned \(LAMP_BODY_CALL_NEEDS_LINE\)'),
+         lambda m: f'lamp-body: a name hearing with no line within {int(m[1])} ms: not turned (LAMP_BODY_CALL_NEEDS_LINE)'),
+    ],
+}
+
+
+def event(unit, message):
+    """The count-only form of a barge-in, yield, cut, or body-turn line, or None."""
+    for pattern, fixed in EVENTS.get(str(unit), ()):
+        match = pattern.fullmatch(message.rstrip('\n'))
+        if match:
+            return fixed(match)
+    return None
 
 
 def sanitize(raw):
@@ -15,7 +56,7 @@ def sanitize(raw):
         try:
             item=json.loads(raw)
             service=item.get('_SYSTEMD_UNIT','')
-            if service not in {f'lamp-{part}.service' for part in ('voice','name','policy','actions','controls','schedule')}:
+            if service not in {f'lamp-{part}.service' for part in ('voice','name','policy','actions','controls','schedule','body')}:
                 return None
             boot=item.get('_BOOT_ID'); pid=item.get('_PID'); stamp=item.get('__REALTIME_TIMESTAMP')
             if not (isinstance(stamp,str) and re.fullmatch('[0-9]+',stamp) and 10**14 <= int(stamp) < 10**17):
@@ -47,6 +88,10 @@ def sanitize(raw):
     if diagnostic is not None:
         pid=f'[{unit.pid}]' if unit.pid is not None else ''
         return f'{ts:.6f} {host} {unit}{pid}: {diagnostic}\n'
+    kept=event(unit,message)
+    if kept is not None:
+        pid=f'[{unit.pid}]' if unit.pid is not None else ''
+        return f'{ts:.6f} {host} {unit}{pid}: {kept}\n'
     if unit!='lamp-voice':
         return None
     fixed=None

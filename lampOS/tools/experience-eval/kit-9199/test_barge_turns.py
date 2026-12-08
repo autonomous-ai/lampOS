@@ -1,0 +1,152 @@
+"""#9784: barge-in, yield, answer-cut and lamp-body turn lines are kept count-only and counted per run."""
+import json
+import unittest
+
+import evaluation as ev
+import interleave
+import journal_counts
+import score
+
+BOOT = "a" * 32
+
+
+def raw(t, unit, message, pid="42"):
+    return json.dumps({"_SYSTEMD_UNIT": unit + ".service", "_PID": pid, "_BOOT_ID": BOOT,
+                       "__REALTIME_TIMESTAMP": str(int(t * 1_000_000)), "MESSAGE": message}) + "\n"
+
+
+# Sanitized copies of the product's own lines (origin/lamp-voice), numbers only.
+PRODUCT = [
+    ("lamp-voice", "lamp-voice: a yield's words came: 3 words, not a stop phrase",
+     "lamp-voice: a yield's words came"),
+    ("lamp-voice", "lamp-voice: a yield ended before its words came",
+     "lamp-voice: a yield ended before its words came"),
+    ("lamp-voice", "lamp-voice second: request 4: 6 of its answer's 20 words were played, 1800 ms of it, before it "
+     "was cut; request 5 is asked with only those as the lamp's",
+     "lamp-voice second: request 4: 6 of its answer's 20 words were played, 1800 ms of it, before it was cut"),
+    ("lamp-voice", "lamp-voice second: request 5: it began over the lamp's answer, and the model is told so (NOTE)",
+     "lamp-voice second: request 5: it began over the lamp's answer"),
+    ("lamp-name", "lamp-name: passed over a hearing that began while the lamp spoke: score=0.912 began_ms_ago=300"
+     " after_speech_ms=120", "lamp-name: passed over a hearing that began while the lamp spoke"),
+    ("lamp-body", "lamp-body: step 812 gesture called", "lamp-body: gesture called"),
+    ("lamp-body", "lamp-body: a name hearing with no line within 1000 ms: not turned (LAMP_BODY_CALL_NEEDS_LINE)",
+     "lamp-body: a name hearing with no line within 1000 ms: not turned (LAMP_BODY_CALL_NEEDS_LINE)"),
+]
+
+
+class SanitizeTests(unittest.TestCase):
+    def test_product_lines_are_kept_count_only_and_idempotent(self):
+        for unit, message, fixed in PRODUCT:
+            with self.subTest(message=message):
+                kept = journal_counts.sanitize(raw(1796000000.25, unit, message))
+                self.assertEqual(kept, f"1796000000.250000 boot-{BOOT} {unit}[42]: {fixed}\n")
+                self.assertEqual(journal_counts.sanitize(kept), kept)
+
+    def test_extra_text_is_not_kept_as_an_event(self):
+        for unit, message, _ in PRODUCT:
+            with self.subTest(message=message):
+                kept = journal_counts.sanitize(raw(1796000000.25, unit, message + " PRIVATE_CANARY"))
+                if unit == "lamp-voice":
+                    self.assertTrue(kept.endswith("lamp-voice second: continuity observation\n"))
+                else:
+                    self.assertIsNone(kept)
+
+    def test_other_body_lines_are_dropped(self):
+        self.assertIsNone(journal_counts.sanitize(raw(1796000000.25, "lamp-body", "lamp-body: step 9 gesture nod")))
+
+    def test_follow_names_lamp_body(self):
+        import run
+        self.assertIn("lamp-body", run.UNITS)
+
+
+def events(lines):
+    return ev.parse([journal_counts.sanitize(raw(t, unit, message)) for t, unit, message in lines])
+
+
+WAKE = "lamp-name: heard its name: score=0.900 began_ms_ago=200"
+CALLED = "lamp-body: step 1 gesture called"
+
+
+def heard(t, q, words):
+    return (t, "lamp-voice", f"lamp-voice second: request {q} heard {words} words, the last 100 ms after the line ended")
+
+
+class ImplicitTests(unittest.TestCase):
+    def implicit(self, lines):
+        e = events(lines)
+        return score.implicit(e, ev.requests(e), 1796000000, 1796000100)
+
+    def test_turns_and_stray_turns(self):
+        t = 1796000010.0
+        im = self.implicit([
+            # A turn with words 2 s before the wake: heard, not stray.
+            heard(t - 2, 1, 4), (t, "lamp-name", WAKE), (t + 0.8, "lamp-body", CALLED),
+            # A turn with no words within 8 s: stray.
+            (t + 20, "lamp-name", WAKE), (t + 21.2, "lamp-body", CALLED), heard(t + 29, 2, 3),
+            # A turn with a 0-word request only: stray.
+            (t + 40, "lamp-name", WAKE), (t + 40.5, "lamp-body", CALLED), heard(t + 42, 3, 0),
+            # A gesture 2 s after a wake is not its turn; a not-turned line is counted.
+            (t + 60, "lamp-name", WAKE), (t + 62, "lamp-body", CALLED),
+            (t + 60.9, "lamp-body", "lamp-body: a name hearing with no line within 1000 ms: not turned "
+             "(LAMP_BODY_CALL_NEEDS_LINE)"),
+        ])
+        self.assertEqual((im["wakes"]["count"], im["turns"]["count"], im["stray_turns"]["count"],
+                          im["not_turned"]["count"]), (4, 3, 2, 1))
+
+    def test_one_gesture_is_one_turn(self):
+        t = 1796000010.0
+        im = self.implicit([(t, "lamp-name", WAKE), (t + 0.5, "lamp-name", WAKE), (t + 1.0, "lamp-body", CALLED)])
+        self.assertEqual(im["turns"]["count"], 1)
+
+    def test_barge_in_counts(self):
+        lines = [(1796000000 + i, unit, message) for i, (unit, message, _) in enumerate(PRODUCT)]
+        im = self.implicit(lines)
+        self.assertEqual((im["cut_ins"]["count"], im["yields"]["count"], im["began_over_answer"]["count"],
+                          im["name_passed_over_while_speaking"]["count"]), (1, 2, 1, 1))
+
+
+def voice(t, message):
+    return t, ev.Unit("lamp-voice", "1"), message
+
+
+class YieldTests(unittest.TestCase):
+    def score(self, extra):
+        e = [voice(90, "lamp-voice second: request 1: memory scope the room's: counts only"),
+             voice(99.5, "lamp-voice second: request 1 piece 1 handed to the speaker: 5000 ms of audio"), *extra]
+        return score.score_played(e, [{"scene": "A", "i": 0, "t0": 100, "t1": 103}], 0)
+
+    def test_yield_within_three_seconds(self):
+        out = self.score([voice(101.25, "lamp-voice: a yield's words came")])
+        line = out["lines"][0]
+        self.assertTrue(line["lamp_spoke_over_it"])
+        self.assertEqual((line["lamp_yielded"], line["lamp_yield_ms"]), (True, 1250))
+        self.assertEqual(out["rows"]["over_person_yielded"], 1)
+
+    def test_talked_on(self):
+        out = self.score([voice(104, "lamp-voice: a yield's words came")])
+        self.assertEqual((out["lines"][0]["lamp_yielded"], out["lines"][0]["lamp_yield_ms"]), (False, None))
+        self.assertEqual(out["rows"]["over_person_talked_on"], 1)
+        self.assertIn("lamp yielded / talked on", score.table(out))
+
+
+class ReportTests(unittest.TestCase):
+    def test_report_only_block_per_arm(self):
+        row = {"observed_count": 0, "known_count": 0, "unknown_count": 0}
+        block = lambda arm, implicit: {"arm": arm, "implicit": implicit,
+                                       "score": {"rows": {name: row for name in interleave_rows()}}}
+        counts = {name: {"count": 2} for name in interleave.REPORT_ONLY}
+        aggregate = {"exposure_s": 1.0, "total_per_hour": None}
+        value = {"blocks": [block("baseline", counts), block("new", None)],
+                 "comparison": {"baseline": aggregate, "new": aggregate, "ratio": None, "status": "undefined",
+                                "reason": "unknown_coverage"}}
+        text = interleave.report(value)
+        self.assertIn("stray_turns | 2 | unknown", text)
+
+
+def interleave_rows():
+    import bad_moments
+    return bad_moments.ROWS
+
+
+if __name__ == "__main__":
+    unittest.main()
