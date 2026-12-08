@@ -2103,6 +2103,28 @@ fn the_product_recalls_before_a_dont_know() {
     );
 }
 
+/// Recall's other words (`LAMP_MEMORY_RECALL_ALSO`, #9773) are on in the
+/// product: set `=on` exactly once in the voice's unit, and named by no other
+/// product unit (lamp-memory needs no switch for `also`).
+#[test]
+fn the_product_voice_unit_turns_recall_also_on() {
+    const SWITCH: &str = "LAMP_MEMORY_RECALL_ALSO";
+    let line = format!("Environment={SWITCH}=on");
+    for (unit, text) in install::PRODUCT {
+        let on = section(text, "Service")
+            .iter()
+            .filter(|set| **set == line)
+            .count();
+        let mentioned = text
+            .lines()
+            .filter(|set| !set.starts_with('#') && set.contains(SWITCH))
+            .count();
+        let want = usize::from(*unit == "lamp-voice.service");
+        assert_eq!(on, want, "{unit}: {line}");
+        assert_eq!(mentioned, want, "{unit}: {SWITCH}");
+    }
+}
+
 /// A found line's later change joins the answer (`LAMP_MEMORY_CORRECTION_PULL`,
 /// #9813): set `=on` exactly once in lamp-memory's unit, which reads it from
 /// its own environment, and named by no other product unit (the voice passes

@@ -38,8 +38,8 @@ Xem [vòng đời kit](developer-kit-product_vi.md) và [danh mục tiếng Anh]
 
 ## Recall tìm cả từ khác (#9773, `LAMP_MEMORY_RECALL_ALSO`)
 
-Tắt trừ khi đặt đúng `on`; chỉ đặt cho `lamp-voice`, không có trong unit nào.
-Khi bật, công cụ `recall` nhận thêm `also`: 2-3 từ hoặc cách nói khác cho cùng
+Tắt trừ khi đặt đúng `on`; chỉ đặt cho `lamp-voice`; bật trong unit sản phẩm
+`lamp-voice.service` (#9773). Khi bật, công cụ `recall` nhận thêm `also`: 2-3 từ hoặc cách nói khác cho cùng
 một điều (hỏi "breakfast" mà đã nói "porridge"), do mô hình điền trong cùng lời
 gọi. lamp-memory tìm từng từ với cùng người, phạm vi, ngày và loại, rồi gộp
 thành một danh sách trong cùng giới hạn số mục và số byte. lamp-memory không
