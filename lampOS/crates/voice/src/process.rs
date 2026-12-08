@@ -3684,6 +3684,8 @@ fn second_route_worker_environment(
         crate::remember::LOOKUP_FOCUS_ENVIRONMENT,
         // A finished exchange waits briefly for a busy context (#9674).
         crate::remember::EXCHANGE_WAIT_ENVIRONMENT,
+        // And a fresh session before the sources bound (#9797).
+        crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT,
         crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
         // A done write answered in a later request's place (#8570, S8).
         crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT,
@@ -4333,6 +4335,7 @@ mod tests {
             crate::remember::sole_owner::ENVIRONMENT,
             crate::remember::LOOKUP_FOCUS_ENVIRONMENT,
             crate::remember::EXCHANGE_WAIT_ENVIRONMENT,
+            crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT,
             crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
             crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT,
             crate::second_provider::FACE_NAME_ENVIRONMENT,
@@ -5894,6 +5897,7 @@ mod tests {
                     || name == crate::remember::sole_owner::ENVIRONMENT
                     || name == crate::remember::LOOKUP_FOCUS_ENVIRONMENT
                     || name == crate::remember::EXCHANGE_WAIT_ENVIRONMENT
+                    || name == crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT
                     || name == crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT
                     || name == crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT
                     || name == crate::second_provider::FACE_NAME_ENVIRONMENT
@@ -6198,6 +6202,7 @@ mod tests {
                     "LAMP_MEMORY_RECALL_STEM=on",
                     "LAMP_MEMORY_RECALL_V2=on",
                     "LAMP_MEMORY_REMEMBER_ONCE=on",
+                    "LAMP_MEMORY_RENEW_BEFORE_BOUND=on",
                     "LAMP_MEMORY_REOPEN_QUIET=on",
                     "LAMP_MEMORY_REPLACES=on",
                     "LAMP_MEMORY_ROLE=on",
