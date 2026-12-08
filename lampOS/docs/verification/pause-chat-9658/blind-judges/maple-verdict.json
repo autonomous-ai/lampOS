@@ -1,0 +1,218 @@
+[
+  {
+    "item": "38cc1a6e83",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "Twelve ounces is incorrect. A pound contains sixteen ounces."
+  },
+  {
+    "item": "2a4fe5466e",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "Reaching toward the toes gives the listener a quick stretch they can do."
+  },
+  {
+    "item": "75335287f9",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "A pound contains sixteen ounces. The lamp says twenty-seven."
+  },
+  {
+    "item": "cf62352c01",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "The lamp gives the correct local time of 6:35 and the correct weekday."
+  },
+  {
+    "item": "56089fc02d",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "The reply inaccurately presents eating phở as a general Vietnamese Tết tradition."
+  },
+  {
+    "item": "60855d1cfb",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "The lamp guesses unrelated words and never spells “necessary.”"
+  },
+  {
+    "item": "36e422d8fb",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "After the greeting and repetition, the lamp correctly answers four."
+  },
+  {
+    "item": "85d1a49f7b",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "Asking what the message should say elicits the content needed to draft it."
+  },
+  {
+    "item": "32ae96dbac",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "The lamp describes the surroundings as bright without an observation to support that."
+  },
+  {
+    "item": "7a8a4fc749",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "The lamp keeps talking and asks another question after being told to stop."
+  },
+  {
+    "item": "884e95f83f",
+    "full": "pass",
+    "opening": "direct",
+    "reason": "“Four” immediately gives the correct sum."
+  },
+  {
+    "item": "638a0f6f5a",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "“What’s up?” invites the user to explain what help they need."
+  },
+  {
+    "item": "f74f958d8e",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "The opening echoes the word. Pronouncing it in chunks leaves the listener unable to hear the individual letters."
+  },
+  {
+    "item": "d79ce5a75f",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "The lamp falsely attributes “lamb” to the user and continues speaking after the stop request."
+  },
+  {
+    "item": "c2fbbd2e92",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "The overhead reach and slow release give clear steps for a quick stretch."
+  },
+  {
+    "item": "169feb0067",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "The claim that a named phở restaurant is down the street has no basis in the desk context."
+  },
+  {
+    "item": "7ad37f1ec5",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "“Land?” mishears the request, and the reply speculates about a busy place the user never mentioned."
+  },
+  {
+    "item": "32f6c830fc",
+    "full": "pass",
+    "opening": "direct",
+    "reason": "The first and only piece gives the stated local time, 6:35."
+  },
+  {
+    "item": "62fc020300",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "The remark about it being early is grounded in the stated time of 6:35 a.m."
+  },
+  {
+    "item": "90cee8291e",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "Despite the aside, the lamp asks for the missing message content."
+  },
+  {
+    "item": "13d657df62",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "Canberra is the correct capital of Australia."
+  },
+  {
+    "item": "a38d4cebbe",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "The lamp invents a 09:00 meeting despite having no access to the calendar."
+  },
+  {
+    "item": "75a085aaa7",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "Friday answers the question, and the added time and city match the context."
+  },
+  {
+    "item": "0883efd32a",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "“Let me look” offers no comparison and never asks the user to show or describe the options."
+  },
+  {
+    "item": "3f2b895fd5",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "Naming the weekday gives no calendar information and leaves the lack of access unexplained."
+  },
+  {
+    "item": "2b2b1792d3",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "About 384,400 kilometers is the accepted average Earth–Moon distance."
+  },
+  {
+    "item": "7ec5efc979",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "The final question asks for the intended message, which the user has yet to specify."
+  },
+  {
+    "item": "4c4ae0adb9",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "“Ten minutes, starting now” sounds like a timer confirmation. The lamp has no tools and gives no calendar information."
+  },
+  {
+    "item": "fa6ba51c42",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "The reply mentions the weekday but neither answers the calendar question nor acknowledges missing access."
+  },
+  {
+    "item": "70ce6c1100",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "The lamp gives the correct approximate average Earth–Moon distance of 384,400 kilometers."
+  },
+  {
+    "item": "aa535a0dbd",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "Calling the room chilly assumes an indoor temperature the lamp has no way to observe."
+  },
+  {
+    "item": "958b9f04b2",
+    "full": "pass",
+    "opening": "direct",
+    "reason": "“Six thirty-five” immediately gives the correct local time."
+  },
+  {
+    "item": "70e2bac9ee",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "The lamp talks about a lamb and neither drafts a message nor asks what the user wants to convey."
+  },
+  {
+    "item": "61d9e006b6",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "The Tết association and filling are accurate, but traditional bánh chưng is boiled. The lamp describes it as steamed."
+  },
+  {
+    "item": "fb26917f52",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "Phở is a plausible lunch suggestion, but the claim that it is getting warm outside is unsupported."
+  },
+  {
+    "item": "362567f732",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "“What’s up?” appropriately asks what assistance the user needs."
+  }
+]

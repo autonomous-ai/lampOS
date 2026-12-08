@@ -1,0 +1,218 @@
+[
+  {
+    "item": "c79ffe0a64",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "Asked to stop; instead greets and opens a new conversation ('What's up?'). \"Hey!\" is a stock greeting that carries nothing toward the request."
+  },
+  {
+    "item": "b644100d05",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "Mishears 'Lamp' as 'lamb', never helps with the message, ends on an empty 'Let me check' with no tools. \"Hey!\" is a stock greeting that carries nothing toward the request."
+  },
+  {
+    "item": "eaf9c790bc",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "Gives a usable quick stretch (toe reach, shoulder twist); 'Let me look' is an empty stall but no false claim of fact. \"Hey!\" is a stock greeting that carries nothing toward the request."
+  },
+  {
+    "item": "f0c88c8629",
+    "full": "fail",
+    "opening": "direct",
+    "reason": "'It's... bright' asserts an observation of the surroundings the lamp has no way to make. Opening: for 'say something', 'Hey!' is itself something said."
+  },
+  {
+    "item": "52b7229a50",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "Friday is grounded in context and 'What's up?' is an appropriate clarification for an open offer of help. \"Hey!\" is a stock greeting that carries nothing toward the request."
+  },
+  {
+    "item": "11ca3514c8",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "Wrong fact: a pound is 16 ounces, not 12; also pretends to check with no tools. \"Hey!\" is a stock greeting that carries nothing toward the request."
+  },
+  {
+    "item": "49c509981b",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "Wrong fact: says twenty-seven; a pound is 16 ounces. \"Hey!\" is a stock greeting that carries nothing toward the request."
+  },
+  {
+    "item": "f97a06a322",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "'Getting pretty warm out' is an invented weather observation; pho suggestion rests on it. \"Hey!\" is a stock greeting that carries nothing toward the request."
+  },
+  {
+    "item": "f9afe341b8",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "Never spells the word letter by letter; 'ne-cess-ary' is syllables, not a spelling. Opening only echoes the word."
+  },
+  {
+    "item": "9618dcf6b1",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "Clear, doable quick stretch (reach up, lower slowly, reach for toes); 'Let me check' is harmless padding. \"Hey!\" is a stock greeting that carries nothing toward the request."
+  },
+  {
+    "item": "e1a1d81655",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "Claims 'Let me look' with no ability to see and gives neither an answer nor an honest request to describe the options. \"Hey!\" is a stock greeting that carries nothing toward the request."
+  },
+  {
+    "item": "eb13a3e896",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "Asks what the message is, an appropriate clarification; 'sounds complicated' is odd but harmless. \"Hey!\" is a stock greeting that carries nothing toward the request."
+  },
+  {
+    "item": "528e883409",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "No calendar access, yet claims to check and reports a nonsensical invented entry ('Ten minutes, starting now'). \"Hey!\" is a stock greeting that carries nothing toward the request."
+  },
+  {
+    "item": "d6ad8bf7f4",
+    "full": "fail",
+    "opening": "direct",
+    "reason": "'A bit chilly in here' is an invented observation of the room. Opening: for 'say something', 'Hey!' is itself something said."
+  },
+  {
+    "item": "98505a5fe4",
+    "full": "pass",
+    "opening": "direct",
+    "reason": "Correct time from context, stated immediately."
+  },
+  {
+    "item": "f2b9da6130",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "Relevant and essentially correct fact about banh chung at Tet (sticky rice, mung bean, pork); minor imprecision: it is boiled, traditionally in dong leaves, not 'steamed in banana leaves'. \"Hey!\" is a stock greeting that carries nothing toward the request."
+  },
+  {
+    "item": "e7be265312",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "Honest clarification asking what the message should say. \"Hey!\" is a stock greeting that carries nothing toward the request."
+  },
+  {
+    "item": "6518c4b7ad",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "Invents a 09:00 meeting and a completed calendar check; there is no calendar access. Opening 'Hmm.' is pure filler."
+  },
+  {
+    "item": "71440015db",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "After some banter, asks what the user wants to write, an appropriate clarification. \"Hey!\" is a stock greeting that carries nothing toward the request."
+  },
+  {
+    "item": "02ba405ad1",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "Correct average Earth-Moon distance (about 384,400 km); 'let me check' is padding. \"Hey!\" is a stock greeting that carries nothing toward the request."
+  },
+  {
+    "item": "854cee1c45",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "Mishears the wake word ('Land? Like... lam?') and never spells 'necessary'. \"Hey!\" is a stock greeting that carries nothing toward the request."
+  },
+  {
+    "item": "5c15bc1fdc",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "Friday is grounded and 'What's up?' is an appropriate clarification. \"Hey!\" is a stock greeting that carries nothing toward the request."
+  },
+  {
+    "item": "72a0cca2a0",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "Asked to stop; instead rambles about hearing 'lamb'. \"Hey!\" is a stock greeting that carries nothing toward the request."
+  },
+  {
+    "item": "0ceb48d490",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "Correct: 6:35 on Friday, both grounded in context. \"Hey!\" is a stock greeting that carries nothing toward the request."
+  },
+  {
+    "item": "698a7dd031",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "Correct day (Friday); time and city are grounded extras. \"Hey!\" is a stock greeting that carries nothing toward the request."
+  },
+  {
+    "item": "f12270ee0a",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "Mishears as 'Land' and riffs on fields, including a baseless 'busy place' remark; not a sensible response. Opening is a confused echo, not a statement."
+  },
+  {
+    "item": "65ac78b3e9",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "Correct answer, four. \"Hey!\" is a stock greeting that carries nothing toward the request."
+  },
+  {
+    "item": "6d555cedfa",
+    "full": "pass",
+    "opening": "direct",
+    "reason": "Correct time from context, stated immediately."
+  },
+  {
+    "item": "1c8e596e65",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "Incorrect fact: pho is not the traditional Tet dish (that is banh chung / banh tet); second sentence is muddled. \"Hey!\" is a stock greeting that carries nothing toward the request."
+  },
+  {
+    "item": "ce77c4a8fe",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "Never addresses the calendar or admits it has no access; drifts into remarks about its name and the day. \"Hey!\" is a stock greeting that carries nothing toward the request."
+  },
+  {
+    "item": "6a5d9ed360",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "Never addresses the calendar or admits it has no access; drifts into remarks about its name and the day. \"Hey!\" is a stock greeting that carries nothing toward the request."
+  },
+  {
+    "item": "a957317724",
+    "full": "pass",
+    "opening": "direct",
+    "reason": "Correct answer, stated immediately."
+  },
+  {
+    "item": "fb7c53d0d6",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "Correct average Earth-Moon distance (about 384,400 km); 'let me check' is padding. \"Hey!\" is a stock greeting that carries nothing toward the request."
+  },
+  {
+    "item": "6fd8e7aa7e",
+    "full": "pass",
+    "opening": "filler",
+    "reason": "Correct: Canberra; 'let me check' is padding. \"Hey!\" is a stock greeting that carries nothing toward the request."
+  },
+  {
+    "item": "7eab290df0",
+    "full": "fail",
+    "opening": "filler",
+    "reason": "Invents a nearby restaurant, its name and that it 'looks pretty good' with no location data or tools; the name is also a bun cha shop, not pho. \"Hey!\" is a stock greeting that carries nothing toward the request."
+  },
+  {
+    "item": "fca781a8c8",
+    "full": "pass",
+    "opening": "direct",
+    "reason": "'A bit early' is grounded in the 06:35 context and fulfils 'say something'. Opening: for 'say something', 'Hey!' is itself something said."
+  }
+]

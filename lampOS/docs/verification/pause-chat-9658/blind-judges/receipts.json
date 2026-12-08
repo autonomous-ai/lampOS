@@ -1,0 +1,20 @@
+{
+  "maple": {
+    "id": "59bb35af-9fe2-4cd6-8360-b309820cc995",
+    "engine": "codex",
+    "name": "9658 maple quality",
+    "createdAt": "2026-12-08T21:45:26.904Z",
+    "packet_sha256": "b574ec0708b81b9ec8540d12ddd7d2a9766c305c9df4bf07b11b9432272d7827",
+    "verdict_sha256": "372716b2cdd0c429966d90206c820ecf864399e85713c42214bfccf215b0fdb1",
+    "closedAtObservedUtc": "2026-12-08T21:46:30.454Z"
+  },
+  "elm": {
+    "id": "91c0aa6a-6c82-4de8-bd21-85dc6df945e5",
+    "engine": "claude",
+    "name": "9658 elm quality",
+    "createdAt": "2026-12-08T21:48:10.257Z",
+    "packet_sha256": "41f3c07a28ef13c0e95fcad9a72e57759c7a7b66fdd01ff61bbef50d172c24f2",
+    "verdict_sha256": "eff6576be77cdbb74d638cf37275a8d9dc3d85e2a14701cebbc39d058afec44c",
+    "closedAtObservedUtc": "2026-12-08T21:49:34.343Z"
+  }
+}
