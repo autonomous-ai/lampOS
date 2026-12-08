@@ -21,4 +21,16 @@ began=$(date +%s)
 timeout 120 env LAMPOS_KIT="$(ls /tmp/wheel/*.whl)" sh /repo/lampOS/dev/start.sh "$lamp" | tee /tmp/start.log
 took=$(($(date +%s) - began))
 grep -q '^it nodded\.' /tmp/start.log
+# The line it ends with is all a new terminal needs: pasted into a bare shell, lm works.
+env -i HOME="$HOME" PATH=/usr/bin:/bin sh -ec "$(tail -n 1 /tmp/start.log)
+lm doctor" >/tmp/doctor.log || { cat /tmp/start.log /tmp/doctor.log; exit 1; }
+# No lamp there: it still fails, and says what to do without one.
+if env LAMPOS_KIT="$(ls /tmp/wheel/*.whl)" sh /repo/lampOS/dev/start.sh 127.0.0.1:9 >/tmp/none.log 2>&1; then
+    cat /tmp/none.log; exit 1
+fi
+grep -q 'No lamp? Run lm sim' /tmp/none.log || { cat /tmp/none.log; exit 1; }
+# Python programs: the activate line the start page gives brings import lamp.
+env -i HOME="$HOME" PATH=/usr/bin:/bin bash -ec "$(grep -A1 '^paste this first' /tmp/start.log | tail -n 1)
+$(grep -m1 '^\. \"\$(uv tool dir)' /repo/lampOS/dev/README.md)
+python -c 'import lamp'"
 echo "start.sh to a nod: ${took} s (limit 120)"

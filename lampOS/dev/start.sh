@@ -26,11 +26,24 @@ main() {
     uv tool install --quiet --force --python 3.12 "$kit"
     bin=$(uv tool dir --bin)
     status=0
-    "$bin/lm" hello "$@" || status=$?
+    out=$(mktemp -d)
+    { "$bin/lm" hello "$@" || echo "$?" >"$out/status"; } | tee "$out/hello"
+    [ ! -f "$out/status" ] || status=$(cat "$out/status")
+    lamp=$(sed -n 's/^ *export LAMP=//p' "$out/hello")
+    rm -rf "$out"
+    if [ "$status" = 3 ]; then # lm's "can't connect": the install itself worked
+        printf 'the kit is installed. No lamp? Run lm sim in a second terminal, then paste its export LAMP line here.\n'
+    fi
+    # A script can't set the terminal's environment: the one line to paste, said last.
+    path=""
     case ":$given_path:" in
         *":$bin:"*) ;;
-        *) printf 'for lm in this terminal:\n  export PATH="%s:$PATH"\n' "$bin" ;;
+        *) path=" PATH=\"$bin:\$PATH\"" ;;
     esac
+    if [ -n "$path$lamp" ]; then
+        printf 'paste this first, so lm works in this terminal:\n'
+        printf '  export%s%s\n' "$path" "${lamp:+ LAMP=$lamp}"
+    fi
     return "$status"
 }
 

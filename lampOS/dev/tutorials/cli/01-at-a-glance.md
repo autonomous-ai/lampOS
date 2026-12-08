@@ -5,7 +5,8 @@
 `lm` talks to your lamp from the terminal.
 Topics carry messages. Services answer requests.
 
-In each new terminal, activate `.venv` and set `LAMP`, as in [Set up](../../README.md#1-set-up).
+In each new terminal, set `LAMP` again (and activate `.venv` if you installed step by step), as in
+[Set up](../../README.md#1-set-up).
 
 Find your lamp. Use the name on its label in place of `lamp-1a2b`. Skip this on `lm sim`.
 

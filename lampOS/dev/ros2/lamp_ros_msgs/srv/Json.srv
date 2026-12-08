@@ -1,0 +1,7 @@
+# A lamp service's request as JSON, "" for {}.
+string request
+---
+# ok with the lamp's answer as JSON in response, else why in error.
+bool ok
+string response
+string error

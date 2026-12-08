@@ -139,7 +139,7 @@ def _streams(args: argparse.Namespace) -> bool:
     RC1 developer's run: it exited 0)."""
     if args.command == "echo":
         return not args.once
-    return args.command in ("hz", "mcp") or (args.command == "logs" and (args.follow or args.seconds is not None))
+    return args.command in ("hz", "mcp", "ros2") or (args.command == "logs" and (args.follow or args.seconds is not None))
 
 
 def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
@@ -209,6 +209,13 @@ def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
     _lamp_argument(mcp)
     mcp.add_argument("--allow-actions", action="store_true", help="also the tools that move, speak, light, deploy, remove or write")
     mcp.add_argument("--allow-private", action="store_true", help="also heard and said words, pictures, faces and reminders")
+    ros2 = command("ros2", _ros2, "your lamp's topics and services in ROS 2 on this computer, until Ctrl-C (needs ROS)")
+    _lamp_argument(ros2)
+    ros2.add_argument("--lan", action="store_true",
+                      help="let ROS nodes on other computers use the lamp through this one (default: this computer only)")
+    ros2.add_argument("--namespace", default="lamp", help="the ROS namespace they are under (default: lamp)")
+    ros2.add_argument("--publish", action="append", default=[], metavar="TOPIC",
+                      help="also take /lamp/pub/TOPIC for a topic of your own, not on the lamp yet (repeatable)")
     mirror = command("mirror", _mirror, "open Mirror, the lamp's own page, in your browser")
     _lamp_argument(mirror)
     mirror.add_argument("--no-open", action="store_true", help="print its address only (with --json, too)")
@@ -978,6 +985,13 @@ def _mcp(args: argparse.Namespace) -> int:
     target = _target(args)
     client._url(target, client.DEFAULT_PORT)  # a name that is none fails here, not at the first call
     mcp_server.run(target, actions=args.allow_actions, private=args.allow_private)
+    return 0
+
+
+def _ros2(args: argparse.Namespace) -> int:
+    from . import ros2
+
+    ros2.run(_target(args), namespace=args.namespace, publish=tuple(args.publish), lan=args.lan)
     return 0
 
 
