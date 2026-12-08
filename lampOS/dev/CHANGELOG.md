@@ -26,6 +26,10 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.84 · not released yet
+
+- `lm` with no command lists the commands.
+
 ## 0.1.83 · not released yet
 
 - `lm ros2`: a service request that is not JSON is refused saying what arrived.

@@ -1271,3 +1271,11 @@ def test_a_guessed_command_is_pointed_to_the_one_that_does_it(capsys, guessed, u
         cli.main([guessed, "red"])
     err = capsys.readouterr().err
     assert raised.value.code == 2 and f"lm: error: no command {guessed!r}; use {use}" in err, err
+
+
+@pytest.mark.parametrize("given", [[], ["--lamp", "lamp-1a2b.local"]])
+def test_lm_with_no_command_lists_them(capsys, given):
+    with pytest.raises(SystemExit) as raised:
+        cli.main(given)
+    err = capsys.readouterr().err
+    assert raised.value.code == 2 and "\n    hello " in err and "lm: name a command from the list" in err, err
