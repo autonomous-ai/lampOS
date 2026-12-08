@@ -8,10 +8,11 @@ import pytest
 import fake_lamp
 
 
-def tick_with_clock(monkeypatch, *, quiet=False, stall=0.0):
+def tick_with_clock(monkeypatch, *, quiet=False, stall=0.0, emit_cost=0.025, level_cost=None):
     """Run the real tick synchronously: no bridge constructor, sockets, threads or real waits.
 
-    Every emit costs 25 ms. The first emit can also stall; the clock stops after eight
+    By default every emit costs 25 ms; level sends can have their own cost.
+    The first emit can also stall; the clock stops after eight
     seconds, with an iteration bound so a scheduling regression cannot hang pytest.
     """
     clock = SimpleNamespace(now=0.0)
@@ -25,7 +26,8 @@ def tick_with_clock(monkeypatch, *, quiet=False, stall=0.0):
         return clock.now >= 8.0
 
     def emit(topic, payload, **kwargs):
-        clock.now += 0.025 + (stall if not emitted else 0.0)
+        cost = level_cost if topic == "ears/level" and level_cost is not None else emit_cost
+        clock.now += cost + (stall if not emitted else 0.0)
         emitted.append((clock.now, topic))
 
     monkeypatch.setattr(fake_lamp, "time", SimpleNamespace(monotonic=lambda: clock.now))
@@ -60,7 +62,7 @@ def test_tick_discards_overdue_deadlines_after_a_stall(monkeypatch):
     # period instead of bursting through the twenty elapsed deadlines.
     assert ticks[1:3] == pytest.approx([2.125, 2.225])
     assert waits[1] == 0
-    assert waits[2] == pytest.approx(0.05)  # two emits used half of the next period
+    assert waits[2] == pytest.approx(0.025)  # expression, level and overdue classes used 75 ms
 
 
 def test_quiet_senses_still_advance_tick_deadlines(monkeypatch):
@@ -69,3 +71,38 @@ def test_quiet_senses_still_advance_tick_deadlines(monkeypatch):
     assert {topic for _, topic in emitted} == {"expression/state", "light/state", "air/state"}
     assert ticks[69] == pytest.approx(7.0)
     assert all(seconds > 0 for seconds in waits)
+
+
+def test_classes_keep_time_when_level_send_overruns_tick(monkeypatch):
+    # A slow level send must not turn the 2 Hz classifications into every fifth
+    # delayed tick. The dance still needs 14 classes and 60 levels within 8 s.
+    _, emitted, _ = tick_with_clock(monkeypatch, emit_cost=0.0, level_cost=0.125)
+    assert sum(topic == "ears/level" for _, topic in emitted) >= 60
+    assert sum(topic == "ears/classes" for _, topic in emitted) >= 14
+
+
+def test_sender_trace_is_bounded_and_has_no_payloads(monkeypatch):
+    lamp = object.__new__(fake_lamp.FakeLamp)
+    lamp._emissions = deque(maxlen=512)
+    clock = SimpleNamespace(now=0.0)
+    monkeypatch.setattr(fake_lamp, "time", SimpleNamespace(monotonic=lambda: clock.now))
+    monkeypatch.setattr(fake_lamp.FakeBridge, "emit", lambda *args, **kwargs: None)
+    for _ in range(600):
+        clock.now += 0.1
+        lamp.emit("ears/level", {"synthetic_secret": "must not enter trace"})
+    assert len(lamp._emissions) == 512
+    assert "synthetic_secret" not in repr(lamp._emissions)
+    report = lamp.send_diagnostics()
+    assert 79 <= report["ears/level"]["sent_last_8s"] <= 81
+    assert report["ears/level"]["max_gap_s"] == 0.1
+    assert report["ears/classes"]["sent_last_8s"] == 0
+
+
+def test_wait_failure_retains_sender_diagnostics():
+    from conftest import Program
+    program = object.__new__(Program)
+    program.lines = ["synthetic output"]
+    program.lamp = SimpleNamespace(send_diagnostics=lambda: {"ears/classes": {"sent_last_8s": 12}})
+    with pytest.raises(AssertionError, match=r"fake sends \(not child delivery\)") as error:
+        program.wait_for(lambda: False, timeout=0, what="a dance")
+    assert "12" in str(error.value) and "synthetic output" in str(error.value)
