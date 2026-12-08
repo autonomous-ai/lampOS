@@ -273,7 +273,12 @@ sees" with what has and has not been shown of it.
   The product passes `--full-look 1280x960` with `--sight-from-look on`
   since #2791's product half: on lamp-75c9 a look went from about 125 ms
   at 320 by 240 to 137.5 ms (an empty desk, 4 minutes each), for a
-  "what do you see" still 1024 across instead of 320.
+  "what do you see" still 1024 across instead of 320. Since 8 Dec it is
+  one encode a look (`full_look::encode_best_first`): the best quality
+  (85) first, which a 320-across frame fits within 64 KiB, where the
+  lowest quality's probe (50) made it two. A frame that does not fit at
+  85 goes on as before, so the file's bytes are the same; on an M-series
+  Mac the two encodes took 1.1 ms of a look's 4.4 ms of picture work.
   It goes on to say why each
   glance was detected, or not because the lamp's own light changed
   (the picture changed, it was settling within two glances of
@@ -770,6 +775,23 @@ and everything after them take them unchanged.
   (`LEAST_MESHED_EYES_PX`), so every face it reads is on the NPU's side of
   the gate; the seems read takes faces from 10 px (`READ_EYES_PX`), so its
   10 to 12 px faces stay on the CPU's mesh.
+- **`LAMP_EYES_MESH_SMALL_SKIP=on`** (off unless set; only with `,mesh`):
+  a face under `MESH_LEAST_EYES_PX` is not meshed on the look at all,
+  instead of on the CPU, and the mesh's minute line ends with how many
+  (`N faces under MESH_LEAST_EYES_PX not meshed`). No reader of the look's
+  mesh takes such a face: the speaking read judges meshed faces from 16 px,
+  and a Blendshape V2 seems read due on one (10 to 12 px) meshes its crop
+  on the seems thread, at most every 2 s, as for any face the look did not
+  mesh, so its reads stay as they were. What changes is a speaking window
+  with such a look in it: it is no longer meshed on every look, so it is
+  judged on the corners' 24 px floor (`LEAST_EYES_PX`), not the mesh's
+  16 px. Why: on lamp-6baf's soak B (7 Dec, `on,mesh,print`) lamp-eyes
+  took 40% of a core at the median of 103 minutes with a face, and in the
+  13 minutes that logged the mesh it was 19.7% + 0.119% for each CPU mesh
+  a minute (r = 0.98): about 71 ms of a core each, about 170 a minute for
+  a face side-on at the desk. Owed on a lamp: a side-on desk session with
+  it on, lamp-eyes at or under 20% of a core, and the attention
+  recording's speaking seconds caught no worse.
 - **`shadow,mesh`:** the CPU's landmarks are used; the NPU's are compared,
   and every minute the journal says, in one line: the faces compared, the
   landmarks' mean and largest drift in the crop's pixels, `mouth_open`'s

@@ -519,6 +519,84 @@ fn a_face_under_the_eye_floor_stays_on_the_cpus_mesh_counted() {
 }
 
 #[test]
+fn with_the_small_skip_a_face_under_the_eye_floor_is_not_meshed_and_is_counted() {
+    let asked = Arc::new(AtomicUsize::new(0));
+    let counted = asked.clone();
+    let start = Instant::now();
+    let mut npu = Npu::new(Mode::On, Box::new(|_| unreachable!()), start)
+        .with_mesh(Box::new(move |_| {
+            counted.fetch_add(1, Ordering::SeqCst);
+            Ok(MeshAnswer {
+                landmarks: landmarks(9.0, 0.0),
+                took: Duration::from_millis(5),
+            })
+        }))
+        .skipping_small(true);
+    // Under the floor, or no distance: not meshed, neither path asked.
+    assert!(npu.skips_mesh(MESH_LEAST_EYES_PX - 0.1));
+    assert!(npu.skips_mesh(f32::NAN));
+    assert_eq!(asked.load(Ordering::SeqCst), 0);
+    // From the floor up: meshed by the NPU as before.
+    assert!(!npu.skips_mesh(MESH_LEAST_EYES_PX));
+    let at: Result<Vec<f32>, ()> =
+        npu.mesh_landmarks(MESH_LEAST_EYES_PX, crop(), |_| Ok(landmarks(2.0, 0.0)));
+    assert_eq!(at, Ok(landmarks(9.0, 0.0)));
+    assert_eq!(
+        (npu.mesh_agreement.skipped, npu.mesh_agreement.gated),
+        (2, 0)
+    );
+    // The minute's line keeps its words, and says the faces left unmeshed.
+    let line = npu.mesh_report(start + MESH_REPORT_EVERY).unwrap();
+    assert!(line.contains("1 faces meshed by the NPU"), "{line}");
+    assert!(
+        line.contains("0 faces under MESH_LEAST_EYES_PX (12 px between the eyes) on the CPU"),
+        "{line}"
+    );
+    assert!(
+        line.ends_with("; 2 faces under MESH_LEAST_EYES_PX not meshed (LAMP_EYES_MESH_SMALL_SKIP)"),
+        "{line}"
+    );
+    // A minute with only faces left unmeshed is not a quiet one.
+    assert!(npu.skips_mesh(3.0));
+    let line = npu.mesh_report(start + MESH_REPORT_EVERY * 2).unwrap();
+    assert!(
+        line.ends_with("; 1 faces under MESH_LEAST_EYES_PX not meshed (LAMP_EYES_MESH_SMALL_SKIP)"),
+        "{line}"
+    );
+    assert_eq!(MESH_SMALL_SKIP_ENVIRONMENT, "LAMP_EYES_MESH_SMALL_SKIP");
+}
+
+#[test]
+fn without_the_small_skip_or_the_npus_mesh_every_face_is_meshed() {
+    let start = Instant::now();
+    let mesh = || -> MeshAsker {
+        Box::new(|_| {
+            Ok(MeshAnswer {
+                landmarks: landmarks(9.0, 0.0),
+                took: Duration::from_millis(5),
+            })
+        })
+    };
+    // Off: a small face goes to the CPU's mesh, counted as before, and the
+    // line says nothing of the skip.
+    let mut off = Npu::new(Mode::On, Box::new(|_| unreachable!()), start).with_mesh(mesh());
+    assert!(!off.skips_mesh(3.0));
+    let cpu = landmarks(2.0, 0.0);
+    let small: Result<Vec<f32>, ()> = off.mesh_landmarks(3.0, crop(), |_| Ok(cpu.clone()));
+    assert_eq!(small, Ok(cpu));
+    assert_eq!(
+        (off.mesh_agreement.gated, off.mesh_agreement.skipped),
+        (1, 0)
+    );
+    let line = off.mesh_report(start + MESH_REPORT_EVERY).unwrap();
+    assert!(!line.contains(MESH_SMALL_SKIP_ENVIRONMENT), "{line}");
+    // On without `,mesh`: the CPU meshes every face, nothing is skipped.
+    let mut bare = Npu::new(Mode::On, Box::new(|_| unreachable!()), start).skipping_small(true);
+    assert!(!bare.skips_mesh(3.0));
+    assert_eq!(bare.mesh_agreement.skipped, 0);
+}
+
+#[test]
 fn without_mesh_the_cpus_mesh_is_used_and_nothing_is_counted() {
     let mut npu = Npu::new(Mode::On, Box::new(|_| unreachable!()), Instant::now());
     assert!(!npu.meshes());

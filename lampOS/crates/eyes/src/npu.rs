@@ -76,6 +76,15 @@ const MOST_ANSWER_BYTES: u64 = 1 << 20;
 /// from 12 px the NPU's landmarks were 0.15 px mean, 0.33 p95 and its
 /// `mouth_open` within 0.0036 of the CPU's on 131 faces of a session).
 pub const MESH_LEAST_EYES_PX: f32 = 12.0;
+/// With `,mesh`: a face under [`MESH_LEAST_EYES_PX`] is not meshed on the
+/// look at all, instead of on the CPU (`on` exactly; off unless set). No
+/// reader of the look's mesh takes such a face: the speaking read judges
+/// meshed faces from `speaking::LEAST_MESHED_EYES_PX` (16 px), and a
+/// Blendshape V2 seems read due on one (from `seems::READ_EYES_PX`, 10 px)
+/// meshes its crop on its own thread, as for any face the look did not
+/// mesh. On lamp-6baf (soak B, 7 Dec) each such CPU mesh cost about 71 ms
+/// of a core, about 170 a minute for a face side-on at the desk.
+pub const MESH_SMALL_SKIP_ENVIRONMENT: &str = "LAMP_EYES_MESH_SMALL_SKIP";
 /// How often the journal says how the two meshes agreed.
 pub const MESH_REPORT_EVERY: Duration = Duration::from_secs(60);
 /// The mesh's crop and landmarks.
@@ -820,6 +829,9 @@ pub struct MeshAgreement {
     pub npu_times: Vec<Duration>,
     /// Faces under [`MESH_LEAST_EYES_PX`], meshed on the CPU only.
     pub gated: u64,
+    /// With [`MESH_SMALL_SKIP_ENVIRONMENT`]: faces under
+    /// [`MESH_LEAST_EYES_PX`] not meshed at all.
+    pub skipped: u64,
     /// `on`: faces the NPU meshed, and those the CPU meshed instead.
     pub npu_faces: u64,
     pub fallbacks: u64,
@@ -925,6 +937,9 @@ pub struct Npu {
     mesh_said_at: Instant,
     /// With `,print`: the print's asker, mode and counts.
     pub print: Option<print::Prints>,
+    /// With `,mesh` and [`MESH_SMALL_SKIP_ENVIRONMENT`]: faces under
+    /// [`MESH_LEAST_EYES_PX`] are not meshed ([`Npu::skips_mesh`]).
+    skips_small: bool,
 }
 
 impl Npu {
@@ -935,6 +950,12 @@ impl Npu {
                 eprintln!("lamp-eyes: {why}");
                 Switch::OFF
             });
+        let skip_small = std::env::var(MESH_SMALL_SKIP_ENVIRONMENT).ok().as_deref() == Some("on");
+        if skip_small && !switch.mesh {
+            eprintln!(
+                "lamp-eyes: {MESH_SMALL_SKIP_ENVIRONMENT} is on without {ENVIRONMENT}'s ,mesh: every face is meshed as before"
+            );
+        }
         if switch.mode == Mode::Off {
             return None;
         }
@@ -965,10 +986,16 @@ impl Npu {
             Instant::now(),
         );
         let npu = if switch.mesh {
+            if skip_small {
+                eprintln!(
+                    "lamp-eyes: {MESH_SMALL_SKIP_ENVIRONMENT}=on: a face under MESH_LEAST_EYES_PX ({MESH_LEAST_EYES_PX} px between the eyes) is not meshed on the look, instead of on the CPU; a Blendshape V2 seems read due on one meshes its crop on its own thread"
+                );
+            }
             npu.with_mesh(Box::new({
                 let socket = socket.clone();
                 move |crop| ask_mesh(&socket, crop, WAIT)
             }))
+            .skipping_small(skip_small)
         } else {
             npu
         };
@@ -1004,7 +1031,32 @@ impl Npu {
             mesh_agreement: MeshAgreement::default(),
             mesh_said_at: now,
             print: None,
+            skips_small: false,
         }
+    }
+
+    /// With [`MESH_SMALL_SKIP_ENVIRONMENT`] on: faces under
+    /// [`MESH_LEAST_EYES_PX`] are not meshed while the mesh goes to the NPU.
+    pub fn skipping_small(mut self, on: bool) -> Self {
+        self.skips_small = on;
+        self
+    }
+
+    /// Whether the look leaves a face, its eyes `eyes_px` apart in the
+    /// picture, unmeshed (counted): only with `,mesh` and
+    /// [`MESH_SMALL_SKIP_ENVIRONMENT`], and only under
+    /// [`MESH_LEAST_EYES_PX`], the faces that would go to the CPU's mesh.
+    /// A face from the floor up is meshed as before, the CPU's on any
+    /// failure of the NPU's.
+    pub fn skips_mesh(&mut self, eyes_px: f32) -> bool {
+        // A distance that is not a number is under the floor too.
+        let skip = self.skips_small
+            && self.mesh.is_some()
+            && (eyes_px.is_nan() || eyes_px < MESH_LEAST_EYES_PX);
+        if skip {
+            self.mesh_agreement.skipped += 1;
+        }
+        skip
     }
 
     /// With the print asked of the NPU too (`,print`), in its own mode.
@@ -1114,10 +1166,21 @@ impl Npu {
         let agreement = std::mem::take(&mut self.mesh_agreement);
         let quiet = agreement.compared == 0
             && agreement.gated == 0
+            && agreement.skipped == 0
             && agreement.npu_faces == 0
             && agreement.fallbacks == 0
             && agreement.failures.is_empty();
-        (!quiet).then(|| agreement.line(self.mode))
+        (!quiet).then(|| {
+            let line = agreement.line(self.mode);
+            if self.skips_small {
+                format!(
+                    "{line}; {} faces under MESH_LEAST_EYES_PX not meshed ({MESH_SMALL_SKIP_ENVIRONMENT})",
+                    agreement.skipped
+                )
+            } else {
+                line
+            }
+        })
     }
 
     /// The look's faces. `shadow`: the CPU's, the NPU's compared with
