@@ -6524,6 +6524,36 @@ after a take-over, but now for every turn:
         `simple_call_a_stop_or_a_privacy_change_ends_a_heard_calls_carry`,
         `simple_call_a_late_hearing_never_makes_a_call_of_what_a_judged_line_used`
         and `simple_call_a_line_let_go_from_memory_never_revives_its_hearing`.
+    - **A going-on line may be declined, with
+      `LAMP_GOING_ON_MAY_DECLINE=on`** (off unless set; only with
+      `LAMP_SIMPLE_CALL`; not in the product unit; #9697 goal 2): a line let
+      out only as begun within 20 s of the end of the lamp's last words
+      (`SIMPLE_GOING_ON`) is told the conversation's note as
+      `Heeding::conversation_note_for` gives it (`CONVERSATION_ALONE` or the
+      follow-up note), not `SIMPLE_NOTE`, and `not_for_me` is offered to the
+      model for it (`decline_offered`). The exemptions are kept: a line asking
+      for the lamp's own work, or begun over its answer, keeps `SIMPLE_NOTE`.
+      Declined, it says nothing, is told `held_back`, renews nothing
+      (`said_until_us` is as before it was let out) and carries no
+      conversation, as `LAMP_DECLINE_SILENT` makes it; its round one waits
+      for the decline to be known. Every other line (a call, after the call,
+      a heard call's question, the lamp's own turn) keeps `SIMPLE_NOTE` and
+      is never declined: a `not_for_me` on it is not taken and the model is
+      asked once more with `SAID_TO_IT_ANSWER` (`Engine::never_declining`,
+      fed by `Heeding::never_declined`), as `LAMP_NAMED_ALWAYS` answers a line
+      said by name; a second `not_for_me` in that turn is taken.
+      - Why: #9697's goal 2, the follow-on rule: under `SIMPLE_NOTE` the
+        model could not decline a line let out only as the conversation
+        going on, though it may be people's talk.
+      - The journal says, at the start, that a line let out only as begun
+        within 20 s of the lamp's words may be declined, and per line
+        `not_for_me not taken: it was said to the lamp, not only as the
+        conversation going on (LAMP_GOING_ON_MAY_DECLINE); asked once more`.
+      - Tests: the worker's `going_on_may_decline` (each line kind on and
+        off, a decline renews nothing, `not_for_me` offered only with the
+        switch) and the engine's (`a_going_on_line_declined_says_nothing`,
+        `a_calls_decline_is_answered`,
+        `without_the_switch_a_decline_is_taken_as_today`).
     - **In a held line's place**: words cut short are answered in the place
       of a held line that cut them (#1712) only when the one rule let out
       the line that said them (`Shared::words_let_out`, by `said_by`). A
