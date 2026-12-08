@@ -1893,8 +1893,8 @@ questions: `content_words` drops words under 3 characters, so most Vietnamese
 words count 0 and the order falls back to the old score then newest; a
 Vietnamese-aware word count is a follow-up before switch-on.
 
-With `LAMP_MEMORY_FUSED_INTERLEAVE=on` as well (off unless set; read at
-start, `fused_interleave=on` in the journal), a known person's fused search
+With `LAMP_MEMORY_FUSED_INTERLEAVE=on` as well (off unless set, on in the
+product's lamp-memory unit; read at start, `fused_interleave=on` in the journal), a known person's fused search
 (`LAMP_MEMORY_RECALL_FUSED`, with meaning search on), whose fusion's order
 otherwise stands, is ranked by match count over the whole fused list and keeps
 the last 3 of each 10 places of its limit (`limit * 3 / 10` rounded up) for the best of its
@@ -1953,13 +1953,15 @@ for model input can therefore be skipped successfully. This receipt means
 no work was submitted; it is not a retained completion receipt. Normal
 absent/false preparation remains unchanged.
 
-## Meaning search (`semantic`, `LAMP_MEMORY_SEMANTIC`, #9388, off)
+## Meaning search (`semantic`, `LAMP_MEMORY_SEMANTIC`, #9388, on in the product)
 
 Chunk 1 of #9388: a known person's kept things found by meaning, not only by
 their words ("which dessert do I like?" finds "I love apple crumble"); chunk
 2: the voice's `recall` asks it (below). Off unless lamp-memory's
-environment has `LAMP_MEMORY_SEMANTIC=on`, with `--memory-days`; in no
-product unit.
+environment has `LAMP_MEMORY_SEMANTIC=on`, with `--memory-days`; on in the
+product's lamp-memory and lamp-voice units, with the model's path and
+SHA-256s in lamp-memory's (a lamp without the model says so and searches by
+words).
 
 - **The seam.** `crates/memory/src/semantic.rs`: one trait, `Semantic`
   (`index`, `forget`, `find`), taking a person, ids and words, never vectors.
@@ -2060,11 +2062,10 @@ product unit.
   (`be50c362…`, 466,247 bytes), Apache-2.0, from the `models-2026-12-08`
   release. `deploy/product/models.json` places both in
   `/opt/lampOS/memory/models/semantic` ([install.md](install.md)), and the
-  product's `lamp-memory.service` names that folder and both SHA-256s. The
-  switch stays unset there: off, nothing reads them, and a lamp that has not
-  fetched them yet starts as before. Every lamp fetches the 90 MB once and
-  keeps it, on or off.
-- **What a person said (`LAMP_MEMORY_SEMANTIC_EXCHANGES`, off).** With
+  product's `lamp-memory.service` names that folder and both SHA-256s, and
+  sets the switch on (#9920): a lamp that has not fetched them yet says so
+  and searches by words. Every lamp fetches the 90 MB once and keeps it.
+- **What a person said (`LAMP_MEMORY_SEMANTIC_EXCHANGES`, on in the product).** With
   `on` (only `on`; anything else but empty or `off` is said and meaning
   search stays off), and `LAMP_MEMORY_SEMANTIC=on` with the local backend, a
   known person's exchanges are indexed and found too, by their `heard` (the
