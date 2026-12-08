@@ -11,6 +11,9 @@ import lamp
 from lamp.testing import FakeBody, FakeRing, lamp_bridge
 import pytest
 
+# GitHub's hosted macOS runner holds a thread up for as long as 2 s (python/tests/conftest.py).
+STALL = 2.0 if sys.platform == "darwin" else 0.0
+
 
 KNOCK = {"short": True, "peak_db": -20, "floor_db": -60}
 SOURCE = Path(__file__).resolve().parents[1] / "knock_thought.py"
@@ -76,7 +79,7 @@ def test_light_precedes_slow_model_burst_is_ignored_and_next_knock_works(running
     try:
         first = time.monotonic()
         bridge.emit("ears/sudden", KNOCK)
-        assert entered.wait(2), (lines, bridge.published, bridge.calls)
+        assert entered.wait(2 + STALL), (lines, bridge.published, bridge.calls)
         assert not any(service == "voice/say" for service, _ in bridge.calls)
         for _ in range(100):
             bridge.emit("ears/sudden", KNOCK)

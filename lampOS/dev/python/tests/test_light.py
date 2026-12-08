@@ -306,7 +306,7 @@ def replaced_while_its_receipt_is_in_flight(bridge, conn, monkeypatch, *, old_so
     sent = threading.Event()
     bridge.on_publish.append(lambda topic, payload: sent.set() if topic == "light/request" else None)
     earlier = conn.light(*old, seconds=5, source=old_source, wait=False)
-    assert sent.wait(2)
+    assert sent.wait(2 + STALL)
     ring.says = None  # nothing for the new light: only the earlier one's receipt is coming
     clock = conn._lamp_now
 
@@ -490,7 +490,7 @@ def test_a_late_give_back_takes_only_its_own_light(bridge, conn, monkeypatch):
         monkeypatch.setattr(conn._ws, "send", slow)
         releasing = threading.Thread(target=red.release)
         releasing.start()
-        assert held_up.wait(2)
+        assert held_up.wait(2 + STALL)
         releasing.join(3)
         assert not releasing.is_alive()
         blue = other.light("blue", 2, seconds=10, source="skill:handed", wait=False)

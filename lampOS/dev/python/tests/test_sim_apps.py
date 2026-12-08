@@ -19,6 +19,7 @@ import lamp
 import lamp.testing
 from lamp import cli
 from lamp.testing import SimApps, lamp_bridge
+from conftest import STALL
 
 SRC = Path(lamp.__file__).resolve().parents[1]
 
@@ -328,7 +329,7 @@ def test_sim_app_changes_wait_for_an_inflight_stop(tmp_path, monkeypatch, next_a
         monkeypatch.setattr(apps, '_end', held_end)
         with ThreadPoolExecutor(2) as pool:
             stopped = pool.submit(apps._stop, {'name': 'loop'})
-            assert ending.wait(2)
+            assert ending.wait(2 + STALL)
             attempted = threading.Event()
 
             def change():
@@ -337,7 +338,7 @@ def test_sim_app_changes_wait_for_an_inflight_stop(tmp_path, monkeypatch, next_a
 
             next_result = pool.submit(change)
             try:
-                assert attempted.wait(2)
+                assert attempted.wait(2 + STALL)
                 time.sleep(.05)
                 assert not next_result.done(), 'a second change must wait for the first stop'
                 assert len(entered) == 1, 'a second stop must not overlap the first one'

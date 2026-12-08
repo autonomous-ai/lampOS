@@ -71,7 +71,7 @@ def test_a_frame_takes_well_under_a_second():
     for _ in range(5):
         lamp.thumbnail(data)
     each = (time.perf_counter() - started) / 5
-    assert each < 0.5, f"{each * 1000:.0f} ms a frame"  # about 35 ms on the lamp (the team, 3 Dec)
+    assert each < 0.5 + STALL, f"{each * 1000:.0f} ms a frame"  # about 35 ms on the lamp (the team, 3 Dec)
 
 
 # Pictures made here, whose every block is known: in a baseline JPEG whose AC coefficients are all

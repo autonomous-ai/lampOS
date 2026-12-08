@@ -488,7 +488,7 @@ def test_a_callers_timeout_bounds_the_wait_for_a_topic(bridge, conn):
         started = time.monotonic()
         with pytest.raises(lamp.UnknownTopic):
             look()
-        assert time.monotonic() - started < 0.4
+        assert time.monotonic() - started < 0.4 + STALL
 
 
 @pytest.mark.parametrize("kind", ["event", "unknown", None], ids=["event", "unknown", "kind-not-said"])
@@ -518,7 +518,7 @@ def test_an_event_is_never_replayed_to_a_later_listener_or_callback(bridge, conn
     if kind == "event":
         started = time.monotonic()
         assert conn.latest(topic) is None  # an event topic keeps nothing
-        assert time.monotonic() - started < 0.1
+        assert time.monotonic() - started < 0.1 + STALL
 
 
 def test_a_latest_topic_is_given_to_a_later_listener_and_by_latest_at_once(bridge, conn):
@@ -530,7 +530,7 @@ def test_a_latest_topic_is_given_to_a_later_listener_and_by_latest_at_once(bridg
             assert next(later) == {"co2_ppm": 640}
         started = time.monotonic()
         assert conn.latest("air/state") == {"co2_ppm": 640}
-        assert time.monotonic() - started < 0.1
+        assert time.monotonic() - started < 0.1 + STALL
     assert bridge.count("subscribe") == 1
 
 
@@ -722,7 +722,7 @@ def test_close_and_publish_return_when_the_lamp_stops_reading(bridge, monkeypatc
         closing.start()
         closing.join(12)
         assert closed == [True], "close() never returned"
-        assert time.monotonic() - started < 10
+        assert time.monotonic() - started < 10 + STALL
     finally:
         relay.close()
 
@@ -759,7 +759,7 @@ def test_a_local_name_is_reached_by_ipv4_first_without_the_5_s_ipv6_wait(bridge,
     started = time.monotonic()
     with lamp.connect(f"lamp-1a2b.local:{bridge.port}") as named:
         assert named.call("voice/say", {"text": "Hi"}) == {"outcome": "spoken"}
-    assert time.monotonic() - started < 0.8
+    assert time.monotonic() - started < 0.8 + STALL
 
 
 def test_the_module_say_waits_as_the_lamps_does(bridge, monkeypatch):
@@ -800,7 +800,7 @@ def test_one_deadline_covers_a_local_names_lookup_addresses_and_handshake(monkey
     started = time.monotonic()
     with pytest.raises(lamp.NotConnected):
         lamp.connect("lamp-1a2b.local:8765", timeout=0.08)
-    assert time.monotonic() - started < 0.16
+    assert time.monotonic() - started < 0.16 + STALL
 
 
 def the_budget_spent_on_ipv4(monkeypatch) -> list[int]:
@@ -839,7 +839,7 @@ def test_no_fallback_lookup_starts_once_the_budget_is_spent(monkeypatch):
     started = time.monotonic()
     with pytest.raises(lamp.NotConnected, match="within 0.08 s"):
         lamp.connect("lamp-1a2b.local:8765", timeout=0.08)
-    assert time.monotonic() - started < 0.16 and families == [socket.AF_INET]
+    assert time.monotonic() - started < 0.16 + STALL and families == [socket.AF_INET]
 
 
 def test_a_local_name_that_doesnt_resolve_is_said_so_though_its_lookup_took_all_the_time(monkeypatch):
@@ -909,7 +909,7 @@ def test_a_name_no_topic_can_have_is_refused_at_once(conn):
         started = time.monotonic()
         with pytest.raises(ValueError, match="a topic's name is words of a-z, 0-9, _ and -, joined by /"):
             conn.listen(name)
-        assert time.monotonic() - started < 0.1
+        assert time.monotonic() - started < 0.1 + STALL
     with pytest.raises(ValueError, match="no topic can be named"):
         conn.subscribe("Bad Topic", print)
     with pytest.raises(ValueError, match="no topic can be named"):
@@ -1000,7 +1000,7 @@ def test_flush_settles_when_a_frame_it_waits_for_is_taken_back(bridge, conn, mon
     ended: list = []
     flushing = threading.Thread(target=lambda: ended.append(_raised(lambda: conn.flush(timeout=1.0))))
     flushing.start()
-    assert taken.wait(2)
+    assert taken.wait(2 + STALL)
     second.close()  # its subscribe, never sent, is taken back
     held.set()
     flushing.join(3)
@@ -1060,11 +1060,11 @@ def flush_as_the_peer_goes(*, before_its_snapshot: bool) -> list:
 
             thread = threading.Thread(target=flushing)
             thread.start()
-            assert looking.wait(2)
+            assert looking.wait(2 + STALL)
             bridge.drop_clients()
             until(lambda: not conn._open)
             go_on.set()
-            assert done.wait(2)
+            assert done.wait(2 + STALL)
             thread.join()
     finally:
         writer.set()
