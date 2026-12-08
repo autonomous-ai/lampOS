@@ -368,7 +368,7 @@ một dị ứng ghi ngày 21/10 bị sáu lượt mới che mất). Kết quả
 thời gian.
 
 Khi đặt `LAMP_MEMORY_RANK_MATCH_FIRST=on` trong môi trường của lamp-memory
-(#9762, tắt nếu không đặt), một lần tìm hay truy xuất có từ khóa đọc tối đa 200
+(#9762, tắt nếu không đặt; unit sản phẩm có đặt, theo quyết định của Lead ngày 9/12), một lần tìm hay truy xuất có từ khóa đọc tối đa 200
 kết quả khớp của chỉ mục (`days::RANK_POOL`) và xếp chúng theo số từ nội dung
 khác nhau của câu hỏi mà mỗi mục chứa (`search::content_words`), nhiều nhất
 trước. Các mục cùng số giữ thứ tự của chỉ mục (điểm, rồi mới nhất), mỗi ngày

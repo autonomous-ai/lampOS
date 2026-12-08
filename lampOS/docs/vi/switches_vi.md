@@ -251,7 +251,8 @@ Chi tiết: [danh mục tiếng Anh](../switches.md), [second-voice.md](../secon
 
 ## Xếp theo số từ khớp (#9762, `LAMP_MEMORY_RANK_MATCH_FIRST`)
 
-Tắt trừ khi đặt đúng `on`; không có trong unit nào; lamp-memory tự đọc từ môi
+Tắt trừ khi đặt đúng `on`; unit lamp-memory của sản phẩm có đặt (quyết định của
+Lead ngày 9/12, cùng `LAMP_MEMORY_RECALL_FUSED`); lamp-memory tự đọc từ môi
 trường của nó khi khởi động (cần `--memory-days`). Khi bật, một lần tìm theo
 từ (`search`, tức gợi ý của một lượt, và `recall` có từ) đọc tối đa 200 kết
 quả của chỉ mục, rồi xếp theo số từ nội dung khác nhau của câu hỏi mà mỗi mục
@@ -311,6 +312,21 @@ như trước. Người dùng không nhận thấy gì: một câu hỏi lặp l
 với lần tìm trước, nên riêng nó tiết kiệm ít.
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
+
+## Truy xuất gộp (#9681, `LAMP_MEMORY_RECALL_FUSED`)
+
+Tắt trừ khi đặt đúng `on`; unit lamp-memory và lamp-voice của sản phẩm có đặt
+(quyết định của Lead ngày 9/12: chỉ riêng tìm theo nghĩa làm truy xuất kém đi
+khi tắt gộp). Khi bật, một lần `search` của chính người đã biết có
+`"fused":true` (điều mà truy xuất có từ của giọng nói gửi) xếp ba danh sách
+cùng nhau bằng reciprocal-rank fusion (k = 60): kết quả theo từ, kết quả tìm
+theo nghĩa (`LAMP_MEMORY_SEMANTIC`, khi bật) và các dòng có một từ viết hoa của
+câu hỏi ("Gull and Lantern"). Mỗi danh sách chỉ giữ những dòng mà tìm theo từ
+có thể trả: cùng người, ngày, loại, và không bao giờ là cuộc trò chuyện đang
+diễn ra (`not_ids`). Gợi ý của một lượt không bao giờ gửi `fused`. Tìm theo
+nghĩa tắt hay lỗi thì không thêm gì và lần tìm không bao giờ lỗi.
+
+Chi tiết: [danh mục tiếng Anh](../switches.md), [memory.md](../memory.md).
 
 ## Bộ nhớ hằng đêm
 
