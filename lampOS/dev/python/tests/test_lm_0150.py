@@ -20,6 +20,7 @@ import lamp
 from lamp import cli
 import lamp.testing
 from lamp.testing import GESTURE_SECONDS, SAY_ONE_OF, SAY_WORDS, STANDING, FakeBody, lamp_bridge
+from conftest import STALL
 
 SRC = Path(lamp.__file__).resolve().parents[1]
 
@@ -105,11 +106,11 @@ def test_lm_echo_ends_after_seconds(bridge, capsys):
     started = time.monotonic()
     code, out, _ = lm(capsys, "echo", "room/presence", "--seconds", "0.6", "--json", "--lamp", at)
     took = time.monotonic() - started
-    assert code == 0 and 0.5 <= took < 4, took
+    assert code == 0 and 0.5 <= took < 4 + STALL, took
     assert [json.loads(line) for line in out.splitlines()] == [bridge.kept["room/presence"]]  # its kept value, once
     started = time.monotonic()
     assert lm(capsys, "echo", "voice/heard", "--seconds", "0.3", "--lamp", at) == (0, "", "")  # nothing said: a clean end
-    assert time.monotonic() - started < 4
+    assert time.monotonic() - started < 4 + STALL
 
 
 def test_lm_sim_drop_makes_its_body_drop_every_gesture_and_move():

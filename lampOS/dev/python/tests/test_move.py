@@ -13,6 +13,7 @@ import pytest
 
 import lamp
 from lamp.testing import LIMITS, LIMITS_APP_REACH, LIMITS_WITH_REACH, STANDING, FakeBody
+from conftest import STALL
 
 # Each pose and the counts lamp-school's toCounts (lamp-school/src/lamp/body.ts) gives for it, worked
 # out by Node from its own expression, Math.round((deg * WAY[i]) / (360 / 4096)) with WAY
@@ -140,7 +141,7 @@ def test_a_move_the_body_says_nothing_of_times_out(bridge, conn):
     started = time.monotonic()
     with pytest.raises(lamp.Timeout, match="the body said nothing of look within 0.4 s: it may not have played"):
         conn.move(LOOK, name="look", wait=True, timeout=0.4)
-    assert time.monotonic() - started < 1.0
+    assert time.monotonic() - started < 1.0 + STALL
 
 
 def test_waiting_needs_the_bodys_word(bridge, conn, monkeypatch):
@@ -310,7 +311,7 @@ def test_waiting_to_see_the_request_written_keeps_to_the_moves_deadline(bridge, 
     started = time.monotonic()
     with pytest.raises(lamp.Timeout, match="^not sure whether look played: its request wasn't seen written within 0.08 s"):
         conn.move(LOOK, name="look", wait=True, timeout=0.08)
-    assert time.monotonic() - started < 0.2
+    assert time.monotonic() - started < 0.2 + STALL
 
 
 def test_a_move_says_who_asks_and_how_much_it_matters(bridge, conn):
@@ -474,8 +475,8 @@ def test_why_a_move_dropped_is_asked_within_the_moves_own_time(bridge, conn):
     del bridge.kept["expression/state"]  # there, keeping nothing: a read waits its whole time
     started = time.monotonic()
     with pytest.raises(lamp.ServiceError, match="^the body dropped look: "):
-        conn.move(LOOK, name="look", wait=True, timeout=0.3)
-    assert time.monotonic() - started < 0.6
+        conn.move(LOOK, name="look", wait=True, timeout=0.3 + STALL)  # the drop must beat it
+    assert time.monotonic() - started < 0.6 + 2 * STALL
 
 
 def test_a_source_is_refused_as_the_body_would_refuse_it(bridge, conn):
@@ -624,6 +625,6 @@ def test_a_gesture_is_never_sent_past_its_one_deadline(bridge, conn):
         started = time.monotonic()
         with pytest.raises(lamp.Timeout, match=re.escape("nod wasn't sent: its 0.05 s went on reading the body's gestures")):
             conn.gesture("nod", timeout=0.05, wait=wait)
-        assert time.monotonic() - started < 0.4
+        assert time.monotonic() - started < 0.4 + STALL
     assert body.asked == [] and [service for service, _ in bridge.calls] == []
     assert conn.gesture("nod", timeout=3) == {"name": "nod", "state": "over"}  # time enough: the six, and played

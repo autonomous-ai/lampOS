@@ -82,3 +82,10 @@ def test_no_catalog_text_has_half_a_code_mark():
             for table in ("fields", "request"):
                 texts += [text for field in entry.get(table) or [] for text in field.values()]
             assert not [text for text in texts if text.count("`") % 2], name
+
+
+def test_a_flattened_part_is_in_the_catalog_as_its_own_fields():
+    """`lm info` and coverage.py read these names: each must be one a message has."""
+    for name, topic in catalog()["topics"].items():
+        assert not [field["name"] for field in topic["fields"] if field["name"].startswith("(")], name
+    assert {"turn", "state", "held"} <= {field["name"] for field in catalog()["topics"]["voice/progress"]["fields"]}

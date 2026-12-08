@@ -28,6 +28,7 @@ import pytest
 import lamp
 from lamp.testing import STANDING, FakeAgent, FakeBody, FakeBridge, FakeRing, lamp_bridge
 from lamp import _version, cli
+from conftest import STALL
 
 GUIDE = Path(__file__).resolve().parents[2] / "README.md"  # the start page
 LIBRARY = Path(__file__).resolve().parents[1] / "README.md"  # the library's page, with the first program
@@ -223,7 +224,7 @@ def test_the_guides_first_program_reads_presence_nods_lights_and_says_hello(caps
     assert lines == ["{'someone': False, 'nobody_s': 4410}", "the ring shows it: True", "{'outcome': 'spoken'}"]
     assert bridge.calls == [("body/mood", {"gesture": "nod"}), ("voice/say", {"text": "Hello from my laptop!", "exact": True})]
     assert lights(bridge) == [("warm", True), ("warm", False)]  # asked, then given back at the block's end
-    assert took < 5
+    assert took < 5 + STALL
     assert bridge.violations == []
 
 
@@ -238,7 +239,7 @@ def test_the_first_program_goes_on_while_the_lamp_says_nothing_of_presence(capsy
     finally:
         bridge.close()
     assert capsys.readouterr().out.splitlines() == ["None", "the ring shows it: True", "{'outcome': 'spoken'}"]
-    assert took < 5
+    assert took < 5 + STALL
 
 
 def test_the_first_program_never_says_hello_after_a_lost_connection(capsys, monkeypatch):

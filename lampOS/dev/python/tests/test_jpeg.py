@@ -19,6 +19,7 @@ from pathlib import Path
 import pytest
 
 import lamp
+from conftest import STALL
 
 HERE = Path(__file__).resolve().parent / "jpeg"
 EXPECTED = json.loads((HERE / "expected.json").read_text())
@@ -198,7 +199,7 @@ def test_the_most_pixels_are_decoded_and_one_more_is_refused():
     data = made(4096, 4096, lambda x, y: 90, comps=((1, 1, 1),))
     started = time.perf_counter()
     assert lamp.thumbnail(data) == [[90] * 40] * 30
-    assert time.perf_counter() - started < 5
+    assert time.perf_counter() - started < 5 + STALL
     frame = data.index(b"\xff\xc0")
     taller = data[:frame + 5] + (4096 + 1).to_bytes(2, "big") + data[frame + 7:]  # a row more
     with pytest.raises(ValueError, match=re.escape("a JPEG of 4096 x 4097 pixels: more than this decodes, 16 megapixels")):

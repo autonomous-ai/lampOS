@@ -34,6 +34,12 @@ from lamp.testing import (  # noqa: F401
 from lamp.testing import lamp_bridge as _lamp_bridge
 
 
+# GitHub's hosted macOS runner holds a thread up for as long as 2 s (1.903 s seen, 7 Dec; four
+# tests failed there in a day on bounds Linux meets). Added to each upper bound on elapsed time,
+# and to each timeout something is expected to beat; 0 elsewhere, so Linux keeps the tight bounds.
+STALL = 2.0 if sys.platform == "darwin" else 0.0
+
+
 def lamp_bridge(**options: Any) -> FakeBridge:
     """lamp.testing's, quick (fast=True) unless asked otherwise: the tests' own, and the
     tutorials', which load this file by its path."""

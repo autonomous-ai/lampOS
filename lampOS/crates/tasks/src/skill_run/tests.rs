@@ -247,6 +247,37 @@ fn a_run_step_without_its_own_cgroup_is_refused_and_never_runs() {
     assert!(!run.started.load(Ordering::Acquire));
 }
 
+/// The container's switch (`LAMP_TASKS_RUN_CGROUP=off`, a virtual lamp whose
+/// `/sys/fs/cgroup` is read-only): a run step is NOT refused, runs its
+/// script as on a lamp, and no cgroup is made; the fence's own caps are
+/// still in the command it runs (so are the bound and the output cap, which
+/// do not depend on a cgroup). The product's refusal above is unchanged.
+#[test]
+fn a_run_step_runs_with_the_fences_caps_alone_when_the_container_switch_is_off() {
+    let place = Place::new();
+    let out = place.dir.path().join("ran");
+    let hand = place.hand(&format!("echo ran > {}\n", out.display()));
+    let mut runner = place.runner(FAKE_UNSHARE);
+    runner.cgroups = crate::run_cgroup::RunCgroups::Off;
+    let run = run_of(&hand, "task-9-2-1");
+    assert!(runner.run(&run, &|| {}).is_ok());
+    assert!(run.started.load(Ordering::Acquire));
+    assert_eq!(std::fs::read_to_string(&out).unwrap().trim(), "ran");
+    // No cgroup was made for it: the place's cgroup folder holds none.
+    let made = std::fs::read_dir(place.dir.path().join("cgroup"))
+        .map(|entries| entries.flatten().count())
+        .unwrap_or(0);
+    assert_eq!(made, 0, "a cgroup was made for a run with the switch off");
+    // The fence's per-process caps are still in what it runs.
+    for cap in ["ulimit -v", "ulimit -t", "prlimit --nproc"] {
+        assert!(
+            CAPS_EDIT.1.contains(cap),
+            "{cap} not in the caps: {}",
+            CAPS_EDIT.1
+        );
+    }
+}
+
 /// A script that fails, outlives its bound, or writes past its output
 /// cap is ended and told so; one whose fence was never made never ran.
 #[test]

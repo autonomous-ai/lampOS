@@ -1345,6 +1345,36 @@ class Page:
             rows.append(f"| `{f.name}` | {kind} | {unit_of(f.name, f.doc) or '—'} | {first_sentence(f.doc) or '—'} |")
         return rows
 
+    def flat_rows(self, struct: Struct) -> list[str]:
+        """`fields_table`'s rows with a flattened field's own fields in its place: the names a
+        message really has, for the catalog."""
+        if struct.tuple_of is not None or not struct.fields:
+            return []
+        rows: list[str] = []
+        for f, row in zip(struct.fields, self.fields_table(struct)[2:]):
+            inner = self.rust.find(f.rust, struct.module) if f.name.startswith("(") else None
+            if isinstance(inner, Struct):
+                rows += self.flat_rows(inner)
+            elif isinstance(inner, Enum) and inner.tagged:
+                rows += self.tagged_rows(inner)
+            else:
+                rows.append(row)
+        return rows
+
+    def tagged_rows(self, enum: Enum) -> list[str]:
+        """A flattened tagged enum's fields: its tag, then each variant's own, saying which."""
+        tags = [wire for wire, _ in enum.values]
+        rows = [f"| `{enum.tagged}` | one of {', '.join(f'`{t}`' for t in tags)} | — | — |"]
+        own: dict[str, tuple[Field, list[str]]] = {}
+        for tag in tags:
+            for f in enum.variants.get(tag, []):
+                own.setdefault(f.name, (f, []))[1].append(tag)
+        for name, (f, said) in own.items():
+            when = f"With `{enum.tagged}` {', '.join(f'`{t}`' for t in said)}."
+            rows.append(f"| `{name}` | {self.type_text(f.rust, enum.module)} (may be absent) | "
+                        f"{unit_of(name, f.doc) or '—'} | {when} |")
+        return rows
+
     def tagged_text(self, enum: Enum) -> str:
         """A tagged enum in words: its tag, and each variant's own fields."""
         parts = []
@@ -1627,7 +1657,7 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
                 table = page.fields_table(struct)
                 lines += ["", f"Fields of `{rust_name}` (`{struct.file}`):", ""] + table
                 fields = [dict(zip(("name", "type", "unit", "meaning"), (plain(cell) for cell in cells(row))))
-                          for row in table[2:]]
+                          for row in page.flat_rows(struct)]
                 for field in fields:
                     field["name"] = field["name"].strip("`")
             elif isinstance(obj, Enum) and obj.tagged:

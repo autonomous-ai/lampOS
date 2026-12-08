@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 
 import pytest
-from conftest import FakeApps
+from conftest import STALL, FakeApps
 
 import lamp
 from lamp import cli
@@ -102,24 +102,33 @@ def test_deploys_timeout_is_each_answers_from_when_the_files_have_gone_out(apps,
 
     folder = program(tmp_path / "nudge", **{"main.py": "pass\n", "words.txt": "w" * 64 * 1024})
     send = ClientConnection.send
+    budget = 0.3 + STALL
 
     def slow_upload(self, message, *args, **kwargs):
         if isinstance(message, bytes) and b'"files"' in message:
-            time.sleep(0.4)  # the files take longer to go out than the whole timeout
+            time.sleep(budget + 0.1)  # the files take longer to go out than the whole timeout
         return send(self, message, *args, **kwargs)
 
     monkeypatch.setattr(ClientConnection, "send", slow_upload)
-    # Each answers in 0.1 s, within its own 0.3 s; the deploy's as a bridge's that doesn't say it
+    # Each answers in 0.1 s, within its own timeout; the deploy's as a bridge's that doesn't say it
     # started the program, so it is asked to start too (a bridge that does says so, and isn't).
     deploy, start = apps._deploy, apps._start
     taken_over(conn, "apps/deploy", bridge.add_service(
         "apps/deploy", lambda request: (time.sleep(0.1), deploy(request), {"name": request["name"], "deployed": True})[2]))
     taken_over(conn, "apps/start", bridge.add_service("apps/start", lambda request: (time.sleep(0.1), start(request))[1]))
     started = time.monotonic()
-    assert conn.deploy(folder, timeout=0.3)["started"]["state"] == "running"
-    assert time.monotonic() - started >= 0.55
-    with pytest.raises(lamp.Timeout, match="apps/deploy did not answer within 0.05 s"):
-        conn.deploy(folder, timeout=0.05)  # an answer slower than its own timeout still fails
+    assert conn.deploy(folder, timeout=budget)["started"]["state"] == "running"
+    assert time.monotonic() - started >= budget + 0.25
+    # An answer slower than its own timeout still fails. Held until the call has given up, not for
+    # a set time: a sender woken late would find a timed answer already there.
+    given_up = threading.Event()
+    taken_over(conn, "apps/deploy", bridge.add_service(
+        "apps/deploy", lambda request: (given_up.wait(10), deploy(request))[1]))
+    try:
+        with pytest.raises(lamp.Timeout, match="apps/deploy did not answer within 0.05 s"):
+            conn.deploy(folder, timeout=0.05)
+    finally:
+        given_up.set()
 
 
 def test_deploy_a_file_runs_that_file(apps, conn, tmp_path):

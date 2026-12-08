@@ -21,6 +21,7 @@ import pytest
 import lamp
 import lamp.testing
 from lamp.testing import STANDING, FakeAgent, FakeBody, FakeRing, lamp_bridge
+from conftest import STALL
 
 SRC = Path(lamp.__file__).resolve().parents[1]  # where this lamp comes from: lm sim runs the same
 
@@ -145,7 +146,7 @@ def test_lm_sim_ends_on_ctrl_c_whichever_thread_it_comes_to():
         except subprocess.TimeoutExpired:
             fake.kill()
             _, said = fake.communicate()
-        assert fake.returncode == 0 and time.monotonic() - started < 1.0, (
+        assert fake.returncode == 0 and time.monotonic() - started < 1.0 + STALL, (
             f"exit {fake.returncode} after {time.monotonic() - started:.1f} s:\n{said[-6000:]}")
     finally:
         if fake.poll() is None:
@@ -288,7 +289,7 @@ def test_the_simulated_lamp_takes_a_lamps_time_unless_fast(monkeypatch):
         finally:
             bridge.close()
         if fast:
-            assert all(each < 0.4 for each in took), took
+            assert all(each < 0.4 + STALL for each in took), took
         else:
             stretching, laugh, move, say = took
             assert 0.65 + 0.66 <= stretching < 0.65 + 0.66 + 0.4  # stood up first, folded

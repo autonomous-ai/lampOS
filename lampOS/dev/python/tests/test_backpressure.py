@@ -11,6 +11,7 @@ import pytest
 
 import lamp
 from lamp.client import _Outbox
+from conftest import STALL
 
 
 def stall(conn: lamp.Lamp) -> threading.Event:
@@ -42,7 +43,7 @@ def test_a_call_timeout_bounds_its_wait_to_be_sent(bridge, monkeypatch):
     started = time.monotonic()
     with pytest.raises(lamp.Timeout, match="voice/say could not be sent within 0.05 s"):
         conn.call("voice/say", {"text": "Hi"}, timeout=0.05)
-    assert time.monotonic() - started < 0.3
+    assert time.monotonic() - started < 0.3 + STALL
     assert conn._calls == {}  # the call that was never sent is gone
     release.set()
     bridge.wait_for(lambda: bridge.published == [("my/topic", {"n": 0})])
@@ -57,7 +58,7 @@ def test_a_call_timeout_still_bounds_the_answer(bridge):
     started = time.monotonic()
     with pytest.raises(lamp.Timeout, match="voice/say did not answer within 0.05 s"):
         conn.call("voice/say", {"text": "Hi"}, timeout=0.05)  # sent at once; its answer can't come
-    assert time.monotonic() - started < 0.3
+    assert time.monotonic() - started < 0.3 + STALL
     assert conn._calls == {}
     release.set()
     conn.close()
@@ -122,6 +123,11 @@ def test_a_call_whose_deadline_passes_while_it_is_made_is_never_sent(bridge, mon
 def test_with_a_stalled_writer_a_listen_loop_does_not_grow_the_queue(bridge):
     conn = lamp.connect("127.0.0.1", bridge.port)
     release = stall(conn)
+    first = conn.listen("voice/heard")
+    # Wait until the writer has its subscribe: an unsubscribe takes back one still queued, and
+    # then neither is ever sent (a macOS runner started the writer that late).
+    until(lambda: conn._outbox._sending)
+    first.close()
     for _ in range(10_000):
         with conn.listen("voice/heard"):
             pass

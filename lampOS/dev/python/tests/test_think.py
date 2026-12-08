@@ -9,6 +9,7 @@ import pytest
 
 import lamp
 from lamp.testing import ANSWER, EVENTS, STORE, FakeAgent
+from conftest import STALL
 
 
 def test_think_fast_returns_the_text(bridge, conn):
@@ -79,12 +80,12 @@ def test_think_slow_says_each_end_that_is_not_an_answer(bridge, conn, end, error
 
 
 def test_think_slow_keeps_the_callers_deadline_while_the_agent_works(bridge, conn):
-    FakeAgent(bridge, delay=1.0)
+    FakeAgent(bridge, delay=1.0 + 2 * STALL)
     _until(lambda: "think/slow" in conn.services())
     started = time.monotonic()
     with pytest.raises(lamp.Timeout, match="did not finish task 42 within 0.3 s; it goes on on the lamp"):
         conn.think_slow("Check tomorrow's weather", timeout=0.3)
-    assert time.monotonic() - started < 0.6
+    assert time.monotonic() - started < 0.6 + STALL
     bridge.wait_for(lambda: bridge.subscribed() == [])
 
 
@@ -113,11 +114,11 @@ def test_think_slow_keeps_its_deadline_while_its_events_channel_is_looked_for(br
     bridge.add_service("think/slow", lambda request: {"task_id": "42", "store": STORE})
     _until(lambda: "think/slow" in conn.services())
     if late is not None:
-        threading.Timer(late, lambda: bridge.add_topic(EVENTS, "json", kind="event")).start()
+        threading.Timer(late + STALL, lambda: bridge.add_topic(EVENTS, "json", kind="event")).start()
     started = time.monotonic()
     with pytest.raises(lamp.Timeout, match=f"{EVENTS} wasn't there within 0.05 s; nothing was handed over"):
         conn.think_slow("Check tomorrow's weather", timeout=0.05)
-    assert time.monotonic() - started < 0.25
+    assert time.monotonic() - started < 0.25 + STALL
     assert bridge.calls == []
 
 
