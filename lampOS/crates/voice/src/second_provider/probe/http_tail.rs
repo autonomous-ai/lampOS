@@ -103,9 +103,17 @@ pub async fn run(path: &Path, first: usize) -> io::Result<()> {
         config.hosted.deepseek_model,
         relay.told()
     );
+    let paired = std::env::var("LAMP_HTTP_TAIL_PROBE_PAIRED").as_deref() == Ok("on");
     let mut previous_socket = None;
     for (warm, index) in std::iter::once((true, 50)).chain((first..first + 25).map(|i| (false, i)))
     {
+        if paired {
+            let mut next = String::new();
+            io::stdin().read_line(&mut next)?;
+            if next.trim_end().parse::<usize>() != Ok(index) {
+                return Err(io::Error::other("missing or out-of-order paired probe index"));
+            }
+        }
         let messages = fixture.messages(index);
         let (before, _) = chat.probe_connection();
         let start = Instant::now();
@@ -150,6 +158,9 @@ pub async fn run(path: &Path, first: usize) -> io::Result<()> {
             "http_tail_row enabled={enabled} warm={warm} index={index} head_ms={head} socket={transport} opens={opens} open_ms={open_ms:?} event_ms={first_event:?} content_ms={content:?} end_ms={} prompt_tokens={tokens:?} cached_tokens={cached:?} text={text} tool={called}",
             start.elapsed().as_millis()
         );
+        if paired {
+            io::Write::flush(&mut io::stdout())?;
+        }
         if !text || called || tokens.is_none() || cached.is_none() {
             return Err(io::Error::other(
                 "probe answer did not match the direct text/usage contract",

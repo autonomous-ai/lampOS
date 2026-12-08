@@ -1,5 +1,8 @@
 """Summarize the sealed #9658 off/on/off/on run, failing on incomplete pairs."""
 from collections import Counter
+from contextlib import ExitStack
+import os
+import subprocess
 from math import ceil
 from pathlib import Path
 import re
@@ -59,6 +62,42 @@ def read_block(path, enabled, start):
     return measured, tails
 
 
+def run_pairs(binary, config, folder):
+    # The two child processes own separate connection pools. stderr goes
+    # directly to each arm's file while stdout acknowledges each finished row.
+    for offset, half in ((0, "first"), (25, "second")):
+        with ExitStack() as stack:
+            clients = []
+            for arm, setting in enumerate(("off", "on")):
+                number = 1 + 2 * (offset // 25) + arm
+                log = stack.enter_context((folder / f"{number}.log").open("a", buffering=1))
+                env = dict(os.environ, LAMP_RELAY_ROUTES="off", LAMP_HTTP_TAIL_PROBE_PAIRED="on",
+                           LAMP_SECOND_CHAT_HTTP_TAIL=setting)
+                child = stack.enter_context(subprocess.Popen(
+                    [binary, "probe-cascade", "--http-tail", config, half], env=env,
+                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, text=True))
+                stack.callback(child.kill)
+                clients.append((child, log))
+            for index in [50, *range(offset, offset + 25)]:
+                for arm, (child, log) in enumerate(clients):
+                    print(index, file=child.stdin, flush=True)
+                    for line in child.stdout:
+                        log.write(line)
+                        if line.startswith("http_tail_row "):
+                            fields = dict(token.split("=", 1) for token in line.split()[1:])
+                            if int(fields["index"]) != index or fields["enabled"] != str(bool(arm)).lower():
+                                raise ValueError("probe acknowledged the wrong arm or index")
+                            break
+                    else:
+                        raise ValueError(f"probe ended before confirming index {index}")
+            for child, log in clients:
+                child.stdin.close()
+                for line in child.stdout:
+                    log.write(line)
+                if child.wait() != 0:
+                    raise ValueError("probe failed after its last reported row")
+
+
 def report(folder):
     arms = [{}, {}]
     for block, (enabled, start) in enumerate(ORDER, 1):
@@ -83,4 +122,7 @@ def report(folder):
 
 
 if __name__ == "__main__":
-    report(Path(sys.argv[1]))
+    if len(sys.argv) == 5 and sys.argv[1] == "--run":
+        run_pairs(sys.argv[2], sys.argv[3], Path(sys.argv[4]))
+    else:
+        report(Path(sys.argv[1]))

@@ -15,19 +15,9 @@ sha256sum -c SHA256SUMS
 ./lamp-voice probe-cascade --http-tail --check
 mkdir "$out"
 systemctl show lamp-voice.service -p ActiveState -p MainPID -p InvocationID -p NRestarts > "$out/service.before"
-run_block() {
-    number=$1
-    enabled=$2
-    half=$3
-    echo "block=$number tail=$enabled half=$half"
-    LAMP_RELAY_ROUTES=off LAMP_SECOND_CHAT_HTTP_TAIL="$enabled" \
-        timeout 5m ./lamp-voice probe-cascade --http-tail "$config" "$half" \
-        > "$out/$number.log" 2>&1
-}
-run_block 1 off first
-run_block 2 on first
-run_block 3 off second
-run_block 4 on second
+# Each half starts independent off/on clients. The driver lets one request
+# finish before sending the same index to its peer.
+timeout 12m python3 -I "$kit/http-tail-report.py" --run "$kit/lamp-voice" "$config" "$out"
 systemctl show lamp-voice.service -p ActiveState -p MainPID -p InvocationID -p NRestarts > "$out/service.after"
 python3 -I "$kit/http-tail-report.py" "$out" > "$out/report.txt"
 cat "$out/report.txt"
