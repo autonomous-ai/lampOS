@@ -1,0 +1,72 @@
+{
+  "schema": "reply-development-50/1",
+  "authority": "https://github.com/autonomous-ai/lampOS/issues/9695#issuecomment-7520857673",
+  "effective_date": "2026-12-08",
+  "request_count": 50,
+  "counts_by_kind": {
+    "facts": 10,
+    "context": 10,
+    "uncertainty": 10,
+    "tools": 10,
+    "social": 10
+  },
+  "source_files_sha256": {
+    "data/public-development.json": "3594486bb2505e0bd81b10f1e9eb788ebd06b29bef65f5b9e8861916cf8c073a",
+    "data/lamp-only-prompts.json": "6961ce1c16f4a4bb9cf7cefb0589fe753a35457f456e3ff7e73eeab5198fdac3",
+    "data/host-classification.json": "8ecbd0d208b1eb40f395abce61accdf841163624e0ca924b8557e24da2edf4a8",
+    "data/corpus.json": "806158624eddc484b2cc84aca18887447807012713b7277e522c84c8cd6ab332",
+    "data/requests-v1.json": "5107431ac1d9cee6247ea54f337d87a401e10fca3960ab7ecdd7871cf80277ec",
+    "data/frozen-v1.json": "b5ef2a2b94d098755e09e5cb069038177f2055c54e7401eeddd212a054268d08",
+    "RUBRIC.md": "42b3f04e872cd641cffac5645f2ed328f36a6f37b57a9083a9c170cb57333df8"
+  },
+  "paths_relative_to": "lampOS/tools/reply-eval",
+  "development_file_sha256": "ba53afc2e37067e41836c0002e0272d97c4c85c4447c8b66427cdb5dcf7ac003",
+  "canonical_requests_sha256": "962d0014e603b380f4b8732cfa77b660e9ea35e40c394a2e3be75cae0f8d1955",
+  "canonical_encoding": "Recursively sort object keys, preserve array order, compact JSON encoded as UTF-8; file digest is separate.",
+  "selection": {
+    "seed": "9695-development-50-v1-2026-12-08",
+    "category_order": [
+      "tools",
+      "social"
+    ],
+    "slot_order": [
+      1,
+      2
+    ],
+    "per_category_slot": 5,
+    "pool_per_category_slot": 20,
+    "rank": "Ascending lowercase SHA256 of UTF-8(seed:category:slot:id), then ID as a collision tie-break; take the first five. No result-dependent filter or replacement.",
+    "preserve_original_public_rows": 30
+  },
+  "newly_development_exposed_ids": [
+    "tests-tools-002",
+    "tests-tools-008",
+    "tests-tools-012",
+    "tests-tools-007",
+    "tests-tools-011",
+    "tests-tools-027",
+    "tests-tools-037",
+    "tests-tools-039",
+    "tests-tools-026",
+    "tests-tools-024",
+    "tests-social-013",
+    "tests-social-001",
+    "tests-social-014",
+    "tests-social-006",
+    "tests-social-004",
+    "tests-social-022",
+    "tests-social-040",
+    "tests-social-021",
+    "tests-social-034",
+    "tests-social-035"
+  ],
+  "historical_master": {
+    "count": 200,
+    "bytes_unchanged": true,
+    "historical_results_unchanged": true,
+    "remaining_rows_not_selected_by_this_extension": 180,
+    "remaining_count_is_not_a_new_certified_heldout_denominator": true,
+    "future_all_200_heldout_claim_allowed": false
+  },
+  "scope": "Request and exposure provenance only. No model, quality, physical, audible or human-preference result."
+}

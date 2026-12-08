@@ -1,5 +1,16 @@
 # Host, typed, 18217 · supplementary baseline
 
+> Historical protocol notice, 8 December 2026: the blanket absolute-path
+> relocation claim below was incomplete. Enabled service and made-skill routes
+> retained hardcoded host paths. This is a source/configuration finding, not
+> evidence that private state was reached. The new
+> [50-request development protocol](../../docs/evaluation/development-50-20261208.md)
+> uses explicitly audited, identical-arm off switches and private state paths,
+> with separate limits for the worker's owned IPC namespace and read-only OS
+> metadata. It does not retrospectively change earlier captures or scores.
+> Its 20 selected master rows are now development-exposed; the original master
+> remains 200, but later fixes cannot claim that all 200 remain held out.
+
 This is a separate diagnostic slice, not the two physical lamps or human goal.
 The 200-request master denominator stays intact. No held-out wording, criteria,
 slot or comparator setting changes. Tests classified the authored items before
