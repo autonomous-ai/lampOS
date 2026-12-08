@@ -90,8 +90,8 @@ ways (`faces::Settings`):
   the Store as `pose`'s does ("When the model is fetched", below). With the
   switch unset, `off` or anything else (said once), nothing of it runs: no
   second socket, no fetch, no file. The switch is the same line in both
-  units, `lamp-npu.service` and `lamp-eyes.service`; off in both since #8964
-  ("The product unit", below).
+  units, `lamp-npu.service` and `lamp-eyes.service`: `on,mesh,print` in both
+  since #9746 ("The product unit", below).
 - **Development: the models by path.** `--faces-model PATH` (and
   `--faces-mesh-model PATH` for `mesh`) names files copied by hand, for
   example to `/opt/lampOS/npu/models/`; then the flags alone decide, as
@@ -550,16 +550,18 @@ drop-in that clears it), `serve` idles and touches nothing: no socket, no
 file, no NPU, no network.
 
 Since #8964's delivery it also gives `--faces-socket /run/lampos-npu/faces.sock`
-and no model by path: with `LAMP_EYES_NPU` unset, as it is in both units,
-that does nothing (no second socket, no fetch, no file;
-`the_product_units_serve_nothing_of_faces_until_the_switch_is_on_in_both` in
-`crates/npu/tests/faces.rs`). Turning it on is the same line in
-`lamp-npu.service` and `lamp-eyes.service`,
-`Environment=LAMP_EYES_NPU=on,mesh` (or `shadow,mesh`, with `,print` for the
-print): lamp-npu then fetches the pinned models from the Store's `faces/` and
-`mesh/` folders (and `print/` with `,print`) and serves the socket, and the eyes ask it. On in lamp-eyes alone, the eyes find no
-socket and use the CPU, counted; on in lamp-npu alone, the models are
-fetched and the socket served, and nobody asks.
+and no model by path, and since #9746 both units set
+`Environment=LAMP_EYES_NPU=on,mesh,print`, the same line
+(`the_product_units_turn_the_faces_on_in_both_with_every_model_from_the_store`
+in `crates/npu/tests/faces.rs`): lamp-npu fetches the pinned models from the
+Store's `faces/`, `mesh/` and `print/` folders and serves the socket, and the
+eyes ask it. A drop-in with `LAMP_EYES_NPU=off` (or the line cleared) in both
+units turns it off: no second socket, no fetch, no file. Off in lamp-eyes
+alone, nobody asks the socket; off in lamp-npu alone, the eyes find no socket
+and use the CPU, counted. On a lamp that has never fetched them, or with the
+Store unreachable, the eyes see with the CPU until each model is fetched
+(lamp-6baf, 8 Dec: all three within 11 s; with the Store unreachable, the
+CPU throughout and each fetch tried again every 30 s, 0 restarts).
 
 ## Measured
 
