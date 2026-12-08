@@ -109,12 +109,45 @@ class AttributionTests(unittest.TestCase):
         out = self.score(ev + request(1, 102, 104), [play(0, 100, 105)])
         self.assertTrue(out["lines"][0]["direct"])
 
+    # Stable journal shapes (#9784): no start line on the second route, and
+    # verdicts from the provider route. Real format, ids and ms only.
+    STABLE = [
+        "1796699178.002883 lamp-b028 lamp-voice[2323162]: lamp-voice second: request 24 heard 4 words, the last 412 ms after the line ended",
+        "1796699178.302883 lamp-b028 lamp-voice[2323162]: lamp-voice second: request 24: its answer is played: lamp-name heard",
+        "1796699190.000000 lamp-b028 lamp-voice[2323162]: lamp-voice second: request 25 heard 3 words, the last 300 ms after the line ended",
+        "1796699190.200000 lamp-b028 lamp-voice[2323162]: lamp-voice second: request 25: its answer is held back: hold",
+    ]
+
+    def test_heard_line_starts_a_request_with_no_start_line(self):
+        events = score.parse(self.STABLE)
+        out = self.score(events, [play(0, 1796699175.0, 1796699177.5), play(1, 1796699187.0, 1796699189.6)])
+        self.assertEqual([r["outcome"] for r in out["lines"]], ["answered", "held"])
+        self.assertEqual({o["reason"] for o in out["ownership"]}, {"request_heard"})
+
+    def test_heard_start_is_the_end_of_its_line(self):
+        events = score.parse(self.STABLE[:2])
+        reqs = evaluation.with_heard_starts(score.requests(events))
+        self.assertAlmostEqual(next(iter(reqs.values()))["began"], 1796699178.002883 - 0.412, places=6)
+
+    def test_heard_start_beside_a_start_line_in_one_play_is_unknown(self):
+        ev = [event(101.5, "request 1 heard 5 words, the last 500 ms after the line ended"),
+              event(101.6, "request 1: its answer is held back: hold")]
+        out = self.score(ev + request(2, 102, 103), [play(0, 100, 105)])
+        self.assertEqual(out["lines"][0]["outcome"], "unknown")
+        owner = {o["request_id"]: o["reason"] for o in out["ownership"]}
+        self.assertEqual(owner[1], "heard_start_beside_another_start")
+
     def test_provider_route_verdicts_are_parsed(self):
         events = score.parse([
             "1796699178.0 lamp-b028 lamp-voice[7]: lamp-voice: request 9: a line with no call yet: not said on voice/state (LAMP_SIMPLE_CALL, #8875)",
             "1796699178.5 lamp-b028 lamp-voice[7]: lamp-voice provider: request 9: its answer is played: its name was heard close to the lamp"])
         out = self.score(events, [play(0, 1796699176.0, 1796699177.9)])
         self.assertEqual(out["lines"][0]["outcome"], "answered")
+
+    def test_repeat_trial_requests_keep_no_start(self):
+        # The heard fallback is for scene scoring only; requests() is unchanged.
+        reqs = score.requests(score.parse(self.STABLE))
+        self.assertTrue(all(q["began"] is None for q in reqs.values()))
 
     def test_late_surviving_event_cannot_order_a_request_with_missing_start(self):
         ev = [event(104, "request 1 heard 5 words, the last 3000 ms after the line ended"),

@@ -14,6 +14,8 @@ What is known to be wrong or unfinished (see #9784):
 - (fixed on seventh/experience-eval, #9784) `bad_moments.py` counted one unit for each full second an answer was
   later than 1.5 s. Now a late answer is one whose first sound comes more than 5.0 s after the question ends, and it
   counts once; the seconds past 1.5 s are reported as `late_seconds_past_1_5`, outside the score;
+- (fixed on seventh/experience-eval, #9784) `evaluation.py` read no `lamp-voice provider:` verdicts, and a request
+  with none of the four conditional start lines was unknown; now the heard line starts it (see README.md);
 - answer capture through the host's microphone needs a host whose microphone an agent may open.
 
 `hillclimb.md` is the method; `README.md` is how a night is run.

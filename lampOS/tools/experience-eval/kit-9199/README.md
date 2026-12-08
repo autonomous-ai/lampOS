@@ -27,10 +27,16 @@ Only validated lamp-voice event grammars create request records; chat byte sizes
 are not request IDs. Process IDs separate request epochs. Each request is owned
 by at most one utterance, using its validated start diagnostic in the half-open
 window from that utterance's start to the earlier of the next start or five
-seconds after its end. There is no negative start allowance. Missing starts,
-overlapping plays, a boundary within 1 ms (saved-offset rounding), and old gaps
-that contain unrecorded C seeds remain unknown. This allowance does not establish
-acoustic timing accuracy or bound clock drift.
+seconds after its end. There is no negative start allowance. Start lines are
+conditional on stable, so a request with none starts at the end of its line, from
+its `request N heard K words, the last M ms after the line ended` line
+(`request_heard`); such a request sharing a play with a start-line request is
+unknown, since a line end cannot be ordered against a request start. Verdicts
+from the provider route (`lamp-voice provider:`) count as the second route's do.
+Requests with neither a start nor a heard line, overlapping plays, a boundary
+within 1 ms (saved-offset rounding), and old gaps that contain unrecorded C
+seeds remain unknown. This allowance does not establish acoustic timing accuracy
+or bound clock drift.
 
 The first attributable request's first verdict determines a direct answer or
 hold. A subsequent answer after a hold is a separate later recovery. An earlier

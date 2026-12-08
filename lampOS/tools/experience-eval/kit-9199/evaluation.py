@@ -157,6 +157,21 @@ def _plays(plays, offset):
     return sorted(slots, key=lambda x: (x["a"], x["index"]))
 
 
+def with_heard_starts(reqs):
+    """Scene scoring only: a request with no start line starts at its heard line.
+
+    Every start line is conditional on stable (a switch or memory scope), but
+    `request N heard K words` is printed on every second-route request. Its
+    start is the end of the heard line (heard time minus the ms it reports),
+    so the usual boundary/overlap/tail checks still decide ownership.
+    """
+    for q in reqs.values():
+        if q["began"] is None and q["heard_at"] is not None:
+            q["began"] = q["input_end"] if q["input_end"] is not None else q["heard_at"]
+            q["start_from"] = "heard"
+    return reqs
+
+
 def ownership(reqs, slots, uncertainty=DEFAULT_UNCERTAINTY):
     """Each request has one owner or an explicit unknown/unowned result."""
     if not math.isfinite(uncertainty) or uncertainty < 0:
@@ -201,8 +216,18 @@ def ownership(reqs, slots, uncertainty=DEFAULT_UNCERTAINTY):
             elif abs(t - (p["b"] + TAIL_SECONDS)) <= uncertainty:
                 record.update(status="unknown", reason="tail_boundary", possible=[p["index"]])
             elif t < p["b"] + TAIL_SECONDS:
-                record.update(owner=p["index"], status="owned", reason="request_start")
+                record.update(owner=p["index"], status="owned",
+                              reason="request_heard" if q.get("start_from") == "heard" else "request_start")
         result[key] = record
+    # A heard line's start is when its line ended, not when its request began,
+    # so it cannot be ordered against a start line in the same play.
+    for key, record in result.items():
+        if record["status"] == "owned" and reqs[key].get("start_from") == "heard" and any(
+                other != key and reqs[other].get("start_from") != "heard"
+                and (o["owner"] == record["owner"] or record["owner"] in o["possible"])
+                for other, o in result.items()):
+            record.update(owner=None, status="unknown", reason="heard_start_beside_another_start",
+                          possible=[record["owner"]])
     return result
 
 
@@ -224,7 +249,7 @@ def _verdict(qs, ambiguous=False):
 
 def score_played_core(events, plays, offset, uncertainty=DEFAULT_UNCERTAINTY):
     slots = _plays(plays, offset)
-    reqs = requests(events)
+    reqs = with_heard_starts(requests(events))
     epochs = {pid: i for i, pid in enumerate(dict.fromkeys(key[0] for key in reqs))}
     owners = ownership(reqs, slots, uncertainty)
     intervals = speech_intervals(events, reqs)
@@ -236,7 +261,8 @@ def score_played_core(events, plays, offset, uncertainty=DEFAULT_UNCERTAINTY):
         # A surviving heard/verdict event is not a lower bound on input start.
         # A missing start may precede the earliest fully observed request.
         ambiguous = any(index in v["possible"] and
-                        (reqs[k]["began"] is None or reqs[k]["began"] <= first_time)
+                        (reqs[k]["began"] is None or reqs[k].get("start_from") == "heard"
+                         or reqs[k]["began"] <= first_time)
                         for k, v in owners.items() if v["status"] == "unknown")
         outcome, first = _verdict(mine, ambiguous)
         legacy_b = slot["role"] == "legacy_b"
