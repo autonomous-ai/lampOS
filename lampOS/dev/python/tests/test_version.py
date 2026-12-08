@@ -85,3 +85,18 @@ def test_the_install_line_is_a_releases_wheel_on_github():
         "pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.40/"
         "lampos_kit-0.1.40-py3-none-any.whl"
     )
+
+
+def test_every_install_line_and_the_start_script_name_one_kit():
+    # A release moves all of them at once, or the start script installs another kit than the pages name.
+    dev = HERE.parent
+    wheel = r"lampos-kit-(0\.1\.\d+)/"
+    found = {
+        "README.md": re.findall(wheel, (dev.parent.parent / "README.md").read_text()),
+        "dev/README.md": re.findall(wheel, (dev / "README.md").read_text()),
+        "dev/AGENTS.md": re.findall(wheel + r"|`lampos-kit` (0\.1\.\d+) on", (dev / "AGENTS.md").read_text()),
+        "dev/start.sh": re.findall(r"^ +version=(0\.1\.\d+)$", (dev / "start.sh").read_text(), re.M),
+    }
+    assert all(found.values()), found
+    versions = {v for hits in found.values() for hit in hits for v in ([hit] if isinstance(hit, str) else hit) if v}
+    assert len(versions) == 1, found
