@@ -1,0 +1,13 @@
+{
+  "segment": "s0", "boot": "a", "session": "s", "play": 1,
+  "events": [
+    {"kind":"local_endpoint","turn":8,"at_us":3104997},
+    {"kind":"route_line_end","turn":8,"at_us":3116997},
+    {"kind":"chat_sent","turn":8,"round":1,"at_us":3365997},
+    {"kind":"first_answer_text","turn":8,"round":1,"at_us":3635997},
+    {"kind":"answer_first_audio","turn":8,"at_us":3830997},
+    {"kind":"speaker_first_write","turn":8,"at_us":3849997},
+    {"kind":"answer_stages","turn":8,"at_us":4200000,"decided_at_us":3104997,
+     "words_ms":240,"chat_first_ms":490,"first_answer_audio_ms":713}
+  ]
+}

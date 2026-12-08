@@ -1,6 +1,8 @@
 # lamp-dbda s0 reply timeline
 
-**Target:** first audible answer within 1,500 ms at p50 by 17 December, with reply quality first. P90 is reported. This table is reserved for the as-shipped s0 replies on lamp-dbda. As of 22:03 GMT+7 on 8 December, the scheduled play has yet to start. The trace export is due at 00:05 on 9 December and the room marks come from the retained mic1 recording. No s0 values are available yet. [Owner’s direction](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7520855611)
+**Target.** On lamp-dbda, the median time from the person's last sound to the first audible answer should be at most 1,500 ms by **Friday 11 December at 18:00 GMT+7**, with reply quality first. Report p90 alongside it. The per-reply s0 timeline is due Wednesday at 12:00. If the measurements put Friday's target out of reach, report an achievable p50 by Wednesday at 18:00. Build the largest supported cut and measure it on the host replay by Thursday at 18:00. [Owner’s revised schedule](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7521455867) · [Friday lamp slot request](https://github.com/autonomous-ai/lampOS/issues/8309#issuecomment-7521522502)
+
+The trace export is due at 00:05 Wednesday. The holder runs the room-mark exporter on the retained mic1 recording at 04:00. The table below is awaiting both inputs.
 
 | Play / request | Person's last sound | Turn end | Final STT words | Chat sent | First model words | First answer packet | First answer speaker write | First answer sound in room | Quality |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---|
@@ -17,3 +19,28 @@ Each row will use milliseconds from the person's last sound on mic1. The operato
 For a positive acoustic interval, progress through the marks in the table's order. Charge each stage only for the time after the latest preceding mark, stopping at the first answer heard. Work already finished during an earlier stage contributes zero additional time. Across missing internal marks, report the measured combined interval as unresolved. Report each stage’s p50 and p90 duration and share of its own reply, with its contributing count. Marginal stage percentiles can come from different replies. Negative acoustic gaps stay visible as overlaps and have no percentage breakdown.
 
 The largest stage and the saving attributed to its proposed cut will be reported against the measured s0 coverage. The 700 ms prepared-chat result and the 250 ms STT fixture are prior host results. [Prepared-chat replay](https://github.com/autonomous-ai/lampOS/pull/9216) · [Paired STT replay](https://github.com/autonomous-ai/lampOS/pull/9897)
+
+## Reproduce the join
+
+Run from the `lampOS/` directory with Node 20 or later. The first command reads the session trace as soon as it arrives. The second adds the room marks and the bus offsets bundled by the holder. Append a numeric exchange export as a third input if available. Add `--json` before the paths to retain unrounded values.
+
+```sh
+node tools/experience-eval/join-timeline.mjs - s0-trace.jsonl
+node tools/experience-eval/join-timeline.mjs s0-room-marks.json s0-trace.jsonl > s0-timeline.md
+```
+
+- Room input is the pinned exporter's s0 ledger. It includes every answered verdict, exclusion reasons and any attributed `voice/exchange` offsets. Qualified totals require a complete question and a verified direct opening.
+- Trace input accepts flat JSONL, a JSON array, or events inside session or play envelopes. Supply `boot`, `play`, `session` (or `session_id`), and `request` (or `turn`) on the records or inherited play/session context. An event without a play needs a unique matching boot, session and request. Conflicting or ambiguous records are reported. Only timing fields and coded outcomes enter the tables.
+- Stock marks include `local_endpoint.at_us`, `answer_stages.decided_at_us`, `answer_first_audio.at_us` and `speaker_first_write.at_us`. An ordinary speaker write needs evidence that there was no cue and that the answer packet had already arrived. `answer_stages.at_us` timestamps the summary's emission. Relative `words_ms` needs the provider's own line-end mark. `chat_first_ms` can describe a tool or empty event.
+- Where source evidence identifies an additional mark, use its monotonic `at_us` with `route_line_end`, `final_stt_words`, `chat_sent`, `first_answer_text` or `answer_speaker_write`. Chat marks must belong to the answer-producing round. Missing marks leave a combined interval. Use the shared boundaries across qualified replies to compare intervals with equal coverage. A combined interval bounds several stages and on its own cannot establish the saving from a particular cut.
+- All p50/p90 values use nearest rank. Every duration and share has its own count. Acoustic totals include signed overlaps. Stage shares use positive, consistently ordered acoustic intervals.
+
+### Fixture check
+
+```sh
+node --test tools/experience-eval/join-timeline.test.mjs
+fixture=tools/experience-eval/fixtures/s0-timeline
+node tools/experience-eval/join-timeline.mjs "$fixture/room.json" "$fixture/trace.json"
+```
+
+The synthetic room recording yields a 1,135 ms gap in the pinned scorer. Paired with the constructed trace, exclusive intervals are 340, 252, 9, 270, 195, 19 and 50 ms. Their sum matches the room gap. This fixture supplies no lamp-dbda performance estimate. [Joiner](../../../tools/experience-eval/join-timeline.mjs) · [Tests](../../../tools/experience-eval/join-timeline.test.mjs) · [Fixture inputs](../../../tools/experience-eval/fixtures/s0-timeline)
