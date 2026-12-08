@@ -854,6 +854,7 @@ if rm "$1" 2>/dev/null; then exit 14; fi
                 "owner":{"boot":SECRET},"person":SECRET,"path":SECRET}),
             json!({"kind":"answer_stages","turn":7,"at_us":200,"decided_at_us":100,
                 "words_ms":13,"cue_ms":null,"chat_first_ms":29,"first_answer_audio_ms":47,
+                "provider_clocks":{"http_posts":1,"post_poll_us":117,"success_headers_us":126,"first_text_delta_us":128},
                 "words":SECRET,"nested":{"identity":SECRET},"unexpected":[SECRET]}),
             json!({"kind":"answer_first_audio","turn":7,"at_us":300,"after_decision_ms":51,"text":SECRET}),
             json!({"kind":"turn_finished","turn":7,"at_us":400,"outcome":"audio_written_unscored",
@@ -918,6 +919,11 @@ if rm "$1" 2>/dev/null; then exit 14; fi
                 for (key, value) in object {
                     if numeric.contains(&key.as_str()) {
                         assert!(value.is_u64());
+                    } else if key == "provider_clocks" {
+                        assert_eq!(
+                            value,
+                            &json!({"http_posts":1,"post_poll_us":117,"success_headers_us":126,"first_text_delta_us":128})
+                        );
                     } else {
                         assert!(
                             ["kind", "shared_metadata", "admission_basis", "outcome"]
@@ -937,6 +943,7 @@ if rm "$1" 2>/dev/null; then exit 14; fi
             .iter()
             .find(|row| row["kind"] == "answer_stages")
             .expect("retained stage row");
+        assert_eq!(stages["provider_clocks"]["http_posts"], 1);
         assert_eq!(
             (
                 stages["words_ms"].as_u64(),
