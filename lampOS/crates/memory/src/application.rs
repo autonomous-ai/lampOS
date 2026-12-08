@@ -325,6 +325,11 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
             store.enable_recall_fused();
             log("recall fused=on");
         }
+        // 3 of 10 places for meaning hits in a fused search, off unless exactly `on`.
+        if std::env::var(lamp_memory::days::FUSED_INTERLEAVE_SWITCH).as_deref() == Ok("on") {
+            store.enable_fused_interleave();
+            log("fused_interleave=on");
+        }
         if let Some(health) = health {
             health.set_aside(store.set_aside());
             let counts = store
