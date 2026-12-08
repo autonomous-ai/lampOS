@@ -75,7 +75,11 @@ for path,flags in (('/src/write-refused',os.O_CREAT|os.O_EXCL|os.O_WRONLY),
     try:
         fd=os.open(path,flags,0o600)
     except OSError as error:
-        assert error.errno==errno.EROFS,(path,error)
+        # DAC may deny root-owned files before the read-only mount check.
+        # Their mountinfo must independently be ro; owned source probes
+        # still require EROFS rather than accepting a permissions accident.
+        allowed={errno.EROFS,errno.EACCES} if path in ('/usr/bin/python3','/etc/passwd') else {errno.EROFS}
+        assert error.errno in allowed,(path,error)
     else:
         os.close(fd)
         raise AssertionError('write open accepted: '+path)

@@ -359,3 +359,8 @@ the Mac by this repair candidate.
 The preflight expects bubblewrap to add `PWD=/tmp` for its fixed `--chdir /tmp`.
 All other payload environment entries must exactly match the cleared, declared
 suite environment; unexpected host values still fail qualification.
+
+Native write probes require `EROFS` for the fixture-owned source and root-path
+creation. Root-owned interpreter/passwd files may instead return `EACCES`
+before the mount check; their independent mountinfo check must still show
+`ro`. Neither accepted outcome permits a write.
