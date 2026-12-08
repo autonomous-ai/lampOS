@@ -161,11 +161,23 @@ It runs on the lamp, no laptop needed.
 
 [How a lamp program fits together](lampOS/dev/concepts.md): body, senses, brains, topics and services.
 
+## Cloning this repository
+
+Take only the developer folders (about 40 MB, no Git LFS needed):
+
+```sh
+git clone --depth 1 --filter=blob:none --sparse -b lamp-voice https://github.com/autonomous-ai/lampOS
+cd lampOS && git sparse-checkout set lampOS/dev lampOS/sdk
+```
+
+A full clone fails to check out where git's settings require Git LFS and `git-lfs` is not installed:
+`git status` then shows every file as deleted. Install `git-lfs`, or clone as above.
+
 ## Reference
 
 - [The Python library](lampOS/dev/python/README.md): every call.
 - [The `lm` command](lampOS/dev/cli.md): every command.
-- [Which version has what](lampOS/dev/CHANGELOG.md): the kit's changelog.
+- [Versions](lampOS/dev/CHANGELOG.md): which kit, which lamp, and which version has what.
 - [For coding agents](lampOS/dev/AGENTS.md): one page for an AI coding agent.
 - [Topics and services](lampOS/dev/reference/): every one, with its fields and an example.
 - [Any language](lampOS/dev/reference/wire.md): the bridge's wire, with a whole program in Node.
