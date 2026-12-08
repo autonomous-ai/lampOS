@@ -79,6 +79,9 @@ RELAY=$!
 # A developer kit client that subscribes to camera/jpeg gets the SIMULATED head camera, as on a lamp: the bridge writes this file while subscribed and lamp-sim
 # opens the head for it. In this container's own private folder; only with the on-demand camera and the kit on.
 if [ "${LAMP_KIT:-on}" = on ] && [ ${#camera[@]} -gt 0 ]; then export LAMP_SIM_CAMERA_WANTED="$PRIV/camera-wanted" LAMP_BRIDGE_CAMERA_WANTED="$PRIV/camera-wanted"; fi
+# Expression (lamp-expression, started below): the body takes its moves and the voice tells it what it hears and says only with the product units' own two
+# switches, so they are set before lamp-sim starts the body and the voice. LAMP_EXPRESSION=off starts the lamp without it.
+if [ "${LAMP_EXPRESSION:-on}" = on ] && [ -x /usr/local/bin/lamp-expression ]; then export LAMP_EXPRESSION_BODY=on LAMP_EXPRESSION_OUT=on; fi
 node "$SIM/try.js" --lamp-sim /usr/local/bin/lamp-sim --bin-dir /usr/local/bin --glb /opt/lampos/robots/lamp/hardware/cad/glb/lamp.glb \
   --no-open --port "$DOOR" --twin-port "$PAGE" --publish-on "$IP" "${voice[@]}" ${nice[@]+"${nice[@]}"} ${agent[@]+"${agent[@]}"} ${body[@]+"${body[@]}"} ${camera[@]+"${camera[@]}"} "$@" \
   > >(tee "$PRIV/try.log" | sed -u "s#http://$IP:#http://127.0.0.1:#g") 2>&1 &
@@ -86,7 +89,7 @@ TRY=$!
 MEMPID=""; AGENTPIDS=(); KITPIDS=()
 stop() {
   for p in ${KITPIDS[@]+"${KITPIDS[@]}"} ${AGENTPIDS[@]+"${AGENTPIDS[@]}"}; do kill -TERM "$p" 2>/dev/null || true; done
-  kill -TERM "$TRY" "$RELAY" 2>/dev/null || true; [ -z "${SKILLSPID:-}" ] || kill -TERM "$SKILLSPID" 2>/dev/null || true; [ -z "${ACTIONSPID:-}" ] || kill -TERM "$ACTIONSPID" 2>/dev/null || true; [ -z "${SCHEDPID:-}" ] || kill -TERM "$SCHEDPID" 2>/dev/null || true; wait "$TRY" 2>/dev/null || true; [ -z "$MEMPID" ] || kill -TERM "$MEMPID" 2>/dev/null || true; exit 0; }
+  kill -TERM "$TRY" "$RELAY" 2>/dev/null || true; [ -z "${SKILLSPID:-}" ] || kill -TERM "$SKILLSPID" 2>/dev/null || true; [ -z "${ACTIONSPID:-}" ] || kill -TERM "$ACTIONSPID" 2>/dev/null || true; [ -z "${SCHEDPID:-}" ] || kill -TERM "$SCHEDPID" 2>/dev/null || true; [ -z "${EXPRPID:-}" ] || kill -TERM "$EXPRPID" 2>/dev/null || true; wait "$TRY" 2>/dev/null || true; [ -z "$MEMPID" ] || kill -TERM "$MEMPID" 2>/dev/null || true; exit 0; }
 trap stop TERM INT
 
 # The lamp's folder is the try-it app's own (~/.lampsim-try-PID); wait for its door socket.
@@ -112,6 +115,15 @@ if [ "${LAMP_SKILLS:-on}" = on ] && [ -x /usr/local/bin/lamp-schedule ]; then
   for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done
   ( LAMP_SCHEDULE_EVERY=on exec /usr/local/bin/lamp-schedule serve --enable --dir "$dir/schedule/store" --socket "$dir/schedule/call.sock" --zone system --bus-root "$dir/bus" --kernel-clock >> "$PRIV/schedule.log" 2>&1 ) &
   SCHEDPID=$!
+fi
+# Expression as lamp-expression.service runs it: it plans what the lamp shows while it listens, thinks and speaks, moves a little on its own while idle, sleeps by
+# the system zone's night (all of that only while the voice runs, which needs a relay key), and says expression/state (the clock `lamp.light()` asks by). Left out: the unit's LAMP_UNPLUG and LAMP_BODY_ENERGY (set on four parts
+# together). With no voice nothing draws its light cues (expression/light): the ring here takes light requests and the person's light only.
+EXPRPID=""
+if [ "${LAMP_EXPRESSION_BODY:-}" = on ]; then
+  for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done
+  ( LAMP_REST_REQUESTS=on exec /usr/local/bin/lamp-expression serve --enable --bus-root "$dir/bus" --catalogue /etc/lampOS/expression/expression.json --zone system --kernel-clock --head-touch >> "$PRIV/expression.log" 2>&1 ) &
+  EXPRPID=$!
 fi
 # The lamp's executive (lamp-actions, as lamp-actions.service runs it): the voice's light functions come from it, offered while the ring's owner says what it
 # shows (--bus-root). No mixer here (the volume is lamp-sim's own stand-in), so no volume functions; output caps off (no persistent caps folder).

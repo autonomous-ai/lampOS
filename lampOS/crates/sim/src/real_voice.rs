@@ -50,7 +50,7 @@ const OWN_DEEPGRAM_KEY: &str = "own_deepgram.key";
 /// lamp-sim: a developer's `LAMP_*` switches (the product turns many on, a desktop run none: `docs`/K3), every
 /// `LAMPOS_VOICE_*` key, and any other secret their shell holds (a `FOO_TOKEN`). If a real lamp-voice needs another
 /// name, the first real run says so.
-const PASSED_NAMES: [&str; 18] = [
+const PASSED_NAMES: [&str; 19] = [
     "PATH",
     "HOME",
     "USER",
@@ -71,6 +71,8 @@ const PASSED_NAMES: [&str; 18] = [
     "no_proxy",
     "SSL_CERT_FILE",
     "SSL_CERT_DIR",
+    // The voice tells lamp-expression its timing only with this on (the virtual lamp sets it where expression runs).
+    "LAMP_EXPRESSION_OUT",
 ];
 /// And the names that start with one of these.
 const PASSED_PREFIXES: [&str; 4] = ["LC_", "PULSE_", "PIPEWIRE_", "ALSA_"];
@@ -2061,6 +2063,7 @@ mod tests {
             ("XDG_RUNTIME_DIR", "/run/user/1"),
             ("PULSE_SERVER", "unix:/p"),
             ("LAMP_BUS", "off"),
+            ("LAMP_EXPRESSION_OUT", "on"),
             ("LC_CLEAN_PROBE", home.path.to_str().unwrap()),
         ]
         .iter()
@@ -2075,6 +2078,12 @@ mod tests {
             OsString::from("name"),
         ));
         let given = environment(&launch, inherited.into_iter());
+        assert!(
+            given
+                .iter()
+                .any(|(n, v)| n == "LAMP_EXPRESSION_OUT" && v == "on"),
+            "the switch expression's timing needs reaches the voice"
+        );
         assert!(
             given
                 .iter()

@@ -94,11 +94,11 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     else \
       find crates dev deploy skills docs sdk vendor third_party .cargo -type f -exec touch {} +; \
     fi \
- && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills -p lamp-voice -p lamp-controls -p lamp-memory -p lamp-tasks -p lamp-actions -p lamp-schedule -p lamp-bridge \
+ && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills -p lamp-voice -p lamp-controls -p lamp-memory -p lamp-tasks -p lamp-actions -p lamp-schedule -p lamp-bridge -p lamp-expression \
  && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p lamp-cloud --example forwarder \
  && cp /tmp/src.sum target/.src.sum \
  && mkdir -p /out \
- && for part in lamp-sim lamp-body lamp-control lamp-skills lamp-voice lamp-controls lamp-memory lamp-tasks lamp-actions lamp-schedule lamp-bridge; do install -m 0755 "target/release/$part" /out/; done \
+ && for part in lamp-sim lamp-body lamp-control lamp-skills lamp-voice lamp-controls lamp-memory lamp-tasks lamp-actions lamp-schedule lamp-bridge lamp-expression; do install -m 0755 "target/release/$part" /out/; done \
  && install -m 0755 target/release/examples/forwarder /out/lamp-forwarder
 
 FROM debian:bookworm-slim
@@ -156,6 +156,8 @@ COPY lampOS/tools/virtual-lamp/skills-manage.mjs /opt/lampos/lampOS/tools/virtua
 COPY lampOS/tools/virtual-lamp/kit-refused.sh /opt/lampos/lampOS/tools/virtual-lamp/kit-refused.sh
 # What the kit's skills/push holds a skill to: the product's own unit, read by `lamp-skills environment`.
 COPY lampOS/deploy/product/lamp-skills.service /opt/lampos/units/lamp-skills.service
+# lamp-expression's catalogue, where its unit reads it.
+COPY lampOS/deploy/product/settings/expression.json /etc/lampOS/expression/expression.json
 # The developer kit as on a lamp: this IMAGE's copy of the switch (lamp_msgs::kit reads root's file: lamp-tasks' think socket and the skills helper), and each part's
 # socket under /run where a program written for a lamp looks. The links lead to the folder the entrypoint makes; /run/lampos-tasks is a real folder (lamp-tasks
 # binds think.sock only in a private one: the launcher mounts it).

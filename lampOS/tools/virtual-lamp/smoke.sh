@@ -47,6 +47,7 @@ topics=$(lm ls --topics 2>&1) || fail "lm ls: $topics"
 count=$(printf '%s\n' "$topics" | grep -c .)
 [ "$count" -ge 10 ] || fail "lm ls lists only $count topics"
 lm echo light/state --once --timeout 20 >/dev/null || fail "lm echo light/state: no message"
+lm echo expression/state --once --timeout 20 >/dev/null || fail "lm echo expression/state: lamp-expression says nothing"
 who=$(lm call eyes/who '{"who":true}' 2>&1) && case "$who" in *null*) ;; *) false;; esac || fail "lm call eyes/who: $who"
 lm call actions/tools >/dev/null || fail "lm call actions/tools"
 lm call skills/tools >/dev/null || fail "lm call skills/tools"
