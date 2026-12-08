@@ -10,7 +10,9 @@ pub(super) struct HttpTail(Arc<tokio::sync::Semaphore>);
 
 impl HttpTail {
     pub(super) fn configured() -> Option<Self> {
-        (std::env::var("LAMP_SECOND_CHAT_HTTP_TAIL").as_deref() == Ok("on")).then(Self::new)
+        (std::env::var(crate::second_provider::net::CHAT_HTTP_TAIL_ENVIRONMENT).as_deref()
+            == Ok("on"))
+        .then(Self::new)
     }
 
     fn new() -> Self {

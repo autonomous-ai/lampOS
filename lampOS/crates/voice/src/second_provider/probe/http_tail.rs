@@ -112,7 +112,7 @@ pub async fn run(path: &Path, first: usize) -> io::Result<()> {
         false,
     )
     .map_err(io::Error::other)?;
-    let enabled = std::env::var("LAMP_SECOND_CHAT_HTTP_TAIL").as_deref() == Ok("on");
+    let enabled = std::env::var(net::CHAT_HTTP_TAIL_ENVIRONMENT).as_deref() == Ok("on");
     println!(
         "http_tail_block enabled={enabled} first={first} model={}{}",
         config.hosted.deepseek_model,
