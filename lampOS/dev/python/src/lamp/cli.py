@@ -139,7 +139,7 @@ def _streams(args: argparse.Namespace) -> bool:
     RC1 developer's run: it exited 0)."""
     if args.command == "echo":
         return not args.once
-    return args.command == "hz" or (args.command == "logs" and (args.follow or args.seconds is not None))
+    return args.command in ("hz", "mcp") or (args.command == "logs" and (args.follow or args.seconds is not None))
 
 
 def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
@@ -205,6 +205,10 @@ def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
     sim.add_argument("--drop", action="store_true",
                      help="drop every gesture and move, as a held lamp does: test your except lamp.ServiceError")
     sim.add_argument("--mirror", metavar="DIR", help="serve this Mirror build for lm mirror (default: the kit's own)")
+    mcp = command("mcp", _mcp, "your lamp as MCP tools for an agent on this computer (stdio): looking only, unless allowed")
+    _lamp_argument(mcp)
+    mcp.add_argument("--allow-actions", action="store_true", help="also the tools that move, speak, light, deploy, remove or write")
+    mcp.add_argument("--allow-private", action="store_true", help="also heard and said words, pictures, faces and reminders")
     mirror = command("mirror", _mirror, "open Mirror, the lamp's own page, in your browser")
     _lamp_argument(mirror)
     mirror.add_argument("--no-open", action="store_true", help="print its address only (with --json, too)")
@@ -966,6 +970,15 @@ def _sim(args: argparse.Namespace) -> int:
         return OK
     finally:
         bridge.close()
+
+
+def _mcp(args: argparse.Namespace) -> int:
+    from . import mcp_server
+
+    target = _target(args)
+    client._url(target, client.DEFAULT_PORT)  # a name that is none fails here, not at the first call
+    mcp_server.run(target, actions=args.allow_actions, private=args.allow_private)
+    return 0
 
 
 def _mirror(args: argparse.Namespace) -> int:
