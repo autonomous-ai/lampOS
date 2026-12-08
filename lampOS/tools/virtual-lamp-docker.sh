@@ -29,14 +29,14 @@
 #                  so it survives a restart, --build and a new image. The lamp's agent (OpenClaw) keeps its own state there too (memory/openclaw-state: its sessions and what it remembers;
 #                  memory/tasks: its work folder and lamp-tasks' store), so what you told it is still known after a restart. To make the lamp forget everything, stop it and delete that folder (rm -rf ~/.lampos-virtual/memory).
 #   tools/virtual-lamp-docker.sh forget-session    (lamp stopped) clear the agent's conversation, keep its notes and memory
-#   LAMPOS_VIRTUAL_IMAGE   the image to run (default ghcr.io/autonomous-ai/lampos-virtual:latest)
+#   LAMPOS_VIRTUAL_IMAGE   the image to run (default ghcr.io/autonomous-ai/lampos-virtual-lamp:stable, built from the stable feed's commit)
 #   LAMPOS_VIRTUAL_NAME    the container's name (default lampos-virtual): used by the run, `pair`, `sim` and the stop; give each lamp on one computer its own, with its own ports
 set -euo pipefail
 # The command this launcher is run as, in the tips it prints. A template that runs it from another folder (the template's scripts/lamp.sh runs it from .vendor/)
 # sets LAMPOS_PAIR_HINT to what the person types there ("scripts/lamp.sh pair"); unset, the tips name this file.
 hint="${LAMPOS_PAIR_HINT:-$0 pair}"; me="${hint% pair}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"          # .../lampOS
-image="${LAMPOS_VIRTUAL_IMAGE:-ghcr.io/autonomous-ai/lampos-virtual:latest}"
+image="${LAMPOS_VIRTUAL_IMAGE:-ghcr.io/autonomous-ai/lampos-virtual-lamp:stable}"
 LOCAL_TAG=lampos-virtual:local
 folder="${LAMPOS_VIRTUAL_HOME:-$HOME/.lampos-virtual}"
 name="${LAMPOS_VIRTUAL_NAME:-lampos-virtual}"          # the container; the image is lampos-virtual too, by its own variable
@@ -48,9 +48,9 @@ build=0; full=(); kit=on; rest=()
 for arg in "$@"; do if [ "$arg" = --build ]; then build=1; elif [ "$arg" = --full ]; then full=(--target full); elif [ "$arg" = --no-kit ]; then kit=off; else rest+=("$arg"); fi; done
 set -- ${rest[@]+"${rest[@]}"}
 [ "${1:-}" = -- ] && shift
-# Nothing is published yet: an image you built here with --build is the one to run (and to set the relay key in) next time, unless you name another.
+# An image you built here with --build is the one to run (and to set the relay key in) next time, unless you name another.
 if [ "$build" = 0 ] && [ -z "${LAMPOS_VIRTUAL_IMAGE:-}" ] && docker image inspect "$LOCAL_TAG" >/dev/null 2>&1; then image="$LOCAL_TAG"; fi
-if [ ${#full[@]} -gt 0 ] && [ "$build" = 0 ]; then echo "virtual-lamp-docker: --full goes with --build (or name a full image in LAMPOS_VIRTUAL_IMAGE)" >&2; exit 2; fi
+if [ ${#full[@]} -gt 0 ] && [ "$build" = 0 ]; then echo "virtual-lamp-docker: --full goes with --build (or LAMPOS_VIRTUAL_IMAGE=ghcr.io/autonomous-ai/lampos-virtual-lamp:stable-full)" >&2; exit 2; fi
 if [ "$build" = 1 ]; then
   image="${LAMPOS_VIRTUAL_IMAGE:-lampos-virtual:local}"
   root="$(cd "$here/.." && pwd)"
