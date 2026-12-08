@@ -386,6 +386,15 @@ def _content(manifest: dict[str, Any], files: dict[str, bytes], report: Report) 
         module = runtime["entry"].replace(".", "/")
         if f"src/{module}.py" not in files and f"src/{module}/__init__.py" not in files:
             report.errors.append(f"runtime.entry {runtime['entry']!r} is not in src/: no src/{module}.py or src/{module}/__init__.py")
+    for path, data in sorted(files.items()):
+        if path.startswith("src/") and path.endswith(".py"):
+            try:
+                compile(data, path, "exec", dont_inherit=True)  # parsed, never run
+            except (SyntaxError, ValueError, RecursionError) as error:
+                # A warning: the Store does not parse code, and this computer's Python is not the lamp's.
+                line = getattr(error, "lineno", None)
+                where = f" line {line}:" if line else ""
+                report.warnings.append(f"{path}:{where} this computer's Python cannot read it, so the lamp may not start it: {getattr(error, 'msg', error)}")
     under = {p for p in files if p.startswith("assets/")}
     named = set(map(str, manifest.get("assets", []) or []))
     if under != named:
@@ -445,7 +454,7 @@ def _from_folder(folder: Path, report: Report) -> tuple[dict[str, Any] | None, d
     try:
         source = json.loads((folder / SOURCE).read_text("utf-8"))
     except FileNotFoundError:
-        report.errors.append(f"{SOURCE}: missing: an app's folder holds its manifest there (docs/apps.md)")
+        report.errors.append(f"{SOURCE}: missing: an app's folder holds its manifest there (https://github.com/autonomous-ai/lampOS/blob/lamp-voice/lampOS/docs/apps.md)")
         return None, {}
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
         report.errors.append(f"{SOURCE}: {error}")

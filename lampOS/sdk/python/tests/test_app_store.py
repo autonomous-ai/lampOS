@@ -562,6 +562,18 @@ def test_plain_http_elsewhere_is_refused_before_any_call(env, url, monkeypatch, 
     assert fake.requests == []
 
 
+def test_a_source_file_python_cannot_read_is_warned_about_and_never_run(tmp_path):
+    folder = tmp_path / "my-app"
+    (folder / "src").mkdir(parents=True)
+    (folder / "src" / "my_app.py").write_text(f"open({str(tmp_path / 'ran')!r}, 'w')\n")
+    (folder / "src" / "broken.py").write_text("def nod(:\n")
+    (folder / "app.json").write_text(json.dumps({"title": "My app", "version": "1.0.0", "min_build": 15672,
+        "runtime": {"name": "python3", "entry": "my_app"}, "grants": ["body"], "triggers": []}))
+    report = apps.check(folder)
+    assert report.ok and not (tmp_path / "ran").exists()
+    assert [w.split(" this computer")[0] for w in report.warnings] == ["src/broken.py: line 1:"]
+
+
 def test_a_folders_refusals_name_app_json_which_is_the_file_the_developer_wrote(tmp_path):
     folder = tmp_path / "my-app"
     (folder / "src").mkdir(parents=True)
