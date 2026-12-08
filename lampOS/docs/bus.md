@@ -12,6 +12,17 @@ failing must take no other down, and a process in the middle is one they
 would all need. A topic is a directory, a subscriber a datagram socket in it,
 and a publisher sends each message straight to every socket it finds there.
 
+## Source-name CI guard
+
+The [bus-name source guard](../tools/bus-name-check/README.md) checks crate
+sources with the bus's actual validator in the existing clippy CI job. Known
+negative fixtures are kept separate from production failures, and unresolved
+runtime expressions are reported rather than treated as validated names.
+The [8 December audit](verification/bus-names-20261208/README.md) records the
+two Voice subscriber failures fixed by #9901 and the generated Skills search
+name's counter bound. Search subscribers now use `skills_find_{n}`: its
+12-byte prefix plus a u64's maximum 20 digits fits the 32-byte token limit.
+
 ## Layout
 
 Under a root, `/run/lampos-bus` unless `LAMP_BUS_ROOT` or the caller names

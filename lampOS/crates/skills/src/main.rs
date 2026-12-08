@@ -5867,7 +5867,7 @@ impl SearchStop {
         static SEARCHES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let n = SEARCHES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let heard = bus
-            .subscribe(Speech::TOPICS[0], &format!("skills_search_{n}"))
+            .subscribe(Speech::TOPICS[0], &format!("skills_find_{n}"))
             .map_err(|error| eprintln!("lamp-skills: voice/heard not read for a search: {error}"))
             .ok();
         let asked = NEWEST_HEARD
