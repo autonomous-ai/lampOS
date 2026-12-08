@@ -135,6 +135,21 @@ do dòng mới hơn chứa một từ xếp trên, không phải do cửa sổ n
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
 
+## Chỉ quay khi giọng mở dòng (#9784, `LAMP_BODY_CALL_NEEDS_LINE`)
+
+Tắt trừ khi đặt đúng `on`; không unit nào đặt; lamp-body đọc khi chạy với
+`--look-at-name on`. Khi bật, một lần nghe tên (`name/heard`) được giữ lại,
+chưa quay, cho tới khi giọng báo đang nghe (`voice/state` `listening`, tức đã
+mở một dòng; đang nghe sẵn cũng tính) trong vòng 1000 ms
+(`name_in::LINE_WITHIN_MS`): khi đó đèn nhận lời gọi như trước. Không có dòng
+trong thời gian đó thì đèn không cử động, journal ghi một dòng "a name hearing
+with no line within 1000 ms: not turned (LAMP_BODY_CALL_NEEDS_LINE)"; dòng mở
+muộn hơn cũng không làm đèn quay. Tắt thì giống hệt trước. Lý do: 909 trong
+13.834 lần thức trong journal đã lưu không có lời nào theo sau, đèn quay về
+phía không ai.
+
+Chi tiết: [danh mục tiếng Anh](../switches.md).
+
 ## Bộ nhớ hằng đêm
 
 | Công tắc | Giá trị và mặc định | Người dùng nhận thấy gì |
