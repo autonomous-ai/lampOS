@@ -1,0 +1,137 @@
+# The lamp's experience eval (first builder, 30 Nov 2026)
+
+Scoring and recording were corrected on 1 Dec 2026 (`experience-score/2`).
+The pre-change files are retained as `*.before-tests-0500`. This is local tooling;
+no device run is needed to rescore saved evidence.
+
+```sh
+python3 -B -m unittest -v test_score test_recording
+python3 -B rescore_all.py --output repairs/tests-20261201-0500/corrected-table.txt --evidence repairs/tests-20261201-0500/corrected-evidence.json
+python3 -B rescore_b.py results/<run-base-without-extension>
+```
+
+The rescoring commands preserve original journals, JSON and logs. The table and
+derived JSON must use new paths. A journal without playback metadata is listed
+as journal-only; its scene counts and timings are unknown. The R5 run at 05:11
+has this limitation after the earlier missing-`expect` integration error.
+
+New recordings store a flat list of every utterance: warmup, C seeds, B call,
+B question, and each scored line. Fixed roles, unique IDs, counts, `expect`, and
+Mac `t0`/`t1` times replace text, truth answers and voice names. B's question also
+records `call_start`, `call_end` and `question_start`. Non-scored utterances still
+establish ownership boundaries. A `.plays.json` checkpoint is replaced after each
+record, and the complete playback JSON is saved before scoring. A scoring or
+restoration failure therefore does not erase already recorded times.
+
+Only validated lamp-voice event grammars create request records; chat byte sizes
+are not request IDs. Process IDs separate request epochs. Each request is owned
+by at most one utterance, using its validated start diagnostic in the half-open
+window from that utterance's start to the earlier of the next start or five
+seconds after its end. There is no negative start allowance. Missing starts,
+overlapping plays, a boundary within 1 ms (saved-offset rounding), and old gaps
+that contain unrecorded C seeds remain unknown. This allowance does not establish
+acoustic timing accuracy or bound clock drift.
+
+The first attributable request's first verdict determines a direct answer or
+hold. A subsequent answer after a hold is a separate later recovery. An earlier
+request without a verdict makes the outcome unknown. B uses the recorded question
+utterance; early call responses are separate. There is no inferred merged-call
+success. Old B files have no component timestamps, so their automatic question
+outcomes and early-call attribution remain unknown. The earlier manual B audit
+is a different, qualified method and is not imported into automatic scores.
+
+Latency reports A/C/E direct answers separately from B question answers. B needs
+recorded question timing; negative intervals are excluded, never clamped. The
+boundary is Mac play-process exit to the first journal speaker handoff, not a
+measured microphone endpoint or acoustic onset. Interruptions use overlap with
+individual speaker-piece intervals, including output already underway and
+preserving gaps. Old B interruption membership is unknown because its combined
+interval includes a silent pause. Original reminder due-to-speech estimates are
+not copied into the corrected table because their output association was not
+recorded. Future runs also keep the reminder's output association, latency and
+overlap unknown until an event identifies its answer; the next speaker event is
+only a candidate. No words, pictures, names or raw verdict explanations enter new score
+output; verdict reasons become fixed classes.
+
+Local tooling on this Mac, kept out of every repo and worktree. It plays a fixed scene kit near lamp-dbda with `say`,
+follows the lamp's journals (lamp-voice, lamp-name, lamp-policy, lamp-actions, lamp-controls), puts the lamp back,
+and scores. It works in counts and times only: lamp-voice's journal carries word counts, not words, and nothing here
+reads a person's words.
+
+- `./run.sh` runs a played run (about 40 min); `./run.sh --real-use 24` scores the last 24 h of real use with
+  nothing played. See `run.sh` for the flags and `hillclimb.md` for A/B.
+- **Scenes** (`scenes.py`):
+  - A: 20 calls;
+  - B: 10 "Hey Lamp" … pause … question;
+  - C: 10 follow-ups in the 20 s window;
+  - D: 15 min of room talk with a water timer due in the middle;
+  - E: 6 room questions.
+- **Rows:**
+  - calls answered;
+  - call-pause answered;
+  - follow-ups answered;
+  - unprompted answers to room talk an hour, with the window answers after the lamp's own speech shown apart;
+  - interruptions (the lamp spoke over a played line);
+  - reminder timing;
+  - room questions answered (right or wrong is a human check);
+  - speech end to first answer audio, p50 and p90.
+- **Implicit rows** (played and real use), each a count, per hour and per active hour:
+  - cut-ins;
+  - stops;
+  - pull-aways (slide closed or volume down within 30 s of the lamp speaking);
+  - false starts (a wake with no answer or no words);
+  - repeats (approximate: a line within 20 s of an answer with the same word count, ±1);
+  - engagement (window follow-ups answered);
+  - unprompted speech;
+  - wakes;
+  - Jev decisions.
+- **On the lamp** (`lamp/`):
+  - `precheck.sh [mark]` reads volume, softvol, drop-ins and pending reminders, and with `mark` refuses if one is due within 60 min;
+  - `prepare.sh installed-wake day-zone` pauses the heylamp-4 trial and binds a daytime zone over lamp-voice for a night run;
+  - `restore.sh` undoes both and cancels only what the run made.
+
+  Never reboots, never touches journald.
+- **If a run dies part-way:**
+  ```
+  ssh … orangepi@<dbda> 'bash -s' < lamp/restore.sh
+  ```
+  That is the usual key-only line from `run.py`'s `SSH`.
+
+## Local answer judging and nightly comparison
+
+Clock sampling opens one SSH ControlMaster in a private temporary directory for
+each batch of five readings. Connection setup finishes before the measured
+round trips; the fastest valid round trip still supplies the offset and half
+its duration supplies the uncertainty. Samples cannot fall back to a fresh
+connection if the master disappears. The master and directory are cleaned up
+on success, failure, timeout, or interruption. No shared SSH configuration is
+changed. The initial and final clock checks use separate batches.
+
+The answer-judging limit remains **at most 0.1 seconds** of uncertainty, with
+the existing final offset-drift check unchanged. `interleave.py` invokes the
+same `run.sh`/`run.py` path for every block, so it inherits this fix without
+changing arm transitions or the core-loop kit. Offline regression checks:
+
+```sh
+python3 -B -m unittest -v test_clock_sync test_recording test_answer_capture test_interleave test_core_loop_interleave
+```
+
+These checks simulate SSH; a lamp run is still needed to measure actual warm
+round-trip latency and confirm that the 0.1-second gate passes on the device.
+
+The architecture report and its measurement/95%-interval limits are documented
+in [ARCHITECTURE_EVAL.md](ARCHITECTURE_EVAL.md). The interleaved output includes
+this report; old saved recordings can be rescored offline without a device run.
+
+See [ANSWER_CORRECTNESS.md](ANSWER_CORRECTNESS.md) for the optional empty-room
+night capture, offline model and verification limits. `python3 -B interleave.py`
+prints a four-block baseline/new plan without contacting the lamp. Execution
+requires the explicit command flags described there; no live run was performed
+during implementation. Missing measurements cannot produce a 100x claim.
+
+## Optional host acoustic diagnostic (#9284)
+
+See [ACOUSTIC_HOST.md](ACOUSTIC_HOST.md) for the opt-in `--acoustic-python`
+command and bounded stopped-buffer analysis. Its column is labelled “acoustic,
+qualification held (delayed-echo false positive), not room-validated”; the proxy headline and existing guards stay
+unchanged. No room acoustic measurement has been performed by this integration.

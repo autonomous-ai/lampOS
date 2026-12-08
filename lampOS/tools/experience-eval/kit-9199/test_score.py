@@ -1,0 +1,197 @@
+import importlib.util
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import evaluation
+import score
+
+
+def event(t, message, pid="1"):
+    return t, evaluation.Unit("lamp-voice", pid), "lamp-voice second: " + message
+
+
+def request(q, began, heard, verdict="answered", audio=None, words=5, pid="1"):
+    result = [event(began, f"request {q}: memory scope the room's: counts only", pid),
+              event(heard, f"request {q} heard {words} words, the last 100 ms after the line ended", pid)]
+    if verdict:
+        label = "played: lamp-name heard" if verdict == "answered" else "held back: hold"
+        result.append(event(heard + .1, f"request {q}: its answer is {label}", pid))
+    if audio is not None:
+        result.append(event(audio, f"request {q} piece 1 handed to the speaker: 1000 ms of audio", pid))
+    return result
+
+
+def play(i, a, b, scene="A", **extra):
+    return {"scene": scene, "i": i, "t0": a, "t1": b, **extra}
+
+
+class AttributionTests(unittest.TestCase):
+    def score(self, events, plays):
+        return score.score_played(events, plays, 0)
+
+    def test_diagnostics_do_not_create_requests(self):
+        events = [event(100, "chat request 70000 bytes, 2 messages, 1 tools"),
+                  event(100, "the lamp looked: a picture of 900 bytes went with request 7")]
+        self.assertEqual(score.requests(events), {})
+
+    def test_wrong_unit_and_unanchored_grammar_are_rejected(self):
+        events = [(100, "lamp-actions", "lamp-voice second: request 1 heard 5 words"),
+                  event(101, "diagnostic request 2 heard 5 words")]
+        self.assertFalse(score.requests(events))
+
+    def test_epoch_separates_reused_ids(self):
+        events = request(1, 101, 102, "held", pid="1") + request(1, 111, 112, pid="2")
+        reqs = score.requests(events)
+        self.assertEqual(len(reqs), 2)
+        out = self.score(events, [play(0, 100, 104), play(1, 110, 114)])
+        self.assertEqual([r["outcome"] for r in out["lines"]], ["held", "answered"])
+        self.assertEqual(len({r["request_epoch"] for r in out["ownership"]}), 2)
+
+    def test_parser_keeps_pid_without_breaking_tuple_api(self):
+        events = score.parse(["1796000000.1 host lamp-voice[42]: lamp-voice second: request 1 heard 5 words"])
+        t, unit, msg = events[0]
+        self.assertEqual(unit, "lamp-voice")
+        self.assertEqual(unit.pid, "42")
+        self.assertEqual(t, 1796000000.1)
+
+    def test_request_before_next_start_stays_with_previous(self):
+        out = self.score(request(1, 110.5, 110.6, audio=110.9), [play(0, 100, 110), play(1, 111, 114)])
+        self.assertEqual([r["outcome"] for r in out["lines"]], ["answered", "not heard"])
+        self.assertEqual(out["ownership"][0]["owner"], 0)
+
+    def test_no_point_two_second_shift(self):
+        out = self.score(request(1, 110.9, 111.1), [play(0, 100, 110), play(1, 111, 114)])
+        self.assertEqual(out["ownership"][0]["owner"], 0)
+
+    def test_next_play_is_not_borrowed(self):
+        out = self.score(request(1, 105, 106, "held") + request(2, 111.1, 112),
+                         [play(0, 100, 110), play(1, 111, 114)])
+        self.assertEqual([r["outcome"] for r in out["lines"]], ["held", "answered"])
+        self.assertEqual([r["owner"] for r in out["ownership"]], [0, 1])
+
+    def test_boundary_is_unknown(self):
+        out = self.score(request(1, 111, 112), [play(0, 100, 110), play(1, 111, 114)])
+        self.assertIsNone(out["ownership"][0]["owner"])
+        self.assertEqual(out["ownership"][0]["status"], "unknown")
+
+    def test_rounding_before_boundary_marks_both_possible_owners(self):
+        out = self.score(request(1, 110.9995, 112), [play(0, 100, 110), play(1, 111, 114)])
+        self.assertEqual(out["ownership"][0]["possible"], [0, 1])
+        self.assertEqual([r["outcome"] for r in out["lines"]], ["unknown", "unknown"])
+
+    def test_overlapping_plays_are_unknown(self):
+        out = self.score(request(1, 107, 108), [play(0, 100, 110), play(1, 105, 109)])
+        self.assertEqual(out["ownership"][0]["reason"], "overlapping_plays")
+        self.assertTrue(all(r["outcome"] == "unknown" for r in out["lines"]))
+
+    def test_old_c_seed_gap_is_unknown(self):
+        out = self.score(request(2, 110.5, 112), [play(0, 100, 110), play(0, 120, 124, "C")])
+        self.assertEqual(out["ownership"][0]["reason"], "unrecorded_seed")
+        self.assertFalse(out["lines"][0]["direct"])
+
+    def test_recorded_c_seed_owns_its_request_but_is_not_a_row(self):
+        out = self.score(request(1, 111, 112), [play(0, 100, 105),
+                         play(0, 110, 114, "C", role="seed", scored=False),
+                         play(0, 120, 124, "C", role="line", scored=True)])
+        self.assertEqual(len(out["lines"]), 2)
+        self.assertEqual(out["ownership"][0]["owner"], 1)
+        self.assertEqual(out["unscored_utterances"][0]["outcome"], "answered")
+
+    def test_missing_start_is_not_invented_from_heard(self):
+        out = self.score([event(102, "request 1 heard 5 words")], [play(0, 100, 105)])
+        self.assertEqual(out["lines"][0]["outcome"], "unknown")
+
+    def test_output_only_request_does_not_poison_input(self):
+        ev = [event(101, "request 20 piece 1 handed to the speaker: 1000 ms of audio")]
+        out = self.score(ev + request(1, 102, 104), [play(0, 100, 105)])
+        self.assertTrue(out["lines"][0]["direct"])
+
+    def test_late_surviving_event_cannot_order_a_request_with_missing_start(self):
+        ev = [event(104, "request 1 heard 5 words, the last 3000 ms after the line ended"),
+              event(104.1, "request 1: its answer is held back: hold")]
+        out = self.score(ev + request(2, 102, 103, audio=106), [play(0, 100, 105)])
+        self.assertEqual(out["lines"][0]["outcome"], "unknown")
+        self.assertFalse(out["lines"][0]["direct"])
+        self.assertEqual(out["rows"]["latency_n"], 0)
+
+    def test_first_held_then_answered_is_late(self):
+        ev = request(1, 101, 102, "held")
+        ev += [event(104, "request 1: its answer is played: lamp-name heard")]
+        out = self.score(ev, [play(0, 100, 105)])
+        self.assertEqual(out["lines"][0]["outcome"], "late")
+        self.assertEqual(out["rows"]["latency_n"], 0)
+
+    def test_later_request_recovery_is_separate(self):
+        ev = request(1, 101, 102, "held") + request(2, 103, 104, audio=106)
+        out = self.score(ev, [play(0, 100, 105)])
+        self.assertEqual(out["rows"]["calls_answered"]["ok"], 0)
+        self.assertEqual(out["rows"]["calls_answered"]["late"], 1)
+
+    def test_question_first_request_is_direct_after_an_unanswered_call(self):
+        plays = [play(0, 100, 101, "B", role="call", scored=False),
+                 play(0, 104, 106, "B", role="question", question_start=104, call_end=101)]
+        ev = request(1, 100.5, 101, verdict=None, words=2) + request(2, 104.5, 106, audio=107)
+        out = self.score(ev, plays)
+        self.assertTrue(out["lines"][0]["direct"])
+        self.assertEqual(out["rows"]["B_latency_n"], 1)
+        self.assertEqual(out["rows"]["B_latency_s_p50"], 1)
+        self.assertEqual(out["rows"]["latency_n"], 0)
+
+    def test_early_answer_is_separate_from_held_question(self):
+        plays = [play(0, 100, 101, "B", role="call", scored=False),
+                 play(0, 104, 106, "B", role="question", question_start=104, call_end=101)]
+        out = self.score(request(1, 100.5, 101, audio=102, words=2) + request(2, 104.5, 106, "held"), plays)
+        self.assertEqual(out["lines"][0]["early_call"], "answered")
+        self.assertEqual(out["lines"][0]["outcome"], "held")
+        self.assertEqual(out["rows"]["B_latency_n"], 0)
+
+    def test_call_only_is_not_a_merged_question(self):
+        plays = [play(0, 100, 101, "B", role="call", scored=False),
+                 play(0, 104, 106, "B", role="question", question_start=104, call_end=101)]
+        out = self.score(request(1, 100.5, 101, audio=102, words=2), plays)
+        self.assertEqual(out["lines"][0]["outcome"], "unknown")
+
+    def test_legacy_b_is_unknown_without_component_timestamps(self):
+        out = self.score(request(1, 101, 102, audio=103), [play(0, 100, 108, "B")])
+        self.assertEqual(out["lines"][0]["outcome"], "unknown")
+        self.assertIsNone(out["rows"]["call_then_pause_answered"]["pct"])
+        self.assertEqual(out["rows"]["B_latency_n"], 0)
+
+    def test_negative_latency_not_clamped_or_admitted(self):
+        out = self.score(request(1, 101, 102, audio=103), [play(0, 100, 105)])
+        self.assertEqual(out["lines"][0]["latency_exclusion"], "before_play_end")
+        self.assertEqual(out["rows"]["latency_n"], 0)
+
+    def test_overlap_includes_speech_already_started(self):
+        ev = request(1, 90, 91, audio=99.5)
+        out = self.score(ev, [play(0, 100, 103)])
+        self.assertTrue(out["lines"][0]["lamp_spoke_over_it"])
+
+    def test_speaker_gaps_are_not_filled(self):
+        ev = [event(99, "request 1 piece 1 handed to the speaker: 1000 ms of audio"),
+              event(104, "request 1 piece 2 handed to the speaker: 1000 ms of audio")]
+        out = self.score(ev, [play(0, 101, 103)])
+        self.assertFalse(out["lines"][0]["lamp_spoke_over_it"])
+
+    def test_empty_plays_and_missing_expect_do_not_crash(self):
+        self.assertEqual(self.score([], [])["lines"], [])
+        self.assertEqual(self.score([], [play(0, 100, 103)])["lines"][0]["expect"], "answer")
+
+    def test_invalid_times_are_rejected(self):
+        with self.assertRaises(ValueError):
+            self.score([], [play(0, float("nan"), 103)])
+        with self.assertRaises(ValueError):
+            self.score([], [play(0, 104, 103)])
+
+    def test_verdict_payload_is_not_exported(self):
+        ev = request(1, 101, 102, verdict=None)
+        ev.append(event(103, "request 1: its answer is played: private-canary"))
+        out = self.score(ev, [play(0, 100, 105)])
+        self.assertNotIn("private-canary", json.dumps(out))
+
+
+if __name__ == "__main__":
+    unittest.main()
