@@ -930,11 +930,11 @@ if rm "$1" 2>/dev/null; then exit 14; fi
                                 .contains(&key.as_str()),
                             "unexpected key {key}"
                         );
+                        assert!(
+                            !value.is_object() && !value.is_array(),
+                            "no private nested field"
+                        );
                     }
-                    assert!(
-                        !value.is_object() && !value.is_array(),
-                        "no private nested field"
-                    );
                 }
                 all.push(row);
             }
