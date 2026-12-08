@@ -2759,6 +2759,15 @@ mod tests {
         let mut sorted = found.clone();
         sorted.sort_unstable();
         assert_eq!(sorted, [late, porridge, oats], "{found:?}");
+        // A tie at the top goes to the query's own hit, never to a newer
+        // line only an alternate found (RL's P3 on #9923).
+        assert_eq!(
+            ids(&send(
+                &mut store,
+                search(json!(["porridge", "oats"]), 1, 2400)
+            )),
+            [late]
+        );
         // The limit and the bytes held.
         assert_eq!(
             ids(&send(
