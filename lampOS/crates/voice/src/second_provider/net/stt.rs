@@ -19,7 +19,7 @@ use tokio_tungstenite::{
 };
 
 #[cfg(test)]
-mod flush_replay;
+mod flush_replay_tests;
 mod flux;
 mod sent_level;
 
