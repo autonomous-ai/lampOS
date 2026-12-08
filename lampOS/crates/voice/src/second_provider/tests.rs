@@ -512,6 +512,7 @@ fn end(request: u64) -> ProviderInput {
 }
 fn paused(request: u64) -> ProviderInput {
     ProviderInput::Paused {
+        at_end_only: false,
         request,
         privacy_generation: 1,
     }

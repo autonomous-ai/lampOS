@@ -8186,6 +8186,9 @@ fn conversation_with_gate_inner(
     let mut early = rig.early_end_blocks.map(EarlyEnd::new);
     // The words asked for at a pause, the stream kept open
     // (`LAMP_SECOND_EARLY_FINALIZE`): off unless set.
+    let long_wait_flush =
+        !rig.early_finalize && std::env::var("LAMP_SECOND_LONG_WAIT_FLUSH").as_deref() == Ok("on");
+    let mut last_flushed_turn = None;
     let mut early_finalize = rig
         .early_finalize
         .then(early_finalize::EarlyFinalize::default);
@@ -12501,10 +12504,19 @@ fn conversation_with_gate_inner(
                             audio,
                             provider_queue_bound,
                         )?;
-                        if let Some(early_finalize) = early_finalize.as_mut()
-                            && early_finalize.heard(turn, detector.pause_blocks())
+                        let at_end_only = long_wait_flush
+                            && last_flushed_turn != Some(turn)
+                            && detector.long_wait_flush_due();
+                        if at_end_only
+                            || early_finalize
+                                .as_mut()
+                                .is_some_and(|early| early.heard(turn, detector.pause_blocks()))
                         {
+                            if at_end_only {
+                                last_flushed_turn = Some(turn);
+                            }
                             queue_input_paused(
+                                at_end_only,
                                 &mut provider_queue,
                                 current,
                                 snapshot.microphone_generation(),
@@ -19752,6 +19764,7 @@ fn queue_input(
 /// whose request never went out, nor with the queue at its bound, since it
 /// only saves time.
 fn queue_input_paused(
+    at_end_only: bool,
     queue: &mut VecDeque<ProviderInput>,
     reply: &Reply,
     privacy_generation: u64,
@@ -19761,6 +19774,7 @@ fn queue_input_paused(
         return;
     }
     queue.push_back(ProviderInput::Paused {
+        at_end_only,
         request: reply.owner.turn(),
         privacy_generation,
     });

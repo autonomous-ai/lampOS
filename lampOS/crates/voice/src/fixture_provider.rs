@@ -506,6 +506,7 @@ impl FixtureProvider {
             | ProviderInput::Paused {
                 request,
                 privacy_generation,
+                ..
             }
             | ProviderInput::PauseJoin {
                 request,

@@ -18,6 +18,8 @@ use tokio_tungstenite::{
     tungstenite::{Message, client::IntoClientRequest, http::HeaderValue},
 };
 
+#[cfg(test)]
+mod flush_replay;
 mod flux;
 mod sent_level;
 
@@ -557,6 +559,7 @@ enum Outgoing {
     /// request's pause with [`QUIET_HELD_ENVIRONMENT`] on: the quiet after
     /// it is held back ([`QuietHeld`]).
     Flush {
+        at_end_only: bool,
         holds_quiet: bool,
     },
 }
@@ -818,7 +821,10 @@ impl SttStream {
     /// relay, a short "Stop." gets no interim result at all, and its words
     /// come only once `Finalize` asks for them, 269 ms after its audio).
     pub fn flush(&self) -> Result<()> {
-        self.queue(Outgoing::Flush { holds_quiet: false })
+        self.queue(Outgoing::Flush {
+            holds_quiet: false,
+            at_end_only: false,
+        })
     }
 
     /// The line has gone quiet for a moment (`LAMP_SECOND_EARLY_FINALIZE`):
@@ -826,11 +832,16 @@ impl SttStream {
     /// on. Not on Flux, where a flush would end the turn, and Flux ends its
     /// turns itself.
     pub fn paused(&self) -> Result<()> {
+        self.pause_for(false)
+    }
+
+    pub(in crate::second_provider) fn pause_for(&self, at_end_only: bool) -> Result<()> {
         if self.on_flux {
             return Ok(());
         }
         self.queue(Outgoing::Flush {
-            holds_quiet: self.holds_quiet,
+            holds_quiet: self.holds_quiet && !at_end_only,
+            at_end_only,
         })
     }
 
@@ -1098,6 +1109,12 @@ where
     // however soft, that its answer can't hold (Jarvis on #2102: a soft
     // "on" 31 dB under the line's peak, under `LineSound`'s bar, was lost).
     let mut sounded_since_flush = false;
+    let mut flush_at_end_only = false;
+    // Final segments are append-only. A new segment changes the agreed text.
+    let mut cached_segments = None;
+    // Independent words seen before asking Nova. The flush itself cannot
+    // establish that two versions agree.
+    let mut expected_words = None;
     // Early words were given from the last pause's answer: sound after
     // them takes them back (`Early::Resumed`), so a chat begun on them
     // stops at once rather than running on, paid, to the line's end (the
@@ -1175,7 +1192,10 @@ where
                     }
                     // Its answer comes as `from_finalize` results, read as
                     // any other; the stream goes on.
-                    Some(Outgoing::Flush { holds_quiet }) => {
+                    Some(Outgoing::Flush { holds_quiet, at_end_only }) => {
+                        flush_at_end_only = at_end_only;
+                        cached_segments = None;
+                        expected_words = at_end_only.then(|| transcript.words().0);
                         write
                             .send(Message::text(r#"{"type":"Finalize"}"#))
                             .await
@@ -1223,13 +1243,14 @@ where
                     transcript.at_end(sent),
                     held.told()
                 );
-                if transcript.settled(sent) {
+                if !flush_at_end_only && transcript.settled(sent) {
                     let _ = write.send(close_stream()).await;
                     return Ok(ending(&transcript, &at_end, None, "settled"));
                 }
                 // A pause's `Finalize` was answered, and what came after it
                 // is the line's quiet end: its words are the line's now.
                 if flush_answered.is_some()
+                    && (!flush_at_end_only || cached_segments == Some(transcript.segments.len()))
                     && !sounded_since_flush
                     && quiet_end.load(Ordering::Acquire)
                     && transcript.covers_the_sound(sound.to)
@@ -1282,11 +1303,6 @@ where
                         } else {
                             &replies.with_words
                         });
-                        if !words.transcript.is_empty() {
-                            let _ = words_at.set(Instant::now());
-                            let _ = finals.send((words.is_final, words.end));
-                            let _ = said.send(words.transcript.clone());
-                        }
                         let finalized = words.from_finalize;
                         if words.is_final && finalize_by.is_none() {
                             last_final = Some(Instant::now());
@@ -1301,6 +1317,12 @@ where
                         let a_pauses = finalized
                             && flushes_unanswered > 0
                             && (finalize_went.is_none() || words.end <= flushed_at + COVERED);
+                        let speculative = a_pauses && flush_at_end_only;
+                        if !(speculative || words.transcript.is_empty()) {
+                            let _ = words_at.set(Instant::now());
+                            let _ = finals.send((words.is_final, words.end));
+                            let _ = said.send(words.transcript.clone());
+                        }
                         if finalized && !a_pauses && flushes_unanswered > 0 {
                             flushes_unanswered = 0;
                             at_end.push_str(", a pause finalize never answered");
@@ -1318,7 +1340,28 @@ where
                         {
                             answered = Some((went.elapsed(), words.end));
                         }
-                        transcript.add(words);
+                        let final_result = words.is_final;
+                        if speculative {
+                            // An old acknowledgment cannot clear a newer preview.
+                            let pending = transcript.pending.filter(|pending| match pending {
+                                Pending::Interim(at) | Pending::SpeechStarted(at) => *at > words.end,
+                            });
+                            let interim = pending.and_then(|_| transcript.interim.take());
+                            transcript.add(words);
+                            if pending.is_some() {
+                                transcript.pending = pending;
+                                transcript.interim = interim;
+                            }
+                        } else {
+                            transcript.add(words);
+                        }
+                        if final_result && speculative && finalize_went.is_none()
+                            && !sounded_since_flush && transcript.covers_the_sound(sound.to)
+                            && !transcript.segments.is_empty()
+                            && expected_words.as_deref() == Some(transcript.words().0.as_str())
+                        {
+                            cached_segments = Some(transcript.segments.len());
+                        }
                         // The last pause's answer before the line's end, its
                         // finals covering the sound with nothing over the
                         // floor since: the words the line will most likely
@@ -1332,6 +1375,7 @@ where
                         // line has them taken (`SttStream::early`); the stop
                         // words' stream never is.
                         if a_pauses
+                            && !flush_at_end_only
                             && flushes_unanswered == 0
                             && finalize_went.is_none()
                             && !sounded_since_flush
@@ -1343,12 +1387,15 @@ where
                                 early_from_pause = true;
                             }
                         }
-                        if closing && transcript.settled(sent) {
+                        if closing && !speculative && transcript.settled(sent) {
                             // `CloseStream`'s words cover all the audio sent:
                             // its close is not waited for.
                             return Ok(ending(&transcript, &at_end, Some(answered), "close_stream"));
                         }
                         if finalize_by.is_some() && !closing {
+                            // A speculative acknowledgment arriving after End cannot satisfy
+                            // the outstanding ordinary Finalize.
+                            if flush_at_end_only && (a_pauses || !finalized) { continue; }
                             // A pause's answer after the end: the last one's
                             // words are the line's if the rest was quiet,
                             // else the line's own answer is waited for.
@@ -2076,6 +2123,17 @@ mod tests {
         quiet_end: bool,
         held: usize,
     ) -> (String, String, Duration, usize, Vec<Early>) {
+        finish_flushed_mode(runs, flush_after, answers, quiet_end, held, false).await
+    }
+
+    async fn finish_flushed_mode(
+        runs: &[(usize, i16)],
+        flush_after: usize,
+        answers: &'static [&'static str],
+        quiet_end: bool,
+        held: usize,
+        at_end_only: bool,
+    ) -> (String, String, Duration, usize, Vec<Early>) {
         use tokio_tungstenite::{WebSocketStream, tungstenite::protocol::Role};
         let (near, far) = tokio::io::duplex(1 << 16);
         let server = tokio::spawn(async move {
@@ -2111,16 +2169,26 @@ mod tests {
         let mut stream =
             SttStream::start(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
         let mut early = stream.early.take().unwrap();
+        let mut previews = at_end_only.then(|| stream.take_words().unwrap());
         for (run, &(blocks, sample)) in runs.iter().enumerate() {
             for _ in 0..blocks {
                 stream.send(&[sample; 320]).unwrap();
             }
             if run == flush_after {
-                stream.flush().unwrap();
+                if let Some(previews) = &mut previews {
+                    assert_eq!(previews.recv().await.as_deref(), Some("hello"));
+                }
+                stream.pause_for(at_end_only).unwrap();
                 tokio::time::sleep(Duration::from_millis(300)).await;
             }
         }
         tokio::time::sleep(Duration::from_millis(300)).await;
+        if let Some(previews) = &mut previews {
+            assert!(
+                previews.try_recv().is_err(),
+                "flush altered the unfinished-words signal"
+            );
+        }
         let mut before_end = Vec::new();
         while let Ok(said) = early.try_recv() {
             before_end.push(said);
@@ -2135,6 +2203,36 @@ mod tests {
             server.await.unwrap(),
             before_end,
         )
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn long_wait_flush_keeps_qualifiers_and_waits_for_ordinary_end() {
+        const HELLO: &str = r#"{"type":"Results","is_final":true,"from_finalize":true,"start":0.0,"duration":0.6,"channel":{"alternatives":[{"transcript":"hello"}]}}"#;
+        const ON: &str = r#"{"type":"Results","is_final":true,"from_finalize":true,"start":0.6,"duration":0.4,"channel":{"alternatives":[{"transcript":"on"}]}}"#;
+        let quiet = [(30, SOUND), (20, 0)];
+        let resumed = [(30, SOUND), (1, 80), (19, 0)];
+        for (runs, held, expected, source, calls) in [
+            (&quiet[..], 0, "hello", "flush", 1),
+            (&quiet[..], 1, "hello on", "finalize", 2),
+            (&resumed[..], 0, "hello on", "finalize", 2),
+        ] {
+            let (words, trace, _, count, early) =
+                finish_flushed_mode(runs, 0, &[HELLO, ON], true, held, true).await;
+            assert_eq!((words.as_str(), count), (expected, calls), "{trace}");
+            assert!(early.is_empty(), "{early:?}");
+            assert!(trace.contains(&format!("words from={source}")), "{trace}");
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn long_wait_flush_requires_an_independent_exact_match() {
+        const REVISED: &str = r#"{"type":"Results","is_final":true,"from_finalize":true,"start":0.0,"duration":0.6,"channel":{"alternatives":[{"transcript":"yellow"}]}}"#;
+        const END: &str = r#"{"type":"Results","is_final":true,"from_finalize":true,"start":0.6,"duration":0.4,"channel":{"alternatives":[{"transcript":"lamp"}]}}"#;
+        let (words, trace, _, count, early) =
+            finish_flushed_mode(&[(30, SOUND), (20, 0)], 0, &[REVISED, END], true, 0, true).await;
+        assert_eq!((words.as_str(), count), ("yellow lamp", 2), "{trace}");
+        assert!(trace.contains("words from=finalize"), "{trace}");
+        assert!(early.is_empty(), "{early:?}");
     }
 
     /// The first builder on #1722, 11:36 (`LAMP_SECOND_PREPARED` with early

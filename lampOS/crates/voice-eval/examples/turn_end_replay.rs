@@ -5,7 +5,7 @@
 //! `cargo run --release -p lamp-voice-eval --example turn_end_replay --
 //!  MODEL CLIPS.json [--end-silence-ms 600] [--verdict-ms 130]
 //!  [--speech-level-db DB] [--faint-floor-db DB [--faint-hold-ms MS]]
-//!  [--unfinished-below P] [--unsure-ms MS] [--pause-join on]
+//!  [--unfinished-below P] [--unsure-ms MS] [--pause-join on] [--long-wait-flush on] [--room-pcm-dir DIR]
 //!  --profile NAME:COMMIT_MS:COMPLETE_P:LEAST_SPEECH_MS[:recheck][:short][:start] ...`
 //!
 //! `CLIPS.json` is `[{"id": "...", "wav": "/path.wav"}, ...]`, each a 16 kHz
@@ -36,7 +36,11 @@
 //! (`"let_go": true`, a turn of its own that is not answered), else it goes
 //! on from the turn before, one person assumed: the two are one turn, from
 //! the first's start to the second's end, `"joined"` counting the pieces
-//! joined into it. Prints one JSON
+//! joined into it. With `--long-wait-flush on`, each turn also records the
+//! time of its first eligible Nova pause in `long_wait_flush_ms`. To drive a
+//! local duplex fixture, `--room-pcm-dir DIR` saves each processed clip once
+//! in an existing directory, as 16 kHz little-endian PCM including lead and tail.
+//! It refuses to overwrite a clip. Prints one JSON
 //! line a clip and profile (and dials): each turn's start and end in milliseconds of
 //! the clip's own audio, and the decision that ended it. Nothing is played.
 use lamp_audio::{CAPTURE_SAMPLES, CaptureBlock};
@@ -51,6 +55,7 @@ use lamp_voice::activity::{
 use lamp_voice::{ring_face::level_of, room_floor::Near};
 use serde_json::{Value, json};
 use std::{
+    io::{BufWriter, Write},
     path::Path,
     sync::{
         Arc, Mutex,
@@ -270,7 +275,9 @@ impl Dials {
 }
 
 #[derive(Clone, Copy)]
-struct Room {
+struct Room<'a> {
+    export_pcm: Option<&'a Path>,
+    long_wait_flush: bool,
     speech_level_db: Option<f64>,
     faint_floor_db: Option<f64>,
     faint_hold_ms: u64,
@@ -282,9 +289,14 @@ fn replay(
     model: &Arc<Mutex<SmartTurn>>,
     end_silence_blocks: u16,
     delay: u64,
-    room: Room,
+    room: Room<'_>,
     pause_join: bool,
 ) -> Result<(Vec<Value>, Vec<Value>), Error> {
+    let mut capture = room
+        .export_pcm
+        .map(std::fs::File::create_new)
+        .transpose()?
+        .map(BufWriter::new);
     let samples = match room.speech_level_db {
         Some(target) => scaled(samples, target),
         None => samples.to_vec(),
@@ -316,6 +328,7 @@ fn replay(
     let lead_us = (LEAD_BLOCKS as u64) * BLOCK_US;
     let mut turns: Vec<Value> = Vec::new();
     let mut started = None;
+    let mut flush_ms = None;
     // When the last turn's speech ended, if a confident verdict ended it
     // (`--pause-join on`); and for a turn set off in its grace, by when it
     // is decided and, once decided, whether it goes on from it (`true`) or
@@ -330,6 +343,11 @@ fn replay(
             noise ^= noise << 17;
             let floor = ((noise >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0) * NOISE_PEAK;
             *out = (f64::from(*sample) + floor).clamp(-32768.0, 32767.0) as i16;
+        }
+        if let Some(capture) = &mut capture {
+            for sample in block {
+                capture.write_all(&sample.to_le_bytes())?;
+            }
         }
         clock.store(index as u64, Ordering::Relaxed);
         let at_us = index as u64 * BLOCK_US;
@@ -347,6 +365,7 @@ fn replay(
         };
         match detector.push(frame, probability) {
             Activity::Start(prefix) => {
+                flush_ms = None;
                 grace = paused
                     .filter(|ended| lamp_voice::pause_join::within(*ended, at_us))
                     .map(|ended| {
@@ -371,6 +390,9 @@ fn replay(
                     "short_asks": decision.map_or(0, |decision| decision.short_asks),
                     "speech_ms": decision.and_then(|decision| decision.speech_ms),
                 });
+                if room.long_wait_flush {
+                    turn["long_wait_flush_ms"] = json!(flush_ms);
+                }
                 // Ended before it was decided: let go, as a cough is.
                 let decided = grace.map(|(_, decided)| decided.unwrap_or(false));
                 match turns.last_mut() {
@@ -403,6 +425,9 @@ fn replay(
             }
             Activity::Fault(why) => return Err(why.into()),
             Activity::Quiet | Activity::Continue(_) => {
+                if room.long_wait_flush && flush_ms.is_none() && detector.long_wait_flush_due() {
+                    flush_ms = Some((at_us as i64 - lead_us as i64) / 1000);
+                }
                 if let Some((by, decided @ None)) = grace.as_mut()
                     && at_us >= *by
                 {
@@ -410,6 +435,9 @@ fn replay(
                 }
             }
         }
+    }
+    if let Some(mut capture) = capture {
+        capture.flush()?;
     }
     let asked = asked
         .lock()
@@ -427,7 +455,10 @@ fn main() -> Result<(), Error> {
     };
     let mut end_silence_ms = 600u64;
     let mut verdict_ms = 130u64;
+    let mut export_dir = None;
     let mut room = Room {
+        export_pcm: None,
+        long_wait_flush: false,
         speech_level_db: None,
         faint_floor_db: None,
         faint_hold_ms: 0,
@@ -446,6 +477,14 @@ fn main() -> Result<(), Error> {
             "--profile" => profiles.push(profile(value)?),
             "--speech-level-db" => room.speech_level_db = Some(value.parse()?),
             "--faint-floor-db" => room.faint_floor_db = Some(value.parse()?),
+            "--room-pcm-dir" => export_dir = Some(Path::new(value).canonicalize()?),
+            "--long-wait-flush" => {
+                room.long_wait_flush = match value.as_str() {
+                    "on" => true,
+                    "off" => false,
+                    _ => return Err("expected --long-wait-flush on or off".into()),
+                }
+            }
             "--faint-hold-ms" => room.faint_hold_ms = value.parse()?,
             "--pause-join" => pause_join = lamp_voice::pause_join::enabled(Some(value.as_str())),
             "--unfinished-below" => {
@@ -475,7 +514,11 @@ fn main() -> Result<(), Error> {
     let model = Arc::new(Mutex::new(model));
     let clips: Vec<Value> = serde_json::from_slice(&std::fs::read(clips_path)?)?;
     let end_silence_blocks = u16::try_from(end_silence_ms / 10)?;
-    for clip in &clips {
+    for (index, clip) in clips.iter().enumerate() {
+        let capture = export_dir
+            .as_ref()
+            .map(|dir| dir.join(format!("{index}.pcm")));
+        let mut export_pcm = capture.as_deref();
         let id = clip["id"].as_str().ok_or("a clip without an id")?;
         let samples = read_wav(Path::new(
             clip["wav"].as_str().ok_or("a clip without a wav")?,
@@ -496,10 +539,16 @@ fn main() -> Result<(), Error> {
                     &model,
                     end_silence_blocks,
                     verdict_ms / 10,
-                    room,
+                    Room {
+                        export_pcm: export_pcm.take(),
+                        ..room
+                    },
                     pause_join,
                 )?;
                 let mut line = json!({"clip": id, "profile": profile.name, "audio_ms": samples.len() as u64 / 16, "turns": turns, "verdicts": asked});
+                if let Some(path) = &capture {
+                    line["pcm"] = json!(path);
+                }
                 if let Some(said) = said {
                     line["dials"] = json!(said);
                     line["unfinished_below"] = json!(policy.incomplete_probability);

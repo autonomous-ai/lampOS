@@ -5500,7 +5500,9 @@ fn soft(mut clip: Vec<i16>) -> Vec<i16> {
 enum LinePart {
     /// The flag distinguishes this request's input from an older carried piece.
     Sound(Vec<i16>, bool, u64),
-    Pause,
+    Pause {
+        at_end_only: bool,
+    },
 }
 
 struct Turn {
@@ -9686,14 +9688,18 @@ impl Engine {
             // The line has gone quiet for a moment: its words so far are
             // asked for, the stream kept open (`LAMP_SECOND_EARLY_FINALIZE`).
             // A pause that can't be queued only loses the time it saves.
-            ProviderInput::Paused { request, .. } => {
+            ProviderInput::Paused {
+                request,
+                at_end_only,
+                ..
+            } => {
                 if let Some(audio) = self
                     .turn
                     .as_ref()
                     .filter(|turn| turn.request == request)
                     .and_then(|turn| turn.audio.as_ref())
                 {
-                    let _ = audio.try_send(LinePart::Pause);
+                    let _ = audio.try_send(LinePart::Pause { at_end_only });
                 }
             }
             // Only the lamp's name: told with the line's words, as Gemini's
@@ -11435,8 +11441,9 @@ async fn spoken(
                     }
                 }
                 // Only time is lost if it can't go: the End asks anyway.
-                Some(LinePart::Pause) => {
-                    if listener.flush().is_ok() {
+                Some(LinePart::Pause { at_end_only }) => {
+                    let sent = if at_end_only { listener.flush_for_end() } else { listener.flush() };
+                    if sent.is_ok() {
                         eprintln!("lamp-voice second: request {request}: a pause: its words so far are asked for");
                     }
                 }

@@ -857,6 +857,9 @@ pub enum ProviderInput {
     /// the second route asks its speech to text for the words so far, the
     /// stream kept open. The Live worker takes nothing from it.
     Paused {
+        /// Use these words only at ordinary End (#9658).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        at_end_only: bool,
         request: u64,
         privacy_generation: u64,
     },

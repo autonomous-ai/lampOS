@@ -1,5 +1,9 @@
 # Các công tắc
 
+## Xác nhận lời nói trong lúc chờ (#9658)
+
+`LAMP_SECOND_LONG_WAIT_FLUSH=on` cho phép Nova yêu cầu bản chép lời cuối một lần khi mic vẫn mở. Điều kiện là đã có ít nhất 500 ms tiếng nói, 600 ms im lặng và bộ phát hiện vẫn đang chờ vì câu chưa rõ hoặc chưa trọn. Âm thanh tiếp tục truyền. Khi lượt nói kết thúc theo quy tắc thông thường, hệ thống chỉ dùng kết quả đã đến kịp nếu nó khớp chính xác với lời đã nghe trước yêu cầu, bao phủ hết tiếng nói và không có âm mới vượt ngưỡng. Nếu không, Nova xác nhận như cũ. Mặc định tắt. Bỏ biến rồi khởi động lại dịch vụ giọng nói để quay lại mặc định. `LAMP_SECOND_EARLY_FINALIZE=on` được ưu tiên. Flux không dùng cơ chế này.
+
 ## Connect SDK và kit phát triển (#9438)
 
 Connect SDK có sẵn trong ứng dụng (`control.set`) điều khiển kit. Lựa chọn

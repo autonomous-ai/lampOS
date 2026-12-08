@@ -620,6 +620,35 @@ impl TurnDetector {
         if self.active { self.silence_count } else { 0 }
     }
 
+    /// Once the 600 ms fallback window has elapsed, only a confirmed longer
+    /// uncertain/incomplete wait can benefit from an STT flush. No state is changed.
+    pub fn long_wait_flush_due(&self) -> bool {
+        if !self.active
+            || self.abandoned
+            || self.waiting
+            || self.pause_blocks() != END_SILENCE_BLOCKS
+        {
+            return false;
+        }
+        self.confirmation.as_ref().is_some_and(|c| {
+            let Pause::Heard(heard) = c.pause else {
+                return false;
+            };
+            let policy = c.policy;
+            if c.speech_blocks < policy.least_speech_blocks.max(50)
+                || !(0.0..policy.complete_probability).contains(&heard.probability)
+            {
+                return false;
+            }
+            let deadline = if heard.probability < policy.incomplete_probability {
+                policy.incomplete_blocks
+            } else {
+                policy.uncertain_wait_blocks()
+            };
+            c.pause_blocks < deadline
+        })
+    }
+
     pub fn push(&mut self, frame: ObservedAudio, probability: f32) -> Activity {
         self.push_heard(frame, probability, Some(probability))
     }

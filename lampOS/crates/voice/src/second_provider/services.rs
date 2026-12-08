@@ -186,6 +186,10 @@ pub trait Listener: Send {
     fn flush(&self) -> net::Result<()> {
         Ok(())
     }
+    /// Ask for a final that may be reused only at ordinary End.
+    fn flush_for_end(&self) -> net::Result<()> {
+        Ok(())
+    }
 }
 
 impl Listener for SttStream {
@@ -202,7 +206,10 @@ impl Listener for SttStream {
         self.take_words()
     }
     fn flush(&self) -> net::Result<()> {
-        SttStream::paused(self)
+        self.paused()
+    }
+    fn flush_for_end(&self) -> net::Result<()> {
+        self.pause_for(true)
     }
     fn finish(self: Box<Self>, request: u64) -> BoxFuture<'static, net::Result<String>> {
         Box::pin(SttStream::finish(*self, request))
