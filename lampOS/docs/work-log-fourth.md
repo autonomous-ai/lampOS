@@ -1,3 +1,11 @@
+## 2026-12-08 — Wait-words kit sealed; record-only observer next
+
+[#9842](https://github.com/autonomous-ai/lampOS/pull/9842) at 585fd23d0bbe3debe1616bf3a1e6cd85fb976843 records the exact local diagnostic archive b1a693354b0257810e9f9c05583ac1f2152ba07a930aa5ee1ead218e2fe7bf4e (2,090,085 bytes, 100 members). Fresh extraction verifies 99 payload files and passes 107 supplied synthetic tests; four retained mocked cleanup tests also pass. All eleven unchanged independent contradiction probes now retain unknown; 62 focused checks pass. Four local build/arm validations retain sixteen missing-asset refusals. No device, playback or model execution; development speech rendered to files only.
+
+[KIT READ ASK on #9680](https://github.com/autonomous-ai/lampOS/issues/9680#issuecomment-7512097032), also Queue #9075 and PR. Frozen48 first attempts, 2,520-second worst case, shared50-minute cap/absolute08:20. Missing cough/scenes remain unrun. Admission requires actual18439/18503 installed/running bytes and effective settings; cleanup requires both worker closure and matching outer supervisor proof. Host support never becomes acoustic, semantic, device or goal qualification. Tests read/holder yes/same SHA/PLAYING and actual07:25 receipt remain separate.
+
+PM15:55 approved numeric asker-first observer under existing default-off record mode, due Wed18:00, after this kit. Current Keep-only traces cannot reconstruct all candidate windows; nominal45/6dB stays unmeasured. Starting that offline piece now; no threshold, on-mode or cut-in change. All kit helpers are closed.
+
 ## 2026-12-08 — Carrier arm v3 cleared; exact night Voice dry exercise sealed
 
 [#9788 v3 READ-OK](https://github.com/autonomous-ai/lampOS/pull/9788#issuecomment-7510925366) at 38edb6678f5ba997c85b15ea1cdcc20976b591c9: ON requires WORDS plus HEARD_CALL_TAKES_NEXT_LINE; OFF requires both absent, with six other settings matched before/after. This is the named bundle, not WORDS-only causality. Archive b044a99633eea732edb350be3186b0bf112c5d248b5f73f4771cbc09d88f5325, 19,020 bytes/nine members; 38 supplied and nine independent tests pass. PR body corrected from v2/27 to v3/38. Original dry receipts omit carrier, so arms remain unknown. No device or goal clearance.
