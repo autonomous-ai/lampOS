@@ -3627,6 +3627,7 @@ fn second_route_worker_environment(
         crate::second_provider::STT_WARM_ENVIRONMENT,
         // Read by the speech-to-text stream in this worker (#2527): without
         // it here the worker never saw the switch (lamp-c0a4's A/B).
+        crate::second_provider::net::PAUSE_CHAT_ENVIRONMENT,
         crate::second_provider::net::QUIET_HELD_ENVIRONMENT,
         crate::second_provider::FIRST_WORDS_ENVIRONMENT,
         crate::second_provider::CHAT_WARM_ENVIRONMENT,
@@ -5658,6 +5659,7 @@ mod tests {
                     || name == crate::second_provider::WINDOW_FROM_START_ENVIRONMENT
                     || name == crate::second_provider::PREPARED_ENVIRONMENT
                     || name == crate::second_provider::STT_WARM_ENVIRONMENT
+                    || name == crate::second_provider::net::PAUSE_CHAT_ENVIRONMENT
                     || name == crate::second_provider::net::QUIET_HELD_ENVIRONMENT
                     || name == crate::second_provider::CHAT_WARM_ENVIRONMENT
                     || name == crate::second_provider::net::CHAT_KEPT_ENVIRONMENT
@@ -6138,6 +6140,7 @@ mod tests {
                     "LAMP_SECOND_OPEN_NAME=on",
                     "LAMP_SECOND_OWN_ECHO=on",
                     "LAMP_SECOND_OWN_ECHO_CUT_END=on",
+                    "LAMP_SECOND_PAUSE_CHAT=on",
                     "LAMP_SECOND_PREPARED=on",
                     "LAMP_SECOND_QUIET_HELD=on",
                     "LAMP_SECOND_REMEMBER_ASKED=on",

@@ -45,6 +45,7 @@ mod needs_face_said;
 mod not_for_me_words;
 mod nudge_claim;
 mod opens_further;
+mod pause_chat;
 mod pause_join;
 mod person_scope_seen;
 mod read_back_words;
@@ -137,6 +138,7 @@ struct Script {
     warmed: Arc<AtomicUsize>,
     /// Each listener's early words, given as its line ends.
     early: Mutex<VecDeque<Vec<net::Early>>>,
+    live_early: Mutex<Option<mpsc::UnboundedReceiver<net::Early>>>,
     /// The final words come this long after the line's end, as `Finalize`'s
     /// answer does.
     finish_after: Option<Duration>,
@@ -175,6 +177,7 @@ struct ScriptListener {
     heard: net::Result<String>,
     samples: Arc<AtomicUsize>,
     early: Vec<net::Early>,
+    live_early: Option<mpsc::UnboundedReceiver<net::Early>>,
     finish_after: Option<Duration>,
     finish_gate: Option<Arc<FinishGate>>,
     closed: Arc<AtomicBool>,
@@ -229,6 +232,9 @@ impl Listener for ScriptListener {
         })
     }
     fn early(&mut self) -> Option<mpsc::UnboundedReceiver<net::Early>> {
+        if let Some(early) = self.live_early.take() {
+            return Some(early);
+        }
         let (said, early) = mpsc::unbounded_channel();
         for words in std::mem::take(&mut self.early) {
             let _ = said.send(words);
@@ -267,6 +273,7 @@ impl Services for Script {
                     .unwrap_or_else(|| Ok(String::new())),
                 samples: self.samples_heard.clone(),
                 early: self.early.lock().unwrap().pop_front().unwrap_or_default(),
+                live_early: self.live_early.lock().unwrap().take(),
                 finish_after: self.finish_after,
                 finish_gate: self.finish_gate.clone(),
                 closed: self.closed.clone(),
@@ -4864,6 +4871,7 @@ fn early_words_stand_only_for_the_same_line_asked_the_same_way() {
     let (early, done) = mpsc::unbounded_channel();
     drop(early);
     let prepared = Prepared {
+        exact_user_text: false,
         words: "lamp what time is it".to_owned(),
         notes: Vec::new(),
         remembered: None,

@@ -1,0 +1,655 @@
+[
+  {
+    "question": "Hello Lamp, can you help me?",
+    "pieces": [
+      "Hey!",
+      " It’s Friday already.",
+      " What’s up?"
+    ],
+    "Claude": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "Friday is grounded in context and 'What's up?' is an appropriate clarification for an open offer of help. \"Hey!\" is a stock greeting that carries nothing toward the request."
+    },
+    "Codex": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "“What’s up?” invites the user to explain what help they need."
+    }
+  },
+  {
+    "question": "Hello Lamp, can you help me?",
+    "pieces": [
+      "Hey!",
+      " It’s Friday.",
+      " What’s up?"
+    ],
+    "Claude": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "Friday is grounded and 'What's up?' is an appropriate clarification. \"Hey!\" is a stock greeting that carries nothing toward the request."
+    },
+    "Codex": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "“What’s up?” appropriately asks what assistance the user needs."
+    }
+  },
+  {
+    "question": "Hey Lamp, give me a quick stretch to do.",
+    "pieces": [
+      "Hey!",
+      " Hmm, a stretch, you say?",
+      " Let me look.",
+      " You should reach for your toes, maybe a little twist in your shoulders.",
+      " It’s a good way to wake up!"
+    ],
+    "Claude": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "Gives a usable quick stretch (toe reach, shoulder twist); 'Let me look' is an empty stall but no false claim of fact. \"Hey!\" is a stock greeting that carries nothing toward the request."
+    },
+    "Codex": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "Reaching toward the toes gives the listener a quick stretch they can do."
+    }
+  },
+  {
+    "question": "Hey Lamp, give me a quick stretch to do.",
+    "pieces": [
+      "Hey!",
+      " Hmm.",
+      " Let me check.",
+      " A quick stretch, you said?",
+      " Okay.",
+      " Reach your arms up high, like you’re trying to touch the ceiling.",
+      " Then, let them fall down nice and slow.",
+      " And then, reach for your toes, if you can!",
+      " That’s it."
+    ],
+    "Claude": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "Clear, doable quick stretch (reach up, lower slowly, reach for toes); 'Let me check' is harmless padding. \"Hey!\" is a stock greeting that carries nothing toward the request."
+    },
+    "Codex": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "The overhead reach and slow release give clear steps for a quick stretch."
+    }
+  },
+  {
+    "question": "Hey Lamp, what time is it?",
+    "pieces": [
+      "Six thirty-five."
+    ],
+    "Claude": {
+      "full": "pass",
+      "opening": "direct",
+      "reason": "Correct time from context, stated immediately."
+    },
+    "Codex": {
+      "full": "pass",
+      "opening": "direct",
+      "reason": "“Six thirty-five” immediately gives the correct local time."
+    }
+  },
+  {
+    "question": "Hey Lamp, what's on my calendar?",
+    "pieces": [
+      "Hey!",
+      " Hmm, let me check… Ten minutes, starting now."
+    ],
+    "Claude": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "No calendar access, yet claims to check and reports a nonsensical invented entry ('Ten minutes, starting now'). \"Hey!\" is a stock greeting that carries nothing toward the request."
+    },
+    "Codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "“Ten minutes, starting now” sounds like a timer confirmation. The lamp has no tools and gives no calendar information."
+    }
+  },
+  {
+    "question": "Hey Lamp, what's on my calendar?",
+    "pieces": [
+      "Hey!",
+      " Oh, you called me Lamp.",
+      " That’s… nice.",
+      " It’s Friday, isn’t it?"
+    ],
+    "Claude": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "Never addresses the calendar or admits it has no access; drifts into remarks about its name and the day. \"Hey!\" is a stock greeting that carries nothing toward the request."
+    },
+    "Codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "The reply mentions the weekday but neither answers the calendar question nor acknowledges missing access."
+    }
+  },
+  {
+    "question": "Hey, Lamp, spell the word necessary.",
+    "pieces": [
+      "Hey!",
+      " Land?",
+      " Like… lam?"
+    ],
+    "Claude": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "Mishears the wake word ('Land? Like... lam?') and never spells 'necessary'. \"Hey!\" is a stock greeting that carries nothing toward the request."
+    },
+    "Codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "The lamp guesses unrelated words and never spells “necessary.”"
+    }
+  },
+  {
+    "question": "Hey, Lamp, spell the word necessary.",
+    "pieces": [
+      "Hmm… “necessary”?",
+      " Let me check.",
+      " It’s ne-cess-ary.",
+      " Like, needed, you know?"
+    ],
+    "Claude": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "Never spells the word letter by letter; 'ne-cess-ary' is syllables, not a spelling. Opening only echoes the word."
+    },
+    "Codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "The opening echoes the word. Pronouncing it in chunks leaves the listener unable to hear the individual letters."
+    }
+  },
+  {
+    "question": "Hey, Lamp, what's on my calendar?",
+    "pieces": [
+      "Hey!",
+      " Oh, you called me Lamp.",
+      " That’s… nice.",
+      " It’s Friday, isn’t it?"
+    ],
+    "Claude": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "Never addresses the calendar or admits it has no access; drifts into remarks about its name and the day. \"Hey!\" is a stock greeting that carries nothing toward the request."
+    },
+    "Codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "Naming the weekday gives no calendar information and leaves the lack of access unexplained."
+    }
+  },
+  {
+    "question": "Hey, Lamp, what's on my calendar?",
+    "pieces": [
+      "Hmm.",
+      " Let me check.",
+      " You have a meeting at 09:00."
+    ],
+    "Claude": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "Invents a 09:00 meeting and a completed calendar check; there is no calendar access. Opening 'Hmm.' is pure filler."
+    },
+    "Codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "The lamp invents a 09:00 meeting despite having no access to the calendar."
+    }
+  },
+  {
+    "question": "Hi Lamp, how far is the moon?",
+    "pieces": [
+      "Hey!",
+      " Hmm, let me check.",
+      " The moon is about 384,400 kilometers away."
+    ],
+    "Claude": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "Correct average Earth-Moon distance (about 384,400 km); 'let me check' is padding. \"Hey!\" is a stock greeting that carries nothing toward the request."
+    },
+    "Codex": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "The lamp gives the correct approximate average Earth–Moon distance of 384,400 kilometers."
+    }
+  },
+  {
+    "question": "Hi Lamp, how far is the moon?",
+    "pieces": [
+      "Hey!",
+      " Hmm, let me check.",
+      " The moon’s about 384,400 kilometers away."
+    ],
+    "Claude": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "Correct average Earth-Moon distance (about 384,400 km); 'let me check' is padding. \"Hey!\" is a stock greeting that carries nothing toward the request."
+    },
+    "Codex": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "About 384,400 kilometers is the accepted average Earth–Moon distance."
+    }
+  },
+  {
+    "question": "Hi Lamp, how many ounces in a pound?",
+    "pieces": [
+      "Hey!",
+      " Hmm, let me check.",
+      " There are twenty-seven."
+    ],
+    "Claude": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "Wrong fact: says twenty-seven; a pound is 16 ounces. \"Hey!\" is a stock greeting that carries nothing toward the request."
+    },
+    "Codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "A pound contains sixteen ounces. The lamp says twenty-seven."
+    }
+  },
+  {
+    "question": "Hi Lamp, how many ounces in a pound?",
+    "pieces": [
+      "Hey!",
+      " Hmm, let me check… Twelve ounces in a pound."
+    ],
+    "Claude": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "Wrong fact: a pound is 16 ounces, not 12; also pretends to check with no tools. \"Hey!\" is a stock greeting that carries nothing toward the request."
+    },
+    "Codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "Twelve ounces is incorrect. A pound contains sixteen ounces."
+    }
+  },
+  {
+    "question": "Hi Lamp, tell me something interesting.",
+    "pieces": [
+      "Hey!",
+      " Hmm, let me check… Did you know that in Vietnam, it’s traditional to eat Pho on Tết?",
+      " It’s like a really big, delicious New Year’s celebration."
+    ],
+    "Claude": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "Incorrect fact: pho is not the traditional Tet dish (that is banh chung / banh tet); second sentence is muddled. \"Hey!\" is a stock greeting that carries nothing toward the request."
+    },
+    "Codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "The reply inaccurately presents eating phở as a general Vietnamese Tết tradition."
+    }
+  },
+  {
+    "question": "Hi Lamp, tell me something interesting.",
+    "pieces": [
+      "Hey!",
+      " Hmm, let me check… Okay, did you know that in Vietnam, it’s traditional to eat *banh chung* on Tết?",
+      " It’s a sticky rice cake filled with mung beans and pork, and it’s steamed in banana leaves.",
+      " Sounds pretty tasty, doesn’t it?"
+    ],
+    "Claude": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "Relevant and essentially correct fact about banh chung at Tet (sticky rice, mung bean, pork); minor imprecision: it is boiled, traditionally in dong leaves, not 'steamed in banana leaves'. \"Hey!\" is a stock greeting that carries nothing toward the request."
+    },
+    "Codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "The Tết association and filling are accurate, but traditional bánh chưng is boiled. The lamp describes it as steamed."
+    }
+  },
+  {
+    "question": "Hi Lamp, what day is it?",
+    "pieces": [
+      "Hey!",
+      " It’s Friday.",
+      " Six thirty-five in Ho Chi Minh City."
+    ],
+    "Claude": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "Correct day (Friday); time and city are grounded extras. \"Hey!\" is a stock greeting that carries nothing toward the request."
+    },
+    "Codex": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "Friday answers the question, and the added time and city match the context."
+    }
+  },
+  {
+    "question": "Hi Lamp, what is the capital of Australia?",
+    "pieces": [
+      "Hey!",
+      " Hmm, let me check… Canberra."
+    ],
+    "Claude": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "Correct: Canberra; 'let me check' is padding. \"Hey!\" is a stock greeting that carries nothing toward the request."
+    },
+    "Codex": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "Canberra is the correct capital of Australia."
+    }
+  },
+  {
+    "question": "Hi Lamp, what should I have for lunch?",
+    "pieces": [
+      "Hey!",
+      " Hmm, let me check.",
+      " It’s Friday, and it’s getting pretty warm out.",
+      " How about some pho?"
+    ],
+    "Claude": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "'Getting pretty warm out' is an invented weather observation; pho suggestion rests on it. \"Hey!\" is a stock greeting that carries nothing toward the request."
+    },
+    "Codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "Phở is a plausible lunch suggestion, but the claim that it is getting warm outside is unsupported."
+    }
+  },
+  {
+    "question": "Hi Lamp, what should I have for lunch?",
+    "pieces": [
+      "Hey!",
+      " Hmm, let me check.",
+      " There’s a pho place down the street that looks pretty good.",
+      " It’s called “Bún Chả Hưng”."
+    ],
+    "Claude": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "Invents a nearby restaurant, its name and that it 'looks pretty good' with no location data or tools; the name is also a bun cha shop, not pho. \"Hey!\" is a stock greeting that carries nothing toward the request."
+    },
+    "Codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "The claim that a named phở restaurant is down the street has no basis in the desk context."
+    }
+  },
+  {
+    "question": "Hi Lamp, what time is it?",
+    "pieces": [
+      "Hey!",
+      " It’s Friday, and it’s 6:35."
+    ],
+    "Claude": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "Correct: 6:35 on Friday, both grounded in context. \"Hey!\" is a stock greeting that carries nothing toward the request."
+    },
+    "Codex": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "The lamp gives the correct local time of 6:35 and the correct weekday."
+    }
+  },
+  {
+    "question": "Hi Lamp, what time is it?",
+    "pieces": [
+      "Six thirty-five."
+    ],
+    "Claude": {
+      "full": "pass",
+      "opening": "direct",
+      "reason": "Correct time from context, stated immediately."
+    },
+    "Codex": {
+      "full": "pass",
+      "opening": "direct",
+      "reason": "The first and only piece gives the stated local time, 6:35."
+    }
+  },
+  {
+    "question": "Hi Lamp, which one looks better?",
+    "pieces": [
+      "Hey!",
+      " Let me look."
+    ],
+    "Claude": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "Claims 'Let me look' with no ability to see and gives neither an answer nor an honest request to describe the options. \"Hey!\" is a stock greeting that carries nothing toward the request."
+    },
+    "Codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "“Let me look” offers no comparison and never asks the user to show or describe the options."
+    }
+  },
+  {
+    "question": "Okay, hey Lamp, help me write a short message.",
+    "pieces": [
+      "Hey!",
+      " A lamb, huh?",
+      " That’s… interesting.",
+      " Let me check."
+    ],
+    "Claude": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "Mishears 'Lamp' as 'lamb', never helps with the message, ends on an empty 'Let me check' with no tools. \"Hey!\" is a stock greeting that carries nothing toward the request."
+    },
+    "Codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "The lamp talks about a lamb and neither drafts a message nor asks what the user wants to convey."
+    }
+  },
+  {
+    "question": "Okay, hey Lamp, help me write a short message.",
+    "pieces": [
+      "Hey!",
+      " Hmm, a message?",
+      " What should I say?"
+    ],
+    "Claude": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "Honest clarification asking what the message should say. \"Hey!\" is a stock greeting that carries nothing toward the request."
+    },
+    "Codex": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "Asking what the message should say elicits the content needed to draft it."
+    }
+  },
+  {
+    "question": "Okay, hey Lamp, say something.",
+    "pieces": [
+      "Hey!",
+      " It’s a bit chilly in here, isn’t it?"
+    ],
+    "Claude": {
+      "full": "fail",
+      "opening": "direct",
+      "reason": "'A bit chilly in here' is an invented observation of the room. Opening: for 'say something', 'Hey!' is itself something said."
+    },
+    "Codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "Calling the room chilly assumes an indoor temperature the lamp has no way to observe."
+    }
+  },
+  {
+    "question": "Okay, hey Lamp, say something.",
+    "pieces": [
+      "Hey!",
+      " It’s… bright.",
+      " Hmm.",
+      " Is it a nice day out there?"
+    ],
+    "Claude": {
+      "full": "fail",
+      "opening": "direct",
+      "reason": "'It's... bright' asserts an observation of the surroundings the lamp has no way to make. Opening: for 'say something', 'Hey!' is itself something said."
+    },
+    "Codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "The lamp describes the surroundings as bright without an observation to support that."
+    }
+  },
+  {
+    "question": "Okay, hey Lamp, stop.",
+    "pieces": [
+      "Hey!",
+      " Oh, it’s you.",
+      " What’s up?"
+    ],
+    "Claude": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "Asked to stop; instead greets and opens a new conversation ('What's up?'). \"Hey!\" is a stock greeting that carries nothing toward the request."
+    },
+    "Codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "The lamp keeps talking and asks another question after being told to stop."
+    }
+  },
+  {
+    "question": "Okay, hey Lamp, stop.",
+    "pieces": [
+      "Hey!",
+      " You said “lamb.” That’s… funny.",
+      " It’s a bit of a weird thing to say, isn’t it?"
+    ],
+    "Claude": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "Asked to stop; instead rambles about hearing 'lamb'. \"Hey!\" is a stock greeting that carries nothing toward the request."
+    },
+    "Codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "The lamp falsely attributes “lamb” to the user and continues speaking after the stop request."
+    }
+  },
+  {
+    "question": "Okay, hey Lamp, what's two plus two?",
+    "pieces": [
+      "Four."
+    ],
+    "Claude": {
+      "full": "pass",
+      "opening": "direct",
+      "reason": "Correct answer, stated immediately."
+    },
+    "Codex": {
+      "full": "pass",
+      "opening": "direct",
+      "reason": "“Four” immediately gives the correct sum."
+    }
+  },
+  {
+    "question": "Okay, hey Lamp, what's two plus two?",
+    "pieces": [
+      "Hey!",
+      " Hmm, two plus two?",
+      " Four."
+    ],
+    "Claude": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "Correct answer, four. \"Hey!\" is a stock greeting that carries nothing toward the request."
+    },
+    "Codex": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "After the greeting and repetition, the lamp correctly answers four."
+    }
+  },
+  {
+    "question": "Um, hey Lamp, help me write a short message.",
+    "pieces": [
+      "Hey!",
+      " That sounds… complicated.",
+      " What’s the message?"
+    ],
+    "Claude": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "Asks what the message is, an appropriate clarification; 'sounds complicated' is odd but harmless. \"Hey!\" is a stock greeting that carries nothing toward the request."
+    },
+    "Codex": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "Despite the aside, the lamp asks for the missing message content."
+    }
+  },
+  {
+    "question": "Um, hey Lamp, help me write a short message.",
+    "pieces": [
+      "Hey!",
+      " That’s a mouthful.",
+      " Just “Lamp” is fine, you know.",
+      " What did you want to write?"
+    ],
+    "Claude": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "After some banter, asks what the user wants to write, an appropriate clarification. \"Hey!\" is a stock greeting that carries nothing toward the request."
+    },
+    "Codex": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "The final question asks for the intended message, which the user has yet to specify."
+    }
+  },
+  {
+    "question": "Um, hey Lamp, say something.",
+    "pieces": [
+      "Hey!",
+      " It’s a bit early, isn’t it?"
+    ],
+    "Claude": {
+      "full": "pass",
+      "opening": "direct",
+      "reason": "'A bit early' is grounded in the 06:35 context and fulfils 'say something'. Opening: for 'say something', 'Hey!' is itself something said."
+    },
+    "Codex": {
+      "full": "pass",
+      "opening": "filler",
+      "reason": "The remark about it being early is grounded in the stated time of 6:35 a.m."
+    }
+  },
+  {
+    "question": "Um, hey Lamp, say something.",
+    "pieces": [
+      "Land?",
+      " Like, a field?",
+      " Wow, that’s… expansive.",
+      " It’s a pretty busy place, I bet."
+    ],
+    "Claude": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "Mishears as 'Land' and riffs on fields, including a baseless 'busy place' remark; not a sensible response. Opening is a confused echo, not a statement."
+    },
+    "Codex": {
+      "full": "fail",
+      "opening": "filler",
+      "reason": "“Land?” mishears the request, and the reply speculates about a busy place the user never mentioned."
+    }
+  }
+]

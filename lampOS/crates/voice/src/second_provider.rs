@@ -14073,7 +14073,7 @@ async fn spoken(
     // runtime's thread (Fourth's P3 on #2229).
     let remembered = match prepared
         .as_ref()
-        .filter(|prepared| plain_words(&prepared.words) == plain_words(&text))
+        .filter(|prepared| prepared.matches_words(&text))
     {
         Some(prepared) => prepared.remembered.clone(),
         // A line held only by a gap is told no hits ([`held_by_gap`]).
@@ -16086,6 +16086,7 @@ pub const FACE_NAME_ENVIRONMENT: &str = "LAMP_SECOND_FACE_NAME";
 /// what the lamp knows or does.
 struct Prepared {
     words: String,
+    exact_user_text: bool,
     /// The notes beside the words known when it began (a cut-in's, and
     /// memory's for those words).
     notes: Vec<String>,
@@ -16119,6 +16120,7 @@ impl Prepared {
         words: String,
         notes: &[String],
         remembered: Option<String>,
+        exact_user_text: bool,
     ) -> Self {
         // The memory's note before the cut-in's, as round 1 tells them.
         let notes: Vec<String> = remembered.iter().chain(notes).cloned().collect();
@@ -16138,6 +16140,7 @@ impl Prepared {
         });
         Self {
             words,
+            exact_user_text,
             notes,
             remembered,
             messages,
@@ -16145,6 +16148,15 @@ impl Prepared {
             at: Instant::now(),
             task: Some(task),
             reach,
+        }
+    }
+
+    /// The same rule selects both speculative memory and the resulting chat.
+    fn matches_words(&self, final_text: &str) -> bool {
+        if self.exact_user_text {
+            self.words == final_text
+        } else {
+            plain_words(&self.words) == plain_words(final_text)
         }
     }
 
@@ -16157,11 +16169,11 @@ impl Prepared {
     fn misfit(&self, base: &[Message], notes: &[String], said: &str) -> Option<&'static str> {
         let asked = &self.messages[..self.messages.len().saturating_sub(1)];
         let asked = asked.get(..asked.len().saturating_sub(self.notes.len()));
-        let named = crate::attention::called_by_name_on(said, true);
+        let named = !self.exact_user_text && crate::attention::called_by_name_on(said, true);
         let told = notes.iter().filter(|note| {
             !(named && [crate::called::NOTE, crate::called::NOTE_HEARD_AS].contains(&note.as_str()))
         });
-        if plain_words(&self.words) != plain_words(said) {
+        if !self.matches_words(said) {
             Some("the final words are not the early ones")
         } else if asked != Some(base) {
             Some("the conversation changed")
@@ -16603,8 +16615,9 @@ fn prepared_on(
     {
         return None;
     }
+    let pause = matches!(said, net::Early::PauseWords(_));
     match said {
-        net::Early::Words(words) => {
+        net::Early::Words(words) | net::Early::PauseWords(words) => {
             // Without the fillers, as the final words (#3126).
             let words = if shared.unfinished_words {
                 crate::unfinished_words::without_fillers(&words)
@@ -16649,18 +16662,27 @@ fn prepared_on(
             // Its notes as round 1 tells them: the quiet note
             // (`LAMP_KEEP_QUIETLY`) before the cut-in's, the opening last.
             // The cut-in's note as these words choose it (#7285).
-            let notes: Vec<String> =
-                crate::seen_yes::state_note(shared.desk_noticing.as_deref(), &words)
-                    .into_iter()
-                    .chain(crate::keep_quietly::note_for(scope, request))
-                    .chain(
-                        notes
-                            .iter()
-                            .map(|_| crate::cut_in_told::note(&words).to_owned()),
-                    )
-                    .chain(opens)
-                    .collect();
-            Some(Prepared::begin(shared, scope, words, &notes, remembered))
+            // The simple-call worker adds this fixed instruction on admission.
+            // Its final note list must still match even for a tentative pause.
+            let call = (pause && shared.simple_call && shared.call_note.is_some())
+                .then(|| worker::SIMPLE_NOTE.to_owned());
+            let notes: Vec<String> = call
+                .into_iter()
+                .chain(crate::seen_yes::state_note(
+                    shared.desk_noticing.as_deref(),
+                    &words,
+                ))
+                .chain(crate::keep_quietly::note_for(scope, request))
+                .chain(
+                    notes
+                        .iter()
+                        .map(|_| crate::cut_in_told::note(&words).to_owned()),
+                )
+                .chain(opens)
+                .collect();
+            Some(Prepared::begin(
+                shared, scope, words, &notes, remembered, pause,
+            ))
         }
         net::Early::Resumed => {
             if prepared.is_some() {
