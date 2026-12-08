@@ -87,3 +87,36 @@ Run the following in the local Vosk environment with the [frozen duplex corpus](
 ```sh
 python3.12 corpus_previews.py "$INDEX" "$DUPLEX" "$PAIRS" "$MODEL"
 ```
+
+## Moving End changes which words are ready
+
+At the first 300 ms pause following at least 300 ms of detected speech, the local recognizer would have closed **before later voiced frames on 45 of 70 finished recordings**. On 42 of those 45, its final words differed from its own ordinary-End transcript. Waiting 600 ms still closed before later voice on 16/70. All 16 transcripts changed. On the 46 late-qualifier control turns, the 300 and 600 ms choices cut later voice and changed the transcript on 34 and 14 turns respectively. Repeating ordinary End changed zero qualifier transcripts.
+
+| Last detector turn | Policy | Ends before later detected voice | Changed final transcript | Matching preview at chosen End¹ |
+|---|---|---:|---:|---:|
+| Finished human, 70 | Repeat ordinary End | 0 | 6 | 46 |
+| | First 300 ms quiet | 45 | 45 | 16 |
+| | First 600 ms quiet | 16 | 18 | 30 |
+| All human, 146 | Repeat ordinary End | 0 | 14 | 111 |
+| | First 300 ms quiet | 84 | 87 | 32 |
+| | First 600 ms quiet | 32 | 41 | 66 |
+
+¹ A nonempty interim had to match both the final from the selected boundary and the initial ordinary-End final. The 70 are part of the 146. Results compare exact local strings, and ordinary-End repeats show recognition variability even on identical input. A detected voiced frame can include noise. Each replay begins at the same original turn start. It stops on the first eligible quiet interval or at ordinary End, whichever comes first. It does not simulate how a subsequent turn would handle a continuation. [All 272 turns, including retrospective last-voice controls](retime-corpus.jsonl)
+
+For a second comparison, we gave both synthetic voices the *future* last voiced frame of each of the 18 complete, cue-free, endpoint-matched s0 questions. At each new End the recognizer saw only the PCM up to that instant. If its final transcript changed, another retrospective check restored ordinary End and its interim. All 18 plays per voice stayed in the estimate. The traces supply the original played-reference-to-decision, decision-to-words, words-to-first-chat-event, and chat-event-to-first-provider-audio intervals. Moving End advances the decision by the number of removed PCM milliseconds. An exact interim at that new End permits finalization and chat to overlap. Their combined duration is the larger of those two intervals when matched and their sum otherwise. The post-chat interval is held fixed.
+
+| End used for chat preparation | Exact preview, Daniel / Samantha, out of 18 each | Projected reference-to-packet p50, ms | Projected p90, ms | Within 1,500 ms |
+|---|---|---:|---:|---:|
+| Ordinary End | 16 / 17 | 2,354–2,428 | 4,167 | 0/18 in each voice |
+| Last voiced frame + 600 ms, capped at ordinary End | 16 / 17 | 2,352–2,354 | 2,852–2,935 | 0/18 |
+| Last voiced frame + 300 ms, capped at ordinary End | 13 / 14 | 2,186–2,264 | 2,845–3,146 | 0/18 |
+| End of last voiced frame | 4 / 5–6 | 2,117–2,189 | 2,846–3,689 | 0/18 |
+
+Three synthetic passes used the same pinned PCM. The last-frame policy reverted one Daniel and two Samantha transcripts. One Samantha interim moved across the callback deadline on repeat. The reported ranges span voices and runs. Even with retrospective knowledge, the 390 ms median End advance in that policy costs most of the private chat opportunities. These estimates use field service timings and synthetic recognition. Room timing and reply quality for a changed input require a separate measurement. [Per-play component results](retime-s0-rows.jsonl) · [Two additional runs](retime-s0-repeats.jsonl)
+
+Reproduce with the corpus inputs above and the [synthetic waveform manifest and fixture loader](https://github.com/autonomous-ai/lampOS/tree/85282cd13a29fa92dffa0c6a9555e96632e8f45a/lampOS/docs/verification/s0-provider-replay-9658). WAV_DIR contains the hash-checked Samantha and Daniel readings. HOLDER is the same retained numeric s0 ledger as the field replay. Both readers use the small English Vosk 0.15 model.
+
+```sh
+python3.12 retime_end.py "$INDEX" "$DUPLEX" "$PAIRS" "$MODEL" --jobs 3
+python3.12 retime_projection.py "$FIXTURE_DIR" "$WAV_DIR" "$MODEL" "$HOLDER" --rows
+```
