@@ -1165,6 +1165,38 @@ pub(crate) const SIMPLE_HELD: &str =
 /// in it (a sound, a cough, room noise), and no tap.
 pub(crate) const SIMPLE_NO_WORDS: &str = "no words heard in it (LAMP_SIMPLE_CALL)";
 
+/// `on` exactly, off unless set; only with [`SIMPLE_CALL_ENVIRONMENT`] on
+/// (#9697 goal 2, the Team Lead's Queue 04:52): a line let out only as begun
+/// within 20 s of the lamp's last words (`worker::SIMPLE_GOING_ON`) may be
+/// declined. It is told the conversation's note as
+/// `worker::Heeding::conversation_note_for` gives it (not for a line asking
+/// for the lamp's own work, nor one begun over its answer), the model keeps
+/// `not_for_me`, and a decline of it says nothing, renews nothing and carries
+/// no conversation, as [`DECLINE_SILENT_ENVIRONMENT`] makes it. Every other
+/// line (a call, `worker::SIMPLE_AFTER_THE_CALL`, `worker::SIMPLE_HEARD_CALL`,
+/// the lamp's own turn) keeps `worker::SIMPLE_NOTE`, and its `not_for_me` is
+/// not taken: the model is asked once more ([`SAID_TO_IT_ANSWER`],
+/// [`Engine::never_declining`]), as a line said by name to a face is
+/// ([`Engine::answering_named_to_a_face`]). Not in the product unit.
+pub const GOING_ON_MAY_DECLINE_ENVIRONMENT: &str = "LAMP_GOING_ON_MAY_DECLINE";
+
+/// Whether [`GOING_ON_MAY_DECLINE_ENVIRONMENT`] is on in this process, with
+/// [`SIMPLE_CALL_ENVIRONMENT`]: without the one simple rule it is nothing.
+pub fn going_on_may_decline_on() -> bool {
+    going_on_may_decline_with(
+        simple_call_on(),
+        std::env::var(GOING_ON_MAY_DECLINE_ENVIRONMENT)
+            .ok()
+            .as_deref(),
+    )
+}
+
+/// [`going_on_may_decline_on`] from the one simple rule's state and the
+/// switch's value: `on` exactly, and only with the rule.
+pub(crate) fn going_on_may_decline_with(simple: bool, value: Option<&str>) -> bool {
+    simple && value == Some("on")
+}
+
 /// Whether [`SIMPLE_CALL_ENVIRONMENT`] is on in this process.
 pub fn simple_call_on() -> bool {
     std::env::var(SIMPLE_CALL_ENVIRONMENT).is_ok_and(|value| value == "on")
@@ -1672,6 +1704,16 @@ const NAMED_AGENT_NOT_RUN: &str = "Not run: the person asked another agent to do
 /// ([`NAMED_ALWAYS_ENVIRONMENT`]): the model is asked once more.
 pub(crate) const NAMED_TO_A_FACE_ANSWER: &str =
     "Not taken: they called you by name while facing you, so this is said to you. Answer them.";
+
+/// What a `not_for_me` is answered on a line [`Engine::never_declining`]
+/// says was said to the lamp ([`GOING_ON_MAY_DECLINE_ENVIRONMENT`]): the
+/// model is asked once more, as [`NAMED_TO_A_FACE_ANSWER`] asks it.
+pub(crate) const SAID_TO_IT_ANSWER: &str = "Not taken: this was said to you. Answer it.";
+
+/// Whether `request` was said to the lamp ([`Engine::never_declining`]).
+fn said_to_it(shared: &Shared, request: u64) -> bool {
+    shared.said_to_it.as_ref().is_some_and(|said| said(request))
+}
 
 /// Where the worker reads whether a skill's answer with `"look": true`
 /// (`skills/look-for-things`' `look_for`, #941) asks the coordinator for
@@ -2619,6 +2661,9 @@ struct Shared {
     /// Whether a request began with the lamp's name said to a face turned
     /// to the lamp ([`Engine::answering_named_to_a_face`]).
     named_to_a_face: Option<Busy>,
+    /// Whether a request was said to the lamp, so its `not_for_me` is not
+    /// taken ([`Engine::never_declining`], `LAMP_GOING_ON_MAY_DECLINE`).
+    said_to_it: Option<Busy>,
     /// The Policy's decision for a line that waits for it
     /// ([`Engine::asking_the_policy`], [`WAITS_FOR_POLICY`]).
     policy_now: Option<PolicyNow>,
@@ -6009,6 +6054,7 @@ impl Engine {
                 busy: None,
                 round_one_held: None,
                 named_to_a_face: None,
+                said_to_it: None,
                 policy_now: None,
                 call_note: None,
                 name_sounded: None,
@@ -7155,6 +7201,20 @@ impl Engine {
     pub fn answering_named_to_a_face(mut self, named: Busy) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.named_to_a_face = Some(named);
+        }
+        self
+    }
+
+    /// `LAMP_GOING_ON_MAY_DECLINE=on` ([`GOING_ON_MAY_DECLINE_ENVIRONMENT`]):
+    /// whether a request was said to the lamp (with the one simple rule,
+    /// every line but one let out only as the conversation going on). The
+    /// model's `not_for_me` on such a line is not taken, and it is asked once
+    /// more ([`SAID_TO_IT_ANSWER`]), spoken or not, as
+    /// [`Self::answering_named_to_a_face`] asks a line said by name to a
+    /// face; a second `not_for_me` is taken, as there. Before any turn only.
+    pub fn never_declining(mut self, said: Busy) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.said_to_it = Some(said);
         }
         self
     }
@@ -23892,11 +23952,12 @@ async fn answer(
                     ),
                 }
                 if calls.is_empty() && !text.chars().any(char::is_alphanumeric) && !queue.started {
-                    let named = heard
+                    let named = (heard
                         && shared
                             .named_to_a_face
                             .as_ref()
-                            .is_some_and(|named| named(request));
+                            .is_some_and(|named| named(request)))
+                        || said_to_it(shared, request);
                     if name == NOT_FOR_ME && !named {
                         return Err(Stop::Declined);
                     }
@@ -24955,11 +25016,15 @@ async fn answer(
             let first_calls = !called_earlier;
             called_earlier |= !calls.is_empty();
             if calls.iter().any(|call| call.name == NOT_FOR_ME) {
-                let named = heard
+                let faced = heard
                     && shared
                         .named_to_a_face
                         .as_ref()
                         .is_some_and(|named| named(request));
+                // `LAMP_GOING_ON_MAY_DECLINE`: a line said to the lamp is
+                // answered so too, spoken or not.
+                let said = !faced && said_to_it(shared, request);
+                let named = faced || said;
                 if !named || std::mem::replace(&mut named_asked_again, true) {
                     // The person the lamp asked, answering its question:
                     // asked to say it again, not declined (Queue #4710).
@@ -24974,19 +25039,27 @@ async fn answer(
                 // taken, and the model is asked once more. Every call of
                 // the round is answered so, none run: the next round calls
                 // again what it needs.
-                eprintln!(
-                    "lamp-voice second: request {request} chat round {round}: not_for_me not taken: it began with the lamp's name said to a face turned to the lamp (LAMP_NAMED_ALWAYS); asked once more"
-                );
+                if said {
+                    eprintln!(
+                        "lamp-voice second: request {request} chat round {round}: not_for_me not taken: it was said to the lamp, not only as the conversation going on (LAMP_GOING_ON_MAY_DECLINE); asked once more"
+                    );
+                } else {
+                    eprintln!(
+                        "lamp-voice second: request {request} chat round {round}: not_for_me not taken: it began with the lamp's name said to a face turned to the lamp (LAMP_NAMED_ALWAYS); asked once more"
+                    );
+                }
+                let answer = if said {
+                    SAID_TO_IT_ANSWER
+                } else {
+                    NAMED_TO_A_FACE_ANSWER
+                };
                 messages.push(Message::assistant_calls_with(
                     Some(std::mem::take(&mut text)),
                     &calls,
                     reasoning.take(),
                 ));
                 for call in &calls {
-                    messages.push(Message::tool(
-                        call.id.clone(),
-                        NAMED_TO_A_FACE_ANSWER.to_owned(),
-                    ));
+                    messages.push(Message::tool(call.id.clone(), answer.to_owned()));
                 }
                 continue;
             }
