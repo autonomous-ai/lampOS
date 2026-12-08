@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Which bundle native-sim.sh runs when it fetches one, against a stand-in `curl`: the one on the
-# highest kit release that carries it, never another release's, with a matching checksum.
+# highest kit version's release that carries it, with a matching checksum.
 set -euo pipefail
 tools=$(cd "$(dirname "$0")" && pwd)
 case "$(uname -s)-$(uname -m)" in
@@ -15,27 +15,27 @@ printf '#!/bin/sh\necho "ran the bundle of $(cat "$(dirname "$0")/from")"\n' > "
 chmod +x "$work/made/$name/lamp-sim"
 cat > "$work/bin/curl" <<'CURL'
 #!/usr/bin/env bash
-# $FAKE: page1, page2 (the API's pages: one asset a line, "tag/file"), sum (good|bad|none).
-to=; url=
-while [ $# -gt 0 ]; do case $1 in -o) to=$2; shift ;; -*) ;; *) url=$1 ;; esac; shift; done
+# $FAKE: tags (kit versions, as git lists them), released (versions whose release has the bundle),
+# sum (good|bad|down).
+to=; url=; code=
+while [ $# -gt 0 ]; do case $1 in -o) to=$2; shift ;; -w) code=yes; shift ;; -*) ;; *) url=$1 ;; esac; shift; done
+version=${url#*lampos-kit-}; version=${version%%/*}; file=${url##*/}
 case $url in
-  https://api.github.com/*)
-    page=$FAKE/page${url##*&page=}
-    [ -f "$page" ] || { echo '[]'; exit 0; }
-    while read -r asset; do
-      printf '{"tag_name":"%s","browser_download_url":"https://github.com/autonomous-ai/lampOS/releases/download/%s"}\n' "${asset%/*}" "$asset"
-    done < "$page" ;;
+  */git/matching-refs/*)
+    while read -r v; do printf '  { "ref": "refs/tags/lampos-kit-%s", "url": "x" },\n' "$v"; done < "$FAKE/tags" ;;
   *.tar.gz.sha256)
-    [ "$(cat "$FAKE/sum")" != none ] || exit 22
-    tag=${url%/*}; tag=${tag##*/}; name=${url##*/}; name=${name%.tar.gz.sha256}
-    echo "$tag" > "$FAKE/../made/$name/from"
+    [ "$(cat "$FAKE/sum")" != down ] || { printf 504; exit 0; }
+    grep -qx "$version" "$FAKE/released" || { printf 404; exit 0; }
+    name=${file%.tar.gz.sha256}
+    echo "lampos-kit-$version" > "$FAKE/../made/$name/from"
     tar -C "$FAKE/../made" -czf "$FAKE/$name.tar.gz" "$name"
     if [ "$(cat "$FAKE/sum")" = good ]; then
       { sha256sum "$FAKE/$name.tar.gz" 2>/dev/null || shasum -a 256 "$FAKE/$name.tar.gz"; } > "$to"
     else
       echo "0000  $name.tar.gz" > "$to"
-    fi ;;
-  *.tar.gz) cp "$FAKE/${url##*/}" "$to" ;;
+    fi
+    [ -z "$code" ] || printf 200 ;;
+  *.tar.gz) cp "$FAKE/$file" "$to" ;;
 esac
 CURL
 chmod +x "$work/bin/curl"
@@ -47,16 +47,18 @@ fetch() { # fetch SUM: runs the script as `curl | bash` does, with a fresh cache
 }
 fail() { echo "native-sim-test: $1: $2" >&2; exit 1; }
 
-# The first page has only other releases; versions compare as numbers (0.1.10 after 0.1.9).
-printf 'lampos-lamp-voice-18572/%s.tar.gz\nlampos-kit-0.1.58/lampos_kit-0.1.58-py3-none-any.whl\n' "$name" > "$work/fake/page1"
-printf 'lampos-kit-0.1.9/%s.tar.gz\nlampos-kit-0.1.10/%s.tar.gz\nlampos-kit-0.1.10/%s.tar.gz.sha256\n' "$name" "$name" "$name" > "$work/fake/page2"
-said=$(fetch good) || fail "the newest kit release" "$said"
-[ "$(printf '%s\n' "$said" | tail -1)" = "ran the bundle of lampos-kit-0.1.10" ] || fail "which release" "$said"
+# As git lists tags, by letters (0.1.10 before 0.1.9); the highest, 0.1.11, has no bundle.
+printf '0.1.10\n0.1.11\n0.1.8\n0.1.9\n' > "$work/fake/tags"
+printf '0.1.8\n0.1.9\n0.1.10\n' > "$work/fake/released"
+ran() { printf '%s\n' "$1" | tail -1; }
+said=$(fetch good) || fail "the highest release with a bundle" "$said"
+[ "$(ran "$said")" = "ran the bundle of lampos-kit-0.1.10" ] || fail "which release" "$said"
 said=$(fetch bad) && fail "a wrong checksum was taken" "$said"
 case $said in *"does not match"*) ;; *) fail "wrong checksum" "$said" ;; esac
-said=$(fetch none) && fail "a missing checksum was taken" "$said"
-case $said in *"no checksum"*) ;; *) fail "missing checksum" "$said" ;; esac
-rm "$work/fake/page2"
-said=$(fetch good) && fail "another release's bundle was taken" "$said"
-case $said in *"no kit release has a bundle"*) ;; *) fail "nothing on a kit release" "$said" ;; esac
+# GitHub failing is said, never read as "no bundle here" and an older one run.
+said=$(fetch down) && fail "a failed read was passed over" "$said"
+case $said in *"could not read"*504*) ;; *) fail "GitHub down" "$said" ;; esac
+: > "$work/fake/released"
+said=$(fetch good) && fail "a bundle that is on no release was run" "$said"
+case $said in *"no kit release has a bundle"*) ;; *) fail "nothing released" "$said" ;; esac
 echo "native-sim-test: ok"
