@@ -17,7 +17,7 @@ keep its terminal open and copy its current `export LAMP=…` line: restarting i
 ## `--version` · Check your installed kit
 
 Prints the kit's version here, without a lamp. `lm doctor` compares it with the lamp's.
-[Which version has what](CHANGELOG.md).
+[Versions](CHANGELOG.md): which version has what.
 
 ```sh
 lm --version
@@ -247,7 +247,7 @@ played team-turn
 - **The name** works like a filename: new frames under it replace the move. The body keeps 64
   names until it restarts.
 - **Reach:** the base turns about ±22°; head pitch goes about 13° up and 1° down; roll is fixed.
-  Other lamps may differ.
+  Other lamps may differ. A move past it is refused, saying the joint and both angles.
 - **A folded lamp** takes 5 to 7 seconds to stand and may drop its first move. Stand it fully
   first, and don't send a dropped move again by itself.
 

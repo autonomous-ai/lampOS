@@ -86,7 +86,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         _print_json({"lm": __version__, "distribution": DISTRIBUTION})
         return OK
     # argparse says what's wrong and exits 2 itself; with --json anywhere, as JSON too.
-    args = _parser(json_errors="--json" in given).parse_args(given)
+    args = _parser(json_errors="--json" in given, moving="move" in given).parse_args(given)
     as_json = bool(getattr(args, "json", False))
     try:
         _the_lamp_given(args)
@@ -145,7 +145,7 @@ def _streams(args: argparse.Namespace) -> bool:
     return args.command in ("hz", "mcp", "ros2") or (args.command == "logs" and (args.follow or args.seconds is not None))
 
 
-def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
+def _parser(json_errors: bool = False, moving: bool = False) -> argparse.ArgumentParser:
     class Parser(argparse.ArgumentParser):
         """argparse's, saying a command line it can't run as lm says any failure: one line on
         stderr, and with --json anywhere, {"error", "exit"} on stdout."""
@@ -154,6 +154,8 @@ def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
             if json_errors:
                 _print_json({"error": message, "exit": USAGE})
             self.print_usage(sys.stderr)
+            if moving and "unrecognized arguments" in message:  # frames typed unquoted
+                message += "; the frames are one quoted JSON list, such as '[[0,0,0,0,0],[0,0,15,0,0],[0,0,0,0,0]]'"
             self.exit(USAGE, f"{self.prog}: error: {message}\n")
 
     common = Parser(add_help=False)
@@ -286,7 +288,8 @@ def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
     move = command("move", _move, "play a move: frames of degrees from standing, and say whether it played")
     move.add_argument(
         "frames",
-        help="JSON frames of head pitch (up), head roll, base yaw (right), shoulder, elbow, such as "
+        help="JSON frames of degrees: head pitch (up), head roll, base yaw (right), shoulder, elbow; the first "
+        "and last all zero, and (frames - 1) x --step-ms from 1500 to 10000, such as "
         "'[[0,0,0,0,0],[3,0,15,0,0],[0,0,0,0,0],[3,0,-15,0,0],[0,0,0,0,0]]': a look right, then left "
         "(body/joint_states lists the joints in another order: base_yaw, shoulder, elbow, head_roll, head_pitch)",
     )
@@ -1202,9 +1205,13 @@ def _pub(args: argparse.Namespace) -> int:
 
 
 def _call(args: argparse.Namespace) -> int:
-    request = _json_arg(args.request, "the request")
+    fields = f"; its fields: lm info {args.service}"
+    try:
+        request = _json_arg(args.request, "the request")
+    except _Usage as error:
+        raise _Usage(f"{error}{fields}") from None
     if not isinstance(request, dict):
-        raise _Usage("the request is a JSON object, such as '{\"text\": \"Hello\"}'")
+        raise _Usage("the request is a JSON object, such as '{\"text\": \"Hello\"}'" + fields)
     name = _body_name(request) if args.service == "body/mood" and not args.no_wait else None
     with _connect(args) as lamp:
         inside = _namespace(lamp, args.service)

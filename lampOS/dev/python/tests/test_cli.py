@@ -1230,3 +1230,21 @@ def test_echo_count_stopped_by_ctrl_c_before_its_messages_did_not_finish(capsys,
     code, out, err = lm(capsys, "echo", "room/presence", "--count", "2", "--lamp", at)
     assert (code, out) == (130, "")
     assert "interrupted before" in err
+
+
+@pytest.mark.parametrize(
+    "argv, hint",
+    [
+        (["call", "voice/say", "Hello"], "its fields: lm info voice/say"),
+        (["call", "voice/say", "[1]"], "its fields: lm info voice/say"),
+        (["move", "0", "0", "0"], "the frames are one quoted JSON list"),
+        (["move", "[0,0,0]"], "frames are lists, such as [[0,0,0,0,0]"),
+    ],
+)
+def test_a_call_or_move_that_cannot_be_read_says_what_it_takes(capsys, argv, hint):
+    try:
+        code = cli.main(argv)
+    except SystemExit as exit:
+        code = exit.code
+    assert code == 2
+    assert hint in capsys.readouterr().err
