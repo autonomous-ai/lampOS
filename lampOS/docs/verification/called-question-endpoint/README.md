@@ -86,3 +86,26 @@ replay "$scratch/continuations.json" off > "$scratch/control-off.jsonl"
 replay "$scratch/continuations.json" on > "$scratch/control-on.jsonl"
 python3 "$evidence/score.py" "$scratch/control-off.jsonl" "$scratch/control-on.jsonl"
 ```
+
+## Counting the quiet tail on a called question (#9658)
+
+**Keep this candidate off.** On 22 opening calls the median endpoint moved from 1,500 to 1,490 ms. At a 1,490 ms qualifier gap, the candidate ended A5 before “and then minus two?” and the control heard the whole question. The goal allows zero new cutoffs.
+
+The comparison enables `LAMP_ENDPOINT_CALLED_QUESTION` in both arms. Only the candidate adds `LAMP_ENDPOINT_CALLED_QUIET_TAIL=on`. Smart Turn still uses the same snapshots and probabilities. On a covered, flushed question with an unfinished verdict, it can count up to 12 earlier 10 ms microphone blocks toward the unfinished deadline. The entire credited interval and the subsequent pause must have varying samples with peak amplitude at most 48 on signed 16-bit PCM, with the lamp quiet and echo evidence present. A louder or flat block breaks the run. A name hold, unfinished-word hold, resumed speech or stale coverage prevents credit. The decision records `model_incomplete_quiet_tail` and the actual VAD pause. The STT final is scripted and the inference time is fixed as in the paired replay above.
+
+| Matched replay | Clips | Endpoint p50 off → on (ms) | p90 off → on (ms) | Other result |
+| --- | ---: | ---: | ---: | --- |
+| A/C opening calls | 22 | 1,500 → 1,490 | 1,500 → 1,500 | Seven ended 10–30 ms sooner. Mean paired saving 5 ms. |
+| All A/C turns, including follow-ups | 32 | 1,500 → 1,500 | 1,500 → 1,500 | No new splits in this set. |
+| Name, three-second pause, then question | 10 | 1,200 → 1,200 | 1,500 → 1,500 | Both arms split all ten at the pause. |
+| A0 and A5 with their original +1,330 ms qualifier | 2 | 1,500 → 1,500 | 1,500 → 1,500 | Both arms kept both qualifiers. |
+
+Percentiles use the existing scorer's nearest rank. The timing starts at the last speech-scored block. This replay has no speaker, so it cannot measure time to an audible word. The two original qualifier tests miss the new failure because the speaker resumes earlier.
+
+To reproduce, generate the A/B/C WAVs with the fixture command above. Keep `--called-finals on` and use the same model, policy, noise and service delay in both arms. Run once with `--called-quiet-tail off` and once with `--called-quiet-tail on`. Generate the additional twelve stress clips from the off-arm file:
+
+```sh
+python3 "$evidence/fixtures.py" "$scratch" --continue-baseline "$scratch/off.jsonl" --stress-qualifiers
+```
+
+Replay `$scratch/stress.json` with the same two switches and compare the number of turns on each input. Each voice repeats its qualifier at 1,390, 1,430, 1,460, 1,480, 1,490 and 1,510 ms from the original last speech-scored block. Only the stress set trims the qualifier's leading silence. A split at 1,510 ms in both arms is an existing boundary.

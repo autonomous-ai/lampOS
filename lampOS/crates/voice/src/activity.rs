@@ -21,6 +21,8 @@ pub const MIN_END_SILENCE_BLOCKS: u16 = 30;
 pub const MAX_END_SILENCE_BLOCKS: u16 = 200;
 /// Scores below this are a low-activity block for every endpoint policy.
 pub(crate) const SILENCE_PROBABILITY: f32 = 0.35;
+const QUIET_TAIL_PEAK: u16 = 48;
+const MAX_QUIET_TAIL_BLOCKS: u16 = 12;
 /// [`START_BLOCKS`] blocks in a row scoring this or more begin an utterance.
 pub(crate) const START_PROBABILITY: f32 = 0.80;
 /// An utterance with no more speech than this when the lamp's name is
@@ -340,6 +342,10 @@ pub struct TurnDetector {
     first_quiet_us: u64,
     question_through_us: Option<u64>,
     flushed_called_question: bool,
+    count_called_quiet_tail: bool,
+    /// Contiguous near-floor audio while the lamp was silent, including the
+    /// quiet blocks still labelled speech by the VAD at the end of a word.
+    near_floor_blocks: u16,
     /// The last held end, for the journal, until taken.
     held_told: Option<Waited>,
 }
@@ -391,6 +397,8 @@ impl Default for TurnDetector {
             first_quiet_us: 0,
             question_through_us: None,
             flushed_called_question: false,
+            count_called_quiet_tail: false,
+            near_floor_blocks: 0,
             held_told: None,
         }
     }
@@ -601,6 +609,13 @@ impl TurnDetector {
         }
     }
 
+    /// Count a locally quiet tail toward a covered question's unfinished
+    /// wait. Classifier input, the unsure deadline and all holds stay as set.
+    pub fn count_called_quiet_tail(&mut self, on: bool) {
+        self.count_called_quiet_tail = on;
+        self.near_floor_blocks = 0;
+    }
+
     /// Record the covered microphone read stamp for this active request.
     /// Coverage from a retired request is filtered by the coordinator.
     pub fn called_question_through(&mut self, through_us: Option<u64>) {
@@ -740,8 +755,39 @@ impl TurnDetector {
                     self.trailing.push_back((frame.clone(), own, lamp_silent));
                 }
             }
+            let mut quiet_credit = 0;
+            if self.count_called_quiet_tail {
+                // Peak 48 on S16 is -56.7 dBFS. A flat (muted or missing) block
+                // is not affirmative evidence of a quiet microphone.
+                let samples = &frame.samples;
+                let near_floor = lamp_silent
+                    && own.is_some()
+                    && samples.iter().all(|s| s.unsigned_abs() <= QUIET_TAIL_PEAK)
+                    && samples.iter().any(|s| *s != samples[0]);
+                self.near_floor_blocks = if near_floor {
+                    self.near_floor_blocks.saturating_add(1)
+                } else {
+                    0
+                };
+                if self.flushed_called_question
+                    && !self.waiting
+                    && self.held_end.is_none()
+                    && self.unfinished.is_none()
+                    && self.first_quiet_us != 0
+                    && self
+                        .question_through_us
+                        .is_some_and(|at| at >= self.first_quiet_us)
+                {
+                    // Only the raw quiet preceding this VAD pause can count.
+                    // Any louder block during the pause consumes all credit.
+                    quiet_credit = self
+                        .near_floor_blocks
+                        .saturating_sub(self.silence_count)
+                        .min(MAX_QUIET_TAIL_BLOCKS);
+                }
+            }
             let mut decision = match self.confirmation.as_mut().filter(|_| !self.abandoned) {
-                Some(confirmation) => confirmation.observe(&frame.samples, speech),
+                Some(confirmation) => confirmation.observe(&frame.samples, speech, quiet_credit),
                 None => (self.silence_count >= self.end_silence_blocks)
                     .then(|| EndpointDecision::silence(self.silence_count)),
             };
@@ -813,6 +859,7 @@ impl TurnDetector {
             self.lamp_silent.clear();
             self.active = true;
             self.flushed_called_question = false;
+            self.near_floor_blocks = 0;
             self.first_quiet_us = 0;
             self.question_through_us = None;
             self.active_blocks = self.prefix.len() as u32;
@@ -1059,6 +1106,7 @@ impl TurnDetector {
     /// history too, and the next start must never lead with it (El's read
     /// of #8243).
     pub fn discard_inactive_prefix(&mut self) {
+        self.near_floor_blocks = 0;
         self.trailing.clear();
         if !self.active {
             self.prefix.clear();
@@ -1283,7 +1331,8 @@ impl ConfirmPolicy {
 /// Recorded with each local endpoint; not an acoustic speech-end measurement.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct EndpointDecision {
-    /// `silence`, `model_complete`, `model_incomplete`, `model_uncertain`
+    /// `silence`, `model_complete`, `model_incomplete` (or
+    /// `model_incomplete_quiet_tail` when credited), `model_uncertain`
     /// (a verdict between the thresholds, ended on the silence window) or
     /// `silence_fallback` (no usable verdict).
     pub basis: &'static str,
@@ -1551,7 +1600,12 @@ impl Confirmation {
     /// the baseline silence window, so the fallback without a usable verdict is
     /// the baseline itself. Any speech-scored block ends the pause and makes
     /// every verdict about it obsolete; the turn never ends on such a block.
-    fn observe(&mut self, samples: &CaptureBlock, speech: bool) -> Option<EndpointDecision> {
+    fn observe(
+        &mut self,
+        samples: &CaptureBlock,
+        speech: bool,
+        quiet_credit: u16,
+    ) -> Option<EndpointDecision> {
         self.retain(samples);
         if let Some(outcome) = self.classifier.poll() {
             self.accept(outcome);
@@ -1651,9 +1705,14 @@ impl Confirmation {
             }
             Pause::Heard(heard)
                 if heard.probability < policy.incomplete_probability
-                    && pause >= policy.incomplete_blocks =>
+                    && pause.saturating_add(quiet_credit) >= policy.incomplete_blocks =>
             {
-                Some(decide("model_incomplete", Some(heard), None))
+                let basis = if pause < policy.incomplete_blocks {
+                    "model_incomplete_quiet_tail"
+                } else {
+                    "model_incomplete"
+                };
+                Some(decide(basis, Some(heard), None))
             }
             // Uncertain: the silence window, or the longer wait asked for an
             // uncertain verdict (`ConfirmPolicy::uncertain_blocks`).

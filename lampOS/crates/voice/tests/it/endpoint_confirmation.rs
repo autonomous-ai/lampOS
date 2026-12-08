@@ -1235,3 +1235,101 @@ fn called_question_vote_respects_name_and_unfinished_word_holds() {
         assert!(rig.detector.last_endpoint().is_none());
     }
 }
+
+/// Most of each pause has a low VAD score. The first 160 ms have a decaying
+/// speech score over the same near-floor PCM, as may happen after a loud word.
+#[test]
+fn called_quiet_tail_counts_only_contiguous_supported_microphone_blocks() {
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Control {
+        Eligible,
+        Off,
+        Stale,
+        Sound,
+        Flat,
+        Render,
+        MissingEvidence,
+        Continued,
+        Unsure,
+        Complete,
+        Held,
+    }
+    use Control::*;
+    for (case, expected, basis) in [
+        (Eligible, 154, "model_incomplete_quiet_tail"), // cap credits 12 of the 16 blocks
+        (Off, 166, "model_incomplete"),
+        (Stale, 166, "model_incomplete"),
+        (Sound, 166, "model_incomplete"),
+        (Flat, 166, "model_incomplete"),
+        (Render, 166, "model_incomplete"),
+        (MissingEvidence, 166, "model_incomplete"),
+        (Continued, 290, "model_incomplete"),
+        (Unsure, 136, "model_uncertain"),
+        (Complete, 56, "model_complete"),
+        (Held, 166, "model_incomplete"),
+    ] {
+        let policy = ConfirmPolicy::responsive()
+            .with_floor_ms(500)
+            .with_dials(Some(0.5), Some(1200));
+        let mut rig = Rig::with_window(policy, Some(60));
+        rig.detector.count_called_quiet_tail(case != Off);
+        rig.speak(80);
+        let last_word = 1_000_000 + rig.sequence * 10_000;
+        let mut sent = 0;
+        for block in 1..=expected {
+            rig.sequence += 1;
+            let resumed = case == Continued && block == 140;
+            let probability = if block <= 16 || resumed {
+                SPEECH
+            } else {
+                QUIET
+            };
+            let mut samples = [0; 160];
+            samples[0] = if resumed || (case == Sound && block == 70) {
+                49
+            } else {
+                48
+            };
+            if case == Flat && block == 70 {
+                samples.fill(0);
+            }
+            let frame = ObservedAudio {
+                capture_span_us: None,
+                sequence: rig.sequence,
+                captured_at_us: 1_000_000 + rig.sequence * 10_000,
+                samples,
+            };
+            rig.detector.lamp_silent(case != Render || block != 70);
+            let own = (case != MissingEvidence || block != 70).then_some(probability);
+            let ended = matches!(
+                rig.detector.push_heard(frame, probability, own),
+                Activity::End(_)
+            );
+            if block == 38 {
+                let through = if case == Stale {
+                    last_word
+                } else {
+                    last_word + 300_000
+                };
+                rig.detector.called_question_through(Some(through));
+            }
+            if case == Held && block == 80 {
+                rig.detector
+                    .words_end(Some(lamp_voice::unfinished_words::Trailing::Joining));
+            }
+            let _ = rig.detector.take_called_question_flush();
+            let asks = rig.script.submissions();
+            if asks.len() > sent {
+                let p = match case {
+                    Unsure => 0.7,
+                    Complete => 0.95,
+                    _ => 0.25,
+                };
+                rig.script.reply(*asks.last().unwrap(), p);
+                sent = asks.len();
+            }
+            assert_eq!(ended, block == expected, "{case:?}, block {block}");
+        }
+        assert_eq!(rig.decision().basis, basis, "{case:?}");
+    }
+}

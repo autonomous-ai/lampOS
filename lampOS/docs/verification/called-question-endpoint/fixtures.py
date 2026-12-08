@@ -1,5 +1,6 @@
 """Render synthetic A/B/C scenes and model separately timed spontaneous Nova finals."""
 import argparse
+import array
 import json
 from pathlib import Path
 import subprocess
@@ -35,7 +36,7 @@ def scenes(folder, delivery):
         yield dict(id=row["id"], wav=str(path), called_finals=finals)
 
 
-def continuations(folder, baseline):
+def continuations(folder, baseline, stress=False):
     with baseline.open() as stream:
         rows = {r["clip"]: r["turns"][-1] for line in stream
                 if (r := json.loads(line))["dials"] == "after"}
@@ -45,14 +46,23 @@ def continuations(folder, baseline):
         with wave.open(str(folder / (key + ".wav"))) as stream:
             original = stream.readframes(stream.getnframes())
         speech_end = rows[key]["end_ms"] - rows[key]["silence_ms"]
-        join = (speech_end + 1330) * 32
-        data = original[:join].ljust(join, bytes(1)) + render(voice, continuation)
-        path = (folder / (key + "-continued.wav")).resolve()
-        with wave.open(str(path), "wb") as stream:
-            stream.setparams((1, 2, 16000, 0, "NONE", ""))
-            stream.writeframes(data)
-        yield dict(id=path.stem, wav=str(path),
-                   called_finals=[dict(at_ms=speech_end+600, through_ms=speech_end+300, words=question)])
+        suffix = render(voice, continuation)
+        if stress:
+            # Keep 5 ms before the first sample above 150 counts, so the
+            # programmed gap is close to audible onset across both voices.
+            samples = array.array("h", suffix)
+            first = next(i for i, value in enumerate(samples) if abs(value) > 150)
+            suffix = samples[max(0, first - 80):].tobytes()
+        for gap in ((1390, 1430, 1460, 1480, 1490, 1510) if stress else (1330,)):
+            join = (speech_end + gap) * 32
+            data = original[:join].ljust(join, bytes(1)) + suffix
+            name = f"{key}-{gap}" if stress else key + "-continued"
+            path = (folder / (name + ".wav")).resolve()
+            with wave.open(str(path), "wb") as stream:
+                stream.setparams((1, 2, 16000, 0, "NONE", ""))
+                stream.writeframes(data)
+            yield dict(id=name, wav=str(path),
+                       called_finals=[dict(at_ms=speech_end+600, through_ms=speech_end+300, words=question)])
 
 
 if __name__ == "__main__":
@@ -61,11 +71,17 @@ if __name__ == "__main__":
     parser.add_argument("--delivery-ms", type=int, default=500)
     parser.add_argument("--continue-baseline", type=Path,
                         help="Build the two long-pause controls using an existing off-arm JSONL and WAVs")
+    parser.add_argument("--stress-qualifiers", action="store_true",
+                        help="Place the two qualifiers on either side of the ordinary endpoint")
     args = parser.parse_args()
+    if args.stress_qualifiers and not args.continue_baseline:
+        parser.error("--stress-qualifiers needs --continue-baseline")
     if args.delivery_ms and (args.delivery_ms <= 300 or args.delivery_ms % 10):
         parser.error("delivery must be zero or a 10 ms block after coverage at 300 ms")
     args.output.mkdir(parents=True, exist_ok=True)
     if args.continue_baseline:
-        (args.output / "continuations.json").write_text(json.dumps(list(continuations(args.output, args.continue_baseline))))
+        name = "stress.json" if args.stress_qualifiers else "continuations.json"
+        (args.output / name).write_text(json.dumps(list(
+            continuations(args.output, args.continue_baseline, args.stress_qualifiers))))
     else:
         (args.output / "manifest.json").write_text(json.dumps(list(scenes(args.output, args.delivery_ms))))

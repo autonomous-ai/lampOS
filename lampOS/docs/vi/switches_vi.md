@@ -117,3 +117,12 @@ chiếc đèn của người xây đầu tiên (#9697); sau đó được bật 
 thường: một pull request trên một chuyến tàu, cổng kiểm tra, rồi promote.
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [second-voice.md](../second-voice.md).
+
+## Khoảng lặng sau câu hỏi gọi đèn (#9658)
+
+`LAMP_ENDPOINT_CALLED_QUIET_TAIL=on` chỉ có tác dụng khi
+`LAMP_ENDPOINT_CALLED_QUESTION=on`. Cả hai mặc định tắt. Khi đã nhận kết quả
+nhận dạng cuối cho câu hỏi đang nói và đèn đang im, bộ phát hiện có thể tính
+tối đa 120 ms tín hiệu mic rất nhỏ vào khoảng chờ 1,5 giây của phán đoán
+chưa nói xong. Nếu người nói tiếp trong thời gian tiết kiệm được, câu có
+thể bị tách. Thử nghiệm trên máy phát triển chưa xác nhận độ trễ ở loa thật.

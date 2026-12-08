@@ -44,6 +44,7 @@
 //! is the last whole capture block covered, and `words` is the final transcript.
 //! Both times are relative to the clip. Use an empty transcript for revocation.
 //! Synthesized final events measure a conditional saving, not service latency.
+//! Add `--called-quiet-tail on` to count an eligible near-floor tail.
 use lamp_audio::{CAPTURE_SAMPLES, CaptureBlock};
 use lamp_turn_end::{FeatureExtractor, SMART_TURN_V3_2, SmartTurn};
 use lamp_turn_end_wire::{
@@ -291,6 +292,7 @@ struct CalledFinal {
 struct TurnOptions<'a> {
     pause_join: bool,
     called_finals: &'a [CalledFinal],
+    called_quiet_tail: bool,
 }
 
 fn replay(
@@ -324,6 +326,7 @@ fn replay(
     let mut detector = TurnDetector::default()
         .with_end_silence(end_silence_blocks)?
         .with_confirmation(Box::new(classifier), policy)?;
+    detector.count_called_quiet_tail(options.called_quiet_tail);
     let mut vad = SpeechProbability::default();
     let mut noise = 0x2545_f491_4f6c_dd1du64;
     let mut audio = vec![0i16; LEAD_BLOCKS * CAPTURE_SAMPLES];
@@ -373,6 +376,7 @@ fn replay(
             captured_at_us: at_us,
             samples: block,
         };
+        detector.lamp_silent(true); // This file-only replay has no lamp playback.
         match detector.push(frame, probability) {
             Activity::Start(prefix) => {
                 grace = paused
@@ -469,6 +473,7 @@ fn main() -> Result<(), Error> {
     let mut dials = Dials::default();
     let mut pause_join = false;
     let mut called_finals = false;
+    let mut called_quiet_tail = false;
     let mut profiles = Vec::new();
     let mut flags = rest.iter();
     while let Some(flag) = flags.next() {
@@ -476,6 +481,13 @@ fn main() -> Result<(), Error> {
             .next()
             .ok_or_else(|| format!("{flag} needs a value"))?;
         match flag.as_str() {
+            "--called-quiet-tail" => {
+                called_quiet_tail = match value.as_str() {
+                    "on" => true,
+                    "off" => false,
+                    _ => return Err("--called-quiet-tail takes on or off".into()),
+                };
+            }
             "--called-finals" => {
                 called_finals = match value.as_str() {
                     "on" => true,
@@ -559,6 +571,7 @@ fn main() -> Result<(), Error> {
                     TurnOptions {
                         pause_join,
                         called_finals: &finals,
+                        called_quiet_tail,
                     },
                 )?;
                 let mut line = json!({"clip": id, "profile": profile.name, "audio_ms": samples.len() as u64 / 16, "turns": turns, "verdicts": asked});
