@@ -39,6 +39,8 @@ const FINALIZE: Duration = Duration::from_secs(1);
 /// streamed ([`QuietHeld`]; the backend on #2135: the service bills each
 /// second sent, and the wait before a line's end is decided is quiet).
 pub const QUIET_HELD_ENVIRONMENT: &str = "LAMP_SECOND_QUIET_HELD";
+/// Opt in to trying a Nova interim while its existing pause Finalize is in flight.
+pub const PAUSE_CHAT_ENVIRONMENT: &str = "LAMP_SECOND_PAUSE_CHAT";
 /// At most 10 s of 20 ms frames held: a longer quiet is sent after all.
 const MOST_HELD: usize = 500;
 /// About 6 s of 20 ms frames waiting to be written.
@@ -558,6 +560,7 @@ enum Outgoing {
     /// it is held back ([`QuietHeld`]).
     Flush {
         holds_quiet: bool,
+        preview: bool,
     },
 }
 
@@ -608,8 +611,52 @@ pub struct SttStream {
 pub enum Early {
     /// The words so far, likely the line's.
     Words(String),
+    /// A provisional Nova transcript at a coordinator pause. Its final user text must match exactly.
+    PauseWords(String),
     /// The person went on: the words given are not the line's.
     Resumed,
+}
+
+/// Only one provisional chat can be held at once. Corrected words may replace
+/// it subject to the per-line budget. Existing End/Finalize behavior is independent.
+#[derive(Default)]
+struct PauseChat {
+    quiet: bool,
+    issued: u8,
+    words: Option<String>,
+}
+
+impl PauseChat {
+    fn update(&mut self, transcript: &Transcript, early: &mpsc::UnboundedSender<Early>) {
+        if !self.quiet || (self.issued == 2 && self.words.is_none()) {
+            return;
+        }
+        let (words, _) = transcript.words();
+        if self.words.as_ref() == Some(&words) {
+            return;
+        }
+        if self.words.take().is_some() {
+            let _ = early.send(Early::Resumed);
+        }
+        if self.issued < 2
+            && words
+                .split_whitespace()
+                .filter(|w| w.chars().any(char::is_alphanumeric))
+                .nth(2)
+                .is_some()
+        {
+            self.issued += 1;
+            self.words = Some(words.clone());
+            let _ = early.send(Early::PauseWords(words));
+        }
+    }
+
+    fn resumed(&mut self, early: &mpsc::UnboundedSender<Early>) {
+        self.quiet = false;
+        if self.words.take().is_some() {
+            let _ = early.send(Early::Resumed);
+        }
+    }
 }
 
 impl SttStream {
@@ -818,7 +865,10 @@ impl SttStream {
     /// relay, a short "Stop." gets no interim result at all, and its words
     /// come only once `Finalize` asks for them, 269 ms after its audio).
     pub fn flush(&self) -> Result<()> {
-        self.queue(Outgoing::Flush { holds_quiet: false })
+        self.queue(Outgoing::Flush {
+            holds_quiet: false,
+            preview: false,
+        })
     }
 
     /// The line has gone quiet for a moment (`LAMP_SECOND_EARLY_FINALIZE`):
@@ -831,6 +881,8 @@ impl SttStream {
         }
         self.queue(Outgoing::Flush {
             holds_quiet: self.holds_quiet,
+            preview: self.early.is_none()
+                && std::env::var(PAUSE_CHAT_ENVIRONMENT).as_deref() == Ok("on"),
         })
     }
 
@@ -1103,6 +1155,7 @@ where
     // stops at once rather than running on, paid, to the line's end (the
     // reviewer on #2171).
     let mut early_from_pause = false;
+    let mut pause_chat = PauseChat::default();
     // The loudest block sent since that `Finalize`, RMS, for the journal:
     // what a floor for a busy room would be set from (#2135).
     let mut loudest_since_flush = 0.0f64;
@@ -1154,6 +1207,7 @@ where
                                 loudest_since_flush = loudest_since_flush.max(level);
                                 if level > SOUND_FLOOR_RMS {
                                     sounded_since_flush = true;
+                                    pause_chat.resumed(&early);
                                     if std::mem::take(&mut early_from_pause) {
                                         let _ = early.send(Early::Resumed);
                                     }
@@ -1175,7 +1229,7 @@ where
                     }
                     // Its answer comes as `from_finalize` results, read as
                     // any other; the stream goes on.
-                    Some(Outgoing::Flush { holds_quiet }) => {
+                    Some(Outgoing::Flush { holds_quiet, preview }) => {
                         write
                             .send(Message::text(r#"{"type":"Finalize"}"#))
                             .await
@@ -1188,11 +1242,15 @@ where
                         sounded_since_flush = false;
                         loudest_since_flush = 0.0;
                         held.pause(holds_quiet);
+                        pause_chat.quiet = preview;
+                        pause_chat.update(&transcript, &early);
                         continue;
                     }
                     None => {}
                 }
                 held.end();
+                // The private round may still match at final admission. End starts no new pause.
+                pause_chat.quiet = false;
                 // The end of the line. Words already settled are the
                 // answer; otherwise `Finalize` asks for the final at once
                 // (#779), and `CloseStream` only if it does not come.
@@ -1339,10 +1397,13 @@ where
                         {
                             let (words, _) = transcript.words();
                             if words.chars().any(char::is_alphanumeric) {
+                                pause_chat.words = None;
+                                pause_chat.quiet = false;
                                 let _ = early.send(Early::Words(words));
                                 early_from_pause = true;
                             }
                         }
+                        pause_chat.update(&transcript, &early);
                         if closing && transcript.settled(sent) {
                             // `CloseStream`'s words cover all the audio sent:
                             // its close is not waited for.
@@ -1399,6 +1460,7 @@ where
                     } else if let Some(at) = speech_started(&text) {
                         replies.count(&replies.speech_started);
                         transcript.speech_started(at);
+                        pause_chat.resumed(&early);
                     } else {
                         replies.count(&replies.other);
                     }
@@ -2135,6 +2197,75 @@ mod tests {
             server.await.unwrap(),
             before_end,
         )
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn pause_chat_nova_corrects_then_withdraws_a_private_interim() {
+        use tokio_tungstenite::{WebSocketStream, tungstenite::protocol::Role};
+        for preview in [false, true] {
+            let (near, far) = tokio::io::duplex(1 << 16);
+            let mut peer = WebSocketStream::from_raw_socket(far, Role::Server, None).await;
+            let mut stream =
+                SttStream::start(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
+            let mut early = stream.take_early().unwrap();
+            let mut observed = stream.take_words().unwrap();
+            let result =
+                |words: &str| {
+                    Message::text(serde_json::json!({
+                "type":"Results","is_final":false,"speech_final":false,
+                "start":0.0,"duration":0.2,"channel":{"alternatives":[{"transcript":words}]}
+            }).to_string())
+                };
+            peer.send(result("tell me something")).await.unwrap();
+            assert_eq!(observed.recv().await.as_deref(), Some("tell me something"));
+            stream
+                .queue(Outgoing::Flush {
+                    holds_quiet: false,
+                    preview,
+                })
+                .unwrap();
+            assert!(
+                peer.next()
+                    .await
+                    .unwrap()
+                    .unwrap()
+                    .to_text()
+                    .unwrap()
+                    .contains("Finalize")
+            );
+            if preview {
+                assert_eq!(
+                    early.recv().await,
+                    Some(Early::PauseWords("tell me something".into()))
+                );
+            }
+            peer.send(result("tell me something new")).await.unwrap();
+            observed.recv().await.unwrap();
+            if preview {
+                assert_eq!(early.recv().await, Some(Early::Resumed));
+                assert_eq!(
+                    early.recv().await,
+                    Some(Early::PauseWords("tell me something new".into()))
+                );
+            }
+            stream.send(&[34; 160]).unwrap();
+            assert!(peer.next().await.unwrap().unwrap().is_binary());
+            if preview {
+                assert_eq!(early.recv().await, Some(Early::Resumed));
+            }
+            stream
+                .queue(Outgoing::Flush {
+                    holds_quiet: false,
+                    preview,
+                })
+                .unwrap();
+            peer.next().await.unwrap().unwrap();
+            peer.send(result("tell me something different"))
+                .await
+                .unwrap();
+            observed.recv().await.unwrap();
+            assert!(early.try_recv().is_err());
+        }
     }
 
     /// The first builder on #1722, 11:36 (`LAMP_SECOND_PREPARED` with early
