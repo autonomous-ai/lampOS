@@ -1,62 +1,83 @@
 {
   "schema": "kr4-meeting-artifact/1",
-  "archive": "kr4-live-meeting-scorer-20261208-v4-r1.tgz",
-  "sha256": "36f24dceb3f7bdca8c553b10645be30af2160ede7c86eed9174fc3c0be6047d5",
-  "bytes": 31863,
-  "members": 10,
+  "archive": "kr4-live-meeting-scorer-20261209-v5.tgz",
+  "sha256": "d5063615035106c60c8ca638c8c7f8a283d92973ef62d00e14c48dbffc02561a",
+  "bytes": 35658,
+  "members": 13,
   "files": {
-    "score_meetings.py": {
-      "bytes": 38608,
-      "sha256": "27a01c5dd770ce39b7eb966945c25a06658ed8ae0d7b72a715b38743c5fc0277"
+    "AUDIT.txt": {
+      "bytes": 504,
+      "sha256": "7a09ab2965f251970e84127108e2cdec65322b8de5f846809dd08a60c46d0936"
     },
-    "test_score_meetings.py": {
-      "bytes": 13812,
-      "sha256": "e433b5b280529f558733dfd07bae23db8053ada9504510cd71090023b7de9de9"
+    "HOST-CHECKS.txt": {
+      "bytes": 765,
+      "sha256": "a48ffd59b86e8af6c8c75fcf37b9cc5d76ee9d6da674d38b15b7ff0469a418f6"
+    },
+    "PROTOCOL.md": {
+      "bytes": 18849,
+      "sha256": "24d4a3b2dab9d1c6cb4057e80e410a8f7bd0adb231f86829f49222d2cc729090"
+    },
+    "SOURCE.json": {
+      "bytes": 2483,
+      "sha256": "93952ad147518443a784b36a970c3f4fdf6636979380848d533f9bffc7e154c6"
+    },
+    "host-tests.txt": {
+      "bytes": 8848,
+      "sha256": "5c4e608b9768373ca3dd46b68cb244fa827b5f3b612e9bed4cd380ca67c7b88c"
+    },
+    "score_meetings.py": {
+      "bytes": 39423,
+      "sha256": "32fd2515c926cf343da728c8c2e85cded81bf62baa4f7251bd75a85dcbb59fd9"
     },
     "test_arm_bundle.py": {
       "bytes": 8173,
       "sha256": "976004cd823e7c5e98d5ba48e4037568e24cb337e2bcc135eb42cfc10655d771"
     },
+    "test_score_meetings.py": {
+      "bytes": 13812,
+      "sha256": "e433b5b280529f558733dfd07bae23db8053ada9504510cd71090023b7de9de9"
+    },
     "test_v4.py": {
       "bytes": 22978,
       "sha256": "507c7d25f9c1fa2417b96dd542589ba9f48ed0d6cd34cba46869c857340d4388"
     },
-    "PROTOCOL.md": {
-      "bytes": 16625,
-      "sha256": "3deb429ae26820b68d52121f384495cf382781c36d827c918fe8be50405cbf54"
+    "test_wednesday.py": {
+      "bytes": 5211,
+      "sha256": "3920d0b3488278b0b7b10168ed9185446df3ecaed4fb1df23f8d88a8336f5115"
     },
-    "SOURCE.json": {
-      "bytes": 1769,
-      "sha256": "ad37944c4a78be8a82c9bf103a67ef53fe2ba94a1e7520d5574df7d6160190b4"
+    "wednesday-rehearsal.json": {
+      "bytes": 1334,
+      "sha256": "1d450ff54792520fe323aad2d8c9e4b7ae7823bf7a8daf73e69d32920bb734fd"
     },
-    "HOST-CHECKS.txt": {
-      "bytes": 1434,
-      "sha256": "d615c7edd99031255273f5b1cde77ddc4d785bbeb2e506986b996447d9563979"
-    },
-    "host-tests.txt": {
-      "bytes": 8847,
-      "sha256": "68200b0f2a9b9f1785d545324ff2d448873b7693b1ed4a345e81c240116ff5c2"
-    },
-    "AUDIT.txt": {
-      "bytes": 955,
-      "sha256": "9b04dfdec580d2d022c1c799b021d24841904fe90edbd16d9c802bfc5f246d07"
+    "wednesday-tests.txt": {
+      "bytes": 779,
+      "sha256": "5b8a716d92462f3d5c72653c454fd98391507cfcbe559691024918c2e846705c"
     }
   },
   "runtime": "Python 3.12",
   "protocol": "kr4-meeting-diagnostic/3",
-  "host_tests": 65,
+  "host_tests": 70,
   "device_verified": false,
   "eligible_for_goal": false,
   "source_commit": "4a4279679eaecbb48c74e9dc14021c168a344e68",
-  "previous_archive": "kr4-live-meeting-scorer-20261208-v4.tgz",
-  "previous_sha256": "2a5d0e13150a7168869ee49438d0346f481eb43da5f2a92762c9161ac6b122d3",
-  "independent_host_audit": "v4 HOLD c7521426823 repaired; replacement exact artifact read pending",
+  "previous_archive": "kr4-live-meeting-scorer-20261208-v4-r1.tgz",
+  "previous_sha256": "36f24dceb3f7bdca8c553b10645be30af2160ede7c86eed9174fc3c0be6047d5",
+  "independent_host_audit": "Wednesday v5 exact artifact read pending; v4-r1 read c7521686786 retained separately",
   "arm_contract_comment": "https://github.com/autonomous-ai/lampOS/issues/9660#issuecomment-7510465517",
   "replay_checkpoint": "https://github.com/autonomous-ai/lampOS/issues/9660#issuecomment-7506941296",
+  "fresh_extraction_tests": 70,
+  "wednesday_contract": {
+    "kit/live-play.sh": "d495c26085052100f788942dcdff71ce96e2a68fb2f43303ca3d69f7ddf39e05",
+    "kit/make_manifest.py": "8d2bf90ae9570f90e70d00d65cb7ea7026a94d38f4226bbd65933d4617970005",
+    "kit/SHA256SUMS": "09eafebbcbae0fdee762c2422b027c0728e960d1ecc431ca39ad2a603f8bd694",
+    "cases-wed/MANIFEST.tsv": "57a835692c179f032776f44860557b0105fbbe8dbf72151c3438f14d1a379c3f",
+    "meetings-wed/MANIFEST-mirror.tsv": "e581d2f05a75c40a7cc2638347d1357ad0f55d7edd79626fe12d32f7698f966b"
+  },
   "documentation_links": {
     "documents": 214,
     "local_links": 2572,
     "broken": 0
   },
-  "fresh_extraction_tests": 65
+  "local_independent_probes": 5,
+  "original_final_rehash_reproduction": "passes on exact v5; designated reader pending"
 }

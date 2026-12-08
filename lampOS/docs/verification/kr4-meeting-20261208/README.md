@@ -1,8 +1,45 @@
-# Meeting event diagnostics v4-r1 — 8 December
+# Meeting event diagnostics v5 — Wednesday 9 December
 
 Fourth's work for [#9660](https://github.com/autonomous-ai/lampOS/issues/9660),
 assigned in [the Queue](https://github.com/autonomous-ai/lampOS/issues/9075#issuecomment-7506574735).
 The retained recordings stay local and read-only. This does not change the lamp.
+
+
+## Wednesday extension of the read v4-r1
+
+V5 retains v4-r1's counting, unknown handling and final-rehash repair, and
+adds four rule-on arms from the read Wednesday kit. The original v4-r1 archive
+(SHA `36f24dceb3f7bdca8c553b10645be30af2160ede7c86eed9174fc3c0be6047d5`)
+is retained unchanged. V5 requires its own exact-artifact read.
+
+| Play | Content | Expected segment | SHA-256 |
+|---|---|---|---|
+| 904 | desk-call-wed | p2 | bf21c9b7d27131551262a72089a2b0d89bb4eefff428df475ee9689bd23c26d3 |
+| 905 | media-wed | m2 | 67dd47aa715e671914002165dfd0d812b1c7c5ebccdf4f56a05666dfd70855eb |
+| 906 | ami-is1000b | a1 | ceebb7b9a9e9b334ac3c2abfa1eb7820d8c85f235c05c3c67678cf1aae66572a |
+| 907 | ami-ts3003a | a2 | 6d7b1e50ea0880056e70758e3ffe9ec3199b530c1124ba08baf81bd3d048f7ca |
+
+The same pinned receipt, absolute file path, gain, rule-on settings and
+as-played manifest contract used for 902/903 applies. Each segment/play/content
+keeps its own row and denominator. Numeric 906 is IS1000b, never ES2002b.
+Quiet versions, retired labels and unknown numbers remain unknown. Output
+is also forbidden under the Wednesday cases source root. No rate is pooled.
+The AMI pins come from `MANIFEST-mirror.tsv` (published Mix-Headset); the old
+`MANIFEST.tsv` describes different IHM reconstructions and is not their pin.
+
+All four actual files match the pins. The existing one-hour measured-play
+bound remains: media 905 contains 3598.775875 seconds, leaving 1.224125 seconds
+for player startup/teardown and polling before that bound. The ledger includes
+that overhead. A measured exposure over 3600 seconds is unknown; the scorer
+does not truncate it, substitute WAV duration or broaden the bound silently.
+This is a documented limitation, not measured playback latency.
+
+For Wednesday, use `--segments p2 m2 a1 a2` with the complete `live-run-wed`
+root and a new output outside every recording root. Include any additional
+attempts actually made. The installed, unplayed kit has no live evidence and
+must yield unknown rows. The local rehearsal uses synthetic 20-second events
+with the actual Wednesday manifest builder and real pinned reference hashes;
+its counts/rates are test assertions, never Wednesday results.
 
 ## V4-r1 replacement after KIT READ HOLD
 
@@ -73,8 +110,8 @@ unresolvable protected paths are refused. This is a local fixed-root guard,
 not protection against arbitrary nested symlinks or concurrent path replacement.
 The predicate is checked again immediately before creating output. Default played references must be exactly `dbda-run/meeting.wav` or
 `dbda-run/meeting-desk.wav` beside the run root, or the corresponding file in
-`RUN/references` for an explicitly prepared copy. Only the two pinned override
-files below are additional exceptions, including outside the run parent.
+`RUN/references` for an explicitly prepared copy. Only the six pinned override
+files described here are additional exceptions, including outside the run parent.
 A manifest cannot authorize reading an unrelated sibling file.
 Regular files and decoded streams are bounded at 4 GiB, metadata at 16 MiB,
 JSONL lines at 1 MiB, tables at 50,000 rows and a play at one hour.
@@ -138,7 +175,7 @@ They never enter the ordinary desk ON/OFF comparison or a pooled rate.
 
 The receipt must contain matching `play`, `meeting_as`, the exact pinned
 absolute `file`, `file_sha256`, `level=1.0`, `seg`, `only=meeting-desk` and
-`rule_declared=on`. The scorer allows only the two sealed external paths or
+`rule_declared=on`. The scorer allows only the six sealed external paths or
 byte-identical `RUN/references/<basename>` prepared copies; the original
 receipt's file path is not rewritten for a copy. Every ancestor of an external
 reference is checked for symlinks. Quiet versions and arbitrary sibling files
