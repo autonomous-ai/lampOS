@@ -180,3 +180,23 @@ Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory
 | Công tắc | Giá trị và mặc định | Người dùng nhận thấy gì |
 |---|---|---|
 | LAMP_MEMORY_NIGHTLY_SETTLE | Chỉ `on`, cùng với LAMP_MEMORY_NIGHTLY; tắt nếu không đặt; không unit nào đặt. Đối chiếu hằng đêm (#9682, đề xuất chờ First đồng ý; học từ add/update/delete/no-op của mem0): trong cùng lượt gọi hằng đêm, không thêm lượt gọi hay token nào vào giới hạn của đêm, Days `nightly_prepare` (gửi `settle:true`) đưa thêm `similar`: với mỗi bản ghi của ngày, theo từ ngữ của nó (luật truy vấn FTS của tìm kiếm), tối đa 8 fact, dòng hồ sơ và điều đã giữ còn hiệu lực của cùng người đó, chưa có trong `existing`, tổng cộng 32 và 16 KiB (phần còn lại của 64 KiB dành cho các bản ghi); prompt yêu cầu mỗi fact và dòng hồ sơ mới có `settle`: `add`, `update` (id cũ trong `supersedes`, có thể là một điều đã giữ), `retire` (id cũ trong `supersedes`, không ghi gì mới) hoặc `skip` (trùng lặp, bị bỏ). `nightly_apply` (gửi `settle:true`) thay thế như một chỉnh sửa hằng đêm: hàng cũ thành inactive và, với update, được nối bằng `replacements(newer, older)`; retire chỉ làm nó inactive. Update hay retire chỉ đổi một id mà `existing` hoặc `similar` của đêm đó đã đưa cho chính người đó; id khác thì quay về add. Một điều đã giữ (người đó yêu cầu giữ) không bao giờ bị retire, và chỉ được update khi mọi trích dẫn là bản ghi của chính người đó trong job này (không phải của phòng, không phải lời nghe lỏm như dòng của khách); ngược lại quyết định quay về add. Bị ẩn khỏi recall, tìm kiếm và note như mọi hàng bị thay thế; tìm kiếm `history` vẫn liệt kê. Chỉ hàng của chính người đó; không bao giờ của phòng, của scope luật hay của khách; hàng sức khỏe hay tiền bạc chỉ đổi từ lời người đó yêu cầu giữ. Quên nguồn của item mới sẽ xóa nó và không khôi phục gì. Journal đếm `skip` và `retire` trong các lý do. Tắt thì không dòng nào mang `settle` và đêm chạy như trước, từng byte. Cần lamp-memory cùng bản build (bản cũ từ chối trường này) | Qua đêm, khi bạn nói điều gì đã thay đổi, đèn thôi trả lời theo phiên bản cũ. |
+
+## Đo thời gian trả lời của tuyến thoại thứ hai (#9658)
+
+`LAMP_SECOND_STAGE_CLOCKS=on` bật thêm các mốc số trong sự kiện `answer_stages`
+của tuyến thoại thứ hai. Mặc định công tắc tắt. Bốn mốc dùng cùng một đồng hồ
+đơn điệu, tính bằng microgiây.
+
+| Trường | Thời điểm được ghi |
+|---|---|
+| `stt_final_ready_us` | Tuyến thoại nhận xong kết quả nhận dạng cuối cùng. |
+| `post_poll_us` | Máy khách bắt đầu chờ yêu cầu HTTP POST của lượt gọi mô hình đầu tiên được chọn. |
+| `success_headers_us` | Máy khách nhận phần đầu của phản hồi HTTP thành công. |
+| `first_text_delta_us` | Luồng trả về đoạn văn bản đầu tiên có nội dung ngoài khoảng trắng. |
+
+Nếu dùng được câu trả lời đã chuẩn bị, các mốc của lượt đó có thể đến trước kết
+quả nhận dạng cuối cùng. Nếu phải hỏi lại vì lời nhận dạng thay đổi, chỉ các mốc
+của lượt được chọn mới đi cùng câu trả lời. Khi máy khách gửi nhiều POST trong
+lượt đầu tiên được chọn, bản ghi giữ số lần gửi và mốc nhận dạng nếu có, đồng
+thời bỏ các mốc HTTP dễ nhầm lẫn. Muốn đo lúc người nghe thực sự nghe thấy câu
+trả lời, cần đối chiếu với âm thanh ghi trong phòng.
