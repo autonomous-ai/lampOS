@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""Guard the already sealed standalone probe on the promoted dbda control."""
+
+import hashlib
+import json
+import signal
+import socket
+import subprocess
+import sys
+from pathlib import Path
+
+SEQ = 18533
+VOICE = "4a1a95a02150a3289c16c5aaeae354ee9758b9dd63251ec220bdc0310590528c"
+UPDATE = Path("/var/lib/lampos-update")
+CURRENT = Path("/opt/lampOS/voice/current/lamp-voice")
+PROC = Path("/proc")
+KIT = Path(__file__).resolve().parent
+PINS = {
+    "lamp-voice": "7a262230dddb233366306bb46791cae81793c1dbc574076e87281f8a96c93c68",
+    "http-tail-probe.sh": "e86e2fee1a25ff8577b989aea5cfa050f118a8b10682d33ad8fe9c5099cdec18",
+    "http-tail-report.py": "37eddb7b93309bcca22f0c5bffc727aff2bd22882283fe4f000a1b5a28ae84f6",
+}
+
+
+def sha(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for block in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def snapshot():
+    if socket.gethostname().split(".")[0] != "lamp-dbda":
+        raise ValueError("wrong lamp")
+    seq = json.loads((UPDATE / "state.json").read_text())["installed"]["sequence"]
+    if seq != SEQ or (UPDATE / "journal.json").exists() or sha(CURRENT) != VOICE:
+        raise ValueError("installed release mismatch or update in progress")
+    info = subprocess.check_output(
+        [
+            "systemctl",
+            "show",
+            "lamp-voice.service",
+            "-p",
+            "ActiveState",
+            "-p",
+            "MainPID",
+            "-p",
+            "InvocationID",
+            "-p",
+            "NRestarts",
+        ],
+        text=True,
+        timeout=10,
+    )
+    state = dict(line.split("=", 1) for line in info.splitlines())
+    pid = int(state["MainPID"])
+    if (
+        state["ActiveState"] != "active"
+        or pid <= 1
+        or not state["InvocationID"]
+        or sha(PROC / str(pid) / "exe") != VOICE
+    ):
+        raise ValueError("running release mismatch")
+    return {"sequence": seq, "voice_sha256": VOICE, **state}
+
+
+def run(config, out):
+    before = snapshot()
+    if out.exists() or any(sha(KIT / name) != pin for name, pin in PINS.items()):
+        raise ValueError("existing output or kit hash mismatch")
+    print(json.dumps({"guard_before": before}), flush=True)
+    try:
+        code = subprocess.run(
+            ["sh", str(KIT / "http-tail-probe.sh"), config, str(out)], check=False
+        ).returncode
+    finally:
+        try:
+            after = snapshot()
+            same = before == after
+            print(json.dumps({"guard_after": after, "matched": same}), flush=True)
+        except (OSError, ValueError, KeyError, subprocess.SubprocessError) as e:
+            same = False
+            print(
+                json.dumps({"guard_after": "failed", "exception": type(e).__name__}),
+                flush=True,
+            )
+    return code if code else (0 if same else 1)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3:
+        sys.exit("http-tail-18533.py SECOND_CONFIG NEW_RESULT_DIR")
+    for sig in (signal.SIGHUP, signal.SIGTERM):
+        signal.signal(sig, lambda num, _frame: sys.exit(128 + num))
+    sys.exit(run(sys.argv[1], Path(sys.argv[2])))
