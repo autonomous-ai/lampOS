@@ -141,7 +141,9 @@ Tắt trừ khi đặt đúng `on`; không unit nào đặt; lamp-body đọc kh
 `--look-at-name on`. Khi bật, một lần nghe tên (`name/heard`) được giữ lại,
 chưa quay, cho tới khi giọng báo đã mở một dòng cho nó (`voice/state` `listening` hoặc
 `thinking`, có sẵn cũng tính; `speaking` không tính, vì đèn không nhận lời gọi khi giọng đang nói) trong vòng 1000 ms
-(`name_in::LINE_WITHIN_MS`): khi đó đèn nhận lời gọi như trước. Không có dòng
+(`name_in::LINE_WITHIN_MS`): khi đó đèn nhận lời gọi như trước, journal ghi một dòng
+"a name hearing taken as a call N ms after it, on the voice's line (LAMP_BODY_CALL_NEEDS_LINE)",
+N là thời gian đã giữ (độ trễ quay người mà A/B đo). Không có dòng
 trong thời gian đó thì đèn không cử động, journal ghi một dòng "a name hearing
 with no line within 1000 ms: not turned (LAMP_BODY_CALL_NEEDS_LINE)"; dòng mở
 muộn hơn cũng không làm đèn quay. Tắt thì giống hệt trước. Lý do: 909 trong
