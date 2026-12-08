@@ -56,6 +56,12 @@ pub trait Semantic: Send {
     fn index(&mut self, db: &Connection, person: &Person, id: u64, text: &str) -> Result<()>;
     /// `person`'s kept things `ids` are gone from Days: let them go too.
     fn forget(&mut self, db: &Connection, person: &Person, ids: &[u64]) -> Result<()>;
+    /// How close in meaning `person`'s lines `a` and `b` are (cosine), from
+    /// the vectors already kept; none when either has none. Never runs the
+    /// model: `LAMP_MEMORY_NEWER_SAME_TOPIC` asks it inside a turn's hits.
+    fn similarity(&self, _db: &Connection, _person: &Person, _a: u64, _b: u64) -> Option<f32> {
+        None
+    }
     /// At most `k` of `person`'s kept things by meaning, closest first,
     /// each with its score.
     fn find(

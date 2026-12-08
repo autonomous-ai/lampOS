@@ -141,6 +141,21 @@ do dòng mới hơn chứa một từ xếp trên, không phải do cửa sổ n
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
 
+## Dòng mới hơn cùng chuyện lên trước (`LAMP_MEMORY_NEWER_SAME_TOPIC`)
+
+Tắt trừ khi đặt đúng `on`; không có trong unit nào; lamp-memory tự đọc từ môi
+trường của nó khi khởi động (cần `--memory-days`). Khi bật, trong kết quả
+`search` của một người đã biết, hai dòng của họ cùng nói về một chuyện mà
+nói khác nhau thì dòng mới hơn lên trước, dòng cũ vẫn được trả kèm
+`"earlier":true`. Không dùng từ báo hiệu: "cùng chuyện" là có chung hai từ
+nội dung, hoặc (khi bật tìm theo nghĩa) hai vector đã lưu gần nhau từ 0,75.
+Câu hỏi về sau không bao giờ là dòng mới hơn, và dòng mới hơn phải chứa ít
+nhất bằng số từ của câu hỏi như dòng cũ. Số liệu (retrbench 8/12, corpus4 +
+corpus5, 724 câu): câu hỏi về thay đổi 16 lên, 20 xuống; tất cả 40 lên, 48
+xuống; nên vẫn tắt.
+
+Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
+
 ## Nhật ký tra cứu bộ nhớ khi gỡ lỗi (`LAMP_MEMORY_LOOKUP_DEBUG`, #9390)
 
 Chỉ `on` mới bật, mặc định tắt, không bao giờ bật trên đèn ở nhà; chỉ dùng cho

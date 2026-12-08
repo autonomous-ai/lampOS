@@ -253,6 +253,16 @@ pub struct Wider<'a> {
 /// The switch lamp-memory reads from its own environment: a found line's
 /// later change joins the answer ([`Days::enable_correction_pull`]).
 pub const CORRECTION_PULL_SWITCH: &str = "LAMP_MEMORY_CORRECTION_PULL";
+/// The switch lamp-memory reads from its own environment: of two found
+/// lines about the same thing that say different things, the newer goes
+/// first and the older is marked earlier ([`Days::enable_newer_same_topic`]).
+pub const NEWER_SAME_TOPIC_SWITCH: &str = "LAMP_MEMORY_NEWER_SAME_TOPIC";
+/// Two lines whose kept vectors are at least this close (cosine) are about
+/// the same thing for [`NEWER_SAME_TOPIC_SWITCH`]. ponytail: one number
+/// from all-MiniLM-L6-v2 on the 30-day corpus: a moved club 0.79, a changed
+/// gift 0.55, but follow-ups of one thing 0.46-0.66, so only above them;
+/// tune per model.
+const SAME_TOPIC_MEANING: f32 = 0.75;
 /// At most this many later changes pulled in per found line.
 const PULL_PER_LINE: usize = 2;
 /// A change is pulled in only within this long after the line it changes.
@@ -330,6 +340,9 @@ pub struct Days {
     /// [`CORRECTION_PULL_SWITCH`]: off unless
     /// [`Self::enable_correction_pull`].
     correction_pull: bool,
+    /// [`NEWER_SAME_TOPIC_SWITCH`]: off unless
+    /// [`Self::enable_newer_same_topic`].
+    newer_same_topic: bool,
     /// Each forget about a thing of a person's service records
     /// ([`crate::service_records`]): whose, its subjects and when, so a
     /// record asked before it that matches it is refused. Never on disk,
@@ -466,6 +479,7 @@ impl Days {
             recall_fused: false,
             semantic: None,
             correction_pull: false,
+            newer_same_topic: false,
             _held: held,
         };
         this.import()?;
@@ -627,6 +641,63 @@ impl Days {
     /// same limit and bytes, cut from the tail.
     pub fn enable_correction_pull(&mut self) {
         self.correction_pull = true;
+    }
+
+    /// Switches [`NEWER_SAME_TOPIC_SWITCH`] on: a known person's `search`
+    /// puts, of two found lines about the same thing that say different
+    /// things ([`search::same_topic_changed`]), the newer first; the older
+    /// is answered too, marked `earlier` ([`Self::same_topic_newer`]).
+    pub fn enable_newer_same_topic(&mut self) {
+        self.newer_same_topic = true;
+    }
+
+    pub fn newer_same_topic_on(&self) -> bool {
+        self.newer_same_topic
+    }
+
+    /// For each of `records` (a known person's own), the index of the
+    /// newest later one of them about the same thing that says something
+    /// else ([`search::same_topic_changed`]); meaning from the kept vectors
+    /// when [`crate::semantic`] is on, else words alone. With `query`, only
+    /// a newer line holding as many of its content words as the older: a
+    /// later line that only names the same person or thing never goes
+    /// before the line the question is about (the 8 Dec retrbench, corpus4
+    /// and corpus5: without it 71 refs went down for 51 up, with it 48 for
+    /// 40).
+    pub fn same_topic_newer(
+        &self,
+        person: &Person,
+        records: &[Record],
+        query: Option<&str>,
+    ) -> Vec<Option<usize>> {
+        let lines = person_lines(records);
+        let asked = query.map(search::content_words).unwrap_or_default();
+        let held: Vec<usize> = lines
+            .iter()
+            .map(|(_, _, words)| {
+                let words = search::content_words(words);
+                asked.iter().filter(|word| words.contains(word)).count()
+            })
+            .collect();
+        let close = |a: u64, b: u64| {
+            self.semantic
+                .as_ref()
+                .and_then(|backend| backend.similarity(&self.db, person, a, b))
+                .is_some_and(|cosine| cosine >= SAME_TOPIC_MEANING)
+        };
+        (0..lines.len())
+            .map(|older| {
+                (0..lines.len())
+                    .filter(|&newer| {
+                        (lines[newer].0, lines[newer].1) > (lines[older].0, lines[older].1)
+                            && held[newer] >= held[older]
+                            && search::same_topic_changed(lines[older].2, lines[newer].2, || {
+                                close(lines[older].1, lines[newer].1)
+                            })
+                    })
+                    .max_by_key(|&newer| (lines[newer].0, lines[newer].1))
+            })
+            .collect()
     }
 
     /// The kind a rule-kept observation carries (`preference` or
@@ -1818,6 +1889,15 @@ impl Days {
         // A known person's own lines only, as `newer_first` below.
         if self.correction_pull && person.as_str() != Person::EVERYONE {
             more |= self.pull_corrections(person, &mut result, limit, ask.max_bytes.min(16384))?;
+        }
+        // The same rule: a known person's own lines only.
+        if self.newer_same_topic && person.as_str() != Person::EVERYONE {
+            let newer = self.same_topic_newer(person, &result, ask.query);
+            let mut ranked: Vec<Option<Record>> = result.into_iter().map(Some).collect();
+            result = search::newer_first(&newer)
+                .into_iter()
+                .filter_map(|line| ranked[line].take())
+                .collect();
         }
         // Never the room's set: its lines are many speakers', and one's
         // line must not mark another's `earlier` (the HOLD on #5049).
@@ -5222,6 +5302,189 @@ mod tests {
             drop(store);
             fs::remove_dir_all(dir).unwrap();
         }
+    }
+
+    /// `LAMP_MEMORY_NEWER_SAME_TOPIC`: a store with `lines` (days ago, what
+    /// the person said), `meaning` as the backend's closeness of any two,
+    /// and the switch; the ids `query` finds, in order, with each one's
+    /// newer line on the same thing ([`Days::same_topic_newer`]).
+    fn same_topic_search(
+        name: &str,
+        lines: &[(u64, &str)],
+        query: &str,
+        meaning: Option<f32>,
+        on: bool,
+    ) -> (Vec<u64>, Vec<u64>, Vec<bool>) {
+        struct Close(f32);
+        impl crate::semantic::Semantic for Close {
+            fn name(&self) -> &'static str {
+                "test"
+            }
+            fn index(&mut self, _: &Connection, _: &Person, _: u64, _: &str) -> Result<()> {
+                Ok(())
+            }
+            fn forget(&mut self, _: &Connection, _: &Person, _: &[u64]) -> Result<()> {
+                Ok(())
+            }
+            fn find(
+                &mut self,
+                _: &Connection,
+                _: &Person,
+                _: &str,
+                _: usize,
+            ) -> Result<Vec<(u64, f32)>> {
+                Ok(vec![])
+            }
+            fn similarity(&self, _: &Connection, _: &Person, _: u64, _: u64) -> Option<f32> {
+                Some(self.0)
+            }
+        }
+        let now = 1_791_892_800_000;
+        let dir = std::env::temp_dir().join(format!(
+            "lamp-days-same-topic-{name}-{on}-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        let options = Options {
+            dir: dir.clone(),
+            keep_days: 30,
+            local: LocalTime::Offset(0),
+        };
+        let mut store = Days::open(options, now).unwrap();
+        if on {
+            store.enable_newer_same_topic();
+        }
+        if let Some(close) = meaning {
+            store.enable_semantic(Box::new(Close(close))).unwrap();
+        }
+        let person = Person::new("mai").unwrap();
+        let ids: Vec<u64> = lines
+            .iter()
+            .map(|(days, heard)| {
+                store
+                    .append(&person, now - days * DAY_MS, heard, "Okay.", &[])
+                    .unwrap()
+            })
+            .collect();
+        let ask = Ask {
+            query: Some(query),
+            day: None,
+            limit: 8,
+            max_bytes: 4096,
+        };
+        let found = store.search(&person, &ask, false).unwrap();
+        let earlier = store
+            .same_topic_newer(&person, &found, Some(query))
+            .iter()
+            .map(Option::is_some)
+            .collect();
+        let found = found.iter().map(|record| record.id).collect();
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+        (ids, found, earlier)
+    }
+
+    /// `LAMP_MEMORY_NEWER_SAME_TOPIC`, changes said with no cue word at all:
+    /// the older line held more of the question's words and came first;
+    /// with the switch the newer goes first and the older is still given,
+    /// marked earlier. Off, the order is the index's.
+    #[test]
+    fn newer_same_topic_puts_an_uncued_change_first() {
+        for (name, lines, query) in [
+            (
+                "club",
+                [
+                    (
+                        20,
+                        "Book club, our book club, meets on Thursdays at the library",
+                    ),
+                    (5, "Book club is on Tuesdays"),
+                ],
+                "book club",
+            ),
+            (
+                "dentist",
+                [
+                    (
+                        25,
+                        "my dentist, the dentist I like, is Doctor Hale on Mill Road",
+                    ),
+                    (3, "my dentist is Doctor Okafor at Bridge Street"),
+                ],
+                "my dentist",
+            ),
+        ] {
+            let (ids, off, _) = same_topic_search(name, &lines, query, None, false);
+            assert_eq!(off, [ids[0], ids[1]], "{name} off");
+            let (ids, on, earlier) = same_topic_search(name, &lines, query, None, true);
+            assert_eq!(on, [ids[1], ids[0]], "{name} on");
+            assert_eq!(earlier, [false, true], "{name} on");
+        }
+    }
+
+    /// The 8 Dec corpus's changed facts the cue list missed (eamon-a15.p2,
+    /// linus-a11.p1, caspian-a11.p1), once the lookup has found both lines
+    /// and the newer holds as many of the question's words: two shared
+    /// words are enough; "the jacket" alone needs the lines' meaning at
+    /// 0.75 or more (this pair is 0.55 with all-MiniLM-L6-v2, so it stays as
+    /// found). A line said again, or a later question, is no change.
+    #[test]
+    fn newer_same_topic_orders_the_corpus_changes() {
+        let roisin = [
+            (22, "Roisin is coming home next Friday for the weekend."),
+            (
+                15,
+                "Roisin just rang, she's coming on Sunday now, not Friday.",
+            ),
+        ];
+        let (ids, on, earlier) = same_topic_search("roisin", &roisin, "Roisin plans", None, true);
+        assert_eq!(on, [ids[1], ids[0]]);
+        assert_eq!(earlier, [false, true]);
+        let pitch = [
+            (
+                26,
+                "I'm planning to pitch them a folk score with a hurdy gurdy.",
+            ),
+            (
+                20,
+                "scratch the hurdy gurdy, Kestrel Forge want synthwave, so I'm going all analog.",
+            ),
+        ];
+        let (ids, on, earlier) = same_topic_search("pitch", &pitch, "hurdy gurdy", None, true);
+        assert_eq!(on, [ids[1], ids[0]]);
+        assert_eq!(earlier, [false, true]);
+        let jacket = [
+            (26, "I'm thinking of getting her a vintage leather jacket."),
+            (
+                20,
+                "scratch the jacket, her sister got her one. I'll book a pottery class.",
+            ),
+        ];
+        for (meaning, changed) in [(None, false), (Some(0.8), true), (Some(0.55), false)] {
+            let (ids, on, earlier) = same_topic_search("jacket", &jacket, "jacket", meaning, true);
+            if changed {
+                assert_eq!(on, [ids[1], ids[0]], "{meaning:?}");
+                assert_eq!(earlier, [false, true], "{meaning:?}");
+            } else {
+                assert_eq!(on, [ids[0], ids[1]], "{meaning:?}");
+                assert_eq!(earlier, [false, false], "{meaning:?}");
+            }
+        }
+        let again = [
+            (9, "Roisin is coming home on Sunday."),
+            (2, "Roisin is coming home on Sunday."),
+        ];
+        let (_, _, earlier) = same_topic_search("again", &again, "Roisin", None, true);
+        assert_eq!(earlier, [false, false]);
+        // A later question about it is no change (the 8 Dec bench: each
+        // ask's own line went before the fact it asked about).
+        let asked = [
+            (9, "Roisin is coming home on Sunday."),
+            (1, "Hey Lamp, is Roisin still coming home on Friday?"),
+            (0, "so when is Roisin coming home"),
+        ];
+        let (_, _, earlier) = same_topic_search("asked", &asked, "Roisin home", None, true);
+        assert_eq!(earlier, [false, false, false]);
     }
 
     /// #844: retention counts New York's local days, as the journal store

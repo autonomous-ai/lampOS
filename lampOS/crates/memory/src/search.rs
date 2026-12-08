@@ -222,6 +222,57 @@ pub(crate) fn newer_first(corrected_by: &[Option<usize>]) -> Vec<usize> {
     order
 }
 
+/// Whether a person's line is a question: it ends with "?", or starts
+/// (after "hey lamp" and the like) with a question word. ponytail: English
+/// only; a Vietnamese question is read as a statement.
+fn asks(line: &str) -> bool {
+    const OPENERS: &[&str] = &[
+        "what", "whats", "when", "where", "who", "whos", "why", "how", "which", "is", "are", "was",
+        "were", "do", "does", "did", "can", "could", "will", "would", "should", "have", "has",
+    ];
+    let normalized = text(line.trim());
+    if normalized.trim_end().ends_with('?') {
+        return true;
+    }
+    normalized
+        .split(|character: char| !character.is_alphanumeric() && character != '\'')
+        .map(|word| word.replace('\'', ""))
+        .find(|word| {
+            !word.is_empty()
+                && !matches!(
+                    word.as_str(),
+                    "hey" | "lamp" | "so" | "oh" | "and" | "quick" | "one"
+                )
+        })
+        .is_some_and(|word| OPENERS.contains(&word.as_str()))
+}
+
+/// `LAMP_MEMORY_NEWER_SAME_TOPIC`: whether the later line `newer` is about
+/// the same thing as `older` and says something else of it, with no cue
+/// word asked; never a question. The same thing: two [`topic_words`]
+/// shared, or `close` (the two lines' meaning, asked only when the words
+/// fall short). A shared name alone is not: on the 8 Dec bench every later
+/// line naming Theo or Reg went before the fact asked about. Something
+/// else: each holds a topic word the other lacks, so a line said again is
+/// no change. ponytail: a later line that only adds to the thing ("the
+/// garage says it was the brake pads") passes too; nothing in two lines'
+/// words or meaning tells a change from a follow-up.
+pub(crate) fn same_topic_changed(older: &str, newer: &str, close: impl FnOnce() -> bool) -> bool {
+    // A question says nothing of the thing: "is it still on Tuesday?"
+    // asked later never goes before the answer it asks about.
+    if asks(newer) {
+        return false;
+    }
+    let (old, new) = (topic_words(older), topic_words(newer));
+    let differ =
+        new.iter().any(|word| !old.contains(word)) && old.iter().any(|word| !new.contains(word));
+    if !differ {
+        return false;
+    }
+    let shared = old.iter().filter(|word| new.contains(word)).count();
+    shared >= 2 || close()
+}
+
 /// `LAMP_MEMORY_CORRECTION_PULL`: whether the later line `newer` may change
 /// what `older` said: it carries a [`CORRECTION_CUES`] phrase (or "not …
 /// anymore") and shares at least one of `older`'s [`topic_words`], a name

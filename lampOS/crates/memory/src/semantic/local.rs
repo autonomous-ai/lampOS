@@ -231,6 +231,23 @@ impl Local {
 }
 
 impl Semantic for Local {
+    fn similarity(&self, db: &Connection, person: &Person, a: u64, b: u64) -> Option<f32> {
+        let mut vector = db
+            .prepare_cached("SELECT v.vector FROM semantic_vectors v JOIN entries e ON e.rid=v.rid WHERE e.person=?1 AND e.id=?2 AND v.model=?3")
+            .ok()?;
+        let mut read = |id: u64| -> Option<Vec<f32>> {
+            let blob: Vec<u8> = vector
+                .query_row(params![person.as_str(), id, self.model], |r| r.get(0))
+                .ok()?;
+            Some(
+                blob.chunks_exact(4)
+                    .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                    .collect(),
+            )
+        };
+        let (a, b) = (read(a)?, read(b)?);
+        Some(cosine(&a, &b))
+    }
     fn name(&self) -> &'static str {
         "local"
     }

@@ -193,6 +193,21 @@ limit and bytes are the same: the tail is cut, and `more` says so. Never
 the room's scope. Off, every answer is as before
 (`days::tests::correction_pull_puts_a_later_change_before_the_old_line`).
 
+With `LAMP_MEMORY_NEWER_SAME_TOPIC=on` in lamp-memory's own environment
+(off unless exactly `on`; `newer_same_topic=on` in its journal; the voice
+passes nothing), a known person's `search` puts, of two found lines of
+theirs about the same thing that say different things, the newer first;
+the older is still given and says `"earlier":true`. There is no cue word:
+the same thing is two shared distinctive words, or kept vectors at least
+0.75 close when meaning search is on (`Semantic::similarity` reads the
+vectors already kept and never runs the model). A later question is never
+the newer line, and a newer line must hold as many of the question's
+content words as the older (`days::same_topic_newer`). The limit and
+bytes are the same; never the room's scope; `recall` as before. On the
+8 Dec retrbench it moved as many refs down as up, so it stays off
+(`days::tests::newer_same_topic_puts_an_uncued_change_first`,
+`days::tests::newer_same_topic_orders_the_corpus_changes`).
+
 With `profile:true` on `session_open` (the voice's `LAMP_MEMORY_PROFILE`,
 off by default; the memory owner's Tiers-ideas plan, 3 Nov, the owner
 profile idea of [memory-tiers](memory-tiers.md) (Tiers), adapted), the note

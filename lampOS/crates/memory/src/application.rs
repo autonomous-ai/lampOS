@@ -330,6 +330,11 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
             store.enable_correction_pull();
             log("correction_pull=on");
         }
+        // Of two found lines about one thing, the newer first; off unless `on`.
+        if std::env::var(lamp_memory::days::NEWER_SAME_TOPIC_SWITCH).as_deref() == Ok("on") {
+            store.enable_newer_same_topic();
+            log("newer_same_topic=on");
+        }
         if let Some(health) = health {
             health.set_aside(store.set_aside());
             let counts = store

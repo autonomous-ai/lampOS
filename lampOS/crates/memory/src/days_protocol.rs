@@ -1144,6 +1144,22 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                     }
                 }
             }
+            // LAMP_MEMORY_NEWER_SAME_TOPIC: one a later one of these says
+            // something else of says so; a known person's own only.
+            if store.newer_same_topic_on()
+                && person.as_str() != Person::EVERYONE
+                && let Some(entries) = entries.as_array_mut()
+            {
+                for (entry, newer) in
+                    entries
+                        .iter_mut()
+                        .zip(store.same_topic_newer(&person, &records, Some(&query)))
+                {
+                    if newer.is_some() {
+                        entry["earlier"] = json!(true);
+                    }
+                }
+            }
             // #3627: for a span, whether more matched than was given, by
             // count or bytes.
             let mut found = json!({"ok":true,"entries":entries});
