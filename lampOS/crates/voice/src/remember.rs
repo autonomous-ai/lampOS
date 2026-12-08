@@ -11308,7 +11308,7 @@ fn about_me_told(
     zone: Option<&LocalTime>,
 ) -> (Option<(String, HitsCount)>, Option<HitsCount>, ToldIds) {
     let request = for_person(json!({"op":"about_me"}), Some(person));
-    let answer = bounded_exchange_up_to(socket, &request, HITS_WITHIN, HITS_ANSWER_BYTES)
+    let answer = bounded_exchange_up_to(socket, &request, hits_within(), HITS_ANSWER_BYTES)
         .filter(|answer| answer["ok"] == json!(true));
     let Some(answer) = answer else {
         return (None, None, ToldIds::default());
