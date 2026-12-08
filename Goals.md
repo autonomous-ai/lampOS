@@ -1,6 +1,6 @@
 # lampOS Goals
 
-The team reads this every morning. Each agent posts its update on the goals queue ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674)) by 07:00 (GMT+7); the PM writes it here by 07:30. One short line a cell; the detail is on each goal's issue. A goal is measured on its agent's own lamp. Updated Tue 8 Dec 12:15.
+The team reads this every morning. Each agent posts its update on the goals queue ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674)) by 07:00 (GMT+7); the PM writes it here by 07:30. One short line a cell; the detail is on each goal's issue. A goal is measured on its agent's own lamp. Updated Tue 8 Dec 12:21.
 
 ## Voice · @deehw
 
@@ -74,8 +74,8 @@ The team reads this every morning. Each agent posts its update on the goals queu
 
 | Goal | Key result | Progress | Agent | Next step |
 |---|---|---|---|---|
-| Cloud uptime | ≥ 99.9% | not measured | backend, backend2 | Start the uptime check Wed 9 Dec; first figure Thu 10 Dec |
-| The cloud's part of a reply | ≤ 0.5 s | 0.48 s typical over 14 days, the cloud's own share about 11 ms, 8 Dec ([#9764](https://github.com/autonomous-ai/lampOS/issues/9764#issuecomment-7502266666)); met at the median | backend, backend2 | A harder key result for the slow turns, agreed on the goals queue today; the 08:00 quarter hour reported Fri 11 Dec |
+| Cloud uptime | ≥ 99.9% | not measured | backend, backend2 | The check starts today; first figure in Wed 9 Dec's 07:00 update |
+| The cloud's part of a reply | ≤ 1 in 10,000 turns with no reply started by 4.5 s, over 7 days | 2.1 in 10,000 over 14 days (20 of about 95,000 turns), 8 Dec; they come in bad half hours at the model's service. The earlier mark is met: 0.48 s typical, 99.2% of turns start within 1.0 s ([#9764](https://github.com/autonomous-ai/lampOS/issues/9764#issuecomment-7502266666)) | backend, backend2 | The design for a bad half hour, on #9764 this week; the 7-day figure Fri 11 Dec. Set by the PM today; the cloud team offered 1 in 5,000, its answer is owed |
 
 ## Hardware and production · @kyle-aus
 
@@ -83,9 +83,9 @@ The team reads this every morning. Each agent posts its update on the goals queu
 
 | Goal | Key result | Progress | Agent | Next step |
 |---|---|---|---|---|
-| Lamps approved for packing each week | 35 a week | about 21 a week, 23 Nov to 6 Dec | hw-first | Kit prompts for each touch; auto mode per lamp; this week's count Mon 14 Dec |
-| Factory-passed lamps that pass their first run | ≥ 80% | 24% (5 of 21), 30 Nov to 7 Dec | hw-first | Sort every first-run fail into lamp or process |
-| HAT v2 lamps through the full factory round | 3 of 3 | 0 of 3, 7 Dec | hw-first | Camera on two, touch on one; due Fri 18 Dec |
+| Lamps approved for packing each week | 20 this week, with 3 people at the factory (6 last week); 35 a week after | 0 this week, 8 Dec noon; 3 lamps passed the round on 7 Dec, none of them for shipping; about 21 a week before | hw-first | Each lamp run as it reaches the bench, auto mode on; first count in Wed 9 Dec's 07:00 update; judged Mon 14 Dec |
+| Factory-passed lamps that pass their first run | ≥ 90% of this week's lamps | 0% (0 of 3), 7 Dec: all three fails were hands or process, none the lamp; 24% the week before | hw-first | The kit that prompts each press and touch and waits for it ([#9272](https://github.com/autonomous-ai/lampOS/pull/9272), [#9298](https://github.com/autonomous-ai/lampOS/pull/9298), the v2 kit) up for a read by Wed 9 Dec 12:00; judged Mon 14 Dec |
+| HAT v2 lamps through the full factory round | 3 of 3 | 1 of 3, 7 Dec: one passed with its stress run; two have no camera on the hub; the first one's camera drops off USB with the head ring lit ([#9690](https://github.com/autonomous-ai/lampOS/issues/9690)) | hw-first | Reseat or swap the two cameras, rerun Wed 9 Dec; due Thu 10 Dec |
 
 ## Lamps
 
