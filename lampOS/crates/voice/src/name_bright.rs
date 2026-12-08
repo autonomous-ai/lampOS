@@ -83,11 +83,88 @@ pub enum Closed {
     ShortWindow,
 }
 
+/// The quiet path's bars' switch: `<sure>,<bright>,<bright_db>`, read only
+/// with [`QUIET_ENVIRONMENT`] on ([`QuietBars::from`]).
+pub const QUIET_BARS_ENVIRONMENT: &str = "LAMP_NAME_QUIET_BARS";
+
+/// The quiet path's bars. A tier with a bar off opens nothing.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct QuietBars {
+    /// Sure by its score, with no measure asked.
+    pub sure: Option<f32>,
+    /// The bright tier's score…
+    pub bright: Option<f32>,
+    /// …and how bright its sound is to measure, in dB.
+    pub bright_db: Option<f64>,
+}
+
+impl QuietBars {
+    /// The bars unless set: [`QUIET_SURE`], [`QUIET_SCORE`],
+    /// [`QUIET_BRIGHT_DB`], as the path was built (#9742).
+    pub const DEFAULT: Self = Self {
+        sure: Some(QUIET_SURE),
+        bright: Some(QUIET_SCORE),
+        bright_db: Some(QUIET_BRIGHT_DB),
+    };
+
+    /// The bars from [`QUIET_BARS_ENVIRONMENT`]'s value: three of them,
+    /// `sure,bright,bright_db`, each a number or `off`: the two scores from
+    /// 0.5 to 1, the brightness from -20 to 20 dB. Unset or empty:
+    /// [`Self::DEFAULT`]. Anything else is refused whole, and the default
+    /// ones stand. With `bright` or `bright_db` off the bright tier is off.
+    ///
+    /// Why they can be set (the first builder's offline replay of
+    /// lamp-dbda's 800 plays and the played meeting of 8 Dec, one lamp, not
+    /// a lamp result): with the bright tier from 0.8, three more calls of
+    /// 400 open (hearings in no line at 0.899, 0.860 and 0.824, measured
+    /// -3.2, -4.9 and 14.4 dB), no non-call play (the only one in no line
+    /// from 0.5 to 0.9 is a bare "Lamp" at 0.764), and nothing in the
+    /// meeting's 0.99 h (its four hearings in no line at 0.8 or over
+    /// measured -11.5, -18.7, -29.1 and -33.6 dB). From 0.6 that bare
+    /// "Lamp" would open, so 0.8 is the lowest to be tried.
+    pub fn from(value: Option<&str>) -> Result<Self, &'static str> {
+        let Some(value) = value.map(str::trim).filter(|value| !value.is_empty()) else {
+            return Ok(Self::DEFAULT);
+        };
+        let bar = |text: &str, from: f64, to: f64| match text.trim() {
+            "off" => Ok(None),
+            number => number
+                .parse::<f64>()
+                .ok()
+                .filter(|number| (from..=to).contains(number))
+                .map(Some)
+                .ok_or("a score is from 0.5 to 1, the brightness from -20 to 20, or off"),
+        };
+        let parts: Vec<&str> = value.split(',').collect();
+        let [sure, bright, bright_db] = parts[..] else {
+            return Err("not three bars");
+        };
+        Ok(Self {
+            sure: bar(sure, 0.5, 1.0)?.map(|score| score as f32),
+            bright: bar(bright, 0.5, 1.0)?.map(|score| score as f32),
+            bright_db: bar(bright_db, -20.0, 20.0)?,
+        })
+    }
+
+    /// The bars as the journal says them.
+    pub fn told(&self) -> String {
+        fn told<T: ToString>(bar: Option<T>) -> String {
+            bar.map_or("off".to_owned(), |bar| bar.to_string())
+        }
+        format!(
+            "sure={} bright={} bright_db={}",
+            told(self.sure),
+            told(self.bright),
+            told(self.bright_db)
+        )
+    }
+}
+
 /// The quiet path's ruling on a hearing in no line, from all it knows:
 /// `own`, whether it began in the lamp's own voice or its tail; its top
 /// score; and its measure, which counts only when it is of the hearing's
 /// own whole window (`frames` of [`FRAMES`], and not `late`). Sure needs no
-/// measure; the lamp's own voice is never a call.
+/// measure; the lamp's own voice is never a call. At the default bars.
 pub fn quiet_ruled(
     score: f32,
     bright: Bright,
@@ -95,13 +172,25 @@ pub fn quiet_ruled(
     late: bool,
     own: bool,
 ) -> Result<Quiet, Closed> {
+    quiet_ruled_by(score, bright, frames, late, own, &QuietBars::DEFAULT)
+}
+
+/// [`quiet_ruled`], at `bars`.
+pub fn quiet_ruled_by(
+    score: f32,
+    bright: Bright,
+    frames: usize,
+    late: bool,
+    own: bool,
+    bars: &QuietBars,
+) -> Result<Quiet, Closed> {
     if own {
         return Err(Closed::OwnVoice);
     }
-    if score >= QUIET_SURE {
+    if bars.sure.is_some_and(|sure| score >= sure) {
         return Ok(Quiet::Sure);
     }
-    if score < QUIET_SCORE {
+    if !bars.bright.is_some_and(|bar| score >= bar) || bars.bright_db.is_none() {
         return Err(Closed::UnderTheBar);
     }
     if late {
@@ -110,20 +199,29 @@ pub fn quiet_ruled(
     if frames < FRAMES {
         return Err(Closed::ShortWindow);
     }
-    quiet(score, bright)
+    quiet_by(score, bright, bars)
 }
 
 /// The quiet path's rule on a hearing in no line: its top score and its
-/// sound's measure.
+/// sound's measure. At the default bars.
 pub fn quiet(score: f32, bright: Bright) -> Result<Quiet, Closed> {
-    if score >= QUIET_SURE {
+    quiet_by(score, bright, &QuietBars::DEFAULT)
+}
+
+/// [`quiet`], at `bars`. With the bright tier off, a hearing that is not
+/// sure is under the bar.
+pub fn quiet_by(score: f32, bright: Bright, bars: &QuietBars) -> Result<Quiet, Closed> {
+    if bars.sure.is_some_and(|sure| score >= sure) {
         return Ok(Quiet::Sure);
     }
-    if score < QUIET_SCORE {
+    let (Some(bar), Some(least_db)) = (bars.bright, bars.bright_db) else {
+        return Err(Closed::UnderTheBar);
+    };
+    if score < bar {
         return Err(Closed::UnderTheBar);
     }
     match bright {
-        Bright::Measured { bright_db, .. } if bright_db >= QUIET_BRIGHT_DB => Ok(Quiet::Bright),
+        Bright::Measured { bright_db, .. } if bright_db >= least_db => Ok(Quiet::Bright),
         Bright::Measured { .. } => Err(Closed::Dull),
         Bright::NotMeasurable { .. } => Err(Closed::NotMeasurable),
     }
@@ -359,7 +457,7 @@ pub struct Shadow {
     privacy: Option<u64>,
     /// The quiet path is on ([`QUIET_ENVIRONMENT`]): a hearing in no line
     /// is ruled, not only measured.
-    quiet: bool,
+    quiet: Option<QuietBars>,
     /// When the lamp's own voice last sounded ([`Self::sounding`]).
     sounded_us: Option<u64>,
     /// Steps for sound heard by then count for nothing: a break in the
@@ -378,8 +476,13 @@ pub struct Said {
 
 impl Shadow {
     /// With the quiet path on.
-    pub fn ruling_quiet_calls(mut self) -> Self {
-        self.quiet = true;
+    pub fn ruling_quiet_calls(self) -> Self {
+        self.ruling_quiet_calls_by(QuietBars::DEFAULT)
+    }
+
+    /// With the quiet path on, at `bars`.
+    pub fn ruling_quiet_calls_by(mut self, bars: QuietBars) -> Self {
+        self.quiet = Some(bars);
         self
     }
 
@@ -550,7 +653,7 @@ impl Shadow {
         });
         let ruled = self
             .quiet
-            .then(|| quiet_ruled(hearing.top, bright, frames, late_ms.is_some(), own));
+            .map(|bars| quiet_ruled_by(hearing.top, bright, frames, late_ms.is_some(), own, &bars));
         Some(Said {
             line: line_ruled(hearing.top, bright, frames, late_ms, ruled),
             call: ruled
@@ -579,6 +682,15 @@ pub enum Mode {
     /// The measure alone: the quiet path's switch is on, but the second
     /// route could not act on its calls ([`consumer`]), so none is ruled.
     QuietNoConsumer,
+}
+
+/// The quiet path's line at start: what opens a call, with the bars in
+/// force (`quiet=` and numbers).
+pub fn quiet_said(bars: &QuietBars) -> String {
+    format!(
+        "lamp-voice: a hearing of the name in no line is a call when its score is at the sure bar or over, or at the bright bar or over with its own whole window measured at the brightness bar or brighter; never one begun in the lamp's own voice or 1.5 s after it; nothing else opens one, and no sound is kept or sent for it: quiet={} ({QUIET_ENVIRONMENT}, {QUIET_BARS_ENVIRONMENT})",
+        bars.told().replace(' ', ",")
+    )
 }
 
 /// Whether the second route can act on a quiet call: only with the one
@@ -682,10 +794,15 @@ fn running() -> Option<&'static Running> {
                 });
                 match publisher {
                     Ok(publisher) => {
-                        eprintln!(
-                            "lamp-voice: a hearing of the name in no line is a call when its score is {QUIET_SURE} or over, or {QUIET_SCORE} or over with its own whole window measured at {QUIET_BRIGHT_DB} dB or brighter; never one begun in the lamp's own voice or 1.5 s after it; nothing else opens one, and no sound is kept or sent for it ({QUIET_ENVIRONMENT})"
-                        );
-                        shadow = shadow.ruling_quiet_calls();
+                        let given = std::env::var(QUIET_BARS_ENVIRONMENT).ok();
+                        let bars = QuietBars::from(given.as_deref()).unwrap_or_else(|why| {
+                            eprintln!(
+                                "lamp-voice: {QUIET_BARS_ENVIRONMENT} is refused ({why}): the default bars stand"
+                            );
+                            QuietBars::DEFAULT
+                        });
+                        eprintln!("{}", quiet_said(&bars));
+                        shadow = shadow.ruling_quiet_calls_by(bars);
                         calls = Some(std::sync::Mutex::new(publisher));
                     }
                     Err(why) => eprintln!(
@@ -1518,6 +1635,157 @@ mod tests {
                 "{not_on:?}"
             );
             assert_eq!(mode(Some(not_on), None, true), Mode::Off, "{not_on:?}");
+        }
+    }
+
+    /// `LAMP_NAME_QUIET_BARS`: three bars, each a number or `off`; unset or
+    /// empty the path's own; a value that does not parse is refused whole.
+    #[test]
+    fn the_quiet_paths_bars_are_the_default_ones_unless_three_are_given() {
+        let default = QuietBars::DEFAULT;
+        assert_eq!(
+            (default.sure, default.bright, default.bright_db),
+            (Some(0.999), Some(0.9), Some(-5.0))
+        );
+        for unset in [None, Some(""), Some("  ")] {
+            assert_eq!(QuietBars::from(unset), Ok(default), "{unset:?}");
+        }
+        assert_eq!(QuietBars::from(Some("0.999,0.9,-5.0")), Ok(default));
+        assert_eq!(QuietBars::from(Some("0.999, 0.9 ,-5")), Ok(default));
+        let set = QuietBars::from(Some("0.999,0.8,-5")).unwrap();
+        assert_eq!(
+            (set.sure, set.bright, set.bright_db),
+            (Some(0.999), Some(0.8), Some(-5.0))
+        );
+        let only_sure = QuietBars::from(Some("0.999,off,-5")).unwrap();
+        assert_eq!(only_sure.bright, None);
+        assert_eq!(
+            QuietBars::from(Some("off,1,20")),
+            Ok(QuietBars {
+                sure: None,
+                bright: Some(1.0),
+                bright_db: Some(20.0)
+            })
+        );
+        for not in [
+            "on",
+            "0.999",
+            "0.999,0.9",
+            "0.999,0.9,-5,1",
+            "0.999,0.49,-5",
+            "1.01,0.9,-5",
+            "0.999,0.9,-20.5",
+            "0.999,0.9,21",
+            "0.999,0.9,dull",
+            "NaN,0.9,-5",
+            "0.999,0.9,OFF",
+            "0.999,,-5",
+        ] {
+            assert!(QuietBars::from(Some(not)).is_err(), "{not:?}");
+        }
+        // The line at start names the bars in force: numbers and `off`.
+        assert!(quiet_said(&default).contains(": quiet=sure=0.999,bright=0.9,bright_db=-5 ("));
+        assert!(quiet_said(&only_sure).contains(": quiet=sure=0.999,bright=off,bright_db=-5 ("));
+    }
+
+    /// At the default bars every verdict is #9742's; with the bright tier
+    /// from 0.8 a hearing at 0.85 and 0 dB opens; with it off only sure does.
+    #[test]
+    fn the_quiet_paths_bars_move_its_tiers_and_nothing_else() {
+        let measured = |bright_db: f64| Bright::Measured {
+            bright_db,
+            level_db: -40.0,
+            active: 60,
+        };
+        let unmeasured = Bright::NotMeasurable { active: 3 };
+        let default = QuietBars::DEFAULT;
+        let wide = QuietBars::from(Some("0.999,0.8,-5")).unwrap();
+        let only_sure = QuietBars::from(Some("0.999,off,-5")).unwrap();
+        let no_db = QuietBars::from(Some("0.999,0.8,off")).unwrap();
+        let none = QuietBars::from(Some("off,off,off")).unwrap();
+        // The defaults, over a grid: the same as the path as built.
+        for score in [0.5, 0.79, 0.8, 0.85, 0.899, 0.9, 0.95, 0.9989, 0.999, 1.0] {
+            for sound in [
+                measured(-18.7),
+                measured(-5.1),
+                measured(-5.0),
+                measured(0.0),
+                unmeasured,
+            ] {
+                assert_eq!(quiet_by(score, sound, &default), quiet(score, sound));
+                for (frames, late, own) in [
+                    (FRAMES, false, false),
+                    (FRAMES, true, false),
+                    (40, false, false),
+                    (FRAMES, false, true),
+                ] {
+                    assert_eq!(
+                        quiet_ruled_by(score, sound, frames, late, own, &default),
+                        quiet_ruled(score, sound, frames, late, own),
+                        "{score} {sound:?} {frames} {late} {own}"
+                    );
+                }
+            }
+        }
+        // 0.85 at 0 dB: closed by default, open from 0.8.
+        let ruled = |bars: &QuietBars, score: f32, sound: Bright| {
+            quiet_ruled_by(score, sound, FRAMES, false, false, bars)
+        };
+        assert_eq!(
+            ruled(&default, 0.85, measured(0.0)),
+            Err(Closed::UnderTheBar)
+        );
+        assert_eq!(ruled(&wide, 0.85, measured(0.0)), Ok(Quiet::Bright));
+        assert_eq!(ruled(&wide, 0.8, measured(-5.0)), Ok(Quiet::Bright));
+        assert_eq!(ruled(&wide, 0.79, measured(0.0)), Err(Closed::UnderTheBar));
+        assert_eq!(ruled(&wide, 0.85, measured(-5.1)), Err(Closed::Dull));
+        assert_eq!(ruled(&wide, 0.85, unmeasured), Err(Closed::NotMeasurable));
+        // What #9742 closes stays closed at any bars.
+        assert_eq!(
+            quiet_ruled_by(0.85, measured(0.0), FRAMES, true, false, &wide),
+            Err(Closed::Late)
+        );
+        assert_eq!(
+            quiet_ruled_by(0.85, measured(0.0), FRAMES - 1, false, false, &wide),
+            Err(Closed::ShortWindow)
+        );
+        for score in [0.85, 0.9995] {
+            assert_eq!(
+                quiet_ruled_by(score, measured(0.0), FRAMES, false, true, &wide),
+                Err(Closed::OwnVoice)
+            );
+        }
+        // The bright tier off, by either of its bars: only sure opens.
+        for bars in [only_sure, no_db] {
+            assert_eq!(ruled(&bars, 0.95, measured(10.0)), Err(Closed::UnderTheBar));
+            assert_eq!(ruled(&bars, 0.9995, unmeasured), Ok(Quiet::Sure));
+        }
+        assert_eq!(ruled(&none, 1.0, measured(10.0)), Err(Closed::UnderTheBar));
+        // Through the state: the same hearing at 0.85, bright, in no line.
+        for (bars, ruled, call) in [
+            (default, "quiet=closed_under_the_bar", false),
+            (wide, "quiet=call_bright", true),
+            (only_sure, "quiet=closed_under_the_bar", false),
+        ] {
+            calls();
+            let mut shadow = Shadow::default().ruling_quiet_calls_by(bars);
+            shadow.step(T0 + 2_800_000, 0.85);
+            let said = hear(&mut shadow, &sound(4.2, 30, BRIGHT, 60.0, 1.0), T0);
+            assert_eq!(said.len(), 1, "{said:?}");
+            assert!(
+                said[0].ends_with(&format!(" {ruled} (path=no_line)")),
+                "{}",
+                said[0]
+            );
+            // Numbers and fixed names only.
+            assert!(
+                said[0].starts_with(
+                    "lamp-voice: a hearing of the name in no line: score 0.85 bright_db "
+                ),
+                "{}",
+                said[0]
+            );
+            assert_eq!(calls().len(), usize::from(call), "{bars:?}");
         }
     }
 }
