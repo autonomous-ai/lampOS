@@ -2022,8 +2022,17 @@ product unit.
   (`LAMP_SECOND_MEMORY_HITS`) never ask it: a query took p90 ~179 ms on a
   lamp (7 Dec), over their 60 ms `HITS_WITHIN`. Off, every request as
   before.
-- **Still to come.** The model packaged onto the lamp with its SHA-256s in
-  the unit, and the cloud backend. Done when, per #9388: a corpus row with
+- **On a lamp.** sentence-transformers' all-MiniLM-L6-v2 at revision
+  1110a243: its fp32 `model.onnx` (`6fd5d72f…`, 90,405,214 bytes; the
+  qint8 arm64 export does not load in tract) and `tokenizer.json`
+  (`be50c362…`, 466,247 bytes), Apache-2.0, from the `models-2026-12-08`
+  release. `deploy/product/models.json` places both in
+  `/opt/lampOS/memory/models/semantic` ([install.md](install.md)), and the
+  product's `lamp-memory.service` names that folder and both SHA-256s. The
+  switch stays unset there: off, nothing reads them, and a lamp that has not
+  fetched them yet starts as before. Every lamp fetches the 90 MB once and
+  keeps it, on or off.
+- **Still to come.** The cloud backend. Done when, per #9388: a corpus row with
   it on.
 
 ## Tastes kept by rule (`--taste-rules`, plan C step A)

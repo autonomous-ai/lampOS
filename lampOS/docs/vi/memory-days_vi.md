@@ -2594,8 +2594,16 @@ trong unit sản phẩm.
   `semantic` không được hỏi nữa. Gợi ý mỗi lượt (`LAMP_SECOND_MEMORY_HITS`)
   không bao giờ hỏi nó: một câu hỏi mất p90 ~179 ms trên một đèn (7/12), quá
   `HITS_WITHIN` 60 ms của chúng. Khi tắt, mọi yêu cầu như trước.
-- **Còn lại.** Mô hình được đóng gói lên đèn với SHA-256 trong unit, và
-  backend đám mây. Xong khi, theo #9388: một hàng corpus với nó bật.
+- **Trên đèn.** all-MiniLM-L6-v2 của sentence-transformers ở bản 1110a243:
+  `model.onnx` fp32 (`6fd5d72f…`, 90.405.214 byte; bản xuất qint8 arm64
+  không nạp được trong tract) và `tokenizer.json` (`be50c362…`, 466.247
+  byte), Apache-2.0, từ release `models-2026-12-08`.
+  `deploy/product/models.json` đặt cả hai vào
+  `/opt/lampOS/memory/models/semantic` ([install.md](../install.md)), và
+  `lamp-memory.service` của sản phẩm ghi thư mục đó cùng hai SHA-256. Công
+  tắc vẫn không đặt ở đó: tắt thì không gì đọc chúng, và đèn chưa tải về vẫn
+  khởi động như trước. Mỗi đèn tải 90 MB một lần và giữ lại, bật hay tắt.
+- **Còn lại.** Backend đám mây. Xong khi, theo #9388: một hàng corpus với nó bật.
 
 ## Chương tuần (B2, `LAMP_MEMORY_WEEKLY_CHAPTERS`, C109)
 
