@@ -224,6 +224,9 @@ A pushed skill runs in the container only on a lamp with NO relay key: the entry
 code you would run in it). With a key the start says run steps are off and why. Its line is said by the stand-in voice; agent tasks
 (`do.task`) from a skill don't run here ([tasks.md](tasks.md), "No fence in the virtual lamp").
 
+Think fast (`lm fast`, `lamp.think_fast`) on a lamp with no key is a stand-in, said at start: no model is asked, and every prompt gets
+the one line `Time for a short walk.` (`lm sim`'s), on the socket a real lamp serves it on. Think slow has no stand-in.
+
 ### A MuJoCo body (`--body mujoco`, 1 Dec)
 `tools/virtual-lamp.sh --body mujoco` (Linux; the container later) replaces lamp-sim's own body model with MuJoCo (`tools/mujoco`): the lamp's
 arm from the twin's kinematics and the CAD, its head camera and the person stand-in in a room, physics at 500 Hz. `try.js` /
