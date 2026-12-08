@@ -1109,15 +1109,15 @@ def _mirror(args: argparse.Namespace) -> int:
     page = _page(address, port) if host.lower().endswith(".local") else f"http://{parts.netloc}/"
     if not (args.no_open or args.json):  # a script, or a terminal with no browser (over SSH): the address
         webbrowser.open(page)
+    tunnel = None if args.json else _tunnel(host, port)
+    if tunnel:  # first: over SSH the address below opens only once this line runs
+        print(tunnel, file=sys.stderr, flush=True)
     if args.json:
         _print_json({"mirror": page, **({"note": note[0], "fix": note[1]} if note else {})})
     else:
         print(page, flush=True)
     if note is not None:
         print(f"{_name()}: {note[0]}\n      fix: {note[1]}", file=sys.stderr)
-    tunnel = None if args.json else _tunnel(host, port)
-    if tunnel:
-        print(tunnel, file=sys.stderr)
     return OK
 
 

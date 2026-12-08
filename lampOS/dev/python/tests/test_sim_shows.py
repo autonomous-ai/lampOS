@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 import getpass
 import io
 import time
@@ -161,6 +162,10 @@ def test_lm_mirror_over_ssh_gives_the_tunnel_line(sim, monkeypatch, capsys):
     assert cli.main(["mirror", "--no-open", "--lamp", f"127.0.0.1:{bridge.port}"]) == 0
     said = capsys.readouterr()
     assert f"ssh -L {bridge.port}:127.0.0.1:{bridge.port} you@192.0.2.10" in said.err
+    both = io.StringIO()  # one terminal: the tunnel line comes before the address
+    with contextlib.redirect_stdout(both), contextlib.redirect_stderr(both):
+        assert cli.main(["mirror", "--no-open", "--lamp", f"127.0.0.1:{bridge.port}"]) == 0
+    assert both.getvalue().index("ssh -L") < both.getvalue().index(f"\nhttp://127.0.0.1:{bridge.port}/")
     monkeypatch.delenv("SSH_CONNECTION")
     assert cli.main(["mirror", "--no-open", "--lamp", f"127.0.0.1:{bridge.port}"]) == 0
     assert "ssh -L" not in capsys.readouterr().err

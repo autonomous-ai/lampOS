@@ -26,6 +26,10 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.82 · not released yet
+
+- `lm mirror` over SSH prints its `ssh -L` line before the address.
+
 ## 0.1.81 · not released yet
 
 - `lm app check` warns about a `lampos.ros` name that is not there, and a topic or service the lamp gives no app
