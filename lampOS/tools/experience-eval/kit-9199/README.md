@@ -35,8 +35,12 @@ unknown, since a line end cannot be ordered against a request start. Verdicts
 from the provider route (`lamp-voice provider:`) count as the second route's do.
 Requests with neither a start nor a heard line, overlapping plays, a boundary
 within 1 ms (saved-offset rounding), and old gaps that contain unrecorded C
-seeds remain unknown. This allowance does not establish acoustic timing accuracy
-or bound clock drift.
+seeds remain unknown. A start within the clock uncertainty of a play's start is
+that play's (`request_heard_in_play`) only when its heard line ended after the play
+surely began and no other play could sound from the start to that line end
+(#9784: play-at runs carry ~0.4 s, and start lines land 0.3-0.4 s after t0). A
+request that heard 0 words with no verdict and no audio is nothing heard. This
+allowance does not establish acoustic timing accuracy or bound clock drift.
 
 The first attributable request's first verdict determines a direct answer or
 hold. A subsequent answer after a hold is a separate later recovery. An earlier

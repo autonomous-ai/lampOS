@@ -73,14 +73,39 @@ class AttributionTests(unittest.TestCase):
         self.assertEqual([r["owner"] for r in out["ownership"]], [0, 1])
 
     def test_boundary_is_unknown(self):
-        out = self.score(request(1, 111, 112), [play(0, 100, 110), play(1, 111, 114)])
+        # Play 0 still sounds at the boundary, so its words cannot be told apart.
+        out = self.score(request(1, 111, 112), [play(0, 100, 111), play(1, 111, 114)])
         self.assertIsNone(out["ownership"][0]["owner"])
         self.assertEqual(out["ownership"][0]["status"], "unknown")
 
     def test_rounding_before_boundary_marks_both_possible_owners(self):
-        out = self.score(request(1, 110.9995, 112), [play(0, 100, 110), play(1, 111, 114)])
+        out = self.score(request(1, 110.9995, 112), [play(0, 100, 111), play(1, 111, 114)])
         self.assertEqual(out["ownership"][0]["possible"], [0, 1])
         self.assertEqual([r["outcome"] for r in out["lines"]], ["unknown", "unknown"])
+
+    def test_boundary_start_owned_by_words_heard_in_the_only_sounding_play(self):
+        # #9784: play-at timing (0.42 s) puts a start 0.35 s after t0 inside the boundary; its words ended
+        # after play 1 surely began and play 0 had long ended, so play 1 owns it.
+        out = score.score_played(request(1, 111.35, 115), [play(0, 100, 105), play(1, 111, 114)], 0,
+                                 uncertainty=.42)
+        self.assertEqual(out["ownership"][0]["owner"], 1)
+        self.assertEqual(out["ownership"][0]["reason"], "request_heard_in_play")
+        self.assertEqual([r["outcome"] for r in out["lines"]], ["not heard", "answered"])
+
+    def test_boundary_start_without_a_heard_line_stays_unknown(self):
+        events = request(1, 111.35, 115)
+        events = [e for e in events if "heard" not in e[2] or "answer" in e[2]]
+        out = score.score_played(events, [play(0, 100, 105), play(1, 111, 114)], 0, uncertainty=.42)
+        self.assertEqual(out["ownership"][0]["reason"], "play_boundary")
+        self.assertEqual(out["lines"][1]["outcome"], "unknown")
+
+    def test_zero_word_request_with_no_verdict_is_not_heard(self):
+        # #9784: stable ends a 0-word request with no verdict and no audio: nothing was answered.
+        out = self.score(request(1, 101, 104, verdict=None, words=0), [play(0, 100, 103, "D")])
+        self.assertEqual(out["lines"][0]["outcome"], "not heard")
+        out = self.score(request(1, 101, 104, verdict=None, words=0) + request(2, 101.5, 104),
+                         [play(0, 100, 103, "D")])
+        self.assertEqual(out["lines"][0]["outcome"], "answered")
 
     def test_overlapping_plays_are_unknown(self):
         out = self.score(request(1, 107, 108), [play(0, 100, 110), play(1, 105, 109)])

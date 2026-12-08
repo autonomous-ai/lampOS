@@ -203,7 +203,15 @@ def ownership(reqs, slots, uncertainty=DEFAULT_UNCERTAINTY):
             continue
         i = bisect.bisect_right(starts, t) - 1
         near = [p["index"] for p in slots if abs(t - p["a"]) <= uncertainty]
-        if near:
+        # A start within the clock uncertainty of a play's start is still that play's when the request heard words
+        # after the play surely began and no other play could sound from its start to its line's end (#9784: on
+        # play-at runs the uncertainty is ~0.4 s and every start line lands 0.3-0.4 s after t0).
+        heard_in = [p for p in slots if p["index"] in near and q["words"] and q["input_end"] is not None
+                    and q["input_end"] > p["a"] + uncertainty
+                    and all(o is p or o["b"] + uncertainty < t or o["a"] - uncertainty > q["input_end"] for o in slots)]
+        if len(heard_in) == 1:
+            record.update(owner=heard_in[0]["index"], status="owned", reason="request_heard_in_play")
+        elif near:
             possible = set(near)
             for position, boundary in enumerate(slots):
                 if boundary["index"] in near and position > 0:
@@ -232,7 +240,8 @@ def ownership(reqs, slots, uncertainty=DEFAULT_UNCERTAINTY):
 
 
 def _verdict(qs, ambiguous=False):
-    qs = sorted(qs, key=lambda q: q["began"])
+    # A request that heard 0 words ends with no verdict and no audio on stable (#9784): it heard nothing to answer.
+    qs = sorted((q for q in qs if q["words"] != 0 or q["verdicts"] or q["audio"]), key=lambda q: q["began"])
     if ambiguous:
         return "unknown", None
     if not qs:

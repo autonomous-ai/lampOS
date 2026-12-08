@@ -50,7 +50,7 @@ class CaptureTests(unittest.TestCase):
 
     def test_measured_clock_uncertainty_prevents_false_correctness(self):
         events = request(1,111.05,112,audio=116)
-        plays = [play(0,100,110),play(1,111,114)]
+        plays = [play(0,100,111),play(1,111,114)]
         decoder = Mock()
         scored = score.score_played(events,plays,0,uncertainty=.09)
         result = ac.score_answers(events,plays,0,scored,Mock(),decoder)
