@@ -1261,3 +1261,13 @@ def test_say_asks_the_voice_for_the_words_and_fails_when_they_were_not_said(brid
     outcome["outcome"] = "muted"
     assert cli.main(["say", "Hi", "--lamp", at]) == 1
     assert "the lamp didn't say it: muted" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("guessed, use", [
+    ("light", "lm pub light/command "), ("mood", "lm call body/mood "), ("gesture", "lm call body/mood "),
+])
+def test_a_guessed_command_is_pointed_to_the_one_that_does_it(capsys, guessed, use):
+    with pytest.raises(SystemExit) as raised:
+        cli.main([guessed, "red"])
+    err = capsys.readouterr().err
+    assert raised.value.code == 2 and f"lm: error: no command {guessed!r}; use {use}" in err, err

@@ -146,12 +146,23 @@ def _streams(args: argparse.Namespace) -> bool:
     return args.command in ("hz", "mcp", "ros2") or (args.command == "logs" and (args.follow or args.seconds is not None))
 
 
+# A command someone guesses that lm has none of, and the line that does it.
+_INSTEAD = {
+    "light": """lm pub light/command '{"on": true, "colour": "orange", "level": 2}' (lm info light/command: its fields)""",
+    "mood": """lm call body/mood '{"gesture": "nod"}' (lm info body/mood: its fields)""",
+    "gesture": """lm call body/mood '{"gesture": "nod"}' (lm info body/mood: its fields)""",
+}
+
+
 def _parser(json_errors: bool = False, moving: bool = False) -> argparse.ArgumentParser:
     class Parser(argparse.ArgumentParser):
         """argparse's, saying a command line it can't run as lm says any failure: one line on
         stderr, and with --json anywhere, {"error", "exit"} on stdout."""
 
         def error(self, message: str) -> NoReturn:
+            for guessed, line in _INSTEAD.items():
+                if message.startswith(f"argument command: invalid choice: '{guessed}'"):
+                    message = f"no command {guessed!r}; use {line}"
             if json_errors:
                 _print_json({"error": message, "exit": USAGE})
             self.print_usage(sys.stderr)
