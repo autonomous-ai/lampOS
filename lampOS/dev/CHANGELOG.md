@@ -26,6 +26,13 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.74 · not released yet
+
+- **`lm ros2` changes a type:** `/lamp/body/joint_states` is now a `sensor_msgs/JointState`, no longer a
+  `std_msgs/String` of JSON. A node that subscribed to it as a String receives nothing until it
+  subscribes as a `JointState`.
+- New: `/lamp/body/commanded` (`sensor_msgs/JointState`), where each joint was last asked to be.
+
 ## 0.1.73 · not released yet
 
 - `lm sim` says `ears/level` (a quiet room, until you publish your own) and `light/state` at a

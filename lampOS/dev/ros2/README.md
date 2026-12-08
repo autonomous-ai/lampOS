@@ -10,6 +10,8 @@ on ROS 2 Jazzy. Turn on **Connect SDK** in the app first, as for the rest of the
 |---|---|---|
 | `/lamp/<topic>` | `std_msgs/String`, the message as JSON | what the lamp says there |
 | `/lamp/camera/jpeg` | `sensor_msgs/CompressedImage` | the camera's pictures |
+| `/lamp/body/joint_states` | `sensor_msgs/JointState` | where each joint is (kit 0.1.75; a String before) |
+| `/lamp/body/commanded` | `sensor_msgs/JointState` | where each was last asked to be, as `position` |
 | `/lamp/pub/<topic>` | `std_msgs/String`, JSON | publish this on the lamp |
 | `/lamp/<service>` | `lamp_ros_msgs/srv/Json` | call it: JSON in, JSON out |
 
@@ -24,11 +26,11 @@ for the rest of the kit; a refusal is printed where `lm ros2` runs.
 
 | You know | Here |
 |---|---|
-| typed messages | JSON in `std_msgs/String` (the camera is a real `CompressedImage`) |
+| typed messages | the joints (`JointState`) and the camera (`CompressedImage`); the rest is JSON in `std_msgs/String` |
 | `ros2 interface show` | `lm info <topic>`: fields, units, an example |
 | transient local / volatile | the lamp's *latest* / *event* topics, offered that way |
 | tf, URDF | none yet: `body/joint_states` names each joint |
-| `sensor_msgs/JointState` | not yet: the same fields as JSON, in **radians**; pick joints by `name` |
+| `sensor_msgs/JointState` | yes, in **radians**; pick joints by `name`. `effort` is 0 to 1 (the share of a servo's strength), not N·m; the stamp is the lamp bridge's time |
 
 **One body, three units.** Check which you are reading:
 

@@ -247,6 +247,12 @@ SIMULATED_BRIDGE = "simulated lamp-bridge"
 Item = tuple[str, str, bytes]
 
 
+class _Payload(bytes):
+    """A message's bytes, with the bridge's own time for it (ns), for lm ros2's stamps."""
+
+    at_ns = 0
+
+
 def connect(host: str, port: int = DEFAULT_PORT, *, timeout: float = 5.0) -> Lamp:
     """Connect to the bridge on the lamp at ``host``: ws://host:8765.
 
@@ -447,6 +453,10 @@ class Lamp:
         if timeout is None:
             return Subscription(self, topic, self._attach_coming(topic, queue_size), fn)
         return Subscription(self, topic, self._attach((topic,), queue_size, appear_by=_deadline(timeout)), fn)
+
+    def _subscribe_timed(self, topic: str, fn: Callable[[Any, int], Any]) -> Subscription:
+        """subscribe(), calling ``fn(message, the bridge's time for it in ns)``: lm ros2's."""
+        return Subscription(self, topic, self._attach_coming(topic, 100), fn, timed=True)
 
     def _attach_coming(self, topic: str, size: int) -> _Inbox:
         """An inbox for ``topic``, advertised or not yet: one not there yet is subscribed to once
@@ -1815,7 +1825,9 @@ class Lamp:
         if not data:
             return
         if data[0] == wire.MESSAGE_DATA:
-            subscription, _, payload = wire.message_data(data)
+            subscription, at_ns, data = wire.message_data(data)
+            payload = _Payload(data)
+            payload.at_ns = at_ns
             self._deliver(subscription, payload, number)
         elif data[0] == wire.SERVICE_CALL_RESPONSE:
             self._on_service_call_response(data)
@@ -2106,8 +2118,9 @@ class Subscription:
     def _here(self) -> None:
         self._lamp._here()
 
-    def __init__(self, lamp: Lamp, topic: str, inbox: _Inbox, fn: Callable[[Any], Any]) -> None:
+    def __init__(self, lamp: Lamp, topic: str, inbox: _Inbox, fn: Callable[..., Any], *, timed: bool = False) -> None:
         self.topic = topic
+        self._timed = timed
         self._lamp = lamp
         self._inbox = inbox
         self._fn = fn
@@ -2146,7 +2159,10 @@ class Subscription:
                 log.warning("lamp: %s", e)
                 continue
             try:
-                self._fn(message)
+                if self._timed:
+                    self._fn(message, getattr(item[2], "at_ns", 0))
+                else:
+                    self._fn(message)
             except Exception:
                 log.exception("lamp: the function subscribed to %s raised", self.topic)
 

@@ -16,7 +16,7 @@ with lamp.connect("lamp-xxxx.local"):                    # your lamp's name or a
 
 **Kind.** A `latest` topic keeps its newest value: a new listener gets it at once, then each new one. An `event` topic keeps nothing: a listener gets what happens from then on. The bridge says it in each channel's `lamp_kind` (`unknown` for an undeclared topic). **Rate** is what the publisher promises (`period`) and how long a value means anything (`lifespan`); **seen** is what one lamp sent while it was read, or `off on a product lamp` for a topic whose part doesn't run there, with how it comes on.
 
-**Type** names the message on the lamp's own bus: through the bridge you get JSON of that shape (in `lm ros2` a `std_msgs/String`), not a ROS package.
+**Type** names the message on the lamp's own bus: through the bridge you get JSON of that shape (in `lm ros2` a `std_msgs/String`; the joints and the camera are real `sensor_msgs`), not a ROS package.
 
 **Made by the bridge**, not on the bus: `camera/jpeg` (the eyes' newest frame), `think/slow/events`, and for each deployed program `apps/<name>/log` (`{stream, line, ts}`, see [services.md](services.md#topic-apps-deploy)).
 

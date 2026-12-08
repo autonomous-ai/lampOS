@@ -2,7 +2,9 @@
 on the lamp).
 
 - ``/lamp/<name>`` says what the lamp's topic says: std_msgs/String holding the message's JSON,
-  camera/jpeg as sensor_msgs/CompressedImage. The lamp is listened to only while a ROS subscriber is.
+  camera/jpeg as sensor_msgs/CompressedImage and body/joint_states as sensor_msgs/JointState, its
+  ``commanded`` as a second JointState on ``/lamp/body/commanded``. The lamp is listened to only
+  while a ROS subscriber is.
 - ``/lamp/pub/<name>`` takes a std_msgs/String of JSON and publishes it on the lamp's ``<name>``.
   A name of its own, so relaying what the lamp says never publishes it back. A refusal is printed here.
 - ``/lamp/<service>`` is the lamp's service, of type lamp_ros_msgs/srv/Json (dev/ros2/lamp_ros_msgs,
@@ -31,6 +33,8 @@ from ._catalog import catalog
 from .errors import LampError
 
 _PICTURES = "foxglove.CompressedImage"
+_JOINTS = "body/joint_states"
+_COMMANDED = "body/commanded"  # no lamp topic: the joints' ``commanded``, said beside them
 _LOOK_EVERY = 0.2  # a new ROS subscriber has the lamp listened to within this
 _CALL_WITHIN = 60.0
 
@@ -100,7 +104,7 @@ class _Bridge:
         from rclpy.callback_groups import MutuallyExclusiveCallbackGroup, ReentrantCallbackGroup
         from rclpy.node import Node
         from rclpy.qos import DurabilityPolicy, QoSProfile
-        from sensor_msgs.msg import CompressedImage
+        from sensor_msgs.msg import CompressedImage, JointState
         from std_msgs.msg import String
 
         try:
@@ -108,6 +112,8 @@ class _Bridge:
         except ImportError:
             Json = None
         self._String, self._Image, self._Json = String, CompressedImage, Json
+        self._JointState = JointState
+        self._commanded: Any = None  # /lamp/body/commanded's publisher
         self._target, self._lamp, self._ns = target, lamp, namespace
         self._events = QoSProfile(depth=100)
         # A topic that keeps its value gives it to a ROS subscriber that comes second too.
@@ -148,21 +154,30 @@ class _Bridge:
         return f"/{self._ns}/{name}"
 
     def _offer_topic(self, name: str) -> None:
-        from rclpy.event_handler import PublisherEventCallbacks
-
+        if name == _COMMANDED:
+            return  # the joints' own: a lamp program's topic of that name would be taken for it
         if name not in self._out:
             entry = self._known.get(name, {})
             kind = self._Image if entry.get("type") == _PICTURES else self._String
+            if name == _JOINTS:
+                kind = self._JointState
             qos = self._kept if entry.get("kind") == "latest" else self._events
             try:
-                # No QoS event handlers: destroying a publisher that has them ends rclpy's executor.
-                self._out[name] = self.node.create_publisher(
-                    kind, self._ros_name(name), qos, event_callbacks=PublisherEventCallbacks(use_default_callbacks=False)
-                )
+                self._out[name] = self._publisher(kind, name, qos)
+                if name == _JOINTS:
+                    self._commanded = self._publisher(kind, _COMMANDED, qos)
             except Exception as error:  # a name ROS refuses (a program's own): the rest still work
                 self._log.warning(f"{name} is not offered: {error}")
                 return
         self._offer_publish(name)
+
+    def _publisher(self, kind: Any, name: str, qos: Any) -> Any:
+        from rclpy.event_handler import PublisherEventCallbacks
+
+        # No QoS event handlers: destroying a publisher that has them ends rclpy's executor.
+        return self.node.create_publisher(
+            kind, self._ros_name(name), qos, event_callbacks=PublisherEventCallbacks(use_default_callbacks=False)
+        )
 
     def _offer_publish(self, name: str) -> None:
         if name in self._in:
@@ -212,11 +227,13 @@ class _Bridge:
         with self._lock:
             for name, publisher in list(self._out.items()):
                 wanted = publisher.get_subscription_count() > 0
+                if name == _JOINTS and self._commanded is not None:
+                    wanted = wanted or self._commanded.get_subscription_count() > 0
                 listening = self._listening.get(name)
                 if wanted and listening is None and not self._lamp.closed:
                     try:
-                        self._listening[name] = self._lamp.subscribe(
-                            name, lambda message, name=name: self._from_lamp(name, message)
+                        self._listening[name] = self._lamp._subscribe_timed(
+                            name, lambda message, at_ns, name=name: self._from_lamp(name, message, at_ns)
                         )
                     except (LampError, ValueError) as error:
                         self._log.warning(f"can't listen to {name}: {error}", throttle_duration_sec=10.0)
@@ -227,11 +244,39 @@ class _Bridge:
                         # Its kept value grows old with nobody listening: the next subscriber
                         # gets the lamp's own, not this.
                         self.node.destroy_publisher(self._out.pop(name))
+                        if name == _JOINTS and self._commanded is not None:
+                            self.node.destroy_publisher(self._commanded)
                         self._offer_topic(name)
 
-    def _from_lamp(self, name: str, message: Any) -> None:
+    def _joints(self, message: Any, position: str, at_ns: int) -> Any:
+        """A JointState of the lamp's: its ``position`` or ``commanded`` list as the positions, in
+        radians, stamped with the bridge's time (the lamp's message has none)."""
+        out = self._JointState()
+        out.header.stamp.sec, out.header.stamp.nanosec = divmod(int(at_ns), 1_000_000_000)
+        out.name = [str(name) for name in message.get("name", [])]
+        out.position = [float(value) for value in message.get(position, [])]
+        if position == "position":
+            out.velocity = [float(value) for value in message.get("velocity", [])]
+            out.effort = [float(value) for value in message.get("effort", [])]  # 0 to 1, not N m
+        return out
+
+    def _from_lamp(self, name: str, message: Any, at_ns: int = 0) -> None:
         publisher = self._out.get(name)
         if publisher is None:
+            return
+        if name == _JOINTS:
+            try:
+                out = self._joints(message, "position", at_ns)
+                commanded = self._joints(message, "commanded", at_ns) if message.get("commanded") else None
+            except (AttributeError, TypeError, ValueError) as error:
+                self._log.warning(f"a {name} message was not joints: {error}", throttle_duration_sec=10.0)
+                return
+            try:
+                publisher.publish(out)
+                if commanded is not None:
+                    self._commanded.publish(commanded)
+            except Exception:  # destroyed as the message came
+                pass
             return
         if publisher.msg_type is self._Image:
             out = self._Image()

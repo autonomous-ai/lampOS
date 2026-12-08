@@ -153,6 +153,31 @@ def test_a_topic_is_heard_and_heard_again_by_a_later_subscriber(ros):
     node.destroy_subscription(third)
 
 
+def test_the_joints_are_a_joint_state_and_the_commanded_ones_beside_it(ros):
+    from rclpy.qos import QoSDurabilityPolicy, QoSProfile
+    from sensor_msgs.msg import JointState
+
+    rclpy, node, bridge, _ = ros
+    qos = QoSProfile(depth=10, durability=QoSDurabilityPolicy.TRANSIENT_LOCAL)
+    names = ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"]
+    said = {"name": names, "position": [0.1, 0.2, 0.3, 0.0, -0.4], "velocity": [0, 0, 0, 0, 0.5],
+            "effort": [], "commanded": [0.1, 0.2, 0.3, 0.0, -0.1]}
+    bridge.emit("body/joint_states", said, keep=True)
+    joints: list = []
+    asked: list = []
+    # The commanded alone first: it brings the lamp's joints to be listened to by itself.
+    two = node.create_subscription(JointState, "/lamp/body/commanded", asked.append, qos)
+    until(rclpy, node, lambda: asked)
+    one = node.create_subscription(JointState, "/lamp/body/joint_states", joints.append, qos)
+    until(rclpy, node, lambda: joints)
+    assert list(joints[0].name) == names and list(joints[0].position) == said["position"]
+    assert list(joints[0].velocity) == [0.0, 0.0, 0.0, 0.0, 0.5] and list(joints[0].effort) == []
+    assert list(asked[0].name) == names and list(asked[0].position) == said["commanded"]
+    assert abs(joints[0].header.stamp.sec - time.time()) < 60  # the bridge's time, not zero
+    node.destroy_subscription(one)
+    node.destroy_subscription(two)
+
+
 def test_what_is_published_reaches_the_lamp_and_not_json_does_not(ros):
     from std_msgs.msg import String
 
