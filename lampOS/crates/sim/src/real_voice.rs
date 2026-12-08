@@ -526,6 +526,8 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("LAMP_MEMORY_FORGET_ALL", "on"),
     ("LAMP_MEMORY_REOPEN_QUIET", "on"),
     ("LAMP_MEMORY_JOURNAL_RESUMES", "on"),
+    ("LAMP_MEMORY_EXCHANGE_WAIT", "on"),
+    ("LAMP_MEMORY_RENEW_BEFORE_BOUND", "on"),
     ("LAMP_MEMORY_REMEMBER_ONCE", "on"),
     ("LAMP_MEMORY_ROOM_NOT_ASKER", "on"),
     ("LAMP_MEMORY_FORGET_ASKS", "on"),
