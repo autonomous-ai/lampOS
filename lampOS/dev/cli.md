@@ -193,7 +193,7 @@ lm fast 'Give me one short desk-break tip.'
 It prints:
 
 ```text
-Time for a short walk.
+This is a stand-in answer: no model runs on the simulated lamp.
 ```
 
 ## `slow` · Follow an agent task

@@ -709,7 +709,7 @@ def _think_fast(request: dict[str, Any]) -> dict[str, Any]:
         or set(request) - {"prompt", "system", "persona"}
     ):
         return {"error": "invalid_request"}
-    return {"text": "Time for a short walk."}
+    return {"text": "This is a stand-in answer: no model runs on the simulated lamp."}
 
 
 def expression(asleep: bool) -> dict[str, Any]:

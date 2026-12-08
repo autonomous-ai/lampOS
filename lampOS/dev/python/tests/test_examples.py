@@ -65,8 +65,8 @@ def test_think_fast_says_the_line(reached, capsys):
     load("think_fast").main("127.0.0.1")
     assert [service for service, _ in reached.calls] == ["think/fast", "voice/say"]
     assert reached.calls[0][1] == {"prompt": "Say something kind to someone who has worked all afternoon.", "system": "Answer in one short sentence."}
-    assert reached.calls[1][1] == {"text": "Time for a short walk.", "exact": True}
-    assert "Time for a short walk." in capsys.readouterr().out
+    assert reached.calls[1][1] == {"text": "This is a stand-in answer: no model runs on the simulated lamp.", "exact": True}
+    assert "This is a stand-in answer: no model runs on the simulated lamp." in capsys.readouterr().out
 
 
 def test_think_slow_shows_the_steps_and_says_the_answer(reached, capsys):

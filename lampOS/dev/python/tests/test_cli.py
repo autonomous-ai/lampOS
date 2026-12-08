@@ -334,7 +334,7 @@ def test_call_prints_the_answer_and_says_what_failed(capsys, bridge, at):
 
 
 def test_fast_and_slow_think(capsys, bridge, at):
-    assert lm(capsys, "fast", "A warm hello", "--lamp", at) == (0, "Time for a short walk.\n", "")
+    assert lm(capsys, "fast", "A warm hello", "--lamp", at) == (0, "This is a stand-in answer: no model runs on the simulated lamp.\n", "")
     FakeAgent(bridge)
     code, out, _ = lm(capsys, "slow", "Check tomorrow's weather", "--lamp", at)
     assert (code, out) == (0, f"queued\nstarting\nworking\nstep 1: call web_search\nstep 2: reply\n{ANSWER}\n")  # no note: it takes say
@@ -790,7 +790,7 @@ def test_with_json_anywhere_a_command_line_argparse_refuses_is_json_too(capsys):
 
 
 def test_lm_fast_answers_as_the_lamp_unless_no_persona(capsys, bridge, at):
-    assert lm(capsys, "fast", "A warm hello", "--lamp", at) == (0, "Time for a short walk.\n", "")
+    assert lm(capsys, "fast", "A warm hello", "--lamp", at) == (0, "This is a stand-in answer: no model runs on the simulated lamp.\n", "")
     assert bridge.calls[-1] == ("think/fast", {"prompt": "A warm hello"})
     assert lm(capsys, "fast", "Label: tea", "--no-persona", "--system", "One word.", "--lamp", at)[0] == 0
     assert bridge.calls[-1] == ("think/fast", {"prompt": "Label: tea", "system": "One word.", "persona": False})
