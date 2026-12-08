@@ -2,7 +2,7 @@
 
 Every command, with what it prints. Install `lm` from the [start page](README.md#1-set-up) and
 set `LAMP`; `--lamp host[:port]` names another lamp for one command, and a command that takes
-nothing else (`find`, `forward`, `doctor`, `mirror`, `ls`, `apps`, `skill ls`) takes the lamp plainly too:
+nothing else (`find`, `forward`, `doctor`, `mirror`, `ls`, `apps`, `skill ls`, `mcp`) takes the lamp plainly too:
 `lm doctor lamp-1a2b`. The captures below are from
 `lm sim`: on your lamp, addresses, counts and wording differ.
 
@@ -327,6 +327,34 @@ answer as a lamp's do. `lm deploy` runs a program as the lamp runs it, isolated
 `pip` or `numpy`, fails to import there as on a lamp, whose Python 3.11 has none. It still runs
 on this computer's Python. `--port` fixes its port. `lm mirror` shows it in 3D; `--mirror DIR`
 serves another Mirror build. More in [Concepts](concepts.md#real-lamp-and-simulated-lamp-lm-sim).
+
+## `mcp` · Your lamp as tools for an agent (0.1.58)
+
+An MCP server on stdio: an agent on your computer, such as Claude Code, starts it and uses your
+lamp. It needs kit 0.1.58 or later (`lm --version`). In Claude Code:
+
+```sh
+claude mcp add lamp -- lm mcp --lamp lamp-1a2b.local
+```
+
+With no flag the agent can only look: `lamp_topics`, `lamp_describe`, `lamp_read`,
+`actions_tools`, `apps_list`, `skills_list`, `skills_tools` and `skills_check`. Two flags give it
+more:
+
+| Flag | Adds |
+|---|---|
+| `--allow-actions` | What moves, speaks, lights, deploys, removes, spends a model call or writes: `voice_say`, `body_mood`, `actions_call`, `apps_deploy`, `lamp_publish` and the rest. Each says what it does at the head of its description. |
+| `--allow-private` | What holds people's words, pictures or faces, which your agent would send to its model: topics such as `voice/heard`, `camera/jpeg` and `humans/faces/tracked`, app logs, and reminders. A topic this kit doesn't know, a program's own included, counts as private. Publishing on `privacy/…` or `voice/permission` needs it too. |
+
+`eyes_who`, `schedule_call`, `tasks_call` and `lamp_socket` need both. There is one tool for each
+[service](reference/services.md), with its fields; `lamp_read` gives up to 20 messages of one
+[topic](reference/topics.md) within 30 s. A picture or sound inside a message is given as its
+size, with `--allow-private` too: the agent gets `camera/jpeg`'s picture itself only when its call
+says `"picture": true` (4 at most). Without `--allow-private`, `actions_call` runs the light,
+volume, `set_timer` and `set_reminder` functions only. The flags keep an agent from acting or reading by accident. They are not a
+lock: the lamp's door asks no password, and a program you let the agent deploy can read all of it.
+
+`lm mcp --help` lists the flags. Ctrl-C or the agent closing its input ends it.
 
 ## `deploy` · Put a program on the lamp
 
