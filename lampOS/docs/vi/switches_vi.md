@@ -102,6 +102,16 @@ hoặc tắt tiếng, giọng nói không nhận âm và không cắt câu nào 
 đầu tiên trên bản ghi lamp-dbda ngày 8/12, chưa phải chạy thật): 344 trên
 400 lời gọi so với 326; 24 câu không phải lời gọi bị mở so với 22.
 
+`LAMP_NAME_QUIET_BARS` đặt ba ngưỡng của đường này, `sure,bright,bright_db`,
+chỉ được đọc khi `LAMP_NAME_QUIET=on`: mỗi ngưỡng là một số hoặc `off` (hai
+điểm từ 0.5 đến 1, độ sáng từ -20 đến 20 dB). Không đặt hoặc để trống là
+`0.999,0.9,-5.0`, đúng như đường này đã xây; giá trị không hợp lệ bị từ chối
+một lần trong nhật ký lúc khởi động và dùng ngưỡng mặc định. `off` tắt tầng
+đó. Dòng lúc khởi động ghi các ngưỡng đang dùng. Mọi thứ khác giữ nguyên.
+Mục đích: để lần chạy trên đèn thử tầng "sáng" từ 0.8 (bản phát lại ngoại
+tuyến trên một đèn, chưa phải kết quả trên đèn: thêm 3 lời gọi trên 400,
+không mở thêm câu nào không phải lời gọi, không gì trong 0.99 giờ cuộc họp).
+
 `LAMP_NAME_WORDS` và `LAMP_NAME_QUIET` tắt cho đến khi có số liệu trên chính
 chiếc đèn của người xây đầu tiên (#9697); sau đó được bật theo quy trình thông
 thường: một pull request trên một chuyến tàu, cổng kiểm tra, rồi promote.
