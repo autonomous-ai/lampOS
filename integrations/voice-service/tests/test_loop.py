@@ -761,7 +761,7 @@ class DateTest(unittest.IsolatedAsyncioTestCase):
         if "winter tyres" in user:
             self.assertLess(user.index("landing page launch"), user.index("winter tyres"))
         self.assertRegex(user, r"\(said on (Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d+ \w+, evening\) Talked about the landing")
-        self.assertRegex(user, r"\n\(Today is \w+day \d+ \w+ \d{4}; the time is [a-z' -]+ [AP]M \([\w/+-]+\)\.\)$")
+        self.assertRegex(user, r"\n\(Today is \w+day \d+ \w+ \d{4}; the time is \d\d?:\d\d [AP]M \([\w/+-]+\)\.\)$")
         self.assertEqual(out[-1]["info"].get("memory"), "searched")
 
     async def test_memory_search_with_a_time_reads_by_date(self):
@@ -951,12 +951,44 @@ class IdentityTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(spoken_time(t(7, 24), "vi"), "bảy giờ hai mươi tư phút sáng")
         self.assertEqual(spoken_time(t(14, 0), "vi"), "mười bốn giờ chiều")
 
-    def test_vietnamese_dates_in_words(self):
+    def test_dates_in_facts_say_how_far_from_today(self):
         import datetime
-        from voice_service.dates import vi_date
-        self.assertEqual(vi_date(datetime.date(2026, 12, 8)), "ngày mùng tám tháng mười hai")
-        self.assertEqual(vi_date(datetime.date(2026, 4, 21)), "ngày hai mươi mốt tháng tư")
-        self.assertEqual(vi_date(datetime.date(2026, 1, 15)), "ngày mười lăm tháng một")
+        from voice_service.dates import mark_days
+        t = datetime.date(2026, 12, 8)
+        self.assertEqual(mark_days("Winter menu launches on December 10th.", t),
+                         "Winter menu launches on December 10th (Thu 10 Dec, in 2 days).")
+        self.assertEqual(mark_days("Smith Rock day 1 on Nov 20", t), "Smith Rock day 1 on Nov 20 (Fri 20 Nov, 18 days ago)")
+        self.assertEqual(mark_days("ra mắt vào ngày 10 tháng 12", t), "ra mắt vào ngày 10 tháng 12 (Thu 10 Dec, in 2 days)")
+        self.assertEqual(mark_days("launches on the 9th", t), "launches on the 9th (Wed 9 Dec, tomorrow)")
+        self.assertEqual(mark_days("Dec 8 standup", t), "Dec 8 (Tue 8 Dec, today) standup")
+        for plain in ("meeting at 10:30 AM", "I may 5 times", "2026-12-07 note", "nine dishes"):
+            self.assertEqual(mark_days(plain, t), plain)
+
+    async def test_facts_and_the_line_in_a_turn(self):
+        import datetime
+        from zoneinfo import ZoneInfo
+        from voice_service import dates
+        srv, mem = make(["It launches in two days.", "It's one o'clock."])
+        srv.cfg.memory.prefetch = True
+        await mem.add("test", "The winter menu launches on December 10th.")
+        ts = TestServer(srv.app())
+        await ts.start_server()
+        try:
+            async with aiohttp.ClientSession() as http, http.ws_connect(ts.make_url("/v1/voice")) as ws:
+                await ws.send_str(json.dumps(dict(START, timezone="Asia/Ho_Chi_Minh")))
+                await ws.receive(timeout=5)
+                await ws.send_str(json.dumps({"type": "input.text", "text": "when does the winter menu launch"}))
+                await collect(ws)
+                await ws.send_str(json.dumps({"type": "input.text", "text": "what time is it"}))
+                await collect(ws)
+        finally:
+            await ts.close()
+        today = datetime.datetime.now(ZoneInfo("Asia/Ho_Chi_Minh")).date()
+        first = [m for m in srv.llm.calls[0] if m["role"] == "user"][-1]["content"]
+        self.assertIn(dates.mark_days("The winter menu launches on December 10th.", today), first)
+        self.assertRegex(first, r"the time is \d\d?:\d\d [AP]M")
+        second = [m for m in srv.llm.calls[-1] if m["role"] == "user"][-1]["content"]
+        self.assertRegex(second, r"the time is [a-z' -]+ [AP]M")
 
     def test_hour_remarks_on_any_turn(self):
         from voice_service.session import HOUR_REMARK, SLEEP_TOPIC
@@ -1041,8 +1073,8 @@ class IdentityTest(unittest.IsolatedAsyncioTestCase):
         now = datetime.datetime.now(ZoneInfo("Asia/Ho_Chi_Minh"))
         user = [m for m in srv.llm.calls[0] if m["role"] == "user"][-1]["content"]
         self.assertIn(f"(Hôm nay là ", user)
-        self.assertIn(f"{dates.vi_date(now)}; bây giờ là {dates.spoken_time(now, 'vi')}", user)
-        self.assertNotRegex(user.split("(Hôm nay là ")[-1], r"\d")
+        self.assertIn(f"ngày {now.day} tháng {now.month}; bây giờ là {now.hour} giờ {now.minute} phút "
+                      f"{dates.vi_part(now.hour)}", user)
         self.assertNotIn(str(now.year), user)
         self.assertNotIn("December", user)
 

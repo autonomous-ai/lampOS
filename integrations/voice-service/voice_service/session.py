@@ -317,7 +317,7 @@ class Session:
             [self.messages[0]["content"]] + [t.get("function", {}).get("description") or "" for t in self.tools])
         # The lamp's thread across a restart (thread.rs): this person's recent exchanges, told once at the start.
         st = getattr(server, "short_term", None)
-        pinned = st.told(self.user_id) if st else None
+        pinned = st.told(self.user_id, datetime.datetime.now(ZoneInfo(self.tz)).date()) if st else None
         self.pinned_text = pinned or ""
         if pinned:   # layer 2, in full, after the rules and before the thread note (memory layer 2)
             self.messages[0]["content"] += pinned
@@ -1112,17 +1112,23 @@ class Session:
                 # The day stated once, already resolved, and the 12-hour time: "00:11" was read as "eleven eleven"
                 # in Vietnamese, and just after midnight the model argued it was "still Monday night".
                 # Vietnamese sessions also get the date and time in Vietnamese ("12" of "12:26 AM" became the day).
-                # The time already in words, to be copied (dates.spoken_time). Vietnamese: 24-hour with its part of the
-                # day ("12:34 AM" came out as "mười hai giờ sáng", heard as noon), and the whole line in Vietnamese
-                # with no year (the opener said "ngày hai mươi" from 2026 and "ngày mười hai" from December's 12).
+                # Vietnamese: 24-hour with its part of the day ("12:34 AM" came out as "mười hai giờ sáng", heard as
+                # noon), the whole line in Vietnamese with no year. A time question gets the time already in words, to
+                # be copied (dates.spoken_time: "12:59 AM" was said "one fifty-nine"); other turns keep the digits
+                # (with the time in words on every turn the vi opener named a wrong day 9 of 10, against 2 of 10).
+                spoken = bool(TIME_QUESTION.search(r.words or ""))
                 if self.lang.code == "vi":
                     thu = dates.WEEKDAYS["vi"][now.weekday()]
-                    # The date in words too, no digit in the line: with "ngày 8 tháng 12" beside the time in words,
-                    # the opener said "ngày hai mươi tháng mười hai" on 9 of 10.
-                    clock = (f"Hôm nay là {thu}, {dates.vi_date(now)}; bây giờ là {dates.spoken_time(now, 'vi')}")
+                    hour = dates.spoken_time(now, "vi") if spoken else \
+                        f"{now.hour} giờ {now.minute} phút {dates.vi_part(now.hour)}"
+                    clock = f"Hôm nay là {thu}, ngày {now.day} tháng {now.month}; bây giờ là {hour}"
                 else:
-                    clock = (f"Today is {now:%A} {now.day} {now:%B} {now.year}; the time is "
-                             f"{dates.spoken_time(now, 'en')} ({self.tz})")
+                    hour = dates.spoken_time(now, "en") if spoken else \
+                        f"{now.hour % 12 or 12}:{now:%M} {'AM' if now.hour < 12 else 'PM'}"
+                    clock = f"Today is {now:%A} {now.day} {now:%B} {now.year}; the time is {hour} ({self.tz})"
+                # Dates inside the facts with how far they are from today ("December 10th (Thu 10 Dec, in 2 days)"):
+                # the opener's wrong days were the stored events' days (the 10th, 20 and 30 November).
+                facts = [dataclasses.replace(f, text=dates.mark_days(f.text, now.date())) for f in facts]
                 small = r.info.get("memory") == "small_talk"
                 user = prompt.user_message(words, facts, small, clock)
                 note = prompt.turn_note(words, small, clock)
@@ -1377,7 +1383,8 @@ class Session:
                 for f in facts:
                     if f.text not in self.retrieved:
                         self.retrieved.append(f.text)
-                return {"facts": [f.text for f in facts]}
+                today = datetime.datetime.now(ZoneInfo(self.tz)).date()
+                return {"facts": [dates.mark_days(f.text, today) for f in facts]}
             if name == "remember" and self.srv.memory:
                 await r.play.wait()
                 n = await self.srv.remember_facts(self, args.get("facts") or [], source="in_conversation")

@@ -9,7 +9,7 @@ SERVER_RULES = (
     "Device tools run on the device: you get {ack} right away and are told only if one fails; speak as if it is "
     "done. Use memory_search only when the known facts in the message do not cover what the person asks; use "
     "remember when the person asks you to remember something; use web_search for current facts you do not know. "
-    "Never say a year unless asked; for today's date and weekday use only the date given with the turn. The "
+    "Never say a year unless asked; for today's date and weekday use only the date given with the turn; a date in a fact or note is another day (it says how far from today), never today's. The "
     "date and time given with a turn are the current time: when asked the time, day or date, answer from them "
     "directly, with no tool call; a time question gets the time in the very words given, nothing worked out and nothing added. Otherwise do not bring up the hour unless it matters (a reminder, a timer), "
     "and never correct the time of day in a greeting. When "

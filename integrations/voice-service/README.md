@@ -70,6 +70,11 @@ as by meaning (`voice_service/dates.py`): the items stored in that span come fir
 model sees carries the day it was stored. `session.start` may send `timezone` (IANA name; the demo page sends the
 browser's); otherwise `memory.timezone` applies.
 
+Every turn ends with today's date and time in the person's zone (Vietnamese sessions: the whole line in Vietnamese,
+24-hour with the part of the day, no year); a time question gets the time already in words, to be said as it is.
+A date inside a fact, a pin or a `memory_search` result is followed by its weekday and how far it is from today
+("launches on December 10th (Thu 10 Dec, in 2 days)"), so a stored event's day is never taken for today.
+
 The replay client streams each WAV at real-time pace in 20 ms frames, answers tool calls, and reports end of speech
 -> first audio from its own clock and from the server's marks (`reply.end.marks`, ms from the server's speech end).
 

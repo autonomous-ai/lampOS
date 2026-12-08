@@ -145,16 +145,6 @@ def _vi(n: int) -> str:
     return f"{head} {tail}"
 
 
-VI_MONTHS = ["một", "hai", "ba", "tư", "năm", "sáu", "bảy", "tám", "chín", "mười", "mười một", "mười hai"]
-
-
-def vi_date(d: dt.date) -> str:
-    """The day and month in words ("ngày mùng tám tháng mười hai"): with digits in the line the opener took other
-    numbers for the day."""
-    day = f"mùng {_vi(d.day)}" if d.day <= 10 else _vi(d.day)
-    return f"ngày {day} tháng {VI_MONTHS[d.month - 1]}"
-
-
 def vi_part(hour: int) -> str:
     return ("đêm" if hour < 5 or hour >= 22 else "sáng" if hour < 11 else "trưa" if hour < 13 else "chiều"
             if hour < 18 else "tối")
@@ -170,6 +160,75 @@ def spoken_time(t: dt.datetime, lang: str = "en") -> str:
     hour = _en(t.hour % 12 or 12)
     minutes = " o'clock" if t.minute == 0 else f" oh {_en(t.minute)}" if t.minute < 10 else f" {_en(t.minute)}"
     return f"{hour}{minutes} {'AM' if t.hour < 12 else 'PM'}"
+
+
+_MONTH_NAMES = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
+                "november", "december"]
+_MON = r"(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
+_ORD = r"(\d{1,2})(?:st|nd|rd|th)?"
+_DAY_MENTION = re.compile(
+    rf"\b{_MON}\.?\s+{_ORD}\b(?!\s*:)|\b(?:the\s+)?{_ORD}\s+(?:of\s+)?{_MON}\b|\bngày\s+(\d{{1,2}})\s*(?:tháng|/)\s*(\d{{1,2}})\b"
+    rf"|\b(\d{{1,2}})/(\d{{1,2}})\b|\b(?:on|by|until|before|after)\s+the\s+(\d{{1,2}})(?:st|nd|rd|th)\b"
+    rf"|\bngày\s+(?:mùng\s+)?(\d{{1,2}})\b(?!\s*(?:tháng|/))",
+    re.IGNORECASE)
+
+
+def _month(name: str) -> int:
+    return next(i + 1 for i, m in enumerate(_MONTH_NAMES) if m.startswith(name.lower()[:3]))
+
+
+def _nearest(today: dt.date, month: int, d: int) -> dt.date | None:
+    """The date with that month and day nearest to today (the year is never said)."""
+    best = None
+    for y in (today.year - 1, today.year, today.year + 1):
+        try:
+            c = dt.date(y, month, d)
+        except ValueError:
+            continue
+        if best is None or abs((c - today).days) < abs((best - today).days):
+            best = c
+    return best
+
+
+def _far(days: int) -> str:
+    if days == 0:
+        return "today"
+    if days == 1:
+        return "tomorrow"
+    if days == -1:
+        return "yesterday"
+    return f"in {days} days" if days > 0 else f"{-days} days ago"
+
+
+def mark_days(text: str, today: dt.date) -> str:
+    """Each date in a stored fact or note followed by its weekday and how far it is from today: "launches on
+    December 10th (Thu 10 Dec, in 2 days)". Told "what do I have today", the vi opener named the stored events'
+    days (the 10th, 20 and 30 November) as today on up to 9 of 10."""
+    def mark(m: re.Match) -> str:
+        g = m.groups()
+        if (g[0] or g[3] or "").lower() == "may" and "May" not in m.group(0):
+            return m.group(0)                                  # "I may 5 times": the verb, not the month
+        if re.search(r"\b(mon|tue|wed|thu|fri|sat|sun)\w*,?\s*$", m.string[:m.start()], re.IGNORECASE) \
+                or m.string[m.end():].lstrip().startswith("("):
+            return m.group(0)                                  # its weekday already given ("said on Mon 7 Dec")
+        try:
+            if g[0]:
+                when = _nearest(today, _month(g[0]), int(g[1]))
+            elif g[3]:
+                when = _nearest(today, _month(g[3]), int(g[2]))
+            elif g[4]:
+                when = _nearest(today, int(g[5]), int(g[4]))
+            elif g[6]:
+                when = _nearest(today, int(g[7]), int(g[6]))   # day/month, as Vietnamese writes it
+            else:
+                d = int(g[8] or g[9])                        # "on the 10th", "ngày 10": this month
+                when = dt.date(today.year, today.month, d)
+        except (ValueError, StopIteration):
+            return m.group(0)
+        if when is None:
+            return m.group(0)
+        return f"{m.group(0)} ({when:%a} {when.day} {when:%b}, {_far((when - today).days)})"
+    return _DAY_MENTION.sub(mark, text)
 
 
 def label(ts: str, tz_name: str = "UTC") -> str:

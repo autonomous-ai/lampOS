@@ -62,12 +62,13 @@ class ShortTerm:
             c = self.db.execute("DELETE FROM items WHERE user_id=? AND id=?", (user_id, int(item_id)))
         return {"status": "unpinned"} if c.rowcount else {"error": "no such item for this person"}
 
-    def told(self, user_id: str) -> str | None:
+    def told(self, user_id: str, today=None) -> str | None:
         items = self.items(user_id)
         if not items:
             return None
-        from .dates import day
-        lines = [f"- ({day(i['created'])}{', until ' + day(i['expires']) if i['expires'] else ''}) {i['text']}"
+        from .dates import day, mark_days
+        lines = [f"- ({day(i['created'])}{', until ' + day(i['expires']) if i['expires'] else ''}) "
+                 f"{mark_days(i['text'], today) if today else i['text']}"
                  for i in items]
         return ("\n\nWhat you keep in mind about this person now (your short-term memory; older things can be "
                 "found with memory_search). Background only: bring an item up only when the person asks about it "
