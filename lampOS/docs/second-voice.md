@@ -8302,7 +8302,16 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   line before that line answered it (the lines that parked it did not end
   in time, one of them played, a newer look, a push), it tells the route
   (`LookLetGo`, `look_let_go_told`), which carries it no more and lets go
-  its own parked ask of it. A carry of a look the coordinator no longer
+  its own parked ask of it. The tell goes only into that line's own input
+  while it is open (the line in hand, no End queued or sent); otherwise it
+  is dropped and said (`look_let_go_untold`), since input for a line not in
+  hand would fail the coordinator's flush. After its End, a line that
+  played its answer without carrying the look lets the route's parked ask
+  of it go as it ends; one that played nothing leaves it parked for the
+  coordinator to send on, and an ask dropped by the coordinator otherwise
+  is let go once stale (`PARKED_ASK_KEPT`). A line that ends with its
+  words answered in its place (`LAMP_CUT_ASK_ANSWERED`) puts a carried look
+  back first. A carry of a look the coordinator no longer
   holds, or from a line not in hand, changes nothing and is said
   (`look_carry_unheld`). Replayed on the 7 Dec run, 12 of 12 such answers
   were right against 0 of 12, and "never mind…" and "Stop, forget it." were

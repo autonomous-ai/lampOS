@@ -5099,6 +5099,40 @@ impl Shared {
         true
     }
 
+    /// The look told held with the line `line` (`LookHeld`) that the line did
+    /// not carry, let go with the route's parked ask of it (`why`): its note
+    /// goes and its exchange no longer waits for it. Nothing when that line
+    /// was told no look, or the ask is no longer parked.
+    fn let_go_held_parked(&self, line: u64, why: &str) {
+        // Off, no look is told held and nothing changes (`LAMP_LOOK_CARRIES_STILL`).
+        if self.carry_still.is_none() {
+            return;
+        }
+        let Some((_, look, _)) = self
+            .look_held
+            .lock()
+            .ok()
+            .and_then(|mut held| held.take_if(|(of, _, _)| *of == line))
+        else {
+            return;
+        };
+        if let Some((ask, _)) = self
+            .look_parked
+            .lock()
+            .ok()
+            .and_then(|mut parked| parked.take_if(|(ask, _)| ask.request == look))
+        {
+            eprintln!(
+                "lamp-voice second: request {}: its parked look was let go: {why} (LAMP_LOOK_CARRIES_STILL)",
+                ask.request
+            );
+            self.let_go_parked_note();
+            if let Ok(mut thread) = crate::thread::THREAD.lock() {
+                thread.look_let_go(ask.request);
+            }
+        }
+    }
+
     fn let_go_parked_note(&self) {
         let kept = self.look_parked_note.swap(0, Ordering::SeqCst);
         if kept != 0
@@ -27953,6 +27987,12 @@ async fn answer(
         && *declined == Some(request)
     {
         if in_its_place {
+            // Its answer played nothing: a carried look goes back as parked
+            // before the words in its place are answered (the re-review's P3
+            // on #9756), so the look goes on with its ask.
+            if let Some(carrying) = carrying.as_ref() {
+                carrying.put_back("its answer played nothing");
+            }
             return;
         }
         *declined = None;
@@ -28044,6 +28084,13 @@ async fn answer(
     // the look on (the re-review's P3 on #9756).
     if let Some(carrying) = carrying.as_ref() {
         carrying.put_back("its answer played nothing");
+    } else if answered.load(Ordering::Relaxed) {
+        // A line told the look held that played its answer without carrying
+        // it: the coordinator drops that look ("a line begun before it was
+        // answered"), after this line's End, when no tell can reach the
+        // route. Its parked ask goes here, so no later look turn takes it
+        // (the re-review's P3 on #9756).
+        shared.let_go_held_parked(request, "its line played its answer");
     }
     // Its turn over: nothing of it is carried.
     if let Ok(mut in_flight) = shared.in_flight.lock() {

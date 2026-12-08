@@ -8993,6 +8993,43 @@ fn a_look_the_coordinator_drops_is_let_go_by_the_route_too() {
     }
 }
 
+/// The re-review's P2 on #9756, through the loop with
+/// `LAMP_LOOK_CARRIES_STILL` on: a look dropped once its told line is no
+/// longer taking input is never told into it, and the voice keeps running
+/// (the run ends at its mute, no flush error such as "provider input lost
+/// its owner" or "stale ownership", #7219). Pushed after the line settled,
+/// and dropped as the line played its answer after its End
+/// (`look_let_go_untold`, the re-review's P3: the route lets that parked
+/// ask go itself as the line ends). The gate itself, for a line not in hand
+/// or none: `a_dropped_look_is_told_only_into_its_lines_open_input`.
+#[test]
+fn a_dropped_look_is_never_told_to_a_line_no_longer_taking_input() {
+    let _one = super::pilot_faults::one_session();
+    TEST_LOOK_CARRIES.set(true);
+    let pushed = parked_look(true, Live::Unclear, Some(When::Settled(2)));
+    let played = parked_look(true, Live::Answer(12), None);
+    TEST_LOOK_CARRIES.set(false);
+    for (label, run) in [("pushed", &pushed), ("played", &played)] {
+        let label = format!("{label}\n{}", run.summary());
+        run.assert_clean();
+        assert!(!run.events("look_held_told").is_empty(), "{label}");
+        assert!(run.events("look_let_go_told").is_empty(), "{label}");
+    }
+    assert_eq!(
+        looks_dropped(&played),
+        [(
+            json!(1),
+            json!("parked"),
+            json!("a line begun before it was answered")
+        )],
+        "{}",
+        played.summary()
+    );
+    let untold = played.events("look_let_go_untold");
+    assert_eq!(untold.len(), 1, "{}", played.summary());
+    assert_eq!(untold[0]["turn"], 1, "{}", played.summary());
+}
+
 /// [`super::super::held_look`]: the look held as a line begins is told only
 /// with the switch on and its still asked; with nothing held (a stop, a
 /// head touch, a gap, a stop word, a mute, a privacy close, a push or a

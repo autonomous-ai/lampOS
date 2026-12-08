@@ -25023,6 +25023,37 @@ async fn a_stop_over_a_parked_look_ends_it_and_never_sends_its_still() {
     assert!(engine.shared.look_carrying.lock().unwrap().is_none());
 }
 
+/// The re-review's P3 on #9756: a line told a parked look held that played
+/// its answer without carrying it (here, the eyes' still is another's) lets
+/// that parked ask go as it ends: the coordinator drops the look then ("a
+/// line begun before it was answered"), after the line's End, when its tell
+/// can no longer reach the route. A line that played nothing leaves it
+/// parked, for the coordinator to send on.
+#[tokio::test]
+async fn a_line_told_a_look_that_played_its_answer_without_it_lets_its_parked_ask_go() {
+    const LINE: &str = "Three screen. One screen.";
+    for (answers, plays) in [
+        (vec![vec![text("Three what?"), Ok(ChatEvent::Done)]], true),
+        (vec![vec![Ok(ChatEvent::Done)]], false),
+    ] {
+        let label = format!("{plays}");
+        let (mut engine, script) = parked_by_a_wordless_line(answers, LINE).await;
+        engine.submit(start(9213));
+        engine.submit(held(9213, 9211, 78));
+        engine.submit(audio(9213, 1));
+        engine.submit(end(9213));
+        let (carried, _, audio_at) = carried_and_first_audio(&mut engine, 9213).await;
+        assert_eq!(carried, None, "{label}");
+        assert_eq!(audio_at.is_some(), plays, "{label}");
+        assert!(!the_line_saw_a_picture(&script), "{label}");
+        assert_eq!(
+            engine.shared.look_parked.lock().unwrap().is_some(),
+            !plays,
+            "{label}"
+        );
+    }
+}
+
 /// The re-review's P3 on #9756: a carried look its line did not answer is
 /// back as parked before the line's end is told (`TurnComplete`), so the
 /// coordinator finds it there when it sends the look on.

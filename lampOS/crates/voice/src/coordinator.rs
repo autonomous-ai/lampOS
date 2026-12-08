@@ -9243,6 +9243,7 @@ fn conversation_with_gate_inner(
                 tell_look_let_go(
                     &mut look_held_told,
                     turn,
+                    reply.as_ref(),
                     &mut provider_queue,
                     snapshot.microphone_generation(),
                     trace,
@@ -13701,6 +13702,8 @@ fn conversation_with_gate_inner(
                     "lamp-voice: request {turn}: {dropped} queued input it could no longer send dropped as it settled"
                 );
             }
+            // A look told held with this line is told nothing more.
+            look_held_told.take_if(|(line, _)| *line == turn);
             *reply = None;
         }
         // Each provider worker, the one in use and a standby, is told the
@@ -14040,6 +14043,8 @@ fn conversation_with_gate_inner(
                     look_parked = None;
                     if look_wanted.is_none() {
                         look_wanted = Some((turn, clock));
+                        // It goes on as a look turn: no line carries it now.
+                        look_held_told.take_if(|(_, look)| *look == turn);
                         record(
                             trace,
                             json!({"kind":"look_resumed","turn":turn,"at_us":clock}),
@@ -14056,6 +14061,7 @@ fn conversation_with_gate_inner(
                         tell_look_let_go(
                             &mut look_held_told,
                             turn,
+                            reply.as_ref(),
                             &mut provider_queue,
                             snapshot.microphone_generation(),
                             trace,
@@ -14076,6 +14082,7 @@ fn conversation_with_gate_inner(
                     tell_look_let_go(
                         &mut look_held_told,
                         turn,
+                        reply.as_ref(),
                         &mut provider_queue,
                         snapshot.microphone_generation(),
                         trace,
@@ -18226,27 +18233,63 @@ pub(crate) const PARKED_LOOK_OVERTAKEN: &str = "a newer look was asked while it 
 /// A look `turn` the coordinator dropped: when it was told held with a line
 /// (`LookHeld`, `told`), the route is told it is let go (`LookLetGo`), so
 /// that line never carries it after (the re-review's P3 on #9756), and it is
-/// said (`look_let_go_told`).
+/// said (`look_let_go_told`). Only into that line's own input while it is
+/// still open, the line the reply in hand and no End queued or sent
+/// (`Reply::takes_marks`): queued for another owner, or none, it could never
+/// be sent and the flush would fail (#7219; the re-review's P2 on #9756).
+/// Otherwise the tell is dropped and said (`look_let_go_untold`): the route
+/// lets that parked ask go itself as the line ends when the line played its
+/// answer, or once it is stale.
 fn tell_look_let_go(
     told: &mut Option<(u64, u64)>,
     turn: u64,
+    reply: Option<&Reply>,
     queue: &mut VecDeque<ProviderInput>,
     privacy_generation: u64,
     trace: &mut SessionState,
     at_us: u64,
 ) -> Result<()> {
-    let Some((line, look)) = told.take_if(|(_, look)| *look == turn) else {
-        return Ok(());
-    };
-    queue.push_back(ProviderInput::LookLetGo {
-        request: line,
-        privacy_generation,
-        look,
-    });
-    record(
-        trace,
-        json!({"kind":"look_let_go_told","turn":look,"by_turn":line,"at_us":at_us}),
-    )
+    match look_let_go(told, turn, reply, privacy_generation) {
+        None => Ok(()),
+        Some(Ok(input)) => {
+            let (line, look) = match &input {
+                ProviderInput::LookLetGo { request, look, .. } => (*request, *look),
+                _ => unreachable!("look_let_go gives only a LookLetGo"),
+            };
+            queue.push_back(input);
+            record(
+                trace,
+                json!({"kind":"look_let_go_told","turn":look,"by_turn":line,"at_us":at_us}),
+            )
+        }
+        Some(Err((line, look))) => record(
+            trace,
+            json!({"kind":"look_let_go_untold","turn":look,"by_turn":line,"at_us":at_us}),
+        ),
+    }
+}
+
+/// [`tell_look_let_go`]'s decision for the dropped look `turn`: `None` when
+/// it was told held with no line; else that tell is spent, and it is the
+/// input to queue (`Ok`) only while the told line is the reply in hand with
+/// its input still open ([`Reply::takes_marks`]), or the line and look left
+/// untold (`Err`).
+fn look_let_go(
+    told: &mut Option<(u64, u64)>,
+    turn: u64,
+    reply: Option<&Reply>,
+    privacy_generation: u64,
+) -> Option<std::result::Result<ProviderInput, (u64, u64)>> {
+    let (line, look) = told.take_if(|(_, look)| *look == turn)?;
+    if reply.is_some_and(|current| current.owner.turn() == line && current.takes_marks()) {
+        Some(Ok(ProviderInput::LookLetGo {
+            request: line,
+            privacy_generation,
+            look,
+        }))
+    } else {
+        Some(Err((line, look)))
+    }
 }
 
 /// The look held as a line begins, for `LAMP_LOOK_CARRIES_STILL` (`carries`):
@@ -24747,6 +24790,53 @@ mod tests {
         reply = None;
         flush_provider_input_with(&cloud, &mut reply, &mut queue, |_| Ok(())).unwrap();
         assert!(queue.is_empty());
+    }
+
+    /// The re-review's P2 on #9756: a dropped look's tell (`LookLetGo`) is
+    /// queued only into its told line's open input. For a line no longer in
+    /// hand, none in hand, or its input ended, it is left untold, so the next
+    /// flush never fails ("provider input lost its owner", "stale
+    /// ownership"; #7219). A look told with no line tells nothing.
+    #[test]
+    fn a_dropped_look_is_told_only_into_its_lines_open_input() {
+        let (_owner, mut reply) = current_input();
+        let line = reply.as_ref().unwrap().owner.turn();
+        let mut cloud = CloudAvailability::default();
+        cloud.observe(ready_link(1, 1), monotonic_us()).unwrap();
+        // Told with another look: nothing.
+        let mut told = Some((line, 7));
+        assert!(look_let_go(&mut told, 8, reply.as_ref(), 1).is_none());
+        assert_eq!(told, Some((line, 7)));
+        // In hand, its input open: queued, and sent after its Start.
+        let input = look_let_go(&mut told, 7, reply.as_ref(), 1)
+            .unwrap()
+            .unwrap();
+        assert!(told.is_none());
+        let mut queue = VecDeque::from([start_command(&reply), input]);
+        flush_provider_input_with(&cloud, &mut reply, &mut queue, |_| Ok(())).unwrap();
+        assert!(queue.is_empty());
+        // Its input ended (End queued or sent): untold.
+        reply.as_mut().unwrap().local_input_ended = true;
+        let mut told = Some((line, 7));
+        assert_eq!(
+            look_let_go(&mut told, 7, reply.as_ref(), 1)
+                .unwrap()
+                .unwrap_err(),
+            (line, 7)
+        );
+        // Another line in hand, or none: untold, and the flush stays clean.
+        reply.as_mut().unwrap().local_input_ended = false;
+        let mut told = Some((line + 1, 7));
+        assert!(
+            look_let_go(&mut told, 7, reply.as_ref(), 1)
+                .unwrap()
+                .is_err()
+        );
+        let mut told = Some((line, 7));
+        assert!(look_let_go(&mut told, 7, None, 1).unwrap().is_err());
+        let mut queue = VecDeque::new();
+        let mut gone = None;
+        flush_provider_input_with(&cloud, &mut gone, &mut queue, |_| Ok(())).unwrap();
     }
 
     /// The same for a turn that never went out (a local-only turn, #830,
