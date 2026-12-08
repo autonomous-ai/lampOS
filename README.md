@@ -30,7 +30,7 @@ curl -LsSf https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lam
 ```
 
 **Which kit you get:** that command, and the `pip` line further down, install the last published
-kit; these pages also describe newer work not published yet (`lm mcp`, `lm ros2`, `lm say`). See
+kit; these pages also describe newer work not published yet (`lm ros2`, `lm say`). See
 [Versions](lampOS/dev/CHANGELOG.md).
 
 Or from a clone, which installs the clone's kit, not the last release (these pages' `lampOS/…`
@@ -99,7 +99,7 @@ claude mcp add lamp -- lm mcp --lamp "$LAMP" --allow-actions
 Its tools are named after the services: `voice_say`, `body_mood`, `body_gaze`, `think_fast`,
 `think_slow`, `lamp_read` (one topic), `lamp_publish`, `apps_deploy`, `skills_push` and more.
 `--allow-actions` lets it move, speak, light and deploy; without it, it can only look. It works on
-`lm sim` too, and needs kit 0.1.58 or later (for now, from a clone).
+`lm sim` too, and needs kit 0.1.58 or later.
 [What else it can do](lampOS/dev/cli.md#mcp--your-lamp-as-tools-for-an-agent-0158).
 
 <details>
@@ -133,7 +133,7 @@ available` (stock Ubuntu or Debian), use the one command above: it needs no syst
 
 ```sh
 python3 -m venv --clear .venv && . .venv/bin/activate
-pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.56/lampos_kit-0.1.56-py3-none-any.whl
+pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.58/lampos_kit-0.1.58-py3-none-any.whl
 ```
 
 **2. Turn it on:** in the app, open your lamp → `</>` → **Connect SDK**.

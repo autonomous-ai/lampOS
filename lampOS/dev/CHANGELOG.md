@@ -18,13 +18,17 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `lm sim --background` and `lm sim stop` | not released yet (0.1.61) |
 | `lm echo --count`; `lm login` with no one to type | not released yet (0.1.60) |
 | `lm ros2` (the lamp in ROS 2) | not released yet (0.1.59) |
-| `lm mcp` (the lamp as tools for an agent) | not released yet (0.1.58) |
+| `lm mcp` (the lamp as tools for an agent) | 0.1.58 |
 | `lm app`, `lm login`, `lm logout` | 0.1.56 |
 | `lm info`, `lamp.api`, every topic and service in `lm sim` | 0.1.54 |
 | `lm hello`, `start.sh` | 0.1.53 |
 | `lm echo --seconds`, `lm mirror` on `lm sim` | 0.1.50 |
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
+
+## 0.1.67 · not released yet
+
+- `lm ros2`: a gesture or move the body drops answers `ok: false`, not `sent`.
 
 ## 0.1.66 · not released yet
 
@@ -38,7 +42,6 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 ## 0.1.64 · not released yet
 
 - `lm say 'words'`.
-- `lm ros2`: a gesture or move the body drops answers `ok: false`, not `sent`.
 - `lm mcp`: a gesture or move the body drops is the tool's error, not `sent`.
 - `lm app check` warns of a source file Python cannot read, and knows the `bus` grant.
 
@@ -66,7 +69,7 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 
 - `lm ros2`: the lamp's topics and services in ROS 2, on this computer only unless `--lan`.
 
-## 0.1.58 · not released yet
+## 0.1.58 · 8 December 2026
 
 - `lm mcp`: the lamp as MCP tools, looking only unless allowed.
 
