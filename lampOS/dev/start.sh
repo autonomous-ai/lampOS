@@ -71,7 +71,9 @@ main() {
     lamp=$(sed -n 's/^ *export LAMP=//p' "$out/hello")
     if [ "$status" = 3 ]; then # lm's "can't connect": the install itself worked, so no error line
         printf 'the kit is installed, and no lamp answered.\n'
-        printf '  No lamp? In a second terminal run %s/lm sim, then paste its export LAMP line here too.\n' "$bin"
+        printf '  No lamp? In a second terminal run %s/lm sim. It prints a line like\n' "$bin"
+        printf '    export LAMP=127.0.0.1:8765\n'
+        printf '  which you paste in this terminal too.\n'
         printf '  Have one? Turn on Connect SDK in its app, then: lm doctor %s\n' "${1:-lamp-xxxx}"
     else
         cat "$out/errors" >&2
@@ -104,6 +106,8 @@ main() {
         printf 'paste this first, so lm works in this terminal:\n'
         printf '  export%s%s\n' "$path" "${lamp:+ LAMP=$lamp}"
     fi
+    # The kit's own Python, where `import lamp` works (the start page's Parts 3 and 4).
+    printf 'for Python (import lamp), this too:\n  . "%s/lampos-kit/bin/activate"\n' "$(uv tool dir)"
     return "$status"
 }
 

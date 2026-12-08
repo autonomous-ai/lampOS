@@ -45,7 +45,8 @@ for the rest of the kit; a refusal is printed where `lm ros2` runs.
 
 ## With ROS 2 on your computer (Ubuntu 24.04)
 
-From a lampOS checkout. Build the one service type once:
+From a lampOS checkout ([the light clone](../README.md#cloning-this-repository), about 40 MB, is
+enough). Build the one service type once:
 
 ```sh
 source /opt/ros/jazzy/setup.bash
@@ -128,6 +129,9 @@ ros2 topic pub -r 1 -t 3 /lamp/pub/demo/ros std_msgs/msg/String "{data: '{\"n\":
 
 Three times, not `--once`: a brand-new topic only appears with its first message, which a listener
 already waiting therefore misses.
+
+Started without `--publish demo/ros`, nothing takes it: `ros2 topic pub` keeps saying
+`Waiting for at least 1 matching subscription(s)...`. Ctrl-C, and start `lm ros2` again with it.
 
 ## A reflex node
 

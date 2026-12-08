@@ -26,6 +26,11 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.77 · not released yet
+
+- `start.sh` ends with the Python line too (`. …/lampos-kit/bin/activate`), and with no lamp shows
+  what `lm sim`'s line looks like.
+
 ## 0.1.76 · not released yet
 
 - `lm mirror` over SSH: where the address SSH came to is only this computer's own, its `ssh -L`

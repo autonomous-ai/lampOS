@@ -14,9 +14,12 @@ and make it move, light up, talk and think.
 
 ## Set up (5 minutes)
 
+**Cloning this repository?** Not with a plain `git clone` (about 760 MB):
+[these two lines](#cloning-this-repository) take about 40 MB.
+
 > **No lamp?** Three steps:
-> 1. Run the one command below as written. It installs the kit, says no lamp answered, and ends with
->    a line to paste: paste it.
+> 1. Run the one command below as written. It installs the kit, says no lamp answered, and prints
+>    an `export PATH=…` line: paste it.
 > 2. In a second terminal, run `export PATH="$HOME/.local/bin:$PATH"; lm sim`. (This is the one way
 >    these pages use; it works with every kit.)
 > 3. Paste the `export LAMP=…` line it prints into the first terminal.
@@ -52,7 +55,7 @@ cd lampOS && git sparse-checkout set lampOS/dev lampOS/sdk
 sh lampOS/dev/start.sh lamp-1a2b
 ```
 
-Your lamp nods once (asleep, it won't: tap its head first). It ends with one line like this.
+Your lamp nods once (asleep, it won't: tap its head first). It prints a line like this.
 **Paste it**, so `lm` works in this terminal:
 
 ```text
