@@ -111,13 +111,20 @@ Python 3.12 on Ubuntu/macOS. It exports `lampOS` outside the parent checkout,
 builds and installs wheels without editable/source-path imports, runs package
 and conformance tests plus the hackathon starter tests in `dev/examples/tests`
 and exact beginner tutorial programs in `dev/tutorials/tests`,
-plus all six showcase test modules in `dev/showcase/tests` against their local
+plus the showcase test modules in `dev/showcase/tests` against their local
 fake lamp. The Python jobs provision Node 22 for the `hello.mjs` examples.
 Example and showcase reports must contain cases from every `test_*.py` module
 and no skipped, failed or errored cases; a missing suite is not a pass.
 Their JUnit reports are retained as `kit-required-cases-*` artifacts for 14 days,
 including reports from failed attempts.
 These fixtures do not use a lamp, physical sound, a camera or a model service.
+The showcase fake uses monotonic deadlines for its 100 ms sensor ticks, accounting
+for time spent emitting messages. After an overrun it discards accumulated
+deadline debt; quiet senses still advance the schedule. It cannot guarantee
+cadence through sustained host or send stalls. `test_fake_lamp.py` checks this
+with a virtual clock and bounded emit delays, without constructing a bridge or
+starting threads. The dance program's sample thresholds and test deadlines are
+unchanged.
 The workflow also checks that the package owns only the `lamp` namespace
 and installs only the kit’s `lm`/`lampctl` commands, never the old SDK’s `lamp` command. The old SDK and its workflow are not changed or
 used. The 3.12 jobs also build, lint and test `dev/bridge` and exercise it on
