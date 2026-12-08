@@ -533,11 +533,11 @@ fn with_the_small_skip_a_face_under_the_eye_floor_is_not_meshed_and_is_counted()
         }))
         .skipping_small(true);
     // Under the floor, or no distance: not meshed, neither path asked.
-    assert!(npu.skips_mesh(MESH_LEAST_EYES_PX - 0.1));
-    assert!(npu.skips_mesh(f32::NAN));
+    assert!(npu.skips_mesh(MESH_LEAST_EYES_PX - 0.1, 1.0));
+    assert!(npu.skips_mesh(f32::NAN, 1.0));
     assert_eq!(asked.load(Ordering::SeqCst), 0);
     // From the floor up: meshed by the NPU as before.
-    assert!(!npu.skips_mesh(MESH_LEAST_EYES_PX));
+    assert!(!npu.skips_mesh(MESH_LEAST_EYES_PX, 1.0));
     let at: Result<Vec<f32>, ()> =
         npu.mesh_landmarks(MESH_LEAST_EYES_PX, crop(), |_| Ok(landmarks(2.0, 0.0)));
     assert_eq!(at, Ok(landmarks(9.0, 0.0)));
@@ -557,13 +557,54 @@ fn with_the_small_skip_a_face_under_the_eye_floor_is_not_meshed_and_is_counted()
         "{line}"
     );
     // A minute with only faces left unmeshed is not a quiet one.
-    assert!(npu.skips_mesh(3.0));
+    assert!(npu.skips_mesh(3.0, 1.0));
     let line = npu.mesh_report(start + MESH_REPORT_EVERY * 2).unwrap();
     assert!(
         line.ends_with("; 1 faces under MESH_LEAST_EYES_PX not meshed (LAMP_EYES_MESH_SMALL_SKIP)"),
         "{line}"
     );
     assert_eq!(MESH_SMALL_SKIP_ENVIRONMENT, "LAMP_EYES_MESH_SMALL_SKIP");
+}
+
+#[test]
+fn with_full_look_mouths_the_skip_never_hides_a_face_the_speaking_read_could_judge() {
+    let start = Instant::now();
+    let mut npu = Npu::new(Mode::On, Box::new(|_| unreachable!()), start)
+        .with_mesh(Box::new(|_| {
+            Ok(MeshAnswer {
+                landmarks: landmarks(9.0, 0.0),
+                took: Duration::from_millis(5),
+            })
+        }))
+        .skipping_small(true);
+    // Mouths cut from a frame 4 times the detector's: a face 5 to 11 px
+    // apart in the picture is 20 to 44 px in the mesh's pixels, over the
+    // speaking read's 16 px floor, so it is meshed (on the CPU, under 12).
+    for eyes in [5.0, 8.0, 11.9] {
+        assert!(!npu.skips_mesh(eyes, 4.0), "{eyes}");
+    }
+    // Under 16 px in the mesh's pixels too: skipped as at scale 1.
+    assert!(npu.skips_mesh(3.9, 4.0));
+    assert!(npu.skips_mesh(f32::NAN, 4.0));
+    // At scale 1 nothing changes: under 12 px is skipped.
+    assert!(npu.skips_mesh(11.9, 1.0));
+    assert_eq!(npu.mesh_agreement.skipped, 3);
+}
+
+#[test]
+fn the_small_skips_start_note_is_said_only_when_the_npu_is_asked_without_mesh() {
+    let switch = |value: &str| Switch::parse(Some(value)).unwrap();
+    // The NPU off (the skip's line without #9746's): nothing is said.
+    assert_eq!(small_skip_note(Switch::OFF, true), None);
+    // The NPU asked without `,mesh`: said, since the switch does nothing.
+    for value in ["on", "shadow", "on,print"] {
+        let note = small_skip_note(switch(value), true).unwrap();
+        assert!(note.contains(MESH_SMALL_SKIP_ENVIRONMENT), "{note}");
+        assert!(note.contains("every face is meshed as before"), "{note}");
+    }
+    // With `,mesh` it acts, and unset it is not said at all.
+    assert_eq!(small_skip_note(switch("on,mesh,print"), true), None);
+    assert_eq!(small_skip_note(switch("on"), false), None);
 }
 
 #[test]
@@ -580,7 +621,7 @@ fn without_the_small_skip_or_the_npus_mesh_every_face_is_meshed() {
     // Off: a small face goes to the CPU's mesh, counted as before, and the
     // line says nothing of the skip.
     let mut off = Npu::new(Mode::On, Box::new(|_| unreachable!()), start).with_mesh(mesh());
-    assert!(!off.skips_mesh(3.0));
+    assert!(!off.skips_mesh(3.0, 1.0));
     let cpu = landmarks(2.0, 0.0);
     let small: Result<Vec<f32>, ()> = off.mesh_landmarks(3.0, crop(), |_| Ok(cpu.clone()));
     assert_eq!(small, Ok(cpu));
@@ -592,7 +633,7 @@ fn without_the_small_skip_or_the_npus_mesh_every_face_is_meshed() {
     assert!(!line.contains(MESH_SMALL_SKIP_ENVIRONMENT), "{line}");
     // On without `,mesh`: the CPU meshes every face, nothing is skipped.
     let mut bare = Npu::new(Mode::On, Box::new(|_| unreachable!()), start).skipping_small(true);
-    assert!(!bare.skips_mesh(3.0));
+    assert!(!bare.skips_mesh(3.0, 1.0));
     assert_eq!(bare.mesh_agreement.skipped, 0);
 }
 

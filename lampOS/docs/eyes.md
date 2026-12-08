@@ -777,12 +777,15 @@ and everything after them take them unchanged.
   (`LEAST_MESHED_EYES_PX`), so every face it reads is on the NPU's side of
   the gate; the seems read takes faces from 10 px (`READ_EYES_PX`), so its
   10 to 12 px faces stay on the CPU's mesh.
-- **`LAMP_EYES_MESH_SMALL_SKIP=on`** (off unless set, on in the product since #9750; only with `,mesh`):
+- **`LAMP_EYES_MESH_SMALL_SKIP=on`** (off unless set; on in the product's eyes unit since #9750, where it acts with #9746's `LAMP_EYES_NPU=on,mesh,print`; only with `,mesh`):
   a face under `MESH_LEAST_EYES_PX` is not meshed on the look at all,
   instead of on the CPU, and the mesh's minute line ends with how many
   (`N faces under MESH_LEAST_EYES_PX not meshed`). No reader of the look's
-  mesh takes such a face: the speaking read judges meshed faces from 16 px,
-  and a Blendshape V2 seems read due on one (10 to 12 px) meshes its crop
+  mesh takes such a face: the speaking read judges meshed faces from 16 px
+  in the mesh's pixels (with `LAMP_EYES_MOUTH_FULL_LOOK`, off in the
+  product, a face whose eyes reach 16 px in the full frame's pixels is
+  never skipped: `Npu::skips_mesh` takes the mesh's scale), and a
+  Blendshape V2 seems read due on one (10 to 12 px) meshes its crop
   on the seems thread, at most every 2 s, as for any face the look did not
   mesh, so its reads stay as they were. What changes is a speaking window
   with such a look in it: it is no longer meshed on every look, so it is
@@ -791,9 +794,16 @@ and everything after them take them unchanged.
   took 40% of a core at the median of 103 minutes with a face, and in the
   13 minutes that logged the mesh it was 19.7% + 0.119% for each CPU mesh
   a minute (r = 0.98): about 71 ms of a core each, about 170 a minute for
-  a face side-on at the desk. Owed on a lamp: a side-on desk session with
-  it on, lamp-eyes at or under 20% of a core, and the attention
-  recording's speaking seconds caught no worse.
+  a face side-on at the desk. Measured: on lamp-6baf (8 Dec, #9750's ROW
+  at `5e2523063a`), the owner side-on, lamp-eyes 47.2% of a core at p50
+  without it and 17.3% with it, the same sitting; and the 2 to 4 Dec attention recordings replayed with the skip
+  simulated (the largest face under 12 px left unmeshed: 8,808 of 18,008
+  looks) read speaking the same as without it, 14 of 31 talking
+  stretches caught and 2 of 377 silent ones flagged either way, 20 of
+  19,884 looks changing state.
+  Set without the NPU's mesh it does nothing: with `LAMP_EYES_NPU` off
+  nothing is said, and with the NPU asked without `,mesh` the eyes say so
+  once at start (`npu::small_skip_note`).
 - **`shadow,mesh`:** the CPU's landmarks are used; the NPU's are compared,
   and every minute the journal says, in one line: the faces compared, the
   landmarks' mean and largest drift in the crop's pixels, `mouth_open`'s
