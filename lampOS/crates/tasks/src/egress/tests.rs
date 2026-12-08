@@ -301,17 +301,55 @@ fn grant(dir: &Path, policy: Policy, say: Say) -> Grant {
     }
 }
 
+/// Reserve a single port in both transport namespaces. A free UDP port can
+/// already have a TCP listener, so retain both sockets only after both binds.
+fn dns_sockets_from(
+    mut bind_udp: impl FnMut() -> io::Result<UdpSocket>,
+) -> io::Result<(UdpSocket, TcpListener)> {
+    for _ in 0..20 {
+        let udp = bind_udp()?;
+        match TcpListener::bind(udp.local_addr()?) {
+            Ok(tcp) => return Ok((udp, tcp)),
+            Err(error) if error.kind() == io::ErrorKind::AddrInUse => continue,
+            Err(error) => return Err(error),
+        }
+    }
+    Err(io::Error::new(
+        io::ErrorKind::AddrInUse,
+        "no shared UDP/TCP fixture port after 20 binds",
+    ))
+}
+
+fn dns_sockets() -> (UdpSocket, TcpListener) {
+    dns_sockets_from(|| UdpSocket::bind("127.0.0.1:0")).unwrap()
+}
+
+#[test]
+fn a_dns_fixture_skips_a_udp_port_already_used_by_tcp() {
+    // Keep the first UDP reservation too, so arranging the collision cannot
+    // itself race an unrelated UDP listener on a TCP-selected port.
+    let (udp, occupied) = dns_sockets();
+    let address = occupied.local_addr().unwrap();
+    let mut first_udp = Some(udp);
+    let mut attempts = 0;
+    let (udp, tcp) = dns_sockets_from(|| {
+        attempts += 1;
+        if let Some(udp) = first_udp.take() {
+            Ok(udp)
+        } else {
+            UdpSocket::bind("127.0.0.1:0")
+        }
+    })
+    .unwrap();
+    assert!(attempts > 1 && attempts <= 20);
+    assert_ne!(udp.local_addr().unwrap(), address);
+    assert_eq!(udp.local_addr().unwrap(), tcp.local_addr().unwrap());
+}
+
 /// Inside a run: the proxy and the name server on loopback ephemeral
 /// ports, piped to `egress`.
 fn inside(egress: &Path) -> (SocketAddr, SocketAddr, Arc<AtomicBool>) {
-    // The UDP and TCP name server on one port, as on the lamp.
-    let (dns_udp, dns_tcp) = (0..20)
-        .find_map(|_| {
-            let udp = UdpSocket::bind("127.0.0.1:0").ok()?;
-            let tcp = TcpListener::bind(udp.local_addr().ok()?).ok()?;
-            Some((udp, tcp))
-        })
-        .unwrap();
+    let (dns_udp, dns_tcp) = dns_sockets();
     let inside = Inside {
         proxy: TcpListener::bind("127.0.0.1:0").unwrap(),
         dns_tcp,
@@ -526,9 +564,8 @@ fn rcode(reply: &[u8]) -> u8 {
 /// with its own bytes, the response bit set and `7` as its last byte, so
 /// the test sees it was forwarded.
 fn name_server() -> SocketAddr {
-    let udp = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let (udp, tcp) = dns_sockets();
     let addr = udp.local_addr().unwrap();
-    let tcp = TcpListener::bind(addr).unwrap();
     let answer = |query: &[u8]| {
         let mut reply = query.to_vec();
         reply[2] |= 0x80;
