@@ -56,3 +56,20 @@ python3.12 "$D/report.py" --logs "$WORK/field.log" "$WORK/local.log" "$WORK/fiel
 ```
 
 The checked-in [speech events](speech.jsonl) and [chat streams](replies.jsonl) are synthetic. To collect new speech events use `capture_speech.py FIXTURE_DIR WAV_DIR VOSK_MODEL_DIR` with NumPy and Vosk installed locally. The [fixture directory](https://github.com/autonomous-ai/lampOS/tree/85282cd13a29fa92dffa0c6a9555e96632e8f45a/lampOS/docs/verification/s0-provider-replay-9658) contains the reference PCM hashes, VAD and regeneration helper. The general English model is `vosk-model-small-en-us-0.15`, archive SHA-256 `30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498`. The [frozen chat setup](https://github.com/autonomous-ai/lampOS/blob/85282cd13a29fa92dffa0c6a9555e96632e8f45a/lampOS/docs/verification/s0-provider-replay-9658/capture_chat_clock.py) pins the local model and character. Recognition and model generation are host validation tools.
+
+## First packet with paced text
+
+This supplementary host experiment uses each local model stream's recorded gaps between text pieces. The first event and finalization use the respective play's original s0 service waits. The scripted synthesizer releases its first packet after the observed s0 coordinator phrase-to-packet interval for that play. This is a proxy for the synthesis wait and can include other scheduler or publication work. The production engine chooses the phrases, enforces final admission and produces the stage times. Packets contain synthetic samples.
+
+Of the original 22 questions, 21 had that interval. Play 4 stays missing. Each of the two voices and two orders contributes 21 paired trials, using the same models and fixed prompts as above. Both arms must send identical selected messages and emit identical whole sequences of spoken pieces. The reporter binds those sequences to the original [two independent judge returns](blind-judges/README.md). It prints paired savings, direct and full answer counts, and the same played-reference projection with the measured packet saving substituted for each play. Each percentile pair in [the saved summary](packet-summary.jsonl) is p50 followed by p90.
+
+Use the original holder ledger from the command above and its companion [verdict-stage ledger](https://github.com/autonomous-ai/lampOS/blob/fff239e599845983b4f12cd1de1247a07036ddf4/lampOS/docs/verification/s0-reply-timeline-9658/s0-verdict-stage.json) as STAGES. From the lampOS Cargo workspace run
+
+```sh
+D=docs/verification/pause-chat-9658
+WORK=$(mktemp -d)
+python3.12 "$D/packet.py" "$HOLDER" "$STAGES" > "$WORK/cases.jsonl" &&
+LAMP_CADENCE_PROBE="$WORK/cases.jsonl" cargo test --locked -p lamp-voice --lib \
+    paired_first_packet_cadence_probe -- --ignored --nocapture > "$WORK/run.log" 2>&1 &&
+python3.12 "$D/packet.py" "$HOLDER" "$STAGES" --log "$WORK/run.log"
+```

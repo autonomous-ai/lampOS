@@ -14,11 +14,16 @@ struct Row {
     events: Vec<(f64, String, Option<String>)>,
     final_ms: u64,
     first_ms: u64,
+    #[serde(default)]
+    offsets: Option<Vec<u64>>,
+    #[serde(default)]
+    synthesis_us: u64,
     pieces: Vec<String>,
 }
 
 struct ResultRow {
     after_words: u64,
+    audio_after_words: u64,
     spoken: Vec<String>,
     requests: usize,
     selected: Vec<Message>,
@@ -56,6 +61,8 @@ async fn run(row: &Row, arm: &str) -> ResultRow {
         heard: Mutex::new([Ok(row.words.clone())].into()),
         live_early: Mutex::new(Some(rx)),
         finish_after: Some(Duration::from_millis(row.final_ms)),
+        replay_offsets: row.offsets.clone(),
+        speech_after: Some(Duration::from_micros(row.synthesis_us)),
         first_event_after: Some(Duration::from_millis(row.first_ms)),
         chats: Mutex::new(answers),
         ..Script::default()
@@ -99,6 +106,7 @@ async fn run(row: &Row, arm: &str) -> ResultRow {
         tx.send(end).unwrap();
     }
     let mut elapsed = None;
+    let mut audio_after_words = None;
     loop {
         match tokio::time::timeout(Duration::from_secs(15), engine.next())
             .await
@@ -107,8 +115,10 @@ async fn run(row: &Row, arm: &str) -> ResultRow {
             ProviderOutput::Stages {
                 words_ms: Some(words),
                 chat_ms: Some(first),
+                audio_ms: Some(audio),
                 ..
             } => {
+                audio_after_words = audio.checked_sub(words);
                 elapsed = Some(
                     first
                         .checked_sub(words)
@@ -123,6 +133,7 @@ async fn run(row: &Row, arm: &str) -> ResultRow {
     assert!(calls.lock().unwrap().is_empty());
     let asked = script.asked.lock().unwrap();
     ResultRow {
+        audio_after_words: audio_after_words.expect("audio stage"),
         after_words: elapsed.expect("words and first chat event"),
         spoken: script.spoken.lock().unwrap().clone(),
         requests: asked.len(),
@@ -151,6 +162,8 @@ async fn a_pause_chat_needs_the_exact_final_user_text_and_the_same_prompt() {
             events,
             final_ms: 320,
             first_ms: 500,
+            offsets: None,
+            synthesis_us: 0,
             pieces: vec!["It is noon.".into()],
         };
         let off = run(&row, "ordinary").await;
@@ -225,4 +238,34 @@ async fn pause_chat_refreshes_memory_on_a_case_sensitive_correction() {
     assert!(asked[0].contains(&Message::system("MEMORY A")));
     assert!(asked[1].contains(&Message::system("MEMORY B")));
     assert!(!asked[1].contains(&Message::system("MEMORY A")));
+}
+
+#[tokio::test]
+#[ignore = "requires the paired field and local token schedule"]
+async fn paired_first_packet_cadence_probe() {
+    let path = std::env::var("LAMP_CADENCE_PROBE").unwrap();
+    let data = std::fs::read_to_string(path).unwrap();
+    let rows: Vec<Row> = data
+        .lines()
+        .map(|s| serde_json::from_str(s).unwrap())
+        .collect();
+    assert_eq!(rows.len(), 84);
+    futures_util::stream::iter(rows)
+        .for_each_concurrent(12, |row| async move {
+            let ordinary = run(&row, "ordinary").await;
+            let pause = run(&row, "pause").await;
+            assert_eq!(ordinary.selected, pause.selected);
+            assert_eq!(ordinary.spoken, pause.spoken);
+            println!(
+                "CADENCE {}",
+                json!({
+                    "play": row.play, "voice": row.voice, "order": row.order,
+                    "text": [ordinary.after_words, pause.after_words],
+                    "packet": [ordinary.audio_after_words, pause.audio_after_words],
+                    "requests": [ordinary.requests, pause.requests],
+                    "spoken": ordinary.spoken
+                })
+            );
+        })
+        .await;
 }
