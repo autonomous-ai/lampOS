@@ -21,6 +21,7 @@ on:
       - 'lampOS/crates/skills/**'
       - 'lampOS/crates/audio/**'
       - 'lampOS/crates/voice/**'
+      - 'lampOS/dev/bridge/**'
       - 'lampOS/sdk/**'
       - 'lampOS/docs/control*'
       - 'lampOS/docs/lamp.model.json'
@@ -36,6 +37,7 @@ on:
       - 'lampOS/crates/skills/**'
       - 'lampOS/crates/audio/**'
       - 'lampOS/crates/voice/**'
+      - 'lampOS/dev/bridge/**'
       - 'lampOS/sdk/**'
       - 'lampOS/docs/control*'
       - 'lampOS/docs/lamp.model.json'
@@ -147,7 +149,7 @@ jobs:
           restore-keys: lampos-sim-macos-registry-
       - name: build lamp-sim and the parts it starts
         working-directory: lampOS
-        run: cargo build --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills
+        run: cargo build --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills -p lamp-bridge
       - name: clippy for lamp-sim under macOS's cfg
         working-directory: lampOS
         run: cargo clippy --locked -p lamp-sim --all-targets -- -D warnings
@@ -159,6 +161,13 @@ jobs:
       - name: lamp-body's tests
         working-directory: lampOS
         run: cargo test --locked -p lamp-body
+      # lamp-bridge, the developer kit's door, is in the Mac bundle (lampos-sim-bundle.yml).
+      - name: clippy for lamp-bridge under macOS's cfg
+        working-directory: lampOS
+        run: cargo clippy --locked -p lamp-bridge --all-targets -- -D warnings
+      - name: lamp-bridge's tests
+        working-directory: lampOS
+        run: cargo test --locked -p lamp-bridge
       # lamp-audio under macOS's cfg (step 3, C1: the speaker's playback trait, its errors and the soft queue build
       # off Linux): clippy, and its lib tests, which include the soft queue's and the speaker's portable ones. The
       # ALSA null-device tests are cfg(linux); the debug timing test in its `it` target is left to the Linux runs.
