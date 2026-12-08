@@ -3,16 +3,17 @@
 # paid for) once and every builder fetches the same bytes. See
 # lampOS/docs/evaluation/test-assets.md.
 #
-#   test-assets.sh push [--dry] <dir> <owner>
+#   test-assets.sh push [--dry|--yes] <dir> <owner>
 #   test-assets.sh fetch [--limit N] [--base URL] <manifest-url-or-file> <dest-dir>
 #
 # push: hashes the media under <dir> into a manifest ("<sha256>  <path under
 # <dir>>"), uploads each file to lampos/test-assets/<owner>/<YYYYMMDD>/<path>
 # without overwriting, then the manifest as .../manifest.sha256, and prints the
-# manifest's CDN URL. --dry only prints what it would upload.
+# manifest's CDN URL. It uploads only with --yes; without it (or with --dry)
+# it prints the file list and uploads nothing.
 # The CDN is public: only machine-made clips and synthetic images. Paths that
 # look like a run's output, a recording or a camera frame are skipped; read the
-# --dry list before a real push all the same.
+# list before pushing with --yes all the same.
 #
 # fetch: for each manifest line, keeps <dest>/<path> if its sha256 matches,
 # else downloads it from <base>/<path> (default base: the manifest's own
@@ -23,19 +24,19 @@ BUCKET=gs://s3-autonomous-upgrade-3/lampos/test-assets
 CDN=https://cdn.autonomous.ai/lampos/test-assets
 MEDIA='\.(wav|mp3|m4a|aiff|flac|ogg|png|jpg|jpeg|webp)$'
 # Never public: run outputs, recordings, mic and camera captures, journals.
-PRIVATE='out-|/out/|-out/|rec|mic|capture|journal|dry-out|frames|cam|sight'
+PRIVATE='out-|/out/|-out/|rec|mic|capture|journal|dry-out|frames|faces|cam|sight|chrome|profile'
 
 usage() { sed -n '6,7p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 push() {
-  local dry=0
-  [[ ${1:-} == --dry ]] && { dry=1; shift; }
+  local dry=0 yes=0
+  case ${1:-} in --dry) dry=1; shift ;; --yes) yes=1; shift ;; esac
   [[ $# -eq 2 && -d $1 ]] || usage
   local dir=${1%/} owner=$2
   [[ $owner =~ ^[A-Za-z0-9._-]+$ ]] || { echo "owner: letters, digits, . _ - only" >&2; exit 2; }
   local dest
   dest=$owner/$(date +%Y%m%d)
-  if ((!dry)) && ! gsutil -q ls "$BUCKET/" >/dev/null 2>&1; then
+  if ((yes)) && ! gsutil -q ls "$BUCKET/" >/dev/null 2>&1; then
     echo "gsutil cannot reach $BUCKET: sign in first (gcloud auth login)" >&2; exit 1
   fi
 
@@ -46,10 +47,11 @@ push() {
     while IFS= read -r f; do printf '%s  %s\n' "$(shasum -a 256 "$f" | cut -d' ' -f1)" "$f"; done) >"$manifest"
   [[ -s $manifest ]] || { echo "no media to push under $dir" >&2; exit 1; }
 
-  if ((dry)); then
+  if ((!yes)); then
     cut -c67- "$manifest" | sed "s#^#would upload $BUCKET/$dest/#"
     echo "would upload $BUCKET/$dest/manifest.sha256 ($(wc -l <"$manifest" | tr -d ' ') files)"
-    return
+    ((dry)) && return
+    echo "nothing uploaded: the CDN is public; read the list, then re-run with --yes" >&2; exit 1
   fi
   # gsutil cp -I drops the directories, so copy one directory at a time.
   cut -c67- "$manifest" | sed 's#[^/]*$##' | sort -u | while IFS= read -r sub; do

@@ -16,8 +16,9 @@ Never: a recording from a lamp's microphone or of a room, a frame from a lamp's
 camera or the Mac's, anything that may hold a real person's voice or face, a
 run's output (`out-*/`, `dry-out*/`), a journal, a capture. The script skips
 paths that look like these (`out-`, `/out/`, `-out/`, `rec`, `mic`,
-`capture`, `journal`, `dry-out`, `frames`, `cam`, `sight`), but a name is not
-proof: read the `--dry` list before every real push.
+`capture`, `journal`, `dry-out`, `frames`, `faces`, `cam`, `sight`, `chrome`,
+`profile`), but a name is not proof: push uploads nothing until it is re-run
+with `--yes`, so read the list it prints first.
 
 ## Layout
 
@@ -31,11 +32,12 @@ uploaded with `gsutil cp -n`, so nothing already there is overwritten.
 
 ## Push
 
-    lampOS/tools/test-assets.sh push --dry ~/lamp-rows/<you>/kit-1234 <you>   # read the list
-    lampOS/tools/test-assets.sh push       ~/lamp-rows/<you>/kit-1234 <you>
+    lampOS/tools/test-assets.sh push       ~/lamp-rows/<you>/kit-1234 <you>   # prints the list
+    lampOS/tools/test-assets.sh push --yes ~/lamp-rows/<you>/kit-1234 <you>   # uploads it
 
 It takes wav, mp3, m4a, aiff, flac, ogg, png, jpg, jpeg and webp, needs
-`gsutil` signed in (`gcloud auth login`), and prints the manifest's CDN URL.
+`gsutil` signed in (`gcloud auth login`) for `--yes`, and prints the
+manifest's CDN URL. `--dry` prints the list and exits 0.
 
 ## Fetch
 
@@ -51,13 +53,3 @@ downloads from another directory, and a local manifest file needs it.
 A kit references its media by the manifest URL and each file's sha256, fetches
 them before the lock, and fails on a mismatch. It never regenerates a TTS clip
 that a manifest already has; a new clip is made once and pushed.
-
-## The first upload (8 December 2026)
-
-Pushed by hand before the script, from `~/lamp-rows` on the lead's Mac:
-
-    https://cdn.autonomous.ai/lampos/test-assets/manifest-20261208.sha256
-
-Its files are under `lampos/test-assets/lamp-rows/<path>`, not next to the
-manifest, so fetch it with
-`--base https://cdn.autonomous.ai/lampos/test-assets/lamp-rows`.
