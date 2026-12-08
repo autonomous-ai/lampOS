@@ -36,7 +36,8 @@ push() {
   [[ $owner =~ ^[A-Za-z0-9._-]+$ ]] || { echo "owner: letters, digits, . _ - only" >&2; exit 2; }
   local dest
   dest=$owner/$(date +%Y%m%d)
-  if ((yes)) && ! gsutil -q ls "$BUCKET/" >/dev/null 2>&1; then
+  # Check the parent prefix: ls of an empty prefix fails, as test-assets/ did before its first push.
+  if ((yes)) && ! gsutil -q ls "${BUCKET%/*}/" >/dev/null 2>&1; then
     echo "gsutil cannot reach $BUCKET: sign in first (gcloud auth login)" >&2; exit 1
   fi
 
