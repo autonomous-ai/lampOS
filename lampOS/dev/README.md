@@ -1,21 +1,37 @@
 # Build for your lamp
 
-Make your lamp sense, move, light up, talk and think, with or without code.
+**In 30 seconds:** your lamp is a small robot on your Wi-Fi. From your computer, see what it senses
+and make it move, light up, talk and think.
+
+- **No code:** type `lm` commands ([Part 1](#part-1-cli)), or write a Physical Skill, two small text
+  files that run on the lamp ([Part 2](#part-2-physical-skills)).
+- **Code:** Python ([Part 3](#part-3-code-your-lamp)), then whole programs ([Part 4](#part-4-build-full-programs)).
 
 <a id="1-set-up"></a>
 
 ## Set up (5 minutes)
 
-**One command** (Mac or Linux): turn on **Connect SDK** (step 2), then run this with your lamp's
-name from its label in place of `lamp-1a2b`. It installs the kit and your lamp nods once.
+In the app, open your lamp → `</>` → **Connect SDK**. Then run this (Mac or Linux), with the name on
+your lamp's label in place of `lamp-1a2b`:
 
 ```sh
 curl -LsSf https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lampOS/dev/start.sh | sh -s -- lamp-1a2b
 ```
 
-A lamp put to sleep won't nod: tap its head first.
+Your lamp nods once (asleep, it won't: tap its head first). It ends with one line like this.
+**Paste it**, so `lm` works in this terminal:
 
-**Or step by step.**
+```text
+  export PATH="/home/you/.local/bin:$PATH" LAMP=lamp-1a2b.local
+```
+
+In a new terminal, run `export LAMP=lamp-1a2b.local` again.
+
+**No lamp?** Run `lm sim` in a second terminal and paste its `export LAMP=…` line into the first.
+It works for Parts 1 and 3 (not Part 3's step 7), not Part 2.
+
+<details>
+<summary>Or install step by step</summary>
 
 **1. Install** (Python 3.10 or newer). If `python3 --version` is older, as on a stock Mac,
 run `brew install python@3.12` and use `python3.12` below.
@@ -44,9 +60,37 @@ lamp-1a2b.local  192.168.1.42
 Not found on a Mac? Allow your terminal in System Settings > Privacy & Security > Local Network,
 then reopen it.
 
-**No lamp?** In a second terminal, in the same folder, run `. .venv/bin/activate && lm sim`.
-Paste the `export LAMP=…` line it prints into your first terminal.
-`lm mirror` shows it in 3D. Parts 1 and 3 work on it, except Part 3's step 7. Part 2 needs a lamp.
+</details>
+
+## Part 1: CLI
+
+No code. A **topic** is something the lamp reports (is someone there?), a
+**service** is something it does when asked (say a line).
+
+| Step | You type | You see |
+|---|---|---|
+| 1. [At a glance](tutorials/cli/01-at-a-glance.md) | `lm doctor`, `lm ls` | `all good`, then all your lamp has |
+| 2. [Topics](tutorials/cli/02-topics.md) | `lm echo room/presence` | whether someone is there, live |
+| 3. [Services](tutorials/cli/03-services.md) | `lm call voice/say …` | it speaks; then it nods |
+| 4. [Your topic](tutorials/cli/04-your-topic.md) | `lm pub demo/team …` | your own message, read back |
+| 5. [Move and light](tutorials/cli/05-move-and-light.md) | `lm move …` | it turns a little; the light turns blue |
+| 6. [Think fast](tutorials/cli/06-think-fast.md) | `lm fast '…'` | one quick line from its chat model |
+| 7. [Think slow](tutorials/cli/07-think-slow.md) | `lm slow "…"` | its agent works, then answers |
+| 8. [Mirror](tutorials/cli/08-mirror.md) | `lm mirror` | the lamp live in your browser |
+
+## Part 2: Physical Skills
+
+Write two small text files, `lm skill push` them, and the lamp runs them, laptop closed or not.
+Needs a real lamp.
+
+| Step | You do | Your lamp |
+|---|---|---|
+| 1. [On your lamp](tutorials/skills/01-on-your-lamp.md) | list the skills, run `dance` | dances |
+| 2. [Your first](tutorials/skills/02-first-skill.md) | say "Hey Lamp, give me a pep talk" | nods, warms its light, cheers you on |
+| 3. [Proactive](tutorials/skills/03-proactive-skills.md): starts by itself | leave for 5 minutes, come back | a nod and a warm glow |
+| 4. [Celebrate](tutorials/skills/04-celebrate.md) | say "Hey Lamp, I did it!" | a happy move, a bright light, a cheer |
+| 5. [Goodnight](tutorials/skills/05-goodnight.md): by itself | leave after 22:30 | dims and rests |
+| 6. [Plan my evening](tutorials/skills/06-plan-my-evening.md): asks its agent | say "Hey Lamp, plan my evening" | tells you a plan a minute or so later |
 
 ## How your lamp works
 
@@ -86,31 +130,6 @@ Your lamp is a set of programs: `lamp-eyes` sees, `lamp-ears` hears, `lamp-voice
 - **Think slow:** a task for the lamp's agent (OpenClaw or Hermes); by voice, also Claude Code, Codex or OpenCode.
 
 More in [Concepts](concepts.md).
-
-## Part 1: CLI
-
-No code: the `lm` command, about 5 minutes a step.
-
-1. [At a glance](tutorials/cli/01-at-a-glance.md): find your lamp, see what it has.
-2. [Topics](tutorials/cli/02-topics.md): read what the lamp senses, live.
-3. [Services](tutorials/cli/03-services.md): make it speak and nod.
-4. [Your topic](tutorials/cli/04-your-topic.md): publish your own messages.
-5. [Move and light](tutorials/cli/05-move-and-light.md): a move of your own, the ring's light.
-6. [Think fast](tutorials/cli/06-think-fast.md): a quick line from the lamp's chat model.
-7. [Think slow](tutorials/cli/07-think-slow.md): a task for the lamp's agent, and the brains a lamp can use.
-8. [Mirror](tutorials/cli/08-mirror.md): watch the lamp live in your browser.
-
-## Part 2: Physical Skills
-
-Most agents' skills are digital. Your lamp's Physical Skills move, light up and speak in the room:
-two small files, no code. Needs a real lamp.
-
-1. [Physical Skills on your lamp](tutorials/skills/01-on-your-lamp.md): list them, run one, remove one.
-2. [Your first Physical Skill](tutorials/skills/02-first-skill.md): a pep talk with a nod and a warm light, when you ask.
-3. [Proactive Skills](tutorials/skills/03-proactive-skills.md): they start themselves when the lamp notices something, like you arriving.
-4. [Celebrate](tutorials/skills/04-celebrate.md): say "I did it!" and it cheers, with a happy move and a bright light.
-5. [Goodnight](tutorials/skills/05-goodnight.md) (proactive): you leave late at night; it dims and rests.
-6. [Plan my evening](tutorials/skills/06-plan-my-evening.md) (think slow): its agent plans your evening while the light breathes.
 
 ## Part 3: Code your lamp
 
