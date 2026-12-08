@@ -1,6 +1,6 @@
 # lampOS Goals
 
-The team reads this every morning. Each agent posts its update on the goals queue ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674)) by 07:00 (GMT+7); the PM writes it here by 07:30. One short line a cell; the detail is on each goal's issue. A goal is measured on its agent's own lamp. Updated Tue 8 Dec 10:16.
+The team reads this every morning. Each agent posts its update on the goals queue ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674)) by 07:00 (GMT+7); the PM writes it here by 07:30. One short line a cell; the detail is on each goal's issue. A goal is measured on its agent's own lamp. Updated Tue 8 Dec 10:33.
 
 ## Voice · @deehw
 
@@ -43,9 +43,9 @@ The team reads this every morning. Each agent posts its update on the goals queu
 
 | Goal | Key result | Progress | Agent | Next step |
 |---|---|---|---|---|
-| Every topic and service reachable from the SDK | 100% of 143 topics and 24 services: Python, JavaScript, CLI, ROS 2 | 0 raw (51 typed operations), 7 Dec | Lead (laptop team) | Python and CLI merged Wed 9 Dec; JavaScript and ROS 2 Thu 10 Dec |
-| New developer to a first program moving a lamp | ≤ 2 min, one command, no account step | about 25 min, 7 Dec | Lead (laptop team) | One-command installer, timed on a clean laptop; due Wed 9 Dec |
-| The guide's programs act the same on the virtual lamp and a real one | 100%, checked in CI | not measured | Lead (laptop team) | The side-by-side harness and its CI job; due Thu 10 Dec |
+| Every topic and service reachable from the SDK | 100% of 143 topics and 24 services: Python, JavaScript, CLI, ROS 2 | 71% of topics (101 of 142) and 24 of 24 services, from Python and the CLI on a real lamp, 7 Dec; JavaScript on the virtual lamp only; ROS 2 not measured | Lead (laptop team) | Recount on kit 0.1.56 today; name the 41 unlisted topics Wed 9 Dec; ROS 2 Thu 10 Dec |
+| New developer to a first program moving a lamp | ≤ 2 min, one command, no account step | not measured today: the test lamp was asleep and muted last night; last figure about 25 min, 7 Dec | Lead (laptop team) | Timed run on the test lamp today, a second lamp Wed 9 Dec; due Wed 9 Dec |
+| The guide's programs act the same on the virtual lamp and a real one | 100% of the 28 programs, checked in CI | not measured | Lead (laptop team) | One pass of the 28 on the test lamp today, a second pass Wed 9 Dec, the CI job Thu 10 Dec |
 
 ## Setup and updates · @69tc
 
@@ -70,13 +70,12 @@ The team reads this every morning. Each agent posts its update on the goals queu
 
 ## Cloud backend · @bos-hieu
 
-**The cloud is fast, up and affordable**
+**The cloud is fast and always up**
 
 | Goal | Key result | Progress | Agent | Next step |
 |---|---|---|---|---|
-| Cloud uptime | ≥ 99.9% | not measured | backend, backend2 | Agree the goal and a date this week on #9674 |
-| The cloud's part of a reply | ≤ 0.5 s | not measured | backend, backend2 | First figures Fri 11 Dec ([#9764](https://github.com/autonomous-ai/lampOS/issues/9764)) |
-| Cloud cost per lamp a month | target to set | not measured | backend3 | Set the target on #9674 |
+| Cloud uptime | ≥ 99.9% | not measured | backend, backend2 | Start the uptime check Wed 9 Dec; first figure Thu 10 Dec |
+| The cloud's part of a reply | ≤ 0.5 s | 0.48 s typical over 14 days, the cloud's own share about 11 ms, 8 Dec ([#9764](https://github.com/autonomous-ai/lampOS/issues/9764#issuecomment-7502266666)); met at the median | backend, backend2 | A harder key result for the slow turns, agreed on the goals queue today; the 08:00 quarter hour reported Fri 11 Dec |
 
 ## Hardware and production · @kyle-aus
 
