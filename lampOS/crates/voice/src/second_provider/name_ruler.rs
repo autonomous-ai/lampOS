@@ -280,20 +280,6 @@ impl Ruler {
     /// journal: the hearing's score and whether it is a call. None when
     /// lamp-name gave no step in the line's window.
     pub fn rule(&self, request: u64, began_us: u64) -> Option<(f32, Result<Path, Refused>)> {
-        self.rule_at(request, began_us, lamp_ipc::monotonic_us())
-    }
-
-    /// [`Self::rule`], ruled at `now_us` by this process's clock: with the
-    /// two more steps, the line's whole is its sound up to then. Off, as
-    /// before; journalled only, the rule's own ruling stands and a second
-    /// line says theirs; on, theirs is the ruling, with the whole line's
-    /// score.
-    pub fn rule_at(
-        &self,
-        request: u64,
-        began_us: u64,
-        now_us: u64,
-    ) -> Option<(f32, Result<Path, Refused>)> {
         let line = self.line(request);
         // Sure hearings since the last line that fell in no line: the voice
         // took none for them, and no hearing opens a call without one.
@@ -304,23 +290,30 @@ impl Ruler {
                 ruled(None, Err(Refused::NoLine), score, None, &Read::None, 0)
             );
         }
-        let (score, ruling, read) = self
-            .ruled()
-            .rule(began_us, line.as_ref(), &self.kept.bars)?;
-        let after_ms = now_us.saturating_sub(began_us) / 1_000;
-        let (score, ruling) = match self.kept.more {
-            More::Off => (score, ruling),
+        let first = self.ruled().rule(began_us, line.as_ref(), &self.kept.bars);
+        let after_ms = lamp_ipc::monotonic_us().saturating_sub(began_us) / 1_000;
+        // The two more steps (`LAMP_NAME_WORDS_MORE`): off, the rule's own
+        // ruling as before. Journalled only, it still stands, and a second
+        // line says theirs. On, theirs: on the hearing's best over the
+        // line's own sound, also when no step of the first 2.5 s is kept.
+        let (score, ruling, read) = match self.kept.more {
+            More::Off => first?,
             more => {
-                let whole = self
-                    .ruled()
-                    .whole(began_us, now_us)
-                    .map_or(score, |whole| whole.max(score));
+                let whole = match (self.ruled().whole(request, began_us), first) {
+                    (Some(whole), Some((score, _, _))) => Some(whole.max(score)),
+                    (whole, first) => whole.or(first.map(|(score, _, _)| score)),
+                };
+                let whole = whole?;
+                let read = first.map_or(Read::None, |(_, _, read)| read);
                 let theirs = decide_more(whole, line.as_ref(), read.opening(), &self.kept.bars);
                 if more == More::On {
-                    (whole, theirs)
+                    (whole, theirs, read)
                 } else {
-                    eprintln!("{}", more_shadowed(request, theirs, whole, ruling));
-                    (score, ruling)
+                    eprintln!(
+                        "{}",
+                        more_shadowed(request, theirs, whole, first.map(|(_, ruling, _)| ruling))
+                    );
+                    first?
                 }
             }
         };
@@ -736,51 +729,77 @@ mod tests {
         assert_eq!(ruler.rule(7, 10_000_000), Some((0.62, Ok(Path::Segment))));
     }
 
-    /// #9697: the two more steps. Off and journalled only, the line is ruled
-    /// on its first 2.5 s as before; on, on its whole score, and a greeting
-    /// and another name in its own words is a call from 0.95. OK Lamp is
-    /// still no call, and other words are still no call.
-    #[test]
-    fn the_more_steps_rule_only_when_on() {
-        let ruled = |more: More, words: &str, late: f32, now_us: u64| {
-            let ruler = Ruler::unread_more(Bars::DEFAULT, more);
-            ruler.step(10_100_000, 0.2);
-            ruler.step(13_500_000, late);
-            ruler.words(7, words);
-            ruler.rule_at(7, 10_000_000, now_us)
-        };
+    /// #9697: the two more steps, on the production caller. Off and
+    /// journalled only, a line is ruled on its first 2.5 s as before; on,
+    /// on its best over its own sound, to the last sample the voice sent for
+    /// it, and a greeting and another name in its own words is a call from
+    /// 0.95. A step after the line's own sound, while it waits to be ruled,
+    /// is not its; neither is any once its turn is retired or another
+    /// request's sound came. No step at all is still no hearing.
+    #[tokio::test(start_paused = true)]
+    async fn the_more_steps_rule_on_the_lines_own_sound_only_when_on() {
+        let taken = Arc::new(Mutex::new(Vec::new()));
         let another = "Hey Sam, what time is it?";
-        for more in [More::Off, More::Shadow] {
-            assert_eq!(
-                ruled(more, another, 0.97, 15_000_000),
-                Some((0.2, Err(Refused::NoPath))),
-                "{more:?}"
-            );
-        }
+        // (steps, the line's sound end, words) -> the ruling off, shadow, on.
+        let ruled = |more: More, steps: &[(u64, f32)], end_us: u64, words: &str| {
+            let ruler = Ruler::unread_more(Bars::DEFAULT, more);
+            ruler.sound_heard_by(fake(None, 0, &taken), 7, &[3; 1_600], end_us);
+            for (at, score) in steps {
+                ruler.step(*at, *score);
+            }
+            ruler.words(7, words);
+            ruler.rule(7, 10_000_000)
+        };
+        let all = |steps: &[(u64, f32)], end_us: u64, words: &str| {
+            [More::Off, More::Shadow, More::On].map(|more| ruled(more, steps, end_us, words))
+        };
+        let no = |score| Some((score, Err(Refused::NoPath)));
+        let call = |score| Some((score, Ok(Path::LineAnother)));
+        // A late peak inside the line's own sound (it ends at 14 s).
+        let late = [(10_100_000, 0.2), (13_500_000, 0.97)];
         assert_eq!(
-            ruled(More::On, another, 0.97, 15_000_000),
-            Some((0.97, Ok(Path::LineAnother)))
+            all(&late, 14_000_000, another),
+            [no(0.2), no(0.2), call(0.97)]
         );
+        // The line's sound ended at 11 s: the 0.97 at 13.5 s is a later
+        // sound's, heard while the line waited for its words.
+        assert_eq!(all(&late, 11_000_000, another), [no(0.2), no(0.2), no(0.2)]);
+        // Under the bar, or other words: no call.
+        let low = [(10_100_000, 0.2), (13_500_000, 0.94)];
+        assert_eq!(all(&low, 14_000_000, another)[2], no(0.94));
+        assert_eq!(all(&late, 14_000_000, "What time is it?")[2], no(0.97));
         assert_eq!(
-            ruled(More::On, another, 0.94, 15_000_000),
-            Some((0.94, Err(Refused::NoPath)))
-        );
-        assert_eq!(
-            ruled(More::On, "What time is it?", 0.97, 15_000_000),
-            Some((0.97, Err(Refused::NoPath)))
-        );
-        assert_eq!(
-            ruled(More::On, "What time is it?", 0.9995, 15_000_000),
-            Some((0.9995, Ok(Path::Sure)))
-        );
-        assert_eq!(
-            ruled(More::On, "OK Lamp, lights on.", 0.9995, 15_000_000),
+            all(&[(13_500_000, 0.9995)], 14_000_000, "OK Lamp, lights on.")[2],
             Some((0.9995, Err(Refused::OkLamp)))
         );
-        // Ruled before the late step: the line so far only.
+        // No step in the first 2.5 s: off and shadow have no hearing to rule
+        // on, as before; on rules on the line's own later step.
+        let after = [(13_500_000, 0.97)];
+        assert_eq!(all(&after, 14_000_000, another), [None, None, call(0.97)]);
+        // No step at all in the line's sound: no hearing either way.
         assert_eq!(
-            ruled(More::On, another, 0.97, 12_000_000),
-            Some((0.2, Err(Refused::NoPath)))
+            all(&[(16_000_000, 0.97)], 14_000_000, another),
+            [None, None, None]
         );
+        // A long line: its first step has left the 20 s kept by the time a
+        // later one of its own is in.
+        let long = [(10_100_000, 0.2), (33_000_000, 0.97), (34_500_000, 0.1)];
+        assert_eq!(all(&long, 34_600_000, another), [None, None, call(0.97)]);
+        // A retired turn, and another request's sound after the line's: its
+        // window only.
+        let ruler = Ruler::unread_more(Bars::DEFAULT, More::On);
+        ruler.sound_heard_by(fake(None, 0, &taken), 7, &[3; 1_600], 14_000_000);
+        ruler.step(10_100_000, 0.2);
+        ruler.step(13_500_000, 0.97);
+        ruler.words(7, another);
+        ruler.retire(7);
+        assert_eq!(ruler.rule(7, 10_000_000), no(0.2));
+        let ruler = Ruler::unread_more(Bars::DEFAULT, More::On);
+        ruler.sound_heard_by(fake(None, 0, &taken), 7, &[3; 1_600], 14_000_000);
+        ruler.sound_heard_by(fake(None, 0, &taken), 8, &[3; 1_600], 15_000_000);
+        ruler.step(10_100_000, 0.2);
+        ruler.step(13_500_000, 0.97);
+        ruler.words(7, another);
+        assert_eq!(ruler.rule(7, 10_000_000), no(0.2));
     }
 }
