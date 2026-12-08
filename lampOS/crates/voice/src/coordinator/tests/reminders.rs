@@ -176,7 +176,7 @@ fn a_tool_s_look_stands_in_a_turn_that_called_a_linked_service() {
     let mut trace = SessionState::default();
     let mut wanted = None;
     let mut service_turn = None;
-    record_tool_look(true, 5, Some(5), None, None, &mut wanted, &mut trace).unwrap();
+    record_tool_look(true, 5, Some(5), None, &mut wanted, &mut trace).unwrap();
     let asked = wanted;
     assert_eq!(asked.map(|(turn, _)| turn), Some(5));
     service_called(

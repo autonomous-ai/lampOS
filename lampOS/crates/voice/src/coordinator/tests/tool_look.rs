@@ -68,16 +68,7 @@ fn a_tool_s_look_asks_the_eyes_once_with_no_phrase_and_its_still_goes_with_the_l
     let turn = 4;
     // The skill's answer reached the model: the look is the turn's, and the
     // eyes are asked, with nothing said yet.
-    record_tool_look(
-        look.full(),
-        turn,
-        Some(turn),
-        None,
-        None,
-        &mut wanted,
-        &mut trace,
-    )
-    .unwrap();
+    record_tool_look(look.full(), turn, Some(turn), None, &mut wanted, &mut trace).unwrap();
     let (of, asked_us) = wanted.unwrap();
     assert_eq!(of, turn);
     ask_for_still(&mut look, Some(&mut eyes.link), turn, 1, &mut trace).unwrap();
@@ -94,16 +85,7 @@ fn a_tool_s_look_asks_the_eyes_once_with_no_phrase_and_its_still_goes_with_the_l
         &mut trace,
     )
     .unwrap();
-    record_tool_look(
-        look.full(),
-        turn,
-        Some(turn),
-        None,
-        None,
-        &mut wanted,
-        &mut trace,
-    )
-    .unwrap();
+    record_tool_look(look.full(), turn, Some(turn), None, &mut wanted, &mut trace).unwrap();
     assert_eq!(wanted, Some((turn, asked_us)));
     ask_for_still(&mut look, Some(&mut eyes.link), turn, 2, &mut trace).unwrap();
     let asks = eyes.asks();
@@ -121,7 +103,7 @@ fn a_tool_s_look_with_no_still_tells_the_model_it_could_not_see() {
     let mut look = crate::sight::Look::new(Some(eyes.still.clone()));
     let mut wanted = None;
     let mut trace = SessionState::default();
-    record_tool_look(look.full(), 6, Some(6), None, None, &mut wanted, &mut trace).unwrap();
+    record_tool_look(look.full(), 6, Some(6), None, &mut wanted, &mut trace).unwrap();
     ask_for_still(&mut look, Some(&mut eyes.link), 6, 1, &mut trace).unwrap();
     assert_eq!(eyes.asks().len(), 1);
     assert!(!look.due(crate::sight::STILL_WAIT - Duration::from_millis(1)));
@@ -137,34 +119,33 @@ fn a_tool_s_look_is_taken_only_with_a_full_look_and_only_for_the_turn_in_hand() 
     let mut trace = SessionState::default();
     let mut wanted = None;
     // `LAMP_LOOK_FULL` off: the model's phrase is the look, as before.
-    record_tool_look(false, 3, Some(3), None, None, &mut wanted, &mut trace).unwrap();
+    record_tool_look(false, 3, Some(3), None, &mut wanted, &mut trace).unwrap();
     assert_eq!(trace.len(), 0);
     // A turn already over, or a reminder's: dropped, and each says so
     // (the first builder's 23:16 P3 on #1146).
-    record_tool_look(true, 3, Some(4), None, None, &mut wanted, &mut trace).unwrap();
-    record_tool_look(true, 3, None, None, None, &mut wanted, &mut trace).unwrap();
-    record_tool_look(true, 3, Some(3), Some(3), None, &mut wanted, &mut trace).unwrap();
+    record_tool_look(true, 3, Some(4), None, &mut wanted, &mut trace).unwrap();
+    record_tool_look(true, 3, None, None, &mut wanted, &mut trace).unwrap();
+    record_tool_look(true, 3, Some(3), Some(3), &mut wanted, &mut trace).unwrap();
     assert!(wanted.is_none());
     assert_eq!(trace.len(), 3);
-    record_tool_look(true, 3, Some(3), Some(2), None, &mut wanted, &mut trace).unwrap();
+    record_tool_look(true, 3, Some(3), Some(2), &mut wanted, &mut trace).unwrap();
     assert_eq!(wanted.map(|(turn, _)| turn), Some(3));
     assert_eq!(trace.len(), 4);
 }
 
-/// #9612's review (P1): a turn whose model called a linked service (a
-/// calendar or mail read, `ServiceCalled`) takes no still by a look call
-/// either, as none by its words (`record_look_intent`): round 1 read the
-/// calendar, round 2 said "Let me look." and the worker asked the look. It
-/// is dropped and says why; another turn's service read changes nothing.
+/// #9612's re-review (P1): a look call in a turn whose model called a
+/// linked service first stands. "What's on my calendar, and what's this I'm
+/// holding?" calls `service_read`, then `take_a_look`; the second route
+/// reports the service call before the round's look call, and the look is
+/// still the turn's. Dropping it left "Let me look." with nothing after.
 #[test]
-fn a_tool_s_look_is_never_taken_in_a_turn_that_called_a_linked_service() {
+fn a_tool_s_look_after_the_turn_called_a_linked_service_stands() {
     let mut trace = SessionState::default();
     let mut wanted = None;
-    assert!(!record_tool_look(true, 7, Some(7), None, Some(7), &mut wanted, &mut trace).unwrap());
-    assert!(wanted.is_none());
-    assert_eq!(trace.len(), 1);
-    assert_eq!(trace[0]["kind"], "look_dropped");
-    assert_eq!(trace[0]["why"], "its turn called a linked service");
-    assert!(record_tool_look(true, 8, Some(8), None, Some(7), &mut wanted, &mut trace).unwrap());
-    assert_eq!(wanted.map(|(turn, _)| turn), Some(8));
+    let mut service_turn = None;
+    service_called(&mut service_turn, &mut wanted, None, 7, &mut trace).unwrap();
+    assert_eq!(service_turn, Some(7));
+    assert!(record_tool_look(true, 7, Some(7), None, &mut wanted, &mut trace).unwrap());
+    assert_eq!(wanted.map(|(turn, _)| turn), Some(7));
+    assert_eq!(trace.last().unwrap()["kind"], "look_asked");
 }

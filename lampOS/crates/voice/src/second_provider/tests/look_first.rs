@@ -272,6 +272,41 @@ fn after_a_call_the_rounds_after_it_are_never_held_nor_end_in_a_look() {
     }
 }
 
+/// #9612's re-review, P1: "What's on my calendar, and what's this I'm
+/// holding?" The model reads the calendar (`service_read`) and then calls
+/// the look itself in the next round. That look is asked, the switch on or
+/// off: only the look the route asks for "Let me look." with no call is
+/// never asked after a call.
+#[test]
+fn a_look_called_after_a_service_read_is_asked_on_and_off() {
+    let rounds = || {
+        vec![
+            vec![
+                Ok(ChatEvent::ToolCalls(vec![call(
+                    "c1",
+                    crate::services::READ,
+                    json!({}),
+                )])),
+                Ok(ChatEvent::Done),
+            ],
+            vec![
+                text(OPENING),
+                Ok(ChatEvent::ToolCalls(vec![call("c2", LOOK_CALL, json!({}))])),
+                Ok(ChatEvent::Done),
+            ],
+        ]
+    };
+    for on in [false, true] {
+        let went = spoken_turn(on, true, rounds());
+        assert_eq!(
+            went.looked,
+            Some(None),
+            "on={on}: the look asked, not dropped"
+        );
+        assert_eq!(went.said, [OPENING], "on={on}");
+    }
+}
+
 /// #9612's review, P2: the hold is per round. A round asked again (a
 /// skill-choice retry, the retry after a named not_for_me) starts watching
 /// afresh, so its whole answer is never held for the last round's "Let me

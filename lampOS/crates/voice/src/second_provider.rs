@@ -17469,9 +17469,6 @@ async fn look_told_text(
     crate::look_told::turn_text(&ask.args, hits.as_deref(), &note)
 }
 
-/// `LAMP_LOOK_BEFORE_WORDS`'s journal line for a round whose answer said it
-/// would look: how many characters of the model's words after them were not
-/// said, and how the round ends. Counts only, never the words.
 /// `LAMP_LOOK_BEFORE_WORDS`'s hold for a round about to be asked (#9612's
 /// review): a fresh one, watching again from the round's first word, while
 /// the turn has the hold (`offered`) and no round before it called anything;
@@ -17484,6 +17481,9 @@ fn look_first_for_round(
     (offered && !called_earlier).then(crate::look_first::LookFirst::default)
 }
 
+/// `LAMP_LOOK_BEFORE_WORDS`'s journal line for a round whose answer said it
+/// would look: how many characters of the model's words after them were not
+/// said, and how the round ends. Counts only, never the words.
 fn look_first_line(request: u64, round: usize, held: usize, ends: &str) {
     eprintln!(
         "lamp-voice second: request {request} chat round {round}: its words said it would look; {held} characters after them not said before the picture; {ends} ({})",

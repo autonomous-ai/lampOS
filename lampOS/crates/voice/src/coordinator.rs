@@ -10179,7 +10179,6 @@ fn conversation_with_gate_inner(
                             request,
                             reply.as_ref().map(|current| current.owner.turn()),
                             last_reminder_turn,
-                            service_turn,
                             &mut look_wanted,
                             trace,
                         )? {
@@ -18062,16 +18061,17 @@ fn service_called(
 /// taken for that turn as if the lamp had said it would look, whatever the
 /// model says. Only with a full look on (`LAMP_LOOK_FULL`), only for the
 /// turn in hand, never for a reminder's, and once a turn: the model's own
-/// "Let me take a look." after it asks nothing more. Nor a turn whose model
-/// called a linked service (`service_turn`, as [`record_look_intent`] holds
-/// it): its look after a calendar or mail read is never the room's
-/// (#9612's review, `LAMP_LOOK_BEFORE_WORDS`'s asked look included).
+/// "Let me take a look." after it asks nothing more. A look call in a turn
+/// whose model also called a linked service stands, as [`service_called`]
+/// keeps a held one: "what's on my calendar, and what's this I'm holding?"
+/// reads the calendar and then looks. `LAMP_LOOK_BEFORE_WORDS`'s own look,
+/// asked when the model made no call, is never asked after any call in the
+/// turn: the second route stops it there (#9612's review).
 fn record_tool_look(
     full: bool,
     request: u64,
     current: Option<u64>,
     last_reminder_turn: Option<u64>,
-    service_turn: Option<u64>,
     look_wanted: &mut Option<(u64, u64)>,
     trace: &mut SessionState,
 ) -> Result<bool> {
@@ -18082,8 +18082,6 @@ fn record_tool_look(
         Some("its turn is not the one in hand")
     } else if last_reminder_turn.is_some_and(|reminder| request <= reminder) {
         Some("a reminder's turn")
-    } else if service_turn == Some(request) {
-        Some("its turn called a linked service")
     } else {
         None
     };

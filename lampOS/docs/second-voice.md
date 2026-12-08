@@ -8269,9 +8269,9 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   the retry after a named not_for_me) is never held for an earlier round's
   words; once any round has called something (a linked service's read, a
   recall), the rounds after answer from what was found, are never held and
-  never end in a look, and the coordinator drops a look asked in a turn
-  that read a linked service ("its turn called a linked service"), as it
-  drops one by its words. A round that calls other functions after the
+  never end in a look the route asks itself. A look the model calls after
+  a service read ("what's on my calendar, and what's this I'm holding?")
+  stands, the switch on or off. A round that calls other functions after the
   words (a look-up after "Let me look.") lets the hold go; what it held
   stays unsaid.
   An opening that is not the lamp's words for a look ("Sure, let me
