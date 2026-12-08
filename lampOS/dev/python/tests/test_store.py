@@ -461,3 +461,24 @@ def test_plain_http_elsewhere_is_refused_before_any_call(env, url, monkeypatch, 
     monkeypatch.setenv("LAMP_STORE_TOKEN", TOKEN)
     assert main(["app", "submit", str(make_app(tmp_path))]) == 1
     assert fake.requests == []
+
+
+def no_more_input(prompt):
+    raise EOFError
+
+
+def test_login_with_no_one_to_type_the_code_says_how_to_finish(fake, tmp_path, capsys, monkeypatch):
+    # A new developer's run (8 Dec): `lm login --email ...` with no stdin ended in a traceback.
+    monkeypatch.setattr("builtins.input", no_more_input)
+    assert main(["login", "--email", "dev@example.com", *fake.args()]) == 2
+    err = capsys.readouterr().err
+    assert "Traceback" not in err
+    assert "lm login --email dev@example.com --code" in err
+    assert not (tmp_path / "home" / "store.json").exists()
+
+
+def test_login_with_no_one_to_type_the_email_asks_nothing_of_the_store(fake, capsys, monkeypatch):
+    monkeypatch.setattr("builtins.input", no_more_input)
+    assert main(["login", *fake.args()]) == 2
+    assert "--email" in capsys.readouterr().err
+    assert not fake.requests

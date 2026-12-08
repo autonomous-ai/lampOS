@@ -236,6 +236,7 @@ with the permissions the owner gives, pushes apps and skills, and has its own fa
 - [The Python library](lampOS/dev/python/README.md): every call.
 - [The `lm` command](lampOS/dev/cli.md): every command.
 - [ROS 2](lampOS/dev/ros2/README.md): the same topics and services in ROS.
+- [Which version has what](lampOS/dev/CHANGELOG.md): the kit's changelog.
 - [For coding agents](lampOS/dev/AGENTS.md): one page for an AI coding agent.
 - [Topics and services](lampOS/dev/reference/): every one, with its fields and an example.
 - [Any language](lampOS/dev/reference/wire.md): the bridge's wire, with a whole program in Node.

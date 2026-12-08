@@ -6,6 +6,7 @@ Six programs, one idea each.
 
 [Set up](../README.md#1-set-up) and set `LAMP`. Run one program at a time from this folder, on an
 awake, standing lamp with clear space around it.
+Sending a program's output to a file or a pipe? Run it with `python -u`, or its lines wait until it ends.
 
 | Program | Run | What to expect |
 |---|---|---|
