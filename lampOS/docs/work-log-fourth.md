@@ -1,3 +1,11 @@
+## 2026-12-09 — V4 source/kit READ-OK; optional card remains set aside
+
+[R3 c7533678091](https://github.com/autonomous-ai/lampOS/pull/9917#issuecomment-7533678091) clears exact428337eb79 / archivecf26f0fb source+kit, extending v3 source read while retaining deployment/load HOLD. Fresh17 Rust cases pass;68payload/12Git source pins match; unchanged80-kit-test evidence is carried by byte identity, not rerun. EN/VI deadline/card changes read. Author reverified fullarchive hash; helper/Lead received exactreplacementpath/hash/read.
+
+Helper updated set-aside optionalCARD to b7e4d42d370caaae5ab3f0c3df865675e0054a1c763f579cef35f39f64838c2c, requestedR3freshcardread. Author verified removing onlytheoptionalinsert exactly reconstructs active0b5f57dd original; pins/11and16cuts/17cutoff/neverc present. Activecardunchanged, CAPTURE0. Exacthead LinuxClippy48179091353 completedSUCCESS; ARMwatch38310 and75minute16541 remainrunning, secondprivacyreadpending. No readiness/use claim.
+
+Pre06:00#9905 read-onlygatecheck: head204072003d/baseb372167942 stilldraft/clean withrequiredhostedchecksSUCCESS; #9901stillOPEN b71f8f0d9b. TestsHOLDc7523782096 hasno newerpostedverdict since02:30. SentonecutoffrequesttoTests for exactreplacementverdict; no waivedgate/rebase/merge. Snapshot .harness/bus-name-pre0600-gates-20261209.json.
+
 ## 2026-12-09 — Actual privacy load failure; bounded receipt-write replacement
 
 [V3 load HOLD c7533485524](https://github.com/autonomous-ai/lampOS/pull/9917#issuecomment-7533485524): exact3b411304ca/frozen61f3b62b failed75minute gate after777.86s, native70716 exit101.126 send failures,77242 retained rows,14 gaps,21473 expired; final incomplete/integrity, other clock/restart/write/cap counters0. Actualdata5a032a3b verified; retained /tmp/prc92862_0/capture and .harness/privacy-gap-audit-20261209/{implementation-release-75min-no-future.log,load-failure-analysis.json}. Receive pauses1.316s/backlog4.951s observed; root cause not established. This is a real failed load, distinct from earlier deliberate cancellations. Helper/Lead notified CAPTURE0.
