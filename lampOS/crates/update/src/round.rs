@@ -1581,6 +1581,13 @@ impl Run<'_, '_> {
     /// from a build of [`manifest::ADDS_UPDATER`]: a lamp of its own units
     /// (lamp-4ace's) is never given the product's. One that runs as a user
     /// or a group the lamp lacks is not added, and that is said.
+    ///
+    /// The build's signed list decides what the product is, not only this
+    /// program's own: a service the build carries under `product` that this
+    /// program does not list (it is older than the build) is added in the
+    /// same round, as `install` would put it, so that it does not wait for
+    /// the round of the next build. Only an ordinary service, not a unit
+    /// `install` leaves out, and only if its text can be enabled by a round.
     fn adding_units(
         &mut self,
         manifest: &Manifest,
@@ -1599,12 +1606,19 @@ impl Run<'_, '_> {
             let name = unit.on_lamp();
             if unit.lamp != manifest::PRODUCT_LAMP
                 || name == OWN_UNIT
-                || !crate::install::PRODUCT
-                    .iter()
-                    .any(|(product, _)| *product == name)
+                || crate::install::LEFT_OUT.contains(&name.as_str())
                 || installed.iter().any(|part| part.unit == name)
                 || companions.contains_key(&name)
             {
+                continue;
+            }
+            let listed = crate::install::PRODUCT
+                .iter()
+                .any(|(product, _)| *product == name);
+            if !listed && !crate::install::enabled_when_added(&name) {
+                self.say(&format!(
+                    "{name} is not added: this lamp-update does not know how install enables it; a later round adds it"
+                ));
                 continue;
             }
             // Not there at all: a link (a masked unit) or anything else
@@ -1614,6 +1628,25 @@ impl Run<'_, '_> {
                 _ => continue,
             }
             let text = self.fetch_unit(manifest, unit)?;
+            // A unit this program does not list is read here, since no
+            // other check of this program has seen it: it must start a part
+            // through its `current` link, and ask only for the links a round
+            // writes. A fault is said and the unit left, never the build.
+            if !listed {
+                let fault = if unit::linked(&text).is_none() {
+                    Some(format!(
+                        "{name} is not added: it does not start a part through its current link"
+                    ))
+                } else {
+                    added::wants(&name, &text)
+                        .err()
+                        .map(|why| format!("{why}, so it is not added"))
+                };
+                if let Some(fault) = fault {
+                    self.say(&fault);
+                    continue;
+                }
+            }
             let missing = added::missing(&self.config.root, &text);
             if !missing.is_empty() {
                 self.say(&format!(
@@ -4745,7 +4778,15 @@ fn add_units(
     models: &[Model],
     changes: &mut Vec<Change>,
 ) -> Result<(), String> {
-    let enabled = crate::install::enabled();
+    let mut enabled = crate::install::enabled();
+    // A unit of the build that this program does not list is enabled as
+    // `install` enables a service of its kind ([`adding_units`]).
+    enabled.extend(
+        adding
+            .keys()
+            .filter(|name| crate::install::enabled_when_added(name))
+            .cloned(),
+    );
     // Only the links not there yet are the switch's to make and to take
     // away: one already there (an old enable) is left as it is, both ways.
     let wants = |name: &str, text: &str| -> Result<Vec<String>, String> {
