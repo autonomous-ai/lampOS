@@ -77,8 +77,9 @@ Environment=LAMP_SESSION_PERSON=on
 # LAMP_FACE_TAKEOVER_SCORE: its why and rules are its row in docs/switches.md (#7933).
 Environment=LAMP_FACE_TAKEOVER_SCORE=on
 # LAMP_FACE_MISMATCH_LETS_GO and LAMP_FACE_STRICT_MATCH (#9325, #9440, #9664): another face in a known person's
-# place is let go within seconds, and a name needs a closer match. On by the owner's yes, 8 Dec, after #9664's live row
-# on lamp-6baf (7 Dec: a fake in the owner's place let go in 2 s and never named, the owner let go once in 20 min).
+# place is let go within seconds, and a name needs a closer match. On since 8 Dec (#9747, the product owner's ask), by
+# its ROW and the first builder's default-on read; #9664's live row on lamp-6baf (7 Dec): a fake in the sitter's place
+# let go in 2 s and never named, the sitter let go once in 20 min.
 # Their why and rules are their rows in docs/switches.md.
 Environment=LAMP_FACE_MISMATCH_LETS_GO=on
 Environment=LAMP_FACE_STRICT_MATCH=on
