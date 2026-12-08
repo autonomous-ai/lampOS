@@ -24,8 +24,8 @@ def main(address: str | None = None) -> None:
                     try:
                         lamp.gesture("stretching")  # one of the body's own, waited for until it has played
                     except lamp.ServiceError as dropped:  # a hand on it, asleep, busy: the words still come
-                        print(dropped)
-                    print(lamp.say("Two hours already. Time to stand up and stretch?"))  # word for word: its outcome
+                        print(dropped, flush=True)
+                    print(lamp.say("Two hours already. Time to stand up and stretch?"), flush=True)  # word for word: its outcome
                     since = now  # the next nudge in two more hours
             elif presence["nobody_s"] >= BREAK_S:
                 since = None

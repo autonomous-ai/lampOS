@@ -234,6 +234,7 @@ with the permissions the owner gives, pushes apps and skills, and has its own fa
 - [The Python library](python/README.md): every call.
 - [The `lm` command](cli.md): every command.
 - [ROS 2](ros2/README.md): the same topics and services in ROS.
+- [Which version has what](CHANGELOG.md): the kit's changelog.
 - [For coding agents](AGENTS.md): one page for an AI coding agent.
 - [Topics and services](reference/): every one, with its fields and an example.
 - [Any language](reference/wire.md): the bridge's wire, with a whole program in Node.

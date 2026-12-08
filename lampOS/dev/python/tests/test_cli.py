@@ -1192,3 +1192,41 @@ def test_deep_json_is_a_usage_error_with_a_fix(capsys, monkeypatch, command):
     assert (code, out) == (2, '')
     assert 'use fewer nested arrays or objects' in err
     assert 'Traceback' not in err
+
+
+def test_echo_count_ends_after_that_many(capsys, bridge, at):
+    stop = threading.Event()
+
+    def said():
+        n = 0
+        bridge.wait_for(lambda: "my/n" in bridge.subscribed())
+        while not stop.wait(0.05):
+            n += 1
+            bridge.emit("my/n", {"n": n})
+
+    bridge.add_topic("my/n", kind="event")
+    threading.Thread(target=said, daemon=True).start()
+    try:
+        code, out, err = lm(capsys, "echo", "my/n", "--count", "3", "--timeout", "10", "--lamp", at)
+    finally:
+        stop.set()
+    assert (code, err) == (0, ""), err
+    assert out == "n: 1\n---\nn: 2\n---\nn: 3\n---\n"
+
+
+def test_echo_count_is_a_whole_number_above_nought_and_not_beside_once(capsys, at):
+    for given in (["--count", "0"], ["--count", "-1"], ["--count", "two"], ["--count", "2", "--once"]):
+        with pytest.raises(SystemExit) as ended:
+            cli.main(["echo", "room/presence", *given, "--lamp", at])
+        assert ended.value.code == 2
+        assert "--count" in capsys.readouterr().err
+
+
+def test_echo_count_stopped_by_ctrl_c_before_its_messages_did_not_finish(capsys, at, monkeypatch):
+    def interrupted(self):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(lamp.Listener, "__next__", interrupted)
+    code, out, err = lm(capsys, "echo", "room/presence", "--count", "2", "--lamp", at)
+    assert (code, out) == (130, "")
+    assert "interrupted before" in err

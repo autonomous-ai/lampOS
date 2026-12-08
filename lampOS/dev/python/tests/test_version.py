@@ -87,6 +87,15 @@ def test_the_install_line_is_a_releases_wheel_on_github():
     )
 
 
+def test_the_changelog_names_this_version_and_what_the_start_page_installs():
+    dev = Path(__file__).resolve().parents[2]
+    log = (dev / "CHANGELOG.md").read_text()
+    assert f"\n## {lamp.__version__} " in log, "say what this version has in lampOS/dev/CHANGELOG.md"
+    pinned = re.search(r"lampos-kit-(0\.1\.\d+)/", (dev / "README.md").read_text()).group(1)
+    heading = next(line for line in log.splitlines() if line.startswith("## ") and pinned in line)
+    assert "not released" not in heading, f"the start page installs {pinned}: it is released, say so"
+
+
 def test_every_install_line_and_the_start_script_name_one_kit():
     # A release moves all of them at once, or the start script installs another kit than the pages name.
     dev = HERE.parent
