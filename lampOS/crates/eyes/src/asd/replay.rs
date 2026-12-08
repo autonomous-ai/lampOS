@@ -124,6 +124,8 @@ fn read_mfcc(path: &Path) -> Result<(u64, Vec<[f32; MFCC]>), String> {
 #[derive(Debug, Default)]
 pub struct Summary {
     pub frames: u64,
+    /// Frames left out as never arrived (`--arrive-fps`).
+    pub dropped: u64,
     pub seconds: u64,
     pub yes: u64,
     pub counts: Counts,
@@ -140,6 +142,7 @@ pub fn replay<E: Encoders>(
     encoders: E,
     smoothing: Smoothing,
     region: bool,
+    arrive_fps: u64,
 ) -> Result<Summary, String> {
     let (mfcc_start, mfcc) = read_mfcc(&dir.join("mfcc.f32"))?;
     let faces = BufReader::new(
@@ -222,12 +225,36 @@ pub fn replay<E: Encoders>(
             })
             .collect();
         summary.frames += 1;
+        // Frames the camera makes but the eyes never get: of 25 a second,
+        // `arrive_fps` arrive, evenly spread.
+        let index = summary.frames - 1;
+        if arrive_fps < 25 && (index * arrive_fps) / 25 == ((index + 1) * arrive_fps) / 25 {
+            summary.dropped += 1;
+            continue;
+        }
         if near.is_empty() {
             continue;
         }
         let began = std::time::Instant::now();
+        // As the lamp: the boxes as shares of the frame, scaled by the size
+        // it decodes at.
+        let (fw, fh) = super::jpeg_size(&jpeg).ok_or_else(|| "a frame with no size".to_owned())?;
+        let shares: Vec<(u32, FaceBox)> = near
+            .iter()
+            .map(|(id, b)| {
+                (
+                    *id,
+                    FaceBox {
+                        x1: b.x1 / fw as f32,
+                        y1: b.y1 / fh as f32,
+                        x2: b.x2 / fw as f32,
+                        y2: b.y2 / fh as f32,
+                    },
+                )
+            })
+            .collect();
         let decoded = if region {
-            decode_for_faces(&jpeg, &near).ok_or_else(|| "a frame not decoded".to_owned())?
+            decode_for_faces(&jpeg, &shares).ok_or_else(|| "a frame not decoded".to_owned())?
         } else {
             let (width, height, bytes) = decode_grey(&jpeg)?;
             Decoded {
@@ -245,6 +272,7 @@ pub fn replay<E: Encoders>(
         };
         summary.decode_crop_us += began.elapsed().as_micros() as u64;
         let began = std::time::Instant::now();
+        let near = super::to_pixels(&shares, decoded.frame.0, decoded.frame.1);
         for (id, verdict, scores) in reader.frame(
             at_us,
             &picture,
@@ -279,6 +307,8 @@ pub fn main(args: &[String]) -> Result<(), String> {
     let mut smoothing = Smoothing::default();
     // As the lamp: libjpeg-turbo's grey of the faces' region.
     let mut region = true;
+    // All 25 a second arrive unless told otherwise.
+    let mut arrive_fps = 25u64;
     let number = |flag: &str, value: &str| {
         value
             .parse::<u64>()
@@ -302,6 +332,7 @@ pub fn main(args: &[String]) -> Result<(), String> {
             }
             "--hop-ms" => smoothing.hop_us = number(flag, value)? * 1000,
             "--every" => smoothing.every = number(flag, value)?.max(1) as usize,
+            "--arrive-fps" => arrive_fps = number(flag, value)?.clamp(1, 25),
             "--region" => {
                 region = match value.as_str() {
                     "on" => true,
@@ -327,6 +358,7 @@ pub fn main(args: &[String]) -> Result<(), String> {
         encoders,
         smoothing,
         region,
+        arrive_fps,
     )?;
     let per = |us: u64, n: u64| {
         if n > 0 {
@@ -336,8 +368,9 @@ pub fn main(args: &[String]) -> Result<(), String> {
         }
     };
     println!(
-        "{} frames, {} seconds read ({} yes); decode and crop {:.2} ms a frame, the encoders and head {:.1} ms a second read; fell back: no sound {}, too few frames {}, failed {}",
+        "{} frames ({} never arrived), {} seconds read ({} yes); decode and crop {:.2} ms a frame, the encoders and head {:.1} ms a second read; fell back: no sound {}, too few frames {}, failed {}",
         summary.frames,
+        summary.dropped,
         summary.seconds,
         summary.yes,
         per(summary.decode_crop_us, summary.frames),

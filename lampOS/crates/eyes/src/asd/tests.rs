@@ -276,7 +276,9 @@ fn the_ring_keeps_two_seconds_in_memory_and_gives_a_second_of_25() {
     }
     // 3 s pushed: only the last 2 s kept.
     assert!(ring.len() <= 51, "{}", ring.len());
-    let second = ring.second(74 * FRAME_US).unwrap();
+    // The second before frame 75's time: frames 50 to 74, slot k the frame
+    // captured at its start (Columbia_test's frame at T, sound [T, T + 40)).
+    let second = ring.second(75 * FRAME_US).unwrap();
     assert_eq!(second.len(), FRAMES * SIDE * SIDE);
     assert_eq!(second[0], 50, "the second's first slot is its first frame");
     assert_eq!(second[24 * SIDE * SIDE], 74);
@@ -287,17 +289,27 @@ fn the_ring_keeps_two_seconds_in_memory_and_gives_a_second_of_25() {
 #[test]
 fn a_second_with_too_many_frames_missing_is_not_read() {
     let mut ring = Ring::default();
-    // Every second frame for a second: 12 or 13 slots empty.
-    for frame in (0..25u64).step_by(2) {
+    // Every third frame for a second: 16 slots empty, more than allowed.
+    for frame in (0..25u64).step_by(3) {
         ring.push(1_000_000 + frame * FRAME_US, a_crop(1));
     }
     assert!(ring.second(1_000_000 + 25 * FRAME_US).is_none());
-    // Three missing of 25: read, the gaps filled from the nearest.
+    // About 21 of 25, as a lamp's camera gives them: read, each empty slot
+    // the mean of the crops on either side of it.
     let mut ring = Ring::default();
-    for frame in (0..25u64).filter(|f| ![3, 9, 15].contains(f)) {
-        ring.push(1_000_000 + frame * FRAME_US + 20_000, a_crop(2));
+    for frame in (0..25u64).filter(|f| ![3, 9, 15, 21].contains(f)) {
+        ring.push(
+            1_000_000 + frame * FRAME_US + 20_000,
+            a_crop(frame as u8 * 10),
+        );
     }
-    assert!(ring.second(1_000_000 + WINDOW_US).is_some());
+    let (second, filled) = ring
+        .second_filled(1_000_000 + WINDOW_US, MOST_MISSING_FRAMES)
+        .expect("read");
+    assert_eq!(filled, 4);
+    // Slot 3 sits between frames 2 (20) and 4 (40): 30.
+    assert_eq!(second[3 * SIDE * SIDE], 30);
+    assert_eq!(second[2 * SIDE * SIDE], 20);
 }
 
 fn record_bytes(at_us: u64, line: u32, frames: &[[f32; MFCC]]) -> Vec<u8> {
@@ -658,7 +670,7 @@ fn a_line_over_drops_every_crop_so_the_next_second_starts_afresh() {
         );
     }
     reader.line_over();
-    assert!(reader.faces.is_empty(), "no crop kept past the line");
+    assert_eq!(reader.cropper.held(), 0, "no crop kept past the line");
     // A fresh second needs a fresh second of crops: nothing read for 24.
     let later = start + 2_000_000;
     let read: Vec<_> = (0..24u64)
@@ -702,6 +714,8 @@ fn with_no_npu_and_no_voice_the_read_never_blocks_the_eyes_and_says_nothing_yes(
                 },
             )],
             look: frame % 6 == 0,
+            look_us: 1_000_000 + (frame - frame % 6) * FRAME_US,
+            generation: asd.generation(),
         });
     }
     assert!(
@@ -908,6 +922,24 @@ fn the_faces_region_holds_each_faces_crop_region_and_a_margin() {
     assert_eq!(faces_region(1280, 960, &[]), None);
 }
 
+/// Boxes in a frame's pixels as shares of it, as `Job::faces` carries them.
+fn shares_of(faces: &[(u32, FaceBox)], width: f32, height: f32) -> Vec<(u32, FaceBox)> {
+    faces
+        .iter()
+        .map(|(id, b)| {
+            (
+                *id,
+                FaceBox {
+                    x1: b.x1 / width,
+                    y1: b.y1 / height,
+                    x2: b.x2 / width,
+                    y2: b.y2 / height,
+                },
+            )
+        })
+        .collect()
+}
+
 /// A noisy grey test frame as a camera-like JPEG.
 fn noisy_jpeg(width: u16, height: u16) -> (Vec<u8>, Vec<u8>) {
     let mut grey = Vec::with_capacity(usize::from(width) * usize::from(height));
@@ -968,16 +1000,33 @@ fn a_region_decode_gives_the_whole_decodes_pixels_inside_it() {
 
 #[test]
 fn a_broken_frame_is_an_error_never_an_exit() {
-    let (jpeg, _) = noisy_jpeg(64, 48);
+    // Not a JPEG at all: an error from libjpeg, and none from zune either.
     assert!(decode_region(b"not a jpeg", |_, _| None).is_err());
-    assert!(
-        decode_region(&jpeg[..20], |_, _| None).is_err() || {
-            // libjpeg may give a short frame instead of an error for a cut one.
-            decode_region(&jpeg[..20], |_, _| None).is_ok()
-        }
-    );
-    // decode_for_faces falls back to zune, and gives None when neither can.
     assert!(decode_for_faces(b"not a jpeg", &[]).is_none());
+    // A frame cut short in its header: an error, never an exit.
+    let (jpeg, _) = noisy_jpeg(64, 48);
+    assert!(decode_region(&jpeg[..20], |_, _| None).is_err());
+}
+
+#[test]
+fn a_frame_with_a_corrupt_scan_decodes_whole_with_libjpegs_warning_kept_quiet() {
+    // A camera's broken frame: the header whole, the entropy-coded scan
+    // overwritten in its middle. libjpeg warns (counted, never printed) and
+    // gives a frame of the right size; it never exits the process.
+    let (mut jpeg, _) = noisy_jpeg(320, 240);
+    let middle = jpeg.len() / 2;
+    for byte in &mut jpeg[middle..middle + 400] {
+        *byte = 0x55;
+    }
+    let decoded = decode_region(&jpeg, |_, _| Some((40, 40, 280, 200))).expect("decoded");
+    assert_eq!(decoded.frame, (320, 240));
+    assert_eq!(decoded.height, 160);
+    // Its scan cut off instead: the rows it has, or an error; never a hang.
+    let cut = &jpeg[..jpeg.len() / 3];
+    match decode_region(cut, |_, _| None) {
+        Ok(part) => assert_eq!(part.frame, (320, 240)),
+        Err(why) => assert!(why.contains("libjpeg"), "{why}"),
+    }
 }
 
 #[test]
@@ -993,7 +1042,7 @@ fn a_crop_from_libjpegs_face_region_is_the_crop_from_the_whole_frame() {
         },
     )];
     let whole = decode_region(&jpeg, |_, _| None).expect("whole");
-    let part = decode_for_faces(&jpeg, &faces).expect("part");
+    let part = decode_for_faces(&jpeg, &shares_of(&faces, 640.0, 480.0)).expect("part");
     assert!(part.width < 640 || part.height < 480, "only the region");
     let (s, y, x) = (60.0, 210.0, 310.0);
     let c = Centre { s, y, x };
@@ -1020,4 +1069,149 @@ fn a_crop_from_libjpegs_face_region_is_the_crop_from_the_whole_frame() {
     )
     .expect("crop");
     assert_eq!(from_whole, from_part);
+}
+
+/// An NPU that takes its time over every visual ask, counting them.
+struct Slow {
+    sleep: Duration,
+    asked: Arc<std::sync::atomic::AtomicUsize>,
+}
+
+impl Encoders for Slow {
+    fn visual(&mut self, _crops: &[f32]) -> Result<Vec<f32>, Failure> {
+        std::thread::sleep(self.sleep);
+        self.asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Ok(vec![0.0; FRAMES * EMBEDDING])
+    }
+
+    fn audio(&mut self, _mfcc: &[f32]) -> Result<Vec<f32>, Failure> {
+        Ok(vec![0.0; FRAMES * EMBEDDING])
+    }
+}
+
+/// `frames` camera frames offered at 25 a second from now, a face in each
+/// (as shares), the voice's MFCCs pushed as they come; `generation` the
+/// one to offer with (`None`: the read's own at each offer). How many
+/// offers were taken.
+fn offer_live(asd: &Asd, frames: u64, generation: Option<u64>) -> u64 {
+    let (jpeg, _) = noisy_jpeg(640, 480);
+    let face = FaceBox {
+        x1: 0.35,
+        y1: 0.3,
+        x2: 0.6,
+        y2: 0.65,
+    };
+    let began = Instant::now();
+    let start = lamp_ipc::monotonic_us();
+    let mut fed = start.saturating_sub(200_000);
+    let mut taken = 0;
+    for frame in 0..frames {
+        let at = start + frame * FRAME_US;
+        {
+            let mut sound = asd.sound.lock().unwrap();
+            while fed <= at + 100_000 {
+                sound.push(&MfccRecord {
+                    at_us: fed,
+                    line: 1,
+                    frames: vec![[0.0; MFCC]; 10],
+                });
+                fed += 100_000;
+            }
+        }
+        taken += u64::from(asd.offer(Job {
+            at_us: at,
+            jpeg: jpeg.clone(),
+            faces: vec![(1, face)],
+            look: frame % 6 == 0,
+            look_us: at - (frame % 6) * FRAME_US,
+            generation: generation.unwrap_or_else(|| asd.generation()),
+        }));
+        let due = Duration::from_micros((frame + 1) * FRAME_US);
+        if let Some(wait) = due.checked_sub(began.elapsed()) {
+            std::thread::sleep(wait);
+        }
+    }
+    taken
+}
+
+#[test]
+fn a_slow_npu_never_drops_a_frame_and_its_reads_go_on() {
+    let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let mut head = see_through_head();
+    head.fc_b = [0.0, 1.0];
+    let asd = Asd::start_with(
+        head,
+        Slow {
+            sleep: Duration::from_millis(300),
+            asked: asked.clone(),
+        },
+    )
+    .unwrap();
+    // 3.6 s of frames: the crop thread crops every one, and hands a second
+    // to the NPU's thread each second while it sleeps 0.3 s on each.
+    let taken = offer_live(&asd, 90, None);
+    std::thread::sleep(Duration::from_millis(800));
+    let counts = asd.counts.lock().unwrap().clone();
+    assert_eq!(taken, 90, "every frame taken");
+    assert_eq!(counts.dropped, 0, "{counts:?}");
+    assert_eq!(counts.frames, 90, "every frame cropped: {counts:?}");
+    assert!(counts.seconds >= 2, "reads went on: {counts:?}");
+    assert!(asked.load(std::sync::atomic::Ordering::SeqCst) >= 2);
+    assert_eq!(counts.few_frames, 0, "{counts:?}");
+}
+
+#[test]
+fn a_camera_close_leaves_nothing_and_nothing_from_before_reaches_the_npu() {
+    let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let mut head = see_through_head();
+    head.fc_b = [0.0, 1.0];
+    let asd = Asd::start_with(
+        head,
+        Slow {
+            sleep: Duration::from_millis(0),
+            asked: asked.clone(),
+        },
+    )
+    .unwrap();
+    // 0.8 s of a line: crops held, no second read yet.
+    offer_live(&asd, 20, None);
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(asd.held() > 0, "crops are held while the line goes on");
+    let before = asked.load(std::sync::atomic::Ordering::SeqCst);
+    let old = asd.generation();
+    asd.clear();
+    assert!(
+        asd.sound.lock().unwrap().is_empty(),
+        "the sound goes at once"
+    );
+    // Frames that were queued before the close carry its generation: none
+    // is decoded, cropped or asked of the NPU.
+    offer_live(&asd, 40, Some(old));
+    std::thread::sleep(Duration::from_millis(400));
+    assert_eq!(asd.held(), 0, "nothing held after the close");
+    assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), before);
+    let counts = asd.counts.lock().unwrap().clone();
+    assert!(counts.cleared >= 40, "{counts:?}");
+    assert!(asd.verdicts.of(1, lamp_ipc::monotonic_us()).is_none());
+}
+
+#[test]
+fn crops_go_two_seconds_after_their_frame_by_the_clock() {
+    let asd = Asd::start_with(
+        see_through_head(),
+        Slow {
+            sleep: Duration::from_millis(0),
+            asked: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+        },
+    )
+    .unwrap();
+    offer_live(&asd, 15, None);
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(asd.held() > 0);
+    assert!(!asd.sound.lock().unwrap().is_empty());
+    // No frame and no sound comes: by the clock, nothing older than 2 s
+    // stays, crops or MFCCs.
+    std::thread::sleep(Duration::from_micros(RING_US + 2 * IDLE_CHECK_US));
+    assert_eq!(asd.held(), 0);
+    assert!(asd.sound.lock().unwrap().is_empty());
 }
