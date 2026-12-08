@@ -25241,12 +25241,63 @@ async fn a_line_cut_while_its_looks_end_waits_for_room_still_settles_the_look() 
                 "{told:?}"
             );
         } else {
+            // No end is told for a line that is no stop: the look waits.
+            assert!(
+                tokio::time::timeout(Duration::from_millis(100), engine.next())
+                    .await
+                    .is_err(),
+                "no look end for a cut line that is no stop"
+            );
             assert_eq!(
                 engine
                     .take_parked_look(9304, Some(9301))
                     .map(|ask| ask.request),
                 Some(9301)
             );
+        }
+    }
+}
+
+/// The final re-review's P3 on #9756: a stop's carry whose line is stopped
+/// with no owner after it (`stop_through`: a hand stop, a head touch, a gap,
+/// the mute) before it told the look ended is let go and its end told by
+/// the engine (`LookCarried`), as a newer line's retire tells it. A line
+/// that is no stop, stopped so, lets its look go and tells nothing.
+#[tokio::test]
+async fn a_stop_stopped_before_it_told_its_look_ended_tells_it_from_the_stop() {
+    let ask = |request: u64| crate::look_told::LookAsk {
+        session: 1,
+        request,
+        args: crate::look_told::LookArgs::from_args(&json!({"question":"what is this?"})),
+        heard: "what is this?".into(),
+        asker: None,
+    };
+    for stop in [true, false] {
+        let mut engine = skill_looking(Arc::new(Script::default()), "{}")
+            .parking_looks_for_wordless_lines(true)
+            .carrying_parked_looks(carried_still(Arc::new(Mutex::new(77))));
+        engine.privacy((true, 1, true, 1));
+        let shared = engine.shared.clone();
+        let carrying = Carrying::new(&shared, 9302, 1, ask(9301), Instant::now(), 77, stop);
+        engine.stop_through(9302);
+        drop(carrying);
+        assert!(engine.shared.look_carrying.lock().unwrap().is_none());
+        assert!(engine.shared.look_parked.lock().unwrap().is_none());
+        let told = tokio::time::timeout(Duration::from_millis(200), engine.next()).await;
+        if stop {
+            assert!(
+                matches!(
+                    told,
+                    Ok(ProviderOutput::LookCarried {
+                        request: 9302,
+                        session: 1,
+                        look: 9301
+                    })
+                ),
+                "{told:?}"
+            );
+        } else {
+            assert!(told.is_err(), "{told:?}");
         }
     }
 }

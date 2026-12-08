@@ -5085,6 +5085,33 @@ impl Shared {
         else {
             return false;
         };
+        self.let_go_taken(carried, why);
+        true
+    }
+
+    /// A stop's carry by a line up to `through` that has not told the look
+    /// ended (stopped or cut while it waited for room in the output queue),
+    /// taken and let go (`why`), never put back; its end (`LookCarried`) is
+    /// given back for the caller to tell, built from the very carry taken
+    /// (the final re-review's P3s on #9756). `None` with no such carry.
+    fn let_go_stop_carry(&self, through: u64, why: &str) -> Option<ProviderOutput> {
+        let carried = self
+            .look_carrying
+            .lock()
+            .ok()?
+            .take_if(|carried| carried.stop && carried.line <= through)?;
+        let told = ProviderOutput::LookCarried {
+            request: carried.line,
+            session: carried.session,
+            look: carried.ask.request,
+        };
+        self.let_go_taken(carried, why);
+        Some(told)
+    }
+
+    /// The let-go of a carry already taken: said, its note let go and its
+    /// asking exchange kept as it stands ([`Self::let_go_carried`]).
+    fn let_go_taken(&self, carried: CarriedLook, why: &str) {
         eprintln!(
             "lamp-voice second: request {}: the look parked from request {} it carried is let go: {why} (LAMP_LOOK_CARRIES_STILL)",
             carried.line, carried.ask.request
@@ -5098,7 +5125,6 @@ impl Shared {
         if waited {
             crate::remember::finished(carried.ask.request);
         }
-        true
     }
 
     /// The look a line carries, when `which` holds for it, put back as parked
@@ -10572,22 +10598,10 @@ impl Engine {
         // waited for room in the output queue) is let go, never put back,
         // and its end is told here, so the coordinator never sends the
         // look on after the stop (the final re-review's P3 on #9756).
-        let stop_told = self.shared.look_carrying.lock().ok().and_then(|carrying| {
-            carrying
-                .as_ref()
-                .filter(|carried| carried.stop && carried.line <= through)
-                .map(|carried| ProviderOutput::LookCarried {
-                    request: carried.line,
-                    session: carried.session,
-                    look: carried.ask.request,
-                })
-        });
-        if stop_told.is_some() {
-            self.shared.let_go_carried(
-                |carried| carried.stop && carried.line <= through,
-                "a newer line cut the stop before it told the look ended",
-            );
-        }
+        let stop_told = self.shared.let_go_stop_carry(
+            through,
+            "a newer line cut the stop before it told the look ended",
+        );
         self.shared.put_back_carried(
             |carried| carried.line <= through,
             "a newer line began before its line answered it",
@@ -10644,7 +10658,13 @@ impl Engine {
         self.let_go_cut("a stop came after it");
         self.let_go_holding_line(through);
         // A look a stopped line carried goes, never put back (the
-        // re-review's P2 on #9756).
+        // re-review's P2 on #9756); a stop line's that it has not told ended
+        // yet is told here, as the retire tells it (the final re-review's P3
+        // on #9756).
+        let stop_told = self.shared.let_go_stop_carry(
+            through,
+            "the stop was stopped before it told the look ended",
+        );
         self.shared
             .let_go_carried(|carried| carried.line <= through, "its line was stopped");
         // A look asked is not dropped here: an authority with no owner
@@ -10669,6 +10689,10 @@ impl Engine {
             self.turn = None;
         }
         self.retire_through(through);
+        // After the retire's retain, which drops a stopped line's output.
+        if let Some(told) = stop_told {
+            self.urgent.push_back(told);
+        }
         self.superseded = None;
         if let Ok(mut waits) = self.shared.name_waits.lock() {
             waits.take();

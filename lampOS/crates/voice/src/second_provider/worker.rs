@@ -27113,10 +27113,15 @@ mod tests {
     /// (`run`): a carried look's end (`LookCarried`) waiting for output
     /// credit (`pending`, both packets spent) when its line is retired, by a
     /// newer line's owner or by no owner (a stop), is kept ([`keeps_pending`])
-    /// and sent on to the coordinator once credit comes.
-    #[tokio::test]
+    /// and sent on to the coordinator once credit comes. On logical time
+    /// (`scenario_clock`, frozen: no lease or authority lapses however loaded
+    /// the host is) and Tokio's paused clock, which paces the loop; each wait
+    /// is for what the coordinator's end has received, never a real sleep.
+    #[tokio::test(start_paused = true)]
     async fn a_carried_looks_end_waiting_for_credit_goes_out_through_the_loop_though_its_line_is_retired()
      {
+        let scope = crate::scenario_clock::Scope::enter(Duration::from_secs(60)).unwrap();
+        scope.set_pump(|_| Ok(())).unwrap();
         for newer_owner in [true, false] {
             let directory = crate::process::SessionDirectory::create().unwrap();
             let boot = BootId::new([7; 16]).unwrap();
@@ -27133,24 +27138,6 @@ mod tests {
             owner
                 .set_microphone_permission(at(now), Permission::Allowed)
                 .unwrap();
-            // The coordinator's renewal, as it sends one every 20 ms: the
-            // input leases and a fresh authority (each at most 250 ms).
-            let renew = |owner: &mut Controller, parent: &mut WorkerChannels| {
-                let now = monotonic_us();
-                let until = at(now + 900_000);
-                owner
-                    .set_capture(at(now), CaptureState::RetainingUntil(until))
-                    .unwrap();
-                owner
-                    .set_admission(at(now), AdmissionState::OpenUntil(until))
-                    .unwrap();
-                parent
-                    .control
-                    .send(Control::Authority {
-                        snapshot: owner.snapshot(at(now)).unwrap(),
-                    })
-                    .unwrap();
-            };
             let until = at(now + 900_000);
             owner
                 .set_capture(at(now), CaptureState::RetainingUntil(until))
@@ -27160,7 +27147,12 @@ mod tests {
                 .unwrap();
             let line = owner.admit(at(now), AdmittedInput::NewTurn).unwrap();
             let request = line.turn();
-            renew(&mut owner, &mut parent);
+            parent
+                .control
+                .send(Control::Authority {
+                    snapshot: owner.snapshot(at(now)).unwrap(),
+                })
+                .unwrap();
             let engine = Engine::new(
                 Arc::new(Silent),
                 Told::default,
@@ -27181,66 +27173,59 @@ mod tests {
             let task = tokio::spawn(run(worker, boot, engine, None, None));
             // What the coordinator's end has received, without waiting.
             let drain = |parent: &mut WorkerChannels, got: &mut Vec<ProviderOutput>| {
-                while let Some(event) = parent
-                    .data
-                    .receive_with::<ProviderOutput>(monotonic_us)
-                    .unwrap()
-                {
+                while let Some(event) = parent.data.receive::<ProviderOutput>().unwrap() {
                     got.push(event);
                 }
             };
-            let mut first = Vec::new();
-            for step in 0..50 {
-                tokio::time::sleep(Duration::from_millis(5)).await;
-                if step % 4 == 3 {
-                    renew(&mut owner, &mut parent);
-                }
-                drain(&mut parent, &mut first);
-            }
-            assert_eq!(
-                first
-                    .iter()
+            let ends = |got: &[ProviderOutput]| {
+                got.iter()
                     .filter(|event| matches!(event, ProviderOutput::GenerationComplete { .. }))
-                    .count(),
-                2,
-                "{first:?}"
-            );
+                    .count()
+            };
+            let carried = |got: &[ProviderOutput]| {
+                got.iter()
+                    .any(|event| matches!(event, ProviderOutput::LookCarried { .. }))
+            };
+            // Until both answers' ends are in, then ten more of the loop's
+            // ticks, in which the look's end, with no credit, stays held.
+            let mut first = Vec::new();
+            for _ in 0..1_000 {
+                tokio::time::sleep(Duration::from_millis(2)).await;
+                drain(&mut parent, &mut first);
+                if ends(&first) == 2 {
+                    break;
+                }
+            }
+            assert_eq!(ends(&first), 2, "{first:?}");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            drain(&mut parent, &mut first);
             assert!(
-                !first
-                    .iter()
-                    .any(|event| matches!(event, ProviderOutput::LookCarried { .. })),
+                !carried(&first),
                 "no credit: the look's end waits, {first:?}"
             );
             // Its line retired before credit comes: a newer line's owner, or
             // no owner (a stop).
-            let now = monotonic_us();
             if newer_owner {
                 owner.admit(at(now), AdmittedInput::NewTurn).unwrap();
             } else {
                 owner.cancel_turn(at(now), line).unwrap();
             }
-            renew(&mut owner, &mut parent);
-            for step in 0..10 {
-                tokio::time::sleep(Duration::from_millis(5)).await;
-                if step % 4 == 3 {
-                    renew(&mut owner, &mut parent);
-                }
-            }
+            parent
+                .control
+                .send(Control::Authority {
+                    snapshot: owner.snapshot(at(now)).unwrap(),
+                })
+                .unwrap();
+            tokio::time::sleep(Duration::from_millis(20)).await;
             parent
                 .control
                 .send(Control::ProviderOutputCapacity { through: 3 })
                 .unwrap();
             let mut after = Vec::new();
-            for step in 0..100 {
-                tokio::time::sleep(Duration::from_millis(5)).await;
-                if step % 4 == 3 {
-                    renew(&mut owner, &mut parent);
-                }
+            for _ in 0..1_000 {
+                tokio::time::sleep(Duration::from_millis(2)).await;
                 drain(&mut parent, &mut after);
-                if after
-                    .iter()
-                    .any(|event| matches!(event, ProviderOutput::LookCarried { .. }))
-                {
+                if carried(&after) {
                     break;
                 }
             }
