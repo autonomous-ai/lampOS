@@ -70,6 +70,8 @@ OUTCOMES = ("answered", "late", "held", "not heard", "unknown")
 # #9784 (First 8 Dec 12:29): a late answer is one whose first sound comes more than LATE_S after the question ends; it
 # counts once, like the other rows. The seconds past 1.5 s are reported apart (late_seconds_past_1_5), outside the score.
 LATE_S, LATE_FLOOR_S = 5.0, 1.5
+# The one-sided 95% upper bound on a Poisson count when none was seen ("rule of three").
+ZERO_UPPER = 2.996
 
 
 def _number(value):
@@ -378,6 +380,12 @@ def compare(baseline_scores, new_scores):
         return out
     if baseline["total"] == 0 or new["total"] == 0:
         out.update(status="needs_exposure", reason="zero_events")
+        if baseline["total"] > 0:
+            # #9784: none seen in the new arm bounds its rate, not 0: under ZERO_UPPER events (one-sided 95%, Poisson) over
+            # its exposure. So the ratio is at least the baseline rate over that bound, and 100x needs the hours below.
+            base_rate = baseline["total"] * 3600 / baseline["exposure_s"]
+            out.update(ratio_at_least=base_rate / (ZERO_UPPER * 3600 / new["exposure_s"]),
+                       hours_for_hundredfold=100 * ZERO_UPPER / base_rate)
         return out
     if any(s["correctness_qualification"] not in ("qualified", "not_applicable")
            for s in baseline_scores + new_scores):

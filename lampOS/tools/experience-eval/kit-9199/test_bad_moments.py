@@ -427,6 +427,12 @@ class CompareTests(unittest.TestCase):
             self.assertEqual(compared["reason"], "zero_events")
             self.assertIsNone(compared["ratio"])
             self.assertIsNone(compared["hundredfold"])
+        # #9784: none in the new arm gives a lower bound on the ratio, never a ratio
+        compared = bm.compare([block(24)], [block(0)])
+        base_rate = compared["baseline"]["total_per_hour"]
+        self.assertAlmostEqual(compared["ratio_at_least"], base_rate / (bm.ZERO_UPPER * 3600 / compared["new"]["exposure_s"]))
+        self.assertAlmostEqual(compared["hours_for_hundredfold"], 100 * bm.ZERO_UPPER / base_rate)
+        self.assertNotIn("ratio_at_least", bm.compare([block(0)], [block(1)]))
         for duration in (0, 0.0):
             compared = bm.compare([block(100)], [block(1, duration)])
             self.assertEqual(compared["reason"], "missing_exposure")
