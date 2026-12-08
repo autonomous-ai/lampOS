@@ -140,15 +140,18 @@ Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory
 Tắt trừ khi đặt đúng `on`; không unit nào đặt; lamp-body đọc khi chạy với
 `--look-at-name on`. Khi bật, một lần nghe tên (`name/heard`) được giữ lại,
 chưa quay, cho tới khi giọng báo đã mở một dòng cho nó (`voice/state` `listening` hoặc
-`thinking`, có sẵn cũng tính; `speaking` không tính, vì đèn không nhận lời gọi khi giọng đang nói) trong vòng 1000 ms
+`thinking`, có sẵn cũng tính; `speaking` không tính, vì đèn không nhận lời gọi khi giọng đang nói) trong vòng 6500 ms
 (`name_in::LINE_WITHIN_MS`): khi đó đèn nhận lời gọi như trước, journal ghi một dòng
 "a name hearing taken as a call N ms after it, on the voice's line (LAMP_BODY_CALL_NEEDS_LINE)",
 N là thời gian đã giữ (độ trễ quay người mà A/B đo). Không có dòng
 trong thời gian đó thì đèn không cử động, journal ghi một dòng "a name hearing
-with no line within 1000 ms: not turned (LAMP_BODY_CALL_NEEDS_LINE)"; dòng mở
+with no line within 6500 ms: not turned (LAMP_BODY_CALL_NEEDS_LINE)"; dòng mở
 muộn hơn cũng không làm đèn quay. Tắt thì giống hệt trước. Lý do: 909 trong
 13.834 lần thức trong journal đã lưu không có lời nào theo sau, đèn quay về
-phía không ai.
+phía không ai. Cửa sổ 6500 ms vì sau một tiếng gọi trống giọng chờ câu hỏi tới
+`NAME_CARRIES_FOR` (2,5 s, ban đêm 5 s): trên Finn 8/12, ba lời gọi "Lamp, ... câu hỏi" được nghe
+3,3, 4,6 và 5,9 s sau tiếng gọi và đã bị bỏ khi cửa sổ còn 1000 ms. Lời gọi có dòng mở ngay vẫn quay
+nhanh như trước; "Lamp, ... câu hỏi" quay khi câu hỏi bắt đầu, như người quay về phía ai nói tiếp với mình.
 
 Chi tiết: [danh mục tiếng Anh](../switches.md).
 
