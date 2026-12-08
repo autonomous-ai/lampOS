@@ -426,8 +426,11 @@ thoại về sau của chính người đó trong vòng 30 ngày, có một dấ
 (`search::CORRECTION_CUES`: "instead", "actually", "no longer"...) và chung
 ít nhất một từ riêng, thường là một cái tên, với dòng đó (`search::follows_up`). Mỗi dòng kéo vào đứng ngay trước dòng nó thay
 đổi; giới hạn và số byte giữ nguyên, phần đuôi bị cắt và `more` nói điều đó.
-Không bao giờ áp dụng cho phạm vi của phòng. Tắt thì mọi câu trả lời như
-trước.
+Không bao giờ áp dụng cho phạm vi của phòng, và không bao giờ kéo một dòng
+trong `not_ids` (cuộc trò chuyện đang diễn ra). Lần đọc có giới hạn vì nó chạy
+trong lần tìm có giới hạn của mỗi lượt: tối đa 200 lượt về sau
+(`days::PULL_SCAN_MOST`), nhật ký ghi số dòng đã đọc và số ms, không ghi chữ
+nào. Tắt thì mọi câu trả lời như trước.
 
 Với một khoảng ngày (`day_from`), câu trả lời có thêm `more` (#3627); các câu trả lời không có khoảng ngày không có trường `more`: `true` khi còn bản ghi khớp vượt quá
 `limit`, hoặc `max_bytes` đã bỏ bớt một bản ghi; trình đọc cũ bỏ qua trường này.
