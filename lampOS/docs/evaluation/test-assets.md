@@ -45,7 +45,9 @@ manifest's CDN URL. `--dry` prints the list and exits 0.
 
 A file already in `<dest-dir>` with the right sha256 is kept; any other is
 downloaded from the manifest's own directory and checked. A sha256 mismatch
-fails the fetch. `--limit N` takes only the first N lines; `--base URL`
+fails the fetch. Before writing anything it refuses the whole manifest if a
+line's sha256 is not 64 hex characters or its path is absolute or has a `..`
+segment, so no file lands outside `<dest-dir>`. `--limit N` takes only the first N lines; `--base URL`
 downloads from another directory, and a local manifest file needs it.
 
 ## In a kit
