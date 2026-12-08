@@ -288,7 +288,7 @@ pub const LOCAL_WRITES: [&str; 10] = [
 /// lists every literal and named constant passed at a `cancel_reply` call
 /// site, and the reasons a say's guard gives (`cut_why`), so a new one fails
 /// the tests instead of reading as `cancelled_other` for weeks.
-pub const CANCEL_REASONS: [(&str, Terminal); 38] = [
+pub const CANCEL_REASONS: [(&str, Terminal); 39] = [
     ("user_interrupted", Terminal::CancelledPerson),
     ("barge_in", Terminal::CancelledPerson),
     ("asker_stopped", Terminal::CancelledPerson),
@@ -305,6 +305,7 @@ pub const CANCEL_REASONS: [(&str, Terminal); 38] = [
     ("capture_gap", Terminal::CancelledPrivacy),
     ("requested_audio_revoked", Terminal::CancelledPrivacy),
     ("deadline_cancelled", Terminal::CancelledDeadline),
+    ("utterance_limit", Terminal::CancelledDeadline),
     ("reminder_lease_expired", Terminal::CancelledDeadline),
     ("runtime_failed", Terminal::CancelledFault),
     ("second_route_failed", Terminal::CancelledFault),
@@ -1512,6 +1513,10 @@ mod tests {
         );
         assert_eq!(cut.terminal, Terminal::CancelledPerson);
         assert_eq!(cut.provider_wrote, Evidence::Yes);
+        assert_eq!(
+            one(&[], json!({"outcome":"utterance_limit"})).terminal,
+            Terminal::CancelledDeadline
+        );
         // A cancel reason off the map is other, never a completion.
         assert_eq!(
             one(&["speaker"], json!({"outcome":"a reason nobody listed"})).terminal,
