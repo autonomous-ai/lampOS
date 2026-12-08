@@ -36,6 +36,9 @@
 //! changes (#764), so one person's conversation never reaches another's
 //! session and theirs is there again when they come back. With nobody ever
 //! known everything is the room's, as it always was.
+mod recent_turn;
+use recent_turn::RecentTurn;
+
 use lamp_gemini::{Attempt, Connect, Dialer, ResumptionHandle, SessionConfig, SessionId};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -187,6 +190,9 @@ pub struct FinishedExchange {
 
 pub struct Thread {
     exchanges: VecDeque<Exchange>,
+    /// Only the newest admitted line and newest answered line, never saved or journalled.
+    pending_recent: Option<RecentTurn>,
+    answered_recent: Option<RecentTurn>,
     /// What has been heard since the last answer, and when.
     heard: String,
     heard_at: Option<Instant>,
@@ -464,6 +470,8 @@ impl Thread {
     pub const fn new() -> Self {
         Self {
             exchanges: VecDeque::new(),
+            pending_recent: None,
+            answered_recent: None,
             heard: String::new(),
             heard_at: None,
             heard_done: false,
@@ -962,6 +970,7 @@ impl Thread {
             return;
         }
         let words = crate::sign_in::scrub(words);
+        self.pending_recent = Some(RecentTurn::new(request, &words, Instant::now()));
         let mut line = String::new();
         add(&mut line, &words, PERSON_BYTES);
         if self.lines.len() == LINES {
@@ -1151,6 +1160,25 @@ impl Thread {
             // named, the one counted; nobody known while a person's session
             // goes on: theirs.
             let whose = scope.map(str::to_owned);
+            // A whole line is only attached to its own admitted request. A newer
+            // exchange retires the previous long entry, even in another scope.
+            self.answered_recent = if self
+                .pending_recent
+                .as_ref()
+                .is_some_and(|line| line.request == request)
+            {
+                self.pending_recent.take().filter(|line| {
+                    now.saturating_duration_since(line.at) <= REMEMBERED_FOR
+                        && !self.private.contains(&request)
+                        && !self.let_go.contains(&request)
+                })
+            } else {
+                None
+            };
+            if let Some(line) = self.answered_recent.as_mut() {
+                line.at = now;
+                line.whose.clone_from(&whose);
+            }
             let theirs = self.exchanges.iter().filter(|e| e.whose == whose);
             if theirs.count() == EXCHANGES {
                 if let Some(oldest) = self.exchanges.iter().position(|e| e.whose == whose) {
@@ -1401,6 +1429,7 @@ impl Thread {
     /// had said before it waits again, as heard, for the answer that
     /// follows, before anything heard since.
     pub fn unsay(&mut self, request: u64) {
+        self.drop_recent(request);
         let Some(index) = self
             .exchanges
             .iter()
@@ -1436,6 +1465,7 @@ impl Thread {
     /// 17 Nov). A person who still wants it asks again. One whose exchange
     /// has not opened yet is let go as it opens.
     pub fn left_on_holding_line(&mut self, request: u64) {
+        self.drop_recent(request);
         if let Some(exchange) = self
             .exchanges
             .iter_mut()
@@ -1461,6 +1491,7 @@ impl Thread {
     /// are never lost with it (the reviewer's P2 on #2145). Nothing changes
     /// for an answer the thread doesn't hold.
     pub fn heard_only(&mut self, request: u64, said: &str) {
+        self.drop_recent(request);
         self.cut = Some(request);
         // A read-back cut is no read-back: its write is never sent.
         crate::services::lamp_cut(request);
@@ -1502,6 +1533,8 @@ impl Thread {
         // (Thirteen's P2 on #5968).
         crate::services::forget_waiting();
         self.exchanges.clear();
+        self.pending_recent = None;
+        self.answered_recent = None;
         self.lines.clear();
         self.calling.clear();
         self.kept_for.clear();
@@ -1705,6 +1738,8 @@ impl Thread {
     /// [`Self::said_last_ago_but`]: the next room line needs a name, a turn
     /// or a tap. An exchange opened after it counts as before.
     pub fn close_conversation(&mut self, now: Instant) {
+        self.pending_recent = None;
+        self.answered_recent = None;
         // The events a calendar read kept expire with it
         // (`LAMP_SERVICE_READ_IDS_KEPT`).
         crate::service_read_ids::conversation_ended();
@@ -2171,6 +2206,7 @@ impl Thread {
     /// event or a page reaches the thread's file, a later turn, the memory's
     /// journal or the running summary, which never has it at all.
     pub fn private_for(&mut self, request: u64) {
+        self.drop_recent(request);
         if !self.private.contains(&request) {
             if self.private.len() == LINES {
                 self.private.pop_front();
@@ -2294,6 +2330,69 @@ impl Thread {
             &self.recent_picks_for(scope, now, within, most, lineage),
             false,
         )
+    }
+
+    /// Chat history alone may include the newest admitted line up to 4 KiB.
+    /// Scope, age, note and room selection remain the ordinary history's.
+    pub(crate) fn recent_for_chat(
+        &self,
+        scope: Option<&str>,
+        now: Instant,
+        within: Duration,
+        most: usize,
+        lineage: Option<NoteVersion>,
+        room_lines: impl Into<RoomTold>,
+    ) -> Vec<Recent> {
+        let room_lines = room_lines.into();
+        // The history the chat would tell anyway (the room's lines told by
+        // `room_lines`, or the scope's own), with the newest admitted line
+        // put back whole (up to [`recent_turn::BYTES`]) where it was cut.
+        let (mut recent, picks) = match scope {
+            Some(person) if room_lines.lines || room_lines.lamps => (
+                self.recent_told_after_note(person, now, within, most, lineage, room_lines),
+                self.recent_picks_noted(person, now, within, most, lineage, room_lines)
+                    .into_iter()
+                    .map(|(index, _)| index)
+                    .collect::<Vec<_>>(),
+            ),
+            _ => (
+                self.recent_after_note(scope, now, within, most, lineage),
+                self.recent_picks_for(scope, now, within, most, lineage),
+            ),
+        };
+        if let Some(line) = self
+            .answered_recent
+            .as_ref()
+            .filter(|line| now.saturating_duration_since(line.at) <= REMEMBERED_FOR)
+        {
+            for (item, &index) in recent.iter_mut().zip(picks.iter().rev()) {
+                let exchange = &self.exchanges[index];
+                if line.request == exchange.request
+                    && line.at == exchange.at
+                    && line.whose == exchange.whose
+                {
+                    item.person = line.words.trim().to_owned();
+                }
+            }
+        }
+        recent
+    }
+
+    fn drop_recent(&mut self, request: u64) {
+        if self
+            .pending_recent
+            .as_ref()
+            .is_some_and(|line| line.request == request)
+        {
+            self.pending_recent = None;
+        }
+        if self
+            .answered_recent
+            .as_ref()
+            .is_some_and(|line| line.request == request)
+        {
+            self.answered_recent = None;
+        }
     }
 
     /// The indexes in the thread of the exchanges [`Self::recent_after_note`]
