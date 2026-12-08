@@ -81,6 +81,7 @@ with `ros2 topic echo`). `ros2 service call` on a topic's name just waits for a 
 comes: Ctrl-C, and look in `ros2 service list`.
 
 ```sh
+until ros2 topic list | grep '^/lamp/' >/dev/null; do sleep 2; done   # ROS finds them after a moment
 ros2 topic list
 ros2 topic echo /lamp/room/presence
 ros2 service call /lamp/apps/list lamp_ros_msgs/srv/Json "{request: ''}"
@@ -92,9 +93,8 @@ The last one speaks aloud. Each service's request and answer are in the
 the body has played it, and one it drops is `ok: false`. `ok: false` carries why the call failed in `error`;
 with `ok: true`, `response` is the lamp's own answer, which may itself say no (`{"error": ...}`).
 `lm ros2` prints `ready: …` once its topics and services are made. ROS then takes a while to find
-them, a few seconds, at times up to half a minute: if your first `ros2 topic echo` says a
-topic is not published yet, run it again. A script waits first:
-`until ros2 topic list | grep '^/lamp/' >/dev/null; do sleep 2; done`. `echo` cuts a long message short
+them, a few seconds, at times up to half a minute, hence the first line above; if `ros2 topic echo` says
+a topic is not published yet, run it again. `echo` cuts a long message short
 without `--full-length`.
 
 To publish on a topic of your own (one the reference doesn't have), name it when starting, so ROS has somewhere to send it:
@@ -113,6 +113,7 @@ import json
 
 import rclpy
 from lamp_ros_msgs.srv import Json
+from rclpy.executors import ExternalShutdownException
 from std_msgs.msg import String
 
 rclpy.init()
@@ -120,14 +121,22 @@ node = rclpy.create_node("reflex")
 mood = node.create_client(Json, "/lamp/body/mood")
 
 
+def answered(call):
+    if not call.result().ok:
+        node.get_logger().warning(call.result().error)
+
+
 def on_sound(message):
     if json.loads(message.data)["short"]:  # a clap or a knock
         node.get_logger().info("a clap: nod")
-        mood.call_async(Json.Request(request=json.dumps({"gesture": "nod"})))
+        mood.call_async(Json.Request(request=json.dumps({"gesture": "nod"}))).add_done_callback(answered)
 
 
 node.create_subscription(String, "/lamp/ears/sudden", on_sound, 10)
-rclpy.spin(node)
+try:
+    rclpy.spin(node)
+except (KeyboardInterrupt, ExternalShutdownException):  # Ctrl-C or a stop: end quietly
+    pass
 ```
 
 With `lm ros2` running, run it where `ros2` works: `/usr/bin/python3 reflex.py`, or in the container
@@ -136,6 +145,11 @@ On `lm sim`, clap with
 `lm pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60, "ago_ms": 0}'`.
 
 ## Who can reach it
+
+On a computer other people use too, give your lamp a ROS domain of its own (a number from 1 to 101),
+on `lm ros2` and in every terminal that uses it: `export ROS_DOMAIN_ID=42`, and
+`docker run -e ROS_DOMAIN_ID=42 …` for the container. It keeps your topics and theirs apart; it is
+not a lock.
 
 Whoever reaches these topics and services uses the lamp with your computer's pairing, without
 pairing themselves. So by default `lm ros2` keeps them to this computer: its ROS middleware talks

@@ -99,6 +99,7 @@ claude mcp add lamp -- lm mcp --lamp "$LAMP" --allow-actions
 
 Its tools are named after the services: `voice_say`, `body_mood`, `body_gaze`, `think_fast`,
 `think_slow`, `lamp_read` (one topic), `lamp_publish`, `apps_deploy`, `skills_push` and more.
+In the terminal the same one is `lm call body/mood` (there is no `lm body_mood`).
 `--allow-actions` lets it move, speak, light and deploy; without it, it can only look. It works on
 `lm sim` too, and needs kit 0.1.58 or later.
 [What else it can do](lampOS/dev/cli.md#mcp--your-lamp-as-tools-for-an-agent-0158).

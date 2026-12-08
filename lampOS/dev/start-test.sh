@@ -42,6 +42,7 @@ for data in /tmp/x/.local/share /tmp/elsewhere/share; do
     env -i HOME=/tmp/x XDG_DATA_HOME="$data" PATH=/usr/bin:/bin LAMPOS_KIT="$(ls /tmp/wheel/*.whl)" sh /repo/lampOS/dev/start.sh 127.0.0.1:9 >/tmp/xdg.log 2>&1 || true
     grep -q '^the kit is installed' /tmp/xdg.log || { cat /tmp/xdg.log; exit 1; }
     if grep -qi 'shadowed' /tmp/xdg.log; then cat /tmp/xdg.log; exit 1; fi
+    if tail -n 1 /tmp/xdg.log | grep -q '/\.\./'; then cat /tmp/xdg.log; exit 1; fi # a plain folder to paste
 done
 # Python programs: the activate line the start page gives brings import lamp.
 env -i HOME="$HOME" PATH=/usr/bin:/bin bash -ec "$(grep -A1 '^paste this first' /tmp/start.log | tail -n 1)

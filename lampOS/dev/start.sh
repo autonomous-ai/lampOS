@@ -57,6 +57,7 @@ main() {
         uv tool install --quiet --force --python 3.12 "$kit"
     fi
     bin=$(uv tool dir --bin)
+    bin=$(cd "$bin" && pwd) # said without XDG's "share/../bin"
     status=0
     out=$(mktemp -d)
     { "$bin/lm" hello "$@" 2>"$out/errors" || echo "$?" >"$out/status"; } | tee "$out/hello"
@@ -83,7 +84,7 @@ main() {
     # A script can't set the terminal's environment: the one line to paste, said last.
     # lm's folder, and uv's (the README's line for Python runs uv), where the terminal has neither.
     add=""
-    for dir in "$bin" "$(dirname "$(command -v uv)")"; do
+    for dir in "$bin" "$(cd "$(dirname "$(command -v uv)")" && pwd)"; do
         case ":$given_path:$add" in
             *":$dir:"*) ;;
             *) add="$add$dir:" ;;
