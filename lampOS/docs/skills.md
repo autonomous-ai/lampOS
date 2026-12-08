@@ -7998,8 +7998,17 @@ the same code for both writers.
   OpenClaw's own) and no middle-form watch, pinned by
   `on_openclaw_writing_net_code_deepseeks_web_watch_goes_to_it_as_code_today`
   (when OpenClaw makes none, DeepSeek's held answer stands, `agent_side`,
-  and `net_made` takes it to the middle form, told it runs on its own);
-  whether the rule should hold there too is asked of #8706's readers.
+  and `net_made` takes it to the middle form, told it runs on its own).
+  With `LAMP_MAKE_WATCH_ON_OPENCLAW` on (#9798; off unless set, not in
+  the product yet), the rule holds there too: an answer held as a watch on
+  the web (`needs_net_watch`, the same `web_watch` read as on Hermes) is
+  not handed to OpenClaw but goes to `net_made`, so the middle form keeps
+  its clock watch (every 90 minutes, `LEAST_WATCH_SECS`; granted `net`;
+  its `do.task` told once while it holds), the agent fetching the value
+  each run; every other web make (an `internet:` line, #7742's web task)
+  still goes to OpenClaw as code
+  (`with_the_switch_on_openclaw_deepseeks_web_watch_is_the_middle_forms_watch`,
+  `with_the_switch_on_openclaw_a_web_make_no_watch_still_goes_to_it_as_code`).
   DeepSeek's first answer and each of its repairs
   are read so (`deepseeks_kept`; Twelve's P2 on #8706: a draft refused for
   its missing trigger, repaired into a `room/presence` skill whose script
