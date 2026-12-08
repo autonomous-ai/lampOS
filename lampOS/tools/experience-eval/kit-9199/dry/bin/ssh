@@ -10,8 +10,19 @@ case $cmd in
       *set\\\ volume*) v=${cmd#*output\\\ volume\\\ }; echo "${v%%\\*}" >"$W/macvol-remote" ;;
       *) cat "$W/macvol-remote" ;;
     esac ;;
-  'bash -s'*) body=$(cat)
+  'cat >/tmp/ee9784-'*) cat >"$W/upload-${cmd#cat >/tmp/ee9784-}" ;;
+  'bash -s'*|'sudo -n bash -s') body=$(cat)
+    [[ $body == '# ee9784-ab '* ]] && { t=${body%%$'\n'*}; t=${t#\# ee9784-ab }; printf '%s\n' "$body" >"$W/ab-${t// /-}.sh"; }
     case $body in
+      '# ee9784-ab pre'*) [[ -e $W/pre-bad ]] && echo "PRE-BAD /var/lib/ee9784-ab is there"; echo AB-PRE-DONE ;;
+      '# ee9784-ab read'*) arm=$(cat "$W/arm" 2>/dev/null)   # the #9820-only config: lamp-body, one key
+        if [[ $arm == B ]]; then sha=$(cat "$W/ab-sha"); [[ -e $W/b-exe-mismatch ]] && sha=$(printf 'd%.0s' {1..64}); v=on
+        else sha=$(printf '9%.0s' {1..64}); [[ -e $W/unstaged && -e $W/ab-putback-fail ]] && sha=$(printf '8%.0s' {1..64}); v=unset; fi
+        echo "lamp-body active $sha LAMP_BODY_CALL_NEEDS_LINE=$v"; echo AB-READ ;;
+      '# ee9784-ab stage'*) printf '%s\n' "$body" >"$W/stage-body.txt"; echo "dead-man: active, 1 min"
+        [[ -e $W/stage-fail ]] && { echo "STAGE-STOP lamp-update has no --apply on (DRY)"; exit 3; }; echo STAGED-OK ;;
+      '# ee9784-ab arm '*) a=${body#\# ee9784-ab arm }; echo "${a:0:1}" >"$W/arm"; echo ARM-OK ;;
+      '# ee9784-ab back'*) printf '%s\n' "$body" >"$W/back-body.txt"; echo A >"$W/arm"; touch "$W/unstaged"; echo UNSTAGED; echo "dead-man inactive" ;;
       *'kit-9784 state'*) n=$(cat "$W/state-reads" 2>/dev/null || echo 0); echo $((n + 1)) >"$W/state-reads"
         if [[ $n -ge 1 && -f $W/putback-fail ]]; then sed 's/^run \(.*conf\) .*/run \1 0000changed/' "$W/state.txt"; else cat "$W/state.txt"; fi
         echo STATE-READ ;;

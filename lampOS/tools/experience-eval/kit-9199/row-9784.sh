@@ -7,13 +7,17 @@
 # volume is read/set/put back over play-at.sh's own ssh ControlPath. Then, only with EMPTY_ROOM=1 (the operator's word
 # that nobody is in the room) and speaker "-", diagnostics.py's separate blocks (no-call room talk, repeats, an 8 s
 # timer), which need no microphone (they play with `say` here, so a remote speaker skips them). No --judge-answers: the Mac's microphone is never opened, so answer
-# correctness stays unknown. No day zone (--no-day-zone): nothing is bound or restarted on the lamp. The interleaved
-# A/B (interleave.py) is not run here.
+# correctness stays unknown. No day zone (--no-day-zone): nothing is bound or restarted on the lamp.
+# AB=1 (the Lead, for Wed 9 Dec): the interleaved A/B instead, on one lamp in one session: blocks A, B, A, B ... (PAIRS,
+# default 2, 1..4) of scenes A-E, each a run.py run. Arm A = the installed build as is; arm B = the same + the AB_B config
+# below (a PR's ARM64 artifact binary staged, Environment= switches) in a /run drop-in. Scored by ab_report.py (per arm:
+# bad moments, scenes, Implicit, first audio, perk-up; bad_moments.compare). Kai is refused (memory keeps the scenes).
 #
 #   LAMP=lamp-52e6 row-9784.sh                 the live run (needs V2's YES, the turn line, the lock, 22:00-07:00)
 #   LAMP=lamp-52e6 PREFLIGHT_ONLY=1 row-9784.sh  every read and guard ("would PASS/REFUSE"), nothing changed
 #   DRY=1 (or STUB=1) ...                      stubs on PATH (ssh, say, osascript) and a stub lock: no lamp, no ssh
 #   row-9784.sh sha                            prints the kit's sha12 (what V2 writes on the YES file's line 1)
+#   LAMP=lamp-361f AB=1 [PAIRS=2] row-9784.sh   the interleaved A/B (same YES, turn, lock, night or DAYTIME_OK)
 #
 # The team rules followed (KIT-PRIMER; skill-builder's row-8706q.sh / row-9760.sh):
 #   - lamp from ~/lamp-rows/v2/lamps.tsv by LAMP (lamphost.sh): not in it = REFUSED. A speaker other than "-" needs
@@ -35,6 +39,19 @@ set -u
 NAME=row-9784 ISSUE=9784 HOLDER=seventh MACVOL=70
 KIT_HOME=${KIT_HOME:-$HOME/lamp-rows/seventh-9784}   # YES file, frozen copies, out-*, posts.txt: never in a repo
 LOCK_SHA=a55b878c0665
+# ---- AB=1's arm B, pinned (this file is in the kit sha: an edit is a new kit and a new YES). One line a unit:
+#   "<unit> <sha256 of the unit's binary in the artifact, or - for the installed one> [KEY=value ...]"
+# each KEY=value an Environment= line in the unit's /run drop-in. Wed 9 Dec: #9820 only (the Lead 8 Dec 16:30); a
+# lamp-voice line waits for First's answer. A binary comes from AB_ART_ID (lampos-arm64-<AB_HEAD>, "lampOS on ARM64"
+# run AB_RUN, completed/success), its zip digest ART_PIN, read with gh api (read only) and checked by sha.
+AB_PR=9820 AB_HEAD=ce586110d05850608acdf09fdc7396879cf58ee6
+AB_RUN=48024053158 AB_ART_ID=16150404615
+ART_PIN=779f5bfc216fad48624d41ef4c3f638b6da07b07b56ea5efcb539443582911c5
+AB_B=(
+  "lamp-body 0d7f8140a16f27d2b64b45bd735d94680f6db04267375a3871b992ec5fd993f8 LAMP_BODY_CALL_NEEDS_LINE=on"
+)
+# the lamp side: the stage dir, the drop-in name (sorts after Fifth's zzz-fifth-feedhold.conf), the dead-man unit
+SD=/var/lib/ee9784-ab CONF=zzzz-ee9784-ab.conf DMU=ee9784-ab-deadman
 
 # The kit's files: what is frozen and hashed: the .py/.sh of the kit folder and lamp/ only (no venv, results, tests or
 # the DRY's own files: a row runs none of them).
@@ -65,6 +82,24 @@ LOCK=${LOCK_CMD:-$HOME/seventh-watch/lamp-lock.sh}
 YESF=$KIT_HOME/KIT9784-YES-$HEX POSTS=$KIT_HOME/posts.txt
 RENEW_S=${RENEW_S:-240} RUN_CAP_MIN=${RUN_CAP_MIN:-90}
 PLAYAT=${PLAYAT_CMD:-$HOME/lamp-rows/v2/play-at.sh}
+AB=${AB:-} PAIRS=${PAIRS:-2} RUNPY=$HERE/run.py AB_POLL_S=2
+[[ -z $AB || $AB == 1 ]] || { echo "REFUSED: AB=$AB: only 1 or unset"; exit 64; }
+if [[ -n $AB ]]; then
+  [[ $PAIRS =~ ^[1-4]$ ]] || { echo "REFUSED: PAIRS=$PAIRS: 1..4"; exit 64; }
+  if [[ $MODE == dry ]]; then   # a DRY's stand-ins: a stub artifact's digest and binary sha, a stub run.py
+    ART_PIN=${DRY_ART_PIN:-$ART_PIN} RUNPY=${DRY_RUNPY:-$RUNPY} AB_POLL_S=0
+    export DRY_KIT=$HERE   # the stub run.py scores with this kit's bad_moments
+    [[ -n ${DRY_AB_SHA:-} ]] && for i in "${!AB_B[@]}"; do set -- ${AB_B[$i]}; [[ $2 == - ]] || { u=$1; shift 2; AB_B[$i]="$u $DRY_AB_SHA${*:+ $*}"; }; done
+  fi
+  AB_UNITS=
+  for l in "${AB_B[@]}"; do set -- $l; AB_UNITS="$AB_UNITS $1"
+    [[ $1 =~ ^lamp-[a-z-]+$ && ( $2 == - || $2 =~ ^[0-9a-f]{64}$ ) ]] || { echo "REFUSED: AB_B line '$l': not '<unit> <sha256|-> [KEY=value ...]'"; exit 64; }
+    shift 2; for k in "$@"; do [[ $k =~ ^[A-Z_][A-Z0-9_]*=[A-Za-z0-9._:/-]*$ ]] || { echo "REFUSED: AB_B '$l': '$k' is not KEY=value"; exit 64; }; done; done
+  AB_UNITS=${AB_UNITS# }; [[ -n $AB_UNITS && ${#AB_B[@]} == $(tr ' ' '\n' <<<"$AB_UNITS" | sort -u | grep -c .) ]] || { echo "REFUSED: AB_B is empty or names a unit twice"; exit 64; }
+  [[ $AB_HEAD =~ ^[0-9a-f]{40}$ && $ART_PIN =~ ^[0-9a-f]{64}$ && $AB_RUN =~ ^[0-9]+$ && $AB_ART_ID =~ ^[0-9]+$ ]] || { echo "REFUSED: AB_HEAD/ART_PIN/AB_RUN/AB_ART_ID not pinned"; exit 64; }
+  RUN_CAP_MIN=${RUN_CAP_MIN_AB:-$((PAIRS * 2 * 42 + 15))}   # a block took 35 min on Jade (8 Dec 15:14-15:49)
+  DM_MIN=$((RUN_CAP_MIN + 15))   # the dead-man: 15 min after the renewer's cap stops the run
+fi
 volcmd() { if [[ $1 == set ]]; then echo "set volume output volume $2 without output muted"; else echo 'output volume of (get volume settings)'; fi; }
 if [[ $LSPEAKER == - ]]; then SPK="this Mac"
   macvol() { osascript -e "$(volcmd "$@")"; }
@@ -75,7 +110,7 @@ else   # skill-builder's row-8706q / run-9766w macvol: the Mac beside the lamp, 
   export PLAY_AT=$PLAYAT LAMP_SPEAKER=$LSPEAKER   # run.py plays each line with play-at.sh
 fi
 if [[ $MODE == dry ]]; then   # a DRY never reaches a real lamp, lock, turn line, Mac volume or speaker Mac
-  for c in ssh say osascript afconvert; do [[ $(command -v $c) == "${DRY_BIN:-/nonexistent}/$c" ]] ||
+  for c in ssh say osascript afconvert gh; do [[ $(command -v $c) == "${DRY_BIN:-/nonexistent}/$c" ]] ||
     { echo "REFUSED: DRY with the real $c ($(command -v $c)): put dry/ stubs first on PATH (DRY_BIN)"; exit 64; }; done
   [[ $PLAYAT == "$HOME/lamp-rows/v2/play-at.sh" ]] && { echo "REFUSED: DRY with the real play-at.sh (PLAYAT_CMD)"; exit 64; }
   [[ $LOCK == "$HOME/seventh-watch/"* || $TURNF == "$HOME/lamp-rows/"* || $KIT_HOME == "$HOME/lamp-rows/"* ]] &&
@@ -95,7 +130,111 @@ state() { q 'bash -s' <"$HERE/lamp/state.sh" 2>&1; }
 hour() { echo $((10#${DRY_HOUR:-$(date +%H)})); }
 post() { echo "$(date '+%Y-%m-%d %H:%M') seventh $NAME $1 $LAMP: $2" >>"$POSTS"; log "POST $1: $2"; }
 
-log "$NAME kit $KSHA (frozen ${HERE}, from ${FROZEN_OF}), $LAMP ($LNAME, $LAMP_SSH_TARGET), mode $MODE"
+# ---- AB=1: the artifact on this Mac, and the lamp side (scripts sent to `sudo -n bash -s`, each tagged on line 1)
+[[ -n $AB ]] && WHAT="#$ISSUE experience-eval A/B on $LAMP ($LNAME), $PAIRS pairs A,B: A = installed build as is, B = + #$AB_PR ${AB_HEAD:0:10} ($(printf '%s; ' "${AB_B[@]}" | sed 's/ [0-9a-f]\{64\}/ artifact binary/g; s/; $//')), scenes A-E from $SPK (say, Mac $MACVOL), kit $KSHA"
+art() { local A=$KIT_HOME/art-${AB_HEAD:0:10} r st co hs nm ex dg l u w k s sums n
+  r=$(gh api "repos/autonomous-ai/lampOS/actions/runs/$AB_RUN" --jq '[.status, (.conclusion // "none"), .head_sha] | @tsv' 2>/dev/null)
+  IFS=$'\t' read -r st co hs <<<"$r"
+  [[ $st == completed && $co == success && $hs == "$AB_HEAD" ]] || { ART_WHY="run $AB_RUN: ${st:-unread}/${co:-unread} on ${hs:0:10}, needs completed/success on ${AB_HEAD:0:10}"; return 1; }
+  r=$(gh api "repos/autonomous-ai/lampOS/actions/artifacts/$AB_ART_ID" --jq '[.name, .expired, (.digest // "")] | @tsv' 2>/dev/null)
+  IFS=$'\t' read -r nm ex dg <<<"$r"
+  [[ $nm == "lampos-arm64-$AB_HEAD" && $ex == false && $dg == "sha256:$ART_PIN" ]] ||
+    { ART_WHY="artifact $AB_ART_ID: '${nm:-unread}', expired ${ex:-?}, digest ${dg:0:19}: not a live lampos-arm64-${AB_HEAD:0:10} of ART_PIN ${ART_PIN:0:12}"; return 1; }
+  if [[ ! -f $A/OK ]]; then
+    [[ -e $A ]] && { ART_WHY="$A is there without OK: look, then move it aside by hand"; return 1; }
+    mkdir -p "$A/dl" && gh api "repos/autonomous-ai/lampOS/actions/artifacts/$AB_ART_ID/zip" >"$A/dl/art.zip" 2>/dev/null || { ART_WHY="artifact $AB_ART_ID not downloaded"; return 1; }
+    [[ $(shasum -a 256 "$A/dl/art.zip" | cut -d' ' -f1) == "$ART_PIN" ]] || { ART_WHY="the zip is not ART_PIN ${ART_PIN:0:12}"; return 1; }
+    unzip -q -o "$A/dl/art.zip" SHA256SUMS TREE $(for l in "${AB_B[@]}"; do set -- $l; [[ $2 == - ]] || echo "$1"; done) -d "$A" && rm -rf "$A/dl" || { ART_WHY="unzip of $A/dl/art.zip"; return 1; }
+    echo "$ART_PIN" >"$A/OK"; fi
+  [[ $(cat "$A/OK") == "$ART_PIN" ]] || { ART_WHY="$A/OK names another zip than ART_PIN"; return 1; }
+  for l in "${AB_B[@]}"; do set -- $l; u=$1 w=$2; shift 2; [[ $w == - ]] && continue
+    s=$(shasum -a 256 "$A/$u" 2>/dev/null | cut -d' ' -f1); sums=$(awk -v b="$u" '$2 == b {print $1}' "$A/SHA256SUMS")
+    [[ $s == "$w" && $s == "$sums" ]] || { ART_WHY="$u sha256 ${s:0:12}: pinned ${w:0:12}, SHA256SUMS ${sums:0:12}"; return 1; }
+    [[ $MODE == dry || $(file "$A/$u") == *"ARM aarch64"* ]] || { ART_WHY="$u is not an aarch64 binary"; return 1; }
+    for k in "$@"; do n=$(LC_ALL=C grep -c -a -F -- "${k%%=*}" "$A/$u"); (( n > 0 )) || { ART_WHY="$u does not read ${k%%=*}: not the PR"; return 1; }; done; done
+  ART=$A ART_WHY="run $AB_RUN completed/success, artifact $AB_ART_ID zip ${ART_PIN:0:12}, $(for l in "${AB_B[@]}"; do set -- $l; [[ $2 == - ]] || printf '%s %s ' "$1" "${2:0:12}"; done)by sha"; }
+back_sh() { cat <<EOF
+#!/bin/sh
+# ee9784-ab put-back (seventh, row-9784 AB=1 on $LAMP): only the kit's own $CONF drop-ins and $SD. Safe twice.
+for u in $AB_UNITS lamp-update; do rm -f /run/systemd/system/\$u.service.d/$CONF; rmdir /run/systemd/system/\$u.service.d 2>/dev/null; done
+systemctl daemon-reload
+systemctl restart $AB_UNITS lamp-update
+rm -rf $SD
+echo "\$(date +%H:%M) seventh row-9784 AB on $LAMP: put back (\${WHO:-dead-man}): $CONF drop-ins and $SD off" >>/home/orangepi/loans.txt
+echo UNSTAGED
+EOF
+}
+# pre (read only): nothing of ours left, lamp-update holdable, each unit started from /opt/lampOS/<part>/current/<unit>
+pre_sh() { local u; echo '# ee9784-ab pre'
+  echo "test -e $SD && echo 'PRE-BAD $SD is there'; ls /run/systemd/system/*.service.d/$CONF 2>/dev/null | sed 's/^/PRE-BAD left: /'"
+  echo "systemctl cat lamp-update.service | grep -E '^ExecStart=.' | tail -n 1 | grep -q -- ' --apply on' || echo 'PRE-BAD lamp-update has no --apply on'"
+  for u in $AB_UNITS; do echo "c=\$(systemctl cat $u.service | grep -E '^ExecStart=.' | tail -n 1); c=\${c#ExecStart=}; c=\${c%% *}; case \$c in /opt/lampOS/*/current/$u) ;; *) echo \"PRE-BAD $u starts \$c\";; esac"; done
+  echo 'echo AB-PRE-DONE'; }
+# read (read only): one line a unit, "<unit> <active> <sha256 of /proc/<MainPID>/exe> KEY=value|KEY=unset ..."
+read_sh() { local l u k; echo '# ee9784-ab read'
+  for l in "${AB_B[@]}"; do set -- $l; u=$1; shift 2
+    echo "p=\$(systemctl show -p MainPID --value $u); e=\$(sha256sum </proc/\$p/exe 2>/dev/null | cut -c1-64); l=\"$u \$(systemctl is-active $u) \${e:-none}\""
+    for k in "$@"; do k=${k%%=*}; echo "v=\$(tr '\\0' '\\n' </proc/\$p/environ 2>/dev/null | grep '^$k=' | tail -n 1); l=\"\$l \${v:-$k=unset}\""; done
+    echo 'echo "$l"'; done
+  echo 'echo AB-READ'; }
+abread() { local x; x=$(read_sh | q 'sudo -n bash -s' 2>&1); [[ ${x##*$'\n'} == AB-READ ]] && sed '$d' <<<"$x"; }
+# stage: the dead-man first, then lamp-update held (--apply off: the build stays for every block), then each unit's
+# arm-B drop-in made in $SD/dropins (not yet in /run): a staged binary as cp -as of its current + the artifact's file
+stage_sh() { local l u w k; echo '# ee9784-ab stage'
+  echo "set -e; umask 022; test ! -e $SD"
+  echo "install -d -m 0755 $SD $SD/dropins; printf '%s\n' $(printf %q "$(back_sh)") >$SD/back.sh; chmod 0700 $SD/back.sh; sh -n $SD/back.sh"
+  echo "systemd-run -q --unit=$DMU --on-active=${DM_MIN}min --setenv=WHO=dead-man /bin/sh $SD/back.sh"
+  echo "test \"\$(systemctl is-active $DMU.timer)\" = active || { echo 'STAGE-STOP the dead-man is not armed'; exit 3; }; echo 'dead-man: active, $DM_MIN min'"
+  echo "x=\$(systemctl cat lamp-update.service | grep -E '^ExecStart=.' | tail -n 1); case \$x in *' --apply on'*) ;; *) echo 'STAGE-STOP lamp-update has no --apply on'; exit 3;; esac"
+  echo "install -d -m 0755 /run/systemd/system/lamp-update.service.d; printf '[Service]\nExecStart=\n%s\n' \"\$(printf '%s' \"\$x\" | sed 's/ --apply on/ --apply off/')\" >/run/systemd/system/lamp-update.service.d/$CONF"
+  echo "systemctl daemon-reload; systemctl restart lamp-update"
+  echo "for i in \$(seq 1 20); do um=\$(systemctl show -p MainPID --value lamp-update); [ \"\${um:-0}\" != 0 ] && tr '\\0' ' ' </proc/\$um/cmdline 2>/dev/null | grep -q -- ' --apply off' && break; sleep 0.5; done"
+  echo "tr '\\0' ' ' </proc/\$(systemctl show -p MainPID --value lamp-update)/cmdline 2>/dev/null | grep -q -- ' --apply off' || { echo 'STAGE-STOP the running lamp-update has no --apply off'; exit 3; }"
+  for l in "${AB_B[@]}"; do set -- $l; u=$1 w=$2; shift 2
+    echo "x=\$(systemctl cat $u.service | grep -E '^ExecStart=.' | tail -n 1); c=\${x#ExecStart=}; c=\${c%% *}; b="
+    echo "case \$c in /opt/lampOS/*/current/$u) ;; *) echo \"STAGE-STOP $u starts \$c\"; exit 3;; esac"
+    if [[ $w != - ]]; then
+      echo "install -d -m 0755 $SD/$u; cp -as \"\$(readlink -f \${c%/*})/.\" $SD/$u/; b=$SD/$u/$u"
+      echo "test -L \$b || { echo \"STAGE-STOP \$b is not a link\"; exit 3; }; rm -f \$b; install -m 0755 /tmp/ee9784-$u \$b; rm -f /tmp/ee9784-$u"
+      echo "echo \"$w  \$b\" | sha256sum -c --quiet || { echo 'STAGE-STOP the staged $u is not ${w:0:12}'; exit 3; }"; fi
+    echo "{ echo '[Service]'; if [ -n \"\$b\" ]; then echo 'ExecStart='; echo \"ExecStart=\$b\${x#ExecStart=\$c}\"; fi;$(for k in "$@"; do printf " echo 'Environment=%s';" "$k"; done) } >$SD/dropins/$u.conf"
+  done
+  echo 'echo STAGED-OK'; }
+# arm A|B: our drop-in out of / into each unit's /run dir, then the units restarted (both arms: the same restart)
+arm_sh() { local a=$1 u d; echo "# ee9784-ab arm $a"; echo 'set -e'
+  for u in $AB_UNITS; do d=/run/systemd/system/$u.service.d
+    if [[ $a == B ]]; then echo "install -d -m 0755 $d; install -m 0644 $SD/dropins/$u.conf $d/$CONF"
+    else echo "rm -f $d/$CONF; rmdir $d 2>/dev/null || true"; fi; done
+  echo "systemctl daemon-reload; systemctl restart $AB_UNITS; echo ARM-OK"; }
+# the readback an arm must give: A = as found (AB0); B = the pinned binary (or the found one for "-") and the values
+ab_expect() { local a=$1 l u w f s; for l in "${AB_B[@]}"; do set -- $l; u=$1 w=$2; shift 2; f=$(grep "^$u " <<<"$AB0")
+    if [[ $a == A ]]; then echo "$f"; else s=$(cut -d' ' -f3 <<<"$f"); [[ $w == - ]] || s=$w; echo "$u active $s${*:+ $*}"; fi; done; }
+ab_wait() { local want got i; want=$(ab_expect "$1")
+  for i in $(seq 1 20); do got=$(abread); [[ $got == "$want" ]] && break; sleep "$AB_POLL_S"; done
+  printf '%s arm %s%s\n%s\n' "$(date +%T)" "$1" "${2:+ ($2)}" "${got:-unread}" >>"$OUT/arms.txt"
+  [[ $got == "$want" ]] && { log "arm $1 readback: $(tr '\n' ';' <<<"$got")"; return 0; }
+  AB_MISS="readback '$(tr '\n' ';' <<<"${got:-unread}")', want '$(tr '\n' ';' <<<"$want")'"; return 1; }
+ab_arm() { local x; x=$(arm_sh "$1" | q 'sudo -n bash -s' 2>&1)
+  [[ $x == *ARM-OK* ]] || { RES="STOPPED: arm $1 not set on the lamp ($(tr '\n' ' ' <<<"$x" | cut -c1-160))"; return 1; }
+  ab_wait "$1" || { RES="STOPPED: arm $1 is not running as its arm: $AB_MISS"; return 1; }; }
+ab_stage() { local l u x
+  STAGED=1   # from here the put-back runs whatever happens
+  for l in "${AB_B[@]}"; do set -- $l; [[ $2 == - ]] && continue; u=$1
+    q "cat >/tmp/ee9784-$u" <"$ART/$u" || { RES="VOID: staging: $u not uploaded"; return 1; }; done
+  x=$(stage_sh | q 'sudo -n bash -s' 2>&1); log "staging: $(tr '\n' ';' <<<"$x")"
+  [[ $x == *STAGED-OK* ]] || { RES="VOID: staging not confirmed ($(grep -o 'STAGE-STOP.*' <<<"$x" | head -n 1 || echo "${x:0:120}"))"; return 1; }
+  [[ $x == *"dead-man: active"* ]] || { RES="VOID: staging: the dead-man not reported armed"; return 1; }; }
+# put-back of AB (finish, before restore.sh): back.sh inline (works even when the stage stopped half-way), the
+# dead-man stopped, every unit back on its found binary and values. AB_PB: "; <miss>" for each miss.
+ab_back() { local x; AB_PB=
+  x=$( { echo '# ee9784-ab back'; echo 'WHO=mac; export WHO'; back_sh | sed 1d
+    echo "systemctl stop $DMU.timer 2>/dev/null; systemctl reset-failed $DMU.timer $DMU.service 2>/dev/null; echo \"dead-man \$(systemctl is-active $DMU.timer)\""; } | q 'sudo -n bash -s' 2>&1)
+  log "AB put-back: $(tr '\n' ';' <<<"$x")"
+  [[ $x == *UNSTAGED* ]] || AB_PB="$AB_PB; AB put-back did not finish"
+  [[ $x == *"dead-man active"* ]] && AB_PB="$AB_PB; the dead-man timer is still active"
+  ab_wait A put-back || AB_PB="$AB_PB; AB units not as found: $AB_MISS"; }
+
+log "$NAME kit $KSHA (frozen ${HERE}, from ${FROZEN_OF}), $LAMP ($LNAME, $LAMP_SSH_TARGET), mode $MODE${AB:+, AB=1 PAIRS=$PAIRS}"
 # ---- the guards (PREFLIGHT_ONLY reads them all and changes nothing)
 l1=$(sed -n 1p "$YESF" 2>/dev/null)
 guard yes "$YESF line 1 '${l1:-none}', kit $KSHA" "$([[ $l1 == "$KSHA" ]] && echo pass || echo REFUSE)"
@@ -121,6 +260,13 @@ if [[ $LSPEAKER != - && $V0 =~ ^[0-9]+$ ]]; then   # a second read times one ssh
 fi
 pyok=$(python3 -B -I -c "import sys; sys.path.insert(0, '$HERE'); import run, diagnostics; print('ok', sys.version.split()[0])" 2>&1 | tail -n 1)
 guard python "$pyok" "$([[ $pyok == ok* ]] && echo pass || echo REFUSE)"
+if [[ -n $AB ]]; then
+  guard ab-lamp "$LAMP ($LNAME)" "$([[ $LAMP != lamp-52e6 ]] && echo pass || echo REFUSE)" || log "  Kai is refused for AB: its memory would keep the scenes between blocks"
+  art; guard ab-art "${ART_WHY:-unread}" "$([[ -n ${ART:-} ]] && echo pass || echo REFUSE)"
+  x=$(pre_sh | q 'sudo -n bash -s' 2>&1); guard ab-lamp-files "$(tr '\n' ';' <<<"$x" | cut -c1-200)" "$([[ $x == *AB-PRE-DONE* && $x != *PRE-BAD* ]] && echo pass || echo REFUSE)"
+  AB0=$(abread); n=0; for u in $AB_UNITS; do grep -qE "^$u active [0-9a-f]{64}( [A-Z_][A-Z0-9_]*=[^ ]*)*$" <<<"$AB0" && n=$((n + 1)); done
+  guard ab-units "as found: $(tr '\n' ';' <<<"${AB0:-unread}")" "$([[ $n == "${#AB_B[@]}" ]] && echo pass || echo REFUSE)"
+fi
 guard empty-room "EMPTY_ROOM=${EMPTY_ROOM:-unset}, speaker $LSPEAKER: diagnostics $([[ -n ${EMPTY_ROOM:-} && $LSPEAKER == - ]] && echo run || echo skipped)" NOTE
 if [[ $MODE == preflight ]]; then
   log "precheck (read only):"; cat "$HERE/lamp/call.sh" "$HERE/lamp/precheck.sh" | q 'bash -s' 2>&1 | tee -a "$OUT/log.txt"
@@ -137,11 +283,12 @@ if [[ $TURN == write ]]; then
   { echo "$NAME (seventh) $LNAME: $WHAT"; tail -n +2 "$TURNF" 2>/dev/null; } >"$TURNF.ee9784" && mv "$TURNF.ee9784" "$TURNF"; log "turn: line 1 written"; fi
 "$LOCK" "$LAMP" try "$HOLDER" "$SESSION" "$WHAT" >>"$OUT/log.txt" 2>&1 || { turn_clear; echo "RESULT: REFUSED $NAME on $LAMP: the lock was not taken; out $OUT"; exit 2; }
 log "lock taken: $HOLDER $SESSION"
-RES= PY= RENEWER= STOPREQ=
+RES= PY= RENEWER= STOPREQ= STAGED= AB_PB=
 stop_py() { [[ -n $PY ]] && kill -0 "$PY" 2>/dev/null && { pkill -TERM -P "$PY"; kill -TERM "$PY"; }; return 0; }
 finish() { local pb= x
   trap - EXIT INT TERM
   [[ -n $RENEWER ]] && kill "$RENEWER" 2>/dev/null; stop_py; wait 2>/dev/null
+  [[ -n $STAGED ]] && { ab_back; pb="$pb$AB_PB"; }
   [[ -n $V0 ]] && macvol set "$V0" >/dev/null && log "Mac volume back to $V0"
   x=$(cat "$HERE/lamp/call.sh" "$HERE/lamp/restore.sh" | q 'bash -s' 2>&1); printf '%s\n' "$x" >"$OUT/restore.txt"
   [[ $x == *RESTORE-DONE* && $x != *RESTORE-INCOMPLETE* ]] || pb="$pb; restore.sh did not finish"
@@ -151,23 +298,41 @@ finish() { local pb= x
   diff "$OUT/state-before.txt" "$OUT/state-after.txt" >"$OUT/state-diff.txt" || pb="$pb; not as found: $(grep '^[<>]' "$OUT/state-diff.txt" | head -n 4 | tr '\n' ' ')"
   [[ -e $OUT/lock-lost ]] && RES="STOPPED: the lock was lost mid-run ($(cat "$OUT/lock-lost")); ${RES:-}"
   if [[ -n $pb ]]; then RES="STOPPED: put-back not OK, look at the lamp before any other row, lock KEPT:${pb#;}; ${RES:-no verdict}"
-  else RES="${RES:-VOID: ended with no verdict}; put-back OK (restore, test-made 0, build/exe/run files/speaker/mute = as found)"
+  else RES="${RES:-VOID: ended with no verdict}; put-back OK (${STAGED:+AB drop-ins + stage off, $AB_UNITS exe/values as found, }restore, test-made 0, build/exe/run files/speaker/mute = as found)"
     "$LOCK" "$LAMP" release "$HOLDER" "$SESSION" >>"$OUT/log.txt" 2>&1 && log "lock released" || RES="$RES; lock release FAILED"; fi
   turn_clear
   post END "$RES"; echo "RESULT: $RES; out $OUT" | tee -a "$OUT/log.txt"; }
 trap finish EXIT; trap 'STOPREQ=1; RES="VOID: STOPPED by a signal"; stop_py' INT TERM
 macvol set "$MACVOL" >/dev/null; v=$(macvol get); [[ $v == "$MACVOL" ]] || { RES="VOID: the volume of $SPK is $v, not $MACVOL"; exit 1; }
-post START "$WHAT, about 50 min$([[ ${DAYTIME_OK:-} == 1 ]] && echo ", DAYTIME_OK=1 (a day slot by V2's YES)")"
+post START "$WHAT, about $([[ -n $AB ]] && echo $((PAIRS * 2 * 40)) || echo 50) min$([[ ${DAYTIME_OK:-} == 1 ]] && echo ", DAYTIME_OK=1 (a day slot by V2's YES)")"
 ( t0=$SECONDS; while sleep "$RENEW_S"; do
     "$LOCK" "$LAMP" renew "$HOLDER" "$SESSION" >/dev/null 2>&1 || { echo "renew failed $(date +%H:%M:%S)" >"$OUT/lock-lost"; break; }
     (( SECONDS - t0 > RUN_CAP_MIN * 60 )) && { echo "RUN_CAP_MIN $RUN_CAP_MIN passed" >"$OUT/lock-lost"; break; }
   done; p=$(cat "$OUT/py.pid" 2>/dev/null); [[ -n $p ]] && { pkill -TERM -P "$p"; kill -TERM "$p"; } 2>/dev/null ) &
 RENEWER=$!
+rc_res() { case $1 in 2) echo "VOID: run.py rc 2 (EARSHOT-FAIL: the lamp did not hear this Mac)";; 3) echo "VOID: run.py rc 3 (a reminder or timer due within 60 min)";;
+  5) echo "VOID: run.py rc 5 (PLAY-FAIL: a line did not play on the lamp's Mac)";; 4) echo "VOID: run.py rc 4 (not quiet for 12 min)";; *) echo "${RES:-VOID: run.py rc $1}";; esac; }
+if [[ -n $AB ]]; then   # ---- AB=1: stage once, then A, B, A, B ... each a run.py block; the put-back is finish's
+  ab_stage || exit 1
+  B_SW="+ #$AB_PR ${AB_HEAD:0:10}: $(printf '%s; ' "${AB_B[@]}" | sed 's/ [0-9a-f]\{64\}/ artifact binary/g; s/; $//')"
+  for ((p = 1; p <= PAIRS; p++)); do for a in A B; do
+    [[ -n $STOPREQ ]] && exit 1
+    [[ -e $OUT/lock-lost ]] && { RES="VOID: stopped before block $a$p ($(cat "$OUT/lock-lost"))"; exit 1; }
+    ab_arm "$a" || exit 1
+    sw="as installed"; [[ $a == B ]] && sw=$B_SW
+    log "block $a$p: run.py --label ab-$a$p"
+    EVAL_RESULTS=$OUT/blocks nice -n 5 python3 -B -I "$RUNPY" --label "ab-$a$p" --switches "$sw" --no-day-zone ${SCENES:+--scenes "$SCENES"} >>"$OUT/run.txt" 2>&1 &
+    PY=$!; echo "$PY" >"$OUT/py.pid"; wait "$PY"; RC=$?
+    while [[ -n $STOPREQ ]] && kill -0 "$PY" 2>/dev/null; do wait "$PY"; done
+    [[ $RC == 0 ]] || { RES="$(rc_res $RC) in block $a$p"; exit 1; }; done; done
+  python3 -B -I "$HERE/ab_report.py" "$OUT/blocks" >"$OUT/ab-report.txt" 2>&1; RC=$?
+  RES="$([[ $RC == 0 ]] && echo DONE || echo VOID): AB scored, $PAIRS pairs, rc $RC ($OUT/ab-report.txt: $(grep '^compare' "$OUT/ab-report.txt" | cut -c1-200))"
+  log "ab_report rc $RC"; exit 0
+fi
 EVAL_RESULTS=$OUT nice -n 5 python3 -B -I "$HERE/run.py" --label baseline --no-day-zone ${SCENES:+--scenes "$SCENES"} >>"$OUT/run.txt" 2>&1 &
 PY=$!; echo "$PY" >"$OUT/py.pid"; wait "$PY"; RC=$?
 while [[ -n $STOPREQ ]] && kill -0 "$PY" 2>/dev/null; do wait "$PY"; done
-case $RC in 0) RES="DONE: baseline scored ($(ls "$OUT"/*-baseline-*.txt 2>/dev/null | head -n 1))";; 2) RES="VOID: run.py rc 2 (EARSHOT-FAIL: the lamp did not hear this Mac)";;
-  3) RES="VOID: run.py rc 3 (a reminder or timer due within 60 min)";; 5) RES="VOID: run.py rc 5 (PLAY-FAIL: a line did not play on the lamp's Mac)";; 4) RES="VOID: run.py rc 4 (not quiet for 12 min)";; *) RES="${RES:-VOID: run.py rc $RC}";; esac
+case $RC in 0) RES="DONE: baseline scored ($(ls "$OUT"/*-baseline-*.txt 2>/dev/null | head -n 1))";; *) RES=$(rc_res $RC);; esac
 log "run.py rc $RC: $RES"
 if [[ $RC == 0 && -n ${EMPTY_ROOM:-} && $LSPEAKER == - && -z $STOPREQ && ! -e $OUT/lock-lost ]]; then
   python3 -B -I "$HERE/diagnostics.py" --execute --empty-room --output "$OUT/diagnostics.json" >>"$OUT/run.txt" 2>&1 & PY=$!; echo "$PY" >"$OUT/py.pid"

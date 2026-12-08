@@ -1,7 +1,7 @@
 #!/bin/bash
 # dry-9784.sh (#9784): row-9784.sh against stubs only (dry/bin ssh, say, osascript, afconvert on PATH; dry/lock.sh;
 # dry/lamps.tsv; dry/play-at.sh + dry/jade-mac for a lamp whose speaker is another Mac),
-# one sandbox per case under a temp dir: no lamp, no ssh, no sound, no real lock or turn line. Writes dry-9784.txt.
+# dry/bin/gh + dry/run-stub.py for AB=1; one sandbox per case under a temp dir: no lamp, no ssh, no sound, no real lock or turn line. Writes dry-9784.txt.
 #   ./dry-9784.sh          every case; exit 0 only when all pass
 set -u
 K=$(cd "$(dirname "$0")" && pwd); TOP=$(mktemp -d "${TMPDIR:-/tmp}/dry-9784.XXXXXX"); OUTF=$K/dry-9784.txt
@@ -85,6 +85,60 @@ world nostub lamp-0001
 R=$(env -u DRY_BIN DRY=1 DRY_WORLD_DIR="$W" KIT_HOME="$H" TURNF="$T" LOCK_CMD="$K/dry/lock.sh" PLAYAT_CMD="$K/dry/play-at.sh" LAMPS_TSV="$K/dry/lamps.tsv" \
   LAMP=lamp-0001 /bin/bash "$K/row-9784.sh" 2>&1)
 check dry-without-stubs-refused 'has "REFUSED: DRY with the real ssh"' '[[ ! -e $W/ssh.log ]]'
+
+# ---- AB=1 (#9784, Wed 9 Dec): the #9820-only config as pinned (lamp-body + LAMP_BODY_CALL_NEEDS_LINE=on), a stub
+# artifact (its zip digest and lamp-body sha stand in for ART_PIN and the pinned sha: DRY_ART_PIN / DRY_AB_SHA, DRY
+# only), dry/bin/gh answering the reads, dry/run-stub.py for run.py (arm A one held call, arm B none).
+AB_HEAD=$(sed -n 's/^AB_PR=[0-9]* AB_HEAD=\([0-9a-f]\{40\}\).*/\1/p' "$K/row-9784.sh")
+abart() { local d=$TOP/$1/art; mkdir -p "$d"; printf 'stub lamp-body, reads LAMP_BODY_CALL_NEEDS_LINE\n' >"$d/lamp-body"; echo "$AB_HEAD" >"$d/TREE"
+  (cd "$d" && shasum -a 256 lamp-body >SHA256SUMS && zip -q -X art.zip SHA256SUMS TREE lamp-body)
+  ABSHA=$(shasum -a 256 "$d/lamp-body" | cut -d' ' -f1); ZSHA=$(shasum -a 256 "$d/art.zip" | cut -d' ' -f1)
+  cp "$d/art.zip" "$W/art.zip"; echo "$ABSHA" >"$W/ab-sha"
+  printf 'completed\tsuccess\t%s\n' "$AB_HEAD" >"$W/gh-run"; printf 'lampos-arm64-%s\tfalse\tsha256:%s\n' "$AB_HEAD" "$ZSHA" >"$W/gh-art"; }
+kab() { local l=$1; shift; kit "$l" AB=1 DRY_ART_PIN="${PIN:-$ZSHA}" DRY_AB_SHA="$ABSHA" DRY_RUNPY="$K/dry/run-stub.py" "$@"; }
+outd() { sed -n 's/.*; out \(.*\)$/\1/p' <<<"$R" | tail -n 1; }
+
+world ab lamp-0001; abart ab; kab lamp-0001; O=$(outd)
+check ab-pass-2-pairs 'has "RESULT: DONE: AB scored, 2 pairs, rc 0"' 'has "put-back OK (AB drop-ins + stage off, lamp-body exe/values as found"' \
+  '[[ $(grep -o "arm [AB] readback" "$O/log.txt" | tr -d "\n") == "arm A readbackarm B readbackarm A readbackarm B readbackarm A readback" ]]' \
+  '[[ $(ls "$O"/blocks/*-ab-*.json | grep -vc plays) == 4 ]]' 'grep -q "arm A blocks A1 A2" "$O/ab-report.txt"' \
+  'grep -q "perk-up (heard its name -> gesture called) p50 0.3 s" "$O/ab-report.txt"' 'grep -q "perk-up (heard its name -> gesture called) p50 1.1 s" "$O/ab-report.txt"' \
+  'grep -q "reason zero_events.*ratio_at_least" "$O/ab-report.txt"' 'grep -q "implicit: wakes 6, turns 6, stray_turns 0" "$O/ab-report.txt"' \
+  'grep -q "first answer audio p50" "$O/ab-report.txt"' 'grep -q "scene A: answered 2/4" "$O/ab-report.txt"' \
+  '[[ $(shasum -a 256 "$W/upload-lamp-body" | cut -d" " -f1) == "$ABSHA" ]]' \
+  'grep -qx "{ echo .\[Service\].; if \[ -n \"\$b\" \]; then echo .ExecStart=.; echo \"ExecStart=\$b\${x#ExecStart=\$c}\"; fi; echo .Environment=LAMP_BODY_CALL_NEEDS_LINE=on.; } >/var/lib/ee9784-ab/dropins/lamp-body.conf" "$W/stage-body.txt"' \
+  '! grep -q LAMP_HEARD_CALL "$W/stage-body.txt" "$O/log.txt"' 'grep -q "zzzz-ee9784-ab.conf" "$W/stage-body.txt"' \
+  '! grep -v "zzzz-ee9784-ab.conf\|rm -rf /var/lib/ee9784-ab" "$W/back-body.txt" | grep -q "rm "' '! grep -q "systemctl revert" "$W/back-body.txt" "$W/stage-body.txt"' \
+  '! grep -v "^gh api " "$W/gh.log" | grep -q .' 'logs lock.log "release seventh row-9784"' '[[ ! -e $W/lock ]]' \
+  'grep -q " START lamp-0001: #9784 experience-eval A/B .* about 160 min" "$H/posts.txt"' 'grep -q " END lamp-0001: DONE: AB scored" "$H/posts.txt"' \
+  '[[ $(cat $W/macvol) == 35 ]]'
+
+dm=$(grep -n "systemd-run .*ee9784-ab-deadman" "$W/stage-body.txt" | cut -d: -f1); first=$(grep -n "install -d -m 0755 /run/systemd/system\|install -m 0755 /tmp/\|cp -as " "$W/stage-body.txt" | head -n 1 | cut -d: -f1)
+check ab-dead-man-armed-first '[[ -n $dm && -n $first && $dm -lt $first ]]' 'grep -q "^test \"\$(systemctl is-active ee9784-ab-deadman.timer)\" = active" "$W/stage-body.txt"' \
+  'grep -q "staging: .*dead-man: active" "$O/log.txt"'
+
+check ab-lamp-scripts-parse '[[ $(ls "$W"/ab-*.sh | wc -l) -eq 6 ]]' 'for f in "$W"/ab-*.sh; do bash -n "$f" || exit 1; done' \
+  'bash -c "$(grep "^install -d -m 0755 /var/lib/ee9784-ab /var/lib" "$W/ab-stage.sh" | sed "s|>/var/lib/ee9784-ab/back.sh.*| | sh -n|; s|^install[^;]*; ||")"'
+
+world abstage lamp-0001; abart abstage; touch "$W/stage-fail"; kab lamp-0001; O=$(outd)
+check ab-staging-fail-void 'has "RESULT: VOID: staging not confirmed (STAGE-STOP lamp-update has no --apply on (DRY))"' 'has "put-back OK (AB drop-ins"' \
+  '[[ -s $W/back-body.txt ]]' '[[ ! -d $O/blocks ]]' 'logs lock.log "release seventh row-9784"' '[[ -z $(sed -n 1p "$T") ]]'
+
+world abmis lamp-0001; abart abmis; touch "$W/b-exe-mismatch"; kab lamp-0001; O=$(outd)
+check ab-b-exe-mismatch-stopped 'has "RESULT: STOPPED: arm B is not running as its arm: readback .lamp-body active dddd"' \
+  '[[ $(ls "$O"/blocks/*-ab-A1-*.json 2>/dev/null | grep -vc plays) == 1 && -z $(ls "$O"/blocks/*-ab-B1-* 2>/dev/null) ]]' \
+  'has "put-back OK (AB drop-ins"' '[[ -s $W/back-body.txt ]]' 'grep -q " END lamp-0001: STOPPED: arm B" "$H/posts.txt"'
+
+world abpb lamp-0001; abart abpb; touch "$W/ab-putback-fail"; kab lamp-0001
+check ab-putback-miss-stopped-lock-kept 'has "RESULT: STOPPED: put-back not OK, look at the lamp before any other row, lock KEPT: AB units not as found: readback .lamp-body active 8888"' \
+  '! logs lock.log release' '[[ -e $W/lock ]]' 'grep -q " END lamp-0001: STOPPED: put-back not OK" "$H/posts.txt"'
+
+world abkai lamp-52e6; abart abkai; kab lamp-52e6
+check ab-kai-refused 'has "GUARD ab-lamp: lamp-52e6 (Kai) -> REFUSE"' 'has "RESULT: REFUSED"' '! logs lock.log " try "' '[[ ! -e $W/stage-body.txt ]]'
+
+world abpin lamp-0001; abart abpin; PIN=0000000000000000000000000000000000000000000000000000000000000000 kab lamp-0001
+check ab-artifact-digest-not-pinned-refused 'has "GUARD ab-art: artifact .* not a live lampos-arm64-.* of ART_PIN 000000000000 -> REFUSE"' 'has "RESULT: REFUSED"' \
+  '! logs lock.log " try "' '[[ ! -e $W/upload-lamp-body ]]'
 
 echo "DRY $P/$N PASS" | tee -a "$OUTF"
 [[ $P == "$N" ]]
