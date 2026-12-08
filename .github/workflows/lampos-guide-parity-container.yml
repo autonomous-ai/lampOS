@@ -11,13 +11,8 @@ on:
   pull_request:
     branches: [lamp-voice]
     paths:
-      - 'lampOS/dev/tutorials/**'
-      - 'lampOS/dev/examples/**'
-      - 'lampOS/dev/showcase/**'
-      - 'lampOS/dev/python/**'
-      - 'lampOS/dev/bridge/**'
-      - 'lampOS/dev/product/**'
-      - 'lampOS/sdk/python/**'
+      - 'lampOS/dev/**'
+      - 'lampOS/sdk/**'
       - 'lampOS/tools/virtual-lamp/**'
       - 'lampOS/tools/virtual-lamp-docker.sh'
       - 'lampOS/tools/guide-parity/**'
@@ -85,5 +80,6 @@ jobs:
       - name: what the virtual lamp said, and stop it
         if: always()
         run: |
-          tail -n 200 "$RUNNER_TEMP/virtual-lamp.log" || true
+          # The launcher prints a pairing code and pin; this log is public.
+          grep -v 'lamp pair ' "$RUNNER_TEMP/virtual-lamp.log" | tail -n 200 || true
           docker rm -f lampos-virtual || true
