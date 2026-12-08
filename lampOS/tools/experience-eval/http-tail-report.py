@@ -1,4 +1,4 @@
-"""Summarize the sealed #9658 off/on/on/off run, failing on incomplete pairs."""
+"""Summarize the sealed #9658 off/on/off/on run, failing on incomplete pairs."""
 from collections import Counter
 from math import ceil
 from pathlib import Path
@@ -7,7 +7,7 @@ import sys
 
 OPTIONS = re.compile(r"Some\((\d+)\)")
 HEAD = re.compile(r"chat request (\d+) bytes, (\d+) messages, (\d+) tools; its answer began in (\d+) ms")
-ORDER = [(False, 0), (True, 0), (True, 25), (False, 25)]
+ORDER = [(False, 0), (True, 0), (False, 25), (True, 25)]
 
 
 def number(value):

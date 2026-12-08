@@ -26,8 +26,8 @@ run_block() {
 }
 run_block 1 off first
 run_block 2 on first
-run_block 3 on second
-run_block 4 off second
+run_block 3 off second
+run_block 4 on second
 systemctl show lamp-voice.service -p ActiveState -p MainPID -p InvocationID -p NRestarts > "$out/service.after"
 python3 -I "$kit/http-tail-report.py" "$out" > "$out/report.txt"
 cat "$out/report.txt"
