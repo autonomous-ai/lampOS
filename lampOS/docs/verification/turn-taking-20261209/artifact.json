@@ -1,16 +1,14 @@
 {
   "schema": "turn-taking-kit-artifact/1",
-  "archive": "turn-taking-kit-20261209-v1.tgz",
-  "sha256": "b1a693354b0257810e9f9c05583ac1f2152ba07a930aa5ee1ead218e2fe7bf4e",
-  "bytes": 2090085,
-  "members": 100,
-  "contents_sha256": "b839feef4893593075f3491c5128fecce1e855ddbfd677b698fede8a77e4d2d8",
+  "archive": "turn-taking-kit-20261209-v2.tgz",
+  "sha256": "b103efc5beeb082035566cc93ed01fa5e0392b37fdbcd57e8ae087bfe00ec158",
+  "bytes": 2095809,
+  "members": 107,
+  "contents_sha256": "9c1c4216f0f3d8b028879f359529edc832a8ef7ec17b164e6d7f1881c6426d85",
   "host_checks": {
     "schema": "turn-taking-host-checks/1",
-    "supplied_tests": 107,
+    "supplied_tests": 159,
     "retained_mocked_cleanup_tests": 4,
-    "independent_contradiction_probes": 11,
-    "independent_reported_classes_fixed": 7,
     "private_audio_or_device_used": false,
     "speech_preparation": "13 fresh development TTS files rendered to files only; not played",
     "local_validations": 4,
@@ -23,7 +21,14 @@
       18503
     ],
     "goal_eligible": false,
-    "actual_source_acoustic_semantic_qualification": false
+    "actual_source_acoustic_semantic_qualification": false,
+    "replacement_for": "b1a693354b0257810e9f9c05583ac1f2152ba07a930aa5ee1ead218e2fe7bf4e",
+    "review_hold_classes_addressed": 5,
+    "historical_owner_replays_unknown": 2,
+    "historical_tail_proofs_refused": 4,
+    "forbidden_execution_attempts": 0,
+    "prior_v1_independent_contradiction_probes": 11,
+    "prior_v1_independent_reported_classes_fixed": 7
   },
   "device_verified": false,
   "eligible_for_goal": false

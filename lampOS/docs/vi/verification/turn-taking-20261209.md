@@ -7,8 +7,8 @@ sự đồng ý của người giữ đèn trên đúng SHA và PLAYING trên #8
 
 ## Bản đóng gói
 
-`turn-taking-kit-20261209-v1.tgz`: 2.090.085 byte, 100 mục.
-SHA256: `b1a693354b0257810e9f9c05583ac1f2152ba07a930aa5ee1ead218e2fe7bf4e`.
+`turn-taking-kit-20261209-v2.tgz`: 2.095.809 byte, 107 mục.
+SHA256: `b103efc5beeb082035566cc93ed01fa5e0392b37fdbcd57e8ae087bfe00ec158`.
 [artifact.json](../../verification/turn-taking-20261209/artifact.json) ghi khóa;
 `CONTENTS.json` băm từng tệp nội dung. Gói nằm trong `.harness/` của Fourth.
 Không đưa Python, tệp âm thanh hay bản ghi riêng tư vào Git. Gói chỉ chứa mã,
@@ -53,7 +53,12 @@ và băm dòng lệnh phải khớp kế hoạch. Băm môi trường ổn đị
 và năm tên systemd rõ ràng: INVOCATION_ID, JOURNAL_STREAM, SYSTEMD_EXEC_PID,
 WATCHDOG_PID, LISTEN_PID. Giá trị invocation/PID phải khớp tiến trình; băm toàn
 bộ môi trường vẫn được giữ cho từng invocation. Mọi thay đổi khác chặn phép so
-sánh. Khả năng reader words phải có trong metadata, không suy ra từ nhãn biến.
+sánh. Khả năng reader phải xuất hiện đúng một lần trong phiên mới trước khi
+phát setup và candidate: true cho words, false cho on. Nhãn biến không thay
+thế bằng chứng này. Thiếu turn của provider hoặc endpoint trước admission sẽ
+chặn phát. Profile từ chối ASKER_FIRST=on và CUT_IN_NEAR_ASKER=on trước khi
+capture, kể cả khi băm hợp lệ. Record có sẵn được giữ nguyên ở cả hai nhánh;
+bộ này không tự đổi các công tắc đó.
 
 Người vận hành được phép chịu trách nhiệm cài nhánh và khôi phục. Chỉ thu bằng
 chứng khôi phục sau khi ghi xong, không xác nhận trước. Bộ này chỉ đọc biên nhận
@@ -69,29 +74,46 @@ và manifest. Đây là nhóm cục bộ của bộ chạy, không phải kiểm
 Metadata số giữ chủ sở hữu, phiên provider, candidate, chuỗi sự kiện và độ phủ
 đồng hồ. No lấy lượt; Wait đứng riêng dừng câu trả lời mà không tạo yêu cầu mới;
 ho/đáp ngắn phải giữ câu trả lời ban đầu. Muốn ghi nhận nhánh phần mềm cần đúng
-thứ tự hủy/retirement và thời gian nguyên trên thiết bị. Bản ghi thừa sai dạng
+thứ tự hủy/retirement và thời gian nguyên trên thiết bị. Tail có âm thanh chỉ
+hợp lệ với user_interrupted và successor thực đầu tiên được nhận sau khi hủy,
+với cancel <= authority-issued <= tail start. Phải có trường authority riêng,
+không thay bằng giờ admission. Tail của Take không chứng minh spoken Stop.
+Live idle dùng cùng điều kiện: Take đã nghỉ hoàn toàn và đủ bằng chứng cho
+phép lượt tiếp theo; âm thanh chưa rõ trạng thái sẽ chặn lượt đó. Bản ghi thừa sai dạng
 hoặc thiếu bằng chứng vẫn giữ các lượt unknown. Kế hoạch thiếu/sai bị từ chối
 toàn bộ vì không có mẫu số đáng tin.
 
 Đánh giá riêng tư cung cấp khoảng thời gian đầu vào/câu trả lời, lời nói tiếp
 tục và kiểm tra nghĩa, gắn với tài sản lưu giữ. Băm không chứng thực lời đánh
-dấu. `SUPPORTED` chỉ là hỗ trợ nhánh phần mềm ngoại tuyến; kết luận thiết bị,
+dấu. Setup phải khớp pending owner, phiên provider và admission sequence mà
+runner đã giữ. Candidate của setup khác candidate chen vào sau đó. Scorer kiểm
+tra mốc trình phát và clock brackets của capture với quy tắc thời gian và cửa
+sổ đánh giá. Không dùng lượt cũ trong cùng invocation để thay lượt đã chạy.
+`SUPPORTED` chỉ là hỗ trợ nhánh phần mềm ngoại tuyến; kết luận thiết bị,
 âm học và biên độ suy ra vẫn unknown. Không lấy mã thoát để cấp DEFAULT-ON hay
 kết quả mục tiêu #9660.
 
 Asker-first hiện chỉ ghi Keep nên dữ liệu bị chọn lọc. Kiểm tra nguồn xác nhận
 không có luồng trace/audio hiện tại dựng lại đủ mọi cửa sổ đã gán nhãn. Giá trị
 45 đơn vị/6 dB vẫn chưa đo. PM đồng ý PR observer chỉ ghi số trong
-`LAMP_ASKER_FIRST=record` vốn mặc định tắt, hạn thứ Tư 18:00; thử có nhãn sau
+`LAMP_ASKER_FIRST=record` có sẵn, hạn thứ Tư 18:00; thử có nhãn sau
 khi được đọc. Bật on/cut-in là công việc riêng.
 
 ## Kiểm tra trên máy chủ
 
-107 kiểm thử tổng hợp đạt, kể cả từ gói giải nén mới và băm 99 tệp nội dung.
-Bốn kiểm thử dọn dẹp dùng giả lập cũ cũng đạt. Không chạy thiết bị/âm thanh thực
-hay mô hình. Người đọc độc lập tìm bảy nhóm lỗi; bản sửa trả unknown cho 11
-trace mâu thuẫn, giữ 48 lượt khi thiếu tài sản/bằng chứng và từ chối biên nhận
-sai. 62 kiểm thử tập trung và bộ tái hiện độc lập đạt; thực thi runner/transport
-ngoài phạm vi đọc đó. Lần đọc KIT cuối của Tests vẫn là cổng riêng.
+Bản thay thế sửa năm phát hiện HOLD của Tests tại
+[c7512743453](https://github.com/autonomous-ai/lampOS/pull/9842#issuecomment-7512743453).
+159 kiểm thử tổng hợp và bốn kiểm thử dọn dẹp giả lập cũ đạt, kể cả từ gói giải
+nén mới với 106 băm nội dung khớp. Hai bản chạy sai owner cũ trả UNKNOWN tại
+bước nối launch owner. Bốn tail cũ không đủ bằng chứng hủy trực tiếp; mẫu dương
+cũ thiếu authority-issued nên vẫn unknown. Các mẫu Take đầy đủ, qua ranh giới
+âm thanh và tiếp tục lượt sau đều đạt. Hai kỳ vọng Stop+Take-tail bất khả thi
+cũ nay được kiểm tra là unknown.
+
+Bốn kiểm tra build/nhánh vẫn giữ 48 lượt, 16 từ chối tài sản và 2.520 giây.
+Audit hook ghi nhận không có gọi tiến trình/mạng thật, âm thanh hay mô hình.
+Gói v1 và bộ tái hiện gốc được giữ nguyên. Đây chỉ là kiểm tra trên máy chủ;
+vẫn cần KIT READ-OK của Tests trên đúng bản thay thế. Tài liệu này không gỡ
+HOLD và không cấp phép chạy đèn.
 
 [English](../../verification/turn-taking-20261209/README.md).

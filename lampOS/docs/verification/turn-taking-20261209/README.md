@@ -7,8 +7,8 @@ on #8309 remain required before the assigned operator runs it.
 
 ## Exact artifact
 
-`turn-taking-kit-20261209-v1.tgz`: 2,090,085 bytes, 100 members.
-SHA256: `b1a693354b0257810e9f9c05583ac1f2152ba07a930aa5ee1ead218e2fe7bf4e`.
+`turn-taking-kit-20261209-v2.tgz`: 2,095,809 bytes, 107 members.
+SHA256: `b103efc5beeb082035566cc93ed01fa5e0392b37fdbcd57e8ae087bfe00ec158`.
 The local artifact is in Fourth's worktree `.harness/`; [artifact.json](artifact.json)
 records its lock. `CONTENTS.json` hashes every payload file. Python, speech files
 and recordings are not committed to this repository. The archive contains only
@@ -54,7 +54,12 @@ explicit systemd identity names: INVOCATION_ID, JOURNAL_STREAM, SYSTEMD_EXEC_PID
 WATCHDOG_PID and LISTEN_PID. Invocation/PID values are validated against the
 observed process; full raw environment hashes remain bound per invocation.
 Every other environment change refuses the comparison. The words reader's
-actual capability must appear in metadata; its environment label is insufficient.
+actual capability must appear exactly once in the fresh session before setup
+and candidate playback: true for words, false for on. Its environment label
+is insufficient. Missing provider turns and endpoint times before admission
+refuse launch. The profile rejects inherited ASKER_FIRST=on and
+CUT_IN_NEAR_ASKER=on before capture, even with matching hashes. An unchanged
+record setting may remain in both arms; the kit never changes these settings.
 
 The authorized operator supplies arm installation and rollback separately.
 Restore proof is collected after capture, never pre-certified. The kit performs
@@ -71,29 +76,47 @@ Numeric metadata preserves ownership, provider sessions, candidates, sequence
 continuity and clock coverage. No takes the turn; lone Wait stops without a
 new request; cough/acknowledgement should preserve the original answer. Software
 branch support requires matching cancellation/retirement and integer timestamp
-order. Malformed extra records and unavailable run evidence retain unknown rows.
+order. An audio tail is valid only for user_interrupted and the first actual
+successor admitted after cancellation, with cancel <= authority-issued <= tail
+start. The separate authority field is required; admission time cannot replace
+it. A Take tail never proves spoken Stop. The live idle guard shares this
+strict predicate, so a fully evidenced retired Take allows the next row and
+unresolved audio blocks it. Malformed extra records and unavailable run evidence
+retain unknown rows.
 Missing/invalid plans refuse globally because there is no trusted denominator.
 
 Private review supplies actual candidate and requested-answer intervals,
 resumed-speech evidence and semantic checks, bound to retained artifacts.
-A hash does not authenticate an annotation. `SUPPORTED` is offline software
+The setup must match the runner's retained pending owner, provider session and
+admission sequence. Its setup candidate differs from the later interruption
+candidate. The scorer checks retained player stamps and capture clock brackets
+against the frozen timing rule and review window. A historical turn from the
+same invocation cannot substitute. A hash does not authenticate an annotation.
+`SUPPORTED` is offline software
 support only; device verdict, acoustic qualification and fitted margin stay
 unknown. No host exit code grants DEFAULT-ON or a #9660 goal result.
 
 Asker-first's current Keep-only records are censored. The completed source audit
 found no existing trace/audio path reconstructing every labeled decision window.
 The nominal 45 units/6 dB remains unmeasured. PM approved a separate numeric
-observer under existing default-off `LAMP_ASKER_FIRST=record`, due Wednesday
+observer under existing `LAMP_ASKER_FIRST=record`, due Wednesday
 18:00, followed by labeled trials after its read. On/cut-in changes are separate.
 
 ## Host verification
 
-107 supplied synthetic tests pass, including fresh extraction and all 99 payload
-hashes. Four unchanged mocked cleanup tests also pass. No native device/audio
-or model execution is included. An independent reader reproduced seven classes
-of defects; the fixed snapshot makes all eleven contradictory traces unknown,
-retains 48 rows for missing assets/evidence, and refuses wrong admission bytes.
-Its 62 focused tests and exact reproducers pass; runner/transport execution was
-outside that independent reader's scope. Tests' final kit read remains separate.
+The replacement addresses Tests' five HOLD findings in [c7512743453](https://github.com/autonomous-ai/lampOS/pull/9842#issuecomment-7512743453).
+159 supplied synthetic tests and four unchanged mocked cleanup tests pass,
+including a fresh extraction with all 106 payload hashes verified. Two original
+wrong-owner retained runs now return UNKNOWN at the launch-owner check. Four
+original tail records fail the direct cancellation proof; the old positive
+fixture lacks authority-issued evidence and remains unknown. New source-complete
+Take, crossing-audio and live-continuation controls pass. The two old impossible
+Stop+Take-tail expectations now correctly expect unknown.
+
+All four local build/arm validations retain 48 rows, 16 asset refusals and the
+2,520-second budget. The audit hook recorded zero real subprocess/network or
+model/audio calls. The v1 archive and original reviewer reproducers are preserved.
+These are host checks only. Tests' KIT READ-OK on this exact replacement remains
+required; this document does not lift its HOLD or authorize a device run.
 
 [Tiếng Việt](../../vi/verification/turn-taking-20261209.md).
