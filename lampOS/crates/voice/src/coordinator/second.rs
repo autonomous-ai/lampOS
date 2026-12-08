@@ -123,6 +123,7 @@ pub(super) fn request_of(command: &ProviderInput) -> u64 {
         | ProviderInput::SetupInput { request, .. }
         | ProviderInput::Onboarding { request, .. }
         | ProviderInput::TurnOpened { request, .. }
+        | ProviderInput::LookHeld { request, .. }
         | ProviderInput::WalkUnderWay { request, .. }
         | ProviderInput::LongMakeHeard { request, .. }
         | ProviderInput::WokenByName { request, .. }

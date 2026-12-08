@@ -940,6 +940,20 @@ pub enum ProviderInput {
     /// the second route's replies drop the walk's step words in its own
     /// process, which never reads the coordinator's (#5931). The Live
     /// worker takes nothing from it.
+    /// The look the coordinator still holds as this line begins, parked or
+    /// about to go (`LAMP_LOOK_CARRIES_STILL`): the turn that asked it and
+    /// the id its still was asked with (`sight::still_id`). Only that look,
+    /// with that still, may be carried by this line on the second route;
+    /// one the coordinator let go (a stop, a head touch, a gap, a mute, a
+    /// privacy close, a line that played) is never told. Sent just after the
+    /// line's Start, and only with the switch on. The Live worker takes
+    /// nothing from it.
+    LookHeld {
+        request: u64,
+        privacy_generation: u64,
+        look: u64,
+        still: u64,
+    },
     WalkUnderWay {
         request: u64,
         privacy_generation: u64,
@@ -1049,6 +1063,7 @@ impl ProviderInput {
             | Self::SetupInput { request, .. }
             | Self::Onboarding { request, .. }
             | Self::TurnOpened { request, .. }
+            | Self::LookHeld { request, .. }
             | Self::WalkUnderWay { request, .. }
             | Self::LongMakeHeard { request, .. }
             | Self::WokenByName { request, .. }
@@ -1092,6 +1107,9 @@ impl ProviderInput {
                 privacy_generation, ..
             }
             | Self::TurnOpened {
+                privacy_generation, ..
+            }
+            | Self::LookHeld {
                 privacy_generation, ..
             }
             | Self::WalkUnderWay {
@@ -6952,6 +6970,8 @@ impl InputHandoff {
             ProviderInput::StopWords { .. } => {}
             // The second route's (#5931).
             ProviderInput::WalkUnderWay { .. } => {}
+            // The second route's (`LAMP_LOOK_CARRIES_STILL`).
+            ProviderInput::LookHeld { .. } => {}
             // The second route retains the original onboarding make binding.
             ProviderInput::LongMakeHeard { .. } => {}
             // Onboarding's sentence (#1803): from now its words and the

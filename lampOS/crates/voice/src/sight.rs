@@ -159,19 +159,23 @@ pub fn look_outlasts_wordless_on() -> bool {
 pub const PARKED_LOOK_WAITS: Duration = LOOK_BEGINS_WITHIN;
 
 /// `LAMP_LOOK_CARRIES_STILL=on` (off unless set; only with
-/// [`LOOK_OUTLASTS_WORDLESS_ENVIRONMENT`] on, and `LAMP_LOOK_TOLD` or
-/// `LAMP_LOOK_KEPT_WITH_ASK`, with which the second route keeps a look's ask
-/// to park): when a spoken line with words
-/// takes the turn while a look is parked, the still taken for that look
-/// goes with the line's own turn, with a note naming the line
-/// (`second_provider::CARRY_NOTE`), so the model answers what it was asked
-/// from what it sees, or does only what the line asks when it says to stop
-/// or asks for something else. The look is then over: it never goes on
-/// after the line. On the 7 Dec look set's run (lamp-6baf, a busy office) 3
-/// looks were dropped so; replayed with the still carried, 12 of 12
-/// answers were right against 0 of 12, none confidently wrong, and "never
-/// mind…" and "Stop, forget it." were each heeded 3 times of 4
-/// (`look-run-20261207`, `replay-p1-*`).
+/// [`LOOK_OUTLASTS_WORDLESS_ENVIRONMENT`] on, a full look, and `LAMP_LOOK_TOLD`
+/// or `LAMP_LOOK_KEPT_WITH_ASK`, with which the second route keeps a look's
+/// ask to park): when a spoken line with words takes the turn while a look
+/// is parked, the still taken for that look may go with the line's own
+/// turn, with a note naming the line (`second_provider::CARRY_NOTE`), so the
+/// model answers what it was asked from what it sees, or does only what the
+/// line asks when it says to stop or asks for something else. Only the look
+/// the coordinator still holds as the line begins, told the route with the
+/// id its still was asked with (`ProviderInput::LookHeld`), and only where
+/// its answer is kept as the look's own would be. Once the line answers it
+/// (its first audio, or a stop), the look is over: it never goes on after
+/// the line; a line that plays nothing puts it back as parked. On the 7 Dec
+/// look set's run (lamp-6baf, a busy office) 3 looks were dropped by a line
+/// with words; replayed with the still carried, 12 of 12 answers were right
+/// against 0 of 12, none confidently wrong, and "never mind…" and "Stop,
+/// forget it." were each heeded 3 times of 4 (`look-run-20261207`,
+/// `replay-p1-*`).
 pub const LOOK_CARRIES_STILL_ENVIRONMENT: &str = "LAMP_LOOK_CARRIES_STILL";
 
 /// Whether [`LOOK_CARRIES_STILL_ENVIRONMENT`] is on in this process.
@@ -278,6 +282,14 @@ impl Look {
         self.next_id += 1;
         self.asked = Some((turn, id));
         Some((id, self.side_next.take().or(self.side)))
+    }
+
+    /// The id the still for `turn`'s look was asked with, if it was the
+    /// last asked: what `LAMP_LOOK_CARRIES_STILL` tells the second route
+    /// with a line's start (`ProviderInput::LookHeld`), so only that still
+    /// goes with it.
+    pub fn asked_for(&self, turn: u64) -> Option<u64> {
+        self.asked.filter(|(of, _)| *of == turn).map(|(_, id)| id)
     }
 
     /// Whether the eyes' file holds the still taken for this ask: one with

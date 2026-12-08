@@ -24597,158 +24597,385 @@ async fn letting_a_parked_look_go_lets_go_its_own_note_only() {
     }
 }
 
-/// `LAMP_LOOK_CARRIES_STILL`: a spoken line with words that takes the turn
-/// while a look is parked (`LAMP_LOOK_OUTLASTS_WORDLESS`) carries that look's
-/// still, with its words and the carry note ([`carry_note`]), and tells the
-/// coordinator (`LookCarried`); the parked look is taken. Off, the line goes
-/// with its words alone, and the look stays parked for the coordinator to
-/// send or drop, as before.
-#[tokio::test]
-async fn a_worded_line_over_a_parked_look_carries_its_still_with_the_switch() {
-    const LINE: &str = "Three screen. One screen.";
-    let jpeg = vec![0xFF, 0xD8, 0xFF];
-    for carrying in [true, false] {
-        let script = Arc::new(Script {
-            heard: Mutex::new(
-                [
-                    Ok("Lamp, what does this say?".to_owned()),
-                    Ok(LINE.to_owned()),
-                ]
-                .into(),
-            ),
-            chats: Mutex::new(
-                [
-                    vec![
-                        Ok(ChatEvent::ToolCalls(vec![call(
-                            "c1",
-                            LOOK_CALL,
-                            json!({"question":"what does this say?"}),
-                        )])),
-                        Ok(ChatEvent::Done),
-                    ],
-                    vec![
-                        text("It says \"Please knock before entering.\""),
-                        Ok(ChatEvent::Done),
-                    ],
-                ]
-                .into(),
-            ),
-            ..Script::default()
-        });
-        // The route keeps the look's ask with `LAMP_LOOK_TOLD` (on in the
-        // product), so it can be parked and carried.
-        let mut engine = skill_looking(script.clone(), r#"{"ok":true}"#)
-            .telling_looks_what_was_said(true)
-            .parking_looks_for_wordless_lines(true)
-            .announcing(false);
-        if carrying {
-            let still = jpeg.clone();
-            engine =
-                engine.carrying_parked_looks(Arc::new(move || Ok((still.clone(), Duration::ZERO))));
-        }
-        engine.submit(start(9211));
-        engine.submit(audio(9211, 1));
-        engine.submit(end(9211));
-        assert_eq!(look_and_words(&mut engine).await.0, Some((9211, 1, None)));
-        engine.stop_through(9211);
-        // A line with words over "Let me look.".
-        engine.submit(start(9212));
-        engine.submit(audio(9212, 1));
-        engine.submit(end(9212));
-        let mut carried = None;
-        loop {
-            match tokio::time::timeout(Duration::from_secs(2), engine.next())
-                .await
-                .expect("the turn ends")
-            {
-                ProviderOutput::LookCarried {
-                    request,
-                    session,
-                    look,
-                } => carried = Some((request, session, look)),
-                ProviderOutput::TurnComplete { .. } => break,
-                _ => {}
+/// The still the eyes wrote for the coordinator's ask `id`, as
+/// `LAMP_LOOK_CARRIES_STILL` reads it ([`Engine::carrying_parked_looks`]).
+fn carried_still(id: Arc<Mutex<u64>>) -> Look {
+    Arc::new(move || Ok(crate::sight::still_of(*id.lock().unwrap())))
+}
+
+/// A look asked in 9211 ("what does this say?"), then parked by the line
+/// 9212 that came to no words, on an engine carrying parked looks with the
+/// eyes' still of ask 77, its chats after the look's call `answers`.
+async fn parked_by_a_wordless_line(
+    answers: Vec<Vec<Result<ChatEvent, net::Error>>>,
+    line: &str,
+) -> (Engine, Arc<Script>) {
+    let script = Arc::new(Script {
+        heard: Mutex::new(
+            [
+                Ok("Lamp, what does this say?".to_owned()),
+                Ok(String::new()),
+                Ok(line.to_owned()),
+            ]
+            .into(),
+        ),
+        chats: Mutex::new(
+            std::iter::once(vec![
+                Ok(ChatEvent::ToolCalls(vec![call(
+                    "c1",
+                    LOOK_CALL,
+                    json!({"question":"what does this say?"}),
+                )])),
+                Ok(ChatEvent::Done),
+            ])
+            .chain(answers)
+            .collect(),
+        ),
+        ..Script::default()
+    });
+    // The route keeps the look's ask with `LAMP_LOOK_TOLD` (on in the
+    // product), so it can be parked and carried.
+    let mut engine = skill_looking(script.clone(), r#"{"ok":true}"#)
+        .telling_looks_what_was_said(true)
+        .parking_looks_for_wordless_lines(true)
+        .carrying_parked_looks(carried_still(Arc::new(Mutex::new(77))))
+        .announcing(false);
+    engine.submit(start(9211));
+    engine.submit(audio(9211, 1));
+    engine.submit(end(9211));
+    assert_eq!(look_and_words(&mut engine).await.0, Some((9211, 1, None)));
+    engine.stop_through(9211);
+    // Room sound: a line that comes to no words parks the look.
+    engine.submit(start(9212));
+    engine.submit(audio(9212, 1));
+    engine.submit(end(9212));
+    let _ = look_and_words(&mut engine).await;
+    engine.retire_through(9212);
+    assert!(engine.shared.look_parked.lock().unwrap().is_some());
+    (engine, script)
+}
+
+/// The line `request`'s `LookCarried`, and where it came among its outputs
+/// against its first audio, through its last event.
+async fn carried_and_first_audio(
+    engine: &mut Engine,
+    request: u64,
+) -> (Option<(u64, u64, u64)>, Option<usize>, Option<usize>) {
+    let (mut carried, mut carried_at, mut audio_at) = (None, None, None);
+    for at in 0.. {
+        match tokio::time::timeout(Duration::from_secs(2), engine.next())
+            .await
+            .expect("the turn ends")
+        {
+            ProviderOutput::LookCarried {
+                request,
+                session,
+                look,
+            } => {
+                carried = Some((request, session, look));
+                carried_at = Some(at);
             }
+            ProviderOutput::Audio { request: of, .. } if of == request && audio_at.is_none() => {
+                audio_at = Some(at)
+            }
+            ProviderOutput::TurnComplete { .. } | ProviderOutput::TurnFailed { .. } => break,
+            _ => {}
         }
-        let asked = script.asked.lock().unwrap();
-        let last = asked.last().expect("the line was asked");
-        let seeing = Message::user_seeing(format!("{LINE}{}", carry_note(LINE)), &jpeg);
-        let parked = engine.shared.look_parked.lock().unwrap().is_some();
-        if carrying {
-            assert_eq!(carried, Some((9212, 1, 9211)));
-            assert!(last.contains(&seeing), "{last:?}");
-            assert!(!parked);
-        } else {
-            assert_eq!(carried, None);
-            assert!(!last.contains(&seeing), "{last:?}");
-            assert!(parked);
-        }
+    }
+    (carried, carried_at, audio_at)
+}
+
+fn held(request: u64, look: u64, still: u64) -> ProviderInput {
+    ProviderInput::LookHeld {
+        request,
+        privacy_generation: 1,
+        look,
+        still,
     }
 }
 
-/// [`carry_parked_look`]'s rules (`LAMP_LOOK_CARRIES_STILL`): off, nothing is
-/// carried; a newer look asked wins, and so does a parked look of another
-/// session, or one with no still taken since it was asked (the still is
-/// older than the ask): each is left parked. Its own still carries it: taken,
-/// with the note naming the line.
+fn the_line_saw_a_picture(script: &Script) -> bool {
+    let asked = script.asked.lock().unwrap();
+    format!("{:?}", asked.last().expect("the line was asked")).contains("image")
+}
+
+/// `LAMP_LOOK_CARRIES_STILL`: a spoken line with words that takes the turn
+/// while a look is parked, the coordinator telling it holds that look with
+/// its still (`LookHeld`), carries the still, with its words, what was
+/// asked (`LAMP_LOOK_TOLD`) and the carry note ([`carry_note`]); it tells
+/// the coordinator (`LookCarried`) before its answer's first audio, and the
+/// parked look is taken. Off, the line goes with its words alone, and the
+/// look stays parked for the coordinator to send or drop, as before.
 #[tokio::test]
-async fn a_parked_look_is_carried_only_with_a_still_of_its_own_and_no_newer_look() {
-    let jpeg = vec![0xFF, 0xD8, 0xFF];
-    let ask = |session: u64, asked_ago: Duration| crate::look_told::LookAsk {
-        session,
-        request: 9301,
-        args: crate::look_told::LookArgs::default(),
-        heard: "what is this?".into(),
-        asker: None,
-        asked_at: std::time::SystemTime::now() - asked_ago,
+async fn a_worded_line_over_a_parked_look_carries_its_still_with_the_switch() {
+    const LINE: &str = "Three screen. One screen.";
+    let answer = || {
+        vec![vec![
+            text("It says \"Please knock before entering.\""),
+            Ok(ChatEvent::Done),
+        ]]
     };
-    let park = |engine: &Engine, ask| {
-        *engine.shared.look_parked.lock().unwrap() = Some((ask, Instant::now()));
+    let (mut engine, script) = parked_by_a_wordless_line(answer(), LINE).await;
+    engine.submit(start(9213));
+    engine.submit(held(9213, 9211, 77));
+    engine.submit(audio(9213, 1));
+    engine.submit(end(9213));
+    let (carried, carried_at, audio_at) = carried_and_first_audio(&mut engine, 9213).await;
+    assert_eq!(carried, Some((9213, 1, 9211)));
+    assert!(carried_at < audio_at, "{carried_at:?} {audio_at:?}");
+    {
+        let asked = script.asked.lock().unwrap();
+        let args =
+            crate::look_told::LookArgs::from_args(&json!({"question":"what does this say?"}));
+        let seeing = Message::user_seeing(
+            format!("{LINE}{}", carry_note(LINE, Some(&args))),
+            &crate::sight::still_of(77),
+        );
+        assert!(
+            asked.last().unwrap().contains(&seeing),
+            "{:?}",
+            asked.last()
+        );
+    }
+    assert!(engine.shared.look_parked.lock().unwrap().is_none());
+
+    // Off: words alone, nothing told, the look still parked.
+    let script = Arc::new(Script {
+        heard: Mutex::new(
+            [
+                Ok("Lamp, what does this say?".to_owned()),
+                Ok(String::new()),
+                Ok(LINE.to_owned()),
+            ]
+            .into(),
+        ),
+        chats: Mutex::new(
+            [
+                vec![
+                    Ok(ChatEvent::ToolCalls(vec![call(
+                        "c1",
+                        LOOK_CALL,
+                        json!({"question":"what does this say?"}),
+                    )])),
+                    Ok(ChatEvent::Done),
+                ],
+                vec![text("Sorry?"), Ok(ChatEvent::Done)],
+            ]
+            .into(),
+        ),
+        ..Script::default()
+    });
+    let mut off = skill_looking(script.clone(), r#"{"ok":true}"#)
+        .telling_looks_what_was_said(true)
+        .parking_looks_for_wordless_lines(true)
+        .announcing(false);
+    for request in [9211, 9212] {
+        off.submit(start(request));
+        off.submit(audio(request, 1));
+        off.submit(end(request));
+        let _ = look_and_words(&mut off).await;
+        off.stop_through(request);
+    }
+    off.submit(start(9213));
+    off.submit(held(9213, 9211, 77));
+    off.submit(audio(9213, 1));
+    off.submit(end(9213));
+    assert_eq!(carried_and_first_audio(&mut off, 9213).await.0, None);
+    assert!(!the_line_saw_a_picture(&script));
+    assert!(off.shared.look_parked.lock().unwrap().is_some());
+}
+
+/// The review's P1 on #9756: a look the coordinator let go is never
+/// carried. Its probe: a look asked, parked by a wordless line, stopped
+/// (`stop_through`, as a hand stop, a head touch, a gap or a stop word
+/// reach the route), then "Okay, whatever.": the coordinator holds no look
+/// as that line begins, so tells none, and the still stays home. Nor is one
+/// carried when what it tells is another look, another still, or an earlier
+/// line's; nor after a mute or a privacy close, even told late.
+#[tokio::test]
+async fn a_look_the_coordinator_let_go_is_never_carried() {
+    const LINE: &str = "Okay, whatever.";
+    let answer = || vec![vec![text("Okay."), Ok(ChatEvent::Done)]];
+    // (what the coordinator tells with the line, a mute or privacy close
+    // before it)
+    type Case = (Option<ProviderInput>, Option<(bool, u64, bool, u64)>);
+    let cases: [Case; 6] = [
+        (None, None),
+        (Some(held(9213, 9999, 77)), None),
+        (Some(held(9213, 9211, 78)), None),
+        (Some(held(9212, 9211, 77)), None),
+        (Some(held(9213, 9211, 77)), Some((true, 1, false, 1))),
+        (Some(held(9213, 9211, 77)), Some((false, 2, true, 1))),
+    ];
+    for (told, closed) in cases {
+        let label = format!("{told:?} {closed:?}");
+        let (mut engine, script) = parked_by_a_wordless_line(answer(), LINE).await;
+        engine.stop_through(9212);
+        if let Some(now) = closed {
+            engine.privacy(now);
+            engine.privacy((true, 3, true, 3));
+        }
+        engine.submit(start(9213));
+        if let Some(told) = told {
+            engine.submit(told);
+        }
+        engine.submit(audio(9213, 1));
+        engine.submit(end(9213));
+        let (carried, _, _) = carried_and_first_audio(&mut engine, 9213).await;
+        assert_eq!(carried, None, "{label}");
+        assert!(!the_line_saw_a_picture(&script), "{label}");
+    }
+}
+
+/// The review's P2 on #9756: the look is given up only once the line
+/// answers it. A carried line whose answer plays nothing (a silent decline,
+/// a failure) puts it back as parked, untold, so the coordinator may still
+/// send it; a refused still puts it back too, the line asked again with its
+/// words alone. A stop that plays nothing ends it (`LookCarried`).
+#[tokio::test]
+async fn a_carried_look_goes_back_unless_the_line_answers_it_or_stops_it() {
+    // (the line, its chats, whether the look ends with it)
+    type Chats = Vec<Vec<Result<ChatEvent, net::Error>>>;
+    let cases: [(&str, Chats, bool); 5] = [
+        (
+            "Three screen. One screen.",
+            vec![vec![Ok(ChatEvent::Done)]],
+            false,
+        ),
+        // A failure.
+        (
+            "Three screen. One screen.",
+            vec![vec![Err(net::Error::Transport("chat"))]],
+            false,
+        ),
+        // The still refused, and the words alone fail too.
+        (
+            "Three screen. One screen.",
+            vec![
+                vec![Err(net::Error::Status(400))],
+                vec![Err(net::Error::Transport("chat"))],
+            ],
+            false,
+        ),
+        // The still refused, the words alone answered: not the look's.
+        (
+            "Three screen. One screen.",
+            vec![
+                vec![Err(net::Error::Status(400))],
+                vec![text("Three what?"), Ok(ChatEvent::Done)],
+            ],
+            false,
+        ),
+        ("Stop, forget it.", vec![vec![Ok(ChatEvent::Done)]], true),
+    ];
+    for (line, answers, ends) in cases {
+        let label = format!("{line} {answers:?}");
+        let (mut engine, _) = parked_by_a_wordless_line(answers, line).await;
+        engine.submit(start(9213));
+        engine.submit(held(9213, 9211, 77));
+        engine.submit(audio(9213, 1));
+        engine.submit(end(9213));
+        let (carried, _, _) = carried_and_first_audio(&mut engine, 9213).await;
+        assert_eq!(carried.is_some(), ends, "{label}");
+        assert_eq!(
+            engine.shared.look_parked.lock().unwrap().is_some(),
+            !ends,
+            "{label}"
+        );
+    }
+}
+
+/// [`carry_parked_look`]'s rules (`LAMP_LOOK_CARRIES_STILL`): off, nothing
+/// is carried; a newer look asked wins; and a look not told held with this
+/// line, of another session, past [`PARKED_ASK_KEPT`], with another still
+/// in the eyes' file, or whose answer would be kept elsewhere than the
+/// look's own (a known asker's look with no scope for the line, a room's
+/// look on a line in a person's scope: privacy) is left parked. Held with
+/// its own still and scope, it is taken, its tell spent.
+#[tokio::test]
+async fn a_parked_look_is_carried_only_when_held_with_its_own_still_and_scope() {
+    let ask =
+        |session: u64, asker: Option<crate::look_told::AskerScope>| crate::look_told::LookAsk {
+            session,
+            request: 9301,
+            args: crate::look_told::LookArgs::from_args(&json!({"question":"what is this?"})),
+            heard: "what is this?".into(),
+            asker,
+        };
+    let park = |engine: &Engine, ask, since: Instant| {
+        *engine.shared.look_parked.lock().unwrap() = Some((ask, since));
+    };
+    let tell = |engine: &Engine, line: u64| {
+        *engine.shared.look_held.lock().unwrap() = Some((line, 9301, 77));
     };
     let parked = |engine: &Engine| engine.shared.look_parked.lock().unwrap().is_some();
     let script = Arc::new(Script::default());
 
     // Off: nothing carried, the look left parked.
     let off = skill_looking(script.clone(), "{}").parking_looks_for_wordless_lines(true);
-    park(&off, ask(1, Duration::from_secs(2)));
-    assert_eq!(carry_parked_look(&off.shared, 9302, 1, "Stop."), None);
+    park(&off, ask(1, None), Instant::now());
+    tell(&off, 9302);
+    assert!(carry_parked_look(&off.shared, 9302, 1, None).is_none());
     assert!(parked(&off));
 
-    let age = Arc::new(Mutex::new(Duration::ZERO));
-    let (still_age, still) = (age.clone(), jpeg.clone());
+    let id = Arc::new(Mutex::new(77));
     let on = skill_looking(script, "{}")
         .parking_looks_for_wordless_lines(true)
-        .carrying_parked_looks(Arc::new(move || {
-            Ok((still.clone(), *still_age.lock().unwrap()))
-        }));
-    park(&on, ask(1, Duration::from_secs(2)));
+        .carrying_parked_looks(carried_still(id.clone()));
+    park(&on, ask(1, None), Instant::now());
+    // Not told held with this line: an earlier line's tell, or none.
+    tell(&on, 9300);
+    assert!(carry_parked_look(&on.shared, 9302, 1, None).is_none());
+    tell(&on, 9302);
     // A newer look asked wins: it goes as any look does.
-    *on.shared.look_asked.lock().unwrap() = Some(ask(1, Duration::ZERO));
-    assert_eq!(carry_parked_look(&on.shared, 9302, 1, "Stop."), None);
-    assert!(parked(&on));
+    *on.shared.look_asked.lock().unwrap() = Some(ask(1, None));
+    assert!(carry_parked_look(&on.shared, 9302, 1, None).is_none());
     on.shared.look_asked.lock().unwrap().take();
-    // Of another session: left.
-    assert_eq!(carry_parked_look(&on.shared, 9302, 2, "Stop."), None);
+    // Of another session.
+    assert!(carry_parked_look(&on.shared, 9302, 2, None).is_none());
+    // Another still in the eyes' file.
+    *id.lock().unwrap() = 78;
+    assert!(carry_parked_look(&on.shared, 9302, 1, None).is_none());
+    *id.lock().unwrap() = 77;
+    // Past PARKED_ASK_KEPT.
+    let long_ago = Instant::now()
+        .checked_sub(PARKED_ASK_KEPT + Duration::from_secs(1))
+        .unwrap();
+    park(&on, ask(1, None), long_ago);
+    assert!(carry_parked_look(&on.shared, 9302, 1, None).is_none());
+    // Privacy: a known asker's look, the line with no scope of theirs.
+    let ann = crate::memory_scope::ScopeSnapshot::lamp_line_for_test("Ann");
+    let asker = crate::look_told::AskerScope {
+        kept: ann.clone(),
+        hits: Some(ann),
+        held: false,
+    };
+    park(&on, ask(1, Some(asker)), Instant::now());
+    assert!(carry_parked_look(&on.shared, 9302, 1, None).is_none());
     assert!(parked(&on));
-    // A still written before the look was asked is not its own.
-    *age.lock().unwrap() = Duration::from_secs(5);
-    assert_eq!(carry_parked_look(&on.shared, 9302, 1, "Stop."), None);
-    assert!(parked(&on));
-    // Its own still: carried, with the note naming the line.
-    *age.lock().unwrap() = Duration::from_millis(500);
-    assert_eq!(
-        carry_parked_look(&on.shared, 9302, 1, " Stop, forget it. "),
-        Some((jpeg.clone(), carry_note(" Stop, forget it. "), 9301))
-    );
+    // Held with its own still and scope: carried, the tell spent.
+    park(&on, ask(1, None), Instant::now());
+    let (jpeg, taken, _) = carry_parked_look(&on.shared, 9302, 1, None).expect("carried");
+    assert_eq!(jpeg, crate::sight::still_of(77));
+    assert_eq!(taken.request, 9301);
     assert!(!parked(&on));
+    assert!(on.shared.look_held.lock().unwrap().is_none());
     // Nothing is carried twice.
-    assert_eq!(carry_parked_look(&on.shared, 9303, 1, "Stop."), None);
-    // The note is the look's own notes, then the replay's wording with the
-    // line, trimmed.
-    let note = carry_note(" Stop, forget it. ");
-    assert!(note.starts_with(&format!("\n\n{}", crate::speak_up::LOOK_FULL_NOTE)));
+    park(&on, ask(1, None), Instant::now());
+    assert!(carry_parked_look(&on.shared, 9302, 1, None).is_none());
+    // The note: the look's own notes, what was asked with LAMP_LOOK_TOLD,
+    // then the replay's wording with the line, trimmed.
+    let note = carry_note(" Stop, forget it. ", Some(&taken.args));
+    assert!(
+        note.starts_with("\n\nThey asked: \"what is this?\"\n\n"),
+        "{note}"
+    );
+    assert!(note.contains(crate::speak_up::LOOK_FULL_NOTE));
     assert!(note.contains(HEAD_STILL_NOTE));
     assert!(note.ends_with(
         "\n\n(While you looked, this was also heard: \"Stop, forget it.\". If it tells you to stop or never mind, or asks you for something else, do only that and say nothing about what you see. Otherwise it is likely someone else in the room: answer what you were asked from what you see, and leave that line alone.)"
     ));
+    assert!(
+        carry_note("Stop.", None).starts_with(&format!("\n\n{}", crate::speak_up::LOOK_FULL_NOTE))
+    );
 }

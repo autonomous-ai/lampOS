@@ -297,6 +297,11 @@ impl Gate {
                 request,
                 privacy_generation,
             }
+            | ProviderInput::LookHeld {
+                request,
+                privacy_generation,
+                ..
+            }
             | ProviderInput::WalkUnderWay {
                 request,
                 privacy_generation,
@@ -5428,18 +5433,26 @@ pub fn serve(
         // look's own (`LAMP_LOOK_CARRIES_STILL`, only with
         // `LAMP_LOOK_OUTLASTS_WORDLESS`).
         if crate::sight::look_carries_still_on() {
-            if crate::sight::look_outlasts_wordless_on() {
+            if !crate::sight::look_outlasts_wordless_on() {
                 eprintln!(
-                    "lamp-voice second: a spoken line with words that takes the turn while a look is parked carries that look's still, and the look is answered there (LAMP_LOOK_CARRIES_STILL)"
+                    "lamp-voice second: LAMP_LOOK_CARRIES_STILL is on, but LAMP_LOOK_OUTLASTS_WORDLESS is not: no look is parked, so none is carried"
+                );
+            } else if !files.look_full {
+                // Without a full look the eyes' file is the working frame,
+                // no look's still: nothing is carried (the review's P3 on
+                // #9756).
+                eprintln!(
+                    "lamp-voice second: LAMP_LOOK_CARRIES_STILL is on, but there is no full look (LAMP_LOOK_FULL and LAMP_EYES_LOOK_FILE): no still is carried"
+                );
+            } else {
+                eprintln!(
+                    "lamp-voice second: a spoken line with words that takes the turn while a look is parked carries that look's still, the one the coordinator still holds, and the look is answered there (LAMP_LOOK_CARRIES_STILL)"
                 );
                 let path = path.clone();
                 engine = engine.carrying_parked_looks(Arc::new(move || {
                     crate::sight::fresh_up_to(&path, SystemTime::now(), within, most)
+                        .map(|(jpeg, _)| jpeg)
                 }));
-            } else {
-                eprintln!(
-                    "lamp-voice second: LAMP_LOOK_CARRIES_STILL is on, but LAMP_LOOK_OUTLASTS_WORDLESS is not: no look is parked, so none is carried"
-                );
             }
         }
         engine = engine.looking(Arc::new(move || {

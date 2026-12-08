@@ -5213,6 +5213,7 @@ fn flush_provider_input_with(
             | ProviderInput::SetupInput { request, .. }
             | ProviderInput::Onboarding { request, .. }
             | ProviderInput::TurnOpened { request, .. }
+            | ProviderInput::LookHeld { request, .. }
             | ProviderInput::WalkUnderWay { request, .. }
             | ProviderInput::LongMakeHeard { request, .. }
             | ProviderInput::WokenByName { request, .. }
@@ -6627,6 +6628,8 @@ thread_local! {
     static TEST_LOOK_NOTE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's `LAMP_LOOK_OUTLASTS_WORDLESS=on`, as `TEST_LOOK_NOTE`.
     static TEST_LOOK_OUTLASTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// A loop test's `LAMP_LOOK_CARRIES_STILL=on`, as `TEST_LOOK_NOTE`.
+    static TEST_LOOK_CARRIES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's `LAMP_SECOND_LOOK_WALK=on`, as `TEST_LOOK_NOTE`.
     static TEST_LOOK_WALK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's skills, in place of lamp-skills' socket, for the
@@ -8136,6 +8139,12 @@ fn conversation_with_gate_inner(
     let look_outlasts = crate::sight::look_outlasts_wordless_on();
     #[cfg(test)]
     let look_outlasts = look_outlasts || TEST_LOOK_OUTLASTS.with(std::cell::Cell::get);
+    // `LAMP_LOOK_CARRIES_STILL`: only with a look parked, so only with
+    // `LAMP_LOOK_OUTLASTS_WORDLESS`.
+    let look_carries = crate::sight::look_carries_still_on();
+    #[cfg(test)]
+    let look_carries = look_carries || TEST_LOOK_CARRIES.with(std::cell::Cell::get);
+    let look_carries = look_carries && look_outlasts;
     // And, left again after it, walked on by the lamp to the next place
     // (`LAMP_SECOND_LOOK_WALK=on`), calling the search's skill itself.
     let look_walk_on = std::env::var(crate::second_provider::LOOK_WALK_ENVIRONMENT)
@@ -10357,7 +10366,8 @@ fn conversation_with_gate_inner(
                     let current = reply.as_ref().is_some_and(|current| {
                         current.owner.turn() == request && current.cloud.session == session
                     });
-                    if current
+                    if look_carries
+                        && current
                         && (look_parked
                             .take_if(|parked| parked.turn == carried)
                             .is_some()
@@ -10369,6 +10379,14 @@ fn conversation_with_gate_inner(
                         record(
                             trace,
                             json!({"kind":"look_carried","turn":carried,"by_turn":request,"at_us":monotonic_us()}),
+                        )?;
+                    } else {
+                        // A carry of a look not held now, or from a line not
+                        // in hand: nothing changes, and it is said (the
+                        // review's P1 on #9756).
+                        record(
+                            trace,
+                            json!({"kind":"look_carry_unheld","turn":carried,"by_turn":request,"in_hand":current,"at_us":monotonic_us()}),
                         )?;
                     }
                 }
@@ -12445,6 +12463,26 @@ fn conversation_with_gate_inner(
                                 request,
                                 privacy_generation: snapshot.microphone_generation(),
                             });
+                        }
+                        // The look still held as this line begins, with the
+                        // id its still was asked with, told the worker right
+                        // after its Start: only that look may go with the
+                        // line (`LAMP_LOOK_CARRIES_STILL`). One let go
+                        // before it (a stop, a head touch, a gap, a mute, a
+                        // privacy close, a line that played) is not told.
+                        if let Some((held, still)) =
+                            held_look(look_carries, look_wanted, look_parked, &look)
+                        {
+                            provider_queue.push_back(ProviderInput::LookHeld {
+                                request,
+                                privacy_generation: snapshot.microphone_generation(),
+                                look: held,
+                                still,
+                            });
+                            record(
+                                trace,
+                                json!({"kind":"look_held_told","turn":held,"by_turn":request,"at_us":at_us}),
+                            )?;
                         }
                     }
                     line_began = reply
@@ -18148,6 +18186,26 @@ impl ParkedLook {
 /// Why a parked look that would go on is dropped: a newer look was asked
 /// while it was parked, and that one goes ([`ParkedLook`]).
 pub(crate) const PARKED_LOOK_OVERTAKEN: &str = "a newer look was asked while it was parked";
+
+/// The look held as a line begins, for `LAMP_LOOK_CARRIES_STILL` (`carries`):
+/// the one parked, or else the one about to go, and the id its still was
+/// asked with ([`crate::sight::Look::asked_for`]). None with the switch
+/// off, with no look held, or with none of its still asked: nothing may go
+/// with the line then.
+fn held_look(
+    carries: bool,
+    wanted: Option<(u64, u64)>,
+    parked: Option<ParkedLook>,
+    look: &crate::sight::Look,
+) -> Option<(u64, u64)> {
+    if !carries {
+        return None;
+    }
+    let turn = parked
+        .map(|parked| parked.turn)
+        .or(wanted.map(|(turn, _)| turn))?;
+    Some((turn, look.asked_for(turn)?))
+}
 
 /// A push on the body (#2904) with the search's held look `held`: whether
 /// it drops the look wanted now, and whether it drops the look parked by a

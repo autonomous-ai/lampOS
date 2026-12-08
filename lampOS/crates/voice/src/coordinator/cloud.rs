@@ -199,6 +199,7 @@ impl CloudRequest {
             | ProviderInput::SetupInput { .. }
             | ProviderInput::Onboarding { .. }
             | ProviderInput::TurnOpened { .. }
+            | ProviderInput::LookHeld { .. }
             | ProviderInput::WalkUnderWay { .. }
             | ProviderInput::WokenByName { .. }
             | ProviderInput::End { .. }
@@ -236,6 +237,7 @@ impl CloudRequest {
             | ProviderInput::SetupInput { .. }
             | ProviderInput::Onboarding { .. }
             | ProviderInput::TurnOpened { .. }
+            | ProviderInput::LookHeld { .. }
             | ProviderInput::WalkUnderWay { .. }
             | ProviderInput::LongMakeHeard { .. }
             | ProviderInput::WokenByName { .. } => {}

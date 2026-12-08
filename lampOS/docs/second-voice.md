@@ -8266,23 +8266,37 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   a newer look set since. On
   lamp-6baf on 7 Dec, in a busy office, 13 of 36 looks said "Let me look."
   and were then dropped by room sound that came to no words.
-  With `LAMP_LOOK_CARRIES_STILL=on` too, a spoken line with words that
-  takes the turn while a look is parked carries that look's still
-  (`carry_parked_look`; the route parks a look's ask only with
-  `LAMP_LOOK_TOLD` or `LAMP_LOOK_KEPT_WITH_ASK`, both on in the product):
-  the still goes in the line's own user message,
-  after its words, with the look's notes and `CARRY_NOTE` naming the line,
-  which tells the model to do only what the line asks if it says to stop or
-  asks for something else, and otherwise to answer what it was asked from
-  what it sees. The coordinator is told (`LookCarried`), so the look is
-  said carried (`look_carried`) and never goes on after the line, even
-  when its answer plays nothing (a stop heeded). Only a still written since
-  the look was asked is carried, and never with a newer look asked: the
-  line then goes with its words alone. Replayed on the 7 Dec run, 12 of 12
+  With `LAMP_LOOK_CARRIES_STILL=on` too, and a full look, a spoken line
+  with words that takes the turn while a look is parked may carry that
+  look's still (`carry_parked_look`; the route parks a look's ask only with
+  `LAMP_LOOK_TOLD` or `LAMP_LOOK_KEPT_WITH_ASK`, both on in the product).
+  Only the look the coordinator still holds as the line begins is carried:
+  right after the line's Start the coordinator tells the route that look
+  and the id its still was asked with (`LookHeld`, `look_held_told`), and
+  the route carries it only when the eyes' still has that id
+  (`sight::still_id`). A look the coordinator let go before the line (a
+  stop, a head touch, a gap, a stop word, a mute, a privacy close, a line
+  that played) is never told, so never carried. Nor is one whose answer
+  would be kept elsewhere than the look's own: a room's look only on a
+  line in the room's scope, an asker's only on a line in the same scope
+  while they are still alone at the lamp (`carry_keeps_scope`). The still
+  goes in the line's own user message, after its words, with the look's
+  notes (with `LAMP_LOOK_TOLD`, what they asked and told) and `CARRY_NOTE`
+  naming the line, which tells the model to do only what the line asks if
+  it says to stop or asks for something else, and otherwise to answer what
+  it was asked from what it sees. The look ends there only once the line
+  answers it: at the answer's first audio, or at its end when the line is
+  a stop, the coordinator is told (`LookCarried`, before that audio), and
+  the look is said carried (`look_carried`) and never goes on after the
+  line. An answer that plays nothing (a silent decline, a failure), or a
+  still the chat refuses, puts the look back as parked, so it goes on as
+  `LAMP_LOOK_OUTLASTS_WORDLESS` alone would. A carry of a look the
+  coordinator no longer holds, or from a line not in hand, changes nothing
+  and is said (`look_carry_unheld`). Replayed on the 7 Dec run, 12 of 12
   such answers were right against 0 of 12, and "never mind…" and "Stop,
-  forget it." were heeded 3 times of 4 each. Only with a
-  full look; without one the switch
-  says so at the start and does nothing. What the skill's answer says to
+  forget it." were heeded 3 times of 4 each. `LAMP_SECOND_SKILL_LOOK`
+  works only with a full look; without one it says so at the start and
+  does nothing. What the skill's answer says to
   do with the picture (its `next` after "When the picture comes:",
   `lamp_skills::told`; at most 1024 bytes, none without those words) is
   kept with the look's session and given once to that session's next look
