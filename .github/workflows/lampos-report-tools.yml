@@ -1,0 +1,97 @@
+name: lampOS report tool tests
+
+on:
+  pull_request:
+    branches: [lamp-voice]
+    paths:
+      - '.github/workflows/lampos-report-tools.yml'
+      - 'lampOS/tools/call-times*.sh'
+      - 'lampOS/tools/day-stages*.sh'
+      - 'lampOS/tools/mood-tone-run*.sh'
+      - 'lampOS/tools/sound-shape*.sh'
+      - 'lampOS/tools/switch-drift*.sh'
+      - 'lampOS/tools/tone-lines.sh'
+      - 'lampOS/crates/voice/src/voice_tone.rs'
+  push:
+    branches: [lamp-voice]
+    paths:
+      - '.github/workflows/lampos-report-tools.yml'
+      - 'lampOS/tools/call-times*.sh'
+      - 'lampOS/tools/day-stages*.sh'
+      - 'lampOS/tools/mood-tone-run*.sh'
+      - 'lampOS/tools/sound-shape*.sh'
+      - 'lampOS/tools/switch-drift*.sh'
+      - 'lampOS/tools/tone-lines.sh'
+      - 'lampOS/crates/voice/src/voice_tone.rs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lampos-report-tools-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/lamp-voice' }}
+
+jobs:
+  reports:
+    name: lampOS reports — five offline shell suites
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Explicit local dependencies
+        run: |
+          command -v bash jq python3 timeout
+          jq --version
+          python3 --version
+      - name: Generated records and command stand-ins only
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p report-logs "$RUNNER_TEMP/report-home" "$RUNNER_TEMP/report-tmp" "$RUNNER_TEMP/report-guards"
+          # Guards catch accidental command fallbacks; these are not a network sandbox.
+          for command in ssh scp sshpass say spd-say piper afplay aplay pw-play systemctl journalctl gh curl wget; do
+            cat > "$RUNNER_TEMP/report-guards/$command" <<'GUARD'
+          #!/bin/bash
+          printf '%s\n' "$0" >> "$REPORT_GUARD_LOG"
+          echo 'Unexpected external command in offline tests' >&2
+          exit 97
+          GUARD
+            chmod +x "$RUNNER_TEMP/report-guards/$command"
+          done
+          export REPORT_GUARD_LOG="$PWD/report-logs/unexpected-commands.log"
+          : > "$REPORT_GUARD_LOG"
+          for entry in call-times:17 day-stages:51 mood-tone-run:36 sound-shape:6 switch-drift:18; do
+            name=${entry%:*}
+            minimum=${entry#*:}
+            env -i PATH="$RUNNER_TEMP/report-guards:$PATH" HOME="$RUNNER_TEMP/report-home" \
+              TMPDIR="$RUNNER_TEMP/report-tmp" LANG=C LC_ALL=C \
+              REPORT_GUARD_LOG="$REPORT_GUARD_LOG" \
+              timeout --signal=TERM --kill-after=5s 60s bash "lampOS/tools/$name-test.sh" \
+              2>&1 | tee "report-logs/$name.log"
+            test ! -s "$REPORT_GUARD_LOG"
+            python3 - "$name" "$minimum" <<'PY'
+          import pathlib, re, sys
+          name, minimum = sys.argv[1], int(sys.argv[2])
+          lines = pathlib.Path(f"report-logs/{name}.log").read_text().splitlines()
+          passed = [match.group(1) for line in lines
+                    if (match := re.fullmatch(r"ok(?::|\s+)\s*(.+)", line))]
+          assert len(passed) >= minimum, (name, len(passed), minimum)
+          assert len(passed) == len(set(passed)), (name, "duplicate assertion names")
+          assert not any(re.match(r"^(FAIL|SKIP|TODO)\b", line, re.I) for line in lines), name
+          assert lines and lines[-1] in {"0 failed", "all passed"}, (name, "missing completion")
+          print(f"{name}: {len(passed)} named assertions, completed")
+          PY
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: report-tool-logs
+          path: report-logs/
+          retention-days: 7
+          if-no-files-found: error
