@@ -42,6 +42,16 @@ fi
 body=()
 prev=""
 for arg in "$@"; do [ "$prev" = --body ] && [ "$arg" = mujoco ] && body=(--mujoco-python /opt/mujoco-venv/bin/python); prev="$arg"; done
+# The lamp's camera, for a program with the camera grant (the SDK's cameraSnapshot): with the MuJoCo body it is the body's head camera, drawn only while a computer
+# asks (lamp-sim's `--camera`, on demand), so it is on unless you gave your own --camera flag. The plain body has no camera in a container (no host device): it stays
+# closed, and this says so.
+camera=()
+if [ "${#body[@]}" -gt 0 ]; then
+  have=no; for arg in "$@"; do case "$arg" in --camera|--camera=*) have=yes ;; esac; done
+  [ "$have" = no ] && camera=(--camera)
+else
+  echo "lamp-container: the camera stays closed on the plain body (a container has no camera device): start with --body mujoco for the lamp's head camera" >&2
+fi
 # The real voice (the second route a product lamp runs, on the team's one relay key): the BROWSER is the microphone and the speaker
 # (--page-audio: a container has neither), the key comes from the mounted keys folder (lamp-sim keys set relay), and with no key lamp-sim
 # says so in one line and the stand-in voice answers. LAMP_VOICE=off starts the lamp without it. No host sound device here: --no-speaker.
@@ -57,12 +67,12 @@ if [ "${LAMP_AGENT:-on}" = on ] && [ -x "$OC/npm/node_modules/.bin/openclaw" ] &
 node /opt/lampos/lampOS/tools/virtual-lamp/door-relay.mjs "$IP" "$DOOR" &
 RELAY=$!
 node "$SIM/try.js" --lamp-sim /usr/local/bin/lamp-sim --bin-dir /usr/local/bin --glb /opt/lampos/robots/lamp/hardware/cad/glb/lamp.glb \
-  --no-open --port "$DOOR" --twin-port "$PAGE" --publish-on "$IP" "${voice[@]}" ${nice[@]+"${nice[@]}"} ${agent[@]+"${agent[@]}"} ${body[@]+"${body[@]}"} "$@" \
+  --no-open --port "$DOOR" --twin-port "$PAGE" --publish-on "$IP" "${voice[@]}" ${nice[@]+"${nice[@]}"} ${agent[@]+"${agent[@]}"} ${body[@]+"${body[@]}"} ${camera[@]+"${camera[@]}"} "$@" \
   > >(tee "$PRIV/try.log" | sed -u "s#http://$IP:#http://127.0.0.1:#g") 2>&1 &
 TRY=$!
-MEMPID=""; AGENTPIDS=()
+MEMPID=""; AGENTPIDS=(); KITPIDS=()
 stop() {
-  for p in ${AGENTPIDS[@]+"${AGENTPIDS[@]}"}; do kill -TERM "$p" 2>/dev/null || true; done
+  for p in ${KITPIDS[@]+"${KITPIDS[@]}"} ${AGENTPIDS[@]+"${AGENTPIDS[@]}"}; do kill -TERM "$p" 2>/dev/null || true; done
   kill -TERM "$TRY" "$RELAY" 2>/dev/null || true; wait "$TRY" 2>/dev/null || true; [ -z "$MEMPID" ] || kill -TERM "$MEMPID" 2>/dev/null || true; exit 0; }
 trap stop TERM INT
 
@@ -167,5 +177,40 @@ if [ -n "${LAMP_SIM_MEMORY_SOCKET:-}" ]; then
   for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done
   LAMP_MEMORY_TIERS=shadow /usr/local/bin/lamp-memory --dir "$MEM" --socket "$LAMP_SIM_MEMORY_SOCKET" --keep-days 30 --zone system --memory-days --bus-root "$dir/bus" >> "$PRIV/memory.log" 2>&1 &
   MEMPID=$!
+fi
+# The developer kit's door (dev/bridge: `lm` and `import lamp`, port 8765), against this lamp's own bus and sockets. A real lamp has it behind the developer
+# switch; this one is your own computer's, so it is ON, and LAMP_KIT=off (the launcher's --no-kit) leaves it out. It asks no pairing, so it listens on this
+# container's loopback only, behind the same relay as the door (the host side of the published port, which the launcher puts on 127.0.0.1).
+if [ "${LAMP_KIT:-on}" = on ] && [ -x /usr/local/bin/lamp-bridge ]; then
+  for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done
+  # The bridge, and a program written for a lamp, look for each part's socket under /run: links to where this container's parts put theirs.
+  KIT="$dir/kit-run"
+  mkdir -p -m 700 "$KIT" "$KIT/lampos-say" "$KIT/lampos-body" "$KIT/lampos-schedule" "$KIT/lampos-memory" "$KIT/lampos-eyes"
+  ln -sfn "$KIT" /tmp/lampos-kit      # where the image's /run/lampos-* links lead
+  ln -sfn "$dir/say.sock" "$KIT/lampos-say/say.sock"
+  ln -sfn "$dir/mood.sock" "$KIT/lampos-body/mood.sock"
+  ln -sfn "$dir/gaze.sock" "$KIT/lampos-body/gaze.sock"
+  ln -sfn "$dir/actions" "$KIT/lampos-actions"
+  ln -sfn "$dir/skills-tools" "$KIT/lampos-skills"
+  ln -sfn "$dir/schedule/call.sock" "$KIT/lampos-schedule/call.sock"
+  ln -sfn "$PRIV/mem/memory.sock" "$KIT/lampos-memory/memory.sock"
+  ln -sfn "$dir/sight.jpg" "$KIT/lampos-eyes/sight.jpg"
+  # tasks/call, with the agent (lamp-tasks serves it); think/fast is bound by lamp-tasks itself in the same folder.
+  [ ! -w /run/lampos-tasks ] || ln -sfn "$dir/tasks/request.sock" /run/lampos-tasks/request.sock
+  node /opt/lampos/lampOS/tools/virtual-lamp/who-standin.mjs "$KIT/lampos-eyes/who.sock" >> "$PRIV/who-standin.log" 2>&1 &
+  KITPIDS+=($!)
+  # A program of yours on the lamp (apps/deploy) runs as this container's one user, with no sandbox, and the door asks no pairing: ON only while the lamp holds
+  # no relay key for it to read. With a key it is refused, saying why (the apps folder's name is the refusal).
+  if [ -s "$RELAY_FILE" ] || [ -n "$(env | grep -m1 '^LAMPOS_VOICE_')" ]; then
+    apps="/dev/null/off: this virtual lamp holds a relay key, and a program of yours could read it"
+    echo "lamp-container: the developer kit may not deploy programs here (this lamp holds a relay key)" >&2
+  else
+    apps="$dir/apps"; mkdir -p -m 700 "$apps"
+    echo "lamp-container: the developer kit may deploy programs here (this lamp holds no relay key)" >&2
+  fi
+  /usr/local/bin/lamp-bridge --bind 127.0.0.1 --port 8765 --bus-root "$dir/bus" --apps "$apps" >> "$PRIV/bridge.log" 2>&1 &
+  KITPIDS+=($!)
+  node /opt/lampos/lampOS/tools/virtual-lamp/door-relay.mjs "$IP" 8765 &
+  KITPIDS+=($!)
 fi
 wait "$TRY"
