@@ -30,6 +30,7 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 - `lm echo --count N` ends after N messages.
 - `lm login` with no one to type the email or the code says what to give, with no traceback.
 - A move or call that cannot be read says what it takes, and the body's refusals of a move are in degrees by joint.
+- JavaScript: `close()` ends a `for await` over `listen` instead of throwing `NotConnected`, as in Python.
 - `lm sim --background` and `lm sim stop`, on a fixed port.
 - `lm sim` writes what the lamp does, takes `light/command`, is at rest for `lm doctor`, and refuses a
   `body/mood` or `body/gaze` the body would drop.
