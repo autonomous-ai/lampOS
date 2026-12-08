@@ -1,3 +1,9 @@
+## 2026-12-09 — Bus-name guard rebased after dependency merge
+
+[#9905 replacement c7534404350](https://github.com/autonomous-ai/lampOS/pull/9905#issuecomment-7534404350): #9901 merged06:05 as52ef98ec02. Rebased only Fourth's guard/Skills patch onto5743dcbaa7 as250d8c659c8d9617d860297e281fcf829593cc91; all12 owned file blobs and complete parent-relative binary patch are identical to read204072003d (patchSHA8805018962a61ccc304b8a1f770492092052f040137f0f53ce1b79c1dcb48dfe). Dependency Voice files now absent from PR diff. Own-branch push used exact204072 lease; no other branch changed.
+
+Fresh workspace/toolfmt, strictalltargettoolClippy,49unit+5CLI pass. Fullrelease scan2306files/2123calls/1920values/1812unresolved/26expected/0unexpected exits0. Evidence .harness/bus-name-rebase-20261209.json. R3 dependency-composition read and Tests replacement verdict requested at exacthead; newhostedCI pending. ExistingTestsHOLD not lifted; missed06:15 all-green cutoff, draft and Lead firsttrainafter08:20 fallback retained. Previous204072 successfulCI/reads remain prior-head evidence. Lead notified once of this settled replacement.
+
 ## 2026-12-09 — Second privacy read; optional card read; older host run closed
 
 [Builder3 second privacy READ-OK c7534209690](https://github.com/autonomous-ai/lampOS/pull/9917#issuecomment-7534209690) clears exact428337eb79/kitcf26f0fb source and kit:68 payload/12 source pins, fresh80 supplied plus15 independent qualifier controls, isolated bus152 pass/5 explicitly ignored, fmt/strictClippy. Evidence seal42cb1014. Read is source/privacy only. Current75minute native16541 and ARMbuild/test watcher38310 remain pending; other current hosted checks completed successfully. No staging/use clearance.
