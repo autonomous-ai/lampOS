@@ -115,6 +115,14 @@ pub struct Local {
     dropped: u64,
     /// Rows queued and not yet back: a find never queues one twice.
     pending: std::collections::HashSet<i64>,
+    /// `LAMP_MEMORY_SEMANTIC_EXCHANGES`: exchanges' `heard` are indexed and
+    /// found too, not only kept things.
+    exchanges: bool,
+    /// With `exchanges`, vectors made and not yet written: a find reads
+    /// them and the next keep or exchange writes them in its own
+    /// transaction, so a find never commits (each commit is a full sync,
+    /// and with exchanges a line is made every turn).
+    held: Vec<Made>,
     /// `LAMP_MEMORY_EMBED_CACHE`: recent questions' vectors, so a question
     /// asked again within its time is not embedded again.
     cache: Option<QueryCache>,
@@ -163,8 +171,16 @@ impl Local {
             made,
             dropped: 0,
             pending: Default::default(),
+            exchanges: false,
+            held: Vec::new(),
             cache: None,
         }
+    }
+
+    /// With `on`, a person's exchanges are found by their `heard` too.
+    pub fn with_exchanges(mut self, on: bool) -> Self {
+        self.exchanges = on;
+        self
     }
 
     /// With `ttl`, a question's vector is kept that long
@@ -187,7 +203,8 @@ impl Local {
     /// row still holds the words it was made from: a row forgotten
     /// meanwhile, or its id taken again, gets none.
     pub(crate) fn settle(&mut self, db: &Connection) -> Result<()> {
-        let made: Vec<Made> = self.made.try_iter().collect();
+        let mut made = std::mem::take(&mut self.held);
+        made.extend(self.made.try_iter());
         if made.is_empty() {
             return Ok(());
         }
@@ -204,7 +221,7 @@ impl Local {
                 };
                 let blob: Vec<u8> = vector.iter().flat_map(|x| x.to_le_bytes()).collect();
                 db.execute(
-                    "INSERT OR REPLACE INTO semantic_vectors(rid,model,vector) SELECT ?1,?2,?3 WHERE EXISTS(SELECT 1 FROM entries WHERE rid=?1 AND text=?4)",
+                    "INSERT OR REPLACE INTO semantic_vectors(rid,model,vector) SELECT ?1,?2,?3 WHERE EXISTS(SELECT 1 FROM entries WHERE rid=?1 AND (text=?4 OR (kind='exchange' AND heard=?4)))",
                     params![rid, self.model, blob, text],
                 )?;
             }
@@ -215,6 +232,18 @@ impl Local {
         }
         db.execute_batch("RELEASE semantic_settle")?;
         written
+    }
+
+    /// What the embedding thread made, held for the next write; one whose
+    /// embedding failed is queued again by a later find.
+    fn hold(&mut self) {
+        for made in self.made.try_iter() {
+            if made.2.is_some() {
+                self.held.push(made);
+            } else {
+                self.pending.remove(&made.0);
+            }
+        }
     }
 
     /// The model in `dir`, refused unless both files have their pinned
@@ -329,8 +358,8 @@ impl Semantic for Local {
         self.settle(db)?;
         let rid: Option<i64> = db
             .query_row(
-                "SELECT rid FROM entries WHERE person=?1 AND id=?2 AND kind='kept'",
-                params![person.as_str(), id],
+                "SELECT rid FROM entries WHERE person=?1 AND id=?2 AND (kind='kept' OR (?3 AND kind='exchange'))",
+                params![person.as_str(), id, self.exchanges],
                 |r| r.get(0),
             )
             .optional()?;
@@ -380,7 +409,11 @@ impl Local {
         k: usize,
         within: Option<std::time::Duration>,
     ) -> Result<Option<Vec<(u64, f32)>>> {
-        self.settle(db)?;
+        if self.exchanges {
+            self.hold();
+        } else {
+            self.settle(db)?;
+        }
         // What has no vector of this model yet: kept before the switch was
         // on, moved to this person, dropped from a full queue or still in
         // it, or one whose embedding failed. Never embedded here: at most
@@ -388,8 +421,8 @@ impl Local {
         // answers from the vectors there are (a backlog of 200 at ~179 ms
         // each on a lamp, 7 Dec, would hold memory half a minute).
         let missing: Vec<(i64, String)> = db
-            .prepare("SELECT e.rid,e.text FROM entries e WHERE e.person=?1 AND e.kind='kept' AND e.active=1 AND NOT EXISTS (SELECT 1 FROM semantic_vectors v WHERE v.rid=e.rid AND v.model=?2)")?
-            .query_map(params![person.as_str(), self.model], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .prepare("SELECT e.rid,CASE WHEN e.kind='kept' THEN e.text ELSE e.heard END FROM entries e WHERE e.person=?1 AND (e.kind='kept' OR (?3 AND e.kind='exchange' AND e.heard!='')) AND e.active=1 AND NOT EXISTS (SELECT 1 FROM semantic_vectors v WHERE v.rid=e.rid AND v.model=?2)")?
+            .query_map(params![person.as_str(), self.model, self.exchanges], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<rusqlite::Result<_>>()?;
         if !missing.is_empty() {
             let queued = missing
@@ -417,10 +450,11 @@ impl Local {
         };
         // ponytail: brute-force cosine over one person's active kept things
         // (at most store::KEPT_ENTRIES, 200, so thousands at most with old
-        // versions); an ANN index only if a scope ever holds far more.
+        // versions) and, with exchanges, their days-kept exchanges (a few
+        // thousand); an ANN index only if a scope ever holds far more.
         let mut found: Vec<(u64, f32)> = db
-            .prepare("SELECT e.id,v.vector FROM semantic_vectors v JOIN entries e ON e.rid=v.rid WHERE e.person=?1 AND e.kind='kept' AND e.active=1 AND v.model=?2")?
-            .query_map(params![person.as_str(), self.model], |r| {
+            .prepare("SELECT e.id,v.vector FROM semantic_vectors v JOIN entries e ON e.rid=v.rid WHERE e.person=?1 AND (e.kind='kept' OR (?3 AND e.kind='exchange')) AND e.active=1 AND v.model=?2")?
+            .query_map(params![person.as_str(), self.model, self.exchanges], |r| {
                 Ok((r.get::<_, u64>(0)?, r.get::<_, Vec<u8>>(1)?))
             })?
             .map(|row| {
@@ -433,6 +467,18 @@ impl Local {
                 })
             })
             .collect::<rusqlite::Result<_>>()?;
+        // ponytail: one lookup per held vector, a turn's line or a find's
+        // fill (at most QUEUE) until the next write.
+        let mut held = db.prepare("SELECT id FROM entries WHERE rid=?1 AND person=?2 AND active=1 AND (kind='kept' OR kind='exchange') AND (text=?3 OR (kind='exchange' AND heard=?3))")?;
+        for (rid, text, vector) in &self.held {
+            if let (Some(vector), Some(id)) = (
+                vector,
+                held.query_row(params![rid, person.as_str(), text], |r| r.get::<_, u64>(0))
+                    .optional()?,
+            ) {
+                found.push((id, cosine(&asked, vector)));
+            }
+        }
         found.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
         found.truncate(k);
         Ok(Some(found))
