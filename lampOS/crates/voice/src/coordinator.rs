@@ -4884,6 +4884,7 @@ fn observe_provider_output(
         // look is taken by the loop too (#941).
         ProviderOutput::Unclear { .. }
         | ProviderOutput::LookAsked { .. }
+        | ProviderOutput::LookCarried { .. }
         | ProviderOutput::SleepAsked { .. }
         | ProviderOutput::MadeRunNow { .. }
         | ProviderOutput::ServiceCalled { .. }
@@ -10341,6 +10342,34 @@ fn conversation_with_gate_inner(
                         eprintln!(
                             "lamp-voice: request {request}: asked to sleep; once its line has played"
                         );
+                    }
+                }
+                // A spoken line carried the still of the look it parked
+                // (`LAMP_LOOK_CARRIES_STILL`): that look is answered in the
+                // line's turn and never goes on after it, whatever the line's
+                // answer plays (a stop plays nothing). Only the line's own
+                // turn, in hand on its session.
+                ProviderOutput::LookCarried {
+                    request,
+                    session,
+                    look: carried,
+                } => {
+                    let current = reply.as_ref().is_some_and(|current| {
+                        current.owner.turn() == request && current.cloud.session == session
+                    });
+                    if current
+                        && (look_parked
+                            .take_if(|parked| parked.turn == carried)
+                            .is_some()
+                            | look_wanted.take_if(|(turn, _)| *turn == carried).is_some())
+                    {
+                        if look_held.is_some_and(|(turn, _, _)| turn == carried) {
+                            look_held = None;
+                        }
+                        record(
+                            trace,
+                            json!({"kind":"look_carried","turn":carried,"by_turn":request,"at_us":monotonic_us()}),
+                        )?;
                     }
                 }
                 ProviderOutput::LookNoCall { request, session } => {

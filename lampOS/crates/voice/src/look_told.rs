@@ -147,6 +147,9 @@ pub struct LookAsk {
     /// begins (Twelve's P1 on #8019). `None` for a voice with no memory
     /// scope.
     pub asker: Option<AskerScope>,
+    /// When the look was asked: a still taken since is this look's own
+    /// (`LAMP_LOOK_CARRIES_STILL`, `second_provider::carry_parked_look`).
+    pub asked_at: std::time::SystemTime,
 }
 
 /// The asker's scope as a look was asked (`second_provider::look_scope`,

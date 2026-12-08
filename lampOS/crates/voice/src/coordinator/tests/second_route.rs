@@ -71,6 +71,10 @@ enum Live {
     /// `packets` of a holding phrase ("One moment."), then `HoldingAnswer`
     /// for session 1 before completion (`LAMP_HOLDING_ANSWER`).
     Holding(usize),
+    /// Alone: the line carried the still of the look asked in turn `look`
+    /// (`LookCarried`, `LAMP_LOOK_CARRIES_STILL`), then completes with no
+    /// audio, as a stop heeded does.
+    Carried(u64),
 }
 
 /// How the Live route answers a turn the lamp wrote itself (a "Sorry?").
@@ -1415,6 +1419,28 @@ impl Peers {
                             self.finish(index, request);
                             continue;
                         }
+                        // Alone, a line that carried the parked look's
+                        // still and then plays nothing (a stop heeded).
+                        let carried = self
+                            .live_requests
+                            .iter()
+                            .position(|&r| r == request)
+                            .and_then(|p| self.script.live.get(p).copied())
+                            .and_then(|answer| match answer {
+                                Live::Carried(look) if self.script.only => Some(look),
+                                _ => None,
+                            });
+                        if let Some(look) = carried {
+                            self.peers[index]
+                                .queued
+                                .push_back(ProviderOutput::LookCarried {
+                                    request,
+                                    session: self.second_session,
+                                    look,
+                                });
+                            self.finish(index, request);
+                            continue;
+                        }
                         if self.script.second_looks
                             && !std::mem::replace(&mut self.second_looked, true)
                         {
@@ -1540,6 +1566,8 @@ impl Peers {
                             });
                             self.finish(index, request);
                         }
+                        // Only the second route carries a look's still.
+                        Live::Carried(_) => self.finish(index, request),
                         Live::LookSilent | Live::LookUnclear | Live::LookFail(..) => {
                             let queued = &mut self.peers[index].queued;
                             queued.push_back(ProviderOutput::LookAsked {
@@ -8793,4 +8821,41 @@ fn a_push_ends_a_parked_look() {
     assert!(run.events("look_resumed").is_empty(), "{}", run.summary());
     assert!(run.events("look_full_still").is_empty());
     assert!(look_turns(&run).is_empty(), "{}", run.summary());
+}
+
+/// `LAMP_LOOK_CARRIES_STILL` through the coordinator's loop: a line over
+/// "Let me look." that carried the parked look's still (`LookCarried`) and
+/// then played nothing, as a heeded "Stop, forget it." does, ends the look
+/// there: it is said carried, never resumed after the line, no still is
+/// asked again and no look turn goes. Without the carry, the same silent
+/// line lets the look go on (#9684's own test).
+#[test]
+fn a_look_carried_by_a_line_never_goes_on_after_it() {
+    let _one = super::pilot_faults::one_session();
+    let run = parked_look(true, Live::Carried(1), None);
+    run.assert_clean();
+    let carried = run.events("look_carried");
+    assert_eq!(carried.len(), 1, "{}", run.summary());
+    assert_eq!(carried[0]["turn"], 1, "{}", run.summary());
+    assert_ne!(carried[0]["by_turn"], 1, "{}", run.summary());
+    assert!(run.events("look_resumed").is_empty(), "{}", run.summary());
+    assert!(looks_dropped(&run).is_empty(), "{:?}", looks_dropped(&run));
+    assert!(
+        run.events("look_full_still").is_empty(),
+        "{}",
+        run.summary()
+    );
+    assert!(look_turns(&run).is_empty(), "{}", run.summary());
+
+    // A carry of another look than the one parked changes nothing: the
+    // parked look still goes on once the line is over.
+    let other = parked_look(true, Live::Carried(99), None);
+    other.assert_clean();
+    assert!(
+        other.events("look_carried").is_empty(),
+        "{}",
+        other.summary()
+    );
+    assert_eq!(other.events("look_resumed").len(), 1, "{}", other.summary());
+    assert_eq!(look_turns(&other).len(), 1, "{}", other.summary());
 }

@@ -1245,6 +1245,16 @@ pub enum ProviderOutput {
         request: u64,
         session: u64,
     },
+    /// A spoken line `request` on the second route carried the still of a
+    /// look parked by it (`LAMP_LOOK_CARRIES_STILL`): the look asked in turn
+    /// `look` is answered in that line's turn, so the coordinator lets its
+    /// parked look go and never sends its look turn after the line. Sent
+    /// only with the switch on.
+    LookCarried {
+        request: u64,
+        session: u64,
+        look: u64,
+    },
     /// `check_agent_task` answered `request` with a finished task's news, and
     /// the answer reached the model (#1390): the coordinator puts its `key` on
     /// that turn, so the tasks part is told it was heard only once the turn
@@ -1734,6 +1744,7 @@ fn prune_retired_output(output: &mut VecDeque<Outbound>, retired_through: u64) {
         | ProviderOutput::Unclear { request, .. }
         | ProviderOutput::LookAsked { request, .. }
         | ProviderOutput::LookNoCall { request, .. }
+        | ProviderOutput::LookCarried { request, .. }
         | ProviderOutput::NewsAnswered { request, .. }        | ProviderOutput::StopAnswered { request }
         | ProviderOutput::SleepAsked { request }
         | ProviderOutput::ServiceCalled { request }

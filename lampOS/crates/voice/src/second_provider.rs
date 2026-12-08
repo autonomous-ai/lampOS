@@ -2111,6 +2111,10 @@ pub type Asked = Arc<dyn Fn(u64) -> bool + Send + Sync>;
 /// is none (`worker::serve` reads the eyes' look file with the Live route's
 /// bounds).
 pub type Look = Arc<dyn Fn() -> Result<Vec<u8>, &'static str> + Send + Sync>;
+/// The lamp's eye for a carried look (`LAMP_LOOK_CARRIES_STILL`): the
+/// newest still, as a JPEG, with how long ago it was written, or why there
+/// is none ([`Engine::carrying_parked_looks`]).
+pub type StillAt = Arc<dyn Fn() -> Result<(Vec<u8>, Duration), &'static str> + Send + Sync>;
 /// The engine's clock, for the announcement's spell.
 pub type Clock = Arc<dyn Fn() -> Instant + Send + Sync>;
 /// The skills the person made, as `made.json` keeps them, each with
@@ -2836,6 +2840,10 @@ struct Shared {
     /// [`PARKED_ASK_KEPT`].
     look_parked: Mutex<Option<(crate::look_told::LookAsk, Instant)>>,
     look_outlasts: bool,
+    /// `LAMP_LOOK_CARRIES_STILL=on` ([`Engine::carrying_parked_looks`]): the
+    /// eyes' still with its age, for a spoken line that takes the turn while
+    /// a look is parked ([`carry_parked_look`]). `None`: off.
+    carry_still: Option<StillAt>,
     /// How many times [`Shared::look_note`] has been set: a note's mark.
     look_note_set: AtomicU64,
     /// The mark of the note kept with the parked look, 0 for none: letting
@@ -5051,6 +5059,18 @@ struct Written {
 }
 
 impl Shared {
+    /// The note for a parked look's picture, let go with it: only the note
+    /// kept when it was parked, never one a newer look set since.
+    fn let_go_parked_note(&self) {
+        let kept = self.look_parked_note.swap(0, Ordering::SeqCst);
+        if kept != 0
+            && let Ok(mut note) = self.look_note.lock()
+            && self.look_note_set.load(Ordering::SeqCst) == kept
+        {
+            note.take();
+        }
+    }
+
     /// A piece of `request`'s answer handed to the saying half; the first of
     /// a newer request's starts the record afresh.
     fn wrote_piece(&self, request: u64, words: &str) {
@@ -6104,6 +6124,7 @@ impl Engine {
                 look_asked: Mutex::new(None),
                 look_parked: Mutex::new(None),
                 look_outlasts: false,
+                carry_still: None,
                 look_note_set: AtomicU64::new(0),
                 look_parked_note: AtomicU64::new(0),
                 look_told: false,
@@ -6465,16 +6486,10 @@ impl Engine {
         }
     }
 
-    /// The note for a parked look's picture, let go with it: only the note
-    /// kept when it was parked, never one a newer look set since.
+    /// The note for a parked look's picture, let go with it
+    /// ([`Shared::let_go_parked_note`]).
     fn let_go_parked_note(&self) {
-        let kept = self.shared.look_parked_note.swap(0, Ordering::SeqCst);
-        if kept != 0
-            && let Ok(mut note) = self.shared.look_note.lock()
-            && self.shared.look_note_set.load(Ordering::SeqCst) == kept
-        {
-            note.take();
-        }
+        self.shared.let_go_parked_note();
     }
 
     /// The route's own look asked in a spoken turn, taken for `session`'s
@@ -7664,6 +7679,20 @@ impl Engine {
     pub fn parking_looks_for_wordless_lines(mut self, on: bool) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.look_outlasts = on;
+        }
+        self
+    }
+
+    /// `LAMP_LOOK_CARRIES_STILL=on`
+    /// ([`crate::sight::LOOK_CARRIES_STILL_ENVIRONMENT`]), with
+    /// [`Engine::parking_looks_for_wordless_lines`]: a spoken line with words
+    /// that takes the turn while a look is parked carries that look's still,
+    /// read by `still`, and [`CARRY_NOTE`] ([`carry_parked_look`]); the
+    /// coordinator is told (`LookCarried`), so the look never goes on after
+    /// it. Before any turn only.
+    pub fn carrying_parked_looks(mut self, still: StillAt) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.carry_still = Some(still);
         }
         self
     }
@@ -10792,6 +10821,7 @@ pub(crate) fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::Unclear { request, .. }
         | ProviderOutput::LookAsked { request, .. }
         | ProviderOutput::LookNoCall { request, .. }
+        | ProviderOutput::LookCarried { request, .. }
         | ProviderOutput::WordsEnd { request, .. }
         | ProviderOutput::NewsAnswered { request, .. }
         | ProviderOutput::StopAnswered { request }
@@ -17359,6 +17389,89 @@ pub(crate) const PICTURE_NOTE_AFTER: &str = ")";
 /// (lamp-c0a4, 7 Nov, #5694).
 pub(crate) const HEAD_STILL_NOTE: &str = "\n\n(Your head did not move for this look: say only what is in front of you, and never say you turned or looked to a side.)";
 
+/// What goes after a carried look's line (`LAMP_LOOK_CARRIES_STILL`,
+/// [`carry_note`]), `{line}` its words: the replay's wording on the 7 Dec
+/// look set's run, where 12 of 12 answers were right, and "never mind…" and
+/// "Stop, forget it." were each heeded 3 times of 4 (`replay-p1-*`).
+pub(crate) const CARRY_NOTE: &str = "\n\n(While you looked, this was also heard: \"{line}\". If it tells you to stop or never mind, or asks you for something else, do only that and say nothing about what you see. Otherwise it is likely someone else in the room: answer what you were asked from what you see, and leave that line alone.)";
+
+/// The words after a carried look's line `said`, beside its still: the
+/// look's own notes ([`crate::speak_up::LOOK_FULL_NOTE`],
+/// [`HEAD_STILL_NOTE`]), then [`CARRY_NOTE`] naming the line, as replayed.
+pub(crate) fn carry_note(said: &str) -> String {
+    format!(
+        "\n\n{}{HEAD_STILL_NOTE}{}",
+        crate::speak_up::LOOK_FULL_NOTE,
+        CARRY_NOTE.replace("{line}", said.trim())
+    )
+}
+
+/// `LAMP_LOOK_CARRIES_STILL` ([`Engine::carrying_parked_looks`]): a look
+/// parked (`LAMP_LOOK_OUTLASTS_WORDLESS`) in `session` goes with this spoken
+/// line `request`, `said`: its still, the words for after the line
+/// ([`carry_note`]), and the parked look's request. The parked look is taken,
+/// its note let go and its asking exchange kept as it stands, as a look let
+/// go is. `None`, and the parked look left as it was, when the switch is
+/// off, the model takes no picture, a newer look is asked (that one goes,
+/// as any look does), none is parked in this session or it is stale, or no
+/// still was taken since the look was asked (one older is not of this
+/// look).
+fn carry_parked_look(
+    shared: &Shared,
+    request: u64,
+    session: u64,
+    said: &str,
+) -> Option<(Vec<u8>, String, u64)> {
+    let still = shared.carry_still.as_ref()?;
+    if !shared.services.sees() {
+        return None;
+    }
+    // A newer look asked wins: it goes as any look does.
+    if shared.look_asked.lock().ok()?.is_some() {
+        return None;
+    }
+    let mut parked = shared.look_parked.lock().ok()?;
+    let (ask, since) = parked.as_ref()?;
+    if ask.session != session || since.elapsed() > PARKED_ASK_KEPT {
+        return None;
+    }
+    let jpeg = match still() {
+        // Only a still written since the look was asked is its own.
+        Ok((jpeg, age)) if ask.asked_at.elapsed().is_ok_and(|asked| age <= asked) => jpeg,
+        Ok(_) => {
+            eprintln!(
+                "lamp-voice second: request {request}: the look parked from request {} is not carried: no still was taken for it (LAMP_LOOK_CARRIES_STILL)",
+                ask.request
+            );
+            return None;
+        }
+        Err(why) => {
+            eprintln!(
+                "lamp-voice second: request {request}: the look parked from request {} is not carried: {why} (LAMP_LOOK_CARRIES_STILL)",
+                ask.request
+            );
+            return None;
+        }
+    };
+    let (ask, _) = parked.take()?;
+    drop(parked);
+    shared.let_go_parked_note();
+    let waited = crate::thread::THREAD.lock().is_ok_and(|mut thread| {
+        let waited = thread.waits_for_look(ask.request);
+        thread.look_let_go(ask.request);
+        waited
+    });
+    if waited {
+        crate::remember::finished(ask.request);
+    }
+    eprintln!(
+        "lamp-voice second: request {request}: the look parked from request {} goes with this line, its still of {} bytes with it (LAMP_LOOK_CARRIES_STILL)",
+        ask.request,
+        jpeg.len()
+    );
+    Some((jpeg, carry_note(said), ask.request))
+}
+
 /// What a skill's answer with a look says to do with its picture: the
 /// words of its `next` after [`PICTURE_COMES`], at most
 /// [`PICTURE_NOTE_MAX`] bytes, cut at a character's end. `None` without
@@ -17530,6 +17643,7 @@ fn look_asked_by_call(
             args,
             heard: heard.to_owned(),
             asker,
+            asked_at: std::time::SystemTime::now(),
         });
     }
     let theirs = lease.is_none_or(|lease| {
@@ -21588,16 +21702,37 @@ async fn answer(
     // A photo the owner sent from the app (`LAMP_ATTACHMENTS`, #7659): a
     // spoken line with no look's picture carries it once, as a look's
     // picture goes, when it is theirs ([`crate::attachments::carried`]).
-    let (picture, attached) = match picture {
-        Some(jpeg) => (Some(jpeg), false),
-        None if heard => {
+    // A look parked by this spoken line goes with it, its still and the
+    // words for after the line (`LAMP_LOOK_CARRIES_STILL`,
+    // [`carry_parked_look`]), before the app's photo, as a look's picture
+    // goes before it.
+    let carried = match (&picture, &spoken) {
+        (None, Some(turn)) if heard => carry_parked_look(shared, request, turn.session, &said),
+        _ => None,
+    };
+    let (picture, attached, carried) = match (picture, carried) {
+        (Some(jpeg), _) => (Some(jpeg), false, None),
+        (None, Some((jpeg, note, look))) => (Some(jpeg), false, Some((note, look))),
+        (None, None) if heard => {
             let photo =
                 crate::attachments::carried(request, scope.as_ref(), shared.services.sees());
             let attached = photo.is_some();
-            (photo, attached)
+            (photo, attached, None)
         }
-        None => (None, false),
+        (None, None) => (None, false, None),
     };
+    // The coordinator is told, so the look it parked never goes on after
+    // this line, whatever its answer plays (a stop plays nothing).
+    if let (Some((_, look)), Some(turn)) = (&carried, &spoken) {
+        // A coordinator gone ends the turn anyway, by its own stop.
+        let _ = shared
+            .emit(ProviderOutput::LookCarried {
+                request,
+                session: turn.session,
+                look: *look,
+            })
+            .await;
+    }
     // Whether the line names the lamp, known without the model: the name
     // in its words, its name detector's note, or a wake by name before it
     // (#7346: after the first usage-limit line, only such a line hears it).
@@ -22067,6 +22202,8 @@ async fn answer(
                 && skill_named.is_none()
                 // Begun without the app's photo, which round 1 now carries.
                 && !attached
+                // Nor the carried look's still (`LAMP_LOOK_CARRIES_STILL`).
+                && carried.is_none()
         })
         .map(|prepared| (prepared, said.clone()));
     // Only a note for the model, no one's words (a wordless cut's ask to go
@@ -22079,8 +22216,9 @@ async fn answer(
     // The heard words, kept for a hand-over made in code when an agent
     // they name is still given no `start_agent_task` (#6547 cause 3).
     let named_words = named_agent.is_some().then(|| said.clone());
-    // The words alone, should the chat refuse the app's photo.
-    let attached_words = attached.then(|| said.clone());
+    // The words alone, should the chat refuse the app's photo or a carried
+    // look's still.
+    let attached_words = (attached || carried.is_some()).then(|| said.clone());
     // The words the made-skill matcher reads past the lamp's name
     // ([`past_the_name_heard_as`]), for its miss line's shape below.
     let skill_words =
@@ -22089,7 +22227,10 @@ async fn answer(
         Some(jpeg) if attached => {
             Message::user_seeing(format!("{said}{}", crate::attachments::NOTE), &jpeg)
         }
-        Some(jpeg) => Message::user_seeing(said, &jpeg),
+        Some(jpeg) => match &carried {
+            Some((note, _)) => Message::user_seeing(format!("{said}{note}"), &jpeg),
+            None => Message::user_seeing(said, &jpeg),
+        },
         None => Message::user(said),
     };
     let writing_times = times.clone();

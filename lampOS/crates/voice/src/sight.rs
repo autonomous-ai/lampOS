@@ -158,6 +158,27 @@ pub fn look_outlasts_wordless_on() -> bool {
 /// (`LAMP_LOOK_OUTLASTS_WORDLESS`): as long as a look may take to begin.
 pub const PARKED_LOOK_WAITS: Duration = LOOK_BEGINS_WITHIN;
 
+/// `LAMP_LOOK_CARRIES_STILL=on` (off unless set; only with
+/// [`LOOK_OUTLASTS_WORDLESS_ENVIRONMENT`] on, and `LAMP_LOOK_TOLD` or
+/// `LAMP_LOOK_KEPT_WITH_ASK`, with which the second route keeps a look's ask
+/// to park): when a spoken line with words
+/// takes the turn while a look is parked, the still taken for that look
+/// goes with the line's own turn, with a note naming the line
+/// (`second_provider::CARRY_NOTE`), so the model answers what it was asked
+/// from what it sees, or does only what the line asks when it says to stop
+/// or asks for something else. The look is then over: it never goes on
+/// after the line. On the 7 Dec look set's run (lamp-6baf, a busy office) 3
+/// looks were dropped so; replayed with the still carried, 12 of 12
+/// answers were right against 0 of 12, none confidently wrong, and "never
+/// mind…" and "Stop, forget it." were each heeded 3 times of 4
+/// (`look-run-20261207`, `replay-p1-*`).
+pub const LOOK_CARRIES_STILL_ENVIRONMENT: &str = "LAMP_LOOK_CARRIES_STILL";
+
+/// Whether [`LOOK_CARRIES_STILL_ENVIRONMENT`] is on in this process.
+pub fn look_carries_still_on() -> bool {
+    std::env::var(LOOK_CARRIES_STILL_ENVIRONMENT).is_ok_and(|value| value == "on")
+}
+
 /// Whether a look is a full look (`LAMP_LOOK_FULL=on`).
 pub fn look_full_on() -> bool {
     std::env::var(LOOK_FULL_ENVIRONMENT).is_ok_and(|value| value == "on")

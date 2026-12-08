@@ -5423,6 +5423,25 @@ pub fn serve(
         } else {
             (Duration::from_secs(1), lamp_gemini::MAX_IMAGE_BYTES)
         };
+        // A look parked by a spoken line with words goes with that line, its
+        // still read with the same bounds and its age, to tell it is the
+        // look's own (`LAMP_LOOK_CARRIES_STILL`, only with
+        // `LAMP_LOOK_OUTLASTS_WORDLESS`).
+        if crate::sight::look_carries_still_on() {
+            if crate::sight::look_outlasts_wordless_on() {
+                eprintln!(
+                    "lamp-voice second: a spoken line with words that takes the turn while a look is parked carries that look's still, and the look is answered there (LAMP_LOOK_CARRIES_STILL)"
+                );
+                let path = path.clone();
+                engine = engine.carrying_parked_looks(Arc::new(move || {
+                    crate::sight::fresh_up_to(&path, SystemTime::now(), within, most)
+                }));
+            } else {
+                eprintln!(
+                    "lamp-voice second: LAMP_LOOK_CARRIES_STILL is on, but LAMP_LOOK_OUTLASTS_WORDLESS is not: no look is parked, so none is carried"
+                );
+            }
+        }
         engine = engine.looking(Arc::new(move || {
             crate::sight::fresh_up_to(&path, SystemTime::now(), within, most).map(|(jpeg, _)| jpeg)
         }));

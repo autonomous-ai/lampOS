@@ -8265,7 +8265,22 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   or a mute. Letting it go lets go only the note kept with it, never one
   a newer look set since. On
   lamp-6baf on 7 Dec, in a busy office, 13 of 36 looks said "Let me look."
-  and were then dropped by room sound that came to no words. Only with a
+  and were then dropped by room sound that came to no words.
+  With `LAMP_LOOK_CARRIES_STILL=on` too, a spoken line with words that
+  takes the turn while a look is parked carries that look's still
+  (`carry_parked_look`; the route parks a look's ask only with
+  `LAMP_LOOK_TOLD` or `LAMP_LOOK_KEPT_WITH_ASK`, both on in the product):
+  the still goes in the line's own user message,
+  after its words, with the look's notes and `CARRY_NOTE` naming the line,
+  which tells the model to do only what the line asks if it says to stop or
+  asks for something else, and otherwise to answer what it was asked from
+  what it sees. The coordinator is told (`LookCarried`), so the look is
+  said carried (`look_carried`) and never goes on after the line, even
+  when its answer plays nothing (a stop heeded). Only a still written since
+  the look was asked is carried, and never with a newer look asked: the
+  line then goes with its words alone. Replayed on the 7 Dec run, 12 of 12
+  such answers were right against 0 of 12, and "never mind…" and "Stop,
+  forget it." were heeded 3 times of 4 each. Only with a
   full look; without one the switch
   says so at the start and does nothing. What the skill's answer says to
   do with the picture (its `next` after "When the picture comes:",
