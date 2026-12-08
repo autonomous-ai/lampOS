@@ -84,6 +84,10 @@ Environment=LAMP_NOTICING_BY_DEFAULT=on
 # second. The socket takes only lamp-control.service, and a stream's end stops its writer at once. Off for any
 # lamp whose unit is not this one.
 Environment=LAMP_EYES_FAST_STREAM=on
+# LAMP_EYES_MESH_SMALL_SKIP (#9750): with LAMP_EYES_NPU's mesh, a face under 12 px between the eyes is not meshed on
+# the CPU, which nothing read: lamp-eyes 47% to 17% of a core with the owner side-on at the desk (lamp-6baf, 8 Dec,
+# the same sitting). Its why and rules are its row in docs/switches.md.
+Environment=LAMP_EYES_MESH_SMALL_SKIP=on
 # The camera's private frame link for lamp-seen (#6543, eyes.md, "The camera's frame link for lamp-seen"):
 # --frame-link-boots on the line below names /run/lampos-seen/frame-link.env, which only lamp-seen's unit with
 # LAMP_SEEN_ACTIVITY=on writes (`lamp-seen frame-link`: as lampos, 0600, in its 0700 runtime folder), with the two boots

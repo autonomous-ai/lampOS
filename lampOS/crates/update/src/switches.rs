@@ -472,6 +472,16 @@ mod tests {
                 .all(|line| !line.contains("--enable")),
             "{services}"
         );
+        // On in the product's eyes (#9750): with the NPU's mesh, a face
+        // under 12 px between the eyes is not meshed on the CPU.
+        let (_, eyes) = crate::install::PRODUCT
+            .iter()
+            .find(|(name, _)| *name == "lamp-eyes.service")
+            .unwrap();
+        assert_eq!(
+            environment(eyes).get("LAMP_EYES_MESH_SMALL_SKIP"),
+            Some("on")
+        );
     }
 
     #[test]

@@ -775,7 +775,7 @@ and everything after them take them unchanged.
   (`LEAST_MESHED_EYES_PX`), so every face it reads is on the NPU's side of
   the gate; the seems read takes faces from 10 px (`READ_EYES_PX`), so its
   10 to 12 px faces stay on the CPU's mesh.
-- **`LAMP_EYES_MESH_SMALL_SKIP=on`** (off unless set; only with `,mesh`):
+- **`LAMP_EYES_MESH_SMALL_SKIP=on`** (off unless set, on in the product since #9750; only with `,mesh`):
   a face under `MESH_LEAST_EYES_PX` is not meshed on the look at all,
   instead of on the CPU, and the mesh's minute line ends with how many
   (`N faces under MESH_LEAST_EYES_PX not meshed`). No reader of the look's
