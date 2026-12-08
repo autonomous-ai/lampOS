@@ -2,7 +2,6 @@
 
 import base64
 import json
-import re
 import sys
 from pathlib import Path
 
@@ -35,11 +34,8 @@ if __name__ == "__main__":
             beam_size=3,
         )
         tokens = [
-            (token, w.start, w.probability)
+            (w.word, w.start, w.probability)
             for seg in segments
             for w in (seg.words or [])
-            for token in re.findall(
-                r"[a-z0-9]+(?:'[a-z]+)?", w.word.lower().replace("’", "'")
-            )
         ]
         print(json.dumps(tokens), flush=True)

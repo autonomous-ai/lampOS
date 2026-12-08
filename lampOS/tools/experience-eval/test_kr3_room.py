@@ -192,3 +192,24 @@ class SegmentTests(unittest.TestCase):
         self.assertTrue(direct_answer("Hey Lamp, what time is it?", "It's ten thirty."))
         self.assertFalse(direct_answer("What time is it?", "The sky is blue."))
         self.assertFalse(direct_answer("Tell me a story.", "I will tell you a story."))
+
+    def test_frozen_script_forms_and_context_specific_openings(self):
+        from score import answer_prefix, direct_answer, script_form
+
+        for text in ["Okay, hey Lamp.", "Um, hey Lamp!"]:
+            self.assertEqual(script_form(text)[0], "greeting_only")
+        self.assertEqual(script_form("Hi Lamp, stop.")[0], "stop_or_cancel")
+        self.assertEqual(
+            script_form("What should I have for lunch?")[0], "open_request"
+        )
+        self.assertTrue(answer_prefix(["i'm", "here"], ["I'm here."], "Are you there?"))
+        self.assertFalse(
+            answer_prefix(["i'm", "here"], ["I'm here."], "What day is it?")
+        )
+        ask = "Hello Lamp, what is the capital of Australia?"
+        self.assertTrue(direct_answer(ask, "The capital of Australia is Canberra."))
+        self.assertFalse(direct_answer(ask, "The capital of Australia is Sydney."))
+        self.assertFalse(direct_answer(ask, "Let me check. Canberra."))
+        self.assertTrue(
+            direct_answer("How do I say thank you in Vietnamese?", "Cảm ơn.")
+        )

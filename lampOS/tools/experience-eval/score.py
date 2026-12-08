@@ -57,7 +57,7 @@ def ledger(kit, segment):
         cohort = "noncall"
         if label == "call":
             script = scripts[n]
-            if script["id"] != key or script["label"] != label:
+            if script["id"] != key or script.get("label", label) != label:
                 raise ValueError("script identity mismatch")
             cohort = script["cohort"]
             if cohort not in {"question", "short", "bare_greeting"}:
@@ -225,6 +225,13 @@ TENS = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "nin
 
 
 def spoken_tokens(tokens):
+    contractions = {
+        "what's": ("what", "is"),
+        "it's": ("it", "is"),
+        "i'm": ("i", "am"),
+        "i'll": ("i", "will"),
+        "you're": ("you", "are"),
+    }
     normalized = []
     for token in tokens:
         if token.isdecimal() and len(token) <= 2 and str(int(token)) == token:
@@ -236,16 +243,19 @@ def spoken_tokens(tokens):
             else:
                 normalized.append(SMALL_NUMBERS[number])
         else:
-            normalized.append(token)
+            normalized.extend(contractions.get(token, (token,)))
     return normalized
 
 
 def speech_content(text):
     tokens = spoken_tokens(words(text))
-    if tokens[:1] in (["hey"], ["ok"], ["okay"], ["hello"], ["hi"]):
-        tokens = tokens[1:]
-    if tokens[:1] == ["lamp"]:
-        tokens = tokens[1:]
+    # Remove only a real address; "Okay, hey Lamp." and "Um, hey Lamp!"
+    # are greeting-only even when the original length-based cohort is question.
+    for i, token in enumerate(tokens[:3]):
+        if token == "lamp" and all(
+            t in {"ok", "okay", "um", "uh", "hey", "hi", "hello"} for t in tokens[:i]
+        ):
+            return tokens[i + 1 :]
     return tokens
 
 
@@ -266,11 +276,13 @@ def question_receipt(group, script):
     return "different_recognized_words"
 
 
-def answer_prefix(heard, texts):
+def answer_prefix(heard, texts, script=""):
     if len(texts) != 1:
         return False
     expected = spoken_tokens(words(texts[0]))
-    if not expected or FILLER.match(" ".join(expected)):
+    if not expected or (
+        FILLER.match(" ".join(words(texts[0]))) and not direct_answer(script, texts[0])
+    ):
         return False
     count = min(3, len(expected))
     return spoken_tokens(heard)[:count] == expected[:count]
@@ -279,29 +291,89 @@ def answer_prefix(heard, texts):
 # A matching transcript proves which reply started. Only explicit question/answer
 # forms can additionally establish by rule that the opening is itself the answer.
 # Open-ended requests stay in the broader word-verified distribution.
-def direct_answer(script, text):
+# Fixed prior to the played run. These are opening patterns, not loose matches
+# anywhere in a reply. An arbitrary open request cannot use this evidence.
+DIRECT_FORMS = (
+    (
+        "time",
+        r"(what time is it(?: in london)?|what is the time|what's the time|tell me the time)",
+        r"(?:(?:in london |the time in london is |the time is |it is |it's |currently ){0,2})(?:[0-9]+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|midnight)",
+    ),
+    (
+        "weekday",
+        r"what day is (it|today)",
+        r"(?:(today is|today's|it is|it's) )?(monday|tuesday|wednesday|thursday|friday|saturday|sunday)",
+    ),
+    (
+        "capital",
+        r"what is the capital of australia",
+        r"(?:(?:the capital(?: city)? of australia|australia's capital(?: city)?) is |(?:it is|it's) )?canberra",
+    ),
+    (
+        "weight",
+        r"how many ounces in a pound",
+        r"(?:(?:there are|a pound (?:is|has|contains)|one pound (?:is|has|contains)) )?(?:sixteen|16)(?: ounces| oz)?",
+    ),
+    (
+        "addition",
+        r"(?:what is|what's) two plus two",
+        r"(?:(?:two plus two (?:is|equals)|it is|it's|the answer is) )?(four|4)",
+    ),
+    (
+        "percent",
+        r"what is fifteen percent of eighty",
+        r"(?:(?:(fifteen|15) percent of (eighty|80) (?:is|equals)|it is|it's|the answer is) )?(twelve|12)",
+    ),
+    (
+        "spanish",
+        r"how (?:do i|do you) say thank you in spanish",
+        r"(?:(?:thank you in spanish is|you (?:say|can say)|in spanish (?:it's|you say)) )?gracias",
+    ),
+    (
+        "vietnamese",
+        r"how (?:do i|do you) say thank you in vietnamese",
+        r"(?:(?:thank you in vietnamese is|you (?:say|can say)|in vietnamese (?:it's|you say)) )?cam on",
+    ),
+    (
+        "spelling",
+        r"spell the word necessary",
+        r"(?:necessary (?:is spelled|is spelt) )?n e c e s s a r y",
+    ),
+    (
+        "moon",
+        r"how far is the moon",
+        r"(?:(?:the moon is|it's|it is|on average the moon is) )?(?:on average |about |approximately |roughly )?(?:384 400|238 855|three hundred (?:and )?eighty four thousand|two hundred (?:and )?thirty eight thousand)",
+    ),
+    (
+        "presence",
+        r"(?:are you there|can you hear me|are you listening|are you awake)",
+        r"(?:yes|i can hear you|i'm here|i am here|i'm listening|i am listening|i'm awake)",
+    ),
+    ("greeting", r"good morning", r"good morning|morning"),
+    ("return", r"i'm back|i am back", r"welcome back|good to (?:see|have) you"),
+    (
+        "sky",
+        r"(?:what colou?r is the sky(?: on a clear day)?|what is the colou?r of the sky)",
+        r"(?:(?:the sky is|it is|it's) )?(?:blue|gray|grey|black)",
+    ),
+)
+
+
+def script_form(script):
     ask = " ".join(speech_content(script))
-    reply = " ".join(words(text))
-    time_words = r"(?:[0-9]+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|midnight)"
-    answer_lead = r"(?:(?:it is|it's|the time is|it is currently|it's currently) )?"
-    if re.search(
-        r"\b(what time is it|what's the time|what is the time|tell me the time)\b", ask
-    ):
-        return bool(re.match(answer_lead + time_words + r"\b", reply))
-    if re.search(r"\b(what day is it|what day is today|day of the week)\b", ask):
-        day = r"(monday|tuesday|wednesday|thursday|friday|saturday|sunday)"
-        return bool(
-            re.match(r"(?:(today is|today's|it is|it's) )?" + day + r"\b", reply)
-        )
-    if re.search(r"\b(what colou?r is the sky|colou?r of the sky)\b", ask):
-        return bool(
-            re.match(r"(?:(the sky is|it is|it's) )?(blue|gray|grey|black)\b", reply)
-        )
-    if ask in {"are you there", "can you hear me", "are you listening"}:
-        return bool(
-            re.match(r"(yes|i can hear you|i'm here|i am here|i'm listening)\b", reply)
-        )
-    return False
+    if not ask:
+        return "greeting_only", None
+    if ask in {"stop", "never mind"}:
+        return "stop_or_cancel", None
+    for name, prompt, reply in DIRECT_FORMS:
+        if re.fullmatch(prompt, ask):
+            return name, reply
+    return "open_request", None
+
+
+def direct_answer(script, text):
+    _, pattern = script_form(script)
+    return bool(pattern and re.match("(?:" + pattern + r")\b", " ".join(words(text))))
 
 
 @contextmanager
@@ -335,7 +407,11 @@ def local_reader():
                     base64.b64encode(samples.astype("<i2").tobytes()) + b"\n"
                 )
                 proc.stdin.flush()
-                return json.loads(proc.stdout.readline())
+                return [
+                    (token, at, prob)
+                    for word, at, prob in json.loads(proc.stdout.readline())
+                    for token in words(word)
+                ]
 
             yield decode
         finally:
@@ -353,6 +429,7 @@ def run(kit, segment, recognize):
     cohorts = Counter()
     values = defaultdict(list)
     question_receipts = Counter()
+    forms = defaultdict(Counter)
     # A declared stream with no messages can occur on the found build.
     for stream_topic, child in (
         ("mic1/audio", "audio1/mic1_audio.jsonl"),
@@ -377,9 +454,8 @@ def run(kit, segment, recognize):
         cohorts[cohort] += 1
         if cohort != "question":
             continue
-        receipt = question_receipt(group, row["script"])
-        question_receipts[receipt] += 1
-        reason, anchor = attribution(group)
+        form, _ = script_form(row["script"])
+        forms[form]["played"] += 1
         counts["admitted"] += int(
             any(e["verdict"] == "answered" for h, e in group["voice/turn"])
         )
@@ -389,6 +465,12 @@ def run(kit, segment, recognize):
                 for h, e in group["voice/exchange"]
             )
         )
+        if form in {"greeting_only", "stop_or_cancel"}:
+            reasons[form] += 1
+            continue
+        receipt = question_receipt(group, row["script"])
+        question_receipts[receipt] += 1
+        reason, anchor = attribution(group)
         if not row["whole"] or not row["clear"]:
             reason = "partial_or_busy_play"
         elif row["person_detected"]:
@@ -436,7 +518,12 @@ def run(kit, segment, recognize):
                 ref,
                 stamp,
                 recognize,
-                lambda heard, expected=texts: answer_prefix(heard, expected),
+                lambda heard, expected=texts, ask=row["script"]: answer_prefix(
+                    heard, expected, ask
+                ),
+                direct=lambda heard, ask=row["script"]: direct_answer(
+                    ask, " ".join(heard)
+                ),
             )
             if "onset_ms" in result:
                 values["acoustic_candidate_ms"].append(result["onset_ms"])
@@ -449,8 +536,11 @@ def run(kit, segment, recognize):
                     reason = receipt
             if reason == "measured":
                 values["spoken_reply_ms"].append(result["latency_ms"])
-                if direct_answer(row["script"], texts[0]):
+                form, _ = script_form(row["script"])
+                forms[form]["word_verified_complete"] += 1
+                if result["direct"] and direct_answer(row["script"], texts[0]):
                     values["direct_answer_ms"].append(result["latency_ms"])
+                    forms[form]["direct"] += 1
                 if has_schedule:
                     values["playout_to_word_ms"].append(result["playout_to_word_ms"])
                 counts["negative_gap"] += int(result["latency_ms"] < 0)
@@ -459,6 +549,7 @@ def run(kit, segment, recognize):
         "played": len(rows),
         "unplayed": unplayed,
         "cohorts": dict(cohorts),
+        "question_forms": dict(forms),
         "coverage": dict(counts),
         "offline_reader": int(recognize is not None),
         "question_receipts": dict(question_receipts),

@@ -219,7 +219,9 @@ percentile means zero qualifying observations.
   complete question. This measures an attributed reply's opening. Open-ended
   requests still need a relevance check before claiming a goal result.
 - `direct_answer_ms` is the subset with a recognized direct answer form.
-  Report its coverage. The automated check concerns when the answer starts;
+  Both the attributed reply text and independently decoded audio must match
+  the opening form for the played script. Report the played and verified
+  counts by form in `question_forms`. The check concerns when the answer starts;
   factual accuracy, appropriateness and a matched quality comparison are
   separate. A small selective sample cannot establish whole-block performance.
 - `playout_to_word_ms` is the signed difference between the room word and a
@@ -230,6 +232,8 @@ percentile means zero qualifying observations.
 A cue with a separated answer burst can be recovered using the exchange's
 cue-to-answer interval and the recorded playout. Ambiguous cues and failed
 answers stay in the denominator. Compare coverage and exclusions beside any
-timing. The 37 scheduled question/request rows in s0 and 173 in c are
-opportunities, not qualifying counts. The segments have different wake
+timing. Of the 37 question-labeled scripts in s0, one is a bare greeting
+and one asks the lamp to stop. In c, eight of 173 are greetings and two
+ask it to stop. That leaves at most 35 and 163 opportunities for a spoken
+reply, respectively. The segments have different wake
 settings. They cannot establish the causal effect of prepared chat.

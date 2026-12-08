@@ -3,6 +3,7 @@
 import base64
 import json
 import re
+import unicodedata
 from pathlib import Path
 
 import numpy as np
@@ -93,10 +94,16 @@ def audio_windows(path, windows, topic="mic1/audio", *, wall=False):
 
 
 def words(text):
-    return re.findall(r"[a-z0-9]+(?:'[a-z]+)?", text.lower().replace("’", "'"))
+    normal = unicodedata.normalize(
+        "NFKD", text.casefold().replace("’", "'").replace("đ", "d")
+    )
+    folded = "".join(c for c in normal if not unicodedata.combining(c))
+    return re.findall(r"[a-z0-9]+(?:'[a-z]+)?", folded)
 
 
-def score_audio(pcm, origin, reference, first_audio_us, recognize, accept):
+def score_audio(
+    pcm, origin, reference, first_audio_us, recognize, accept, *, direct=None
+):
     """The lamp handoff bounds a search. Both reported endpoints come from room PCM."""
     center = round((first_audio_us - origin) * RATE / 1e6)
     lo, hi = (
@@ -117,7 +124,8 @@ def score_audio(pcm, origin, reference, first_audio_us, recognize, accept):
     if recognize is None:
         return {"reason": "unverified_answer_words", **candidate}
     tokens = recognize(pcm[start : measured.answer_start + 5 * RATE])
-    if not tokens or not accept([t[0] for t in tokens]):
+    heard = [t[0] for t in tokens]
+    if not heard or not accept(heard):
         return {"reason": "unverified_answer_words", **candidate}
     _, word_at, probability = tokens[0]
     if (
@@ -145,6 +153,7 @@ def score_audio(pcm, origin, reference, first_audio_us, recognize, accept):
     return {
         **candidate,
         "reason": "measured",
+        "direct": bool(direct and direct(heard)),
         "latency_ms": round(measured.latency_ms, 2),
         "playout_to_word_ms": round((measured.answer_start - center) * 1000 / RATE, 2),
     }
