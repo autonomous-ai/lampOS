@@ -25222,6 +25222,9 @@ async fn a_line_cut_while_its_looks_end_waits_for_room_still_settles_the_look() 
             // (the wait dropped with this block).
             engine.retire_through(9302);
         }
+        // The next authority, a renewal, retires again before the end is
+        // read: the tell stays (the review's P2 on #9756).
+        engine.retire_through(9302);
         drop(carrying);
         assert!(engine.shared.look_carrying.lock().unwrap().is_none());
         if stop {
@@ -25281,6 +25284,9 @@ async fn a_stop_stopped_before_it_told_its_look_ended_tells_it_from_the_stop() {
         let carrying = Carrying::new(&shared, 9302, 1, ask(9301), Instant::now(), 77, stop);
         engine.stop_through(9302);
         drop(carrying);
+        // The next authority, a renewal with no owner still, stops again
+        // before the end is read: the tell stays (the review's P2 on #9756).
+        engine.stop_through(9302);
         assert!(engine.shared.look_carrying.lock().unwrap().is_none());
         assert!(engine.shared.look_parked.lock().unwrap().is_none());
         let told = tokio::time::timeout(Duration::from_millis(200), engine.next()).await;

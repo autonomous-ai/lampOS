@@ -10615,10 +10615,15 @@ impl Engine {
             self.turn = None;
         }
         let retired = self.retired_through;
-        self.urgent
-            .retain(|event| output_request(event).is_none_or(|r| r > retired));
-        // After the retain, which drops a retired line's output: this goes
-        // (`current_output` keeps a carried look's end).
+        // A retired line's output goes, but a carried look's end told here or
+        // by a stop (`let_go_stop_carry`): every authority the worker
+        // installs, a renewal every 20 ms among them, retires again, and the
+        // tell may still wait behind an output held for credit (the review's
+        // P2 on #9756). It is told once: its carry was taken once.
+        self.urgent.retain(|event| {
+            matches!(event, ProviderOutput::LookCarried { .. })
+                || output_request(event).is_none_or(|r| r > retired)
+        });
         if let Some(told) = stop_told {
             self.urgent.push_back(told);
         }
