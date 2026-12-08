@@ -192,6 +192,13 @@ dinner at the Fox with Reg"); a recall still answers in time order. The
 limit and bytes are the same: the tail is cut, and `more` says so. Never
 the room's scope. Off, every answer is as before
 (`days::tests::correction_pull_puts_a_later_change_before_the_old_line`).
+With `LAMP_MEMORY_CORRECTION_CUES_MORE=on` too (lamp-memory's own
+environment, off unless exactly `on`, `correction_cues_more=on` in its
+journal; alone it changes nothing), the pulled line may also say its change
+as "scratch the …", "… now, not …", "change of plan(s)", "after all", "gone
+off", "gave up" or "given up" (`search::follows_up_more`); those words share
+no topic. The cue list above, and so `newer_first`, stay as they are
+(`days::tests::correction_cues_more_pulls_a_scratch_the_change`).
 
 With `profile:true` on `session_open` (the voice's `LAMP_MEMORY_PROFILE`,
 off by default; the memory owner's Tiers-ideas plan, 3 Nov, the owner

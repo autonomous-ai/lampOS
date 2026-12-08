@@ -330,6 +330,11 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
             store.enable_correction_pull();
             log("correction_pull=on");
         }
+        // More ways a change is said, for that pull; off unless exactly `on`.
+        if std::env::var(lamp_memory::days::CORRECTION_CUES_MORE_SWITCH).as_deref() == Ok("on") {
+            store.enable_correction_cues_more();
+            log("correction_cues_more=on");
+        }
         if let Some(health) = health {
             health.set_aside(store.set_aside());
             let counts = store

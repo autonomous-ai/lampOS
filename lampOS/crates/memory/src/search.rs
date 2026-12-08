@@ -235,6 +235,45 @@ pub(crate) fn follows_up(older: &str, newer: &str) -> bool {
     }
 }
 
+/// `LAMP_MEMORY_CORRECTION_CUES_MORE`: more ways a person says a plan
+/// changed, for the correction pull only ([`follows_up_more`]): "scratch
+/// the jacket, I'll book a pottery class", "she's coming on Sunday now, not
+/// Friday", "change of plan", "after all", "gone off", "gave up". In the
+/// 30-day corpus: 33 of its 232 update lines more, and 1 of its 5,668 tell
+/// and chat lines ("I gave up waiting on Karl"). "moved" or "changed" alone
+/// are not: 25 tell and chat lines say them.
+const MORE_CUES: &[&[&str]] = &[
+    &["scratch", "the"],
+    &["now", "not"],
+    &["change", "of", "plan"],
+    &["change", "of", "plans"],
+    &["after", "all"],
+    &["gone", "off"],
+    &["gave", "up"],
+    &["given", "up"],
+];
+
+/// [`follows_up`], with [`MORE_CUES`] as cues too; their words share no
+/// topic ("scratch the jacket" and "scratch the telescope" are not one).
+pub(crate) fn follows_up_more(older: &str, newer: &str) -> bool {
+    let normalized = text(newer);
+    let words: Vec<&str> = normalized
+        .split(|character: char| !character.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .collect();
+    let cued = MORE_CUES
+        .iter()
+        .any(|cue| words.windows(cue.len()).any(|run| run == *cue));
+    if !cued {
+        return follows_up(older, newer);
+    }
+    let saying = |word: &String| MORE_CUES.iter().any(|cue| cue.contains(&word.as_str()));
+    let older = topic_words(older);
+    topic_words(newer)
+        .iter()
+        .any(|word| !saying(word) && older.contains(word))
+}
+
 /// Whether `value`, in [`text`]'s form, may have a character the search
 /// index keeps inside a word where [`content_words`] ends one: a combining
 /// mark that is no letter ("İ" lower-cased is "i" and a dot above, so the

@@ -253,6 +253,10 @@ pub struct Wider<'a> {
 /// The switch lamp-memory reads from its own environment: a found line's
 /// later change joins the answer ([`Days::enable_correction_pull`]).
 pub const CORRECTION_PULL_SWITCH: &str = "LAMP_MEMORY_CORRECTION_PULL";
+/// The switch lamp-memory reads from its own environment: the correction
+/// pull also knows "scratch the", "now, not" and the like
+/// ([`Days::enable_correction_cues_more`]).
+pub const CORRECTION_CUES_MORE_SWITCH: &str = "LAMP_MEMORY_CORRECTION_CUES_MORE";
 /// At most this many later changes pulled in per found line.
 const PULL_PER_LINE: usize = 2;
 /// A change is pulled in only within this long after the line it changes.
@@ -330,6 +334,9 @@ pub struct Days {
     /// [`CORRECTION_PULL_SWITCH`]: off unless
     /// [`Self::enable_correction_pull`].
     correction_pull: bool,
+    /// [`CORRECTION_CUES_MORE_SWITCH`]: off unless
+    /// [`Self::enable_correction_cues_more`].
+    correction_cues_more: bool,
     /// Each forget about a thing of a person's service records
     /// ([`crate::service_records`]): whose, its subjects and when, so a
     /// record asked before it that matches it is refused. Never on disk,
@@ -466,6 +473,7 @@ impl Days {
             recall_fused: false,
             semantic: None,
             correction_pull: false,
+            correction_cues_more: false,
             _held: held,
         };
         this.import()?;
@@ -627,6 +635,14 @@ impl Days {
     /// same limit and bytes, cut from the tail.
     pub fn enable_correction_pull(&mut self) {
         self.correction_pull = true;
+    }
+
+    /// Switches [`CORRECTION_CUES_MORE_SWITCH`] on: with
+    /// [`Self::enable_correction_pull`], a later line saying its change as
+    /// "scratch the jacket" or "Sunday now, not Friday" is pulled in too
+    /// ([`search::follows_up_more`]). Alone it changes nothing.
+    pub fn enable_correction_cues_more(&mut self) {
+        self.correction_cues_more = true;
     }
 
     /// The kind a rule-kept observation carries (`preference` or
@@ -1870,6 +1886,11 @@ impl Days {
             return Ok(false);
         }
         let mut taken: BTreeSet<u64> = result.iter().map(|record| record.id).collect();
+        let follows = if self.correction_cues_more {
+            search::follows_up_more
+        } else {
+            search::follows_up
+        };
         let picks: Vec<Vec<u64>> = person_lines(result)
             .into_iter()
             .map(|(at, _, words)| {
@@ -1878,7 +1899,7 @@ impl Days {
                     .filter(|(id, later_at, heard)| {
                         *later_at > at
                             && *later_at <= at.saturating_add(PULL_WITHIN_MS)
-                            && search::follows_up(words, heard)
+                            && follows(words, heard)
                             && taken.insert(*id)
                     })
                     .take(PULL_PER_LINE)
@@ -5217,6 +5238,78 @@ mod tests {
                 assert_eq!(search, [old], "off");
                 assert!(!recall.contains(&change), "off: {recall:?}");
             }
+            drop(store);
+            fs::remove_dir_all(dir).unwrap();
+        }
+    }
+
+    /// `LAMP_MEMORY_CORRECTION_CUES_MORE` (8 Dec corpus, caspian-a11.p1 and
+    /// linus-a11.p1: "scratch the jacket" was never pulled in, the lamp
+    /// answered the old gift): with the pull on, a change said as "scratch
+    /// the" or "now, not" joins the old line only with this switch; a tell
+    /// that shares a word but says no change never does.
+    #[test]
+    fn correction_cues_more_pulls_a_scratch_the_change() {
+        let now = 1_791_892_800_000;
+        for more in [false, true] {
+            let dir = std::env::temp_dir().join(format!(
+                "lamp-days-correction-cues-more-{more}-{}",
+                std::process::id()
+            ));
+            let _ = fs::remove_dir_all(&dir);
+            let options = Options {
+                dir: dir.clone(),
+                keep_days: 30,
+                local: LocalTime::Offset(0),
+            };
+            let mut store = Days::open(options, now).unwrap();
+            store.enable_correction_pull();
+            if more {
+                store.enable_correction_cues_more();
+            }
+            let caspian = Person::new("caspian").unwrap();
+            let line = |store: &mut Days, days: u64, heard: &str| {
+                store
+                    .append(&caspian, now - days * DAY_MS, heard, "Noted.", &[])
+                    .unwrap()
+            };
+            let old = line(&mut store, 23, "I'm getting Anouk a vintage leather jacket");
+            let tell = line(&mut store, 22, "my leather boots need new soles");
+            let change = line(
+                &mut store,
+                20,
+                "scratch the jacket, her sister got her one. I'll book a pottery class",
+            );
+            let ask = Ask {
+                query: Some("what am I getting Anouk"),
+                day: None,
+                limit: 8,
+                max_bytes: 4096,
+            };
+            let search: Vec<u64> = store
+                .search(&caspian, &ask, false)
+                .unwrap()
+                .iter()
+                .map(|record| record.id)
+                .collect();
+            assert!(!search.contains(&tell), "{more}: {search:?}");
+            if more {
+                assert_eq!(search, [change, old], "more");
+            } else {
+                assert_eq!(search, [old], "pull alone");
+            }
+            assert!(search::follows_up_more(
+                "Roisin is coming home next Friday",
+                "Roisin just rang, she's coming on Sunday now, not Friday"
+            ));
+            assert!(!search::follows_up(
+                "Roisin is coming home next Friday",
+                "Roisin just rang, she's coming on Sunday now, not Friday"
+            ));
+            assert!(!search::follows_up_more(
+                "scratch the telescope, her flat's too small",
+                "scratch the jacket, her sister got her one"
+            ));
             drop(store);
             fs::remove_dir_all(dir).unwrap();
         }

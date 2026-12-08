@@ -141,6 +141,20 @@ do dòng mới hơn chứa một từ xếp trên, không phải do cửa sổ n
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
 
+## Thêm cách nói một thay đổi (`LAMP_MEMORY_CORRECTION_CUES_MORE`)
+
+Tắt trừ khi đặt đúng `on`; không có trong unit nào; lamp-memory tự đọc từ môi
+trường của nó khi khởi động (cần `--memory-days`), và chỉ có tác dụng khi
+`LAMP_MEMORY_CORRECTION_PULL=on`. Khi bật, dòng thay đổi về sau được kéo vào
+cả khi nó nói "scratch the …", "… now, not …", "change of plan(s)", "after
+all", "gone off", "gave up" hay "given up"; những từ đó không tính là cùng chủ
+đề. Danh sách dấu hiệu sửa cũ, và `newer_first`, giữ nguyên. Số liệu (bộ kiểm
+30 ngày, 8/12): 3 trong 27 câu hỏi không tìm thấy là thay đổi nói theo các
+cách này; dấu hiệu cũ phủ 76 trong 232 dòng cập nhật, thêm 33 dòng, và 1 trong 5.668
+dòng kể chuyện hay hỏi chuyện ("I gave up waiting on Karl").
+
+Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
+
 ## Nhật ký tra cứu bộ nhớ khi gỡ lỗi (`LAMP_MEMORY_LOOKUP_DEBUG`, #9390)
 
 Chỉ `on` mới bật, mặc định tắt, không bao giờ bật trên đèn ở nhà; chỉ dùng cho
