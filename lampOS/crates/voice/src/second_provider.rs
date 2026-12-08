@@ -2634,6 +2634,9 @@ struct Shared {
     kept_line_missing: AtomicBool,
     /// Whether lamp-name heard the name in a request's line (#3504 N4).
     name_fired: Option<NameFired>,
+    /// Whether lamp-name heard the name as a request's line began
+    /// ([`Engine::knowing_the_name_led`]).
+    name_led: Option<NameFired>,
     /// With the tasks part: the note that a prepared task waits for a yes.
     task_waiting: Option<WaitingNote>,
     /// With the tasks part: a heard plain no drops the task waiting (#6582).
@@ -6021,6 +6024,7 @@ impl Engine {
                 kept_line: None,
                 kept_line_missing: AtomicBool::new(false),
                 name_fired: None,
+                name_led: None,
                 task_waiting: None,
                 task_declined: None,
                 task_yes: None,
@@ -8385,6 +8389,18 @@ impl Engine {
     pub fn knowing_the_name_fired(mut self, fired: NameFired) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.name_fired = Some(fired);
+        }
+        self
+    }
+
+    /// `LAMP_LOOK_ASKED_FORCED`: `led` says whether lamp-name heard the name
+    /// as a request's line began. Told to the look's force alone
+    /// ([`crate::look_asked::name_led`]), which then passes over a leading
+    /// word heard as another ("Palen. What is this?"); nothing the model is
+    /// told changes. Before any turn only.
+    pub fn knowing_the_name_led(mut self, led: NameFired) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.name_led = Some(led);
         }
         self
     }
@@ -21520,6 +21536,12 @@ async fn answer(
     // ([`past_the_name_heard_as`], #8022 case 2): it sees only the messages.
     if heard {
         crate::tools::make_skill_asked::heard_named(&said, named);
+        // The look's force reads past a leading word heard as another when
+        // the name was heard as the line began (`LAMP_LOOK_ASKED_FORCED`).
+        crate::look_asked::name_led(
+            &said,
+            shared.name_led.as_ref().is_some_and(|led| led(request)),
+        );
     }
     // `LAMP_LIMIT_LOCAL_ASKS` (#7346): only a line said to the lamp is
     // acted on without the model: one named, or one not let out only as the

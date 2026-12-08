@@ -130,6 +130,8 @@ const THINGS: &[&str] = &[
     "pencil",
     "pencils",
     "coin",
+    "finger",
+    "fingers",
     "marble",
     "marbles",
     "coins",
@@ -273,6 +275,19 @@ const RULES: &[P] = &[
         W(&["is", "are"]),
         TAIL,
     ]),
+    // What kind of plant is this? What brand is this?
+    Seq(&[
+        W(&["what"]),
+        Alt(&[
+            Seq(&[W(&["kind", "sort", "type"]), W(&["of"]), NOUN]),
+            W(&["brand", "make"]),
+        ]),
+        W(&["is", "are"]),
+        NEAR,
+        TAIL,
+    ]),
+    // What's in my hand?
+    Seq(&[WHAT_IS, W(&["in"]), W(&["my"]), W(&["hand", "hands"]), TAIL]),
     // What am I holding?
     Seq(&[
         W(&["what"]),
@@ -431,8 +446,8 @@ const OPENER: P = Seq(&[
 
 /// What may stand before the question: a call or a greeting.
 const CALLS: &[&str] = &[
-    "hey", "hi", "hello", "okay", "ok", "so", "um", "uh", "oh", "well", "wait", "lamp", "lamb",
-    "please",
+    "hey", "hi", "hello", "okay", "ok", "so", "um", "uh", "oh", "well", "wait", "hmm", "ah",
+    "yeah", "alright", "lamp", "lamb", "please",
 ];
 
 /// A word that, anywhere in the line, takes the ask back or makes it no
@@ -542,6 +557,15 @@ fn clauses_past_the_call(sentence: &str) -> Vec<Vec<String>> {
         .map(clause_words)
         .filter(|words| !words.is_empty())
         .collect();
+    // "Look," or "Listen," set off before the question ("Look, what is
+    // this?"), never "Look at this".
+    if clauses.len() > 1
+        && clauses.first().is_some_and(
+            |first| matches!(first.as_slice(), [one] if one == "look" || one == "listen"),
+        )
+    {
+        clauses.remove(0);
+    }
     // Call words, set off or not, before the question.
     for clause in &mut clauses {
         let calls = clause
@@ -586,8 +610,11 @@ fn sentences(said: &str) -> Vec<(&str, bool)> {
 /// phone online. How much is this?") or a person it is said to ("Mom. What
 /// is this?"), so a later sentence is never read (the re-review's P3 on
 /// #9903). A name heard as another word ("Palen. What is this?") is passed
-/// over only by `second_provider::forced_past_the_name`, when the lamp's
-/// name was heard.
+/// over only by the force: when lamp-name heard the name as the line began
+/// ([`name_led`], [`past_a_short_lead`]), or when the line's words name the
+/// lamp (`second_provider::forced_past_the_name`). With `LAMP_SIMPLE_CALL`
+/// on, as in the product, the second is rare: the name note is off, so
+/// only the first passes over a misheard name.
 fn first_said(said: &str) -> Option<(&str, bool)> {
     sentences(said)
         .into_iter()
@@ -625,6 +652,60 @@ fn calls_only(sentence: &str) -> bool {
         .all(|word| CALLS.contains(&word.as_str()))
 }
 
+/// The person's lines lamp-name heard the name as they began, newest last
+/// ([`name_led`]).
+static LED: std::sync::Mutex<std::collections::VecDeque<String>> =
+    std::sync::Mutex::new(std::collections::VecDeque::new());
+const LED_KEPT: usize = 16;
+
+/// Keeps whether lamp-name heard the lamp's name as the person's line
+/// `said` began (`led`: from just before its start to a second into it,
+/// `second_provider::worker`'s `name_led_for`), for [`force`] alone: with
+/// it, a leading word or two heard as another ("Palen.", "Pray lens.") is
+/// passed over ([`past_a_short_lead`]). With `LAMP_SIMPLE_CALL` the name
+/// note is off, so the line's words seldom name the lamp, and without this
+/// the force read "Palen. What is this?" as a line said to someone (the
+/// re-review's P2 on #9903). Nothing the model is told changes. A line
+/// heard again without it is no longer read so.
+pub fn name_led(said: &str, led: bool) {
+    let Ok(mut lines) = LED.lock() else {
+        return;
+    };
+    lines.retain(|line| line != said);
+    if led {
+        lines.push_back(said.to_owned());
+        if lines.len() > LED_KEPT {
+            lines.pop_front();
+        }
+    }
+}
+
+/// Whether lamp-name heard the name as `said` began ([`name_led`]).
+fn led(said: &str) -> bool {
+    LED.lock()
+        .is_ok_and(|lines| lines.iter().any(|line| line == said))
+}
+
+/// `said` past its first sentence or clause when that is a word or two
+/// after at most a greeting ("Palen. …", "Hey, Lynn, …", "Pray lens. …"):
+/// the lamp's name heard as another word, read past only when lamp-name
+/// heard the name as the line began ([`led`]).
+fn past_a_short_lead(said: &str) -> Option<&str> {
+    let greeting = |word: &String| matches!(word.as_str(), "hey" | "hi" | "hello" | "ok" | "okay");
+    let mut rest = said;
+    loop {
+        let end = rest.find(['.', '?', '!', ','])?;
+        let lead = clause_words(&rest[..end]);
+        let after = rest[end..].trim_start_matches(['.', '?', '!', ',', ' ']);
+        if !lead.is_empty() && lead.iter().all(greeting) {
+            rest = after;
+            continue;
+        }
+        let lead: Vec<&String> = lead.iter().skip_while(|word| greeting(word)).collect();
+        return (matches!(lead.len(), 1 | 2) && !after.trim().is_empty()).then_some(after);
+    }
+}
+
 /// Whether a spoken turn's whole answer is only a promise to look ("I'll
 /// look.", "Let me take a look at it."), which needs the look its words
 /// promise: `I'll`, `I will` or `let me`, then `look`, `take a look` or
@@ -652,6 +733,63 @@ pub fn promises_a_look(answer: &str) -> bool {
     !words.is_empty() && whole(&PROMISE, &words)
 }
 
+/// Words that make a line about something no picture shows: what the lamp
+/// holds or looks up ([`about_in_view`]).
+const NOT_IN_VIEW: &[&str] = &[
+    "calendar",
+    "email",
+    "emails",
+    "mail",
+    "inbox",
+    "message",
+    "messages",
+    "text",
+    "texts",
+    "reminder",
+    "reminders",
+    "timer",
+    "timers",
+    "alarm",
+    "alarms",
+    "weather",
+    "forecast",
+    "web",
+    "internet",
+    "online",
+    "news",
+    "schedule",
+    "appointment",
+    "appointments",
+    "meeting",
+    "meetings",
+    "account",
+    "website",
+    "app",
+    "apps",
+    "notification",
+    "notifications",
+    "file",
+    "files",
+    "document",
+    "documents",
+    "song",
+    "music",
+    "video",
+    "up",
+    "into",
+];
+
+/// Verbs of looking something up, never with the eyes ([`about_in_view`]).
+const LOOKS_UP: &[&str] = &[
+    "search",
+    "searching",
+    "google",
+    "googling",
+    "lookup",
+    "find",
+    "research",
+];
+
 /// Whether the person's line is about something in front of the lamp, so a
 /// promise to look answers it with a look ([`promises_a_look`]). An
 /// allowlist (the re-review's P2 on #9903): it asks to look
@@ -661,16 +799,30 @@ pub fn promises_a_look(answer: &str) -> bool {
 /// this?", "This is broken.", "these sticky notes"). Never a bare "look",
 /// "looking" or "here", nor "this" before any other word ("How do I fix
 /// this error?", "Will it rain this weekend?", "Is this a good time to buy
-/// bitcoin?"), nor a line with a word of [`DOUBT`]. Read past the lamp's
-/// name too, as the force is (`second_provider::past_the_name`).
+/// bitcoin?"), and never a line with a word of [`DOUBT`], of [`NOT_IN_VIEW`]
+/// (calendar, news, web, online, into, up, …) or of [`LOOKS_UP`] (search,
+/// google, find, …), nor "check … for" ("Can you check my calendar for
+/// this?"). Read past the lamp's name too, as the force is
+/// (`second_provider::past_the_name`).
 pub fn about_in_view(said: &str) -> bool {
     if asks_to_look(said) {
         return true;
     }
     let about = |said: &str| {
-        if clause_words(said)
+        let words = clause_words(said);
+        // Never a line about what no picture shows, or one that asks to look
+        // something up: "Can you look into this?", "Can you check my
+        // calendar for this?" (the third review's P2 on #9903).
+        let checks_for = words
             .iter()
-            .any(|word| DOUBT.contains(&word.as_str()))
+            .position(|word| word == "check")
+            .is_some_and(|at| words[at..].iter().any(|word| word == "for"));
+        if checks_for
+            || words.iter().any(|word| {
+                DOUBT.contains(&word.as_str())
+                    || NOT_IN_VIEW.contains(&word.as_str())
+                    || LOOKS_UP.contains(&word.as_str())
+            })
         {
             return false;
         }
@@ -716,7 +868,10 @@ fn as_said(
             return None;
         }
         let last = messages.last().filter(|message| message.role == "user")?;
-        asks_to_look(last.words()?).then_some(crate::second_provider::net::Forced {
+        let said = last.words()?;
+        let asks =
+            asks_to_look(said) || (led(said) && past_a_short_lead(said).is_some_and(asks_to_look));
+        asks.then_some(crate::second_provider::net::Forced {
             name: crate::second_provider::LOOK_CALL,
             only: None,
             fields: None,
@@ -770,6 +925,14 @@ mod tests {
             "How much are these ones?",
             "What colour is this, Lamp?",
             "How much is this, please?",
+            // The third review's optional misses on #9903.
+            "Hmm, what is this?",
+            "Yeah, what colour is this?",
+            "Look, what is this?",
+            "What kind of plant is this?",
+            "What brand is this?",
+            "What's in my hand?",
+            "How many fingers do you see?",
         ] {
             assert!(asks_to_look(asked), "{asked}");
         }
@@ -915,6 +1078,13 @@ mod tests {
             "I'm looking for a good book",
             "What's happening here in Hanoi?",
             "I got an email. What is this?",
+            // The third review's P2 on #9903: looking something up.
+            "Can you look into this?",
+            "Can you look online for this?",
+            "Can you search the web for this?",
+            "Can you check my calendar for this?",
+            "Can you check the news on this?",
+            "What are these things on my calendar?",
         ] {
             assert!(!about_in_view(not_about), "{not_about}");
         }
@@ -953,6 +1123,24 @@ mod tests {
         );
         crate::tools::make_skill_asked::heard_named("Mom. What is this?", false);
         assert_eq!(asked("Mom. What is this?"), None);
+        // With the simple call the line's words seldom name the lamp: a
+        // lead of a word or two is passed over when lamp-name heard the name
+        // as the line began (the third review's P2 on #9903), never
+        // otherwise, nor a longer lead.
+        for (line, led, forced) in [
+            ("Palen. What is this?", true, true),
+            ("Pray lens. What color is this?", true, true),
+            ("Hey, Lynn, what is this?", true, true),
+            ("Palen. What is this?", false, false),
+            ("Mom said so. What is this?", true, false),
+        ] {
+            name_led(line, led);
+            assert_eq!(
+                asked(line),
+                forced.then_some(crate::second_provider::LOOK_CALL),
+                "{line} led {led}"
+            );
+        }
         // A note the lamp wrote is never forced, whatever its words.
         spoken.store(false, std::sync::atomic::Ordering::SeqCst);
         assert_eq!(asked("Hey Lamp, how much is this?"), None);

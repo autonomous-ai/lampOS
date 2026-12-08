@@ -24535,3 +24535,35 @@ async fn only_a_spoken_line_is_read_by_the_looks_force() {
         "a person's line"
     );
 }
+
+/// The third review's P2 on #9903: with `LAMP_SIMPLE_CALL` the line's words
+/// seldom name the lamp, so the route tells the look's force whether
+/// lamp-name heard the name as the line began (`knowing_the_name_led`), and
+/// the force passes over a leading word heard as another: "Palen. What is
+/// this?" is forced then, never otherwise.
+#[tokio::test]
+async fn the_name_heard_as_a_line_began_lets_the_looks_force_read_past_it() {
+    for led in [true, false] {
+        const LINE: &str = "Palen. What is this?";
+        let spoken = Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let force = crate::look_asked::force(spoken.clone());
+        let script = Arc::new(Script {
+            heard: Mutex::new([Ok(LINE.to_owned())].into()),
+            chats: Mutex::new([vec![text("A mug."), Ok(ChatEvent::Done)]].into()),
+            ..Script::default()
+        });
+        let (engine, _, _) = scripted(script);
+        let mut engine = engine
+            .telling_spoken_turns(spoken)
+            .knowing_the_name_led(Arc::new(move |_| led));
+        engine.submit(start(1));
+        engine.submit(audio(1, 1));
+        engine.submit(end(1));
+        turn(&mut engine).await;
+        assert_eq!(
+            force(&[Message::user(LINE)]).map(|forced| forced.name),
+            led.then_some(LOOK_CALL),
+            "led {led}"
+        );
+    }
+}

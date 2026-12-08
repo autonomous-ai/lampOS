@@ -8251,9 +8251,16 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   a greeting ("Hey Lamp,") and before at most a call or "please" ("…,
   Lamp?"): a sentence after talk ("I saw a phone online. How much is
   this?", "I sent you a document. Take a look.") or after a person's name
-  ("Mom. What is this?") is never read; a name heard as another word
-  ("Palen. What is this?") is passed over only by `forced_past_the_name`,
-  when the lamp's name was heard. The questions: what is this (thing, one,
+  ("Mom. What is this?") is never read. A name heard as another word
+  ("Palen. What is this?", "Pray lens. …", "Hey, Lynn, …"), a lead of
+  one or two words, is passed over only when lamp-name heard the lamp's
+  name as the line began, from just before its start to a second into it
+  (the worker's `name_led_for`, told the force through
+  `Engine::knowing_the_name_led` and `look_asked::name_led`), or when the
+  line's words name the lamp (`forced_past_the_name`). With
+  `LAMP_SIMPLE_CALL` on, as in the product, the name note is off, so the
+  second seldom happens and the first is what passes over a misheard name;
+  nothing the model is told changes. The questions: what is this (thing, one,
   stuff), what am I holding, what colour is this or are these, how many
   do you see or are here or are there here or in front of you or me, how
   many of these, count these, read this, what does this say, what's
@@ -8276,8 +8283,9 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   of #9903 narrowed it twice). Run over every finished line heard in the
   look set's two runs on lamp-6baf (8 Dec), as heard it caught 23 of
   the 86 look questions heard in the quiet room and 29 of the 87 in the
-  busy one; with a first word heard as the lamp's name passed over, as the
-  force does when the name was heard, 69 and 68. It
+  busy one; with a lead passed over only on the lines whose journal shows
+  lamp-name hearing the name as the line began, as the force does live,
+  35 and 58. It
   caught none of the 43 lines heard for the questions that need no look
   and no other line, and of the look set's questions as written, 81
   of 87. And a spoken turn's answer that is only a promise to look ("I'll
@@ -8290,7 +8298,11 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   pronoun, at a clause's end, before "is" or "are", or before one of
   `THINGS`; never a bare "look", "looking" or "here", nor "this" before
   any other word, as in "How do I fix this error?" or "Will it rain this
-  weekend?"): the journal says `its words promised a look and it called
+  weekend?"; and never a line with a word of something no picture shows,
+  `NOT_IN_VIEW`: calendar, news, web, online, into, up, …, or of looking
+  something up, `LOOKS_UP`: search, google, find, …, nor "check … for",
+  as in "Can you look into this?" or "Can you check my calendar for
+  this?"): the journal says `its words promised a look and it called
   none: the look is asked as its call would ask it`.
   The look then keeps the promise, so no holding answer's going on follows
   (`holding::Continuation::observed`). The look by the words above matches

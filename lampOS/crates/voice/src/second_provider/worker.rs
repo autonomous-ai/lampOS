@@ -6476,6 +6476,16 @@ pub fn serve(
                     .is_ok_and(|heeding| heeding.name_fired_for(request))
             }));
         }
+        // And as it began, for the look's force alone
+        // (`LAMP_LOOK_ASKED_FORCED`).
+        if crate::look_asked::on() {
+            let heeding = heeding.clone();
+            engine = engine.knowing_the_name_led(Arc::new(move |request| {
+                heeding
+                    .lock()
+                    .is_ok_and(|heeding| heeding.name_led_for(request))
+            }));
+        }
         // The name heard in a wordless piece counts for the line going on from
         // it without its sound sent again (#1712).
         {
@@ -9387,6 +9397,10 @@ pub(crate) struct Heeding {
     /// the name note counts a hearing, whether or not a note was given
     /// (#3504 finding N4, [`Self::name_fired_for`]).
     fired: Option<u64>,
+    /// The request judged last whose line lamp-name heard the name in as it
+    /// began: from [`crate::called::BEFORE_US`] before its start to
+    /// [`NAME_STARTS_WITHIN_US`] into it ([`Self::name_led_for`]).
+    led: Option<u64>,
     /// The request last let out only as the conversation going on.
     alone: Option<u64>,
     /// The request last let out as the first thing said after the lamp's
@@ -11091,6 +11105,7 @@ impl Heeding {
             name_note: None,
             noted: None,
             fired: None,
+            led: None,
             alone: None,
             after_news: None,
             unasked: None,
@@ -13477,6 +13492,14 @@ impl Heeding {
         self.fired == Some(request)
     }
 
+    /// Whether lamp-name heard the name in `request`'s line as it began
+    /// ([`NAME_STARTS_WITHIN_US`] into it at most), with or without a note:
+    /// the look's force passes over a leading word heard as another
+    /// (`LAMP_LOOK_ASKED_FORCED`, [`crate::look_asked::name_led`]).
+    pub(crate) fn name_led_for(&self, request: u64) -> bool {
+        self.led == Some(request)
+    }
+
     /// The note `request` earned when it was judged, if any.
     pub(crate) fn name_note_for(&self, request: u64) -> Option<&'static str> {
         self.noted
@@ -13496,6 +13519,12 @@ impl Heeding {
                 && *at <= ended_us
         });
         self.fired = heard.then_some(request);
+        let led = signs.names.iter().any(|(at, score)| {
+            *score >= crate::called::LEAST_SCORE
+                && at.saturating_add(crate::called::BEFORE_US) >= began_us
+                && *at <= began_us.saturating_add(NAME_STARTS_WITHIN_US)
+        });
+        self.led = led.then_some(request);
         let Some((needs_face, heard_as)) = self.name_note else {
             return;
         };
@@ -35812,6 +35841,13 @@ mod tests {
         assert!(!heeding.name_fired_for(1), "the last request judged only");
         heeding.note_the_name(3, line, &signs(Vec::new()));
         assert!(!heeding.name_fired_for(3), "not heard");
+        // As the line began (`LAMP_LOOK_ASKED_FORCED`'s skip): within a
+        // second of its start, not later in it.
+        heeding.note_the_name(4, line, &signs(vec![(10_200_000, heard)]));
+        assert!(heeding.name_led_for(4), "heard as it began");
+        heeding.note_the_name(5, line, &signs(vec![(11_500_000, heard)]));
+        assert!(heeding.name_fired_for(5), "heard in its line");
+        assert!(!heeding.name_led_for(5), "not as it began");
         let spoken = super::spoken_character("CHARACTER", false, true);
         assert!(
             spoken.contains("never by a word heard at the start of what they said"),
