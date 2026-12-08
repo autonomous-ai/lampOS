@@ -1,3 +1,17 @@
+## 2026-12-08 — Resumed: native observer cleared; Sure-line candidate under host gates
+
+[Observer #9880 native completion](https://github.com/autonomous-ai/lampOS/pull/9880#issuecomment-7519240020): exact head `4e5936439893c99b16354539a59d1b820202858b`, ARM64 run 48061436874, 24,475 tests passed / 134 skipped (one slow, two leaky); build/release, Linux clippy, docs and virtual-lamp checks pass. Earlier host failures and incomplete consumer run are retained. Draft and hardware latency gate remain.
+
+[HAT #9874 recovered host results](https://github.com/autonomous-ai/lampOS/pull/9874#issuecomment-7519467753): remaining Voice/Update commands ended with failures, not pending successes. Exact native build and two source/docs reads stand; Hardware's v1/v2 ROW remains outstanding. No device action.
+
+[Next #9660 piece](https://github.com/autonomous-ai/lampOS/issues/9660#issuecomment-7519337473), assigned by Team Lead at 20:51: default-off `LAMP_NAME_SURE_LINE_VETO`, on `fourth/name-sure-line-veto` from `4a4279679e`. It refuses only an existing Sure ruling contradicted by this request's available raw GreetingAnotherName class, without another STT/read/wait. Existing classification is broad, including “Hey can you help”; conversation/carrier and other independent authority remain. #9863's NoPath admission is separate. No product unit changes.
+
+Production-source replay preserves all 400 labelled call outcomes (345 admitted before and after); non-calls 24/400 to 23/400, only 0239 closes. Original held-out half: 182/209 unchanged, 11/206 to 10/206. All 739 lined baseline results match; 61 no-line outcomes are retained, not live-carrier replay. This previously inspected material is development evidence, not a goal result. Source SHA `d8d99c00d89baf7230fa8c7b99dee8f491d5d39aebe8f4c358f64fcb6370b84a`.
+
+Six integrated regressions, 22 standalone name-rule tests, formatting, documentation links, strict Voice/six-consumer clippy and workspace build pass. The initial clippy exhaustive-match failure in the existing replay example was fixed. Broad Voice/consumer tests continue under capped jobs on LampSSD. Independent final source audit found no material P1/P2 issue; it did not rerun private replay or qualify hardware. READ ASK due Wed 07:00; no PR/readiness claim yet. Both audit harnesses started in this resumed session are closed.
+
+V3 meeting scorer and #9842 v4 remain unchanged; Team Lead runs the scorer at 04:00 and owns the booked Wed 07:30–08:20 lamp slot. No audio, model or device action by Fourth.
+
 ## 2026-12-08 — Eleven ON-arm residuals diagnosed; kit v4 native checks pass
 
 [#9660 checkpoint](https://github.com/autonomous-ai/lampOS/issues/9660#issuecomment-7517788601) traces the exact voice-held-out ON-arm cohort:182/209 calls and11/206 original noncalls. Paths:9 line,1 sure,1 quiet-bright. Four opened noncalls are accent-label cases; alternate-label sensitivity is186/214 and7/201, not a revised goal result. The study setting named frozen is176/209 and18/206, distinct from tonight's ON arm. Metadata input SHA256fd2cf28153285b3e7ed1ef977df1600a39365826c6f448791f2c9cb920237ece; all3200 saved setting verdicts reproduce;4434 pure decisions match exact18572 name_rule source. Private reproducible evidence is .harness/kr4-on-arm-residuals-20261208, REPORT SHA256c5f6b241087e4093d7826c40a0ed51f6f8bf1e6a553780090f9841faaf458545.
