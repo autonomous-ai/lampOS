@@ -1,0 +1,93 @@
+{
+ "program": "p4-see-you",
+ "source": "4a76ab36cce3d9db",
+ "exit": "running",
+ "actions": [
+  {
+   "t": 0.0,
+   "kind": "call",
+   "name": "think/fast",
+   "payload": {
+    "prompt": "It is HH:MM. Someone is leaving their desk after 50 minutes there, and the air feels fine. Say one warm goodbye that fits, under ten words. Mention the air only if stuffy.",
+    "system": "You are a small desk lamp. You speak rarely, warmly and briefly. No emoji, no quotes."
+   }
+  },
+  {
+   "t": 0.803,
+   "kind": "call",
+   "name": "voice/say",
+   "payload": {
+    "text": {
+     "model_words": "short",
+     "script": "latin"
+    },
+    "exact": true,
+    "expires_in_ms": 8000
+   }
+  },
+  {
+   "t": 0.807,
+   "kind": "call",
+   "name": "body/mood",
+   "payload": {
+    "move": {
+     "name": "see-you",
+     "step_ms": 800,
+     "frames": [
+      [
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       -137,
+       0,
+       0
+      ],
+      [
+       -68,
+       0,
+       -137,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       -137,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       0,
+       0
+      ]
+     ]
+    },
+    "source": "skill:see-you",
+    "priority": "skill"
+   }
+  }
+ ],
+ "end": {
+  "joints": {
+   "base_yaw": -0.072,
+   "shoulder": 0.877,
+   "elbow": 0.755,
+   "head_roll": 0.02,
+   "head_pitch": -0.394
+  },
+  "light": {
+   "on": true,
+   "colour": "warm",
+   "level": 1
+  }
+ }
+}

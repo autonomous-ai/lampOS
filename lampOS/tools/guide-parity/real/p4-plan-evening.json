@@ -1,0 +1,160 @@
+{
+ "program": "p4-plan-evening",
+ "source": "209a876ed0316165",
+ "exit": 0,
+ "actions": [
+  {
+   "t": 0.0,
+   "kind": "publish",
+   "name": "light/request",
+   "payload": {
+    "claim": {
+     "source": "skill:plan-evening##",
+     "priority": "skill"
+    },
+    "light": {
+     "on": true,
+     "colour": "warm",
+     "level": 3
+    }
+   }
+  },
+  {
+   "t": 0.001,
+   "kind": "call",
+   "name": "think/slow",
+   "payload": {
+    "task": "Plan a relaxed evening for me at home tonight, given the time now: three things, in two short sentences.",
+    "say": false
+   }
+  },
+  {
+   "t": 0.02,
+   "kind": "call",
+   "name": "body/mood",
+   "payload": {
+    "move": {
+     "name": "plan-evening",
+     "step_ms": 1000,
+     "frames": [
+      [
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      [
+       -34,
+       0,
+       57,
+       0,
+       0
+      ],
+      [
+       -46,
+       0,
+       -57,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       0,
+       0
+      ]
+     ]
+    },
+    "source": "skill:plan-evening",
+    "priority": "skill"
+   }
+  },
+  {
+   "t": 3.577,
+   "kind": "publish",
+   "name": "light/request",
+   "payload": {
+    "claim": {
+     "source": "skill:plan-evening##",
+     "priority": "skill"
+    },
+    "light": {
+     "on": true,
+     "colour": "warm",
+     "level": 3
+    }
+   }
+  },
+  {
+   "t": 3.577,
+   "kind": "call",
+   "name": "voice/say",
+   "payload": {
+    "text": {
+     "model_words": "long",
+     "script": "latin"
+    },
+    "exact": true
+   }
+  },
+  {
+   "t": 20.767,
+   "kind": "call",
+   "name": "body/mood",
+   "payload": {
+    "move": {
+     "name": "plan-evening",
+     "step_ms": 600,
+     "frames": [
+      [
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      [
+       -11,
+       0,
+       0,
+       -57,
+       -91
+      ],
+      [
+       0,
+       0,
+       0,
+       -23,
+       -34
+      ],
+      [
+       0,
+       0,
+       0,
+       0,
+       0
+      ]
+     ]
+    },
+    "source": "skill:plan-evening",
+    "priority": "skill"
+   }
+  }
+ ],
+ "end": {
+  "joints": {
+   "base_yaw": -0.069,
+   "shoulder": 0.877,
+   "elbow": 0.753,
+   "head_roll": 0.02,
+   "head_pitch": -0.391
+  },
+  "light": {
+   "on": true,
+   "colour": "warm",
+   "level": 1
+  }
+ }
+}

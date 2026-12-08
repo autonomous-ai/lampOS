@@ -1,0 +1,38 @@
+{
+ "program": "py04",
+ "source": "4bfdc961928ba3fc",
+ "exit": 0,
+ "actions": [
+  {
+   "t": 0.0,
+   "kind": "publish",
+   "name": "tutorial/hello/run_#",
+   "payload": {
+    "stage": "ready"
+   }
+  },
+  {
+   "t": 0.053,
+   "kind": "publish",
+   "name": "tutorial/hello/run_#",
+   "payload": {
+    "stage": "hello",
+    "nonce": "#"
+   }
+  }
+ ],
+ "end": {
+  "joints": {
+   "base_yaw": -0.044,
+   "shoulder": 0.877,
+   "elbow": 0.753,
+   "head_roll": 0.02,
+   "head_pitch": -0.394
+  },
+  "light": {
+   "on": true,
+   "colour": "warm",
+   "level": 1
+  }
+ }
+}

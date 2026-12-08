@@ -1,0 +1,20 @@
+{
+ "program": "py02",
+ "source": "f7e1c45e67eeb1e3",
+ "exit": 0,
+ "actions": [],
+ "end": {
+  "joints": {
+   "base_yaw": -0.044,
+   "shoulder": 0.877,
+   "elbow": 0.753,
+   "head_roll": 0.02,
+   "head_pitch": -0.394
+  },
+  "light": {
+   "on": true,
+   "colour": "warm",
+   "level": 1
+  }
+ }
+}

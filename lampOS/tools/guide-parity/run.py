@@ -93,6 +93,12 @@ def end_state(address: str) -> dict[str, Any]:
     return state
 
 
+def _part_of(value: str, answer: str) -> bool:
+    """Four words or more of a model's answer: a program cuts it, or joins its lines, before using it."""
+    words = " ".join(value.split())
+    return len(words.split()) >= 4 and words in " ".join(answer.split())
+
+
 def hide_words(value: Any, model: set[str], heard: set[str]) -> Any:
     """Words a model made are kept as their shape only; words the lamp heard are not kept at all."""
     if isinstance(value, dict):
@@ -101,7 +107,7 @@ def hide_words(value: Any, model: set[str], heard: set[str]) -> Any:
         return [hide_words(v, model, heard) for v in value]
     if isinstance(value, str) and any(words in value for words in heard):  # on its own, or inside a longer line
         return "<heard>"
-    if isinstance(value, str) and any(words in value for words in model):
+    if isinstance(value, str) and any(words in value or _part_of(value, words) for words in model):
         return shape(value)
     return value
 

@@ -1,0 +1,219 @@
+{
+ "program": "p4-focus-buddy",
+ "source": "8cb915bfd1df5bca",
+ "exit": "running",
+ "actions": [
+  {
+   "t": 0.0,
+   "kind": "publish",
+   "name": "focus/start",
+   "payload": {
+    "ready": true
+   }
+  },
+  {
+   "t": 0.0,
+   "kind": "publish",
+   "name": "focus/state",
+   "payload": {
+    "phase": "away"
+   }
+  },
+  {
+   "t": 1.001,
+   "kind": "publish",
+   "name": "focus/state",
+   "payload": {
+    "phase": "settling"
+   }
+  },
+  {
+   "t": 5.001,
+   "kind": "publish",
+   "name": "focus/state",
+   "payload": {
+    "phase": "focus",
+    "minutes": 0.2,
+    "asked": true
+   }
+  },
+  {
+   "t": 17.007,
+   "kind": "publish",
+   "name": "light/request",
+   "payload": {
+    "claim": {
+     "source": "skill:focus-buddy##",
+     "priority": "skill"
+    },
+    "light": {
+     "on": true,
+     "colour": "warm",
+     "level": 2
+    }
+   }
+  },
+  {
+   "t": 17.063,
+   "kind": "call",
+   "name": "body/mood",
+   "payload": {
+    "move": {
+     "name": "focus-buddy",
+     "step_ms": 700,
+     "frames": [
+      [
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       57,
+       57
+      ],
+      [
+       -46,
+       0,
+       0,
+       114,
+       114
+      ],
+      [
+       -68,
+       0,
+       0,
+       114,
+       114
+      ],
+      [
+       -46,
+       0,
+       -46,
+       57,
+       57
+      ],
+      [
+       0,
+       0,
+       0,
+       0,
+       0
+      ]
+     ]
+    },
+    "source": "skill:focus-buddy",
+    "priority": "skill"
+   }
+  },
+  {
+   "t": 20.609,
+   "kind": "publish",
+   "name": "focus/state",
+   "payload": {
+    "phase": "break time"
+   }
+  },
+  {
+   "t": 137.627,
+   "kind": "publish",
+   "name": "focus/state",
+   "payload": {
+    "phase": "on break"
+   }
+  },
+  {
+   "t": 153.631,
+   "kind": "publish",
+   "name": "light/request",
+   "payload": {
+    "claim": {
+     "source": "skill:focus-buddy##",
+     "priority": "skill"
+    },
+    "light": {
+     "on": true,
+     "colour": "warm",
+     "level": 1
+    }
+   }
+  },
+  {
+   "t": 153.636,
+   "kind": "call",
+   "name": "body/mood",
+   "payload": {
+    "move": {
+     "name": "focus-buddy",
+     "step_ms": 450,
+     "frames": [
+      [
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       68,
+       46,
+       46
+      ],
+      [
+       -34,
+       0,
+       -68,
+       46,
+       46
+      ],
+      [
+       0,
+       0,
+       68,
+       46,
+       46
+      ],
+      [
+       0,
+       0,
+       0,
+       0,
+       0
+      ]
+     ]
+    },
+    "source": "skill:focus-buddy",
+    "priority": "skill"
+   }
+  },
+  {
+   "t": 155.45,
+   "kind": "publish",
+   "name": "focus/state",
+   "payload": {
+    "phase": "settling",
+    "back_from_break": true
+   }
+  }
+ ],
+ "end": {
+  "joints": {
+   "base_yaw": -0.038,
+   "shoulder": 0.905,
+   "elbow": 0.796,
+   "head_roll": 0.02,
+   "head_pitch": -0.397
+  },
+  "light": {
+   "on": true,
+   "colour": "warm",
+   "level": 1
+  }
+ }
+}

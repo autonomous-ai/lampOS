@@ -1,0 +1,81 @@
+{
+ "program": "p4-sound-light",
+ "source": "a07246ab06b9d721",
+ "exit": "running",
+ "actions": [
+  {
+   "t": 0.0,
+   "kind": "publish",
+   "name": "light/command",
+   "payload": {
+    "on": true,
+    "colour": "warm",
+    "level": 1
+   }
+  },
+  {
+   "t": 3.92,
+   "kind": "publish",
+   "name": "light/command",
+   "payload": {
+    "on": true,
+    "colour": "warm",
+    "level": 2
+   }
+  },
+  {
+   "t": 4.321,
+   "kind": "publish",
+   "name": "light/command",
+   "payload": {
+    "on": true,
+    "colour": "warm",
+    "level": 3
+   }
+  },
+  {
+   "t": 8.045,
+   "kind": "publish",
+   "name": "light/command",
+   "payload": {
+    "on": true,
+    "colour": "warm",
+    "level": 2
+   }
+  },
+  {
+   "t": 8.441,
+   "kind": "publish",
+   "name": "light/command",
+   "payload": {
+    "on": true,
+    "colour": "warm",
+    "level": 1
+   }
+  },
+  {
+   "t": 13.442,
+   "kind": "publish",
+   "name": "light/command",
+   "payload": {
+    "on": true,
+    "colour": "warm",
+    "level": 1
+   }
+  }
+ ],
+ "end": {
+  "joints": {
+   "base_yaw": -0.044,
+   "shoulder": 0.877,
+   "elbow": 0.796,
+   "head_roll": 0.02,
+   "head_pitch": -0.411
+  },
+  "light": {
+   "on": true,
+   "colour": "warm",
+   "level": 1
+  }
+ }
+}

@@ -1,0 +1,29 @@
+{
+ "program": "py05",
+ "source": "f1ccdea751dd592a",
+ "exit": 0,
+ "actions": [
+  {
+   "t": 0.0,
+   "kind": "call",
+   "name": "body/mood",
+   "payload": {
+    "gesture": "nod"
+   }
+  }
+ ],
+ "end": {
+  "joints": {
+   "base_yaw": -0.044,
+   "shoulder": 0.946,
+   "elbow": 0.893,
+   "head_roll": 0.02,
+   "head_pitch": -0.439
+  },
+  "light": {
+   "on": true,
+   "colour": "warm",
+   "level": 1
+  }
+ }
+}

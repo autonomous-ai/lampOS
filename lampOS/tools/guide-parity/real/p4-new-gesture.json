@@ -1,0 +1,62 @@
+{
+ "program": "p4-new-gesture",
+ "source": "10c6c1a1d3b08727",
+ "exit": 0,
+ "actions": [
+  {
+   "t": 0.0,
+   "kind": "call",
+   "name": "body/mood",
+   "payload": {
+    "move": {
+     "name": "kit-curious",
+     "step_ms": 900,
+     "frames": [
+      [
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       -171,
+       57,
+       -57
+      ],
+      [
+       0,
+       0,
+       171,
+       -57,
+       57
+      ],
+      [
+       0,
+       0,
+       0,
+       0,
+       0
+      ]
+     ]
+    }
+   }
+  }
+ ],
+ "end": {
+  "joints": {
+   "base_yaw": -0.044,
+   "shoulder": 0.877,
+   "elbow": 0.796,
+   "head_roll": 0.02,
+   "head_pitch": -0.39
+  },
+  "light": {
+   "on": true,
+   "colour": "warm",
+   "level": 1
+  }
+ }
+}
