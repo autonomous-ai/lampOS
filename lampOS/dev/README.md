@@ -19,8 +19,14 @@ your lamp's label in place of `lamp-1a2b`:
 curl -LsSf https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lampOS/dev/start.sh | sh -s -- lamp-1a2b
 ```
 
-With a clone of this repository, run `sh lampOS/dev/start.sh lamp-1a2b` in it instead: it installs
-the clone's kit, not the last release.
+Or from a clone, which installs the clone's kit, not the last release (these pages' `lampOS/…`
+paths start in the folder `git clone` made):
+
+```sh
+git clone --depth 1 --filter=blob:none --sparse -b lamp-voice https://github.com/autonomous-ai/lampOS
+cd lampOS && git sparse-checkout set lampOS/dev lampOS/sdk
+sh lampOS/dev/start.sh lamp-1a2b
+```
 
 Your lamp nods once (asleep, it won't: tap its head first). It ends with one line like this.
 **Paste it**, so `lm` works in this terminal:
@@ -39,10 +45,41 @@ this, and `python` has `import lamp`:
 Then `uv pip install pandas` adds a package; for notebooks, `uv pip install jupyterlab` and run
 `jupyter lab`. (Running the one command again clears what you added.)
 
+<details>
+<summary>What the lamp senses, in a pandas table</summary>
+
+Ten seconds of who is there. Any topic works the same way; `lm info <topic>` names its fields.
+
+```python
+import lamp
+import pandas as pd
+
+lamp.connect()  # the lamp in LAMP
+rows = []
+with lamp.listen("room/presence") as messages:
+    for message in messages:
+        rows.append(message)
+        if len(rows) == 10:
+            break
+print(pd.DataFrame(rows))
+```
+</details>
+
 JavaScript? Node 22 or newer: [set up the JS library](js/README.md).
 
-> **No lamp?** Run the one command anyway (it installs the kit, then says it found no lamp). Then
-> run `lm sim` in a second terminal and paste its `export LAMP=…` line into the first. Parts 1 and 3
+**An AI agent?** In Claude Code (or any MCP client), then ask it to make your lamp say hello and nod:
+
+```sh
+claude mcp add lamp -- lm mcp --lamp "$LAMP" --allow-actions
+```
+
+`--allow-actions` lets it move, speak, light and deploy; without it, it can only look. It works on
+`lm sim` too, and needs kit 0.1.58 or later (for now, from a clone).
+[What else it can do](cli.md#mcp--your-lamp-as-tools-for-an-agent-0158).
+
+> **No lamp?** Run the one command anyway (it installs the kit, says it found no lamp, and ends with
+> the line to paste). Then run `lm sim` in a second terminal and paste its `export LAMP=…` line into
+> the first. Parts 1 and 3
 > work on it (not Part 3's step 7); Part 2 needs a lamp.
 
 <details>
@@ -109,7 +146,7 @@ No code. A **topic** is something the lamp reports (is someone there?), a
 |---|---|---|
 | 1. [At a glance](tutorials/cli/01-at-a-glance.md) | `lm doctor`, `lm ls` | `all good`, then all your lamp has |
 | 2. [Topics](tutorials/cli/02-topics.md) | `lm echo room/presence` | whether someone is there, live |
-| 3. [Services](tutorials/cli/03-services.md) | `lm call voice/say …` | it speaks; then it nods |
+| 3. [Services](tutorials/cli/03-services.md) | `lm call voice/say '{"text": "Hi"}'`, `lm call body/mood '{"gesture": "nod"}'` | it speaks; then it nods |
 | 4. [Your topic](tutorials/cli/04-your-topic.md) | `lm pub demo/team …` | your own message, read back |
 | 5. [Move and light](tutorials/cli/05-move-and-light.md) | `lm move …` | it turns a little; the light turns blue |
 | 6. [Think fast](tutorials/cli/06-think-fast.md) | `lm fast '…'` | one quick line from its chat model |
