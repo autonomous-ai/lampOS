@@ -1,11 +1,19 @@
-"""Counts and timings only, for the holder. python3.12 -I room_marks.py SCORER_DIR KIT_DIR"""
+"""Counts and timings only, for the holder. python3.12 -I room_marks.py SCORER_DIR KIT_DIR [s0|c]"""
 from bisect import bisect_right
+from collections import Counter
+import argparse
 import hashlib
 import json
 import sys
 from pathlib import Path
 
-scorer, kit = map(Path, sys.argv[1:])
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("scorer", type=Path)
+parser.add_argument("kit", type=Path)
+parser.add_argument("segment", choices=("s0", "c"), nargs="?", default="s0")
+parser.add_argument("--summary", action="store_true", help="emit aggregate acoustic coverage for the selected segment")
+args = parser.parse_args()
+scorer, kit = args.scorer, args.kit
 pin = "96838866cf348f09f0049c5e79b2db42adda4cffc9b039a0cc72e19417a4dad0"
 if hashlib.sha256((scorer / "score.py").read_bytes()).hexdigest() != pin:
     raise SystemExit("expected scorer 5657c4f81")
@@ -126,9 +134,50 @@ def measure_room(row, play, anchor, window, recognize, *, prefix=False, ends=())
     return result["reason"]
 
 
-def export(recognize):
-    folder = kit / "s0"
-    plays, unplayed = score.ledger(kit, "s0")
+def coverage(plays, ledger):
+    eligible = {
+        play["n"] for play in plays
+        if play["cohort"] == "question"
+        and score.script_form(play["script"])[0] not in {"greeting_only", "stop_or_cancel"}
+    }
+    rows = [row for row in ledger["answered"] if row.get("play") in eligible]
+    measured = [row for row in rows if row["reason"] == "measured"]
+    complete = [row for row in measured if row["receipt"] == "complete_question"]
+
+    def metric(group):
+        elapsed = [
+            (row["room_first_answer_us"] - row["room_last_input_us"]) / 1000
+            for row in group
+        ]
+        p50, p90 = score.number_pair(elapsed)
+        return {
+            "n": len(group),
+            "p50_ms": p50,
+            "p90_ms": p90,
+            "within_1500": sum(ms <= 1500 for ms in elapsed),
+            "basis": dict(Counter(row.get("acoustic_basis", "full_window") for row in group)),
+        }
+
+    return {
+        "segment": ledger["segment"],
+        "scorer": ledger["scorer"],
+        "played": ledger["played"],
+        "unplayed": ledger["unplayed"],
+        "eligible_questions": len(eligible),
+        "eligible_questions_answered": len({row["play"] for row in rows}),
+        "answered_verdicts": len(ledger["answered"]),
+        "eligible_verdict_reasons": dict(Counter(row["reason"] for row in rows)),
+        "word_verified": metric(measured),
+        "complete_question": metric(complete),
+        "complete_direct": metric([row for row in complete if row["direct"]]),
+    }
+
+
+def export(recognize, segment):
+    folder = kit / segment
+    if not folder.is_dir():
+        raise ValueError("segment folder missing")
+    plays, unplayed = score.ledger(kit, segment)
     groups = score.bus_by_play(folder, plays)
     rows, candidates, keys = [], [], set()
     mixed = mixed_publishers(folder, plays)
@@ -202,7 +251,8 @@ def export(recognize):
                 for ((row, play, anchor, ends, _), _), window in zip(eligible, selected, strict=True):
                     if measure_room(row, play, anchor, window, recognize, prefix=True, ends=ends) == "measured":
                         row["reason"] = "measured"
-    return dict(segment="s0",scorer="5657c4f81",played=len(plays),unplayed=unplayed,answered=rows)
+    ledger = dict(segment=segment,scorer="5657c4f81",played=len(plays),unplayed=unplayed,answered=rows)
+    return coverage(plays, ledger) if args.summary else ledger
 
 with score.local_reader() as reader:
-    print(json.dumps(export(reader), separators=(",",":")))
+    print(json.dumps(export(reader, args.segment), separators=(",",":")))
