@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- lm ros2 by default (no lan flag): Fast DDS talks over this computer only (UDP on 127.0.0.1, shared memory). -->
+<dds xmlns="http://www.eprosima.com">
+  <profiles>
+    <transport_descriptors>
+      <transport_descriptor><transport_id>lamp_loopback</transport_id><type>UDPv4</type>
+        <interfaceWhiteList><address>127.0.0.1</address></interfaceWhiteList></transport_descriptor>
+      <transport_descriptor><transport_id>lamp_shm</transport_id><type>SHM</type></transport_descriptor>
+    </transport_descriptors>
+    <participant profile_name="lamp_this_computer" is_default_profile="true">
+      <rtps>
+        <userTransports><transport_id>lamp_loopback</transport_id><transport_id>lamp_shm</transport_id></userTransports>
+        <useBuiltinTransports>false</useBuiltinTransports>
+      </rtps>
+    </participant>
+  </profiles>
+</dds>

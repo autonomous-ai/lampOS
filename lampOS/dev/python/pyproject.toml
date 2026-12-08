@@ -37,7 +37,7 @@ Source = "https://github.com/autonomous-ai/lampOS/tree/lamp-voice/lampOS/dev/pyt
 where = ["src"]
 
 [tool.setuptools.package-data]
-lamp = ["py.typed", "catalog.json"]
+lamp = ["py.typed", "catalog.json", "ros2_this_computer.xml"]
 "lamp.store" = ["skill-format.schema.json"]
 
 [tool.pytest.ini_options]

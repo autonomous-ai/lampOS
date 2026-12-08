@@ -9,6 +9,8 @@ import signal
 import subprocess
 import sys
 import time
+import types
+from xml.etree import ElementTree
 
 import pytest
 
@@ -22,6 +24,71 @@ def test_without_ros_it_says_what_to_source(monkeypatch, capsys):
     assert cli.main(["ros2", "--lamp", "127.0.0.1:1"]) == cli.FAILED
     said = capsys.readouterr().err
     assert "source /opt/ros/jazzy/setup.bash" in said and "dev/ros2/README.md" in said
+
+
+NAMES = ("ROS_AUTOMATIC_DISCOVERY_RANGE", "ROS_STATIC_PEERS", "ROS_DISCOVERY_SERVER", "ROS_LOCALHOST_ONLY",
+         "FASTRTPS_DEFAULT_PROFILES_FILE")
+
+
+class Stop(Exception):
+    pass
+
+
+def started_with(monkeypatch, flags, **shell):
+    """lm ros2's exit code, and the environment rclpy would have read as it started (none: it never did)."""
+    seen = []
+
+    def init(**_):
+        seen.append({name: os.environ.get(name) for name in NAMES})
+        raise Stop
+
+    rclpy = types.ModuleType("rclpy")
+    rclpy.init = init
+    executors = types.ModuleType("rclpy.executors")
+    executors.ExternalShutdownException = executors.MultiThreadedExecutor = Stop
+    monkeypatch.setitem(sys.modules, "rclpy", rclpy)
+    monkeypatch.setitem(sys.modules, "rclpy.executors", executors)
+    monkeypatch.setattr(os, "environ", dict(os.environ))  # nothing of this outlives the test
+    for name in (*NAMES, "RMW_IMPLEMENTATION"):
+        os.environ.pop(name, None)
+    os.environ.update(shell)
+    bridge = lamp_bridge()
+    code = None
+    try:
+        code = cli.main(["ros2", "--lamp", f"127.0.0.1:{bridge.port}", *flags])
+    except Stop:
+        pass
+    finally:
+        bridge.close()
+    return code, seen
+
+
+# A shell that says the network: only --lan may leave it so.
+OPEN = {"ROS_AUTOMATIC_DISCOVERY_RANGE": "SUBNET", "ROS_STATIC_PEERS": "192.0.2.7",
+        "ROS_DISCOVERY_SERVER": "192.0.2.8:11811", "FASTRTPS_DEFAULT_PROFILES_FILE": "/theirs.xml"}
+
+
+@pytest.mark.parametrize("distro, only", [("jazzy", None), ("humble", "1")])
+def test_ros_is_kept_to_this_computer_by_default(monkeypatch, distro, only):
+    _, seen = started_with(monkeypatch, [], ROS_DISTRO=distro, **OPEN)
+    [env] = seen
+    assert (env["ROS_AUTOMATIC_DISCOVERY_RANGE"], env["ROS_STATIC_PEERS"], env["ROS_DISCOVERY_SERVER"],
+            env["ROS_LOCALHOST_ONLY"]) == ("LOCALHOST", None, None, only)
+    profile = ElementTree.parse(env["FASTRTPS_DEFAULT_PROFILES_FILE"]).getroot()
+    space = {"d": "http://www.eprosima.com"}
+    assert [a.text for a in profile.iterfind(".//d:interfaceWhiteList/d:address", space)] == ["127.0.0.1"]
+    assert profile.find(".//d:useBuiltinTransports", space).text == "false"  # no other way in
+
+
+def test_lan_leaves_the_shells_settings(monkeypatch):
+    _, seen = started_with(monkeypatch, ["--lan"], **OPEN)
+    assert seen == [{**OPEN, "ROS_LOCALHOST_ONLY": None}]
+
+
+def test_a_middleware_that_cannot_be_kept_here_is_refused(monkeypatch, capsys):
+    code, seen = started_with(monkeypatch, [], RMW_IMPLEMENTATION="rmw_cyclonedds_cpp")
+    assert code == cli.FAILED and seen == []
+    assert "--lan" in capsys.readouterr().err
 
 
 @pytest.fixture(scope="module")

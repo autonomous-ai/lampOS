@@ -40,13 +40,13 @@ Without the type built, the topics work and the services are off, saying so.
 ```sh
 cd lampOS/dev
 docker build -f ros2/Dockerfile -t lamp-ros2 .
-docker run --rm -it --name lamp-ros --network host lamp-ros2 lm ros2 --lamp 192.0.2.10
+docker run --rm -it --name lamp-ros --network host --ipc host lamp-ros2 lm ros2 --lamp 192.0.2.10
 ```
 
 Give the lamp's address (`lm find lamp-1a2b` on your computer says it): a container finds no
 `.local` names. In another terminal, `docker exec -it lamp-ros bash` has `ros2` ready. `--network
-host` lets ROS nodes on a Linux computer see the lamp's topics too; with Docker Desktop (Mac,
-Windows) run your nodes inside the container.
+host --ipc host` lets ROS nodes on the same Linux computer use
+the lamp too; with Docker Desktop (Mac, Windows) run your nodes inside the container.
 
 ## Try it
 
@@ -72,6 +72,15 @@ ros2 topic pub --once /lamp/pub/demo/ros std_msgs/msg/String "{data: '{\"n\": 1}
 
 ## Who can reach it
 
-ROS 2 finds nodes across your network. While `lm ros2` runs, any ROS node it can find may use the
-lamp through it. To keep it to this computer, set `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`
-before starting.
+Whoever reaches these topics and services uses the lamp with your computer's pairing, without
+pairing themselves. So by default `lm ros2` keeps them to this computer: its ROS middleware talks
+over `127.0.0.1` and shared memory only, whatever your shell's ROS discovery settings say. Your own
+`ros2` commands and nodes on the same computer need nothing set.
+
+That works with Fast DDS, ROS's default. With another `RMW_IMPLEMENTATION` set, `lm ros2` refuses to
+start without `--lan`.
+
+`lm ros2 --lan` opens it: every ROS node on your network that finds it can read everything the
+lamp lets your computer read (the camera and what was heard included), publish to it and call every
+service (it can make the lamp speak, move and light). Use it only on a network where you trust
+everyone, for a ROS node on another computer.
