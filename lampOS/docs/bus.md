@@ -928,3 +928,12 @@ the coverage payload names the observation publisher's boot. Old readers
 refuse an unknown observation shape safely. The [v2 contract](actions-done.md#v2-owner-observations-and-coverage)
 defines authoritative owners, deduplication, unknown intervals and why source
 uptime is not exposure. The switch remains off.
+
+## Historical privacy capture
+
+The opt-in `record-privacy` command preserves expired privacy metadata for offline
+inspection without changing live subscribers. It uses fresh output, same-instance
+counters, readiness/STOP witnesses and hashed final receipts. A locally complete
+recording is not live permission or arm qualification. See the exact
+[historical capture contract](bus-privacy-recording.md) and its
+[Vietnamese counterpart](vi/bus-privacy-recording_vi.md).

@@ -63,6 +63,9 @@ usage: lamp-bus [--root PATH] COMMAND ...
       Append every message of the topics to DIR/<topic with / as _>.jsonl
       until killed or for S seconds, a topic's declaration before its
       messages. A file stops growing at N MiB (64).
+  record-privacy DIR --seconds S [--max-mb N]
+      Historical voice/privacy metadata in a NEW directory; S is 1..21600,
+      N is 1..2048 (64). STOP requests clean completion; never live permission.
   replay FILE [--speed X]
       Publish a recording again as replay, X times as fast (0: at once),
       each topic declared as the recording says it was.
@@ -335,6 +338,27 @@ fn run(given: impl Iterator<Item = String>) -> Result<ExitCode, Failure> {
                 outcome.delivered, outcome.dropped, outcome.removed
             ));
             Ok(ExitCode::SUCCESS)
+        }
+        "record-privacy" => {
+            let seconds = arguments
+                .option::<u64>("seconds", "a whole number")?
+                .ok_or_else(|| Failure::Usage("record-privacy requires --seconds".into()))?;
+            let megabytes = arguments
+                .option::<u64>("max-mb", "a whole number")?
+                .unwrap_or(64);
+            let words = arguments.words(1, 1)?;
+            Ok(
+                if lamp_bus::privacy_recording::record(
+                    &bus,
+                    Path::new(&words[0]),
+                    seconds,
+                    megabytes,
+                )? {
+                    ExitCode::SUCCESS
+                } else {
+                    ExitCode::FAILURE
+                },
+            )
         }
         "record" => {
             let seconds = arguments.amount("seconds")?;
