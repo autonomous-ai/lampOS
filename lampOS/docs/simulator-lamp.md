@@ -198,6 +198,8 @@ Multi-arch (`linux/amd64`, `linux/arm64`), each built natively. Not run on macOS
 
 The container also runs `lamp-expression` as its unit does (`LAMP_EXPRESSION=off` starts the lamp without it), with the body's `LAMP_EXPRESSION_BODY` and the voice's `LAMP_EXPRESSION_OUT`. Expression moves the lamp only while the voice runs (a relay key set): without one it only says `expression/state`. With the voice, on its own, at rest, the head breathes (every 5.2 s) and drifts a little every 30 to 90 s; it sleeps from 23:00 to 06:00 in the system's zone or after 15 minutes with nobody, with a small stretch on waking; it takes small poses while it listens, thinks and speaks, leans into a hand on the head, and says `expression/state`, the clock `lamp.light()` asks by. Left out: `LAMP_UNPLUG` and `LAMP_BODY_ENERGY`. Without the voice nothing draws its light cues (`expression/light`).
 
+**Parity limit (8 Dec).** The developer kit's silent programs were compared with a real lamp's on this container with no relay key: 16 and 17 of 21 matched in two runs. With a key the lamp also moves on its own (the breath, the drift, the sleep above), and how close it stays to a real lamp then has not been measured.
+
 ### The panel and the reach map
 The virtual lamp's page reads the same reach map its body does (the run folder's `reach-map.json`, given to the page as `--reach-map`). Each Joints row
 says the map's "allowed here" beside the body's "the lamp reaches": the pitch at this arm, the shoulder and the elbow at this head, and the yaw and the roll
