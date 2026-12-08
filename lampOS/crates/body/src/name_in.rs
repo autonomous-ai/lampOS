@@ -13,8 +13,7 @@
 //!
 //! With `LAMP_BODY_CALL_NEEDS_LINE=on` (#9784), a hearing is held until the
 //! voice says a line was opened for it (`voice/state` listening or
-//! thinking, or speaking when it was not as the hearing came) and turned
-//! to then; with no line within [`LINE_WITHIN_MS`] it is let go, said in
+//! thinking) and turned to then; with no line within [`LINE_WITHIN_MS`] it is let go, said in
 //! one journal line, and the lamp does not move. A wake nobody speaks after
 //! (another lamp's call, the lamp's own voice, a sound the voice's floor
 //! turned away) no longer turns the lamp to no one; a real call still
@@ -147,43 +146,30 @@ fn turned(
     }
 }
 
-/// Under `LAMP_BODY_CALL_NEEDS_LINE`: since when a hearing is held, and
-/// whether the voice was speaking then.
+/// Under `LAMP_BODY_CALL_NEEDS_LINE`: since when a hearing is held.
 #[derive(Debug, Default)]
 struct LineWait {
-    since: Option<(Instant, bool)>,
+    since: Option<Instant>,
 }
 
 /// Whether the voice's state says a line was opened for a hearing: it
 /// listens or thinks (a short call's line may be over by the time the
-/// body looks), or speaks having not spoken as the hearing came (its
-/// answer, the state after a short call's). Missing a real call is worse
-/// than a stray turn.
-fn line_open(voice: Option<Voice>, spoke_at_hearing: bool) -> bool {
-    match voice {
-        Some(Voice::Listening | Voice::Thinking) => true,
-        Some(Voice::Speaking) => !spoke_at_hearing,
-        Some(Voice::Resting) | None => false,
-    }
+/// body looks). Speaking is no line: the body takes no call while the
+/// voice speaks (`body.rs`, `mood != Mood::Speaking`).
+fn line_open(voice: Option<Voice>) -> bool {
+    matches!(voice, Some(Voice::Listening | Voice::Thinking))
 }
 
 impl LineWait {
     /// A second hearing while one is held does not lengthen the wait.
     /// `voice` (`voice/state` now) is asked only while one is held.
     fn step(&mut self, heard: bool, now: Instant, voice: impl FnOnce() -> Option<Voice>) -> Held {
-        let Some((since, spoke)) = self.since.or(heard.then_some((now, false))) else {
+        let Some(since) = self.since.or(heard.then_some(now)) else {
             return Held::Waiting;
         };
-        let voice = voice();
-        // The first look at a hearing says whether the voice spoke then.
-        let spoke = if self.since.is_none() {
-            voice == Some(Voice::Speaking)
-        } else {
-            spoke
-        };
-        self.since = Some((since, spoke));
+        self.since = Some(since);
         let within = now.saturating_duration_since(since) <= Duration::from_millis(LINE_WITHIN_MS);
-        if within && line_open(voice, spoke) {
+        if within && line_open(voice()) {
             self.since = None;
             Held::Turn
         } else if within {
@@ -314,10 +300,10 @@ mod tests {
     }
 
     /// A short call's line may already be over: a hearing whose voice
-    /// thinks turns, and so does one whose voice speaks next; a voice
-    /// already speaking as the hearing came (its own words) does not.
+    /// thinks turns; a voice speaking (already or next) does not, as the
+    /// body takes no call while it speaks.
     #[test]
-    fn a_line_already_thinking_or_answering_turns() {
+    fn a_line_already_thinking_turns_and_speaking_does_not() {
         let start = Instant::now();
         let at = |ms| start + Duration::from_millis(ms);
         let mut wait = LineWait::default();
@@ -329,7 +315,7 @@ mod tests {
         );
         assert_eq!(
             wait.step(false, at(300), || Some(Voice::Speaking)),
-            Held::Turn
+            Held::Waiting
         );
         let mut own = LineWait::default();
         assert_eq!(
