@@ -12,6 +12,14 @@ and make it move, light up, talk and think.
 
 ## Set up (5 minutes)
 
+> **No lamp?** Three steps:
+> 1. Run the one command below as written. It installs the kit, says no lamp answered, and ends with
+>    a line to paste: paste it.
+> 2. In a second terminal, run `lm sim`.
+> 3. Paste the `export LAMP=…` line it prints into the first terminal.
+>
+> Parts 1 and 3 work on it (not Part 3's step 7); Part 2 needs a lamp.
+
 In the app, open your lamp → `</>` → **Connect SDK**. Then run this (Mac or Linux), with the name on
 your lamp's label in place of `lamp-1a2b`:
 
@@ -35,11 +43,18 @@ Your lamp nods once (asleep, it won't: tap its head first). It ends with one lin
   export PATH="/home/you/.local/bin:$PATH" LAMP=lamp-1a2b.local
 ```
 
-In a new terminal, paste that line again (without it, `lm` or `uv` may be "command not found"). For Python (Parts 3 and 4), also run
-this, and `python` has `import lamp`:
+For Python (Parts 3 and 4), also run this, and `python` has `import lamp`:
 
 ```sh
 . "$(uv tool dir)/lampos-kit/bin/activate"
+```
+
+**Every new terminal** starts without these (`lm` or `uv`: "command not found"). Run, with your lamp's
+name, or `lm sim`'s address:
+
+```sh
+export PATH="$HOME/.local/bin:$PATH" LAMP=lamp-1a2b.local
+. "$(uv tool dir)/lampos-kit/bin/activate"   # Python only
 ```
 
 Then `uv pip install pandas` adds a package; for notebooks, `uv pip install jupyterlab` and run
@@ -75,14 +90,11 @@ JavaScript? Node 22 or newer: [set up the JS library](js/README.md).
 claude mcp add lamp -- lm mcp --lamp "$LAMP" --allow-actions
 ```
 
+Its tools are named after the services: `voice_say`, `body_mood`, `body_gaze`, `think_fast`,
+`think_slow`, `lamp_read` (one topic), `lamp_publish`, `apps_deploy`, `skills_push` and more.
 `--allow-actions` lets it move, speak, light and deploy; without it, it can only look. It works on
 `lm sim` too, and needs kit 0.1.58 or later (for now, from a clone).
 [What else it can do](cli.md#mcp--your-lamp-as-tools-for-an-agent-0158).
-
-> **No lamp?** Run the one command anyway (it installs the kit, says it found no lamp, and ends with
-> the line to paste). Then run `lm sim` in a second terminal and paste its `export LAMP=…` line into
-> the first. Parts 1 and 3
-> work on it (not Part 3's step 7); Part 2 needs a lamp.
 
 <details>
 <summary>Fake the senses on <code>lm sim</code></summary>

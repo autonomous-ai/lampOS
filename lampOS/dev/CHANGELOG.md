@@ -26,6 +26,10 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.65 · not released yet
+
+- `lm ros2` says `ready:` once its topics and services are made.
+
 ## 0.1.64 · not released yet
 
 - `lm say 'words'`.

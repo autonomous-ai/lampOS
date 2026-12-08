@@ -133,8 +133,8 @@ class _Bridge:
                 self._offer_service(name)
         self._offer_the_lamps_own()
         self._log.info(
-            f"the lamp's {len(self._out)} topics are under /{self._ns}/, publish under /{self._ns}/pub/, "
-            f"{len(self._services)} services"
+            f"ready: the lamp's {len(self._out)} topics are under /{self._ns}/, publish under /{self._ns}/pub/, "
+            f"{len(self._services)} services (another ROS terminal may take some seconds to find them)"
         )
         self.node.create_timer(_LOOK_EVERY, self._look, callback_group=self._looking)
         self.node.create_timer(2.0, self._keep_up, callback_group=self._looking)

@@ -3,7 +3,8 @@
 The model runs **on your computer**, in a program that listens to the lamp and asks it to act. Do the
 [Set up](README.md#set-up-5-minutes) with its Python line, then `uv pip install scikit-learn`.
 
-Save as `model.py`. This model learns "loud" from a few examples; put yours in its place:
+Save as `model.py`. This model learns "loud" from a few examples; put yours in its place. (It runs
+with `python`, not `lm deploy`: [to run it on the lamp](#run-your-model-on-the-lamp).)
 
 ```python
 import lamp
@@ -18,7 +19,7 @@ with lamp.listen("ears/level") as messages:
     for message in messages:
         loud = bool(model.predict([[message["level_db"] - message["floor_db"]]])[0])
         if loud and not was_loud:  # once, as it gets loud
-            print("loud: nod")
+            print("loud: nod", flush=True)  # flush: seen at once in a log file too
             lamp.call("body/mood", {"gesture": "nod"})
         was_loud = loud
 ```
@@ -38,3 +39,45 @@ you installed on your computer is not there, so `import pandas` crashes it (`lm 
   folder: `uv pip install --target myapp six`, then `lm deploy myapp`. At most 5 MiB in all.
 - **pandas, numpy, scikit-learn, torch:** too big for that, and built for your computer, not the
   lamp's. Keep the program on your computer, as above.
+
+## Run your model on the lamp
+
+A small model is a few numbers. Train it on your computer, save the numbers, and let plain Python do
+the sum on the lamp. Save as `export.py` and run `python export.py`:
+
+```python
+import json
+from pathlib import Path
+
+from sklearn.linear_model import LogisticRegression
+
+model = LogisticRegression().fit([[0], [3], [6], [20], [30], [40]], [0, 0, 0, 1, 1, 1])
+Path("loud").mkdir(exist_ok=True)
+numbers = {"weight": float(model.coef_[0][0]), "bias": float(model.intercept_[0])}
+Path("loud/weights.json").write_text(json.dumps(numbers))
+```
+
+Save as `loud/main.py`:
+
+```python
+import json
+from pathlib import Path
+
+import lamp
+
+numbers = json.loads(Path(__file__).with_name("weights.json").read_text())
+
+lamp.connect()
+was_loud = False
+with lamp.listen("ears/level") as messages:
+    for message in messages:
+        above = message["level_db"] - message["floor_db"]
+        loud = numbers["weight"] * above + numbers["bias"] > 0  # what predict() does
+        if loud and not was_loud:
+            print("loud: nod", flush=True)
+            lamp.call("body/mood", {"gesture": "nod"})
+        was_loud = loud
+```
+
+Then `lm deploy loud`, and `lm logs loud -f` shows its lines. (`lm stop loud` ends it.) A bigger model
+does not fit this way: keep it on your computer.
