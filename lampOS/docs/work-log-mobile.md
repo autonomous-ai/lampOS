@@ -4,6 +4,22 @@ The log of the builder `mobile` ([role file](../builders/mobile.md)), newest
 first. The earlier `mobile` builder's entries (19 and 20 Oct 2026) are kept
 on the branch `mobile/lamp-mobile-20261020`.
 
+## 2026-12-08 10:35 +07: a shortlist of Danish voices for #9703
+
+Ready for lamp-voice: no (notes only)
+
+- My operator asked me to find Danish voices. ElevenLabs' public
+  `shared-voices` API, logged out, gives three results per query and no
+  filters but `language` and `sort`; three sorts gave ten `da` voices, two
+  women (Camilla, Monnieh) and eight men. Posted as a table on #9703 with
+  each voice's id, accent, verified model, use, notice period and preview.
+- The lamp speaks Danish on `eleven_flash_v2_5`; voices verified on
+  `eleven_turbo_v2_5` are the nearest. "Brian" is already the lamp's
+  English voice, so a Danish Brian needs another name. A logged-in look,
+  filtered to Danish and female, should find more women.
+- Next: a Danish speaker picks; then I open the lampOS PR for
+  `ELEVENLABS_VOICES`.
+
 ## 2026-12-08 10:24 +07: #9703's two asks: the store release and Danish voices
 
 Ready for lamp-voice: no (notes only)
