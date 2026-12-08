@@ -111,7 +111,9 @@ pub async fn run(path: &Path, first: usize) -> io::Result<()> {
             let mut next = String::new();
             io::stdin().read_line(&mut next)?;
             if next.trim_end().parse::<usize>() != Ok(index) {
-                return Err(io::Error::other("missing or out-of-order paired probe index"));
+                return Err(io::Error::other(
+                    "missing or out-of-order paired probe index",
+                ));
             }
         }
         let messages = fixture.messages(index);
