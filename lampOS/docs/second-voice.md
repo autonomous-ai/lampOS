@@ -8275,9 +8275,13 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   man,", "Kids,", "Grandpa,", "Buddy,", "Mister,", "Doctor,", "Without
   looking,", "Eyes closed,", "Guess." So "Mom,", which stands for the
   lamp's name in its call (`attention::STAND_INS`), is never passed over
-  here. "man" alone is passed over, and only when lamp-name heard the name
-  as the line began (`look_asked::MISHEARD_CALL`): "Hey Lamp" is written
-  "Hey, man." often, and with no hearing of the name nothing is forced. With `LAMP_SECOND_PREPARED` (off on the lamp), a chat begun on
+  here. A stand-in that is a person's word too ("man", "Helen", "Milan",
+  "Lynn", "Len", "Lan", …: `look_asked::NAMED_STAND_INS`) is passed over
+  only as the whole lead, after at most a greeting, and only when lamp-name
+  heard the name as the line began: "Hey Lamp" is written "Hey, man." or
+  "Hey, Lynn." often, and with no hearing of the name nothing is forced;
+  "Old man," or "Yo man," never is. A possessive is read as the name check
+  reads it ("Man's," is "Man"). With `LAMP_SECOND_PREPARED` (off on the lamp), a chat begun on
   a person's early words is read as a spoken line's by those words
   (`look_asked::spoken_early`, the last four kept), never by the route's
   flag, which a written turn answered meanwhile holds; lamp-name's hearing
@@ -8307,16 +8311,18 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   alone, and errs toward not forcing (four reviews of #9903 narrowed it).
   Run over every finished line heard in the look set's two runs on
   lamp-6baf (8 Dec), each line named as `answer` names it by its words: as
-  heard it caught 35 of the 86 look questions heard in the quiet room and
-  32 of the 87 in the busy one; with a lead passed over only on the lines
+  heard it caught 32 of the 86 look questions heard in the quiet room and
+  30 of the 87 in the busy one; with a lead passed over only on the lines
   whose journal shows lamp-name hearing the name as the line began, as the
-  force does live, 44 and 56 (a floor: the journal shows that hearing only
+  force does live, 42 and 56 (a floor: the journal shows that hearing only
   on some lines); with it passed over on every line, 75 and 68. It caught
   none of the 43 lines heard for the questions that need no look and no
   other line, and of the look set's questions as written, 81 of 87. "Hey
   Lamp" was written "Hey, man." on 20 of those look questions and 4 of
   the others, none said to a person: as heard, with no hearing of the
-  name, they are not forced. An answer that only promises a look
+  name, they are not forced; nor are the 5 written "Hey, Lynn.", "Hey,
+  Len." or "Hey, Lan.": holding a person's name to the same rule cost 3
+  and 2 as heard, 2 and 0 with the hearing. An answer that only promises a look
   ("I'll look.") with no call is left as before: taking a picture for it
   leaked onto lines that asked for none in three reviews running, so it is
   left out of this switch on purpose (in the busy run obj-29, read-15 and

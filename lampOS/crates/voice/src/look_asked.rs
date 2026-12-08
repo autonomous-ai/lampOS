@@ -704,10 +704,12 @@ fn past_a_short_lead(said: &str) -> Option<&str> {
         // Only words that could be the lamp's name misheard: never a word in
         // its own right, a person called or a look asked against ("No
         // peeking.", "Listen.", "Mom,", "Buddy,", "Without looking,"; the
-        // fourth and fifth reviews' P2 and P3 on #9903), but "man", with
-        // the name heard ([`refused_lead`]).
+        // fourth and fifth reviews' P2 and P3 on #9903), but a stand-in
+        // that is a person's word too alone ("man", "Lynn"; the name was
+        // heard here, [`refused_lead`]).
+        let lead: Vec<String> = lead.into_iter().cloned().collect();
         return (matches!(lead.len(), 1 | 2)
-            && !lead.iter().any(|word| refused_lead(word, true))
+            && !refused_lead(&lead, true)
             && !after.trim().is_empty())
         .then_some(after);
     }
@@ -720,7 +722,8 @@ fn past_a_short_lead(said: &str) -> Option<&str> {
 /// man, what is this?", "Kids, read this." and "Grandpa, …" call a person,
 /// and "man" and "mom" stand for the lamp's name in its call
 /// (`attention::called_by_name_on`) though a person is called by them too
-/// (the fifth review's P2 on #9903). "man" is passed over only when
+/// (the fifth review's P2 on #9903). A stand-in that is a person's word
+/// too ("man", "Helen", "Lynn") is passed over only alone and when
 /// lamp-name heard the name as the line began (`led`, [`refused_lead`]).
 fn past_a_stand_in(said: &str, led: bool) -> Option<&str> {
     let rest = crate::second_provider::past_the_name(said)?;
@@ -742,28 +745,43 @@ fn past_a_stand_in(said: &str, led: bool) -> Option<&str> {
                 | "alo"
         )
     };
-    (!clause_words(lead)
-        .iter()
+    let lead: Vec<String> = clause_words(lead)
+        .into_iter()
         .filter(|word| !call(word))
-        .any(|word| refused_lead(word, led)))
-    .then_some(rest)
+        .collect();
+    (!refused_lead(&lead, led)).then_some(rest)
+}
+
+/// Whether a lead is never passed over as the lamp's name misheard
+/// ([`past_a_short_lead`], [`past_a_stand_in`]): `lead`, its greetings and
+/// the name itself taken off, each word read without a possessive's "'s",
+/// as the name check reads it ("Man's," is "Man"; the sixth review's P3
+/// on #9903). A word never passed over ([`refused_word`]) refuses it; so
+/// does a stand-in for the lamp's name that is a person's word too
+/// ([`NAMED_STAND_INS`]: "man", "Helen", "Milan", "Lynn"), unless it is
+/// the whole lead and lamp-name heard the name as the line began (`led`).
+/// "Hey Lamp" is written "Hey, man." often (24 of the look set's heard
+/// lines on lamp-6baf, 8 Dec, none said to a person), and with no hearing
+/// of the name nothing is forced; "Old man," or "Yo man," never is.
+fn refused_lead(lead: &[String], led: bool) -> bool {
+    let words: Vec<&str> = lead
+        .iter()
+        .map(|word| word.trim_end_matches("'s"))
+        .collect();
+    if led && matches!(words.as_slice(), [one] if NAMED_STAND_INS.contains(one)) {
+        return false;
+    }
+    words
+        .iter()
+        .any(|word| refused_word(word) || NAMED_STAND_INS.contains(word))
 }
 
 /// Whether a word is never passed over as the lamp's name misheard
-/// ([`past_a_short_lead`], [`past_a_stand_in`]): a plain word, one that
-/// calls a person ([`NOT_A_LEAD`], [`PERSON_LEADS`],
-/// `attention::SAID_TO_A_PERSON`), one that asks for no look
-/// ([`NOT_LOOKING`], [`DOUBT`]), or one a line opens with
-/// (`second_provider::OPENS_SET_OFF`, `NOT_A_NAME`). Only "man" is passed
-/// over, and only when lamp-name heard the name as the line began (`led`):
-/// "Hey Lamp" is written "Hey, man." often (24 of the look set's heard
-/// lines on lamp-6baf, 8 Dec, none said to a person), and with no hearing
-/// of the name nothing is forced. Every other person word stays refused,
-/// heard or not.
-fn refused_lead(word: &str, led: bool) -> bool {
-    if led && word == MISHEARD_CALL {
-        return false;
-    }
+/// ([`refused_lead`]): a plain word, one that calls a person
+/// ([`NOT_A_LEAD`], [`PERSON_LEADS`], `attention::SAID_TO_A_PERSON`), one
+/// that asks for no look ([`NOT_LOOKING`], [`DOUBT`]), or one a line opens
+/// with (`second_provider::OPENS_SET_OFF`, `NOT_A_NAME`).
+fn refused_word(word: &str) -> bool {
     NOT_A_LEAD.contains(&word)
         || PERSON_LEADS.contains(&word)
         || NOT_LOOKING.contains(&word)
@@ -773,9 +791,14 @@ fn refused_lead(word: &str, led: bool) -> bool {
         || crate::second_provider::NOT_A_NAME.contains(&word)
 }
 
-/// The one person word passed over as the lamp's name misheard, and only
-/// with the name heard as the line began ([`refused_lead`]).
-const MISHEARD_CALL: &str = "man";
+/// Stand-ins for the lamp's name that are a person's word too
+/// (`attention::STAND_INS` and its stand-alone ones: "man", a person's
+/// name): passed over as the lamp's name misheard only alone and with the
+/// name heard as the line began ([`refused_lead`]; the coordinator's call on
+/// #9903). The other stand-ins ("Plan", "Louvre", "Lampy") name nobody.
+const NAMED_STAND_INS: &[&str] = &[
+    "man", "helen", "milan", "lynn", "len", "lin", "lan", "lam", "palin", "weiland",
+];
 
 /// Words that call a person beside [`NOT_A_LEAD`]'s: a title, a family
 /// word, a group ("Mister,", "Doctor,", "Auntie,", "Everyone,"; the fifth
@@ -1112,7 +1135,10 @@ mod tests {
         // review's P2 on #9903, which found the test set it by hand.
         for (line, note, forced) in [
             ("Halen. How much is this?", true, true),
-            ("Hey, Lynn, what is this?", false, true),
+            ("Hey, Lynn, what is this?", false, false),
+            ("Helen, what is this?", false, false),
+            ("Milan, what is this?", false, false),
+            ("Man's, what is this?", false, false),
             ("Lamp, what is this thing?", false, true),
             ("Mom. What is this?", false, false),
             ("Hey, man, what is this?", false, false),
@@ -1177,6 +1203,18 @@ mod tests {
             ("Hey, man. Take a look. What is this?", false, false),
             ("Hey, kids, what is this?", true, false),
             ("Hey, dude, what is this?", true, false),
+            // The sixth review's P3s on #9903: "man" only alone or after a
+            // greeting; a possessive read as the name check reads it; a
+            // stand-in that is a person's name only with the name heard.
+            ("Old man, what is this?", true, false),
+            ("Young man, what is this?", true, false),
+            ("Yo man, what is this?", true, false),
+            ("Hey man, what is this?", true, true),
+            ("Man's, what is this?", true, true),
+            ("Man's, what is this?", false, false),
+            ("Helen, what is this?", true, true),
+            ("Helen, what is this?", false, false),
+            ("Hey, Lynn, what is this?", false, false),
         ] {
             name_led(line, led);
             assert_eq!(

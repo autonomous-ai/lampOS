@@ -74,6 +74,11 @@ fn each_force_reads_its_ask_past_the_lamps_name_set_off_or_misheard() {
         assert_eq!(forced(&force, &stopped), Some(name), "{switch}: {stopped}");
         let misheard = format!("Hey, Lynn, {ask}");
         crate::tools::make_skill_asked::heard_named(&misheard, true);
+        // The look's force passes over a stand-in that is a person's name
+        // ("Lynn") only with the name heard as the line began
+        // (`look_asked::name_led`, the sixth review on #9903); the others
+        // read no hearing.
+        crate::look_asked::name_led(&misheard, true);
         assert_eq!(
             forced(&force, &misheard),
             Some(name),
