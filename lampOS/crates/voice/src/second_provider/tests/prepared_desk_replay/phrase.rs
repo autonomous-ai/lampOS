@@ -334,3 +334,78 @@ async fn three_word_first_phrase_can_advance_a_packet() {
     assert_eq!(three.pieces, ["It is warm", " and sunny in Hanoi today."]);
     assert_eq!(four.packet_ms.unwrap() - three.packet_ms.unwrap(), 75);
 }
+
+/// Replay each frozen question on the backend profile from its own s0 play.
+/// Offer a perfect early transcript only when the stock production text gate accepts it.
+#[tokio::test(start_paused = true)]
+#[ignore = "requires retained s0 ledger and frozen synthetic chat streams"]
+async fn replay_s0_matching_question_and_gate() {
+    let corpus: Corpus = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/verification/first-phrase-9658/streams.json"
+    )))
+    .unwrap();
+    let judged: Vec<serde_json::Value> = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/verification/first-phrase-9658/quality.json"
+    )))
+    .unwrap();
+    let path = std::env::var("LAMP_S0_TIMELINE").unwrap();
+    let report: serde_json::Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    assert_eq!(report["segment"], "s0");
+    let replies = report["replies"].as_array().unwrap();
+    for case in corpus.requests.iter().filter(|c| !c.control) {
+        let play: u64 = case.id.strip_prefix("s0-").unwrap().parse().unwrap();
+        let eligible = called_question::whole(&case.ask);
+        let own: Vec<_> = replies.iter().filter(|r| r["play"] == play).collect();
+        let row = match own.as_slice() {
+            [r] if r["cue_status"] == "reported_absent" => joined_profile(r, false),
+            [] => Err("no_answered_verdict"),
+            [_] => Err("cue_present_or_unknown"),
+            _ => Err("multiple_verdicts"),
+        };
+        let (row, _) = match row {
+            Ok(profile) => profile,
+            Err(reason) => {
+                println!(
+                    "MATCHED {}",
+                    serde_json::json!({ "play":play, "eligible":eligible, "excluded":reason })
+                );
+                continue;
+            }
+        };
+        let cal = run(row, case, &corpus, None, 4, 0).await;
+        let speech_ms = cal
+            .packet_ms
+            .and_then(|p| p.checked_sub(row.quiet + row.finalize + row.words_to_event))
+            .and_then(|assembly| row.event_to_audio.checked_sub(assembly));
+        let Some(speech_ms) = speech_ms else {
+            println!(
+                "MATCHED {}",
+                serde_json::json!({ "play":play, "eligible":eligible, "excluded":"uncalibrated_speech" })
+            );
+            continue;
+        };
+        let off = run(row, case, &corpus, None, 4, speech_ms).await;
+        let verdict = judged.iter().find(|j| j["id"] == case.id).unwrap();
+        let same_pieces = serde_json::json!(off.pieces) == verdict["pieces_both"];
+        let both_pass = ["claude", "codex"]
+            .iter()
+            .all(|j| verdict[*j]["both"] == "pass");
+        for early in [500, 1000] {
+            let on = run(row, case, &corpus, eligible.then_some(early), 4, speech_ms).await;
+            assert_eq!(off.pieces, on.pieces, "play {play}");
+            assert_eq!(off.tools, on.tools);
+            assert_eq!(off.tts_requests, on.tts_requests);
+            println!(
+                "MATCHED {}",
+                serde_json::json!({
+                    "play":play, "eligible":eligible, "arrival_ms":early, "off_ms":off.packet_ms,
+                    "on_ms":on.packet_ms, "early_chats":on.early_chats,
+                    "chats_off":off.chats, "chats_on":on.chats, "speech_ms":speech_ms,
+                    "matches_judged_pieces":same_pieces, "both_judges_pass":same_pieces && both_pass
+                })
+            );
+        }
+    }
+}
