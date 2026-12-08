@@ -11189,17 +11189,37 @@ pub fn turn_hits_told(
     zone: Option<&LocalTime>,
 ) -> (Option<(String, HitsCount)>, Option<HitsCount>, ToldIds) {
     // #9774: a placed asker's ask about themself reads their own summary
-    // and profile lines, in place of the search, in one request.
+    // and profile lines, in place of the search, in one request. With
+    // `LAMP_MEMORY_ABOUT_ME_NARROW`, only an ask about them as a whole
+    // ([`asks_about_me_whole`]), and as well as the search, never instead.
     if let Some(person) = person.filter(|_| about_me_told_on()) {
         let name = DAYS
             .get()
             .and_then(Option::as_ref)
             .filter(|client| client.socket == socket)
             .and_then(|client| client.known_name_of(person));
-        if asks_about_me(heard, name.as_deref()) {
+        if about_me_narrow_on() {
+            if asks_about_me_whole(heard, name.as_deref()) {
+                let about = about_me_told(socket, person, now_unix_ms, zone);
+                let searched = turn_hits_searched(socket, Some(person), heard, now_unix_ms, zone);
+                return about_me_and_searched(about, searched);
+            }
+        } else if asks_about_me(heard, name.as_deref()) {
             return about_me_told(socket, person, now_unix_ms, zone);
         }
     }
+    turn_hits_searched(socket, person, heard, now_unix_ms, zone)
+}
+
+/// [`turn_hits_told`]'s search: the kept things, and with
+/// [`HITS_JOURNAL_ENVIRONMENT`] or [`HITS_TOLD_ENVIRONMENT`] the told lines.
+fn turn_hits_searched(
+    socket: &Path,
+    person: Option<&str>,
+    heard: &str,
+    now_unix_ms: u64,
+    zone: Option<&LocalTime>,
+) -> (Option<(String, HitsCount)>, Option<HitsCount>, ToldIds) {
     if !hits_journal_on() && !hits_told_on() {
         let Some((note, count, kept)) = hits_note_ids(socket, person, heard, now_unix_ms, zone)
         else {
@@ -11270,30 +11290,113 @@ pub(crate) fn set_about_me_told_for_test(on: bool) {
     ABOUT_ME_TOLD_FOR_TEST.with(|cell| cell.set(on));
 }
 
+/// Only the exact value `on` (BOUNDS-AUDIT 8 Dec, item 4), with
+/// [`ABOUT_ME_TOLD_ENVIRONMENT`]: the about-me note is told only for an ask
+/// about the asker as a whole ([`asks_about_me_whole`]: never a bare
+/// greeting, never a question with words of its own), and as well as the
+/// turn's search, before its note, never in place of it. Off,
+/// [`ABOUT_ME_TOLD_ENVIRONMENT`] as before, byte for byte. Read once.
+pub const ABOUT_ME_NARROW_ENVIRONMENT: &str = "LAMP_MEMORY_ABOUT_ME_NARROW";
+static ABOUT_ME_NARROW_SWITCH: OnceLock<bool> = OnceLock::new();
+#[cfg(test)]
+thread_local! {
+    /// [`ABOUT_ME_NARROW_ENVIRONMENT`] for one test's own thread.
+    static ABOUT_ME_NARROW_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether [`ABOUT_ME_NARROW_ENVIRONMENT`] is on in this process.
+pub fn about_me_narrow_on() -> bool {
+    #[cfg(test)]
+    if ABOUT_ME_NARROW_FOR_TEST.with(std::cell::Cell::get) {
+        return true;
+    }
+    *ABOUT_ME_NARROW_SWITCH
+        .get_or_init(|| std::env::var(ABOUT_ME_NARROW_ENVIRONMENT).ok().as_deref() == Some("on"))
+}
+
+/// [`about_me_narrow_on`] on or off for the calling test's thread alone.
+#[cfg(test)]
+pub(crate) fn set_about_me_narrow_for_test(on: bool) {
+    ABOUT_ME_NARROW_FOR_TEST.with(|cell| cell.set(on));
+}
+
+/// `text`'s words folded as [`search_text`] folds them, one space apart.
+fn about_me_words(text: &str) -> String {
+    search_text(text)
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// Whether `heard` asks about the one asking: one of [`ABOUT_ME_PHRASES`]
 /// as whole words, or words but no content word ([`hit_words`]) beyond the
 /// asker's own `name`. A line of no words at all is not.
 fn asks_about_me(heard: &str, name: Option<&str>) -> bool {
-    let words = |text: &str| {
-        search_text(text)
-            .split(|c: char| !c.is_alphanumeric())
-            .filter(|word| !word.is_empty())
-            .collect::<Vec<_>>()
-            .join(" ")
-    };
-    let said = words(heard);
+    let said = about_me_words(heard);
     if said.is_empty() {
         return false;
     }
     let padded = format!(" {said} ");
     if ABOUT_ME_PHRASES
         .iter()
-        .any(|phrase| padded.contains(&format!(" {} ", words(phrase))))
+        .any(|phrase| padded.contains(&format!(" {} ", about_me_words(phrase))))
     {
         return true;
     }
     let own = name.map(hit_words).unwrap_or_default();
     hit_words(heard).iter().all(|word| own.contains(word))
+}
+
+/// [`asks_about_me`] with [`ABOUT_ME_NARROW_ENVIRONMENT`]: the ask is about
+/// the asker as a whole. It names them (one of [`ABOUT_ME_PHRASES`] as whole
+/// words, "myself", or their own `name`) and has no content word
+/// ([`hit_words`]) beyond those. So a bare greeting, which names nobody
+/// ("Hey Lamp, are you there?"), is not one, nor is an ordinary question
+/// with words of its own ("who am I crewing for on Saturday?").
+fn asks_about_me_whole(heard: &str, name: Option<&str>) -> bool {
+    let said = format!(" {} ", about_me_words(heard));
+    let own = name.map(hit_words).unwrap_or_default();
+    let mut allowed = own.clone();
+    allowed.push("myself".to_owned());
+    let mut named = said.contains(" myself ");
+    for phrase in ABOUT_ME_PHRASES {
+        if said.contains(&format!(" {} ", about_me_words(phrase))) {
+            named = true;
+            allowed.extend(hit_words(phrase));
+        }
+    }
+    let words = hit_words(heard);
+    (named || words.iter().any(|word| own.contains(word)))
+        && words.iter().all(|word| allowed.contains(word))
+}
+
+/// [`ABOUT_ME_NARROW_ENVIRONMENT`]: the about-me note, then the search's,
+/// counted together; the kept ids both told, the journal's count and ids
+/// the search's.
+fn about_me_and_searched(
+    (about, _, about_ids): (Option<(String, HitsCount)>, Option<HitsCount>, ToldIds),
+    (searched, journal, mut ids): (Option<(String, HitsCount)>, Option<HitsCount>, ToldIds),
+) -> (Option<(String, HitsCount)>, Option<HitsCount>, ToldIds) {
+    let note = match (about, searched) {
+        (Some((about, a)), Some((searched, s))) => Some((
+            format!("{about}\n\n{searched}"),
+            HitsCount {
+                told: a.told + s.told,
+                bytes: a.bytes + s.bytes,
+                cut: a.cut + s.cut,
+            },
+        )),
+        (about, searched) => about.or(searched),
+    };
+    let mut kept = about_ids.kept;
+    for id in ids.kept {
+        if !kept.contains(&id) {
+            kept.push(id);
+        }
+    }
+    ids.kept = kept;
+    (note, journal, ids)
 }
 
 /// The about-me note ([`ABOUT_ME_TOLD_ENVIRONMENT`]): `person`'s own
@@ -32415,6 +32518,107 @@ mod tests {
         ] {
             assert!(!asks_about_me(heard, None), "{heard}");
         }
+    }
+
+    /// `LAMP_MEMORY_ABOUT_ME_NARROW` (BOUNDS-AUDIT 8 Dec, item 4): only an
+    /// ask about the asker as a whole, never a greeting or a question with
+    /// words of its own.
+    #[test]
+    fn a_whole_about_me_ask_is_one_that_names_the_asker_and_nothing_else() {
+        for heard in [
+            "What do you know about me?",
+            "Hey Lamp, what do you know about me?",
+            "Who am I?",
+            "Tell me about myself.",
+            "Sum me up, please.",
+            "Describe me",
+            "Bạn biết gì về tôi?",
+            "Tôi là người thế nào?",
+        ] {
+            assert!(asks_about_me_whole(heard, None), "{heard}");
+        }
+        assert!(asks_about_me_whole("Ambrose?", Some("Ambrose")));
+        for heard in [
+            "Hey Lamp, are you there?",
+            "Hey Lamp, are you there? Hello?",
+            "Who am I crewing for on Saturday?",
+            "Tell me about me and my week",
+            "Am I late?",
+            "Hi, it's me",
+            "Tell me",
+            "Ambrose?",
+            "Where is my umbrella?",
+            "",
+            "?!",
+        ] {
+            assert!(!asks_about_me_whole(heard, None), "{heard}");
+        }
+        // The old rule fires on the greeting and on the crewing question.
+        assert!(asks_about_me("Hey Lamp, are you there?", None));
+        assert!(asks_about_me("Who am I crewing for on Saturday?", None));
+    }
+
+    /// `LAMP_MEMORY_ABOUT_ME_NARROW` with `LAMP_MEMORY_ABOUT_ME_TOLD`: a
+    /// greeting asks no `about_me`; a question with words of its own is
+    /// searched as ever and asks no `about_me`; a whole about-me ask is told
+    /// the about-me note and the search's too, never one in place of the
+    /// other.
+    #[test]
+    fn a_narrow_about_me_ask_adds_to_the_search_and_never_fires_on_a_greeting() {
+        const NOW: u64 = 1_792_000_000_000;
+        let (socket, served) = memory("about-me-narrow", 4, |request| {
+            match request["op"].as_str() {
+                Some("about_me") => json!({"ok":true,
+                "summary":{"text":"Mai sails on weekends.","night":"2026-10-12","cites":[1]},
+                "entries":[{"id":9,"at_unix_ms":NOW,"text":"Likes short answers."}]}),
+                _ => json!({"ok":true,"entries":[
+                    {"id":1,"at_unix_ms":NOW,"text":"Crewing for Odile on Saturday, and describe the boat."}
+                ]}),
+            }
+        });
+        set_about_me_told_for_test(true);
+        set_about_me_narrow_for_test(true);
+        let hello = turn_hits_told(&socket, Some("p-1"), "Hey Lamp, are you there?", NOW, None);
+        let crewing = turn_hits_told(
+            &socket,
+            Some("p-1"),
+            "Who am I crewing for on Saturday?",
+            NOW,
+            None,
+        );
+        let whole = turn_hits_told(
+            &socket,
+            Some("p-1"),
+            "What do you know about me?",
+            NOW,
+            None,
+        );
+        let describe = turn_hits_told(&socket, Some("p-1"), "Describe me", NOW, None);
+        set_about_me_narrow_for_test(false);
+        set_about_me_told_for_test(false);
+        assert_eq!(hello, (None, None, ToldIds::default()));
+        let (note, _) = crewing.0.unwrap();
+        assert!(
+            note.contains("Odile") && !note.contains(ABOUT_ME_NOTE),
+            "{note}"
+        );
+        let (note, count) = whole.0.unwrap();
+        assert!(note.starts_with(ABOUT_ME_NOTE), "{note}");
+        assert_eq!(count.told, 2, "{note}");
+        // Both told, the about-me note first, the kept ids of each.
+        let (note, count) = describe.0.unwrap();
+        let about = note.find("Mai sails on weekends.").unwrap();
+        let searched = note.find("Odile").unwrap();
+        assert!(
+            note.starts_with(ABOUT_ME_NOTE) && about < searched,
+            "{note}"
+        );
+        assert_eq!(count.told, 3, "{note}");
+        assert_eq!(describe.2.kept, [9, 1]);
+        let asked = served.join().unwrap();
+        let ops: Vec<&str> = asked.iter().filter_map(|r| r["op"].as_str()).collect();
+        assert_eq!(ops, ["kept", "about_me", "about_me", "kept"], "{asked:?}");
+        let _ = std::fs::remove_file(&socket);
     }
 
     /// #9774 (`LAMP_MEMORY_ABOUT_ME_TOLD`): on, a placed asker's about-me
