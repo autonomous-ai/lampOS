@@ -38,6 +38,10 @@ use std::collections::VecDeque;
 /// The words rule's switch: this shadow runs with it and has none of its own.
 pub const ENVIRONMENT: &str = "LAMP_NAME_WORDS";
 
+/// The bright reader's name on the bus, which takes only `[a-z][a-z0-9_]{0,31}`
+/// (a hyphen kept the reader off on build 18572, #9697).
+const SUBSCRIBER: &str = "voice_name_bright";
+
 /// The quiet path's switch (`on` exactly; off unless set; only with
 /// [`ENVIRONMENT`] on): a hearing in no line the voice took is a call when
 /// it is sure, or at lamp-name's bar with a bright sound ([`quiet`]).
@@ -769,7 +773,7 @@ fn running() -> Option<&'static Running> {
             let steps = bus.as_ref().map_err(|why| why.to_string()).and_then(|bus| {
                 bus.subscribe_typed(
                     lamp_msgs::NameHeard::STEP_TOPIC,
-                    "voice-name-bright",
+                    SUBSCRIBER,
                     lamp_msgs::NameHeard::TYPE,
                 )
                 .map_err(|why| why.to_string())
@@ -1614,6 +1618,25 @@ mod tests {
 
     /// `LAMP_NAME_QUIET` is `on` exactly and does nothing without
     /// `LAMP_NAME_WORDS=on`.
+    /// The bus takes a subscriber's name only as `[a-z][a-z0-9_]{0,31}`; with
+    /// a hyphen (`voice-name-bright` on build 18572, #9697) the bright reader
+    /// was refused and a hearing of the name in no line went unmeasured.
+    #[test]
+    fn the_bright_reader_subscribes_under_a_name_the_bus_takes() {
+        // Short: a subscriber's socket path must fit a Unix socket address.
+        let root = std::path::PathBuf::from("/tmp").join(format!("lvb-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let taken = lamp_bus::Bus::new(&root).unwrap().subscribe_typed(
+            lamp_msgs::NameHeard::STEP_TOPIC,
+            SUBSCRIBER,
+            lamp_msgs::NameHeard::TYPE,
+        );
+        let taken = taken.map(|_| ()).map_err(|why| why.to_string());
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(taken, Ok(()), "the bus refuses {SUBSCRIBER:?}");
+    }
+
     #[test]
     fn the_quiet_paths_switch_needs_the_words_rules() {
         for consumer in [true, false] {
