@@ -90,6 +90,17 @@ pub const UNFINISHED_BELOW_SWITCH: &str = "LAMP_ENDPOINT_UNFINISHED_BELOW";
 /// (600 ms on lamp-4ace) as before. The same night A/B.
 pub const UNSURE_MS_SWITCH: &str = "LAMP_ENDPOINT_UNSURE_MS";
 
+/// Desk replay of a 350 ms complete-verdict floor in the shipped 600 ms window.
+const COMPLETE_350_SWITCH: &str = "LAMP_ENDPOINT_COMPLETE_350";
+
+fn complete_commit_override(
+    explicit: Option<u16>,
+    window_ms: u64,
+    trial: Option<&str>,
+) -> Option<u16> {
+    explicit.or((window_ms == 600 && trial == Some("on")).then_some(35))
+}
+
 /// A switch's value that asks for something: unset, empty and `off` are
 /// today's, with nothing said.
 fn asked_for(value: Option<&str>) -> Option<&str> {
@@ -267,9 +278,12 @@ impl EndpointRig {
         } else {
             ConfirmPolicy::responsive()
         };
-        // A longer commit keeps a person who pauses at a comma (#782); the
-        // record of the policy says which was in force.
-        if let Some(commit) = endpoint.commit_blocks {
+        // The policy event records the effective floor for this run.
+        if let Some(commit) = complete_commit_override(
+            endpoint.commit_blocks,
+            detector.endpoint_silence_ms(),
+            std::env::var(COMPLETE_350_SWITCH).ok().as_deref(),
+        ) {
             policy.commit_blocks = commit;
         }
         // A lower floor, the line's start counted toward it
@@ -689,6 +703,21 @@ mod tests {
         assert_eq!(quick.complete_probability, parity.complete_probability);
         // A window no longer than the quick commit leaves nothing to confirm.
         assert!(attached(TurnDetector::v1_baseline().with_end_silence(40).unwrap()).is_err());
+    }
+
+    #[test]
+    fn complete_350_is_opt_in_and_respects_the_configured_window_and_commit() {
+        for value in [None, Some("off"), Some(""), Some("ON")] {
+            assert_eq!(complete_commit_override(None, 600, value), None);
+        }
+        assert_eq!(complete_commit_override(None, 600, Some("on")), Some(35));
+        for window in [500, 1000, 1200] {
+            assert_eq!(complete_commit_override(None, window, Some("on")), None);
+        }
+        assert_eq!(
+            complete_commit_override(Some(55), 600, Some("on")),
+            Some(55)
+        );
     }
 
     #[test]

@@ -953,6 +953,8 @@ that in a busy room the second part has no name in it, so the busy-room rule
 holds it. That second loss is what `LAMP_CUT_KEEPS_NAME` mends
 ([attention.md](attention.md), "A cut keeps its name").
 
+**350 ms desk trial (#9658).** With the 600 ms window, `LAMP_ENDPOINT_COMPLETE_350=on` selects a 350 ms floor for a complete verdict on a line meeting the speech minimum. The model still receives the same 200 ms pause snapshot. A late result counts only when it arrives, and speech resuming before commit invalidates it. An explicit `--endpoint-commit-ms` wins. The trial defaults off. The `endpoint_policy` event reports 35 or 40 in `confirmation.commit_blocks`, in units of 10 ms.
+
 **The commit, as a switch.** `--endpoint-commit-ms MS` sets how long a pause
 must last before a confident verdict ends the turn (`ConfirmPolicy::commit_blocks`,
 a multiple of 10 ms). Without it the profile keeps its own: 400 ms under a

@@ -530,6 +530,61 @@ fn end_after(mut rig: Rig, blocks: usize) -> (&'static str, u64, Option<u64>) {
     (decision.basis, decision.silence_ms, decision.speech_ms)
 }
 
+/// Change only the floor of a usable complete verdict. Quiet time already
+/// spent awaiting a late verdict cannot be recovered by lowering that floor.
+#[test]
+fn complete_350_respects_arrival_short_speech_and_the_other_verdict_deadlines() {
+    let policy = ConfirmPolicy {
+        commit_blocks: 35,
+        short_verdict_blocks: 20,
+        ..ConfirmPolicy::responsive()
+            .with_floor_ms(500)
+            .with_dials(Some(0.5), Some(1200))
+    };
+    for (speech, quiet, probability, basis, silence) in [
+        (80, 20, 0.95, "model_complete", 350),
+        (80, 39, 0.95, "model_complete", 400),
+        (30, 20, 0.95, "model_complete", 600),
+        (80, 20, 0.75, "model_uncertain", 1200),
+        (80, 20, 0.10, "model_incomplete", 1500),
+    ] {
+        let mut rig = lamp(policy);
+        rig.speak(speech);
+        rig.quiet(quiet);
+        rig.script.reply(rig.script.submissions()[0], probability);
+        rig.quiet_until_end(200).expect("an End");
+        let decision = rig.decision();
+        assert_eq!((decision.basis, decision.silence_ms), (basis, silence));
+    }
+}
+
+/// A continuation during the 50 ms removed by the experiment is a real
+/// difference even when the confident model answer is identical.
+#[test]
+fn complete_350_exposes_a_split_only_after_its_floor_in_this_pause() {
+    for commit in [35, 40] {
+        for quiet_blocks in [34, 36] {
+            let mut rig = lamp(ConfirmPolicy {
+                commit_blocks: commit,
+                ..ConfirmPolicy::responsive().with_floor_ms(500)
+            });
+            rig.speak(80);
+            rig.quiet(20);
+            rig.script.reply(rig.script.submissions()[0], 0.99);
+            let end = rig.quiet_until_end(quiet_blocks - 20);
+            if commit == 35 && quiet_blocks == 36 {
+                assert_eq!(end, Some(15));
+            } else {
+                assert_eq!(end, None);
+                assert!(matches!(rig.push(SPEECH), Activity::Continue(_)));
+                // The next pause must acquire its own verdict.
+                rig.quiet(34);
+                assert_eq!(rig.script.submissions().len(), 2);
+            }
+        }
+    }
+}
+
 /// The first builder on #2602 (22 Oct 04:28): on lamp-4ace a third of whole
 /// played day lines ended as `silence_fallback: short`, never asked, at
 /// 600 ms. A 0.6 s line (six start blocks and 54) is one of them as the
