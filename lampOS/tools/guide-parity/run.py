@@ -152,6 +152,16 @@ def stand(address: str) -> str | None:
     return None
 
 
+def fill_room() -> str | None:
+    """A person in the virtual room, as there was by the recorded lamp: with nobody it folds 90 s after talk."""
+    try:
+        done = subprocess.run(["bash", str(HERE.parent / "virtual-lamp-docker.sh"), "sim", "people", "1"],
+                              capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return str(error)
+    return None if done.returncode == 0 else (done.stderr or done.stdout).strip()
+
+
 def put_back(address: str, before: dict[str, Any]) -> None:
     """The lamp's light as it was: its colour, then its level a step at a time, then off if it was off."""
     light(address, True, before.get("colour"))
@@ -245,6 +255,8 @@ def main() -> int:
                 (args.real / f"{program.id}.json").write_text(json.dumps(got, indent=1) + "\n")
                 rows.append(f"{program.id}: recorded, exit {got['exit']}, {len(got['actions'])} actions")
                 continue
+            if args.virtual and (empty := fill_room()):
+                print(f"{program.id}: the virtual room was left empty: {empty}", file=sys.stderr)
             with (nullcontext(args.virtual) if args.virtual else Simulated()) as address:
                 got = record(program, address)
             if args.out:
