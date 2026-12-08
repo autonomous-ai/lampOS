@@ -4689,6 +4689,16 @@ pub fn caller_is_lamp_skills(caller: Option<&lamp_ipc::caller::Caller>) -> bool 
     caller_may(caller, rustix::process::geteuid().as_raw())
 }
 
+/// `same-user`: the virtual lamp's container has no systemd to name
+/// [`CALLER_UNIT`], so any caller run as lamp-tasks' own user is taken. No
+/// product unit sets it.
+pub const SKILL_CALLER: &str = "LAMP_TASKS_SKILL_CALLER";
+
+/// [`SKILL_CALLER`]'s check: lamp-tasks' own uid, whatever unit.
+pub fn caller_is_same_user(caller: Option<&lamp_ipc::caller::Caller>) -> bool {
+    caller.is_some_and(|caller| caller.uid == rustix::process::geteuid().as_raw())
+}
+
 /// lamp-skills' hand-overs served: one line a connection, answered with
 /// [`answer`], at most one run at a time (a second is refused `busy`).
 pub struct HandOvers {
@@ -4783,7 +4793,11 @@ impl HandOvers {
             // The lamp's Hermes work folder, where an agent skill's run gets
             // its fresh folder.
             work: Some(HermesRunner::lamp(home).folder),
-            caller: caller_is_lamp_skills,
+            caller: if std::env::var(SKILL_CALLER).as_deref() == Ok("same-user") {
+                caller_is_same_user
+            } else {
+                caller_is_lamp_skills
+            },
             net: net.then(|| {
                 std::sync::Arc::new(crate::skill_make::NetRunner {
                     make: crate::skill_make::net_runner(home),
@@ -4802,6 +4816,15 @@ impl HandOvers {
             // (LAMP_TASK_NET on).
             direct: Some(std::sync::Arc::new(crate::skill_run::DirectRunner {
                 egress: net.then(crate::egress::Grant::lamp),
+                unfenced: crate::skill_run::Unfenced::from_env().inspect(|unfenced| {
+                    eprintln!(
+                        "[lamp-tasks] skill run: run steps run with NO fence ({}=off, the virtual lamp): {}",
+                        crate::skill_run::FENCE_SWITCH,
+                        unfenced
+                            .refused(std::env::vars_os().map(|(name, _)| name))
+                            .unwrap_or("this lamp holds no relay key")
+                    )
+                }),
                 ..crate::skill_run::DirectRunner::lamp()
             })),
         }

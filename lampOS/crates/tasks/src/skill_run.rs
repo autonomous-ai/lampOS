@@ -21,6 +21,9 @@
 //!   environment of `PATH`, `HOME` (its run's folder), the socket, the SDK
 //!   and its one-run token only, read from a pipe. Never as lamp-skills,
 //!   never with any of its rights.
+//! - **No fence** ([`Unfenced`]): in the virtual lamp's container alone,
+//!   where Docker refuses the fence's `unshare`, and only while that lamp
+//!   holds no relay key.
 //! - **`net`**: the way out a net task gets today, with the same check
 //!   (`crate::skill_task::Tokens::net_agreed`, [`NET_SWITCH`] on):
 //!   lamp-control agrees for the owner's kept yes naming it, or, with
@@ -223,6 +226,92 @@ pub fn fence_args(grant: &crate::skill_start::Grant, hidden: &[&Path]) -> Vec<st
 /// `unshare` is exec'd with the rest of its arguments.
 pub const PLACE_FDS: &str = "exec 3<&0 4>&1 0</dev/null 1>&2; exec \"$0\" \"$@\"";
 
+/// `off`: a run step's script runs with no fence ([`Unfenced`]).
+pub const FENCE_SWITCH: &str = "LAMP_TASKS_RUN_FENCE";
+/// Beside [`FENCE_SWITCH`]: the virtual lamp's voice keys file.
+pub const KEY_FILE_ENV: &str = "LAMP_TASKS_RUN_KEY_FILE";
+/// `1` in the virtual lamp's image, never set on a lamp.
+pub const CONTAINER_ENV: &str = "LAMPOS_CONTAINER";
+/// Why a run step with no fence is refused on a lamp holding a relay key.
+pub const KEY_HELD: &str = "this virtual lamp holds a relay key, and a skill's script without its fence could read it, so its run steps are off";
+/// Why it is refused when [`KEY_FILE_ENV`] names no file to look at.
+pub const KEY_NOT_NAMED: &str =
+    "LAMP_TASKS_RUN_KEY_FILE names no keys file, so no run step runs without its fence";
+/// What a variable that carries a relay key is named: the voice's
+/// (`lamp-sim`'s) and the forwarder's.
+const KEY_VARIABLES: [&str; 2] = ["LAMPOS_VOICE_", "LAMP_RELAY_KEY"];
+
+/// A run step with no namespace fence, for the virtual lamp in a container
+/// alone (docs/tasks.md): Docker's default rules refuse the fence's
+/// `unshare`, and the container is then the boundary. Its script runs as
+/// lamp-tasks' own user and reaches whatever that user does in the
+/// container, the network included; it keeps its one-run token, its clean
+/// environment, its memory, CPU time and niceness caps, its 30 s and its
+/// output cap. No process cap (`RLIMIT_NPROC` would count the whole
+/// container) and no PID namespace (a child that leaves its process group
+/// outlives the run).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unfenced {
+    pub key_file: Option<PathBuf>,
+}
+
+/// What a run step with no fence is started with after [`PLACE_FDS`]: the
+/// caps of [`CAPS_EDIT`] but the process cap, then the fence's own last
+/// line: a clean environment, the token read from fd 3, `started` said on
+/// fd 4. Its arguments: the run's folder, the socket, the SDK, the
+/// interpreter and the script.
+pub const UNFENCED_TEXT: &str = concat!(
+    "ulimit -c 0 && ulimit -v 786432 && ulimit -t 30 || { echo \"the script's caps were not set\" >&2; exit 1; }\n",
+    "cd \"$1\" || exit 1\n",
+    "exec nice -n 10 env -i PATH=\"$SCRIPT_PATH\" HOME=\"$1\" LAMP_CONTROL_SOCKET=\"$2\" PYTHONPATH=\"$3\" ",
+    "/bin/sh -c 'IFS= read -r t <&3 || exit 1; exec 3<&-; export LAMP_CONTROL_TOKEN=\"$t\"; ",
+    "printf \"started\\n\" >&4 || exit 1; exec 4>&-; exec \"$@\"' run \"$4\" \"$5\"\n",
+);
+
+impl Unfenced {
+    /// Asked for with [`FENCE_SWITCH`] exactly `off` in a container
+    /// ([`CONTAINER_ENV`] `1`); anything else keeps the fence.
+    pub fn asked(
+        switch: Option<&str>,
+        container: Option<&str>,
+        key_file: Option<std::ffi::OsString>,
+    ) -> Option<Self> {
+        (switch == Some("off") && container == Some("1")).then(|| Self {
+            key_file: key_file.filter(|file| !file.is_empty()).map(PathBuf::from),
+        })
+    }
+
+    /// [`Unfenced::asked`] of this process's environment.
+    pub fn from_env() -> Option<Self> {
+        Self::asked(
+            std::env::var(FENCE_SWITCH).ok().as_deref(),
+            std::env::var(CONTAINER_ENV).ok().as_deref(),
+            std::env::var_os(KEY_FILE_ENV),
+        )
+    }
+
+    /// Why no script runs now, looked at before each run: a variable of
+    /// `names` that carries a key, or the keys file there with anything in
+    /// it (or not to be looked at).
+    pub fn refused(
+        &self,
+        mut names: impl Iterator<Item = std::ffi::OsString>,
+    ) -> Option<&'static str> {
+        let Some(file) = &self.key_file else {
+            return Some(KEY_NOT_NAMED);
+        };
+        let carried = names.any(|name| {
+            let name = name.to_string_lossy();
+            KEY_VARIABLES.iter().any(|key| name.starts_with(key))
+        });
+        let kept = match std::fs::metadata(file) {
+            Ok(meta) => !meta.is_file() || meta.len() > 0,
+            Err(error) => error.kind() != std::io::ErrorKind::NotFound,
+        };
+        (carried || kept).then_some(KEY_HELD)
+    }
+}
+
 /// Runs a run step's script itself, in its own fence: see the module.
 #[derive(Clone)]
 pub struct DirectRunner {
@@ -244,6 +333,8 @@ pub struct DirectRunner {
     /// Where each run's own cgroup is made (#8180,
     /// [`crate::run_cgroup`]): its real memory, CPU and process total.
     pub cgroups: crate::run_cgroup::RunCgroups,
+    /// None, as on a lamp: every script runs in its fence.
+    pub unfenced: Option<Unfenced>,
 }
 
 impl std::fmt::Debug for DirectRunner {
@@ -268,6 +359,7 @@ impl DirectRunner {
             most_output: MOST_OUTPUT,
             egress: None,
             cgroups: crate::run_cgroup::RunCgroups::Lamp,
+            unfenced: None,
         }
     }
 
@@ -300,6 +392,30 @@ impl DirectRunner {
         };
         let hidden: Vec<&Path> = self.hidden.iter().map(PathBuf::as_path).collect();
         fence_args(&grant, &hidden)
+    }
+
+    /// [`UNFENCED_TEXT`]'s `sh` arguments for `run` in `folder`. Never the
+    /// token.
+    pub fn unfenced_args(&self, run: &SkillRun, folder: &Path) -> Vec<std::ffi::OsString> {
+        let env_of = |name: &str| {
+            run.env
+                .iter()
+                .find(|(key, _)| *key == name)
+                .map(|(_, value)| value.clone())
+                .unwrap_or_default()
+        };
+        vec![
+            "-c".into(),
+            UNFENCED_TEXT
+                .replace("\"$SCRIPT_PATH\"", crate::gateway::SCRIPT_PATH)
+                .into(),
+            "run".into(),
+            folder.into(),
+            env_of(SOCKET_ENV).into(),
+            env_of(PYTHONPATH_ENV).into(),
+            self.interpreter.clone().into(),
+            run.script.clone().into(),
+        ]
     }
 
     /// A run granted `net`'s way out (see the module): its own egress
@@ -388,6 +504,14 @@ impl Runner for DirectRunner {
         use std::os::unix::fs::DirBuilderExt;
         use std::os::unix::process::CommandExt;
         use std::process::{Command, Stdio};
+        // With no fence, only while the lamp holds no key it could read.
+        if let Some(why) = self
+            .unfenced
+            .as_ref()
+            .and_then(|unfenced| unfenced.refused(std::env::vars_os().map(|(name, _)| name)))
+        {
+            return Err(why.to_owned());
+        }
         let began = Instant::now();
         std::fs::DirBuilder::new()
             .recursive(true)
@@ -415,16 +539,23 @@ impl Runner for DirectRunner {
             .find(|(name, _)| *name == crate::skill_task::TOKEN_ENV)
             .map(|(_, token)| token.clone())
             .unwrap_or_default();
+        let (program, args) = match &self.unfenced {
+            Some(_) => (PathBuf::from("/bin/sh"), self.unfenced_args(run, &folder)),
+            None => (
+                self.unshare.clone(),
+                self.args(
+                    run,
+                    &folder,
+                    way_out.as_ref().map(|(served, _)| served.path()),
+                ),
+            ),
+        };
         let mut command = Command::new("/bin/sh");
         command
             .arg("-c")
             .arg(PLACE_FDS)
-            .arg(&self.unshare)
-            .args(self.args(
-                run,
-                &folder,
-                way_out.as_ref().map(|(served, _)| served.path()),
-            ))
+            .arg(program)
+            .args(args)
             .env_clear()
             .env("PATH", crate::gateway::SCRIPT_PATH)
             .current_dir("/")
@@ -548,9 +679,12 @@ impl Runner for DirectRunner {
                     .chars()
                     .filter(|c| !c.is_control())
                     .collect::<String>();
-                Err(format!(
-                    "its fence was not made, so its script didn't run: {said}"
-                ))
+                let what = if self.unfenced.is_some() {
+                    "its start failed"
+                } else {
+                    "its fence was not made"
+                };
+                Err(format!("{what}, so its script didn't run: {said}"))
             }
             Some(Some(code)) => Err(format!("its script ended with status {code}")),
             Some(None) => Err("its script was ended by a signal".into()),

@@ -4521,12 +4521,27 @@ runs its script itself: no agent, no Harness, no prompt
   (`[lamp-tasks] each run gets its own cgroup under …` or
   `[lamp-tasks] runs have no own cgroup: …`). Off Linux (a developer's Mac,
   its tests) a run goes on with the per-process caps alone, and so on Linux
-  with `LAMP_TASKS_RUN_CGROUP=off` exactly, meant for the virtual lamp's
-  container (its `/sys/fs/cgroup` is read-only, so it cannot make one; nothing
-  sets it yet, and the fence's `unshare` is still refused there):
+  with `LAMP_TASKS_RUN_CGROUP=off` exactly, set by the virtual lamp's
+  container (its `/sys/fs/cgroup` is read-only, so it cannot make one):
   the fence's caps, its time limit and its output cap hold and there is no
   total, said at start (`[lamp-tasks] runs have no own cgroup:
   LAMP_TASKS_RUN_CGROUP=off …`); the product never sets it.
+- **No fence in the virtual lamp**: Docker's default rules refuse the
+  fence's `unshare` (and an Ubuntu 24.04 host's AppArmor refuses it with
+  those rules off), so the virtual lamp's container starts lamp-tasks with
+  `LAMP_TASKS_RUN_FENCE=off` (`skill_run::Unfenced`, honoured only with
+  `LAMPOS_CONTAINER=1`) and lamp-skills beside it, and the container is the
+  boundary. **Only on a virtual lamp with no relay key**: with one, the
+  entrypoint starts neither and says why, and lamp-tasks refuses each run
+  (`skill_run::KEY_HELD`) if a key is added while it runs (the keys file
+  `LAMP_TASKS_RUN_KEY_FILE` not empty, or a `LAMPOS_VOICE_*` or
+  `LAMP_RELAY_KEY` variable). The script runs as the container's one user and
+  reaches what that user does there: the lamp's folder and its sockets, a
+  mounted memory folder, the network. It keeps its token, clean environment,
+  memory, CPU time and niceness caps, 30 s and output cap; there is no
+  process cap and no PID namespace, so a child that leaves its process group
+  outlives the run. Agent tasks (`do.task`) and a make's tried run are not
+  part of this. Check: `tools/virtual-lamp/run-step-check.sh IMAGE`.
 - **Its answer**: when the script ends, the token is ended with an admin
   `end`, whose answer now carries `said` ([control.md](control.md), "The run
   socket"): how many of the run's `say`s the voice said whole
