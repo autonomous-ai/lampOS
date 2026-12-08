@@ -107,3 +107,16 @@ chiếc đèn của người xây đầu tiên (#9697); sau đó được bật 
 thường: một pull request trên một chuyến tàu, cổng kiểm tra, rồi promote.
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [second-voice.md](../second-voice.md).
+
+## Hỏi về chính mình (#9774, `LAMP_MEMORY_ABOUT_ME_TOLD`)
+
+Tắt trừ khi đặt đúng `on`; không có trong unit nào; điều phối chỉ chuyển nó
+cho worker của tuyến thứ hai. Khi bật (cùng `LAMP_SECOND_MEMORY_HITS`), một
+lượt nói của người đã được nhận ra mà hỏi về chính họ ("about me", "who am
+I", "sum me up", "what do you know about me", "describe me", "bạn biết gì về
+tôi", "tôi là người thế nào", hoặc không còn từ nội dung nào ngoài tên của
+họ) được kể, thay cho lần tìm, bản tóm tắt hằng đêm hiện tại của chính họ và
+tối đa 6 điều họ đã giữ, sở thích và dòng hồ sơ, mới nhất trước, trong 4.096
+byte, từ một yêu cầu bộ nhớ (`about_me`). Không bao giờ của căn phòng hay của
+người khác; lượt không ai được nhận ra thì như trước. Tắt thì như trước, từng
+byte. Chờ First đồng ý và một lần chạy corpus.
