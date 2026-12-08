@@ -217,7 +217,12 @@ Measured in the container (2 Dec, image `lampos-virtual:try` at d1abb79a30, the 
 App push (`lamp app push` / `lamp app list`) is on in the product (`LAMP_STORE_APPS=on`, `lamp-control --apps-manage-socket`), but in the container
 it answers `app push is not on this lamp`, on purpose. Root's apps helper (`lamp-apps-manage`, socket-activated) installs each app as a `lamp-app@` systemd
 unit under its own user, and the container has no systemd and runs as one user, so lamp-control is started without the helper's socket.
-Skills push and run as on a lamp (`lamp skill push`, `lamp skill list`); an app is tried on a lamp.
+Skills push as on a lamp (`lamp skill push`, `lamp skill list`); an app is tried on a lamp.
+
+A pushed skill runs in the container only on a lamp with NO relay key: the entrypoint then starts `lamp-skills` and `lamp-tasks`, and a
+`run` step's script runs with no fence (Docker refuses the namespace fence a lamp gives it; the container is the boundary, so push only
+code you would run in it). With a key the start says run steps are off and why. Its line is said by the stand-in voice; agent tasks
+(`do.task`) from a skill don't run here ([tasks.md](tasks.md), "No fence in the virtual lamp").
 
 ### A MuJoCo body (`--body mujoco`, 1 Dec)
 `tools/virtual-lamp.sh --body mujoco` (Linux; the container later) replaces lamp-sim's own body model with MuJoCo (`tools/mujoco`): the lamp's

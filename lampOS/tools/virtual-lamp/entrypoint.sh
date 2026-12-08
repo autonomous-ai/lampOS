@@ -13,6 +13,10 @@ base=/lamp; [ -d "$base" ] && [ -w "$base" ] || { base=/home/lamp/run; mkdir -p 
 PRIV="$(mktemp -d "$base/h.XXXXXX")"; chmod 700 "$PRIV"
 ln -s "$KEYS_HOME/.config" "$PRIV/.config"
 export HOME="$PRIV"
+# The zone the launcher gave (-e TZ), where the lamp's parts read it; none or an odd name: UTC.
+zone=/usr/share/zoneinfo/Etc/UTC
+[[ "${TZ:-}" =~ ^[A-Za-z0-9_+/-]+$ ]] && [ -f "/usr/share/zoneinfo/$TZ" ] && zone="/usr/share/zoneinfo/$TZ"
+ln -sfn "$zone" /tmp/lampos-localtime
 if [ "${1:-}" = keys ]; then exec /usr/local/bin/lamp-sim "$@"; fi
 DOOR="${LAMP_DOOR_PORT:-7731}"
 PAGE="${LAMP_PAGE_PORT:-8737}"
@@ -62,6 +66,17 @@ agent=()
 OC=/var/lib/lampos-openclaw
 RELAY_FILE="$KEYS_HOME/.config/lampos/voice-keys.toml"
 if [ "${LAMP_AGENT:-on}" = on ] && [ -x "$OC/npm/node_modules/.bin/openclaw" ] && [ -r "$RELAY_FILE" ]; then agent=(--tasks-outside); fi
+# A skill's `run` step, on a lamp with NO relay key: Docker refuses the step's namespace fence, so it runs with none (the container is the
+# boundary) and its script could read whatever this user can: off while a key is here. lamp-tasks checks again before each run.
+runsteps=no
+if [ -s "$RELAY_FILE" ] || [ -n "$(env | grep -m1 '^LAMPOS_VOICE_')" ]; then
+  echo "lamp-container: a skill's run steps are off here (this lamp holds a relay key, and a skill's script could read it)" >&2
+elif [ -w /run/lampos-tasks ]; then
+  runsteps=yes
+  mkdir -p -m 700 "$PRIV/run-control"; ln -sfn "$PRIV/run-control" /tmp/lampos-run-control
+  # lamp-control (started by lamp-sim below) mints a run's token on the product's switches.
+  export LAMP_SKILL_TASKS=on LAMP_TASK_NO_YES=on LAMP_CONTROL_RUN_SOCKET_USER=same-user
+fi
 # The door listens on this container's loopback; the relay takes what Docker publishes on $IP:$DOOR (from the gateway only) to it, so lamp-control sees
 # loopback for a program on the host, and the camera, microphone and speaker are not refused as "beyond the lamp's own network" (tools/virtual-lamp/door-relay.mjs).
 node /opt/lampos/lampOS/tools/virtual-lamp/door-relay.mjs "$IP" "$DOOR" &
@@ -170,6 +185,25 @@ EOF
       --voice-socket "$dir/tasks/voice.sock" --dir /var/lib/lampos-tasks/store --targets /var/lib/lampos-tasks/targets.json --harness /usr/local/bin/harness >> "$PRIV/tasks.log" 2>&1 &
     AGENTPIDS+=($!)
   fi
+fi
+if [ "$runsteps" = yes ]; then
+  for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done
+  # The skills folders and lamp-control's admin socket under the lamp's own paths (lamp-tasks and lamp-control name them).
+  mkdir -p -m 700 "$dir/skills" "$dir/skills-dev" "$dir/skills-state" "$dir/tasks" /var/lib/lampos-tasks/store; chmod 700 /var/lib/lampos-tasks/store
+  rmdir /var/lib/lampOS/skills /var/lib/lampOS/skills-dev 2>/dev/null || true
+  ln -sfn "$dir/skills" /var/lib/lampOS/skills; ln -sfn "$dir/skills-dev" /var/lib/lampOS/skills-dev
+  ln -sfn "$dir/a.sock" "$PRIV/run-control/admin.sock"
+  ( umask 077; printf '%s\n' '{"version":1,"targets":{"lamp":{"machine_id":"0123456789abcdef0123456789abcdef","project":"~/harnesses/lamp-tasks/lamp","engine":"openclaw"}}}' > /var/lib/lampos-tasks/targets.json )
+  # Test environment of the virtual lamp only, never in a product unit: no fence, no own cgroup, lamp-skills is no systemd unit here.
+  LAMP_TASKS_RUN_FENCE=off LAMP_TASKS_RUN_KEY_FILE="$RELAY_FILE" LAMP_TASKS_RUN_CGROUP=off LAMP_TASKS_SKILL_CALLER=same-user HOME=/var/lib/lampos-tasks \
+    /usr/local/bin/lamp-tasks serve --enable --bus-root "$dir/bus" --socket "$dir/tasks/request.sock" \
+    --voice-socket "$dir/tasks/voice.sock" --dir /var/lib/lampos-tasks/store --targets /var/lib/lampos-tasks/targets.json --harness /usr/local/bin/harness >> "$PRIV/tasks.log" 2>&1 &
+  AGENTPIDS+=($!)
+  LAMP_SKILLS_TASKS_SOCKET=/run/lampos-tasks/skill-task.sock LAMP_SKILLS_ASK=skip LAMP_SKILLS_DEV_DIR=/var/lib/lampOS/skills-dev \
+    /usr/local/bin/lamp-skills --dir /var/lib/lampOS/skills --bus-root "$dir/bus" --gaze-socket "$dir/gaze.sock" --mood-socket "$dir/mood.sock" \
+    --actions-socket "$dir/actions/call.sock" --say-socket "$dir/say.sock" --tools-dir "$dir/skills-tools" --state-dir "$dir/skills-state" >> "$PRIV/lamp-skills.log" 2>&1 &
+  AGENTPIDS+=($!)
+  echo "lamp-container: a skill's run steps run here with no fence (this lamp holds no relay key; the container is the boundary)" >&2
 fi
 # lamp-memory as the product unit starts it, once the lamp's bus folder exists (the voice asks its socket per call): --dir the mounted folder, the tiered store
 # in `shadow` as the unit has it. Not given here: --forget-socket/--forget-group lampos (the app's narrow forget socket, a group this container has not).

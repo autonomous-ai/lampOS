@@ -821,8 +821,15 @@ fn start_run_socket(
     if !agent::user_name_ok(user) {
         return Err("not a user name".to_owned());
     }
-    let passwd = std::fs::read_to_string("/etc/passwd").map_err(|e| format!("/etc/passwd: {e}"))?;
-    let uid = agent::uid_of(user, &passwd).ok_or_else(|| "no such user".to_owned())?;
+    // The virtual lamp's container runs as whatever uid its launcher gave
+    // it, often in no `/etc/passwd`: `same-user` there is lamp-control's own.
+    let uid = if user == "same-user" && std::env::var("LAMPOS_CONTAINER").as_deref() == Ok("1") {
+        rustix::process::geteuid().as_raw()
+    } else {
+        let passwd =
+            std::fs::read_to_string("/etc/passwd").map_err(|e| format!("/etc/passwd: {e}"))?;
+        agent::uid_of(user, &passwd).ok_or_else(|| "no such user".to_owned())?
+    };
     let listener =
         lamp_control::runs::bind(path).map_err(|e| format!("{}: {e}", path.display()))?;
     Ok((listener, uid))

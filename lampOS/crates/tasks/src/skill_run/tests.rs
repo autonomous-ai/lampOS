@@ -54,6 +54,7 @@ impl Place {
             most_output: MOST_OUTPUT,
             egress: None,
             cgroups: crate::run_cgroup::RunCgroups::Fake(self.dir.path().join("cgroup")),
+            unfenced: None,
         }
     }
 
@@ -924,4 +925,114 @@ fn a_cancel_ends_the_runs_token_before_its_script_is_reaped() {
     );
     stop.store(true, Ordering::Release);
     handle.join().unwrap();
+}
+
+/// The switch is `off` exactly, in a container exactly; a lamp has neither.
+#[test]
+fn no_fence_is_asked_for_only_with_off_in_a_container() {
+    let file = || Some(std::ffi::OsString::from("/keys.toml"));
+    assert_eq!(
+        Unfenced::asked(Some("off"), Some("1"), file()),
+        Some(Unfenced {
+            key_file: Some("/keys.toml".into())
+        })
+    );
+    for (switch, container) in [
+        (None, Some("1")),
+        (Some("on"), Some("1")),
+        (Some("OFF"), Some("1")),
+        (Some("off "), Some("1")),
+        (Some("off"), None),
+        (Some("off"), Some("0")),
+    ] {
+        assert_eq!(Unfenced::asked(switch, container, file()), None);
+    }
+    assert_eq!(DirectRunner::lamp().unfenced, None);
+}
+
+/// A relay key anywhere it would be, or no file named, refuses.
+#[test]
+fn a_run_with_no_fence_is_refused_while_the_lamp_holds_a_key() {
+    let place = Place::new();
+    let names = |names: &[&str]| {
+        names
+            .iter()
+            .map(std::ffi::OsString::from)
+            .collect::<Vec<_>>()
+            .into_iter()
+    };
+    let at = |key_file: Option<PathBuf>| Unfenced { key_file };
+    assert_eq!(at(None).refused(names(&[])), Some(KEY_NOT_NAMED));
+    let absent = at(Some(place.dir.path().join("none.toml")));
+    assert_eq!(absent.refused(names(&["PATH", "LAMP_SKILL_TASKS"])), None);
+    for name in ["LAMPOS_VOICE_RELAY_KEY", "LAMP_RELAY_KEY"] {
+        assert_eq!(absent.refused(names(&["PATH", name])), Some(KEY_HELD));
+    }
+    let empty = place.file("empty.toml", "", 0o600);
+    assert_eq!(at(Some(empty)).refused(names(&[])), None);
+    let kept = place.file("keys.toml", "[relay]\nkey = \"k\"\n", 0o600);
+    assert_eq!(at(Some(kept)).refused(names(&[])), Some(KEY_HELD));
+    assert_eq!(
+        at(Some(place.dir.path().to_owned())).refused(names(&[])),
+        Some(KEY_HELD)
+    );
+}
+
+/// With no fence the script runs with the fence's clean environment and its
+/// token, in its run's folder, and `unshare` is never started; with a key
+/// nothing starts at all.
+#[test]
+fn a_run_step_with_no_fence_runs_its_script_unless_a_key_is_there() {
+    let place = Place::new();
+    let out = place.dir.path().join("out");
+    let hand = place.hand(&format!(
+        "printf '%s\\n' \"$LAMP_CONTROL_TOKEN\" \"$HOME\" \"$(pwd)\" \"${{CARGO_MANIFEST_DIR:-clean}}\" \"$(nice)\" > {}\n",
+        out.display()
+    ));
+    let mut runner = place.runner(FAILING_UNSHARE);
+    runner.unfenced = Some(Unfenced {
+        key_file: Some(place.dir.path().join("none.toml")),
+    });
+    runner.run(&run_of(&hand, "task-1-2-7"), &|| {}).unwrap();
+    let said = std::fs::read_to_string(&out).unwrap();
+    let folder = runner.project.join("run-task-1-2-7");
+    let lines: Vec<&str> = said.lines().collect();
+    assert_eq!(lines[0], "tok-1");
+    assert_eq!(Path::new(lines[1]), folder);
+    assert_eq!(lines[3], "clean");
+    assert!(lines[4].parse::<i32>().unwrap() >= 10, "{said}");
+    assert!(!folder.exists());
+    std::fs::remove_file(&out).unwrap();
+    runner.unfenced = Some(Unfenced {
+        key_file: Some(place.file("keys.toml", "key", 0o600)),
+    });
+    assert_eq!(
+        runner.run(&run_of(&hand, "task-1-2-8"), &|| {}),
+        Err(KEY_HELD.to_owned())
+    );
+    assert!(!out.exists());
+}
+
+/// Nothing the product ships sets the virtual lamp's two switches.
+#[test]
+fn no_product_file_takes_a_run_steps_fence_off() {
+    fn walk(dir: &Path, seen: &mut usize) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                walk(&path, seen);
+            } else if let Ok(text) = std::fs::read_to_string(&path) {
+                *seen += 1;
+                for name in [FENCE_SWITCH, crate::skill_task::SKILL_CALLER] {
+                    assert!(!text.contains(name), "{} names {name}", path.display());
+                }
+            }
+        }
+    }
+    let mut seen = 0;
+    walk(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy"),
+        &mut seen,
+    );
+    assert!(seen > 10);
 }
