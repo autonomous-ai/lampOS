@@ -7930,6 +7930,13 @@ fn conversation_with_gate_inner(
     // A look parked by a newer line that began before it went
     // (`LAMP_LOOK_OUTLASTS_WORDLESS`, [`ParkedLook`]).
     let mut look_parked: Option<ParkedLook> = None;
+    // The look last parked and when it was first parked: one parked again
+    // after it went on keeps that time ([`park_look`]).
+    let mut look_first_parked: Option<(u64, u64)> = None;
+    // The turn whose held look is a skill's search: never parked, since the
+    // route keeps no ask for it and lets its note go as a line begins (the
+    // Reviewer-lead's P2 on #9684).
+    let mut look_search: Option<u64> = None;
     // The last turn whose model called a linked service (the second route's
     // `ServiceCalled`; lamp-9adf, 4 Nov 21:45): its "Let me look." was a
     // look-up, so its words ask the eyes for nothing.
@@ -9208,11 +9215,19 @@ fn conversation_with_gate_inner(
             && let Some((held, its_turn)) =
                 look_note.pushed(reply.as_ref().map(|current| current.owner.turn()))
         {
-            let dropped = look_wanted
-                .map(|(turn, _)| turn)
-                .filter(|turn| held == Some(*turn));
-            if let Some(turn) = dropped {
+            // The held look, wanted or parked by a newer line
+            // (`LAMP_LOOK_OUTLASTS_WORDLESS`): a parked one would be wanted
+            // again once that line ends, so it goes too (the Reviewer-lead's
+            // P2 on #9684).
+            let (wanted, parked) = pushed_looks(held, look_wanted, look_parked);
+            if wanted {
                 look_wanted = None;
+            }
+            if parked {
+                look_parked = None;
+            }
+            let dropped = held.filter(|_| wanted || parked);
+            if let Some(turn) = dropped {
                 look_held = None;
                 record(
                     trace,
@@ -10202,6 +10217,7 @@ fn conversation_with_gate_inner(
                                 .as_ref()
                                 .is_some_and(second::Route::second_active);
                             look_held = Some((request, session, by_second));
+                            look_search = search.then_some(request);
                             // A skill's look on the second route is a
                             // search's: a new one if the person asked it,
                             // or one going on in its own written turn.
@@ -13954,6 +13970,15 @@ fn conversation_with_gate_inner(
                             trace,
                             json!({"kind":"look_resumed","turn":turn,"at_us":clock}),
                         )?;
+                    } else {
+                        // A newer look was asked while it was parked (a
+                        // skill's walk step): that one goes, and this one
+                        // is dropped, said as any dropped look is (the
+                        // Reviewer-lead's P3 on #9684).
+                        record(
+                            trace,
+                            json!({"kind":"look_dropped","turn":turn,"by":"parked","why":PARKED_LOOK_OVERTAKEN,"at_us":clock}),
+                        )?;
                     }
                 }
                 Parked::Dropped(why) => {
@@ -14017,9 +14042,10 @@ fn conversation_with_gate_inner(
                 Some(current) if current == turn => {}
                 // With LAMP_LOOK_OUTLASTS_WORDLESS, parked until that
                 // line's turn shows whether anyone spoke ([`ParkedLook`]).
-                Some(other) if look_outlasts => {
+                // Not a skill's search: it is dropped, as before.
+                Some(other) if look_outlasts && look_search != Some(turn) => {
                     look_wanted = None;
-                    look_parked = Some(ParkedLook::new(turn, other, clock));
+                    look_parked = Some(park_look(&mut look_first_parked, turn, other, clock));
                     record(
                         trace,
                         json!({"kind":"look_parked","turn":turn,"by_turn":other,"by":if by_tool.is_some() {"tool"} else {"words"},"at_us":clock}),
@@ -14432,6 +14458,7 @@ fn conversation_with_gate_inner(
                         .as_ref()
                         .is_some_and(second::Route::second_active);
                     look_held = Some((turn, session, by_second));
+                    look_search = Some(turn);
                     look_note.asked(turn, false, None);
                     record(
                         trace,
@@ -18101,6 +18128,47 @@ impl ParkedLook {
             Some(_) => Parked::Waits,
         }
     }
+}
+
+/// The look `turn` parked by the line `by_turn` at `now_us`, its wait
+/// counted from its first park: `first`, the look last parked and when it
+/// was first parked, keeps that time for a look parked before and gone on,
+/// so all its waits together stay within [`crate::sight::PARKED_LOOK_WAITS`]
+/// in a run of wordless lines with gaps between them (the Reviewer-lead's P2
+/// on #9684), and records it for a look parked for the first time.
+pub(crate) fn park_look(
+    first: &mut Option<(u64, u64)>,
+    turn: u64,
+    by_turn: u64,
+    now_us: u64,
+) -> ParkedLook {
+    let since = first
+        .filter(|(of, _)| *of == turn)
+        .map_or(now_us, |(_, since)| since);
+    *first = Some((turn, since));
+    ParkedLook::new(turn, by_turn, since)
+}
+
+/// Why a parked look that would go on is dropped: a newer look was asked
+/// while it was parked, and that one goes ([`ParkedLook`]).
+pub(crate) const PARKED_LOOK_OVERTAKEN: &str = "a newer look was asked while it was parked";
+
+/// A push on the body (#2904) with the search's held look `held`: whether
+/// it drops the look wanted now, and whether it drops the look parked by a
+/// newer line (`LAMP_LOOK_OUTLASTS_WORDLESS`), each only when it is the
+/// held one. A parked look would be wanted again once that line ends, so
+/// a push ends it as it ends a wanted one (the Reviewer-lead's P2 on
+/// #9684).
+fn pushed_looks(
+    held: Option<u64>,
+    wanted: Option<(u64, u64)>,
+    parked: Option<ParkedLook>,
+) -> (bool, bool) {
+    let is_held = |turn: u64| held == Some(turn);
+    (
+        wanted.is_some_and(|(turn, _)| is_held(turn)),
+        parked.is_some_and(|parked| is_held(parked.turn)),
+    )
 }
 
 /// Whether a tool's look for `turn` may ask the eyes now (#941): once the
