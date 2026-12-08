@@ -288,6 +288,21 @@ pub struct MouthObservation {
     pub decision: speaking::MouthDiagnostic,
 }
 
+/// The id of the one face near enough to be someone at the lamp
+/// (`who::NEAR_ENOUGH` of the picture's `height` tall), or `None` when there
+/// is none or more than one (`LAMP_EYES_SPEAKING_ONE_FACE`).
+fn alone_near(found: &[faces::Face], ids: &[u32], height: f32) -> Option<u32> {
+    let mut near = found
+        .iter()
+        .zip(ids)
+        .filter(|(face, _)| face.height / height >= crate::who::NEAR_ENOUGH)
+        .map(|(_, id)| *id);
+    match (near.next(), near.next()) {
+        (Some(id), None) => Some(id),
+        _ => None,
+    }
+}
+
 fn message_observed(
     found: &[faces::Face],
     opens: &[Option<f32>],
@@ -306,6 +321,11 @@ fn message_observed(
     let (width, height) = (filled.0.max(1) as f32, filled.1.max(1) as f32);
     let boxes: Vec<[f32; 4]> = found.iter().map(|face| edges(face, filled)).collect();
     let numbers = ids.of(&boxes, now_us);
+    // LAMP_EYES_SPEAKING_ONE_FACE: the one face near enough to be someone at
+    // the lamp, if exactly one is.
+    if let Some(mouths) = ids.mouths.as_mut() {
+        mouths.set_alone(alone_near(found, &numbers, height));
+    }
     ids.talking.clear();
     let faces = found
         .iter()
@@ -994,6 +1014,20 @@ mod tests {
         }
     }
     const PICTURE: (usize, usize) = (640, 480);
+
+    #[test]
+    fn one_face_is_alone_only_when_no_other_face_is_near() {
+        let height = PICTURE.1 as f32;
+        let near = face(240.0, 120.0, 160.0, 200.0, 0.0);
+        let other_near = face(40.0, 100.0, 120.0, 150.0, 0.0);
+        // 0.10 of 480 is 48 px tall: one under it is not someone at the lamp.
+        let far = face(500.0, 40.0, 30.0, 40.0, 0.0);
+        assert_eq!(alone_near(&[near], &[7], height), Some(7));
+        assert_eq!(alone_near(&[near, far], &[7, 8], height), Some(7));
+        assert_eq!(alone_near(&[near, other_near], &[7, 8], height), None);
+        assert_eq!(alone_near(&[far], &[8], height), None);
+        assert_eq!(alone_near(&[], &[], height), None);
+    }
 
     #[test]
     fn a_face_becomes_a_box_in_fractions_with_an_angle_and_whether_it_faces_the_lamp() {

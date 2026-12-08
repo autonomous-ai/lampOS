@@ -4174,6 +4174,28 @@ with the known face's id the eyes keep beside the known file
   is not told apart at the eyes' 4 looks a second (the mouth against the
   room's loudness at that pace: AUC 0.52). Host tests
   (`speaking::heard_tests`); not played on a lamp.
+- **One face at the desk (`LAMP_EYES_SPEAKING_ONE_FACE=on`; off unless set,
+  only with `LAMP_EYES_SPEAKING_HEARD`, #9157).** While a line is heard and
+  exactly one face is near enough to be someone at the lamp (0.10 of the
+  picture tall, `who::NEAR_ENOUGH`; `bus_out` tells the judge which, each
+  look), that face is read speaking (`one_face`), unless its mouth is still,
+  moving less than 0.0005 (the root mean square of its `mouth_open` steps,
+  pairs whose eye distance jumped past 5% left out) over a window the mesh
+  read on every look, or it is turned past 90 degrees. With two or more near
+  faces, or none, `LAMP_EYES_SPEAKING_HEARD`'s reading stands. Why: in a
+  person's own quiet room, a line heard is most often the one person at the
+  lamp, and a soft-spoken one moves the mouth too little for either read.
+  Development numbers only, offline (lamp-vision-evals
+  `data/attention-climb-20261208/oneface.txt`): on the 2 to 4 Dec desk
+  recordings, talk caught 31 of 31 two-second stretches, every session (28
+  with `LAMP_EYES_SPEAKING_HEARD` alone), and silent ones read speaking 0 of
+  377. **Its risk is speech heard that is not that face's:** a TV, a call on
+  speaker, someone off camera. On AMI's meetings, the stand-in for that (a
+  seated face silent while others speak), 45 to 89% of its silent stretches
+  read speaking across the settings measured, against 16 to 19% with
+  `LAMP_EYES_SPEAKING_HEARD` alone. An audio-visual speaker model
+  (Light-ASD, lamp-vision-evals `ASD.md`) is the route for that case. Host
+  tests (`speaking::one_face_tests`); not played on a lamp.
 - **The pace:** the eyes look every 250 ms while they follow a face, up to
   350 ms on the 10 fps camera (`main.rs`), so 2 s holds 5 to 8 looks. With
   `--steady-rate` a still face is looked at 500 to 600 ms apart, 4 looks a
@@ -4355,7 +4377,8 @@ only), `too_few_looks`, `jitter`, `few_steady_pairs` (with
 `LAMP_EYES_SPEAKING_STEADY=on` only), `few_fit_looks` (with
 `LAMP_EYES_SPEAKING_LIPS=on` only), `mesh`, `corners`, or `not_heard` (with
 `LAMP_EYES_SPEAKING_HEARD=on` only: the window read `yes` but no line was
-heard, so it is `no`). With that switch,
+heard, so it is `no`), or `one_face` (with `LAMP_EYES_SPEAKING_ONE_FACE=on`
+only: the one near face while a line is heard, read `yes`). With that switch,
 `window_looks` and `window_span_us` count the whole window, while
 `window_mean_eyes_px` and `mesh_window_looks` count the looks kept, and two
 more fields say the look's frame: `frame_age_ms`, how old it was at the look,
