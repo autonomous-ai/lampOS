@@ -35,3 +35,17 @@ The measurements used faster-whisper base.en at revision 3d3d5dee26, CTranslate2
 ```sh
 cargo test --locked -p lamp-voice --lib replay_causal_scripted_offers -- --ignored --nocapture
 ```
+
+## Does teaching the recognizer the device name help?
+
+The same 32 scripted calls and 36 continuation controls ran again with one change to the local recognizer. Its initial prompt read “The device is named Lamp.” We compared each timely, eligible preview with both its original unprompted full transcript and the independently decoded prompted final. Each clip kept its stock End and up to two opportunities.
+
+| Prompt used by preview / final | Eligible previews (calls) | Stable matches to final | Matched the intended request | Other stable matches | Correct preview ready after last speech, p50 / p90 |
+|---|---:|---:|---:|---:|---:|
+| Neither | 8/32 | 7 | 5 | 2 | 664 / 692 ms |
+| Preview only | 15/32 | 3 | 3 | 0 | 669 / 672 ms |
+| Both | 15/32 | 15 | 11 | 4 | 660 / 669 ms |
+
+The table uses the prepared-chat word comparison (case-insensitive alphanumerics, punctuation converted to spaces). A byte-for-byte requirement would reduce the preview-only arm to zero. Both-prompted stable errors changed *spider* to *fighter*, *hot* to *heart*, *bees* to *these*, and *moo* to *move*. Across 36 continuation controls, the hint increased timely gate openings from 13 to 18. None survived the full transcript and later-speech checks. No prompt inserted a greeting with the device name into the ten scripted unaddressed follow-ups in this sample.
+
+The preview-only change reduced correctly reusable coverage from five calls to three. Conditioning both decodes raised it to eleven, with four additional stable matches to incorrect questions. Production uses its own final recognizer. The host result gives no measured gain from changing that recognizer on the lamp. [Frozen references, decodes and matches](device-name.json)
