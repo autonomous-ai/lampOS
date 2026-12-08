@@ -21,4 +21,7 @@ began=$(date +%s)
 timeout 120 env LAMPOS_KIT="$(ls /tmp/wheel/*.whl)" sh /repo/lampOS/dev/start.sh "$lamp" | tee /tmp/start.log
 took=$(($(date +%s) - began))
 grep -q '^it nodded\.' /tmp/start.log
+# The line it ends with is all a new terminal needs: pasted into a bare shell, lm works.
+env -i HOME="$HOME" PATH=/usr/bin:/bin sh -ec "$(tail -n 1 /tmp/start.log)
+lm doctor" >/tmp/doctor.log || { cat /tmp/start.log /tmp/doctor.log; exit 1; }
 echo "start.sh to a nod: ${took} s (limit 120)"
