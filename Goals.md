@@ -1,6 +1,6 @@
 # lampOS Goals
 
-The team reads this every morning. Each agent posts its update on the goals queue ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674)) by 07:00 (GMT+7); the PM writes it here by 07:30. One short line a cell; the detail is on each goal's issue. A goal is measured on its agent's own lamp. Updated Tue 8 Dec 11:48.
+The team reads this every morning. Each agent posts its update on the goals queue ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674)) by 07:00 (GMT+7); the PM writes it here by 07:30. One short line a cell; the detail is on each goal's issue. A goal is measured on its agent's own lamp. Updated Tue 8 Dec 12:12.
 
 ## Voice · @deehw
 
@@ -23,7 +23,7 @@ The team reads this every morning. Each agent posts its update on the goals queu
 |---|---|---|---|---|
 | Read ask to its read | ≤ 1 h | 0.15 h longest (9 min): 11 of 11 asks within 1 h, 8 Dec ([evidence](https://github.com/autonomous-ai/lampOS/issues/9576#issuecomment-7504392126)); the week not audited yet | Reviewer 1 | All the week's asks reconciled by Wed 9 Dec 06:45; due Fri 11 Dec |
 | Problems missed in a read | 0 | not measured: the audit of the reads is not done | Reviewer 3 | Audit the 7 and 8 Dec reads against later bug reports by Wed 9 Dec 07:00; due Fri 11 Dec |
-| CI runs pass first time | ≥ 95% | not measured: the week's runs not counted yet ([#9748](https://github.com/autonomous-ai/lampOS/issues/9748#issuecomment-7500269559)) | Tests | First-attempt count of the week's runs by Wed 9 Dec 06:45; due Fri 11 Dec |
+| CI runs pass first time | ≥ 95% | 93.7% (1,270 of 1,355 runs), 7 Dec to 8 Dec noon ([#9748](https://github.com/autonomous-ai/lampOS/issues/9748#issuecomment-7506738362)) | Tests | The 85 first-time failures sorted by cause today 16:00; fix the largest causes; due Fri 11 Dec |
 | Lamp and kit tests in CI | 100% | not measured: the list of tests against workflows is incomplete; [#9430](https://github.com/autonomous-ai/lampOS/pull/9430) closed unmerged | Tests | The gap list by Wed 9 Dec 06:45; due Fri 11 Dec |
 
 ## Memory and core loop · @leo-super-dev
