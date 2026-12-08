@@ -383,6 +383,19 @@ hỏi tiếng Việt: `content_words` bỏ các từ dưới 3 ký tự, nên ph
 Việt được tính 0 và thứ tự quay về điểm cũ rồi mới nhất; một cách đếm từ hiểu
 tiếng Việt là việc tiếp theo trước khi bật công tắc.
 
+Khi đặt thêm `LAMP_MEMORY_FUSED_INTERLEAVE=on` (tắt nếu không đặt; đọc khi khởi
+động, nhật ký ghi `fused_interleave=on`), một lần tìm fused của một người đã
+biết (`LAMP_MEMORY_RECALL_FUSED`, có tìm theo nghĩa), vốn giữ thứ tự của phép gộp,
+được xếp theo số từ khớp trên cả danh sách gộp và giữ 3 chỗ cuối trong mỗi 10
+chỗ của giới hạn (`limit * 3 / 10`, làm tròn lên) cho các kết quả tìm theo nghĩa
+tốt nhất, gần nhất trước, chưa đứng ở phía trên (`days::meaning_in`); 7 chỗ đầu
+trong 10 giữ thứ tự theo số từ khớp, phần còn lại theo sau. Một dòng chỉ tìm
+theo nghĩa thấy thì không chứa từ nào của câu hỏi, nên nếu chỉ xếp theo số từ
+khớp nó luôn đứng sau mọi dòng chung một từ, và mười dòng như vậy lấp đầy câu
+trả lời (BOUNDS-AUDIT-1208 mục 3). Chỉ một `search` có `"fused":true` (recall có
+từ của voice, #9771) mới được gộp, nên gợi ý của một lượt không đổi. Không có kết quả theo nghĩa, hoặc tắt công tắc,
+thì thứ tự giống hệt trước.
+
 Với một khoảng ngày (`day_from`), câu trả lời có thêm `more` (#3627); các câu trả lời không có khoảng ngày không có trường `more`: `true` khi còn bản ghi khớp vượt quá
 `limit`, hoặc `max_bytes` đã bỏ bớt một bản ghi; trình đọc cũ bỏ qua trường này.
 Voice báo câu trả lời là `partial` (chưa đủ) khi phần của người đó hoặc của căn
