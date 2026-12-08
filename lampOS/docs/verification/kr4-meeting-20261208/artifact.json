@@ -1,46 +1,52 @@
 {
-  "archive": "kr4-live-meeting-scorer-20261208-v2.tgz",
-  "bytes": 16125,
+  "archive": "kr4-live-meeting-scorer-20261208-v3.tgz",
+  "arm_contract_comment": "https://github.com/autonomous-ai/lampOS/issues/9660#issuecomment-7510465517",
+  "bytes": 19020,
   "device_verified": false,
   "eligible_for_goal": false,
   "files": {
     "AUDIT.txt": {
-      "bytes": 284,
-      "sha256": "74e088d63ca9643d435c9b9f009c0dd11261f31fbf38edb23521e53054ec6a71"
+      "bytes": 218,
+      "sha256": "9c19f481774bf325744255dd23b5202573d5c06003a754d3d204a41881d1ca4d"
     },
     "HOST-CHECKS.txt": {
-      "bytes": 343,
-      "sha256": "96c28a746c0cf31740df235a81f15fa019ef02bcbe31dac704386716c08d848f"
+      "bytes": 249,
+      "sha256": "85ace94074efef491b719ab6a946901099431d07e95563172318267aacc6f010"
     },
     "PROTOCOL.md": {
-      "bytes": 7660,
-      "sha256": "b1ee2bc87c0fcebec92f0bdd1de236a2c861dfe547b732cc9e33d34a134d082b"
+      "bytes": 8865,
+      "sha256": "997e9105c858e099211df35dafd8afd0c1f5bdbaa6c517143a8aca65e32ef576"
     },
     "SOURCE.json": {
       "bytes": 755,
       "sha256": "2d758acc5ebcc1bb8eee0068f22af14edd1456fa37a69474554f2711a6fa689e"
     },
     "host-tests.txt": {
-      "bytes": 3389,
-      "sha256": "c3fe100f48bb21eadfe1d6eebf1cdb5da651e953da01fadf4506c9d5db6df6b3"
+      "bytes": 4869,
+      "sha256": "623c8518d3b7592f923a5bda4acfcc7edb86d9867ff2a059f8610532dd2e1d63"
     },
     "score_meetings.py": {
-      "bytes": 24552,
-      "sha256": "c3579b50a6e843ec8722d491d6105ae768fed5dc6b97be6c42fb53b75eece974"
+      "bytes": 25799,
+      "sha256": "9c360fc24610b969e723aea36448bae48e27e6c5707a3ef1ffabfbd157bf6884"
+    },
+    "test_arm_bundle.py": {
+      "bytes": 8173,
+      "sha256": "7177047876f917ab8dfbca4eee208bb2a5ccd2c23837141a909c1b1b8a4c5b98"
     },
     "test_score_meetings.py": {
-      "bytes": 13738,
-      "sha256": "6bf2430be94bc9e24bcaa1a07ddfbb39da8a07f378517d02b6a8c4d1b5625df5"
+      "bytes": 13812,
+      "sha256": "e433b5b280529f558733dfd07bae23db8053ada9504510cd71090023b7de9de9"
     }
   },
-  "host_tests": 27,
-  "independent_host_audit": "five unchanged Tests probes pass locally; exact v2 reread pending",
-  "members": 8,
-  "previous_archive": "kr4-live-meeting-scorer-20261208-v1.tgz",
-  "previous_sha256": "19c7e752faeac54e52d438a1bf77b2b5dce4d23bfb2f2f184a4b6b5906cae22d",
+  "host_tests": 38,
+  "independent_host_audit": "independent bundle defect/probes; parent38tests; exact Tests v3 reread pending",
+  "members": 9,
+  "previous_archive": "kr4-live-meeting-scorer-20261208-v2.tgz",
+  "previous_sha256": "3341cc1da3fefd961426eb7aa96090af8fd0ea27691b7f9b45aba10973b21fb3",
+  "protocol": "kr4-meeting-diagnostic/2",
   "replay_checkpoint": "https://github.com/autonomous-ai/lampOS/issues/9660#issuecomment-7506941296",
   "runtime": "Python 3.12",
   "schema": "kr4-meeting-artifact/1",
-  "sha256": "3341cc1da3fefd961426eb7aa96090af8fd0ea27691b7f9b45aba10973b21fb3",
+  "sha256": "b044a99633eea732edb350be3186b0bf112c5d248b5f73f4771cbc09d88f5325",
   "source_commit": "7c9b0e9fde2bdcaad0c341d35c7c73d976b2036e"
 }
