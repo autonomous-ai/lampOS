@@ -571,6 +571,9 @@ def test_one_light_source_per_program(bridge, conn):
         with pytest.raises(ValueError, match=re.escape("another connection of this program holds a light of source 'skill:shared': one source per program")):
             other.light("red", 5, source="skill:shared", wait=False)
         warm.release()
+        # Both of warm's requests at the bridge before red is asked: two connections' messages
+        # arrive in no set order (a macOS runner had red's in between).
+        until(lambda: [p["claim"]["source"] for p in asked(bridge)].count(warm._claim["source"]) == 2)
         red = other.light("red", 5, source="skill:shared", wait=False)  # let go: its own now
         assert red.held
         red.release()
