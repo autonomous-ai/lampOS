@@ -3452,8 +3452,8 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     same answers).
 
 - **Recall's other words** (#9773, `LAMP_MEMORY_RECALL_ALSO=on`, `lamp-voice`
-  only, off unless set; both voice routes; a proposal waiting for the first
-  builder's yes). A question in other words than the kept line ("breakfast"
+  only, off unless set; on in the product's `lamp-voice.service`; the second
+  route's worker). A question in other words than the kept line ("breakfast"
   for "porridge with honey") found nothing: 7 of the 21 never-found owner refs
   in the 30-day run of 8 Dec. With the switch, `recall` takes an optional
   `also`, 2 or 3 other words or short phrasings for the same thing, filled by
