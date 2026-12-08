@@ -4,25 +4,20 @@
 #     curl -fsSL https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lampOS/tools/native-sim.sh | bash
 #     lampOS/tools/native-sim.sh [BUNDLE.tar.gz] [lamp-sim run options...]
 #
-# With no bundle named, it fetches the one on the newest kit release that has this computer's
-# (Linux x86_64 or macOS arm64) and checks it against the release's .sha256. The kit's door is on
+# With no bundle named, it fetches the one on the highest kit version's release that has this
+# computer's (Linux x86_64 or macOS arm64) and checks it against the release's .sha256. The kit's door is on
 # 127.0.0.1:8765: `export LAMP=127.0.0.1:8765`, then `lm hello`.
 set -euo pipefail
 repo=autonomous-ai/lampOS
 
-# The highest kit version whose release carries $name.tar.gz; nothing when none does. Releases of
-# other things come between, so it reads up to five pages of the list, newest first.
-kit_release() {
-  local page list found
-  for page in 1 2 3 4 5; do
-    list=$(curl -fsSL "https://api.github.com/repos/$repo/releases?per_page=100&page=$page") || {
-      echo "native-sim: could not read the releases of $repo" >&2; return 1; }
-    found=$(printf '%s\n' "$list" \
-      | grep -o "releases/download/lampos-kit-[0-9][0-9.]*/$name\.tar\.gz\"" \
-      | sed 's/.*lampos-kit-//; s|/.*||' | sort -t . -k1,1n -k2,2n -k3,3n | tail -1) || true
-    if [ -n "$found" ]; then echo "$found"; return; fi
-    case $list in *'"tag_name"'*) ;; *) return ;; esac
-  done
+# Every kit version tagged, highest first. The tags, not the releases' list: that list is by date
+# (an older line's release may be the newer one), comes in pages, and weighs 16 MB a page.
+kit_versions() {
+  local refs
+  refs=$(curl -fsSL "https://api.github.com/repos/$repo/git/matching-refs/tags/lampos-kit-") || {
+    echo "native-sim: could not read the kit versions of $repo" >&2; return 1; }
+  printf '%s\n' "$refs" | grep -o 'refs/tags/lampos-kit-[0-9][0-9.]*"' | sed 's/.*lampos-kit-//; s/"$//' \
+    | sort -t . -k1,1nr -k2,2nr -k3,3nr || true
 }
 sum_of() { { sha256sum "$1" 2>/dev/null || shasum -a 256 "$1"; } | cut -d' ' -f1; }
 
@@ -43,13 +38,22 @@ if [ "${1:-}" != "" ] && [ "${1#--}" = "$1" ]; then
       || { echo "native-sim: $bundle does not match its .sha256" >&2; exit 1; }
   fi
 else
-  version=$(kit_release)
-  [ -n "$version" ] || { echo "native-sim: no kit release has a bundle yet" >&2; exit 1; }
-  url=https://github.com/$repo/releases/download/lampos-kit-$version/$name.tar.gz
-  bundle=$cache/$version/$name.tar.gz
+  versions=$(kit_versions)
+  mkdir -p "$cache"
+  bundle=
+  for version in $(printf '%s\n' "$versions" | head -n 20); do
+    url=https://github.com/$repo/releases/download/lampos-kit-$version/$name.tar.gz
+    # The checksum is attached with its bundle: a release with none carries no bundle.
+    code=$(curl -sSL -o "$cache/sum" -w '%{http_code}' "$url.sha256") || code=failed
+    case $code in
+      200) bundle=$cache/$version/$name.tar.gz; break ;;
+      404) ;;
+      *) echo "native-sim: could not read lampos-kit-$version from GitHub ($code)" >&2; exit 1 ;;
+    esac
+  done
+  [ -n "$bundle" ] || { echo "native-sim: no kit release has a bundle yet" >&2; exit 1; }
   mkdir -p "$cache/$version"
-  curl -fsSL -o "$bundle.sha256" "$url.sha256" \
-    || { echo "native-sim: lampos-kit-$version has no checksum for $name.tar.gz" >&2; exit 1; }
+  mv "$cache/sum" "$bundle.sha256"
   want=$(cut -d' ' -f1 < "$bundle.sha256")
   if [ ! -f "$bundle" ] || [ "$(sum_of "$bundle")" != "$want" ]; then
     echo "native-sim: downloading the virtual lamp of kit $version" >&2
