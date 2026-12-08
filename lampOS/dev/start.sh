@@ -77,11 +77,16 @@ main() {
         echo "JavaScript? It needs Node 22 or newer (${node:-no node} here). See $guide"
     fi
     # A script can't set the terminal's environment: the one line to paste, said last.
+    # lm's folder, and uv's (the README's line for Python runs uv), where the terminal has neither.
+    add=""
+    for dir in "$bin" "$(dirname "$(command -v uv)")"; do
+        case ":$given_path:$add" in
+            *":$dir:"*) ;;
+            *) add="$add$dir:" ;;
+        esac
+    done
     path=""
-    case ":$given_path:" in
-        *":$bin:"*) ;;
-        *) path=" PATH=\"$bin:\$PATH\"" ;;
-    esac
+    [ -z "$add" ] || path=" PATH=\"$add\$PATH\""
     if [ -n "$path$lamp" ]; then
         printf 'paste this first, so lm works in this terminal:\n'
         printf '  export%s%s\n' "$path" "${lamp:+ LAMP=$lamp}"
