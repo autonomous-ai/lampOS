@@ -75,4 +75,15 @@ the end, also one it leaves later: a real lamp keeps its head raised for some se
 
 ## Results
 
-Not run on a real lamp yet.
+8 December 2026: the 28 programs recorded once on one lamp (build 18407). No number below is the
+goal's: the virtual images are candidates that are not on `lamp-voice`, none had a model key, and
+the recordings were made before the end pose was read once still.
+
+| virtual side | silent programs (21) | speaking or think (7) |
+|---|---|---|
+| `lamp-voice` + `lamp-actions` | 16 | 1 |
+| candidate with the kit's camera, no `lamp-expression` | 15 | not run |
+| the same with `lamp-expression`, two runs | 16 and 17 | not run |
+
+The two runs of the last row differ in one program, `p4-focus-buddy` (one step 4 s or 5 s apart).
+Without `lamp-actions` the container cannot change its light for a program at all.
