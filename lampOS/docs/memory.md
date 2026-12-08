@@ -4621,6 +4621,29 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   failure path; host recovery tests do not establish the lamp's six-minute spoken recall or
   raise the “Remembers you” quality score.
 
+### A fresh session before the sources bound (`LAMP_MEMORY_RENEW_BEFORE_BOUND=on`, #9797)
+
+The voice keeps at most 64 sources (kept things' ids) in the provider's
+context, and the union only grows until a fresh session: each note adds its
+ids, and each `recall` up to ten more. The id past 64 stops journalling
+(`why=sources_limit`), so the exchange of the turn that crossed it, handed on
+as the next line begins, is not kept ("exchange not kept: request N:
+journalling held back"), and with `LAMP_MEMORY_JOURNAL_RESUMES` the turn after
+opens fresh. On art 1208f (8 Dec) that lost about one recall turn in 14, in
+both arms: all ten losses were `calls=recall:1` turns, and a replay of the
+journals' `note ids` and lookup ids puts the context at 63-67 sources at
+each. Queueing the exchange until the stop clears would not fix it: the
+turn's own context then held more than 64 of the person's sources, more than
+an exchange may link, so it could not be linked to all it may carry.
+
+With the switch (on only, off unless set, needs `LAMP_MEMORY_JOURNAL_RESUMES`)
+the turn before the bound opens fresh instead: once the sources added since
+the last snapshot leave less than 20 (two recalls of ten), the second route's
+next session is a fresh one by the stop's own resume path, and the resume
+line says `why=sources_near_bound`. A snapshot alone never asks for one. A
+turn that adds more than 20 ids, or a snapshot of more than 44, still stops
+journalling as before; Live's reconnect is unchanged.
+
 ### A look kept with its question (`LAMP_LOOK_KEPT_WITH_ASK=on`, #7814)
 
 When the model looks by its own call (`take_a_look`) in a spoken turn, the
