@@ -51,6 +51,12 @@ computer's camera mark, which the developer kit's door does not set, and `py07` 
 A container image built before the virtual lamp rested at the recorded lamp's fold rests 6 to 10
 degrees lower.
 
+The real lamp was recorded with people present in its room. `run.py --virtual` puts one person in
+the container's room before each program (`virtual-lamp-docker.sh sim people 1`, with
+`LAMPOS_VIRTUAL_NAME` as the container was started): both lamps fold 90 s after talk unless
+`room/presence` says someone is there. Who is in the room, and what they do, stays a difference
+between the two.
+
 ## What it can and cannot show
 
 - One row is 3.6 points of the number. Each row is run once for the number, twice to see if it is
