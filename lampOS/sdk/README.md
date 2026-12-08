@@ -134,6 +134,8 @@ once per computer".
    pip install './lampOS/sdk/python[check]'   # [check]: `lamp skill check` needs it
    ```
 
+   No `venv` module (Ubuntu without `python3-venv`)? With `uv` (the kit's `start.sh` installs it): `uv venv ~/lampos-venv && . ~/lampos-venv/bin/activate && uv pip install './lampOS/sdk/python[check]'`.
+
 4. **Pair**, on the same network as the lamp, with its address (gap 4):
 
    ```sh

@@ -12,7 +12,7 @@ claude mcp add lamp -- lamp-mcp
 
 **On the lamp itself:** a coding agent that runs on the lamp as the user the owner turned on needs no `lamp pair`: `lamp-mcp` finds the local agent's socket (`/run/lampos-agent/agent.sock`) when there is no pairing (see the [guide](../GUIDE.md)).
 
-**On a customer lamp today (stable 11450, promoted 10 Nov, lamp-voice `135bc417d4`):** lamp-control is on every lamp,
+**As of stable 11450 (10 Nov; later builds do more):** lamp-control is on every lamp,
 and answers once the owner turns on developer access in the app. Five gaps,
 and what to do ([more](../README.md#on-a-customer-lamp-today)):
 - **Play and a look at a face:** `lamp_play` is refused, "not routed yet: waits for client packages" (from the next build it plays a move recorded in a pushed skill's `moves/`), and so is `lamp_look` at `face` or `name`, "not in this release". Send a recorded move as `lamp_move`; look at `ahead` or an angle.

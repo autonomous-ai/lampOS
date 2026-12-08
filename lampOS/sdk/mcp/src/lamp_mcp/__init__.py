@@ -3,4 +3,4 @@
 from .server import build, main
 
 __all__ = ["build", "main"]
-__version__ = "0.2.1"
+__version__ = "0.2.2"

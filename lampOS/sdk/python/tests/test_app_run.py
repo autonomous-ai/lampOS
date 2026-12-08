@@ -161,6 +161,35 @@ def test_a_typed_event_line_reaches_an_app_that_subscribed(tmp_path):
     assert "arrived 2" in out
 
 
+PRESENCE = """
+import time
+import lampos.ros as lamp
+
+lamp.connect_app()
+seen = []
+with lamp.listen("room/presence") as messages:
+    start = time.monotonic()
+    for message in messages:
+        seen.append(message["someone"])
+        if time.monotonic() - start > 7:
+            break
+print("saw", len(seen) > 3, any(seen))
+"""
+
+
+def test_nobody_is_at_the_desk_until_a_line_says_so(tmp_path):
+    # 7 s: past the fake's own 5 s coming and going, which `app run` leaves off.
+    ran = lamp("app", "run", str(folder(tmp_path, PRESENCE, grants=["bus", "look"])), input="")
+    assert ran.returncode == 0, ran.stderr
+    assert "saw True False" in ran.stdout
+
+
+def test_a_long_string_is_logged_as_its_length():
+    from lampos.cli import _short
+
+    assert _short({"data": "A" * 4000, "n": 1, "list": ["b" * 201]}) == {"data": "<4000 characters>", "n": 1, "list": ["<201 characters>"]}
+
+
 def test_a_package_the_check_refuses_is_not_run(tmp_path):
     ran = lamp("app", "run", str(folder(tmp_path, SPEAKS, grants=["agent"])), input="")
     assert ran.returncode == 1

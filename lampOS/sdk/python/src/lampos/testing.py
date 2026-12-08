@@ -672,7 +672,8 @@ def _ros_fake_bridge(fake: Any = None) -> Any:
     # body/joint_states would otherwise sit at its one seeded value forever; room/presence's kept
     # value alone never changes either. Both are read back over and over by a kit tutorial.
     _ros_repeat(bridge, "body/joint_states", every=0.08)
-    _ros_presence_toggle(bridge)
+    if fake is None or fake.ros_presence_changes:
+        _ros_presence_toggle(bridge)
     # The spec's own once-a-second repeat of the 3 polled state topics (eighth's T14 find: the
     # fake never repeated room/presence at all before this), on top of the toggle's own changes.
     _ros_repeat(bridge, "room/presence", every=1.0)
@@ -780,6 +781,7 @@ class FakeLamp:
         apps_helper: bool = True,
         ros: bool = False,
         ros_namespace: bool = True,
+        ros_presence_changes: bool = True,
     ):
         # `app`: also serve an installed app's socket (a unix socket, `app_path`, what LAMP_APP_SOCKET names on the lamp)
         # for `Lamp.connect_app`: no token and no key, the kernel's word on who connects is the trust, so a connection
@@ -985,6 +987,7 @@ class FakeLamp:
         # connection, frame for frame, to one real `lampos.ros.testing.FakeBridge`, so a client
         # sees exactly what that bridge's own 238 kit tests are checked against.
         self.ros_on = ros
+        self.ros_presence_changes = ros_presence_changes  # False: room/presence stays as it is until someone sets it
         self.ros_namespace = ros_namespace  # False: a client may publish anywhere (a program the rule would refuse, kept under test)
         self.ros_bridge: Any = None
         # demo/ and app/ topics: (connection, its channel id) -> the topic it advertises there

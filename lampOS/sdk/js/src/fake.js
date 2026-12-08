@@ -12,6 +12,9 @@ const sleep = (s) => new Promise((r) => setTimeout(r, s * 1000));
 // The name `lamp fake` gives its lamp: it keeps a pushed app and never runs it.
 export const FAKE_LAMP_NAME = 'Fake lamp (lamp fake)';
 
+// A long string (a package's base64, a clip) is logged as its length.
+const short = (key, value) => (typeof value === 'string' && value.length > 200 ? `<${value.length} characters>` : value);
+
 // `everything`: answer every op; by default it refuses what lamp-control
 // doesn't route yet, as a lamp does (`play`; `joints` past yaw and pitch).
 // `hands`: a hand waves for 3 s after each arrival (examples/follow-hand.js).
@@ -37,7 +40,7 @@ export async function fake({ every = 10, cycles, everything = false, hands = fal
           await lamp.emitHandTrack(handTrack('wave', { seconds: 3, seed: cycle }), { realtime: true });
           console.log('said a hand waving for 3 s, then gone');
         }
-        for (const { id, ...request } of lamp.requests.slice(shown)) console.log('  asked', JSON.stringify(request));
+        for (const { id, ...request } of lamp.requests.slice(shown)) console.log('  asked', JSON.stringify(request, short));
         shown = lamp.requests.length;
       }
     }

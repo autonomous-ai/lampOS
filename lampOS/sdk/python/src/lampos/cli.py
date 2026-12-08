@@ -94,6 +94,17 @@ async def _old_pairing_is(old, keyring) -> str:
         return "unknown"
 
 
+def _short(value):
+    """`value` as a log line shows it: a long string (a package's base64, a clip) as its length."""
+    if isinstance(value, str) and len(value) > 200:
+        return f"<{len(value)} characters>"
+    if isinstance(value, dict):
+        return {key: _short(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_short(item) for item in value]
+    return value
+
+
 async def _fake(args) -> int:
     """A fake lamp on this computer, with every grant, paired here at once,
     that says a person arrived, a phrase heard and the person left, every
@@ -135,7 +146,7 @@ async def _fake(args) -> int:
                     await fake.emit_hand_track(hand_track("wave", seconds=3, seed=cycle), realtime=True)
                     print("said a hand waving for 3 s, then gone", flush=True)
                 for request in fake.requests[shown:]:
-                    print("  asked", json.dumps({k: v for k, v in request.items() if k != "id"}), flush=True)
+                    print("  asked", json.dumps(_short({k: v for k, v in request.items() if k != "id"})), flush=True)
                 shown = len(fake.requests)
     return 0
 
@@ -218,7 +229,8 @@ runpy.run_module(entry, run_name="__main__", alter_sys=True)
 
 _APP_RUN_LIMITS = """this runs on this computer against the fake lamp. Not as on the lamp:
   no sandbox: it runs as you, with no memory limit, and the network is open even with "net": false
-  the fake lamp sees and hears nothing on its own. Type a line and press Enter:
+  nobody is at the desk and nothing happens until you say so. Type a line and press Enter
+  (from a script: (sleep 2; echo 'LINE') | lamp app run ...):
     good night lamp                    a phrase, told if it is one of the app's
     room/presence {"someone": true}    a message on a topic (an app with the bus grant)
     person.arrived {"count": 1}        an event (an app that subscribed to it)
@@ -277,9 +289,11 @@ async def _app_run(args) -> int:
         (sdk / "lampos").symlink_to(Path(__file__).resolve().parent)
         (sdk / "websockets").symlink_to(Path(websockets.__file__).resolve().parent)
         async with FakeLamp(
-            app=True, app_name=name, app_grants=grants, app_version=manifest["version"], ros="bus" in grants,
+            app=True, app_name=name, app_grants=grants, app_version=manifest["version"], ros="bus" in grants, ros_presence_changes=False,
             app_settings={setting["key"]: setting["default"] for setting in manifest.get("settings", [])},
         ) as fake:
+            if fake.ros_bridge:  # said once a second, as a lamp says it; a typed line changes it
+                fake.ros_bridge.emit("room/presence", {"someone": False, "nobody_s": 0}, keep=True)
             _say(f"{name} {manifest['version']}, grants: {', '.join(grants) or 'none'}")
             _say(_APP_RUN_LIMITS)
             environment = {
@@ -347,13 +361,13 @@ async def _app_attend(fake, process, triggers: list[str]) -> int:
     while True:
         done, _ = await asyncio.wait({ended}, timeout=0.1)
         for request in fake.requests[shown:]:
-            _say("asked " + json.dumps({k: v for k, v in request.items() if k != "id"}))
+            _say("asked " + json.dumps(_short({k: v for k, v in request.items() if k != "id"})))
         shown = len(fake.requests)
         if bridge := fake.ros_bridge:  # a ROS-style app's calls and messages go through the bridge, not `requests`
             for service, request in bridge.calls[called:]:
-                _say(f"asked call {service} {json.dumps(request, default=str)}")
+                _say(f"asked call {service} {json.dumps(_short(request), default=str)}")
             for topic, message in bridge.published[published:]:
-                _say(f"asked publish {topic} {json.dumps(message, default=str)}")
+                _say(f"asked publish {topic} {json.dumps(_short(message), default=str)}")
             for command in fake.ros_lights[lit:]:  # the claim's clock numbers left out
                 _say(f"asked publish light/request {json.dumps({k: v for k, v in command.items() if k != 'claim'})}")
             called, published, lit = len(bridge.calls), len(bridge.published), len(fake.ros_lights)

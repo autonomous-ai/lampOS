@@ -9,7 +9,7 @@ It runs on your computer, never on a lamp. Its command is `lamp`; the guide's ki
 
 **New here?** [docs/develop.md](https://github.com/autonomous-ai/lampOS/blob/lamp-voice/lampOS/docs/develop.md) is the 10-minute quick-start: the fake lamp, a first program, pairing, lamp-mcp and skills.
 
-**On a customer lamp today (stable 11450, promoted 10 Nov, lamp-voice `135bc417d4`):** lamp-control is on every lamp,
+**As of stable 11450 (10 Nov; later builds do more):** lamp-control is on every lamp,
 and answers once the owner turns on developer access in the app. Five gaps,
 and what to do ([more](../README.md#on-a-customer-lamp-today)):
 - **Play and a look at a face:** `play` is refused, "not routed yet: waits for client packages", and so is `look` at `face` or `name`, "not in this release". Send a recorded move as `move`; look at `ahead` or an angle.
@@ -24,6 +24,8 @@ In 11450: skill push (from 11091), `joints` for `roll`, `shoulder` and `elbow` (
 
 ## Changes
 
+- **0.2.2:** `lamp app run` starts with nobody at the desk and no presence
+  coming and going on its own; long strings are logged as their length.
 - **0.2.1:** `lamp app run DIR|TAR` runs an app on this computer against the
   fake lamp.
 - **0.2.0:** `await lamp.get(...)` returns the states asked, by name
@@ -46,6 +48,8 @@ git clone --branch lamp-voice https://github.com/autonomous-ai/lampOS.git && cd 
 python3.12 -m venv ~/lampos-venv && . ~/lampos-venv/bin/activate   # any Python 3.10+
 pip install './lampOS/sdk/python[check]'    # [check] for `lamp skill check`; or -e; '[check,find]' to find lamps by mDNS
 ```
+
+No `venv` module (Ubuntu without `python3-venv`)? With `uv` (the kit's `start.sh` installs it): `uv venv ~/lampos-venv && . ~/lampos-venv/bin/activate && uv pip install './lampOS/sdk/python[check]'`.
 
 Without a clone: `pip install "git+https://github.com/autonomous-ai/lampOS@lamp-voice#subdirectory=lampOS/sdk/python"`.
 `pip install lampos` from PyPI fails: install from the checkout or that line.
@@ -421,15 +425,15 @@ skills off.
 
 ## Publish your app
 
-**Outside developers:** read [Can I ship today?](../../dev/ship.md) first. The
-upload below is on, but it needs an Autonomous account and there is no
-developer sign-up to point to.
+**Not as an outside developer yet:** sending an app to the Store needs an
+Autonomous account, and there is no developer sign-up
+([Can I ship today?](../../dev/ship.md)). `lamp app check`, `pack` and `run`
+need no account.
 
-**Live:** the Store's developer upload has been on in production since
-20 Nov ([#7415](https://github.com/autonomous-ai/lampOS/issues/7415#issuecomment-7035102128)),
-and apps have been submitted to it with this CLI. Every SDK app goes to the
-Store this way: `lamp login`, `lamp app check`, `lamp app pack`,
-`lamp app submit`, `lamp app status`, `lamp app request-public`. An app
+**With an account:** `lamp login`, `lamp app check`, `lamp app pack`,
+`lamp app submit`, `lamp app status`, `lamp app request-public`. The Store's
+developer upload has been on in production since 20 Nov
+([#7415](https://github.com/autonomous-ai/lampOS/issues/7415#issuecomment-7035102128)). An app
 (format 2, [docs/apps.md](../../docs/apps.md)) goes to the Skills Store; a
 skill (format 1) goes on through the lamp (`lamp skill push`). The kit's
 `lm app check|pack|submit` and `lm login|logout` do the same, with the same
@@ -900,7 +904,7 @@ and send it again. Without `retry_ms`, it is a held part, as above.
 | `lamp app status [ID]` | your apps, or one: `review_status` (`pending`, `approved`, `rejected`), the reviewer's note, visibility (`unlisted`, `public`), whether going public was asked |
 | `lamp app request-public ID` | asks for an approved app to go public; staff decide |
 | `lamp app studio [--port N] [--no-open]` | the publishing page, on 127.0.0.1 only; `--port` (any free one), `--no-open` prints its address without opening a browser |
-| `lamp app run FOLDER\|TAR` | the app run on this computer against a fake lamp with the manifest's grants: what it asks is printed, a typed line holding one of its triggers or phrases is told to it, and a line `TOPIC {json}` or `EVENT {json}` (`room/presence {"someone": true}`) is sent to it as a sense. Only the standard library, `lampos` and `websockets` can be imported, as nothing is `pip install`ed on the lamp. No sandbox; Linux and macOS |
+| `lamp app run FOLDER\|TAR` | the app run on this computer against a fake lamp with the manifest's grants: what it asks is printed, a typed line holding one of its triggers or phrases is told to it, and a line `TOPIC {json}` or `EVENT {json}` (`room/presence {"someone": true}`) is sent to it as a sense (from a script: `(sleep 2; echo 'LINE') | lamp app run DIR`). Nobody is at the desk until a line says so. Only the standard library, `lampos` and `websockets` can be imported, as nothing is `pip install`ed on the lamp. No sandbox; Linux and macOS |
 | `lamp app push FOLDER\|TAR [LAMP_ID]` | an app of your own, its folder (packed here) or its tar, unsigned: checked as `lamp app check` does, then put on the paired lamp (`skills` grant) |
 | `lamp app list [LAMP_ID]` | this computer's own pushed apps |
 | `lamp app remove NAME [LAMP_ID]` | takes one of them off the lamp |
