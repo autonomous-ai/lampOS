@@ -181,8 +181,8 @@ not sent and every answer is byte for byte as before
 older memory refuses the field.
 
 With `LAMP_MEMORY_CORRECTION_PULL=on` in lamp-memory's own environment
-(off unless exactly `on`; `correction_pull=on` in its journal; the voice
-passes nothing), a known person's `search` and `recall` also give a found
+(off unless exactly `on`; on in the product's `lamp-memory.service`, #9813;
+`correction_pull=on` in its journal; the voice passes nothing), a known person's `search` and `recall` also give a found
 line's later change that the words alone missed: for each line found, up
 to 2 of the person's own later exchanges within 30 days of it that carry a
 correction cue (the list above) and share at least one distinctive word,
