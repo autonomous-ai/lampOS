@@ -4,6 +4,15 @@ The log of the builder `mobile` ([role file](../builders/mobile.md)), newest
 first. The earlier `mobile` builder's entries (19 and 20 Oct 2026) are kept
 on the branch `mobile/lamp-mobile-20261020`.
 
+## 2026-12-08 10:23 +07: #9703's customer reply names the wrong app build
+
+Ready for lamp-voice: no (notes only)
+
+- Migrate's reply on #9703 (10:17) tells the customer Dansk is in app
+  version 2.6.1. 2.6.1 (2660, cut 7 Dec) has no Dansk; 2661 (TestFlight
+  today) is the first with it. Asked Migrate to say "2.6.1 (2661) or later"
+  or hold the reply until it is in the Stores.
+
 ## 2026-12-08 10:06 +07: #8859 claimed; shots of both flag states for the owner
 
 Ready for lamp-voice: no (the app's changes are outside lampOS)
