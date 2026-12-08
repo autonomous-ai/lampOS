@@ -16242,12 +16242,14 @@ impl DaysClient {
         person: Option<&str>,
         (held, request): (Option<Held>, Option<u64>),
     ) -> bool {
-        let Ok(mut context) = self.context.try_lock() else {
-            self.lost.fetch_add(1, Ordering::Relaxed);
+        let wait = (std::env::var(EXCHANGE_WAIT_ENVIRONMENT).ok().as_deref() == Some("on"))
+            .then_some(EXCHANGE_WAIT);
+        let Some(mut context) = context_for_exchange(&self.context, wait) else {
+            self.exchange_lost(request, "the context was busy");
             return false;
         };
         if context.journal_inhibited || context.uncertain_writes != 0 {
-            self.lost.fetch_add(1, Ordering::Relaxed);
+            self.exchange_lost(request, "journalling held back");
             context.held_back = context.held_back.saturating_add(1);
             let said = context.held_back_line();
             drop(context);
@@ -16255,7 +16257,7 @@ impl DaysClient {
             return false;
         }
         if heard.len().saturating_add(said.len()) > 60_000 {
-            self.lost.fetch_add(1, Ordering::Relaxed);
+            self.exchange_lost(request, "too long");
             return false;
         }
         let mine = |all: &[(Option<String>, u64)]| -> Vec<u64> {
@@ -16335,9 +16337,20 @@ impl DaysClient {
         if sent {
             self.hand_ons.queued.fetch_add(1, Ordering::AcqRel);
         } else {
-            self.lost.fetch_add(1, Ordering::Relaxed);
+            self.exchange_lost(request, "the write queue was full");
         }
         sent
+    }
+
+    /// An exchange not handed on: counted in `lost`, and with
+    /// [`LOOKUP_DEBUG_ENVIRONMENT`] on journalled with why (the request and
+    /// the reason only, never what was said), so a missing answer row can be
+    /// told from a kit's window (#9674's no-answer rows, ~5% of recall turns).
+    fn exchange_lost(&self, request: Option<u64>, why: &str) {
+        self.lost.fetch_add(1, Ordering::Relaxed);
+        if let Some(line) = exchange_lost_line(request, why) {
+            eprintln!("lamp-voice provider: {line}");
+        }
     }
 
     /// Optional explicit boundary for a caller that knows the conversation
@@ -19122,6 +19135,50 @@ fn exchange_guarded(
 /// line holds hashes of the words asked for, never the words or an entry's
 /// text.
 pub const LOOKUP_DEBUG_ENVIRONMENT: &str = "LAMP_MEMORY_LOOKUP_DEBUG";
+
+/// Where the voice reads whether a finished exchange waits for a busy
+/// context ([`context_for_exchange`]): `on`. Off unless set: the exchange is
+/// dropped when another thread holds the context at that moment, as before.
+pub const EXCHANGE_WAIT_ENVIRONMENT: &str = "LAMP_MEMORY_EXCHANGE_WAIT";
+
+/// How long [`context_for_exchange`] waits for a busy context, with
+/// [`EXCHANGE_WAIT_ENVIRONMENT`] on.
+const EXCHANGE_WAIT: Duration = Duration::from_millis(250);
+
+/// The context for a finished exchange: taken at once if free; otherwise
+/// tried again for up to `wait` (with [`EXCHANGE_WAIT_ENVIRONMENT`] on,
+/// [`EXCHANGE_WAIT`]: a turn's lookup holds it briefly); else `None`, and the
+/// exchange is lost.
+// ponytail: a polling wait on a std Mutex, at most 250 ms on the caller's
+// thread; a queued write if this ever shows in first-audio p90.
+fn context_for_exchange(
+    context: &Mutex<DaysContext>,
+    wait: Option<Duration>,
+) -> Option<std::sync::MutexGuard<'_, DaysContext>> {
+    if let Ok(context) = context.try_lock() {
+        return Some(context);
+    }
+    let until = Instant::now() + wait?;
+    while Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(5));
+        if let Ok(context) = context.try_lock() {
+            return Some(context);
+        }
+    }
+    None
+}
+
+/// With [`LOOKUP_DEBUG_ENVIRONMENT`] on, the line saying a finished
+/// exchange was not handed on, and why.
+pub(crate) fn exchange_lost_line(request: Option<u64>, why: &str) -> Option<String> {
+    (std::env::var(LOOKUP_DEBUG_ENVIRONMENT).ok().as_deref() == Some("on"))
+        .then(|| exchange_lost_text(request, why))
+}
+
+fn exchange_lost_text(request: Option<u64>, why: &str) -> String {
+    let request = request.map_or_else(|| "-".to_owned(), |request| request.to_string());
+    format!("exchange not kept: request {request}: {why}")
+}
 
 /// The per-run salt [`lookup_line`] hashes each term with, set by the kit
 /// run's drop-in and removed at its put-back; never logged.
@@ -32301,6 +32358,38 @@ mod tests {
     /// and the exchange a told kept thing says are left out. The search is
     /// asked in the turn's own scope, for the last seven days. Made-up
     /// names only.
+    #[test]
+    fn a_finished_exchange_waits_for_a_busy_context_only_with_the_switch() {
+        let context = Arc::new(Mutex::new(DaysContext::default()));
+        // Free: taken at once, with or without a wait.
+        assert!(context_for_exchange(&context, None).is_some());
+        // Held by another thread for 60 ms: off, lost at once (as before);
+        // on, taken once it is let go.
+        let held = context.lock().unwrap();
+        assert!(context_for_exchange(&context, None).is_none());
+        let other = Arc::clone(&context);
+        let taker =
+            std::thread::spawn(move || context_for_exchange(&other, Some(EXCHANGE_WAIT)).is_some());
+        std::thread::sleep(Duration::from_millis(60));
+        drop(held);
+        assert!(taker.join().unwrap());
+        // Held past the wait: lost, after no more than the wait.
+        let held = context.lock().unwrap();
+        let started = Instant::now();
+        assert!(context_for_exchange(&context, Some(Duration::from_millis(30))).is_none());
+        assert!(started.elapsed() < Duration::from_millis(200));
+        drop(held);
+        // The line says the request and why, never what was said.
+        assert_eq!(
+            exchange_lost_text(Some(78), "the context was busy"),
+            "exchange not kept: request 78: the context was busy"
+        );
+        assert_eq!(
+            exchange_lost_text(None, "too long"),
+            "exchange not kept: request -: too long"
+        );
+    }
+
     #[test]
     fn a_turns_hits_tell_the_weeks_journal_after_the_kept_things() {
         const NOW: u64 = 1_792_000_000_000;
