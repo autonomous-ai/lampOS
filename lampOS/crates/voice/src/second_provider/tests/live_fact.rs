@@ -1249,7 +1249,7 @@ fn a_story_line_naming_a_condition_says_its_numberless_figure_after_the_first_pi
 /// no picture, the price is held, as before.
 #[test]
 fn a_price_read_off_a_look_turns_picture_is_said() {
-    const TAG: &str = "It's $12.50, on sale.";
+    const TAG: &str = "The tag says $12.50.";
     let look = |seen: bool, rounds: Vec<Vec<net::Result<ChatEvent>>>| {
         turns(
             Setup {
@@ -1345,4 +1345,63 @@ fn only_a_looks_own_still_backs_figures() {
     assert!(!figures_seen(true, true, true), "the owner's photo");
     assert!(!figures_seen(true, false, false), "no picture");
     assert!(!figures_seen(false, true, false), "off");
+}
+
+/// The re-review's P3 on #9900, end to end: the owner's photo from the app,
+/// carried by their spoken line, backs no figure, whatever it shows; the
+/// price is held and looked up, as on a line with no picture.
+#[test]
+fn the_owners_photo_backs_no_figure() {
+    const TAG: &str = "The tag says $12.50.";
+    crate::attachments::TEST_PHOTO.with(|photo| {
+        *photo.borrow_mut() = Some(vec![0xFF, 0xD8, 0xFF]);
+    });
+    let went = turns(
+        Setup {
+            on: true,
+            seen: true,
+            ..Setup::default()
+        },
+        vec![(
+            "Lamp, how much is it?",
+            vec![saying(TAG), calling("web_search"), saying(TAG)],
+        )],
+    );
+    crate::attachments::TEST_PHOTO.with(|photo| photo.borrow_mut().take());
+    assert_eq!(
+        went.notes,
+        [crate::live_fact::note("web_search")],
+        "{went:?}"
+    );
+}
+
+/// The re-review's P3 on #9900, end to end: a look's still the chat refused
+/// is asked again without it, and the price said then is held, as any
+/// turn's with no picture.
+#[test]
+fn a_refused_still_backs_no_figure() {
+    const TAG: &str = "The tag says $12.50.";
+    let went = turns(
+        Setup {
+            input: Input::Look,
+            on: true,
+            seen: true,
+            answers: Some(empty as fn() -> Value),
+            ..Setup::default()
+        },
+        vec![(
+            crate::speak_up::LOOK_FULL_NOTE,
+            vec![
+                vec![Err(net::Error::Status(400))],
+                saying(TAG),
+                calling("web_search"),
+                saying(TAG),
+            ],
+        )],
+    );
+    assert!(
+        !went.said.iter().any(|said| said.contains("12.50")),
+        "{went:?}"
+    );
+    assert!(!went.notes.is_empty(), "{went:?}");
 }

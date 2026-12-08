@@ -452,39 +452,72 @@ fn words(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// Words by which a reply says it reads a figure off a thing in view
-/// ([`in_view`]).
-const READING_WORDS: [&str; 30] = [
-    "says",
-    "say",
-    "said",
-    "shows",
-    "show",
-    "showing",
-    "shown",
-    "reads",
-    "written",
-    "printed",
-    "marked",
-    "labeled",
-    "labelled",
-    "label",
-    "labels",
+/// Things a figure is read off ([`in_view`]): "the tag says $12.50",
+/// "$80 on the sign".
+const READ_OFF: [&str; 26] = [
     "tag",
     "tags",
+    "pricetag",
+    "label",
+    "labels",
     "sign",
     "signs",
     "sticker",
     "stickers",
     "screen",
     "display",
-    "displays",
-    "displayed",
     "receipt",
     "menu",
-    "sale",
-    "priced",
+    "box",
+    "package",
+    "packaging",
+    "carton",
     "scoreboard",
+    "card",
+    "note",
+    "board",
+    "meter",
+    "scale",
+    "shelf",
+    "bottle",
+    "can",
+];
+
+/// What a thing in [`READ_OFF`] does as a figure is read off it: "the tag
+/// says", "the screen shows".
+const READ_VERBS: [&str; 9] = [
+    "says", "say", "shows", "show", "reads", "read", "lists", "displays", "states",
+];
+
+/// Words that read a figure off a thing on their own, just before it:
+/// "marked $4.99", "priced at $5", "printed: 12.50".
+const READ_MARKS: [&str; 3] = ["marked", "priced", "printed"];
+
+/// How many words before a figure its reading may stand, and after it for
+/// "on the label" ([`in_view`]).
+const READ_WITHIN: usize = 6;
+
+/// Live markers [`in_view`] reads beside [`LIVE_WORDS`] and
+/// [`LIVE_PHRASES`], which [`states_figure`] keeps as they are.
+const SEEN_LIVE_WORDS: [&str; 2] = ["nowadays", "presently"];
+const SEEN_LIVE_PHRASES: [&str; 3] = ["these days", "at the moment", "at present"];
+
+/// Market words [`in_view`] reads beside [`MARKET_WORDS`]: a coin's or a
+/// share's price is never on a tag in view.
+const SEEN_MARKET_WORDS: [&str; 7] = [
+    "bitcoin",
+    "btc",
+    "crypto",
+    "cryptocurrency",
+    "ethereum",
+    "stock",
+    "shares",
+];
+
+/// Words that begin a clause of their own within a sentence: "…, but it's
+/// $9 at Walmart" ([`in_view`]).
+const CLAUSE_WORDS: [&str; 8] = [
+    "but", "and", "while", "whereas", "though", "although", "yet", "or",
 ];
 
 /// Words by which a figure is given as an estimate or a value known, never
@@ -513,17 +546,26 @@ const ESTIMATE_WORDS: [&str; 18] = [
 /// The gold units, which come only with a market's price ([`in_view`]).
 const GOLD_UNITS: [&str; 4] = ["ounce", "ounces", "tael", "taels"];
 
-/// Whether a sentence's figure is one the reply reads off a thing in view
-/// (`LAMP_LOOK_FIGURES_SEEN`), judged by its own words alone: it has a
-/// reading word ([`READING_WORDS`]: says, shows, tag, label, sign, screen,
-/// sale, priced, …), and none of a live marker (today, now, current,
-/// latest, …), the weather's own figure as [`states_figure`] reads it
-/// (degrees or wind, a condition with a place), a gold unit, a market's
-/// word ([`MARKET_WORDS`] but "price") or an estimate's ([`ESTIMATE_WORDS`]:
-/// around, about, usually, worth, …). So "the tag says $12.50", "it's
-/// $12.50, on sale" and "the rain jacket's tag says $49" are; "Bitcoin is
-/// around $97,000", "that's an iPhone 16, about $799" and gold's price per
-/// ounce never are.
+/// Whether a sentence's figures are ones the reply reads off a thing in
+/// view (`LAMP_LOOK_FIGURES_SEEN`), judged by its own words alone. Each
+/// figure ([`figure_at`]: a price, a percent or points, a score, degrees or
+/// wind) must have its own reading in its own clause (the sentence split at
+/// a comma, a semicolon, a dash and "but", "and", "while", …), within
+/// [`READ_WITHIN`] words of it: a thing of [`READ_OFF`] then a verb of
+/// [`READ_VERBS`] before it ("the tag says $12.50", "the tag on this hot
+/// sauce says $4.99"), a word of [`READ_MARKS`] before it ("marked $4.99",
+/// "priced at $5"), or "on (the) <thing>" beside it ("$80 on the sign").
+/// A bare "said", "show", "screen" or "sale" is no reading ("Apple said
+/// it's $799."). Any figure without its reading holds the sentence ("The
+/// tag says $12.50, but it's $9 at Walmart."). And the sentence must have
+/// none of: a live marker ([`LIVE_WORDS`], [`LIVE_PHRASES`],
+/// [`SEEN_LIVE_WORDS`], [`SEEN_LIVE_PHRASES`]: today, now, current, these
+/// days, nowadays, at the moment, …); degrees or wind at all; a weather
+/// condition ([`CONDITIONS`]) with a place, a capitalized word right after
+/// "in", "at" or "for" ("sunny in Da Nang"; never "the Columbia rain
+/// jacket"); a gold unit; a market's word ([`MARKET_WORDS`] but "price",
+/// [`SEEN_MARKET_WORDS`]: bitcoin, crypto, stock, …); or an estimate's
+/// ([`ESTIMATE_WORDS`]: around, about, usually, worth, …).
 pub fn in_view(sentence: &str) -> bool {
     let raw: Vec<&str> = sentence
         .split_whitespace()
@@ -540,27 +582,114 @@ pub fn in_view(sentence: &str) -> bool {
             .any(|word| list.contains(&word.trim_end_matches("'s")))
     };
     let joined = format!(" {} ", lower.join(" "));
+    let phrase = |list: &[&str]| {
+        list.iter()
+            .any(|phrase| joined.contains(&format!(" {phrase} ")))
+    };
     let live = has(&LIVE_WORDS)
-        || LIVE_PHRASES
-            .iter()
-            .any(|phrase| joined.contains(&format!(" {phrase} ")));
-    // The weather's own figure, as `states_figure` reads one: never a
-    // product named for it ("the rain jacket's tag says $49").
-    let place = raw.iter().skip(1).any(|word| {
-        word.chars().next().is_some_and(char::is_uppercase) && !NOT_PLACES.contains(word)
+        || has(&SEEN_LIVE_WORDS)
+        || phrase(&LIVE_PHRASES)
+        || phrase(&SEEN_LIVE_PHRASES);
+    // A place only right after "in", "at" or "for": a product named for the
+    // weather is none ("the Columbia rain jacket's tag says $49").
+    let place = raw.windows(2).any(|pair| {
+        matches!(pair[0].to_lowercase().as_str(), "in" | "at" | "for")
+            && pair[1].chars().next().is_some_and(char::is_uppercase)
+            && !NOT_PLACES.contains(&pair[1])
     });
     let weather = (0..lower.len()).any(|at| figure_at(&lower, at) == Some(Kind::Weather))
         || (has(&CONDITIONS) && place);
-    let market = lower.iter().any(|word| {
-        let word = word.trim_end_matches("'s");
-        MARKET_WORDS.contains(&word) && !matches!(word, "price" | "prices")
+    let market = has(&SEEN_MARKET_WORDS)
+        || lower.iter().any(|word| {
+            let word = word.trim_end_matches("'s");
+            MARKET_WORDS.contains(&word) && !matches!(word, "price" | "prices")
+        });
+    if live || weather || market || has(&GOLD_UNITS) || has(&ESTIMATE_WORDS) {
+        return false;
+    }
+    let mut figures = 0;
+    for clause in clauses(sentence) {
+        for at in 0..clause.len() {
+            if figure_at(&clause, at).is_some() {
+                figures += 1;
+                if !read_at(&clause, at) {
+                    return false;
+                }
+            }
+        }
+    }
+    figures > 0
+}
+
+/// A sentence's clauses, each its words as [`in_view`] reads them: split at
+/// a comma or a colon followed by a space (never "1,299"), a semicolon or a
+/// dash, and before a word of [`CLAUSE_WORDS`].
+fn clauses(sentence: &str) -> Vec<Vec<String>> {
+    let mut parts = vec![String::new()];
+    let mut chars = sentence.chars().peekable();
+    while let Some(c) = chars.next() {
+        let breaks = match c {
+            ';' | '\u{2014}' | '\u{2013}' => true,
+            ',' | ':' => chars.peek().is_none_or(|next| next.is_whitespace()),
+            '-' => chars.peek().is_some_and(|next| next.is_whitespace()),
+            _ => false,
+        };
+        if breaks {
+            parts.push(String::new());
+        } else if let Some(part) = parts.last_mut() {
+            part.push(c);
+        }
+    }
+    let mut clauses = Vec::new();
+    for part in parts {
+        let mut clause: Vec<String> = Vec::new();
+        for word in part
+            .split_whitespace()
+            .map(bare)
+            .filter(|word| !word.is_empty())
+        {
+            let word = word.to_lowercase().replace(['\u{2019}', '\u{2018}'], "'");
+            if CLAUSE_WORDS.contains(&word.as_str()) && !clause.is_empty() {
+                clauses.push(std::mem::take(&mut clause));
+            }
+            clause.push(word);
+        }
+        if !clause.is_empty() {
+            clauses.push(clause);
+        }
+    }
+    clauses
+}
+
+/// Whether the figure at `at` of a clause's `words` has its own reading
+/// ([`in_view`]): within [`READ_WITHIN`] words before it, a thing of
+/// [`READ_OFF`] then a verb of [`READ_VERBS`], or a word of [`READ_MARKS`];
+/// or "on (the) <thing>" within as many words on either side.
+fn read_at(words: &[String], at: usize) -> bool {
+    let thing = |word: &String| READ_OFF.contains(&word.trim_end_matches("'s"));
+    let from = at.saturating_sub(READ_WITHIN);
+    let before = &words[from..at];
+    let says = before.iter().enumerate().any(|(k, word)| {
+        thing(word)
+            && before[k + 1..]
+                .iter()
+                .any(|verb| READ_VERBS.contains(&verb.as_str()))
     });
-    has(&READING_WORDS)
-        && !live
-        && !weather
-        && !has(&GOLD_UNITS)
-        && !market
-        && !has(&ESTIMATE_WORDS)
+    let marked = before
+        .iter()
+        .any(|word| READ_MARKS.contains(&word.as_str()));
+    let near = &words[from..(at + 1 + READ_WITHIN).min(words.len())];
+    let on = near.iter().enumerate().any(|(k, word)| {
+        word == "on"
+            && match near.get(k + 1) {
+                Some(next) if thing(next) => true,
+                Some(next) if matches!(next.as_str(), "the" | "this" | "that" | "its" | "a") => {
+                    near.get(k + 2).is_some_and(thing)
+                }
+                _ => false,
+            }
+    });
+    says || marked || on
 }
 
 /// Whether held words speak of the weather.
@@ -950,8 +1079,9 @@ pub(crate) struct Hold {
     /// The reply asked again goes on from the dangling words (their
     /// repeat dropped): no bridge.
     continuing: bool,
-    /// The turn carries a picture and `LAMP_LOOK_FIGURES_SEEN` is on: a
-    /// figure that can be read off it ([`in_view`]) is backed by it.
+    /// `LAMP_LOOK_FIGURES_SEEN` is on and a look's own still is in the chat
+    /// now ([`Self::seeing`], [`Self::unseen`]): a figure the reply reads off
+    /// it ([`in_view`]) is backed by it.
     seen: bool,
     /// A figure backed by the picture was journalled: once a turn.
     seen_said: bool,
@@ -1441,13 +1571,17 @@ mod tests {
     #[test]
     fn a_figure_read_off_the_turns_picture_is_backed_by_it() {
         for seen in [
-            "It's $12.50, on sale.",
+            "The tag says $12.50.",
+            "It's marked $4.99 on the label.",
             "The tag says 12.50 dollars.",
             "The label shows 20% off the price.",
             "The scoreboard shows 2-1, and they won.",
             "The tag on this hot sauce says $4.99.",
             "The rain jacket's tag says $49.",
             "Snow boots, $80 on the sign.",
+            // The re-review's P3 on #9900: a brand is no place.
+            "The Columbia rain jacket's tag says $49.",
+            "These Sorel snow boots are $80 on the sign.",
         ] {
             assert!(states_figure(seen) && in_view(seen), "{seen}");
             let mut hold = Hold::new(true, 1, &[]).seeing(true);
@@ -1464,6 +1598,15 @@ mod tests {
             "That's an iPhone 16, about $799.",
             "It usually sells for about $799.",
             "The sign says Apple shares are $230.",
+            // The re-review's P2 on #9900: a bare "said", "display" or
+            // "sale" reads nothing, and each figure needs its own reading.
+            "That's an iPhone 16 with a 6.1-inch display, $799.",
+            "Apple said it's $799.",
+            "It's on sale at Costco for $799.",
+            "It's $12.50, on sale.",
+            "The tag says $12.50, but it's $9 at Walmart.",
+            "The tag says $1,299, but Bitcoin is $97,000.",
+            "The box says it's $800 these days.",
             "Bitcoin is up 3% right now.",
             "The current rate is USD 1 to 25,400 dong.",
             "It's 31°C in Da Nang.",
