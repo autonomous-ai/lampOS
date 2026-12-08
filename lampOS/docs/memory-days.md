@@ -1893,8 +1893,8 @@ questions: `content_words` drops words under 3 characters, so most Vietnamese
 words count 0 and the order falls back to the old score then newest; a
 Vietnamese-aware word count is a follow-up before switch-on.
 
-With `LAMP_MEMORY_FUSED_INTERLEAVE=on` as well (off unless set; read at
-start, `fused_interleave=on` in the journal), a known person's fused search
+With `LAMP_MEMORY_FUSED_INTERLEAVE=on` as well (off unless set, on in the
+product's lamp-memory unit; read at start, `fused_interleave=on` in the journal), a known person's fused search
 (`LAMP_MEMORY_RECALL_FUSED`, with meaning search on), whose fusion's order
 otherwise stands, is ranked by match count over the whole fused list and keeps
 the last 3 of each 10 places of its limit (`limit * 3 / 10` rounded up) for the best of its
@@ -1953,13 +1953,15 @@ for model input can therefore be skipped successfully. This receipt means
 no work was submitted; it is not a retained completion receipt. Normal
 absent/false preparation remains unchanged.
 
-## Meaning search (`semantic`, `LAMP_MEMORY_SEMANTIC`, #9388, off)
+## Meaning search (`semantic`, `LAMP_MEMORY_SEMANTIC`, #9388, on in the product)
 
 Chunk 1 of #9388: a known person's kept things found by meaning, not only by
 their words ("which dessert do I like?" finds "I love apple crumble"); chunk
 2: the voice's `recall` asks it (below). Off unless lamp-memory's
-environment has `LAMP_MEMORY_SEMANTIC=on`, with `--memory-days`; in no
-product unit.
+environment has `LAMP_MEMORY_SEMANTIC=on`, with `--memory-days`; on in the
+product's lamp-memory and lamp-voice units, with the model's path and
+SHA-256s in lamp-memory's (a lamp without the model says so and searches by
+words).
 
 - **The seam.** `crates/memory/src/semantic.rs`: one trait, `Semantic`
   (`index`, `forget`, `find`), taking a person, ids and words, never vectors.
@@ -2036,7 +2038,7 @@ product unit.
   (`LAMP_SECOND_MEMORY_HITS`) never ask it: a query took p90 ~179 ms on a
   lamp (7 Dec), over their 60 ms `HITS_WITHIN`. Off, every request as
   before.
-- **What a person said (`LAMP_MEMORY_SEMANTIC_EXCHANGES`, off).** With
+- **What a person said (`LAMP_MEMORY_SEMANTIC_EXCHANGES`, on in the product).** With
   `on` (only `on`; anything else but empty or `off` is said and meaning
   search stays off), and `LAMP_MEMORY_SEMANTIC=on` with the local backend, a
   known person's exchanges are indexed and found too, by their `heard` (the
