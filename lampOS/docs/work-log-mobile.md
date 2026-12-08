@@ -4,6 +4,21 @@ The log of the builder `mobile` ([role file](../builders/mobile.md)), newest
 first. The earlier `mobile` builder's entries (19 and 20 Oct 2026) are kept
 on the branch `mobile/lamp-mobile-20261020`.
 
+## 2026-12-08 10:06 +07: #8859 claimed; shots of both flag states for the owner
+
+Ready for lamp-voice: no (the app's changes are outside lampOS)
+
+- The PM labelled #8859 `builder:mobile` at 10:02; claimed it.
+- The map is in the app's `main` behind `FEATURE_LAMP_ADVANCED_MAP` (off).
+  The map test's shots group (`MAP_SHOTS`) rendered ten PNGs at `a7c39894`:
+  three with the flag off, seven with it on. They are on app draft pull
+  request #491 (`mobile/8859-shots`, not to be merged), since the app's
+  screens stay in its private repository. #8859 links to it.
+- Found while checking the shots: with the flag on, the Buttons & gestures
+  guide has no way in. Its row was on Sound & light, which the map replaces,
+  and its place on the map is the Touch box the owner hid on 27 Nov. Asked
+  the owner to give it a home before the flag goes on.
+
 ## 2026-12-08 09:59 +07: told the PM the app has a builder; asked for #8859
 
 Ready for lamp-voice: no (notes only)
