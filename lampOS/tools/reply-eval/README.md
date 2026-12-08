@@ -157,3 +157,10 @@ blind-field whitelisting, balanced sides, immutable packet binding, missing vote
 per-lamp thresholds, proxy/human separation and form persistence. They establish
 neither baseline, actual model access, physical collection, human preference nor
 a ten-minute panel completion. Lamp rows remain separate and holder-authorised.
+
+CI runs all three test files on Node 22 for changes in this directory or its
+workflow. Per-file reports require at least 3 corpus, 16 scorer and 7 human-form
+cases, with no skipped or failed cases; a new test file must join that gate.
+The job also checks `form.js` syntax and retains reports for seven days, including
+failed attempts. The form tests use synthetic votes and a temporary loopback
+server; this does not qualify browser rendering, people or acoustic collection.

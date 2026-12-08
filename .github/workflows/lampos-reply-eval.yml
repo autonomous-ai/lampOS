@@ -1,0 +1,69 @@
+name: lampOS reply evaluator tests
+
+on:
+  pull_request:
+    branches: [lamp-voice]
+    paths:
+      - 'lampOS/tools/reply-eval/**'
+      - '.github/workflows/lampos-reply-eval.yml'
+  push:
+    branches: [lamp-voice]
+    paths:
+      - 'lampOS/tools/reply-eval/**'
+      - '.github/workflows/lampos-reply-eval.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reply-eval-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fixtures:
+    name: Reply evaluator (synthetic scoring and loopback form)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run every reply evaluator test file
+        run: |
+          for suite in corpus eval human; do
+            node --test --test-reporter=junit "lampOS/tools/reply-eval/$suite.test.mjs" > "$RUNNER_TEMP/reply-eval-$suite.xml"
+          done
+          node --check lampOS/tools/reply-eval/form.js
+      - name: Require every suite and reject skipped cases
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          expected = {'corpus': 3, 'eval': 16, 'human': 7}
+          source = Path('lampOS/tools/reply-eval')
+          assert {p.name for p in source.glob('*.test.mjs')} == {f'{name}.test.mjs' for name in expected}, 'test file inventory changed; update the suite gate'
+          total = 0
+          for name, minimum in expected.items():
+              report = Path(os.environ['RUNNER_TEMP']) / f'reply-eval-{name}.xml'
+              cases = list(ET.parse(report).getroot().iter('testcase'))
+              assert len(cases) >= minimum, f'{name}: expected at least {minimum} cases, got {len(cases)}'
+              names = [case.get('name') for case in cases]
+              assert all(names) and len(set(names)) == len(names), f'{name}: missing or duplicate case identities'
+              assert not any(case.find(tag) is not None for case in cases for tag in ('skipped', 'failure', 'error')), f'{name}: skipped or failed case'
+              print(f'{name}: {len(cases)} cases, none skipped or failed')
+              total += len(cases)
+          print(f'Reply evaluator: {total} required cases passed')
+          PY
+      - name: Keep reports, including failed attempts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reply-evaluator-fixtures
+          path: ${{ runner.temp }}/reply-eval-*.xml
+          if-no-files-found: warn
+          retention-days: 7
