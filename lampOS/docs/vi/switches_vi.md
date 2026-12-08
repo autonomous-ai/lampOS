@@ -140,3 +140,34 @@ Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory
 | Công tắc | Giá trị và mặc định | Người dùng nhận thấy gì |
 |---|---|---|
 | LAMP_MEMORY_NIGHTLY_SETTLE | Chỉ `on`, cùng với LAMP_MEMORY_NIGHTLY; tắt nếu không đặt; không unit nào đặt. Đối chiếu hằng đêm (#9682, đề xuất chờ First đồng ý; học từ add/update/delete/no-op của mem0): trong cùng lượt gọi hằng đêm, không thêm lượt gọi hay token nào vào giới hạn của đêm, Days `nightly_prepare` (gửi `settle:true`) đưa thêm `similar`: với mỗi bản ghi của ngày, theo từ ngữ của nó (luật truy vấn FTS của tìm kiếm), tối đa 8 fact, dòng hồ sơ và điều đã giữ còn hiệu lực của cùng người đó, chưa có trong `existing`, tổng cộng 32 và 16 KiB (phần còn lại của 64 KiB dành cho các bản ghi); prompt yêu cầu mỗi fact và dòng hồ sơ mới có `settle`: `add`, `update` (id cũ trong `supersedes`, có thể là một điều đã giữ), `retire` (id cũ trong `supersedes`, không ghi gì mới) hoặc `skip` (trùng lặp, bị bỏ). `nightly_apply` (gửi `settle:true`) thay thế như một chỉnh sửa hằng đêm: hàng cũ thành inactive và, với update, được nối bằng `replacements(newer, older)`; retire chỉ làm nó inactive. Update hay retire chỉ đổi một id mà `existing` hoặc `similar` của đêm đó đã đưa cho chính người đó; id khác thì quay về add. Một điều đã giữ (người đó yêu cầu giữ) không bao giờ bị retire, và chỉ được update khi mọi trích dẫn là bản ghi của chính người đó trong job này (không phải của phòng, không phải lời nghe lỏm như dòng của khách); ngược lại quyết định quay về add. Bị ẩn khỏi recall, tìm kiếm và note như mọi hàng bị thay thế; tìm kiếm `history` vẫn liệt kê. Chỉ hàng của chính người đó; không bao giờ của phòng, của scope luật hay của khách; hàng sức khỏe hay tiền bạc chỉ đổi từ lời người đó yêu cầu giữ. Quên nguồn của item mới sẽ xóa nó và không khôi phục gì. Journal đếm `skip` và `retire` trong các lý do. Tắt thì không dòng nào mang `settle` và đêm chạy như trước, từng byte. Cần lamp-memory cùng bản build (bản cũ từ chối trường này) | Qua đêm, khi bạn nói điều gì đã thay đổi, đèn thôi trả lời theo phiên bản cũ. |
+
+
+## Nối câu sau khoảng dừng (#9070, bản chuyển tiếp của #9260)
+
+`LAMP_ENDPOINT_PAUSE_JOIN` chỉ bật khi đặt đúng `on`; mặc định tắt và bản
+chuyển tiếp không đặt cờ này trong unit sản phẩm. Cùng `LAMP_SIMPLE_CALL`,
+đường thứ hai cài lại phép nối và bộ kiểm tra `LAMP_JOIN_SAME_VOICE`.
+Đầu chuỗi phải có chính lamp-name nghe “Hey Lamp” ở đầu câu đã được cho phép;
+chạm đèn hay chỉ có tên trong văn bản không đủ. Không nối câu bị giữ lại,
+hai người nói trong hội thoại, hoặc đoạn được xét trong phòng bận.
+
+Bản in giọng chỉ dành cho phép nối cũng phải đặt cờ `another_person` của
+cả hội thoại. Tối đa 8 mã yêu cầu hiện tại được giữ cùng thông tin phòng.
+Khi ghi nhận câu và trước mỗi quyết định nối, kiểm tra không chờ các bản in
+đã có: cosine dưới 0.30 giữa bất kỳ cặp bản in hiện có nào đặt cờ chặn. Vì vậy
+A/B/A với cosine 0.25 không thể nối lại A/A; bản in B đến muộn cũng chặn cặp
+đó mà không cần xét lại A/B. Thiếu bản in vẫn là chưa có bằng chứng.
+Không dùng bản in chỉ dành cho phép nối để đổi quy tắc cho phép câu hay
+nhận diện người dùng của dịch vụ.
+
+Hội thoại mới xóa các mã ở ranh giới `!going_on` hiện có; đổi quyền riêng tư
+xóa các mã và cờ chặn của tính năng đang bật, để bản in cũ đến muộn không
+chặn hội thoại mới. Không thêm suy luận hay thời gian chờ; tối đa 28 phép
+so sánh dùng mảng cố định. Khi tắt cờ, hành vi cũ được giữ nguyên.
+
+Giữ giới hạn 3 giây giữa các đoạn, 60 từ và 20 giây cho chuỗi, chờ bản in
+không quá 300 ms; không đổi khoảng grace. Các kiểm thử `pause_join_veto_*`
+giữ năm đối chứng của người đọc và kiểm tra đường tạo bản in tức thời/đến
+muộn, khi tắt cờ và khi đặt lại trạng thái. Chưa xác nhận chi phí CPU/bộ nhớ,
+độ trễ âm thanh hay kết quả trên đèn. Vẫn cần ROW trên đèn và sự đồng ý của
+chủ sản phẩm trước khi bật. Xem [thiết kế tiếng Anh](../endpoint-detection.md).

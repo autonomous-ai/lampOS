@@ -479,25 +479,42 @@ async fn lines_in_the_grace(
     same: SameSpeaker,
     setup: impl FnOnce(Engine) -> Engine,
 ) -> Run {
+    let gaps = vec![Duration::from_millis(1_000); heard.len().saturating_sub(1)];
+    lines_apart(heard, &gaps, chats, None, move |engine| {
+        setup(
+            engine
+                .joining_cut_words(same)
+                .unsaying_joined(Arc::new(|_| {})),
+        )
+    })
+    .await
+}
+
+/// [`lines_in_the_grace`] with each line begun `gaps` after the end of the
+/// one before, each chat's first event `slow` on the test's clock, and
+/// `setup` installing the join itself (or not).
+async fn lines_apart(
+    heard: &[&str],
+    gaps: &[Duration],
+    chats: Vec<Vec<net::Result<ChatEvent>>>,
+    slow: Option<Duration>,
+    setup: impl FnOnce(Engine) -> Engine,
+) -> Run {
     let script = Arc::new(Script {
         heard: Mutex::new(heard.iter().map(|words| Ok((*words).to_owned())).collect()),
         chats: Mutex::new(chats.into()),
+        first_event_after: slow,
         ..Script::default()
     });
     let (engine, calls, now) = scripted(script.clone());
-    let mut engine = setup(
-        engine
-            .announcing(false)
-            .joining_cut_words(same)
-            .unsaying_joined(Arc::new(|_| {}))
-            .joining_pauses(true),
-    );
+    let mut engine = setup(engine.announcing(false).joining_pauses(true));
     let last = heard.len() as u64;
     let mut labels = Vec::new();
     for request in 1..=last {
         if request > 1 {
-            drain_for(&mut engine, &mut labels, Duration::from_millis(1_000)).await;
-            *now.lock().unwrap() += Duration::from_millis(1_000);
+            let gap = gaps[request as usize - 2];
+            drain_for(&mut engine, &mut labels, gap).await;
+            *now.lock().unwrap() += gap;
         }
         engine.submit(start(request));
         if request > 1 {
@@ -789,4 +806,224 @@ async fn the_joined_chain_still_carries_make_a_skill_to_the_model() {
     );
     assert!(line.contains("make_offered=y"), "{line}");
     eprintln!("{line}");
+}
+
+/// The pieces of `heard` with lamp-06c1's gaps, 1252 ms and 2938 ms from
+/// each piece's end to the next one's start, the model slow to answer as on
+/// the lamp, and the route built as `serve` builds it with
+/// `LAMP_SIMPLE_CALL`, `LAMP_JOIN_CUT_WORDS` and `LAMP_JOIN_SAME_VOICE` on in
+/// the product's private room, `LAMP_ENDPOINT_PAUSE_JOIN` as `pause_join`
+/// says: the join and its reading of the voice installed by `serve`'s own
+/// gates, its verdict the rule's own ([`Heeding::joined_at_a_cut`]) on the
+/// pieces judged with no face in view in `room`, lamp-name hearing "Hey
+/// Lamp" at the first piece's start, and each piece heard in `voices`
+/// (none: too short for a print).
+async fn simple_call_dictation(
+    name: &str,
+    heard: &[&str],
+    (pause_join, room): (bool, crate::room_told::Room),
+    voices: &'static [i16],
+) -> Run {
+    use crate::second_provider::worker;
+    let judged = [
+        "Hey Lamp, make a skill.",
+        "When I say desk check,",
+        "say all good here.",
+    ];
+    let gaps = [Duration::from_millis(1_252), Duration::from_millis(2_938)];
+    let mut chats = vec![
+        vec![text("What should it do?"), Ok(ChatEvent::Done)],
+        vec![text("What should desk check do?"), Ok(ChatEvent::Done)],
+        vec![text("All right."), Ok(ChatEvent::Done)],
+    ];
+    let pieces = heard.len();
+    chats.truncate(pieces);
+    lines_apart(
+        heard,
+        &gaps[..pieces - 1],
+        chats,
+        Some(Duration::from_millis(3_000)),
+        |engine| {
+            let (heeding, engine) = worker::tests::judged_hearing_with(
+                name,
+                &vec![Some(0); pieces],
+                room,
+                &judged[..pieces],
+                &[1],
+                |heeding| {
+                    let engine = worker::taking_simple_calls_with(engine, heeding);
+                    if worker::joins_cut_words(true, true, pause_join) {
+                        worker::joining_cut_words_with(engine, heeding, None, pause_join)
+                    } else {
+                        engine
+                    }
+                },
+            );
+            if worker::tests::reading_the_voice_as_serve_does(&heeding, pause_join) {
+                worker::tests::hearing_voices(&mut heeding.lock().unwrap(), voices, false);
+            }
+            engine.joining_pauses(pause_join)
+        },
+    )
+    .await
+}
+
+/// #9070 (lamp-06c1, 1 Dec, Mac-played, no face in view): the same three
+/// pieces with the lamp's gaps under `LAMP_SIMPLE_CALL` with
+/// `LAMP_ENDPOINT_PAUSE_JOIN`, the first said "Hey Lamp", each too short for
+/// a print: the three are asked as one line, and neither earlier answer
+/// plays.
+#[tokio::test(start_paused = true)]
+async fn with_simple_call_three_pieces_said_in_the_dark_reach_the_model_as_one_line() {
+    use crate::room_told::Room::Unknown;
+    let run = simple_call_dictation("pjs", &DESK_CHECK, (true, Unknown), &[]).await;
+    assert_eq!(
+        run.asked.last().unwrap().last(),
+        Some(&Message::user(DESK_CHECK.join(" "))),
+        "{:?}",
+        run.asked
+    );
+    assert!(
+        !run.labels.iter().any(|l| l == "audio:1" || l == "audio:2"),
+        "{:?}",
+        run.labels
+    );
+}
+
+/// #9070 with `LAMP_ENDPOINT_PAUSE_JOIN` off under `LAMP_SIMPLE_CALL`, as
+/// the product unit runs: nothing changes. In a quiet room with nobody in
+/// view, where the join would take the pieces as one person's, and in one
+/// voice, `serve`'s gates install neither the join nor its reading of the
+/// voice, and the route runs as simple call alone did before: the same asks
+/// and the same outputs, each piece asked apart, never the three as one
+/// line.
+#[tokio::test(start_paused = true)]
+async fn with_simple_call_and_the_switch_off_nothing_changes() {
+    use crate::room_told::Room::Quiet;
+    use crate::second_provider::worker;
+    let off = simple_call_dictation("pjo", &DESK_CHECK, (false, Quiet), &[100, 100, 100]).await;
+    let before = lines_apart(
+        &DESK_CHECK,
+        &[Duration::from_millis(1_252), Duration::from_millis(2_938)],
+        vec![
+            vec![text("What should it do?"), Ok(ChatEvent::Done)],
+            vec![text("What should desk check do?"), Ok(ChatEvent::Done)],
+            vec![text("All right."), Ok(ChatEvent::Done)],
+        ],
+        Some(Duration::from_millis(3_000)),
+        |engine| {
+            let heeding = Arc::new(Mutex::new(worker::tests::judged_saying(
+                "pjb",
+                &[Some(0); 3],
+                crate::room_told::Room::Unknown,
+                &DESK_CHECK,
+                None,
+            )));
+            worker::taking_simple_calls_with(engine, &heeding).joining_pauses(false)
+        },
+    )
+    .await;
+    assert_eq!(off.asked, before.asked);
+    assert_eq!(off.labels, before.labels);
+    assert_eq!(off.calls, before.calls);
+    assert!(
+        !off.asked
+            .iter()
+            .any(|asked| asked.last() == Some(&Message::user(DESK_CHECK.join(" ")))),
+        "{:?}",
+        off.asked
+    );
+    assert_eq!(
+        off.asked.last().unwrap().last(),
+        Some(&Message::user(DESK_CHECK[2])),
+        "{:?}",
+        off.asked
+    );
+}
+
+/// The first builder's ask on #9070 (c7300124074): under `LAMP_SIMPLE_CALL`
+/// with `LAMP_ENDPOINT_PAUSE_JOIN`, "Hey Lamp, make a skill." and then, 1252
+/// ms after it, well within the join's 3 s, a second piece in another voice
+/// (its print under 0.30 against the first, made by the join's own reading
+/// of the voice as `serve` sets it up) are never joined: the second is
+/// asked alone, the first's words told first as another person's, never
+/// lost. In the first's voice the same two are asked as one line.
+#[tokio::test(start_paused = true)]
+async fn with_simple_call_a_second_voice_within_three_seconds_is_never_joined() {
+    use crate::room_told::Room::Unknown;
+    let two = &DESK_CHECK[..2];
+    let joined = Message::user(two.join(" "));
+    let other = simple_call_dictation("pjv", two, (true, Unknown), &[100, 25]).await;
+    let last = other.asked.last().unwrap();
+    assert_eq!(last.last(), Some(&Message::user(DESK_CHECK[1])), "{last:?}");
+    assert!(
+        !other
+            .asked
+            .iter()
+            .any(|asked| asked.last() == Some(&joined)),
+        "{:?}",
+        other.asked
+    );
+    assert!(
+        last.contains(&Message::system(crate::pause_join::earlier_line(
+            DESK_CHECK[0]
+        ))),
+        "the first piece's words are told first: {last:?}"
+    );
+    let same = simple_call_dictation("pjw", two, (true, Unknown), &[100, 100]).await;
+    assert_eq!(
+        same.asked.last().unwrap().last(),
+        Some(&joined),
+        "{:?}",
+        same.asked
+    );
+}
+
+/// #9070: under `LAMP_SIMPLE_CALL`, where the join runs only with
+/// `LAMP_ENDPOINT_PAUSE_JOIN`, only a line the one rule let out is joined.
+/// A held line that cuts a piece short in its grace, one face seen speaking
+/// both, is not joined: its own words are never asked, and the cut piece's
+/// are answered in its place, as simple call answers them. Without simple
+/// call the face joins the same held line, as before.
+#[tokio::test(start_paused = true)]
+async fn under_simple_call_a_held_line_is_never_joined() {
+    let run = |simple: bool| {
+        lines_in_the_grace(
+            &[FIRST, SECOND],
+            vec![answered(), vec![text(SECOND_ANSWER), Ok(ChatEvent::Done)]],
+            Arc::new(|_, _| ONE_FACE),
+            move |engine| {
+                let engine = engine.heeding(Arc::new(|request, _, _, _, _| {
+                    (request == 2).then_some(crate::second_provider::SIMPLE_HELD)
+                }));
+                if simple {
+                    engine.taking_simple_calls()
+                } else {
+                    engine
+                }
+            },
+        )
+    };
+    let held = run(true).await;
+    assert!(
+        !held
+            .asked
+            .iter()
+            .any(|asked| format!("{asked:?}").contains(SECOND)),
+        "{:?}",
+        held.asked
+    );
+    assert_eq!(
+        held.asked.last().unwrap().last(),
+        Some(&Message::user(FIRST)),
+        "{:?}",
+        held.asked
+    );
+    let before = run(false).await;
+    assert_eq!(
+        before.asked.last().unwrap().last(),
+        Some(&joined()),
+        "{:?}",
+        before.asked
+    );
 }
