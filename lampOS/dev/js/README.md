@@ -4,6 +4,54 @@ Program a lampOS lamp from JavaScript through the kit's bridge (`ws://<lamp>:876
 the Python `lamp` library and `lm` use. Node 22 or newer, or a browser page on your own computer.
 It has no dependencies: it uses the platform's own `WebSocket`.
 
+## Set up
+
+You need Node 22 or newer (`node --version`) and `git`. The library is not on npm yet, so
+`npm install lampos-kit` finds nothing: fetch its folder from the `lamp-voice` branch and install
+that in your project.
+
+```sh
+git clone --depth 1 --filter=blob:none --sparse --branch lamp-voice https://github.com/autonomous-ai/lampOS.git lampOS-kit
+git -C lampOS-kit sparse-checkout set lampOS/dev/js
+mkdir my-lamp && cd my-lamp
+npm init -y
+npm install ../lampOS-kit/lampOS/dev/js
+```
+
+npm links your project to that folder: keep `lampOS-kit`, and `git -C lampOS-kit pull` updates
+the library.
+
+Save this as `hello.mjs` in `my-lamp`:
+
+```js
+import * as lamp from "lampos-kit";
+
+const l = await lamp.connect();   // the lamp in LAMP
+console.log(await l.call("voice/say", { text: "Hello" }));
+console.log(await l.call("body/mood", { gesture: "nod" }));
+l.close();
+```
+
+Turn on **Connect SDK** in the app (open your lamp → `</>`), then run it with the name on your
+lamp's label in place of `lamp-1a2b`:
+
+```sh
+LAMP=lamp-1a2b.local node hello.mjs
+```
+
+Your lamp says "Hello" and nods, and the program prints:
+
+```text
+{ outcome: 'spoken' }
+{ sent: true }
+```
+
+No lamp? With the Python kit [installed](../README.md#1-set-up), run `lm sim` in a second
+terminal and use the `LAMP=…` it prints. The simulated lamp answers the same, but nothing speaks
+or moves.
+
+## A short tour
+
 ```js
 import * as lamp from "lampos-kit";
 
@@ -14,8 +62,6 @@ for await (const gesture of l.listen("body/gesture", { seconds: 5 })) console.lo
 l.publish("demo/hello", { text: "hi" });
 l.close();
 ```
-
-No lamp yet? `lm sim` runs the simulated lamp here and prints its `export LAMP=…` line.
 
 ## What it gives
 
