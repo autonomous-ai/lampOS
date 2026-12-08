@@ -5002,46 +5002,55 @@ after a take-over, but now for every turn:
   lookup that found would (`live_fact::Hold::seeing`, `live_fact::in_view`,
   `second_provider::figures_seen`). Each figure in the sentence (a price, a
   percent or points, a score, degrees or wind, as `live_fact::figure_at`
-  reads one) must have its own reading in its own clause (the sentence split
-  at a comma or colon before a space, a semicolon, a dash, and before "but",
-  "and", "while", "whereas", "though", "although", "yet", "or"), within 6
-  words of it: a thing (tag, label, sign, sticker, screen, display,
-  receipt, menu, box, package, carton, scoreboard, card, note, board,
-  meter, scale, shelf, bottle, can) followed by says, shows, reads, lists,
-  displays or states before the figure ("the tag says $12.50", "the tag on
-  this hot sauce says $4.99"); marked, priced or printed before it ("marked
-  $4.99"); or "on (the/this/that/its/a) <thing>" on either side ("$80 on the
-  sign"). A bare "said", "show", "screen", "display" or "sale" reads
-  nothing ("Apple said it's $799.", "It's on sale at Costco for $799."), and
-  a figure without its own reading holds the sentence ("The tag says
-  $12.50, but it's $9 at Walmart."). The sentence must also have none of: a
-  live marker (today, now, current, currently, latest, tonight, tomorrow,
-  this morning, the moment, and, for this check only, these days,
-  nowadays, presently, at present); any degrees or wind figure; a weather
-  condition (sunny, rain, snow, …) with a place, a capitalized word right
-  after "in", "at" or "for" ("sunny in Da Nang"; "the Columbia rain
-  jacket's tag says $49" has none); a gold unit (ounce, tael); a market's
-  word (up, down, rate, index, stock, shares, market, …, but not "price";
-  and bitcoin, btc, crypto, cryptocurrency, ethereum); or an estimate's
-  (around, about, roughly, usually, typically, worth, retail, sells,
-  value, …). Such a sentence is said as it is, and the journal says once a
-  turn `a figure the reply reads off the look's picture … is backed by the
-  picture: said (LAMP_LOOK_FIGURES_SEEN)`. Only while the still is in the
-  chat: a round asked after the chat refused it, after round 1's calls
-  (asked with the words alone), or after a forget's fresh context, is
-  judged as any turn's (`Hold::unseen`). The owner's photo from the app
-  (`LAMP_ATTACHMENTS`) backs no figure: it goes with their next line
-  whatever that asks. Everything else is held and asked again as before:
-  "Bitcoin is around $97,000", "that's an iPhone 16 with a 6.1-inch
-  display, $799", "the box says it's $800 these days" or "it's 30 degrees"
-  in a look turn, and a spoken line with no still. A price given with no
-  reading ("It's $12.50, on sale."), or a tag read as "now $12.50", is
-  still held. Only with `LAMP_LIVE_FACT_CHECKED`; without it the worker
-  says so and nothing changes. On lamp-6baf (8 Dec, the look set's
-  quiet-room run) read-03's "how much is this?" of a price tag was held as
-  `a live figure no lookup backs (0 call(s) in the turn)` and asked again
-  with `web_search` required, and nothing of the price was said; in the
-  busy run 2 of the 3 holds were look turns. Tests:
+  reads one) must be governed by its own reading in its own clause (the
+  sentence split at a comma or colon before a space, a semicolon, a dash,
+  a bracket, and before "but", "and", "while", "whereas", "though",
+  "although", "yet", "or"; `live_fact::read_at`). Going back from the
+  figure over filler words only (it's, it, is, that, only, just, a, the,
+  price, of, total, at, down, to), the word that governs it must be:
+  marked, priced or printed ("marked $4.99", "priced at $5"); says, shows,
+  reads, lists, displays or states with a thing before it within 6 words
+  and no figure or relative word or new verb between (which, that, costs,
+  is, are, for, versus, vs, compared, than, charges; things: tag, label,
+  sign, sticker, screen, display, receipt, menu, box, package, carton,
+  scoreboard, card, note, board, meter, scale, shelf, bottle), as in "the
+  tag says $12.50", "the tag on this hot sauce says $4.99", "on the label
+  it says $4.99"; or a written surface in "the price on the tag is
+  $12.50". Or the figure is followed by "on (the) <written surface>" (tag,
+  label, sticker, sign, receipt, menu, package, box, card, note, page,
+  board, screen): "$80 on the sign". A reading covers only the figure
+  right after it, so "The tag says $12.50 versus $9 at Walmart.", "The box
+  says iPhone 16 which costs $799.", "The screen shows the iPhone 16 for
+  $799." and "The iPhone on the shelf costs $799." are held; a bare
+  "said", "show", "screen", "display" or "sale" reads nothing. A list of
+  prices is held too ("The tag says $5, $7 and $9.", "The menu lists the
+  pho at $5 and the banh mi at $3."): a known cost, as each needs its own
+  reading. The sentence must also have none of: a live marker (today, now,
+  current, currently, latest, tonight, tomorrow, this morning, the moment,
+  and, for this check only, these days, nowadays, presently, at present);
+  any degrees or wind figure; a weather condition (sunny, rain, snow, …)
+  with a place, a capitalized word right after "in", "at" or "for"; a gold
+  unit (ounce, tael); a market's word (up, down, rate, index, stock,
+  shares, market, …, but not "price"; and bitcoin, btc, crypto, ethereum,
+  eth, dogecoin, doge, solana, nvda, tsla, tesla, exchange), phrase ("gold
+  at", "gold is", "silver at", "silver is") or currency pair (two figures
+  joined by "to", "USD 1 to 25,400 dong"); or an estimate's word (around,
+  about, roughly, usually, typically, worth, retail, sells, value, …). Such
+  a sentence is said as it is, and the journal says once a turn `a figure
+  the reply reads off the look's picture … is backed by the picture: said
+  (LAMP_LOOK_FIGURES_SEEN)`. Only while the still is in the chat: a round
+  asked after the chat refused it, after round 1's calls (asked with the
+  words alone), or after a forget's fresh context, is judged as any turn's
+  (`Hold::unseen`). The owner's photo from the app (`LAMP_ATTACHMENTS`)
+  backs no figure: it goes with their next line whatever that asks.
+  Everything else is held and asked again as before, and so is a price
+  given with no reading ("It's $12.50, on sale.") or read as "now $12.50".
+  Only with `LAMP_LIVE_FACT_CHECKED`; without it the worker says so and
+  nothing changes. On lamp-6baf (8 Dec, the look set's quiet-room run)
+  read-03's "how much is this?" of a price tag was held as `a live figure
+  no lookup backs (0 call(s) in the turn)` and asked again with
+  `web_search` required, and nothing of the price was said; in the busy
+  run 2 of the 3 holds were look turns. Tests:
   `live_fact::tests::a_figure_read_off_the_turns_picture_is_backed_by_it`,
   `second_provider::tests::live_fact::a_price_read_off_a_look_turns_picture_is_said`,
   `a_look_turns_picture_backs_nothing_once_it_has_left_the_chat`,
