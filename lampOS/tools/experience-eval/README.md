@@ -174,3 +174,62 @@ voice invocation, PID and process start ticks, and fingerprint the unit and
 its existing drop-in files. Record and review those existing overrides and
 the run's model/flags in the block manifest. These snapshots neither reserve
 the updater nor detect a transient file edit reverted between snapshots.
+
+## Recorded desk baseline on lamp-dbda (8 Dec)
+
+From this directory, run these commands on the Mac holding the completed kit.
+Each command scores one segment and emits one JSON object of counts and
+millisecond distributions. The scorer reads the kit in place. The optional
+word reader runs on the same Mac through a private pipe and loads a local model.
+
+```sh
+export ANSWER_VENV="$HOME/lamp-tools/experience-eval/.venv-answer"
+export ANSWER_MODEL="$HOME/lamp-tools/experience-eval/models/faster-whisper-base.en"
+python3.12 -I score.py "$KIT_DIR" s0
+python3.12 -I score.py "$KIT_DIR" c
+```
+
+The main Python needs NumPy and SciPy. With both environment variables unset,
+only acoustic candidates are available. The kit root contains
+`live-playlist.tsv`, `scripts.tsv`, `clips/ID.wav`, `plays-SEG.tsv` and
+`SEG/{audio1,audio,bus}/`. Leading zeros in IDs matter. The per-play offset
+maps ledger time onto lamp wall time to select bus events. Both acoustic
+endpoints use the sample count on one channel. Gaps, publisher changes and
+ambiguous replies receive explicit exclusion counts. Raw ears mic1 can supply
+word measurements. With only mic2 the output is diagnostic.
+
+Read the two segment tables separately. `played` and `unplayed` count the
+segment's playlist, and `cohorts` splits actual plays by the kit's labels.
+For the question/request cohort, `admitted` counts a lamp verdict and
+`answer_packet` counts requests with a provider audio receipt.
+`question_receipts` compares the final recognized question with the script,
+ignoring case, punctuation and an optional greeting. A missing suffix is a
+possible cutoff. An unmatched transcript alone cannot establish a cutoff.
+
+The distributions use nearest-rank percentiles with their own n. A null
+percentile means zero qualifying observations.
+
+- `acoustic_candidate_ms` measures from the aligned last question word to a
+  sustained rise in sound in the attributed playout window.
+- `word_verified_ms` also requires the raw room mic, an audible opening
+  matching the reply's first words, and evidence for the first word in a
+  separate leading excerpt. The scorer abstains on ambiguous sounds,
+  unmatched words and recognized stock openings.
+- `spoken_reply_ms` further requires evidence that the lamp heard the
+  complete question. This measures an attributed reply's opening. Open-ended
+  requests still need a relevance check before claiming a goal result.
+- `direct_answer_ms` is the subset with a recognized direct answer form.
+  Report its coverage. The automated check concerns when the answer starts;
+  factual accuracy, appropriateness and a matched quality comparison are
+  separate. A small selective sample cannot establish whole-block performance.
+- `playout_to_word_ms` is the signed difference between the room word and a
+  corroborated `voice/timing.first_audio_us`. Its clock alignment depends on
+  block capture timestamps. The three exchange stage distributions use the
+  lamp's elapsed times. A chat piece and a model first token are distinct.
+
+A cue with a separated answer burst can be recovered using the exchange's
+cue-to-answer interval and the recorded playout. Ambiguous cues and failed
+answers stay in the denominator. Compare coverage and exclusions beside any
+timing. The 37 scheduled question/request rows in s0 and 173 in c are
+opportunities, not qualifying counts. The segments have different wake
+settings. They cannot establish the causal effect of prepared chat.
