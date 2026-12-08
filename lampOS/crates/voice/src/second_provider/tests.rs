@@ -24438,11 +24438,35 @@ fn a_lone_face_is_named_only_with_the_one_face_tracker_hearing_no_other_voice() 
 #[test]
 fn only_the_routes_own_look_is_told_the_head_did_not_move() {
     assert_eq!(
-        super::look_turn_note(false, None).as_deref(),
+        super::look_turn_note(false, None, false).as_deref(),
         Some(super::HEAD_STILL_NOTE)
     );
-    assert_eq!(super::look_turn_note(true, None), None);
-    let kept = super::look_turn_note(true, Some("the keys".into())).unwrap();
+    assert_eq!(super::look_turn_note(true, None, false), None);
+    let kept = super::look_turn_note(true, Some("the keys".into()), false).unwrap();
     assert!(kept.contains("the keys"));
     assert!(!kept.contains(super::HEAD_STILL_NOTE));
+}
+
+/// `LAMP_LOOK_SAYS_CANT_TELL`: the route's own look gets the can't-tell
+/// note after its head-still note; off, the note is as before, word for
+/// word; a skill's look never gets it, with or without its own note.
+#[test]
+fn the_cant_tell_note_follows_the_routes_own_look_only_when_on() {
+    let on = super::look_turn_note(false, None, true).unwrap();
+    assert_eq!(
+        on,
+        format!(
+            "{}\n\n{}",
+            super::HEAD_STILL_NOTE,
+            crate::look_told::CANT_TELL_NOTE
+        )
+    );
+    assert!(on.contains("I can't make out what you're holding"));
+    assert_eq!(
+        super::look_turn_note(false, None, false).as_deref(),
+        Some(super::HEAD_STILL_NOTE)
+    );
+    assert_eq!(super::look_turn_note(true, None, true), None);
+    let skill = super::look_turn_note(true, Some("the keys".into()), true).unwrap();
+    assert!(!skill.contains(crate::look_told::CANT_TELL_NOTE));
 }

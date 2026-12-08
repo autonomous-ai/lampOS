@@ -3752,6 +3752,7 @@ fn second_route_worker_environment(
         crate::look_told::TOLD_ENVIRONMENT,
         crate::look_told::KEPT_ENVIRONMENT,
         crate::look_told::ABOUT_ENVIRONMENT,
+        crate::look_told::CANT_TELL_ENVIRONMENT,
         crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT,
         // A line the model declines says nothing and carries no
         // conversation (#3945).
@@ -4209,6 +4210,7 @@ mod tests {
             crate::look_told::TOLD_ENVIRONMENT,
             crate::look_told::KEPT_ENVIRONMENT,
             crate::look_told::ABOUT_ENVIRONMENT,
+            crate::look_told::CANT_TELL_ENVIRONMENT,
             crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT,
             crate::second_provider::DECLINE_SILENT_ENVIRONMENT,
             crate::second_provider::BUSY_FOLLOW_UP_RENEWS_ENVIRONMENT,
@@ -5708,6 +5710,7 @@ mod tests {
                     || name == crate::look_told::TOLD_ENVIRONMENT
                     || name == crate::look_told::KEPT_ENVIRONMENT
                     || name == crate::look_told::ABOUT_ENVIRONMENT
+                    || name == crate::look_told::CANT_TELL_ENVIRONMENT
                     || name == crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT
                     || name == crate::second_provider::DECLINE_SILENT_ENVIRONMENT
                     || name == crate::second_provider::BUSY_FOLLOW_UP_RENEWS_ENVIRONMENT
@@ -5910,6 +5913,7 @@ mod tests {
                     "LAMP_LIVE_FACT_CHECKED=on",
                     "LAMP_LOOK_ASKED_ABOUT=on",
                     "LAMP_LOOK_KEPT_WITH_ASK=on",
+                    "LAMP_LOOK_SAYS_CANT_TELL=on",
                     "LAMP_LOOK_TOLD=on",
                     "LAMP_MADE_NOT_ON_TOLD=on",
                     "LAMP_MAKE_AGENT_FIRST=on",

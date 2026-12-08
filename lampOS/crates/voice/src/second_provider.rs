@@ -17245,11 +17245,21 @@ pub(crate) fn picture_note(answer: &Value) -> Option<String> {
 
 /// What goes after a look turn's question: a skill's `note` for its
 /// picture, wrapped; for the route's own look (`search` false) with no note,
-/// [`HEAD_STILL_NOTE`]; for a skill's look with no note, nothing, since a
-/// skill's look (`look_for`) may have moved the head.
-pub(crate) fn look_turn_note(search: bool, note: Option<String>) -> Option<String> {
+/// [`HEAD_STILL_NOTE`], and after it, with `cant_tell`
+/// (`LAMP_LOOK_SAYS_CANT_TELL`), [`crate::look_told::CANT_TELL_NOTE`]; for a
+/// skill's look with no note, nothing, since a skill's look (`look_for`)
+/// may have moved the head.
+pub(crate) fn look_turn_note(
+    search: bool,
+    note: Option<String>,
+    cant_tell: bool,
+) -> Option<String> {
     match note {
         Some(note) => Some(format!("{PICTURE_NOTE_BEFORE}{note}{PICTURE_NOTE_AFTER}")),
+        None if !search && cant_tell => Some(format!(
+            "{HEAD_STILL_NOTE}\n\n{}",
+            crate::look_told::CANT_TELL_NOTE
+        )),
         None if !search => Some(HEAD_STILL_NOTE.to_owned()),
         None => None,
     }
@@ -17500,7 +17510,7 @@ async fn ask_look(
     );
     // What goes after the look turn's question: a skill's note for its
     // picture, or, for the route's own look, that the head did not move.
-    let note = look_turn_note(search, note);
+    let note = look_turn_note(search, note, crate::look_told::cant_tell_on());
     // Kept before the coordinator hears of the look, so its turn finds it.
     if dropped.is_none()
         && let Some(session) = session

@@ -37,6 +37,23 @@ pub fn about_on() -> bool {
     switch(std::env::var(ABOUT_ENVIRONMENT).ok().as_deref())
 }
 
+/// The switch for the look's can't-tell note ([`CANT_TELL_NOTE`]) after the
+/// route's own look turn: `on`, and nothing else.
+pub const CANT_TELL_ENVIRONMENT: &str = "LAMP_LOOK_SAYS_CANT_TELL";
+
+/// Whether [`CANT_TELL_ENVIRONMENT`] is on in this process.
+pub fn cant_tell_on() -> bool {
+    switch(std::env::var(CANT_TELL_ENVIRONMENT).ok().as_deref())
+}
+
+/// After the route's own look turn's head-still note, with
+/// [`CANT_TELL_ENVIRONMENT`]: what the lamp can't make out it says first,
+/// and it never names what it can't clearly see. The text measured on the
+/// lamp's own stills (the vision evals' `look-models-20261208`, 8 Dec): on
+/// ordinary scenes confidently wrong 8 to 3 of 38 with correct 23 to 22, and
+/// honest on can't-tell scenes 13 to 16 of 18.
+pub const CANT_TELL_NOTE: &str = "(If you can't make out a thing they are showing or holding, say that first, plainly — for example \"I can't make out what you're holding\" — and then at most a few words on what is plainly in view. Never name an object you can't clearly see.)";
+
 /// Whether [`TOLD_ENVIRONMENT`] is on in this process.
 pub fn told_on() -> bool {
     switch(std::env::var(TOLD_ENVIRONMENT).ok().as_deref())
