@@ -56,6 +56,9 @@ fn now() -> MonoTime {
 /// [`Senses::default`].
 #[derive(Default)]
 pub struct Senses {
+    /// Explicit host-fixture startup barrier. The real worker also derives
+    /// this barrier from the walk-v2 switch on every process startup.
+    pub capture_barrier: bool,
     /// Enabled cap intake, dark until a complete valid snapshot is accepted.
     pub caps: Option<crate::ring_caps::RingCaps>,
     pub light: Option<(RingLight, Lit)>,
@@ -357,6 +360,7 @@ pub fn run_continuous(
         }
     });
     let senses = Senses {
+        capture_barrier: false,
         caps,
         unplug,
         night,
@@ -551,6 +555,7 @@ fn controls(
     guard: &mut BoundaryGuard,
     remaining: &mut usize,
     lapse: &mut Lapse,
+    capture_hold: &mut Option<(u64, bool, u64)>,
 ) -> io::Result<bool> {
     while *remaining > 0 {
         let Some(command) = link.receive_control()? else {
@@ -558,6 +563,37 @@ fn controls(
         };
         *remaining -= 1;
         match command {
+            Control::RingHold { token, held } => {
+                if token == 0
+                    || capture_hold.is_some_and(|(old, was, _)| old == token && was != held)
+                {
+                    return Err(io::Error::other("conflicting capture ring hold"));
+                }
+                if capture_hold.is_some_and(|(old, _, _)| old > token) {
+                    continue;
+                }
+                let finished_at_us = if let Some((old, _, finished)) = *capture_hold
+                    && old == token
+                {
+                    finished
+                } else if held {
+                    // This transition precedes the face notice. From this
+                    // completed blank to release no ordinary frame is written.
+                    ring.off()
+                        .map_err(io::Error::other)?
+                        .write
+                        .finished_at()
+                        .as_micros()
+                } else {
+                    monotonic_us()
+                };
+                *capture_hold = Some((token, held, finished_at_us));
+                link.publish(WorkerEvent::RingHeld {
+                    token,
+                    held,
+                    finished_at_us,
+                })?;
+            }
             Control::Stop => {
                 if let Some(receipt) = ring.shutdown().map_err(io::Error::other)? {
                     blanked(link, receipt)?;
@@ -651,11 +687,18 @@ fn service(
     let started = monotonic_us();
     let mut guard = BoundaryGuard::new(controller_boot, now());
     let mut pending = None;
+    // Token zero is a local startup barrier, never an acknowledged command.
+    // It survives the supervisor's startup/adoption gap: fresh authority,
+    // queued frames and ordinary light cannot paint before the coordinator
+    // explicitly holds or releases this new worker. Default-off is unchanged.
+    let mut capture_hold =
+        (senses.capture_barrier || crate::onboarding::walk_v2::on()).then_some((0, true, 0));
     // One face for cues and for rest, so that each eases into the other.
     let mut face = Face::new();
     // The lamp's own light, which is that face at rest: the one last asked
     // for on the bus, and from here on whatever is asked for.
     let Senses {
+        capture_barrier: _,
         mut caps,
         light,
         eye,
@@ -707,7 +750,14 @@ fn service(
         let tick = monotonic_us();
         let stall_pass = stalls.begin();
         let mut budget = CONTROL_BUDGET;
-        if controls(link, ring, &mut guard, &mut budget, &mut lapse)? {
+        if controls(
+            link,
+            ring,
+            &mut guard,
+            &mut budget,
+            &mut lapse,
+            &mut capture_hold,
+        )? {
             return Ok(());
         }
         if let Some(receipt) = ring.tick().map_err(io::Error::other)? {
@@ -774,8 +824,25 @@ fn service(
         }
         // One shared budget, including controls that arrived during the data
         // receive. A pending frame cannot create another fresh budget or lease.
-        if controls(link, ring, &mut guard, &mut budget, &mut lapse)? {
+        if controls(
+            link,
+            ring,
+            &mut guard,
+            &mut budget,
+            &mut lapse,
+            &mut capture_hold,
+        )? {
             return Ok(());
+        }
+        if capture_hold.is_some_and(|(_, held, _)| held) {
+            if let Some(frame) = pending.take() {
+                reject(link, frame, RingRejection::StalePresentation)?;
+            }
+            stall_pass.done();
+            if let Some(wait) = TICK_US.checked_sub(monotonic_us().saturating_sub(tick)) {
+                std::thread::sleep(Duration::from_micros(wait));
+            }
+            continue;
         }
         if let Some(frame) = pending {
             let at = monotonic_us();

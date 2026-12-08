@@ -82,13 +82,16 @@ fn the_door_list_matches_lamp_controls_own() {
     ))
     .unwrap();
     let from = source
-        .find("const PLAIN_WIRE: [&str; 15] = [")
+        .find("const PLAIN_WIRE: [&str; 16] = [")
         .expect("PLAIN_WIRE");
     let block = &source[from..];
     let block = &block[..block.find("];").unwrap()];
+    // `agent` (`agent.task`) is a paired computer's alone, given by the owner in the app at pairing: never an on-lamp
+    // app's to declare.
     let theirs: Vec<&str> = block
         .lines()
         .filter_map(|l| l.trim().strip_prefix('"')?.strip_suffix("\","))
+        .filter(|grant| *grant != "agent")
         .collect();
     assert_eq!(theirs, DOOR_GRANTS);
 }

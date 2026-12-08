@@ -79,29 +79,29 @@ fn run(seconds: u64, co2: impl Fn(u64) -> Option<u16>) -> Seen {
 }
 
 /// Stuffy (2,250) from the start, the sensor not knowing its CO2 for 90 s
-/// once every 4 minutes: one droop and line once its 10 minutes have
+/// once every 4 minutes: one droop and line once its 5 minutes have
 /// passed, the unknown stretches neither ending the spell nor counting as
 /// good air; none again in the hour while it stays stuffy; again only once
-/// it has been under 1,000 for 10 minutes and stuffy for 10 more.
+/// it has been under 850 for 5 minutes and stuffy for 5 more (#9608).
 #[test]
 fn stuffy_from_the_start_through_unknown_readings_speaks_once_a_spell() {
-    // 0 to 3,600 s stuffy, 3,600 to 4,320 s at 900 (12 minutes of good
+    // 0 to 3,600 s stuffy, 3,600 to 4,320 s at 800 (12 minutes of good
     // air), then stuffy to the end.
     let seen = run(6_000, |at| {
         if at % 240 >= 150 {
             return None;
         }
         Some(if (3_600..4_320).contains(&at) {
-            900
+            800
         } else {
             2_250
         })
     });
-    // The first known reading at or past 600 s of the spell begun at 0.
-    let first = 600;
+    // The first known reading at or past 300 s of the spell begun at 0.
+    let first = 300;
     // The second spell begins at the first stuffy reading after the good
-    // air (4,320 s) and comes due at the first known one 10 minutes on.
-    let second = (4_920..).step_by(5).find(|at| at % 240 < 150).unwrap();
+    // air (4,320 s) and comes due at the first known one 5 minutes on.
+    let second = (4_620..).step_by(5).find(|at| at % 240 < 150).unwrap();
     assert_eq!(
         seen.triggered,
         [first, second],
@@ -118,6 +118,6 @@ fn stuffy_from_the_start_through_unknown_readings_speaks_once_a_spell() {
 #[test]
 fn a_sensor_that_stops_knowing_its_co2_gives_the_dim_back() {
     let seen = run(3_000, |at| (at < 900).then_some(2_250));
-    assert_eq!(seen.triggered, [600]);
+    assert_eq!(seen.triggered, [300]);
     assert_eq!(seen.ended, [900 + 15 * 60]);
 }

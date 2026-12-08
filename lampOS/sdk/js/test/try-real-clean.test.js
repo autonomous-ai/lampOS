@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -181,4 +182,13 @@ test('a pin that does not match the lamp is said without the pin\'s digits', asy
   assert.equal(text.includes(wrong.slice(0, 16)), false, 'the pin\'s first digits are not printed');
   assert.equal(text.includes(fake.code), false);
   assert.deepEqual(readdirSync(home).filter((n) => n.startsWith('.lampos-try-real-')), []);
+});
+
+test('a twin that cannot bind its port ends the run, and the wait for its address ends with it', async (t) => {
+  const fake = await FakeLamp.start({ name: 'Desk lamp', grants: ['body'] });
+  const home = mkdtempSync(join(tmpdir(), 'try-real-home-'));
+  const taken = createServer();
+  await new Promise((resolve) => taken.listen(0, '127.0.0.1', resolve));
+  t.after(async () => { taken.close(); await fake.stop(); rmSync(home, { recursive: true, force: true }); });
+  await assert.rejects(run(t, { args: ['--local', '--host', fake.host, '--port', String(fake.port)], env: { LAMP_TRY_CODE: fake.code, LAMP_TRY_PIN: fake.pin }, home, twinPort: String(taken.address().port) }), /ended 1: [\s\S]*EADDRINUSE/);
 });

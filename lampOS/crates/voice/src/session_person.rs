@@ -182,13 +182,23 @@ impl SessionPerson {
         };
         let verdict = match (open.as_ref().map(|open| open.whose.clone()), line.person) {
             (Some(Whose::Person(of)), Some(person)) if *of == *person => theirs(line, &mut told),
+            // With `LAMP_ONE_FACE_FORGETS_ON_YES` (the memory owner's call Q2
+            // of 1 Dec on #8654), nobody not theirs seen saying it is enough:
+            // the guest still in view and silent no longer holds it.
             (Some(Whose::Room), Some(person))
-                if line.matched && line.in_view && (line.seen_saying || !line.others_in_view) =>
+                if line.matched
+                    && line.in_view
+                    && (line.seen_saying
+                        || !line.others_in_view
+                        || (crate::second_provider::one_face_forgets_on_yes()
+                            && !line.someone_elses)) =>
             {
                 told.push(if line.seen_saying {
                     "memory session: began for a known person, seen saying it in the room's conversation"
-                } else {
+                } else if !line.others_in_view {
                     "memory session: began for a known person, the guest gone"
+                } else {
+                    "memory session: began for a known person, nobody not theirs seen saying it (LAMP_ONE_FACE_FORGETS_ON_YES)"
                 });
                 *open = Some(begin(Whose::Person(Arc::from(person))));
                 theirs(line, &mut told)
@@ -390,6 +400,9 @@ mod tests {
 
     #[test]
     fn a_guests_room_session_holds_p_until_p_is_seen_speaking_or_the_guest_goes() {
+        // The switch off: as before (the memory owner's call Q2 of 1 Dec on
+        // #8654 changes it only with `LAMP_ONE_FACE_FORGETS_ON_YES`).
+        crate::second_provider::set_one_face_forgets_on_yes_for_test(Some(false));
         let (session, _, now) = session();
         let guest = Line {
             any_face: true,
@@ -419,6 +432,44 @@ mod tests {
             judged.told,
             ["memory session: began for a known person, the guest gone"]
         );
+        crate::second_provider::set_one_face_forgets_on_yes_for_test(None);
+    }
+
+    /// The memory owner's call Q2 of 1 Dec on #8654 (option (a)), with
+    /// `LAMP_ONE_FACE_FORGETS_ON_YES` on: in a guest's room session, P comes
+    /// in with the guest still in view and nobody seen speaking: P's line
+    /// and P's session at once, never held for P's mouth. A face not P's
+    /// seen speaking it is still the room's.
+    #[test]
+    fn with_the_switch_on_a_guests_room_session_gives_p_their_line_the_guest_silent() {
+        crate::second_provider::set_one_face_forgets_on_yes_for_test(Some(true));
+        let (session, _, now) = session();
+        let guest = Line {
+            any_face: true,
+            ..Line::default()
+        };
+        assert_eq!(session.line(&guest, now, None).verdict, Verdict::Today);
+        let with_guest = Line {
+            others_in_view: true,
+            ..alone(P)
+        };
+        let judged = session.line(&with_guest, now, None);
+        assert_eq!(judged.verdict, Verdict::Theirs);
+        assert_eq!(
+            judged.told[0],
+            "memory session: began for a known person, nobody not theirs seen saying it (LAMP_ONE_FACE_FORGETS_ON_YES)"
+        );
+        assert!(session.looks_for(P, now, None));
+        // The guest seen speaking in another room session: the room's.
+        let (session, _, now) = self::session();
+        session.line(&guest, now, None);
+        let spoken = Line {
+            someone_elses: true,
+            ..with_guest
+        };
+        assert_eq!(session.line(&spoken, now, None).verdict, Verdict::Today);
+        assert!(!session.looks_for(P, now, None));
+        crate::second_provider::set_one_face_forgets_on_yes_for_test(None);
     }
 
     #[test]

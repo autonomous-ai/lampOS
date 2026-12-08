@@ -1,0 +1,20 @@
+{
+  "schema": "agent-decoder-model/1",
+  "model": "faster-whisper-base.en",
+  "files": {
+    "model.bin": "2a166925539a16005f14ff328359f9b9adb9dc4fb631bb3b227526862e93e2ef",
+    "config.json": "f3bc3821e9fc76a27bae538e11ae5b677dcdd352b4600429ce7951d398569aeb",
+    "tokenizer.json": "929c5252409436dce1b38a75d1abbcb5e132d170d8e324e4e04ed915fa2d22df",
+    "vocabulary.txt": "ff77588746d3a2595d32ab5b69ffd7b95ce2441ac57533cb66fc3eb575a115cf"
+  },
+  "dependencies": {
+    "python": "3.12.10",
+    "faster-whisper": "1.2.1",
+    "ctranslate2": "4.9.1",
+    "numpy": "2.5.5"
+  },
+  "cpu_threads": 2,
+  "workers": 1,
+  "network": "offline_only",
+  "qualification": "file_only_check_no_room_calibration"
+}

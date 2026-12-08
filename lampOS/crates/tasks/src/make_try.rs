@@ -193,6 +193,16 @@ pub struct Ran {
     pub said_first: Option<String>,
 }
 
+/// The first non-empty line of `text`, at most 120 characters.
+fn first_line(text: &str) -> String {
+    let line = text
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or("");
+    line.chars().take(120).collect()
+}
+
 /// The last `most` bytes of `text`, on a character's edge, in one line.
 fn tail(text: &str, most: usize) -> String {
     let text = text.trim();
@@ -205,6 +215,11 @@ fn tail(text: &str, most: usize) -> String {
         .map(|c| if c.is_control() { ' ' } else { c })
         .collect()
 }
+
+/// The first line a task's script prints when its fetch failed (the make
+/// guide's "FETCH FAILED: why", #8079's leg F on Alex, 7 Dec: a watch whose
+/// fetch failed printed something, passed its try, and then never spoke).
+pub const FETCH_FAILED: &str = "FETCH FAILED";
 
 /// Whether `script`'s run `ran` passes a try of a `kind` skill; else its
 /// words for the repair.
@@ -229,6 +244,10 @@ pub fn judged(kind: Kind, script: &str, ran: &Ran) -> Result<(), String> {
         Kind::Run if ran.said == Some(0) => Err(format!("{script} {SAID_NOTHING}")),
         Kind::Task if ran.stdout.trim().is_empty() => Err(format!(
             "{script} printed nothing when tried: a task's script prints what the agent sums up"
+        )),
+        Kind::Task if ran.stdout.trim_start().starts_with(FETCH_FAILED) => Err(format!(
+            "{script} could not fetch when tried: {}",
+            first_line(&ran.stdout)
         )),
         _ => Ok(()),
     }
@@ -360,12 +379,13 @@ impl Tries {
                 }
             };
             eprintln!(
-                "[lamp-tasks] make try: {script}: exit {}, {} s limit{}, said {}",
+                "[lamp-tasks] make try: {script}: exit {}, {} s limit{}, said {}, printed first: {:?}",
                 ran.code.map_or("none".to_owned(), |code| code.to_string()),
                 TRY_WITHIN.as_secs(),
                 if ran.timed_out { " passed" } else { "" },
                 ran.said
                     .map_or("unknown".to_owned(), |said| said.to_string()),
+                first_line(&ran.stdout),
             );
             if let Err(why) = judged(plan.kind, script, &ran) {
                 return json!({"ok": true, "tried": true, "passed": false, "why": why});
@@ -674,9 +694,23 @@ mod tests {
         assert_eq!(judged(Kind::Task, "scripts/fetch.py", &helper), Ok(()));
         let empty = Ran {
             stdout: " \n".into(),
-            ..helper
+            ..helper.clone()
         };
         assert!(judged(Kind::Task, "scripts/fetch.py", &empty).is_err());
+        // A fetch that failed is never a passed try, whatever else it printed.
+        let failed = Ran {
+            stdout: "\nFETCH FAILED: HTTP 403 from api.example.com\nprice: unknown\n".into(),
+            ..helper.clone()
+        };
+        assert_eq!(
+            judged(Kind::Task, "scripts/main.py", &failed),
+            Err("scripts/main.py could not fetch when tried: FETCH FAILED: HTTP 403 from api.example.com".to_owned())
+        );
+        let mentions = Ran {
+            stdout: "price 91000; no FETCH FAILED today".into(),
+            ..helper
+        };
+        assert_eq!(judged(Kind::Task, "scripts/main.py", &mentions), Ok(()));
     }
 
     /// What a [`Fake`] launch was asked: each script and its grants.

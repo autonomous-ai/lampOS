@@ -1,0 +1,26 @@
+name: lampOS kit start
+
+# One command from a bare Ubuntu to a moving (simulated) lamp stays under 120 s (lampOS/dev/start.sh, #9674).
+on:
+  pull_request:
+    paths:
+      - 'lampOS/dev/start*.sh'
+      - 'lampOS/dev/python/**'
+      - '.github/workflows/lampos-kit-start.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  start:
+    name: lampOS kit — one command to a nod, 120 s at most
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker run --rm -v "$PWD:/repo:ro" ubuntu:24.04 sh /repo/lampOS/dev/start-test.sh
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -e 'lampOS/dev/python[test]'
+      - run: python -m pytest -q lampOS/dev/python/tests/test_hello.py lampOS/dev/python/tests/test_version.py

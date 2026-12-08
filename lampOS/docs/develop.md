@@ -181,7 +181,7 @@ lamp's lease events (`lease.state`, `lease.lost_why`):
 
 | what happens at the lamp | your lease |
 |---|---|
-| someone talks to the lamp | `suspended` (`conversation`), then `held` again when the talk ends |
+| the voice thinks or speaks (not on a bare listening) | `suspended` (`conversation`), then `held` again when the talk ends or the voice listens again |
 | a hand on its head, or someone says "stop" | `lost` (`hand`, `stop_heard`) |
 | the privacy switch, a pause, or sleep | `lost` (`private`, `paused`, `asleep`); new takes are refused |
 | the owner takes it in the app, or revokes this computer | `lost` (`taken_by_owner_app`, `revoked`) |
@@ -471,6 +471,27 @@ key, or it is refused until the skill is removed.
 **What a signature means:** the bytes are that key's, not that its owner is
 anyone in particular. What the skill may do is still only what the owner
 granted, and the picture still waits for the owner's yes.
+
+## A lamp in China (#9360)
+
+Each line says what was tried (2 Dec, on the virtual lamp) and what is read from the code and was not tried.
+
+**What changes on a lamp the backend places in mainland China** (its region file, `/var/lib/lampos-cloud/region`, says `CN`):
+- **The voice runs its second route alone** (speech to text, a text model, speech out, through the Autonomous relay); Gemini Live is never used. *Tried 2 Dec on the virtual lamp (lampos-virtual:try): the voice said "the voice route is second only ... Gemini Live is not used"; no Google key is involved.*
+- **A first round may begin later:** 5 s, or 4 s after the wait's sound, instead of 3 s and 3 s. *Tried 2 Dec on the virtual lamp with the region file set to `CN` before the voice's second worker started: the worker said `region CN: a first round may begin as late as 5000 ms, 4000 ms after the wait's sound`. The limits were not timed on a spoken turn (the container has no microphone).*
+- **Name servers and time:** after the router's, AliDNS (223.5.5.5) and DNSPod (119.29.29.29), then 1.1.1.1 and 8.8.8.8; time from ntp.aliyun.com, ntp.tencent.com, cn.pool.ntp.org and Debian's pool. *From the code (`crates/update/src/install.rs`), not tried: the container has no name-server or time setup, and 75c9's region file says `VN`.*
+- **Updates** come from the CDN (`cdn.autonomous.ai`), not GitHub, which a lamp in China cannot reach. *From the code (`cdn_feed.rs`), not tried.*
+- **Setup's Wi-Fi check** pings 223.5.5.5 first and does its TLS check to `campaign-api.autonomous.ai:443`, not to Google. *From the code (`setup/src/wifi.rs`).*
+
+**Your own model.** A DeepSeek or Qwen model that lives in your program needs nothing from the lamp: your program calls it and drives the lamp through the SDK (`say`, `look`, `light`, `phrase.heard`, `camera.snapshot`). Making a model the lamp's own chat model needs a person's key and an OpenAI-compatible https endpoint (`keys.set` with a base URL, checked with `GET <endpoint>/models`). *Not tried: no own key was available.*
+
+**What a venue's network could block.** From the code (the purpose of each host is not traced):
+- Autonomous: `campaign-api.autonomous.ai` (the relay: chat, search, speech), `cdn.autonomous.ai` (updates), `www.autonomous.ai`, `harness.autonomous.ai`, `apiv2.autonomous.ai`; and `github.com` for updates (the CDN is the fallback).
+- Your own keys' providers: `api.deepseek.com`, `api.deepgram.com`, `api.elevenlabs.io`, `openrouter.ai`, `api.openai.com`, `api.anthropic.com`.
+- Google: `generativelanguage.googleapis.com` and `storage.googleapis.com` (blocked in China; not needed on the second route).
+- Also named in the code: `registry.npmjs.org`, `api.met.no`, `api.open-meteo.com`, `geocoding-api.open-meteo.com`, `api.coinbase.com`, `duckduckgo.com`.
+- Name and time servers above.
+- **The one a venue most often blocks is on the venue's own Wi-Fi: client isolation, or blocked multicast.** Your program reaches the lamp on the same network, by the address you give with `--host` or by `lamp find` (mDNS), so a network that isolates clients stops both before any host above. Pair with `--host <the lamp's IP address>`, and ask for a network without client isolation (or bring a router).
 
 ## Where next
 

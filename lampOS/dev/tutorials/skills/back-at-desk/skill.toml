@@ -1,0 +1,29 @@
+version = "1.0.0"
+needs = ["eyes", "body", "light"]
+
+[permissions]               # what it may read and use
+topics = ["room/presence", "voice/state"]
+body = true
+light = true
+
+[[trigger]]                 # how it starts: a topic, not the voice
+topic = "room/presence"
+field = "someone"
+equals = true
+when = "appears"            # someone, where there was nobody
+absent_for = "5m"           # after five minutes or more away
+cooldown = "30m"            # at most once in half an hour
+
+[[while]]                   # never in the middle of a conversation
+topic = "voice/state"
+field = "state"
+equals = "resting"
+
+[ask]                       # the lamp may hold back what it starts itself
+policy = "unprompted"
+
+[[do]]
+body = { gesture = "nod" }
+
+[[do]]
+light = { colour = "warm", level = 3, for = "20s" }

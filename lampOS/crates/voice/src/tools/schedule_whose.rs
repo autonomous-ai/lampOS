@@ -446,6 +446,18 @@ mod tests {
         revoked.revoke();
         let told = caller_among(Some(&lease), "list_reminders", &owners, true);
         assert_eq!(told["asker"]["person"], Value::Null, "revoked");
+        // Kept for the owner away (`LAMP_OWNER_AWAY_KEEP`, #9374): its keep
+        // only, never its reminders' reads, nor whom a reminder is set by.
+        let away = scope(ScopeSnapshot::room(), 38);
+        assert!(away.lease().keep_for_owner_away(&id("Ann")));
+        for name in READS.into_iter().chain(SETS) {
+            let told = caller_among(Some(&away.lease()), name, &owners, true);
+            assert_eq!(
+                told,
+                json!({"asker":{"person":null,"owner":false},"setter":null}),
+                "{name}: the room's"
+            );
+        }
         // A line seen as Ann's own reads as before, the owner's.
         let ann = scope(ScopeSnapshot::of("Ann"), 37);
         assert_eq!(

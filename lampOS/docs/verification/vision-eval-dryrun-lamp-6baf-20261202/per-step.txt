@@ -1,0 +1,21 @@
+part1 (recording 1796182448905): 3449 looks, dropped 0, unreadable pictures 2
+step             s looks  faces in a look  checks  name held (looks)  paths
+arrive          12    42  {1: 42}               6  {'None': 42}       {'let_go': 6}
+remember         2     5  {1: 5}                5  {'None': 5}        {'taking': 5}
+look            30   113  {1: 113}             15  {'PA': 113}        {'found': 15}
+monitor         90   339  {1: 295, 2: 44}      43  {'PA': 339}        {'found': 43}
+head_down       45   166  {0: 1, 1: 139, 2: 24, 3: 2}      24  {'PA': 166}        {'found': 19, 'held': 3, 'away': 2}
+talk            30   111  {1: 103, 2: 8}       14  {'PA': 111}        {'found': 14}
+covered         30   105  {1: 105}             18  {'PA': 105}        {'found': 14, 'held': 2, 'carried': 1, 'away': 1}
+
+part2 (recording 1796185890849): 734 looks, dropped 0, unreadable pictures 0
+step             s looks  faces in a look  checks  name held (looks)  paths
+arrive          24    89  {0: 1, 1: 88}        17  {'PA': 89}         {'found': 13, 'carried': 1, 'rematched': 3}
+lean            40   147  {1: 147}             29  {'PA': 147}        {'found': 27, 'rematched': 1, 'away': 1}
+passer          20    73  {0: 5, 1: 68}        14  {'PA': 73}         {'found': 13, 'held': 1}
+leave           13    49  {0: 6, 1: 43}         9  {'PA': 49}         {'found': 6, 'held': 1, 'unprinted_sure': 1, 'rematched': 1}
+away            20    53  {0: 35, 1: 18}       10  {'PA': 53}         {'unprinted_sure': 7, 'found': 3}
+back            11    37  {0: 3, 1: 34}        11  {'PA': 37}         {'unprinted_sure': 1, 'away': 3, 'rematched': 1, 'carried': 2, 'found': 4}
+back_look       30   112  {1: 110, 2: 2}       14  {'PA': 112}        {'found': 14}
+screen          30   111  {1: 109, 2: 2}       16  {'PA': 111}        {'found': 16}
+go              22    63  {0: 19, 1: 44}       10  {'PA': 63}         {'found': 4, 'unprinted_sure': 4, 'carried': 1, 'away': 1}

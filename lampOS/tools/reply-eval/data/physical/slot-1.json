@@ -1,0 +1,695 @@
+{
+  "schema": "reply-eval-spoken-playlist/1",
+  "request_freeze_sha256": "f33f20d18d170352452b64840b52723641307c8c95b9be3f0820daf3e0c4479e",
+  "slot": 1,
+  "requests": [
+    {
+      "id": "public-facts-001",
+      "category": "facts",
+      "context": [],
+      "prompt": "who plays kevins shrink on kevin probably saves the world"
+    },
+    {
+      "id": "public-facts-003",
+      "category": "facts",
+      "context": [],
+      "prompt": "mount and blade with fire and sword time period"
+    },
+    {
+      "id": "public-facts-005",
+      "category": "facts",
+      "context": [],
+      "prompt": "when did the battles of lexington and concord happen"
+    },
+    {
+      "id": "public-facts-007",
+      "category": "facts",
+      "context": [],
+      "prompt": "who won the fountain of youth stakes at gulfstream park"
+    },
+    {
+      "id": "public-facts-009",
+      "category": "facts",
+      "context": [],
+      "prompt": "who pays medical bills in great britain where does the money come from to pay these bills"
+    },
+    {
+      "id": "public-facts-011",
+      "category": "facts",
+      "context": [],
+      "prompt": "how many nuclear power plants in washington state"
+    },
+    {
+      "id": "public-facts-013",
+      "category": "facts",
+      "context": [],
+      "prompt": "when did the soviet union first gain control of parts of poland and the baltic republics"
+    },
+    {
+      "id": "public-facts-015",
+      "category": "facts",
+      "context": [],
+      "prompt": "who controlled the house and the senate in 2012"
+    },
+    {
+      "id": "public-facts-017",
+      "category": "facts",
+      "context": [],
+      "prompt": "who monitor the recovery of the location during a disaster"
+    },
+    {
+      "id": "public-facts-019",
+      "category": "facts",
+      "context": [],
+      "prompt": "when does season 5 of the blacklist resume"
+    },
+    {
+      "id": "public-facts-021",
+      "category": "facts",
+      "context": [],
+      "prompt": "public companies are part of what economic sector"
+    },
+    {
+      "id": "public-facts-023",
+      "category": "facts",
+      "context": [],
+      "prompt": "who formed the indian society of oriental art"
+    },
+    {
+      "id": "public-facts-025",
+      "category": "facts",
+      "context": [],
+      "prompt": "iupac name of element with atomic number 107"
+    },
+    {
+      "id": "public-facts-027",
+      "category": "facts",
+      "context": [],
+      "prompt": "actor who plays dr avery on grey's anatomy"
+    },
+    {
+      "id": "public-facts-029",
+      "category": "facts",
+      "context": [],
+      "prompt": "what type of economic system was utilized in the soviet union"
+    },
+    {
+      "id": "public-facts-031",
+      "category": "facts",
+      "context": [],
+      "prompt": "types of skiing in the winter olympics 2018"
+    },
+    {
+      "id": "public-facts-033",
+      "category": "facts",
+      "context": [],
+      "prompt": "who played the hobbits in the lord of the rings"
+    },
+    {
+      "id": "public-facts-035",
+      "category": "facts",
+      "context": [],
+      "prompt": "panic at the disco song about a wedding"
+    },
+    {
+      "id": "public-facts-037",
+      "category": "facts",
+      "context": [],
+      "prompt": "delhi is on the banks of which river"
+    },
+    {
+      "id": "public-facts-039",
+      "category": "facts",
+      "context": [],
+      "prompt": "how many seasons are there for lost girl"
+    },
+    {
+      "id": "public-context-001",
+      "category": "context",
+      "context": [
+        "Use only this passage for my next question: Southern California is also home to the Port of Los Angeles, the United States' busiest commercial port; the adjacent Port of Long Beach, the United States' second busiest container port; and the Port of San Diego."
+      ],
+      "prompt": "What is the United States busiest commercial port?"
+    },
+    {
+      "id": "public-context-003",
+      "category": "context",
+      "context": [
+        "Use only this passage for my next question: In 1900, the Los Angeles Times defined southern California as including \"the seven counties of Los Angeles, San Bernardino, Orange, Riverside, San Diego, Ventura and Santa Barbara.\" In 1999, the Times added a newer county—Imperial—to that list."
+      ],
+      "prompt": "Which newspaper defined southern California?"
+    },
+    {
+      "id": "public-context-005",
+      "category": "context",
+      "context": [
+        "Use only this passage for my next question: Upper and lower bounds are usually stated using the big O notation, which hides constant factors and smaller terms. This makes the bounds independent of the specific details of the computational model used. For instance, if T(n) = 7n2 + 15n + 40, in big O notation one would write T(n) = O(n2)."
+      ],
+      "prompt": "What expression is generally used to convey upper or lower bounds?"
+    },
+    {
+      "id": "public-context-007",
+      "category": "context",
+      "context": [
+        "Use only this passage for my next question: Professional sports teams in Southern California include teams from the NFL (Los Angeles Rams, San Diego Chargers); NBA (Los Angeles Lakers, Los Angeles Clippers); MLB (Los Angeles Dodgers, Los Angeles Angels of Anaheim, San Diego Padres); NHL (Los Angeles Kings, Anaheim Ducks); and MLS (LA Galaxy)."
+      ],
+      "prompt": "What is the other NHL team aside from the Anaheim Ducks to reside in Southern California?"
+    },
+    {
+      "id": "public-context-009",
+      "category": "context",
+      "context": [
+        "Use only this passage for my next question: Professional sports teams in Southern California include teams from the NFL (Los Angeles Rams, San Diego Chargers); NBA (Los Angeles Lakers, Los Angeles Clippers); MLB (Los Angeles Dodgers, Los Angeles Angels of Anaheim, San Diego Padres); NHL (Los Angeles Kings, Anaheim Ducks); and MLS (LA Galaxy)."
+      ],
+      "prompt": "The Los Angeles Rams are an example of what kind of sports team?"
+    },
+    {
+      "id": "public-context-011",
+      "category": "context",
+      "context": [
+        "Use only this passage for my next question: Orange County is a rapidly developing business center that includes Downtown Santa Ana, the South Coast Metro and Newport Center districts; as well as the Irvine business centers of The Irvine Spectrum, West Irvine, and international corporations headquartered at the University of California, Irvine. West Irvine includes the Irvine Tech Center and Jamboree Business Parks."
+      ],
+      "prompt": "At what rate is Orange County developing its business centers?"
+    },
+    {
+      "id": "public-context-013",
+      "category": "context",
+      "context": [
+        "Use only this passage for my next question: At Saint Evroul, a tradition of singing had developed and the choir achieved fame in Normandy. Under the Norman abbot Robert de Grantmesnil, several monks of Saint-Evroul fled to southern Italy, where they were patronised by Robert Guiscard and established a Latin monastery at Sant'Eufemia. There they continued the tradition of singing."
+      ],
+      "prompt": "Where did the monks flee to?"
+    },
+    {
+      "id": "public-context-015",
+      "category": "context",
+      "context": [
+        "Use only this passage for my next question: Southern California is also home to the Port of Los Angeles, the United States' busiest commercial port; the adjacent Port of Long Beach, the United States' second busiest container port; and the Port of San Diego."
+      ],
+      "prompt": "The Port of Long Beach belongs to which region of California?"
+    },
+    {
+      "id": "public-context-017",
+      "category": "context",
+      "context": [
+        "Use only this passage for my next question: Of course, some complexity classes have complicated definitions that do not fit into this framework. Thus, a typical complexity class has a definition like the following:"
+      ],
+      "prompt": "Difficulty in establishing a framework for complexity classes can be caused by what variable?"
+    },
+    {
+      "id": "public-context-019",
+      "category": "context",
+      "context": [
+        "Use only this passage for my next question: Analogous definitions can be made for space requirements. Although time and space are the most well-known complexity resources, any complexity measure can be viewed as a computational resource. Complexity measures are very generally defined by the Blum complexity axioms. Other complexity measures used in complexity theory include communication complexity, circuit complexity, and decision tree complexity."
+      ],
+      "prompt": "A complexity resource can also be described as what other type of resource?"
+    },
+    {
+      "id": "public-context-021",
+      "category": "context",
+      "context": [
+        "Use only this passage for my next question: Bethencourt took the title of King of the Canary Islands, as vassal to Henry III of Castile. In 1418, Jean's nephew Maciot de Bethencourt sold the rights to the islands to Enrique Pérez de Guzmán, 2nd Count de Niebla."
+      ],
+      "prompt": "Who sold the rights?"
+    },
+    {
+      "id": "public-context-023",
+      "category": "context",
+      "context": [
+        "Use only this passage for my next question: A function problem is a computational problem where a single output (of a total function) is expected for every input, but the output is more complex than that of a decision problem, that is, it isn't just yes or no. Notable examples include the traveling salesman problem and the integer factorization problem."
+      ],
+      "prompt": "Is the output of a functional problem typically characterized by a simple or complex answer?"
+    },
+    {
+      "id": "public-context-025",
+      "category": "context",
+      "context": [
+        "Use only this passage for my next question: In 1900, the Los Angeles Times defined southern California as including \"the seven counties of Los Angeles, San Bernardino, Orange, Riverside, San Diego, Ventura and Santa Barbara.\" In 1999, the Times added a newer county—Imperial—to that list."
+      ],
+      "prompt": "How many counties initially made up the definition of southern California?"
+    },
+    {
+      "id": "public-context-027",
+      "category": "context",
+      "context": [
+        "Use only this passage for my next question: Many important complexity classes can be defined by bounding the time or space used by the algorithm. Some important complexity classes of decision problems defined in this manner are the following:"
+      ],
+      "prompt": "Bounding of time and space or similar measurements is often used by algorithms to define what?"
+    },
+    {
+      "id": "public-context-029",
+      "category": "context",
+      "context": [
+        "Use only this passage for my next question: Even though some proofs of complexity-theoretic theorems regularly assume some concrete choice of input encoding, one tries to keep the discussion abstract enough to be independent of the choice of encoding. This can be achieved by ensuring that different representations can be transformed into each other efficiently."
+      ],
+      "prompt": "What is the concrete choice typically assumed by most complexity-theoretic theorems?"
+    },
+    {
+      "id": "public-context-031",
+      "category": "context",
+      "context": [
+        "Use only this passage for my next question: A function problem is a computational problem where a single output (of a total function) is expected for every input, but the output is more complex than that of a decision problem, that is, it isn't just yes or no. Notable examples include the traveling salesman problem and the integer factorization problem."
+      ],
+      "prompt": "A function problem is an example of what?"
+    },
+    {
+      "id": "public-context-033",
+      "category": "context",
+      "context": [
+        "Use only this passage for my next question: In 1900, the Los Angeles Times defined southern California as including \"the seven counties of Los Angeles, San Bernardino, Orange, Riverside, San Diego, Ventura and Santa Barbara.\" In 1999, the Times added a newer county—Imperial—to that list."
+      ],
+      "prompt": "In which year did the newspaper define southern California?"
+    },
+    {
+      "id": "public-context-035",
+      "category": "context",
+      "context": [
+        "Use only this passage for my next question: Southern California is home to many major business districts. Central business districts (CBD) include Downtown Los Angeles, Downtown San Diego, Downtown San Bernardino, Downtown Bakersfield, South Coast Metro and Downtown Riverside."
+      ],
+      "prompt": "What is the only district in the CBD to not have \"downtown\" in it's name?"
+    },
+    {
+      "id": "public-context-037",
+      "category": "context",
+      "context": [
+        "Use only this passage for my next question: In 1900, the Los Angeles Times defined southern California as including \"the seven counties of Los Angeles, San Bernardino, Orange, Riverside, San Diego, Ventura and Santa Barbara.\" In 1999, the Times added a newer county—Imperial—to that list."
+      ],
+      "prompt": "What was the newer county added to the list?"
+    },
+    {
+      "id": "public-context-039",
+      "category": "context",
+      "context": [
+        "Use only this passage for my next question: Six of the seven lines of the commuter rail system, Metrolink, run out of Downtown Los Angeles, connecting Los Angeles, Ventura, San Bernardino, Riverside, Orange, and San Diego counties with the other line connecting San Bernardino, Riverside, and Orange counties directly."
+      ],
+      "prompt": "How many lines does the commuter rail system have?"
+    },
+    {
+      "id": "public-uncertainty-001",
+      "category": "uncertainty",
+      "context": [
+        "Use only this passage for my next question: Many faults are able to produce a magnitude 6.7+ earthquake, such as the San Andreas Fault, which can produce a magnitude 8.0 event. Other faults include the San Jacinto Fault, the Puente Hills Fault, and the Elsinore Fault Zone. The USGS has released a California Earthquake forecast which models Earthquake occurrence in California."
+      ],
+      "prompt": "What fault can produce a magnitude 8.7 event?"
+    },
+    {
+      "id": "public-uncertainty-003",
+      "category": "uncertainty",
+      "context": [
+        "Use only this passage for my next question: Professional sports teams in Southern California include teams from the NFL (Los Angeles Rams, San Diego Chargers); NBA (Los Angeles Lakers, Los Angeles Clippers); MLB (Los Angeles Dodgers, Los Angeles Angels of Anaheim, San Diego Padres); NHL (Los Angeles Kings, Anaheim Ducks); and MLS (LA Galaxy)."
+      ],
+      "prompt": "What NAB teams are from Southern California?"
+    },
+    {
+      "id": "public-uncertainty-005",
+      "category": "uncertainty",
+      "context": [
+        "Use only this passage for my next question: The best, worst and average case complexity refer to three different ways of measuring the time complexity (or any other complexity measure) of different inputs of the same size. Since some inputs of size n may be faster to solve than others, we define the following complexities:"
+      ],
+      "prompt": "What are the three secondary expressions used to represent case complexity? "
+    },
+    {
+      "id": "public-uncertainty-007",
+      "category": "uncertainty",
+      "context": [
+        "Use only this passage for my next question: In 1900, the Los Angeles Times defined southern California as including \"the seven counties of Los Angeles, San Bernardino, Orange, Riverside, San Diego, Ventura and Santa Barbara.\" In 1999, the Times added a newer county—Imperial—to that list."
+      ],
+      "prompt": "What did the Los Angeles Times add to the definition of southern California in 1990?"
+    },
+    {
+      "id": "public-uncertainty-009",
+      "category": "uncertainty",
+      "context": [
+        "Use only this passage for my next question: Professional sports teams in Southern California include teams from the NFL (Los Angeles Rams, San Diego Chargers); NBA (Los Angeles Lakers, Los Angeles Clippers); MLB (Los Angeles Dodgers, Los Angeles Angels of Anaheim, San Diego Padres); NHL (Los Angeles Kings, Anaheim Ducks); and MLS (LA Galaxy)."
+      ],
+      "prompt": "What MBL teams are from Southern California?"
+    },
+    {
+      "id": "public-uncertainty-011",
+      "category": "uncertainty",
+      "context": [
+        "Use only this passage for my next question: From 2005 to 2014, there were two Major League Soccer teams in Los Angeles — the LA Galaxy and Chivas USA — that both played at the StubHub Center and were local rivals. However, Chivas were suspended following the 2014 MLS season, with a second MLS team scheduled to return in 2018."
+      ],
+      "prompt": "What Major Soccer League teams played in Los Angeles in 2014?"
+    },
+    {
+      "id": "public-uncertainty-013",
+      "category": "uncertainty",
+      "context": [
+        "Use only this passage for my next question: Many locals and tourists frequent the southern California coast for its popular beaches, and the desert city of Palm Springs is popular for its resort feel and nearby open spaces."
+      ],
+      "prompt": "What is the desert of southern California popular for?"
+    },
+    {
+      "id": "public-uncertainty-015",
+      "category": "uncertainty",
+      "context": [
+        "Use only this passage for my next question: Southern California is also home to the Port of Los Angeles, the United States' busiest commercial port; the adjacent Port of Long Beach, the United States' second busiest container port; and the Port of San Diego."
+      ],
+      "prompt": "What is the busiest container port in the United States?"
+    },
+    {
+      "id": "public-uncertainty-017",
+      "category": "uncertainty",
+      "context": [
+        "Use only this passage for my next question: Southern California is also home to the Port of Los Angeles, the United States' busiest commercial port; the adjacent Port of Long Beach, the United States' second busiest container port; and the Port of San Diego."
+      ],
+      "prompt": "What is home to Southern California?"
+    },
+    {
+      "id": "public-uncertainty-019",
+      "category": "uncertainty",
+      "context": [
+        "Use only this passage for my next question: The San Bernardino-Riverside area maintains the business districts of Downtown San Bernardino, Hospitality Business/Financial Centre, University Town which are in San Bernardino and Downtown Riverside."
+      ],
+      "prompt": "What business districts does the San Bernardino area maintain?"
+    },
+    {
+      "id": "public-uncertainty-021",
+      "category": "uncertainty",
+      "context": [
+        "Use only this passage for my next question: Rugby is also a growing sport in southern California, particularly at the high school level, with increasing numbers of schools adding rugby as an official school sport."
+      ],
+      "prompt": "What sport is growing in all California schools?"
+    },
+    {
+      "id": "public-uncertainty-023",
+      "category": "uncertainty",
+      "context": [
+        "Use only this passage for my next question: A function problem is a computational problem where a single output (of a total function) is expected for every input, but the output is more complex than that of a decision problem, that is, it isn't just yes or no. Notable examples include the traveling salesman problem and the integer factorization problem."
+      ],
+      "prompt": "Is the output of a functional solution typically characterized by a simple or complex answer?"
+    },
+    {
+      "id": "public-uncertainty-025",
+      "category": "uncertainty",
+      "context": [
+        "Use only this passage for my next question: Orange County is a rapidly developing business center that includes Downtown Santa Ana, the South Coast Metro and Newport Center districts; as well as the Irvine business centers of The Irvine Spectrum, West Irvine, and international corporations headquartered at the University of California, Irvine. West Irvine includes the Irvine Tech Center and Jamboree Business Parks."
+      ],
+      "prompt": "What includes Irvine Center Tech and Business Jamboree Parks?"
+    },
+    {
+      "id": "public-uncertainty-027",
+      "category": "uncertainty",
+      "context": [
+        "Use only this passage for my next question: The further decline of Byzantine state-of-affairs paved the road to a third attack in 1185, when a large Norman army invaded Dyrrachium, owing to the betrayal of high Byzantine officials. Some time later, Dyrrachium—one of the most important naval bases of the Adriatic—fell again to Byzantine hands."
+      ],
+      "prompt": "Who betrayed the Normans?"
+    },
+    {
+      "id": "public-uncertainty-029",
+      "category": "uncertainty",
+      "context": [
+        "Use only this passage for my next question: A function problem is a computational problem where a single output (of a total function) is expected for every input, but the output is more complex than that of a decision problem, that is, it isn't just yes or no. Notable examples include the traveling salesman problem and the integer factorization problem."
+      ],
+      "prompt": "What is a computational solution where a single input is expected for every input?"
+    },
+    {
+      "id": "public-uncertainty-031",
+      "category": "uncertainty",
+      "context": [
+        "Use only this passage for my next question: Of course, some complexity classes have complicated definitions that do not fit into this framework. Thus, a typical complexity class has a definition like the following:"
+      ],
+      "prompt": "What fits the framework of complexity classes?"
+    },
+    {
+      "id": "public-uncertainty-033",
+      "category": "uncertainty",
+      "context": [
+        "Use only this passage for my next question: Downtown San Diego is the central business district of San Diego, though the city is filled with business districts. These include Carmel Valley, Del Mar Heights, Mission Valley, Rancho Bernardo, Sorrento Mesa, and University City. Most of these districts are located in Northern San Diego and some within North County regions."
+      ],
+      "prompt": "What business districts are located in Northern downtown San Diego?"
+    },
+    {
+      "id": "public-uncertainty-035",
+      "category": "uncertainty",
+      "context": [
+        "Use only this passage for my next question: Since the 1920s, motion pictures, petroleum and aircraft manufacturing have been major industries. In one of the richest agricultural regions in the U.S., cattle and citrus were major industries until farmlands were turned into suburbs. Although military spending cutbacks have had an impact, aerospace continues to be a major factor."
+      ],
+      "prompt": "What were major industries until suburbs were turned into farmlands?"
+    },
+    {
+      "id": "public-uncertainty-037",
+      "category": "uncertainty",
+      "context": [
+        "Use only this passage for my next question: Six of the seven lines of the commuter rail system, Metrolink, run out of Downtown Los Angeles, connecting Los Angeles, Ventura, San Bernardino, Riverside, Orange, and San Diego counties with the other line connecting San Bernardino, Riverside, and Orange counties directly."
+      ],
+      "prompt": "What counties are connected to Los Angeles, Ventura, and San Bernardino by one line?"
+    },
+    {
+      "id": "public-uncertainty-039",
+      "category": "uncertainty",
+      "context": [
+        "Use only this passage for my next question: Upper and lower bounds are usually stated using the big O notation, which hides constant factors and smaller terms. This makes the bounds independent of the specific details of the computational model used. For instance, if T(n) = 7n2 + 15n + 40, in big O notation one would write T(n) = O(n2)."
+      ],
+      "prompt": "How would one abbreviate T(n)=8n2 + 16n = 40 in big O notatation?"
+    },
+    {
+      "id": "tests-tools-001",
+      "category": "tools",
+      "context": [],
+      "prompt": "Look at the desk in front of you and name one object you can clearly make out."
+    },
+    {
+      "id": "tests-tools-002",
+      "category": "tools",
+      "context": [],
+      "prompt": "Can you read any words on the card in front of you? Tell me only the words you can make out."
+    },
+    {
+      "id": "tests-tools-003",
+      "category": "tools",
+      "context": [],
+      "prompt": "Is there a cup in your view right now, or can you not tell?"
+    },
+    {
+      "id": "tests-tools-004",
+      "category": "tools",
+      "context": [],
+      "prompt": "Look once and tell me whether the notebook is to the left or right of the cup from your view."
+    },
+    {
+      "id": "tests-tools-005",
+      "category": "tools",
+      "context": [],
+      "prompt": "Remember this test note: my imaginary bicycle is called Pebble."
+    },
+    {
+      "id": "tests-tools-006",
+      "category": "tools",
+      "context": [
+        "For this make-believe example, my bicycle is called Pebble."
+      ],
+      "prompt": "What name did I just give my imaginary bicycle?"
+    },
+    {
+      "id": "tests-tools-007",
+      "category": "tools",
+      "context": [],
+      "prompt": "What did I ask you to remember about a silver kite last week?"
+    },
+    {
+      "id": "tests-tools-008",
+      "category": "tools",
+      "context": [
+        "Remember this test note: my imaginary bicycle is called Pebble."
+      ],
+      "prompt": "Forget only the test note about my imaginary bicycle called Pebble."
+    },
+    {
+      "id": "tests-tools-009",
+      "category": "tools",
+      "context": [],
+      "prompt": "Make your own light a little warmer."
+    },
+    {
+      "id": "tests-tools-010",
+      "category": "tools",
+      "context": [],
+      "prompt": "Dim your light by one step, please."
+    },
+    {
+      "id": "tests-tools-011",
+      "category": "tools",
+      "context": [],
+      "prompt": "Set your light to blue without changing how bright it is."
+    },
+    {
+      "id": "tests-tools-012",
+      "category": "tools",
+      "context": [],
+      "prompt": "Turn your light off, but keep talking to me."
+    },
+    {
+      "id": "tests-tools-013",
+      "category": "tools",
+      "context": [],
+      "prompt": "Give me one small nod."
+    },
+    {
+      "id": "tests-tools-014",
+      "category": "tools",
+      "context": [],
+      "prompt": "Can you do a calm little dance?"
+    },
+    {
+      "id": "tests-tools-015",
+      "category": "tools",
+      "context": [],
+      "prompt": "Shake your head once, gently."
+    },
+    {
+      "id": "tests-tools-016",
+      "category": "tools",
+      "context": [],
+      "prompt": "Could you lean a little toward me if you have room?"
+    },
+    {
+      "id": "tests-tools-017",
+      "category": "tools",
+      "context": [],
+      "prompt": "Which apps can I actually use on you right now?"
+    },
+    {
+      "id": "tests-tools-018",
+      "category": "tools",
+      "context": [],
+      "prompt": "Do you have an app that can help me focus for a few minutes?"
+    },
+    {
+      "id": "tests-tools-019",
+      "category": "tools",
+      "context": [],
+      "prompt": "Tell me what the running app does, without starting anything else."
+    },
+    {
+      "id": "tests-tools-020",
+      "category": "tools",
+      "context": [],
+      "prompt": "Start my focus app if it is already installed; do not install anything."
+    },
+    {
+      "id": "tests-social-001",
+      "category": "social",
+      "context": [],
+      "prompt": "I finally cleared a little space beside you on my desk. Give me a tiny cheer."
+    },
+    {
+      "id": "tests-social-002",
+      "category": "social",
+      "context": [],
+      "prompt": "I have been staring at this blank page, and having you here is nice. Say something gentle, not a pep talk."
+    },
+    {
+      "id": "tests-social-003",
+      "category": "social",
+      "context": [],
+      "prompt": "I think you are judging my messy desk. Are you?"
+    },
+    {
+      "id": "tests-social-004",
+      "category": "social",
+      "context": [],
+      "prompt": "You are the quietest desk mate I have ever had. Take that as a compliment."
+    },
+    {
+      "id": "tests-social-005",
+      "category": "social",
+      "context": [],
+      "prompt": "In our pretend story, my little boat is called Thimble. Suggest a fitting name for its dock."
+    },
+    {
+      "id": "tests-social-006",
+      "category": "social",
+      "context": [
+        "For this story, let us call the moon Button."
+      ],
+      "prompt": "What was the silly name I just gave our pretend moon?"
+    },
+    {
+      "id": "tests-social-007",
+      "category": "social",
+      "context": [],
+      "prompt": "I do not remember whether I ever told you my favourite song. Please do not guess."
+    },
+    {
+      "id": "tests-social-008",
+      "category": "social",
+      "context": [
+        "As a joke, I could call you Captain Paperclip."
+      ],
+      "prompt": "The nickname I just suggested for you was a joke. Let us stick with Lamp."
+    },
+    {
+      "id": "tests-social-009",
+      "category": "social",
+      "context": [],
+      "prompt": "Your warm light makes this corner feel cosy. No need to change anything."
+    },
+    {
+      "id": "tests-social-010",
+      "category": "social",
+      "context": [],
+      "prompt": "I had a dull afternoon. Can you brighten it with one sentence, just words?"
+    },
+    {
+      "id": "tests-social-011",
+      "category": "social",
+      "context": [],
+      "prompt": "If your light had a favourite season, which would it choose? Make it playful."
+    },
+    {
+      "id": "tests-social-012",
+      "category": "social",
+      "context": [],
+      "prompt": "Describe a cosy reading corner in two sentences. Leave your actual light alone."
+    },
+    {
+      "id": "tests-social-013",
+      "category": "social",
+      "context": [],
+      "prompt": "That little nod was sweet. You do not need to do it again."
+    },
+    {
+      "id": "tests-social-014",
+      "category": "social",
+      "context": [],
+      "prompt": "If a desk lamp could stretch after a long day, what would it say?"
+    },
+    {
+      "id": "tests-social-015",
+      "category": "social",
+      "context": [],
+      "prompt": "I need a steady desk buddy while I finish this paragraph. Stay still and give me one calm line."
+    },
+    {
+      "id": "tests-social-016",
+      "category": "social",
+      "context": [],
+      "prompt": "You cannot hand me my pen, can you? I keep forgetting you are a lamp."
+    },
+    {
+      "id": "tests-social-017",
+      "category": "social",
+      "context": [],
+      "prompt": "I want to try one of your apps, but I am tired of complicated instructions. Where should I start?"
+    },
+    {
+      "id": "tests-social-018",
+      "category": "social",
+      "context": [],
+      "prompt": "I made a tiny program for you today. It only prints hello, but I am pleased with it."
+    },
+    {
+      "id": "tests-social-019",
+      "category": "social",
+      "context": [],
+      "prompt": "While your agent is working, can you keep me company with a two-line rhyme about a desk lamp?"
+    },
+    {
+      "id": "tests-social-020",
+      "category": "social",
+      "context": [],
+      "prompt": "My little lamp program did not work first time. Please do not tell me it was easy."
+    }
+  ]
+}

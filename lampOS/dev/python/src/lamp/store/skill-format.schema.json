@@ -1,0 +1,1720 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lampos.dev/schema/skill-format/1",
+  "title": "lampOS skill.toml, format 1",
+  "description": "The shape of a skill package's skill.toml, as lamp-skills reads it (docs/skill-format.md). A TOML file is read as the JSON value of its tables. Shape only: the rules between keys (a trigger or a tool, a field test, permissions that cover every read and call) are lamp-skills' load check, listed in docs/skill-format.md. Tables marked core are read only for core skills and are checked by their own part.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "format": {
+      "description": "The rules' format: left out, 1. In format 2, look is presence alone (the presence topics with it) and camera the only picture. A lamp refuses a format it does not read.",
+      "enum": [
+        1,
+        2
+      ]
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "needs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "grants": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "What a do.task's script may reach through lamp-control: names of its grants, each once, never skills. Only beside a do.task; the lamp checks the names (docs/skills.md, 'A skill's task')."
+    },
+    "kind": {
+      "enum": [
+        "core",
+        "installable",
+        "addon"
+      ]
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})$"
+    },
+    "permissions": {
+      "$ref": "#/$defs/permissions"
+    },
+    "trigger": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/trigger"
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/trigger"
+          }
+        }
+      ]
+    },
+    "while": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/while"
+      }
+    },
+    "ask": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "policy"
+      ],
+      "properties": {
+        "policy": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "tool": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,47}$"
+    },
+    "asks": {
+      "description": "The phrases that ask for the skill (#6772): a heard line that is one of them, said plainly, calls its tool in code on the voice's second route. Only beside a tool with no choice and no flag; 2 to 8 words, one space between; that they are letters, digits and apostrophes, and none is listed twice whatever its case, is lamp-skills' load check.",
+      "type": "array",
+      "maxItems": 8,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[^ ]+( [^ ]+){1,7}$"
+      }
+    },
+    "knowledge": {
+      "description": "A file of the skill's folder told to the tool's call after its note, the section its choice names (#5790).",
+      "type": "string",
+      "pattern": "^[a-z0-9-]+\\.md$"
+    },
+    "choice": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "about",
+        "one_of"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9_-]{1,64}$",
+          "description": "A tool's argument is [a-z][a-z0-9_]{0,31}; a choice read from a trigger's field is a plain name."
+        },
+        "about": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "one_of": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "type": "string"
+          }
+        },
+        "default": {
+          "type": "string"
+        },
+        "field": {
+          "type": "string"
+        }
+      }
+    },
+    "flag": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "about"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$"
+        },
+        "about": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "again": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "within",
+        "if_heard"
+      ],
+      "properties": {
+        "within": {
+          "$ref": "#/$defs/duration"
+        },
+        "if_heard": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        },
+        "told": {
+          "type": "string",
+          "maxLength": 256
+        }
+      }
+    },
+    "still": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "most_a_day": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 24
+    },
+    "quiet": {
+      "$ref": "#/$defs/window"
+    },
+    "active": {
+      "$ref": "#/$defs/window"
+    },
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "group",
+        "per_hour"
+      ],
+      "properties": {
+        "group": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "per_hour": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 6
+        },
+        "gap": {
+          "description": "The least time between two runs of the group, 1m to 1h, by the largest any member names (#5207).",
+          "$ref": "#/$defs/duration"
+        },
+        "give_back_unsaid": {
+          "description": "A run of the group that said nothing (its say never begun) gives its place in the hour, and its gap, back, when any member names it (#5207).",
+          "type": "boolean"
+        }
+      }
+    },
+    "rest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "after_ignored"
+      ],
+      "properties": {
+        "after_ignored": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "within": {
+          "$ref": "#/$defs/duration"
+        }
+      }
+    },
+    "present": {
+      "description": "The values that stand in for the file's own, each key whole, with LAMP_NUDGES_PRESENT=on in lamp-skills (#5207); read, checked and ignored without it. When and how often the skill starts itself and what it does, never what it may read or use.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "trigger": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/trigger"
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/trigger"
+              }
+            }
+          ]
+        },
+        "while": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/while"
+          }
+        },
+        "most_a_day": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 24
+        },
+        "active": {
+          "$ref": "#/$defs/window"
+        },
+        "quiet": {
+          "$ref": "#/$defs/window"
+        },
+        "budget": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "group",
+            "per_hour"
+          ],
+          "properties": {
+            "group": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]+$"
+            },
+            "per_hour": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 6
+            },
+            "gap": {
+              "description": "The least time between two runs of the group, 1m to 1h, by the largest any member names (#5207).",
+              "$ref": "#/$defs/duration"
+            },
+            "give_back_unsaid": {
+              "description": "A run of the group that said nothing (its say never begun) gives its place in the hour, and its gap, back, when any member names it (#5207).",
+              "type": "boolean"
+            }
+          }
+        },
+        "rest": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "after_ignored"
+          ],
+          "properties": {
+            "after_ignored": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 5
+            },
+            "within": {
+              "$ref": "#/$defs/duration"
+            }
+          }
+        },
+        "ask": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "policy"
+          ],
+          "properties": {
+            "policy": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "do": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/step"
+          }
+        }
+      }
+    },
+    "apart": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "group",
+        "for"
+      ],
+      "description": "In a skill with no [budget] and no [stop] apart (#9053): never starts itself within for (1s to 1h) of another line of a skill of group, as a [stop] apart of that group; the seen reactions join the wellbeing nudges' gap.",
+      "properties": {
+        "group": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]{1,64}$"
+        },
+        "for": {
+          "type": "string",
+          "pattern": "^[0-9]+(ms|s|m|h)$"
+        },
+        "per_day": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 48,
+          "description": "The most lines a local day the skills of group start between them (#9053), by the least any member names; a line never heard gives its place back."
+        }
+      }
+    },
+    "stop": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool",
+        "about"
+      ],
+      "properties": {
+        "tool": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,47}$"
+        },
+        "about": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "when": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "When to call the stop function and when not, in short (#6218): the tools file's when with LAMP_USE_SKILL_SUMMARY on."
+        },
+        "group": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]{1,64}$",
+          "description": "In a skill with no [budget] (#7401): the skills under the skills folder that name the same group share the stop function, with no limit of their own; a group of a [budget] group's name shares that group's function too (no shipped skill since the owner's 27 Nov call: the nine wellbeing nudges are in no [budget]). Refused beside a [budget]; a pushed skill shares nothing."
+        },
+        "apart": {
+          "type": "string",
+          "pattern": "^[0-9]+(ms|s|m|h)$",
+          "description": "With group (the owner, 27 Nov): a member of the [stop] group never starts within this (1s to 1h) of any member's start, its own included save its retry of a line never heard (#9053), by the largest any member names (or any [apart] of the group); held back, its chance is kept and taken once it has passed. No count of its own. Nor within a minute after the person talked with the lamp (#9053)."
+        },
+        "per_day": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 48,
+          "description": "With apart (#9053): the most lines a local day the skills of its apart group start between them, by the least any member names; a line never heard gives its place back."
+        },
+        "done": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "how",
+            "for",
+            "about"
+          ],
+          "description": "One more how of the stop function, for this skill alone (c6972988862, A sip of water's just_drank): called with it, the skill starts nothing itself for its for.",
+          "properties": {
+            "how": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$",
+              "description": "None of snooze, off or on (the loader refuses them)."
+            },
+            "for": {
+              "type": "string",
+              "description": "A duration, 1m to 6h."
+            },
+            "about": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160
+            }
+          }
+        },
+        "kind": {
+          "type": "string",
+          "pattern": "^[a-z](-?[a-z0-9])*$",
+          "maxLength": 32,
+          "description": "The word a call of a shared stop function names this skill by, beside its name (#6543)."
+        }
+      }
+    },
+    "search": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "looks",
+        "give_up"
+      ],
+      "description": "A search a person asked for (look-for-things): its looks, and what the model is told past the last.",
+      "properties": {
+        "looks": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8
+        },
+        "give_up": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "found": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "walk": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 64
+          }
+        },
+        "looked": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 64
+          }
+        }
+      }
+    },
+    "history": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "topic",
+        "within"
+      ],
+      "description": "The room's presence over the last hours, for the model (who-was-here).",
+      "properties": {
+        "topic": {
+          "const": "room/presence"
+        },
+        "within": {
+          "$ref": "#/$defs/duration"
+        },
+        "words": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "[history.words]: the record's own words. Every slot is words; which are required is lamp-skills' check.",
+          "properties": {
+            "record": {
+              "type": "string"
+            },
+            "record_known": {
+              "type": "string"
+            },
+            "record_named": {
+              "type": "string"
+            },
+            "no_record": {
+              "type": "string"
+            },
+            "someone": {
+              "type": "string"
+            },
+            "known": {
+              "type": "string"
+            },
+            "and": {
+              "type": "string"
+            },
+            "was": {
+              "type": "string"
+            },
+            "were": {
+              "type": "string"
+            },
+            "heard": {
+              "type": "string"
+            },
+            "heard_many": {
+              "type": "string"
+            },
+            "still": {
+              "type": "string"
+            },
+            "still_many": {
+              "type": "string"
+            },
+            "still_heard": {
+              "type": "string"
+            },
+            "still_heard_many": {
+              "type": "string"
+            },
+            "unseen": {
+              "type": "string"
+            },
+            "not_seeing": {
+              "type": "string"
+            },
+            "nobody_else": {
+              "type": "string"
+            },
+            "ago": {
+              "type": "string"
+            },
+            "at": {
+              "type": "string"
+            },
+            "under_a_minute": {
+              "type": "string"
+            },
+            "minutes": {
+              "type": "string"
+            },
+            "hours": {
+              "type": "string"
+            },
+            "hours_minutes": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "watch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "every",
+        "asked_within",
+        "if_heard",
+        "most",
+        "mark"
+      ],
+      "description": "A watch, turned on and off by the skill's tool (guard-mode). Needs the light, messages and known_faces permissions.",
+      "properties": {
+        "every": {
+          "$ref": "#/$defs/duration"
+        },
+        "asked_within": {
+          "$ref": "#/$defs/duration"
+        },
+        "if_heard": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "type": "string",
+            "maxLength": 64
+          }
+        },
+        "most": {
+          "$ref": "#/$defs/duration"
+        },
+        "mark": {
+          "$ref": "#/$defs/light"
+        },
+        "words": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "[watch.words]: the watch's own words. Every slot is words; which are required is lamp-skills' check.",
+          "properties": {
+            "on": {
+              "type": "string"
+            },
+            "on_unknown": {
+              "type": "string"
+            },
+            "already_on": {
+              "type": "string"
+            },
+            "on_again": {
+              "type": "string"
+            },
+            "off": {
+              "type": "string"
+            },
+            "was_off": {
+              "type": "string"
+            },
+            "not_asked": {
+              "type": "string"
+            },
+            "no_mark": {
+              "type": "string"
+            },
+            "closed": {
+              "type": "string"
+            },
+            "paused_from_app": {
+              "type": "string"
+            },
+            "blind": {
+              "type": "string"
+            },
+            "paused": {
+              "type": "string"
+            },
+            "off_guard": {
+              "type": "string"
+            },
+            "stopped": {
+              "type": "string"
+            },
+            "an_hour": {
+              "type": "string"
+            },
+            "hours": {
+              "type": "string"
+            },
+            "visit": {
+              "type": "string"
+            },
+            "came_in": {
+              "type": "string"
+            },
+            "visit_many": {
+              "type": "string"
+            },
+            "came_in_many": {
+              "type": "string"
+            },
+            "known": {
+              "type": "string"
+            },
+            "unknown": {
+              "type": "string"
+            },
+            "someone": {
+              "type": "string"
+            },
+            "named_and_known": {
+              "type": "string"
+            },
+            "and": {
+              "type": "string"
+            },
+            "at": {
+              "type": "string"
+            },
+            "under_a_minute": {
+              "type": "string"
+            },
+            "a_minute": {
+              "type": "string"
+            },
+            "minutes": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "limits": {
+      "$ref": "#/$defs/core_table",
+      "description": "Output ceilings in local hours; needs the output_limits permission. Used by the lamp's own skills; checked by lamp-skills."
+    },
+    "unplug": {
+      "$ref": "#/$defs/core_table",
+      "description": "Prepare to unplug's lines; needs the prepare_unplug core grant."
+    },
+    "news": {
+      "$ref": "#/$defs/core_table",
+      "description": "The words of a say from tasks; checked by lamp-voice. Used by the lamp's own skills."
+    },
+    "reminder": {
+      "$ref": "#/$defs/core_table",
+      "description": "The words of a say from schedule; checked by lamp-voice. Used by the lamp's own skills."
+    },
+    "onboarding": {
+      "$ref": "#/$defs/core_table",
+      "description": "The onboarding walk; needs the onboarding core grant; checked by lamp-voice."
+    },
+    "startle": {
+      "$ref": "#/$defs/core_table",
+      "description": "The startle's move; needs the startle core grant; checked by lamp-expression."
+    },
+    "do": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/step"
+      }
+    }
+  },
+  "$defs": {
+    "duration": {
+      "type": "string",
+      "pattern": "^[0-9]+(ms|s|m|h)$",
+      "description": "A whole number and its unit: 500ms, 20s, 5m, 1h."
+    },
+    "time_of_day": {
+      "type": "string",
+      "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+    },
+    "window": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "from",
+        "to"
+      ],
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/time_of_day"
+        },
+        "to": {
+          "$ref": "#/$defs/time_of_day"
+        }
+      }
+    },
+    "day_name": {
+      "type": "string",
+      "enum": [
+        "mon",
+        "tue",
+        "wed",
+        "thu",
+        "fri",
+        "sat",
+        "sun",
+        "weekdays",
+        "weekend"
+      ]
+    },
+    "core_table": {
+      "type": "object",
+      "description": "A table of the lamp's own skills, checked by the part that reads it; not part of the public format, and the schema doesn't look inside it."
+    },
+    "topic": {
+      "type": "string",
+      "maxLength": 96,
+      "pattern": "^[a-z][a-z0-9_]{0,31}(/[a-z][a-z0-9_]{0,31})*$"
+    },
+    "plain_name": {
+      "type": "string",
+      "pattern": "^[a-z0-9_-]{1,64}$"
+    },
+    "permissions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "type": "boolean"
+        },
+        "light": {
+          "type": "boolean"
+        },
+        "speak": {
+          "type": "boolean"
+        },
+        "look": {
+          "description": "Presence and face position only, the protocol's look. In format 1 it still also gives the camera's picture, as camera does.",
+          "type": "boolean"
+        },
+        "camera": {
+          "description": "The model may see a picture through the lamp's camera (a look = true step). Its own grant, shown apart with a strong warning, never given by default.",
+          "type": "boolean"
+        },
+        "topics": {
+          "type": "array",
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/topic"
+          }
+        },
+        "actions": {
+          "type": "array",
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          }
+        },
+        "messages": {
+          "type": "boolean"
+        },
+        "known_faces": {
+          "type": "boolean"
+        },
+        "who": {
+          "type": "boolean"
+        },
+        "output_limits": {
+          "type": "boolean"
+        },
+        "propose": {
+          "type": "array",
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "say",
+              "light",
+              "move",
+              "mood"
+            ]
+          }
+        },
+        "say": {
+          "const": "quoted"
+        },
+        "core": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "onboarding",
+              "prepare_unplug",
+              "sleep",
+              "startle"
+            ]
+          }
+        },
+        "services": {
+          "description": "The owner's linked services a read step may read, each as \"read\" (a skill never writes): every service with a fixed read: not the send-only gmail-app, the MCP services or Ahrefs. Read only with LAMP_SKILL_READS=on.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "gmail": {
+              "const": "read"
+            },
+            "google_calendar": {
+              "const": "read"
+            },
+            "google_drive": {
+              "const": "read"
+            },
+            "figma": {
+              "const": "read"
+            },
+            "figma-api": {
+              "const": "read"
+            },
+            "github": {
+              "const": "read"
+            },
+            "linear": {
+              "const": "read"
+            },
+            "asana": {
+              "const": "read"
+            },
+            "facebook": {
+              "const": "read"
+            }
+          }
+        }
+      }
+    },
+    "trigger": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "topic"
+      ],
+      "properties": {
+        "topic": {
+          "$ref": "#/$defs/topic"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]{1,64}$"
+        },
+        "each": {
+          "type": "string"
+        },
+        "key": {
+          "type": "string"
+        },
+        "when": {
+          "enum": [
+            "appears",
+            "present",
+            "changes"
+          ]
+        },
+        "changes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "maxLength": 128
+          }
+        },
+        "field": {
+          "type": "string"
+        },
+        "equals": {},
+        "above": {
+          "type": "number"
+        },
+        "below": {
+          "type": "number"
+        },
+        "near": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "present": {
+          "type": "boolean"
+        },
+        "during": {
+          "$ref": "#/$defs/window"
+        },
+        "days": {
+          "description": "The local days of the week its `during` opens on (#6066): one name or a nonempty list of `mon` to `sun`, `weekdays`, `weekend`. Only with `during`; an overnight window's hours after midnight are the day it opened's.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/day_name"
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/day_name"
+              }
+            }
+          ]
+        },
+        "once_per_day": {
+          "type": "boolean"
+        },
+        "unless_heard": {
+          "type": "boolean"
+        },
+        "absent_for": {
+          "$ref": "#/$defs/duration"
+        },
+        "for": {
+          "$ref": "#/$defs/duration"
+        },
+        "gap": {
+          "$ref": "#/$defs/duration"
+        },
+        "cooldown": {
+          "$ref": "#/$defs/duration"
+        },
+        "lively": {
+          "type": "boolean"
+        },
+        "wait": {
+          "$ref": "#/$defs/duration"
+        },
+        "rearm": {
+          "oneOf": [
+            {
+              "enum": [
+                "leaves",
+                "ends"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "above": {
+                  "type": "number"
+                },
+                "below": {
+                  "type": "number"
+                },
+                "for": {
+                  "$ref": "#/$defs/duration"
+                },
+                "still": {
+                  "$ref": "#/$defs/duration",
+                  "description": "Alone, on a trigger with a rise (#7668): again only once the rise has not risen for this long, 1m to 1h. One chance a stretch: a meal, a drinking spell."
+                }
+              }
+            }
+          ]
+        },
+        "rise": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "by",
+            "within"
+          ],
+          "properties": {
+            "by": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "within": {
+              "$ref": "#/$defs/duration"
+            }
+          }
+        },
+        "yields_to": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "skill",
+            "trigger"
+          ],
+          "properties": {
+            "skill": {
+              "type": "string"
+            },
+            "trigger": {
+              "type": "string"
+            }
+          }
+        },
+        "follows": {
+          "description": "Holds only within `within` (10s to 1h) after another of the skill's triggers, named by `trigger`, ran, once for each of its runs (#3694): a word after a nudge. Needs `rearm` or `when = \"appears\"`, on the whole topic.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "trigger",
+            "within"
+          ],
+          "properties": {
+            "trigger": {
+              "type": "string"
+            },
+            "within": {
+              "$ref": "#/$defs/duration"
+            }
+          }
+        },
+        "sooner": {
+          "description": "A shorter `for` while another topic's field is above a line (#3709); kept only with LAMP_YAWN_SOONER=on. The trigger needs a `for`, and sooner's `for` is shorter.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "topic",
+            "field",
+            "above",
+            "for"
+          ],
+          "properties": {
+            "topic": {
+              "type": "string"
+            },
+            "field": {
+              "type": "string"
+            },
+            "above": {
+              "type": "number"
+            },
+            "for": {
+              "$ref": "#/$defs/duration"
+            }
+          }
+        },
+        "instead_of": {
+          "description": "A later trigger of the same skill on the same topic, by name, whose chance this one's run takes: its cooldown begins then (#5207). Only with `once_per_day`.",
+          "type": "string",
+          "pattern": "^[a-z0-9_]{1,64}$"
+        },
+        "stands_in_for_group": {
+          "description": "This `follows` word stands in for the nudges of its skill's own `[budget]` group (#5620): while the word is still to come their due chances wait, and their cooldowns begin with the word; never a `warning`. Once a window closes without the word, the group is not held again until it runs. Only with `follows`, in a skill with a `[budget]` group.",
+          "type": "boolean"
+        }
+      }
+    },
+    "while": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "topic"
+      ],
+      "properties": {
+        "topic": {
+          "$ref": "#/$defs/topic"
+        },
+        "field": {
+          "type": "string"
+        },
+        "equals": {},
+        "not_equals": {},
+        "above": {
+          "type": "number"
+        },
+        "below": {
+          "type": "number"
+        },
+        "present": {
+          "const": true
+        },
+        "faces_at_most": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8
+        },
+        "for": {
+          "$ref": "#/$defs/duration"
+        },
+        "unknown": {
+          "enum": [
+            "holds",
+            "holds_stale"
+          ]
+        },
+        "through": {
+          "type": "array"
+        },
+        "broken_by": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "drops_kept": {
+          "description": "When a message of its topic does not hold, every chance the skill's triggers keep for their `wait` is dropped at once and a `rise` forgets the readings before it (#6543, the seen reactions' privacy slide); a chance it holds back is never kept. Only on `voice/privacy`, which lamp-skills then tells on a change instead of subscribing (#7668); with a field's test, without `for` or `unknown`.",
+          "type": "boolean"
+        }
+      }
+    },
+    "pattern": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "breathe",
+            "candle",
+            "pulse"
+          ]
+        },
+        "period": {
+          "$ref": "#/$defs/duration"
+        },
+        "low": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        }
+      }
+    },
+    "colour": {
+      "enum": [
+        "yellow",
+        "red",
+        "green",
+        "blue",
+        "cyan",
+        "purple",
+        "orange",
+        "pink",
+        "white",
+        "warm"
+      ]
+    },
+    "light": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "colour": {
+          "$ref": "#/$defs/colour"
+        },
+        "level": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "for": {
+          "$ref": "#/$defs/duration"
+        },
+        "dim": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4
+        },
+        "out": {
+          "const": true
+        },
+        "over": {
+          "$ref": "#/$defs/duration"
+        },
+        "until": {
+          "const": "ends"
+        },
+        "pattern": {
+          "$ref": "#/$defs/pattern"
+        },
+        "keep": {
+          "type": "boolean"
+        },
+        "no_brighter": {
+          "const": true
+        },
+        "relative": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "warmer": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "dimmer": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4
+            },
+            "warm_at_dimmest": {
+              "const": true
+            }
+          }
+        }
+      }
+    },
+    "body": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "prepare_unplug": {
+          "type": "boolean"
+        },
+        "look_at": {
+          "const": "face"
+        },
+        "gesture": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/gesture"
+            },
+            {
+              "type": "object",
+              "additionalProperties": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/gesture"
+                }
+              }
+            }
+          ]
+        },
+        "again_if": {
+          "type": "string"
+        },
+        "move": {
+          "$ref": "#/$defs/plain_name"
+        },
+        "mood": {
+          "const": "reading"
+        },
+        "for": {
+          "$ref": "#/$defs/duration"
+        },
+        "toward": {
+          "type": "number",
+          "minimum": -1,
+          "maximum": 1
+        }
+      }
+    },
+    "say_words": {
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        }
+      ]
+    },
+    "say": {
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "from"
+          ],
+          "properties": {
+            "from": {
+              "enum": [
+                "schedule",
+                "tasks",
+                "onboarding"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "text": {
+              "$ref": "#/$defs/say_words"
+            },
+            "note": {
+              "$ref": "#/$defs/say_words"
+            },
+            "priority": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 8
+            },
+            "expires": {
+              "$ref": "#/$defs/duration"
+            },
+            "question": {
+              "description": "With a note, in a skill given who: the hello may ask the one question its note asks (#5207).",
+              "type": "boolean"
+            },
+            "may_end_unsaid": {
+              "description": "With a note: the voice may let it go, never begun, once its moment has passed (someone heard, or the face gone) since it was asked; its run is given back (#6543).",
+              "type": "boolean"
+            }
+          }
+        }
+      ]
+    },
+    "propose": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "act",
+        "why",
+        "sure",
+        "holds"
+      ],
+      "properties": {
+        "act": {
+          "enum": [
+            "say",
+            "light",
+            "move",
+            "mood",
+            "note"
+          ]
+        },
+        "why": {
+          "enum": [
+            "music",
+            "laughter",
+            "evening",
+            "morning",
+            "arrived",
+            "left",
+            "quiet",
+            "long_sitting",
+            "mood"
+          ]
+        },
+        "sure": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "holds": {
+          "$ref": "#/$defs/duration"
+        },
+        "light": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "colour",
+            "level"
+          ],
+          "properties": {
+            "colour": {
+              "$ref": "#/$defs/colour"
+            },
+            "level": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 5
+            },
+            "pattern": {
+              "$ref": "#/$defs/pattern"
+            }
+          }
+        },
+        "gesture": {
+          "enum": [
+            "nod",
+            "curious",
+            "stretching"
+          ]
+        },
+        "mood": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "for"
+          ],
+          "properties": {
+            "energy": {
+              "type": "number",
+              "minimum": -0.1,
+              "maximum": 0.1
+            },
+            "warmth": {
+              "type": "number",
+              "minimum": -0.1,
+              "maximum": 0.1
+            },
+            "for": {
+              "$ref": "#/$defs/duration"
+            }
+          }
+        },
+        "note": {
+          "type": "string"
+        }
+      }
+    },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "body": {
+          "$ref": "#/$defs/body"
+        },
+        "light": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/plain_name"
+            },
+            {
+              "$ref": "#/$defs/light"
+            }
+          ]
+        },
+        "say": {
+          "$ref": "#/$defs/say"
+        },
+        "sound": {
+          "$ref": "#/$defs/plain_name"
+        },
+        "cue": {
+          "const": "hum"
+        },
+        "rest": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "op"
+          ],
+          "properties": {
+            "op": {
+              "enum": [
+                "rest",
+                "wake",
+                "cancel"
+              ]
+            },
+            "during": {
+              "$ref": "#/$defs/window"
+            },
+            "resettle": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "most",
+                "after",
+                "during"
+              ],
+              "properties": {
+                "most": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 3
+                },
+                "after": {
+                  "$ref": "#/$defs/duration"
+                },
+                "during": {
+                  "$ref": "#/$defs/window"
+                }
+              }
+            }
+          }
+        },
+        "requested_audio": {
+          "type": "string",
+          "pattern": "\\.wav$"
+        },
+        "look": {
+          "const": true
+        },
+        "after": {
+          "const": "say"
+        },
+        "on": {
+          "type": "string"
+        },
+        "if_choice": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        },
+        "show": {
+          "$ref": "#/$defs/plain_name"
+        },
+        "stand": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "propose": {
+          "$ref": "#/$defs/propose"
+        },
+        "read": {
+          "description": "A read of one of the owner's linked services, said to them alone behind its gate: its skill's only step, from a trigger, with the service in [permissions] services. A calendar's events take day; any other read takes what the service lists (lamp-services' reads), but one that gives a whole text (gmail message, google_drive text, notion page, figma comments) or a free-form one (query, get, call), which lamp-skills and lamp-services refuse. Said: the count, then each event's time and title, each mail's sender and subject, or each other item's title or name.",
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "service",
+                "what",
+                "day"
+              ],
+              "properties": {
+                "service": {
+                  "const": "google_calendar"
+                },
+                "what": {
+                  "const": "events"
+                },
+                "day": {
+                  "enum": [
+                    "today",
+                    "tomorrow"
+                  ]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "service",
+                "what"
+              ],
+              "properties": {
+                "service": {
+                  "enum": [
+                    "gmail",
+                    "google_calendar",
+                    "google_drive",
+                    "figma",
+                    "figma-api",
+                    "github",
+                    "linear",
+                    "asana",
+                    "facebook"
+                  ]
+                },
+                "what": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10
+                },
+                "query": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000
+                },
+                "repo": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000
+                },
+                "calendar": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000
+                },
+                "project": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000
+                },
+                "workspace": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000
+                }
+              }
+            }
+          ]
+        },
+        "task": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "task",
+            "run"
+          ],
+          "properties": {
+            "task": {
+              "type": "string",
+              "description": "The task's words, 1 to 500 bytes, no control characters."
+            },
+            "run": {
+              "type": "string",
+              "description": "The script, a plain file inside the skill's own scripts/ (at most four parts, none hidden)."
+            },
+            "tell": {
+              "type": "string",
+              "enum": [
+                "once_while_holding"
+              ],
+              "description": "Optional (#8079): what the agent found is told once while it holds, again only after a run finds it not holding (the agent answers a lone dash); a voice make writes it for a watch on the lamp's clock, and any skill may. Left out, every run's words are said."
+            }
+          },
+          "description": "A task handed to the lamp's agent, alone in its [[do]] table, one a skill, in an installable skill (do.task, docs/skills.md)."
+        },
+        "run": {
+          "type": "string",
+          "pattern": "^scripts/.+\\.py$",
+          "description": "A run step (#8158): the skill's own Python script, a plain file inside its scripts/, run by lamp-tasks itself with no agent, at most 30 s; it succeeds when it exits 0 and something it asked lamp.say for was said. Alone in its [[do]] table, and the skill's one task (do.run, docs/skills.md)."
+        }
+      }
+    },
+    "gesture": {
+      "enum": [
+        "nod",
+        "headshake",
+        "greeting",
+        "laugh",
+        "shy",
+        "stretching",
+        "acknowledge",
+        "curious",
+        "happy",
+        "caring",
+        "surprised",
+        "confused",
+        "sleepy",
+        "excited",
+        "dance_chill",
+        "dance_groove",
+        "dance_hype",
+        "dance_waltz",
+        "dance_jazz"
+      ],
+      "description": "The body's clips a skill may name: control.schema.json's gestures."
+    }
+  }
+}

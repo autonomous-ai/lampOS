@@ -289,6 +289,8 @@ pub struct Monitor {
     last: Option<(u64, u64)>,
     now: Option<u64>,
     terminal: Option<ControlFault>,
+    action_evidence: lamp_ipc::action_evidence::Reporter,
+    evidence_level: Option<bool>,
 }
 
 impl Monitor {
@@ -310,10 +312,22 @@ impl Monitor {
             last: None,
             now: None,
             terminal: None,
+            action_evidence: Default::default(),
+            evidence_level: None,
         }
     }
 
+    /// Attach at the acquisition owner, after the physical route is selected.
+    pub fn attach_action_evidence(&mut self, reporter: lamp_ipc::action_evidence::Reporter) {
+        self.action_evidence = reporter;
+        self.evidence_level = None;
+    }
+
     pub fn fault(&mut self, fault: ControlFault) {
+        if self.action_evidence.enabled() {
+            self.action_evidence.source_known(false);
+            self.evidence_level = None;
+        }
         self.current.muted = None;
         self.current.fault = Some(self.terminal.unwrap_or(fault));
     }
@@ -341,6 +355,25 @@ impl Monitor {
         let result = self.accept(now, sample);
         if let Err(error) = &result {
             self.fault(error.fault);
+        } else if self.action_evidence.enabled() {
+            let level = self.current.muted.filter(|_| self.current.fault.is_none());
+            self.action_evidence.source_known(level.is_some());
+            if let (Some(before), Some(after)) = (self.evidence_level, level)
+                && before != after
+            {
+                let kind = if after {
+                    lamp_msgs::ActionEffectKind::PrivacyClose
+                } else {
+                    lamp_msgs::ActionEffectKind::PrivacyOpen
+                };
+                self.action_evidence
+                    .observe(lamp_msgs::ActionEffect::unknown(
+                        kind,
+                        lamp_msgs::ActionOrigin::Physical,
+                    ));
+            }
+            // First startup/recovery level is a baseline, not a proved movement.
+            self.evidence_level = level;
         }
         result
     }

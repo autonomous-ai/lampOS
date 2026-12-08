@@ -45,7 +45,7 @@ pub const KINDS: [&str; 7] = [
     "timezone.set",
     "person.name.set",
     "device.rename",
-    // The owner's language (#4473, fr #8381): `{"language": "en"|"vi"|"ja"|"zh"|"ko"|"fr"}`,
+    // The owner's language (#4473, fr #8381, da #9703): `{"language": "en"|"vi"|"ja"|"zh"|"ko"|"fr"|"da"}`,
     // checked by the helper, which restarts the voice once it rests.
     "language.set",
     CONTROL_KIND,
@@ -410,8 +410,12 @@ pub const SOCKET: &str = "/run/lampos-setup-change/change.sock";
 pub const DISPLAY_NAME: &str = "/etc/lampOS/setup/display-name";
 
 /// How long the helper is waited on: it writes a few small files and
-/// answers before anything it restarts later.
+/// answers before anything it restarts later, except the developer lifecycle
+/// (which uses [`DEVELOPER_WAIT`]).
 pub const WAIT: Duration = Duration::from_secs(10);
+/// Developer mode applies several services before reporting success. A timeout
+/// is still failure, never an assertion that the kit is closed or ready.
+pub const DEVELOPER_WAIT: Duration = Duration::from_secs(120);
 
 /// The longest text taken for a name or a zone, in bytes: the helper's own
 /// bound (64 characters) fits in it.
@@ -1449,7 +1453,12 @@ impl Changes {
     /// Asks the helper for `line` on a thread of its own; its result is
     /// kept for [`Self::take`], with the app's `request_id` if it gave one.
     pub fn start(&self, kind: &str, line: String, request_id: Option<String>) {
-        let (socket, wait, done) = (self.socket.clone(), self.wait, self.done.clone());
+        let wait = if kind == CONTROL_KIND {
+            self.wait.max(DEVELOPER_WAIT)
+        } else {
+            self.wait
+        };
+        let (socket, done) = (self.socket.clone(), self.done.clone());
         let kind = kind.to_owned();
         std::thread::spawn(move || {
             let result = ask(&socket, &line, wait);
@@ -1488,7 +1497,7 @@ impl Changes {
 }
 
 /// The languages the voice speaks (#4473), as setup writes them.
-pub const LANGUAGES: [&str; 6] = ["en", "vi", "ja", "zh", "ko", "fr"];
+pub const LANGUAGES: [&str; 7] = ["en", "vi", "ja", "zh", "ko", "fr", "da"];
 
 /// `system.info`'s `host.language` from `text` (setup's file): its code,
 /// else `en`, the voice's own reading of no file or one it doesn't know.

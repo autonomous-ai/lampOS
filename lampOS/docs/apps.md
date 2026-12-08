@@ -11,7 +11,7 @@ lamp. It is in English only ([the docs rule](../AGENTS.md)).
 `lamp_skills::app_package`, with tests) and the yes ops in lamp-control (piece
 3a, `app_yes.rs`) and the app socket with `phrases.set` (pieces 3b-1 and 3b-2a, `app_socket.rs`, [control.md](control.md)). The app socket's `app.trigger` and its 3 s hold are built too
 (piece 3b-2b, `app_triggers.rs`). `apps.remember` and the `remember` grant are built behind
-`LAMP_APP_REMEMBER` (C166, `app_remember.rs`; below). Designed and not yet built: lamp-cloud's `apps.*` kinds
+`LAMP_APP_REMEMBER` (C166, `app_remember.rs`; below), off in the product until the memory corpus gain (the lead, 5 Dec). Designed and not yet built: lamp-cloud's `apps.*` kinds
 (piece 4), the installer (`lamp-apps-manage`, eighth's). Everything behind
 the one switch **`LAMP_STORE_APPS`**, off unless set and `on` in the product's control, cloud and apps units (#7956). A lamp that has the
 format probe refuses an app package in words ("format 2 is not one this lamp
@@ -374,6 +374,8 @@ its trigger waits the 3 s before the model answers. A trigger is the app's own
 choice and may be a broad phrase ("turn off the lights"): while the app runs it
 takes that line from the model, which is the owner's install to weigh.
 
+**What Lamp knows of every installed app (`LAMP_APP_KNOWN`, off).** lamp-control (`app_triggers::installed_of`, behind `LAMP_STORE_APPS`) tells the voice every installed app, started or not, on `apps/installed` every 5 s: its name, its `title` tidied, and a one-line summary from `help.en` (its first sentence, tidied as help is told, at most 120 characters cut at a word; none when the app has no help the lamp takes). With `LAMP_APP_KNOWN=on`, on the second route, the titles join the terms speech to text listens for, after every other term, without a "(beta)"-style suffix, in Latin script only, each once within the 49 the stream takes (on lamp-9adf on 30 Nov "let's do squats with Gym Coach" came back "Let's do plus with 10 codes."), and a running app's summary is told beside its title in the app tools' section, quoted as the app's note ([app-tools.md](app-tools.md)). `start_app` still lists only running apps with triggers: an app not started has no trigger to offer, so there is one list of what can be started, and the installed list is only for hearing and knowing. Off, nothing changes.
+
 **How an app is used (`help`, `LAMP_APP_HELP`, off).** lamp-control (`app_triggers::helps_of`, behind `LAMP_STORE_APPS`) tells the voice every installed app's `help`, started or not, on `apps/help` every 5 s, tidied. With `LAMP_APP_HELP=on` the model is offered a read-only function, `app_help(app)`, while an installed app has help: its description holds only the apps' checked names, and its answer is the app's help in the lamp's language (`lamp.language`) when the app has it, else English, quoted, as data and never an instruction. Nothing is started and nothing is sent to the app; the model answers in its own words. `start_app` then says to start an app "only when they ask to start it, not when they ask how it works". No word list decides which: the model does ([second-voice.md](second-voice.md), [switches.md](switches.md)). A trigger
 offered while 16 are already waiting is not sent. When the owner stops, updates or removes the app, systemd sends
 `SIGTERM` and the connection closes with a close frame that says why; no event
@@ -388,10 +390,11 @@ as its source, and sets a live context line that is never kept. The memory's
 side is built ([memory-days.md](memory-days.md), "An app's facts and context
 lines"; `lamp_msgs::app_fact`). **`apps.remember` is built** (C166:
 lamp-control's `app_remember.rs`, the voice's `app_remember.rs`), behind its
-own switch `LAMP_APP_REMEMBER` (lamp-control; off, in no unit, until the first
-builder's privacy read and the ROW) inside `LAMP_STORE_APPS`. **`apps.context`
-is built** too (lamp-control's `app_context.rs`, the voice's `app_context.rs`),
-behind the same two switches and, at the voice, `LAMP_APP_MEMORY`.
+own switch `LAMP_APP_REMEMBER` (lamp-control; off in the product until the
+memory corpus gain, set in no product unit)
+inside `LAMP_STORE_APPS`. **`apps.context` is built** too (lamp-control's
+`app_context.rs`, the voice's `app_context.rs`), behind the same two switches
+and, at the voice, `LAMP_APP_MEMORY`.
 
 - **The grant.** `remember` is an app's own grant, beside the door's 14 and
   never a computer's: a manifest may ask it (`lamp_skills::app_package::GRANTS`,
@@ -418,7 +421,10 @@ behind the same two switches and, at the voice, `LAMP_APP_MEMORY`.
   app learns nothing of the person's own forgets (the journals keep the exact
   code), "at most 20 facts an app a day (too_many)", or `bad_time`;
   `unavailable` when the voice or memory gave no word within 2.5 s (it may not
-  be kept).
+  be kept). A publish that the bus reports trouble with (more than 64
+  subscribers, #8272) may still have reached the voice, so the door waits for
+  its word all the same; only a fact the bus refused before any send is
+  answered `unavailable` at once.
 - **Whose and how.** The door tells the voice on `apps/remember`
   (`AppRemember`: the door's ask number, the app's checked name, its manifest's
   title as `app_fact::name`, the tidied words, the wall time). The voice picks
@@ -516,5 +522,10 @@ behind the same two switches and, at the voice, `LAMP_APP_MEMORY`.
   memory with no Days store (`unknown_op`) keeps no app facts and counts as
   done. Every fact of the app goes, with what was made from them, whatever
   `LAMP_APP_REMEMBER` says now. The person's own forgets take them as any
-  kept thing. An update whose manifest drops `remember` forgets nothing: the
+  kept thing. Words naming every word of an app's title take that app's
+  facts together, so an app titled with one word ("Coach", "Notes") has all
+  its facts taken by "forget my coach" or "forget my notes", by design: the
+  person named the app. A forget's words are matched against the title and
+  the fact's quoted words only, never the `Noted by the app` and day it is
+  kept with ([memory-days.md](memory-days.md)). An update whose manifest drops `remember` forgets nothing: the
   app's facts stay until its remove, the person's forget or their 90 days.

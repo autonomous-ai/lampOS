@@ -19,16 +19,20 @@ use serde_json::{Value, json};
 
 use super::NEEDED_FEATURES;
 
-pub(crate) const KEY: &str = "fake-key-0123";
+pub const KEY: &str = "fake-key-0123";
 
 #[derive(Default)]
-pub(crate) struct Knobs {
+pub struct Knobs {
     /// `/health` answers 503.
     pub health_down: bool,
     /// A Runs feature left out of `/v1/capabilities`.
     pub missing_feature: Option<&'static str>,
     /// `POST /v1/runs` takes the run, then holds its reply this long.
     pub runs_delay: Duration,
+    /// The next `POST /v1/runs` is held this long, then its connection
+    /// closed before any run or idempotency key is taken: a hand-over that
+    /// never reached the server. Once; the next POST is served.
+    pub runs_lost_after: Duration,
     /// `POST /v1/runs` answers this status (an error) instead.
     pub runs_status: Option<u16>,
     /// `/stop` answers `stopping` and the run goes on.
@@ -37,7 +41,7 @@ pub(crate) struct Knobs {
 
 /// One request as the server read it.
 #[derive(Clone, Debug)]
-pub(crate) struct Rec {
+pub struct Rec {
     pub method: String,
     pub path: String,
     pub headers: Vec<(String, String)>,
@@ -45,7 +49,7 @@ pub(crate) struct Rec {
 }
 
 impl Rec {
-    pub(crate) fn header(&self, name: &str) -> Option<&str> {
+    pub fn header(&self, name: &str) -> Option<&str> {
         self.headers
             .iter()
             .find(|(k, _)| k.eq_ignore_ascii_case(name))
@@ -91,7 +95,7 @@ impl Inner {
     }
 }
 
-pub(crate) struct Fake {
+pub struct Fake {
     pub addr: SocketAddr,
     pub dir: tempfile::TempDir,
     inner: Arc<Inner>,
@@ -105,7 +109,7 @@ impl Drop for Fake {
 }
 
 impl Fake {
-    pub(crate) fn start() -> Fake {
+    pub fn start() -> Fake {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
         let addr = listener.local_addr().expect("addr");
         let dir = tempfile::tempdir().expect("tempdir");
@@ -136,24 +140,24 @@ impl Fake {
         });
     }
 
-    pub(crate) fn url(&self) -> String {
+    pub fn url(&self) -> String {
         format!("http://{}", self.addr)
     }
 
-    pub(crate) fn key_path(&self) -> std::path::PathBuf {
+    pub fn key_path(&self) -> std::path::PathBuf {
         self.dir.path().join("api-server-key")
     }
 
-    pub(crate) fn state_path(&self) -> std::path::PathBuf {
+    pub fn state_path(&self) -> std::path::PathBuf {
         self.dir.path().join("hermes-direct.json")
     }
 
-    pub(crate) fn knobs(&self, f: impl FnOnce(&mut Knobs)) {
+    pub fn knobs(&self, f: impl FnOnce(&mut Knobs)) {
         f(&mut self.inner.lock().knobs);
     }
 
     /// The server stops: open connections close, new ones are refused.
-    pub(crate) fn kill(&self) {
+    pub fn kill(&self) {
         {
             let mut st = self.inner.lock();
             if !st.alive {
@@ -169,7 +173,7 @@ impl Fake {
     }
 
     /// Serves again on the same port.
-    pub(crate) fn revive(&self) {
+    pub fn revive(&self) {
         let deadline = Instant::now() + Duration::from_secs(5);
         let listener = loop {
             match TcpListener::bind(self.addr) {
@@ -186,7 +190,7 @@ impl Fake {
 
     /// As a gateway restart: every run not settled becomes `interrupted`
     /// (`_durable_run_status`, owner gone), no stream survives.
-    pub(crate) fn restart(&self) {
+    pub fn restart(&self) {
         self.kill();
         {
             let mut st = self.inner.lock();
@@ -202,14 +206,14 @@ impl Fake {
     }
 
     /// Closes every open event stream mid-body; the runs go on.
-    pub(crate) fn break_streams(&self) {
+    pub fn break_streams(&self) {
         self.inner.lock().stream_gen += 1;
         self.inner.cv.notify_all();
     }
 
     /// One event on `run`'s stream (`seq` and the envelope added); a
     /// terminal one settles the run's status.
-    pub(crate) fn push(&self, run: &str, name: &str, extra: Value) {
+    pub fn push(&self, run: &str, name: &str, extra: Value) {
         let mut st = self.inner.lock();
         let r = st
             .runs
@@ -233,7 +237,7 @@ impl Fake {
     }
 
     /// Settles `run`'s status without an event (one lost with a stream).
-    pub(crate) fn settle_quietly(&self, run: &str, status: &str, extra: Value) {
+    pub fn settle_quietly(&self, run: &str, status: &str, extra: Value) {
         let mut st = self.inner.lock();
         if let Some(r) = st.runs.iter_mut().find(|r| r.id == run) {
             r.status = status.to_owned();
@@ -241,7 +245,7 @@ impl Fake {
         }
     }
 
-    pub(crate) fn run_ids(&self) -> Vec<String> {
+    pub fn run_ids(&self) -> Vec<String> {
         self.inner
             .lock()
             .runs
@@ -250,16 +254,16 @@ impl Fake {
             .collect()
     }
 
-    pub(crate) fn set_messages(&self, id: &str, messages: Vec<Value>) {
+    pub fn set_messages(&self, id: &str, messages: Vec<Value>) {
         self.inner.lock().sessions.insert(id.to_owned(), messages);
     }
 
-    pub(crate) fn has_session(&self, id: &str) -> bool {
+    pub fn has_session(&self, id: &str) -> bool {
         self.inner.lock().sessions.contains_key(id)
     }
 
     /// Requests of `method` whose path starts with `path`.
-    pub(crate) fn reqs(&self, method: &str, path: &str) -> Vec<Rec> {
+    pub fn reqs(&self, method: &str, path: &str) -> Vec<Rec> {
         self.inner
             .lock()
             .reqs
@@ -270,7 +274,7 @@ impl Fake {
     }
 
     /// Waits for the `n`th (1-based) such request.
-    pub(crate) fn wait_req(&self, method: &str, path: &str, n: usize, within: Duration) -> Rec {
+    pub fn wait_req(&self, method: &str, path: &str, n: usize, within: Duration) -> Rec {
         let deadline = Instant::now() + within;
         let mut st = self.inner.lock();
         loop {
@@ -571,10 +575,19 @@ fn serve(inner: &Inner, mut stream: TcpStream, generation: u64) {
 }
 
 fn post_run(inner: &Inner, stream: &mut TcpStream, req: &Rec) {
-    let (forced, delay) = {
-        let st = inner.lock();
-        (st.knobs.runs_status, st.knobs.runs_delay)
+    let (forced, delay, lost_after) = {
+        let mut st = inner.lock();
+        (
+            st.knobs.runs_status,
+            st.knobs.runs_delay,
+            std::mem::take(&mut st.knobs.runs_lost_after),
+        )
     };
+    if !lost_after.is_zero() {
+        std::thread::sleep(lost_after);
+        let _ = stream.shutdown(std::net::Shutdown::Both);
+        return;
+    }
     if let Some(code) = forced {
         return reply(stream, code, &error("forced", "forced by the test"), &[]);
     }

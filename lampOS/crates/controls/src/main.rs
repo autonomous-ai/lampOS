@@ -38,8 +38,8 @@ Without --touch, no new reader, touch topic or gesture interpretation is selecte
 Only LAMP_PRIVACY_CONTROLS=on selects an explicit privacy section in --pins; absent/off never opens chip 1.\n\
 --privacy-from FILE is for tests on a lamp only: the privacy section's slide is read from FILE instead (open, closed,\n\
 gap for no reading, fault for an unreadable switch), and the journal says so. No product unit passes it.\n\
---touch-from FILE is for tests on a lamp only, with --touch: the head pads are read from FILE instead of their lines\n\
-(the touched pads' names, or none), at their own poll; the journal says so. No product unit passes it.\n\
+--touch-from FILE is for tests on a lamp only, with --touch: the head pads and the primary button are read from FILE\n\
+instead of their lines (the touched pads' and button's names, or none), at their own poll; the journal says so. No product unit passes it.\n\
 --lines-from FILE is for tests only, with discover-head: the candidates' levels are read from FILE instead of chip 0\n\
 (the high lines' numbers, e.g. 97 98, or none), at each sample; stderr says so. No product unit passes it.\n\
 LAMP_PRIVACY_CONTROLS=no-slide is the route on a lamp with no slide: it refuses a privacy section, opens no chip 1,\n\
@@ -572,6 +572,7 @@ fn check_privacy_from(
 }
 
 fn privacy_source(
+    bus: &Bus,
     pins: &lamp_controls::privacy::Pins,
     clock: &str,
     from: Option<&std::path::Path>,
@@ -594,7 +595,15 @@ fn privacy_source(
         }
         None => lamp_controls::privacy::open(pins, clock, &session)?,
     };
-    Ok(lamp_controls::privacy::Source::new(reader, clock))
+    let mut source = lamp_controls::privacy::Source::new(reader, clock);
+    source.monitor.attach_action_evidence(
+        lamp_ipc::action_evidence::Reporter::from_environment_at(
+            lamp_msgs::ActionServer::Controls,
+            &[lamp_msgs::ActionCapability::PrivacySlide],
+            Some(bus.root()),
+        ),
+    );
+    Ok(source)
 }
 
 fn serve(
@@ -618,9 +627,12 @@ fn serve(
     check_privacy_from(args.privacy_from.as_deref(), &privacy)?;
     say_privacy(&privacy);
     match privacy {
-        PrivacyRoute::Slide(pins) => {
-            service.attach_privacy(privacy_source(&pins, clock, args.privacy_from.as_deref())?)
-        }
+        PrivacyRoute::Slide(pins) => service.attach_privacy(privacy_source(
+            &bus,
+            &pins,
+            clock,
+            args.privacy_from.as_deref(),
+        )?),
         PrivacyRoute::NoSlide => service.mark_no_slide()?,
         PrivacyRoute::None => {}
     }
@@ -718,8 +730,8 @@ fn touch_reader(
 }
 
 /// `--touch-from FILE` (#2602): the GPIO reader with the head pads' lines read
-/// from FILE ([`lamp_controls::pins::FileLines`]); the buttons and reset stay
-/// on their lines. Its reader session says `test-input`, so every TouchEvent
+/// from FILE ([`lamp_controls::pins::FileLines`]), and the primary button's
+/// too (#9641, a row's press); the reset stays on its line. Its reader session says `test-input`, so every TouchEvent
 /// and the touch state name the source.
 fn touch_from_reader(
     wiring: &lamp_controls::touch_pins::TouchPinsConfig,
@@ -729,8 +741,14 @@ fn touch_from_reader(
     let (pins, config) = wiring
         .gpio_config()
         .ok_or("--touch-from needs --touch and head pads in --pins")?;
+    // The primary button is the first of `buttons`; the reset is after it.
+    let mut from_file = pins.head_pads.clone();
+    from_file.extend(wiring.buttons.first().cloned());
     let mut others = pins.clone();
     others.head_pads.clear();
+    others
+        .buttons
+        .retain(|pin| !from_file.iter().any(|read| read.line == pin.line));
     let others = if others.buttons.is_empty() {
         None
     } else {
@@ -744,10 +762,10 @@ fn touch_from_reader(
         }
     };
     eprintln!(
-        "lamp-controls: head pads from a test input: {}, not their lines (--touch-from, a test flag no product unit passes)",
+        "lamp-controls: head pads from a test input: {}, not their lines, the primary button too (--touch-from, a test flag no product unit passes)",
         path.display()
     );
-    let lines = lamp_controls::pins::FileLines::new(path, pins.head_pads.clone(), others);
+    let lines = lamp_controls::pins::FileLines::new(path, from_file, others);
     Ok(Box::new(lamp_controls::pins::LinePins::new(
         lines,
         pins,
@@ -899,7 +917,7 @@ fn run_touch(args: Args, config: Config, clock: &str) -> Result<(), Box<dyn std:
     match privacy {
         PrivacyRoute::Slide(pins) => service.attach_privacy(
             &bus,
-            privacy_source(&pins, clock, args.privacy_from.as_deref())?,
+            privacy_source(&bus, &pins, clock, args.privacy_from.as_deref())?,
         )?,
         PrivacyRoute::NoSlide => service.mark_no_slide(&bus, clock)?,
         PrivacyRoute::None => {}

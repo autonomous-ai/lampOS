@@ -1315,6 +1315,167 @@ fn a_wider_reach_and_speed_can_be_chosen_only_inside_their_caps() {
     }
 }
 
+/// #7418, #8432's row on lamp-06c1 (25 Nov): over 115 s of a make's
+/// thinking the head's pitch moved 1.14 degrees, its roll none, and the
+/// lamp was still for 13.1 s once. A slow wander's joint came to rest at
+/// every step under `ARRIVED_SPEED` and woke only 20 counts behind. With a
+/// roll the reach lets the head take, a minute of thinking moves the head's
+/// pitch and roll by degrees and never leaves the joints still longer than
+/// `WANDER_STILL_MOST_S`.
+#[test]
+fn a_long_thinkings_joints_are_kept_awake_through_its_wander() {
+    let limits = Limits::folded_with(Tuning {
+        reach: [150, 15, 100, 250],
+        speed: 300,
+        servo_speed: 1_000,
+        servo_acceleration: 60,
+    })
+    .unwrap();
+    let (mut lamp, mut clock) = folded(Duration::from_secs(72));
+    lamp.servos[PITCH].position = 1_950.0;
+    lamp.servos[PITCH].goal = 1_950;
+    for servo in [PITCH, ROLL, YAW] {
+        lamp.servos[servo].speed = 1_000;
+        lamp.servos[servo].acceleration = 60;
+    }
+    let time = clock.time.clone();
+    let news = move || {
+        let at = time.get().as_millis() as u64;
+        Some(match at {
+            0..1_000 => (Mood::Resting, 0),
+            1_000..3_000 => (Mood::Listening, 120),
+            3_000..68_000 => (Mood::Thinking, 0),
+            _ => (Mood::Listening, 120),
+        })
+    };
+    let mut seen = Vec::new();
+    let report = run(&mut lamp, &mut clock, limits, None, news, |glimpse| {
+        seen.push(*glimpse)
+    });
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let degrees = |counts: u16| f32::from(counts) / lease::COUNTS_PER_DEGREE;
+    // Past the deep pose (3 s + 4.8 s) to the end of the thinking.
+    let thinking: Vec<&Glimpse> = seen
+        .iter()
+        .filter(|glimpse| glimpse.mood == Mood::Thinking && glimpse.step * 20 >= 8_000)
+        .collect();
+    assert!(thinking.len() > 2_500, "{}", thinking.len());
+    for (index, most) in [(0, 2.5), (1, 2.0)] {
+        let low = thinking.iter().map(|g| g.positions[index]).min().unwrap();
+        let high = thinking.iter().map(|g| g.positions[index]).max().unwrap();
+        assert!(
+            degrees(high - low) >= most,
+            "joint {index}: {low} to {high}"
+        );
+    }
+    // Kept awake through each move: the head follows what the pose wants
+    // within a few counts, never left resting until it is nearly
+    // `WAKE_COUNTS` behind (without it, 612 steps here were 14 or more).
+    let behind = thinking
+        .iter()
+        .flat_map(|glimpse| {
+            (0..2).map(|index| glimpse.wanted[index].abs_diff(glimpse.positions[index]))
+        })
+        .max()
+        .unwrap();
+    assert!(behind < 14, "{behind} counts behind");
+    // Still: every joint within half a degree (6 counts) of where it was.
+    let mut anchor = thinking[0].positions;
+    let mut from = thinking[0].step;
+    let mut longest = 0;
+    for glimpse in &thinking {
+        if (0..3).any(|index| glimpse.positions[index].abs_diff(anchor[index]) >= 6) {
+            anchor = glimpse.positions;
+            from = glimpse.step;
+        }
+        longest = longest.max(glimpse.step - from);
+    }
+    assert!(
+        (longest * 20) as f32 <= crate::gesture::WANDER_STILL_MOST_S * 1_000.0,
+        "still for {} ms",
+        longest * 20
+    );
+}
+
+/// The first builder's answer on #8678 (1 Dec): never still past
+/// `WANDER_STILL_MOST_S`, at every energy level. On lamp-06c1 (1 Dec, energy
+/// level 1, the product's `--reach 150,15,1,250`) a make's 28.8 s wander
+/// moved the head's pitch 0.18 degrees, its roll none and the base 7.82,
+/// and the lamp was still for 8.6 s once: the head's roll has a count of
+/// reach there and its pitch sat at its bound, so a step either of them led
+/// was a hold. Here the same roll and a home low in the head's pitch window
+/// (the lift, and the wander's pitch with it, cut at the window's floor)
+/// leave only the base to wander, and a minute of thinking still never
+/// leaves the joints still longer than that.
+#[test]
+fn a_long_thinking_whose_base_alone_can_wander_is_never_still_for_long() {
+    let limits = Limits::folded_with(Tuning {
+        reach: [150, 15, 1, 250],
+        speed: 300,
+        servo_speed: 1_000,
+        servo_acceleration: 60,
+    })
+    .unwrap();
+    let (mut lamp, mut clock) = folded(Duration::from_secs(72));
+    lamp.servos[PITCH].position = 1_790.0;
+    lamp.servos[PITCH].goal = 1_790;
+    for servo in [PITCH, ROLL, YAW] {
+        lamp.servos[servo].speed = 1_000;
+        lamp.servos[servo].acceleration = 60;
+    }
+    let time = clock.time.clone();
+    let news = move || {
+        let at = time.get().as_millis() as u64;
+        Some(match at {
+            0..1_000 => (Mood::Resting, 0),
+            1_000..3_000 => (Mood::Listening, 120),
+            3_000..68_000 => (Mood::Thinking, 0),
+            _ => (Mood::Listening, 120),
+        })
+    };
+    let mut seen = Vec::new();
+    let report = run(&mut lamp, &mut clock, limits, None, news, |glimpse| {
+        seen.push(*glimpse)
+    });
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    // Past the deep pose (3 s + 4.8 s) to the end of the thinking.
+    let thinking: Vec<&Glimpse> = seen
+        .iter()
+        .filter(|glimpse| glimpse.mood == Mood::Thinking && glimpse.step * 20 >= 8_000)
+        .collect();
+    assert!(thinking.len() > 2_500, "{}", thinking.len());
+    // The bounds hold the head's pitch and roll: only the base wanders, at
+    // least 4 degrees.
+    let span = |index: usize| {
+        let low = thinking.iter().map(|g| g.positions[index]).min().unwrap();
+        let high = thinking.iter().map(|g| g.positions[index]).max().unwrap();
+        high - low
+    };
+    assert!(
+        span(0) < 6 && span(1) < 6,
+        "pitch {} roll {}",
+        span(0),
+        span(1)
+    );
+    assert!(span(2) >= 46, "yaw {}", span(2));
+    // Still: every joint within half a degree (6 counts) of where it was.
+    let mut anchor = thinking[0].positions;
+    let mut from = thinking[0].step;
+    let mut longest = 0;
+    for glimpse in &thinking {
+        if (0..3).any(|index| glimpse.positions[index].abs_diff(anchor[index]) >= 6) {
+            anchor = glimpse.positions;
+            from = glimpse.step;
+        }
+        longest = longest.max(glimpse.step - from);
+    }
+    assert!(
+        (longest * 20) as f32 <= crate::gesture::WANDER_STILL_MOST_S * 1_000.0,
+        "still for {} ms",
+        longest * 20
+    );
+}
+
 #[test]
 fn every_step_can_be_watched_with_the_mood_it_acted_on() {
     let (mut lamp, mut clock) = folded(Duration::from_secs(8));
@@ -23081,6 +23242,95 @@ fn a_lamp_folded_hot_stays_down_until_cool_and_then_a_new_line() {
     );
 }
 
+/// The Reviewer-lead's HOLD on #8678: a lamp kept down, here folded hot
+/// under `rest_cools` (down by 15 s, waiting to cool and for a person),
+/// that then thinks a long make from 40 s to 110 s moves nothing for the
+/// wander and keeps no joint awake for it: the pose wants each head joint
+/// where it is, and the head and the base stay put.
+#[test]
+fn a_kept_down_lamps_long_thinking_moves_nothing() {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(120));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 3;
+    // The elbow warms a degree each 0.1 s to one over the body's heat stop
+    // (46 to 63 under a stop of 62; #8828 moved the stop to 69 on lamp-voice
+    // and lifted its own such climbs to 53 to 70), then cools a degree a
+    // second from 62.
+    let stop = Standing::TEMPERATURE;
+    lamp.heats = (stop - 16..=stop + 1)
+        .zip(0u64..)
+        .map(|(to, n)| (Duration::from_millis(6_000 + 100 * n), 2, to))
+        .chain(
+            (45..=62u8)
+                .rev()
+                .zip(0u64..)
+                .map(|(to, n)| (Duration::from_secs(12 + n), 2, to)),
+        )
+        .collect();
+    let heard = clock.time.clone();
+    let seen_at = clock.time.clone();
+    let mut seen = Vec::new();
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            strain_guard: Some(StrainGuard {
+                load: StrainGuard::LOAD,
+                seconds: StrainGuard::SECONDS,
+                cools: false,
+                rest_cools: true,
+            }),
+            ..Limits::FOLDED
+        },
+        Some(HOME),
+        Some(standing(100, 600)),
+        None,
+        move || {
+            Some(match heard.get().as_secs() {
+                0..2 => (Mood::Listening, 100),
+                40..110 => (Mood::Thinking, 0),
+                _ => (Mood::Resting, 0),
+            })
+        },
+        Asked::default,
+        |glimpse| seen.push((seen_at.get(), *glimpse)),
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!(report.retreats.len(), 1, "{:?}", report.retreats);
+    // Past the deep pose (40 s + 4.8 s) to the end of the thinking, kept
+    // down at every step.
+    let thinking: Vec<&Glimpse> = seen
+        .iter()
+        .filter(|(at, glimpse)| {
+            glimpse.mood == Mood::Thinking
+                && (Duration::from_secs(46)..Duration::from_secs(110)).contains(at)
+        })
+        .map(|(_, glimpse)| glimpse)
+        .collect();
+    assert!(thinking.len() > 2_500, "{}", thinking.len());
+    assert!(
+        thinking
+            .iter()
+            .all(|glimpse| glimpse.stand == 0.0 && glimpse.rest_waits.is_some()),
+        "kept down throughout"
+    );
+    for what in ["wanted", "goal", "position"] {
+        let of = |glimpse: &Glimpse| match what {
+            "wanted" => glimpse.wanted,
+            "goal" => glimpse.goals,
+            _ => glimpse.positions,
+        };
+        for index in 0..3 {
+            let low = thinking.iter().map(|g| of(g)[index]).min().unwrap();
+            let high = thinking.iter().map(|g| of(g)[index]).max().unwrap();
+            assert!(
+                high - low <= 2,
+                "joint {index}'s {what} moved: {low} to {high}"
+            );
+        }
+    }
+}
+
 /// #7749: the level asked at `at`, alternating 5 and 2 every 7 s.
 fn level_every_seven(at: Duration) -> u8 {
     if (at.as_secs() / 7).is_multiple_of(2) {
@@ -24417,4 +24667,207 @@ fn a_look_the_reach_map_holds_is_answered_there_and_clamped() {
         (pitch - edge).abs() < 0.45,
         "{pitch} for the edge's {edge:.2}: {said:?}"
     );
+}
+
+/// A held look far down on the app's reach (#9088: on in the product), then at 18 s a fold: `asleep` (a hand puts the lamp to
+/// sleep: a fold for safety) or `stand_share` 0 (an ordinary sit-down). Every step's (time, stand, pitch goal), and the pitch goal
+/// the lamp stood at before the look.
+fn far_look_fold_run(asleep: bool) -> (Vec<(Duration, f32, u16)>, u16) {
+    far_look_fold_run_with(asleep, true)
+}
+
+/// [`far_look_fold_run`] with the app's reach on or off: off, the held look is cut at today's bound, the head sitting at its down bound.
+fn far_look_fold_run_with(asleep: bool, app_reach: bool) -> (Vec<(Duration, f32, u16)>, u16) {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(34));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    for (servo, range) in lamp.servos.iter_mut().zip(LAMP_75C9_RANGES) {
+        servo.range = range;
+    }
+    let limits = Limits {
+        own_ranges: true,
+        app_reach,
+        ..gesture_limits()
+    };
+    let time = clock.time.clone();
+    let seen_at = clock.time.clone();
+    let mut seen = Vec::new();
+    run_alive(
+        &mut lamp,
+        &mut clock,
+        limits,
+        Some(HOME),
+        Some(standing(100, 60)),
+        None,
+        || Some((Mood::Speaking, 60)),
+        move || {
+            let at = time.get();
+            let folding = at >= Duration::from_secs(18);
+            Asked {
+                held: true,
+                // 400 counts down from the pose: past today's `pitch_up` (the stood reach), inside the app's.
+                aim: (at >= Duration::from_secs(12)).then_some([0.0, 400.0]),
+                asleep: asleep && folding,
+                stand_share: (!asleep && folding).then_some(0.0),
+                ..Asked::default()
+            }
+        },
+        |glimpse| seen.push((seen_at.get(), glimpse.stand, glimpse.goals[0])),
+    );
+    let rest = seen
+        .iter()
+        .rfind(|step| step.0 < Duration::from_secs(12))
+        .unwrap()
+        .2;
+    (seen, rest)
+}
+
+/// The steps where the arm is folding (the stand under its full height) while the head's pitch goal is still past today's reach
+/// down: `pitch_up` from the stand pose's pitch (the body's bound at full height, `bounds`), a few counts of slack.
+fn folding_under_a_far_head(seen: &[(Duration, f32, u16)]) -> Vec<(Duration, f32, u16)> {
+    let today = f32::from(standing(100, 60).pose[0]) + gesture_limits().pitch_up + 4.0;
+    seen.iter()
+        .filter(|step| {
+            step.0 >= Duration::from_secs(18) && step.1 < 0.99 && f32::from(step.2) > today
+        })
+        .copied()
+        .collect()
+}
+
+/// An ordinary sit-down while a computer holds the head far down (the app's reach, #9088) waits: the head comes back inside
+/// today's reach first, then the arm folds, so the arm never folds under a head the reach map has not cleared (#8648's sit wait,
+/// carried; keyed on the far head, not a dev switch).
+#[test]
+fn a_sit_down_from_a_held_far_look_brings_the_head_in_before_the_arm_folds() {
+    let (seen, rest) = far_look_fold_run(false);
+    let far = seen
+        .iter()
+        .rfind(|step| step.0 < Duration::from_secs(18))
+        .unwrap()
+        .2;
+    let today = f32::from(standing(100, 60).pose[0]) + gesture_limits().pitch_up;
+    assert!(
+        f32::from(far) > today + 100.0,
+        "the look was far: {far}, today's reach to {today} (rest {rest})"
+    );
+    let under = folding_under_a_far_head(&seen);
+    assert!(
+        under.is_empty(),
+        "folding under a far head: {:?}",
+        &under[..under.len().min(6)]
+    );
+    // And it does fold, once the head is in.
+    let last = seen.last().unwrap();
+    assert!(last.1 < 0.05, "folded by the end: {last:?}");
+}
+
+/// A fold for safety (a hand puts the lamp to sleep) from a held far look brings the head in first too, but waits no longer than
+/// the head's way back (`FAR_FOLD_WAIT`): a safety fold is never held off.
+#[test]
+fn a_safety_fold_from_a_held_far_look_waits_only_for_the_heads_way_back() {
+    let (seen, _) = far_look_fold_run(true);
+    let under = folding_under_a_far_head(&seen);
+    assert!(
+        under.is_empty(),
+        "folding under a far head: {:?}",
+        &under[..under.len().min(6)]
+    );
+    let started = seen
+        .iter()
+        .find(|step| step.0 >= Duration::from_secs(18) && step.1 < 0.99)
+        .expect("it folds")
+        .0;
+    assert!(
+        started
+            <= Duration::from_secs(18) + crate::body::FAR_FOLD_WAIT + Duration::from_millis(100),
+        "the safety fold began {started:?}"
+    );
+}
+
+/// The Reviewer's P2 on #9371 (Fifth's second read): an ordinary sit-down with the head at its down bound and no app reach. The
+/// bound shrinks with the stand (`bounds`) and the head trails it by a few counts, past the slack, so a wait keyed on the head
+/// alone fired again and again mid-fold and the arm stuttered with no cap. The arm folds at one steady pace: the stand never
+/// holds or rises on the way down.
+#[test]
+fn an_ordinary_sit_down_with_the_head_at_its_down_bound_never_waits_mid_fold() {
+    let (seen, _) = far_look_fold_run_with(false, false);
+    let from = seen
+        .iter()
+        .position(|step| step.0 >= Duration::from_secs(18) && step.1 < 0.99)
+        .expect("it folds");
+    let folding: Vec<_> = seen[from - 1..]
+        .iter()
+        .take_while(|step| step.1 > 0.02)
+        .collect();
+    assert!(folding.len() > 20, "the fold: {folding:?}");
+    let held: Vec<_> = folding
+        .windows(2)
+        .filter(|pair| pair[1].1 > pair[0].1 - 1e-6)
+        .collect();
+    assert!(
+        held.is_empty(),
+        "the arm held or rose mid-fold: {:?}",
+        &held[..held.len().min(6)]
+    );
+}
+
+/// `far_head_holds_fold`: only a fold (the arm to go down) under a head past today's reach waits; never a run that is ending; a
+/// fold for safety until it has waited `FAR_FOLD_WAIT`, an ordinary one as long as the head is out.
+#[test]
+fn a_fold_waits_only_under_a_far_head_and_a_safety_one_only_so_long() {
+    use crate::body::{FAR_FOLD_WAIT, far_head_holds_fold as holds};
+    let (far, today) = (2_300.0, 2_050.0);
+    assert!(holds(far, today, 0.0, 1.0, false, false, None));
+    assert!(holds(
+        far,
+        today,
+        0.0,
+        1.0,
+        false,
+        false,
+        Some(Duration::from_secs(60))
+    ));
+    assert!(holds(
+        far,
+        today,
+        0.0,
+        1.0,
+        false,
+        true,
+        Some(FAR_FOLD_WAIT - Duration::from_millis(20))
+    ));
+    assert!(!holds(
+        far,
+        today,
+        0.0,
+        1.0,
+        false,
+        true,
+        Some(FAR_FOLD_WAIT)
+    ));
+    assert!(
+        !holds(far, today, 0.0, 1.0, true, false, None),
+        "a run that is ending"
+    );
+    assert!(
+        !holds(today + 2.0, today, 0.0, 1.0, false, false, None),
+        "the head in"
+    );
+    assert!(
+        !holds(far, today, 1.0, 1.0, false, false, None),
+        "not folding"
+    );
+    assert!(!holds(far, today, 1.0, 0.5, false, false, None), "rising");
+    // Mid-fold (Fifth's P2 on #9371): the bound shrinks with the stand and the head trails it, so the head is past `today` by
+    // a few counts while the arm is already going down. No wait there, an ordinary fold or one for safety.
+    for safety in [false, true] {
+        assert!(
+            !holds(today + 15.0, today, 0.0, 0.6, false, safety, None),
+            "mid-fold (safety {safety}): the head trailing the shrinking bound"
+        );
+        assert!(
+            !holds(far, today, 0.0, 0.99, false, safety, None),
+            "the fold has begun"
+        );
+    }
 }

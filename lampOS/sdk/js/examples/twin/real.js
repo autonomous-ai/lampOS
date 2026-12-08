@@ -16,7 +16,6 @@
 // the network, over plain HTTP.
 import { spawn } from 'node:child_process';
 import { chmodSync, mkdirSync, rmSync } from 'node:fs';
-import { createServer } from 'node:net';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -110,7 +109,8 @@ export function twinArguments(options, port) {
 export async function startReal(options, folderOrKeyringPath) {
   const twinPort = options['twin-port'] ?? String((await portFree(8737)) ? 8737 : 0);
   const localOnly = options.flags.has('local');
-  const args = twinArguments(options, twinPort === '0' ? String(await freePort()) : twinPort);
+  // `0` goes to the twin as it is: it binds a free port itself and prints it, so nothing can take it in between.
+  const args = twinArguments(options, twinPort);
   const { LAMP_TRY_CODE: _code, LAMP_TRY_PIN: _pin, ...clean } = process.env;
   // Its own process group: a terminal's Ctrl-C reaches this program alone, which then asks the twin to end (SIGTERM) and waits.
   const twin = spawn(process.execPath, args, { env: { ...clean, LAMP_TRY_KEYRING: folderOrKeyringPath }, stdio: ['ignore', 'pipe', 'inherit'], detached: true });
@@ -128,12 +128,6 @@ export async function startReal(options, folderOrKeyringPath) {
   });
   return { twin, urls };
 }
-
-const freePort = () => new Promise((resolve, reject) => {
-  const probe = createServer();
-  probe.once('error', reject);
-  probe.listen(0, '127.0.0.1', () => { const { port } = probe.address(); probe.close(() => resolve(port)); });
-});
 
 // A whole real run: pair or open, serve, wait, and on the end (a signal, or the twin ending) take the twin down, remove the
 // folder this run made, and say which client to revoke. Exits the process.

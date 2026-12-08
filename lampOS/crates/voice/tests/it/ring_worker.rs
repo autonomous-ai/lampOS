@@ -320,6 +320,236 @@ fn present(rig: &Rig, frame: RingFrame) {
     );
 }
 
+#[test]
+fn required_face_hold_blanks_before_ack_and_suppresses_queued_and_resting_frames() {
+    let mut rig = Rig::start_resting(Senses::default(), 40);
+    rig.ready();
+    let (mut owner, turn) = conversation(rig.boot);
+    let first = frame(&mut owner, turn, 200_000);
+    present(&rig, first);
+    // The hold arrives after data admission, before the final writer boundary.
+    rig.after_receive
+        .lock()
+        .unwrap()
+        .push_back(Control::RingHold {
+            token: 1,
+            held: true,
+        });
+    let queued = frame(&mut owner, turn, 200_000);
+    rig.frame(queued);
+    assert!(matches!(
+        rig.event(),
+        WorkerEvent::RingHeld {
+            token: 1,
+            held: true,
+            ..
+        }
+    ));
+    assert_eq!(
+        rig.writes.lock().unwrap().frames.last(),
+        Some(&EncodedFrame::black())
+    );
+    assert!(matches!(
+        rig.event(),
+        WorkerEvent::Ring {
+            report: RingFeedback::Rejected {
+                reason: RingRejection::StalePresentation,
+                ..
+            }
+        }
+    ));
+    let blank_at = rig.writes.lock().unwrap().frames.len();
+    for _ in 0..3 {
+        // Idempotent retransmission has no second write.
+        rig.control(Control::RingHold {
+            token: 1,
+            held: true,
+        });
+        assert!(matches!(
+            rig.event(),
+            WorkerEvent::RingHeld {
+                token: 1,
+                held: true,
+                ..
+            }
+        ));
+        rig.frame(frame(&mut owner, turn, 200_000));
+        assert!(matches!(
+            rig.event(),
+            WorkerEvent::Ring {
+                report: RingFeedback::Rejected { .. }
+            }
+        ));
+    }
+    assert_eq!(rig.writes.lock().unwrap().frames.len(), blank_at);
+    rig.control(Control::RingHold {
+        token: 2,
+        held: false,
+    });
+    assert!(matches!(
+        rig.event(),
+        WorkerEvent::RingHeld {
+            token: 2,
+            held: false,
+            ..
+        }
+    ));
+    present(&rig, frame(&mut owner, turn, 200_000));
+    assert!(rig.colored() >= 2);
+    rig.control(Control::Stop);
+    rig.finish().unwrap();
+}
+
+#[test]
+fn failed_face_hold_write_never_acknowledges_readiness() {
+    let mut rig = Rig::start(&[3]);
+    rig.ready();
+    let (mut owner, turn) = conversation(rig.boot);
+    present(&rig, frame(&mut owner, turn, 200_000));
+    rig.control(Control::RingHold {
+        token: 1,
+        held: true,
+    });
+    let event = rig.event();
+    assert!(!matches!(event, WorkerEvent::RingHeld { .. }), "{event:?}");
+    assert!(rig.finish().is_err());
+}
+
+#[test]
+fn required_face_replacement_stays_blank_before_its_first_hold_command() {
+    // Both initial and replacement processes begin with the same barrier;
+    // no receipt or in-memory hold is inherited from a stopped worker.
+    for _ in 0..2 {
+        let mut rig = Rig::start_resting(
+            Senses {
+                capture_barrier: true,
+                ..Senses::default()
+            },
+            40,
+        );
+        rig.ready();
+        let mut controller = Controller::new(rig.boot, now());
+        controller
+            .set_microphone_permission(now(), Permission::Allowed)
+            .unwrap();
+        let until = now().checked_add(900_000).unwrap();
+        controller
+            .set_capture(now(), CaptureState::RetainingUntil(until))
+            .unwrap();
+        controller
+            .set_admission(now(), AdmissionState::OpenUntil(until))
+            .unwrap();
+        // The supervisor may publish authority before it adopts the new
+        // worker. It must not enable that worker's autonomous resting light.
+        rig.control(Control::Authority {
+            snapshot: controller.snapshot(now()).unwrap(),
+        });
+        let reads = rig.controls_at.lock().unwrap().len();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while rig.controls_at.lock().unwrap().len() < reads + 12 {
+            assert!(
+                Instant::now() < deadline,
+                "startup barrier stopped control intake"
+            );
+            thread::sleep(Duration::from_millis(2));
+        }
+        assert_eq!(rig.colored(), 0);
+        let turn = controller.admit(now(), AdmittedInput::NewTurn).unwrap();
+        let queued = frame(&mut controller, turn, 200_000);
+        rig.control(Control::Authority {
+            snapshot: queued.snapshot,
+        });
+        rig.frame(queued);
+        assert!(matches!(
+            rig.event(),
+            WorkerEvent::Ring {
+                report: RingFeedback::Rejected {
+                    reason: RingRejection::StalePresentation,
+                    ..
+                }
+            }
+        ));
+        assert_eq!(rig.colored(), 0);
+        rig.control(Control::RingHold {
+            token: 1,
+            held: true,
+        });
+        assert!(matches!(
+            rig.event(),
+            WorkerEvent::RingHeld { token: 1, held: true, finished_at_us } if finished_at_us != 0
+        ));
+        assert_eq!(rig.colored(), 0);
+        rig.control(Control::RingHold {
+            token: 2,
+            held: false,
+        });
+        assert!(matches!(
+            rig.event(),
+            WorkerEvent::RingHeld {
+                token: 2,
+                held: false,
+                ..
+            }
+        ));
+        present(&rig, frame(&mut controller, turn, 200_000));
+        rig.control(Control::Stop);
+        rig.finish().unwrap();
+    }
+}
+
+#[test]
+fn required_face_hold_reports_first_and_warm_host_round_trips() {
+    let mut rig = Rig::start(&[]);
+    rig.ready();
+    let mut observations = Vec::new();
+    for sample in 0..21 {
+        let token = sample * 2 + 1;
+        let sent_at_us = monotonic_us();
+        rig.control(Control::RingHold { token, held: true });
+        let event = rig.event();
+        let received_at_us = monotonic_us();
+        let WorkerEvent::RingHeld {
+            token: acknowledged,
+            held: true,
+            finished_at_us,
+        } = event
+        else {
+            panic!("expected a completed blank receipt, got {event:?}");
+        };
+        assert_eq!(acknowledged, token);
+        assert!((sent_at_us..=received_at_us).contains(&finished_at_us));
+        assert_eq!(
+            rig.writes.lock().unwrap().frames.last(),
+            Some(&EncodedFrame::black())
+        );
+        observations.push(received_at_us - sent_at_us);
+        rig.control(Control::RingHold {
+            token: token + 1,
+            held: false,
+        });
+        assert!(matches!(
+            rig.event(),
+            WorkerEvent::RingHeld { token: released, held: false, .. }
+                if released == token + 1
+        ));
+    }
+    // Real local control/event sockets and worker scheduling, with a memory
+    // FrameSink. This is host transport timing, never physical light readiness.
+    println!(
+        "{}",
+        serde_json::json!({
+            "kind": "required_face_hold_host_round_trip",
+            "boundary": "before control send to after completed-blank receipt receive",
+            "sink": "memory; reported write cost 100 us",
+            "first_us": observations[0],
+            "warm_us": &observations[1..],
+            "physical_ready_us": null
+        })
+    );
+    rig.control(Control::Stop);
+    rig.finish().unwrap();
+}
+
 fn cap_peak(frame: &EncodedFrame) -> u8 {
     frame.bytes()[lamp_ring::PRIMER_BYTES..lamp_ring::PRIMER_BYTES + lamp_ring::PIXEL_COUNT * 24]
         .chunks_exact(8)

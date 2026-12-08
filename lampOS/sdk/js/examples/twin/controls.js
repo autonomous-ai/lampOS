@@ -395,12 +395,14 @@ export const CONTROLS = [
     run: async ({ lamp }) => {
       const skill = await lamp.pushSkill(TRY_SKILL);
       skillPushed = true;
-      return `lamp.pushSkill('skills/try-wave')  // ${skill.held ? `held: ${skill.held}` : skill.on ? 'on' : 'off'}`;
+      // A skill belongs to the computer that pushed it: this page is one computer, so "List my skills" below shows it here, and a program you
+      // paired lists its own skills (`lamp skill list` is empty until it pushes one).
+      return `lamp.pushSkill('skills/try-wave')  // ${skill.held ? `held: ${skill.held}` : skill.on ? 'on' : 'off'}: pushed as this page's computer; "List my skills" shows it here, and a program you paired lists its own skills`;
     } },
   { id: 'skills', group: 'Skills', needs: ['skills'], ops: ['skill.list'], shows: [], label: 'List my skills', fields: [],
     run: async ({ lamp }) => {
       const kept = await lamp.skills();
-      return `lamp.skills()  // ${kept.map((k) => `${k.name} ${k.version}${k.on ? '' : ' (off)'}`).join(', ') || 'none'}`;
+      return `lamp.skills()  // ${kept.map((k) => `${k.name} ${k.version}${k.on ? '' : ' (off)'}`).join(', ') || 'none: this page has pushed none (a skill pushed by another computer is not listed here)'}`;
     } },
   { id: 'play', group: 'Skills', needs: ['body'], moves: true, ops: ['play', 'lease.take', 'lease.release'], shows: [], label: 'Play a recorded move', fields: [select('name', ['small-nod'])],
     hint: 'plays small-nod from the try-wave skill: push that skill first (the push needs the skills grant; the play needs the body alone)',
@@ -419,6 +421,13 @@ export const CONTROLS = [
   { id: 'air', group: 'Reads', needs: ['air'], ops: ['get'], shows: [], label: 'Air', fields: [], run: async ({ lamp }) => answered('lamp.air()', await lamp.air()) },
   { id: 'device', group: 'Reads', needs: ['device'], ops: ['get'], shows: [], label: 'Device', fields: [], run: async ({ lamp }) => answered('lamp.device()', await lamp.device()) },
   { id: 'body_info', group: 'Reads', needs: ['body'], ops: ['get'], shows: [], label: 'Body', fields: [], run: async ({ lamp }) => answered('lamp.bodyInfo()', await lamp.bodyInfo()) },
+  // A task for the lamp's own agent (OpenClaw or Hermes): the `agent` grant is the owner's yes, given in the app and never by
+  // default. Its steps and its end come back to this computer alone, as task.progress and task.done in the log.
+  { id: 'agent_task', group: 'Agent', needs: ['agent'], ops: ['agent.task'], shows: ['task.progress', 'task.done'], label: "Give the lamp's agent a task",
+    fields: [text('text', 2000, 'What time is it?')],
+    hint: "the virtual lamp runs a stand-in brain that only shows the event shape (a task number, one step, finished): no real agent runs",
+    hintReal: "starts a REAL task on the lamp's own agent (OpenClaw or Hermes), off unless the lamp has LAMP_TASKS_COMPUTER_TASKS on; one a minute",
+    run: async ({ lamp }, a) => answered(`lamp.agentTask(${q(a.text)})`, await lamp.agentTask(a.text)) },
 ];
 
 // The world, not the SDK: `lamp-sim <verb> ... DIR` writes what the lamp's stand-ins read. `argv` is an array,
@@ -444,12 +453,22 @@ export const STIMULI = [
 // granted `speak` alone, as before `volume` was its own grant, still sets the volume.
 export const HELD_BY = { volume: ['speak'] };
 
+// On the virtual lamp, what turns on a grant the page's own pairing lacks: the camera, the microphone and the speaker come only from how the
+// lamp was started (virtual-lamp.js `grantsFor`), never from a button on the page; "camera wall" is the browser's camera on the room's wall,
+// not the lamp's (blue's report, item 22). Said after the reason, which still starts "the lamp did not grant" (preflight's REFUSED).
+export const START_FOR = {
+  camera: 'start the virtual lamp with --camera ("camera wall" is the browser\'s camera, not these)',
+  microphone: 'start the virtual lamp with --microphone',
+  speaker: 'it was started with --no-speaker (the container always is)',
+};
+
 export function describe(mode = 'lamp-sim', { grants, flags } = {}) {
   const has = (g) => grants.includes(g) || (HELD_BY[g] ?? []).some((h) => grants.includes(h));
   const why = (entry) => {
     if (!grants) return undefined;
     const missing = (entry.needs ?? []).filter((g) => !has(g));
-    if (missing.length) return `the lamp did not grant ${missing.join(', ')}`;
+    const how = mode === 'lamp-sim' ? missing.map((g) => START_FOR[g]).filter(Boolean) : [];
+    if (missing.length) return `the lamp did not grant ${missing.join(', ')}${how.length ? `: ${how.join('; ')}` : ''}`;
     const off = (entry.needs ?? []).filter((g) => flags && g in flags && !flags[g]);
     return off.length ? `start the run with ${off.map((g) => `--${g}`).join(' and ')}` : undefined;
   };
@@ -469,7 +488,8 @@ export function describe(mode = 'lamp-sim', { grants, flags } = {}) {
 // refusing one, how dropped why "refused: the lamp is speaking", thinned away behind another `done` read as a PASS on lamp-75c9);
 // the others are thinned to one in 200 ms per event name.
 export function logIt(event, now, quiet) {
-  if (event === 'lamp.said' || event === 'done') return true;
+  // A task's steps and its end are each one record of the agent's own, so none is thinned away either.
+  if (event === 'lamp.said' || event === 'done' || event === 'task.progress' || event === 'task.done') return true;
   if (now - (quiet.get(event) ?? 0) < 200) return false;
   quiet.set(event, now);
   return true;

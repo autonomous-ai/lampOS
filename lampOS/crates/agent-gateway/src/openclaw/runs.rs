@@ -371,7 +371,10 @@ impl Runs {
                 match o {
                     Outcome::Answered { text, .. } => Outcome::Answered { text, progress },
                     Outcome::Failed { why, .. } => Outcome::Failed { why, progress },
-                    Outcome::Aborted { .. } => Outcome::Aborted { progress },
+                    Outcome::Aborted { confirmed, .. } => Outcome::Aborted {
+                        progress,
+                        confirmed,
+                    },
                 }
             });
         }
@@ -385,7 +388,11 @@ impl Runs {
                 why: why.clone(),
                 progress,
             }),
-            Some(Closed::Aborted) => Some(Outcome::Aborted { progress }),
+            // Closed only on the gateway's own word (`aborted`, a reset).
+            Some(Closed::Aborted) => Some(Outcome::Aborted {
+                progress,
+                confirmed: true,
+            }),
             None => run
                 .end_seen
                 .filter(|at| at.elapsed() >= FINAL_GRACE)
@@ -410,6 +417,15 @@ impl Runs {
             });
         }
         Some(run.p.clone())
+    }
+
+    /// The newest run kept for `task_id`, ended or not.
+    pub(crate) fn known(&self, task_id: &str) -> Option<RunId> {
+        self.list
+            .iter()
+            .rev()
+            .find(|r| r.p.task_id == task_id)
+            .map(|r| r.id.clone())
     }
 
     pub(crate) fn running(&self) -> Vec<Progress> {

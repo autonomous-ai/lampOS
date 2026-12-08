@@ -66,7 +66,8 @@ Environment=LAMP_OPENCLAW_ON_LAMP=on
 Environment=LAMP_OPENCLAW_V1_TOOLS=on
 # An OpenClaw task's own steps on the bus (#7267, docs/tasks.md "An agent's steps"): each tool call, its result's first
 # 120 bytes, the agent's reply and an error, read from its session in OpenClaw's SQLite every second (read-only),
-# nothing written. Words on the bus, so off in the product until its lamp check; a dev lamp turns it on with
+# nothing written. Read while lamp-peek's monitor flag is there (#9211: the words go only to its socket, the bus
+# copy has none); a dev lamp reads them always with
 #   Environment=LAMP_TASKS_STEPS=on
 # --reply-named (#5535) types the work into the session the person names (lamp-voice.service's LAMP_TASKS_REPLY_NAMED),
 # never a new one.

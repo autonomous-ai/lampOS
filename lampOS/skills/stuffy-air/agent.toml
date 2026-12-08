@@ -9,9 +9,9 @@
 grants = []
 
 [[do]]
-task = { task = "One short line suggesting some fresh air, such as opening a window or a door.", run = "scripts/agent.py" }
+task = { task = "One short, casual sentence that the air at the desk has turned stuffy, with at most one practical suggestion, such as letting some fresh air in; no numbers, units or sensor names.", run = "scripts/agent.py" }
 
 [[do]]
 body = { gesture = "sleepy" }          # a slow droop
-light = { dim = 1, until = "ends" }    # a shade dimmer, given back when the air is under 1,200 again
-say = "The air at the desk has turned stuffy. In one short line, suggest letting some fresh air in, such as opening a window or a door."
+light = { dim = 1, until = "ends" }    # a shade dimmer, given back when the air is under 1,000 again
+say = "The air at the desk has turned stuffy. Say so in one short, casual sentence, with at most one practical suggestion, such as letting some fresh air in; no numbers, units or sensor names."

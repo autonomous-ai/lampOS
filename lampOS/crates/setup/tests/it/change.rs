@@ -812,7 +812,7 @@ fn a_zone_is_written_as_setup_writes_it_and_only_a_new_one_restarts_schedule() {
 fn a_language_is_written_and_only_a_new_one_restarts_the_voice() {
     let root = Root::new();
     let config = root.config();
-    for code in ["vi", "ja", "zh", "ko", "fr", "en"] {
+    for code in ["vi", "ja", "zh", "ko", "fr", "da", "en"] {
         let (reply, done) = answer(&json!({"language": code}).to_string(), &config, true);
         assert_eq!(reply, json!({"done": {"language": code}}));
         let done = done.unwrap();
@@ -838,7 +838,7 @@ fn a_language_is_written_and_only_a_new_one_restarts_the_voice() {
         let (reply, done) = answer(&json!({ "language": bad }).to_string(), &config, true);
         assert_eq!(
             reply,
-            json!({"refused": "language must be one of en, vi, ja, zh, ko, fr"}),
+            json!({"refused": "language must be one of en, vi, ja, zh, ko, fr, da"}),
             "{bad}"
         );
         assert!(done.is_none());
@@ -1183,9 +1183,9 @@ fn the_products_reset_wipes_the_lamps_name_and_the_unit_runs_the_helper() {
         serde_json::from_str(include_str!("../../fixtures/reset-plan-product.json")).unwrap();
     let wiped = |path: &str| plan["wipe"].as_array().unwrap().iter().any(|w| w == path);
     assert!(wiped("/etc/lampOS/setup/display-name"));
-    assert!(wiped("/etc/lampOS/person/name"));
-    // The owner's place, beside the name (#4333).
-    assert!(wiped("/etc/lampOS/person/place"));
+    // The name and the owner's place beside it (#4333), in the person's
+    // folder the plan empties whole (#7771).
+    assert!(wiped("/etc/lampOS/person"));
     // The chosen voice and character words, beside the language (#5394).
     assert!(wiped(lamp_msgs::chosen_voice::VOICE_FILE));
     assert!(wiped(lamp_msgs::chosen_voice::CHARACTER_FILE));

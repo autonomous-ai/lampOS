@@ -522,6 +522,8 @@ fn every_skill_folder_says_its_kind_and_version() {
             "prepare-unplug",
             "reminders",
             "rest-your-eyes",
+            "room-humidity",
+            "room-temperature",
             "seen-celebrate",
             "seen-drink",
             "seen-eat",
@@ -557,13 +559,14 @@ fn every_skill_folder_says_its_kind_and_version() {
     // Meal check is 1.0.1 for its `[present.budget]` (#5207), and 1.1.0 for
     // its `[[while]]` on humans/doing (#6543), so the Store's package reaches
     // a lamp that has the one before. Task news is 1.1.0 for its
-    // `checking`, `failed_not_started` and `start_unsure` words (#8170).
-    // Meal check is 1.2.0 and Quiet focus 1.1.0 for the owner's 27 Nov
-    // drops (no daily most, budget, rest, hours or others-in-view rule).
+    // `checking`, `failed_not_started` and `start_unsure` words (#8170),
+    // and 1.2.0 for its still-working beats' words. Meal check is 1.2.0
+    // and Quiet focus 1.1.0 for the owner's 27 Nov drops (no daily most,
+    // budget, rest, hours or others-in-view rule).
     for skill in &skills {
         let version = match skill.name.as_str() {
-            "meal-check" => "1.2.0",
-            "task-news" | "quiet-focus" => "1.1.0",
+            "meal-check" | "task-news" => "1.2.0",
+            "quiet-focus" => "1.1.0",
             _ => "1.0.0",
         };
         assert_eq!(skill.version.as_deref(), Some(version), "{}", skill.name);
@@ -777,6 +780,13 @@ fn a_skill_reads_and_does_only_what_its_permissions_declare() {
             "\"voice/state\"]",
             "\"voice/state\", \"voice/decision\"]",
             "[permissions] topics: voice/decision is never a skill's to read",
+        ),
+        // A turn's exchange with the model: the same (#9211).
+        (
+            "welcome-back",
+            "\"voice/state\"]",
+            "\"voice/state\", \"voice/exchange\"]",
+            "[permissions] topics: voice/exchange is never a skill's to read",
         ),
         // What the lamp did, and why, is told on lamp/did and read by the
         // voice's keeper alone (#7757): a skill that read it would be
@@ -11231,8 +11241,8 @@ fn exact_words_reach_the_voice_unchanged_at_their_priority() {
     assert!(done.contains("light given back to on blue at 3"), "{done}");
 }
 
-/// #5999: the skills' word-for-word lines (Smoky air's, Dusty air's and each
-/// of Head pat's) reach the voice as its exact words (`exact: true`), which
+/// #5999: the skills' word-for-word lines (Smoky air's and each of Head
+/// pat's; Dusty air's is worded by the voice since #9608) reach the voice as its exact words (`exact: true`), which
 /// the voice takes as a line said as written, never a chat turn the model
 /// may decline or reword; and each is one of the voice's fixed lines, so it
 /// is said in the owner's language and kept in the thread as the lamp's.
@@ -11240,7 +11250,7 @@ fn exact_words_reach_the_voice_unchanged_at_their_priority() {
 fn the_skills_word_for_word_lines_reach_the_voice_as_exact_fixed_lines() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills");
     let (mut exact_asks, mut fixed_lines) = (0, 0);
-    for name in ["smoky-air", "dusty-air", "head-pat"] {
+    for name in ["smoky-air", "head-pat"] {
         let file: toml::Table =
             toml::from_str(&fs::read_to_string(root.join(name).join("skill.toml")).unwrap())
                 .unwrap();
@@ -11306,7 +11316,7 @@ fn the_skills_word_for_word_lines_reach_the_voice_as_exact_fixed_lines() {
             .filter(|line| lamp_voice::language::is_fixed(line))
             .count();
     }
-    assert_eq!((exact_asks, fixed_lines), (3, 9));
+    assert_eq!((exact_asks, fixed_lines), (2, 8));
 }
 
 /// A nudge started by a stuffy room, as the nudges' limits are tested with
@@ -14112,7 +14122,7 @@ fn a_group_member_with_no_apart_of_its_own_is_never_held_a_minute() {
 /// Every wellbeing line, whichever kind (#9053: the boss, 30 Nov, "the lamp
 /// speaks too much"; the owner, 30 Nov, "yes both please": one an hour and
 /// at most 6 a day), each kind on its own timers as before. Stuffy air is
-/// outside it (the owner's call).
+/// outside it (the owner's call), in the air's own gap (#9608).
 const WELLBEING_APART: [&str; 14] = [
     "comfort-break",
     "meal-check",
@@ -14133,7 +14143,8 @@ const WELLBEING_APART: [&str; 14] = [
 /// #9053: the ten skills of the wellbeing `[stop]` name `[stop] apart =
 /// "60m"` and `per_day = 6`, and the seen reactions, outside it, join the
 /// same gap by `[apart] group = "wellbeing"`: one mark, an hour, and one
-/// day's 6, for all fourteen. Stuffy air is in neither.
+/// day's 6, for all fourteen. Stuffy air is in neither: it is in the
+/// air's own 30 minutes (#9608), with no day's most.
 #[test]
 fn every_wellbeing_line_shares_one_hour_gap_and_six_a_day() {
     for name in WELLBEING_APART {
@@ -14148,7 +14159,34 @@ fn every_wellbeing_line_shares_one_hour_gap_and_six_a_day() {
         }
     }
     let air = load(&skills_root().join("stuffy-air")).unwrap();
-    assert_eq!((air.apart, air.apart_per_day), (None, None));
+    assert_eq!(
+        (air.apart, air.apart_per_day),
+        (Some(("air".to_owned(), 30 * 60_000_000)), None)
+    );
+}
+
+/// #9608: V1 spaces all its air lines by one 30-minute cooldown
+/// (`environment_settings.go`, `cooldown_s` 1800), so every air skill that
+/// speaks of the air's comfort joins one `[apart] group = "air"` of 30
+/// minutes, with no day's most. Smoky air, an alarm at any hour, is not in
+/// it.
+#[test]
+fn every_air_line_shares_one_thirty_minute_gap() {
+    for name in [
+        "stuffy-air",
+        "dusty-air",
+        "room-temperature",
+        "room-humidity",
+    ] {
+        let skill = load(&skills_root().join(name)).unwrap();
+        assert_eq!(
+            (skill.apart, skill.apart_per_day),
+            (Some(("air".to_owned(), 30 * 60_000_000)), None),
+            "{name}"
+        );
+    }
+    let smoky = load(&skills_root().join("smoky-air")).unwrap();
+    assert_eq!(smoky.apart, None);
 }
 
 /// `[apart]` (#9053) is refused where it means nothing or twice: beside a

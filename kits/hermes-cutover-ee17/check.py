@@ -25,7 +25,8 @@ S_LEFT = f"{GW} left stopped"
 S_NOT_STARTED = f"{GW} not started after the swap: "
 S_OLD_REMOVED = "the Hermes moved aside to /var/lib/lampos-hermes.old removed"
 S_PUT_BACK = "the install failed: the Hermes moved aside to /var/lib/lampos-hermes.old put back in /var/lib/lampos-hermes"
-S_KEEPER = (f"{GW} started: Hermes is the lamp's agent", f"{GW} failed: reset-failed")
+S_KEEPER = (f"{GW} started: Hermes is the lamp's agent", f"{GW} start asked: ", f"{GW} start skipped: ",
+            f"{GW} failed: reset-failed")
 IDS = {"7d4958e842da4a758f6c1cdc7b36dcc5": "starting", "39f53479d3a045ac8e11786248231fbf": "started",
        "de5b426a63be47a7b6ac3eaac82e2f6f": "stopping", "9d1aaa27d60140bd96365fd5d6a6c6e7": "stopped"}
 

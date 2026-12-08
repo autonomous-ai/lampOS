@@ -563,6 +563,8 @@ export class FakeLamp {
     // connection closes or `handOnHead` lifts it.
     this.turns = new Map();
     this.mutes = new Map();
+    // The last `agent.task`'s number: each computer's task takes the next.
+    this.tasks = 0;
     this.clientOf = new Map();
     // Each connection's microphone stream (`microphone.stream`), and the
     // made-up ears' next block's `sequence`.
@@ -707,6 +709,12 @@ export class FakeLamp {
   emit(event, fields = {}) {
     const frame = JSON.stringify({ ev: event, at: now(), ...fields });
     for (const ws of this.wss.clients) if (this.subscribed.get(ws)?.has(event)) ws.send(frame);
+  }
+
+  // Says `event` to `client`'s own connections that subscribed to it, never another computer's.
+  tellClient(client, event, fields = {}) {
+    const frame = JSON.stringify({ ev: event, at: now(), ...fields });
+    for (const [ws, of] of this.clientOf) if (of === client && this.subscribed.get(ws)?.has(event)) ws.send(frame);
   }
 
   // The connection drops with no word, as a reset or a lost Wi-Fi does: each socket is ended at once, no close frame, no reason.
@@ -1235,6 +1243,7 @@ export class FakeLamp {
     'air.changed': 'air',
     'phrase.heard': 'hear', 'name.heard': 'hear', 'sound.heard': 'sound', 'volume.changed': 'volume', 'lamp.said': 'speech',
     'body.state': 'body', // the real lamp refuses it without the body grant (a try-it run paired for speech alone died on it, 13 Nov)
+    'task.progress': 'agent', 'task.done': 'agent',
   };
   static STATE_GRANT = { presence: 'look', air: 'air', device: 'device', volume: 'volume', body: 'body' };
 
@@ -1257,6 +1266,8 @@ export class FakeLamp {
       'camera.snapshot': ['camera'], 'camera.stream': ['camera'], pose: ['camera'],
       'microphone.stream': ['microphone'], 'speaker.stream': ['speaker'],
       'turn.start': ['speak', 'hear'], 'listen.set': ['hear'],
+      // A task for the lamp's own agent: the owner's yes is the grant.
+      'agent.task': ['agent'],
     }[op] ?? [];
   }
 
@@ -1766,6 +1777,22 @@ export class FakeLamp {
         this.ok(ws, id, { to: 'voice' });
         if (this.autoDone) this.done(id);
         return undefined;
+      case 'agent.task': {
+        // As lamp-control on a lamp whose agent is OpenClaw: the text is 1 to 2000 characters, not only white space;
+        // the task's number, then one `task.progress` and its `task.done`, told only to this computer's connections
+        // that subscribed. The fake holds no rate: `refuseNext('agent.task', 'rate', ...)` stands for it.
+        const text = request.text;
+        if (text.trim() === '' || [...text].length > 2000) {
+          this.requests.pop();
+          return this.refuse(ws, id, 'bad_request', 'text: 1 to 2000 characters');
+        }
+        this.tasks += 1;
+        const task = this.tasks;
+        this.ok(ws, id, { task, engine: 'openclaw' });
+        this.tellClient(client, 'task.progress', { task, n: 1, kind: 'reply', result: 'done in the fake' });
+        this.tellClient(client, 'task.done', { task, state: 'finished', result: 'done in the fake' });
+        return undefined;
+      }
       case 'turn.end': {
         const started = this.turns.get(client);
         if (started === undefined) {

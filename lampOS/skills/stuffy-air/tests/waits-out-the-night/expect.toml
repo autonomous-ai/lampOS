@@ -1,7 +1,6 @@
-# Stuffy from 23:00 until 10:00 (1,400 ppm for 11 hours, then down to 700):
-# the chance comes at 23:10, in the quiet hours, and is kept through the
-# night while the air stays stuffy. The lamp droops and dims once, at 08:00
-# (9 hours in), and gives the light back as the air clears, just past 10:09.
+# Stuffy (1,400 ppm) from 23:00 to 10:00, then down to 700. Nothing in the
+# night; it droops, dims and says its line once at 08:00, the quiet's end,
+# with the chance that came at 23:05 kept; the dim ends at 10:18.
 clock = "23:00"
 
 [[expect]]
@@ -20,9 +19,9 @@ args = { dim = 1, until = "ends" }
 at = "32400s"
 within = "30s"
 call = "say"
-args = { note = "The air at the desk has turned stuffy. In one short line, suggest letting some fresh air in, such as opening a window or a door." }
+args = { note = "The air at the desk has turned stuffy. Say so in one short, casual sentence, with at most one practical suggestion, such as letting some fresh air in; no numbers, units or sensor names." }
 
 [[expect]]
-at = "40170s"
+at = "40680s"
 within = "30s"
 call = "ends"

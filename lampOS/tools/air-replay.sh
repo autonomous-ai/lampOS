@@ -10,9 +10,9 @@
 # lamp beside this script. Only a trace that fits the slot in real time is replayed: smoke.jsonl (11.5 minutes) and
 # cooking-spike.jsonl (8 minutes), ONE A SLOT: once Smoky air has spoken it says nothing for 30 minutes whatever
 # comes, so a second trace in the same slot would show nothing. dust.jsonl (96 minutes) and slow-rise.jsonl (97.5
-# minutes) are refused: they are test-only, since Dusty air's hour and the rise's 90 minutes cannot be shortened
-# without changing the skills' numbers or the trace (`cargo test -p lamp-skills air_traces` replays all four in
-# virtual time).
+# minutes) are refused: they are test-only, since their 96 and 90 minutes cannot be shortened without changing the
+# trace (`cargo test -p lamp-skills air_traces` replays all four in virtual time). Dusty air is on in the product
+# since #9608, with V1's numbers: a dusty-air found on is left on.
 #
 # The live sensor. lamp-air says the room's own air/state every 5 s, and a replay beside it would not show the
 # trace: the two interleave, each real reading enters the 3 minutes Smoky air's rise looks back over, and any
@@ -108,12 +108,12 @@ EOF
       cat <<'EOF'
 topic = "air/state"
 field = "pm2_5"
-above = 124.95
-for = "60m"
-gap = "2m"
-rearm = "ends"
-cooldown = "24h"
-wait = "1h"
+above = 35
+for = "5m"
+gap = "1m"
+rearm = { below = 30, for = "5m" }
+cooldown = "30m"
+wait = "10m"
 EOF
       ;;
   esac
@@ -530,7 +530,8 @@ put_back
     case $NAME:$skill in
       smoke:smoky-air) expect=230 ;;
       cooking-spike:smoky-air) expect=255 ;;
-      smoke:dusty-air | cooking-spike:dusty-air) expect=none ;;
+      smoke:dusty-air) expect=485 ;;
+      cooking-spike:dusty-air) expect=none ;;
       *) expect=unknown ;;
     esac
     at=$(grep "lamp-skills: $skill Triggered:" "$OUT/journal.txt" | sed 's/^\([0-9]*\).*/\1/' | head -1)

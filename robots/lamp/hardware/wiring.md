@@ -4,6 +4,8 @@ Pin-by-pin map for everything connected to the SBC. Two columns: **Raspberry Pi 
 
 Keep this in sync when wiring changes. Mismatch between this file and the code is a bug.
 
+> This page is the v1 wiring (separate modules). Lamps with the **HAT v2** main board use a different map: two active-LOW touch pads on lines 99/98, a slide switch on PL9/PL4, buttons on PL12/PL5, the amp mute on PB5 (line 37), the fan on PD0/PD5, and PL lines on `gpiochip1`. See [`hat-v2/pinmap.md`](hat-v2/pinmap.md).
+
 ---
 
 ## Compute board pinouts

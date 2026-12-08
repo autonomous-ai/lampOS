@@ -1,4 +1,5 @@
-# From 10:00, CO2 up to 1,300 ppm and back: above 1,200 for 8 minutes, under
-# the 10 the trigger asks, so nothing.
+# From 10:00, up to 1,040 ppm and back: about 3 minutes above 1,000, under
+# the skill's 5. Nothing.
 clock = "10:00"
+
 none = true

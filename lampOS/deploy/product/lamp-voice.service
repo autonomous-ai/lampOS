@@ -480,6 +480,15 @@ Environment=LAMP_TASKS_DIR=/run/lampos-tasks
 Environment=LAMP_TASKS_NEEDS=/usr/local/bin/harness
 # LAMP_TASK_NEWS: its why and rules are its row in docs/switches.md (#1038, #1722).
 Environment=LAMP_TASK_NEWS=skill
+# LAMP_PROGRESS_NEWS=still: during a long task, a short "still working" line (what the agent does, else fixed)
+# at 60 s after the hand-over, then after about 90 s, at most 2 (the owner's "quieter", #9308), only after 10 s with nobody
+# heard and no turn, someone there; at most 4 a lamp in any 5 min across tasks; EVERY at least 20 s;
+# none once the task settles or tasks/status is over 150 s old.
+# Not the Policy's progress (`on`, off in the product). Its row in docs/switches.md; its settings, at their defaults:
+Environment=LAMP_PROGRESS_NEWS=still
+#Environment=LAMP_PROGRESS_STILL_FIRST_S=60
+#Environment=LAMP_PROGRESS_STILL_EVERY_S=90
+#Environment=LAMP_PROGRESS_STILL_MOST=2
 # A skill made for the person (#1685, #2813, #4914): asked aloud or typed in the app's "Make a skill",
 # made by the lamp's own model, with no computer and no tasks part, and put on only by a spoken yes at
 # the lamp (the lead's ruling on #1711); the app's button shows at once. Played on lamp-9adf on 2 Nov, by
@@ -724,6 +733,10 @@ Environment=LAMP_MEMORY_DOUBT_UNDOES=on
 # whose words the model doubts, or with a near spelling of a heard word, keeps nothing and asks no "did you say ...?";
 # a doubted keep is taken back and never held for a yes. "Forget everything" still asks "sure?". Its row is owed.
 Environment=LAMP_MEMORY_UNSURE_NOT_KEPT=on
+# LAMP_MEMORY_GUEST_MARKED: a guest's words go to the room's memory marked as a guest's, so the owner or an enrolled
+# user can ask what their guest said; a guest's kept facts expire after 30 days, as their exchanges do (the memory
+# owner's calls of 27 Nov 2026 on #8639). Needs a lamp-memory from the same build. Its row in docs/switches.md.
+Environment=LAMP_MEMORY_GUEST_MARKED=on
 # Tiers' ideas in Days (the memory owner's 3 Nov plan, P1 to P4; docs/memory-days.md). The session note keeps the
 # person's tastes and kept facts first (PROFILE): the memory owner's call on 5 Nov, off for the candidate on 6 Nov
 # (#5464), back on after its played check passed on lamp-06c1 with ElevenLabs voices on 6 Nov (PASS bd98421414,
@@ -734,6 +747,10 @@ Environment=LAMP_MEMORY_UNSURE_NOT_KEPT=on
 # a played correction is either replaced or kept alone, so its earlier:true is not reachable as played.
 Environment=LAMP_MEMORY_STRENGTH=on
 Environment=LAMP_MEMORY_PROFILE=on
+# LAMP_MEMORY_NOTE_RICH: a known person's session note up to 16 KB, with their latest weekly summary, on the second
+# route (#9389); Leo's call, 3 Dec. Needs a lamp-memory from the same build, which a product install ships. Its row
+# in docs/switches.md.
+Environment=LAMP_MEMORY_NOTE_RICH=on
 # The nightly pass (extraction plan C, step B; docs/memory.md, "The nightly pass"): 03:00 to 06:00 local, after
 # 20 min quiet with the privacy slide open, each known person's day before is sent through the relay's model once
 # more and Days keeps the episodes, facts, profile lines, ahead items, patterns and feelings that pass its checks, one

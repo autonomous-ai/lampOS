@@ -68,6 +68,7 @@ fn measure(samples: usize) -> io::Result<Value> {
             agent_id: id(index),
             engine: "claude".into(),
             accepted_ago_ms: Some(60_000),
+            store_id: String::new(),
         })
         .collect();
     let mut parsing = serde_json::Map::new();

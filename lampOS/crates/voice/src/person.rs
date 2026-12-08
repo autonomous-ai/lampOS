@@ -515,10 +515,14 @@ pub fn forget_with_everything(
 /// still set here: the face's forget clears it only after the call
 /// (`tools::face_gone_with_everything`).
 pub fn owner_ids() -> Vec<String> {
+    owner_ids_with_face(crate::known_faces::owner_snapshot().as_ref())
+}
+
+pub(crate) fn owner_ids_with_face(face: Option<&crate::known_faces::OwnerSnapshot>) -> Vec<String> {
     let mut ids: Vec<String> = now()
         .into_iter()
-        .chain(crate::known_faces::owner_now())
         .map(|name| crate::known_faces::memory_person(&name))
+        .chain(face.and_then(|face| face.person.clone()))
         .collect();
     ids.dedup();
     ids
@@ -607,6 +611,21 @@ pub fn by_default_owner(
     Some((told, typed.into_iter().chain(kept).collect()))
 }
 
+/// The reply worker retains IDs from the same face-owner snapshot as the
+/// display name, rather than resolving that alias again after another look.
+pub(crate) fn by_default_snapshot(typed: Option<String>) -> Option<(String, Vec<String>)> {
+    let face = crate::known_faces::owner_snapshot().filter(|face| face.person.is_some());
+    let told = typed
+        .clone()
+        .or_else(|| face.as_ref().map(|face| face.name.clone()))?;
+    let ids = typed
+        .into_iter()
+        .map(|name| crate::known_faces::memory_person(&name))
+        .chain(face.and_then(|face| face.person))
+        .collect();
+    Some((told, ids))
+}
+
 /// Why the owner is not told by default now, or `None` when they may be
 /// ([`BY_DEFAULT_ENVIRONMENT`], #3884): another voice in the conversation
 /// (`another_voice`, the second route's own sign), more than one face in
@@ -649,11 +668,29 @@ pub fn someone_else_now(
     speaking_not_at_desk: bool,
     carried: Option<&str>,
 ) -> Option<&'static str> {
-    let owner_id = |id: &str| {
-        owners
-            .iter()
-            .any(|owner| crate::known_faces::memory_person(owner) == id)
-    };
+    let ids: Vec<_> = owners
+        .iter()
+        .map(|owner| crate::known_faces::memory_person(owner))
+        .collect();
+    someone_else_by_ids(
+        &ids,
+        faces,
+        known_now,
+        another_voice,
+        speaking_not_at_desk,
+        carried,
+    )
+}
+
+pub(crate) fn someone_else_by_ids(
+    owners: &[String],
+    faces: Option<usize>,
+    known_now: Option<&str>,
+    another_voice: bool,
+    speaking_not_at_desk: bool,
+    carried: Option<&str>,
+) -> Option<&'static str> {
+    let owner_id = |id: &str| owners.iter().any(|owner| owner == id);
     let theirs = known_now.map(|known| owner_id(&crate::known_faces::memory_person(known)));
     let carried = carried.is_some_and(owner_id);
     if another_voice {
@@ -677,11 +714,20 @@ pub fn someone_else_now(
 /// no one else: their face known lately (`known_now`), else the line
 /// carried as theirs. Said in the journal beside the reply (B5186).
 pub fn named_by_default_because(owners: &[String], known_now: Option<&str>) -> &'static str {
+    let ids: Vec<_> = owners
+        .iter()
+        .map(|owner| crate::known_faces::memory_person(owner))
+        .collect();
+    named_by_default_because_ids(&ids, known_now)
+}
+
+pub(crate) fn named_by_default_because_ids(
+    owners: &[String],
+    known_now: Option<&str>,
+) -> &'static str {
     let theirs = known_now.is_some_and(|known| {
         let known = crate::known_faces::memory_person(known);
-        owners
-            .iter()
-            .any(|owner| crate::known_faces::memory_person(owner) == known)
+        owners.contains(&known)
     });
     if theirs {
         "the owner's own known face seen lately"

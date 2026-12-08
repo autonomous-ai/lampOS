@@ -1,4 +1,5 @@
-# The same spell as once-a-spell, from 23:00: within the quiet hours, so
-# nothing.
+# One spell from 23:00, over by 01:00: nothing, the chance kept through the
+# quiet hours is spent when the spell ends.
 clock = "23:00"
+
 none = true

@@ -655,7 +655,11 @@ fn the_setup_section_tells_the_walks_steps_in_its_order() {
 /// tells it.
 #[test]
 fn the_about_section_names_the_product_page_and_no_price() {
-    let readme = std::fs::read_to_string(root().join("../robots/lamp/README.md")).unwrap();
+    // Outside lampOS/: skipped in a lampOS-only copy (`repo_file`, #9220).
+    let Some(readme) = crate::repo_file::path("robots/lamp/README.md") else {
+        return;
+    };
+    let readme = std::fs::read_to_string(readme).unwrap();
     assert!(readme.contains("www.autonomous.ai/lamp"));
     let skill = faq();
     let about = &skill

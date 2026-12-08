@@ -1,0 +1,693 @@
+// The kit's door from JavaScript: one WebSocket to the lamp's bridge (ws://<lamp>:8765, Foxglove
+// WebSocket v1, dev/reference/wire.md), and by name every topic (latest, listen, subscribe,
+// publish) and every service (call), as the Python library's lamp.client gives them.
+// Node 22 or newer, or a browser: the platform's own WebSocket, no packages.
+
+import * as wire from "./wire.js";
+import { LampError, NotConnected, ServiceError, Timeout, UnknownService, UnknownTopic } from "./errors.js";
+
+export const DEFAULT_PORT = 8765;
+
+// What a topic a lamp's bridge advertises may be named (client.py _ANY_TOPIC).
+const ANY_TOPIC = /^[a-z0-9_-]+(\/[a-z0-9_-]+)*$/;
+// A bus topic's name, which a program may publish (crates/bus/src/name.rs, client.py topic_problem).
+const TOKEN = /^[a-z][a-z0-9_]{0,31}$/;
+const FOLDER_NAMES = new Set(["subs", "latest", "pubs", "declaration"]);
+const MOST_TOPIC_BYTES = 96;
+const TOPIC_RULE = "tokens of [a-z][a-z0-9_]{0,31} joined by /, 96 bytes at most, none of them subs, latest, pubs or declaration";
+
+const utf8 = new TextEncoder();
+const text = new TextDecoder();
+
+/**
+ * Connect to the bridge on the lamp at `host` (ws://host:8765), or at $LAMP when no host is given.
+ * `host` may carry its own port, as `lm sim` prints it ("127.0.0.1:53817").
+ * Resolves once the bridge has said what it serves.
+ */
+export async function connect(host, { port = DEFAULT_PORT, timeout = 5, onStatus } = {}) {
+  const where = host ?? globalThis.process?.env?.LAMP;
+  if (!where) throw new LampError("no lamp given: connect('lamp-xxxx.local'), or set LAMP (lm sim prints the line)");
+  const url = `ws://${/:\d+$/.test(where) ? where : `${where}:${port}`}`;
+  const lamp = new Lamp(url, onStatus);
+  await lamp._opened(timeout);
+  current = lamp;
+  return lamp;
+}
+
+// The connection `api`'s entries use: the last one made, as the Python library's module functions do.
+let current = null;
+
+/** The connection last made, still open; NotConnected otherwise. */
+export function theLamp() {
+  if (current === null || current.closed) throw new NotConnected("no lamp: await lamp.connect() first");
+  return current;
+}
+
+/** Why `name` can't be a bus topic a program publishes, in the bus's own words, or null when it can. */
+export function topicProblem(name) {
+  if (typeof name !== "string") return `a topic is a name such as 'my/topic', not ${typeName(name)}`;
+  if (utf8.encode(name).length <= MOST_TOPIC_BYTES && name.split("/").every((part) => TOKEN.test(part) && !FOLDER_NAMES.has(part))) {
+    return null;
+  }
+  const shown = name.slice(0, 48) + (name.length > 48 ? "..." : "");
+  return `topic ${JSON.stringify(shown)} is not a topic: ${TOPIC_RULE}`;
+}
+
+export class Lamp {
+  constructor(url, onStatus) {
+    this.url = url;
+    this.serverInfo = null;
+    this._onStatus = onStatus ?? defaultStatus;
+    this._channels = new Map(); // the bridge's channel id -> its channel (topic, lamp_kind, ...)
+    this._channelOf = new Map(); // topic -> the bridge's channel id
+    this._services = new Map(); // the bridge's service id -> its service
+    this._serviceOf = new Map(); // name -> the bridge's service id
+    this._topics = new Map(); // topic -> {subscription, inboxes: Set, last}
+    this._bySubscription = new Map(); // my subscription id -> topic
+    this._calls = new Map(); // my call id -> {service, resolve, reject, timer}
+    this._publishing = new Map(); // topic -> {channel, latest}
+    this._waiters = new Set(); // functions run at each advertise, to wait for a topic
+    this._ids = 0;
+    this._closed = null; // the error that ended the connection, once it ended
+    this._gotServices = false;
+    this._ws = new WebSocket(url, wire.SUBPROTOCOL);
+    this._ws.binaryType = "arraybuffer";
+    this._ws.addEventListener("message", (event) => this._message(event.data));
+    this._ws.addEventListener("close", (event) => this._end(new NotConnected(`the connection to ${url} closed${event.reason ? `: ${event.reason}` : ""}`)));
+    this._ws.addEventListener("error", () => this._end(new NotConnected(`no connection to ${url}`)));
+  }
+
+  /** Whether the connection has ended. */
+  get closed() {
+    return this._closed !== null;
+  }
+
+  /** The bridge's topics: [{topic, kind}], sorted by name. */
+  topics() {
+    this._checkOpen();
+    return [...this._channels.values()]
+      .map((channel) => ({ topic: channel.topic, kind: channel.lamp_kind ?? "unknown" }))
+      .sort((a, b) => a.topic.localeCompare(b.topic));
+  }
+
+  /** The bridge's service names, sorted. */
+  services() {
+    this._checkOpen();
+    return [...this._serviceOf.keys()].sort();
+  }
+
+  /**
+   * The topic's kept value, or null. Only a topic of the bridge's kind `latest` keeps one; an
+   * `event` topic keeps nothing: null at once. A topic whose kind the bridge doesn't say answers
+   * with what comes first within `timeout` seconds, or null. A topic not there within `timeout`
+   * rejects with UnknownTopic.
+   */
+  async latest(topic, { timeout = 1 } = {}) {
+    checkTopic(topic);
+    this._checkOpen();
+    const deadline = Date.now() + timeout * 1000;
+    const kind = this._kind(topic);
+    if (kind === "event") return null;
+    const listened = this._topics.get(topic);
+    if (kind === "latest" && listened?.last !== undefined) return listened.last;
+    await this._appear(topic, deadline);
+    if (this._kind(topic) === "event") return null;
+    const inbox = this._attach(topic, 1);
+    try {
+      return await inbox.take(deadline);
+    } catch (error) {
+      if (error instanceof Timeout) return null;
+      throw error;
+    } finally {
+      this._detach(inbox);
+    }
+  }
+
+  /**
+   * The messages on `topic`, oldest first, as an async iterator (`for await`); close() it, or
+   * `await using` it. A `latest` topic gives its kept value first; an event topic only what comes
+   * after. `seconds` ends the listening that long after it began; `timeout` rejects with Timeout
+   * when no message comes for that long (none: waits for ever). A topic not advertised yet is
+   * waited for: without `timeout` until it comes, warning once of a name near it; with one, up to
+   * it, then UnknownTopic. At most `queueSize` messages wait unread; past that the oldest are
+   * dropped and counted in `.dropped`.
+   */
+  listen(topic, { seconds, timeout, queueSize = 100 } = {}) {
+    checkTopic(topic);
+    this._checkOpen();
+    const until = seconds === undefined ? undefined : Date.now() + seconds * 1000;
+    if (timeout === undefined) this._warnNear(topic);
+    const inbox = this._attach(topic, queueSize);
+    return new Listener(this, topic, inbox, timeout, until);
+  }
+
+  /** Call `fn(message)` for each message on `topic`, oldest first. Returns a Subscription; close() it to stop. */
+  subscribe(topic, fn, { queueSize = 100 } = {}) {
+    if (typeof fn !== "function") throw new TypeError("subscribe() takes a function to call with each message");
+    const listener = this.listen(topic, { queueSize });
+    const done = (async () => {
+      for await (const message of listener) {
+        try {
+          await fn(message);
+        } catch (error) {
+          this._onStatus({ level: 2, message: `lamp: the function for ${topic} threw: ${error?.stack ?? error}` });
+        }
+      }
+    })().catch(() => {});
+    return new Subscription(listener, done);
+  }
+
+  /**
+   * Send `msg` (any JSON value) on `topic`, as the lamp's own programs publish. The name must keep
+   * the bus's rule (checked here first: a RangeError otherwise). A topic a program makes is an
+   * event; `latest: true` makes it keep its newest message. One connection publishes a topic as
+   * one kind. The protocol never confirms a message: one the bridge refuses comes back as a status.
+   */
+  publish(topic, msg, { latest = false } = {}) {
+    const why = topicProblem(topic);
+    if (why !== null) throw new RangeError(why);
+    const payload = encode(msg, "the message");
+    this._checkOpen();
+    this._require("clientPublish", "takes no messages from clients");
+    let mine = this._publishing.get(topic);
+    if (mine !== undefined && mine.latest !== latest) {
+      throw new RangeError(`${topic} is published here as ${mine.latest ? "a latest" : "an event"} topic: a connection publishes a topic as one kind`);
+    }
+    if (mine === undefined) {
+      mine = { channel: ++this._ids, latest };
+      this._publishing.set(topic, mine);
+      const known = this._channels.get(this._channelOf.get(topic));
+      this._send({
+        op: "advertise",
+        channels: [{
+          id: mine.channel, topic, encoding: "json", schemaName: String(known?.schemaName || "json"),
+          schemaEncoding: "jsonschema", schema: "{}", ...(latest ? { lamp_kind: "latest" } : {}),
+        }],
+      });
+    }
+    this._ws.send(wire.clientMessageData(mine.channel, payload));
+  }
+
+  /**
+   * Call `service` with `request` (an object) and resolve with its answer. Rejects with
+   * UnknownService, ServiceError when the bridge says the call failed, Timeout when no answer
+   * comes within `timeout` seconds (null waits for ever), NotConnected when the connection ends first.
+   */
+  call(service, request = {}, { timeout = 30 } = {}) {
+    if (request === null || typeof request !== "object" || Array.isArray(request)) {
+      return Promise.reject(new TypeError(`a service request is an object, such as {text: "Hello"}, not ${typeName(request)}`));
+    }
+    let payload;
+    try {
+      payload = encode(request, "the request");
+      this._checkOpen();
+      this._require("services", "offers no services");
+    } catch (error) {
+      return Promise.reject(error);
+    }
+    const serviceId = this._serviceOf.get(service);
+    if (serviceId === undefined) {
+      return Promise.reject(new UnknownService(unknown("service", service, [...this._serviceOf.keys()], "lamp.services()")));
+    }
+    const encoding = requestEncoding(this._services.get(serviceId));
+    if (encoding !== "json") return Promise.reject(new LampError(`${service} takes ${encoding}; this library speaks JSON`));
+    const callId = ++this._ids;
+    return new Promise((resolve, reject) => {
+      const pending = { service, resolve, reject, timer: undefined };
+      if (timeout !== null && timeout !== undefined) {
+        pending.timer = setTimeout(() => {
+          this._calls.delete(callId);
+          reject(new Timeout(`${service} gave no answer within ${timeout} s`));
+        }, timeout * 1000);
+      }
+      this._calls.set(callId, pending);
+      this._ws.send(wire.serviceCallRequest(serviceId, callId, "json", payload));
+    });
+  }
+
+  /** Close the connection: listeners end, calls under way reject with NotConnected. */
+  close() {
+    if (current === this) current = null;
+    if (this._closed === null) {
+      this._end(new NotConnected("this connection was closed"));
+      try {
+        this._ws.close(1000);
+      } catch {
+        // already closing
+      }
+    }
+  }
+
+  [Symbol.dispose]() {
+    this.close();
+  }
+
+  async [Symbol.asyncDispose]() {
+    this.close();
+  }
+
+  // --- the connection ------------------------------------------------------------------------
+
+  _opened(timeout) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        // Say why first: closing would otherwise reject with NotConnected.
+        this._ready = undefined;
+        reject(new Timeout(`${this.url} did not answer as a lamp's bridge within ${timeout} s`));
+        this.close();
+      }, timeout * 1000);
+      this._ready = (error) => {
+        clearTimeout(timer);
+        this._ready = undefined;
+        if (error) reject(error);
+        else resolve();
+      };
+    });
+  }
+
+  _readyIfAll() {
+    if (!this._ready || !this.serverInfo) return;
+    const offersServices = this.serverInfo.capabilities?.includes("services");
+    if (!offersServices || this._gotServices) this._ready();
+  }
+
+  _message(data) {
+    if (typeof data === "string") {
+      let message;
+      try {
+        message = JSON.parse(data);
+      } catch {
+        return;
+      }
+      this._op(message);
+      return;
+    }
+    const op = wire.opcode(data);
+    if (op === wire.MESSAGE_DATA) {
+      const { subscription, payload } = wire.messageData(data);
+      const topic = this._bySubscription.get(subscription);
+      const listened = topic === undefined ? undefined : this._topics.get(topic);
+      if (listened === undefined) return;
+      let value;
+      try {
+        value = JSON.parse(text.decode(payload));
+      } catch {
+        this._onStatus({ level: 1, message: `lamp: a message on ${topic} was not JSON` });
+        return;
+      }
+      listened.last = value;
+      for (const inbox of listened.inboxes) inbox.offer(value);
+    } else if (op === wire.SERVICE_CALL_RESPONSE) {
+      const { call, payload } = wire.serviceCallResponse(data);
+      const pending = this._calls.get(call);
+      if (pending === undefined) return;
+      this._calls.delete(call);
+      clearTimeout(pending.timer);
+      try {
+        pending.resolve(JSON.parse(text.decode(payload)));
+      } catch {
+        pending.reject(new LampError(`${pending.service} answered with something that is not JSON`));
+      }
+    }
+  }
+
+  _op(message) {
+    switch (message.op) {
+      case "serverInfo":
+        this.serverInfo = message;
+        this._readyIfAll();
+        break;
+      case "advertise":
+        for (const channel of message.channels ?? []) {
+          const old = this._channelOf.get(channel.topic);
+          if (old !== undefined && old !== channel.id) this._channels.delete(old);
+          this._channels.set(channel.id, channel);
+          this._channelOf.set(channel.topic, channel.id);
+          const listened = this._topics.get(channel.topic);
+          if (listened !== undefined && listened.inboxes.size) this._subscribeTo(channel.topic, listened);
+        }
+        for (const waiter of [...this._waiters]) waiter();
+        break;
+      case "unadvertise":
+        for (const id of message.channelIds ?? []) {
+          const channel = this._channels.get(id);
+          if (channel === undefined) continue;
+          this._channels.delete(id);
+          if (this._channelOf.get(channel.topic) === id) this._channelOf.delete(channel.topic);
+          const listened = this._topics.get(channel.topic);
+          if (listened?.subscription !== undefined) {
+            this._bySubscription.delete(listened.subscription);
+            listened.subscription = undefined; // subscribed again when it is advertised again
+          }
+        }
+        break;
+      case "advertiseServices":
+        for (const service of message.services ?? []) {
+          this._services.set(service.id, service);
+          this._serviceOf.set(service.name, service.id);
+        }
+        this._gotServices = true;
+        this._readyIfAll();
+        break;
+      case "unadvertiseServices":
+        for (const id of message.serviceIds ?? []) {
+          const service = this._services.get(id);
+          if (service === undefined) continue;
+          this._services.delete(id);
+          if (this._serviceOf.get(service.name) === id) this._serviceOf.delete(service.name);
+        }
+        break;
+      case "serviceCallFailure": {
+        const pending = this._calls.get(message.callId);
+        if (pending === undefined) break;
+        this._calls.delete(message.callId);
+        clearTimeout(pending.timer);
+        pending.reject(new ServiceError(`${pending.service}: ${message.message}`));
+        break;
+      }
+      case "status":
+        this._onStatus({ level: message.level, message: message.message });
+        break;
+      default:
+        break;
+    }
+  }
+
+  _end(why) {
+    if (this._closed !== null) return;
+    this._closed = why;
+    if (this._ready) this._ready(why);
+    for (const pending of this._calls.values()) {
+      clearTimeout(pending.timer);
+      pending.reject(why);
+    }
+    this._calls.clear();
+    for (const listened of this._topics.values()) for (const inbox of listened.inboxes) inbox.end(why);
+    for (const waiter of [...this._waiters]) waiter();
+  }
+
+  _send(message) {
+    this._ws.send(JSON.stringify(message));
+  }
+
+  _checkOpen() {
+    if (this._closed !== null) throw this._closed;
+  }
+
+  _require(capability, what) {
+    if (!this.serverInfo?.capabilities?.includes(capability)) throw new LampError(`this bridge ${what}`);
+  }
+
+  _kind(topic) {
+    const channel = this._channels.get(this._channelOf.get(topic));
+    return channel === undefined ? undefined : channel.lamp_kind ?? "unknown";
+  }
+
+  _warnNear(topic) {
+    if (this._channelOf.has(topic)) return;
+    const near = closeMatches(topic, [...this._channelOf.keys()]);
+    if (near.length) {
+      this._onStatus({ level: 1, message: `lamp: no topic '${topic}' on this lamp yet, waiting for it; did you mean ${near.map((n) => `'${n}'`).join(" or ")}?` });
+    }
+  }
+
+  /** Resolves once `topic` is advertised; rejects with UnknownTopic at `deadline` (ms). */
+  _appear(topic, deadline) {
+    if (this._channelOf.has(topic)) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const done = () => {
+        this._waiters.delete(check);
+        clearTimeout(timer);
+      };
+      const check = () => {
+        if (this._closed !== null) {
+          done();
+          reject(this._closed);
+        } else if (this._channelOf.has(topic)) {
+          done();
+          resolve();
+        }
+      };
+      const timer = setTimeout(() => {
+        done();
+        reject(new UnknownTopic(unknown("topic", topic, [...this._channelOf.keys()], "lamp.topics()")));
+      }, Math.max(0, deadline - Date.now()));
+      this._waiters.add(check);
+    });
+  }
+
+  _attach(topic, size) {
+    let listened = this._topics.get(topic);
+    if (listened === undefined) {
+      listened = { subscription: undefined, inboxes: new Set(), last: undefined };
+      this._topics.set(topic, listened);
+    }
+    const inbox = new Inbox(size, this, topic);
+    // A latest topic already listened to here gives its kept value at once.
+    if (listened.subscription !== undefined && listened.last !== undefined && this._kind(topic) === "latest") inbox.offer(listened.last);
+    listened.inboxes.add(inbox);
+    if (listened.subscription === undefined && this._channelOf.has(topic)) this._subscribeTo(topic, listened);
+    return inbox;
+  }
+
+  _subscribeTo(topic, listened) {
+    if (listened.subscription !== undefined) {
+      this._bySubscription.delete(listened.subscription);
+      this._send({ op: "unsubscribe", subscriptionIds: [listened.subscription] });
+    }
+    const id = ++this._ids;
+    listened.subscription = id;
+    listened.last = undefined;
+    this._bySubscription.set(id, topic);
+    this._send({ op: "subscribe", subscriptions: [{ id, channelId: this._channelOf.get(topic) }] });
+  }
+
+  _detach(inbox) {
+    const listened = this._topics.get(inbox.topic);
+    if (listened === undefined || !listened.inboxes.delete(inbox) || listened.inboxes.size) return;
+    if (listened.subscription !== undefined) {
+      this._bySubscription.delete(listened.subscription);
+      if (this._closed === null) this._send({ op: "unsubscribe", subscriptionIds: [listened.subscription] });
+    }
+    this._topics.delete(inbox.topic);
+  }
+}
+
+/** A topic's messages, oldest first: `for await (const message of listener)`. */
+export class Listener {
+  constructor(lamp, topic, inbox, timeout, until) {
+    this._lamp = lamp;
+    this.topic = topic;
+    this._inbox = inbox;
+    this._timeout = timeout;
+    this._until = until;
+    this._started = Date.now();
+  }
+
+  /** How many messages were dropped for want of room. */
+  get dropped() {
+    return this._inbox.dropped;
+  }
+
+  async next() {
+    if (this._inbox.closed) return { done: true, value: undefined };
+    if (!this._lamp._channelOf.has(this.topic) && this._timeout !== undefined) {
+      let appearBy = this._started + this._timeout * 1000;
+      if (this._until !== undefined) appearBy = Math.min(appearBy, this._until);
+      try {
+        await this._lamp._appear(this.topic, appearBy);
+      } catch (error) {
+        this.close();
+        throw error;
+      }
+    }
+    const timeoutAt = this._timeout === undefined ? undefined : Date.now() + this._timeout * 1000;
+    const deadline = this._until === undefined ? timeoutAt : timeoutAt === undefined ? this._until : Math.min(timeoutAt, this._until);
+    try {
+      return { done: false, value: await this._inbox.take(deadline) };
+    } catch (error) {
+      if (error instanceof Timeout && this._until !== undefined && Date.now() >= this._until && (timeoutAt === undefined || this._until <= timeoutAt)) {
+        this.close();
+        return { done: true, value: undefined };
+      }
+      if (error instanceof Timeout) {
+        this.close();
+        throw new Timeout(`no message on ${this.topic} for ${this._timeout} s`);
+      }
+      if (error === Inbox.CLOSED) return { done: true, value: undefined };
+      this.close();
+      throw error;
+    }
+  }
+
+  async return() {
+    this.close();
+    return { done: true, value: undefined };
+  }
+
+  [Symbol.asyncIterator]() {
+    return this;
+  }
+
+  close() {
+    if (!this._inbox.closed) {
+      this._inbox.close();
+      this._lamp._detach(this._inbox);
+    }
+  }
+
+  [Symbol.dispose]() {
+    this.close();
+  }
+
+  async [Symbol.asyncDispose]() {
+    this.close();
+  }
+}
+
+/** A function called with each message of a topic; close() it to stop. */
+export class Subscription {
+  constructor(listener, done) {
+    this._listener = listener;
+    this.done = done;
+  }
+
+  get dropped() {
+    return this._listener.dropped;
+  }
+
+  close() {
+    this._listener.close();
+  }
+
+  [Symbol.dispose]() {
+    this.close();
+  }
+
+  async [Symbol.asyncDispose]() {
+    this.close();
+    await this.done;
+  }
+}
+
+class Inbox {
+  static CLOSED = Symbol("closed");
+
+  constructor(size, lamp, topic) {
+    this.size = size;
+    this.topic = topic;
+    this.items = [];
+    this.dropped = 0;
+    this.closed = false;
+    this._why = null;
+    this._wake = null;
+    this._lamp = lamp;
+  }
+
+  offer(item) {
+    if (this.closed) return;
+    this.items.push(item);
+    if (this.items.length > this.size) {
+      this.items.shift();
+      this.dropped += 1;
+      if (this.dropped === 1 && this.size > 1) {
+        this._lamp._onStatus({ level: 1, message: `lamp: messages on ${this.topic} come faster than they are read; the oldest are dropped` });
+      }
+    }
+    this._wake?.();
+  }
+
+  end(why) {
+    this._why = why;
+    this._wake?.();
+  }
+
+  close() {
+    this.closed = true;
+    this._wake?.();
+  }
+
+  /** The oldest item; rejects with Timeout at `deadline` (ms), with Inbox.CLOSED once closed. */
+  async take(deadline) {
+    for (;;) {
+      if (this.items.length) return this.items.shift();
+      if (this.closed) throw Inbox.CLOSED;
+      if (this._why) throw this._why;
+      if (deadline !== undefined && Date.now() >= deadline) throw new Timeout("nothing came in time");
+      await new Promise((resolve) => {
+        const timer = deadline === undefined ? undefined : setTimeout(resolve, Math.max(0, deadline - Date.now()));
+        this._wake = () => {
+          clearTimeout(timer);
+          this._wake = null;
+          resolve();
+        };
+      });
+    }
+  }
+}
+
+function checkTopic(name) {
+  if (typeof name !== "string") throw new TypeError(`a topic is a name such as 'room/presence', not ${typeName(name)}`);
+  if (!ANY_TOPIC.test(name)) {
+    throw new RangeError(`no topic can be named ${JSON.stringify(name)}: a topic's name is words of a-z, 0-9, _ and -, joined by /, such as 'room/presence'`);
+  }
+}
+
+function encode(value, what) {
+  let json;
+  try {
+    json = JSON.stringify(value);
+  } catch (error) {
+    throw new TypeError(`${what} is not JSON: ${error.message}`);
+  }
+  if (json === undefined) throw new TypeError(`${what} is not JSON: ${typeName(value)}`);
+  return utf8.encode(json);
+}
+
+function requestEncoding(service) {
+  return service?.request?.encoding ?? service?.requestEncoding ?? "json";
+}
+
+function unknown(kind, name, names, where) {
+  const near = closeMatches(name, names);
+  return `no ${kind} ${JSON.stringify(name)} on this lamp${near.length ? `; did you mean ${near.map((n) => JSON.stringify(n)).join(" or ")}?` : ""} (all of them: ${where})`;
+}
+
+/** Up to three names near `name`, nearest first, as Python's difflib.get_close_matches(cutoff=0.6) would pick. */
+function closeMatches(name, names) {
+  return names
+    .map((other) => [similarity(name, other), other])
+    .filter(([ratio]) => ratio >= 0.6)
+    .sort((a, b) => b[0] - a[0] || a[1].localeCompare(b[1]))
+    .slice(0, 3)
+    .map(([, other]) => other);
+}
+
+// difflib's ratio, 2*M/T, with M from the longest common substrings found recursively.
+function similarity(a, b) {
+  const matched = (x, y) => {
+    if (!x.length || !y.length) return 0;
+    let best = 0, bi = 0, bj = 0;
+    for (let i = 0; i < x.length; i++) {
+      for (let j = 0; j < y.length; j++) {
+        let k = 0;
+        while (i + k < x.length && j + k < y.length && x[i + k] === y[j + k]) k++;
+        if (k > best) [best, bi, bj] = [k, i, j];
+      }
+    }
+    if (!best) return 0;
+    return best + matched(x.slice(0, bi), y.slice(0, bj)) + matched(x.slice(bi + best), y.slice(bj + best));
+  };
+  return a.length + b.length ? (2 * matched(a, b)) / (a.length + b.length) : 1;
+}
+
+function typeName(value) {
+  if (value === null) return "null";
+  if (Array.isArray(value)) return "an array";
+  return typeof value;
+}
+
+function defaultStatus({ level, message }) {
+  if (level >= 2) console.error(`lamp: ${message}`);
+  else console.warn(message.startsWith("lamp:") ? message : `lamp: ${message}`);
+}

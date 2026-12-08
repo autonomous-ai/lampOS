@@ -1,0 +1,36 @@
+{
+  "version": "tests-lamp-prompts-authoring/1",
+  "issue": 9695,
+  "author": "Tests",
+  "guide_commit": "b1c6301356be66ec399d98c7c8730a2ee760526e",
+  "measured_baseline_build_requested": 18217,
+  "responses_collected": 0,
+  "device_calls": 0,
+  "evaluation_model_calls": 0,
+  "private_conversations_used": false,
+  "other_author_draft_used": false,
+  "judges": "Reviewer 1 and Reviewer 3; neither authors this set",
+  "independence": "Tests authored these 80 directly; no delegated author or judge draft used",
+  "counts": {
+    "tools/slot1": 20,
+    "tools/slot2": 20,
+    "social/slot1": 20,
+    "social/slot2": 20
+  },
+  "prompt_sha256": "6961ce1c16f4a4bb9cf7cefb0589fe753a35457f456e3ff7e73eeab5198fdac3",
+  "source_files_sha256": {
+    "lampOS/docs/eyes.md": "649c3fbd7a86eb756d73d6dae2b7d755d994f08c35b68d6b6013fbed52954053",
+    "lampOS/docs/gemini-visual-input.md": "2f3115608fe31948fdbb22feabe0acfdb15f735f455a0b1e87956eadc4d8b4d4",
+    "lampOS/docs/tools.md": "47291ebfbb72188ffcfbf6c6f2ade142cc9601ebe8bf2146516874e3317b9e55",
+    "lampOS/docs/memory.md": "55665572811a17f1e229ae3804ceddbdc6de1c1cba7a5f3f9144d4c36d96765f",
+    "lampOS/docs/actions.md": "da3095d1229ecdcf9f51267e2925a3053974cad3e13b75cb61e01f9f382a0f60",
+    "lampOS/dev/concepts.md": "cc3b0833256ea5c9fe94fd2b61508e74ec0de430c3c1bcd80b4957af02445560",
+    "lampOS/dev/tutorials/skills/01-on-your-lamp.md": "d829253b4ea710eee0e3cf7735c3d66004be055c9a2b4d7019b89856e229cc14",
+    "lampOS/docs/app-tools.md": "4f9820565687d7d41865a8e94c4fc15378755ce3b3be08d21f9c61d5e78b4880",
+    "lampOS/docs/apps.md": "4c1ebd51cc4bc244a21a981ec4fe2345110fb4394244f5dee07d96ba2e8fb130",
+    "lampOS/docs/character.md": "d23129ba5086f0f33f8729c090071f4ac9c66b2fb9ae6104d54394a547ef406c"
+  },
+  "longest_prompt_words": 21,
+  "longest_context_words": 17,
+  "validation": "80 exact-schema unique IDs and prompts; 20/category/slot; source commit, paths and headings verified; contexts spoken-only by author review; result/restore requirements present for all tools"
+}

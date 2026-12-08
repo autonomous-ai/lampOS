@@ -302,8 +302,15 @@ pub(crate) fn hold(
     cancel: Cancel,
     by: String,
     already: Vec<u8>,
-) {
-    hold_with(stream, answered, cancel, by, already, bus, STATS_EVERY);
+) -> Reply {
+    hold_with(stream, answered, cancel, by, already, bus, STATS_EVERY)
+}
+
+/// The direct stream command's final reply attempt, for content-free
+/// observation by its say client. A write failure does not undo playback.
+pub(crate) struct Reply {
+    pub outcome: Outcome,
+    pub written: io::Result<()>,
 }
 
 /// The lamp's bus; a test's own, when it has one.
@@ -335,7 +342,7 @@ pub(crate) fn hold_with(
     already: Vec<u8>,
     bus: impl FnOnce() -> io::Result<Bus>,
     stats_every: Duration,
-) {
+) -> Reply {
     let _ = stream.set_write_timeout(Some(WRITE_WITHIN));
     let mut bus = Some(bus);
     let mut feed: Option<Arc<Feed>> = None;
@@ -438,7 +445,7 @@ pub(crate) fn hold_with(
             }
         }
     };
-    let _ = writeln!(stream, "{}", outcome.line());
+    let written = writeln!(stream, "{}", outcome.line());
     // The journal says a cut from a close: the same counts, and why.
     eprintln!(
         "[voice] speaker stream of {:?} closed{}: {:?}",
@@ -450,6 +457,7 @@ pub(crate) fn hold_with(
         },
         sound.map(|sound| sound.counts)
     );
+    Reply { outcome, written }
 }
 
 /// What its computer did on the stream's connection since the last look.

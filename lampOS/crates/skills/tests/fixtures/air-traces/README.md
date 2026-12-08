@@ -1,8 +1,8 @@
 # Four synthetic air traces (#1684)
 
-Smoky air and Dusty air (`lampOS/skills/smoky-air`, `lampOS/skills/dusty-air`)
-are installed off because their numbers were never checked against a
-trace. The project lead ruled on 16 Nov 2026 that nobody makes real smoke
+Smoky air (`lampOS/skills/smoky-air`) is installed off because its numbers
+were never checked against a trace; Dusty air (`lampOS/skills/dusty-air`)
+is on since #9608, with V1's numbers. The project lead ruled on 16 Nov 2026 that nobody makes real smoke
 or dust for them. These four `air/state` sequences stand in: **made by
 hand, not recorded.** No lamp, no fire, no pan and no dusty room is behind
 them, so what a real one reads on this sensor is still not known. They
@@ -55,14 +55,15 @@ cut it out between `"air":` and the line's last brace.
 
 Smoky air speaks when PM2.5 is at least 100 above the lowest reading of the
 3 minutes before, and at least 150, for 30 s. Dusty air speaks when PM2.5
-has been at least 125 for 60 minutes (each skill's `skill.toml`).
+has been over 35 for 5 minutes (each skill's `skill.toml`; V1's line since
+#9608).
 
 | Trace | Stands for | PM2.5 at each point (seconds: µg/m³) | Lasts | Against Smoky air | Against Dusty air |
 |---|---|---|---|---|---|
-| `smoke.jsonl` | Something smouldering near the desk: a fast rise that stays | 0: 12, 180: 12, 240: 480, 540: 480, 660: 12, 690: 12 | 11.5 min, 139 lines | **Over.** Up 468 within a minute (its 100, 4.7 times), to 480 (its 150, 3.2 times), over 150 for 7 minutes (its 30 s, 14 times) | **Under.** Over 125 for 7 minutes, not 60 |
-| `dust.jsonl` | A dusty hour: the air very dusty and staying so | 0: 30, 300: 30, 1500: 180, 5400: 180, 5700: 30, 5760: 30 | 96 min, 1,153 lines | **Under its rise.** 22.5 in any 3 minutes (under a quarter of its 100), though over its 150 for 70 minutes | **Over.** At or over 125 for 74 minutes, 14 more than its hour |
-| `cooking-spike.jsonl` | A pan frying in the same room: high and brief | 0: 12, 180: 12, 270: 300, 330: 300, 450: 12, 480: 12 | 8 min, 97 lines | **Over, all three.** Up 288 in 90 s (its 100, 2.9 times), to 300 (its 150, twice), over 150 for 165 s (its 30 s, 5.5 times) | **Under.** Over 125 for 3 minutes |
-| `slow-rise.jsonl` | Haze drifting in, or a room filling slowly | 0: 20, 300: 20, 5700: 200, 5850: 200 | 97.5 min, 1,171 lines | **Under its rise.** 6 in any 3 minutes (a sixteenth of its 100), though it ends at 200, over its 150 for 27.5 minutes | **Under.** Over 125 for 40 minutes when it ends, not 60 |
+| `smoke.jsonl` | Something smouldering near the desk: a fast rise that stays | 0: 12, 180: 12, 240: 480, 540: 480, 660: 12, 690: 12 | 11.5 min, 139 lines | **Over.** Up 468 within a minute (its 100, 4.7 times), to 480 (its 150, 3.2 times), over 150 for 7 minutes (its 30 s, 14 times) | **Over.** Over 35 for 7.75 minutes, past its 5 |
+| `dust.jsonl` | A dusty hour: the air very dusty and staying so | 0: 30, 300: 30, 1500: 180, 5400: 180, 5700: 30, 5760: 30 | 96 min, 1,153 lines | **Under its rise.** 22.5 in any 3 minutes (under a quarter of its 100), though over its 150 for 70 minutes | **Over.** Over 35 for 89 minutes |
+| `cooking-spike.jsonl` | A pan frying in the same room: high and brief | 0: 12, 180: 12, 270: 300, 330: 300, 450: 12, 480: 12 | 8 min, 97 lines | **Over, all three.** Up 288 in 90 s (its 100, 2.9 times), to 300 (its 150, twice), over 150 for 165 s (its 30 s, 5.5 times) | **Under, by under a minute.** Over 35 for 250 s, not 300 |
+| `slow-rise.jsonl` | Haze drifting in, or a room filling slowly | 0: 20, 300: 20, 5700: 200, 5850: 200 | 97.5 min, 1,171 lines | **Under its rise.** 6 in any 3 minutes (a sixteenth of its 100), though it ends at 200, over its 150 for 27.5 minutes | **Over.** Over 35 for 85 minutes |
 
 `crates/skills/tests/it/air_traces.rs` holds each file to these figures, so
 a trace cannot change without this table.
@@ -75,10 +76,10 @@ test -p lamp-skills air_traces`):
 
 | Trace | Smoky air | Dusty air | |
 |---|---|---|---|
-| Smoke | Its lift, its amber breath and its line once, at 230 s: 30 s after the air read 168 at 200 s | Nothing | As meant |
-| Dust | Nothing | Its line once, at 4,660 s: an hour after the air read 125 at 1,060 s | As meant |
+| Smoke | Its lift, its amber breath and its line once, at 230 s: 30 s after the air read 168 at 200 s | Its line once, at 485 s: 5 minutes after the air read 51 at 185 s | As meant |
+| Dust | Nothing | Its line once, at 645 s: 5 minutes after the air passed 35 at 345 s | As meant |
 | Cooking spike | **Its line at 255 s**: 30 s after the spike read 156 at 225 s | Nothing | **As designed: one line a cooking session** |
-| Slow rise | Nothing | Nothing | As meant |
+| Slow rise | Nothing | Its line once, at 1,055 s: 5 minutes after the air passed 35 at 755 s | As meant |
 
 **The cooking spike's line, plainly.** With its present numbers Smoky air
 says "The air reads like smoke. If something's burning, please check it."
@@ -98,11 +99,11 @@ set it off, once"), and the first builder kept the numbers as they are on
 16 Nov 2026 (#1684). The numbers were not changed and the trace was not
 shortened to pass.
 
-**The slow rise and Dusty air.** Dusty air is silent on the slow rise
-because the trace ends 40 minutes after the air passed 125. The same air
-left at 200 for 25 minutes more makes it speak at 7,050 s, an hour after
-125 (the test shows it), and rightly: by then the air has been very dusty
-for an hour.
+**Dusty air on V1's numbers (#9608).** Over 35 µg/m³ for 5 minutes is
+dusty air in V1's terms, so the smoke, the dust and the slow rise each
+make it speak once, and the cooking spike, over 35 for 250 s, does not.
+Left at 200 for 25 minutes more, the slow rise still makes it speak only
+once (the test shows it).
 
 **What no trace shows:** a real sensor's noise, steam, a candle, a match,
 anything about PM1 or humidity, the say service's own gates, or how the
@@ -129,7 +130,8 @@ copy the script and one trace there, then
   rise: with a room's 12 µg/m³ between its readings the slow rise makes
   Smoky air speak (`a_rooms_own_readings_between_a_traces_spoil_the_replay`).
 - **What it changes.** The `enabled = false` line out of each of the two
-  installed `skill.toml` (how a trial puts them on, `docs/air.md`), and
+  installed `skill.toml` found off (how a trial puts them on,
+  `docs/air.md`; Dusty air is on since #9608 and left as found), and
   `lamp-air` stopped. Both are put back and read back at every exit; its
   header says the rest, and what a power cut leaves (`--put-back`).
 - **Its verdict** says whether each skill ran as these tests say: within

@@ -121,6 +121,7 @@ export function createAudio({ send, sendJson, events = new EventTarget(), media 
   let source = null;
   let node = null;
   let speakTimer = null;
+  let resumeOnOpen = false; // the link dropped under a listening page: the microphone comes back when the link does
   const players = new Set(); // the voice's blocks scheduled and not yet ended: stop and a lost link cancel them, not only the clock
   let generation = 0;
   let starting = 0; // starts in flight
@@ -220,11 +221,15 @@ export function createAudio({ send, sendJson, events = new EventTarget(), media 
       }
     },
     /** The microphone is let go (its tracks stopped); the lamp's speaker still plays. */
-    mute() { generation += 1; if (!stream && starting === 0) return state; release(); emit('muted'); return state; },
+    mute() { resumeOnOpen = false; generation += 1; if (!stream && starting === 0) return state; release(); emit('muted'); return state; },
     unmute() { return state === 'muted' ? api.start() : Promise.resolve(state); },
-    stop() { generation += 1; release(); silence(); clock.reset(); clearTimeout(speakTimer); if (playing) emit('idle'); sendJson({ type: 'page_audio', on: false }); emit('off'); },
+    stop() { resumeOnOpen = false; generation += 1; release(); silence(); clock.reset(); clearTimeout(speakTimer); if (playing) emit('idle'); sendJson({ type: 'page_audio', on: false }); emit('off'); },
     /** The link to the twin dropped: the server forgot this page as the lamp's audio, so the microphone is let go here too (never left live, never saying listening); the person starts it again. */
-    lost() { generation += 1; release(); silence(); clock.reset(); clearTimeout(speakTimer); if (playing) emit('idle'); if (state !== 'off') emit('off'); },
+    lost() { resumeOnOpen = state === 'listening' || starting > 0; generation += 1; release(); silence(); clock.reset(); clearTimeout(speakTimer); if (playing) emit('idle'); if (state !== 'off') emit('off'); },
+    /** The link is up again (the page's websocket reconnected): a microphone the drop took is started again (the browser remembers the permission), so the person need not press it twice. */
+    opened() { if (!resumeOnOpen) return Promise.resolve(state); resumeOnOpen = false; return api.start(); },
+    /** Whether the microphone is waiting for the link to come back, for the page's label. */
+    reconnecting: () => resumeOnOpen,
     /** A binary message from the twin: the lamp's voice, with the kind byte 2 first. */
     hear(bytes) {
       if (!context || bytes[0] !== 2) return;
@@ -266,5 +271,6 @@ export function install(target = globalThis) {
   target.addEventListener('twin-binary', (event) => audio.hear(new Uint8Array(event.detail)));
   target.addEventListener('twin-message', (event) => audio.told(event.detail));
   target.addEventListener('twin-close', () => audio.lost());
+  target.addEventListener('twin-open', () => { audio.opened(); });
   return audio;
 }

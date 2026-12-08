@@ -1,0 +1,9 @@
+# /etc/udev/rules.d/90-lamp-hat.rules — HAT v2
+# Sau khi chép: sudo udevadm control --reload && sudo udevadm trigger
+
+# Servo: CH343P onboard (hub port 3) → /dev/lamp_servo  (đặt LELAMP_SERVO_PORT=/dev/lamp_servo)
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="55d3", SYMLINK+="lamp_servo"
+
+# Bản basic: đặt id card ALSA cố định. THAY xxxx:yyyy bằng VID:PID thật (lsusb) rồi bỏ dấu #
+#SUBSYSTEM=="sound", ACTION=="add", ATTRS{idVendor}=="xxxx", ATTRS{idProduct}=="yyyy", ATTR{id}="lamp_dac"
+#SUBSYSTEM=="sound", ACTION=="add", ATTRS{idVendor}=="xxxx", ATTRS{idProduct}=="yyyy", ATTR{id}="lamp_mic"

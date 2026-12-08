@@ -1,0 +1,186 @@
+{
+  "version_before": {
+    "bridge_commit": "69146cffe7",
+    "bridge_version": "0.1.0",
+    "library": "lampos-kit",
+    "library_version": "0.1.17"
+  },
+  "mode": "read-only lamp HTTP and doctor; no actuation",
+  "checks": {
+    "create-venv": {
+      "command": [
+        "python3.12",
+        "-m",
+        "venv",
+        "/tmp/9445-live-017/lamp learner/.venv"
+      ],
+      "seconds": 2.741,
+      "exit": 0
+    },
+    "lamp-install": {
+      "command": [
+        "/tmp/9445-live-017/lamp learner/.venv/bin/python",
+        "-m",
+        "pip",
+        "install",
+        "--no-index",
+        "--find-links",
+        "http://127.0.0.1:18765/pip/",
+        "--trusted-host",
+        "127.0.0.1",
+        "--upgrade",
+        "lampos-kit"
+      ],
+      "seconds": 0.965,
+      "exit": 0
+    },
+    "lamp-pip-check": {
+      "command": [
+        "/tmp/9445-live-017/lamp learner/.venv/bin/python",
+        "-m",
+        "pip",
+        "check"
+      ],
+      "seconds": 0.326,
+      "exit": 0
+    },
+    "lamp-identity": {
+      "command": [
+        "/tmp/9445-live-017/lamp learner/.venv/bin/python",
+        "-c",
+        "import json,importlib.metadata as m,lamp; d=m.distribution('lampos-kit'); print(json.dumps({'library':d.version,'websockets':m.version('websockets'),'entrypoints':sorted(e.name for e in d.entry_points)}))"
+      ],
+      "seconds": 0.158,
+      "exit": 0
+    },
+    "lm-help": {
+      "command": [
+        "/tmp/9445-live-017/lamp learner/.venv/bin/lm",
+        "--help"
+      ],
+      "seconds": 0.841,
+      "exit": 0
+    },
+    "lampctl-help": {
+      "command": [
+        "/tmp/9445-live-017/lamp learner/.venv/bin/lampctl",
+        "--help"
+      ],
+      "seconds": 0.48,
+      "exit": 0
+    },
+    "doctor": {
+      "command": [
+        "/tmp/9445-live-017/lamp learner/.venv/bin/lm",
+        "doctor"
+      ],
+      "seconds": 0.236,
+      "exit": 0
+    }
+  },
+  "installed": {
+    "library": "0.1.17",
+    "websockets": "15.0.1",
+    "entrypoints": [
+      "lampctl",
+      "lm"
+    ]
+  },
+  "version_after": {
+    "bridge_commit": "69146cffe7",
+    "bridge_version": "0.1.0",
+    "library": "lampos-kit",
+    "library_version": "0.1.17"
+  },
+  "schema": "lamp-tutorial-installs/1",
+  "source_head": "69146cffe7b085a89725d93ea045f0c17084a4bc",
+  "tutorial_head": "f89f5f3c9c83b9fa9bfacdef321e1119e30526cf",
+  "matching_lamp_installed_source_files": 8,
+  "date": "2026-12-02",
+  "wheel_hashes": {
+    "lampos_kit-0.1.17-py3-none-any.whl": "bebe90fd9a3188d461d5b389b22999bc7d03c4cd505efd2617e0e2531517aa3a",
+    "websockets-15.0.1-py3-none-any.whl": "fe4f76acfa59fa4570882f224eadefe570b17cc2995b43536eb8ecd2fa1fecfe"
+  },
+  "doctor": {
+    "exit": 0,
+    "topics": 127,
+    "services": 20,
+    "matched_library_version": "0.1.17",
+    "stderr_notice": "expression/state comes faster than it is read; oldest messages dropped (queue_size=1)"
+  },
+  "fallback_upgrade": {
+    "previous_version": "0.1.15",
+    "version": "0.1.17",
+    "websockets": "16.1.1",
+    "package_source_head": "69146cffe7b085a89725d93ea045f0c17084a4bc",
+    "matching_package_files": 8,
+    "direct_url": {
+      "archive_info": {
+        "hash": "sha256=f1a860a13e1e1e5cf865fefed8b30c292c10d75ac5212b3a813365e884bf9057",
+        "hashes": {
+          "sha256": "f1a860a13e1e1e5cf865fefed8b30c292c10d75ac5212b3a813365e884bf9057"
+        }
+      },
+      "subdirectory": "lampOS/dev/python",
+      "url": "https://github.com/autonomous-ai/lampOS/archive/refs/heads/first/kit-integration.zip"
+    },
+    "pip_check": 0
+  },
+  "readonly": {
+    "schema": "lamp-tutorial-readonly/1",
+    "passed": true,
+    "rows": [
+      {
+        "page": "01-connect.md",
+        "sha256": "1d76fbd978875d2dc949ba137e2f79711035a02eb988908525a7c47c2e5e8686",
+        "status": "PASS",
+        "elapsed_ms": 29.125,
+        "output": [
+          "Connected",
+          "Topics: 127",
+          "Services: 20",
+          "Closed"
+        ]
+      },
+      {
+        "page": "02-topics.md",
+        "sha256": "ebd2656b952a6b60c10a60d4c57a6a26dbe6dc97b868870310ff90d0ce90717f",
+        "status": "PASS",
+        "elapsed_ms": 134.717,
+        "output": [
+          "Joint topic: True",
+          "Sample 1 joints: 5",
+          "Sample 2 joints: 5",
+          "Sample 3 joints: 5",
+          "Latest available: True"
+        ]
+      },
+      {
+        "page": "07-camera-and-mic.md",
+        "sha256": "048ec57f0370bfc65ddfc28ebde701e909bc0733d3fc190e0bcb0e90f7e17f44",
+        "status": "PASS",
+        "elapsed_ms": 101.028,
+        "output": [
+          "JPEG bytes: 6921",
+          "Audio topic: mic2/audio",
+          "Sample rate: 16000",
+          "Channels: 1",
+          "PCM bytes: 640"
+        ]
+      }
+    ]
+  },
+  "host_tests": {
+    "passed": 28,
+    "pytest_reported_seconds": 5.77,
+    "xml_sha256": "1cb5057dc4a31744d285f3f4be1a9c0d20e9d7b7957ebd46741d55b7f6f59140",
+    "command": "LAMP_PYTHON_SOURCE=/tmp/9445-live-017/source/lampOS/dev/python .venv/bin/python -m pytest -q -p no:cacheprovider -o junit_family=xunit1 /Volumes/LampSSD/tests/9436-kit-tutorials/lampOS/dev/tutorials/tests --junitxml=/tmp/9445-live-017/tutorial-tests.xml"
+  },
+  "limitations": [
+    "Loopback tunnel, not venue mDNS/direct LAN",
+    "macOS Python3.12, not clean Linux or every platform",
+    "Read-only real checks; no speech, motion, publish, task, deploy, restart or privacy change",
+    "No browser walkthrough or installed ARM64 binary hash independently measured",
+    "GitHub fallback upgraded an existing0.1.15 environment; fresh fallback0.1.15 was checked separately"
+  ]
+}

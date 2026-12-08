@@ -18,7 +18,7 @@ import { FakeLamp } from '../src/testing.js';
 const ANSWERS = { turn_end: /not this computer's turn/, play: /no move small-nod in your pushed skills/ };
 // Rows that, pressed with their defaults on a fresh run, answer without a call to the lamp.
 const ASKS_NOTHING = ['sound_remove'];
-const ALL = ['body', 'light', 'speak', 'volume', 'look', 'hear', 'sound', 'air', 'device', 'notes', 'camera', 'microphone', 'skills', 'speech', 'speaker'];
+const ALL = ['body', 'light', 'speak', 'volume', 'look', 'hear', 'sound', 'air', 'device', 'notes', 'camera', 'microphone', 'skills', 'speech', 'speaker', 'agent'];
 
 async function scenario(mode, granted) {
   const fake = await FakeLamp.start({ grants: granted });

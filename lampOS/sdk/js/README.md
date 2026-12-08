@@ -92,6 +92,12 @@ The page and its live link answer only with that token, made fresh at each
 start, and the live link only from the page's own origin. Any website open in
 the browser can reach localhost, so without them one could drive the lamp.
 
+The virtual lamp's page (`virtual-lamp.js`, `try.js`, the container) runs the twin with `--no-key`: the URL is plain, `http://localhost:PORT/`, with
+no `?t=`. It is still on 127.0.0.1 only, still refuses any Host but its own (a page reached under another name), and still takes the live links
+(`/live`, `/world.ws`, `/screen.ws`) and any request that names an Origin only from its own origin, so another website open in the same browser cannot
+drive the lamp or its microphone. `--lan` / `--lan-address` put it on the network again, and then it keeps its token; a page for a real lamp (`--real`)
+always does, and `--no-key` does not start with either.
+
 It needs the CAD from the repository (`git lfs pull`, or `--glb PATH`). Two
 limits for now: the lamp sends `body.state` 12.5 times a second and the page
 eases between frames, and of `joints` the lamp takes `yaw` and `pitch` only,
@@ -100,6 +106,13 @@ slider is a joint's degrees from its home, the same `body.state`,
 `get('body')` and `joints` use. Its "Calibrate"
 panel sets each joint's zero and direction against the real lamp, for
 lamp.model.json.
+
+The room: with the MuJoCo virtual lamp (`lamp-sim run DIR --mujoco ...`, its body `tools/mujoco/world/mujoco_body.py`), the twin started with `--stim-dir DIR`
+reads the room's frames from `DIR/world-stream.sock` (one JSON line per frame: a person stand-in and a few objects, in metres from the lamp's base) and
+sends them to the page on `/world.ws` (the page's token and origin, as `/live`; nothing the page says on it is read). The page draws a table, walls, the
+objects round the lamp (and the person stand-in only with `--stand-in`; without it the page leaves a person out whatever the body sends); with no such socket it shows the lamp alone and stays quiet. `--screen-camera` (a flag, no value) makes the room's
+front wall a screen showing the lamp's own camera (`/camera.jpg`), cover-fit over the whole wall (its aspect kept, the overflow cropped at the edges, no bands); with the lamp-sim stand-in's `--camera` that is the lamp's camera, a few pictures a second,
+so the camera's window stays open for as long as the page is. It is off unless asked for.
 
 On a real lamp (`examples/twin/try.js --real`) the shoulder's and the elbow's slider range is what the body takes, not the servos' span.
 Without the app's reach that is from its fold to its stand (`get('body')`: `stands`, `folded_counts`, `stand_counts`): a holder's pose
@@ -180,7 +193,7 @@ node examples/twin/try.js --lamp-sim ../../target/debug/lamp-sim     # prints th
 With `--page-audio` the page is the lamp's microphone and speaker (a laptop or a container with no host microphone): a button on the page asks the browser's own permission, sends the microphone to the lamp as 16 kHz sound and plays the lamp's voice; muting stops the microphone's tracks, so the browser's recording light goes out. It is off unless given, and anyone on your network who has the page's link can then speak to the lamp from their browser. See `crates/sim/README.md` (`--page-audio`).
 
 The lamp runs in a private folder (`~/.lampsim-try-PID`, 0700) and listens on 127.0.0.1 only; the page is the one
-thing on the network and answers only with the token in its URL. The camera and the microphone are off: the lamp
+thing on the network (with `--lan`; without it the page is this computer's only, and needs no key) and then answers only with the token in its URL. The camera and the microphone are off: the lamp
 has neither grant, so no picture of the room is ever on the page. `--camera` and `--microphone` turn them on for
 one run (the host's, opened only while the lamp's own mark shows): then the page can show the room, over plain
 HTTP, to anyone on your network who has the link. It has `speech`, so the event log shows every line the lamp says out loud (`lamp.said`): never a person's. The virtual lamp tells a computer's own `say` (a word-for-word line) as `lamp.said`; its replies and cached phrases it has none of (it has no model). The page is plain HTTP: the token in its URL can be read by anyone who can sniff your network (use a network you trust). `LAMPOS_HOME=<folder>/sdk` points a program of
@@ -276,6 +289,8 @@ await lamp.withLease(['body'], async () => {
   | `lamp.changed` | `lamp_state`: `talking`, `paused`, `private`, `asleep`, `muted_after_fault` (each true or false; the last is the lamp muted by its restart guard after a fault, not by the person; a lease change is a `lease` event) | none |
   | `volume.changed` | `level` (0–100), `muted`: the speaker's volume changed, whoever changed it (the person by voice or in the app, or a computer) | `speak` |
   | `lamp.said` | `text`, `by`, `source`, `cut`: a line the lamp said out loud (its fixed phrases, a computer's own say back to it, a reply said to the owner); never what a person says | `speech` |
+  | `task.progress` | `task`, `n`, `kind` (`call`, `reply`, `error`), `tool`, `args`, `result`, `ok`: one step of a task this computer started with `agentTask`, sent to it alone; `args` and `result` are the agent's own words, cut short (untrusted text) | `agent` |
+  | `task.done` | `task`, `state` (`finished`, `needs_input`, `stopped`, `failed`), `result` (the agent's last reply, when one was seen; untrusted text): a task this computer started has settled, once | `agent` |
   | `body.state` | `joints` (`pitch`, `roll`, `yaw`, `shoulder`, `elbow`: each `deg`, `counts`, `goal_deg`, `load`, `moving`, `temp_c`) and `lamp` (`light`, `talking`, `private`), at most 25 a second (12.5 today) | `body` |
 
 - **State:** `await lamp.get('presence', 'lamp')` resolves with the states
@@ -288,7 +303,7 @@ await lamp.withLease(['body'], async () => {
   light beside them. The fake says them as lamp-control does.
 - **Actions:** `express`, `gesture`, `look`, `move`, `play`, `joints`,
   `light`, `say`, `sound`, `stop`, and the turn and mute calls `startTurn`,
-  `endTurn`, `setListening`. Each resolves when the lamp has taken it;
+  `endTurn`, `setListening`, and `agentTask` for the lamp's own agent. Each resolves when the lamp has taken it;
   `{ wait: true }` on a gesture, move or play resolves to its `done` when it
   has ended: `finished`, or `dropped` / `cut_short` with the body's `why`
   (the person using the lamp, replaced by a newer motion). A lamp whose
@@ -594,6 +609,8 @@ subscribe.
 | `lamp.changed` | `lamp_state`: `talking`, `paused`, `private`, `asleep`, `muted_after_fault` (each true or false) | `{"ev":"lamp.changed","lamp_state":{"talking":true,"paused":false,"private":false,"asleep":false,"muted_after_fault":false}}` | any of the five changes | none |
 | `volume.changed` | `level`: 0–100 of what the lamp allows. `muted`: true at 0 | `{"ev":"volume.changed","level":30,"muted":false}` | the volume changes, whoever changed it: the person by voice or in the app, or a computer | `speak` |
 | `lamp.said` | `text`: what the lamp said, as written. `by`: `lamp` or `computer`. `source`: `reply`, `exact` or `cached`. `cut`: true when it was cut short | `{"ev":"lamp.said","text":"Going to sleep now.","by":"lamp","source":"cached"}` | the lamp says a line out loud (its fixed phrases, a computer's own say back to it alone, a reply only when said to the owner); never what a person says | `speech` |
+| `task.progress` | `task`: the number `agentTask` resolved. `n`: the step's number. `kind`: `call`, `reply` or `error`. `tool`, `args`, `result`: the agent's own words, cut short (untrusted text). `ok`, when the agent said | `{"ev":"task.progress","task":1,"n":1,"kind":"reply","result":"done in the fake"}` | a task this computer started takes a step; sent to it alone | `agent` |
+| `task.done` | `task`. `state`: `finished`, `needs_input`, `stopped` or `failed`. `result`: the last reply step's result, the agent's last words cut short (untrusted text), left out when no reply step was seen | `{"ev":"task.done","task":1,"state":"finished","result":"done in the fake"}` | a task this computer started has settled, once per task; sent to it alone | `agent` |
 | `time` | your schedule | | accepted in a subscription, not produced yet | none |
 | `hand` | `seen`. When seen: `x`, `y` (the palm's centre, 0–1 from the picture's left and top), `size` (the palm's width, 0–1 of the picture's), `open`, `confidence`. All to 2 places, never the tracker's clock | `{"ev":"hand","seen":true,"x":0.42,"y":0.55,"size":0.12,"open":true,"confidence":0.91}` and `{"ev":"hand","seen":false}` | a hand is first seen, moves or grows by 0.05, opens or closes, at most 4 a second (the newest kept). `seen: false` once, 1 s after the last. Under 0.5 confidence is no hand | `look` |
 | `body.state` | `joints`: each of `pitch`, `roll`, `yaw`, `shoulder`, `elbow` the body read, with `deg` (degrees from its home, as `get('body')` counts them, to a tenth; `null` until the body has said its limits), `counts` (0–4095), `goal_deg`, `load` (0–1), `moving` (5°/s or more) and `temp_c` (from the body's once-a-second report). `lamp`: `light`, `talking`, `private` | `{"ev":"body.state","joints":{"yaw":{"deg":-25.8,"counts":1722,"goal_deg":-22.9,"load":0.1,"moving":true,"temp_c":41}},"lamp":{"light":{"on":true,"colour":"warm","level":3},"talking":false,"private":false}}` | each `body/joint_states` the body sends, at most 25 a second: 12.5 today | `body` |
@@ -603,7 +620,7 @@ And two that come by themselves, with no subscription:
 
 | event | fields | example | fires when |
 |---|---|---|---|
-| `lease` | `lease`, `state` (`held`, `suspended`, `lost`), `why` (`conversation`, `hand`, `stop_heard`, `private`, `paused`, `asleep`, `expired`, `taken_by_owner_app`, `revoked`, `released`, `slumped`) | `{"ev":"lease","lease":"l_3","state":"suspended","why":"conversation"}` | one of your leases changes: talking suspends it and resting holds it again; a hand on the body, a stop, a pause, privacy or sleep loses it. Hear a lease end with `lamp.on('lease', handler)` and `state` `lost` (and its `why`); there is no event named `lease.ended`, and `lease` comes without subscribing |
+| `lease` | `lease`, `state` (`held`, `suspended`, `lost`), `why` (`conversation`, `hand`, `stop_heard`, `private`, `paused`, `asleep`, `expired`, `taken_by_owner_app`, `revoked`, `released`, `slumped`) | `{"ev":"lease","lease":"l_3","state":"suspended","why":"conversation"}` | one of your leases changes: the voice thinking or speaking suspends it (a bare listening does not) and listening or resting holds it again; a hand on the body, a stop, a pause, privacy or sleep loses it. Hear a lease end with `lamp.on('lease', handler)` and `state` `lost` (and its `why`); there is no event named `lease.ended`, and `lease` comes without subscribing |
 | `done` | `re` (your request's id), `how` (`finished`, `cut_short`, `dropped`), `why` | `{"ev":"done","re":14,"how":"finished"}` | an action that ends later has ended. Today that's `say`, `sound`, `startTurn`, a `look`, and a mute `setListening(false)` the lamp lifted (`cut_short`, "a hand on the head") |
 
 ### States, with `get`
@@ -732,7 +749,7 @@ resolves with its `done` instead, or with the answer where no `done` follows
 | `lamp.lightRgb(rgb, { forMs, brightness, fadeMs })` | one colour of your own for the whole ring, `'#rrggbb'` or `[r, g, b]` | `light` | no | as `light` |
 | `lamp.lightOff({ forMs = 30000 })` | put the light out for `forMs`: a ring of black pixels (there is no level 0 for `light`), so the lamp's own light is back when it lapses or at `stop()`; to keep it out longer (a bedtime wants minutes) ask again before it lapses, about every 25 s as the `light` row says (`examples/pomodoro` does the same for a colour), and wake that loop at once on a stop or a wake-up word, or the lamp answers late. A turn's face, the privacy and mute marks, the camera mark and the person's own light stay on top. A lamp with no pixel ring: `bad_request` | `light` | no | as `ring` |
 | `lamp.ringPixels` | how many pixels the ring has, from hello; `undefined` from a lamp before pixel lights | | | |
-| `lamp.language` | the owner's language from hello, one of `'en'`, `'vi'`, `'ja'`, `'zh'`, `'ko'`, `'fr'`, so a program's own lines can follow it; `'en'` from a lamp that says none (one from before this) | | | |
+| `lamp.language` | the owner's language from hello, one of `'en'`, `'vi'`, `'ja'`, `'zh'`, `'ko'`, `'fr'`, `'da'`, so a program's own lines can follow it; `'en'` from a lamp that says none (one from before this) | | | |
 | `lamp.build` | the lamp's build from hello, the text the owner's app shows (`'143+ab12cd34ef56'`: its update sequence, a plus sign and the first twelve of its commit), to quote in a bug report; `null` from a lamp that says none (one from before this, or one without its update state); `lamp hello` prints it | | | |
 | `lamp.say(text, { rephrase, wait })` | `wait`: resolves to its `done` once said (`finished`), or `dropped`/`cut_short` with why. `text`: words, at most 900 UTF-8 bytes (about 900 Latin letters, 300 in a three-byte script), the voice's own cap, checked here before sending as the lamp checks it, never stricter; spoken **exactly as written** through the lamp's speech service (no model, no tools) once the person isn't talking. `{ rephrase: true }`: the lamp's model says it in its own words instead, as before. Since #4958 `say` is exact by default; before it, every say was the model's version, which `{ rephrase: true }` keeps `lamp.speak(...)` is the same call under the grant's name. | `speak` | no | 6 a minute, 60 an hour with the rates on; refused in quiet hours where the lamp sets them |
 | `lamp.cameraSnapshot()` | none; resolves to the camera's newest picture, a JPEG `Buffer` about 320 across. Refused while the lamp is private, or with the camera closed. On the fake, `fake.picture = buffer` sets the picture it carries; the default is the smallest whole JPEG, which no image library opens. | `camera` | no |
@@ -755,6 +772,7 @@ resolves with its `done` instead, or with the answer where no `done` follows
 | `lamp.startTurn(prompt, { wait })` | `prompt`: words said first, as `say`'s `text` (`undefined`: none). Opens a conversation turn as a tap on the head does: the person's next line is answered as spoken to the lamp. Resolves `{"to": "voice"}`; with `wait`, its `done`: `finished` once the answer has sounded, else `dropped` with the voice's why (`dropped: nobody spoke`). Refused in quiet hours where the lamp sets them, as `say` | `speak` and `hear` | no |
 | `lamp.endTurn()` | Ends the turn this computer started, never another's: `{"turn": "ended", "started": <the turn.start's id>}`, and the start's `done` follows. With none, `busy` ("not this computer's turn") | `speak` | no |
 | `lamp.setListening(on)` | `false` holds this computer's mute: `{"mute": "held"}` (again: the same, nothing new). `true` lifts it: `{"mute": "lifted"}`, or `{"mute": "nothing_held"}`. The person wins: a hand on the head lifts it, said as a `done` `cut_short`, "a hand on the head", naming the `listen.set` that held it; and it ends when this computer's last connection closes or it is revoked. A `stop` doesn't lift it. Nothing the lamp hears reaches a computer either way **Caution (11 Nov 2026):** on the earlier stable 11716 a mute held while the lamp was answering crashed the voice's second worker once, and the lamp stayed muted by its restart guard until a tap on the head; not reproduced on stable 11756 (idle and during an answer, 11 Nov 12:18 and 12:21; GUIDE.md, `set_listening`). On a lamp still on 11716 or older, do not hold a mute from a program someone depends on. | `hear` | no |
+| `lamp.agentTask(text)` | `text`: what the lamp's own agent (OpenClaw or Hermes, its default) is to do, 1 to 2000 characters, not only white space. Resolves `{"task": <number>, "engine": "openclaw" or "hermes"}` once the task has started; its steps come as `task.progress` and its end as `task.done`, to this computer alone. Refused `off` unless the lamp's `LAMP_TASKS_COMPUTER_TASKS` is on, `unavailable` when its agent can't be reached, `refused` when its agent isn't OpenClaw or Hermes or isn't ready, `rate` past one a minute and 20 a day. `agent` is given only by the owner in the app, never by default. The real agent runs only on a lamp with `LAMP_TASKS_COMPUTER_TASKS=on` in lamp-tasks and OpenClaw or Hermes as its agent (on Hermes: `task.done` with its last words, no `task.progress` steps yet); the virtual lamp (`lamp-sim --tasks`) runs a stand-in brain that only shows the event shape, and its answers say "stand-in brain on the virtual lamp: no real agent ran". | `agent` | no |
 | `lamp.request(op, fields)` | any op of the schema, checked against it first | the op's | |
 
 **A look's or a `joints`' `done` on a resting lamp:** a resting head or base
@@ -825,6 +843,7 @@ and send it again. Without `retryMs`, it is a held part, as above.
 | `lamp find` | none: lamps on this network by mDNS. Finds none today: no lamp announces itself (any build) |
 | `lamp pair CODE --pin PIN [--host HOST] [--port 7731] [--name NAME]` | `CODE`: the 8-digit code. `--pin`: the 64-hex pin the app shows (required). `--host`: the address, `lamp-xxxx.local` or an IP; give it, as no lamp announces itself by mDNS yet (any build). Without it, found by mDNS by the pin's first 16 hex. `--port`: 7731. `--name`: this computer's name in the app |
 | `lamp hello [LAMP_ID]` | a paired lamp's id, or the only one: connects and shows its grants |
+| `lamp unpair [LAMP_ID]` | a paired lamp's id, or the only one: forgets this computer's pairing with it; the lamp still lists this computer until its owner removes it in the app |
 | `lamp speaker FILE.wav [LAMP_ID]` | plays a PCM16 mono WAV (16000 or 24000 Hz) through the paired lamp's speaker in real time (`speaker` grant); `lamp speaker - [LAMP_ID] --rate N` reads raw PCM16 mono samples on stdin at `--rate` (16000, or 24000) |
 | `lamp skill push FOLDER [LAMP_ID]` | a skill folder, put on the paired lamp (`skills` grant). Push, list and remove work on customer lamps from stable 11091 on |
 | `lamp skill list [LAMP_ID]` | this computer's own pushed skills |

@@ -9,10 +9,13 @@
 //!
 //! What they show with the skills' present numbers: the smoke makes Smoky
 //! air speak once and the dust makes Dusty air speak once, as meant; the
-//! slow rise makes neither speak; and THE COOKING SPIKE MAKES SMOKY AIR
-//! SPEAK ONCE, as its design allows for a pan
-//! (`a_cooking_spike_gets_smoky_airs_line_once_...`). The numbers are not
-//! changed here and the trace is not bent to hide it.
+//! slow rise makes Smoky air say nothing; and THE COOKING SPIKE MAKES SMOKY
+//! AIR SPEAK ONCE, as its design allows for a pan
+//! (`a_cooking_spike_gets_smoky_airs_line_once_...`). Dusty air, on V1's
+//! numbers since #9608 (over 35 for 5 minutes), speaks once on the smoke,
+//! the dust and the slow rise, every one of them dusty air in V1's terms,
+//! and not on the cooking spike, over 35 for a little over 4 minutes. The
+//! numbers are not changed here and the trace is not bent to hide it.
 use lamp_msgs::AirState;
 use std::{
     fs,
@@ -21,14 +24,15 @@ use std::{
 
 /// The sensor's period (`AirState::declaration`), and each trace's step.
 const STEP_S: u64 = 5;
-/// Smoky air's level and rise, and Dusty air's level and hour, as their
-/// `skill.toml` say them, for the facts each trace is held to below.
+/// Smoky air's level and rise, and Dusty air's level and hold, as their
+/// `skill.toml` say them, for the facts each trace is held to below. Dusty
+/// air's is over 35 (#9608): 35.05, as the sensor reads tenths.
 const SMOKY_LEVEL: f32 = 150.0;
 const SMOKY_RISE: f32 = 100.0;
 const SMOKY_RISE_WITHIN_S: u64 = 180;
 const SMOKY_HOLD_S: u64 = 30;
-const DUSTY_LEVEL: f32 = 125.0;
-const DUSTY_HOLD_S: u64 = 3_600;
+const DUSTY_LEVEL: f32 = 35.05;
+const DUSTY_HOLD_S: u64 = 300;
 
 fn skills_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills")
@@ -154,8 +158,8 @@ fn recorded(topic: &str, type_name: &str, seq: usize, at_us: u64, payload: &str)
 
 /// Readings as a recording in `dir`: each `air/state` at its own second,
 /// the voice resting from the start, and one face at the desk half a second
-/// before each reading (a face lasts 2 s to `lamp-skills`), so Dusty air's
-/// `[[while]]` conditions hold throughout.
+/// before each reading (a face lasts 2 s to `lamp-skills`), as Dusty air's
+/// `[[while]]` conditions needed before #9608, which reads no face now.
 fn recording(dir: &Path, readings: &[(u64, String)]) -> PathBuf {
     const FACE: &str =
         r#"{"faces":[{"confidence":0.9,"id":"p","xmax":0.6,"xmin":0.4,"ymax":0.6,"ymin":0.35}]}"#;
@@ -248,11 +252,11 @@ fn the_traces_are_air_states_in_the_sensors_range_and_as_their_readme_says() {
             peak: 480.0,
             most_rise: 468.0,
             over_smoky_s: 420,
-            over_dusty_s: 435,
+            over_dusty_s: 465,
         }
     );
     // Dust: 20 minutes up to 180, never more than 22.5 in 3 minutes, and
-    // over Dusty air's level for 74 minutes.
+    // over Dusty air's level for 89 minutes.
     assert_eq!(
         shape("dust"),
         Shape {
@@ -260,7 +264,7 @@ fn the_traces_are_air_states_in_the_sensors_range_and_as_their_readme_says() {
             peak: 180.0,
             most_rise: 22.5,
             over_smoky_s: 4_200,
-            over_dusty_s: 4_450,
+            over_dusty_s: 5_340,
         }
     );
     // A cooking spike: 288 up in 90 s, a minute at 300, down in 2 minutes.
@@ -271,7 +275,7 @@ fn the_traces_are_air_states_in_the_sensors_range_and_as_their_readme_says() {
             peak: 300.0,
             most_rise: 288.0,
             over_smoky_s: 165,
-            over_dusty_s: 180,
+            over_dusty_s: 250,
         }
     );
     // A slow rise: 180 up over 90 minutes, 6 in any 3.
@@ -282,12 +286,13 @@ fn the_traces_are_air_states_in_the_sensors_range_and_as_their_readme_says() {
             peak: 200.0,
             most_rise: 6.0,
             over_smoky_s: 1_650,
-            over_dusty_s: 2_400,
+            over_dusty_s: 5_095,
         }
     );
     // Each trace is clearly on one side of each number, as the README says:
-    // at least twice it or at most half of it, but for Dusty air's hour,
-    // which the dust passes by 14 minutes and the slow rise misses by 20.
+    // at least twice it or at most half of it, but for Dusty air's 5
+    // minutes (#9608), which the smoke passes by under 3 and the cooking
+    // spike misses by under 1.
     let (smoke, dust, spike, slow) = (
         shape("smoke"),
         shape("dust"),
@@ -295,32 +300,33 @@ fn the_traces_are_air_states_in_the_sensors_range_and_as_their_readme_says() {
         shape("slow-rise"),
     );
     assert!(smoke.most_rise >= 2.0 * SMOKY_RISE && smoke.peak >= 2.0 * SMOKY_LEVEL);
-    assert!(smoke.over_smoky_s >= 2 * SMOKY_HOLD_S && smoke.over_dusty_s <= DUSTY_HOLD_S / 2);
-    assert!(dust.most_rise <= SMOKY_RISE / 2.0 && dust.over_dusty_s >= DUSTY_HOLD_S + 14 * 60);
+    assert!(smoke.over_smoky_s >= 2 * SMOKY_HOLD_S && smoke.over_dusty_s > DUSTY_HOLD_S);
+    assert!(dust.most_rise <= SMOKY_RISE / 2.0 && dust.over_dusty_s >= 2 * DUSTY_HOLD_S);
     assert!(spike.most_rise >= 2.0 * SMOKY_RISE && spike.peak >= 2.0 * SMOKY_LEVEL);
-    assert!(spike.over_smoky_s >= 2 * SMOKY_HOLD_S && spike.over_dusty_s <= DUSTY_HOLD_S / 2);
+    assert!(spike.over_smoky_s >= 2 * SMOKY_HOLD_S && spike.over_dusty_s < DUSTY_HOLD_S);
     assert!(slow.most_rise <= SMOKY_RISE / 2.0 && slow.peak > SMOKY_LEVEL);
-    assert!(slow.over_dusty_s <= DUSTY_HOLD_S - 20 * 60);
+    assert!(slow.over_dusty_s >= 2 * DUSTY_HOLD_S);
 }
 
 /// Smoke: 12 µg/m³, then up to 480 within a minute and 5 minutes there.
 /// Smoky air lifts, breathes amber and says its line once, 30 s after the
 /// air passed both its lines (at 200 s: 168, and 156 above the 3 minutes
 /// before), and nothing more while the smoke stays or clears. Dusty air
-/// says nothing: 7 minutes over its level is not its hour.
+/// says its line once too (#9608), 5 minutes after the air passed 35 (at
+/// 185 s): smoke is dusty air in V1's terms.
 #[test]
-fn smoke_makes_smoky_air_speak_once_and_dusty_air_never() {
+fn smoke_makes_smoky_air_and_dusty_air_each_speak_once() {
     assert_eq!(does("smoky-air", "smoke"), smoky_run(230));
-    assert_eq!(does("dusty-air", "smoke"), []);
+    assert_eq!(does("dusty-air", "smoke"), [(485, "say".to_owned())]);
 }
 
 /// Dust: 30 µg/m³, up to 180 over 20 minutes and 65 minutes there. Dusty air
-/// says its line once, an hour after the air passed 125 (at 1,060 s). Smoky
-/// air says nothing, though the air is over its level for 70 minutes: it
-/// never rose by 100 within 3 minutes.
+/// says its line once, 5 minutes after the air passed 35 (at 345 s, #9608).
+/// Smoky air says nothing, though the air is over its level for 70 minutes:
+/// it never rose by 100 within 3 minutes.
 #[test]
 fn dust_makes_dusty_air_speak_once_and_smoky_air_never() {
-    assert_eq!(does("dusty-air", "dust"), [(4_660, "say".to_owned())]);
+    assert_eq!(does("dusty-air", "dust"), [(645, "say".to_owned())]);
     assert_eq!(does("smoky-air", "dust"), []);
 }
 
@@ -334,24 +340,24 @@ fn dust_makes_dusty_air_speak_once_and_smoky_air_never() {
 /// same shape, and the skill's `toast` case wants the line within 2
 /// minutes, so its SKILL.md says "Frying in the same room may set it off,
 /// once". The numbers are the skill's own, unchanged, and the trace is not
-/// shortened to pass. Dusty air says nothing.
+/// shortened to pass. Dusty air says nothing: over 35 for 250 s, under its
+/// 5 minutes (#9608).
 #[test]
 fn a_cooking_spike_gets_smoky_airs_line_once_as_its_design_allows() {
     assert_eq!(does("smoky-air", "cooking-spike"), smoky_run(255));
     assert_eq!(does("dusty-air", "cooking-spike"), []);
 }
 
-/// A slow rise: 20 µg/m³ up to 200 over 90 minutes. Neither speaks. Smoky
-/// air: the air ends over its level, but rose 6 in any 3 minutes, not 100.
-/// Dusty air: the air has been over 125 for 40 minutes when the trace ends,
-/// not an hour; left there longer it speaks at its hour, and rightly.
+/// A slow rise: 20 µg/m³ up to 200 over 90 minutes. Smoky air says
+/// nothing: the air ends over its level, but rose 6 in any 3 minutes, not
+/// 100. Dusty air says its line once (#9608), 5 minutes after the air
+/// passed 35 (at 755 s), and nothing more while it stays.
 #[test]
-fn a_slow_rise_makes_neither_speak() {
+fn a_slow_rise_makes_dusty_air_speak_once_and_smoky_air_never() {
     assert_eq!(does("smoky-air", "slow-rise"), []);
-    assert_eq!(does("dusty-air", "slow-rise"), []);
-    // Not the trace's shape but its length: the same air left at 200 for
-    // 25 minutes more has been over 125 (from 3,450 s) for an hour at
-    // 7,050 s, and Dusty air says so then. Smoky air still says nothing.
+    assert_eq!(does("dusty-air", "slow-rise"), [(1_055, "say".to_owned())]);
+    // Left at 200 for 25 minutes more: still once, and Smoky air still
+    // says nothing.
     let mut longer = trace("slow-rise");
     let (end, top) = longer.last().cloned().unwrap();
     longer.extend(
@@ -359,7 +365,7 @@ fn a_slow_rise_makes_neither_speak() {
             .step_by(STEP_S as usize)
             .map(|at| (at, top.clone())),
     );
-    assert_eq!(does_on("dusty-air", &longer), [(7_050, "say".to_owned())]);
+    assert_eq!(does_on("dusty-air", &longer), [(1_055, "say".to_owned())]);
     assert_eq!(does_on("smoky-air", &longer), []);
 }
 

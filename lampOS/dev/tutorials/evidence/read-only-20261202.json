@@ -1,0 +1,44 @@
+{
+  "schema": "lamp-tutorial-readonly/1",
+  "passed": true,
+  "rows": [
+    {
+      "page": "01-connect.md",
+      "sha256": "9b8127a07ddd847d0a224641c3dc7510216601e1a9a4adad1febb2da6fc2ce13",
+      "status": "PASS",
+      "elapsed_ms": 28.52,
+      "output": [
+        "Connected",
+        "Topics: 118",
+        "Services: 14",
+        "Closed"
+      ]
+    },
+    {
+      "page": "02-topics.md",
+      "sha256": "6ee95653997c8697047ec1c7083ac56d8e6f09cc723d39b0e798f851670f8c85",
+      "status": "PASS",
+      "elapsed_ms": 148.767,
+      "output": [
+        "Joint topic: True",
+        "Sample 1 joints: 5",
+        "Sample 2 joints: 5",
+        "Sample 3 joints: 5",
+        "Latest available: True"
+      ]
+    },
+    {
+      "page": "07-camera-and-mic.md",
+      "sha256": "975cff384610957e14090b3a76ab05e4ec22cad5bd57f3d8f1b0a22d1369b974",
+      "status": "PASS",
+      "elapsed_ms": 178.278,
+      "output": [
+        "JPEG bytes: 5795",
+        "Audio topic: mic2/audio",
+        "Sample rate: 16000",
+        "Channels: 1",
+        "PCM bytes: 640"
+      ]
+    }
+  ]
+}

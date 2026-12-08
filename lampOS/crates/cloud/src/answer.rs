@@ -55,6 +55,11 @@ pub trait Lamp {
     fn clear_mute(&mut self) -> Result<(), String>;
     /// `lamp/health`'s level and message.
     fn health(&mut self) -> Result<Value, String>;
+    /// The air sensor's newest reading in V1's environment snapshot shape
+    /// (`environment.status`, #9608; [`crate::air::status`]).
+    fn air(&mut self) -> Result<Value, String> {
+        Err(not_here("environment.status"))
+    }
     /// The person's own light as the ring shows it (`light/state`).
     fn light(&mut self) -> Result<Light, String>;
     /// Asks for the person's light (`light/command`), after giving back a
@@ -203,6 +208,19 @@ pub trait Lamp {
     /// The setup walk's id and its steps ended, from the voice's
     /// `onboarding/pending` heartbeat (#5979): none without an id.
     fn onboarding_steps(&self) -> Option<(u64, Vec<lamp_msgs::OnboardingStepEnded>)> {
+        None
+    }
+
+    /// The walk Lamp leads by voice (#8871): its steps after Wi-Fi, from the
+    /// voice's heartbeat, while the voice's `LAMP_ONBOARDING_WALK_V2` is on;
+    /// empty otherwise.
+    fn onboarding_walk_steps(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// The walk step Lamp asks now (#8871), from the voice's heartbeat,
+    /// with [`Self::onboarding_walk_steps`] only.
+    fn onboarding_asking(&self) -> Option<lamp_msgs::OnboardingStepAsked> {
         None
     }
 
@@ -437,7 +455,7 @@ const ALWAYS: Switch = |_| true;
 
 /// Every kind the app may ask that this lamp can answer, with its switch,
 /// in the order `system.info`'s `can` lists them (#2864).
-pub const KINDS: [(&str, Switch); 94] = [
+pub const KINDS: [(&str, Switch); 95] = [
     ("system.info", ALWAYS),
     ("system.version", ALWAYS),
     ("system.network", ALWAYS),
@@ -445,6 +463,7 @@ pub const KINDS: [(&str, Switch); 94] = [
     ("volume.set", ALWAYS),
     ("mic.get", ALWAYS),
     ("lamp.health", ALWAYS),
+    ("environment.status", ALWAYS),
     ("led.resting.get", ALWAYS),
     ("led.resting.set", ALWAYS),
     ("led.resting.preview", ALWAYS),
@@ -691,6 +710,13 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
                 info["onboarding_page_supported"] = json!(true);
                 // Which page contract (#6366): 2 is per-tap Add and `done`.
                 info["onboarding_page_version"] = json!(crate::onboarding_page::VERSION);
+                // The walk Lamp leads by voice (#8871): only while the
+                // voice's switch is on, with its steps after Wi-Fi.
+                let walk = lamp.onboarding_walk_steps();
+                if !walk.is_empty() {
+                    info["onboarding_walk_version"] = json!(crate::onboarding_done::WALK_VERSION);
+                    info["onboarding_walk_steps"] = json!(walk);
+                }
             }
             // `update_events_supported` (#6284): this lamp sends
             // `update.started` and `update.ended`, so the app may show
@@ -710,10 +736,11 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
                 info["character"] = json!({"energy_alone": true});
             }
             // `make_skill_most_chars` (#7245, 19 Nov): the most characters
-            // of words `skills.make` takes, 2,000, and
-            // `make_skill_most_bytes` (18 Nov), those in bytes at most,
-            // 8,000, only while `can` names it, so the app holds a lamp
-            // that says neither, an older one, to 480 bytes.
+            // of words `skills.make` takes, the lamp's one safety bound
+            // (7,500, #8630), which the app follows with no cap of its
+            // own, and `make_skill_most_bytes` (18 Nov), those in bytes at
+            // most, four a letter, only while `can` names it, so the app
+            // holds a lamp that says neither, an older one, to 480 bytes.
             if on(lamp, "skills.make") {
                 info[crate::make_skill::MOST_CHARS_FIELD] =
                     json!(crate::make_skill::MOST_WORDS_CHARS);
@@ -756,6 +783,8 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             }
             Some(health)
         }),
+        // The app's air readout (#9608): V1's snapshot, from `air/state`.
+        "environment.status" => lamp.air().map(Some),
         // The app's Light row (Fourth on #1396, the first builder's 10:2x on
         // #705): the person's own light, in V1's shape (`crate::light`).
         "led.resting.get" => lamp.light().map(|shown| Some(light::snapshot(&shown))),
@@ -1131,9 +1160,15 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             some(crate::update::install_started())
         }
         // The lamp's default agent chosen in the app (#6492): the name
-        // checked here, the choice lamp-tasks' own.
+        // checked here, the choice lamp-tasks' own; the reply says the
+        // switch's gateway as `update.status` does (#9210).
         crate::engine_default::KIND if on(lamp, kind) => {
-            crate::engine_default::choose(&lamp.tasks_app_socket(), data).map(Some)
+            let engines = crate::update::status(lamp.update_status(), true)
+                .ok()
+                .flatten()
+                .map(|status| status["engines"].clone())
+                .unwrap_or_default();
+            crate::engine_default::choose(&lamp.tasks_app_socket(), data, &engines).map(Some)
         }
         // A restart from the app (#2193): asked of setup's change helper,
         // never done here; it answers first and refuses under an update.
@@ -1281,6 +1316,7 @@ pub mod tests {
         /// What `onboarding` says, and the switch's file (#5812).
         pub onboarding: Option<u64>,
         pub onboarding_done: Option<std::path::PathBuf>,
+        pub onboarding_walk: Vec<String>,
         /// What `onboarding_steps` says (#5979).
         pub onboarding_steps: Option<(u64, Vec<lamp_msgs::OnboardingStepEnded>)>,
         /// The switch's file for the update's events (#6284), and the
@@ -1393,6 +1429,9 @@ pub mod tests {
         }
         fn onboarding_steps(&self) -> Option<(u64, Vec<lamp_msgs::OnboardingStepEnded>)> {
             self.onboarding_steps.clone()
+        }
+        fn onboarding_walk_steps(&self) -> Vec<String> {
+            self.onboarding_walk.clone()
         }
         fn make_skill(&self) -> Option<std::path::PathBuf> {
             self.make_skill.clone()
@@ -1989,6 +2028,49 @@ pub mod tests {
         }
     }
 
+    /// The voice heartbeat is the walk switch's authority: app support
+    /// alone does not advertise v2, and the fields vanish when it turns off.
+    #[test]
+    fn system_info_walk_contract_follows_the_voice_walk_switch() {
+        let mut lamp = Fake {
+            onboarding_done: Some("/nonexistent/onboarding-done".into()),
+            ..Fake::default()
+        };
+        let off = answer(&mut lamp, "system.info", &Value::Null)
+            .unwrap()
+            .unwrap();
+        assert!(off.get("onboarding_walk_version").is_none());
+        assert!(off.get("onboarding_walk_steps").is_none());
+        lamp.onboarding_walk = [
+            "where_you_sit",
+            "who_you_are",
+            "touch",
+            "how_you_sound",
+            "try_skill",
+            "make_skill",
+        ]
+        .map(String::from)
+        .to_vec();
+        let mut on = answer(&mut lamp, "system.info", &Value::Null)
+            .unwrap()
+            .unwrap();
+        assert_eq!(on["onboarding_walk_version"], 2);
+        assert_eq!(on["onboarding_walk_steps"], json!(lamp.onboarding_walk));
+        on.as_object_mut()
+            .unwrap()
+            .remove("onboarding_walk_version");
+        on.as_object_mut().unwrap().remove("onboarding_walk_steps");
+        assert_eq!(on, off, "only the public walk fields are added");
+        lamp.onboarding_walk.clear();
+        assert_eq!(
+            answer(&mut lamp, "system.info", &Value::Null)
+                .unwrap()
+                .unwrap(),
+            off,
+            "switch off restores the old system.info shape"
+        );
+    }
+
     #[test]
     fn the_kinds_this_lamp_has_are_answered_by_its_parts() {
         let mut lamp = lamp();
@@ -2051,6 +2133,23 @@ pub mod tests {
         // #6366: the page contract's version beside it, same switch.
         assert_eq!(told["onboarding_page_version"], 2);
         assert!(info.get("onboarding_page_version").is_none(), "{info}");
+        // #8871: the walk Lamp leads by voice only while the voice says it,
+        // its steps beside it.
+        assert!(told.get("onboarding_walk_version").is_none(), "{told}");
+        assert!(told.get("onboarding_walk_steps").is_none(), "{told}");
+        let mut walking = Fake {
+            onboarding_done: Some("/nonexistent/onboarding-done".into()),
+            onboarding_walk: vec!["where_you_sit".into(), "make_skill".into()],
+            ..Fake::default()
+        };
+        let told = answer(&mut walking, "system.info", &Value::Null)
+            .unwrap()
+            .unwrap();
+        assert_eq!(told["onboarding_walk_version"], 2);
+        assert_eq!(
+            told["onboarding_walk_steps"],
+            json!(["where_you_sit", "make_skill"])
+        );
         // #6284: `update_events_supported` only with its own switch.
         assert!(info.get("update_events_supported").is_none(), "{info}");
         assert!(told.get("update_events_supported").is_none(), "{told}");
@@ -2119,6 +2218,12 @@ pub mod tests {
         assert_eq!(
             answer(&mut lamp, "lamp.health", &Value::Null).unwrap(),
             Some(json!({"level": "ok", "message": ""}))
+        );
+        // A part that has no air of its own says so; the real lamp's is
+        // `lamp::tests`' (#9608).
+        assert_eq!(
+            answer(&mut lamp, "environment.status", &Value::Null),
+            Err(not_here("environment.status"))
         );
     }
 
@@ -2468,9 +2573,10 @@ pub mod tests {
         assert!(can.contains(&"skills.make".to_owned()) && can.contains(&"skills.made".to_owned()));
     }
 
-    /// 18 Nov: `system.info` says how many bytes of words `skills.make`
-    /// takes, 2,000, only while `can` names it; so the app holds a lamp
-    /// that says nothing, an older one, to its old 480.
+    /// 18 Nov: `system.info` says how many characters (and bytes) of words
+    /// `skills.make` takes, the lamp's one safety bound (#8630), only while
+    /// `can` names it; so the app holds a lamp that says nothing, an older
+    /// one, to its old 480.
     #[test]
     fn system_info_says_the_words_bound_only_while_make_skill_is_named() {
         let bound = |lamp: &mut Fake| {
@@ -2489,7 +2595,9 @@ pub mod tests {
             "not ready: not named, not said"
         );
         lamp.make_skill_ready = true;
-        assert_eq!(bound(&mut lamp), (Some(json!(2_000)), Some(json!(8_000))));
+        // #8630: the one large safety bound both paths hold, which the app
+        // follows in place of a cap of its own.
+        assert_eq!(bound(&mut lamp), (Some(json!(7_500)), Some(json!(30_000))));
         assert_eq!(crate::make_skill::MOST_WORDS_FIELD, "make_skill_most_bytes");
         assert_eq!(crate::make_skill::MOST_CHARS_FIELD, "make_skill_most_chars");
     }
@@ -2819,6 +2927,7 @@ pub mod tests {
             "volume.set",
             "mic.get",
             "lamp.health",
+            "environment.status",
             "led.resting.get",
             "led.resting.set",
             "led.resting.preview",

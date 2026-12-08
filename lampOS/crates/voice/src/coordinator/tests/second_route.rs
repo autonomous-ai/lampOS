@@ -130,6 +130,10 @@ struct Script {
     /// The second route tells one voice make under way as its first line
     /// starts (`MakesUnderWay`, #7418), and never that it ended.
     second_makes: bool,
+    /// The capture stalls for half a second once this is so: no frame for
+    /// 500 ms, a gap that cuts what is in hand (#784, #7418), then frames
+    /// again on the grid, the stalled ones never read.
+    capture_stall: Option<When>,
     /// `second_looks`' look is the route's own `take_a_look`, no skill's
     /// search.
     own_look: bool,
@@ -306,6 +310,7 @@ impl Script {
             second_says: None,
             second_looks: false,
             second_makes: false,
+            capture_stall: None,
             own_look: false,
             look_answers: &[],
             note_answer: LookAnswer::Other,
@@ -500,9 +505,11 @@ fn request_of(input: &ProviderInput) -> u64 {
         | ProviderInput::StopWords { request, .. }
         | ProviderInput::CountOnly { request, .. }
         | ProviderInput::StepCall { request, .. }
+        | ProviderInput::SetupInput { request, .. }
         | ProviderInput::Onboarding { request, .. }
         | ProviderInput::TurnOpened { request, .. }
         | ProviderInput::WalkUnderWay { request, .. }
+        | ProviderInput::LongMakeHeard { request, .. }
         | ProviderInput::WokenByName { request, .. }
         | ProviderInput::Written { request, .. }
         | ProviderInput::Reminder { request, .. } => *request,
@@ -591,6 +598,8 @@ struct Peers {
     murmur_at: Option<u64>,
     /// The capture frame the push began at (`Script::push`).
     pushed_at: Option<u64>,
+    /// Capture sends nothing until then (`Script::capture_stall`).
+    capture_stalled_until: Option<Instant>,
     /// Last body/hand publication on this run's scenario clock.
     last_hand_publish_us: Option<u64>,
     /// A look's answer held for `Script::answer_after_push`: its peer and
@@ -709,6 +718,19 @@ impl Peers {
             if due {
                 self.script.murmur = None;
                 self.murmur_at = Some(self.frames);
+            }
+        }
+        if let Some(when) = self.script.capture_stall {
+            let due = match when {
+                When::Settled(count) => self.settled >= count,
+                When::Ended(count) => self.ended.len() >= count,
+                When::Accepted(count) => self.accepted >= count,
+                When::LookTurns(count) => self.look_turns >= count,
+            };
+            if due {
+                self.script.capture_stall = None;
+                self.capture_stalled_until =
+                    Some(crate::scenario_clock::instant() + Duration::from_millis(500));
             }
         }
         if let Some(when) = self.script.push {
@@ -940,6 +962,14 @@ impl Peers {
     }
 
     fn tick_capture(&mut self, index: usize) {
+        // Stalled: nothing is read, and the frames due meanwhile never are.
+        if let Some(until) = self.capture_stalled_until {
+            if crate::scenario_clock::instant() < until {
+                return;
+            }
+            self.capture_stalled_until = None;
+            self.next_capture = until;
+        }
         while crate::scenario_clock::instant() >= self.next_capture {
             self.frames += 1;
             let frame = self.frames;
@@ -1923,6 +1953,7 @@ fn run(script: Script) -> Run {
         notes_refused: 0,
         murmur_at: None,
         pushed_at: None,
+        capture_stalled_until: None,
         last_hand_publish_us: None,
         held_answer: None,
         hand,
@@ -4056,6 +4087,33 @@ fn a_hand_stop_ends_a_makes_thinking_with_no_turn() {
     assert_eq!(ended[0]["why"], "stopped");
 }
 
+/// #7418, Twelve's P3 1 on #8432, through the loop: a capture gap while a
+/// make is thought on with no turn is the stall itself (`MakeHeld::cut`
+/// with a gap alone), so the thinking goes on through it, to the run's
+/// mute, which ends the conversation. Were a gap a stop (`cut(false)`), the
+/// gap would end the thinking, `make_held_ended` `"stopped"`.
+#[test]
+fn a_capture_gap_keeps_a_makes_thinking_with_no_turn() {
+    let _one = super::pilot_faults::one_session();
+    let run = run(Script {
+        only: true,
+        second: false,
+        second_makes: true,
+        capture_stall: Some(When::Settled(1)),
+        turn_taking: TurnTaking::VadOnly,
+        mute_at_frame: Some(800),
+        ..Script::question(Live::Answer(12))
+    });
+    run.assert_clean();
+    assert_eq!(run.events("makes_under_way").len(), 1, "{}", run.summary());
+    assert_eq!(run.events("capture_gap").len(), 1, "{}", run.summary());
+    assert!(
+        run.events("make_held_ended").is_empty(),
+        "{}",
+        run.summary()
+    );
+}
+
 /// (m) #960, lamp-4ace 09:03-09:06: on the second route in a busy room the
 /// lamp is never between turns. Gemini's link is Ready again while the
 /// second route still answers, and someone speaks over it: that new turn
@@ -4800,11 +4858,169 @@ fn news_told_once_more_waits_for_no_conversation_even_at_pause() {
     for news in run.events("task_news") {
         assert_eq!(news["retold"], true, "{}", run.summary());
         assert!(
-            news["since_turn_ms"].as_u64().unwrap() >= crate::task_news::QUIET_US / 1_000,
+            news["since_turn_ms"].as_u64().unwrap() >= crate::task_news::TALK_OVER_US / 1_000,
             "{}",
             run.summary()
         );
     }
+}
+
+/// A still-working beat (`LAMP_PROGRESS_NEWS=still`) never talks over
+/// anyone: it waits for 15 s with nothing said by or to the lamp even with
+/// `LAMP_TASK_NEWS_AT_PAUSE=on`, as on product lamps. The same progress
+/// that is not a beat is told at the first pause after the answer, as
+/// before.
+#[test]
+fn a_still_working_beat_waits_for_no_conversation_even_at_pause() {
+    let _one = super::pilot_faults::one_session();
+    let told = |beat: Option<u32>| {
+        let (news, _heard) = crate::task_news::TaskNews::waiting_for_test_heard(
+            crate::task_news::News {
+                key: "s1:2:progress-1-1-b0".into(),
+                note: "(Nobody has spoken. Say only these words, once: \"Still on it.\")".into(),
+                until: None,
+                progress: Some(crate::task_news::ProgressOf {
+                    store: "s1".into(),
+                    task: 2,
+                    change: 1,
+                    run: 1,
+                    beat,
+                }),
+                finished: None,
+                also: Vec::new(),
+                short: None,
+            },
+            Duration::from_secs(1),
+        );
+        let news = news.status_for_test(lamp_msgs::TaskStatus {
+            store_id: "s1".into(),
+            run: 1,
+            unread: vec![],
+            settled: Vec::new(),
+            tasks: vec![lamp_msgs::TaskProgress {
+                task: 2,
+                engine: "openclaw".into(),
+                state: lamp_msgs::AgentState::Working,
+                working_s: Some(30),
+                last_active_unix_ms: None,
+                read_unix_ms: 0,
+                changes: 1,
+                changed: false,
+                new_share: 0.0,
+                signs: Vec::new(),
+                signs_seen: Vec::new(),
+            }],
+        });
+        TEST_TASK_NEWS.with(|given| *given.borrow_mut() = Some(news));
+        TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(true));
+        // A face there: a beat waits for someone there (#8783).
+        TEST_FACE_THERE.with(|there| there.set(true));
+        let run = run(Script {
+            second: false,
+            only: true,
+            written: Written::Said(12),
+            mute_at_frame: Some(2_500),
+            limit: Duration::from_secs(40),
+            ..Script::question(Live::Answer(12))
+        });
+        TEST_FACE_THERE.with(|there| there.set(false));
+        TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(false));
+        TEST_TASK_NEWS.with(|given| given.borrow_mut().take());
+        run
+    };
+    let run = told(None);
+    run.assert_clean();
+    let news = run.events("task_news");
+    assert_eq!(news.len(), 1, "{}", run.summary());
+    assert!(
+        news[0]["since_turn_ms"].as_u64().unwrap() < crate::task_news::QUIET_US / 1_000,
+        "{}",
+        run.summary()
+    );
+    let run = told(Some(0));
+    run.assert_clean();
+    let news = run.events("task_news");
+    assert_eq!(news.len(), 1, "the beat is told: {}", run.summary());
+    for news in news {
+        assert!(
+            news["since_turn_ms"].as_u64().unwrap() >= crate::task_news::TALK_OVER_US / 1_000,
+            "{}",
+            run.summary()
+        );
+    }
+}
+
+/// lamp-ee17 (28 Nov): with no face in view, a still-working beat after
+/// the room's talk is told once the talk is over
+/// (`task_news::TALK_OVER_US`, 10 s), while the speakers still count as
+/// there (15 s, `task_news::HEARD_WITHIN_US`); waiting the full 15 s quiet
+/// it never was. Held once nobody is there:
+/// `task_news::tests::a_beat_after_talk_meets_the_speakers_there_or_is_held`.
+#[test]
+fn a_still_working_beat_after_talk_is_told_while_the_speakers_count_as_there() {
+    let _one = super::pilot_faults::one_session();
+    let told = || {
+        let (news, _heard) = crate::task_news::TaskNews::waiting_for_test_heard(
+            crate::task_news::News {
+                key: "s1:2:progress-1-1-b0".into(),
+                note: "(Nobody has spoken. Say only these words, once: \"Still on it.\")".into(),
+                until: None,
+                progress: Some(crate::task_news::ProgressOf {
+                    store: "s1".into(),
+                    task: 2,
+                    change: 1,
+                    run: 1,
+                    beat: Some(0),
+                }),
+                finished: None,
+                also: Vec::new(),
+                short: None,
+            },
+            Duration::from_secs(1),
+        );
+        let news = news.status_for_test(lamp_msgs::TaskStatus {
+            store_id: "s1".into(),
+            run: 1,
+            unread: vec![],
+            settled: Vec::new(),
+            tasks: vec![lamp_msgs::TaskProgress {
+                task: 2,
+                engine: "openclaw".into(),
+                state: lamp_msgs::AgentState::Working,
+                working_s: Some(30),
+                last_active_unix_ms: None,
+                read_unix_ms: 0,
+                changes: 1,
+                changed: false,
+                new_share: 0.0,
+                signs: Vec::new(),
+                signs_seen: Vec::new(),
+            }],
+        });
+        TEST_TASK_NEWS.with(|given| *given.borrow_mut() = Some(news));
+        TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(true));
+        let run = run(Script {
+            second: false,
+            only: true,
+            written: Written::Said(12),
+            mute_at_frame: Some(2_500),
+            limit: Duration::from_secs(40),
+            ..Script::question(Live::Answer(12))
+        });
+        TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(false));
+        TEST_TASK_NEWS.with(|given| given.borrow_mut().take());
+        run
+    };
+    let run = told();
+    run.assert_clean();
+    let news = run.events("task_news");
+    assert_eq!(news.len(), 1, "the beat is told: {}", run.summary());
+    let at = news[0]["since_turn_ms"].as_u64().unwrap();
+    assert!(
+        (crate::task_news::TALK_OVER_US / 1_000..crate::task_news::QUIET_US / 1_000).contains(&at),
+        "{at} ms: {}",
+        run.summary()
+    );
 }
 
 /// The reviewer-lead's P2 on #2642: with `LAMP_TASK_NEWS_AT_PAUSE=on`, as

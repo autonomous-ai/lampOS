@@ -141,6 +141,7 @@ const PARTS: &[&str] = &[
     "lamp-apps-start",
     "lamp-body",
     "lamp-body-port",
+    "lamp-bridge",
     "lamp-cloud",
     "lamp-control",
     "lamp-controls",
@@ -674,6 +675,8 @@ const VOICE_STATES: [&str; 4] = ["resting", "listening", "thinking", "speaking"]
 /// name in their own code. Any other topic is counted as `other`, so a topic
 /// name never carries anything else into `left-out.json`.
 const BUS_TOPICS: &[&str] = &[
+    "actions/coverage",
+    "actions/done",
     "addon/ask",
     "addon/decision",
     "addon/proposal",
@@ -682,6 +685,7 @@ const BUS_TOPICS: &[&str] = &[
     "apps/called",
     "apps/context",
     "apps/help",
+    "apps/installed",
     "apps/remember",
     "apps/remembered",
     "apps/said",
@@ -760,7 +764,9 @@ const BUS_TOPICS: &[&str] = &[
     "mood/state",
     "name/heard",
     "name/near",
+    "name/quiet",
     "name/rising",
+    "name/step",
     "output/caps",
     "policy/decisions",
     "account/state",
@@ -790,6 +796,7 @@ const BUS_TOPICS: &[&str] = &[
     "voice/activity",
     "voice/arrival",
     "voice/decision",
+    "voice/exchange",
     "voice/heard",
     "voice/line",
     "voice/link",
@@ -1469,6 +1476,12 @@ mod tests {
                 at(6),
             ),
             journal_line(
+                "lamp-bridge",
+                &format!("program said {}", SECRETS[0]),
+                wall(6),
+                at(6),
+            ),
+            journal_line(
                 "lamp-body",
                 &format!("step 1 gesture {}", SECRETS[4]),
                 wall(6),
@@ -1545,6 +1558,9 @@ mod tests {
             line("expression/rest_state", 3, json!({"skill": "excluded_rest_state_payload", "state": "resting"})),
             line("goals/set", 3, json!({"kind": "excluded_goal_set_payload"})),
             line("goals/state", 3, json!({"set_by": "excluded_goal_state_payload"})),
+            line("actions/done", 3, json!({"server": "say", "caller": "skill", "operation": "text", "outcome": "refused", "reason": "uncertain", "elapsed_us": 80, "request_id": 234, "private_extra": "excluded_action_receipt_payload"})),
+            line("actions/done", 4, json!({"record": "observation", "server": "actions", "v2": {"observation_seq": 481, "observed_us": 987654321, "origin": "automatic", "effect_kind": "volume", "effect_result": "no_change", "volume_direction": "unchanged", "private_extra": "excluded_action_observation_payload"}})),
+            line("actions/coverage", 5, json!({"version": 2, "server": "actions", "producer_boot": "123456789abcdef0", "terminal_sequence": 481, "private_extra": "excluded_action_coverage_payload"})),
         ];
         let path = dir.join("bus.jsonl");
         fs::write(&path, lines.join("\n") + "\n").unwrap();
@@ -1644,6 +1660,7 @@ mod tests {
         assert_eq!(left["voice_lines_unreadable"], 1);
         assert_eq!(left["journal_lines_by_part"]["lamp-eyes"], 1);
         assert_eq!(left["journal_lines_by_part"]["lamp-skills"], 1);
+        assert_eq!(left["journal_lines_by_part"]["lamp-bridge"], 1);
         // Another program's tag is never a key: its line is `other`.
         assert_eq!(left["journal_lines_by_part"]["other"], 1);
         assert!(left["journal_lines_by_part"].get(SECRETS[1]).is_none());
@@ -2021,7 +2038,7 @@ mod tests {
     }
 
     #[test]
-    fn routine_output_cap_and_goal_bus_payloads_are_omitted_and_counted_by_topic() {
+    fn routine_output_cap_goal_and_receipt_payloads_are_omitted_and_counted_by_topic() {
         let dir = temp("routine-topics");
         let (sessions, journal) = fixture(&dir.0);
         let mut given = options(&dir.0, sessions, Some(journal));
@@ -2031,14 +2048,21 @@ mod tests {
         let left: Value =
             serde_json::from_str(&fs::read_to_string(out.join("left-out.json")).unwrap()).unwrap();
         let text = all_output(&out);
-        for (topic, payload) in [
-            ("output/caps", "excluded_output_cap_payload"),
-            ("expression/rest_request", "excluded_rest_request_payload"),
-            ("expression/rest_state", "excluded_rest_state_payload"),
-            ("goals/set", "excluded_goal_set_payload"),
-            ("goals/state", "excluded_goal_state_payload"),
+        for (topic, payload, count) in [
+            ("output/caps", "excluded_output_cap_payload", 1),
+            (
+                "expression/rest_request",
+                "excluded_rest_request_payload",
+                1,
+            ),
+            ("expression/rest_state", "excluded_rest_state_payload", 1),
+            ("goals/set", "excluded_goal_set_payload", 1),
+            ("goals/state", "excluded_goal_state_payload", 1),
+            ("actions/done", "excluded_action_receipt_payload", 2),
+            ("actions/done", "excluded_action_observation_payload", 2),
+            ("actions/coverage", "excluded_action_coverage_payload", 1),
         ] {
-            assert_eq!(left["bus_messages_by_topic"][topic], 1, "{left}");
+            assert_eq!(left["bus_messages_by_topic"][topic], count, "{left}");
             assert!(left["bus_fields_by_topic"].get(topic).is_none());
             assert!(!text.contains(payload), "{topic} payload leaked: {text}");
         }
@@ -2056,6 +2080,8 @@ mod tests {
                 "expression/rest_state",
                 "goals/set",
                 "goals/state",
+                "actions/done",
+                "actions/coverage",
             ] {
                 assert!(!kept.contains(topic), "{topic} exported in {name}");
             }

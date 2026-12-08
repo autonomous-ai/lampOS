@@ -6,8 +6,8 @@ name: lampOS clippy
 # the builders' gate (lampOS/docs/joining.md) for every crate at once. On 19
 # and 20 Oct two breaks passed unseen: a dead copy on lamp-voice (#2008), and
 # #1944's break of lamp-voice's tests on #1712, which ARM64 caught only on the
-# next pull request, because a pull request's ARM64 run builds and tests only
-# the crates it changes and their users (lampos-arm64.yml).
+# next pull request. ARM64 now builds the whole workspace and selects affected
+# crates, reverse users and mandatory readers for tests (lampos-arm64.yml).
 #
 # A workflow of its own: ci.yml skips every lampOS change, and a step in the
 # ARM64 run would add to that run's time. Linux, so the cfg(target_os = "linux")
@@ -25,7 +25,7 @@ name: lampOS clippy
 on:
   push:
     branches: ['lamp-voice']
-    paths: ['lampOS/**', '.github/workflows/lampos-clippy.yml', '.github/scripts/lampos-source-times.py', '.github/tools/lampos-promote/**']
+    paths: ['lampOS/**', '.github/workflows/lampos-clippy.yml', '.github/scripts/lampos-pr-crates.py', '.github/scripts/lampos-pr-crates-test.py', '.github/scripts/lampos-source-times.py', '.github/tools/lampos-promote/**']
   pull_request:
     branches: ['lamp-voice', 'first/voice-cascade-gemini']
     paths:
@@ -50,6 +50,8 @@ on:
       # otherwise starts ARM64 and no clippy, and the train bot waits for one
       # (trains 350 and 351, #4296, 29 Oct).
       - '.github/workflows/lampos-arm64.yml'
+      - '.github/scripts/lampos-pr-crates.py'
+      - '.github/scripts/lampos-pr-crates-test.py'
       - '.github/scripts/lampos-source-times.py'
       - '.github/tools/lampos-promote/**'
   workflow_dispatch:

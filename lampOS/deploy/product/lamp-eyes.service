@@ -51,6 +51,10 @@ Environment=LAMP_EYES_SPEAKING_STEADY=on
 # LAMP_EYES_PITCH_GAZE (head pitch from YuNet's marks, and gaze) is off until measured on the body with real people,
 # 95% or more (the product owner, 26 Nov 2026: gaze is not used, and no sensor holds a line until then). Its row in
 # docs/switches.md.
+# LAMP_EYES_NPU (#8964): YuNet, the face mesh and the face print on the NPU, asked of lamp-npu's
+# /run/lampos-npu/faces.sock, the CPU's for any look, face or check the NPU fails; off. Turned on, it is the same line
+# here and in lamp-npu.service, `Environment=LAMP_EYES_NPU=on,mesh` (or `shadow,mesh`; `,print` or `,print=shadow`
+# adds the print), which fetches the models from the Store. Its why and rules are its row in docs/switches.md.
 # The one known held through a missed check for 4 s (#4493, both arms passed on lamp-52e6, 30 Oct): without it
 # each miss removed the known file with their face still in view, the voice went cold and named nobody, and
 # their line went to the room (#5522: lamp-29e7, 122 cold lines in 1.5 days).

@@ -885,6 +885,10 @@ impl AgentSession for Session {
         self.shared.lock().runs.running()
     }
 
+    fn known(&self, task_id: &str) -> Option<RunId> {
+        self.shared.lock().runs.known(task_id)
+    }
+
     fn abort(&mut self, run: &RunId) -> Result<(), Error> {
         let deadline = self.call_deadline();
         let key = {

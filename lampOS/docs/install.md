@@ -77,6 +77,7 @@ differs. Folders are what the unit makes or names.
 
 | Part | Binary | User | Folders it keeps | Settings it reads | Sockets and files it makes |
 |---|---|---|---|---|---|
+| bridge | `lamp-bridge` (port 8765, existing developer setting only) | lampos | `/var/lib/lampos-bridge` (0700) | validated Connect SDK setting | bus and local service sockets |
 | voice | `lamp-voice serve` | root | `/var/lib/lampOS/voice/` (sessions, first output, reminder delivery); `/run/lampos-voice/` (0700, kept across restarts) | `/etc/lampOS/voice/provider.json` and the credential it names; the character file | the thread `/run/lampos-voice/thread.json` |
 | body | `lamp-body` | orangepi, `dialout` | `/run/lampos-body/` (0755); the servo lock folder | none: its poses are options | `mood.sock`, `gaze.sock` |
 | eyes | `lamp-eyes` | orangepi, `video` | `/var/lib/lampos-eyes/` (0700, `people.json`); `/run/lampos-eyes/` (0755); the camera lock folder | two models, `/opt/lampOS/eyes/*.onnx`, outside the build's folder | `permit.sock`, `who.sock`, `present`, `known`, `sight.jpg` |
@@ -233,7 +234,7 @@ owner: "everything is a skill"). Install puts every product skill in
 and every core skill is a product skill (the owner: core skills are always
 installed, installable ones as apps; `tests/install.rs` holds the two
 equal, Laugh glance parked out of both): thirty-one folders are installed,
-twenty-six enabled (Bedtime and Morning since #5753; Comfort break is off by its own file, the four of `PRODUCT_SKILLS_OFF` by install), one of them hidden unless `LAMP_UNPLUG=on`, which the product sets (#5747). Welcome back, Reminders, Task news, Onboarding, Stretch
+twenty-seven enabled (Bedtime and Morning since #5753, Dusty air since #9608; Comfort break is off by its own file, the five of `PRODUCT_SKILLS_OFF` by install), one of them hidden unless `LAMP_UNPLUG=on`, which the product sets (#5747). Welcome back, Reminders, Task news, Onboarding, Stretch
 break, Stuffy air, Dance and Not feeling well keep their enabled defaults.
 Night sleep (#940) is on: when the lamp sleeps at night, moved out of
 Expression ([alive.md](alive.md#night-sleep-is-a-skill)), with Expression's
@@ -261,13 +262,14 @@ Light show (#1679), a show of slow-changing colours a person asks for,
 comes with the product since #5745, its `light_show` reached through
 `use_skill`. Light scenes and Point the light (#1679) come with the
 product since #5744, asked for by a person only and reached through
-`use_skill` too. Four core skills waiting for their lamp checks are
-installed disabled (`install::PRODUCT_SKILLS_OFF`, each with why): Light out
-when you leave (#1677, [presence.md](presence.md), which must never take the
-light of someone reading face down),
-Smoky air and Dusty air
-(#1684), until they are measured for false alarms on real traces, and
-Feelings (#3691), which needs Mood on (`LAMP_MOOD=on`, trial-only). Install
+`use_skill` too. Five core skills are installed disabled
+(`install::PRODUCT_SKILLS_OFF`, each with why): Light out when you leave
+(#1677, [presence.md](presence.md), which must never take the light of
+someone reading face down), Smoky air (#1684), until it is measured for
+false alarms on real traces, Feelings (#3691), which needs Mood on
+(`LAMP_MOOD=on`, trial-only), and Room temperature and Room humidity
+(#9608), since the air sensor sits in the lamp's warm base and reads its
+heat ([air.md](air.md)). Dusty air is on since #9608, with V1's numbers. Install
 and a round's bundle write `enabled = false` (`install::OFF_LINE`) above
 each one's own `skill.toml`, so the folder in `lampOS/skills/`, and a lamp
 run from it, keeps its own default and its cases; each adds no trigger and
@@ -1133,11 +1135,22 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    - **Anything else, no file, or one that cannot be read.** The lamp's
      fallback stays the image's, `name_servers="1.1.1.1 8.8.8.8"`
      (`scripts/imager/build-orangepi-v2.sh`, which names no Chinese server;
-     a test holds it so), and timesyncd's own. Nothing is written or run,
-     except on a lamp no longer placed in China: the `CN` line goes back to
+     a test holds it so), and timesyncd's own. Nothing more is written or run
+     for the region (the options below apply to every lamp), except on a
+     lamp no longer placed in China: the `CN` line goes back to
      the image's and the drop-in is removed, each followed by its refresh.
      A lamp outside China never sends a lookup its router misses, or a time
      query, to Alibaba or Tencent (the Reviewer-lead's privacy HOLD on #6386).
+   - **Every lamp, in any region.** `/etc/resolvconf.conf` also keeps
+     `resolv_conf_options="timeout:1 attempts:2 rotate"` (`RESOLV_OPTIONS`,
+     in place of any other `resolv_conf_options` line, else last), then
+     `resolvconf -u`. With it, glibc waits 1 s on a name server, not its own
+     5 s, and each lookup starts at the next server. So a dead first server,
+     as a home router may hand out, costs a lookup about a second, not the
+     voice's whole 5 s first round. It names no server. On lamp-7271, 3 Dec,
+     a dead DHCP server made 29 of 44 lines go unanswered, and none did with
+     these options. A new image writes the line too
+     (`scripts/imager/build-orangepi-v2.sh`).
 
    A file already so is left and nothing run; a failed `resolvconf -u` or
    `try-restart` is said (the next lease lists the servers); a write that
@@ -2408,7 +2421,11 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      never runs on a marked tree:** its unit has
      `ConditionPathExists=!/var/lib/lampos-hermes/.lampos-carrying`, so any
      start (at boot, by the keeper, by hand) is skipped, not failed, while
-     the mark is there; a start on the stripped tree would write a fresh
+     the mark is there; lamp-update journals such a start of its own as
+     "lamp-hermes-gateway.service start skipped: ...", and "... started:
+     Hermes is the lamp's agent" only once systemd says the gateway is
+     `active` or `activating` (else "... start asked: ...", #9170); a start
+     on the stripped tree would write a fresh
      `state.db` that the take-back then keeps over the user's (it puts back
      only names the folder lacks, so a name the cut never reached stays
      the user's own). A round writes the unit anew when its text differs,
@@ -2424,10 +2441,15 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      cut-off carry had moved put back in /var/lib/lampos-hermes before the
      gateway's start"; the ask holds the keeper's next look while it runs,
      and the look after starts the gateway. A recovery that fails leaves
-     the mark and the gateway stopped, and is asked again at every look
-     (`KEEP_EVERY`, 10 s), journaled "Hermes's gateway stays stopped: ..."
-     once per distinct error (the last kept in the records folder's
-     `hermes-recover-error`); the next install try takes it back too. So
+     the mark and the gateway stopped, and is asked again after a wait
+     that backs off (#9170): 10 s after the first ask, doubled at each ask
+     to 5 min at most (asks at 0, 10, 30, 70, 150 and 310 s, then every
+     5 min: 16 in the first hour, not one per 10 s look), kept in the
+     records folder's `hermes-recover-wait` and started again from 10 s
+     once a look finds the mark gone. It is journaled "Hermes's gateway
+     stays stopped: ..." once per distinct error (the last kept in the
+     records folder's `hermes-recover-error`); the next install try takes
+     it back too. So
      after a cut-off carry the gateway is down for the one-shot's
      recovery and the keeper's next look (10 s at most) plus its own
      start, never until someone logs in. Then two
@@ -2575,7 +2597,17 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      `installer`, `version`, `config`, `entry`, `not_started`,
      `privacy_lost` and `interrupted` (stopped by the watch above); `version`
      and `commit` with `installed`. Switch off, `serve` removes the record
-     and the ask at its start; the entry points go as above.
+     and the ask at its start; the entry points go as above. Hermes's
+     command there (`/var/lib/lampos-hermes/.local/bin/hermes`, at any
+     commit, though not this build's) never changes the record: an older
+     build's stays `absent`, and the app is told `installed`, its gateway
+     started or not (#9210, Fifth's HOLD on #9578). A Harness wait after
+     an `installing` writes `failed` with `interrupted`, and one after a
+     `failed` keeps it, never `absent`; over `failed` the app is told
+     `installed` only with its gateway unit active as well, so the tap is
+     taken after an install left part way (`engines::runs`, docs/cloud.md,
+     "The lamp's agents"; Seventh's HOLD on #9578). The install still
+     brings it to this build, as a round goes by what is there.
    - **Tried again** by the first reached round 24 h after a failure
      (`RETRY_AFTER`), or after `installing` for over 70 min; `serve`,
      `not_started`, `privacy_lost` and `interrupted` at the next round
@@ -2725,7 +2757,9 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      (`lamp_checked_replace::check_did_not_finish`) leaves `openclaw.json`
      byte for byte too, takes nothing out (wrapper, `openclaw-ns`,
      `skill-start` stay), puts the record back as it was before the
-     install (`absent` with none), and says "OpenClaw is not installed
+     install (`failed` with `interrupted` where that was `absent` or none,
+     so the command it may have placed is not told installed, #9210),
+     and says "OpenClaw is not installed
      now: ...openclaw.json: OpenClaw's config check did not finish (<why>):
      not checked now, kept as it was; the next round tries again"; the
      next round asks the install again. With no `openclaw-ns` there the
@@ -3227,7 +3261,18 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      one-shot a round asks when it is missing or different (#7868, above).
    - **Records:** `openclaw-install.json` (the record), `openclaw-ask.json`
      (the ask) and `openclaw.lock` (one install at a time), beside
-     Hermes's in lamp-update's records.
+     Hermes's in lamp-update's records. As Hermes's, OpenClaw's
+     command there (`/var/lib/lampos-openclaw/npm/node_modules/.bin/openclaw`,
+     at any version, though not this build's pins) never changes the
+     record: an older build's stays `absent` (#9210) and the app is told
+     `installed`, its gateway started or not; an install of this build
+     that stopped part way leaves `failed` (`interrupted`), told
+     `installed` only with `lamp-openclaw-gateway` active as well
+     (`engines::runs`).
+     Before, an older OpenClaw with its gateway running read "Not
+     installed" in the app (30 Nov); an `installed` record over a command
+     alone refused the app's tap after an install stopped part way
+     (Seventh's HOLD on #9578).
    - **Fleet check for #9007.** On a fleet update from 16605 to the fixed
      build, record the last successful gateway RPC before the switch and
      the first successful RPC afterwards, with the probe interval. The
@@ -3751,10 +3796,12 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
   pinned release archive with `tar`. Each is written under a temporary name
   and renamed into place only when it matches; the voice's two go beside
   its binary through `current/`, and a round carries them to the next
-  build. Every model, the name part's own `name.onnx` among them
-  (`1d238ca7…`, the model lamp-4ace and lamp-52e6 run), is in one release of
-  ours, `models-2026-10-16`, with each model's licence beside it (the first
-  builder on #811, 2026-10-16 13:58; the fifth made it). The same-voice
+  build. Every model is in one release of ours, `models-2026-10-16`, with
+  each model's licence beside it (the first builder on #811, 2026-10-16
+  13:58; the fifth made it), except the name part's own `name.onnx`: since
+  2 Dec 2026 it is heylamp-7 (`d09ea533…`, 124,135 bytes), from its own
+  release `models-2026-12-01` with its source and credit lines beside it
+  (#8907, #9226); the October one was `1d238ca7…`. The same-voice
   check's CAM++ (`3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx`,
   `357a834f…`, 29,596,978 bytes, Apache-2.0) is in `models-2026-11-04`
   with its licence beside it, placed beside the voice through `current/`;
@@ -4108,3 +4155,5 @@ Install includes `skills/prepare-unplug/{SKILL.md,skill.toml}`. It stays hidden
 and inactive unless `LAMP_UNPLUG=on` is set on Skills, Body, Expression and
 Voice after the lamp checks in [unplug.md](unplug.md). The product sets it in
 all four units since #5747 (lamp-52e6's row 1 on #1699, 20 Oct). This skill prepares the physical arm; it is not OS shutdown.
+
+The [developer kit product lifecycle](developer-kit-product.md) describes the shared developer setting, updater level 14 and failure recovery.

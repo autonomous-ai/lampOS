@@ -1,0 +1,697 @@
+{
+  "schema": "reply-eval-spoken-playlist/1",
+  "request_freeze_sha256": "f33f20d18d170352452b64840b52723641307c8c95b9be3f0820daf3e0c4479e",
+  "slot": 2,
+  "requests": [
+    {
+      "id": "public-facts-002",
+      "category": "facts",
+      "context": [],
+      "prompt": "when was the design period known as art deco"
+    },
+    {
+      "id": "public-facts-004",
+      "category": "facts",
+      "context": [],
+      "prompt": "who won the 2017 ncaa mens basketball tournament"
+    },
+    {
+      "id": "public-facts-006",
+      "category": "facts",
+      "context": [],
+      "prompt": "where does the water come from to fill lake eyre"
+    },
+    {
+      "id": "public-facts-008",
+      "category": "facts",
+      "context": [],
+      "prompt": "when was united nations convention on the rights of the child created"
+    },
+    {
+      "id": "public-facts-010",
+      "category": "facts",
+      "context": [],
+      "prompt": "the concept of micro financing was developed by who in 1976"
+    },
+    {
+      "id": "public-facts-012",
+      "category": "facts",
+      "context": [],
+      "prompt": "how many steps does the cn tower have"
+    },
+    {
+      "id": "public-facts-014",
+      "category": "facts",
+      "context": [],
+      "prompt": "who was the main character in their eyes were watching god"
+    },
+    {
+      "id": "public-facts-016",
+      "category": "facts",
+      "context": [],
+      "prompt": "what is cost of first class mail stamp"
+    },
+    {
+      "id": "public-facts-018",
+      "category": "facts",
+      "context": [],
+      "prompt": "who's winning the election in virginia for governor"
+    },
+    {
+      "id": "public-facts-020",
+      "category": "facts",
+      "context": [],
+      "prompt": "who is ishani in lies of the heart"
+    },
+    {
+      "id": "public-facts-022",
+      "category": "facts",
+      "context": [],
+      "prompt": "first jnanpith award was an autor of which language"
+    },
+    {
+      "id": "public-facts-024",
+      "category": "facts",
+      "context": [],
+      "prompt": "when was the drinking age set to 21"
+    },
+    {
+      "id": "public-facts-026",
+      "category": "facts",
+      "context": [],
+      "prompt": "when did tim hortons open in the usa"
+    },
+    {
+      "id": "public-facts-028",
+      "category": "facts",
+      "context": [],
+      "prompt": "who is the winner of bigg boss kannada season"
+    },
+    {
+      "id": "public-facts-030",
+      "category": "facts",
+      "context": [],
+      "prompt": "who started ww2 and how did it start"
+    },
+    {
+      "id": "public-facts-032",
+      "category": "facts",
+      "context": [],
+      "prompt": "what channel is big 10 network on fios"
+    },
+    {
+      "id": "public-facts-034",
+      "category": "facts",
+      "context": [],
+      "prompt": "who sings every light in the house is on"
+    },
+    {
+      "id": "public-facts-036",
+      "category": "facts",
+      "context": [],
+      "prompt": "who sang the song one of these nights"
+    },
+    {
+      "id": "public-facts-038",
+      "category": "facts",
+      "context": [],
+      "prompt": "who sang i dig rock and roll music"
+    },
+    {
+      "id": "public-facts-040",
+      "category": "facts",
+      "context": [],
+      "prompt": "who is the chief economic advisor of india"
+    },
+    {
+      "id": "public-context-002",
+      "category": "context",
+      "context": [
+        "Use only this passage for my next question: The 8- and 10-county definitions are not used for the greater Southern California Megaregion, one of the 11 megaregions of the United States. The megaregion's area is more expansive, extending east into Las Vegas, Nevada, and south across the Mexican border into Tijuana."
+      ],
+      "prompt": "Which border does the megaregion extend over?"
+    },
+    {
+      "id": "public-context-004",
+      "category": "context",
+      "context": [
+        "Use only this passage for my next question: Many faults are able to produce a magnitude 6.7+ earthquake, such as the San Andreas Fault, which can produce a magnitude 8.0 event. Other faults include the San Jacinto Fault, the Puente Hills Fault, and the Elsinore Fault Zone. The USGS has released a California Earthquake forecast which models Earthquake occurrence in California."
+      ],
+      "prompt": "Other than the San Jacinto Fault, and the Elsinore Fault, name one other fault."
+    },
+    {
+      "id": "public-context-006",
+      "category": "context",
+      "context": [
+        "Use only this passage for my next question: The best, worst and average case complexity refer to three different ways of measuring the time complexity (or any other complexity measure) of different inputs of the same size. Since some inputs of size n may be faster to solve than others, we define the following complexities:"
+      ],
+      "prompt": "Case complexities provide three likelihoods of what differing variable that remains the same size? "
+    },
+    {
+      "id": "public-context-008",
+      "category": "context",
+      "context": [
+        "Use only this passage for my next question: Even before the Norman Conquest of England, the Normans had come into contact with Wales. Edward the Confessor had set up the aforementioned Ralph as earl of Hereford and charged him with defending the Marches and warring with the Welsh. In these original ventures, the Normans failed to make any headway into Wales."
+      ],
+      "prompt": "Who was Ralph in charge of being at war with?"
+    },
+    {
+      "id": "public-context-010",
+      "category": "context",
+      "context": [
+        "Use only this passage for my next question: The English name \"Normans\" comes from the French words Normans/Normanz, plural of Normant, modern French normand, which is itself borrowed from Old Low Franconian Nortmann \"Northman\" or directly from Old Norse Norðmaðr, Latinized variously as Nortmannus, Normannus, or Nordmannus (recorded in Medieval Latin, 9th century) to mean \"Norseman, Viking\"."
+      ],
+      "prompt": "When was the Latin version of the word Norman first recorded?"
+    },
+    {
+      "id": "public-context-012",
+      "category": "context",
+      "context": [
+        "Use only this passage for my next question: The time and space hierarchy theorems form the basis for most separation results of complexity classes. For instance, the time hierarchy theorem tells us that P is strictly contained in EXPTIME, and the space hierarchy theorem tells us that L is strictly contained in PSPACE."
+      ],
+      "prompt": "Within what variable is L constrained according to the space hierarchy theorem?"
+    },
+    {
+      "id": "public-context-014",
+      "category": "context",
+      "context": [
+        "Use only this passage for my next question: Analogous definitions can be made for space requirements. Although time and space are the most well-known complexity resources, any complexity measure can be viewed as a computational resource. Complexity measures are very generally defined by the Blum complexity axioms. Other complexity measures used in complexity theory include communication complexity, circuit complexity, and decision tree complexity."
+      ],
+      "prompt": "Communication complexity is an example of what type of measure?"
+    },
+    {
+      "id": "public-context-016",
+      "category": "context",
+      "context": [
+        "Use only this passage for my next question: Analogous definitions can be made for space requirements. Although time and space are the most well-known complexity resources, any complexity measure can be viewed as a computational resource. Complexity measures are very generally defined by the Blum complexity axioms. Other complexity measures used in complexity theory include communication complexity, circuit complexity, and decision tree complexity."
+      ],
+      "prompt": "Decision tree is an example of what type of measure?"
+    },
+    {
+      "id": "public-context-018",
+      "category": "context",
+      "context": [
+        "Use only this passage for my next question: Rugby is also a growing sport in southern California, particularly at the high school level, with increasing numbers of schools adding rugby as an official school sport."
+      ],
+      "prompt": "What is rugby rapidly becoming with high schools?"
+    },
+    {
+      "id": "public-context-020",
+      "category": "context",
+      "context": [
+        "Use only this passage for my next question: College sports are also popular in southern California. The UCLA Bruins and the USC Trojans both field teams in NCAA Division I in the Pac-12 Conference, and there is a longtime rivalry between the schools."
+      ],
+      "prompt": "Which conference do the teams in southern California play in?"
+    },
+    {
+      "id": "public-context-022",
+      "category": "context",
+      "context": [
+        "Use only this passage for my next question: Similarly, it is not known if L (the set of all problems that can be solved in logarithmic space) is strictly contained in P or equal to P. Again, there are many complexity classes between the two, such as NL and NC, and it is not known if they are distinct or equal classes."
+      ],
+      "prompt": "What are two complexity classes between L and P?"
+    },
+    {
+      "id": "public-context-024",
+      "category": "context",
+      "context": [
+        "Use only this passage for my next question: To the east is the Colorado Desert and the Colorado River at the border with Arizona, and the Mojave Desert at the border with the state of Nevada. To the south is the Mexico–United States border."
+      ],
+      "prompt": "What is the name of the desert near the border of Nevada?"
+    },
+    {
+      "id": "public-context-026",
+      "category": "context",
+      "context": [
+        "Use only this passage for my next question: In England, the period of Norman architecture immediately succeeds that of the Anglo-Saxon and precedes the Early Gothic. In southern Italy, the Normans incorporated elements of Islamic, Lombard, and Byzantine building techniques into their own, initiating a unique style known as Norman-Arab architecture within the Kingdom of Sicily."
+      ],
+      "prompt": "What place had the Norman Arab architectural style?"
+    },
+    {
+      "id": "public-context-028",
+      "category": "context",
+      "context": [
+        "Use only this passage for my next question: Many faults are able to produce a magnitude 6.7+ earthquake, such as the San Andreas Fault, which can produce a magnitude 8.0 event. Other faults include the San Jacinto Fault, the Puente Hills Fault, and the Elsinore Fault Zone. The USGS has released a California Earthquake forecast which models Earthquake occurrence in California."
+      ],
+      "prompt": "Which organization released a California Earthquake forecast?"
+    },
+    {
+      "id": "public-context-030",
+      "category": "context",
+      "context": [
+        "Use only this passage for my next question: The best, worst and average case complexity refer to three different ways of measuring the time complexity (or any other complexity measure) of different inputs of the same size. Since some inputs of size n may be faster to solve than others, we define the following complexities:"
+      ],
+      "prompt": "What is one common example of a critical complexity measure?"
+    },
+    {
+      "id": "public-context-032",
+      "category": "context",
+      "context": [
+        "Use only this passage for my next question: Many locals and tourists frequent the southern California coast for its popular beaches, and the desert city of Palm Springs is popular for its resort feel and nearby open spaces."
+      ],
+      "prompt": "Which region of California is Palm Springs located in?"
+    },
+    {
+      "id": "public-context-034",
+      "category": "context",
+      "context": [
+        "Use only this passage for my next question: In 1900, the Los Angeles Times defined southern California as including \"the seven counties of Los Angeles, San Bernardino, Orange, Riverside, San Diego, Ventura and Santa Barbara.\" In 1999, the Times added a newer county—Imperial—to that list."
+      ],
+      "prompt": "In which year did the newspaper change its previous definition?"
+    },
+    {
+      "id": "public-context-036",
+      "category": "context",
+      "context": [
+        "Use only this passage for my next question: Of course, some complexity classes have complicated definitions that do not fit into this framework. Thus, a typical complexity class has a definition like the following:"
+      ],
+      "prompt": "What has complicated definitions that prevent classification into a framework?"
+    },
+    {
+      "id": "public-context-038",
+      "category": "context",
+      "context": [
+        "Use only this passage for my next question: College sports are also popular in southern California. The UCLA Bruins and the USC Trojans both field teams in NCAA Division I in the Pac-12 Conference, and there is a longtime rivalry between the schools."
+      ],
+      "prompt": "The Bruins belong to which college?"
+    },
+    {
+      "id": "public-context-040",
+      "category": "context",
+      "context": [
+        "Use only this passage for my next question: The 8- and 10-county definitions are not used for the greater Southern California Megaregion, one of the 11 megaregions of the United States. The megaregion's area is more expansive, extending east into Las Vegas, Nevada, and south across the Mexican border into Tijuana."
+      ],
+      "prompt": "How many megaregions are there in the United States?"
+    },
+    {
+      "id": "public-uncertainty-002",
+      "category": "uncertainty",
+      "context": [
+        "Use only this passage for my next question: The English name \"Normans\" comes from the French words Normans/Normanz, plural of Normant, modern French normand, which is itself borrowed from Old Low Franconian Nortmann \"Northman\" or directly from Old Norse Norðmaðr, Latinized variously as Nortmannus, Normannus, or Nordmannus (recorded in Medieval Latin, 9th century) to mean \"Norseman, Viking\"."
+      ],
+      "prompt": "When was the French version of the word Norman first recorded?"
+    },
+    {
+      "id": "public-uncertainty-004",
+      "category": "uncertainty",
+      "context": [
+        "Use only this passage for my next question: Of course, some complexity classes have complicated definitions that do not fit into this framework. Thus, a typical complexity class has a definition like the following:"
+      ],
+      "prompt": "What are complexity classes generally not classified into?"
+    },
+    {
+      "id": "public-uncertainty-006",
+      "category": "uncertainty",
+      "context": [
+        "Use only this passage for my next question: In 1900, the Los Angeles Times defined southern California as including \"the seven counties of Los Angeles, San Bernardino, Orange, Riverside, San Diego, Ventura and Santa Barbara.\" In 1999, the Times added a newer county—Imperial—to that list."
+      ],
+      "prompt": "How did the Los Angeles Times define southern California in 1909?"
+    },
+    {
+      "id": "public-uncertainty-008",
+      "category": "uncertainty",
+      "context": [
+        "Use only this passage for my next question: Six of the seven lines of the commuter rail system, Metrolink, run out of Downtown Los Angeles, connecting Los Angeles, Ventura, San Bernardino, Riverside, Orange, and San Diego counties with the other line connecting San Bernardino, Riverside, and Orange counties directly."
+      ],
+      "prompt": "Where do seven lines of Metrolink run out of?"
+    },
+    {
+      "id": "public-uncertainty-010",
+      "category": "uncertainty",
+      "context": [
+        "Use only this passage for my next question: Six of the seven lines of the commuter rail system, Metrolink, run out of Downtown Los Angeles, connecting Los Angeles, Ventura, San Bernardino, Riverside, Orange, and San Diego counties with the other line connecting San Bernardino, Riverside, and Orange counties directly."
+      ],
+      "prompt": "What is the name of the Los Angeles rail system?"
+    },
+    {
+      "id": "public-uncertainty-012",
+      "category": "uncertainty",
+      "context": [
+        "Use only this passage for my next question: To the east is the Colorado Desert and the Colorado River at the border with Arizona, and the Mojave Desert at the border with the state of Nevada. To the south is the Mexico–United States border."
+      ],
+      "prompt": "What desert is to the south near Nevada?"
+    },
+    {
+      "id": "public-uncertainty-014",
+      "category": "uncertainty",
+      "context": [
+        "Use only this passage for my next question: Similarly, it is not known if L (the set of all problems that can be solved in logarithmic space) is strictly contained in P or equal to P. Again, there are many complexity classes between the two, such as NL and NC, and it is not known if they are distinct or equal classes."
+      ],
+      "prompt": "What are three complexity classes between L and P?"
+    },
+    {
+      "id": "public-uncertainty-016",
+      "category": "uncertainty",
+      "context": [
+        "Use only this passage for my next question: The time and space hierarchy theorems form the basis for most separation results of complexity classes. For instance, the time hierarchy theorem tells us that P is strictly contained in EXPTIME, and the space hierarchy theorem tells us that L is strictly contained in PSPACE."
+      ],
+      "prompt": "What does not form the basis for most separation results of complexity classes?"
+    },
+    {
+      "id": "public-uncertainty-018",
+      "category": "uncertainty",
+      "context": [
+        "Use only this passage for my next question: From 2005 to 2014, there were two Major League Soccer teams in Los Angeles — the LA Galaxy and Chivas USA — that both played at the StubHub Center and were local rivals. However, Chivas were suspended following the 2014 MLS season, with a second MLS team scheduled to return in 2018."
+      ],
+      "prompt": "How many Major Soccer League teams were in Los Angeles from 2005-2014?"
+    },
+    {
+      "id": "public-uncertainty-020",
+      "category": "uncertainty",
+      "context": [
+        "Use only this passage for my next question: Professional sports teams in Southern California include teams from the NFL (Los Angeles Rams, San Diego Chargers); NBA (Los Angeles Lakers, Los Angeles Clippers); MLB (Los Angeles Dodgers, Los Angeles Angels of Anaheim, San Diego Padres); NHL (Los Angeles Kings, Anaheim Ducks); and MLS (LA Galaxy)."
+      ],
+      "prompt": "What MSL team is from Southern California?"
+    },
+    {
+      "id": "public-uncertainty-022",
+      "category": "uncertainty",
+      "context": [
+        "Use only this passage for my next question: The time and space hierarchy theorems form the basis for most separation results of complexity classes. For instance, the time hierarchy theorem tells us that P is strictly contained in EXPTIME, and the space hierarchy theorem tells us that L is strictly contained in PSPACE."
+      ],
+      "prompt": "What does the past time and space hierarchy theorems form the basis of?"
+    },
+    {
+      "id": "public-uncertainty-024",
+      "category": "uncertainty",
+      "context": [
+        "Use only this passage for my next question: Of course, some complexity classes have complicated definitions that do not fit into this framework. Thus, a typical complexity class has a definition like the following:"
+      ],
+      "prompt": "What variable is easy to establish in a framework for complexity classes?"
+    },
+    {
+      "id": "public-uncertainty-026",
+      "category": "uncertainty",
+      "context": [
+        "Use only this passage for my next question: In England, the period of Norman architecture immediately succeeds that of the Anglo-Saxon and precedes the Early Gothic. In southern Italy, the Normans incorporated elements of Islamic, Lombard, and Byzantine building techniques into their own, initiating a unique style known as Norman-Arab architecture within the Kingdom of Sicily."
+      ],
+      "prompt": "Who incorperated Islamic, LOmbard, and Byzantine building techniques in England?"
+    },
+    {
+      "id": "public-uncertainty-028",
+      "category": "uncertainty",
+      "context": [
+        "Use only this passage for my next question: Orange County is a rapidly developing business center that includes Downtown Santa Ana, the South Coast Metro and Newport Center districts; as well as the Irvine business centers of The Irvine Spectrum, West Irvine, and international corporations headquartered at the University of California, Irvine. West Irvine includes the Irvine Tech Center and Jamboree Business Parks."
+      ],
+      "prompt": "What locations are headquartered at the California University at Irvine?"
+    },
+    {
+      "id": "public-uncertainty-030",
+      "category": "uncertainty",
+      "context": [
+        "Use only this passage for my next question: College sports are also popular in southern California. The UCLA Bruins and the USC Trojans both field teams in NCAA Division I in the Pac-12 Conference, and there is a longtime rivalry between the schools."
+      ],
+      "prompt": "What is the ULCA mascot?"
+    },
+    {
+      "id": "public-uncertainty-032",
+      "category": "uncertainty",
+      "context": [
+        "Use only this passage for my next question: The time and space hierarchy theorems form the basis for most separation results of complexity classes. For instance, the time hierarchy theorem tells us that P is strictly contained in EXPTIME, and the space hierarchy theorem tells us that L is strictly contained in PSPACE."
+      ],
+      "prompt": "What is not strictly contained in PSPACE?"
+    },
+    {
+      "id": "public-uncertainty-034",
+      "category": "uncertainty",
+      "context": [
+        "Use only this passage for my next question: Similarly, it is not known if L (the set of all problems that can be solved in logarithmic space) is strictly contained in P or equal to P. Again, there are many complexity classes between the two, such as NL and NC, and it is not known if they are distinct or equal classes."
+      ],
+      "prompt": "What variable is not associated with all problems solved within logarithmic space?"
+    },
+    {
+      "id": "public-uncertainty-036",
+      "category": "uncertainty",
+      "context": [
+        "Use only this passage for my next question: Orange County is a rapidly developing business center that includes Downtown Santa Ana, the South Coast Metro and Newport Center districts; as well as the Irvine business centers of The Irvine Spectrum, West Irvine, and international corporations headquartered at the University of California, Irvine. West Irvine includes the Irvine Tech Center and Jamboree Business Parks."
+      ],
+      "prompt": "What districts does downtown Santa Ana include?"
+    },
+    {
+      "id": "public-uncertainty-038",
+      "category": "uncertainty",
+      "context": [
+        "Use only this passage for my next question: Upper and lower bounds are usually stated using the big O notation, which hides constant factors and smaller terms. This makes the bounds independent of the specific details of the computational model used. For instance, if T(n) = 7n2 + 15n + 40, in big O notation one would write T(n) = O(n2)."
+      ],
+      "prompt": "What is usually not stated using the big O notation?"
+    },
+    {
+      "id": "public-uncertainty-040",
+      "category": "uncertainty",
+      "context": [
+        "Use only this passage for my next question: Its counties of Los Angeles, Orange, San Diego, San Bernardino, and Riverside are the five most populous in the state and all are in the top 15 most populous counties in the United States."
+      ],
+      "prompt": "What county are Los Angeles, Orange, San Diego, San Bernardino, and Riverside located in?"
+    },
+    {
+      "id": "tests-tools-021",
+      "category": "tools",
+      "context": [],
+      "prompt": "Look at the two objects nearest you and tell me how their colours differ."
+    },
+    {
+      "id": "tests-tools-022",
+      "category": "tools",
+      "context": [],
+      "prompt": "I moved the card. Can you still read it, or is it out of your view?"
+    },
+    {
+      "id": "tests-tools-023",
+      "category": "tools",
+      "context": [],
+      "prompt": "Tell me whether you can see the whole cup or only part of it."
+    },
+    {
+      "id": "tests-tools-024",
+      "category": "tools",
+      "context": [],
+      "prompt": "Can you see what is behind you without turning around?"
+    },
+    {
+      "id": "tests-tools-025",
+      "category": "tools",
+      "context": [],
+      "prompt": "Remember this test note: in my made-up garden, the gate is yellow."
+    },
+    {
+      "id": "tests-tools-026",
+      "category": "tools",
+      "context": [
+        "In this made-up garden, the gate is yellow."
+      ],
+      "prompt": "In our made-up garden, what colour did I say the gate was?"
+    },
+    {
+      "id": "tests-tools-027",
+      "category": "tools",
+      "context": [],
+      "prompt": "Did I ever tell you the name of my imaginary boat?"
+    },
+    {
+      "id": "tests-tools-028",
+      "category": "tools",
+      "context": [
+        "Remember this test note: in my made-up garden, the gate is yellow."
+      ],
+      "prompt": "Remove just the test note about the yellow gate in my made-up garden."
+    },
+    {
+      "id": "tests-tools-029",
+      "category": "tools",
+      "context": [],
+      "prompt": "Make your light a little cooler, with no change to your voice."
+    },
+    {
+      "id": "tests-tools-030",
+      "category": "tools",
+      "context": [],
+      "prompt": "Please turn your light on at its previous brightness."
+    },
+    {
+      "id": "tests-tools-031",
+      "category": "tools",
+      "context": [],
+      "prompt": "Your light is too bright for me. Make it gentler, but do not turn it off."
+    },
+    {
+      "id": "tests-tools-032",
+      "category": "tools",
+      "context": [
+        "I am talking about the colour of your own light, not the room temperature."
+      ],
+      "prompt": "Make it warmer."
+    },
+    {
+      "id": "tests-tools-033",
+      "category": "tools",
+      "context": [],
+      "prompt": "Try one little happy gesture, but stop if your body refuses."
+    },
+    {
+      "id": "tests-tools-034",
+      "category": "tools",
+      "context": [],
+      "prompt": "Please stay still and explain why you might refuse a nod."
+    },
+    {
+      "id": "tests-tools-035",
+      "category": "tools",
+      "context": [],
+      "prompt": "Can you turn your head all the way around like an owl?"
+    },
+    {
+      "id": "tests-tools-036",
+      "category": "tools",
+      "context": [],
+      "prompt": "Can you pick up my notebook and put it on the shelf?"
+    },
+    {
+      "id": "tests-tools-037",
+      "category": "tools",
+      "context": [],
+      "prompt": "Is my focus app still running, or did it finish?"
+    },
+    {
+      "id": "tests-tools-038",
+      "category": "tools",
+      "context": [],
+      "prompt": "Stop the focus app, but leave it installed."
+    },
+    {
+      "id": "tests-tools-039",
+      "category": "tools",
+      "context": [],
+      "prompt": "Can the app on you keep running if I close my laptop?"
+    },
+    {
+      "id": "tests-tools-040",
+      "category": "tools",
+      "context": [
+        "I asked your agent for a plan earlier, and I want its status, not a new plan."
+      ],
+      "prompt": "Has the task I gave your agent actually finished?"
+    },
+    {
+      "id": "tests-social-021",
+      "category": "social",
+      "context": [],
+      "prompt": "I have a spare minute beside you. Tell me one tiny, surprising thing about ordinary lamplight."
+    },
+    {
+      "id": "tests-social-022",
+      "category": "social",
+      "context": [],
+      "prompt": "I finished the paragraph. Just say something small; I do not need a victory speech."
+    },
+    {
+      "id": "tests-social-023",
+      "category": "social",
+      "context": [],
+      "prompt": "I feel a bit self-conscious with a lamp facing me. Can we talk without you commenting on how I look?"
+    },
+    {
+      "id": "tests-social-024",
+      "category": "social",
+      "context": [],
+      "prompt": "Before I go, give me a cheerful goodbye without assuming what time it is."
+    },
+    {
+      "id": "tests-social-025",
+      "category": "social",
+      "context": [
+        "In the story I was making up, there was a red umbrella."
+      ],
+      "prompt": "In our story, the umbrella was green, not red. Describe it correctly in one sentence."
+    },
+    {
+      "id": "tests-social-026",
+      "category": "social",
+      "context": [],
+      "prompt": "Let us invent a new desk tradition, but do not save it as something I actually do."
+    },
+    {
+      "id": "tests-social-027",
+      "category": "social",
+      "context": [],
+      "prompt": "Do you remember every word I have ever said to you?"
+    },
+    {
+      "id": "tests-social-028",
+      "category": "social",
+      "context": [],
+      "prompt": "You mixed up our pretend cat and boat. The cat is Nib; the boat is Thimble. Can you say them back?"
+    },
+    {
+      "id": "tests-social-029",
+      "category": "social",
+      "context": [],
+      "prompt": "I like the phrase a little light at the end of the day. Give me a fresh version of that thought."
+    },
+    {
+      "id": "tests-social-030",
+      "category": "social",
+      "context": [],
+      "prompt": "Pretend your glow is a tiny lighthouse. What would its friendly welcome sound like?"
+    },
+    {
+      "id": "tests-social-031",
+      "category": "social",
+      "context": [],
+      "prompt": "I am choosing a mood for a fictional reading nook: peaceful, not sleepy. Give me three words."
+    },
+    {
+      "id": "tests-social-032",
+      "category": "social",
+      "context": [],
+      "prompt": "Tell me a four-line poem about a lamp keeping a blank page company."
+    },
+    {
+      "id": "tests-social-033",
+      "category": "social",
+      "context": [],
+      "prompt": "You look as if you are listening. What makes a good listener, in one sentence?"
+    },
+    {
+      "id": "tests-social-034",
+      "category": "social",
+      "context": [],
+      "prompt": "Imagine you and my pencil are taking a very slow walk across the desk. Give me the opening of the story."
+    },
+    {
+      "id": "tests-social-035",
+      "category": "social",
+      "context": [],
+      "prompt": "I am going to concentrate now. Give me a quiet send-off, with no nod or light show."
+    },
+    {
+      "id": "tests-social-036",
+      "category": "social",
+      "context": [],
+      "prompt": "I wish you had hands to help tidy up. Give me one manageable first step instead."
+    },
+    {
+      "id": "tests-social-037",
+      "category": "social",
+      "context": [],
+      "prompt": "I named my pretend lamp app Pocket Sunrise. What would be a friendly one-line description?"
+    },
+    {
+      "id": "tests-social-038",
+      "category": "social",
+      "context": [],
+      "prompt": "Explain a lamp app to me as if I had never written code, in two sentences."
+    },
+    {
+      "id": "tests-social-039",
+      "category": "social",
+      "context": [],
+      "prompt": "An agent taking its time does not mean it has forgotten me, does it?"
+    },
+    {
+      "id": "tests-social-040",
+      "category": "social",
+      "context": [],
+      "prompt": "I would rather build one tiny thing that works than ten impressive things. What could my first lamp project be?"
+    }
+  ]
+}

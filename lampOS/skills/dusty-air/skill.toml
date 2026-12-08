@@ -1,46 +1,54 @@
-# Dusty air (#1684, the design approved by the first builder on 12:56): the
-# air at the desk very dusty for an hour. One exact line, at most once a
-# day, in the daytime, with someone at the desk. Written to lamp-skills'
-# schema (docs/skills.md, "The schema, as lamp-skills reads it"). Installed
-# disabled (`install::PRODUCT_SKILLS_OFF`) until it is measured
-# with Smoky air's traces and an office's own days.
-needs = ["air", "eyes", "voice"]
-# Comes with the lamp once measured (docs/skills.md, "Core and installable
-# skills"): on a lamp whose sensor doesn't answer it does nothing.
+# Dusty air (#1684; V1's numbers and wording since #9608, the lead: V1's
+# PM2.5 line of 35 ug/m3, the US EPA's edge of "Unhealthy for Sensitive
+# Groups", not tuned to an office's own readings): the air at the desk
+# dusty for five minutes. One short line, worded by the voice, as Stuffy
+# air's is. Written to lamp-skills' schema (docs/skills.md, "The schema, as
+# lamp-skills reads it").
+needs = ["air", "voice"]
+# Comes with the lamp and is always there (docs/skills.md, "Core and
+# installable skills"): on a lamp whose sensor doesn't answer it does
+# nothing.
 kind = "core"
 version = "1.0.0"
 
 # What it may read and use, and nothing more: the air, the voice's state,
-# whether a face is in view, and one line. No light, no move.
+# and one line. No light, no move.
 [permissions]
-topics = ["air/state", "voice/state", "humans/faces/tracked"]
+topics = ["air/state", "voice/state"]
 speak = true
 
 [trigger]
 topic = "air/state"
 field = "pm2_5"
-above = 124.95            # at least 125 ug/m3 (the sensor reads tenths): the lower edge of the EPA's "Very Unhealthy"
-for = "60m"               # for an hour: lamp-4ace's office at about 100 never sets it off
-gap = "2m"                # a missed reading or two does not end the hour
-rearm = "ends"            # once a spell; again only after the air has come under 125
-cooldown = "24h"          # at most one line a day
-wait = "1h"               # nobody at the desk, or someone talking, when the hour comes: kept for an hour, then spent
+above = 35                # V1's line for "dusty" (its environment comfort rule, `pm2_5_ug_m3` above 35)
+for = "5m"                # held 5 minutes, as V1's: a passing puff does nothing
+gap = "1m"                # one reading under the line does not end the spell
+rearm = { below = 30, for = "5m" }      # once a spell; again only after 5 minutes under 30 (V1's hysteresis of 5)
+cooldown = "30m"          # V1's 30-minute spacing between its air lines
+wait = "10m"              # talking when the five minutes come: it speaks once the talk ends, within ten minutes
+
+[[while]]                 # the lamp itself has not spoken for 30 s: not on top of its own last words
+topic = "voice/state"
+field = "state"
+not_equals = "speaking"
+for = "30s"
 
 [[while]]                 # never while someone is talking to the lamp
 topic = "voice/state"
 field = "state"
 equals = "resting"
+for = "5s"
 
-[[while]]                 # only with someone at the desk to hear it
-topic = "humans/faces/tracked"
-present = true
-
-[quiet]                   # daytime only, by the lamp's local time
+[quiet]                   # never at night, by the lamp's local time
 from = "22:00"
 to = "08:00"
+
+[apart]                   # V1's one 30-minute spacing shared by all its air lines (#9608)
+group = "air"
+for = "30m"
 
 [ask]
 policy = "nudge"
 
 [[do]]
-say = { text = "The air here has been very dusty for about an hour. I can't tell where it's coming from." }   # exact words; no window advice: the dust may come from outside
+say = "The air at the desk has turned dusty. Say so in one short, casual sentence, with at most one practical suggestion, such as running an air purifier if there is one; no numbers, units or sensor names. You can't tell where the dust comes from."

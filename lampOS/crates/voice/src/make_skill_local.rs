@@ -221,7 +221,11 @@ fn net_told() -> String {
          reads back for the person's yes. A request that needs it, whenever it runs, is answered \
          with one line and no blocks: {needs_net} and what it looks up, in a few plain words \
          (\"{needs_net} the weather forecast\"); never {cannot} for it, and never a say telling \
-         the person to look it up themselves.",
+         the person to look it up themselves. A watch on it, to be told when a web value passes \
+         a mark (\"tell me when Bitcoin drops under ninety thousand\"), runs on its own: it is \
+         answered as a skill on a clock trigger that repeats it, whose script only prints its \
+         line with the mark (print(\"{needs_net} the Bitcoin price, under 90000\")), never the \
+         one line alone.",
         needs_net = crate::make_no_cannot::NEEDS_NET,
         cannot = made_skill::CANNOT,
     )
@@ -243,9 +247,12 @@ fn net_code_told() -> String {
          plain line when the fetch fails), and the lamp's agent that ran it ends with that in a \
          sentence or two, which the lamp says when the person is there. Only a skill the \
          person's words start may have \"speak\" too and say what it found with lamp.say, then \
-         print only \"{said}\", so the agent ends with a dash and it is heard once. Never \
-         {cannot} for it, never {needs_net} for it, and never a say telling the person to look \
-         it up themselves.",
+         print only \"{said}\", so the agent ends with a dash and it is heard once. A watch on \
+         it, to be told when a web value passes a mark (\"tell me when Bitcoin drops under \
+         ninety thousand\"), is such a skill on a clock trigger that repeats it: its script \
+         fetches the value, compares it with the mark and prints a line only once it has passed \
+         it. Never {cannot} for it, never {needs_net} for it, and never a say telling the \
+         person to look it up themselves.",
         net = crate::skill_task_yes::NET.0,
         said = NET_CODE_SAID,
         needs_net = crate::make_no_cannot::NEEDS_NET,
@@ -313,27 +320,27 @@ const AGENT_SERVICES_SCRIPT: &str =
 /// lamp's own [`crate::make_no_cannot::SCRIPT`], `AGENT_SERVICES_SCRIPT`
 /// or its like), or its code holds the `internet:` line
 /// ([`crate::make_no_cannot::says_needs_net`]; lamp-c0a4, 18 Nov 20:18:
-/// `print("internet: the current gold price")`). On a lamp whose agent
+/// `print("internet: the current gold price")`), or a `[[do]]` task's words
+/// are it ([`task_says_internet_line`]). On a lamp whose agent
 /// writes a web make as code ([`net_code_by`], #7742), what only the
 /// internet tells, never kept as DeepSeek's.
 fn web_task_for_agent(answer: &str) -> bool {
     let Ok(files) = made_skill::files(answer) else {
         return false;
     };
-    let service = files
-        .toml
-        .parse::<toml::Table>()
-        .ok()
+    let table = files.toml.parse::<toml::Table>().ok();
+    let service = table
+        .as_ref()
         .and_then(|table| table.get("grants").and_then(toml::Value::as_array).cloned())
         .into_iter()
         .flatten()
         .filter_map(|grant| grant.as_str().map(str::to_owned))
         .any(|grant| grant.ends_with("-read") || grant.ends_with("-write"));
-    let says_net = files.scripts.iter().any(|(_, text)| {
-        text.lines()
-            .filter_map(quoted)
-            .any(crate::make_no_cannot::says_needs_net)
-    });
+    let says_net = files
+        .scripts
+        .iter()
+        .any(|(_, text)| says_internet_line(text))
+        || table.as_ref().is_some_and(task_says_internet_line);
     let hands_over = match files.scripts.as_slice() {
         [(_, text)] => {
             printed_only(text).is_some_and(|said| said.to_ascii_lowercase().contains("agent"))
@@ -341,6 +348,38 @@ fn web_task_for_agent(answer: &str) -> bool {
         _ => false,
     };
     !service && (says_net || hands_over)
+}
+
+/// Whether a made script's `text` says the `internet:` line: the first
+/// string of one of its lines ([`quoted`]) is it
+/// ([`crate::make_no_cannot::says_needs_net`]). DeepSeek's word that what
+/// was asked needs the internet, written into its code instead of answered
+/// (lamp-c0a4, 18 Nov 20:18: `print("internet: the current gold price")`;
+/// 30 Nov 18:37: `print("internet: the current Bitcoin price")`). Read by
+/// [`web_task_for_agent`] and [`web_watch`] alike.
+fn says_internet_line(text: &str) -> bool {
+    text.lines()
+        .filter_map(quoted)
+        .any(crate::make_no_cannot::says_needs_net)
+}
+
+/// Whether a made skill's `table` has a `[[do]]` task whose words are the
+/// `internet:` line ([`crate::make_no_cannot::says_needs_net`]): DeepSeek's
+/// word that it needs the internet, written as the task instead of printed
+/// by its script (#8079, #8706's row on lamp-b028, 4 Dec 01:56: "Tell me
+/// when Bitcoin drops under ninety thousand" was answered on the clock with
+/// `task = { task = "internet: the Bitcoin price, under 90000", run =
+/// "scripts/main.py" }`, a script that said nothing, and kept as made).
+/// Read by [`web_task_for_agent`] and [`web_watch`] beside
+/// [`says_internet_line`].
+fn task_says_internet_line(table: &toml::Table) -> bool {
+    table
+        .get("do")
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|step| step.get("task")?.get("task")?.as_str())
+        .any(crate::make_no_cannot::says_needs_net)
 }
 
 /// The first string `line` holds, within its quotes.
@@ -359,23 +398,303 @@ fn printed_only(text: &str) -> Option<&str> {
         .flatten()
 }
 
+/// Whether DeepSeek's `answer` is a watch on the web (#8079; lamp-c0a4, 30
+/// Nov, 3 of 3: "Lamp, if Bitcoin goes under ninety thousand dollars, tell
+/// me right away", told to answer its `internet:` line, was answered as a
+/// skill on room/presence whose script fetched the price and said it with
+/// lamp.say): a skill a time, an event or a repeat starts (any `[trigger]`
+/// but a touch or a press, [`made_skill::trigger_starts`], as
+/// [`made_skill::SPEAKS_ON_ITS_OWN`] reads it) that reaches the web, with
+/// `net` among its grants, a script that fetches ([`fetches_web`]), or a
+/// script or a `[[do]]` task that says its `internet:` line
+/// ([`says_internet_line`], [`task_says_internet_line`], as
+/// [`web_task_for_agent`] reads them; #8706's re-row on lamp-c0a4, 30 Nov
+/// 18:37: "Check the Bitcoin price this morning and turn blue if under
+/// 90000" was answered on the clock at 08:00 with `grants = []` and a
+/// script only `print("internet: the current Bitcoin price")`, and kept as
+/// made, never able to fetch it). A skill only its asks or a hand start is
+/// none. Its shape for the journal when it is one, never the person's
+/// words: its trigger's topics (one the lamp lacks unnamed), a script that
+/// fetches or says its `internet:` line, and its grants (one the lamp
+/// doesn't know unnamed).
+fn web_watch(answer: &str) -> Option<String> {
+    let files = made_skill::files(answer).ok()?;
+    let table = files.toml.parse::<toml::Table>().ok()?;
+    if !made_skill::trigger_starts(&table) {
+        return None;
+    }
+    let grants: Vec<&str> = table
+        .get("grants")
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(toml::Value::as_str)
+        .collect();
+    let net = grants.contains(&crate::skill_task_yes::NET.0);
+    let fetches = files
+        .scripts
+        .iter()
+        .any(|(path, text)| path.ends_with(".py") && fetches_web(text));
+    let says_net = files
+        .scripts
+        .iter()
+        .any(|(_, text)| says_internet_line(text));
+    let task_net = task_says_internet_line(&table);
+    if !net && !fetches && !says_net && !task_net {
+        return None;
+    }
+    let triggers: Vec<&toml::Value> = match table.get("trigger") {
+        Some(toml::Value::Array(each)) => each.iter().collect(),
+        trigger => trigger.into_iter().collect(),
+    };
+    let topics: Vec<&str> = triggers
+        .iter()
+        .map(
+            |trigger| match trigger.get("topic").and_then(toml::Value::as_str) {
+                Some(topic) if !made_skill::topic_lamp_lacks(topic) => topic,
+                Some(_) => "a topic the lamp lacks",
+                None => "no topic",
+            },
+        )
+        .collect();
+    let named: Vec<&str> = grants
+        .iter()
+        .map(|grant| {
+            let known = *grant == crate::skill_task_yes::NET.0
+                || made_skill::GRANTS.iter().any(|(name, _)| name == grant)
+                || made_skill::service_grant(grant).is_some();
+            if known { *grant } else { "another" }
+        })
+        .collect();
+    let mut shape = vec![format!("a trigger on {}", topics.join(" and "))];
+    if fetches {
+        shape.push("a script that fetches".to_owned());
+    }
+    if says_net {
+        shape.push("a script that says its internet: line".to_owned());
+    }
+    if task_net {
+        shape.push("a task that says its internet: line".to_owned());
+    }
+    shape.push(match named.as_slice() {
+        [] => "no grants".to_owned(),
+        named => format!("grants {}", named.join(", ")),
+    });
+    Some(shape.join(", "))
+}
+
+/// Whether a made script's `text` fetches over http(s) (#8079): its code
+/// alone ([`code_alone`]: no comment, nothing a string holds) uses Python's
+/// `urllib.request` (`urlopen`, `Request`) or `http.client`, imports
+/// `requests` or calls it for a fetch ([`REQUESTS_FETCHES`]), or imports
+/// `request` from `urllib` or `client` from `http`. A URL in a comment or a
+/// string, a fetcher only named in a string, and `urllib.parse` alone fetch
+/// nothing (Twelve's P3 on #8706: before, any script holding `urllib`,
+/// `http://` or `https://` was read as one).
+fn fetches_web(text: &str) -> bool {
+    let code = code_alone(text);
+    names_whole(&code, "urllib.request")
+        || names_whole(&code, "http.client")
+        || REQUESTS_FETCHES
+            .iter()
+            .any(|call| names_whole(&code, &format!("requests.{call}")))
+        || code
+            .lines()
+            .flat_map(|line| line.split(';'))
+            .any(|statement| imports_a_fetcher(statement.trim()))
+}
+
+/// What `requests` fetches with: its calls for one request and its session.
+const REQUESTS_FETCHES: [&str; 10] = [
+    "get", "post", "put", "patch", "delete", "head", "options", "request", "Session", "session",
+];
+
+/// A Python script's `text` with its comments taken out and what each of
+/// its strings holds left out, its quotes kept as `""`, line for line: the
+/// code alone, for [`fetches_web`]. A string with one quote ends with its
+/// line, closed or not; a backslash in one takes the next character with it.
+fn code_alone(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut code = String::with_capacity(text.len());
+    let mut at = 0;
+    while let Some(&c) = chars.get(at) {
+        match c {
+            // A comment, to its line's end.
+            '#' => {
+                while chars.get(at).is_some_and(|&c| c != '\n') {
+                    at += 1;
+                }
+            }
+            '"' | '\'' => {
+                let three = chars.get(at + 1) == Some(&c) && chars.get(at + 2) == Some(&c);
+                let quotes = if three { 3 } else { 1 };
+                let closes = |at: usize| (0..quotes).all(|n| chars.get(at + n) == Some(&c));
+                at += quotes;
+                loop {
+                    match chars.get(at).copied() {
+                        None => break,
+                        Some('\\') => at += 2,
+                        Some('\n') if !three => break,
+                        Some('\n') => {
+                            code.push('\n');
+                            at += 1;
+                        }
+                        Some(_) if closes(at) => {
+                            at += quotes;
+                            break;
+                        }
+                        Some(_) => at += 1,
+                    }
+                }
+                code.push_str("\"\"");
+            }
+            c => {
+                code.push(c);
+                at += 1;
+            }
+        }
+    }
+    code
+}
+
+/// Whether `code` names `name` (`urllib.request`, `requests.get`) whole: no
+/// letter, digit, `_` or `.` just before it, and no letter, digit or `_`
+/// just after.
+fn names_whole(code: &str, name: &str) -> bool {
+    let part = |c: char| c.is_alphanumeric() || c == '_';
+    code.match_indices(name).any(|(at, _)| {
+        !code[..at]
+            .chars()
+            .next_back()
+            .is_some_and(|c| part(c) || c == '.')
+            && !code[at + name.len()..].chars().next().is_some_and(part)
+    })
+}
+
+/// Whether one Python `statement` imports what fetches: `requests`
+/// (`import json, requests as web`, `from requests import get`), `request`
+/// from `urllib` or `client` from `http`. `urllib.request` and
+/// `http.client` imported by their dotted names are read by
+/// [`fetches_web`] itself.
+fn imports_a_fetcher(statement: &str) -> bool {
+    let first_word = |named: &str| {
+        named
+            .split_whitespace()
+            .next()
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let requests = |module: &str| module == "requests" || module.starts_with("requests.");
+    if let Some(modules) = statement.strip_prefix("import ") {
+        return modules
+            .split(',')
+            .any(|module| requests(&first_word(module)));
+    }
+    let Some((from, named)) = statement
+        .strip_prefix("from ")
+        .and_then(|rest| rest.split_once(" import "))
+    else {
+        return false;
+    };
+    let from = from.trim();
+    let imports = |wanted: &str| {
+        named
+            .trim()
+            .trim_start_matches('(')
+            .split(',')
+            .any(|name| first_word(name.trim_end_matches(')')) == wanted)
+    };
+    requests(from)
+        || (from == "urllib" && imports("request"))
+        || (from == "http" && imports("client"))
+}
+
+/// DeepSeek's `answer` that [`web_watch`] doesn't take, by its shape alone
+/// for the journal, never the person's words (#8079, lamp-9adf 3 Dec 12:58:
+/// "Make a skill that tells me when Ether drops under two thousand" was kept
+/// as DeepSeek's own, no watch, with no line saying which shape slipped by):
+/// whether a trigger starts it, one on a topic the lamp lacks, `net` among
+/// its grants, and a script that fetches.
+fn not_a_web_watch(answer: &str) -> String {
+    let Ok(files) = made_skill::files(answer) else {
+        return "no skill files".to_owned();
+    };
+    let Ok(table) = files.toml.parse::<toml::Table>() else {
+        return "a skill.toml that doesn't parse".to_owned();
+    };
+    let triggers: Vec<&toml::Value> = match table.get("trigger") {
+        Some(toml::Value::Array(each)) => each.iter().collect(),
+        trigger => trigger.into_iter().collect(),
+    };
+    let lacks = triggers.iter().any(|trigger| {
+        trigger
+            .get("topic")
+            .and_then(toml::Value::as_str)
+            .is_some_and(made_skill::topic_lamp_lacks)
+    });
+    let net = table
+        .get("grants")
+        .and_then(toml::Value::as_array)
+        .is_some_and(|grants| {
+            grants
+                .iter()
+                .any(|grant| grant.as_str() == Some(crate::skill_task_yes::NET.0))
+        });
+    let fetches = files
+        .scripts
+        .iter()
+        .any(|(path, text)| path.ends_with(".py") && fetches_web(text));
+    format!(
+        "a trigger starts it: {}, a trigger on a topic the lamp lacks: {lacks}, net granted: {net}, \
+         a script that fetches: {fetches}, scripts: {}",
+        made_skill::trigger_starts(&table),
+        files.scripts.len()
+    )
+}
+
+/// Whether DeepSeek's `answer`, its first or a repair's, is a watch on the
+/// web ([`web_watch`]), journaled by its shape alone when it is one (#8079).
+fn web_watch_taken(answer: &str) -> bool {
+    let Some(shape) = web_watch(answer) else {
+        return false;
+    };
+    eprintln!(
+        "lamp-voice: a skill made here: DeepSeek's answer is a watch on the web ({shape}): made \
+         as its internet: line (#8079)"
+    );
+    true
+}
+
 /// [`system_for`], with what only the internet tells answered
 /// [`crate::make_no_cannot::NEEDS_NET`] (`net`,
 /// [`crate::make_no_cannot::net_by_agent`]: `LAMP_TASK_NET` on) or the
 /// model's `cannot:` as before. The rules file the lamp's agent makes from
 /// is this same text, so it is told the same.
 fn system_net(reads: bool, agent: bool, net: bool) -> String {
+    // Today and the offset only for a write's calendar event (#6066).
+    let today = (made_skill::writes_on() && !(agent && made_skill::scripts_on()))
+        .then(crate::local_time::today_and_offset_here)
+        .flatten();
+    system_of(reads, agent, net, &own_accounts(), today.as_ref())
+}
+
+/// [`system_net`] with the linked accounts (`own`) and today's date and
+/// offset (`today`) given, so a test can hand it the longest a product
+/// lamp has (#8630's bound is sized by that).
+fn system_of(
+    reads: bool,
+    agent: bool,
+    net: bool,
+    own: &[(String, String)],
+    today: Option<&(String, String)>,
+) -> String {
     let (cannot, left_out) = (made_skill::CANNOT, made_skill::LEFT_OUT);
     let agent = agent && made_skill::scripts_on();
     let writes = made_skill::writes_on();
-    // Today and the offset only for a write's calendar event (#6066).
-    let today = (writes && !agent)
-        .then(crate::local_time::today_and_offset_here)
-        .flatten();
     let services = if agent {
         agent_services()
     } else {
-        services(reads, writes, &own_accounts(), today.as_ref())
+        services(reads, writes, own, today)
     };
     // A send through the lamp's agent is one of what a skill may do, as a
     // made write is.
@@ -1284,11 +1603,25 @@ fn parameters_with(writes: bool, tasks: bool, code: bool) -> Value {
             "type": "string",
             "description": "Only when a skill you just made or read back waits for their yes and they agree in any words, or a note asks their answer by it: its approve_id, alone."
         });
+        // With `answer` "change" (#7912), `request` is the ask as it is
+        // now, whole, never the change alone (Twelve's and Heron's HOLD on
+        // #7936 at bdd4728407): said in the notes that ask for it
+        // ([`making_note`], `skill_write_yes`'s wait), never on `request`,
+        // so the product's parameters stay within
+        // [`PRODUCT_MOST_PARAMETERS_BYTES`].
         // What the person answered (#6835 gap 2): a call made in code's
-        // turn may be a no or unclear, never only a yes.
+        // turn may be a no or unclear, never only a yes; a change of a
+        // voice make under way or waiting for its yes (#7912) is its own
+        // answer, never a no, given with `request`, the whole ask as it is
+        // now (the notes say so; no argument of its own, as the product's
+        // parameters are held to [`PRODUCT_MOST_PARAMETERS_BYTES`]).
+        let answers: Vec<&str> = crate::skill_write_yes::ANSWERS
+            .into_iter()
+            .chain([CHANGE])
+            .collect();
         parameters["properties"][crate::skill_write_yes::ANSWER] = json!({
             "type": "string",
-            "enum": crate::skill_write_yes::ANSWERS,
+            "enum": answers,
             "description": "With approve_id only: their answer to the say-back: yes if they agree, no if they decline or wait, unclear if you can't tell, new_ask if they ask something new instead (another skill or thing), which you then answer; one naming the skill asked about is never new_ask. Left out: yes for a made skill's writes or code, unclear for a skill's task."
         });
         // The skill the person's line names (#7545): a yes is taken only
@@ -1488,30 +1821,48 @@ pub fn make_in(
     chat: impl Fn() -> Result<Chat, String> + Send + Sync + 'static,
     now_unix_ms: u64,
 ) -> Value {
+    make_in_heard(made_in, None, request, keeping, chat, now_unix_ms)
+}
+
+/// [`make_in`], with the lines heard for it given (`heard_lines`: a make
+/// changed as it waited for its yes, #7912, the first ask's line and the
+/// change's), else read from the thread for `made_in`.
+fn make_in_heard(
+    made_in: u64,
+    heard_lines: Option<String>,
+    request: &str,
+    keeping: &Keeping,
+    chat: impl Fn() -> Result<Chat, String> + Send + Sync + 'static,
+    now_unix_ms: u64,
+) -> Value {
     // The line heard for the make, as `forget` takes it (`tools`): a
     // write is held to it. None heard is no words, so a write fails
     // closed; `made_in` 0 is no request of the voice's. A make that waited
     // its turn (`LAMP_MAKE_QUEUE`, #7679) brings its own, kept at the ask
     // ([`with_heard_kept`]).
     let heard = (made_in != 0).then(|| {
-        crate::thread::THREAD
-            .lock()
-            .ok()
-            .and_then(|thread| heard_for_make(made_in, &thread))
-            .or_else(kept_heard)
+        heard_lines
+            .clone()
+            .or_else(|| {
+                crate::thread::THREAD
+                    .lock()
+                    .ok()
+                    .and_then(|thread| heard_for_make(made_in, &thread))
+                    .or_else(kept_heard)
+            })
             .unwrap_or_default()
     });
     // The person's own line alone, for the judge of a made skill with no
     // word of the ask (#7621): never the newest words heard, another
     // utterance's, since a false refusal is worse than no check (#6537).
     let _own = (made_in != 0 && made_skill::unrelated_on()).then(|| {
-        OwnLine::set(
+        OwnLine::set(heard_lines.or_else(|| {
             crate::thread::THREAD
                 .lock()
                 .ok()
                 .and_then(|thread| own_line_for_make(made_in, &thread))
-                .or_else(kept_heard),
-        )
+                .or_else(kept_heard)
+        }))
     });
     make_with_by(
         made_in,
@@ -1663,51 +2014,104 @@ fn make_with_by(
             Err(told) => return told,
         },
     };
-    let brief = match made_skill::brief(request) {
-        Ok(brief) => brief,
-        Err(why) => {
-            crate::made_counts::refused(&keeping.directory, made_skill::Maker::Voice);
-            return json!({
-                "error": why,
-                "next": "Tell them that in a few words."
-            });
+    let chat = Arc::new(chat);
+    let mut request = request.to_owned();
+    let mut heard = heard.map(str::to_owned);
+    // Whether its long make's time was begun: once, at its first brief, so
+    // a remake (#7912) keeps a make let run on as it was.
+    let mut begun = false;
+    // Nothing an earlier make left on this thread is taken as this one's.
+    CHANGED_HERE.set(false);
+    let made = loop {
+        let brief = match made_skill::brief(&request) {
+            Ok(brief) => brief,
+            Err(why) => {
+                crate::made_counts::refused(&keeping.directory, made_skill::Maker::Voice);
+                // A remake's brief refused after its make was begun: it
+                // settles as a make that made nothing, told by its long
+                // make when let run on; else, its person told they'll hear,
+                // its line is said after a cut too.
+                let let_go = begun.then(|| crate::long_make::settle(made_in)).flatten();
+                if let Some(directory) = let_go {
+                    crate::long_make::settled(
+                        &directory,
+                        Err(false),
+                        crate::app_make::now_unix_ms().max(now_unix_ms),
+                    );
+                } else if CHANGED_HERE.get() {
+                    failed_unless_said(|| Some(made_skill::not_made_line(why)));
+                }
+                return json!({
+                    "error": why,
+                    "next": "Tell them that in a few words."
+                });
+            }
+        };
+        // It may be let run on by its turn from here until it settles.
+        if run_on && !begun {
+            crate::long_make::begin(made_in, &keeping.directory);
+        }
+        begun = run_on;
+        let chat = chat.clone();
+        let made = make_kept_heard(
+            &request,
+            heard.as_deref(),
+            brief,
+            keeping,
+            move || chat(),
+            &format!("{FROM}{now_unix_ms}"),
+            agent,
+        );
+        // Declined while it was made ([`making_answered`]): never put on,
+        // nothing of it said, and nothing of it kept (its package and off
+        // entry go, as a cancelled clash's do: `made_skill::forget_unput`);
+        // asked again, it is made again. Changed while it was made
+        // ([`making_changed`], #7912): this one is let go the same way and
+        // the ask made again with the change, never told as dropped.
+        // Neither, it is marked finishing in the same lock, so a no from
+        // here on is never told it was dropped while it goes on
+        // ([`FINISHING_NEXT`]).
+        match asked.as_ref().map(OneAsk::settled) {
+            Some(Settled::Dropped) => {
+                if let Ok(made) = &made {
+                    made_skill::forget_unput(&keeping.directory, &made.sha256);
+                }
+                MADE_LINE.with(|kept| kept.replace(None));
+                // Let run on first (Heron's HOLD on #7774): it settles here, and
+                // its `making` mark goes untold, so no later make hears "still
+                // making" and nothing is told of it when its time would run out.
+                if run_on && let Some(directory) = crate::long_make::settle(made_in) {
+                    crate::long_make::dropped(
+                        &directory,
+                        crate::app_make::now_unix_ms().max(now_unix_ms),
+                    );
+                }
+                eprintln!(
+                    "lamp-voice: a skill made here was declined while it was made: not put on, not kept, nothing said"
+                );
+                return json!({ "dropped": true, "next": WONT_MAKE_NEXT });
+            }
+            Some(Settled::Changed(again)) => {
+                if let Ok(made) = &made {
+                    made_skill::forget_unput(&keeping.directory, &made.sha256);
+                }
+                eprintln!(
+                    "lamp-voice: a skill made here was changed while it was made: not put on, made again with the change (#7912)"
+                );
+                CHANGED_HERE.set(true);
+                // The judge of a made skill with no word of the ask
+                // (#7621) reads the change's line too.
+                OWN_LINE.with(|own| {
+                    if let Some(Some(line)) = own.borrow_mut().as_mut() {
+                        line.clone_from(&again.heard);
+                    }
+                });
+                request = again.request;
+                heard = Some(again.heard);
+            }
+            _ => break made,
         }
     };
-    // It may be let run on by its turn from here until it settles.
-    if run_on {
-        crate::long_make::begin(made_in, &keeping.directory);
-    }
-    let made = make_kept_heard(
-        request,
-        heard,
-        brief,
-        keeping,
-        chat,
-        &format!("{FROM}{now_unix_ms}"),
-        agent,
-    );
-    // Declined while it was made ([`making_answered`]): never put on,
-    // nothing of it said, and nothing of it kept (its package and off
-    // entry go, as a cancelled clash's do: `made_skill::forget_unput`);
-    // asked again, it is made again. Not declined, it is marked finishing
-    // in the same lock, so a no from here on is never told it was dropped
-    // while it goes on ([`FINISHING_NEXT`]).
-    if asked.as_ref().is_some_and(OneAsk::dropped_or_finishing) {
-        if let Ok(made) = &made {
-            made_skill::forget_unput(&keeping.directory, &made.sha256);
-        }
-        MADE_LINE.with(|kept| kept.replace(None));
-        // Let run on first (Heron's HOLD on #7774): it settles here, and
-        // its `making` mark goes untold, so no later make hears "still
-        // making" and nothing is told of it when its time would run out.
-        if run_on && let Some(directory) = crate::long_make::settle(made_in) {
-            crate::long_make::dropped(&directory, crate::app_make::now_unix_ms().max(now_unix_ms));
-        }
-        eprintln!(
-            "lamp-voice: a skill made here was declined while it was made: not put on, not kept, nothing said"
-        );
-        return json!({ "dropped": true, "next": WONT_MAKE_NEXT });
-    }
     // A make given the long make's time whose turn was cut before its
     // minute goes the same way (El's P2 on #7774): never on, nor said
     // through the say service, with no gate.
@@ -1720,11 +2124,14 @@ fn make_with_by(
     if run_on && let Some(directory) = crate::long_make::settle(made_in) {
         let ended_ms = crate::app_make::now_unix_ms().max(now_unix_ms);
         match &made {
-            Ok(made) => crate::long_make::settled(
-                &directory,
-                Ok((made.name.as_str(), made.sha256.as_str())),
-                ended_ms,
-            ),
+            Ok(made) => {
+                crate::tools::walk_runtime::long_settled(made_in, made);
+                crate::long_make::settled(
+                    &directory,
+                    Ok((made.name.as_str(), made.sha256.as_str())),
+                    ended_ms,
+                );
+            }
             Err(Refused(why, _)) => crate::long_make::settled(
                 &directory,
                 Err(why == made_skill::AGENT_LATE_TRY),
@@ -1773,6 +2180,9 @@ fn make_with_by(
         .as_ref()
         .ok()
         .and_then(|made| made_skill::needs_link(&made.uses, linked));
+    if let Ok(made) = &made {
+        crate::tools::walk_runtime::package_kept(made_in, made);
+    }
     // `LAMP_MAKE_NO_ASKS` (the first builder, 18:41): on at once, code too,
     // a clash replaced, and one line with its undo; nothing asked.
     if let Ok(kept) = &made
@@ -2040,11 +2450,27 @@ struct HeldAsk {
     /// to a later line while it is made ([`making_note`]).
     made_in: u64,
     asked: String,
+    /// The model's request and the line heard for it, whole, as first
+    /// asked: a change never amends them, so a remake keeps them as the
+    /// earlier wording ([`changed_ask`], #7912).
+    whole: String,
+    heard_line: String,
+    /// Changes the person said while it was made ([`making_changed`]):
+    /// each the ask as the model put it with the change and the line
+    /// heard, taken by the make, which is made again with them
+    /// ([`OneAsk::settled`]).
+    changes: Vec<Change>,
+    /// The changes taken so far, in order: a remake is made from the first
+    /// ask with all of them ([`changed_ask`]).
+    kept: Vec<Change>,
+    /// Who asked for it ([`with_asked_by`]): a change counts only from
+    /// them or the owner ([`AskedBy::may_change`]).
+    asked_by: AskedBy,
     /// The person declined it while it was made ([`making_answered`]): it
     /// is not put on, nothing of it is kept, and nothing of it is said.
     dropped: bool,
     /// Made, and past the last look for a no
-    /// ([`OneAsk::dropped_or_finishing`]): being put on or said, too late
+    /// ([`OneAsk::settled`]): being put on or said, too late
     /// to drop ([`FINISHING_NEXT`]).
     finishing: bool,
 }
@@ -2133,12 +2559,28 @@ impl OneAsk {
         now_unix_ms: u64,
         made_in: u64,
     ) -> Result<Self, Value> {
-        let heard = ask_words(heard.unwrap_or_default());
+        let heard_line = heard.unwrap_or_default().to_owned();
+        let heard = ask_words(&heard_line);
         let asked = request;
         let request = ask_words(request);
         // Read from the folder before the lock, held by every voice make.
         let kept = made_skill::kept_names(directory);
         let mut asks = ASKS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        // A change of a skill made a moment ago begins on this thread
+        // (`change_skill`, `made_skill::ChangeAs`): that make's record is
+        // let go now, never at the note that told the model to call it, so
+        // the changed ask is a make of its own and never "already made".
+        if let Some(change) = made_skill::change_as() {
+            for ask in asks.iter_mut().filter(|ask| {
+                ask.directory == directory
+                    && ask
+                        .made
+                        .as_ref()
+                        .is_some_and(|(name, _, _)| *name == change.name)
+            }) {
+                ask.dropped = true;
+            }
+        }
         asks.retain(|ask| match &ask.made {
             Some((name, _, at)) => {
                 now_unix_ms.saturating_sub(*at) <= ONE_ASK_WITHIN.as_millis() as u64
@@ -2221,6 +2663,11 @@ impl OneAsk {
                     yes: None,
                     made_in,
                     asked: asked_words(asked),
+                    whole: asked.to_owned(),
+                    heard_line,
+                    changes: Vec::new(),
+                    kept: Vec::new(),
+                    asked_by: asked_by_now(),
                     dropped: false,
                     finishing: false,
                 });
@@ -2275,18 +2722,131 @@ impl OneAsk {
     /// lock, so a no that comes later, while it is put on (the manage
     /// helper can take seconds) or said, is told it is too late to drop
     /// ([`FINISHING_NEXT`]), never that it was dropped.
-    fn dropped_or_finishing(&self) -> bool {
+    ///
+    /// Changed while it was made ([`making_changed`], #7912), it is neither:
+    /// the ask held is amended with every change said ([`changed_ask`]) and
+    /// given back to be made again, still under way, so a later no or
+    /// change still finds it.
+    fn settled(&self) -> Settled {
         let mut asks = ASKS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         match asks.iter_mut().find(|ask| ask.id == self.0) {
-            Some(ask) if ask.dropped => true,
+            Some(ask) if ask.dropped => Settled::Dropped,
+            Some(ask) if !ask.changes.is_empty() => {
+                let taken = std::mem::take(&mut ask.changes);
+                ask.kept.extend(taken);
+                let (request, heard) = changed_ask(&ask.whole, &ask.heard_line, &ask.kept);
+                ask.request = ask_words(&request);
+                ask.heard = ask_words(&heard);
+                ask.asked = asked_words(&request);
+                Settled::Changed(Again {
+                    request,
+                    heard,
+                    asked_by: ask.asked_by.clone(),
+                })
+            }
             Some(ask) => {
                 ask.finishing = true;
-                false
+                Settled::Goes
             }
-            None => false,
+            None => Settled::Goes,
         }
     }
 }
+
+/// What a voice make came to at its last look for a no
+/// ([`OneAsk::settled`]).
+enum Settled {
+    /// Declined while it was made: never put on.
+    Dropped,
+    /// Changed while it was made (#7912): made again with the change.
+    Changed(Again),
+    /// Neither: it goes on, marked finishing.
+    Goes,
+}
+
+/// A voice make's ask amended by the person's change (#7912): the
+/// request to make it again with, and the line heard for it, the change's
+/// line after the first.
+#[derive(Debug, PartialEq)]
+pub struct Again {
+    pub request: String,
+    pub heard: String,
+    /// Whoever asked for the make first: the remake is theirs.
+    pub asked_by: AskedBy,
+}
+
+/// A change the person said to a voice make (#7912), as held for it
+/// ([`making_changed`]).
+#[derive(Clone, Debug, PartialEq)]
+struct Change {
+    /// The whole ask as it is now, the change in it, as the model merged
+    /// it (the call's `request`, #7936's ROW); none when it gave none.
+    whole: Option<String>,
+    /// The line heard for the change: the person's latest word.
+    heard: String,
+}
+
+/// What a remake's request says before the first ask, its earlier
+/// wording (Twelve's and Heron's HOLD on #7936 at bdd4728407: a model that
+/// gives only the change must never lose the first ask's trigger or steps).
+pub const EARLIER_WORDING: &str = "Changed while it was made. Its earlier wording: ";
+/// What it says before the ask as the model put it with the change.
+pub const AS_NOW: &str = " As put now, with the change: ";
+/// What it says before the person's latest word (#7936's ROW on
+/// lamp-9adf: "every thirty minutes", then "make it forty five", kept
+/// `cooldown = "30m"`): it wins over any earlier wording.
+pub const LATEST_WORD_WINS: &str = " The person's latest word, which wins over any earlier \
+     wording of this ask wherever they differ: ";
+
+/// The first ask `whole`, heard as `heard_line`, with the person's
+/// `changes`, in order: the first ask kept whole, labelled the earlier
+/// wording ([`EARLIER_WORDING`]), so a wrong merge or the change alone
+/// never loses its trigger or steps; then the ask as the model put it with
+/// the newest change, if it gave one ([`AS_NOW`]); then the person's latest
+/// word, said to win over any earlier wording ([`LATEST_WORD_WINS`]): each
+/// change's heard line, or the model's words of it when no line was heard,
+/// so the statement is never dropped. Whether they differ, and how, is the
+/// maker's to read, never code's. The heard lines one after the other, so
+/// a write a change asks for is held to words the person said. No change:
+/// the first ask as it is.
+fn changed_ask(whole: &str, heard_line: &str, changes: &[Change]) -> (String, String) {
+    let whole = whole.trim();
+    if changes.is_empty() {
+        return (whole.to_owned(), heard_line.trim().to_owned());
+    }
+    let as_now = changes
+        .iter()
+        .rev()
+        .find_map(|change| change.whole.as_deref())
+        .map(|now| format!("{AS_NOW}{}", now.trim()))
+        .unwrap_or_default();
+    let latest = changes
+        .iter()
+        .filter_map(|change| {
+            Some(change.heard.trim())
+                .filter(|heard| !heard.is_empty())
+                .or(change.whole.as_deref().map(str::trim))
+        })
+        .collect::<Vec<_>>()
+        .join(" Then: ");
+    let heard = changes
+        .iter()
+        .map(|change| change.heard.trim())
+        .fold(heard_line.trim().to_owned(), |line, heard| {
+            format!("{line} {heard}").trim().to_owned()
+        });
+    (
+        format!("{EARLIER_WORDING}{whole}{as_now}{LATEST_WORD_WINS}{latest}"),
+        heard,
+    )
+}
+
+/// The [`crate::skill_write_yes::ANSWER`] for a line that changes or adds
+/// to a voice make under way or waiting for its yes (#7912: "make it
+/// fifty" was read as a no, and nothing was made). Never a no: the make is
+/// made again with the change. Whether a line is one is the model's
+/// judgment, never a list of words.
+pub const CHANGE: &str = "change";
 
 /// The most of the model's request told to a later line while it is made
 /// ([`making_note`]).
@@ -2334,7 +2894,7 @@ const STILL_MAKING_NEXT: &str = "It is still being made: nothing is on yet, and 
      start it. Call nothing.";
 
 /// What the model is told of a no to a make past its last look for one
-/// ([`OneAsk::dropped_or_finishing`]): it is being finished, and the
+/// ([`OneAsk::settled`]): it is being finished, and the
 /// make's own line says how it went.
 const FINISHING_NEXT: &str = "It is just being finished, too late to stop: nothing was \
      dropped. Say only, in a few words, in the conversation's language, that it's almost done \
@@ -2361,10 +2921,11 @@ pub fn making_note(request: u64) -> Option<String> {
     making_note_where(request, |_| true)
 }
 
-fn making_note_where(request: u64, of: impl Fn(&std::path::Path) -> bool) -> Option<String> {
+/// The newest voice make under way that a later `request` is told of
+/// ([`making_note`]): its id and its ask.
+fn making_where(request: u64, of: impl Fn(&std::path::Path) -> bool) -> Option<(u64, u64, String)> {
     let asks = ASKS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    let ask = asks
-        .iter()
+    asks.iter()
         .filter(|ask| {
             ask.made.is_none()
                 && !ask.dropped
@@ -2372,15 +2933,234 @@ fn making_note_where(request: u64, of: impl Fn(&std::path::Path) -> bool) -> Opt
                 && request > ask.made_in
                 && of(&ask.directory)
         })
-        .max_by_key(|ask| ask.id)?;
+        .max_by_key(|ask| ask.id)
+        .map(|ask| (ask.id, ask.made_in, ask.asked.clone()))
+}
+
+fn making_note_where(request: u64, of: impl Fn(&std::path::Path) -> bool) -> Option<String> {
+    let (id, _, asked) = making_where(request, of)?;
     Some(format!(
-        "(For you to know, not to answer: a skill is still being made for their ask \"{}\", \
+        "{MAKING_NOTE_OPENS} \"{}\", \
          approve_id \"{MAKING_ID}{}\". It isn't made or on yet, and they'll hear when it is: \
-         never say it is on, or how to start it. If this line declines it or puts it off, \
-         call make_skill with only that approve_id and answer \"no\": it is dropped. \
-         Otherwise don't call it with that approve_id. {NEW_ASK_OWN_CALL})",
-        ask.asked, ask.id
+         never say it is on, or how to start it. If this line changes it or adds to it (a \
+         number, its name, another step), call make_skill with that approve_id, answer \
+         \"change\" and request: the ask as it is now, whole, their change in it, never the \
+         change alone; it is made with the first ask as its earlier wording, their latest \
+         word winning. \
+         A change is never a no: only a line that means stop declines it. If this line \
+         declines it or puts it off, call make_skill with only that approve_id and answer \
+         \"no\": it is dropped. Otherwise don't call it with that approve_id. \
+         {NEW_ASK_OWN_CALL})",
+        asked, id
     ))
+}
+
+/// How [`making_note`] begins: what [`making_force`] reads a make under
+/// way by.
+const MAKING_NOTE_OPENS: &str =
+    "(For you to know, not to answer: a skill is still being made for their ask";
+
+/// Words that take a make back. A bare stop ("Stop.", "Okay, stop.") is
+/// none: it ends the lamp's speech and the make goes on (First on #7570).
+const TAKES_BACK: &[&str] = &[
+    "never mind",
+    "forget it",
+    "forget that",
+    "scratch that",
+    "cancel it",
+    "cancel that",
+    "don't make",
+    "dont make",
+    "do not make",
+];
+
+/// Whether `said` takes a make under way back ("Stop. Don't make it.",
+/// "Scratch that. Never mind."): the one reader of a decline, for a line
+/// the model is asked ([`making_force`]) and one said over the lamp's
+/// answer ([`declined_over_speech`]), so the two never disagree.
+/// A curly apostrophe reads as a straight one ("Don’t make it."), and a
+/// phrase right after a word that turns it round is none ("Don't forget
+/// it, make it fifty.": Seventh's P3s on #9405).
+/// Read sentence by sentence, so a word in an earlier one never turns a
+/// phrase round ("Don't. Don't make it."), and a phrase that is itself a
+/// "don't", "do not" or "never" never is ("Don't, don't make it.":
+/// Sixth's P2 1 on #9405).
+pub fn takes_back(said: &str) -> bool {
+    said.replace('\u{2019}', "'")
+        .split(['.', '!', '?', ';'])
+        .any(|sentence| {
+            let words = crate::not_speech::plain_words(sentence);
+            TAKES_BACK.iter().any(|phrase| {
+                let phrase: Vec<&str> = phrase.split(' ').collect();
+                let negation = phrase[0] == "do" || TURNED_ROUND.contains(&phrase[0]);
+                words.windows(phrase.len()).enumerate().any(|(at, window)| {
+                    window
+                        .iter()
+                        .zip(&phrase)
+                        .all(|(word, want)| word.as_str() == *want)
+                        && (negation || !(at > 0 && TURNED_ROUND.contains(&words[at - 1].as_str())))
+                })
+            })
+        })
+}
+
+/// Words that, right before a phrase of [`TAKES_BACK`], turn it round.
+const TURNED_ROUND: &[&str] = &[
+    "don't",
+    "dont",
+    "not",
+    "never",
+    "won't",
+    "can't",
+    "cannot",
+    "didn't",
+    "doesn't",
+    "shouldn't",
+];
+
+/// What the lamp says to a decline said over its answer that dropped a
+/// make under way ([`declined_over_speech`]), in place of the stop's line.
+pub const WONT_MAKE_LINE: &str = "Okay, I won't make it.";
+
+/// A stop said over the lamp's answer (`LAMP_SPOKEN_STOP_ENDS`) in
+/// `request` whose words decline the newest voice make under way
+/// ([`takes_back`]), by its asker or the owner: dropped as the model's no
+/// is ([`making_answered`]), never put on. Whether it was (#7912, First on
+/// #7570: on lamp-52e6, 2 Dec, "Scratch that. Never mind." over the
+/// lamp's answer was answered "Okay, I'll stop there." and the make was
+/// kept). A bare stop, anyone else's, or none under way: false.
+/// Only over the make's own answer, the request it was asked in (`over`,
+/// the request whose answer the stop cut or followed): over another
+/// answer, a "never mind" is about that answer (Sixth's P2 2 on #9405).
+pub fn declined_over_speech(
+    request: u64,
+    said: &str,
+    lease: Option<&crate::memory_scope::ScopeLease>,
+    over: u64,
+) -> bool {
+    declined_over_speech_where(request, said, &AskedBy::of(lease), over, |_| true)
+}
+
+fn declined_over_speech_where(
+    request: u64,
+    said: &str,
+    by: &AskedBy,
+    over: u64,
+    of: impl Fn(&std::path::Path) -> bool,
+) -> bool {
+    // A take-back with more in it is a change, asked of the model
+    // ([`more_than_a_take_back`]), never a drop here.
+    if !only_takes_back(said) {
+        return false;
+    }
+    let Some((held, made_in, _)) = making_where(request, of) else {
+        return false;
+    };
+    if made_in != over {
+        eprintln!(
+            "lamp-voice: request {request}: a decline said over another answer than the make's: the make goes on (#7912)"
+        );
+        return false;
+    }
+    let id = format!("{MAKING_ID}{held}");
+    if making_no_refused(&id, request, by).is_some() {
+        return false;
+    }
+    let dropped = matches!(
+        making_answered(&id, request, Some("no")),
+        Making::Told(told) if told["dropped"] == true
+    );
+    if dropped {
+        eprintln!(
+            "lamp-voice: request {request}: a decline said over the lamp's answer dropped the make under way (#7912)"
+        );
+    }
+    dropped
+}
+
+/// Words a take-back may carry beside its phrase and still be only a
+/// take-back ("Okay, stop. Don't make it.", "Lamp, scratch that.").
+const BESIDE_A_TAKE_BACK: &[&str] = &[
+    "lamp", "hey", "hello", "hi", "okay", "ok", "oh", "no", "please", "actually", "sorry", "so",
+    "just", "um", "uh", "stop", "wait", "don't", "dont", "do", "not", "it", "that", "this", "one",
+    "then", "all", "right", "alright", "anymore",
+];
+
+/// Whether `said` takes a make back ([`takes_back`]) and says nothing more
+/// beside its phrases: "Scratch that. Never mind." is; "Never mind, make
+/// it blue." is a change (the Reviewer-lead's HOLD on #9405).
+pub fn only_takes_back(said: &str) -> bool {
+    if !takes_back(said) {
+        return false;
+    }
+    let words = crate::not_speech::plain_words(&said.replace('\u{2019}', "'"));
+    let mut covered = vec![false; words.len()];
+    for phrase in TAKES_BACK {
+        let phrase: Vec<&str> = phrase.split(' ').collect();
+        for at in 0..words.len().saturating_sub(phrase.len() - 1) {
+            if words[at..at + phrase.len()]
+                .iter()
+                .zip(&phrase)
+                .all(|(word, want)| word.as_str() == *want)
+            {
+                covered[at..at + phrase.len()].fill(true);
+            }
+        }
+    }
+    words
+        .iter()
+        .zip(&covered)
+        .all(|(word, covered)| *covered || BESIDE_A_TAKE_BACK.contains(&word.as_str()))
+}
+
+/// Whether `said`, said over the lamp's answer to `over`, takes the make
+/// under way back with more in it ([`only_takes_back`] not): a change of
+/// that make, never a stop. Over its own answer only, as
+/// [`declined_over_speech`].
+pub fn more_than_a_take_back(request: u64, said: &str, over: u64) -> bool {
+    more_than_a_take_back_where(request, said, over, |_| true)
+}
+
+fn more_than_a_take_back_where(
+    request: u64,
+    said: &str,
+    over: u64,
+    of: impl Fn(&std::path::Path) -> bool,
+) -> bool {
+    takes_back(said)
+        && !only_takes_back(said)
+        && making_where(request, of).is_some_and(|(_, made_in, _)| made_in == over)
+}
+
+/// The `make_skill` fields the forced round is told ([`making_force`]): the
+/// make's id, the person's answer, and the ask as it is now for a change.
+const MAKING_FIELDS: [&str; 3] = [
+    crate::skill_write_yes::APPROVE_ID,
+    crate::skill_write_yes::ANSWER,
+    REQUEST,
+];
+
+/// The force the second route's chat is given with `make_skill` declared
+/// (#7912): a person's line that takes a make under way back
+/// ([`takes_back`]), told its [`making_note`], must call `make_skill`. On
+/// lamp-52e6 (2 Dec, 17417) "Stop. Don't make it." was answered "Dropped"
+/// in words with no call, and the make was kept 32 s later: code decides
+/// when, the model what (its answer, a no or a change).
+pub fn making_force() -> net::Force {
+    Arc::new(|messages: &[Message]| {
+        let last = messages.last().filter(|message| message.role == "user")?;
+        let noted = messages.iter().any(|message| {
+            message.role == "system"
+                && message
+                    .words()
+                    .is_some_and(|words| words.starts_with(MAKING_NOTE_OPENS))
+        });
+        (noted && takes_back(last.words()?)).then_some(net::Forced {
+            name: made_skill::MAKE,
+            only: None,
+            fields: Some(&MAKING_FIELDS),
+        })
+    })
 }
 
 /// What a `make_skill` call with `approve_id` `id` in `request` is, when
@@ -2394,6 +3174,346 @@ pub enum Making {
     /// The make is done, and its say-back waits for a yes by this id: the
     /// call goes on with it.
     Waits(String),
+    /// Changed as its say-back waited for a yes (#7912): the wait and its
+    /// package are dropped, and it is made again with the change, now.
+    Again(Again),
+}
+
+/// What the model is told of a change taken by a make under way (#7912).
+const CHANGED_NEXT: &str = "Their change is taken: the skill is made with it, and nothing \
+     of it is on yet. Say only, in a few words, in the conversation's language, that you'll \
+     make it with that change and they'll hear when it's ready. Never say it won't be made. \
+     Call nothing.";
+
+/// What the model is told of a change past a make's last look for one
+/// ([`OneAsk::settled`]): the make's own line says how it went.
+const FINISHING_CHANGE_NEXT: &str = "It is just being finished as first asked, too late to \
+     change in this make: nothing was dropped. Say only, in a few words, in the conversation's \
+     language, that it's almost done and they'll hear in a moment, and that they can ask for \
+     the change once it's ready. Never say it won't be made. Call nothing.";
+
+/// What the model is told of a change that gave no words of it.
+const CHANGE_UNSAID_NEXT: &str = "Nothing was changed yet: their change wasn't clear. Ask \
+     them once, short, in the conversation's language, what to change. Call nothing now.";
+
+/// What the model is told of a change of the make that made `name` a
+/// moment ago and put it on (or holds its writes for a yes): a change of
+/// a skill they made, `change_skill`'s (`crate::made_change`, #8008),
+/// changed in place under its name, never a new make of the whole ask
+/// beside it. Where #7912's change of a make under way meets #8008's
+/// change of a skill made. One with code of its own whose yes wait is
+/// gone (`unapproved`) was never put on: it waits for their yes again,
+/// made again with the change and read back, never "made".
+fn made_change_next(name: &str, unapproved: bool) -> String {
+    let name = made_skill::spoken_name(name);
+    let function = crate::made_change::FUNCTION;
+    if unapproved {
+        return format!(
+            "It was made a moment ago and never put on: {name} waits for their yes. Their change \
+             is a change of that skill: call {function} now with name: {name} and request: their \
+             change, in their words; it is made again with the change and read back for their \
+             yes. Never say it is on, or that it won't be made."
+        );
+    }
+    format!(
+        "It was made a moment ago: {name}. Their change is a change of that skill: call {function} \
+         now with name: {name} and request: their change, in their words. Never say it won't be \
+         made."
+    )
+}
+
+/// Who said a line: their person in the memory scope, and the lamp's
+/// owner whose line it was (`services::owner_of`), none for anyone else's.
+/// Kept with a voice make's ask, so a change said while it is made counts
+/// only from whoever asked for it or the owner (Heron's HOLD 1 on #7936,
+/// the queue's cancel rule, `make_queue::cancel`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AskedBy {
+    pub speaker: Option<String>,
+    pub owner: Option<String>,
+}
+
+impl AskedBy {
+    /// Who said the line of `lease`: its person, unless the scope is held,
+    /// and its owner.
+    /// Never a line theirs only by their face alone in view
+    /// (`services::acting_person`, Heron's HOLD on #7936 at e224336).
+    fn of(lease: Option<&crate::memory_scope::ScopeLease>) -> Self {
+        Self {
+            speaker: crate::services::acting_person(lease),
+            owner: crate::services::owner_of(lease),
+        }
+    }
+
+    /// Whether a change by `changer` counts for the make this one asked
+    /// for: the owner's, or the asker's own, by a person known.
+    fn may_change(&self, changer: &Self) -> bool {
+        changer.owner.is_some()
+            || changer
+                .speaker
+                .as_ref()
+                .is_some_and(|speaker| self.speaker.as_ref() == Some(speaker))
+    }
+}
+
+std::thread_local! {
+    /// Who asked for the make this thread runs ([`with_asked_by`]).
+    static ASKED_BY: std::cell::RefCell<Option<AskedBy>> = const { std::cell::RefCell::new(None) };
+}
+
+/// `f` run with `by` as whoever asked for the make it runs, kept with its
+/// ask ([`OneAsk::begin_in`]): a make that waited its turn, or a remake,
+/// keeps the one read at its ask. Restored after, a panic too.
+pub fn with_asked_by<R>(by: AskedBy, f: impl FnOnce() -> R) -> R {
+    struct Restored(Option<AskedBy>);
+    impl Drop for Restored {
+        fn drop(&mut self) {
+            let before = self.0.take();
+            ASKED_BY.with(|kept| kept.replace(before));
+        }
+    }
+    let _restored = Restored(ASKED_BY.with(|kept| kept.replace(Some(by))));
+    f()
+}
+
+/// Who asked for the make this thread runs: the one kept
+/// ([`with_asked_by`]), else nobody known.
+fn asked_by_now() -> AskedBy {
+    ASKED_BY
+        .with(|kept| kept.borrow().clone())
+        .unwrap_or_default()
+}
+
+/// Whether whoever asked for this thread's make is kept already (a make
+/// that waited its turn, or a remake).
+fn asked_by_kept() -> bool {
+    ASKED_BY.with(|kept| kept.borrow().is_some())
+}
+
+/// What the model is told of a change by someone who neither asked for the
+/// make nor is the owner (Heron's HOLD 1 on #7936).
+const NOT_THEIRS_CHANGE_NEXT: &str = "Nothing was changed: only whoever asked for it can change \
+     it, so it is made as they asked. Say so in a few words, in the conversation's language. \
+     Call nothing else.";
+
+/// What the model is told of a change, by anyone else, to a skill made a
+/// moment ago for whoever asked (Twelve's P3 on #7936).
+const NOT_THEIRS_MADE_NEXT: &str = "Nothing was changed: that skill was made for whoever asked \
+     for it, and only they can change it. Say so in a few words, in the conversation's language, \
+     and that they can ask for a skill of their own. Call nothing else.";
+
+/// What the model is told of a no, by anyone else, to a make under way
+/// (Twelve's P3 on #7936): the change rule, [`AskedBy::may_change`].
+const NOT_THEIRS_NO_NEXT: &str = "It was not dropped: only whoever asked for it can stop it, so \
+     it is still being made. Say so in a few words, in the conversation's language. Call nothing \
+     else.";
+
+/// A no by `by` in `request` to the voice make under way that `id` names,
+/// refused when `by` neither asked for it nor is the owner: what the model
+/// is told. None for any other no (theirs, the owner's, or no make under
+/// way by that id), which [`making_answered`] takes.
+fn making_no_refused(id: &str, request: u64, by: &AskedBy) -> Option<Value> {
+    let held = id.strip_prefix(MAKING_ID)?.parse::<u64>().ok()?;
+    let asks = ASKS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let ask = asks
+        .iter()
+        .find(|ask| ask.id == held && request > ask.made_in && ask.made.is_none())?;
+    if ask.asked_by.may_change(by) {
+        return None;
+    }
+    eprintln!(
+        "lamp-voice: request {request}: a no to a make under way wasn't taken: the line isn't its asker's or the owner's (#7912)"
+    );
+    Some(json!({
+        "approved": false,
+        "making": true,
+        "error": "not_theirs",
+        "next": NOT_THEIRS_NO_NEXT
+    }))
+}
+
+/// What the model is told of a change that would make the ask too long to
+/// make as one skill (`made_skill::MOST_REQUEST_BYTES`): nothing changed.
+const CHANGE_TOO_LONG_NEXT: &str = "Nothing was changed: with that change the ask is too long to \
+     make as one skill. Say so plainly in a few words, in the conversation's language: it is \
+     made as first asked, and once it's ready they can ask again, more shortly. Call nothing \
+     else.";
+
+/// What the model is told of a change to a make waiting for its yes while
+/// another make holds the queue (`LAMP_MAKE_QUEUE`): nothing changed.
+const CHANGE_BUSY_NEXT: &str = "Nothing was changed: another skill is being made now. Say in a \
+     few words, in the conversation's language, that they can ask for the change once that one \
+     is done; this one still waits for their yes as it was said back. Call nothing else.";
+
+/// The person's change to the voice make `id` names, in a later `request`
+/// (#7912: "make it fifty" while a make was under way was read as a no,
+/// and nothing was made): `change`, the whole ask as it is now with the
+/// change in it as the model merged it (the call's `request`, #7936's ROW
+/// on lamp-9adf: made from it, never the first wording), and the line
+/// heard, the person's latest word. The model
+/// judged the line a change, never a no; code applies it, and only for
+/// `changer` the make's asker or the owner ([`AskedBy::may_change`]):
+/// anyone else's changes nothing and never enters its heard line. A change
+/// that would make the ask too long changes nothing and is told so at once.
+/// Under way, the change is held for the make, which is made again with it
+/// ([`OneAsk::settled`]), and the model is told so ([`CHANGED_NEXT`]);
+/// declined a moment before, the change takes it back. Made with code of
+/// its own and waiting for its yes, by the make's id or the wait's own:
+/// the queue's slot is taken first (`retake`, given the request of the
+/// make that waits; false while another make holds it, and nothing
+/// changes), then the wait and its package (never on) are dropped, and it
+/// is to be made again ([`Making::Again`]). Made and on, the model is told
+/// the change is `change_skill`'s ([`made_change_next`], #8008).
+/// [`Making::NotOurs`] for an id of no voice make.
+pub fn making_changed(
+    id: &str,
+    request: u64,
+    change: (Option<&str>, &str),
+    changer: &AskedBy,
+    retake: impl FnOnce(u64) -> bool,
+) -> Making {
+    let (merged, heard) = change;
+    let held = id
+        .strip_prefix(MAKING_ID)
+        .and_then(|held| held.parse::<u64>().ok());
+    let change = Change {
+        whole: merged
+            .map(str::trim)
+            .filter(|merged| !merged.is_empty())
+            .map(str::to_owned),
+        heard: heard.trim().to_owned(),
+    };
+    let mut asks = ASKS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let at = asks.iter().position(|ask| match held {
+        Some(held) => ask.id == held && request > ask.made_in,
+        None => ask.made.as_ref().is_some_and(|(_, told, _)| {
+            told.get(crate::skill_write_yes::APPROVE_ID)
+                .and_then(Value::as_str)
+                == Some(id)
+        }),
+    });
+    let Some(ask) = at.map(|at| &mut asks[at]) else {
+        if held.is_none() {
+            return Making::NotOurs;
+        }
+        eprintln!("lamp-voice: request {request}: a change to a make found none under way");
+        return Making::Told(json!({ "approved": false, "next": NOT_MAKING_NEXT }));
+    };
+    // No words of the change at all, neither the whole ask nor its line.
+    if change.whole.is_none() && change.heard.is_empty() {
+        return Making::Told(json!({ "approved": false, "next": CHANGE_UNSAID_NEXT }));
+    }
+    if !ask.asked_by.may_change(changer) {
+        eprintln!(
+            "lamp-voice: request {request}: a change to a make wasn't taken: the line isn't its asker's or the owner's (#7912)"
+        );
+        // Made already, it is theirs: anyone else asks for their own.
+        let next = if ask.made.is_some() {
+            NOT_THEIRS_MADE_NEXT
+        } else {
+            NOT_THEIRS_CHANGE_NEXT
+        };
+        return Making::Told(json!({
+            "approved": false,
+            "error": "not_theirs",
+            "next": next
+        }));
+    }
+    // The ask as it would be made: every change taken and held, then this
+    // one.
+    let every: Vec<Change> = ask
+        .kept
+        .iter()
+        .chain(&ask.changes)
+        .chain([&change])
+        .cloned()
+        .collect();
+    let (request_words, heard_line) = changed_ask(&ask.whole, &ask.heard_line, &every);
+    if made_skill::brief(&request_words).is_err() {
+        eprintln!(
+            "lamp-voice: request {request}: a change to a make wasn't taken: the ask would be too long (#7912)"
+        );
+        return Making::Told(json!({
+            "approved": false,
+            "error": "too_long",
+            "next": CHANGE_TOO_LONG_NEXT
+        }));
+    }
+    let Some((name, told, _)) = &ask.made else {
+        if ask.finishing {
+            eprintln!(
+                "lamp-voice: request {request}: the person changed a make being finished: too late to change (#7912)"
+            );
+            return Making::Told(json!({
+                "approved": false,
+                "finishing": true,
+                "next": FINISHING_CHANGE_NEXT
+            }));
+        }
+        // A change after their no takes the make back: made, with it.
+        ask.dropped = false;
+        ask.changes.push(change);
+        eprintln!(
+            "lamp-voice: request {request}: the person changed a make under way: it is made again with the change, never dropped (#7912)"
+        );
+        return Making::Told(json!({
+            "approved": false,
+            "making": true,
+            "changed": true,
+            "next": CHANGED_NEXT
+        }));
+    };
+    let name = name.clone();
+    let waits = told
+        .get(crate::skill_write_yes::APPROVE_ID)
+        .and_then(Value::as_str)
+        .filter(|_| told["code_waits_for_yes"] == true)
+        .filter(|waits| crate::skill_write_yes::waits(waits))
+        .map(str::to_owned);
+    let Some(waits) = waits else {
+        // The change is `change_skill`'s, in place. Its record stands until
+        // that make begins ([`OneAsk::begin_in`]): a model that calls
+        // nothing leaves "already made" and the yes asked again
+        // (`LAMP_MAKE_NO_CANNOT`) in place (round 2's P3 1 on #7912). With
+        // code of its own and its wait gone, it was never put on.
+        let unapproved = told["code_waits_for_yes"] == true;
+        eprintln!(
+            "lamp-voice: request {request}: the person changed {name}, made a moment ago{}: change_skill's, in place (#7912, #8008)",
+            if unapproved { " and never put on" } else { "" }
+        );
+        return Making::Told(
+            json!({ "approved": false, "next": made_change_next(&name, unapproved) }),
+        );
+    };
+    // The queue's slot first, before the wait goes (Heron's HOLD 2 on
+    // #7936): nothing waiting starts beside the remake.
+    if !retake(ask.made_in) {
+        eprintln!(
+            "lamp-voice: request {request}: a change to {name} waiting for its yes wasn't taken: another make holds the queue (#7912)"
+        );
+        return Making::Told(json!({
+            "approved": false,
+            "error": "busy",
+            "next": CHANGE_BUSY_NEXT
+        }));
+    }
+    ask.dropped = true;
+    let sha256 = ask.yes.as_ref().map(|(yes, _)| yes.sha256.clone());
+    let directory = ask.directory.clone();
+    let asked_by = ask.asked_by.clone();
+    drop(asks);
+    crate::skill_write_yes::drop_wait(&waits);
+    if let Some(sha256) = sha256 {
+        made_skill::forget_unput(&directory, &sha256);
+    }
+    eprintln!(
+        "lamp-voice: request {request}: the person changed {name} as its say-back waited for a yes: the wait dropped, made again with the change (#7912)"
+    );
+    Making::Again(Again {
+        request: request_words,
+        heard: heard_line,
+        asked_by,
+    })
 }
 
 /// The person's `answer` to the make `id` names, in a later `request`
@@ -2727,6 +3847,32 @@ pub fn code_on_at_once(keeping: &Keeping, made: &Made) -> Result<bool, String> {
     eprintln!(
         "lamp-voice: a made skill with code of its own is on at once (LAMP_MADE_CODE_ON_AT_ONCE); its task {}",
         if task { "kept" } else { "not kept" }
+    );
+    Ok(task)
+}
+
+/// A made task for the lamp's agent ([`made_skill::Uses::agent_task`]: the
+/// middle form's, a watch on the web among them, #8079) put on at once
+/// with `LAMP_MAKE_NO_ASKS` ([`crate::make_no_asks::put_on`]): by its yes's
+/// own path ([`code_on_here`]), that package by its SHA-256 and its task's
+/// yes recorded for exactly its grants, `net` among them, as that switch's
+/// row says a no-asks make with code goes on. #8180's no-yes rule
+/// ([`code_on_at_once`]) leaves such a task out
+/// ([`made_skill::code_goes_on_at_once`]: it still waits for the spoken
+/// yes), and no-asks asks none, so its yes is kept here and its runs never
+/// rest on lamp-control's rule for code the lamp's model wrote (#8706's row
+/// on lamp-c0a4, 30 Nov: three watches put on by [`code_on_at_once`], no
+/// yes kept). Whether its task was kept, or why it isn't on.
+pub fn agent_task_on_at_once(keeping: &Keeping, made: &Made) -> Result<bool, String> {
+    let on = code_on_here(keeping, &code_asks(made))?;
+    let task = on["task"] == true;
+    eprintln!(
+        "lamp-voice: a made task for the lamp's agent is on at once (LAMP_MAKE_NO_ASKS); its task's yes {}",
+        if task {
+            "kept for its grants"
+        } else {
+            "not kept"
+        }
     );
     Ok(task)
 }
@@ -3346,6 +4492,21 @@ pub fn take_said_line() -> Option<String> {
     take_said_outcome().map(|(line, _)| line)
 }
 
+std::thread_local! {
+    /// Whether the make [`make_with`] last ran on this thread was changed
+    /// while it was made (#7912), until [`take_changed_here`] takes it.
+    static CHANGED_HERE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether the make last run on this thread was changed while it was made
+/// and made again (#7912): its person was told "you'll hear when it's
+/// ready", so a failure of it is said after a cut whatever they said
+/// since (#7936's ROW on lamp-9adf at 09ede55c76, 19 Nov 20:43). Taken
+/// once.
+pub fn take_changed_here() -> bool {
+    CHANGED_HERE.take()
+}
+
 /// [`take_said_line`], with what the make came to ([`Outcome`]).
 pub fn take_said_outcome() -> Option<(String, Outcome)> {
     MADE_LINE.with(|kept| kept.take())
@@ -3637,15 +4798,62 @@ fn made_and_journaled_by(
     // with no linked service ([`web_task_for_agent`]) needs the internet,
     // as its `internet:` line does. Never the agent's own answers.
     let web_task_held = std::cell::Cell::new(false);
+    // #8079 (lamp-c0a4, 30 Nov, 3 of 3): with the middle form's watch
+    // taught ([`crate::make_no_cannot::watch_taught`]) and `net` on, an
+    // answer of DeepSeek's that is a watch on the web ([`web_watch`]) is
+    // taken as its `internet:` line, so the internet's route ([`net_made`])
+    // makes it the middle form's watch on the lamp's clock, never handed to
+    // the agent to write: the agent kept a presence-held repeat every 10 to
+    // 15 minutes that said its alert again at each run. On a lamp whose
+    // agent writes a web make as code ([`net_code_by`], #7742), the held
+    // answer goes to it as code, as an `internet:` line does. DeepSeek's
+    // first answer and each of its repairs' (`deepseeks_kept`; Twelve's P2
+    // on #8706: a draft refused for its missing trigger was repaired into
+    // the presence-held skill that fetches, refused as code that would
+    // speak on its own and handed to the agent); never the middle form's
+    // own answer, itself a clock watch granted `net` kept by `kept`, which
+    // must be kept, never taken again; never the agent's. Held with no
+    // check lines ([`crate::make_no_cannot::NEEDS_NET_HELD`]), it is left
+    // as it is by [`repaired`]: a first answer held gets none of the
+    // [`REPAIRS_BEFORE_AGENT`] repairs (#9052), and a repair's held ends
+    // them, so none turns it into a presence-held repeat.
+    let web_watch_held = std::cell::Cell::new(false);
+    // Whether the last answer held as needing the internet (`needs_net`)
+    // was DeepSeek's watch on the web (`web_watch_held`), never an
+    // `internet:` line nor #7742's web task: the middle form is then told
+    // the request runs on its own ([`net_made`]; #8706's re-row on
+    // lamp-c0a4 at 1ada968a25, 30 Nov 20:03, C3: given the request alone,
+    // it answered the watch only asked for, and the watch never watched).
+    let needs_net_watch = std::cell::Cell::new(false);
     // Each answer kept as made by its engine (`asked`'s `made_with`,
     // [`made_skill::MADE_WITH`]): DeepSeek's by [`kept`], the agent's by
     // `agent_kept` below.
     let kept_by = |answer: Result<String, String>, asked: &made_skill::Asked<'_>| {
         models_cannot.set(matches!(&answer, Ok(text) if made_skill::says_cannot(text)));
-        needs_net.set(
-            net && matches!(&answer, Ok(text) if crate::make_no_cannot::says_needs_net(text)
-                || (web_task_held.get() && web_task_for_agent(text))),
-        );
+        let (line, watch) = match &answer {
+            Ok(text) if net => {
+                // The watch first (Sixth's HOLD on #8706 at b28170ca1b): a
+                // watch whose script or task says its `internet:` line is
+                // also #7742's web task, and held as that alone it lost
+                // `on_its_own` when OpenClaw's hand-over fell back to the
+                // middle form. A bare `internet:` line is never a watch.
+                let watch = web_watch_held.get() && web_watch_taken(text);
+                let line = !watch
+                    && (crate::make_no_cannot::says_needs_net(text)
+                        || (web_task_held.get() && web_task_for_agent(text)));
+                if !line && !watch && web_watch_held.get() {
+                    eprintln!(
+                        "lamp-voice: a skill made here: DeepSeek's answer is no watch on the \
+                         web ({}) (#8079)",
+                        not_a_web_watch(text)
+                    );
+                }
+                (line, watch)
+            }
+            _ => (false, false),
+        };
+        needs_net.set(line || watch);
+        needs_net_watch.set(watch);
         if needs_net.get() {
             return Err(Refused(crate::make_no_cannot::NEEDS_NET_HELD.into(), None));
         }
@@ -3668,6 +4876,16 @@ fn made_and_journaled_by(
         }
     };
     let kept = |answer: Result<String, String>| kept_by(answer, &asked);
+    // DeepSeek's own answer, its first or a repair's, kept with a watch on
+    // the web held as its `internet:` line while the watch is taught
+    // (`web_watch_held`). The middle form's answers go through `kept`
+    // alone, never this, and the agent's through `agent_kept`.
+    let deepseeks_kept = |answer: Result<String, String>| {
+        web_watch_held.set(crate::make_no_cannot::watch_taught());
+        let made = kept(answer);
+        web_watch_held.set(false);
+        made
+    };
     // With the switch and an agent on the lamp, DeepSeek gets
     // [`REPAIRS_BEFORE_AGENT`] repairs (#9052); what it doesn't make goes
     // to the agent, which gets its own. Without either, DeepSeek's repairs stay as they are; for
@@ -3743,7 +4961,9 @@ fn made_and_journaled_by(
                     repaired_not_reaction.set(Some(why));
                     return Err(Refused(NOT_A_REACTION.to_owned(), None));
                 }
-                kept(answer)
+                // A watch on the web first written in a repair is held as a
+                // first answer's is (Twelve's P2 on #8706).
+                deepseeks_kept(answer)
             },
         );
         refused_before.set(before);
@@ -3780,7 +5000,7 @@ fn made_and_journaled_by(
         }
         let made = net_made(
             made,
-            &needs_net,
+            (&needs_net, &needs_net_watch),
             request,
             &chat,
             began,
@@ -3904,6 +5124,7 @@ fn made_and_journaled_by(
                 began,
                 &agent_kept,
                 (from, keeping, asked.named),
+                false,
             );
             let line = kept_line(&made, false, began.elapsed().as_millis());
             return (plain_unless_cannot(made, false), line);
@@ -3955,7 +5176,7 @@ fn made_and_journaled_by(
                      agent to hand it to: kept as DeepSeek's"
                 );
             }
-            kept(first)
+            deepseeks_kept(first)
         }
     };
     web_task_held.set(false);
@@ -3968,7 +5189,11 @@ fn made_and_journaled_by(
     // [`REPAIRS_BEFORE_AGENT`] repairs fed the check's lines first (#9052,
     // lamp-9adf 30 Nov: a draft refused on its missing trigger went to the
     // agent at once, a round of seconds never asked); only one still
-    // refused is handed over. Without one, its [`MOST_REPAIRS`].
+    // refused is handed over. Without one, its [`MOST_REPAIRS`]. An answer
+    // held as needing the internet (its `internet:` line, #7742's web task,
+    // #8079's web watch) has no check lines and gets none: a hand-off to
+    // the internet's route below, not a fault. A repair's answer that is a
+    // web watch is held the same, and ends the repairs.
     let most = match engine {
         Some(_) => REPAIRS_BEFORE_AGENT,
         None => MOST_REPAIRS,
@@ -4106,7 +5331,7 @@ fn made_and_journaled_by(
     }
     let made = net_made(
         made,
-        &needs_net,
+        (&needs_net, &needs_net_watch),
         request,
         &chat,
         began,
@@ -4222,7 +5447,7 @@ fn no_cannot(
          ({})",
         crate::make_no_cannot::ENVIRONMENT
     );
-    let made = agent_task(request, chat, began, kept, (from, keeping, named));
+    let made = agent_task(request, chat, began, kept, (from, keeping, named), false);
     models_cannot.set(false);
     made
 }
@@ -4234,17 +5459,21 @@ fn no_cannot(
 /// `LAMP_MAKE_NO_CANNOT`: asked for by its words, an agent skill granted
 /// `net` that reads back and waits for the yes at its first ask; on a
 /// trigger, a made task for the agent on it, granted `net` (the owner's
-/// ruling, 17 Nov), said back and waiting for the spoken yes. Any other
-/// make, `made` as it is.
+/// ruling, 17 Nov), said back and waiting for the spoken yes. When that
+/// answer was DeepSeek's watch on the web held so (`watch`, #8079), the
+/// one more call is told the request runs on its own
+/// ([`crate::make_no_cannot::ON_ITS_OWN`]). Any other make, `made` as it
+/// is.
 fn net_made(
     made: Result<Made, Refused>,
-    needs_net: &std::cell::Cell<bool>,
+    (needs_net, watch): (&std::cell::Cell<bool>, &std::cell::Cell<bool>),
     request: &str,
     chat: &Arc<impl Fn() -> Result<Chat, String> + Send + Sync + 'static>,
     began: std::time::Instant,
     kept: &impl Fn(Result<String, String>) -> Result<Made, Refused>,
     (from, keeping, named): (&str, &Keeping, Option<&str>),
 ) -> Result<Made, Refused> {
+    let watch = watch.replace(false);
     if !needs_net.replace(false) || made.is_ok() {
         return made;
     }
@@ -4253,7 +5482,7 @@ fn net_made(
          lamp's agent ({})",
         crate::skill_task_yes::NET_ENVIRONMENT
     );
-    agent_task(request, chat, began, kept, (from, keeping, named))
+    agent_task(request, chat, began, kept, (from, keeping, named), watch)
 }
 
 /// The make of `request` as one task for the lamp's agent
@@ -4261,13 +5490,15 @@ fn net_made(
 /// asked of the lamp's own model in one more call (`chat`, begun only while
 /// one round still fits [`longest_make`]), kept through the make's own
 /// checks (`kept`), or only asked for, kept from `from` in `keeping` as an
-/// agent skill ([`made_skill::keep_agent_asked`]).
+/// agent skill ([`made_skill::keep_agent_asked`]); `on_its_own` when the
+/// make came from DeepSeek's draft held as a watch on the web (#8079).
 fn agent_task(
     request: &str,
     chat: &Arc<impl Fn() -> Result<Chat, String> + Send + Sync + 'static>,
     began: std::time::Instant,
     kept: &impl Fn(Result<String, String>) -> Result<Made, Refused>,
     (from, keeping, named): (&str, &Keeping, Option<&str>),
+    on_its_own: bool,
 ) -> Result<Made, Refused> {
     crate::make_no_cannot::made(
         request,
@@ -4285,6 +5516,7 @@ fn agent_task(
         // rule; the first builder on #7261).
         crate::make_skill_agent::service_hint(request),
         named,
+        on_its_own,
     )
 }
 
@@ -5079,25 +6311,65 @@ pub fn answer(
     if let Some(id) = call.args[crate::skill_write_yes::APPROVE_ID].as_str() {
         // A voice make's id, told while it was made ([`making_note`]): a
         // no drops it; done since, its own wait takes the answer.
+        // A change of a voice make under way or waiting for its yes
+        // (#7912), as the model judged the line: never a no.
+        let change = call.args[crate::skill_write_yes::ANSWER] == CHANGE;
+        // Only the make's asker or the owner changes it (Heron's HOLD 1 on
+        // #7936); with `LAMP_MAKE_QUEUE`, a remake after a waiting yes
+        // takes the queue's slot first (HOLD 2).
+        let answered = if heard && change {
+            let heard_line = heard_in(request).unwrap_or_default();
+            making_changed(
+                id,
+                request,
+                (call.args[REQUEST].as_str(), &heard_line),
+                &AskedBy::of(lease),
+                |held| {
+                    !crate::make_queue::on()
+                        || crate::make_queue::retake(request, held, std::time::Instant::now())
+                },
+            )
+        } else {
+            let given = call.args[crate::skill_write_yes::ANSWER].as_str();
+            // A no to a make under way, by the same rule as a change
+            // (Twelve's P3 on #7936): a guest's "never mind" never drops
+            // the owner's make.
+            if heard
+                && given == Some("no")
+                && let Some(refused) = making_no_refused(id, request, &AskedBy::of(lease))
+            {
+                return refused;
+            }
+            making_answered(id, request, given)
+        };
         let waits;
-        let id = match making_answered(
-            id,
-            request,
-            call.args[crate::skill_write_yes::ANSWER].as_str(),
-        ) {
+        let id = match answered {
             Making::Told(told) => return told,
+            Making::Again(again) => {
+                return changed_after_yes(
+                    request,
+                    again,
+                    crate::second_provider::worker::run_remade,
+                );
+            }
             Making::Waits(own) => {
                 waits = own;
                 waits.as_str()
             }
             Making::NotOurs => id,
         };
+        // "change" for a wait that is no voice make's reads as unclear,
+        // never as a no (Heron's P3 on #7936).
+        let given = match call.args[crate::skill_write_yes::ANSWER].as_str() {
+            Some(CHANGE) => Some("unclear"),
+            given => given,
+        };
         // A no, an unclear answer (#6835 gap 2), or a yes that names
         // another skill than the one waiting (#7545): nothing is kept.
         if let Some(told) = crate::skill_write_yes::answered(
             id,
             request,
-            call.args[crate::skill_write_yes::ANSWER].as_str(),
+            given,
             call.args[crate::skill_write_yes::NAMED].as_str(),
         ) {
             return told;
@@ -5337,6 +6609,42 @@ pub fn answer(
         || call.args["request"].as_str().unwrap_or_default(),
         |done| done.request.as_str(),
     );
+    // Whether the call gave the skill a name (#7926's row: none was kept
+    // on lamp-9adf, so whether the model gave one is journaled).
+    let given = given_of(&call.args, undone.as_ref());
+    owned_make(request, lease, || {
+        eprintln!(
+            "lamp-voice: request {request}: a make {}",
+            if given.is_some() {
+                "with a name its person gave (given_name)"
+            } else {
+                "with no given_name"
+            }
+        );
+        match changing {
+            Some(asked) => crate::made_change::changed(
+                &keeping,
+                asked,
+                request_words,
+                || crate::services::owners_yes_of(request, heard, owner_for_make(lease)),
+                crate::make_no_asks::turned_off_here().as_ref(),
+                |words| make_in(request, words, &keeping, own_chat, now_unix_ms),
+                now_unix_ms,
+            ),
+            None => named_make(given, || {
+                make_in(request, request_words, &keeping, own_chat, now_unix_ms)
+            }),
+        }
+    })
+}
+
+/// The make `make` of the heard line `request`, its owner known to it and
+/// what it made kept as this conversation's.
+fn owned_make(
+    request: u64,
+    lease: Option<&crate::memory_scope::ScopeLease>,
+    make: impl FnOnce() -> Value,
+) -> Value {
     // Whose ask it was, asked only for a make with code of its own
     // (`LAMP_MAKE_NO_ASKS`): the line's owner read now, the lease's, or
     // the one kept at the ask of a make that waited its turn (#7679).
@@ -5344,39 +6652,81 @@ pub fn answer(
         let owner = owner_for_make(lease);
         MAKE_OWNER.with(|asked| {
             *asked.borrow_mut() = Some(Box::new(move || {
-                crate::services::owners_yes_of(request, heard, owner)
+                crate::services::owners_yes_of(request, true, owner)
             }));
         });
     }
-    // Whether the call gave the skill a name (#7926's row: none was kept
-    // on lamp-9adf, so whether the model gave one is journaled).
-    let given = given_of(&call.args, undone.as_ref());
-    eprintln!(
-        "lamp-voice: request {request}: a make {}",
-        if given.is_some() {
-            "with a name its person gave (given_name)"
-        } else {
-            "with no given_name"
-        }
-    );
-    let told = match changing {
-        Some(asked) => crate::made_change::changed(
-            &keeping,
-            asked,
-            request_words,
-            || crate::services::owners_yes_of(request, heard, owner_for_make(lease)),
-            crate::make_no_asks::turned_off_here().as_ref(),
-            |words| make_in(request, words, &keeping, own_chat, now_unix_ms),
-            now_unix_ms,
-        ),
-        None => named_make(given, || {
-            make_in(request, request_words, &keeping, own_chat, now_unix_ms)
-        }),
+    // Who asked, kept with its ask for a change said while it is made
+    // (#7912): the line's, unless a make that waited its turn or a remake
+    // keeps the one read at its ask.
+    let told = if asked_by_kept() {
+        make()
+    } else {
+        with_asked_by(AskedBy::of(lease), make)
     };
     MAKE_OWNER.with(|asked| asked.borrow_mut().take());
     // The skill made, kept as made in this conversation (#7660).
     keep_just_made(&told, request, lease);
     told
+}
+
+/// The words heard in the line `request`, as the thread knows them.
+fn heard_in(request: u64) -> Option<String> {
+    crate::thread::THREAD
+        .lock()
+        .ok()
+        .and_then(|thread| thread.heard_for(request, std::time::Instant::now()))
+}
+
+/// A voice make changed as its say-back waited for a yes (#7912,
+/// [`Making::Again`]), in the heard line `request` that changed it: what
+/// its turn is told at once ([`CHANGED_NEXT`], Heron's HOLD 3 on #7936:
+/// the person hears the change taken within the turn, never seconds or
+/// minutes of silence while it is made), and the remake handed to `run`,
+/// off the turn: the amended ask with the lines heard for it, held to
+/// whoever asked first, its line said through the say service as a make
+/// that waited its turn's is (`second_provider::worker::run_remade`).
+fn changed_after_yes(
+    request: u64,
+    again: Again,
+    run: impl FnOnce(u64, crate::make_queue::Work),
+) -> Value {
+    let work: crate::make_queue::Work = Box::new(move || {
+        let Again {
+            request: words,
+            heard,
+            asked_by,
+        } = again;
+        let owner = asked_by.owner.clone();
+        let told = with_asked_by(asked_by, || {
+            with_asker_kept(Some(heard.clone()), owner, || {
+                let now_unix_ms = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |since| since.as_millis() as u64);
+                let Some(keeping) = Keeping::when(true) else {
+                    return crate::tools::unavailable();
+                };
+                owned_make(request, None, || {
+                    make_in_heard(
+                        request,
+                        Some(heard),
+                        &words,
+                        &keeping,
+                        own_chat,
+                        now_unix_ms,
+                    )
+                })
+            })
+        });
+        crate::tools::ToolAnswer::plain(told)
+    });
+    run(request, work);
+    json!({
+        "approved": false,
+        "making": true,
+        "changed": true,
+        "next": CHANGED_NEXT
+    })
 }
 
 #[cfg(test)]
@@ -5401,6 +6751,31 @@ pub(crate) mod tests {
             "{told}"
         );
         assert!(told.contains("\"notes\" when it keeps"), "{told}");
+    }
+
+    /// #8079 (lamp-b028 and lamp-9adf, 3 Dec 21:28-22:06): "tell me when
+    /// <coin> drops under <mark>" came back from DeepSeek as no web watch
+    /// (no skill files, or a trigger with no net and no fetch), so the make
+    /// fell back to the agent's own skill. Both prompts tell the watch: the
+    /// internet line with its mark where the agent looks it up, a clock
+    /// skill whose code fetches and compares where its code reaches the web.
+    #[test]
+    fn a_watch_on_a_web_value_is_told_on_both_web_prompts() {
+        let told = net_told();
+        assert!(
+            told.contains("A watch on it, to be told when a web value passes"),
+            "{told}"
+        );
+        assert!(
+            told.contains("print(\"internet: the Bitcoin price, under 90000\")"),
+            "{told}"
+        );
+        let told = net_code_told();
+        assert!(
+            told.contains("on a clock trigger that repeats it"),
+            "{told}"
+        );
+        assert!(told.contains("compares it with the mark"), "{told}");
     }
 
     /// #7679 (`LAMP_MAKE_QUEUE`): a make waiting its turn while a busy room
@@ -7049,6 +8424,997 @@ light = { dim = 1 }
         assert!(told.get("dropped").is_none(), "{told}");
         assert!(any_on(&keeping.directory), "{told}");
         assert!(take_said_line().is_some());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The `make_skill` call of a later line `request` with the id of the
+    /// make under way in `directory` and the model's answer `args`, through
+    /// [`answer`] as the voice gives it.
+    fn answered_while_made(directory: &Path, request: u64, args: Value) -> Value {
+        let id = ASKS
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|ask| ask.directory == directory && ask.made.is_none() && !ask.dropped)
+            .map(|ask| ask.id)
+            .unwrap();
+        let mut args = args;
+        args[crate::skill_write_yes::APPROVE_ID] = json!(format!("{MAKING_ID}{id}"));
+        let call = lamp_gemini::ToolCall {
+            id: "c1".to_owned(),
+            name: crate::made_skill::MAKE.to_owned(),
+            args,
+        };
+        answer(&call, request, true, None, None)
+    }
+
+    /// The id of the make under way in `directory`.
+    fn making_id_in(directory: &Path) -> String {
+        let id = ASKS
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|ask| ask.directory == directory && ask.made.is_none() && !ask.dropped)
+            .map(|ask| ask.id)
+            .unwrap();
+        format!("{MAKING_ID}{id}")
+    }
+
+    /// The owner's change `change` of the make under way in `directory`,
+    /// said in `request` (a later line's `make_skill` call, the queue off).
+    pub(crate) fn owner_changes(directory: &Path, request: u64, change: &str) -> Making {
+        making_changed(
+            &making_id_in(directory),
+            request,
+            (Some(change), change),
+            &by("ann", true),
+            free,
+        )
+    }
+
+    /// Whoever's line `speaker` is, the lamp's owner (`owner`) or not.
+    fn by(speaker: &str, owner: bool) -> AskedBy {
+        AskedBy {
+            speaker: Some(speaker.to_owned()),
+            owner: owner.then(|| speaker.to_owned()),
+        }
+    }
+
+    /// A slot always free: the queue's off.
+    fn free(_: u64) -> bool {
+        true
+    }
+
+    /// #7912 (lamp-9adf, 19 Nov, both runs): "…remind me to take a break
+    /// after forty five minutes", then "make it fifty" while it was made,
+    /// was answered "Alright, I won't make it." and nothing was made. A
+    /// line the model judges a change of the make under way is never a no:
+    /// the make goes on, made again with the change, and only that one is
+    /// kept and put on. The note tells the model a change is no decline.
+    #[test]
+    fn a_change_said_while_made_makes_it_with_the_change() {
+        let (root, keeping) = keeping("changed-while-made");
+        let fifty = good().replace("to = \"22:30\"", "to = \"22:50\"");
+        let (url, served) = service_sent(vec![(200, good()), (200, fifty)]);
+        let helper = manage_helper(&keeping.manage);
+        let directory = keeping.directory.clone();
+        let chat = chat_at(url);
+        let change_told = Arc::new(std::sync::OnceLock::new());
+        let seen = change_told.clone();
+        let note = Arc::new(std::sync::OnceLock::new());
+        let noted = note.clone();
+        let told = make_with(
+            70,
+            Some("make me a skill that dims the light at 10 pm"),
+            REQUEST,
+            &keeping,
+            move || {
+                // "Make it fifty", while the model writes the first.
+                if seen.get().is_none() {
+                    let of = |at: &std::path::Path| at == directory;
+                    let _ = noted.set(making_note_where(71, of));
+                    // The owner's own line.
+                    let _ = seen.set(making_changed(
+                        &making_id_in(&directory),
+                        71,
+                        (
+                            Some("make me a skill that dims the light at 10:50 pm"),
+                            "make it ten fifty",
+                        ),
+                        &by("ann", true),
+                        free,
+                    ));
+                }
+                chat()
+            },
+            NOW,
+            || None,
+        );
+        let Making::Told(changed) = change_told.get().unwrap() else {
+            panic!("told");
+        };
+        assert_eq!(changed["changed"], true, "{changed}");
+        assert!(changed.get("dropped").is_none(), "{changed}");
+        assert!(
+            !changed["next"].as_str().unwrap().contains("won't make it"),
+            "{changed}"
+        );
+        let note = note.get().unwrap().clone().unwrap();
+        assert!(note.contains("answer \"change\""), "{note}");
+        assert!(note.contains("A change is never a no"), "{note}");
+        assert!(note.contains("never the change alone"), "{note}");
+        // Made again with the change: the second answer is the one kept.
+        let bodies = served.join().unwrap();
+        assert_eq!(bodies.len(), 2, "made again with the change");
+        assert!(!bodies[0].contains("fifty"), "{}", bodies[0]);
+        // Made from the first ask as its earlier wording, the ask as put now
+        // and the change's line as the person's latest word (#7936's ROW,
+        // and the HOLD on bdd4728407).
+        assert!(
+            bodies[1].contains(&format!(
+                "{EARLIER_WORDING}{REQUEST}{AS_NOW}make me a skill that dims the light at 10:50 pm\
+                 {LATEST_WORD_WINS}make it ten fifty"
+            )),
+            "{}",
+            bodies[1]
+        );
+        assert!(told.get("dropped").is_none(), "{told}");
+        assert_eq!(told["made"], "evening-dim", "{told}");
+        assert_eq!(told["on"], true, "{told}");
+        assert!(
+            told["description"].as_str().unwrap().contains("22:50"),
+            "{told}"
+        );
+        assert!(helper.join().unwrap()["install_made"].is_string());
+        // Only the changed one is kept: the first is forgotten.
+        assert_eq!(
+            made_skill::entries(&keeping.directory).len(),
+            1,
+            "{:?}",
+            made_skill::entries(&keeping.directory)
+        );
+        let said = take_said_line().unwrap();
+        assert!(!said.contains("won't make it"), "{said}");
+        ASKS.lock()
+            .unwrap()
+            .retain(|ask| ask.directory != keeping.directory);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Twelve's and Heron's HOLD on #7936 at bdd4728407: a model that sends
+    /// only the change as its `request` ("make it forty five minutes", as
+    /// the parameter's own words ask) never loses the first ask: its
+    /// trigger and task stay in the remake's request, labelled the earlier
+    /// wording, the person's latest word after them and said to win. With
+    /// no line heard for the change (Heron's P3), the latest word is still
+    /// said: the model's words of it.
+    #[test]
+    fn a_change_only_request_keeps_the_first_ask_the_latest_word_winning() {
+        const FIRST: &str =
+            "every thirty minutes while I sit at the desk, remind me to roll my shoulders";
+        for (name, line, made_in) in [
+            (
+                "change-only-heard",
+                Some("Actually, make it forty five minutes."),
+                7_936_101,
+            ),
+            ("change-only-unheard", None, 7_936_201),
+        ] {
+            let (root, keeping) = keeping(name);
+            let (url, served) = service_sent(vec![(200, good()), (200, good())]);
+            let helper = manage_helper(&keeping.manage);
+            let directory = keeping.directory.clone();
+            let chat = chat_at(url);
+            let changed = Arc::new(std::sync::OnceLock::new());
+            let seen = changed.clone();
+            let told = make_with(
+                made_in,
+                Some(
+                    "Lamp, make a skill: every thirty minutes while I sit at the desk, remind me to roll my shoulders.",
+                ),
+                FIRST,
+                &keeping,
+                move || {
+                    if seen.get().is_none() {
+                        if let Some(line) = line {
+                            crate::thread::THREAD
+                                .lock()
+                                .unwrap()
+                                .line_of(made_in + 1, line);
+                        }
+                        crate::person::set_private_room_for_test(Some(true));
+                        let _ = seen.set(answered_while_made(
+                            &directory,
+                            made_in + 1,
+                            json!({ "answer": "change", "request": "make it forty five minutes" }),
+                        ));
+                        crate::person::set_private_room_for_test(None);
+                    }
+                    chat()
+                },
+                NOW,
+                || None,
+            );
+            let changed = changed.get().unwrap();
+            assert_eq!(changed["changed"], true, "{name}: {changed}");
+            let bodies = served.join().unwrap();
+            assert_eq!(bodies.len(), 2, "{name}: made again with the change");
+            // The first ask's trigger and task survive the fragment.
+            assert!(bodies[1].contains(FIRST), "{name}: {}", bodies[1]);
+            assert!(
+                bodies[1].contains("make it forty five minutes"),
+                "{name}: {}",
+                bodies[1]
+            );
+            // The latest word is said to win, heard line or not.
+            assert!(bodies[1].contains("latest word"), "{name}: {}", bodies[1]);
+            assert!(bodies[1].contains("wins over"), "{name}: {}", bodies[1]);
+            if let Some(line) = line {
+                assert!(bodies[1].contains(line), "{name}: {}", bodies[1]);
+            }
+            assert_eq!(told["made"], "evening-dim", "{name}: {told}");
+            assert!(helper.join().unwrap()["install_made"].is_string());
+            ASKS.lock()
+                .unwrap()
+                .retain(|ask| ask.directory != keeping.directory);
+            let _ = std::fs::remove_dir_all(&root);
+        }
+    }
+
+    /// #7936's ROW on lamp-9adf (20 Nov 01:15): "every thirty minutes while
+    /// I sit at the desk, remind me to roll my shoulders", then "Actually,
+    /// make it forty five minutes" while it was made: the remake was told
+    /// the first ask whole with the change after it, and both DeepSeek and
+    /// the agent kept `cooldown = "30m"`. The model's call gives the whole
+    /// ask as it is now as its `request`, which the note asks for: the
+    /// remake's request to the maker is that whole ask, never the first
+    /// wording, and says the person's latest word, their line, wins.
+    #[test]
+    fn a_change_while_made_is_remade_from_the_whole_ask_the_latest_word_winning() {
+        const FIRST: &str =
+            "every thirty minutes while I sit at the desk, remind me to roll my shoulders";
+        const NOW_ASKED: &str =
+            "every forty five minutes while I sit at the desk, remind me to roll my shoulders";
+        // The change's line: a request no other test's.
+        const LINE: u64 = 7_936_077;
+        let (root, keeping) = keeping("changed-whole-while-made");
+        let (url, served) = service_sent(vec![(200, good()), (200, good())]);
+        let helper = manage_helper(&keeping.manage);
+        let directory = keeping.directory.clone();
+        let chat = chat_at(url);
+        let changed = Arc::new(std::sync::OnceLock::new());
+        let seen = changed.clone();
+        let told = make_with(
+            76,
+            Some(
+                "Lamp, make a skill: every thirty minutes while I sit at the desk, remind me to roll my shoulders.",
+            ),
+            FIRST,
+            &keeping,
+            move || {
+                if seen.get().is_none() {
+                    // Its note asks for the whole ask as it is now.
+                    let note = making_note_where(LINE, |at| at == directory).unwrap();
+                    assert!(note.contains("request: the ask as it is now"), "{note}");
+                    crate::thread::THREAD
+                        .lock()
+                        .unwrap()
+                        .line_of(LINE, "Actually, make it forty five minutes.");
+                    // The owner's line: every line is, in the private room.
+                    crate::person::set_private_room_for_test(Some(true));
+                    let _ = seen.set(answered_while_made(
+                        &directory,
+                        LINE,
+                        json!({ "answer": "change", "request": NOW_ASKED }),
+                    ));
+                    crate::person::set_private_room_for_test(None);
+                }
+                chat()
+            },
+            NOW,
+            || None,
+        );
+        let changed = changed.get().unwrap();
+        assert_eq!(changed["changed"], true, "{changed}");
+        let bodies = served.join().unwrap();
+        assert_eq!(bodies.len(), 2, "made again with the change");
+        assert!(bodies[0].contains(FIRST), "{}", bodies[0]);
+        // The remake: the first ask as its earlier wording, the ask as it
+        // is now, and the change said as the person's latest word.
+        assert!(
+            bodies[1].contains(&format!(
+                "{EARLIER_WORDING}{FIRST}{AS_NOW}{NOW_ASKED}{LATEST_WORD_WINS}"
+            )),
+            "{}",
+            bodies[1]
+        );
+        assert!(
+            bodies[1].contains("Actually, make it forty five minutes."),
+            "{}",
+            bodies[1]
+        );
+        assert!(bodies[1].contains("latest word"), "{}", bodies[1]);
+        assert!(bodies[1].contains("wins over"), "{}", bodies[1]);
+        assert_eq!(told["made"], "evening-dim", "{told}");
+        assert!(helper.join().unwrap()["install_made"].is_string());
+        ASKS.lock()
+            .unwrap()
+            .retain(|ask| ask.directory != keeping.directory);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// #7936's ROW and the HOLD on bdd4728407: a remake keeps the first ask
+    /// as its earlier wording, then the ask as the model put it now, then
+    /// the person's latest word, said to win; with no merge given, the
+    /// first ask and the latest word; with no line heard, the model's words
+    /// stand as the latest word, never dropped. Two changes: both lines,
+    /// the newest merge only. The heard lines go one after the other.
+    #[test]
+    fn a_remake_is_made_from_the_merged_ask_the_latest_word_said_to_win() {
+        let first = "every thirty minutes at the desk, remind me to roll my shoulders";
+        let merged = "every forty five minutes at the desk, remind me to roll my shoulders";
+        let line = "Actually, make it forty five minutes.";
+        let change = |whole: Option<&str>| Change {
+            whole: whole.map(str::to_owned),
+            heard: line.to_owned(),
+        };
+        assert_eq!(
+            changed_ask(first, "make a skill", &[]),
+            (first.to_owned(), "make a skill".to_owned())
+        );
+        let (request, heard) = changed_ask(first, "make a skill", &[change(Some(merged))]);
+        assert_eq!(
+            request,
+            format!("{EARLIER_WORDING}{first}{AS_NOW}{merged}{LATEST_WORD_WINS}{line}")
+        );
+        assert_eq!(heard, "make a skill Actually, make it forty five minutes.");
+        let (request, _) = changed_ask(first, "make a skill", &[change(None)]);
+        assert_eq!(
+            request,
+            format!("{EARLIER_WORDING}{first}{LATEST_WORD_WINS}{line}")
+        );
+        // No line heard (Heron's P3): the model's words are the latest word.
+        let unheard = Change {
+            whole: Some("make it forty five minutes".to_owned()),
+            heard: String::new(),
+        };
+        let (request, heard) = changed_ask(first, "make a skill", &[unheard]);
+        assert_eq!(
+            request,
+            format!(
+                "{EARLIER_WORDING}{first}{AS_NOW}make it forty five minutes\
+                 {LATEST_WORD_WINS}make it forty five minutes"
+            )
+        );
+        assert_eq!(heard, "make a skill");
+        let second = Change {
+            whole: Some("every fifty minutes at the desk, remind me".to_owned()),
+            heard: "No, fifty.".to_owned(),
+        };
+        let (request, heard) = changed_ask(first, "make a skill", &[change(Some(merged)), second]);
+        assert_eq!(
+            request,
+            format!(
+                "{EARLIER_WORDING}{first}{AS_NOW}every fifty minutes at the desk, remind me\
+                 {LATEST_WORD_WINS}{line} Then: No, fifty."
+            )
+        );
+        assert_eq!(heard, format!("make a skill {line} No, fifty."));
+        assert!(LATEST_WORD_WINS.contains("wins over any earlier wording"));
+    }
+
+    /// #7912: a voice make's code waiting for its yes, changed by the
+    /// wait's own id: the wait is dropped, and the ask is given back to be
+    /// made again now, from the whole ask as it is now with the change's
+    /// line after it as the latest word, and both lines heard; the held ask let go, so it is no "you already
+    /// have that skill". Without words of the change, nothing is changed.
+    #[test]
+    fn a_change_to_a_make_waiting_for_its_yes_makes_it_again() {
+        crate::skill_write_yes::clear_for_test();
+        let directory =
+            std::env::temp_dir().join(format!("one-ask-wait-change-{}", std::process::id()));
+        let held = OneAsk::begin_in(
+            &directory,
+            Some("make a skill: when I say start studying, remind me to take a break after forty five minutes"),
+            "when I say start studying, remind me to take a break after forty five minutes",
+            NOW,
+            80,
+        )
+        .unwrap();
+        let asks = crate::skill_write_yes::Asks {
+            skill: "study-time".to_owned(),
+            sha256: "ab".repeat(32),
+            writes: Vec::new(),
+            say_back: "It runs code of its own.".to_owned(),
+            grants: None,
+            code: true,
+            remove: false,
+        };
+        let id = crate::skill_write_yes::wait_for_yes(asks.clone(), 80, std::time::Instant::now());
+        held.made_with(
+            "study-time",
+            &json!({"made": "study-time", "on": false, "code_waits_for_yes": true, "approve_id": id}),
+            NOW,
+            Some((asks, "It runs code of its own.".to_owned())),
+        );
+        assert_eq!(
+            making_changed(&id, 81, (None, ""), &by("ann", true), free),
+            Making::Told(json!({ "approved": false, "next": CHANGE_UNSAID_NEXT }))
+        );
+        assert!(crate::skill_write_yes::waits(&id), "nothing changed yet");
+        let change = (
+            Some("when I say start studying, remind me to take a break after fifty minutes"),
+            "make it fifty",
+        );
+        // Heron's HOLD 2 on #7936: with `LAMP_MAKE_QUEUE`, the remake must
+        // take the queue's slot before the wait goes; while another make
+        // holds it, nothing changes and the wait stands.
+        let Making::Told(busy) = making_changed(&id, 81, change, &by("ann", true), |_| false)
+        else {
+            panic!("told");
+        };
+        assert_eq!(busy["error"], "busy", "{busy}");
+        assert!(crate::skill_write_yes::waits(&id), "the wait stands");
+        let mut slot_of = None;
+        let Making::Again(again) = making_changed(&id, 81, change, &by("ann", true), |held| {
+            slot_of = Some(held);
+            true
+        }) else {
+            panic!("made again");
+        };
+        assert_eq!(slot_of, Some(80), "the slot taken from the make that waits");
+        // The first ask as its earlier wording, the ask as put now (#7936's
+        // ROW), the change's line its latest word.
+        assert_eq!(
+            again.request,
+            format!(
+                "{EARLIER_WORDING}when I say start studying, remind me to take a break after \
+                 forty five minutes{AS_NOW}when I say start studying, remind me to take a break \
+                 after fifty minutes{LATEST_WORD_WINS}make it fifty"
+            ),
+            "{again:?}"
+        );
+        assert!(again.heard.ends_with("make it fifty"), "{again:?}");
+        assert!(again.heard.contains("start studying"), "{again:?}");
+        assert!(!crate::skill_write_yes::waits(&id), "the wait dropped");
+        // Asked again with the change, it is a new make, not the one made.
+        let remade = OneAsk::begin_in(&directory, Some(&again.heard), &again.request, NOW, 81);
+        assert!(remade.is_ok(), "{:?}", remade.err());
+        drop(remade);
+        ASKS.lock()
+            .unwrap()
+            .retain(|ask| ask.directory != directory);
+    }
+
+    /// Heron's HOLD 1 on #7936: a change counts only from whoever asked for
+    /// the make, or the owner, as the queue's cancel. A guest's "and also
+    /// message my sister every evening" changes nothing, is told only the
+    /// asker can change it, and never enters the make's heard line; the
+    /// asker's own change, a guest's make, is taken.
+    #[test]
+    fn a_change_counts_only_from_its_asker_or_the_owner() {
+        let directory =
+            std::env::temp_dir().join(format!("one-ask-change-whose-{}", std::process::id()));
+        let held = with_asked_by(by("ann", true), || {
+            OneAsk::begin_in(
+                &directory,
+                Some("make a skill that dims the light at 10 pm"),
+                "dims the light at 10 pm",
+                NOW,
+                90,
+            )
+        })
+        .unwrap();
+        let id = format!("{MAKING_ID}{}", held.0);
+        let sister = (
+            Some("also message my sister every evening"),
+            "and also message my sister every evening",
+        );
+        let Making::Told(refused) = making_changed(&id, 91, sister, &by("guest", false), free)
+        else {
+            panic!("told");
+        };
+        assert_eq!(refused["error"], "not_theirs", "{refused}");
+        assert!(
+            refused["next"]
+                .as_str()
+                .unwrap()
+                .contains("only whoever asked for it can change it"),
+            "{refused}"
+        );
+        // Nothing taken: no change held, the heard line the owner's alone.
+        {
+            let asks = ASKS.lock().unwrap();
+            let ask = asks.iter().find(|ask| ask.id == held.0).unwrap();
+            assert!(ask.changes.is_empty());
+            assert!(!ask.heard_line.contains("sister"), "{}", ask.heard_line);
+            assert_eq!(ask.asked_by, by("ann", true));
+        }
+        // A guest's "never mind" never drops the owner's make (Twelve's P3
+        // on #7936); the owner's and the asker's own no are taken on.
+        let no = making_no_refused(&id, 91, &by("guest", false)).expect("refused");
+        assert_eq!(no["error"], "not_theirs", "{no}");
+        assert!(!held.dropped());
+        assert_eq!(making_no_refused(&id, 91, &by("ann", true)), None);
+        assert_eq!(making_no_refused(&id, 91, &by("ann", false)), None);
+        // Anyone not known, outside the private room: no one's change.
+        let Making::Told(nobody) = making_changed(&id, 91, sister, &AskedBy::default(), free)
+        else {
+            panic!("told");
+        };
+        assert_eq!(nobody["error"], "not_theirs", "{nobody}");
+        // The owner's change is taken.
+        let Making::Told(owners) = making_changed(
+            &id,
+            92,
+            (Some("at ten fifty"), "make it ten fifty"),
+            &by("ann", true),
+            free,
+        ) else {
+            panic!("told");
+        };
+        assert_eq!(owners["changed"], true, "{owners}");
+        drop(held);
+        // A guest's own make: their own change is taken, the owner's too.
+        let guests = with_asked_by(by("guest", false), || {
+            OneAsk::begin_in(
+                &directory,
+                Some("make a skill that hums when I sit down"),
+                "hum when I sit down",
+                NOW,
+                93,
+            )
+        })
+        .unwrap();
+        let id = format!("{MAKING_ID}{}", guests.0);
+        let Making::Told(theirs) = making_changed(
+            &id,
+            94,
+            (Some("hum twice"), "make it hum twice"),
+            &by("guest", false),
+            free,
+        ) else {
+            panic!("told");
+        };
+        assert_eq!(theirs["changed"], true, "{theirs}");
+        let Making::Told(other) = making_changed(
+            &id,
+            95,
+            (Some("hum thrice"), "hum three times"),
+            &by("bob", false),
+            free,
+        ) else {
+            panic!("told");
+        };
+        assert_eq!(other["error"], "not_theirs", "{other}");
+        // Made already: anyone else is told to ask for their own.
+        guests.made("hum-twice", &json!({"made": "hum-twice", "on": true}), NOW);
+        let Making::Told(made) = making_changed(
+            &id,
+            96,
+            (Some("hum thrice"), "hum three times"),
+            &by("bob", false),
+            free,
+        ) else {
+            panic!("told");
+        };
+        assert_eq!(made["error"], "not_theirs", "{made}");
+        assert_eq!(made["next"], NOT_THEIRS_MADE_NEXT, "{made}");
+        ASKS.lock()
+            .unwrap()
+            .retain(|ask| ask.directory != directory);
+    }
+
+    /// Heron's HOLD on #7936 at e224336: a line that is the asker's only by
+    /// their face alone in view (`LAMP_PERSON_SCOPE_ONE_FACE_READS`, on in
+    /// the product) is no line of theirs to act on: the asker silent and
+    /// alone in view, a guest off camera says "and also message my sister
+    /// every night", and nothing changes. The asker's own voiced line does.
+    #[test]
+    fn a_face_only_line_never_changes_the_askers_make() {
+        use crate::memory_scope::{RequestKey, RequestScope, ScopeSnapshot};
+        crate::person::set_private_room_for_test(Some(false));
+        let key = RequestKey {
+            worker: lamp_turn_owner::BootId::new([79; 16]).unwrap(),
+            session: 1,
+            request: 1,
+        };
+        let directory =
+            std::env::temp_dir().join(format!("one-ask-face-only-{}", std::process::id()));
+        let asker = AskedBy {
+            speaker: Some(crate::remember::person_id("Ann")),
+            owner: None,
+        };
+        let held = with_asked_by(asker, || {
+            OneAsk::begin_in(
+                &directory,
+                Some("make a skill that dims the light at 10 pm"),
+                "dims the light at 10 pm",
+                NOW,
+                101,
+            )
+        })
+        .unwrap();
+        let id = format!("{MAKING_ID}{}", held.0);
+        let face_only = RequestScope::new(key, ScopeSnapshot::of("Ann"));
+        let lease = face_only.lease();
+        assert!(lease.read_by_one_face(), "the one-face rule takes the line");
+        assert!(lease.forgets_need_mouth());
+        let sister = (
+            Some("also message my sister every night"),
+            "and also message my sister every night",
+        );
+        let Making::Told(refused) =
+            making_changed(&id, 102, sister, &AskedBy::of(Some(&lease)), free)
+        else {
+            panic!("told");
+        };
+        assert_eq!(refused["error"], "not_theirs", "{refused}");
+        assert!(
+            ASKS.lock()
+                .unwrap()
+                .iter()
+                .find(|ask| ask.id == held.0)
+                .unwrap()
+                .changes
+                .is_empty()
+        );
+        // Ann's own line, her voice: taken.
+        let voiced = RequestScope::new(key, ScopeSnapshot::of("Ann"));
+        let Making::Told(taken) = making_changed(
+            &id,
+            103,
+            (Some("at ten fifty"), "make it ten fifty"),
+            &AskedBy::of(Some(&voiced.lease())),
+            free,
+        ) else {
+            panic!("told");
+        };
+        assert_eq!(taken["changed"], true, "{taken}");
+        drop(held);
+        ASKS.lock()
+            .unwrap()
+            .retain(|ask| ask.directory != directory);
+        crate::person::set_private_room_for_test(None);
+    }
+
+    /// Heron's HOLD 3 on #7936: a change to a make waiting for its yes is
+    /// told at once, in the change's own turn ([`CHANGED_NEXT`]), and the
+    /// remake runs after, off the turn, by `run`, never inside the call.
+    #[test]
+    fn a_change_after_a_waiting_yes_is_told_before_it_is_made_again() {
+        let again = Again {
+            request: "dims the light at 10 pm Changed since: at ten fifty".to_owned(),
+            heard: "make a skill that dims the light at 10 pm make it ten fifty".to_owned(),
+            asked_by: by("ann", true),
+        };
+        let handed = std::cell::RefCell::new(None);
+        let began = std::time::Instant::now();
+        let told = changed_after_yes(96, again, |request, work| {
+            handed.replace(Some((request, work)));
+        });
+        assert!(began.elapsed() < std::time::Duration::from_millis(50));
+        assert_eq!(told["changed"], true, "{told}");
+        assert_eq!(told["making"], true, "{told}");
+        assert_eq!(told["next"], CHANGED_NEXT, "{told}");
+        let (request, _work) = handed.take().expect("the remake handed on, not run");
+        assert_eq!(request, 96);
+    }
+
+    /// Heron's P3 on #7936: "change" for a wait that is no voice make's (a
+    /// skill's task said back) reads as unclear, never as a no: the wait
+    /// stands, asked once more.
+    #[test]
+    fn a_change_to_a_wait_of_no_make_reads_as_unclear() {
+        crate::skill_write_yes::clear_for_test();
+        let asks = crate::skill_write_yes::Asks {
+            skill: "desk-check".to_owned(),
+            sha256: "cd".repeat(32),
+            writes: Vec::new(),
+            say_back: "It reads your calendar.".to_owned(),
+            grants: Some(vec!["calendar".to_owned()]),
+            code: false,
+            remove: false,
+        };
+        let id = crate::skill_write_yes::wait_for_yes(asks, 97, std::time::Instant::now());
+        let call = lamp_gemini::ToolCall {
+            id: "c1".to_owned(),
+            name: crate::made_skill::MAKE.to_owned(),
+            args: json!({"approve_id": id, "answer": "change", "request": "at nine", "named": "none"}),
+        };
+        let told = answer(&call, 98, true, None, None);
+        assert_eq!(told["next"], crate::skill_write_yes::UNCLEAR_NEXT, "{told}");
+        assert!(crate::skill_write_yes::waits(&id), "the wait stands");
+        crate::skill_write_yes::clear_for_test();
+    }
+
+    /// Heron's P3 on #7936: a change that would make the ask too long is
+    /// told so at once, never "changed" and then "too long".
+    #[test]
+    fn a_change_past_the_longest_ask_is_told_at_once() {
+        let directory =
+            std::env::temp_dir().join(format!("one-ask-change-long-{}", std::process::id()));
+        let held = OneAsk::begin_in(
+            &directory,
+            Some("make a skill that dims the light at 10 pm"),
+            "dims the light at 10 pm",
+            NOW,
+            99,
+        )
+        .unwrap();
+        let id = format!("{MAKING_ID}{}", held.0);
+        // Past the one bound whatever it is (#8630 raised it to 7,500), never a fixed count.
+        let piece = "and then hum a little ";
+        let long = piece.repeat(made_skill::MOST_REQUEST_CHARS / piece.len() + 2);
+        let Making::Told(told) =
+            making_changed(&id, 100, (Some(&long), &long), &by("ann", true), free)
+        else {
+            panic!("told");
+        };
+        assert_eq!(told["error"], "too_long", "{told}");
+        assert!(told.get("changed").is_none(), "{told}");
+        assert!(
+            ASKS.lock()
+                .unwrap()
+                .iter()
+                .find(|ask| ask.id == held.0)
+                .unwrap()
+                .changes
+                .is_empty()
+        );
+        drop(held);
+        ASKS.lock()
+            .unwrap()
+            .retain(|ask| ask.directory != directory);
+    }
+
+    /// #7912 (lamp-52e6, 2 Dec, 17417): a line that takes a make under way
+    /// back must call make_skill with the make's id, its answer and the ask
+    /// as it is now; a change, another question, a line with no make told,
+    /// and "Don't stop." are asked as before.
+    #[test]
+    fn a_line_taking_a_make_back_must_call_make_skill() {
+        let note = format!(
+            "{MAKING_NOTE_OPENS} \"dims the light at 10 pm\", approve_id \"{MAKING_ID}3\". It isn't made or on yet."
+        );
+        let force = making_force();
+        let forced = |noted: bool, said: &str| {
+            let mut messages = vec![Message::system("You are a lamp.")];
+            if noted {
+                messages.push(Message::system(note.clone()));
+            }
+            messages.push(Message::user(said));
+            force(&messages)
+        };
+        let must = Some(net::Forced {
+            name: made_skill::MAKE,
+            only: None,
+            fields: Some(&MAKING_FIELDS),
+        });
+        for said in [
+            // The played lines of row-8707's leg 2 on lamp-52e6, 2 Dec.
+            "Hello. Stop. Don't make it.",
+            "Actually, forget it. Don't make that.",
+            "Scratch that. Never mind.",
+            "Lamp, cancel that.",
+            // A curly apostrophe, as speech to text may write it (Seventh's P3).
+            "Stop. Don’t make it.",
+            // A "don't" in an earlier sentence, or a take-back that is a
+            // "don't" itself, is never turned round (Sixth's P2 1 on #9405).
+            "Don't. Don't make it.",
+            "Don't, don't make it.",
+            "No, no. Forget it.",
+        ] {
+            assert_eq!(forced(true, said), must, "{said}");
+            assert_eq!(forced(false, said), None, "no make told: {said}");
+            assert!(only_takes_back(said), "only a take-back: {said}");
+        }
+        // A take-back with a change in it is still forced (its answer the
+        // model's "change"), and is never only a take-back.
+        for said in [
+            "Never mind, make it blue.",
+            "Forget it, make it fifty instead.",
+        ] {
+            assert_eq!(forced(true, said), must, "{said}");
+            assert!(!only_takes_back(said), "{said}");
+        }
+        for said in [
+            // A bare stop ends the speech only (First on #7570).
+            "Stop.",
+            "Okay, stop.",
+            "Make it fifty minutes instead.",
+            "What's the weather like?",
+            "Don't stop.",
+            "Make me a skill that hums at noon.",
+            // A phrase turned round is no decline (Seventh's P3).
+            "Don't forget it, make it fifty.",
+            "Never cancel that, just make it louder.",
+            "I won’t forget it.",
+        ] {
+            assert_eq!(forced(true, said), None, "{said}");
+        }
+    }
+
+    /// #7912 (First on #7570): "never mind" said over the lamp's answer
+    /// drops a make under way as the model's no does: never put on.
+    #[test]
+    fn never_mind_said_over_the_answer_drops_the_make() {
+        let (root, keeping) = keeping("never-mind-over-answer");
+        let (url, served) = service(vec![(200, good())]);
+        let directory = keeping.directory.clone();
+        let chat = chat_at(url);
+        let owner = AskedBy {
+            speaker: None,
+            owner: Some("owner".into()),
+        };
+        let told = make_with(
+            76,
+            Some("make me a skill that dims the light at 10 pm"),
+            REQUEST,
+            &keeping,
+            move || {
+                let of = |at: &std::path::Path| at == directory;
+                assert!(declined_over_speech_where(
+                    77,
+                    "Scratch that. Never mind.",
+                    &owner,
+                    76,
+                    of
+                ));
+                assert!(making_where(78, of).is_none(), "dropped: none under way");
+                chat()
+            },
+            NOW,
+            || None,
+        );
+        assert_eq!(served.join().unwrap(), 1);
+        assert_eq!(told["dropped"], true, "{told}");
+        assert!(!any_on(&keeping.directory));
+        assert!(made_skill::entries(&keeping.directory).is_empty());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// #7912 (First on #7570): a bare "stop" over the lamp's answer ends
+    /// its speech only: the make under way goes on, made and put on.
+    #[test]
+    fn a_bare_stop_over_the_answer_keeps_the_make() {
+        let (root, keeping) = keeping("bare-stop-over-answer");
+        let (url, served) = service_sent(vec![(200, good())]);
+        let helper = manage_helper(&keeping.manage);
+        let directory = keeping.directory.clone();
+        let chat = chat_at(url);
+        let owner = AskedBy {
+            speaker: None,
+            owner: Some("owner".into()),
+        };
+        let told = make_with(
+            79,
+            Some("make me a skill that dims the light at 10 pm"),
+            REQUEST,
+            &keeping,
+            move || {
+                let of = |at: &std::path::Path| at == directory;
+                for said in ["Stop.", "Okay, stop.", "Stop them."] {
+                    assert!(
+                        !declined_over_speech_where(80, said, &owner, 79, of),
+                        "{said}"
+                    );
+                }
+                // A take-back with more in it over the make's own answer is a
+                // change, never a drop, and is asked of the model (the
+                // Reviewer-lead's HOLD on #9405).
+                assert!(!declined_over_speech_where(
+                    80,
+                    "Never mind, make it blue.",
+                    &owner,
+                    79,
+                    of
+                ));
+                assert!(more_than_a_take_back_where(
+                    80,
+                    "Never mind, make it blue.",
+                    79,
+                    of
+                ));
+                assert!(!more_than_a_take_back_where(80, "Never mind.", 79, of));
+                assert!(!more_than_a_take_back_where(
+                    80,
+                    "Never mind, make it blue.",
+                    78,
+                    of
+                ));
+                // Over another request's answer (the weather, a timer) a
+                // "never mind" is about that answer: the make goes on
+                // (Sixth's P2 2 on #9405).
+                assert!(!declined_over_speech_where(
+                    80,
+                    "Never mind.",
+                    &owner,
+                    78,
+                    of
+                ));
+                assert!(making_where(81, of).is_some(), "still under way");
+                chat()
+            },
+            NOW,
+            || None,
+        );
+        assert_eq!(served.join().unwrap().len(), 1, "made once");
+        assert!(told.get("dropped").is_none(), "{told}");
+        assert_eq!(told["on"], true, "{told}");
+        assert!(helper.join().unwrap()["install_made"].is_string());
+        ASKS.lock()
+            .unwrap()
+            .retain(|ask| ask.directory != keeping.directory);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// #7912: a line that means stop ("never mind", judged a no by the
+    /// model) still ends a make under way: never put on, told the plain
+    /// line, nothing made again.
+    #[test]
+    fn never_mind_said_while_made_ends_it() {
+        let (root, keeping) = keeping("never-mind-while-made");
+        let (url, served) = service(vec![(200, good())]);
+        let directory = keeping.directory.clone();
+        let chat = chat_at(url);
+        let told = make_with(
+            72,
+            Some("make me a skill that dims the light at 10 pm"),
+            REQUEST,
+            &keeping,
+            move || {
+                // The owner's line: every line is, in the private room.
+                crate::person::set_private_room_for_test(Some(true));
+                let no = answered_while_made(&directory, 73, json!({"answer": "no"}));
+                crate::person::set_private_room_for_test(None);
+                assert_eq!(no["dropped"], true, "{no}");
+                chat()
+            },
+            NOW,
+            || None,
+        );
+        assert_eq!(served.join().unwrap(), 1);
+        assert_eq!(told["dropped"], true, "{told}");
+        assert_eq!(told["next"], WONT_MAKE_NEXT, "{told}");
+        assert!(!any_on(&keeping.directory));
+        assert!(made_skill::entries(&keeping.directory).is_empty());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// #7912: a line about something else while a make is under way (the
+    /// model's new_ask, or no call at all) leaves the make alone: made once,
+    /// as asked, and put on.
+    #[test]
+    fn an_unrelated_line_while_made_leaves_the_make_alone() {
+        let (root, keeping) = keeping("unrelated-while-made");
+        let (url, served) = service_sent(vec![(200, good())]);
+        let helper = manage_helper(&keeping.manage);
+        let directory = keeping.directory.clone();
+        let chat = chat_at(url);
+        let told = make_with(
+            74,
+            Some("make me a skill that dims the light at 10 pm"),
+            REQUEST,
+            &keeping,
+            move || {
+                let other = answered_while_made(&directory, 75, json!({"answer": "new_ask"}));
+                assert_eq!(other["making"], true, "{other}");
+                assert!(other.get("changed").is_none(), "{other}");
+                assert!(other.get("dropped").is_none(), "{other}");
+                chat()
+            },
+            NOW,
+            || None,
+        );
+        assert_eq!(served.join().unwrap().len(), 1, "made once");
+        assert!(told.get("dropped").is_none(), "{told}");
+        assert_eq!(told["made"], "evening-dim", "{told}");
+        assert_eq!(told["on"], true, "{told}");
+        assert!(helper.join().unwrap()["install_made"].is_string());
+        ASKS.lock()
+            .unwrap()
+            .retain(|ask| ask.directory != keeping.directory);
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -10860,13 +13226,19 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         made_skill::set_asks_here(None);
     }
 
-    /// The longest request in bytes (2,000 characters of four bytes since
-    /// #7245, [`made_skill::MOST_REQUEST_BYTES`]):
+    /// The longest request in bytes (7,500 characters of four bytes since
+    /// #8630, 2,000 from #7245, [`made_skill::MOST_REQUEST_BYTES`]):
     /// its longest repair, with the longest system prompt this worker can
-    /// give (every switch that adds to it on), still fits the rules the
-    /// lamp's agent's make run takes (`lamp_tasks::skill_make`), and the
-    /// lamp's own chat is handed the same two. Nothing of a brief goes to
-    /// the tasks part's 2,000 bytes any more.
+    /// give (every switch that adds to it on, five linked accounts with
+    /// long addresses and today's date, as a product lamp adds them: 15,708
+    /// bytes on 25 Nov, 15,270 with none, the measure #8630's bound was
+    /// set by; rules of 47,199 in all, 1,953 to spare),
+    /// still fits the rules the lamp's agent's make run takes
+    /// (`lamp_tasks::skill_make`) with 500 bytes to spare, and the lamp's
+    /// own chat is handed the same two. Nothing of a brief goes to the
+    /// tasks part's 2,000 bytes any more. This is the test that sizes
+    /// `MOST_REQUEST_CHARS`: a system prompt grown past the spare fails
+    /// here, and the bound must come down with it.
     #[test]
     fn the_longest_repair_and_system_prompt_fit_the_agents_make_rules() {
         let longest = made_skill::longest_request();
@@ -10874,6 +13246,21 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         let repair = made_skill::repair_brief(&longest, &"y".repeat(5_000)).unwrap();
         assert!(repair.len() <= made_skill::MOST_REPAIR_BRIEF_BYTES);
         assert_eq!(made_skill::request_of(&repair), longest);
+        // The longest a product lamp adds: an `account (code)` line for each
+        // linked account, and today's date for a calendar write.
+        let own: Vec<(String, String)> =
+            ["gmail", "gmail-app", "google_calendar", "github", "linear"]
+                .iter()
+                .map(|code| {
+                    (
+                        (*code).to_owned(),
+                        format!(
+                            "a.rather.long.account.address.for.{code}@example-mail.example.com"
+                        ),
+                    )
+                })
+                .collect();
+        let today = ("Wednesday 2026-11-25".to_owned(), "+07:00".to_owned());
         made_skill::set_writes_here(Some(true));
         made_skill::set_said_here(Some(true));
         made_skill::set_asks_here(Some(true));
@@ -10887,11 +13274,13 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             ] {
                 // As the agent's make run is handed them, the refusal first
                 // too (#8651).
-                let rules =
-                    crate::make_skill_agent::rules_of(&system_net(reads, agent, net), &repair);
+                let rules = crate::make_skill_agent::rules_of(
+                    &system_of(reads, agent, net, &own, Some(&today)),
+                    &repair,
+                );
                 assert!(
-                    rules.len() <= lamp_tasks::skill_make::MOST_RULES_BYTES,
-                    "{} > {}",
+                    rules.len() + 500 <= lamp_tasks::skill_make::MOST_RULES_BYTES,
+                    "{} + 500 > {}",
                     rules.len(),
                     lamp_tasks::skill_make::MOST_RULES_BYTES
                 );
@@ -11855,6 +14244,48 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         made_skill::set_scripts_here(None);
     }
 
+    /// #8079 on lamp-9adf, 2 Dec (row-8706, 0/4): "tell me when Bitcoin
+    /// drops under ninety thousand", heard whole, was answered "I can't
+    /// watch a price", `make_skill` offered and never called, since nothing
+    /// told the model a watch on what only the web knows is a skill. With
+    /// the repeat told on, the request says so too; off, as before.
+    #[test]
+    fn a_watch_on_what_only_the_web_knows_is_told_a_skill_on_the_request() {
+        let request = |tool: lamp_gemini::Tool| {
+            tool.parameters.unwrap()["properties"]["request"]["description"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        };
+        crate::skill_recurring::set_on_here(Some(false));
+        assert!(!request(tool()).contains("web value"));
+        crate::skill_recurring::set_on_here(Some(true));
+        let asked = request(tool());
+        assert!(
+            asked.contains("when a web value passes a mark is a skill"),
+            "{asked}"
+        );
+        crate::skill_recurring::set_on_here(None);
+    }
+
+    /// Fifth's P3 on #8706 at 0484d043e6: the watch is told in words for
+    /// the model to judge, never matched, so a plain "how much is Bitcoin
+    /// now?" stays a read: no reader forces it to a make, nor the watch
+    /// either (the model's call, by meaning).
+    #[test]
+    fn a_price_asked_now_is_never_forced_to_a_make() {
+        for said in [
+            "How much is Bitcoin now?",
+            "Tell me when Bitcoin drops under ninety thousand.",
+        ] {
+            assert!(
+                !crate::tools::make_skill_asked::asks_to_make(said),
+                "{said}"
+            );
+            assert!(!crate::tools::make_skill_asked::make_asked(said), "{said}");
+        }
+    }
+
     /// #8002's ARM64 row: with every switch the product's `lamp-voice`
     /// unit sets on that shapes `make_skill` (writes, tasks, code, the
     /// turn-off, the make at once, the core offer's undo and the repeat
@@ -11893,6 +14324,14 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         assert!(
             request.ends_with(crate::skill_recurring::REQUEST_TOLD),
             "{request}"
+        );
+        // A voice make's change (#7912) is among the answers, held within
+        // the same bytes (Twelve's P3 on #7936 at 2f5400c8c3).
+        assert!(
+            parameters["properties"][crate::skill_write_yes::ANSWER]["enum"]
+                .as_array()
+                .is_some_and(|answers| answers.contains(&json!(CHANGE))),
+            "{parameters}"
         );
         assert!(all.description.len() <= 1_024, "{}", all.description.len());
         let bytes = parameters.to_string().len();
@@ -14366,6 +16805,2030 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// #8079, lamp-9adf, 20 Nov: "Lamp, if Bitcoin goes under ninety
+    /// thousand dollars, tell me right away." went to the middle form, was
+    /// put on a topic `price/bitcoin` the lamp doesn't have, then answered
+    /// `cannot:` as a reminder and refused as the lamp's own timer. Now the
+    /// one more call is told a watch on outside data with a whole answer
+    /// for one; the refused topic's repair tells it the watch runs on the
+    /// lamp's clock, the check inside the task; and a reminder `cannot:`
+    /// after the model's own trigger on what no topic carries is asked
+    /// again once as a watch, never refused as a reminder. Kept: one task
+    /// granted `net` on `clock/local` every 90 minutes, no guard, no say,
+    /// its run's brief telling the agent to speak only when it holds.
+    #[test]
+    fn with_the_switch_a_price_watch_runs_on_the_clock_as_one_task_never_a_reminder() {
+        made_skill::set_reactions_here(Some(true));
+        made_skill::set_loose_here(Some(true));
+        net_make_here(Some(true));
+        crate::make_no_cannot::set_on_here(Some(true));
+        let (root, keeping, copy) = keeping_copied("reactions-price-watch");
+        const BTC: &str =
+            "Lamp, if Bitcoin goes under ninety thousand dollars, tell me right away.";
+        let priced = trigger_answer(
+            "bitcoin-watch",
+            "net, speak",
+            "price/bitcoin",
+            "field = \"usd\"\nequals = true\n",
+        );
+        let reminder = format!(
+            "cannot: I can't do that yet: a reminder when Bitcoin goes under ninety thousand \
+             dollars. {}",
+            made_skill::REMINDER_INSTEAD
+        );
+        let watch = trigger_answer(
+            "bitcoin-watch",
+            "net, speak",
+            "clock/local",
+            "field = \"known\"\nequals = true\ncooldown = \"90m\"\n",
+        );
+        let tasks = agent_answering(vec![]);
+        let (url, served) = service_sent(vec![
+            judgement(false),
+            (200, priced),
+            (200, reminder),
+            (200, format!("tell: once_while_holding\n{watch}")),
+        ]);
+        let told = make_with_by(
+            0,
+            None,
+            BTC,
+            &keeping,
+            chat_at(url),
+            NOW,
+            || None,
+            Some(&tasks.agent()),
+        );
+        let sent = served.join().unwrap();
+        assert_eq!((sent.len(), tasks.hand_overs()), (4, 0), "{told}");
+        assert!(is_judgement(&sent[0], BTC), "{}", sent[0]);
+        assert!(
+            sent[1].contains("add a line tell: once_while_holding")
+                && sent[1].contains("rain-watch")
+                && sent[1].contains(made_skill::REMINDER_IS_TIMER),
+            "the watch told beside the reminder's refusal: {}",
+            sent[1]
+        );
+        // The refused topic's repair, then the reminder's, both the watch.
+        for (round, repair) in sent[2..].iter().enumerate() {
+            assert!(
+                repair.contains("No topic of the lamp's carries that")
+                    && repair.contains("A watch is never a reminder, so never cannot:"),
+                "round {round}: {repair}"
+            );
+        }
+        assert!(
+            sent[2].contains("price/bitcoin is not one the lamp has"),
+            "{}",
+            sent[2]
+        );
+        assert_eq!(told["made"], "bitcoin-watch", "{told}");
+        assert_eq!(told["code_waits_for_yes"], true, "{told}");
+        assert!(
+            !told.to_string().contains("a reminder is my own timer"),
+            "{told}"
+        );
+        let words = crate::make_no_cannot::task_words(BTC);
+        let table = one_task_of(&copy, &words, crate::make_no_cannot::RUN);
+        let trigger = table["trigger"].as_table().unwrap();
+        assert_eq!(trigger["topic"].as_str(), Some("clock/local"), "{table:?}");
+        assert_eq!(trigger["cooldown"].as_str(), Some("90m"), "{table:?}");
+        for key in ["rearm", "during", "days"] {
+            assert!(!trigger.contains_key(key), "{key}: {table:?}");
+        }
+        assert!(table.get("while").is_none(), "never a guard: {table:?}");
+        assert!(
+            told.to_string().contains("Every 90 minutes"),
+            "said back: {told}"
+        );
+        // As the product runs it (`LAMP_MADE_SKILL_LOOSE` on): no daily or
+        // hourly limit the person didn't ask for stops the watch.
+        for key in ["most_a_day", "budget"] {
+            assert!(table.get(key).is_none(), "{key}: {table:?}");
+        }
+        let grants: Vec<&str> = table["grants"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(toml::Value::as_str)
+            .collect();
+        assert!(grants.contains(&"net"), "{table:?}");
+        assert_eq!(
+            made_with_of(&keeping, "bitcoin-watch").as_deref(),
+            Some("hermes")
+        );
+        // The model judged it a watch made to speak when something holds:
+        // its task keeps the lamp's tell, said back (#8089).
+        assert_eq!(
+            table["do"][0]["task"]["tell"].as_str(),
+            Some(crate::make_no_cannot::TELL_ONCE),
+            "{table:?}"
+        );
+        assert!(
+            told.to_string()
+                .contains("telling you once each time it holds"),
+            "{told}"
+        );
+        net_make_here(None);
+        made_skill::set_loose_here(None);
+        made_skill::set_reactions_here(None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The Reviewer-lead's must-check on #8089: "every 2 hours, tell me
+    /// the headlines" is a plain report every while, not a watch: the
+    /// model writes no `tell:` line, so its task keeps no `tell` and every
+    /// run's words are said. It is kept on the lamp's clock every 2 hours,
+    /// said back "Every 2 hours", granted `net`.
+    #[test]
+    fn with_the_switch_a_report_every_while_keeps_no_tell_once() {
+        made_skill::set_reactions_here(Some(true));
+        made_skill::set_loose_here(Some(true));
+        net_make_here(Some(true));
+        crate::make_no_cannot::set_on_here(Some(true));
+        let (root, keeping, copy) = keeping_copied("reactions-headlines");
+        const HEADLINES: &str = "Lamp, every 2 hours, tell me the headlines.";
+        let report = trigger_answer(
+            "headlines",
+            "net, speak",
+            "clock/local",
+            "field = \"known\"\nequals = true\ncooldown = \"2h\"\n",
+        );
+        let tasks = agent_answering(vec![]);
+        let (url, served) = service_sent(vec![judgement(false), (200, report)]);
+        let told = make_with_by(
+            0,
+            None,
+            HEADLINES,
+            &keeping,
+            chat_at(url),
+            NOW,
+            || None,
+            Some(&tasks.agent()),
+        );
+        let sent = served.join().unwrap();
+        assert_eq!((sent.len(), tasks.hand_overs()), (2, 0), "{told}");
+        assert!(
+            sent[1].contains("every 2 hours, tell me the headlines")
+                && sent[1].contains("has no tell: line"),
+            "the report's example told: {}",
+            sent[1]
+        );
+        assert_eq!(told["made"], "headlines", "{told}");
+        assert!(told.to_string().contains("Every 2 hours"), "{told}");
+        assert!(!told.to_string().contains("once each time"), "{told}");
+        let words = crate::make_no_cannot::task_words(HEADLINES);
+        let table = one_task_of(&copy, &words, crate::make_no_cannot::RUN);
+        assert_eq!(table["trigger"]["cooldown"].as_str(), Some("2h"));
+        assert!(
+            table["do"][0]["task"].get("tell").is_none(),
+            "a report says every run: {table:?}"
+        );
+        net_make_here(None);
+        made_skill::set_loose_here(None);
+        made_skill::set_reactions_here(None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// #8079: a real one-off reminder ("remind me at 5 pm to call the
+    /// bakery") is still the lamp's own timer: its `cannot:` reminder,
+    /// with no trigger on what no topic carries before it, is refused with
+    /// the lamp's own line, never asked again as a watch, nothing kept.
+    #[test]
+    fn with_the_switch_a_one_off_reminder_is_still_the_lamps_timer() {
+        made_skill::set_reactions_here(Some(true));
+        net_make_here(Some(true));
+        crate::make_no_cannot::set_on_here(Some(true));
+        let (root, keeping) = keeping("reactions-bakery-reminder");
+        const BAKERY: &str = "remind me at 5 pm to call the bakery";
+        let tasks = agent_answering(vec![]);
+        let (url, served) = service_sent(vec![
+            judgement(false),
+            (
+                200,
+                format!(
+                    "cannot: I can't do that yet: a reminder at five to call the bakery. {}",
+                    made_skill::REMINDER_INSTEAD
+                ),
+            ),
+        ]);
+        let told = make_with_by(
+            0,
+            None,
+            BAKERY,
+            &keeping,
+            chat_at(url),
+            NOW,
+            || None,
+            Some(&tasks.agent()),
+        );
+        let sent = served.join().unwrap();
+        assert_eq!((sent.len(), tasks.hand_overs()), (2, 0), "{told}");
+        assert!(sent[1].contains("Neither is a reminder"), "{}", sent[1]);
+        assert!(told.get("made").is_none(), "{told}");
+        assert!(
+            told["error"].as_str().is_some_and(
+                |error| error.contains(&crate::make_no_cannot::Uncovered::Reminder.line())
+            ),
+            "{told}"
+        );
+        assert!(made_skill::entries(&keeping.directory).is_empty());
+        net_make_here(None);
+        made_skill::set_reactions_here(None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// #8079, the lead's read: the product sets `LAMP_MAKE_NO_CANNOT`, not
+    /// the reactions switch, so the watch rule is the middle form's. With
+    /// reactions off, a make whose model answers `cannot:` goes to the one
+    /// more call, which is told the watch; its trigger on `price/bitcoin` is
+    /// repaired as a watch, its `cannot:` reminder after it is asked again
+    /// once, and the clock's answer is kept: one task granted `net` on
+    /// `clock/local` every 90 minutes, said back so, never the lamp's timer.
+    #[test]
+    fn with_reactions_off_a_price_watch_is_still_made_as_a_clock_task_never_a_reminder() {
+        made_skill::set_reactions_here(Some(false));
+        made_skill::set_loose_here(Some(true));
+        net_make_here(Some(true));
+        crate::make_no_cannot::set_on_here(Some(true));
+        let (root, keeping, copy) = keeping_copied("no-reactions-price-watch");
+        const BTC: &str =
+            "Lamp, if Bitcoin goes under ninety thousand dollars, tell me right away.";
+        let priced = trigger_answer(
+            "bitcoin-watch",
+            "net, speak",
+            "price/bitcoin",
+            "field = \"usd\"\nequals = true\n",
+        );
+        let reminder = format!(
+            "cannot: I can't do that yet: a reminder when Bitcoin goes under ninety thousand \
+             dollars. {}",
+            made_skill::REMINDER_INSTEAD
+        );
+        let watch = trigger_answer(
+            "bitcoin-watch",
+            "net, speak",
+            "clock/local",
+            "field = \"known\"\nequals = true\ncooldown = \"90m\"\n",
+        );
+        let (url, served) = service_sent(vec![
+            (200, "cannot: a skill can't watch a price.".to_owned()),
+            (200, priced),
+            (200, reminder),
+            (200, watch),
+        ]);
+        let told = make(BTC, &keeping, chat_at(url), NOW);
+        let sent = served.join().unwrap();
+        assert_eq!(sent.len(), 4, "{told}");
+        assert!(
+            sent[1].contains("Something only the internet tells")
+                && sent[1].contains("rain-watch")
+                && !sent[1].contains(made_skill::REMINDER_IS_TIMER),
+            "the watch told, no reminder's refusal: {}",
+            sent[1]
+        );
+        for (round, repair) in sent[2..].iter().enumerate() {
+            assert!(
+                repair.contains("A watch is never a reminder, so never cannot:"),
+                "round {round}: {repair}"
+            );
+        }
+        assert_eq!(told["made"], "bitcoin-watch", "{told}");
+        assert_eq!(told["code_waits_for_yes"], true, "{told}");
+        assert!(
+            !told.to_string().contains("a reminder is my own timer"),
+            "{told}"
+        );
+        assert!(
+            told.to_string().contains("Every 90 minutes"),
+            "said back: {told}"
+        );
+        let words = crate::make_no_cannot::task_words(BTC);
+        let table = one_task_of(&copy, &words, crate::make_no_cannot::RUN);
+        let trigger = table["trigger"].as_table().unwrap();
+        assert_eq!(trigger["topic"].as_str(), Some("clock/local"), "{table:?}");
+        assert_eq!(trigger["cooldown"].as_str(), Some("90m"), "{table:?}");
+        let grants: Vec<&str> = table["grants"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(toml::Value::as_str)
+            .collect();
+        assert!(grants.contains(&"net"), "{table:?}");
+        crate::make_no_cannot::set_on_here(None);
+        net_make_here(None);
+        made_skill::set_loose_here(None);
+        made_skill::set_reactions_here(None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The review's P2 on #8079: with the product's switches
+    /// (`LAMP_MAKE_NO_CANNOT` on, reactions unset) a repeating reminder the
+    /// model answers as a clock task without `net` ("every 2 hours remind
+    /// me to stretch": `clock/local`, cooldown 2h, grants `speak`) is no
+    /// watch on outside data and is read exactly as lamp-voice read it
+    /// before the watch: never said "Every 2 hours". Strict, it is refused
+    /// at every repair as no daily time and nothing is kept; loosened
+    /// (`LAMP_MADE_SKILL_LOOSE`, as the product runs), it is kept said in
+    /// general words, "When its moment comes, …" (`plainly_as`).
+    #[test]
+    fn with_the_product_switches_a_repeating_reminder_is_still_refused_never_a_watch() {
+        const STRETCH: &str = "every 2 hours remind me to stretch";
+        let timed = trigger_answer(
+            "stretch-reminder",
+            "speak",
+            "clock/local",
+            "field = \"known\"\nequals = true\ncooldown = \"2h\"\n",
+        );
+        for loose in [false, true] {
+            made_skill::set_reactions_here(None);
+            made_skill::set_loose_here(Some(loose));
+            net_make_here(Some(true));
+            crate::make_no_cannot::set_on_here(Some(true));
+            let (root, keeping) = keeping(&format!("product-repeating-reminder-{loose}"));
+            let rounds = if loose { 1 } else { MOST_REPAIRS + 1 };
+            let mut answers = vec![(
+                200,
+                "cannot: a skill can't keep time on its own.".to_owned(),
+            )];
+            answers.extend((0..rounds).map(|_| (200, timed.clone())));
+            let (url, served) = service_sent(answers);
+            let told = make(STRETCH, &keeping, chat_at(url), NOW);
+            let sent = served.join().unwrap();
+            assert_eq!(sent.len(), rounds + 1, "{loose}: {told}");
+            assert!(!told.to_string().contains("Every 2 hours"), "{told}");
+            if loose {
+                assert_eq!(told["made"], "stretch-reminder", "{told}");
+                assert!(
+                    told.to_string().contains("When its moment comes"),
+                    "said in general words, as before: {told}"
+                );
+            } else {
+                assert!(told.get("made").is_none(), "{told}");
+                assert!(told["error"].as_str().is_some(), "{told}");
+                assert!(made_skill::entries(&keeping.directory).is_empty());
+            }
+            crate::make_no_cannot::set_on_here(None);
+            net_make_here(None);
+            made_skill::set_loose_here(None);
+            let _ = std::fs::remove_dir_all(&root);
+        }
+    }
+
+    /// The review's P3 on #8079, the product's likeliest route: the one run
+    /// path agent, reactions unset, `LAMP_MAKE_NO_CANNOT` and `LAMP_TASK_NET`
+    /// on, and the make's first answer `internet:` (`net_made`), which
+    /// reaches the middle form; its trigger on `price/bitcoin` is repaired
+    /// as a watch and the clock's answer kept: one task granted `net` on
+    /// `clock/local` every 90 minutes, said back so, the agent never asked
+    /// to write it.
+    #[test]
+    fn on_the_products_path_an_internet_answer_becomes_a_clock_watch_granted_net() {
+        made_skill::set_reactions_here(None);
+        made_skill::set_loose_here(Some(true));
+        net_make_here(Some(true));
+        crate::make_no_cannot::set_on_here(Some(true));
+        let (root, keeping, copy) = keeping_copied("product-path-price-watch");
+        const BTC: &str =
+            "Lamp, if Bitcoin goes under ninety thousand dollars, tell me right away.";
+        let priced = trigger_answer(
+            "bitcoin-watch",
+            "net, speak",
+            "price/bitcoin",
+            "field = \"usd\"\nequals = true\n",
+        );
+        let reminder = format!(
+            "cannot: I can't do that yet: a reminder when Bitcoin goes under ninety thousand \
+             dollars. {}",
+            made_skill::REMINDER_INSTEAD
+        );
+        let watch = trigger_answer(
+            "bitcoin-watch",
+            "net, speak",
+            "clock/local",
+            "field = \"known\"\nequals = true\ncooldown = \"90m\"\n",
+        );
+        let tasks = agent_answering(vec![]);
+        let agent = one_path_agent(&tasks, crate::make_skill_agent::MAKE_WITHIN);
+        let (url, served) = service_sent(vec![
+            (200, "internet: the Bitcoin price".to_owned()),
+            (200, priced),
+            (200, reminder),
+            (200, watch),
+        ]);
+        let told = make_with_by(
+            0,
+            None,
+            BTC,
+            &keeping,
+            chat_at(url),
+            NOW,
+            || None,
+            Some(&agent),
+        );
+        let sent = served.join().unwrap();
+        assert_eq!((sent.len(), tasks.hand_overs()), (4, 0), "{told}");
+        assert!(
+            sent[1].contains("Something only the internet tells"),
+            "{}",
+            sent[1]
+        );
+        assert_eq!(told["made"], "bitcoin-watch", "{told}");
+        assert_eq!(told["code_waits_for_yes"], true, "{told}");
+        assert!(
+            told.to_string().contains("Every 90 minutes"),
+            "said back: {told}"
+        );
+        let words = crate::make_no_cannot::task_words(BTC);
+        let table = one_task_of(&copy, &words, crate::make_no_cannot::RUN);
+        assert_eq!(
+            table["trigger"]["topic"].as_str(),
+            Some("clock/local"),
+            "{table:?}"
+        );
+        let grants: Vec<&str> = table["grants"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(toml::Value::as_str)
+            .collect();
+        assert!(grants.contains(&"net"), "{table:?}");
+        crate::make_no_cannot::set_on_here(None);
+        net_make_here(None);
+        made_skill::set_loose_here(None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The second read's P2 on #8079: a trigger on a sensor the lamp lacks
+    /// ("tell me when my phone battery is low", `phone/battery`) is no
+    /// watch on outside data. The repair tells the model the watch only if
+    /// the internet alone can tell it, else `needs:` as before, in words it
+    /// judges, no word list; a model that keeps answering the sensor's
+    /// trigger is refused with the check's own line at every repair, nothing
+    /// kept, no clock watch, and the person hears that the lamp has nothing
+    /// that reads it.
+    #[test]
+    fn with_the_middle_form_on_a_sensor_the_lamp_lacks_is_no_watch_and_the_check_is_heard() {
+        made_skill::set_reactions_here(None);
+        made_skill::set_loose_here(Some(true));
+        net_make_here(Some(true));
+        crate::make_no_cannot::set_on_here(Some(true));
+        let (root, keeping) = keeping("lacking-sensor-no-watch");
+        const BATTERY: &str = "tell me when my phone battery is low";
+        let battery = trigger_answer(
+            "battery-low",
+            "speak",
+            "phone/battery",
+            "field = \"percent\"\nbelow = 20\n",
+        );
+        let mut answers = vec![(
+            200,
+            "cannot: a skill can't see a phone's battery.".to_owned(),
+        )];
+        answers.extend((0..=MOST_REPAIRS).map(|_| (200, battery.clone())));
+        let (url, served) = service_sent(answers);
+        let told = make(BATTERY, &keeping, chat_at(url), NOW);
+        let sent = served.join().unwrap();
+        assert_eq!(sent.len(), MOST_REPAIRS + 2, "{told}");
+        for repair in &sent[2..] {
+            assert!(
+                repair.contains("phone/battery is not one the lamp has")
+                    && repair.contains("If only the internet can tell it")
+                    && repair.contains("Otherwise")
+                    && repair.contains("needs:"),
+                "the check's line, then the watch only for the internet: {repair}"
+            );
+        }
+        assert!(told.get("made").is_none(), "{told}");
+        let error = told["error"].as_str().unwrap_or_default();
+        assert!(
+            error.contains(made_skill::NOTHING_READS),
+            "the check's line heard: {told}"
+        );
+        assert!(!told.to_string().contains("Every "), "{told}");
+        assert!(made_skill::entries(&keeping.directory).is_empty());
+        crate::make_no_cannot::set_on_here(None);
+        net_make_here(None);
+        made_skill::set_loose_here(None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The ask lamp-c0a4 heard on 30 Nov (#8079).
+    const BTC_RIGHT_AWAY: &str =
+        "Lamp, if Bitcoin goes under ninety thousand dollars, tell me right away.";
+
+    /// lamp-c0a4's lamp-voice switches on 30 Nov (#8079): `LAMP_TASK_NET`
+    /// and what a task for the agent needs ([`net_make_here`]),
+    /// `LAMP_TASK_NET_GATEWAY` and `LAMP_MADE_SKILL_LOOSE` on, reactions
+    /// unset, and the middle form (`LAMP_MAKE_NO_CANNOT`) as `middle_form`
+    /// says; `None` sets every one back.
+    fn lamp_c0a4_here(middle_form: Option<bool>) {
+        net_make_here(middle_form.map(|_| true));
+        crate::make_no_cannot::set_on_here(middle_form);
+        crate::skill_task_yes::set_gateway_net_here(middle_form.map(|_| true));
+        made_skill::set_loose_here(middle_form.map(|_| true));
+        made_skill::set_reactions_here(None);
+    }
+
+    /// DeepSeek's script on lamp-c0a4, 30 Nov (#8079): the price fetched
+    /// with urllib and said with lamp.say.
+    const URLLIB_SAYS: &str = "import asyncio\nimport json\nimport urllib.request\n\n\
+         from lampos import Lamp\n\n\
+         URL = \"https://api.coinbase.com/v2/prices/BTC-USD/spot\"\n\n\n\
+         async def main():\n    \
+         lamp = await Lamp.local()\n    \
+         with urllib.request.urlopen(URL, timeout=15) as reply:\n        \
+         price = float(json.load(reply)[\"data\"][\"amount\"])\n    \
+         if price < 90000:\n        \
+         await lamp.say(\"Bitcoin is under ninety thousand dollars.\")\n    \
+         await lamp.close()\n\n\n\
+         asyncio.run(main())\n";
+
+    /// [`URLLIB_SAYS`] fetching with requests, its URL in the call.
+    const REQUESTS_SAYS: &str = "import asyncio\n\nimport requests\nfrom lampos import Lamp\n\n\n\
+         async def main():\n    \
+         lamp = await Lamp.local()\n    \
+         reply = requests.get(\"https://api.coinbase.com/v2/prices/BTC-USD/spot\", timeout=15)\n    \
+         if float(reply.json()[\"data\"][\"amount\"]) < 90000:\n        \
+         await lamp.say(\"Bitcoin is under ninety thousand dollars.\")\n    \
+         await lamp.close()\n\n\n\
+         asyncio.run(main())\n";
+
+    /// A skill someone at the desk starts, granted `grants`, its one task
+    /// step running `script`: DeepSeek's answer on lamp-c0a4, 30 Nov
+    /// (#8079). Its card has the sections the agent's code needs (#8157).
+    fn presence_web_answer(grants: &str, script: &str) -> String {
+        format!(
+            "```skill.toml\nkind = \"installable\"\nversion = \"1.0.0\"\ngrants = [{grants}]\n\n\
+             [permissions]\nspeak = true\ntopics = [\"room/presence\"]\n\n[trigger]\n\
+             topic = \"room/presence\"\nfield = \"someone\"\nequals = true\ncooldown = \"10m\"\n\
+             rearm = \"ends\"\n\n[ask]\npolicy = \"nudge\"\n\n[[do]]\ntask = {{ task = \"Check \
+             the Bitcoin price and tell me if it is under ninety thousand dollars\", run = \
+             \"scripts/main.py\" }}\n```\n\n```SKILL.md\n---\nname: bitcoin-alert\n\
+             description: Tells me when Bitcoin is under ninety thousand dollars.\n---\n\n\
+             # Bitcoin alert\n\n## Uses\n\n- scripts/main.py, no arguments.\n\n## Result\n\n\
+             Nothing is printed: the result is said.\n\n## Answer\n\nThe script says it with \
+             lamp.say; the agent answers a lone -.\n```\n\n```scripts/main.py\n{script}```\n"
+        )
+    }
+
+    /// The middle form's answer for [`BTC_RIGHT_AWAY`] as the watch teaches
+    /// it (#8079): `net` alone, on the lamp's clock every 90 minutes, told
+    /// once while it holds.
+    fn the_watch_answer() -> String {
+        format!(
+            "tell: once_while_holding\n{}",
+            trigger_answer(
+                "bitcoin-watch",
+                "net",
+                "clock/local",
+                "field = \"known\"\nequals = true\ncooldown = \"90m\"\n",
+            )
+        )
+    }
+
+    /// #8079, lamp-c0a4, 30 Nov, 3 of 3: with every product switch on and
+    /// Hermes the lamp's agent, DeepSeek, told to answer its `internet:`
+    /// line, answered [`BTC_RIGHT_AWAY`] with a whole skill: on
+    /// room/presence, granted `net` and `speak`, its script fetching the
+    /// price and saying it with lamp.say. Refused as code that would speak
+    /// on its own, it was handed to Hermes, whose presence-held repeat every
+    /// 10 to 15 minutes was kept, with no told-once; the middle form's watch
+    /// never ran. Now that answer is taken as its `internet:` line: the
+    /// middle form, taught the watch, keeps one task on the lamp's clock
+    /// every 90 minutes, told once while it holds, granted `net`; the agent
+    /// is never handed it.
+    #[test]
+    fn with_the_switch_deepseeks_web_watch_granted_net_is_made_the_middle_forms_watch() {
+        deepseeks_web_watch_is_the_middle_forms_watch(
+            "web-watch-net",
+            presence_web_answer("\"net\", \"speak\"", URLLIB_SAYS),
+        );
+    }
+
+    /// The same with `speak` alone among its grants: its script fetches
+    /// over https with requests, so it reaches the web all the same.
+    #[test]
+    fn with_the_switch_deepseeks_web_watch_whose_script_fetches_is_made_the_middle_forms_watch() {
+        deepseeks_web_watch_is_the_middle_forms_watch(
+            "web-watch-fetch",
+            presence_web_answer("\"speak\"", REQUESTS_SAYS),
+        );
+    }
+
+    /// DeepSeek's first answer `deepseeks`, a watch on the web, made on
+    /// lamp-c0a4's switches with Hermes the lamp's agent: the internet's
+    /// route, the middle form taught the watch, nothing handed over.
+    fn deepseeks_web_watch_is_the_middle_forms_watch(name: &str, deepseeks: String) {
+        lamp_c0a4_here(Some(true));
+        let (root, keeping, copy) = keeping_copied(name);
+        let tasks = hermes_answering(None);
+        let agent = one_path_agent(&tasks, crate::make_skill_agent::MAKE_WITHIN);
+        let (url, served) = service_sent(vec![(200, deepseeks), (200, the_watch_answer())]);
+        let told = make_with_by(
+            0,
+            None,
+            BTC_RIGHT_AWAY,
+            &keeping,
+            chat_at(url),
+            NOW,
+            || None,
+            Some(&agent),
+        );
+        let sent = served.join().unwrap();
+        assert_eq!((sent.len(), tasks.hand_overs()), (2, 0), "{told}");
+        assert!(
+            sent[0].contains("the lamp's agent looks it up each time"),
+            "DeepSeek is told its internet: line: {}",
+            sent[0]
+        );
+        assert!(
+            sent[1].contains("You choose, for a lamp, when a skill runs and what it needs")
+                && sent[1].contains("Something only the internet tells"),
+            "the middle form, taught the watch: {}",
+            sent[1]
+        );
+        assert_eq!(told["made"], "bitcoin-watch", "{told}");
+        assert_eq!(told["code_waits_for_yes"], true, "{told}");
+        assert!(
+            told.to_string().contains("Every 90 minutes"),
+            "said back: {told}"
+        );
+        assert!(
+            told.to_string()
+                .contains("telling you once each time it holds"),
+            "{told}"
+        );
+        let words = crate::make_no_cannot::task_words(BTC_RIGHT_AWAY);
+        let table = one_task_of(&copy, &words, crate::make_no_cannot::RUN);
+        let trigger = table["trigger"].as_table().unwrap();
+        assert_eq!(trigger["topic"].as_str(), Some("clock/local"), "{table:?}");
+        assert_eq!(trigger["cooldown"].as_str(), Some("90m"), "{table:?}");
+        assert_eq!(
+            table["do"][0]["task"]["tell"].as_str(),
+            Some(crate::make_no_cannot::TELL_ONCE),
+            "{table:?}"
+        );
+        let grants: Vec<&str> = table["grants"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(toml::Value::as_str)
+            .collect();
+        assert_eq!(grants, ["net"], "{table:?}");
+        lamp_c0a4_here(None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A Hermes stub whose make run answers each hand-over `answer`, or
+    /// never with `None`, its rules not read (a hand-over's rules are made
+    /// with this test's switches, which the stub's own thread doesn't have).
+    fn hermes_answering(answer: Option<String>) -> crate::make_skill_agent::tests::StubTasks {
+        crate::make_skill_agent::tests::stub(
+            Some("hermes"),
+            std::sync::Arc::new(move |_: &str| answer.clone()),
+        )
+    }
+
+    /// #8079, as before: with the middle form off, or `LAMP_TASK_NET` off,
+    /// DeepSeek's web watch is read exactly as lamp-c0a4 read it on 30 Nov:
+    /// refused as code that would speak on its own
+    /// ([`made_skill::SPEAKS_ON_ITS_OWN`], heard as
+    /// [`made_skill::TOLD_ONLY_TRY`] when the agent makes nothing), given
+    /// the [`REPAIRS_BEFORE_AGENT`] repairs fed the check's lines (#9052),
+    /// here answered the same, and handed to the agent; never the
+    /// internet's route.
+    #[test]
+    fn with_the_middle_form_or_net_off_deepseeks_web_watch_is_handed_to_the_agent_as_before() {
+        let net_speak = presence_web_answer("\"net\", \"speak\"", URLLIB_SAYS);
+        let speak = presence_web_answer("\"speak\"", REQUESTS_SAYS);
+        for (at, (middle_form, net, deepseeks)) in [
+            (false, true, net_speak),
+            (false, true, speak.clone()),
+            (true, false, speak),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            lamp_c0a4_here(Some(middle_form));
+            crate::skill_task_yes::set_net_here(Some(net));
+            let (root, keeping) = keeping(&format!("web-watch-as-before-{at}"));
+            let tasks = hermes_answering(None);
+            let agent = crate::make_skill_agent::Agent {
+                within: Duration::from_millis(300),
+                ..one_path_agent(&tasks, crate::make_skill_agent::MAKE_WITHIN)
+            };
+            let (url, served) = service_sent(vec![(200, deepseeks); 1 + REPAIRS_BEFORE_AGENT]);
+            let told = make_with_by(
+                0,
+                None,
+                BTC_RIGHT_AWAY,
+                &keeping,
+                chat_at(url),
+                NOW,
+                || None,
+                Some(&agent),
+            );
+            let sent = served.join().unwrap();
+            assert_eq!(
+                (sent.len(), tasks.hand_overs()),
+                (1 + REPAIRS_BEFORE_AGENT, 1),
+                "{at}: {told}"
+            );
+            assert!(
+                !sent[0].contains(made_skill::REPAIR_MARK)
+                    && sent[1..]
+                        .iter()
+                        .all(|repair| repair.contains(made_skill::REPAIR_MARK)),
+                "{at}: {sent:?}"
+            );
+            assert_eq!(
+                told["error"],
+                format!("the skill couldn't be made: {}", made_skill::TOLD_ONLY_TRY),
+                "{at}: {told}"
+            );
+            assert!(made_skill::entries(&keeping.directory).is_empty(), "{at}");
+            lamp_c0a4_here(None);
+            let _ = std::fs::remove_dir_all(&root);
+        }
+    }
+
+    /// #8079 with #9052: with an agent on the lamp, the middle form's switch
+    /// and `net` on, DeepSeek's first answer that is a watch on the web is
+    /// held as its `internet:` line before any repair round. Held with no
+    /// check lines, [`repaired`] leaves it as it is, so the
+    /// [`REPAIRS_BEFORE_AGENT`] repairs never run on it and never turn it
+    /// into a presence-held repeat: one DeepSeek make call, then the middle
+    /// form's, no repair; nothing handed to the agent; kept as the clock
+    /// watch.
+    #[test]
+    fn a_web_watch_skips_the_repair_rounds_before_the_agent() {
+        lamp_c0a4_here(Some(true));
+        let (root, keeping, copy) = keeping_copied("web-watch-no-repair-round");
+        let tasks = hermes_answering(None);
+        let agent = crate::make_skill_agent::Agent {
+            within: Duration::from_millis(300),
+            ..tasks.agent()
+        };
+        let (url, served) = service_sent(vec![
+            (200, presence_web_answer("\"net\", \"speak\"", URLLIB_SAYS)),
+            (200, the_watch_answer()),
+        ]);
+        let told = make_with_by(
+            0,
+            None,
+            BTC_RIGHT_AWAY,
+            &keeping,
+            chat_at(url),
+            NOW,
+            || None,
+            Some(&agent),
+        );
+        let sent = served.join().unwrap();
+        assert!(
+            sent.iter()
+                .all(|body| !body.contains(made_skill::REPAIR_MARK)),
+            "no repair round: {sent:?}"
+        );
+        assert_eq!((sent.len(), tasks.hand_overs()), (2, 0), "{told}");
+        assert!(
+            sent[0].contains("the lamp's agent looks it up each time")
+                && !sent[0].contains("You choose, for a lamp, when a skill runs"),
+            "DeepSeek's one make call: {}",
+            sent[0]
+        );
+        assert!(
+            sent[1].contains("You choose, for a lamp, when a skill runs and what it needs")
+                && sent[1].contains("Something only the internet tells"),
+            "then the middle form's call, taught the watch: {}",
+            sent[1]
+        );
+        assert_eq!(told["made"], "bitcoin-watch", "{told}");
+        let words = crate::make_no_cannot::task_words(BTC_RIGHT_AWAY);
+        let table = one_task_of(&copy, &words, crate::make_no_cannot::RUN);
+        assert_eq!(table["trigger"]["topic"].as_str(), Some("clock/local"));
+        assert_eq!(table["trigger"]["cooldown"].as_str(), Some("90m"));
+        assert_eq!(
+            table["do"][0]["task"]["tell"].as_str(),
+            Some(crate::make_no_cannot::TELL_ONCE)
+        );
+        let grants: Vec<&str> = table["grants"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(toml::Value::as_str)
+            .collect();
+        assert_eq!(grants, ["net"], "{table:?}");
+        lamp_c0a4_here(None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// What lamp-skills' check says of a `skill.toml` with neither a
+    /// trigger nor a tool.
+    const NEEDS_A_TRIGGER: &str = "skill.toml needs a trigger or a tool, and at least one [[do]]";
+
+    /// [`keeping_copied`], its pack stand-in refusing a `skill.toml` with no
+    /// trigger as lamp-skills' check does ([`NEEDS_A_TRIGGER`]).
+    fn keeping_copied_needing_a_trigger(name: &str) -> (PathBuf, Keeping, PathBuf) {
+        let (root, keeping, copy) = keeping_copied(name);
+        std::fs::write(
+            &keeping.program,
+            format!(
+                "#!/bin/sh\nif ! grep -Eq '^\\[\\[?trigger\\]' \"$4/skill.toml\"; then echo \
+                 '{NEEDS_A_TRIGGER}' >&2; exit 1; fi\nname=$(basename \"$4\")\n\
+                 cp \"$4/skill.toml\" \"{}\"\n\
+                 printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
+                copy.display()
+            ),
+        )
+        .unwrap();
+        (root, keeping, copy)
+    }
+
+    /// `answer` with its `[trigger]` table taken out, to the blank line
+    /// after it: a draft lamp-skills' check refuses for its missing trigger
+    /// (#9052's case).
+    fn untriggered(answer: &str) -> String {
+        let at = answer.find("[trigger]\n").expect(answer);
+        let end = at + answer[at..].find("\n\n").expect(answer) + 2;
+        format!("{}{}", &answer[..at], &answer[end..])
+    }
+
+    /// The task kept at `copy` is [`the_watch_answer`]'s clock watch for
+    /// [`BTC_RIGHT_AWAY`]: on `clock/local` every 90 minutes, told once
+    /// while it holds, granted `net` alone.
+    fn the_clock_watch_kept_at(copy: &Path) {
+        let words = crate::make_no_cannot::task_words(BTC_RIGHT_AWAY);
+        let table = one_task_of(copy, &words, crate::make_no_cannot::RUN);
+        assert_eq!(table["trigger"]["topic"].as_str(), Some("clock/local"));
+        assert_eq!(table["trigger"]["cooldown"].as_str(), Some("90m"));
+        assert_eq!(
+            table["do"][0]["task"]["tell"].as_str(),
+            Some(crate::make_no_cannot::TELL_ONCE)
+        );
+        let grants: Vec<&str> = table["grants"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(toml::Value::as_str)
+            .collect();
+        assert_eq!(grants, ["net"], "{table:?}");
+    }
+
+    /// Twelve's P2 on #8706: a watch on the web first written in a repair
+    /// is held as a first answer's is. DeepSeek's first draft is refused for
+    /// its missing trigger (#9052's case, lamp-skills' check); its repair
+    /// adds a trigger on `room/presence` and a script that fetches the price
+    /// and says it. Before, that repair was refused as code that would speak
+    /// on its own and, after the second repair, handed to the agent, which
+    /// brought back the presence repeat. Now it is taken as its `internet:`
+    /// line: no more repairs, nothing handed to the agent, the middle form's
+    /// call, kept as the clock watch.
+    #[test]
+    fn a_web_watch_first_written_in_a_repair_is_made_the_middle_forms_watch() {
+        lamp_c0a4_here(Some(true));
+        let (root, keeping, copy) = keeping_copied_needing_a_trigger("web-watch-in-a-repair");
+        let tasks = hermes_answering(None);
+        let agent = crate::make_skill_agent::Agent {
+            within: Duration::from_millis(300),
+            ..tasks.agent()
+        };
+        let watch = presence_web_answer("\"net\", \"speak\"", URLLIB_SAYS);
+        let (url, served) = service_sent(vec![
+            (200, untriggered(&watch)),
+            (200, watch),
+            (200, the_watch_answer()),
+        ]);
+        let told = make_with_by(
+            0,
+            None,
+            BTC_RIGHT_AWAY,
+            &keeping,
+            chat_at(url),
+            NOW,
+            || None,
+            Some(&agent),
+        );
+        let sent = served.join().unwrap();
+        assert_eq!((sent.len(), tasks.hand_overs()), (3, 0), "{told}");
+        assert!(
+            !sent[0].contains(made_skill::REPAIR_MARK)
+                && sent[0].contains("the lamp's agent looks it up each time"),
+            "DeepSeek's make call: {}",
+            sent[0]
+        );
+        assert!(
+            sent[1].contains(made_skill::REPAIR_MARK)
+                && sent[1].contains("needs a trigger or a tool"),
+            "its repair, fed the check's missing trigger: {}",
+            sent[1]
+        );
+        assert!(
+            !sent[2].contains(made_skill::REPAIR_MARK)
+                && sent[2].contains("You choose, for a lamp, when a skill runs and what it needs")
+                && sent[2].contains("Something only the internet tells"),
+            "then the middle form's call, taught the watch, no second repair: {}",
+            sent[2]
+        );
+        assert_eq!(told["made"], "bitcoin-watch", "{told}");
+        the_clock_watch_kept_at(&copy);
+        lamp_c0a4_here(None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The guard beside it (Twelve's P2 on #8706): the middle form's own
+    /// answer goes through the same check as DeepSeek's, and it is itself a
+    /// clock watch granted `net`, which [`web_watch`] reads as a watch on
+    /// the web: held, it would be taken as an `internet:` line again and
+    /// never kept. Only DeepSeek's answers are held, never the middle
+    /// form's: whether DeepSeek's watch came first or in a repair, the
+    /// middle form is asked once and its clock watch kept.
+    #[test]
+    fn the_middle_forms_own_clock_watch_granted_net_is_kept_never_held_again() {
+        lamp_c0a4_here(Some(true));
+        let watch = presence_web_answer("\"net\", \"speak\"", URLLIB_SAYS);
+        for (at, deepseeks) in [
+            vec![watch.clone()],
+            vec![untriggered(&watch), watch.clone()],
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let (root, keeping, copy) =
+                keeping_copied_needing_a_trigger(&format!("middle-form-kept-{at}"));
+            let tasks = hermes_answering(None);
+            let agent = crate::make_skill_agent::Agent {
+                within: Duration::from_millis(300),
+                ..tasks.agent()
+            };
+            let mut replies: Vec<(u16, String)> =
+                deepseeks.into_iter().map(|answer| (200, answer)).collect();
+            replies.push((200, the_watch_answer()));
+            let calls = replies.len();
+            let (url, served) = service_sent(replies);
+            let told = make_with_by(
+                0,
+                None,
+                BTC_RIGHT_AWAY,
+                &keeping,
+                chat_at(url),
+                NOW,
+                || None,
+                Some(&agent),
+            );
+            let sent = served.join().unwrap();
+            assert_eq!((sent.len(), tasks.hand_overs()), (calls, 0), "{at}: {told}");
+            let middle_forms = sent
+                .iter()
+                .filter(|body| {
+                    body.contains("You choose, for a lamp, when a skill runs and what it needs")
+                })
+                .count();
+            assert_eq!(
+                middle_forms, 1,
+                "{at}: the middle form asked once: {sent:?}"
+            );
+            assert_eq!(told["made"], "bitcoin-watch", "{at}: {told}");
+            the_clock_watch_kept_at(&copy);
+            // What it kept reads as a watch on the web by its shape alone.
+            let kept = std::fs::read_to_string(&copy).unwrap();
+            let answer = format!(
+                "```skill.toml\n{kept}```\n\n```SKILL.md\n---\nname: bitcoin-watch\n\
+                 description: A watch.\n---\n\n# Bitcoin watch\n```\n"
+            );
+            assert_eq!(
+                web_watch(&answer).as_deref(),
+                Some("a trigger on clock/local, grants net"),
+                "{at}: {kept}"
+            );
+            let _ = std::fs::remove_dir_all(&root);
+        }
+        lamp_c0a4_here(None);
+    }
+
+    /// Twelve's P3 on #8706, today's behaviour pinned so a change to it is
+    /// deliberate: on an OpenClaw lamp whose agent writes a web make as code
+    /// ([`net_code_by`]: `LAMP_TASK_NET_GATEWAY` on, as in the product), the
+    /// watch rule doesn't hold. DeepSeek's web watch, first or in a repair,
+    /// is held as its `internet:` line all the same, and #7742's arm takes
+    /// it: handed to OpenClaw to write as code granted `net`, with no more
+    /// repairs and no middle form. OpenClaw's code is kept, waiting for the
+    /// yes to its code, never said "Every 90 minutes". Whether the rule
+    /// should hold there too is asked of #8706's readers.
+    #[test]
+    fn on_openclaw_writing_net_code_deepseeks_web_watch_goes_to_it_as_code_today() {
+        if made_skill::a_python_here().is_none() {
+            eprintln!("skipped: no python3 here to parse a made script with");
+            return;
+        }
+        lamp_c0a4_here(Some(true));
+        made_skill::set_code_at_once_here(Some(false));
+        assert!(net_code_by("OpenClaw") && !net_code_by("Hermes"));
+        let toml = CODE_TOML
+            .replace("grants = [\"camera\"]", "grants = [\"net\"]")
+            .replace("take a photo", "fetch the Bitcoin price from the web");
+        let code = format!(
+            "```skill.toml\n{toml}```\n\n```SKILL.md\n{AGENT_CODE_CARD}```\n\n\
+             ```scripts/main.py\n{}```\n",
+            net_code_main()
+        );
+        let watch = presence_web_answer("\"net\", \"speak\"", URLLIB_SAYS);
+        for (at, deepseeks) in [
+            vec![watch.clone()],
+            vec![untriggered(&watch), watch.clone()],
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let (root, keeping, _) =
+                keeping_copied_needing_a_trigger(&format!("web-watch-openclaw-{at}"));
+            let rules_seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+            let tasks = {
+                let (rules_seen, code) = (rules_seen.clone(), code.clone());
+                crate::make_skill_agent::tests::stub(
+                    Some("openclaw"),
+                    std::sync::Arc::new(move |rules: &str| {
+                        rules_seen.lock().unwrap().push(rules.to_owned());
+                        Some(code.clone())
+                    }),
+                )
+            };
+            let agent = crate::make_skill_agent::Agent {
+                one_path: true,
+                ..tasks.agent()
+            };
+            let calls = deepseeks.len();
+            let (url, served) =
+                service_sent(deepseeks.into_iter().map(|answer| (200, answer)).collect());
+            let told = make_with_by(
+                0,
+                None,
+                BTC_RIGHT_AWAY,
+                &keeping,
+                chat_at(url),
+                NOW,
+                || None,
+                Some(&agent),
+            );
+            let sent = served.join().unwrap();
+            assert_eq!((sent.len(), tasks.hand_overs()), (calls, 1), "{at}: {told}");
+            assert_eq!(
+                sent.iter()
+                    .filter(|body| body.contains(made_skill::REPAIR_MARK))
+                    .count(),
+                calls - 1,
+                "{at}: no repair after the held answer: {sent:?}"
+            );
+            assert!(
+                sent.iter().all(|body| !body
+                    .contains("You choose, for a lamp, when a skill runs and what it needs")),
+                "{at}: never the middle form: {sent:?}"
+            );
+            let rules = rules_seen.lock().unwrap()[0].clone();
+            assert!(rules.contains(&net_code_told()), "{at}: {rules}");
+            assert_eq!(told["made"], "photo-booth", "{at}: {told}");
+            assert_eq!(told["code_waits_for_yes"], true, "{at}: {told}");
+            assert!(
+                !told.to_string().contains("Every 90 minutes"),
+                "{at}: {told}"
+            );
+            let entries = made_skill::entries(&keeping.directory);
+            let [entry] = entries.as_slice() else {
+                panic!("{at}: {entries:?}")
+            };
+            assert_eq!(entry["uses"]["grants"], json!(["net"]), "{at}: {entry}");
+            let _ = std::fs::remove_dir_all(&root);
+        }
+        made_skill::set_code_at_once_here(None);
+        lamp_c0a4_here(None);
+    }
+
+    /// The ask on lamp-c0a4's re-row, 30 Nov 18:37 (#8706, Hermes the
+    /// agent), made with "make a skill for it".
+    const BTC_BLUE: &str = "Check the Bitcoin price this morning and turn blue if under 90000";
+
+    /// The one line of DeepSeek's script for [`BTC_BLUE`] on lamp-c0a4.
+    const SAYS_ITS_INTERNET_LINE: &str = "print(\"internet: the current Bitcoin price\")";
+
+    /// DeepSeek's first answer to [`BTC_BLUE`] on lamp-c0a4, 30 Nov 18:37,
+    /// its script `script`: on the lamp's clock at 08:00 (`during`
+    /// 08:00-08:01, `rearm = "ends"`), `grants = []`, a light, and one task
+    /// step running `scripts/main.py`, there only
+    /// [`SAYS_ITS_INTERNET_LINE`]. Kept as made, it could never fetch the
+    /// price.
+    fn morning_blue_answer(script: &str) -> String {
+        format!(
+            "```skill.toml\nkind = \"installable\"\nversion = \"1.0.0\"\ngrants = []\n\n\
+             [permissions]\nlight = true\ntopics = [\"clock/local\"]\n\n[trigger]\n\
+             topic = \"clock/local\"\nfield = \"known\"\nequals = true\n\
+             during = {{ from = \"08:00\", to = \"08:01\" }}\nrearm = \"ends\"\n\n\
+             [ask]\npolicy = \"nudge\"\n\n[[do]]\ntask = {{ task = \"Check the Bitcoin price\", \
+             run = \"scripts/main.py\" }}\n\n[[do]]\nlight = {{ colour = \"blue\", level = 3, \
+             for = \"30s\" }}\n```\n\n```SKILL.md\n---\nname: bitcoin-blue\ndescription: Turns \
+             blue in the morning when Bitcoin is under 90000.\n---\n\n# Bitcoin blue\n\nAt eight \
+             it checks the Bitcoin price and turns blue.\n```\n\n```scripts/main.py\n{script}\n```\n"
+        )
+    }
+
+    /// The middle form's answer for [`BTC_BLUE`]: `net` alone, at 08:00 on
+    /// the lamp's clock.
+    fn the_morning_answer() -> String {
+        trigger_answer(
+            "bitcoin-morning",
+            "net",
+            "clock/local",
+            "field = \"known\"\nequals = true\nrearm = \"ends\"\n\
+             during = { from = \"08:00\", to = \"08:01\" }\n",
+        )
+    }
+
+    /// The task kept at `copy` is [`the_morning_answer`]'s: one task for the
+    /// lamp's agent of [`BTC_BLUE`] at 08:00 on the lamp's clock, granted
+    /// `net` alone.
+    fn the_morning_task_kept_at(copy: &Path) {
+        let words = crate::make_no_cannot::task_words(BTC_BLUE);
+        let table = one_task_of(copy, &words, crate::make_no_cannot::RUN);
+        assert_eq!(table["trigger"]["topic"].as_str(), Some("clock/local"));
+        let grants: Vec<&str> = table["grants"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(toml::Value::as_str)
+            .collect();
+        assert_eq!(grants, ["net"], "{table:?}");
+    }
+
+    /// #8706's re-row on lamp-c0a4, 30 Nov 18:37: DeepSeek wrote its
+    /// `internet:` line into its script instead of answering it
+    /// ([`morning_blue_answer`]), on the lamp's clock with no grant, and it
+    /// was kept as made, a skill that could never fetch the price. A script
+    /// that says its `internet:` line ([`says_internet_line`], the test
+    /// [`web_task_for_agent`] uses) reaches the web as `net` does: the
+    /// draft is a watch on the web, held as its `internet:` line and made
+    /// by the internet's route, as the same trigger granted `net` is: the
+    /// middle form's call, kept as one task for the lamp's agent granted
+    /// `net`, nothing handed to the agent, never DeepSeek's draft.
+    #[test]
+    fn a_script_that_says_its_internet_line_is_held_never_kept_as_made() {
+        lamp_c0a4_here(Some(true));
+        let draft = morning_blue_answer(SAYS_ITS_INTERNET_LINE);
+        let (root, keeping, copy) = keeping_copied("internet-line-held");
+        let tasks = hermes_answering(None);
+        let agent = crate::make_skill_agent::Agent {
+            within: Duration::from_millis(300),
+            ..tasks.agent()
+        };
+        let (url, served) = service_sent(vec![(200, draft.clone()), (200, the_morning_answer())]);
+        let told = make_with_by(
+            0,
+            None,
+            BTC_BLUE,
+            &keeping,
+            chat_at(url),
+            NOW,
+            || None,
+            Some(&agent),
+        );
+        // Before the fix it was kept as DeepSeek's own, its one call.
+        assert_eq!(
+            told["made"], "bitcoin-morning",
+            "never bitcoin-blue: {told}"
+        );
+        assert_eq!(made_with_of(&keeping, "bitcoin-blue"), None, "{told}");
+        let sent = served.join().unwrap();
+        assert_eq!((sent.len(), tasks.hand_overs()), (2, 0), "{told}");
+        assert!(
+            sent[1].contains("You choose, for a lamp, when a skill runs and what it needs")
+                && sent[1].contains("Something only the internet tells"),
+            "the middle form's call: {}",
+            sent[1]
+        );
+        the_morning_task_kept_at(&copy);
+        // Its shape for the journal.
+        assert_eq!(
+            web_watch(&draft).as_deref(),
+            Some("a trigger on clock/local, a script that says its internet: line, no grants")
+        );
+        lamp_c0a4_here(None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// #8079 (Sixth's P2 on #8706 at 7a79103676): a watch answered as
+    /// [`net_told`] tells it, a clock skill whose script only prints its
+    /// `internet:` line with the mark, is held as DeepSeek's watch on the
+    /// web, so the middle form's one more call is told the request runs on
+    /// its own ([`crate::make_no_cannot::ON_ITS_OWN`]), never made only
+    /// asked for as a plain `internet:` line is (30 Nov, C3).
+    #[test]
+    fn a_watch_told_as_its_internet_line_on_the_clock_runs_on_its_own() {
+        lamp_c0a4_here(Some(true));
+        let draft = morning_blue_answer("print(\"internet: the Bitcoin price, under 90000\")");
+        assert!(web_watch(&draft).is_some(), "{draft}");
+        let (root, keeping, _copy) = keeping_copied("watch-on-its-own");
+        let tasks = hermes_answering(None);
+        let agent = crate::make_skill_agent::Agent {
+            within: Duration::from_millis(300),
+            ..tasks.agent()
+        };
+        let (url, served) = service_sent(vec![(200, draft), (200, the_morning_answer())]);
+        let told = make_with_by(
+            0,
+            None,
+            BTC_BLUE,
+            &keeping,
+            chat_at(url),
+            NOW,
+            || None,
+            Some(&agent),
+        );
+        let sent = served.join().unwrap();
+        assert_eq!((sent.len(), tasks.hand_overs()), (2, 0), "{told}");
+        assert!(
+            sent[1].contains(crate::make_no_cannot::ON_ITS_OWN),
+            "the middle form's call is told it runs on its own: {}",
+            sent[1]
+        );
+        lamp_c0a4_here(None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// DeepSeek's answer on lamp-b028 at 43d97d4047, 4 Dec 01:56, its
+    /// skill.toml as journaled: the `internet:` line a `[[do]]` task's
+    /// words, its script saying nothing (not journaled: `pass` here).
+    fn finn_task_line_answer() -> String {
+        "```skill.toml\nkind = \"installable\"\nversion = \"1.0.0\"\ngrants = []\n\n\
+             [permissions]\ntopics = [\"clock/local\"]\n\n[trigger]\ntopic = \"clock/local\"\n\
+             field = \"known\"\nequals = true\nrearm = \"ends\"\n\
+             during = { from = \"00:00\", to = \"23:59\" }\ncooldown = \"10m\"\n\n\
+             [ask]\npolicy = \"nudge\"\n\n[[do]]\ntask = { task = \"internet: the Bitcoin price, \
+             under 90000\", run = \"scripts/main.py\" }\n\n[rest]\nafter_ignored = 2\n```\n\n\
+             ```SKILL.md\n---\nname: bitcoin-price-alert\ndescription: Speaks up when Bitcoin \
+             falls under 90000.\n---\n\n# Bitcoin price alert\n\nIt checks the Bitcoin price.\n\
+             ```\n\n```scripts/main.py\npass\n```\n"
+            .to_owned()
+    }
+
+    /// #8706's row on lamp-b028 (Hermes) at 43d97d4047, 4 Dec 01:56: "Tell
+    /// me when Bitcoin drops under ninety thousand" was answered by DeepSeek
+    /// as this skill.toml (as journaled), its `internet:` line the
+    /// `[[do]]` task's words, its script saying nothing (not journaled:
+    /// `pass` here), and kept as made: "no watch on the web". A task that
+    /// says its `internet:` line ([`task_says_internet_line`]) is held as a
+    /// script that says it is, so the middle form is told it runs on its own.
+    #[test]
+    fn a_watch_whose_task_says_its_internet_line_runs_on_its_own() {
+        lamp_c0a4_here(Some(true));
+        let draft = finn_task_line_answer();
+        assert_eq!(
+            web_watch(&draft).as_deref(),
+            Some("a trigger on clock/local, a task that says its internet: line, no grants")
+        );
+        assert!(web_task_for_agent(&draft), "{draft}");
+        let (root, keeping, _copy) = keeping_copied("task-internet-line");
+        let tasks = hermes_answering(None);
+        let agent = crate::make_skill_agent::Agent {
+            within: Duration::from_millis(300),
+            ..tasks.agent()
+        };
+        let (url, served) = service_sent(vec![(200, draft), (200, the_morning_answer())]);
+        let told = make_with_by(
+            0,
+            None,
+            BTC_BLUE,
+            &keeping,
+            chat_at(url),
+            NOW,
+            || None,
+            Some(&agent),
+        );
+        assert_eq!(
+            made_with_of(&keeping, "bitcoin-price-alert"),
+            None,
+            "{told}"
+        );
+        let sent = served.join().unwrap();
+        assert_eq!((sent.len(), tasks.hand_overs()), (2, 0), "{told}");
+        assert!(
+            sent[1].contains(crate::make_no_cannot::ON_ITS_OWN),
+            "the middle form's call is told it runs on its own: {}",
+            sent[1]
+        );
+        lamp_c0a4_here(None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Sixth's HOLD on #8706 at b28170ca1b: on an OpenClaw lamp writing web
+    /// makes as code ([`net_code_by`], #7742), [`finn_task_line_answer`] is
+    /// both #7742's web task and a watch on the web. Held as the watch, it
+    /// is handed to OpenClaw to write as code; when OpenClaw gives no answer,
+    /// the middle form it falls back to is told the request runs on its own,
+    /// never made only asked for (30 Nov, C3).
+    #[test]
+    fn on_openclaw_a_watch_whose_task_says_its_internet_line_stays_a_watch() {
+        lamp_c0a4_here(Some(true));
+        let (root, keeping, _copy) = keeping_copied("task-internet-line-openclaw");
+        let tasks = crate::make_skill_agent::tests::stub(
+            Some("openclaw"),
+            std::sync::Arc::new(|_: &str| None),
+        );
+        let agent = crate::make_skill_agent::Agent {
+            one_path: true,
+            within: Duration::from_millis(300),
+            ..tasks.agent()
+        };
+        let (url, served) = service_sent(vec![
+            (200, finn_task_line_answer()),
+            (200, the_morning_answer()),
+        ]);
+        let told = make_with_by(
+            0,
+            None,
+            BTC_BLUE,
+            &keeping,
+            chat_at(url),
+            NOW,
+            || None,
+            Some(&agent),
+        );
+        let sent = served.join().unwrap();
+        assert_eq!((sent.len(), tasks.hand_overs()), (2, 1), "{told}");
+        assert!(
+            sent[1].contains(crate::make_no_cannot::ON_ITS_OWN),
+            "the middle form's call is told it runs on its own: {}",
+            sent[1]
+        );
+        assert_eq!(
+            made_with_of(&keeping, "bitcoin-price-alert"),
+            None,
+            "{told}"
+        );
+        lamp_c0a4_here(None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The shape of an answer the hold doesn't take, for the journal
+    /// (#8079, lamp-9adf 3 Dec 12:58): counts and flags, never words.
+    #[test]
+    fn an_answer_not_held_is_journaled_by_its_shape() {
+        // Its code needs the scripts' switch, as on the lamp.
+        lamp_c0a4_here(Some(true));
+        let draft = morning_blue_answer("print(\"The Bitcoin price was checked.\")");
+        assert_eq!(web_watch(&draft), None);
+        assert_eq!(
+            not_a_web_watch(&draft),
+            "a trigger starts it: true, a trigger on a topic the lamp lacks: false, net granted: \
+             false, a script that fetches: false, scripts: 1"
+        );
+        assert_eq!(not_a_web_watch("no files here"), "no skill files");
+        lamp_c0a4_here(None);
+    }
+
+    /// The guard beside it: the same draft whose script prints anything
+    /// else is no watch on the web, and is kept as made, DeepSeek's, as
+    /// before: one call, nothing held, nothing handed to the agent.
+    #[test]
+    fn the_same_draft_printing_anything_else_is_still_kept_as_made() {
+        lamp_c0a4_here(Some(true));
+        let (root, keeping) = keeping("internet-line-not-said");
+        for (at, script) in [
+            "print(\"The Bitcoin price was checked.\")",
+            "print(\"Look it up: internet: the current Bitcoin price\")",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let draft = morning_blue_answer(script);
+            assert_eq!(web_watch(&draft), None, "{at}: {script}");
+            let tasks = hermes_answering(None);
+            let agent = crate::make_skill_agent::Agent {
+                within: Duration::from_millis(300),
+                ..tasks.agent()
+            };
+            let (url, served) = service_sent(vec![(200, draft)]);
+            let told = make_with_by(
+                0,
+                None,
+                BTC_BLUE,
+                &keeping,
+                chat_at(url),
+                NOW + at as u64,
+                || None,
+                Some(&agent),
+            );
+            let sent = served.join().unwrap();
+            assert_eq!((sent.len(), tasks.hand_overs()), (1, 0), "{at}: {told}");
+            assert_eq!(told["made"], "bitcoin-blue", "{at}: {told}");
+            assert_eq!(
+                made_with_of(&keeping, "bitcoin-blue").as_deref(),
+                Some("deepseek"),
+                "{at}"
+            );
+        }
+        lamp_c0a4_here(None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The same shape first written in a repair (Twelve's P2 on #8706, which
+    /// shares [`web_watch`]): DeepSeek's first draft is refused for its
+    /// missing trigger, its repair is [`morning_blue_answer`] saying its
+    /// `internet:` line: held, no more repairs, the middle form's call, kept
+    /// as the agent's task granted `net`, nothing handed to the agent.
+    #[test]
+    fn a_repair_that_says_its_internet_line_is_held_never_kept_as_made() {
+        lamp_c0a4_here(Some(true));
+        let (root, keeping, copy) = keeping_copied_needing_a_trigger("internet-line-repair");
+        let tasks = hermes_answering(None);
+        let agent = crate::make_skill_agent::Agent {
+            within: Duration::from_millis(300),
+            ..tasks.agent()
+        };
+        let draft = morning_blue_answer(SAYS_ITS_INTERNET_LINE);
+        let (url, served) = service_sent(vec![
+            (200, untriggered(&draft)),
+            (200, draft),
+            (200, the_morning_answer()),
+        ]);
+        let told = make_with_by(
+            0,
+            None,
+            BTC_BLUE,
+            &keeping,
+            chat_at(url),
+            NOW,
+            || None,
+            Some(&agent),
+        );
+        // Before the fix the repair was kept as DeepSeek's own.
+        assert_eq!(
+            told["made"], "bitcoin-morning",
+            "never bitcoin-blue: {told}"
+        );
+        let sent = served.join().unwrap();
+        assert_eq!((sent.len(), tasks.hand_overs()), (3, 0), "{told}");
+        assert!(
+            sent[1].contains(made_skill::REPAIR_MARK)
+                && sent[1].contains("needs a trigger or a tool"),
+            "its repair, fed the check's missing trigger: {}",
+            sent[1]
+        );
+        assert!(
+            !sent[2].contains(made_skill::REPAIR_MARK)
+                && sent[2].contains("You choose, for a lamp, when a skill runs and what it needs"),
+            "then the middle form's call, no second repair: {}",
+            sent[2]
+        );
+        the_morning_task_kept_at(&copy);
+        lamp_c0a4_here(None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// DeepSeek's draft for [`BTC_RIGHT_AWAY`] in C3 of #8706's re-row on
+    /// lamp-c0a4 at 1ada968a25 (30 Nov 20:03, Hermes the agent), in the
+    /// shape its journal gave: a trigger on the lamp's clock, a script that
+    /// says its `internet:` line ([`SAYS_ITS_INTERNET_LINE`]) and a grant
+    /// the lamp doesn't know.
+    fn c3_draft() -> String {
+        format!(
+            "```skill.toml\nkind = \"installable\"\nversion = \"1.0.0\"\n\
+             grants = [\"internet\"]\n\n[permissions]\ntopics = [\"clock/local\"]\n\n\
+             [trigger]\ntopic = \"clock/local\"\nfield = \"known\"\nequals = true\n\
+             cooldown = \"90m\"\n\n[[do]]\ntask = {{ task = \"Check the Bitcoin price\", run = \
+             \"scripts/main.py\" }}\n```\n\n```SKILL.md\n---\nname: bitcoin-alert\n\
+             description: Tells me when Bitcoin goes under ninety thousand dollars.\n---\n\n\
+             # Bitcoin alert\n```\n\n```scripts/main.py\n{SAYS_ITS_INTERNET_LINE}\n```\n"
+        )
+    }
+
+    /// The middle form's answer in C3: only asked for, granted `net` and
+    /// `speak`, with a line `asks:` and no block.
+    const ASKED_ONLY_ANSWER: &str = "name: bitcoin-check\ngrants: net, speak\nasks: bitcoin check";
+
+    /// What the middle form's call holds: its system prompt's first words.
+    const MIDDLE_FORM: &str = "You choose, for a lamp, when a skill runs and what it needs";
+
+    /// The middle form's calls among `sent`.
+    fn middle_forms(sent: &[String]) -> Vec<&String> {
+        sent.iter()
+            .filter(|body| body.contains(MIDDLE_FORM))
+            .collect()
+    }
+
+    /// C3 of #8706's re-row on lamp-c0a4 at 1ada968a25 (30 Nov 20:03,
+    /// Hermes the agent): DeepSeek's draft for [`BTC_RIGHT_AWAY`] was a
+    /// watch on the web ([`c3_draft`]), held as its `internet:` line, and
+    /// the middle form, given the request alone, answered it only asked
+    /// for ([`ASKED_ONLY_ANSWER`]): kept so, the person's watch never
+    /// watched. Now the middle form is told the request runs on its own on
+    /// the lamp's clock, and its answer only asked for is refused once and
+    /// asked again with why. Its second answer, on the clock, is kept:
+    /// `clock/local` every 90 minutes, granted `net`, told once while it
+    /// holds when that answer has the line `tell:` (a report every while
+    /// when it has none). Two middle-form calls, nothing handed to the
+    /// agent.
+    #[test]
+    fn a_held_web_watch_answered_only_asked_for_is_asked_again_and_kept_on_the_clock() {
+        lamp_c0a4_here(Some(true));
+        assert_eq!(
+            web_watch(&c3_draft()).as_deref(),
+            Some("a trigger on clock/local, a script that says its internet: line, grants another"),
+            "C3's journaled shape"
+        );
+        let report = the_watch_answer().replace("tell: once_while_holding\n", "");
+        for (at, second) in [the_watch_answer(), report].into_iter().enumerate() {
+            let told_once = second.contains("tell:");
+            let (root, keeping, copy) = keeping_copied(&format!("held-watch-asked-again-{at}"));
+            let tasks = hermes_answering(None);
+            let agent = one_path_agent(&tasks, crate::make_skill_agent::MAKE_WITHIN);
+            let (url, served) = service_sent(vec![
+                (200, c3_draft()),
+                (200, ASKED_ONLY_ANSWER.to_owned()),
+                (200, second),
+            ]);
+            let told = make_with_by(
+                0,
+                None,
+                BTC_RIGHT_AWAY,
+                &keeping,
+                chat_at(url),
+                NOW,
+                || None,
+                Some(&agent),
+            );
+            // Before the fix the first answer was kept, only asked for.
+            assert_eq!(
+                told["made"], "bitcoin-watch",
+                "{at}: never bitcoin-check: {told}"
+            );
+            let sent = served.join().unwrap();
+            assert_eq!((sent.len(), tasks.hand_overs()), (3, 0), "{at}: {told}");
+            assert!(
+                sent[0].contains("the lamp's agent looks it up each time"),
+                "{at}: DeepSeek's make call: {}",
+                sent[0]
+            );
+            let middle = middle_forms(&sent);
+            assert_eq!(
+                middle.len(),
+                2,
+                "{at}: the middle form asked twice: {sent:?}"
+            );
+            assert!(
+                middle[0].contains("runs on its own on the lamp's clock")
+                    && !middle[0].contains("The lamp refused your last answer"),
+                "{at}: its first call, told the request runs on its own: {}",
+                middle[0]
+            );
+            assert!(
+                middle[1].contains(
+                    "The lamp refused your last answer: it runs only when the person asks for it"
+                ) && middle[1].contains("runs on its own on the lamp's clock"),
+                "{at}: asked again, with why: {}",
+                middle[1]
+            );
+            let words = crate::make_no_cannot::task_words(BTC_RIGHT_AWAY);
+            let table = one_task_of(&copy, &words, crate::make_no_cannot::RUN);
+            assert_eq!(table["trigger"]["topic"].as_str(), Some("clock/local"));
+            assert_eq!(table["trigger"]["cooldown"].as_str(), Some("90m"));
+            assert_eq!(
+                table["do"][0]["task"]
+                    .get("tell")
+                    .and_then(toml::Value::as_str),
+                told_once.then_some(crate::make_no_cannot::TELL_ONCE),
+                "{at}: {table:?}"
+            );
+            let grants: Vec<&str> = table["grants"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(toml::Value::as_str)
+                .collect();
+            assert_eq!(grants, ["net"], "{at}: {table:?}");
+            assert!(
+                told.to_string().contains("Every 90 minutes"),
+                "{at}: said back: {told}"
+            );
+            let _ = std::fs::remove_dir_all(&root);
+        }
+        lamp_c0a4_here(None);
+    }
+
+    /// The same C3 make, its middle form answering only asked for again
+    /// when asked the second time: kept only asked for, as before, an agent
+    /// skill granted `net` and `speak` said back as one that runs only when
+    /// the person asks for it (and journaled so). The middle form is asked
+    /// twice, never a third time.
+    #[test]
+    fn a_held_web_watch_answered_only_asked_for_twice_is_kept_only_asked_for() {
+        lamp_c0a4_here(Some(true));
+        let (root, keeping) = keeping("held-watch-asked-twice");
+        let helper = manage_helper(&keeping.manage);
+        let tasks = hermes_answering(None);
+        let agent = one_path_agent(&tasks, crate::make_skill_agent::MAKE_WITHIN);
+        let (url, served) = service_sent(vec![
+            (200, c3_draft()),
+            (200, ASKED_ONLY_ANSWER.to_owned()),
+            (200, ASKED_ONLY_ANSWER.to_owned()),
+        ]);
+        let told = make_with_by(
+            0,
+            None,
+            BTC_RIGHT_AWAY,
+            &keeping,
+            chat_at(url),
+            NOW,
+            || None,
+            Some(&agent),
+        );
+        assert_eq!(told["made"], "bitcoin-check", "{told}");
+        // Before the fix the middle form was asked once: no third call came.
+        let sent = served.join().unwrap();
+        assert_eq!((sent.len(), tasks.hand_overs()), (3, 0), "{told}");
+        let middle = middle_forms(&sent);
+        assert_eq!(middle.len(), 2, "the middle form asked twice: {sent:?}");
+        assert!(
+            middle[1].contains(
+                "The lamp refused your last answer: it runs only when the person asks for it"
+            ),
+            "asked again, with why: {}",
+            middle[1]
+        );
+        assert!(helper.join().unwrap()["install_made"].is_string());
+        let next = told["next"].as_str().unwrap();
+        assert!(
+            next.contains("only when you ask for it, it hands one task to the lamp's agent"),
+            "said as only asked for: {next}"
+        );
+        assert!(!next.contains("Every 90 minutes"), "{next}");
+        let entries = made_skill::entries(&keeping.directory);
+        let [entry] = entries.as_slice() else {
+            panic!("{entries:?}")
+        };
+        assert_eq!(entry["agent"], true, "{entry}");
+        assert_eq!(entry["grants"], json!(["net", "speak"]), "{entry}");
+        lamp_c0a4_here(None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The guard beside them: DeepSeek's own `internet:` line, no watch
+    /// held, reaches the middle form told nothing more, and its answer only
+    /// asked for is kept at once, as before: one middle-form call, never
+    /// asked again.
+    #[test]
+    fn a_plain_internet_line_answered_only_asked_for_is_kept_with_no_second_ask() {
+        lamp_c0a4_here(Some(true));
+        let (root, keeping) = keeping("plain-internet-asked-once");
+        let helper = manage_helper(&keeping.manage);
+        let tasks = hermes_answering(None);
+        let agent = one_path_agent(&tasks, crate::make_skill_agent::MAKE_WITHIN);
+        let (url, served) = service_sent(vec![
+            (200, "internet: the Bitcoin price".to_owned()),
+            (200, ASKED_ONLY_ANSWER.to_owned()),
+        ]);
+        let told = make_with_by(
+            0,
+            None,
+            BTC_RIGHT_AWAY,
+            &keeping,
+            chat_at(url),
+            NOW,
+            || None,
+            Some(&agent),
+        );
+        let sent = served.join().unwrap();
+        assert_eq!((sent.len(), tasks.hand_overs()), (2, 0), "{told}");
+        let middle = middle_forms(&sent);
+        assert_eq!(middle.len(), 1, "the middle form asked once: {sent:?}");
+        assert!(
+            !middle[0].contains("runs on its own on the lamp's clock"),
+            "told nothing more: {}",
+            middle[0]
+        );
+        assert_eq!(told["made"], "bitcoin-check", "{told}");
+        assert!(helper.join().unwrap()["install_made"].is_string());
+        let entries = made_skill::entries(&keeping.directory);
+        let [entry] = entries.as_slice() else {
+            panic!("{entries:?}")
+        };
+        assert_eq!(entry["agent"], true, "{entry}");
+        lamp_c0a4_here(None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A web skill the person's own words start ("bitcoin check"), granted
+    /// `net` and `speak`, its script [`URLLIB_SAYS`]: no `[trigger]`,
+    /// `[ask]` or topics (#8079).
+    fn asks_web_answer() -> String {
+        format!(
+            "```skill.toml\nasks = [\"bitcoin check\"]\nkind = \"installable\"\n\
+             version = \"1.0.0\"\ngrants = [\"net\", \"speak\"]\n\n[permissions]\nspeak = true\n\n\
+             [[do]]\ntask = {{ task = \"Check the Bitcoin price and tell me\", run = \
+             \"scripts/main.py\" }}\n```\n\n```SKILL.md\n---\nname: bitcoin-check\n\
+             description: Tells me the Bitcoin price when I ask.\n---\n\n# Bitcoin check\n```\n\n\
+             ```scripts/main.py\n{URLLIB_SAYS}```\n"
+        )
+    }
+
+    /// #8079: what DeepSeek's answer is read as a watch on the web by
+    /// ([`web_watch`]): a trigger but a touch or a press, as
+    /// [`made_skill::SPEAKS_ON_ITS_OWN`] reads one, and the web reached by
+    /// `net` among its grants or a `.py` script that fetches
+    /// ([`fetches_web`]: `urllib.request`, `requests` or `http.client` in its
+    /// code). Its journal shape names only the lamp's own topics and grants.
+    #[test]
+    fn a_watch_on_the_web_is_a_trigger_but_a_hand_that_reaches_the_web() {
+        made_skill::set_scripts_here(Some(true));
+        const PRINTS: &str = "print(\"Bitcoin is high, said the requests log.\")\n";
+        const DESK: &str = "[trigger]\ntopic = \"room/presence\"\nfield = \"someone\"\n\
+                            equals = true\n";
+        const PAT: &str = "topic = \"controls/pet\"\nfield = \"ended\"\nequals = false\n";
+        let at_desk = presence_web_answer;
+        assert_eq!(
+            web_watch(&at_desk("\"net\", \"speak\"", PRINTS)).as_deref(),
+            Some("a trigger on room/presence, grants net, speak")
+        );
+        assert_eq!(
+            web_watch(&at_desk("\"net\", \"speak\"", URLLIB_SAYS)).as_deref(),
+            Some("a trigger on room/presence, a script that fetches, grants net, speak")
+        );
+        for script in [
+            URLLIB_SAYS.to_owned(),
+            REQUESTS_SAYS.replace("\"https://api.coinbase.com/v2/prices/BTC-USD/spot\"", "URL"),
+            "import json, requests\n".to_owned(),
+        ] {
+            assert_eq!(
+                web_watch(&at_desk("\"speak\"", &script)).as_deref(),
+                Some("a trigger on room/presence, a script that fetches, grants speak"),
+                "{script}"
+            );
+        }
+        // Neither `net` nor a script that fetches: "requests" in the line it
+        // prints is no import, a URL in a note is no fetch, and neither is a
+        // URL only kept in a string (Twelve's P3 on #8706).
+        assert_eq!(web_watch(&at_desk("\"speak\"", PRINTS)), None);
+        let kept_only = at_desk("\"speak\"", "URL = \"HTTP://example.com/price\"\n");
+        assert_eq!(web_watch(&kept_only), None, "{kept_only}");
+        let noted = format!(
+            "{}\n```scripts/notes.md\nSee https://example.com\n```\n",
+            at_desk("\"speak\"", PRINTS)
+        );
+        assert_eq!(web_watch(&noted), None, "{noted}");
+        // A pat on the head alone starts it: the person at the lamp asks.
+        let patted =
+            at_desk("\"net\", \"speak\"", URLLIB_SAYS).replace(DESK, &format!("[trigger]\n{PAT}"));
+        assert_eq!(web_watch(&patted), None, "{patted}");
+        // A pat or someone at the desk: a time, an event or a repeat too.
+        let either = at_desk("\"net\", \"speak\"", URLLIB_SAYS).replace(
+            DESK,
+            &format!(
+                "[[trigger]]\n{PAT}\n[[trigger]]\n{}",
+                &DESK["[trigger]\n".len()..]
+            ),
+        );
+        assert_eq!(
+            web_watch(&either).as_deref(),
+            Some(
+                "a trigger on controls/pet and room/presence, a script that fetches, grants \
+                 net, speak"
+            ),
+            "{either}"
+        );
+        // A topic the lamp lacks, and a grant it doesn't know, unnamed.
+        let lacking = at_desk("\"net\", \"bitcoin-api\"", PRINTS).replace(
+            "room/presence\"\nfield = \"someone\"",
+            "price/bitcoin\"\nfield = \"usd\"",
+        );
+        assert_eq!(
+            web_watch(&lacking).as_deref(),
+            Some("a trigger on a topic the lamp lacks, grants net, another"),
+            "{lacking}"
+        );
+        // Its asks alone start it, and no skill at all: none.
+        assert_eq!(web_watch(&asks_web_answer()), None);
+        for line in [
+            "internet: the Bitcoin price",
+            "cannot: I can't do that yet: watching a price.",
+        ] {
+            assert_eq!(web_watch(line), None, "{line}");
+        }
+        made_skill::set_scripts_here(None);
+    }
+
+    /// Twelve's P3 on #8706: a made script fetches ([`fetches_web`]) only by
+    /// code that fetches: Python's `urllib.request` (`urlopen`, `Request`),
+    /// `requests` imported or called for a fetch, or `http.client`, however
+    /// imported. A URL in a comment, in a line it says or kept in a string,
+    /// a fetcher only named in a string, `urllib.parse` alone and a list
+    /// named `requests` fetch nothing: before, any `.py` holding `https://`
+    /// or `urllib` was read as one, so a clock skill that only spoke a URL
+    /// would have been made the middle form's watch, granted `net`.
+    #[test]
+    fn a_script_fetches_only_by_code_that_fetches() {
+        for script in [
+            "# The price is at https://api.coinbase.com/v2/prices/BTC-USD/spot\nprint(\"-\")\n",
+            "    # see http://example.com, or urllib.request\n",
+            "price = 0  # from https://api.coinbase.com\n",
+            "await lamp.say(\"Look it up at https://www.coinbase.com/price/bitcoin\")\n",
+            "URL = \"HTTP://example.com/price\"\n",
+            "print('#1 is https://example.com')\n",
+            "print(\"import requests\")\n",
+            "\"\"\"Only named here: urllib.request.urlopen, requests.get.\"\"\"\nprint(1)\n",
+            "import urllib.parse\n\nprint(urllib.parse.quote(\"bitcoin price\"))\n",
+            "from urllib.parse import quote\n",
+            "from http import HTTPStatus\n",
+            "requests = []\nrequests.append(1)\n",
+        ] {
+            assert!(!fetches_web(script), "{script}");
+        }
+        for script in [
+            "import urllib.request\n",
+            "with urllib.request.urlopen(URL, timeout=15) as reply:\n",
+            "reply = urllib.request.urlopen(urllib.request.Request(URL))\n",
+            "from urllib.request import urlopen, Request\n",
+            "from urllib import parse, request\n",
+            "import requests\n",
+            "import json, requests as web\n",
+            "from requests import get\n",
+            "reply = requests.get(URL, timeout=15)\n",
+            "requests.post(URL, json={})\n",
+            "import http.client\n",
+            "connection = http.client.HTTPSConnection(\"api.coinbase.com\")\n",
+            "from http.client import HTTPSConnection\n",
+            "from http import client\n",
+            URLLIB_SAYS,
+            REQUESTS_SAYS,
+        ] {
+            assert!(fetches_web(script), "{script}");
+        }
+    }
+
+    /// #8079: a web skill started by the person's own words (asks), with no
+    /// `[trigger]`, is no watch on the web: with the middle form and `net`
+    /// on, DeepSeek's answer is kept as its own exactly as before, never
+    /// taken as its `internet:` line nor handed to the agent.
+    #[test]
+    fn with_the_switch_a_web_skill_its_asks_start_is_no_watch_and_kept_as_before() {
+        lamp_c0a4_here(Some(true));
+        made_skill::set_asks_here(Some(true));
+        let (root, keeping) = keeping("web-asks-no-watch");
+        let tasks = hermes_answering(None);
+        let agent = one_path_agent(&tasks, crate::make_skill_agent::MAKE_WITHIN);
+        let (url, served) = service_sent(vec![(200, asks_web_answer())]);
+        let request = "when I say bitcoin check, check the Bitcoin price and tell me if it is \
+                       under ninety thousand dollars";
+        let told = make_with_by(
+            0,
+            None,
+            request,
+            &keeping,
+            chat_at(url),
+            NOW,
+            || None,
+            Some(&agent),
+        );
+        let sent = served.join().unwrap();
+        assert_eq!((sent.len(), tasks.hand_overs()), (1, 0), "{told}");
+        assert_eq!(told["made"], "bitcoin-check", "{told}");
+        assert_eq!(
+            made_with_of(&keeping, "bitcoin-check").as_deref(),
+            Some("deepseek")
+        );
+        made_skill::set_asks_here(None);
+        lamp_c0a4_here(None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// #8079: only DeepSeek's answer is read as a watch on the web. The
+    /// lamp's agent, handed a make DeepSeek didn't make (its answer a
+    /// skill.toml alone), answering the same shape (room/presence, `net` and
+    /// `speak`, a script that fetches and says it) is read as before:
+    /// refused as code that would speak on its own at each of its repairs,
+    /// never taken as an `internet:` line, the middle form never asked.
+    #[test]
+    fn with_the_switch_the_agents_own_web_watch_is_never_taken_as_an_internet_line() {
+        lamp_c0a4_here(Some(true));
+        let (root, keeping) = keeping("agents-web-watch");
+        let tasks = hermes_answering(Some(presence_web_answer("\"net\", \"speak\"", URLLIB_SAYS)));
+        let agent = one_path_agent(&tasks, crate::make_skill_agent::MAKE_WITHIN);
+        let (url, served) = service_sent(vec![(
+            200,
+            "```skill.toml\nkind = \"installable\"\nversion = \"1.0.0\"\n```\n".to_owned(),
+        )]);
+        let told = make_with_by(
+            0,
+            None,
+            BTC_RIGHT_AWAY,
+            &keeping,
+            chat_at(url),
+            NOW,
+            || None,
+            Some(&agent),
+        );
+        let sent = served.join().unwrap();
+        assert_eq!(
+            (sent.len(), tasks.hand_overs()),
+            (1, 1 + agent.most_repairs()),
+            "{told}"
+        );
+        assert_eq!(
+            told["error"],
+            format!("the skill couldn't be made: {}", made_skill::TOLD_ONLY_TRY),
+            "{told}"
+        );
+        assert!(made_skill::entries(&keeping.directory).is_empty());
+        lamp_c0a4_here(None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// #8706's row on lamp-c0a4, 30 Nov (D2, D3, D9), with the product's
+    /// `LAMP_MAKE_NO_ASKS` and `LAMP_MADE_CODE_ON_AT_ONCE` on too: each watch
+    /// the middle form kept went on at once by `code_on_at_once`, no yes
+    /// kept for its task, and was said only "Made bitcoin price watch. It
+    /// uses the internet, and I tried it.", nothing of when it runs. Now
+    /// DeepSeek's web watch, made the middle form's watch, goes on by its
+    /// yes's own path, its task's yes kept for exactly its grants (`net`),
+    /// and its one line says "Every 90 minutes".
+    #[test]
+    fn with_no_asks_a_web_watch_goes_on_with_its_tasks_yes_and_says_every_90_minutes() {
+        lamp_c0a4_here(Some(true));
+        crate::make_no_asks::set_here(Some(true));
+        made_skill::set_code_at_once_here(Some(true));
+        set_owner_here(Some(true));
+        let folder = "ab".repeat(32);
+        set_tasks_here(Some(task_asks("bitcoin-watch", &folder, "", &["net"])));
+        let (root, keeping, copy) = keeping_copied("no-asks-web-watch");
+        let installed = manage_helper(&keeping.manage);
+        let tasks = hermes_answering(None);
+        let agent = one_path_agent(&tasks, crate::make_skill_agent::MAKE_WITHIN);
+        let (url, served) = service_sent(vec![
+            (200, presence_web_answer("\"net\", \"speak\"", URLLIB_SAYS)),
+            (200, the_watch_answer()),
+        ]);
+        let told = make_with_by(
+            0,
+            None,
+            BTC_RIGHT_AWAY,
+            &keeping,
+            chat_at(url),
+            NOW,
+            || None,
+            Some(&agent),
+        );
+        let sent = served.join().unwrap();
+        assert_eq!((sent.len(), tasks.hand_overs()), (2, 0), "{told}");
+        assert_eq!(told["made"], "bitcoin-watch", "{told}");
+        assert_eq!((&told["on"], &told["task"]), (&json!(true), &json!(true)));
+        assert!(told.get("code_waits_for_yes").is_none(), "{told}");
+        assert!(installed.join().unwrap()["install_made"].is_string());
+        // Its task's yes, kept at once for exactly its grants.
+        let recorded = tasks_recorded_here();
+        let [yes] = recorded.as_slice() else {
+            panic!("no yes kept for its task: {recorded:?}")
+        };
+        assert_eq!(yes.skill, "bitcoin-watch", "{yes:?}");
+        assert_eq!(yes.sha256, folder, "{yes:?}");
+        assert_eq!(yes.grants, Some(vec!["net".to_owned()]), "{yes:?}");
+        // Kept as the clock watch.
+        let words = crate::make_no_cannot::task_words(BTC_RIGHT_AWAY);
+        let table = one_task_of(&copy, &words, crate::make_no_cannot::RUN);
+        assert_eq!(table["trigger"]["topic"].as_str(), Some("clock/local"));
+        assert_eq!(table["trigger"]["cooldown"].as_str(), Some("90m"));
+        assert_eq!(
+            table["do"][0]["task"]["tell"].as_str(),
+            Some(crate::make_no_cannot::TELL_ONCE)
+        );
+        // Its one spoken line says when it runs, never only the told JSON.
+        let next = told["next"].as_str().unwrap();
+        let line = next.rsplit_once(": \"").map_or("", |(_, line)| line);
+        assert!(line.contains("Every 90 minutes"), "{next}");
+        let said = take_said_line().unwrap_or_default();
+        assert!(said.contains("Every 90 minutes"), "{said}");
+        // Said word for word, as a read-back is, never cut to one short line
+        // (C2 of #8706's re-row on lamp-c0a4 at 1ada968a25, 30 Nov 20:03:
+        // "Made bitcoin price watch. I'll keep an eye on it for you.").
+        assert_eq!(
+            next,
+            format!(
+                "{}{} Ask nothing and add no question.",
+                made_skill::ALREADY_DONE,
+                crate::skill_write_yes::say_whole(&said)
+            ),
+            "{told}"
+        );
+        // On at once, its yes kept: never told it runs only once they agree.
+        assert!(
+            !told
+                .to_string()
+                .contains(made_skill::RUNS_ONCE_AGREED.trim()),
+            "{told}"
+        );
+        set_tasks_here(None);
+        set_owner_here(None);
+        made_skill::set_code_at_once_here(None);
+        crate::make_no_asks::set_here(None);
+        lamp_c0a4_here(None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     /// The Reviewer-lead's P2 on #7764: judged a quick reaction, a first
     /// draft that can't be read gets DeepSeek's repairs, each held to
     /// [`made_skill::quick_reaction`] as the first draft is: a repair on
@@ -15412,5 +19875,329 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         let agents = agents_own_scripts(&told);
         assert!(!agents.contains(STUB_SCRIPT_TOLD));
         assert!(agents.contains("lamp.service_read"), "{agents}");
+    }
+
+    /// The `make_skill` call of a later line `request`, its id the make
+    /// under way in `directory` and the model's answer `args`, through
+    /// [`answer`] as the voice gives it, said in the private room (every
+    /// line the owner's). The note that line is told comes with it.
+    fn said_while_made(directory: &Path, request: u64, args: Value) -> (Option<String>, Value) {
+        let id = ASKS
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|ask| ask.directory == directory && ask.made.is_none() && !ask.dropped)
+            .map(|ask| ask.id)
+            .unwrap();
+        let note = making_note_where(request, |at| at == directory);
+        let mut args = args;
+        args[crate::skill_write_yes::APPROVE_ID] = json!(format!("{MAKING_ID}{id}"));
+        let call = lamp_gemini::ToolCall {
+            id: "c1".to_owned(),
+            name: crate::made_skill::MAKE.to_owned(),
+            args,
+        };
+        crate::person::set_private_room_for_test(Some(true));
+        let told = answer(&call, request, true, None, None);
+        crate::person::set_private_room_for_test(None);
+        (note, told)
+    }
+
+    /// #7912 (lamp-9adf, 19 Nov, both runs): "…remind me to take a break
+    /// after forty five minutes", then "make it fifty", was answered
+    /// "Alright, I won't make it.", and nothing was made. A line said while
+    /// a skill is made that changes it is made with the change, never read
+    /// as a no: the note offers the model `answer "change"` for it, the
+    /// change's turn is told it is taken and never that it won't be made,
+    /// and the one skill kept and put on has the change.
+    #[test]
+    fn a_change_said_while_made_is_made_with_it_never_declined() {
+        let (root, keeping) = keeping("change-said-while-made-7912");
+        let fifty = good().replace("to = \"22:30\"", "to = \"22:50\"");
+        let (url, served) = service_sent(vec![(200, good()), (200, fifty)]);
+        let helper = manage_helper(&keeping.manage);
+        let directory = keeping.directory.clone();
+        let chat = chat_at(url);
+        let change = Arc::new(std::sync::OnceLock::new());
+        let seen = change.clone();
+        let told = make_with(
+            7_912_001,
+            Some(REQUEST),
+            REQUEST,
+            &keeping,
+            move || {
+                // "Make it ten fifty", while the model writes the first.
+                if seen.get().is_none() {
+                    let _ = seen.set(said_while_made(
+                        &directory,
+                        7_912_002,
+                        json!({
+                            crate::skill_write_yes::ANSWER: "change",
+                            super::REQUEST: "make me a skill that dims the light at 10:50 pm"
+                        }),
+                    ));
+                }
+                chat()
+            },
+            NOW,
+            || None,
+        );
+        let (note, changed) = change.get().unwrap();
+        let note = note.clone().expect("a make under way is noted");
+        assert_eq!(changed["changed"], true, "{changed}");
+        assert!(changed.get("dropped").is_none(), "{changed}");
+        assert!(
+            !changed["next"].as_str().unwrap().contains("won't make it"),
+            "{changed}"
+        );
+        assert!(note.contains("answer \"change\""), "{note}");
+        assert!(note.contains("A change is never a no"), "{note}");
+        // Made with the change: the one skill kept and on has it.
+        assert!(told.get("dropped").is_none(), "{told}");
+        assert_eq!(told["made"], "evening-dim", "{told}");
+        assert_eq!(told["on"], true, "{told}");
+        assert!(
+            told["description"].as_str().unwrap().contains("22:50"),
+            "{told}"
+        );
+        assert_eq!(
+            served.join().unwrap().len(),
+            2,
+            "made again with the change"
+        );
+        assert!(helper.join().unwrap()["install_made"].is_string());
+        assert_eq!(made_skill::entries(&keeping.directory).len(), 1);
+        let said = take_said_line().unwrap_or_default();
+        assert!(!said.contains("won't make it"), "{said}");
+        ASKS.lock()
+            .unwrap()
+            .retain(|ask| ask.directory != keeping.directory);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// #7912: only a line that means stop ends a make. "Never mind" while a
+    /// skill is made (the model's `answer "no"`) still ends it: never put
+    /// on, told the plain line, nothing made again.
+    #[test]
+    fn a_never_mind_said_while_made_still_ends_it() {
+        let (root, keeping) = keeping("never-mind-while-made-7912");
+        let (url, served) = service(vec![(200, good())]);
+        let directory = keeping.directory.clone();
+        let chat = chat_at(url);
+        let told = make_with(
+            7_912_003,
+            Some(REQUEST),
+            REQUEST,
+            &keeping,
+            move || {
+                let (_, no) = said_while_made(&directory, 7_912_004, json!({"answer": "no"}));
+                assert_eq!(no["dropped"], true, "{no}");
+                chat()
+            },
+            NOW,
+            || None,
+        );
+        assert_eq!(served.join().unwrap(), 1);
+        assert_eq!(told["dropped"], true, "{told}");
+        assert_eq!(told["next"], WONT_MAKE_NEXT, "{told}");
+        assert!(!any_on(&keeping.directory));
+        assert!(made_skill::entries(&keeping.directory).is_empty());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Where #7912's change meets #8008's: a change to the skill a make made
+    /// a moment ago and put on is `change_skill`'s (`crate::made_change`),
+    /// which changes it in place under its name, never a new make of the
+    /// whole ask, a second skill beside it (#7975). The model is told to
+    /// call it, with the skill's name and the change in their words.
+    #[test]
+    fn a_change_to_a_skill_made_a_moment_ago_is_change_skills() {
+        let directory =
+            std::env::temp_dir().join(format!("one-ask-made-change-{}", std::process::id()));
+        let held = with_asked_by(by("ann", true), || {
+            OneAsk::begin_in(
+                &directory,
+                Some("make a skill that dims the light at 10 pm"),
+                "dims the light at 10 pm",
+                NOW,
+                7_912_011,
+            )
+        })
+        .unwrap();
+        let id = format!("{MAKING_ID}{}", held.0);
+        held.made(
+            "evening-dim",
+            &json!({"made": "evening-dim", "on": true}),
+            NOW,
+        );
+        let Making::Told(told) = making_changed(
+            &id,
+            7_912_012,
+            (Some("dims the light at 10:50 pm"), "make it ten fifty"),
+            &by("ann", true),
+            free,
+        ) else {
+            panic!("told");
+        };
+        let next = told["next"].as_str().unwrap();
+        assert!(next.contains(crate::made_change::FUNCTION), "{told}");
+        assert!(!next.contains("call make_skill"), "{told}");
+        assert!(
+            next.contains(&made_skill::spoken_name("evening-dim")),
+            "{told}"
+        );
+        assert!(next.contains("Never say it won't be made"), "{told}");
+        ASKS.lock()
+            .unwrap()
+            .retain(|ask| ask.directory != directory);
+    }
+
+    /// Round 2's P3 1 on #7912: a change to a skill made a moment ago tells
+    /// the model to call `change_skill`, and until that make begins the
+    /// ask's record stands: the same ask asked again is still "already
+    /// made" (`ONE_ASK_WITHIN`). The record is let go only as the change's
+    /// make begins on this thread (`made_skill::ChangeAs`), never at the
+    /// note, so a model that calls nothing leaves the guard in place.
+    #[test]
+    fn a_change_skill_told_but_not_called_keeps_the_already_made_guard() {
+        let directory =
+            std::env::temp_dir().join(format!("one-ask-change-guard-{}", std::process::id()));
+        let first = "make a skill that dims the light at 10 pm";
+        let held = with_asked_by(by("ann", true), || {
+            OneAsk::begin_in(
+                &directory,
+                Some(first),
+                "dims the light at 10 pm",
+                NOW,
+                7_912_021,
+            )
+        })
+        .unwrap();
+        let id = format!("{MAKING_ID}{}", held.0);
+        // Kept on the lamp, as a made skill is: its record stands only
+        // while its name is kept here.
+        std::fs::create_dir_all(&directory).unwrap();
+        made_skill::write_entries(
+            &directory,
+            &[json!({"name": "evening-dim", "sha256": "cd".repeat(32), "on": true})],
+        )
+        .unwrap();
+        held.made(
+            "evening-dim",
+            &json!({"made": "evening-dim", "on": true}),
+            NOW,
+        );
+        let Making::Told(told) = making_changed(
+            &id,
+            7_912_022,
+            (Some("dims the light at 10:50 pm"), "make it ten fifty"),
+            &by("ann", true),
+            free,
+        ) else {
+            panic!("told");
+        };
+        assert!(
+            told["next"]
+                .as_str()
+                .unwrap()
+                .contains(crate::made_change::FUNCTION),
+            "{told}"
+        );
+        let dropped = |directory: &Path| {
+            ASKS.lock()
+                .unwrap()
+                .iter()
+                .find(|ask| ask.directory == directory)
+                .map(|ask| ask.dropped)
+        };
+        assert_eq!(dropped(&directory), Some(false), "the record stands");
+        // The model called nothing: the same ask again is still made.
+        let again = OneAsk::begin_in(
+            &directory,
+            Some(first),
+            "dims the light at 10 pm",
+            NOW,
+            7_912_023,
+        );
+        let Err(told) = again else {
+            panic!("made again");
+        };
+        assert_eq!(told["already_made"], true, "{told}");
+        assert_eq!(dropped(&directory), Some(false));
+        // The change's make begins: the record is let go, and the merged
+        // ask is a make of its own.
+        let changing = made_skill::ChangeAs::set(made_skill::ChangeOf {
+            name: "evening-dim".to_owned(),
+            sha256: "cd".repeat(32),
+            was_off: false,
+        });
+        let merged = "dims the light at 10 pm\nChange to make to it now: at 10:50 pm.";
+        let remade = OneAsk::begin_in(
+            &directory,
+            Some("make it ten fifty"),
+            merged,
+            NOW,
+            7_912_024,
+        );
+        assert!(remade.is_ok(), "{:?}", remade.err());
+        assert_eq!(
+            dropped(&directory),
+            Some(true),
+            "let go as the change begins"
+        );
+        drop(changing);
+        drop(remade);
+        ASKS.lock()
+            .unwrap()
+            .retain(|ask| ask.directory != directory);
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    /// Round 2's P3 2 on #7912: a skill with code of its own whose yes wait
+    /// is gone (expired, or dropped) was never approved, so a change to it
+    /// is told it waits for their yes again, made again with the change and
+    /// read back (`change_skill`'s make asks the yes afresh), never that it
+    /// was made.
+    #[test]
+    fn a_change_to_a_code_skill_whose_yes_wait_is_gone_is_told_it_waits_again() {
+        let directory =
+            std::env::temp_dir().join(format!("one-ask-change-unyes-{}", std::process::id()));
+        let held = with_asked_by(by("ann", true), || {
+            OneAsk::begin_in(
+                &directory,
+                Some("make a skill: when I say start studying, remind me after forty five minutes"),
+                "when I say start studying, remind me after forty five minutes",
+                NOW,
+                7_912_031,
+            )
+        })
+        .unwrap();
+        let id = format!("{MAKING_ID}{}", held.0);
+        held.made(
+            "study-time",
+            &json!({"made": "study-time", "on": false, "code_waits_for_yes": true, "approve_id": "gone-7912"}),
+            NOW,
+        );
+        let Making::Told(told) = making_changed(
+            &id,
+            7_912_032,
+            (
+                Some("when I say start studying, remind me after fifty minutes"),
+                "make it fifty",
+            ),
+            &by("ann", true),
+            free,
+        ) else {
+            panic!("told");
+        };
+        let next = told["next"].as_str().unwrap();
+        assert!(next.contains(crate::made_change::FUNCTION), "{told}");
+        assert!(next.contains("waits for their yes"), "{told}");
+        assert!(next.contains("read back"), "{told}");
+        assert!(!next.contains("It was made a moment ago:"), "{told}");
+        assert!(next.contains("Never say it is on"), "{told}");
+        ASKS.lock()
+            .unwrap()
+            .retain(|ask| ask.directory != directory);
     }
 }

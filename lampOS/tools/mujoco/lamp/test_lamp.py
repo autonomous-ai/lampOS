@@ -100,8 +100,13 @@ class LampModelTest(unittest.TestCase):
         self.assertLessEqual(lamp.state()["base_yaw"]["deg"], lm.SERVO_MAX_DPS * 0.1 + 2.0)
         self.settle(lamp, 2.0); self.assertAlmostEqual(lamp.state()["base_yaw"]["deg"], 80.0, delta=1.0)
 
-    def test_targets_are_held_inside_plus_minus_90(self):
-        lamp = self.lamp(gravity=False); lamp.set_counts({"base_yaw": 4000}); self.assertLessEqual(lamp.goal_deg[0], 90.0)
+    def test_a_joint_takes_the_servos_whole_turn(self):
+        # the reach map lets a held base go to +100 degrees; the model followed only to 90 (oc34, 3 Dec)
+        lamp = self.lamp(gravity=False); lamp.reset("home"); lamp.set_degrees({"base_yaw": 100.0})
+        self.settle(lamp, 2.0); self.assertAlmostEqual(lamp.state()["base_yaw"]["deg"], 100.0, delta=1.0)
+        for name, i in zip(lm.SERVO_JOINT, lamp.jid): self.assertAlmostEqual(math.degrees(lamp.model.jnt_range[i][1]), lm.JOINT_LIMIT_DEG[name], places=3)
+        lamp.set_degrees({"wrist_roll": -250.0, "elbow_pitch": 120.0})
+        self.assertEqual(lamp.goal_deg[3], -180.0); self.assertEqual(lamp.goal_deg[2], 90.0)  # the elbow keeps the arm's stop
 
     def test_state_has_the_body_state_shape(self):
         s = self.lamp().state()

@@ -526,6 +526,11 @@ impl FixtureProvider {
                 request,
                 privacy_generation,
             }
+            | ProviderInput::SetupInput {
+                request,
+                privacy_generation,
+                ..
+            }
             | ProviderInput::Onboarding {
                 request,
                 privacy_generation,
@@ -535,6 +540,11 @@ impl FixtureProvider {
                 privacy_generation,
             }
             | ProviderInput::WalkUnderWay {
+                request,
+                privacy_generation,
+                ..
+            }
+            | ProviderInput::LongMakeHeard {
                 request,
                 privacy_generation,
                 ..
@@ -647,9 +657,11 @@ impl FixtureProvider {
             | ProviderInput::StopWords { .. }
             | ProviderInput::CountOnly { .. }
             | ProviderInput::StepCall { .. }
+            | ProviderInput::SetupInput { .. }
             | ProviderInput::Onboarding { .. }
             | ProviderInput::TurnOpened { .. }
             | ProviderInput::WalkUnderWay { .. }
+            | ProviderInput::LongMakeHeard { .. }
             | ProviderInput::WokenByName { .. } => {}
             ProviderInput::End { .. } => {
                 let input = self
@@ -777,6 +789,7 @@ impl FixtureProvider {
                 Some(Control::CheckLink | Control::AirSaid { .. }) => {}
                 Some(
                     Control::StartCapture
+                    | Control::RingHold { .. }
                     | Control::ConnectReference { .. }
                     | Control::NameGrant { .. },
                 ) => {
@@ -875,6 +888,7 @@ fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::OwnershipAssumed { .. }
         | ProviderOutput::MadeRunNow { .. }
         | ProviderOutput::MakesUnderWay { .. }
+        | ProviderOutput::LongMakeFinished { .. }
         | ProviderOutput::Ended { .. } => None,
         ProviderOutput::Started { request, .. }
         | ProviderOutput::Audio { request, .. }
@@ -891,6 +905,7 @@ fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::SleepAsked { request }
         | ProviderOutput::ServiceCalled { request }
         | ProviderOutput::StepCallHeard { request }
+        | ProviderOutput::PersonTranscript { request, .. }
         | ProviderOutput::OwnWordsSaid { request }
         | ProviderOutput::DownLineSaid { request }
         | ProviderOutput::MakeWaiting { request }

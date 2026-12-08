@@ -1,0 +1,17 @@
+version = "1.0.0"
+tool = "pep_talk"        # how it starts: the voice calls this function when you ask for one
+needs = ["voice", "body", "light"]
+
+[permissions]            # what it may use, and nothing more
+speak = true
+body = true
+light = true
+
+[[do]]                   # its steps, all at once
+body = { gesture = "nod" }
+
+[[do]]
+light = { colour = "warm", level = 4, for = "30s" }
+
+[[do]]                   # a note the voice speaks from, in its own words
+say = "Give the person a short pep talk in your own words: two or three warm sentences about what they just told you, specific and sure of them. Then stop, with no question at the end."

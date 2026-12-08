@@ -31,6 +31,9 @@ Environment=LAMP_BUS_ROOT=/run/lampos-bus
 #LoadCredential=peek-token:/etc/lampOS/peek/token
 # Monitor mode (LAMP_PEEK=monitor, #5883): its admin socket, where lamp-cloud asks for a
 # one-time code, /run/lampos-peek/admin.sock, this user and root only.
+# In monitor mode its flag, monitor, and words socket, words.sock, too (#9211): the voice (root) and
+# lamp-tasks (lampos) only look at the flag and hand words to the socket, so 0700 is enough. systemd
+# removes the folder whenever the unit stops, so the flag never outlives monitor mode.
 RuntimeDirectory=lampos-peek
 RuntimeDirectoryMode=0700
 # Monitor mode's kept turns (#9211): /var/lib/lampos-peek/turns.jsonl (0600), 7 days and 32 MB at

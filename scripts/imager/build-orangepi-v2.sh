@@ -175,6 +175,8 @@ if [ -f /etc/resolvconf.conf ]; then
 else
   echo 'name_servers="1.1.1.1 8.8.8.8"' > /etc/resolvconf.conf
 fi
+# 1 s on a dead name server, not glibc's 5 s (lamp-update's RESOLV_OPTIONS keeps it on older lamps).
+grep -q '^resolv_conf_options=' /etc/resolvconf.conf || echo 'resolv_conf_options="timeout:1 attempts:2 rotate"' >> /etc/resolvconf.conf
 
 # nginx: installed for setup's free_port, never enabled, and with no site, so a restart by
 # device-ap-mode holds no port.

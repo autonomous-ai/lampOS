@@ -42,21 +42,26 @@ pub(crate) fn set_on_here(on: Option<bool>) {
 /// What `make_skill`'s `request` parameter adds: the ask is a skill, by its
 /// meaning, however the words came out. On the parameter, not the
 /// function's description, which with every switch on has no room left
-/// within the link's 1,024 bytes; one example, 195 bytes (332, then 220,
-/// before #8002), so with every switch the product's unit sets on the
+/// within the link's 1,024 bytes; one example and the watch, 190 bytes (195
+/// before #8079's watch, which at 339 put the product's parameters at 3,892;
+/// 332, then 220, before #8002), so with every switch the product's unit sets on the
 /// parameters stay within `make_skill_local::PRODUCT_MOST_PARAMETERS_BYTES`
 /// (`make_skill_local`'s
 /// `make_skill_is_within_the_link_with_the_products_switches_on`). The
 /// reminders' and the read's own words carry the rest ([`REMINDER_TOLD`],
-/// [`READ_TOLD`]).
-pub const REQUEST_TOLD: &str = " An ask for the lamp itself to act at a time or on a repeat \
-     (\"every morning at nine, read me my new emails\") is a skill, never a reminder or a read \
-     now. \"Skill\" may be misheard: judge by meaning.";
+/// [`READ_TOLD`]). A watch on a web value is a skill too (#8079, lamp-9adf
+/// 2 Dec: "tell me when Bitcoin drops under…", heard whole, was answered
+/// "I can't watch a price", `make_skill` never called).
+pub const REQUEST_TOLD: &str = " The lamp acting at a time, on a repeat (\"daily at nine, read my \
+     mail\") or when a web value passes a mark is a skill, not a reminder or a read now. \"Skill\" \
+     may be misheard: judge by meaning.";
 
 /// What `set_reminder`'s and `repeat_reminder`'s descriptions add.
 pub const REMINDER_TOLD: &str = " A reminder only tells the person its words at a time. When \
-     they want the lamp itself to do something at a time or every day (read their mail or \
-     calendar, change the light), call make_skill instead, never a reminder.";
+     they want the lamp itself to do something at a time, every day (read their mail or \
+     calendar, change the light) or when a web value passes a mark (a price under a number), \
+     call make_skill instead, never a reminder. Words said to them at a time or every day \
+     (\"every day at nine, say good morning\") stay a reminder.";
 
 /// What `service_read`'s description adds, first, beside its rule
 /// (`crate::services::tools_told`), so it is never the part cut.
@@ -131,6 +136,22 @@ mod tests {
                 assert!(told.description.len() <= MOST_DESCRIPTION_BYTES);
             }
         }
+    }
+
+    /// A watch on a web value is told where the model chooses between a
+    /// reminder and a make (#8079, lamp-9adf 3 Dec 12:54: "tell me when
+    /// Bitcoin drops under ninety thousand" answered "a reminder only says
+    /// words at a set time", `make_skill` never called), while a reminder's
+    /// own case, words at a time, stays a reminder's.
+    #[test]
+    fn a_web_value_passing_a_mark_is_told_as_a_make_beside_the_reminders() {
+        assert!(REMINDER_TOLD.contains("when a web value passes a mark"));
+        assert!(REMINDER_TOLD.contains("call make_skill instead, never a reminder"));
+        assert!(
+            REMINDER_TOLD.starts_with(" A reminder only tells the person its words at a time.")
+        );
+        // lamp-9adf 3 Dec 15:56: "every day at nine, say good morning" made a skill.
+        assert!(REMINDER_TOLD.contains("every day at nine, say good morning\") stay a reminder"));
     }
 
     #[test]

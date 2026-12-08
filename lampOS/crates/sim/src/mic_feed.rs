@@ -19,6 +19,8 @@ use std::{
 
 /// Bytes of a 20 ms block at 16 kHz, S16LE, mono.
 pub const BLOCK_BYTES: usize = 320 * 2;
+/// How often the microphone's publisher looks for a new subscriber (the bus's own default is 200 ms).
+const NEW_SUBSCRIBER_LOOK: Duration = Duration::from_millis(2);
 /// The period of the stream.
 pub const PERIOD: Duration = Duration::from_millis(20);
 /// Blocks waiting for the clock at most.
@@ -124,6 +126,9 @@ pub fn after(due: Instant, now: Instant) -> Instant {
 /// Starts the stream: declares `mic1/audio` and publishes a block every 20 ms for the life of the process. The returned feed is what
 /// sources give blocks to.
 pub fn start(bus: &Bus) -> io::Result<Feed> {
+    // A publisher looks for new subscribers only every `rescan_every` (200 ms by default): the real voice's capture worker subscribes
+    // and is judged on its first block within ~80 ms, so a fresh subscriber must be seen at once. The folder read is cheap.
+    let bus = bus.clone().rescan_every(NEW_SUBSCRIBER_LOOK);
     let mut publisher = bus.publisher_declared(Audio::TOPICS[0], &Audio::declaration(), "ears")?;
     let feed = Feed::default();
     let source = feed.clone();
@@ -204,6 +209,26 @@ mod tests {
             after(start, late),
             late + PERIOD,
             "a held-up clock starts again from now"
+        );
+    }
+
+    #[test]
+    fn a_reader_that_subscribes_after_the_start_has_a_block_within_80_ms() {
+        let dir = crate::test_root().join(format!("lsm-mic-late-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let bus = Bus::new(dir.join("bus")).unwrap();
+        let _feed = start(&bus).unwrap();
+        // The real voice's capture worker subscribes some time after the lamp is up, and is judged on its first block.
+        thread::sleep(Duration::from_millis(300));
+        let mut late = bus
+            .subscribe_typed(Audio::TOPICS[0], "late_ears", Audio::TYPE)
+            .unwrap();
+        let subscribed = Instant::now();
+        let got = late.recv(Duration::from_millis(80)).unwrap();
+        assert!(
+            got.is_some(),
+            "no block within 80 ms of subscribing ({:?})",
+            subscribed.elapsed()
         );
     }
 

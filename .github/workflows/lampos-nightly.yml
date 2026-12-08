@@ -1,0 +1,25 @@
+name: lampOS nightly full run
+
+# GitHub starts scheduled workflows only from the default branch, lamp-voice.
+# This dispatcher requests the existing full ARM64 workflow on that branch.
+# It includes realtime tests and preserves the target's failure issue reporter.
+# A manual full run does not satisfy its push-only publish guard, and no
+# promotion sequence is supplied. See docs/ci.md for qualification limits.
+on:
+  schedule:
+    # 19:00 UTC, 02:00 in Vietnam.
+    - cron: '0 19 * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  start:
+    runs-on: ubuntu-latest
+    steps:
+      - name: start the full ARM64 run on lamp-voice
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run lampos-arm64.yml --ref lamp-voice -f full=true

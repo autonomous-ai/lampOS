@@ -678,9 +678,13 @@ fn abort_stops_the_run() {
     following(&f, &run, 1);
     s.abort(&run).expect("abort");
     assert_eq!(f.reqs("POST", &format!("/v1/runs/{}/stop", run.0)).len(), 1);
+    // The server's own `cancelled`: a confirmed end.
     assert!(matches!(
         s.wait(&run, SECOND).unwrap(),
-        Outcome::Aborted { .. }
+        Outcome::Aborted {
+            confirmed: true,
+            ..
+        }
     ));
     // Again: nothing to do.
     s.abort(&run).expect("abort again");
@@ -726,7 +730,7 @@ fn a_stuck_run_is_aborted_and_the_next_task_runs() {
 }
 
 #[test]
-fn abort_ends_the_run_here_when_its_stop_never_lands() {
+fn an_abort_whose_stop_never_lands_keeps_following_the_run() {
     let f = Fake::start();
     let mut s = Session::new(Config {
         call_timeout: Duration::from_millis(500),
@@ -738,9 +742,24 @@ fn abort_ends_the_run_here_when_its_stop_never_lands() {
     following(&f, &run, 1);
     f.knobs(|k| k.stop_ignored = true);
     s.abort(&run).expect("abort");
+    // No end made up here while the server still says `stopping` (the
+    // Reviewer's P2 3 on #8996): the run is still open and followed.
+    assert_eq!(
+        s.wait(&run, Duration::from_millis(300)),
+        Err(Error::TimedOut)
+    );
+    assert_eq!(s.running().len(), 1);
+    // A second abort asks the server again.
+    s.abort(&run).expect("abort again");
+    assert_eq!(f.reqs("POST", &format!("/v1/runs/{}/stop", run.0)).len(), 2);
+    // Its later end is still read: here, the server's own `cancelled`.
+    f.push(&run.0, "run.cancelled", json!({}));
     assert!(matches!(
-        s.wait(&run, SECOND).unwrap(),
-        Outcome::Aborted { .. }
+        s.wait(&run, 5 * SECOND).unwrap(),
+        Outcome::Aborted {
+            confirmed: true,
+            ..
+        }
     ));
 }
 

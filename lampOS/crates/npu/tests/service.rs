@@ -76,6 +76,7 @@ const SQUARE: Input = Input {
     width: 192,
     height: 192,
     planar: false,
+    half: false,
 };
 
 fn jpeg(width: u16, height: u16) -> Vec<u8> {
@@ -486,6 +487,7 @@ fn a_yolov8_model_answers_the_same_shape() {
         width: 64,
         height: 32,
         planar: false,
+        half: false,
     };
     let mut outputs = Vec::new();
     for stride in [8usize, 16, 32] {

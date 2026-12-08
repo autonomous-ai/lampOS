@@ -13,6 +13,8 @@ publish.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 lamp-bus = { path = "../bus" }
+# Shared, nonzero boot IDs in the local required-face transaction contract.
+lamp-turn-owner = { path = "../turn-owner" }
 # The memory's person id (`known::person_id`), as the voice made it (#2176).
 sha2.workspace = true
 # The desk noticing mark's lock and careful opens (`consent::lock_mark`,

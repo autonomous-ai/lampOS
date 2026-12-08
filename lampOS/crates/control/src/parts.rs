@@ -262,6 +262,9 @@ pub struct Lamp {
     /// The installed app the request in hand came from, its id and title
     /// (`Parts::asking_app`), for an exact `say`'s `app`.
     asking_app: Option<(String, String)>,
+    /// `agent.task`'s way to lamp-tasks, and the tasks it started
+    /// ([`Lamp::telling_tasks`]).
+    agent_tasks: Option<crate::agent_tasks::AgentTasks>,
 }
 
 /// What each computer has going on the voice.
@@ -368,7 +371,43 @@ impl Lamp {
             motions: None,
             asking: None,
             asking_app: None,
+            agent_tasks: None,
         }
+    }
+
+    /// `agent.task` through lamp-tasks' sockets in `dir`, and each task's
+    /// steps (`tasks/step`) and end (`tasks/status`) told as `task.progress`
+    /// and `task.done` to the computer that started it, by a thread of its
+    /// own for each of `subscribers`.
+    pub fn telling_tasks(
+        mut self,
+        dir: PathBuf,
+        subscribers: Vec<(&'static str, lamp_bus::Subscriber)>,
+    ) -> Self {
+        let tasks = crate::agent_tasks::AgentTasks::new(dir);
+        let events = self.events.clone();
+        for (topic, mut subscriber) in subscribers {
+            let (kept, events) = (tasks.clone(), events.clone());
+            std::thread::spawn(move || {
+                loop {
+                    match subscriber.recv(std::time::Duration::from_secs(1)) {
+                        Ok(Some(message)) => {
+                            let Ok(payload) = message.json() else {
+                                continue;
+                            };
+                            let at = crate::server::rfc3339_utc(std::time::SystemTime::now());
+                            for (client, event) in kept.told(topic, &payload, &at) {
+                                events(&client, event);
+                            }
+                        }
+                        Ok(None) => {}
+                        Err(_) => std::thread::sleep(std::time::Duration::from_millis(200)),
+                    }
+                }
+            });
+        }
+        self.agent_tasks = Some(tasks);
+        self
     }
 
     /// Each `gesture`, `move` and feeling's move told with a `done` once
@@ -1683,6 +1722,11 @@ impl Parts for Lamp {
             // The door sends a recorded move as a `move` (session.rs).
             Op::Play { .. } => Err(waits_for("the door's recorded moves")),
             Op::TurnStart { prompt } => self.turn_start(client, re, prompt.as_deref()),
+            // Answered later, off the door's lock ([`Parts::reply`]): never here.
+            Op::AgentTask { .. } => Err(Error::new(
+                ErrorCode::BadRequest,
+                "agent.task is answered off the door's lock",
+            )),
             _ => Err(Error::new(ErrorCode::BadRequest, "not an action")),
         }
     }
@@ -1692,6 +1736,21 @@ impl Parts for Lamp {
             Op::TurnEnd {} => self.turn_end(client),
             Op::ListenSet { on } => self.listen(client, re, *on),
             Op::Pose { jpeg } => self.pose(client, jpeg),
+            // Up to five round trips to lamp-tasks: run off the door's and
+            // the parts' locks, its answer to the asking connection (Seventh's
+            // P2 on #9130), so no other computer waits on it. The grant, the
+            // switch's absence here and the rate were checked under the lock.
+            Op::AgentTask { text } => {
+                let tasks = self
+                    .agent_tasks
+                    .clone()
+                    .ok_or_else(|| Error::new(ErrorCode::Off, crate::agent_tasks::OFF))?;
+                // Its ticket is taken here, with the grant just checked: a
+                // revoke or the grant taken away before its confirm is sent
+                // keeps it from starting (the Reviewer's P2 on #9130).
+                let (ticket, text) = (tasks.ticket(client), text.clone());
+                Ok(Reply::Later(Box::new(move || tasks.start(&ticket, &text))))
+            }
             _ => self.act(client, re, op, now_us).map(Reply::Now),
         }
     }
@@ -1701,7 +1760,14 @@ impl Parts for Lamp {
     /// shut, which drops it there: no cue and no window for a computer
     /// gone or revoked. A begun turn is left to its `turn.end` and the
     /// person, as before. Shut off the lock: a shutdown never waits.
+    fn agent_taken(&mut self, client: &str) {
+        if let Some(tasks) = &self.agent_tasks {
+            tasks.cut(client);
+        }
+    }
+
     fn gone(&mut self, client: &str, now_us: u64) {
+        self.agent_taken(client);
         self.stop(client, now_us);
         if let Some(motions) = &self.motions {
             motions.lock().expect("motions").gone(client);

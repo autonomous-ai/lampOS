@@ -145,6 +145,26 @@ class Keyring:
             file.write(json.dumps({lamp: asdict(p) for lamp, p in pairings.items()}, indent=2))
         written.replace(path)
 
+    def forget(self, lamp: str) -> Pairing | None:
+        """Drop this computer's pairing with `lamp` (None when there is none). The lamp still lists this computer
+        until its owner removes it in the app. The computer's key goes with the last pairing; with others left it stays."""
+        pairings = self.pairings()
+        gone = pairings.pop(lamp, None)
+        if gone is None:
+            return None
+        path = self._path()
+        if pairings:
+            written = path.with_suffix(".new")
+            written.unlink(missing_ok=True)
+            descriptor = os.open(written, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(descriptor, "w", encoding="utf-8") as file:
+                file.write(json.dumps({name: asdict(p) for name, p in pairings.items()}, indent=2))
+            written.replace(path)
+        else:
+            path.unlink(missing_ok=True)
+            (self.folder / "key").unlink(missing_ok=True)
+        return gone
+
     def pairing(self, lamp: str | None = None) -> Pairing | None:
         """The pairing with `lamp`, or the only one there is."""
         pairings = self.pairings()

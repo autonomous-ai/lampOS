@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a24f20-3928-7c11-a89b-c9d4dd8541c1"}
+{"type":"item.completed","item":{"id":"item_0","type":"error","message":"Model metadata for `stub` not found. Defaulting to fallback metadata; this can degrade performance and cause issues."}}
+{"type":"turn.started"}
+{"type":"error","message":"{\"error\":{\"message\":\"model refused the key\",\"type\":\"invalid_request_error\"}}"}
+{"type":"turn.failed","error":{"message":"{\"error\":{\"message\":\"model refused the key\",\"type\":\"invalid_request_error\"}}"}}

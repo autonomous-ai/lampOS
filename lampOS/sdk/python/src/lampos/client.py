@@ -1391,7 +1391,7 @@ class Lamp:
         program's own lines can follow it. `en` from a lamp that says none (one
         from before this), and from a code this SDK does not know."""
         said = self.info.get("language")
-        return said if said in ("en", "vi", "ja", "zh", "ko", "fr") else "en"
+        return said if said in ("en", "vi", "ja", "zh", "ko", "fr", "da") else "en"
 
     @property
     def build(self) -> str | None:
@@ -1703,6 +1703,26 @@ class Lamp:
         `cut_short`, "a hand on the head", names the request that held it
         (`lamp.on("done", ...)`). A `stop` doesn't lift it. Needs hear."""
         return await self._act("listen.set", False, on=on)
+
+    # A task for the lamp's own agent (docs/control.md, "A task for the lamp's agent").
+
+    async def agent_task(self, text: str) -> dict:
+        """Start a task on the lamp's own agent (OpenClaw or Hermes, its default), in `text`'s
+        words (1 to 2000 characters). The reply is `{"task": <number>,
+        "engine": "openclaw" or "hermes"}` once the task has started; its steps come as
+        `task.progress` and its end as `task.done`, to this computer alone
+        (`lamp.on("task.done", ...)`). Needs agent, which only the owner
+        gives in the app. Refused `off` unless the lamp's
+        LAMP_TASKS_COMPUTER_TASKS is on; at most one a minute and 20 a day.
+        `task.done` carries `result`, the agent's last reply (untrusted),
+        when one was seen. The real agent runs only on a lamp with
+        LAMP_TASKS_COMPUTER_TASKS=on in lamp-tasks and OpenClaw or Hermes as its agent
+        (on Hermes: `task.done` with its last words, no `task.progress` steps yet);
+        the virtual lamp (`lamp-sim --tasks`) runs a stand-in brain that only
+        shows the event shape, and its answers say "stand-in brain on the
+        virtual lamp: no real agent ran"."""
+        reply = await self._act("agent.task", False, text=text)
+        return {"task": reply.get("task"), "engine": reply.get("engine")}
 
     async def stop(self) -> dict:
         reply = await self._act("stop", False)

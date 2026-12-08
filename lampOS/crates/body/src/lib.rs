@@ -60,6 +60,9 @@ pub mod protocol;
 #[cfg(any(unix, test))]
 pub mod reach_map;
 pub mod readback;
+#[cfg(test)]
+#[path = "../../test-support/repo_file.rs"]
+pub(crate) mod repo_file;
 pub mod runtime;
 pub mod seat_say;
 pub mod trajectory;

@@ -58,6 +58,7 @@ pub(crate) struct Snapshot {
     pub revision: u64,
     pub ready: bool,
     pub busy: bool,
+    pub face_scrub: Option<lamp_turn_owner::BootId>,
     pub progress: Option<Progress>,
     pub checkpoint: Option<Vec<u8>>,
     pub mailbox: Option<(u64, String)>,
@@ -170,7 +171,10 @@ impl Shared {
                                 self.snapshot.mailbox = Some((completion.tag.revision, mailbox));
                             }
                             self.snapshot.revision = completion.tag.revision;
-                            if !self.closed && self.snapshot.failed.is_none() {
+                            if !self.closed
+                                && self.snapshot.failed.is_none()
+                                && self.snapshot.face_scrub.is_none()
+                            {
                                 self.snapshot.ready = true;
                             }
                         }
@@ -216,6 +220,7 @@ impl Client {
         let mut shared = self.lock()?;
         shared.poll()?;
         if shared.closed
+            || shared.snapshot.face_scrub.is_some()
             || (shared.snapshot.failed.is_some() && !matches!(&operation, Operation::Mailbox))
         {
             return Ok(Submit::Closed);
@@ -236,6 +241,82 @@ impl Client {
         shared.snapshot.busy = true;
         Ok(Submit::Queued(tag))
     }
+    pub(crate) fn progress_path(&self) -> &Path {
+        &self.paths.progress
+    }
+
+    /// Transfer the idle setup writer to one face-worker transaction. The
+    /// epoch invalidates old runners before any disk operation can begin.
+    pub(crate) fn begin_face_scrub(
+        &self,
+        before: &Progress,
+        token: lamp_turn_owner::BootId,
+        target: Option<[u8; 32]>,
+    ) -> io::Result<Option<u64>> {
+        let mut shared = self.lock()?;
+        shared.poll()?;
+        if shared.closed
+            || shared.snapshot.failed.is_some()
+            || !shared.snapshot.ready
+            || shared.snapshot.busy
+            || shared.snapshot.face_scrub.is_some()
+            || shared.snapshot.progress.as_ref() != Some(before)
+        {
+            return Ok(None);
+        }
+        shared.snapshot.epoch = shared
+            .snapshot
+            .epoch
+            .checked_add(1)
+            .ok_or_else(|| io::Error::other("storage epoch exhausted"))?;
+        // An ambiguous row must remain available for the final check. The
+        // lease still closes admission; it cannot be released on that error.
+        if let (Some(target), Some((_, lines))) = (target, shared.snapshot.mailbox.as_mut())
+            && let Ok(filtered) = super::reconcile::filter_mailbox(lines, target)
+        {
+            *lines = filtered;
+        }
+        shared.snapshot.face_scrub = Some(token);
+        shared.snapshot.ready = false;
+        Ok(Some(shared.snapshot.epoch))
+    }
+    pub(crate) fn finish_face_scrub(
+        &self,
+        token: lamp_turn_owner::BootId,
+        epoch: u64,
+        result: Result<Progress, ()>,
+        target: Option<[u8; 32]>,
+        erased: bool,
+    ) -> io::Result<()> {
+        let mut shared = self.lock()?;
+        if shared.snapshot.face_scrub != Some(token)
+            || shared.snapshot.epoch != epoch
+            || shared.flight.is_some()
+            || shared.pending.is_some()
+        {
+            return Err(io::Error::other("scrub lease changed"));
+        }
+        let progress = result.map_err(|()| io::Error::other("privacy scrub incomplete"))?;
+        progress.check()?;
+        // Only a successful worker transaction can attribute recovery's RAM
+        // mailbox to the old target. A conflicted marker never clears new data.
+        if let (Some(target), Some((_, lines))) = (target, shared.snapshot.mailbox.as_mut()) {
+            *lines = super::reconcile::filter_mailbox(lines, target)?;
+        }
+        if erased
+            && target.is_none()
+            && let Some((_, lines)) = &shared.snapshot.mailbox
+        {
+            // Mailbox polling may already have removed the disk copy. The
+            // same conservative recovery rule applies to retained RAM bytes.
+            super::reconcile::require_no_unattributed_lines(lines)?;
+        }
+        shared.snapshot.progress = Some(progress);
+        shared.snapshot.face_scrub = None;
+        shared.snapshot.ready = true;
+        Ok(())
+    }
+
     pub(crate) fn commit(&self, progress: Progress, erase_checkpoint: bool) -> io::Result<Submit> {
         progress.check()?;
         self.submit(Operation::Commit(progress, erase_checkpoint), false)
@@ -281,8 +362,8 @@ impl Client {
         }
         let mut shared = self.lock()?;
         shared.poll()?;
-        if shared.closed {
-            return Err(io::Error::other("storage closed"));
+        if shared.closed || shared.snapshot.face_scrub.is_some() {
+            return Err(io::Error::other("storage closed or privacy cleanup held"));
         }
         let progress = progress.or_else(|| shared.snapshot.progress.clone());
         shared.snapshot.epoch = shared

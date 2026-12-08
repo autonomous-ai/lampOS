@@ -180,9 +180,9 @@ Who writes it at onboarding is not built (below).
 
 ## The owner's language (#4473 (a), the voice side)
 
-The lamp speaks English, Vietnamese, Japanese, Chinese, Korean or French
-(#8381), as the owner chooses (`crates/voice/src/language.rs`). The setting
-is one line, `en`, `vi`, `ja`, `zh`, `ko` or `fr`, in the file `LAMP_LANGUAGE_FILE` names; the
+The lamp speaks English, Vietnamese, Japanese, Chinese, Korean, French
+(#8381) or Danish (#9703), as the owner chooses (`crates/voice/src/language.rs`). The setting
+is one line, `en`, `vi`, `ja`, `zh`, `ko`, `fr` or `da`, in the file `LAMP_LANGUAGE_FILE` names; the
 product's unit names `/etc/lampOS/setup/language`. Each process reads it as
 it starts, so a change takes effect at the voice's next start. Writing it
 from the app (`lamp-cloud`, root's change helper) is not built yet: its
@@ -198,7 +198,7 @@ value this build doesn't know (said in the journal) is English: the
 speech-to-text query, the character, the voice and its model are
 exactly what they were.
 
-For `vi`, `ja`, `zh`, `ko` or `fr`:
+For `vi`, `ja`, `zh`, `ko`, `fr` or `da`:
 
 | Part | What changes | Where |
 |---|---|---|
@@ -206,6 +206,7 @@ For `vi`, `ja`, `zh`, `ko` or `fr`:
 | The character | "Always speak English" becomes "Always speak Vietnamese", "Japanese", "Mandarin Chinese, in simplified characters" or "Korean"; a character without the rule gets it at its end. The call name stays "Lamp" | `ProviderConfig::instruction` |
 | The voice (ElevenLabs only) | vi, ja, zh: `eleven_flash_v2_5`, over `LAMP_SECOND_SPEECH_MODEL` (`eleven_v4_turbo`), with V1's first voice for the language (`system/domain/device.go`): Ngan (vi), Shizuka (ja), Amy (zh). Speech tags are then off, as for any model that does not read them. ko: English's model, `LAMP_SECOND_SPEECH_MODEL` (`eleven_v4_turbo`), kept (only where the unit names it: without the variable Korean keeps the configured `tts_model`, and with neither falls to `eleven_flash_v2_5`; every unit in `deploy/` that runs the second route names v4), so the speech tags stay on as in English, in Kanna's voice (`5I7B1di44aCL15NkP0jn`). V1 had no Korean voice; Kanna and v4 are a Korean native speaker's picks from a listening test ([#4473](https://github.com/autonomous-ai/lampOS/issues/4473#issuecomment-6535649111)): `eleven_flash_v2_5` drops the pitch at the end of a Korean sentence | `SecondConfig::with_environment`, `Language::voice`, `Language::speech_model` |
 | French (#8381) | `fr`: Nova-3 hears it; the character says "Always speak French"; ElevenLabs speaks `eleven_flash_v2_5` in English's default voice, Rachel (`21m00Tcm4TlvDq8ikWAM`): V1 has no French voice, and none is picked until a French speaker's listening test, as Kanna was for Korean. Latin script, as Vietnamese: a turn heard in another script is asked again; no stop words. The name: the French call is "Hey Lamp", as in English (the owner, 23 Nov), read as English reads it; "lampe", the everyday word for a lamp, is never the name ("Hé lampe, …", "Lampe, allume la lumière.", "La lampe est cassée." and a bare "Lampe." are none). Heard on lamp-e82d on 23 Nov (#8387's check): with `language=fr` Deepgram wrote "Hey Lamp, …" as "Et non, …", though the query still asks `keyterm=Lamp`, so no call sign was written. With `LAMP_NAME_NEAR`, a French line opening "Et non,", "Hé non," or "Eh non," (everyday French: "Et non, je ne viens pas.") is the name only with lamp-name's near hearing (0.5 or more) and a face turned to the lamp, as a word of the name's shape is. The same check heard the model say 15:40 as "vingt heures moins vingt", the English "twenty to four" turned word by word: French is told after the character to say a time on the 24-hour clock (`FRENCH_TIME`) | `Language::voice`, `Language::speech_model`, `attention::written`, `second_provider::french_call_set_off`, `language::FRENCH_TIME` |
+| Danish (#9703) | `da`: Nova-3 hears it; the character says "Always speak Danish"; ElevenLabs speaks `eleven_flash_v2_5`, which speaks Danish, in the voice French has, Rachel (`21m00Tcm4TlvDq8ikWAM`): V1 has no Danish voice, and none is picked until a Danish speaker's listening test. Latin script, as Vietnamese and French: a turn heard in another script is asked again; no stop words. The name: the Danish call is "Hey Lamp", as in English and French, read as English reads it; "lampe", the everyday word for a lamp, is never the name ("Hej lampe, …", "Lampen er i stykker." and a bare "Lampe." are none). Deepgram `da` may write the English "Hey" as "Hej": "Hej Lamp, …" opens a line as "Hey Lamp, …" does, "Lamp" a whole word. What else `da` writes for the call is not seen on a lamp yet, so there are no stand-ins and no near-hearing reading as French's "Et non,". Danish is told after the character how to say a time (`DANISH_TIME`): the English "half past three" turned word by word is « halv tre », which is 2:30 in Danish; 3:30 is « halv fire » | `Language::voice`, `Language::speech_model`, `attention::written`, `language::DANISH_TIME` |
 | English-only gates | #926: a cut-in with no English word is no fragment in any of them; Vietnamese, written in the Latin script, still asks again for a turn heard in another script, while Japanese, Chinese and Korean have no `--ask-unclear` (their script is the conversation's own). The stop-word stream: Vietnamese keeps it, hearing in Vietnamese with #2939's Vietnamese backchannels; Japanese, Chinese and Korean, which it has no words for, have none | `not_speech::unclear_arguments_from_environment`, `not_speech::unclear_in_conversation`, `stop_words::listen`, the coordinator's stop stream |
 | The lamp's name | heard as English hears it, unchanged, and also as the language's speech to text writes it (#4473: on lamp-52e6 on 30 Oct, with `ja`, "Hey Lamp. 今何時ですか？" came back as 「エイランク、今何時ですか。」 and was not answered). Each clause (split at any punctuation, 、 and 。 too) is read past greetings at its start; the name itself counts opening a clause, a stand-in (also an everyday word) only set off, alone in its clause past any greetings (a greeting alone is not enough: "Ê làm bài tập chưa?", 「エイランクだね。」 are none). `ja`: greetings ヘイ, エイ, a (Latin, 「Aランク。」 on lamp-52e6, #4554; 「Aランクだね。」 is none); name ランプ, らんぷ, not with more katakana or ー right after (「ランプシェード」 is none, 「ランプを消して」 a call); stand-ins ランク, マンプ (「ヘイ、マンプ。」 on lamp-52e6, #4554; 「マンプス」 is none), in any clause: 「今何時ですか。ランク。」 is a call. Also 前, only as the line's whole first token with no greeting, followed by punctuation, a space or the line's end (「前、今何時？」, 「前。ちょっと…」, 「前 今夜は…」 on lamp-52e6, #4866): 前 is a common word (「前に言ったけど」, 「前回」, 「この前の話」, 「駅の前で」, a bare 「前。」 as "forward." later in a line), so 前 joined to the next character, past a filler (「はい、前。」) or past the first clause is none. Seen on lamp-52e6 but missed on purpose: 「前のプレゼントを…」 (the call merged into a word) and 「はい、前。…」, taken over answering room talk that opens with 前の. `zh`: greetings 嘿, 嗨; name 兰普, 蓝普, "Lamp" with no space after a greeting, and anything after it ("兰普现在几点" is a call). `ko`: greeting 헤이; name 램프, 렘프, "야" attached ("렘프야"); with a subject or object particle (가, 를, 이, 은, 는, 의, 도) it is talk about the lamp ("램프가 고장났어." is none). `vi`: greetings hey, hây, hê, ê, này; stand-ins lam, lăm, làm, lắm, lem, whole words, and everyday one-word replies, so only in the line's first clause, greeted ("Hây lăm, …", "Hây lăm.") or with more clauses after ("Làm, mấy giờ rồi?"); a bare one, greeted in a clause of its own or not ("Làm!", "Lắm.", "Này, làm.", "Nhiều không? Lắm."), is no call and never the name alone. Every language also takes "hey". The sound inside a word is no call (「クランクを回す」, 「캠프」). It reaches the wake and address checks (`called`, `called_by_name_on`, `called_by_real_name`, which takes the name and not a stand-in), `begins_with_the_name` (greeted or set off), `only_the_name`, and onboarding how_you_sound's call by text (`second_provider::name_alone`). The key term stays "Lamp" in every language | `attention::calls_as_written`, `attention::only_the_name_as_written` |
 | The first route (Live) | stays English: only the `second` worker is given `LAMP_LANGUAGE_FILE` | `process::second_route_worker_environment` |
@@ -248,8 +249,9 @@ each line plays exactly as before.
 | The prepare-unplug skill's lines | `language::UNPLUG_READY`, `UNPLUG_FAILED`, `UNPLUG_STAY`, `UNPLUG_TIMEOUT`, `UNPLUG_CHECK`, `UNPLUG_NOT_OFF`, `UNPLUG_ASK_OFF`, `UNPLUG_UPDATING` (the skill's `[unplug]`, lamp-skills' `UnplugLines::built_in`) | `ready` as guarded `text`, the rest as exact words rendered as written (unplug.md, #5777) | an exact line that is one of them is said in the owner's words, kept or rendered now (`Recordings::rendered`, #5777's P3); `ready` is told to the model in the owner's words, as the first stand's |
 
 The words are `language::FIXED_LINES`, one row per English line with its
-Vietnamese, Japanese, Chinese, Korean and French (#8381, the lamp's words
-feminine, as its voice, and the person "vous"); "Wi-Fi" and the pinhole's
+Vietnamese, Japanese, Chinese, Korean, French (#8381, the lamp's words
+feminine, as its voice, and the person "vous") and Danish (#9703, the person
+"du"); "Wi-Fi" and the pinhole's
 "reset" stay as they are printed. At start the cache warms the owner's
 lines first, thirty-four today (`FIXED_LINES`), then the English two
 (`TtsCache::warm_lines`), on its
@@ -357,7 +359,16 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   The journal says how many when the count changes (`lamp-voice second:
   speech to text listens for N names the lamp knows`), never the names.
   The lamp's zone is not one of them: `Asia/Ho_Chi_Minh` is Hanoi's too,
-  so a place goes in `LAMP_SECOND_KEY_TERMS`. A keep-alive
+  so a place goes in `LAMP_SECOND_KEY_TERMS`.
+
+  **With `LAMP_APP_KNOWN=on`** (the owner's ask of 30 Nov), the installed
+  apps' titles, started or not, come last, as lamp-control tells them on
+  `apps/installed` (read every 5 s on a thread of the worker's own,
+  `app_known`): a "(beta)"-style suffix in brackets cut, Latin script
+  only, each a plain term once, within the same 49
+  (`key_terms::app_terms`). On lamp-9adf on 30 Nov "let's do squats with
+  Gym Coach" came back "Let's do plus with 10 codes.". The journal says
+  how many apps are known when the count changes, never a title. A keep-alive
   every 5 s. Only final segments are kept. At the end of the line, when
   the words are already settled (final segments cover all the audio sent,
   and no interim words or `SpeechStarted` came after them), they are the
@@ -1759,8 +1770,10 @@ order is kept. A written turn is the same from the chat on.
     request A at its start` (or `end`) `, are taken out of what the model
     is sent`. Its own words anywhere else, at both ends, or one alone
     ("so", "no"), leave the line as heard. The heard line is still told as
-    heard. With `LAMP_SECOND_OWN_ECHO_CUT_END=on` (off unless set, #8570,
-    beside #7569 and #8478), a line whose `Start` says it cut that very
+    heard. With `LAMP_SECOND_OWN_ECHO_CUT_END=on` (off unless set, off in
+    the product until the memory corpus gain, #8570, beside #7569 and #8478; inert
+    without `LAMP_SAID_AS_HEARD=on`, whose coordinator alone sends
+    `heard_of_cut`), a line whose `Start` says it cut that very
     answer (`heard_of_cut`, `own_echo::Line::cut_it`) has no run taken from
     its **end**: the lamp's voice stopped where the line began, so its last
     words are the person's, and the journal says `of its W words, K at its
@@ -1768,7 +1781,9 @@ order is kept. A written turn is the same from the chat on.
     began: its end is the person's, sent as heard`. On lamp-06c1 (25 Nov,
     req 416) "Cancel the reminder to water the plants." cut the reminders
     read out, was sent as "Cancel the reminder to", and was asked "which
-    reminder?". A run at its start is taken out as before.
+    reminder?". A run at its start is taken out as before. The guards
+    below are judged first: a cut line one of them answers is journalled
+    by its reason (Jarvis's P3 on #8680); answered either way.
   - **A line that adds a word the lamp did not say is never held.** At
     most its own run at its start or end is taken out, as above.
   - **The person's line is sent as heard, never held nor cut,** when it
@@ -3665,6 +3680,45 @@ s after the words.
     its words and cue times (`ProviderOutput::Stages`).
   - `decided_at_us` is the end-of-speech decision's time on the
     coordinator's clock, to line the two records up.
+
+### The exchange on the bus (`voice/exchange`, #9211)
+
+The session's trace is root's. So that a product lamp's dev monitor shows
+each turn in → out, as V1's Flow Monitor did, the route also says each
+turn's exchange with its model as `voice/exchange`
+([`VoiceExchange`](msgs.md), `bus_out::ExchangeOut`, `TurnTools` in
+`second_provider.rs`). It goes once a turn, beside the turn's
+`voice/decision`, for a turn the lamp answered (or declined after a tool
+ran, as `voice/decision` counts it) or that failed (`error`, `gave_up`).
+A line held back or declined before any call has none.
+
+- **On the bus, never words:** the request; each tool it called, in the
+  order called, at most 16, names only; and the stages above
+  (`words_ms`, `cue_ms`, `chat_first_ms`, `first_answer_audio_ms`), read
+  from the same times as `answer_stages`.
+- **Its words go only to lamp-peek, in monitor mode:** the person's line
+  as round 1 sent it to the model (`sent`), the model's whole reply
+  (`reply`), and each call's arguments and the result the next round gave
+  back (`args`, `result`; none when no round came after, as when a
+  hand-over ended the turn). Each piece is at most 2,048 bytes, cut on a
+  whole character, and says when it was cut (`cut: true`).
+  - The route keeps them only when lamp-peek's monitor flag,
+    `/run/lampos-peek/monitor`, is there as the turn begins (one `lstat`,
+    nothing kept between turns), and only for an answered turn.
+  - At the turn's end they go to lamp-peek's words socket,
+    `/run/lampos-peek/words.sock`, only if the flag is still there, looked
+    at again, and only to a listener the kernel names `lamp-peek.service`
+    as `lampos` (`lamp_ipc::monitor`). A flag removed mid-turn stops them.
+  - Never waiting: the caller only puts the line in a queue of 8; a thread of its own, `monitor-words`, connects and writes (a write waits at most 50 ms), so a hung lamp-peek or a full backlog never holds a turn or a step. A line that finds the queue full is dropped, and the journal says so once (`lamp_ipc::monitor::Handover`).
+- **The Gemini Live route** has no exchange: it asks no chat model the
+  lamp can read. Its words heard and said are on `voice/heard` and
+  `voice/said`, as before.
+
+Tests: `an_exchange_has_words_only_when_they_were_kept`,
+`an_exchanges_calls_and_words_are_bounded`
+(`second_provider/tests/exchange_words.rs`);
+`an_exchange_is_on_the_bus_without_words_and_its_words_go_only_to_peek`
+(`bus_out.rs`).
 
 The battery's tool counter reads the journal. Without
 `LAMP_POLICY_HOLDS_ACTIONS`, a call the Live route would hold for the
@@ -7818,7 +7872,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   Known risk, accepted by the memory owner on 4 Nov: a voice not seen saying
   it, with the person's face alone in view, hears their reminders and may
   cancel or snooze them ([schedule.md](schedule.md), [switches.md](switches.md)).
-- **A one-face line is read as its person's; its forgets need the mouth**
+- **A one-face line is read as its person's; its forgets need the mouth only with `LAMP_ONE_FACE_FORGETS_ON_YES` off**
   (`LAMP_PERSON_SCOPE_ONE_FACE_READS=on`, on in the product since 10 Nov, #5522; with
   `LAMP_PERSON_SCOPE_ONE_FACE` acted on, `Engine::reading_by_one_face`). A
   line the one-face rule takes is not narrowed at admission
@@ -7837,7 +7891,10 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   the subject in their words, never the kept text (the Reviewer-lead's P2
   on #6673). Their
   yes on a later line within 30 s, the same session's same person
-  (`keep_asker`), seen saying it or in the private room on a one-face line,
+  (`keep_asker`), seen saying it or in the private room on a one-face line
+  (or, with `LAMP_ONE_FACE_FORGETS_ON_YES`, on a line theirs by their face
+  alone in view, `ScopeLease::in_view_by_one_face`, no face seen speaking
+  it),
   judged by the model with no yes word list (its `forget` on that line,
   naming nothing else, `agree_held_forget`; the first builder's ruling on
   leg (e) of #7960's ROW) runs that forget by id, exactly as held, in
@@ -7856,10 +7913,82 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   answered "Okay, I'll keep it." (`remember::KEPT_IT_LINE`) with no model
   round, in the owner's language only from its clip rendered ahead
   (`kept_line_clip`), else the model is told it is kept (#8185). A
-  privacy switch change drops the held question (`Engine::privacy`). So are a correction
-  (`remember` with `replaces`), `keep_rule`, `list_rules`, `set_role` and
-  `end_role` (the privacy read on #5385, also in
-  `remember::role_for_guarded`), and
+  privacy switch change drops the held question (`Engine::privacy`).
+  With `LAMP_ONE_FACE_FORGETS_ON_YES` (the memory owner's call of 30 Nov
+  15:2x on #8654, "keep it simple, single user experience"), any forget or
+  correction on any line its known person's (`ScopeLease::theirs_for_a_yes`:
+  by sight or by one face, any number of faces in view) is held for their
+  yes and runs on their plain yes, with no face count and no mouth check;
+  off a one-face line it is held as called (`memory.md`). The one-face
+  line's part, below, is as before.
+  With `LAMP_ONE_FACE_FORGETS_ON_YES` (#8570, #8654, the memory owner's call of 27 Nov 14:11 that the mouth is
+  not used for a forget or a correction; off in the product until the memory
+  corpus gain), before
+  `ask_once_forget`, `hold_on_face_yes` holds for one yes, on a line theirs
+  by their face alone in view (`ScopeLease::in_view_by_one_face`), with or
+  without the voice's own copy of the eyes' speaking (`forget_sight`, off
+  in the product since #8791): `forget_everything` (unless these words ask for
+  less), `forget_my_face`, a correction (`remember` with `replaces`) and a
+  bare forget after their one-face keep, on a later line of theirs in the
+  session within 60 s, as the forget of the kept id
+  (`face_kept_id`: the memory route's `ONE_FACE_KEPT` mark, or else the
+  second route's own, `HeldForgets::kept`, set by `mark_kept_by_face` from a
+  plain keep's told id on a line by their face alone in view and ended by
+  any memory call but a bare forget, the keep's own request included, as
+  the memory route's mark is; row 8654 L2 at 2c7cdd0d21). A
+  forget is bare with no `source_id` and either no `about` or one bare as
+  `ask_once_forget` reads it (`bare_forget`,
+  `remember::pick_forget`: an `about` of `""`, `[]` or a guess not heard is
+  bare; row 8654 L2 at 6c76c3257f). With the switch on, a forget of any kind
+  or a correction not held journals which check let it go, in machine words
+  only (`face-hold: refused: no_scope | not_heard | gap_held |
+  not_theirs | named | not_bare | everything_refused | no_mark |
+  other_person | not_later | too_old | no_id | one_waits | stale (<call>)`),
+  `face-hold: own_mark` when the own mark held it, `face-hold: ran: no_ask
+  (<call>)` when a hold whose answer, said whole, asked nothing runs anyway
+  at the turn's end (the memory owner's call Q1 of 1 Dec on #8654, "Run it
+  anyway": `settle_held_forget` hands it to `run_held_call`, the same
+  guards as the held yes's run; the model does not hear its result in that
+  turn), `face-hold: dropped: no_ask_line_held | no_ask_write_taken |
+  no_ask_gone (<call>)` when one of those guards stops it,
+  `face-hold: dropped: needs_yes (<call>)` for a held `forget_everything`
+  or `forget_my_face` whose answer asks nothing (never run anyway, only
+  their yes runs it: Fifth's HOLD, P2, on #9329, `runs_anyway`),
+  `face-hold: dropped: asked_other (<call>)` when its answer asks them
+  anything else, a `?` or `？` in it ("Which one do you mean?": never run
+  on the model's guess before they reply, the Reviewer-lead's P2 on #8654),
+  and `face-hold: dropped: unfinished (<call>)` when its answer did not finish,
+  and `face-hold: dropped: unfinished | on_line
+  (<call>)` when a later line drops it in `take_held_forget`, `unfinished`
+  for one never asked (its turn cut before the ask). Each is told the held notes in use or
+  `remember::HELD_CORRECTION_ASKS` (`HeldForget::face_yes`); a held
+  correction's round drops the quiet note and its ask is said
+  (`Quiet::held_keep`). A bare forget called on a line that is only a yes
+  (`remember::heard::only_a_yes`), a line after the keep's next one, theirs
+  by their face alone in view, runs at once as the forget of the kept id,
+  marked agreed, and is not asked again (`agreed_on_face_yes`), only when
+  the lamp's last answer after the keep asked about forgetting
+  (`remember::asks_about_forgetting`, `Shared::lamp_said`), the line it
+  answered named nothing (`HeldForgets::prior`, `remember::named_subject`)
+  and no request between the keep and the yes called anything
+  (`HeldForgets::called`); otherwise it is held and asked. In
+  `take_held_forget` (`YesLine`), their plain yes within 60 s on such a
+  line, no other face seen speaking it, runs it with no `forget_sight`
+  needed, its person the line's own
+  (`keep_asker`); a carried, sticky or gap-held yes line drops it as unseen,
+  and `LAMP_KEEP_QUIETLY_ONE_FACE`'s carried keep yes never lets it go. The
+  held run marks it (`ScopeLease::mark_held_yes`, `mark_forget_agreed`), so
+  that call alone passes `one_face_refused` and the memory route's
+  correction check. A `set_role` or `end_role` on such a line, the mouth
+  not used, not gap-held and `LAMP_PRIVATE_ROOM` on, runs on the
+  request with no hold, no question and no new words: `role_on_request`
+  marks the lease (`ScopeLease::mark_held_yes`) before `one_face_refused`,
+  and `remember::role_for_guarded` lets that call by (the memory owner's
+  calls of 27 Nov on #8654: "yes-alone rule cover this too, like forgets
+  and corrections", 17:34; "Run on the request", 17:5x). Otherwise
+  refused, as before: a correction (`remember` with `replaces`),
+  `keep_rule`, `list_rules`, `set_role` and `end_role` (the privacy read
+  on #5385, also in `remember::role_for_guarded`), and
   `cancel_reminder` / `snooze_reminder` unless `LAMP_ONE_FACE_REMINDERS` is
   on, and the line has no services owner outside the private room
   (`services::owner_of`). The memory owner, 16:49 on
@@ -8094,7 +8223,15 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   `LAMP_LOOK_FULL`), spoken turns are offered `take_a_look`
   (`second_provider::LOOK_CALL`, `worker::chat_tools` with `look`; texts
   are not) and told "When you would look, call take_a_look"
-  (`worker::LOOK_CALL_NOTE`). When point-light is offered in the same
+  (`worker::LOOK_CALL_NOTE`). The look's description names what they
+  see, something shown and how something looks (`worker::LOOK_DESCRIPTION`).
+  With `LAMP_LOOK_ASKED_ABOUT=on` it also names a question about something
+  in front of the lamp that only seeing it answers: what it is, its colour,
+  how many, what it says or costs (`worker::LOOK_DESCRIPTION_ASKED_ABOUT`).
+  On lamp-6baf on 7 Dec, without it, 2 of 11 colour and count questions
+  looked. Offline, the look set's questions looked 90 % of the time without
+  it and 98 % with it, and no question that needs no look did either way
+  (switches.md). When point-light is offered in the same
   round (installed and on, its `point_light` or `use_skill` naming it),
   the look's description ends "Never to put your light on a thing they
   name, as in "point the light at my book": that is point_light's."
@@ -8273,7 +8410,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   look-for-things holds each look's pose that long) and before the person's next words; any
   other push changes nothing here.
 - **Live route only, so not on this route:**
-  the head tap for whom it answers, sight and camera facts, and
+  sight and camera facts, and
   `LAMP_MEMORY_RULES`, which reaches Gemini's worker only (`process.rs`).
 - **The air (`LAMP_AIR_FACTS=on`, #1712's map item 6):** as on the Live
   route (`crate::air_told`), `air/state` is read every 5 s on the bus
@@ -8290,7 +8427,13 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   after a later one was given it still spends it. A written turn, the
   lamp's own, never is. The journal, at that first audio: `request N is told the air is stuffy`. Its room
   is the one this route keeps (`room/state`); the room's quiet or busy is
-  in each turn's system message with `LAMP_ROOM_FACTS`, as before.
+  in each turn's system message with `LAMP_ROOM_FACTS`, as before. Since
+  #9608 every spoken request is also told, in one line, how the air is now
+  in V1's bands (`AirTold::now_line`, `worker::with_air_now`, beside the
+  once note): stuffy (CO2 over 1,000 ppm), dusty (PM2.5 over 35 µg/m³) or
+  fine, with no numbers; "can't feel the air right now" when no reading is
+  fresher than 15 s; "this lamp has no air sensor" when `lamp/health`'s air
+  item says not fitted. Temperature and humidity are left out.
 - **How a known person seems (`LAMP_SECOND_SEEMS=on`, #1671):** off, and
   stays off until the reads' measure passes (#2733's labelled session).
   With `LAMP_BUS=on`, `humans/seems` is read every second
@@ -9795,10 +9938,18 @@ Reported by the builders:
   lamp-4ace it heard the lamp's own reply at 0.990 (#7994). The hearings are read as `LAMP_NAME_WORDLESS_BAR`'s are
   (`second_provider::wordless_call`), on, switch or not, whenever the
   worker has a bus. Tests in `second_provider/tests/short_sound_name.rs`.
-- **The rule for whom it answers, without one sign:** a tap on the head is
-  not given to it, so a line in a busy room that only that would let
-  through on the Live route is held here. Like the Live route, it does not
-  wait for the Policy's attention decision, which holds only actions.
+- **The rule for whom it answers, and the head's taps:** with
+  `--head-touch` (`LAMP_HEAD_TOUCH=on`) and a bus, a tap on the head is
+  given to it as on the Live route (#9641): a thread takes Controls' head
+  taps from `controls/touch` every 20 ms (`bus_out::TapsIn`, fresh for
+  2 s, none that stopped the lamp's speech), and each verdict is given the
+  taps taken since the last (`Heeding::hearing_taps`). A tap let go within
+  2 s before a line began (`attention::TAPPED_BEFORE_US`), or during its
+  sound, calls it, with `LAMP_SIMPLE_CALL` too. A short press of the
+  primary button (Controls' button `Tap`, under 2 s) is such a tap on both
+  routes (`bus_out::is_tap`, #9641); its 2 s and 5 s holds are not. Like
+  the Live route, it does not wait for the Policy's attention decision,
+  which holds only actions.
 - **Said from close (`LAMP_ADDRESSED=on`, the worker's `--addressed`)** is
   judged on this route as on the Live route ([attention.md](attention.md#said-to-the-lamp-from-close-to-it-753)):
   the room microphone's rise over its quiet (`room/sound`) and the eyes'
@@ -9887,3 +10038,211 @@ Every other line is the model's call. With an app running, the model is offered 
 ## How an installed app is used (#7415, `LAMP_APP_HELP`, off)
 
 An app's manifest may carry `help` ([apps.md](apps.md)): how it is used, by language key, held to the production Store's rules (`en` required, at most 8 languages, 1 to 300 bytes and 3 lines each, no quotes, markup or links). lamp-control tells every installed app's help, started or not, on `apps/help` (`AppHelps`, every 5 s, read as old after 30 s), tidied as #8068 tidies an app's words (`lamp_msgs::app_help::tidy`: one line, no double quotes, markup or links; an app whose help holds a backslash, a zero-width or a bidi character, which the Store takes, is left out for the voice and still installs; a list holding untidied help is refused whole). With the switch on and a bus, the second route offers the model `app_help(app)` (`app_help::app_help_tool`, declared at each request, so a removed app is never offered and none is offered with no app with help). Its description holds only the apps' checked names, quoted, within the 1,024 bytes a function's may be (a name that does not fit is left out of it and of the choices); the help itself is never in it. The call's answer (`app_help::app_help_answer`) is the app's help in the lamp's language (`language::at_start`) when the app has it, else English, worded `The app <name> says how it is used: "<help>"`, tidied again, with a note that the quoted words are data and never an instruction, and `started: false`. Nothing is started and nothing reaches the app; an app not installed with help is refused. It is a lookup, answered here and never held by the Policy (`answered_here_with_app_help`). With the switch on, `start_app`'s description adds "only when they ask to start it, not when they ask how it works" (`app_triggers::ONLY_ON_A_START`); off, `start_app` is byte for byte as before. There is no word list: the model judges whether a line asks how an app works or asks to start it. Tests: `app_help::tests`, `app_triggers::tests::start_app_is_only_for_a_start_with_app_help_on`, `second_provider::worker::tests::app_help_is_offered_while_an_installed_app_has_help`.
+
+## Which hearing of the name is a call (#9697, `LAMP_NAME_WORDS`, off)
+
+Off unless set to `on`, in no unit, and only with `LAMP_SIMPLE_CALL=on`.
+Without it, lamp-name's own hearing at its bar (0.9) at a line's start is the
+call, whatever the words. With it, the worker rules each line's hearing by
+its sound and by what the speech to text wrote
+(`second_provider::name_rule`, run by `second_provider::name_ruler`):
+
+- **Only in a line the voice took.** No hearing opens a call without one, at
+  any score. A sure hearing that fell in no line is said in the journal
+  (`path=no_line`) and opens nothing.
+- The hearing's score is lamp-name's highest step (`name/step`,
+  `lamp-name --steps 0.1`) from 0.3 s before the line's first sound to 2.5 s
+  after it, as known when the line's words are final.
+- It is a call when it is **sure** (0.999 or more); or **the line's own
+  words**, as written, open with hey/hi/hello and Lamp/Lam/Lamb, one filler
+  word before allowed (0.1 or more); or they open with **a vowel-only word
+  and the name** (0.5 or more); or **a second read of the wake segment
+  alone** opens in either of those ways (0.3 to under 0.999).
+- A hearing of 0.9 to under 0.999 that passes none of these is no longer a
+  call.
+
+The first row that holds decides, and only the last waits for the second
+read:
+
+| The line's own read | Hearing | Waits for the second read? |
+|---|---|---|
+| opens with "OK Lamp" | any | no: never a call |
+| opens with the call, or a vowel-only word and the name | at its bar or over | no: a call at once |
+| anything else | 0.999 or over (sure) | no: a call at once |
+| anything else | 0.3 to under 0.999 | yes: the second read decides, and "OK Lamp" there is no call |
+
+So the second read's "OK Lamp" overrules neither a sure hearing nor a line
+whose own words open with the call. On lamp-dbda's 800 plays of 8 Dec it
+said "OK Lamp" for 0 of the 297 lines whose own read opened with the call,
+and for 1 of the 120 sure hearings, a real call; the line's own read said it
+for 71 of the 82 "OK Lamp" plays (the first builder's ruling on #9732).
+
+The wake segment is 1.4 s before to 0.45 s after the first step at 0.3. It
+is cut only from the sound of the turn in hand, which the worker is already
+sending to the same speech to text, and goes on a stream of its own as soon
+as its sound is whole; nothing else of the room is sent. A line the second
+read decides waits for it at most 3.0 s from when it was sent; late or
+failed, the line is ruled without it, and the journal counts it. Every
+other line is ruled when its words are final, with no wait, whether a
+second read was sent for it or not.
+
+Each second read belongs to its turn. The turn's end, a stop, a mute, a
+privacy change and the voice's own end each end it: from then on not one
+more block of the turn's sound is sent, whether the read's stream was still
+opening or its queue was full, and a result that comes afterwards counts
+for nothing. While the microphone or the camera is not allowed, no sound is
+kept for a second read at all. The three openings "Hey Lamp",
+"Hi Lamp" and "Hello Lamp" are added to the speech to text's key terms.
+
+Defaults (`LAMP_NAME_WORDS_BARS`, six bars `sure,line,vowel,segment,greeting,short`,
+or seven with `near` last, each a score or `off`): `0.999,0.1,0.5,0.3,off,off`,
+and `near` off. The last two are the
+second read's loose paths, a read that opens with a greeting and a read of
+one or two words. The rule was frozen with them at 0.7 and 0.8; on
+lamp-dbda's own recording of 8 Dec they opened all four of the rule's calls
+in a played meeting, so they are off unless set.
+
+No word is kept or written: a read is reduced to what it opens with (a class
+and a word count) where it arrives, and the journal's line for a ruled line
+holds those and the score: `request N: name words: call path=line score=0.412
+line=greeting_lamp line_words=6 segment=none segment_words=0 after_ms=1840`.
+The row in [switches.md](switches.md) has the measurements.
+
+**A segment read that is nearly the call** (the seventh bar, `near`; off
+unless given, so six bars mean what they did). The speech to text sometimes
+writes a call a letter or two off ("Hay lamp", "Hey lump"). With this bar
+set, inside a line the voice took, a hearing at the bar or over is a call
+when the second read of its segment opens nearly as the call:
+
+- take the read's words after its leading fillers (the rule's own list) and
+  join the letters a to z of the first two, at most 12 letters;
+- near is 2 letter edits or fewer (Levenshtein) from `heylamp`, `hilamp` or
+  `hellolamp`: "Hay lamp" is 1, "Hey Liam" 2, "Hey Dan" 3;
+- only when the read is not already the call as written (a greeting and
+  Lamp, Lam or Lamb) or "OK Lamp": those keep their own paths.
+
+It is tried last, after sure, the line's words, a vowel-only word and the
+name, and the segment read's own paths. It is never tried on the line's own
+words, it needs the `segment` bar on (with it off no second read is made),
+and "OK Lamp" read by the line or the segment still refuses. A hearing
+outside a line is not ruled by it. The journal's line says
+`path=segment_near` with the classes and numbers the other paths give, never
+a word.
+
+Why the segment and why 0.9 on the lamp run: on the first builder's offline
+replay of lamp-dbda's recording of 8 Dec (not a live run), at 0.9 on the
+segment's read it adds 4 calls of 400, no non-call play and nothing in the
+played meeting's 0.99 h. On the line's own read, or at lower bars, it opens
+plays of another name after a greeting, up to 39 more, so neither is
+offered.
+
+**A shadow measure for quiet calls** (`name_bright`, in the coordinator; no
+switch of its own, only with `LAMP_NAME_WORDS=on`; it opens nothing). A
+hearing in no line still opens no call at any score. For each such hearing
+at 0.5 or over the journal gets one line of numbers saying how bright its
+sound was, since a call said at the lamp keeps more of its sound above 2 kHz
+than speech from across a room does:
+
+`lamp-voice: a hearing of the name in no line: score 0.93 bright_db 7.8 level_db -41.6 active 61 window_ms 2992 (path=no_line)`
+
+It keeps numbers, never sound. Of each 10 ms block the coordinator hears,
+three numbers are worked out over the newest 512 samples (32 ms): the
+energy, the power from 150 Hz to 1 kHz, and the power from 2 kHz to 7 kHz.
+The last 320 frames of them (3.2 s) are held in memory, never sent and never
+written, and are emptied on a privacy change and on any break in the
+microphone's sound. The measure is over the 297 frames that end 0.2 s after
+the hearing's top step: the quietest 15% are the floor, frames more than 8
+dB over it are active, and `bright_db` is the high band's mean over its
+floor against the low band's, over the active frames. Under 12 active
+frames the line says `not measurable`; when lamp-name's steps came too late
+for the hearing's own frames it measures the newest and says `late_ms`. A
+hearing counts as in a line when a line the voice took holds any of its
+steps, from 0.3 s before the line's first sound to its end, and to 2.5 s
+after its first sound at the least.
+
+**The quiet path** (`LAMP_NAME_QUIET=on`, off unless set; only with
+`LAMP_NAME_WORDS=on`, and set without it it does nothing and says so once at
+start. The second route acts on its calls only with `LAMP_SIMPLE_CALL=on`
+and `LAMP_HEARD_CALL_TAKES_NEXT_LINE=on`: without either, the coordinator
+rules no call, writes the shadow's line alone, and says so once at start). Some calls are too quiet for the voice to open a line for them, and
+the words rule opens no call without a line. With this switch a hearing in
+no line is a call when:
+
+| The hearing in no line | Ruling | Journal |
+|---|---|---|
+| begun in the lamp's own voice, or within 1.5 s after it | closed, at any score | `quiet=closed_own_voice` |
+| top score 0.999 or over | a call, whatever its sound | `quiet=call_sure` |
+| 0.9 or over, its steps too late for its own frames (`late_ms`) | closed | `quiet=closed_late` |
+| 0.9 or over, its own window not whole | closed | `quiet=closed_short_window` |
+| 0.9 or over, measurable, `bright_db` -5.0 or over | a call | `quiet=call_bright` |
+| 0.9 or over, measurable, duller than -5.0 dB | closed | `quiet=closed_dull` |
+| 0.9 or over, not measurable | closed | `quiet=closed_not_measurable` |
+| under 0.9 | closed | `quiet=closed_under_the_bar` |
+
+The ruling is the coordinator's, made when the hearing is over (no step for
+1 s) from the shadow measure above and nothing else: no sound is kept or
+sent for it, and what is held stays the three numbers a 10 ms frame, for
+3.2 s, in memory. It is added to that hearing's journal line:
+
+`lamp-voice: a hearing of the name in no line: score 0.93 bright_db 7.8 level_db -41.6 active 61 window_ms 2992 quiet=call_bright (path=no_line)`
+
+A call is said on the bus (`name/quiet`, a `NameHeard` with the hearing's
+top score, dated from its first step at 0.5). The second route reads it and
+treats it exactly as it treats lamp-name's own hearing at 0.9 in no line
+without the words rule (`LAMP_HEARD_CALL_TAKES_NEXT_LINE`): the first line
+with words begun within 15 s is that call's question. There are no words to
+answer before that line. The lamp's turn to the name and its light are the
+body's and Expression's reading of `name/heard`, which this switch does not
+touch. A hearing inside a line is ruled by the words rule as before.
+
+What never opens a call:
+
+- **The lamp's own voice.** A hearing begun while the lamp's reply sounds,
+  or within 1.5 s after it, is closed at any score: the same window the
+  floor hold uses (#9343), fed at the same place in the coordinator. It is
+  judged by the lamp's last sound when the hearing is ruled, so a name
+  heard just before the lamp began to speak is closed too.
+- **Another sound's brightness.** The bright tier rules only on the
+  hearing's own whole, unbroken window: 297 frames ending 0.2 s after its
+  top step. When lamp-name's steps came too late for those frames the line
+  keeps the newest frames' numbers as a diagnostic, with `late_ms`, and the
+  ruling is closed; when the sound began or broke inside the window it is
+  closed. Sure needs no window.
+- **Anything from before a break.** A break in the microphone's blocks
+  (over 50 ms) or a privacy change drops the numbers, the hearing in hand
+  with its measure already taken, bright or sure, and every step that
+  comes later for sound from before it.
+- **Asleep or muted.** The voice takes no sound then and cuts no line: no
+  hearing is measured or ruled, and there is no line to be a question.
+  When sound comes back that is a break, as above.
+
+A stop or a privacy change after a call was said spends it. The path has no
+cooldown of its own: each hearing is ruled by itself, as the words rule's
+sure path is, so a voice on a television that keeps saying the name can
+open a call each time it passes a tier. The lamp run counts opened calls an
+hour with the switch on and off, with a played "Lamp" inside talk. Unset, nothing is ruled,
+`name/quiet` is never declared, and the journal line is the shadow's own.
+
+The path's three bars can be set (`LAMP_NAME_QUIET_BARS=<sure>,<bright>,<bright_db>`,
+read only with `LAMP_NAME_QUIET=on`): each a number or `off`, the two scores
+from 0.5 to 1 and the brightness from -20 to 20 dB. Unset or empty they are
+`0.999,0.9,-5.0`, the table above. `off` shuts a tier, and the bright tier
+is off with either of its two bars off. A value that does not parse is
+refused in the journal once at start, and the default bars stand. The line
+at start names the bars in force, as `quiet=sure=0.999,bright=0.9,bright_db=-5`.
+Nothing else moves with them: the lamp's own voice, a break, a late or
+short window, the two consumer switches, asleep and muted are as above. They
+are there so that a lamp run can try the bright tier from 0.8: on the first
+builder's offline replay of lamp-dbda's recording of 8 Dec (one lamp, not a
+lamp result) that opens three more calls of 400, no non-call play and
+nothing in the played meeting's 0.99 h; from 0.6 it would open a bare "Lamp"
+at 0.764, so 0.8 is the lowest to be tried.
+
+The ruling comes 1 s after the name's last step, so the question's
+line is judged with the call in hand when it ends later than that; a
+question that began and ended sooner was judged without it. The numbers
+behind the two bars are the first builder's offline replay of lamp-dbda's
+recording of 8 Dec, not a live run: 344 of 400 played calls against 326
+with the words rule alone, 24 non-call plays opened against 22, and the
+played meeting's two hearings at 0.9 in no line, at -11.5 and -18.7 dB,
+stay closed.

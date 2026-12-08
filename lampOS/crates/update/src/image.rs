@@ -215,8 +215,10 @@ pub fn shipped_from(text: &str) -> io::Result<Shipped> {
 mod tests {
     use super::*;
 
-    fn tree() -> PathBuf {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../robots/lamp")
+    /// The standard lamp's tree, outside lampOS/: None in a lampOS-only
+    /// copy (`repo_file`, #9220).
+    fn tree() -> Option<PathBuf> {
+        crate::repo_file::path("robots/lamp")
     }
 
     fn shipped() -> Shipped {
@@ -227,7 +229,8 @@ mod tests {
     /// in `robots/lamp`, and its new SHA-256 is added beside the old ones.
     #[test]
     fn every_image_file_of_every_variant_is_listed_as_shipped() {
-        let files = from_tree(&tree(), &shipped()).unwrap();
+        let Some(tree) = tree() else { return };
+        let files = from_tree(&tree, &shipped()).unwrap();
         let of = |variant: &str, path: &str| {
             files
                 .iter()
@@ -268,7 +271,8 @@ mod tests {
             .get_mut(ASOUND)
             .unwrap()
             .clear();
-        let error = from_tree(&tree(), &shipped).unwrap_err();
+        let Some(tree) = tree() else { return };
+        let error = from_tree(&tree, &shipped).unwrap_err();
         assert!(error.to_string().contains("does not list"), "{error}");
     }
 

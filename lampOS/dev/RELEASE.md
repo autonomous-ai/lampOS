@@ -1,0 +1,114 @@
+# Developer kit v1 · lampos-kit
+
+Build a lamp program on your laptop, see its inputs in Mirror, then run it on
+the lamp. This first version brings the bridge, Mirror, the Python library and
+`lm`, think fast, think slow, Physical Skills, deploy, a simulated lamp and the generated reference together.
+
+## Think slow speech change · 3 December 2026
+
+Kit-started slow tasks now return text/events without Task news by default,
+matching think fast's text-only behavior. The raw `think/slow` request accepts
+`"say": true` to permit normal spoken Task news, subject to the lamp's existing
+quiet/presence gates; this does not guarantee playback. Library 0.1.48 exposes
+that opt-in as `lamp.think_slow(task, say=True)` and `lm slow --say`. Working
+pose and light behavior are unchanged. Update Tasks and Voice together: an
+older Tasks parser refuses text-only admission instead of starting a job that
+may speak. Explicit speech requests retain the one-time old-parser fallback.
+
+## Install and connect
+
+Use Python 3.10+ and a virtual environment. The laptop and lamp must share a
+network. Turn on **Connect SDK** in the app: in v1 that switch also enables the
+kit. Teams do not need shell access. The organiser's fallback is
+`sudo lamp-setup kit on` on the lamp.
+
+Install the library with the one line in [the start page](README.md#1-set-up),
+using its virtual environment setup. In that active environment:
+
+```sh
+export LAMP=lamp-xxxx.local
+lm --version
+lm doctor
+lm mirror
+```
+
+Replace `lamp-xxxx` with the physical label. Compare `lm --version` with the
+start page’s current version. If the download fails, ask the organiser.
+Installation needs internet access or the
+organiser's cached wheel and dependencies. The Python import remains `lamp`;
+PyPI's unrelated package named `lamp` is not this kit.
+
+## What developers can do
+
+| Included in v1 | Use it for |
+|---|---|
+| Bridge | Discover topics/services, subscribe to JSON data, publish your own topics and call services on the lamp over port 8765. `lm ls` shows the current inventory. |
+| Mirror | Open the lamp's browser dashboard: 3D joint view, camera, microphone listening, heard/said captions, topic values, Publish and Call controls. Available streams depend on the lamp and its privacy settings. |
+| Python + `lm` | Write reflexes with `lamp.listen`; read `lamp.latest`; keep your own state with `lamp.publish(..., latest=True)`. Event topics do not retain a value. |
+| Body and light helpers | `lamp.move` and `lamp.gesture` wait for body completion by default and report supplied refusal reasons. `lamp.light(colour, level)` borrows the ring, released by its context manager or duration. |
+| Think fast | Ask the lamp's configured chat model for a short answer. `lamp.think_fast(prompt)` returns text; `persona=False` requests a plain model response. It does not speak automatically. |
+| Think slow | Give the lamp's agent a task with `lamp.think_slow(task, on_step=print)`. It returns text without Task news by default; opt in with `say=True` (0.1.48). It follows the task to its final answer; a lamp as shipped sends no agent steps, so `on_step` sees none there. |
+| Physical Skills | New lamp behaviours with two small files and no code: `lm skill check`, `push`, `ls` and `rm` (start page, Part 2). Proactive Skills start themselves when the lamp notices something. They run on a real lamp. |
+| Simulated lamp | `lm sim` stands in for a lamp on a laptop without one: topics, services, deploy. Nothing moves or speaks, and it has no camera, microphone or Physical Skills. |
+| Generated reference | Browse [topic fields and service shapes](reference/). |
+| Deploy | Copy a Python file or folder to the lamp, start it, inspect its state/logs, and stop or remove it with `lm`. |
+
+The [tutorials](tutorials/) teach each call, and Part 4 of the [start page](README.md#part-4-build-full-programs)
+has complete programs.
+
+## Deploy a program
+
+After testing your `team.py` on the assigned lamp from your laptop:
+
+```sh
+lm deploy team.py
+lm apps
+lm logs team
+lm stop team
+lm start team
+```
+
+Deploy accepts a Python file or a folder whose default entry is `main.py`, up
+to 5 MiB. A program can use `lamp.connect()` without a host: its `LAMP` points
+to the local lamp. `lamp.deployed()` returns its app name from `LAMP_APP`.
+
+An exit 0 means **finished** and stops automatic restarts in the current bridge
+session. After the bridge saves the finished record, that state survives restart
+until `lm start` or another deploy. If saving fails or shutdown interrupts it,
+the program may start again. A failure restarts after 1, 2, 4 … up to 30 seconds;
+a run of at least 30 seconds resets that delay. Use
+`lm deploy team.py --always` only when it should restart even after exit 0.
+`lm logs team -f --seconds 10` follows logs for a bounded window;
+`lm rm team` stops and removes the deployed program.
+
+## Known limits and checks before use
+
+- **Network and permissions:** mDNS and laptop-to-lamp traffic must work on the
+  shared LAN. On macOS, allow Local Network for the terminal/IDE and browser;
+  quit and reopen the terminal app after changing its permission.
+- **Lamp-side packages:** the tested lamp runs Python 3.11 in isolated mode.
+  Deploy does not install laptop dependencies; `numpy`, `requests`, `PIL` and
+  `cv2` were absent on that lamp. Use `lamp.thumbnail` for small JPEG previews.
+- **Motion:** use an awake, standing lamp with space around it. The tested
+  base admits about ±22° (250 counts); pitch has little travel and roll is
+  fixed. Check that lamp's `body/limits`. A folded first move may be refused
+  with “a hand holds it”; ask the organiser, without automatically resending.
+  Reuse move names: the body keeps at most 64 sent names until restart.
+- **Results and stopping:** raw `body/mood`/`body/gaze` delivery is not completed
+  motion. Speech can continue after submission. Ctrl-C stops local waiting,
+  not an already-submitted move, speech or remote task. With `say=True`, Task
+  news may announce independently; avoid also speaking that answer from the program.
+- **Service readiness:** fast and slow need their configured lamp-side services.
+  RC2 testing found an intermittent tutorial-04 topic readback failure and an
+  unavailable fast socket on that test lamp. Those results are not a claim
+  that v1 has passed the release recheck; organisers must verify their chosen
+  build. A lamp as shipped sends no think slow steps.
+- **Topics:** a client-created event topic leaves the channel list about ten
+  seconds after its last publisher leaves. A declared latest topic keeps its
+  channel and value after the publisher leaves; this is not durable storage.
+- **Simulated lamp:** `lm sim` has no camera, microphone or Physical Skills, and nothing moves or speaks;
+  programs that sense the room, and Physical Skills, need a real lamp.
+
+Ask the organiser/help desk named on your lamp card for help. Bring the label,
+library version, `lm doctor` output and exact error. Clean-laptop installation, venue access and human timing remain checks for the
+actual released build; these notes alone do not certify them.

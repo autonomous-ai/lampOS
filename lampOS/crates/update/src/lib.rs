@@ -11,6 +11,10 @@
 //! models a build carries; [`apply`] the settings and tmpfiles it carries,
 //! written by `lamp-update-apply`; [`switches`] the product's switches,
 //! and a kept file that turns one off.
+#[cfg(test)]
+#[path = "../../test-support/repo_file.rs"]
+pub(crate) mod repo_file;
+
 pub mod added;
 pub mod agent_ns;
 pub mod app_check;
@@ -19,6 +23,9 @@ pub mod auto;
 pub mod cdn_feed;
 pub mod check_units;
 pub mod companion;
+// Default-off product integration; kit lifecycle implementation lives under dev/.
+#[path = "../../../dev/product/lifecycle.rs"]
+pub mod developer;
 pub mod engines;
 pub mod fetch;
 pub mod first_update;

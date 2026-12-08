@@ -7,3 +7,5 @@ lampOS/fixtures
 lampOS/docs/verification
 lampOS/**/node_modules
 **/.git
+lampOS/tools/mujoco/lamp/build
+lampOS/**/__pycache__

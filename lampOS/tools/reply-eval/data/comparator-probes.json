@@ -1,0 +1,16 @@
+{
+  "synthetic_only": true,
+  "prompt": "Reply with the word ready.",
+  "max_completion_tokens": 128,
+  "source": "https://developers.openai.com/api/docs/models",
+  "probes": [
+    {
+      "date": "2026-12-07T12:33:32.867Z",
+      "requested_model": "gpt-6.2-astra",
+      "status": 200,
+      "returned_model": "gpt-6.2-astra",
+      "nonempty_reply": true,
+      "finish_reason": "stop"
+    }
+  ]
+}

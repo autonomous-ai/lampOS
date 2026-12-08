@@ -1,5 +1,8 @@
 //! `lamp-skills`'s integration tests, one module a file, built as one binary so
 //! the crate is linked once for them, not once a file (#1806).
+#[path = "../../../test-support/repo_file.rs"]
+mod repo_file;
+
 mod addon;
 mod air_traces;
 mod app_package;
@@ -11,6 +14,7 @@ mod format;
 mod group_day;
 mod holds;
 mod journal_output;
+mod kit;
 mod made;
 mod make_check;
 mod night_sleep;

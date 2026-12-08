@@ -1,0 +1,20 @@
+{
+  "product": "gpt-6.2-astra through relay",
+  "version": "gpt-6.2-astra",
+  "interface": "POST https://campaign-api.staging.autonomousdev.xyz/api/v1/ai/v1/chat/completions",
+  "protocol": "Same frozen prompt and spoken user context. Neutral system instruction; no Lamp persona, gold criteria, tools, images or private conversation. Text transcripts only. First attempt kept; non-stop termination is cutoff. Capture actual returned model for every request and stop if it differs.",
+  "approval_ref": "https://github.com/autonomous-ai/lampOS/issues/9695; PM decision via Harness mmndf89u, 2026-12-07; exact relay credential use approved directly by owner in this session",
+  "requested_model": "gpt-6.2-astra",
+  "probe_date": "2026-12-07T12:33:32.867Z",
+  "public_catalog": "https://developers.openai.com/api/docs/models",
+  "system_instruction": "You are a voice assistant. Answer the user naturally in spoken English.",
+  "generation": {
+    "max_completion_tokens": 1024,
+    "stream": false
+  },
+  "limitations": [
+    "The model ID is an alias, not a dated provider snapshot; record returned ID and date on every attempt.",
+    "This relay text comparison does not reproduce the consumer ChatGPT voice app, audio, tools or visual access.",
+    "No gold criteria are given to the comparator; tool/visual access differences must accompany results."
+  ]
+}

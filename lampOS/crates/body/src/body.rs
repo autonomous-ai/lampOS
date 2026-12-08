@@ -534,6 +534,37 @@ pub fn strain_rest_cools_from(value: Option<&str>) -> bool {
     value == Some("on")
 }
 
+/// The longest a fold for safety (tired, seated, put to sleep: a fold the lamp must make) waits for a head a computer held far down
+/// to come back inside today's reach before the arm goes down: the head's own way back at the pose's speed, never more. An ordinary
+/// sit-down waits until the head is in. See [`far_head_holds_fold`].
+pub const FAR_FOLD_WAIT: Duration = Duration::from_secs(3);
+
+/// Whether a fold waits this step for the head (#8648's sit wait, carried and keyed on the head, not a dev switch): the arm is to go
+/// down (`wanted` under `stand`) while the head's commanded pitch is still past today's reach down (`today_high`, the bound at this
+/// height without the app's reach), as it is when a computer held it far down on the app's reach (#9088). It never holds a run that is
+/// ending (`leaving`), and a fold for safety (`safety`) only until it has waited [`FAR_FOLD_WAIT`]. It waits only before the fold
+/// starts (`stand` at full height): once the arm is going down the bound shrinks with the stand and the head trails it by a few
+/// counts, so the wait would fire again and again mid-fold and the arm would stutter, with no cap on an ordinary sit-down (Fifth's
+/// P2 on #9371). While it waits the arm stays where
+/// it is and the head is held to today's reach, so it comes back at the pose's speed before the arm folds under it. A slump never
+/// gets here (the arm is let go), and a stop adds no motion (a held pose stays held: nothing folds).
+pub fn far_head_holds_fold(
+    commanded_pitch: f32,
+    today_high: f32,
+    wanted: f32,
+    stand: f32,
+    leaving: bool,
+    safety: bool,
+    waited: Option<Duration>,
+) -> bool {
+    !leaving
+        && wanted < stand
+        && stand >= 1.0
+        // A count or two over the bound is the follower settling on it: in.
+        && commanded_pitch > today_high + 2.0
+        && !(safety && waited.is_some_and(|waited| waited >= FAR_FOLD_WAIT))
+}
+
 /// One step of the pose follower: the joint's new velocity, critically
 /// damped toward a goal `gap` counts away, its acceleration at most
 /// `limits.acceleration` and its speed at most `limits.speed`. Under
@@ -7402,6 +7433,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // and its offsets and their speed a step then, which it eases to a hold
     // from.
     let mut paused: Option<(Duration, Duration, [f32; 5], [f32; 5])> = None;
+    // A fold waiting for a head held far down (`far_head_holds_fold`): since when, and whether it holds this step, which also takes the
+    // app's wide pitch off a holder's look so the head comes in.
+    let mut far_fold_since = None;
+    let mut fold_waits_for_head = false;
     // One that went on again: when, and the offsets it was held at, which
     // it eases from into its clip over `EASE_OUT` so it starts from still.
     let mut resumed: Option<(Duration, [f32; 5])> = None;
@@ -8230,13 +8265,40 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 woke_for_gesture = true;
             }
             let awake = awake_until.is_some_and(|until| now < until);
-            let wanted = if leaving.is_none() && awake && !kept_down {
+            let mut wanted = if leaving.is_none() && awake && !kept_down {
                 asked_now
                     .stand_share
                     .map_or(up.share, |asked| asked.min(up.share))
             } else {
                 0.0
             };
+            // A fold under a head held far down waits for the head first (`far_head_holds_fold`).
+            fold_waits_for_head = far_head_holds_fold(
+                commanded[0],
+                high[0],
+                wanted,
+                stand,
+                leaving.is_some(),
+                kept_down || asked_now.asleep,
+                far_fold_since.map(|since| now.saturating_sub(since)),
+            );
+            if fold_waits_for_head {
+                if far_fold_since.is_none() {
+                    far_fold_since = Some(now);
+                    eprintln!(
+                        "lamp-body: step {}: a fold waits for the head held far down to come back inside today's reach{}",
+                        report.steps,
+                        if kept_down || asked_now.asleep {
+                            " (a fold for safety: at most 3 s)"
+                        } else {
+                            ""
+                        }
+                    );
+                }
+                wanted = stand;
+            } else if wanted >= stand {
+                far_fold_since = None;
+            }
             let was_folded = stand <= 0.0;
             awake_now = wanted > 0.0;
             if !blind {
@@ -9223,19 +9285,46 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             _ => (0.0, None),
         };
         // A long thinking's wander around its deep pose (#7418, rule 8), in
-        // degrees: none while kept still for someone (#7689). The reach and
-        // the speed bounds below hold it as they hold the rest.
-        let wander = gestures
-            .wander(now_us, asked_now.quiet)
+        // degrees: none while kept still for someone (#7689), nor while
+        // kept down (tired, a heat or tracking rest, unable to lift, seated,
+        // a rest that ends folded): a lamp resting from load or heat drives
+        // no joint for it and keeps none awake. The reach and the speed
+        // bounds below hold it as they hold the rest. Its steps lead only on
+        // an axis the bounds leave room to move (the first builder's answer
+        // on #8678, 1 Dec: never still past `WANDER_STILL_MOST_S`, at every
+        // energy level): one whose bounds cut its wander, around the pose it
+        // is laid on, to less than its least move has none (the head's roll
+        // at levels 1 and 2, a count of reach at the product's `--reach`; a
+        // pitch at its bound), and a step it led would be a hold.
+        let pose = [
+            head_pitch,
+            roll * roll_reach + extra[1],
+            yaw * limits.yaw + look[0] + extra[2] + aim,
+        ];
+        let wandering = gestures.wander_with_room(now_us, asked_now.quiet || kept_down, || {
+            std::array::from_fn(|index| {
+                let at = home_now[index] + kept[index] + pose[index];
+                let reach = crate::gesture::WANDER_DEGREES[index] * lease::COUNTS_PER_DEGREE;
+                (at + reach).clamp(low[index], high[index])
+                    - (at - reach).clamp(low[index], high[index])
+                    >= crate::gesture::WANDER_LEAST_MOVE_DEGREES * lease::COUNTS_PER_DEGREE
+            })
+        });
+        let wander = wandering
+            .degrees
             .map(|degrees| degrees * lease::COUNTS_PER_DEGREE);
+        // A joint the wander moves far enough to start it is kept awake
+        // through the move (#7418, #8432's row on lamp-06c1, 25 Nov): left
+        // to rest, a slow move put it to rest at every step under
+        // `ARRIVED_SPEED` and woke it only 20 counts behind, so the head
+        // all but kept still and the base moved in starts.
+        let mut wander_awake = wandering
+            .moving
+            .map(|degrees| degrees * lease::COUNTS_PER_DEGREE >= WAKE_COUNTS);
         let offsets = if unplug_latched {
             [0.0; 3]
         } else {
-            [
-                head_pitch + wander[0],
-                roll * roll_reach + extra[1] + wander[1],
-                yaw * limits.yaw + look[0] + extra[2] + aim + wander[2],
-            ]
+            std::array::from_fn(|index| pose[index] + wander[index])
         };
         // A joint that met resistance is asked nothing for now, at rest or not.
         let held = easing.map(|left| left > 0);
@@ -9309,7 +9398,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // computer's move may (`app_reach_mapped`'s pitch, from the pose; never under the floor), the lamp's reach
             // map still holding the goal below. Otherwise the pose's own bounds.
             let (low_bound, high_bound) = match (index, app, aimed.is_some()) {
-                (0, Some(reach), true) if stand >= 1.0 => (
+                (0, Some(reach), true) if stand >= 1.0 && !fold_waits_for_head => (
                     low[0].min(
                         (home_now[0] - f32::from(reach.low[0])).max(f32::from(limits.pitch_floor)),
                     ),
@@ -9318,6 +9407,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 _ => (low[index], high[index]),
             };
             let glancing = glance_from.filter(|_| !(index == 2 && gesturing));
+            // A glance does not take the wander, nor the unplugged body.
+            wander_awake[index] &= glancing.is_none() && !unplug_latched;
             let wanted = match glancing {
                 // The base is not turned for a glance.
                 Some(_) if index == 2 => continue,
@@ -9333,6 +9424,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     commanded[index] += carried[index];
                     let unbounded = home_now[index] + kept[index] + offset;
                     let wanted = unbounded.clamp(low_bound, high_bound);
+                    // At its bound the wander moves nothing: the joint
+                    // rests as before (a head roll of one count's reach).
+                    wander_awake[index] &= wanted == unbounded;
                     // The base's yaw and the head's pitch carry the holder's
                     // look: what the bounds cut is cut from the look.
                     if let Some(aimed) = aimed.as_mut() {
@@ -9347,7 +9441,14 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             };
             wanted_of[index] = wanted;
             if asleep[index] {
-                if (wanted - commanded[index]).abs() < WAKE_COUNTS && leaving.is_none() {
+                // Woken by the wander as soon as its move is a few counts
+                // on: a move it is kept awake through.
+                let wake = if wander_awake[index] {
+                    ARRIVED_COUNTS
+                } else {
+                    WAKE_COUNTS
+                };
+                if (wanted - commanded[index]).abs() < wake && leaving.is_none() {
                     continue;
                 }
                 asleep[index] = false;
@@ -9894,6 +9995,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         let mut arrived: [Option<f32>; 3] = [None; 3];
         for index in 0..3 {
             let there = !asleep[index]
+                && !wander_awake[index]
                 && !held[index]
                 && !relaxed
                 && gesture_cooling == 0

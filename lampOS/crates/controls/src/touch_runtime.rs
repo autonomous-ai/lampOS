@@ -236,6 +236,29 @@ impl<G: PinReader, S: StripReader> Service<G, S> {
         let state =
             bus.publisher_declared(TouchState::TOPIC, &TouchState::declaration(), "controls")?;
         let mut engine = TouchEngine::new(touch, clock, state.boot()).map_err(io::Error::other)?;
+        if engine.config().enabled {
+            let scope = |active, capability| {
+                if active {
+                    lamp_ipc::action_evidence::Reporter::from_environment_at(
+                        lamp_msgs::ActionServer::Controls,
+                        &[capability],
+                        Some(bus.root()),
+                    )
+                } else {
+                    Default::default()
+                }
+            };
+            engine.attach_action_evidence(
+                scope(
+                    !engine.config().head_pads.is_empty(),
+                    lamp_msgs::ActionCapability::HeadGestures,
+                ),
+                scope(
+                    engine.config().strip_pads.is_some(),
+                    lamp_msgs::ActionCapability::StripGestures,
+                ),
+            );
+        }
         // The primary button held 5 to 15 s turns the lamp off (#3697).
         let shutdown = lamp_msgs::shutdown_switched_on();
         engine.set_shutdown(shutdown);
@@ -278,6 +301,15 @@ impl<G: PinReader, S: StripReader> Service<G, S> {
             )
             .map_err(io::Error::other)?;
             legacy.set_shutdown(shutdown);
+            if config.enabled && button.is_some() {
+                legacy.attach_action_evidence(
+                    lamp_ipc::action_evidence::Reporter::from_environment_at(
+                        lamp_msgs::ActionServer::Controls,
+                        &[lamp_msgs::ActionCapability::ButtonGestures],
+                        Some(bus.root()),
+                    ),
+                );
+            }
             Some(Primary {
                 engine: legacy,
                 state,

@@ -50,6 +50,9 @@ use std::{collections::BTreeMap, fmt, io, time::Duration};
 // this crate. The canonical schema is defined once in lamp_bus::logging.
 pub use lamp_bus::logging::{Log, LogLevel};
 
+/// The independent root-controlled kit choice, shared by runtime readers.
+pub mod kit;
+
 mod expression;
 pub use expression::*;
 mod controls;
@@ -67,12 +70,22 @@ pub use play_allow::*;
 /// An installed app's help (`apps/help`, #7415): its bounds and tidying.
 pub mod app_help;
 pub use app_help::{AppHelps, AppsHelp, app_help_topics};
+/// Every installed app's name, title and summary (`apps/installed`, the
+/// owner's ask of 30 Nov).
+pub mod app_installed;
+pub use app_installed::{InstalledApp, InstalledApps, app_installed_topics};
 mod body_sound;
 /// What Lamp Doctor's app is told of a turn and may send out (#8726).
 pub mod doctor;
 pub use body_sound::*;
 mod lamp_did;
 pub use lamp_did::*;
+
+/// The topics whose messages never leave the lamp: a person's body sounds
+/// (#7685) and what the lamp did and why (#7757). A part that carries the
+/// bus off the lamp, the developer kit's bridge to laptops, never lists or
+/// forwards one, whether or not it is switched on.
+pub const STAYS_ON_THE_LAMP: &[&str] = &[BodySound::TOPIC, LampDid::TOPIC];
 mod sound_classes;
 pub use sound_classes::*;
 mod air;
@@ -87,6 +100,8 @@ mod speaker_check;
 mod tasks;
 pub use speaker_check::*;
 pub use tasks::*;
+mod exchange;
+pub use exchange::*;
 mod selftest;
 pub use selftest::*;
 mod skills;
@@ -135,6 +150,10 @@ pub use devices::*;
 
 mod activity;
 pub use activity::*;
+mod action_done;
+pub use action_done::*;
+mod action_evidence;
+pub use action_evidence::*;
 mod requested_audio;
 pub use requested_audio::*;
 mod speaker_state;
@@ -144,6 +163,9 @@ pub use world::*;
 
 /// The memory's id for a person the eyes know, and the `known` file (#2176).
 pub mod known;
+
+/// Strict local required-face IPC and verification proof; no bus topic.
+pub mod required_face;
 
 /// What a Store app or a paired computer tells Lamp's memory: a kept fact
 /// marked with its source, and a live context line never kept (#7415).
@@ -156,6 +178,9 @@ pub mod owner_place;
 /// The voice and character the owner chose in the app (#5394,
 /// `docs/chosen-voice.md`).
 pub mod chosen_voice;
+
+/// Lamp's shared persona and setup wording, without file I/O.
+pub mod persona;
 
 /// Where a person's own ElevenLabs key and voice go: ElevenLabs' own API, or
 /// a test lamp's `LAMP_OWN_ELEVENLABS_URL` (#8367, `docs/own-keys.md`).
@@ -1224,12 +1249,13 @@ pub fn hand_topics() -> Vec<(&'static str, Declaration)> {
     ]
 }
 
-/// The voice's turns' verdicts (#1155) and decisions (#7267), apart from
-/// the first topics.
+/// The voice's turns' verdicts (#1155), decisions (#7267) and exchanges
+/// (#9211), apart from the first topics.
 pub fn turn_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (VoiceTurn::TOPIC, VoiceTurn::declaration()),
         (VoiceDecision::TOPIC, VoiceDecision::declaration()),
+        (VoiceExchange::TOPIC, VoiceExchange::declaration()),
     ]
 }
 
@@ -1763,6 +1789,23 @@ impl NameHeard {
     /// reached the listener's bar is said here too. Nothing reads it as
     /// the name alone.
     pub const NEAR_TOPIC: &str = "name/near";
+    /// One step's score of the listener, at `lamp-name --steps`' score or
+    /// over (#9697): said as it comes, about every 80 ms while the score is
+    /// up, with `ago_ms` from the step's own sound. No hearing: the voice's
+    /// words rule (`LAMP_NAME_WORDS`) reads a line's highest step so far and
+    /// where the score first rose from these. Nothing reads one as the name.
+    /// In no list of topics ([`name_topics`]): it is declared by its
+    /// publisher and off unless `--steps` is given.
+    pub const STEP_TOPIC: &str = "name/step";
+    /// A hearing in no line the voice took that the voice's quiet path
+    /// rules a call (`LAMP_NAME_QUIET`, #9697): said by the voice's
+    /// coordinator, which alone has the measure of how bright the
+    /// hearing's sound was, with the hearing's top score and `ago_ms` from
+    /// its first step at 0.5. Its second route reads it and lets that
+    /// hearing be a call as lamp-name's own hearing in no line is without
+    /// the words rule. In no list of topics ([`name_topics`]): declared by
+    /// its publisher, and never said unless that switch is on.
+    pub const QUIET_TOPIC: &str = "name/quiet";
     /// The switch for those hearings, one name for both its halves: the
     /// listener that says them, and the voice's second route that reads
     /// them beside a line's first word (`on`, and nothing else).
@@ -2849,6 +2892,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(mute_topics())
         .chain(tasks_topics())
         .chain(logging_topics())
+        .chain(action_done_topics())
         .chain(memory_topics())
         .chain(skills_topics())
         .chain(onboarding_topics())
@@ -2870,6 +2914,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(app_tool_topics())
         .chain(app_fact::app_fact_topics())
         .chain(app_help_topics())
+        .chain(app_installed_topics())
         .chain(chat_topics())
         .chain(presence_topics())
         .chain(heat_topics())
@@ -2894,6 +2939,14 @@ pub fn logging_topics() -> Vec<(&'static str, Declaration)> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn what_stays_on_the_lamp_is_the_body_sounds_and_what_the_lamp_did() {
+        assert_eq!(
+            super::STAYS_ON_THE_LAMP,
+            [super::BodySound::TOPIC, super::LampDid::TOPIC]
+        );
+    }
+
     use super::*;
     use serde::de::DeserializeOwned;
     use serde_json::{Value, json};
@@ -3948,6 +4001,10 @@ mod tests {
             Some(declared.clone())
         );
         assert_eq!(declaration_of(NameHeard::NEAR_TOPIC), Some(declared));
+        // `name/step` (#9697) is in no list: only `lamp-name --steps` says
+        // it, declared by its publisher, for the voice's words rule alone.
+        assert_eq!(declaration_of(NameHeard::STEP_TOPIC), None);
+        assert_eq!(declaration_of(NameHeard::QUIET_TOPIC), None);
         assert!(
             first_topics()
                 .iter()

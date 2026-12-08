@@ -53,9 +53,73 @@ impl HoldIn {
     }
 }
 
+/// The lamp put to sleep from a test input (`lamp-body --sleep-from FILE`): for a lamp's ROW of a fold for safety with no person
+/// there, as a hand held on the head puts it to sleep (`sleep_in`, `LAMP_HEAD_TOUCH`). The file's first word `asleep` is asleep;
+/// any other, an empty file or none is not. Read at most every [`LOOK_EVERY`]. No product unit passes the flag.
+pub struct SleepTestIn {
+    path: PathBuf,
+    looked: Option<Instant>,
+    asleep: bool,
+}
+
+/// What one read of the sleep test file says.
+pub fn said_asleep(text: &str) -> bool {
+    text.split_whitespace().next() == Some("asleep")
+}
+
+impl SleepTestIn {
+    pub fn from_file(path: &Path) -> Self {
+        Self {
+            path: path.to_path_buf(),
+            looked: None,
+            asleep: false,
+        }
+    }
+
+    /// The file it reads.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// Whether the test input puts the lamp to sleep now.
+    pub fn asleep(&mut self, now: Instant) -> bool {
+        if self.looked.is_none_or(|at| now - at >= LOOK_EVERY) {
+            self.looked = Some(now);
+            self.asleep = std::fs::read_to_string(&self.path).is_ok_and(|text| said_asleep(&text));
+        }
+        self.asleep
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_asleep_as_the_first_word_puts_the_lamp_to_sleep() {
+        assert!(said_asleep("asleep"));
+        assert!(said_asleep(" asleep\n"));
+        for word in ["", "awake", "ASLEEP", "sleep", "awake asleep", "held"] {
+            assert!(!said_asleep(word), "{word:?}");
+        }
+        let root =
+            std::env::temp_dir().join(format!("lamp-body-sleep-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let file = root.join("sleep");
+        let mut test = SleepTestIn::from_file(&file);
+        let start = Instant::now();
+        assert!(!test.asleep(start), "no file");
+        std::fs::write(&file, "asleep").unwrap();
+        assert!(
+            !test.asleep(start + LOOK_EVERY / 2),
+            "not read again so soon"
+        );
+        assert!(test.asleep(start + LOOK_EVERY));
+        std::fs::write(&file, "awake").unwrap();
+        assert!(!test.asleep(start + LOOK_EVERY * 2));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn only_held_as_the_first_word_holds_the_head() {

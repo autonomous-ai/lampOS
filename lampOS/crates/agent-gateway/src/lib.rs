@@ -7,7 +7,10 @@
 //! narrowed to what lamp-tasks needs). [`openclaw`] implements it over
 //! OpenClaw's gateway WebSocket (`ws://127.0.0.1:18789`, token auth, as V1's
 //! `runtimes/openclaw` does). [`hermes`] implements it over Hermes' own API
-//! server, its Runs API (`http://127.0.0.1:8642`, Bearer key).
+//! server, its Runs API (`http://127.0.0.1:8642`, Bearer key). [`codex`]
+//! and [`claude`] have no gateway: each task is one process of the agent's
+//! own CLI (`codex exec --json`, `claude -p --output-format stream-json`)
+//! run by [`process`], its JSON stream read into the same run events.
 //!
 //! Fully non-interactive: nothing here ever waits on a person. The gateway
 //! is configured so no run asks (exec `security`/`ask` off, no ask tools),
@@ -16,8 +19,11 @@
 
 use std::time::{Duration, SystemTime};
 
+pub mod claude;
+pub mod codex;
 pub mod hermes;
 pub mod openclaw;
+pub mod process;
 
 /// Why a run ended by a drop (a gateway restart, a crash, a lost
 /// connection), for every engine: what the person hears, in their
@@ -31,6 +37,8 @@ pub const DROPPED: &str =
 pub enum Engine {
     Openclaw,
     Hermes,
+    Codex,
+    Claude,
 }
 
 /// What lamp-tasks hands over: one task, or one make, into the kept session.
@@ -129,6 +137,13 @@ pub enum Outcome {
     },
     Aborted {
         progress: Progress,
+        /// Whether the engine itself said the run ended (OpenClaw's
+        /// `aborted`, Hermes's `cancelled` or a run the server no longer
+        /// has). `false`: the adapter stopped following it with no such
+        /// word (Hermes's session replaced under it), so the run may still
+        /// be going there. An abort not yet confirmed is no outcome at
+        /// all: the run stays open and followed.
+        confirmed: bool,
     },
 }
 
@@ -194,6 +209,17 @@ pub trait AgentSession: Send {
 
     /// Every run handed over and not yet ended, oldest first.
     fn running(&self) -> Vec<Progress>;
+
+    /// The newest run this session knows for lamp-tasks' task `task_id`,
+    /// ended or not, as the session keeps it: a lookup that never sends
+    /// and never starts a run. `None` when it knows none (a send whose
+    /// reply never came and that it does not follow).
+    fn known(&self, task_id: &str) -> Option<RunId> {
+        self.running()
+            .into_iter()
+            .find(|progress| progress.task_id == task_id)
+            .map(|progress| progress.run)
+    }
 
     /// Stops `run` (OpenClaw's `chat.abort`).
     fn abort(&mut self, run: &RunId) -> Result<(), Error>;

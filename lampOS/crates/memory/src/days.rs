@@ -43,6 +43,42 @@ pub const NOTE_BYTES: usize = 1200;
 /// most [`PROFILE_FACTS`] facts, half of [`NOTE_BYTES`].
 pub const PROFILE_BYTES: usize = 600;
 pub const PROFILE_FACTS: usize = 30;
+/// With `rich` (`Days::session_open_rich`, the voice's
+/// `LAMP_MEMORY_NOTE_RICH`, #9389), a known person's own note may be up to
+/// this many bytes, whatever the voice asks; the room's and any other
+/// scope's stay at [`NOTE_BYTES`].
+pub const RICH_NOTE_MOST: usize = 32_768;
+/// A known person's cap with `rich` when the request names none
+/// (`LAMP_MEMORY_NOTE_BYTES` unset on the voice).
+pub const RICH_NOTE_BYTES: usize = 16_384;
+/// With `rich`, the person's summary (their latest weekly chapter, else
+/// their newest talk note) takes at most this many bytes, and never more
+/// than half of the note's cap.
+pub const SUMMARY_BYTES: usize = 8_192;
+/// With `rich`, a note holds at most this many facts. The voice keeps at
+/// most 64 sources in a session's context (`remember::SOURCE_IDS`) and
+/// stops journalling past them; the room's note of 1,200 bytes holds at
+/// most [`ROOM_NOTE_MOST_FACTS`] even of the shortest facts, so the room's
+/// and the person's together leave at least [`RECALL_SOURCES`] for the
+/// session's recalls (Fifth's P2 on #9397).
+pub const RICH_FACTS: usize = 20;
+/// With `habits` (`Days::session_open_habits`, the voice's
+/// `LAMP_MEMORY_NOTE_HABITS`, #9425), a known person's own note holds at
+/// most this many of their habits, adding at most [`HABITS_BYTES`] to it.
+pub const HABITS_MOST: usize = 3;
+pub const HABITS_BYTES: usize = 300;
+/// The room's 1,200-byte note's most facts: one-byte threads with
+/// one-digit ids, the shortest a note can tell
+/// (`days::a_rich_note_and_the_rooms_leave_the_voice_room_for_recalls`).
+pub const ROOM_NOTE_MOST_FACTS: usize = 30;
+/// What the room's and a person's rich note leave of the voice's 64
+/// sources: two recalls of six.
+pub const RECALL_SOURCES: usize = 12;
+const _: () = assert!(ROOM_NOTE_MOST_FACTS + RICH_FACTS + RECALL_SOURCES <= 64);
+/// With `rich`, a fact's score halves about every 21 days
+/// (`exp(-age_days / RICH_DAYS)`), times its kind's weight
+/// ([`rich_weight`]).
+const RICH_DAYS: f64 = 30.0;
 pub const UNUSED_DAYS: u64 = 30;
 pub const MAX_RECORDS: u64 = 50_000;
 pub const MAX_OBSERVATIONS: u64 = 2048;
@@ -182,6 +218,12 @@ pub struct Wider {
     /// order changes: the same records, the same `more`. A known person's
     /// own scope only: for the room's (`Person::everyone`) it is ignored.
     pub newer_first: bool,
+    /// The voice's `LAMP_MEMORY_GUEST_MARKED` (`guest`, #8639): only the
+    /// room's lines and kept facts marked a guest's
+    /// ([`lamp_msgs::known::GUEST_SPEAKER`] in `speakers`), the kept facts
+    /// with or without a day. The limit and bytes are the same. A known
+    /// person's own scope is never filtered: there it is ignored.
+    pub guest: bool,
 }
 
 /// No service thread, network client or model belongs to this store.
@@ -265,6 +307,17 @@ fn private_file(path: &Path) -> Result<()> {
     }
 }
 
+/// A store that closes writes what reads marked used ([`Days::mark_used`]).
+impl Drop for Days {
+    fn drop(&mut self) {
+        if let Err(error) = self.write_used() {
+            eprintln!(
+                "lamp-memory: the marks of use were not written as the store closed: {error}"
+            );
+        }
+    }
+}
+
 impl Days {
     pub fn open(options: Options, now: u64) -> Result<Self> {
         let offset_out_of_range = matches!(
@@ -327,6 +380,8 @@ impl Days {
         this.import()?;
         this.epoch = history_epoch(&mut this.db)?;
         this.clean_legacy()?;
+        // A summary on a row an older build forgot goes before any is told.
+        crate::summaries::stale(&this.db)?;
         this.maintain(now)?;
         Ok(this)
     }
@@ -502,7 +557,13 @@ impl Days {
         let tx = self.db.transaction()?;
         keep_origins(&tx)?;
         tx.execute("DELETE FROM doomed", [])?;
-        tx.execute("INSERT INTO doomed SELECT rid FROM entries WHERE (kind='exchange' AND day<?1) OR (kind='observation' AND coalesce(category,'') NOT IN ('talk','episode','fact','profile','pattern','ahead','feeling','chapter') AND used_unix_ms<?2 AND NOT EXISTS (SELECT 1 FROM event_days d WHERE d.rid=entries.rid AND d.day>=?3))",params![day,unused,event])?;
+        tx.execute("INSERT INTO doomed SELECT rid FROM entries WHERE (kind='exchange' AND day<?1) OR (kind='observation' AND coalesce(category,'') NOT IN ('talk','episode','fact','profile','pattern','ahead','feeling','chapter') AND max(used_unix_ms,coalesce((SELECT at FROM temp.used_now u WHERE u.rid=entries.rid),0))<?2 AND NOT EXISTS (SELECT 1 FROM event_days d WHERE d.rid=entries.rid AND d.day>=?3))",params![day,unused,event])?;
+        // A guest's kept fact (#8639, the memory owner's call of 27 Nov
+        // 17:58) expires as the exchanges do, by the same `keep_days`.
+        tx.execute(
+            "INSERT OR IGNORE INTO doomed SELECT e.rid FROM entries e JOIN speakers s ON s.rid=e.rid WHERE e.kind='kept' AND e.day<?1 AND e.person=?2 AND s.speaker=?3",
+            params![day, Person::EVERYONE, lamp_msgs::known::GUEST_SPEAKER],
+        )?;
         tx.execute(
             "INSERT OR IGNORE INTO doomed SELECT rid FROM app_facts WHERE kept_day<=?1",
             [&app_facts],
@@ -512,7 +573,11 @@ impl Days {
         // their source exchanges (`nightly::expire`).
         crate::nightly::expire(&tx, &today, &day, self.now)?;
         crate::chapters::expire(&tx, self.now)?;
+        crate::summaries::expire(&tx, self.now)?;
         descendants(&tx, Some(&event))?;
+        // Rows aging out leave a nightly summary's sources; the summary
+        // stays (#9395). A forget's `erase` still takes it.
+        crate::summaries::retire(&tx)?;
         let count = erase(&tx)?;
         tx.execute(
             "DELETE FROM sessions WHERE opened_unix_ms<?",
@@ -681,7 +746,9 @@ impl Days {
     /// [`Self::remember_on`], said by `speaker` (#2849): the room's kept
     /// thing with the id of the one known person seen saying it. A kept
     /// thing `once` finds is written to by nothing, and so gains no speaker:
-    /// it may first have been someone else's words.
+    /// it may first have been someone else's words. `once` finds a guest's
+    /// fact only for a guest ([`Self::kept_already`]): anyone else's keep of
+    /// its words is a new, unmarked one.
     #[allow(clippy::too_many_arguments)]
     pub fn remember_on_by(
         &mut self,
@@ -696,7 +763,13 @@ impl Days {
         let speaker = speaker_of(person, speaker)?;
         let on = on.and_then(|on| kept_day(on, at, &self.local));
         let text = self.kept_text(person, text, from)?;
-        if once && let Some(id) = self.kept_already(person, &text)? {
+        if once
+            && let Some(id) = self.kept_already(
+                person,
+                &text,
+                speaker == Some(lamp_msgs::known::GUEST_SPEAKER),
+            )?
+        {
             let tx = self.db.transaction()?;
             link_sources(&tx, person, id, from)?;
             let rid: i64 = tx.query_row(
@@ -835,13 +908,21 @@ impl Days {
         let on = on.and_then(|on| kept_day(on, at, &self.local));
         let text = self.kept_text(person, text, from)?;
         self.kept_room(person)?;
+        // A guest's correction (#8639, the Reviewer-lead's P2 on #8903)
+        // retires only a guest's fact: one the household kept stays active,
+        // and the guest's words are kept beside it as the guest's, so a
+        // guest's "actually …" never takes away the household's fact (theirs
+        // expires at 30 days; nothing would bring the household's back).
+        let replaced = (speaker != Some(lamp_msgs::known::GUEST_SPEAKER)
+            || self.guest_ids(person)?.contains(&old))
+        .then_some(old);
         self.add(
             person,
             at,
             ("", "", &text),
             from,
             &[],
-            Some(old),
+            replaced,
             on_said(on, speaker),
         )
     }
@@ -918,13 +999,21 @@ impl Days {
 
     /// The id of this person's active kept thing with `text`, the same by
     /// [`once_text`]. Never an app's fact (#7415): a person's own line in
-    /// its words is their own, and stays when the app goes.
-    fn kept_already(&self, person: &Person, text: &str) -> Result<Option<u64>> {
+    /// its words is their own, and stays when the app goes. Never a guest's
+    /// fact either, unless `guest` (a guest's keep) asks (Reviewer-four's P2
+    /// on #8903): the household's keep of a guest's words is its own, kept
+    /// unmarked beside the guest's, and never expires with it at 30 days. A
+    /// guest's keep of the household's words finds the household's, as before.
+    fn kept_already(&self, person: &Person, text: &str, guest: bool) -> Result<Option<u64>> {
         let wanted = once_text(person, text);
         let mut statement = self.db.prepare(
-            "SELECT id,text FROM entries WHERE person=? AND kind='kept' AND active=1 AND rid NOT IN (SELECT rid FROM app_facts) ORDER BY id",
+            "SELECT id,text FROM entries WHERE person=?1 AND kind='kept' AND active=1 AND rid NOT IN (SELECT rid FROM app_facts) AND (?2 OR rid NOT IN (SELECT rid FROM speakers WHERE speaker=?3)) ORDER BY id",
         )?;
-        let mut rows = statement.query([person.as_str()])?;
+        let mut rows = statement.query(params![
+            person.as_str(),
+            guest,
+            lamp_msgs::known::GUEST_SPEAKER
+        ])?;
         while let Some(row) = rows.next()? {
             let kept: String = row.get(1)?;
             if once_text(person, &kept) == wanted {
@@ -1112,6 +1201,52 @@ impl Days {
         Ok(entries)
     }
 
+    /// `person`'s own app facts (#7415), each with its source
+    /// (`app:<name>`), for a forget about a thing alone (`kept
+    /// {app_facts}`): never the hits note's list. Newest first up to
+    /// `max_bytes` of the entries as the answer gives them (JSON, id, time
+    /// and source with each text), so a page always fits the voice's answer
+    /// cap (Tests' P2 on #9333: text bytes alone let 15,600 bytes of short
+    /// facts serialize to 51,517); below `before` when given, given oldest
+    /// first, and whether more were left out past the bytes.
+    pub fn kept_app_facts(
+        &self,
+        person: &Person,
+        max_bytes: usize,
+        before: Option<u64>,
+    ) -> Result<(Vec<(Kept, String)>, bool)> {
+        let mut statement=self.db.prepare("SELECT e.id,e.at_unix_ms,e.text,a.source FROM entries e JOIN app_facts a ON a.rid=e.rid WHERE e.person=?1 AND e.kind='kept' AND e.active=1 AND e.id<?2 ORDER BY e.id DESC")?;
+        let before = before.map_or(i64::MAX, |id| i64::try_from(id).unwrap_or(i64::MAX));
+        let rows = statement.query_map(params![person.as_str(), before], |r| {
+            Ok((
+                Kept {
+                    id: r.get(0)?,
+                    at_unix_ms: r.get(1)?,
+                    text: r.get(2)?,
+                },
+                r.get::<_, String>(3)?,
+            ))
+        })?;
+        let mut entries = vec![];
+        let mut room = max_bytes.min(16384);
+        let mut more = false;
+        for row in rows {
+            let row = row?;
+            // The entry as `days_protocol` answers it, and its comma.
+            let mut entry = serde_json::to_value(&row.0).unwrap_or_default();
+            entry["source"] = serde_json::Value::from(row.1.as_str());
+            let bytes = entry.to_string().len() + 1;
+            if bytes > room {
+                more = true;
+                break;
+            }
+            room -= bytes;
+            entries.push(row);
+        }
+        entries.reverse();
+        Ok((entries, more))
+    }
+
     pub fn recall(&self, person: &Person, ask: &Ask<'_>) -> Result<Vec<Entry>> {
         self.recall_wider(person, ask, Wider::default())
     }
@@ -1170,14 +1305,55 @@ impl Days {
             return Ok((Vec::new(), false));
         }
         let (records, more) = self.find_more(person, ask, true, history, wider)?;
-        let tx = self.db.transaction()?;
-        for record in &records {
-            if record.kind == "observation" {
-                tx.execute("UPDATE entries SET used_unix_ms=max(used_unix_ms,?3) WHERE person=?1 AND id=?2",params![person.as_str(),record.id,self.now])?;
-            }
-        }
-        tx.commit()?;
+        let used: Vec<u64> = records
+            .iter()
+            .filter(|record| record.kind == "observation")
+            .map(|record| record.id)
+            .collect();
+        self.mark_used(person, &used)?;
         Ok((records, more))
+    }
+
+    /// What a read gave is used, so it does not fade ([`UNUSED_DAYS`], the
+    /// nightly `give_way`): `ids` of `person` marked now, once a day each, in
+    /// the connection's memory (`temp.used_now`), never in a write the voice
+    /// waits for (#9390: the turn's own search was cut at 60 ms while it
+    /// committed with fsync). Expiry reads a held mark as the entry's last use,
+    /// so a held use fades only when its own time is old and `maintain`, run
+    /// before every request, commits nothing for it; [`Self::write_used`]
+    /// writes them when a conversation closes (`session_close`), at the
+    /// nightly pass and when the store is dropped. The process has no signal handler (main.rs), so a kill or a
+    /// power cut loses the marks since the last of those, at most a day's,
+    /// and never an entry. Marks are only compared in days.
+    pub(crate) fn mark_used(&mut self, person: &Person, ids: &[u64]) -> Result<()> {
+        if ids.is_empty() {
+            return Ok(());
+        }
+        let given = serde_json::to_string(ids).unwrap_or_else(|_| "[]".into());
+        self.db.execute(
+            "INSERT INTO temp.used_now(rid,at) SELECT rid,?3 FROM entries WHERE person=?1 AND id IN (SELECT value FROM json_each(?2)) AND used_unix_ms<?4 AND rid NOT IN (SELECT rid FROM temp.used_now)",
+            params![person.as_str(), given, self.now, self.now.saturating_sub(DAY_MS)],
+        )?;
+        Ok(())
+    }
+
+    /// The held marks ([`Self::mark_used`]) written, in one transaction,
+    /// and let go. Nothing held, nothing written.
+    pub(crate) fn write_used(&mut self) -> Result<()> {
+        let held: u64 = self
+            .db
+            .query_row("SELECT count(*) FROM temp.used_now", [], |r| r.get(0))?;
+        if held == 0 {
+            return Ok(());
+        }
+        let tx = self.db.transaction()?;
+        tx.execute(
+            "UPDATE entries SET used_unix_ms=max(used_unix_ms,(SELECT at FROM temp.used_now u WHERE u.rid=entries.rid)) WHERE rid IN (SELECT rid FROM temp.used_now)",
+            [],
+        )?;
+        tx.execute("DELETE FROM temp.used_now", [])?;
+        tx.commit()?;
+        Ok(())
     }
 
     /// The event day attached to this person's record, if one was kept.
@@ -1218,6 +1394,22 @@ impl Days {
         })?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
+    /// The ids of the room's lines and kept facts marked a guest's (#8639,
+    /// [`lamp_msgs::known::GUEST_SPEAKER`]); none for a person's own scope,
+    /// which is never marked. In one query, as [`Self::event_days`].
+    pub fn guest_ids(&self, person: &Person) -> Result<BTreeSet<u64>> {
+        if person.as_str() != Person::EVERYONE {
+            return Ok(BTreeSet::new());
+        }
+        let mut statement = self.db.prepare(
+            "SELECT e.id FROM speakers s JOIN entries e ON e.rid=s.rid WHERE e.person=?1 AND s.speaker=?2",
+        )?;
+        let rows = statement.query_map(
+            params![person.as_str(), lamp_msgs::known::GUEST_SPEAKER],
+            |row| row.get::<_, u64>(0),
+        )?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
     /// The records a search or recall gives, and whether more matched than
     /// it gives: one record past `limit`, or one that `max_bytes` left out
     /// (#3627: a voice tells a span's answer partial only when it is).
@@ -1238,10 +1430,22 @@ impl Days {
         // One day is a span from it to itself; `day_to` without a first day
         // is never asked ([`crate::days_protocol`]).
         let last = wider.last_day.or(ask.day).map(|d| d.to_string());
-        let sql = if expression.is_some() {
-            "SELECT e.id FROM search JOIN entries e ON e.rid=search.rowid WHERE search MATCH ?1 AND e.person=?2 AND (?3 IS NULL OR ((e.kind='exchange' OR (?8 AND e.kind='kept')) AND e.day BETWEEN ?3 AND ?7)) AND (?4 OR e.kind!='observation') AND coalesce(e.category,'')!='talk' AND (?5 OR e.active=1) ORDER BY search.rank,e.at_unix_ms DESC,e.id DESC LIMIT ?6"
-        } else {
-            "SELECT e.id FROM entries e WHERE ?1 IS NULL AND e.person=?2 AND (?3 IS NULL OR e.day BETWEEN ?3 AND ?7) AND ((?4 AND e.kind!='kept') OR e.kind='exchange' OR (?8 AND ?3 IS NOT NULL AND e.kind='kept')) AND coalesce(e.category,'')!='talk' AND (?5 OR e.active=1) ORDER BY CASE WHEN ?8 AND ?3 IS NOT NULL AND e.kind='kept' THEN 0 ELSE 1 END,e.at_unix_ms DESC,e.id DESC LIMIT ?6"
+        // A guest's lines only (#8639): the room's, never a person's own.
+        let guest = wider.guest && person.as_str() == Person::EVERYONE;
+        let sql = match (expression.is_some(), guest) {
+            (true, false) => {
+                "SELECT e.id FROM search JOIN entries e ON e.rid=search.rowid WHERE search MATCH ?1 AND e.person=?2 AND (?3 IS NULL OR ((e.kind='exchange' OR (?8 AND e.kind='kept')) AND e.day BETWEEN ?3 AND ?7)) AND (?4 OR e.kind!='observation') AND coalesce(e.category,'')!='talk' AND (?5 OR e.active=1) ORDER BY search.rank,e.at_unix_ms DESC,e.id DESC LIMIT ?6"
+            }
+            (false, false) => {
+                "SELECT e.id FROM entries e WHERE ?1 IS NULL AND e.person=?2 AND (?3 IS NULL OR e.day BETWEEN ?3 AND ?7) AND ((?4 AND e.kind!='kept') OR e.kind='exchange' OR (?8 AND ?3 IS NOT NULL AND e.kind='kept')) AND coalesce(e.category,'')!='talk' AND (?5 OR e.active=1) ORDER BY CASE WHEN ?8 AND ?3 IS NOT NULL AND e.kind='kept' THEN 0 ELSE 1 END,e.at_unix_ms DESC,e.id DESC LIMIT ?6"
+            }
+            // Its lines and its kept facts, a day or not; nothing else.
+            (true, true) => {
+                "SELECT e.id FROM search JOIN entries e ON e.rid=search.rowid WHERE search MATCH ?1 AND e.person=?2 AND e.kind IN ('exchange','kept') AND (?3 IS NULL OR e.day BETWEEN ?3 AND ?7) AND (?5 OR e.active=1) AND ?4 IN (0,1) AND ?8 IN (0,1) AND EXISTS (SELECT 1 FROM speakers s WHERE s.rid=e.rid AND s.speaker='guest') ORDER BY search.rank,e.at_unix_ms DESC,e.id DESC LIMIT ?6"
+            }
+            (false, true) => {
+                "SELECT e.id FROM entries e WHERE ?1 IS NULL AND e.person=?2 AND e.kind IN ('exchange','kept') AND (?3 IS NULL OR e.day BETWEEN ?3 AND ?7) AND (?5 OR e.active=1) AND ?4 IN (0,1) AND ?8 IN (0,1) AND EXISTS (SELECT 1 FROM speakers s WHERE s.rid=e.rid AND s.speaker='guest') ORDER BY e.at_unix_ms DESC,e.id DESC LIMIT ?6"
+            }
         };
         let mut statement = self.db.prepare(sql)?;
         let ids = statement
@@ -1830,8 +2034,58 @@ impl Days {
         max_bytes: usize,
         profile: bool,
     ) -> Result<Note> {
+        self.session_open_rich(person, session, max_bytes, profile, false)
+    }
+
+    /// [`Days::session_open_with`], and with `rich` (the voice's
+    /// `LAMP_MEMORY_NOTE_RICH`, #9389, a proposal off unless set): a known
+    /// person's own note may be up to [`RICH_NOTE_MOST`] bytes
+    /// ([`note_cap`]), and holds their summary in its own field,
+    /// `"summary"` (their latest current weekly chapter, else their newest
+    /// talk note, its oldest key facts left out to fit; at most
+    /// [`SUMMARY_BYTES`] and half the cap). The room's, a rules scope's and
+    /// any other scope's note has no summary and keeps [`NOTE_BYTES`]. In
+    /// every scope the facts are ranked: promises and facts with an event
+    /// day first, then by kind weight times `exp(-age_days / 30)`
+    /// ([`rich_weight`]), at most [`RICH_FACTS`], filled greedily, the
+    /// profile band first with `profile`, and written in that order. A
+    /// forget that takes a chapter or a talk note invalidates the person's
+    /// frozen notes as any forget does, and the next open no longer finds
+    /// it. Without `rich`, the note is [`Days::session_open_with`]'s, byte
+    /// for byte.
+    pub fn session_open_rich(
+        &mut self,
+        person: &Person,
+        session: &str,
+        max_bytes: usize,
+        profile: bool,
+        rich: bool,
+    ) -> Result<Note> {
+        self.session_open_habits(person, session, max_bytes, profile, rich, false)
+    }
+
+    /// [`Days::session_open_rich`], and with `habits` (the voice's
+    /// `LAMP_MEMORY_NOTE_HABITS`, #9425, off unless set): a known person's
+    /// own note also holds their habits in its own field, `"habits"`
+    /// (`[{id,text}]`, [`Days::note_habits`]): at most [`HABITS_MOST`],
+    /// adding at most [`HABITS_BYTES`], taken from the cap before the facts
+    /// as the summary is. Not facts: not in `source_ids`, never marked
+    /// used. A forget of any cite takes the pattern (`nightly::with_doomed`)
+    /// and invalidates frozen notes, so the next open no longer has it. The
+    /// room's, a rules scope's and any other scope's note has none. With
+    /// no habit told, the note is [`Days::session_open_rich`]'s, byte for
+    /// byte.
+    pub fn session_open_habits(
+        &mut self,
+        person: &Person,
+        session: &str,
+        max_bytes: usize,
+        profile: bool,
+        rich: bool,
+        habits: bool,
+    ) -> Result<Note> {
         identifier(session)?;
-        let cap = max_bytes.min(NOTE_BYTES);
+        let cap = note_cap(person, max_bytes, rich);
         if let Some((note, previous_cap)) = self.note(person, session)? {
             if cap != previous_cap {
                 return Err(bad("a session's byte cap cannot change after it opens"));
@@ -1862,19 +2116,65 @@ impl Days {
         } else {
             "caller-supplied person; identity not verified"
         };
-        let render = |facts: &Vec<serde_json::Value>| {
-            serde_json::json!({"scope":scope,"untrusted":true,"facts":facts}).to_string()
+        let mut summary = if rich && lamp_msgs::known::is_person_id(person.as_str()) {
+            self.note_summary(person, SUMMARY_BYTES.min(cap / 2))?
+        } else {
+            None
         };
+        let render_with = |facts: &Vec<serde_json::Value>,
+                           summary: &Option<String>,
+                           habits: &[serde_json::Value]| {
+            let mut note = serde_json::json!({"scope":scope,"untrusted":true,"facts":facts});
+            if let Some(summary) = summary {
+                note["summary"] = serde_json::json!(summary);
+            }
+            if !habits.is_empty() {
+                note["habits"] = serde_json::json!(habits);
+            }
+            note.to_string()
+        };
+        // A summary its escaping took past the cap is left out.
+        if render_with(&facts, &summary, &[]).len() > cap {
+            summary = None;
+        }
+        // Habits (#9425): before the facts, each while it fits.
+        let mut told: Vec<serde_json::Value> = vec![];
+        if habits && lamp_msgs::known::is_person_id(person.as_str()) {
+            let without = render_with(&facts, &summary, &[]).len();
+            for habit in self.note_habits(person)? {
+                if told.len() == HABITS_MOST {
+                    break;
+                }
+                told.push(habit);
+                let with = render_with(&facts, &summary, &told).len();
+                if with > cap || with - without > HABITS_BYTES {
+                    told.pop();
+                }
+            }
+        }
+        // What the summary and habits add, which the profile band does not
+        // count.
+        let summary_bytes =
+            render_with(&facts, &summary, &told).len() - render_with(&facts, &None, &[]).len();
+        let render = |facts: &Vec<serde_json::Value>| render_with(facts, &summary, &told);
         let mut text = render(&facts);
         if text.len() > cap {
             text.clear();
         }
-        let candidates:Vec<u64>=self.db.prepare("SELECT id FROM entries WHERE person=? AND active=1 AND kind IN ('kept','observation') AND coalesce(category,'') NOT IN ('episode','fact','pattern','ahead','feeling','chapter') ORDER BY CASE category WHEN 'promise' THEN 0 WHEN 'thread' THEN 1 ELSE 2 END,at_unix_ms DESC,id DESC LIMIT 256")?.query_map([person.as_str()],|r|r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        // With `rich`, promises first and then the newest, so the ranking
+        // below sees every kind; without it, today's order.
+        let order = if rich {
+            "CASE category WHEN 'promise' THEN 0 ELSE 1 END"
+        } else {
+            "CASE category WHEN 'promise' THEN 0 WHEN 'thread' THEN 1 ELSE 2 END"
+        };
+        let candidates:Vec<u64>=self.db.prepare(&format!("SELECT id FROM entries WHERE person=? AND active=1 AND kind IN ('kept','observation') AND coalesce(category,'') NOT IN ('episode','fact','pattern','ahead','feeling','chapter') ORDER BY {order},at_unix_ms DESC,id DESC LIMIT 256"))?.query_map([person.as_str()],|r|r.get(0))?.collect::<rusqlite::Result<_>>()?;
         // The day a fact is about, apart from when it was said (#3987): a
         // session opened after a restart told only "dentist on Friday" took
         // it against the new day. Older voices ignore the field.
         let days = self.event_days(person)?;
         let mut all = Vec::with_capacity(candidates.len());
+        let mut ranks: Vec<(bool, f64)> = vec![];
         for id in candidates {
             let record = self
                 .record(person, id)?
@@ -1889,7 +2189,20 @@ impl Days {
             if let Some(day) = days.get(&id) {
                 fact["on"] = serde_json::json!(day);
             }
+            if rich {
+                let first = category == "promise" || days.contains_key(&id);
+                let age_days = self.now.saturating_sub(record.at_unix_ms) as f64 / DAY_MS as f64;
+                let score = rich_weight(&record.kind, category) * (-age_days / RICH_DAYS).exp();
+                ranks.push((!first, -score));
+            }
             all.push((id, category == PLAIN_FACT, fact));
+        }
+        // With `rich`: promises and dated facts first, then the highest
+        // score; a tie keeps the candidates' order (the sort is stable).
+        if rich {
+            let mut ranked: Vec<_> = ranks.into_iter().zip(all).collect();
+            ranked.sort_by(|(a, _), (b, _)| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
+            all = ranked.into_iter().map(|(_, fact)| fact).collect();
         }
         // The band (with `profile`): preferences and kept facts, in the
         // candidates' order, which is newest first among them.
@@ -1904,7 +2217,7 @@ impl Days {
                     break;
                 }
                 facts.push(fact.clone());
-                if render(&facts).len() > band {
+                if render(&facts).len() > band + summary_bytes {
                     facts.pop();
                     continue;
                 }
@@ -1915,6 +2228,9 @@ impl Days {
             if chosen[at] {
                 continue;
             }
+            if rich && facts.len() == RICH_FACTS {
+                break;
+            }
             facts.push(fact.clone());
             if render(&facts).len() > cap {
                 facts.pop();
@@ -1922,8 +2238,9 @@ impl Days {
             }
             chosen[at] = true;
         }
-        // Written in the candidates' order: a note's length does not hang
-        // on its facts' order, so the cap holds as chosen.
+        // Written in the candidates' order (with `rich`, the ranked order):
+        // a note's length does not hang on its facts' order, so the cap
+        // holds as chosen.
         let facts: Vec<serde_json::Value> = all
             .into_iter()
             .zip(chosen)
@@ -1946,6 +2263,57 @@ impl Days {
         };
         self.db.execute("INSERT INTO sessions(person,session,opened_unix_ms,generation,max_bytes,note,ids) VALUES(?1,?2,?3,?4,?5,?6,?7)",params![person.as_str(),session,self.now,note.generation,cap,note.note,serde_json::to_string(&note.source_ids).map_err(|_|bad("note IDs could not be encoded"))?])?;
         Ok(note)
+    }
+    /// A known person's habits for a `habits` note (#9425): their live
+    /// nightly patterns (each cited on at least two days,
+    /// `nightly::Apply::pattern`), most days first, then the most recently
+    /// used, leaving out any that names health, medicine or money
+    /// ([`crate::nightly::private`]) or another person
+    /// ([`crate::taste_rules::sensitive_text`]). Read only.
+    ///
+    /// Any pattern holding "they", "their" or another person word is left
+    /// out, even one that is only the person's own habit ("Calls their mum
+    /// on Sundays"), and so is any with a capitalised word after the first,
+    /// read as a name ("Calls Linh every Sunday"; a place such as
+    /// "Saltmarsh" or a day goes too): safety over recall, since a habit
+    /// told at every open must never carry someone else's matters. Every known person gets
+    /// their own (not only the owner); the room's and a guest's scope are
+    /// never `p-` ids, so they never get any. Profile lines (`behaviour`
+    /// among them) are not read here: they are already told as preferences.
+    fn note_habits(&self, person: &Person) -> Result<Vec<serde_json::Value>> {
+        let rows: Vec<(u64, String)> = self
+            .db
+            .prepare("SELECT e.id,e.text FROM entries e JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.active=1 AND n.kind='pattern' AND json_array_length(n.detail,'$.days')>=2 AND (SELECT count(*) FROM sources s WHERE s.child=e.rid)>=2 ORDER BY json_array_length(n.detail,'$.days') DESC,e.used_unix_ms DESC,e.id DESC LIMIT 64")?
+            .query_map([person.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows
+            .into_iter()
+            .filter(|(_, text)| {
+                !crate::nightly::private(text) && !crate::taste_rules::sensitive_text(text)
+            })
+            .map(|(id, text)| serde_json::json!({"id":id,"text":text}))
+            .collect())
+    }
+
+    /// A known person's summary for a `rich` note, at most `room` bytes:
+    /// their latest current weekly chapter (`chapters`), else their newest
+    /// talk note, its oldest key facts left out to fit. None when they
+    /// have neither, or neither fits. Read only: a note's summary is not a
+    /// recall, so nothing is marked used.
+    fn note_summary(&self, person: &Person, room: usize) -> Result<Option<String>> {
+        let chapter: Option<String> = self
+            .db
+            .query_row(
+                "SELECT e.text FROM entries e JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.active=1 AND n.kind='chapter' ORDER BY e.day DESC,e.id DESC LIMIT 1",
+                [person.as_str()],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if let Some(chapter) = chapter.filter(|chapter| chapter.len() <= room) {
+            return Ok(Some(chapter));
+        }
+        let (notes, _) = self.talk_notes(person, None, None, 1, room)?;
+        Ok(notes.into_iter().next().map(|(_, _, text)| text))
     }
     fn note(&self, person: &Person, session: &str) -> Result<Option<(Note, usize)>> {
         let found=self.db.query_row("SELECT opened_unix_ms,generation,note,ids,invalidated,max_bytes FROM sessions WHERE person=? AND session=?",params![person.as_str(),session],|r|Ok((r.get::<_,u64>(0)?,r.get::<_,u64>(1)?,r.get::<_,String>(2)?,r.get::<_,String>(3)?,r.get::<_,bool>(4)?,r.get::<_,usize>(5)?))).optional()?;
@@ -2171,6 +2539,9 @@ impl Days {
 
     pub fn session_close(&mut self, person: &Person, session: &str) -> Result<()> {
         identifier(session)?;
+        // A conversation over: nobody waits on this write, so the marks a
+        // read held ([`Self::mark_used`]) are written here too.
+        self.write_used()?;
         self.db.execute(
             "DELETE FROM sessions WHERE person=? AND session=?",
             params![person.as_str(), session],
@@ -2483,8 +2854,10 @@ impl Days {
     /// observation from any of them, even after the exchanges expired (by
     /// their ids, kept in `origins`), and `forget_all`. Dated by its
     /// newest exchange, the conversation's day. Kept until forgotten: no
-    /// expiry and no count but the store's own. Never in a session's note,
-    /// a search or the observation pass; only [`Self::talk_notes`] reads it.
+    /// expiry and no count but the store's own. Never in a search or the
+    /// observation pass, nor in a session's note but as a known person's
+    /// `rich` summary ([`Self::session_open_rich`], #9389); otherwise only
+    /// [`Self::talk_notes`] reads it.
     pub fn talk_note(&mut self, person: &Person, text: &str, source_ids: &[u64]) -> Result<u64> {
         if !talk_text_is_valid(text) {
             return Err(bad(
@@ -3008,7 +3381,8 @@ fn keeper_of<'a>(
 
 /// A write's `speaker` (#2849), checked before anything is written: only
 /// on the room's lines, and only the id of one person the eyes know
-/// (`lamp_msgs::known::is_person_id`); else `bad_request`.
+/// (`lamp_msgs::known::is_person_id`), or a guest's mark
+/// ([`lamp_msgs::known::GUEST_SPEAKER`], #8639); else `bad_request`.
 fn speaker_of<'a>(person: &Person, speaker: Option<&'a str>) -> Result<Option<&'a str>> {
     let Some(speaker) = speaker else {
         return Ok(None);
@@ -3016,7 +3390,7 @@ fn speaker_of<'a>(person: &Person, speaker: Option<&'a str>) -> Result<Option<&'
     if person.as_str() != Person::EVERYONE {
         return Err(bad("a speaker is kept only on the room's lines"));
     }
-    if !lamp_msgs::known::is_person_id(speaker) {
+    if speaker != lamp_msgs::known::GUEST_SPEAKER && !lamp_msgs::known::is_person_id(speaker) {
         return Err(bad("a speaker is the id of one person the eyes know"));
     }
     Ok(Some(speaker))
@@ -3528,6 +3902,28 @@ fn kept_day(on: &str, at: u64, local: &LocalTime) -> Option<Day> {
 /// The label a plain fact carries in a session note, the one voice reads
 /// for a kept fact (`voice/src/remember.rs`).
 const PLAIN_FACT: &str = "preference";
+/// A session note's byte cap ([`Days::session_open_rich`]): `max_bytes`,
+/// at most [`RICH_NOTE_MOST`] for a known person's own note with `rich`,
+/// else at most [`NOTE_BYTES`].
+pub fn note_cap(person: &Person, max_bytes: usize, rich: bool) -> usize {
+    if rich && lamp_msgs::known::is_person_id(person.as_str()) {
+        max_bytes.min(RICH_NOTE_MOST)
+    } else {
+        max_bytes.min(NOTE_BYTES)
+    }
+}
+
+/// A fact's kind weight in a `rich` note's ranking: a thing the person
+/// asked to keep weighs most, then a preference the lamp noticed, then an
+/// open thread (and a promise, which comes first anyway).
+fn rich_weight(kind: &str, shown: &str) -> f64 {
+    match (kind, shown) {
+        ("kept", _) => 3.0,
+        (_, "preference") => 2.0,
+        _ => 1.0,
+    }
+}
+
 fn category_name(category: &tidy::Category) -> &'static str {
     match category {
         tidy::Category::Promise => "promise",
@@ -3923,6 +4319,7 @@ fn empty(
     )?;
     crate::nightly::empty(tx, person)?;
     crate::chapters::empty(tx, person)?;
+    crate::summaries::empty(tx, person)?;
     // A role they asked the lamp to play goes with everything else of theirs.
     tx.execute(
         "DELETE FROM roles WHERE ?1 IS NULL OR person=?1",
@@ -4221,6 +4618,9 @@ pub(crate) fn erase(tx: &Transaction<'_>) -> Result<u64> {
         )?;
         tx.execute("DELETE FROM jobs WHERE person=?", [&person])?;
     }
+    // A nightly summary resting on any row going goes with it (#9395);
+    // `maintain` retired the rows that only age out first.
+    crate::summaries::gone(tx)?;
     tx.execute(
         "DELETE FROM search WHERE rowid IN (SELECT rid FROM doomed)",
         [],
@@ -5643,6 +6043,138 @@ mod tests {
         assert!(store.record(&person, first).unwrap().is_none());
         assert!(store.record(&person, note).unwrap().is_some());
         drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// The used mark of `id` of `person`'s, as written.
+    fn used_written(store: &Days, person: &Person, id: u64) -> Option<u64> {
+        store
+            .db
+            .query_row(
+                "SELECT used_unix_ms FROM entries WHERE person=?1 AND id=?2",
+                params![person.as_str(), id],
+                |r| r.get(0),
+            )
+            .optional()
+            .unwrap()
+    }
+
+    fn found(store: &mut Days, person: &Person, word: &str, id: u64) {
+        let ask = Ask {
+            query: Some(word),
+            day: None,
+            limit: 10,
+            max_bytes: 16384,
+        };
+        let records = store.search(person, &ask, true).unwrap();
+        assert!(records.iter().any(|record| record.id == id), "{records:?}");
+    }
+
+    /// A search writes nothing (the turn's search waits on no commit,
+    /// #9390): what it found is held used in memory, once a day, and the
+    /// nightly pass writes it.
+    #[test]
+    fn a_search_holds_what_it_found_used_and_the_nightly_pass_writes_it() {
+        let (dir, mut store, person, now) = scratch("used-held-nightly");
+        let old = now - 40 * DAY_MS;
+        let id = store.observe_for_test(&person, old, "The kayak is green", true);
+        store
+            .db
+            .execute("UPDATE entries SET used_unix_ms=?1", [old])
+            .unwrap();
+        let changes = |store: &Days| -> u64 {
+            store
+                .db
+                .query_row("SELECT total_changes()", [], |r| r.get(0))
+                .unwrap()
+        };
+        let before = changes(&store);
+        found(&mut store, &person, "kayak", id);
+        store.now = now + 3_600_000;
+        found(&mut store, &person, "kayak", id);
+        assert_eq!(used_written(&store, &person, id), Some(old));
+        let held: u64 = store
+            .db
+            .query_row("SELECT at FROM temp.used_now", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(held, now, "held once, at the first find of the day");
+        assert_eq!(
+            changes(&store) - before,
+            1,
+            "one held row in memory, no entry written"
+        );
+        let day = Day::at(store.now, &LocalTime::Offset(0))
+            .unwrap()
+            .to_string();
+        let _ = store.nightly_prepare(&person, &day, 0);
+        assert_eq!(used_written(&store, &person, id), Some(now));
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// Expiry reads the held marks: an observation found today is never
+    /// pruned as unused before its mark is written; one not found is.
+    #[test]
+    fn a_held_use_keeps_an_observation_from_expiring() {
+        let (dir, mut store, person, now) = scratch("used-held-prune");
+        let old = now - 40 * DAY_MS;
+        let kept = store.observe_for_test(&person, old, "The kayak is green", true);
+        let gone = store.observe_for_test(&person, old, "The lantern is red", true);
+        store
+            .db
+            .execute("UPDATE entries SET used_unix_ms=?1", [old])
+            .unwrap();
+        found(&mut store, &person, "kayak", kept);
+        store.maintain(now + 10).unwrap();
+        assert!(store.record(&person, kept).unwrap().is_some());
+        assert!(store.record(&person, gone).unwrap().is_none());
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A conversation that closes writes the held marks: nobody waits on it.
+    #[test]
+    fn a_closed_conversation_writes_what_was_held_used() {
+        let (dir, mut store, person, now) = scratch("used-held-session");
+        let old = now - 40 * DAY_MS;
+        let id = store.observe_for_test(&person, old, "The kayak is green", true);
+        store
+            .db
+            .execute("UPDATE entries SET used_unix_ms=?1", [old])
+            .unwrap();
+        found(&mut store, &person, "kayak", id);
+        assert_eq!(used_written(&store, &person, id), Some(old));
+        store.session_close(&person, "s-1").unwrap();
+        assert_eq!(used_written(&store, &person, id), Some(now));
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A store that closes writes its held marks: reopened, the mark is
+    /// there.
+    #[test]
+    fn a_store_that_closes_writes_what_it_held_used() {
+        let (dir, mut store, person, now) = scratch("used-held-close");
+        let old = now - 40 * DAY_MS;
+        let id = store.observe_for_test(&person, old, "The kayak is green", true);
+        store
+            .db
+            .execute("UPDATE entries SET used_unix_ms=?1", [old])
+            .unwrap();
+        found(&mut store, &person, "kayak", id);
+        assert_eq!(used_written(&store, &person, id), Some(old));
+        drop(store);
+        let reopened = Days::open(
+            Options {
+                dir: dir.clone(),
+                keep_days: 30,
+                local: LocalTime::Offset(0),
+            },
+            now,
+        )
+        .unwrap();
+        assert_eq!(used_written(&reopened, &person, id), Some(now));
+        drop(reopened);
         fs::remove_dir_all(dir).unwrap();
     }
 

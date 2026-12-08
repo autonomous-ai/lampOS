@@ -753,6 +753,7 @@ mod tests {
             agent_id: agent.into(),
             engine: "claude".into(),
             accepted_ago_ms: age,
+            store_id: String::new(),
         }
     }
     fn listed(agent: &str, state: &str, about: Option<&str>) -> Listed {

@@ -61,6 +61,10 @@ pub enum Request {
         guard: Guard,
         text: String,
         target: String,
+        /// The caller owns presentation (developer kit): suppress unsolicited
+        /// product task news without hiding results or changing execution.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        no_news: bool,
         /// The session the person named for the work, in their words
         /// (#5535): typed into that one with `serve --reply-named`, never a
         /// new one ([`crate::harness::Launch::session`]). Absent, as before.
@@ -101,6 +105,18 @@ pub enum Request {
     /// there was one (`forgotten`).
     ForgetSessions {},
     Cancel {
+        guard: Guard,
+        id: u64,
+    },
+    /// The person's "stop that task": a running direct task (the lamp's own
+    /// OpenClaw or Hermes, [`crate::direct`]) aborted on its engine and
+    /// ended `stopped_by_person` once the engine confirms; one not yet
+    /// begun dropped as `cancel` drops it. Guarded as `cancel` is, but its
+    /// guard's revision may be stale: a stop needs only the store's id and
+    /// a fresh request id. Answered `{"id","stop"}`: `stopped`,
+    /// `unconfirmed`, `unresolved`, `not_started`, `remote`, `cannot_stop` or
+    /// `not_running` (`docs/tasks.md`, "A person's stop of a running task").
+    Stop {
         guard: Guard,
         id: u64,
     },
@@ -236,6 +252,7 @@ impl Request {
             Self::Prepare { guard, .. }
             | Self::Confirm { guard, .. }
             | Self::Cancel { guard, .. }
+            | Self::Stop { guard, .. }
             | Self::Observe { guard, .. }
             | Self::ClaimSpeech { guard, .. }
             | Self::AckSpeech { guard, .. }
@@ -260,6 +277,10 @@ impl Request {
                 | Self::SignInAnswer { .. }
                 | Self::RemoteDefault { .. }
                 | Self::RemoteDefaultClear {}
+                // A person's stop aborts running work: the voice's route
+                // only, never any client of the request socket (the
+                // Reviewer-lead's P3 3 on #8996).
+                | Self::Stop { .. }
         )
     }
 
@@ -303,6 +324,7 @@ impl Request {
             Self::Session { .. } => "session",
             Self::ForgetSessions {} => "forget_sessions",
             Self::Cancel { .. } => "cancel",
+            Self::Stop { .. } => "stop",
             Self::Observe { .. } => "observe",
             Self::ClaimSpeech { .. } => "claim_speech",
             Self::AckSpeech { .. } => "ack_speech",
@@ -459,6 +481,35 @@ mod tests {
         ] {
             assert_eq!(Request::parse(bytes), Err("bad_request"));
         }
+    }
+
+    #[test]
+    fn no_news_is_an_optional_strict_bool_on_prepare_only() {
+        let base = serde_json::json!({"op":"prepare", "guard":{"store_id":"s","revision":0,"request_id":"r"},"text":"t","target":"lamp"});
+        for value in [serde_json::json!(false), serde_json::json!(true)] {
+            let mut wire = base.clone();
+            wire["no_news"] = value.clone();
+            let request = Request::parse(&serde_json::to_vec(&wire).unwrap()).unwrap();
+            assert!(
+                matches!(request, Request::Prepare { no_news, .. } if no_news == value.as_bool().unwrap())
+            );
+        }
+        for value in [
+            serde_json::json!(null),
+            serde_json::json!("true"),
+            serde_json::json!(1),
+        ] {
+            let mut wire = base.clone();
+            wire["no_news"] = value;
+            assert_eq!(
+                Request::parse(&serde_json::to_vec(&wire).unwrap()),
+                Err("bad_request")
+            );
+        }
+        assert_eq!(
+            Request::parse(br#"{"op":"status","no_news":true}"#),
+            Err("bad_request")
+        );
     }
 
     /// #6492: a prepare may name an engine; absent it is None and not

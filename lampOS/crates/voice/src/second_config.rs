@@ -1099,6 +1099,22 @@ impl SecondConfig {
                 io::Error::new(error.kind(), format!("{KEY_TERMS_ENV}: {error}"))
             })?;
         }
+        // `LAMP_NAME_WORDS=on` (#9697): the words rule reads whether a line
+        // opens with the call, so its three openings are told to the speech
+        // to text, beside any others, while there is room for them.
+        let name_words = var(crate::second_provider::name_rule::ENVIRONMENT);
+        if crate::second_provider::name_rule::on(name_words.as_ref().and_then(|on| on.to_str())) {
+            for opening in crate::second_provider::name_rule::KEY_TERMS {
+                if self.stt_key_terms.len() < MOST_KEY_TERMS
+                    && !self
+                        .stt_key_terms
+                        .iter()
+                        .any(|term| term.eq_ignore_ascii_case(opening))
+                {
+                    self.stt_key_terms.push(opening.to_owned());
+                }
+            }
+        }
         Ok(self)
     }
 }
@@ -1400,6 +1416,47 @@ mod tests {
     /// #1712: the unit's Gemini endpoint and voice are taken over the
     /// file's, unset or empty leave the file's, and a bad one is refused
     /// naming its variable, as the file's fields are.
+    /// `LAMP_NAME_WORDS=on` (#9697): the call's three openings are key
+    /// terms, after any the unit gives and never twice; off, none is added.
+    #[test]
+    fn the_words_rule_adds_the_calls_openings_to_the_key_terms() {
+        let (_, config) = written("name-words-terms", "");
+        let route = || load_from_path(&config).unwrap();
+        let rule = crate::second_provider::name_rule::ENVIRONMENT;
+        let on = route()
+            .with_environment(|name| (name == rule).then(|| "on".into()))
+            .unwrap();
+        assert_eq!(on.stt_key_terms, ["Hey Lamp", "Hi Lamp", "Hello Lamp"]);
+        let both = route()
+            .with_environment(|name| match name {
+                KEY_TERMS_ENV => Some("Hanoi, hey lamp".into()),
+                name if name == rule => Some("on".into()),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(
+            both.stt_key_terms,
+            ["Hanoi", "hey lamp", "Hi Lamp", "Hello Lamp"]
+        );
+        for off in ["", "off", "ON", "1"] {
+            let off = route()
+                .with_environment(|name| (name == rule).then(|| off.into()))
+                .unwrap();
+            assert!(off.stt_key_terms.is_empty());
+        }
+        // 20 already: none fits, and none is dropped for them.
+        let full: Vec<String> = (0..MOST_KEY_TERMS).map(|n| format!("word{n}")).collect();
+        let joined = full.join(",");
+        let kept = route()
+            .with_environment(|name| match name {
+                KEY_TERMS_ENV => Some(joined.clone().into()),
+                name if name == rule => Some("on".into()),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(kept.stt_key_terms, full);
+    }
+
     #[test]
     fn the_units_gemini_endpoint_voice_and_key_terms_go_over_the_files() {
         let (_, config) = written("gemini-env", "");
@@ -2483,6 +2540,8 @@ mod tests {
             // French (#8381): English's default voice on flash, until a
             // French speaker picks one.
             ("fr", "Rachel", "eleven_flash_v2_5"),
+            // Danish (#9703): the same, until a Danish speaker picks one.
+            ("da", "Rachel", "eleven_flash_v2_5"),
         ] {
             fs::write(&file, format!("{code}\n")).unwrap();
             let spoken = route().with_environment(product).unwrap();

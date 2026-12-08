@@ -190,7 +190,10 @@ A skill does nothing that would surprise the person who asked for it.
   its voice, sounds, light and body), and what it says, shows, keeps or
   sends is done for real, as at the skill's own run. So a script runs with
   no arguments, does its one job once, handles a failed fetch or an
-  unlinked service by saying so, and ends. A failed try comes back to you
+  unlinked service by saying so, and ends. A `task` step's script whose
+  fetch fails prints `FETCH FAILED: <why>` as its first line (a run
+  step's says it with `lamp.say`): a try that prints it fails, and the
+  agent that reads it tells the owner the check failed, never a dash. A failed try comes back to you
   as a repair with its words.
 
 ## 2. Write a draft

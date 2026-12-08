@@ -29,16 +29,16 @@ Endpoint p50 and p90 are the detector’s quiet duration at its final End. All l
 
 The timely final produced 980 ms median and 1,010 ms p90 of lead on the 18 qualifying calls. Across all 22 openings, assigning zero to four missed calls, the lead was 950 / 1,010 ms p50/p90. At +1,450 ms only 11 qualified with 40 / 60 ms of lead. With no final, none qualified. The duplex Nova test checks an offer before the flush acknowledgment, a raw-audio cancellation, continued words on the same stream, and an ordinary End in both arms.
 
-On the engine’s virtual clock, the candidate arrived 500 ms into a 1,500 ms quiet tail. The scripted chat took 700 ms, ordinary Finalize 250 ms, and TTS emitted the first answer packet without a service delay. Times run from speech end to first provider answer audio.
+On the engine’s virtual clock, the candidate arrived 500 ms into a 1,500 ms quiet tail. The scripted chat took 700 ms, Finalize took 250 ms in every arm, and TTS emitted the first answer packet without a service delay. Times run from speech end to first provider answer audio.
 
 | Route case | First audio | Chat calls |
 | --- | ---: | ---: |
 | Switch off | 2,450 ms | 1 |
-| Switch on, admitted words match | 1,500 ms | 1 |
+| Switch on, admitted words match | 1,750 ms | 1 |
 | Switch on, continuation and fresh full question | 2,450 ms | 2 |
-| Switch on, preparation slot already occupied | 2,200 ms | 1 |
+| Switch on, preparation slot already occupied | 2,450 ms | 1 |
 
-The matched fixture saved 950 ms. The continuation fixture uses the same commit time in each arm to isolate cancellation overhead. The two acoustic long-pause replays separately include the actual later End after the added words. The provider test checks that TTS and tools remain idle before End and only the final answer reaches TTS.
+The matched fixture saved 700 ms. The previous 950 ms estimate also removed 250 ms of Finalize delay from the enabled arm. The continuation fixture uses the same commit time in each arm to isolate cancellation overhead. The two acoustic long-pause replays separately include the actual later End after the added words. The provider test checks that TTS and tools remain idle before End and only the final answer reaches TTS.
 
 Across 349 public human clips labelled unfinished and 24 generated hesitation/list/continuation clips there were 129 internal splits in each arm at the same speech boundaries and zero earlier terminal Ends. For the human controls we supplied the reference transcript with terminal punctuation forced to a question mark. For the generated controls we supplied the pre-pause phrase with a question mark and then the rest. Human data is from the English/Spanish development and validation selections in the [pinned fixture recipe](https://github.com/autonomous-ai/lampOS/blob/89842481d834e745c93996ee6d574dfc56a5801e/lampOS/docs/verification/endpoint-late-recheck/README.md).
 

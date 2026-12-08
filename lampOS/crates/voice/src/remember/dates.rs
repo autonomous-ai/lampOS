@@ -1,0 +1,427 @@
+//! A keep's relative day words given their date (#9377, `LAMP_KEEP_DATES`).
+//!
+//! "Remember I have a doctor's appointment tomorrow", kept as said, still
+//! says "tomorrow" days later. With the switch on, before a keep is
+//! written, each relative day word in it gets the date it meant on the
+//! lamp's local day it was kept, in parentheses after the word, in the
+//! word's own language: "tomorrow (Thu 3 Dec)", "ngày mai (thứ Năm 3/12)".
+//! Off, the text is kept byte for byte as before.
+//!
+//! Every `remember`, on either memory and either route, is written through
+//! `remember::request`, the one caller of [`keep_text`]. Only clear words
+//! are dated, matched whole and without case:
+//! - English: today, tonight, tomorrow, the day after tomorrow, yesterday;
+//!   "this", "next" or "on" before a weekday; this weekend; next week.
+//! - Vietnamese: hôm nay, tối nay, ngày mai, a bare lower-case "mai" only
+//!   in a clear time position ("sáng mai", "mai tôi ...", "mai nhé"; never
+//!   "mai mốt", some day, nor a name: "chị mai", "với mai"), ngày kia, hôm
+//!   qua; "thứ hai" to "thứ bảy" and "chủ nhật" followed by "tuần sau",
+//!   "tuần tới", "tuần này" or "này", or after "vào" (bare, "thứ hai" is
+//!   also "second"); cuối tuần này; tuần sau, tuần tới, tuần này.
+//!
+//! "this <weekday>" is today or within 6 days on; "on <weekday>" and "vào
+//! <thứ>" 1 to 7 days on; "next <weekday>" 8 to 14 days on, as
+//! `on::names_the_day` reads a kept fact's day; a week is Monday to Sunday.
+//! A line with a past word ("went", "last", "đã", "trước", ...) leaves its
+//! "this", "on" and "vào" weekdays as said: "went to the dentist on
+//! Friday" is no coming Friday. Unclear words ("soon", "later", "some
+//! day", "sắp", "lát nữa") and a word already followed by "(" are left as
+//! said. Words only, no model call.
+
+use super::on::{PAST, VI_WEEKDAYS, WEEKDAYS};
+use lamp_local_time::LocalTime;
+use std::{borrow::Cow, sync::OnceLock};
+
+/// Only the exact value `on`; off. Reaches both voice routes.
+pub const ENVIRONMENT: &str = "LAMP_KEEP_DATES";
+static ON: OnceLock<bool> = OnceLock::new();
+
+/// Whether a keep's relative day words are dated ([`ENVIRONMENT`]).
+pub fn on() -> bool {
+    ON.get() == Some(&true)
+}
+
+/// Set it once for this process, as `remember::start` does from the
+/// environment; the first setting stands.
+pub fn switch(on: bool) -> bool {
+    *ON.get_or_init(|| on)
+}
+
+/// Vietnamese past words beside [`PAST`]: "already", "done", "before".
+const VI_PAST: &[&str] = &["đã", "rồi", "trước"];
+
+/// Vietnamese weekday names, Monday first.
+const VI_DAYS: [&str; 7] = [
+    "thứ Hai",
+    "thứ Ba",
+    "thứ Tư",
+    "thứ Năm",
+    "thứ Sáu",
+    "thứ Bảy",
+    "Chủ nhật",
+];
+
+/// What a phrase means: one day, or a first and last day, as days since
+/// 1970-01-01.
+enum Meant {
+    Day(i64),
+    Span(i64, i64),
+}
+
+/// `text` as it is kept: with `on`, each relative day word followed by its
+/// date from the lamp's local day of `now_unix_ms` in `zone`; off, `text`.
+pub fn keep_text<'a>(
+    text: &'a str,
+    on: bool,
+    now_unix_ms: u64,
+    zone: Option<&LocalTime>,
+) -> Cow<'a, str> {
+    if !on {
+        return Cow::Borrowed(text);
+    }
+    let today = super::local_day(now_unix_ms, zone);
+    let mut spans = Vec::new();
+    let mut start = None;
+    for (at, c) in text.char_indices() {
+        match (c.is_alphanumeric(), start) {
+            (true, None) => start = Some(at),
+            (false, Some(from)) => {
+                spans.push((from, at));
+                start = None;
+            }
+            _ => {}
+        }
+    }
+    spans.extend(start.map(|from| (from, text.len())));
+    let raw: Vec<&str> = spans.iter().map(|&(from, to)| &text[from..to]).collect();
+    let words: Vec<String> = raw.iter().map(|word| word.to_lowercase()).collect();
+    let past = words
+        .iter()
+        .any(|word| PAST.contains(&word.as_str()) || VI_PAST.contains(&word.as_str()));
+    let mut kept = String::new();
+    let mut copied = 0;
+    let mut at = 0;
+    while at < words.len() {
+        let Some((last, meant, vi)) = read(&words, &raw, at, today, past) else {
+            at += 1;
+            continue;
+        };
+        let end = spans[last].1;
+        if !text[end..].trim_start().starts_with('(') {
+            let told = match meant {
+                Meant::Day(day) => day_told(day, vi),
+                Meant::Span(from, to) => {
+                    format!("{}–{}", day_told(from, vi), day_told(to, vi))
+                }
+            };
+            kept.push_str(&text[copied..end]);
+            kept.push_str(&format!(" ({told})"));
+            copied = end;
+        }
+        at = last + 1;
+    }
+    if copied == 0 {
+        return Cow::Borrowed(text);
+    }
+    kept.push_str(&text[copied..]);
+    Cow::Owned(kept)
+}
+
+/// The phrase starting at word `at`, if one is dated: its last word's
+/// index, what it means said on `today`, and whether it is Vietnamese.
+fn read(
+    words: &[String],
+    raw: &[&str],
+    at: usize,
+    today: i64,
+    past: bool,
+) -> Option<(usize, Meant, bool)> {
+    let word = |k: usize| words.get(k).map(String::as_str);
+    // Days after Monday; 1970-01-01 was a Thursday.
+    let weekday = (today + 3).rem_euclid(7);
+    let monday = today - weekday;
+    let ahead = |days: i64| Meant::Day(today + days);
+    // A weekday 1 to 7 days on.
+    let coming = |day: i64| ahead((day - weekday - 1).rem_euclid(7) + 1);
+    let english = |k: usize| {
+        let named = word(k)?;
+        WEEKDAYS
+            .iter()
+            .position(|name| *name == named)
+            .map(|day| day as i64)
+    };
+    Some(
+        match (word(at)?, word(at + 1), word(at + 2), word(at + 3)) {
+            ("the", Some("day"), Some("after"), Some("tomorrow")) => (at + 3, ahead(2), false),
+            ("day", Some("after"), Some("tomorrow"), _) => (at + 2, ahead(2), false),
+            ("tomorrow", ..) => (at, ahead(1), false),
+            ("today" | "tonight", ..) => (at, ahead(0), false),
+            ("yesterday", ..) => (at, ahead(-1), false),
+            ("this", Some("weekend"), ..) => (at + 1, Meant::Span(monday + 5, monday + 6), false),
+            ("next", Some("week"), ..) => (at + 1, Meant::Span(monday + 7, monday + 13), false),
+            ("next", ..) => {
+                let day = english(at + 1)?;
+                (at + 1, ahead((day - weekday - 1).rem_euclid(7) + 8), false)
+            }
+            ("this", ..) if !past => {
+                let day = english(at + 1)?;
+                (at + 1, ahead((day - weekday).rem_euclid(7)), false)
+            }
+            ("on", ..) if !past => (at + 1, coming(english(at + 1)?), false),
+            ("ngày", Some("mai"), ..) => (at + 1, ahead(1), true),
+            ("ngày", Some("kia"), ..) => (at + 1, ahead(2), true),
+            ("hôm" | "tối", Some("nay"), ..) => (at + 1, ahead(0), true),
+            ("hôm", Some("qua"), ..) => (at + 1, ahead(-1), true),
+            ("mai", ..) if raw[at] == "mai" && mai_is_tomorrow(words, at) => (at, ahead(1), true),
+            ("cuối", Some("tuần"), Some("này"), _) => {
+                (at + 2, Meant::Span(monday + 5, monday + 6), true)
+            }
+            ("tuần", Some("sau" | "tới"), ..) => {
+                (at + 1, Meant::Span(monday + 7, monday + 13), true)
+            }
+            ("tuần", Some("này"), ..) => (at + 1, Meant::Span(monday, monday + 6), true),
+            ("thứ", Some(named), ..) | ("chủ", Some(named), ..) => {
+                let day = if word(at) == Some("chủ") {
+                    (named == "nhật").then_some(6)?
+                } else {
+                    VI_WEEKDAYS.iter().find(|(name, _)| *name == named)?.1
+                };
+                match (word(at + 2), word(at + 3)) {
+                    (Some("tuần"), Some("sau" | "tới")) => {
+                        (at + 3, Meant::Day(monday + 7 + day), true)
+                    }
+                    (Some("tuần"), Some("này")) => (at + 3, Meant::Day(monday + day), true),
+                    (Some("này"), _) => (at + 2, Meant::Day(monday + day), true),
+                    _ if !past && at.checked_sub(1).and_then(word) == Some("vào") => {
+                        (at + 1, coming(day), true)
+                    }
+                    _ => return None,
+                }
+            }
+            _ => return None,
+        },
+    )
+}
+
+/// Whether a bare lower-case "mai" (not after "ngày") means tomorrow.
+/// Speech-to-text writes a name in lower case too, and "mai mốt" is "some
+/// day", so only a clear time position counts: after a time of day ("sáng
+/// mai", tomorrow morning), or before a speaker's pronoun or "nhé"/"nha"
+/// ("mai tôi đi khám", tomorrow I see the doctor; "mai nhé", tomorrow,
+/// okay), and never after a name marker ("chị mai", "với mai", sister Mai,
+/// with Mai). Anything else, "mai mốt" and "mai đi" included, is left as
+/// said.
+fn mai_is_tomorrow(words: &[String], at: usize) -> bool {
+    let before = at.checked_sub(1).map(|k| words[k].as_str());
+    let after = words.get(at + 1).map(String::as_str);
+    let any = |word: Option<&str>, list: &[&str]| word.is_some_and(|word| list.contains(&word));
+    !any(before, MAI_NAMED) && (any(before, MAI_TIME_OF_DAY) || any(after, MAI_FOLLOWED))
+}
+
+/// Words before a name ("chị mai", "với mai"): older sister, older
+/// brother, younger sibling, friend, aunt, uncle, grandparents, little
+/// one, grandchild, child; with, of, for; meet, call, ask, message;
+/// named, is.
+const MAI_NAMED: &[&str] = &[
+    "chị", "anh", "em", "bạn", "cô", "chú", "bác", "bà", "ông", "bé", "cháu", "con", "với", "của",
+    "cho", "gặp", "gọi", "hỏi", "nhắn", "tên", "là",
+];
+
+/// Times of day before "mai": morning, noon, afternoon, evening, night.
+const MAI_TIME_OF_DAY: &[&str] = &["sáng", "trưa", "chiều", "tối", "đêm"];
+
+/// Words after "mai": a speaker's pronoun (I, we, younger one, older
+/// sister, child) or "okay". "anh" is left out: "Mai Anh" is a common
+/// given name.
+const MAI_FOLLOWED: &[&str] = &[
+    "tôi", "mình", "tớ", "tao", "em", "chị", "con", "chúng", "bọn", "nhé", "nha", "nhá",
+];
+
+/// A day as the keep's language writes it: "Thu 3 Dec", "thứ Năm 3/12".
+fn day_told(day: i64, vi: bool) -> String {
+    let (_, month, date) = crate::local_time::civil(day);
+    if vi {
+        return format!(
+            "{} {date}/{month}",
+            VI_DAYS[(day + 3).rem_euclid(7) as usize]
+        );
+    }
+    // "Thursday 3 December", shortened.
+    let said = crate::local_time::day_said(day);
+    let (weekday, month) = (
+        crate::local_time::weekday(day),
+        said.rsplit(' ').next().unwrap_or_default(),
+    );
+    format!(
+        "{} {date} {}",
+        weekday.get(..3).unwrap_or(weekday),
+        month.get(..3).unwrap_or(month)
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Wednesday 2 December 2026, 10:00 at UTC+7 (03:00 UTC).
+    fn now() -> u64 {
+        let day = crate::local_time::day_of("2026-12-02").unwrap() as u64;
+        (day * 86_400 + 3 * 3_600) * 1_000
+    }
+
+    fn zone() -> LocalTime {
+        LocalTime::Offset(7 * 60)
+    }
+
+    /// Said on Wednesday 2 December 2026 at the lamp (UTC+7): this week is
+    /// Monday 30 November to Sunday 6 December, next week 7 to 13 December.
+    const TABLE: &[(&str, &str)] = &[
+        // English.
+        (
+            "Doctor's appointment tomorrow.",
+            "Doctor's appointment tomorrow (Thu 3 Dec).",
+        ),
+        (
+            "Tomorrow I fly to Hanoi",
+            "Tomorrow (Thu 3 Dec) I fly to Hanoi",
+        ),
+        ("Pay the rent today", "Pay the rent today (Wed 2 Dec)"),
+        ("Call mum tonight", "Call mum tonight (Wed 2 Dec)"),
+        (
+            "Flies out the day after tomorrow",
+            "Flies out the day after tomorrow (Fri 4 Dec)",
+        ),
+        (
+            "Met Lan yesterday at the cafe",
+            "Met Lan yesterday (Tue 1 Dec) at the cafe",
+        ),
+        ("Dentist this Friday", "Dentist this Friday (Fri 4 Dec)"),
+        ("Dentist next Friday", "Dentist next Friday (Fri 11 Dec)"),
+        (
+            "Sister's wedding is on Saturday",
+            "Sister's wedding is on Saturday (Sat 5 Dec)",
+        ),
+        // A weekday named on that very day is the next one.
+        (
+            "Team meeting is on Wednesday",
+            "Team meeting is on Wednesday (Wed 9 Dec)",
+        ),
+        (
+            "Hiking this weekend",
+            "Hiking this weekend (Sat 5 Dec–Sun 6 Dec)",
+        ),
+        ("Exams next week", "Exams next week (Mon 7 Dec–Sun 13 Dec)"),
+        // Vietnamese, an intentional non-ASCII case: "dental check-up
+        // tomorrow", "tomorrow (I) go to Da Lat", "meeting today",
+        // "dinner with mum tonight", "flying the day after tomorrow", "met
+        // Lan yesterday", "meeting Friday next week", "hand in the essay
+        // Monday this week", "go to the market on Sunday", "outing this
+        // weekend", "exams next week".
+        ("Khám răng ngày mai", "Khám răng ngày mai (thứ Năm 3/12)"),
+        ("Họp hôm nay", "Họp hôm nay (thứ Tư 2/12)"),
+        (
+            "Ăn tối với mẹ tối nay",
+            "Ăn tối với mẹ tối nay (thứ Tư 2/12)",
+        ),
+        ("Bay ngày kia", "Bay ngày kia (thứ Sáu 4/12)"),
+        ("Gặp Lan hôm qua", "Gặp Lan hôm qua (thứ Ba 1/12)"),
+        (
+            "Họp thứ sáu tuần sau",
+            "Họp thứ sáu tuần sau (thứ Sáu 11/12)",
+        ),
+        (
+            "Nộp bài thứ hai tuần này",
+            "Nộp bài thứ hai tuần này (thứ Hai 30/11)",
+        ),
+        ("Đi chợ vào chủ nhật", "Đi chợ vào chủ nhật (Chủ nhật 6/12)"),
+        (
+            "Đi chơi cuối tuần này",
+            "Đi chơi cuối tuần này (thứ Bảy 5/12–Chủ nhật 6/12)",
+        ),
+        ("Thi tuần sau", "Thi tuần sau (thứ Hai 7/12–Chủ nhật 13/12)"),
+        // A bare lower-case "mai" in a clear time position: "meeting
+        // tomorrow morning", "tomorrow I go to the doctor", "call back
+        // tomorrow, okay".
+        ("sáng mai họp", "sáng mai (thứ Năm 3/12) họp"),
+        ("mai tôi đi khám", "mai (thứ Năm 3/12) tôi đi khám"),
+        ("gọi lại mai nhé", "gọi lại mai (thứ Năm 3/12) nhé"),
+    ];
+
+    /// Left exactly as said: no relative day word, an unclear one, a name
+    /// or an ordinal that only looks like one, a weekday in a past line,
+    /// and one already dated.
+    const UNCHANGED: &[&str] = &[
+        "Her favourite colour is violet.",
+        "Call the plumber soon",
+        "Will do it later",
+        "Wants to visit Japan some day",
+        // "about to go to Hue", "call back in a moment" (unclear).
+        "Sắp đi Huế",
+        "Lát nữa gọi lại",
+        // "Mai likes tea": Mai is a name, not "tomorrow".
+        "Mai thích trà",
+        // "some day (I'll) go to Da Lat": "mai mốt" is "some day", not
+        // "tomorrow".
+        "mai mốt đi Đà Lạt",
+        // A name the speech-to-text wrote in lower case: "call (older
+        // sister) Mai", "go eat with Mai", "Mai said (she) is busy", "Mai
+        // goes to Da Lat" (unsure, so left as said).
+        "gọi cho chị mai",
+        "đi ăn với mai",
+        "mai nói là bận",
+        "mai đi Đà Lạt",
+        // "the second child is called Bin": "thứ hai" as an ordinal.
+        "Con thứ hai tên Bin",
+        "Went to the dentist on Friday",
+        "Doctor's appointment tomorrow (Thu 3 Dec).",
+    ];
+
+    #[test]
+    fn relative_day_words_get_their_date_in_the_keeps_own_language() {
+        let zone = zone();
+        for (said, kept) in TABLE {
+            assert_eq!(keep_text(said, true, now(), Some(&zone)), *kept, "{said}");
+        }
+    }
+
+    #[test]
+    fn a_keep_with_no_clear_relative_day_word_is_byte_identical() {
+        let zone = zone();
+        for said in UNCHANGED {
+            assert!(
+                matches!(keep_text(said, true, now(), Some(&zone)), Cow::Borrowed(kept) if kept == *said),
+                "{said}"
+            );
+        }
+    }
+
+    #[test]
+    fn off_every_keep_is_byte_identical() {
+        let zone = zone();
+        for said in TABLE
+            .iter()
+            .map(|(said, _)| *said)
+            .chain(UNCHANGED.iter().copied())
+        {
+            assert!(
+                matches!(keep_text(said, false, now(), Some(&zone)), Cow::Borrowed(kept) if kept == said),
+                "{said}"
+            );
+        }
+    }
+
+    /// The day is the lamp's local one: 20:00 UTC on 2 December is already
+    /// 3 December at UTC+7.
+    #[test]
+    fn the_day_is_the_lamps_local_day() {
+        let late = now() + 17 * 3_600 * 1_000;
+        assert_eq!(
+            keep_text("Dentist tomorrow", true, late, Some(&zone())),
+            "Dentist tomorrow (Fri 4 Dec)"
+        );
+        assert_eq!(
+            keep_text("Dentist tomorrow", true, late, None),
+            "Dentist tomorrow (Thu 3 Dec)"
+        );
+    }
+}

@@ -594,10 +594,13 @@ impl Serving {
     pub fn lamp() -> Self {
         Self::new(
             Box::new(Loopback),
-            Box::new(
-                serving_read(APPROVALS_READ.map(str::to_owned).to_vec())
-                    .sharing(READS.get_or_init(Default::default).clone()),
-            ),
+            Box::new(RpcFirst::new(
+                lamp_rpc_read(),
+                Box::new(
+                    serving_read(APPROVALS_READ.map(str::to_owned).to_vec())
+                        .sharing(READS.get_or_init(Default::default).clone()),
+                ),
+            )),
         )
         .with_listener(
             Box::new(listener_here),
@@ -658,6 +661,237 @@ impl Serving {
         if let Some(add) = &self.add {
             self.adds.begin(listener, add.clone());
         }
+    }
+}
+
+/// The most the RPC approvals read is waited, its connect included, before
+/// the CLI read is tried ([`RpcFirst`]); never past the look's own end. The
+/// RPC answers in milliseconds once the Gateway serves, but its first
+/// connect after a start is slow on the capped Gateway: 3 s timed out twice
+/// on lamp-ee17 (1 Dec, stock cap), while the same read with no bound of its
+/// own was served in 2.5 s (30 Nov). 15 s leaves the CLI read (a Node start,
+/// ~18 s) the rest of a held look.
+pub const RPC_READ_WITHIN: Duration = Duration::from_secs(15);
+
+/// One approvals read over the Gateway's RPC, bounded by its argument:
+/// `Ok` once `exec.approvals.get` answered, else why not.
+pub type RpcRead = Box<dyn FnMut(Duration) -> Result<(), String> + Send>;
+
+/// The lamp's [`RpcRead`]: `exec.approvals.get` on its own loopback
+/// session (as `direct::lamp_session`'s, the product's token), opened at
+/// the first read and kept, so a later look reuses the connection.
+fn lamp_rpc_read() -> RpcRead {
+    rpc_read(lamp_agent_gateway::openclaw::Config {
+        url: format!("ws://127.0.0.1:{PORT}"),
+        fence: crate::skill_start::LAUNCHER.into(),
+        ..lamp_agent_gateway::openclaw::Config::default()
+    })
+}
+
+/// The read session's settings from `cfg` (#9197's reads):
+/// - its connect is held to the read's own bound. A `Session` raises a
+///   connect's deadline to its connect timeout (30 s, 60 s after a
+///   restart), so a Gateway that took the connection and never said hello
+///   held a 5 s look 30 s, past its `until`, and the CLI read never came.
+///   Zeroed, the connect ends with the read and the CLI read follows;
+/// - it asks for no approval prompts: it only reads, and the task's own
+///   session answers them (asked here too, a prompt was answered twice).
+fn read_config(cfg: lamp_agent_gateway::openclaw::Config) -> lamp_agent_gateway::openclaw::Config {
+    lamp_agent_gateway::openclaw::Config {
+        connect_timeout: Duration::ZERO,
+        restart_connect_timeout: Duration::ZERO,
+        approval_events: false,
+        ..cfg
+    }
+}
+
+/// [`lamp_rpc_read`] on `cfg`, as [`read_config`] sets it.
+fn rpc_read(cfg: lamp_agent_gateway::openclaw::Config) -> RpcRead {
+    let mut cfg = Some(read_config(cfg));
+    let mut session: Option<lamp_agent_gateway::openclaw::Session> = None;
+    Box::new(move |within| {
+        let session = session.get_or_insert_with(|| {
+            lamp_agent_gateway::openclaw::Session::new(cfg.take().unwrap_or_default())
+        });
+        session
+            .approvals_get(within)
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+    })
+}
+
+/// [`Serving`]'s approvals read: the Gateway's own RPC first, bounded at
+/// [`RPC_READ_WITHIN`], and the CLI read (`cli`) only when that failed
+/// (lamp-ee17, 30 Nov: the first task after a start held ~18 s on the CLI
+/// read's Node start alone).
+pub struct RpcFirst {
+    /// Not yet handed to its [`RpcWorker`] (at the first read).
+    rpc: Option<RpcRead>,
+    worker: Option<RpcWorker>,
+    cli: Box<dyn Probe>,
+    rpc_within: Duration,
+    why: String,
+}
+
+/// How often a look waiting on the RPC read checks its cancel: as the CLI
+/// read polls its child (#9197's HOLD, the Reviewer, 1 Dec: a stop during
+/// the read waited out its whole 15 s bound).
+const RPC_CANCEL_EVERY: Duration = Duration::from_millis(20);
+
+/// The RPC read's own thread: it owns the [`RpcRead`] (and so its kept
+/// session) and runs one read at a time, each to the deadline its look
+/// sent. A look waits on its answer while checking its cancel, so a stop
+/// returns at once; a read it walked away from runs on only to that
+/// deadline ([`RPC_READ_WITHIN`] at most), and its answer, numbered, is
+/// never taken by a later look. The thread ends when its [`RpcFirst`] is
+/// dropped, after the read in hand.
+struct RpcWorker {
+    ask: std::sync::mpsc::Sender<(u64, Instant)>,
+    told: std::sync::mpsc::Receiver<(u64, Result<(), String>)>,
+    next: u64,
+}
+
+impl RpcWorker {
+    fn spawn(mut rpc: RpcRead) -> Result<Self, String> {
+        let (ask, asked) = std::sync::mpsc::channel::<(u64, Instant)>();
+        let (tell, told) = std::sync::mpsc::channel();
+        thread::Builder::new()
+            .name("tasks-rpc-read".into())
+            .spawn(move || {
+                for (n, until) in asked {
+                    let within = until.saturating_duration_since(Instant::now());
+                    let read = if within.is_zero() {
+                        Err("its look ended before it began".to_owned())
+                    } else {
+                        rpc(within)
+                    };
+                    if tell.send((n, read)).is_err() {
+                        break;
+                    }
+                }
+            })
+            .map_err(|error| format!("no thread for it: {error}"))?;
+        Ok(Self { ask, told, next: 0 })
+    }
+}
+
+/// What came of one RPC read for a look.
+enum RpcAnswer {
+    Served,
+    Failed(String),
+    Cancelled,
+}
+
+impl RpcFirst {
+    pub fn new(rpc: RpcRead, cli: Box<dyn Probe>) -> Self {
+        Self {
+            rpc: Some(rpc),
+            worker: None,
+            cli,
+            rpc_within: RPC_READ_WITHIN,
+            why: String::new(),
+        }
+    }
+
+    /// One RPC read to `read_until`, waited no later than `until` and
+    /// given up at once on `cancelled`.
+    fn ask(
+        &mut self,
+        read_until: Instant,
+        until: Instant,
+        cancelled: &dyn Fn() -> bool,
+    ) -> RpcAnswer {
+        use std::sync::mpsc::RecvTimeoutError;
+        if self.worker.is_none() {
+            let Some(rpc) = self.rpc.take() else {
+                return RpcAnswer::Failed("its thread is gone".into());
+            };
+            match RpcWorker::spawn(rpc) {
+                Ok(worker) => self.worker = Some(worker),
+                Err(why) => return RpcAnswer::Failed(why),
+            }
+        }
+        let Some(worker) = self.worker.as_mut() else {
+            return RpcAnswer::Failed("its thread is gone".into());
+        };
+        worker.next += 1;
+        let n = worker.next;
+        if worker.ask.send((n, read_until)).is_err() {
+            self.worker = None;
+            return RpcAnswer::Failed("its thread is gone".into());
+        }
+        // A little past the read's own deadline, for its answer to come
+        // back; never past the look's.
+        let wait_until = (read_until + Duration::from_millis(250)).min(until);
+        loop {
+            if cancelled() {
+                return RpcAnswer::Cancelled;
+            }
+            let left = wait_until.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return RpcAnswer::Failed("no answer within its bound".into());
+            }
+            match worker.told.recv_timeout(left.min(RPC_CANCEL_EVERY)) {
+                Ok((answered, read)) if answered == n => {
+                    return match read {
+                        Ok(()) => RpcAnswer::Served,
+                        Err(why) => RpcAnswer::Failed(why),
+                    };
+                }
+                // A read an earlier look walked away from: not this look's.
+                Ok(_) | Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => {
+                    self.worker = None;
+                    return RpcAnswer::Failed("its thread ended".into());
+                }
+            }
+        }
+    }
+}
+
+impl Probe for RpcFirst {
+    fn ready(&mut self) -> bool {
+        self.ready_until(Instant::now() + SERVING_READ_WITHIN, &|| false)
+    }
+
+    fn ready_until(&mut self, until: Instant, cancelled: &dyn Fn() -> bool) -> bool {
+        if cancelled() {
+            return false;
+        }
+        let asked = Instant::now();
+        let read_until = asked + until.saturating_duration_since(asked).min(self.rpc_within);
+        let rpc = match self.ask(read_until, until, cancelled) {
+            RpcAnswer::Served => {
+                eprintln!(
+                    "tasks: the OpenClaw Gateway's approvals read over RPC: served in {} ms",
+                    asked.elapsed().as_millis()
+                );
+                self.why.clear();
+                return true;
+            }
+            // Stopped: neither the CLI read nor a late "served".
+            RpcAnswer::Cancelled => {
+                eprintln!(
+                    "tasks: the OpenClaw Gateway's approvals read over RPC: stopped after {} ms",
+                    asked.elapsed().as_millis()
+                );
+                self.why = "stopped during the approvals read".into();
+                return false;
+            }
+            RpcAnswer::Failed(why) => why,
+        };
+        eprintln!("tasks: the OpenClaw Gateway's approvals read over RPC: {rpc}; the CLI read");
+        let read = self.cli.ready_until(until, cancelled);
+        self.why = if read {
+            String::new()
+        } else {
+            format!("over RPC: {rpc}; the CLI read: {}", self.cli.not_ready())
+        };
+        read
+    }
+
+    fn not_ready(&self) -> String {
+        self.why.clone()
     }
 }
 
@@ -3980,5 +4214,315 @@ mod tests {
         );
         assert_eq!(std::fs::read_to_string(&at.said).unwrap(), "");
         assert!(at.folder.is_dir());
+    }
+
+    /// A CLI read that counts its reads and answers `ready`.
+    #[derive(Clone)]
+    struct CliRead {
+        reads: Arc<Mutex<u32>>,
+        ready: bool,
+    }
+
+    impl Probe for CliRead {
+        fn ready(&mut self) -> bool {
+            *self.reads.lock().unwrap() += 1;
+            self.ready
+        }
+        fn not_ready(&self) -> String {
+            "the CLI said no".into()
+        }
+    }
+
+    fn rpc_first(
+        rpc: Result<(), &'static str>,
+        cli: &CliRead,
+    ) -> (RpcFirst, Arc<Mutex<Vec<Duration>>>) {
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let seen = asked.clone();
+        let read = RpcFirst::new(
+            Box::new(move |within| {
+                seen.lock().unwrap().push(within);
+                rpc.map_err(str::to_owned)
+            }),
+            Box::new(cli.clone()),
+        );
+        (read, asked)
+    }
+
+    /// lamp-ee17, 30 Nov: the approvals read over the Gateway's RPC serves
+    /// the look at once; the CLI read (a Node start, ~18 s) is never run.
+    #[test]
+    fn an_rpc_approvals_read_serves_without_the_cli() {
+        let cli = CliRead {
+            reads: Arc::default(),
+            ready: false,
+        };
+        let (mut read, asked) = rpc_first(Ok(()), &cli);
+        assert!(read.ready_until(Instant::now() + Duration::from_secs(45), &|| false));
+        assert_eq!(*cli.reads.lock().unwrap(), 0, "the CLI read was run");
+        assert_eq!(asked.lock().unwrap().len(), 1);
+        assert!(asked.lock().unwrap()[0] <= RPC_READ_WITHIN, "the RPC bound");
+    }
+
+    /// The RPC read failing (an older Gateway, a refused scope, not up):
+    /// the CLI read decides, as before, and its words say both.
+    #[test]
+    fn a_failed_rpc_read_falls_back_to_the_cli() {
+        for ready in [true, false] {
+            let cli = CliRead {
+                reads: Arc::default(),
+                ready,
+            };
+            let (mut read, _) = rpc_first(Err("refused"), &cli);
+            let served = read.ready_until(Instant::now() + Duration::from_secs(45), &|| false);
+            assert_eq!(served, ready);
+            assert_eq!(*cli.reads.lock().unwrap(), 1);
+            if !ready {
+                assert!(read.not_ready().contains("refused"), "{}", read.not_ready());
+                assert!(read.not_ready().contains("the CLI said no"));
+            }
+        }
+    }
+
+    /// A look with less time left than [`RPC_READ_WITHIN`] bounds the RPC
+    /// read by what is left; a cancelled look reads nothing.
+    #[test]
+    fn the_rpc_read_is_bounded_by_the_look_and_a_cancel() {
+        let cli = CliRead {
+            reads: Arc::default(),
+            ready: true,
+        };
+        let (mut read, asked) = rpc_first(Ok(()), &cli);
+        assert!(read.ready_until(Instant::now() + Duration::from_millis(500), &|| false));
+        assert!(asked.lock().unwrap()[0] <= Duration::from_millis(500));
+        assert!(!read.ready_until(Instant::now() + Duration::from_secs(5), &|| true));
+        assert_eq!(asked.lock().unwrap().len(), 1, "read after a cancel");
+    }
+
+    /// #9197's read: a Gateway that takes the connection and never says
+    /// hello (one starting up) holds the RPC read only to its own bound
+    /// (3 s here), not the session's 30 s connect, and the CLI read decides
+    /// within the look.
+    #[test]
+    fn a_gateway_that_never_says_hello_falls_back_to_the_cli_within_the_look() {
+        let dir = tempfile::tempdir().unwrap();
+        let token = dir.path().join("token");
+        std::fs::write(&token, "0123456789abcdef".repeat(4)).unwrap();
+        let mute = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("ws://{}", mute.local_addr().unwrap());
+        // Accepted and held open, never a byte back.
+        let held = std::thread::spawn(move || {
+            let (stream, _) = mute.accept().unwrap();
+            std::thread::sleep(Duration::from_secs(8));
+            drop(stream);
+        });
+        let cli = CliRead {
+            reads: Arc::default(),
+            ready: true,
+        };
+        let mut read = RpcFirst::new(
+            rpc_read(lamp_agent_gateway::openclaw::Config {
+                url,
+                token_path: token,
+                fence: dir.path().join("fence"),
+                ..lamp_agent_gateway::openclaw::Config::default()
+            }),
+            Box::new(cli.clone()),
+        );
+        read.rpc_within = Duration::from_secs(3);
+        let look = Instant::now();
+        let served = read.ready_until(look + Duration::from_secs(5), &|| false);
+        let took = look.elapsed();
+        assert!(took < Duration::from_millis(4500), "the look took {took:?}");
+        assert!(served, "{}", read.not_ready());
+        assert_eq!(*cli.reads.lock().unwrap(), 1, "the CLI read never came");
+        drop(read);
+        held.join().unwrap();
+    }
+
+    /// lamp-ee17, 1 Dec, stock cap: right after a Gateway start the RPC
+    /// read (connect, hello, then the read) needs several seconds; a 3 s
+    /// bound timed out and the CLI read held the task ~70 s. A read that
+    /// takes 6 s is served over RPC, and the CLI read is never run.
+    #[test]
+    fn a_slow_first_connect_is_still_served_over_rpc() {
+        let cli = CliRead {
+            reads: Arc::default(),
+            ready: true,
+        };
+        let slow = Duration::from_secs(6);
+        let mut read = RpcFirst::new(
+            Box::new(move |within| {
+                if within >= slow {
+                    Ok(())
+                } else {
+                    Err("timed out".to_owned())
+                }
+            }),
+            Box::new(cli.clone()),
+        );
+        assert!(read.ready_until(Instant::now() + Duration::from_secs(50), &|| false));
+        assert_eq!(*cli.reads.lock().unwrap(), 0, "the CLI read was run");
+    }
+
+    /// #9197's HOLD (the Reviewer, 1 Dec): a stop while the RPC read waits
+    /// on a Gateway that took the connection and never says hello ends
+    /// the look at once, with the production bound: no CLI read, not
+    /// served. Before, the look waited the read out (14.9 s after the stop).
+    #[test]
+    fn a_stop_during_the_rpc_read_ends_the_look_at_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let token = dir.path().join("token");
+        std::fs::write(&token, "0123456789abcdef".repeat(4)).unwrap();
+        let mute = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("ws://{}", mute.local_addr().unwrap());
+        // Accepted and held open, never a byte back (left to end on its own).
+        std::thread::spawn(move || {
+            let (stream, _) = mute.accept().unwrap();
+            std::thread::sleep(Duration::from_secs(20));
+            drop(stream);
+        });
+        let cli = CliRead {
+            reads: Arc::default(),
+            ready: true,
+        };
+        let mut read = RpcFirst::new(
+            rpc_read(lamp_agent_gateway::openclaw::Config {
+                url,
+                token_path: token,
+                fence: dir.path().join("fence"),
+                ..lamp_agent_gateway::openclaw::Config::default()
+            }),
+            Box::new(cli.clone()),
+        );
+        assert_eq!(read.rpc_within, RPC_READ_WITHIN);
+        let look = Instant::now();
+        let stop_at = look + Duration::from_millis(100);
+        let served = read.ready_until(look + Duration::from_secs(50), &|| {
+            Instant::now() >= stop_at
+        });
+        let after_stop = Instant::now().saturating_duration_since(stop_at);
+        assert!(!served, "served after a stop");
+        assert!(
+            after_stop < Duration::from_millis(500),
+            "returned {after_stop:?} after the stop"
+        );
+        assert_eq!(
+            *cli.reads.lock().unwrap(),
+            0,
+            "the CLI read ran after a stop"
+        );
+        assert!(read.not_ready().contains("stopped"), "{}", read.not_ready());
+    }
+
+    /// The answer of a read a stopped look walked away from is never a
+    /// later look's: here it would have said served, the later read fails
+    /// and the CLI read decides.
+    #[test]
+    fn a_stopped_reads_late_answer_is_not_a_later_looks() {
+        let cli = CliRead {
+            reads: Arc::default(),
+            ready: false,
+        };
+        let calls = Arc::new(Mutex::new(0u32));
+        let counted = calls.clone();
+        let mut read = RpcFirst::new(
+            Box::new(move |_| {
+                let n = {
+                    let mut calls = counted.lock().unwrap();
+                    *calls += 1;
+                    *calls
+                };
+                if n == 1 {
+                    std::thread::sleep(Duration::from_millis(400));
+                    Ok(())
+                } else {
+                    Err("down".to_owned())
+                }
+            }),
+            Box::new(cli.clone()),
+        );
+        let look = Instant::now();
+        let stop_at = look + Duration::from_millis(50);
+        assert!(!read.ready_until(look + Duration::from_secs(5), &|| Instant::now() >= stop_at));
+        assert!(
+            look.elapsed() < Duration::from_millis(300),
+            "{:?}",
+            look.elapsed()
+        );
+        assert!(!read.ready_until(Instant::now() + Duration::from_secs(5), &|| false));
+        assert_eq!(*calls.lock().unwrap(), 2);
+        assert_eq!(
+            *cli.reads.lock().unwrap(),
+            1,
+            "the CLI read decides the later look"
+        );
+        assert!(read.not_ready().contains("down"), "{}", read.not_ready());
+    }
+
+    /// The read's thread ends with its [`RpcFirst`], after the read in
+    /// hand: a stopped read is not left running past its own bound.
+    #[test]
+    fn the_rpc_reads_thread_ends_with_its_probe() {
+        struct Gone(Arc<AtomicBool>);
+        impl Drop for Gone {
+            fn drop(&mut self) {
+                self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+        }
+        let gone = Arc::new(AtomicBool::new(false));
+        let guard = Gone(gone.clone());
+        let cli = CliRead {
+            reads: Arc::default(),
+            ready: true,
+        };
+        let mut read = RpcFirst::new(
+            Box::new(move |_| {
+                let _held = &guard;
+                std::thread::sleep(Duration::from_millis(300));
+                Ok(())
+            }),
+            Box::new(cli.clone()),
+        );
+        assert!(
+            !read.ready_until(Instant::now() + Duration::from_secs(5), &|| {
+                static ASKED: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+                ASKED.get_or_init(Instant::now).elapsed() >= Duration::from_millis(20)
+            })
+        );
+        drop(read);
+        let waited = Instant::now();
+        while !gone.load(std::sync::atomic::Ordering::SeqCst) {
+            assert!(
+                waited.elapsed() < Duration::from_secs(2),
+                "the read's thread outlived its probe"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    /// The read session never asks for approval prompts (the task's own
+    /// session answers them), and its connect has no floor of its own.
+    #[test]
+    fn the_read_session_asks_for_no_approval_prompts_and_no_long_connect() {
+        let cfg = read_config(lamp_agent_gateway::openclaw::Config::default());
+        assert!(!cfg.approval_events);
+        assert_eq!(cfg.connect_timeout, Duration::ZERO);
+        assert_eq!(cfg.restart_connect_timeout, Duration::ZERO);
+    }
+
+    /// The RPC read refused as an unknown method (a Gateway older than
+    /// `exec.approvals.get`): the CLI read decides, once per look.
+    #[test]
+    fn an_unknown_method_falls_back_to_the_cli() {
+        let cli = CliRead {
+            reads: Arc::default(),
+            ready: true,
+        };
+        let (mut read, _) = rpc_first(Err("unknown method: exec.approvals.get"), &cli);
+        for _ in 0..2 {
+            assert!(read.ready_until(Instant::now() + Duration::from_secs(5), &|| false));
+        }
+        assert_eq!(*cli.reads.lock().unwrap(), 2);
     }
 }

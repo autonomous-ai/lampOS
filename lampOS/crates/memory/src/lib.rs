@@ -22,6 +22,7 @@ pub mod service_contacts;
 pub mod service_records;
 pub mod store;
 pub mod strength;
+pub mod summaries;
 pub mod taste_rules;
 pub mod tidy;
 pub mod tiers;

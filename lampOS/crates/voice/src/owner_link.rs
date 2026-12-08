@@ -172,6 +172,8 @@ pub(crate) fn taken(
     if !same_name(name, &typed) {
         return None;
     }
+    let v2 = crate::onboarding::walk_v2::on();
+    let association = crate::onboarding::forget::Association::capture(file);
     let kept = crate::onboarding::owner_of(file);
     let seen = crate::speaking_faces::line_seen(request)
         .and_then(|line| line.known.map(|(name, _)| name))
@@ -212,7 +214,15 @@ pub(crate) fn taken(
             None
         }
         Verdict::Link(face) => {
-            crate::onboarding::owner_linked(file, &face);
+            if v2 {
+                if !association
+                    .is_some_and(|ticket| ticket.post(file, json!({"owner_linked":face})))
+                {
+                    return None;
+                }
+            } else {
+                crate::onboarding::owner_linked(file, &face);
+            }
             eprintln!(
                 "lamp-voice: request {request}: the owner's face linked to the typed name by their own words, kept as the owner ({ENVIRONMENT})"
             );

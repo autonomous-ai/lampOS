@@ -887,7 +887,7 @@ fn capture_loop<D: CaptureDevice>(
                 Control::NameGrant { .. } => {
                     return Err(io::Error::other("a name grant sent to capture").into());
                 }
-                Control::CheckLink => {
+                Control::CheckLink | Control::RingHold { .. } => {
                     return Err(io::Error::other("a link check sent to capture").into());
                 }
                 Control::AirSaid { .. } => {
@@ -2389,7 +2389,8 @@ fn wait_for_speaker(
                 | Control::ProviderOutputCapacity { .. }
                 | Control::NameGrant { .. }
                 | Control::CheckLink
-                | Control::AirSaid { .. } => {
+                | Control::AirSaid { .. }
+                | Control::RingHold { .. } => {
                     return Err(io::Error::other("invalid speaker command").into());
                 }
             }
@@ -2577,7 +2578,8 @@ fn speaker_passes(
                 | Control::ProviderOutputCapacity { .. }
                 | Control::NameGrant { .. }
                 | Control::CheckLink
-                | Control::AirSaid { .. } => {
+                | Control::AirSaid { .. }
+                | Control::RingHold { .. } => {
                     return Err(io::Error::other("invalid speaker command").into());
                 }
             }

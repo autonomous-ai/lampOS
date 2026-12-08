@@ -145,9 +145,14 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let mut sound = arguments
-        .mixer
-        .map(|(card, control)| Volume::new(Amixer { card, control }, arguments.ceiling));
+    let mut sound = arguments.mixer.map(|(card, control)| {
+        let reporter = lamp_ipc::action_evidence::Reporter::from_environment_at(
+            lamp_msgs::ActionServer::Actions,
+            &[lamp_msgs::ActionCapability::Volume],
+            arguments.bus.as_deref(),
+        );
+        Volume::new(Amixer { card, control }, arguments.ceiling).reporting(reporter)
+    });
     // The person's level, kept across a power cut (#5551): set back before
     // it serves, then each later change kept in the same durable folder.
     if lamp_actions::kept_volume::on(

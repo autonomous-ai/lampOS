@@ -66,6 +66,38 @@ pub fn known_face_of(known: &Path) -> PathBuf {
     PathBuf::from(beside)
 }
 
+/// Strict optional-name recognition record for the isolated required-face v2
+/// runtime. It is separate from the legacy name-first file; an anonymous stable
+/// ID must never be substituted for a human name in that legacy format.
+pub fn required_known_of(known: &Path) -> PathBuf {
+    let mut beside = known.as_os_str().to_owned();
+    beside.push("-required-face-v2");
+    PathBuf::from(beside)
+}
+
+pub fn keep_required_known(
+    path: &Path,
+    known: Option<&lamp_msgs::required_face::KnownObservation>,
+) {
+    let beside = required_known_of(path);
+    match known {
+        Some(known) => {
+            let frame = serde_json::json!({"required_face_known_v2":known});
+            replace_line(&beside, &frame.to_string());
+            keep_known(
+                path,
+                known.display_name.as_ref().map(|n| n.as_str()),
+                Some(known.person.as_str()),
+                None,
+            );
+        }
+        None => {
+            let _ = std::fs::remove_file(beside);
+            keep_known(path, None, None, None);
+        }
+    }
+}
+
 /// Beside the known file (`--known-file`): `-unsure`, the known file's
 /// words moved there (and its face to `-unsure-face`, [`known_face_of`] of
 /// it) while the one known is held with no print read as theirs since a gap
@@ -392,6 +424,22 @@ pub fn likeness(a: &[f32], b: &[f32]) -> f32 {
     a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
+/// Every likeness a recognition check reads from its print to decide a
+/// name: to each person kept ([`People::likeness_to`]) and, after a gap,
+/// to the held face's last print ([`Held::gap_likeness`]). With
+/// `LAMP_EYES_NPU`'s `,print` on, the CPU prints the check when any of them
+/// is near a bar (`npu::print::PRINT_BORDER`). A face from a photo is read
+/// against the print too (`photo::Unconfirmeds::here`), but the NPU is never
+/// asked while one waits (`npu::print::may_ask`).
+pub fn decision_likenesses(people: &People, held: &Held, print: &[f32]) -> Vec<f32> {
+    people
+        .names()
+        .iter()
+        .filter_map(|name| people.likeness_to(name, print))
+        .chain(held.gap_likeness(print))
+        .collect()
+}
+
 fn unit(values: Vec<f32>) -> Option<Vec<f32>> {
     let length = values.iter().map(|v| v * v).sum::<f32>().sqrt();
     (values.len() == PRINT && length.is_finite() && length > 1e-6)
@@ -677,6 +725,20 @@ pub struct People {
 }
 
 impl People {
+    /// No read, repair, cleanup or write of v1 while its source is owned by the
+    /// v2 writer. Main fences every legacy mutation and uses the v2 snapshot.
+    /// This object is a structural placeholder, never a recognition gallery.
+    pub fn inert_for_required_face(path: PathBuf) -> Self {
+        Self {
+            path,
+            people: Vec::new(),
+            scored_at: None,
+            counted: Vec::new(),
+            unscored: Vec::new(),
+            stable_ids: lamp_msgs::known::stable_ids(),
+            repair_revision: Arc::new(AtomicU64::new(0)),
+        }
+    }
     /// What the file holds; none at all if there is no file yet. Read one
     /// release forward (#1505): what this build cannot read is set aside in
     /// [`SET_ASIDE`] beside it, never dropped, and the eyes start with the
@@ -1073,6 +1135,12 @@ impl People {
     /// Whose print this is, and how alike: the best match at or over
     /// [`SAME_PERSON`], or nobody.
     pub fn who(&self, print: &[f32]) -> Option<(String, f32)> {
+        self.who_at(print, SAME_PERSON)
+    }
+
+    /// [`People::who`] at another bar than [`SAME_PERSON`] (the replay's
+    /// tuning, `identity::Bars`).
+    pub fn who_at(&self, print: &[f32], bar: f32) -> Option<(String, f32)> {
         self.people
             .iter()
             .filter_map(|person| {
@@ -1085,7 +1153,7 @@ impl People {
                     })
                     .map(|best| (person.name.clone(), best))
             })
-            .filter(|(_, best)| *best >= SAME_PERSON)
+            .filter(|(_, best)| *best >= bar)
             .max_by(|a, b| a.1.total_cmp(&b.1))
     }
 
@@ -2307,6 +2375,10 @@ pub struct Held {
     /// When a look last saw the held face on its own or followed id
     /// ([`Held::saw_near_at`]): [`FOLLOW_GAP`] counts from it.
     box_seen_at: Option<Instant>,
+    /// [`HOLD_LIKENESS`] and [`STICKY_HOLD`], unless the replay's tuning
+    /// sets others ([`Held::holds_at`], [`Held::sticky_for`]).
+    hold_likeness: f32,
+    sticky_hold: Duration,
 }
 
 /// What a check with no print does with the one known ([`Held::unprinted`]).
@@ -2351,7 +2423,23 @@ impl Held {
             follow_gap: false,
             held_box: None,
             box_seen_at: None,
+            hold_likeness: HOLD_LIKENESS,
+            sticky_hold: STICKY_HOLD,
         }
+    }
+
+    /// The likeness that still keeps the one known through a miss, for the
+    /// replay's tuning; [`HOLD_LIKENESS`] otherwise.
+    pub fn holds_at(mut self, likeness: f32) -> Self {
+        self.hold_likeness = likeness;
+        self
+    }
+
+    /// How long the sticky hold lasts from the held face's last sighting,
+    /// for the replay's tuning; [`STICKY_HOLD`] otherwise.
+    pub fn sticky_for(mut self, hold: Duration) -> Self {
+        self.sticky_hold = hold;
+        self
     }
 
     /// With `on` (`LAMP_FACE_FOLLOW_NEAR_NEW_ID`) and [`Held::sticky`], a
@@ -2387,6 +2475,13 @@ impl Held {
             self.held_box = Some((x, width));
             self.box_seen_at = Some(self.box_seen_at.map_or(now, |at| at.max(now)));
         }
+    }
+
+    /// Whether a look saw the held face, on its own or followed id, within
+    /// `within` of `now` ([`Held::saw_near_at`]).
+    pub fn seen_within(&self, now: Instant, within: Duration) -> bool {
+        self.box_seen_at
+            .is_some_and(|at| now.saturating_duration_since(at) <= within)
     }
 
     /// When the held face was last seen: the later of its last recognition
@@ -2457,7 +2552,7 @@ impl Held {
             return self.keeps(now);
         }
         self.kept_at
-            .is_some_and(|at| now.saturating_duration_since(at) < STICKY_HOLD)
+            .is_some_and(|at| now.saturating_duration_since(at) < self.sticky_hold)
     }
 
     /// With [`Held::sticky`], their face was seen at `now` on its own or
@@ -2624,6 +2719,15 @@ impl Held {
         }
     }
 
+    /// The likeness [`Held::printed`] reads for this print: to the last
+    /// print, only after a gap; `None` otherwise ([`decision_likenesses`]).
+    pub fn gap_likeness(&self, print: &[f32]) -> Option<f32> {
+        self.last_print
+            .as_deref()
+            .filter(|_| self.gapped)
+            .map(|last| likeness(last, print))
+    }
+
     /// A check printed the near face (`print`, passing id `id`), before it
     /// is judged. After a look without the match's id ([`Held::looked`]),
     /// the face alone decides, never its box or id: at least [`SAME_PERSON`]
@@ -2709,7 +2813,7 @@ impl Held {
                 .matched_id
                 .as_deref()
                 .is_some_and(|matched| id == Some(matched));
-        let holds = |likeness: f32| likeness >= HOLD_LIKENESS || on_their_id;
+        let holds = |likeness: f32| likeness >= self.hold_likeness || on_their_id;
         self.keeps(now)
             && likeness.is_some_and(holds)
             && self.matched_id.as_deref().is_none_or(|matched| {
@@ -2755,7 +2859,7 @@ impl Held {
             .map_or_else(|| "none".to_owned(), |(held_x, _)| format!("{held_x:.0}"));
         format!(
             "lamp-eyes: a new unknown face away from the one held (across {x:.0} px, the one held last at {held_x} px): not at their place, the one held stays (sticky T3) until {} s from their last sighting",
-            STICKY_HOLD.as_secs()
+            self.sticky_hold.as_secs()
         )
     }
 
@@ -3010,12 +3114,24 @@ impl Recent {
         likeness_to: impl FnOnce(&str) -> Option<f32>,
         best: Option<f32>,
     ) -> Option<(String, f32)> {
+        self.rematch_at(now, likeness_to, best, REMATCH_LIKENESS)
+    }
+
+    /// [`Recent::rematch`] at another bar than [`REMATCH_LIKENESS`] (the
+    /// replay's tuning, `identity::Bars`).
+    pub fn rematch_at(
+        &self,
+        now: Instant,
+        likeness_to: impl FnOnce(&str) -> Option<f32>,
+        best: Option<f32>,
+        bar: f32,
+    ) -> Option<(String, f32)> {
         let (name, at) = self.last.as_ref()?;
         if now.saturating_duration_since(*at) > REMATCH_WITHIN {
             return None;
         }
         let likeness = likeness_to(name)?;
-        (likeness >= REMATCH_LIKENESS && best.is_none_or(|best| best <= likeness))
+        (likeness >= bar && best.is_none_or(|best| best <= likeness))
             .then(|| (name.clone(), likeness))
     }
 }
@@ -3076,6 +3192,8 @@ pub struct RecognitionMeasures {
     pub score: Option<f32>,
     /// How long the print took, in ms; `None` with none read.
     pub print_ms: Option<u128>,
+    /// The way the check went (`identity::Path`), said once it has decided.
+    pub path: Option<&'static str>,
 }
 
 /// The eyes' recognition line, for the journal: the measures, never a name.
@@ -3084,7 +3202,7 @@ pub fn recognition_told(measures: &RecognitionMeasures) -> String {
         value.map_or_else(|| "none".to_owned(), |value| format!("{value:.places$}"))
     };
     format!(
-        "lamp-eyes: recognition best {} height {:.3} (near at {NEAR_ENOUGH}, same at {SAME_PERSON}) second {} eyes {} px turned {} deg score {} print {} ms",
+        "lamp-eyes: recognition best {} height {:.3} (near at {NEAR_ENOUGH}, same at {SAME_PERSON}) second {} eyes {} px turned {} deg score {} print {} ms path {}",
         number(measures.best, 3),
         measures.tallest,
         number(measures.second, 3),
@@ -3094,6 +3212,7 @@ pub fn recognition_told(measures: &RecognitionMeasures) -> String {
         measures
             .print_ms
             .map_or_else(|| "none".to_owned(), |ms| ms.to_string()),
+        measures.path.unwrap_or("none"),
     )
 }
 
@@ -4260,6 +4379,41 @@ mod tests {
             Some(false)
         );
         assert!(!held.keeps_print(then, Some(0.12), Some("f3")));
+    }
+
+    /// The Reviewer-lead's P2 on #9622: with `LAMP_EYES_NPU`'s `,print` on,
+    /// the border guards every likeness a check decides by: each person's,
+    /// and after a gap the held face's last print's too.
+    #[test]
+    fn a_checks_likenesses_include_the_held_print_only_after_a_gap() {
+        let start = Instant::now();
+        let mut theirs = vec![0.0; PRINT];
+        theirs[0] = 1.0;
+        let mut kept = vec![0.0; PRINT];
+        kept[1] = 1.0;
+        let mut seen = vec![0.0; PRINT];
+        seen[0] = 0.6;
+        seen[1] = 0.8;
+        let mut people = People::open(file("decision-likenesses")).unwrap();
+        people.remember("Lan", vec![kept], 101).unwrap();
+        let mut held = Held::new(true);
+        assert_eq!(held.gap_likeness(&seen), None, "nobody held");
+        held.matched_print(start, Some("f3".to_owned()), &theirs);
+        assert_eq!(held.gap_likeness(&seen), None, "no gap yet");
+        let close = |got: Vec<f32>, want: &[f32]| {
+            assert_eq!(got.len(), want.len(), "{got:?}");
+            for (got, want) in got.iter().zip(want) {
+                assert!((got - want).abs() < 1e-6, "{got} != {want}");
+            }
+        };
+        close(decision_likenesses(&people, &held, &seen), &[0.8]);
+        held.looked(|_| false, false);
+        let gap = held.gap_likeness(&seen).unwrap();
+        assert!((gap - 0.6).abs() < 1e-6, "{gap}");
+        close(decision_likenesses(&people, &held, &seen), &[0.8, 0.6]);
+        // Once the gap's print is read, the hold's reference decides no more.
+        held.printed(&seen, Some("f3"));
+        close(decision_likenesses(&people, &held, &seen), &[0.8]);
     }
 
     /// #5738: their face back near after a gap, not printed (turned, too
@@ -7984,14 +8138,15 @@ mod tests {
             turned_deg: Some(-12.4),
             score: Some(0.91),
             print_ms: Some(152),
+            path: Some("held"),
         });
         assert_eq!(
             line,
-            "lamp-eyes: recognition best 0.341 height 0.200 (near at 0.1, same at 0.363) second 0.120 eyes 14.2 px turned -12 deg score 0.91 print 152 ms"
+            "lamp-eyes: recognition best 0.341 height 0.200 (near at 0.1, same at 0.363) second 0.120 eyes 14.2 px turned -12 deg score 0.91 print 152 ms path held"
         );
         let none = recognition_told(&RecognitionMeasures::default());
         assert!(
-            none.contains("best none") && none.contains("print none ms"),
+            none.contains("best none") && none.contains("print none ms path none"),
             "{none}"
         );
         // Nothing in it but words of its own and numbers.
@@ -8015,7 +8170,9 @@ mod tests {
                         "deg",
                         "score",
                         "print",
-                        "ms"
+                        "ms",
+                        "path",
+                        "held"
                     ]
                     .contains(&word),
                 "{word}"

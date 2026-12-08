@@ -896,6 +896,15 @@ pub enum ProviderInput {
         privacy_generation: u64,
         words: String,
     },
+    /// Coordinator proof that every original microphone read in this input
+    /// was outside speaker playback and its tail. Sent before the actual End;
+    /// absent or stale proof cannot authorize setup controls.
+    SetupInput {
+        request: u64,
+        privacy_generation: u64,
+        camera_generation: u64,
+        capture: SetupCapture,
+    },
     /// The request in hand is onboarding's sentence (#1803), sent just
     /// after its Start: its words are counted by the coordinator and kept
     /// nowhere else, neither in the thread, the memory's journal nor a
@@ -945,6 +954,20 @@ pub enum ProviderInput {
         /// line is answered with it, no chat. Absent otherwise.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         updating: Option<String>,
+        /// Where the walk Lamp leads by voice stands (#8871,
+        /// `onboarding::walk_v2`): its own lines for "which step?", "how
+        /// many more?" and "is setup done?", said as they are, no chat.
+        /// Absent with its switch off.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        state: Option<Box<crate::onboarding::walk_v2::StateLines>>,
+    },
+    /// Trusted whole playback of the exact long-make news in this admitted
+    /// request. The provider retains the original make/person/walk binding;
+    /// this message alone cannot grant it or revive a retired request.
+    LongMakeHeard {
+        request: u64,
+        privacy_generation: u64,
+        key: String,
     },
     /// A whole request in writing, for a turn the lamp begins itself: it is
     /// a start and an end at once and carries no sound.
@@ -1002,6 +1025,20 @@ pub enum ProviderInput {
         timer: bool,
     },
 }
+/// First and last microphone read completions of one setup-control input.
+/// These are capture times, never transcript-delivery times.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetupCapture {
+    pub first_read_us: u64,
+    pub last_read_us: u64,
+}
+impl SetupCapture {
+    pub(crate) fn valid(self) -> bool {
+        self.first_read_us != 0 && self.last_read_us >= self.first_read_us
+    }
+}
+
 impl ProviderInput {
     fn request(&self) -> u64 {
         match self {
@@ -1014,9 +1051,11 @@ impl ProviderInput {
             | Self::StopWords { request, .. }
             | Self::CountOnly { request, .. }
             | Self::StepCall { request, .. }
+            | Self::SetupInput { request, .. }
             | Self::Onboarding { request, .. }
             | Self::TurnOpened { request, .. }
             | Self::WalkUnderWay { request, .. }
+            | Self::LongMakeHeard { request, .. }
             | Self::WokenByName { request, .. }
             | Self::Written { request, .. }
             | Self::Reminder { request, .. } => *request,
@@ -1051,6 +1090,9 @@ impl ProviderInput {
             | Self::StepCall {
                 privacy_generation, ..
             }
+            | Self::SetupInput {
+                privacy_generation, ..
+            }
             | Self::Onboarding {
                 privacy_generation, ..
             }
@@ -1058,6 +1100,9 @@ impl ProviderInput {
                 privacy_generation, ..
             }
             | Self::WalkUnderWay {
+                privacy_generation, ..
+            }
+            | Self::LongMakeHeard {
                 privacy_generation, ..
             }
             | Self::WokenByName {
@@ -1112,6 +1157,14 @@ pub enum ProviderOutput {
         request: Option<u64>,
         text: String,
         finished: bool,
+    },
+    /// Final, original captured words from the Second route after its input
+    /// checks. The coordinator must join this to its own current capture proof.
+    PersonTranscript {
+        request: u64,
+        privacy_generation: u64,
+        capture: SetupCapture,
+        text: String,
     },
     GenerationComplete {
         request: u64,
@@ -1286,6 +1339,12 @@ pub enum ProviderOutput {
     MakesUnderWay {
         count: u32,
         within_ms: u64,
+    },
+    /// A whole-news activation/check attempt has settled. This is only a
+    /// teardown acknowledgement, not a success or step-completion receipt.
+    LongMakeFinished {
+        request: u64,
+        key: String,
     },
     /// The second route's times for `request` (19 Oct: an A/B is scored on
     /// each request's first answer audio, never a wait cue), sent once,
@@ -1672,6 +1731,7 @@ fn prune_retired_output(output: &mut VecDeque<Outbound>, retired_through: u64) {
             | ProviderOutput::MadeRunNow { .. }
             // The makes under way, whatever turn was cut (#7418).
             | ProviderOutput::MakesUnderWay { .. }
+            | ProviderOutput::LongMakeFinished { .. }
             | ProviderOutput::Ended { .. } => None,
             ProviderOutput::Transcript { request, .. } => *request,
             ProviderOutput::Started { request, .. }
@@ -1689,6 +1749,7 @@ fn prune_retired_output(output: &mut VecDeque<Outbound>, retired_through: u64) {
         | ProviderOutput::SleepAsked { request }
         | ProviderOutput::ServiceCalled { request }
         | ProviderOutput::StepCallHeard { request }
+        | ProviderOutput::PersonTranscript { request, .. }
         | ProviderOutput::OwnWordsSaid { request }
         | ProviderOutput::DownLineSaid { request }
         | ProviderOutput::MakeWaiting { request }
@@ -1874,6 +1935,8 @@ pub async fn run_with_continuation(
     // What it remembers from other days, if this lamp has a memory: each
     // known person's apart when it has eyes that know faces.
     if let Some(socket) = &files.tools.memory {
+        // A rich note stays today's size here (#9389).
+        crate::remember::on_the_live_route();
         crate::remember::start(
             socket.clone(),
             files
@@ -2252,6 +2315,8 @@ async fn serve_with_visual<C: Connect>(
     let mut night_read: Option<(u64, bool)> = None;
     let mut ears_read_at: Option<Instant> = None;
     let mut air_read_at: Option<Instant> = None;
+    // The request last told how the air is now (#9608), once each.
+    let mut air_now_for: Option<RequestId> = None;
     let mut told_session = None;
     // How the room is, for whoever listens on the lamp's bus. A bus that
     // cannot be used is said once and changes nothing else.
@@ -2828,16 +2893,16 @@ async fn serve_with_visual<C: Connect>(
                         let now_ms = std::time::SystemTime::now()
                             .duration_since(std::time::UNIX_EPOCH)
                             .map_or(0, |since| since.as_millis() as u64);
-                        let air = bus
-                            .latest(lamp_msgs::AirState::TOPIC)
-                            .ok()
-                            .flatten()
-                            .filter(|message| now_ms.saturating_sub(message.header.at_unix_ms) < fresh_ms)
-                            .and_then(|message| message.parse::<lamp_msgs::AirState>().ok());
+                        let read = crate::air_told::read_now(bus);
+                        let air = read
+                            .0
+                            .filter(|(_, at)| now_ms.saturating_sub(*at) < fresh_ms)
+                            .map(|(air, _)| air);
                         let stuffy = air.is_some_and(|air| {
                             matches!(air.feel, lamp_msgs::AirFeel::Stuffy | lamp_msgs::AirFeel::VeryStuffy)
                         });
                         air_told.seen(stuffy, air.and_then(|air| air.co2_ppm), monotonic_us());
+                        air_told.now_read(read);
                     }
                     let now = monotonic_us();
                     let busy = crate::room_told::room()
@@ -2855,6 +2920,18 @@ async fn serve_with_visual<C: Connect>(
                             "lamp-voice provider: request {}: told the session inside it that the air is stuffy",
                             open.request.get()
                         );
+                    }
+                    // How the air is now, beside every request, from the
+                    // reading already held (#9608): asked about the air,
+                    // the model answers from it, never a guess.
+                    if let Some(live) = provider.live_session()
+                        && let Some(open) = intake.handoff.visual_turn()
+                        && open.session == live
+                        && air_now_for != Some(open.request)
+                        && add_note(&provider, &mut intake.handoff.noted, open.request, &air_told.now_line(crate::privacy_bus::wall_ms()))
+                            .is_ok()
+                    {
+                        air_now_for = Some(open.request);
                     }
                 }
                 // The lamp's health: read every five seconds, the kept value
@@ -5650,6 +5727,7 @@ impl ProviderIntake {
                 // air note, which counts it as told.
                 Control::AirSaid { at_us } => self.air_said = Some(at_us),
                 Control::StartCapture
+                | Control::RingHold { .. }
                 | Control::ConnectReference { .. }
                 | Control::NameGrant { .. } => {
                     return Err(io::Error::other("invalid provider command").into());
@@ -6875,6 +6953,8 @@ impl InputHandoff {
             ProviderInput::StopWords { .. } => {}
             // The second route's (#5931).
             ProviderInput::WalkUnderWay { .. } => {}
+            // The second route retains the original onboarding make binding.
+            ProviderInput::LongMakeHeard { .. } => {}
             // Onboarding's sentence (#1803): from now its words and the
             // answer to it are kept out of the thread.
             ProviderInput::CountOnly { .. } => {
@@ -6883,7 +6963,9 @@ impl InputHandoff {
             }
             // The second route's: on Live the coordinator holds a bare
             // call's End in the step's window itself.
-            ProviderInput::StepCall { .. } => self.require_open(request)?,
+            ProviderInput::StepCall { .. } | ProviderInput::SetupInput { .. } => {
+                self.require_open(request)?
+            }
             ProviderInput::Onboarding { .. } => {
                 self.require_open(request)?;
                 crate::sleep_asked::mark_onboarding(request.get());

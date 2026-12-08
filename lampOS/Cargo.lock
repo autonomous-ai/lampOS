@@ -2252,6 +2252,7 @@ dependencies = [
 name = "lamp-agent-gateway"
 version = "0.1.0"
 dependencies = [
+ "rustix",
  "serde",
  "serde_json",
  "sha2",
@@ -2318,6 +2319,22 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "lamp-bridge"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "futures-util",
+ "lamp-bus",
+ "lamp-msgs",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "tokio-tungstenite",
 ]
 
 [[package]]
@@ -2526,10 +2543,13 @@ dependencies = [
 name = "lamp-ipc"
 version = "0.1.0"
 dependencies = [
+ "lamp-bus",
+ "lamp-msgs",
  "libc",
  "nix 0.29.0",
  "rustix",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]
@@ -2641,6 +2661,7 @@ name = "lamp-msgs"
 version = "0.1.0"
 dependencies = [
  "lamp-bus",
+ "lamp-turn-owner",
  "rustix",
  "serde",
  "serde_json",
@@ -2676,11 +2697,13 @@ dependencies = [
  "base64 0.22.1",
  "jpeg-encoder",
  "lamp-bus",
+ "lamp-ipc",
  "lamp-msgs",
  "lamp-skills",
  "lamp-update",
  "libloading 0.9.0",
  "ring",
+ "rustix",
  "serde",
  "serde_json",
  "sha2",
@@ -2713,6 +2736,7 @@ dependencies = [
  "axum",
  "futures-util",
  "lamp-bus",
+ "lamp-ipc",
  "lamp-keeper",
  "lamp-msgs",
  "libc",
@@ -3042,14 +3066,17 @@ dependencies = [
  "lamp-msgs",
  "lamp-update",
  "nix 0.29.0",
+ "reqwest",
  "rusqlite",
  "rustix",
+ "rustls",
  "ruzstd",
  "serde",
  "serde_json",
  "sha2",
  "signal-hook",
  "tempfile",
+ "tokio",
  "toml",
 ]
 
@@ -3112,6 +3139,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "lamp-vision-eval"
+version = "0.1.0"
+dependencies = [
+ "lamp-ipc",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "lamp-voice"
 version = "0.1.0"
 dependencies = [
@@ -3128,6 +3164,7 @@ dependencies = [
  "lamp-controls",
  "lamp-ears",
  "lamp-expression",
+ "lamp-eyes",
  "lamp-gemini",
  "lamp-health",
  "lamp-ipc",

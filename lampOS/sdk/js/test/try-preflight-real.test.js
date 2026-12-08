@@ -88,3 +88,14 @@ test('the person\'s volume is read before the first row and put back at the end,
   assert.match(markdown, /^volume: 100 before the first row; 100 after the last \(put back\)$/m);
   assert.ok(fake.asked('volume').length > 1, 'the volume rows were pressed');
 });
+
+test('on the virtual lamp a camera, microphone or speaker row says what turns it on; elsewhere the plain reason', async () => {
+  const { describe } = await import('../examples/twin/controls.js');
+  const off = (mode, id) => describe(mode, { grants: ['body', 'light', 'speak', 'look'] }).controls.find((c) => c.id === id).disabled;
+  assert.equal(off('lamp-sim', 'camera_snapshot'), 'the lamp did not grant camera: start the virtual lamp with --camera ("camera wall" is the browser\'s camera, not these)');
+  assert.equal(off('lamp-sim', 'microphone_stream'), 'the lamp did not grant microphone: start the virtual lamp with --microphone');
+  assert.equal(off('lamp-sim', 'speaker_tone'), 'the lamp did not grant speaker: it was started with --no-speaker (the container always is)');
+  assert.equal(off('lamp-sim', 'air'), 'the lamp did not grant air', 'other grants: the plain reason');
+  assert.equal(off('real', 'camera_snapshot'), 'the lamp did not grant camera');
+  assert.equal(off('fake', 'camera_snapshot'), 'the lamp did not grant camera');
+});

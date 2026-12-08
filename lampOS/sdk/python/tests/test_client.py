@@ -108,7 +108,7 @@ def test_pairing_keeps_the_key_private_and_the_lamp_pinned(tmp_path):
 
 def test_the_lamps_language_comes_from_hello_and_is_english_when_it_says_none(tmp_path):
     async def go():
-        for said, shown in (("en", "en"), ("vi", "vi"), ("ko", "ko"), ("fr", "fr"), (None, "en"), ("klingon", "en")):
+        for said, shown in (("en", "en"), ("vi", "vi"), ("ko", "ko"), ("fr", "fr"), ("da", "da"), (None, "en"), ("klingon", "en")):
             async with FakeLamp(language=said) as fake:
                 ring = await paired(fake, tmp_path / f"{said}")
                 async with await Lamp.connect(keyring=ring) as lamp:
@@ -2437,6 +2437,42 @@ def test_a_turn_starts_with_its_prompt_ends_by_its_computer_and_needs_speak_and_
                 assert (await lamp.start_turn("Ready?", wait=True))["how"] == "finished"
                 with pytest.raises(errors.BY_CODE["busy"]):
                     await lamp.end_turn()
+
+    run(go())
+
+
+def test_an_agent_task_needs_the_agent_grant_answers_its_number_and_tells_its_steps_to_its_computer(tmp_path):
+    async def go():
+        async with FakeLamp(grants=("agent",)) as fake:
+            ring = await paired(fake, tmp_path)
+            async with await Lamp.connect(keyring=ring) as lamp:
+                progress: asyncio.Queue = asyncio.Queue()
+                done: asyncio.Queue = asyncio.Queue()
+                await lamp.on("task.progress", progress.put_nowait)
+                await lamp.on("task.done", done.put_nowait)
+                answer = await lamp.agent_task("Tidy my downloads folder")
+                assert answer == {"task": 1, "engine": "openclaw"}
+                step = await progress.get()
+                assert (step["task"], step["n"], step["kind"], step["result"]) == (1, 1, "reply", "done in the fake")
+                finished = await done.get()
+                assert (finished["state"], finished["result"]) == ("finished", "done in the fake")
+                assert (await lamp.agent_task("And the desktop"))["task"] == 2
+                with pytest.raises(errors.BY_CODE["bad_request"], match="1 to 2000"):
+                    await lamp.agent_task("   ")
+                # Too long is refused here, against the schema, before it is sent.
+                with pytest.raises(errors.BY_CODE["bad_request"]):
+                    await lamp.agent_task("x" * 2001)
+                fake.refuse_next("agent.task", "off", "Starting tasks from a computer is off on this lamp.")
+                with pytest.raises(LampError, match="off"):
+                    await lamp.agent_task("Anything")
+            assert fake.asked("agent.task")[:2] == [{"text": "Tidy my downloads folder"}, {"text": "And the desktop"}]
+        async with FakeLamp(grants=("speak", "hear")) as fake:
+            ring = await paired(fake, tmp_path / "none")
+            async with await Lamp.connect(keyring=ring) as lamp:
+                with pytest.raises(errors.BY_CODE["no_grant"], match="agent"):
+                    await lamp.agent_task("Tidy my downloads folder")
+                with pytest.raises(errors.BY_CODE["no_grant"], match="agent"):
+                    await lamp.on("task.done", lambda event: None)
 
     run(go())
 

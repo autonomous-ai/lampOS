@@ -373,7 +373,7 @@ mod tests {
         for text in ["", "en", "en\n"] {
             assert!(speaks(text), "{text:?}");
         }
-        for text in ["vi", "fr", "ja", "zh", "ko", "english"] {
+        for text in ["vi", "fr", "da", "ja", "zh", "ko", "english"] {
             assert!(!speaks(text), "{text:?}");
         }
     }

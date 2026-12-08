@@ -227,6 +227,7 @@ pub fn op_name(op: &Op) -> &'static str {
         Op::NotesDelete { .. } => "notes.delete",
         Op::NotesList { .. } => "notes.list",
         Op::TurnStart { .. } => "turn.start",
+        Op::AgentTask { .. } => "agent.task",
         Op::TurnEnd {} => "turn.end",
         Op::ListenSet { .. } => "listen.set",
         Op::Stop {} => "stop",
@@ -267,6 +268,7 @@ pub fn went(op: &Op) -> &'static str {
             "the lamp's clips folder"
         }
         Op::SkillPush { .. } | Op::SkillList {} | Op::SkillRemove { .. } => "the skill helper",
+        Op::AgentTask { .. } => "the lamp's agent, by lamp-tasks' app.sock",
         Op::AppPush { .. } | Op::AppList {} | Op::AppRemove { .. } => "the apps' helper",
         Op::CameraSnapshot {} => "the eyes' newest frame, by sight.jpg",
         Op::CameraStream { .. } => "the eyes, by sight.jpg or their frames socket",
@@ -320,6 +322,8 @@ fn fields(op: &Op, said: impl Fn(&str) -> String) -> String {
         // words.
         Op::TurnStart { prompt: Some(text) } => said(text),
         Op::TurnStart { prompt: None } => "no prompt".to_owned(),
+        // A task's text as a say's: its length and tag, never its words.
+        Op::AgentTask { text } => said(text),
         Op::ListenSet { on } => format!("on {on}"),
         Op::Gesture { name }
         | Op::Play { name, .. }

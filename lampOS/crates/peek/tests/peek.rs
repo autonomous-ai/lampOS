@@ -1142,7 +1142,7 @@ fn the_one_page_streams_each_section_and_never_a_word() {
     let turns = &sections["turns"];
     // Turn 4: 300, then 600 to the first token, the slowest, then 500.
     assert!(
-        turns.contains("300 ms") && turns.contains("900 ms (600)"),
+        turns.contains("300 ms") && turns.contains("900 ms (600 ms)"),
         "{turns}"
     );
     assert!(
@@ -1174,7 +1174,7 @@ fn the_one_page_streams_each_section_and_never_a_word() {
     assert!(!timeline.contains(page::WORDS_SHOWN), "{timeline}");
     let overview = &sections["overview"];
     assert!(overview.contains("camera open"), "{overview}");
-    assert!(overview.contains("newest 1400 ms"), "{overview}");
+    assert!(overview.contains("newest 1.4 s"), "{overview}");
     assert!(
         sections["camera"].contains("<svg"),
         "{:?}",
@@ -1301,7 +1301,7 @@ fn monitor_mode_the_timeline_shows_a_turn_in_order_with_its_words_escaped() {
         "light blue at 3",
         "skill glow done",
         "<span class=\"lbl\">OUT</span> “It&#39;s blue now.”",
-        "first audio 1100 ms",
+        "first audio 1.1 s",
         "heard +0 ms",
         "understood +",
         "answered, final words 250 ms",
@@ -1319,11 +1319,7 @@ fn monitor_mode_the_timeline_shows_a_turn_in_order_with_its_words_escaped() {
     assert!(!timeline.contains("PRIVATE"), "{timeline}");
     assert_eq!(timeline.matches("light blue at 3").count(), 1, "{timeline}");
     // Heard is the end of speech; each later step comes after it.
-    let times: Vec<u64> = timeline
-        .split(" +")
-        .skip(1)
-        .map(|rest| rest.split(" ms").next().unwrap().parse().unwrap())
-        .collect();
+    let times: Vec<u64> = timeline.split(" +").skip(1).map(shown_ms).collect();
     assert_eq!(times.len(), 5, "{timeline}");
     assert!(times.windows(2).all(|pair| pair[0] <= pair[1]), "{times:?}");
     assert!(times[4] >= 180, "{times:?}");
@@ -1702,6 +1698,8 @@ fn monitor_mode_is_off_by_default_and_nothing_listens() {
     fs::create_dir_all(root.join("bus")).unwrap();
     let port = free_port();
     for switch in [None, Some("off"), Some("MONITOR"), Some("monitor ")] {
+        // A flag left from monitor mode goes with any other mode (#9211).
+        fs::write(root.join("monitor"), b"").unwrap();
         let mut command = Command::new(env!("CARGO_BIN_EXE_lamp-peek"));
         command
             .env_clear()
@@ -1719,7 +1717,42 @@ fn monitor_mode_is_off_by_default_and_nothing_listens() {
             "{switch:?}"
         );
         assert!(!root.join("admin.sock").exists(), "{switch:?}");
+        assert!(!root.join("monitor").exists(), "{switch:?}");
+        assert!(!root.join("words.sock").exists(), "{switch:?}");
     }
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// #9211: monitor mode makes its flag and words socket beside its admin
+/// socket once it listens, and removes the flag when it is stopped.
+#[test]
+fn monitor_mode_makes_its_flag_and_removes_it_when_stopped() {
+    let root = PathBuf::from(format!("/tmp/lpk-mflag-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(root.join("bus")).unwrap();
+    let port = free_port();
+    let mut peek = monitor_binary(&root, port);
+    let started = Instant::now();
+    while !root.join("monitor").exists() {
+        assert!(started.elapsed() < WAIT, "no monitor flag");
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert!(root.join("words.sock").exists());
+    assert_eq!(
+        fs::metadata(root.join("words.sock"))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777,
+        0o600
+    );
+    let stopped = Command::new("kill")
+        .arg(peek.id().to_string())
+        .status()
+        .unwrap();
+    assert!(stopped.success());
+    peek.wait().unwrap();
+    assert!(!root.join("monitor").exists(), "the flag outlived the mode");
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -2116,11 +2149,11 @@ fn a_record_joins_only_a_card_of_its_own_voice_session() {
     record.audio_ms = Some(1_234);
     let mut records = current(vec![record]);
     let joined = page::timeline(&entries, &records, false);
-    assert!(joined.contains("first audio 1234 ms"), "{joined}");
+    assert!(joined.contains("first audio 1.2 s"), "{joined}");
     assert!(joined.contains("ERROR"), "{joined}");
     records.since_unix_ms = Some(5_000);
     let html = page::timeline(&entries, &records, false);
-    assert!(!html.contains("first audio 1234 ms"), "{html}");
+    assert!(!html.contains("first audio 1.2 s"), "{html}");
     assert!(!html.contains("ERROR"), "{html}");
     assert!(!html.contains("⚡"), "{html}");
     assert!(html.contains("DONE"), "{html}");
@@ -2146,13 +2179,15 @@ fn a_turn_card_carries_its_status_and_latency_classes_at_the_edges() {
         assert!(html.contains("class=\"turn card\""), "{html}");
         assert!(
             html.contains(&format!(
-                "<span class=\"lat {total_class}\">⏱ {total} ms</span>"
+                "<span class=\"lat {total_class}\">⏱ {}</span>",
+                lamp_peek::view::duration(total)
             )),
             "{total}: {html}"
         );
         assert!(
             html.contains(&format!(
-                "<span class=\"lat {ttft_class}\">⚡ {ttft} ms</span>"
+                "<span class=\"lat {ttft_class}\">⚡ {}</span>",
+                lamp_peek::view::duration(ttft)
             )),
             "{ttft}: {html}"
         );
@@ -2170,7 +2205,8 @@ fn a_turn_card_carries_its_status_and_latency_classes_at_the_edges() {
         assert!(turns.contains("class=\"turn card\""), "{turns}");
         assert!(
             turns.contains(&format!(
-                "<span class=\"lat {ttft_class}\">⚡ {ttft} ms</span>"
+                "<span class=\"lat {ttft_class}\">⚡ {}</span>",
+                lamp_peek::view::duration(ttft)
             )),
             "{ttft}: {turns}"
         );
@@ -2615,7 +2651,7 @@ fn a_weather_turn_reads_local_weather_with_its_first_reply() {
         &[
             "<span class=\"badge badge-green\">LOCAL · weather</span>",
             "<span class=\"badge badge-green\">DONE</span>",
-            "<span class=\"lat ok\">⚡ 1800 ms</span>",
+            "<span class=\"lat ok\">⚡ 1.8 s</span>",
         ],
     );
 }
@@ -2766,6 +2802,66 @@ fn handed_card(agent: Option<timeline::Agent>) -> timeline::Entry {
     }
 }
 
+/// Request `request` at `at`, handing task 9 to OpenClaw at `stage`, its
+/// agent having replied.
+fn staged_card(request: u64, at: u64, stage: lamp_msgs::HandStage) -> timeline::Entry {
+    timeline::Entry {
+        request,
+        steps: vec![
+            (at, timeline::Step::Heard(None)),
+            (
+                at + 100,
+                timeline::Step::Decided(lamp_msgs::VoiceDecision::handed(
+                    request,
+                    9,
+                    Some("openclaw"),
+                    stage,
+                )),
+            ),
+        ],
+        ended_at: Some(at + 500),
+        agent: Some(timeline::Agent {
+            steps: vec![task_step(1, lamp_msgs::StepKind::Reply, 9_000)],
+            ..timeline::Agent::default()
+        }),
+        skill_run: None,
+        own_task: None,
+    }
+}
+
+/// #9211, lamp-52e6: task 108's reply showed on both its prepared card
+/// (request 14) and its started one (request 18). Its steps show on the
+/// card that started it only, the prepared one pointing there; with no
+/// started card, on the newest naming it.
+#[test]
+fn a_tasks_steps_show_on_its_started_card_only() {
+    use lamp_msgs::HandStage;
+    let reply = "<span class=\"lbl\">REPLY</span>";
+    let entries = [
+        staged_card(18, 5_000, HandStage::Started),
+        staged_card(14, 1_000, HandStage::Prepared),
+    ];
+    let html = page::timeline(&entries, &current(Vec::new()), true);
+    assert_eq!(html.matches(reply).count(), 1, "{html}");
+    in_order(
+        &html,
+        &[
+            "request 18 ·",
+            reply,
+            "request 14 ·",
+            "<span class=\"lbl\">STEPS</span> on <a href=\"#turn-18-5000\">request 18</a>'s card",
+        ],
+    );
+    // No started card: the newest naming the task has them.
+    let entries = [
+        staged_card(16, 3_000, HandStage::Prepared),
+        staged_card(14, 1_000, HandStage::Prepared),
+    ];
+    let html = page::timeline(&entries, &current(Vec::new()), true);
+    assert_eq!(html.matches(reply).count(), 1, "{html}");
+    in_order(&html, &["request 16 ·", reply, "request 14 ·"]);
+}
+
 /// One step of task 9 at `at`.
 fn task_step(n: u32, kind: lamp_msgs::StepKind, at: u64) -> lamp_msgs::TaskStep {
     lamp_msgs::TaskStep {
@@ -2778,6 +2874,7 @@ fn task_step(n: u32, kind: lamp_msgs::StepKind, at: u64) -> lamp_msgs::TaskStep 
         args: String::new(),
         result: String::new(),
         ok: None,
+        store_id: None,
     }
 }
 
@@ -2796,7 +2893,7 @@ fn a_handed_turn_times_to_its_agent_reply_and_labels_its_first_reply() {
     };
     let html = page::timeline(&[handed_card(Some(agent))], &current(Vec::new()), false);
     assert!(
-        html.contains("<span class=\"lat warn\">⏱ 8000 ms</span>"),
+        html.contains("<span class=\"lat warn\">⏱ 8.0 s</span>"),
         "{html}"
     );
     assert!(
@@ -2985,4 +3082,113 @@ fn one_skill_run_is_taken_by_one_turn_only() {
     let html = page::timeline(&newest, &current(Vec::new()), false);
     assert!(html.contains("task 1795056147470-853891-1"), "{html}");
     assert!(html.contains("task 1795056147468-853891-0"), "{html}");
+}
+
+/// #9211: a card shows its turn's exchange with the model: the line sent,
+/// each tool with its arguments and result, the reply (escaped, a cut one
+/// says so) and the stages' times; without words, the tool's name and the
+/// times only.
+#[test]
+fn a_card_shows_its_exchange_words_only_in_monitor_mode() {
+    use lamp_msgs::{ExchangeCall, ExchangeWords, VoiceExchange};
+    let exchange = VoiceExchange {
+        request: 5,
+        calls: vec![ExchangeCall {
+            name: "weather".into(),
+            args: Some(ExchangeWords::of("{\"city\":\"<Hanoi>\"}")),
+            result: Some(ExchangeWords::of("Warm")),
+        }],
+        words_ms: Some(300),
+        cue_ms: None,
+        chat_first_ms: Some(900),
+        first_answer_audio_ms: Some(1_400),
+        sent: Some(ExchangeWords::of("Weather in Hanoi?")),
+        reply: Some(ExchangeWords::of(&"a".repeat(3_000))),
+    };
+    for words in [true, false] {
+        let mut entry = card_turn(5, 1_000, 900, words);
+        let shown = if words {
+            exchange.clone()
+        } else {
+            exchange.clone().without_words()
+        };
+        entry.steps.push((1_500, timeline::Step::Exchanged(shown)));
+        let html = page::timeline(&[entry], &current(Vec::new()), words);
+        assert!(
+            html.contains("<span class=\"lbl\">TOOL</span> weather"),
+            "{html}"
+        );
+        assert!(
+            html.contains("final words 300 ms · first token 900 ms · first audio 1.4 s"),
+            "{html}"
+        );
+        assert_eq!(html.contains("Weather in Hanoi?"), words, "{html}");
+        assert_eq!(html.contains("&lt;Hanoi&gt;"), words, "{html}");
+        assert!(!html.contains("<Hanoi>"), "{html}");
+        assert_eq!(html.contains("(cut)"), words, "{html}");
+    }
+}
+
+/// #9211: a line's label never wraps ("PROMPT" once read "PRO / MPT"),
+/// and its column fits every label the page draws, the step kinds too:
+/// bold capitals at 11 px, .06em apart, under 0.8em each.
+#[test]
+fn a_lines_label_never_wraps_and_its_column_fits_every_label() {
+    let html = page::main_page(false, "lamp-52e6", "0123456789abcdef");
+    let lbl = html
+        .split(".lbl{")
+        .nth(1)
+        .and_then(|rest| rest.split('}').next())
+        .unwrap();
+    assert!(lbl.contains("white-space:nowrap"), "{lbl}");
+    let width: f64 = lbl
+        .split("width:")
+        .nth(1)
+        .and_then(|rest| rest.split("em").next())
+        .unwrap()
+        .parse()
+        .unwrap();
+    let source = include_str!("../src/page.rs");
+    let mut labels: Vec<&str> = source
+        .split("lbl\\\">")
+        .skip(1)
+        .filter_map(|rest| rest.split('<').next())
+        .filter(|label| !label.is_empty() && !label.contains('{'))
+        .collect();
+    assert!(labels.contains(&"STAGES"), "{labels:?}");
+    labels.extend(["CALL", "REPLY", "PROMPT", "ERROR"]);
+    for label in labels {
+        assert!(label.len() as f64 * 0.8 <= width, "{label} in {width}em");
+    }
+}
+
+/// A time as the page shows it (`250 ms` or `1.2 s`), back in ms.
+fn shown_ms(shown: &str) -> u64 {
+    let number: String = shown
+        .chars()
+        .take_while(|c| c.is_ascii_digit() || *c == '.')
+        .collect();
+    if shown[number.len()..].starts_with(" ms") {
+        number.parse().unwrap()
+    } else {
+        (number.parse::<f64>().unwrap() * 1000.0).round() as u64
+    }
+}
+
+/// Leo (#9211): a time reads as ms under a second, seconds with a tenth
+/// to a minute, minutes and seconds past it; the same at every edge.
+#[test]
+fn a_time_reads_in_the_unit_a_person_would_say() {
+    for (ms, shown) in [
+        (0, "0 ms"),
+        (840, "840 ms"),
+        (999, "999 ms"),
+        (1_000, "1.0 s"),
+        (2_322, "2.3 s"),
+        (59_949, "59.9 s"),
+        (59_950, "1 m 0 s"),
+        (342_392, "5 m 42 s"),
+    ] {
+        assert_eq!(lamp_peek::view::duration(ms), shown, "{ms}");
+    }
 }

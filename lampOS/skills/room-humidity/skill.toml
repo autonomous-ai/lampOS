@@ -1,0 +1,70 @@
+# Room humidity (#9608): V1's comfort rule for humidity (`humidity_pct`
+# above 65 or below 35 percent), held 5 minutes, with V1's hysteresis of 5,
+# 30 minutes apart. One short
+# line, worded by the voice, as Stuffy air's is. Installed disabled
+# (`install::PRODUCT_SKILLS_OFF`): the SEN63C sits inside the lamp's base
+# and reads the lamp's own heat (docs/air.md: "they are not the room's"), so
+# it would tell every room it is warm and dry. Written to lamp-skills'
+# schema (docs/skills.md, "The schema, as lamp-skills reads it").
+needs = ["air", "voice"]
+kind = "core"
+version = "1.0.0"
+
+# What it may read and use, and nothing more: the air, the voice's state,
+# and one line. No light, no move.
+[permissions]
+topics = ["air/state", "voice/state"]
+speak = true
+
+[[trigger]]
+name = "humid"
+topic = "air/state"
+field = "humidity"
+above = 65                # V1's line
+for = "5m"                # held 5 minutes, as V1's
+gap = "1m"                # one reading under the line does not end the spell
+rearm = { below = 60, for = "5m" }
+cooldown = "30m"          # V1's 30-minute spacing between its air lines
+wait = "10m"              # talking when the five minutes come: it speaks once the talk ends, within ten minutes
+
+[[trigger]]
+name = "dry"
+topic = "air/state"
+field = "humidity"
+below = 35
+for = "5m"
+gap = "1m"
+rearm = { above = 40, for = "5m" }
+cooldown = "30m"
+wait = "10m"
+
+[[while]]                 # the lamp itself has not spoken for 30 s: not on top of its own last words
+topic = "voice/state"
+field = "state"
+not_equals = "speaking"
+for = "30s"
+
+[[while]]                 # never while someone is talking to the lamp
+topic = "voice/state"
+field = "state"
+equals = "resting"
+for = "5s"
+
+[quiet]                   # never at night, by the lamp's local time
+from = "22:00"
+to = "08:00"
+
+[apart]                   # V1's one 30-minute spacing shared by all its air lines (#9608)
+group = "air"
+for = "30m"
+
+[ask]
+policy = "nudge"
+
+[[do]]
+on = "humid"
+say = "The air at the desk has turned humid. Say so in one short, casual sentence, with at most one practical suggestion; no numbers, units or sensor names."
+
+[[do]]
+on = "dry"
+say = "The air at the desk has turned dry. Say so in one short, casual sentence, with at most one practical suggestion; no numbers, units or sensor names."

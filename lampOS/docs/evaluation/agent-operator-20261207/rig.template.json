@@ -1,0 +1,21 @@
+{
+  "lamp": "lamp-dbda",
+  "expected_machine_id_sha256": "FILL_FROM_TRUSTED_LAMP_INVENTORY",
+  "mode": "audio_only_diagnostic",
+  "operator": "agent",
+  "occupancy": "reported_empty",
+  "occupancy_source": "PM_report",
+  "recording_authorization_ref": "FILL_APPROVED_SLOT",
+  "participants": "nobody_present_reported",
+  "participants_consented": "not_applicable_reported_empty",
+  "speaker_distance_m": "not_measured",
+  "speaker_level_dba": "not_measured",
+  "placement": "not_measured",
+  "facing": "not_measured",
+  "light_before": "not_measured",
+  "playback_level_checked": "pending_recorded_preflight",
+  "response_mic_checked": "pending_recorded_preflight",
+  "voice_awake_unmuted": "PM_report_not_room_observation",
+  "speaker_route": "Mac built-in speaker",
+  "microphone": "Mac built-in microphone"
+}

@@ -1,0 +1,21 @@
+# /etc/asound.conf — HAT v2 bản ReSpeaker (ReSpeaker Lite 2886:0019, ALSA card id "Lite")
+# Card id "Lite" do driver đặt cố định theo tên sản phẩm → không cần udev rename.
+
+# Loa: qua softvol vì ReSpeaker Lite không có mixer ALSA.
+# Chỉnh âm lượng:  amixer -c Lite sset HAT 70%   (control chỉ có sau lần phát đầu tiên)
+pcm.lamp_speaker { type plug slave.pcm "lamp_softvol" }
+pcm.lamp_softvol {
+    type softvol
+    slave.pcm "hw:CARD=Lite,DEV=0"
+    control { name "HAT Volume" card Lite }
+    min_dB -45.0
+    max_dB 0.0
+    resolution 101
+}
+ctl.lamp_speaker { type hw card Lite }
+
+# Mic (ReSpeaker đã xử lý AEC / beamforming trên chip XU316)
+pcm.lamp_micro1 { type plug slave.pcm { type hw card Lite device 0 } route_policy average }
+ctl.lamp_micro1 { type hw card Lite }
+pcm.lamp_micro2 { type plug slave.pcm { type hw card Lite device 0 } }
+ctl.lamp_micro2 { type hw card Lite }

@@ -1,0 +1,12 @@
+{
+  "schema": "reply-eval-build-amendment/1",
+  "build": "18263",
+  "commit": "e448501aa1f4f426e023c7977011ab317f361da9",
+  "parent_request_freeze_sha256": "f33f20d18d170352452b64840b52723641307c8c95b9be3f0820daf3e0c4479e",
+  "unchanged_requests_sha256": "36fcb73c5b8c73dc073732bb9ee7df4f6a21f478af08fbb130bb0a88b17dbfdd",
+  "reason": "PM announced stable 18263 for physical runs on 7 December; public stable release manifest confirms this sequence and commit. Keep the 18217 host baseline separate.",
+  "approval_ref": "https://github.com/autonomous-ai/lampOS/issues/9695",
+  "release_ref": "https://github.com/autonomous-ai/lampOS/releases/tag/lampos-stable",
+  "request_freeze_sha256": "fcc1998e0a4dccd095a847b33dfd2fa80df054eb806eb30838ebdd9314b22818",
+  "bound_freeze_sha256": "f6b4d4b328946499a536366bd54e0384dae09e6aee60220703dd2b7e9e285ee9"
+}

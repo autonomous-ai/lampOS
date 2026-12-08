@@ -51,8 +51,14 @@ fn sources(dir: &Path, found: &mut Vec<std::path::PathBuf>) {
 #[test]
 fn no_part_that_leaves_the_lamp_or_lasts_reads_a_persons_body_sounds() {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    // The kit's crates under `dev/` (lamp-bridge) are parts too.
+    let kit = fs::read_dir(crates.join("../dev"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.path().join("Cargo.toml").is_file());
     let mut reached = Vec::new();
-    for entry in fs::read_dir(&crates).unwrap().flatten() {
+    for entry in fs::read_dir(&crates).unwrap().flatten().chain(kit) {
         let name = entry.file_name().to_string_lossy().into_owned();
         if MAY_NAME_IT.iter().any(|(allowed, _)| *allowed == name) || !entry.path().is_dir() {
             continue;

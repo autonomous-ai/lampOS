@@ -562,6 +562,7 @@ mod install {
                 push: &lamp.push,
                 asker,
                 key_file: &lamp.work.path().join("store-key.pub"),
+                kit: None,
             }),
             format!("{line}\n").as_bytes(),
             &mut answer,

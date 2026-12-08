@@ -42,6 +42,7 @@ macro_rules! worker_global {
 }
 
 pub mod action_claim;
+mod action_evidence;
 pub mod activity;
 pub mod addressed;
 pub mod admission;
@@ -51,11 +52,13 @@ pub mod agent_tasks;
 pub mod air_told;
 pub mod app_context;
 pub mod app_help;
+pub mod app_known;
 pub mod app_make;
 pub mod app_remember;
 pub mod app_tools;
 pub mod app_triggers;
 pub mod asker_first;
+pub mod at_desk;
 pub mod attachments;
 pub mod attention;
 pub mod body_ask;
@@ -114,6 +117,7 @@ pub mod just_made;
 pub mod keep_at_once;
 pub mod keep_quietly;
 pub mod known_faces;
+pub mod lamp_lines_owner;
 pub mod language;
 pub mod light_told;
 pub mod listen_gaps;
@@ -168,6 +172,7 @@ pub mod untied_going_on;
 pub use lamp_ipc::log_relay;
 pub use termination::{exits_clean, is_sigterm_stop};
 pub mod head_cue;
+pub mod name_bright;
 pub mod name_or_follow_up;
 pub mod not_speech;
 pub mod offline_rings;
@@ -271,6 +276,7 @@ pub mod stalls;
 pub mod stop_scope;
 pub mod stop_words;
 pub mod task_news;
+pub mod task_stop;
 mod termination;
 #[cfg(test)]
 mod test_words;

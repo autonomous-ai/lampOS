@@ -1,7 +1,7 @@
 # The lamp's eyes
 
 `lamp-eyes` (crate `lamp-eyes`: `src/picture.rs`, `src/faces.rs`,
-`src/sight.rs`, `src/kept.rs`, `src/main.rs`) owns the camera in the lamp's
+`src/sight.rs`, `src/kept.rs`, `src/camera_image.rs`, `src/main.rs`) owns the camera in the lamp's
 head, finds a face in what it sees and tells the body where in the picture
 that face is. The body (`lamp-body`, [body.md](body.md), "Looking at a face")
 turns the head toward it while the lamp listens or speaks. Started with
@@ -240,8 +240,13 @@ sees" with what has and has not been shown of it.
   share of the picture's. `turned` is how far its nose is from the point
   between its eyes, in eye distances: about 0 for a face turned to the
   camera.
-- Without `--sight-file` no frame is written anywhere, kept between looks
-  or sent anywhere. With it, the newest frame and no other is kept in that
+- Without `--sight-file` (and without `LAMP_EYES_CAMERA_IMAGE=on`, "The
+  camera stream" below) no frame is written anywhere, kept between looks
+  or sent anywhere, but for one: with `LAMP_EYES_NPU=shadow` or `on`, each
+  look's 320 by 256 picture goes to lamp-npu's `faces` socket for the
+  detector's run (with `,mesh` a meshed face's crop, with `,print` a
+  checked face's aligned crop) and is kept by neither side past the ask
+  ("YuNet on the NPU", below). With it, the newest frame and no other is kept in that
   one file ("What the model sees", below). A line in the journal every ten
   seconds says how many frames came, how many were looked at, in how many
   there was a face and how long a look took, and ends `, steady` while it
@@ -701,6 +706,203 @@ picture's or more is the one reported: somebody at the lamp, not somebody
 across the room. With several people near, that is whoever is nearest the
 camera, and it can change from look to look.
 
+### YuNet on the NPU (`LAMP_EYES_NPU`, #8964, off unless set)
+
+The same detector can run on the lamp's NPU instead of the CPU. The CPU
+run (tract) takes about 57 ms a look on lamp-dbda; the NPU about 2 ms
+(lamp-6baf, 4 Dec, below). `LAMP_EYES_NPU` is `off` (unset, empty or `off`;
+anything else is off and said once in the journal), `shadow` or `on`:
+
+- **off:** nothing of this runs. Each look runs the CPU detector alone,
+  exactly as before (`lamp_eyes::npu::Npu::from_environment` is `None`, and
+  the look calls the detector as it did).
+- **shadow:** each look runs the CPU detector as before, and its faces are
+  the look's: the body, the bus and recognition see only them. The same
+  picture is also sent to lamp-npu's `faces` socket and the answer compared.
+  Every 10 s the journal says, in one line: the looks compared; the faces
+  each found; the faces both found, those the NPU missed and its extras
+  (paired one to one, best overlap first, at an IoU of 0.5 or more); the
+  pairs' mean and least IoU; the five marks' mean and largest drift in the
+  picture's pixels; each path's p50 and p95 time; and the NPU's failures by
+  why. Nothing is said for 10 s without a look.
+- **on:** the NPU's faces are the look's. A look the NPU gives none for (no
+  socket, a refusal such as `private`, `rate`, `busy` or `unavailable`, an
+  answer later than 150 ms, cut short or of the wrong shape) is the CPU
+  detector's instead. Every 10 s the journal says how many looks each
+  answered and why the NPU failed.
+
+What goes and what comes back (`crates/eyes/src/npu.rs`):
+
+- **The picture as it is.** The picture's planes, 320 by 256, blue, green
+  and red, each value 0 to 255 (`picture.rs`), go as 245,760 bytes, after
+  one JSON line naming them. Nothing else of the look goes, and nothing is
+  kept.
+- **YuNet's raw outputs back.** lamp-npu answers with the model's twelve
+  output tensors, not faces (npu.md, "faces"). They are read through their
+  own quantisation (int16 fixed point), each output's channels put back in
+  the ONNX model's order, and decoded by `faces::decode`: the same function
+  the CPU's outputs go through, with the same 0.6 score, 0.3 overlap and
+  sanity checks. One decode serves both, so the two paths can't be judged by
+  different rules.
+- **Bounded.** One ask at a time on the look's thread, connected, written and
+  answered within 150 ms; in `shadow` the CPU still runs, so a look is the
+  CPU's time plus the NPU's (about 3 ms).
+
+**The face mesh too (`,mesh`).** With `shadow,mesh` or `on,mesh` (`,mesh`
+after `off`, or alone, is off and said), each face the look meshes (the
+largest, or up to three with `LAMP_EYES_SPEAKING_ALL_FACES`) is also asked of
+lamp-npu's `mesh` on the same socket (npu.md, "`mesh`"): its crop as
+`mesh::crop_of` cuts it, as bytes (each value times 255, rounded), and its
+1434 landmark numbers back, the same numbers in the same order as the CPU's
+mesh gives them, so `mouth_open`, the speaking read, Blendshape V2's points
+and everything after them take them unchanged.
+
+- **The eye gate:** only a face whose eyes are `MESH_LEAST_EYES_PX` (12) px
+  or more apart in the picture the detector ran on goes to the NPU; a
+  smaller one is meshed on the CPU, as before, and counted. On lamp-6baf's
+  pack of 252 crops from a recorded session (4 Dec), from 12 px the NPU's
+  landmarks were 0.15 px mean and 0.33 px p95 from the CPU's (every step's
+  p95 under 1 px, the worst 0.75 with the head down) and `mouth_open` within
+  0.0036; under 12 px, single points up to 28 px off. There the CPU's own
+  mesh moves as much for one level of camera noise (the float model's p95
+  5 to 11 px in the dim, head-down and working steps): the small faces are
+  not trusted to either path. The speaking read judges faces from 16 px
+  (`LEAST_MESHED_EYES_PX`), so every face it reads is on the NPU's side of
+  the gate; the seems read takes faces from 10 px (`READ_EYES_PX`), so its
+  10 to 12 px faces stay on the CPU's mesh.
+- **`shadow,mesh`:** the CPU's landmarks are used; the NPU's are compared,
+  and every minute the journal says, in one line: the faces compared, the
+  landmarks' mean and largest drift in the crop's pixels, `mouth_open`'s
+  mean and largest difference and how many reached half the speaking bar
+  (0.0075), both paths' p50 and p95, the faces under
+  `MESH_LEAST_EYES_PX` kept on the CPU, and the NPU's failures by why.
+- **`on,mesh`:** the NPU's landmarks are used; a face the NPU gives none for
+  (a refusal, no socket, an answer later than 150 ms or of the wrong shape)
+  is meshed by the CPU instead, and every minute the journal says how many
+  faces each meshed and why the NPU failed.
+- **What stays on the CPU:** the crop (the turn to the eye line and the
+  bilinear 256 square), `mouth_open` and everything after the landmarks,
+  the Blendshape V2 model (on its own thread; its input is 146 points, not
+  a frame), and the seems thread's own mesh of another face's crop.
+
+The models are the int16 conversions made by `training/npu-yunet/` and
+pinned by lamp-npu (npu.md, "faces", "`mesh`" and "`print`"). In ACUITY's simulator and then on lamp-6baf, it
+matched the float model's faces. On lamp-6baf (4 Dec, the vision builder's
+pack of 150 frames from a recorded session) it found all 129 faces the
+float model found, with no misses or extras, a mean box IoU of 0.9988
+(least 0.890), landmark drift of 0.020 px mean (1.87 px largest) and
+scores within 0.0005, in 1.8 ms p50 and 2.3 ms p95 on the NPU (2.0 and
+2.6 ms wall). The EVAL is on #8964. The live switch ran on lamp-6baf on
+4 Dec, through drop-ins on #9605's build, with its person at the desk. In
+`shadow` the NPU agreed with the CPU on every face: in one 10-minute run,
+all 2,666 faces of 2,647 looks, none missed or extra (IoU 0.9994 mean,
+0.867 least), 58.6 ms p50 a detection on the CPU against 6.3 ms on the NPU;
+in another, IoU 1.000 mean and least and landmark drift 0.00 px mean
+(0.05 px largest), 67 ms p50 on the CPU against 7.0 ms. In `on` the NPU
+answered every look, 39 to 40 each 10 s, with no fallback to the CPU, and
+lamp-eyes went from about 70 % of one core to 56 %.
+
+**Where the models come from.** lamp-npu fetches both from the Store, as
+`pose`'s model is fetched, while `LAMP_EYES_NPU` in its own environment asks
+for them: the same switch, the same line in `lamp-npu.service` and
+`lamp-eyes.service`, off in both (npu.md, "`faces`" and "The product unit").
+Only the models this build pins by SHA-256 are fetched and run, and they are
+kept in `/var/lib/lampos-npu/models/`, which a reset wipes. Until a model is
+kept (its first fetch, or the Store not yet serving it), the NPU answers
+`unavailable` and the eyes use the CPU's detector and mesh for those looks,
+counted as any fallback is.
+
+`,mesh` ran live on lamp-6baf the same day, through drop-ins on #9611's build.
+In `shadow,mesh`, 12 faces from 12 px were compared: landmark drift 0.43 px
+mean (4.33 px largest) and `mouth_open` within 0.0011 of the CPU's, under a
+tenth of the speaking bar (0.015). In `on,mesh`, with its person at the
+desk, the NPU meshed 200 faces in a minute with no fallback, a look took
+0.08 to 0.15 s instead of about 0.2 s, and lamp-eyes went from about 70 % of
+one core to 51 %.
+
+**The face print too (`,print`).** With `,print` after `shadow` or `on`
+(`on,mesh,print`, `shadow,print`), or `,print=shadow` for the print's own
+mode while the rest is `on` (`on,mesh,print=shadow`), each recognition
+check's aligned face (`who::align`, or `align_full`) is also asked of
+lamp-npu's `print` on the same socket (npu.md, "`print`"): the face's f32
+values, and back its print (SFace's 128 numbers), made of length one as the
+CPU's is. `print` alone, after `off`, twice, or any other word is off and
+said.
+
+- **Only recognition checks.** The sitter's print (`activity`) and photos
+  stay on the CPU. A print that may be kept is the CPU's too
+  (`npu::print::may_ask`):
+  - while a face is being remembered;
+  - while `LAMP_REMEMBER_SPEAKER` may keep a recognition print as a
+    speaker's anchor;
+  - while a face from a photo waits for its person's yes: a check's print
+    that matches it is kept with it on that yes.
+
+  So every kept print stays a CPU print. That is what the NPU's prints were
+  measured against.
+- **`print=shadow`:** the CPU's print decides, and the NPU prints the same
+  face. Every minute the journal says, naming nobody:
+  - the faces compared;
+  - the cosine of each face's two prints, p5 and least;
+  - the likeness difference to everyone known: mean, p99 and largest;
+  - the checks on the other side of a bar than the CPU's, by bar (0.30,
+    0.36, 0.363, 0.45), each with its margin;
+  - the checks with someone within `PRINT_BORDER` of a bar;
+  - both prints' p50 and p95 times;
+  - the NPU's failures, by why.
+- **`print=on`:** the NPU's print decides, with two exceptions, each
+  counted every minute.
+  - **A failure:** a refusal, no socket, or an answer later than 150 ms or
+    of the wrong shape. The CPU prints that check.
+  - **A likeness at a bar:** the CPU prints that check too, and its print
+    decides, when any likeness the check decides by is within
+    `PRINT_BORDER` (0.005) of any of the four bars (`npu::print::BARS`).
+    Those likenesses are the print's to each person kept and, after a gap,
+    to the held face's last print (`who::decision_likenesses`). The NPU's
+    largest difference on lamp-6baf's 2,635 recorded checks was 0.0011. The
+    held face's last print, in memory only, may be the NPU's too, which at
+    most doubles that, still under half the border. So no name differs from
+    the CPU's. 2.7 % of those checks had someone within 0.005 of a bar.
+- **Before `,print` is switched on** on a lamp, run its crop parity check
+  (npu.md, "`print`") with the model file it will use. Nothing in the code
+  checks the normalisation the `.nb` has built in.
+- **Measured** with `vpm_run` on lamp-6baf (npu.md, "`print`"):
+  - the likeness within 0.0006 of the CPU's at p99, and 0.0011 at most;
+  - 6.2 ms a print on the NPU, against the CPU's 165 ms p50 on the look's
+    thread.
+
+  `,print` has not yet run live.
+
+**When the NPU doesn't work.** Each op (`faces`, `mesh`, `print`) falls
+back to the eyes' own CPU model for that look, face or check, whatever the
+failure; no look is skipped. The CPU models (the detector, `--mouth-model`,
+`--recogniser`) are loaded at start in every mode and kept, as before: the
+eyes do not start without them, so a fallback never waits for a load. Each
+op also has its own breaker (`npu::Breaker`):
+
+- **Opening:** after `BREAK_AFTER` (3) failures in a row, that op is the
+  CPU's alone for `COOL_OFF` (30 s), with no ask and no wait.
+- **Trying again:** then one ask tries the NPU. An answer closes the
+  breaker; a failure opens it for another 30 s.
+- **What counts:** a refusal that shows lamp-npu alive (`rate`, `busy`,
+  `private`) falls back but does not count.
+- **Connecting:** the eyes connect without waiting (`npu::connect_now`), so
+  a lamp-npu whose queue is full fails at once.
+
+| What fails | What the eyes do | How long it costs | Journal |
+|---|---|---|---|
+| lamp-npu stopped, not installed, or its socket gone | CPU at once (no socket); the breaker opens after 3 | nothing a look; back on the NPU at the first ask after it answers again, within 30 s | `LAMP_EYES_NPU faces: 3 failures in a row (failed): the CPU's alone for 30 s (breaker open)`, then each 30 s `the NPU failed again (failed)`, then `the NPU answered again after N s: back on the NPU (breaker closed)`; the 10 s line counts `breaker open N, failed N` |
+| lamp-npu hung (stopped by a signal, a stuck driver): it takes the ask and never answers | CPU after the wait; the breaker opens after 3 | 150 ms (`WAIT`) on each of the first 3 asks per op, then nothing, then one 150 ms ask each 30 s; its watchdog ends a run past 2 s and systemd restarts it | the same lines, `failed` |
+| lamp-npu's queue full | CPU at once (`connect_now`) | nothing | `failed` |
+| a model missing, not the pinned one, or no `/dev/vipcore` | lamp-npu refuses `unavailable` at once and tries the load again each 30 s; CPU; the breaker opens after 3 | nothing a look; back within about 30 s of the load working, plus the cool-off | `unavailable N`, the breaker's lines |
+| the heat budget (`rate`), a run under way (`busy`), private (`private`) | CPU for that look; the breaker stays closed | nothing | `rate N`, `busy N`, `private N` in the 10 s and minute lines |
+| an answer malformed, of the wrong shape, or not sane: a value not a number, a box off the picture, landmarks off the crop, a print of no length | CPU for that look; counts toward the breaker | at most the answer's time | `failed N` |
+| an older lamp-npu without `mesh` or `print` | `bad_request`; CPU; the breaker opens after 3 | nothing | `bad_request N`, the breaker's lines |
+| `print=on`, the NPU's likeness within 0.005 of a bar | the CPU prints that check and decides (not a failure) | one CPU print, about 165 ms | `N by the CPU within PRINT_BORDER (0.005) of a bar` |
+
+`tools/npu-faults.sh` runs these faults on a lamp in turn, and times them
+from this journal (`tools/npu-faults.md`).
+
 ### A face at a place where no person has been seen (#763)
 
 With `--leave-still-faces on` (off unless given; `src/still.rs`), a face
@@ -746,6 +948,255 @@ at the desk.
 Not shown yet: the day's recording replayed through it, with the counts
 before and after, and whether raising the 0.6 score would do the same.
 
+## Required face setup trial (#8971)
+
+`LAMP_ONBOARDING_WALK_V2=on` selects the required-face runtime in
+`src/required_face.rs`, `src/required_face/{trial,runtime,gallery}.rs` and
+the existing `--who-socket` caller. It is off by default; this change enables
+no product unit. The trial reuses YuNet, SFace and native-frame alignment.
+It introduces no trained model and has not been qualified on a lamp.
+The older recognition and enrollment paths described under "Who is there"
+remain the behavior with this switch off.
+
+**What a trial observation means.** The authorized profile is
+`Gate::TrialCueFitAlone`: a single face with suitable geometry responded to
+the ordered cues. It is not `ConfirmedFitAlone`, a proof of a live person,
+or resistance to a screen or replay. Fourth's shared quality helper has no
+calibrated default blur threshold or confirmed-person verdict. The trial
+deliberately applies no blur gate; its narrower geometry reuse and source
+pins are in [reuse-decisions.md](reuse-decisions.md#required-face-setup-reuses-the-walk-and-native-geometry-8971-2026-11-29).
+
+The runtime sees the complete YuNet detection list before stationary-face
+suppression, and binds it to the original acquisition sequence, timestamp,
+camera boot/epoch and one passing candidate. The detector's working canvas
+is still 320 by 256, padded with black after a nearest-sampled reduction
+that never enlarges a frame. This is not the camera's native resolution.
+The trial retains that frame's decoded native RGB and checks its dimensions,
+filled canvas and exact scale before measuring native eye distance or using
+`who::align_full` for the 112 by 112 SFace input. A resized crop cannot be
+substituted for native pixels.
+
+The tracked product unit requests 1280 by 960: its filled detector image is
+320 by 240, so 48 native eye pixels equals 12 working pixels. First confirmed
+this capture mode on the trial lamp on 29 November; a smaller capture or the
+existing 320 by 240 camera fallback has a different conversion. No upsampling
+can restore missing native detail. The local journal records the first accepted
+`Seat` and `Closer` anchors once per attempt as `required-face size`, with
+`native_eye_pixels`, original `capture_us` and the decoded `native=WIDTHxHEIGHT`.
+These two bounded records contain no identity, descriptor or image. They are
+observed image sizes, not inferred distances in metres; a phase with no accepted
+anchor has no size record. Cancellation clears any undrained records.
+
+| Trial requirement | Exact rule |
+|---|---|
+| Face count | Exactly one in the complete current detector result |
+| YuNet confidence | At least `0.85` |
+| Native eye distance | At least `48` pixels, measured before model alignment |
+| Geometry | Finite, positive box wholly inside the filled image; all five marks inside that box; matching native frame |
+| Yaw bins | Existing five-mark estimate: front `abs(yaw) <= 15` degrees; left and right `15 < abs(yaw) <= 40`, signed by the same eye-line/nose projection |
+| Closer | A front observation with eye distance at least `1.4` times the first accepted front-seat observation; that reference never changes |
+| Capture freshness | Original capture at most `1.2` seconds old, checked again after inference; strictly increasing capture sequence and time |
+
+Yaw is an uncalibrated landmark proxy, not a physical head-angle
+measurement. Turning the head cannot establish the closer distance.
+An unavailable measurement is never an accepted observation.
+
+**One bounded recipe.** Eyes reserves the exact attempt first. Voice must
+finish the entire approved notice and receive the matching cue acknowledgement
+before `Begin`. A queued `Begin` reports `admission_pending`; the first
+eligible observation records the actual admission timestamp separately.
+The current runtime asks for nine immutable 128-value unit prints, in order:
+
+1. Two front-seat anchors after the notice.
+2. The single closer cue, completed in playback, then three front-closer
+   anchors satisfying the fixed size change.
+3. The single complete turn line, "Now turn your head a little to the left…
+   and to the right. Perfect!", then two left and two right anchors. These
+   belong to the already established closer phase; side eye distance does
+   not establish another distance.
+4. A new in-view side observation and a later front observation, the
+   look-away and look-back evidence. They are observations without additional
+   spoken cue tickets. Losing the camera/candidate does not count as looking
+   away and back. Motion wholly during a cue's playback does not count and
+   can leave the trial waiting.
+5. Exactly three new front verification prints against the frozen anchors:
+   the new bank for a new identity, or the original stored bank for an
+   existing identity, including its first setup after v1 import.
+   Each one's maximum anchor cosine must be at least `0.50` and at least
+   `0.15` above the best print of every other known identity. The target's
+   own old prints are excluded from that competitor calculation. A complete
+   gallery with no other identity has no margin comparator; an unavailable
+   gallery does not get that exception.
+
+Print acquisitions are at least `0.5` seconds apart. Held prints, repeated
+frames and a best-three selection are refused. Each score is checked using
+the stored float32 values promoted separately to float64, without rounding
+or an epsilon at the margin. The shared proof accepts only 8–10 anchors
+covering all three yaw bins and both distances; it does not require six
+yaw-by-distance cells. A failed verification does not silently restart the
+triple. After three minutes without progress the journal records a typed
+stall reason; no timer can complete the setup.
+
+**One durable owner.** Voice supplies an attempt, never a new person's ID.
+Eyes returns the authoritative binding and allocates a stable ID for a new
+person. `display_name` is optional: declining a name does not block face
+setup and an ID is never substituted for a human name. Existing IDs survive
+re-enrollment. All v2 mutations run on one bounded writer thread with eight
+queued work slots and at most four pending socket callers.
+
+For every existing identity, Eyes binds `verification_bank` to a digest of
+its stored ordered anchors and identity revision. An imported v1 identity
+keeps its original 1–5 prints and revision `0`; a v2-created identity keeps
+its first 8–10-print setup bank. All three new
+verification prints must match that bank; the newly observed coverage prints
+cannot substitute for it. First setup of an import and every redo keep the
+stable ID, identity revision, anchors, spares and metadata unchanged. A face
+recognized at the trial's `0.395` bar must still pass the separate `0.50`/`0.15`
+verification rules. Previously overwritten imported banks or receipts without
+the original bank are refused, without automatic migration or rewriting.
+The canonical v1 file remains untouched.
+
+Corrected Voice rejects an Existing reservation without a matching target and
+original bank before checkpointing or capture, and retains the returned ticket
+for cancellation, including uncertain acknowledgements. Older Voice rejects
+the revision-0 bank binding. Imported setup therefore needs corrected Eyes and
+Voice; neither compatibility path falls back to enrollment without the bank.
+
+The version-2 gallery is `<people path>.required-face-v2`, capped at 2 MiB,
+with at most 20 people, ten anchors and ten spares per person, and 128 retained
+attempt receipts. Each receipt keeps its own fresh coverage coefficients
+separately from the recognition bank. Both receipt count and byte capacity
+fail closed; no earlier receipt or bank is evicted to make room. On first use
+it validates/imports the v1 gallery, capped at 256 KiB, and pins its source
+bytes. Ordinary operations leave that canonical v1 file unchanged; durable
+forget is the journaled exception below. During the entire v2 runtime,
+legacy enrollment, photo, visit and periodic gallery writes are
+fenced; they cannot race the sidecar owner or overwrite its stable IDs.
+
+`Release` accepts only the exact completed binding and durable receipt ID.
+Its acknowledgement frees that completion reservation for a later explicit
+`Existing` attempt; it deletes neither the identity nor its proof history.
+An exact retry is idempotent, including after an uncertain same-authority
+write. A stale binding, wrong receipt ID or old authority is refused. Local
+pause/recovery queries the same attempt instead of releasing it. A new
+verification attempt still requires the complete notice, cues and fresh
+evidence.
+
+The sidecar owns durable privacy/reset generations. Startup advances its
+privacy generation before publishing `State`; this is distinct from a
+microphone hold number and from the Voice attempt's boot. Privacy revocation
+immediately suppresses capture and stale replies. Each write checks its
+current generation and permission immediately before rename, holding that
+permit through directory sync. A write already holding the permit precedes
+revocation; a queued write is not a completed write. Counter exhaustion
+fails closed.
+
+An uncertain ordinary commit withholds readiness. `Query` can reconcile
+only the known original or attempted digest under the same authority. If
+the original reservation survived, the writer retries its retained staged
+proof and original receipt ID; if the new file survived, it returns that
+receipt. Unknown file drift is refused. An uncertain authority transition
+instead requires reopening the sidecar and a fresh durable advance; it must
+not republish an assumed old generation. Only the writer's durable receipt
+can produce `Verified`.
+
+Typed Voice forget keeps its kernel-qualified `required_face_v1` endpoint.
+The app's existing legacy forget request is also accepted, only from
+`lamp-cloud.service` running as `lampos`. It resolves a unique name, alias or
+stable ID in the current inventory and uses the same off-thread writer. No
+fresh face or camera grant is needed for this authenticated app erasure.
+Other legacy mutations stay refused. Immediate revocation clears capture and
+known projections; only the matching durable writer reply can report success.
+Unavailable inventory, ambiguous lookup, full queue and storage failure are
+refusals. The app retains the stable identity and `name_id_free` metadata needed
+for its existing memory-removal flow.
+
+Forget removes the target's sidecar row, templates, spares, receipts and
+reservation, its canonical v1 identity, and matching searchable set-aside
+records. Unrelated identities, their IDs and verification banks remain.
+A transient erasure journal records the sanitized surviving canonical state
+and hashed matching obligations before the canonical write. Pending erasure
+withholds recognition and ordinary writes, including after restart. Recovery
+accepts only the recorded before/after source states and completes the durable
+writes before readiness. Each rename reacquires its authority fence; storage
+work does not hold the foreground revocation lock throughout the operation.
+Unsearchable records or failed cleanup leave erasure pending and unavailable.
+
+Completion advances the pinned canonical source digest and removes the
+transient erasure hashes; it retains no per-person tombstone. Surviving
+canonical identities receive their existing explicit IDs so name-based ID
+allocation cannot shift after a deletion. The reset generation contributes to
+the namespace for newly generated identities. Older strict readers refuse a
+pending erasure field. Old per-person tombstone sidecars remain refused without
+automatic migration. Unrelated source drift is still refused.
+
+The private typed `inspect_target` operation reads the full durable inventory
+by the saved target digest. It runs on the existing writer, with no camera
+grant or face observation, and includes pending reservations and retained
+receipts as well as live identities. The reply echoes a fresh query token and
+target with current authority, revision and presence. A released reservation
+does not imply an erased identity. Canonical/sidecar drift, a pending erasure,
+uncertain storage, stale generation or exhausted queue returns unavailable,
+never absence. A fresh generation permit follows storage inspection and the
+foreground checks it again before delivery. This uses the same authenticated
+Voice endpoint and four-pending-socket limit; it adds no public event, model
+tool, camera access or deletion ledger.
+
+Voice uses the authenticated target read to reconcile its retained v2 setup
+owner/receipt checkpoint. Its receipt-bound notification guard stays intact;
+neither a legacy mailbox message nor a name lookup can authorize cleanup.
+The [checkpoint transaction](onboarding.md#required-face-checkpoint-erasure)
+has its own crash recovery and two exact-head privacy reads. The trial stays
+off pending those reads and the existing run approval.
+
+External retained copies and opaque identifying root metadata are outside the
+store's scoped erasure. Under the [owner-confirmed trial erasure policy](https://github.com/autonomous-ai/lampOS/pull/9013#issuecomment-7267794462),
+the lamp holder must erase the participant's identifying records from every
+retained trial copy as well. Keep only aggregates and a non-identifying erasure
+record; never restore an erased snapshot or its old legacy data. The product
+operation preserves opaque root additive metadata rather than guessing which
+person it belongs to. See [the trial erasure procedure](setup-required-face-trial.md#retention-decision-and-rollback).
+This is scoped logical erasure, not forensic storage erasure.
+
+**Recognition after setup.** The runtime recognizes against the complete
+imported-v1 plus v2 snapshot, using a frozen `0.395` maximum-print threshold
+for this trial. This is First's [29 November trial setting](https://github.com/autonomous-ai/lampOS/issues/8971#issuecomment-7254559663),
+applied to the complete v2 snapshot, including imported identities. The legacy
+reader retains `SAME_PERSON = 0.363` when the switch is off. The stricter
+`0.50`/`0.15` rules above remain setup verification rules. A new print uses the
+same trial geometry/native path.
+Each retained required-face frame carries the unchanged permission hold sampled
+around its camera dequeue; later processing cannot assign a newly granted hold.
+This additional binding is exclusive to the trial runtime. Existing face readers
+keep their original processing-time permission checks with the trial on or off.
+Recognition requires the driver's original host-monotonic capture time to
+be after the runtime's most recent observed permission/generation change,
+not in the future, and at most 1.2 seconds old. Unknown timestamp domains
+are unavailable. These checks run before and after inference. A result that
+ages out with unchanged authority cancels that capture attempt and clears
+its observation while preserving the durable gallery for later fresh looks.
+Permission/generation changes still revoke the foreground snapshot.
+Fresh `Who` exposes a stable ID with an optional display name. Legacy List
+and ListWaiting expose only actual names, never an anonymous ID inventory.
+Beside `--known-file`, `-required-face-v2` contains a strict
+`required_face_known_v2` observation with the actual kernel clock ID,
+camera lineage and original capture time. A short same-candidate hold never
+renews that timestamp. Its projection also requires the original runtime
+generation and permission hold: revoke-and-regrant, a changed camera epoch
+or unavailable storage clears the file even if the camera is permitted
+again. Main checks this after polling and before returning Who/list.
+A missing name stays absent; this observation says
+neither who is speaking nor that the person is live. See the exact
+[local wire contract](msgs.md#required-face-local-contract-8971-not-a-bus-topic).
+
+Disk sync is off the camera loop, but the inherited socket reader can wait
+up to 200 ms per accepted caller, and alignment/SFace inference still runs
+in the frame path. These are not measured feedback/readiness latencies.
+Generated fixtures cover the recipe, numerical boundaries, source continuity,
+revocation and recovery; their execution status belongs to the change's
+validation record. No first-use, repeated-use, slow-storage or ARM64 lamp
+timing is claimed by this documentation.
+
 ## Who is there
 
 Since 2026-10-15 (#759; `docs/brain-build.md` step 4). "Lamp, remember my
@@ -783,11 +1234,15 @@ this room" until someone asks to be recognised.
   off, the two seconds stand as before. With `LAMP_FACE_KNOWN_HOLD=on` as
   well, that first check of a new id that follows the held one carries the
   hold to it ([below](#held-through-a-miss-lamp_face_full_cropon-3126), #4885). A face from a photo is not: it is
-  named only on its person's yes. The camera gives 320 by 240, so a face at the desk is 35 to
-  65 pixels tall. Whether that is enough is to be measured with people
-  (the camera can give 640 by 480 if not). With `LAMP_FACE_FULL_CROP=on`
-  the face is cut from the frame at its own size instead
-  ([below](#held-through-a-miss-lamp_face_full_cropon-3126)).
+  named only on its person's yes. The detector's picture is 320 by 240, so a face at the desk is 35 to
+  65 of its pixels tall. With the hold on, the face is cut from the camera's
+  frame at its own size instead (`who::align_full`,
+  [below](#held-through-a-miss-lamp_face_full_cropon-3126)): the hold is on with
+  `LAMP_FACE_FULL_CROP=on` **or** `LAMP_FACE_KNOWN_HOLD=on`
+  (`who::hold_on`), and the product's unit sets the second, so on a product
+  lamp with `--full-look 1280x960` every print is cut from the 1280 by 960
+  frame, a seated face about 140 to 260 of its pixels tall (found reading
+  the code for the replay, scholes, 2 December 2026).
 - **The score, in the journal.** Each check with a face in view, outside a
   remembering, says two lines, at most every two seconds (with
   `LAMP_FACE_REFOUND=on`, also at a forced check above):
@@ -803,12 +1258,16 @@ this room" until someone asks to be recognised.
   per print; `none` with the best), the near gate and the threshold. No
   name, no id: only numbers, always on (#3126; width, turn, across and age #7424).
   Beside it, the sticky plan's T0 line (`who::recognition_told`):
-  `recognition best 0.341 height 0.152 (near at 0.1, same at 0.363) second 0.120 eyes 14.2 px turned -12 deg score 0.91 print 152 ms`,
+  `recognition best 0.341 height 0.152 (near at 0.1, same at 0.363) second 0.120 eyes 14.2 px turned -12 deg score 0.91 print 152 ms path held`,
   the best likeness and the largest face's height again, then `second` (the
   best cosine against anyone else's prints), `eyes` (the near face's eye
   distance in pixels), `turned` (its turn in degrees), `score` (the
-  detector's) and `print` (the print's time in ms), each `none` when not
-  measured. Numbers only as well.
+  detector's), `print` (the print's time in ms), each `none` when not
+  measured, and `path`, the way the check went (`identity::Path`: `found`,
+  `held`, `let_go`, `mismatched` with LAMP_FACE_MISMATCH_LETS_GO, and the
+  rest, as the recording names them; scholes-P1's F3), said once the check
+  has decided, so a journal shows why a name was kept or let go. Numbers
+  and the path only, never a name.
 - **Kept.** `--people FILE` (on lamp-4ace `/var/lib/lampos-eyes/people.json`,
   in a directory of mode 0700 and a file of mode 0600). Per person: the
   name, up to five prints and when they were added; with
@@ -2611,6 +3070,98 @@ the full seems read as before. With the switch off and no yes, no read
 runs, as before. Every other face, or no read, leaves it out: unknown,
 not away.
 
+### The camera stream: `camera/image` (`LAMP_EYES_CAMERA_IMAGE=on`, #9416)
+
+So that any program on the lamp can follow what the camera sees, the way a
+ROS program follows an image topic, without opening the camera the eyes
+own: a new vision program, a recorder, or the developer kit's bridge (to
+come), which streams the file to a laptop as `camera/jpeg`. Off unless set, and no
+product unit sets it: a developer turns it on with a drop-in on the eyes'
+unit. It needs `LAMP_BUS=on` too (every eyes unit sets it); without the
+bus the journal says so once and nothing is written. Code:
+`crates/eyes/src/camera_image.rs`.
+
+- **The file.** While the camera is open, its newest frame, as the camera
+  made it (MJPEG, never decoded or encoded for this), replaces
+  `/run/lampos-eyes/camera.jpg` at most every 250 ms: written beside it
+  (`camera.jpg.new`) and renamed over it, so a reader gets one whole frame
+  or the one before, never part of one. Mode 0640, set whatever the umask:
+  the eyes' user and the `lampos` group may read it, nobody else. It is the
+  camera's own size: 1280 by 960 in the product (`--full-look`; 320 by 240
+  while it falls back after a failed open at that size), 320 by 240
+  without a full look, 640 by 480 or 1280 by 720 while a computer's fast
+  stream runs. Only a whole JPEG with its own Huffman tables
+  (`kept::whole_jpeg`, the sight file's check) is kept; one that isn't is
+  passed over and the journal says so once, until a frame goes again. The
+  file always holds the newest frame: read it when the message comes.
+- **The topic.** After each new frame, `camera/image` says
+  `lamp_msgs::ImageRef`, declared as lamp-msgs declares it (latest, every
+  500 ms): `path` (the file's absolute path), `width` and `height` (from
+  the frame's own header), `encoding` `jpeg`, and `stamp` (when the camera
+  captured it: the driver's monotonic timestamp taken onto the wall clock,
+  in seconds since 1970). Each message is good for 2 s, as the faces' are.
+  At most four a second: with the camera's ten frames a second, one comes
+  within the declared 500 ms unless a look between two reads runs past
+  about 250 ms (the frames are read on the look's thread; not measured on a
+  lamp). The
+  publisher is kept alive while the camera is shut, so a subscriber sees
+  the topic late, not its source gone.
+- **The camera closed** (not permitted, failed, reopened at another size):
+  the file, and anything left beside it, is removed at once, with the sight
+  file, and nothing is said until the next frame, which goes as soon as it
+  comes. A removal that fails is tried again at every turn of the eyes
+  until it works. The eyes' runtime folder is emptied when they stop. So
+  the stream follows the camera's own rule ("When the camera is open"): it
+  runs while the microphone may listen, and a mute ends it.
+- **Only under the permission it was read under** (#9426). Each frame
+  carries the permission's hold from its read (the same on both sides of
+  its dequeue, as the frame link's; a frame read across a change carries
+  none and is passed over). The hold is asked again before the write,
+  before the rename and before the message: a hold that has ended, or been
+  given again as another, at any of them leaves nothing of that frame, nor
+  of the one before it, beside the file or in place, and nothing is said.
+  At every turn the eyes also remove a frame kept under a hold that has
+  since ended or changed. What this can't undo: a reader that opened the
+  file before its removal keeps what it read, and a hold that ends between
+  the last ask and the message itself lets that one message out, naming a
+  file the next turn removes.
+- **A failed write.** A frame written in part, or not put in place (a full
+  memory folder, a rename that fails), is removed from beside the file at
+  once; the frame before it stays in place while the camera is open. If
+  that removal fails too, it is tried again at every turn, and whatever
+  was written under a hold, in place or beside, said or not, even before
+  the stream's first frame was said, goes at the first turn after that
+  hold ends or changes.
+- **Its cost.** No decode and no encode: a header read, one write of the
+  frame into memory (tmpfs), a mode set, a rename, and one small message,
+  at most four times a second. The sight file and the looks are unchanged.
+- **Where the sight file comes from, for comparison.** `--sight-file`
+  (`/run/lampos-eyes/sight.jpg` in the product) is written at each look
+  (every 250 ms with a face in view, 500 ms while one sits still with
+  `--steady-rate on`, 600 ms with nobody there), mode 0600, at most 64 KiB:
+  in the product a 320-across JPEG encoded from the look's own picture
+  (`--sight-from-look on`); without a full look the camera's own 320 by 240
+  frame; with a full look and without that flag, the frame decoded, shrunk
+  and encoded again (`full_look::working`).
+  With nobody there it comes 600 ms apart, more than the topic's 500 ms,
+  and it is the voice's private file, so the stream keeps a file of its
+  own rather than share it.
+- **Not shown on a lamp yet:** host tests only
+  (`camera_image::tests`: a frame said on a temporary bus root with its file
+  renamed into place at 0640 and decodable, the next held for 250 ms, a cut
+  frame not said, the file gone at a close; with the switch off or the bus
+  off, nothing declared, written or said; a failed rename leaving nothing
+  beside the file, at once and after the close; a failed removal tried
+  again each turn; a first write whose rename and removal both fail, its
+  frame gone at the first turn after the permission is taken back and
+  given again (a real permission socket), and a leftover beside a frame in
+  place gone at the next turn under one hold; the hold ended or changed before the write, before the
+  rename or before the message, and at a turn, leaving nothing and saying
+  nothing; and `kept::tests` for the same at the file's level). On a lamp, `lamp-bus tap
+  camera/image` should show a message at least every 500 ms, the file at its
+  path should decode as a JPEG of that moment, and the eyes' ten-second line
+  should show no change in their time a look.
+
 ### Who counts as someone at the lamp (`LAMP_FACES_AT_DESK_ONLY=on`)
 
 The eyes report every face the detector finds, however small or unsure.
@@ -3987,6 +4538,120 @@ refuses `--frame-link-controller` and `--frame-link-reader` on the command
 line.
 
 Not yet shown on a lamp.
+
+## Recording looks for measuring (`--record`, scholes-P1)
+
+`--record on` keeps each look's frame and what the eyes made of it, so
+vision can be measured against labels and replayed through changed code
+([vision-eval.md](vision-eval.md)). A test flag: no file lampOS deploys
+passes it, and a test (`nothing_deployed_passes_record`) checks every file
+under `deploy/` for the word.
+
+- **Where:** `/var/lib/lampos-eyes/record/<start in Unix ms>/`, that place
+  only, which a reset wipes: the product's reset plan names the folder,
+  and the session's own people file with its siblings (#9325, the
+  Reviewer-lead's P2). The `record`
+  folder is made owner-only if missing and refused if it is a link or open
+  to anyone else. Each start writes a new folder; folders are 0700 and
+  files 0600.
+- **What:** `frames/NNNNNN.jpg`, each look's frame as the camera made it,
+  never decoded for this, and `looks.jsonl`, one line per look: its number,
+  the capture time (host monotonic µs and Unix ms), the frame's file, the
+  working picture's size, the faces' boxes as fractions of it with the
+  detector's score, the near face, a recognition check's likeness to each
+  known person by name, the path the check took (`taking`, `found`,
+  `rematched`, `held`, `carried`, `away`, `let_go`, `unprinted_sure`,
+  `unprinted_unsure`, `cleared`), the name held after the look, whether
+  someone was being remembered, and the count dropped so far.
+- **Never waits:** a writer thread does the disk work behind a queue of 16;
+  a frame or line it cannot take is dropped and counted, and the look goes
+  on.
+- **Stops by itself** after 90 minutes or 8 GB, or at the first failed
+  write, and says why in the journal.
+- **People:** a recording's participants are remembered in the people file
+  given with `--people`; run it with a file of its own, never the lamp's.
+
+Shown on lamp-6baf in the identity dry run, 2 December 2026: 4,183 looks,
+none dropped
+([verification/vision-eval-dryrun-lamp-6baf-20261202](verification/vision-eval-dryrun-lamp-6baf-20261202/)).
+
+## The identity decision (`identity.rs`, scholes-P1)
+
+Who is held after a recognition check is one library function,
+`lamp_eyes::identity::check`, so that a replay of recorded looks runs the
+code the lamp runs. It takes the decision's state (the people, the recent
+matches, the hold, the takeover and the one known), the check's print and
+near face (passing id, detector score, centre across) and the check's time,
+and decides as the look loop did: matched, matched again at the lower bar
+(T7), a takeover's first look (T4), held through a miss, away (T3), let go,
+kept with no print (sure or unsure), or cleared. It reads no clock; it says
+its own journal lines in the same order. The loop makes the side effects
+from what it returns: the known file, the familiar level on the bus, the
+faces from photos and the recording's path. What the loop does to the hold
+on every look and before a check (`Held::looked`, `Held::saw_near_at`,
+`Held::follow`, `Held::follow_near`) is unchanged, in place.
+
+**`LAMP_FACE_MISMATCH_LETS_GO=on`** (off unless set; scholes-P1, switches.md):
+while a name is held, on any hold (sticky, their own unbroken id, carried,
+away), a *clear* print whose likeness to the held person is under
+`who::HOLD_LIKENESS` (0.30), with nobody else enrolled matching it, is a
+clear mismatch; 3 in a row, with no clear print at or over 0.30 between
+them, let the held person go at once (path `mismatched`, written and told
+as a let-go). Another enrolled person matching keeps T4's two-look rule. A
+print is clear when the detector scored the near face at least 0.80, its
+eyes' marks are at least 8 of the picture's pixels apart, it is turned at
+most 30 degrees and tilted at most 10, and its box is not cut off by the
+picture's edge (`identity::Gate::PRODUCT`, `identity::near`,
+`Near::at_edge`); a print not clear neither adds to the run nor ends it,
+and is decided as before. The limits come from the replay of the solo
+session and the dry run; the live session on lamp-6baf (4 Dec) lowered the
+score from 0.87 to 0.80, a printed face scored 0.73 to 0.86 having kept the
+name ([vision-eval.md](vision-eval.md), "The mismatch
+switch"): tuning data, not yet an exam. Said once at start when on.
+The slow rule beside it does not depend on the clear limits: 6 prints in a
+row under 0.30 of any score (`Gate::after_any`), with no print at or over
+0.30 between them, let go too (path `mismatched_slow`), about 12 s at the
+checks' 2 s. It counts only whole faces the detector scored 0.70 or more
+(`Gate::least_any_score`): a check with no print, a face cut off by the
+picture's edge (on the exam a face cut off at the top gave 16 prints in a
+row 0.01 to 0.17 alike) or a fainter one counts neither way. PA's longest
+such run was 4 on five recordings; the live session's third fake, missed
+by the clear rule at 0.87, ran 13.
+Since 7 Dec it counts only a face seen from the front enough: 8 or more
+pixels between the eyes and turned at most 45 degrees
+(`Gate::least_any_eyes_px`, `Gate::most_any_turned_deg`). A new face away
+from the one held (sticky T3, `Held::keeps_away`) counts neither way while
+the held face was seen at its place within the last 3 s
+(`Gate::away_while_seen_ms`, `Held::seen_within`): two faces in view, the
+one held still there. Without these, on lamp-6baf (7 Dec) the owner, working
+side-on to the lamp at a monitor with fake faces on it, was let go 12 times
+in 20 minutes ([vision-eval.md](vision-eval.md), "The live row, 7
+December").
+
+**`LAMP_FACE_STRICT_MATCH=on`** (off unless set; switches.md): a check
+names someone only at a likeness of 0.45 or more (`identity::STRICT_SAME`,
+`identity::Bars::STRICT`), not 0.363, and a miss still like the one held
+needs 0.36 (`identity::STRICT_HOLD`): the hold's bar without the sticky
+hold (`Held::holds_at`) and LAMP_FACE_MISMATCH_LETS_GO's bar
+(`identity::Gate::of`). T7's rematch, the sticky hold, the gap's
+same-face check, remembering and the faces from photos keep today's
+values. Read once at start (`identity::strict_on`) and said in the
+journal when on. Checked on the replay of a held-out exam recording
+([vision-eval.md](vision-eval.md), "The strict match switch"); not yet on
+a lamp.
+
+`lamp-eyes-replay` (`src/bin/replay.rs`) runs a recording through the same
+steps on a laptop, in the loop's order: decode, detect, the passing ids
+(`bus_out::Ids`) and the sitter's judge as `BusOut::saw` keeps them, the
+hold's per-look updates, and at each recorded check the print and
+`identity::check`; [vision-eval.md](vision-eval.md), "Tools", says how it
+is run and how far it agrees with the lamp. For tuning only, the decision's
+bars are fields with the product's values by default: `identity::Bars`
+(the match, `who::SAME_PERSON`, through `People::who_at`; T7's rematch,
+`who::REMATCH_LIKENESS`, through `Recent::rematch_at`) on each check, and
+`Held::holds_at` and `Held::sticky_for` (`who::HOLD_LIKENESS`,
+`who::STICKY_HOLD`); the look loop passes `Bars::PRODUCT` and builds the
+hold as before, so the eyes decide exactly as they did.
 
 ## Running it
 

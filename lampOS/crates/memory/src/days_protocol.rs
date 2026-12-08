@@ -79,6 +79,11 @@ enum Extra {
         /// nightly items (`Days::nightly_find`). Absent, as before.
         #[serde(default)]
         nightly: bool,
+        /// #8639 (the voice's `LAMP_MEMORY_GUEST_MARKED`): only what a
+        /// guest said, in the room's scope (`Wider::guest`). Absent, as
+        /// before.
+        #[serde(default)]
+        guest: bool,
     },
     /// The legacy `recall` with any of #2176's fields: a span of days
     /// (`day_from`, `day_to`) or `recall_v2`. Without them a recall is the
@@ -113,6 +118,9 @@ enum Extra {
         /// Nightly pass B, as `search`'s.
         #[serde(default)]
         nightly: bool,
+        /// #8639: only what a guest said, as `search`'s.
+        #[serde(default)]
+        guest: bool,
     },
     Forget {
         #[serde(default)]
@@ -145,6 +153,19 @@ enum Extra {
         /// on its own. The room's is always null. Absent, as before.
         #[serde(default)]
         role: bool,
+        /// The voice's `LAMP_MEMORY_NOTE_RICH` (#9389, a proposal off
+        /// unless set): a known person's note is up to `max_bytes` (default
+        /// `RICH_NOTE_BYTES`, at most `RICH_NOTE_MOST`) with their summary,
+        /// and every note's facts are ranked (`Days::session_open_rich`).
+        /// Absent, as before; an older memory refuses the field.
+        #[serde(default)]
+        rich: bool,
+        /// The voice's `LAMP_MEMORY_NOTE_HABITS` (#9425, off unless set): a
+        /// known person's own note also holds their habits, `"habits"`
+        /// (`Days::session_open_habits`). Absent, as before; an older
+        /// memory refuses the field.
+        #[serde(default)]
+        habits: bool,
     },
     /// Legacy unfenced role set, retained only for an explicit refusal.
     RoleSet {
@@ -264,6 +285,9 @@ enum Extra {
         #[serde(default)]
         feelings: bool,
     },
+    /// Nightly pass B (#9396): the known persons' days within `days_back`
+    /// not yet applied, ids and days only (`Days::nightly_pending`).
+    NightlyPending { days_back: u32 },
     /// Weekly chapters (B2): a known person's items of a week over, from
     /// its Monday `week` (`Days::weekly_prepare`).
     WeeklyPrepare {
@@ -289,6 +313,32 @@ enum Extra {
         day_from: Option<String>,
         #[serde(default)]
         day_to: Option<String>,
+    },
+    /// Nightly summaries (#9395): a known person's previous summary and
+    /// current items (`Days::summary_prepare`). `owner` and `feelings` are
+    /// off unless sent.
+    SummaryPrepare {
+        #[serde(default)]
+        person: Who,
+        #[serde(default)]
+        owner: bool,
+        #[serde(default)]
+        feelings: bool,
+    },
+    /// Nightly summaries (#9395): the model's one summary, checked
+    /// (`Days::summary_apply`).
+    SummaryApply {
+        #[serde(default)]
+        person: Who,
+        job: String,
+        #[serde(default)]
+        proposal: Value,
+    },
+    /// Nightly summaries (#9395): a known person's current summary
+    /// (`Days::summary`).
+    Summary {
+        #[serde(default)]
+        person: Who,
     },
     /// A forget a known person asked that may reach nothing kept (the
     /// voice's `forget {about}`): their exchanges of today said before it
@@ -566,6 +616,15 @@ fn value(response: Response) -> Value {
     serde_json::to_value(response).expect("the response contains JSON values only")
 }
 
+/// `"said_by":"guest"` on an answer's entry of the room's that a guest said
+/// (#8639, [`Days::guest_ids`]); nothing on any other, so an answer with no
+/// guest's entry is as before.
+fn said_by_guest(entry: &mut Value, guests: &std::collections::BTreeSet<u64>, id: u64) {
+    if guests.contains(&id) {
+        entry["said_by"] = json!(lamp_msgs::known::GUEST_SPEAKER);
+    }
+}
+
 /// A recall's answer, each kept entry with the day it is about (`on`) as
 /// `kept` and `search` give it (#3987): the voice tells it apart from the
 /// day it was said. Older readers ignore it.
@@ -582,8 +641,10 @@ fn recalled_with_days(
     });
     let days = store.event_days(person)?;
     let said = store.last_said(person)?;
+    let guests = store.guest_ids(person)?;
     if let Some(told) = answer["entries"].as_array_mut() {
         for (told, entry) in told.iter_mut().zip(entries) {
+            said_by_guest(told, &guests, entry.id());
             if let (Entry::Kept(_), Some(day)) = (entry, days.get(&entry.id())) {
                 told["on"] = json!(day);
             }
@@ -671,7 +732,9 @@ fn legacy(store: &mut Days, request: Request) -> Result<Value> {
         // ([`Days::restates`]) is that kept thing said again, as `once`
         // answers it below: no new version (C81 on lamp-06c1, 5 Nov: "gym
         // locker code 441" said twice came back as `replaces` of itself and
-        // was kept as a new id, never marked said again).
+        // was kept as a new id, never marked said again). A guest's kept
+        // thing said so by the household is the household's own, new and
+        // unmarked, as `once` keeps it (Reviewer-four's P2 on #8903).
         Request::Remember {
             person,
             at_unix_ms,
@@ -770,8 +833,40 @@ fn legacy(store: &mut Days, request: Request) -> Result<Value> {
             person,
             max_bytes,
             observations,
+            app_facts,
+            before_id,
         } => {
             let person = one(person)?;
+            // A forget about a thing's own listing (#7415): the person's app
+            // facts alone, by the same ids, a page below `before_id`.
+            if app_facts {
+                if observations {
+                    return Err(Error::new(
+                        "bad_request",
+                        "app_facts lists app facts alone, without observations",
+                    ));
+                }
+                let (facts, more) = store.kept_app_facts(
+                    &person,
+                    max_bytes.unwrap_or(4096).min(16384) as usize,
+                    before_id,
+                )?;
+                let (entries, sources): (Vec<_>, Vec<_>) = facts.into_iter().unzip();
+                let mut answer = value(Response::Kept { entries });
+                // More below this page's oldest id, past `max_bytes`.
+                answer["more"] = json!(more);
+                // Each fact's source (`app:<name>`), so a forget about an
+                // app's words takes that app's facts together (#8228).
+                if let Some(entries) = answer["entries"].as_array_mut() {
+                    for (entry, source) in entries.iter_mut().zip(sources) {
+                        entry["source"] = json!(source);
+                    }
+                }
+                return Ok(answer);
+            }
+            if before_id.is_some() {
+                return Err(Error::new("bad_request", "before_id pages app_facts only"));
+            }
             let kept = store.kept_with(
                 &person,
                 max_bytes.unwrap_or(4096).min(16384) as usize,
@@ -786,8 +881,10 @@ fn legacy(store: &mut Days, request: Request) -> Result<Value> {
             // (#4753); older readers ignore it.
             let days = store.event_days(&person)?;
             let said = store.last_said(&person)?;
+            let guests = store.guest_ids(&person)?;
             if let Some(entries) = answer["entries"].as_array_mut() {
                 for (entry, kept) in entries.iter_mut().zip(&kept) {
+                    said_by_guest(entry, &guests, kept.id);
                     if let Some(day) = days.get(&kept.id) {
                         entry["on"] = json!(day);
                     }
@@ -882,6 +979,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             newer_first,
             strength,
             nightly,
+            guest,
         } => {
             // `more` is said only for a span of days (#3627); dated kept
             // entries can still carry `on` without a span (#3987).
@@ -896,6 +994,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 last_day,
                 second: recall_v2,
                 newer_first,
+                guest,
             };
             let (records, more) = store.search_wider_more(
                 &person,
@@ -907,8 +1006,10 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             // A kept thing said again since it was kept says when it was
             // last said (#4753); `at_unix_ms` stays when it was kept.
             let said = store.last_said(&person)?;
+            let guests = store.guest_ids(&person)?;
             if let Some(entries) = entries.as_array_mut() {
                 for (entry, record) in entries.iter_mut().zip(&records) {
+                    said_by_guest(entry, &guests, record.id);
                     if let Some(day) = store.event_day(&person, record.id)? {
                         entry["on"] = json!(day);
                     }
@@ -983,6 +1084,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             newer_first,
             strength,
             nightly,
+            guest,
         } => {
             // `more` is said only for a span of days (#3627); dated kept
             // entries can still carry `on` without a span (#3987).
@@ -997,6 +1099,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 last_day,
                 second: recall_v2,
                 newer_first,
+                guest,
             };
             let (entries, more) = store.recall_wider_more(
                 &person,
@@ -1042,16 +1145,37 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             profile,
             strength,
             role,
+            rich,
+            habits,
         } => {
-            let cap = max_bytes.unwrap_or(1200).min(1200) as usize;
             let person = one(person)?;
-            let snapshot = store.session_open_with(&person, &session, cap, profile)?;
+            let asked = match max_bytes {
+                Some(asked) => usize::try_from(asked).unwrap_or(usize::MAX),
+                None if rich => crate::days::RICH_NOTE_BYTES,
+                None => crate::days::NOTE_BYTES,
+            };
+            let cap = crate::days::note_cap(&person, asked, rich);
+            let snapshot =
+                store.session_open_habits(&person, &session, cap, profile, rich, habits)?;
             let mut answer = if strength {
                 let snapshot = serde_json::to_value(&snapshot).expect("a note is JSON values only");
                 json!({"ok":true,"snapshot":labelled_note(snapshot, cap)})
             } else {
                 json!({"ok":true,"snapshot":snapshot})
             };
+            // The room's note names its facts a guest said (#8639), so the
+            // voice tells each as a guest's; a note with none is as before.
+            let guests = store.guest_ids(&person)?;
+            let ids: Vec<u64> = answer["snapshot"]["source_ids"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_u64)
+                .filter(|id| guests.contains(id))
+                .collect();
+            if !ids.is_empty() {
+                answer["snapshot"]["guest_ids"] = json!(ids);
+            }
             if role {
                 answer["role"] = json!(store.role(&person)?);
             }
@@ -1221,6 +1345,14 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             patterns,
             feelings,
         } => store.nightly_apply(&one(person)?, &job, &proposal, patterns, feelings)?,
+        Extra::NightlyPending { days_back } => {
+            let pending: Vec<Value> = store
+                .nightly_pending(days_back)?
+                .into_iter()
+                .map(|(person, day)| json!({"person":person,"day":day}))
+                .collect();
+            json!({"ok":true,"pending":pending})
+        }
         Extra::WeeklyPrepare { person, week } => {
             match store.weekly_prepare(&one(person)?, &week)? {
                 Some(input) => json!({"ok":true,"input":input}),
@@ -1259,6 +1391,20 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             };
             json!({"ok":true,"chapters":store.chapters(&one(person)?, days)?})
         }
+        Extra::SummaryPrepare {
+            person,
+            owner,
+            feelings,
+        } => match store.summary_prepare(&one(person)?, owner, feelings)? {
+            Some(input) => json!({"ok":true,"input":input}),
+            None => json!({"ok":true,"reason":"nothing"}),
+        },
+        Extra::SummaryApply {
+            person,
+            job,
+            proposal,
+        } => store.summary_apply(&one(person)?, &job, &proposal)?,
+        Extra::Summary { person } => json!({"ok":true,"summary":store.summary(&one(person)?)?}),
         Extra::ForgetMark { person } => {
             store.forget_mark(&one(person)?)?;
             json!({"ok":true})
@@ -1539,9 +1685,13 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
             "talk_notes",
             "nightly_prepare",
             "nightly_apply",
+            "nightly_pending",
             "weekly_prepare",
             "weekly_apply",
             "chapters",
+            "summary_prepare",
+            "summary_apply",
+            "summary",
             "forget_mark",
             "role_set",
             "role_end",
@@ -1596,6 +1746,7 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
                 "newer_first",
                 "strength",
                 "nightly",
+                "guest",
             ]
             .iter()
             .any(|field| parsed.get(field).is_some());

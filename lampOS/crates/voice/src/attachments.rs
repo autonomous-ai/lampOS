@@ -80,10 +80,30 @@ fn inbox() -> MutexGuard<'static, Inbox> {
 
 /// Who a line is with as it begins.
 #[derive(Clone, Copy, Debug)]
+pub(crate) enum Owner<'a> {
+    NoFace,
+    Unavailable,
+    Person(&'a str),
+}
+
+impl<'a> Owner<'a> {
+    pub(crate) fn from_state(owner: &'a crate::known_faces::OwnerState) -> Self {
+        match owner {
+            crate::known_faces::OwnerState::Unknown => Self::Unavailable,
+            crate::known_faces::OwnerState::NoFace => Self::NoFace,
+            crate::known_faces::OwnerState::Known(owner) => owner
+                .person
+                .as_deref()
+                .map_or(Self::Unavailable, Self::Person),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct Line<'a> {
-    /// The owner as the eyes still know them (`known_faces::owner_now`):
-    /// none when the owner has no kept face.
-    pub(crate) owner: Option<&'a str>,
+    /// The memory identity from one owner snapshot; an unavailable bound
+    /// owner never falls back to the no-kept-face conversation rule.
+    pub(crate) owner: Owner<'a>,
     /// The line's memory person, `None` the room's.
     pub(crate) person: Option<&'a str>,
     /// How many faces the eyes see now, `None` with no look.
@@ -108,14 +128,9 @@ pub(crate) fn may_carry(
         return false;
     }
     match line.owner {
-        Some(owner) => crate::person::may_tell(
-            owner,
-            crate::person::InView {
-                person: line.person,
-                faces: line.faces,
-            },
-        ),
-        None => {
+        Owner::Person(owner) => line.person == Some(owner) && matches!(line.faces, Some(0 | 1)),
+        Owner::Unavailable => false,
+        Owner::NoFace => {
             arrived.open_at_arrival
                 && last_line.is_some_and(|last| {
                     now.saturating_duration_since(last) <= crate::thread::GOING_ON_FOR
@@ -167,13 +182,13 @@ pub(crate) fn carried(
     let person: Option<Option<String>> = scope
         .and_then(crate::memory_scope::ScopeLease::scope)
         .map(|snapshot| snapshot.person().map(str::to_owned));
-    let owner = crate::known_faces::owner_now();
+    let owner = crate::known_faces::owner_state();
     let faces = BUS
         .lock()
         .ok()
         .and_then(|bus| bus.as_ref().and_then(crate::known_faces::faces_in_view));
     let line = person.as_ref().filter(|_| sees).map(|person| Line {
-        owner: owner.as_deref(),
+        owner: Owner::from_state(&owner),
         person: person.as_deref(),
         faces,
     });

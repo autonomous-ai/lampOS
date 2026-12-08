@@ -484,6 +484,70 @@ class CommandsTests(unittest.TestCase):
                 self.assertEqual(logged.getvalue(), "")
 
 
+class ReleaseInventoryTests(unittest.TestCase):
+    def setUp(self):
+        self.commands = mock.Mock()
+        self.publisher = P.Publisher(".", ".", {}, self.commands)
+        self.publisher.sleep = mock.Mock()
+        self.entries = [{"id": number, "tag_name": f"release-{number}"} for number in range(1, 102)]
+        self.shifted = [self.entries[:100], self.entries[99:]]
+        self.clean = [self.entries[:100], self.entries[100:]]
+
+    def listings(self, *pages):
+        self.commands.run.side_effect = [json.dumps(value).encode() for value in pages]
+
+    def assert_reads(self, count, pauses):
+        self.assertEqual(self.commands.run.call_args_list, [mock.call(
+            ("gh", "api", "--method", "GET", "--paginate", "--slurp",
+             f"repos/{P.REPO}/releases?per_page=100"), output=None,
+        )] * count)
+        self.assertEqual(self.publisher.sleep.call_args_list, [mock.call(pause) for pause in pauses])
+
+    def test_page_boundary_repeat_restarts_whole_listing_and_uses_only_fresh_entries(self):
+        fresh = [{"id": 102, "tag_name": "new-kit"}, *self.entries]
+        fresh[1] = {**fresh[1], "body": "fresh metadata"}
+        self.listings(self.shifted, [fresh[:100], fresh[100:]])
+        self.assertEqual(self.publisher.releases(), {entry["tag_name"]: entry for entry in fresh})
+        self.assert_reads(2, [1])
+
+    def test_second_shift_can_recover_on_third_complete_listing(self):
+        self.listings(self.shifted, self.shifted, self.clean)
+        self.assertEqual(len(self.publisher.releases()), 101)
+        self.assert_reads(3, [1, 2])
+
+    def test_persistent_repeat_refuses_after_three_complete_listings(self):
+        self.listings(self.shifted, self.shifted, self.shifted)
+        with self.assertRaisesRegex(P.Refused, "duplicate release tag"):
+            self.publisher.releases()
+        self.assert_reads(3, [1, 2])
+
+    def test_same_tag_with_different_ids_refuses_even_after_a_benign_repeat(self):
+        conflict = {"id": 999, "tag_name": self.entries[0]["tag_name"]}
+        self.listings([*self.shifted, [conflict]])
+        with self.assertRaisesRegex(P.Refused, "duplicate release tag"):
+            self.publisher.releases()
+        self.assert_reads(1, [])
+
+    def test_conflict_on_retry_is_not_retried_again(self):
+        conflict = {"id": 999, "tag_name": self.entries[0]["tag_name"]}
+        self.listings(self.shifted, [*self.clean, [conflict]])
+        with self.assertRaisesRegex(P.Refused, "duplicate release tag"):
+            self.publisher.releases()
+        self.assert_reads(2, [1])
+
+    def test_malformed_entry_after_repeat_refuses_without_retry(self):
+        self.listings([*self.shifted, [{"id": True, "tag_name": "bad"}]])
+        with self.assertRaisesRegex(P.Refused, "uncertain release inventory"):
+            self.publisher.releases()
+        self.assert_reads(1, [])
+
+    def test_clean_and_empty_inventories_need_no_retry(self):
+        self.listings(self.clean, [[]])
+        self.assertEqual(len(self.publisher.releases()), 101)
+        self.assertEqual(self.publisher.releases(), {})
+        self.assert_reads(2, [])
+
+
 class PublicationTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="lampos-publish-test-")

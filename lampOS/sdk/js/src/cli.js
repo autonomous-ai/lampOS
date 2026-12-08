@@ -3,6 +3,7 @@
 //   lamp find
 //   lamp pair 12345678 --pin <64 hex> [--host lamp-75c9.local] [--name "Dev's laptop"]
 //   lamp hello [LAMP_ID]
+//   lamp unpair [LAMP_ID]
 //   lamp fake [--every 10] [--cycles N] [--everything] [--hands]
 //   lamp speaker FILE.wav|- [--rate 16000|24000]
 //   lamp skill push FOLDER [LAMP_ID] | lamp skill list [LAMP_ID] | lamp skill remove NAME [LAMP_ID]
@@ -13,12 +14,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Lamp, SPEAKER_RATES, wavSamples } from './client.js';
 import { find } from './discovery.js';
+import { Keyring } from './keys.js';
 import { PORT } from './schema.js';
 import { fake } from './fake.js';
 
 const USAGE = `usage: lamp find
        lamp pair CODE --pin PIN [--host HOST] [--port PORT] [--name NAME]
        lamp hello [LAMP_ID]
+       lamp unpair [LAMP_ID]
        lamp fake [--every S] [--cycles N] [--everything] [--hands]
        lamp speaker FILE.wav|- [LAMP_ID] [--rate N]
        lamp skill push FOLDER [LAMP_ID] | list [LAMP_ID] | remove NAME [LAMP_ID]
@@ -27,6 +30,7 @@ const USAGE = `usage: lamp find
   find    lamps on this network
   pair    pair this computer with a lamp, with the owner's code
   hello   connect to a paired lamp and show its grants
+  unpair  forget this computer's pairing with a lamp (the lamp still lists this computer until its owner removes it in the app)
   speaker play a WAV (or raw PCM16 on stdin) through the lamp's speaker, in real time (the speaker grant)
   fake    a fake lamp here, paired at once, saying an arrival now and then
   skill   this computer's pushed skills (the skills grant): push, list, remove
@@ -150,6 +154,22 @@ async function main() {
     } finally {
       await lamp.close();
     }
+  } else if (command === 'unpair') {
+    const keyring = new Keyring();
+    const names = Object.keys(keyring.pairings());
+    let lamp = arg;
+    if (!lamp) {
+      if (names.length === 1) [lamp] = names;
+      else if (names.length) {
+        console.error(`lamp unpair: paired with ${names.length} lamps; say which: ${names.sort().join(', ')}`);
+        return 2;
+      }
+    }
+    if (!lamp || !keyring.forget(lamp)) {
+      console.error(`lamp unpair: not paired${lamp ? ` with ${lamp}` : ''}`);
+      return 1;
+    }
+    console.log(`unpaired from ${lamp} on this computer; the lamp still lists this computer until its owner removes it in the app`);
   } else if (command === 'hello') {
     const lamp = await Lamp.connect(arg);
     console.log(`${lamp.info.id}: ${lamp.build ? `build ${lamp.build}, ` : ''}grants ${lamp.grants.join(', ')}`);

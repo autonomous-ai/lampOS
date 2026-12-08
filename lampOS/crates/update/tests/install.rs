@@ -1,6 +1,9 @@
 //! `lamp-update install` onto a blank lamp made of files, with a channel
 //! and a machine of the test's own: no network, no systemd, no lamp
 //! (docs/install.md, task #811).
+#[path = "../../test-support/repo_file.rs"]
+mod repo_file;
+
 use lamp_update::{
     fetch::{Channel, Fetch},
     install::{self, Host, Install, PRODUCT, SETTINGS},
@@ -1552,7 +1555,7 @@ fn every_part_of_the_lamp_waits_for_setups_marker_itself() {
             );
         }
     }
-    assert_eq!(gated.len(), 32, "{gated:?}");
+    assert_eq!(gated.len(), 33, "{gated:?}");
     for outside in ["lamp-update.service", "lamp-records.timer"] {
         assert!(!gated.contains(&outside), "{outside}");
     }
@@ -2137,6 +2140,54 @@ fn the_product_forgets_what_was_just_kept() {
     assert!(
         service.contains(&"Environment=LAMP_MEMORY_FORGET_JUST_KEPT=on"),
         "the voice lacks LAMP_MEMORY_FORGET_JUST_KEPT"
+    );
+}
+
+/// An app's live context line (#8228, beside LAMP_APP_REMEMBER in
+/// lamp-control) is off in the product until the merged all-on memory
+/// corpus shows a gain with 0 privacy leaks (the lead, 5 Dec): the voice's
+/// unit sets no `LAMP_APP_MEMORY`, not even a commented-out line.
+#[test]
+fn the_product_tells_no_apps_live_line_until_the_memory_corpus_gain() {
+    let voice = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "lamp-voice.service")
+        .unwrap()
+        .1;
+    let service = section(voice, "Service");
+    assert!(
+        !service
+            .iter()
+            .any(|line| line.starts_with("Environment=LAMP_APP_MEMORY=")),
+        "the product sets LAMP_APP_MEMORY (#9307: off until the memory corpus gain)"
+    );
+    assert!(
+        !voice.contains("LAMP_APP_MEMORY"),
+        "the voice's unit names LAMP_APP_MEMORY (#9307: in no product unit)"
+    );
+}
+
+/// A Store app's fact for the person (#7415 C166) is off in the product
+/// until the merged all-on memory corpus shows a gain with 0 privacy leaks
+/// (the lead, 5 Dec): lamp-control's unit, the one that reads
+/// `LAMP_APP_REMEMBER`, sets it nowhere, not even a commented-out line.
+#[test]
+fn the_product_keeps_no_apps_fact_until_the_memory_corpus_gain() {
+    let control = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "lamp-control.service")
+        .unwrap()
+        .1;
+    let service = section(control, "Service");
+    assert!(
+        !service
+            .iter()
+            .any(|line| line.starts_with("Environment=LAMP_APP_REMEMBER=")),
+        "the product sets LAMP_APP_REMEMBER (#9307: off until the memory corpus gain)"
+    );
+    assert!(
+        !control.contains("LAMP_APP_REMEMBER"),
+        "lamp-control's unit names LAMP_APP_REMEMBER (#9307: in no product unit)"
     );
 }
 
@@ -4203,6 +4254,32 @@ fn the_product_keeps_tastes_first_marks_maybes_and_leaves_newer_first_off() {
     );
 }
 
+/// A known person's rich session note (`LAMP_MEMORY_NOTE_RICH`, #9389) is on
+/// in the product, Leo's call on 3 Dec; it acts only with Days memory on.
+/// Its cap (`LAMP_MEMORY_NOTE_BYTES`) is left unset, its default, until a
+/// lamp row's numbers pick one.
+#[test]
+fn the_product_tells_a_known_person_their_rich_note() {
+    let voice = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "lamp-voice.service")
+        .unwrap()
+        .1;
+    let service = section(voice, "Service");
+    for line in [
+        "Environment=LAMP_MEMORY_NOTE_RICH=on",
+        "Environment=LAMP_MEMORY_DAYS=on",
+    ] {
+        assert!(service.contains(&line), "the voice lacks {line}");
+    }
+    assert!(
+        !service
+            .iter()
+            .any(|line| line.contains("LAMP_MEMORY_NOTE_BYTES")),
+        "the voice sets LAMP_MEMORY_NOTE_BYTES"
+    );
+}
+
 /// A role a seen person gives the lamp lasts with them until they end it
 /// (`LAMP_MEMORY_ROLE`, #5545): a short name kept per known face, read once
 /// with their session's open, and never told as whose on a turn not placed
@@ -5279,7 +5356,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
         .map(|name| lamp_skills::load(&root.join(name)).unwrap())
         .collect();
     // Not feeling well came with the product after its lamp check (#1681);
-    // the four of PRODUCT_SKILLS_OFF come installed disabled; the startle
+    // the five of PRODUCT_SKILLS_OFF come installed disabled; the startle
     // came with its move (#2822); the four wellbeing nudges since 25 Oct;
     // Head pat and its wiggle since #4133's design owner's yes (29 Oct);
     // Comfort break, off by its own file and on by its [present] with the
@@ -5289,8 +5366,9 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     // Bedtime and Morning since its nights on lamp-06c1 (#5753).
     // Light show since #5745; Light scenes and Point the light since #5744.
     // The four seen reactions since the owner's call (#6543), and Posture
-    // since the owner's call of 23 Nov split it from Sit back.
-    assert_eq!(installed.len(), 36);
+    // since the owner's call of 23 Nov split it from Sit back. Dusty air
+    // on, and Room temperature and Room humidity off, since #9608.
+    assert_eq!(installed.len(), 38);
     // The four the desk-noticing yes covers (the owner's call, 23 Nov on
     // #7668) are installed, each core and on.
     for name in lamp_skills::SEEN_PRODUCT {
@@ -5328,7 +5406,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     );
     assert!(root.join("bedtime-morning/SKILL.md").is_file());
     // Inventory includes the disabled core and its grants; only live skills
-    // contribute functions. The thirty-one live skills (with Bedtime and
+    // contribute functions. The thirty-two live skills (with Bedtime and
     // Morning, which declares none, since #5753) (with music sway since
     // #5770 and watch you leave since #2834, Head pat and its wiggle, which declare
     // none, and Sit back and Posture, which share wellbeing_nudges) offer Dance,
@@ -5336,9 +5414,10 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     // wellbeing nudges' one wellbeing_nudges (since 25 Oct), Pose's set_pose (#4135),
     // the FAQ's lamp_help (#5790), Light show's light_show (#5745), and
     // Light scenes' light_scene and Point the light's point_light (#5744),
-    // and the four seen reactions' one seen_remarks (#6543).
+    // and the four seen reactions' one seen_remarks (#6543). Dusty air,
+    // live since #9608, declares none.
     let inventory = lamp_skills::load_each(&root);
-    assert_eq!(inventory.len(), 36);
+    assert_eq!(inventory.len(), 38);
     assert!(inventory.iter().all(|(_, skill)| skill.is_ok()));
     let listed = lamp_skills::package::list(&root).unwrap();
     let row = listed
@@ -5362,7 +5441,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     );
     let (live, errors) = lamp_skills::load_all(&root);
     assert!(errors.is_empty(), "{errors:?}");
-    assert_eq!(live.len(), 31);
+    assert_eq!(live.len(), 32);
     assert!(live.iter().any(|skill| skill.name == bedtime.name));
     // Each core skill installed off is disabled on the lamp and adds no
     // function, its tool or not: the 9 above are all a session is told.
@@ -6098,7 +6177,9 @@ fn missing_models_are_fetched_checked_and_placed_and_a_lamps_own_is_kept() {
 /// The pinned list itself: every model under `/opt/lampOS`, from our models
 /// releases, pinned by a whole SHA-256; the voice's two the ones the turn-end
 /// worker checks, and `name.onnx` the one the lamps run (the first builder
-/// on #811, 13:58). The same-voice check's CAM++ (#829) is the one
+/// on #811, 13:58): since 1 Dec heylamp-7, from its own release
+/// `models-2026-12-01` (#8907), pinned here by its whole SHA-256 and size.
+/// The same-voice check's CAM++ (#829) is the one
 /// docs/same-voice.md pins, placed beside the voice, and no product unit names
 /// it; the product's updater turns on models in a round (same-voice step 2).
 /// The ears' YAMNet pair (#6232) is the one `classes.rs` pins, from its own
@@ -6121,9 +6202,14 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
     let yamnet_release =
         "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-11-11/";
     let campplus = "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx";
+    let name_release =
+        "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-12-01/";
+    let name_path = "/opt/lampOS/name/models/name.onnx";
     for model in &models {
         let from = if model.path.ends_with(campplus) {
             same_voice_release
+        } else if model.path == name_path {
+            name_release
         } else if model.path.starts_with("/opt/lampOS/ears/") {
             yamnet_release
         } else {
@@ -6131,6 +6217,13 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
         };
         assert!(model.url.starts_with(from), "{}", model.url);
     }
+    let name = models.iter().find(|m| m.path == name_path).unwrap();
+    assert_eq!(name.url, format!("{name_release}name.onnx"));
+    assert_eq!(name.bytes, 124_135);
+    assert_eq!(
+        name.sha256,
+        "d09ea533d033a688f02ba625dce295bb93c66bf6f1707f77990df3a2697ecc35"
+    );
     let same_voice = models.iter().find(|m| m.path.ends_with(campplus)).unwrap();
     assert_eq!(
         same_voice.path,
@@ -9629,6 +9722,27 @@ fn a_servo_port_not_there_never_fails_a_unit_that_hides_it() {
     assert!(hiding.len() >= 5, "only {hiding:?} hide the servo port");
 }
 
+#[test]
+fn developer_kit_install_stays_off_and_reinstall_removes_old_shared_links() {
+    let mut lamp = Lamp::new(188, &[]);
+    lamp.install().unwrap();
+    let paths = lamp_update::developer::Paths::under(&lamp.root);
+    assert!(!paths.flag.exists());
+    for unit in lamp_update::developer::READERS {
+        let path = paths.units.join(format!("{unit}.d/developer-kit.conf"));
+        assert!(fs::symlink_metadata(&path).is_err());
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink("../lamp-control.service.d/developer.conf", path).unwrap();
+    }
+    lamp.install().unwrap();
+    for unit in lamp_update::developer::READERS {
+        assert!(
+            fs::symlink_metadata(paths.units.join(format!("{unit}.d/developer-kit.conf"))).is_err()
+        );
+    }
+    assert!(!paths.flag.exists());
+}
+
 /// lamp-control's state folder keeps the owner's yes to a skill's task
 /// (#6305, `lamp_control::task_yes`), from which #6304's one-run token is
 /// minted. Every other product unit that runs as `lampos`, as lamp-control
@@ -9847,15 +9961,57 @@ fn the_name_servers_line_is_replaced_in_place_and_every_other_line_kept() {
 }
 
 #[test]
+fn the_resolver_options_line_is_kept_once_and_names_no_server() {
+    // lamp-7271, 3 Dec: a dead first name server cost every lookup 5 s.
+    let added = install::resolvconf_options(Some(RESOLVCONF_V2_IMAGE));
+    assert_eq!(
+        added,
+        format!("{RESOLVCONF_V2_IMAGE}{}\n", install::RESOLV_OPTIONS)
+    );
+    assert_eq!(
+        install::resolvconf_options(Some(&added)),
+        added,
+        "already so"
+    );
+    assert_eq!(
+        install::resolvconf_options(Some(
+            "a=1\nresolv_conf_options=\"timeout:5\"\nb=2\nresolv_conf_options=x\n"
+        )),
+        format!("a=1\n{}\nb=2\n", install::RESOLV_OPTIONS),
+        "another options line is replaced in its place, a second one goes"
+    );
+    assert_eq!(
+        install::resolvconf_options(None),
+        format!("{}\n", install::RESOLV_OPTIONS)
+    );
+    // The servers' line is left as it is.
+    let china = install::resolvconf_fixed(Some(&added), install::NAME_SERVERS);
+    assert_eq!(install::resolvconf_options(Some(&china)), china);
+    // At most a second a server, and no address of any server in it.
+    assert!(install::RESOLV_OPTIONS.contains("timeout:1"));
+    assert!(!install::RESOLV_OPTIONS.chars().any(|c| c == '.'));
+}
+
+#[test]
 fn the_v2_image_keeps_cloudflare_and_google_and_never_names_chinas_servers() {
     // The Reviewer-lead's HOLD on #6386: China's resolvers only on a lamp
     // placed in China, never from the image.
-    let imager = include_str!("../../../../scripts/imager/build-orangepi-v2.sh");
+    // Read at run time, not `include_str!`: the script is outside lampOS/,
+    // so a lampOS-only copy must still build and run this crate's tests
+    // (`repo_file`, #9220): skipped there, failing in CI.
+    let Some(script) = repo_file::path("scripts/imager/build-orangepi-v2.sh") else {
+        return;
+    };
+    let imager = fs::read_to_string(&script).unwrap();
     assert!(
         imager.contains(install::NAME_SERVERS_IMAGE),
         "the image's line"
     );
     assert!(RESOLVCONF_V2_IMAGE.contains(install::NAME_SERVERS_IMAGE));
+    assert!(
+        imager.contains(install::RESOLV_OPTIONS),
+        "a new image has the 1 s options from the start"
+    );
     for chinese in ["223.5.5.5", "119.29.29.29", "aliyun", "tencent"] {
         assert!(!imager.contains(chinese), "{chinese}");
     }
@@ -9878,6 +10034,7 @@ fn a_lamp_placed_in_china_lists_chinas_name_and_time_servers_after_the_routers()
         .filter(|line| line.starts_with("name_servers"))
         .collect();
     assert_eq!(servers, [install::NAME_SERVERS]);
+    assert!(text.ends_with(&format!("{}\n", install::RESOLV_OPTIONS)));
     let (ali, cloudflare) = (
         text.find("223.5.5.5").unwrap(),
         text.find("1.1.1.1").unwrap(),
@@ -9923,19 +10080,22 @@ fn any_other_lamp_keeps_its_fallback_and_gets_no_time_drop_in() {
             None => {}
         }
         lamp.install().unwrap();
+        // The image's servers kept; only the 1 s options added.
         assert_eq!(
             fs::read_to_string(lamp.on(install::RESOLVCONF_PATH)).unwrap(),
-            RESOLVCONF_V2_IMAGE,
+            format!("{RESOLVCONF_V2_IMAGE}{}\n", install::RESOLV_OPTIONS),
             "{region:?}"
         );
+        assert_eq!(asked(&lamp, "resolvconf -u"), 1, "{region:?}");
         assert!(!lamp.on(install::TIMESYNCD_PATH).exists(), "{region:?}");
-        // Only sysstat's reload (#7254) and the first time sync's one
-        // restart (#8874), never the region's own.
+        // Only sysstat's reload (#7254), the options' resolvconf -u and the
+        // first time sync's one restart (#8874), never the region's own.
         let first_sync = "refresh systemctl try-restart systemd-timesyncd";
         assert!(
             !lamp.host.calls.iter().any(|call| {
                 call.starts_with("refresh")
                     && call != "refresh systemctl daemon-reload"
+                    && call != "refresh resolvconf -u"
                     && call != first_sync
             }),
             "{region:?}: {:?}",
@@ -9981,7 +10141,8 @@ fn a_lamp_no_longer_placed_in_china_gets_the_images_fallback_back() {
     );
     assert_eq!(
         fs::read_to_string(lamp.on(install::RESOLVCONF_PATH)).unwrap(),
-        RESOLVCONF_V2_IMAGE
+        format!("{RESOLVCONF_V2_IMAGE}{}\n", install::RESOLV_OPTIONS),
+        "the image's servers back, the options kept"
     );
     assert!(!lamp.on(install::TIMESYNCD_PATH).exists());
     assert_eq!(asked(&lamp, "resolvconf -u"), 2);
@@ -10564,4 +10725,58 @@ fn the_product_offers_an_apps_tools_in_its_three_units() {
             "{owner} is not a product unit"
         );
     }
+}
+
+/// `LAMP_SECOND_OWN_ECHO_CUT_END`, `LAMP_MEMORY_HITS_ROOM_NOT_ASKER` and
+/// `LAMP_MEMORY_DONE_YES_AGAIN` are each off in the product until the merged
+/// all-on memory corpus shows a gain with 0 privacy leaks (the lead, 5 Dec;
+/// #9304): the voice's unit names none of them, not even a commented-out
+/// line.
+#[test]
+fn the_product_voice_unit_names_no_9304_switch() {
+    let voice = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "lamp-voice.service")
+        .unwrap()
+        .1;
+    for switch in [
+        "LAMP_SECOND_OWN_ECHO_CUT_END",
+        "LAMP_MEMORY_HITS_ROOM_NOT_ASKER",
+        "LAMP_MEMORY_DONE_YES_AGAIN",
+    ] {
+        assert!(
+            !voice.contains(switch),
+            "the voice's unit names {switch} (#9304: in no product unit)"
+        );
+    }
+}
+
+#[test]
+fn developer_think_is_not_a_product_unit_default() {
+    for (unit, text) in install::PRODUCT {
+        for line in section(text, "Service") {
+            assert!(
+                !(line.starts_with("Environment=") && line.contains("LAMP_TASKS_THINK=")),
+                "{unit}: the obsolete environment opt-in must not replace the root kit flag"
+            );
+        }
+    }
+    let docs = include_str!("../../../docs/switches.md");
+    assert!(docs.contains("| Connect SDK (Tasks fast) |"));
+}
+
+/// `LAMP_ONE_FACE_FORGETS_ON_YES` is off in the product until the merged all-on memory
+/// corpus shows a gain with 0 privacy leaks (the lead, 5 Dec; #9303): the
+/// voice's unit never names it, not even in a commented-out line.
+#[test]
+fn the_product_voice_unit_names_no_9303_switch() {
+    let voice = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "lamp-voice.service")
+        .unwrap()
+        .1;
+    assert!(
+        !voice.contains("LAMP_ONE_FACE_FORGETS_ON_YES"),
+        "the voice's unit names LAMP_ONE_FACE_FORGETS_ON_YES (#9303: in no product unit)"
+    );
 }

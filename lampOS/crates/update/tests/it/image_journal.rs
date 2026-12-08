@@ -9,8 +9,8 @@ const DROP_IN: &str = "etc/systemd/journald.conf.d/zz-lamp-journal.conf";
 const RAM_DISK: u64 = 50 << 20;
 
 fn image_file() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../robots/lamp/rootfs")
+    crate::repo_file::root()
+        .join("robots/lamp/rootfs")
         .join(DROP_IN)
 }
 
@@ -66,6 +66,10 @@ fn keys(text: &str) -> BTreeMap<String, String> {
 
 #[test]
 fn the_journal_is_kept_well_inside_the_ram_disk() {
+    // Outside lampOS/: skipped in a lampOS-only copy (`repo_file`, #9220).
+    if crate::repo_file::path("robots/lamp/rootfs").is_none() {
+        return;
+    }
     let keys = keys(&std::fs::read_to_string(image_file()).unwrap());
     let size = |key: &str| bytes(&keys[key]);
     // The journal and the space it leaves free fit the disk, with room for
@@ -85,6 +89,10 @@ fn the_journal_is_kept_well_inside_the_ram_disk() {
 /// Skipped where there is no `systemd-analyze` (macOS).
 #[test]
 fn systemd_reads_it_last_beside_another_drop_in() {
+    // Outside lampOS/: skipped in a lampOS-only copy (`repo_file`, #9220).
+    if crate::repo_file::path("robots/lamp/rootfs").is_none() {
+        return;
+    }
     let Ok(version) = Command::new("systemd-analyze").arg("--version").output() else {
         eprintln!("no systemd-analyze here: skipped");
         return;

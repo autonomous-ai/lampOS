@@ -16,8 +16,10 @@ mod day_shed_held;
 mod decline_silent;
 mod desk_noticing_state;
 mod dont_know;
+mod exchange_words;
 mod face_sticky;
 mod forces_past_name;
+mod guest_words;
 mod held_consent;
 mod held_forget;
 mod held_rename;
@@ -38,6 +40,7 @@ mod music_scope;
 mod music_warm_name;
 mod name_carries;
 mod name_near;
+mod name_words_rule;
 mod needs_face_said;
 mod not_for_me_words;
 mod nudge_claim;
@@ -51,6 +54,7 @@ mod remove_words;
 mod round_one_forced;
 mod schedule_change;
 mod sent_write;
+mod setup_input;
 mod short_done;
 mod short_sound_name;
 mod skill_claim;
@@ -77,6 +81,13 @@ struct Script {
     /// `LAMP_SECOND_TURN_LANGUAGE`), in order, none for the lamp's own.
     languages: Mutex<Vec<Option<crate::turn_language::TurnLanguage>>>,
     listen_error: Option<net::Error>,
+    /// How long each stream takes to open, in the order they are asked for.
+    listen_after: Mutex<VecDeque<Option<Duration>>>,
+    /// While set, every stream but the first opened refuses each block as
+    /// a full queue does.
+    later_queues_full: Arc<AtomicBool>,
+    /// The samples each stream took, in the order they were asked for.
+    samples_each: Mutex<Vec<Arc<AtomicUsize>>>,
     heard: Mutex<VecDeque<net::Result<String>>>,
     samples_heard: Arc<AtomicUsize>,
     chats: Mutex<VecDeque<Vec<net::Result<ChatEvent>>>>,
@@ -175,6 +186,8 @@ struct ScriptListener {
     sent: AtomicUsize,
     flushed: Arc<AtomicUsize>,
     said: Vec<String>,
+    full: Option<Arc<AtomicBool>>,
+    own: Arc<AtomicUsize>,
 }
 impl Listener for ScriptListener {
     fn watch_called_question(&self, _: bool) -> Option<Arc<std::sync::atomic::AtomicU64>> {
@@ -196,6 +209,14 @@ impl Listener for ScriptListener {
         !self.closed.load(Ordering::Relaxed)
     }
     fn send(&self, samples: &[i16]) -> net::Result<()> {
+        if self
+            .full
+            .as_ref()
+            .is_some_and(|full| full.load(Ordering::SeqCst))
+        {
+            return Err(net::Error::Protocol("the stream's queue is full"));
+        }
+        self.own.fetch_add(samples.len(), Ordering::SeqCst);
         let sent = self.sent.fetch_add(samples.len(), Ordering::Relaxed) + samples.len();
         if self.drops_after.is_some_and(|after| sent > after) {
             return Err(net::Error::Transport("speech-to-text stream"));
@@ -241,7 +262,10 @@ impl Services for Script {
     }
 
     fn listen(&self) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
-        self.listened.fetch_add(1, Ordering::Relaxed);
+        let earlier = self.listened.fetch_add(1, Ordering::Relaxed);
+        let after = self.listen_after.lock().unwrap().pop_front().flatten();
+        let own = Arc::new(AtomicUsize::new(0));
+        self.samples_each.lock().unwrap().push(own.clone());
         let result = match &self.listen_error {
             Some(error) => Err(error.clone()),
             // A listener kept for a line the script never plays hears none.
@@ -262,9 +286,16 @@ impl Services for Script {
                 sent: AtomicUsize::new(0),
                 flushed: self.flushed.clone(),
                 said: self.said.lock().unwrap().pop_front().unwrap_or_default(),
+                full: (earlier > 0).then(|| self.later_queues_full.clone()),
+                own,
             }) as Box<dyn Listener>),
         };
-        Box::pin(async move { result })
+        Box::pin(async move {
+            if let Some(after) = after {
+                tokio::time::sleep(after).await;
+            }
+            result
+        })
     }
 
     fn chat_without(
@@ -605,6 +636,9 @@ async fn turn_within(engine: &mut Engine, wait: Duration) -> Vec<String> {
                 (format!("words_end:{unfinished:?}"), false)
             }
             ProviderOutput::StepCallHeard { request } => (format!("step_call:{request}"), false),
+            ProviderOutput::PersonTranscript { request, .. } => {
+                (format!("person_transcript:{request}"), false)
+            }
             ProviderOutput::OwnWordsSaid { request } => (format!("own_words:{request}"), false),
             ProviderOutput::ServiceCalled { request } => (format!("service:{request}"), false),
             ProviderOutput::StopAnswered { request } => (format!("stop:{request}"), false),
@@ -4616,7 +4650,8 @@ async fn called_question_prepares_once_and_only_the_committed_answer_plays() {
         let script = Arc::new(Script {
             heard: Mutex::new([Ok(words.into())].into()),
             early: Mutex::new([early].into()),
-            finish_after: Some(ms(if on && !resumed { 0 } else { 250 })),
+            // Hold Finalize latency identical in all four replay arms.
+            finish_after: Some(ms(250)),
             first_event_after: Some(ms(700)),
 
             chats: Mutex::new(chats.into()),
@@ -6479,6 +6514,82 @@ fn reminder(request: u64, text: &str) -> ProviderInput {
     }
 }
 
+/// #9373 (`LAMP_LAMP_LINES_OWNER`): a skill's say, a nudge, task news and a
+/// reminder are admitted in the owner's scope, sticky (no forget or yes runs
+/// on it), with an owner; with none, or the camera closed to memory, or the
+/// switch off, the room's as before. A line going on from a person's (the
+/// ask again) stays the room's.
+#[tokio::test]
+async fn the_lamps_own_lines_are_admitted_in_the_owners_scope() {
+    use crate::memory_scope::{FaceCache, ScopeLease};
+    let engine_with = |camera: bool| {
+        let (engine, _, _) = scripted(Arc::new(Script::default()));
+        let runner: ScopedToolRunner =
+            Arc::new(|_, _, _, _, _: ScopeLease| Box::pin(async { json!({"ok":true}) }));
+        let mut engine = engine.saying_reminders(true).with_memory_scope(
+            lamp_turn_owner::BootId::new([9; 16]).unwrap(),
+            Arc::new(FaceCache::default()),
+            runner,
+            None,
+        );
+        engine.memory_camera(camera, 1);
+        engine
+    };
+    let kinds = || {
+        [
+            written(1, "(A skill says: the plants on the desk need water.)"),
+            written(2, "(Sip of water: suggest a glass of water.)"),
+            written(
+                3,
+                "(Your agent finished the task: the report is in your folder.)",
+            ),
+            reminder(4, "Call the dentist"),
+        ]
+    };
+    let admitted = |engine: &Engine| {
+        let lease = engine.memory_lease().unwrap();
+        let scope = lease.scope().unwrap();
+        (scope.person().map(str::to_owned), scope.sticky())
+    };
+    // The desk held (`LAMP_DESK_OWNER_HOLD`), nobody at it.
+    let _desk = crate::lamp_lines_owner::desk_held_for_test();
+    crate::lamp_lines_owner::set_on_for_test(true);
+    crate::known_faces::owner_for_test(Some(Some("Ann".into())));
+    let owner = crate::known_faces::owner_snapshot()
+        .and_then(|owner| owner.person)
+        .unwrap();
+    let mut engine = engine_with(true);
+    for input in kinds() {
+        engine.submit(input);
+        assert_eq!(admitted(&engine), (Some(owner.clone()), true));
+    }
+    engine.submit(written(5, crate::speak_up::ASK_AGAIN_NOTE));
+    assert_eq!(admitted(&engine), (None, false), "the ask again");
+    // The camera closed to memory: the room's.
+    let mut engine = engine_with(false);
+    for input in kinds() {
+        engine.submit(input);
+        assert_eq!(admitted(&engine), (None, false));
+    }
+    // No owner: the room's, as today.
+    crate::known_faces::owner_for_test(Some(None));
+    let mut engine = engine_with(true);
+    for input in kinds() {
+        engine.submit(input);
+        assert_eq!(admitted(&engine), (None, false));
+    }
+    // Off: the room's, owner or not.
+    crate::lamp_lines_owner::set_on_for_test(false);
+    crate::known_faces::owner_for_test(Some(Some("Ann".into())));
+    let mut engine = engine_with(true);
+    for input in kinds() {
+        engine.submit(input);
+        assert_eq!(admitted(&engine), (None, false));
+    }
+    crate::known_faces::owner_for_test(None);
+    crate::at_desk::set_on_for_test(false);
+}
+
 /// The only voice (`LAMP_VOICE_ROUTE=second`, with the lamp saying its
 /// reminders) says a due reminder as the Live route does: the chat is
 /// given the Live route's own note for it, the item's words as data, and
@@ -7495,6 +7606,7 @@ async fn told_the_walk_is_under_way_a_made_up_step_is_not_said() {
         privacy_generation: 1,
         on: true,
         updating: None,
+        state: None,
     })
     .unwrap();
     engine.submit(serde_json::from_str(&wire).unwrap());
@@ -8404,6 +8516,7 @@ fn the_usage_limit_line_has_each_language() {
         Language::Chinese,
         Language::Korean,
         Language::French,
+        Language::Danish,
     ] {
         assert_ne!(
             fixed_in(Some(language), DOWN_LINE_LIMIT),
@@ -10541,6 +10654,31 @@ fn a_looks_scope_and_hits_follow_the_asker_held_ones_get_none() {
     let told = super::worker::look_tool_with(true).parameters.unwrap();
     assert!(told["properties"]["question"].is_object());
     assert!(told["properties"]["told"].is_object());
+}
+
+/// `LAMP_LOOK_ASKED_ABOUT` (the look set's run on lamp-6baf, 7 Dec: 2 of 11
+/// colour and count questions looked): with the switch the look's
+/// description also names a question about a thing in view; off, it is
+/// the description as it was, word for word.
+#[test]
+fn the_look_asked_about_names_questions_about_a_thing_in_view() {
+    assert_eq!(
+        super::worker::look_description(false),
+        super::worker::LOOK_DESCRIPTION
+    );
+    let about = super::worker::look_description(true);
+    for words in [
+        "Look with your eye at what is in front of you",
+        "what colour it is",
+        "how many there are",
+        "what it says",
+        "what it costs",
+        "Never for looking something up on the web",
+        "never moves your head",
+    ] {
+        assert!(about.contains(words), "{words}: {about}");
+    }
+    assert_eq!(crate::look_told::ABOUT_ENVIRONMENT, "LAMP_LOOK_ASKED_ABOUT");
 }
 
 /// A skill's answer's note for its picture: the words after "When the
@@ -17408,6 +17546,109 @@ async fn a_stop_over_or_just_after_the_answer_gets_the_one_line() {
     // Past the window, or with no answer played, it is the model's.
     assert!(asked("Stop.", false, Some(Duration::from_secs(5))).await);
     assert!(asked("Stop.", false, None).await);
+}
+
+/// On a lamp on 29 Nov, "Hey, Lamp. Stop that task." said within 3 s of
+/// the lamp's "I'm still getting ready; I'll start in a moment." was
+/// answered "Okay, I'll stop there.", the model never asked, and the task
+/// kept working. A stop that names the agent's work goes to the model,
+/// which has `stop_agent_task`, just after the answer and over it, while
+/// that tool is offered (`LAMP_TASKS_NOW`) and work handed over may be
+/// going; "Stop it." there still gets the one line. Without the tool, or
+/// with no work going, it is a stop as any (the Reviewer-lead's P2 on
+/// #8996): the line, the conversation closed, the agent ask forgotten.
+#[tokio::test]
+async fn a_stop_that_names_the_agents_work_just_after_the_answer_reaches_the_model() {
+    // It may close the voice's conversation: hold the thread and leave it new.
+    let _thread = crate::provider_worker::tests::one_thread();
+    let _closes = crate::thread::closes_for_test();
+    // What a turn did: its labels, whether the model was asked, whether the
+    // conversation closed, and whether an agent ask was forgotten.
+    async fn run(words: &str, over: bool, task_stops: bool) -> (Vec<String>, bool, bool, bool) {
+        *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
+        let script = Arc::new(Script {
+            heard: Mutex::new([Ok(words.to_owned())].into()),
+            chats: Mutex::new([vec![text("Okay."), Ok(ChatEvent::Done)]].into()),
+            ..Script::default()
+        });
+        let (built, _, _) = scripted(script.clone());
+        let mut engine = built
+            .ending_spoken_stops(true)
+            .offering_task_stops(task_stops);
+        const BEGAN_US: u64 = 100_000_000;
+        // The answer's last sound played 1 s before the line began.
+        engine
+            .shared
+            .said_until_us
+            .store(BEGAN_US - 1_000_000, Ordering::Relaxed);
+        let forgets = crate::agent_asks::forgets();
+        engine.submit(start_marked(1, over, false, false));
+        engine.submit(ProviderInput::Audio {
+            request: 1,
+            privacy_generation: 1,
+            sequence: 1,
+            read_completed_at_us: BEGAN_US,
+            capture_span_us: None,
+            samples: vec![0; lamp_audio::CAPTURE_SAMPLES],
+        });
+        engine.submit(end(1));
+        let out = turn(&mut engine).await;
+        let asked = !script.asked.lock().unwrap().is_empty();
+        let closed = crate::thread::THREAD.lock().unwrap().closed_at().is_some();
+        let forgot = crate::agent_asks::forgets() > forgets;
+        *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
+        (out, asked, closed, forgot)
+    }
+    let stops = format!("said:{}", crate::spoken_stop::LINE);
+    let fixed = |work: &str, over: bool, done: &(Vec<String>, bool, bool, bool)| {
+        let (out, asked, closed, forgot) = done;
+        assert!(!asked, "{work} (over {over}): {out:?}");
+        assert!(out.contains(&stops), "{work} (over {over}): {out:?}");
+        assert!(out.iter().any(|o| o == "stop:1"), "{work}: {out:?}");
+        assert!(closed, "{work} (over {over}): not closed");
+        assert!(forgot, "{work} (over {over}): the agent ask not forgotten");
+    };
+    // `LAMP_TASKS_NOW` off: no stop tool, so the fixed path, work going or
+    // not ("Stop the agent." while the lamp asks its agent).
+    crate::agent_tasks::handed_over("w3", "Look up solar panels", None, String::new());
+    for over in [false, true] {
+        for work in ["Stop the agent.", "Stop the solar battery task."] {
+            fixed(work, over, &run(work, over, false).await);
+        }
+    }
+    // With it and work going: the model's, the work's name with words
+    // between too (the Reviewer's P2 4 on #8996).
+    for work in [
+        "Hey, Lamp. Stop that task.",
+        "Stop the task.",
+        "Stop the research.",
+        "Stop the agent.",
+        "Stop the task now.",
+        "Stop the solar battery task.",
+        "Stop the solar battery one.",
+    ] {
+        for over in [false, true] {
+            let (out, asked, ..) = run(work, over, true).await;
+            assert!(asked, "{work} (over {over}): {out:?}");
+            assert!(!out.contains(&stops), "{work} (over {over}): {out:?}");
+            assert!(!out.iter().any(|o| o == "stop:1"), "{work}: {out:?}");
+        }
+    }
+    // A stop that names no work is the line's, tool or not: "that one"
+    // alone names nothing in particular.
+    for plain in ["Stop it.", "Stop that one.", "Stop telling the story."] {
+        let done = run(plain, false, true).await;
+        fixed(plain, false, &done);
+    }
+    // With it and nothing handed over: the fixed path.
+    crate::agent_tasks::forget_handed("w3");
+    for over in [false, true] {
+        fixed(
+            "Stop that task.",
+            over,
+            &run("Stop that task.", over, true).await,
+        );
+    }
 }
 
 /// The first builder on #4710 (2 Nov): a cut-in that ended the answer with

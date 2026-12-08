@@ -1,0 +1,119 @@
+# Các công tắc
+
+## Connect SDK và kit phát triển (#9438)
+
+Connect SDK có sẵn trong ứng dụng (`control.set`) điều khiển kit. Lựa chọn
+chung duy nhất là `/etc/systemd/system/lamp-control.service.d/developer.conf`,
+nội dung chính xác `[Service]\nEnvironment=LAMP_CONTROL=on\n`, tệp thường
+thuộc root quyền0644 trong thư mục root0755. Thiếu hoặc sai là tắt.
+`lamp_msgs::kit::on()` kiểm tra chung; Bridge dùng `lamp-setup kit check` chỉ
+đọc làm ExecCondition. Root có thể dùng `lamp-setup kit on|off` để đổi cùng
+lựa chọn. Bỏ qua cờ cũ `/etc/lampOS/kit/on` và biến môi trường; không thêm UI
+hay yêu cầu người dùng SSH.
+
+Thao tác giữ khóa updater, dừng Bridge trước, đổi thiết lập, tải lại systemd,
+khôi phục Eyes/Tasks đang chạy, khởi động lại Control rồi bật Bridge cuối cùng.
+Tắt đóng Bridge và cửa local agent trước khi trả lời. Vẫn giữ phục hồi qua
+developer.pending; reset xóa thiết lập và marker. Cài đặt giữ lựa chọn ứng
+dụng và không tạo liên kết unit. Quyền camera, riêng tư và giới hạn chuyển
+động vẫn có hiệu lực.
+
+Xem [vòng đời kit](developer-kit-product_vi.md) và [danh mục tiếng Anh](../switches.md).
+
+## Lời gọi theo âm và theo chữ (#9697, `LAMP_NAME_WORDS`)
+
+Tắt trừ khi đặt đúng `on`; không có trong unit nào; chỉ có tác dụng cùng
+`LAMP_SIMPLE_CALL=on`. Khi bật, một lần lamp-name nghe thấy tên chỉ là lời gọi
+khi nó nằm trong một câu mà giọng nói đã cắt (không có câu thì không bao giờ
+mở lời gọi, ở bất kỳ điểm số nào) và thỏa một trong các điều sau:
+
+- chắc chắn theo âm: điểm từ 0.999 trở lên;
+- chữ của chính câu đó mở đầu bằng hey/hi/hello và Lamp/Lam/Lamb (cho phép một
+  từ đệm phía trước), điểm từ 0.1 trở lên;
+- câu mở đầu bằng một từ chỉ có nguyên âm rồi đến tên, điểm từ 0.5 trở lên;
+- đọc lại riêng đoạn âm quanh lúc điểm tăng (1.4 s trước đến 0.45 s sau bước
+  đầu tiên đạt 0.3, chỉ cắt từ âm của lượt đang nghe, vốn đã được gửi tới
+  cùng dịch vụ chuyển giọng nói thành chữ) mở đầu như hai cách trên, điểm từ
+  0.3 đến dưới 0.999.
+
+Điều đầu tiên đúng sẽ quyết định, theo thứ tự: chữ của chính câu mở đầu bằng
+"OK Lamp" (không bao giờ là lời gọi, ở mọi điểm số); chắc chắn theo âm; chữ của
+chính câu; rồi mới đến lần đọc lại, nơi "OK Lamp" cũng không là lời gọi. Vì
+vậy "OK Lamp" của lần đọc lại không bác bỏ một lần nghe chắc chắn hay một câu
+mà chữ của chính nó mở đầu bằng lời gọi. Một
+lần nghe ở ngưỡng của lamp-name (0.9 đến dưới 0.999) mà không thỏa điều nào
+thì không còn là lời gọi. Chỉ câu do lần đọc lại quyết định mới chờ nó, tối đa
+3.0 s; trễ hoặc lỗi thì không tính và được đếm trong nhật ký. Mỗi lần đọc lại
+thuộc về lượt của nó: lượt kết thúc, lệnh dừng, tắt tiếng, thay đổi quyền
+riêng tư hay giọng nói tắt đều kết thúc nó, sau đó không gửi thêm âm nào và
+kết quả đến muộn không được tính. Nhật ký chỉ ghi lớp và số đếm, không
+ghi chữ nào. lamp-name phải chạy với `--steps 0.1`.
+
+`LAMP_NAME_WORDS_BARS` đặt sáu ngưỡng `sure,line,vowel,segment,greeting,short`,
+mỗi ngưỡng là điểm từ 0.05 đến 1 hoặc `off`; mặc định
+`0.999,0.1,0.5,0.3,off,off`. Hai đường `greeting` và `short` tắt theo mặc
+định: trên bản ghi của chính lamp-dbda ngày 8/12, cả 4 lời gọi mở nhầm trong
+cuộc họp đều đến từ hai đường này.
+
+Có thể thêm ngưỡng thứ bảy, `near` (mặc định tắt; sáu ngưỡng vẫn có nghĩa
+như cũ): trong một câu giọng nói đã cắt, lần nghe tên đạt ngưỡng này là lời
+gọi khi lần đọc thứ hai của đoạn chứa tên mở đầu gần giống lời gọi: ghép chữ
+cái của hai từ đầu sau các từ đệm, tối đa 12 chữ, cách `heylamp`, `hilamp`
+hoặc `hellolamp` không quá 2 lần sửa chữ. Không áp dụng khi lần đọc đó đã là
+lời gọi viết đúng hoặc "OK Lamp"; "OK Lamp" ở câu hay ở đoạn vẫn từ chối.
+Không bao giờ xét trên chữ của chính câu, và cần ngưỡng `segment` bật. Nhật
+ký ghi `path=segment_near`, không ghi chữ nào. Số liệu (bản phát lại ngoại
+tuyến của người xây đầu tiên, lamp-dbda ngày 8/12, ở 0.9): thêm 4 lời gọi
+trên 400, không mở thêm câu nào không phải lời gọi, không gì trong 0.99 giờ
+cuộc họp.
+
+Kèm theo một phép đo thử, không mở lời gọi nào: với mỗi lần nghe tên từ 0.5
+trở lên mà không nằm trong câu nào giọng nói đã cắt, nhật ký có một dòng chỉ
+gồm số, cho biết âm đó "sáng" đến đâu (`bright_db`, `level_db`, `active`,
+`window_ms`, `path=no_line`). Chỉ giữ số, không giữ âm: mỗi khối 10 ms cho ba
+số (năng lượng, công suất 150 Hz đến 1 kHz, công suất 2 kHz đến 7 kHz) tính
+trên 32 ms mới nhất, giữ 3.2 s trong bộ nhớ, không gửi đi, không ghi lại, và
+xóa khi quyền riêng tư thay đổi hoặc âm của micrô bị ngắt quãng.
+
+`LAMP_NAME_QUIET` (`on` đúng chữ; mặc định tắt; chỉ có tác dụng khi
+`LAMP_NAME_WORDS=on`, nếu đặt riêng thì không làm gì và giọng nói báo một lần
+lúc khởi động): đường cho lời gọi nhỏ. Một lần nghe tên không nằm trong câu
+nào là lời gọi khi điểm cao nhất từ 0.999 trở lên, hoặc từ 0.9 trở lên và
+phép đo trên đo được với `bright_db` từ -5.0 trở lên. Ngoài ra không gì mở
+lời gọi: dưới 0.9, tối hơn -5.0 dB, hoặc không đo được thì vẫn đóng; lần nghe
+nằm trong một câu vẫn theo quy tắc chữ như cũ. Không giữ và không gửi thêm âm
+nào: chỉ dùng ba số mỗi khung 10 ms mà phép đo đã giữ. Lời gọi được báo trên
+bus (`name/quiet`), và tuyến thứ hai xử lý như lần nghe 0.9 không có câu của
+lamp-name khi chưa có quy tắc chữ: câu có chữ đầu tiên bắt đầu trong 15 s là
+câu hỏi của lời gọi đó. Tắt micrô hoặc thay đổi quyền riêng tư thì không mở
+gì. Dòng nhật ký của mỗi lần nghe ghi tầng đã mở hoặc lý do đóng, chỉ gồm số
+(`quiet=call_sure`, `call_bright`, `closed_under_the_bar`, `closed_dull`,
+`closed_not_measurable`, `closed_own_voice`, `closed_late`,
+`closed_short_window`). Cần thêm `LAMP_SIMPLE_CALL=on` và
+`LAMP_HEARD_CALL_TAKES_NEXT_LINE=on` để tuyến thứ hai xử lý được lời gọi;
+thiếu một trong hai thì không lời gọi nào được xét và giọng nói báo một lần
+lúc khởi động. Lần nghe bắt đầu trong chính giọng của đèn hoặc trong 1.5 s
+sau đó không bao giờ là lời gọi, dù điểm cao đến đâu (#9343). Tầng "sáng" chỉ
+xét trên cửa sổ trọn vẹn, liên tục của chính lần nghe đó: bước đến quá trễ
+hoặc cửa sổ không đủ thì đóng. Âm của micrô bị ngắt thì bỏ luôn lần nghe đang
+giữ cùng số đo của nó và mọi bước đến sau cho âm trước lúc ngắt. Khi đèn ngủ
+hoặc tắt tiếng, giọng nói không nhận âm và không cắt câu nào nên không gì
+được mở. Đường này không có thời gian chờ riêng giữa các lời gọi. Số liệu (bản phát lại ngoại tuyến của người xây
+đầu tiên trên bản ghi lamp-dbda ngày 8/12, chưa phải chạy thật): 344 trên
+400 lời gọi so với 326; 24 câu không phải lời gọi bị mở so với 22.
+
+`LAMP_NAME_QUIET_BARS` đặt ba ngưỡng của đường này, `sure,bright,bright_db`,
+chỉ được đọc khi `LAMP_NAME_QUIET=on`: mỗi ngưỡng là một số hoặc `off` (hai
+điểm từ 0.5 đến 1, độ sáng từ -20 đến 20 dB). Không đặt hoặc để trống là
+`0.999,0.9,-5.0`, đúng như đường này đã xây; giá trị không hợp lệ bị từ chối
+một lần trong nhật ký lúc khởi động và dùng ngưỡng mặc định. `off` tắt tầng
+đó. Dòng lúc khởi động ghi các ngưỡng đang dùng. Mọi thứ khác giữ nguyên.
+Mục đích: để lần chạy trên đèn thử tầng "sáng" từ 0.8 (bản phát lại ngoại
+tuyến trên một đèn, chưa phải kết quả trên đèn: thêm 3 lời gọi trên 400,
+không mở thêm câu nào không phải lời gọi, không gì trong 0.99 giờ cuộc họp).
+
+`LAMP_NAME_WORDS` và `LAMP_NAME_QUIET` tắt cho đến khi có số liệu trên chính
+chiếc đèn của người xây đầu tiên (#9697); sau đó được bật theo quy trình thông
+thường: một pull request trên một chuyến tàu, cổng kiểm tra, rồi promote.
+
+Chi tiết: [danh mục tiếng Anh](../switches.md), [second-voice.md](../second-voice.md).

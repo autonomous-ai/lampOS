@@ -1026,6 +1026,17 @@ mod tests {
         let carried = carried_read_as("Tove", 19_836);
         assert!(carried.lease().forgets_need_mouth());
         assert_eq!(forget_asker(Some(&carried.lease())), None);
+        // A room's line kept for the owner away (`LAMP_OWNER_AWAY_KEEP`,
+        // #9374): its keep only, never a rename's ask or yes.
+        let away = scope_of(19_837, room());
+        let lease = away.lease();
+        assert!(lease.keep_for_owner_away(&tove));
+        assert_eq!(rename_asker(Some(&lease)), None, "away: no ask held");
+        let one_face = lease.kept_by_one_face();
+        assert!(
+            verdict(&carried_turn(&yes, &asker, &lease, &one_face)).is_err(),
+            "away: no yes"
+        );
     }
 
     /// A no, another name or a lamp answer that said no new name drops it,

@@ -170,3 +170,5 @@ object JSON tối đa 2.048 byte, hoặc `{"call", "error"}`, một dòng tối 
 Sau 4,5 s không có trả lời, lamp-control gửi `{"ev":"app.call.stopped","call","why":"timeout"}`. Schema
 (`control.schema.json`: `app_event`, `app_request`, `tools` và `taken` của reply) liệt kê chúng, nên hai SDK nhận
 `lamp.on("app.call")`, `lamp.answer(...)` và `lamp.tools` ([control.md](../control.md), [apps.md](../apps.md)).
+
+Xem [vòng đời bộ công cụ phát triển](developer-kit-product_vi.md) về lựa chọn dùng chung, updater cấp 14 và phục hồi khi lỗi.

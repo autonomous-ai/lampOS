@@ -1,0 +1,28 @@
+# A spell from 10:00; down to 900 ppm by 95 minutes and 20 minutes there; a
+# second spell from 900; then 700. Once, at 18 minutes: the dim ends in the
+# dip (94.5 minutes), under 1,000, but the second spell does nothing, since
+# the air never came to 850 (the skill's own `rearm` line).
+clock = "10:00"
+
+[[expect]]
+at = "1080s"
+within = "30s"
+call = "body.gesture"
+args = { gesture = "sleepy" }
+
+[[expect]]
+at = "1080s"
+within = "30s"
+call = "light"
+args = { dim = 1, until = "ends" }
+
+[[expect]]
+at = "1080s"
+within = "30s"
+call = "say"
+args = { note = "The air at the desk has turned stuffy. Say so in one short, casual sentence, with at most one practical suggestion, such as letting some fresh air in; no numbers, units or sensor names." }
+
+[[expect]]
+at = "5670s"
+within = "30s"
+call = "ends"

@@ -487,6 +487,7 @@ pub fn keep_between_rounds(
     records: &Path,
     systemd: &mut dyn Systemd,
     gateway: Gateway,
+    now_unix_ms: u64,
     say: &mut dyn FnMut(&str),
 ) {
     let there =
@@ -500,9 +501,12 @@ pub fn keep_between_rounds(
         return;
     }
     if gateway == Gateway::Wanted && hermes_install::cut_off_carry(root) {
-        ask_recovery(root, records, systemd, say);
+        ask_recovery(root, records, systemd, now_unix_ms, say);
         return;
     }
+    // No mark (a recovery succeeded, or none was owed): a recovery stuck
+    // later backs off from [`RECOVER_FIRST_MS`] again.
+    let _ = fs::remove_file(records.join(RECOVER_WAIT));
     let enabled = fs::symlink_metadata(on(root, WANTS)).is_ok();
     let active = gateway_state(systemd);
     let up = matches!(active.as_deref(), Some("active" | "activating"));
@@ -530,10 +534,39 @@ pub fn keep_between_rounds(
 /// waits: the ask holds the next look while the one-shot answers it, and
 /// the look after starts the gateway once the mark is gone, or asks again.
 /// The one-shot says the outcome, a failure once per distinct error.
-fn ask_recovery(root: &Path, records: &Path, systemd: &mut dyn Systemd, say: &mut dyn FnMut(&str)) {
+///
+/// #9170: a recovery that stays stuck is not asked again at every look (a
+/// root spawn each 10 s): each ask waits [`RECOVER_FIRST_MS`] after the
+/// first, doubled at each ask to [`RECOVER_MOST_MS`] at most, kept in
+/// `records`' [`RECOVER_WAIT`]; a look that finds the mark gone takes it out.
+fn ask_recovery(
+    root: &Path,
+    records: &Path,
+    systemd: &mut dyn Systemd,
+    now_unix_ms: u64,
+    say: &mut dyn FnMut(&str),
+) {
     if !gateway_down(systemd) || openclaw_install::one_shot_at_work(systemd) {
         return;
     }
+    let wait_file = records.join(RECOVER_WAIT);
+    let (next_at, wait) = fs::read_to_string(&wait_file)
+        .ok()
+        .and_then(|text| {
+            let (at, wait) = text.trim().split_once(' ')?;
+            Some((at.parse::<u64>().ok()?, wait.parse::<u64>().ok()?))
+        })
+        .unwrap_or((0, 0));
+    // A next ask further away than its wait: the clock went back (a boot
+    // before the time is synced), so it is not waited for.
+    if now_unix_ms < next_at && next_at - now_unix_ms <= wait {
+        return;
+    }
+    let wait = wait
+        .saturating_mul(2)
+        .clamp(RECOVER_FIRST_MS, RECOVER_MOST_MS);
+    let next = format!("{} {wait}", now_unix_ms.saturating_add(wait));
+    let _ = write_whole(&wait_file, next.as_bytes(), 0o600);
     let asked = hermes_install::ask_recover(records)
         .map_err(|error| error.to_string())
         .and_then(|()| crate::harness_install::start(root, systemd));
@@ -543,12 +576,23 @@ fn ask_recovery(root: &Path, records: &Path, systemd: &mut dyn Systemd, say: &mu
         let why = format!("{} not started: {why}", crate::harness_install::UNIT);
         if fs::read_to_string(&said).ok().as_deref() != Some(why.as_str()) {
             say(&format!(
-                "{UNIT} not started: Hermes's state a cut-off carry moved is not put back yet, as {why}; tried again at the next look"
+                "{UNIT} not started: Hermes's state a cut-off carry moved is not put back yet, as {why}; asked again after the keeper's wait"
             ));
             let _ = write_whole(&said, why.as_bytes(), 0o600);
         }
     }
 }
+
+/// Where the keeper keeps its wait before it asks for a recovery again
+/// ([`ask_recovery`], #9170): "<next ask, unix ms> <wait, ms>".
+pub const RECOVER_WAIT: &str = "hermes-recover-wait";
+
+/// A stuck recovery's first wait, doubled at each ask...
+pub const RECOVER_FIRST_MS: u64 = 10_000;
+
+/// ...to 5 min at most: 16 asks in a stuck recovery's first hour (at 0, 10,
+/// 30, 70, 150, 310 s, then every 300 s), 12 an hour after.
+pub const RECOVER_MOST_MS: u64 = 300_000;
 
 /// The gateway kept as `gateway` says: wanted, [`gateway_on`]; not wanted,
 /// [`gateway_idle`]; unknown, nothing. `round`: a round's look, which
@@ -626,8 +670,29 @@ fn gateway_on(root: &Path, systemd: &mut dyn Systemd, round: bool, say: &mut dyn
         return;
     }
     match systemd.start_added(UNIT) {
-        Ok(()) => say(&format!("{UNIT} started: Hermes is the lamp's agent")),
+        Ok(()) => say(&start_said(root, systemd)),
         Err(why) => say(&format!("{UNIT} not started: {why}")),
+    }
+}
+
+/// What a start asked ([`Systemd::start_added`]) is journaled as (#9170):
+/// "started" only with the gateway `active` or `activating`; "skipped"
+/// with it down and Hermes's folder marked as carrying, as the unit's
+/// `ConditionPathExists=!` then holds the start back (a skip, not a
+/// failure: systemd says no error). The mark is read, not
+/// `ConditionResult`: `--no-block` returns before systemd runs the job, so
+/// a `no` read then can be an earlier skip's. Otherwise the start is said
+/// asked, with the state systemd says now.
+fn start_said(root: &Path, systemd: &mut dyn Systemd) -> String {
+    match gateway_state(systemd).as_deref() {
+        Some("active" | "activating") => format!("{UNIT} started: Hermes is the lamp's agent"),
+        _ if hermes_install::cut_off_carry(root) => format!(
+            "{UNIT} start skipped: Hermes's folder is marked as carrying, so the unit's ConditionPathExists held it back; the keeper starts it once Hermes's state is put back"
+        ),
+        state => format!(
+            "{UNIT} start asked: Hermes is the lamp's agent; systemd says {} for now",
+            state.unwrap_or("nothing")
+        ),
     }
 }
 

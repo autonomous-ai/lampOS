@@ -165,6 +165,7 @@
 //! Nothing of what is said is logged: the skill's name, the priority and
 //! the outcome only.
 mod alone_guard;
+mod observe;
 pub mod tts_cache;
 pub(crate) mod unplug_guard;
 
@@ -2315,6 +2316,26 @@ impl Says {
         recordings: Recordings,
         mutes: crate::control_mute::ControlMutes,
     ) -> io::Result<Self> {
+        Self::serve_observed(
+            path,
+            group,
+            sounds,
+            clips,
+            recordings,
+            mutes,
+            lamp_ipc::actions_done::Reporter::from_environment(lamp_msgs::ActionServer::Say),
+        )
+    }
+
+    fn serve_observed(
+        path: &Path,
+        group: Option<u32>,
+        sounds: &Path,
+        clips: &Path,
+        recordings: Recordings,
+        mutes: crate::control_mute::ControlMutes,
+        observations: lamp_ipc::actions_done::Reporter,
+    ) -> io::Result<Self> {
         let (listener, bound) = bind(path, group)?;
         let (ask, incoming) = mpsc::channel();
         let open = Arc::new(AtomicUsize::new(0));
@@ -2326,7 +2347,17 @@ impl Says {
         let own = ask.clone();
         thread::Builder::new()
             .name("lamp-voice-say".into())
-            .spawn(move || accept(&listener, &ask, &open, &sounds, &recordings, &mutes))?;
+            .spawn(move || {
+                accept(
+                    &listener,
+                    &ask,
+                    &open,
+                    &sounds,
+                    &recordings,
+                    &mutes,
+                    &observations,
+                )
+            })?;
         Ok(Self {
             own,
             incoming,
@@ -3456,16 +3487,29 @@ fn accept(
     sounds: &Arc<Folders>,
     recordings: &Arc<Recordings>,
     mutes: &crate::control_mute::ControlMutes,
+    observations: &lamp_ipc::actions_done::Reporter,
 ) {
     for stream in listener.incoming() {
         let Ok(mut stream) = stream else { continue };
+        let mut observed = observe::Client::new(observations, &stream);
         if open.fetch_add(1, Ordering::AcqRel) >= MOST_WAITING {
             open.fetch_sub(1, Ordering::AcqRel);
-            let _ = writeln!(
+            let written = writeln!(
                 stream,
                 "{}",
                 Outcome::Refused(format!("{MOST_WAITING} wait already")).line()
             );
+            if written.is_err() {
+                observed.finish_as(
+                    lamp_msgs::ActionOutcome::Failed,
+                    Some(lamp_msgs::ActionReason::Io),
+                );
+            } else {
+                observed.finish_as(
+                    lamp_msgs::ActionOutcome::Refused,
+                    Some(lamp_msgs::ActionReason::Busy),
+                );
+            }
             continue;
         }
         let (ask, held, sounds) = (ask.clone(), Arc::clone(open), Arc::clone(sounds));
@@ -3474,7 +3518,7 @@ fn accept(
         let spawned = thread::Builder::new()
             .name("lamp-voice-say-client".into())
             .spawn(move || {
-                serve_client(stream, &ask, &sounds, &recordings, &mutes);
+                serve_client(stream, &ask, &sounds, &recordings, &mutes, observed);
                 held.fetch_sub(1, Ordering::AcqRel);
             });
         if spawned.is_err() {
@@ -3551,6 +3595,7 @@ fn serve_client(
     folders: &Folders,
     recordings: &Recordings,
     mutes: &crate::control_mute::ControlMutes,
+    mut observed: observe::Client,
 ) {
     let caller = caller_of(&stream, recordings.helper_uid);
     // What came after the ask's line, read with it: a held mute's next
@@ -3561,6 +3606,7 @@ fn serve_client(
     let outcome = match read_line_kept(&stream, READ_WITHIN, &mut kept) {
         Err(why) => Outcome::Refused(why.into()),
         Ok(line) => match parse_from(&line, caller).and_then(|mut request| {
+            observed.operation(&request);
             match &request.words {
                 Words::SoundAt(path) => {
                     request.words = Words::Sound(read_skill_sound(path, &folders.sounds)?);
@@ -3634,7 +3680,7 @@ fn serve_client(
             Ok(Request {
                 words: Words::Listen(on),
                 ..
-            }) => return serve_listen(stream, on, caller, kept, mutes),
+            }) => return serve_listen(stream, on, caller, kept, mutes, observed),
             // A stream the voice does not take: off, as a voice without it.
             Ok(Request {
                 words: Words::Stream { .. },
@@ -3648,7 +3694,7 @@ fn serve_client(
                 let mut monitor = match Watch::for_request(&request, owner_seen_alone, read_at_us) {
                     Ok(monitor) => monitor,
                     Err(why) => {
-                        let _ = writeln!(stream, "{}", Outcome::Refused(why.into()).line());
+                        observed.reply(&mut stream, &Outcome::Refused(why.into()));
                         return;
                     }
                 };
@@ -3696,13 +3742,15 @@ fn serve_client(
                     // A stream holds the connection for its sound and counts
                     // ([`crate::speaker_stream`]), answered as any ask.
                     if let Some(by) = stream_by {
-                        return crate::speaker_stream::hold(
-                            stream,
-                            answered,
-                            cancel,
-                            by,
-                            std::mem::take(&mut kept),
-                        );
+                        return observed.stream(|| {
+                            crate::speaker_stream::hold(
+                                stream,
+                                answered,
+                                cancel,
+                                by,
+                                std::mem::take(&mut kept),
+                            )
+                        });
                     }
                     // The voice answers an ask not begun in time itself;
                     // begun, the turn may run on past its expiry, so the
@@ -3746,7 +3794,7 @@ fn serve_client(
             }
         },
     };
-    let _ = writeln!(stream, "{}", outcome.line());
+    observed.reply(&mut stream, &outcome);
     if let Some(watch) = watch {
         watch.end(&stream);
     }
@@ -3931,17 +3979,15 @@ fn serve_listen(
     caller: Caller,
     mut kept: Vec<u8>,
     mutes: &crate::control_mute::ControlMutes,
+    mut observed: observe::Client,
 ) {
     use crate::control_mute::{Lift, TAKE_WITHIN, Told};
-    let answer = |stream: &mut UnixStream, outcome: Outcome| {
-        let _ = writeln!(stream, "{}", outcome.line());
-    };
     if on {
-        return answer(&mut stream, Outcome::NothingHeld);
+        return observed.reply(&mut stream, &Outcome::NothingHeld);
     }
     let hold = match mutes.hold() {
         Ok(hold) => hold,
-        Err(why) => return answer(&mut stream, Outcome::Refused(why)),
+        Err(why) => return observed.reply(&mut stream, &Outcome::Refused(why)),
     };
     // A computer that stops reading never holds this thread in a write.
     let _ = stream.set_write_timeout(Some(Duration::from_millis(200)));
@@ -3951,17 +3997,17 @@ fn serve_listen(
         match hold.told() {
             Some(Told::Taken) => {
                 taken = true;
-                answer(&mut stream, Outcome::Muted);
+                observed.reply(&mut stream, &Outcome::Muted);
             }
             Some(Told::Lifted(how)) => {
-                return answer(&mut stream, Outcome::Lifted(how.why().into()));
+                return observed.reply(&mut stream, &Outcome::Lifted(how.why().into()));
             }
             None => {}
         }
         if !taken && asked.elapsed() >= TAKE_WITHIN && hold.give_up() {
-            return answer(
+            return observed.reply(
                 &mut stream,
-                Outcome::Refused("the voice did not take the mute in time".into()),
+                &Outcome::Refused("the voice did not take the mute in time".into()),
             );
         }
         let line = match line_in(&mut kept) {
@@ -3971,24 +4017,32 @@ fn serve_listen(
                 // Gone: the mute goes with it, as its hold drops.
                 Err(()) => return,
             },
-            Err(why) => return answer(&mut stream, Outcome::Refused(why.into())),
+            Err(why) => {
+                return observed
+                    .next(&stream)
+                    .reply(&mut stream, &Outcome::Refused(why.into()));
+            }
         };
-        match parse_from(&line, caller).map(|request| request.words) {
+        let mut next = observed.next(&stream);
+        match parse_from(&line, caller).map(|request| {
+            next.operation(&request);
+            request.words
+        }) {
             Ok(Words::Listen(true)) => {
                 hold.lift(Lift::Asked);
-                return answer(&mut stream, Outcome::Lifted(Lift::Asked.why().into()));
+                return next.reply(&mut stream, &Outcome::Lifted(Lift::Asked.why().into()));
             }
             // Held already: said again once taken.
             Ok(Words::Listen(false)) => {
                 if taken {
-                    answer(&mut stream, Outcome::Muted);
+                    next.reply(&mut stream, &Outcome::Muted);
                 }
             }
-            Ok(_) => answer(
+            Ok(_) => next.reply(
                 &mut stream,
-                Outcome::Refused("a held mute's connection takes listen only".into()),
+                &Outcome::Refused("a held mute's connection takes listen only".into()),
             ),
-            Err(why) => answer(&mut stream, Outcome::Refused(why)),
+            Err(why) => next.reply(&mut stream, &Outcome::Refused(why)),
         }
     }
 }
@@ -5906,6 +5960,8 @@ mod tests {
         .unwrap();
         let (send, received) = mpsc::channel();
         let server = thread::spawn(move || {
+            let observed =
+                observe::Client::new(&lamp_ipc::actions_done::Reporter::default(), &server);
             serve_client(
                 server,
                 &send,
@@ -5915,6 +5971,7 @@ mod tests {
                 },
                 &Recordings::none(),
                 &crate::control_mute::ControlMutes::default(),
+                observed,
             )
         });
         let one = received.recv_timeout(Duration::from_secs(2)).unwrap();

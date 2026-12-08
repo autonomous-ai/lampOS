@@ -622,7 +622,12 @@ mod tests {
         let asked = Instant::now();
         let mut buffer = [0u8; 64];
         // The server gives up after OPEN_WAIT: the read sees the close (or a reset).
-        let _ = idle.read(&mut buffer);
+        // A signal that reaches this process (another test's) interrupts the read; the server
+        // has closed nothing then.
+        while idle
+            .read(&mut buffer)
+            .is_err_and(|error| error.kind() == io::ErrorKind::Interrupted)
+        {}
         let took = asked.elapsed();
         assert!(
             took >= OPEN_WAIT - Duration::from_millis(200) && took < Duration::from_secs(9),

@@ -975,6 +975,13 @@ pub fn present(root: &Path, shown: Shown) -> bool {
     setup_due(root, shown).is_none()
 }
 
+/// OpenClaw's command there under `root`, at any version (#9210): an
+/// OpenClaw the lamp has, maybe an older build's, the one a running
+/// gateway runs, though not [`present`] as this build puts it.
+pub fn command_there(root: &Path) -> bool {
+    on(root, OPENCLAW).is_file()
+}
+
 fn package_due(root: &Path, kit: &Kit) -> Option<&'static str> {
     if !on(root, OPENCLAW).is_file() {
         Some("the OpenClaw command is missing")
@@ -1276,8 +1283,11 @@ pub fn after_round_with(
     }
     if !harness_install::present(root) {
         say("OpenClaw waits for Harness: Harness's one-shot installs it after Harness and Hermes");
-        return match before {
-            Some(said) if said.install == "absent" => None,
+        // A failed or unfinished install stays failed (#9210): an `absent`
+        // over a command it left is told installed (`engines::runs`).
+        return match before.as_ref().map(|said| said.install.as_str()) {
+            Some("absent" | "failed") => None,
+            Some("installing") => Some(write(records, failed(now_unix_ms, "interrupted"))),
             _ => Some(write(
                 records,
                 OpenclawInstall::new("absent", None, now_unix_ms),
@@ -2018,15 +2028,20 @@ fn steps(
         say(&format!(
             "OpenClaw's install waits: {UNIT} is not this build's yet; the next round writes it, and OpenClaw stays as it is until then"
         ));
+        // Never `absent` over an `installing` or no record (#9210): a
+        // command half placed (power lost mid-npm) would be told installed.
         return record(records)
             .filter(|said| said.install != "installing")
-            .unwrap_or_else(|| OpenclawInstall::new("absent", None, now_unix_ms()));
+            .unwrap_or_else(|| failed(now_unix_ms(), "interrupted"));
     }
     // #8225: what the record goes back to when OpenClaw's config check
-    // did not finish, so the next round asks again.
+    // did not finish, so the next round asks again: `interrupted` (retried
+    // in the next window) where it would be `absent`, as an `absent` over
+    // the command this round may have placed is told installed
+    // (`engines::runs`, #9210).
     let unchecked = record(records)
-        .filter(|said| said.install != "installing")
-        .unwrap_or_else(|| OpenclawInstall::new("absent", None, now_unix_ms()));
+        .filter(|said| !matches!(said.install.as_str(), "installing" | "absent"))
+        .unwrap_or_else(|| failed(now_unix_ms(), "interrupted"));
     write(
         records,
         OpenclawInstall::new("installing", None, now_unix_ms()),
