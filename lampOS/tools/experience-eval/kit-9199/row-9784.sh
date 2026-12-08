@@ -44,11 +44,11 @@ LOCK_SHA=a55b878c0665
 # each KEY=value an Environment= line in the unit's /run drop-in. Wed 9 Dec: #9820 only (the Lead 8 Dec 16:30); a
 # lamp-voice line waits for First's answer. A binary comes from AB_ART_ID (lampos-arm64-<AB_HEAD>, "lampOS on ARM64"
 # run AB_RUN, completed/success), its zip digest ART_PIN, read with gh api (read only) and checked by sha.
-AB_PR=9820 AB_HEAD=ce586110d05850608acdf09fdc7396879cf58ee6
-AB_RUN=48024053158 AB_ART_ID=16150404615
-ART_PIN=779f5bfc216fad48624d41ef4c3f638b6da07b07b56ea5efcb539443582911c5
+AB_PR=9820 AB_HEAD=c80b650f4fa38fdae158f9b1d5b111efa8cf733c
+AB_RUN=48034266288 AB_ART_ID=16156952574
+ART_PIN=2ba13fc28d3310279c578c3c14c06a237a6c3d5aae089b4cd7387bfa4c5ed2e3
 AB_B=(
-  "lamp-body 0d7f8140a16f27d2b64b45bd735d94680f6db04267375a3871b992ec5fd993f8 LAMP_BODY_CALL_NEEDS_LINE=on"
+  "lamp-body aa4e6235c35e7be81b33bd70ea35d810ee7b61a15bbc4f8a7f121818cfca4f5b LAMP_BODY_CALL_NEEDS_LINE=on"
 )
 # the lamp side: the stage dir, the drop-in name (sorts after Fifth's zzz-fifth-feedhold.conf), the dead-man unit
 SD=/var/lib/ee9784-ab CONF=zzzz-ee9784-ab.conf DMU=ee9784-ab-deadman

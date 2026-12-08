@@ -41,12 +41,14 @@ result = {"mode": "played", "build": "18407", "label": args.label, "switches": a
 result["bad_moments"] = bad_moments.score(result)
 with open(base + ".json", "w") as f:
     json.dump(result, f)
-t, lag, boot = time.time(), 0.3 if arm == "A" else 1.1, "boot-" + "0" * 32
+t, lag, boot = time.time(), 0.4, "boot-" + "0" * 32
 with open(base + ".journal", "w") as f:
     for i in range(3):
         w = t + 30 * i
         f.write(f"{w:.6f} {boot} lamp-name[1]: lamp-name: accepted-wake counts-only\n")
-        f.write(f"{w + lag:.6f} {boot} lamp-body[2]: lamp-body: gesture called\n")
+        if arm == "B":   # stable's lamp-body writes nothing when it takes a call; #9820 c80b650f4f says the ms held
+            f.write(f"{w + lag:.6f} {boot} lamp-body[2]: lamp-body: a name hearing taken as a call {int(lag * 1000)} ms "
+                    f"after it, on the voice's line (LAMP_BODY_CALL_NEEDS_LINE)\n")
         f.write(f"{w + 3:.6f} {boot} lamp-voice[3]: lamp-voice second: request {i + 1} first answer audio "
                 f"{1500 + 100 * i} ms after the words were heard\n")
 print(f"written {base}.json")

@@ -102,7 +102,7 @@ world ab lamp-0001; abart ab; kab lamp-0001; O=$(outd)
 check ab-pass-2-pairs 'has "RESULT: DONE: AB scored, 2 pairs, rc 0"' 'has "put-back OK (AB drop-ins + stage off, lamp-body exe/values as found"' \
   '[[ $(grep -o "arm [AB] readback" "$O/log.txt" | tr -d "\n") == "arm A readbackarm B readbackarm A readbackarm B readbackarm A readback" ]]' \
   '[[ $(ls "$O"/blocks/*-ab-*.json | grep -vc plays) == 4 ]]' 'grep -q "arm A blocks A1 A2" "$O/ab-report.txt"' \
-  'grep -q "perk-up (heard its name -> gesture called) p50 0.3 s" "$O/ab-report.txt"' 'grep -q "perk-up (heard its name -> gesture called) p50 1.1 s" "$O/ab-report.txt"' \
+  'grep -q "perk-up: no hold line, so taken at once by code" "$O/ab-report.txt"' 'grep -q "perk-up (hearing held for its line, or heard its name -> gesture called) p50 0.4 s" "$O/ab-report.txt"' \
   'grep -q "reason zero_events.*ratio_at_least" "$O/ab-report.txt"' 'grep -q "implicit: wakes 6, turns 6, stray_turns 0" "$O/ab-report.txt"' \
   'grep -q "first answer audio p50" "$O/ab-report.txt"' 'grep -q "scene A: answered 2/4" "$O/ab-report.txt"' \
   '[[ $(shasum -a 256 "$W/upload-lamp-body" | cut -d" " -f1) == "$ABSHA" ]]' \
