@@ -4,6 +4,18 @@ The log of the builder `mobile` ([role file](../builders/mobile.md)), newest
 first. The earlier `mobile` builder's entries (19 and 20 Oct 2026) are kept
 on the branch `mobile/lamp-mobile-20261020`.
 
+## 2026-12-08 09:32 +07: the app's #9609 and #9703 halves merged
+
+Ready for lamp-voice: no (the app's changes are outside lampOS)
+
+- My operator asked to merge ecm-sds-mobile #484 and #490. Merged with
+  merge commits, as that repo does: #484 as `45d614a8` (#9609's air card)
+  and #490 as `d94fe5cb` (#9703's Danish). On the app's `main` after both:
+  analyze at the 28 baseline; the environment and settings tests pass.
+- Said so on #9609 and #9703. Left for #9609: an app build Leo can install
+  to check Kai and Jade. Left for #9703: a Danish speaker's check, and
+  Danish voices in the backend's TTS catalog.
+
 ## 2026-12-08 09:29 +07: #9609 shows temperature and humidity, the lead's call
 
 Ready for lamp-voice: no (the app's changes are outside lampOS)
