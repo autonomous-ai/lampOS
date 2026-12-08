@@ -132,6 +132,8 @@ class SegmentTests(unittest.TestCase):
         reason, (_, texts, _, _) = attribution(self.group)
         self.assertIsNone(reason)
         self.assertTrue(answer_prefix(["the", "sky", "is", "blue"], texts))
+        self.assertTrue(answer_prefix(["it", "is", "10", "30"], ["It is ten thirty."]))
+        self.assertFalse(answer_prefix(["it", "is", "2"], ["It is ten thirty."]))
         self.assertFalse(answer_prefix(["blue"], texts))
         self.assertFalse(
             answer_prefix(["sorry", "my", "thoughts"], ["Sorry, my thoughts are slow."])

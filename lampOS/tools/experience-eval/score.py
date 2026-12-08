@@ -199,8 +199,49 @@ FILLER = re.compile(
 )
 
 
+SMALL_NUMBERS = [
+    "zero",
+    "one",
+    "two",
+    "three",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "nine",
+    "ten",
+    "eleven",
+    "twelve",
+    "thirteen",
+    "fourteen",
+    "fifteen",
+    "sixteen",
+    "seventeen",
+    "eighteen",
+    "nineteen",
+]
+TENS = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"]
+
+
+def spoken_tokens(tokens):
+    normalized = []
+    for token in tokens:
+        if token.isdecimal() and len(token) <= 2 and str(int(token)) == token:
+            number = int(token)
+            if number >= 20:
+                normalized.append(TENS[number // 10 - 2])
+                if number % 10:
+                    normalized.append(SMALL_NUMBERS[number % 10])
+            else:
+                normalized.append(SMALL_NUMBERS[number])
+        else:
+            normalized.append(token)
+    return normalized
+
+
 def speech_content(text):
-    tokens = words(text)
+    tokens = spoken_tokens(words(text))
     if tokens[:1] in (["hey"], ["ok"], ["okay"], ["hello"], ["hi"]):
         tokens = tokens[1:]
     if tokens[:1] == ["lamp"]:
@@ -228,11 +269,11 @@ def question_receipt(group, script):
 def answer_prefix(heard, texts):
     if len(texts) != 1:
         return False
-    expected = words(texts[0])
+    expected = spoken_tokens(words(texts[0]))
     if not expected or FILLER.match(" ".join(expected)):
         return False
     count = min(3, len(expected))
-    return heard[:count] == expected[:count]
+    return spoken_tokens(heard)[:count] == expected[:count]
 
 
 # A matching transcript proves which reply started. Only explicit question/answer
