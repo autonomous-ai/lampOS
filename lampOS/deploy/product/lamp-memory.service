@@ -38,11 +38,18 @@ Environment=LAMP_MEMORY_RANK_MATCH_FIRST=on
 Environment=LAMP_MEMORY_RECALL_FUSED=on
 # Meaning search's local model (#9388, docs/memory-days.md "Meaning search"): all-MiniLM-L6-v2 at revision 1110a243,
 # placed here by deploy/product/models.json (models-2026-12-08) and refused unless both files match these SHA-256s.
-# Read only with LAMP_MEMORY_SEMANTIC=on, which stays unset: off, nothing reads them, and a lamp that has not fetched
-# the files yet starts as before.
+# Read with LAMP_MEMORY_SEMANTIC=on (below); a lamp that has not fetched the files yet says so and serves by words.
 Environment=LAMP_MEMORY_SEMANTIC_MODEL=/opt/lampOS/memory/models/semantic
 Environment=LAMP_MEMORY_SEMANTIC_MODEL_SHA256=6fd5d72fe4589f189f8ebc006442dbb529bb7ce38f8082112682524616046452
 Environment=LAMP_MEMORY_SEMANTIC_TOKENIZER_SHA256=be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037
+# Meaning search (#9388; docs/memory-days.md "Meaning search", each switch's row in docs/switches.md): a known person's
+# own kept things and, with _EXCHANGES, their own said lines also found by meaning, by the on-lamp MiniLM model that
+# LAMP_MEMORY_SEMANTIC_MODEL and its two SHA-256s name; without them, or with a file that doesn't match, it is said and
+# memory serves on by words. _FUSED_INTERLEAVE keeps 3 of 10 places of a recall's fused, match-ranked search for meaning
+# hits; it changes nothing without LAMP_MEMORY_RECALL_FUSED and LAMP_MEMORY_RANK_MATCH_FIRST.
+Environment=LAMP_MEMORY_SEMANTIC=on
+Environment=LAMP_MEMORY_SEMANTIC_EXCHANGES=on
+Environment=LAMP_MEMORY_FUSED_INTERLEAVE=on
 ExecStart=/opt/lampOS/memory/current/lamp-memory --dir /var/lib/lampos-memory --socket /run/lampos-memory/memory.sock --keep-days 30 --zone system --memory-days --bus-root /run/lampos-bus --forget-socket /run/lampos-memory/forget.sock --forget-group lampos
 Restart=on-failure
 RestartSec=2s

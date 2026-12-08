@@ -1794,6 +1794,47 @@ fn the_product_mirrors_memory_into_the_tiers_as_shadow() {
     }
 }
 
+/// Meaning search is on in the product (#9388): `LAMP_MEMORY_SEMANTIC=on` set
+/// once in lamp-memory's unit, which embeds and finds, and once in
+/// lamp-voice's, whose recall asks it; `LAMP_MEMORY_SEMANTIC_EXCHANGES=on` and
+/// `LAMP_MEMORY_FUSED_INTERLEAVE=on` once in lamp-memory's only. No other unit
+/// sets any of them, and lamp-memory reads them only with `--memory-days`.
+#[test]
+fn the_product_finds_memory_by_meaning() {
+    let both = ["lamp-memory.service", "lamp-voice.service"];
+    for (switch, units) in [
+        ("LAMP_MEMORY_SEMANTIC", both.as_slice()),
+        ("LAMP_MEMORY_SEMANTIC_EXCHANGES", &both[..1]),
+        ("LAMP_MEMORY_FUSED_INTERLEAVE", &both[..1]),
+    ] {
+        let line = format!("Environment={switch}=on");
+        let key = format!("Environment={switch}=");
+        for (unit, text) in install::PRODUCT {
+            let set: Vec<&str> = section(text, "Service")
+                .into_iter()
+                .filter(|set| set.starts_with(&key))
+                .collect();
+            let want = if units.contains(unit) {
+                vec![line.as_str()]
+            } else {
+                vec![]
+            };
+            assert_eq!(set, want, "{unit}: {switch}");
+        }
+    }
+    let memory = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "lamp-memory.service")
+        .unwrap()
+        .1;
+    assert!(
+        section(memory, "Service")
+            .iter()
+            .any(|line| line.starts_with("ExecStart=") && line.contains(" --memory-days")),
+        "meaning search needs --memory-days"
+    );
+}
+
 /// The nightly pass is on in the product, with patterns and feelings (the
 /// memory owner's call on 5 Nov): it needs the memory's socket, Days and
 /// the second route's relay, which the unit sets too, and lamp-memory's
