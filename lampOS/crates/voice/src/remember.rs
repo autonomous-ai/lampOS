@@ -9611,6 +9611,12 @@ impl NoteRead {
         held.adopted = true;
         say(resumed);
         say(said);
+        say(held.opened.as_ref().and_then(|opened| {
+            note_ids_line(
+                std::env::var(LOOKUP_DEBUG_ENVIRONMENT).ok().as_deref(),
+                opened,
+            )
+        }));
         // Counts only, said after the context is let go (#2186).
         if let Some((room, someone, theirs)) = held.counted {
             eprintln!("{}", room_told_line(room, someone, theirs));
@@ -11231,12 +11237,32 @@ pub fn told_ids_line(request: impl std::fmt::Display, ids: &ToldIds) -> Option<S
 }
 
 fn told_ids_text(request: impl std::fmt::Display, ids: &ToldIds) -> String {
-    let list = |ids: &[u64]| ids.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
     format!(
         "request {request}: told ids journal=[{}] kept=[{}]",
-        list(&ids.journal),
-        list(&ids.kept)
+        ids_list(&ids.journal),
+        ids_list(&ids.kept)
     )
+}
+
+fn ids_list(ids: &[u64]) -> String {
+    ids.iter().map(u64::to_string).collect::<Vec<_>>().join(",")
+}
+
+/// With `switch` ([`LOOKUP_DEBUG_ENVIRONMENT`]'s value) `on`, the line naming
+/// the ids an opened session's note put into the context ([`take_opened`]):
+/// the room's and the person's. Ids only, never the note's text or a person
+/// id. The corpus scorer counts an answer told by the note as grounded.
+fn note_ids_line(switch: Option<&str>, opened: &Opened) -> Option<String> {
+    (switch == Some("on")).then(|| {
+        format!(
+            "lamp-voice provider: note ids room=[{}] theirs=[{}]",
+            ids_list(&opened.ids),
+            opened
+                .theirs
+                .as_ref()
+                .map_or(String::new(), |(_, ids)| ids_list(ids))
+        )
+    })
 }
 
 /// The kept list's part of [`hits_note_counted`]: the lines told under
@@ -14955,6 +14981,12 @@ impl DaysClient {
         };
         say(resumed);
         say(said);
+        if accepted.is_ok() {
+            say(note_ids_line(
+                std::env::var(LOOKUP_DEBUG_ENVIRONMENT).ok().as_deref(),
+                &opened,
+            ));
+        }
         if let Err(cause) = accepted {
             let _ = self.jobs.try_send(DaysJob::Close(name.clone(), None));
             if opened.theirs.is_some() {
@@ -34400,6 +34432,20 @@ mod tests {
             told_ids_text(8, &ToldIds::default()),
             "request 8: told ids journal=[] kept=[]"
         );
+        // The opened note's ids, only with LAMP_MEMORY_LOOKUP_DEBUG on.
+        let opened = Opened {
+            room: json!({}),
+            ids: vec![3, 9],
+            theirs: Some((json!({}), vec![21])),
+            room_words: vec![],
+            their_words: vec![],
+        };
+        assert_eq!(
+            note_ids_line(Some("on"), &opened).as_deref(),
+            Some("lamp-voice provider: note ids room=[3,9] theirs=[21]")
+        );
+        assert_eq!(note_ids_line(None, &opened), None);
+        assert_eq!(note_ids_line(Some("off"), &opened), None);
         assert_eq!(
             note,
             format!(
