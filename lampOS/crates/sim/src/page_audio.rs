@@ -328,23 +328,29 @@ mod tests {
             0o600
         );
         let mut page = UnixStream::connect(&path).unwrap();
-        // Two blocks of microphone in; the feed's stream carries them (silence before, 16 kHz mono blocks).
-        page.write_all(&frame(MIC, &vec![3u8; BLOCK_BYTES * 2]))
-            .unwrap();
+        // Microphone in, as a page sends it, again and again until the stream carries it: the feed may rightly drop a
+        // block (one that waited over 200 ms on a held-up host, or fell on a reader's full queue), and a macOS runner
+        // once and again heard only one of two sent once.
+        let until = Instant::now() + Duration::from_secs(20);
         let mut sounds = 0;
         while sounds < 2 && Instant::now() < until {
-            if let Ok(Some(message)) = ears.recv(Duration::from_millis(100)) {
-                let (header, bytes) = Audio::split(&message.payload).unwrap();
-                assert_eq!(
-                    (header.sample_rate, header.channels, bytes.len()),
-                    (16_000, 1, BLOCK_BYTES)
-                );
-                if bytes.iter().all(|b| *b == 3) {
-                    sounds += 1;
+            page.write_all(&frame(MIC, &vec![3u8; BLOCK_BYTES * 2]))
+                .unwrap();
+            let sent = Instant::now();
+            while sounds < 2 && sent.elapsed() < Duration::from_millis(200) {
+                if let Ok(Some(message)) = ears.recv(Duration::from_millis(100)) {
+                    let (header, bytes) = Audio::split(&message.payload).unwrap();
+                    assert_eq!(
+                        (header.sample_rate, header.channels, bytes.len()),
+                        (16_000, 1, BLOCK_BYTES)
+                    );
+                    if bytes.iter().all(|b| *b == 3) {
+                        sounds += 1;
+                    }
                 }
             }
         }
-        assert_eq!(sounds, 2, "the page's two blocks reached mic1/audio");
+        assert!(sounds >= 2, "the page's blocks reached mic1/audio");
         // The voice's sound out: a block of sound reaches the page, a block of zeros does not.
         let mut voice = bus
             .publisher_declared(
