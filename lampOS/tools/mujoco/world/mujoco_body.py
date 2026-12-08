@@ -178,6 +178,21 @@ class World:
         self._bias = self.model.actuator_biasprm[aid, 1:3].copy()
         mujoco.mj_forward(self.model, self.data)
 
+    def found(self, goals):
+        """The joints put where lamp-sim's servos are found (its first goals), at rest. Started at deg 0 whatever the arm,
+        another arm's fold was found out of place and its shoulder left low. The shoulder's and elbow's stops go there
+        too: a folded arm rests on them. Without them the servos held its weight, and lamp-body eased the shoulder's goal
+        down every 1.7 s, 60 counts in the first 12 s."""
+        self.lamp.set_counts(list(goals))
+        for i in (1, 2):  # shoulder, elbow: fewer counts is down, the way past the fold
+            self.model.jnt_range[self.lamp.jid[i], 0] = math.radians(self.lamp.goal_deg[i])
+        self.lamp.cmd_deg = list(self.lamp.goal_deg)
+        for i, deg in enumerate(self.lamp.goal_deg):
+            self.data.qpos[self.lamp.qadr[i]] = math.radians(deg)
+            self.data.qvel[self.lamp.dadr[i]] = 0.0
+            self.data.ctrl[self.lamp.aid[i]] = math.radians(deg)
+        mujoco.mj_forward(self.model, self.data)
+
     def ask(self, goals, torque=None):
         """lamp-sim's goals and, when given, its torque per servo (the reviewer's P2 on #9270: torque off was ignored)."""
         self.lamp.set_counts(list(goals))
@@ -653,6 +668,7 @@ def serve(world, link_path, dir_, stream, eyes, seconds=0.0):
     people.say(world.person_in_room())
     lines, next_frame, next_gaze = 0, 0.0, 0.0
     gaze = Gaze(Path(dir_) / "gaze.sock")
+    placed = False
     while True:
         conn, _ = srv.accept()
         reader = conn.makefile("r")
@@ -670,6 +686,10 @@ def serve(world, link_path, dir_, stream, eyes, seconds=0.0):
                 print(f"mujoco-body: a line over {MOST_LINE} bytes: not lamp-sim's; the link is dropped", flush=True)
                 break
             asked = json.loads(line)
+            # Once for this world. All zeros is lamp-sim's link before its servos said anything.
+            if not placed and any(asked["goals"]):
+                world.found(asked["goals"])
+                placed = True
             world.ask(asked["goals"], asked.get("torque"))
             now = time.monotonic()
             # Overload: never more than 0.12 s at once. A longer gap (lamp-sim stalled, or between links) is not caught up,
