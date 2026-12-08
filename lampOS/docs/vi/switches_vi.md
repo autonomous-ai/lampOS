@@ -55,6 +55,17 @@ mỗi ngưỡng là điểm từ 0.05 đến 1 hoặc `off`; mặc định
 định: trên bản ghi của chính lamp-dbda ngày 8/12, cả 4 lời gọi mở nhầm trong
 cuộc họp đều đến từ hai đường này.
 
+`LAMP_NAME_WORDS_MORE` (`shadow` hoặc `on`; mặc định tắt) thêm hai bước cho
+luật chữ: điểm của một lần nghe là điểm cao nhất trên **cả dòng**, không chỉ
+2,5 giây đầu; và khi không đường nào đạt, một dòng mà chính chữ của nó mở đầu
+bằng lời chào và **một tên khác** là lời gọi từ điểm 0.95 (đường
+`line_another`). "OK Lamp" vẫn không bao giờ là lời gọi. `shadow`: mỗi dòng
+vẫn được quyết như cũ, và nhật ký ghi thêm một dòng nói hai bước này sẽ quyết
+gì (chỉ lớp và điểm, không có chữ). `on`: hai bước này quyết. Trên bản ghi
+của lamp-dbda ngày 7 đến 8/12 phát lại ngoại tuyến, nửa giữ lại nghe được
+192/209 lời gọi so với 189, mở 13/206 câu không gọi so với 11, và không mở lần
+nào trong cuộc họp.
+
 Có thể thêm ngưỡng thứ bảy, `near` (mặc định tắt; sáu ngưỡng vẫn có nghĩa
 như cũ): trong một câu giọng nói đã cắt, lần nghe tên đạt ngưỡng này là lời
 gọi khi lần đọc thứ hai của đoạn chứa tên mở đầu gần giống lời gọi: ghép chữ

@@ -34,6 +34,53 @@ pub const ENVIRONMENT: &str = "LAMP_NAME_WORDS";
 /// [`Bars::near`].
 pub const BARS_ENVIRONMENT: &str = "LAMP_NAME_WORDS_BARS";
 
+/// Two more steps of the rule, off unless set: `shadow` journals what they
+/// would rule beside the rule's own line and changes nothing; `on` rules by
+/// them ([`More`], [`decide_more`], [`Ruled::whole`]). Read with the rule
+/// on only.
+pub const MORE_ENVIRONMENT: &str = "LAMP_NAME_WORDS_MORE";
+
+/// With the two more steps, a line whose own words open with a greeting and
+/// another name is a call from this score ([`Path::LineAnother`]).
+///
+/// Why 0.95 (the first builder's offline replay of lamp-dbda's 800 held-out
+/// plays and the played meeting of 7 to 8 Dec, #9697, tuned on 13 voices and
+/// read on the other 14): with the hearing's score over its whole line, it
+/// heard 192 of the held-out 209 calls against 186 with neither step (near
+/// at 0.9, `LAMP_HEARD_CALL_TAKES_NEXT_LINE` on, quiet `0.999,0.8,-10`), opened
+/// 2 more of the 206 non-call plays (both of another name after a
+/// greeting), and nothing in the meeting's 0.99 h. At 0.9 it heard the same
+/// calls and opened one non-call play more.
+pub const ANOTHER_BAR: f32 = 0.95;
+
+/// Whether the two more steps rule, are only journalled, or are off.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum More {
+    Off,
+    Shadow,
+    On,
+}
+
+impl More {
+    /// From [`MORE_ENVIRONMENT`]'s value: `shadow` or `on` exactly; anything
+    /// else, unset included, is off.
+    pub fn from(value: Option<&str>) -> Self {
+        match value {
+            Some("on") => Self::On,
+            Some("shadow") => Self::Shadow,
+            _ => Self::Off,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Shadow => "shadow",
+            Self::On => "on",
+        }
+    }
+}
+
 /// The three openings a call is written with, given to the speech to text
 /// as key terms when the switch is on.
 pub const KEY_TERMS: [&str; 3] = ["Hey Lamp", "Hi Lamp", "Hello Lamp"];
@@ -392,6 +439,9 @@ pub enum Path {
     SegmentGreeting,
     SegmentShort,
     SegmentNear,
+    /// With [`MORE_ENVIRONMENT`] on: the line's own words open with a
+    /// greeting and another name, from [`ANOTHER_BAR`].
+    LineAnother,
 }
 
 impl Path {
@@ -404,6 +454,7 @@ impl Path {
             Self::SegmentGreeting => "segment_greeting",
             Self::SegmentShort => "segment_short",
             Self::SegmentNear => "segment_near",
+            Self::LineAnother => "line_another",
         }
     }
 }
@@ -479,6 +530,48 @@ pub fn decide(
         }
     }
     Err(Refused::NoPath)
+}
+
+/// [`decide`] with the two more steps ([`MORE_ENVIRONMENT`]): `score` is
+/// the hearing's best over its whole line ([`Ruled::whole`]), not over its
+/// first 2.5 s only; and when no path holds, a line whose own words open
+/// with a greeting and another name is a call from [`ANOTHER_BAR`]. Every
+/// refusal stands: "OK Lamp" in either read is never a call.
+pub fn decide_more(
+    score: f32,
+    line: Option<&Opening>,
+    segment: Option<&Opening>,
+    bars: &Bars,
+) -> Result<Path, Refused> {
+    match decide(score, line, segment, bars) {
+        Err(Refused::NoPath)
+            if score >= ANOTHER_BAR
+                && line.is_some_and(|line| line.class == Class::GreetingAnotherName) =>
+        {
+            Ok(Path::LineAnother)
+        }
+        decided => decided,
+    }
+}
+
+/// The journal's line for what the two more steps would rule on a line
+/// ruled without them ([`More::Shadow`]): their ruling, the score over the
+/// whole line, and the rule's own call. No words.
+pub fn more_shadowed(
+    request: u64,
+    more: Result<Path, Refused>,
+    whole: f32,
+    ruled: Result<Path, Refused>,
+) -> String {
+    let said = |ruling: Result<Path, Refused>| match ruling {
+        Ok(path) => format!("call path={}", path.as_str()),
+        Err(refused) => format!("no call path={}", refused.as_str()),
+    };
+    format!(
+        "lamp-voice second: request {request}: name words more shadow: would be {} score_whole={whole:.3}; ruled {} ({MORE_ENVIRONMENT})",
+        said(more),
+        said(ruled)
+    )
 }
 
 /// What the score and the line's own words decide with no second read
@@ -846,6 +939,15 @@ impl Ruled {
             out.push(score);
         }
         out
+    }
+
+    /// The hearing's best over the whole of the line begun at `began_us`:
+    /// from its window's start to `until_us` (when the line is ruled, after
+    /// its last sound), never to less than its window's end. Steps are kept
+    /// [`STEPS_KEPT_US`]: of a line longer than that, the last of it only.
+    pub fn whole(&self, began_us: u64, until_us: u64) -> Option<f32> {
+        let (from, to) = Self::window(began_us);
+        self.steps.best(from, to.max(until_us))
     }
 
     /// The window of a line begun at `began_us`.
@@ -1846,5 +1948,113 @@ mod tests {
             "lamp-voice second: request 7: name words: call path=segment_near score=0.930 line=other line_words=6 segment=other segment_words=2 after_ms=1210 (LAMP_NAME_WORDS)"
         );
         assert!(!said.to_lowercase().contains("hay") && !said.contains("Tell"));
+    }
+
+    #[test]
+    fn the_more_steps_are_shadow_or_on_exactly_and_off_otherwise() {
+        assert_eq!(More::from(Some("on")), More::On);
+        assert_eq!(More::from(Some("shadow")), More::Shadow);
+        for off in [
+            None,
+            Some(""),
+            Some("off"),
+            Some("ON"),
+            Some("Shadow"),
+            Some("1"),
+        ] {
+            assert_eq!(More::from(off), More::Off, "{off:?}");
+        }
+        assert_eq!(Path::LineAnother.as_str(), "line_another");
+    }
+
+    /// #9697: a greeting and another name in the line's own words is a call
+    /// from 0.95 with the more steps, and only when no path held: every
+    /// other ruling, OK Lamp in either read above all, is decide's own.
+    #[test]
+    fn another_name_after_a_greeting_is_a_call_from_its_bar_only_with_the_more_steps() {
+        let another = opening("Hey Sam, what time is it?");
+        assert_eq!(another.class, Class::GreetingAnotherName);
+        let bars = Bars::DEFAULT;
+        assert_eq!(
+            decide(0.97, Some(&another), None, &bars),
+            Err(Refused::NoPath)
+        );
+        assert_eq!(
+            decide_more(0.97, Some(&another), None, &bars),
+            Ok(Path::LineAnother)
+        );
+        assert_eq!(
+            decide_more(ANOTHER_BAR, Some(&another), None, &bars),
+            Ok(Path::LineAnother)
+        );
+        assert_eq!(
+            decide_more(0.94, Some(&another), None, &bars),
+            Err(Refused::NoPath)
+        );
+        // Only the line's own words: another name in the second read alone
+        // is no call.
+        let other = opening("What time is it?");
+        assert_eq!(
+            decide_more(0.97, Some(&other), Some(&another), &bars),
+            Err(Refused::NoPath)
+        );
+        assert_eq!(
+            decide_more(0.97, None, Some(&another), &bars),
+            Err(Refused::NoPath)
+        );
+        // OK Lamp in the second read still refuses.
+        let ok = opening("OK Lamp");
+        assert_eq!(
+            decide_more(0.97, Some(&another), Some(&ok), &bars),
+            Err(Refused::OkLamp)
+        );
+        assert_eq!(
+            decide_more(0.97, Some(&ok), None, &bars),
+            Err(Refused::OkLamp)
+        );
+        // What decide rules a call, it rules the same.
+        let call = opening("Hey Lamp, what time is it?");
+        for (score, line) in [(0.2, Some(&call)), (0.9995, Some(&another)), (0.9995, None)] {
+            assert_eq!(
+                decide_more(score, line, None, &bars),
+                decide(score, line, None, &bars),
+                "{score}"
+            );
+        }
+    }
+
+    /// #9697: the hearing's best over its whole line, from its window's
+    /// start to when it is ruled, and never less than its window's own.
+    #[test]
+    fn a_lines_whole_score_runs_from_its_window_to_when_it_is_ruled() {
+        let mut ruled = Ruled::default();
+        let bars = Bars::DEFAULT;
+        ruled.step(9_600_000, 0.99, &bars); // before the window
+        ruled.step(10_100_000, 0.2, &bars);
+        ruled.step(13_500_000, 0.97, &bars); // after the window's 2.5 s
+        assert_eq!(ruled.whole(10_000_000, 15_000_000), Some(0.97));
+        assert_eq!(ruled.whole(10_000_000, 13_000_000), Some(0.2));
+        // Ruled inside its window: the window stands.
+        assert_eq!(ruled.whole(10_000_000, 11_000_000), Some(0.2));
+        let (score, ruling, _) = ruled
+            .rule(
+                10_000_000,
+                Some(&opening("Hey Sam, what time is it?")),
+                &bars,
+            )
+            .unwrap();
+        assert_eq!((score, ruling), (0.2, Err(Refused::NoPath)));
+        assert_eq!(Ruled::default().whole(10_000_000, 15_000_000), None);
+    }
+
+    #[test]
+    fn the_more_steps_shadow_line_holds_rulings_and_scores_and_no_word() {
+        let said = more_shadowed(7, Ok(Path::LineAnother), 0.97, Err(Refused::NoPath));
+        assert_eq!(
+            said,
+            "lamp-voice second: request 7: name words more shadow: would be call path=line_another score_whole=0.970; ruled no call path=no_path (LAMP_NAME_WORDS_MORE)"
+        );
+        // Not the rule's own line: the kit's scorer reads `name words: `.
+        assert!(!said.contains("name words: "));
     }
 }
