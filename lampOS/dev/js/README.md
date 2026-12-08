@@ -6,9 +6,12 @@ It has no dependencies: it uses the platform's own `WebSocket`.
 
 ## Set up
 
-**No lamp?** With the Python kit [installed](../README.md#1-set-up), run `lm sim` in a second
+**No lamp?** With the Python kit [installed](https://github.com/autonomous-ai/lampOS/blob/lamp-voice/lampOS/dev/README.md#1-set-up), run `lm sim` in a second
 terminal and use the `LAMP=…` it prints, here and below. It answers as a lamp does and writes what
-the lamp would do; `lm mirror`, with the same `LAMP`, opens its page in your browser.
+the lamp would do; `lm mirror`, with the same `LAMP`, opens its page in your browser. Is `lm sim`
+on another computer you reach over `ssh`? From yours, run
+`ssh -L 8765:127.0.0.1:8765 you@that-computer` (the port `lm sim` printed, both times) and open
+`http://127.0.0.1:8765/`.
 
 You need Node 22 or newer (`node --version`) and `git`.
 
@@ -22,9 +25,10 @@ curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.41.0/install.sh | bash
 . ~/.nvm/nvm.sh && nvm install 22
 ```
 
-**The library** is not on npm yet (`npm install lampos-kit` finds nothing): you install its folder
-from a clone of this repository. **Have one already**, as from the
-[start page](../README.md#1-set-up)? Use it, whatever its branch, and skip these two lines. Else
+**The library** is going on npm as `lampos-kit`. Once it is there, `npm install lampos-kit` in your
+project is all you need. Until then (the command finds nothing), you install its folder from a
+clone of this repository. **Have one already**, as from the
+[start page](https://github.com/autonomous-ai/lampOS/blob/lamp-voice/lampOS/dev/README.md#1-set-up)? Use it, whatever its branch, and skip these two lines. Else
 they fetch only the developer folders:
 
 ```sh
@@ -115,6 +119,27 @@ lm pub room/presence '{"someone": false, "nobody_s": 90}'
 lm pub room/presence '{"someone": true, "nobody_s": 0}'
 ```
 
+## TypeScript
+
+The types come with the library. Node 22.18 or newer runs a `.mts` file as it is. Save this as
+`hello.mts` in `my-lamp`, and run `node hello.mts`:
+
+```ts
+import * as lamp from "lampos-kit";
+
+const l = await lamp.connect();
+const presence = await lamp.api.topics.room_presence.latest();   // typed: {someone, nobody_s, by?}
+console.log(presence?.someone);
+l.close();
+```
+
+Node only strips the types. To check them:
+
+```sh
+npm install -D typescript@5
+npx tsc --noEmit --strict --module nodenext --target es2022 --lib es2022,dom,esnext.disposable hello.mts
+```
+
 ## What it gives
 
 The same calls as the Python library, by the same names:
@@ -134,8 +159,8 @@ Errors are the Python library's: `LampError`, and under it `NotConnected`, `Serv
 bridge said the call failed, in its words), `Timeout`, `UnknownService` and `UnknownTopic` (each
 naming a near name when there is one). A name no topic can have is a `RangeError` at once.
 
-What each topic holds and each service takes: [the reference](../reference/README.md), the same
-catalog the tests here run through. The wire itself: [wire.md](../reference/wire.md).
+What each topic holds and each service takes: [the reference](https://github.com/autonomous-ai/lampOS/blob/lamp-voice/lampOS/dev/reference/README.md), the same
+catalog the tests here run through. The wire itself: [wire.md](https://github.com/autonomous-ai/lampOS/blob/lamp-voice/lampOS/dev/reference/wire.md).
 
 ## Every topic and service by name
 
