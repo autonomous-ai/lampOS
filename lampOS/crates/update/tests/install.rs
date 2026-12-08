@@ -1821,6 +1821,29 @@ fn the_product_sorts_a_day_into_memory_overnight() {
     );
 }
 
+/// The told lines' two switches are on in the product: each set `=on`
+/// exactly once in the voice's unit and named by no other product unit.
+/// Each acts only beside `LAMP_MEMORY_HITS_TOLD`.
+#[test]
+fn the_product_voice_unit_turns_the_told_switches_on() {
+    for switch in ["LAMP_MEMORY_TOLD_RANKED", "LAMP_MEMORY_TOLD_OWN_PRIVATE"] {
+        let line = format!("Environment={switch}=on");
+        for (unit, text) in install::PRODUCT {
+            let on = section(text, "Service")
+                .iter()
+                .filter(|set| **set == line)
+                .count();
+            let mentioned = text
+                .lines()
+                .filter(|set| !set.starts_with('#') && set.contains(switch))
+                .count();
+            let want = usize::from(*unit == "lamp-voice.service");
+            assert_eq!(on, want, "{unit}: {line}");
+            assert_eq!(mentioned, want, "{unit}: {switch}");
+        }
+    }
+}
+
 /// Weekly chapters are on in the product (`LAMP_MEMORY_WEEKLY_CHAPTERS`, B2,
 /// C109): the owner's yes on 16 Nov. A chapter is written only in the
 /// nightly pass's thread, from its kept items, so the unit sets the nightly
