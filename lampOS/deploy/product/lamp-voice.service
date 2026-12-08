@@ -452,6 +452,9 @@ Environment=LAMP_ROOM_FACTS=on
 # through the say service below.
 Environment=LAMP_SAY=on
 Environment=LAMP_SAY_GROUP=lampos
+# A skill's unasked line waits while a person talks with the lamp and a minute after (#8773, #9078 ROW PASS 3 Dec;
+# docs/switches.md LAMP_SKILL_SAY_WAITS); a reminder and priority 8 are not held.
+Environment=LAMP_SKILL_SAY_WAITS=on
 # A body let go for its pose says its ask through the say service, once, and when called by name (#2938).
 # Off until its lamp-52e6 row is run (switches.md).
 # Environment=LAMP_BODY_ASK=on
