@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import base64
+import getpass
 import io
 import time
 
 import pytest
 
 import lamp
-from lamp import sim_camera, sim_services, sim_shows, testing
+from lamp import cli, sim_senses, sim_services, sim_shows, testing
 
 
 @pytest.fixture
@@ -132,6 +133,34 @@ def sim_in_time():
 def test_the_camera_is_a_test_picture(sim):
     bridge, conn = sim
     bridge.add_topic("camera/jpeg", "foxglove.CompressedImage", kind="event")
-    sim_camera.show(bridge)
+    sim_senses.camera(bridge)
     frame = next(iter(conn.listen("camera/jpeg", timeout=5)))
     assert frame["format"] == "jpeg" and base64.b64decode(frame["data"])[:3] == b"\xff\xd8\xff"
+
+
+def test_ears_and_light_are_said_and_a_published_level_stays(sim):
+    bridge, conn = sim
+    for topic in ("ears/level", "light/state"):
+        if not any(channel["topic"] == topic for channel in bridge.channels.values()):
+            bridge.add_topic(topic, kind="latest")
+    sim_senses.ears_and_light(bridge)
+    with conn.listen("ears/level", timeout=5) as levels:
+        assert [next(levels) for _ in range(3)][-1] == sim_senses.QUIET
+    with conn.listen("light/state", timeout=5) as lights:
+        assert next(lights) == next(lights) == bridge.kept["light/state"]
+    loud = {"level_db": -20, "floor_db": -60}
+    conn.publish("ears/level", loud, latest=True)
+    time.sleep(0.5)
+    assert conn.latest("ears/level") == loud
+
+
+def test_lm_mirror_over_ssh_gives_the_tunnel_line(sim, monkeypatch, capsys):
+    bridge, _ = sim
+    monkeypatch.setenv("SSH_CONNECTION", "192.0.2.7 50000 192.0.2.10 22")
+    monkeypatch.setattr(getpass, "getuser", lambda: "you")
+    assert cli.main(["mirror", "--no-open", "--lamp", f"127.0.0.1:{bridge.port}"]) == 0
+    said = capsys.readouterr()
+    assert f"ssh -L {bridge.port}:127.0.0.1:{bridge.port} you@192.0.2.10" in said.err
+    monkeypatch.delenv("SSH_CONNECTION")
+    assert cli.main(["mirror", "--no-open", "--lamp", f"127.0.0.1:{bridge.port}"]) == 0
+    assert "ssh -L" not in capsys.readouterr().err

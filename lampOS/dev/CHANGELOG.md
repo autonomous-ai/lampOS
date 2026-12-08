@@ -26,6 +26,11 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.73 · not released yet
+
+- `lm sim` says `ears/level` (a quiet room, until you publish your own) and `light/state` at a
+  lamp's rates. Over SSH, `lm mirror` gives the `ssh -L` line for your own computer.
+
 ## 0.1.72 · not released yet
 
 - JavaScript: a call cut off by `close()` or a lost connection says which service it was, with your line in the

@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import getpass
 import errno
 import ipaddress
 import itertools
@@ -954,7 +955,7 @@ def _sim(args: argparse.Namespace) -> int:
     it before any lamp; the owner, 3 Dec: "lm fake sounds weird")."""
     if args.what == "stop" or args.background:
         return _sim_background(args)
-    from . import sim_background, sim_camera, sim_services, sim_shows, testing  # websockets' server: only here
+    from . import sim_background, sim_senses, sim_services, sim_shows, testing  # websockets' server: only here
 
     # It may run for days: nothing kept. A fixed port, so LAMP stays true from one start to the next.
     port = client.DEFAULT_PORT if args.port is None else args.port
@@ -980,7 +981,8 @@ def _sim(args: argparse.Namespace) -> int:
     sim_services.SimServices(bridge)  # last: every other service in the reference
     if not args.fast:
         testing.presence_said(bridge)  # fresh every second, as a lamp's is
-        sim_camera.show(bridge)
+        sim_senses.camera(bridge)
+        sim_senses.ears_and_light(bridge)
     # A lamp's ears, there from the start: a program listening for claps hears the first one
     # published (lm pub ears/sudden); on a topic the publish made, it was gone before the listener.
     bridge.add_topic("ears/sudden", "lamp_msgs/SuddenSound", kind="event")
@@ -1097,7 +1099,20 @@ def _mirror(args: argparse.Namespace) -> int:
         print(page, flush=True)
     if note is not None:
         print(f"{_name()}: {note[0]}\n      fix: {note[1]}", file=sys.stderr)
+    tunnel = None if args.json else _tunnel(host, port)
+    if tunnel:
+        print(tunnel, file=sys.stderr)
     return OK
+
+
+def _tunnel(host: str, port: int) -> str | None:
+    """Over SSH, a page on this computer's own address is out of the browser's reach: the line to
+    run on your own computer, with this port and this computer's address as SSH came to it."""
+    came = os.environ.get("SSH_CONNECTION", "").split()
+    if host not in ("127.0.0.1", "localhost", "::1") or len(came) != 4:
+        return None
+    return (f"{_name()}: over SSH, run this on your own computer, then open http://127.0.0.1:{port}/ there:\n"
+            f"      ssh -L {port}:127.0.0.1:{port} {getpass.getuser()}@{came[2]}")
 
 
 def _ls(args: argparse.Namespace) -> int:

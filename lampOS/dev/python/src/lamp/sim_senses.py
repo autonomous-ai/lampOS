@@ -1,5 +1,6 @@
-"""``lm sim``'s camera/jpeg: a still test picture twice a second, so a program (or ROS) that reads
-the camera has frames to read. It is not a view of anything."""
+"""What ``lm sim`` says by itself, as often as a lamp does, so a program (or ROS) that reads it has
+something to read. None of it is sensed: camera/jpeg is a still test picture twice a second,
+ears/level a quiet room ten times a second, and light/state the kept light once a second."""
 
 from __future__ import annotations
 
@@ -76,7 +77,33 @@ CARD = (
 )
 
 
-def show(bridge: FakeBridge) -> None:
+# A quiet room: 2 dB over its floor, never the lamp's own voice.
+QUIET = {"level_db": -58.0, "floor_db": -60.0, "own_voice": False}
+HEARS_EVERY, LIGHT_EVERY = 0.1, 1.0
+
+
+def ears_and_light(bridge: FakeBridge) -> None:
+    """ears/level and light/state, at a lamp's rates. Once someone publishes ears/level, the quiet
+    room stops: theirs stays the kept value, for a program started after (models.md)."""
+    played = threading.Event()
+    bridge.on_publish.append(lambda topic, payload: played.set() if topic == "ears/level" else None)
+
+    def hear() -> None:
+        while not bridge._closed.wait(HEARS_EVERY) and not played.is_set():
+            bridge.emit("ears/level", dict(QUIET), keep=True)
+
+    def light() -> None:
+        while not bridge._closed.wait(LIGHT_EVERY):
+            with bridge.lock:
+                kept = bridge.kept.get("light/state")
+            if kept is not None:
+                bridge.emit("light/state", kept)
+
+    threading.Thread(target=hear, name="simulated ears", daemon=True).start()
+    threading.Thread(target=light, name="simulated light's word", daemon=True).start()
+
+
+def camera(bridge: FakeBridge) -> None:
     def send() -> None:
         while not bridge._closed.wait(EVERY):
             now = time.time()
