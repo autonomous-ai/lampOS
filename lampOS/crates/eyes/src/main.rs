@@ -1317,7 +1317,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             );
         }
     }
-    let subscribe_heard = || -> Result<_, Box<dyn std::error::Error>> {
+    let subscribe_heard = || -> Result<_, Box<dyn std::error::Error + Send + Sync>> {
         Ok(lamp_bus::Bus::from_environment()?.subscribe_typed(
             lamp_msgs::Speech::TOPICS[0],
             "eyes_mouth",
