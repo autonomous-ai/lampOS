@@ -17,6 +17,7 @@ keep its terminal open and copy its current `export LAMP=…` line: restarting i
 ## `--version` · Check your installed kit
 
 Prints the kit's version here, without a lamp. `lm doctor` compares it with the lamp's.
+[Which version has what](CHANGELOG.md).
 
 ```sh
 lm --version
@@ -108,7 +109,7 @@ An unknown name exits 1 and names the closest ones.
 ## `echo` · Read a topic
 
 Prints each message as it comes, until Ctrl-C. `--once` prints one and ends; it waits 5 seconds,
-or `--timeout`. `--seconds` ends it after that long. A latest topic gives its kept value at once;
+or `--timeout`. `--count N` ends after N messages. `--seconds` ends it after that long. A latest topic gives its kept value at once;
 an event topic only what comes next.
 
 ```sh

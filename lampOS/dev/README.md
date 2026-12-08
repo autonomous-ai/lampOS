@@ -163,6 +163,7 @@ It runs on the lamp, no laptop needed.
 
 - [The Python library](python/README.md): every call.
 - [The `lm` command](cli.md): every command.
+- [Which version has what](CHANGELOG.md): the kit's changelog.
 - [For coding agents](AGENTS.md): one page for an AI coding agent.
 - [Topics and services](reference/): every one, with its fields and an example.
 - [Any language](reference/wire.md): the bridge's wire, with a whole program in Node.

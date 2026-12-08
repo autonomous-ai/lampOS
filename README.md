@@ -165,6 +165,7 @@ It runs on the lamp, no laptop needed.
 
 - [The Python library](lampOS/dev/python/README.md): every call.
 - [The `lm` command](lampOS/dev/cli.md): every command.
+- [Which version has what](lampOS/dev/CHANGELOG.md): the kit's changelog.
 - [For coding agents](lampOS/dev/AGENTS.md): one page for an AI coding agent.
 - [Topics and services](lampOS/dev/reference/): every one, with its fields and an example.
 - [Any language](lampOS/dev/reference/wire.md): the bridge's wire, with a whole program in Node.

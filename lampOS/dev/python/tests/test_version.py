@@ -18,7 +18,7 @@ from lamp import _version
 
 HERE = Path(__file__).resolve().parents[1]
 # This build: its version, and the digest of its files.
-BUILD = ("0.1.58", "7910b8c217629807")
+BUILD = ("0.1.60", "a79bdf93e3c850ea")
 
 
 def build_files() -> list[Path]:
@@ -85,3 +85,12 @@ def test_the_install_line_is_a_releases_wheel_on_github():
         "pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.40/"
         "lampos_kit-0.1.40-py3-none-any.whl"
     )
+
+
+def test_the_changelog_names_this_version_and_what_the_start_page_installs():
+    dev = Path(__file__).resolve().parents[2]
+    log = (dev / "CHANGELOG.md").read_text()
+    assert f"\n## {lamp.__version__} " in log, "say what this version has in lampOS/dev/CHANGELOG.md"
+    pinned = re.search(r"lampos-kit-(0\.1\.\d+)/", (dev / "README.md").read_text()).group(1)
+    heading = next(line for line in log.splitlines() if line.startswith("## ") and pinned in line)
+    assert "not released" not in heading, f"the start page installs {pinned}: it is released, say so"
