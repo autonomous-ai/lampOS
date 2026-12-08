@@ -527,7 +527,8 @@ def test_a_drop_says_the_bodys_reason_first_and_guesses_nothing_then(bridge, con
         body.fields = fields
         with pytest.raises(lamp.ServiceError) as raised:
             conn.move(LOOK, name="look")
-        assert str(raised.value) == f"the body dropped look: {said}"  # never the 64 names' guess
+        said = said.replace("takes joint 2 300 counts, farther than 250", "asks base_yaw for 26.4° right, farther than 250 counts, which is 22.0° right")
+        assert str(raised.value) == f"the body dropped look: {said.replace(' (--reach)', '')}"  # never the 64 names' guess
     body.fields = {"reason": "asleep"}
     body.sleeps(True)
     with pytest.raises(lamp.ServiceError, match=re.escape("the body dropped look: the lamp is asleep (night-sleep holds the body)")):
@@ -628,3 +629,29 @@ def test_a_gesture_is_never_sent_past_its_one_deadline(bridge, conn):
         assert time.monotonic() - started < 0.4 + STALL
     assert body.asked == [] and [service for service, _ in bridge.calls] == []
     assert conn.gesture("nod", timeout=3) == {"name": "nod", "state": "over"}  # time enough: the six, and played
+
+
+@pytest.mark.parametrize(
+    "body, said",
+    [
+        (
+            "a move this body cannot play: frame 2 takes joint 2 341 counts, farther than 250, this lamp's yaw reach (--reach)",
+            "a move this body cannot play: frame 2 asks base_yaw for 30.0° right, farther than 250 counts, which is 22.0° right, this lamp's yaw reach",
+        ),
+        (
+            "frame 1 takes joint 0 -205 counts, farther than 200, this lamp's reach",
+            "frame 1 asks head_pitch for 18.0° down, farther than 200 counts, which is 17.6° down, this lamp's reach",
+        ),
+        (
+            "frame 1 asks joint 2 for 900 counts a second, faster than 600",
+            "frame 1 asks base_yaw to turn 79° a second, faster than 53° a second: raise step_ms or move less",
+        ),
+        ("it lasts 1200 ms, not 1500 to 10000", "it lasts 1200 ms, not 1500 to 10000: it lasts (frames - 1) x step_ms"),
+        ("a hand holds it", "a hand holds it"),
+    ],
+)
+def test_the_bodys_refusal_of_a_move_is_said_in_degrees_by_joint(body, said):
+    from lamp import client
+
+    way = client._said("head_pitch", -205).split()[-1]
+    assert client._in_degrees(body) == said.replace("18.0° down", f"18.0° {way}").replace("17.6° down", f"17.6° {way}")
