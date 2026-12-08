@@ -11402,7 +11402,8 @@ pub(crate) fn set_told_said_day_for_test(on: bool) {
 /// memory's search ranked in the turn's lookup is told even when neither
 /// side shares a word with what was heard ([`journal_told`]): the search
 /// matched it (a stem, an alias, a fused rank) where the told filter's
-/// word check did not. Every other rule stays: the conversation going on,
+/// word check did not, as long as a side holds the root of a content word
+/// asked ([`shares_a_root`]), never on small words alone. Every other rule stays: the conversation going on,
 /// the window, [`private_line`], a told kept thing's words, the asker's
 /// and the room's scope, and the cap. On 8 Dec (eamon, cor16) "what am I
 /// getting Roisin now?" ranked "...I'll get her a wetsuit." 10th and told
@@ -11437,7 +11438,8 @@ pub(crate) fn set_told_ranked_for_test(on: bool) {
 /// them) that [`private_line`] leaves out is told back to them all the same
 /// ([`journal_told`]): the lamp is a private room with its owner (Leo 9 Nov,
 /// `LAMP_PRIVATE_ROOM`). Never the room's lines nor anyone else's, and never
-/// a line holding a secret ([`secret_line`]). On 8 Dec the cor16 owners asked
+/// a line holding a secret ([`secret_line`]); one told is marked
+/// [`TOLD_OWN_PRIVATE_MARK`]. On 8 Dec the cor16 owners asked
 /// "who wants my chapter draft?" and the lookup ranked "my advisor Doctor
 /// Brandt wants a full chapter draft..." first, and it was not told:
 /// "doctor" is a health word. Off, byte for byte as before. Read once.
@@ -12082,7 +12084,7 @@ fn journal_told(
     let mut count = HitsCount::default();
     let mut ids = vec![];
     let focus = told_on && lookup_focus_on();
-    let mut found: Vec<(bool, u64, String, &str, i64)> = answer
+    let mut found: Vec<(bool, u64, String, &str, i64, bool)> = answer
         .get("entries")?
         .as_array()?
         .iter()
@@ -12110,8 +12112,16 @@ fn journal_told(
                 } else {
                     "noticed here"
                 };
-                return (shared && !private_line(text))
-                    .then(|| (true, id, text.chars().take(HIT_CHARS).collect(), who, day));
+                return (shared && !private_line(text)).then(|| {
+                    (
+                        true,
+                        id,
+                        text.chars().take(HIT_CHARS).collect(),
+                        who,
+                        day,
+                        false,
+                    )
+                });
             }
             if entry["kind"] != "exchange" || thread.contains(&id) || today - day >= window {
                 return None;
@@ -12120,8 +12130,8 @@ fn journal_told(
             // Only with the switch: off, the week's lines as before. With
             // [`TOLD_OWN_PRIVATE_ENVIRONMENT`], the asker's own line is
             // told back to them, never one holding a secret.
-            if told_on
-                && sides.iter().any(|side| private_line(side))
+            let private = told_on && sides.iter().any(|side| private_line(side));
+            if private
                 && !(person.is_some()
                     && told_own_private_on()
                     && !sides.iter().any(|side| secret_line(side)))
@@ -12173,9 +12183,12 @@ fn journal_told(
                 (false, Some(_)) => "they said",
                 (false, None) => "someone here said",
             };
-            // [`TOLD_RANKED_ENVIRONMENT`]: the search's own rank stands.
-            (shared[usize::from(lamp)] > 0 || (told_on && told_ranked_on()))
-                .then_some((false, id, text, who, day))
+            // [`TOLD_RANKED_ENVIRONMENT`]: the search's own rank stands
+            // when a side holds a root of a content word asked ("get" for
+            // "getting"), never on small words alone (RL P3 on #9921).
+            (shared[usize::from(lamp)] > 0
+                || (told_on && told_ranked_on() && shares_a_root(&sides, &wanted)))
+            .then_some((false, id, text, who, day, private))
         })
         .collect();
     // Noticed things first (stable: each kind in the memory's order).
@@ -12183,18 +12196,37 @@ fn journal_told(
     let lines: Vec<String> = found
         .into_iter()
         .take(most)
-        .map(|(_, id, text, who, day)| {
+        .map(|(_, id, text, who, day, private)| {
             ids.push(id);
             count.told += 1;
             count.bytes += text.len();
             if told_on {
-                format!("- {text} ({who} earlier on {})", said_on(today, day))
+                // Only an own private line told back is private here.
+                let mark = if private { TOLD_OWN_PRIVATE_MARK } else { "" };
+                format!("- {text} ({who} earlier on {}){mark}", said_on(today, day))
             } else {
                 format!("- {text} ({who} {})", when_said(today, day))
             }
         })
         .collect();
     (!lines.is_empty()).then(|| (lines.join("\n"), count, ids))
+}
+
+/// Marks a line told back through [`TOLD_OWN_PRIVATE_ENVIRONMENT`]: theirs
+/// and private, to be used discreetly (RL P3 on #9921).
+const TOLD_OWN_PRIVATE_MARK: &str = " [private, theirs alone: use it only to answer them, discreetly, and never repeat it to anyone else]";
+
+/// Whether a word of either side, of three letters or more and small words
+/// included, has the root of a content word asked ([`same_root`]):
+/// [`TOLD_RANKED_ENVIRONMENT`]'s floor, so a line sharing only small words
+/// with the ask is never told.
+fn shares_a_root(sides: &[&str; 2], wanted: &[String]) -> bool {
+    sides.iter().any(|side| {
+        side.to_lowercase()
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|word| word.chars().count() >= 3)
+            .any(|word| wanted.iter().any(|asked| same_root(asked, word)))
+    })
 }
 
 /// The day a told line was said, as [`when_said`] names it without how
@@ -12338,6 +12370,12 @@ const SECRET_WORDS: &[&str] = &[
     "iban",
     "login",
     "username",
+    "code",
+    "codes",
+];
+/// Digits said as words, for a PIN or code said aloud ("four four one nine").
+const DIGIT_WORDS: &[&str] = &[
+    "zero", "oh", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
 ];
 /// Two-word secrets ("card number"), whole words.
 const SECRET_PHRASES: &[&str] = &[
@@ -12357,11 +12395,14 @@ const SECRET_PHRASES: &[&str] = &[
 
 /// Whether `text` holds a secret, wherever it was said: a key or a token
 /// ([`crate::upload_agent::carries_secret`]), a word or phrase of
-/// [`SECRET_WORDS`] or [`SECRET_PHRASES`], or eight digits or more (a
-/// card's, an account's or a phone's number). A told line never holds one
-/// through [`TOLD_OWN_PRIVATE_ENVIRONMENT`].
-// ponytail: a word and digit check, not an understanding; a secret said in
-// words ("my code is one two three four") passes. Widen the lists if seen.
+/// [`SECRET_WORDS`] or [`SECRET_PHRASES`] ("code" alone too), eight digits
+/// or more (a card's, an account's or a phone's number), or a run of four
+/// digits or more, spaced or dashed or said as words (a PIN or a door
+/// code: "4 4 1 9", "four four one nine"; a year counts too, which only
+/// keeps a private line out). A told line never holds one through
+/// [`TOLD_OWN_PRIVATE_ENVIRONMENT`].
+// ponytail: a word and digit check, not an understanding; a secret said
+// any other way passes. Widen the lists if seen.
 fn secret_line(text: &str) -> bool {
     use unicode_normalization::UnicodeNormalization;
     if crate::upload_agent::carries_secret(text)
@@ -12369,12 +12410,33 @@ fn secret_line(text: &str) -> bool {
     {
         return true;
     }
+    // Four digits or more in one run, a space, dash or dot between allowed.
+    let mut run = 0;
+    let mut gap = false;
+    for c in text.chars() {
+        if c.is_ascii_digit() {
+            run += 1;
+            gap = false;
+            if run >= 4 {
+                return true;
+            }
+        } else if matches!(c, ' ' | '-' | '.') && run > 0 && !gap {
+            gap = true;
+        } else {
+            run = 0;
+            gap = false;
+        }
+    }
     let folded: String = text.nfc().collect::<String>().to_lowercase();
     let words: Vec<&str> = folded
         .split(|c: char| !c.is_alphanumeric())
         .filter(|word| !word.is_empty())
         .collect();
-    if words.iter().any(|word| SECRET_WORDS.contains(word)) {
+    if words.iter().any(|word| SECRET_WORDS.contains(word))
+        || words
+            .windows(4)
+            .any(|four| four.iter().all(|word| DIGIT_WORDS.contains(word)))
+    {
         return true;
     }
     let joined = format!(" {} ", words.join(" "));
@@ -34385,7 +34447,8 @@ mod tests {
             {"id":58,"kind":"exchange","at_unix_ms":NOW,"heard":"I'm thinking of getting her a telescope.","said":"Okay."},
             {"id":208,"kind":"exchange","at_unix_ms":NOW,"heard":"my advisor Doctor Brandt wants a full chapter draft by the twentieth.","said":"Okay."},
             {"id":114,"kind":"exchange","at_unix_ms":NOW,"heard":"scratch the telescope, her flat's too small. I'll get her a wetsuit.","said":"Okay."},
-            {"id":7,"kind":"exchange","at_unix_ms":NOW,"heard":"my wetsuit is in the van.","said":"Okay."}
+            {"id":7,"kind":"exchange","at_unix_ms":NOW,"heard":"my wetsuit is in the van.","said":"Okay."},
+            {"id":50,"kind":"exchange","at_unix_ms":NOW,"heard":"what now, and then what?","said":"Okay."}
         ]});
         let told = |told_on: bool, ranked: bool| {
             set_hits_told_for_test(told_on);
@@ -34406,7 +34469,13 @@ mod tests {
         };
         assert_eq!(told(true, false), Some(vec![58]));
         // The thread's line (7) and the private one (208) stay out.
+        // A line sharing only small words with the ask (50) stays out:
+        // no root of "getting" or "roisin" in it (RL P3 on #9921).
         assert_eq!(told(true, true), Some(vec![58, 114]));
+        assert!(!shares_a_root(
+            &["what now, and then what?", "Okay."],
+            &hit_words("what am I getting Roisin now?")
+        ));
         // Without the told switch, as before.
         assert_eq!(told(false, true), Some(vec![58]));
     }
@@ -34424,7 +34493,7 @@ mod tests {
             {"id":31,"kind":"exchange","at_unix_ms":NOW,"heard":"my bank password for the draft site is kelp42.","said":"Okay."},
             {"id":209,"kind":"exchange","at_unix_ms":NOW,"heard":"it's the methods chapter, the one I keep putting off.","said":"Okay."}
         ]});
-        let told = |person: Option<&str>, own: bool| {
+        let lines = |person: Option<&str>, own: bool| {
             set_hits_told_for_test(true);
             set_told_own_private_for_test(own);
             let told = journal_told(
@@ -34439,8 +34508,21 @@ mod tests {
             );
             set_hits_told_for_test(false);
             set_told_own_private_for_test(false);
-            told.map(|(_, _, ids)| ids)
+            told
         };
+        let told = |person, own| lines(person, own).map(|(_, _, ids)| ids);
+        // The line told back is marked to be used discreetly; the plain
+        // one is not (RL P3 on #9921).
+        let (text, _, _) = lines(Some("p-1"), true).unwrap();
+        let mut said = text.lines();
+        assert!(
+            said.next().unwrap().ends_with(TOLD_OWN_PRIVATE_MARK),
+            "{text}"
+        );
+        assert!(
+            !said.next().unwrap().contains(TOLD_OWN_PRIVATE_MARK),
+            "{text}"
+        );
         assert_eq!(told(Some("p-1"), false), Some(vec![209]));
         assert_eq!(told(Some("p-1"), true), Some(vec![208, 209]));
         // The room's search (someone else's line): still left out.
@@ -34449,6 +34531,28 @@ mod tests {
         assert!(!secret_line(
             "Doctor Brandt signed off on my methods chapter"
         ));
+    }
+
+    /// `secret_line` (RL P3 on #9921): "code" alone, a PIN said as spaced
+    /// or dashed digits or as words; a time or a lone number is no secret.
+    #[test]
+    fn a_code_or_a_pin_said_as_digits_is_a_secret() {
+        for secret in [
+            "the gate code is 4419",
+            "my mum's code for the shed",
+            "it's 4 4 1 9, the door",
+            "pin 12-34",
+            "four four one nine, the doctor said",
+        ] {
+            assert!(secret_line(secret), "{secret}");
+        }
+        for plain in [
+            "my doctor visit is at 7 on Friday",
+            "Doctor Brandt wants 3 chapters by the 20th",
+            "I take one pill at nine",
+        ] {
+            assert!(!secret_line(plain), "{plain}");
+        }
     }
 
     /// #9390 F1, privacy against the real store: a told line forgotten is
