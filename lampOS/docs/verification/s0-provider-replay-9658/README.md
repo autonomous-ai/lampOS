@@ -173,3 +173,19 @@ LAMP_S0_TIMELINE=/path/to/s0-prefix.json LAMP_S0_OUTPUT_PHRASE=/path/to/s0-outpu
   cargo test --locked -p lamp-voice --lib replay_s0_measured_chat_clock -- --ignored --nocapture
 python3.12 -I phrase_fit_report.py phrase-clock-fit.jsonl
 ```
+
+### How much of play 43 elapsed after the provider’s first event?
+
+At least **3,418.1 ms** elapsed between the second provider reading its first round-one event and the coordinator seeing the first output phrase on play 43. That lower bound comes directly from event ordering on the shipped build. It does not assume the provider and the coordinator stamped the same packet simultaneously. The one listed tool call on this play has no separate duration. [Holder’s verdict and exchange evidence](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7529027194)
+
+On build 18572 the spoken path records final STT before calling the answered-verdict publisher. The worker samples the verdict clock at that callback. The first event read in round one and final STT both use elapsed milliseconds from the same provider clock origin. Taking their difference eliminates the unknown origin. Consequently the first event can follow the verdict by at most the recorded words-to-event interval plus rounding. Any longer verdict-to-phrase span contains time after the first event. [Final STT](https://github.com/autonomous-ai/lampOS/blob/4a4279679eaecbb48c74e9dc14021c168a344e68/lampOS/crates/voice/src/second_provider.rs#L11566) · [Answered verdict](https://github.com/autonomous-ai/lampOS/blob/4a4279679eaecbb48c74e9dc14021c168a344e68/lampOS/crates/voice/src/second_provider.rs#L13464) · [Verdict clock](https://github.com/autonomous-ai/lampOS/blob/4a4279679eaecbb48c74e9dc14021c168a344e68/lampOS/crates/voice/src/second_provider/worker.rs#L7186) · [Elapsed clock](https://github.com/autonomous-ai/lampOS/blob/4a4279679eaecbb48c74e9dc14021c168a344e68/lampOS/crates/voice/src/second_provider.rs#L16732) · [First event](https://github.com/autonomous-ai/lampOS/blob/4a4279679eaecbb48c74e9dc14021c168a344e68/lampOS/crates/voice/src/second_provider.rs#L23404)
+
+In microseconds, compute `max(0, verdict_to_phrase_us - 1000*(chat_first_ms - words_ms) - 1001)` per matched request. The 1,001 µs allowance covers millisecond truncation in the two provider offsets (their difference has less than 1 ms error) and microsecond truncation of the absolute stamps (less than 1 µs). On play 43 the inputs are 4,403,142 µs and 984 ms. Play 15 gives at least 309.4 ms. These are lower bounds on elapsed time and give no estimate of how much a change can save.
+
+| Matched s0 cohort | Positive bounds | Lower bound p50 / p90, ms |
+|---|---:|---:|
+| All 26 observed verdicts | 25/26 | 142.9 / 390.9 |
+| Exchanges listing zero calls | 23/24 | 132.8 / 309.4 |
+| Complete questions | 19/19 | 167.4 / 425.2 |
+
+The [numeric source files](https://github.com/autonomous-ai/lampOS/tree/fff239e599845983b4f12cd1de1247a07036ddf4/lampOS/docs/verification/s0-reply-timeline-9658) join by play, request and verdict sequence. Use the observed rows of `s0-verdict-stage.json` having a bound exchange and read the offsets in `s0-prefix.json`. Rank the same-reply bounds using nearest rank. Play 55 gives a zero bound, so its post-event time remains unconstrained by this comparison.
