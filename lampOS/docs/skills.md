@@ -1096,7 +1096,12 @@ Reviewer-lead's P3-1 on #9062): otherwise one held line would hold the next.
 One that takes the lamp straight from a person's talk ends the talk there.
 Priority 8 (a reminder, Smoky air's line, a run's yes asked aloud) and what
 a person asked for (the lamp's agent's answer, a run's answer) are begun as
-before: the hold adds nothing to them, nor to a person's own turn. On
+before: the hold adds nothing to them, nor to a person's own turn. Nor
+to a line that answers what the person is doing now, told by its caller
+since `answers` on the wire goes only with an exact line
+(`say::answers_by_caller`, #9766): the WiFi helper's line on the WiFi
+change asked aloud (skill `wifi`) and lamp-cloud's setup note in the
+person's language (skill `onboarding-app`). On
 lamp-74ff on 26 Nov, 20 turns into a game, the Stuffy air skill's remark
 came in a pause, 29 s after the person's last line. A held say stays
 waiting and is told nothing, as a say waiting for its quiet is, and **its
