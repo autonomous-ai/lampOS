@@ -121,6 +121,33 @@ jobs:
       - name: clippy (every crate and target, warnings as errors)
         working-directory: lampOS
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Surround NetworkManager feature (compile every target)
+        working-directory: lampOS
+        run: cargo +1.96.0 clippy --locked -p lamp-surround --no-default-features --features network-manager --all-targets -- -D warnings
+      - name: Surround NetworkManager worker unit fixtures (no daemon)
+        working-directory: lampOS
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=(+1.96.0 test --locked -p lamp-surround --no-default-features --features network-manager --lib)
+          for case in \
+            network::nm::tests::worker_loss_returns_one_correlated_failure_without_waiting_for_setup_timeout \
+            network::nm::tests::pending_request_and_uncollected_completion_use_one_slot
+          do
+            cargo "${args[@]}" "$case" -- --exact --list > "$RUNNER_TEMP/surround-nm-unit-list.txt"
+            grep -Fx -- "$case: test" "$RUNNER_TEMP/surround-nm-unit-list.txt"
+            cargo "${args[@]}" "$case" -- --exact
+          done
+      - name: Surround disabled NetworkManager integration fixture (no daemon)
+        working-directory: lampOS
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=(+1.96.0 test --locked -p lamp-surround --no-default-features --features network-manager --test it)
+          case=network::disabled_real_adapter_does_not_spawn_or_connect
+          cargo "${args[@]}" "$case" -- --exact --list > "$RUNNER_TEMP/surround-nm-integration-list.txt"
+          grep -Fx -- "$case: test" "$RUNNER_TEMP/surround-nm-integration-list.txt"
+          cargo "${args[@]}" "$case" -- --exact
       - name: save the cache
         if: >-
           ${{ !cancelled() && steps.cache.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/lamp-voice'
