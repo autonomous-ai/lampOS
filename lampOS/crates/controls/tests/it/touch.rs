@@ -1459,6 +1459,34 @@ fn a_palm_lifted_briefly_and_landing_pad_by_pad_still_holds_with_the_switch_on()
     );
 }
 #[test]
+fn a_steady_palm_with_a_short_dropout_still_holds_with_the_switch_on() {
+    // One released sample (5 ms) or two (10 ms), then both pads at once
+    // again: shorter than the qualify time, so not a release for the rule.
+    for dropout in [5_000, 10_000] {
+        let palm = [(550_000, 0b11), (1_500_000, 0), (1_500_000 + dropout, 0b11)];
+        let gestures = head_gestures(&mut same_sample_rig(true), &palm, 3_800_000);
+        assert_eq!(
+            gestures,
+            [
+                TouchGesture::Touch,
+                TouchGesture::Stroke,
+                TouchGesture::Hold
+            ],
+            "{dropout} us dropout"
+        );
+    }
+}
+#[test]
+fn chatter_with_40_ms_gaps_holds_nothing_with_the_switch_on() {
+    // Both pads at once for 25 ms, released 40 ms, again and again.
+    let chatter: Vec<(u64, u16)> = (550_000..4_000_000)
+        .step_by(65_000)
+        .flat_map(|at| [(at, 0b11), (at + 25_000, 0)])
+        .collect();
+    let gestures = head_gestures(&mut same_sample_rig(true), &chatter, 4_000_000);
+    assert_eq!(gestures, [TouchGesture::Touch, TouchGesture::Stroke]);
+}
+#[test]
 fn the_head_hold_same_sample_switch_is_on_only_when_exactly_on() {
     assert!(head_hold_same_sample(Some("on")));
     for value in [None, Some(""), Some("ON"), Some("1"), Some("off")] {

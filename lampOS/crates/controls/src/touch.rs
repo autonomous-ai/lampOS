@@ -709,8 +709,11 @@ impl Head {
     }
     /// Whether this contact's Hold is refused (#9736): with the switch on, a
     /// contact that came on with two or more pads in one acquisition and did
-    /// it again, after a fully released acquisition inside the same contact
-    /// (a gap under the configured gap). Noise on a line the pads share
+    /// it again after a release inside the same contact (a gap under the
+    /// configured gap). The release counts only once every pad has read
+    /// released for at least the qualify time ([`HeadTiming::qualify_us`],
+    /// 20 ms by default): a steady palm's dropout of a sample or two is
+    /// ignored here, so its re-onset is not taken for chatter. Noise on a line the pads share
     /// (lamp-dbda's, at rest with nobody there) comes on all at once again
     /// and again. One such onset is not enough: a flat palm can land both
     /// pads in one 5 ms sample and then stay, and must still sleep the lamp.
@@ -781,8 +784,12 @@ impl Head {
                 Vec::new()
             });
         }
-        // A re-onset after a released acquisition, two or more pads at once.
-        self.together_again |= self.run_began.is_none() && mask.count_ones() >= 2;
+        // A re-onset, two or more pads at once, after every pad read released
+        // for at least the qualify time (shorter dropouts don't count).
+        self.together_again |= mask.count_ones() >= 2
+            && self
+                .released
+                .is_some_and(|released| at - released >= self.timing.qualify_us);
         let run_began = *self.run_began.get_or_insert(at);
         self.last_active = at;
         self.released = None;

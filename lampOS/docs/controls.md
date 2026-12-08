@@ -97,7 +97,7 @@ of the lamp's current state or of an action applied.
 | Qualified head touch (20 ms) | Stop if speaking, Notice (nothing asked) if quiet | No request |
 | Head tap: qualified, let go from 120 ms to 1 s after its first acquisition | Attend | Wake |
 | Head hand kept 1 s | Stroke | Wake |
-| Head hand kept 3 s | Sleep, except while onboarding is under way, and (with `LAMP_HEAD_PET=on`) never for a contact told apart as a pet, and (with `LAMP_HEAD_HOLD_SAME_SAMPLE=on`) never for a contact that came on with two or more pads in one acquisition and did so again after a short released gap (#9736) | No request |
+| Head hand kept 3 s | Sleep, except while onboarding is under way, and (with `LAMP_HEAD_PET=on`) never for a contact told apart as a pet, and (with `LAMP_HEAD_HOLD_SAME_SAMPLE=on`) never for a contact that came on with two or more pads in one acquisition and did so again after a release of at least the qualify time, under the contact's gap (#9736) | No request |
 | Head pads taking turns alone, 3 swaps within 1.2 s (`LAMP_HEAD_PET=on` only) | A pet on `controls/pet`, never a `controls/touch` gesture; that contact's `held_us` reads none from then on | The same (the Stroke at 1 s has woken it) |
 | Qualified three-pad base touch | Stop if speaking, Attend if quiet | Wake |
 | Stationary qualified base held two seconds | Sleep | Wake |
@@ -130,9 +130,10 @@ off unless set, in no product unit).** Gaps under 150 ms don't end a contact,
 so pads chattering at rest can make a 3 s hold: lamp-dbda slept that way
 with nobody there, both pads coming on in the same 5 ms acquisition again
 and again. With the switch on, a contact asks no sleep at 3 s when its first
-acquisition had two or more pads and, after a fully released acquisition
-inside the same contact, two or more pads came on in one acquisition again
-(`touch::Head::chattered_together`). The decision is made once, at 3 s.
+acquisition had two or more pads and, after every pad read released for at
+least the qualify time (20 ms by default) inside the same contact, two or
+more pads came on in one acquisition again (`touch::Head::chattered_together`).
+A shorter dropout under a steady palm doesn't count as a release here. The decision is made once, at 3 s.
 A single onset isn't enough to refuse the hold: a flat palm can land both pads in one sample and stay, and
 it sleeps as before. So do a single pad, pads landing in different
 acquisitions, and a palm lifted briefly that lands again pad by pad, which is
