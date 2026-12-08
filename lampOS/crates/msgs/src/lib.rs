@@ -595,6 +595,10 @@ pub enum SpeakingFrom {
     Corners,
     /// Face Mesh V2's inner lips (`lamp-eyes --mouth-model`, #720).
     Mesh,
+    /// Not read from the mouth: the one face near the lamp while the voice
+    /// hears a line (`LAMP_EYES_SPEAKING_ONE_FACE`, #9157). A guess for a
+    /// quiet room; a TV or a call on speaker reads the same.
+    Heard,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

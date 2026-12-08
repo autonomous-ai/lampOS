@@ -360,7 +360,14 @@ fn message_observed(
                     mouths.judge(id, &face.marks, turn, open, now_us)
                 }
             });
-            if speaking.is_some_and(|speaking| speaking.state == lamp_msgs::SpeakingState::Yes) {
+            // A face seen talking. ONE_FACE's guess from the voice
+            // (`SpeakingFrom::Heard`) is said on the bus as it is, but never
+            // counts as seen talking: it would let `LAMP_REMEMBER_SPEAKER`
+            // anchor a silent face while a TV says "remember me".
+            if speaking.is_some_and(|speaking| {
+                speaking.state == lamp_msgs::SpeakingState::Yes
+                    && speaking.from != Some(lamp_msgs::SpeakingFrom::Heard)
+            }) {
                 ids.talking.push(id);
             }
             let pitch = (ids.pitch_gaze && measured)
@@ -759,6 +766,14 @@ impl BusOut {
     pub fn set_head_moved(&mut self, moved: Option<bool>, frame_age_ms: u64) {
         if let Some(mouths) = self.ids.mouths.as_mut() {
             mouths.set_head_moved(moved, frame_age_ms);
+        }
+    }
+
+    /// `LAMP_EYES_SPEAKING_HEARD` (and `ONE_FACE` with it) dropped: the
+    /// eyes could not read `voice/heard` (`speaking::Mouths::drop_heard`).
+    pub fn drop_speaking_heard(&mut self) {
+        if let Some(mouths) = self.ids.mouths.as_mut() {
+            mouths.drop_heard();
         }
     }
 
@@ -1923,6 +1938,83 @@ mod tests {
                 began.elapsed().as_secs_f64() * 1e6 / n as f64
             );
         }
+    }
+
+    /// #9157: `set_alone` reaches ONE_FACE through `message`, and its guess
+    /// is said as `heard` but never counted as a face seen talking, so
+    /// `LAMP_REMEMBER_SPEAKER` cannot anchor it.
+    #[test]
+    fn one_faces_guess_is_said_from_heard_and_never_seen_talking() {
+        let mut ids = Ids {
+            mouths: Some(speaking::Mouths::heard_for_tests(true)),
+            ..Ids::default()
+        };
+        let looks = [face(240.0, 120.0, 160.0, 200.0, 0.0)];
+        let mut last = None;
+        for look in 0..16u64 {
+            ids.mouths.as_mut().unwrap().set_line_heard(true);
+            let open = if look % 2 == 0 { 0.003 } else { 0.006 };
+            last = Some(message(
+                &looks,
+                &[Some(open)],
+                PICTURE,
+                &mut ids,
+                look * 250_000,
+            ));
+            assert!(ids.talking.is_empty(), "{look}: {:?}", ids.talking);
+        }
+        let said = last.unwrap().faces[0].speaking.unwrap();
+        assert_eq!(said.state, lamp_msgs::SpeakingState::Yes);
+        assert_eq!(said.from, Some(lamp_msgs::SpeakingFrom::Heard));
+        // Two near faces: nobody is alone, so nothing is guessed.
+        let mut two = Ids {
+            mouths: Some(speaking::Mouths::heard_for_tests(true)),
+            ..Ids::default()
+        };
+        let both = [looks[0], face(20.0, 120.0, 160.0, 200.0, 0.0)];
+        for look in 0..16u64 {
+            two.mouths.as_mut().unwrap().set_line_heard(true);
+            let open = if look % 2 == 0 { 0.003 } else { 0.006 };
+            let seen = message(
+                &both,
+                &[Some(open), Some(open)],
+                PICTURE,
+                &mut two,
+                look * 250_000,
+            );
+            assert!(seen.faces.iter().all(|face| {
+                face.speaking
+                    .is_none_or(|said| said.from != Some(lamp_msgs::SpeakingFrom::Heard))
+            }));
+        }
+    }
+
+    /// #9157: `BusOut::set_line_heard` reaches the speaking read: with HEARD,
+    /// a talking face is seen talking only while a line is heard.
+    #[test]
+    fn a_line_heard_reaches_the_speaking_read() {
+        let root = std::path::PathBuf::from(format!("/tmp/lelh-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = Bus::new(&root).unwrap();
+        let looks = [face(240.0, 120.0, 160.0, 200.0, 0.0)];
+        let talking = [0.003, 0.03, 0.004, 0.022, 0.002, 0.035];
+        for heard in [true, false] {
+            let mut output = BusOut::on(&bus).unwrap();
+            output.ids.mouths = Some(speaking::Mouths::heard_for_tests(false));
+            let mut seen_talking = false;
+            for look in 0..16u64 {
+                output.set_line_heard(heard);
+                output.saw(
+                    &looks,
+                    &[Some(talking[look as usize % talking.len()])],
+                    PICTURE,
+                    look * 250_000,
+                );
+                seen_talking |= !output.talking().is_empty();
+            }
+            assert_eq!(seen_talking, heard, "a line heard: {heard}");
+        }
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
