@@ -1472,10 +1472,8 @@ Khi đèn không nhận ra người hỏi (không thấy mặt quen, không bi�
 «I'd», «I've», «I'll», và «im»/«ive» như máy chép lời viết (không phải «im
 lặng») chỉ người hỏi nhưng không phải trong «can/could/may I ask»; «của tôi»,
 «tôi», «mình», «em», «tớ» hay «tao» chỉ chính mình; không tính «ta» hay «con»,
-vốn là từ thường với nghĩa khác), dù câu còn nói gì khác. «I'll», «im», «ive»,
-«tớ» và «tao» chỉ được tính khi bật `LAMP_MEMORY_HITS_JOURNAL` hay
-`LAMP_MEMORY_HITS_TOLD` (#9624, đi cùng #9623); tắt thì quy tắc như trước. Gợi
-ý ở mỗi lượt dùng cùng quy tắc từ này (#9624). Một
+vốn là từ thường với nghĩa khác), dù câu còn nói gì khác. Gợi ý ở mỗi lượt
+dùng cùng quy tắc từ này (#9624). Một
 câu không có từ như vậy cũng không được trả gì, trừ khi nó hỏi về căn phòng
 hay về người khác (`remember::asks_about_room_or_other`): một từ của căn
 phòng («room», «office», «here», «we», «our», «us», «team», «meeting»,
@@ -2259,13 +2257,11 @@ thiết là người đang hỏi, không bao giờ kể như của người hỏ
 lamp-06c1 (25/11, S15 req 484), lần hỏi duy nhất có gợi ý kể ghi chú của phòng
 «cà phê ở đây pha với sữa yến mạch và mật ong» đã trả lời «Bạn uống theo cách
 căn phòng giữ»; hai lần không có gợi ý đều nói đó là điều được nói trong phòng.
-Chỉ là một ghi chú: mô hình tự đánh giá điều gì hợp. Với
-`LAMP_MEMORY_HITS_JOURNAL` hay `LAMP_MEMORY_HITS_TOLD`, một người hỏi mà đèn
+Chỉ là một ghi chú: mô hình tự đánh giá điều gì hợp. Một người hỏi mà đèn
 không nhận ra là ai, và lời hỏi nói về chính họ («my», «I», «tôi»), thì không
-được kể gợi ý nào của căn phòng (#4196). Với `LAMP_MEMORY_HITS_TOLD`, một phiên
-mở ra khi không có ai quen cũng không được kể điều gì căn phòng đã ghi nhớ
-trong ghi chú của nó (#9624); câu hỏi về căn phòng vẫn tìm thấy chúng qua gợi ý
-ở mỗi lượt và recall. Tắt cả hai thì như trước.
+được kể gợi ý nào của căn phòng (#4196). Một phiên mở ra khi không có ai
+quen cũng không được kể điều gì căn phòng đã ghi nhớ trong ghi chú của nó
+(#9624); câu hỏi về căn phòng vẫn tìm thấy chúng qua gợi ý ở mỗi lượt và recall.
 
 Với `LAMP_MEMORY_HITS_TOLD=on` (tắt nếu không đặt, #9390 F1, mở rộng và thay
 nửa bước 7 ngày của #9393), sau danh sách đã lưu, gợi ý mỗi lượt còn hỏi
