@@ -246,9 +246,9 @@ def validate_run(events, plan):
     if (
         not isinstance(receipt, dict)
         or receipt.get("restored") is not True
-        or (receipt.get("sequence"), receipt.get("sha256")) != (18533, STABLE[18533])
+        or (receipt.get("sequence"), receipt.get("sha256")) != (18572, STABLE[18572])
     ):
-        raise ValueError("missing verified 18533 restore receipt; partial data only")
+        raise ValueError("missing verified 18572 restore receipt; partial data only")
     expected = []
     for block, (arm, plays) in enumerate(plan):
         expected.append({"block": block, "arm": arm})

@@ -32,12 +32,35 @@ class KitTests(unittest.TestCase):
             mock.patch.object(board, "UPDATE", Path(tmp)),
             mock.patch.object(board, "sha", return_value="wrong"),
         ):
-            for seq in (18439, 18572, 18533):
+            for seq in (18439, 18533, 18572):
                 (Path(tmp) / "state.json").write_text(
                     json.dumps({"installed": {"sequence": seq}})
                 )
                 with self.assertRaises(RuntimeError):
                     board.installed()
+
+    def test_promoted_sequence_and_voice_must_match_as_a_pair(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(board, "UPDATE", Path(tmp)),
+        ):
+            for sequence in (18533, 18572):
+                (Path(tmp) / "state.json").write_text(
+                    json.dumps({"installed": {"sequence": sequence}})
+                )
+                for digest in (
+                    "4a1a95a02150a3289c16c5aaeae354ee9758b9dd63251ec220bdc0310590528c",
+                    "8a4503426fe9485f5347939705f0f36860ccbe61942690cf4a740a35c466e70f",
+                ):
+                    with (
+                        self.subTest(sequence=sequence, digest=digest),
+                        mock.patch.object(board, "sha", return_value=digest),
+                    ):
+                        if sequence == 18572 and digest == board.STABLE[18572]:
+                            self.assertEqual(board.installed(), 18572)
+                        else:
+                            with self.assertRaises(RuntimeError):
+                                board.installed()
 
     def test_guard_refuses_restart_switch_or_other_config(self):
         good = {
@@ -61,7 +84,7 @@ class KitTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             state, drop = (Path(tmp) / k for k in ("state", "drop"))
             base = {"voice": "stable", "flag": None, "config": "v"}
-            state.write_text(json.dumps({"seq": 18533, "baseline": base}))
+            state.write_text(json.dumps({"seq": 18572, "baseline": base}))
             with (
                 mock.patch.multiple(board, STATE=state, DROP=drop),
                 mock.patch.object(
@@ -69,7 +92,7 @@ class KitTests(unittest.TestCase):
                     "process",
                     side_effect=[{"voice": "trial"}, dict(**base, pid=2)],
                 ),
-                mock.patch.object(board, "installed", return_value=18533),
+                mock.patch.object(board, "installed", return_value=18572),
                 mock.patch.object(board, "latest", return_value={"muted": False}),
                 mock.patch.object(board, "timer_active", return_value=False),
                 mock.patch.object(board, "command") as call,
@@ -314,8 +337,8 @@ class KitTests(unittest.TestCase):
         restored = {
             "restore": {
                 "restored": True,
-                "sequence": 18533,
-                "sha256": board.STABLE[18533],
+                "sequence": 18572,
+                "sha256": board.STABLE[18572],
             }
         }
         self.assertEqual(
@@ -368,8 +391,8 @@ class KitTests(unittest.TestCase):
                     if action == "restore":
                         return {
                             "restored": True,
-                            "sequence": 18533,
-                            "sha256": board.STABLE[18533],
+                            "sequence": 18572,
+                            "sha256": board.STABLE[18572],
                         }
                     if action in ("off", "on"):
                         return {
