@@ -1249,8 +1249,10 @@ impl Days {
         if self.taste_rules && text.is_empty() {
             crate::taste_rules::observe(&mut tx, person, id, at, heard, &self.local, self.now);
         }
-        // A known person's kept thing, findable by meaning (#9388).
-        crate::semantic::index(&mut self.semantic, &tx, person, id, text);
+        // A known person's kept thing, findable by meaning (#9388); an
+        // exchange's own words too, when the backend takes exchanges.
+        let meaning = if text.is_empty() { heard } else { text };
+        crate::semantic::index(&mut self.semantic, &tx, person, id, meaning);
         tx.commit()?;
         self.said_pending.retain(|(rid, _)| !said.contains(rid));
         Ok(id)
