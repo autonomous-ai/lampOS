@@ -79,6 +79,23 @@ pub const BODY_REQUESTS_ENVIRONMENT: &str = "LAMP_BODY_REQUESTS";
 /// are not loaded, and nothing new is published.
 pub const ADDONS_ENVIRONMENT: &str = "LAMP_ADDONS";
 
+/// `LAMP_SKILL_NEEDS=on` (#9668): a skill whose `needs` names one of
+/// [`NEED_PARTS`] that `lamp/health` says this lamp has none of is not
+/// loaded ([`keep_by_needs`]). Off unless set: `needs` is kept, not checked.
+pub const NEEDS_ENVIRONMENT: &str = "LAMP_SKILL_NEEDS";
+
+/// The parts a skill's `needs` may name (docs/skills.md). A need not among
+/// them never holds a skill back, so a new or misspelled part hides nothing.
+pub const NEED_PARTS: [&str; 7] = [
+    "voice",
+    "body",
+    "eyes",
+    "light",
+    "ears",
+    "air",
+    "expression",
+];
+
 /// `LAMP_REST_THROUGH_SOUNDS=on`: a `[[while]]` with `through` carries its
 /// clock through those values, and only its `broken_by` begins it again
 /// (#1672: Night sleep sleeps through a sound heard as no words). Off unless
@@ -7058,6 +7075,77 @@ pub fn load_all_with(root: &Path, pushed: Option<Pushed>) -> (Vec<Skill>, Vec<St
         }
     }
     (skills, errors)
+}
+
+/// The parts `health` says this lamp has none of (#9668): each item whose
+/// message begins "not fitted", as lamp-air says it with no sensor
+/// (`crates/air/src/watch.rs`'s `NOT_FITTED`, read so by the app's air
+/// readout too, #9608).
+pub fn parts_lacked(health: &lamp_msgs::Health) -> BTreeSet<String> {
+    let not_fitted = lamp_msgs::Verdict::NotFitted.words();
+    health
+        .items
+        .iter()
+        .filter(|item| item.message.starts_with(not_fitted))
+        .map(|item| item.name.clone())
+        .collect()
+}
+
+/// The first of `needs` that is one of [`NEED_PARTS`] and in `lacked`.
+pub fn need_lacked<'a>(needs: &'a [String], lacked: &BTreeSet<String>) -> Option<&'a str> {
+    needs
+        .iter()
+        .map(String::as_str)
+        .find(|need| NEED_PARTS.contains(need) && lacked.contains(*need))
+}
+
+/// With `on` ([`NEEDS_ENVIRONMENT`]), takes out of `skills` each one that
+/// needs a part `health` says this lamp lacks ([`parts_lacked`]); its folder
+/// is left as it is, and it loads again once the part is there. Returns the
+/// lines for the journal: each skill taken out, each need that is no part
+/// this build knows (loaded all the same), and, with no `lamp/health` to
+/// read, that every skill loads.
+pub fn keep_by_needs(
+    skills: &mut Vec<Skill>,
+    on: bool,
+    health: Option<&lamp_msgs::Health>,
+) -> Vec<String> {
+    if !on {
+        return Vec::new();
+    }
+    let mut told: Vec<String> = skills
+        .iter()
+        .flat_map(|skill| {
+            skill
+                .needs
+                .iter()
+                .filter(|need| !NEED_PARTS.contains(&need.as_str()))
+                .map(|need| {
+                    format!(
+                        "skill {} needs {need:?}, not a part this build knows: loaded",
+                        skill.name
+                    )
+                })
+        })
+        .collect();
+    let Some(health) = health else {
+        told.push(format!(
+            "{NEEDS_ENVIRONMENT}: no lamp/health to read this lamp's parts from: every skill loads"
+        ));
+        return told;
+    };
+    let lacked = parts_lacked(health);
+    skills.retain(|skill| {
+        let Some(part) = need_lacked(&skill.needs, &lacked) else {
+            return true;
+        };
+        told.push(format!(
+            "skill {} not loaded: needs {part}, which this lamp lacks",
+            skill.name
+        ));
+        false
+    });
+    told
 }
 
 /// The developer folder, and the pushed skills the owner said yes to
@@ -14394,6 +14482,105 @@ mod tests {
         let why = package::install(&other, None, &folder).unwrap_err();
         assert!(why.contains(service_read::QUERY_NOT_AN_ORDER), "{why}");
         assert!(!other.join(name).exists());
+    }
+
+    /// A skill of `name` whose `needs` are `needs`, loaded as lamp-skills
+    /// loads it.
+    fn needing(dir: &std::path::Path, name: &str, needs: &str) -> Skill {
+        let folder = write_skill(
+            dir,
+            name,
+            &format!(
+                "needs = {needs}\ntool = \"{}\"\n[permissions]\nspeak = true\n[[do]]\nsay = \"Say hello.\"\n",
+                name.replace('-', "_")
+            ),
+        );
+        load(&folder).unwrap()
+    }
+
+    /// `lamp/health` with lamp-air's own line for no sensor fitted
+    /// (`crates/air/src/watch.rs`'s `NOT_FITTED`) and a body that is well.
+    fn health_without_air() -> lamp_msgs::Health {
+        let item = |name: &str, message: &str| lamp_msgs::HealthItem {
+            name: name.into(),
+            level: lamp_msgs::Level::Ok,
+            message: message.into(),
+            age_ms: 0,
+        };
+        lamp_msgs::Health {
+            level: lamp_msgs::Level::Ok,
+            message: String::new(),
+            items: vec![
+                item("air", "not fitted: no air sensor has answered since start"),
+                item("body", ""),
+            ],
+            missing: Vec::new(),
+            quiet_ms: 0,
+        }
+    }
+
+    /// #9668: with `LAMP_SKILL_NEEDS` on, a skill that needs a part the
+    /// lamp's health says is not fitted is not loaded, and the journal is
+    /// told why; its folder stays as it is.
+    #[test]
+    fn a_skill_needing_a_part_the_lamp_lacks_is_not_loaded_and_told() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut skills = vec![needing(dir.path(), "dusty", "[\"air\", \"voice\"]")];
+        let told = keep_by_needs(&mut skills, true, Some(&health_without_air()));
+        assert!(skills.is_empty());
+        assert_eq!(
+            told,
+            ["skill dusty not loaded: needs air, which this lamp lacks"]
+        );
+        assert!(dir.path().join("dusty/skill.toml").exists());
+    }
+
+    /// #9668: a skill whose every need is a part the lamp has loads, and
+    /// nothing is said of it.
+    #[test]
+    fn a_skill_needing_a_part_the_lamp_has_loads() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut skills = vec![needing(dir.path(), "wave", "[\"body\", \"voice\"]")];
+        let told = keep_by_needs(&mut skills, true, Some(&health_without_air()));
+        assert_eq!(skills.len(), 1);
+        assert!(told.is_empty(), "{told:?}");
+    }
+
+    /// #9668: a need that names no part this build knows never holds a
+    /// skill back, even one spelled as a part the lamp lacks would be;
+    /// the journal is told.
+    #[test]
+    fn an_unknown_need_loads_and_is_told() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut skills = vec![needing(dir.path(), "sniff", "[\"aire\"]")];
+        let mut health = health_without_air();
+        health.items[0].name = "aire".into();
+        let told = keep_by_needs(&mut skills, true, Some(&health));
+        assert_eq!(skills.len(), 1);
+        assert_eq!(
+            told,
+            ["skill sniff needs \"aire\", not a part this build knows: loaded"]
+        );
+    }
+
+    /// #9668: with the switch off every skill loads and nothing is said;
+    /// on with no health to read, every skill loads and that is said.
+    #[test]
+    fn with_the_needs_switch_off_every_skill_loads() {
+        let dir = tempfile::tempdir().unwrap();
+        let all = vec![
+            needing(dir.path(), "dusty", "[\"air\"]"),
+            needing(dir.path(), "sniff", "[\"aire\"]"),
+        ];
+        let mut skills = all.clone();
+        assert!(keep_by_needs(&mut skills, false, Some(&health_without_air())).is_empty());
+        assert_eq!(skills, all);
+        let told = keep_by_needs(&mut skills, true, None);
+        assert_eq!(skills.len(), 2);
+        assert!(
+            told.iter().any(|line| line.contains("every skill loads")),
+            "{told:?}"
+        );
     }
 
     /// A skill folder `name` in `dir` with `toml` as its skill.toml.
