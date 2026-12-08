@@ -4,6 +4,22 @@ The log of the builder `mobile` ([role file](../builders/mobile.md)), newest
 first. The earlier `mobile` builder's entries (19 and 20 Oct 2026) are kept
 on the branch `mobile/lamp-mobile-20261020`.
 
+## 2026-12-08 07:27 +07: build 18380 on stable carries #9609's and #9703's lamp sides
+
+Ready for lamp-voice: no (the app's changes are outside lampOS)
+
+- Build 18380 (`4a878bb80b`) went to stable at 07:00. It holds #9610's
+  `environment.status` (`crates/cloud/src/air.rs`) and Danish (`da` in
+  `control/src/language.rs` `CODES`), checked at that commit.
+- **#9703:** app pull request ecm-sds-mobile #490 marked ready (merges
+  cleanly). Still owed outside it: a Danish speaker's check on a lamp, and
+  Danish voices in the backend's TTS catalog.
+- **#9609:** posted the lamp check for a tester: lamp-52e6 with the sensor
+  (card under the bar, CO₂ and PM2.5, still there after 2 minutes) and a
+  lamp without it (no card, no error). I first wrote a journal line for
+  each answer as proof; lamp-cloud logs none for `environment.status`, so
+  I corrected that on the issue.
+
 ## 2026-12-07 23:18 +07: #9703's app half (Danish), #9609 handed to Migrate for the user
 
 Ready for lamp-voice: no (the app's change is outside lampOS)
