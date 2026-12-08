@@ -226,6 +226,48 @@ pub struct Wider {
     pub guest: bool,
 }
 
+/// The switch lamp-memory reads from its own environment (#9762).
+pub const RANK_MATCH_FIRST_SWITCH: &str = "LAMP_MEMORY_RANK_MATCH_FIRST";
+
+/// How many rows a word search reads to rank by match count (#9762).
+/// ponytail: a fixed pool; an entry the index ranks past it is never seen,
+/// raise it if a store's word searches fill it.
+const RANK_POOL: usize = 200;
+
+/// `pool` (in the index's order: score, then newest) ordered by how many of
+/// `query`'s distinct content words ([`search::content_words`]) each holds,
+/// most first; ties keep the index's order, and among an equal count one
+/// entry per day goes first, then the rest (#9762).
+fn rank_match_first(query: &str, pool: Vec<(Record, String)>) -> Vec<Record> {
+    let words = search::content_words(query);
+    let mut counted: Vec<(usize, Record, String)> = pool
+        .into_iter()
+        .map(|(record, day)| {
+            let held =
+                search::content_words(&format!("{} {} {}", record.heard, record.said, record.text));
+            let count = words.iter().filter(|word| held.contains(word)).count();
+            (count, record, day)
+        })
+        .collect();
+    // Stable: an equal count keeps the index's order.
+    counted.sort_by_key(|(count, _, _)| std::cmp::Reverse(*count));
+    let mut ranked = Vec::with_capacity(counted.len());
+    let mut group = vec![];
+    let mut counted = counted.into_iter().peekable();
+    while let Some((count, record, day)) = counted.next() {
+        group.push((record, day));
+        if counted.peek().is_some_and(|(next, _, _)| *next == count) {
+            continue;
+        }
+        let mut days = BTreeSet::new();
+        let (first, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut group)
+            .into_iter()
+            .partition(|(_, day)| days.insert(day.clone()));
+        ranked.extend(first.into_iter().chain(rest).map(|(record, _)| record));
+    }
+    ranked
+}
+
 /// No service thread, network client or model belongs to this store.
 pub struct Days {
     pub(crate) db: Connection,
@@ -246,6 +288,10 @@ pub struct Days {
     /// are kept as observations inside each exchange's write
     /// ([`crate::taste_rules`]). Off unless [`Self::enable_taste_rules`].
     taste_rules: bool,
+    /// `LAMP_MEMORY_RANK_MATCH_FIRST` (#9762): a word search ranks by how
+    /// many of the query's content words an entry holds, one per day first
+    /// ([`rank_match_first`]). Off unless [`Self::enable_rank_match_first`].
+    rank_match_first: bool,
     /// Each forget about a thing of a person's service records
     /// ([`crate::service_records`]): whose, its subjects and when, so a
     /// record asked before it that matches it is refused. Never on disk,
@@ -373,6 +419,7 @@ impl Days {
             forgot_rests_made: 0,
             unsent_asked: false,
             unsent: None,
+            rank_match_first: false,
             epoch: String::new(),
             taste_rules: false,
             _held: held,
@@ -514,6 +561,12 @@ impl Days {
         self.db.execute_batch(crate::taste_rules::TABLE)?;
         self.taste_rules = true;
         Ok(())
+    }
+
+    /// Switches `LAMP_MEMORY_RANK_MATCH_FIRST` on (#9762): word searches
+    /// (a turn's hits and a recall with words) rank by match count first.
+    pub fn enable_rank_match_first(&mut self) {
+        self.rank_match_first = true;
     }
 
     /// The kind a rule-kept observation carries (`preference` or
@@ -1434,21 +1487,26 @@ impl Days {
         let guest = wider.guest && person.as_str() == Person::EVERYONE;
         let sql = match (expression.is_some(), guest) {
             (true, false) => {
-                "SELECT e.id FROM search JOIN entries e ON e.rid=search.rowid WHERE search MATCH ?1 AND e.person=?2 AND (?3 IS NULL OR ((e.kind='exchange' OR (?8 AND e.kind='kept')) AND e.day BETWEEN ?3 AND ?7)) AND (?4 OR e.kind!='observation') AND coalesce(e.category,'')!='talk' AND (?5 OR e.active=1) ORDER BY search.rank,e.at_unix_ms DESC,e.id DESC LIMIT ?6"
+                "SELECT e.id,e.day FROM search JOIN entries e ON e.rid=search.rowid WHERE search MATCH ?1 AND e.person=?2 AND (?3 IS NULL OR ((e.kind='exchange' OR (?8 AND e.kind='kept')) AND e.day BETWEEN ?3 AND ?7)) AND (?4 OR e.kind!='observation') AND coalesce(e.category,'')!='talk' AND (?5 OR e.active=1) ORDER BY search.rank,e.at_unix_ms DESC,e.id DESC LIMIT ?6"
             }
             (false, false) => {
-                "SELECT e.id FROM entries e WHERE ?1 IS NULL AND e.person=?2 AND (?3 IS NULL OR e.day BETWEEN ?3 AND ?7) AND ((?4 AND e.kind!='kept') OR e.kind='exchange' OR (?8 AND ?3 IS NOT NULL AND e.kind='kept')) AND coalesce(e.category,'')!='talk' AND (?5 OR e.active=1) ORDER BY CASE WHEN ?8 AND ?3 IS NOT NULL AND e.kind='kept' THEN 0 ELSE 1 END,e.at_unix_ms DESC,e.id DESC LIMIT ?6"
+                "SELECT e.id,e.day FROM entries e WHERE ?1 IS NULL AND e.person=?2 AND (?3 IS NULL OR e.day BETWEEN ?3 AND ?7) AND ((?4 AND e.kind!='kept') OR e.kind='exchange' OR (?8 AND ?3 IS NOT NULL AND e.kind='kept')) AND coalesce(e.category,'')!='talk' AND (?5 OR e.active=1) ORDER BY CASE WHEN ?8 AND ?3 IS NOT NULL AND e.kind='kept' THEN 0 ELSE 1 END,e.at_unix_ms DESC,e.id DESC LIMIT ?6"
             }
             // Its lines and its kept facts, a day or not; nothing else.
             (true, true) => {
-                "SELECT e.id FROM search JOIN entries e ON e.rid=search.rowid WHERE search MATCH ?1 AND e.person=?2 AND e.kind IN ('exchange','kept') AND (?3 IS NULL OR e.day BETWEEN ?3 AND ?7) AND (?5 OR e.active=1) AND ?4 IN (0,1) AND ?8 IN (0,1) AND EXISTS (SELECT 1 FROM speakers s WHERE s.rid=e.rid AND s.speaker='guest') ORDER BY search.rank,e.at_unix_ms DESC,e.id DESC LIMIT ?6"
+                "SELECT e.id,e.day FROM search JOIN entries e ON e.rid=search.rowid WHERE search MATCH ?1 AND e.person=?2 AND e.kind IN ('exchange','kept') AND (?3 IS NULL OR e.day BETWEEN ?3 AND ?7) AND (?5 OR e.active=1) AND ?4 IN (0,1) AND ?8 IN (0,1) AND EXISTS (SELECT 1 FROM speakers s WHERE s.rid=e.rid AND s.speaker='guest') ORDER BY search.rank,e.at_unix_ms DESC,e.id DESC LIMIT ?6"
             }
             (false, true) => {
-                "SELECT e.id FROM entries e WHERE ?1 IS NULL AND e.person=?2 AND e.kind IN ('exchange','kept') AND (?3 IS NULL OR e.day BETWEEN ?3 AND ?7) AND (?5 OR e.active=1) AND ?4 IN (0,1) AND ?8 IN (0,1) AND EXISTS (SELECT 1 FROM speakers s WHERE s.rid=e.rid AND s.speaker='guest') ORDER BY e.at_unix_ms DESC,e.id DESC LIMIT ?6"
+                "SELECT e.id,e.day FROM entries e WHERE ?1 IS NULL AND e.person=?2 AND e.kind IN ('exchange','kept') AND (?3 IS NULL OR e.day BETWEEN ?3 AND ?7) AND (?5 OR e.active=1) AND ?4 IN (0,1) AND ?8 IN (0,1) AND EXISTS (SELECT 1 FROM speakers s WHERE s.rid=e.rid AND s.speaker='guest') ORDER BY e.at_unix_ms DESC,e.id DESC LIMIT ?6"
             }
         };
+        let limit = ask.limit.min(50);
+        // #9762: with the switch, a word search reads a wider pool and
+        // ranks it by match count ([`rank_match_first`]); off, as before.
+        let by_match = self.rank_match_first && expression.is_some();
+        let asked = if by_match { RANK_POOL } else { limit + 1 };
         let mut statement = self.db.prepare(sql)?;
-        let ids = statement
+        let found = statement
             .query_map(
                 params![
                     expression,
@@ -1456,21 +1514,38 @@ impl Days {
                     day,
                     observations,
                     history,
-                    ask.limit.min(50) + 1,
+                    asked,
                     last,
                     wider.second
                 ],
-                |r| r.get::<_, u64>(0),
+                |r| Ok((r.get::<_, u64>(0)?, r.get::<_, String>(1)?)),
             )?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        let limit = ask.limit.min(50);
-        let mut more = ids.len() > limit;
+        let mut more = found.len() > limit;
+        let records: Vec<Record> = if by_match {
+            let pool = found
+                .into_iter()
+                .map(|(id, day)| {
+                    let record = self
+                        .record(person, id)?
+                        .ok_or_else(|| bad("a search record is missing"))?;
+                    Ok((record, day))
+                })
+                .collect::<Result<Vec<_>>>()?;
+            rank_match_first(query.unwrap_or_default(), pool)
+        } else {
+            found
+                .into_iter()
+                .take(limit)
+                .map(|(id, _)| {
+                    self.record(person, id)?
+                        .ok_or_else(|| bad("a search record is missing"))
+                })
+                .collect::<Result<Vec<_>>>()?
+        };
         let mut result = vec![];
         let mut room = ask.max_bytes.min(16384);
-        for id in ids.into_iter().take(limit) {
-            let entry = self
-                .record(person, id)?
-                .ok_or_else(|| bad("a search record is missing"))?;
+        for entry in records.into_iter().take(limit) {
             if entry.bytes() > room {
                 more = true;
                 break;
