@@ -234,6 +234,36 @@ function measure(row, records) {
   };
 }
 
+// How far this fixed cohort is from the goal. Each selected reply needs its
+// own gain; no latency from another reply can be credited to it.
+function targetCoverage(replies, targetMs) {
+  const qualified = replies.filter((r) => r.qualified);
+  const within = qualified.filter((r) => r.total_ms <= targetMs).length;
+  const rank = qualified.length ? Math.ceil(qualified.length / 2) : null;
+  const needed = rank === null ? null : Math.max(0, rank - within);
+  const nearest = qualified
+    .filter((r) => r.total_ms > targetMs)
+    .sort(
+      (a, b) =>
+        a.total_ms - b.total_ms ||
+        a.boot.localeCompare(b.boot) ||
+        (a.play ?? -1) - (b.play ?? -1) ||
+        a.request - b.request ||
+        (a.session ?? '').localeCompare(b.session ?? ''),
+    )
+    .slice(0, needed ?? 0)
+    .map((r) => ({ ...identity(r), total_ms: r.total_ms, needed_ms: r.total_ms - targetMs }));
+  return {
+    target_ms: targetMs,
+    qualified: qualified.length,
+    within,
+    median_rank: rank,
+    additional_needed: needed,
+    nearest,
+    overlapping: qualified.filter((r) => r.total_ms < 0).length,
+  };
+}
+
 export function join(room, trace, exchange = []) {
   if (room && (room.segment !== 's0' || !Array.isArray(room.answered)))
     throw Error('Expected s0 room export');
@@ -422,6 +452,15 @@ export function join(room, trace, exchange = []) {
     qualified_stage_ranking: ranked,
     qualified_common_parts: commonParts,
     route_intervals_ms: routeSummary,
+    coverage: {
+      answered_ledger: room?.answered.length ?? null,
+      trace_only: replies.filter((r) => r.reason === 'trace_only').length,
+      ledger_without_acoustic: room
+        ? replies.slice(0, room.answered.length).filter((r) => r.total_ms == null).length
+        : null,
+      timed_outside_qualified_group: replies.filter((r) => r.total_ms != null && !r.qualified).length,
+    },
+    target: targetCoverage(replies, 1500),
     acoustic: totals(replies),
     quality_qualified: totals(replies.filter((r) => r.qualified)),
   };
@@ -492,6 +531,30 @@ export function markdown(report) {
       summary('Complete questions with a verified direct opening', report.quality_qualified),
     ],
   );
+  const coverage = report.coverage;
+  const target = report.target;
+  out.push(
+    '',
+    `Answered room-ledger verdicts: ${display(coverage.answered_ledger)}. Ledger verdicts without an acoustic interval: ${display(coverage.ledger_without_acoustic)}. Additional trace-only replies: ${coverage.trace_only}. Timed replies outside the complete-question/direct group: ${coverage.timed_outside_qualified_group}.`,
+  );
+  if (target.median_rank === null) {
+    out.push('', 'The 1,500 ms target has no quality-qualified acoustic observations yet.');
+  } else {
+    out.push(
+      '',
+      `${target.within} of ${target.qualified} quality-qualified replies were within 1,500 ms. At nearest rank ${target.median_rank}, the median needs ${target.additional_needed} additional replies within target for this fixed cohort. Signed overlaps: ${target.overlapping}.`,
+    );
+    if (target.nearest.length) {
+      out.push(
+        '',
+        'The smallest individual gains that would close the gap in this cohort are shown below. A candidate still needs a paired measurement to earn a gain.',
+      );
+      table(
+        ['Reply', 'Measured ms', 'Required reduction ms'],
+        target.nearest.map((r) => [id(r), display(r.total_ms), display(r.needed_ms)]),
+      );
+    }
+  }
   out.push(
     '',
     'The following offsets use the provider’s own line end. The first chat event can be a tool event. These diagnostics are excluded from the exclusive-time sums.',

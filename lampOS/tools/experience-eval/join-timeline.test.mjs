@@ -267,3 +267,45 @@ test('an unscoped packet copy cannot merge two different trace-only plays', () =
     assert.equal(result.ambiguous_events, 1);
   }
 });
+
+test('the fixed-cohort target counts direct answers, equality, missing timings and the smallest gaps', () => {
+  const replies = [1500, 1501, 1590, 1750, 1820, 1840, 1999, 2100].map((ms, i) => ({
+    ...roomRow,
+    play: i + 1,
+    request: i + 1,
+    verdict_seq: i + 1,
+    room_first_answer_us: roomRow.room_last_input_us + ms * 1000,
+  }));
+  const extra = [
+    { ...replies[0], play: 9, request: 9, verdict_seq: 9, direct: false },
+    { ...replies[0], play: 10, request: 10, verdict_seq: 10, reason: 'missing_reference' },
+  ];
+  const result = join(
+    room(...replies, ...extra),
+    trace([ev('answer_first_audio', 120, { turn: 11 })], { play: 11 }),
+  );
+  assert.deepEqual(result.coverage, {
+    answered_ledger: 10,
+    trace_only: 1,
+    ledger_without_acoustic: 1,
+    timed_outside_qualified_group: 1,
+  });
+  assert.equal(result.target.median_rank, 4);
+  assert.equal(result.target.within, 1);
+  assert.equal(result.target.additional_needed, 3);
+  assert.deepEqual(
+    result.target.nearest.map((r) => [r.play, r.needed_ms]),
+    [
+      [2, 1],
+      [3, 90],
+      [4, 250],
+    ],
+  );
+  assert.match(markdown(result), /1 of 8 quality-qualified replies/);
+  const already = join(room(replies[0]), []);
+  assert.equal(already.target.additional_needed, 0);
+  assert.deepEqual(already.target.nearest, []);
+  const empty = join(null, []);
+  assert.equal(empty.target.additional_needed, null);
+  assert.equal(empty.coverage.answered_ledger, null);
+});
