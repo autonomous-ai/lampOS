@@ -1,0 +1,76 @@
+"""Summarize the sealed #9658 off/on/on/off run, failing on incomplete pairs."""
+from collections import Counter
+from math import ceil
+from pathlib import Path
+import re
+import sys
+
+OPTIONS = re.compile(r"Some\((\d+)\)")
+HEAD = re.compile(r"chat request (\d+) bytes, (\d+) messages, (\d+) tools; its answer began in (\d+) ms")
+ORDER = [(False, 0), (True, 0), (True, 25), (False, 25)]
+
+
+def number(value):
+    match = OPTIONS.fullmatch(value)
+    if not match:
+        raise ValueError("missing numeric measurement")
+    return int(match[1])
+
+
+def percentiles(values):
+    values = sorted(values)
+    return "/".join(str(values[ceil(len(values) * q) - 1]) for q in (0.5, 0.9))
+
+
+def read_block(path, enabled, start):
+    rows, connections, heads = [], [], []
+    tails = Counter()
+    for line in path.read_text().splitlines():
+        if match := HEAD.search(line):
+            heads.append(tuple(map(int, match.groups())))
+        if "chat connection: " in line:
+            connections.append(line.split("chat connection: ")[1].split(",")[0].split(";")[0])
+        if "chat HTTP tail: " in line:
+            tails[line.split("chat HTTP tail: ")[1].split(",")[0]] += 1
+            if "server_close=true" in line:
+                tails["server_close"] += 1
+        if line.startswith("http_tail_row "):
+            rows.append(dict(token.split("=", 1) for token in line.split()[1:]))
+    expected = [50, *range(start, start + 25)]
+    if len(rows) != 26 or len(heads) != 26 or len(connections) != 26:
+        raise ValueError(f"{path.name}: incomplete request/header/connection records")
+    measured = {}
+    for index, (row, head, conn) in enumerate(zip(rows, heads, connections)):
+        if (row["enabled"] != str(enabled).lower() or row["warm"] != str(index == 0).lower()
+                or int(row["index"]) != expected[index] or row["text"] != "true" or row["tool"] != "false"
+                or conn not in {"new", "kept"} or head[1:3] != (3, 13)):
+            raise ValueError(f"{path.name}: unexpected arm, order, response or request shape")
+        first, content = number(row["event_ms"]), number(row["content_ms"])
+        tokens, cached = number(row["prompt_tokens"]), number(row["cached_tokens"])
+        if index:
+            measured[expected[index]] = dict(head=head[3], event=first, content=content, end=int(row["end_ms"]),
+                                              bytes=head[0], tokens=tokens, cached=cached, conn=conn)
+    return measured, tails
+
+
+def report(folder):
+    arms = [{}, {}]
+    for block, (enabled, start) in enumerate(ORDER, 1):
+        measured, tails = read_block(folder / f"{block}.log", enabled, start)
+        arms[enabled].update(measured)
+        print(f"block={block} tail_diagnostics_including_warmup={dict(tails)}")
+    if any(set(arm) != set(range(50)) for arm in arms):
+        raise ValueError("incomplete paired request set")
+    for i in range(50):
+        if any(arms[0][i][key] != arms[1][i][key] for key in ("bytes", "tokens")):
+            raise ValueError(f"request shape/token count differs for pair {i}")
+    for enabled, arm in enumerate(arms):
+        print(f"enabled={enabled} scored={len(arm)} new={sum(r['conn']=='new' for r in arm.values())}")
+        for key in ("head", "event", "content", "end", "bytes", "tokens", "cached"):
+            print(f"  {key}_p50_p90={percentiles(r[key] for r in arm.values())}")
+    for key in ("head", "event", "content", "end"):
+        print(f"paired_on_minus_off_{key}_ms_p50_p90={percentiles(arms[1][i][key]-arms[0][i][key] for i in range(50))}")
+
+
+if __name__ == "__main__":
+    report(Path(sys.argv[1]))

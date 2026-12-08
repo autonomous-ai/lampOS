@@ -1,6 +1,6 @@
 # Các công tắc
 
-Với `LAMP_SECOND_CHAT_HTTP_TAIL=on`, sau sự kiện SSE cuối cùng, tuyến chat thứ hai đọc nốt phần thân HTTP/1.1 trong nền để lần hỏi sau có thể dùng lại kết nối. Mỗi máy khách chỉ đọc nốt một phản hồi tại một thời điểm, tối đa 40 ms hoặc tới khối đạt tổng 16 KiB. Lượt gửi tiếp theo có thể đợi tối đa 40 ms. Mặc định tắt. Phản hồi bị hủy và kết nối có chỉ thị đóng được bỏ qua.
+Với `LAMP_SECOND_CHAT_HTTP_TAIL=on`, sau sự kiện SSE cuối cùng, tuyến chat thứ hai đọc nốt phần thân HTTP/1.1 trong nền để lần hỏi sau có thể dùng lại kết nối. Mỗi máy khách chỉ đọc nốt một phản hồi tại một thời điểm, tối đa 40 ms hoặc tới khối đạt tổng 16 KiB. Lượt gửi tiếp theo có thể đợi tối đa 40 ms. Mặc định tắt. Phản hồi bị hủy và kết nối có chỉ thị đóng được bỏ qua. Lệnh `lamp-voice probe-cascade --http-tail --check` kiểm tra yêu cầu mẫu ngay trên máy; phép đo riêng có một lượt làm nóng và 25 lượt tính điểm cho mỗi khối.
 
 ## Connect SDK và kit phát triển (#9438)
 

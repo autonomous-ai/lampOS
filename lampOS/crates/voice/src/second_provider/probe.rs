@@ -58,6 +58,7 @@ pub mod doubt;
 pub mod face_question;
 pub mod handover;
 pub mod held_yes;
+pub mod http_tail;
 pub mod keep_quietly;
 pub mod kept_earlier;
 pub mod nightly;

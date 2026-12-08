@@ -769,6 +769,19 @@ fn run() -> Result<()> {
             let boots = lamp_voice::second_provider::worker::WorkerBoots { coordinator: parent, own: worker };
             lamp_voice::second_provider::worker::serve(channels, boots, Path::new(provider_config), Path::new(second_config), files, route)?;
         }
+        [command, mode, check] if command == "probe-cascade" && mode == "--http-tail" && check == "--check" => {
+            lamp_voice::second_provider::probe::http_tail::check()?;
+        }
+        [command, mode, config, half] if command == "probe-cascade" && mode == "--http-tail" => {
+            let first = match half.as_str() {
+                "first" => 0,
+                "second" => 25,
+                _ => return Err(io::Error::other("use probe-cascade --http-tail SECOND_CONFIG first|second").into()),
+            };
+            tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(
+                lamp_voice::second_provider::probe::http_tail::run(Path::new(config), first),
+            )?;
+        }
         // probe-cache PROVIDER_CONFIG SECOND_CONFIG [RUNS]
         [command, provider_config, second_config, rest @ ..] if command == "probe-cache" => {
             let usage = || io::Error::other("usage: probe-cache PROVIDER_CONFIG SECOND_CONFIG [RUNS of 1 to 20]");

@@ -3,7 +3,7 @@
 use super::*;
 use crate::second_provider::{
     net::{Chat, ChatEvent, Message},
-    probe::{cache, percentile},
+    probe::{http_tail::Fixture, percentile},
 };
 use std::time::Instant;
 use tokio::{
@@ -94,21 +94,7 @@ async fn serve(
 }
 
 async fn replay(reply: Reply, pairs: usize) -> [Vec<usize>; 2] {
-    use crate::app_tools::{self, Offered};
-    let offered = [Offered {
-        function: "gym_coach_get_progress".into(),
-        app: "gym-coach".into(),
-        title: "Gym Coach".into(),
-        tool: lamp_msgs::AppTool {
-            name: "get_progress".into(),
-            description: "Tell how the training went this week.".into(),
-            parameters: None,
-            outside: false,
-        },
-    }];
-    let mut tools = cache::functions();
-    tools.extend(app_tools::functions(&offered));
-    let note = app_tools::section(&offered).unwrap();
+    let fixture = Fixture::new();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}/v1", listener.local_addr().unwrap());
     let (seen, mut requests) = mpsc::unbounded_channel();
@@ -120,31 +106,19 @@ async fn replay(reply: Reply, pairs: usize) -> [Vec<usize>; 2] {
     });
     let mut sockets: [Vec<usize>; 2] = Default::default();
     for arm in [0, 1] {
-        let tools = tools.clone();
         let mut chat = Chat::deepseek_at(
             &url,
             "deepseek-flash",
             "test",
-            Arc::new(move || tools.clone()),
+            fixture.declare.clone(),
             false,
         )
         .unwrap();
         chat.http_tail = (arm == 1).then(HttpTail::new);
         let mut timings: [Vec<u64>; 4] = Default::default();
-        let questions = [
-            "Why does ice float?",
-            "Why does a shadow move?",
-            "How do birds keep warm?",
-            "Why does the moon look bright?",
-        ];
         for i in 0..=pairs {
             let index = i.saturating_sub(1);
-            let context = format!("{}\n\n{note}", cache::changing(index as u32));
-            let messages = [
-                Message::system(crate::config::CHAT_INSTRUCTION),
-                Message::system(context),
-                Message::user(questions[index % questions.len()]),
-            ];
+            let messages = fixture.messages(index);
             let expected = chat.body(&messages).to_string();
             let start = Instant::now();
             let mut stream = chat.send(&messages).await.unwrap();

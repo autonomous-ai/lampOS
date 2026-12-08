@@ -9377,6 +9377,16 @@ set; #2135's row, the first builder on #1722, 20 Oct 10:37), the change
     Speech is about 0.5 s of an answer's 2.5 s, and the chat's first event
     (about 1.6 s) is where time is to be won.
 
+### HTTP connection reuse after streamed answers (#9658)
+
+The standalone `lamp-voice probe-cascade --http-tail --check` verifies the 9,563-byte
+synthetic request without a credential or network call. The booked silent
+probe uses `probe-cascade --http-tail SECOND_CONFIG first` or `second`, one warm-up
+and 25 scored text requests per process. It prints timing, token counts
+and response shape. The operator script selects off/on/on/off across four
+processes and pairs identical requests by index. No audio or tools run.
+See [the operator script](../tools/experience-eval/http-tail-probe.sh).
+
 ### How much the prompt cache holds (`probe-cache`)
 
 `lamp-voice probe-cache PROVIDER_CONFIG SECOND_CONFIG [RUNS]` (1 to 20,
