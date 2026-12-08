@@ -3671,6 +3671,8 @@ fn second_route_worker_environment(
         crate::remember::EXCHANGE_WAIT_ENVIRONMENT,
         // And recall's other words for the same thing (#9773).
         crate::remember::RECALL_ALSO_ENVIRONMENT,
+        // And an ask about the asker told their own summary (#9774).
+        crate::remember::ABOUT_ME_TOLD_ENVIRONMENT,
         crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
         crate::second_provider::FACE_NAME_ENVIRONMENT,
         crate::second_provider::STT_WARM_ENVIRONMENT,
@@ -4286,6 +4288,7 @@ mod tests {
             crate::remember::TOLD_SAID_DAY_ENVIRONMENT,
             crate::remember::EXCHANGE_WAIT_ENVIRONMENT,
             crate::remember::RECALL_ALSO_ENVIRONMENT,
+            crate::remember::ABOUT_ME_TOLD_ENVIRONMENT,
             crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
             crate::second_provider::FACE_NAME_ENVIRONMENT,
             crate::second_provider::BUSY_ENDS_SOONER_ENVIRONMENT,
@@ -5828,6 +5831,7 @@ mod tests {
                     || name == crate::remember::TOLD_SAID_DAY_ENVIRONMENT
                     || name == crate::remember::EXCHANGE_WAIT_ENVIRONMENT
                     || name == crate::remember::RECALL_ALSO_ENVIRONMENT
+                    || name == crate::remember::ABOUT_ME_TOLD_ENVIRONMENT
                     || name == crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT
                     || name == crate::second_provider::FACE_NAME_ENVIRONMENT
                     || name == crate::second_provider::BUSY_ENDS_SOONER_ENVIRONMENT
@@ -6081,6 +6085,7 @@ mod tests {
                     "LAMP_MAKE_SKILL=on",
                     "LAMP_MAKE_SKILL_AGENT=on",
                     "LAMP_MAKE_SKILL_ASKED=on",
+                    "LAMP_MEMORY_ABOUT_ME_TOLD=on",
                     "LAMP_MEMORY_ASK_NEAR_HEARD=on",
                     "LAMP_MEMORY_DAYS=on",
                     "LAMP_MEMORY_DAY_LINES_NO_WORD=on",
