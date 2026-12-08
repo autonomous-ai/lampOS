@@ -292,7 +292,7 @@ def main() -> int:
                 rows.append(f"{program.id}: STALE: the program changed since its real recording")
                 failed += 1
                 continue
-            found = compare(got, real)
+            found = compare(got, real, program.tick)
             matched += not found
             known = KNOWN.get(program.id)
             failed += bool(found) and not known

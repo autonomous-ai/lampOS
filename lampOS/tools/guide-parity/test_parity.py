@@ -138,6 +138,24 @@ def test_a_virtual_room_gets_a_person_or_says_why_not(monkeypatch):
     assert asked == [["sim", "people", "1"]] * 2
 
 
+@pytest.mark.parametrize("virtual, real, same", [(301, 302, True), (300, 320, True), (300, 321, False),
+                                                 (2000, 2040, True), (2000, 2050, False)])
+def test_a_beat_may_differ_by_2_percent_or_20_ms(virtual, real, same):
+    def danced(step_ms):
+        return recording(actions=[{"t": 0.0, "kind": "call", "name": "body/mood", "payload": {"step_ms": step_ms}}])
+    assert (compare(danced(virtual), danced(real)) == []) is same
+
+
+def test_a_program_that_looks_once_a_second_may_be_a_look_apart():
+    def run(second):
+        return recording(actions=[{"t": 0.0, "kind": "publish", "name": "a", "payload": {}},
+                                  {"t": second, "kind": "publish", "name": "b", "payload": {}}])
+    assert compare(run(5.002), run(4.0))
+    assert compare(run(5.002), run(4.0), tick=1.0) == []
+    assert compare(run(6.1), run(4.0), tick=1.0)
+    assert next(p for p in PROGRAMS if p.id == "p4-focus-buddy").tick == 1.0
+
+
 def recording(**change):
     base = {"exit": 0, "actions": [{"t": 0.0, "kind": "call", "name": "body/mood", "payload": {"pitch": 3}},
                                    {"t": 2.0, "kind": "call", "name": "voice/say", "payload": {"text": "Hello"}}],
