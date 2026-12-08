@@ -32,7 +32,7 @@ In 11450: skill push (from 11091), `joints` for `roll`, `shoulder` and `elbow` (
 ## Install
 
 It isn't on PyPI yet. From a checkout of this repository's `lamp-voice`
-branch (the default branch, `main`, has no SDK):
+branch (the default branch; `main`, the older V1, has no SDK):
 
 **Python 3.10 or newer** (`requires-python = ">=3.10"`). A Mac's own
 `python3` is often 3.9.6, and pip refuses the SDK there ("requires a

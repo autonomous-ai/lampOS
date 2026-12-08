@@ -141,7 +141,7 @@ take from the room); the proposal, with the owner's switch for the microphone, i
 ## Getting started
 
 **Install from a clone.** The SDKs aren't on PyPI or npm yet. They live on the
-repository's `lamp-voice` branch (the default branch, `main`, has none). When
+repository's `lamp-voice` branch (the default branch; `main`, the older V1, has none). When
 the SDK moves to its own repository (planned), only these install lines change;
 `import lampos`, `import { Lamp } from 'lampos'` and `lamp-mcp` stay as they are.
 

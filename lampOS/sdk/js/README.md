@@ -32,7 +32,7 @@ From 11450 on: skill push (from 11091; the Python SDK's `lamp skill check` works
 ## Install
 
 It isn't on npm yet. Clone this repository's `lamp-voice` branch (the
-default branch, `main`, has no SDK), then install it in your project:
+default branch; `main`, the older V1, has no SDK), then install it in your project:
 
 ```sh
 git clone --branch lamp-voice https://github.com/autonomous-ai/lampOS.git /path/to/lampOS

@@ -18,8 +18,8 @@ missing and who is building it.
 
 None of them is on PyPI or npm yet: `pip install lampos` and `npm install
 lampos` find nothing. Install from a checkout of this repository's
-`lamp-voice` branch, where the SDKs live (the default branch, `main`, has
-none): `git clone --branch lamp-voice https://github.com/autonomous-ai/lampOS.git`.
+`lamp-voice` branch, where the SDKs live (it is the default branch; `main`,
+the older V1, has none): `git clone --branch lamp-voice https://github.com/autonomous-ai/lampOS.git`.
 - Agent skill: [`agent-skill/`](agent-skill/README.md)
 - The protocol: [`docs/control.md`](../docs/control.md) and
   [`docs/control.schema.json`](../docs/control.schema.json)
