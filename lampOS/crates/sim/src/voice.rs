@@ -28,7 +28,16 @@ use std::{
 };
 
 /// The most a line is spoken for when the host has no speech engine.
-const SILENT_MAX: Duration = Duration::from_secs(4);
+const SILENT_MAX: Duration = Duration::from_secs(30);
+
+/// How long a line is "spoken" when the host has no speech engine: about as long
+/// as a lamp takes, so a program's next step comes when it would. 1 s before the
+/// first sound and 70 ms a character (a lamp's recordings: "Hello" 1.5 s,
+/// "Hello from my terminal" 2.7 s).
+fn silent_time(text: &str) -> Duration {
+    let chars = text.chars().count() as u64;
+    Duration::from_millis(chars.saturating_mul(70).saturating_add(1000)).min(SILENT_MAX)
+}
 
 /// `voice/state`: what the stand-in last said, said again once a second.
 struct State {
@@ -481,10 +490,7 @@ const ENGINES: &[(&str, &[&str])] = &[
 /// aloud).
 fn speak(text: &str, cancelled: &AtomicBool) {
     if !speak_with(ENGINES, text, cancelled) {
-        wait(
-            Duration::from_millis(60 * text.chars().count() as u64).min(SILENT_MAX),
-            cancelled,
-        );
+        wait(silent_time(text), cancelled);
     }
 }
 
@@ -847,6 +853,16 @@ mod tests {
             ("From a program.", LineBy::Skill, Some("bridge"))
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_line_with_no_engine_takes_about_as_long_as_a_lamp_says_it() {
+        // The gaps recorded on a lamp from `voice/say` to the program's next step.
+        for (line, lamp_s) in [("Hello", 1.5), ("Hello from my terminal", 2.7)] {
+            let ours = silent_time(line).as_secs_f64();
+            assert!((ours - lamp_s).abs() <= 0.3, "{line}: {ours} s");
+        }
+        assert_eq!(silent_time(&"a".repeat(10_000)), SILENT_MAX);
     }
 
     #[test]
