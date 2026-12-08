@@ -1009,6 +1009,13 @@ pub enum ProviderInput {
         /// is as before for every other turn and on the Live route.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         search: bool,
+        /// For a look's turn (`look`): the turn that asked that look. The
+        /// second route takes only that look's parked ask for it
+        /// (`LAMP_LOOK_OUTLASTS_WORDLESS`; the re-review's P3 on #9756), never
+        /// another look's. Sent only when set, so the wire is as before for
+        /// every other turn and on the Live route.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        look_of: Option<u64>,
         /// An add-on's quoted line (#2530 part 2, `say::Words::Quoted`):
         /// the second route asks it with no functions declared and runs none
         /// called, and keeps it out of memory. The Live route never gets one
@@ -7587,6 +7594,7 @@ pub(crate) mod tests {
                             look: false,
                             search: false,
                             quoted: false,
+                            look_of: None,
                         },
                         NOW,
                         &sink,

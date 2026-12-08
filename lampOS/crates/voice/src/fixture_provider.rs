@@ -1377,6 +1377,7 @@ mod timed_tests {
                     look: false,
                     search: false,
                     quoted: false,
+                    look_of: None,
                 },
             )
             .unwrap();
@@ -1418,6 +1419,7 @@ mod timed_tests {
                         look: false,
                         search: false,
                         quoted: false,
+                        look_of: None,
                     },
                 )
                 .is_err()

@@ -14209,6 +14209,16 @@ fn conversation_with_gate_inner(
                             trace,
                             |state| rig.publish(state),
                         )?;
+                        // The look's turn names the look it goes on: the
+                        // second route takes only that look's parked ask
+                        // for it (the re-review's P3 on #9756).
+                        if let Some(ProviderInput::Written { look_of, .. }) = provider_queue
+                            .iter_mut()
+                            .rev()
+                            .find(|input| matches!(input, ProviderInput::Written { .. }))
+                        {
+                            *look_of = Some(turn);
+                        }
                         last_publish = monotonic_us();
                         // A search's look's turn goes on with it: the
                         // skill's next look may be taken there.
@@ -18835,6 +18845,7 @@ fn commit_written_turn(
         text: note.to_owned(),
         look,
         search: false,
+        look_of: None,
         quoted: false,
     });
     let current = Reply {
@@ -24780,6 +24791,7 @@ mod tests {
             look: false,
             search: false,
             quoted: false,
+            look_of: None,
         }]);
         flush_provider_input_with(&cloud, &mut reply, &mut queue, |_| Ok(())).unwrap();
         assert!(queue.is_empty());

@@ -8311,7 +8311,12 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   coordinator to send on, and an ask dropped by the coordinator otherwise
   is let go once stale (`PARKED_ASK_KEPT`). A line that ends with its
   words answered in its place (`LAMP_CUT_ASK_ANSWERED`) puts a carried look
-  back first. A carry of a look the coordinator no longer
+  back first. A look put back is held with its line again, so an answer
+  that line plays after (in its place, or its words alone after a refused
+  still) lets the parked ask go as the line ends. A look's turn takes only
+  the parked ask of the look it goes on: the coordinator names that look
+  with the turn (`Written`'s `look_of`, sent only for a look's turn), and an
+  ask of another look, or a turn naming none, takes nothing. A carry of a look the coordinator no longer
   holds, or from a line not in hand, changes nothing and is said
   (`look_carry_unheld`). Replayed on the 7 Dec run, 12 of 12 such answers
   were right against 0 of 12, and "never mind…" and "Stop, forget it." were

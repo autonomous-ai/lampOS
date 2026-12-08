@@ -27747,6 +27747,7 @@ mod tests {
             look: false,
             search: false,
             quoted: false,
+            look_of: None,
         };
         sign_in_written(&written(3, "Claude Code just finished.".into()));
         sign_in_written(&written(
@@ -28898,6 +28899,7 @@ mod tests {
             look: false,
             search: false,
             quoted,
+            look_of: None,
         };
         for scopes_context in [false, true] {
             let mut thread = crate::thread::Thread::new();
@@ -28943,6 +28945,7 @@ mod tests {
             look: false,
             search: false,
             quoted: false,
+            look_of: None,
         };
         let window = std::time::Duration::from_secs(300);
         let note =
