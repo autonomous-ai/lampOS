@@ -88,3 +88,10 @@ Each of the three echo-only conditions had 0 false answers out of 64. Earlier he
 OPENBLAS_NUM_THREADS=1 python3 -B qualify_acoustic.py --split requalification \
   --seed 1559831 --per-condition 64 --out /tmp/kr3-requalification.json
 ```
+
+## CI regression checks
+
+The Python tools workflow runs this module on Python 3.12 for changes here or
+to the workflow. It requires at least 9 named cases with no skips, failures
+or errors and retains the report for seven days. Fixtures use generated samples only; no speech rendering, microphone or playback.
+This does not qualify real-lamp behavior, physical timing or private evidence.

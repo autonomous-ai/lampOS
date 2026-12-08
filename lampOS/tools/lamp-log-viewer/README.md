@@ -52,3 +52,10 @@ python3 -m unittest test_lamp_log_viewer
 ```
 
 from this folder: fixture journal lines with made-up timings and no words, no lamp needed. They hold the parser, the pairing of each chat answer to its request (a side call must not pair), the turn-to-request match, the lamp argument's shape, the cache location and the host check.
+
+## CI regression checks
+
+The Python tools workflow runs this module on Python 3.12 for changes here or
+to the workflow. It requires at least 18 named cases with no skips, failures
+or errors and retains the report for seven days. Fixtures use synthetic journal data, mocked SSH and loopback HTTP only.
+This does not qualify real-lamp behavior, physical timing or private evidence.
