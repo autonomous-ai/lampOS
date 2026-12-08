@@ -149,6 +149,7 @@ COPY lampOS/tools/virtual-lamp/entrypoint.sh /usr/local/bin/lamp-container
 COPY lampOS/tools/virtual-lamp/pair.mjs /opt/lampos/lampOS/tools/virtual-lamp/pair.mjs
 COPY lampOS/tools/virtual-lamp/door-relay.mjs /opt/lampos/lampOS/tools/virtual-lamp/door-relay.mjs
 COPY lampOS/tools/virtual-lamp/who-standin.mjs /opt/lampos/lampOS/tools/virtual-lamp/who-standin.mjs
+COPY lampOS/tools/virtual-lamp/think-standin.mjs /opt/lampos/lampOS/tools/virtual-lamp/think-standin.mjs
 # The developer kit as on a lamp: this IMAGE's copy of the switch (lamp_msgs::kit reads root's file: lamp-tasks binds its think socket by it), and each part's
 # socket under /run where a program written for a lamp looks. The links lead to the folder the entrypoint makes; /run/lampos-tasks is a real folder (lamp-tasks
 # binds think.sock only in a private one: the launcher mounts it).

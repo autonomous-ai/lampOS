@@ -204,6 +204,10 @@ if [ "$runsteps" = yes ]; then
     --actions-socket "$dir/actions/call.sock" --say-socket "$dir/say.sock" --tools-dir "$dir/skills-tools" --state-dir "$dir/skills-state" >> "$PRIV/lamp-skills.log" 2>&1 &
   AGENTPIDS+=($!)
   echo "lamp-container: a skill's run steps run here with no fence (this lamp holds no relay key; the container is the boundary)" >&2
+  # No key, no chat model: think/fast's own socket (the kit's `lm fast` and `lamp.think_fast` look there) answers one fixed line.
+  node /opt/lampos/lampOS/tools/virtual-lamp/think-standin.mjs /run/lampos-tasks/think.sock >> "$PRIV/think-standin.log" 2>&1 &
+  KITPIDS+=($!)
+  echo "lamp-container: think fast is a stand-in here: no model is asked, every prompt gets one fixed line (no relay key)" >&2
 fi
 # lamp-memory as the product unit starts it, once the lamp's bus folder exists (the voice asks its socket per call): --dir the mounted folder, the tiered store
 # in `shadow` as the unit has it. Not given here: --forget-socket/--forget-group lampos (the app's narrow forget socket, a group this container has not).
