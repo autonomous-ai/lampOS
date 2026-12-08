@@ -405,7 +405,8 @@ def run(evidence):
         check_runtime(runtime)
         parent = runner.load_parent()
         wanted = {'uid': os.getuid(), 'gid': os.getgid(), 'caps': CAPS, 'tools': TOOLS,
-                  'environment': runner.suite_environment('addon-say'), 'child': CHILD,
+                  # bubblewrap --chdir sets PWD after --clearenv/--setenv.
+                  'environment': dict(runner.suite_environment('addon-say'), PWD='/tmp'), 'child': CHILD,
                   'policy_sha256': runner.sha(HERE / 'played_ci_policy.py'),
                   'namespaces': {k: os.readlink('/proc/self/ns/' + k) for k in NAMESPACES}}
         host_name = os.uname().nodename

@@ -355,3 +355,7 @@ namespace syscall denial. Further acceptance evidence for those properties must
 be reviewed separately, and optional inaccessible kernel logs leave the original
 Ubuntu 24.04 root cause unresolved. No native checks or fixtures have been run on
 the Mac by this repair candidate.
+
+The preflight expects bubblewrap to add `PWD=/tmp` for its fixed `--chdir /tmp`.
+All other payload environment entries must exactly match the cleared, declared
+suite environment; unexpected host values still fail qualification.
