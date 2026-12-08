@@ -1,0 +1,52 @@
+{
+  "decision_to_packet": {
+    "rows": 19,
+    "baseline_within": 1,
+    "baseline_p50_us": 1850696,
+    "baseline_p90_us": 2231209,
+    "could_cross": 19,
+    "minimum_uniform_cut_us": 350696,
+    "if_phrase_instant_p50_us": 302428,
+    "if_phrase_instant_p90_us": 451935
+  },
+  "detector_to_packet": {
+    "rows": 18,
+    "baseline_within": 0,
+    "baseline_p50_us": 2444620,
+    "baseline_p90_us": 4124439,
+    "could_cross": 14,
+    "minimum_uniform_cut_us": 944620,
+    "if_phrase_instant_p50_us": 699175,
+    "if_phrase_instant_p90_us": 2318688
+  },
+  "reference_to_packet": {
+    "rows": 18,
+    "baseline_within": 0,
+    "baseline_p50_us": 2757676,
+    "baseline_p90_us": 4478439,
+    "could_cross": 14,
+    "minimum_uniform_cut_us": 1257676,
+    "if_phrase_instant_p50_us": 1054179,
+    "if_phrase_instant_p90_us": 2672688
+  },
+  "sound_to_sound": {
+    "rows": 2,
+    "baseline_within": 0,
+    "baseline_p50_us": 2508500,
+    "baseline_p90_us": 5716500,
+    "could_cross": 2,
+    "minimum_uniform_cut_us": 1008500,
+    "if_phrase_instant_p50_us": 754178,
+    "if_phrase_instant_p90_us": 902134
+  },
+  "strict_sound_to_sound": {
+    "rows": 1,
+    "baseline_within": 0,
+    "baseline_p50_us": 5716500,
+    "baseline_p90_us": 5716500,
+    "could_cross": 1,
+    "minimum_uniform_cut_us": 4216500,
+    "if_phrase_instant_p50_us": 902134,
+    "if_phrase_instant_p90_us": 902134
+  }
+}

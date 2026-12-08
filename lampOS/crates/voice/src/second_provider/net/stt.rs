@@ -3395,7 +3395,13 @@ mod tests {
         use tokio_tungstenite::{WebSocketStream, tungstenite::protocol::Role};
         const FINALIZED: &str = r#"{"type":"Results","is_final":true,"speech_final":true,"from_finalize":true,"start":0.0,"duration":1.0,"channel":{"alternatives":[{"transcript":"hello lamp"}]}}"#;
         const ENDED: &str = r#"{"type":"Results","is_final":true,"speech_final":true,"start":0.0,"duration":1.0,"channel":{"alternatives":[{"transcript":"hello lamp"}]}}"#;
-        for (before, early_words) in [(INTERIM, Some("hello")), (ENDED, None)] {
+        for (before, called_with_legacy, early_words) in [
+            (INTERIM, None, Some("hello")),
+            (ENDED, None, None),
+            (INTERIM, Some(false), None),
+            (INTERIM, Some(true), Some("hello")),
+            (ENDED, Some(true), None),
+        ] {
             let (near, far) = tokio::io::duplex(1 << 16);
             let server = tokio::spawn(async move {
                 let mut socket = WebSocketStream::from_raw_socket(far, Role::Server, None).await;
@@ -3417,6 +3423,9 @@ mod tests {
             });
             let mut stream =
                 SttStream::start(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
+            if let Some(legacy) = called_with_legacy {
+                assert!(stream.called_question_vote(legacy).is_some());
+            }
             let mut early = stream.take_early().unwrap();
             assert!(stream.take_early().is_none(), "one taker");
             for _ in 0..50 {
@@ -3432,7 +3441,7 @@ mod tests {
             let (words, _) = finishing.await.unwrap().unwrap();
             assert_eq!(words, "hello lamp");
             if early_words.is_none() {
-                assert!(early.try_recv().is_err(), "settled words are final at once");
+                assert!(early.try_recv().is_err(), "no ordinary End preparation");
             }
             server.abort();
         }

@@ -41,3 +41,41 @@ Plays 26 and 56 both asked the time. An eligible final at +500 ms saved 1,014 an
 All 22 generated replies reproduced the exact speech pieces in the earlier blinded two-judge study. Both judges accepted 13, including the two time questions, which each answered “Six thirty-five” in the frozen 06:35 scenario. On those 13, ordinary packet p50/p90 were **2,591 / 4,015 ms**, and both early arrival settings gave **2,591 / 3,160 ms**. These judgments concern the frozen generated replies. The live provider’s answer quality remains unmeasured. [Per-play judgments](../first-phrase-9658/quality.json)
 
 Run the ignored Rust test `replay_s0_matching_question_and_gate` from the crate workspace with `LAMP_S0_TIMELINE` pointing to the retained prefix JSON. The test pairs each ordinary question from the frozen first-phrase corpus with its own play number. It calibrates a common speech delay after subtracting the ordinary first-piece assembly time, checks the stock text gate, and runs ordinary and conditional preparation with the same generated answer in both arms.
+
+## How much earlier must the first output phrase arrive?
+
+Holding every other interval fixed, an equal saving on every complete question would have to remove at least **944.6 ms** from decision to coordinator output phrase for the detector-to-packet median to reach 1,500 ms. Four of those 18 replies would miss even if the phrase arrived at the instant of the decision. With the played-reference clock the corresponding minimum saving is **1,257.7 ms**. The room's microphone gave complete elapsed sound times on only two replies. Those need individual savings of **1,008.5 and 4,216.5 ms**.
+
+| Clock and cohort | Replies | Current p50 / p90, ms | Minimum uniform saving for p50 ≤1,500 ms | Replies in reach by advancing this phrase alone |
+|---|---:|---:|---:|---:|
+| Turn decision → packet, complete questions | 19 | 1,850.7 / 2,231.2 | 350.7 ms | 19 |
+| Detector silence → packet, complete questions with a matched endpoint | 18 | 2,444.6 / 4,124.4 | 944.6 ms | 14 |
+| Played reference last word → packet, same 18 | 18 | 2,757.7 / 4,478.4 | 1,257.7 ms | 14 |
+| Room sound → room sound, timed complete questions | 2 | 2,508.5 / 5,716.5 | 1,008.5 ms | 2 |
+| Room sound → room sound, verified direct opening | 1 | 5,716.5 / 5,716.5 | 4,216.5 ms | 1 |
+
+Each simulated reduction stops at the decision and moves the downstream boundaries by the same amount. A design reaching only some replies must be evaluated on those specific plays. These figures are required savings under a fixed remainder. They neither establish a real speedup nor estimate Friday’s acoustic p50. Reproduce with `python3 phrase_budget.py S0_PREFIX_JSON S0_OUTPUT_PHRASE_JSON` against the two [retained input files](https://github.com/autonomous-ai/lampOS/tree/44f07e792/lampOS/docs/verification/s0-reply-timeline-9658). [Unrounded results](phrase-budget.json)
+
+## Start chat from the interim already available at ordinary End
+
+The additional switch in this comparison is `LAMP_SECOND_PREPARED=on`, alongside #9216’s called-question switch. On the 22 matched questions, two already started chat before End at the +500 ms setting. For the other 20, a correct interim supplied one millisecond after ordinary End reduced **paired packet latency by 318 ms p50 / 409 ms p90 across all 22**. The room clock and the true availability of Nova’s interim remain unmeasured. No simulated packet reached 1,500 ms.
+
+| Same 22 questions | Packet p50 / p90 | Chats | Faster than called-question alone |
+|---|---:|---:|---:|
+| Called-question alone, +500 ms early-final case | 2,498 / 3,768 ms | 22 | — |
+| Ordinary End also supplies a matching interim on every remaining play | 2,146 / 3,450 ms | 22 | 20 |
+| Ordinary End supplies a different question on every remaining play | 2,498 / 3,768 ms | 42 | 0 |
+
+On the 13 cases where both blinded judges accepted the frozen answer, the corresponding packet p50/p90 were **2,591 / 3,160 ms** with called-question alone and **2,146 / 2,796 ms** with matching End interims. Two already had a pre-End chat, and the other 11 benefited. All 22 emitted the same final speech pieces in each arm. The engine requested no speech or tool while STT was still pending in the fixture. A changed question discarded its speculative answer and dispatched the final question afresh.
+
+The replay independently tested matching and changed End words on all 22 profiles with and without the called-question switch. The ordinary-End preparation switch alone sent two chats on all 22, even for matching words. The existing final comparison rejected the prepared round because it lacked the product’s fixed simple-call instruction. With called-question on, the prepared round predicted that instruction and still ran the final comparison. The table selects the already-measured pre-End result on plays 26 and 56, following Nova’s one-offer rule. All other plays use their own End-only replay result. The mock backend supplied the same timing profile to a fallback, so two requests show the extra call count but do not measure congestion or charges. [All End-only pairs](end-interim.json) · [Earlier pre-End results](matched-questions.json)
+
+The earlier causal two-preview base.en run provides a separate check on recognition. At ordinary End, the last completed preview matched the final under the production letter/digit comparison on **21/32** ordinary scripts. Nine differed and two were unavailable. Only **8 of those 21** also preserved the intended question under the published script-meaning check. Among the 36 continuation controls’ last stock turns, 18 matched, 17 differed and one was unavailable. These are local recognizer results. Production Nova’s coverage and the quality of live answers are still open. [Frozen causal previews and method](../causal-transcript-9658/README.md)
+
+To reproduce, run the ignored Rust test `replay_s0_end_interim` with `LAMP_S0_TIMELINE` pointing to the retained s0 prefix JSON. The companion `an_interims_words_are_given_early_at_the_lines_end` test exercises the real Nova websocket reader on the host. Under called-question alone it suppresses the ordinary interim. With both switches an ordinary interim can arrive before the final. A fully settled final needs no private request.
+
+### Friday acoustic sensitivity
+
+There are only two plays where both the ordinary replay packet and the actual acoustic interval can be compared. On play 15 the measured 2,508.5 ms exceeded the ordinary replay’s 2,440 ms by 68.5 ms. On play 43 the corresponding numbers were 5,716.5 and 5,546 ms, a difference of 170.5 ms. These differences include both the input-clock discrepancy and the packet-to-sound interval. The complete-short-answer export recovered zero more plays. [Holder’s repeat and per-play recording bases](https://github.com/autonomous-ai/lampOS/issues/9658#issuecomment-7527362406)
+
+Applying the matching-End saving only to its own timed reply gives **2,151.5 ms for play 15** and **5,307.5 ms for play 43**, conditional on an unchanged remainder. Only play 43 had a verified direct opening. Across the 13 host replies accepted by both judges, applying each observed residual as a constant gives a **2,214.5–2,316.5 ms** p50 sensitivity if every eligible End interim matches, or **2,659.5–2,761.5 ms** if each differs. The median packet times used here are 2,146 and 2,591 ms. Only play 43 is common to the 13 judged passes and the two timed room replies. This extrapolation has no measured coverage on the other 12 judged passes and provides no confidence interval. Friday's measured p50 and p90 require the paired lamp recordings.

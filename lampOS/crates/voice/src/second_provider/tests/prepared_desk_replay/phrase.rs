@@ -68,6 +68,26 @@ async fn run(
     words: usize,
     speech_ms: u64,
 ) -> Outcome {
+    run_with_interim(row, case, corpus, early_ms, words, speech_ms, None).await
+}
+
+/// Feed the ordinary Nova End interim while Finalize is outstanding. Its
+/// provisional answer stays private even when the eventual question changes.
+#[derive(Clone, Copy)]
+struct EndInterim<'a> {
+    words: &'a str,
+    called_question: bool,
+}
+
+async fn run_with_interim(
+    row: StageRow,
+    case: &Case,
+    corpus: &Corpus,
+    early_ms: Option<u64>,
+    words: usize,
+    speech_ms: u64,
+    end_interim: Option<EndInterim<'_>>,
+) -> Outcome {
     let ms = Duration::from_millis;
     let (send, early) = mpsc::unbounded_channel();
     let script = Arc::new(Script {
@@ -85,7 +105,11 @@ async fn run(
         .taking_simple_calls()
         .cutting_first_words(words)
         .noting_whether_called(Arc::new(|_, _| Some(worker::SIMPLE_NOTE)));
-    Arc::get_mut(&mut engine.shared).unwrap().called_question = true;
+    if end_interim.is_some() {
+        engine = engine.preparing(true);
+    }
+    Arc::get_mut(&mut engine.shared).unwrap().called_question =
+        end_interim.is_none_or(|offer| offer.called_question);
     engine.submit(start(1));
     engine.submit(audio(1, 1));
     if case.control && early_ms.is_some() {
@@ -106,12 +130,27 @@ async fn run(
     tokio::time::sleep_until(origin + ms(row.quiet)).await;
     assert!(tools.lock().unwrap().is_empty());
     assert!(script.spoken.lock().unwrap().is_empty());
-    let early_chats = script.asked.lock().unwrap().len();
+    let mut early_chats = script.asked.lock().unwrap().len();
     // Anything newly dispatched after the final receives its own full-question stream.
     script.chats.lock().unwrap().clear();
     script.recorded_gaps.lock().unwrap().clear();
+    if let Some(interim) = end_interim {
+        // Unless the available words survive admission, the private stream
+        // would give a visibly wrong answer. The final uses its own stream.
+        corpus.streams[interim.words].enqueue(&script);
+    }
     corpus.streams[&case.ask].enqueue(&script);
     engine.submit(end(1));
+    if let Some(interim) = end_interim {
+        tokio::time::sleep(ms(1)).await;
+        send.send(net::Early::Words(interim.words.to_owned()))
+            .unwrap();
+        assert!(row.finalize > 2);
+        tokio::time::sleep(ms(row.finalize / 2)).await;
+        assert!(script.spoken.lock().unwrap().is_empty());
+        assert!(tools.lock().unwrap().is_empty());
+        early_chats = script.asked.lock().unwrap().len();
+    }
     let mut packet_ms = None;
     let mut spoken = Vec::new();
     tokio::time::timeout(ms(20000), async {
@@ -406,6 +445,76 @@ async fn replay_s0_matching_question_and_gate() {
                     "matches_judged_pieces":same_pieces, "both_judges_pass":same_pieces && both_pass
                 })
             );
+        }
+    }
+}
+
+/// Compare the existing ordinary-End preparation path with its own baseline,
+/// retaining the same frozen utterance and synthesis in all three arms.
+#[tokio::test(start_paused = true)]
+#[ignore = "requires retained s0 ledger and frozen synthetic chat streams"]
+async fn replay_s0_end_interim() {
+    let corpus: Corpus = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/verification/first-phrase-9658/streams.json"
+    )))
+    .unwrap();
+    let report: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(std::env::var("LAMP_S0_TIMELINE").unwrap()).unwrap())
+            .unwrap();
+    assert_eq!(report["segment"], "s0");
+    let wrong = corpus.requests.iter().find(|c| c.id == "s0-26").unwrap();
+    let other = corpus.requests.iter().find(|c| c.id == "s0-35").unwrap();
+    for case in corpus.requests.iter().filter(|c| !c.control) {
+        let play: u64 = case.id.strip_prefix("s0-").unwrap().parse().unwrap();
+        let matching: Vec<_> = report["replies"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| r["play"] == play)
+            .collect();
+        let [reply] = matching.as_slice() else {
+            continue;
+        };
+        let Ok((row, _)) = joined_profile(reply, false) else {
+            continue;
+        };
+        if reply["cue_status"] != "reported_absent" {
+            continue;
+        }
+        let cal = run(row, case, &corpus, None, 4, 0).await;
+        let Some(speech_ms) = cal
+            .packet_ms
+            .and_then(|p| p.checked_sub(row.quiet + row.finalize + row.words_to_event))
+            .and_then(|a| row.event_to_audio.checked_sub(a))
+        else {
+            continue;
+        };
+        let off = run(row, case, &corpus, None, 4, speech_ms).await;
+        let changed = if case.ask == wrong.ask {
+            &other.ask
+        } else {
+            &wrong.ask
+        };
+        for (condition, interim) in [("same", &case.ask), ("changed", changed)] {
+            for called_question in [false, true] {
+                let offer = EndInterim {
+                    words: interim,
+                    called_question,
+                };
+                let on =
+                    run_with_interim(row, case, &corpus, None, 4, speech_ms, Some(offer)).await;
+                assert_eq!(off.pieces, on.pieces, "play {play}, {condition}");
+                assert_eq!(off.tools, on.tools);
+                println!(
+                    "INTERIM {}",
+                    serde_json::json!({
+                        "play":play,"condition":condition,"called_question":called_question,"final_ms":row.finalize,
+                        "off_ms":off.packet_ms,"on_ms":on.packet_ms,"chats_before_final":on.early_chats,
+                        "chats_off":off.chats,"chats_on":on.chats
+                    })
+                );
+            }
         }
     }
 }
