@@ -298,7 +298,7 @@ impl Head {
             .len();
         if len != HEAD_BYTES {
             return Err(say(format!(
-                "{len} bytes, not the pinned head's {HEAD_BYTES}"
+                "{len} bytes on disk, not the pinned head's {HEAD_BYTES}: not read"
             )));
         }
         let bytes = std::fs::read(path).map_err(|error| say(error.to_string()))?;
@@ -318,7 +318,11 @@ impl Head {
             .map(|byte| format!("{byte:02x}"))
             .collect::<String>();
         if digest != HEAD_SHA256 {
-            return Err("not the pinned head: its SHA-256 differs".to_owned());
+            return Err(format!(
+                "not the pinned head: its SHA-256 begins {}, not {}",
+                &digest[..8],
+                &HEAD_SHA256[..8]
+            ));
         }
         Self::from_bytes(bytes)
     }

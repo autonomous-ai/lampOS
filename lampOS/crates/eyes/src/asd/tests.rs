@@ -1594,8 +1594,15 @@ fn the_service_refuses_a_head_that_is_not_the_pinned_one() {
     bytes.extend(std::iter::repeat_n(0u8, 4 * numbers));
     assert_eq!(bytes.len() as u64, HEAD_BYTES);
     assert!(Head::from_bytes(&bytes).is_ok(), "its form is right");
+    let found = Sha256::digest(&bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
     let why = Head::from_pinned_bytes(&bytes).err().unwrap();
-    assert!(why.contains("SHA-256"), "{why}");
+    assert!(
+        why.contains("SHA-256") && why.contains(&found[..8]) && why.contains(&HEAD_SHA256[..8]),
+        "{why}"
+    );
     assert!(
         Head::from_pinned_bytes(&bytes[..bytes.len() - 4]).is_err(),
         "its size"
@@ -1610,6 +1617,12 @@ fn the_service_refuses_a_head_that_is_not_the_pinned_one() {
         why.contains("asd_head_f32.bin") && why.contains("SHA-256"),
         "{why}"
     );
+    // A file of the wrong size is refused by its length on disk, before a
+    // byte of it is read (the check after reading words it otherwise).
+    let short = folder.join("short.bin");
+    std::fs::write(&short, &bytes[..bytes.len() - 4]).unwrap();
+    let why = Head::load_pinned(&short).err().unwrap();
+    assert!(why.contains("on disk") && why.contains("not read"), "{why}");
     assert!(
         Head::load_pinned(&folder.join("none.bin")).is_err(),
         "no file"
@@ -1617,12 +1630,13 @@ fn the_service_refuses_a_head_that_is_not_the_pinned_one() {
     std::fs::remove_dir_all(&folder).unwrap();
 }
 
-/// With `ASD_HEAD_CHECK` set to the pinned fine-tune's export folder: its
-/// head passes the service's pin. Without it, nothing to check.
+/// With `ASD_PINNED_HEAD` set to the pinned fine-tune's `asd_head_f32.bin`
+/// (its own variable: `ASD_HEAD_CHECK` takes any head's export): it passes
+/// the service's pin. Without it, nothing to check.
 #[test]
 fn the_pinned_head_passes_the_pin_when_its_file_is_given() {
-    let Some(folder) = std::env::var_os("ASD_HEAD_CHECK") else {
+    let Some(path) = std::env::var_os("ASD_PINNED_HEAD") else {
         return;
     };
-    Head::load_pinned(&PathBuf::from(folder).join("asd_head_f32.bin")).unwrap();
+    Head::load_pinned(&PathBuf::from(path)).unwrap();
 }
