@@ -1,3 +1,7 @@
+## 2026-12-09 — Privacy recording protocol READ-OK
+
+[Reviewer 3 c7531126530](https://github.com/autonomous-ai/lampOS/issues/9697#issuecomment-7531126530) clears diagnosis/protocol only for archive3ad4422d and proposal378fa56a: all27 payload pins and16 source files match; independent locked probe reproduces saved1,3, expired1, missed0. No implementation, staging or use clearance. Exact capture API, same-instance receipt/qualification checker, transport-versus-latest and clock classification, bounded load/rehearsal controls remain to review. Tonight's loss location and causes remain unknown; answered40/19/1 unchanged. Sealed artifacts and CARD-WED untouched.
+
 ## 2026-12-09 — Privacy recording gaps: diagnosis and Wednesday proposal
 
 [Read-only audit c7531054386](https://github.com/autonomous-ai/lampOS/issues/9697#issuecomment-7531054386): 507,273 privacy rows and before/after pins confirm missing sequences d1 four, p1 one, m1 four. Loss location remains unresolved. Lead reports the Nov27 lamp-bus-lv has no recorded source commit; current operator pin0f8aafa8 is not source provenance or a during-run hash. Exact4a427 source rules out skipped scheduler ticks alone, but permits per-subscriber fanout loss and receiver expiry filtering. A local fixed-clock exact-source probe passes: returned1,3 with expired1 and recorder-equivalent missed0. This does not diagnose the old executable. All causes stay unknown and answered40/19/1 unchanged.
