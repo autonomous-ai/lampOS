@@ -99,3 +99,29 @@ Generate the case file from the [pinned cadence fixture](https://github.com/auto
 LAMP_END_PACKET_CASES="$CASES" cargo test --locked --offline -j 1 -p lamp-voice --lib paired_end_only_packets -- --ignored --nocapture --test-threads=1 > end-packets.log 2>&1
 python3.12 docs/verification/pause-chat-9658/end_packet_report.py end-packets.log "$CASES" "$HOLDER" "$FRIDAY_ORDER"
 ```
+
+## How much of the End-only saving remains with faster services?
+
+Three further host replays change only the wait for final STT words, the wait for the first chat piece, or both. Each uses the same 84 pairs, spoken pieces, paced tokens, play-specific synthesis waits, ordinary turn end and two-arm admission as the field-clock comparison. The faster timings came from the matching local synthetic reading and model request. They span 2–30 ms from End to final words and 27–1,967 ms to the first chat piece, including model startup. These timings describe services running on the host.
+
+| Final STT / first chat timing | End-only saving within that profile, paired p50 | Projected reference to first packet, p50 | p90 | Within 1,500 ms |
+|---|---:|---:|---:|---:|
+| Both from s0 | 320–329 ms | 2,349–2,423 ms | 4,158–4,164 ms | 0/18 |
+| Local final STT / s0 chat | 16–19 ms | 2,347–2,349 ms | 4,158–4,164 ms | 0/18 |
+| s0 final STT / local first chat piece | 89–98 ms | 1,697–1,779 ms | 3,158–3,190 ms | 4–6/18 |
+| Both local | 16–17 ms | 1,508–1,555 ms | 2,950–3,025 ms | 7–8/18 |
+
+Once End-only has submitted the accepted chat during finalization, a faster STT final can leave essentially the same packet time. Reducing the wait for the first chat piece moved the projection most on this cohort. Even the dual-local profile left the overall projected p50 above 1,500 ms. On the subset with full answers from both judges it was 1,397–1,403 ms, covering 8/18 or 10/18 by voice. Restricting to those successful answers changes the denominator.
+
+For each play, the calculation starts with its retained played-reference-to-packet interval. It replaces the field control’s finalization wait and measured post-final packet stage with the profile’s supplied finalization wait and its engine-measured post-final packet stage. Thus chat work completed while STT was pending is counted once. The field control and each new profile were separate host runs. Order, prompt and words match across corresponding cases. The pre-End timing, production network behavior, service load and room time on Friday require their own measurements. Friday’s configuration still uses the production services.
+
+From the same composed workspace and with the same pinned case and holder files as above, regenerate either the trial inputs or the table. The committed text files contain only the packet output records and the final pass line from each engine run.
+
+```sh
+for profile in local-final local-first local-both; do
+  reader=docs/verification/pause-chat-9658/packet_clocks.py
+  python3 "$reader" "$CASES" "$HOLDER" "$profile" > "$profile.jsonl"
+  LAMP_END_PACKET_CASES="$PWD/$profile.jsonl" cargo test --locked --offline -j 1 -p lamp-voice --lib paired_end_only_packets -- --ignored --nocapture --test-threads=1 > "$profile.log" 2>&1
+  python3 "$reader" "$CASES" "$HOLDER" "$profile" --log "$profile.log"
+done
+```
