@@ -31,7 +31,7 @@
             "quantizer": "dynamic_fixed_point",
             "quantize": {
                 "qtype": "i16",
-                "max_value": 18.251745223999023,
+                "max_value": 19.771160125732422,
                 "min_value": 0.0,
                 "fl": 10
             }

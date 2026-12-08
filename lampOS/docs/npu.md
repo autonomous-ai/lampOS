@@ -327,16 +327,17 @@ them, only a development lamp runs them, by path.
 
 - **The models, pinned** (converted with ACUITY, int16 dynamic fixed point
   inside; `npu-tools/convert_asd.sh`). Their weights are Light-ASD's AVA
-  weights fine-tuned on AMI meetings cut the way the lamp cuts frames (8 Dec;
-  `training/npu-yunet/asd/README.md`): on the lamp's replay the held-out
-  IS1009a went from 86.8 to 93.7% caught at 1.3% false, and ES2004a from
-  71.9 to 91.9% at 1.7%.
-  - `asd_visual_conv3d_int16.nb`, 24,700,752 bytes, SHA-256
-    `bc05914b48f002d3a3bed960a21075a7cb8d61ebae6735f03d6752f418c6c323`: the
+  weights fine-tuned on 14 AMI meetings cut the way the lamp cuts frames
+  (9 Dec; `training/npu-yunet/asd/README.md`). On the lamp's replay, at bars
+  picked on validation only, the held-out IS1009a and ES2004a read 75.4 and
+  75.1% of speaking seconds at 2.6 and 2.4% false (gated by heard lines),
+  against 69.3 and 68.4% for the earlier 2-meeting fine-tune.
+  - `asd_visual_conv3d_int16.nb`, 24,684,624 bytes, SHA-256
+    `d453045d2591532b3bad26d760b358a0e06f621b090de73c608a5d2470d86f8f`: the
     authors' Conv3d visual encoder, `[1, 1, 25, 112, 112]` in, `[1, 25, 128]`
     out;
-  - `asd_audio_int16.nb`, 529,776 bytes, SHA-256
-    `15556397f0f2aca54eed8f4b3982f2219561fd83caa36b70fb92f0073d03848f`: the
+  - `asd_audio_int16.nb`, 529,264 bytes, SHA-256
+    `3dc7122c5540f4e053031da54fa898cdb9aa14cc889da8018f220fc1becdd846`: the
     audio encoder, `[1, 1, 13, 100]` MFCCs in, `[1, 25, 128]` out.
   - Checked at each load as the others are, loaded at start, kept.
 - **Their inputs are one int16 tensor each, not a frame** (`engine::Input`
@@ -372,12 +373,13 @@ them, only a development lamp runs them, by path.
     not a failure, eyes.md); a Light-ASD ask waits for a look's run, a few
     milliseconds;
   - each thread has its own watchdog clock (`Faces::hung`).
-- **The fine-tuned files on lamp-6baf's NPU** (8 Dec 20:03, `vpm_run`, the
+- **The pinned files on lamp-6baf's NPU** (9 Dec 05:05, `vpm_run`, the
   same 12 one-second chunks of AMI's held-out IS1009a, 6 talking and 6
-  silent): against the Mac's ONNX of the fine-tuned model, features within
-  cosine 0.9999998 (visual and audio), the speaking score within 0.0017 and
-  0 of 300 frames on the other side of the bar; the visual run 298 ms at the
-  median (331 ms p95), the audio run 2.1 ms, as the AVA weights took.
+  silent): against the Mac's ONNX of the same weights, features within
+  cosine 0.9999998 (visual and audio), the speaking score within 0.0013 and
+  0 of 300 frames on the other side of the bar; the visual run 299 ms at the
+  median (354 ms p95), the audio run 2.1 ms, as the earlier weights took
+  (298 ms and 2.1 ms).
 - **Measured on lamp-6baf through this socket, with the AVA weights** (8 Dec, this build's
   lamp-npu with both models by path, on its own sockets and bus in
   `/var/tmp`, the asker in `lamp-eyes.service`'s cgroup; the running units
