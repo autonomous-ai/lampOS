@@ -1069,10 +1069,22 @@ pub(crate) const ANSWER_AGAIN_LINE: &str = "Sorry, could you say that again?";
 
 /// How long a parked look's ask is kept on the second route
 /// (`LAMP_LOOK_OUTLASTS_WORDLESS`): the coordinator's wait for the lines
-/// that parked it ([`crate::sight::PARKED_LOOK_WAITS`]), and as long again
-/// for the look's still and turn to come.
-pub(crate) const PARKED_ASK_KEPT: std::time::Duration =
-    std::time::Duration::from_secs(2 * crate::sight::PARKED_LOOK_WAITS.as_secs());
+/// that parked it ([`crate::sight::PARKED_LOOK_WAITS`]), then the look's
+/// own wait to begin once it goes on, counted afresh
+/// ([`crate::sight::LOOK_BEGINS_WITHIN`]), and [`PARKED_ASK_SLACK`] for its
+/// look turn to reach this route. So a look the coordinator still sends
+/// always finds its ask here (the Reviewer-lead's P3 on #9684: at 30 s, a
+/// look sent at the edge lost "They asked").
+pub(crate) const PARKED_ASK_KEPT: std::time::Duration = std::time::Duration::from_secs(
+    crate::sight::PARKED_LOOK_WAITS.as_secs()
+        + crate::sight::LOOK_BEGINS_WITHIN.as_secs()
+        + PARKED_ASK_SLACK.as_secs(),
+);
+
+/// [`PARKED_ASK_KEPT`]'s margin past the coordinator's two waits: this
+/// route parks the ask as the newer line's turn begins here, which can be a
+/// little before the coordinator parks the look.
+pub(crate) const PARKED_ASK_SLACK: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// Where the worker reads whether a person's words cut short by a line let
 /// out, and not joined to it, are answered in its place when that line's
@@ -2824,6 +2836,12 @@ struct Shared {
     /// [`PARKED_ASK_KEPT`].
     look_parked: Mutex<Option<(crate::look_told::LookAsk, Instant)>>,
     look_outlasts: bool,
+    /// How many times [`Shared::look_note`] has been set: a note's mark.
+    look_note_set: AtomicU64,
+    /// The mark of the note kept with the parked look, 0 for none: letting
+    /// the parked look go lets go that note only, never a newer one set
+    /// since (the Reviewer-lead's P3 on #9684).
+    look_parked_note: AtomicU64,
     /// `LAMP_LOOK_TOLD=on`: the look's arguments and memory's hits for its
     /// question go beside the picture ([`Engine::telling_looks_what_was_said`]).
     look_told: bool,
@@ -6086,6 +6104,8 @@ impl Engine {
                 look_asked: Mutex::new(None),
                 look_parked: Mutex::new(None),
                 look_outlasts: false,
+                look_note_set: AtomicU64::new(0),
+                look_parked_note: AtomicU64::new(0),
                 look_told: false,
                 look_kept: false,
                 in_flight: Mutex::new(None),
@@ -6417,6 +6437,8 @@ impl Engine {
             }
             return None;
         }
+        // Its note, if any, is the look turn's now, taken as any look's is.
+        self.shared.look_parked_note.store(0, Ordering::SeqCst);
         eprintln!(
             "lamp-voice second: request {request}: the look parked from request {} goes on, the lines that parked it having played nothing (LAMP_LOOK_OUTLASTS_WORDLESS)",
             ask.request
@@ -6443,9 +6465,14 @@ impl Engine {
         }
     }
 
-    /// The note for a parked look's picture, let go with it.
+    /// The note for a parked look's picture, let go with it: only the note
+    /// kept when it was parked, never one a newer look set since.
     fn let_go_parked_note(&self) {
-        if let Ok(mut note) = self.shared.look_note.lock() {
+        let kept = self.shared.look_parked_note.swap(0, Ordering::SeqCst);
+        if kept != 0
+            && let Ok(mut note) = self.shared.look_note.lock()
+            && self.shared.look_note_set.load(Ordering::SeqCst) == kept
+        {
             note.take();
         }
     }
@@ -10265,6 +10292,16 @@ impl Engine {
                 {
                     thread.look_let_go(older.request);
                 }
+                // The note set for this look, if one is kept, is marked as
+                // its own, so letting it go never takes a newer one.
+                let mark = self.shared.look_note.lock().map_or(0, |note| {
+                    if note.is_some() {
+                        self.shared.look_note_set.load(Ordering::SeqCst)
+                    } else {
+                        0
+                    }
+                });
+                self.shared.look_parked_note.store(mark, Ordering::SeqCst);
             } else if let Ok(mut thread) = crate::thread::THREAD.lock() {
                 thread.look_let_go(ask.request);
             }
@@ -17601,6 +17638,9 @@ async fn ask_look(
         && let Ok(mut kept) = shared.look_note.lock()
     {
         *kept = note.map(|note| (session, note));
+        // A new mark for the note set, read under its lock
+        // ([`Shared::look_parked_note`]).
+        shared.look_note_set.fetch_add(1, Ordering::SeqCst);
     }
     let asked_look = ProviderOutput::LookAsked {
         request,

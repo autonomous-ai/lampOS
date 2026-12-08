@@ -169,3 +169,27 @@ fn a_parked_look_goes_on_after_lines_that_play_nothing() {
     assert_eq!(parked.step(Some((4, true)), second), Parked::Waits);
     assert_eq!(parked.step(None, 2 * second), Parked::GoesOn);
 }
+
+/// The Reviewer-lead's P2 on #9684: a push on the body (#2904) drops the
+/// search's held look whether it is wanted now or parked by a newer line,
+/// since a parked one would be wanted again once that line ends; a look
+/// that is not the held one stays.
+#[test]
+fn a_push_drops_the_held_look_wanted_or_parked() {
+    let parked = |turn| Some(ParkedLook::new(turn, turn + 1, 0));
+    // Wanted, the held one: dropped.
+    assert_eq!(pushed_looks(Some(4), Some((4, 0)), None), (true, false));
+    // Parked, the held one: dropped too.
+    assert_eq!(pushed_looks(Some(4), None, parked(4)), (false, true));
+    // A newer look wanted and the held one parked: only the parked one.
+    assert_eq!(
+        pushed_looks(Some(4), Some((6, 0)), parked(4)),
+        (false, true)
+    );
+    // Not the held look, or none held: nothing.
+    assert_eq!(
+        pushed_looks(Some(3), Some((4, 0)), parked(4)),
+        (false, false)
+    );
+    assert_eq!(pushed_looks(None, Some((4, 0)), parked(4)), (false, false));
+}

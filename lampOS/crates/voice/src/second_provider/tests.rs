@@ -24525,3 +24525,74 @@ async fn a_look_parked_by_a_wordless_line_is_taken_by_the_look_turn_after_it() {
         );
     }
 }
+
+/// The Reviewer-lead's P3 on #9684: letting a parked look go
+/// (`LAMP_LOOK_OUTLASTS_WORDLESS`, here by a mute) lets go the note kept
+/// with it for its picture, and never a note a newer look set since.
+#[tokio::test]
+async fn letting_a_parked_look_go_lets_go_its_own_note_only() {
+    for newer in [false, true] {
+        let script = Arc::new(Script {
+            heard: Mutex::new(
+                [
+                    Ok("Lamp, what colour is this?".to_owned()),
+                    Ok(String::new()),
+                ]
+                .into(),
+            ),
+            chats: Mutex::new(
+                [vec![
+                    Ok(ChatEvent::ToolCalls(vec![call(
+                        "c1",
+                        LOOK_CALL,
+                        json!({"question":"what colour is this?"}),
+                    )])),
+                    Ok(ChatEvent::Done),
+                ]]
+                .into(),
+            ),
+            ..Script::default()
+        });
+        let mut engine = skill_looking(script.clone(), r#"{"ok":true}"#)
+            .telling_looks_what_was_said(true)
+            .parking_looks_for_wordless_lines(true)
+            .announcing(false);
+        engine.submit(start(9301));
+        engine.submit(audio(9301, 1));
+        engine.submit(end(9301));
+        assert_eq!(look_and_words(&mut engine).await.0, Some((9301, 1, None)));
+        engine.stop_through(9301);
+        assert!(
+            engine.shared.look_note.lock().unwrap().is_some(),
+            "its note"
+        );
+        // Room sound: a line that comes to no words parks the look, its
+        // note kept with it.
+        engine.submit(start(9302));
+        engine.submit(audio(9302, 1));
+        engine.submit(end(9302));
+        let _ = look_and_words(&mut engine).await;
+        engine.retire_through(9302);
+        assert!(
+            engine.shared.look_parked.lock().unwrap().is_some(),
+            "parked"
+        );
+        assert!(engine.shared.look_note.lock().unwrap().is_some(), "kept");
+        if newer {
+            // A newer look sets its own note, as a look call does.
+            *engine.shared.look_note.lock().unwrap() = Some((1, "newer".to_owned()));
+            engine.shared.look_note_set.fetch_add(1, Ordering::SeqCst);
+        }
+        engine.privacy((true, 1, false, 1));
+        assert!(
+            engine.shared.look_parked.lock().unwrap().is_none(),
+            "let go"
+        );
+        let note = engine.shared.look_note.lock().unwrap().clone();
+        if newer {
+            assert_eq!(note, Some((1, "newer".to_owned())), "the newer note stays");
+        } else {
+            assert_eq!(note, None, "its own note goes with it");
+        }
+    }
+}

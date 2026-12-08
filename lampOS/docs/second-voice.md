@@ -8255,8 +8255,15 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   begun after it, ends with nothing played, the look goes on
   (`look_resumed`), its still asked again and what was asked and its note
   kept. One that plays an answer drops it, and so do lines not over within
-  15 s (`sight::PARKED_LOOK_WAITS`). The route lets a parked ask go after
-  30 s (`PARKED_ASK_KEPT`), at a stop, a privacy close or a mute. On
+  15 s (`sight::PARKED_LOOK_WAITS`). A look that goes on has its own 15 s
+  to begin, counted afresh (`sight::LOOK_BEGINS_WITHIN`). If another look
+  was asked meanwhile, such as a skill's walk step, that one goes, and the
+  parked one is dropped and said so. A push on the body ends a parked look
+  as it ends one about to go (#2904): no still and no look turn follow.
+  The route lets a parked ask go after 35 s, the two waits and 5 s for the
+  look turn to reach it (`PARKED_ASK_KEPT`), and at a stop, a privacy close
+  or a mute. Letting it go lets go only the note kept with it, never one
+  a newer look set since. On
   lamp-6baf on 7 Dec, in a busy office, 13 of 36 looks said "Let me look."
   and were then dropped by room sound that came to no words. Only with a
   full look; without one the switch

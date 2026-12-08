@@ -9208,11 +9208,19 @@ fn conversation_with_gate_inner(
             && let Some((held, its_turn)) =
                 look_note.pushed(reply.as_ref().map(|current| current.owner.turn()))
         {
-            let dropped = look_wanted
-                .map(|(turn, _)| turn)
-                .filter(|turn| held == Some(*turn));
-            if let Some(turn) = dropped {
+            // The held look, wanted or parked by a newer line
+            // (`LAMP_LOOK_OUTLASTS_WORDLESS`): a parked one would be wanted
+            // again once that line ends, so it goes too (the Reviewer-lead's
+            // P2 on #9684).
+            let (wanted, parked) = pushed_looks(held, look_wanted, look_parked);
+            if wanted {
                 look_wanted = None;
+            }
+            if parked {
+                look_parked = None;
+            }
+            let dropped = held.filter(|_| wanted || parked);
+            if let Some(turn) = dropped {
                 look_held = None;
                 record(
                     trace,
@@ -13952,6 +13960,15 @@ fn conversation_with_gate_inner(
                             trace,
                             json!({"kind":"look_resumed","turn":turn,"at_us":clock}),
                         )?;
+                    } else {
+                        // A newer look was asked while it was parked (a
+                        // skill's walk step): that one goes, and this one
+                        // is dropped, said as any dropped look is (the
+                        // Reviewer-lead's P3 on #9684).
+                        record(
+                            trace,
+                            json!({"kind":"look_dropped","turn":turn,"by":"parked","why":PARKED_LOOK_OVERTAKEN,"at_us":clock}),
+                        )?;
                     }
                 }
                 Parked::Dropped(why) => {
@@ -18097,6 +18114,28 @@ impl ParkedLook {
             Some(_) => Parked::Waits,
         }
     }
+}
+
+/// Why a parked look that would go on is dropped: a newer look was asked
+/// while it was parked, and that one goes ([`ParkedLook`]).
+pub(crate) const PARKED_LOOK_OVERTAKEN: &str = "a newer look was asked while it was parked";
+
+/// A push on the body (#2904) with the search's held look `held`: whether
+/// it drops the look wanted now, and whether it drops the look parked by a
+/// newer line (`LAMP_LOOK_OUTLASTS_WORDLESS`), each only when it is the
+/// held one. A parked look would be wanted again once that line ends, so
+/// a push ends it as it ends a wanted one (the Reviewer-lead's P2 on
+/// #9684).
+fn pushed_looks(
+    held: Option<u64>,
+    wanted: Option<(u64, u64)>,
+    parked: Option<ParkedLook>,
+) -> (bool, bool) {
+    let is_held = |turn: u64| held == Some(turn);
+    (
+        wanted.is_some_and(|(turn, _)| is_held(turn)),
+        parked.is_some_and(|parked| is_held(parked.turn)),
+    )
 }
 
 /// Whether a tool's look for `turn` may ask the eyes now (#941): once the
