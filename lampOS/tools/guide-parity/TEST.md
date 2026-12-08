@@ -45,7 +45,7 @@ model is trained on or tuned to these rows; the think fast and think slow rows c
 ## The start of each row
 
 `run.py` sets the light to warm and stands the lamp at its home pose before every program, on both
-lamps. Start the container with `--camera=always`: without it its camera opens only for a paired
+lamps: so recording a real lamp moves it before every row too. Start the container with `--camera=always`: without it its camera opens only for a paired
 computer's camera mark, which the developer kit's door does not set, and `py07` gets no picture.
 
 A container image built before the virtual lamp rested at the recorded lamp's fold rests 6 to 10
@@ -62,6 +62,12 @@ between the two.
 On both sides the end pose is read once no joint has moved more than 0.01 rad (about 0.6 degrees) for
 2 s, and after 30 s as it is then (`run.py`, `still`). A pose the lamp holds still for 2 s is read as
 the end, also one it leaves later: a real lamp keeps its head raised for some seconds after a talk.
+
+## The number in CI
+
+CI's job runs `run.py` against `lm sim`, and its log and summary say how many rows match. That is
+`lm sim`'s count, not the goal's: the goal's is measured against the container, as above. On the day
+all 28 match, `--strict` goes on by default.
 
 ## What may differ in time
 

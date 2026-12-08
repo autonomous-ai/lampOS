@@ -18,7 +18,7 @@ from lamp.testing import FakeRing, lamp_bridge  # noqa: E402
 from compare import compare, normal, shape  # noqa: E402
 from programs import DEV, PROGRAMS  # noqa: E402
 from relay import Relay, _Link  # noqa: E402
-from run import fill_room, hide_words, kept, light, own_light, put_back, source, stand, still  # noqa: E402
+from run import failure, fill_room, hide_words, kept, light, own_light, put_back, report, source, stand, still  # noqa: E402
 from scenarios import SCENARIOS  # noqa: E402
 
 
@@ -154,6 +154,29 @@ def test_a_program_that_looks_once_a_second_may_be_a_look_apart():
     assert compare(run(5.002), run(4.0), tick=1.0) == []
     assert compare(run(6.1), run(4.0), tick=1.0)
     assert next(p for p in PROGRAMS if p.id == "p4-focus-buddy").tick == 1.0
+
+
+@pytest.mark.parametrize("difference, code, strict, fails", [
+    ([], 0, False, False),
+    (["joint elbow"], 0, False, False),   # said, and the run goes on: the number is not yet 28
+    (["joint elbow"], 0, True, True),
+    (["exit"], 1, False, True),           # the program itself broke on the virtual lamp
+])
+def test_a_difference_fails_a_run_only_when_strict_and_a_broken_program_always(difference, code, strict, fails):
+    assert failure(difference, {"exit": code}, {"exit": 0}, None, strict) is fails
+
+
+def test_a_known_row_never_fails_and_an_exit_the_real_lamp_had_too_is_not_broken():
+    assert failure(["exit"], {"exit": 1}, {"exit": 0}, "no camera", True) is False
+    assert failure([], {"exit": [0, 1]}, {"exit": [0, 1]}, None, False) is False
+
+
+def test_the_count_heads_the_report_and_the_ci_jobs_summary(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary.md"))
+    report(["py01: match", "py08: DIFFERS: exit"], 1, 2, "lm sim")
+    assert capsys.readouterr().out.startswith("py01: match\npy08: DIFFERS: exit\n1 of 2 match (lm sim against the recordings)\n")
+    assert (tmp_path / "summary.md").read_text() == (
+        "**1 of 2 match** (lm sim against the recordings)\n\n- py08: DIFFERS: exit\n")
 
 
 def recording(**change):
