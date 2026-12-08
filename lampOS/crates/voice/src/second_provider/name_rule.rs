@@ -18,7 +18,11 @@
 //!   or more; or it holds one or two words and the score is [`Bars::short`]
 //!   (0.8) or more; or its first two words are nearly the call, within
 //!   two letters of it ([`NEAR_EDITS`]), and the score is [`Bars::near`]
-//!   (off unless set) or more.
+//!   (off unless set) or more;
+//! - **a strong head in a short line** (off unless
+//!   [`LINE_SHORT_ENVIRONMENT`] is on): after every path above, the score is
+//!   [`LINE_SHORT_BAR`] (0.95) or more and the line's own read is other talk
+//!   of one to [`LINE_SHORT_WORDS`] (3) words.
 //!
 //! Never a call: either read opening with "OK Lamp". A hearing at lamp-name's
 //! own bar that passes none of these is no longer a call.
@@ -33,6 +37,13 @@ pub const ENVIRONMENT: &str = "LAMP_NAME_WORDS";
 /// The rule's bars, in [`Bars`]' order, comma-separated: six, or seven with
 /// [`Bars::near`].
 pub const BARS_ENVIRONMENT: &str = "LAMP_NAME_WORDS_BARS";
+/// The short line's path ([`Bars::line_short`]), in the second worker's
+/// environment: `on` exactly; off unless set.
+pub const LINE_SHORT_ENVIRONMENT: &str = "LAMP_NAME_WORDS_LINE_SHORT";
+/// The short line's bar: a hearing at it or over…
+pub const LINE_SHORT_BAR: f32 = 0.95;
+/// …whose line's own read is other talk of one to this many words is a call.
+pub const LINE_SHORT_WORDS: usize = 3;
 
 /// The three openings a call is written with, given to the speech to text
 /// as key terms when the switch is on.
@@ -73,6 +84,19 @@ pub struct Bars {
     /// read, or at lower bars, it opens plays of another name after a
     /// greeting (up to 39 more), so neither is offered.
     pub near: Option<f32>,
+    /// With the line's own read other talk of one to [`LINE_SHORT_WORDS`]
+    /// words, tried after every other path: [`LINE_SHORT_BAR`] when
+    /// [`LINE_SHORT_ENVIRONMENT`] is on, else off. Never from
+    /// [`BARS_ENVIRONMENT`].
+    ///
+    /// Why (the baseline helper's offline replay of lamp-dbda's recording of
+    /// 7 to 8 Dec on (4a), the tune half's voices only, #9697; not a lamp
+    /// run): of (4a)'s 6 main-way calls missed there, a strong head with
+    /// other talk in its line opens 2 at 0.95 when the line may be any
+    /// length, and costs 2 openings in the played meeting's 0.99 h, both in
+    /// lines of 6 and 13 words; held to 1 to 3 words it opens 1 (a line of
+    /// 3 words at 0.974), no non-call play, and nothing in the meeting.
+    pub line_short: Option<f32>,
 }
 
 impl Bars {
@@ -85,6 +109,7 @@ impl Bars {
         greeting: Some(0.7),
         short: Some(0.8),
         near: None,
+        line_short: None,
     };
 
     /// The bars unless set: the frozen ones without the second read's two
@@ -135,23 +160,44 @@ impl Bars {
             greeting,
             short,
             near,
+            line_short: None,
         })
+    }
+
+    /// These bars with the short line's path on ([`LINE_SHORT_BAR`]) when
+    /// `switch`, [`LINE_SHORT_ENVIRONMENT`]'s value, is `on` exactly, and
+    /// off otherwise.
+    pub fn with_line_short(self, switch: Option<&str>) -> Self {
+        Self {
+            line_short: on(switch).then_some(LINE_SHORT_BAR),
+            ..self
+        }
     }
 
     /// The lowest score any path reads: lamp-name's `--steps` must be at it
     /// or under for the rule to see those hearings. None with every path off.
     pub fn lowest(&self) -> Option<f32> {
-        [self.sure, self.line, self.vowel, self.segment]
-            .into_iter()
-            .flatten()
-            .reduce(f32::min)
+        [
+            self.sure,
+            self.line,
+            self.vowel,
+            self.segment,
+            self.line_short,
+        ]
+        .into_iter()
+        .flatten()
+        .reduce(f32::min)
     }
 
-    /// The bars as the journal says them.
+    /// The bars as the journal says them; `line_short=` only when that path
+    /// is on, so a journal without the switch reads as before it.
     pub fn told(&self) -> String {
         let told = |bar: Option<f32>| bar.map_or("off".to_owned(), |score| score.to_string());
+        let line_short = self
+            .line_short
+            .map_or(String::new(), |bar| format!(" line_short={bar}"));
         format!(
-            "sure={} line={} vowel={} segment={} greeting={} short={} near={}",
+            "sure={} line={} vowel={} segment={} greeting={} short={} near={}{line_short}",
             told(self.sure),
             told(self.line),
             told(self.vowel),
@@ -392,6 +438,7 @@ pub enum Path {
     SegmentGreeting,
     SegmentShort,
     SegmentNear,
+    LineShort,
 }
 
 impl Path {
@@ -404,6 +451,7 @@ impl Path {
             Self::SegmentGreeting => "segment_greeting",
             Self::SegmentShort => "segment_short",
             Self::SegmentNear => "segment_near",
+            Self::LineShort => "line_short",
         }
     }
 }
@@ -449,7 +497,12 @@ impl Refused {
 ///    is no call; opening as the call is one, and so are its two loose
 ///    paths when their bars are set; and last, opening nearly as the call
 ///    ([`Opening::near`]) from [`Bars::near`], off unless set. That one is
-///    of the second read only, never of the line's own words.
+///    of the second read only, never of the line's own words;
+/// 5. last, with no path above holding and no "OK Lamp" read: the line's
+///    own read is other talk ([`Class::Other`]) of one to
+///    [`LINE_SHORT_WORDS`] words and the score is at [`Bars::line_short`],
+///    off unless set. It needs the line's own words back, and it is tried
+///    whether the second read came back, came late or was never asked for.
 pub fn decide(
     score: f32,
     line: Option<&Opening>,
@@ -477,6 +530,13 @@ pub fn decide(
         if at(score, bars.near) && segment.near {
             return Ok(Path::SegmentNear);
         }
+    }
+    if let Some(line) = line
+        && at(score, bars.line_short)
+        && line.class == Class::Other
+        && (1..=LINE_SHORT_WORDS).contains(&line.words)
+    {
+        return Ok(Path::LineShort);
     }
     Err(Refused::NoPath)
 }
@@ -1846,5 +1906,239 @@ mod tests {
             "lamp-voice second: request 7: name words: call path=segment_near score=0.930 line=other line_words=6 segment=other segment_words=2 after_ms=1210 (LAMP_NAME_WORDS)"
         );
         assert!(!said.to_lowercase().contains("hay") && !said.contains("Tell"));
+    }
+
+    /// A read's opening from counts and classes only, as the replay keeps
+    /// them: never words. Its first two words' skeletons are of no filler,
+    /// greeting or name.
+    fn shaped(class: Class, words: usize) -> Opening {
+        let (first, second) = if words == 0 { ("-", "-") } else { ("t", "t") };
+        Opening::of(class, words, false, false, first, second)
+    }
+
+    /// Wednesday's setting, (4a), with or without the short line's switch.
+    fn four_a(switch: Option<&str>) -> Bars {
+        Bars::from(Some("0.999,0.3,0.5,0.1,off,off,0.9"))
+            .unwrap()
+            .with_line_short(switch)
+    }
+
+    /// The short line's path is off unless its switch is `on` exactly, is
+    /// never set by the bars' own value, and leaves the journal's bars as
+    /// they were while off.
+    #[test]
+    fn the_short_line_is_off_unless_its_switch_is_on() {
+        assert_eq!(Bars::DEFAULT.line_short, None);
+        assert_eq!(Bars::FROZEN.line_short, None);
+        for bars in [
+            None,
+            Some("0.999,0.1,0.5,0.3,off,off"),
+            Some("0.999,0.1,0.5,0.3,off,off,0.9"),
+        ] {
+            assert_eq!(Bars::from(bars).unwrap().line_short, None, "{bars:?}");
+        }
+        for switch in [
+            None,
+            Some(""),
+            Some("off"),
+            Some("On"),
+            Some("1"),
+            Some("on "),
+        ] {
+            assert_eq!(four_a(switch), four_a(None), "{switch:?}");
+        }
+        let on = four_a(Some("on"));
+        assert_eq!(on.line_short, Some(LINE_SHORT_BAR));
+        assert_eq!(
+            Bars {
+                line_short: None,
+                ..on
+            },
+            four_a(None)
+        );
+        assert_eq!(
+            four_a(None).told(),
+            "sure=0.999 line=0.3 vowel=0.5 segment=0.1 greeting=off short=off near=0.9"
+        );
+        assert_eq!(
+            on.told(),
+            "sure=0.999 line=0.3 vowel=0.5 segment=0.1 greeting=off short=off near=0.9 line_short=0.95"
+        );
+        // Its bar is over every other path's, so `--steps` is as it was.
+        assert_eq!(on.lowest(), four_a(None).lowest());
+        assert_eq!(
+            Bars::from(Some("off,off,off,off,off,off"))
+                .unwrap()
+                .with_line_short(Some("on"))
+                .lowest(),
+            Some(LINE_SHORT_BAR)
+        );
+    }
+
+    /// From its bar, a line whose own read is other talk of one to three
+    /// words is a call, after every other path; four words, another class,
+    /// no line's words, or "OK Lamp" read by either read are not.
+    #[test]
+    fn a_strong_head_in_a_short_line_is_a_call_from_its_bar_only() {
+        let on = four_a(Some("on"));
+        let off = four_a(None);
+        for words in 1..=LINE_SHORT_WORDS {
+            let line = shaped(Class::Other, words);
+            assert_eq!(
+                decide(0.95, Some(&line), None, &on),
+                Ok(Path::LineShort),
+                "{words}"
+            );
+            assert_eq!(
+                decide(0.95, Some(&line), None, &off),
+                Err(Refused::NoPath),
+                "{words}"
+            );
+            // Under its bar, never.
+            assert_eq!(
+                decide(0.9499, Some(&line), None, &on),
+                Err(Refused::NoPath),
+                "{words}"
+            );
+            // A second read that is late, failed, or says nothing of the call
+            // leaves it to the line.
+            let segment = shaped(Class::Other, 5);
+            assert_eq!(
+                decide(0.97, Some(&line), Some(&segment), &on),
+                Ok(Path::LineShort),
+                "{words}"
+            );
+        }
+        for words in [0, LINE_SHORT_WORDS + 1, 6, 13] {
+            let class = if words == 0 {
+                Class::NoWords
+            } else {
+                Class::Other
+            };
+            let line = shaped(class, words);
+            assert_eq!(
+                decide(0.998, Some(&line), None, &on),
+                Err(Refused::NoPath),
+                "{words}"
+            );
+        }
+        // Another class of the same length keeps its own way.
+        let another = Opening::of(Class::GreetingAnotherName, 2, true, false, "h", "dn");
+        assert_eq!(
+            decide(0.97, Some(&another), None, &on),
+            Err(Refused::NoPath)
+        );
+        // No line's words back: no short line.
+        assert_eq!(decide(0.97, None, None, &on), Err(Refused::NoPath));
+        // "OK Lamp" by the line's own read, or by the second read, still refuses.
+        let ok = Opening::of(Class::OkLamp, 2, false, true, "k", "lmp");
+        assert_eq!(decide(0.97, Some(&ok), None, &on), Err(Refused::OkLamp));
+        let short = shaped(Class::Other, 2);
+        assert_eq!(
+            decide(0.97, Some(&short), Some(&ok), &on),
+            Err(Refused::OkLamp)
+        );
+        // A path before it keeps its own name.
+        assert_eq!(decide(0.9995, Some(&short), None, &on), Ok(Path::Sure));
+        let near = shaped(Class::Other, 2).edits(Some(1));
+        assert_eq!(
+            decide(0.97, Some(&short), Some(&near), &on),
+            Ok(Path::SegmentNear)
+        );
+        // The journal's line: the path, the class and the count, never a word.
+        assert_eq!(
+            ruled(
+                Some(3),
+                decide(0.974, Some(&short), None, &on),
+                0.974,
+                Some(&short),
+                &Read::Late,
+                1_400,
+            ),
+            "lamp-voice second: request 3: name words: call path=line_short score=0.974 line=other line_words=2 segment=late segment_words=0 after_ms=1400 (LAMP_NAME_WORDS)"
+        );
+    }
+
+    /// The baseline helper's offline replay of lamp-dbda's recording of 7 to
+    /// 8 Dec on (4a), the tune half's voices only (#9697,
+    /// `bars-0812/short3_shapes.txt`; not a lamp run): each hearing either
+    /// a variant ruled otherwise than (4a), as its score and its reads'
+    /// classes and word counts. On (4a) all five are no call; with the
+    /// short line on, only the main-way call whose line holds 3 words opens:
+    /// +1 main-way call, nothing in the played meeting's 0.99 h.
+    #[test]
+    fn the_tune_halfs_short_line_cases_replay_as_the_offline_count() {
+        struct Case {
+            score: f32,
+            line: (Class, usize),
+            segment: Option<(Class, usize)>,
+            main_way_call: bool,
+            meeting: bool,
+            opens: bool,
+        }
+        let cases = [
+            // A call of another way, no words in either read.
+            Case {
+                score: 0.9982,
+                line: (Class::NoWords, 0),
+                segment: Some((Class::NoWords, 0)),
+                main_way_call: false,
+                meeting: false,
+                opens: false,
+            },
+            // Main-way calls: a line of 6 words, then one of 3.
+            Case {
+                score: 0.9720,
+                line: (Class::Other, 6),
+                segment: Some((Class::Other, 2)),
+                main_way_call: true,
+                meeting: false,
+                opens: false,
+            },
+            Case {
+                score: 0.9739,
+                line: (Class::Other, 3),
+                segment: Some((Class::Other, 1)),
+                main_way_call: true,
+                meeting: false,
+                opens: true,
+            },
+            // The played meeting's two lines a longer line would open.
+            Case {
+                score: 0.9977,
+                line: (Class::Other, 13),
+                segment: None,
+                main_way_call: false,
+                meeting: true,
+                opens: false,
+            },
+            Case {
+                score: 0.9792,
+                line: (Class::Other, 6),
+                segment: None,
+                main_way_call: false,
+                meeting: true,
+                opens: false,
+            },
+        ];
+        let (on, off) = (four_a(Some("on")), four_a(None));
+        let (mut calls, mut meeting) = (0, 0);
+        for (index, case) in cases.iter().enumerate() {
+            let line = shaped(case.line.0, case.line.1);
+            let segment = case.segment.map(|(class, words)| shaped(class, words));
+            assert_eq!(
+                decide(case.score, Some(&line), segment.as_ref(), &off),
+                Err(Refused::NoPath),
+                "case {index} on (4a)"
+            );
+            let ruled = decide(case.score, Some(&line), segment.as_ref(), &on);
+            assert_eq!(ruled.is_ok(), case.opens, "case {index}");
+            if ruled.is_ok() {
+                assert_eq!(ruled, Ok(Path::LineShort), "case {index}");
+                calls += usize::from(case.main_way_call);
+                meeting += usize::from(case.meeting);
+            }
+        }
+        assert_eq!((calls, meeting), (1, 0));
     }
 }

@@ -6165,14 +6165,18 @@ pub fn serve(
                 .ok()
                 .as_deref(),
         ) {
-            use crate::second_provider::name_rule::{BARS_ENVIRONMENT, Bars, ENVIRONMENT};
+            use crate::second_provider::name_rule::{
+                BARS_ENVIRONMENT, Bars, ENVIRONMENT, LINE_SHORT_ENVIRONMENT,
+            };
             let given = std::env::var(BARS_ENVIRONMENT).ok();
-            let bars = Bars::from(given.as_deref()).unwrap_or_else(|why| {
-                eprintln!(
-                    "lamp-voice second: {BARS_ENVIRONMENT} is refused ({why}): the default bars stand"
-                );
-                Bars::DEFAULT
-            });
+            let bars = Bars::from(given.as_deref())
+                .unwrap_or_else(|why| {
+                    eprintln!(
+                        "lamp-voice second: {BARS_ENVIRONMENT} is refused ({why}): the default bars stand"
+                    );
+                    Bars::DEFAULT
+                })
+                .with_line_short(std::env::var(LINE_SHORT_ENVIRONMENT).ok().as_deref());
             match files
                 .bus_root
                 .as_deref()
@@ -6185,7 +6189,7 @@ pub fn serve(
                     }
                     engine = engine.ruling_by_name_words(rule);
                     eprintln!(
-                        "lamp-voice second: a hearing of the name is a call by the words rule, and only in a line the voice took: sure by its score; or its line's own words open with a greeting and the name; or with a vowel-only word and the name; or a second read of its wake segment alone opens so, or with a greeting, or holds one or two words; each from its bar ({}), a path that is off never; never when the line's own words open with OK Lamp, nor when the second read does where it decides; a hearing at lamp-name's bar that passes none is no call. lamp-name must say its steps from {} or under (--steps). No word is kept ({ENVIRONMENT}, {BARS_ENVIRONMENT})",
+                        "lamp-voice second: a hearing of the name is a call by the words rule, and only in a line the voice took: sure by its score; or its line's own words open with a greeting and the name; or with a vowel-only word and the name; or a second read of its wake segment alone opens so, or with a greeting, or holds one or two words; each from its bar ({}), a path that is off never; never when the line's own words open with OK Lamp, nor when the second read does where it decides; a hearing at lamp-name's bar that passes none is no call; and last, with line_short set, its line's own words are other talk of one to three words. lamp-name must say its steps from {} or under (--steps). No word is kept ({ENVIRONMENT}, {BARS_ENVIRONMENT}, {LINE_SHORT_ENVIRONMENT})",
                         bars.told(),
                         bars.lowest()
                             .map_or("no score: every path is off".to_owned(), |score| score
