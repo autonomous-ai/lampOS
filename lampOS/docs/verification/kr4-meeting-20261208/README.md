@@ -1,4 +1,4 @@
-# Meeting replay and live event counts — 8 December
+# Meeting event diagnostics v4 — 8 December
 
 Fourth's work for [#9660](https://github.com/autonomous-ai/lampOS/issues/9660),
 assigned in [the Queue](https://github.com/autonomous-ai/lampOS/issues/9075#issuecomment-7506574735).
@@ -6,15 +6,29 @@ The retained recordings stay local and read-only. This does not change the lamp.
 
 ## What the live scorer measures
 
-One row is one attempted meeting play in one segment. The quiet and desk
-recordings are separate exposures. The desk ON/OFF comparison changes
+One row is one attempted meeting play in one segment. Arbitrary safe segment
+names, including `p1` (person calling at the desk) and `m1` (computer media),
+remain separate exposures with their own play identity and played-file digest.
+Rows are never pooled, backfilled from another segment or collapsed to a repeat.
+The quiet, desk, person-call and media recordings are separate exposures. The desk ON/OFF comparison changes
 `LAMP_NAME_WORDS` and `LAMP_HEARD_CALL_TAKES_NEXT_LINE` together, as PM fixed
 at 15:08. ON requires both `on`; OFF requires both absent (`is unset`).
 The other six recorded switches must match. This measures the bundle, not
 the isolated effect of WORDS.
 
-The scorer counts `voice/turn` verdicts published during playback, and entries
-into `speaking` on `voice/state`. It reports the 30-second tail separately.
+The v4 talk numerator counts `voice/turn=answered` published in the half-open
+interval **[play start, play end + 20 seconds)** on the lamp's clock. An event
+at the start or at the play end counts; one exactly at end + 20 seconds does
+not. Its hourly rate is count × 3600 / **played seconds**, excluding the tail
+from the denominator. This is Team Lead's 21:35 event definition; the operator
+checks the goal's false-wake figure against it by hand. The scorer itself
+remains a non-goal diagnostic. Whether nobody called is external room evidence.
+
+`talk_window` holds this count/rate and its explicit window/status. The old
+playback-only `observed`, `observed_answered_per_play_hour`, voice/state
+speaking entries, and complete 30-second `tail_observed` remain separate for
+comparison with v3. Never add that 30-second tail again to the v4 numerator.
+Overlapping selected talk windows make their independent rates unknown.
 An `answered` verdict is a product event, not proof that a person heard speech.
 The publication window does not prove which input caused an event. It may
 include replies carried from earlier speech. No word or microphone payload is
@@ -34,14 +48,22 @@ An unselected meeting ledger, unreadable ledger or repeated ON/OFF arm blocks
 the pair comparison. Keep every attempted arm and any unplayed receipt.
 
 The scorer verifies the consumed files against the segment's `MANIFEST.tsv`.
+The as-played descriptor must match the ledger ID, numeric play and gain; any
+recorded player reference digest/gain must agree with the manifest/ledger.
 It checks the played reference's bytes and digest too, then rechecks consumed
 hashes after scoring. Unconsumed manifest entries are not certified. It refuses
 symlinks, hard links, duplicate manifest entries, missing files and digest or
 size mismatches. Output must be new and outside the input run; originals are
-never changed. Output is also refused in the sibling `dbda-run` and the local
-`lamp-voice-data/heylamp-9697` tree. Played references must be exactly
-`dbda-run/meeting.wav` or `dbda-run/meeting-desk.wav` beside the run root,
-or the corresponding file in `RUN/references` for an explicitly prepared copy.
+never changed. Output is also refused in the sibling `dbda-run`, the local
+`lamp-voice-data/heylamp-9697` tree, its explicit `dbda-run` target and direct
+child dataset symlink targets. This covers the moved raw-data target even
+when the input run is a prepared copy elsewhere. Broken output links or
+unresolvable protected paths are refused. This is a local fixed-root guard,
+not protection against arbitrary nested symlinks or concurrent path replacement.
+The predicate is checked again immediately before creating output. Default played references must be exactly `dbda-run/meeting.wav` or
+`dbda-run/meeting-desk.wav` beside the run root, or the corresponding file in
+`RUN/references` for an explicitly prepared copy. Only the two pinned override
+files below are additional exceptions, including outside the run parent.
 A manifest cannot authorize reading an unrelated sibling file.
 Regular files and decoded streams are bounded at 4 GiB, metadata at 16 MiB,
 JSONL lines at 1 MiB, tables at 50,000 rows and a play at one hour.
@@ -62,8 +84,9 @@ Any within-arm setting change or a nonzero/missing segment HTTP 429 count makes
 the arm unknown. The earlier day's total is not subtracted from that segment
 count: the two receipt lines have different start times.
 
-The four read topics are `voice/turn`, `voice/state`, `voice/privacy` and
-`controls/touch`. Each needs publisher confirmation before and after, its
+The four core topics are `voice/turn`, `voice/state`, `voice/privacy` and
+`controls/touch`. The side diagnostic additionally reads `voice/playout`; no
+word or microphone topic is read. Each needs publisher confirmation before and after, its
 declaration and the expected typed envelope. Sequence gaps, time regressions,
 publisher restarts, conflicting repetitions and malformed records are not
 skipped. Exact consecutive duplicate messages do not add counts. A request
@@ -88,6 +111,74 @@ An unclassified selected attempt blocks comparison too. The reported difference 
 not a causal improvement or an acoustic result. Build equality is not asserted
 by that status.
 
+## Pinned p1 and m1 overrides
+
+The helper's fixed contract preserves ledger `id=meeting-desk` but gives each
+content its own numeric play: `902` / `meeting_as=desk-call`, and `903` /
+`meeting_as=media`. The expected segments tonight are p1 and m1; the scorer
+still accepts arbitrary safe segment names and keys rows on segment/play/content.
+These two arms require `rule_declared=on` and the matching actual bundle.
+They never enter the ordinary desk ON/OFF comparison or a pooled rate.
+
+| Play | Content | File basename | SHA-256 |
+|---|---|---|---|
+| 902 | desk-call | desk-call-desk.wav | b8990fe0faf4ea6104d6049338a970aa670e1a9cfbd2550f4ed0b96ea470684a |
+| 903 | media | media-desk.wav | b938d124a3276848d596f490110dc896def904ee6be40716bd62335f8d12a29e |
+
+The receipt must contain matching `play`, `meeting_as`, the exact pinned
+absolute `file`, `file_sha256`, `level=1.0`, `seg`, `only=meeting-desk` and
+`rule_declared=on`. The scorer allows only the two sealed external paths or
+byte-identical `RUN/references/<basename>` prepared copies; the original
+receipt's file path is not rewritten for a copy. Every ancestor of an external
+reference is checked for symlinks. Quiet versions and arbitrary sibling files
+are not accepted. The case-source directory is also protected against output.
+
+The segment manifest must bind the same bytes and carry the helper's exact
+as-played descriptor, for example:
+`as played: play 902, meeting_as desk-call, afplay -v 1.0, the receipt's file= and file_sha256= (pinned)`.
+An `AS-PLAYED MISMATCH` row, old default-file row, substituted content or wrong
+receipt stays unknown. Fourth found that the original manifest builder still
+selected by `id`; the helper corrected it to the pinned receipt before sealing.
+Original 900/901 receipts may retain the v3 form; if their new `play` and
+`meeting_as` fields are present, they must match the default identity/`none`.
+
+Both real desk references were hashed read-only and match the pins; neither
+was decoded, played or edited. Their content/room suitability, actual player
+success and installed settings remain operator evidence. No live result follows.
+
+## Side diagnostics, with independent unknowns
+
+`name_hearings` counts only manifest-bound `verdicts.txt` lines of the exact
+`lamp-name: heard its name: score=... began_ms_ago=...` producer form,
+including its optional `rescued=yes|no` and `after_speech_ms` suffixes. It uses
+the journal **publication timestamp**, not timestamp minus age, in the same
+20-second talk window. Near, passed-over, rule and quiet-path entries are not
+added. The second pulled journal and name bus topics are not combined with it.
+Timezone, numeric bounds, UTF-8, newline, chronological order and stable
+host/PID are checked. A duplicate identical hearing line is ambiguous and
+makes the diagnostic unknown, retaining the parsed prefix and duplicate count.
+A journal lacks a boot ID, cursor, event sequence and completeness heartbeat;
+even a valid empty file is only zero observed hearing lines, not proof of none.
+
+`playout_starts` counts distinct turns whose first retained nonzero committed
+`voice/playout` interval begins inside the same talk window. The key is
+(clock, application session, turn), with one consistent request. Chunk counts
+are not speaking-start counts; pre-play turns are retained to avoid counting
+their continuations as new. Interval ordering/length, finite level, stable
+clock/session and strictly increasing application sequence are checked beside
+the existing bus-envelope checks. Application session/sequence need not equal
+bus boot/sequence; application gaps can reflect unpublished constructed frames.
+Start time is mapped with that frame's wall/monotonic pair.
+
+The table calls these **observed playout turns**. `speaking_begun=null` remains:
+foretold intervals may be canceled, a missing prefix can hide an earlier start,
+and a resumed turn can contain several speaking bouts. No acoustic onset,
+DAC timing or audible completion is inferred. Missing/malformed journal or
+playout evidence gives an independent unknown side metric without fabricating
+zero or invalidating otherwise valid answered-bus counts. Confounded core-arm
+evidence or overlapping windows makes all arm rates unknown. Prefix counts
+remain in JSON with their unknown status. No journal text is printed.
+
 ## Run locally
 
 The executable is a separate sealed local artifact, recorded in `artifact.json`.
@@ -100,16 +191,21 @@ uptime
 nice -n 19 env OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 MKL_NUM_THREADS=2 \
   VECLIB_MAXIMUM_THREADS=2 NUMEXPR_NUM_THREADS=2 \
   python3.12 -I score_meetings.py --run /path/to/complete-local-run \
-  --segments d1 d0 q1 --out /path/to/new-private-output
+  --segments d1 p1 m1 --out /path/to/new-private-output
 ```
 
 `report.json` contains counts, reasons and the consumed input digests;
 `table.txt` is the short view. Both are mode 600 in a mode-700 output folder.
-Missing segments get unknown rows. The CLI can finish successfully while the
+Pass the actual selected segments, including every attempted talk arm; do not
+name displaced d0/q1 unless they were attempted. Missing segments get unknown rows. The CLI can finish successfully while the
 measurement remains unknown; read `status`, `issues` and `desk_pair`.
 Publish counts and limitations only, not private paths, text or sound.
 
 ## Verification
+
+`SOURCE.json` pins the producer formats to build 18572 source
+`4a4279679eaecbb48c74e9dc14021c168a344e68`, including bus publication,
+playout and name-journal producers. This does not attest installed/runtime bytes.
 
 Host tests exercise separate playback/tail counts, repeated requests and
 messages, malformed data, missing publishers/files, wrong identities,
@@ -131,7 +227,7 @@ empty malformed ledger whose missing columns had escaped row validation.
 
 No device, audio playback or model call was performed for this scorer.
 
-## v2: compressed-topic corruption
+## Historical v2: compressed-topic corruption
 
 Tests found that a reserved DEFLATE block raised `zlib.error` outside the topic
 handler and stopped the whole report. v2 catches that error at the topic
@@ -139,10 +235,10 @@ boundary, keeps any already parsed prefix, marks the topic/arm unknown and
 continues with other arms. No scoring rule or threshold changes. The original
 v1 archive is retained unchanged. Twenty-seven native tests include corruption
 in the first gzip member and after a valid member; all five unchanged Tests
-probes pass against asserted v2 modules. The replacement still needs Tests'
-exact reread; earlier reads do not clear changed bytes.
+probes pass against asserted v2 modules. At that point the replacement still needed Tests' exact reread; earlier reads
+did not clear changed bytes.
 
-## v3: the declared carrier bundle
+## Historical v3: the declared carrier bundle
 
 The 15:08 arm change adds the heard-call next-line carrier to ON and removes
 it with WORDS in OFF. v2 ignored this eighth switch and could accept inverted
@@ -150,9 +246,19 @@ carrier settings. v3 requires it before and after each arm and compares only
 the other six settings. JSON schema is `kr4-meeting-diagnostic/2`; JSON and
 the text table name the bundle and exclude WORDS-only causal claims.
 
-Thirty-eight synthetic tests pass, including missing/duplicate/drifting
+Thirty-eight synthetic tests passed when v3 was sealed, including missing/duplicate/drifting
 carrier receipts, the setting-value matrix, mixed bundles, the six unchanged
 switches and CLI labels. The original dry kit has no carrier receipt, so v3
 correctly reports its three arms unknown. Do not rewrite those original
 receipts: the actual night recorder must retain the eighth switch. The v2
-archive and its earlier read remain intact; v3 needs its own exact read.
+archive and its earlier read remained intact; v3 then needed its own exact read.
+
+## V4 storage correction and changed event window
+
+Reviewer 3 reproduced the v3 output-root failure after raw storage moved below
+a symlink: 37/38 supplied tests pass on that storage layout. Fourth reproduced
+it unchanged; no recording writes occurred. The original v3 archive and its
+historical test receipt remain intact. V4 fixes that specific target check and
+adds the per-arm 20-second event window and side diagnostics. This is not a
+rerun or revised result for the earlier recordings. Schema is
+`kr4-meeting-diagnostic/3`. See the sealed artifact lock for exact validation.

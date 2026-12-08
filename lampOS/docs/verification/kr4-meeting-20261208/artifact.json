@@ -1,52 +1,62 @@
 {
-  "archive": "kr4-live-meeting-scorer-20261208-v3.tgz",
-  "arm_contract_comment": "https://github.com/autonomous-ai/lampOS/issues/9660#issuecomment-7510465517",
-  "bytes": 19020,
-  "device_verified": false,
-  "eligible_for_goal": false,
+  "schema": "kr4-meeting-artifact/1",
+  "archive": "kr4-live-meeting-scorer-20261208-v4.tgz",
+  "sha256": "2a5d0e13150a7168869ee49438d0346f481eb43da5f2a92762c9161ac6b122d3",
+  "bytes": 30620,
+  "members": 10,
   "files": {
-    "AUDIT.txt": {
-      "bytes": 218,
-      "sha256": "9c19f481774bf325744255dd23b5202573d5c06003a754d3d204a41881d1ca4d"
-    },
-    "HOST-CHECKS.txt": {
-      "bytes": 249,
-      "sha256": "85ace94074efef491b719ab6a946901099431d07e95563172318267aacc6f010"
-    },
-    "PROTOCOL.md": {
-      "bytes": 8865,
-      "sha256": "997e9105c858e099211df35dafd8afd0c1f5bdbaa6c517143a8aca65e32ef576"
-    },
-    "SOURCE.json": {
-      "bytes": 755,
-      "sha256": "2d758acc5ebcc1bb8eee0068f22af14edd1456fa37a69474554f2711a6fa689e"
-    },
-    "host-tests.txt": {
-      "bytes": 4869,
-      "sha256": "623c8518d3b7592f923a5bda4acfcc7edb86d9867ff2a059f8610532dd2e1d63"
-    },
     "score_meetings.py": {
-      "bytes": 25799,
-      "sha256": "9c360fc24610b969e723aea36448bae48e27e6c5707a3ef1ffabfbd157bf6884"
-    },
-    "test_arm_bundle.py": {
-      "bytes": 8173,
-      "sha256": "7177047876f917ab8dfbca4eee208bb2a5ccd2c23837141a909c1b1b8a4c5b98"
+      "bytes": 38288,
+      "sha256": "fd9e7fe9b5d04ef4ecc0d3021a224d0bd73824a6fa93dc4bc060fecb5ff68ebb"
     },
     "test_score_meetings.py": {
       "bytes": 13812,
       "sha256": "e433b5b280529f558733dfd07bae23db8053ada9504510cd71090023b7de9de9"
+    },
+    "test_arm_bundle.py": {
+      "bytes": 8173,
+      "sha256": "976004cd823e7c5e98d5ba48e4037568e24cb337e2bcc135eb42cfc10655d771"
+    },
+    "test_v4.py": {
+      "bytes": 19983,
+      "sha256": "f8a1238b49715aa95a5922ff45637cb435f75ffe04490cbbb8c8044c1bb1f813"
+    },
+    "PROTOCOL.md": {
+      "bytes": 15980,
+      "sha256": "091e540c943204bf93bd2f43d63c892be0a7d03ceb1a52618083acfbcafaf67e"
+    },
+    "SOURCE.json": {
+      "bytes": 1769,
+      "sha256": "ad37944c4a78be8a82c9bf103a67ef53fe2ba94a1e7520d5574df7d6160190b4"
+    },
+    "HOST-CHECKS.txt": {
+      "bytes": 905,
+      "sha256": "be3d4b19dda205573554c33b86e5b5f61a94b663b0702ccf0a339bc9aa28639e"
+    },
+    "host-tests.txt": {
+      "bytes": 8439,
+      "sha256": "fd7406edd40e1dbcfb7d04a4d97c68e289387db98a80c828c6ec1d2052b151ed"
+    },
+    "AUDIT.txt": {
+      "bytes": 590,
+      "sha256": "7ce74596dc4c4aad554738ce1cafb9447391b012b59905bf78fd92ffada57f92"
     }
   },
-  "host_tests": 38,
-  "independent_host_audit": "independent bundle defect/probes; parent38tests; exact Tests v3 reread pending",
-  "members": 9,
-  "previous_archive": "kr4-live-meeting-scorer-20261208-v2.tgz",
-  "previous_sha256": "3341cc1da3fefd961426eb7aa96090af8fd0ea27691b7f9b45aba10973b21fb3",
-  "protocol": "kr4-meeting-diagnostic/2",
-  "replay_checkpoint": "https://github.com/autonomous-ai/lampOS/issues/9660#issuecomment-7506941296",
   "runtime": "Python 3.12",
-  "schema": "kr4-meeting-artifact/1",
-  "sha256": "b044a99633eea732edb350be3186b0bf112c5d248b5f73f4771cbc09d88f5325",
-  "source_commit": "7c9b0e9fde2bdcaad0c341d35c7c73d976b2036e"
+  "protocol": "kr4-meeting-diagnostic/3",
+  "host_tests": 62,
+  "device_verified": false,
+  "eligible_for_goal": false,
+  "source_commit": "4a4279679eaecbb48c74e9dc14021c168a344e68",
+  "previous_archive": "kr4-live-meeting-scorer-20261208-v3.tgz",
+  "previous_sha256": "b044a99633eea732edb350be3186b0bf112c5d248b5f73f4771cbc09d88f5325",
+  "independent_host_audit": "producer-contract read; final exact artifact read pending",
+  "arm_contract_comment": "https://github.com/autonomous-ai/lampOS/issues/9660#issuecomment-7510465517",
+  "replay_checkpoint": "https://github.com/autonomous-ai/lampOS/issues/9660#issuecomment-7506941296",
+  "fresh_extraction_tests": 62,
+  "documentation_links": {
+    "documents": 214,
+    "local_links": 2572,
+    "broken": 0
+  }
 }
