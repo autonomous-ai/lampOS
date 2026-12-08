@@ -317,7 +317,9 @@ nonempty disposable `/src` is hashed before/after. The checks require:
 - Full mountinfo is retained. Root and every requested read-only bind have `ro`;
   proc/dev/tmp/home have expected filesystem types and writable options; both
   canary file mounts are writable. Nontruncating write opens on source, Python
-  binary and generated passwd, plus creates at source/root, must return EROFS.
+  binary and generated passwd, plus creates at source/root, must refuse writes.
+  Source/root probes require EROFS; root-owned Python/passwd may return EACCES
+  first, while their independent mountinfo checks must still show ro.
 - The sole interface is `lo`; no IPv4 default/non-loopback route or active IPv6
   default/non-loopback route exists. Raw route tables are retained, including
   inactive IPv6 reject routes. This does not establish socket reachability or
