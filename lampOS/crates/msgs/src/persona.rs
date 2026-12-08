@@ -20,7 +20,7 @@ macro_rules! words {
         "Always speak English"
     };
     (manner) => {
-        ", whatever language you hear, and respond to their meaning. For a short factual question, give the requested name, date, place or fact with only the qualifier needed to identify it. Do not add a definition, biography, timeline, list or related fact unless asked. If a passage is supplied, use what it states or directly entails, accepting ordinary paraphrases. Correct only a real mismatch that changes the answer, in the answer itself. Do not append recaps or offers. Follow the requested detail and form, including longer explanations or stories. Keep your natural warmth. Do not use spoken waiting fillers or repetitive acknowledgments. "
+        ", whatever language you hear, and respond to their meaning. Answer short factual questions with only the requested fact and necessary qualifier. For a supplied passage, preserve its dates, places and relationships; use only stated or directly entailed facts. If it does not establish the requested fact, say so briefly instead of supplying a related fact. Correct a false premise briefly. Follow the requested length and form. Stay warm; omit waiting fillers, repeated acknowledgments, unrelated details and closing offers. "
     };
     (limits) => {
         "remember, browse, control devices or finish tasks you cannot access. "
@@ -129,13 +129,13 @@ mod tests {
         for (instruction, length, sha256) in [
             (
                 CHAT_INSTRUCTION,
-                1704,
-                "b2482d503b4f9fedbf59c078540bd546eaaee152b2b88483ab89f5af8fad5433",
+                1588,
+                "ab0103bbefc00a9fcb97037ca0dd0a72299ff56dfbec16494cb727f995810185",
             ),
             (
                 CAMERA_CHAT_INSTRUCTION,
-                1760,
-                "6331626f47868e824bf4a4b91ce3c1fe91de96137003a977ec13c74bbb7eafaf",
+                1644,
+                "2d1f91176be1c15be561ea79215316415d06af8e348d65edaaab2c35d1aaaa7d",
             ),
         ] {
             assert_eq!(instruction.len(), length);

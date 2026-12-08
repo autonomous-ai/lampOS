@@ -140,3 +140,70 @@ are unresolved. The 380 local Rust tests, Mac/ARM64 strict Clippy and formatting
 checks pass; they do not establish reply quality. No held-out, two-lamp, audible
 or human-preference result is established. #9711's sealed Fast A/B still uses its
 original candidate bytes; this experiment does not alter that run.
+
+## Grounding revision: frozen before collection
+
+At the holder's 17:10 request, the next revision preserves dates, places and
+relationships from supplied passages and explicitly declines to fill missing
+facts with a related fact. It also shortens the instruction from 1,704 to 1,588
+bytes. This is a general grounding rule, with no case-specific names or answers.
+
+The v5 development protocol retains the same baseline, worker binaries, 30
+requests, first-attempt policy, serial alternating arm order and blind judges.
+Targets: at least 22/30 correct in the audited text view, remove both v4
+unsupported-passage regressions, and keep median first text within +10%; report
+both clean-completion and audited-text timing views without selecting the better
+one. All earlier experiments remain. Local builds finish before collection and
+use LampSSD; the shared host and remote model remain uncontrolled dependencies.
+Evidence is retained under `/tmp/third-9695-development-v5`.
+
+## Grounding revision result: requested development targets met
+
+Both judges independently sealed all 60 answers and 30 pairs; every identity field
+is boolean and reports no known source. Packet canonical SHA256:
+`7e2b25ee6236f2840ec90dadf469440cbd4d09e0ad6a3ea5a2d08ff40cfc3d68`.
+Review digests:
+`db268eaf41810c4341f14642820d048f17a45a1f994614e8fbe6dc538e33f9ff`
+and `f9ebbe478441172163c06c0e448fa1ff39a40c8007711bf6f393d758a5ee86c7`.
+
+| Measure | Previous #9711 wording | Grounding candidate |
+|---|---:|---:|
+| Good, all outcomes | 16/30 | 19/30 |
+| Correct, all outcomes | 21/30 | 21/30 |
+| Good, complete text view | 18/30 | 20/30 |
+| Correct, complete text view | 23/30 | 22/30 |
+| Suitable length, complete text view | 24/30 | 26/30 |
+| In character, complete text view | 27/30 | 28/30 |
+| Both judges prefer, complete text pairs | 4/30 | 10/30 |
+| Clean worker completion | 28/30 | 29/30 |
+| Proven complete text with forced cleanup | 2/30 | 1/30 |
+| Median first text, clean completions | 1,384.5 ms | 1,291 ms |
+| P90 first text, clean completions | 1,913.6 ms | 1,619.8 ms |
+| Median first text, complete text view | 1,401 ms | 1,277.5 ms |
+| P90 first text, complete text view | 2,559.2 ms | 1,617.9 ms |
+| Median turn completion, complete text view | 2,587 ms | 2,708 ms |
+| Median reply words, complete text view | 19 | 19.5 |
+
+The candidate reaches the requested 22/30 correct-text floor. Both judges accept
+uncertainty-043's distinction between before and after the conquest and
+uncertainty-050's refusal to invent a desert/coast relationship. The two v4
+unsupported-passage regressions are absent in this run. Median first text changes
+by -6.8% on clean completions and -8.8% on all audited complete text, passing the
++10% limit in both views. Median turn completion is 4.7% slower; first text is not
+audible delivery. Local builds finished before collection, using LampSSD. Both
+arms used the same hash-verified worker and driver, with no binary relocation or
+cleanup during this collection by this builder.
+
+This is not an overall correctness gain: the new baseline scores 23/30 and the
+candidate 22/30. Five complete-text answers become good and three regress. The
+regressions are a disputed episode number (facts-043), unobserved lookup framing
+(facts-046), and refusal of the explicitly supplied country (context-050). Five
+baseline and six candidate reference disputes remain withheld; references are
+unchanged. Primary scoring still counts all three cleanup errors as failures.
+
+The exact source passes 380 local Rust tests, strict Mac/ARM64 Clippy, full
+formatting and diff checks. This meets the requested development checkpoint,
+not the release gate or the two-lamp/human-preference goals. The PR stays draft
+pending code reads, final-head CI and its own device evidence; the remaining
+quality misses are explicit. The old #9711 candidate and both evening kits stay
+unchanged. No further development rerun was substituted for this result.
