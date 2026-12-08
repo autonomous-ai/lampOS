@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -14,7 +15,9 @@ MINIMUM_SEQUENCE = 17097
 MINIMUM_COMMIT = '77ca969ffbafaed8368eb557424d69b5eb0f887d'
 BRANCH = 'first/core-loop-int-1201'
 MANIFEST = Path(__file__).resolve().parent.parent/'core-loop-ab-1201/build-manifest.json'
-REPO = Path('~/harnesses/worktrees/autonomous-os/kind-glacier')
+# #9784: a literal '~' was never expanded, so the ancestry check refused on every host; the kit's own checkout
+# (any folder inside it serves git -C), or EXPERIENCE_EVAL_REPO
+REPO = Path(os.environ.get('EXPERIENCE_EVAL_REPO', str(Path(__file__).resolve().parent))).expanduser()
 
 # Executed only by the explicit live interleave path, never by unit tests or plan mode.
 # The subprocess retains no environment, argv, journal, or user content.
