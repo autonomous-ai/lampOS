@@ -106,7 +106,9 @@ hoặc tắt tiếng, giọng nói không nhận âm và không cắt câu nào 
 chỉ được đọc khi `LAMP_NAME_QUIET=on`: mỗi ngưỡng là một số hoặc `off` (hai
 điểm từ 0.5 đến 1, độ sáng từ -20 đến 20 dB). Không đặt hoặc để trống là
 `0.999,0.9,-5.0`, đúng như đường này đã xây; giá trị không hợp lệ bị từ chối
-một lần trong nhật ký lúc khởi động và dùng ngưỡng mặc định. `off` tắt tầng
+một lần trong nhật ký lúc khởi động và dùng ngưỡng mặc định; giá trị có ngưỡng
+`sure` thấp hơn điểm `bright` (ví dụ `0.8,0.9,-5`) cũng bị từ chối toàn bộ,
+vì nó sẽ mở mọi lần nghe từ ngưỡng `sure` mà không cần đo. `off` tắt tầng
 đó. Dòng lúc khởi động ghi các ngưỡng đang dùng. Mọi thứ khác giữ nguyên.
 Mục đích: để lần chạy trên đèn thử tầng "sáng" từ 0.8 (bản phát lại ngoại
 tuyến trên một đèn, chưa phải kết quả trên đèn: thêm 3 lời gọi trên 400,

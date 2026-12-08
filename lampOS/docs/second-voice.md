@@ -10199,7 +10199,9 @@ read only with `LAMP_NAME_QUIET=on`): each a number or `off`, the two scores
 from 0.5 to 1 and the brightness from -20 to 20 dB. Unset or empty they are
 `0.999,0.9,-5.0`, the table above. `off` shuts a tier, and the bright tier
 is off with either of its two bars off. A value that does not parse is
-refused in the journal once at start, and the default bars stand. The line
+refused in the journal once at start, and the default bars stand. So is one
+whose sure bar is under its bright score (`0.8,0.9,-5`), which would open
+every hearing from the sure bar with no measure asked. The line
 at start names the bars in force, as `quiet=sure=0.999,bright=0.9,bright_db=-5`.
 Nothing else moves with them: the lamp's own voice, a break, a late or
 short window, the two consumer switches, asleep and muted are as above. They
