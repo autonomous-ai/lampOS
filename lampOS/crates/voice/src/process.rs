@@ -3663,6 +3663,8 @@ fn second_route_worker_environment(
         crate::remember::RECALL_STEM_ENVIRONMENT,
         // The told search by the words that name something (#9390 focus).
         crate::remember::LOOKUP_FOCUS_ENVIRONMENT,
+        // And the turn's hits search by words only, never by meaning.
+        crate::remember::HITS_KEYWORDS_ONLY_ENVIRONMENT,
         // An unplaced asker is the sole enrolled owner (Leo, 9 Nov).
         crate::remember::sole_owner::ENVIRONMENT,
         // And a told line's times counted from its own day (8 Dec).
@@ -4288,6 +4290,7 @@ mod tests {
             crate::remember::HITS_WITHIN_MS_ENVIRONMENT,
             crate::remember::RECALL_STEM_ENVIRONMENT,
             crate::remember::LOOKUP_FOCUS_ENVIRONMENT,
+            crate::remember::HITS_KEYWORDS_ONLY_ENVIRONMENT,
             crate::remember::sole_owner::ENVIRONMENT,
             crate::remember::TOLD_SAID_DAY_ENVIRONMENT,
             crate::remember::EXCHANGE_WAIT_ENVIRONMENT,
@@ -5833,6 +5836,7 @@ mod tests {
                     || name == crate::remember::HITS_TOLD_ENVIRONMENT
                     || name == crate::remember::RECALL_STEM_ENVIRONMENT
                     || name == crate::remember::LOOKUP_FOCUS_ENVIRONMENT
+                    || name == crate::remember::HITS_KEYWORDS_ONLY_ENVIRONMENT
                     || name == crate::remember::sole_owner::ENVIRONMENT
                     || name == crate::remember::TOLD_SAID_DAY_ENVIRONMENT
                     || name == crate::remember::EXCHANGE_WAIT_ENVIRONMENT
@@ -6110,6 +6114,7 @@ mod tests {
                     "LAMP_MEMORY_FORGET_JUST_KEPT=on",
                     "LAMP_MEMORY_GUEST_MARKED=on",
                     "LAMP_MEMORY_HITS_JOURNAL=on",
+                    "LAMP_MEMORY_HITS_KEYWORDS_ONLY=on",
                     "LAMP_MEMORY_HITS_ROOM_NOT_ASKER=on",
                     "LAMP_MEMORY_HITS_TOLD=on",
                     "LAMP_MEMORY_HITS_WITHIN_MS=150",

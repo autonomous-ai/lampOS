@@ -924,6 +924,61 @@ mod tests {
         }
     }
 
+    /// A meaning search that counts its finds and finds nothing.
+    struct Counted(Arc<Mutex<usize>>);
+
+    impl Semantic for Counted {
+        fn name(&self) -> &'static str {
+            "counted"
+        }
+        fn index(&mut self, _: &Connection, _: &Person, _: u64, _: &str) -> Result<()> {
+            Ok(())
+        }
+        fn forget(&mut self, _: &Connection, _: &Person, _: &[u64]) -> Result<()> {
+            Ok(())
+        }
+        fn find(
+            &mut self,
+            _: &Connection,
+            _: &Person,
+            _: &str,
+            _: usize,
+        ) -> Result<Vec<(u64, f32)>> {
+            *self.0.lock().unwrap() += 1;
+            Ok(Vec::new())
+        }
+    }
+
+    /// `LAMP_MEMORY_HITS_KEYWORDS_ONLY`: a fused search saying
+    /// `"meaning":false` never asks by meaning and still finds by words;
+    /// absent or `true`, it does, as before.
+    #[test]
+    fn a_search_without_meaning_never_asks_the_meaning_search() {
+        let (mut store, dir) = open("no-meaning");
+        let finds = Arc::new(Mutex::new(0));
+        store
+            .enable_semantic(Box::new(Counted(finds.clone())))
+            .unwrap();
+        store.enable_recall_fused();
+        store.remember(&olivia(), NOW, CRAB).unwrap();
+        for (meaning, asked) in [(",\"meaning\":false", 0), ("", 1), (",\"meaning\":true", 1)] {
+            *finds.lock().unwrap() = 0;
+            let request = format!(
+                r#"{{"op":"search","person":"{}","query":"crab","limit":3{meaning}}}"#,
+                olivia().as_str()
+            );
+            let answer: serde_json::Value = serde_json::from_str(
+                &crate::days_protocol::answer(&mut store, request.as_bytes(), NOW).line,
+            )
+            .unwrap();
+            assert_eq!(answer["ok"], true, "{meaning}: {answer}");
+            assert_eq!(answer["entries"][0]["text"], CRAB, "{meaning}: {answer}");
+            assert_eq!(*finds.lock().unwrap(), asked, "{meaning}");
+        }
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     /// #9681: with meaning search off or failing, a fused recall ranks
     /// keyword and names only, and never fails.
     #[test]

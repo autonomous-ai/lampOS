@@ -2654,6 +2654,9 @@ trong unit sản phẩm.
   theo nghĩa khi đó có cả các dòng của người đó, được lọc theo chính luật của
   tìm kiếm theo chữ như trước. Tắt: lượt trao đổi không bao giờ được lập chỉ
   mục, và một vector làm ra lúc bật không bao giờ được so.
+  Một `search` có `"meaning":false` (`LAMP_MEMORY_HITS_KEYWORDS_ONLY` của
+  voice, cho lần tìm hits có giới hạn thời gian của một lượt) không bao giờ
+  hỏi tìm kiếm theo nghĩa: chỉ theo chữ và theo tên.
 - **Còn lại.** Mô hình được đóng gói lên đèn với SHA-256 trong unit, và
   backend đám mây. Xong khi, theo #9388: một hàng corpus với nó bật.
 

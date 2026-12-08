@@ -2010,6 +2010,17 @@ nothing, and the search never fails. With the same switch, the voice stops
 asking `semantic` after the word results, so a recall makes one meaning
 query (p90 ~179 ms on a lamp), not two.
 
+A `search` saying `"meaning":false` never asks the meaning search: the fused
+search ranks keyword and names only, as with meaning search off
+(`Wider::no_meaning`). Absent or `true`, as above. The voice sends it on a
+turn's time-bound hits search with `LAMP_MEMORY_HITS_KEYWORDS_ONLY=on` (off
+unless set, in no product unit): on art 1208f with meaning search and this
+switch on, every hits search waited on the model and was cut at its 150 ms
+bound with no ids. The recall tool's searches keep meaning. An older memory
+refuses the field and is asked once more without it (`send_with_stem`).
+Tested in `semantic::tests::a_search_without_meaning_never_asks_the_meaning_search`
+and `remember::tests::the_keywords_only_switch_asks_the_hits_search_without_meaning`.
+
 ## The tiered store beside Days (`LAMP_MEMORY_TIERS`)
 
 Off unless set. The product's units set `shadow`, in lamp-memory's and

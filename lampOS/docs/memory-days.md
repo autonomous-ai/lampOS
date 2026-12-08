@@ -2055,6 +2055,9 @@ product unit.
   lines as well, filtered by the keyword search's own rules as before. Off:
   exchanges are never indexed, and a vector made while it was on is never
   compared.
+  A `search` with `"meaning":false` (the voice's
+  `LAMP_MEMORY_HITS_KEYWORDS_ONLY`, on a turn's time-bound hits search)
+  never asks the meaning search: keyword and names only.
 - **Still to come.** The model packaged onto the lamp with its SHA-256s in
   the unit, and the cloud backend. Done when, per #9388: a corpus row with
   it on.

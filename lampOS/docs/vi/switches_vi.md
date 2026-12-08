@@ -157,6 +157,18 @@ kit kiểm thử. Khi bật, journal ghi:
 Chỉ id, không bao giờ có nội dung mục hay id người. Tắt thì không ghi thêm gì.
 Bản đầy đủ: [switches.md](../switches.md).
 
+## Hits của lượt chỉ tìm theo chữ (`LAMP_MEMORY_HITS_KEYWORDS_ONLY`)
+
+Tắt trừ khi đặt đúng `on`; không có trong unit nào; điều phối chỉ chuyển nó
+cho worker của tuyến thứ hai. Khi bật, lần tìm hits của một lượt nói (có giới
+hạn `LAMP_MEMORY_HITS_WITHIN_MS`) gửi `"meaning":false`, nên tìm kiếm fused
+của lamp-memory (`LAMP_MEMORY_RECALL_FUSED`) chỉ xếp theo chữ và theo tên,
+không hỏi tìm kiếm theo nghĩa; công cụ `recall` vẫn tìm theo nghĩa. Trên art
+1208f, mỗi lần tìm hits chờ mô hình và bị cắt ở 150 ms, không có id nào.
+lamp-memory không cần công tắc; bản cũ hơn từ chối trường này và được hỏi lại
+không có nó. Tắt thì như trước, từng byte. Bản đầy đủ:
+[switches.md](../switches.md).
+
 ## Hỏi về chính mình (#9774, `LAMP_MEMORY_ABOUT_ME_TOLD`)
 
 Tắt trừ khi đặt đúng `on`; không có trong unit nào; điều phối chỉ chuyển nó
