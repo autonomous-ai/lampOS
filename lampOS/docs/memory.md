@@ -1876,13 +1876,16 @@ A proposal (#9682, waiting for First's yes), off unless set. With the
 voice's `LAMP_MEMORY_NIGHTLY_SETTLE=on` beside `LAMP_MEMORY_NIGHTLY=on`,
 each day's prepare also gives the person's older items that the day's
 words find (`similar`: by each record's words, up to 8 current facts,
-profile lines and kept things of the same person, 32 in all), in the same
+profile lines and kept things of the same person, 32 and 16 KiB in all,
+so the day's records keep the rest of the 64 KiB), in the same
 call, so the night's calls and tokens stay within the same caps. Each new
 fact or profile line says how it settles against them: `add`; `update`,
 which supersedes the old one (now a kept thing too) as a nightly
 correction does, the old row inactive and linked to the new one; `retire`,
 which makes the old one inactive with nothing new; or `skip`, a duplicate
-that is dropped. A kept thing is never retired, and is updated only
+that is dropped. An `update` or `retire` changes only an id that night's
+`existing` or `similar` gave for that person; any other id (made up, off
+by one, a row not shown) falls back to add. A kept thing is never retired, and is updated only
 from the person's own records of that day (not the room's, not a guest's
 line filed in their record); otherwise the item is added and the kept
 thing stays. A superseded row is hidden from recall, search and the
