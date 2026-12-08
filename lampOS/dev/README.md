@@ -35,7 +35,7 @@ Your lamp nods once (asleep, it won't: tap its head first). It ends with one lin
   export PATH="/home/you/.local/bin:$PATH" LAMP=lamp-1a2b.local
 ```
 
-In a new terminal, run `export LAMP=lamp-1a2b.local` again. For Python (Parts 3 and 4), also run
+In a new terminal, paste that line again (without it, `lm` or `uv` may be "command not found"). For Python (Parts 3 and 4), also run
 this, and `python` has `import lamp`:
 
 ```sh
@@ -43,7 +43,9 @@ this, and `python` has `import lamp`:
 ```
 
 Then `uv pip install pandas` adds a package; for notebooks, `uv pip install jupyterlab` and run
-`jupyter lab`. (Running the one command again clears what you added.)
+`jupyter lab`. (Running the one command again clears what you added.) These stay on your computer: a
+program you `lm deploy` can't use them ([packages and models](models.md#packages-in-a-deployed-program)).
+Running a model of your own? [Your model drives the lamp](models.md).
 
 <details>
 <summary>What the lamp senses, in a pandas table</summary>
@@ -153,6 +155,10 @@ No code. A **topic** is something the lamp reports (is someone there?), a
 | 7. [Think slow](tutorials/cli/07-think-slow.md) | `lm slow "…"` | its agent works, then answers |
 | 8. [Mirror](tutorials/cli/08-mirror.md) | `lm mirror` | the lamp live in your browser |
 
+`body/mood` plays these gestures: `nod`, `headshake`, `greeting`, `laugh`, `shy`, `stretching`. Your
+own moves are small (the base turns about 22° each way, the head looks up about 13°, and does not
+roll), on `lm sim` too: [Move and light](tutorials/cli/05-move-and-light.md).
+
 ## Part 2: Physical Skills
 
 Write two small text files, `lm skill push` them, and the lamp runs them, laptop closed or not.
@@ -260,7 +266,7 @@ To your own lamp, yes; to the Skills Store, not as an outside developer yet.
 
 ## Cloning this repository
 
-Take only the developer folders (about 40 MB, no Git LFS needed):
+Take only the developer folders (about 40 MB, no Git LFS needed; a plain `git clone` is about 760 MB):
 
 ```sh
 git clone --depth 1 --filter=blob:none --sparse -b lamp-voice https://github.com/autonomous-ai/lampOS

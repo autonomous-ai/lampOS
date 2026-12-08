@@ -84,7 +84,7 @@ The last one speaks aloud. Each service's request and answer are in the
 with `ok: true`, `response` is the lamp's own answer, which may itself say no (`{"error": ...}`).
 ROS takes a while to find a new node, up to half a minute: if your first `ros2 topic echo` says a
 topic is not published yet, run it again. A script waits first:
-`until ros2 topic list | grep -q '^/lamp/'; do sleep 2; done`. `echo` cuts a long message short
+`until ros2 topic list | grep '^/lamp/' >/dev/null; do sleep 2; done`. `echo` cuts a long message short
 without `--full-length`.
 
 To publish on a topic of your own (one the reference doesn't have), name it when starting, so ROS has somewhere to send it:
@@ -93,6 +93,37 @@ To publish on a topic of your own (one the reference doesn't have), name it when
 lm ros2 --lamp lamp-1a2b.local --publish demo/ros
 ros2 topic pub --once /lamp/pub/demo/ros std_msgs/msg/String "{data: '{\"n\": 1}'}"
 ```
+
+## A reflex node
+
+A clap or a knock, and the lamp nods. Save as `reflex.py`:
+
+```python
+import json
+
+import rclpy
+from lamp_ros_msgs.srv import Json
+from std_msgs.msg import String
+
+rclpy.init()
+node = rclpy.create_node("reflex")
+mood = node.create_client(Json, "/lamp/body/mood")
+
+
+def on_sound(message):
+    if json.loads(message.data)["short"]:  # a clap or a knock
+        node.get_logger().info("a clap: nod")
+        mood.call_async(Json.Request(request=json.dumps({"gesture": "nod"})))
+
+
+node.create_subscription(String, "/lamp/ears/sudden", on_sound, 10)
+rclpy.spin(node)
+```
+
+With `lm ros2` running, run it where `ros2` works: `/usr/bin/python3 reflex.py`, or in the container
+`docker cp reflex.py lamp-ros:/tmp/` and `docker exec -it lamp-ros bash -lc 'python3 /tmp/reflex.py'`.
+On `lm sim`, clap with
+`lm pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60, "ago_ms": 0}'`.
 
 ## Who can reach it
 
