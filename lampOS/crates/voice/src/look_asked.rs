@@ -685,9 +685,10 @@ fn led(said: &str) -> bool {
 }
 
 /// `said` past its first sentence or clause when that is a word or two
-/// after at most a greeting ("Palen. …", "Hey, Lynn, …", "Pray lens. …"):
-/// the lamp's name heard as another word, read past only when lamp-name
-/// heard the name as the line began ([`led`]).
+/// after at most a greeting ("Palen. …", "Hey, Lynn, …", "Pray lens. …",
+/// "Hey, man, …"): the lamp's name heard as another word, read past only
+/// when lamp-name heard the name as the line began ([`led`]), as its one
+/// caller ([`forces`]) checks first.
 fn past_a_short_lead(said: &str) -> Option<&str> {
     let greeting = |word: &String| matches!(word.as_str(), "hey" | "hi" | "hello" | "ok" | "okay");
     let mut rest = said;
@@ -703,9 +704,10 @@ fn past_a_short_lead(said: &str) -> Option<&str> {
         // Only words that could be the lamp's name misheard: never a word in
         // its own right, a person called or a look asked against ("No
         // peeking.", "Listen.", "Mom,", "Buddy,", "Without looking,"; the
-        // fourth and fifth reviews' P2 and P3 on #9903).
+        // fourth and fifth reviews' P2 and P3 on #9903), but "man", with
+        // the name heard ([`refused_lead`]).
         return (matches!(lead.len(), 1 | 2)
-            && !lead.iter().any(|word| refused_lead(word))
+            && !lead.iter().any(|word| refused_lead(word, true))
             && !after.trim().is_empty())
         .then_some(after);
     }
@@ -718,8 +720,9 @@ fn past_a_short_lead(said: &str) -> Option<&str> {
 /// man, what is this?", "Kids, read this." and "Grandpa, …" call a person,
 /// and "man" and "mom" stand for the lamp's name in its call
 /// (`attention::called_by_name_on`) though a person is called by them too
-/// (the fifth review's P2 on #9903).
-fn past_a_stand_in(said: &str) -> Option<&str> {
+/// (the fifth review's P2 on #9903). "man" is passed over only when
+/// lamp-name heard the name as the line began (`led`, [`refused_lead`]).
+fn past_a_stand_in(said: &str, led: bool) -> Option<&str> {
     let rest = crate::second_provider::past_the_name(said)?;
     let lead = said.strip_suffix(rest)?;
     let call = |word: &String| {
@@ -742,7 +745,7 @@ fn past_a_stand_in(said: &str) -> Option<&str> {
     (!clause_words(lead)
         .iter()
         .filter(|word| !call(word))
-        .any(|word| refused_lead(word)))
+        .any(|word| refused_lead(word, led)))
     .then_some(rest)
 }
 
@@ -751,8 +754,16 @@ fn past_a_stand_in(said: &str) -> Option<&str> {
 /// calls a person ([`NOT_A_LEAD`], [`PERSON_LEADS`],
 /// `attention::SAID_TO_A_PERSON`), one that asks for no look
 /// ([`NOT_LOOKING`], [`DOUBT`]), or one a line opens with
-/// (`second_provider::OPENS_SET_OFF`, `NOT_A_NAME`).
-fn refused_lead(word: &str) -> bool {
+/// (`second_provider::OPENS_SET_OFF`, `NOT_A_NAME`). Only "man" is passed
+/// over, and only when lamp-name heard the name as the line began (`led`):
+/// "Hey Lamp" is written "Hey, man." often (24 of the look set's heard
+/// lines on lamp-6baf, 8 Dec, none said to a person), and with no hearing
+/// of the name nothing is forced. Every other person word stays refused,
+/// heard or not.
+fn refused_lead(word: &str, led: bool) -> bool {
+    if led && word == MISHEARD_CALL {
+        return false;
+    }
     NOT_A_LEAD.contains(&word)
         || PERSON_LEADS.contains(&word)
         || NOT_LOOKING.contains(&word)
@@ -761,6 +772,10 @@ fn refused_lead(word: &str) -> bool {
         || crate::second_provider::OPENS_SET_OFF.contains(&word)
         || crate::second_provider::NOT_A_NAME.contains(&word)
 }
+
+/// The one person word passed over as the lamp's name misheard, and only
+/// with the name heard as the line began ([`refused_lead`]).
+const MISHEARD_CALL: &str = "man";
 
 /// Words that call a person beside [`NOT_A_LEAD`]'s: a title, a family
 /// word, a group ("Mister,", "Doctor,", "Auntie,", "Everyone,"; the fifth
@@ -881,9 +896,10 @@ fn forces(said: &str) -> bool {
     {
         return false;
     }
+    let led = led(said);
     asks_to_look(said)
-        || past_a_stand_in(said).is_some_and(asks_to_look)
-        || (led(said) && past_a_short_lead(said).is_some_and(asks_to_look))
+        || past_a_stand_in(said, led).is_some_and(asks_to_look)
+        || (led && past_a_short_lead(said).is_some_and(asks_to_look))
 }
 
 /// A person's lines whose chat was begun on their early words, before the
@@ -1151,6 +1167,16 @@ mod tests {
             ("Without looking, what is this?", true, false),
             ("Eyes closed, what is this?", true, false),
             ("Guess. What is this?", true, false),
+            // "Hey Lamp" written "Hey, man.": passed over with the name
+            // heard as the line began, never without it; any other person
+            // word never (the coordinator's call on #9903).
+            ("Hey, man, what is this?", true, true),
+            ("Hey, man. Take a look. What is this?", true, true),
+            ("Man, how much is this?", true, true),
+            ("Hey, man, what is this?", false, false),
+            ("Hey, man. Take a look. What is this?", false, false),
+            ("Hey, kids, what is this?", true, false),
+            ("Hey, dude, what is this?", true, false),
         ] {
             name_led(line, led);
             assert_eq!(

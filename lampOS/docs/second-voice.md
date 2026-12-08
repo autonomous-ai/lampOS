@@ -8273,9 +8273,11 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   `attention::SAID_TO_A_PERSON`, `NOT_LOOKING`, `DOUBT`, `OPENS_SET_OFF`,
   `NOT_A_NAME`): "No peeking.", "Listen.", "Hear that?", "Mom,", "Hey,
   man,", "Kids,", "Grandpa,", "Buddy,", "Mister,", "Doctor,", "Without
-  looking,", "Eyes closed,", "Guess." So "Mom," and "man,", which stand for
-  the lamp's name in its call (`attention::STAND_INS`), are never passed
-  over here. With `LAMP_SECOND_PREPARED` (off on the lamp), a chat begun on
+  looking,", "Eyes closed,", "Guess." So "Mom,", which stands for the
+  lamp's name in its call (`attention::STAND_INS`), is never passed over
+  here. "man" alone is passed over, and only when lamp-name heard the name
+  as the line began (`look_asked::MISHEARD_CALL`): "Hey Lamp" is written
+  "Hey, man." often, and with no hearing of the name nothing is forced. With `LAMP_SECOND_PREPARED` (off on the lamp), a chat begun on
   a person's early words is read as a spoken line's by those words
   (`look_asked::spoken_early`, the last four kept), never by the route's
   flag, which a written turn answered meanwhile holds; lamp-name's hearing
@@ -8308,14 +8310,13 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   heard it caught 35 of the 86 look questions heard in the quiet room and
   32 of the 87 in the busy one; with a lead passed over only on the lines
   whose journal shows lamp-name hearing the name as the line began, as the
-  force does live, 44 and 49 (a floor: the journal shows that hearing only
-  on some lines); with it passed over on every line, 72 and 55. It caught
+  force does live, 44 and 56 (a floor: the journal shows that hearing only
+  on some lines); with it passed over on every line, 75 and 68. It caught
   none of the 43 lines heard for the questions that need no look and no
-  other line, and of the look set's questions as written, 81 of 87. The
-  cost of never passing over "man": "Hey Lamp" was written "Hey, man." on
-  20 of those look questions and 4 of the others, none said to a person;
-  passing it over (#9903 before its fifth review) caught 38 and 45 as
-  heard, 47 and 63 with the hearing of the name. An answer that only promises a look
+  other line, and of the look set's questions as written, 81 of 87. "Hey
+  Lamp" was written "Hey, man." on 20 of those look questions and 4 of
+  the others, none said to a person: as heard, with no hearing of the
+  name, they are not forced. An answer that only promises a look
   ("I'll look.") with no call is left as before: taking a picture for it
   leaked onto lines that asked for none in three reviews running, so it is
   left out of this switch on purpose (in the busy run obj-29, read-15 and
