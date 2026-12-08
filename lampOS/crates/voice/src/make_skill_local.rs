@@ -304,12 +304,20 @@ fn watch_on_openclaw() -> bool {
 /// What DeepSeek is told after [`net_told`] for a make on a lamp whose
 /// agent writes a web make as code granted `net` ([`net_code_by`], #7742;
 /// lamp-c0a4, 18 Nov 20:06: a bitcoin price every 3 minutes made as a
-/// task for the agent with the services example's script).
+/// task for the agent with the services example's script). With
+/// [`WATCH_ON_OPENCLAW_ENVIRONMENT`] on, a watch on it stays the clock
+/// skill [`net_told`] teaches (#9798, Kai 8 Dec 19:1x: told "anything from
+/// the internet is the line", DeepSeek answered a Bitcoin watch with the
+/// line alone, no watch, so it went to OpenClaw as code).
 fn net_not_agent_task_told() -> String {
     format!(
         "A task for the lamp's agent is only for a linked service; anything from the internet \
-         is the {needs_net} line, never such a task.",
+         is the {needs_net} line, never such a task.{watch}",
         needs_net = crate::make_no_cannot::NEEDS_NET,
+        watch = match watch_on_openclaw() {
+            true => " A watch on it is still the skill on a clock trigger told above.",
+            false => "",
+        },
     )
 }
 
@@ -18210,6 +18218,51 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         WATCH_ON_OPENCLAW_HERE.with(|here| here.set(None));
         lamp_c0a4_here(None);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// #9798's row on Kai, 8 Dec 19:1x: with the switch on, an OpenClaw
+    /// lamp's DeepSeek is told a web watch is still the clock skill, never
+    /// "anything from the internet is the line" alone (it answered the
+    /// Bitcoin watch with the bare line, held as no watch, so OpenClaw wrote
+    /// it as code). Off, its prompt is as before.
+    #[test]
+    fn with_the_switch_on_openclaw_deepseek_is_told_a_web_watch_stays_a_watch() {
+        lamp_c0a4_here(Some(true));
+        for on in [true, false] {
+            WATCH_ON_OPENCLAW_HERE.with(|here| here.set(Some(on)));
+            let (root, keeping) = keeping(&format!("web-watch-told-openclaw-{on}"));
+            let tasks = crate::make_skill_agent::tests::stub(
+                Some("openclaw"),
+                std::sync::Arc::new(|_: &str| None),
+            );
+            let agent = crate::make_skill_agent::Agent {
+                one_path: true,
+                within: Duration::from_millis(300),
+                ..tasks.agent()
+            };
+            let (url, served) = service_sent(vec![(200, "internet: the Bitcoin price".to_owned())]);
+            make_with_by(
+                0,
+                None,
+                BTC_RIGHT_AWAY,
+                &keeping,
+                chat_at(url),
+                NOW,
+                || None,
+                Some(&agent),
+            );
+            let sent = served.join().unwrap();
+            assert_eq!(
+                sent[0].contains("A watch on it is still the skill on a clock trigger told above."),
+                on,
+                "{on}: {}",
+                sent[0]
+            );
+            assert!(sent[0].contains(&net_not_agent_task_told()), "{on}");
+            let _ = std::fs::remove_dir_all(&root);
+        }
+        WATCH_ON_OPENCLAW_HERE.with(|here| here.set(None));
+        lamp_c0a4_here(None);
     }
 
     /// The ask on lamp-c0a4's re-row, 30 Nov 18:37 (#8706, Hermes the
