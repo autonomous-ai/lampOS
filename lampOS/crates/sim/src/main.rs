@@ -736,6 +736,8 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             lamp_sim::bus_speaker::run(&bus);
         }));
     }
+    let kit_camera =
+        std::env::var_os(lamp_sim::eyes::KIT_WANTED_ENVIRONMENT).map(std::path::PathBuf::from);
     threads.push(spawn_named("ring", move || {
         let mut tick = 0u32;
         loop {
@@ -751,6 +753,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 camera_on_mark,
                 marked,
                 lamp_sim::eyes::permitted(std::time::SystemTime::now()),
+                lamp_sim::eyes::kit_wants(kit_camera.as_deref(), std::time::SystemTime::now()),
             );
             lamp_sim::eyes::note_host(host_open);
             match &world {
