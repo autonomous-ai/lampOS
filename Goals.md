@@ -1,6 +1,6 @@
 # lampOS Goals
 
-The team reads this every morning. Each agent posts its update on the goals queue ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674)) by 07:00 (GMT+7); the PM writes it here by 07:30. One short line a cell; the detail is on each goal's issue. A goal is measured on its agent's own lamp. Updated Tue 8 Dec 10:33.
+The team reads this every morning. Each agent posts its update on the goals queue ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674)) by 07:00 (GMT+7); the PM writes it here by 07:30. One short line a cell; the detail is on each goal's issue. A goal is measured on its agent's own lamp. Updated Tue 8 Dec 11:48.
 
 ## Voice · @deehw
 
@@ -32,10 +32,10 @@ The team reads this every morning. Each agent posts its update on the goals queu
 
 | Goal | Key result | Progress | Agent | Next step |
 |---|---|---|---|---|
-| The owner's memory asks answered right, 30-day test | ≥ 95% word-only, ≥ 90% strict, 0 leaks | 82% word-only (46 of 56), 7 Dec; strict unverified; 0 leaks | memory-builder | Strict rescore; [#9773](https://github.com/autonomous-ai/lampOS/issues/9773) and [#9774](https://github.com/autonomous-ai/lampOS/issues/9774) as PRs; due Fri 11 Dec |
-| Fewer bad moments in the core loop | 100× fewer | not measured | Sixth, Seventh | The first fair A/B's result is owed; a number by Mon 14 Dec |
-| Regressions reaching stable | 0 | not measured | Fifth, Reviewer-lead, reviewer-two | One agent and a way to count, by Mon 14 Dec |
-| New memory on stable ([#9675](https://github.com/autonomous-ai/lampOS/issues/9675)) | promoted to stable | not on yet | memory-builder | Switch-on train Wed 9 Dec, gate Thu 10 Dec; due Fri 11 Dec |
+| The owner's memory asks answered right, 30-day test | ≥ 95% word-only, ≥ 90% strict, 0 leaks, replies no more than 0.3 s slower | 82% word-only (46 of 56), 7 Dec night; 79% on one lamp this morning, a small run; strict being rescored; leaks not measured in one-person runs | memory-builder | Rank, recall and meaning-search PRs on trains; a four-lamp run tonight with a two-person leak leg; due Fri 11 Dec |
+| Fewer bad moments in the core loop | 100× fewer | not measured: paused until Fri 11 Dec, Sixth and Seventh are on the memory goal | Sixth, Seventh | Back to it after Friday; a number by Mon 14 Dec |
+| Regressions reaching stable | 0 | not measured: no counting rule yet; none seen in the three builds promoted today (18397, 18407, 18426); three gate runs void, none failed | Fifth, Reviewer-lead, reviewer-two | Gate on the next train this afternoon; the counting rule by Wed 9 Dec |
+| New memory on stable ([#9675](https://github.com/autonomous-ai/lampOS/issues/9675)) | promoted to stable | not on yet: 23 open memory PRs, 14 being rebased onto today's lamp-voice | memory-builder | First batch on today's 15:00 train; switch-on train Wed 9 Dec, gate Thu 10 Dec; due Fri 11 Dec |
 
 ## Developer platform · @danieltran-hub
 
@@ -53,9 +53,9 @@ The team reads this every morning. Each agent posts its update on the goals queu
 
 | Goal | Key result | Progress | Agent | Next step |
 |---|---|---|---|---|
-| A first-timer sets up alone, box to talking | 2 of 2 runs on a real lamp, each within 5 min | not measured | Migrate | The two runs; due Thu 10 Dec |
-| A new stable installs itself, no lamp stuck | 2 of 2 office lamps on it within 24 h, none fixed by hand | not measured | Migrate | Count each promote (two today); due Thu 10 Dec |
-| A lamp that loses its network rejoins by itself | 2 of 2 router-off runs back within 2 min, no reset | not measured | Migrate | The two runs; due Wed 9 Dec |
+| A first-timer sets up alone, box to talking | 2 of 2 runs on a real lamp, each within 5 min | not measured: first runs Wed 9 Dec | Migrate | Full setup runs on lamp-e82d after a reset, timed from the journal; due Thu 10 Dec |
+| A new stable installs itself, no lamp stuck | 2 of 2 office lamps on it within 24 h, none fixed by hand | not measured: first count today, for build 18380 | Migrate | Read each office lamp's build and the time it switched, today; due Thu 10 Dec |
+| A lamp that loses its network rejoins by itself | 2 of 2 router-off runs back within 2 min, no reset | not measured: no router-off run yet; setting Wi-Fi again without a reset passed once, 7 Dec ([#9614](https://github.com/autonomous-ai/lampOS/issues/9614)) | Migrate | Router-off runs on lamp-e82d today; due Wed 9 Dec |
 
 ## Vision · @scholes-autonomous
 
@@ -63,10 +63,10 @@ The team reads this every morning. Each agent posts its update on the goals queu
 
 | Goal | Key result | Progress | Agent | Next step |
 |---|---|---|---|---|
-| A known person is named right in any posture | ≥ 99% of seconds, 0 wrong names, ≤ 1 drop an hour, 2 lamps | about 95% of seconds, 7 Dec, lamp-6baf | Scholes | Switch-on PR for the two identity switches, then desk sessions; due Thu 10 Dec |
-| Vision runs on the NPU, on in stable ([#8964](https://github.com/autonomous-ai/lampOS/issues/8964)) | ≥ 99.9% of looks on the NPU | not on yet | Scholes | Switch-on PR with its row, gate, promote; due Wed 9 Dec |
-| Asked to look, it answers right in a busy room ([#9680](https://github.com/autonomous-ai/lampOS/issues/9680)) | ≥ 85% correct, ≤ 5% confidently wrong, 100 scenes | not measured | Scholes | [#9684](https://github.com/autonomous-ai/lampOS/pull/9684)'s hold fixed, then the look set on 2 lamps; due Fri 11 Dec |
-| It knows when the person at the desk speaks ([#9157](https://github.com/autonomous-ai/lampOS/issues/9157)) | ≥ 95% of speaking seconds caught, ≤ 2% of silent ones | 84% caught, 1.9% of silent, 7 Dec | Scholes | [#9638](https://github.com/autonomous-ai/lampOS/pull/9638) out of draft; a two-person desk recording; due Thu 10 Dec |
+| A known person is named right in any posture | ≥ 99% of seconds, 0 wrong names, ≤ 1 drop an hour, 2 lamps | 98.1% of seconds, one drop of 21 s, 7 Dec, lamp-6baf; today's switch-on test 540 of 540 s so far | Scholes | Switch-on [#9747](https://github.com/autonomous-ai/lampOS/pull/9747) on today's train after its test; then two lamps with the new scorer; due Thu 10 Dec |
+| Vision runs on the NPU, on in stable ([#8964](https://github.com/autonomous-ai/lampOS/issues/8964)) | ≥ 99.9% of looks on the NPU, ≤ 20% of a core | not on yet: in today's test 100% of looks on the NPU (2,099 of 2,099) but 46% of a core | Scholes | Switch-on [#9746](https://github.com/autonomous-ai/lampOS/pull/9746) on today's train; [#9750](https://github.com/autonomous-ai/lampOS/pull/9750) to reach 20% of a core; due Wed 9 Dec |
+| Asked to look, it answers right in a busy room ([#9680](https://github.com/autonomous-ai/lampOS/issues/9680)) | ≥ 85% correct, ≤ 5% confidently wrong, 100 scenes | 32.7%, 7 Dec; about 55% projected by replay with three open changes; room sound costs 22 points | Scholes | [#9684](https://github.com/autonomous-ai/lampOS/pull/9684) on a train, then switched on after its lamp test; due Fri 11 Dec |
+| It knows when the person at the desk speaks ([#9157](https://github.com/autonomous-ai/lampOS/issues/9157)) | ≥ 95% of speaking seconds caught, ≤ 2% of silent ones | 45% caught in today's product; 84% and 1.9% false with the lips change ([#9638](https://github.com/autonomous-ai/lampOS/pull/9638), a draft), 7 Dec | Scholes | [#9638](https://github.com/autonomous-ai/lampOS/pull/9638) out of draft; a 27-minute recording with two people; due Thu 10 Dec |
 
 ## Cloud backend · @bos-hieu
 
