@@ -125,6 +125,24 @@ pub const LIPS_LEAST_OPEN: usize = 2;
 /// With [`LIPS_ENVIRONMENT`], the share of the window's widest eye distance a
 /// look's must reach to be fit.
 pub const LIPS_EYES_SHARE: f32 = 0.8;
+/// With `LAMP_EYES_SPEAKING=on` too, `on` reads a face speaking only while
+/// the voice hears a line (`voice/heard`, from its first words until
+/// [`crate::mesh::AFTER_LINE_US`] after it is finished; the eyes are told by
+/// [`Mouths::set_line_heard`]): with no line heard, a `yes` is `no`
+/// ([`Reason::NotHeard`]). While one is heard, the mesh window is `yes` when
+/// the look-to-look score says so or the lips opened and shut ([`lips`],
+/// whether or not [`LIPS_ENVIRONMENT`] is on). A face that moves its mouth
+/// in a quiet room (chewing, a smile, reading under its breath) is never
+/// read speaking; a face speaking is caught by either read. Development
+/// numbers on the downloaded sets, not the goal's live measure (#9157,
+/// lamp-vision-evals `data/attention-climb-20261208`): on the 2 to 4 Dec desk
+/// recordings, talk caught 16 of 31 two-second stretches today, 28 of 31 with
+/// this, and silent stretches read speaking 3 of 377 today, 0 with this (the
+/// gate simulated 0.7 s late, as the voice's first words come). It does not
+/// tell a listener's nods from talking while someone else speaks: on AMI's
+/// meetings (held out) silent stretches read speaking 9.1% today, 16.1% with
+/// this. Off: as before.
+pub const HEARD_ENVIRONMENT: &str = "LAMP_EYES_SPEAKING_HEARD";
 /// How far back a face's mouth is read: five to eight looks at the eyes'
 /// pace while they follow a face (250 ms, up to 350 ms on a 10 fps camera,
 /// `main.rs`). With `--steady-rate` a still face is looked at 500 to 600 ms
@@ -180,6 +198,7 @@ pub fn from_environment() -> Option<Mouths> {
         steady: std::env::var(STEADY_ENVIRONMENT).ok().as_deref() == Some("on"),
         skip_jump: std::env::var(SKIP_JUMP_ENVIRONMENT).ok().as_deref() == Some("on"),
         lips: std::env::var(LIPS_ENVIRONMENT).ok().as_deref() == Some("on"),
+        heard: std::env::var(HEARD_ENVIRONMENT).ok().as_deref() == Some("on"),
         ..Mouths::default()
     })
 }
@@ -352,6 +371,10 @@ pub struct Mouths {
     skip_jump: bool,
     /// [`LIPS_ENVIRONMENT`].
     lips: bool,
+    /// [`HEARD_ENVIRONMENT`].
+    heard: bool,
+    /// [`Mouths::set_line_heard`]: whether the voice hears a line at this look.
+    line_heard: bool,
     /// [`Mouths::set_head_moved`].
     head_moved: bool,
     /// [`Mouths::set_head_moved`]: the head as read at this look's frame and
@@ -399,6 +422,9 @@ pub enum Reason {
     FewFitLooks,
     Mesh,
     Corners,
+    /// With `LAMP_EYES_SPEAKING_HEARD`: the window read `yes`, but the voice
+    /// heard no line ([`HEARD_ENVIRONMENT`]), so it is `no`.
+    NotHeard,
 }
 
 /// Numeric, ephemeral diagnostics only: no face id, marks, image or name.
@@ -445,6 +471,12 @@ impl Mouths {
     /// than its reading may hide a blurred look.
     /// `frame_age_ms` is how old the frame was at the look, for the
     /// diagnostic only.
+    /// [`HEARD_ENVIRONMENT`]: whether the voice hears a line at this look
+    /// (`mesh::Heard::hears`). Read only with the switch on.
+    pub fn set_line_heard(&mut self, heard: bool) {
+        self.line_heard = heard;
+    }
+
     pub fn set_head_moved(&mut self, moved: Option<bool>, frame_age_ms: u64) {
         self.head_moved = moved.unwrap_or(true);
         let head = match moved {
@@ -500,6 +532,31 @@ impl Mouths {
     }
 
     fn judge_observed(
+        &mut self,
+        id: u32,
+        marks: &[(f32, f32); 5],
+        turn_deg: Option<f32>,
+        open: Option<f32>,
+        now_us: u64,
+        mut diagnostic: Option<&mut MouthDiagnostic>,
+    ) -> Speaking {
+        let speaking =
+            self.judge_window(id, marks, turn_deg, open, now_us, diagnostic.as_deref_mut());
+        // With HEARD, a face is read speaking only while the voice hears a
+        // line: with none heard, a `yes` is `no`, whichever read gave it.
+        if self.heard && !self.line_heard && speaking.state == SpeakingState::Yes {
+            if let Some(detail) = diagnostic {
+                detail.reason = Reason::NotHeard;
+            }
+            return Speaking {
+                state: SpeakingState::No,
+                ..speaking
+            };
+        }
+        speaking
+    }
+
+    fn judge_window(
         &mut self,
         id: u32,
         marks: &[(f32, f32); 5],
@@ -653,9 +710,21 @@ impl Mouths {
             if let Some(detail) = diagnostic.as_deref_mut() {
                 detail.reason = Reason::Mesh;
             }
-            // With LIPS, whether the lips opened and shut over the fit
-            // looks decides, not the look-to-look score.
-            if self.lips {
+            // With HEARD, while the voice hears a line, the lips opening and
+            // shutting is `yes` on its own; otherwise the look-to-look score
+            // below decides, as it does with the switch off.
+            let inside = self.heard && self.line_heard;
+            if inside && let Some((SpeakingState::Yes, score)) = lips(&looks, self.steady) {
+                return Speaking {
+                    state: SpeakingState::Yes,
+                    score,
+                    from: Some(SpeakingFrom::Mesh),
+                };
+            }
+            // With LIPS (and no line heard, or HEARD off), whether the lips
+            // opened and shut over the fit looks decides, not the
+            // look-to-look score.
+            if self.lips && !inside {
                 let Some((state, score)) = lips(&looks, self.steady) else {
                     if let Some(detail) = diagnostic {
                         detail.reason = Reason::FewFitLooks;
@@ -2542,5 +2611,147 @@ mod lips_tests {
                 .all(|look| *look == (SpeakingState::Unknown, Reason::FewFitLooks)),
             "{said:?}"
         );
+    }
+}
+
+#[cfg(test)]
+mod heard_tests {
+    //! `LAMP_EYES_SPEAKING_HEARD` (#9157): a face is read speaking only while
+    //! the voice hears a line, and while one is, by the score or the lips.
+    use super::*;
+
+    fn marks(eyes: f32) -> [(f32, f32); 5] {
+        [
+            (0.0, 0.0),
+            (eyes, 0.0),
+            (eyes / 2.0, 10.0),
+            (0.0, 20.0),
+            (eyes, 20.0),
+        ]
+    }
+
+    /// Every verdict over meshed looks 250 ms apart, the head still, a face
+    /// turned 5 degrees with its eyes 20 px apart: each look's `mouth_open`
+    /// and whether the voice heard a line at it.
+    fn each(heard: bool, lips: bool, looks: &[(f32, bool)]) -> Vec<(SpeakingState, Reason)> {
+        let mut mouths = Mouths {
+            steady: true,
+            lips,
+            heard,
+            ..Mouths::default()
+        };
+        looks
+            .iter()
+            .enumerate()
+            .map(|(at, &(open, line))| {
+                mouths.set_head_moved(Some(false), 0);
+                mouths.set_line_heard(line);
+                let (said, detail) = mouths.judge_with_diagnostics(
+                    1,
+                    &marks(20.0),
+                    Some(5.0),
+                    Some(open),
+                    at as u64 * 250_000,
+                );
+                (said.state, detail.reason)
+            })
+            .collect()
+    }
+
+    fn states(said: &[(SpeakingState, Reason)]) -> Vec<SpeakingState> {
+        said.iter().map(|(state, _)| *state).collect()
+    }
+
+    /// Talking: the mouth opens and shuts every look, which the look-to-look
+    /// score and the lips both read.
+    fn talking(line: bool) -> Vec<(f32, bool)> {
+        (0..12)
+            .map(|look| ([0.003, 0.03, 0.004, 0.022, 0.002, 0.035][look % 6], line))
+            .collect()
+    }
+
+    /// One word: the lips open for two looks and shut, which the score
+    /// (0.0096 over the window) misses and the lips read.
+    fn one_word(line: bool) -> Vec<(f32, bool)> {
+        (0..12)
+            .map(|look| (if (5..7).contains(&look) { 0.021 } else { 0.003 }, line))
+            .collect()
+    }
+
+    #[test]
+    fn off_the_line_heard_changes_nothing() {
+        for line in [false, true] {
+            let said = states(&each(false, false, &talking(line)));
+            assert!(
+                said[4..].iter().all(|state| *state == SpeakingState::Yes),
+                "{line}: {said:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn with_no_line_heard_a_talking_face_is_not_speaking() {
+        for lips in [false, true] {
+            let said = each(true, lips, &talking(false));
+            assert!(
+                said[4..]
+                    .iter()
+                    .all(|said| *said == (SpeakingState::No, Reason::NotHeard)),
+                "{lips}: {said:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn while_a_line_is_heard_a_talking_face_is_speaking() {
+        for lips in [false, true] {
+            let said = states(&each(true, lips, &talking(true)));
+            assert!(
+                said[4..].iter().all(|state| *state == SpeakingState::Yes),
+                "{lips}: {said:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn while_a_line_is_heard_the_lips_catch_what_the_score_misses() {
+        // Off, the score alone reads the one word `no`; with the switch and
+        // a line heard, the lips read it `yes` whether or not LIPS is on.
+        let off = states(&each(false, false, &one_word(true)));
+        assert!(!off.contains(&SpeakingState::Yes), "{off:?}");
+        for lips in [false, true] {
+            let said = states(&each(true, lips, &one_word(true)));
+            assert_eq!(said[7], SpeakingState::Yes, "{lips}: {said:?}");
+            let quiet = states(&each(true, lips, &one_word(false)));
+            assert!(!quiet.contains(&SpeakingState::Yes), "{lips}: {quiet:?}");
+        }
+    }
+
+    #[test]
+    fn while_a_line_is_heard_with_lips_on_the_score_still_reads_speaking() {
+        // LIPS alone reads a mouth that never shuts `no`; with a line heard
+        // the look-to-look score, which reads it, still says `yes`.
+        let wide: Vec<_> = (0..12)
+            .map(|look| ([0.03, 0.06, 0.032, 0.058, 0.03, 0.06][look % 6], true))
+            .collect();
+        let lips_alone = states(&each(false, true, &wide));
+        assert!(!lips_alone.contains(&SpeakingState::Yes), "{lips_alone:?}");
+        let said = states(&each(true, true, &wide));
+        assert!(
+            said[4..].iter().all(|state| *state == SpeakingState::Yes),
+            "{said:?}"
+        );
+    }
+
+    #[test]
+    fn a_still_face_stays_not_speaking_while_a_line_is_heard() {
+        for open in [0.002, 0.04] {
+            let still: Vec<_> = (0..12).map(|_| (open, true)).collect();
+            let said = states(&each(true, true, &still));
+            assert!(
+                said[4..].iter().all(|state| *state == SpeakingState::No),
+                "{open}: {said:?}"
+            );
+        }
     }
 }
