@@ -16786,9 +16786,9 @@ fn prepared_on(
     {
         return None;
     }
-    let pause = matches!(said, net::Early::PauseWords(_));
+    let provisional = matches!(said, net::Early::PauseWords(_) | net::Early::EndWords(_));
     match said {
-        net::Early::Words(words) | net::Early::PauseWords(words) => {
+        net::Early::Words(words) | net::Early::PauseWords(words) | net::Early::EndWords(words) => {
             // Without the fillers, as the final words (#3126).
             let words = if shared.unfinished_words {
                 crate::unfinished_words::without_fillers(&words)
@@ -16835,7 +16835,7 @@ fn prepared_on(
             // The cut-in's note as these words choose it (#7285).
             // The simple-call worker adds this fixed instruction on admission.
             // Its final note list must still match even for a tentative pause.
-            let call = (pause && shared.simple_call && shared.call_note.is_some())
+            let call = (provisional && shared.simple_call && shared.call_note.is_some())
                 .then(|| worker::SIMPLE_NOTE.to_owned());
             let notes: Vec<String> = call
                 .into_iter()
@@ -16852,7 +16852,12 @@ fn prepared_on(
                 .chain(opens)
                 .collect();
             Some(Prepared::begin(
-                shared, scope, words, &notes, remembered, pause,
+                shared,
+                scope,
+                words,
+                &notes,
+                remembered,
+                provisional,
             ))
         }
         net::Early::Resumed => {

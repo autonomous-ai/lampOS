@@ -92,7 +92,7 @@ async fn run(row: &Row, arm: &str) -> ResultRow {
     if arm != "ordinary" && !row.end_interim.is_empty() {
         let words = row.end_interim.clone();
         let end = if arm == "end_fixed_note" {
-            net::Early::PauseWords(words)
+            net::Early::EndWords(words)
         } else {
             net::Early::Words(words)
         };
