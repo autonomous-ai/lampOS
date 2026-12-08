@@ -22,6 +22,7 @@ on:
       - 'lampOS/tools/virtual-lamp-voice.sh'
       - 'lampOS/tools/virtual-lamp/**'
       - 'robots/lamp/hardware/cad/**'
+      - '.gitattributes'
       - 'lampOS/docs/control*'
       - 'lampOS/docs/skill-format*'
       - 'lampOS/skills/**'
@@ -41,6 +42,7 @@ on:
       - 'lampOS/tools/virtual-lamp-voice.sh'
       - 'lampOS/tools/virtual-lamp/**'
       - 'robots/lamp/hardware/cad/**'
+      - '.gitattributes'
       - 'lampOS/docs/control*'
       - 'lampOS/docs/skill-format*'
       - 'lampOS/skills/**'
@@ -157,13 +159,87 @@ jobs:
       fail-fast: false
       matrix:
         node: ['20.11', '22']
+    env:
+      UV_THREADPOOL_SIZE: '2'
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+      VECLIB_MAXIMUM_THREADS: '2'
     defaults:
       run:
         working-directory: lampOS/sdk/js
     steps:
       - uses: actions/checkout@v4
+        with:
+          lfs: false
+        env:
+          GIT_LFS_SKIP_SMUDGE: '1'
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
       - run: npm install --no-audit --no-fund --omit=optional
-      - run: npm test
+      - name: Retrieve only the required rigged CAD
+        working-directory: .
+        run: |
+          set -euo pipefail
+          cad=robots/lamp/hardware/cad/glb/lamp.glb
+          git -c lfs.fetchrecentalways=false lfs fetch --include="$cad" --exclude="" origin HEAD
+          git lfs checkout "$cad"
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { execFileSync } from 'node:child_process';
+          import { createHash } from 'node:crypto';
+          import { readFileSync } from 'node:fs';
+          const path = 'robots/lamp/hardware/cad/glb/lamp.glb';
+          // The Git blob stays a pointer even after the working file is hydrated.
+          const pointer = execFileSync('git', ['show', `HEAD:${path}`], { encoding: 'utf8' });
+          const oid = /^oid sha256:([a-f0-9]{64})$/m.exec(pointer)?.[1];
+          const size = /^size ([0-9]+)$/m.exec(pointer)?.[1];
+          assert.ok(pointer.startsWith('version https://git-lfs.github.com/spec/v1\n') && oid && size,
+            "CAD provenance must be the checked-out commit's LFS pointer");
+          const bytes = readFileSync(path);
+          assert.equal(bytes.subarray(0, 4).toString('ascii'), 'glTF', 'CAD is missing, a pointer, or not GLB');
+          assert.equal(bytes.length, Number(size), 'CAD size differs from the source pointer');
+          assert.equal(createHash('sha256').update(bytes).digest('hex'), oid, 'CAD hash differs from the source pointer');
+          assert.equal(bytes.readUInt32LE(4), 2, 'CAD must be GLB version 2');
+          assert.equal(bytes.readUInt32LE(8), bytes.length, 'GLB length must match the file');
+          console.log(`Verified ${path}: sha256:${oid}, ${size} bytes`);
+          NODE
+      - name: Require the five CAD cases to execute and pass
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/cad-reporter.mjs" <<'NODE'
+          import assert from 'node:assert/strict';
+
+          // Exact names make deletion, rename, skip and todo fail this coverage gate.
+          const required = [
+            'the model is what the tool writes from the rigged CAD',
+            'the running twin refuses a request or an upgrade without its token or origin',
+            'the running twin, standing: the head goes far down as far as the map allows and no further, with the reason',
+            "the running virtual lamp moves its arm, and the others' ranges follow: nothing is sent outside what the map allows",
+            'the running virtual lamp offers both maps, says which masses the limits come from, and switches',
+          ];
+          export default async function* report(source) {
+            const seen = new Map(required.map((name) => [name, []]));
+            let failed = false;
+            for await (const { type, data } of source) {
+              if (type !== 'test:pass' && type !== 'test:fail') continue;
+              if (type === 'test:fail') failed = true;
+              if (seen.has(data.name)) seen.get(data.name).push({ type, skip: data.skip, todo: data.todo });
+              yield `${type}: ${data.name}${data.skip ? ' SKIP: ' + data.skip : ''}${data.todo ? ' TODO: ' + data.todo : ''} (${data.details?.duration_ms ?? '?'} ms)\n`;
+              if (data.details?.error) yield `${data.details.error.stack ?? data.details.error}\n`;
+            }
+            for (const [name, results] of seen) {
+              assert.equal(results.length, 1, `required CAD case missing or duplicated: ${name}`);
+              const result = results[0];
+              assert.ok(result.type === 'test:pass' && !result.skip && !result.todo,
+                `required CAD case did not pass without skip/todo: ${name}`);
+            }
+            assert.equal(failed, false, 'a focused test failed');
+            yield `Required CAD coverage: ${required.length}/${required.length} passed without skips or todos\n`;
+          }
+          NODE
+          nice -n 19 node --test --test-timeout=60000 --test-concurrency=2 \
+            --test-reporter="$RUNNER_TEMP/cad-reporter.mjs" \
+            test/model.test.js test/twin.test.js test/reach-guard.test.js
+      - run: nice -n 19 npm test

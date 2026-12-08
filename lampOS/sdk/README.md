@@ -288,3 +288,14 @@ The privacy grants stay: who a person is, the words said around the
 lamp's own phrases, and the camera and microphone beyond the local network.
 The person wins: anything the person does with the lamp comes before a
 program's lease.
+
+
+### CAD-dependent CI checks
+
+The SDK JavaScript jobs retrieve only the rigged `lamp.glb` from Git LFS and
+verify its size and SHA-256 against the checked-out commit's pointer, plus its
+GLB header, version and length. Five named model/twin/reach cases must each
+execute and pass without skip or todo; a missing or renamed case fails the gate.
+The full SDK suite still runs, including isolated missing/pointer fixtures.
+These tests use a loopback fake body. They check model generation and protocol
+or reach-map behavior, not rendered geometry, physical reach or a real lamp.
