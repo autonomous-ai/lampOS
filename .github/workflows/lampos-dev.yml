@@ -209,6 +209,15 @@ jobs:
       - name: The packed package installs and imports, with no dependencies
         run: |
           cd "$KIT_ROOT/dev/js"
+          # Ready to publish: only these files go in the package, and npm would correct nothing in package.json.
+          npm pack --dry-run --json | node -e '
+            const files = JSON.parse(require("fs").readFileSync(0, "utf8"))[0].files.map((f) => f.path);
+            const extra = files.filter((f) => !/^(package\.json|README\.md|LICENSE|src\/[^/]+)$/.test(f));
+            const missing = ["README.md", "LICENSE", "src/index.js", "src/index.d.ts", "src/catalog.json"].filter((f) => !files.includes(f));
+            if (extra.length || missing.length) { console.error({ extra, missing }); process.exit(1); }'
+          cp package.json "$RUNNER_TEMP/package.json.as-committed"
+          npm pkg fix
+          diff "$RUNNER_TEMP/package.json.as-committed" package.json
           npm pack --pack-destination "$RUNNER_TEMP"
           mkdir "$RUNNER_TEMP/js-install" && cd "$RUNNER_TEMP/js-install"
           npm init -y >/dev/null

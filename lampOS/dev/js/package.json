@@ -4,6 +4,16 @@
   "description": "Program a lampOS lamp from JavaScript through the kit's bridge (ws://<lamp>:8765), as the Python lamp library does",
   "type": "module",
   "license": "Apache-2.0",
+  "keywords": [
+    "lampos",
+    "lamp",
+    "robot",
+    "websocket"
+  ],
+  "homepage": "https://github.com/autonomous-ai/lampOS/tree/lamp-voice/lampOS/dev/js",
+  "bugs": {
+    "url": "https://github.com/autonomous-ai/lampOS/issues"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/autonomous-ai/lampOS.git",
