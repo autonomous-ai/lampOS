@@ -111,7 +111,7 @@ impl QuietBars {
     /// `sure,bright,bright_db`, each a number or `off`: the two scores from
     /// 0.5 to 1, the brightness from -20 to 20 dB. Unset or empty:
     /// [`Self::DEFAULT`]. Anything else is refused whole, and the default
-    /// ones stand. With `bright` or `bright_db` off the bright tier is off.
+    /// ones stand; so is a sure bar under the bright tier's score. With `bright` or `bright_db` off the bright tier is off.
     ///
     /// Why they can be set (the first builder's offline replay of
     /// lamp-dbda's 800 plays and the played meeting of 8 Dec, one lamp, not
@@ -139,11 +139,19 @@ impl QuietBars {
         let [sure, bright, bright_db] = parts[..] else {
             return Err("not three bars");
         };
-        Ok(Self {
+        let bars = Self {
             sure: bar(sure, 0.5, 1.0)?.map(|score| score as f32),
             bright: bar(bright, 0.5, 1.0)?.map(|score| score as f32),
             bright_db: bar(bright_db, -20.0, 20.0)?,
-        })
+        };
+        // Sure under the bright tier's score would open every hearing from
+        // it with no measure asked, the bright tier's bars notwithstanding.
+        if let (Some(sure), Some(bright)) = (bars.sure, bars.bright)
+            && sure < bright
+        {
+            return Err("the sure bar is under the bright tier's score");
+        }
+        Ok(bars)
     }
 
     /// The bars as the journal says them.
@@ -1682,6 +1690,21 @@ mod tests {
             "0.999,,-5",
         ] {
             assert!(QuietBars::from(Some(not)).is_err(), "{not:?}");
+        }
+        // A sure bar under the bright tier's score would open every hearing
+        // from it with no measure asked: refused whole, with its own reason,
+        // so the default bars stand (the Reviewer-lead's P3 on #9751).
+        for under in ["0.8,0.9,-5", "0.5,1,0", "0.899,0.9,-5", "0.8,0.9,off"] {
+            assert_eq!(
+                QuietBars::from(Some(under)),
+                Err("the sure bar is under the bright tier's score"),
+                "{under:?}"
+            );
+        }
+        // At it or over, or with either of the two off, there is no such
+        // order to break.
+        for kept in ["0.9,0.9,-5", "0.999,0.8,-5", "off,0.8,-5", "0.8,off,-5"] {
+            assert!(QuietBars::from(Some(kept)).is_ok(), "{kept:?}");
         }
         // The line at start names the bars in force: numbers and `off`.
         assert!(quiet_said(&default).contains(": quiet=sure=0.999,bright=0.9,bright_db=-5 ("));
