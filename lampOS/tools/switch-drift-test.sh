@@ -52,7 +52,10 @@ check "missing: in the unit, not running" 'grep -A1 "^missing" "$T/out" | grep -
 check "extra: running, not in the unit (UnsetEnvironment= dropped LAMP_GONE)" '[[ $(sed -n "/^extra/,/^different/p" "$T/out" | grep -c "^  ") == 2 ]] && grep -qx "  LAMP_EXTRA_ONLY=on" "$T/out" && grep -qx "  LAMP_GONE=on" "$T/out"'
 check "different: running vs reference, quoted words read" 'grep -qx "  LAMP_VOICE_ROUTE: gemini vs second" "$T/out"'
 check "a differing secret and path say <set>, never their value" 'grep -qx "  LAMP_API_KEY: <set> vs <set>" "$T/out" && grep -qx "  LAMP_BUS_ROOT: <set> vs <set>" "$T/out"'
-check "no secret, path or address is printed" '! grep -qE "sk-|/run|example.test|abc123" "$T/out"'
+# The first line intentionally names the two input files (checked above).
+# GitHub runners keep temporary files under /home/runner: that is not a leaked
+# environment value. Check all comparison rows, including their section labels.
+check "no secret, path or address is printed" '! tail -n +2 "$T/out" | grep -qE "sk-|/run|example.test|abc123"'
 check "equal secrets and addresses are not different" '! grep -qE "LAMP_SAME_SECRET_TOKEN|LAMP_ENDPOINT" "$T/out"'
 check "a bare Environment= clears, a comment is no line" '! grep -qE "LAMP_OLD|LAMP_COMMENTED" "$T/out"'
 check "names, a password and free text say <set>, still compared" 'grep -qx "  LAMP_SECOND_KEY_TERMS: <set> vs <set>" "$T/out" && grep -qx "  LAMP_WIFI_PASSWORD: <set> vs <set>" "$T/out" && grep -qx "  LAMP_GREETING: <set> vs <set>" "$T/out"'

@@ -22,7 +22,10 @@ Tests get a clean environment and temporary home. Command guards reject
 accidental SSH, service, account, speech and playback fallbacks, including a
 fallback whose exit code a test ignores. The guards are not a network sandbox;
 future test changes still need a review of their command paths. Production
-scripts and their test assertions are unchanged. `mood-tone-run` also reads
+scripts are unchanged. The switch-drift privacy assertion excludes only the
+first line, which intentionally names input files and is checked separately.
+A runner path such as `/home/runner` must not be mistaken for a leaked
+environment value; every comparison row still gets the privacy check. `mood-tone-run` also reads
 `tone-lines.sh` and Voice's word lists in `voice_tone.rs`; both trigger this lane.
 
 This is five report suites only. Other shell tests, live journals, people's
