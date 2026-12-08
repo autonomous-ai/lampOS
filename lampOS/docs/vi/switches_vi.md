@@ -143,7 +143,7 @@ Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory
 
 ## Hỏi về chính mình (#9774, `LAMP_MEMORY_ABOUT_ME_TOLD`)
 
-Tắt trừ khi đặt đúng `on`; không có trong unit nào; điều phối chỉ chuyển nó
+Tắt trừ khi đặt đúng `on`; bật trong sản phẩm (#9774); điều phối chỉ chuyển nó
 cho worker của tuyến thứ hai. Khi bật (cùng `LAMP_SECOND_MEMORY_HITS`), một
 lượt nói của người đã được nhận ra mà hỏi về chính họ ("about me", "who am
 I", "sum me up", "what do you know about me", "describe me", "bạn biết gì về
@@ -152,11 +152,11 @@ họ) được kể, thay cho lần tìm, bản tóm tắt hằng đêm hiện t
 tối đa 6 điều họ đã giữ, sở thích và dòng hồ sơ, mới nhất trước, trong 4.096
 byte, từ một yêu cầu bộ nhớ (`about_me`). Không bao giờ của căn phòng hay của
 người khác; lượt không ai được nhận ra thì như trước. Tắt thì như trước, từng
-byte. Chờ First đồng ý và một lần chạy corpus.
+byte. Corpus ban ngày 1208h quyết định có giữ bật hay không.
 
 ### Thu hẹp, và đi cùng lần tìm (`LAMP_MEMORY_ABOUT_ME_NARROW`)
 
-Tắt trừ khi đặt đúng `on`; không có trong unit nào; điều phối chỉ chuyển nó
+Tắt trừ khi đặt đúng `on`; bật trong sản phẩm (#9774); điều phối chỉ chuyển nó
 cho worker của tuyến thứ hai. Khi bật cùng `LAMP_MEMORY_ABOUT_ME_TOLD`, ghi
 chú về chính mình chỉ được kể khi câu hỏi là về cả con người họ
 (`remember::asks_about_me_whole`): câu nhắc tới họ (một cụm của
@@ -165,4 +165,5 @@ dung nào ngoài những từ đó. "Hey Lamp, are you there?" không nhắc t�
 không tính; "who am I crewing for on Saturday?" có từ riêng nên vẫn tìm như
 thường. Và ghi chú được kể cùng với lần tìm của lượt đó, đứng trước ghi chú
 của lần tìm, không bao giờ thay cho nó. Tắt thì như
-`LAMP_MEMORY_ABOUT_ME_TOLD` trước đây, từng byte. Chờ một lần chạy corpus.
+`LAMP_MEMORY_ABOUT_ME_TOLD` trước đây, từng byte. Corpus ban ngày 1208h quyết
+định có giữ bật hay không.
