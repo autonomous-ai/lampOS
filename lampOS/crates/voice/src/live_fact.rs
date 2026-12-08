@@ -68,12 +68,15 @@
 //! With `LAMP_LOOK_FIGURES_SEEN=on` too ([`SEEN_ENVIRONMENT`]), nothing in
 //! a reply's words backs a figure, but a look turn whose own still is in
 //! the chat asks a held figure again differently: when no held sentence
-//! needs a lookup ([`needs_lookup`]: no live marker, weather, gold, market
-//! or currency pair), the model is asked once more with [`PICTURE_NOTE`],
-//! not a lookup: say only figures printed and legible in the picture, as
-//! "the tag says …", or that it can't read one. That round's words are said
-//! without this hold (every other check still runs); if it says nothing or
-//! fails, the lamp says [`CANT_READ_LINE`], never silence. A held sentence
+//! needs a lookup ([`needs_lookup`]: no live marker but a tag's own "now"
+//! or "down", no weather, gold, market, currency pair or conversion), the
+//! model is asked once more with [`PICTURE_NOTE`], not a lookup: say only
+//! figures printed and legible in the picture, as "the tag says …", or
+//! that it can't read one. That round's figures are said as they come but
+//! one that needs a lookup, which is held as in any round; if it says
+//! nothing, fails before any words or has not begun within a look's bound
+//! (`LOOK_BEGIN_WITHIN`, 5 s), the lamp says [`CANT_READ_LINE`], never
+//! silence. A held sentence
 //! that needs a lookup goes the lookup's way, as in any turn. The owner's
 //! photo backs nothing, nor a round asked after the still left the chat
 //! ([`Hold::unseen`]). Three rounds of reading the reply's own words for a
@@ -488,15 +491,17 @@ const GOLD_UNITS: [&str; 4] = ["ounce", "ounces", "tael", "taels"];
 /// Whether a held sentence's figure is one only a lookup can give, never
 /// a picture (`LAMP_LOOK_FIGURES_SEEN`): it has a live marker
 /// ([`LIVE_WORDS`], [`LIVE_PHRASES`], [`SEEN_LIVE_WORDS`],
-/// [`SEEN_LIVE_PHRASES`]: today, now, current, these days, nowadays, …),
-/// the weather's own figure (degrees or wind, a condition with a place
-/// after "in", "at" or "for"),
-/// a gold unit, a market's word ([`MARKET_WORDS`] but "price",
-/// [`SEEN_MARKET_WORDS`]: bitcoin, eth, stock, …), phrase
-/// ([`SEEN_MARKET_PHRASES`]: "gold at", …) or a currency pair ("USD 1 to
-/// 25,400 dong"). Such a held sentence in a look turn is looked up as in
-/// any turn; any other is asked again from the picture alone
-/// ([`PICTURE_NOTE`]). Judged by the sentence's words alone.
+/// [`SEEN_LIVE_PHRASES`]: today, currently, these days, nowadays, …, but
+/// [`PRINTED_WORDS`]), the weather's own figure (degrees or wind, a
+/// condition with a place after "in", "at" or "for"), a gold unit, a
+/// market's word ([`MARKET_WORDS`] but "price" and [`PRINTED_WORDS`],
+/// [`SEEN_MARKET_WORDS`]: bitcoin, eth, stock, rate, …), phrase
+/// ([`SEEN_MARKET_PHRASES`]: "gold at", …), a currency pair ("USD 1 to
+/// 25,400 dong") or a conversion: money figures in two currencies ("$10,
+/// about 250,000 dong"). Such a held sentence in a look turn is looked up
+/// as in any turn; any other is asked again from the picture alone
+/// ([`PICTURE_NOTE`]), and in that round only such a sentence is held
+/// ([`Hold::backs`]). Judged by the sentence's words alone.
 pub fn needs_lookup(sentence: &str) -> bool {
     let raw: Vec<&str> = sentence
         .split_whitespace()
@@ -517,8 +522,10 @@ pub fn needs_lookup(sentence: &str) -> bool {
         list.iter()
             .any(|phrase| joined.contains(&format!(" {phrase} ")))
     };
-    let live = has(&LIVE_WORDS)
-        || has(&SEEN_LIVE_WORDS)
+    let live = lower.iter().any(|word| {
+        let word = word.trim_end_matches("'s");
+        LIVE_WORDS.contains(&word) && !PRINTED_WORDS.contains(&word)
+    }) || has(&SEEN_LIVE_WORDS)
         || phrase(&LIVE_PHRASES)
         || phrase(&SEEN_LIVE_PHRASES);
     let place = raw.windows(2).any(|pair| {
@@ -536,14 +543,82 @@ pub fn needs_lookup(sentence: &str) -> bool {
             && lower[at + 1] == "to"
             && figure_at(&lower, at + 2).is_some()
     });
+    // A conversion: money figures in two currencies ("$10, about 250,000
+    // dong"); a tag's "was $20, now $15" is one currency.
+    let mut currencies = (0..lower.len())
+        .filter(|&at| figure_at(&lower, at) == Some(Kind::Money))
+        .filter_map(|at| currency_at(&lower, at));
+    let conversion = currencies
+        .next()
+        .is_some_and(|first| currencies.any(|other| other != first));
     let market = has(&SEEN_MARKET_WORDS)
         || phrase(&SEEN_MARKET_PHRASES)
         || pair
+        || conversion
         || lower.iter().any(|word| {
             let word = word.trim_end_matches("'s");
-            MARKET_WORDS.contains(&word) && !matches!(word, "price" | "prices")
+            MARKET_WORDS.contains(&word)
+                && !matches!(word, "price" | "prices")
+                && !PRINTED_WORDS.contains(&word)
         });
     live || weather || market || has(&GOLD_UNITS)
+}
+
+/// Live and market markers a printed tag or sign says itself ("Now $9.99",
+/// "marked down to $9.99", "current price", "up to 50% off"): never a
+/// lookup's mark in [`needs_lookup`] (the review's P2 on #9900).
+const PRINTED_WORDS: [&str; 4] = ["now", "current", "up", "down"];
+
+/// The currency of the money figure at `at` of `lower`, by its sign, the
+/// word before it or its unit after (past at most two of [`BEFORE_UNIT`]):
+/// one name for each ("$", "usd" and "dollars" alike). None for a gold
+/// unit's figure.
+fn currency_at(lower: &[String], at: usize) -> Option<&'static str> {
+    if let Some(sign) = lower[at].chars().find(|c| CURRENCY_SIGNS.contains(c)) {
+        return Some(match sign {
+            '€' => "euro",
+            '£' => "pound",
+            '¥' => "yen",
+            '₫' => "dong",
+            '₹' => "rupee",
+            '₩' => "won",
+            '฿' => "baht",
+            '₽' => "ruble",
+            _ => "dollar",
+        });
+    }
+    if let Some(before) = at.checked_sub(1).map(|before| lower[before].as_str())
+        && CURRENCY_BEFORE.contains(&before)
+    {
+        return currency_named(before);
+    }
+    for word in lower.iter().skip(at + 1).take(3) {
+        if let Some(currency) = currency_named(word) {
+            return Some(currency);
+        }
+        if !BEFORE_UNIT.contains(&word.as_str()) {
+            return None;
+        }
+    }
+    None
+}
+
+/// The currency a word names ([`UNITS`], [`CURRENCY_BEFORE`]), if one.
+fn currency_named(word: &str) -> Option<&'static str> {
+    Some(match word {
+        "$" | "us$" | "usd" | "dollar" | "dollars" | "cents" => "dollar",
+        "eur" | "euro" | "euros" => "euro",
+        "pounds" | "gbp" => "pound",
+        "yen" | "jpy" => "yen",
+        "yuan" | "cny" => "yuan",
+        "baht" => "baht",
+        "dong" | "đồng" | "vnd" => "dong",
+        "rupees" => "rupee",
+        "ringgit" => "ringgit",
+        "rupiah" => "rupiah",
+        "pesos" => "peso",
+        _ => return None,
+    })
 }
 
 /// How the picture-only note opens: never [`NOTE_OPENS`], so no lookup is
@@ -975,6 +1050,10 @@ pub(crate) struct Hold {
     reading: bool,
     /// How many figures the round asked from the picture alone said.
     reading_figures: usize,
+    /// When the turn was asked again from the picture alone: that round's
+    /// time is journalled when it ends, apart from [`Self::asked_at`],
+    /// which its first words spend.
+    reading_at: Option<std::time::Instant>,
     request: u64,
 }
 
@@ -1078,12 +1157,15 @@ impl Hold {
     }
 
     /// Whether this turn's lookups back `sentence`'s figure. In the round
-    /// asked from the picture alone ([`PICTURE_NOTE`]) every figure is said
-    /// as it comes: the model was told to read only what is printed there.
+    /// asked from the picture alone ([`PICTURE_NOTE`]) a figure is said as
+    /// it comes, the model told to read only what is printed there, unless
+    /// it needs a lookup ([`needs_lookup`]: "Gold is $4,050 an ounce", "$10,
+    /// about 250,000 dong"), which is held as in any round (the review's P2
+    /// on #9900).
     fn backs(&self, sentence: &str) -> bool {
         self.searched
             || self.task_answered
-            || self.reading
+            || (self.reading && !needs_lookup(sentence))
             || (self.weathered && speaks_of_weather(sentence))
     }
 
@@ -1099,7 +1181,7 @@ impl Hold {
     pub(crate) fn asking_picture_only(&mut self) {
         self.picture_asked = true;
         self.reading_next = true;
-        self.asked_at = Some(std::time::Instant::now());
+        self.reading_at = Some(std::time::Instant::now());
     }
 
     /// The note to ask again from the picture alone with
@@ -1117,10 +1199,7 @@ impl Hold {
     /// gave the voice anything), with no call: journalled, numbers only, and
     /// whether the lamp must say [`CANT_READ_LINE`] instead of silence.
     pub(crate) fn reading_ended(&mut self, said_any: bool) -> bool {
-        let ms = self
-            .asked_at
-            .take()
-            .map_or(0, |at| at.elapsed().as_millis());
+        let ms = self.reading_ms();
         let outcome = if self.reading_figures > 0 {
             "a figure said"
         } else if said_any {
@@ -1138,27 +1217,41 @@ impl Hold {
     /// The round asked from the picture alone called `calls` function(s):
     /// journalled; the next round is judged as any.
     pub(crate) fn reading_called(&mut self, calls: usize) {
-        let ms = self
-            .asked_at
-            .take()
-            .map_or(0, |at| at.elapsed().as_millis());
+        let ms = self.reading_ms();
         eprintln!(
             "lamp-voice second: request {}: the picture-only ask again called {calls} function(s) after {ms} ms, {} figure(s) said (LAMP_LOOK_FIGURES_SEEN)",
             self.request, self.reading_figures
         );
     }
 
-    /// The round asked from the picture alone failed: journalled; the lamp
-    /// says [`CANT_READ_LINE`].
-    pub(crate) fn reading_failed(&mut self) {
-        let ms = self
-            .asked_at
-            .take()
-            .map_or(0, |at| at.elapsed().as_millis());
+    /// The round asked from the picture alone failed, or had not begun in
+    /// its bound (`timed_out`): journalled. With none of its words said
+    /// (`said_any`), the lamp says [`CANT_READ_LINE`]; with some, what it
+    /// said is its reading, and the turn ends there.
+    pub(crate) fn reading_failed(&mut self, timed_out: bool, said_any: bool) {
+        let ms = self.reading_ms();
+        let how = if timed_out {
+            "had not begun in"
+        } else {
+            "failed after"
+        };
+        let outcome = if said_any {
+            "its words said stand"
+        } else {
+            "can't read"
+        };
         eprintln!(
-            "lamp-voice second: request {}: the picture-only ask again failed after {ms} ms: can't read (LAMP_LOOK_FIGURES_SEEN)",
-            self.request
+            "lamp-voice second: request {}: the picture-only ask again {how} {ms} ms: {outcome}, {} figure(s) (LAMP_LOOK_FIGURES_SEEN)",
+            self.request, self.reading_figures
         );
+    }
+
+    /// The milliseconds since the turn was asked again from the picture
+    /// alone, once.
+    fn reading_ms(&mut self) -> u128 {
+        self.reading_at
+            .take()
+            .map_or(0, |at| at.elapsed().as_millis())
     }
 
     /// A sentence as the hold lets it go: none once a figure is held this
@@ -1173,7 +1266,7 @@ impl Hold {
         } else {
             format!("{} {}", self.lead, sentence.trim_start())
         };
-        if self.reading && states_figure(&judged) {
+        if self.reading && states_figure(&judged) && !needs_lookup(&judged) {
             self.reading_figures += 1;
         }
         if self.held.is_empty()
@@ -1597,6 +1690,57 @@ mod tests {
         empty.asking_picture_only();
         empty.begin_round();
         assert!(empty.reading_ended(false));
+    }
+
+    /// The review's P2 on #9900 (at 66195e1163): a tag's own "now", "down",
+    /// "up" or "current" is no live marker, so its held price is asked again
+    /// from the picture and said there; in that round a figure that needs a
+    /// lookup, or a conversion (two currencies), is held as in any round,
+    /// and one currency's two prices is a tag's.
+    #[test]
+    fn a_tags_own_words_read_and_a_live_figure_held_in_the_reading_round() {
+        for printed in [
+            "Now $9.99.",
+            "It's marked down to $9.99.",
+            "The tag says now $12.50.",
+            "The current price is $9.99.",
+            "It's up to $15 with the case.",
+            "The tag says it was $20, now $15.",
+        ] {
+            assert!(
+                states_figure(printed) && !needs_lookup(printed),
+                "{printed}"
+            );
+            let mut hold = Hold::new(true, 1, &[]).seeing(true);
+            assert_eq!(hold.pass(printed.into()), None, "{printed}: held");
+            assert!(hold.take().is_some());
+            assert!(hold.picture_only_due(), "{printed}");
+            hold.asking_picture_only();
+            hold.begin_round();
+            assert_eq!(
+                hold.pass(printed.into()),
+                Some(printed.into()),
+                "{printed}: read"
+            );
+        }
+        for live in [
+            "Gold is around $4,050 an ounce.",
+            "Bitcoin is around $97,000.",
+            "That's $10, about 250,000 dong.",
+            "It's 20 euros, about $22.",
+            "The rate is 25,400 dong.",
+            "It's 31°C in Da Nang.",
+        ] {
+            assert!(states_figure(live) && needs_lookup(live), "{live}");
+            let mut hold = Hold::new(true, 1, &[]).seeing(true);
+            assert_eq!(hold.pass("It's $12.50.".into()), None);
+            assert!(hold.take().is_some());
+            hold.asking_picture_only();
+            hold.begin_round();
+            assert!(hold.reading_now());
+            assert_eq!(hold.pass(live.into()), None, "{live}: held");
+            assert!(hold.take().is_some(), "{live}");
+        }
     }
 
     /// A lookup that failed, or a search that found nothing, backs nothing;

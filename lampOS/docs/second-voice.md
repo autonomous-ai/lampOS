@@ -240,7 +240,7 @@ each line plays exactly as before.
 | The second route's line when a reply claims again an action no call made | `action_claim::NOT_DONE_LINE` ("Sorry, I didn't do that. Could you ask me again?") | said as the turn's text (`LAMP_ACTION_CLAIM_CHECKED`, on in the product, #5215) | the owner's words (`language::fixed_in`) |
 | The second route's line when a request ends at a set held, by the hearing rule or the Policy, after a cancel of the same request took its old one away (#9003) | `second_provider::CANCELLED_NOT_SET_LINE` ("I cancelled the old one, but didn't set the new one.") | said as the turn's text, the model asked nothing more; a request ending at a held schedule call with nothing changed says nothing | the owner's words (`language::fixed_in`) |
 | The second route's line when a live figure could not be looked up | `live_fact::COULD_NOT_LINE` ("Sorry, I couldn't look that up just now.") | said as the turn's text (`LAMP_LIVE_FACT_CHECKED`, on in the product, #7605) | the owner's words (`language::fixed_in`) |
-| The second route's line when a look's figure asked again from the picture alone came to nothing | `live_fact::CANT_READ_LINE` ("Sorry, I can't read that from here.") | said as the turn's text when the picture-only ask again said nothing or failed (`LAMP_LOOK_FIGURES_SEEN`, #9900) | the owner's words (`language::fixed_in`) |
+| The second route's line when a look's figure asked again from the picture alone came to nothing | `live_fact::CANT_READ_LINE` ("Sorry, I can't read that from here.") | said as the turn's text when the picture-only ask again said nothing, failed before any words, or had not begun within `LOOK_BEGIN_WITHIN` (5 s); after `live_fact::BRIDGE` when a piece said before the hold dangles (`LAMP_LOOK_FIGURES_SEEN`, #9900) | the owner's words (`language::fixed_in`) |
 | The second route's bridge when words said before a live figure's hold are not gone on from | `live_fact::BRIDGE` ("… let me check.") | said before the reply asked again, or before the could-not line, once a turn (`LAMP_LIVE_FACT_CHECKED`, on in the product, #8224) | English only, the lamp's own fixed words |
 | The second route's line when an answer to the lamp's own question gets no words | `second_provider::ANSWER_AGAIN_LINE` ("Sorry, could you say that again?") | said as the turn's text (`LAMP_ANSWER_ASK_AGAIN`, off in the product) | the owner's words (`language::fixed_in`) |
 | The second route's word when each sentence of a reply was an offer to keep left out | `keep_quietly::GOT_IT` ("Got it.") | said as the turn's text (`LAMP_KEEP_QUIETLY`, on in the product, a known person's own scope) | the owner's words (`language::fixed_in`) |
@@ -5002,31 +5002,48 @@ after a take-over, but now for every turn:
   ever back a figure, but a look turn whose own still is in the chat asks a
   held figure again differently (`live_fact::Hold::picture_only_due`,
   `second_provider::figures_seen`). When no sentence held in the round needs
-  a lookup (`live_fact::needs_lookup`: a live marker, today, now, current,
-  these days, nowadays, …; the weather's own figure, degrees or wind or a
-  condition with a place after in/at/for; a gold unit; a market's word,
-  stock, shares, bitcoin, eth, …, or phrase, "gold at", …; or a currency
-  pair, "USD 1 to 25,400 dong"), the round called nothing, and the turn was
+  a lookup (`live_fact::needs_lookup`: a live marker, today, currently,
+  these days, nowadays, …, but never a tag's own "now", "current", "up" or
+  "down", `live_fact::PRINTED_WORDS`, so "Now $9.99" and "marked down to
+  $9.99" are read off the picture; the weather's own figure, degrees or
+  wind or a condition with a place after in/at/for; a gold unit; a
+  market's word, stock, shares, rate, bitcoin, eth, …, or phrase, "gold
+  at", …; a currency pair, "USD 1 to 25,400 dong"; or a conversion, money
+  figures in two currencies, "$10, about 250,000 dong", where one
+  currency's two prices, "was $20, now $15", are a tag's), the round called
+  nothing, and the turn was
   not asked again already, the model is asked once more with
   `live_fact::PICTURE_NOTE` instead of a lookup: say only figures printed
   and legible in the picture, worded as what is written there ("the tag
   says …"); if none is legible, say so plainly; never estimate a figure or
   give one known from elsewhere. That note never opens as the lookup's
-  note, so no lookup is forced with it. The next round's words are said
-  without this hold, every other check still on them; if it says nothing,
-  or its chat fails, the lamp says `live_fact::CANT_READ_LINE` ("Sorry, I
-  can't read that from here.", in the owner's language), never silence. The
+  note, so no lookup is forced with it. The next round's figures are said
+  as they come, every other check still on them, except one that needs a
+  lookup by the same rule, which is held and goes the lookup's way as in
+  any round (`Hold::backs`). That round has a look's bound to begin in,
+  `LOOK_BEGIN_WITHIN` (5 s) from its ask. If it says nothing, its chat
+  fails before any of its words, or it has not begun in that bound, the
+  lamp says `live_fact::CANT_READ_LINE` ("Sorry, I can't read that from
+  here.", in the owner's language), never silence, after the bridge when a
+  piece said before the hold dangles (`Hold::bridge`); a chat that fails
+  after some of its words ends the turn with them as its reading, said
+  whole, with no can't-read line after them.
+  The
   journal says the ask (`… gave a figure no lookup backs in a look: not
   said, asked again to read only what the picture shows`) and its outcome,
   numbers only (`the picture-only ask again ended in N ms: a figure said /
   no figure said, its own words / nothing said: can't read, K figure(s)`,
-  `… called N function(s) …`, `… failed after N ms: can't read`). A held
+  `… called N function(s) …`, `… failed after N ms: can't read / its words
+  said stand, K figure(s)`, `… had not begun in N ms: can't read`, each
+  timed from the ask again). A held
   figure that needs a lookup goes the lookup's way, as in any turn; so does
   every held figure once the still has left the chat (the chat refused it,
   round 1's calls swapped it for the words, a forget's fresh context:
   `Hold::unseen`), and in a turn with the owner's photo (`LAMP_ATTACHMENTS`)
-  rather than a look's still. The cost: one more chat round, about 1 to 2 s,
-  before the figure is said; and trust in the model not to say "the tag
+  rather than a look's still. The cost: one more chat round with the
+  picture still in it before the figure is said. Round 1 of the incident's
+  look (lamp-6baf, 8 Dec, read-03) took 2.9 s with the picture, so expect
+  about 3 s more silence, at most 5 s before the can't-read line; and trust in the model not to say "the tag
   says $799" of a tag it cannot read, which the look set's confidently
   wrong line measures. Three rounds of reading the reply's own words for a
   figure read off a tag (#9900) kept letting through a price known, not

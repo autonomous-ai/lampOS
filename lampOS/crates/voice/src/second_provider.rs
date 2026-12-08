@@ -2379,7 +2379,7 @@ struct Shared {
     /// [`Engine::checking_live_facts`] (#7605).
     live_facts: bool,
     /// `LAMP_LOOK_FIGURES_SEEN=on`
-    /// ([`Engine::backing_figures_by_the_picture`]).
+    /// ([`Engine::asking_figures_off_the_picture`]).
     look_figures_seen: bool,
     /// With the make's one run path ([`Engine::waiting_on_one_path`],
     /// #7371): how long after its waiting line a make with no answer yet
@@ -7867,11 +7867,12 @@ impl Engine {
 
     /// `LAMP_LOOK_FIGURES_SEEN=on`
     /// ([`crate::live_fact::SEEN_ENVIRONMENT`]), with
-    /// [`Self::checking_live_facts`]: in a turn that carries a picture, a
-    /// figure that can be read off it ([`crate::live_fact::in_view`]: no
-    /// live marker, no weather) is backed by the picture, as a lookup's
-    /// would be, and said. Before any turn only.
-    pub fn backing_figures_by_the_picture(mut self, on: bool) -> Self {
+    /// [`Self::checking_live_facts`]: in a look turn whose own still is in
+    /// the chat, a held figure that needs no lookup
+    /// ([`crate::live_fact::needs_lookup`]) is asked again once from the
+    /// picture alone ([`crate::live_fact::PICTURE_NOTE`]); nothing in a
+    /// reply's words backs it. Before any turn only.
+    pub fn asking_figures_off_the_picture(mut self, on: bool) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.look_figures_seen = on;
         }
@@ -23028,6 +23029,13 @@ async fn answer(
                 tries = Some(kept);
             }
             let mut first = true;
+            // The round asked from the picture alone
+            // (`LAMP_LOOK_FIGURES_SEEN`) has a look's bound to begin in,
+            // timed from its ask: past it the lamp says it can't read it,
+            // never silence after the held figure (the review's P2 on #9900).
+            let mut reading_by = live
+                .reading_now()
+                .then(|| tokio::time::Instant::now() + LOOK_BEGIN_WITHIN);
             let mut split = Sentences::default();
             let mut text = String::new();
             // After a turn's candidates, the round's words wait for its end
@@ -23246,6 +23254,24 @@ async fn answer(
                             return Err(Stop::GaveUp);
                         }
                     }
+                } else if let Some(by) = reading_by.take() {
+                    match tokio::time::timeout_at(by, stream.next()).await {
+                        Ok(next) => next,
+                        Err(_) => {
+                            live.reading_failed(true, false);
+                            crate::turn_ledger::timed_out(
+                                request,
+                                lamp_msgs::doctor::CallKind::Llm,
+                                began.elapsed(),
+                            );
+                            queue
+                                .push(live.bridge(
+                                    shared.fixed(crate::live_fact::CANT_READ_LINE).to_owned(),
+                                ))
+                                .await?;
+                            return Ok(());
+                        }
+                    }
                 } else if first
                     && cue_this_round
                     && let Some(cues) = shared.cues.as_ref()
@@ -23424,13 +23450,21 @@ async fn answer(
                             }
                         }
                         // The round asked from the picture alone failed
-                        // (`LAMP_LOOK_FIGURES_SEEN`): the lamp says it can't
-                        // read it, never silence.
+                        // (`LAMP_LOOK_FIGURES_SEEN`): before it said
+                        // anything, the lamp says it can't read it, never
+                        // silence; after, what it said is its reading, said
+                        // whole, with no can't-read line after it (the
+                        // review's P3 on #9900).
                         if live.reading_now() {
-                            live.reading_failed();
-                            queue
-                                .push(shared.fixed(crate::live_fact::CANT_READ_LINE).to_owned())
-                                .await?;
+                            let said_any = queue.pieces > pieces_before;
+                            live.reading_failed(false, said_any);
+                            if !said_any {
+                                queue
+                                    .push(live.bridge(
+                                        shared.fixed(crate::live_fact::CANT_READ_LINE).to_owned(),
+                                    ))
+                                    .await?;
+                            }
                             return Ok(());
                         }
                         return Err(Stop::Failed(fault(&error)));
@@ -25283,7 +25317,7 @@ async fn answer(
                 && live.reading_ended(queue.pieces > pieces_before)
             {
                 queue
-                    .push(shared.fixed(crate::live_fact::CANT_READ_LINE).to_owned())
+                    .push(live.bridge(shared.fixed(crate::live_fact::CANT_READ_LINE).to_owned()))
                     .await?;
                 return Ok(());
             }
