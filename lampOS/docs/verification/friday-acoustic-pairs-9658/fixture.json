@@ -1,0 +1,413 @@
+{
+  "order": [
+    {
+      "attempt": 1,
+      "clip": "0001",
+      "arm": "off",
+      "s0_play": 1,
+      "direct_rule": true
+    },
+    {
+      "attempt": 2,
+      "clip": "0002",
+      "arm": "off",
+      "s0_play": 2,
+      "direct_rule": true
+    },
+    {
+      "attempt": 3,
+      "clip": "0003",
+      "arm": "off",
+      "s0_play": 3,
+      "direct_rule": true
+    },
+    {
+      "attempt": 4,
+      "clip": "0004",
+      "arm": "off",
+      "s0_play": 4,
+      "direct_rule": true
+    },
+    {
+      "attempt": 5,
+      "clip": "0005",
+      "arm": "off",
+      "s0_play": 5,
+      "direct_rule": true
+    },
+    {
+      "attempt": 6,
+      "clip": "0001",
+      "arm": "on",
+      "s0_play": 1,
+      "direct_rule": true
+    },
+    {
+      "attempt": 7,
+      "clip": "0002",
+      "arm": "on",
+      "s0_play": 2,
+      "direct_rule": true
+    },
+    {
+      "attempt": 8,
+      "clip": "0003",
+      "arm": "on",
+      "s0_play": 3,
+      "direct_rule": true
+    },
+    {
+      "attempt": 9,
+      "clip": "0004",
+      "arm": "on",
+      "s0_play": 4,
+      "direct_rule": true
+    },
+    {
+      "attempt": 10,
+      "clip": "0005",
+      "arm": "on",
+      "s0_play": 5,
+      "direct_rule": true
+    }
+  ],
+  "receipts": [
+    {
+      "attempt": 1,
+      "clip": "0001",
+      "arm": "off"
+    },
+    {
+      "attempt": 2,
+      "clip": "0002",
+      "arm": "off"
+    },
+    {
+      "attempt": 3,
+      "clip": "0003",
+      "arm": "off"
+    },
+    {
+      "attempt": 4,
+      "clip": "0004",
+      "arm": "off"
+    },
+    {
+      "attempt": 5,
+      "clip": "0005",
+      "arm": "off"
+    },
+    {
+      "attempt": 6,
+      "clip": "0001",
+      "arm": "on"
+    },
+    {
+      "attempt": 7,
+      "clip": "0002",
+      "arm": "on"
+    },
+    {
+      "attempt": 8,
+      "clip": "0003",
+      "arm": "on"
+    },
+    {
+      "attempt": 9,
+      "clip": "0004",
+      "arm": "on"
+    },
+    {
+      "attempt": 10,
+      "clip": "0005",
+      "arm": "on"
+    }
+  ],
+  "room": {
+    "segment": "s0",
+    "scorer": "5657c4f81",
+    "played": 10,
+    "unplayed": 0,
+    "answered": [
+      {
+        "play": 1,
+        "clip": "0001",
+        "boot": "synthetic",
+        "verdict_seq": 1,
+        "request": 1,
+        "cohort": "question",
+        "route_offsets_ms": {
+          "words_ms": 200,
+          "cue_ms": null,
+          "chat_first_ms": 500,
+          "first_answer_audio_ms": 900
+        },
+        "session": "session1",
+        "receipt": "complete_question",
+        "reason": "measured",
+        "room_first_answer_us": 35804997,
+        "room_last_input_us": 34305747,
+        "direct": true
+      },
+      {
+        "play": 2,
+        "clip": "0002",
+        "boot": "synthetic",
+        "verdict_seq": 2,
+        "request": 2,
+        "cohort": "question",
+        "route_offsets_ms": {
+          "words_ms": 200,
+          "cue_ms": null,
+          "chat_first_ms": 500,
+          "first_answer_audio_ms": 900
+        },
+        "session": "session1",
+        "receipt": "complete_question",
+        "reason": "measured",
+        "room_first_answer_us": 67804995,
+        "room_last_input_us": 66308875,
+        "direct": true
+      },
+      {
+        "play": 3,
+        "clip": "0003",
+        "boot": "synthetic",
+        "verdict_seq": 3,
+        "request": 3,
+        "cohort": "question",
+        "route_offsets_ms": {
+          "words_ms": 200,
+          "cue_ms": null,
+          "chat_first_ms": 500,
+          "first_answer_audio_ms": 900
+        },
+        "session": "session1",
+        "receipt": "complete_question",
+        "reason": "measured",
+        "room_first_answer_us": 101375005,
+        "room_last_input_us": 99876005,
+        "direct": true
+      },
+      {
+        "play": 4,
+        "clip": "0004",
+        "boot": "synthetic",
+        "verdict_seq": 4,
+        "request": 4,
+        "cohort": "question",
+        "route_offsets_ms": {
+          "words_ms": 200,
+          "cue_ms": null,
+          "chat_first_ms": 500,
+          "first_answer_audio_ms": 900
+        },
+        "session": "session1",
+        "receipt": "complete_question",
+        "reason": "measured",
+        "room_first_answer_us": 133375002,
+        "room_last_input_us": 131879122,
+        "direct": true
+      },
+      {
+        "play": 5,
+        "clip": "0005",
+        "boot": "synthetic",
+        "verdict_seq": 5,
+        "request": 5,
+        "cohort": "question",
+        "route_offsets_ms": {
+          "words_ms": 200,
+          "cue_ms": null,
+          "chat_first_ms": 500,
+          "first_answer_audio_ms": 900
+        },
+        "session": "session1",
+        "receipt": "complete_question",
+        "reason": "measured",
+        "room_first_answer_us": 164179997,
+        "room_last_input_us": 162682997,
+        "direct": true
+      },
+      {
+        "play": 6,
+        "clip": "0001",
+        "boot": "synthetic",
+        "verdict_seq": 6,
+        "request": 6,
+        "cohort": "question",
+        "route_offsets_ms": {
+          "words_ms": 200,
+          "cue_ms": null,
+          "chat_first_ms": 500,
+          "first_answer_audio_ms": 900
+        },
+        "session": "session1",
+        "receipt": "complete_question",
+        "reason": "measured",
+        "room_first_answer_us": 195604997,
+        "room_last_input_us": 194305747,
+        "direct": true
+      },
+      {
+        "play": 7,
+        "clip": "0002",
+        "boot": "synthetic",
+        "verdict_seq": 7,
+        "request": 7,
+        "cohort": "question",
+        "route_offsets_ms": {
+          "words_ms": 200,
+          "cue_ms": null,
+          "chat_first_ms": 500,
+          "first_answer_audio_ms": 900
+        },
+        "session": "session1",
+        "receipt": "complete_question",
+        "reason": "measured",
+        "room_first_answer_us": 227604995,
+        "room_last_input_us": 226308875,
+        "direct": true
+      },
+      {
+        "play": 8,
+        "clip": "0003",
+        "boot": "synthetic",
+        "verdict_seq": 8,
+        "request": 8,
+        "cohort": "question",
+        "route_offsets_ms": {
+          "words_ms": 200,
+          "cue_ms": null,
+          "chat_first_ms": 500,
+          "first_answer_audio_ms": 900
+        },
+        "session": "session1",
+        "receipt": "complete_question",
+        "reason": "measured",
+        "room_first_answer_us": 261175005,
+        "room_last_input_us": 259876005,
+        "direct": true
+      },
+      {
+        "play": 9,
+        "clip": "0004",
+        "boot": "synthetic",
+        "verdict_seq": 9,
+        "request": 9,
+        "cohort": "question",
+        "route_offsets_ms": {
+          "words_ms": 200,
+          "cue_ms": null,
+          "chat_first_ms": 500,
+          "first_answer_audio_ms": 900
+        },
+        "session": "session1",
+        "receipt": "complete_question",
+        "reason": "measured",
+        "room_first_answer_us": 293175002,
+        "room_last_input_us": 291879122,
+        "direct": true
+      },
+      {
+        "play": 10,
+        "clip": "0005",
+        "boot": "synthetic",
+        "verdict_seq": 10,
+        "request": 10,
+        "cohort": "question",
+        "route_offsets_ms": {
+          "words_ms": 200,
+          "cue_ms": null,
+          "chat_first_ms": 500,
+          "first_answer_audio_ms": 900
+        },
+        "session": "session1",
+        "receipt": "complete_question",
+        "reason": "measured",
+        "room_first_answer_us": 323979997,
+        "room_last_input_us": 322682997,
+        "direct": true
+      }
+    ]
+  },
+  "facts": {
+    "strict_room_rows": 10,
+    "counts": {
+      "expected": 6,
+      "contradicted": 4
+    },
+    "rows": [
+      {
+        "play": 1,
+        "request": 1,
+        "verdict_seq": 1,
+        "form": "weekday",
+        "whole_emitted": "expected"
+      },
+      {
+        "play": 2,
+        "request": 2,
+        "verdict_seq": 2,
+        "form": "weekday",
+        "whole_emitted": "contradicted"
+      },
+      {
+        "play": 3,
+        "request": 3,
+        "verdict_seq": 3,
+        "form": "weight",
+        "whole_emitted": "expected"
+      },
+      {
+        "play": 4,
+        "request": 4,
+        "verdict_seq": 4,
+        "form": "weight",
+        "whole_emitted": "contradicted"
+      },
+      {
+        "play": 5,
+        "request": 5,
+        "verdict_seq": 5,
+        "form": "greeting",
+        "whole_emitted": "expected"
+      },
+      {
+        "play": 6,
+        "request": 6,
+        "verdict_seq": 6,
+        "form": "weekday",
+        "whole_emitted": "expected"
+      },
+      {
+        "play": 7,
+        "request": 7,
+        "verdict_seq": 7,
+        "form": "weekday",
+        "whole_emitted": "contradicted"
+      },
+      {
+        "play": 8,
+        "request": 8,
+        "verdict_seq": 8,
+        "form": "weight",
+        "whole_emitted": "expected"
+      },
+      {
+        "play": 9,
+        "request": 9,
+        "verdict_seq": 9,
+        "form": "weight",
+        "whole_emitted": "contradicted"
+      },
+      {
+        "play": 10,
+        "request": 10,
+        "verdict_seq": 10,
+        "form": "greeting",
+        "whole_emitted": "expected"
+      }
+    ]
+  }
+}
