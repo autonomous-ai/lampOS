@@ -147,8 +147,10 @@ night do not supply independent population 95% intervals.
 
 `bad_moments.py` reports all eight hill-climb rows, with observed counts,
 deduplicated known counts, and unresolved assessments. One categorical bad moment
-per utterance is assigned once, in the documented row priority. Full seconds past
-1.5 s add separate latency units: 2.49 s adds zero; 2.50 s adds one. Exposure is
+per utterance is assigned once, in the documented row priority. A late answer
+(first sound more than 5.0 s after the question ends) is one such moment; the full
+seconds past 1.5 s are reported apart as late_seconds_past_1_5 and never add to
+the total (#9784): 2.49 s gives zero, 2.50 s one. Exposure is
 the measured scene-play phase, including its gaps; warmup, preparation and
 post-run decoding are excluded. Overlap seen only in warmup is diagnostic and
 must not enter an exposure it precedes.

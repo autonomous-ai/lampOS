@@ -35,7 +35,8 @@ unscored utterances (including C seed and B call) contribute overlap evidence
 without contributing call, correctness, latency, or direct-answer guard counts.
 Rows use the priority in ROWS to assign each categorical event exactly once.
 observed_count also reports the row's evidence before cross-row deduplication.
-Latency units add separately. unknown_count counts unresolved line assessments,
+A late answer (first sound > LATE_S) is a categorical row like the others; the seconds past
+1.5 s are only reported (late_seconds_past_1_5), never added to the total (#9784). unknown_count counts unresolved line assessments,
 or one unresolved run-level coverage obligation; it is NOT a bad-event estimate.
 Even an unknown already associated with a known bad utterance blocks completeness.
 Correctness qualification is exposed as qualified, first_night_required, unknown,
@@ -61,11 +62,14 @@ import statistics
 
 VERSION = "bad-moments/1"
 SCENES = ("A", "B", "C", "E")
-ROWS = ("calls_not_answered", "wrong_answers", "latency_full_seconds",
+ROWS = ("calls_not_answered", "wrong_answers", "late_answers",
         "speaking_over_person", "unprompted_room_answers", "reminder",
         "false_wake", "repeat")
 MEASURED = ("false_wake", "repeat", "reminder")
 OUTCOMES = ("answered", "late", "held", "not heard", "unknown")
+# #9784 (First 8 Dec 12:29): a late answer is one whose first sound comes more than LATE_S after the question ends; it
+# counts once, like the other rows. The seconds past 1.5 s are reported apart (late_seconds_past_1_5), outside the score.
+LATE_S, LATE_FLOOR_S = 5.0, 1.5
 
 
 def _number(value):
@@ -245,9 +249,11 @@ def score(result):
                 elif verdict != "correct":
                     unknown["wrong_answers"] += 1
                 if latency is not None and outcome != "unknown":
-                    latency_units += math.floor(max(0, latency - 1.5))
+                    latency_units += math.floor(max(0, latency - LATE_FLOOR_S))
+                    if latency > LATE_S:
+                        evidence["late_answers"].add(token)
                 else:
-                    unknown["latency_full_seconds"] += 1
+                    unknown["late_answers"] += 1
             # The original ACE guard measures direct answers only.
             if scene in ("A", "C", "E"):
                 if outcome == "answered" and latency is not None:
@@ -279,8 +285,8 @@ def score(result):
             evidence[kind].add(token)
     assigned, rows = set(), {}
     for name in ROWS:
-        observed = latency_units if name == "latency_full_seconds" else len(evidence[name])
-        count = latency_units if name == "latency_full_seconds" else len(evidence[name] - assigned)
+        observed = len(evidence[name])
+        count = len(evidence[name] - assigned)
         assigned.update(evidence[name])
         rows[name] = {"known_count": count, "observed_count": observed,
                       "unknown_count": unknown[name], "covered": unknown[name] == 0,
@@ -289,6 +295,7 @@ def score(result):
     complete = measurement_complete and all(row["covered"] for row in rows.values())
     return {"version": VERSION, "block_id": block_id, "rows": rows,
             "known_total_lower_bound": lower_bound, "complete": complete,
+            "late_seconds_past_1_5": latency_units,
             "total": lower_bound if complete else None,
             "exposure_s": exposure, "exposure_hours": exposure / 3600,
             "exposure_known": exposure_known, "measurement_complete": measurement_complete,

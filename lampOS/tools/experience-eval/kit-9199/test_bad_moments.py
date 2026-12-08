@@ -69,17 +69,19 @@ class ScoreTests(unittest.TestCase):
         lines += [line(4, "A", "not heard", None), line(5, "B", "late", 3.5)]
         scored = bm.score(result(lines))
         self.assertEqual(scored["rows"]["calls_not_answered"]["known_count"], 5)
-        self.assertEqual(scored["rows"]["latency_full_seconds"]["known_count"], 2)
-        self.assertEqual(scored["total"], 7)
+        self.assertEqual(scored["rows"]["late_answers"]["known_count"], 0)
+        self.assertEqual(scored["late_seconds_past_1_5"], 2)
+        self.assertEqual(scored["total"], 5)
         self.assertEqual(scored["guards"]["direct"]["B"]["direct"], 0)
 
     def test_fractional_latency_boundaries(self):
-        for latency, units in ((0, 0), (1.5, 0), (1.999, 0), (2.499999, 0),
-                               (2.5, 1), (3.499999, 1), (3.5, 2), (4.9, 3)):
+        for latency, units, late in ((0, 0, 0), (1.5, 0, 0), (1.999, 0, 0), (2.499999, 0, 0),
+                                     (2.5, 1, 0), (3.5, 2, 0), (5.0, 3, 0), (5.000001, 3, 1), (9.9, 8, 1)):
             with self.subTest(latency=latency):
                 scored = bm.score(result([line(latency=latency)]))
-                self.assertEqual(scored["rows"]["latency_full_seconds"]["known_count"], units)
-                self.assertEqual(scored["total"], units)
+                self.assertEqual(scored["rows"]["late_answers"]["known_count"], late)
+                self.assertEqual(scored["late_seconds_past_1_5"], units)
+                self.assertEqual(scored["total"], late)
 
     def test_categorical_dedup_and_latency_adds(self):
         raw = result([line("utterance-0", latency=4.5, overlap=True)], events=[
@@ -87,12 +89,13 @@ class ScoreTests(unittest.TestCase):
             {"kind": "false_wake", "event_id": 2, "utterance_id": "utterance-0"}])
         raw["answer_correctness"]["lines"][0]["verdict"] = "wrong"
         scored = bm.score(raw)
-        self.assertEqual(scored["known_total_lower_bound"], 4)
+        self.assertEqual(scored["known_total_lower_bound"], 1)
+        self.assertEqual(scored["late_seconds_past_1_5"], 3)
         self.assertEqual(scored["rows"]["wrong_answers"]["known_count"], 1)
         for name in ("repeat", "false_wake", "speaking_over_person"):
             self.assertEqual(scored["rows"][name]["known_count"], 0)
             self.assertEqual(scored["rows"][name]["observed_count"], 1)
-        self.assertEqual(sum(r["known_count"] for r in scored["rows"].values()), 4)
+        self.assertEqual(sum(r["known_count"] for r in scored["rows"].values()), 1)
 
     def test_identical_duplicate_lines_and_events_count_once(self):
         raw = result([line(0, overlap=True), line(0, overlap=True)], events=[
@@ -142,7 +145,7 @@ class ScoreTests(unittest.TestCase):
     def test_unknown_outcome_overlap_and_latency_gate_total(self):
         raw = result([line(outcome="unknown", latency=None, overlap=None)])
         scored = bm.score(raw)
-        for name in ("calls_not_answered", "wrong_answers", "latency_full_seconds", "speaking_over_person"):
+        for name in ("calls_not_answered", "wrong_answers", "late_answers", "speaking_over_person"):
             self.assertEqual(scored["rows"][name]["unknown_count"], 1)
         self.assertIsNone(scored["total"])
 
@@ -151,7 +154,7 @@ class ScoreTests(unittest.TestCase):
         raw.pop("answer_correctness")
         scored = bm.score(raw)
         self.assertEqual(scored["rows"]["calls_not_answered"]["unknown_count"], 0)
-        self.assertEqual(scored["rows"]["latency_full_seconds"]["unknown_count"], 1)
+        self.assertEqual(scored["rows"]["late_answers"]["unknown_count"], 1)
         self.assertEqual(scored["rows"]["wrong_answers"]["unknown_count"], 1)
 
     def test_unknown_stays_unknown_even_after_categorical_dedup(self):
@@ -252,7 +255,8 @@ class ScoreTests(unittest.TestCase):
         raw = result(played["lines"])
         raw.update(played)
         scored = bm.score(raw)
-        self.assertEqual(scored["total"], 2)
+        self.assertEqual(scored["total"], 0)   # 3.5 s is under the 5.0 s late rule (#9784)
+        self.assertEqual(scored["late_seconds_past_1_5"], 2)
         self.assertEqual(scored["guards"]["ace_latency_s"], [3.5])
 
     def test_score_played_integration_with_warmup_seed_and_call(self):
@@ -303,7 +307,7 @@ class ScoreTests(unittest.TestCase):
                 self.assertEqual(scored["total"], len(in_exposure))
                 self.assertEqual(scored["rows"]["speaking_over_person"]["known_count"], len(in_exposure))
                 self.assertEqual(scored["rows"]["repeat"]["observed_count"], len(in_exposure))
-                for category in ("calls_not_answered", "wrong_answers", "latency_full_seconds"):
+                for category in ("calls_not_answered", "wrong_answers", "late_answers"):
                     self.assertEqual(scored["rows"][category]["known_count"], 0)
                     self.assertEqual(scored["rows"][category]["unknown_count"], 0)
                 self.assertEqual(scored["guards"]["ace_latency_s"], [1.0])

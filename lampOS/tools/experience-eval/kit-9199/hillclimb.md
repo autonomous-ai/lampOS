@@ -33,7 +33,8 @@ Notes:
 **The score: bad moments per hour of use.** Lower is better. Each one counts once:
 - a call not answered;
 - a question answered wrong (judged against the scene's truth);
-- an answer later than 1.5 s, counted once for each full second past 1.5 s;
+- an answer whose first sound comes more than 5.0 s after the question ends, counted once (#9784, 8 Dec; the
+  seconds past 1.5 s are reported apart, outside the score);
 - the lamp speaking over a person;
 - an unprompted answer to room talk;
 - a reminder said over talk, or more than 10 s after a pause;

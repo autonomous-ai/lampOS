@@ -11,9 +11,9 @@ What was changed for the copy, and nothing else:
 
 What is known to be wrong or unfinished (see #9784):
 - it has never produced a full number: the 1 Dec night failed on clock sync, then on the build guard;
-- `bad_moments.py` still counts one unit for each full second an answer is later than 1.5 s. The rule from 8 Dec:
-  a late answer is one whose first sound comes more than 5.0 s after the question ends, and it counts once; the
-  late seconds become a block of their own outside the score;
+- (fixed on seventh/experience-eval, #9784) `bad_moments.py` counted one unit for each full second an answer was
+  later than 1.5 s. Now a late answer is one whose first sound comes more than 5.0 s after the question ends, and it
+  counts once; the seconds past 1.5 s are reported as `late_seconds_past_1_5`, outside the score;
 - answer capture through the host's microphone needs a host whose microphone an agent may open.
 
 `hillclimb.md` is the method; `README.md` is how a night is run.
