@@ -3614,6 +3614,8 @@ fn second_route_worker_environment(
         crate::remember::HITS_TOLD_ENVIRONMENT,
         // And a told line's times counted from its own day (8 Dec).
         crate::remember::TOLD_SAID_DAY_ENVIRONMENT,
+        // And a line the search ranked told without a shared word (8 Dec).
+        crate::remember::TOLD_RANKED_ENVIRONMENT,
         // The bound of the turn's memory searches, a number of ms the
         // worker reads (Jade, 7 Dec: a 180-day store's searches past 60 ms).
         crate::remember::HITS_WITHIN_MS_ENVIRONMENT,
@@ -4230,6 +4232,7 @@ mod tests {
             crate::remember::HITS_JOURNAL_ENVIRONMENT,
             crate::remember::HITS_TOLD_ENVIRONMENT,
             crate::remember::TOLD_SAID_DAY_ENVIRONMENT,
+            crate::remember::TOLD_RANKED_ENVIRONMENT,
             crate::remember::HITS_WITHIN_MS_ENVIRONMENT,
             crate::remember::RECALL_STEM_ENVIRONMENT,
             crate::remember::sole_owner::ENVIRONMENT,
@@ -5753,6 +5756,7 @@ mod tests {
                     || name == crate::remember::TOLD_SAID_DAY_ENVIRONMENT
                     || name == crate::remember::RECALL_STEM_ENVIRONMENT
                     || name == crate::remember::sole_owner::ENVIRONMENT
+                    || name == crate::remember::TOLD_RANKED_ENVIRONMENT
                     || name == crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT
                     || name == crate::second_provider::FACE_NAME_ENVIRONMENT
                     || name == crate::second_provider::BUSY_ENDS_SOONER_ENVIRONMENT
@@ -6049,6 +6053,7 @@ mod tests {
                     "LAMP_MEMORY_STABLE_ID=on",
                     "LAMP_MEMORY_STRENGTH=on",
                     "LAMP_MEMORY_THREADS=on",
+                    "LAMP_MEMORY_TOLD_RANKED=on",
                     "LAMP_MEMORY_TOLD_SAID_DAY=on",
                     "LAMP_MEMORY_UNPLACED_SOLE_OWNER=on",
                     "LAMP_MEMORY_UNSURE_NOT_KEPT=on",
