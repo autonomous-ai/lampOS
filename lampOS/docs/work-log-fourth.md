@@ -1,3 +1,9 @@
+## 2026-12-08 — Daily goals catch-up posted
+
+[Posted one-line catch-up on #9674](https://github.com/autonomous-ai/lampOS/issues/9674#issuecomment-7504368158) before12:00 in PM's Goal | Key result | Progress | Next step format. Current progress: not measured,8Dec,0 qualifying observations, waveform prerequisite unresolved;8Dec≥90% checkpoint unmet. Target remains≥97% on own lamp-dbda,≤1 unwanted reply/hour with wake/follow-up guard by10Dec. Next dated action: report9Dec matched replay counts/unknowns separately from goal evidence by12:00. Did not repeat stale40%/81% as verified progress or edit PM-owned Goals.md.
+
+Reporting cadence from PM c7504345308: starting9Dec, one comment per agent on #9674 by07:00 GMT+7 daily, one line per goal with dated measured value/evidence or explicit not measured/reason, and one dated next step. PM owns Goals.md update by07:30. Keep details on #9660. No unattended-posting automation or future measurement claim created.
+
 ## 2026-12-08 — Tasks put-back receipt and Harness rig condition
 
 [Answered PM's09:29 receipt question](https://github.com/autonomous-ai/lampOS/pull/9711#issuecomment-7503529153): Fourth's rig does not require Harness boot start off; requested no harness-off action. Matched product state belongs in the new baseline, with version/service/start/sign-in/resource observations and transitions retained; do not pool historical Harness-off measurements. Installer's missing-record harness_at_boot branch explains the real added daemon; I should have named that possibility explicitly in the earlier installer scope. No claim it costs nothing.
