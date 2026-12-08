@@ -1590,17 +1590,37 @@ const TIMED: &[&str] = &[
 /// Services a round starts, or another unit requires (the apps' folders), and never enabled.
 const STARTED_BY_A_ROUND: &[&str] = &[crate::apply::UNIT, "lamp-apps-folders.service"];
 
+/// Units `deploy/product/` holds that `install` leaves out until their lamp
+/// check: the keeper's restart helper (#2193). No round adds them, whether
+/// this program lists them or a build carries them.
+pub(crate) const LEFT_OUT: &[&str] =
+    &["lamp-keeper-restart.socket", "lamp-keeper-restart@.service"];
+
+/// A service `install` enables by its name alone: not a template, not timed,
+/// not started by a round.
+fn enabled_service(name: &str) -> bool {
+    name.ends_with(".service")
+        && !name.contains('@')
+        && !TIMED.contains(&name)
+        && !STARTED_BY_A_ROUND.contains(&name)
+}
+
+/// Whether a round may add a product unit that a build carries and this
+/// program does not list, enabled as `install` enables its kind: only an
+/// ordinary service, which `install` enables by its name. A socket, a
+/// timer, a path or a template has each its own line in [`enabled`], which
+/// an older program cannot know, so it waits for a round of a program that
+/// lists it. Never a unit [`LEFT_OUT`].
+pub(crate) fn enabled_when_added(name: &str) -> bool {
+    enabled_service(name) && !LEFT_OUT.contains(&name)
+}
+
 /// The units enabled: the target, and what starts outside it.
 pub(crate) fn enabled() -> Vec<String> {
     PRODUCT
         .iter()
         .map(|(name, _)| *name)
-        .filter(|name| {
-            name.ends_with(".service")
-                && !name.contains('@')
-                && !TIMED.contains(name)
-                && !STARTED_BY_A_ROUND.contains(name)
-        })
+        .filter(|name| enabled_service(name))
         .chain([
             "lampos.target",
             "lamp-records.timer",
@@ -4391,8 +4411,6 @@ mod tests {
     /// why it is not yet; every socket installed is enabled.
     #[test]
     fn every_deploy_product_unit_is_installed_or_named_left_out() {
-        // Left out until its lamp check: the keeper's restart helper (#2193).
-        const LEFT_OUT: &[&str] = &["lamp-keeper-restart.socket", "lamp-keeper-restart@.service"];
         let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product");
         let listed: Vec<&str> = PRODUCT.iter().map(|(name, _)| *name).collect();
         let mut missing = Vec::new();
