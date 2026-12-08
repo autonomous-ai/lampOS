@@ -111,6 +111,8 @@ struct Script {
     /// Each of a chat's events waits this long (on the test's clock), as a
     /// streamed reply's pieces come apart.
     piece_gap: Option<Duration>,
+    /// Per-event arrival gaps frozen from a synthetic host chat stream.
+    recorded_gaps: Mutex<VecDeque<Vec<Duration>>>,
     /// Speech of this sentence starts late.
     slow: Option<&'static str>,
     /// How late `slow` starts: 30 ms unless set.
@@ -347,18 +349,30 @@ impl Services for Script {
             .pop_front()
             .or(self.first_event_after);
         let gap = self.piece_gap;
+        let recorded = self.recorded_gaps.lock().unwrap().pop_front();
+        if let Some(gaps) = &recorded {
+            assert_eq!(gaps.len(), events.len());
+        }
         let scripted = stream::once(async move {
             if let Some(delay) = delay {
                 tokio::time::sleep(delay).await;
             }
         })
         .filter_map(|()| async { None })
-        .chain(stream::iter(events).then(move |event| async move {
-            if let Some(gap) = gap {
-                tokio::time::sleep(gap).await;
-            }
-            event
-        }));
+        .chain(
+            stream::iter(events.into_iter().enumerate()).then(move |(i, event)| {
+                let delay = match &recorded {
+                    Some(gaps) => Some(gaps[i]).filter(|d| !d.is_zero()),
+                    None => gap,
+                };
+                async move {
+                    if let Some(delay) = delay {
+                        tokio::time::sleep(delay).await;
+                    }
+                    event
+                }
+            }),
+        );
         if self.hold_chat {
             scripted
                 .chain(stream::pending().map(move |never: ()| {

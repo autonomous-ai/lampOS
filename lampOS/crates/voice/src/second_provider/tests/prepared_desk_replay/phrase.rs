@@ -1,0 +1,282 @@
+use super::*;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+#[derive(Deserialize)]
+struct Piece {
+    text: String,
+    at_ms: u64,
+}
+
+#[derive(Deserialize)]
+struct Stream {
+    pieces: Vec<Piece>,
+    stop: String,
+}
+
+impl Stream {
+    fn enqueue(&self, script: &Script) {
+        assert_eq!(self.stop, "stop", "incomplete frozen generation");
+        assert!(!self.pieces.is_empty(), "stream had no content");
+        let mut last = self.pieces[0].at_ms;
+        let mut events = Vec::new();
+        let mut gaps = Vec::new();
+        for piece in &self.pieces {
+            gaps.push(Duration::from_millis(
+                piece.at_ms.checked_sub(last).unwrap(),
+            ));
+            events.push(text(&piece.text));
+            last = piece.at_ms;
+        }
+        gaps.push(Duration::ZERO);
+        events.push(Ok(ChatEvent::Done));
+        script.chats.lock().unwrap().push_back(events);
+        script.recorded_gaps.lock().unwrap().push_back(gaps);
+    }
+}
+
+#[derive(Deserialize)]
+struct Case {
+    id: String,
+    ask: String,
+    early: String,
+    control: bool,
+}
+
+#[derive(Deserialize)]
+struct Corpus {
+    requests: Vec<Case>,
+    streams: BTreeMap<String, Stream>,
+}
+
+#[derive(Serialize)]
+struct Outcome {
+    packet_ms: Option<u64>,
+    complete_ms: u64,
+    pieces: Vec<String>,
+    tts_requests: usize,
+    chats: usize,
+    early_chats: usize,
+    tools: usize,
+}
+
+async fn run(
+    row: StageRow,
+    case: &Case,
+    corpus: &Corpus,
+    early_ms: Option<u64>,
+    words: usize,
+    speech_ms: u64,
+) -> Outcome {
+    let ms = Duration::from_millis;
+    let (send, early) = mpsc::unbounded_channel();
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok(case.ask.clone())].into()),
+        live_early: Mutex::new(Some(early)),
+        finish_after: Some(ms(row.finalize)),
+        first_event_after: Some(ms(row.words_to_event)),
+        speech_after: Some(ms(speech_ms)),
+        ..Default::default()
+    });
+    corpus.streams[&case.early].enqueue(&script);
+    let (engine, tools, _) = scripted(script.clone());
+    let mut engine = engine
+        .announcing(false)
+        .taking_simple_calls()
+        .cutting_first_words(words)
+        .noting_whether_called(Arc::new(|_, _| Some(worker::SIMPLE_NOTE)));
+    Arc::get_mut(&mut engine.shared).unwrap().called_question = true;
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    if case.control && early_ms.is_some() {
+        send.send(net::Early::Words(case.early.clone())).unwrap();
+        // The opening's provisional words are superseded before the full ask ends.
+        tokio::time::sleep(ms(750)).await;
+        send.send(net::Early::Resumed).unwrap();
+        engine.submit(audio(1, 2));
+        tokio::time::sleep(ms(240)).await;
+    }
+    let origin = tokio::time::Instant::now();
+    if !case.control
+        && let Some(at) = early_ms.filter(|at| *at < row.quiet)
+    {
+        tokio::time::sleep_until(origin + ms(at)).await;
+        send.send(net::Early::Words(case.early.clone())).unwrap();
+    }
+    tokio::time::sleep_until(origin + ms(row.quiet)).await;
+    assert!(tools.lock().unwrap().is_empty());
+    assert!(script.spoken.lock().unwrap().is_empty());
+    let early_chats = script.asked.lock().unwrap().len();
+    // Anything newly dispatched after the final receives its own full-question stream.
+    script.chats.lock().unwrap().clear();
+    script.recorded_gaps.lock().unwrap().clear();
+    corpus.streams[&case.ask].enqueue(&script);
+    engine.submit(end(1));
+    let mut packet_ms = None;
+    let mut spoken = Vec::new();
+    tokio::time::timeout(ms(20000), async {
+        loop {
+            match engine.next().await {
+                ProviderOutput::Audio { .. } => {
+                    packet_ms.get_or_insert(origin.elapsed().as_millis() as u64);
+                }
+                ProviderOutput::Transcript {
+                    request: Some(1),
+                    text,
+                    ..
+                } if !text.is_empty() => {
+                    spoken.push(text);
+                }
+                ProviderOutput::TurnComplete { .. } => break,
+                _ => {}
+            }
+        }
+    })
+    .await
+    .expect("turn must complete");
+    if let Some(first) = packet_ms {
+        assert!(first >= row.quiet + row.finalize);
+    }
+    let result = Outcome {
+        packet_ms,
+        complete_ms: origin.elapsed().as_millis() as u64,
+        pieces: spoken,
+        tts_requests: script.spoken.lock().unwrap().len(),
+        chats: script.asked.lock().unwrap().len(),
+        early_chats,
+        tools: tools.lock().unwrap().len(),
+    };
+    assert_eq!(result.tools, 0);
+    if case.control && early_ms.is_some() {
+        assert_eq!((result.early_chats, result.chats), (1, 2));
+    }
+    result
+}
+
+#[tokio::test(start_paused = true)]
+#[ignore = "set LAMP_PHRASE_STREAMS to the frozen synthetic host chat corpus"]
+async fn compare_first_phrase_on_prepared_chat() {
+    let path = std::env::var("LAMP_PHRASE_STREAMS").unwrap();
+    let corpus: Corpus = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let profiles = if let Ok(joined) = std::env::var("LAMP_S0_TIMELINE") {
+        let report: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(joined).unwrap()).unwrap();
+        assert_eq!(report["segment"], "s0");
+        let room = report["room_export_present"].as_bool().unwrap();
+        report["replies"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .enumerate()
+            .filter_map(|(i, r)| match joined_profile(r, room) {
+                Ok((timing, clock)) => Some((i as u64, clock, timing)),
+                Err(reason) => {
+                    eprintln!("s0-phrase row={i} excluded={reason}");
+                    None
+                }
+            })
+            .collect::<Vec<_>>()
+    } else {
+        DESK_ROWS
+            .into_iter()
+            .map(|(id, quiet, words, event, audio)| {
+                (
+                    id,
+                    "prior_desk_detector",
+                    StageRow::from_offsets(quiet, words, event, audio),
+                )
+            })
+            .collect()
+    };
+    eprintln!("phrase replay: {} eligible timing profiles", profiles.len());
+    for (profile, clock, row) in profiles {
+        for case in &corpus.requests {
+            let calibration = run(row, case, &corpus, None, 4, 0).await;
+            // The desk event-to-audio duration already includes first-phrase assembly.
+            // Use only the remaining time for the TTS fixture, in both arms.
+            let unprepared = row.quiet + row.finalize + row.words_to_event;
+            let assembly = calibration
+                .packet_ms
+                .map(|at| at.saturating_sub(unprepared));
+            let speech_ms = assembly.and_then(|ms| row.event_to_audio.checked_sub(ms));
+            for early_ms in [500, 1000] {
+                let off = run(
+                    row,
+                    case,
+                    &corpus,
+                    Some(early_ms),
+                    4,
+                    speech_ms.unwrap_or(0),
+                )
+                .await;
+                let on = run(
+                    row,
+                    case,
+                    &corpus,
+                    Some(early_ms),
+                    3,
+                    speech_ms.unwrap_or(0),
+                )
+                .await;
+                assert_eq!(off.chats, on.chats);
+                assert_eq!(off.early_chats, on.early_chats);
+                let normalize = |parts: &[String]| {
+                    parts
+                        .join(" ")
+                        .split_whitespace()
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                };
+                assert_eq!(normalize(&off.pieces), normalize(&on.pieces), "{}", case.id);
+                println!(
+                    "PHRASE {}",
+                    serde_json::json!({
+                        "id": case.id, "profile":profile, "clock":clock, "early_ms":early_ms, "speech_ms":speech_ms,
+                        "assembly_ms":assembly, "off":off, "on":on
+                    })
+                );
+            }
+        }
+    }
+}
+
+/// The ordinary endpoint can hide a real change in phrase boundaries. Choose
+/// a row where the chat is still streaming when the final words are confirmed.
+#[tokio::test(start_paused = true)]
+async fn three_word_first_phrase_can_advance_a_packet() {
+    let ask = "Hey Lamp, what is it like outside?".to_owned();
+    let case = Case {
+        id: "mechanism".into(),
+        ask: ask.clone(),
+        early: ask.clone(),
+        control: false,
+    };
+    let pieces = [
+        (0, "It is warm "),
+        (75, "and sunny in "),
+        (210, "Hanoi today."),
+    ]
+    .into_iter()
+    .map(|(at_ms, s)| Piece {
+        at_ms,
+        text: s.into(),
+    })
+    .collect();
+    let corpus = Corpus {
+        requests: vec![],
+        streams: BTreeMap::from([(
+            ask,
+            Stream {
+                pieces,
+                stop: "stop".into(),
+            },
+        )]),
+    };
+    let (_, quiet, words, event, audio) = DESK_ROWS[0];
+    let profile = StageRow::from_offsets(quiet, words, event, audio);
+    let four = run(profile, &case, &corpus, Some(500), 4, 546).await;
+    let three = run(profile, &case, &corpus, Some(500), 3, 546).await;
+    assert_eq!(four.pieces, ["It is warm and", " sunny in Hanoi today."]);
+    assert_eq!(three.pieces, ["It is warm", " and sunny in Hanoi today."]);
+    assert_eq!(four.packet_ms.unwrap() - three.packet_ms.unwrap(), 75);
+}

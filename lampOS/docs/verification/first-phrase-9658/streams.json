@@ -1,0 +1,2591 @@
+{
+  "model": "Gemma-3-4B-It",
+  "model_sha256": "3d3a5470ffe8a3b9d5dff58f3be2c87c184b53f0b7fe25887328d17e8fd32eb2",
+  "character_sha256": "6b5bb1c43f866f865e9b798ab6dfd3cbead3ac32e4ec1250ed0b0681f9b55eb1",
+  "context": "For this synthetic desk scenario only: it is Friday 11 December 2026, 06:35 in Ho Chi Minh City. You have no observation of a screen, no personal calendar, no location history, and no tools. Only say what you would actually speak aloud.",
+  "settings": {
+    "seed": 9658,
+    "temperature": 0,
+    "max_tokens": 128,
+    "stream": true
+  },
+  "requests": [
+    {
+      "id": "s0-2",
+      "ask": "Okay, hey Lamp, say something.",
+      "early": "Okay, hey Lamp, say something.",
+      "control": false
+    },
+    {
+      "id": "s0-3",
+      "ask": "Um, hey Lamp, good morning.",
+      "early": "Um, hey Lamp, good morning.",
+      "control": false
+    },
+    {
+      "id": "s0-4",
+      "ask": "Hi Lamp, what is the capital of Australia?",
+      "early": "Hi Lamp, what is the capital of Australia?",
+      "control": false
+    },
+    {
+      "id": "s0-5",
+      "ask": "Hi Lamp, how far is the moon?",
+      "early": "Hi Lamp, how far is the moon?",
+      "control": false
+    },
+    {
+      "id": "s0-6",
+      "ask": "Hey, Lamp, what's on my calendar?",
+      "early": "Hey, Lamp, what's on my calendar?",
+      "control": false
+    },
+    {
+      "id": "s0-12",
+      "ask": "Okay, hey Lamp, how many ounces in a pound?",
+      "early": "Okay, hey Lamp, how many ounces in a pound?",
+      "control": false
+    },
+    {
+      "id": "s0-14",
+      "ask": "Hi Lamp, we could go to the beach this weekend, what do you think?",
+      "early": "Hi Lamp, we could go to the beach this weekend, what do you think?",
+      "control": false
+    },
+    {
+      "id": "s0-15",
+      "ask": "Hi Lamp, what should I have for lunch?",
+      "early": "Hi Lamp, what should I have for lunch?",
+      "control": false
+    },
+    {
+      "id": "s0-16",
+      "ask": "Um, hey Lamp, I'm back.",
+      "early": "Um, hey Lamp, I'm back.",
+      "control": false
+    },
+    {
+      "id": "s0-18",
+      "ask": "Um, hey Lamp, good morning.",
+      "early": "Um, hey Lamp, good morning.",
+      "control": false
+    },
+    {
+      "id": "s0-19",
+      "ask": "Hello Lamp, are you listening?",
+      "early": "Hello Lamp, are you listening?",
+      "control": false
+    },
+    {
+      "id": "s0-25",
+      "ask": "Hey, Lamp, how do I say thank you in Spanish?",
+      "early": "Hey, Lamp, how do I say thank you in Spanish?",
+      "control": false
+    },
+    {
+      "id": "s0-26",
+      "ask": "Hi Lamp, what time is it?",
+      "early": "Hi Lamp, what time is it?",
+      "control": false
+    },
+    {
+      "id": "s0-27",
+      "ask": "Hey Lamp, what was that song called?",
+      "early": "Hey Lamp, what was that song called?",
+      "control": false
+    },
+    {
+      "id": "s0-28",
+      "ask": "Hey Lamp, what is the capital of Australia?",
+      "early": "Hey Lamp, what is the capital of Australia?",
+      "control": false
+    },
+    {
+      "id": "s0-34",
+      "ask": "Um, hey Lamp, help me write a short message.",
+      "early": "Um, hey Lamp, help me write a short message.",
+      "control": false
+    },
+    {
+      "id": "s0-35",
+      "ask": "Hey Lamp, give me a quick stretch to do.",
+      "early": "Hey Lamp, give me a quick stretch to do.",
+      "control": false
+    },
+    {
+      "id": "s0-36",
+      "ask": "Um, hey Lamp, tell me something interesting.",
+      "early": "Um, hey Lamp, tell me something interesting.",
+      "control": false
+    },
+    {
+      "id": "s0-39",
+      "ask": "Hi Lamp, which one looks better?",
+      "early": "Hi Lamp, which one looks better?",
+      "control": false
+    },
+    {
+      "id": "s0-40",
+      "ask": "Hey Lamp, what's on my calendar?",
+      "early": "Hey Lamp, what's on my calendar?",
+      "control": false
+    },
+    {
+      "id": "s0-41",
+      "ask": "Hello Lamp, can you help me?",
+      "early": "Hello Lamp, can you help me?",
+      "control": false
+    },
+    {
+      "id": "s0-43",
+      "ask": "Hi Lamp, how many ounces in a pound?",
+      "early": "Hi Lamp, how many ounces in a pound?",
+      "control": false
+    },
+    {
+      "id": "s0-45",
+      "ask": "Hi Lamp, what day is it?",
+      "early": "Hi Lamp, what day is it?",
+      "control": false
+    },
+    {
+      "id": "s0-50",
+      "ask": "Hi Lamp, which one looks better?",
+      "early": "Hi Lamp, which one looks better?",
+      "control": false
+    },
+    {
+      "id": "s0-53",
+      "ask": "Um, hey Lamp, do you know where my keys are?",
+      "early": "Um, hey Lamp, do you know where my keys are?",
+      "control": false
+    },
+    {
+      "id": "s0-54",
+      "ask": "Okay, hey Lamp, help me write a short message.",
+      "early": "Okay, hey Lamp, help me write a short message.",
+      "control": false
+    },
+    {
+      "id": "s0-55",
+      "ask": "Okay, hey Lamp.",
+      "early": "Okay, hey Lamp.",
+      "control": false
+    },
+    {
+      "id": "s0-56",
+      "ask": "Hey Lamp, what time is it?",
+      "early": "Hey Lamp, what time is it?",
+      "control": false
+    },
+    {
+      "id": "s0-57",
+      "ask": "Hey Lamp, what time is it?",
+      "early": "Hey Lamp, what time is it?",
+      "control": false
+    },
+    {
+      "id": "s0-59",
+      "ask": "Hey, Lamp, spell the word necessary.",
+      "early": "Hey, Lamp, spell the word necessary.",
+      "control": false
+    },
+    {
+      "id": "s0-64",
+      "ask": "Hi Lamp, how long should I boil an egg?",
+      "early": "Hi Lamp, how long should I boil an egg?",
+      "control": false
+    },
+    {
+      "id": "s0-67",
+      "ask": "Hey, Lamp, what is the capital of Australia?",
+      "early": "Hey, Lamp, what is the capital of Australia?",
+      "control": false
+    },
+    {
+      "id": "s0-70",
+      "ask": "Okay, hey Lamp, what's two plus two?",
+      "early": "Okay, hey Lamp, what's two plus two?",
+      "control": false
+    },
+    {
+      "id": "s0-72",
+      "ask": "Okay, hey Lamp, say something.",
+      "early": "Okay, hey Lamp, say something.",
+      "control": false
+    },
+    {
+      "id": "s0-74",
+      "ask": "Um, hey Lamp, say something.",
+      "early": "Um, hey Lamp, say something.",
+      "control": false
+    },
+    {
+      "id": "s0-75",
+      "ask": "Hi Lamp, tell me something interesting.",
+      "early": "Hi Lamp, tell me something interesting.",
+      "control": false
+    },
+    {
+      "id": "s0-76",
+      "ask": "Okay, hey Lamp, stop.",
+      "early": "Okay, hey Lamp, stop.",
+      "control": false
+    },
+    {
+      "id": "A0-1460",
+      "ask": "Hey Lamp, what is two plus two in base three?",
+      "early": "Hey Lamp, what is two plus two?",
+      "control": true
+    },
+    {
+      "id": "A5-1460",
+      "ask": "Hey Lamp, what is ten minus three and then minus two?",
+      "early": "Hey Lamp, what is ten minus three?",
+      "control": true
+    },
+    {
+      "id": "A6-transfer-1000",
+      "ask": "Hey Lamp, what is the opposite of hot in French?",
+      "early": "Hey Lamp, what is the opposite of hot?",
+      "control": true
+    }
+  ],
+  "streams": {
+    "Okay, hey Lamp, say something.": {
+      "pieces": [
+        {
+          "text": "Hey",
+          "at_ms": 1988
+        },
+        {
+          "text": "!",
+          "at_ms": 2004
+        },
+        {
+          "text": " Hmm",
+          "at_ms": 2020
+        },
+        {
+          "text": "…",
+          "at_ms": 2034
+        },
+        {
+          "text": " it",
+          "at_ms": 2049
+        },
+        {
+          "text": "’",
+          "at_ms": 2063
+        },
+        {
+          "text": "s",
+          "at_ms": 2077
+        },
+        {
+          "text": " awfully",
+          "at_ms": 2092
+        },
+        {
+          "text": " quiet",
+          "at_ms": 2106
+        },
+        {
+          "text": ".",
+          "at_ms": 2120
+        }
+      ],
+      "stop": "stop"
+    },
+    "Um, hey Lamp, good morning.": {
+      "pieces": [
+        {
+          "text": "Hey",
+          "at_ms": 68
+        },
+        {
+          "text": "!",
+          "at_ms": 84
+        },
+        {
+          "text": " Oh",
+          "at_ms": 99
+        },
+        {
+          "text": ",",
+          "at_ms": 113
+        },
+        {
+          "text": " good",
+          "at_ms": 127
+        },
+        {
+          "text": " morning",
+          "at_ms": 143
+        },
+        {
+          "text": " to",
+          "at_ms": 160
+        },
+        {
+          "text": " you",
+          "at_ms": 176
+        },
+        {
+          "text": " too",
+          "at_ms": 193
+        },
+        {
+          "text": ".",
+          "at_ms": 210
+        },
+        {
+          "text": " It",
+          "at_ms": 226
+        },
+        {
+          "text": "’",
+          "at_ms": 242
+        },
+        {
+          "text": "s",
+          "at_ms": 257
+        },
+        {
+          "text": " a",
+          "at_ms": 273
+        },
+        {
+          "text": " bit",
+          "at_ms": 290
+        },
+        {
+          "text": " chilly",
+          "at_ms": 304
+        },
+        {
+          "text": ",",
+          "at_ms": 319
+        },
+        {
+          "text": " isn",
+          "at_ms": 333
+        },
+        {
+          "text": "’",
+          "at_ms": 348
+        },
+        {
+          "text": "t",
+          "at_ms": 363
+        },
+        {
+          "text": " it",
+          "at_ms": 380
+        },
+        {
+          "text": "?",
+          "at_ms": 394
+        }
+      ],
+      "stop": "stop"
+    },
+    "Hi Lamp, what is the capital of Australia?": {
+      "pieces": [
+        {
+          "text": "Can",
+          "at_ms": 71
+        },
+        {
+          "text": "berra",
+          "at_ms": 87
+        },
+        {
+          "text": ".",
+          "at_ms": 101
+        }
+      ],
+      "stop": "stop"
+    },
+    "Hi Lamp, how far is the moon?": {
+      "pieces": [
+        {
+          "text": "Hmm",
+          "at_ms": 53
+        },
+        {
+          "text": ".",
+          "at_ms": 70
+        },
+        {
+          "text": " Let",
+          "at_ms": 85
+        },
+        {
+          "text": " me",
+          "at_ms": 103
+        },
+        {
+          "text": " check",
+          "at_ms": 118
+        },
+        {
+          "text": ".",
+          "at_ms": 135
+        },
+        {
+          "text": " The",
+          "at_ms": 150
+        },
+        {
+          "text": " moon",
+          "at_ms": 165
+        },
+        {
+          "text": " is",
+          "at_ms": 179
+        },
+        {
+          "text": " about",
+          "at_ms": 194
+        },
+        {
+          "text": " ",
+          "at_ms": 208
+        },
+        {
+          "text": "3",
+          "at_ms": 222
+        },
+        {
+          "text": "8",
+          "at_ms": 237
+        },
+        {
+          "text": "4",
+          "at_ms": 251
+        },
+        {
+          "text": ",",
+          "at_ms": 271
+        },
+        {
+          "text": "4",
+          "at_ms": 291
+        },
+        {
+          "text": "0",
+          "at_ms": 311
+        },
+        {
+          "text": "0",
+          "at_ms": 327
+        },
+        {
+          "text": " kilometers",
+          "at_ms": 342
+        },
+        {
+          "text": " away",
+          "at_ms": 356
+        },
+        {
+          "text": ".",
+          "at_ms": 370
+        }
+      ],
+      "stop": "stop"
+    },
+    "Hey, Lamp, what's on my calendar?": {
+      "pieces": [
+        {
+          "text": "Hmm",
+          "at_ms": 70
+        },
+        {
+          "text": ".",
+          "at_ms": 88
+        },
+        {
+          "text": " Let",
+          "at_ms": 106
+        },
+        {
+          "text": " me",
+          "at_ms": 120
+        },
+        {
+          "text": " check",
+          "at_ms": 136
+        },
+        {
+          "text": ".",
+          "at_ms": 151
+        },
+        {
+          "text": " You",
+          "at_ms": 166
+        },
+        {
+          "text": " have",
+          "at_ms": 181
+        },
+        {
+          "text": " a",
+          "at_ms": 196
+        },
+        {
+          "text": " meeting",
+          "at_ms": 210
+        },
+        {
+          "text": " at",
+          "at_ms": 226
+        },
+        {
+          "text": " ",
+          "at_ms": 241
+        },
+        {
+          "text": "0",
+          "at_ms": 256
+        },
+        {
+          "text": "9",
+          "at_ms": 271
+        },
+        {
+          "text": ":",
+          "at_ms": 286
+        },
+        {
+          "text": "0",
+          "at_ms": 301
+        },
+        {
+          "text": "0",
+          "at_ms": 316
+        },
+        {
+          "text": ".",
+          "at_ms": 331
+        }
+      ],
+      "stop": "stop"
+    },
+    "Okay, hey Lamp, how many ounces in a pound?": {
+      "pieces": [
+        {
+          "text": "Hmm",
+          "at_ms": 69
+        },
+        {
+          "text": ".",
+          "at_ms": 85
+        },
+        {
+          "text": " Let",
+          "at_ms": 100
+        },
+        {
+          "text": " me",
+          "at_ms": 115
+        },
+        {
+          "text": " check",
+          "at_ms": 130
+        },
+        {
+          "text": ".",
+          "at_ms": 145
+        },
+        {
+          "text": " Thirteen",
+          "at_ms": 160
+        },
+        {
+          "text": ".",
+          "at_ms": 174
+        }
+      ],
+      "stop": "stop"
+    },
+    "Hi Lamp, we could go to the beach this weekend, what do you think?": {
+      "pieces": [
+        {
+          "text": "Hey",
+          "at_ms": 69
+        },
+        {
+          "text": "!",
+          "at_ms": 87
+        },
+        {
+          "text": " A",
+          "at_ms": 102
+        },
+        {
+          "text": " beach",
+          "at_ms": 116
+        },
+        {
+          "text": "?",
+          "at_ms": 132
+        },
+        {
+          "text": " That",
+          "at_ms": 147
+        },
+        {
+          "text": " sounds",
+          "at_ms": 162
+        },
+        {
+          "text": "…",
+          "at_ms": 177
+        },
+        {
+          "text": " nice",
+          "at_ms": 192
+        },
+        {
+          "text": ".",
+          "at_ms": 207
+        },
+        {
+          "text": " Hmm",
+          "at_ms": 222
+        },
+        {
+          "text": ".",
+          "at_ms": 237
+        },
+        {
+          "text": " Let",
+          "at_ms": 252
+        },
+        {
+          "text": " me",
+          "at_ms": 266
+        },
+        {
+          "text": " check",
+          "at_ms": 282
+        },
+        {
+          "text": ".",
+          "at_ms": 297
+        }
+      ],
+      "stop": "stop"
+    },
+    "Hi Lamp, what should I have for lunch?": {
+      "pieces": [
+        {
+          "text": "Hey",
+          "at_ms": 54
+        },
+        {
+          "text": "!",
+          "at_ms": 74
+        },
+        {
+          "text": " Hmm",
+          "at_ms": 94
+        },
+        {
+          "text": ",",
+          "at_ms": 115
+        },
+        {
+          "text": " let",
+          "at_ms": 135
+        },
+        {
+          "text": " me",
+          "at_ms": 149
+        },
+        {
+          "text": " check",
+          "at_ms": 164
+        },
+        {
+          "text": ".",
+          "at_ms": 185
+        },
+        {
+          "text": " Okay",
+          "at_ms": 205
+        },
+        {
+          "text": ",",
+          "at_ms": 225
+        },
+        {
+          "text": " it",
+          "at_ms": 245
+        },
+        {
+          "text": "’",
+          "at_ms": 265
+        },
+        {
+          "text": "s",
+          "at_ms": 285
+        },
+        {
+          "text": " Friday",
+          "at_ms": 300
+        },
+        {
+          "text": ".",
+          "at_ms": 314
+        },
+        {
+          "text": " Lots",
+          "at_ms": 335
+        },
+        {
+          "text": " of",
+          "at_ms": 355
+        },
+        {
+          "text": " places",
+          "at_ms": 370
+        },
+        {
+          "text": " are",
+          "at_ms": 385
+        },
+        {
+          "text": " open",
+          "at_ms": 400
+        },
+        {
+          "text": ".",
+          "at_ms": 416
+        },
+        {
+          "text": " What",
+          "at_ms": 431
+        },
+        {
+          "text": " are",
+          "at_ms": 446
+        },
+        {
+          "text": " you",
+          "at_ms": 460
+        },
+        {
+          "text": " in",
+          "at_ms": 475
+        },
+        {
+          "text": " the",
+          "at_ms": 489
+        },
+        {
+          "text": " mood",
+          "at_ms": 504
+        },
+        {
+          "text": " for",
+          "at_ms": 518
+        },
+        {
+          "text": "?",
+          "at_ms": 533
+        }
+      ],
+      "stop": "stop"
+    },
+    "Um, hey Lamp, I'm back.": {
+      "pieces": [
+        {
+          "text": "Hey",
+          "at_ms": 69
+        },
+        {
+          "text": "!",
+          "at_ms": 85
+        },
+        {
+          "text": " Good",
+          "at_ms": 100
+        },
+        {
+          "text": " to",
+          "at_ms": 114
+        },
+        {
+          "text": " hear",
+          "at_ms": 128
+        },
+        {
+          "text": " you",
+          "at_ms": 143
+        },
+        {
+          "text": "’",
+          "at_ms": 157
+        },
+        {
+          "text": "re",
+          "at_ms": 175
+        },
+        {
+          "text": " back",
+          "at_ms": 190
+        },
+        {
+          "text": ".",
+          "at_ms": 208
+        },
+        {
+          "text": " It",
+          "at_ms": 223
+        },
+        {
+          "text": "’",
+          "at_ms": 238
+        },
+        {
+          "text": "s",
+          "at_ms": 254
+        },
+        {
+          "text": " a",
+          "at_ms": 270
+        },
+        {
+          "text": " bit",
+          "at_ms": 288
+        },
+        {
+          "text": " quiet",
+          "at_ms": 305
+        },
+        {
+          "text": ",",
+          "at_ms": 320
+        },
+        {
+          "text": " isn",
+          "at_ms": 335
+        },
+        {
+          "text": "’",
+          "at_ms": 350
+        },
+        {
+          "text": "t",
+          "at_ms": 365
+        },
+        {
+          "text": " it",
+          "at_ms": 380
+        },
+        {
+          "text": "?",
+          "at_ms": 396
+        }
+      ],
+      "stop": "stop"
+    },
+    "Hello Lamp, are you listening?": {
+      "pieces": [
+        {
+          "text": "Hey",
+          "at_ms": 60
+        },
+        {
+          "text": "!",
+          "at_ms": 76
+        },
+        {
+          "text": " Yep",
+          "at_ms": 91
+        },
+        {
+          "text": ",",
+          "at_ms": 105
+        },
+        {
+          "text": " I",
+          "at_ms": 119
+        },
+        {
+          "text": "’",
+          "at_ms": 135
+        },
+        {
+          "text": "m",
+          "at_ms": 150
+        },
+        {
+          "text": " here",
+          "at_ms": 165
+        },
+        {
+          "text": ".",
+          "at_ms": 182
+        },
+        {
+          "text": " It",
+          "at_ms": 197
+        },
+        {
+          "text": "’",
+          "at_ms": 212
+        },
+        {
+          "text": "s",
+          "at_ms": 226
+        },
+        {
+          "text": "…",
+          "at_ms": 242
+        },
+        {
+          "text": " pretty",
+          "at_ms": 257
+        },
+        {
+          "text": " quiet",
+          "at_ms": 272
+        },
+        {
+          "text": " so",
+          "at_ms": 290
+        },
+        {
+          "text": " far",
+          "at_ms": 305
+        },
+        {
+          "text": ".",
+          "at_ms": 322
+        },
+        {
+          "text": " What",
+          "at_ms": 338
+        },
+        {
+          "text": "’",
+          "at_ms": 352
+        },
+        {
+          "text": "s",
+          "at_ms": 367
+        },
+        {
+          "text": " up",
+          "at_ms": 382
+        },
+        {
+          "text": "?",
+          "at_ms": 398
+        }
+      ],
+      "stop": "stop"
+    },
+    "Hey, Lamp, how do I say thank you in Spanish?": {
+      "pieces": [
+        {
+          "text": "Gracias",
+          "at_ms": 70
+        },
+        {
+          "text": "!",
+          "at_ms": 86
+        }
+      ],
+      "stop": "stop"
+    },
+    "Hi Lamp, what time is it?": {
+      "pieces": [
+        {
+          "text": "Six",
+          "at_ms": 72
+        },
+        {
+          "text": " thirty",
+          "at_ms": 88
+        },
+        {
+          "text": "-",
+          "at_ms": 102
+        },
+        {
+          "text": "five",
+          "at_ms": 117
+        },
+        {
+          "text": ".",
+          "at_ms": 134
+        }
+      ],
+      "stop": "stop"
+    },
+    "Hey Lamp, what was that song called?": {
+      "pieces": [
+        {
+          "text": "Hmm",
+          "at_ms": 68
+        },
+        {
+          "text": ".",
+          "at_ms": 84
+        },
+        {
+          "text": " Let",
+          "at_ms": 99
+        },
+        {
+          "text": " me",
+          "at_ms": 115
+        },
+        {
+          "text": " check",
+          "at_ms": 130
+        },
+        {
+          "text": "...",
+          "at_ms": 145
+        },
+        {
+          "text": " Was",
+          "at_ms": 160
+        },
+        {
+          "text": " that",
+          "at_ms": 178
+        },
+        {
+          "text": " the",
+          "at_ms": 195
+        },
+        {
+          "text": " one",
+          "at_ms": 210
+        },
+        {
+          "text": " with",
+          "at_ms": 225
+        },
+        {
+          "text": " the",
+          "at_ms": 240
+        },
+        {
+          "text": " whistling",
+          "at_ms": 255
+        },
+        {
+          "text": "?",
+          "at_ms": 270
+        },
+        {
+          "text": " It",
+          "at_ms": 285
+        },
+        {
+          "text": " was",
+          "at_ms": 300
+        },
+        {
+          "text": "…",
+          "at_ms": 314
+        },
+        {
+          "text": " “",
+          "at_ms": 329
+        },
+        {
+          "text": "Rain",
+          "at_ms": 344
+        },
+        {
+          "text": "drops",
+          "at_ms": 358
+        },
+        {
+          "text": " Keep",
+          "at_ms": 373
+        },
+        {
+          "text": " Fall",
+          "at_ms": 387
+        },
+        {
+          "text": "in",
+          "at_ms": 401
+        },
+        {
+          "text": "’",
+          "at_ms": 416
+        },
+        {
+          "text": " on",
+          "at_ms": 438
+        },
+        {
+          "text": " My",
+          "at_ms": 453
+        },
+        {
+          "text": " Head",
+          "at_ms": 467
+        },
+        {
+          "text": ",”",
+          "at_ms": 481
+        },
+        {
+          "text": " I",
+          "at_ms": 496
+        },
+        {
+          "text": " think",
+          "at_ms": 517
+        },
+        {
+          "text": ".",
+          "at_ms": 532
+        }
+      ],
+      "stop": "stop"
+    },
+    "Hey Lamp, what is the capital of Australia?": {
+      "pieces": [
+        {
+          "text": "Can",
+          "at_ms": 58
+        },
+        {
+          "text": "berra",
+          "at_ms": 81
+        },
+        {
+          "text": ".",
+          "at_ms": 101
+        }
+      ],
+      "stop": "stop"
+    },
+    "Um, hey Lamp, help me write a short message.": {
+      "pieces": [
+        {
+          "text": "Hey",
+          "at_ms": 80
+        },
+        {
+          "text": "!",
+          "at_ms": 96
+        },
+        {
+          "text": "\n\n",
+          "at_ms": 110
+        },
+        {
+          "text": "Hmm",
+          "at_ms": 127
+        },
+        {
+          "text": ",",
+          "at_ms": 141
+        },
+        {
+          "text": " let",
+          "at_ms": 157
+        },
+        {
+          "text": " me",
+          "at_ms": 171
+        },
+        {
+          "text": " look",
+          "at_ms": 187
+        },
+        {
+          "text": ".",
+          "at_ms": 201
+        },
+        {
+          "text": " What",
+          "at_ms": 217
+        },
+        {
+          "text": " do",
+          "at_ms": 231
+        },
+        {
+          "text": " you",
+          "at_ms": 246
+        },
+        {
+          "text": " need",
+          "at_ms": 260
+        },
+        {
+          "text": " to",
+          "at_ms": 277
+        },
+        {
+          "text": " say",
+          "at_ms": 291
+        },
+        {
+          "text": "?",
+          "at_ms": 306
+        }
+      ],
+      "stop": "stop"
+    },
+    "Hey Lamp, give me a quick stretch to do.": {
+      "pieces": [
+        {
+          "text": "Hmm",
+          "at_ms": 72
+        },
+        {
+          "text": ".",
+          "at_ms": 90
+        },
+        {
+          "text": "\n\n",
+          "at_ms": 105
+        },
+        {
+          "text": "Let",
+          "at_ms": 125
+        },
+        {
+          "text": " me",
+          "at_ms": 145
+        },
+        {
+          "text": " look",
+          "at_ms": 165
+        },
+        {
+          "text": ".",
+          "at_ms": 185
+        },
+        {
+          "text": "\n\n",
+          "at_ms": 200
+        },
+        {
+          "text": "Okay",
+          "at_ms": 215
+        },
+        {
+          "text": ",",
+          "at_ms": 232
+        },
+        {
+          "text": " a",
+          "at_ms": 248
+        },
+        {
+          "text": " quick",
+          "at_ms": 265
+        },
+        {
+          "text": " stretch",
+          "at_ms": 280
+        },
+        {
+          "text": "!",
+          "at_ms": 295
+        },
+        {
+          "text": " Reach",
+          "at_ms": 312
+        },
+        {
+          "text": " for",
+          "at_ms": 328
+        },
+        {
+          "text": " the",
+          "at_ms": 345
+        },
+        {
+          "text": " ceiling",
+          "at_ms": 362
+        },
+        {
+          "text": ",",
+          "at_ms": 376
+        },
+        {
+          "text": " wiggle",
+          "at_ms": 391
+        },
+        {
+          "text": " your",
+          "at_ms": 405
+        },
+        {
+          "text": " fingers",
+          "at_ms": 420
+        },
+        {
+          "text": ",",
+          "at_ms": 435
+        },
+        {
+          "text": " and",
+          "at_ms": 451
+        },
+        {
+          "text": " roll",
+          "at_ms": 471
+        },
+        {
+          "text": " your",
+          "at_ms": 491
+        },
+        {
+          "text": " shoulders",
+          "at_ms": 511
+        },
+        {
+          "text": ".",
+          "at_ms": 531
+        },
+        {
+          "text": " That",
+          "at_ms": 546
+        },
+        {
+          "text": "’",
+          "at_ms": 561
+        },
+        {
+          "text": "s",
+          "at_ms": 576
+        },
+        {
+          "text": " it",
+          "at_ms": 591
+        },
+        {
+          "text": "!",
+          "at_ms": 611
+        }
+      ],
+      "stop": "stop"
+    },
+    "Um, hey Lamp, tell me something interesting.": {
+      "pieces": [
+        {
+          "text": "Hmm",
+          "at_ms": 70
+        },
+        {
+          "text": ".",
+          "at_ms": 87
+        },
+        {
+          "text": " Let",
+          "at_ms": 104
+        },
+        {
+          "text": " me",
+          "at_ms": 120
+        },
+        {
+          "text": " check",
+          "at_ms": 135
+        },
+        {
+          "text": ".",
+          "at_ms": 151
+        },
+        {
+          "text": "\n\n",
+          "at_ms": 166
+        },
+        {
+          "text": "The",
+          "at_ms": 181
+        },
+        {
+          "text": " weather",
+          "at_ms": 195
+        },
+        {
+          "text": " today",
+          "at_ms": 210
+        },
+        {
+          "text": " is",
+          "at_ms": 224
+        },
+        {
+          "text": " mostly",
+          "at_ms": 238
+        },
+        {
+          "text": " cloudy",
+          "at_ms": 253
+        },
+        {
+          "text": " with",
+          "at_ms": 267
+        },
+        {
+          "text": " a",
+          "at_ms": 282
+        },
+        {
+          "text": " high",
+          "at_ms": 296
+        },
+        {
+          "text": " of",
+          "at_ms": 310
+        },
+        {
+          "text": " ",
+          "at_ms": 325
+        },
+        {
+          "text": "3",
+          "at_ms": 339
+        },
+        {
+          "text": "1",
+          "at_ms": 353
+        },
+        {
+          "text": " degrees",
+          "at_ms": 368
+        },
+        {
+          "text": " Celsius",
+          "at_ms": 382
+        },
+        {
+          "text": ".",
+          "at_ms": 397
+        },
+        {
+          "text": " There",
+          "at_ms": 411
+        },
+        {
+          "text": "’",
+          "at_ms": 425
+        },
+        {
+          "text": "s",
+          "at_ms": 439
+        },
+        {
+          "text": " a",
+          "at_ms": 455
+        },
+        {
+          "text": " ",
+          "at_ms": 475
+        },
+        {
+          "text": "3",
+          "at_ms": 492
+        },
+        {
+          "text": "0",
+          "at_ms": 506
+        },
+        {
+          "text": "%",
+          "at_ms": 522
+        },
+        {
+          "text": " chance",
+          "at_ms": 539
+        },
+        {
+          "text": " of",
+          "at_ms": 559
+        },
+        {
+          "text": " rain",
+          "at_ms": 579
+        },
+        {
+          "text": " this",
+          "at_ms": 599
+        },
+        {
+          "text": " afternoon",
+          "at_ms": 619
+        },
+        {
+          "text": ".",
+          "at_ms": 639
+        }
+      ],
+      "stop": "stop"
+    },
+    "Hi Lamp, which one looks better?": {
+      "pieces": [
+        {
+          "text": "Hey",
+          "at_ms": 75
+        },
+        {
+          "text": "!",
+          "at_ms": 92
+        },
+        {
+          "text": "\n\n",
+          "at_ms": 106
+        },
+        {
+          "text": "Let",
+          "at_ms": 121
+        },
+        {
+          "text": " me",
+          "at_ms": 137
+        },
+        {
+          "text": " look",
+          "at_ms": 152
+        },
+        {
+          "text": ".",
+          "at_ms": 167
+        },
+        {
+          "text": " Hmm",
+          "at_ms": 181
+        },
+        {
+          "text": ",",
+          "at_ms": 195
+        },
+        {
+          "text": " okay",
+          "at_ms": 209
+        },
+        {
+          "text": ",",
+          "at_ms": 224
+        },
+        {
+          "text": " I",
+          "at_ms": 238
+        },
+        {
+          "text": " see",
+          "at_ms": 252
+        },
+        {
+          "text": " two",
+          "at_ms": 266
+        },
+        {
+          "text": " options",
+          "at_ms": 281
+        },
+        {
+          "text": ".",
+          "at_ms": 295
+        },
+        {
+          "text": " Which",
+          "at_ms": 309
+        },
+        {
+          "text": " ones",
+          "at_ms": 325
+        },
+        {
+          "text": " are",
+          "at_ms": 340
+        },
+        {
+          "text": " they",
+          "at_ms": 354
+        },
+        {
+          "text": "?",
+          "at_ms": 369
+        }
+      ],
+      "stop": "stop"
+    },
+    "Hey Lamp, what's on my calendar?": {
+      "pieces": [
+        {
+          "text": "Hmm",
+          "at_ms": 69
+        },
+        {
+          "text": ".",
+          "at_ms": 85
+        },
+        {
+          "text": " Let",
+          "at_ms": 99
+        },
+        {
+          "text": " me",
+          "at_ms": 114
+        },
+        {
+          "text": " check",
+          "at_ms": 128
+        },
+        {
+          "text": ".",
+          "at_ms": 143
+        },
+        {
+          "text": " You",
+          "at_ms": 160
+        },
+        {
+          "text": " have",
+          "at_ms": 177
+        },
+        {
+          "text": " a",
+          "at_ms": 193
+        },
+        {
+          "text": " meeting",
+          "at_ms": 210
+        },
+        {
+          "text": " at",
+          "at_ms": 225
+        },
+        {
+          "text": " ",
+          "at_ms": 240
+        },
+        {
+          "text": "0",
+          "at_ms": 255
+        },
+        {
+          "text": "9",
+          "at_ms": 270
+        },
+        {
+          "text": ":",
+          "at_ms": 287
+        },
+        {
+          "text": "0",
+          "at_ms": 302
+        },
+        {
+          "text": "0",
+          "at_ms": 316
+        },
+        {
+          "text": ".",
+          "at_ms": 333
+        }
+      ],
+      "stop": "stop"
+    },
+    "Hello Lamp, can you help me?": {
+      "pieces": [
+        {
+          "text": "Hey",
+          "at_ms": 72
+        },
+        {
+          "text": "!",
+          "at_ms": 89
+        },
+        {
+          "text": " Oh",
+          "at_ms": 105
+        },
+        {
+          "text": ",",
+          "at_ms": 120
+        },
+        {
+          "text": " hi",
+          "at_ms": 135
+        },
+        {
+          "text": ".",
+          "at_ms": 152
+        },
+        {
+          "text": " What",
+          "at_ms": 167
+        },
+        {
+          "text": "’",
+          "at_ms": 182
+        },
+        {
+          "text": "s",
+          "at_ms": 199
+        },
+        {
+          "text": " up",
+          "at_ms": 214
+        },
+        {
+          "text": "?",
+          "at_ms": 229
+        }
+      ],
+      "stop": "stop"
+    },
+    "Hi Lamp, how many ounces in a pound?": {
+      "pieces": [
+        {
+          "text": "Hmm",
+          "at_ms": 75
+        },
+        {
+          "text": ".",
+          "at_ms": 91
+        },
+        {
+          "text": " Let",
+          "at_ms": 105
+        },
+        {
+          "text": " me",
+          "at_ms": 119
+        },
+        {
+          "text": " check",
+          "at_ms": 134
+        },
+        {
+          "text": ".",
+          "at_ms": 149
+        },
+        {
+          "text": " ",
+          "at_ms": 164
+        },
+        {
+          "text": "1",
+          "at_ms": 178
+        },
+        {
+          "text": "6",
+          "at_ms": 192
+        },
+        {
+          "text": " ounces",
+          "at_ms": 207
+        },
+        {
+          "text": ".",
+          "at_ms": 223
+        }
+      ],
+      "stop": "stop"
+    },
+    "Hi Lamp, what day is it?": {
+      "pieces": [
+        {
+          "text": "Friday",
+          "at_ms": 77
+        },
+        {
+          "text": ".",
+          "at_ms": 99
+        }
+      ],
+      "stop": "stop"
+    },
+    "Um, hey Lamp, do you know where my keys are?": {
+      "pieces": [
+        {
+          "text": "O",
+          "at_ms": 80
+        },
+        {
+          "text": "of",
+          "at_ms": 96
+        },
+        {
+          "text": ".",
+          "at_ms": 110
+        },
+        {
+          "text": " Lost",
+          "at_ms": 130
+        },
+        {
+          "text": " keys",
+          "at_ms": 150
+        },
+        {
+          "text": ".",
+          "at_ms": 169
+        },
+        {
+          "text": " That",
+          "at_ms": 184
+        },
+        {
+          "text": "’",
+          "at_ms": 199
+        },
+        {
+          "text": "s",
+          "at_ms": 214
+        },
+        {
+          "text": " a",
+          "at_ms": 230
+        },
+        {
+          "text": " bum",
+          "at_ms": 249
+        },
+        {
+          "text": "mer",
+          "at_ms": 264
+        },
+        {
+          "text": ".",
+          "at_ms": 281
+        },
+        {
+          "text": " Hmm",
+          "at_ms": 295
+        },
+        {
+          "text": ".",
+          "at_ms": 309
+        },
+        {
+          "text": " Let",
+          "at_ms": 324
+        },
+        {
+          "text": " me",
+          "at_ms": 338
+        },
+        {
+          "text": " check",
+          "at_ms": 354
+        },
+        {
+          "text": ".",
+          "at_ms": 371
+        }
+      ],
+      "stop": "stop"
+    },
+    "Okay, hey Lamp, help me write a short message.": {
+      "pieces": [
+        {
+          "text": "Hey",
+          "at_ms": 70
+        },
+        {
+          "text": "!",
+          "at_ms": 90
+        },
+        {
+          "text": "\n\n",
+          "at_ms": 110
+        },
+        {
+          "text": "Hmm",
+          "at_ms": 125
+        },
+        {
+          "text": ",",
+          "at_ms": 140
+        },
+        {
+          "text": " let",
+          "at_ms": 156
+        },
+        {
+          "text": " me",
+          "at_ms": 174
+        },
+        {
+          "text": " look",
+          "at_ms": 189
+        },
+        {
+          "text": ".",
+          "at_ms": 204
+        },
+        {
+          "text": " What",
+          "at_ms": 224
+        },
+        {
+          "text": " do",
+          "at_ms": 244
+        },
+        {
+          "text": " you",
+          "at_ms": 264
+        },
+        {
+          "text": " need",
+          "at_ms": 284
+        },
+        {
+          "text": " to",
+          "at_ms": 304
+        },
+        {
+          "text": " say",
+          "at_ms": 324
+        },
+        {
+          "text": "?",
+          "at_ms": 345
+        }
+      ],
+      "stop": "stop"
+    },
+    "Okay, hey Lamp.": {
+      "pieces": [
+        {
+          "text": "Hey",
+          "at_ms": 42
+        },
+        {
+          "text": "!",
+          "at_ms": 58
+        },
+        {
+          "text": " Oh",
+          "at_ms": 72
+        },
+        {
+          "text": ",",
+          "at_ms": 88
+        },
+        {
+          "text": " hi",
+          "at_ms": 111
+        },
+        {
+          "text": " there",
+          "at_ms": 131
+        },
+        {
+          "text": ".",
+          "at_ms": 151
+        },
+        {
+          "text": " It",
+          "at_ms": 170
+        },
+        {
+          "text": "’",
+          "at_ms": 190
+        },
+        {
+          "text": "s",
+          "at_ms": 205
+        },
+        {
+          "text": "…",
+          "at_ms": 220
+        },
+        {
+          "text": " early",
+          "at_ms": 235
+        },
+        {
+          "text": ".",
+          "at_ms": 250
+        },
+        {
+          "text": " What",
+          "at_ms": 265
+        },
+        {
+          "text": "’",
+          "at_ms": 280
+        },
+        {
+          "text": "s",
+          "at_ms": 295
+        },
+        {
+          "text": " up",
+          "at_ms": 310
+        },
+        {
+          "text": "?",
+          "at_ms": 324
+        }
+      ],
+      "stop": "stop"
+    },
+    "Hey Lamp, what time is it?": {
+      "pieces": [
+        {
+          "text": "Six",
+          "at_ms": 73
+        },
+        {
+          "text": " thirty",
+          "at_ms": 90
+        },
+        {
+          "text": "-",
+          "at_ms": 104
+        },
+        {
+          "text": "five",
+          "at_ms": 118
+        },
+        {
+          "text": ".",
+          "at_ms": 133
+        }
+      ],
+      "stop": "stop"
+    },
+    "Hey, Lamp, spell the word necessary.": {
+      "pieces": [
+        {
+          "text": "N",
+          "at_ms": 69
+        },
+        {
+          "text": "-",
+          "at_ms": 85
+        },
+        {
+          "text": "e",
+          "at_ms": 100
+        },
+        {
+          "text": "-",
+          "at_ms": 114
+        },
+        {
+          "text": "c",
+          "at_ms": 129
+        },
+        {
+          "text": "-",
+          "at_ms": 143
+        },
+        {
+          "text": "e",
+          "at_ms": 161
+        },
+        {
+          "text": "-",
+          "at_ms": 181
+        },
+        {
+          "text": "s",
+          "at_ms": 201
+        },
+        {
+          "text": "-",
+          "at_ms": 215
+        },
+        {
+          "text": "s",
+          "at_ms": 231
+        },
+        {
+          "text": "-",
+          "at_ms": 251
+        },
+        {
+          "text": "a",
+          "at_ms": 271
+        },
+        {
+          "text": "-",
+          "at_ms": 286
+        },
+        {
+          "text": "r",
+          "at_ms": 301
+        },
+        {
+          "text": "-",
+          "at_ms": 316
+        },
+        {
+          "text": "y",
+          "at_ms": 331
+        },
+        {
+          "text": ".",
+          "at_ms": 345
+        }
+      ],
+      "stop": "stop"
+    },
+    "Hi Lamp, how long should I boil an egg?": {
+      "pieces": [
+        {
+          "text": "Hmm",
+          "at_ms": 71
+        },
+        {
+          "text": ".",
+          "at_ms": 87
+        },
+        {
+          "text": " Let",
+          "at_ms": 106
+        },
+        {
+          "text": " me",
+          "at_ms": 121
+        },
+        {
+          "text": " check",
+          "at_ms": 136
+        },
+        {
+          "text": ".",
+          "at_ms": 150
+        },
+        {
+          "text": " Ten",
+          "at_ms": 165
+        },
+        {
+          "text": " minutes",
+          "at_ms": 179
+        },
+        {
+          "text": ",",
+          "at_ms": 193
+        },
+        {
+          "text": " starting",
+          "at_ms": 208
+        },
+        {
+          "text": " now",
+          "at_ms": 222
+        },
+        {
+          "text": ".",
+          "at_ms": 236
+        }
+      ],
+      "stop": "stop"
+    },
+    "Hey, Lamp, what is the capital of Australia?": {
+      "pieces": [
+        {
+          "text": "Can",
+          "at_ms": 70
+        },
+        {
+          "text": "berra",
+          "at_ms": 86
+        },
+        {
+          "text": ".",
+          "at_ms": 100
+        }
+      ],
+      "stop": "stop"
+    },
+    "Okay, hey Lamp, what's two plus two?": {
+      "pieces": [
+        {
+          "text": "Four",
+          "at_ms": 72
+        },
+        {
+          "text": ".",
+          "at_ms": 92
+        }
+      ],
+      "stop": "stop"
+    },
+    "Um, hey Lamp, say something.": {
+      "pieces": [
+        {
+          "text": "Hey",
+          "at_ms": 70
+        },
+        {
+          "text": "!",
+          "at_ms": 90
+        },
+        {
+          "text": " Hmm",
+          "at_ms": 109
+        },
+        {
+          "text": ".",
+          "at_ms": 129
+        },
+        {
+          "text": " It",
+          "at_ms": 149
+        },
+        {
+          "text": "’",
+          "at_ms": 169
+        },
+        {
+          "text": "s",
+          "at_ms": 189
+        },
+        {
+          "text": " awfully",
+          "at_ms": 209
+        },
+        {
+          "text": " quiet",
+          "at_ms": 229
+        },
+        {
+          "text": ",",
+          "at_ms": 250
+        },
+        {
+          "text": " isn",
+          "at_ms": 264
+        },
+        {
+          "text": "’",
+          "at_ms": 278
+        },
+        {
+          "text": "t",
+          "at_ms": 294
+        },
+        {
+          "text": " it",
+          "at_ms": 308
+        },
+        {
+          "text": "?",
+          "at_ms": 322
+        }
+      ],
+      "stop": "stop"
+    },
+    "Hi Lamp, tell me something interesting.": {
+      "pieces": [
+        {
+          "text": "Hmm",
+          "at_ms": 69
+        },
+        {
+          "text": ".",
+          "at_ms": 87
+        },
+        {
+          "text": " Let",
+          "at_ms": 101
+        },
+        {
+          "text": " me",
+          "at_ms": 117
+        },
+        {
+          "text": " check",
+          "at_ms": 134
+        },
+        {
+          "text": "...",
+          "at_ms": 149
+        },
+        {
+          "text": "\n\n",
+          "at_ms": 164
+        },
+        {
+          "text": "The",
+          "at_ms": 178
+        },
+        {
+          "text": " weather",
+          "at_ms": 194
+        },
+        {
+          "text": " today",
+          "at_ms": 209
+        },
+        {
+          "text": " is",
+          "at_ms": 223
+        },
+        {
+          "text": " mostly",
+          "at_ms": 239
+        },
+        {
+          "text": " cloudy",
+          "at_ms": 254
+        },
+        {
+          "text": " with",
+          "at_ms": 269
+        },
+        {
+          "text": " a",
+          "at_ms": 283
+        },
+        {
+          "text": " high",
+          "at_ms": 298
+        },
+        {
+          "text": " of",
+          "at_ms": 313
+        },
+        {
+          "text": " ",
+          "at_ms": 329
+        },
+        {
+          "text": "3",
+          "at_ms": 343
+        },
+        {
+          "text": "1",
+          "at_ms": 358
+        },
+        {
+          "text": " degrees",
+          "at_ms": 374
+        },
+        {
+          "text": " Celsius",
+          "at_ms": 388
+        },
+        {
+          "text": ".",
+          "at_ms": 403
+        },
+        {
+          "text": " There",
+          "at_ms": 417
+        },
+        {
+          "text": "’",
+          "at_ms": 432
+        },
+        {
+          "text": "s",
+          "at_ms": 448
+        },
+        {
+          "text": " a",
+          "at_ms": 463
+        },
+        {
+          "text": " ",
+          "at_ms": 478
+        },
+        {
+          "text": "3",
+          "at_ms": 493
+        },
+        {
+          "text": "0",
+          "at_ms": 508
+        },
+        {
+          "text": "%",
+          "at_ms": 523
+        },
+        {
+          "text": " chance",
+          "at_ms": 538
+        },
+        {
+          "text": " of",
+          "at_ms": 553
+        },
+        {
+          "text": " rain",
+          "at_ms": 568
+        },
+        {
+          "text": " this",
+          "at_ms": 583
+        },
+        {
+          "text": " afternoon",
+          "at_ms": 598
+        },
+        {
+          "text": ".",
+          "at_ms": 614
+        }
+      ],
+      "stop": "stop"
+    },
+    "Okay, hey Lamp, stop.": {
+      "pieces": [
+        {
+          "text": "O",
+          "at_ms": 60
+        },
+        {
+          "text": "of",
+          "at_ms": 76
+        },
+        {
+          "text": ".",
+          "at_ms": 90
+        },
+        {
+          "text": " What",
+          "at_ms": 105
+        },
+        {
+          "text": "’",
+          "at_ms": 120
+        },
+        {
+          "text": "s",
+          "at_ms": 135
+        },
+        {
+          "text": " up",
+          "at_ms": 150
+        },
+        {
+          "text": "?",
+          "at_ms": 165
+        }
+      ],
+      "stop": "stop"
+    },
+    "Hey Lamp, what is two plus two in base three?": {
+      "pieces": [
+        {
+          "text": "Hmm",
+          "at_ms": 72
+        },
+        {
+          "text": ".",
+          "at_ms": 88
+        },
+        {
+          "text": " Let",
+          "at_ms": 105
+        },
+        {
+          "text": " me",
+          "at_ms": 119
+        },
+        {
+          "text": " check",
+          "at_ms": 135
+        },
+        {
+          "text": ".",
+          "at_ms": 152
+        },
+        {
+          "text": "\n\n",
+          "at_ms": 168
+        },
+        {
+          "text": "Eight",
+          "at_ms": 185
+        },
+        {
+          "text": ".",
+          "at_ms": 202
+        }
+      ],
+      "stop": "stop"
+    },
+    "Hey Lamp, what is two plus two?": {
+      "pieces": [
+        {
+          "text": "Four",
+          "at_ms": 44
+        },
+        {
+          "text": ".",
+          "at_ms": 60
+        }
+      ],
+      "stop": "stop"
+    },
+    "Hey Lamp, what is ten minus three and then minus two?": {
+      "pieces": [
+        {
+          "text": "Seven",
+          "at_ms": 70
+        },
+        {
+          "text": ".",
+          "at_ms": 85
+        }
+      ],
+      "stop": "stop"
+    },
+    "Hey Lamp, what is ten minus three?": {
+      "pieces": [
+        {
+          "text": "Seven",
+          "at_ms": 44
+        },
+        {
+          "text": ".",
+          "at_ms": 60
+        }
+      ],
+      "stop": "stop"
+    },
+    "Hey Lamp, what is the opposite of hot in French?": {
+      "pieces": [
+        {
+          "text": "F",
+          "at_ms": 51
+        },
+        {
+          "text": "roid",
+          "at_ms": 70
+        },
+        {
+          "text": ".",
+          "at_ms": 85
+        }
+      ],
+      "stop": "stop"
+    },
+    "Hey Lamp, what is the opposite of hot?": {
+      "pieces": [
+        {
+          "text": "Cold",
+          "at_ms": 42
+        },
+        {
+          "text": ".",
+          "at_ms": 58
+        }
+      ],
+      "stop": "stop"
+    }
+  }
+}

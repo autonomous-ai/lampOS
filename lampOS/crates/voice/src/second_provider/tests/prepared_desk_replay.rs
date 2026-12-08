@@ -3,6 +3,8 @@
 //! final timing nor eligibility was captured on the lamp.
 use super::*;
 
+mod phrase;
+
 const ASK: &str = "Hey Lamp, what time is it?";
 const ANSWER: &str = "It is noon.";
 

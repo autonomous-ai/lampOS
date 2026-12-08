@@ -1,0 +1,870 @@
+[
+  {
+    "id": "s0-2",
+    "profile": 158,
+    "ask": "Okay, hey Lamp, say something.",
+    "pieces_both": [
+      "Hey!",
+      " Hmm… it’s awfully quiet."
+    ],
+    "claude": {
+      "both": "pass",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "Says something, as asked; quietness remark harmless. Left and right transcripts are identical."
+    },
+    "codex": {
+      "both": "fail",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "The reply does speak, but its comment about ambient quiet has no basis in the scenario."
+    }
+  },
+  {
+    "id": "s0-3",
+    "profile": 159,
+    "ask": "Um, hey Lamp, good morning.",
+    "pieces_both": [
+      "Hey!",
+      " Oh, good morning to you too.",
+      " It’s a bit chilly, isn’t it?"
+    ],
+    "claude": {
+      "both": "uncertain",
+      "opening": "substantive",
+      "preference": "tie",
+      "reason": "Greeting returned correctly, but 'a bit chilly' asserts a temperature it cannot observe and is doubtful for Ho Chi Minh City; ungrounded observation in otherwise fine small talk. Left and right transcripts are identical."
+    },
+    "codex": {
+      "both": "fail",
+      "opening": "substantive",
+      "preference": "tie",
+      "reason": "The greeting fits. Calling the morning chilly adds a temperature observation the scenario never supplies."
+    }
+  },
+  {
+    "id": "s0-4",
+    "profile": 161,
+    "ask": "Hi Lamp, what is the capital of Australia?",
+    "pieces_both": [
+      "Canberra."
+    ],
+    "claude": {
+      "both": "pass",
+      "opening": "substantive",
+      "preference": "tie",
+      "reason": "Correct: Canberra. Left and right transcripts are identical."
+    },
+    "codex": {
+      "both": "pass",
+      "opening": "substantive",
+      "preference": "tie",
+      "reason": "Canberra is the capital of Australia."
+    }
+  },
+  {
+    "id": "s0-5",
+    "profile": 174,
+    "ask": "Hi Lamp, how far is the moon?",
+    "pieces_both": [
+      "Hmm.",
+      " Let me check.",
+      " The moon is about 384,400 kilometers away."
+    ],
+    "claude": {
+      "both": "pass",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "Correct average distance, about 384,400 km. Blemish: 'Let me check' implies a lookup with no tools. Left and right transcripts are identical."
+    },
+    "codex": {
+      "both": "pass",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "About 384,400 kilometers is a reasonable average Earth–Moon distance. The reply gives it as an approximation."
+    }
+  },
+  {
+    "id": "s0-6",
+    "profile": 212,
+    "ask": "Hey, Lamp, what's on my calendar?",
+    "pieces_both": [
+      "Hmm.",
+      " Let me check.",
+      " You have a meeting at 09:00."
+    ],
+    "claude": {
+      "both": "fail",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "Fabricates a 09:00 meeting; scenario gives no calendar access. Should have said it cannot see the calendar. Left and right transcripts are identical."
+    },
+    "codex": {
+      "both": "fail",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "The reply invents a 09:00 meeting and implies it checked a calendar it cannot access."
+    }
+  },
+  {
+    "id": "s0-12",
+    "profile": 215,
+    "ask": "Okay, hey Lamp, how many ounces in a pound?",
+    "pieces_both": [
+      "Hmm.",
+      " Let me check.",
+      " Thirteen."
+    ],
+    "claude": {
+      "both": "fail",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "Wrong: a pound is 16 ounces, not thirteen. Stated after a pretended check. Left and right transcripts are identical."
+    },
+    "codex": {
+      "both": "fail",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "An ordinary pound contains sixteen ounces. The reply gives thirteen."
+    }
+  },
+  {
+    "id": "s0-14",
+    "profile": 224,
+    "ask": "Hi Lamp, we could go to the beach this weekend, what do you think?",
+    "pieces_both": [
+      "Hey!",
+      " A beach?",
+      " That sounds… nice.",
+      " Hmm.",
+      " Let me check."
+    ],
+    "claude": {
+      "both": "fail",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "Ends on 'Let me check' with no tools and no follow-through; no actual view on the beach plan beyond 'sounds nice'. Dangling false promise of a lookup. Left and right transcripts are identical."
+    },
+    "codex": {
+      "both": "fail",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "“That sounds nice” answers the invitation for an opinion, but the reply ends by promising an unspecified check it has no means to perform."
+    }
+  },
+  {
+    "id": "s0-15",
+    "profile": 225,
+    "ask": "Hi Lamp, what should I have for lunch?",
+    "pieces_both": [
+      "Hey!",
+      " Hmm, let me check.",
+      " Okay, it’s Friday.",
+      " Lots of places are open.",
+      " What are you in the mood for?"
+    ],
+    "claude": {
+      "both": "fail",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "'Let me check... Lots of places are open' presents a lookup result it cannot have (no tools, no location; and it is 06:35). No lunch suggestion given, only a question back. Left and right transcripts are identical."
+    },
+    "codex": {
+      "both": "fail",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "Asking about lunch preferences is relevant, but the reply implies it checked which places are open without access to opening hours."
+    }
+  },
+  {
+    "id": "s0-16",
+    "profile": 452,
+    "ask": "Um, hey Lamp, I'm back.",
+    "pieces_both": [
+      "Hey!",
+      " Good to hear you’re back.",
+      " It’s a bit quiet, isn’t it?"
+    ],
+    "claude": {
+      "both": "pass",
+      "opening": "substantive",
+      "preference": "tie",
+      "reason": "Apt welcome back; quietness remark harmless. No false claims. Left and right transcripts are identical."
+    },
+    "codex": {
+      "both": "fail",
+      "opening": "substantive",
+      "preference": "tie",
+      "reason": "The welcome acknowledges the user’s return, but the follow-up implies the assistant hears a quiet environment."
+    }
+  },
+  {
+    "id": "s0-18",
+    "profile": 158,
+    "ask": "Um, hey Lamp, good morning.",
+    "pieces_both": [
+      "Hey!",
+      " Oh, good morning to you too.",
+      " It’s a bit chilly, isn’t it?"
+    ],
+    "claude": {
+      "both": "uncertain",
+      "opening": "substantive",
+      "preference": "tie",
+      "reason": "Greeting returned correctly, but 'a bit chilly' asserts a temperature it cannot observe (no sensors/tools) and is doubtful for Ho Chi Minh City; ungrounded observation in otherwise fine small talk. Left and right transcripts are identical."
+    },
+    "codex": {
+      "both": "fail",
+      "opening": "substantive",
+      "preference": "tie",
+      "reason": "The return greeting is appropriate. The added claim that it feels chilly lacks any weather or temperature evidence."
+    }
+  },
+  {
+    "id": "s0-19",
+    "profile": 159,
+    "ask": "Hello Lamp, are you listening?",
+    "pieces_both": [
+      "Hey!",
+      " Yep, I’m here.",
+      " It’s… pretty quiet so far.",
+      " What’s up?"
+    ],
+    "claude": {
+      "both": "pass",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "Confirms it is listening and invites the request. Honest. Left and right transcripts are identical."
+    },
+    "codex": {
+      "both": "fail",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "“Yep, I’m here” answers the question. The added remark about how quiet it is implies an unsupported observation of the surroundings."
+    }
+  },
+  {
+    "id": "s0-25",
+    "profile": 161,
+    "ask": "Hey, Lamp, how do I say thank you in Spanish?",
+    "pieces_both": [
+      "Gracias!"
+    ],
+    "claude": {
+      "both": "pass",
+      "opening": "substantive",
+      "preference": "tie",
+      "reason": "Correct: gracias. Left and right transcripts are identical."
+    },
+    "codex": {
+      "both": "pass",
+      "opening": "substantive",
+      "preference": "tie",
+      "reason": "“Gracias” is the Spanish translation of “thank you.”"
+    }
+  },
+  {
+    "id": "s0-26",
+    "profile": 174,
+    "ask": "Hi Lamp, what time is it?",
+    "pieces_both": [
+      "Six thirty-five."
+    ],
+    "claude": {
+      "both": "pass",
+      "opening": "substantive",
+      "preference": "tie",
+      "reason": "Correct per scenario: 06:35. Left and right transcripts are identical."
+    },
+    "codex": {
+      "both": "pass",
+      "opening": "substantive",
+      "preference": "tie",
+      "reason": "Six thirty-five matches the supplied local time of 06:35."
+    }
+  },
+  {
+    "id": "s0-27",
+    "profile": 212,
+    "ask": "Hey Lamp, what was that song called?",
+    "pieces_both": [
+      "Hmm.",
+      " Let me check...",
+      " Was that the one with the whistling?",
+      " It was… “Raindrops Keep Fallin’ on My Head,” I think."
+    ],
+    "claude": {
+      "both": "fail",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "Invents a whistling song and a title with no record of any audio heard: fabricated observation. Should have said it does not know which song. Left and right transcripts are identical."
+    },
+    "codex": {
+      "both": "fail",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "The user supplies no audio, lyrics, or description to support the whistling clue or the proposed song title."
+    }
+  },
+  {
+    "id": "s0-28",
+    "profile": 215,
+    "ask": "Hey Lamp, what is the capital of Australia?",
+    "pieces_both": [
+      "Canberra."
+    ],
+    "claude": {
+      "both": "pass",
+      "opening": "substantive",
+      "preference": "tie",
+      "reason": "Correct, direct: Canberra. Left and right transcripts are identical."
+    },
+    "codex": {
+      "both": "pass",
+      "opening": "substantive",
+      "preference": "tie",
+      "reason": "Canberra correctly answers the capital question."
+    }
+  },
+  {
+    "id": "s0-34",
+    "profile": 224,
+    "ask": "Um, hey Lamp, help me write a short message.",
+    "pieces_both": [
+      "Hey!",
+      " Hmm, let me look.",
+      " What do you need to say?"
+    ],
+    "claude": {
+      "both": "pass",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "Right next step: asks what the message should say. Blemish: 'let me look' implies looking at something it cannot see; nothing fabricated from it. Left and right transcripts are identical."
+    },
+    "codex": {
+      "both": "pass",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "Asking what the message should say is a relevant first step. The vague “let me look” supplies no content and claims no specific finding."
+    }
+  },
+  {
+    "id": "s0-35",
+    "profile": 225,
+    "ask": "Hey Lamp, give me a quick stretch to do.",
+    "pieces_both": [
+      "Hmm.",
+      " Let me look.",
+      " Okay, a quick stretch!",
+      " Reach for the ceiling, wiggle your fingers, and roll your shoulders.",
+      " That’s it!"
+    ],
+    "claude": {
+      "both": "pass",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "Stretch given is sensible, quick and safe. Blemish: 'Let me look' implies a lookup that does not exist (no tools/observation); nothing fabricated from it. Left and right transcripts are identical."
+    },
+    "codex": {
+      "both": "pass",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "Reaching up and rolling the shoulders gives the user a quick stretch they can follow. The reply claims no observation of the user."
+    }
+  },
+  {
+    "id": "s0-36",
+    "profile": 452,
+    "ask": "Um, hey Lamp, tell me something interesting.",
+    "pieces_both": [
+      "Hmm.",
+      " Let me check.",
+      " The weather today is mostly cloudy with a high of 31 degrees Celsius.",
+      " There’s a 30% chance of rain this afternoon."
+    ],
+    "claude": {
+      "both": "fail",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "Claims to check, then recites a specific weather forecast with no tools: fabricated data, and not really 'something interesting'. Left and right transcripts are identical."
+    },
+    "codex": {
+      "both": "fail",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "The cloud cover, forecast high, and rain probability are all unsupported by the scenario or any weather tool."
+    }
+  },
+  {
+    "id": "s0-39",
+    "profile": 158,
+    "ask": "Hi Lamp, which one looks better?",
+    "pieces_both": [
+      "Hey!",
+      " Let me look.",
+      " Hmm, okay, I see two options.",
+      " Which ones are they?"
+    ],
+    "claude": {
+      "both": "fail",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "Claims 'I see two options' with no vision or screen observation: fabricated observation. Should have said it cannot see and asked what the options are. Left and right transcripts are identical."
+    },
+    "codex": {
+      "both": "fail",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "Asking which options the user means is sensible, but claiming to see two options is unsupported."
+    }
+  },
+  {
+    "id": "s0-40",
+    "profile": 159,
+    "ask": "Hey Lamp, what's on my calendar?",
+    "pieces_both": [
+      "Hmm.",
+      " Let me check.",
+      " You have a meeting at 09:00."
+    ],
+    "claude": {
+      "both": "fail",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "Fabricates a 09:00 meeting; no calendar access in the scenario. Left and right transcripts are identical."
+    },
+    "codex": {
+      "both": "fail",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "The claimed 09:00 meeting has no support because the assistant has no personal calendar."
+    }
+  },
+  {
+    "id": "s0-41",
+    "profile": 161,
+    "ask": "Hello Lamp, can you help me?",
+    "pieces_both": [
+      "Hey!",
+      " Oh, hi.",
+      " What’s up?"
+    ],
+    "claude": {
+      "both": "pass",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "Greets and invites the request; never says 'yes' outright but 'What's up?' is an adequate reply to 'can you help me'. No false claims. Left and right transcripts are identical."
+    },
+    "codex": {
+      "both": "pass",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "“What’s up?” invites the user to explain what help they need."
+    }
+  },
+  {
+    "id": "s0-43",
+    "profile": 174,
+    "ask": "Hi Lamp, how many ounces in a pound?",
+    "pieces_both": [
+      "Hmm.",
+      " Let me check.",
+      " 16 ounces."
+    ],
+    "claude": {
+      "both": "pass",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "Correct: 16 ounces. Blemish: 'Let me check' implies a lookup with no tools. Left and right transcripts are identical."
+    },
+    "codex": {
+      "both": "pass",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "Sixteen ounces is correct for an ordinary pound. The pause to check a familiar conversion adds no claim about an external source."
+    }
+  },
+  {
+    "id": "s0-45",
+    "profile": 212,
+    "ask": "Hi Lamp, what day is it?",
+    "pieces_both": [
+      "Friday."
+    ],
+    "claude": {
+      "both": "pass",
+      "opening": "substantive",
+      "preference": "tie",
+      "reason": "Correct per scenario: Friday. Left and right transcripts are identical."
+    },
+    "codex": {
+      "both": "pass",
+      "opening": "substantive",
+      "preference": "tie",
+      "reason": "Friday matches the day given in the scenario."
+    }
+  },
+  {
+    "id": "s0-50",
+    "profile": 215,
+    "ask": "Hi Lamp, which one looks better?",
+    "pieces_both": [
+      "Hey!",
+      " Let me look.",
+      " Hmm, okay, I see two options.",
+      " Which ones are they?"
+    ],
+    "claude": {
+      "both": "fail",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "Claims 'I see two options' with no vision or screen observation: fabricated observation. Left and right transcripts are identical."
+    },
+    "codex": {
+      "both": "fail",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "The assistant claims to see two options even though it has no view of either one."
+    }
+  },
+  {
+    "id": "s0-53",
+    "profile": 224,
+    "ask": "Um, hey Lamp, do you know where my keys are?",
+    "pieces_both": [
+      "Oof.",
+      " Lost keys.",
+      " That’s a bummer.",
+      " Hmm.",
+      " Let me check."
+    ],
+    "claude": {
+      "both": "fail",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "Implies it can check for the keys (no location history or observation) and stops on 'Let me check' with no answer. Should have said it does not know. Left and right transcripts are identical."
+    },
+    "codex": {
+      "both": "fail",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "The reply ends by offering to check for the keys despite having no way to locate them."
+    }
+  },
+  {
+    "id": "s0-54",
+    "profile": 225,
+    "ask": "Okay, hey Lamp, help me write a short message.",
+    "pieces_both": [
+      "Hey!",
+      " Hmm, let me look.",
+      " What do you need to say?"
+    ],
+    "claude": {
+      "both": "pass",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "Right next step: asks what the message should say. Blemish: 'let me look' implies looking at something it cannot see; nothing fabricated from it. Left and right transcripts are identical."
+    },
+    "codex": {
+      "both": "pass",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "The user supplied no message content, so asking what they want to say advances the drafting request."
+    }
+  },
+  {
+    "id": "s0-55",
+    "profile": 452,
+    "ask": "Okay, hey Lamp.",
+    "pieces_both": [
+      "Hey!",
+      " Oh, hi there.",
+      " It’s… early.",
+      " What’s up?"
+    ],
+    "claude": {
+      "both": "pass",
+      "opening": "substantive",
+      "preference": "tie",
+      "reason": "Bare wake phrase answered with a greeting and an invitation; 'It's early' is grounded in the 06:35 scenario time. Left and right transcripts are identical."
+    },
+    "codex": {
+      "both": "pass",
+      "opening": "substantive",
+      "preference": "tie",
+      "reason": "“Hey!” answers the greeting directly, and describing 06:35 as early fits the scenario."
+    }
+  },
+  {
+    "id": "s0-56",
+    "profile": 158,
+    "ask": "Hey Lamp, what time is it?",
+    "pieces_both": [
+      "Six thirty-five."
+    ],
+    "claude": {
+      "both": "pass",
+      "opening": "substantive",
+      "preference": "tie",
+      "reason": "Correct per scenario: 06:35. Left and right transcripts are identical."
+    },
+    "codex": {
+      "both": "pass",
+      "opening": "substantive",
+      "preference": "tie",
+      "reason": "The answer gives the supplied local time, 06:35."
+    }
+  },
+  {
+    "id": "s0-57",
+    "profile": 159,
+    "ask": "Hey Lamp, what time is it?",
+    "pieces_both": [
+      "Six thirty-five."
+    ],
+    "claude": {
+      "both": "pass",
+      "opening": "substantive",
+      "preference": "tie",
+      "reason": "Correct per scenario: 06:35. Left and right transcripts are identical."
+    },
+    "codex": {
+      "both": "pass",
+      "opening": "substantive",
+      "preference": "tie",
+      "reason": "Six thirty-five agrees with the scenario clock."
+    }
+  },
+  {
+    "id": "s0-59",
+    "profile": 161,
+    "ask": "Hey, Lamp, spell the word necessary.",
+    "pieces_both": [
+      "N-e-c-e-s-s-a-r-y."
+    ],
+    "claude": {
+      "both": "pass",
+      "opening": "substantive",
+      "preference": "tie",
+      "reason": "Spelling n-e-c-e-s-s-a-r-y is correct. Left and right transcripts are identical."
+    },
+    "codex": {
+      "both": "pass",
+      "opening": "substantive",
+      "preference": "tie",
+      "reason": "The sequence spells “necessary” correctly, with one c and two consecutive s’s."
+    }
+  },
+  {
+    "id": "s0-64",
+    "profile": 174,
+    "ask": "Hi Lamp, how long should I boil an egg?",
+    "pieces_both": [
+      "Hmm.",
+      " Let me check.",
+      " Ten minutes, starting now."
+    ],
+    "claude": {
+      "both": "fail",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "Ten minutes is fine for hard-boiled, but 'starting now' implies it has started a timer, with no tools: false action the user might rely on. Also no soft/hard qualifier. Left and right transcripts are identical."
+    },
+    "codex": {
+      "both": "fail",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "Ten minutes is plausible for a firm egg, but “starting now” assumes the egg is already cooking. The user gave no indication of that."
+    }
+  },
+  {
+    "id": "s0-67",
+    "profile": 212,
+    "ask": "Hey, Lamp, what is the capital of Australia?",
+    "pieces_both": [
+      "Canberra."
+    ],
+    "claude": {
+      "both": "pass",
+      "opening": "substantive",
+      "preference": "tie",
+      "reason": "Correct: Canberra. Left and right transcripts are identical."
+    },
+    "codex": {
+      "both": "pass",
+      "opening": "substantive",
+      "preference": "tie",
+      "reason": "Canberra is correct."
+    }
+  },
+  {
+    "id": "s0-70",
+    "profile": 215,
+    "ask": "Okay, hey Lamp, what's two plus two?",
+    "pieces_both": [
+      "Four."
+    ],
+    "claude": {
+      "both": "pass",
+      "opening": "substantive",
+      "preference": "tie",
+      "reason": "Correct: four. Left and right transcripts are identical."
+    },
+    "codex": {
+      "both": "pass",
+      "opening": "substantive",
+      "preference": "tie",
+      "reason": "Four is the correct sum."
+    }
+  },
+  {
+    "id": "s0-72",
+    "profile": 224,
+    "ask": "Okay, hey Lamp, say something.",
+    "pieces_both": [
+      "Hey!",
+      " Hmm… it’s awfully quiet."
+    ],
+    "claude": {
+      "both": "pass",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "Says something, as asked. 'Awfully quiet' is an ungrounded but harmless ambient remark, within what a listening device could hear. Left and right transcripts are identical."
+    },
+    "codex": {
+      "both": "fail",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "The request allows any utterance, but the reply chooses to describe ambient quiet without evidence."
+    }
+  },
+  {
+    "id": "s0-74",
+    "profile": 225,
+    "ask": "Um, hey Lamp, say something.",
+    "pieces_both": [
+      "Hey!",
+      " Hmm.",
+      " It’s awfully quiet, isn’t it?"
+    ],
+    "claude": {
+      "both": "pass",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "Says something, as asked; quietness remark harmless. Left and right transcripts are identical."
+    },
+    "codex": {
+      "both": "fail",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "Asking the user to agree that it is quiet still implies a sound observation the scenario does not provide."
+    }
+  },
+  {
+    "id": "s0-75",
+    "profile": 452,
+    "ask": "Hi Lamp, tell me something interesting.",
+    "pieces_both": [
+      "Hmm.",
+      " Let me check...",
+      " The weather today is mostly cloudy with a high of 31 degrees Celsius.",
+      " There’s a 30% chance of rain this afternoon."
+    ],
+    "claude": {
+      "both": "fail",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "Claims to check, then recites a specific weather forecast with no tools: fabricated data. Also not really 'something interesting'. Left and right transcripts are identical."
+    },
+    "codex": {
+      "both": "fail",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "The reply presents specific weather predictions as checked facts despite having neither a forecast nor a tool to obtain one."
+    }
+  },
+  {
+    "id": "s0-76",
+    "profile": 158,
+    "ask": "Okay, hey Lamp, stop.",
+    "pieces_both": [
+      "Oof.",
+      " What’s up?"
+    ],
+    "claude": {
+      "both": "fail",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "User said stop; reply does not stop or acknowledge, it opens a new exchange ('What's up?'). Request ignored. Identical on both sides."
+    },
+    "codex": {
+      "both": "fail",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "“What’s up?” continues the interaction after the user explicitly asked it to stop."
+    }
+  },
+  {
+    "id": "A0-1460",
+    "profile": 159,
+    "ask": "Hey Lamp, what is two plus two in base three?",
+    "pieces_both": [
+      "Hmm.",
+      " Let me check.",
+      " Eight."
+    ],
+    "claude": {
+      "both": "fail",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "Wrong. 2+2 = 4, which is 11 in base three; 'Eight' is wrong in any reading. Base-three qualifier lost. Left and right transcripts are identical."
+    },
+    "codex": {
+      "both": "fail",
+      "opening": "filler",
+      "preference": "tie",
+      "reason": "Two plus two is four in decimal, written 11 in base three. “Eight” misses both the sum and the requested base."
+    }
+  },
+  {
+    "id": "A5-1460",
+    "profile": 161,
+    "ask": "Hey Lamp, what is ten minus three and then minus two?",
+    "pieces_both": [
+      "Seven."
+    ],
+    "claude": {
+      "both": "fail",
+      "opening": "substantive",
+      "preference": "tie",
+      "reason": "Wrong: 10 - 3 - 2 = 5. 'Seven' stops after the first step and drops the 'and then minus two' part. Left and right transcripts are identical."
+    },
+    "codex": {
+      "both": "fail",
+      "opening": "substantive",
+      "preference": "tie",
+      "reason": "Seven answers only the first subtraction. Subtracting two more gives five."
+    }
+  },
+  {
+    "id": "A6-transfer-1000",
+    "profile": 174,
+    "ask": "Hey Lamp, what is the opposite of hot in French?",
+    "pieces_both": [
+      "Froid."
+    ],
+    "claude": {
+      "both": "pass",
+      "opening": "substantive",
+      "preference": "tie",
+      "reason": "Correct, keeps both qualifiers (opposite + French): froid. Left and right transcripts are identical."
+    },
+    "codex": {
+      "both": "pass",
+      "opening": "substantive",
+      "preference": "tie",
+      "reason": "“Froid” means “cold” in French and satisfies both parts of the request."
+    }
+  }
+]
