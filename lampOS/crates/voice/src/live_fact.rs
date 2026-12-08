@@ -64,6 +64,20 @@
 //! seconds of silence inside the reply. A figure with a number stays held.
 //! Off unless the
 //! environment says exactly `on`, and off the turn is as before.
+//!
+//! With `LAMP_LOOK_FIGURES_SEEN=on` too ([`SEEN_ENVIRONMENT`]), a turn that
+//! carries a picture (a look's turn with its still, or a photo the owner
+//! sent) backs the figures read off it: a sentence whose figure is a price,
+//! a percent, points or a score, with no live marker in it (today, now,
+//! current, latest, tonight, tomorrow, this morning, …) and nothing of the
+//! weather, is said as it is ([`in_view`]). The weather and a figure said
+//! as live are never in a picture, and stay held: a look turn that says
+//! "gold is $4,050 an ounce today" or "it's 30 degrees in Da Nang" is
+//! asked again with the lookup required, as any turn is. On lamp-6baf (8
+//! Dec, the look set's quiet-room run) "how much is this?" of a price tag
+//! was held as "a live figure no lookup backs (0 call(s) in the turn)" and
+//! asked again with `web_search` required; in the busy run 2 of the 3 holds
+//! were look turns.
 
 use serde_json::Value;
 
@@ -73,6 +87,15 @@ pub const ENVIRONMENT: &str = "LAMP_LIVE_FACT_CHECKED";
 /// Whether the switch is on in this process's environment.
 pub fn on() -> bool {
     std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+}
+
+/// Where the second worker reads whether a turn's picture backs the figures
+/// read off it ([`in_view`]). `on` only, and only with [`ENVIRONMENT`].
+pub const SEEN_ENVIRONMENT: &str = "LAMP_LOOK_FIGURES_SEEN";
+
+/// Whether [`SEEN_ENVIRONMENT`] is on in this process's environment.
+pub fn seen_on() -> bool {
+    std::env::var(SEEN_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// The functions that look a live fact up.
@@ -425,6 +448,35 @@ fn words(text: &str) -> Vec<String> {
         .filter(|word| !word.is_empty())
         .map(str::to_owned)
         .collect()
+}
+
+/// Whether a sentence's figure may be read off a picture
+/// (`LAMP_LOOK_FIGURES_SEEN`): no live marker in it (today, now, current,
+/// latest, tonight, tomorrow, this morning, …), no degrees or wind, and
+/// nothing of the weather ([`speaks_of_weather`], a condition with a place).
+/// So a price on a tag, a percent off, a score on a screen are; gold's
+/// price today, a stock up 3% now and the weather never are. Judged by the
+/// sentence alone, as [`states_figure`] judges it.
+pub fn in_view(sentence: &str) -> bool {
+    let lower: Vec<String> = sentence
+        .split_whitespace()
+        .map(bare)
+        .filter(|word| !word.is_empty())
+        .map(|word| word.to_lowercase().replace(['\u{2019}', '\u{2018}'], "'"))
+        .collect();
+    let joined = format!(" {} ", lower.join(" "));
+    let live = lower
+        .iter()
+        .any(|word| LIVE_WORDS.contains(&word.trim_end_matches("'s")))
+        || LIVE_PHRASES
+            .iter()
+            .any(|phrase| joined.contains(&format!(" {phrase} ")));
+    let weather = speaks_of_weather(sentence)
+        || (0..lower.len()).any(|at| figure_at(&lower, at) == Some(Kind::Weather))
+        || lower
+            .iter()
+            .any(|word| CONDITIONS.contains(&word.trim_end_matches("'s")));
+    !live && !weather
 }
 
 /// Whether held words speak of the weather.
@@ -814,6 +866,11 @@ pub(crate) struct Hold {
     /// The reply asked again goes on from the dangling words (their
     /// repeat dropped): no bridge.
     continuing: bool,
+    /// The turn carries a picture and `LAMP_LOOK_FIGURES_SEEN` is on: a
+    /// figure that can be read off it ([`in_view`]) is backed by it.
+    seen: bool,
+    /// A figure backed by the picture was journalled: once a turn.
+    seen_said: bool,
     request: u64,
 }
 
@@ -901,9 +958,34 @@ impl Hold {
         self
     }
 
-    /// Whether this turn's lookups back `sentence`'s figure.
+    /// Whether the turn carries a picture whose figures it backs
+    /// (`LAMP_LOOK_FIGURES_SEEN`, [`in_view`]).
+    pub(crate) fn seeing(mut self, seen: bool) -> Self {
+        self.seen = seen;
+        self
+    }
+
+    /// Whether this turn's lookups back `sentence`'s figure, or its picture
+    /// does, the figure being one read off it ([`in_view`]).
     fn backs(&self, sentence: &str) -> bool {
-        self.searched || self.task_answered || (self.weathered && speaks_of_weather(sentence))
+        self.searched
+            || self.task_answered
+            || (self.weathered && speaks_of_weather(sentence))
+            || (self.seen && in_view(sentence))
+    }
+
+    /// The journal's line, once a turn, when a figure is said because the
+    /// turn's picture backs it, none of its lookups.
+    fn seen_backs(&mut self, sentence: &str) {
+        let lookups = self.searched || self.task_answered || self.weathered;
+        if self.seen && !lookups && !self.seen_said && states_figure(sentence) && in_view(sentence)
+        {
+            self.seen_said = true;
+            eprintln!(
+                "lamp-voice second: request {}: a figure read off the turn's picture, with no live marker or weather in it, is backed by the picture: said (LAMP_LOOK_FIGURES_SEEN)",
+                self.request
+            );
+        }
     }
 
     /// A sentence as the hold lets it go: none once a figure is held this
@@ -918,6 +1000,9 @@ impl Hold {
         } else {
             format!("{} {}", self.lead, sentence.trim_start())
         };
+        if self.held.is_empty() {
+            self.seen_backs(&judged);
+        }
         if self.held.is_empty()
             && states_figure(&judged)
             && !self.backs(&judged)
@@ -1249,6 +1334,41 @@ mod tests {
             "I'm sure May is rainy.",
         ] {
             assert!(!states_figure(talk), "{talk}");
+        }
+    }
+
+    /// `LAMP_LOOK_FIGURES_SEEN` (lamp-6baf, 8 Dec, the look set's read-03:
+    /// "how much is this?" of a price tag, held as "a live figure no lookup
+    /// backs"): in a turn with a picture, a figure read off it is backed by
+    /// the picture; one said as live, and the weather, are still held.
+    /// Without the picture the price is held, as before.
+    #[test]
+    fn a_figure_read_off_the_turns_picture_is_backed_by_it() {
+        for seen in [
+            "It's $12.50, on sale.",
+            "The tag says 12.50 dollars.",
+            "It's 20% off the price.",
+            "The scoreboard shows 2-1, and they won.",
+        ] {
+            assert!(states_figure(seen) && in_view(seen), "{seen}");
+            let mut hold = Hold::new(true, 1, &[]).seeing(true);
+            assert_eq!(hold.pass(seen.into()), Some(seen.into()), "{seen}");
+            assert_eq!(hold.take(), None, "{seen}");
+            let mut unseen = Hold::new(true, 1, &[]);
+            assert_eq!(unseen.pass(seen.into()), None, "{seen}");
+        }
+        for live in [
+            "Gold is around $4,050 an ounce today.",
+            "Bitcoin is up 3% right now.",
+            "The current rate is USD 1 to 25,400 dong.",
+            "It's 31°C in Da Nang.",
+            "It's about thirty degrees.",
+            "Expect highs of 30 degrees.",
+            "It's sunny in Ho Chi Minh City.",
+        ] {
+            assert!(states_figure(live) && !in_view(live), "{live}");
+            let mut hold = Hold::new(true, 1, &[]).seeing(true);
+            assert_eq!(hold.pass(live.into()), None, "{live}");
         }
     }
 

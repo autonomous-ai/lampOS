@@ -35,6 +35,8 @@ enum Input {
     Quoted,
     /// A due reminder, said by the lamp (`saying_reminders`).
     Reminder,
+    /// The lamp's look turn, its picture with it (`look: true`).
+    Look,
 }
 
 /// How a test turn is set up.
@@ -44,6 +46,8 @@ struct Setup {
     input: Input,
     /// `LAMP_LIVE_FACT_CHECKED`.
     on: bool,
+    /// `LAMP_LOOK_FIGURES_SEEN`.
+    seen: bool,
     /// What every lookup answers, in place of what it finds.
     answers: Option<fn() -> Value>,
     /// `LAMP_ACTION_CLAIM_CHECKED`.
@@ -110,7 +114,11 @@ fn turns(setup: Setup, lines: Vec<(&str, Vec<Vec<net::Result<ChatEvent>>>)>) -> 
     .announcing(false)
     .checking_action_claims(setup.claims)
     .saying_reminders(setup.input == Input::Reminder)
-    .checking_live_facts(setup.on);
+    .checking_live_facts(setup.on)
+    .backing_figures_by_the_picture(setup.seen);
+    if setup.input == Input::Look {
+        engine = engine.looking(Arc::new(|| Ok(vec![0xFF, 0xD8, 0xFF])));
+    }
     if setup.cut {
         engine = engine.cutting_first_words(4);
     }
@@ -148,6 +156,15 @@ fn turns(setup: Setup, lines: Vec<(&str, Vec<Vec<net::Result<ChatEvent>>>)>) -> 
                     quoted: true,
                 }),
                 Input::Reminder => engine.submit(reminder(request, line)),
+                Input::Look => engine.submit(ProviderInput::Written {
+                    search: false,
+                    request,
+                    session: 1,
+                    privacy_generation: 1,
+                    text: line.to_owned(),
+                    look: true,
+                    quoted: false,
+                }),
             }
             turn(&mut engine).await
         }));
@@ -1219,6 +1236,69 @@ fn a_story_line_naming_a_condition_says_its_numberless_figure_after_the_first_pi
     assert_eq!(went.ran, ["weather"], "{went:?}");
     assert!(
         went.said.iter().all(|said| !said.contains("sunny")),
+        "{went:?}"
+    );
+}
+
+/// `LAMP_LOOK_FIGURES_SEEN` (lamp-6baf, 8 Dec, the look set's read-03: "how
+/// much is this?" of a price tag; the look turn's price was held as "a live
+/// figure no lookup backs (0 call(s) in the turn)" and asked again with
+/// `web_search` required, and nothing of it was said). With it, a price read
+/// off the look turn's picture is said, nothing asked again; a price said as
+/// today's is still held and looked up. Without it, or in a spoken turn with
+/// no picture, the price is held, as before.
+#[test]
+fn a_price_read_off_a_look_turns_picture_is_said() {
+    const TAG: &str = "It's $12.50, on sale.";
+    let look = |seen: bool, rounds: Vec<Vec<net::Result<ChatEvent>>>| {
+        turns(
+            Setup {
+                input: Input::Look,
+                on: true,
+                seen,
+                ..Setup::default()
+            },
+            vec![(crate::speak_up::LOOK_FULL_NOTE, rounds)],
+        )
+    };
+    let went = look(true, vec![saying(TAG)]);
+    assert_eq!(went.said, said(&[TAG]), "{went:?}");
+    assert_eq!((went.asked, went.ran.len()), (1, 0), "{went:?}");
+    assert!(went.notes.is_empty(), "{went:?}");
+    // Gold's price today, in a look turn: no picture shows it.
+    let went = look(
+        true,
+        vec![
+            saying(GOLD_MADE_UP),
+            calling("web_search"),
+            saying(GOLD_FOUND),
+        ],
+    );
+    assert_eq!(went.said, said(&[GOLD_FOUND]), "{went:?}");
+    assert_eq!(went.notes, [crate::live_fact::note("web_search")]);
+    // Off: the tag's price is held and looked up, as on the lamp.
+    let went = look(false, vec![saying(TAG), calling("web_search"), saying(TAG)]);
+    assert_eq!(
+        went.notes,
+        [crate::live_fact::note("web_search")],
+        "{went:?}"
+    );
+    assert_eq!(went.asked, 3);
+    // A spoken line has no picture: held, as before.
+    let went = turns(
+        Setup {
+            on: true,
+            seen: true,
+            ..Setup::default()
+        },
+        vec![(
+            "Lamp, how much is it?",
+            vec![saying(TAG), calling("web_search"), saying(TAG)],
+        )],
+    );
+    assert_eq!(
+        went.notes,
+        [crate::live_fact::note("web_search")],
         "{went:?}"
     );
 }

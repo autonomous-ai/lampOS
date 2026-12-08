@@ -5684,6 +5684,20 @@ pub fn serve(
         );
     }
     engine = engine.checking_live_facts(live_facts);
+    // A figure read off the turn's picture is backed by it
+    // (`LAMP_LOOK_FIGURES_SEEN`): only where live figures are checked.
+    if crate::live_fact::seen_on() {
+        if live_facts {
+            eprintln!(
+                "lamp-voice second: in a turn with a picture, a figure read off it with no live marker or weather in it is backed by the picture (LAMP_LOOK_FIGURES_SEEN)"
+            );
+            engine = engine.backing_figures_by_the_picture(true);
+        } else {
+            eprintln!(
+                "lamp-voice second: LAMP_LOOK_FIGURES_SEEN does nothing without LAMP_LIVE_FACT_CHECKED"
+            );
+        }
+    }
     engine = engine.waiting_on_one_path(
         crate::make_skill_agent::one_path_on().then_some(crate::make_skill_agent::LONG_WAIT_AFTER),
     );

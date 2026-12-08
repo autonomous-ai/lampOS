@@ -3622,6 +3622,7 @@ fn second_route_worker_environment(
         crate::action_claim::NUDGE_ENVIRONMENT,
         // A live figure said with no lookup behind it (#7605).
         crate::live_fact::ENVIRONMENT,
+        crate::live_fact::SEEN_ENVIRONMENT,
         crate::second_provider::CHECKING_LINE_ENVIRONMENT,
         crate::second_provider::SPEECH_TAGS_ENVIRONMENT,
         // A light or volume turn answered with the call's own line (#2877).
@@ -4116,6 +4117,7 @@ mod tests {
             crate::remember::WHOLE_ENVIRONMENT,
             crate::action_claim::NUDGE_ENVIRONMENT,
             crate::live_fact::ENVIRONMENT,
+            crate::live_fact::SEEN_ENVIRONMENT,
             crate::second_provider::CHECKING_LINE_ENVIRONMENT,
             crate::second_provider::SPEECH_TAGS_ENVIRONMENT,
             crate::second_provider::SHORT_DONE_ENVIRONMENT,
@@ -5616,6 +5618,7 @@ mod tests {
                     || name == crate::remember::WHOLE_ENVIRONMENT
                     || name == crate::action_claim::NUDGE_ENVIRONMENT
                     || name == crate::live_fact::ENVIRONMENT
+                    || name == crate::live_fact::SEEN_ENVIRONMENT
                     || name == crate::second_provider::CHECKING_LINE_ENVIRONMENT
                     || name == crate::second_provider::SPEECH_TAGS_ENVIRONMENT
                     || name == crate::second_provider::SHORT_DONE_ENVIRONMENT
@@ -5915,6 +5918,7 @@ mod tests {
                     "LAMP_LIMIT_LOCAL_ASKS=on",
                     "LAMP_LIVE_FACT_CHECKED=on",
                     "LAMP_LOOK_ASKED_ABOUT=on",
+                    "LAMP_LOOK_FIGURES_SEEN=on",
                     "LAMP_LOOK_KEPT_WITH_ASK=on",
                     "LAMP_LOOK_TOLD=on",
                     "LAMP_MADE_NOT_ON_TOLD=on",

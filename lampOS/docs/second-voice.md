@@ -4997,6 +4997,28 @@ after a take-over, but now for every turn:
   English only. Tests:
   `second_provider::tests::live_fact::*`, `live_fact::tests::*` and
   `held_forget::a_take_back_is_said_before_a_held_live_figure_asks_again`.
+  With `LAMP_LOOK_FIGURES_SEEN=on` too (off unless set), a turn that carries
+  a picture (a look's turn with its still, or the owner's photo) backs the
+  figures read off it, as a lookup that found would
+  (`live_fact::Hold::seeing`, `live_fact::in_view`): a sentence whose
+  figure is a price, a percent, points or a score, with no live marker in
+  it (today, now, current, latest, tonight, tomorrow, this morning, …) and
+  nothing of the weather (degrees, wind, a weather word or condition), is
+  said as it is, and the journal says once a turn `a figure read off the
+  turn's picture … is backed by the picture: said (LAMP_LOOK_FIGURES_SEEN)`.
+  A figure said as live, and the weather, are never in a picture: a look
+  turn's "gold is $4,050 an ounce today" or "it's 30 degrees" is held and
+  asked again as any turn's. A spoken line with no picture is judged as
+  before. Only with `LAMP_LIVE_FACT_CHECKED`; without it the worker says so
+  and nothing changes. On lamp-6baf (8 Dec, the look set's quiet-room run)
+  read-03's "how much is this?" of a price tag was held as `a live figure
+  no lookup backs (0 call(s) in the turn)` and asked again with
+  `web_search` required, and nothing of the price was said; in the busy
+  run 2 of the 3 holds were look turns. A price tag that says "now $12.50"
+  is still held ("now" is a live marker): the line between a tag and a
+  live price is drawn by the sentence's words alone. Tests:
+  `live_fact::tests::a_figure_read_off_the_turns_picture_is_backed_by_it`,
+  `second_provider::tests::live_fact::a_price_read_off_a_look_turns_picture_is_said`.
 - **With `LAMP_ACTION_CLAIM_WORDED=on` too, a claim the model words its own
   way is held the same way** (off; #5215's open shape: on 10441, 5 Nov
   04:24, "Hey Lamp, keep the light on until ten." got `calls=none` and

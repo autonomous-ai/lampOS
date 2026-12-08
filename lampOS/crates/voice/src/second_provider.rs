@@ -2378,6 +2378,9 @@ struct Shared {
     made_names: Option<MadeNames>,
     /// [`Engine::checking_live_facts`] (#7605).
     live_facts: bool,
+    /// `LAMP_LOOK_FIGURES_SEEN=on`
+    /// ([`Engine::backing_figures_by_the_picture`]).
+    look_figures_seen: bool,
     /// With the make's one run path ([`Engine::waiting_on_one_path`],
     /// #7371): how long after its waiting line a make with no answer yet
     /// says [`crate::make_skill_agent::LONG_WAIT_LINE`], once; none is
@@ -5927,6 +5930,7 @@ impl Engine {
                 nudge_claims: false,
                 made_names: None,
                 live_facts: false,
+                look_figures_seen: false,
                 one_path_wait: None,
                 run_on_after: None,
                 no_words_again: false,
@@ -7857,6 +7861,19 @@ impl Engine {
     pub fn checking_live_facts(mut self, on: bool) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.live_facts = on;
+        }
+        self
+    }
+
+    /// `LAMP_LOOK_FIGURES_SEEN=on`
+    /// ([`crate::live_fact::SEEN_ENVIRONMENT`]), with
+    /// [`Self::checking_live_facts`]: in a turn that carries a picture, a
+    /// figure that can be read off it ([`crate::live_fact::in_view`]: no
+    /// live marker, no weather) is backed by the picture, as a lookup's
+    /// would be, and said. Before any turn only.
+    pub fn backing_figures_by_the_picture(mut self, on: bool) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.look_figures_seen = on;
         }
         self
     }
@@ -21952,6 +21969,9 @@ async fn answer(
     // ([`past_the_name_heard_as`]), for its miss line's shape below.
     let skill_words =
         past_the_name_heard_as(&said, named).map_or_else(|| said.clone(), str::to_owned);
+    // The turn carries a picture: its figures may be read off it
+    // (`LAMP_LOOK_FIGURES_SEEN`).
+    let seen = picture.is_some();
     let question = match picture {
         Some(jpeg) if attached => {
             Message::user_seeing(format!("{said}{}", crate::attachments::NOTE), &jpeg)
@@ -22658,7 +22678,8 @@ async fn answer(
             request,
             &rounds,
         )
-        .asking_live(asks_live, asks_live_fact);
+        .asking_live(asks_live, asks_live_fact)
+        .seeing(shared.look_figures_seen && seen);
         let mut live_note: Option<String> = None;
         // Whether a claim with no call (or a step word alone, with the
         // switch) was asked again once already, and whether the next round
