@@ -26,6 +26,11 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.79 · not released yet
+
+- `lm app check` warns about what will fail on the lamp: `import lamp` (the kit is not there), another
+  import the lamp does not have, and a call whose grant `app.json` does not name.
+
 ## 0.1.78 · not released yet
 
 - `lm light`, `lm mood` and `lm gesture`, which are not commands, say the one that does it.

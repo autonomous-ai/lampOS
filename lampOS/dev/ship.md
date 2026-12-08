@@ -33,6 +33,11 @@ is the smallest `app.json` the check takes, in a folder `my-app` beside `src/my_
 a folder, the errors name `app.json`. Checking a packed `.tar`, or in an answer from the Store or the
 lamp, `lamp-skill.json` means your `app.json` as it was packed: fix `app.json` and pack again.
 
+**Programs and apps.** A program runs on your computer and uses the kit (`import lamp`). An app
+runs on the lamp, which has `lampos` and not the kit: write `import lampos.ros as lamp`, then
+`lamp.connect_app()`, and name `bus` in `grants`. `check` warns about an import the lamp does not
+have and a call whose grant you did not name.
+
 **What `check` does not check.** It reads the package as the Store does. A Python file it cannot
 parse is a warning; it does not judge what your code does (an `os.system` call passes; on the lamp
 your app runs as its own unprivileged user). Nothing is `pip install`ed for your app: put the pure

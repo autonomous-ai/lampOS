@@ -576,6 +576,28 @@ def test_a_source_file_python_cannot_read_is_warned_about_and_never_run(tmp_path
     assert [w.split(" this computer")[0] for w in report.warnings] == ["src/broken.py: line 1:"]
 
 
+def test_check_warns_of_what_will_fail_on_the_lamp_by_reading_the_code(tmp_path):
+    folder = tmp_path / "my-app"
+    (folder / "src").mkdir(parents=True)
+    (folder / "src" / "my_app.py").write_text(
+        "import requests\nimport lamp\nimport helper\n"
+        "try:\n    import numpy\nexcept ImportError:\n    numpy = None\n"
+        'lamp.say("hi")\nlamp.call("body/mood", {})\nlamp.light("warm")\n'
+    )
+    (folder / "src" / "helper.py").write_text("import json\nfrom lampos import Lamp\nimport lampos.ros\n")
+    (folder / "app.json").write_text(json.dumps({"title": "My app", "version": "1.0.0", "min_build": 15672,
+        "runtime": {"name": "python3", "entry": "my_app"}, "grants": ["light"], "triggers": []}))
+    report = apps.check(folder)
+    assert report.ok  # warnings only: the Store does not judge code
+    assert [w.split(", ")[0] for w in report.warnings] == [
+        "src/helper.py: line 3: lampos.ros needs the 'bus' grant",
+        "src/my_app.py: line 1: imports `requests`",
+        "src/my_app.py: line 2: imports `lamp`",
+        "src/my_app.py: line 8: `lamp.say` needs the 'speak' grant",
+        'src/my_app.py: line 9: `lamp.call("body/mood")` needs the \'body\' grant',
+    ]
+
+
 def test_a_folders_refusals_name_app_json_which_is_the_file_the_developer_wrote(tmp_path):
     folder = tmp_path / "my-app"
     (folder / "src").mkdir(parents=True)

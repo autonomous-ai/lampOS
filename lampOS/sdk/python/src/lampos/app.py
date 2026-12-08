@@ -26,12 +26,14 @@ says its own reason for anything this misses.
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import io
 import json
 import math
 import re
 import struct
+import sys
 import tarfile
 import tempfile
 import wave
@@ -373,6 +375,82 @@ def asset_error(data: bytes) -> str | None:
     return None
 
 
+# What an app's code asks of the lamp, as far as reading it can tell: `lamp.<name>(...)` and the grant it needs.
+_CALL_GRANTS = {
+    "say": ("speak",), "sound": ("speak",), "upload_sound": ("speak",),
+    "gesture": ("body",), "move": ("body",), "move_poses": ("body",), "joints": ("body",), "look": ("body",),
+    "express": ("body", "light"), "light": ("light",), "light_rgb": ("light",), "light_off": ("light",),
+    "camera_snapshot": ("camera",), "camera_stream": ("camera",), "microphone_stream": ("microphone",),
+    "speaker_stream": ("speaker",), "notes_set": ("notes",), "notes_get": ("notes",), "notes_delete": ("notes",),
+    "notes_list": ("notes",), "listen_for": ("hear",), "remember": ("remember",),
+}
+_SERVICE_GRANTS = {"voice/say": ("speak",), "body/mood": ("body",), "body/gaze": ("body",)}
+_ON_THE_LAMP = ("lampos", "websockets")  # beside Python's own library, all the lamp keeps for an app
+
+
+def _code_warnings(manifest: dict[str, Any], files: dict[str, bytes]) -> list[str]:
+    """What reading the app's Python says will fail on the lamp: an import it does not have, a call whose grant the
+    manifest does not name. Warnings only: the Store does not judge code, and reading misses what is built as it runs."""
+    sources = {p: d for p, d in sorted(files.items()) if p.startswith("src/") and p.endswith(".py")}
+    own = {p.split("/")[1].removesuffix(".py") for p in files if p.startswith("src/")}
+    known = set(getattr(sys, "stdlib_module_names", ())) | set(_ON_THE_LAMP) | own
+    grants = manifest.get("grants")
+    held = {g for g in grants if isinstance(g, str)} if isinstance(grants, list) else set()
+    said: list[str] = []
+    told: set[str] = set()
+
+    def warn(key: str, path: str, node: ast.AST, why: str) -> None:
+        if key not in told:
+            told.add(key)
+            said.append(f"{path}: line {node.lineno}: {why}")
+
+    for path, data in sources.items():
+        try:
+            tree = ast.parse(data)
+            nodes = list(ast.walk(tree))
+        except (SyntaxError, ValueError, RecursionError):
+            continue  # said already: this Python cannot read it
+        optional: set[int] = set()  # imports the code is ready to find missing
+        for node in nodes:
+            if isinstance(node, ast.Try) and any(
+                h.type is None or any(n in ast.dump(h.type) for n in ("'ImportError'", "'ModuleNotFoundError'", "'Exception'"))
+                for h in node.handlers
+            ):
+                optional.update(id(inner) for part in node.body for inner in ast.walk(part))
+        for node in nodes:
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and not node.level:
+                names = [node.module or ""]
+            else:
+                names = []
+            for name in names:
+                top = name.split(".")[0]
+                if name == "lampos.ros" or (name == "lampos" and isinstance(node, ast.ImportFrom) and any(a.name == "ros" for a in node.names)):
+                    if "bus" not in held:
+                        warn("grant bus", path, node, f"lampos.ros needs the 'bus' grant, and {MANIFEST} does not name it: the lamp will refuse it")
+                if id(node) in optional or top in known:
+                    continue
+                if top == "lamp":
+                    warn("import lamp", path, node, "imports `lamp`, the kit for programs on your computer, which an app does not have: "
+                         "use `import lampos.ros as lamp`, then `lamp.connect_app()`, with the 'bus' grant")
+                else:
+                    warn(f"import {top}", path, node, f"imports `{top}`, which is neither Python's own, lampos nor websockets: nothing is "
+                         "pip installed for an app, so put pure Python it needs in src/")
+            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                    and isinstance(node.func.value, ast.Name) and node.func.value.id == "lamp"):
+                continue
+            what = node.func.attr
+            needs = _CALL_GRANTS.get(what, ())
+            first = node.args[0] if node.args else None
+            if what == "call" and isinstance(first, ast.Constant) and isinstance(first.value, str):
+                what, needs = f'call("{first.value}")', _SERVICE_GRANTS.get(first.value, ())
+            for grant in needs:
+                if grant not in held:
+                    warn(f"grant {grant}", path, node, f"`lamp.{what}` needs the '{grant}' grant, and {MANIFEST} does not name it: the lamp will refuse it")
+    return said
+
+
 def _content(manifest: dict[str, Any], files: dict[str, bytes], report: Report) -> None:
     """The files against the manifest, as the reader checks them after the
     manifest's own rules: paths, sizes, entry module, assets, skills."""
@@ -395,6 +473,7 @@ def _content(manifest: dict[str, Any], files: dict[str, bytes], report: Report) 
                 line = getattr(error, "lineno", None)
                 where = f" line {line}:" if line else ""
                 report.warnings.append(f"{path}:{where} this computer's Python cannot read it, so the lamp may not start it: {getattr(error, 'msg', error)}")
+    report.warnings.extend(_code_warnings(manifest, files))
     under = {p for p in files if p.startswith("assets/")}
     named = set(map(str, manifest.get("assets", []) or []))
     if under != named:
