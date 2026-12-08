@@ -1007,7 +1007,7 @@ What a person would notice with each switch on, one plain line per switch counte
 | `LAMP_HERMES_GATEWAY` | On in the product: the lamp keeps only its chosen agent running, ready for each task. |
 | `LAMP_SECOND_SPEECH_SOCKET` | Nothing you'd notice: opens the speech connection early to try to start talking sooner. |
 | `LAMP_SECOND_SPEECH_SOCKET_MODEL` | Nothing you'd notice: picks the voice engine for the early speech connection, keeping one voice per answer. |
-| `LAMP_SECOND_STAGE_CLOCKS` | Records how long the lamp waits for your final words and the first text of its reply, so the team can locate a delay. |
+| `LAMP_SECOND_STAGE_CLOCKS` | Times the wait for your final words and the first text of the reply. |
 | `LAMP_SECOND_CHAT_SECOND_TRY` | When a reply is slow to start, the lamp asks once more, so fewer turns end with "my thoughts are slow". |
 | `LAMP_CUT_IN_KEEPS_LISTENING` | The lamp still stops if you keep talking over it, even after two earlier pauses came to nothing. |
 | `LAMP_ONSET_FADE` | The lamp lowers its voice the moment you start talking over it, so it hears you better. |
