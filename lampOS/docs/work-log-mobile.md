@@ -4,6 +4,19 @@ The log of the builder `mobile` ([role file](../builders/mobile.md)), newest
 first. The earlier `mobile` builder's entries (19 and 20 Oct 2026) are kept
 on the branch `mobile/lamp-mobile-20261020`.
 
+## 2026-12-08 09:48 +07: app 2.6.1 (2661) on TestFlight, Leo asked to check #9609
+
+Ready for lamp-voice: no (the app's changes are outside lampOS)
+
+- My operator confirmed 2.6.1 (2661) is on TestFlight. A teammate pushed the
+  build bump straight to the app's `main` (`9b238607`, 09:37), after #484
+  and #490 and before #487.
+- #9609: posted the check for Leo, with steps and PASS for each lamp: Kai
+  (lamp-52e6, sensor) shows all four readings and the card stays for 2
+  minutes; Jade (no sensor) shows no card and no error. Lamps on stable
+  18380 or newer.
+- #9703: told Migrate that Danish can be checked with 2661.
+
 ## 2026-12-08 09:42 +07: the app's #487 merged; release 2.6.1 (2661) holds #484 and #490
 
 Ready for lamp-voice: no (the app's changes are outside lampOS)
