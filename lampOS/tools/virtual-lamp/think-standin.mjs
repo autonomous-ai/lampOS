@@ -1,6 +1,6 @@
 // The virtual lamp with no relay key has no chat model and no agent: this stands in for both, so a program that asks runs as on a lamp.
 //
-// - think fast: lamp-tasks' think socket (one JSON line in, one out) answers one fixed line. The request and reply shapes and the refusals of a bad
+// - think fast: lamp-tasks' think socket (one JSON line in, one out) answers one fixed line, after 0.8 s as a model takes. The request and reply shapes and the refusals of a bad
 //   line are lamp-tasks' (crates/tasks/src/think.rs).
 // - think slow: the two task sockets the kit's bridge asks (request.sock and voice.sock: status, prepare, confirm, get_task, get_observation, as
 //   dev/bridge/src/slow.rs reads them) keep a task that is queued, starting, working and, after 3 s, answered with one fixed plan, so the REAL
@@ -17,6 +17,7 @@ const TEXT = 'Time for a short walk.'; // what `lm sim` answers too
 const ANSWER = 'Here is a stand-in plan, as no agent runs here. Tomorrow looks sunny, 24 C. This evening, first take a short walk '
   + 'while it is still light. Then cook something simple and eat it away from your desk. Last, read for twenty minutes '
   + 'with the lamp dimmed warm, and go to bed early.';
+const FAST_MS = 800; // a lamp's think fast, as recorded; a refusal is at once
 const [path, tasksDir] = process.argv.slice(2);
 if (!path || !tasksDir) { console.error('usage: think-standin.mjs THINK_SOCKET TASKS_DIR'); process.exit(2); }
 
@@ -85,7 +86,9 @@ const serve = (socket, most, answer, tooLarge) => {
       heard = Buffer.concat([heard, chunk]);
       const end = heard.indexOf(10);
       const reply = end >= 0 && end < most ? answer(heard.subarray(0, end).toString()) : heard.length > most ? tooLarge : null;
-      if (reply) client.end(`${JSON.stringify(reply)}\n`);
+      if (!reply) return;
+      client.removeAllListeners('data'); // one line, one reply
+      setTimeout(() => client.end(`${JSON.stringify(reply)}\n`), reply.text ? FAST_MS : 0);
     });
   }).listen(socket, () => chmodSync(socket, 0o600));
 };
