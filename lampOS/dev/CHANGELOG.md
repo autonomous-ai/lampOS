@@ -26,6 +26,10 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.68 · not released yet
+
+- When port 8765 is in use, `lm sim` says what it did: which port it took, and which line to use.
+
 ## 0.1.67 · not released yet
 
 - `lm ros2`: a gesture or move the body drops answers `ok: false`, not `sent`.

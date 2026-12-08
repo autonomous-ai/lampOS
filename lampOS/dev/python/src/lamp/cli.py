@@ -958,7 +958,7 @@ def _sim(args: argparse.Namespace) -> int:
 
     # It may run for days: nothing kept. A fixed port, so LAMP stays true from one start to the next.
     port = client.DEFAULT_PORT if args.port is None else args.port
-    taken = ""
+    taken = False
     try:
         bridge = testing.lamp_bridge(port=port, record=False, fast=args.fast)
     except OSError as error:
@@ -966,7 +966,7 @@ def _sim(args: argparse.Namespace) -> int:
             return _fail(FAILED, f"no simulated lamp on port {args.port}: {error}; "
                          "run lm sim without --port to choose a free port, then copy its export LAMP line", args.json)
         bridge = testing.lamp_bridge(port=0, record=False, fast=args.fast)
-        taken = f" (port {port} was taken)"
+        taken = True
     if args.mirror and not (Path(args.mirror) / "index.html").is_file():
         raise _Usage(f"no Mirror build in {args.mirror}: it has no index.html")
     if args.drop:  # as a hand holding the lamp: the body's why, and its reason (#9484)
@@ -1000,8 +1000,10 @@ def _sim(args: argparse.Namespace) -> int:
                   + ("at once" if args.fast else "in a lamp's time")
                   + ("; its body drops every gesture and move" if args.drop else "")
                   + "; nothing moves or speaks: what it would do is written here, and lm mirror shows it in 3D. "
-                  "Ctrl-C ends it" + taken,
+                  "Ctrl-C ends it",
                   file=sys.stderr, flush=True)
+            if taken:
+                print(_port_taken(bridge.port), file=sys.stderr, flush=True)
         sim_shows.show(bridge, sys.stderr)  # after the lines above: they stay first
         while True:  # in slices: Ctrl-C's SIGINT may come to any of the simulated lamp's threads (macOS), and
             time.sleep(0.25)  # Python acts on it only when the main thread runs; an hour's sleep didn't end
@@ -1036,7 +1038,15 @@ def _sim_background(args: argparse.Namespace) -> int:
         how = "runs in the background" if started else "was running already (its options are as it was started)"
         print(f"{_name()}: the simulated lamp {how}: lm sim stop ends it; its lines are in {said['log']}",
               file=sys.stderr)
+        now = int(said["lamp"].rsplit(":", 1)[1])
+        if started and args.port is None and now != client.DEFAULT_PORT:
+            print(_port_taken(now), file=sys.stderr)
     return OK
+
+
+def _port_taken(now: int) -> str:
+    return (f"{_name()}: port {client.DEFAULT_PORT} is in use (another lm sim, or another program), so this "
+            f"simulated lamp is on port {now}: use the export LAMP line above")
 
 
 def _mcp(args: argparse.Namespace) -> int:

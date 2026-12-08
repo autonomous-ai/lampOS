@@ -84,3 +84,19 @@ def test_the_simulated_lamp_is_at_rest_for_lm_doctor():
         assert bridge.kept["body/stand_asked"]["share"] == 100
     finally:
         bridge.close()
+
+
+def test_a_taken_port_says_what_happened_and_which_line_to_use(tmp_path):
+    with socket.socket() as holder:
+        try:
+            holder.bind(("127.0.0.1", 8765))
+            holder.listen()
+        except OSError:
+            pass  # someone else holds it: taken all the same
+        started = lm(tmp_path, "sim", "--background", "--fast")
+        try:
+            port = started.stdout.strip().rsplit(":", 1)[1]
+            assert port != "8765", started.stderr
+            assert f"port 8765 is in use (another lm sim, or another program), so this simulated lamp is on port {port}: use the export LAMP line above" in started.stderr
+        finally:
+            lm(tmp_path, "sim", "stop")
