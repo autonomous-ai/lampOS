@@ -21101,6 +21101,15 @@ fn said_quietly(
     Some(said)
 }
 
+/// Whether a turn's figures may be backed by its picture
+/// (`LAMP_LOOK_FIGURES_SEEN`, `on`): only a look's own still (`seeing`, in
+/// the chat as round 1 is asked), never the owner's photo (`attached`),
+/// which goes with their next line whatever that asks (the review's P2 on
+/// #9900).
+fn figures_seen(on: bool, seeing: bool, attached: bool) -> bool {
+    on && seeing && !attached
+}
+
 /// What is said when an answer ends with nothing said because each of its
 /// sentences was an offer left out (`LAMP_KEEP_QUIETLY`, Thirteen's P2 on
 /// #5053): its answer without the offer, or [`crate::keep_quietly::GOT_IT`]
@@ -21969,9 +21978,6 @@ async fn answer(
     // ([`past_the_name_heard_as`]), for its miss line's shape below.
     let skill_words =
         past_the_name_heard_as(&said, named).map_or_else(|| said.clone(), str::to_owned);
-    // The turn carries a picture: its figures may be read off it
-    // (`LAMP_LOOK_FIGURES_SEEN`).
-    let seen = picture.is_some();
     let question = match picture {
         Some(jpeg) if attached => {
             Message::user_seeing(format!("{said}{}", crate::attachments::NOTE), &jpeg)
@@ -22679,7 +22685,7 @@ async fn answer(
             &rounds,
         )
         .asking_live(asks_live, asks_live_fact)
-        .seeing(shared.look_figures_seen && seen);
+        .seeing(figures_seen(shared.look_figures_seen, seeing, attached));
         let mut live_note: Option<String> = None;
         // Whether a claim with no call (or a step word alone, with the
         // switch) was asked again once already, and whether the next round
@@ -23284,6 +23290,7 @@ async fn answer(
                             None => Message::user(crate::speak_up::NO_LOOK_NOTE),
                         };
                         seeing = false;
+                        live.unseen();
                         refused = true;
                         break;
                     }
@@ -25278,6 +25285,7 @@ async fn answer(
             round_out.send_replace(true);
             if std::mem::take(&mut seeing) {
                 messages[asked_at] = words.clone();
+                live.unseen();
             }
             // Words said before the calls, for the next round's note
             // (`LAMP_SECOND_SAID_ONCE`): never a call written as words, which
@@ -26370,6 +26378,7 @@ async fn answer(
                     );
                     asked_at = messages.len() - 1;
                     seeing = false;
+                    live.unseen();
                     prepared = None;
                     short_line = None;
                     answered_at_once = false;

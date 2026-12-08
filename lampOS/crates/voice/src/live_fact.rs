@@ -65,14 +65,16 @@
 //! Off unless the
 //! environment says exactly `on`, and off the turn is as before.
 //!
-//! With `LAMP_LOOK_FIGURES_SEEN=on` too ([`SEEN_ENVIRONMENT`]), a turn that
-//! carries a picture (a look's turn with its still, or a photo the owner
-//! sent) backs the figures read off it: a sentence whose figure is a price,
-//! a percent, points or a score, with no live marker in it (today, now,
-//! current, latest, tonight, tomorrow, this morning, …) and nothing of the
-//! weather, is said as it is ([`in_view`]). The weather and a figure said
-//! as live are never in a picture, and stay held: a look turn that says
-//! "gold is $4,050 an ounce today" or "it's 30 degrees in Da Nang" is
+//! With `LAMP_LOOK_FIGURES_SEEN=on` too ([`SEEN_ENVIRONMENT`]), a look
+//! turn's own still, while it is in the chat, backs a figure the reply says
+//! it reads off a thing in view ([`in_view`]): a sentence with a reading
+//! word (says, shows, tag, label, sign, screen, sale, priced, …) and none of
+//! a live marker, the weather's own figure, a gold unit, a market's word or
+//! an estimate's (around, about, usually, worth, …) is said as it is. The
+//! owner's photo backs nothing (it goes with their next line whatever that
+//! asks), nor a round asked after the picture left the chat
+//! ([`Hold::unseen`]). Everything else is held as before: a look turn that
+//! says "Bitcoin is around $97,000" or "it's 30 degrees in Da Nang" is
 //! asked again with the lookup required, as any turn is. On lamp-6baf (8
 //! Dec, the look set's quiet-room run) "how much is this?" of a price tag
 //! was held as "a live figure no lookup backs (0 call(s) in the turn)" and
@@ -450,33 +452,115 @@ fn words(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// Whether a sentence's figure may be read off a picture
-/// (`LAMP_LOOK_FIGURES_SEEN`): no live marker in it (today, now, current,
-/// latest, tonight, tomorrow, this morning, …), no degrees or wind, and
-/// nothing of the weather ([`speaks_of_weather`], a condition with a place).
-/// So a price on a tag, a percent off, a score on a screen are; gold's
-/// price today, a stock up 3% now and the weather never are. Judged by the
-/// sentence alone, as [`states_figure`] judges it.
+/// Words by which a reply says it reads a figure off a thing in view
+/// ([`in_view`]).
+const READING_WORDS: [&str; 30] = [
+    "says",
+    "say",
+    "said",
+    "shows",
+    "show",
+    "showing",
+    "shown",
+    "reads",
+    "written",
+    "printed",
+    "marked",
+    "labeled",
+    "labelled",
+    "label",
+    "labels",
+    "tag",
+    "tags",
+    "sign",
+    "signs",
+    "sticker",
+    "stickers",
+    "screen",
+    "display",
+    "displays",
+    "displayed",
+    "receipt",
+    "menu",
+    "sale",
+    "priced",
+    "scoreboard",
+];
+
+/// Words by which a figure is given as an estimate or a value known, never
+/// one read off a thing ([`in_view`]).
+const ESTIMATE_WORDS: [&str; 18] = [
+    "around",
+    "about",
+    "roughly",
+    "approximately",
+    "usually",
+    "typically",
+    "generally",
+    "normally",
+    "average",
+    "worth",
+    "retail",
+    "retails",
+    "sells",
+    "sold",
+    "msrp",
+    "estimated",
+    "value",
+    "valued",
+];
+
+/// The gold units, which come only with a market's price ([`in_view`]).
+const GOLD_UNITS: [&str; 4] = ["ounce", "ounces", "tael", "taels"];
+
+/// Whether a sentence's figure is one the reply reads off a thing in view
+/// (`LAMP_LOOK_FIGURES_SEEN`), judged by its own words alone: it has a
+/// reading word ([`READING_WORDS`]: says, shows, tag, label, sign, screen,
+/// sale, priced, …), and none of a live marker (today, now, current,
+/// latest, …), the weather's own figure as [`states_figure`] reads it
+/// (degrees or wind, a condition with a place), a gold unit, a market's
+/// word ([`MARKET_WORDS`] but "price") or an estimate's ([`ESTIMATE_WORDS`]:
+/// around, about, usually, worth, …). So "the tag says $12.50", "it's
+/// $12.50, on sale" and "the rain jacket's tag says $49" are; "Bitcoin is
+/// around $97,000", "that's an iPhone 16, about $799" and gold's price per
+/// ounce never are.
 pub fn in_view(sentence: &str) -> bool {
-    let lower: Vec<String> = sentence
+    let raw: Vec<&str> = sentence
         .split_whitespace()
         .map(bare)
         .filter(|word| !word.is_empty())
+        .collect();
+    let lower: Vec<String> = raw
+        .iter()
         .map(|word| word.to_lowercase().replace(['\u{2019}', '\u{2018}'], "'"))
         .collect();
+    let has = |list: &[&str]| {
+        lower
+            .iter()
+            .any(|word| list.contains(&word.trim_end_matches("'s")))
+    };
     let joined = format!(" {} ", lower.join(" "));
-    let live = lower
-        .iter()
-        .any(|word| LIVE_WORDS.contains(&word.trim_end_matches("'s")))
+    let live = has(&LIVE_WORDS)
         || LIVE_PHRASES
             .iter()
             .any(|phrase| joined.contains(&format!(" {phrase} ")));
-    let weather = speaks_of_weather(sentence)
-        || (0..lower.len()).any(|at| figure_at(&lower, at) == Some(Kind::Weather))
-        || lower
-            .iter()
-            .any(|word| CONDITIONS.contains(&word.trim_end_matches("'s")));
-    !live && !weather
+    // The weather's own figure, as `states_figure` reads one: never a
+    // product named for it ("the rain jacket's tag says $49").
+    let place = raw.iter().skip(1).any(|word| {
+        word.chars().next().is_some_and(char::is_uppercase) && !NOT_PLACES.contains(word)
+    });
+    let weather = (0..lower.len()).any(|at| figure_at(&lower, at) == Some(Kind::Weather))
+        || (has(&CONDITIONS) && place);
+    let market = lower.iter().any(|word| {
+        let word = word.trim_end_matches("'s");
+        MARKET_WORDS.contains(&word) && !matches!(word, "price" | "prices")
+    });
+    has(&READING_WORDS)
+        && !live
+        && !weather
+        && !has(&GOLD_UNITS)
+        && !market
+        && !has(&ESTIMATE_WORDS)
 }
 
 /// Whether held words speak of the weather.
@@ -958,11 +1042,18 @@ impl Hold {
         self
     }
 
-    /// Whether the turn carries a picture whose figures it backs
+    /// Whether the turn carries a look's still whose figures it backs
     /// (`LAMP_LOOK_FIGURES_SEEN`, [`in_view`]).
     pub(crate) fn seeing(mut self, seen: bool) -> Self {
         self.seen = seen;
         self
+    }
+
+    /// The picture has left the chat (refused, never asked, swapped for the
+    /// words after round 1's calls, or a forget's fresh context): it backs
+    /// no figure from now on (the review's P2 on #9900).
+    pub(crate) fn unseen(&mut self) {
+        self.seen = false;
     }
 
     /// Whether this turn's lookups back `sentence`'s figure, or its picture
@@ -982,7 +1073,7 @@ impl Hold {
         {
             self.seen_said = true;
             eprintln!(
-                "lamp-voice second: request {}: a figure read off the turn's picture, with no live marker or weather in it, is backed by the picture: said (LAMP_LOOK_FIGURES_SEEN)",
+                "lamp-voice second: request {}: a figure the reply reads off the look's picture, with no live marker, weather, market or estimate in it, is backed by the picture: said (LAMP_LOOK_FIGURES_SEEN)",
                 self.request
             );
         }
@@ -1339,16 +1430,24 @@ mod tests {
 
     /// `LAMP_LOOK_FIGURES_SEEN` (lamp-6baf, 8 Dec, the look set's read-03:
     /// "how much is this?" of a price tag, held as "a live figure no lookup
-    /// backs"): in a turn with a picture, a figure read off it is backed by
-    /// the picture; one said as live, and the weather, are still held.
-    /// Without the picture the price is held, as before.
+    /// backs"): in a turn with a picture, a figure the reply says it reads
+    /// off a tag, a label, a sign or a screen is backed by the picture, a
+    /// product named for the weather too (the review's P3 on #9900). One
+    /// said as live, the weather, a gold or market price, and a price given
+    /// as an estimate ("around", "about", "usually") are still held: no
+    /// picture shows them (the review's P2 on #9900: "Bitcoin is around
+    /// $97,000." and "That's an iPhone 16, about $799." were said). Without
+    /// the picture, or once it has left the chat, the price is held.
     #[test]
     fn a_figure_read_off_the_turns_picture_is_backed_by_it() {
         for seen in [
             "It's $12.50, on sale.",
             "The tag says 12.50 dollars.",
-            "It's 20% off the price.",
+            "The label shows 20% off the price.",
             "The scoreboard shows 2-1, and they won.",
+            "The tag on this hot sauce says $4.99.",
+            "The rain jacket's tag says $49.",
+            "Snow boots, $80 on the sign.",
         ] {
             assert!(states_figure(seen) && in_view(seen), "{seen}");
             let mut hold = Hold::new(true, 1, &[]).seeing(true);
@@ -1359,6 +1458,12 @@ mod tests {
         }
         for live in [
             "Gold is around $4,050 an ounce today.",
+            "Gold is around $4,050 an ounce.",
+            "Gold is around $4,050 an ounce, so about $800.",
+            "Bitcoin is around $97,000.",
+            "That's an iPhone 16, about $799.",
+            "It usually sells for about $799.",
+            "The sign says Apple shares are $230.",
             "Bitcoin is up 3% right now.",
             "The current rate is USD 1 to 25,400 dong.",
             "It's 31°C in Da Nang.",
@@ -1370,6 +1475,13 @@ mod tests {
             let mut hold = Hold::new(true, 1, &[]).seeing(true);
             assert_eq!(hold.pass(live.into()), None, "{live}");
         }
+        // The picture gone from the chat (the review's P2 on #9900): the
+        // tag's price is held again.
+        let tag = "The tag says $12.50.";
+        let mut hold = Hold::new(true, 1, &[]).seeing(true);
+        assert_eq!(hold.pass(tag.into()), Some(tag.into()));
+        hold.unseen();
+        assert_eq!(hold.pass(tag.into()), None);
     }
 
     /// A lookup that failed, or a search that found nothing, backs nothing;

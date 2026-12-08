@@ -1302,3 +1302,47 @@ fn a_price_read_off_a_look_turns_picture_is_said() {
         "{went:?}"
     );
 }
+
+/// The review's P2 on #9900: a look turn's picture backs its figures only
+/// while it is in the chat. Once round 1's call has run, the rounds after
+/// it are asked with the words alone, so a price said then ("It usually
+/// sells …", here a tag's words with no tag in view) is held as any is,
+/// and the empty search behind it backs nothing.
+#[test]
+fn a_look_turns_picture_backs_nothing_once_it_has_left_the_chat() {
+    const TAG: &str = "The tag says $12.50.";
+    let went = turns(
+        Setup {
+            input: Input::Look,
+            on: true,
+            seen: true,
+            answers: Some(empty as fn() -> Value),
+            ..Setup::default()
+        },
+        vec![(
+            crate::speak_up::LOOK_FULL_NOTE,
+            vec![
+                calling("web_search"),
+                saying(TAG),
+                calling("web_search"),
+                saying(TAG),
+            ],
+        )],
+    );
+    assert!(
+        !went.said.iter().any(|said| said.contains("12.50")),
+        "{went:?}"
+    );
+    assert!(!went.notes.is_empty(), "{went:?}");
+}
+
+/// The review's P2 on #9900: only a look's own still backs a figure; the
+/// owner's photo from the app goes with their next line whatever it asks,
+/// so it backs none.
+#[test]
+fn only_a_looks_own_still_backs_figures() {
+    assert!(figures_seen(true, true, false));
+    assert!(!figures_seen(true, true, true), "the owner's photo");
+    assert!(!figures_seen(true, false, false), "no picture");
+    assert!(!figures_seen(false, true, false), "off");
+}

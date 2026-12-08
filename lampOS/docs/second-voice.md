@@ -4997,28 +4997,39 @@ after a take-over, but now for every turn:
   English only. Tests:
   `second_provider::tests::live_fact::*`, `live_fact::tests::*` and
   `held_forget::a_take_back_is_said_before_a_held_live_figure_asks_again`.
-  With `LAMP_LOOK_FIGURES_SEEN=on` too (off unless set), a turn that carries
-  a picture (a look's turn with its still, or the owner's photo) backs the
-  figures read off it, as a lookup that found would
-  (`live_fact::Hold::seeing`, `live_fact::in_view`): a sentence whose
-  figure is a price, a percent, points or a score, with no live marker in
-  it (today, now, current, latest, tonight, tomorrow, this morning, …) and
-  nothing of the weather (degrees, wind, a weather word or condition), is
-  said as it is, and the journal says once a turn `a figure read off the
-  turn's picture … is backed by the picture: said (LAMP_LOOK_FIGURES_SEEN)`.
-  A figure said as live, and the weather, are never in a picture: a look
-  turn's "gold is $4,050 an ounce today" or "it's 30 degrees" is held and
-  asked again as any turn's. A spoken line with no picture is judged as
-  before. Only with `LAMP_LIVE_FACT_CHECKED`; without it the worker says so
-  and nothing changes. On lamp-6baf (8 Dec, the look set's quiet-room run)
-  read-03's "how much is this?" of a price tag was held as `a live figure
-  no lookup backs (0 call(s) in the turn)` and asked again with
-  `web_search` required, and nothing of the price was said; in the busy
-  run 2 of the 3 holds were look turns. A price tag that says "now $12.50"
-  is still held ("now" is a live marker): the line between a tag and a
-  live price is drawn by the sentence's words alone. Tests:
+  With `LAMP_LOOK_FIGURES_SEEN=on` too (off unless set), a look turn's own
+  still backs a figure the reply says it reads off a thing in view, as a
+  lookup that found would (`live_fact::Hold::seeing`, `live_fact::in_view`,
+  `second_provider::figures_seen`). The sentence must have a reading word
+  (says, shows, tag, label, sign, screen, display, receipt, menu, sale,
+  priced, …) and none of: a live marker (today, now, current, latest,
+  tonight, tomorrow, this morning, …); the weather's own figure as
+  `states_figure` reads it (degrees or wind, or a condition with a place,
+  so "the rain jacket's tag says $49" is no weather); a gold unit (ounce,
+  tael); a market's word (up, down, rate, index, stock, shares, market, …,
+  but not "price"); or an estimate's (around, about, roughly, usually,
+  typically, worth, retail, sells, value, …). Such a sentence is said as it
+  is, and the journal says once a turn `a figure the reply reads off the
+  look's picture … is backed by the picture: said (LAMP_LOOK_FIGURES_SEEN)`.
+  Only while the still is in the chat: a round asked after the chat refused
+  it, after round 1's calls (asked with the words alone), or after a
+  forget's fresh context, is judged as any turn's (`Hold::unseen`). The
+  owner's photo from the app (`LAMP_ATTACHMENTS`) backs no figure: it goes
+  with their next line whatever that asks. Everything else is held and
+  asked again as before: "Bitcoin is around $97,000", "that's an iPhone 16,
+  about $799", "gold is around $4,050 an ounce" or "it's 30 degrees" in a
+  look turn, and a spoken line with no still. A tag the model reads as "now
+  $12.50", or a price it gives with no reading word ("It's $12.50."), is
+  still held. Only with `LAMP_LIVE_FACT_CHECKED`; without it the worker
+  says so and nothing changes. On lamp-6baf (8 Dec, the look set's
+  quiet-room run) read-03's "how much is this?" of a price tag was held as
+  `a live figure no lookup backs (0 call(s) in the turn)` and asked again
+  with `web_search` required, and nothing of the price was said; in the
+  busy run 2 of the 3 holds were look turns. Tests:
   `live_fact::tests::a_figure_read_off_the_turns_picture_is_backed_by_it`,
-  `second_provider::tests::live_fact::a_price_read_off_a_look_turns_picture_is_said`.
+  `second_provider::tests::live_fact::a_price_read_off_a_look_turns_picture_is_said`,
+  `a_look_turns_picture_backs_nothing_once_it_has_left_the_chat`,
+  `only_a_looks_own_still_backs_figures`.
 - **With `LAMP_ACTION_CLAIM_WORDED=on` too, a claim the model words its own
   way is held the same way** (off; #5215's open shape: on 10441, 5 Nov
   04:24, "Hey Lamp, keep the light on until ten." got `calls=none` and
