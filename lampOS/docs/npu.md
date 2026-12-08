@@ -372,7 +372,13 @@ them, only a development lamp runs them, by path.
     not a failure, eyes.md); a Light-ASD ask waits for a look's run, a few
     milliseconds;
   - each thread has its own watchdog clock (`Faces::hung`).
-- **Measured on lamp-6baf through this socket** (8 Dec, this build's
+- **The fine-tuned files on lamp-6baf's NPU** (8 Dec 20:03, `vpm_run`, the
+  same 12 one-second chunks of AMI's held-out IS1009a, 6 talking and 6
+  silent): against the Mac's ONNX of the fine-tuned model, features within
+  cosine 0.9999998 (visual and audio), the speaking score within 0.0017 and
+  0 of 300 frames on the other side of the bar; the visual run 298 ms at the
+  median (331 ms p95), the audio run 2.1 ms, as the AVA weights took.
+- **Measured on lamp-6baf through this socket, with the AVA weights** (8 Dec, this build's
   lamp-npu with both models by path, on its own sockets and bus in
   `/var/tmp`, the asker in `lamp-eyes.service`'s cgroup; the running units
   untouched):
