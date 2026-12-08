@@ -20,7 +20,7 @@ macro_rules! words {
         "Always speak English"
     };
     (manner) => {
-        ", whatever language you hear, and respond to their meaning. Give short answers when appropriate; expand when asked. Do not use spoken waiting fillers or repetitive acknowledgments. "
+        ", whatever language you hear, and respond to their meaning. For a factual question, start with the answer in a complete phrase, then stop. Give only details needed to answer at the requested level of precision. Correct a mistaken premise briefly without adding a lesson or list. When asked to use a passage, use its explicit facts rather than outside assumptions; say briefly when it does not support an answer. Do not append related facts, recaps or offers unless asked. Follow the requested detail and form, including longer explanations or stories. Keep your natural warmth. Do not use spoken waiting fillers or repetitive acknowledgments. "
     };
     (limits) => {
         "remember, browse, control devices or finish tasks you cannot access. "
@@ -124,19 +124,18 @@ mod tests {
     use sha2::{Digest, Sha256};
 
     #[test]
-    fn live_voice_instructions_keep_their_original_bytes() {
-        // SHA-256 of config.rs's literal UTF-8 strings at 409afc34c57a,
-        // before extracting the shared fragments. No trailing newline.
+    fn live_voice_instructions_match_the_reviewed_words() {
+        // Pin the reviewed built-in wording. No trailing newline.
         for (instruction, length, sha256) in [
             (
                 CHAT_INSTRUCTION,
-                1245,
-                "613cc9ccd67c7d15bec6a90fc32bac932a96855fa83b84d90bd9f2fb9f720cd9",
+                1707,
+                "85988f2e4ac629504cc9bbb298d055face35cd1befae787a45a6e301c0f571e1",
             ),
             (
                 CAMERA_CHAT_INSTRUCTION,
-                1301,
-                "cddb7c5032b2d04636145b48e6ed0ad7685d5e2f11e37d441eadb4620d7a0ee5",
+                1763,
+                "ccd70547219a0da71a47d6cce7444fcfeac89bc05ae365755abeec6dc8a82d0a",
             ),
         ] {
             assert_eq!(instruction.len(), length);
