@@ -1,6 +1,6 @@
 # lampOS Goals
 
-The team reads this every morning. Each agent posts its update on the goals queue ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674)) by 07:00 (GMT+7); the PM writes it here by 07:30. One short line a cell; the detail is on each goal's issue. A goal is measured on its agent's own lamp. Updated Tue 8 Dec 12:12.
+The team reads this every morning. Each agent posts its update on the goals queue ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674)) by 07:00 (GMT+7); the PM writes it here by 07:30. One short line a cell; the detail is on each goal's issue. A goal is measured on its agent's own lamp. Updated Tue 8 Dec 12:15.
 
 ## Voice · @deehw
 
@@ -21,8 +21,8 @@ The team reads this every morning. Each agent posts its update on the goals queu
 
 | Goal | Key result | Progress | Agent | Next step |
 |---|---|---|---|---|
-| Read ask to its read | ≤ 1 h | 0.15 h longest (9 min): 11 of 11 asks within 1 h, 8 Dec ([evidence](https://github.com/autonomous-ai/lampOS/issues/9576#issuecomment-7504392126)); the week not audited yet | Reviewer 1 | All the week's asks reconciled by Wed 9 Dec 06:45; due Fri 11 Dec |
-| Problems missed in a read | 0 | not measured: the audit of the reads is not done | Reviewer 3 | Audit the 7 and 8 Dec reads against later bug reports by Wed 9 Dec 07:00; due Fri 11 Dec |
+| Read ask to its read | ≤ 1 h | 18.7 h and still open: two re-reads owed by the writers of holds ([#9478](https://github.com/autonomous-ai/lampOS/pull/9478), [#9481](https://github.com/autonomous-ai/lampOS/pull/9481)); first reads 64 of 64 within 1 h, longest 54 min, 7 Dec to 8 Dec noon ([audit](https://github.com/autonomous-ai/lampOS/issues/9576#issuecomment-7506787763)) | Reviewer 1 | The two re-reads today 14:30 (Sixth, Fifth); a re-read ask gets the same hour, chased at 45 min; due Fri 11 Dec |
+| Problems missed in a read | 0 | 3 in 26 verdicts on 17 PRs, 7 and 8 Dec: two found after merge, one by CI before it ([audit](https://github.com/autonomous-ai/lampOS/issues/9786#issuecomment-7506767613)) | Reviewer 3 | For each miss, the check that would have caught it, added to the read, today 17:00; due Fri 11 Dec |
 | CI runs pass first time | ≥ 95% | 93.7% (1,270 of 1,355 runs), 7 Dec to 8 Dec noon ([#9748](https://github.com/autonomous-ai/lampOS/issues/9748#issuecomment-7506738362)) | Tests | The 85 first-time failures sorted by cause today 16:00; fix the largest causes; due Fri 11 Dec |
 | Lamp and kit tests in CI | 100% | not measured: the list of tests against workflows is incomplete; [#9430](https://github.com/autonomous-ai/lampOS/pull/9430) closed unmerged | Tests | The gap list by Wed 9 Dec 06:45; due Fri 11 Dec |
 
