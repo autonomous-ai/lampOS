@@ -35,7 +35,7 @@ Today it is #9820 only: lamp-body from the PR's ARM64 artifact (`AB_RUN`, `AB_AR
 running the put-back) first, lamp-update held at `--apply off`, the binary in `/var/lib/ee9784-ab` (a `cp -as` of its
 current); each arm switch moves the kit's own `zzzz-ee9784-ab.conf` drop-in in or out, restarts the units and reads back
 `/proc/<pid>/exe` sha256 and the environ values (a mismatch is STOPPED). `ab_report.py` scores the blocks per arm (bad
-moments, scenes, Implicit, first audio, perk-up = heard its name -> gesture called) and runs `bad_moments.compare`.
+moments, scenes, Implicit, first audio, perk-up = heard its name -> gesture called; on the B arm the ms #9820 (c80b650f4f) journals each call held for its line; stable holds none, so A is "at once by code") and runs `bad_moments.compare`.
 Kai is refused for AB (its memory would keep the scenes).
 
 ```

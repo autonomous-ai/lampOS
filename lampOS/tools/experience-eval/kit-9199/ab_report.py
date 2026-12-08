@@ -30,8 +30,16 @@ SCENE_ROWS = (("A", "calls_answered"), ("B", "call_then_pause_answered"), ("C", 
 IMPLICIT = ("wakes", "turns", "stray_turns", "not_turned", "cut_ins", "yields")
 
 
+# #9820 c80b650f4f: with LAMP_BODY_CALL_NEEDS_LINE each hearing taken as a call says how long it was held.
+HELD = re.compile(r"lamp-body: a name hearing taken as a call (\d+) ms after it")
+
+
 def perk_ups(events):
-    """Seconds from each wake to the first unused 'gesture called' within PERK_CAP_S after it."""
+    """Seconds each call was held before the body took it (#9820's line), else from each wake to the first unused
+    'gesture called' within PERK_CAP_S after it. With neither line, none: the body takes a call at once by code."""
+    held = [int(m[1]) / 1000 for e in events for m in [HELD.search(e[2])] if m]
+    if held:
+        return held
     called = sorted(e[0] for e in events if score.RX["body_called"].search(e[2]))
     out = []
     for w in sorted(e[0] for e in events if score.RX["wake"].search(e[2])):
@@ -112,8 +120,13 @@ def text(r):
         f, l, p = a["first_audio_ms"], a["ace_latency_s"], a["perk_up_s"]
         lines.append(f"  first answer audio p50 {f['p50']} ms, p90 {f['p90']} ms (n={f['n']});"
                      f" A/C/E play end -> speaker p50 {l['p50']} s, p90 {l['p90']} s (n={l['n']})")
-        lines.append(f"  perk-up (heard its name -> gesture called) p50 {p['p50']} s, p90 {p['p90']} s"
-                     f" (n={p['n']} of {a['wakes']} wakes)")
+        if p["n"]:
+            lines.append(f"  perk-up (hearing held for its line, or heard its name -> gesture called) p50 {p['p50']} s, p90 {p['p90']} s"
+                         f" (n={p['n']} of {a['wakes']} wakes)")
+        else:
+            # Stable lamp-body writes no line when it takes a call, and holds none (Sixth's HOLD, #9784).
+            lines.append(f"  perk-up: no hold line, so taken at once by code (lamp-body name_in::turned, no switch);"
+                         f" {a['wakes']} wakes, not-turned lines {a['implicit']['not_turned']}")
     c = r["compare"]
     extra = "".join(f", {k} {c[k]:.3g}" for k in ("ratio_at_least", "hours_for_hundredfold") if k in c)
     lines.append(f"compare (A baseline, B new): status {c['status']}, reason {c['reason']}, ratio {c['ratio']}, "
