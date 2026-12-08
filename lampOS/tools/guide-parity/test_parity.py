@@ -15,7 +15,7 @@ from lamp.testing import FakeRing, lamp_bridge  # noqa: E402
 from compare import compare, normal, shape  # noqa: E402
 from programs import DEV, PROGRAMS  # noqa: E402
 from relay import Relay  # noqa: E402
-from run import hide_words, kept, light, own_light, put_back, source  # noqa: E402
+from run import hide_words, kept, light, own_light, put_back, source, stand  # noqa: E402
 from scenarios import SCENARIOS  # noqa: E402
 
 
@@ -82,6 +82,13 @@ def test_a_light_that_cannot_be_set_is_said_and_does_not_end_the_run(bridge, mon
     monkeypatch.setattr(lamp.Lamp, "services", lambda *_, **__: ["actions/call"])
     monkeypatch.setattr(lamp.Lamp, "call", fails)
     assert "no such socket" in light(f"127.0.0.1:{bridge.port}", True, "warm")
+
+
+def test_every_row_starts_with_the_lamp_stood_up(bridge):
+    assert stand(f"127.0.0.1:{bridge.port}") is None
+    (service, request), = bridge.calls
+    assert service == "body/mood" and request["move"]["name"] == "parity-stand"
+    assert {count for frame in request["move"]["frames"] for count in frame} == {0}
 
 
 def recording(**change):

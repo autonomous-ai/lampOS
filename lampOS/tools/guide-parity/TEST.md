@@ -37,10 +37,19 @@ model is trained on or tuned to these rows; the think fast and think slow rows c
            print(a.stem, found[:3] or "steady")'
 
    (In its messages "virtual" is the second recording.)
-9. Compare: start the container (`../virtual-lamp-docker.sh --body mujoco`), then
+9. Compare: start the container (`../virtual-lamp-docker.sh --body mujoco --camera=always`), then
    `python run.py --virtual 127.0.0.1:8765`
 10. Before committing `real/`, read the recordings: no heard speech, pictures or sound from the room
     is in them.
+
+## The start of each row
+
+`run.py` sets the light to warm and stands the lamp at its home pose before every program, on both
+lamps. Start the container with `--camera=always`: without it its camera opens only for a paired
+computer's camera mark, which the developer kit's door does not set, and `py07` gets no picture.
+
+A container image built before the virtual lamp rested at the recorded lamp's fold rests 6 to 10
+degrees lower.
 
 ## What it can and cannot show
 
