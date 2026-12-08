@@ -461,6 +461,12 @@ pub fn counts_from(spec: Option<&str>) -> Result<Counts, String> {
     }
 }
 
+/// [`counts_from`] for a run: in a MuJoCo world (`--mujoco`) with none asked, 75c9's, the lamp it is compared with.
+pub fn counts_for(spec: Option<&str>, mujoco: bool) -> Result<Counts, String> {
+    let asked = spec.map(str::trim).filter(|spec| !spec.is_empty());
+    counts_from(asked.or(mujoco.then_some("75c9")))
+}
+
 impl Bus {
     /// A bus of servos 1 to 5, found at `found` counts, free inside `limits`.
     pub fn new(found: [u16; 5], limits: [(u16, u16); 5]) -> Self {
@@ -1122,6 +1128,15 @@ mod tests {
             stored_ranges_from(Some("75c9"), &FC4B).unwrap(),
             RANGES_75C9
         );
+    }
+
+    #[test]
+    fn in_a_mujoco_world_the_counts_are_75c9s_unless_asked() {
+        assert_eq!(counts_for(None, true).unwrap(), L75C9);
+        assert_eq!(counts_for(Some(" "), true).unwrap(), L75C9);
+        assert_eq!(counts_for(Some("fc4b"), true).unwrap(), FC4B);
+        assert_eq!(counts_for(None, false).unwrap(), FC4B);
+        assert!(counts_for(Some("fc4c"), true).is_err());
     }
 
     #[test]
