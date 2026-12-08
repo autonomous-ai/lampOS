@@ -7,8 +7,8 @@ sự đồng ý của người giữ đèn trên đúng SHA và PLAYING trên #8
 
 ## Bản đóng gói
 
-`turn-taking-kit-20261209-v2.tgz`: 2.095.809 byte, 107 mục.
-SHA256: `b103efc5beeb082035566cc93ed01fa5e0392b37fdbcd57e8ae087bfe00ec158`.
+`turn-taking-kit-20261209-v3.tgz`: 2.449.480 byte, 133 mục.
+SHA256: `0b67f0bb54c20c713126a527e4bc6313f72d42e0e7af522ec2d9b1f8dd1a2745`.
 [artifact.json](../../verification/turn-taking-20261209/artifact.json) ghi khóa;
 `CONTENTS.json` băm từng tệp nội dung. Gói nằm trong `.harness/` của Fourth.
 Không đưa Python, tệp âm thanh hay bản ghi riêng tư vào Git. Gói chỉ chứa mã,
@@ -24,16 +24,17 @@ systemd, âm lượng, tắt tiếng hay công tắc của nhánh thử.
 ## Các lượt và ràng buộc lúc chạy
 
 Lịch: lamp-dbda, 07:30–08:30 GMT+7 ngày 9/12. Biên nhận thực tế lúc 07:25 phải
-xác nhận bản 18439 hoặc 18503, với byte voice/name đang chạy và đã cài trùng
-bản phát hành. Sáu tệp nguồn đã kiểm tra giống nhau giữa hai bản; điều này
-không chứng minh danh tính tiến trình đang chạy.
+xác nhận bản 18533 theo lịch, với byte voice/name đang chạy và đã cài trùng
+bản phát hành. Ràng buộc 18439/18503 được giữ để tái hiện, không cho phép tự
+đổi build đã đặt. Sáu tệp nguồn giống nhau giữa cả ba bản; điều này không
+chứng minh danh tính tiến trình đang chạy.
 
 Kế hoạch có 48 lần thử đầu tiên: 30 lượt No/Wait/cough (mỗi loại năm lần mỗi
 nhánh), sáu lượt cảnh chính xác, mười lượt nói chuyện với người khác và hai
 lượt đáp ngắn. Nhánh `on` chạy trước `words`. Không dùng lần thử lại để thay
 lần đầu thất bại. Tệp ho và cảnh read-10/read-14/cc-01 còn thiếu được giữ null/
-chưa chạy; không tạo vật thay thế. Đã tạo 13 tệp lời nói tổng hợp phục vụ phát
-triển nhưng chưa phát. Bốn lần kiểm tra cấu hình build/nhánh đều giữ 16 lượt
+chưa chạy; không tạo vật thay thế. Giữ nguyên 13 tệp lời nói tổng hợp từ v2; không tạo
+hay phát thêm cho bản thay thế. Sáu lần kiểm tra build/nhánh đều giữ 16 lượt
 bị từ chối vì thiếu tài sản.
 
 Ngân sách trường hợp xấu nhất là 2.520 giây. Hai nhánh dùng chung giới hạn
@@ -101,19 +102,27 @@ khi được đọc. Bật on/cut-in là công việc riêng.
 
 ## Kiểm tra trên máy chủ
 
-Bản thay thế sửa năm phát hiện HOLD của Tests tại
-[c7512743453](https://github.com/autonomous-ai/lampOS/pull/9842#issuecomment-7512743453).
-159 kiểm thử tổng hợp và bốn kiểm thử dọn dẹp giả lập cũ đạt, kể cả từ gói giải
-nén mới với 106 băm nội dung khớp. Hai bản chạy sai owner cũ trả UNKNOWN tại
-bước nối launch owner. Bốn tail cũ không đủ bằng chứng hủy trực tiếp; mẫu dương
-cũ thiếu authority-issued nên vẫn unknown. Các mẫu Take đầy đủ, qua ranh giới
-âm thanh và tiếp tục lượt sau đều đạt. Hai kỳ vọng Stop+Take-tail bất khả thi
-cũ nay được kiểm tra là unknown.
+V3 chỉ thêm pin phát hành/mã nguồn 18533 và danh sách build được chấp nhận
+trong bốn tệp Python cục bộ. Giữ nguyên quy tắc owner, hủy, khả năng reader,
+tài sản, chấm điểm và dọn dẹp. Diff đầy đủ nằm trong
+`host-audit-v3/production-diff.patch`. Không đổi gói v2 hay bằng chứng cũ.
 
-Bốn kiểm tra build/nhánh vẫn giữ 48 lượt, 16 từ chối tài sản và 2.520 giây.
-Audit hook ghi nhận không có gọi tiến trình/mạng thật, âm thanh hay mô hình.
-Gói v1 và bộ tái hiện gốc được giữ nguyên. Đây chỉ là kiểm tra trên máy chủ;
-vẫn cần KIT READ-OK của Tests trên đúng bản thay thế. Tài liệu này không gỡ
-HOLD và không cấp phép chạy đèn.
+Sáu tệp producer được kiểm tra độc lập rồi so lại với Git chính xác và nguồn
+v2. Bản 18533 là commit `3d3a8a46891f83dd68e1f5f20c50f9b47d86c390`;
+manifest SHA256 `c252374ff668c7264994232bb9907eba0a7d786c006a984ca8bd7a9e50ab5452`.
+Voice SHA256 `4a1a95a02150a3289c16c5aaeae354ee9758b9dd63251ec220bdc0310590528c`.
+Đây không phải bằng chứng build tái lập, chữ ký đã xác minh hay runtime thực.
+
+Giải nén mới xác minh 132 tệp nội dung; 167 kiểm thử và bốn kiểm thử dọn dẹp
+giả lập đều đạt. Tám kiểm thử mới bao phủ 18533 và từ chối build/binary/runtime
+sai, đổi manifest/nguồn hoặc bản kế tiếp chưa cho phép. Sáu kiểm tra build/nhánh
+giữ 48 lượt, 16 từ chối tài sản và 2.520 giây. Audit hook ghi nhận không có
+lần gọi tiến trình/mạng thật, âm thanh hay mô hình. Chưa chạy đèn, chưa xác
+nhận âm học hay mục tiêu.
+
+[Tests đã duyệt v2](https://github.com/autonomous-ai/lampOS/pull/9842#issuecomment-7513511192)
+và năm lỗi HOLD cũ. Kết quả đó không tự chuyển sang gói mới: V3 cần KIT READ-OK
+trên đúng SHA và sự đồng ý cùng SHA của người giữ đèn trước khi chạy.
+V1 vẫn HOLD; observer chỉ ghi là việc riêng.
 
 [English](../../verification/turn-taking-20261209/README.md).

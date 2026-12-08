@@ -7,8 +7,8 @@ on #8309 remain required before the assigned operator runs it.
 
 ## Exact artifact
 
-`turn-taking-kit-20261209-v2.tgz`: 2,095,809 bytes, 107 members.
-SHA256: `b103efc5beeb082035566cc93ed01fa5e0392b37fdbcd57e8ae087bfe00ec158`.
+`turn-taking-kit-20261209-v3.tgz`: 2,449,480 bytes, 133 members.
+SHA256: `0b67f0bb54c20c713126a527e4bc6313f72d42e0e7af522ec2d9b1f8dd1a2745`.
 The local artifact is in Fourth's worktree `.harness/`; [artifact.json](artifact.json)
 records its lock. `CONTENTS.json` hashes every payload file. Python, speech files
 and recordings are not committed to this repository. The archive contains only
@@ -24,16 +24,17 @@ entry point. The runner never changes systemd, volume, mute or arm switches.
 ## Frozen rows and runtime binding
 
 The slot is lamp-dbda, 9 December 07:30–08:30 GMT+7. The actual 07:25 receipt
-must identify published 18439 or 18503 with matching installed/running voice
-and name bytes. The six inspected producer files are identical across those
-releases. Pinned source equality does not establish installed runtime identity.
+must identify the scheduled published build 18533 with matching installed/running
+voice and name bytes. Earlier 18439/18503 bindings remain for reproduction, not
+permission to silently change the booked build. The six inspected producer files
+are identical across all three releases. Pinned source equality does not establish installed runtime identity.
 
 There are 48 first attempts: 30 No/Wait/cough rows (five of each per arm), six
 exact scene rows, ten matched room-speech rows and two acknowledgements.
 Baseline `on` precedes `words`. No retries replace a failed first attempt.
 Missing cough and read-10/read-14/cc-01 assets remain null/unrun; no substitute
-was made. Thirteen development speech files were rendered locally but not played.
-Four local build/arm validations each retain the same 16 asset refusals.
+was made. The thirteen development speech files are unchanged from v2; none was rendered or played for this replacement.
+Six local build/arm validations each retain the same 16 asset refusals.
 
 The complete plan's worst-case budget is 2,520 seconds. Both arms share a
 50-minute hard cap and absolute 08:20 end, leaving the rest of the booked slot
@@ -104,19 +105,32 @@ observer under existing `LAMP_ASKER_FIRST=record`, due Wednesday
 
 ## Host verification
 
-The replacement addresses Tests' five HOLD findings in [c7512743453](https://github.com/autonomous-ai/lampOS/pull/9842#issuecomment-7512743453).
-159 supplied synthetic tests and four unchanged mocked cleanup tests pass,
-including a fresh extraction with all 106 payload hashes verified. Two original
-wrong-owner retained runs now return UNKNOWN at the launch-owner check. Four
-original tail records fail the direct cancellation proof; the old positive
-fixture lacks authority-issued evidence and remains unknown. New source-complete
-Take, crossing-audio and live-continuation controls pass. The two old impossible
-Stop+Take-tail expectations now correctly expect unknown.
+V3 adds exact 18533 release/source pins and allowed-release membership in four
+existing local Python files. Ownership, cancellation, actual reader capability,
+assets, scoring and cleanup behavior otherwise match the cleared v2 bytes.
+The production diff is retained in `host-audit-v3/production-diff.patch`.
+The v2 archive and original review evidence remain unchanged.
 
-All four local build/arm validations retain 48 rows, 16 asset refusals and the
-2,520-second budget. The audit hook recorded zero real subprocess/network or
-model/audio calls. The v1 archive and original reviewer reproducers are preserved.
-These are host checks only. Tests' KIT READ-OK on this exact replacement remains
-required; this document does not lift its HOLD or authorize a device run.
+All six producer files were checked independently and then compared by the
+parent against the exact Git commit and prior inspected source. Published
+18533 is commit `3d3a8a46891f83dd68e1f5f20c50f9b47d86c390`; its manifest SHA256
+is `c252374ff668c7264994232bb9907eba0a7d786c006a984ca8bd7a9e50ab5452`.
+The Voice binary hash is now
+`4a1a95a02150a3289c16c5aaeae354ee9758b9dd63251ec220bdc0310590528c`.
+Metadata consistency and unchanged producer source do not prove a reproducible
+binary, verified signature or installed/running identity.
+
+A fresh extraction verifies all 132 payload files and passes 167 supplied
+tests plus four unchanged mocked cleanup tests. Eight new tests exercise the
+18533 admission/profile/collection paths and reject old or mismatched runtime
+identity, binaries, manifest/source substitution and an unapproved next build.
+Six local build/arm validations retain 48 rows, 16 missing-asset refusals and
+2,520 seconds. The audit hook records zero actual subprocess/network/audio/model
+execution attempts. No lamp action, acoustic or goal qualification is claimed.
+
+[Tests cleared v2](https://github.com/autonomous-ai/lampOS/pull/9842#issuecomment-7513511192),
+including its five prior HOLD fixes. That clearance does not transfer to this
+new archive: Tests' exact V3 KIT READ-OK and the holder's same-SHA yes are required
+before the scheduled run. V1 remains held. The record-only observer is separate.
 
 [Tiếng Việt](../../vi/verification/turn-taking-20261209.md).

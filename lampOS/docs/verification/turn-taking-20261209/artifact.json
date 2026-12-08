@@ -1,34 +1,41 @@
 {
   "schema": "turn-taking-kit-artifact/1",
-  "archive": "turn-taking-kit-20261209-v2.tgz",
-  "sha256": "b103efc5beeb082035566cc93ed01fa5e0392b37fdbcd57e8ae087bfe00ec158",
-  "bytes": 2095809,
-  "members": 107,
-  "contents_sha256": "9c1c4216f0f3d8b028879f359529edc832a8ef7ec17b164e6d7f1881c6426d85",
+  "archive": "turn-taking-kit-20261209-v3.tgz",
+  "sha256": "0b67f0bb54c20c713126a527e4bc6313f72d42e0e7af522ec2d9b1f8dd1a2745",
+  "bytes": 2449480,
+  "members": 133,
+  "contents_sha256": "f92ebf044fc6cd439567b2af6d0be48366fa2dd0cf11ed9fa0cc14c0016f3b53",
   "host_checks": {
     "schema": "turn-taking-host-checks/1",
-    "supplied_tests": 159,
+    "supplied_tests": 167,
+    "new_release_tests": 8,
     "retained_mocked_cleanup_tests": 4,
     "private_audio_or_device_used": false,
-    "speech_preparation": "13 fresh development TTS files rendered to files only; not played",
-    "local_validations": 4,
+    "speech_preparation": "13 unchanged development speech assets from cleared v2; no rendering or playback",
+    "local_validations": 6,
     "per_validation_asset_refusals": 16,
     "planned_first_attempts": 48,
     "worst_case_seconds": 2520,
     "absolute_pair_hard_stop": "2026-12-09T08:20:00+07:00",
     "releases": [
       18439,
-      18503
+      18503,
+      18533
     ],
+    "scheduled_release": 18533,
     "goal_eligible": false,
     "actual_source_acoustic_semantic_qualification": false,
-    "replacement_for": "b1a693354b0257810e9f9c05583ac1f2152ba07a930aa5ee1ead218e2fe7bf4e",
-    "review_hold_classes_addressed": 5,
-    "historical_owner_replays_unknown": 2,
-    "historical_tail_proofs_refused": 4,
+    "replacement_for": "b103efc5beeb082035566cc93ed01fa5e0392b37fdbcd57e8ae087bfe00ec158",
+    "prior_clearance": "https://github.com/autonomous-ai/lampOS/pull/9842#issuecomment-7513511192",
+    "changed_existing_python": [
+      "collect_turn_receipts.py",
+      "prepare_admission.py",
+      "prepare_turn_plan.py",
+      "turn_taking_profile.py"
+    ],
     "forbidden_execution_attempts": 0,
-    "prior_v1_independent_contradiction_probes": 11,
-    "prior_v1_independent_reported_classes_fixed": 7
+    "producer_files_byte_identical_to_prior_release": 6,
+    "signature_verified": false
   },
   "device_verified": false,
   "eligible_for_goal": false
