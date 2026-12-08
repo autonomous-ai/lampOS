@@ -17,6 +17,7 @@
 //! file is read or written.
 #[cfg(test)]
 mod explicit_start_tests;
+pub mod face_angles;
 pub(crate) mod forget;
 pub(crate) mod giving_way;
 pub(crate) mod hardware;

@@ -1260,6 +1260,80 @@ The first spoken prompt waits for the local durable asked mark and its existing
 1.5-second app lead; a storage failure cannot claim the step is ready. No face,
 name, embedding or individual recognition score is sent in these app events.
 
+## Face photos from four angles (`LAMP_FACE_ANGLES`)
+
+Off unless `LAMP_FACE_ANGLES=on` in the voice's, the eyes' and lamp-cloud's
+units; in no product unit yet. With it on, `who_you_are`'s face learning is
+to take the person's face from four angles, in order front, left, right and
+down (as over a laptop), each kept as prints and the 112 by 112 faces they
+came from ([eyes.md](eyes.md#four-angles-at-setup-lamp_face_angles)), and
+the owner keeps or retakes each photo in the app
+([cloud.md](cloud.md#face-photos-chosen-in-the-app-lamp_face_angles)).
+
+**Status: the phase's core is built and tested, not yet driven by the
+walk.** `onboarding::face_angles::Flow` is the state machine below, with
+its lines and the eyes' asks; the eyes and lamp-cloud sides are complete.
+What is left for the walk: run the flow in place of the setup save's
+`remember` line (`known_faces`' `at_setup` save, after the name's checks),
+say its lines through the walk's own-line path and report their ends, the
+shutter clip (a cached clip, not yet made), the eyes' asks on the
+who-socket off the interaction loop, `onboarding/face_app` read from the
+bus, the flow's `heartbeat()` on `onboarding/pending`, its lines rendered
+ahead in the speech cache (`language::FIXED_LINES`), and walk v2's face
+phase (whose runtime refuses these asks today). Until then the switch on
+changes nothing the voice says.
+
+**The privacy line.** The phase opens with "I'll take a few photos of your
+face. They stay only on this lamp, and a factory reset erases them."
+(`face_angles::INTRO`): with the switch on, the walk says the photos stay
+only on this lamp and a reset erases them, never that no picture is kept.
+The face expressions question ("…keep no pictures") is another feature and
+is unchanged.
+
+**One angle** (`Flow::step`, each line said whole before the next action):
+
+1. The cue: "Look straight at me." (front), "Now turn your head a little
+   to the left.", "Now turn your head a little to the right.", "Now look
+   down, like you're working on your laptop." (`face_angles::cue`).
+2. "Three, two, one." (`COUNTDOWN`), then the shutter clip; frames count
+   only after it.
+3. The eyes' capture (`angle_capture`): up to three frames at the pose
+   within 8 s; none is `not_seen`. Front is required: front not seen ends
+   the phase with nothing kept (`Action::Failed`), as a refused save; the
+   other three may end `not_seen`.
+4. With the app able to see the photos, the capture is offered (the
+   heartbeat's `offered`, pushed as `face.capture.ready`) and the lamp says
+   "Look at the photo in the app: keep it, or take it again." (`CHOOSE`).
+   The decide time is first set 4 s for the line plus 10 s, then set again
+   to 10 s after the line's real end (`DECIDE_MS`).
+   - `keep`: kept, the next angle.
+   - `retake`: the capture is dropped and the countdown said again, at most
+     two retakes for an angle (`MOST_RETAKES`); a third retake keeps the
+     last capture (`kept`).
+   - No answer by the decide time: kept, `kept_no_answer`, the next angle.
+5. **When the app can't see the photos,** nothing is said of the app and
+   nothing waits: the capture is kept at once, `kept_no_app`, and the next
+   angle's cue follows. The app says whether it can with
+   `face.capture.reach` after trying the lamp's probe; no reach within 5 s
+   of the phase's start (`REACH_WAIT_MS`, `face.capture.start`) counts as
+   not reachable, so a capture taken sooner is held until the 5 s are up
+   or the app answers. A reach may come again at any time: `true` turns the
+   app step on from the next capture, `false` turns it off at once and ends
+   a wait under way as `kept_no_app`. An app that knows none of these kinds
+   sends no reach, and the walk still finishes.
+6. After the four, the eyes remember the person from the kept captures
+   (`remember_angles`), and the heartbeat's `done` (each angle's last
+   outcome) is pushed as `face.capture.done`.
+
+The lines are in all seven languages (`in_language::LINES`), and their
+note test checks each.
+
+Tests: `onboarding::face_angles::tests` (cue, countdown and shutter before
+the capture; no reach is the skip path with no line and no wait; the decide
+time running out keeps `kept_no_answer`; two retakes at most; reach false
+ending a wait and true turning the app step back on; front not seen; the
+eyes' asks), `in_language::tests::every_fixed_line_is_said_in_each_language`.
+
 ## A step that was not ready, offered later
 
 A step recorded `not_available` stays so in the file. When a later voice
