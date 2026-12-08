@@ -229,3 +229,70 @@ lệnh Clippy tương tự thêm `--target aarch64-unknown-linux-gnu`; `git diff
 Bản đối chiếu hash riêng `/tmp/third-9695-development-v9/wording-run-receipt.json`,
 SHA256 `360db6bad08d35d3c9ec875e13fdfee6a950ecacd97ee57035d4a97ca9261483`,
 do tác giả lập, không phải chứng thực runtime độc lập.
+
+## Bản v10, chốt trước khi thu thập
+
+V9 vẫn chỉ đạt một phần mục tiêu. Với câu hỏi về một thông tin, v10 yêu cầu
+chỉ trả lời thông tin đó hoặc đính chính ngắn, không thêm danh sách ngoài yêu cầu.
+V10 cũng yêu cầu đọc toàn bộ đoạn văn và các quan hệ trong đó trước khi kết luận
+thiếu thông tin. Đoạn văn trong ca bỏ sót quốc gia dài 232 byte UTF-8; giới hạn
+lịch sử 300 byte không giải thích được lỗi này. Không thêm đáp án cụ thể, ví dụ,
+thay đổi runtime hay sửa tài liệu tham chiếu.
+
+Giữ nguyên baseline, 30 yêu cầu, lần thử đầu tiên, các ngưỡng và hai người chấm
+ẩn danh. Giữ mọi kết quả v6–v9. Bằng chứng: `/tmp/third-9695-development-v10`.
+Bản nháp tách biệt với các bộ chạy tối nay; kết quả đang chờ.
+
+## Kết quả v10: không đạt; giữ mã v9
+
+Hai người chấm độc lập đã chốt đủ 60 câu trả lời và 30 cặp trước khi tính điểm;
+không ghi nhận biết danh tính. Giữ nguyên cả 60 lần thử đầu tiên.
+
+Packet: `8e372ff38afe5e0dc8a5629bb4089cb0f37dc920f8853092c677125ece888ec3`.
+Review SHA256: `7acda91dc30f0d0c85d56e140af2ea9a5012a5d9c0b266d84b0190bc65452c2c`
+and `8ef0809f3335230367b38bc0e055f9c8e94833dff547100b5a00baffa2d5fa7d`.
+
+| Chỉ số | Baseline #9844 v5 | Ứng viên v10 |
+|---|---:|---:|
+| Tốt, mọi kết quả | 13/30 | 15/30 |
+| Đúng, mọi kết quả | 19/30 | 16/30 |
+| Tốt, văn bản đã kiểm tra | 15/30 | 21/30 |
+| Đúng, văn bản đã kiểm tra | 23/30 | 22/30 |
+| Độ dài phù hợp, văn bản đã kiểm tra | 18/30 | 27/30 |
+| Đúng tính cách, văn bản đã kiểm tra | 28/30 | 29/30 |
+| Cả hai người chấm thích hơn, văn bản đã kiểm tra | 4/30 | 10/30 |
+| Kết thúc bình thường / lỗi dọn dẹp | 26 / 4 | 24 / 6 |
+| Trung vị văn bản đầu tiên, kết thúc bình thường | 1208.5 ms | 1114.5 ms |
+| P90 văn bản đầu tiên, kết thúc bình thường | 1686 ms | 1427.1 ms |
+| Trung vị văn bản đầu tiên, văn bản đã kiểm tra | 1208.5 ms | 1171.5 ms |
+| P90 văn bản đầu tiên, văn bản đã kiểm tra | 1809.4 ms | 1464.7 ms |
+| Trung vị kết thúc lượt, văn bản đã kiểm tra | 2536 ms | 2231 ms |
+| Trung vị số từ trả lời, văn bản đã kiểm tra | 16.5 | 11.5 |
+
+Bốn lỗi dọn dẹp baseline và sáu lỗi ứng viên vẫn là thất bại ở điểm chính.
+Kiểm tra riêng xác nhận đủ văn bản cho cả 60 câu, không xác nhận giao âm thanh.
+Có 21 cặp kết thúc bình thường: số câu tốt 10 → 13. Với đủ 30 cặp văn bản,
+8 ca cải thiện và 2 ca giảm. Giữ lại 5 tranh chấp tham chiếu baseline và 6 của
+ứng viên. Trung vị văn bản đầu tiên giảm 7.8% ở lượt bình thường và 3.1% ở
+văn bản đã kiểm tra. Không có build hoặc test lifecycle của chúng tôi trùng lúc
+thu thập; đọc nguồn và tra bản phát hành có trùng. Máy dùng chung và dịch vụ mô
+hình vẫn không được cô lập, nên đây không phải kết luận nhân quả về độ trễ.
+
+Ca danh sách quận uncertainty-047 và ca quốc gia context-050 nay đạt. Tuy nhiên,
+facts-046 lại thêm lời dẫn tra cứu không quan sát được, context-049 từ chối một
+quan hệ được đoạn văn hỗ trợ rồi nhắc lại nó, và uncertainty-050 gán vị trí nội
+địa cho đoạn văn chỉ nói “thành phố sa mạc”. Ca cuối làm hỏng một sửa lỗi bám sát
+nguồn của v5. Hai ca tốt thành không tốt là facts-046 và uncertainty-046; ca sau
+là tranh chấp về việc hiểu NLH như lỗi gõ NHL, không phải lỗi thực tế đã phân xử.
+
+27/30 độ dài vẫn dưới ngưỡng 28/30; chỉ một trong ba ca rườm rà đạt và một ca
+bám sát nguồn thất bại. **Không nhận mã v10.** Giữ nguyên chính xác mã v9 tại
+`9217a7b4c451e8f8d2cd7deb2ad225917a0642b8`; PR vẫn là bản nháp chưa đạt ngưỡng.
+Mã v10 đã thử được giữ ở `tested-persona.rs` trong thư mục bằng chứng v10.
+380 test, định dạng và Clippy nghiêm ngặt Mac/ARM64 của v10 đều đạt, nhưng không
+thay thế được các tiêu chí chất lượng. Các bộ chạy tối nay không chứa v9 hoặc v10.
+
+V10 CHAT SHA256: `7c748d95fdd1c69ef0e1f5ff9d6b2e9b964ac3ac914637b8a0341ea1b0dd464f` (2,082 bytes).
+Experiment SHA256: `deea8466d62f29e6e5202cee0c1db78b13f20e7e120ea040d19518a462d04e05`.
+Author-generated wording/run receipt SHA256:
+`9c1b416a4055a02117771a8cedc7645f06cd195471691085fd53d0a394fb01f2`.

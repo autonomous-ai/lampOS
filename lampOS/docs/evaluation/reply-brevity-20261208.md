@@ -238,3 +238,71 @@ Build output stayed on LampSSD. The private source/wording/run hash projection i
 `/tmp/third-9695-development-v9/wording-run-receipt.json`, SHA256
 `360db6bad08d35d3c9ec875e13fdfee6a950ecacd97ee57035d4a97ca9261483`;
 it is author-generated, not independent runtime attestation.
+
+## V10 revision, frozen before collection
+
+V9 remains a partial result. V10 asks for only the requested fact or brief
+correction when the question asks for one fact, without an unrequested list.
+It also asks to read the whole supplied passage and its relationships before
+declaring information missing. The missed-country passage is 232 UTF-8 bytes;
+its failure is not explained by the 300-byte history limit. No answer-specific
+fact, example, runtime change or revised reference is added.
+
+The same baseline, 30 requests, first-attempt policy, targets and two blind
+judges apply. All v6–v9 results remain. Evidence: `/tmp/third-9695-development-v10`.
+The draft and evening kits remain separate; results are pending.
+
+## V10 result: rejected; retain v9 source
+
+Both independent judges sealed all 60 answers and 30 pairs before scoring;
+no known identity was reported. All 60 first attempts remain.
+
+Packet: `8e372ff38afe5e0dc8a5629bb4089cb0f37dc920f8853092c677125ece888ec3`.
+Review SHA256: `7acda91dc30f0d0c85d56e140af2ea9a5012a5d9c0b266d84b0190bc65452c2c`
+and `8ef0809f3335230367b38bc0e055f9c8e94833dff547100b5a00baffa2d5fa7d`.
+
+| Measure | #9844 v5 baseline | V10 candidate |
+|---|---:|---:|
+| Good, all outcomes | 13/30 | 15/30 |
+| Correct, all outcomes | 19/30 | 16/30 |
+| Good, audited text | 15/30 | 21/30 |
+| Correct, audited text | 23/30 | 22/30 |
+| Suitable length, audited text | 18/30 | 27/30 |
+| In character, audited text | 28/30 | 29/30 |
+| Both judges prefer, audited text | 4/30 | 10/30 |
+| Normal / forced-cleanup outcomes | 26 / 4 | 24 / 6 |
+| Median first text, clean completions | 1208.5 ms | 1114.5 ms |
+| P90 first text, clean completions | 1686 ms | 1427.1 ms |
+| Median first text, audited text | 1208.5 ms | 1171.5 ms |
+| P90 first text, audited text | 1809.4 ms | 1464.7 ms |
+| Median turn completion, audited text | 2536 ms | 2231 ms |
+| Median reply words, audited text | 16.5 | 11.5 |
+
+Four baseline and six candidate cleanup errors remain primary failures. The
+separate audit confirms all 60 complete texts, not audio delivery. Among the
+21 normally completed pairs, good replies are 10 → 13. Across all 30 text pairs,
+eight improve and two regress. Five baseline/six candidate reference disputes
+remain withheld. First-text median falls 7.8% for normal completions and 3.1%
+for audited text. Our builds and lifecycle tests did not overlap collection;
+source reads and release queries did. Shared-host and remote-model variation
+remain uncontrolled, so this is not a causal latency claim.
+
+The district-list case uncertainty-047 and country case context-050 now pass.
+However, facts-046 again adds an unobserved lookup preface, context-049 denies
+then repeats a supported relationship, and uncertainty-050 attributes an inland
+location to a passage that only says desert city. The latter breaks a v5
+grounding repair. The two good-to-not-good cases are facts-046 and uncertainty-046;
+the latter is a withheld dispute about treating NLH as a typo for NHL, not an
+adjudicated factual error.
+
+Suitable length 27/30 still misses 28/30; only one of three padding cases passes,
+and one grounding target fails. **Reject the v10 source.** Retain the exact v9
+source from `9217a7b4c451e8f8d2cd7deb2ad225917a0642b8`; the PR remains a draft with
+unmet targets. The tested v10 source is preserved as `tested-persona.rs` in its
+evidence folder. All 380 v10 tests, formatting and strict Mac/ARM64 Clippy passed;
+they do not override the quality failures. Tonight's kits contain neither v9 nor v10.
+
+V10 CHAT SHA256: `7c748d95fdd1c69ef0e1f5ff9d6b2e9b964ac3ac914637b8a0341ea1b0dd464f` (2,082 bytes).
+Experiment SHA256: `deea8466d62f29e6e5202cee0c1db78b13f20e7e120ea040d19518a462d04e05`.
+Author-generated wording/run receipt SHA256:
+`9c1b416a4055a02117771a8cedc7645f06cd195471691085fd53d0a394fb01f2`.
