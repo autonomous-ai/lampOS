@@ -43,3 +43,14 @@ python3.12 -I test_whole_answer.py SCORER_DIR
 The reader checks the script against the recognized question, the single answered verdict, its playout session and the ordered text pieces ending in exactly one finished reply. A strict acoustic row supplies evidence that the answer began in the room. The content label describes the complete emitted text. The report contains the room file's digest, publisher and numeric verdict identifiers, form codes, labels and counts. The receipt builder checks the digest and publisher before accepting the labels.
 
 Closed forms currently cover local and London time, weekday, ounces in a pound, two plus two, fifteen percent of eighty, Australia's capital, spelling “necessary,” “thank you” in Spanish, and the morning greeting. Time and weekday checks require the same applicable clock minute or date from the start of the played question through first heard answer. Unsupported answers and additional unparsed clauses stay unresolved. Each independently numbered five-question synthetic recording produced three expected answers and two contradictions. Both the single-recording and block reporters retained the same three corroborated pairs.
+
+### Verify the retained input bank before playing
+
+The original 37 clips must be identical in both arms, including their recorded playback level. The offline preflight reads the [holder-verified Wednesday manifest and original playlist](https://github.com/autonomous-ai/lampOS/issues/9697#issuecomment-7523596975) and the frozen Friday order. It checks the SHA-256 of every selected WAV, binds the original s0 play to its clip ID, and writes one reference row per planned Friday attempt. Each row carries the original level, WAV digest, global attempt, block, arm and local play number. Run it against the retained bank on the recording holder. Its output describes planned attempts. Use the independent execution receipts for what actually played.
+
+```sh
+python3.12 -I verify_play_inputs.py LIVE_RUN_WED RETAINED_CLIPS > friday-inputs.json
+python3.12 -I test_verify_play_inputs.py
+```
+
+The synthetic check exercises all 74 slots and both accepted manifest path forms. It also checks rejection of wrong IDs, missing or duplicated pins, altered WAVs and an altered manifest. Verification of the actual 37 retained WAVs still requires the holder’s files.
