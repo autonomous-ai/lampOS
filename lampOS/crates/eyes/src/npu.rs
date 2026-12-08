@@ -184,6 +184,10 @@ pub enum Failure {
     Failed(String),
     /// Not asked: the op's [`Breaker`] is open, the CPU's alone for now.
     Open,
+    /// Not sent: its caller withdrew it after the connection was made and
+    /// before the first byte was written (a clear, Light-ASD's read). It says
+    /// nothing of lamp-npu, so it leaves its breaker as it was.
+    Withdrawn,
 }
 
 impl Failure {
@@ -193,6 +197,7 @@ impl Failure {
             Self::Refused(code) => code,
             Self::Failed(_) => "failed",
             Self::Open => "breaker open",
+            Self::Withdrawn => "withdrawn",
         }
     }
 
@@ -203,7 +208,7 @@ impl Failure {
         match self {
             Self::Refused(code) => !matches!(code.as_str(), "rate" | "busy" | "private"),
             Self::Failed(_) => true,
-            Self::Open => false,
+            Self::Open | Self::Withdrawn => false,
         }
     }
 }
@@ -269,6 +274,8 @@ impl Breaker {
     /// How an ask that went ended, at `now`; its journal line, if any.
     pub fn answered(&mut self, failure: Option<&Failure>, now: Instant) -> Option<String> {
         match failure {
+            // Never sent: nothing learned of lamp-npu, the breaker as it was.
+            Some(Failure::Withdrawn) => None,
             Some(failure) if failure.counts() => {
                 self.in_a_row += 1;
                 if self.probing || (self.open_until.is_none() && self.in_a_row >= BREAK_AFTER) {
@@ -506,6 +513,19 @@ fn exchange(
     bytes: &[u8],
     wait: Duration,
 ) -> Result<(Value, Vec<u8>), Failure> {
+    exchange_gated(socket, line, bytes, wait, &|| true)
+}
+
+/// [`exchange`], `go_on` asked last, after the connection is made and the
+/// ask's bytes are built, just before the first byte is written: `false`
+/// sends nothing ([`Failure::Withdrawn`]).
+fn exchange_gated(
+    socket: &Path,
+    line: &Value,
+    bytes: &[u8],
+    wait: Duration,
+    go_on: &dyn Fn() -> bool,
+) -> Result<(Value, Vec<u8>), Failure> {
     let began = Instant::now();
     let failed = |why: String| Failure::Failed(why);
     let stream =
@@ -514,6 +534,9 @@ fn exchange(
     stream
         .set_write_timeout(Some(wait))
         .map_err(|error| failed(error.to_string()))?;
+    if !go_on() {
+        return Err(Failure::Withdrawn);
+    }
     let mut writer = &stream;
     writeln!(writer, "{line}")
         .and_then(|()| writer.write_all(bytes))

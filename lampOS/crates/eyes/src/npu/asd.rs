@@ -10,7 +10,7 @@
 //! Errors are `print`'s too, and count toward their own breaker in
 //! [`crate::asd`].
 
-use super::{Failure, exchange};
+use super::{Failure, exchange_gated};
 use serde_json::{Value, json};
 use std::{
     path::Path,
@@ -80,9 +80,18 @@ pub struct Embeddings {
     pub took: Duration,
 }
 
-fn ask(socket: &Path, line: &Value, input: &[f32], wait: Duration) -> Result<Embeddings, Failure> {
+fn ask(
+    socket: &Path,
+    line: &Value,
+    input: &[f32],
+    wait: Duration,
+    go_on: &dyn Fn() -> bool,
+) -> Result<Embeddings, Failure> {
     let began = Instant::now();
-    let (answer, bytes) = exchange(socket, line, &f32_bytes(input), wait)?;
+    // The ask's bytes are built first, so `go_on` is the last thing asked
+    // before the first byte is written.
+    let bytes = f32_bytes(input);
+    let (answer, bytes) = exchange_gated(socket, line, &bytes, wait, go_on)?;
     let numbers = embeddings_of(&answer, &bytes).map_err(Failure::Failed)?;
     Ok(Embeddings {
         numbers,
@@ -93,19 +102,40 @@ fn ask(socket: &Path, line: &Value, input: &[f32], wait: Duration) -> Result<Emb
 /// Asks the socket for one second of one face's crops' embeddings:
 /// `crops`, 25 x 112 x 112 normalised values.
 pub fn ask_visual(socket: &Path, crops: &[f32], wait: Duration) -> Result<Embeddings, Failure> {
+    ask_visual_gated(socket, crops, wait, &|| true)
+}
+
+/// [`ask_visual`], `go_on` asked just before the first byte is written:
+/// `false` sends nothing ([`Failure::Withdrawn`]).
+pub fn ask_visual_gated(
+    socket: &Path,
+    crops: &[f32],
+    wait: Duration,
+    go_on: &dyn Fn() -> bool,
+) -> Result<Embeddings, Failure> {
     if crops.len() != FRAMES * SIDE * SIDE {
         return Err(Failure::Failed(format!("{} crop values", crops.len())));
     }
-    ask(socket, &visual_ask_line(), crops, wait)
+    ask(socket, &visual_ask_line(), crops, wait, go_on)
 }
 
 /// Asks the socket for one second of sound's embeddings: `mfcc`, 13 x 100,
 /// cepstrum-major.
 pub fn ask_audio(socket: &Path, mfcc: &[f32], wait: Duration) -> Result<Embeddings, Failure> {
+    ask_audio_gated(socket, mfcc, wait, &|| true)
+}
+
+/// [`ask_audio`], `go_on` asked just before the first byte is written.
+pub fn ask_audio_gated(
+    socket: &Path,
+    mfcc: &[f32],
+    wait: Duration,
+    go_on: &dyn Fn() -> bool,
+) -> Result<Embeddings, Failure> {
     if mfcc.len() != MFCC * MFCC_FRAMES {
         return Err(Failure::Failed(format!("{} MFCC values", mfcc.len())));
     }
-    ask(socket, &audio_ask_line(), mfcc, wait)
+    ask(socket, &audio_ask_line(), mfcc, wait, go_on)
 }
 
 #[cfg(test)]
@@ -220,5 +250,39 @@ mod tests {
             ask_visual(&gone.join("faces.sock"), &[0.0; 3], WAIT),
             Err(Failure::Failed(_))
         ));
+    }
+
+    #[test]
+    fn an_ask_withdrawn_after_connecting_writes_not_one_byte() {
+        let folder = folder();
+        let socket = folder.join("faces.sock");
+        let listener = UnixListener::bind(&socket).unwrap();
+        // The stand-in reads to the end and counts what reached it.
+        let handle = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut got = Vec::new();
+            stream.read_to_end(&mut got).unwrap();
+            got.len()
+        });
+        let asked = std::sync::atomic::AtomicUsize::new(0);
+        let go_on = || {
+            asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            false
+        };
+        assert_eq!(
+            ask_visual_gated(&socket, &vec![0.5; FRAMES * SIDE * SIDE], WAIT, &go_on),
+            Err(Failure::Withdrawn)
+        );
+        assert_eq!(handle.join().unwrap(), 0, "no line and no crops were sent");
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
+        // Asked to go on, the same gate lets the whole ask through.
+        let numbers = vec![0.25f32; FRAMES * EMBEDDING];
+        let (socket, handle, _folder) = stand_in(
+            json!({"ok": true, "shape": [25, 128], "bytes": 12800}),
+            numbers.clone(),
+        );
+        let got = ask_audio_gated(&socket, &vec![1.0; MFCC * MFCC_FRAMES], WAIT, &|| true);
+        assert_eq!(got.unwrap().numbers, numbers);
+        assert_eq!(handle.join().unwrap().1, 4 * MFCC * MFCC_FRAMES);
     }
 }

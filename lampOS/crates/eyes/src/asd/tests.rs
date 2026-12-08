@@ -1461,3 +1461,113 @@ fn a_close_while_a_read_is_at_the_npu_sends_none_of_its_crops_after_it() {
     assert!(counts.cleared >= 1, "{counts:?}");
     assert_eq!(counts.seconds, 0, "{counts:?}");
 }
+
+/// Two faces side by side, a crop of each in every frame.
+fn two_faces() -> [(u32, FaceBox); 2] {
+    [
+        (
+            1,
+            FaceBox {
+                x1: 0.1,
+                y1: 0.3,
+                x2: 0.35,
+                y2: 0.65,
+            },
+        ),
+        (
+            2,
+            FaceBox {
+                x1: 0.6,
+                y1: 0.3,
+                x2: 0.85,
+                y2: 0.65,
+            },
+        ),
+    ]
+}
+
+#[test]
+fn reads_waiting_behind_a_slow_npu_go_once_their_oldest_crop_is_past_two_seconds() {
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+    // Each read holds the NPU's thread 2 s, as an `asd_audio` and an
+    // `asd_visual` each near lamp-npu's 1.2 s wait would: two faces' reads
+    // come twice a second, so reads wait behind it.
+    let asd = Asd::start_with(
+        see_through_head(),
+        Slow {
+            sleep: Duration::from_millis(2000),
+            asked: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+        },
+    )
+    .unwrap();
+    let done = AtomicBool::new(false);
+    let most_seen = AtomicU64::new(0);
+    let waited = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        // Checked every 100 ms while the line goes on and after: the crop
+        // thread's crops and the reads waiting for the NPU's thread.
+        scope.spawn(|| {
+            while !done.load(Ordering::SeqCst) {
+                let now = lamp_ipc::monotonic_us();
+                if let Some(oldest) = asd.oldest_held_us() {
+                    most_seen.fetch_max(now.saturating_sub(oldest), Ordering::SeqCst);
+                }
+                if asd.waiting() > 0 {
+                    waited.store(true, Ordering::SeqCst);
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        });
+        // 5 s of a line, then 2.5 s of silence.
+        offer_live_faces(&asd, 125, None, &two_faces());
+        std::thread::sleep(Duration::from_millis(2500));
+        done.store(true, Ordering::SeqCst);
+    });
+    let counts = asd.counts.lock().unwrap().clone();
+    assert!(waited.load(Ordering::SeqCst), "no read waited: {counts:?}");
+    let most = RING_US + IDLE_CHECK_US + 100_000;
+    let seen = most_seen.load(Ordering::SeqCst);
+    assert!(seen <= most, "a crop held {} ms: {counts:?}", seen / 1000);
+    assert!(
+        counts.aged >= 1,
+        "a waiting read went by its age: {counts:?}"
+    );
+    assert_eq!(asd.waiting(), 0);
+}
+
+#[test]
+fn a_clear_empties_the_waiting_reads_at_once_while_the_npu_is_busy() {
+    use std::sync::atomic::Ordering;
+    let sound_began = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let visual_asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let asd = Asd::start_with(
+        see_through_head(),
+        SlowSound {
+            sleep: Duration::from_millis(1500),
+            sound_began: sound_began.clone(),
+            visual_asked: visual_asked.clone(),
+        },
+    )
+    .unwrap();
+    std::thread::scope(|scope| {
+        scope.spawn(|| offer_live_faces(&asd, 40, None, &two_faces()));
+        // One face's second is at the NPU (its `asd_audio`), the other's
+        // waits.
+        let began = Instant::now();
+        while !(sound_began.load(Ordering::SeqCst) && asd.waiting() > 0) {
+            assert!(began.elapsed() < Duration::from_secs(3), "no read waited");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        asd.clear();
+        // At once: not after the NPU's ask ends.
+        assert_eq!(asd.waiting(), 0);
+    });
+    // The read at the NPU when the clear came is withdrawn before its
+    // `asd_visual`, and the one waiting is never asked.
+    std::thread::sleep(Duration::from_millis(1700));
+    assert_eq!(visual_asked.load(Ordering::SeqCst), 0);
+    let counts = asd.counts.lock().unwrap().clone();
+    assert!(counts.cleared >= 2, "{counts:?}");
+    assert_eq!(counts.seconds, 0, "{counts:?}");
+    assert_eq!(asd.waiting(), 0);
+}

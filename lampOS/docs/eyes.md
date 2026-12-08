@@ -4271,19 +4271,33 @@ with the known face's id the eyes keep beside the known file
     the crop thread decodes and crops and hands each due second to the NPU's
     thread (`asd-npu`) through a queue of one per face (`ASK_QUEUE`, 2), a
     second due while that is full skipped and counted. A slow NPU never stops
-    the crops. Before each of its two asks the NPU's thread checks again that
-    no clear came since the second was read and that its oldest crop is not
-    past 2 s (`asd::may_ask`): a close while `asd_audio` is asked sends none
-    of that second's crops to `asd_visual` after it.
+    the crops. A second waiting in that queue goes by its oldest crop's age
+    like any crop: the crop thread drops it on every frame and every 200 ms
+    once that crop is past 2 s, the NPU's thread on taking it, and a clear
+    empties the queue at once, not after the ask at lamp-npu ends
+    (`asd::AskQueue`). Before each of its two asks the NPU's thread checks
+    again that no clear came since the second was read and that its oldest
+    crop is not past 2 s (`asd::may_ask`), and checks once more after
+    connecting to lamp-npu, its bytes already built, just before the first
+    byte is written (`npu::Failure::Withdrawn`, which leaves the breaker as
+    it was): a close while `asd_audio` is asked sends none of that second's
+    crops to `asd_visual` after it. What is left: a clear that lands between
+    that last check and the write (a few microseconds) still sends that one
+    ask, and a second already at lamp-npu keeps its crops until lamp-npu
+    answers, at most its 1.2 s wait (`npu::asd::WAIT`) past the last check,
+    so a crop at lamp-npu is held at most about 3.2 s, none waiting more than
+    about 2.2 s.
   - **What it keeps:** crops and MFCCs, in memory only. Each goes by its own
     age once 2 s have passed since it was captured (`RING_US`), whatever came
     after it: the crop thread checks on every frame and every 200 ms when
-    none comes (`IDLE_CHECK_US`), so none is held more than about 2.2 s, and
+    none comes (`IDLE_CHECK_US`), so none is held more than about 2.2 s
+    (the second being asked of lamp-npu, above, the one exception), and
     a line's last crops and MFCCs go 2 s after they were taken. The camera
     closing, seeing not permitted or the camera failing clears them at once
-    (`Asd::clear`): every frame queued or waiting, every crop, sound and
-    verdict, and nothing from before is decoded, cropped or asked of lamp-npu
-    after it returns.
+    (`Asd::clear`): every frame queued or waiting, every second waiting for
+    the NPU's thread, every crop, sound and verdict, and nothing from before
+    is decoded, cropped or asked of lamp-npu after it returns, save the one
+    ask whose last check came just before it.
 
   **Development numbers,** offline, the lamp's own code
   (`lamp-eyes-replay --asd`, its encoders by tract), on AMI's held-out meeting

@@ -43,7 +43,7 @@ use std::{
     io::Read,
     os::unix::net::UnixStream,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, mpsc},
+    sync::{Arc, Condvar, Mutex, mpsc},
     time::{Duration, Instant},
 };
 
@@ -1278,6 +1278,28 @@ pub fn may_ask(ask: &Ask, generation: u64, now_us: u64) -> Result<(), Stop> {
 pub trait Encoders: Send {
     fn visual(&mut self, crops: &[f32]) -> Result<Vec<f32>, Failure>;
     fn audio(&mut self, mfcc: &[f32]) -> Result<Vec<f32>, Failure>;
+
+    /// [`Encoders::visual`], `go_on` asked as late as the encoder can: for
+    /// lamp-npu, just before the first byte is written. `false` asks
+    /// nothing ([`Failure::Withdrawn`]).
+    fn visual_gated(
+        &mut self,
+        crops: &[f32],
+        go_on: &dyn Fn() -> bool,
+    ) -> Result<Vec<f32>, Failure> {
+        if !go_on() {
+            return Err(Failure::Withdrawn);
+        }
+        self.visual(crops)
+    }
+
+    /// [`Encoders::audio`], `go_on` asked as late as the encoder can.
+    fn audio_gated(&mut self, mfcc: &[f32], go_on: &dyn Fn() -> bool) -> Result<Vec<f32>, Failure> {
+        if !go_on() {
+            return Err(Failure::Withdrawn);
+        }
+        self.audio(mfcc)
+    }
 }
 
 /// lamp-npu's faces socket, each op through its own breaker.
@@ -1323,6 +1345,24 @@ impl Encoders for Npu {
         let socket = self.socket.clone();
         through(&mut self.audio_breaker, || {
             npu::asd::ask_audio(&socket, mfcc, npu::asd::WAIT).map(|e| e.numbers)
+        })
+    }
+
+    fn visual_gated(
+        &mut self,
+        crops: &[f32],
+        go_on: &dyn Fn() -> bool,
+    ) -> Result<Vec<f32>, Failure> {
+        let socket = self.socket.clone();
+        through(&mut self.visual_breaker, || {
+            npu::asd::ask_visual_gated(&socket, crops, npu::asd::WAIT, go_on).map(|e| e.numbers)
+        })
+    }
+
+    fn audio_gated(&mut self, mfcc: &[f32], go_on: &dyn Fn() -> bool) -> Result<Vec<f32>, Failure> {
+        let socket = self.socket.clone();
+        through(&mut self.audio_breaker, || {
+            npu::asd::ask_audio_gated(&socket, mfcc, npu::asd::WAIT, go_on).map(|e| e.numbers)
         })
     }
 }
@@ -1622,18 +1662,32 @@ impl<E: Encoders> Asker<E> {
             stopped(&self.counts, stop);
             return None;
         }
+        // Each encoder asks `go_on` again at its last moment, for lamp-npu
+        // just before the first byte goes: a read withdrawn there sends
+        // nothing and says nothing of lamp-npu.
+        let gate = || go_on().is_ok();
+        let withdrawn = |counts: &Arc<Mutex<Counts>>| {
+            stopped(counts, go_on().err().unwrap_or(Stop::Cleared));
+        };
         let audio = match &self.audio_cache {
             Some((cached, embeddings)) if *cached == start => Ok(embeddings.clone()),
-            _ => self.encoders.audio(&ask.mfcc),
+            _ => self.encoders.audio_gated(&ask.mfcc, &gate),
         };
-        if let Err(stop) = go_on() {
-            stopped(&self.counts, stop);
+        if matches!(audio, Err(Failure::Withdrawn)) {
+            withdrawn(&self.counts);
             return None;
         }
-        let visual = audio
-            .as_ref()
-            .ok()
-            .map(|_| self.encoders.visual(&normalise(&ask.crops)));
+        let visual = match &audio {
+            Ok(_) => {
+                let crops = normalise(&ask.crops);
+                Some(self.encoders.visual_gated(&crops, &gate))
+            }
+            Err(_) => None,
+        };
+        if matches!(visual, Some(Err(Failure::Withdrawn))) {
+            withdrawn(&self.counts);
+            return None;
+        }
         let took = began.elapsed().as_micros() as u64;
         let (Ok(audio), Some(Ok(visual))) = (audio, visual) else {
             self.counts.lock().expect("counts").npu_failed += 1;
@@ -1753,6 +1807,133 @@ pub const ASK_QUEUE: usize = MOST_FACES;
 /// How often the crop thread looks at the clock when no frame comes.
 pub const IDLE_CHECK_US: u64 = 200_000;
 
+/// Reads waiting for the NPU's thread, at most [`ASK_QUEUE`]. It is shared,
+/// not a channel, so while the NPU's thread is busy in an ask the crop
+/// thread's every step and [`Asd::clear`] still reach the reads waiting: one
+/// whose oldest crop is past [`RING_US`], or from before a clear, goes
+/// there and then.
+#[derive(Debug, Default)]
+pub struct AskQueue {
+    asks: Mutex<VecDeque<Ask>>,
+    ready: Condvar,
+    closed: std::sync::atomic::AtomicBool,
+}
+
+/// What became of a read offered to the [`AskQueue`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Offered {
+    Waiting,
+    /// [`ASK_QUEUE`] already wait: skipped.
+    Full,
+    /// From before a clear: dropped.
+    Cleared,
+}
+
+/// Drops every read in `asks` of another generation than `generation`, or
+/// whose oldest crop is past [`RING_US`] at `now_us` ([`may_ask`]): how many
+/// of each, cleared and aged.
+fn drop_unfit(asks: &mut VecDeque<Ask>, generation: u64, now_us: u64) -> (u64, u64) {
+    let (mut cleared, mut aged) = (0, 0);
+    asks.retain(|ask| match may_ask(ask, generation, now_us) {
+        Ok(()) => true,
+        Err(Stop::Cleared) => {
+            cleared += 1;
+            false
+        }
+        Err(Stop::Aged) => {
+            aged += 1;
+            false
+        }
+    });
+    (cleared, aged)
+}
+
+impl AskQueue {
+    /// Adds a read unless [`ASK_QUEUE`] already wait or a clear came since
+    /// it was read. The generation is looked at under the lock
+    /// [`Asd::clear`] empties the queue under after bumping it, so no read
+    /// from before a clear waits once the clear returns.
+    pub fn offer(&self, ask: Ask, generation: &std::sync::atomic::AtomicU64) -> Offered {
+        let mut asks = self.asks.lock().expect("asks");
+        if ask.generation != generation.load(std::sync::atomic::Ordering::SeqCst) {
+            return Offered::Cleared;
+        }
+        if asks.len() >= ASK_QUEUE {
+            return Offered::Full;
+        }
+        asks.push_back(ask);
+        self.ready.notify_one();
+        Offered::Waiting
+    }
+
+    /// Drops every waiting read of another generation than `generation`, or
+    /// whose oldest crop is past [`RING_US`] at `now_us`: how many of each,
+    /// cleared and aged.
+    pub fn drop_stale(&self, generation: u64, now_us: u64) -> (u64, u64) {
+        drop_unfit(&mut self.asks.lock().expect("asks"), generation, now_us)
+    }
+
+    /// Every waiting read goes: how many.
+    pub fn clear(&self) -> usize {
+        let mut asks = self.asks.lock().expect("asks");
+        let dropped = asks.len();
+        asks.clear();
+        dropped
+    }
+
+    /// The oldest crop among the waiting reads, by its capture time.
+    pub fn oldest_us(&self) -> Option<u64> {
+        self.asks
+            .lock()
+            .expect("asks")
+            .iter()
+            .map(|ask| ask.end_us.saturating_sub(WINDOW_US + FRAME_US / 2))
+            .min()
+    }
+
+    /// Reads waiting now.
+    pub fn len(&self) -> usize {
+        self.asks.lock().expect("asks").len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// The next read still fit to ask (`generation` the read's generation
+    /// now), stale ones dropped first and counted in `counts`; waits for
+    /// one, and `None` once [`AskQueue::close`] is called and none waits.
+    pub fn take(&self, generation: impl Fn() -> u64, counts: &Mutex<Counts>) -> Option<Ask> {
+        let mut asks = self.asks.lock().expect("asks");
+        loop {
+            let (cleared, aged) = drop_unfit(&mut asks, generation(), lamp_ipc::monotonic_us());
+            if cleared + aged > 0 {
+                let mut counts = counts.lock().expect("counts");
+                counts.cleared += cleared;
+                counts.aged += aged;
+            }
+            if let Some(ask) = asks.pop_front() {
+                return Some(ask);
+            }
+            if self.closed.load(std::sync::atomic::Ordering::SeqCst) {
+                return None;
+            }
+            asks = self
+                .ready
+                .wait_timeout(asks, Duration::from_micros(IDLE_CHECK_US))
+                .expect("asks")
+                .0;
+        }
+    }
+
+    /// No more reads will come: [`AskQueue::take`] returns `None` once none
+    /// waits.
+    pub fn close(&self) {
+        self.closed.store(true, std::sync::atomic::Ordering::SeqCst);
+        self.ready.notify_all();
+    }
+}
+
 /// The read's handle in the eyes' look loop: frames offered while a line is
 /// heard go to its crop thread, which hands due seconds to its NPU thread;
 /// the verdicts come back through [`Asd::verdicts`].
@@ -1770,6 +1951,8 @@ pub struct Asd {
     /// The capture time of the oldest crop or waiting frame held now
     /// (`u64::MAX`: none).
     oldest: Arc<std::sync::atomic::AtomicU64>,
+    /// The reads waiting for the NPU's thread.
+    asks: Arc<AskQueue>,
     reported_at: Instant,
 }
 
@@ -1793,17 +1976,20 @@ impl Asd {
         let held = Arc::new(AtomicUsize::new(0));
         let oldest = Arc::new(AtomicU64::new(u64::MAX));
         let (sender, jobs) = mpsc::sync_channel::<Job>(QUEUE);
-        let (ask_sender, asks) = mpsc::sync_channel::<Ask>(ASK_QUEUE);
-        // The NPU's thread: an ask at a time; an ask from before a clear is
-        // dropped unasked.
+        let asks = Arc::new(AskQueue::default());
+        // The NPU's thread: an ask at a time; an ask from before a clear, or
+        // grown past the ring's span, is dropped unasked.
         let mut asker = Asker::new(head, encoders, verdicts.clone(), counts.clone());
         let ask_generation = generation.clone();
         let ask_counts = counts.clone();
+        let ask_queue = asks.clone();
         std::thread::Builder::new()
             .name("asd-npu".to_owned())
             .spawn(move || {
                 let mut seen = 0u64;
-                while let Ok(ask) = asks.recv() {
+                while let Some(ask) =
+                    ask_queue.take(|| ask_generation.load(Ordering::SeqCst), &ask_counts)
+                {
                     let now = ask_generation.load(Ordering::SeqCst);
                     if now != seen {
                         asker.forget();
@@ -1837,6 +2023,7 @@ impl Asd {
         let crop_generation = generation.clone();
         let crop_held = held.clone();
         let crop_oldest = oldest.clone();
+        let crop_asks = asks.clone();
         std::thread::Builder::new()
             .name("asd".to_owned())
             .spawn(move || {
@@ -1853,9 +2040,17 @@ impl Asd {
                     // each by its own age: every crop, waiting frame and
                     // MFCC captured more than RING_US ago goes, on every
                     // step, frames or none.
-                    let cutoff = lamp_ipc::monotonic_us().saturating_sub(RING_US);
+                    let now_us = lamp_ipc::monotonic_us();
+                    let cutoff = now_us.saturating_sub(RING_US);
                     cropper.drop_before(cutoff);
                     crop_sound.lock().expect("sound").drop_before(cutoff);
+                    // The reads waiting for the NPU too, while it is busy.
+                    let (cleared, aged) = crop_asks.drop_stale(now_gen, now_us);
+                    if cleared + aged > 0 {
+                        let mut counts = crop_counts.lock().expect("counts");
+                        counts.cleared += cleared;
+                        counts.aged += aged;
+                    }
                     let job = match job {
                         Ok(job) => job,
                         Err(mpsc::RecvTimeoutError::Timeout) => {
@@ -1864,7 +2059,10 @@ impl Asd {
                                 .store(cropper.oldest_us().unwrap_or(u64::MAX), Ordering::SeqCst);
                             continue;
                         }
-                        Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                        Err(mpsc::RecvTimeoutError::Disconnected) => {
+                            crop_asks.close();
+                            break;
+                        }
                     };
                     if job.generation != now_gen {
                         crop_counts.lock().expect("counts").cleared += 1;
@@ -1901,8 +2099,10 @@ impl Asd {
                     };
                     for mut ask in asks {
                         ask.generation = job.generation;
-                        if ask_sender.try_send(ask).is_err() {
-                            crop_counts.lock().expect("counts").asks_skipped += 1;
+                        match crop_asks.offer(ask, &crop_generation) {
+                            Offered::Waiting => {}
+                            Offered::Full => crop_counts.lock().expect("counts").asks_skipped += 1,
+                            Offered::Cleared => crop_counts.lock().expect("counts").cleared += 1,
                         }
                     }
                     crop_held.store(cropper.held(), Ordering::SeqCst);
@@ -1917,6 +2117,7 @@ impl Asd {
             generation,
             held,
             oldest,
+            asks,
             reported_at: Instant::now(),
         })
     }
@@ -1931,13 +2132,20 @@ impl Asd {
         self.held.load(std::sync::atomic::Ordering::SeqCst)
     }
 
-    /// The capture time of the oldest crop or waiting frame the crop thread
-    /// held at its last step.
+    /// The capture time of the oldest crop held: the crop thread's crops
+    /// and waiting frames at its last step, and the reads waiting for the
+    /// NPU's thread now.
     pub fn oldest_held_us(&self) -> Option<u64> {
-        match self.oldest.load(std::sync::atomic::Ordering::SeqCst) {
+        let cropped = match self.oldest.load(std::sync::atomic::Ordering::SeqCst) {
             u64::MAX => None,
             at => Some(at),
-        }
+        };
+        cropped.into_iter().chain(self.asks.oldest_us()).min()
+    }
+
+    /// Reads waiting for the NPU's thread now.
+    pub fn waiting(&self) -> usize {
+        self.asks.len()
     }
 
     /// The camera closed, or privacy: every queued frame, waiting frame,
@@ -1946,6 +2154,11 @@ impl Asd {
     pub fn clear(&self) {
         self.generation
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        // The reads waiting go now, not when the NPU's current ask returns.
+        let waiting = self.asks.clear() as u64;
+        if waiting > 0 {
+            self.counts.lock().expect("counts").cleared += waiting;
+        }
         self.sound.lock().expect("sound").clear();
         self.verdicts.clear();
     }

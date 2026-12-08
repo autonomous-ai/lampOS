@@ -1374,6 +1374,38 @@ fn the_breaker_says_when_it_opens_and_closes() {
 }
 
 #[test]
+fn an_ask_withdrawn_before_it_was_sent_leaves_the_breaker_as_it_was() {
+    let start = Instant::now();
+    let mut breaker = Breaker::new("asd_visual");
+    let failed = Failure::Failed("late".to_owned());
+    // It neither ends a run of failures nor adds to one.
+    breaker.answered(Some(&failed), start);
+    breaker.answered(Some(&failed), start);
+    for _ in 0..5 {
+        assert_eq!(breaker.answered(Some(&Failure::Withdrawn), start), None);
+    }
+    assert!(!breaker.is_open(start));
+    assert!(
+        breaker.answered(Some(&failed), start).is_some(),
+        "the third failure opens it"
+    );
+    // A probe withdrawn after the cool-off neither closes it nor opens it again.
+    assert!(breaker.allows(start + COOL_OFF));
+    assert_eq!(
+        breaker.answered(Some(&Failure::Withdrawn), start + COOL_OFF),
+        None
+    );
+    assert_eq!((breaker.opened, breaker.closed), (1, 0));
+    assert!(breaker.allows(start + COOL_OFF));
+    assert!(
+        breaker.answered(None, start + COOL_OFF).is_some(),
+        "the next probe's answer closes it"
+    );
+    assert_eq!(Failure::Withdrawn.word(), "withdrawn");
+    assert!(!Failure::Withdrawn.counts());
+}
+
+#[test]
 fn a_face_off_the_picture_or_not_a_number_is_no_answer() {
     assert!(sane_face(&face(40.0, 40.0, 60.0, 0.9)).is_ok());
     assert!(sane_face(&face(f32::NAN, 40.0, 60.0, 0.9)).is_err());
