@@ -143,12 +143,13 @@ pub const PRINT_LAYOUT: &str = "rgb_planar_f32";
 pub const PRINT_OUTPUTS: usize = 1;
 
 /// Light-ASD's visual encoder (#9157): its op, its converted model (the
-/// authors' Conv3d, int16 inside; `npu-tools/convert_asd.sh`) and its pin.
+/// authors' Conv3d, fine-tuned on AMI meetings cut as the lamp cuts frames,
+/// int16 inside; `npu-tools/convert_asd.sh`) and its pin.
 pub const ASD_VISUAL_OP: &str = "asd_visual";
 pub const ASD_VISUAL_MODEL_FILE: &str = "asd_visual_conv3d_int16.nb";
-pub const ASD_VISUAL_MODEL_BYTES: u64 = 24_627_024;
+pub const ASD_VISUAL_MODEL_BYTES: u64 = 24_700_752;
 pub const ASD_VISUAL_MODEL_SHA256: &str =
-    "0b908a6875978c79ca89c69b9ae41825fb7ef948cdbfc90d627bd67b71c2c97c";
+    "bc05914b48f002d3a3bed960a21075a7cb8d61ebae6735f03d6752f418c6c323";
 /// One second of a face: 25 grey crops, 112 square, as f32 values already
 /// normalised as Light-ASD takes them (`(x / 255 - 0.4161) / 0.1688`).
 pub const ASD_FRAMES: usize = 25;
@@ -162,9 +163,9 @@ pub const ASD_VISUAL_POS: i32 = 13;
 /// Light-ASD's audio encoder: its op, model and pin.
 pub const ASD_AUDIO_OP: &str = "asd_audio";
 pub const ASD_AUDIO_MODEL_FILE: &str = "asd_audio_int16.nb";
-pub const ASD_AUDIO_MODEL_BYTES: u64 = 521_328;
+pub const ASD_AUDIO_MODEL_BYTES: u64 = 529_776;
 pub const ASD_AUDIO_MODEL_SHA256: &str =
-    "f0e68824f4edd365da1b2449ee0a2f59b31ab872a92afe07ba49f5aeb880073c";
+    "15556397f0f2aca54eed8f4b3982f2219561fd83caa36b70fb92f0073d03848f";
 /// The same second's sound: 100 frames of 13 MFCCs, cepstrum-major
 /// (`[1, 1, 13, 100]`), f32.
 pub const ASD_MFCC: usize = 13;

@@ -2079,7 +2079,9 @@ fn the_pinned_asd_models_are_the_converted_files() {
         fixed_point(visual, "Inputs"),
         (vec![1, 1, 25, 112, 112], Some(13), String::new())
     );
-    assert_eq!(fixed_point(visual, "Outputs").1, Some(11));
+    // The output's fixed point is read from the model at each run (`Tensor::at`),
+    // so only the record pins it: fl 10 for the AMI fine-tune (fl 11 before).
+    assert_eq!(fixed_point(visual, "Outputs").1, Some(10));
     assert_eq!(
         fixed_point(audio, "Inputs"),
         (vec![1, 1, 13, 100], Some(8), String::new())
@@ -2345,19 +2347,19 @@ fn with_asd_in_the_switch_its_two_models_come_from_the_store_and_are_served() {
 
 #[test]
 fn a_manifest_the_visual_encoders_size_is_taken_for_asd_visual_alone_packed_and_verified() {
-    // The visual .nb is 24.6 MB, past the 20 MiB bound any other op keeps.
+    // The visual .nb is 24.7 MB, past the 20 MiB bound any other op keeps.
     let file = vec![7u8; faces::ASD_VISUAL_MODEL_BYTES as usize];
     let (key, public) = store_key();
     let manifest = model::manifest_for(
         faces::ASD_VISUAL_MODEL_FILE,
         &file,
-        "light-asd-visual-int16-1",
+        "light-asd-visual-int16-2",
         "asd_visual",
         faces::ASD_VISUAL_HEAD,
         lamp_npu::BOARD,
         "MIT",
     );
-    assert_eq!(manifest.size, 24_627_024);
+    assert_eq!(manifest.size, faces::ASD_VISUAL_MODEL_BYTES);
     assert_eq!(manifest.check("asd_visual", lamp_npu::BOARD), Ok(()));
     let (bytes, signature) = model::pack(&key, &manifest).unwrap();
     let verified =

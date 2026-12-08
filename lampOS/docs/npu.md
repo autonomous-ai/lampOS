@@ -326,13 +326,17 @@ design and its measures beside it, `ASD-NPU.md`). Until the Store publishes
 them, only a development lamp runs them, by path.
 
 - **The models, pinned** (converted with ACUITY, int16 dynamic fixed point
-  inside; `npu-tools/convert_asd.sh`):
-  - `asd_visual_conv3d_int16.nb`, 24,627,024 bytes, SHA-256
-    `0b908a6875978c79ca89c69b9ae41825fb7ef948cdbfc90d627bd67b71c2c97c`: the
+  inside; `npu-tools/convert_asd.sh`). Their weights are Light-ASD's AVA
+  weights fine-tuned on AMI meetings cut the way the lamp cuts frames (8 Dec;
+  `training/npu-yunet/asd/README.md`): on the lamp's replay the held-out
+  IS1009a went from 86.8 to 93.7% caught at 1.3% false, and ES2004a from
+  71.9 to 91.9% at 1.7%.
+  - `asd_visual_conv3d_int16.nb`, 24,700,752 bytes, SHA-256
+    `bc05914b48f002d3a3bed960a21075a7cb8d61ebae6735f03d6752f418c6c323`: the
     authors' Conv3d visual encoder, `[1, 1, 25, 112, 112]` in, `[1, 25, 128]`
     out;
-  - `asd_audio_int16.nb`, 521,328 bytes, SHA-256
-    `f0e68824f4edd365da1b2449ee0a2f59b31ab872a92afe07ba49f5aeb880073c`: the
+  - `asd_audio_int16.nb`, 529,776 bytes, SHA-256
+    `15556397f0f2aca54eed8f4b3982f2219561fd83caa36b70fb92f0073d03848f`: the
     audio encoder, `[1, 1, 13, 100]` MFCCs in, `[1, 25, 128]` out.
   - Checked at each load as the others are, loaded at start, kept.
 - **Their inputs are one int16 tensor each, not a frame** (`engine::Input`
@@ -347,7 +351,7 @@ them, only a development lamp runs them, by path.
     then 13 x 100 MFCCs, cepstrum-major; fl 8.
 - **The answer is f32, not the raw tensor:** `{"ok":true,"op","model","ms",
   "shape":[25,128],"bytes":12800}`, then 25 x 128 little-endian f32: the
-  visual encoder's int16 at fl 11 and the audio encoder's half floats, each
+  visual encoder's int16 at its own fixed point (fl 10) and the audio encoder's half floats, each
   read back through its own format here (`faces::f32_answer`).
 - **Their own budget, each:** one window each 250 ms, 1 s and 5 s at ok,
   warm and hot (`Config::asd_each`), the visual encoder's holding two runs
