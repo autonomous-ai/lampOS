@@ -1,0 +1,122 @@
+name: lampOS generated audio tests
+
+on:
+  pull_request:
+    branches: [lamp-voice]
+    paths:
+      - '.github/workflows/lampos-generated-audio.yml'
+      - 'lampOS/tools/GENERATED-AUDIO-TESTS.md'
+      - 'lampOS/tools/tone-lines.sh'
+      - 'lampOS/tools/tone-lines-test.sh'
+      - 'lampOS/crates/voice/src/voice_tone.rs'
+      - 'lampOS/tools/played/level.py'
+      - 'lampOS/tools/played/level-test.sh'
+      - 'lampOS/tools/played/night.py'
+      - 'lampOS/tools/played/night_compare.py'
+  push:
+    branches: [lamp-voice]
+    paths:
+      - '.github/workflows/lampos-generated-audio.yml'
+      - 'lampOS/tools/GENERATED-AUDIO-TESTS.md'
+      - 'lampOS/tools/tone-lines.sh'
+      - 'lampOS/tools/tone-lines-test.sh'
+      - 'lampOS/crates/voice/src/voice_tone.rs'
+      - 'lampOS/tools/played/level.py'
+      - 'lampOS/tools/played/level-test.sh'
+      - 'lampOS/tools/played/night.py'
+      - 'lampOS/tools/played/night_compare.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lampos-generated-audio-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/lamp-voice' }}
+
+jobs:
+  generated-audio:
+    name: lampOS audio tools — generated WAVs, no playback
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Require the independent ffmpeg comparison
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          command -v bash python3 timeout ffmpeg shasum
+          ffmpeg -version
+          python3 --version
+      - name: Synthetic samples and mocked playback only
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p audio-tool-logs "$RUNNER_TEMP/audio-home" "$RUNNER_TEMP/audio-tmp" "$RUNNER_TEMP/audio-guards"
+          # Catch command fallbacks behind the suites' mocks, including swallowed exits.
+          # This is defense in depth, not a network sandbox.
+          for command in ssh scp sshpass say spd-say piper afplay aplay pw-play arecord pw-record systemctl journalctl gh curl wget; do
+            cat > "$RUNNER_TEMP/audio-guards/$command" <<'GUARD'
+          #!/bin/bash
+          printf '%s\n' "$0" >> "$AUDIO_GUARD_LOG"
+          echo 'Unexpected external command in generated-audio tests' >&2
+          exit 97
+          GUARD
+            chmod +x "$RUNNER_TEMP/audio-guards/$command"
+          done
+          FFMPEG_REAL=$(command -v ffmpeg)
+          cat > "$RUNNER_TEMP/audio-guards/ffmpeg" <<'FFMPEG'
+          #!/bin/bash
+          exec "$FFMPEG_REAL" -threads 2 -filter_threads 2 -filter_complex_threads 2 "$@"
+          FFMPEG
+          chmod +x "$RUNNER_TEMP/audio-guards/ffmpeg"
+          export AUDIO_GUARD_LOG="$PWD/audio-tool-logs/unexpected-commands.log"
+          : > "$AUDIO_GUARD_LOG"
+          for entry in tone-lines:36 played/level:32; do
+            name=${entry%:*}
+            minimum=${entry#*:}
+            log=${name//\//-}
+            env -i PATH="$RUNNER_TEMP/audio-guards:$PATH" HOME="$RUNNER_TEMP/audio-home" \
+              TMPDIR="$RUNNER_TEMP/audio-tmp" LANG=C LC_ALL=C \
+              AUDIO_GUARD_LOG="$AUDIO_GUARD_LOG" FFMPEG_REAL="$FFMPEG_REAL" \
+              OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 MKL_NUM_THREADS=2 \
+              VECLIB_MAXIMUM_THREADS=2 NUMEXPR_NUM_THREADS=2 \
+              timeout --signal=TERM --kill-after=5s 120s nice -n 19 bash "lampOS/tools/$name-test.sh" \
+              2>&1 | tee "audio-tool-logs/$log.log"
+            test ! -s "$AUDIO_GUARD_LOG"
+            python3 - "$log" "$minimum" <<'PYGATE'
+          import pathlib, re, sys
+          name, minimum = sys.argv[1], int(sys.argv[2])
+          lines = pathlib.Path(f"audio-tool-logs/{name}.log").read_text().splitlines()
+          passed = [match.group(1) for line in lines
+                    if (match := re.fullmatch(r"ok\s+(.+)", line))]
+          assert len(passed) >= minimum, (name, len(passed), minimum)
+          assert len(passed) == len(set(passed)), (name, "duplicate assertions")
+          assert not any(re.match(r"^(FAIL|SKIP|TODO)\b", line, re.I) for line in lines), name
+          if name == "tone-lines":
+              required = ["piper: every line played", "piper: calm's words are quieter",
+                          "piper: a plain line's words", "piper: a voice with no sample rate",
+                          "piper: a Piper that fails", "piper: no working folder left"]
+              assert all(any(p.startswith(prefix) for p in passed) for prefix in required), name
+              terminal = "all passed"
+          else:
+              for wav in ("sine.wav", "tone34.wav", "tone14.wav"):
+                  prefix = f"ffmpeg ebur128 agrees within 0.2 LU on {wav} "
+                  assert any(p.startswith(prefix) for p in passed), (name, wav)
+              terminal = "level-test: 0 failed"
+          assert lines and lines[-1] == terminal, (name, "missing completion")
+          print(f"{name}: {len(passed)} named assertions, all ffmpeg branches completed")
+          PYGATE
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: generated-audio-tool-logs
+          path: audio-tool-logs/
+          retention-days: 7
+          if-no-files-found: error
