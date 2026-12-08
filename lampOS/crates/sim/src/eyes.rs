@@ -26,10 +26,32 @@ const FRESH: Duration = Duration::from_secs(2);
 const STILL_KEPT: Duration = Duration::from_secs(15);
 
 /// Which cameras are open: `(the simulated head, the host's webcam)`. The always switch or a client's mark opens both; the voice's permit (the eyes' socket) opens
-/// only the simulated head, and only when `--camera` is on: the host's own webcam is never opened for the voice's listening.
-pub fn camera_open(always: bool, on_mark: bool, marked: bool, permitted: bool) -> (bool, bool) {
+/// only the simulated head, and only when `--camera` is on: the host's own webcam is never opened for the voice's listening. So does a developer kit's
+/// subscription to `camera/jpeg` (`kit`, [`kit_wants`]).
+pub fn camera_open(
+    always: bool,
+    on_mark: bool,
+    marked: bool,
+    permitted: bool,
+    kit: bool,
+) -> (bool, bool) {
     let host = always || (on_mark && marked);
-    (host || (on_mark && permitted), host)
+    (host || (on_mark && (permitted || kit)), host)
+}
+
+/// The container names the file the developer kit's bridge writes while a client is subscribed to `camera/jpeg` (`LAMP_BRIDGE_CAMERA_WANTED`).
+pub const KIT_WANTED_ENVIRONMENT: &str = "LAMP_SIM_CAMERA_WANTED";
+/// A write older than this is a subscription that ended (the bridge writes every 200 ms).
+const KIT_WANTED_FOR: Duration = Duration::from_millis(1_500);
+
+/// Whether the kit's file was written a moment ago.
+pub fn kit_wants(file: Option<&Path>, now: SystemTime) -> bool {
+    file.and_then(|file| {
+        std::fs::metadata(file)
+            .and_then(|meta| meta.modified())
+            .ok()
+    })
+    .is_some_and(|at| now.duration_since(at).unwrap_or_default() < KIT_WANTED_FOR)
 }
 
 /// Removes `look.jpg` when it is older than [`STILL_KEPT`] at `now`.
@@ -298,27 +320,27 @@ mod tests {
     fn the_voice_s_permit_opens_the_simulated_head_and_never_the_host_webcam() {
         // (always, on_mark, marked, permitted) -> (head, host)
         assert_eq!(
-            camera_open(false, true, false, true),
+            camera_open(false, true, false, true, false),
             (true, false),
             "a permit: the head only"
         );
         assert_eq!(
-            camera_open(false, true, true, false),
+            camera_open(false, true, true, false, false),
             (true, true),
             "a client's mark: both"
         );
         assert_eq!(
-            camera_open(true, false, false, false),
+            camera_open(true, false, false, false, false),
             (true, true),
             "always: both"
         );
         assert_eq!(
-            camera_open(false, false, false, true),
+            camera_open(false, false, false, true, false),
             (false, false),
             "no --camera: a permit opens nothing"
         );
         assert_eq!(
-            camera_open(false, true, false, false),
+            camera_open(false, true, false, false, false),
             (false, false),
             "nobody asks: shut"
         );
@@ -455,6 +477,33 @@ mod tests {
         assert!(!dir.join("look.part").exists());
         assert!(!dir.join(SOCKET).exists(), "and the socket");
         note_host(false);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_kit_subscription_opens_only_the_simulated_head_and_only_while_it_writes() {
+        assert_eq!(
+            camera_open(false, true, false, false, true),
+            (true, false),
+            "never the host's webcam"
+        );
+        assert_eq!(
+            camera_open(false, false, false, false, true),
+            (false, false),
+            "no --camera, no camera"
+        );
+        let dir = std::env::temp_dir().join(format!("lamp-kit-wants-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("camera-wanted");
+        let _ = std::fs::remove_file(&file);
+        assert!(!kit_wants(None, SystemTime::now()));
+        assert!(!kit_wants(Some(&file), SystemTime::now()), "never written");
+        std::fs::write(&file, b"").unwrap();
+        assert!(kit_wants(Some(&file), SystemTime::now()));
+        assert!(
+            !kit_wants(Some(&file), SystemTime::now() + Duration::from_secs(3)),
+            "the writes stopped"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
