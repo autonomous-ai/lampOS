@@ -74,12 +74,14 @@ use lamp_msgs::HeatLevel;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
+    collections::VecDeque,
     io::{BufRead, BufReader, Read, Write},
     os::unix::net::{UnixListener, UnixStream},
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex, TryLockError,
         atomic::{AtomicU64, Ordering},
+        mpsc::{SyncSender, TrySendError},
     },
     time::{Duration, Instant},
 };
@@ -300,6 +302,18 @@ pub struct Spec {
     pub outputs: usize,
     /// How the outputs go back.
     pub answer: Answered,
+    /// A look's op (`faces`, `mesh`, `print`): served on the socket's own
+    /// thread and never queued for the NPU behind Light-ASD. The NPU runs
+    /// one network at a time (on lamp-6baf a YuNet run asked during the
+    /// visual encoder's waited for it, up to 0.4 s), so while an encoder
+    /// runs a look's ask is answered `busy` at once, which the eyes take as
+    /// "the CPU for this look", never against their breaker. Light-ASD's
+    /// two are served on a thread of their own and wait for the NPU.
+    pub first: bool,
+    /// How many runs the heat budget lets through in each of its windows:
+    /// two for the visual encoder (one each for up to two faces a second),
+    /// one for any other.
+    pub per_window: usize,
 }
 
 /// How an ask's bytes become the model's input.
@@ -341,6 +355,8 @@ pub const DETECTOR: Spec = Spec {
     convert: Convert::AsAsked,
     outputs: OUTPUTS,
     answer: Answered::Tensors,
+    first: true,
+    per_window: 1,
 };
 
 /// Face Mesh V2's: the eyes' 256 square crop, interleaved.
@@ -359,6 +375,8 @@ pub const MESH: Spec = Spec {
     convert: Convert::AsAsked,
     outputs: MESH_OUTPUTS,
     answer: Answered::Tensors,
+    first: true,
+    per_window: 1,
 };
 
 /// SFace's: the eyes' aligned face, f32 values on the wire, half floats in
@@ -378,6 +396,8 @@ pub const PRINT: Spec = Spec {
     convert: Convert::F32ToHalf,
     outputs: PRINT_OUTPUTS,
     answer: Answered::Tensors,
+    first: true,
+    per_window: 1,
 };
 
 /// Light-ASD's visual encoder's: one second of a face, 25 normalised grey
@@ -399,6 +419,8 @@ pub const ASD_VISUAL: Spec = Spec {
     answer: Answered::F32 {
         shape: ASD_ANSWER_SHAPE,
     },
+    first: false,
+    per_window: 2,
 };
 
 /// Light-ASD's audio encoder's: the same second's 13 x 100 MFCCs as f32 on
@@ -414,6 +436,8 @@ pub const ASD_AUDIO: Spec = Spec {
     answer: Answered::F32 {
         shape: ASD_ANSWER_SHAPE,
     },
+    first: false,
+    per_window: 1,
 };
 
 /// How far past 0 and 255 an aligned face's value may be and still be
@@ -511,10 +535,11 @@ pub struct Config {
     /// [`PRINT_MODEL_SHA256`].
     pub print_bytes: u64,
     pub print_sha256: String,
-    /// Light-ASD's encoders' own budget, each, at ok, warm and hot: 4, 1
-    /// and one each 5 s (the eyes ask each once a second of a heard line,
-    /// the visual one for each of up to two faces; a visual run takes about
-    /// 0.3 s on lamp-6baf).
+    /// Light-ASD's encoders' own budget, each, at ok, warm and hot: one
+    /// window each 250 ms, 1 s and 5 s, the visual encoder's holding two
+    /// runs (one for each of up to two faces) and the audio encoder's one
+    /// (the eyes ask each once a second of a heard line; a visual run takes
+    /// about 0.3 s on lamp-6baf).
     pub asd_each: [Duration; 3],
     /// The two models' sizes and SHA-256s: [`ASD_VISUAL_MODEL_BYTES`],
     /// [`ASD_VISUAL_MODEL_SHA256`], [`ASD_AUDIO_MODEL_BYTES`] and
@@ -757,12 +782,14 @@ struct Slot {
     each: [Duration; 3],
     /// The one net: a run holds this lock, and an ask that finds it held
     /// is `busy`, never queued. Kept while the process runs, and let go
-    /// only with it, so VIPLite's `vip_init` and `vip_destroy` pair on the
-    /// one thread that serves the socket (`vip_lite.h`); the eyes ask at
-    /// least twice a second while the camera is open.
+    /// only with it, so each net's `vip_init` and `vip_destroy` pair on the
+    /// thread that serves its op (`vip_lite.h`): the socket's own for a
+    /// look's ops, Light-ASD's for its two; the eyes ask at least twice a
+    /// second while the camera is open.
     net: Mutex<Option<Box<dyn Net>>>,
-    /// When the last run started, for the heat budget.
-    last: Mutex<Option<Instant>>,
+    /// When the last runs started, at most `spec.per_window` of them, for
+    /// the heat budget.
+    last: Mutex<VecDeque<Instant>>,
     /// A load that failed: why, and when one is tried again.
     failed: Mutex<Option<(String, Instant)>>,
 }
@@ -776,7 +803,7 @@ impl Slot {
             fetching: Arc::new(Mutex::new(Fetching::Idle)),
             each,
             net: Mutex::new(None),
-            last: Mutex::new(None),
+            last: Mutex::new(VecDeque::new()),
             failed: Mutex::new(None),
         }
     }
@@ -792,8 +819,14 @@ pub struct Faces {
     asd: Option<(Slot, Slot)>,
     /// The Store, for a slot whose model comes from it.
     from_store: Option<Arc<FromStore>>,
-    /// The run or load under way, by the real clock, and its deadline.
+    /// The NPU, one network at a time: a look's op takes it only if it is
+    /// free (`busy` at once otherwise), Light-ASD's wait for it
+    /// ([`Spec::first`]).
+    npu: Mutex<()>,
+    /// The run or load under way on the socket's own thread, by the real
+    /// clock, and its deadline; and the one on Light-ASD's thread.
     running: Mutex<Option<(Instant, Duration)>>,
+    asd_running: Mutex<Option<(Instant, Duration)>>,
     pub counts: Counts,
 }
 
@@ -931,25 +964,49 @@ impl Faces {
             print,
             asd,
             from_store,
+            npu: Mutex::new(()),
             running: Mutex::new(None),
+            asd_running: Mutex::new(None),
             counts: Counts::default(),
         })
     }
 
     /// Loads the models now, if they are not, so the first look does not
     /// wait for them. What failed first, if anything did.
+    /// A look's models (`faces`, `mesh`, `print`), on the socket's own
+    /// thread; Light-ASD's are [`Faces::preload_asd`], on theirs.
     pub fn preload(&self, now: Instant) -> Result<(), Refused> {
-        let mut first = Ok(());
-        let (asd_visual, asd_audio) = match &self.asd {
+        self.preload_slots(
+            std::iter::once(&self.detector)
+                .chain(self.mesh.as_ref())
+                .chain(self.print.as_ref()),
+            now,
+        )
+    }
+
+    /// Light-ASD's two models, if it is served: on its own thread, so their
+    /// 25 MB checked and loaded (and tried again after a failed load) never
+    /// hold a look.
+    pub fn preload_asd(&self, now: Instant) -> Result<(), Refused> {
+        let (visual, audio) = match &self.asd {
             Some((visual, audio)) => (Some(visual), Some(audio)),
             None => (None, None),
         };
-        for slot in std::iter::once(&self.detector)
-            .chain(self.mesh.as_ref())
-            .chain(self.print.as_ref())
-            .chain(asd_visual)
-            .chain(asd_audio)
-        {
+        self.preload_slots(visual.into_iter().chain(audio), now)
+    }
+
+    /// Whether Light-ASD's two encoders are served.
+    pub fn serves_asd(&self) -> bool {
+        self.asd.is_some()
+    }
+
+    fn preload_slots<'a>(
+        &'a self,
+        slots: impl Iterator<Item = &'a Slot>,
+        now: Instant,
+    ) -> Result<(), Refused> {
+        let mut first = Ok(());
+        for slot in slots {
             let mut net = slot.net.lock().expect("net");
             if let Err(refused) = self.loaded(slot, &mut net, now)
                 && first.is_ok()
@@ -987,10 +1044,10 @@ impl Faces {
             };
             let pinned = check_model(&model, slot.pin.0, &slot.pin.1);
             let loaded = pinned.map_err(LoadError::Failed).and_then(|()| {
-                *self.running.lock().expect("running") =
+                *self.clock(slot).lock().expect("running") =
                     Some((Instant::now(), crate::service::LOAD_DEADLINE));
                 let loaded = self.backend.load(&model);
-                *self.running.lock().expect("running") = None;
+                *self.clock(slot).lock().expect("running") = None;
                 let loaded = loaded?;
                 let input = loaded.input();
                 if input != slot.spec.input {
@@ -1211,23 +1268,59 @@ impl Faces {
             }
             Err(TryLockError::Poisoned(_)) => panic!("net"),
         };
+        // A look never waits for the NPU behind Light-ASD: `busy` at once,
+        // before any budget is spent (the eyes do that look on the CPU).
+        let gate = if slot.spec.first {
+            match self.npu.try_lock() {
+                Ok(gate) => Some(gate),
+                Err(TryLockError::WouldBlock) => {
+                    return Err(Refused::new(
+                        "busy",
+                        "the NPU is running Light-ASD's encoder: a look is never queued behind it",
+                        Some(ASD_BUSY_RETRY),
+                    ));
+                }
+                Err(TryLockError::Poisoned(_)) => panic!("npu"),
+            }
+        } else {
+            None
+        };
         {
             let mut last = slot.last.lock().expect("last");
-            if let Some(at) = *last
-                && now < at + each
+            if last.len() >= slot.spec.per_window
+                && let Some(&oldest) = last.front()
+                && now < oldest + each
             {
                 return Err(Refused::new(
                     "rate",
-                    format!("at most one frame each {} ms now", each.as_millis()),
-                    Some(at + each - now),
+                    if slot.spec.per_window == 1 {
+                        format!("at most one frame each {} ms now", each.as_millis())
+                    } else {
+                        format!(
+                            "at most {} each {} ms now",
+                            slot.spec.per_window,
+                            each.as_millis()
+                        )
+                    },
+                    Some(oldest + each - now),
                 ));
             }
-            *last = Some(now);
+            last.push_back(now);
+            while last.len() > slot.spec.per_window {
+                last.pop_front();
+            }
         }
         let loaded = self.loaded(slot, &mut net, now)?;
-        *self.running.lock().expect("running") = Some((Instant::now(), self.config.run_deadline));
+        // Light-ASD's encoders wait for the NPU: at most a look's run, a few
+        // milliseconds.
+        let _gate = match gate {
+            Some(gate) => gate,
+            None => self.npu.lock().expect("npu"),
+        };
+        *self.clock(slot).lock().expect("running") =
+            Some((Instant::now(), self.config.run_deadline));
         let run = loaded.run(frame);
-        *self.running.lock().expect("running") = None;
+        *self.clock(slot).lock().expect("running") = None;
         let (outputs, ms) =
             run.map_err(|why| Refused::new("unavailable", why, Some(self.config.retry)))?;
         drop(net);
@@ -1284,11 +1377,31 @@ impl Faces {
     /// How long the run or load under way has taken, once past its
     /// deadline: the watchdog's cue.
     pub fn hung(&self, now: Instant) -> Option<Duration> {
-        let (started, deadline) = (*self.running.lock().expect("running"))?;
-        let taken = now.saturating_duration_since(started);
-        (taken >= deadline).then_some(taken)
+        [&self.running, &self.asd_running]
+            .into_iter()
+            .filter_map(|clock| {
+                let (started, deadline) = (*clock.lock().expect("running"))?;
+                let taken = now.saturating_duration_since(started);
+                (taken >= deadline).then_some(taken)
+            })
+            .max()
+    }
+
+    /// The watchdog's clock for the thread that serves `slot`'s op.
+    fn clock(&self, slot: &Slot) -> &Mutex<Option<(Instant, Duration)>> {
+        if slot.spec.first {
+            &self.running
+        } else {
+            &self.asd_running
+        }
     }
 }
+
+/// How long a look told `busy` behind Light-ASD's encoder is told to wait.
+pub const ASD_BUSY_RETRY: Duration = Duration::from_millis(50);
+/// How many of Light-ASD's asks wait for its thread; one more is `busy`
+/// (a second's worth: two faces' visual asks and the audio one).
+pub const ASD_QUEUE: usize = 3;
 
 fn private() -> Refused {
     Refused::new("private", "the lamp is private", None)
@@ -1407,7 +1520,9 @@ pub fn serve(
     serve_within(listener, faces, conditions, may, WAIT);
 }
 
-/// [`serve`], with `wait` for [`WAIT`].
+/// [`serve`], with `wait` for [`WAIT`]. With Light-ASD served, its two
+/// ops go to a thread of their own (their models loaded there), at most
+/// [`ASD_QUEUE`] waiting, so a look's ask is never read or run behind them.
 pub fn serve_within(
     listener: UnixListener,
     faces: Arc<Faces>,
@@ -1415,6 +1530,20 @@ pub fn serve_within(
     may: May,
     wait: Duration,
 ) {
+    let asd = faces.serves_asd().then(|| {
+        let (send, receive) = std::sync::mpsc::sync_channel::<Pending>(ASD_QUEUE);
+        let (worker, worker_conditions) = (faces.clone(), conditions.clone());
+        std::thread::Builder::new()
+            .name("faces-asd".to_owned())
+            .spawn(move || {
+                let _ = worker.preload_asd(Instant::now());
+                for pending in receive {
+                    pending.finish(&worker, worker_conditions.as_ref());
+                }
+            })
+            .expect("Light-ASD's thread");
+        send
+    });
     for stream in listener.incoming() {
         let Ok(stream) = stream else { continue };
         if !may(&stream) {
@@ -1429,7 +1558,7 @@ pub fn serve_within(
             let _ = stream.shutdown(std::net::Shutdown::Both);
             continue;
         }
-        one(&stream, &faces, conditions.as_ref(), wait);
+        one(stream, &faces, conditions.as_ref(), wait, asd.as_ref());
     }
 }
 
@@ -1451,37 +1580,107 @@ impl Read for Within<'_> {
     }
 }
 
-/// One ask on `stream`: read, answered, written.
-fn one(stream: &UnixStream, faces: &Faces, conditions: &dyn Fn() -> Conditions, wait: Duration) {
+/// One ask on `stream`: its line read here; a look's frame read, run and
+/// answered here, and Light-ASD's handed to its thread (`busy` if
+/// [`ASD_QUEUE`] already wait).
+fn one(
+    stream: UnixStream,
+    faces: &Faces,
+    conditions: &dyn Fn() -> Conditions,
+    wait: Duration,
+    asd: Option<&SyncSender<Pending>>,
+) {
     let _ = stream.set_write_timeout(Some(wait));
-    let mut reader = BufReader::new(Within {
+    let (line, leftover) = {
+        let mut reader = BufReader::new(Within {
+            stream: &stream,
+            until: Instant::now() + wait,
+        });
+        let mut line = String::new();
+        if (&mut reader)
+            .take(MOST_LINE_BYTES)
+            .read_line(&mut line)
+            .is_err()
+            || !line.ends_with('\n')
+        {
+            return;
+        }
+        // What the reader took past the line is the frame's first bytes.
+        (line, reader.buffer().to_vec())
+    };
+    let asked = match serde_json::from_str::<Value>(line.trim_end()) {
+        Ok(asked) => asked,
+        Err(_) => {
+            answer(
+                &stream,
+                faces,
+                Err(Refused::new("bad_request", "not one JSON object", None)),
+            );
+            return;
+        }
+    };
+    let pending = Pending {
         stream,
-        until: Instant::now() + wait,
-    });
-    let mut line = String::new();
-    if (&mut reader)
-        .take(MOST_LINE_BYTES)
-        .read_line(&mut line)
-        .is_err()
-        || !line.ends_with('\n')
-    {
-        return;
+        asked,
+        leftover,
+        wait,
+    };
+    match (asd, pending.asked["op"].as_str()) {
+        (Some(asd), Some(ASD_VISUAL_OP | ASD_AUDIO_OP)) => {
+            if let Err(TrySendError::Full(pending) | TrySendError::Disconnected(pending)) =
+                asd.try_send(pending)
+            {
+                answer(
+                    &pending.stream,
+                    faces,
+                    Err(Refused::new(
+                        "busy",
+                        format!("{ASD_QUEUE} of Light-ASD's asks already wait"),
+                        Some(Duration::from_millis(100)),
+                    )),
+                );
+            }
+        }
+        _ => pending.finish(faces, conditions),
     }
-    let answer = match serde_json::from_str::<Value>(line.trim_end()) {
-        Err(_) => Err(Refused::new("bad_request", "not one JSON object", None)),
-        Ok(asked) => match faces.frame_bytes(&asked) {
+}
+
+/// An ask whose line is read: its frame still to read, then run and
+/// answered.
+struct Pending {
+    stream: UnixStream,
+    asked: Value,
+    /// The frame's bytes already read with the line.
+    leftover: Vec<u8>,
+    /// How long the asker has for the rest of its frame, from when it is
+    /// read (on Light-ASD's thread, after the asks before it).
+    wait: Duration,
+}
+
+impl Pending {
+    fn finish(self, faces: &Faces, conditions: &dyn Fn() -> Conditions) {
+        let answered = match faces.frame_bytes(&self.asked) {
             Err(refused) => Err(refused),
             Ok(bytes) => {
                 let mut frame = vec![0u8; bytes];
+                let mut reader = std::io::Cursor::new(self.leftover).chain(Within {
+                    stream: &self.stream,
+                    until: Instant::now() + self.wait,
+                });
                 if reader.read_exact(&mut frame).is_err() {
                     return;
                 }
-                faces.ask(&asked, &frame, Instant::now(), conditions)
+                faces.ask(&self.asked, &frame, Instant::now(), conditions)
             }
-        },
-    };
+        };
+        answer(&self.stream, faces, answered);
+    }
+}
+
+/// An answer written, and counted.
+fn answer(stream: &UnixStream, faces: &Faces, answered: Result<Answer, Refused>) {
     let mut writer = stream;
-    match answer {
+    match answered {
         Ok(answer) => {
             faces.counts.answered.fetch_add(1, Ordering::Relaxed);
             let _ =

@@ -1961,12 +1961,15 @@ fn asd_has_its_own_heat_budget_and_each_encoder_its_own_clock() {
     let socket = served(dir.path(), rig.faces, Arc::new(|| OPEN), anyone());
     let (first, _) = ask(&socket, &faces::asd_visual_ask_line(), &asd_crops()).unwrap();
     assert_eq!(first["ok"], true, "{first}");
+    // Two faces' visual asks fit one window; a third is `rate`.
     let (second, _) = ask(&socket, &faces::asd_visual_ask_line(), &asd_crops()).unwrap();
-    assert_eq!(second["code"], "rate", "{second}");
+    assert_eq!(second["ok"], true, "{second}");
+    let (third, _) = ask(&socket, &faces::asd_visual_ask_line(), &asd_crops()).unwrap();
+    assert_eq!(third["code"], "rate", "{third}");
     // The audio encoder's clock is its own.
     let (audio, _) = ask(&socket, &faces::asd_audio_ask_line(), &asd_mfcc()).unwrap();
     assert_eq!(audio["ok"], true, "{audio}");
-    assert_eq!(rig.visual_given.lock().unwrap().len(), 1);
+    assert_eq!(rig.visual_given.lock().unwrap().len(), 2);
 }
 
 #[test]
@@ -2022,21 +2025,362 @@ fn asd_comes_by_both_paths_or_from_the_store_with_asd_in_the_switch() {
 
 #[test]
 fn the_pinned_asd_models_are_the_converted_files() {
-    assert_eq!(faces::ASD_VISUAL_MODEL_BYTES, 24_627_024);
-    assert_eq!(faces::ASD_AUDIO_MODEL_BYTES, 521_328);
+    // The conversion's own record (training/npu-yunet/asd/, what
+    // convert_asd.sh wrote): each pin is its file's size and SHA-256, and
+    // each fixed point is the one its network was converted with.
+    let record = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../training/npu-yunet/asd");
+    let read = |name: &str| std::fs::read_to_string(record.join(name)).unwrap();
+    let column = |text: &str, file: &str| -> String {
+        text.lines()
+            .find(|line| line.trim_end().ends_with(file))
+            .and_then(|line| line.split_whitespace().next())
+            .unwrap_or_else(|| panic!("{file} not in the record"))
+            .to_owned()
+    };
+    let (sums, sizes) = (read("SHA256SUMS"), read("SIZES"));
+    for (file, bytes, sha256) in [
+        (
+            faces::ASD_VISUAL_MODEL_FILE,
+            faces::ASD_VISUAL_MODEL_BYTES,
+            faces::ASD_VISUAL_MODEL_SHA256,
+        ),
+        (
+            faces::ASD_AUDIO_MODEL_FILE,
+            faces::ASD_AUDIO_MODEL_BYTES,
+            faces::ASD_AUDIO_MODEL_SHA256,
+        ),
+    ] {
+        assert_eq!(column(&sums, file), sha256, "{file}");
+        assert_eq!(column(&sizes, file), bytes.to_string(), "{file}");
+    }
+    let fixed_point = |meta: &str, side: &str| -> (Vec<u64>, Option<i64>, String) {
+        let meta: Value = serde_json::from_str(&read(meta)).unwrap();
+        let tensor = meta[side]
+            .as_object()
+            .unwrap()
+            .values()
+            .next()
+            .unwrap()
+            .clone();
+        (
+            tensor["shape"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|d| d.as_u64().unwrap())
+                .collect(),
+            tensor["quantize"]["fl"].as_i64(),
+            tensor["dtype"].as_str().unwrap_or("").to_owned(),
+        )
+    };
+    let visual = "asd_visual_conv3d_int16.nbg_meta.json";
+    let audio = "asd_audio_int16.nbg_meta.json";
     assert_eq!(
-        Config::default().asd_visual_sha256,
-        faces::ASD_VISUAL_MODEL_SHA256
+        fixed_point(visual, "Inputs"),
+        (vec![1, 1, 25, 112, 112], Some(13), String::new())
     );
+    assert_eq!(fixed_point(visual, "Outputs").1, Some(11));
     assert_eq!(
-        Config::default().asd_audio_sha256,
-        faces::ASD_AUDIO_MODEL_SHA256
+        fixed_point(audio, "Inputs"),
+        (vec![1, 1, 13, 100], Some(8), String::new())
+    );
+    assert_eq!(fixed_point(audio, "Outputs").2, "float16");
+    assert_eq!(
+        (faces::ASD_VISUAL_POS, faces::ASD_AUDIO_POS),
+        (13, 8),
+        "the ops' fixed points are the conversion's"
     );
     assert_eq!(
         (
             faces::ASD_VISUAL.input.bytes(),
             faces::ASD_AUDIO.input.bytes()
         ),
-        (2 * 313_600, 2 * 1300)
+        (2 * 25 * 112 * 112, 2 * 13 * 100)
     );
+}
+
+/// The detector and Light-ASD's encoders, by path, as stand-ins: the visual
+/// one taking `visual_delay` a run.
+fn with_slow_asd(dir: &Path, visual_delay: Duration) -> (Arc<Faces>, Fake, Fake) {
+    let (path, base) = model(dir);
+    let visual = dir.join("asd_visual.nb");
+    let audio = dir.join("asd_audio.nb");
+    let (visual_bytes, audio_bytes) = (
+        b"a slow visual encoder".to_vec(),
+        b"an audio encoder".to_vec(),
+    );
+    std::fs::write(&visual, &visual_bytes).unwrap();
+    std::fs::write(&audio, &audio_bytes).unwrap();
+    let config = Config {
+        asd_visual_bytes: visual_bytes.len() as u64,
+        asd_visual_sha256: sha256(&visual_bytes),
+        asd_audio_bytes: audio_bytes.len() as u64,
+        asd_audio_sha256: sha256(&audio_bytes),
+        ..base
+    };
+    let mut slow = Fake::new(ASD_VISUAL_INPUT, asd_visual_outputs());
+    slow.delay = visual_delay;
+    let detector = fake();
+    let faces = Faces::with_asd(
+        config,
+        path.clone(),
+        Some((visual.clone(), audio.clone())),
+        Box::new(ByPath(vec![
+            (path, detector.clone()),
+            (visual, slow.clone()),
+            (audio, Fake::new(ASD_AUDIO_INPUT, asd_audio_outputs())),
+        ])),
+    );
+    (faces, detector, slow)
+}
+
+#[test]
+fn a_look_is_never_queued_behind_the_visual_encoder_it_is_answered_busy_at_once() {
+    // The NPU runs one network at a time: while a 0.3 s visual run holds
+    // it, a look is told `busy` at once (the eyes take the CPU for that
+    // look, never against their breaker), and runs again once it is free.
+    let dir = tempfile::tempdir().unwrap();
+    let (faces, detector, slow) = with_slow_asd(dir.path(), Duration::from_millis(300));
+    let socket = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
+    let asd_socket = socket.clone();
+    let visual = std::thread::spawn(move || {
+        ask(&asd_socket, &faces::asd_visual_ask_line(), &asd_crops()).unwrap()
+    });
+    // Wait until the visual run holds the NPU.
+    let started = Instant::now();
+    while slow.runs.load(Ordering::SeqCst) == 0 && started.elapsed() < Duration::from_secs(5) {
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    let asked = Instant::now();
+    let (look, _) = ask(&socket, &faces::ask_line(), &frame()).unwrap();
+    let took = asked.elapsed();
+    assert_eq!(look["code"], "busy", "{look}");
+    assert!(
+        look["why"].as_str().unwrap().contains("Light-ASD"),
+        "{look}"
+    );
+    assert_eq!(look["retry_ms"], 50, "{look}");
+    assert!(took < Duration::from_millis(150), "a look waited {took:?}");
+    assert_eq!(detector.runs.load(Ordering::SeqCst), 0);
+    let (visual, bytes) = visual.join().unwrap();
+    assert_eq!(visual["ok"], true, "{visual}");
+    assert_eq!(bytes.len(), 12_800);
+    // Free again: the look runs on the NPU.
+    let (look, _) = ask(&socket, &faces::ask_line(), &frame()).unwrap();
+    assert_eq!(look["ok"], true, "{look}");
+    assert_eq!(detector.runs.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn faces_still_answers_while_asd_is_unavailable() {
+    // Light-ASD's models missing (a failed fetch or load): its asks are
+    // `unavailable`, and looks go on as before on their own thread.
+    let dir = tempfile::tempdir().unwrap();
+    let rig = with_asd(dir.path(), ASD_VISUAL_INPUT, |config| config);
+    std::fs::remove_file(dir.path().join("asd_visual.nb")).unwrap();
+    std::fs::remove_file(dir.path().join("asd_audio.nb")).unwrap();
+    let socket = served(dir.path(), rig.faces, Arc::new(|| OPEN), anyone());
+    let (asd, _) = ask(&socket, &faces::asd_visual_ask_line(), &asd_crops()).unwrap();
+    assert_eq!(asd["code"], "unavailable", "{asd}");
+    for _ in 0..3 {
+        let asked = Instant::now();
+        let (look, bytes) = ask(&socket, &faces::ask_line(), &frame()).unwrap();
+        assert_eq!(look["ok"], true, "{look}");
+        assert!(!bytes.is_empty());
+        assert!(asked.elapsed() < Duration::from_millis(500));
+        std::thread::sleep(Duration::from_millis(110));
+    }
+}
+
+#[test]
+fn two_faces_visual_asks_fit_one_window_and_a_third_is_told_rate() {
+    let dir = tempfile::tempdir().unwrap();
+    let rig = with_asd(dir.path(), ASD_VISUAL_INPUT, |config| Config {
+        asd_each: [Duration::from_secs(1); 3],
+        ..config
+    });
+    let t0 = Instant::now();
+    let ask_at = |at: Instant| {
+        rig.faces
+            .ask(&faces::asd_visual_ask_line(), &asd_crops(), at, &|| OPEN)
+    };
+    // One face, then the other, in the same second: both run.
+    assert!(ask_at(t0).is_ok());
+    assert!(ask_at(t0 + Duration::from_millis(300)).is_ok());
+    // A third in that second: `rate`, with when the first's window ends.
+    let third = ask_at(t0 + Duration::from_millis(600)).unwrap_err();
+    assert_eq!(third.code, "rate");
+    assert_eq!(third.retry_ms, Some(400));
+    // The next second: two more.
+    assert!(ask_at(t0 + Duration::from_millis(1000)).is_ok());
+    assert!(ask_at(t0 + Duration::from_millis(1300)).is_ok());
+    assert_eq!(rig.visual_given.lock().unwrap().len(), 4);
+    // The audio encoder's window holds one.
+    assert!(
+        rig.faces
+            .ask(&faces::asd_audio_ask_line(), &asd_mfcc(), t0, &|| OPEN)
+            .is_ok()
+    );
+    let again = rig
+        .faces
+        .ask(
+            &faces::asd_audio_ask_line(),
+            &asd_mfcc(),
+            t0 + Duration::from_millis(300),
+            &|| OPEN,
+        )
+        .unwrap_err();
+    assert_eq!(again.code, "rate");
+}
+
+const ASD_VISUAL_FILE: &[u8] = b"a stand-in for Light-ASD's visual encoder from the Store";
+const ASD_AUDIO_FILE: &[u8] = b"a stand-in for Light-ASD's audio encoder from the Store";
+
+#[test]
+fn with_asd_in_the_switch_its_two_models_come_from_the_store_and_are_served() {
+    let state = tempfile::tempdir().unwrap();
+    let (key, public) = store_key();
+    let shelf = Shelf::default();
+    shelf.shelve(&key, "faces", faces::HEAD, faces::MODEL_FILE, DETECTOR_FILE);
+    shelf.shelve(
+        &key,
+        "asd_visual",
+        faces::ASD_VISUAL_HEAD,
+        faces::ASD_VISUAL_MODEL_FILE,
+        ASD_VISUAL_FILE,
+    );
+    shelf.shelve(
+        &key,
+        "asd_audio",
+        faces::ASD_AUDIO_HEAD,
+        faces::ASD_AUDIO_MODEL_FILE,
+        ASD_AUDIO_FILE,
+    );
+    let wanted = Wanted::parse(Some("on,asd")).unwrap();
+    let settings = Settings::from_flags(Some("/run/x.sock"), None, None, None, wanted)
+        .unwrap()
+        .unwrap();
+    let models = state.path().join("models");
+    let jobs: Jobs = Arc::default();
+    let (queued, channel) = (jobs.clone(), shelf.clone());
+    let (visual, audio) = (
+        Fake::new(ASD_VISUAL_INPUT, asd_visual_outputs()),
+        Fake::new(ASD_AUDIO_INPUT, asd_audio_outputs()),
+    );
+    let config = Config {
+        asd_visual_bytes: ASD_VISUAL_FILE.len() as u64,
+        asd_visual_sha256: sha256(ASD_VISUAL_FILE),
+        asd_audio_bytes: ASD_AUDIO_FILE.len() as u64,
+        asd_audio_sha256: sha256(ASD_AUDIO_FILE),
+        ..pinned()
+    };
+    let faces = Faces::from_settings(
+        config,
+        &settings,
+        Box::new(ByPath(vec![
+            (models.join("faces").join(faces::MODEL_FILE), fake()),
+            (
+                models.join("asd_visual").join(faces::ASD_VISUAL_MODEL_FILE),
+                visual.clone(),
+            ),
+            (
+                models.join("asd_audio").join(faces::ASD_AUDIO_MODEL_FILE),
+                audio.clone(),
+            ),
+        ])),
+        Some(faces::FromStore {
+            store: Store::new(&models),
+            source: Source::new(BASE, HOST).unwrap(),
+            board: lamp_npu::BOARD.to_owned(),
+            keys: Box::new(move || Ok(vec![public])),
+            channels: Box::new(move || Ok(Box::new(channel.clone()) as Box<dyn Channel + Send>)),
+            spawn: Box::new(move |job| queued.lock().unwrap().push(job)),
+        }),
+    )
+    .unwrap();
+    // At start: none kept, each fetched on its own thread, an ask
+    // meanwhile `unavailable`.
+    let started = Instant::now();
+    assert!(faces.preload_asd(started).is_err());
+    let waiting = faces
+        .ask(
+            &faces::asd_visual_ask_line(),
+            &asd_crops(),
+            started,
+            &|| OPEN,
+        )
+        .unwrap_err();
+    assert_eq!(waiting.code, "unavailable");
+    assert!(waiting.why.contains("being fetched"), "{}", waiting.why);
+    assert_eq!(run(&jobs), 2);
+    for (op, name, bytes) in [
+        ("asd_visual", faces::ASD_VISUAL_MODEL_FILE, ASD_VISUAL_FILE),
+        ("asd_audio", faces::ASD_AUDIO_MODEL_FILE, ASD_AUDIO_FILE),
+    ] {
+        assert_eq!(std::fs::read(models.join(op).join(name)).unwrap(), bytes);
+    }
+    // Then served from the kept files.
+    let later = started + Duration::from_secs(3);
+    let line = faces
+        .ask(&faces::asd_visual_ask_line(), &asd_crops(), later, &|| OPEN)
+        .unwrap()
+        .line;
+    assert_eq!(
+        (line["op"].clone(), line["shape"].clone()),
+        (json!("asd_visual"), json!([25, 128]))
+    );
+    let line = faces
+        .ask(&faces::asd_audio_ask_line(), &asd_mfcc(), later, &|| OPEN)
+        .unwrap()
+        .line;
+    assert_eq!(line["op"], "asd_audio", "{line}");
+    assert_eq!(
+        (
+            visual.runs.load(Ordering::SeqCst),
+            audio.runs.load(Ordering::SeqCst)
+        ),
+        (1, 1)
+    );
+}
+
+#[test]
+fn a_manifest_the_visual_encoders_size_is_taken_for_asd_visual_alone_packed_and_verified() {
+    // The visual .nb is 24.6 MB, past the 20 MiB bound any other op keeps.
+    let file = vec![7u8; faces::ASD_VISUAL_MODEL_BYTES as usize];
+    let (key, public) = store_key();
+    let manifest = model::manifest_for(
+        faces::ASD_VISUAL_MODEL_FILE,
+        &file,
+        "light-asd-visual-int16-1",
+        "asd_visual",
+        faces::ASD_VISUAL_HEAD,
+        lamp_npu::BOARD,
+        "MIT",
+    );
+    assert_eq!(manifest.size, 24_627_024);
+    assert_eq!(manifest.check("asd_visual", lamp_npu::BOARD), Ok(()));
+    let (bytes, signature) = model::pack(&key, &manifest).unwrap();
+    let verified =
+        model::verified(&bytes, &signature, &[public], "asd_visual", lamp_npu::BOARD).unwrap();
+    assert_eq!(verified.size, faces::ASD_VISUAL_MODEL_BYTES);
+    // The same size for another op is refused, and past the visual
+    // encoder's own bound too.
+    let pose = model::manifest_for(
+        "big.nb",
+        &file,
+        "big-1",
+        "pose",
+        "movenet",
+        lamp_npu::BOARD,
+        "MIT",
+    );
+    assert!(pose.check("pose", lamp_npu::BOARD).is_err());
+    assert_eq!(model::most_model_bytes("asd_visual"), 32 * 1024 * 1024);
+    assert_eq!(
+        model::most_model_bytes("asd_audio"),
+        model::MOST_MODEL_BYTES
+    );
+    let mut huge = manifest.clone();
+    huge.size = model::MOST_ASD_VISUAL_MODEL_BYTES + 1;
+    assert!(huge.check("asd_visual", lamp_npu::BOARD).is_err());
 }

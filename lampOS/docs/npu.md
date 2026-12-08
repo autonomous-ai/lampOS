@@ -349,11 +349,25 @@ them, only a development lamp runs them, by path.
   "shape":[25,128],"bytes":12800}`, then 25 x 128 little-endian f32: the
   visual encoder's int16 at fl 11 and the audio encoder's half floats, each
   read back through its own format here (`faces::f32_answer`).
-- **Their own budget, each:** one ask each 250 ms, 1 s and 5 s at ok, warm
-  and hot (`Config::asd_each`); the same peer check (`lamp-eyes.service`
-  alone), privacy rule, framing and thread as `faces`. A visual run takes
-  about 0.30 s on lamp-6baf's NPU, the audio one about 2 ms
-  (`ASD-NPU.md`, `vpm_run`).
+- **Their own budget, each:** one window each 250 ms, 1 s and 5 s at ok,
+  warm and hot (`Config::asd_each`), the visual encoder's holding two runs
+  (one for each of up to two faces) and the audio encoder's one; the same
+  peer check (`lamp-eyes.service` alone), privacy rule and framing as
+  `faces`.
+- **Their own thread, and a look never waits behind them.** The NPU runs
+  one network at a time: on lamp-6baf a YuNet run asked during the visual
+  encoder's waited for it (`vpm_run`, 8 Dec: YuNet alone p95 3.0 ms,
+  beside the visual encoder p95 367 ms and max 396 ms). So:
+  - Light-ASD's asks are read, loaded and run on a thread of their own,
+    at most three waiting (`faces::ASD_QUEUE`; one more is `busy`), their
+    25 MB models checked and loaded there, never on the socket's thread;
+  - **a visual ask holds the NPU about 0.3 s** (the audio one about 2 ms).
+    Meanwhile a look's ask (`faces`, `mesh`, `print`) is answered `busy` at
+    once, with `retry_ms` 50 (`Spec::first`, `faces::ASD_BUSY_RETRY`), and the
+    eyes do that look on the CPU, never against their breaker (`busy` is
+    not a failure, eyes.md); a Light-ASD ask waits for a look's run, a few
+    milliseconds;
+  - each thread has its own watchdog clock (`Faces::hung`).
 - **Measured on lamp-6baf through this socket** (8 Dec, this build's
   lamp-npu with both models by path, on its own sockets and bus in
   `/var/tmp`, the asker in `lamp-eyes.service`'s cgroup; the running units
@@ -364,6 +378,22 @@ them, only a development lamp runs them, by path.
     (largest difference 0), and within cosine 0.9999998 of the Mac's ONNX;
   - the NPU took 281 ms for a visual run and 2.1 ms for an audio one (p50),
     286 ms and 2.8 ms for the whole ask.
+  - **A look beside them** (the same set-up, a look each 250 ms for 30 s
+    alone, then 60 s with two faces' visual asks and the audio one each
+    second):
+
+    | | a look's round trip, p50 / p95 / max | answered |
+    |---|---|---|
+    | looks alone | 6.9 / 11.0 / 13.1 ms | 120 of 120 on the NPU |
+    | looks beside Light-ASD | 3.8 / 9.3 / 11.7 ms | 64 on the NPU, 176 `busy` at once (p95 7.4 ms) |
+    | `asd_visual` | 354 / 392 / 397 ms | 120 of 120 |
+    | `asd_audio` | 4.0 / 6.8 / 7.8 ms | 60 of 60 |
+
+    No look waited behind an encoder. The cost is the CPU: with two faces'
+    visual asks a second the NPU is held about 0.7 s of each second of a
+    heard line, so about three looks in four are told `busy` and run on the
+    eyes' CPU meanwhile (with one face, about one in three). The eyes' read
+    (part 3) is to measure that CPU against the NPU goal's bound.
 
 ### When the NPU doesn't work (`faces`, `mesh`, `print`, `asd_visual`, `asd_audio`)
 
@@ -377,6 +407,7 @@ and its journal lines). The table gives lamp-npu's side of each failure.
 | lamp-npu hung | nothing; its watchdog ends a run or load past its deadline (2 s, `RUN_DEADLINE`), and systemd restarts it (`Restart=on-failure`) | CPU after 150 ms; the breaker opens after 3 | 150 ms on 3 asks, then one each 30 s |
 | a model missing or not the pinned one, or no `/dev/vipcore` | refuses `unavailable` at once, with `retry_ms`; tries the load again each 30 s | CPU; the breaker opens after 3 | nothing a look |
 | the heat budget, a run under way, private | refuses `rate`, `busy` or `private` at once | CPU for that look; no breaker | nothing |
+| Light-ASD's visual encoder holding the NPU (about 0.3 s) | a look's ask: `busy` at once, `retry_ms` 50; never queued behind it | CPU for that look; no breaker | nothing |
 | a value off an aligned face (not a number, more than 0.5 past 0 or 255) | refuses `bad_request` before any budget | CPU for that check | nothing |
 | an op it does not serve (no `--faces-mesh-model`, `--faces-print-model` or `--faces-asd-visual-model`, or its token not in the switch) | refuses `bad_request` ("not served here") | CPU; the breaker opens after 3; for Light-ASD, the speaking read without it (#9796's rule) | nothing |
 
@@ -485,7 +516,8 @@ is `sface` (`model::PRINT_OP`, `model::PRINT_HEAD`), and its folder is
 `print/<board>/`, `face_recognition_sface_112_int16_f16in.nb`, 16,334,640
 bytes, SHA-256
 `d16976172f70aa009f7c022128d2a3b2aaec094315dba45c595dd8353365041c`
-(Apache-2.0), under the 20 MB bound. Whichever lands first, the op joins
+(Apache-2.0), under the 20 MB bound (`model::most_model_bytes`).
+Whichever lands first, the op joins
 the delivery with no new mechanism: its slot is built with `Origin::Store`
 when `--faces-socket` is given alone and the switch asks for the print
 (`Wanted` read as the eyes read `,print`), or with `Origin::Path` from
@@ -523,7 +555,9 @@ In order, and nothing is written before the last step
    same check and format as an app's `lamp-skill.sig`, never a key the
    manifest names.
 3. The manifest is checked: this op, a head this build reads for it
-   (`model::heads_for`), this board, a plain file name, at most 20 MB.
+   (`model::heads_for`), this board, a plain file name, at most 20 MiB, or
+   32 MiB for Light-ASD's visual encoder, whose `.nb` is 24.6 MB
+   (`model::most_model_bytes`).
 4. The file is fetched into memory, at most its manifest's size, and its
    size and SHA-256 checked.
 5. Only then are the three written into a staging folder beside the kept
