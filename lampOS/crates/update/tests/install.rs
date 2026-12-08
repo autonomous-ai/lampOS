@@ -6498,7 +6498,10 @@ fn memorys_meaning_model_is_pinned_where_its_unit_names_it_and_stays_off() {
     let service = section(memory, "Service");
     for line in [
         format!("Environment=LAMP_MEMORY_SEMANTIC_MODEL={dir}"),
-        format!("Environment=LAMP_MEMORY_SEMANTIC_MODEL_SHA256={}", model.sha256),
+        format!(
+            "Environment=LAMP_MEMORY_SEMANTIC_MODEL_SHA256={}",
+            model.sha256
+        ),
         format!(
             "Environment=LAMP_MEMORY_SEMANTIC_TOKENIZER_SHA256={}",
             tokenizer.sha256
