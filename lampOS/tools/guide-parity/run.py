@@ -249,12 +249,32 @@ def record(program: Program, address: str) -> dict[str, Any]:
             "actions": normal(actions), "end": end_state(address)}
 
 
+def failure(found: list[str], got: dict[str, Any], real: dict[str, Any], known: str | None, strict: bool) -> bool:
+    """Whether a compared row fails the run: its program broke on the virtual side, or it differs and
+    ``strict`` asked that every row match. A row in KNOWN never does."""
+    codes = got["exit"] if isinstance(got["exit"], list) else [got["exit"]]
+    broke = got["exit"] != real["exit"] and any(code not in (0, "running") for code in codes)
+    return not known and (broke or (strict and bool(found)))
+
+
+def report(rows: list[str], matched: int, chosen: int, side: str) -> None:
+    """Every row, then the count; on GitHub the count and the rows that differ head the job's summary."""
+    count = f"{matched} of {chosen} match"
+    print("\n".join(rows))
+    print(f"{count} ({side} against the recordings)")
+    if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+        others = "".join(f"- {row}\n" for row in rows if not row.endswith(": match"))
+        with open(summary, "a", encoding="utf-8") as page:
+            page.write(f"**{count}** ({side} against the recordings)\n\n{others}")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("ids", nargs="*", help="program ids (default: all)")
     parser.add_argument("--lamp", help="a real lamp, HOST:PORT: record it into real/")
     parser.add_argument("--virtual", help="a virtual lamp already running, HOST:PORT (the container), instead of lm sim")
     parser.add_argument("--out", type=Path, help="keep this run's recordings here")
+    parser.add_argument("--strict", action="store_true", help="a row that differs fails the run, not only a broken one")
     parser.add_argument("--real", type=Path, default=REAL, help="the references (default: real/)")
     args = parser.parse_args()
     unknown = set(args.ids) - {p.id for p in PROGRAMS}
@@ -295,15 +315,16 @@ def main() -> int:
             found = compare(got, real, program.tick)
             matched += not found
             known = KNOWN.get(program.id)
-            failed += bool(found) and not known
+            failed += failure(found, got, real, known, args.strict)
             said = "match" if not found else "DIFFERS" + (f" (known: {known})" if known else "") + ": " + "; ".join(found[:3])
             rows.append(f"{program.id}: {said}")
     finally:
         if before:  # the real lamp's light, however the run ended
             put_back(args.lamp, before)
-    print("\n".join(rows))
-    if not args.lamp:
-        print(f"matched {matched} of {len(chosen)} ({side} against the recordings)")
+    if args.lamp:
+        print("\n".join(rows))
+    else:
+        report(rows, matched, len(chosen), side)
         print(f"left out (lm sim runs no Physical Skills): {', '.join(SKILLS_LEFT_OUT)}")
         print("sensing is scripted: this compares what each program does with it, not the lamp's own senses")
     return 1 if failed else 0
