@@ -1,0 +1,113 @@
+{
+  "revision": "7c9b0e9fde2bdcaad0c341d35c7c73d976b2036e",
+  "files": [
+    {
+      "path": "lampOS/tools/played/addon-say-test.sh",
+      "mode": "100755",
+      "blob": "e95a4b4fdb68e93684556650053c3ddc636ef263",
+      "sha256": "988558aafc6ac9f0eca864845f4e59a5fbbad77431dd79bf2878fe9696d7ae6b"
+    },
+    {
+      "path": "lampOS/tools/played/addon-say.sh",
+      "mode": "100755",
+      "blob": "df5c2fa4c098486d124b70a627d42590cfb7273e",
+      "sha256": "d6e745962f735d03f9d1089f58574f358e2a26c3a943e83897fd50b342794eb3"
+    },
+    {
+      "path": "lampOS/tools/played/cut-in-keeps-test.sh",
+      "mode": "100755",
+      "blob": "7707d4dbe412299f304bc1ef17b1d6c77724c31c",
+      "sha256": "7e40e8fd1938aa1215865bde5c26974d723669e49172265c65241a3ddacb654b"
+    },
+    {
+      "path": "lampOS/tools/played/cut-in-keeps.sh",
+      "mode": "100755",
+      "blob": "5935a3e3590c8dec35c1a29e2897a821334cbbe7",
+      "sha256": "ee6b31e87d09848a72dace31e210a1d11ae9d4b615988568af40a29dcf06be7a"
+    },
+    {
+      "path": "lampOS/tools/played/desk-kit-test.sh",
+      "mode": "100755",
+      "blob": "d6374d9c69ff888d2aef3bf8043f2c3d5ea6ebc6",
+      "sha256": "a31cb5c9f51479c1cf369cca94062ad52dcf2bbe14809a9039125407915b014e"
+    },
+    {
+      "path": "lampOS/tools/played/desk-kit.sh",
+      "mode": "100755",
+      "blob": "d59a58d9e83c87a96d3dd9a0ad284f3db644ed17",
+      "sha256": "fb74c51ec4061a10de659336892b3880351bf6668e31b9c8509f74681cddf6bc"
+    },
+    {
+      "path": "lampOS/tools/played/desk_kit.py",
+      "mode": "100755",
+      "blob": "891dab2bae483754696c869411979d55f74022cb",
+      "sha256": "4c5053086f3c6338bb836d21434f5efbf2023896819b9d85d28f9d79e6e2c1fb"
+    },
+    {
+      "path": "lampOS/tools/played/full-look-row-test.sh",
+      "mode": "100755",
+      "blob": "8d07b03bc58839a04617c509a21d307edba06258",
+      "sha256": "d7305fd12dc9894e39cfd3bff0dfbbbeacd8e76309c48753504213c3fc448c02"
+    },
+    {
+      "path": "lampOS/tools/played/full-look-row.sh",
+      "mode": "100755",
+      "blob": "5e695b04a94ee870de56c0f32eb3fc6907e5e914",
+      "sha256": "0b64ca7522df5f644d846e8b7d8eecd9c1cde7b5f4a3855a838e0bdd05ec9e88"
+    },
+    {
+      "path": "lampOS/tools/played/hesitant.tsv",
+      "mode": "100644",
+      "blob": "db8248585351ac2a6991f98aab11165c1f88b8b7",
+      "sha256": "723b4be3aa462401c202053f22f1325efdd4f681d7c47b0869ec388901dfad46"
+    },
+    {
+      "path": "lampOS/tools/played/lamp_ssh",
+      "mode": "100755",
+      "blob": "434d4f925a6184b369fc731ca7ef4cc2307d5851",
+      "sha256": "dbacb05484de6d99c876c8393adfe4271377ee280fb5eea97a469d51c08f657b"
+    },
+    {
+      "path": "lampOS/tools/played/quiet_gate.sh",
+      "mode": "100755",
+      "blob": "7bdfdede15a1bcf0b00a75645f2c0d3c8571cd70",
+      "sha256": "3629ab492206c9bbb416693b122d72094c623a4f01bd9c812a04f10148a37fef"
+    },
+    {
+      "path": "lampOS/tools/played/scenario.py",
+      "mode": "100755",
+      "blob": "13002ac4dd9f65eb9fdea86d0b5359a36ac478b2",
+      "sha256": "1a904b7338f6de3e15770297c7afdc4a970fa396ac2178075d1578afe9d4c751"
+    },
+    {
+      "path": "lampOS/tools/played/settings.sh",
+      "mode": "100644",
+      "blob": "132f3d8c739b263d7ac898ae4692d8d34c079e6b",
+      "sha256": "256dc6b0176b131d2e7ba426594e3b0a851058580f992f6b802dcee6e1b4ca4b"
+    },
+    {
+      "path": "lampOS/tools/played/stand-in-test.sh",
+      "mode": "100755",
+      "blob": "7a89b6f1e21295462b3727da89143206cb067ba0",
+      "sha256": "a0899e67ca92afd7816fa064dd200e4c428665bebc8a0ca7786b5cae850838f6"
+    },
+    {
+      "path": "lampOS/tools/played/stand-in.sh",
+      "mode": "100755",
+      "blob": "56d2a84d9c4c3c33045958cf26d5c4fa77b0fe07",
+      "sha256": "933eb3f986ad515eaac52916aa103d22c25b94689796cbdeb2b1f5564ed1e3b5"
+    },
+    {
+      "path": "lampOS/tools/played/stop-lines-test.sh",
+      "mode": "100755",
+      "blob": "5bb06be643628a080472bf70ff074a4b403376cb",
+      "sha256": "6aeab8be1b30016fd504a38d13fe984c51b4af98a50349c9c00ff65a71a37c34"
+    },
+    {
+      "path": "lampOS/tools/played/stop-lines.sh",
+      "mode": "100755",
+      "blob": "a81a66701e0ddd9ede277346c65239b559f9b2fb",
+      "sha256": "31ac578d7e7cb5c7ffa4c68918058ab471c62da6cbba150ce8e227e73d4f716b"
+    }
+  ]
+}

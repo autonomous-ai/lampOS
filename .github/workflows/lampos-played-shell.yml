@@ -1,0 +1,88 @@
+name: lampOS played shell fixtures
+
+on:
+  pull_request:
+    branches: ['lamp-voice']
+    paths:
+      - 'lampOS/tools/played/**'
+      - 'lampOS/tools/mocked_controls_ci.py'
+      - 'lampOS/tools/test_mocked_controls_ci.py'
+      - 'lampOS/tools/played_shell_ci.py'
+      - 'lampOS/tools/test_played_shell_ci.py'
+      - 'lampOS/tools/played_ci_*.py'
+      - 'lampOS/tools/played_ci_sources.json'
+      - '.github/workflows/lampos-played-shell.yml'
+      - '.github/scripts/**'
+      - '.github/actions/**'
+      - 'lampOS/docs/ci-played-shell.md'
+  push:
+    branches: ['lamp-voice']
+    paths:
+      - 'lampOS/tools/played/**'
+      - 'lampOS/tools/mocked_controls_ci.py'
+      - 'lampOS/tools/test_mocked_controls_ci.py'
+      - 'lampOS/tools/played_shell_ci.py'
+      - 'lampOS/tools/test_played_shell_ci.py'
+      - 'lampOS/tools/played_ci_*.py'
+      - 'lampOS/tools/played_ci_sources.json'
+      - '.github/workflows/lampos-played-shell.yml'
+      - '.github/scripts/**'
+      - '.github/actions/**'
+      - 'lampOS/docs/ci-played-shell.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lampos-played-shell-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/lamp-voice' }}
+
+jobs:
+  played-shell:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      LC_ALL: C
+      LANG: C
+      CARGO_BUILD_JOBS: '2'
+      RAYON_NUM_THREADS: '2'
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+      NUMEXPR_NUM_THREADS: '2'
+      VECLIB_MAXIMUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Required namespace and shell tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends bubblewrap zsh
+      - name: Signal-free runner controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          nice -n 19 /usr/bin/python3 -B -I lampOS/tools/test_mocked_controls_ci.py
+          nice -n 19 /usr/bin/python3 -B -I lampOS/tools/test_played_shell_ci.py
+      - name: Six isolated suites and receipt gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          revision=$(git rev-parse HEAD)
+          nice -n 19 /usr/bin/python3 -B -I lampOS/tools/played_shell_ci.py \
+            --root "$GITHUB_WORKSPACE" --evidence "$RUNNER_TEMP/played-evidence" \
+            --revision "$revision" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT"
+          nice -n 19 /usr/bin/python3 -B -I lampOS/tools/played_ci_gate.py \
+            "$RUNNER_TEMP/played-evidence" "$revision" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+      - name: Preserve full logs and receipts on success or failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: played-shell-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/played-evidence
+          if-no-files-found: error
+          retention-days: 14
