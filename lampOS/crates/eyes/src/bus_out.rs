@@ -742,6 +742,14 @@ impl BusOut {
         }
     }
 
+    /// Whether the voice hears a line at this look
+    /// (`speaking::Mouths::set_line_heard`, `LAMP_EYES_SPEAKING_HEARD`).
+    pub fn set_line_heard(&mut self, heard: bool) {
+        if let Some(mouths) = self.ids.mouths.as_mut() {
+            mouths.set_line_heard(heard);
+        }
+    }
+
     /// One look: what the detector found in it.
     pub fn saw(
         &mut self,

@@ -4189,6 +4189,29 @@ with the known face's id the eyes keep beside the known file
   motion not in those recordings; not played on a lamp. A recording made
   for it, with the lines the voice heard as the truth of when someone
   spoke, is to judge it.
+- **Only while a line is heard (`LAMP_EYES_SPEAKING_HEARD=on`; off unless
+  set, off in the product, #9157).** With `LAMP_BUS=on` the eyes subscribe to
+  the voice's lines (`voice/heard`) and keep `mesh::Heard`: a line is heard
+  from its first words until 2 s after it is finished (15 s after its last
+  words if no end comes). With no line heard, a window that would read `yes`
+  reads `no` (`not_heard`), whichever read gave it. While one is heard, a
+  meshed window is `yes` when the look-to-look score says so or the lips
+  opened and shut as `LAMP_EYES_SPEAKING_LIPS` reads them, whether or not
+  that switch is on; with it on and no line heard, the lips alone decide,
+  as above. `--mouth-on-heard` keeps its own meaning: the mesh runs only
+  while a line is heard only with that flag. Why: a face at the desk that
+  moves its mouth in a quiet room (chewing, a smile, reading under its
+  breath) is not speaking, and either read alone misses words the other
+  catches. Development numbers only, offline, with the gate simulated 0.7 s
+  late as the first words come (lamp-vision-evals
+  `data/attention-climb-20261208/RESULTS.md`): on the 2 to 4 Dec desk
+  recordings, talk caught 28 of 31 two-second stretches (16 today), silent
+  stretches read speaking 0 of 377 (3 today); on AMI's held-out meetings
+  86.7% caught and 16.1% of silent stretches read speaking (82.2% and 9.1%
+  today), because a listener nodding and smiling while someone else talks
+  is not told apart at the eyes' 4 looks a second (the mouth against the
+  room's loudness at that pace: AUC 0.52). Host tests
+  (`speaking::heard_tests`); not played on a lamp.
 - **The pace:** the eyes look every 250 ms while they follow a face, up to
   350 ms on the 10 fps camera (`main.rs`), so 2 s holds 5 to 8 looks. With
   `--steady-rate` a still face is looked at 500 to 600 ms apart, 4 looks a
@@ -4368,7 +4391,9 @@ helps interpret framing but does not prove identity or physical distance.
 `turned`, `small`, `outliers` (with `LAMP_EYES_SPEAKING_DROP_OUTLIER=on`
 only), `too_few_looks`, `jitter`, `few_steady_pairs` (with
 `LAMP_EYES_SPEAKING_STEADY=on` only), `few_fit_looks` (with
-`LAMP_EYES_SPEAKING_LIPS=on` only), `mesh`, or `corners`. With that switch,
+`LAMP_EYES_SPEAKING_LIPS=on` only), `mesh`, `corners`, or `not_heard` (with
+`LAMP_EYES_SPEAKING_HEARD=on` only: the window read `yes` but no line was
+heard, so it is `no`). With that switch,
 `window_looks` and `window_span_us` count the whole window, while
 `window_mean_eyes_px` and `mesh_window_looks` count the looks kept, and two
 more fields say the look's frame: `frame_age_ms`, how old it was at the look,
