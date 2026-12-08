@@ -1105,7 +1105,8 @@ def test_call_on_body_mood_says_at_once_a_gesture_the_body_hasnt(capsys, bridge,
     FakeBody(bridge, limits=dict(LIMITS, gestures=["nod", "wiggle"]))
     started = time.monotonic()
     code, out, err = lm(capsys, "call", "body/mood", '{"gesture": "nosuchgesture"}', "--lamp", at)
-    assert (code, out, err) == (1, "sent: true\n", "lm: the body dropped nosuchgesture: not a gesture this body has\n")
+    assert (code, out, err) == (1, "sent: true\n", "lm: the body dropped nosuchgesture: not a gesture this body has; "
+                                "its gestures are nod and wiggle\n")
     assert time.monotonic() - started < 2 + STALL
 
 

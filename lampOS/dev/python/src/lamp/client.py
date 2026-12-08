@@ -1288,6 +1288,8 @@ class Lamp:
             said = _in_degrees(said)
             if said == "asleep":
                 return self._asleep(deadline) or "the lamp is asleep"
+            if not move and said.endswith("gesture this body has"):  # which ones it does have
+                return f"{said}; its gestures are {_listed(self._gestures(deadline))}"
             return f"{said}: {restarted}" if "until the body restarts" in said else said
         asleep = self._asleep(deadline)
         if asleep:
