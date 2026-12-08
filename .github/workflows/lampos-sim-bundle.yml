@@ -60,6 +60,8 @@ jobs:
             ~/.cargo/git
           key: lampos-sim-bundle-${{ matrix.platform }}-${{ hashFiles('lampOS/Cargo.lock') }}
           restore-keys: lampos-sim-bundle-${{ matrix.platform }}-
+      - name: native-sim.sh takes only lamp-voice's own bundles
+        run: bash lampOS/tools/native-sim-test.sh
       - name: build (release)
         working-directory: lampOS
         run: cargo build --release --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills -p lamp-bridge
@@ -68,7 +70,10 @@ jobs:
         run: |
           bash tools/native-sim-bundle.sh target/release ${{ matrix.platform }} "$RUNNER_TEMP/bundle"
           cat "$RUNNER_TEMP/bundle"/*.txt >> "$GITHUB_STEP_SUMMARY"
+      # Kept only from this repository's lamp-voice (or by hand): a pull request's run, a fork's
+      # among them, builds and runs its bundle and keeps nothing for native-sim.sh to fetch.
       - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
         with:
           name: lamp-sim-${{ matrix.platform }}
           path: ${{ runner.temp }}/bundle/
