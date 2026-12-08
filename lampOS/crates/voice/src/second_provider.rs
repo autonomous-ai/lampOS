@@ -1715,6 +1715,42 @@ fn said_to_it(shared: &Shared, request: u64) -> bool {
     shared.said_to_it.as_ref().is_some_and(|said| said(request))
 }
 
+/// `LAMP_GOING_ON_MAY_DECLINE`: whether `request`'s verdict waits for its
+/// model's first round, because it may yet be declined (Reviewer 3's HOLD
+/// on #9922): a line the hook says was not said to the lamp, whose round
+/// one is held. Its one verdict is then `Answered` when the round is not a
+/// decline ([`told_answered_later`]) and `HeldBack` when it is. Every
+/// other line, and every line with the switch off, is told at admission as
+/// before.
+fn answer_told_later(shared: &Shared, request: u64) -> bool {
+    shared.declines_silent
+        && shared.said_to_it.is_some()
+        && !said_to_it(shared, request)
+        && shared
+            .round_one_held
+            .as_ref()
+            .is_some_and(|held| held(request))
+}
+
+/// Tells `Answered` for a request whose verdict waited
+/// ([`answer_told_later`]), once; nothing for any other.
+fn told_answered_later(shared: &Shared, request: u64) {
+    if waited_for_its_round(shared, request)
+        && let Some(told) = shared.verdicts.as_ref()
+    {
+        told(request, lamp_msgs::TurnVerdict::Answered);
+    }
+}
+
+/// Whether `request`'s verdict waited and is still untold; it is told no
+/// more after this.
+fn waited_for_its_round(shared: &Shared, request: u64) -> bool {
+    shared
+        .answer_later
+        .lock()
+        .is_ok_and(|mut later| later.remove(&request))
+}
+
 /// Where the worker reads whether a skill's answer with `"look": true`
 /// (`skills/look-for-things`' `look_for`, #941) asks the coordinator for
 /// the turn's full look, as on the Live route ([`Engine::looking_for_skills`]):
@@ -2664,6 +2700,9 @@ struct Shared {
     /// Whether a request was said to the lamp, so its `not_for_me` is not
     /// taken ([`Engine::never_declining`], `LAMP_GOING_ON_MAY_DECLINE`).
     said_to_it: Option<Busy>,
+    /// Requests whose verdict waits for their model's first round
+    /// ([`answer_told_later`], `LAMP_GOING_ON_MAY_DECLINE`).
+    answer_later: Mutex<std::collections::HashSet<u64>>,
     /// The Policy's decision for a line that waits for it
     /// ([`Engine::asking_the_policy`], [`WAITS_FOR_POLICY`]).
     policy_now: Option<PolicyNow>,
@@ -6055,6 +6094,7 @@ impl Engine {
                 round_one_held: None,
                 named_to_a_face: None,
                 said_to_it: None,
+                answer_later: Mutex::new(std::collections::HashSet::new()),
                 policy_now: None,
                 call_note: None,
                 name_sounded: None,
@@ -13520,6 +13560,13 @@ async fn spoken(
     if let Some(told) = shared.verdicts.as_ref().filter(|_| !empty) {
         if held || heeded.is_some() {
             told(request, lamp_msgs::TurnVerdict::HeldBack);
+        } else if (shared.heed.is_some() || marked) && answer_told_later(&shared, request) {
+            if let Ok(mut later) = shared.answer_later.lock() {
+                later.insert(request);
+            }
+            eprintln!(
+                "lamp-voice second: request {request}: its verdict waits for its first round: it may be declined (LAMP_GOING_ON_MAY_DECLINE)"
+            );
         } else if shared.heed.is_some() || marked {
             told(request, lamp_msgs::TurnVerdict::Answered);
         }
@@ -24230,8 +24277,11 @@ async fn answer(
                     );
                     return Err(Stop::Declined);
                 } else if let Some(dont_know) = dont_know_held.as_mut() {
+                    told_answered_later(shared, request);
                     dont_know.push_str(&held);
                 } else {
+                    // Not declined: its one verdict, before its words are said.
+                    told_answered_later(shared, request);
                     let piece = match claim_held.as_mut() {
                         None => held,
                         Some(claim) => {
@@ -27410,6 +27460,12 @@ async fn answer(
     // The voice's line on the turn's pieces (#1712).
     shared.services.spoken(request);
     let gave_up = matches!(ended, Err(Stop::GaveUp));
+    // A verdict that waited and was not told on its round (an error, a turn
+    // ended before it): `Answered`, as at admission without the switch; a
+    // decline is told below.
+    if !matches!(ended, Err(Stop::Declined)) {
+        told_answered_later(shared, request);
+    }
     let last = match ended {
         Ok(_) => {
             // Answered to its end: not left on a holding line
@@ -27443,10 +27499,16 @@ async fn answer(
             // A line the model declines is told held back, as a line the
             // rule holds is, unless a tool ran for it first (#1155, the
             // first builder on #1817).
-            if let Some(told) = shared.verdicts.as_ref()
-                && !ran.load(Ordering::Relaxed)
-            {
-                told(request, lamp_msgs::TurnVerdict::HeldBack);
+            // `LAMP_GOING_ON_MAY_DECLINE`: a verdict that waited is told
+            // now, once: held back, or answered if a tool ran for it, as at
+            // admission without the switch.
+            let waited = waited_for_its_round(shared, request);
+            if let Some(told) = shared.verdicts.as_ref() {
+                if !ran.load(Ordering::Relaxed) {
+                    told(request, lamp_msgs::TurnVerdict::HeldBack);
+                } else if waited {
+                    told(request, lamp_msgs::TurnVerdict::Answered);
+                }
             }
             // `LAMP_DECLINE_SILENT`: nor is it a conversation with the lamp
             // (#3945).

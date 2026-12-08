@@ -10,8 +10,11 @@ const TALK: &str = "That lamp is cute, where did you get it?";
 
 /// One spoken line told `note`, answered by `rounds`, with the engine as the
 /// switch sets it (`said`: the never-declining hook says the line was said to
-/// the lamp) or, `None`, as without it. Its labels, the verdicts told, the
-/// requests told declined, and how many rounds the model was asked.
+/// the lamp) or, `None`, as without it. The worker's hooks are installed as
+/// in production (`worker::serve`): the heeding hook, which tells a line's
+/// verdict at admission (Reviewer 3's HOLD on #9922), and round one held for
+/// a line not said to the lamp. Its labels, the verdicts told, the requests
+/// told declined, and how many rounds the model was asked.
 async fn answered(
     said: Option<bool>,
     note: &'static str,
@@ -38,9 +41,12 @@ async fn answered(
         }))
         .noting_whether_called(Arc::new(move |_, _| Some(note)))
         .declining_silently(said.is_some())
-        .cutting_first_words(4);
+        .cutting_first_words(4)
+        .heeding(Arc::new(|_, _, _, _, _| None));
     let engine = match said {
-        Some(said) => engine.never_declining(Arc::new(move |_| said)),
+        Some(said) => engine
+            .never_declining(Arc::new(move |_| said))
+            .holding_round_one_when(Arc::new(move |_| !said)),
         None => engine,
     };
     let engine = engine.telling_what_it_did(Arc::new(move |did| {
@@ -97,10 +103,47 @@ async fn a_going_on_line_declined_says_nothing() {
     assert_eq!(
         told,
         vec![(1, lamp_msgs::TurnVerdict::HeldBack)],
-        "{labels:?}"
+        "one verdict, held back: never answered first: {labels:?}"
     );
     assert_eq!(declined, vec![1], "{labels:?}");
     assert_eq!(asked.len(), 1, "asked once: the decline is taken");
+}
+
+/// The line going on, not declined: its words are said, and its one verdict
+/// is answered, told when its first round is known not to be a decline.
+#[tokio::test(start_paused = true)]
+async fn a_going_on_line_not_declined_is_told_answered_once() {
+    let (labels, told, declined, asked) = answered(
+        Some(false),
+        worker::CONVERSATION_ALONE,
+        vec![round("It is noon.", false)],
+    )
+    .await;
+    assert!(spoken(&labels).contains("It is noon."), "{labels:?}");
+    assert_eq!(
+        told,
+        vec![(1, lamp_msgs::TurnVerdict::Answered)],
+        "{labels:?}"
+    );
+    assert!(declined.is_empty(), "{labels:?}");
+    assert_eq!(asked.len(), 1, "{labels:?}");
+}
+
+/// The line going on, declined in words ("not for me" as the reply): one
+/// verdict, held back.
+#[tokio::test(start_paused = true)]
+async fn a_going_on_line_declined_in_words_is_told_held_back_once() {
+    let (labels, told, _, _) = answered(
+        Some(false),
+        worker::CONVERSATION_ALONE,
+        vec![round("Not for me.", false)],
+    )
+    .await;
+    assert_eq!(spoken(&labels), "", "{labels:?}");
+    assert!(
+        !told.contains(&(1, lamp_msgs::TurnVerdict::Answered)),
+        "never answered: {told:?}"
+    );
 }
 
 /// A line said to the lamp (a call, the call's carry, a heard call's
@@ -116,9 +159,10 @@ async fn a_calls_decline_is_answered() {
     )
     .await;
     assert!(spoken(&labels).contains("It is noon."), "{labels:?}");
-    assert!(
-        !told.contains(&(1, lamp_msgs::TurnVerdict::HeldBack)),
-        "not told held back: {told:?}"
+    assert_eq!(
+        told,
+        vec![(1, lamp_msgs::TurnVerdict::Answered)],
+        "told answered at admission, as today: {labels:?}"
     );
     assert!(declined.is_empty(), "{labels:?}");
     assert_eq!(asked.len(), 2, "{labels:?}");
@@ -133,9 +177,11 @@ async fn a_calls_decline_is_answered() {
 }
 
 /// Without the switch, as today: no hook, and a decline is taken at once.
+/// Its verdicts are today's, byte for byte: answered at admission, then held
+/// back on the decline.
 #[tokio::test(start_paused = true)]
 async fn without_the_switch_a_decline_is_taken_as_today() {
-    let (labels, _, declined, asked) = answered(
+    let (labels, told, declined, asked) = answered(
         None,
         worker::SIMPLE_NOTE,
         vec![round("", true), round("It is noon.", false)],
@@ -144,4 +190,30 @@ async fn without_the_switch_a_decline_is_taken_as_today() {
     assert!(!spoken(&labels).contains("It is noon."), "{labels:?}");
     assert!(declined.is_empty(), "no silent decline without the switch");
     assert_eq!(asked.len(), 1, "{labels:?}");
+    assert_eq!(
+        told,
+        vec![
+            (1, lamp_msgs::TurnVerdict::Answered),
+            (1, lamp_msgs::TurnVerdict::HeldBack)
+        ],
+        "{labels:?}"
+    );
+}
+
+/// Without the switch, a line answered: one verdict, answered at admission,
+/// as today.
+#[tokio::test(start_paused = true)]
+async fn without_the_switch_an_answer_is_told_as_today() {
+    let (labels, told, _, _) = answered(
+        None,
+        worker::CONVERSATION_ALONE,
+        vec![round("It is noon.", false)],
+    )
+    .await;
+    assert!(spoken(&labels).contains("It is noon."), "{labels:?}");
+    assert_eq!(
+        told,
+        vec![(1, lamp_msgs::TurnVerdict::Answered)],
+        "{labels:?}"
+    );
 }

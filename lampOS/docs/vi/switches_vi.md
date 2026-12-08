@@ -133,8 +133,12 @@ thì đèn im lặng, `voice/turn` ghi `held_back`, không gia hạn gì
 Mọi câu khác (lời gọi, câu sau lời gọi, câu hỏi của lời gọi đã nghe, lượt của
 chính đèn) giữ `SIMPLE_NOTE` và không bao giờ bị từ chối: `not_for_me` của
 chúng không được nhận và mô hình được hỏi lại một lần (`SAID_TO_IT_ANSWER`),
-như đường không đơn giản trả lời câu gọi tên (`LAMP_NAMED_ALWAYS`). Tắt thì
-ghi chú, công cụ và việc từ chối như trước.
+như đường không đơn giản trả lời câu gọi tên (`LAMP_NAMED_ALWAYS`). Mỗi câu
+có thể bị từ chối chỉ nhận một kết quả `voice/turn` đúng với việc đèn làm:
+không báo `answered` lúc cho qua, mà báo `answered` khi vòng đầu của mô hình
+không phải lời từ chối (ngay trước khi nói), hoặc chỉ `held_back` khi bị từ
+chối. Lời gọi và mọi câu khi tắt công tắc vẫn được báo lúc cho qua như cũ.
+Tắt thì ghi chú, công cụ và việc từ chối như trước.
 
 Người dùng nhận thấy: trong 20 s sau một câu trả lời, đèn có thể im lặng bỏ
 qua lời không nói với nó; "Hey Lamp" luôn được trả lời.
