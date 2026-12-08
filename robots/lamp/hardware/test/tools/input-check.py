@@ -5,9 +5,27 @@
 # the pins file as steps.sh step 2 writes them (head_pads and head_rest, which
 # lamp-controls reads, #711); every input's result is printed as RECORD lines.
 #
-# Every lamp has its head pads on two (or more) of chip 0's lines 37, 96, 97
-# and 98, and which ones differs by unit: a hardware limitation (#1798, #2182).
-# The button, the reset and the privacy switch are where the pins file says.
+# The main board decides the lines (kyle-aus, 7 Dec): HAT v1 or HAT v2
+# (PCB_Lamp_Main_v2, robots/lamp/hardware/hat-v2), told apart by v2's slide
+# switch (detect_hat below; HAT=v1|v2 in the environment sets it).
+# - v1: the head pads on two (or more) of chip 0's lines 37, 96, 97 and 98,
+#   which ones differs by unit: a hardware limitation (#1798, #2182). The
+#   button, the reset and the privacy switch are where the pins file says.
+# - v2: fixed lines (hat-v2/pinmap.md). Touch 1 and Touch 2 on chip 0 lines 99
+#   and 98, LOW when touched, held with a pull-up; BT_2 (PL12) the main button
+#   and BT_3 (PL5), LOW when pressed; the slide switch's two ends PL9 and PL4.
+#   BT_3 has no role in the product yet: here it is pressed as v1's reset is,
+#   and it ends a calibration. Never claimed on v2: line 37 (MUTE_AMP, an
+#   output), 96 (the fan's tacho), 97 (ENA_PWR, wired to 3V3: never driven),
+#   100 (unused) and PK24 (chip 0 line 344, 1.8 V). The pins file is left as
+#   it is: lamp-controls reads v1's lines and cannot read a button on
+#   gpiochip1, so a v2 lamp's pins wait for lampOS.
+#   Every v2 input is read through the hardware team's filter (handoff of
+#   8 Dec, code/drivers/hat_inputs.py and hat_test.py): a pad counts as
+#   touched after 80 ms LOW and as released after 100 ms high, and a new touch
+#   waits 250 ms after a release; the buttons and the slide take 30 ms each
+#   way. The lit LED ring makes the touch chips blink LOW for a few ms; those
+#   blinks are dropped and counted.
 #
 # Run on the lamp, as root:
 #
@@ -16,6 +34,7 @@
 #   input-check.py --touch-from FILE   the touches and presses already counted
 #                             (servo-calibrate.py, while the joints were moved:
 #                             kyle-aus 10 Nov), so only the quiet window is read
+#   input-check.py --detect   print HAT=v1|v2 (why) and exit: 0 known, 1 not
 #
 # 1. Each pad candidate is read with a pull-up and with a pull-down: a line
 #    that reads the same both ways is driven (a pad's chip), its level its
@@ -37,20 +56,36 @@
 # longer than lamp-controls bridges (0.15 s, HEAD_GAP_US) is recorded as
 # HEAD_PAD_DROPOUT: hold and sleep will be weak on it. Hold one pad still for
 # 3 s in the touch window so the dropout shows. Pass: two or more pads, the button and the reset each
-# pressed, nothing stuck. The privacy switch is recorded, moved or not.
+# pressed, nothing stuck. The privacy switch is recorded, moved or not. On v2
+# both pads, BT_2 and BT_3 must pass; the slide switch is recorded (SLIDE_SWITCH)
+# and fails only with both ends low at once (a short).
 #
 # lamp-controls is stopped while the lines are read (lamp-voice and lamp-ears
 # before it, as steps.sh does), so a reset held here resets nothing; all are
 # started again after, however this ends. The profile is kept as
 # PINS.before-input-check-STAMP and the new pins renamed over it.
 #
-# Exit 0 pass (pins written), 1 fail (nothing written), 2 could not run.
+# Exit 0 pass (pins written, or left as they are on v2), 1 fail (nothing
+# written), 2 could not run.
 # Python 3 standard library only.
 
 import argparse, fcntl, json, os, struct, subprocess, sys, time
 
 CANDIDATES = [37, 96, 97, 98]
 INPUT, PULL_UP, PULL_DOWN = 1 << 2, 1 << 8, 1 << 9
+CHIP1 = "/dev/gpiochip1"
+# v2's slide switch holds PL4 (chip 1 line 4) at a level in either position:
+# the HAT's 10k pull-up, or the switch's ground. v1 wires nothing to PL4, and
+# it follows each pull (lamp-74ff, 7 Dec; its PL12 is held low, so PL12 tells
+# nothing). PL5 (BT_3, pulled up on v2 where PK24 is bridged to it) is read
+# beside it for the record. Each is read as an input, never driven.
+HAT_PROBE = [("PL4", 4), ("PL5", 5)]
+V2_PADS = {99: "Touch 1", 98: "Touch 2"}
+# (key, chip, line, pull, rest): rest None is a slide's end, at rest where it is.
+V2_SWITCHES = [("BUTTON_PRIMARY", CHIP1, 12, "up", 1), ("BUTTON_BT3", CHIP1, 5, "up", 1),
+               ("SLIDE_PL9", CHIP1, 9, "up", None), ("SLIDE_PL4", CHIP1, 4, "up", None)]
+# The press that ends a calibration (servo-calibrate.py).
+END_PRESS = {"v1": "RESET_BUTTON", "v2": "BUTTON_BT3"}
 SYSTEMCTL = os.environ.get("SYSTEMCTL", "systemctl")
 APLAY = os.environ.get("APLAY", "aplay")
 
@@ -93,6 +128,121 @@ def read_once(chip, line, pull):
         return l.value()
     finally:
         l.close()
+
+
+# HAT v2's filter, (away, back, lock) in seconds, as the hardware team's
+# handoff of 8 Dec sets it (hat_inputs.py TOUCH_FILTER, hat_test.py DEBOUNCE).
+V2_PAD_FILTER = (0.08, 0.10, 0.25)
+V2_SWITCH_FILTER = (0.03, 0.03, 0.0)
+
+
+class Filtered:
+    """A line read through a filter: value() is the filtered level. A change
+    counts once the line has held it for `away` s (leaving rest) or `back` s
+    (returning to rest); leaving rest again waits `lock` s after a return. A
+    change that flips back sooner is a glitch: counted, never reported."""
+
+    def __init__(self, line, rest, times, clock=time.monotonic):
+        self.line, self.rest, self.clock = line, rest, clock
+        self.away_s, self.back_s, self.lock_s = times
+        self.raw = self.level = line.value()
+        self.edge_at = None                     # when the raw level last changed
+        self.back_at = -9.0                     # when the level last returned to rest
+        self.glitches, self.glitch_max_ms = 0, 0.0
+
+    def value(self):
+        now, v = self.clock(), self.line.value()
+        if v != self.raw:
+            if v == self.level and self.edge_at is not None:
+                self.glitches += 1
+                self.glitch_max_ms = max(self.glitch_max_ms, round((now - self.edge_at) * 1000, 1))
+            self.raw, self.edge_at = v, now
+        elif v != self.level and self.edge_at is not None:
+            leaving = v != self.rest
+            if now - self.edge_at >= (self.away_s if leaving else self.back_s) and \
+                    not (leaving and now - self.back_at < self.lock_s):
+                self.level, self.edge_at = v, None
+                if not leaving:
+                    self.back_at = now
+        return self.level
+
+    def close(self):
+        self.line.close()
+
+
+def detect_hat(env=os.environ):
+    """("v1" | "v2" | "unknown", why): HAT=v1|v2 in env, else PL4 read with
+    each pull: wired (the same both ways) is v2, floating is v1."""
+    if env.get("HAT") in ("v1", "v2"):
+        return env["HAT"], "HAT set"
+    seen = {}
+    for name, line in HAT_PROBE:
+        try:
+            up, down = read_once(CHIP1, line, "up"), read_once(CHIP1, line, "down")
+            seen[name] = "wired" if up == down else "floating"
+        except OSError as e:
+            seen[name] = f"unread ({e.strerror or e})"
+    why = ", ".join(f"{name} {state}" for name, state in seen.items())
+    return {"wired": "v2", "floating": "v1"}.get(seen["PL4"], "unknown"), why
+
+
+def board_inputs(hat, profile):
+    """(chip 0, pad candidates, switches) for the board. Switches are (key,
+    chip, line, pull, rest); v1's come from the pins file, v2's are fixed."""
+    chip0 = profile.get("chip") or "/dev/gpiochip0"
+    if hat == "v2":
+        return chip0, list(V2_PADS), list(V2_SWITCHES)
+    switches = []
+    for b in profile.get("buttons", []):
+        switches.append((f"BUTTON_{b['name'].upper()}", chip0, b["line"], b.get("pull", "up"),
+                         1 if b.get("active_low", True) else 0))
+    if profile.get("reset"):
+        r = profile["reset"]
+        switches.append(("RESET_BUTTON", chip0, r["line"], r.get("pull", "up"), 1 if r.get("active_low", True) else 0))
+    if profile.get("privacy"):
+        p = profile["privacy"]
+        switches.append(("PRIVACY_SWITCH", p.get("chip", CHIP1), p["line"], p.get("pull", "up"), None))
+    return chip0, CANDIDATES, switches
+
+
+def open_inputs(hat, profile):
+    """Every input held as (Line, rest) by name, the pads' rests by line, the
+    switches, and a line said per input. v1's pads: the candidates that read
+    the same with each pull (driven by a pad's chip, resting at that level).
+    v2's two pads rest high, LOW when touched."""
+    chip0, candidates, switches = board_inputs(hat, profile)
+    rest, said, held = {}, [], {}
+    try:
+        for n in candidates:
+            up, down = read_once(chip0, n, "up"), read_once(chip0, n, "down")
+            if hat == "v2":
+                rest[n] = 1
+                said.append(f"pad line {n}: {V2_PADS[n]}, reads {'high' if up else 'LOW (touched)'} "
+                            f"with a pull-up, {'high' if down else 'low'} with a pull-down")
+            else:
+                said.append(f"pad line {n}: {'driven, rests ' + ('high' if up else 'low') if up == down else 'floating (no pad)'}")
+                if up == down:
+                    rest[n] = up
+        for n in rest:
+            l = Line(chip0, n, "up" if rest[n] else "down")
+            held[f"pad{n}"] = (Filtered(l, rest[n], V2_PAD_FILTER) if hat == "v2" else l, rest[n])
+        for key, chip, line, pull, idle in switches:
+            l = Line(chip, line, pull)
+            # A slide's end: its rest is wherever it is now.
+            r = l.value() if idle is None else idle
+            held[key] = (Filtered(l, r, V2_SWITCH_FILTER) if hat == "v2" else l, r)
+            said.append(f"{key.lower()}: {chip} line {line}, now {'at rest' if l.value() == r else 'PRESSED'}")
+    except OSError:
+        for l, _ in held.values():
+            l.close()
+        raise
+    return held, rest, switches, said
+
+
+def slide_state(pl9, pl4):
+    """v2's slide switch from its two ends' levels (hat-v2/docs/03 3.9)."""
+    return {(0, 1): "position 1", (1, 0): "position 2", (1, 1): "between positions",
+            (0, 0): "SHORT (both ends low)"}[(pl9, pl4)]
 
 
 class Voice:
@@ -202,28 +352,25 @@ def main():
     ap.add_argument("--dry-run", action="store_true", help="read and judge, write nothing")
     ap.add_argument("--touch-from", default="",
                     help="JSON of touches already counted (servo-calibrate.py): skip the touch window")
+    ap.add_argument("--detect", action="store_true", help="print HAT=v1|v2 (why) and exit")
     args = ap.parse_args()
+    hat, why = detect_hat()
+    if args.detect:
+        print(f"HAT={hat} ({why})")
+        return 0 if hat in ("v1", "v2") else 1
     voice = Voice(args)
     stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
     record = []
+    if hat not in ("v1", "v2"):
+        print(f"input-check: the main board is neither v1 nor v2 ({why}): HAT=v1|v2 sets it", file=sys.stderr)
+        return 2
+    print(f"board: HAT {hat} ({why})", flush=True)
 
     try:
         profile = json.load(open(args.pins))
     except (OSError, ValueError) as e:
         print(f"input-check: cannot read {args.pins}: {e}", file=sys.stderr)
         return 2
-    chip0 = profile.get("chip") or "/dev/gpiochip0"
-    # The switches as the pins file names them: (key, chip, line, pull, rest).
-    switches = []
-    for b in profile.get("buttons", []):
-        switches.append((f"BUTTON_{b['name'].upper()}", chip0, b["line"], b.get("pull", "up"),
-                         1 if b.get("active_low", True) else 0))
-    if profile.get("reset"):
-        r = profile["reset"]
-        switches.append(("RESET_BUTTON", chip0, r["line"], r.get("pull", "up"), 1 if r.get("active_low", True) else 0))
-    if profile.get("privacy"):
-        p = profile["privacy"]
-        switches.append(("PRIVACY_SWITCH", p.get("chip", "/dev/gpiochip1"), p["line"], p.get("pull", "up"), None))
 
     stopped = [u for u in ("lamp-voice", "lamp-ears", "lamp-controls")
                if subprocess.run([SYSTEMCTL, "is-active", "--quiet", u]).returncode == 0]
@@ -231,19 +378,12 @@ def main():
         subprocess.run([SYSTEMCTL, "stop", u], check=False)
     held = {}
     try:
-        rest = {}
-        for n in CANDIDATES:
-            up, down = read_once(chip0, n, "up"), read_once(chip0, n, "down")
-            print(f"pad line {n}: {'driven, rests ' + ('high' if up else 'low') if up == down else 'floating (no pad)'}")
-            if up == down:
-                rest[n] = up
-        for n in rest:
-            held[f"pad{n}"] = (Line(chip0, n, "up" if rest[n] else "down"), rest[n])
-        for key, chip, line, pull, idle in switches:
-            l = Line(chip, line, pull)
-            # The privacy switch is a slide: its rest is wherever it is now.
-            held[key] = (l, l.value() if idle is None else idle)
-            print(f"{key.lower()}: {chip} line {line}, now {'at rest' if l.value() == held[key][1] else 'PRESSED'}")
+        held, rest, switches, said = open_inputs(hat, profile)
+        for s in said:
+            print(s)
+        # v2's slide switch where it starts, before any hand moves it.
+        slide_start = (slide_state(held["SLIDE_PL9"][1], held["SLIDE_PL4"][1])
+                       if "SLIDE_PL9" in held and "SLIDE_PL4" in held else None)
 
         started = True
         if args.touch_from:
@@ -285,6 +425,8 @@ def main():
             touch = quiet = {k: {"pulses": 0, "longest_s": 0.0, "changes": 0, "away_at_end": False} for k in held}
             print(f"nobody touched the lamp within {args.wait_seconds:g} s", flush=True)
     finally:
+        # v2: the blinks the filter dropped, per input, before the lines close.
+        glitches = {k: (l.glitches, l.glitch_max_ms) for k, (l, _) in held.items() if isinstance(l, Filtered)}
         for l, _ in held.values():
             l.close()
         for u in reversed(stopped):
@@ -293,9 +435,15 @@ def main():
     path = f"/var/tmp/factory-input-check-{stamp}.json"
     try:
         json.dump({"stamp": stamp, "pad_rest": {str(n): rest[n] for n in rest},
-                   "touch": touch, "quiet": quiet}, open(path, "w"), indent=1)
+                   "touch": touch, "quiet": quiet,
+                   "glitches": {k: {"count": c, "longest_ms": m} for k, (c, m) in glitches.items()}},
+                  open(path, "w"), indent=1)
     except OSError:
         path = "(not kept)"
+    if glitches:
+        dropped = [f"{k} {c} (longest {m:g} ms)" for k, (c, m) in glitches.items() if c]
+        print("HAT v2 filter: pads 80 ms to touch, 100 ms to release, 250 ms lock; buttons and slide 30 ms; "
+              f"blinks dropped: {', '.join(dropped) or 'none'}", flush=True)
 
     pads, restless, problems, dropouts = [], [], [], []
     for n in rest:
@@ -311,10 +459,14 @@ def main():
                              "reads": reads})
                 if reads == "level" and dropout > HEAD_GAP_S:
                     dropouts.append(f"{n}:{dropout:.2f}s")
+    slide = {}                                  # v2: each end's changes, by name
     for key, _, line, _, idle in switches:
         t, q = touch[key], quiet[key]
         stuck = q["away_at_end"]
-        if key == "PRIVACY_SWITCH":
+        if key.startswith("SLIDE_"):
+            slide[key[len("SLIDE_"):]] = t["changes"]
+            continue
+        if idle is None:                        # v1's privacy slide: recorded, moved or not
             state = f"moved {t['changes']}x" if t["changes"] else "not moved"
         else:
             state = "STUCK" if stuck else (f"ok ({t['pulses']} presses)" if t["pulses"] else "NOT PRESSED")
@@ -322,6 +474,22 @@ def main():
                 problems.append(f"{key.lower()} {state.lower()}")
         print(f"{key.lower()} (line {line}): {state}")
         record.append(f"{key}={state}")
+    if slide:
+        # Both ends change when it slides; one end alone is an end not wired.
+        moved = {end: n for end, n in slide.items() if n}
+        if slide_start.startswith("SHORT"):
+            state = slide_start
+            problems.append("slide switch: PL9 and PL4 both low, a short")
+        elif not moved:
+            state = f"not moved ({slide_start})"
+        elif len(moved) == len(slide):
+            state = f"moved {max(moved.values())}x, both ends (from {slide_start})"
+        else:
+            still = ", ".join(end for end in slide if end not in moved)
+            state = (", ".join(f"{end} moved {n}x" for end, n in moved.items())
+                     + f", {still} not: one end not wired (from {slide_start})")
+        print(f"slide_switch (PL9, PL4): {state}")
+        record.append(f"SLIDE_SWITCH={state}")
     if restless:
         problems.append(f"pad lines {restless} changed with hands off (#1764)")
     if len(pads) < 2:
@@ -335,6 +503,8 @@ def main():
               f"{', '.join(dropouts)}; a hold reads as taps, a 3 s hold may not sleep (#1700)")
     record.append(f"HEAD_PAD_DROPOUT={','.join(dropouts) or 'none'}")
     record.append("BASE_STRIP=not read on this image (LAMP_CONTROLS_STRIP unset)")
+    if hat == "v2":
+        record.append("PINS_FILE=not written (HAT v2: lamp-controls reads v1's lines)")
     record.append(f"INPUTS={'PASS' if not problems else 'FAIL: ' + '; '.join(problems)}")
     for r in record:
         print(f"RECORD {r}")
@@ -344,6 +514,12 @@ def main():
         return 1
     if args.dry_run:
         print(f"dry run: {args.pins} not written")
+        return 0
+    if hat == "v2":
+        # lamp-controls reads its buttons and reset on the pins file's one chip
+        # and its pads as v1 wires them: a v2 profile waits for lampOS.
+        print(f"HAT v2: {args.pins} left as it is (report: {path})")
+        voice.say("factory_inputs_done", wait=True)
         return 0
     new = dict(profile)
     new["head_pads"] = [{"name": f"head-{i + 1}", "line": p["line"], "active_low": p["active_low"],

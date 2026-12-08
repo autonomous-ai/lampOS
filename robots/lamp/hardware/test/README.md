@@ -161,8 +161,9 @@ The person answers nothing: each question is said, then "Starting in five second
 
 **On the lamp, in `/var/lib/lamp-test`** (outside the reset's wipe list, so it survives the 5 s reset):
 - `factory.env` — the record:
-  - `HEAD_PAD_LINES` (two of 37, 96, 97, 98, differing by unit);
-  - `BUTTON_PRIMARY`, `RESET_BUTTON`, `PRIVACY_SWITCH`;
+  - `HAT` (`v1` or `v2`, and why);
+  - `HEAD_PAD_LINES` (two of 37, 96, 97, 98, differing by unit; 99 and 98 on HAT v2);
+  - `BUTTON_PRIMARY`, `RESET_BUTTON`, `PRIVACY_SWITCH` (on HAT v2: `BUTTON_PRIMARY`, `BUTTON_BT3`, `SLIDE_SWITCH`);
   - `HEAD_REST`, `BODY_POSES`;
   - each step's result, `SELFTEST_FAILED`, the build and `steps.sh`'s sha256.
 - `factory-run.log` — everything the steps printed.
@@ -196,6 +197,28 @@ The privacy switch is recorded whether or not it moved.
 **What it writes:** the pads into the pins file exactly as `steps.sh` step 2 writes them (`head_pads` and `head_rest`, which lamp-controls reads, #711), with the profile kept beside. Every result goes out as `RECORD` lines for `factory.env`.
 
 **lamp-controls is stopped** while the lines are read, so a reset held here resets nothing.
+
+### HAT v1 and HAT v2
+
+The main board decides which lines are read. `factory-run.sh` reads it first (`input-check.py --detect`) and records it as `HAT=`. `HAT=v1` or `HAT=v2` in the run's environment sets it instead.
+
+- **How it is told:** v2's slide switch holds PL4 (chip 1, line 4) at a level in either position, through the HAT's 10 kΩ pull-up or the switch's ground. On v1 nothing is wired to PL4, so it follows each pull. PL5 (BT_3) is read beside it for the record. Both are read as inputs only.
+- **HAT v1:** everything above.
+- **HAT v2** ([`../hat-v2/pinmap.md`](../hat-v2/pinmap.md)):
+  - **Pads:** Touch 1 and Touch 2, chip 0 lines 99 and 98, LOW when touched, with a pull-up. Both must pass.
+  - **Buttons:** BT_2 (PL12) is the main button, recorded as `BUTTON_PRIMARY`. BT_3 (PL5), recorded as `BUTTON_BT3`, has no product role yet: it is pressed as v1's reset is, and it ends a calibration. Both must be pressed.
+  - **Slide switch:** PL9 and PL4, recorded as `SLIDE_SWITCH` (moved or not, and an end that never moved is named). It fails only with both ends low at once, a short.
+  - **Filter:** every v2 input is read as the hardware team's handoff of 8 Dec reads it (`hat_inputs.py`, `hat_test.py`). A pad counts as touched after 80 ms LOW and as released after 100 ms high, and a new touch waits 250 ms after a release; the buttons and the slide take 30 ms each way. The lit LED ring makes the touch chips blink LOW for a few ms: `input-check.py` drops those blinks, prints how many (`HAT v2 filter: … blinks dropped`) and keeps them in its report (`glitches`). servo-calibrate.py reads the inputs the same way.
+  - **Never claimed by the input reads:** line 37 (MUTE_AMP, held only by the run's amp holder below), 96 (the fan's tacho), 97 (ENA_PWR, wired to 3V3), 100 (unused) and PK24 (line 344).
+  - **The pins file is left as it is** (`PINS_FILE=not written`). lamp-controls reads v1's lines and cannot read a button on `gpiochip1`, so a v2 profile waits for lampOS.
+  - **The speaker is set for the run only** (`SPEAKER_LEVEL=70% (HAT v2: …)`, `LAMP_VOLUME=not set`). v2 has no C-Media speaker and lampOS has no v2 audio yet, so the run plays its prompts the way [`../hat-v2/docs/03_CHUC_NANG.md`](../hat-v2/docs/03_CHUC_NANG.md) (3.2, 3.3) does:
+    - the ReSpeaker Lite (card `Lite`, 16 kHz only) through the softvol `HAT Volume`, at `LAMP_VOLUME`;
+    - the TPA3138 amp unmuted while a prompt plays (line 37, MUTE_AMP, held low; high again after 2 s of quiet, and when the run ends).
+    - Only the run's `aplay` sees it: an `aplay` first on `PATH` gives it its own `.asoundrc` in `/var/lib/lamp-test/hat-v2-audio`. lampOS's `/etc/asound.conf` is not touched, and nothing is kept after the run.
+    - lamp-controls holds line 37 as a v1 pad, so it stays stopped for the run and is started again at the end.
+    - The first prompt (`factory_run_start`) plays before the board is read, so it is silent. So is `factory_failed` when a run fails in its checks (the camera, the build): read the run's status instead.
+
+`input-check-test.py` checks both boards and the v2 filter on stand-in lines: `python3 input-check-test.py`.
 
 ## `tools/ring-check.py`: the ring, each colour within 4 s
 

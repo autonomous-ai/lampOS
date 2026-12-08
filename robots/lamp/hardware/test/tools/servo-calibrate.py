@@ -14,7 +14,10 @@
 # Every press while calibrating is counted and recorded (kyle-aus, 10 Nov):
 # the head pads (chip 0's driven lines among 37, 96, 97, 98), the button, the
 # privacy switch and the reset. A reset press ends the movement; if a joint
-# has not yet moved far enough the lamp says so and keeps recording.
+# has not yet moved far enough the lamp says so and keeps recording. On a
+# HAT v2 board the lines are v2's, as input-check.py reads them (kyle-aus,
+# 7 Dec): Touch 1 and 2, BT_2, BT_3 and the slide switch, and a BT_3 press
+# ends the movement (v2 has no reset button).
 # lamp-controls and lamp-ears are stopped while the lines are read (as
 # input-check.py does) and started again after.
 #
@@ -129,27 +132,29 @@ def check():
     return 0
 
 
+_IC = None
+
+
+def input_check():
+    """input-check.py beside this file, loaded once."""
+    global _IC
+    if _IC is None:
+        spec = importlib.util.spec_from_file_location("input_check", os.path.join(HERE, "input-check.py"))
+        _IC = importlib.util.module_from_spec(spec); spec.loader.exec_module(_IC)
+    return _IC
+
+
 def open_inputs():
-    """The head pads, buttons, reset and privacy switch as (Line, rest), by name."""
-    spec = importlib.util.spec_from_file_location("input_check", os.path.join(HERE, "input-check.py"))
-    ic = importlib.util.module_from_spec(spec); spec.loader.exec_module(ic)
-    profile = json.load(open(PINS))
-    chip0 = profile.get("chip") or "/dev/gpiochip0"
-    inputs = {}
-    for n in ic.CANDIDATES:
-        up, down = ic.read_once(chip0, n, "up"), ic.read_once(chip0, n, "down")
-        if up == down:                         # driven: a pad's chip, resting at that level
-            inputs[f"pad{n}"] = (ic.Line(chip0, n, "up" if up else "down"), up)
-    for btn in profile.get("buttons", []):
-        inputs[f"BUTTON_{btn['name'].upper()}"] = (ic.Line(chip0, btn["line"], btn.get("pull", "up")), 1 if btn.get("active_low", True) else 0)
-    if profile.get("reset"):
-        r = profile["reset"]
-        inputs["RESET_BUTTON"] = (ic.Line(chip0, r["line"], r.get("pull", "up")), 1 if r.get("active_low", True) else 0)
-    if profile.get("privacy"):
-        pv = profile["privacy"]
-        line = ic.Line(pv.get("chip", "/dev/gpiochip1"), pv["line"], pv.get("pull", "up"))
-        inputs["PRIVACY_SWITCH"] = (line, line.value())   # a slide: its rest is where it is now
-    return inputs
+    """The head pads, buttons, reset and privacy switch as (Line, rest), by
+    name, as input-check.py reads them on this board, and the key of the
+    press that ends the movement."""
+    ic = input_check()
+    hat, why = ic.detect_hat()
+    if hat not in ic.END_PRESS:
+        raise SystemExit(f"servo-calibrate: the main board is neither v1 nor v2 ({why}): HAT=v1|v2 sets it")
+    print(f"servo-calibrate: board HAT {hat} ({why})", flush=True)
+    inputs, _, _, _ = ic.open_inputs(hat, json.load(open(PINS)))
+    return inputs, ic.END_PRESS[hat]
 
 
 def judge(rows):
@@ -193,7 +198,7 @@ def run(secs):
 
 
 def calibrate(secs):
-    inputs = open_inputs()
+    inputs, end_press = open_inputs()
     # Per input, as input-check.py counts them: presses away from rest, every
     # change, the longest held and whether it is still away at the end.
     seen = {k: {"pulses": 0, "longest_s": 0.0, "changes": 0, "away_at_end": False} for k in inputs}
@@ -220,7 +225,7 @@ def calibrate(secs):
                 if on:
                     c["pulses"] += 1; since[k] = now
                     print(f"servo-calibrate: {now:5.1f} s {k.lower()} pressed ({c['pulses']})", flush=True)
-                    if k == "RESET_BUTTON" and now >= 5:
+                    if k == end_press and now >= 5:
                         reset_pressed = True
                 else:
                     c["longest_s"] = max(c["longest_s"], round(now - since[k], 2))
@@ -231,8 +236,8 @@ def calibrate(secs):
         if reset_pressed:
             out, problems, short = judge(rows)
             if problems or not short:
-                ended = "reset"; break
-            print("servo-calibrate: reset pressed but " + "; ".join(short) + ": keep moving", flush=True)
+                ended = "reset" if end_press == "RESET_BUTTON" else end_press.lower(); break
+            print(f"servo-calibrate: {end_press.lower()} pressed but " + "; ".join(short) + ": keep moving", flush=True)
             speak("factory_cal_more", wait=False)   # "Keep moving..."
     for k, c in seen.items():
         if c["away_at_end"] and since[k] is not None:

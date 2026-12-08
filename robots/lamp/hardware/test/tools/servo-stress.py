@@ -238,6 +238,9 @@ def say(s):
 
 peak_load = {i: 0 for i in range(1, 6)}; peak_temp = {i: 0 for i in range(1, 6)}
 vmin = [99.0]; over = {i: 0.0 for i in range(1, 6)}; last_pos = {}; prev_pos = {}
+# The supply's last read and its lowest since the last cycle line, for a
+# trace of it through the run (kyle-aus 7 Dec, the first HAT v2 lamp's report).
+vnow, vwin = [None], [99.0]
 events = {"missed reads": 0, "s over load": 0, "goals missed": 0, "position jumps": 0}
 last_read = {i: time.time() for i in range(1, 6)}; last_temp = dict(last_read)
 fatal = [None]; logged = [0]
@@ -260,6 +263,7 @@ def sample(sid, dt):
         return None
     last_read[sid] = now; pos, load, volt, _ = s
     peak_load[sid] = max(peak_load[sid], load); vmin[0] = min(vmin[0], volt)
+    vnow[0] = volt; vwin[0] = min(vwin[0], volt)
     over[sid] = over[sid] + dt if load > LOAD_MAX else 0.0
     if over[sid] >= LOAD_SECS:
         events["s over load"] += 1; over[sid] = 0.0
@@ -410,9 +414,11 @@ while not fatal[0] and time.time() - t0 < MINUTES * 60:
     elif not fatal[0] and any(time.time() - last_temp[sid] >= REST_LOST for sid in range(1, 6)):
         fatal[0] = f"arm not folded for {REST_LOST / 60:g} min: no clean temperature"
     cycles += 1
-    if cycles % 10 == 0:
+    if cycles % 5 == 0:  # about a minute
         say(f"cycle {cycles} at {int((time.time() - t0) / 60)} min: peak load {peak_load} "
-            f"peak temp {peak_temp} min supply {vmin[0]} V; {events}; SoC {soc_temp()} C CPU {soak.state}")
+            f"peak temp {peak_temp} min supply {vmin[0]} V; {events}; SoC {soc_temp()} C CPU {soak.state}; "
+            f"supply now {vnow[0]} V, lowest since the last line {vwin[0]} V")
+        vwin[0] = 99.0
 soak.stop()
 never = [sid for sid in range(1, 6) if not peak_temp[sid]]
 if never and not fatal[0]:

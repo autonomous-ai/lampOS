@@ -33,6 +33,11 @@
 # when lamp-selftest fails only the ring (it allows 1 s), ring-check.py
 # decides it.
 #
+# The main board is HAT v1 or HAT v2, read at the start (input-check.py
+# --detect, recorded as HAT=); on v2 the prompts play on the ReSpeaker Lite
+# for this run only, the inputs are v2's lines, and the pins file is left as
+# it is (lampOS reads v1's).
+#
 # Needs in /home/orangepi: steps.sh, factory-voice.py, head-nudge.py,
 # input-check.py, ring-check.py, servo-calibrate.py, servo-stress.py,
 # device-tests.sh; the prompts in /var/lib/lamp-test/prompts.
@@ -159,8 +164,12 @@ voice_on=no; input_pid=""
 # the voice back within seconds (lamp-9224, 9 Nov).
 quiet_voice() { systemctl is-active -q lamp-voice && { voice_on=yes; systemctl stop lamp-voice; }; }
 quiet_voice
+amp_pid=""; controls_on=no                  # HAT v2: the amp's holder, lamp-controls stopped
 cleanup() {
   [[ -n $input_pid ]] && { kill -INT "$input_pid" 2>/dev/null; wait "$input_pid" 2>/dev/null; }
+  # the holder sets line 37 high (amp muted) as it ends
+  [[ -n $amp_pid ]] && { kill "$amp_pid" 2>/dev/null; wait "$amp_pid" 2>/dev/null; }
+  [[ $controls_on == yes ]] && systemctl start lamp-controls
   [[ $voice_on == yes ]] && systemctl start lamp-voice
   report                                     # this trap replaces report's own
 }
@@ -189,6 +198,19 @@ systemctl cat lamp-update | grep -Eq 'cdn\.autonomous\.ai/lampos/stable/|release
 r=""; for u in bootstrap os-server hal; do systemctl is-active -q $u && r="$r $u"; done
 [[ -z $r ]] && rec "V1_UNITS_4G=PASS none running" || fail "V1 units running:$r (4g)"
 
+# The main board (kyle-aus 7 Dec): HAT v1, or HAT v2 (PCB_Lamp_Main_v2,
+# robots/lamp/hardware/hat-v2), told by v2's slide switch end PL4
+# (input-check.py --detect; HAT=v1|v2 sets it). input-check.py and
+# servo-calibrate.py read the inputs on its lines. v2 has no C-Media speaker
+# (a ReSpeaker Lite, or a USB DAC on the HAT) and lampOS has no v2 audio yet:
+# the speaker step below plays this run's prompts on the ReSpeaker Lite (the
+# one before it, factory_run_start, is silent on v2).
+out=$(python3 "$HOME_DIR/input-check.py" --detect 2>&1); rc=$?; echo "$out"
+HAT=$(sed -n 's/^HAT=\(v[12]\) .*/\1/p' <<<"$out" | head -1)
+[[ $rc == 0 && -n $HAT ]] || fail "the main board is neither v1 nor v2: $(tail -1 <<<"$out") (HAT=v1|v2 sets it)"
+export HAT
+rec "$(grep -m1 '^HAT=' <<<"$out")"
+
 # The speaker's hardware level, kept across boots (100%, kyle-aus 23 Nov, for
 # the new mass-production speaker, which is quieter than the old one: lamp-321f
 # was right at 100% here plus lamp volume 100; it was 75% from 3 Nov), and
@@ -202,30 +224,119 @@ SPEAKER_LEVEL=${SPEAKER_LEVEL:-100%}
 # The lamp volume (the softvol over -30..0 dB, 0-100) at the top too, kept by
 # alsactl store; LAMP_VOLUME=70 for a lamp with the old, louder speaker.
 LAMP_VOLUME=${LAMP_VOLUME:-100}
-SPK_UNIT=lamp-cmedia-speaker.service
-SPK_DROPIN=/etc/systemd/system/$SPK_UNIT.d/zz-factory-speaker.conf
-systemctl cat "$SPK_UNIT" >/dev/null 2>&1 || fail "no $SPK_UNIT: the speaker level cannot be kept"
-mkdir -p "${SPK_DROPIN%/*}"
-# At boot the unit can run before udev names the card device_cmedia
-# ("Invalid card number", lamp-b626 3 Nov: the level stayed at the card's
-# power-on 46%), so it waits up to 15 s for the name first.
-{ echo "# factory-run.sh: the speaker at $SPEAKER_LEVEL at every boot instead of the unit's pin"
-  echo "[Service]"
-  echo 'ExecStartPre=/bin/sh -c "for i in $(seq 30); do [ -e /proc/asound/device_cmedia ] && exit 0; sleep 0.5; done; exit 0"'
-  echo "ExecStart="
-  echo "ExecStart=/usr/bin/amixer -q -c device_cmedia sset Speaker $SPEAKER_LEVEL"
-  systemctl cat "$SPK_UNIT" | grep '^ExecStart=' | grep -v -e amixer -e '^ExecStart=$'
-} >"$SPK_DROPIN"
-systemctl daemon-reload
-systemctl restart "$SPK_UNIT" || fail "$SPK_UNIT failed with the speaker at $SPEAKER_LEVEL"
-spk=$(amixer -c device_cmedia sget Speaker | grep -o '\[[0-9]*%\]' | head -1 | tr -d '[]')
-[[ -n $spk ]] || fail "the speaker level cannot be read after setting $SPEAKER_LEVEL"
-rec "SPEAKER_LEVEL=$spk (asked $SPEAKER_LEVEL, $SPK_DROPIN)"
-amixer -q -c allwinnerhdmi cset name="Speaker Playback Volume" "$LAMP_VOLUME,$LAMP_VOLUME" \
-  || fail "the lamp volume cannot be set to $LAMP_VOLUME"
-alsactl store 2>/dev/null
-vol=$(amixer -c allwinnerhdmi cget name="Speaker Playback Volume" | sed -n 's/.*: values=\([0-9]*\).*/\1/p')
-rec "LAMP_VOLUME=$vol (asked $LAMP_VOLUME, alsactl store)"
+if [[ $HAT == v1 ]]; then
+  SPK_UNIT=lamp-cmedia-speaker.service
+  SPK_DROPIN=/etc/systemd/system/$SPK_UNIT.d/zz-factory-speaker.conf
+  systemctl cat "$SPK_UNIT" >/dev/null 2>&1 || fail "no $SPK_UNIT: the speaker level cannot be kept"
+  mkdir -p "${SPK_DROPIN%/*}"
+  # At boot the unit can run before udev names the card device_cmedia
+  # ("Invalid card number", lamp-b626 3 Nov: the level stayed at the card's
+  # power-on 46%), so it waits up to 15 s for the name first.
+  { echo "# factory-run.sh: the speaker at $SPEAKER_LEVEL at every boot instead of the unit's pin"
+    echo "[Service]"
+    echo 'ExecStartPre=/bin/sh -c "for i in $(seq 30); do [ -e /proc/asound/device_cmedia ] && exit 0; sleep 0.5; done; exit 0"'
+    echo "ExecStart="
+    echo "ExecStart=/usr/bin/amixer -q -c device_cmedia sset Speaker $SPEAKER_LEVEL"
+    systemctl cat "$SPK_UNIT" | grep '^ExecStart=' | grep -v -e amixer -e '^ExecStart=$'
+  } >"$SPK_DROPIN"
+  systemctl daemon-reload
+  systemctl restart "$SPK_UNIT" || fail "$SPK_UNIT failed with the speaker at $SPEAKER_LEVEL"
+  spk=$(amixer -c device_cmedia sget Speaker | grep -o '\[[0-9]*%\]' | head -1 | tr -d '[]')
+  [[ -n $spk ]] || fail "the speaker level cannot be read after setting $SPEAKER_LEVEL"
+  rec "SPEAKER_LEVEL=$spk (asked $SPEAKER_LEVEL, $SPK_DROPIN)"
+  amixer -q -c allwinnerhdmi cset name="Speaker Playback Volume" "$LAMP_VOLUME,$LAMP_VOLUME" \
+    || fail "the lamp volume cannot be set to $LAMP_VOLUME"
+  alsactl store 2>/dev/null
+  vol=$(amixer -c allwinnerhdmi cget name="Speaker Playback Volume" | sed -n 's/.*: values=\([0-9]*\).*/\1/p')
+  rec "LAMP_VOLUME=$vol (asked $LAMP_VOLUME, alsactl store)"
+else
+  # HAT v2 plays its prompts the way hat-v2/docs/03 (3.2, 3.3) does: the
+  # ReSpeaker Lite (card Lite, 16 kHz, no mixer of its own) through the
+  # softvol "HAT Volume" at LAMP_VOLUME, and the TPA3138 amp unmuted while a
+  # prompt plays (MUTE_AMP, gpiochip0 line 37, low; high again after 2 s of
+  # quiet). Only this run's aplay sees it: an aplay first on PATH gives it a
+  # HOME whose .asoundrc replaces device_speaker; lampOS's /etc/asound.conf is
+  # not touched. lamp-controls holds line 37 as a v1 pad on v2, so it stays
+  # stopped for the run and is started again at the end.
+  V2_AUDIO=$DIR/hat-v2-audio
+  mkdir -p "$V2_AUDIO/bin"
+  cat >"$V2_AUDIO/.asoundrc" <<'EOF'
+# factory-run.sh (HAT v2): device_speaker on the ReSpeaker Lite, as hat-v2/code/config/asound.conf.respeaker
+pcm.!device_speaker { type plug slave.pcm "hat_softvol" }
+pcm.hat_softvol {
+    type softvol
+    slave.pcm "hw:CARD=Lite,DEV=0"
+    control { name "HAT Volume" card Lite }
+    min_dB -45.0
+    max_dB 0.0
+    resolution 101
+}
+ctl.!device_speaker { type hw card Lite }
+EOF
+  printf '#!/bin/sh\nHOME=%s exec /usr/bin/aplay "$@"\n' "$V2_AUDIO" >"$V2_AUDIO/bin/aplay"
+  chmod 0755 "$V2_AUDIO/bin/aplay"
+  export PATH=$V2_AUDIO/bin:$PATH
+  systemctl is-active -q lamp-controls && { controls_on=yes; systemctl stop lamp-controls; }
+  python3 - <<'EOF' &
+import fcntl, glob, os, signal, struct, sys, time
+def iowr(nr, size): return (3 << 30) | (size << 16) | (0xB4 << 8) | nr
+req = bytearray(592)                         # struct gpio_v2_line_request
+struct.pack_into("<I", req, 0, 37)           # offsets[0]: MUTE_AMP (PB5)
+req[256:271] = b"factory-run-amp"            # consumer
+struct.pack_into("<Q", req, 288, 1 << 3)     # config.flags: OUTPUT
+struct.pack_into("<I", req, 296, 1)          # config.num_attrs
+struct.pack_into("<I", req, 320, 2)          # attrs[0]: OUTPUT_VALUES
+struct.pack_into("<Q", req, 328, 1)          #   1: muted
+struct.pack_into("<Q", req, 336, 1)          #   mask
+struct.pack_into("<I", req, 560, 1)          # num_lines
+for _ in range(50):
+    try:
+        chip = os.open("/dev/gpiochip0", os.O_RDWR)
+        try:
+            fcntl.ioctl(chip, iowr(0x07, 592), req)
+        finally:
+            os.close(chip)
+        break
+    except OSError:
+        time.sleep(0.1)
+else:
+    sys.exit("factory-run: line 37 (MUTE_AMP) stays busy: the prompts stay muted")
+fd = struct.unpack_from("<i", req, 588)[0]
+def mute(m): fcntl.ioctl(fd, iowr(0x0F, 16), bytearray(struct.pack("<QQ", m, 1)))
+def end(*_):
+    mute(1)
+    os._exit(0)
+signal.signal(signal.SIGTERM, end)
+signal.signal(signal.SIGINT, end)
+muted, last = 1, 0.0
+while True:
+    playing = False
+    for path in glob.glob("/proc/asound/Lite/pcm*p/sub*/status"):
+        try:
+            with open(path) as f:
+                s = f.read()
+        except OSError:
+            continue
+        playing = playing or any(w in s for w in ("RUNNING", "PREPARED", "DRAINING"))
+    now = time.monotonic()
+    if playing:
+        last = now
+        if muted:
+            mute(0)
+            muted = 0
+    elif not muted and now - last > 2.0:
+        mute(1)
+        muted = 1
+    time.sleep(0.02)
+EOF
+  amp_pid=$!
+  # The softvol control comes with the first open: a second of silence, then the level.
+  aplay -q -D device_speaker -t raw -f S16_LE -r 16000 -c 2 -d 1 /dev/zero 2>/dev/null \
+    || fail "the HAT v2 speaker (ReSpeaker Lite, card Lite) cannot be opened"
+  amixer -q -c Lite sset HAT "$LAMP_VOLUME%" || fail "the HAT v2 speaker cannot be set to $LAMP_VOLUME%"
+  spk=$(amixer -c Lite sget HAT | grep -o '\[[0-9]*%\]' | head -1 | tr -d '[]')
+  rec "SPEAKER_LEVEL=$spk (HAT v2: ReSpeaker Lite, softvol HAT Volume, this run only)" "LAMP_VOLUME=not set (HAT v2: lampOS has no v2 audio)"
+fi
 sleep 5; quiet_voice
 speak factory_checks_done
 
@@ -242,7 +353,8 @@ mapfile -t sv < <(sed -n 's/^RECORD //p' <<<"$out"); rec "${sv[@]}"
 touch_args=()
 if [[ $rc == 3 || ${CALIBRATE:-no} == yes ]]; then
   rm -f "$DIR/cal-touch.json"
-  status "RUNNING servo calibration (press the reset button when done, ${CAL_SECONDS:-300} s at most)"
+  end_press="the reset button"; [[ $HAT == v2 ]] && end_press="BT_3"
+  status "RUNNING servo calibration (press $end_press when done, ${CAL_SECONDS:-300} s at most)"
   out=$(python3 "$HOME_DIR/servo-calibrate.py" run "${CAL_SECONDS:-300}" 2>&1); rc=$?; echo "$out"
   mapfile -t cal < <(sed -n 's/^RECORD //p' <<<"$out"); rec "${cal[@]}"
   [[ $rc == 0 ]] || fail "servo calibration: $(sed -n 's/^RECORD SERVO_CAL=FAIL //p' <<<"$out")"
@@ -318,7 +430,8 @@ status "RUNNING 4d gaze"
 speak factory_gaze
 grep -q -- --gaze "$ENV_FILE" || { cp -p "$ENV_FILE" "$ENV_FILE.before-4d" && sed -i "s/^\(BODY_POSES=\".*\)\"\$/\1 --gaze $GAZE\"/" "$ENV_FILE"; }
 grep -q -- "--gaze $GAZE" "$ENV_FILE" || fail "4d: --gaze $GAZE is not in lamp.env"
-jq -e '(.head_pads | length) >= 2 and (.head_rest | length) == (.head_pads | length)' "$PINS" >/dev/null || fail "the pins file has no head pads"
+[[ $HAT == v2 ]] ||   # v2: the pins file is left as it is (input-check.py)
+  jq -e '(.head_pads | length) >= 2 and (.head_rest | length) == (.head_pads | length)' "$PINS" >/dev/null || fail "the pins file has no head pads"
 rec "$(grep ^BODY_POSES= "$ENV_FILE")" "FACTORY_4D=PASS $GAZE"
 
 # 4h the arm stress test (kyle-aus 30 Nov): the arm stands, swings its base and
