@@ -1910,6 +1910,10 @@ fn worker_command(
             role,
             var(crate::at_desk::ENVIRONMENT).as_deref(),
         ))
+        .envs(owner_away_keep_worker_environment(
+            role,
+            var(crate::at_desk::OWNER_AWAY_ENVIRONMENT).as_deref(),
+        ))
         .envs(face_no_face_hold_worker_environment(
             role,
             var(crate::memory_scope::NO_FACE_HOLD_ENVIRONMENT).as_deref(),
@@ -3231,6 +3235,16 @@ fn desk_owner_hold_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (role == "second" && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::at_desk::ENVIRONMENT, "on"))
+}
+
+// The owner turned away (#9374), to the same route: its late look latches
+// the keep there (`at_desk::owner_away`). The exact `on`.
+fn owner_away_keep_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (role == "second" && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::at_desk::OWNER_AWAY_ENVIRONMENT, "on"))
 }
 
 // The sticky plan's no-face hold (T1), to the one route whose memory scope
@@ -5486,6 +5500,7 @@ mod tests {
                     crate::attention::NEAR_CALIBRATED_ENVIRONMENT,
                     crate::memory_scope::GAP_ENVIRONMENT,
                     crate::at_desk::ENVIRONMENT,
+                    crate::at_desk::OWNER_AWAY_ENVIRONMENT,
                     crate::memory_scope::NO_FACE_HOLD_ENVIRONMENT,
                     crate::known_faces::STICKY_ENVIRONMENT,
                     crate::second_provider::worker::CARRIED_JOURNAL_ENVIRONMENT,
@@ -5989,6 +6004,7 @@ mod tests {
                     "LAMP_ONE_FACE_REMINDERS=on",
                     "LAMP_ONE_REPLY_WINDOW=on",
                     "LAMP_OPENS_FURTHER=on",
+                    "LAMP_OWNER_AWAY_KEEP=on",
                     "LAMP_OWNER_LINK=on",
                     "LAMP_OWNER_PLACE=on",
                     "LAMP_OWN_ELEVENLABS_URL=https://relay.example.invalid/api/v1/ai",

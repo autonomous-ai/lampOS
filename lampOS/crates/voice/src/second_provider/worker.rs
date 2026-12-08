@@ -7309,13 +7309,12 @@ pub fn serve(
                     // this refresh's observation, read after, may end it.
                     let read = tokio::task::spawn_blocking(move || {
                         // An unsure hold's name moved aside is still the
-                        // one known to this cache (#5738).
-                        // The eyes' held mark beside the known file, read
-                        // before the name so a match's write never reads as
-                        // held after it (`LAMP_FACE_STICKY`); and whether a
-                        // file is there at all, for why a line is the room's.
-                        let held = sticky && crate::known_faces::held_mark(&path);
-                        let path = crate::speaking_faces::known_or_held(&path);
+                        // one known to this cache (#5738), and the eyes'
+                        // held mark (`LAMP_FACE_STICKY`) read before the
+                        // name: either is a held name, never a naming at the
+                        // desk (S5); and whether a file is there at all, for
+                        // why a line is the room's.
+                        let (naming, path) = crate::memory_scope::Naming::read(&path, sticky);
                         let there = path.exists();
                         let mark = crate::known_faces::KnownMark::read(&path);
                         let at = Instant::now();
@@ -7323,11 +7322,11 @@ pub fn serve(
                             (mark, at),
                             crate::known_faces::FaceObservation::read(&path),
                             bus.as_deref().and_then(crate::known_faces::faces_in_view),
-                            (held, there),
+                            (naming, there),
                         )
                     })
                     .await;
-                    let Ok(((mark, at), observation, in_view, (held, there))) = read else {
+                    let Ok(((mark, at), observation, in_view, (naming, there))) = read else {
                         face_cache.replace_seen(token, None, None);
                         continue;
                     };
@@ -7337,7 +7336,7 @@ pub fn serve(
                         );
                     }
                     face_cache.known_file_there(there);
-                    face_cache.replace_marked(token, observation, in_view, held);
+                    face_cache.replace_marked(token, observation, in_view, naming);
                 }
             })
         });

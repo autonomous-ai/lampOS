@@ -10194,6 +10194,21 @@ open a call each time it passes a tier. The lamp run counts opened calls an
 hour with the switch on and off, with a played "Lamp" inside talk. Unset, nothing is ruled,
 `name/quiet` is never declared, and the journal line is the shadow's own.
 
+The path's three bars can be set (`LAMP_NAME_QUIET_BARS=<sure>,<bright>,<bright_db>`,
+read only with `LAMP_NAME_QUIET=on`): each a number or `off`, the two scores
+from 0.5 to 1 and the brightness from -20 to 20 dB. Unset or empty they are
+`0.999,0.9,-5.0`, the table above. `off` shuts a tier, and the bright tier
+is off with either of its two bars off. A value that does not parse is
+refused in the journal once at start, and the default bars stand. The line
+at start names the bars in force, as `quiet=sure=0.999,bright=0.9,bright_db=-5`.
+Nothing else moves with them: the lamp's own voice, a break, a late or
+short window, the two consumer switches, asleep and muted are as above. They
+are there so that a lamp run can try the bright tier from 0.8: on the first
+builder's offline replay of lamp-dbda's recording of 8 Dec (one lamp, not a
+lamp result) that opens three more calls of 400, no non-call play and
+nothing in the played meeting's 0.99 h; from 0.6 it would open a bare "Lamp"
+at 0.764, so 0.8 is the lowest to be tried.
+
 The ruling comes 1 s after the name's last step, so the question's
 line is judged with the call in hand when it ends later than that; a
 question that began and ended sooner was judged without it. The numbers
