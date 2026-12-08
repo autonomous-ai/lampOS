@@ -98,6 +98,15 @@ jobs:
         run: |
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0 -c clippy -c rustfmt
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: bus names accepted by the product validator
+        working-directory: lampOS/tools/bus-name-check
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/lamp-bus-name-check
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked --quiet
+          cargo run --locked --release --quiet -- ../..
       - name: stable promotion formatting and strict Clippy
         run: |
           cargo fmt --manifest-path .github/tools/lampos-promote/Cargo.toml --check
