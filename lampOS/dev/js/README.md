@@ -119,6 +119,38 @@ lm pub room/presence '{"someone": false, "nobody_s": 90}'
 lm pub room/presence '{"someone": true, "nobody_s": 0}'
 ```
 
+## In a browser page
+
+The same library runs in a page on your own computer, with no build step. Save this as
+`page.html` in `my-lamp`, with your lamp's name (on `lm sim`, its `127.0.0.1:8765`):
+
+```html
+<!doctype html>
+<meta charset="utf-8">
+<button id="hi">Say hi</button>
+<p id="who">…</p>
+<script type="module">
+  import * as lamp from "./node_modules/lampos-kit/src/index.js";
+
+  const l = await lamp.connect("lamp-1a2b.local");
+  document.querySelector("#hi").onclick = () => l.call("voice/say", { text: "Hi" });
+  for await (const { someone } of l.listen("room/presence")) {
+    document.querySelector("#who").textContent = someone ? "Someone is there" : "Nobody";
+  }
+</script>
+```
+
+Serve the folder, since a page opened as a file cannot load modules, then open
+`http://127.0.0.1:8000/page.html` in a current Chrome, Safari or Firefox:
+
+```sh
+python3 -m http.server 8000 --bind 127.0.0.1
+```
+
+It needs no password or CORS setup because the page is on your computer: the lamp takes a browser
+page served from `localhost` (or `127.0.0.1`), and its own pages, and answers any other site with
+403. Keep your page on `http://`: one served over `https://` may not open the lamp's `ws://`.
+
 ## TypeScript
 
 The types come with the library. Node 22.18 or newer runs a `.mts` file as it is. Save this as
