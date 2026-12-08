@@ -248,6 +248,11 @@ pub struct Wider<'a> {
     /// ([`search::alias_names`]), and "pet" for their one pet's. The same
     /// request: the person's lines are read once more inside it.
     pub alias: bool,
+    /// The voice's `LAMP_MEMORY_HITS_KEYWORDS_ONLY` (`"meaning":false`): a
+    /// fused search ([`RECALL_FUSED_ENVIRONMENT`]) never asks by meaning, so
+    /// a turn's time-bound hits search is not held by the model; keyword and
+    /// names still rank, as with meaning search off.
+    pub no_meaning: bool,
 }
 
 /// The switch lamp-memory reads from its own environment: a found line's
@@ -1428,7 +1433,7 @@ impl Days {
         // off or failing gives none: keyword and names still rank.
         let fused = self.recall_fused && lamp_msgs::known::is_person_id(person.as_str());
         let meant = fused.then(|| {
-            if self.semantic.is_none() {
+            if self.semantic.is_none() || wider.no_meaning {
                 return Vec::new();
             }
             // ponytail: any likeness counts; a floor score if a corpus shows

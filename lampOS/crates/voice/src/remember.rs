@@ -11312,6 +11312,42 @@ pub(crate) fn set_lookup_focus_for_test(on: bool) {
     LOOKUP_FOCUS_FOR_TEST.with(|cell| cell.set(on));
 }
 
+/// `on` only, off unless set (voice env): a turn's time-bound hits search
+/// ([`hits_with_journal_told`], within [`hits_within`]) says
+/// `"meaning":false`, so a fused memory (`LAMP_MEMORY_RECALL_FUSED`) never
+/// asks its meaning search for it: on 1208f with `LAMP_MEMORY_SEMANTIC` every
+/// such search was cut at its bound (`ms=149`, no ids). Keyword and names
+/// still rank; the recall tool's searches keep meaning. An older memory
+/// refuses the field and is asked once more without it ([`send_with_stem`]).
+/// Read once.
+pub const HITS_KEYWORDS_ONLY_ENVIRONMENT: &str = "LAMP_MEMORY_HITS_KEYWORDS_ONLY";
+static HITS_KEYWORDS_ONLY_SWITCH: OnceLock<bool> = OnceLock::new();
+#[cfg(test)]
+thread_local! {
+    /// [`HITS_KEYWORDS_ONLY_ENVIRONMENT`] for one test's own thread.
+    static HITS_KEYWORDS_ONLY_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether [`HITS_KEYWORDS_ONLY_ENVIRONMENT`] is on in this process.
+pub fn hits_keywords_only_on() -> bool {
+    #[cfg(test)]
+    if HITS_KEYWORDS_ONLY_FOR_TEST.with(std::cell::Cell::get) {
+        return true;
+    }
+    *HITS_KEYWORDS_ONLY_SWITCH.get_or_init(|| {
+        std::env::var(HITS_KEYWORDS_ONLY_ENVIRONMENT)
+            .ok()
+            .as_deref()
+            == Some("on")
+    })
+}
+
+/// [`hits_keywords_only_on`] on or off for the calling test's thread alone.
+#[cfg(test)]
+pub(crate) fn set_hits_keywords_only_for_test(on: bool) {
+    HITS_KEYWORDS_ONLY_FOR_TEST.with(|cell| cell.set(on));
+}
+
 /// What a turn's told search asks with [`lookup_focus_on`]: [`hit_words`]
 /// of `heard` without [`ASK_WORDS`], and with `spanned` (a time phrase
 /// [`focus_span`] reads as the span) without a time word
@@ -11391,7 +11427,9 @@ fn send_with_stem(
     let not_ids = fields.remove("not_ids").is_some();
     // `LAMP_MEMORY_LOOKUP_FOCUS`'s `alias`, which an older memory refuses too.
     let alias = fields.remove("alias").is_some();
-    if !(stem || not_ids || alias) {
+    // `LAMP_MEMORY_HITS_KEYWORDS_ONLY`'s `meaning`, likewise.
+    let meaning = fields.remove("meaning").is_some();
+    if !(stem || not_ids || alias || meaning) {
         return answer;
     }
     eprintln!("lamp-voice provider: an older memory refused a stemmed search; sent as before");
@@ -11850,6 +11888,9 @@ fn hits_with_journal_told(
         }
     }
     stem_fields(&mut search);
+    if hits_keywords_only_on() {
+        search["meaning"] = json!(false);
+    }
     // Nobody placed, no journal line at all, with either switch (#4196;
     // the Lead's fix on #9623): a verbatim line said in the room is never
     // told to a voice nobody placed, whatever it asks. Its kept things stay
@@ -32788,6 +32829,42 @@ mod tests {
                 "day_to":"2026-10-14","limit":8,"max_bytes":4096,"person":"p-1"}))
         );
         let _ = std::fs::remove_file(&socket);
+    }
+
+    /// `LAMP_MEMORY_HITS_KEYWORDS_ONLY`: on, the turn's hits search says
+    /// `"meaning":false` (the store's meaning search never holds it past
+    /// `hits_within`); off, the field is absent, as before. The kept list
+    /// never carries it.
+    #[test]
+    fn the_keywords_only_switch_asks_the_hits_search_without_meaning() {
+        const NOW: u64 = 1_792_000_000_000;
+        for on in [false, true] {
+            let (socket, served) = memory(
+                &format!("hits-keywords-{on}"),
+                2,
+                |_| json!({"ok":true,"entries":[]}),
+            );
+            set_hits_keywords_only_for_test(on);
+            let _ =
+                hits_with_journal_told(&socket, Some("p-1"), "the wedding", NOW, None, &[], None);
+            set_hits_keywords_only_for_test(false);
+            let asked = served.join().unwrap();
+            let search = asked
+                .iter()
+                .find(|request| request["op"] == "search")
+                .unwrap();
+            let kept = asked
+                .iter()
+                .find(|request| request["op"] == "kept")
+                .unwrap();
+            assert_eq!(
+                search.get("meaning"),
+                on.then_some(&json!(false)),
+                "{search}"
+            );
+            assert!(kept.get("meaning").is_none(), "{kept}");
+            let _ = std::fs::remove_file(&socket);
+        }
     }
 
     /// #9390: the journal's week is today and the six days before it, both

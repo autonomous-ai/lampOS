@@ -106,6 +106,10 @@ enum Extra {
         /// ones. Absent or empty, as before.
         #[serde(default)]
         also: Vec<String>,
+        /// The voice's `LAMP_MEMORY_HITS_KEYWORDS_ONLY`: `false` never asks
+        /// by meaning (`Wider::no_meaning`). Absent or `true`, as before.
+        #[serde(default = "meaning_default")]
+        meaning: bool,
     },
     /// The legacy `recall` with any of #2176's fields: a span of days
     /// (`day_from`, `day_to`) or `recall_v2`. Without them a recall is the
@@ -597,6 +601,11 @@ enum Extra {
     },
 }
 
+/// A search asks by meaning unless it says `"meaning":false`.
+fn meaning_default() -> bool {
+    true
+}
+
 fn one(person: Who) -> Result<Person> {
     match person {
         Who::Unsaid => Ok(Person::everyone()),
@@ -1065,6 +1074,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             day_lines,
             alias,
             also,
+            meaning,
         } => {
             // `more` is said only for a span of days (#3627); dated kept
             // entries can still carry `on` without a span (#3987).
@@ -1084,6 +1094,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 guest,
                 day_lines,
                 alias,
+                no_meaning: !meaning,
             };
             let (records, more) = store.search_wider_more(
                 &person,
@@ -1198,6 +1209,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 guest,
                 day_lines,
                 alias,
+                no_meaning: false,
             };
             let (entries, more) = store.recall_wider_more(
                 &person,
