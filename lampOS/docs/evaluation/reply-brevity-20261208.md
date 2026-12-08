@@ -306,3 +306,88 @@ V10 CHAT SHA256: `7c748d95fdd1c69ef0e1f5ff9d6b2e9b964ac3ac914637b8a0341ea1b0dd46
 Experiment SHA256: `deea8466d62f29e6e5202cee0c1db78b13f20e7e120ea040d19518a462d04e05`.
 Author-generated wording/run receipt SHA256:
 `9c1b416a4055a02117771a8cedc7645f06cd195471691085fd53d0a394fb01f2`.
+
+## V11 plan: one missing-fact stopping rule
+
+V9's nine non-good texts comprise one unnecessary district list, one missing
+explicit country, two unsupported-precision/correction failures and five
+withheld reference disputes. Three fail suitable length: the list, country
+nonanswer and invented episode precision. Four candidate cleanup errors remain
+primary failures; three otherwise-good texts explain primary 18 versus text 21.
+
+V11 changes only the missing-fact sentence: say only that the fact is not given,
+without possible answers, examples or lists. All other v9 wording stays intact.
+The baseline is now fresh retained v9, not #9844 v5. The same 30 questions, worker,
+first-attempt policy, blind judges and absolute targets apply; also require no
+regression in audited good/correct counts against fresh v9. Wrong facts and the
+country omission remain separately tracked; this narrow change does not claim
+to fix them. No case/arm starts after 20:25; the current bounded attempt may
+finish, with time reserved for 20:43 readiness. A guard stop is not a passing run.
+The frozen plan and results are retained at `/tmp/third-9695-development-v11`; see below.
+
+## V11 result: rejected against fresh v9
+
+Both independent agent reviews were sealed and their hashes verified before
+scoring. The baseline is fresh v9, unlike the v5 baseline used for v6–v10.
+All 60 first attempts remain. The same 30 public development requests, worker
+18217, frozen rubric and thresholds apply; none of these are held-out results.
+
+| V11 comparison | Fresh v9 baseline | V11 candidate |
+|---|---:|---:|
+| Good, all first attempts | 12/30 | 10/30 |
+| Correct, all first attempts | 13/30 | 11/30 |
+| Suitable length, all first attempts | 15/30 | 12/30 |
+| Good, audited text | 19/30 | 18/30 |
+| Correct, audited text | 22/30 | 19/30 |
+| Suitable length, audited text | 25/30 | 25/30 |
+| Character, audited text | 30/30 | 28/30 |
+| Both judges prefer, audited text | 7/30 | 3/30 |
+| Normal / error outcomes | 17 / 13 | 14 / 16 |
+| Audited complete texts | 30/30 | 29/30 |
+| Median first text, clean completions | 1395 ms | 1432 ms |
+| P90 first text, clean completions | 2066 ms | 2117.9 ms |
+| Median first text, audited text | 1241.5 ms | 1348 ms |
+| P90 first text, audited text | 1968.5 ms | 2070 ms |
+| Median turn completion, audited text | 2588.5 ms | 2897 ms |
+| Median reply words, audited text | 14 | 11 |
+
+Thirteen baseline and fifteen candidate complete-text shutdown errors remain
+primary failures. Candidate context-050 times out on its first context turn,
+then fails cleanup; it has no target reply and remains failed in both views.
+Six reference disputes per arm remain withheld. The text-only audit establishes
+neither successful cleanup nor speech delivery. Primary pairwise preference
+counts are baseline 3, candidate 0; only nine pairs completed normally.
+
+The district-list case uncertainty-047 and lookup-padding case facts-046 pass
+suitable length. Context-049 still denies a fact before repeating it and fails
+length/correctness. Grounding repair uncertainty-043 passes, but uncertainty-050
+adds an inland location absent from its passage and fails. Facts-041 also
+confuses haploid cells with generic precursors. Facts-043 includes an unsupported
+search preface and extra episode detail. Facts-048 now passes, while facts-044
+adds a disputed original-stage attribution. Context-050 supplies no evidence
+that the missing-country problem was fixed. Uncertainty-049 is correct but lists
+unneeded island names. Across all text pairs, three become good and four cease
+to be good; among the 29 complete-text pairs, good replies are 19 versus 18.
+
+Both first-text limits pass: +2.7% for clean completions and +8.6% for audited
+text. These are input-to-first-text measurements, not acoustic onset. Timing
+conditions on completion; missing replies have no timing value. Shared-host and
+remote-model variation remain uncontrolled. No own builds or lifecycle tests
+ran during collection; source/packaging reads overlapped it.
+
+**Reject v11.** Suitable length misses 28/30, correctness misses 22/30, one of
+three padding cases and one of two grounding repairs fail, and both fresh-v9
+non-regression checks fail. All 380 local tests, formatting and strict Mac/ARM64
+Clippy passed before collection; they do not override these quality failures.
+The tested source stays in the private v11 evidence folder. Restore exact v9
+source at `99bb8c12c04e18597c3fb620e8a3018a855eabb1`; #9877 stays draft. No device,
+human-panel, two-lamp goal or audible improvement is established. Tonight's
+approved kits contain neither this wording nor the draft v9 wording.
+
+V11 CHAT SHA256: `781a1fcdb417123386e9dd9148b7a200b074649540c8b0b95b92eb01b84e78dd` (1,883 bytes).
+Experiment SHA256: `806ba618701bc3beb3d5703f56b6d56049bfa36cc259f62945e98978b906ec3e`.
+Packet canonical SHA256: `597ec26666ae912f7981a235ac5fd64838f6c91af2319c68b6f5bcef1df00a7d`.
+Reviewer 1 SHA256: `73a3506a5b41289928247a21e692b559d0a26e575d1826b30ba070eb9c0732db`.
+Reviewer 3 SHA256: `9ef8d55ede0988cf12e46a86a5c75f92ecb7aa36c58ee232b75498b7dff64648`.
+Author-generated wording/run receipt SHA256:
+`8713ae45438336dd76ed1e409e9da662d87c0cbc4c6d8f8a1d5b9cb287e6978a`.

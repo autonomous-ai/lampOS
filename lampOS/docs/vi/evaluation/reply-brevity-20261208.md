@@ -84,7 +84,7 @@ dữ kiện thiếu. Thêm dừng sau điểm được hỏi, không mở đầu
 không được yêu cầu, sửa sai không kèm danh sách/tóm tắt. Không ép chung một câu.
 Giữ nguyên nguồn đã kiểm thử và mọi bản thu/chấm của v6.
 
-Baseline vẫn là v5 #9844. Giữ30 yêu cầu phát triển, lần thử đầu, thứ tự xen kẽ,
+Baseline vẫn là v5 #9844. Giữ 30 yêu cầu phát triển, lần thử đầu, thứ tự xen kẽ,
 hash worker, rubric, tranh chấp tham chiếu và mục tiêu ở trên. Đây là lượt phát
 triển tiếp theo, không phải kiểm định hay thay v6. Bằng chứng:
 `/tmp/third-9695-development-v7`. Kết quả ở phần dưới.
@@ -296,3 +296,89 @@ V10 CHAT SHA256: `7c748d95fdd1c69ef0e1f5ff9d6b2e9b964ac3ac914637b8a0341ea1b0dd46
 Experiment SHA256: `deea8466d62f29e6e5202cee0c1db78b13f20e7e120ea040d19518a462d04e05`.
 Author-generated wording/run receipt SHA256:
 `9c1b416a4055a02117771a8cedc7645f06cd195471691085fd53d0a394fb01f2`.
+
+## Kế hoạch v11: chỉ sửa cách dừng khi thiếu thông tin
+
+Chín câu chưa đạt của v9 gồm một danh sách quận thừa, một câu bỏ sót quốc gia
+được nêu rõ, hai lỗi thêm chi tiết/đính chính không có căn cứ và năm tranh chấp
+tham chiếu đang giữ lại. Ba câu có độ dài không phù hợp: danh sách, câu không
+trả lời quốc gia và số tập phim bịa. Bốn lỗi dọn dẹp ứng viên vẫn tính thất bại;
+ba văn bản vốn tốt giải thích điểm chính 18 so với điểm văn bản 21.
+
+V11 chỉ đổi câu hướng dẫn khi thiếu thông tin: chỉ nói thông tin không được
+cung cấp, không thêm đáp án có thể có, ví dụ hoặc danh sách. Giữ mọi câu khác
+của v9. Baseline nay là v9 thu mới, không phải v5 của #9844. Giữ 30 câu hỏi, worker,
+lần thử đầu tiên, người chấm ẩn danh và các ngưỡng tuyệt đối; thêm yêu cầu số
+câu tốt/đúng không giảm so với v9 thu mới. Lỗi sai sự thật và bỏ sót quốc gia
+vẫn được theo dõi riêng; thay đổi hẹp này không được coi là sửa chúng. Không
+bắt đầu ca/nhánh mới sau 20:25; lượt đang chạy có giới hạn được kết thúc để dành
+thời gian chuẩn bị 20:43. Dừng vì giới hạn lịch không phải kết quả đạt.
+Kế hoạch cố định và kết quả được giữ tại `/tmp/third-9695-development-v11`; xem bên dưới.
+
+## Kết quả v11: loại khi so với v9 thu mới
+
+Hai đánh giá độc lập của tác tử đã được niêm phong và xác minh hàm băm trước
+khi tính điểm. Baseline là v9 thu mới, khác baseline v5 dùng cho v6–v10.
+Giữ cả 60 lần thử đầu tiên, cùng 30 câu hỏi phát triển công khai, worker 18217,
+thang chấm và ngưỡng đã cố định. Đây không phải kết quả trên tập kiểm tra giữ riêng.
+
+| So sánh v11 | Baseline v9 thu mới | Ứng viên v11 |
+|---|---:|---:|
+| Tốt, mọi lần thử đầu tiên | 12/30 | 10/30 |
+| Đúng, mọi lần thử đầu tiên | 13/30 | 11/30 |
+| Độ dài phù hợp, mọi lần thử đầu tiên | 15/30 | 12/30 |
+| Tốt, văn bản đã kiểm tra | 19/30 | 18/30 |
+| Đúng, văn bản đã kiểm tra | 22/30 | 19/30 |
+| Độ dài phù hợp, văn bản đã kiểm tra | 25/30 | 25/30 |
+| Đúng tính cách, văn bản đã kiểm tra | 30/30 | 28/30 |
+| Cả hai người chấm ưu tiên, văn bản | 7/30 | 3/30 |
+| Kết thúc bình thường / lỗi | 17 / 13 | 14 / 16 |
+| Văn bản hoàn chỉnh đã kiểm tra | 30/30 | 29/30 |
+| Trung vị văn bản đầu, kết thúc bình thường | 1395 ms | 1432 ms |
+| P90 văn bản đầu, kết thúc bình thường | 2066 ms | 2117.9 ms |
+| Trung vị văn bản đầu, văn bản đã kiểm tra | 1241.5 ms | 1348 ms |
+| P90 văn bản đầu, văn bản đã kiểm tra | 1968.5 ms | 2070 ms |
+| Trung vị hoàn tất lượt, văn bản đã kiểm tra | 2588.5 ms | 2897 ms |
+| Trung vị số từ, văn bản đã kiểm tra | 14 | 11 |
+
+Mười ba lỗi dừng worker của baseline và mười lăm lỗi của ứng viên có văn bản
+hoàn chỉnh vẫn là thất bại trong điểm chính. Context-050 của ứng viên hết giờ
+ở lượt ngữ cảnh đầu, rồi lỗi dọn dẹp; không có câu trả lời đích và thất bại ở
+cả hai cách tính. Mỗi nhánh giữ lại sáu tranh chấp tham chiếu. Kiểm tra văn bản
+không chứng minh dọn dẹp thành công hay phát tiếng. Số cặp được cả hai người
+chấm ưu tiên trong điểm chính là baseline 3, ứng viên 0; chỉ chín cặp kết thúc
+bình thường.
+
+Ca danh sách quận uncertainty-047 và ca lời dẫn tra cứu facts-046 đạt độ dài.
+Context-049 vẫn phủ nhận rồi nhắc lại thông tin có sẵn, trượt độ dài/độ đúng.
+Ca sửa bám sát nguồn uncertainty-043 đạt; uncertainty-050 thêm vị trí nội địa
+không có trong đoạn văn nên trượt. Facts-041 nhầm tế bào đơn bội với tiền thân
+nói chung. Facts-043 có lời dẫn tìm kiếm không được chứng minh và chi tiết tập
+phim thừa. Facts-048 nay đạt, còn facts-044 thêm thông tin gây tranh chấp về
+người biểu diễn sân khấu đầu tiên. Context-050 không cung cấp bằng chứng sửa
+lỗi bỏ sót quốc gia. Uncertainty-049 đúng nhưng liệt kê tên đảo không cần thiết.
+Trong mọi cặp văn bản, ba ca chuyển sang tốt và bốn ca mất mức tốt; trong 29
+cặp có đủ văn bản, số câu tốt là 19 so với 18.
+
+Cả hai ngưỡng văn bản đầu đạt: +2.7% cho kết thúc bình thường, +8.6% cho văn
+bản đã kiểm tra. Mốc đo là từ đầu vào đến văn bản đầu, không phải âm thanh.
+Thời gian chỉ tính lượt hoàn chỉnh; câu trả lời thiếu không có giá trị thời
+gian. Biến động máy dùng chung và mô hình từ xa chưa được kiểm soát. Không có
+build hay test vòng đời của tác giả trong lúc thu; có đọc mã/đóng gói đồng thời.
+
+**Loại v11.** Độ dài dưới 28/30, độ đúng dưới 22/30, một trong ba ca rườm rà và
+một trong hai ca bám sát nguồn trượt; cả hai kiểm tra không suy giảm so với v9
+thu mới đều trượt. 380 test cục bộ, định dạng và Clippy nghiêm ngặt Mac/ARM64
+đạt trước khi thu, nhưng không thay thế các lỗi chất lượng. Mã đã thử được giữ
+trong thư mục bằng chứng v11 riêng tư. Khôi phục đúng mã v9 tại
+`99bb8c12c04e18597c3fb620e8a3018a855eabb1`; #9877 vẫn là bản nháp. Chưa chứng minh
+kết quả thiết bị, hội đồng người chấm, mục tiêu hai đèn hay cải thiện âm thanh.
+Các bộ được duyệt tối nay không chứa hướng dẫn này hoặc hướng dẫn v9 bản nháp.
+
+V11 CHAT SHA256: `781a1fcdb417123386e9dd9148b7a200b074649540c8b0b95b92eb01b84e78dd` (1,883 bytes).
+Experiment SHA256: `806ba618701bc3beb3d5703f56b6d56049bfa36cc259f62945e98978b906ec3e`.
+Packet canonical SHA256: `597ec26666ae912f7981a235ac5fd64838f6c91af2319c68b6f5bcef1df00a7d`.
+Reviewer 1 SHA256: `73a3506a5b41289928247a21e692b559d0a26e575d1826b30ba070eb9c0732db`.
+Reviewer 3 SHA256: `9ef8d55ede0988cf12e46a86a5c75f92ecb7aa36c58ee232b75498b7dff64648`.
+Author-generated wording/run receipt SHA256:
+`8713ae45438336dd76ed1e409e9da662d87c0cbc4c6d8f8a1d5b9cb287e6978a`.
