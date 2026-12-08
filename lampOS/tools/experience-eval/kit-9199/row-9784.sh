@@ -327,7 +327,7 @@ post START "$WHAT, about $([[ -n $AB ]] && echo $((PAIRS * 2 * 40)) || echo 50) 
   done; p=$(cat "$OUT/py.pid" 2>/dev/null); [[ -n $p ]] && { pkill -TERM -P "$p"; kill -TERM "$p"; } 2>/dev/null ) &
 RENEWER=$!
 rc_res() { case $1 in 2) echo "VOID: run.py rc 2 (EARSHOT-FAIL: the lamp did not hear this Mac)";; 3) echo "VOID: run.py rc 3 (a reminder or timer due within 60 min)";;
-  5) echo "VOID: run.py rc 5 (PLAY-FAIL: a line did not play on the lamp's Mac)";; 4) echo "VOID: run.py rc 4 (not quiet for 12 min)";; *) echo "${RES:-VOID: run.py rc $1}";; esac; }
+  5) echo "VOID: run.py rc 5 (PLAY-FAIL: a line did not play on the lamp's Mac)";; 4) echo "VOID: run.py rc 4 (not quiet for 40 min)";; *) echo "${RES:-VOID: run.py rc $1}";; esac; }
 if [[ -n $AB ]]; then   # ---- AB=1: stage once, then A, B, A, B ... each a run.py block; the put-back is finish's
   ab_stage || exit 1
   B_SW="+ #$AB_PR ${AB_HEAD:0:10}: $(printf '%s; ' "${AB_B[@]}" | sed 's/ [0-9a-f]\{64\}/ artifact binary/g; s/; $//')"

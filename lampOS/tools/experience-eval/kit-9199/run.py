@@ -8,6 +8,9 @@ import math
 import shlex
 import tempfile
 
+# Minutes a block waits for 60 s with no heard line before it gives up (rc 4).
+QUIET_WAIT_MIN = 40
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import scenes, score  # noqa: E402
 import journal_counts
@@ -507,14 +510,16 @@ def run_main():
         print(f"written {base}.json")
         return 0
     log(f"START label={args.label} switches={args.switches!r} build={build} scenes={args.scenes} pause={args.pause}")
-    for _ in range(6):
-        spoken = lamp("sudo -n journalctl -u lamp-voice --since '-2min' --no-pager -o cat | grep -c -E 'heard [1-9][0-9]* words'")
+    # Room talk pauses the block, not the run (the Lead 8 Dec 20:10): it starts after 60 s with no heard line, checked
+    # each minute for up to QUIET_WAIT_MIN. The wait is before `started`, so it is outside measurement.duration_s.
+    for waited in range(QUIET_WAIT_MIN + 1):
+        spoken = lamp("sudo -n journalctl -u lamp-voice --since '-60s' --no-pager -o cat | grep -c -E 'heard [1-9][0-9]* words'")
         if spoken.strip() in ("0", ""):
             break
-        log(f"SOMEONE SPOKE in the last 2 min ({spoken.strip()} lines): waiting 2 min of quiet")
-        time.sleep(120)
-    else:
-        log("NOT QUIET for 12 min: not playing at a desk in use"); return 4
+        if waited == QUIET_WAIT_MIN:
+            log(f"NOT QUIET for {QUIET_WAIT_MIN} min: not playing at a desk in use"); return 4
+        log(f"SOMEONE SPOKE in the last 60 s ({spoken.strip()} lines): paused, checking again in 60 s")
+        time.sleep(60)
     log("PRECHECK\n" + lamp_script("precheck.sh", "mark"))
     with open(LOG) as stream:
         precheck_log = stream.read().split("PRECHECK")[-1]

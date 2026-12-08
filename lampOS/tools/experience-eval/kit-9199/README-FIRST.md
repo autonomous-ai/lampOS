@@ -73,3 +73,5 @@ lock lapses 600 s after its last renew, so that line is the real hold. The put-b
 again and diffs `lamp/state.sh` before and after (build, running exe sha256 of the six units, every file under
 `/run/systemd/system`, Speaker, live mute): any difference is STOPPED with the lock kept. Lamp-side scripts reach
 lamp-actions through `lamp/call.sh`, sent inline, so nothing is written on the lamp but `/run/lampos-eval`.
+
+**Quiet gate (8 Dec 20:10, the Lead).** Each block starts after 60 s with no heard line, checked every minute for up to 40 min (`run.py` `QUIET_WAIT_MIN`). Room talk pauses that block; only 40 min without a quiet minute VOIDs the run (rc 4). The wait comes before the block's `started`, so it is not part of `measurement.duration_s`, and per-hour rates leave it out on both arms.
