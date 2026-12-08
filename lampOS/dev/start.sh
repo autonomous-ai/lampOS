@@ -31,6 +31,9 @@ main() {
     [ ! -f "$out/status" ] || status=$(cat "$out/status")
     lamp=$(sed -n 's/^ *export LAMP=//p' "$out/hello")
     rm -rf "$out"
+    if [ "$status" = 3 ]; then # lm's "can't connect": the install itself worked
+        printf 'the kit is installed. No lamp? Run lm sim in a second terminal, then paste its export LAMP line here.\n'
+    fi
     # A script can't set the terminal's environment: the one line to paste, said last.
     path=""
     case ":$given_path:" in
