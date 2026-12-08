@@ -66,3 +66,17 @@ tar -xf friday-analysis.tar
 ```
 
 Two builds produced identical bytes. A clean extraction reproduced the paired five-question synthetic recordings through the offline word decoder, room exporter, whole-answer check and block comparison. All five acoustic pairs and all three corroborated-content pairs recovered the planted 200 ms at p50 and p90. The complete comparison matched the earlier bound result. The extracted Node tests (9), clock tests (5), whole-answer tests (3) and reference-bank tests (3) passed. The holder’s local decoder environment and model are external inputs. Friday’s operational kit also needs the promoted executable, verified settings, recording and playback controls, and its fresh kit read.
+
+### Observe each arm’s running settings
+
+For the Friday operational kit review, `arm_settings.py observe` is a read-only command for the lamp holder. It reads the actual running voice executable and service invocation. It records the mode, simple-call, prepared-chat, provider-clock, early-finalize and Flux settings. The other `LAMP_*` values and command line contribute to a digest. Output contains the recognized setting codes, process identifiers, digests and wall-clock brackets. Each arm needs a receipt before and after its block. Save receipts outside the recording directory. The holder should use the independently verified executable digest from the promoted build’s manifest.
+
+```sh
+python3 arm_settings.py observe > before.json
+python3 arm_settings.py compare EXPECTED_VOICE_SHA256 OFF_BEFORE OFF_AFTER ON_BEFORE ON_AFTER
+python3 -I test_arm_settings.py
+```
+
+The offline comparison accepts either arm order. It checks the executable, other settings and system boot, a single unchanged service invocation within each observation pair, two different invocations across the arms, and prepared chat enabled with the comparison switch unset or set to `end` in the respective arm. It prints the common simple-call and stage-clock settings and the two observation brackets. Compare those brackets to the actual capture window before attributing a block. A simple-call value of `on` records configuration. The effective prompt on a particular turn and Nova’s actual service events need their own evidence. Synthetic controls covered altered config, command line, process, executable, boot label, duplicate settings, overlapping times and both block orders. This tool has had no device run.
+
+Trên lamp-dbda, người giữ đèn có thể dùng `observe` để ghi lại cấu hình của tiến trình giọng nói trước và sau mỗi lượt thử. Lệnh chỉ đọc, rồi in mã cấu hình và mã băm. Dùng `compare` ngoại tuyến để kiểm tra hai lượt chạy cùng bản chương trình và cùng các thiết lập còn lại. Đối chiếu khoảng thời gian in ra với bản ghi thực tế.
