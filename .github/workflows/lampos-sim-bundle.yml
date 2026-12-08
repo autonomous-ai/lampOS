@@ -1,0 +1,76 @@
+name: lampOS virtual lamp bundle
+
+# The virtual lamp as binaries a developer downloads and runs with no Docker
+# (lampOS/tools/native-sim.sh): lamp-sim, lamp-body, lamp-control, lamp-bridge and lamp-skills for
+# Linux x86_64 and macOS arm64. Each bundle is run (the kit's `lm hello`) before it is kept.
+# Artifacts only: nothing is published as a release or to a feed.
+on:
+  push:
+    branches: [lamp-voice]
+    paths:
+      - 'lampOS/crates/sim/**'
+      - 'lampOS/dev/bridge/**'
+      - 'lampOS/tools/native-sim*.sh'
+      - '.github/workflows/lampos-sim-bundle.yml'
+  pull_request:
+    branches: [lamp-voice]
+    paths:
+      - 'lampOS/tools/native-sim*.sh'
+      - '.github/workflows/lampos-sim-bundle.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lampos-sim-bundle-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bundle:
+    name: lampOS virtual lamp bundle — ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # 22.04, not newer: its glibc (2.35) is the oldest the Linux bundle then asks for.
+          - platform: linux-x64
+            runner: ubuntu-22.04
+          - platform: macos-arm64
+            runner: macos-15
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - name: system packages (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get --error-on=any update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates curl git build-essential pkg-config clang libclang-dev libasound2-dev
+      - uses: actions/checkout@v4
+      - name: Rust 1.96.0
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: restore the registry
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: lampos-sim-bundle-${{ matrix.platform }}-${{ hashFiles('lampOS/Cargo.lock') }}
+          restore-keys: lampos-sim-bundle-${{ matrix.platform }}-
+      - name: build (release)
+        working-directory: lampOS
+        run: cargo build --release --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills -p lamp-bridge
+      - name: pack, then run the unpacked bundle with the kit
+        working-directory: lampOS
+        run: |
+          bash tools/native-sim-bundle.sh target/release ${{ matrix.platform }} "$RUNNER_TEMP/bundle"
+          cat "$RUNNER_TEMP/bundle"/*.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lamp-sim-${{ matrix.platform }}
+          path: ${{ runner.temp }}/bundle/
+          if-no-files-found: error
+          retention-days: 30
