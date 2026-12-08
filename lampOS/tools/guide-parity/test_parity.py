@@ -6,6 +6,7 @@ import json
 import struct
 import subprocess
 import sys
+from contextlib import nullcontext
 from pathlib import Path
 
 import pytest
@@ -218,6 +219,17 @@ def test_a_base_that_stays_turned_ends_the_wait_after_a_minute():
     poses = iter([{"base_yaw": 0.19}] * 9)
     assert run.turned_away(poses, lambda: next(ticks)) == 0.19
     assert len(list(poses)) == 7
+
+
+@pytest.mark.parametrize("argv,failed", [([], 0), (["--virtual", "127.0.0.1:1"], 1)])
+def test_lm_sims_known_rows_are_not_excused_on_the_container(monkeypatch, tmp_path, capsys, argv, failed):
+    kept = json.loads((run.HERE / "real" / "py07.json").read_text())
+    monkeypatch.setattr(run, "record", lambda *_: {**kept, "exit": 1})
+    monkeypatch.setattr(run, "fill_room", lambda: None)
+    monkeypatch.setattr(run, "Simulated", lambda: nullcontext("lm sim"))
+    monkeypatch.setattr(sys, "argv", ["run.py", *argv, "py07"])
+    assert run.main() == failed
+    assert ("(known:" in capsys.readouterr().out) == (not failed)
 
 
 def test_the_same_run_matches():

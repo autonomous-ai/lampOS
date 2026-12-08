@@ -62,7 +62,7 @@ PROGRAMS = [
     Program("p4-focus-buddy", "showcase/focus-buddy/main.py", timeout=175, scenario="round", tick=1.0),
 ]
 
-# Rows known to differ from the real lamp, each with why. Listed in every report; they do not fail the run.
+# Rows `lm sim` is known to differ on, each with why. Listed in every report; they do not fail an lm sim run.
 KNOWN: dict[str, str] = {
     "py07": "lm sim has no camera or microphone",
     "p4-turn-to-face": "lm sim has no body/gaze service",
