@@ -1,4 +1,5 @@
 import base64
+import io
 import json
 import os
 import sys
@@ -207,6 +208,8 @@ class KitTests(unittest.TestCase):
             for ask, said, heard, expected in [
                 ("What is two plus two?", "Four.", "four", "measured"),
                 ("What is two plus two?", "4.", "four", "measured"),
+                ("What is two plus two?", "4.", "-4.", "unverified_answer_words"),
+                ("What is two plus two?", "4.", "4%", "unverified_answer_words"),
                 ("What is two plus two?", " FOUR! ", "four", "measured"),
                 ("What is two plus two?", "-4.", "four", "answer_form_unverified"),
                 ("What is two plus two?", "4%", "four", "answer_form_unverified"),
@@ -276,10 +279,12 @@ class KitTests(unittest.TestCase):
                     },
                     root / "ask.wav",
                     score,
-                    lambda _, heard=heard: [
-                        (word, 0.12 + i * 0.15, 0.99)
-                        for i, word in enumerate(heard.split())
-                    ],
+                    lambda _, heard=heard: report.decoded_words(
+                        [
+                            (word, 0.12 + i * 0.15, 0.99)
+                            for i, word in enumerate(heard.split())
+                        ]
+                    ),
                     {"pair": 1},
                 )
                 if expected == "measured":
@@ -485,6 +490,40 @@ class KitTests(unittest.TestCase):
             ),
             ["eleven", "in", "base", "three"],
         )
+
+    def test_room_decoder_preserves_raw_semantics_and_word_edges(self):
+        for raw in ["-4.", "−4.", "4%", "4.0", "4²", "$4"]:
+            self.assertEqual(report.decoded_words([(raw, 0.12, 0.95)]), [])
+        self.assertEqual(
+            report.decoded_words([(" 4", 0.12, 0.95), ("%", 0.4, 0.9)]), []
+        )
+        self.assertEqual(
+            report.decoded_words([(" 8", 0.12, 0.95), (" legs.", 0.4, 0.9)]),
+            [("8", 0.12, 0.95), ("legs", 0.4, 0.9)],
+        )
+        self.assertEqual(
+            report.decoded_words([(" 4.", 0.12, 0.99)]), [("4", 0.12, 0.99)]
+        )
+
+    def test_raw_decoder_pipe_rejects_symbols_on_either_decode(self):
+        import numpy as np
+
+        child = mock.MagicMock()
+        child.stdout = io.BytesIO(
+            b'ready\n[[" -4.",0.12,0.99]]\n[[" 4%",0.12,0.99]]\n[[" Four.",0.12,0.99]]\n'
+        )
+        child.stdin = io.BytesIO()
+        with (
+            mock.patch.dict(os.environ, ANSWER_VENV="/fake", ANSWER_MODEL="/fake"),
+            mock.patch.object(report.subprocess, "Popen") as popen,
+        ):
+            popen.return_value.__enter__.return_value = child
+            with report.room_reader() as decode:
+                chunk = np.zeros(320, dtype=np.int16)
+                self.assertEqual(decode(chunk), [])
+                self.assertEqual(decode(chunk), [])
+                self.assertEqual(decode(chunk), [("four", 0.12, 0.99)])
+            self.assertTrue(child.stdin.closed)
 
     def test_answer_form(self):
         self.assertFalse(report.first_answer(["four", "hundred"], "four|4"))

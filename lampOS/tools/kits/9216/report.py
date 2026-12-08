@@ -2,12 +2,16 @@
 """Count all attempts, then compare the same qualified question in both arms."""
 
 import argparse
+import base64
 import json
+import os
 import re
+import subprocess
 import sys
 import tempfile
 import zipfile
 from collections import Counter, defaultdict
+from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
@@ -53,6 +57,50 @@ def emitted_answer(texts, choices, scorer):
         return None
     tokens = scorer.spoken_tokens(phrase[1].lower().split())
     return tokens if first_answer(tokens, choices) else None
+
+
+def decoded_words(rows):
+    # The shared decoder supplies raw timed text. Decide on punctuation before
+    # extracting words, on both the full and the independent short recording.
+    result = []
+    for index, (raw, at, confidence) in enumerate(rows):
+        pattern = (
+            r"([A-Za-z0-9]+)[.!]?" if index == len(rows) - 1 else r"([A-Za-z0-9]+)"
+        )
+        match = re.fullmatch(pattern, raw.strip())
+        if match is None:
+            return []
+        result.append((match[1].lower(), at, confidence))
+    return result
+
+
+@contextmanager
+def room_reader():
+    command = [
+        str(Path(os.environ["ANSWER_VENV"]) / "bin/python"),
+        "-I",
+        "-u",
+        str(HERE / "scorer" / "kr3_decode.py"),
+        os.environ["ANSWER_MODEL"],
+    ]
+    with subprocess.Popen(
+        command,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        env={**os.environ, "HF_HUB_OFFLINE": "1", "OMP_NUM_THREADS": "2"},
+    ) as child:
+        try:
+            if child.stdout.readline() != b"ready\n":
+                raise RuntimeError("local word reader did not start")
+
+            def decode(pcm):
+                child.stdin.write(base64.b64encode(pcm.astype("<i2").tobytes()) + b"\n")
+                child.stdin.flush()
+                return decoded_words(json.loads(child.stdout.readline()))
+
+            yield decode
+        finally:
+            child.stdin.close()
 
 
 def analyze(src, case, clip, scorer, reader, binding):
@@ -257,9 +305,7 @@ def main():
     ]
     blocks, complete = validate_run(events, schedule())
     records = {}
-    with score.local_reader() as reader:
-        if reader is None:
-            raise ValueError("local word reader required")
+    with room_reader() as reader:
         for block, (arm, plays) in enumerate(schedule()):
             for pair, key in plays:
                 if (block, pair) in complete:
