@@ -1080,7 +1080,7 @@ What a person would notice with each switch on, one plain line per switch counte
 | `LAMP_SECOND_TURN_LANGUAGE` | A connected computer can ask the lamp to follow two languages in one sentence, for that one turn. |
 | `LAMP_SECOND_FACE_NAME` | When the lamp knows your face and sees you ask, it can say your name back; someone off camera is never told it. |
 | `LAMP_SECOND_CHECKING_LINE` | When the lamp looks something up, it says "Let me check." first instead of going quiet. |
-| `LAMP_RECALL_CHECKING_LINE` | When you ask about something the lamp remembers and its answer is slow, it says "Let me check." or "Let me think." instead of going quiet. |
+| `LAMP_RECALL_CHECKING_LINE` | When the lamp is slow to recall something you asked, it says "Let me check." instead of going quiet. |
 | `LAMP_SECOND_MEMORY_HITS` | The lamp checks what it remembers against each thing you say, so its answers can use those memories. |
 | `LAMP_SECOND_QUIET_HELD` | Nothing you'd notice: the lamp holds back silence after you pause instead of sending it off. |
 | `LAMP_SECOND_PREPARED` | The lamp starts working on its answer as you finish speaking, so it can reply sooner; nothing is said early. |
