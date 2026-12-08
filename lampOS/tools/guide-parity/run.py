@@ -331,6 +331,7 @@ def main() -> int:
     chosen = [p for p in PROGRAMS if not args.ids or p.id in args.ids]
     matched, failed, rows = 0, 0, []
     side = f"the virtual lamp at {args.virtual}" if args.virtual else "lm sim"
+    expected = {} if args.virtual else KNOWN  # lm sim's gaps; the container is held to every row
     before = own_light(args.lamp) if args.lamp else None
     try:
         for program in chosen:
@@ -359,7 +360,7 @@ def main() -> int:
             codes = got["exit"] if isinstance(got["exit"], list) else [got["exit"]]
             reference = args.real / f"{program.id}.json"
             if not reference.is_file():
-                broke = any(code not in (0, "running") for code in codes) and program.id not in KNOWN
+                broke = any(code not in (0, "running") for code in codes) and program.id not in expected
                 failed += broke
                 said = f"FAILS on {side}, " if broke else ""
                 rows.append(f"{program.id}: {said}NO REAL RECORDING (virtual: exit {got['exit']}, {len(got['actions'])} actions)")
@@ -371,7 +372,7 @@ def main() -> int:
                 continue
             found = compare(got, real, program.tick)
             matched += not found
-            known = KNOWN.get(program.id)
+            known = expected.get(program.id)
             failed += failure(found, got, real, known, args.strict)
             said = "match" if not found else "DIFFERS" + (f" (known: {known})" if known else "") + ": " + "; ".join(found[:3])
             rows.append(f"{program.id}: {said}")
@@ -382,7 +383,7 @@ def main() -> int:
         print("\n".join(rows))
     else:
         report(rows, matched, len(chosen), side)
-        print(f"left out (lm sim runs no Physical Skills): {', '.join(SKILLS_LEFT_OUT)}")
+        print(f"left out (Physical Skills, which lm sim does not run): {', '.join(SKILLS_LEFT_OUT)}")
         print("sensing is scripted: this compares what each program does with it, not the lamp's own senses")
     return 1 if failed else 0
 
