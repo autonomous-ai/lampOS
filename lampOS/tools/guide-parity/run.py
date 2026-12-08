@@ -130,6 +130,22 @@ def light(address: str, on: bool, colour: str | None) -> str | None:
     return None
 
 
+STANDING_S = 4.0  # the move, and the lamp settling
+
+
+def stand(address: str) -> str | None:
+    """The lamp standing at its home pose: a move that stays at zero, which a folded lamp stands up for."""
+    try:
+        with lamp.connect(address, timeout=5) as here:
+            if "body/mood" not in here.services():
+                return None
+            here.move([[0] * 5] * 3, step_ms=750, name="parity-stand", wait=False, timeout=20)
+        time.sleep(STANDING_S)  # not every virtual lamp says when a move ended
+    except lamp.LampError as error:
+        return str(error)
+    return None
+
+
 def put_back(address: str, before: dict[str, Any]) -> None:
     """The lamp's light as it was: its colour, then its level a step at a time, then off if it was off."""
     light(address, True, before.get("colour"))
@@ -174,6 +190,9 @@ def record(program: Program, address: str) -> dict[str, Any]:
     unset = light(address, True, "warm")  # every row starts from the same light, on both lamps
     if unset:
         print(f"{program.id}: its starting light was not set: {unset}", file=sys.stderr)
+    unmoved = stand(address)  # and from the same pose
+    if unmoved:
+        print(f"{program.id}: its starting pose was not set: {unmoved}", file=sys.stderr)
     relay = Relay(address, scenario)
     try:
         with tempfile.TemporaryDirectory() as folder:
