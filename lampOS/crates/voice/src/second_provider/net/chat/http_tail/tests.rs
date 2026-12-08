@@ -38,6 +38,11 @@ async fn pause(ms: u64) {
 type Request = (usize, Instant, Vec<u8>);
 
 async fn read_request(socket: &mut BufReader<TcpStream>) -> std::io::Result<Option<Vec<u8>>> {
+    let mut request_line = String::new();
+    if socket.read_line(&mut request_line).await? == 0 {
+        return Ok(None);
+    }
+    let models = request_line == "GET /v1/models HTTP/1.1\r\n";
     let mut length = None;
     loop {
         let mut line = String::new();
@@ -51,6 +56,11 @@ async fn read_request(socket: &mut BufReader<TcpStream>) -> std::io::Result<Opti
             length = Some(value.trim().parse().unwrap());
         }
     }
+    if models {
+        assert_eq!(length.unwrap_or(0), 0);
+        return Ok(Some(Vec::new()));
+    }
+    assert!(request_line.starts_with("POST "));
     let mut body = vec![0; length.unwrap()];
     socket.read_exact(&mut body).await?;
     Ok(Some(body))
@@ -69,9 +79,14 @@ async fn serve(
         let Some(body) = read_request(&mut socket).await? else {
             return Ok(());
         };
+        let models = body.is_empty();
         seen.send((id, Instant::now(), body)).unwrap();
         pause(if fresh { reply.new_socket_ms } else { 0 } + reply.head_ms).await;
         fresh = false;
+        if models {
+            socket.get_mut().write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nContent-Type: application/json\r\n\r\n{}").await?;
+            continue;
+        }
         let close = if reply.close {
             "Connection: close\r\n"
         } else {
@@ -257,3 +272,5 @@ async fn replay_fifty_without_connection_cost() {
         replay(Reply { close, ..QUICK }, 50).await;
     }
 }
+
+mod cadence;
