@@ -5003,15 +5003,20 @@ after a take-over, but now for every turn:
   held figure again differently (`live_fact::Hold::picture_only_due`,
   `second_provider::figures_seen`). When no sentence held in the round needs
   a lookup (`live_fact::needs_lookup`: a live marker, today, currently,
-  these days, nowadays, …, but never a tag's own "now", "current", "up" or
-  "down", `live_fact::PRINTED_WORDS`, so "Now $9.99" and "marked down to
-  $9.99" are read off the picture; the weather's own figure, degrees or
-  wind or a condition with a place after in/at/for; a gold unit; a
-  market's word, stock, shares, rate, bitcoin, eth, …, or phrase, "gold
-  at", …; a currency pair, "USD 1 to 25,400 dong"; or a conversion, money
-  figures in two currencies, "$10, about 250,000 dong", where one
-  currency's two prices, "was $20, now $15", are a tag's), the round called
-  nothing, and the turn was
+  these days, nowadays, …, where a tag's own "now", "current", "up" or
+  "down" right before its figure is none, `live_fact::PRINTED_WORDS`, so
+  "Now $9.99", "marked down to $9.99" and "was $20, now $15" are read off
+  the picture while "It's $12 now." and "The current price is $9.99." are
+  not; the weather's own figure, degrees or wind or a condition with a
+  place after in/at/for; a gold unit; a market's word, stock, shares, rate,
+  bitcoin, eth, …, or phrase, "gold at", …; a commodity priced, gold,
+  silver, oil, crude, gas, petrol, … (`live_fact::PRICED`, so a gold
+  ring's or olive oil's tag is looked up too); a currency named as the
+  thing priced, "The euro is now $1.08", never as a figure's unit, "45,000
+  dong", nor a weight, "$3 a pound" (`live_fact::CURRENCY_NAMES`); a
+  currency pair, "USD 1 to 25,400 dong"; or a conversion, money figures in
+  two currencies, "$10, about 250,000 dong", where one currency's two
+  prices are a tag's), the round called nothing, and the turn was
   not asked again already, the model is asked once more with
   `live_fact::PICTURE_NOTE` instead of a lookup: say only figures printed
   and legible in the picture, worded as what is written there ("the tag
@@ -5019,8 +5024,10 @@ after a take-over, but now for every turn:
   give one known from elsewhere. That note never opens as the lookup's
   note, so no lookup is forced with it. The next round's figures are said
   as they come, every other check still on them, except one that needs a
-  lookup by the same rule, which is held and goes the lookup's way as in
-  any round (`Hold::backs`). That round has a look's bound to begin in,
+  lookup by the same rule, or a money figure in another currency than the
+  first that round said ("The tag says 45,000 dong. That's about $1.80.",
+  a conversion split in two), which is held and goes the lookup's way as
+  in any round (`Hold::backs`). That round has a look's bound to begin in,
   `LOOK_BEGIN_WITHIN` (5 s) from its ask. If it says nothing, its chat
   fails before any of its words, or it has not begun in that bound, the
   lamp says `live_fact::CANT_READ_LINE` ("Sorry, I can't read that from
@@ -5034,7 +5041,8 @@ after a take-over, but now for every turn:
   numbers only (`the picture-only ask again ended in N ms: a figure said /
   no figure said, its own words / nothing said: can't read, K figure(s)`,
   `… called N function(s) …`, `… failed after N ms: can't read / its words
-  said stand, K figure(s)`, `… had not begun in N ms: can't read`, each
+  said stand, K figure(s)`, `… had not begun in N ms: can't read`, `…
+  ended in N ms: H sentence(s) held for a lookup, K figure(s) said`, each
   timed from the ask again). A held
   figure that needs a lookup goes the lookup's way, as in any turn; so does
   every held figure once the still has left the chat (the chat refused it,

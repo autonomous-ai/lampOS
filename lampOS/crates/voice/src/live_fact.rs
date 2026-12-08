@@ -522,10 +522,21 @@ pub fn needs_lookup(sentence: &str) -> bool {
         list.iter()
             .any(|phrase| joined.contains(&format!(" {phrase} ")))
     };
-    let live = lower.iter().any(|word| {
-        let word = word.trim_end_matches("'s");
-        LIVE_WORDS.contains(&word) && !PRINTED_WORDS.contains(&word)
-    }) || has(&SEEN_LIVE_WORDS)
+    // A tag's own "now", "current", "up" or "down" only right before its
+    // figure ("now $9.99", "down to $9.99", "was $20, now $15"): anywhere
+    // else it marks a live figure ("The current price of oil is $80.", "It's
+    // $12 now."; the re-review's P2 on #9900).
+    let figure = |at: usize| at < lower.len() && figure_at(&lower, at).is_some();
+    let printed = |at: usize| {
+        PRINTED_WORDS.contains(&lower[at].as_str())
+            && (figure(at + 1)
+                || (lower.get(at + 1).is_some_and(|to| to == "to") && figure(at + 2)))
+    };
+    let live = lower
+        .iter()
+        .enumerate()
+        .any(|(at, word)| LIVE_WORDS.contains(&word.trim_end_matches("'s")) && !printed(at))
+        || has(&SEEN_LIVE_WORDS)
         || phrase(&LIVE_PHRASES)
         || phrase(&SEEN_LIVE_PHRASES);
     let place = raw.windows(2).any(|pair| {
@@ -551,22 +562,103 @@ pub fn needs_lookup(sentence: &str) -> bool {
     let conversion = currencies
         .next()
         .is_some_and(|first| currencies.any(|other| other != first));
+    // A currency named as the thing priced ("The euro is now $1.08", "The
+    // dollar is 25,400 dong"), never as a figure's unit ("45,000 dong",
+    // "4.5 million dong", "USD 1") nor a weight ("$3 a pound").
+    let unit = |at: usize| {
+        let number = |at: usize| lower.get(at).is_some_and(|word| is_number(word));
+        (at > 0 && number(at - 1))
+            || (at > 1
+                && matches!(
+                    lower[at - 1].as_str(),
+                    "thousand" | "million" | "billion" | "trillion"
+                )
+                && number(at - 2))
+            || number(at + 1)
+    };
+    let currency_priced = lower.iter().enumerate().any(|(at, word)| {
+        let word = word.trim_end_matches("'s");
+        CURRENCY_NAMES.contains(&word)
+            && !unit(at)
+            && !(matches!(word, "pound" | "pounds")
+                && at > 0
+                && matches!(lower[at - 1].as_str(), "a" | "per"))
+    });
     let market = has(&SEEN_MARKET_WORDS)
+        || has(&PRICED)
+        || currency_priced
         || phrase(&SEEN_MARKET_PHRASES)
         || pair
         || conversion
-        || lower.iter().any(|word| {
+        || lower.iter().enumerate().any(|(at, word)| {
             let word = word.trim_end_matches("'s");
-            MARKET_WORDS.contains(&word)
-                && !matches!(word, "price" | "prices")
-                && !PRINTED_WORDS.contains(&word)
+            MARKET_WORDS.contains(&word) && !matches!(word, "price" | "prices") && !printed(at)
         });
     live || weather || market || has(&GOLD_UNITS)
 }
 
-/// Live and market markers a printed tag or sign says itself ("Now $9.99",
-/// "marked down to $9.99", "current price", "up to 50% off"): never a
-/// lookup's mark in [`needs_lookup`] (the review's P2 on #9900).
+/// What a live price is said of in its own word, alone or with "'s"
+/// ("Oil is $80 a barrel", "Gold's now $4,050"; the re-review's P2 on
+/// #9900): never read off a picture. A tag for a gold ring or olive oil is
+/// looked up too, the price of the guard.
+const PRICED: [&str; 10] = [
+    "gold", "silver", "platinum", "copper", "oil", "crude", "gas", "petrol", "gasoline", "diesel",
+];
+
+/// Currencies by name, a market's word when one is the thing priced
+/// ([`needs_lookup`]).
+const CURRENCY_NAMES: [&str; 29] = [
+    "dollar",
+    "dollars",
+    "euro",
+    "euros",
+    "yen",
+    "pound",
+    "pounds",
+    "dong",
+    "\u{111}\u{1ed3}ng",
+    "baht",
+    "yuan",
+    "renminbi",
+    "rupee",
+    "rupees",
+    "peso",
+    "pesos",
+    "ringgit",
+    "rupiah",
+    "ruble",
+    "rubles",
+    "franc",
+    "francs",
+    "usd",
+    "eur",
+    "gbp",
+    "jpy",
+    "cny",
+    "vnd",
+    "sterling",
+];
+
+/// The currencies of `sentence`'s money figures, in order
+/// ([`currency_at`]): a reading that names a second currency is a
+/// conversion, never read off a picture ([`Hold::backs`]).
+fn currencies(sentence: &str) -> Vec<&'static str> {
+    let lower: Vec<String> = sentence
+        .split_whitespace()
+        .map(bare)
+        .filter(|word| !word.is_empty())
+        .map(|word| word.to_lowercase().replace(['\u{2019}', '\u{2018}'], "'"))
+        .collect();
+    (0..lower.len())
+        .filter(|&at| figure_at(&lower, at) == Some(Kind::Money))
+        .filter_map(|at| currency_at(&lower, at))
+        .collect()
+}
+
+/// Live and market markers a printed tag or sign says right before its
+/// figure ("Now $9.99", "marked down to $9.99", "up to $15"): there, never
+/// a lookup's mark in [`needs_lookup`] (the review's P2 on #9900);
+/// anywhere else, one (its re-review's P2).
 const PRINTED_WORDS: [&str; 4] = ["now", "current", "up", "down"];
 
 /// The currency of the money figure at `at` of `lower`, by its sign, the
@@ -1054,6 +1146,10 @@ pub(crate) struct Hold {
     /// time is journalled when it ends, apart from [`Self::asked_at`],
     /// which its first words spend.
     reading_at: Option<std::time::Instant>,
+    /// The currency of the first money figure the round asked from the
+    /// picture alone said: a figure in another one after it is a
+    /// conversion, held ([`Self::another_currency`]).
+    reading_currency: Option<&'static str>,
     request: u64,
 }
 
@@ -1165,7 +1261,7 @@ impl Hold {
     fn backs(&self, sentence: &str) -> bool {
         self.searched
             || self.task_answered
-            || (self.reading && !needs_lookup(sentence))
+            || (self.reading && !needs_lookup(sentence) && !self.another_currency(sentence))
             || (self.weathered && speaks_of_weather(sentence))
     }
 
@@ -1214,9 +1310,37 @@ impl Hold {
         !said_any
     }
 
+    /// Whether `sentence` gives a money figure in another currency than the
+    /// one the round asked from the picture alone said first: a conversion
+    /// split across two sentences ("The tag says 45,000 dong. That's about
+    /// $1.80."; the re-review's P2 on #9900), never read off a picture.
+    fn another_currency(&self, sentence: &str) -> bool {
+        self.reading_currency
+            .is_some_and(|first| currencies(sentence).iter().any(|other| *other != first))
+    }
+
+    /// The round asked from the picture alone held `held` sentence(s) for a
+    /// lookup: journalled, numbers only, once; the lookup's way follows
+    /// (the re-review's P3 on #9900).
+    pub(crate) fn reading_held(&mut self, held: usize) {
+        let Some(at) = self.reading_at.take() else {
+            return;
+        };
+        eprintln!(
+            "lamp-voice second: request {}: the picture-only ask again ended in {} ms: {held} sentence(s) held for a lookup, {} figure(s) said (LAMP_LOOK_FIGURES_SEEN)",
+            self.request,
+            at.elapsed().as_millis(),
+            self.reading_figures
+        );
+    }
+
     /// The round asked from the picture alone called `calls` function(s):
-    /// journalled; the next round is judged as any.
+    /// journalled, unless its end was already ([`Self::reading_held`]); the
+    /// next round is judged as any.
     pub(crate) fn reading_called(&mut self, calls: usize) {
+        if self.reading_at.is_none() {
+            return;
+        }
         let ms = self.reading_ms();
         eprintln!(
             "lamp-voice second: request {}: the picture-only ask again called {calls} function(s) after {ms} ms, {} figure(s) said (LAMP_LOOK_FIGURES_SEEN)",
@@ -1266,9 +1390,6 @@ impl Hold {
         } else {
             format!("{} {}", self.lead, sentence.trim_start())
         };
-        if self.reading && states_figure(&judged) && !needs_lookup(&judged) {
-            self.reading_figures += 1;
-        }
         if self.held.is_empty()
             && states_figure(&judged)
             && !self.backs(&judged)
@@ -1279,6 +1400,14 @@ impl Hold {
             self.lead.clear();
             self.held.push(judged);
             return None;
+        }
+        // Said: in the round asked from the picture alone, counted, and its
+        // first currency kept.
+        if self.reading && states_figure(&judged) {
+            self.reading_figures += 1;
+            if self.reading_currency.is_none() {
+                self.reading_currency = currencies(&judged).first().copied();
+            }
         }
         // A piece cut off before its sentence's end leads the rest.
         self.lead = if ends_sentence(&sentence) {
@@ -1496,6 +1625,7 @@ impl Hold {
         self.lead.clear();
         self.round_said.clear();
         self.reading = std::mem::take(&mut self.reading_next);
+        self.reading_currency = None;
     }
 
     /// Asked again now.
@@ -1703,9 +1833,11 @@ mod tests {
             "Now $9.99.",
             "It's marked down to $9.99.",
             "The tag says now $12.50.",
-            "The current price is $9.99.",
             "It's up to $15 with the case.",
             "The tag says it was $20, now $15.",
+            "The tag says 45,000 dong.",
+            "The tag says 4.5 million dong.",
+            "Apples are $3 a pound.",
         ] {
             assert!(
                 states_figure(printed) && !needs_lookup(printed),
@@ -1730,6 +1862,16 @@ mod tests {
             "It's 20 euros, about $22.",
             "The rate is 25,400 dong.",
             "It's 31°C in Da Nang.",
+            // Its re-review's P2: a tag word away from its figure, or a
+            // commodity or a currency priced.
+            "The current price of oil is $80.",
+            "Oil is now $80 a barrel.",
+            "Gold's now $4,050.",
+            "Silver's now $52.",
+            "The euro is now $1.08.",
+            "The dollar is now 25,400 dong.",
+            "The current price is $9.99.",
+            "It's $12 now.",
         ] {
             assert!(states_figure(live) && needs_lookup(live), "{live}");
             let mut hold = Hold::new(true, 1, &[]).seeing(true);
@@ -1741,6 +1883,17 @@ mod tests {
             assert_eq!(hold.pass(live.into()), None, "{live}: held");
             assert!(hold.take().is_some(), "{live}");
         }
+        // A conversion split across the round's sentences: the second
+        // currency is held (its re-review's P2 on #9900).
+        let mut hold = Hold::new(true, 1, &[]).seeing(true);
+        assert_eq!(hold.pass("It's 45,000 dong.".into()), None);
+        assert!(hold.take().is_some());
+        hold.asking_picture_only();
+        hold.begin_round();
+        let tag = "The tag says 45,000 dong.";
+        assert_eq!(hold.pass(tag.into()), Some(tag.into()));
+        assert_eq!(hold.pass("That's about $1.80.".into()), None);
+        assert!(hold.take().is_some());
     }
 
     /// A lookup that failed, or a search that found nothing, backs nothing;

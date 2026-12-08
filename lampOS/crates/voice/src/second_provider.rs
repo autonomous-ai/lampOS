@@ -25158,6 +25158,11 @@ async fn answer(
             // lamp's words (`LAMP_LIVE_FACT_CHECKED`).
             if let Some((lookup, held)) = live.take() {
                 text.clear();
+                // The round asked from the picture alone held a figure that
+                // needs a lookup: its end journalled before the lookup's way.
+                if live.reading_now() {
+                    live.reading_held(held);
+                }
                 let looking_now = calls
                     .iter()
                     .any(|call| crate::live_fact::is_lookup(&call.name));

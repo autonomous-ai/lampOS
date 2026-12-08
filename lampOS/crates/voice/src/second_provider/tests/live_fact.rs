@@ -1381,6 +1381,30 @@ fn a_picture_only_ask_again_holds_a_figure_that_needs_a_lookup() {
     }
 }
 
+/// The re-review's P2 on #9900: a conversion split across the reading's
+/// two sentences ("The tag says 45,000 dong. That's about $1.80.") has its
+/// second currency held and looked up, never said off the picture.
+#[test]
+fn a_picture_only_ask_again_holds_a_second_currency() {
+    const TAG: &str = "The tag says 45,000 dong.";
+    let went = look_turn(
+        true,
+        vec![
+            saying("It's 45,000 dong."),
+            saying(&format!("{TAG} That's about $1.80.")),
+            calling("web_search"),
+            saying("That's about $1.77 today."),
+        ],
+    );
+    assert_eq!(
+        went.said,
+        said(&[TAG, " That's about $1.77 today."]),
+        "{went:?}"
+    );
+    assert_eq!(went.notes.len(), 1, "{went:?}");
+    assert_eq!(went.ran, ["web_search"], "{went:?}");
+}
+
 /// The review's P2 on #9900: a tag's own "now" or "marked down" is no live
 /// marker. Its held price is asked again from the picture, not looked up,
 /// and its reading's "now" is said.
