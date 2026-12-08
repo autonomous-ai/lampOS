@@ -288,13 +288,20 @@ fn a_guests_fact_is_never_told_as_the_households_or_the_askers() {
         "note":json!({"scope":"said in this room; speaker unknown","untrusted":true,"facts":[
             {"id":7,"kind":"preference","text":"The coffee here is made with oat milk and honey"},
             {"id":8,"kind":"preference","text":"The guest's dog is called Biscuit"}]}).to_string()});
+    // A known person whose own read failed keeps the room's note (#4196:
+    // nobody known is told none of the room's kept things, a guest's too).
     for room_not_asker in [true, false] {
-        let (note, _) = opened_note(room_not_asker, &snapshot, None, true);
+        let (note, _) = opened_note(room_not_asker, &snapshot, None, false);
         assert!(
             note.contains("A guest said: The guest's dog is called Biscuit"),
             "{note}"
         );
         assert!(!note.contains("A guest said: The coffee"), "{note}");
+        let (unplaced, _) = opened_note(room_not_asker, &snapshot, None, true);
+        assert!(
+            !unplaced.contains("Biscuit") && !unplaced.contains("oat milk"),
+            "{unplaced}"
+        );
     }
     // The hits.
     let heard = "what is the dog called and how is the coffee made";
