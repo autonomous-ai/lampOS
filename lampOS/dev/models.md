@@ -88,3 +88,58 @@ Then `lm deploy loud`, and `lm logs loud -f` shows its lines. (`lm stop loud` en
 within the deploy's 5 MiB: a linear or logistic model, a small decision tree, a lookup table. The lamp
 has no numpy, ONNX or torch for your program, so a neural network stays on your computer, which drives
 the lamp over the network as `model.py` does.
+
+## Make it an app
+
+An [app](ship.md#your-apps-folder) is installed on the lamp and runs by itself. It differs from the
+program above in three ways:
+
+- It imports `lampos.ros`, not `lamp`, and connects with `connect_app()`.
+- It reads what its grants allow. There is no `ears/level` for an app: this one reads `ears/sudden`,
+  a clap or a knock, with the same two numbers' difference.
+- It brings its numbers in `src/`, beside its code.
+
+Make the folder, with the model's numbers in it:
+
+```sh
+mkdir -p loud-app/src && cp loud/weights.json loud-app/src/
+```
+
+`loud-app/app.json`:
+
+```json
+{"version": "1.0.0", "title": "Loud nod", "runtime": {"name": "python3", "entry": "loud_app"},
+ "grants": ["bus", "sound", "body"], "triggers": [], "min_build": 15672}
+```
+
+`loud-app/src/loud_app.py`:
+
+```python
+import json
+from pathlib import Path
+
+import lampos.ros as lamp
+
+numbers = json.loads(Path(__file__).with_name("weights.json").read_text())
+
+
+def main():
+    lamp.connect_app()
+    with lamp.listen("ears/sudden") as sounds:
+        for sound in sounds:
+            above = sound["peak_db"] - sound["floor_db"]
+            if numbers["weight"] * above + numbers["bias"] > 0:
+                try:
+                    lamp.gesture("nod", source="skill:loud-app", priority="skill")
+                    print("loud: nod", flush=True)
+                except lamp.LampError as refused:  # asleep, or someone is talking with it
+                    print(f"no nod: {refused}", flush=True)
+
+
+if __name__ == "__main__":
+    lamp.run(main)
+```
+
+`lm app check loud-app` reads it, and `lm app pack loud-app` packs it. With the
+[SDK](../sdk/python/README.md#install), `lamp app run loud-app` starts it here (it can't be sent a
+sound there yet) and `lamp app push loud-app` runs it on your lamp: [can I ship it?](ship.md)

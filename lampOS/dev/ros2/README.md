@@ -78,7 +78,7 @@ Give the lamp's address (`lm find lamp-1a2b` on your computer says it): a contai
 host --ipc host` lets ROS nodes on the same Linux computer use
 the lamp too; with Docker Desktop (Mac, Windows) run your nodes inside the container.
 No lamp? On Linux, run `lm sim` on your computer and give `--lamp 127.0.0.1:8765` (the address it
-prints).
+prints: with 8765 taken, it picks another port and says so).
 
 ## Try it
 
@@ -132,6 +132,30 @@ already waiting therefore misses.
 
 Started without `--publish demo/ros`, nothing takes it: `ros2 topic pub` keeps saying
 `Waiting for at least 1 matching subscription(s)...`. Ctrl-C, and start `lm ros2` again with it.
+
+## One camera picture, and a request from a script
+
+Save one picture while `lm ros2` runs (`msg.data` is an `array.array`: `bytes()` it):
+
+```python
+import rclpy
+from rclpy.wait_for_message import wait_for_message
+from sensor_msgs.msg import CompressedImage
+
+rclpy.init()
+node = rclpy.create_node("save_picture")
+heard, picture = wait_for_message(CompressedImage, node, "/lamp/camera/jpeg", time_to_wait=30)
+if heard:
+    open("picture.jpg", "wb").write(bytes(picture.data))
+print("saved picture.jpg" if heard else "no picture in 30 s")
+```
+
+A request is JSON inside the call's own text. In a script, let Python do the quoting:
+
+```sh
+request=$(python3 -c 'import json; print(json.dumps({"request": json.dumps({"gesture": "nod"})}))')
+ros2 service call /lamp/body/mood lamp_ros_msgs/srv/Json "$request"
+```
 
 ## A reflex node
 

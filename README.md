@@ -18,8 +18,8 @@ and make it move, light up, talk and think.
 [these two lines](#cloning-this-repository) take about 40 MB.
 
 > **No lamp?** Three steps:
-> 1. Run the one command below as written. It installs the kit, says no lamp answered, and prints
->    an `export PATH=…` line: paste it.
+> 1. Run the one command below without the lamp's name (end it at `| sh`). It installs the kit, says
+>    no lamp answered, and prints an `export PATH=…` line: paste it.
 > 2. In a second terminal, run `export PATH="$HOME/.local/bin:$PATH"; lm sim`. (This is the one way
 >    these pages use; it works with every kit.)
 > 3. Paste the `export LAMP=…` line it prints into the first terminal.
@@ -27,7 +27,18 @@ and make it move, light up, talk and think.
 > To watch it, run `lm mirror` in the first terminal: its page opens in your browser. Is `lm sim` on
 > another computer you reach over `ssh`? From yours, run
 > `ssh -L 8765:127.0.0.1:8765 you@that-computer` (the port `lm sim` printed, both times) and open
-> <http://127.0.0.1:8765/>.
+> <http://127.0.0.1:8765/>. (With `ControlMaster`, the forward stays in the shared connection:
+> `ssh -O cancel -L 8765:127.0.0.1:8765 you@that-computer` closes it.)
+>
+> **All over `ssh`, or no second terminal?** In a [clone](#cloning-this-repository):
+>
+> ```sh
+> sh lampOS/dev/start.sh                                      # no lamp name needed
+> export PATH="$HOME/.local/bin:$PATH"; lm sim --background  # prints an export LAMP=… line
+> export LAMP=127.0.0.1:8765                                  # that line
+> ```
+>
+> The simulated lamp stays up after you log out; `lm sim stop` ends it.
 >
 > Parts 1 and 3 work on it (not Part 3's step 7); Part 2 needs a lamp.
 
