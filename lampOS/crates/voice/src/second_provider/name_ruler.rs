@@ -29,7 +29,9 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-const SUBSCRIBER: &str = "second-name-steps";
+/// The bus takes a subscriber's name only as `[a-z][a-z0-9_]{0,31}`: a
+/// hyphen here kept the words rule off on build 18572 (#9697).
+const SUBSCRIBER: &str = "second_name_steps";
 /// How long the reader waits on the bus before it looks at `stop`.
 const READ_EVERY: Duration = Duration::from_millis(100);
 /// The stream's queue was full: the same block is offered again after this.
@@ -439,6 +441,38 @@ mod tests {
         ruler.step(10_580_000, top);
         ruler.sound_heard_by(&listen, 7, &vec![3; 16_000 * 18 / 10], 11_500_000);
         ruler.words(7, line);
+    }
+
+    /// The bus takes a subscriber's name only as `[a-z][a-z0-9_]{0,31}`; with
+    /// a hyphen the subscription is refused, and the words rule then stays off
+    /// for the whole run, said once in the journal (#9697: `second-name-steps`
+    /// on build 18572). The bus's own check is reached through a real bus.
+    #[test]
+    fn the_rule_subscribes_under_a_name_the_bus_takes() {
+        // Short: a subscriber's socket path must fit a Unix socket address.
+        let root = std::path::PathBuf::from("/tmp").join(format!("lvr-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let subscribe = |name: &str| {
+            bus.subscribe_typed(
+                lamp_msgs::NameHeard::STEP_TOPIC,
+                name,
+                lamp_msgs::NameHeard::TYPE,
+            )
+            .map(|_| ())
+        };
+        let taken = subscribe(SUBSCRIBER).map_err(|why| why.to_string());
+        let refused = subscribe("second-name-steps").err();
+        drop(bus);
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(taken, Ok(()), "the bus refuses {SUBSCRIBER:?}");
+        let refused = refused.expect("the old name is refused");
+        assert_eq!(
+            refused.kind(),
+            std::io::ErrorKind::InvalidInput,
+            "{refused}"
+        );
     }
 
     /// The second read is sent whole on a stream of its own, the line waits
