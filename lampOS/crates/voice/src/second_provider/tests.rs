@@ -9995,6 +9995,7 @@ async fn the_cant_tell_note_reaches_a_called_look_and_one_the_words_began() {
         privacy_generation: 1,
         text: crate::speak_up::LOOK_FULL_NOTE.into(),
         look: true,
+        look_of: None,
         quoted: false,
     };
     engine.submit(start(1));
