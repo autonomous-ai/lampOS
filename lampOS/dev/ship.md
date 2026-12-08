@@ -20,13 +20,38 @@ Not sure why some commands start with `lm` and others with `lamp`? See [which to
 
 ## Your app's folder
 
-An app is a program packaged to run on the lamp by itself: a folder with `app.json` and `src/`. This
-is the smallest `app.json` the check takes, in a folder `my-app` beside `src/my_app.py`:
+An app is a program packaged to run on the lamp by itself: a folder with `app.json` and `src/`. Here
+is a whole one, in a folder `my-app`: `app.json`,
 
 ```json
 {"version": "1.0.0", "title": "My app", "runtime": {"name": "python3", "entry": "my_app"},
- "grants": ["body"], "triggers": [], "min_build": 15672}
+ "grants": ["bus", "look", "body"], "triggers": [], "min_build": 15672}
 ```
+
+and `src/my_app.py`, which greets whoever comes to the desk:
+
+```python
+import lampos.ros as lamp
+
+
+def main():
+    lamp.connect_app()
+    there = False
+    with lamp.listen("room/presence") as messages:
+        for presence in messages:
+            if presence["someone"] and not there:
+                lamp.gesture("greeting", source="skill:my-app", priority="skill")
+                print("hello", flush=True)
+            there = presence["someone"]
+
+
+if __name__ == "__main__":
+    lamp.run(main)
+```
+
+`lamp app run my-app` starts it here; type `room/presence {"someone": true}` to come to the desk.
+`min_build` is the oldest lamp build the app runs on (the number before the `+` in the lamp's build):
+an older lamp refuses to install it.
 
 **`app.json` and `lamp-skill.json`.** You write `app.json`. `pack` writes `lamp-skill.json` into the
 `.tar` from it, adding `format`, `kind` and the list of files; never write or edit that one. Checking

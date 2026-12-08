@@ -12,16 +12,11 @@ claude mcp add lamp -- lamp-mcp
 
 **On the lamp itself:** a coding agent that runs on the lamp as the user the owner turned on needs no `lamp pair`: `lamp-mcp` finds the local agent's socket (`/run/lampos-agent/agent.sock`) when there is no pairing (see the [guide](../GUIDE.md)).
 
-**As of stable 11450 (10 Nov; later builds do more):** lamp-control is on every lamp,
-and answers once the owner turns on developer access in the app. Five gaps,
-and what to do ([more](../README.md#on-a-customer-lamp-today)):
-- **Play and a look at a face:** `lamp_play` is refused, "not routed yet: waits for client packages" (from the next build it plays a move recorded in a pushed skill's `moves/`), and so is `lamp_look` at `face` or `name`, "not in this release". Send a recorded move as `lamp_move`; look at `ahead` or an angle.
-- **A motion's end:** `lamp_gesture` and `lamp_move` return when the lamp takes the motion, not when it ends (the next build ends it at the body's `done`, where hello's `limits` say `motion_done`).
-- **Limp and pose:** the body's limp and hold-a-pose can't be reached from a computer.
+**On a real lamp:** lamp-control is on every lamp and answers once the owner turns on developer access in the app.
+What a customer lamp (the stable build) does and doesn't, with the build each was shown on, is in
+[On a customer lamp today](../README.md#on-a-customer-lamp-today). On every build:
 - **No mDNS:** `lamp pair` without `--host` finds nothing. Give `--host lamp-xxxx.local` (the lamp's host name) or its IP address; the pairing keeps it.
 - **Event times are UTC:** an event's `at` ends in `Z`. Convert to local time yourself.
-
-In 11450: skill push (`lamp_skill_push`, `lamp_skills`, `lamp_skill_remove`, with the `skills` grant, from 11091), `lamp_joints` for `roll`, `shoulder` and `elbow` (the lamp must be standing), a head tap and pet as `touch` events, and a new motion that replaces the one playing instead of being refused `busy`. A `lamp_look` on a resting lamp ends `finished` or `clamped` with where the head stopped.
 
 **The MCP client's config.** Most MCP clients start lamp-mcp **without your shell's environment**, so `LAMPOS_HOME` is lost and
 the pairing isn't found: the client then shows only "Connection closed". Give the folder `lamp pair` used with `--home`:
@@ -70,7 +65,7 @@ parameter, as `src/lamp_mcp/server.py` declares it:
 | `lamp_express` | `feeling` | string, required | a feeling of the `feelings` skill: `glad`, `lively` or `low` (the lamp refuses another) | — | body, light | no |
 | | `strength` | number | 0 to 1: from 0.5 up the whole move, a smaller step of it below | 0.5 | | |
 | `lamp_gesture` | `name` | string, required | `nod`, `headshake`, `greeting`, `laugh`, `shy`, `stretching`, `acknowledge`, `curious`, `happy`, `caring`, `surprised`, `confused`, `sleepy`, `excited`, `dance_chill`, `dance_groove`, `dance_hype`, `dance_waltz`, `dance_jazz` (the schema's offered gestures; the lamp itself also takes `idle` and `scanning` from a program, but an agent is offered the clips a person expects, rule 8) | — | body | no |
-| `lamp_look` | `at` | string | `face`, `name` or `ahead` (`name` is refused, "not in this release"; stable 11450 refuses `face` too, and the next build turns once toward the face in view; on 10824 a look on a resting lamp could end `cut_short`, "not there in time: something holds the head", with no hand on it; from 11048 it ends `finished` or `clamped`) | none: then `yaw` and `pitch` | body (and look for `face`) | yes, 10 s |
+| `lamp_look` | `at` | string | `face`, `name` or `ahead` (`name` is refused, "not in this release"; on stable 12587 a look at `face` ends `dropped`; on 10824 a look on a resting lamp could end `cut_short`, "not there in time: something holds the head", with no hand on it; from 11048 it ends `finished` or `clamped`) | none: then `yaw` and `pitch` | body (and look for `face`) | yes, 10 s |
 | | `yaw` | number | degrees, right positive, within the head's reach | 0 | | |
 | | `pitch` | number | degrees, up positive, within the head's reach | 0 | | |
 | `lamp_follow_hand` | `seconds` | number | 0 to 60; more follows 60. `look` at `hand` under a body lease of its own, with `hand` events heard meanwhile. It says how it ended (the hand gone, `seen: false`, after it was seen; time up; the lamp taking its body back; or `lamp_follow_stop` or `lamp_stop`), how many `hand` events told where it was, and where it last was (shares of the picture, never a picture). One at a time: a second while one runs is `busy`. A lamp that takes the look without saying it follows (before #4183) is `refused`, and its lease let go | 10 | body, look | yes, its own, listed on `lamp://lease` while it follows |
@@ -79,9 +74,9 @@ parameter, as `src/lamp_mcp/server.py` declares it:
 | | `frames` | list of lists of integers, required | each 5 joint offsets in counts (pitch, roll, yaw, shoulder, elbow), the first and last all 0; the body checks it | — | | |
 | `lamp_move_poses` | `poses` | list of objects, required | each the joints it turns in degrees from the standing pose: `pitch` (up positive), `roll`, `yaw` (right positive), `shoulder`, `elbow` (up positive), at most pitch and roll 114.3°, yaw 114.3°, shoulder and elbow 87.9° at most before sending (what any lamp may take; the lamp's own reach is the body's and the door refuses past it with the reach in its words: pitch and roll 17.6°, yaw 22.0° (13.2° on 11091), shoulder and elbow 30.8° on a lamp as shipped, 90% of the hardware's range on a dev lamp, and the anti-tip rule still holds); eased there and back at 80% of the body's speeds, 1.5 to 10 s in all; one it can't make is `bad_request` naming the pose and joint, before anything is sent | — | body | yes, 10 s |
 | | `hold_ms` | integer | 0 to 10000: how long each pose is held | 400 | | |
-| `lamp_play` | `name` | string, required | a move recorded in one of your pushed skills (`moves/NAME.json`): lowercase letters, digits, `-` and `_`, 40 at most; a lamp that doesn't route `play` yet refuses it, as every customer lamp does today (stable 11450) | — | body | yes, 10 s |
+| `lamp_play` | `name` | string, required | a move recorded in one of your pushed skills (`moves/NAME.json`): lowercase letters, digits, `-` and `_`, 40 at most; `play` works from build 12171; an older lamp refuses it | — | body | yes, 10 s |
 | | `skill` | string | the pushed skill that has the move, when two have the name (the lamp refuses an ambiguous name, naming them) | none | body | yes, 10 s |
-| `lamp_joints` | `within_ms` | integer | 0 or more: how soon the joints get there (the body's caps pace each step). On stable 11450 all five go (stable 11048 and older: only `yaw` and `pitch`, the others refused), and with the body silent for 15 s both yaw and pitch must be named | 1000 | body | yes, 10 s, named in the request |
+| `lamp_joints` | `within_ms` | integer | 0 or more: how soon the joints get there (the body's caps pace each step). From stable 11102 all five go (stable 11048 and older: only `yaw` and `pitch`, the others refused), and with the body silent for 15 s both yaw and pitch must be named | 1000 | body | yes, 10 s, named in the request |
 | | `pitch` | number | degrees, −180 to 180; at least one of the five | none | | |
 | | `roll` | number | degrees, −180 to 180 | none | | |
 | | `yaw` | number | degrees, −180 to 180 | none | | |
@@ -143,9 +138,7 @@ lamp's why as the tool's error, when the lamp is private or muted or someone tal
 
 `lamp_joints` aims named joints once; it is not a 20 Hz stream. `play` needs a
 skill package; `sound` plays `hum` or a clip the computer uploaded. With the
-`camera` grant, `lamp_camera_snapshot` returns the newest picture (on stable
-11450 from the eyes' sight file; the fast frame path is merged but off, so not on customer
-lamps). With `skills`, `lamp_skill_push`, `lamp_skills` and
+`camera` grant, `lamp_camera_snapshot` returns the newest picture. With `skills`, `lamp_skill_push`, `lamp_skills` and
 `lamp_skill_remove` are offered; customer lamps take them from stable 11091 on (11048 and older refuse them). With `skills` too,
 `lamp_app_push` (an app of your own, its folder or packed format 2 `.tar`, unsigned), `lamp_apps` and `lamp_app_remove` are
 offered; a lamp refuses them without `LAMP_STORE_APPS` ("apps are off on this lamp") or its apps helper ("app push
