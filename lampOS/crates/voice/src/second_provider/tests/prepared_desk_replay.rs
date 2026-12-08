@@ -142,3 +142,183 @@ async fn desk_rows_replay_prepared_chat_and_already_confirmed_words() {
         }
     }
 }
+
+/// Run the same engine against a numeric join-timeline JSON report supplied
+/// by the holder. Input routes may lack a unique origin or contain a cue;
+/// skipped profiles remain visible beside the synthetic replay results.
+#[tokio::test(start_paused = true)]
+#[ignore = "requires the numeric s0 timeline JSON"]
+async fn replay_joined_s0_desk_profiles() {
+    let path =
+        std::env::var("LAMP_S0_TIMELINE").expect("set LAMP_S0_TIMELINE to the joiner's JSON");
+    let report: serde_json::Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    assert_eq!(report["segment"], "s0");
+    let room_present = report["room_export_present"].as_bool().unwrap();
+    let replies = report["replies"].as_array().unwrap();
+    for (n, r) in replies.iter().enumerate() {
+        let profile = joined_profile(r, room_present);
+        let (ordinary, clock) = match profile {
+            Ok(x) => x,
+            Err(reason) => {
+                eprintln!("s0-host row={n} excluded={reason}");
+                continue;
+            }
+        };
+        let confirmed = StageRow {
+            finalize: 0,
+            ..ordinary
+        };
+        let off = ordinary.replay(false, 0).await;
+        let confirmed_only = confirmed.replay(false, 0).await;
+        let expected =
+            ordinary.quiet + ordinary.finalize + ordinary.words_to_event + ordinary.event_to_audio;
+        assert!(
+            off.abs_diff(expected) <= 20,
+            "s0 row {n}: baseline replay diverged"
+        );
+        for early in [500, 1000] {
+            let prepared = ordinary.replay(true, early).await;
+            let both = confirmed.replay(true, early).await;
+            assert!(both <= confirmed_only + 20 && both <= prepared + 20);
+            eprintln!(
+                "s0-host row={n} clock={clock} early_ms={early} off_ms={off} confirmed_ms={confirmed_only} prepared_ms={prepared} both_ms={both}"
+            );
+        }
+    }
+}
+
+fn joined_profile(
+    r: &serde_json::Value,
+    room_present: bool,
+) -> Result<(StageRow, &'static str), &'static str> {
+    if r["warnings"]
+        .as_array()
+        .ok_or("missing_quality_flags")?
+        .iter()
+        .any(|w| {
+            w.as_str().is_some_and(|s| {
+                s.starts_with("conflicting_")
+                    || matches!(
+                        s,
+                        "ambiguous_identity"
+                            | "ambiguous_chat_round"
+                            | "inconsistent_output_order"
+                            | "heard_before_decision"
+                    )
+            })
+        })
+    {
+        return Err("conflicting_evidence");
+    }
+    if r["cue_status"] == "present" {
+        return Err("cue_present");
+    }
+    let elapsed = &r["route_offsets_ms"];
+    let words = elapsed["words_ms"].as_u64().ok_or("missing_words_offset")?;
+    let event = elapsed["chat_first_ms"]
+        .as_u64()
+        .ok_or("missing_stream_event")?;
+    let audio = elapsed["first_answer_audio_ms"]
+        .as_u64()
+        .ok_or("missing_audio_offset")?;
+    let words_to_event = event
+        .checked_sub(words)
+        .ok_or("overlapping_or_invalid_route_order")?;
+    let event_to_audio = audio.checked_sub(event).ok_or("invalid_audio_order")?;
+    let (quiet, finalize, clock) = if room_present {
+        if r["qualified"] != true {
+            return Err("outside_quality_group");
+        }
+        if r["cue_status"] != "reported_absent" {
+            return Err("cue_unknown");
+        }
+        let marks = &r["marks_us"];
+        let endpoint = marks["endpoint"].as_u64().ok_or("missing_endpoint")?;
+        let last = marks["last_input"].as_u64().ok_or("missing_room_input")?;
+        let wait = endpoint
+            .checked_sub(last)
+            .ok_or("endpoint_before_last_sound")?
+            .div_ceil(1000);
+        let final_at = marks["final_words"].as_u64();
+        if marks["chat_sent"]
+            .as_u64()
+            .is_some_and(|sent| sent < final_at.unwrap_or(endpoint))
+        {
+            return Err("observed_prepared_dispatch");
+        }
+        match final_at {
+            Some(stamp) => (
+                wait,
+                stamp
+                    .checked_sub(endpoint)
+                    .ok_or("final_before_endpoint")?
+                    .div_ceil(1000),
+                "room_to_endpoint",
+            ),
+            // Preserve this origin assumption in every output row. It is
+            // never used to fill a missing mark in the field timeline.
+            None => (wait, words, "room_endpoint_assume_route_origin"),
+        }
+    } else {
+        let wait = r["detector_quiet_ms"]
+            .as_u64()
+            .ok_or("missing_detector_quiet")?;
+        // A numeric-only K row omits a null cue. Neither cue absence nor
+        // reply quality can be inferred until the ledger arrives.
+        (wait, words, "detector_proxy_unqualified")
+    };
+    // The fixture has a bounded post-End wait. Long measured routes keep
+    // their original row, without passing through an artificial timeout.
+    if audio > 7000
+        || finalize > 7000
+        || event_to_audio + words_to_event + finalize > 7000
+        || quiet > 30000
+    {
+        return Err("outside_replay_window");
+    }
+    Ok((
+        StageRow {
+            quiet,
+            finalize,
+            words_to_event,
+            event_to_audio,
+        },
+        clock,
+    ))
+}
+
+#[test]
+fn joined_profiles_keep_assumed_origins_and_exclusions_visible() {
+    let mut row = serde_json::json!({
+        "warnings":[],"qualified":true,"cue_status":"reported_absent","detector_quiet_ms":400,
+        "marks_us":{"last_input":1_000_000,"endpoint":1_600_000,"final_words":1_880_500},
+        "route_offsets_ms":{"words_ms":260,"chat_first_ms":900,"first_answer_audio_ms":1400}
+    });
+    let (ordinary, clock) = joined_profile(&row, true).unwrap();
+    assert_eq!(
+        (ordinary.quiet, ordinary.finalize, clock),
+        (600, 281, "room_to_endpoint")
+    );
+    assert_eq!(
+        (ordinary.words_to_event, ordinary.event_to_audio),
+        (640, 500)
+    );
+    row["marks_us"]["final_words"] = serde_json::Value::Null;
+    let (assumed, clock) = joined_profile(&row, true).unwrap();
+    assert_eq!(
+        (assumed.finalize, clock),
+        (260, "room_endpoint_assume_route_origin")
+    );
+    row["cue_status"] = "unknown".into();
+    assert_eq!(joined_profile(&row, true).err(), Some("cue_unknown"));
+    let (proxy, clock) = joined_profile(&row, false).unwrap();
+    assert_eq!((proxy.quiet, clock), (400, "detector_proxy_unqualified"));
+    row["cue_status"] = "present".into();
+    assert_eq!(joined_profile(&row, false).err(), Some("cue_present"));
+    row["cue_status"] = "reported_absent".into();
+    row["marks_us"]["chat_sent"] = 1_200_000.into();
+    assert_eq!(
+        joined_profile(&row, true).err(),
+        Some("observed_prepared_dispatch")
+    );
+}
