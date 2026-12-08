@@ -11,6 +11,9 @@ on ROS 2 Jazzy. Turn on **Connect SDK** in the app first, as for the rest of the
 | `/lamp/pub/<topic>` | `std_msgs/String`, JSON | publish this on the lamp |
 | `/lamp/<service>` | `lamp_ros_msgs/srv/Json` | call it: JSON in, JSON out |
 
+Each topic has its `/lamp/pub/` beside it, so `ros2 topic list` shows about twice as many names: what
+is under `pub/` only takes messages for the lamp, nothing comes out of it.
+
 All the reference's names are offered; one the lamp you have doesn't say stays silent. The lamp is
 listened to only while a ROS subscriber listens. What the lamp allows is the same as
 for the rest of the kit; a refusal is printed where `lm ros2` runs.
@@ -79,10 +82,12 @@ ros2 service call /lamp/voice/say lamp_ros_msgs/srv/Json "{request: '{\"text\": 
 The last one speaks aloud. Each service's request and answer are in the
 [services reference](../reference/services.md). `ok: false` carries why the call failed in `error`;
 with `ok: true`, `response` is the lamp's own answer, which may itself say no (`{"error": ...}`).
-If your first `ros2 topic echo` says a topic is not published yet, run it again: ROS is still
-finding nodes.
+ROS takes a while to find a new node, up to half a minute: if your first `ros2 topic echo` says a
+topic is not published yet, run it again. A script waits first:
+`until ros2 topic list | grep -q '^/lamp/'; do sleep 2; done`. `echo` cuts a long message short
+without `--full-length`.
 
-To publish on a topic of your own, name it when starting, so ROS has somewhere to send it:
+To publish on a topic of your own (one the reference doesn't have), name it when starting, so ROS has somewhere to send it:
 
 ```sh
 lm ros2 --lamp lamp-1a2b.local --publish demo/ros
