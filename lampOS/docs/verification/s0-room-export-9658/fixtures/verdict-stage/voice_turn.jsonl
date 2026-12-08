@@ -1,0 +1,2 @@
+{"topic":"voice/turn","declaration":{"type":"lamp_msgs/VoiceTurn","version":1,"kind":"event"}}
+{"header":{"topic":"voice/turn","kind":"event","enc":"json","type":"lamp_msgs/VoiceTurn","source":"voice","boot":"bf1a40f65832fa2b","seq":1,"at_us":3100,"at_unix_ms":1796758782064},"payload_b64":"eyJyZXF1ZXN0Ijo2LCJ2ZXJkaWN0IjoiYW5zd2VyZWQifQ=="}

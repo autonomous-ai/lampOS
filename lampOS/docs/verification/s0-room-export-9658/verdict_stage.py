@@ -5,12 +5,14 @@ import base64
 import csv
 import hashlib
 import json
+import re
+from bisect import bisect_right
 from collections import Counter, defaultdict
 from pathlib import Path
 
 
 def number(n):
-    if type(n) is not int or n < 0:
+    if type(n) is not int or not 0 <= n < 2**64:
         raise ValueError("expected a nonnegative integer")
     return n
 
@@ -38,22 +40,63 @@ def play_windows(lines):
     return windows
 
 
+TYPES = {
+    "voice/turn": "lamp_msgs/VoiceTurn",
+    "voice/exchange": "lamp_msgs/VoiceExchange",
+}
+STAGES = ("words_ms", "cue_ms", "chat_first_ms", "first_answer_audio_ms")
+
+
+def strict_json(raw):
+    def unique(pairs):
+        obj = dict(pairs)
+        if len(obj) != len(pairs):
+            raise ValueError("duplicate JSON key")
+        return obj
+
+    return json.loads(raw, object_pairs_hook=unique)
+
+
 def records(lines, topic):
     seen = set()
+    declared = False
+    kind = TYPES[topic]
     for line in lines:
-        rec = json.loads(line)
+        rec = strict_json(line)
         if "declaration" in rec:
-            if rec.get("topic", topic) != topic:
-                raise ValueError("unexpected declaration topic")
+            d = rec["declaration"]
+            if (
+                set(rec) != {"topic", "declaration"}
+                or rec["topic"] != topic
+                or not isinstance(d, dict)
+                or type(d.get("version")) is not int
+                or d != {"type": kind, "kind": "event", "version": 1}
+            ):
+                raise ValueError("unexpected recorder declaration")
+            declared = True
             continue
+        if not declared:
+            raise ValueError("missing producer declaration")
         h = rec["header"]
-        if h["topic"] != topic or not isinstance(h["boot"], str) or not h["boot"]:
-            raise ValueError("unexpected publisher or topic")
+        if (
+            set(rec) != {"header", "payload_b64"}
+            or (
+                h.get("topic"),
+                h.get("type"),
+                h.get("source"),
+                h.get("kind"),
+                h.get("enc"),
+            )
+            != (topic, kind, "voice", "event", "json")
+            or not isinstance(h.get("boot"), str)
+            or not re.fullmatch("[0-9a-f]{16}", h["boot"])
+        ):
+            raise ValueError("unexpected recorder header")
         key = h["boot"], number(h["seq"])
-        if key in seen:
-            raise ValueError("duplicate publisher and sequence")
+        if key in seen or key[1] == 0:
+            raise ValueError("duplicate or invalid publisher sequence")
         seen.add(key)
-        body = json.loads(base64.b64decode(rec["payload_b64"], validate=True))
+        body = strict_json(base64.b64decode(rec["payload_b64"], validate=True))
         yield (
             key,
             number(h["at_us"]),
@@ -63,40 +106,53 @@ def records(lines, topic):
         )
 
 
-def verdicts(lines):
-    events = {}
+def native_topic(lines, topic, windows):
+    # Match pinned bus_by_play's incomplete-window rule even when a missing
+    # sequence spans more than one play or either record is outside its tail.
+    plays = list(windows)
+    starts = [windows[n].start for n in plays]
+    groups = defaultdict(list)
+    incomplete = set()
+    previous = None
     requests = Counter()
-    for key, at, wall, request, body in records(lines, "voice/turn"):
-        if body["verdict"] not in ("answered", "held_back"):
-            raise ValueError("unexpected verdict")
-        events[key] = request, body["verdict"], at, wall
+    for key, at, wall, request, body in records(lines, topic):
         requests[request] += 1
-    return events, requests
-
-
-STAGES = ("words_ms", "cue_ms", "chat_first_ms", "first_answer_audio_ms")
-
-
-def exchanges(lines):
-    overview = defaultdict(list)
-    for _, at, wall, request, body in records(lines, "voice/exchange"):
-        offsets = tuple(
-            None if body.get(k) is None else number(body[k]) for k in STAGES
-        )
-        calls = body.get("calls", [])
-        if (
-            not isinstance(calls, list)
-            or len(calls) > 16
-            or any(
-                not isinstance(c, dict)
-                or not isinstance(c.get("name"), str)
-                or not c["name"]
-                for c in calls
+        i = bisect_right(starts, wall) - 1
+        if previous is not None:
+            old, old_key, old_wall = previous
+            if wall < old_wall:
+                raise ValueError("out-of-order recorder wall time")
+            if key != (old_key[0], old_key[1] + 1):
+                incomplete.update(plays[max(0, old) : i + 1])
+        previous = i, key, wall
+        if topic == "voice/turn":
+            payload = body["verdict"]
+            if payload not in ("answered", "held_back"):
+                raise ValueError("unexpected verdict")
+        else:
+            offsets = tuple(
+                None if body.get(k) is None else number(body[k]) for k in STAGES
             )
-        ):
-            raise ValueError("invalid exchange call list")
-        overview[request].append((at, wall, offsets, len(calls)))
-    return overview
+            calls = body.get("calls", [])
+            if (
+                body.get("sent") is not None
+                or body.get("reply") is not None
+                or not isinstance(calls, list)
+                or len(calls) > 16
+                or any(
+                    not isinstance(c, dict)
+                    or not isinstance(c.get("name"), str)
+                    or not re.fullmatch("[a-z0-9_]{1,40}", c["name"])
+                    or c.get("args") is not None
+                    or c.get("result") is not None
+                    for c in calls
+                )
+            ):
+                raise ValueError("invalid exchange bus payload")
+            payload = offsets, len(calls)
+        if i >= 0 and wall in windows[plays[i]]:
+            groups[plays[i]].append((key, at, request, payload))
+    return groups, incomplete, requests
 
 
 def identity(row):
@@ -114,8 +170,12 @@ def extract(lines, ledger, phrases, windows, exchange_lines=None):
         or phrases["segment"] != "s0"
     ):
         raise ValueError("expected joined s0 inputs")
-    source, requests = verdicts(lines)
-    calls = exchanges(exchange_lines) if exchange_lines is not None else None
+    source, missing, requests = native_topic(lines, "voice/turn", windows)
+    calls = (
+        native_topic(exchange_lines, "voice/exchange", windows)
+        if exchange_lines is not None
+        else None
+    )
     rows = ledger["replies"]
     plays = Counter(r["play"] for r in rows)
     phrase = {identity(r): r for r in phrases["rows"]}
@@ -148,19 +208,24 @@ def extract(lines, ledger, phrases, windows, exchange_lines=None):
         ):
             item["reason"] = "unverified_identity"
             continue
-        record = source.get((r["boot"], seq))
-        if not record:
-            item["reason"] = "missing_verdict"
+        local = source[play]
+        if play in missing:
+            item["reason"] = "incomplete_native_verdict_window"
             continue
-        if record[:2] != (request, "answered"):
-            raise ValueError("source verdict differs from joined identity")
+        if len(local) != 1:
+            item["reason"] = (
+                "multiple_verdicts_in_native_play" if local else "missing_verdict"
+            )
+            continue
+        key, v, native_request, verdict = local[0]
+        if key != (r["boot"], seq) or (native_request, verdict) != (
+            request,
+            "answered",
+        ):
+            raise ValueError("native verdict differs from joined identity")
         if requests[request] != 1:
             item["reason"] = "multiple_verdicts_for_request"
             continue
-        if record[3] not in windows.get(play, range(0)):
-            item["reason"] = "verdict_outside_native_play"
-            continue
-        v = record[2]
         decision, packet = (r["marks_us"][k] for k in ("endpoint", "answer_packet"))
         if decision is None or packet is None:
             item["reason"] = "missing_decision_or_packet"
@@ -175,22 +240,22 @@ def extract(lines, ledger, phrases, windows, exchange_lines=None):
             verdict_to_packet_us=packet - v,
         )
         if calls is not None:
-            matches = calls.get(request, [])
+            ex, ex_missing, ex_requests = calls
+            matches = [entry for entry in ex[play] if entry[2] == request]
             offsets = r.get("route_offsets_ms") or {}
-            if len(matches) == 1:
-                at, wall, stages, n = matches[0]
-                # Independent publishers have independent boots. Bind by the unique
-                # request in both source files, native stages and monotonic ordering.
+            if play in ex_missing:
+                item["call_count_reason"] = "incomplete_native_exchange_window"
+            elif len(matches) == 1 and ex_requests[request] == 1:
+                _, at, _, (stages, count) = matches[0]
                 if (
                     at >= v
-                    and wall in windows[play]
                     and all(
-                        k in offsets and type(offsets[k]) is int
+                        type(offsets.get(k)) is int
                         for k in ("words_ms", "chat_first_ms", "first_answer_audio_ms")
                     )
                     and tuple(offsets.get(k) for k in STAGES) == stages
                 ):
-                    item["listed_calls"] = n
+                    item["listed_calls"] = count
                 else:
                     item["call_count_reason"] = "exchange_clock_or_offsets_differ"
             else:
@@ -232,11 +297,11 @@ if __name__ == "__main__":
     joined, phrases = a.joined.read_bytes(), a.phrases.read_bytes()
     with a.voice_turn.open("rb") as stream:
         if a.exchange is None:
-            result = extract(stream, json.loads(joined), json.loads(phrases), windows)
+            result = extract(stream, strict_json(joined), strict_json(phrases), windows)
         else:
             with a.exchange.open("rb") as exchange:
                 result = extract(
-                    stream, json.loads(joined), json.loads(phrases), windows, exchange
+                    stream, strict_json(joined), strict_json(phrases), windows, exchange
                 )
     result["joined_sha256"] = hashlib.sha256(joined).hexdigest()
     result["phrases_sha256"] = hashlib.sha256(phrases).hexdigest()

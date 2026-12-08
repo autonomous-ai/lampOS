@@ -11,14 +11,27 @@ import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from verdict_stage import extract, play_windows
+from verdict_stage import TYPES, extract, play_windows
 
 
-def record(topic, at, seq=4, boot="turn-pub", request=6, wall=1001, **payload):
+def declaration(topic):
+    return json.dumps(
+        {
+            "topic": topic,
+            "declaration": {"type": TYPES[topic], "kind": "event", "version": 1},
+        }
+    )
+
+
+def record(topic, at, seq=4, boot="0000000000000001", request=6, wall=1001, **payload):
     return json.dumps(
         {
             "header": {
                 "topic": topic,
+                "source": "voice",
+                "kind": "event",
+                "type": TYPES.get(topic, "lamp_msgs/Speech"),
+                "enc": "json",
                 "boot": boot,
                 "seq": seq,
                 "at_us": at,
@@ -43,7 +56,7 @@ def source_exchange(**changes):
         "calls": [{"name": "private_tool_canary"}],
     }
     props.update(changes)
-    return record("voice/exchange", 7000, boot="independent-publisher", **props)
+    return record("voice/exchange", 7000, boot="0000000000000002", **props)
 
 
 class VerdictTest(unittest.TestCase):
@@ -54,7 +67,7 @@ class VerdictTest(unittest.TestCase):
         self.row = dict(
             **self.keys,
             session="session1",
-            boot="turn-pub",
+            boot="0000000000000001",
             warnings=[],
             marks_us={"endpoint": 1000, "answer_packet": 6100},
             route_offsets_ms={
@@ -80,20 +93,23 @@ class VerdictTest(unittest.TestCase):
 
     def read(self, turns=None, exchanges=None):
         return extract(
-            [turn()] if turns is None else turns,
+            [declaration("voice/turn"), *([turn()] if turns is None else turns)],
             self.ledger,
             self.phrases,
             self.windows,
-            [source_exchange()] if exchanges is None else exchanges,
+            [
+                declaration("voice/exchange"),
+                *([source_exchange()] if exchanges is None else exchanges),
+            ],
         )["rows"][0]
 
     def test_native_files_and_private_payload(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             for name, data in [
-                ("turn", turn()),
+                ("turn", declaration("voice/turn") + "\n" + turn()),
                 ("plays", self.times),
-                ("exchange", source_exchange()),
+                ("exchange", declaration("voice/exchange") + "\n" + source_exchange()),
                 ("ledger", json.dumps(self.ledger)),
                 ("phrase", json.dumps(self.phrases)),
             ]:
@@ -113,7 +129,7 @@ class VerdictTest(unittest.TestCase):
                 ]
             )
             self.assertNotIn(b"private_tool_canary", raw)
-            self.assertNotIn(b"turn-pub", raw)
+            self.assertNotIn(b"0000000000000001", raw)
             j = json.loads(raw)
             self.assertEqual(
                 j["joined_sha256"],
@@ -138,6 +154,40 @@ class VerdictTest(unittest.TestCase):
                 r["verdict_to_phrase_us"] + r["phrase_to_packet_us"],
             )
 
+    def test_typed_publisher_recording(self):
+        fixture = Path(__file__).with_name("fixtures") / "verdict-stage"
+        turns, exchanges = [
+            (fixture / name).read_bytes().splitlines()
+            for name in ("voice_turn.jsonl", "voice_exchange.jsonl")
+        ]
+        turn_header, exchange_header = [
+            json.loads(rows[1])["header"] for rows in (turns, exchanges)
+        ]
+        self.assertNotEqual(turn_header["boot"], exchange_header["boot"])
+        self.assertEqual((turn_header["seq"], exchange_header["seq"]), (1, 1))
+        self.row.update(boot=turn_header["boot"], verdict_seq=1)
+        self.phrase.update(verdict_seq=1)
+        start = turn_header["at_unix_ms"] * 1000
+        end = exchange_header["at_unix_ms"] * 1000 + 1
+        windows = {3: range(start, end)}
+
+        def join(t, e):
+            return extract(t, self.ledger, self.phrases, windows, e)["rows"][0]
+
+        row = join(turns, exchanges)
+        self.assertEqual(
+            (
+                row["decision_to_verdict_us"],
+                row["verdict_to_phrase_us"],
+                row["phrase_to_packet_us"],
+                row["listed_calls"],
+            ),
+            (2100, 1900, 1100, 1),
+        )
+        for t, e in ((turns[1:], exchanges), (turns, exchanges[1:])):
+            with self.assertRaises(ValueError):
+                join(t, e)
+
     def test_archived_ten_play_bus(self):
         path = Path(__file__).with_name("fixtures") / "synthetic-room.zip"
         with zipfile.ZipFile(path) as z:
@@ -147,17 +197,32 @@ class VerdictTest(unittest.TestCase):
                 p = {k: r[k] for k in self.keys}
                 p["reason"] = "missing_keyed_output_phrase"
                 phrases.append(p)
-            with (
-                z.open("kit/s0/bus/voice_turn.jsonl") as turns,
-                z.open("kit/s0/bus/voice_exchange.jsonl") as exchange,
-            ):
-                result = extract(
-                    turns,
-                    ledger,
-                    {"segment": "s0", "rows": phrases},
-                    play_windows(z.read("kit/plays-s0.tsv").decode().splitlines()),
-                    exchange,
-                )
+
+            def typed(topic, boot):
+                out = [declaration(topic)]
+                for line in z.read(
+                    "kit/s0/bus/" + topic.replace("/", "_") + ".jsonl"
+                ).splitlines():
+                    rec = json.loads(line)
+                    rec["header"].update(
+                        boot=boot,
+                        source="voice",
+                        kind="event",
+                        type=TYPES[topic],
+                        enc="json",
+                    )
+                    out.append(json.dumps(rec))
+                return out
+
+            for r in ledger["replies"]:
+                r["boot"] = "0000000000000001"
+            result = extract(
+                typed("voice/turn", "0000000000000001"),
+                ledger,
+                {"segment": "s0", "rows": phrases},
+                play_windows(z.read("kit/plays-s0.tsv").decode().splitlines()),
+                typed("voice/exchange", "0000000000000002"),
+            )
         self.assertEqual(result["reasons"], {"observed": 10})
         for r in result["rows"]:
             self.assertEqual(
@@ -171,9 +236,7 @@ class VerdictTest(unittest.TestCase):
 
     def test_play_window_and_offset(self):
         for wall in (999, 2000):
-            self.assertEqual(
-                self.read([turn(wall=wall)])["reason"], "verdict_outside_native_play"
-            )
+            self.assertEqual(self.read([turn(wall=wall)])["reason"], "missing_verdict")
             self.assertNotIn(
                 "listed_calls", self.read(exchanges=[source_exchange(wall=wall)])
             )
@@ -194,10 +257,11 @@ class VerdictTest(unittest.TestCase):
 
     def test_unique_native_identity(self):
         self.assertEqual(self.read([])["reason"], "missing_verdict")
-        self.assertEqual(self.read([turn(boot="other")])["reason"], "missing_verdict")
+        with self.assertRaises(ValueError):
+            self.read([turn(boot="0000000000000002")])
         self.assertEqual(
-            self.read([turn(), turn(boot="restarted")])["reason"],
-            "multiple_verdicts_for_request",
+            self.read([turn(), turn(boot="0000000000000003")])["reason"],
+            "incomplete_native_verdict_window",
         )
         for records in (
             [turn(), turn()],
@@ -217,6 +281,83 @@ class VerdictTest(unittest.TestCase):
             self.row[name] = val
             self.assertEqual(self.read()["reason"], "unverified_identity")
             self.row[name] = original
+
+    def test_native_completeness(self):
+        for verdict in ("answered", "held_back"):
+            self.assertEqual(
+                self.read(
+                    [
+                        turn(),
+                        record("voice/turn", 4000, seq=5, request=7, verdict=verdict),
+                    ]
+                )["reason"],
+                "multiple_verdicts_in_native_play",
+            )
+            self.assertEqual(
+                self.read(
+                    [
+                        turn(),
+                        record(
+                            "voice/turn",
+                            4000,
+                            seq=5,
+                            request=7,
+                            verdict=verdict,
+                            wall=2000,
+                        ),
+                    ]
+                )["reason"],
+                "observed",
+            )
+        self.assertEqual(
+            self.read([turn(), turn(seq=6, request=7, wall=2000)])["reason"],
+            "incomplete_native_verdict_window",
+        )
+        r = self.read(
+            exchanges=[source_exchange(), source_exchange(seq=6, request=7, wall=2000)]
+        )
+        self.assertEqual(r["call_count_reason"], "incomplete_native_exchange_window")
+
+    def test_envelope_and_duplicate_keys(self):
+        for topic, original in (
+            ("voice/turn", turn()),
+            ("voice/exchange", source_exchange()),
+        ):
+            for k, value in (
+                ("source", "other"),
+                ("kind", "latest"),
+                ("type", "wrong"),
+                ("enc", "bytes"),
+                ("boot", "unknown"),
+                ("seq", 0),
+            ):
+                rec = json.loads(original)
+                rec["header"][k] = value
+                with self.subTest(topic=topic, field=k), self.assertRaises(ValueError):
+                    if topic == "voice/turn":
+                        self.read([json.dumps(rec)])
+                    else:
+                        self.read(exchanges=[json.dumps(rec)])
+        for k, value in (
+            ("version", True),
+            ("version", 2),
+            ("type", "wrong"),
+            ("kind", "latest"),
+        ):
+            dec = json.loads(declaration("voice/turn"))
+            dec["declaration"][k] = value
+            with self.assertRaises(ValueError):
+                self.read([json.dumps(dec), turn()])
+        rec = json.loads(turn())
+        rec["payload_b64"] = base64.b64encode(
+            b'{"request":0,"request":6,"verdict":"answered"}'
+        ).decode()
+        for t in (json.dumps(rec), turn().replace('"seq": 4', '"seq": 2,"seq": 4')):
+            with self.assertRaises(ValueError):
+                self.read([t])
+        for bad in ("BAD", "bad name", "x" * 41):
+            with self.assertRaises(ValueError):
+                self.read(exchanges=[source_exchange(calls=[{"name": bad}])])
 
     def test_phrase_evidence(self):
         self.phrase["decision_to_phrase_us"] += 1

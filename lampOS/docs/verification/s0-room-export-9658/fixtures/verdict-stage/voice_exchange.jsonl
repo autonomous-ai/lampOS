@@ -1,0 +1,2 @@
+{"topic":"voice/exchange","declaration":{"type":"lamp_msgs/VoiceExchange","version":1,"kind":"event"}}
+{"header":{"topic":"voice/exchange","kind":"event","enc":"json","type":"lamp_msgs/VoiceExchange","source":"voice","boot":"ba186344bdad3968","seq":1,"at_us":7000,"at_unix_ms":1796758782064},"payload_b64":"eyJyZXF1ZXN0Ijo2LCJjYWxscyI6W3sibmFtZSI6ImZpeHR1cmUifV0sIndvcmRzX21zIjoyLCJjaGF0X2ZpcnN0X21zIjozLCJmaXJzdF9hbnN3ZXJfYXVkaW9fbXMiOjV9"}
