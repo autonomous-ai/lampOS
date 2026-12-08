@@ -8005,9 +8005,17 @@ the same code for both writers.
   not handed to OpenClaw but goes to `net_made`, so the middle form keeps
   its clock watch (every 90 minutes, `LEAST_WATCH_SECS`; granted `net`;
   its `do.task` told once while it holds), the agent fetching the value
-  each run; every other web make (an `internet:` line, #7742's web task)
-  still goes to OpenClaw as code
+  each run. DeepSeek's `internet:` line (its bare line or #7742's web
+  task) is held so too when DeepSeek, asked once more (`WATCH_JUDGE`,
+  `watch_judged`, within `REACTION_JUDGE_WITHIN`), judges the request a
+  watch on the web by its meaning: the shape of a bare line shows no
+  trigger (Kai, 8 Dec 20:5x, 2 of 2: told a watch stays a clock skill,
+  DeepSeek still answered "tell me if Bitcoin drops under one million"
+  with the bare line, and OpenClaw wrote it as code). Every other web
+  make, or one judged no watch, unsure or late, still goes to OpenClaw as
+  code
   (`with_the_switch_on_openclaw_deepseeks_web_watch_is_the_middle_forms_watch`,
+  `with_the_switch_on_openclaw_deepseeks_bare_line_for_a_watch_is_the_middle_forms_watch`,
   `with_the_switch_on_openclaw_a_web_make_no_watch_still_goes_to_it_as_code`).
   DeepSeek's first answer and each of its repairs
   are read so (`deepseeks_kept`; Twelve's P2 on #8706: a draft refused for
