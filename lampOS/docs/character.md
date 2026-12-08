@@ -349,3 +349,12 @@ the ring was down said "your light is all set to orange now" five times and
 made no call (lamp-4ace, 18 Oct 13:57), and with `lamp-actions` down one said
 "I've turned my voice down" for "turn your light down a little", having no
 function at all (the first builder's lamp run on #1513).
+
+## Factual answer focus (8 December 2026)
+
+The built-in shared wording asks for the requested answer and precision, brief
+premise corrections and explicit supplied-passage evidence. Requested longer
+answers remain allowed. This is an instruction change, not an output cut. See
+[the development comparison and its limits](evaluation/reply-focus-20261208.md)
+and [the Vietnamese note](vi/evaluation/reply-focus-20261208.md). The separate
+custom instruction file described above retains its existing replacement rules.
