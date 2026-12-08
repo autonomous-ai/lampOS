@@ -23,3 +23,8 @@ rustix = { version = "=1.1.5", features = ["fs"] }
 
 [lints]
 workspace = true
+
+# Run this example's offline tests with the standard test harness.
+[[example]]
+name = "action_receipts"
+test = true

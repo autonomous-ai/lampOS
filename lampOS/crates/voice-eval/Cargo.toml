@@ -43,3 +43,8 @@ lamp-expression = { path = "../expression" }
 # `examples/same_voice_pairs.rs`: the voice's CAM++ print in the example's
 # own process, so its bars can be read on labelled clips without a lamp (#829).
 lamp-same-voice = { path = "../same-voice" }
+
+# Run this example's offline tests with the standard test harness.
+[[example]]
+name = "same_voice_pairs"
+test = true

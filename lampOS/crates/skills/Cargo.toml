@@ -80,3 +80,8 @@ lamp-tasks = { path = "../tasks" }
 
 [lints]
 workspace = true
+
+# Run this example's offline tests with the standard test harness.
+[[example]]
+name = "render_relaxing_music"
+test = true

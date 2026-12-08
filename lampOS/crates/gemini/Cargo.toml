@@ -34,3 +34,8 @@ workspace = true
 [[example]]
 name = "early_end_probe"
 test = true
+
+# Run this example's offline tests with the standard test harness.
+[[example]]
+name = "service_probe"
+test = true
