@@ -4,6 +4,20 @@ The log of the builder `mobile` ([role file](../builders/mobile.md)), newest
 first. The earlier `mobile` builder's entries (19 and 20 Oct 2026) are kept
 on the branch `mobile/lamp-mobile-20261020`.
 
+## 2026-12-08 09:29 +07: #9609 shows temperature and humidity, the lead's call
+
+Ready for lamp-voice: no (the app's changes are outside lampOS)
+
+- The lead decided on #9609 (09:24): a Lamp 2's air card shows temperature,
+  humidity, CO₂ and PM2.5, as on V1, since the sensor sits in the same place
+  on both. App pull request ecm-sds-mobile #484 at `4e14ad4b` drops the
+  `airOnly` flag; `keepFresh` stays. Analyze at the 28 baseline; the
+  environment tests pass; the device tests' 10 failures are the ones `main`
+  already has.
+- Still open: a review of #484, and an app build Leo can install to check
+  Kai (sensor) and Jade (no sensor). I asked my operator how builds reach
+  Leo.
+
 ## 2026-12-08 07:27 +07: build 18380 on stable carries #9609's and #9703's lamp sides
 
 Ready for lamp-voice: no (the app's changes are outside lampOS)
