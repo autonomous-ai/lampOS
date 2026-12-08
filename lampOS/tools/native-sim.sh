@@ -1,14 +1,32 @@
 #!/usr/bin/env bash
 # The virtual lamp on this computer with no Docker and no build:
 #
+#     curl -fsSL https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lampOS/tools/native-sim.sh | bash
 #     lampOS/tools/native-sim.sh [BUNDLE.tar.gz] [lamp-sim run options...]
 #
-# With no bundle named, it fetches the newest one CI built for this computer (Linux x86_64 or
-# macOS arm64) with `gh run download` (you are signed in: gh auth login). Nothing is published as a
-# release yet. The kit's door is on 127.0.0.1:8765: `export LAMP=127.0.0.1:8765`, then `lm hello`.
+# With no bundle named, it fetches the one on the newest kit release that has this computer's
+# (Linux x86_64 or macOS arm64) and checks it against the release's .sha256. The kit's door is on
+# 127.0.0.1:8765: `export LAMP=127.0.0.1:8765`, then `lm hello`.
 set -euo pipefail
 repo=autonomous-ai/lampOS
-workflow=lampos-sim-bundle.yml
+
+# The highest kit version whose release carries $name.tar.gz; nothing when none does. Releases of
+# other things come between, so it reads up to five pages of the list, newest first.
+kit_release() {
+  local page list found
+  for page in 1 2 3 4 5; do
+    list=$(curl -fsSL "https://api.github.com/repos/$repo/releases?per_page=100&page=$page") || {
+      echo "native-sim: could not read the releases of $repo" >&2; return 1; }
+    found=$(printf '%s\n' "$list" \
+      | grep -o "releases/download/lampos-kit-[0-9][0-9.]*/$name\.tar\.gz\"" \
+      | sed 's/.*lampos-kit-//; s|/.*||' | sort -t . -k1,1n -k2,2n -k3,3n | tail -1) || true
+    if [ -n "$found" ]; then echo "$found"; return; fi
+    case $list in *'"tag_name"'*) ;; *) return ;; esac
+  done
+}
+sum_of() { { sha256sum "$1" 2>/dev/null || shasum -a 256 "$1"; } | cut -d' ' -f1; }
+
+main() { # all of it in a function: a download cut short through `curl | bash` runs nothing
 case "$(uname -s)-$(uname -m)" in
   Linux-x86_64) platform=linux-x64 ;;
   Darwin-arm64) platform=macos-arm64 ;;
@@ -17,43 +35,28 @@ esac
 name=lamp-sim-$platform
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/lampos-sim
 
-# The newest run whose bundle may be run here: a push (or schedule) of this repository's own
-# lamp-voice, at a commit that is on lamp-voice. A pull request's run never counts, whatever its
-# branch is called: a fork can name its branch lamp-voice.
-trusted_run() {
-  local event id sha ran branch from state
-  for event in push schedule; do
-    gh api "repos/$repo/actions/workflows/$workflow/runs?branch=lamp-voice&event=$event&status=success&per_page=10" \
-      -q '.workflow_runs[] | [.id, .head_sha, .event, .head_branch, .head_repository.full_name] | @tsv'
-  done | sort -t "$(printf '\t')" -k1,1nr | while IFS="$(printf '\t')" read -r id sha ran branch from; do
-    case $ran in push | schedule) ;; *) continue ;; esac
-    [ "$branch" = lamp-voice ] && [ "$from" = "$repo" ] || continue
-    state=$(gh api "repos/$repo/compare/lamp-voice...$sha" -q .status) || continue
-    case $state in identical | behind) echo "$id"; break ;; esac
-  done
-}
-
 if [ "${1:-}" != "" ] && [ "${1#--}" = "$1" ]; then
   bundle=$1; shift
-  need_sum=
-else
-  command -v gh >/dev/null || { echo "native-sim: gh is needed to fetch the bundle (or name a $name.tar.gz)" >&2; exit 2; }
-  run=$(trusted_run)
-  [ -n "$run" ] || { echo "native-sim: lamp-voice has no bundle yet" >&2; exit 1; }
-  if [ ! -f "$cache/$run/$name.tar.gz" ]; then
-    mkdir -p "$cache/$run"
-    gh run download "$run" -R "$repo" -n "$name" -D "$cache/$run"
+  [ -f "$bundle" ] || { echo "native-sim: $bundle: no such file" >&2; exit 2; }
+  if [ -f "$bundle.sha256" ]; then
+    [ "$(cut -d' ' -f1 < "$bundle.sha256")" = "$(sum_of "$bundle")" ] \
+      || { echo "native-sim: $bundle does not match its .sha256" >&2; exit 1; }
   fi
-  bundle=$cache/$run/$name.tar.gz
-  need_sum=yes
-fi
-[ -f "$bundle" ] || { echo "native-sim: $bundle: no such file" >&2; exit 2; }
-if [ -f "$bundle.sha256" ]; then
+else
+  version=$(kit_release)
+  [ -n "$version" ] || { echo "native-sim: no kit release has a bundle yet" >&2; exit 1; }
+  url=https://github.com/$repo/releases/download/lampos-kit-$version/$name.tar.gz
+  bundle=$cache/$version/$name.tar.gz
+  mkdir -p "$cache/$version"
+  curl -fsSL -o "$bundle.sha256" "$url.sha256" \
+    || { echo "native-sim: lampos-kit-$version has no checksum for $name.tar.gz" >&2; exit 1; }
   want=$(cut -d' ' -f1 < "$bundle.sha256")
-  got=$({ sha256sum "$bundle" 2>/dev/null || shasum -a 256 "$bundle"; } | cut -d' ' -f1)
-  [ "$want" = "$got" ] || { echo "native-sim: $bundle does not match its .sha256" >&2; exit 1; }
-elif [ -n "$need_sum" ]; then
-  echo "native-sim: the run kept no checksum for $name.tar.gz" >&2; exit 1
+  if [ ! -f "$bundle" ] || [ "$(sum_of "$bundle")" != "$want" ]; then
+    echo "native-sim: downloading the virtual lamp of kit $version" >&2
+    curl -fsSL -o "$bundle" "$url"
+    [ "$(sum_of "$bundle")" = "$want" ] \
+      || { rm -f "$bundle"; echo "native-sim: $name.tar.gz does not match its .sha256" >&2; exit 1; }
+  fi
 fi
 mkdir -p "$cache/bin"
 rm -rf "${cache:?}/bin/$name"
@@ -61,4 +64,8 @@ tar -C "$cache/bin" -xzf "$bundle"
 mkdir -p -m 700 "$HOME/.lampsim"
 kit=--kit
 for option in "$@"; do case $option in --kit | --kit=*) kit= ;; esac; done
+[ -t 0 ] || exec </dev/null # piped from curl: the lamp reads nothing of it
 exec "$cache/bin/$name/lamp-sim" run "$HOME/.lampsim/native" ${kit:+"$kit"} "$@"
+}
+
+main "$@"

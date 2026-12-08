@@ -263,3 +263,11 @@ To play the room while a program runs, open a third terminal the same way.
               body drops only what a lamp refuses (lm sim --drop: everything)
      Mirror   lm mirror opens its 3D page, served by lm sim from 0.1.50
 ```
+
+Want the lamp's real programs instead of made-up answers? The virtual lamp runs them on Linux
+x86_64 or macOS arm64 with no Docker and no build, from the first kit release that carries it
+([what is in it](../crates/sim/README.md#without-a-build-or-docker)):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lampOS/tools/native-sim.sh | bash
+```
