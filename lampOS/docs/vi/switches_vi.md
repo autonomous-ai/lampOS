@@ -107,3 +107,18 @@ chiếc đèn của người xây đầu tiên (#9697); sau đó được bật 
 thường: một pull request trên một chuyến tàu, cổng kiểm tra, rồi promote.
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [second-voice.md](../second-voice.md).
+
+## Xếp theo số từ khớp (#9762, `LAMP_MEMORY_RANK_MATCH_FIRST`)
+
+Tắt trừ khi đặt đúng `on`; không có trong unit nào; lamp-memory tự đọc từ môi
+trường của nó khi khởi động (cần `--memory-days`). Khi bật, một lần tìm theo
+từ (`search`, tức gợi ý của một lượt, và `recall` có từ) đọc tối đa 200 kết
+quả của chỉ mục, rồi xếp theo số từ nội dung khác nhau của câu hỏi mà mỗi mục
+chứa, nhiều nhất trước; cùng số thì giữ thứ tự chỉ mục (điểm, rồi mới nhất),
+mỗi ngày một mục trước rồi đến phần còn lại. Giới hạn (tối đa 50) và số byte
+giữ nguyên; bộ lọc người, phạm vi, ngày và loại không đổi. Tắt thì kết quả
+giống hệt trước. Số liệu (bộ kiểm 30 ngày): mục đã lưu có trong kết quả tra
+cứu ở 59% câu hỏi dưới 15 ngày và 41% trên 15 ngày; các lần trượt dài hạn là
+do dòng mới hơn chứa một từ xếp trên, không phải do cửa sổ ngày.
+
+Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
