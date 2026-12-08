@@ -29,6 +29,7 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 ## 0.1.63 · not released yet
 
 - `lm sim`'s think slow answers a plan about as long as a lamp's, said to be a stand-in.
+- JavaScript: `close()` ends a `for await` over `listen` instead of throwing `NotConnected`, as in Python.
 
 ## 0.1.62 · not released yet
 
